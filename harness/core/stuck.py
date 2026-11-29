@@ -72,26 +72,36 @@ tile fingerprint often enough for level 1 and may still step on a new tile now
 and then, which counts as progress. So the detector also takes *novelty
 tokens* (``Observation.novelty``): opaque strings the adapter makes for what the
 model meets, chosen so that walking around a place already seen gives nothing
-new while a battle moving on, a dialog being paged or a menu showing something
-new does. A turn is *fresh* when its tokens hold one never seen before in the
-trial. The rule is a window over the latest turns that were not skipped: the
-event ``area`` fires on a turn when the window holds ``area_turns`` turns, fewer
-than ``area_min_new`` of them were fresh, and at least ``area_turns`` turns have
-passed since the last firing (the window and the gap are the same length, so a
-model that keeps pacing hears it every ``area_turns`` turns). A trickle of one
-fresh turn in twelve, which reset the earlier "N turns in a row with nothing
-new" count again and again in a real run, therefore still fires; purposeful
-travel through new ground, a battle, new text and menu work are fresh on most
-turns and never do. Skipped turns are not in the window and never fire (the
-notice then fires on the next turn that is not skipped); a skipped turn that
-meets something new marks the latest turn in the window fresh. The window fills
-only once the first novelty token of the trial has been seen, so an adapter
-that gives none never fires it. ``turns_since_novelty`` still counts the
-consecutive turns without a fresh token, for the log. When the level 1 nudge
+new while new ground, a new person or new text does (and the team's condition,
+which changes with every fight and every poisoned step, never does). A turn is
+*fresh* when its tokens hold one never seen before in the trial. The rule is a
+window over the latest turns that count: the event ``area`` fires on a turn
+that counts and is not fresh when the window holds ``area_turns`` turns, fewer
+than ``area_min_new`` of them were fresh, and at least ``area_turns`` counting
+turns have passed since the last firing (the window and the gap are the same
+length, so a model that keeps pacing hears it every ``area_turns`` turns). A
+trickle of one fresh turn in twelve, which reset the earlier "N turns in a row
+with nothing new" count again and again in a real run, therefore still fires;
+purposeful travel through new ground, new text and new menus are fresh on most
+turns and never do. A turn does not count when it is skipped or when the adapter
+gives ``novelty=None`` (the Gen 3 adapter does during a battle, so a long battle
+never fires the notice and the pacing on either side of it is one stretch): such
+a turn is not in the window, does not move the gap and never fires (the notice
+then fires on the next turn that counts and is not fresh); a skipped turn that
+meets something new marks the latest turn in the window fresh. Not firing on a
+fresh turn keeps the notice from saying "nothing new" on the turn that just
+found something. The window fills only once the first novelty token of the trial
+has been seen, so an adapter that gives none never fires it.
+``turns_since_novelty`` counts the consecutive turns without a fresh token
+(turns with no novelty set leave it as it is), for the log, and
+``area_counted`` says whether the turn had a novelty set. When the level 1 nudge
 fires on the same turn, ``nudge`` is the two texts joined: the prompt gets one
 notice. The area notice does not change ``level``. The core never reads a token:
 which kinds of token count (a coarse block merely glimpsed at the edge of the
-view does not) is the adapter's choice.
+view does not) and which turns have no novelty set is the adapter's choice. The
+notice text names what novelty stands for (new ground, a person, text) and not
+where the model was, since a model can cross several maps it has already seen
+and still meet nothing new.
 
 Interventions. ``intervene("hint")`` and ``intervene("checkpoint_load")``
 tell the detector a human stepped in. Either one clears the level 1 window and
@@ -137,7 +147,10 @@ from harness.core.config import StuckConfig
 STATE_VERSION = 3
 """Version 3 holds the area window. Version 2 (the "N turns in a row" area count) and version 1
 (from before the area notice) still load: the novelty set is kept (empty for version 1) and
-the window starts empty, so the notice needs a full window again."""
+the window starts empty, so the notice needs a full window again. Turns without a novelty set
+(WP4.8) changed nothing that is stored, so the version stayed 3; a saved novelty set from
+before WP4.8 may hold kinds of token no longer made (``exp:``, ``partymon:``...), which only
+take room."""
 
 NUDGE = "nudge"
 AREA = "area"
@@ -190,6 +203,8 @@ class StuckStatus:
     """This turn's novelty tokens held one never seen before."""
     recent_new: int = 0
     """Fresh turns in the area window now (see the area notice)."""
+    area_counted: bool = True
+    """This turn is part of the area rule (False when the adapter gave no novelty set)."""
 
     def to_dict(self) -> dict[str, Any]:
         """Plain data for the turn log."""
@@ -209,6 +224,7 @@ class StuckStatus:
             "turns_since_novelty": self.turns_since_novelty,
             "novel": self.novel,
             "recent_new": self.recent_new,
+            "area_counted": self.area_counted,
         }
 
 
@@ -273,7 +289,7 @@ class StuckDetector:
         *,
         skipped: bool = False,
         actions: Sequence[Any] | None = None,
-        novelty: Iterable[str] = (),
+        novelty: Iterable[str] | None = (),
     ) -> StuckStatus:
         if not isinstance(fingerprint, str):
             raise TypeError("fingerprint must be a str")
@@ -285,7 +301,9 @@ class StuckDetector:
                 raise TypeError("progress tokens must be str")
         if isinstance(novelty, (str, bytes)):
             raise TypeError("novelty must be a collection of str, not a single string")
-        novel_tokens = novelty if isinstance(novelty, (set, frozenset)) else set(novelty)
+        counted = novelty is not None   # None: this turn is not part of the area rule
+        novel_tokens = frozenset() if novelty is None else (
+            novelty if isinstance(novelty, (set, frozenset)) else set(novelty))
         for t in novel_tokens:
             if not isinstance(t, str):
                 raise TypeError("novelty tokens must be str")
@@ -337,15 +355,17 @@ class StuckDetector:
         novel = bool(fresh)
         if novel:
             self._tsn = 0
-        elif armed:
+        elif armed and counted:
             self._tsn += 1
-        if armed and not skipped:
+        if armed and counted and not skipped:
             self._area_window.append(novel)
             self._area_since += 1
         elif armed and novel and self._area_window:
             self._area_window[-1] = True
         if (
-            not skipped
+            counted
+            and not skipped
+            and not novel
             and len(self._area_window) == cfg.area_turns
             and self._area_since >= cfg.area_turns
             and sum(self._area_window) < cfg.area_min_new
@@ -388,12 +408,13 @@ class StuckDetector:
             turns_since_novelty=self._tsn,
             novel=novel,
             recent_new=sum(self._area_window),
+            area_counted=counted,
         )
 
     @staticmethod
     def _area_text(turns: int) -> str:
         return (
-            f"For the last {turns} turns you have stayed around the same part of this place and met almost nothing new. "
+            f"For the last {turns} turns you have met almost nothing new: no new ground, person or text. "
             "What you are doing is not getting you further. Try a different place or a different way, "
             "and consider that the idea behind what you are trying may be wrong."
         )

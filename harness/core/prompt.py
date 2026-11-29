@@ -913,8 +913,8 @@ class ReflectionReason:
     first: bool = True
     """No reflection was made before in this trial."""
     area: int = 0
-    """The area notice fired: the model stayed around the same part of the place for this many
-    turns and met almost nothing new (0: it did not)."""
+    """The area notice fired: the model met almost nothing new (no new ground, person or text)
+    for this many turns (0: it did not)."""
     untried: str | None = None
     """``Observation.untried_text`` at that moment; shown only under ``exploration_map``."""
 
@@ -931,7 +931,7 @@ def _reason_text(reason: ReflectionReason, switches: HelpConfig) -> str:
         lines.append(f"{reason.turns} turns went by since {since}.")
     if reason.area and switches.loop_detection:
         lines.append(
-            f"You have stayed around the same part of this place for {reason.area} turns and met almost nothing new. "
+            f"For the last {reason.area} turns you have met almost nothing new: no new ground, person or text. "
             "The idea behind what you are trying may be wrong."
         )
         if reason.untried and switches.exploration_map:

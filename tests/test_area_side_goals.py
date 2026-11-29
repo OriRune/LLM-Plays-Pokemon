@@ -220,7 +220,7 @@ def reason_text(config, **fields):
 def test_area_reflection_reason_says_what_happened_and_the_untried_text_follows_the_switch():
     full = kb_config("full", notes=False, reflection=True)
     text = reason_text(full, area=12, untried=UNTRIED)
-    assert ("You have stayed around the same part of this place for 12 turns and met almost nothing new. "
+    assert ("For the last 12 turns you have met almost nothing new: no new ground, person or text. "
             "The idea behind what you are trying may be wrong. " + UNTRIED) in text
     assert UNTRIED not in reason_text(kb_config("full", notes=False, reflection=True, exploration_map=False), area=12, untried=UNTRIED)
     assert "12 turns" not in reason_text(kb_config("full", notes=False, reflection=True, loop_detection=False), area=12, untried=UNTRIED)
@@ -276,7 +276,7 @@ def test_the_area_notice_carries_the_untried_text_into_the_prompt_and_the_log(tm
     fired = [r for r in records if "area" in r.extra["stuck"]["events"]]
     assert fired and all(r.extra["untried_text"] == UNTRIED for r in fired)
     first = fired[0].turn
-    notice = f"For the last 3 turns you have stayed around the same part of this place and met almost nothing new."
+    notice = "For the last 3 turns you have met almost nothing new: no new ground, person or text."
     prompt = last_user_text(model.of("turn")[first - 1])
     assert f"## Notice\n{notice}" in prompt and UNTRIED in prompt and "idea behind what you are trying may be wrong" in prompt
     assert records[first - 1].nudge.endswith("may be wrong.")                 # what the detector said, without the untried text
@@ -300,7 +300,7 @@ def test_an_area_notice_starts_a_reflection_on_the_next_turn(tmp_path):
     reflected = {r.turn: r.extra["reflection"] for r in records if "reflection" in r.extra}
     assert fired[0] in reflected and "area" in reflected[fired[0]]["trigger"].split("+")
     info = reflected[fired[0]]
-    assert "You have stayed around the same part of this place for 3 turns and met almost nothing new." in info["prompt"]
+    assert "For the last 3 turns you have met almost nothing new: no new ground, person or text." in info["prompt"]
     assert UNTRIED in info["prompt"] and info["changes"] and info["invalid_reason"] is None
     calls = [n for n, _ in events]
     i = calls.index("reflection_call")

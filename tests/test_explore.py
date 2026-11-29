@@ -170,6 +170,71 @@ def test_untried_text_has_no_more_than_the_exploration_map_says():
         assert fact in shown
 
 
+# --- novelty tokens (WP4.8): ground, people, text and story, never the team's condition ----
+
+def _facts(*, mode="overworld", x=5, y=5, text=None, printing=False, battlers=(), items=((13, 1),),
+           progress=None, hp=20, exp=454, money=1424, level=9):
+    """Fake facts with what ``novelty_tokens`` reads; the HP, experience, money and level only
+    change the progress tokens and the party, as in the game."""
+    from types import SimpleNamespace as NS
+    from harness.gen3.reader import ItemStack
+    bag = {"Items": tuple(ItemStack(i, f"item {i}", q) for i, q in items), "Key Items": ()}
+    snap = NS(map_group=3, map_num=1, x=x, y=y, bag=bag)
+    if progress is None:
+        progress = frozenset({"map:3.1", f"tile:3.1:{x},{y}", "party:1", f"exp:{exp}", f"level:0:{level}",
+                              f"money:{money}", f"bag:{hash(items)}", "flags:124", "vars:abc",
+                              "milestone:pokedex_obtained"})
+    party = (NS(state="ok", usable=True, species_id=4, level=level, hp=hp, max_hp=28, status=0,
+                moves=(NS(pp=30),)),)
+    battle = NS(battlers=tuple(NS(side=side, battler=i, species_id=sp, level=5, hp=hp, max_hp=19, status=0,
+                                  moves=(NS(pp=30),)) for i, (side, sp) in enumerate(battlers))) if battlers else None
+    return NS(mode=mode, snapshot=snap, progress=progress, party=party, battle=battle,
+              mode_state=NS(text=text, text_printing=printing))
+
+
+def test_novelty_ignores_the_teams_condition_money_and_quantities():
+    from harness.gen3.explore import novelty_tokens
+    before = novelty_tokens(_facts(), None, None)
+    after_a_fight = novelty_tokens(_facts(hp=11, exp=503, money=1508, level=10, items=((13, 3),)), None, None)
+    assert before == after_a_fight
+    assert not any(t.startswith(("exp:", "level:", "money:", "bag:", "partymon:", "battle:", "tile:")) for t in before)
+    assert {"map:3.1", "stood:3.1:1,1", "party:1", "flags:124", "vars:abc", "milestone:pokedex_obtained",
+            "item:13"} == before
+
+
+def test_novelty_keeps_what_is_met_in_the_world():
+    from harness.gen3.explore import novelty_tokens
+    base = novelty_tokens(_facts(), None, None)
+    grown = _facts(progress=frozenset({"map:3.1", "party:2", "flags:125"}), items=((13, 1), (4, 5)))
+    new = novelty_tokens(grown, None, None) - base
+    assert new == {"party:2", "flags:125", "item:4"}                    # a new kind of item, a team that grew
+    assert novelty_tokens(_facts(x=12), None, None) - base == {"stood:3.1:2,1"}
+    assert not any(t.startswith("stood:") for t in novelty_tokens(_facts(mode="other"), None, None))
+    # a lag frame has no progress tokens and a half-written bag: no item tokens then
+    assert not any(t.startswith("item:") for t in novelty_tokens(_facts(progress=frozenset()), None, None))
+
+
+def test_novelty_text_ignores_numbers():
+    from harness.gen3.explore import novelty_tokens
+
+    def text_tokens(text, printing=False):
+        return {t for t in novelty_tokens(_facts(text=text, printing=printing), None, None) if t.startswith("text:")}
+
+    quantity = text_tokens("POTION, and you want 6.\nThat will be ¥1800. Okay?")
+    assert quantity == text_tokens("POTION, and you want 1.\nThat will be ¥300. Okay?") and len(quantity) == 1
+    assert text_tokens("> CHARMANDER Lv9 HP 19/28") == text_tokens("> CHARMANDER Lv10 HP 31/31")
+    assert text_tokens("Hi!\nI work at a POKéMON MART.") != quantity
+    assert text_tokens("still printing", printing=True) == set()
+
+
+def test_novelty_in_a_battle_is_only_the_opposing_species():
+    from harness.gen3.explore import novelty_tokens
+    facts = _facts(mode="battle", text="What will\nCHARMANDER do?", battlers=(("player", 4), ("opponent", 13)))
+    assert novelty_tokens(facts, None, None) == {"foe:13"}
+    assert novelty_tokens(_facts(mode="battle", battlers=(("player", 4), ("opponent", 13)), hp=3), None, None) == {"foe:13"}
+    assert novelty_tokens(_facts(mode="battle"), None, None) == set()   # battle data not trusted yet
+
+
 # --- the real game ----------------------------------------------------------------------
 
 @pytest.fixture(scope="module")
@@ -395,7 +460,7 @@ def test_pacing_a_corner_of_pallet_town_fires_the_area_notice(bridge):
     assert len(nudges) <= 3 and len(progress) >= turns // 3
     assert max(s.turns_since_progress for s in statuses) < 20
     assert all(adapter.explorer.maps["3.0"].stood)    # sanity: the memory was kept
-    assert statuses[areas[0] - 1].nudge.startswith("For the last 12 turns you have stayed around the same part")
+    assert statuses[areas[0] - 1].nudge.startswith("For the last 12 turns you have met almost nothing new: no new ground")
 
 
 @pytest.mark.rom
@@ -422,3 +487,91 @@ def test_observe_cost(bridge):
     adapter.explorer.text = text
     print(f"observe: {without * 1e3:.2f} ms without the memory, {with_memory * 1e3:.2f} ms with it")
     assert with_memory - without < 1e-3
+
+
+# --- the area notice on the real game (WP4.8) -------------------------------------------
+
+def _state_scenario(name):
+    from harness.core.interfaces import Scenario
+    from harness.gen3.scenarios import STATES
+    return Scenario(name, name, STATES / f"{name}.state", None, 1)
+
+
+@pytest.mark.rom
+def test_a_battle_gives_no_novelty_set_and_its_species_comes_after(bridge):
+    from harness.gen3.adapter import Gen3Adapter
+    adapter = Gen3Adapter(bridge)
+    adapter.start(_state_scenario("fx_wild_battle_menu"), 0)
+    o = adapter.observe()
+    assert o.mode == "battle" and o.novelty is None
+    foe = next(b["species_id"] for b in o.facts["battle"]["battlers"] if b["side"] == "opponent")
+    hp = [o.facts["battle"]["battlers"][1]["hp"]]
+    for _ in range(60):
+        adapter.act([Press(A_, 1), Press(A_, 1)])
+        o = adapter.observe()
+        if o.mode != "battle":
+            break
+        assert o.novelty is None
+        hp.append(o.facts["battle"]["battlers"][1]["hp"])
+    assert o.mode != "battle" and len(set(hp)) > 1      # the battle moved on and is over
+    assert f"foe:{foe}" in o.novelty                    # what the battle met comes with the next set
+    assert not any(t.startswith(("exp:", "level:", "money:", "partymon:", "battle:")) for t in o.novelty)
+    assert not any(t.startswith("foe:") for t in adapter.observe().novelty)    # handed over once
+
+
+@pytest.mark.rom
+def test_grinding_in_grass_with_wins_fires_the_area_notice(bridge):
+    """Pace two tiles of Route 1 grass and fight whatever turns up (FIGHT, first move): every
+    battle won changes experience, HP and PP, which used to make the turns after it look fresh.
+    Battle turns are left out of the window, so the pacing on both sides of each battle adds up."""
+    from harness.gen3.adapter import Gen3Adapter
+    adapter = Gen3Adapter(bridge)
+    adapter.start(_state_scenario("fx_route1_overworld"), 0)
+    det = StuckDetector(StuckConfig())
+    statuses, modes, exp = [], [], []
+    for turn in range(1, 61):
+        o = adapter.observe()
+        statuses.append(det.observe(turn, adapter.fingerprint(), o.progress, novelty=o.novelty))
+        modes.append(o.mode)
+        exp.append(o.facts["party"][0]["experience"])
+        if o.mode == "battle":
+            adapter.act([Press(A_, 1), Press(A_, 1)])
+        else:
+            adapter.act([Press(U, 2), Press(D, 2)])
+    battles = sum(1 for a, b in zip(modes, modes[1:]) if a != "battle" and b == "battle")
+    areas = [s.turn for s in statuses if "area" in s.events]
+    print(f"battles {battles}, battle turns {modes.count('battle')}, exp {exp[0]} -> {exp[-1]}, area notices {areas}, "
+          f"novel {[s.turn for s in statuses if s.novel]}, modes {''.join(m[0] for m in modes)}")
+    assert battles >= 2 and exp[-1] > exp[0]
+    assert areas, "the notice never fired while grinding"
+    assert all(modes[t - 1] != "battle" for t in areas)                 # never on a battle turn
+    assert all(not s.area_counted for s, m in zip(statuses, modes) if m == "battle")
+    counted = [s for s in statuses if s.area_counted]
+    assert sum(s.novel for s in counted[4:]) <= 3      # after the first steps only a new species now and then
+
+
+@pytest.mark.rom
+def test_a_poisoned_walk_over_known_ground_is_not_fresh(bridge):
+    """Field poison takes 1 HP every few steps; that used to give a never-seen party digest on
+    almost every walking turn (T1892 to 1912 of the Nov 29 run)."""
+    import struct
+    from harness.gen3.adapter import Gen3Adapter
+    from harness.gen3.party import MON_STATUS
+    adapter = Gen3Adapter(bridge)
+    adapter.start(_state_scenario("s5_viridian_pokedex"), 0)
+    party = adapter.profile.symbol("gPlayerParty")
+    bridge.write_range(party + MON_STATUS, struct.pack("<I", 1 << 3))     # STATUS1_POISON
+    det = StuckDetector(StuckConfig())
+    statuses, hp, xs = [], [], []
+    for turn in range(1, 20):
+        o = adapter.observe()
+        statuses.append(det.observe(turn, adapter.fingerprint(), o.progress, novelty=o.novelty))
+        hp.append(o.facts["party"][0]["hp"])
+        xs.append(o.facts["x"])
+        assert o.facts["party"][0]["status_names"] == ["poison"]
+        adapter.act([Press(L, 1), Press(L, 1), Press(R, 1), Press(R, 1)])
+    print(f"hp {hp}; x {sorted(set(xs))}; novel {[s.turn for s in statuses if s.novel]}")
+    assert hp[-1] <= hp[0] - 10 and len(set(hp)) >= 10                  # the poison really bit
+    assert len(set(xs)) == 1    # each turn goes two tiles and back, so the turn starts on one tile
+    assert not any(s.novel for s in statuses[2:])
+    assert [s.turn for s in statuses if "area" in s.events] == [13]

@@ -77,19 +77,37 @@ Example (Pallet Town after visiting both houses, the lab and Route 1)::
     Not seen yet: how far this place goes to the south and east.
     Other places you have been, latest first, with the exits seen there but not used yet: Route 1 (none); ...
 
-Novelty tokens (``novelty_tokens``) are opaque strings for the stuck detector's area notice:
-coarse blocks stood in (``stood:G.N:bx,by``, always ``NOVELTY_BLOCK`` tiles), the progress tokens
-without the per-tile ones (``map:``, ``money:``, ``bag:``, ``exp:``...), a digest of the on-screen
-text, of the battlers in a battle and of the party's condition. Blocks merely glimpsed at the edge
-of the view (the old ``seen:`` tokens) are no longer tokens: they let a model pacing along one
-corridor of a town look as if it met something new every few turns (a 40-turn pacing run in
-Viridian City, WP4.7). Pacing an area already seen gives nothing new; a battle that moves
-on, a dialog being paged, and a menu that shows something new do.
+Novelty tokens (``novelty_tokens``) are opaque strings for the stuck detector's area notice. They
+are about ground, people, text and the story, never about the team's condition:
+
+- ``stood:G.N:bx,by``: coarse blocks stood in (always ``NOVELTY_BLOCK`` tiles); ``map:G.N``.
+- ``talked:G.N:id``: a person met for the first time (``Explorer.update``).
+- ``text:<digest>`` of the on-screen text once printed, with every number replaced by ``#``, so a
+  party menu, a quantity box or a price showing other numbers is not new text.
+- From the progress tokens (``NOVELTY_PROGRESS``): ``party:N`` (the team grew), ``milestone:``,
+  ``flags:N`` (an item ball taken, a trainer beaten, a story event) and ``vars:`` (story vars).
+- ``item:<id>`` for each kind of item in the bag: an item never held before is new, more of one
+  already held is not.
+- In a battle only ``foe:<species>`` for each opposing battler: a species not met before.
+
+Left out on purpose (WP4.8): ``exp:`` and ``level:`` (every battle won), money (every battle won,
+every purchase), the bag's quantities (a Potion used), a digest of the party's HP, status and PP
+(field poison takes 1 HP every few steps), and the battlers' HP and PP. With these in, a model
+pacing ten tiles of grass and fighting now and then, or walking poisoned, was "fresh" on most
+turns and never heard the notice (T1553 to 1845 and T1892 to 1912 of the Nov 29 run). Blocks
+merely glimpsed at the edge of the view (the old ``seen:`` tokens) are not tokens either: they
+let a model pacing along one corridor of a town look as if it met something new every few
+turns (WP4.7).
+
+A battle is not part of the area rule at all: the adapter gives the core no novelty set while
+the mode is battle (``Observation.novelty`` None), and the ``foe:`` tokens and anything met on the
+way into the battle come with the first observation after it.
 """
 from __future__ import annotations
 
 import hashlib
 import math
+import re
 import struct
 from dataclasses import dataclass, field
 from typing import Any
@@ -804,24 +822,28 @@ def _digest(text: str) -> str:
     return hashlib.blake2b(text.encode("utf-8", "surrogatepass"), digest_size=6).hexdigest()
 
 
+NOVELTY_PROGRESS = ("map:", "party:", "milestone:", "flags:", "vars:")
+"""The progress tokens that are novelty too (see the module docstring for those left out)."""
+_NUMBER = re.compile(r"\d+")
+
+
 def novelty_tokens(facts, tm: TileMap | None, size: tuple[int, int] | None) -> set[str]:
     """Opaque tokens describing what this reading shows; see the module docstring."""
+    if facts.mode == "battle":
+        battle = facts.battle
+        if battle is None:
+            return set()
+        return {f"foe:{b.species_id}" for b in battle.battlers if b.side == "opponent" and b.species_id}
     s = facts.snapshot
     key = f"{s.map_group}.{s.map_num}"
-    tokens = {t for t in facts.progress if not t.startswith("tile:")}
+    tokens = {t for t in facts.progress if t.startswith(NOVELTY_PROGRESS)}
     tokens.add(f"map:{key}")
+    if facts.progress:          # empty on a lag frame, when the bag may be half-written
+        tokens.update(f"item:{it.item_id}" for pocket in s.bag.values() for it in pocket)
     n = NOVELTY_BLOCK
     if facts.mode == "overworld":
         tokens.add(f"stood:{key}:{s.x // n},{s.y // n}")
     ms = facts.mode_state
     if ms.text is not None and not ms.text_printing:
-        tokens.add("text:" + _digest(ms.text))
-    if facts.battle is not None:
-        tokens.add("battle:" + _digest(";".join(
-            f"{b.side}{b.battler}:{b.species_id}:{b.level}:{b.hp}/{b.max_hp}:{b.status}:"
-            + ",".join(str(mv.pp) for mv in b.moves) for b in facts.battle.battlers)))
-    if facts.party and all(p.state in ("ok", "empty") for p in facts.party):
-        tokens.add("partymon:" + _digest(";".join(
-            f"{p.species_id}:{p.level}:{p.hp}/{p.max_hp}:{p.status}:" + ",".join(str(mv.pp) for mv in p.moves)
-            for p in facts.party if p.usable)))
+        tokens.add("text:" + _digest(_NUMBER.sub("#", ms.text)))
     return tokens

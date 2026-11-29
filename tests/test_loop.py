@@ -328,7 +328,7 @@ def test_area_notice_reaches_the_prompt_the_log_and_the_summary(tmp_path):
     # turn 1 meets x=0, turn 2 x=1, then x stays 0 (LEFT, then blocked): turns 3, 4, 5 meet nothing new
     assert [r.extra["stuck"]["turns_since_novelty"] for r in records[:6]] == [0, 0, 1, 2, 3, 4]
     assert records[4].extra["stuck"]["events"] == ["area"] and records[3].extra["stuck"]["events"] == ["nudge"]
-    assert "For the last 3 turns you have stayed around the same part of this place" in records[4].nudge
+    assert "For the last 3 turns you have met almost nothing new: no new ground, person or text." in records[4].nudge
     assert "For the last 3 turns" in json.dumps(model.calls[4]["messages"])
     assert "For the last 3 turns" not in json.dumps(model.calls[3]["messages"])
     assert result.stuck["area_notices"] == 2   # turns 5 and 8
