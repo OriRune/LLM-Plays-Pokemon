@@ -147,6 +147,9 @@ knowledge_restate_share = 0.5
 # of one note, in tokens.
 place_notes_max = 10
 place_note_tokens = 40
+# A reply with text around its one JSON object (a sentence first, a code fence) is used anyway and
+# marked `reply_rescued` in the turn record. false keeps the strict rule: such a reply is invalid.
+reply_rescue = true
 
 [stuck]
 # Level 1 (nudge): the current fingerprint occurred level1_count or more times

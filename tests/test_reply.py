@@ -320,3 +320,53 @@ def test_retry_message_names_the_problem():
 def test_retry_message_for_truncated_says_cut_off():
     message = retry_message(InvalidReply("truncated", "the reply hit the output token limit"))
     assert "cut off" in message
+
+
+# --- rescue: one complete object inside other text (prompt.reply_rescue) ---
+
+_GOOD = '{"reasoning": "go up", "actions": [{"button": "UP", "count": 2}]}'
+
+
+def test_rescue_is_off_unless_asked_for():
+    with pytest.raises(InvalidReply) as err:
+        parse_reply("I will go up.\n\n" + _GOOD)
+    assert err.value.reason == "not_json"
+    assert parse_reply(_GOOD, rescue=True).rescued is False  # plain JSON is never marked
+
+
+@pytest.mark.parametrize("text", [
+    "I will go up.\n\n" + _GOOD,
+    "The menu is a grid.\n\n```json\n" + _GOOD + "\n```",
+    _GOOD + "\n\nThat should do it.",
+    "Thinking {about it\n" + _GOOD,
+])
+def test_rescue_takes_the_one_object_out_of_the_text(text):
+    parsed = parse_reply(text, rescue=True)
+    assert parsed.rescued is True and parsed.reasoning == "go up" and len(parsed.presses) == 1
+
+
+@pytest.mark.parametrize("text", [
+    "I need to press B, then go up to the bag.",                    # no object at all
+    "First " + _GOOD + " or maybe " + _GOOD,                         # two objects: which one is meant?
+    'I will go up. {"reasoning": "go up", "actions": [{"button": "UP"}',  # cut off: only an inner piece is whole
+    'Something like {"button": "A"} should work.',                    # an object, but not a reply
+])
+def test_rescue_refuses_what_is_not_one_whole_reply(text):
+    with pytest.raises(InvalidReply) as err:
+        parse_reply(text, rescue=True)
+    assert err.value.reason == "not_json"
+
+
+def test_a_rescued_object_is_still_checked_and_a_cut_reply_is_never_rescued():
+    with pytest.raises(InvalidReply) as err:
+        parse_reply('Here: {"reasoning": "r", "actions": [{"button": "UP", "count": 40}]}', rescue=True)
+    assert err.value.reason == "too_many_presses"
+    with pytest.raises(InvalidReply) as err:
+        parse_reply("I will go up.\n\n" + _GOOD, truncated=True, rescue=True)
+    assert err.value.reason == "truncated"
+
+
+def test_rescue_in_a_reflection():
+    from harness.core.reply import parse_reflection
+    parsed = parse_reflection('Let me think.\n```json\n{"reasoning": "r", "goals": ["a"]}\n```', rescue=True)
+    assert parsed.rescued is True and parsed.goals == ("a",)

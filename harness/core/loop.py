@@ -1011,7 +1011,10 @@ class _Trial:
                 parsed = parse_reply(
                     response.text, truncated=response.truncated, knowledge=knowledge, commentary=commentary,
                     side_goals=side_goals, pathfinder=pathfinder, place_notes=place_notes,
+                    rescue=self.config.prompt.reply_rescue,
                 )
+                if parsed.rescued:
+                    record.extra["reply_rescued"] = True  # the object was taken out of prose or a fence around it
                 if commentary:
                     parsed = self._tidy_comment(parsed, record)
                 record.invalid_reason = None
@@ -1250,8 +1253,10 @@ class _Trial:
             try:
                 parsed = parse_reflection(
                     response.text, truncated=response.truncated, side_goals=self.config.help.side_goals,
-                    place_notes=place_notes,
+                    place_notes=place_notes, rescue=self.config.prompt.reply_rescue,
                 )
+                if parsed.rescued:
+                    info["rescued"] = True
                 info["invalid_reason"] = None
                 break
             except InvalidReply as invalid:

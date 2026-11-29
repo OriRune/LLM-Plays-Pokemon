@@ -472,6 +472,10 @@ class PromptConfig:
     """Place notes: notes kept per place; at the cap the oldest is dropped."""
     place_note_tokens: int = 40
     """Place notes: a note is cut past this many tokens (estimated), and the model is told."""
+    reply_rescue: bool = True
+    """A reply that is not JSON alone but holds exactly one complete JSON object (prose before it, a
+    code fence after a sentence) is used, and the turn record says it was rescued. False keeps the
+    strict rule: such a reply is ``not_json``."""
 
     def __post_init__(self) -> None:
         _set(self, "upscale", _int("prompt.upscale", self.upscale, 1, 16))
@@ -496,6 +500,7 @@ class PromptConfig:
         if share > 1:
             raise ConfigError(f"prompt.knowledge_restate_share: must be at most 1, got {share}")
         _set(self, "knowledge_restate_share", share)
+        _bool("prompt.reply_rescue", self.reply_rescue)
 
 
 @dataclass(frozen=True)

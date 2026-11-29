@@ -10,6 +10,11 @@ Rules, in the order they are checked:
 2. The text, minus surrounding whitespace and an optional single Markdown code
    fence, must be exactly one JSON object with no duplicate keys and no NaN or
    Infinity. Anything else (prose, two objects, trailing commas) is ``not_json``.
+   With ``rescue=True`` one exception is made: when the text holds exactly one complete
+   JSON object (found anywhere in it, between prose or inside a fence) and that object
+   has a ``reasoning`` field, the object is taken as the reply and checked by the rules
+   below, and the parsed reply says ``rescued`` so the log can count it. The text is
+   still never repaired: a broken object stays ``not_json``.
 3. Top-level fields: ``reasoning`` and ``actions`` required, ``note`` optional,
    nothing else. Each action: ``button`` required, ``count`` optional, nothing else.
 4. Field types: ``reasoning`` string; ``actions`` list of objects; ``note``
@@ -291,6 +296,8 @@ class ParsedReply:
     """The note on the current place (``place_notes`` switch), flattened, or None."""
     place_note_problem: str | None = None
     """Why a ``place_note`` that was sent could not be used (it was dropped), or None."""
+    rescued: bool = False
+    """True when the object was taken out of a text that was not JSON alone (``rescue=True``)."""
 
 
 @dataclass(frozen=True)
@@ -308,6 +315,8 @@ class ParsedReflection:
     drop_place_notes: tuple[int, ...] = ()
     """Numbers of the current place's notes to delete (``place_notes`` switch)."""
     drop_place_notes_problem: str | None = None
+    rescued: bool = False
+    """True when the object was taken out of a text that was not JSON alone (``rescue=True``)."""
 
 
 # A single Markdown fence around the whole reply, with an optional "json" tag.
@@ -417,6 +426,38 @@ def _load_object(text: str, truncated: bool) -> dict[str, Any]:
     if not isinstance(data, dict):
         raise InvalidReply("not_object", f"the top level is {_kind(data)}, not an object")
     return data
+
+
+_DECODER = json.JSONDecoder(object_pairs_hook=_no_duplicate_keys, parse_constant=_reject_constant)
+
+
+def objects_in(text: str) -> list[dict[str, Any]]:
+    """Every complete JSON object that starts at a ``{`` of ``text``, outermost first and not
+    overlapping, read with the same strictness as a whole reply (no duplicate keys, no NaN)."""
+    found: list[dict[str, Any]] = []
+    at = 0
+    while (at := text.find("{", at)) >= 0:
+        try:
+            value, end = _DECODER.raw_decode(text, at)
+        except ValueError:
+            at += 1
+            continue
+        found.append(value)
+        at = end
+    return found
+
+
+def _load(text: str, truncated: bool, rescue: bool) -> tuple[dict[str, Any], bool]:
+    """The reply's object and whether it had to be rescued from the text around it (rule 2)."""
+    try:
+        return _load_object(text, truncated), False
+    except InvalidReply as strict:
+        if not rescue or strict.reason != "not_json":
+            raise
+        found = objects_in(text)
+        if len(found) != 1 or "reasoning" not in found[0]:
+            raise
+        return found[0], True
 
 
 def _parse_reasoning(data: dict[str, Any]) -> str:
@@ -559,7 +600,7 @@ def _parse_set_aside(data: dict[str, Any]) -> tuple[tuple[str, ...] | None, str 
 
 def parse_reply(
     text: str, truncated: bool = False, *, knowledge: bool = False, commentary: bool = False, side_goals: bool = False,
-    pathfinder: bool = False, place_notes: bool = False,
+    pathfinder: bool = False, place_notes: bool = False, rescue: bool = False,
 ) -> ParsedReply:
     """Validate a model reply and return its parts, or raise ``InvalidReply``.
 
@@ -568,8 +609,9 @@ def parse_reply(
     ``commentary`` is the ``commentary`` switch: on, the reply may carry ``comment``.
     ``side_goals`` is the ``side_goals`` switch (with ``knowledge``): on, the reply may carry ``side_goals``.
     ``pathfinder`` is the ``pathfinder`` switch: on, an action may be a ``walk_to``.
-    ``place_notes`` is the ``place_notes`` switch (with ``knowledge``): on, the reply may carry ``place_note``."""
-    data = _load_object(text, truncated)
+    ``place_notes`` is the ``place_notes`` switch (with ``knowledge``): on, the reply may carry ``place_note``.
+    ``rescue`` (``prompt.reply_rescue``) accepts one complete object found inside other text; see rule 2."""
+    data, rescued = _load(text, truncated, rescue)
     side_goals = side_goals and knowledge
     place_notes = place_notes and knowledge
     optional = ("goals", "remember", "recall") if knowledge else ("note",)
@@ -615,6 +657,7 @@ def parse_reply(
             side_goals_problem=side_problem,
             place_note=place_note,
             place_note_problem=place_problem,
+            rescued=rescued,
         )
 
     note = data.get("note")
@@ -623,18 +666,19 @@ def parse_reply(
     if note is not None and note.strip() == "":
         note = None
 
-    return ParsedReply(reasoning=reasoning, presses=presses, note=note, comment=comment, comment_problem=comment_problem)
+    return ParsedReply(reasoning=reasoning, presses=presses, note=note, comment=comment, comment_problem=comment_problem,
+                       rescued=rescued)
 
 
 def parse_reflection(
-    text: str, truncated: bool = False, *, side_goals: bool = False, place_notes: bool = False
+    text: str, truncated: bool = False, *, side_goals: bool = False, place_notes: bool = False, rescue: bool = False,
 ) -> ParsedReflection:
     """Validate a reflection reply: ``reasoning`` and optional ``goals`` and
     ``remember`` (and ``side_goals`` when that switch is on) and ``set_aside``, nothing else
     (and ``place_note`` and ``drop_place_notes`` with the ``place_notes`` switch).
     Raises ``InvalidReply``. Bad side goals, set-aside goals, place notes and note numbers are
-    dropped, as in ``parse_reply``."""
-    data = _load_object(text, truncated)
+    dropped, as in ``parse_reply``. ``rescue`` is as in ``parse_reply``."""
+    data, rescued = _load(text, truncated, rescue)
     optional = ("goals", "remember", "side_goals", "set_aside") if side_goals else ("goals", "remember", "set_aside")
     if place_notes:
         optional = (*optional, "place_note", "drop_place_notes")
@@ -647,6 +691,7 @@ def parse_reflection(
         reasoning=_parse_reasoning(data), goals=_parse_goals(data), remember=_parse_remember(data),
         side_goals=side, side_goals_problem=side_problem, set_aside=aside, set_aside_problem=aside_problem,
         place_note=place_note, place_note_problem=place_problem, drop_place_notes=drop, drop_place_notes_problem=drop_problem,
+        rescued=rescued,
     )
 
 

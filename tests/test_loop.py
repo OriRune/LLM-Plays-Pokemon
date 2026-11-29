@@ -195,6 +195,23 @@ def test_invalid_reply_is_retried_once_with_the_reason(tmp_path):
     assert len(first.extra["model_calls"]) == 2
 
 
+def test_a_reply_wrapped_in_prose_is_used_and_marked_rescued(tmp_path):
+    wrapped = "The way is open, so I walk right.\n\n```json\n" + RIGHT + "\n```"
+    result, game, model, trial = run(tmp_path, [wrapped, RIGHT], budget=2, pass_milestone=None)
+    records = read_trial(trial.turns_path.parent).records
+    assert game.x == 2 and result.invalid_replies == 0 and result.model_calls == 2
+    assert records[0].extra["reply_rescued"] is True and records[0].reply_raw == wrapped
+    assert "reply_rescued" not in records[1].extra
+
+
+def test_with_reply_rescue_off_a_wrapped_reply_is_invalid(tmp_path):
+    wrapped = "The way is open, so I walk right.\n\n" + RIGHT
+    result, game, _, trial = run(tmp_path, [wrapped, RIGHT, RIGHT], budget=2, pass_milestone=None,
+                                 overrides={"prompt": {"reply_rescue": False}})
+    first = read_trial(trial.turns_path.parent).records[0]
+    assert result.invalid_replies == 1 and first.attempts[0].invalid_reason == "not_json" and "reply_rescued" not in first.extra
+
+
 def test_two_invalid_replies_skip_the_turn_and_say_so(tmp_path):
     result, game, model, trial = run(tmp_path, ["nope", "still nope", RIGHT], budget=2, pass_milestone=None)
     records = read_trial(trial.turns_path.parent).records
