@@ -316,3 +316,6 @@ gMonIconPalettes                # const u16[3][16]: the icon palettes
 # --- WP7.5: people met (harness/gen3/explore.py) ---
 gSpecialVar_LastTalked          # event_data.c: VAR_LAST_TALKED (0x800F), u16: localId of the object last interacted with
 gSelectedObjectEvent            # scrcmd.c: u8, index into gObjectEvents of that object (field_control_avatar.c, battle_setup.c)
+
+# --- WP2.10: operator commands (harness/gen3/cheats.py) ---
+gQuestLogState                  # quest_log.c: u8; QL_STATE_PLAYBACK 2 / _LAST 3 while "Previously on your quest" replays (the save block then holds the replay's copy)

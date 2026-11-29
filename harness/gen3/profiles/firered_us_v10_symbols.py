@@ -292,4 +292,5 @@ SYMBOLS = {
     "gMonIconPalettes":                                           (0x083D3740, 0x60),  # g
     "gSpecialVar_LastTalked":                                     (0x020370D2, 0x2),  # g
     "gSelectedObjectEvent":                                       (0x03005074, 0x1),  # g
+    "gQuestLogState":                                             (0x0203ADFA, 0x1),  # g
 }

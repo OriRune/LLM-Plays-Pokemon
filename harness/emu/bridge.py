@@ -82,6 +82,9 @@ _REGIONS = {
     0x08: (lib.REGION_CART0, 0x08000000, "ROM"),
 }
 
+# Regions write_range may change: the two work RAMs only (see write_range).
+_WRITABLE = frozenset({0x02, 0x03})
+
 # SAVESTATE_SCREENSHOT | SAVESTATE_SAVEDATA from include/mgba/core/serialize.h
 # (#defines, so cffi does not expose them).
 _SAVESTATE_FLAGS = 1 | 2
@@ -230,7 +233,7 @@ class MgbaBridge:
     # ------------------------------------------------------------------
     # Memory
 
-    def _pointer(self, address: int, length: int):
+    def _pointer(self, address: int, length: int, verb: str = "read"):
         """A char* to ``address`` in the core's live memory, after a bounds check."""
         region = _REGIONS.get(address >> 24)
         if region is not None and length >= 0:
@@ -238,7 +241,7 @@ class MgbaBridge:
             ptr = self._native.getMemoryBlock(self._native, block, self._size_out)
             if ptr != ffi.NULL and address + length <= base + self._size_out[0]:
                 return ffi.cast("char*", ptr) + (address - base)
-        raise ValueError(f"cannot read {length} bytes at {address:#010x}: not inside one of "
+        raise ValueError(f"cannot {verb} {length} bytes at {address:#010x}: not inside one of "
                          "EWRAM, IWRAM, palette RAM, VRAM, OAM or ROM (mirrors are not mapped)")
 
     def read8(self, address: int) -> int:
@@ -252,6 +255,32 @@ class MgbaBridge:
 
     def read_range(self, address: int, length: int) -> bytes:
         return ffi.unpack(self._pointer(address, length), length)
+
+    def write_range(self, address: int, data: bytes) -> None:
+        """Write ``data`` to RAM at ``address``, between frames, for operator commands.
+
+        Only EWRAM and IWRAM can be written. The bytes go straight into the core's own
+        arrays, the same ones reads come from and states are saved from, never through the
+        CPU bus: a bus store to an I/O register or the cartridge has side effects, and a
+        write to the ROM would change the game itself. Anything outside the two RAM regions
+        (I/O, palette RAM, VRAM, OAM, ROM, mirrors) is refused with ValueError and nothing
+        is written. No frame passes; the game sees the new bytes on the next step()."""
+        data = bytes(data)
+        if address >> 24 not in _WRITABLE:
+            raise ValueError(f"cannot write {len(data)} bytes at {address:#010x}: only EWRAM "
+                             "(0x02000000) and IWRAM (0x03000000) are writable")
+        ptr = self._pointer(address, len(data), "write")
+        if data:
+            ffi.memmove(ptr, data, len(data))
+
+    def write8(self, address: int, value: int) -> None:
+        self.write_range(address, int(value).to_bytes(1, "little"))
+
+    def write16(self, address: int, value: int) -> None:
+        self.write_range(address, int(value).to_bytes(2, "little"))
+
+    def write32(self, address: int, value: int) -> None:
+        self.write_range(address, int(value).to_bytes(4, "little"))
 
     # ------------------------------------------------------------------
     # Video

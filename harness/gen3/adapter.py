@@ -33,6 +33,9 @@ Two methods beyond the ``Adapter`` protocol, which the core uses when they are t
 resumed from a save: every milestone reached by then is latched as at the start, and the
 exploration memory is the checkpoint's or empty), and ``save_info()`` says where the game
 stands (location, party, badges, money, milestones) for a save's listing, reading RAM only.
+
+``operator_command(text)`` runs one testing command typed by the operator (give an item, set a
+flag, heal the party; ``cheats.py``). It writes RAM between frames and never steps the emulator.
 """
 from __future__ import annotations
 
@@ -42,6 +45,7 @@ from typing import Any, Sequence
 
 from harness.core.interfaces import ActResult, Button, Observation, Press, Scenario, TeamMember
 from harness.gen3.actions import Executor, Settle, frame_fingerprint
+from harness.gen3.cheats import Cheats
 from harness.gen3.explore import Explorer, map_size, novelty_tokens, read_people
 from harness.gen3.facts import Facts, read_facts
 from harness.gen3.icons import IconCache
@@ -106,6 +110,7 @@ class Gen3Adapter:
         self._battles = 0
         """Battles entered so far in this adapter's life; numbers the episode label."""
         self._in_battle = False
+        self._cheats: Cheats | None = None
         self.last_details: dict[str, Any] = {}
         """Diagnostics of the last ``act`` (settle results, cap hits, policy rows), for the log."""
 
@@ -298,6 +303,14 @@ class Gen3Adapter:
     def close(self) -> None:
         """Nothing to release: the bridge belongs to whoever built it. Kept for the runner."""
         self.last_details = {}
+
+    def operator_command(self, text: str) -> str:
+        """Run one operator command (``help`` lists them; see ``cheats.py``) and return plain lines
+        saying what changed, before and after. Raises ValueError with a readable message for a line
+        it cannot run, or when the game is not in a state where the write is safe. No frame passes."""
+        if self._cheats is None:
+            self._cheats = Cheats(self.bridge, self.profile)
+        return self._cheats.run(text)
 
     def describe(self) -> dict[str, Any]:
         return {
