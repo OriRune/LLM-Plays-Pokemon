@@ -219,12 +219,14 @@ class Observation:
     show. Built only from what has been on screen. Shown to the model only
     under the ``exploration_map`` switch."""
 
-    novelty: frozenset[str] = field(default_factory=frozenset)
+    novelty: frozenset[str] | None = field(default_factory=frozenset)
     """Opaque tokens for what the model has met since the last observation
-    (places seen, text read, a battle moving on). The stuck detector notices
-    when no token it has not seen before appears for many turns. Unlike
-    ``progress``, walking around a place already seen must give nothing new.
-    The core never interprets the strings."""
+    (ground stood on, people talked to, text read). The stuck detector notices
+    when few turns bring a token it has not seen before. Unlike ``progress``,
+    walking around a place already seen, or the team's condition changing,
+    must give nothing new. None means this turn is not part of that rule at
+    all (the Gen 3 adapter: a battle is on); what was met meanwhile then comes
+    with the next set. The core never interprets the strings."""
 
     untried_text: str | None = None
     """One or two plain sentences naming what the exploration memory holds as not

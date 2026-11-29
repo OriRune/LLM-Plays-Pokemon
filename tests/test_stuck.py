@@ -474,7 +474,7 @@ def test_config_errors_are_raised_by_config_not_detector():
 
 # --- area notice (WP7.4, window rule WP4.7) ----------------------------------
 
-AREA_TEXT = ("For the last {n} turns you have stayed around the same part of this place and met almost nothing new. "
+AREA_TEXT = ("For the last {n} turns you have met almost nothing new: no new ground, person or text. "
              "What you are doing is not getting you further. Try a different place or a different way, "
              "and consider that the idea behind what you are trying may be wrong.")
 PLACE = frozenset({"map:1", "stood:1:0,0"})  # the same corner, turn after turn
@@ -649,6 +649,84 @@ def test_area_status_is_logged_and_novelty_is_checked():
         det.observe(1, "a", START, novelty="map:1")
     with pytest.raises(TypeError):
         det.observe(1, "a", START, novelty=[1])
+
+
+# --- area notice: turns without a novelty set, never on a fresh turn (WP4.8) -----------
+
+def test_area_turns_without_a_novelty_set_are_not_in_the_window_and_never_fire():
+    det = StuckDetector(StuckConfig(area_turns=5, area_min_new=1))
+    st = area_run(det, [PLACE] * 3 + [None] * 40 + [PLACE] * 4)
+    # turns 1, 2 and 43..45 fill the window: the forty turns in between neither fill it nor fire
+    assert fired(st, "area") == [45]
+    assert all(not s.area_counted and not s.events and not s.novel for s in st[3:43])
+    assert st[2].area_counted and st[43].area_counted
+    assert [s.turns_since_novelty for s in (st[2], st[20], st[43])] == [2, 2, 3]   # left as it is
+    assert st[20].recent_new == 0 and st[20].to_dict()["area_counted"] is False
+
+
+def test_area_long_battle_never_fires():
+    # the adapter gives no novelty set while a battle is on, however long it lasts and however
+    # little moves in it (a model fumbling the bag for 40 turns, T1804 to 1844)
+    det = StuckDetector(StuckConfig())
+    st = area_run(det, [PLACE] + [None] * 200)
+    assert fired(st, "area") == [] and det.summary()["area_notices"] == 0
+
+
+def test_area_battle_turns_do_not_hide_the_pacing_around_them():
+    # grinding: pace the same grass for 3 turns, fight for 4, pace again... The battles used to look
+    # fresh on every turn (HP, PP, experience); now they are not counted and the pacing adds up.
+    det = StuckDetector(StuckConfig(area_turns=12, area_min_new=2))
+    seq = [PLACE] + ([PLACE] * 3 + [None] * 4) * 12
+    st = area_run(det, seq)
+    pacing = [i for i, toks in enumerate(seq) if toks is not None]
+    assert len(pacing) == 37 and fired(st, "area") == [pacing[12], pacing[24], pacing[36]]
+    assert all(seq[i] is not None for i in fired(st, "area"))
+
+
+def test_area_tokens_met_during_uncounted_turns_come_with_the_next_set():
+    # what a battle met (a new species) is handed over with the next set by the adapter: one fresh turn
+    det = StuckDetector(StuckConfig(area_turns=4, area_min_new=2))
+    seq = [PLACE] * 3 + [None, None] + [PLACE | {"foe:16"}] + [PLACE] * 4
+    st = area_run(det, seq)
+    assert st[5].novel and st[5].recent_new == 1
+    assert fired(st, "area") == [6]     # the window is turns 1, 2, 5 and 6: one fresh turn of four
+
+
+def test_area_never_fires_on_a_turn_that_met_something_new():
+    det = StuckDetector(StuckConfig(area_turns=5, area_min_new=2))
+    seq = [PLACE] * 5 + [PLACE | {"stood:1:5,5"}] + [PLACE] * 3
+    st = area_run(det, seq)
+    # turn 5 completes a window with one fresh turn (itself): held back; turn 6 fires instead
+    assert st[5].novel and st[5].recent_new == 1 and not st[5].events
+    assert fired(st, "area") == [6]
+
+
+def test_area_skipped_turn_without_a_novelty_set_is_left_out_too():
+    det = StuckDetector(StuckConfig(area_turns=3, area_min_new=1))
+    st = area_run(det, [PLACE] * 3 + [None] * 2 + [PLACE] * 2, skipped={3, 4})
+    assert fired(st, "area") == [5] and st[3].skipped and not st[3].area_counted
+
+
+def test_area_state_with_uncounted_turns_roundtrips():
+    cfg = StuckConfig(area_turns=5, area_min_new=1)
+    det = StuckDetector(cfg)
+    area_run(det, [PLACE] * 3 + [None] * 3)
+    state = json.loads(json.dumps(det.state()))
+    assert state["version"] == 3 and state["area_window"] == [False, False]
+    twin = StuckDetector.from_state(cfg, state)
+    seq = [None, PLACE, PLACE, None, PLACE, PLACE]
+    assert area_run(det, seq, first=6) == area_run(twin, seq, first=6)
+
+
+def test_area_inherited_old_style_tokens_are_harmless():
+    # a trial resumed from a save made before WP4.8 inherits tokens no longer made (exp:, partymon:)
+    cfg = StuckConfig(area_turns=4, area_min_new=1)
+    old = StuckDetector(cfg)
+    area_run(old, [PLACE | {"exp:454", "partymon:ab12", "battle:cd34"}])
+    det = StuckDetector(cfg)
+    det.inherit_seen(old.state())
+    st = area_run(det, [PLACE] * 6)
+    assert not st[0].novel and fired(st, "area") == [3]
 
 
 def test_area_config_checks():
