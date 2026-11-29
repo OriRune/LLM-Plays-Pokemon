@@ -280,6 +280,47 @@ Route 1, Route 2 or Route 22; send one of these names' / "You are already in Vir
 "Walked 64 of 80 steps toward ...; one walk goes at most 64 steps, so send the same go_to again to
 go on."
 
+Walking around (WP7.10, the ``walk_around`` switch)
+==================================================
+
+``run(..., walk_around=WalkAround(...))`` (the core passes it only with the switch on). When the
+model's actions begin with a run of direction presses (every item up to the first that is not a
+direction press) and a press of that run is blocked, ``_detour`` decides, from the planner's rules
+only:
+
+- The blocked press is the run's last: no detour (``last_press``). Pressing into a door, a sign, a
+  person or a counter at the end of a run is how the model uses them, so that stays as it was.
+- The player is not free, or on another map than where the act began: no detour.
+- Where the whole run would have ended had nothing been in the way (``pathfind.straight_run`` from
+  the tile the act began on: one tile a press, two over a ledge that faces the press). Off the map
+  (``leaves_map``), or a tile that cannot be stood on (``end_not_standable``: a wall, water, a sign,
+  a door, someone standing there): no detour.
+- The way there from where the player stands (``pathfind.plan_around``): like every plan it never
+  leaves the map and never walks into a warp (door, stairs, mat press) on the way, and it jumps a
+  ledge only from a tile the straight run would have jumped it from, so it never takes a one-way
+  step the model did not ask for. None (``no_way``), or longer than ``WalkAround.cap(presses of the
+  run)`` steps (``cap``; also the walk's own cap): no detour.
+
+A refused detour changes nothing: the act goes on exactly as without the switch (the press stays
+blocked, the blocked note is set). Otherwise the way is walked by ``_walk`` under every stop event;
+``executed`` gets ``WalkTo(end)`` after the blocked press (the harness walked it; the model asked
+for presses), and when it arrives the rest of the model's actions run as if the run had completed.
+A way around that did not arrive (a battle, someone in the way) ends the act with its event.
+``details['detours']`` holds every detour considered, with ``refusal`` (None when walked), the
+blocked press, where, the end tile, the way's length and the cap, and the walk fields. The phrase:
+"..., then you were walked around it to (28,19) in 16 steps" / "..., then you were walked around it
+toward (8,35): 3 of 7 steps, then a battle started (wild Pidgey Lv 2)". ``blocked_note`` keeps the
+note of the press that was blocked; the core adds it to the feedback under its own switches.
+
+Why no way was found
+--------------------
+
+A walk_to that finds no way, and a go_to that can reach none of its exits, say why
+(``pathfind.why_no_way``): someone or something standing there is in the way (a way exists without
+the people); the tile cannot be stood on and no tile next to it can be reached, with the nearest
+tile within ``pathfind.NEAR_TILES`` that can; or the tile can be stood on but nothing on this map
+connects it to the player. ``details['walks']`` has ``why`` and ``near``.
+
 Blocked note
 ============
 
@@ -317,7 +358,7 @@ from typing import Any, Callable, Sequence
 
 from PIL import Image
 
-from harness.core.interfaces import MAX_PRESSES_PER_TURN, WALKS, ActResult, Button, GoTo, Press, WalkTo
+from harness.core.interfaces import MAX_PRESSES_PER_TURN, WALKS, ActResult, Button, GoTo, Press, WalkAround, WalkTo
 from harness.gen3 import mode as gmode
 from harness.gen3 import pathfind
 from harness.gen3.explore import _shortener
@@ -673,9 +714,12 @@ class WalkRun:
     paths: list[str] = field(default_factory=list)   # each plan, as direction letters
     unreadable: int = 0
     records: list[PressRecord] = field(default_factory=list)
+    why: Any = None                      # pathfind.NoWay when no way was found from the start
+    jumps: frozenset[tuple[int, int]] | None = None   # a detour: the only tiles a ledge may be jumped from
+    max_steps: int = pathfind.MAX_WALK_STEPS          # steps before the walk ends ``cap``
 
     def to_json(self) -> dict[str, Any]:
-        return {
+        out = {
             "target": None if self.target is None else list(self.target), "start": None if self.start is None else list(self.start),
             "kind": self.kind, "ended": self.ended, "event": self.event, "steps": self.steps,
             "planned": self.planned, "replans": self.replans, "paths": list(self.paths),
@@ -683,6 +727,34 @@ class WalkRun:
             "end": None if self.end is None else list(self.end), "facing": self.facing,
             "presses": len(self.records),
         }
+        if self.why is not None:
+            out["why"] = self.why.reason
+            out["near"] = None if self.why.near is None else list(self.why.near)
+        return out
+
+
+@dataclass
+class DetourRun(WalkRun):
+    """A way around a blocked run of the model's direction presses (``walk_around``; see "Walking
+    around"). ``target`` is where the whole run would have ended; ``ended`` is ``refused`` when no
+    way around was walked (``refusal`` says why)."""
+
+    run_presses: int = 0                 # presses in the leading run
+    blocked_press: int = 0               # which of them was blocked (0-based)
+    blocked_at: tuple[int, int] | None = None   # where the player stood when it was blocked
+    refusal: str | None = None           # last_press, not_free, other_map, leaves_map, end_not_standable, no_way, cap
+    cap: int = 0
+    way: int | None = None               # steps of the way around that was found (also when over the cap)
+
+    def to_json(self) -> dict[str, Any]:
+        out = super().to_json()
+        out.update({
+            "run_presses": self.run_presses, "blocked_press": self.blocked_press,
+            "blocked_at": None if self.blocked_at is None else list(self.blocked_at),
+            "refusal": self.refusal, "cap": self.cap, "way": self.way,
+            "jumps": sorted(list(t) for t in self.jumps or ()),
+        })
+        return out
 
 
 @dataclass
@@ -874,11 +946,13 @@ class Executor:
 
     # -- a whole act ---------------------------------------------------------------
 
-    def run(self, presses: Sequence[Press | WalkTo | GoTo], *, auto_advance_text: bool = False
-            ) -> tuple[ActResult, dict[str, Any], list[PressRecord]]:
+    def run(self, presses: Sequence[Press | WalkTo | GoTo], *, auto_advance_text: bool = False,
+            walk_around: WalkAround | None = None) -> tuple[ActResult, dict[str, Any], list[PressRecord]]:
         """Run the model's presses and walks, then (with ``auto_advance_text``) page through
         plain text. Returns the result, its details and every press record, auto presses
-        last (marked ``auto``), so that the caller can see every settled reading."""
+        last (marked ``auto``), so that the caller can see every settled reading. With
+        ``walk_around`` a blocked leading run of direction presses may be walked around (see
+        "Walking around")."""
         buttons: list[tuple[Button | WalkTo | GoTo, int]] = []
         for i, p in enumerate(presses):
             if isinstance(p, WALKS):
@@ -908,12 +982,22 @@ class Executor:
         stop: str | None = None
         skipped: list[int] = []     # repeats of a blocked move that were dropped to reach an A, B, START or SELECT
         note: str | None = None     # ActResult.blocked_note: what stopped the last blocked move
+        # The leading run of direction presses, where the act started, for walking around a block.
+        lead = 0
+        for b, _ in buttons:
+            if isinstance(b, WALKS) or b not in DIRECTIONS:
+                break
+            lead += 1
+        origin = (before.snapshot.x, before.snapshot.y)
+        origin_map = (before.snapshot.map_group, before.snapshot.map_num)
+        origin_free = cleared and before.mode_state.mode == OVERWORLD
+        detours: list[DetourRun] = []
         index = -1
         while index + 1 < len(buttons):
             index += 1
             button, run = buttons[index]
             if isinstance(button, GoTo):
-                go = GoRun(len(walks), run, None, place=button.place)
+                go = GoRun(len(walks) + len(detours), run, None, place=button.place)
                 walks.append(go)
                 timeline.append(go)
                 ran.append(button)
@@ -928,7 +1012,7 @@ class Executor:
                     break
                 continue
             if isinstance(button, WalkTo):
-                walk = WalkRun(len(walks), run, (button.x, button.y))
+                walk = WalkRun(len(walks) + len(detours), run, (button.x, button.y))
                 walks.append(walk)
                 timeline.append(walk)
                 ran.append(button)
@@ -960,6 +1044,24 @@ class Executor:
             if event == BLOCKED:
                 note = self._blocked_note(button, after)
             before = after
+            if event == BLOCKED and walk_around is not None and index < lead:
+                detour = DetourRun(len(walks) + len(detours), run, None, run_presses=lead, blocked_press=index)
+                detours.append(detour)
+                directions = [_DIR_WORD[b] for b, _ in buttons[:lead]]
+                before, cleared, event = self._detour(detour, index, before, cleared, log, settles, records,
+                                                      origin, origin_map, origin_free, directions, walk_around)
+                if detour.ended != "refused":
+                    unreadable += detour.unreadable
+                    timeline.append(detour)
+                    ran.append(WalkTo(*detour.target))     # the truth: a walk the harness made
+                    if event is None:                        # around it: go on as if the run had completed
+                        index = lead - 1
+                        continue
+                    if detour.ended == "blocked":
+                        note = detour.blocked_note
+                    stop = event                             # the run did not complete
+                    break
+                event = BLOCKED                              # refused: exactly as without the switch
             if event is not None and index < len(buttons) - 1:
                 if event == BLOCKED:
                     # Walking into something and then pressing A is how a player talks to a person or
@@ -998,6 +1100,7 @@ class Executor:
                            for r in auto_records if r.settle.how == "cap"],
             "quiet": [r.index for r in records if r.settle.how == "quiet"],
             **({"walks": [w.to_json() for w in walks]} if walks else {}),
+            **({"detours": [d.to_json() for d in detours]} if detours else {}),
             "rows": [r.row for r in records],
             "events": [r.stop for r in records],
             "skipped_after_block": skipped,
@@ -1113,9 +1216,10 @@ class Executor:
         if pathfind.target_kind(terrain, target, terrain.player_elevation) == "off_map":
             walk.ended = "off_map"
             return before, cleared, WALK_FAILED
-        route = pathfind.plan(terrain, (s.x, s.y), terrain.player_elevation, target)
+        route = _plan_walk(walk, terrain, (s.x, s.y), terrain.player_elevation)
         if route is None:
             walk.ended = "no_way"
+            walk.why = pathfind.why_no_way(terrain, (s.x, s.y), terrain.player_elevation, target)
             return before, cleared, WALK_FAILED
         self._take(walk, route)
         queue = list(route.steps)
@@ -1129,7 +1233,7 @@ class Executor:
                 return False
             terrain.bodies, elevation = pathfind.read_bodies(self.bridge, self.profile)
             here = (before.snapshot.x, before.snapshot.y)
-            again = pathfind.plan(terrain, here, elevation, target)
+            again = _plan_walk(walk, terrain, here, elevation)
             if again is None:
                 walk.ended = "no_way"
                 return False
@@ -1149,7 +1253,7 @@ class Executor:
                 if not replan():
                     return before, cleared, (BLOCKED if walk.ended == "blocked" else WALK_FAILED)
                 continue
-            if walk.steps >= pathfind.MAX_WALK_STEPS:
+            if walk.steps >= walk.max_steps:
                 walk.ended = "cap"
                 walk.planned = walk.steps + len(queue)
                 return before, cleared, WALK_FAILED
@@ -1231,6 +1335,7 @@ class Executor:
         if best is None:
             link = res.options[0][1]
             go.link, go.toward, go.ended = link, names.get(link.dest, link.dest), "no_way"
+            go.why = pathfind.why_no_way(terrain, (s.x, s.y), terrain.player_elevation, link.tiles[0])
             return before, cleared, WALK_FAILED
         _, _, link, tile = best
         go.link, go.toward, go.target = link, names.get(link.dest, link.dest), tile
@@ -1259,6 +1364,56 @@ class Executor:
         elif event is None:      # a warp walk that ended without the map changing (should not happen)
             go.ended, event = "moved_off", WALK_FAILED
         return before, cleared, event
+
+    def _detour(self, d: DetourRun, index: int, before: Facts, cleared: bool, log: TextLog,
+                settles: list[Settle], records: list[PressRecord], origin: tuple[int, int],
+                origin_map: tuple[int, int], origin_free: bool, directions: list[str],
+                walk_around: WalkAround) -> tuple[Facts, bool, str | None]:
+        """Walk around what blocked the leading run, to where the whole run would have ended (see
+        "Walking around"), or refuse (``d.ended == "refused"``, nothing pressed, ``d.refusal``
+        says why). Returns the last facts, whether they were readable and the event (None when
+        the way around arrived)."""
+        s = before.snapshot
+        d.start = d.end = d.blocked_at = (s.x, s.y)
+        d.facing = s.facing
+        d.cap = walk_around.cap(d.run_presses)
+
+        def refuse(why: str):
+            d.ended, d.refusal = "refused", why
+            return before, cleared, None
+
+        if d.blocked_press == d.run_presses - 1:
+            return refuse("last_press")         # pressing into something at the end is meant
+        if not origin_free or not cleared or before.mode_state.mode != OVERWORLD:
+            return refuse("not_free")
+        if (s.map_group, s.map_num) != origin_map:
+            return refuse("other_map")
+        terrain = pathfind.read_terrain(self.bridge, self.profile)
+        level = terrain.player_elevation
+        whole = pathfind.straight_run(terrain, origin, level, directions)
+        if whole is None:
+            return refuse("leaves_map")
+        d.target = whole.end
+        if pathfind.target_kind(terrain, whole.end, level) != "arrive":
+            return refuse("end_not_standable")  # a door, a sign, someone to face, a wall: meant, or not a place
+        route = pathfind.plan_around(terrain, (s.x, s.y), level, whole.end, whole.jumps)
+        if route is None:
+            return refuse("no_way")
+        d.way = len(route.steps)
+        if d.way == 0:
+            return refuse("already_there")
+        if d.way > d.cap:
+            return refuse("cap")
+        d.jumps, d.max_steps = whole.jumps, d.cap
+        return self._walk(d, index, before, cleared, log, settles, records)
+
+
+def _plan_walk(walk: WalkRun, terrain: "pathfind.Terrain", start: tuple[int, int], level: int):
+    """The plan for a walk: any way for a ``walk_to``; for a detour (``walk.jumps`` set) one that
+    jumps a ledge only where the straight run would have."""
+    if walk.jumps is None:
+        return pathfind.plan(terrain, start, level, walk.target)
+    return pathfind.plan_around(terrain, start, level, walk.target, walk.jumps)
 
 
 def choose_exit(terrain: "pathfind.Terrain", start: tuple[int, int], level: int,
@@ -1639,6 +1794,8 @@ def _walk_phrase(w: WalkRun) -> str:
     """What one walk did, in the words of "Walking" (module docstring)."""
     if isinstance(w, GoRun):
         return _go_phrase(w)
+    if isinstance(w, DetourRun):
+        return _detour_phrase(w)
     t = f"({w.target[0]},{w.target[1]})"
     n = w.steps
     steps = f"{n} step" if n == 1 else f"{n} steps"
@@ -1653,7 +1810,7 @@ def _walk_phrase(w: WalkRun) -> str:
         return f"{t} is not in this place"
     if w.ended == "no_way":
         if n == 0:
-            return f"no way to {t} was found from here"
+            return f"no way to {t} was found from here" + _why_words(w.why, t)
         return f"walked {of} toward {t}, then no way on was found from {end}"
     if w.ended == "arrived":
         if w.kind in ("beside", "across"):
@@ -1677,6 +1834,42 @@ def _walk_phrase(w: WalkRun) -> str:
     if w.ended == "cap":
         return f"walked {of} toward {t}; one walk goes at most {pathfind.MAX_WALK_STEPS} steps"
     return f"walked {steps} toward {t} and ended at {end}, facing {w.facing}"     # moved_off
+
+
+def _why_words(why: "pathfind.NoWay | None", tile: str | None) -> str:
+    """Why no way was found, as the end of a sentence (``pathfind.why_no_way``); ``tile`` is the
+    target's coordinates for a walk_to, None for the exit of a go_to."""
+    if why is None:
+        return ""
+    if why.reason == "people":
+        return ": someone or something standing there is in the way"
+    if why.reason == "closed_off":
+        what = "that tile can be stood on, but " if tile is not None else ""
+        return f": {what}nothing on this map connects it to where you are"
+    near = f"; the nearest tile that can be reached is ({why.near[0]},{why.near[1]})" if why.near else ""
+    return f": that tile cannot be stood on, and no tile next to it can be reached from here{near}"
+
+
+def _detour_phrase(w: "DetourRun") -> str:
+    """What a way around a blocked run did (see "Walking around")."""
+    t = f"({w.target[0]},{w.target[1]})"
+    n = w.steps
+    steps = f"{n} step" if n == 1 else f"{n} steps"
+    of = steps if n >= w.planned else f"{n} of {w.planned} steps"
+    end = f"({w.end[0]},{w.end[1]})" if w.end is not None else t
+    head = "you were walked around it"
+    if w.ended == "arrived":
+        return f"{head} to {t} in {steps}"
+    then = ""
+    if w.event is not None and w.records:
+        then = ", then " + (_event(w.records[-1]).phrase or "the screen changed")
+    if w.ended == "stopped":
+        return f"{head} toward {t}: {of}{then}"
+    if w.ended == "blocked":
+        return f"{head} toward {t}: {of}, then blocked at {end}"
+    if w.ended == "cap":
+        return f"{head} toward {t}: {of}, then the way round grew longer than {w.max_steps} steps"
+    return f"{head} toward {t}: {of}, then no way on was found from {end}"
 
 
 def _or(words: list[str]) -> str:
@@ -1724,7 +1917,7 @@ def _go_phrase(w: GoRun) -> str:
         then = ", then " + (_event(w.records[-1]).phrase or "the screen changed")
     if w.ended == "no_way":
         if n == 0:
-            return f"no way was found from here to the {w.link.label}, toward {t}"
+            return f"no way was found from here to the {w.link.label}, toward {t}" + _why_words(w.why, None)
         return f"walked {of} toward {t}, then no way on was found from {end}"
     if w.ended == "stopped":
         if n == 0:

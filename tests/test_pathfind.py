@@ -460,7 +460,8 @@ def test_rom_through_grass_until_a_battle(adapter):
 @pytest.mark.rom
 def test_rom_unreachable_and_off_the_map(adapter):
     r, f = act(adapter, STATES / "fx_route1_overworld.state", [WalkTo(5, 37), Press(Button.A)])
-    assert r.feedback == "No way to (5,37) was found from here."
+    assert r.feedback == ("No way to (5,37) was found from here: that tile can be stood on, but nothing on this map "
+                          "connects it to where you are.")
     assert r.stop_event == "walk_failed" and r.executed == (WalkTo(5, 37),) and (f.snapshot.x, f.snapshot.y) == (12, 39)
     r, f = act(adapter, STATES / "s2_pallet_outdoors.state", [WalkTo(60, 3)])
     assert r.feedback == "(60,3) is not in this place." and r.stop_event is None

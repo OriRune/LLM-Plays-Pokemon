@@ -52,6 +52,13 @@ Its switch is applied where the reply is parsed (the adapter only ever gets a
 walk when it is on). The model needs coordinates to use it, so it needs
 ``ram_facts`` or ``tile_grid`` on.
 
+``walk_around`` (opt-in, in no preset, needs ``pathfinder``) is help that acts: when the model's
+actions begin with a run of direction presses that is blocked before its last press, the adapter
+walks the player around what is in the way to the tile the run would have ended on, when that
+tile can be stood on and the way is short (``[walk]``: at most ``around_steps_per_press`` steps per
+press of the run plus ``around_extra_steps``). The loop passes it to ``Adapter.act`` as a
+``WalkAround``; with the switch off ``act`` is called exactly as before.
+
 ``place_notes`` (opt-in, in no preset) lets the model keep a short list of
 notes per place (``place_note`` in a reply), shown while it is there. It needs
 ``knowledge_base`` (the notes are kept there) and ``ram_facts``: the place
@@ -122,6 +129,7 @@ HELP_SWITCHES: tuple[str, ...] = (
     "exploration_map",
     "pathfinder",
     "place_notes",
+    "walk_around",
 )
 
 # ---- NOT YET IMPLEMENTED ---------------------------------------------------
@@ -139,7 +147,7 @@ NOT_IMPLEMENTED_SWITCHES: frozenset[str] = frozenset(
 #: Switches that are built but in no preset; a config turns them on by name.
 #: ``full`` leaves them off (``knowledge_base`` would clash with ``notes``).
 OPT_IN_SWITCHES: frozenset[str] = frozenset(
-    {"knowledge_base", "reflection", "commentary", "side_goals", "pathfinder", "place_notes"}
+    {"knowledge_base", "reflection", "commentary", "side_goals", "pathfinder", "place_notes", "walk_around"}
 )
 
 _BASELINE_ON = frozenset(
@@ -380,6 +388,7 @@ class HelpConfig:
     exploration_map: bool | None = None
     pathfinder: bool | None = None
     place_notes: bool | None = None
+    walk_around: bool | None = None
 
     def __post_init__(self) -> None:
         _str("help.preset", self.preset)
@@ -415,6 +424,11 @@ class HelpConfig:
             raise ConfigError(
                 "help: help.pathfinder needs help.ram_facts or help.tile_grid on, since a walk_to names a tile "
                 "by coordinates the model sees only there."
+            )
+        if self.walk_around and not self.pathfinder:
+            raise ConfigError(
+                "help: help.walk_around needs help.pathfinder on, since the way around is found and walked "
+                "by the pathfinder."
             )
         if self.place_notes and not (self.knowledge_base and self.ram_facts):
             raise ConfigError(
@@ -575,6 +589,21 @@ class StoryConfig:
 
 
 @dataclass(frozen=True)
+class WalkConfig:
+    """Numbers for the ``walk_around`` help switch."""
+
+    around_steps_per_press: float = 2.0
+    """A way around may be at most this many steps per press of the blocked run (plus
+    ``around_extra_steps``); a longer one is not what the model meant, and the run stays blocked.
+    2 and 4 accept 218 and refuse 125 of the 343 blocked runs of Nov 28 to 29 with a way around."""
+    around_extra_steps: int = 4
+
+    def __post_init__(self) -> None:
+        _set(self, "around_steps_per_press", _float("walk.around_steps_per_press", self.around_steps_per_press, 0))
+        _set(self, "around_extra_steps", _int("walk.around_extra_steps", self.around_extra_steps, 0))
+
+
+@dataclass(frozen=True)
 class RunConfig:
     scenario: str = "S1"
     """Scenario name; the runner checks it against the adapter's scenarios."""
@@ -615,6 +644,7 @@ class Config:
     prompt: PromptConfig = field(default_factory=PromptConfig)
     stuck: StuckConfig = field(default_factory=StuckConfig)
     story: StoryConfig = field(default_factory=StoryConfig)
+    walk: WalkConfig = field(default_factory=WalkConfig)
     run: RunConfig = field(default_factory=RunConfig)
 
 
@@ -624,6 +654,7 @@ _SECTIONS: dict[str, type] = {
     "prompt": PromptConfig,
     "stuck": StuckConfig,
     "story": StoryConfig,
+    "walk": WalkConfig,
     "run": RunConfig,
 }
 _PATH_KEYS = ("rom_path", "runs_dir", "saves_dir")

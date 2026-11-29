@@ -44,6 +44,11 @@ The nearest goal by the walk's length wins; ties go to the first found, in the f
 directions (up, down, left, right), so a plan is deterministic. A target outside the map is
 ``off_map``; with no walk to any goal the result is None.
 
+For ``walk_around`` (WP7.10): ``straight_run`` says where a run of presses would end with nothing in
+the way, and ``plan_around`` plans like ``plan`` but jumps a ledge only from the tiles a straight run
+would have jumped from. ``why_no_way`` says why ``plan`` found nothing: people in the way, a target
+that cannot be stood on (with the nearest tile that can be reached), or a target closed off.
+
 Not modelled (not reachable in the early game): surfing, bikes, Strength boulders, currents,
 spinning and sliding floors, and moving people beyond where they stand when the plan is made
 (the executor plans again when one gets in the way).
@@ -273,6 +278,95 @@ def plan(terrain: Terrain, start: tuple[int, int], elevation: int, target: tuple
     """The shortest walk from ``start`` (the player on ``elevation``) to ``target``, or None
     when there is none (also when the target is off the map: check ``target_kind`` first).
     ``limit`` bounds the number of states searched (None: the whole map)."""
+    return _search(terrain, start, elevation, target, limit, None)
+
+
+def plan_around(terrain: Terrain, start: tuple[int, int], elevation: int, target: tuple[int, int],
+                jumps: frozenset[tuple[int, int]] = frozenset(), *, limit: int | None = None) -> Route | None:
+    """As ``plan``, for a detour (``Executor._detour``): a ledge is jumped only from the tiles in
+    ``jumps`` (the tiles a straight run of presses would have jumped from), never anywhere else,
+    so a detour never takes a one-way step the model did not ask for. Like every plan it never
+    leaves the map and never walks into a warp on the way."""
+    return _search(terrain, start, elevation, target, limit, frozenset(jumps))
+
+
+@dataclass(frozen=True)
+class StraightRun:
+    """Where a run of direction presses ends when nothing is in the way (``straight_run``)."""
+    end: tuple[int, int]
+    jumps: frozenset[tuple[int, int]]
+    """Tiles the run would jump a ledge from (the tile before the ledge)."""
+
+
+def straight_run(terrain: Terrain, start: tuple[int, int], elevation: int,
+                 directions: list[str]) -> StraightRun | None:
+    """The tile a run of presses (``up``, ``down``...) from ``start`` would end on had nothing
+    been in the way: one tile per press, two over a ledge that faces the press (the game jumps
+    it). None when the run would leave the map."""
+    x, y = start
+    jumps = set()
+    for d in directions:
+        dx, dy = DIRECTIONS[d]
+        n = (x + dx, y + dy)
+        if not terrain.inside(*n):
+            return None
+        cls, _ = terrain.tile(n[0], n[1], elevation)
+        if cls in _LEDGE_DIR and _LEDGE_DIR[cls] == d:
+            land = (n[0] + dx, n[1] + dy)
+            if not terrain.inside(*land):
+                return None
+            jumps.add((x, y))
+            n = land
+        x, y = n
+    return StraightRun((x, y), frozenset(jumps))
+
+
+NEAR_TILES = 3
+"""``why_no_way`` looks this many tiles (by steps across the grid) around a target that cannot be
+stood on for one that can be reached."""
+
+
+@dataclass(frozen=True)
+class NoWay:
+    """Why ``plan`` found no walk to a target (``why_no_way``)."""
+    reason: str
+    """``people``: a walk would be found if nobody stood where they stand now. ``not_standable``:
+    the target cannot be stood on and no tile beside it can be reached. ``closed_off``: the target
+    can be stood on (or gone through), but nothing on this map connects it to the player."""
+    near: tuple[int, int] | None = None
+    """``not_standable``: the tile nearest the target (within ``NEAR_TILES``) that a walk reaches."""
+
+
+def why_no_way(terrain: Terrain, start: tuple[int, int], elevation: int, target: tuple[int, int]) -> NoWay:
+    """Why there is no walk from ``start`` to ``target`` (on the map; ``plan`` gave None). Only
+    from the planner's own rules: no game knowledge. Never steps the emulator."""
+    bodies = terrain.bodies
+    terrain.bodies = ()
+    try:
+        if _search(terrain, start, elevation, target, None, None) is not None:
+            return NoWay("people")
+        free_kind = target_kind(terrain, target, elevation)
+    finally:
+        terrain.bodies = bodies
+    if free_kind in ("arrive", "warp"):
+        return NoWay("closed_off")
+    tx, ty = target
+    near = []
+    for dy in range(-NEAR_TILES, NEAR_TILES + 1):
+        for dx in range(-NEAR_TILES, NEAR_TILES + 1):
+            d = abs(dx) + abs(dy)
+            if 0 < d <= NEAR_TILES:
+                near.append((d, ty + dy, tx + dx))
+    for _, y, x in sorted(near):
+        if terrain.inside(x, y) and target_kind(terrain, (x, y), elevation) == "arrive" \
+                and plan(terrain, start, elevation, (x, y)) is not None:
+            return NoWay("not_standable", (x, y))
+    return NoWay("not_standable")
+
+
+def _search(terrain: Terrain, start: tuple[int, int], elevation: int, target: tuple[int, int],
+            limit: int | None, jumps: frozenset[tuple[int, int]] | None) -> Route | None:
+    """``plan``; ``jumps`` None jumps any ledge, else only from those tiles."""
     goals = _goals(terrain, target, elevation)
     if goals.kind == "off_map":
         return None
@@ -309,7 +403,7 @@ def plan(terrain: Terrain, start: tuple[int, int], elevation: int, target: tuple
                 continue
             cls, _ = terrain.tile(n[0], n[1], e)
             if cls in _LEDGE_DIR:
-                if _LEDGE_DIR[cls] != d:
+                if _LEDGE_DIR[cls] != d or (jumps is not None and here not in jumps):
                     continue
                 land = (n[0] + dx, n[1] + dy)
                 if not terrain.inside(*land) or terrain.blocked_by_body(*land, e):
