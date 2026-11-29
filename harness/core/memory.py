@@ -30,6 +30,14 @@ function that ranks entries against the text the model is shown; swap it to
 change how entries are chosen. ``TranscriptTurn`` keeps what happened in a
 turn for the reflection call.
 
+Each entry may carry a basis (``BASES``: saw, told, guess), as the write said. A write
+(entry or place note) whose text mostly restates what the model is shown every turn is
+refused: ``restate_share`` is the pure rule (the share of the text's words and numbers that
+also occur in the shown text), ``prompt.knowledge_restate_share`` the threshold. Place notes
+(switch ``place_notes``) are short lists per place: a note is added, never replacing the list;
+a rewording (``is_rewording``) replaces the note it rewords, and past ``prompt.place_notes_max``
+the oldest is dropped. Every one of these is a ``Change`` in the log.
+
 Notes are model-written, so they are untrusted. Every note is flattened to one
 line when it is added (all whitespace and control characters, including line
 and paragraph separators, become single spaces). A note therefore cannot start
@@ -55,6 +63,7 @@ if TYPE_CHECKING:
     from harness.core.config import Config
 
 __all__ = [
+    "BASES",
     "Change",
     "Entry",
     "History",
@@ -63,13 +72,17 @@ __all__ = [
     "MAX_GOALS",
     "Note",
     "Notes",
+    "PlaceNote",
     "TranscriptTurn",
     "clean_line",
     "cut_text",
     "estimate_tokens",
+    "is_rewording",
     "match_entries",
     "match_words",
     "name_key",
+    "parse_basis",
+    "restate_share",
 ]
 
 
@@ -413,6 +426,19 @@ def _short(text: str, limit: int = 80) -> str:
     return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
 
 
+BASES = ("saw", "told", "guess")
+"""What an entry rests on: ``saw`` (it happened on screen), ``told`` (a person or a sign said it) or
+``guess`` (the model's own inference). An entry written without one, or with another value, has none."""
+
+
+def parse_basis(value: object) -> str | None:
+    """A basis as the model wrote it, made one of ``BASES``, or None for anything else (never an error)."""
+    if not isinstance(value, str):
+        return None
+    key = value.strip().casefold()
+    return key if key in BASES else None
+
+
 @dataclass(frozen=True)
 class Entry:
     """One named piece of knowledge."""
@@ -423,12 +449,66 @@ class Entry:
     """Turn the entry was first written."""
     changed: int
     """Turn the entry was last changed."""
+    basis: str | None = None
+    """One of ``BASES``, as the last write said, or None."""
 
     def render(self) -> str:
         return f"- {self.name}: {self.text}"
 
     def to_json(self) -> dict[str, object]:
-        return {"name": self.name, "text": self.text, "written": self.written, "changed": self.changed}
+        data: dict[str, object] = {"name": self.name, "text": self.text, "written": self.written, "changed": self.changed}
+        if self.basis is not None:
+            data["basis"] = self.basis  # absent without one, so files from before the basis read the same
+        return data
+
+
+@dataclass(frozen=True)
+class PlaceNote:
+    """One note on a place (switch ``place_notes``), and the turn it was written."""
+
+    text: str
+    turn: int
+
+    def to_json(self) -> dict[str, object]:
+        return {"text": self.text, "turn": self.turn}
+
+
+# --------------------------------------------------------------------------
+# Restating what is shown, and rewordings
+# --------------------------------------------------------------------------
+
+_TOKEN = re.compile(r"[^\W\d_]+|\d+")
+
+PLACE_NOTE_SAME_SHARE = 0.7
+"""A place note is a rewording of another when at least this share of the shorter one's tokens
+(see ``restate_tokens``) occur in the other. The shorter must have two tokens or more; below that
+only the same tokens count."""
+
+
+def restate_tokens(text: str) -> frozenset[str]:
+    """Lower-cased runs of letters and runs of digits (``Lv17`` gives ``lv`` and ``17``), minus ``STOP_WORDS``."""
+    return frozenset(t for t in _TOKEN.findall(text.casefold()) if t not in STOP_WORDS)
+
+
+def restate_share(text: str, shown: str) -> float:
+    """The share of ``text``'s tokens (``restate_tokens``) that also occur in ``shown``: 0 for a text
+    with no tokens. Pure; nothing here knows what ``shown`` is (the loop passes the facts block)."""
+    tokens = restate_tokens(text)
+    if not tokens:
+        return 0.0
+    return len(tokens & frozenset(_TOKEN.findall(shown.casefold()))) / len(tokens)
+
+
+def is_rewording(a: str, b: str) -> bool:
+    """Whether two place notes say the same thing: word overlap over the shorter one, at least
+    ``PLACE_NOTE_SAME_SHARE``. Pure and symmetric."""
+    ta, tb = restate_tokens(a), restate_tokens(b)
+    short, other = (ta, tb) if len(ta) <= len(tb) else (tb, ta)
+    if not short:
+        return clean_line(a).casefold() == clean_line(b).casefold()
+    if len(short) < 2:
+        return short == other
+    return len(short & other) / len(short) >= PLACE_NOTE_SAME_SHARE
 
 
 @dataclass(frozen=True)
@@ -453,13 +533,21 @@ def aside_text(item: object) -> str:
 class Change:
     """One write the model asked for, as it was applied or refused.
 
-    ``kind`` is ``goals``, ``side_goals``, ``set_aside``, ``added``, ``replaced``, ``deleted`` or
-    ``refused``. For ``set_aside`` ``old`` and ``new`` are the whole list of goals set aside before
+    ``kind`` is ``goals``, ``side_goals``, ``set_aside``, ``added``, ``replaced``, ``deleted``,
+    ``place_added``, ``place_replaced``, ``place_dropped`` or ``refused``. For ``set_aside`` ``old`` and
+    ``new`` are the whole list of goals set aside before
     and after, each item ``{"text", "turn"}``. A refusal has ``reason`` ``full`` (the entry cap is reached), ``not_found``
-    (an empty text for a name that does not exist) or ``no_name``. ``cut`` is
+    (an empty text for a name that does not exist, or a place note number that does not exist), ``no_name``,
+    ``restates`` (the text mostly repeats what the model is shown every turn; ``share`` says how much) or
+    ``no_place`` (a place note while the place is not known). ``cut`` is
     true when the stored text is shorter than what was written. ``notice`` is
     the sentence the model is shown on its next turn, or None when there is
     nothing to tell it.
+
+    ``basis`` is the entry's basis as written (``BASES``), ``share`` the restated share of a write
+    checked against what was shown, and ``place`` the place of a place-note change; each is left out
+    of ``to_json`` while None. A ``place_dropped`` change has ``reason`` ``cap`` (the oldest note made
+    room for a new one) or ``asked`` (a reflection's ``drop_place_notes``).
     """
 
     kind: str
@@ -470,6 +558,9 @@ class Change:
     reason: str | None = None
     cut: bool = False
     notice: str | None = None
+    basis: str | None = None
+    share: float | None = None
+    place: str | None = None
 
     @property
     def applied(self) -> bool:
@@ -495,17 +586,30 @@ class Change:
             if gone:
                 parts.append("no longer set aside: " + "; ".join(_short(g, 60) for g in gone))
             return " · ".join(parts) or "goals set aside: " + ("; ".join(_short(g, 60) for g in after) or "none")
+        guess = " (a guess)" if self.basis == "guess" else ""
         if self.kind == "added":
-            return f"wrote '{self.name}': {_short(str(self.new))}{tail}"
+            return f"wrote '{self.name}'{guess}: {_short(str(self.new))}{tail}"
         if self.kind == "replaced":
-            return f"rewrote '{self.name}': {_short(str(self.new))} (was: {_short(str(self.old), 60)}){tail}"
+            return f"rewrote '{self.name}'{guess}: {_short(str(self.new))} (was: {_short(str(self.old), 60)}){tail}"
         if self.kind == "deleted":
             return f"deleted '{self.name}'"
-        reason = {"full": "full", "not_found": "no such entry to delete", "no_name": "no name"}.get(self.reason or "", self.reason)
-        return f"refused '{self.name or ''}': {reason}"
+        if self.kind == "place_added":
+            return f"noted on {self.place}: {_short(str(self.new))}{tail}"
+        if self.kind == "place_replaced":
+            return f"renoted on {self.place}: {_short(str(self.new))} (was: {_short(str(self.old), 60)}){tail}"
+        if self.kind == "place_dropped":
+            why = " (the oldest, to make room)" if self.reason == "cap" else ""
+            return f"dropped a note on {self.place}: {_short(str(self.old))}{why}"
+        what = f"a note on {self.place}" if self.name is None and self.place else f"'{self.name or ''}'"
+        if self.reason == "restates":
+            share = f" ({self.share:.0%})" if isinstance(self.share, (int, float)) else ""
+            return f"refused {what}: repeats what is shown every turn{share}: {_short(str(self.new), 60)}"
+        reason = {"full": "full", "not_found": "no such entry to delete", "no_name": "no name",
+                  "no_place": "the place is not known"}.get(self.reason or "", self.reason)
+        return f"refused {what}: {reason}"
 
     def to_json(self) -> dict[str, object]:
-        return {
+        data: dict[str, object] = {
             "kind": self.kind,
             "turn": self.turn,
             "name": self.name,
@@ -514,6 +618,10 @@ class Change:
             "reason": self.reason,
             "cut": self.cut,
         }
+        for key in ("basis", "share", "place"):
+            if getattr(self, key) is not None:
+                data[key] = getattr(self, key)
+        return data
 
 
 class KnowledgeBase:
@@ -534,27 +642,46 @@ class KnowledgeBase:
     only while the list is not empty; a file without the key loads with none. The same goes for
     ``"set_aside": [{"text", "turn"}, ...]``: the goals the model's own writes left out of its goals
     (at most ``MAX_SET_ASIDE``, newest last), kept so that they are not lost.
+
+    An entry may carry ``"basis"`` (see ``BASES``). Place notes (switch ``place_notes``) are kept
+    under ``"places": {"<place>": [{"text", "turn"}, ...]}``, oldest first, only while there are any.
+
+    A write whose text mostly restates what the model is shown every turn (``shown``, the loop
+    passes the facts block, see ``restate_share``) is refused when its share is at or above
+    ``restate_share`` (0 turns that off).
     """
 
-    def __init__(self, max_entries: int = 200, entry_tokens: int = 60, path: Path | str | None = None):
-        for label, value in (("max_entries", max_entries), ("entry_tokens", entry_tokens)):
+    def __init__(
+        self, max_entries: int = 200, entry_tokens: int = 60, path: Path | str | None = None, *,
+        restate_share: float = 0.0, place_notes_max: int = 10, place_note_tokens: int = 40,
+    ):
+        for label, value in (("max_entries", max_entries), ("entry_tokens", entry_tokens),
+                             ("place_notes_max", place_notes_max), ("place_note_tokens", place_note_tokens)):
             if isinstance(value, bool) or not isinstance(value, int) or value < 1:
                 raise ValueError(f"knowledge base {label} must be an integer of at least 1, got {value!r}")
+        if isinstance(restate_share, bool) or not isinstance(restate_share, (int, float)) or not 0 <= restate_share <= 1:
+            raise ValueError(f"knowledge base restate_share must be a number from 0 to 1, got {restate_share!r}")
         self.max_entries = max_entries
         self.entry_tokens = entry_tokens
+        self.restate_share = float(restate_share)
+        self.place_notes_max = place_notes_max
+        self.place_note_tokens = place_note_tokens
         self.path = Path(path) if path is not None else None
         self._goals: list[str] = []
         self._side_goals: list[str] = []
         self._set_aside: list[SetAside] = []
         self._entries: dict[str, Entry] = {}
+        self._places: dict[str, list[PlaceNote]] = {}
 
     @classmethod
     def from_config(cls, config: "Config", path: Path | str | None = None) -> "KnowledgeBase":
         """The knowledge base for a trial. Loads ``path`` if it already exists."""
         p = config.prompt
+        limits = dict(restate_share=p.knowledge_restate_share, place_notes_max=p.place_notes_max,
+                      place_note_tokens=p.place_note_tokens)
         if path is not None and Path(path).is_file():
-            return cls.load(path, p.knowledge_max_entries, p.knowledge_entry_tokens)
-        return cls(p.knowledge_max_entries, p.knowledge_entry_tokens, path)
+            return cls.load(path, p.knowledge_max_entries, p.knowledge_entry_tokens, **limits)
+        return cls(p.knowledge_max_entries, p.knowledge_entry_tokens, path, **limits)
 
     # --- reading ---------------------------------------------------------
 
@@ -581,6 +708,15 @@ class KnowledgeBase:
 
     def get(self, name: str) -> Entry | None:
         return self._entries.get(name_key(name))
+
+    def place_notes(self, place: str | None) -> tuple[PlaceNote, ...]:
+        """The notes on ``place``, oldest first (none for an unknown place or None)."""
+        return tuple(self._places.get(clean_line(place), ())) if place else ()
+
+    @property
+    def places(self) -> dict[str, tuple[PlaceNote, ...]]:
+        """Every place with notes, in the order the first note was written."""
+        return {place: tuple(notes) for place, notes in self._places.items()}
 
     # --- writing ---------------------------------------------------------
 
@@ -659,12 +795,21 @@ class KnowledgeBase:
         self._set_aside = kept[-MAX_SET_ASIDE:]
         return self._aside_change(before, turn)
 
-    def write(self, name: str, text: str | None, turn: int) -> Change | None:
-        """Add, replace or delete one entry (``text`` empty or None deletes).
+    def _restates(self, text: str, shown: str) -> float | None:
+        """The restated share of ``text`` when the write is to be refused for it, else None."""
+        if self.restate_share <= 0 or not shown.strip():
+            return None
+        share = restate_share(text, shown)
+        return round(share, 2) if share >= self.restate_share else None
+
+    def write(self, name: str, text: str | None, turn: int, basis: str | None = None, shown: str = "") -> Change | None:
+        """Add, replace or delete one entry (``text`` empty or None deletes). ``basis`` is one of
+        ``BASES`` or None; ``shown`` is what the model is shown every turn (see ``restate_share``).
         Returns None when the write changes nothing."""
         clean_name = clean_line(name or "")
         key = clean_name.casefold()
         flat = clean_line(text or "")
+        basis = parse_basis(basis)
         existing = self._entries.get(key)
         if not key:
             return Change("refused", turn, name="", new=flat, reason="no_name",
@@ -676,28 +821,100 @@ class KnowledgeBase:
             del self._entries[key]
             return Change("deleted", turn, name=existing.name, old=existing.text)
         flat, cut = _cut(flat, self.entry_tokens)
+        share = self._restates(flat, shown)
+        if share is not None:
+            return Change("refused", turn, name=clean_name, old=existing.text if existing else None, new=flat,
+                          reason="restates", basis=basis, share=share,
+                          notice=f'"{clean_name}" was not kept: it repeats what you are shown every turn.')
         notice = f'"{clean_name}" was too long and was cut short. Keep an entry to a sentence or two.' if cut else None
         if existing is not None:
-            if existing.text == flat and existing.name == clean_name:
+            if existing.text == flat and existing.name == clean_name and existing.basis == basis:
                 return None
-            self._entries[key] = Entry(clean_name, flat, existing.written, turn)
-            return Change("replaced", turn, name=clean_name, old=existing.text, new=flat, cut=cut, notice=notice)
+            self._entries[key] = Entry(clean_name, flat, existing.written, turn, basis)
+            return Change("replaced", turn, name=clean_name, old=existing.text, new=flat, cut=cut, notice=notice, basis=basis)
         if len(self._entries) >= self.max_entries:
             return Change(
-                "refused", turn, name=clean_name, new=flat, reason="full",
+                "refused", turn, name=clean_name, new=flat, reason="full", basis=basis,
                 notice=(f'Not saved: "{clean_name}". Your memory is full ({self.max_entries} entries). '
                         "Delete an entry you no longer need by writing its name with an empty text."),
             )
-        self._entries[key] = Entry(clean_name, flat, turn, turn)
-        return Change("added", turn, name=clean_name, new=flat, cut=cut, notice=notice)
+        self._entries[key] = Entry(clean_name, flat, turn, turn, basis)
+        return Change("added", turn, name=clean_name, new=flat, cut=cut, notice=notice, basis=basis)
+
+    def add_place_note(self, place: str | None, text: str | None, turn: int, shown: str = "") -> list[Change]:
+        """Add one note to ``place``'s list (never replacing the list). A note that rewords one already
+        there (``is_rewording``) replaces it and becomes the newest; at ``place_notes_max`` the oldest is
+        dropped. Refused when the place is not known or the note restates ``shown``. Does not save."""
+        flat = clean_line(text or "")
+        if not flat:
+            return []
+        where = clean_line(place or "")
+        if not where:
+            return [Change("refused", turn, new=flat, reason="no_place",
+                           notice="Your place note was not kept: the place you are in is not known.")]
+        flat, cut = _cut(flat, self.place_note_tokens)
+        share = self._restates(flat, shown)
+        if share is not None:
+            return [Change("refused", turn, new=flat, reason="restates", share=share, place=where,
+                           notice="Your place note was not kept: it repeats what you are shown every turn.")]
+        notice = "Your place note was too long and was cut short. Keep a note to one sentence." if cut else None
+        notes = self._places.setdefault(where, [])
+        same = next((i for i, n in enumerate(notes) if is_rewording(flat, n.text)), None)
+        if same is not None:
+            if notes[same].text == flat:
+                return []  # the same note again: nothing changes
+            old = notes.pop(same)
+            notes.append(PlaceNote(flat, turn))
+            return [Change("place_replaced", turn, old=old.text, new=flat, cut=cut, notice=notice, place=where)]
+        changes: list[Change] = []
+        while len(notes) >= self.place_notes_max:
+            gone = notes.pop(0)
+            changes.append(Change("place_dropped", turn, old=gone.text, reason="cap", place=where))
+        notes.append(PlaceNote(flat, turn))
+        changes.insert(0, Change("place_added", turn, new=flat, cut=cut, notice=notice, place=where))
+        return changes
+
+    def drop_place_notes(self, place: str | None, numbers, turn: int) -> list[Change]:
+        """Delete the notes with these numbers (1 for the oldest, as the prompt numbers them) from
+        ``place``. A number that is not there is refused (``not_found``). Does not save."""
+        where = clean_line(place or "")
+        notes = self._places.get(where, [])
+        changes: list[Change] = []
+        drop: set[int] = set()
+        for number in numbers:
+            if isinstance(number, int) and not isinstance(number, bool) and 1 <= number <= len(notes):
+                drop.add(number - 1)
+            else:
+                changes.append(Change("refused", turn, name=f"note {number}", reason="not_found", place=where or None,
+                                      notice=f"Nothing dropped: there is no note number {number} on this place."))
+        for index in sorted(drop):
+            changes.append(Change("place_dropped", turn, old=notes[index].text, reason="asked", place=where))
+        if drop:
+            self._places[where] = [n for i, n in enumerate(notes) if i not in drop]
+        if where in self._places and not self._places[where]:
+            del self._places[where]
+        return changes
+
+    def apply_place(
+        self, place: str | None, note: str | None, turn: int, drop: "list[int] | tuple[int, ...]" = (), shown: str = ""
+    ) -> list[Change]:
+        """Apply a reply's ``drop_place_notes`` (first: the numbers are those the prompt showed) and
+        ``place_note`` for ``place``. Saves once if anything changed."""
+        changes = self.drop_place_notes(place, drop, turn) if drop else []
+        changes += self.add_place_note(place, note, turn, shown)
+        if any(c.applied for c in changes):
+            self.save()
+        return changes
 
     def apply(
         self, goals: "list[str] | tuple[str, ...] | None", writes, turn: int,
         side_goals: "list[str] | tuple[str, ...] | None" = None,
         set_aside: "list[str] | tuple[str, ...] | None" = None, park_old: bool = True,
+        shown: str = "",
     ) -> list[Change]:
         """Apply a reply's ``goals``, ``side_goals`` and ``set_aside`` (None: unchanged) and ``writes``
-        (items with ``name`` and ``text``, in order). Saves once if anything changed.
+        (items with ``name``, ``text`` and optionally ``basis``, in order). Saves once if anything changed.
+        ``shown`` is what the model is shown every turn; a write that mostly restates it is refused.
 
         ``set_aside`` (a reflection's) replaces the list of goals set aside first; then, when the goals
         change, a new goal that is on that list takes its entry off it and, with ``park_old`` (the
@@ -723,7 +940,7 @@ class KnowledgeBase:
             if change is not None:
                 changes.append(change)
         for item in writes:
-            change = self.write(item.name, item.text, turn)
+            change = self.write(item.name, item.text, turn, getattr(item, "basis", None), shown)
             if change is not None:
                 changes.append(change)
         if any(c.applied for c in changes):
@@ -740,6 +957,9 @@ class KnowledgeBase:
             data["side_goals"] = list(self._side_goals)
         if self._set_aside:
             data["set_aside"] = [a.to_json() for a in self._set_aside]
+        places = {place: [n.to_json() for n in notes] for place, notes in self._places.items() if notes}
+        if places:
+            data["places"] = places
         return data
 
     def save(self, path: Path | str | None = None) -> None:
@@ -754,10 +974,14 @@ class KnowledgeBase:
         os.replace(tmp, target)
 
     @classmethod
-    def load(cls, path: Path | str, max_entries: int = 200, entry_tokens: int = 60) -> "KnowledgeBase":
-        """Read a ``knowledge.json`` back. Entries are kept as stored, even past
+    def load(
+        cls, path: Path | str, max_entries: int = 200, entry_tokens: int = 60, *,
+        restate_share: float = 0.0, place_notes_max: int = 10, place_note_tokens: int = 40,
+    ) -> "KnowledgeBase":
+        """Read a ``knowledge.json`` back. Entries and place notes are kept as stored, even past
         the caps (a cap only refuses new writes). Malformed items are skipped."""
-        kb = cls(max_entries, entry_tokens, path)
+        kb = cls(max_entries, entry_tokens, path, restate_share=restate_share, place_notes_max=place_notes_max,
+                 place_note_tokens=place_note_tokens)
         data = json.loads(Path(path).read_text(encoding="utf-8"))
         if not isinstance(data, dict):
             raise ValueError(f"{path}: not a knowledge base")
@@ -779,7 +1003,17 @@ class KnowledgeBase:
                 continue
             name, text = clean_line(name), clean_line(text)
             if name and text:
-                kb._entries[name.casefold()] = Entry(name, text, written, changed)
+                kb._entries[name.casefold()] = Entry(name, text, written, changed, parse_basis(item.get("basis")))
+        places = data.get("places", {})             # absent in files from before the place notes
+        for place, notes in places.items() if isinstance(places, dict) else ():
+            where = clean_line(place) if isinstance(place, str) else ""
+            kept = []
+            for note in notes if isinstance(notes, list) else []:
+                text, turn = (note.get("text"), note.get("turn", 0)) if isinstance(note, dict) else (None, 0)
+                if isinstance(text, str) and clean_line(text) and isinstance(turn, int) and not isinstance(turn, bool):
+                    kept.append(PlaceNote(clean_line(text), turn))
+            if where and kept:
+                kb._places.setdefault(where, []).extend(kept)
         return kb
 
 

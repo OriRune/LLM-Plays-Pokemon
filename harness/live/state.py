@@ -226,6 +226,8 @@ class MemChange:
     old: Any = None
     new: Any = None
     reason: str | None = None
+    place: str | None = None
+    """The place of a place-note change (``place_added``, ``place_replaced``, ``place_dropped``)."""
 
     @classmethod
     def from_json(cls, data: Any) -> "MemChange | None":
@@ -233,7 +235,9 @@ class MemChange:
         if not isinstance(data, dict) or not isinstance(data.get("kind"), str):
             return None
         turn = data.get("turn")
-        return cls(int(turn) if isinstance(turn, int) else 0, data["kind"], data.get("name"), data.get("old"), data.get("new"), data.get("reason"))
+        place = data.get("place") if isinstance(data.get("place"), str) else None
+        return cls(int(turn) if isinstance(turn, int) else 0, data["kind"], data.get("name"), data.get("old"), data.get("new"),
+                   data.get("reason"), place)
 
     def line(self) -> str:
         """One plain line, with nothing cut short."""
@@ -256,7 +260,16 @@ class MemChange:
             return f"rewrote '{self.name}': {_text_of(self.new)} (was: {_text_of(self.old)})"
         if self.kind == "deleted":
             return f"deleted '{self.name}'"
-        return f"refused '{self.name or ''}': {self.reason or 'no reason given'}"
+        if self.kind == "place_added":
+            return f"noted on {self.place}: {_text_of(self.new)}"
+        if self.kind == "place_replaced":
+            return f"renoted on {self.place}: {_text_of(self.new)} (was: {_text_of(self.old)})"
+        if self.kind == "place_dropped":
+            return f"dropped a note on {self.place}: {_text_of(self.old)}" + (" (the oldest, to make room)" if self.reason == "cap" else "")
+        what = f"a note on {self.place}" if self.name is None and self.place else f"'{self.name or ''}'"
+        if self.reason == "restates":
+            return f"refused {what}: repeats what is shown every turn: {_text_of(self.new)}"
+        return f"refused {what}: {self.reason or 'no reason given'}"
 
 
 def diff_knowledge(turn: int, old: dict[str, Any], new: dict[str, Any]) -> list[MemChange]:

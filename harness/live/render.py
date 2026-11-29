@@ -1363,7 +1363,9 @@ class Painter:
 
     def _change_block(self, change: MemChange, width: int) -> list[LogLine]:
         what = {"goals": "goals", "side_goals": "side goals", "set_aside": "goals set aside", "added": f"wrote '{change.name}'", "replaced": f"rewrote '{change.name}'",
-                "deleted": f"deleted '{change.name}'", "refused": f"refused '{change.name or ''}'"}.get(change.kind, change.kind)
+                "deleted": f"deleted '{change.name}'", "refused": f"refused '{change.name or ''}'",
+                "place_added": f"noted on {change.place}", "place_replaced": f"renoted on {change.place}",
+                "place_dropped": f"dropped a note on {change.place}"}.get(change.kind, change.kind)
         out = [LogLine(f"t{change.turn}  {what}" + (f" ({change.reason})" if change.kind == "refused" and change.reason else ""), HEAD, True)]
 
         def side(label: str, value, color: Color) -> None:
@@ -1377,9 +1379,9 @@ class Painter:
         if change.kind == "set_aside":
             new = [aside_text(x) for x in new] if isinstance(new, list) else new
             old = [aside_text(x) for x in old] if isinstance(old, list) else old
-        if change.kind in ("goals", "side_goals", "set_aside", "added", "replaced") and new is not None:
+        if change.kind in ("goals", "side_goals", "set_aside", "added", "replaced", "place_added", "place_replaced") and new is not None:
             side("now", new, TEXT)
-        if change.kind in ("goals", "side_goals", "set_aside", "replaced", "deleted") and old is not None:
+        if change.kind in ("goals", "side_goals", "set_aside", "replaced", "deleted", "place_replaced", "place_dropped") and old is not None:
             side("was", old, DIM)
         return out
 

@@ -104,6 +104,9 @@ grid_overlay = false
 exploration_map = false
 # A "walk to (x, y)" action.
 pathfinder = false
+# OPT-IN: the model keeps a short list of notes per place ("place_note" in its reply), shown
+# while it is in that place. Needs knowledge_base and ram_facts.
+place_notes = false
 
 [prompt]
 # Integer upscale factor for the 240x160 screenshot, 1 to 16.
@@ -137,6 +140,13 @@ reflection_max_tokens = 600
 reflection_transcript_tokens = 1500
 # Budget for the goals and the entries shown in a reflection call (all entries if they fit).
 reflection_knowledge_tokens = 2000
+# A memory write is refused when at least this share of its words and numbers also occur in
+# the facts shown on that turn (it only repeats them). 0 turns the rule off.
+knowledge_restate_share = 0.5
+# Place notes (help.place_notes): notes kept per place (the oldest goes first) and the length
+# of one note, in tokens.
+place_notes_max = 10
+place_note_tokens = 40
 
 [stuck]
 # Level 1 (nudge): the current fingerprint occurred level1_count or more times

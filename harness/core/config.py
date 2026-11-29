@@ -50,6 +50,12 @@ rejected at load time.
 Its switch is applied where the reply is parsed (the adapter only ever gets a
 walk when it is on). The model needs coordinates to use it, so it needs
 ``ram_facts`` or ``tile_grid`` on.
+
+``place_notes`` (opt-in, in no preset) lets the model keep a short list of
+notes per place (``place_note`` in a reply), shown while it is there. It needs
+``knowledge_base`` (the notes are kept there) and ``ram_facts``: the place
+comes from ``Observation.location``, which is read from RAM, so without the
+facts the notes would tell the model where it is.
 """
 from __future__ import annotations
 
@@ -114,6 +120,7 @@ HELP_SWITCHES: tuple[str, ...] = (
     "tile_grid",
     "exploration_map",
     "pathfinder",
+    "place_notes",
 )
 
 # ---- NOT YET IMPLEMENTED ---------------------------------------------------
@@ -130,7 +137,9 @@ NOT_IMPLEMENTED_SWITCHES: frozenset[str] = frozenset(
 
 #: Switches that are built but in no preset; a config turns them on by name.
 #: ``full`` leaves them off (``knowledge_base`` would clash with ``notes``).
-OPT_IN_SWITCHES: frozenset[str] = frozenset({"knowledge_base", "reflection", "commentary", "side_goals", "pathfinder"})
+OPT_IN_SWITCHES: frozenset[str] = frozenset(
+    {"knowledge_base", "reflection", "commentary", "side_goals", "pathfinder", "place_notes"}
+)
 
 _BASELINE_ON = frozenset(
     {
@@ -369,6 +378,7 @@ class HelpConfig:
     tile_grid: bool | None = None
     exploration_map: bool | None = None
     pathfinder: bool | None = None
+    place_notes: bool | None = None
 
     def __post_init__(self) -> None:
         _str("help.preset", self.preset)
@@ -404,6 +414,12 @@ class HelpConfig:
             raise ConfigError(
                 "help: help.pathfinder needs help.ram_facts or help.tile_grid on, since a walk_to names a tile "
                 "by coordinates the model sees only there."
+            )
+        if self.place_notes and not (self.knowledge_base and self.ram_facts):
+            raise ConfigError(
+                "help: help.place_notes needs help.knowledge_base on (the notes are kept there) and help.ram_facts "
+                "on (the place a note belongs to is read from RAM; without the facts the notes would tell the "
+                "model where it is)."
             )
 
     def switches(self) -> dict[str, bool]:
@@ -448,6 +464,14 @@ class PromptConfig:
     """Reflection: budget for what happened since the last reflection; the oldest turns go first."""
     reflection_knowledge_tokens: int = 2000
     """Reflection: budget for the goals and entries shown in the reflection call."""
+    knowledge_restate_share: float = 0.5
+    """Knowledge base: a write (an entry or a place note) is refused when at least this share of its
+    words and numbers also occur in the facts shown on that turn (``memory.restate_share``). 0 turns
+    the rule off; it does nothing while the facts are not shown."""
+    place_notes_max: int = 10
+    """Place notes: notes kept per place; at the cap the oldest is dropped."""
+    place_note_tokens: int = 40
+    """Place notes: a note is cut past this many tokens (estimated), and the model is told."""
 
     def __post_init__(self) -> None:
         _set(self, "upscale", _int("prompt.upscale", self.upscale, 1, 16))
@@ -464,8 +488,14 @@ class PromptConfig:
             "reflection_max_tokens",
             "reflection_transcript_tokens",
             "reflection_knowledge_tokens",
+            "place_notes_max",
+            "place_note_tokens",
         ):
             _set(self, name, _int(f"prompt.{name}", getattr(self, name), 1))
+        share = _float("prompt.knowledge_restate_share", self.knowledge_restate_share, lo=0.0)
+        if share > 1:
+            raise ConfigError(f"prompt.knowledge_restate_share: must be at most 1, got {share}")
+        _set(self, "knowledge_restate_share", share)
 
 
 @dataclass(frozen=True)

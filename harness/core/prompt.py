@@ -18,7 +18,9 @@ reuse its prompt cache)::
          ## Your goals                               these three iff knowledge_base is on
          ## Side goals: things to look at when ...   (it replaces notes); each "(none)" if empty;
          ## What you know that matches now           the side goals section only with side_goals on
+         ## Things you guessed, not yet checked      only while a shown entry has basis "guess"
          ## Other things you know (names only)
+         ## Your notes on this place                 present iff place_notes is on; "(none)" if empty
       4. ## Recent turns, oldest first               always; "(none)" before turn 1. One line per turn;
                                                      under dialog_text a line carries the text that
                                                      went by in that turn (cut, or "the same as turn N").
@@ -85,8 +87,8 @@ goals and entries (``reflection_knowledge_tokens``; all of them if they fit).
 No image. The reason names the adapter's label (such as "a battle ended") and
 says a milestone was reached only when ``ram_facts`` is on.
 
-``mode``, ``location``, ``facts`` and ``progress`` of the ``Observation`` are
-never read here. The facts block is the adapter's ``facts_text`` and nothing
+``mode``, ``facts`` and ``progress`` of the ``Observation`` are never read
+here, and ``location`` only to pick the notes on this place (``place_notes``). The facts block is the adapter's ``facts_text`` and nothing
 else; the map is the adapter's ``map_text`` and the explored area its
 ``explored_text``, each shown as it is. ``novelty`` is for the stuck detector
 and never read here. Note stamps
@@ -113,6 +115,22 @@ aside" follows the goals (and the side goals) and is built only while the list i
 line per goal with the turn it was set aside, then one line saying that putting a goal back in the
 goals takes it up again. The ``goals`` field's description says a goal left out is kept there. The
 reflection shows the same section and may send ``set_aside`` to replace the list.
+
+Basis and guesses (``knowledge_base``). A ``remember`` item may carry ``basis`` (saw, told, guess);
+the field is explained in the rules and the learning example uses it. The entries chosen to be shown
+that have basis ``guess`` are listed apart, under "Things you guessed, not yet checked", each with the
+turn it was last written; that section is absent while none is shown. The memory guide says what wins
+over memory: the Facts under ``ram_facts``, otherwise the screen. The reflection shows the same
+section and its task asks which guesses were confirmed or shown wrong. ``shown_every_turn`` is the text
+a write is checked against for restating (the facts, under ``ram_facts`` only).
+
+Place notes (``place_notes``, needs ``knowledge_base`` and ``ram_facts``). The rules explain the
+``place_note`` field with an example; "Your notes on this place" lists the notes on
+``Observation.location`` (the one place this module reads it, which is why the switch needs
+``ram_facts``), numbered, with the turn of each. The reflection also offers ``drop_place_notes``.
+With the switch off nothing of this is built.
+
+The reflection's task asks what was learned that will still be true 100 turns from now.
 
 Area notice. ``build_prompt``'s ``untried`` (``Observation.untried_text`` on a turn where the stuck
 detector's area notice fires) is added to the end of the notice under ``exploration_map``; the
@@ -159,6 +177,7 @@ __all__ = [
     "reflection_rules_text",
     "rules_text",
     "select_knowledge",
+    "shown_every_turn",
     "upscale_png",
     "NONE_MARKER",
 ]
@@ -211,20 +230,33 @@ _FIELD_SET_ASIDE = f"""
 - "set_aside": optional. Goals that an earlier answer left out of your goals are kept, so nothing is lost, and shown under "Goals you set aside". Send "set_aside" to take off the ones that are finished or no longer make sense. At most {MAX_SET_ASIDE}. It replaces the whole list."""
 
 _FIELD_REMEMBER = """
-- "remember": optional. A list of things to keep in your memory, each {"name": "...", "text": "..."}. Writing a name you already have replaces it. An empty text deletes it."""
+- "remember": optional. A list of things to keep in your memory, each {"name": "...", "text": "..."}. Writing a name you already have replaces it. An empty text deletes it.
+  An item may also have "basis": "saw" when you saw it happen, "told" when a person or a sign said it, or "guess" when it is your own idea that you have not checked. Guesses are shown apart until you write them again as "saw" or "told"."""
 
 _FIELD_RECALL = """
 - "recall": optional. A list of names from your memory. Those entries are shown to you in full on your next turn."""
 
+# The place_note field (place_notes). Generic: it names no place and no kind of place.
+_FIELD_PLACE_NOTE = """
+- "place_note": optional. One lasting thing you learned about the place you are in, in one sentence, such as where a way out leads or what a person there said. It is added to your notes on this place, which you see whenever you are there."""
+
+_FIELD_DROP_PLACE_NOTES = """
+- "drop_place_notes": optional. The numbers of notes under "Your notes on this place" that turned out to be wrong. They are deleted."""
+
 _RULES_KNOWLEDGE_EXAMPLE = """
 
 Example of an answer on a turn where you learned something:
-{"reasoning": "The woman in the blue house said the bakery opens in the morning, so I leave for now.", "actions": [{"button": "DOWN", "count": 2}], "goals": ["Come back to the bakery in the morning"], "remember": [{"name": "bakery", "text": "It was closed when I came. The woman in the blue house said it opens in the morning."}]}"""
+{"reasoning": "The woman in the blue house said the bakery opens in the morning, so I leave for now.", "actions": [{"button": "DOWN", "count": 2}], "goals": ["Come back to the bakery in the morning"], "remember": [{"name": "bakery", "text": "It was closed when I came. The woman in the blue house said it opens in the morning.", "basis": "told"}]}"""
 
 _RULES_KNOWLEDGE_EXAMPLE_SIDE = """
 
 Example of an answer on a turn where you learned something:
-{"reasoning": "The woman in the blue house said the bakery opens in the morning, so I leave for now. There was a door I did not try.", "actions": [{"button": "DOWN", "count": 2}], "goals": ["Come back to the bakery in the morning"], "side_goals": ["Try the green door next to the bakery"], "remember": [{"name": "bakery", "text": "It was closed when I came. The woman in the blue house said it opens in the morning."}]}"""
+{"reasoning": "The woman in the blue house said the bakery opens in the morning, so I leave for now. There was a door I did not try.", "actions": [{"button": "DOWN", "count": 2}], "goals": ["Come back to the bakery in the morning"], "side_goals": ["Try the green door next to the bakery"], "remember": [{"name": "bakery", "text": "It was closed when I came. The woman in the blue house said it opens in the morning.", "basis": "told"}]}"""
+
+_RULES_PLACE_NOTE_EXAMPLE = """
+
+Example of an answer that keeps a note on the place you are in:
+{"reasoning": "The stairs at the back only lead to a locked room, so I go back out.", "actions": [{"button": "DOWN", "count": 3}], "place_note": "The stairs at the back lead to a locked room and nothing else."}"""
 
 # The memory guide, shared by the turn rules and the reflection rules.
 _GUIDE_HEAD = """
@@ -235,11 +267,28 @@ About your memory:
 _GUIDE_SHOWN = """
 - Each turn you see your goals, the entries that match what is happening now, and the names of your other entries. Use "recall" to see any of them in full."""
 
-_GUIDE_BODY = f"""
+_GUIDE_BODY_HEAD = """
 - Worth keeping: things that stay true. How the game works, what worked and what did not, creatures, places, people, and things to do later.
 - Not worth keeping: where you are right now or what you are about to do. You see that every turn anyway.
-- Write only what you saw happen, not what you guess. If an entry turns out to be wrong, write it again with the right text, or delete it.
+- Write what you saw happen or were told. If you write a guess, give it the basis "guess". If an entry turns out to be wrong, write it again with the right text, or delete it."""
+
+_GUIDE_FACTS = """
+- If your memory disagrees with the Facts, the Facts are right: correct the entry."""
+
+_GUIDE_SCREEN = """
+- If your memory disagrees with what is on the screen, the screen is right: correct the entry."""
+
+_GUIDE_PLACE = """
+- Something about the place you are in goes in "place_note". Use "remember" for what holds wherever you are."""
+
+_GUIDE_BODY_END = f"""
 - Keep each entry to a sentence or two, under a short name that says what it is about. At most {MAX_REMEMBER} entries in one answer."""
+
+
+def _guide_body(facts: bool, place_notes: bool) -> list[str]:
+    """The memory guide's body: the facts line says what wins over memory (the Facts under
+    ``ram_facts``, else the screen); the place line only with ``place_notes``."""
+    return [_GUIDE_BODY_HEAD, _GUIDE_FACTS if facts else _GUIDE_SCREEN, *([_GUIDE_PLACE] if place_notes else []), _GUIDE_BODY_END]
 
 _GUIDE_TURN_END = """
 - Most turns need no "remember" and no "goals" at all."""
@@ -291,8 +340,14 @@ def rules_text(
     commentary: bool = False,
     side_goals: bool = False,
     pathfinder: bool = False,
+    facts: bool = False,
+    place_notes: bool = False,
 ) -> str:
     """The system message: the fixed rules, then the adapter's game text.
+
+    With ``knowledge``, ``facts`` (the ``ram_facts`` switch) decides whether the memory guide says
+    the Facts or the screen win over memory, and ``place_notes`` (the ``place_notes`` switch) adds
+    the ``place_note`` field, an example that uses it and one guide line.
 
     What varies with the help switches: the ``note`` field (offered when
     ``notes_enabled``), the wording about what the model sees (a picture, or a
@@ -317,17 +372,22 @@ def rules_text(
     if notes_enabled:
         parts.append(_RULES_NOTE_FIELD)
     side_goals = side_goals and knowledge
+    place_notes = place_notes and knowledge
     if knowledge:
         parts.append(_FIELD_GOALS)
         if side_goals:
             parts.append(_FIELD_SIDE_GOALS)
         parts += [_FIELD_REMEMBER, _FIELD_RECALL]
+        if place_notes:
+            parts.append(_FIELD_PLACE_NOTE)
     example = _RULES_EXAMPLE_WITH_NOTE if notes_enabled else _RULES_EXAMPLE
     if commentary:
         example = example.replace('{"reasoning"', "{" + _EXAMPLE_COMMENT + '"reasoning"', 1)
     parts.append(example)
     if knowledge:
         parts.append(_RULES_KNOWLEDGE_EXAMPLE_SIDE if side_goals else _RULES_KNOWLEDGE_EXAMPLE)
+        if place_notes:
+            parts.append(_RULES_PLACE_NOTE_EXAMPLE)
     if pathfinder:
         parts.append(_RULES_WALK_EXAMPLE)
         parts.append(_RULES_TAIL_LIST.replace(_RULES_PRESS_COUNT, _RULES_PRESS_COUNT_WALK, 1))
@@ -336,7 +396,7 @@ def rules_text(
     if auto_advance_text:
         parts.append(_RULES_AUTO_ADVANCE_SHOWN if dialog_text else _RULES_AUTO_ADVANCE)
     if knowledge:
-        parts += [_GUIDE_HEAD, _GUIDE_SHOWN, _GUIDE_BODY, _GUIDE_TURN_END]
+        parts += [_GUIDE_HEAD, _GUIDE_SHOWN, *_guide_body(facts, place_notes), _GUIDE_TURN_END]
     parts.append(_RULES_TAIL_END)
     text = "".join(parts)
     game = adapter_text.strip()
@@ -354,17 +414,23 @@ Answer with one JSON object and nothing else. It has these fields:
 _REFLECTION_EXAMPLES = """
 
 Example of a valid answer:
-{"reasoning": "I learned when the bakery opens, so I plan to come back.", "goals": ["Come back to the bakery in the morning"], "remember": [{"name": "bakery", "text": "It was closed when I came. The woman in the blue house said it opens in the morning."}]}
+{"reasoning": "I learned when the bakery opens, so I plan to come back.", "goals": ["Come back to the bakery in the morning"], "remember": [{"name": "bakery", "text": "It was closed when I came. The woman in the blue house said it opens in the morning.", "basis": "told"}]}
 
 Example of a valid answer when nothing new happened:
 {"reasoning": "Nothing happened that I did not know already.", "remember": []}"""
 
 
-def reflection_rules_text(adapter_text: str = "", *, side_goals: bool = False) -> str:
-    """The system message of the reflection call. It depends on no switch but ``side_goals``:
-    the reply has no actions and the memory works the same at any help level."""
+def reflection_rules_text(
+    adapter_text: str = "", *, side_goals: bool = False, facts: bool = False, place_notes: bool = False
+) -> str:
+    """The system message of the reflection call. It depends on no switch but ``side_goals``,
+    ``ram_facts`` (``facts``: what the guide says wins over memory) and ``place_notes`` (the
+    ``place_note`` and ``drop_place_notes`` fields): the reply has no actions and the memory works
+    the same at any help level."""
     fields = [_FIELD_GOALS, _FIELD_SIDE_GOALS, _FIELD_SET_ASIDE, _FIELD_REMEMBER] if side_goals else [_FIELD_GOALS, _FIELD_SET_ASIDE, _FIELD_REMEMBER]
-    parts = [_REFLECTION_HEAD, *fields, _REFLECTION_EXAMPLES, _GUIDE_HEAD, _GUIDE_BODY, _RULES_TAIL_END]
+    if place_notes:
+        fields += [_FIELD_PLACE_NOTE, _FIELD_DROP_PLACE_NOTES]
+    parts = [_REFLECTION_HEAD, *fields, _REFLECTION_EXAMPLES, _GUIDE_HEAD, *_guide_body(facts, place_notes), _RULES_TAIL_END]
     text = "".join(parts)
     game = adapter_text.strip()
     if game:
@@ -570,6 +636,8 @@ def select_knowledge(
 SIDE_GOALS_TITLE = "Side goals: things to look at when you are near them"
 SET_ASIDE_TITLE = "Goals you set aside"
 SET_ASIDE_HINT = "Put one of these back in your goals to take it up again."
+GUESSES_TITLE = "Things you guessed, not yet checked"
+PLACE_NOTES_TITLE = "Your notes on this place"
 
 
 def _set_aside_section(knowledge: KnowledgeBase) -> list[tuple[str, str]]:
@@ -595,13 +663,34 @@ def _knowledge_sections(
         if side_goals
         else []
     )
+    known = [e for e in shown if e.basis != "guess"]
+    guesses = [e for e in shown if e.basis == "guess"]
+    guessed = (
+        [("guesses", _section(GUESSES_TITLE, "\n".join(f"{e.render()} (written on turn {e.changed})" for e in guesses)))]
+        if guesses
+        else []
+    )
     return [
         ("goals", _section("Your goals", "\n".join(_goal_lines(knowledge.goals)) or NONE_MARKER)),
         *side,
         *_set_aside_section(knowledge),
-        ("knowledge", _section(known_title, "\n".join(e.render() for e in shown) or NONE_MARKER)),
+        ("knowledge", _section(known_title, "\n".join(e.render() for e in known) or NONE_MARKER)),
+        *guessed,
         ("knowledge_names", _section("Other things you know (names only)", "\n".join(f"- {e.name}" for e in others) or NONE_MARKER)),
     ]
+
+
+def _place_notes_section(knowledge: KnowledgeBase, place: str | None) -> tuple[str, str]:
+    """The notes on the place the player is in, numbered as ``drop_place_notes`` takes them.
+    Called only under ``place_notes`` (which needs ``ram_facts``: the place is read from RAM)."""
+    lines = [f"{i}. {n.text} (turn {n.turn})" for i, n in enumerate(knowledge.place_notes(place), start=1)]
+    return ("place_notes", _section(PLACE_NOTES_TITLE, "\n".join(lines) or NONE_MARKER))
+
+
+def shown_every_turn(switches: HelpConfig, observation: Observation) -> str:
+    """The text a memory write is checked against for restating (``memory.restate_share``): the facts
+    block when ``ram_facts`` shows it, else nothing (and the rule does nothing)."""
+    return (observation.facts_text or "") if switches.ram_facts else ""
 
 
 # --------------------------------------------------------------------------
@@ -669,6 +758,8 @@ def build_prompt(
         commentary=switches.commentary,
         side_goals=switches.side_goals,
         pathfinder=switches.pathfinder,
+        facts=switches.ram_facts,
+        place_notes=switches.place_notes,
     )
 
     # Parts that come before the image.
@@ -688,6 +779,8 @@ def build_prompt(
             kb, context, config.prompt.knowledge_shown_tokens, recall, "What you know that matches now",
             side_goals=switches.side_goals,
         )
+        if switches.place_notes:
+            head.append(_place_notes_section(kb, observation.location))
 
     shown, left_out = history.shown(observation.episode)
     turns = _history_lines(shown, switches, config.prompt.history_text_tokens)
@@ -863,8 +956,17 @@ def _transcript_text(
 
 
 _REFLECTION_TASK = (
-    "Update your goals and your memory from what you saw. Write only what you saw happen. "
+    "What did you learn in these turns that will still be true 100 turns from now? Keep that in your memory, "
+    "and update your goals. Write what you saw happen or were told, and give a guess the basis \"guess\". "
     "Fix or delete any entry that turned out to be wrong. If nothing needs to change, send an empty \"remember\" list."
+)
+_REFLECTION_TASK_GUESSES = (
+    f" Look at \"{GUESSES_TITLE}\": if these turns confirmed a guess, write it again with the basis \"saw\" or "
+    "\"told\"; if they showed it wrong, correct it or delete it."
+)
+_REFLECTION_TASK_PLACE = (
+    " Something lasting about the place you are in goes in \"place_note\"; send \"drop_place_notes\" with the "
+    "numbers of your notes on this place that turned out wrong."
 )
 
 
@@ -879,7 +981,9 @@ def build_reflection_prompt(
     """The reflection call's prompt. ``observation`` is the game as it is now
     (after the turn the reflection follows). No image is sent."""
     switches = config.help
-    system = reflection_rules_text(adapter_text, side_goals=switches.side_goals)
+    system = reflection_rules_text(
+        adapter_text, side_goals=switches.side_goals, facts=switches.ram_facts, place_notes=switches.place_notes
+    )
 
     body: list[tuple[str, str]] = [("reason", _section("Why the game is paused", _reason_text(reason, switches)))]
     happened = _transcript_text(
@@ -897,7 +1001,14 @@ def build_reflection_prompt(
         context_parts.append(dialog)
     body += _knowledge_sections(knowledge, "\n".join(context_parts), config.prompt.reflection_knowledge_tokens, (), "What you know", unmatched=True,
                                 side_goals=switches.side_goals)
-    body.append(("task", _section("What to do now", _REFLECTION_TASK)))
+    if switches.place_notes:
+        body.append(_place_notes_section(knowledge, observation.location))
+    task = _REFLECTION_TASK
+    if any(name == "guesses" for name, _ in body):
+        task += _REFLECTION_TASK_GUESSES
+    if switches.place_notes:
+        task += _REFLECTION_TASK_PLACE
+    body.append(("task", _section("What to do now", task)))
 
     user_text = "\n\n".join(text for _, text in body)
     messages = [

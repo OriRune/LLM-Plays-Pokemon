@@ -1,6 +1,7 @@
 # The ceiling model on Strata with everything that helps it explore: the full preset, the knowledge
 # base with reflection, commentary, side goals and the pathfinder ("walk_to" actions).
-# Same as kb_full_commentary_strata.toml plus help.side_goals and help.pathfinder.
+# Same as kb_full_commentary_strata.toml plus help.side_goals, help.pathfinder and help.place_notes
+# (a short list of notes per place, shown while the player is there).
 #
 # max_tokens is 500: side goals can add a list of up to five short lines to a reply.
 
@@ -22,6 +23,7 @@ knowledge_base = true
 reflection = true
 side_goals = true
 pathfinder = true
+place_notes = true
 
 [run]
 scenario = "S4"
