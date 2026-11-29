@@ -136,7 +136,7 @@ def block(r: dict, nxt: dict | None) -> str:
     k = x.get("knowledge")
     for c in (k.get("changes", []) if isinstance(k, dict) else (k or [])):
         reason = "/" + c["reason"] if c.get("reason") else ""
-        memory.append(f"{c.get('kind')}{reason} {c.get('name') or c.get('place') or ''}: {cut(c.get('new'), 110)}")
+        memory.append(f"{c.get('kind')}{reason} {c.get('name') or c.get('place') or ''}: {cut(c.get('new') or ('was: ' + str(c.get('old')) if c.get('old') else ''), 110)}")
     if isinstance(k, dict) and k.get("recall"):
         memory.append(f"recall {k['recall']}")
     if memory:

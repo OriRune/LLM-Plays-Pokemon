@@ -219,7 +219,7 @@ def test_two_invalid_replies_skip_the_turn_and_say_so(tmp_path):
     assert result.skipped_turns == 1 and result.invalid_replies == 2 and game.x == 1
     third = json.dumps(model.calls[2]["messages"])
     assert "nothing was pressed. Reply with only the JSON object." in third  # not_json says what to do
-    assert "Turn 1: Your reply was not only a JSON object" in third  # the skipped turn is in the history too
+    assert "Turn 1: Your reply could not be read: it must be one JSON object and nothing else" in third  # the skipped turn is in the history too
     assert records[1].extra["stuck"]["skipped"] is True
 
 

@@ -782,7 +782,7 @@ def skipped_turn_text(reason: str | None, *, history: bool = False) -> str:
     if reason.startswith("model_error"):
         return "The model server did not answer, so nothing was pressed."
     if reason == "not_json":
-        text = "Your last reply was not only a JSON object, so nothing was pressed. Reply with only the JSON object."
+        text = "Your last reply could not be read: it must be one JSON object and nothing else, so nothing was pressed. Reply with only the JSON object."
     elif reason == "truncated":
         text = "Your last reply was cut off before it finished, so nothing was pressed. Keep the reasoning short."
     else:
