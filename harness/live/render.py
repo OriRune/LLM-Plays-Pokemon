@@ -159,6 +159,7 @@ HELP_LINES = (
     "S              story: the model's short account of each stretch of play (runs with [story] enabled)",
     "+ / -          faster / slower (x0.5 ... x16, max); reading pauses on text get shorter above x2, none at max",
     "F5             save: a checkpoint at the end of this turn, or now while paused",
+    "Ctrl+Q         save and stop: a checkpoint at the end of this turn (now while paused), then the run ends",
     "Tab            detail view: the whole window shows the text in full; Tab again to leave",
     "F11            full screen on / off (the window can also be resized or maximised)",
     "Mouse wheel    scroll the panel under the pointer, three lines a notch",
@@ -563,6 +564,8 @@ class Painter:
     def run_tag(self, state: PanelState) -> tuple[str, Color] | None:
         if state.ended:
             return "FINISHED", HEAD
+        if state.quit_requested:
+            return "STOPPING", WARN
         if state.control:
             return ("YOU ARE PLAYING", GOOD) if state.blocked else ("YOU ARE PLAYING after this turn", GOOD)
         if state.stepping:
@@ -575,7 +578,12 @@ class Painter:
         """The band across the top of the game while the run is paused or the person plays:
         (headline, what the keys do, colour)."""
         if state.ended:
-            return None
+            if state.end_banner is None:
+                return None
+            head, text, ok = state.end_banner
+            return head, text, GOOD if ok else BAD
+        if state.quit_requested:
+            return "STOPPING", "Saving and stopping now…" if state.blocked else "Saving and stopping after this turn…", WARN
         if state.control:
             keys = "arrows move · Z = A · X = B · Enter = START · Backspace = SELECT · F2 give back"
             if state.blocked:

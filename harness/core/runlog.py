@@ -77,12 +77,13 @@ __all__ = [
 
 SCHEMA_VERSION = 1
 
-INTERVENTION_KINDS: tuple[str, ...] = ("hint", "checkpoint_load", "save", "manual", "goals", "side_goals", "set_aside", "command")
+INTERVENTION_KINDS: tuple[str, ...] = ("hint", "checkpoint_load", "save", "manual", "goals", "side_goals", "set_aside", "command", "quit")
 #: The kinds that help the model, so a trial with one of them is assisted. A ``save``
 #: (a checkpoint made on the operator's request) changes nothing in the game or the prompt.
 #: ``manual``: the operator pressed buttons (a turn with no model call); ``goals``: the operator
 #: replaced the model's goals; ``command``: the operator ran an adapter command (a cheat).
-#: Pausing and stepping are not interventions: they change nothing the model sees.
+#: Pausing and stepping are not interventions: they change nothing the model sees. ``quit`` (the operator
+#: ended the run after a save) is logged but changes nothing the model sees either.
 ASSISTING_KINDS: tuple[str, ...] = ("hint", "checkpoint_load", "manual", "goals", "side_goals", "set_aside", "command")
 END_REASONS: tuple[str, ...] = ("passed", "budget", "error", "stopped")
 
