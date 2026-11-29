@@ -306,6 +306,16 @@ def test_resume_with_a_scenario_uses_its_pass_milestone_and_counts_turns_from_th
     assert json.loads((outcome.run_dir / "run.json").read_text())["scenario"]["budget_turns"] == 8
 
 
+def test_a_resumed_trial_keeps_what_the_stuck_detector_had_met_unless_memory_is_fresh(tmp_path):
+    run_dir, _ = source_run(tmp_path)
+    kept, _, _, _ = resume(tmp_path, run_dir, script=[STAY])
+    fresh, _, _, _ = resume(tmp_path, run_dir, script=[STAY], fresh=True, runs="runs_fresh")
+    first_kept = read_trial(kept.run_dir / "trial_1").records[0].extra["stuck"]
+    first_fresh = read_trial(fresh.run_dir / "trial_1").records[0].extra["stuck"]
+    assert first_kept["progress"] is False and first_kept["new_tokens"] == []   # the place was met before the save
+    assert first_fresh["progress"] is True and first_fresh["new_tokens"]        # a fresh detector meets it anew
+
+
 def test_fresh_memory_starts_empty(tmp_path):
     run_dir, _ = source_run(tmp_path)
     outcome, factory, model, lines = resume(tmp_path, run_dir, fresh=True)

@@ -558,6 +558,8 @@ class _Trial:
             self.frames = self.resume.frames
             first = self.resume.turn + 1
             self.last_reflection_turn = self.resume.turn
+            if self.resume.keep_memory:
+                self._inherit_stuck(self.resume.checkpoint)
         self.result.first_turn = first
         self._note_milestones(first - 1)
         self.notify(
@@ -1134,6 +1136,17 @@ class _Trial:
             self.result.milestones[name] = turn
             self.trial.add_milestone(name, turn)
         return new
+
+    def _inherit_stuck(self, checkpoint: Path) -> None:
+        """A trial resumed with its memory also keeps what the stuck detector had met by the
+        save (progress and novelty tokens), so ground covered before is not new again. Its
+        counters start at zero. A save without that record, or with one that cannot be read,
+        starts the detector empty."""
+        try:
+            sidecar = json.loads(checkpoint.with_name(checkpoint.name + LOOP_SUFFIX).read_text(encoding="utf-8"))
+            self.detector.inherit_seen(sidecar["stuck"])
+        except (OSError, ValueError, KeyError, TypeError):
+            pass
 
     def _checkpoint(self, path: Path, turn: int, reason: str | None = None) -> None:
         self._write_checkpoint(path, turn)

@@ -441,6 +441,15 @@ class StuckDetector:
         self._interventions += 1
         self._pending_intervention = kind
 
+    def inherit_seen(self, state: dict[str, Any]) -> None:
+        """Take over what an earlier detector had met (its progress and novelty tokens) from its
+        saved ``state()``, as a trial resumed from a save does when it keeps the memory: ground
+        the earlier run covered is then not new again. Counters, windows and levels are left as
+        they are. Raises ``ValueError`` on data that is not a detector state."""
+        other = StuckDetector.from_state(self.config, state)
+        self._seen |= other._seen
+        self._novel_seen |= other._novel_seen
+
     # --- counters ----------------------------------------------------------
 
     @property
