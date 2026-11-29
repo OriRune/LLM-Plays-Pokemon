@@ -192,6 +192,11 @@ class ActResult:
     """Diagnostics for the turn log only, never shown to the model: how each
     press settled, where a cap was hit, which stop-policy row applied."""
 
+    reflect: str | None = None
+    """A plain label when something just came to an end that is worth thinking
+    back over, such as ``a battle ended``; None otherwise. The core may then
+    ask the model to update its knowledge base. The core never interprets it."""
+
 
 @dataclass(frozen=True)
 class Scenario:
