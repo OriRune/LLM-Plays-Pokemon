@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import collections
 import json
+import re
 import time
 import tomllib
 from datetime import datetime
@@ -21,11 +22,31 @@ import pygame
 
 from harness.core.memory import Change
 from harness.core.runlog import TurnRecord, read_trial
-from harness.live.render import GAME_H, GAME_W, VIEWER_HELP_LINES, WINDOW_SIZE, LogScroll, Painter
-from harness.live.state import MAX_LOG_ENTRIES, MAX_TURN_LINES, PanelState, ThoughtEntry, TurnLine
+from harness.live.render import VIEWER_HELP_LINES, LogScroll, Painter, ViewState
+from harness.live.state import MAX_LOG_ENTRIES, MAX_TURN_LINES, MemChange, PanelState, ThoughtEntry, TurnLine
 
 PLAY_INTERVAL_S = 1.0
-BAR_TEXT = "Left/Right turn   PgUp/PgDn x10   Space play   number+Enter jump   F1 help"
+BAR_TEXTS = (
+    "Left/Right turn   PgUp/PgDn x10   Space play   Tab detail view   F11 full screen   wheel scroll   F1 help",
+    "Left/Right turn  Space play  Tab detail  F11 full  F1 help",
+    "Left/Right turn  Tab detail  F1 help",
+)
+BAR_TEXT = BAR_TEXTS[0]
+DETAIL_BAR_TEXTS = (
+    "Tab back   Left/Right turn   wheel or Up/Down scroll the column under the pointer   [ ] column   F11 full screen   F1 help",
+    "Tab back   Left/Right turn   wheel scroll   [ ] column   F11 full   F1 help",
+    "Tab back   Left/Right turn   F1 help",
+)
+WHEEL_LINES = 3
+MAX_MEMORY_LINES = 40
+NONE_MARKER = "(none)"  # what the prompt prints for an empty section
+
+
+def prompt_sections(prompt: str) -> dict[str, str]:
+    """The ``## Title`` sections of the user part of a recorded prompt, by title."""
+    text = prompt.split("=== USER ===", 1)[-1]
+    parts = re.split(r"^## (.+)$", text, flags=re.M)
+    return {parts[i].strip(): parts[i + 1].strip("\n") for i in range(1, len(parts) - 1, 2)}
 
 
 class ViewError(Exception):
@@ -78,6 +99,25 @@ def _change_lines(changes: Any) -> list[str]:
         except (TypeError, ValueError):
             lines.append(str(c))
     return lines
+
+
+def record_changes(r: TurnRecord) -> list[MemChange]:
+    """The memory writes a record holds, in the order they happened: the turn's own, then the look back after it."""
+    out: list[MemChange] = []
+    for source in (r.extra.get("knowledge"), r.extra.get("reflection")):
+        if isinstance(source, dict):
+            out += [c for c in (MemChange.from_json(x) for x in source.get("changes") or []) if c is not None]
+    return out
+
+
+def apply_change(goals: list[str], entries: dict[str, str], change: MemChange) -> None:
+    """Replay one write onto the memory (``goals``, ``entries`` by name)."""
+    if change.kind == "goals":
+        goals[:] = [str(g) for g in (change.new or [])]
+    elif change.kind in ("added", "replaced") and change.name is not None:
+        entries[change.name] = "" if change.new is None else str(change.new)
+    elif change.kind == "deleted" and change.name is not None:
+        entries.pop(change.name, None)
 
 
 def _turn_entry(r: TurnRecord) -> ThoughtEntry:
@@ -181,6 +221,19 @@ class TrialView:
             if reflection is not None:
                 self._entries.append(reflection)
             self._entries_through.append(len(self._entries))
+        # the memory as it stood after each turn, replayed from the recorded writes
+        self.has_knowledge = any("knowledge" in r.extra or "reflection" in r.extra for r in self.records)
+        self._changes: list[MemChange] = []
+        self._changes_through: list[int] = []
+        self._memory_after: list[tuple[list[str], list[dict[str, str]]]] = []
+        goals: list[str] = []
+        entries: dict[str, str] = {}
+        for r in self.records:
+            for change in record_changes(r):
+                self._changes.append(change)
+                apply_change(goals, entries, change)
+            self._changes_through.append(len(self._changes))
+            self._memory_after.append((list(goals), [{"name": n, "text": t} for n, t in entries.items()]))
 
     def __len__(self) -> int:
         return len(self.records)
@@ -228,8 +281,24 @@ class TrialView:
         goals = r.extra.get("goals")
         if isinstance(goals, list):
             s.goals = [str(g) for g in goals]
-        s.memory_title = "Notes so far"
-        s.memory = [f"t{x.turn}: {x.note}" for x in self.records[: index + 1] if x.note][-12:]
+        # what the harness read, as far as the recorded prompt shows it (a switch that was off hides it)
+        sections = prompt_sections(r.prompt or "")
+        shown = lambda title: (sections.get(title) or None) if sections.get(title) != NONE_MARKER else None  # noqa: E731
+        s.facts_text = shown("Facts")
+        s.map_text = shown("Map of the screen")
+        s.explored_text = r.extra.get("explored_text") or next(
+            (v for k, v in sections.items() if "explored" in k.lower() and v != NONE_MARKER), None)
+        before = self.records[index - 1].extra.get("seen_text") if index else None
+        s.seen_text = [str(t) for t in before] if isinstance(before, list) else []
+        if self.has_knowledge:
+            s.knowledge = {"goals": self._memory_after[index][0], "entries": [dict(e) for e in self._memory_after[index][1]]}
+            s.goals = list(s.knowledge["goals"])
+            s.memory_changes = self._changes[: self._changes_through[index]][-MAX_MEMORY_LINES * 5:]
+            s.memory_title = "Memory changes"
+            s.memory = [f"t{c.turn}: {c.line()}" for c in s.memory_changes][-MAX_MEMORY_LINES:]
+        else:
+            s.memory_title = "Notes so far"
+            s.memory = [f"t{x.turn}: {x.note}" for x in self.records[: index + 1] if x.note][-MAX_MEMORY_LINES:]
         s.turns = collections.deque(self._lines[max(0, index + 1 - MAX_TURN_LINES): index + 1], maxlen=MAX_TURN_LINES)
         end = self._entries_through[index]
         s.log = collections.deque(self._entries[max(0, end - MAX_LOG_ENTRIES): end], maxlen=MAX_LOG_ENTRIES)
@@ -254,28 +323,45 @@ class ViewerWindow:
         self.playing = False
         self.show_help = False
         self.typed = ""
-        self.scroll = LogScroll()
+        self.panels = ViewState()  # which view is showing and how far each panel is scrolled
         self._played_at = 0.0
         self._pictures: collections.OrderedDict[int, pygame.Surface | None] = collections.OrderedDict()
         self.dirty = True
 
+    @property
+    def scroll(self) -> LogScroll:
+        """How far the thought log is scrolled back."""
+        return self.panels.scroll_of("log")
+
     def goto(self, index: int) -> None:
         index = max(0, min(len(self.view) - 1, index))
         if index != self.index:
-            self.scroll.to_bottom()  # the chosen turn is the last in the log: show it
+            for name in ("log", "turns", "memory", "d_turns"):
+                self.panels.scroll_of(name).to_bottom()  # the chosen turn is the newest line: show it
         self.index = index
         self.dirty = True
 
-    def handle_wheel(self, dy: int) -> None:
-        """The mouse wheel scrolls the thought log back (up) or forward, three lines a notch."""
+    def handle_wheel(self, dy: int, pos: tuple[int, int] | None = None) -> None:
+        """The mouse wheel scrolls the panel under the pointer (the thought log, or the chosen column in
+        the detail view, when it is over none), three lines a notch."""
         self.dirty = True
-        self.scroll.scroll(3 * dy)
+        name = self.painter.panel_at(pos) if pos is not None else None
+        if name is None or name.startswith("d_") != self.panels.detail:
+            name = self.panels.target
+        self.panels.scroll_of(name).scroll(WHEEL_LINES * dy)
+
+    def handle_motion(self, pos: tuple[int, int]) -> None:
+        name = self.painter.panel_at(pos)
+        if self.panels.detail and name in ("d_sees", "d_memory", "d_turns") and name != self.panels.focus:
+            self.panels.focus = name
+            self.dirty = True
 
     def handle_key(self, key: int, now: float | None = None) -> bool:
         """React to a key. True means close the window."""
         self.dirty = True
         digits = {getattr(pygame, f"K_{d}"): str(d) for d in range(10)}
         digits.update({getattr(pygame, f"K_KP{d}"): str(d) for d in range(10)})
+        target = self.panels.scroll_of(self.panels.target)
         if key in digits:
             self.typed = (self.typed + digits[key])[:6]
         elif key == pygame.K_BACKSPACE:
@@ -289,10 +375,16 @@ class ViewerWindow:
                 self.typed = ""
             else:
                 return True
+        elif key == pygame.K_TAB:
+            self.panels.detail = not self.panels.detail
+        elif key == pygame.K_LEFTBRACKET and self.panels.detail:
+            self.panels.cycle_focus(-1)
+        elif key == pygame.K_RIGHTBRACKET and self.panels.detail:
+            self.panels.cycle_focus(1)
         elif key == pygame.K_UP:
-            self.scroll.scroll(3)
+            target.scroll(WHEEL_LINES)
         elif key == pygame.K_DOWN:
-            self.scroll.scroll(-3)
+            target.scroll(-WHEEL_LINES)
         elif key == pygame.K_RIGHT:
             self.goto(self.index + 1)
         elif key == pygame.K_LEFT:
@@ -321,10 +413,10 @@ class ViewerWindow:
                 self.goto(self.index + 1)
 
     def _picture(self, index: int) -> pygame.Surface | None:
+        """The turn's picture at its own size (the painter scales it to the window)."""
         if index not in self._pictures:
             try:
-                small = pygame.image.load(str(self.view.frame_path(index)))
-                self._pictures[index] = pygame.transform.scale(small, (GAME_W, GAME_H))
+                self._pictures[index] = pygame.image.load(str(self.view.frame_path(index)))
             except (pygame.error, FileNotFoundError):
                 self._pictures[index] = None
             while len(self._pictures) > 24:
@@ -335,7 +427,7 @@ class ViewerWindow:
         state = self.view.state_at(self.index)
         if self.playing:
             state.status = "playing: " + state.status
-        bar = f"go to turn: {self.typed}_   (Enter to go, Esc to cancel)" if self.typed else BAR_TEXT
+        bar = f"go to turn: {self.typed}_   (Enter to go, Esc to cancel)" if self.typed else (DETAIL_BAR_TEXTS if self.panels.detail else BAR_TEXTS)
         self.painter.draw(
             surface,
             state,
@@ -344,17 +436,17 @@ class ViewerWindow:
             selected_turn=state.turn,
             bar=bar,
             help_lines=VIEWER_HELP_LINES if self.show_help else None,
-            scroll=self.scroll,
+            view=self.panels,
         )
         self.dirty = False
 
 
 def run_viewer(trial_dir: Path | str) -> None:
     """Open the viewer window and run it until it is closed."""
+    from harness.live.display import Display
+
     view = TrialView(trial_dir)
-    pygame.display.init()
-    screen = pygame.display.set_mode(WINDOW_SIZE)
-    pygame.display.set_caption(f"Viewing {view.dir.parent.name}/{view.dir.name}")
+    display = Display(f"Viewing {view.dir.parent.name}/{view.dir.name}")  # resizable; F11 for full screen
     window = ViewerWindow(view)
     clock = pygame.time.Clock()
     try:
@@ -362,14 +454,18 @@ def run_viewer(trial_dir: Path | str) -> None:
             for event in pygame.event.get():
                 if event.type == pygame.QUIT:
                     return
-                if event.type == pygame.MOUSEWHEEL:
-                    window.handle_wheel(event.y)
-                if event.type == pygame.KEYDOWN:
+                if display.handle(event):  # a resize or F11
+                    window.dirty = True
+                elif event.type == pygame.MOUSEWHEEL:
+                    window.handle_wheel(event.y, pygame.mouse.get_pos())
+                elif event.type in (pygame.MOUSEMOTION, pygame.MOUSEBUTTONDOWN):
+                    window.handle_motion(event.pos)
+                elif event.type == pygame.KEYDOWN:
                     if event.key == pygame.K_q and event.mod & pygame.KMOD_CTRL or window.handle_key(event.key):
                         return
             window.tick(time.monotonic())
             if window.dirty:
-                window.draw(screen, time.monotonic())
+                window.draw(display.surface, time.monotonic())
                 pygame.display.flip()
             clock.tick(30)
     finally:

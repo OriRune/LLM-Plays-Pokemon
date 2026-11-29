@@ -306,15 +306,16 @@ def test_wrap_keeps_every_line_inside_the_width_even_for_long_words():
     assert painter.wrap("", width) == [""]
 
 
-def test_the_strip_under_the_game_never_has_more_lines_than_fit_and_keeps_every_minimum():
+def test_the_strip_under_the_game_wraps_everything_and_cuts_nothing():
     painter = Painter()
     s = PanelState(model="m", scenario="s1", preset="baseline", turn=3, budget=10, dialog_text="line\n" * 40, location="Somewhere",
                    mode="overworld", goals=["g " * 80] * 4, memory=["m " * 50] * 20, nudge="n " * 100, stuck_level=2)
-    blocks = painter._sees_blocks(s, GAME_W - TURNS_W - 2 * PAD)
-    shown = painter.allocate(blocks, 11)
-    assert sum(len(b) for b in shown) <= 11
-    assert all(len(lines) >= min(b.minimum, len(b.lines)) for b, lines in zip(blocks, shown))
-    assert shown[2][-1][0].endswith("…")  # the dialog is cut with an ellipsis, not silently
+    width = GAME_W - TURNS_W - 2 * PAD
+    sees = painter.sees_lines(s, width)
+    assert all(painter.width(l.text) <= width and not l.text.endswith("…") for l in sees)
+    assert sum(l.text.startswith("goal:") for l in sees) == 4 and "".join(l.text for l in sees).count("g") >= 4 * 80  # every goal, whole
+    assert sum(l.text.strip() == "line" or l.text.endswith("line") for l in sees) == 40  # and the whole dialog
+    assert len(painter.memory_lines(s, width)) >= 20 * 4  # nothing dropped from the memory feed either
 
 
 def test_a_live_window_shows_the_thought_before_the_buttons_are_pressed(tmp_path):

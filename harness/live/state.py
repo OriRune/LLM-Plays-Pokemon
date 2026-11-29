@@ -18,6 +18,70 @@ from harness.live.stream import StreamBuffer
 MAX_TURN_LINES = 400
 MAX_MEMORY_LINES = 40
 MAX_LOG_ENTRIES = 300
+MAX_MEMORY_CHANGES = 200
+
+
+def _text_of(value: Any) -> str:
+    return "; ".join(str(v) for v in value) if isinstance(value, (list, tuple)) else ("" if value is None else str(value))
+
+
+@dataclass
+class MemChange:
+    """One write to the model's memory, with the old and new text in full.
+
+    ``kind`` is ``goals``, ``added``, ``replaced``, ``deleted`` or ``refused``; for goals
+    ``old`` and ``new`` are lists, otherwise text."""
+
+    turn: int
+    kind: str
+    name: str | None = None
+    old: Any = None
+    new: Any = None
+    reason: str | None = None
+
+    @classmethod
+    def from_json(cls, data: Any) -> "MemChange | None":
+        """From a ``Change.to_json`` dict (a turn record's ``extra``); None for anything else."""
+        if not isinstance(data, dict) or not isinstance(data.get("kind"), str):
+            return None
+        turn = data.get("turn")
+        return cls(int(turn) if isinstance(turn, int) else 0, data["kind"], data.get("name"), data.get("old"), data.get("new"), data.get("reason"))
+
+    def line(self) -> str:
+        """One plain line, with nothing cut short."""
+        if self.kind == "goals":
+            goals = [str(g) for g in (self.new or [])]
+            return "goals: " + "; ".join(goals) if goals else "goals cleared"
+        if self.kind == "added":
+            return f"wrote '{self.name}': {_text_of(self.new)}"
+        if self.kind == "replaced":
+            return f"rewrote '{self.name}': {_text_of(self.new)} (was: {_text_of(self.old)})"
+        if self.kind == "deleted":
+            return f"deleted '{self.name}'"
+        return f"refused '{self.name or ''}': {self.reason or 'no reason given'}"
+
+
+def diff_knowledge(turn: int, old: dict[str, Any], new: dict[str, Any]) -> list[MemChange]:
+    """The writes that turn ``old`` into ``new`` (both ``{"goals": [...], "entries": [{"name", "text"}]}``)."""
+    out: list[MemChange] = []
+    old_goals, new_goals = list(old.get("goals") or []), list(new.get("goals") or [])
+    if old_goals != new_goals:
+        out.append(MemChange(turn, "goals", None, old_goals, new_goals))
+    before = {str(e.get("name")): str(e.get("text", "")) for e in old.get("entries") or [] if isinstance(e, dict)}
+    after = {str(e.get("name")): str(e.get("text", "")) for e in new.get("entries") or [] if isinstance(e, dict)}
+    for name, text in after.items():
+        if name not in before:
+            out.append(MemChange(turn, "added", name, None, text))
+        elif before[name] != text:
+            out.append(MemChange(turn, "replaced", name, before[name], text))
+    out += [MemChange(turn, "deleted", name, text, None) for name, text in before.items() if name not in after]
+    return out
+
+
+class MemLine(str):
+    """A line of the memory feed. ``tag`` marks a line that a later, fuller version replaces."""
+
+    tag: tuple[str, int] | None = None
 
 
 @dataclass
@@ -104,6 +168,14 @@ class PanelState:
     # memory
     memory_title: str = "Memory"
     memory: list[str] = field(default_factory=list)
+    memory_changes: list[MemChange] = field(default_factory=list)  # the same writes, old and new text in full
+    knowledge: dict[str, Any] | None = None  # the whole memory now ({"goals", "entries"}); None: not known
+
+    # more of what the harness reads (the detail view shows all of it)
+    facts_text: str | None = None
+    map_text: str | None = None
+    explored_text: str | None = None
+    seen_text: list[str] = field(default_factory=list)  # text that went by during the last action
 
     turns: Deque[TurnLine] = field(default_factory=lambda: collections.deque(maxlen=MAX_TURN_LINES))
     log: Deque[ThoughtEntry] = field(default_factory=lambda: collections.deque(maxlen=MAX_LOG_ENTRIES))
@@ -131,6 +203,8 @@ class LiveState(PanelState):
         self._pending_skipped = False
         self._current: ThoughtEntry | None = None  # the log entry the model is working on
         self.streaming = False  # the run reads replies as a stream, so the window will get deltas
+        self._knowledge_seen: dict[str, Any] | None = None  # the memory at the last turn start, to find what was written
+        self._knowledge_turn = 0
 
     # ----------------------------------------------------------- dispatch
 
@@ -169,6 +243,10 @@ class LiveState(PanelState):
         self.log.clear()
         self._current = None
         self.memory.clear()
+        self.memory_changes.clear()
+        self.knowledge = self._knowledge_seen = None
+        self.facts_text = self.map_text = self.explored_text = None
+        self.seen_text = []
         self.ended = None
         self.report = None
         self.feedback = self.stop_event = None
@@ -190,6 +268,10 @@ class LiveState(PanelState):
         self.hint = d.get("hint") or None
         if "goals" in d:
             self.goals = [str(g) for g in (d.get("goals") or [])]
+        self.facts_text = d.get("facts_text") or None
+        self.map_text = d.get("map_text") or None
+        self.explored_text = d.get("explored_text") or None  # newer loops send it; absent means not available
+        self._take_knowledge(d.get("knowledge"))
         # The last turn's reasoning, actions and note stay on screen while the model
         # works on this turn: a turn's presses take a second or two, far too short to
         # read the thought. They are replaced when the new reply arrives.
@@ -283,6 +365,8 @@ class LiveState(PanelState):
         self.skipped = skipped
         self.feedback = d.get("feedback") or None
         self.stop_event = d.get("stop_event") or None
+        seen = d.get("seen_text")
+        self.seen_text = [str(t) for t in seen] if isinstance(seen, (list, tuple)) else []
         self.milestones = list(d.get("milestones") or self.milestones)
         self.held = []
         actions = "(skipped)" if skipped else (self._pending_actions or "-")
@@ -310,7 +394,7 @@ class LiveState(PanelState):
     def _on_knowledge(self, d: dict[str, Any], now: float) -> None:
         entry = self._current
         for line in d.get("changes") or []:
-            self._remember(f"t{d.get('turn', '?')}: {line}")
+            self._remember(f"t{d.get('turn', '?')}: {line}", d.get("turn"))
             if entry is not None and entry.kind == "turn" and entry.turn == d.get("turn"):
                 entry.changes.append(str(line))
                 entry.touch()
@@ -339,7 +423,7 @@ class LiveState(PanelState):
             if d.get("reasoning"):
                 self._remember(f"t{turn}: looking back ({d.get('trigger')}): {d['reasoning']}")
             for line in d.get("changes") or []:
-                self._remember(f"t{turn}: {line}")
+                self._remember(f"t{turn}: {line}", turn)
         self._set_status("looked back over what happened", "idle", now)
 
     # ------------------------------------------------------------- helpers
@@ -362,8 +446,31 @@ class LiveState(PanelState):
             entry.stream = None
             entry.touch()
 
-    def _remember(self, line: str) -> None:
-        self.memory.append(str(line))
+    def _remember(self, line: str, turn: Any = None) -> None:
+        item = MemLine(line)
+        if isinstance(turn, int):
+            item.tag = ("write", turn)
+        self.memory.append(item)
+        del self.memory[:-MAX_MEMORY_LINES]
+
+    def _take_knowledge(self, snapshot: Any) -> None:
+        """The whole memory at the start of a turn. What changed since the last one is what the
+        model wrote in between: those writes replace the shortened lines the events gave."""
+        if not isinstance(snapshot, dict):
+            return
+        goals = [str(g) for g in snapshot.get("goals") or []]
+        entries = [{"name": str(e.get("name")), "text": str(e.get("text", ""))} for e in snapshot.get("entries") or [] if isinstance(e, dict)]
+        self.knowledge = {"goals": goals, "entries": entries}
+        self.goals = goals
+        previous, written_turn = self._knowledge_seen, self._knowledge_turn
+        self._knowledge_seen, self._knowledge_turn = self.knowledge, self.turn
+        if previous is None:
+            return
+        changes = diff_knowledge(written_turn, previous, self.knowledge)
+        self.memory[:] = [m for m in self.memory if getattr(m, "tag", None) != ("write", written_turn)]
+        self.memory += [MemLine(f"t{written_turn}: {c.line()}") for c in changes]
+        self.memory_changes += changes
+        del self.memory_changes[:-MAX_MEMORY_CHANGES]
         del self.memory[:-MAX_MEMORY_LINES]
 
     def _set_status(self, text: str, kind: str, now: float) -> None:

@@ -23,12 +23,10 @@ def window_main(conn: Any) -> None:
     try:
         import pygame
 
-        from harness.live.render import WINDOW_SIZE
+        from harness.live.display import Display
         from harness.live.window import LiveWindow
 
-        pygame.display.init()
-        screen = pygame.display.set_mode(WINDOW_SIZE)
-        pygame.display.set_caption("LLM plays Pokémon: live")
+        display = Display("LLM plays Pokémon: live")  # resizable; F11 for full screen
         window = LiveWindow(lambda kind, payload: _send(conn, kind, payload))
     except Exception as exc:  # no display, no pygame, no font: tell the run and go
         _send(conn, P.FAILED, f"{type(exc).__name__}: {exc}")
@@ -50,25 +48,31 @@ def window_main(conn: Any) -> None:
             except (EOFError, OSError):
                 return  # the run's process is gone
             if ended:
-                window.draw(screen, time.monotonic())
+                window.draw(display.surface, time.monotonic())
                 pygame.display.flip()
                 snapshot = os.environ.get("HARNESS_WATCH_SNAPSHOT")  # for tests: what the window showed at the end
                 if snapshot:
-                    pygame.image.save(screen, snapshot)
+                    pygame.image.save(display.surface, snapshot)
                 _send(conn, P.SEEN_END, None)
             for event in pygame.event.get():
                 if event.type == pygame.QUIT:
                     _send(conn, P.QUIT, None)
                     return
-                if event.type == pygame.MOUSEWHEEL:
-                    window.handle_wheel(event.y)
-                if event.type == pygame.KEYDOWN:
+                if display.handle(event):  # a resize or F11
+                    window.dirty = True
+                elif event.type == pygame.MOUSEWHEEL:
+                    window.handle_wheel(event.y, pygame.mouse.get_pos())
+                elif event.type == pygame.MOUSEMOTION:
+                    window.handle_motion(event.pos)
+                elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+                    window.handle_motion(event.pos)
+                elif event.type == pygame.KEYDOWN:
                     if event.key == pygame.K_q and event.mod & pygame.KMOD_CTRL or window.handle_key(event.key):
                         _send(conn, P.QUIT, None)
                         return
             now = time.monotonic()
             if window.dirty or now - last_draw >= REDRAW_EVERY_S:
-                window.draw(screen, now)
+                window.draw(display.surface, now)
                 pygame.display.flip()
                 last_draw = now
             clock.tick(TICK_FPS)
