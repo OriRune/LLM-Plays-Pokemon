@@ -1,0 +1,31 @@
+# Gemma 4 12B QAT Q4_0 as in kb_full_explore_gemma12q4.toml, but with thinking on for every turn.
+# max_tokens is 2500 because llama.cpp counts the thinking in it; the reply itself stays short.
+# Without thinking this model spent 200 turns walking in and out of Oak's lab (run 20261129-145220).
+
+[model]
+base_url = "http://127.0.0.1:8081/v1"
+name = "gemma-4-12b-it-qat-q4_0"
+temperature = 0.2
+max_tokens = 2500
+thinking = "high"
+thinking_style = "chat_template_kwargs"
+request_timeout_s = 180.0
+json_schema = false
+
+[help]
+preset = "full"
+notes = false
+commentary = true
+knowledge_base = true
+reflection = true
+side_goals = true
+pathfinder = true
+walk_around = true
+place_notes = true
+
+[run]
+scenario = "open_run"
+trials = 1
+rom_path = "../Pokemon Fire Red.gba"
+runs_dir = "../runs"
+base_seed = 1000
