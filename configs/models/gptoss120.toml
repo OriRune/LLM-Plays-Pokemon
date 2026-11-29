@@ -1,0 +1,30 @@
+# Harness config for gptoss120 (GPT-OSS 120B stock Q4_K_M) served by llama.cpp. Written by tools/serve_model.py;
+# rewrite it with --write-config rather than editing the generated values by hand.
+# Start the server:  .venv/bin/python tools/serve_model.py start gptoss120 --port 8081
+# Check it:          .venv/bin/python tools/probe_model.py configs/models/gptoss120.toml
+# Runtime: ROCm.  Context 16384.
+# Picture reader: none found, so this model gets text only (preset text_only).
+# Every omitted key takes its default (see example.toml).
+
+[model]
+base_url = "http://127.0.0.1:8081/v1"
+name = "gpt-oss-120b-Q4_K_M"
+temperature = 0.2
+max_tokens = 1500   # thinking tokens count against this
+thinking = "low"   # this model cannot turn reasoning off; the level is a request to the template
+# llama-server reads chat_template_kwargs.enable_thinking per request (what moe sends); thinking comes back
+# in reasoning_content.
+thinking_style = "chat_template_kwargs"
+request_timeout_s = 600.0
+json_schema = false
+# json_schema is off: a grammar and a reasoning model's thinking phase may conflict; try true after tools/probe_model.py.
+
+[help]
+preset = "text_only"
+
+[run]
+scenario = "S1"
+trials = 3
+rom_path = "../../Pokemon Fire Red.gba"
+runs_dir = "../../runs"
+base_seed = 1000
