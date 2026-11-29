@@ -387,6 +387,17 @@ class EditorView:
     help: str
     multiline: bool = False
     result: list[str] = field(default_factory=list)  # lines shown under the text (a command's answer)
+    caret: int | None = None  # index into text where typing goes; None means the end
+
+
+class EditorRow(NamedTuple):
+    """One drawn row of an editor's text: a slice of one line of the text, wrapped to the box."""
+
+    line: int  # which line of the text (0 from the top)
+    start: int  # index of the slice's first character in the whole text
+    text: str  # the slice, every character kept (spaces included)
+    prefix: str  # "N. " or "> " on a line's first row, blanks on the rest
+    last: bool  # the last row of its line
 
 
 class Painter:
@@ -414,6 +425,8 @@ class Painter:
         self.log_rows = 1  # lines the log area held at the last draw
         self.layout = compute_layout(WINDOW_SIZE)
         self.regions: dict[str, pygame.Rect] = {}  # the scrollable panels as last drawn, for the mouse
+        self._editor_top = 0  # first editor row drawn (the editor scrolls to keep its caret in view)
+        self._editor_hit: tuple[pygame.Rect, int, list[EditorRow]] | None = None  # field, text x, drawn rows
 
     # --------------------------------------------------------------- text
 
@@ -529,6 +542,7 @@ class Painter:
             self._draw_party(surface, state, self.layout.party)
             self._draw_panel(surface, state, now, selected_turn, view)
             self._draw_bottom(surface, state, selected_turn, now, view)
+        self._editor_hit = None
         if editor is not None:
             self._draw_editor(surface, editor)
         if help_lines:
@@ -1563,25 +1577,92 @@ class Painter:
 
     # ----------------------------------------------------------- the editors
 
+    def _spans(self, row: str, width: int) -> list[tuple[int, int]]:
+        """Slices (start, end) of ``row`` that together hold every character once, each at most ``width``
+        pixels wide (trailing spaces do not count). A break goes after a space where it can, else inside a word."""
+        spans: list[tuple[int, int]] = []
+        start, n = 0, len(row)
+        while True:
+            if self.width(row[start:].rstrip(" ")) <= width:
+                spans.append((start, n))
+                return spans
+            lo, hi = start + 1, n  # the most characters that fit, at least one
+            while lo < hi:
+                mid = (lo + hi + 1) // 2
+                if self.width(row[start:mid].rstrip(" ")) <= width:
+                    lo = mid
+                else:
+                    hi = mid - 1
+            end = lo
+            if row[end] == " ":  # the word ends exactly at the edge: the spaces after it stay on this row
+                while end < n and row[end] == " ":
+                    end += 1
+            else:
+                k = row.rfind(" ", start, end)
+                if k >= start:
+                    end = k + 1
+            spans.append((start, end))
+            start = end
+
+    def editor_rows(self, editor: EditorView, width: int) -> list[EditorRow]:
+        """The editor's text as drawn rows, ``width`` pixels wide counting the "N. " prefix."""
+        out: list[EditorRow] = []
+        base = 0
+        for i, row in enumerate(editor.text.split("\n"), 1):
+            prefix = f"{i}. " if editor.multiline else "> "
+            inner = max(width - self.width(prefix), 4 * self.cw)
+            spans = self._spans(row, inner)
+            for j, (a, b) in enumerate(spans):
+                out.append(EditorRow(i - 1, base + a, row[a:b], prefix if j == 0 else " " * len(prefix), j == len(spans) - 1))
+            base += len(row) + 1
+        return out
+
     def editor_lines(self, editor: EditorView, width: int) -> list[LogLine]:
         """The text being typed, wrapped, with a numbered line per goal in a multi-line editor."""
-        out: list[LogLine] = []
-        rows = editor.text.split("\n") if editor.multiline else [editor.text]
-        for i, row in enumerate(rows, 1):
-            prefix = f"{i}. " if editor.multiline else "> "
-            out += [LogLine(l, TEXT) for l in self.wrap(row, width, prefix, " " * len(prefix))]
-        return out
+        return [LogLine(r.prefix + r.text.rstrip(" "), TEXT) for r in self.editor_rows(editor, width)]
+
+    @staticmethod
+    def _caret_row(rows: list[EditorRow], caret: int) -> int:
+        """Index of the row the caret is drawn on (at a soft wrap, the start of the lower row)."""
+        for i, r in enumerate(rows):
+            if r.start <= caret < r.start + len(r.text) or (r.last and caret == r.start + len(r.text)):
+                return i
+        return len(rows) - 1
+
+    def editor_hit(self, pos: tuple[int, int]) -> int | None:
+        """The index in the editor's text nearest the point ``pos`` (as of the last draw), or None when the
+        point is not in the text field."""
+        if self._editor_hit is None:
+            return None
+        field_rect, x, rows = self._editor_hit
+        if not field_rect.collidepoint(pos) or not rows:
+            return None
+        row = rows[max(0, min(len(rows) - 1, (pos[1] - field_rect.y - 2) // self.lh))]
+        text = row.text if row.last else row.text.rstrip(" ")
+        rel = pos[0] - x - self.width(row.prefix)
+        best = min(range(len(text) + 1), key=lambda k: abs(self.width(text[:k]) - rel))
+        return row.start + best
 
     def _draw_editor(self, surface: pygame.Surface, editor: EditorView) -> None:
         W, H = surface.get_size()
         width = max(min(W - 2 * PAD, 260), min(W - 2 * PAD, max(640, int(W * 0.6))))
         inner = width - 2 * PAD
-        text = self.editor_lines(editor, inner - self.cw)
+        rows = self.editor_rows(editor, inner - self.cw)
         result = [LogLine(l, WARN) for r in editor.result for l in self.wrap(r, inner, "", "  ")]
         helps = self.wrap(editor.help, inner)
-        rows = 1 + len(helps) + 1 + len(text) + (1 + len(result) if result else 0)
-        height = min(H - 2 * PAD, rows * self.lh + 2 * PAD)
+        fixed = (1 + len(helps)) * self.lh + self.lh // 2 + 4 + 2 * PAD + ((self.lh // 2 + len(result) * self.lh) if result else 0)
+        visible = max(1, min(len(rows), (H - 2 * PAD - fixed) // self.lh))
+        height = min(H - 2 * PAD, fixed + visible * self.lh)
         box = pygame.Rect((W - width) // 2, max(PAD, min(H // 4, H - height - PAD)), width, height)
+        caret = len(editor.text) if editor.caret is None else max(0, min(editor.caret, len(editor.text)))
+        caret_row = self._caret_row(rows, caret)
+        top = self._editor_top
+        if caret_row < top:
+            top = caret_row
+        elif caret_row >= top + visible:
+            top = caret_row - visible + 1
+        top = self._editor_top = max(0, min(top, len(rows) - visible))
+        shown = rows[top:top + visible]
         outer = surface.get_clip()
         surface.set_clip(box)
         surface.fill(BG_BAR, box)
@@ -1593,15 +1674,15 @@ class Painter:
             surface.blit(self.text_surface(line, DIM), (x, y))
             y += self.lh
         y += self.lh // 2
-        field = pygame.Rect(x - 4, y - 2, inner + 8, len(text) * self.lh + 4)
+        field = pygame.Rect(x - 4, y - 2, inner + 8, len(shown) * self.lh + 4)
         surface.fill(BG_PANEL, field)
-        last_y = y
-        for line in text:
-            surface.blit(self.text_surface(line.text, line.color), (x, y))
-            last_y = y
+        self._editor_hit = (field, x, shown)
+        for r in shown:
+            surface.blit(self.text_surface(r.prefix + r.text.rstrip(" "), TEXT), (x, y))
+            if r is rows[caret_row]:
+                caret_x = x + self.width(r.prefix + r.text[: caret - r.start])
+                surface.fill(GOOD, pygame.Rect(caret_x + 1, y + 1, max(2, self.cw // 2), self.lh - 3))
             y += self.lh
-        caret_x = x + self.width(text[-1].text if text else "")
-        surface.fill(GOOD, pygame.Rect(caret_x + 1, last_y + 1, max(2, self.cw // 2), self.lh - 3))
         if result:
             y += self.lh // 2
             for line in result:

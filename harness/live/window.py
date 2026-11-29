@@ -14,10 +14,13 @@ work from a shell (see ``harness.core.loop.Operator`` and ``harness.core.operato
   Z (A), X (B), Enter (START) and Backspace (SELECT) are game buttons, one ``press`` command per
   key, the mapping of ``tools/play.py``. F2 again gives them back (``release``, and ``resume`` when
   the run was running before). The game keeps moving in the window: it comes from the run's bridge.
-- G, H and C open a small editor: the goals (prefilled, one per line; Ctrl+Enter or Ctrl+S saves),
-  a hint (one line; Enter sends) and a command for the game (one line; Enter sends; the answer is
-  shown in the editor when it comes back, Esc closes it). While an editor is open every key is text
-  for it, except Esc (cancel) and the submit keys; nothing acts as a window key.
+- G, Shift+G, P, H and C open a small editor: the goals (prefilled, one per line; Ctrl+Enter or Ctrl+S
+  saves), a hint (one line; Enter sends) and a command for the game (one line; Enter sends; the answer
+  is shown in the editor when it comes back, Esc closes it). While an editor is open every key is text
+  for it, except Esc (cancel) and the submit keys; nothing acts as a window key. The editor has a
+  caret: Left/Right, Up/Down (by line), Home/End, Ctrl+Home/End (the ends of the text), Ctrl+Left/Right
+  and Ctrl+Backspace/Delete (words), Delete, Ctrl+V (the clipboard, when pygame can read it), a click
+  to place it; held keys repeat (the window process turns repeat on only while an editor is open).
 - S shows the story: the model's short account of each stretch of play (``harness.core.story``), newest
   at the bottom; a one-line notice in the status line says when a new entry arrives.
 - I shows the inspector: the last turn written to the trial's ``turns.jsonl`` in full.
@@ -41,6 +44,7 @@ from harness.core.interfaces import Button
 from harness.live import protocol as P
 from harness.live.render import HELP_LINES, EditorView, LogScroll, Painter, ViewState, frame_surface
 from harness.live.state import LiveState
+from harness.live.textedit import TextBuffer
 
 BAR_TEXTS = (
     "Space pause  N step  F2 play  G goals  H hint  C cmd  I inspect  S story  F5 save  Ctrl+Q save+quit  Tab detail  F11 full  F1 help",
@@ -97,21 +101,53 @@ EDITORS = {
 EDITOR_MAX_CHARS = 2000
 
 
+def clipboard_text() -> str | None:
+    """The clipboard's text, or None when pygame cannot read it here (no display, no clipboard,
+    nothing text on it). Never raises."""
+    try:
+        import pygame.scrap
+
+        if not pygame.scrap.get_init():
+            pygame.scrap.init()
+        for kind in ("text/plain;charset=utf-8", "text/plain", "UTF8_STRING", "STRING"):
+            data = pygame.scrap.get(kind)
+            if data:
+                if isinstance(data, str):
+                    return data
+                return bytes(data).split(b"\0", 1)[0].decode("utf-8", "replace")
+    except Exception:  # noqa: BLE001 - any failure of the clipboard means "nothing to paste"
+        return None
+    return None
+
+
 class Editor:
-    """A small text editor: typing, Backspace, Enter, Esc. The text is only ever added to or cut
-    at its end (no cursor movement)."""
+    """A small text editor: typing at a caret, the arrow keys, Home and End, Delete and Backspace
+    (Ctrl for words, Ctrl+Home and Ctrl+End for the ends of the text), Ctrl+V, Enter, Esc.
+    The text and caret are a ``TextBuffer``."""
 
     def __init__(self, kind: str, text: str = ""):
         self.kind = kind
         self.title, self.help, self.multiline = EDITORS[kind]
-        self.text = text
+        self.buffer = TextBuffer(text, max_chars=EDITOR_MAX_CHARS)
         self.sent = False  # a command editor stays open to show the answer
+
+    @property
+    def text(self) -> str:
+        return self.buffer.text
+
+    @text.setter
+    def text(self, value: str) -> None:
+        self.buffer.text = value  # the caret goes to the end
+
+    @property
+    def caret(self) -> int:
+        return self.buffer.caret
 
     def view(self, result: list[str]) -> EditorView:
         shown = list(result) if self.kind == "command" and self.sent else []
         if self.kind == "command" and self.sent and not shown:
             shown = ["(waiting for the answer: the run reads commands between turns)"]
-        return EditorView(self.title, self.text, self.help, self.multiline, shown)
+        return EditorView(self.title, self.text, self.help, self.multiline, shown, caret=self.caret)
 
 
 class LiveWindow:
@@ -290,23 +326,61 @@ class LiveWindow:
             s.send_operator("resume")
             s.paused = s.stepping = False
 
+    @property
+    def wants_key_repeat(self) -> bool:
+        """True while an editor is open: the window process then turns key repeat on (and off again
+        after, so that a held game key or Space does not repeat)."""
+        return self.editor is not None
+
     def _editor_key(self, key: int, unicode: str, mod: int) -> None:
         editor = self.editor
         assert editor is not None
+        buf = editor.buffer
         ctrl = bool(mod & pygame.KMOD_CTRL)
         if key == pygame.K_ESCAPE:
             self.editor = None
         elif key in (pygame.K_RETURN, pygame.K_KP_ENTER) and editor.multiline and not ctrl:
-            editor.text += "\n"
+            buf.insert("\n")
         elif key in (pygame.K_RETURN, pygame.K_KP_ENTER) or (ctrl and key == pygame.K_s):
             self._submit(editor)
         elif key == pygame.K_BACKSPACE:
-            editor.text = editor.text[:-1]
+            buf.backspace_word() if ctrl else buf.backspace()
             editor.sent = False
-        elif unicode and unicode.isprintable() and not ctrl and len(editor.text) < EDITOR_MAX_CHARS:
+        elif key == pygame.K_DELETE:
+            buf.delete_word() if ctrl else buf.delete()
+            editor.sent = False
+        elif key == pygame.K_LEFT:
+            buf.word_left() if ctrl else buf.left()
+        elif key == pygame.K_RIGHT:
+            buf.word_right() if ctrl else buf.right()
+        elif key == pygame.K_UP:
+            buf.up()
+        elif key == pygame.K_DOWN:
+            buf.down()
+        elif key == pygame.K_HOME:
+            buf.text_start() if ctrl else buf.home()
+        elif key == pygame.K_END:
+            buf.text_end() if ctrl else buf.end()
+        elif ctrl and key == pygame.K_v:
+            pasted = clipboard_text()
+            if pasted:
+                if editor.sent:
+                    buf.text, editor.sent = "", False
+                buf.paste(pasted, editor.multiline)
+        elif unicode and unicode.isprintable() and not ctrl:
             if editor.sent:  # typing a new command after an answer starts afresh
-                editor.text, editor.sent = "", False
-            editor.text += unicode
+                buf.text, editor.sent = "", False
+            buf.insert(unicode)
+
+    def handle_click(self, pos: tuple[int, int]) -> None:
+        """A left click while an editor is open: the caret goes to the character nearest the pointer
+        (a click anywhere else does nothing)."""
+        if self.editor is None:
+            return
+        index = self.painter.editor_hit(pos)
+        if index is not None:
+            self.editor.buffer.set_caret(index)
+            self.dirty = True
 
     def _submit(self, editor: Editor) -> None:
         s = self.state

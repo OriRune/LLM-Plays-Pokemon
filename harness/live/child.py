@@ -14,6 +14,7 @@ from typing import Any
 from harness.live import protocol as P
 
 TICK_FPS = 60
+KEY_REPEAT = (400, 35)  # ms before a held key repeats, ms between repeats (editors only)
 REDRAW_EVERY_S = 0.1  # the clock and the "thinking... 7.2 s" timer move even when nothing arrives
 
 
@@ -37,6 +38,15 @@ def window_main(conn: Any) -> None:
 
     clock = pygame.time.Clock()
     last_draw = 0.0
+    repeating = False
+
+    def sync_repeat() -> None:
+        # held keys repeat only while an editor is open: a held game key, Space or Esc must not
+        nonlocal repeating
+        if window.wants_key_repeat != repeating:
+            repeating = window.wants_key_repeat
+            pygame.key.set_repeat(*KEY_REPEAT) if repeating else pygame.key.set_repeat()
+
     try:
         while True:
             try:
@@ -67,12 +77,15 @@ def window_main(conn: Any) -> None:
                     window.handle_motion(event.pos)
                 elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
                     window.handle_motion(event.pos)
+                    window.handle_click(event.pos)
                 elif event.type == pygame.KEYDOWN:
                     # Ctrl+Q is the window's own key now: save and stop the run (it no longer closes the window)
                     if window.handle_key(event.key, getattr(event, "unicode", ""), event.mod):
                         window.on_close()
                         _send(conn, P.QUIT, None)
                         return
+                    sync_repeat()
+            sync_repeat()
             now = time.monotonic()
             if window.dirty or now - last_draw >= REDRAW_EVERY_S:
                 window.draw(display.surface, now)
