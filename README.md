@@ -96,6 +96,10 @@ The bag text names the open pocket with the arrows the screen shows (`Bag pocket
 
 A model that thinks out loud before its answer used to lose the turn. A reply that holds exactly one complete JSON answer, after a sentence or inside a code fence, is now used, and the turn record is marked `reply_rescued` so strict format compliance can still be counted. Set `reply_rescue = false` under `[prompt]` for the strict rule.
 
+A reply that asks for more than 12 presses is used up to the limit (whole actions only) and the model is told how many were used. It used to cost a second model call.
+
+A turn that is skipped says why: a server that did not answer is reported as that, not as a bad reply.
+
 ## The story of a run
 
 To leave a run going overnight and come back to a short account of it, start it with `--story` (or `[story] enabled = true`). After every 50 turns (`story.interval_turns`) and at each milestone, the model that is playing is asked, between turns, to write a few plain sentences about the stretch: what happened, with numbers where they matter, and how much time was lost. The entries are appended to `trial_N/story.md` (oldest first, newest last) and, with the full prompt, the raw reply and the call's tokens and time, to `trial_N/story.jsonl`. A story call is shown a compact digest of the stretch (runs of similar turns are folded into one line) and the last few entries; it presses nothing, the playing model never sees the story, and a run with the story on plays exactly like one without it. A call that fails is logged and skipped, and the next entry covers those turns too.
@@ -126,7 +130,7 @@ When the game shows text, the DIALOGUE panel under the party row shows the conve
 | G | Edit the model's goals. Enter starts a new line, Ctrl+Enter or Ctrl+S saves, Esc cancels. Every editor (G, Shift+G, P, H, C) has a caret: arrow keys, Home and End, Ctrl+Left and Ctrl+Right for a word, Delete, Ctrl+V to paste where the clipboard can be read, and a click to place it |
 | Shift+G | Edit the model's side goals (runs with the `side_goals` switch) |
 | P | Edit the pinned goals: goals only you can set or take off. The model sees them above its own goals and cannot change them |
-| H | Type a hint for the model's next prompt. Enter sends |
+| H | Type a hint for the model. Enter sends. It is shown for the next 3 turns (`hint_turns` under `[prompt]`) |
 | C | Type a testing command for the game. Enter sends, and the answer is shown; `help` lists the commands |
 | I | Inspector: the last turn's exact prompt, the raw reply, each model call's numbers, the presses and the stuck detector's status |
 | S | Story: the model's short account of each stretch of play, newest at the bottom (runs with `--story`) |
