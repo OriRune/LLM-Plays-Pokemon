@@ -1,0 +1,19 @@
+Map of the screen (x across, y down). You are @ at x=6, y=6, facing up.
+  -1  0  1  2  3  4  5  6  7  8  9 10 11 12 13
+ 1 #  #  #  #  #  #  #  #  #  #  #  #  S  #  #
+ 2 #  #  .  .  .  .  .  .  .  #  #  X  .  #  #
+ 3 #  #  .  .  .  .  .  .  .  #  #  .  .  #  #
+ 4 #  #  .  .  .  .  .  #  .  .  .  .  .  #  #
+ 5 #  #  .  .  .  .  .  #  .  .  .  .  .  #  #
+ 6 #  #  #  #  #  .  .  @  .  .  .  .  .  #  #
+ 7 #  #  .  .  .  .  .  .  .  .  .  .  .  #  #
+ 8 #  #  .  .  .  .  .  .  .  .  .  .  .  #  #
+ 9 #  #  #  #  #  #  #  #  #  #  #  #  #  #  #
+10 #  #  #  #  #  #  #  #  #  #  #  #  #  #  #
+11 #  #  #  #  #  #  #  #  #  #  #  #  #  #  #
+@ you
+. open ground
+# blocked
+S sign: face it and press A to read
+X stairs: stand on this tile and press LEFT
+Wall between: (2,4) and (2,5)

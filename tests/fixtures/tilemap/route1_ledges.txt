@@ -1,0 +1,21 @@
+Map of the screen (x across, y down). You are @ at x=6, y=28, facing up.
+  -1  0  1  2  3  4  5  6  7  8  9 10 11 12 13
+23 #  #  #  .  .  .  .  .  .  .  .  .  .  .  .
+24 #  #  #  .  .  .  .  .  .  .  .  .  .  ,  ,
+25 #  #  #  #  #  #  #  #  #  #  #  #  #  ,  ,
+26 #  #  #  #  #  #  #  #  #  #  #  #  #  ,  ,
+27 #  #  #  .  .  .  .  P  .  .  .  .  .  ,  ,
+28 #  #  #  .  .  .  .  @  .  .  .  .  .  ,  ,
+29 #  #  #  .  .  .  .  .  .  .  .  .  .  .  .
+30 #  #  #  .  .  .  .  .  .  .  .  .  .  .  .
+31 #  #  #  v  v  v  v  .  .  .  S  v  v  v  v
+32 #  #  #  .  .  ,  ,  ,  ,  ,  ,  ,  .  .  .
+33 #  #  #  .  .  ,  ,  ,  ,  ,  ,  ,  .  .  .
+@ you
+. open ground
+# blocked
+, tall grass
+v ledge: jump down over it from above; blocked from other sides
+S sign: face it and press A to read
+P person (blocks the way)
+On screen: clerk (6,27)

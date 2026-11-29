@@ -59,6 +59,7 @@ from harness.gen3.party import (BattleState, PartyMon, STATE_BAD_CHECKSUM, STATE
                                 PARTY_SIZE, battler_line, opponent_line, party_line, read_battlers,
                                 read_party)
 from harness.gen3.reader import Reader, Snapshot
+from harness.gen3.tilemap import read_tilemap, render_compact
 
 BADGE_NAMES = ("Boulder", "Cascade", "Thunder", "Rainbow", "Soul", "Marsh", "Volcano", "Earth")
 MAX_BAG_ITEMS_SHOWN = 16
@@ -398,10 +399,13 @@ def play_panel(bridge) -> list[str]:
 
     The facts block exactly as the model reads it (under a ``---`` heading, blue in the panel),
     then the mode reader's own words (mode, detail, idle, what it waits for, printing, lag, whether
-    a re-read is advised), the on-screen text under its own help switch, the fingerprint (shown
-    with spaces after the bars so it wraps; the real string has none) and the milestones true
+    a re-read is advised), the text map of the screen (``tilemap.render_compact``: the same tiles
+    as the model's ``tile_grid`` text, narrower), the on-screen text under its own help switch,
+    the fingerprint (shown with spaces after the bars so it wraps; the real string has none) and
+    the milestones true
     right now. Lines are wrapped to the panel's width. The window shows about 27 lines under its
-    own six, so the last lines clip in a battle."""
+    own six, so in the overworld the map pushes the fingerprint and milestones off the bottom (F12
+    dumps every line)."""
     try:
         profile = profile_for(bridge)
     except Exception as error:  # a different ROM: say so instead of raising
@@ -414,7 +418,11 @@ def play_panel(bridge) -> list[str]:
         lines += _wrap(line)
     lines += [f"{m.mode} / {m.detail}  retry={int(facts.retry_advised)}",
               f"idle={int(m.idle)} wait={m.waiting_for} print={int(m.text_printing)} lag={int(bool(m.debug.get('lag')))}",
-              "--- dialog text (own switch) ---"]
+              "--- map (tile_grid switch; compact) ---"]
+    tilemap = read_tilemap(bridge, profile, m)
+    for line in (render_compact(tilemap) if tilemap is not None else ["(no map on screen)"]):
+        lines += [line] if len(line) <= PANEL_WIDTH else _wrap(line)   # keep the grid's spacing
+    lines += ["--- dialog text (own switch) ---"]
     for line in (facts.dialog_text.splitlines() if facts.dialog_text is not None else ["(none)"]):
         lines += _wrap(line) if line.strip() else [""]
     lines += _wrap("fp: " + fingerprint(facts, bridge.frame).replace("|", "| "))

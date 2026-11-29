@@ -1,0 +1,19 @@
+Map of the screen (x across, y down). You are @ at x=7, y=8, facing up, on an exit mat (press DOWN to use).
+   0  1  2  3  4  5  6  7  8  9 10 11 12 13 14
+ 3 .  .  P  .  #  C  C  C  C  C  #  .  .  .  .
+ 4 .  .  .  .  .  .  .  .  .  .  .  .  .  .  .
+ 5 .  .  .  .  .  .  .  .  .  .  .  .  P  .  .
+ 6 #  #  #  .  .  .  .  .  .  .  .  #  #  .  .
+ 7 .  .  .  .  P  .  .  .  .  .  .  #  #  .  .
+ 8 .  .  .  .  .  .  .  @  .  .  .  .  .  .  .
+ 9 #  #  #  #  #  #  #  #  #  #  #  #  #  #  #
+10 #  #  #  #  #  #  #  #  #  #  #  #  #  #  #
+11 #  #  #  #  #  #  #  #  #  #  #  #  #  #  #
+12 #  #  #  #  #  #  #  #  #  #  #  #  #  #  #
+13 #  #  #  #  #  #  #  #  #  #  #  #  #  #  #
+@ you
+. open ground
+# blocked
+C counter: talk across it
+P person (blocks the way)
+On screen: youngster (2,3), gentleman (12,5), boy (4,7)
