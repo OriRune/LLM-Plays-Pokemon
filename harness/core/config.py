@@ -30,8 +30,9 @@ preset and must be turned on by name.
 
 ``knowledge_base`` (goals and named entries the model writes) replaces
 ``notes``: a config with both on is rejected. ``reflection`` (extra model
-calls at pauses that update the knowledge base) needs ``knowledge_base``.
-Both are opt-in for now. So is ``commentary``: an optional ``comment`` field in
+calls at pauses that update the knowledge base) and ``side_goals`` (a second,
+separate list of things to look at on the way) need ``knowledge_base``.
+All are opt-in for now. So is ``commentary``: an optional ``comment`` field in
 the reply, the model's own remarks for people watching a run. It changes
 nothing the model is told about the game and needs no other switch.
 
@@ -100,6 +101,7 @@ HELP_SWITCHES: tuple[str, ...] = (
     "knowledge_base",
     "reflection",
     "commentary",
+    "side_goals",
     "turn_summary",
     "notes_review",
     "grid_overlay",
@@ -123,7 +125,7 @@ NOT_IMPLEMENTED_SWITCHES: frozenset[str] = frozenset(
 
 #: Switches that are built but in no preset; a config turns them on by name.
 #: ``full`` leaves them off (``knowledge_base`` would clash with ``notes``).
-OPT_IN_SWITCHES: frozenset[str] = frozenset({"knowledge_base", "reflection", "commentary"})
+OPT_IN_SWITCHES: frozenset[str] = frozenset({"knowledge_base", "reflection", "commentary", "side_goals"})
 
 _BASELINE_ON = frozenset(
     {
@@ -347,6 +349,7 @@ class HelpConfig:
     knowledge_base: bool | None = None
     reflection: bool | None = None
     commentary: bool | None = None
+    side_goals: bool | None = None
     turn_summary: bool | None = None
     notes_review: bool | None = None
     grid_overlay: bool | None = None
@@ -382,6 +385,8 @@ class HelpConfig:
             )
         if self.reflection and not self.knowledge_base:
             raise ConfigError("help: help.reflection needs help.knowledge_base on, since it only updates the knowledge base.")
+        if self.side_goals and not self.knowledge_base:
+            raise ConfigError("help: help.side_goals needs help.knowledge_base on, since the side goals are kept in the knowledge base.")
 
     def switches(self) -> dict[str, bool]:
         """Final value of every switch, in the spec's order."""
@@ -457,9 +462,12 @@ class StuckConfig:
     """Turns without progress before asking for help."""
     level3_pauses: bool = False
     """Pause at level 3 instead of playing on."""
-    area_turns: int = 20
-    """Turns in which the model meets nothing new (no new place, no new text,
-    nothing changing in a battle) before the area notice, and between repeats."""
+    area_turns: int = 12
+    """The area notice looks at this many of the latest turns, and waits this many
+    turns between two notices."""
+    area_min_new: int = 2
+    """...and fires when fewer than this many of those turns brought anything new
+    (a new place stood in, new text, a change in a battle, the party, money or the bag)."""
 
     def __post_init__(self) -> None:
         _set(self, "level1_window", _int("stuck.level1_window", self.level1_window, 2))
@@ -468,9 +476,14 @@ class StuckConfig:
         _set(self, "level3_turns", _int("stuck.level3_turns", self.level3_turns, 1))
         _bool("stuck.level3_pauses", self.level3_pauses)
         _set(self, "area_turns", _int("stuck.area_turns", self.area_turns, 1))
+        _set(self, "area_min_new", _int("stuck.area_min_new", self.area_min_new, 1))
         if self.level1_count > self.level1_window:
             raise ConfigError(
                 f"stuck.level1_count: {self.level1_count} is larger than stuck.level1_window ({self.level1_window})"
+            )
+        if self.area_min_new > self.area_turns:
+            raise ConfigError(
+                f"stuck.area_min_new: {self.area_min_new} is larger than stuck.area_turns ({self.area_turns})"
             )
         if self.level3_turns <= self.level2_turns:
             raise ConfigError(

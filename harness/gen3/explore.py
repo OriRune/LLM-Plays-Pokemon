@@ -77,11 +77,13 @@ Example (Pallet Town after visiting both houses, the lab and Route 1)::
     Not seen yet: how far this place goes to the south and east.
     Other places you have been, latest first, with the exits seen there but not used yet: Route 1 (none); ...
 
-Novelty tokens (``novelty_tokens``) are opaque strings for the stuck detector's "nothing new for
-N turns" notice: coarse blocks seen and stood in (``seen:G.N:bx,by``, ``stood:G.N:bx,by``,
-always ``NOVELTY_BLOCK`` tiles), the progress tokens without the per-tile ones (``map:``,
-``money:``, ``bag:``, ``exp:``...), a digest of the on-screen text, of the battlers in a battle
-and of the party's condition. Pacing an area already seen gives nothing new; a battle that moves
+Novelty tokens (``novelty_tokens``) are opaque strings for the stuck detector's area notice:
+coarse blocks stood in (``stood:G.N:bx,by``, always ``NOVELTY_BLOCK`` tiles), the progress tokens
+without the per-tile ones (``map:``, ``money:``, ``bag:``, ``exp:``...), a digest of the on-screen
+text, of the battlers in a battle and of the party's condition. Blocks merely glimpsed at the edge
+of the view (the old ``seen:`` tokens) are no longer tokens: they let a model pacing along one
+corridor of a town look as if it met something new every few turns (a 40-turn pacing run in
+Viridian City, WP4.7). Pacing an area already seen gives nothing new; a battle that moves
 on, a dialog being paged, and a menu that shows something new do.
 """
 from __future__ import annotations
@@ -117,6 +119,9 @@ MAX_OTHER_MAPS = 5
 MAX_OTHER_EXITS = 3
 MAX_PEOPLE = 6
 """People listed for the current map at most (nearest first)."""
+MAX_UNTRIED_EXITS = 3
+MAX_UNTRIED_PEOPLE = 2
+"""Exits and people (of each kind) named in ``Explorer.untried_text``; the rest is counted."""
 
 MEMORY_VERSION = 1
 """Unchanged by the people memory (WP7.5): a map saved without ``people`` simply has none."""
@@ -561,6 +566,41 @@ class Explorer:
                          + "; ".join(parts) + tail + ".")
         return "\n".join(lines)
 
+    def untried_text(self, key: str, x: int, y: int) -> str | None:
+        """What the memory holds as not tried yet in map ``key`` (the player at (x, y)), in at
+        most three plain sentences: exits seen and not used, people and things on screen once
+        and not talked to or checked, and sides of the map the screen has never reached.
+        Nearest first, at most ``MAX_UNTRIED_EXITS`` exits and ``MAX_UNTRIED_PEOPLE`` people
+        named. None when there is nothing to name (or nothing of this map was on screen).
+        Built from the same memory as ``text``, so it never says more than the exploration map."""
+        m = self.maps.get(key)
+        if m is None or not m.seen:
+            return None
+        sentences: list[str] = []
+        groups = [g for g in _groups(m) if not g.used and not g.came_from]
+        groups.sort(key=lambda g: (min(abs(t[0] - x) + abs(t[1] - y) for t in g.tiles), g.tiles[0][1], g.tiles[0][0]))
+        if groups:
+            named = [g.untried_label() for g in groups[:MAX_UNTRIED_EXITS]]
+            if len(groups) > len(named):
+                named.append(f"{len(groups) - len(named)} more further away")
+            sentences.append("Not tried yet here: " + _and(named) + ".")
+        people = sorted((p for p in m.people.values() if not p.gone and not p.talked),
+                        key=lambda p: (abs(p.x - x) + abs(p.y - y), p.y, p.x))
+        for category, verb in (("person", "talked to"), ("thing", "checked")):
+            group = [p for p in people if (p.category == "thing") == (category == "thing")]
+            if not group:
+                continue
+            named = [f"the {p.word} at ({p.x},{p.y})" for p in group[:MAX_UNTRIED_PEOPLE]]
+            more = len(group) - len(named)
+            if more > 0:
+                named.append(f"{more} more")
+            subject = _and(named)
+            sentences.append(f"{subject[0].upper()}{subject[1:]} {'has' if len(named) == 1 else 'have'} not been {verb}.")
+        unseen = [SIDE_WORDS[s] for s in SIDES if s not in m.edges]
+        if unseen:
+            sentences.append(f"How far this place goes to the {_and(unseen)} has not been seen.")
+        return " ".join(sentences) or None
+
     # --- saving --------------------------------------------------------------------
 
     def to_json(self) -> dict[str, Any]:
@@ -680,6 +720,15 @@ class _Group:
         word = "exit mat" if self.kind == K_MAT else "stairs"
         return f"{word} {where}, press {str(self.direction).upper()}"
 
+    def untried_label(self) -> str:
+        """The exit as part of a sentence: ``the door at (36,19)``."""
+        if self.kind == K_EDGE:
+            return "the way on past the " + self.label()
+        x = str(self.tiles[0][0])
+        y = str(self.tiles[0][1])
+        word = {K_DOOR: "door", K_ENTRANCE: "stairs or entrance", K_MAT: "exit mat", K_STAIRS: "stairs"}[self.kind]
+        return f"the {word} at ({x},{y})"
+
     def status(self, short=lambda name: name) -> str:
         if self.used and self.leads_to:
             return f"leads to {short(self.leads_to)}"
@@ -762,13 +811,6 @@ def novelty_tokens(facts, tm: TileMap | None, size: tuple[int, int] | None) -> s
     tokens = {t for t in facts.progress if not t.startswith("tile:")}
     tokens.add(f"map:{key}")
     n = NOVELTY_BLOCK
-    if tm is not None and size is not None:
-        w, h = size
-        x0, x1 = max(tm.left, 0), min(tm.left + tm.width - 1, w - 1)
-        y0, y1 = max(tm.top, 0), min(tm.top + tm.height - 1, h - 1)
-        for by in range(y0 // n, y1 // n + 1):
-            for bx in range(x0 // n, x1 // n + 1):
-                tokens.add(f"seen:{key}:{bx},{by}")
     if facts.mode == "overworld":
         tokens.add(f"stood:{key}:{s.x // n},{s.y // n}")
     ms = facts.mode_state

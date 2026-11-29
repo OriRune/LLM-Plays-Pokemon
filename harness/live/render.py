@@ -891,8 +891,16 @@ class Painter:
         goals = state.knowledge["goals"] if state.knowledge is not None else state.goals
         if not goals:
             text = "(none set yet)" if state.knowledge is not None else "(this run keeps no goals)"
-            return [LogLine(text, DIM)]
-        return [LogLine(l, TEXT) for i, g in enumerate(goals, 1) for l in self.wrap(g, width, f"{i}. ", "   ")]
+            return [LogLine(text, DIM)] + self._side_goal_lines(state, width)
+        return [LogLine(l, TEXT) for i, g in enumerate(goals, 1) for l in self.wrap(g, width, f"{i}. ", "   ")] \
+            + self._side_goal_lines(state, width)
+
+    def _side_goal_lines(self, state: PanelState, width: int) -> list[LogLine]:
+        """The side goals under the goals (nothing when the run keeps none)."""
+        side = state.knowledge.get("side_goals") if state.knowledge is not None else state.side_goals
+        if not side:
+            return []
+        return [LogLine("Side goals:", DIM)] + [LogLine(l, TEXT) for g in side for l in self.wrap(g, width, "- ", "  ")]
 
     def milestone_lines(self, state: PanelState, width: int) -> list[LogLine]:
         if not state.milestones:
@@ -1034,6 +1042,8 @@ class Painter:
             out += wrap(s.dialog_text, DIM, "text: ", "      ")
         for g in s.goals:
             out += wrap(g, TEXT, "goal: ", "      ")
+        for g in s.side_goals:
+            out += wrap(g, TEXT, "side goal: ", "           ")
         if s.nudge:
             out += wrap(f"Stuck level {s.stuck_level}: {s.nudge}", WARN)
         if s.hint:
@@ -1173,7 +1183,7 @@ class Painter:
         return out
 
     def _change_block(self, change: MemChange, width: int) -> list[LogLine]:
-        what = {"goals": "goals", "added": f"wrote '{change.name}'", "replaced": f"rewrote '{change.name}'",
+        what = {"goals": "goals", "side_goals": "side goals", "added": f"wrote '{change.name}'", "replaced": f"rewrote '{change.name}'",
                 "deleted": f"deleted '{change.name}'", "refused": f"refused '{change.name or ''}'"}.get(change.kind, change.kind)
         out = [LogLine(f"t{change.turn}  {what}" + (f" ({change.reason})" if change.kind == "refused" and change.reason else ""), HEAD, True)]
 
@@ -1184,9 +1194,9 @@ class Painter:
                 text = str(value)
             out.extend(LogLine(l, color) for l in self.wrap(text, width, f"  {label}: ", "      "))
 
-        if change.kind in ("goals", "added", "replaced") and change.new is not None:
+        if change.kind in ("goals", "side_goals", "added", "replaced") and change.new is not None:
             side("now", change.new, TEXT)
-        if change.kind in ("goals", "replaced", "deleted") and change.old is not None:
+        if change.kind in ("goals", "side_goals", "replaced", "deleted") and change.old is not None:
             side("was", change.old, DIM)
         return out
 
@@ -1206,6 +1216,11 @@ class Painter:
                 out.extend(LogLine(l, TEXT) for l in self.wrap(g, width, f"{i}. ", "   "))
         else:
             out.append(LogLine("(none)" if known is not None else "(this run keeps no goals)", DIM))
+        side_goals = known.get("side_goals") if known is not None else state.side_goals
+        if side_goals:
+            head("SIDE GOALS")
+            for g in side_goals:
+                out.extend(LogLine(l, TEXT) for l in self.wrap(g, width, "- ", "  "))
         head(f"MILESTONES ({len(state.milestones)})" if state.milestones else "MILESTONES")
         out.extend(self.milestone_lines(state, width))
         head("MODEL")

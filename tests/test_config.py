@@ -33,7 +33,7 @@ def write(tmp_path: Path, text: str, name: str = "c.toml") -> Path:
 def test_switch_names_match_spec():
     assert set(HELP_SWITCHES) == {
         "screenshot", "ram_facts", "dialog_text", "action_feedback", "loop_detection", "notes",
-        "auto_advance_text", "knowledge_base", "reflection", "commentary",
+        "auto_advance_text", "knowledge_base", "reflection", "commentary", "side_goals",
         "turn_summary", "notes_review", "grid_overlay", "tile_grid", "exploration_map", "pathfinder",
     }
     assert NOT_IMPLEMENTED_SWITCHES <= set(HELP_SWITCHES)
@@ -215,6 +215,9 @@ def test_type_errors(tmp_path, text, key):
         ("[stuck]\nlevel2_turns = 500\n", "stuck.level3_turns"),
         ("[stuck]\narea_turns = 0\n", "stuck.area_turns"),
         ("[stuck]\narea_turns = 2.5\n", "stuck.area_turns"),
+        ("[stuck]\narea_min_new = 0\n", "stuck.area_min_new"),
+        ("[stuck]\narea_turns = 3\narea_min_new = 4\n", "stuck.area_min_new"),
+        ("[help]\npreset = \"baseline\"\nside_goals = true\n", "side_goals"),
         ("[run]\ntrials = 0\n", "run.trials"),
         ("[run]\nextra_trials_on_split = -1\n", "run.extra_trials_on_split"),
         ("[run]\nmax_idle_frames = -1\n", "run.max_idle_frames"),
@@ -246,7 +249,7 @@ def test_defaults_match_spec():
     assert (cfg.prompt.upscale, cfg.prompt.history_length, cfg.prompt.notes_cap_tokens) == (3, 10, 600)
     assert (cfg.stuck.level1_window, cfg.stuck.level1_count) == (10, 3)
     assert (cfg.stuck.level2_turns, cfg.stuck.level3_turns, cfg.stuck.level3_pauses) == (150, 500, False)
-    assert cfg.stuck.area_turns == 20
+    assert cfg.stuck.area_turns == 12 and cfg.stuck.area_min_new == 2
     assert (cfg.run.trials, cfg.run.extra_trials_on_split) == (3, 2)
     assert (cfg.run.max_idle_frames, cfg.run.checkpoint_interval) == (600, 50)
 

@@ -16,7 +16,8 @@ reuse its prompt cache)::
                                                      a summary exists; otherwise absent
       3. ## Your notes                               present iff notes is on; "(none)" if empty
          ## Your goals                               these three iff knowledge_base is on
-         ## What you know that matches now           (it replaces notes); each "(none)" if empty
+         ## Side goals: things to look at when ...   (it replaces notes); each "(none)" if empty;
+         ## What you know that matches now           the side goals section only with side_goals on
          ## Other things you know (names only)
       4. ## Recent turns, oldest first               always; "(none)" before turn 1. One line per turn;
                                                      under dialog_text a line carries the text that
@@ -39,6 +40,8 @@ reuse its prompt cache)::
                                                      is off and there is such a notice (with only
                                                      commentary on it is titled "About your last answer")
          ## Notice                                   only when loop_detection is on and a nudge is passed
+                                                     (the area notice gets the adapter's "not tried yet"
+                                                     text added when exploration_map is on)
          ## Hint from a human                        only when a hint is passed
 
 The rule for an empty section: a section that a switch controls is either
@@ -89,6 +92,18 @@ wording is generic on purpose: it hints at nothing in any game and does not ask
 the model to forget what it knows. A notice about a comment that was cut or
 dropped rides on the feedback line like the knowledge-base notices.
 
+Side goals (``side_goals``, needs ``knowledge_base``). A second short list the model keeps apart
+from its goals: things to look at when it is near them. The rules describe the ``side_goals``
+reply field (and the learning example shows one), the section "Side goals: things to look at when
+you are near them" follows the goals ("(none)" when empty), and the reflection shows and may set
+them too. With the switch off nothing of this is built, so a prompt is byte for byte what it was
+before the switch existed, whatever the knowledge base holds.
+
+Area notice. ``build_prompt``'s ``untried`` (``Observation.untried_text`` on a turn where the stuck
+detector's area notice fires) is added to the end of the notice under ``exploration_map``; the
+reflection that notice can start gets it in its reason under the same switch (and the whole area
+reason only under ``loop_detection``).
+
 Standard library plus Pillow.
 """
 from __future__ import annotations
@@ -104,6 +119,7 @@ from harness.core.config import Config, HelpConfig
 from harness.core.interfaces import MAX_PRESSES_PER_TURN, Button, Observation, Press
 from harness.core.memory import (
     MAX_GOALS,
+    MAX_SIDE_GOALS,
     Entry,
     History,
     HistoryEntry,
@@ -172,6 +188,9 @@ Example of a valid answer:
 _FIELD_GOALS = f"""
 - "goals": optional. Your goals, most important first, at most {MAX_GOALS}. Send it only when your goals change. It replaces the whole list."""
 
+_FIELD_SIDE_GOALS = f"""
+- "side_goals": optional. A second list, apart from your goals: things to look at when you are near them, such as a door you have not tried, a person you have not talked to, or something odd. At most {MAX_SIDE_GOALS}. They do not replace your goals: keep working on your goals and look at these on the way. Take an entry off once you have looked at it. Send it only when it changes. It replaces the whole list."""
+
 _FIELD_REMEMBER = """
 - "remember": optional. A list of things to keep in your memory, each {"name": "...", "text": "..."}. Writing a name you already have replaces it. An empty text deletes it."""
 
@@ -182,6 +201,11 @@ _RULES_KNOWLEDGE_EXAMPLE = """
 
 Example of an answer on a turn where you learned something:
 {"reasoning": "The woman in the blue house said the bakery opens in the morning, so I leave for now.", "actions": [{"button": "DOWN", "count": 2}], "goals": ["Come back to the bakery in the morning"], "remember": [{"name": "bakery", "text": "It was closed when I came. The woman in the blue house said it opens in the morning."}]}"""
+
+_RULES_KNOWLEDGE_EXAMPLE_SIDE = """
+
+Example of an answer on a turn where you learned something:
+{"reasoning": "The woman in the blue house said the bakery opens in the morning, so I leave for now. There was a door I did not try.", "actions": [{"button": "DOWN", "count": 2}], "goals": ["Come back to the bakery in the morning"], "side_goals": ["Try the green door next to the bakery"], "remember": [{"name": "bakery", "text": "It was closed when I came. The woman in the blue house said it opens in the morning."}]}"""
 
 # The memory guide, shared by the turn rules and the reflection rules.
 _GUIDE_HEAD = """
@@ -234,6 +258,7 @@ def rules_text(
     dialog_text: bool = True,
     knowledge: bool = False,
     commentary: bool = False,
+    side_goals: bool = False,
 ) -> str:
     """The system message: the fixed rules, then the adapter's game text.
 
@@ -246,7 +271,8 @@ def rules_text(
     and ``recall`` fields are explained, a second example shows a turn where
     something was learned, and a short guide says what is worth keeping.
     With ``commentary`` the ``comment`` field is listed first and the first
-    example carries one.
+    example carries one. With ``side_goals`` (and ``knowledge``) the ``side_goals`` field is
+    explained after ``goals`` and the learning example shows one.
     """
     head = _RULES_HEAD if screenshot else _RULES_HEAD.replace(_RULES_HEAD_PICTURE, _RULES_HEAD_TEXT)
     if commentary:
@@ -254,14 +280,18 @@ def rules_text(
     parts = [head]
     if notes_enabled:
         parts.append(_RULES_NOTE_FIELD)
+    side_goals = side_goals and knowledge
     if knowledge:
-        parts += [_FIELD_GOALS, _FIELD_REMEMBER, _FIELD_RECALL]
+        parts.append(_FIELD_GOALS)
+        if side_goals:
+            parts.append(_FIELD_SIDE_GOALS)
+        parts += [_FIELD_REMEMBER, _FIELD_RECALL]
     example = _RULES_EXAMPLE_WITH_NOTE if notes_enabled else _RULES_EXAMPLE
     if commentary:
         example = example.replace('{"reasoning"', "{" + _EXAMPLE_COMMENT + '"reasoning"', 1)
     parts.append(example)
     if knowledge:
-        parts.append(_RULES_KNOWLEDGE_EXAMPLE)
+        parts.append(_RULES_KNOWLEDGE_EXAMPLE_SIDE if side_goals else _RULES_KNOWLEDGE_EXAMPLE)
     parts.append(_RULES_TAIL_LIST)
     if auto_advance_text:
         parts.append(_RULES_AUTO_ADVANCE_SHOWN if dialog_text else _RULES_AUTO_ADVANCE)
@@ -290,10 +320,11 @@ Example of a valid answer when nothing new happened:
 {"reasoning": "Nothing happened that I did not know already.", "remember": []}"""
 
 
-def reflection_rules_text(adapter_text: str = "") -> str:
-    """The system message of the reflection call. It depends on no switch:
+def reflection_rules_text(adapter_text: str = "", *, side_goals: bool = False) -> str:
+    """The system message of the reflection call. It depends on no switch but ``side_goals``:
     the reply has no actions and the memory works the same at any help level."""
-    parts = [_REFLECTION_HEAD, _FIELD_GOALS, _FIELD_REMEMBER, _REFLECTION_EXAMPLES, _GUIDE_HEAD, _GUIDE_BODY, _RULES_TAIL_END]
+    fields = [_FIELD_GOALS, _FIELD_SIDE_GOALS, _FIELD_REMEMBER] if side_goals else [_FIELD_GOALS, _FIELD_REMEMBER]
+    parts = [_REFLECTION_HEAD, *fields, _REFLECTION_EXAMPLES, _GUIDE_HEAD, _GUIDE_BODY, _RULES_TAIL_END]
     text = "".join(parts)
     game = adapter_text.strip()
     if game:
@@ -483,6 +514,9 @@ def select_knowledge(
     return shown, others
 
 
+SIDE_GOALS_TITLE = "Side goals: things to look at when you are near them"
+
+
 def _knowledge_sections(
     knowledge: KnowledgeBase,
     context: str,
@@ -490,10 +524,17 @@ def _knowledge_sections(
     recall: Sequence[str],
     known_title: str,
     unmatched: bool = False,
+    side_goals: bool = False,
 ) -> list[tuple[str, str]]:
     shown, others = select_knowledge(knowledge, context, budget_tokens, recall, unmatched=unmatched)
+    side = (
+        [("side_goals", _section(SIDE_GOALS_TITLE, "\n".join(f"- {g}" for g in knowledge.side_goals) or NONE_MARKER))]
+        if side_goals
+        else []
+    )
     return [
         ("goals", _section("Your goals", "\n".join(_goal_lines(knowledge.goals)) or NONE_MARKER)),
+        *side,
         ("knowledge", _section(known_title, "\n".join(e.render() for e in shown) or NONE_MARKER)),
         ("knowledge_names", _section("Other things you know (names only)", "\n".join(f"- {e.name}" for e in others) or NONE_MARKER)),
     ]
@@ -534,8 +575,12 @@ def build_prompt(
     knowledge: KnowledgeBase | None = None,
     recall: Sequence[str] = (),
     knowledge_notice: str | None = None,
+    untried: str | None = None,
 ) -> Prompt:
     """Assemble one turn's prompt. See the module docstring for the layout.
+
+    ``untried`` is ``Observation.untried_text`` on a turn where the area notice fires (None
+    otherwise): it is added to the end of the notice, and only when ``exploration_map`` is on.
 
     ``seen_text`` is ``ActResult.seen_text`` of the previous turn: text that
     went by while acting. It is shown only under ``dialog_text``.
@@ -554,6 +599,7 @@ def build_prompt(
         dialog_text=switches.dialog_text,
         knowledge=switches.knowledge_base,
         commentary=switches.commentary,
+        side_goals=switches.side_goals,
     )
 
     # Parts that come before the image.
@@ -569,7 +615,10 @@ def build_prompt(
     if switches.knowledge_base:
         kb = knowledge if knowledge is not None else KnowledgeBase()
         context = knowledge_context(switches, observation, feedback, seen_text)
-        head += _knowledge_sections(kb, context, config.prompt.knowledge_shown_tokens, recall, "What you know that matches now")
+        head += _knowledge_sections(
+            kb, context, config.prompt.knowledge_shown_tokens, recall, "What you know that matches now",
+            side_goals=switches.side_goals,
+        )
 
     shown, left_out = history.shown(observation.episode)
     turns = _history_lines(shown, switches, config.prompt.history_text_tokens)
@@ -613,7 +662,10 @@ def build_prompt(
         tail.append(("knowledge_notice", _section(title, notice)))
 
     if switches.loop_detection and nudge and nudge.strip():
-        tail.append(("nudge", _section("Notice", clean_line(nudge))))
+        notice_text = clean_line(nudge)
+        if untried and untried.strip() and switches.exploration_map:
+            notice_text += " " + clean_line(untried)
+        tail.append(("nudge", _section("Notice", notice_text)))
 
     if hint and hint.strip():
         tail.append(("hint", _section("Hint from a human", clean_line(hint))))
@@ -668,6 +720,11 @@ class ReflectionReason:
     """Turns since the last reflection, or since the start."""
     first: bool = True
     """No reflection was made before in this trial."""
+    area: int = 0
+    """The area notice fired: the model stayed around the same part of the place for this many
+    turns and met almost nothing new (0: it did not)."""
+    untried: str | None = None
+    """``Observation.untried_text`` at that moment; shown only under ``exploration_map``."""
 
 
 def _reason_text(reason: ReflectionReason, switches: HelpConfig) -> str:
@@ -680,6 +737,13 @@ def _reason_text(reason: ReflectionReason, switches: HelpConfig) -> str:
     if reason.interval:
         since = "the start" if reason.first else "you last looked back"
         lines.append(f"{reason.turns} turns went by since {since}.")
+    if reason.area and switches.loop_detection:
+        lines.append(
+            f"You have stayed around the same part of this place for {reason.area} turns and met almost nothing new. "
+            "The idea behind what you are trying may be wrong."
+        )
+        if reason.untried and switches.exploration_map:
+            lines.append(clean_line(reason.untried))
     if not lines:
         lines.append("This is a pause to look back at what happened.")
     return " ".join(lines)
@@ -743,7 +807,7 @@ def build_reflection_prompt(
     """The reflection call's prompt. ``observation`` is the game as it is now
     (after the turn the reflection follows). No image is sent."""
     switches = config.help
-    system = reflection_rules_text(adapter_text)
+    system = reflection_rules_text(adapter_text, side_goals=switches.side_goals)
 
     body: list[tuple[str, str]] = [("reason", _section("Why the game is paused", _reason_text(reason, switches)))]
     happened = _transcript_text(
@@ -759,7 +823,8 @@ def build_reflection_prompt(
         dialog = (observation.dialog_text or "").strip()
         body.append(("dialog", _section("Dialog", dialog or NONE_MARKER)))
         context_parts.append(dialog)
-    body += _knowledge_sections(knowledge, "\n".join(context_parts), config.prompt.reflection_knowledge_tokens, (), "What you know", unmatched=True)
+    body += _knowledge_sections(knowledge, "\n".join(context_parts), config.prompt.reflection_knowledge_tokens, (), "What you know", unmatched=True,
+                                side_goals=switches.side_goals)
     body.append(("task", _section("What to do now", _REFLECTION_TASK)))
 
     user_text = "\n\n".join(text for _, text in body)

@@ -40,8 +40,9 @@ dropped). A comment can never cost a turn its presses: it is only ever cut or
 dropped. The unmodified reply is in ``reply_raw`` as always.
 
 Reflection (``reflection``). After a turn in which the adapter set
-``ActResult.reflect``, a milestone was reached, or ``prompt.reflection_interval``
-turns passed without a reflection, the loop makes one extra model call with no
+``ActResult.reflect``, a milestone was reached, ``prompt.reflection_interval``
+turns passed without a reflection, or the stuck detector's area notice fired on it (only with
+``loop_detection`` on, since that switch is what lets the model see the notice), the loop makes one extra model call with no
 image and no buttons that may only update the goals and entries. It runs at
 the start of the NEXT turn, right after that turn's ``observe``, so it sees
 the game as the turn left it without any extra call to the adapter (reading
@@ -279,8 +280,9 @@ Observer = Callable[[str, dict[str, Any]], None]
   (``Observation.explored_text``: what has been seen of the current place, whatever the
   ``exploration_map`` switch says), stuck_level, nudge (the level 1 nudge and the area
   notice, joined when both fire), hint, goals (the knowledge base's goals; empty without it),
-  knowledge (None without the knowledge base, else ``{"goals": [...], "entries": [{"name", "text"}, ...]}``:
-  the whole memory as the turn starts), team and opposing (lists of ``TeamMember`` as dicts:
+  side_goals (the knowledge base's side goals; present only with the ``side_goals`` switch),
+  knowledge (None without the knowledge base, else ``{"goals": [...], "entries": [{"name", "text"}, ...]}``, plus
+  ``"side_goals": [...]`` with the switch: the whole memory as the turn starts), team and opposing (lists of ``TeamMember`` as dicts:
   ``name, level, hp, hp_max, status (list), fainted, icon_key``; the player's team, and the side
   being fought while a fight is on; empty for an adapter that does not say)
 - ``icon``: key, png (bytes). A picture for a ``icon_key``, sent once per trial, before the first
@@ -294,7 +296,7 @@ Observer = Callable[[str, dict[str, Any]], None]
   cut; None when none was made or the ``commentary`` switch is off). Sent before any
   button is pressed.
 - ``model_error``: turn, attempt, kind, message
-- ``knowledge``: turn, changes (one plain line per change, such as
+- ``knowledge``: turn, changes (with the ``side_goals`` switch also goals and side_goals as they are after the writes; one plain line per change, such as
   ``wrote 'x': ...``, ``deleted 'x'``, ``refused 'x': full``). Only with the
   knowledge base, and only when the reply wrote something; after ``reply``
   and before the buttons are pressed.
@@ -513,6 +515,9 @@ class _Trial:
         if "help" in status.events:
             hint, intervention = self._ask_for_help(turn, status.turns_since_progress, hint, intervention)
 
+        # What the model has not tried here goes with the area notice only (build_prompt checks the switches).
+        area_fired = "area" in status.events
+        area_untried = observation.untried_text if area_fired else None
         self.adapter_text = self.adapter.prompt_text()
         prompt = build_prompt(
             self.config,
@@ -524,6 +529,7 @@ class _Trial:
             nudge=status.nudge,
             hint=hint,
             seen_text=self.seen_text,
+            untried=area_untried,
             knowledge=self.knowledge,
             recall=self.recall,
             knowledge_notice=self.knowledge_notice,
@@ -544,6 +550,8 @@ class _Trial:
             intervention=intervention,
         )
         record.extra["stuck"] = status.to_dict()
+        if area_fired:
+            record.extra["untried_text"] = observation.untried_text  # logged whatever the switches say
         record.extra["dialog_text"] = observation.dialog_text
         record.extra["location"] = observation.location
         record.extra["episode"] = observation.episode
@@ -571,10 +579,12 @@ class _Trial:
                 {
                     "goals": list(self.knowledge.goals),
                     "entries": [{"name": e.name, "text": e.text} for e in self.knowledge.entries],
+                    **self._side_goals_payload(),
                 }
                 if self.knowledge is not None
                 else None
             ),
+            **self._side_goals_payload(),
         )
 
         parsed = self._ask_model(turn, prompt.messages, record)
@@ -625,7 +635,11 @@ class _Trial:
             self._manual_save(turn, save_request, record)
         if self.config.help.reflection:
             self._remember_turn(record, observation.dialog_text)
-            self._maybe_hold_for_reflection(record, observation.screenshot, reflect_label)
+            self._maybe_hold_for_reflection(
+                record, observation.screenshot, reflect_label,
+                area=self.config.stuck.area_turns if area_fired and self.config.help.loop_detection else 0,
+                untried=area_untried,
+            )
         if self.pending is None or self.pending.record is not record:
             self.trial.log_turn(record, observation.screenshot)
         end_team, end_opposing = observation.team, observation.opposing
@@ -668,7 +682,11 @@ class _Trial:
         reply fields and returns the parsed reply, or None when the turn is skipped."""
         knowledge = self.config.help.knowledge_base
         commentary = self.config.help.commentary
-        schema = reply_schema(knowledge=knowledge, commentary=commentary) if self.config.model.json_schema else None
+        side_goals = self.config.help.side_goals
+        schema = (
+            reply_schema(knowledge=knowledge, commentary=commentary, side_goals=side_goals)
+            if self.config.model.json_schema else None
+        )
         calls: list[dict[str, Any]] = []
         latency = 0.0
         prompt_tokens: int | None = None
@@ -708,7 +726,9 @@ class _Trial:
                 truncated=response.truncated,
             )
             try:
-                parsed = parse_reply(response.text, truncated=response.truncated, knowledge=knowledge, commentary=commentary)
+                parsed = parse_reply(
+                    response.text, truncated=response.truncated, knowledge=knowledge, commentary=commentary, side_goals=side_goals
+                )
                 if commentary:
                     parsed = self._tidy_comment(parsed, record)
                 record.invalid_reason = None
@@ -741,7 +761,7 @@ class _Trial:
                     messages = [
                         *messages,
                         {"role": "assistant", "content": response.text or "(empty reply)"},
-                        {"role": "user", "content": retry_message(invalid, knowledge=knowledge)},
+                        {"role": "user", "content": retry_message(invalid, knowledge=knowledge, side_goals=side_goals)},
                     ]
 
         record.latency_s = latency if calls else None
@@ -777,12 +797,20 @@ class _Trial:
 
     # ------------------------------------------------------- knowledge base
 
+    def _side_goals_payload(self) -> dict[str, Any]:
+        """``{"side_goals": [...]}`` for the observer's payloads, only with the ``side_goals`` switch on."""
+        if self.knowledge is None or not self.config.help.side_goals:
+            return {}
+        return {"side_goals": list(self.knowledge.side_goals)}
+
     def _apply_knowledge(self, turn: int, parsed: ParsedReply, record: TurnRecord) -> None:
         """Apply a valid reply's goals, remember and recall; log and announce them."""
         assert self.knowledge is not None
-        changes = self.knowledge.apply(parsed.goals, parsed.remember, turn)
+        changes = self.knowledge.apply(parsed.goals, parsed.remember, turn, side_goals=parsed.side_goals)
         known: list[str] = []
         notices = [c.notice for c in changes if c.notice]
+        if parsed.side_goals_problem:
+            notices.append(parsed.side_goals_problem[0].upper() + parsed.side_goals_problem[1:] + ".")
         for name in parsed.recall:
             entry = self.knowledge.get(name)
             if entry is None:
@@ -796,8 +824,13 @@ class _Trial:
             "recall": list(parsed.recall),
             "notice": self.knowledge_notice,
         }
+        if parsed.side_goals_problem:
+            record.extra["knowledge"]["side_goals_problem"] = parsed.side_goals_problem
         if changes:
-            self.notify("knowledge", turn=turn, changes=[c.line() for c in changes])
+            self.notify(
+                "knowledge", turn=turn, changes=[c.line() for c in changes],
+                **({"goals": list(self.knowledge.goals), **self._side_goals_payload()} if self.config.help.side_goals else {}),
+            )
 
     # ----------------------------------------------------------- reflection
 
@@ -817,11 +850,18 @@ class _Trial:
         )
         del self.transcript[:-_TRANSCRIPT_KEEP]
 
-    def _maybe_hold_for_reflection(self, record: TurnRecord, screenshot: Any, label: str | None) -> None:
+    def _maybe_hold_for_reflection(
+        self, record: TurnRecord, screenshot: Any, label: str | None, area: int = 0, untried: str | None = None
+    ) -> None:
+        """``area`` is the length of the window of an area notice that fired on this turn (0:
+        none, or ``loop_detection`` is off, which hides the notice and so its reflection too)."""
         since = record.turn - self.last_reflection_turn
         milestone = bool(record.milestones_new)
         interval = since >= self.config.prompt.reflection_interval
-        triggers = [name for name, on in (("event", bool(label)), ("milestone", milestone), ("interval", interval)) if on]
+        triggers = [
+            name for name, on in (("event", bool(label)), ("milestone", milestone), ("interval", interval), ("area", bool(area)))
+            if on
+        ]
         if not triggers:
             return
         reason = ReflectionReason(
@@ -830,6 +870,8 @@ class _Trial:
             interval=interval,
             turns=since,
             first=self.result.reflections + self.result.reflection_failures == 0,
+            area=area,
+            untried=untried if area else None,
         )
         self.pending = _Pending(record, screenshot, reason, "+".join(triggers))
 
@@ -900,7 +942,9 @@ class _Trial:
             info["thinking"] = response.thinking or None
             info["truncated"] = response.truncated
             try:
-                parsed = parse_reflection(response.text, truncated=response.truncated)
+                parsed = parse_reflection(
+                    response.text, truncated=response.truncated, side_goals=self.config.help.side_goals
+                )
                 info["invalid_reason"] = None
                 break
             except InvalidReply as invalid:
@@ -926,8 +970,10 @@ class _Trial:
         changes = []
         if parsed is not None:
             info["reasoning"] = parsed.reasoning
-            changes = self.knowledge.apply(parsed.goals, parsed.remember, turn)
+            changes = self.knowledge.apply(parsed.goals, parsed.remember, turn, side_goals=parsed.side_goals)
             info["changes"] = [c.to_json() for c in changes]
+            if parsed.side_goals_problem:
+                info["side_goals_problem"] = parsed.side_goals_problem
             self.knowledge_notice = _join_notices(self.knowledge_notice, [c.notice for c in changes if c.notice])
             self.result.reflections += 1
             self.transcript.clear()

@@ -122,10 +122,13 @@ def record_changes(r: TurnRecord) -> list[MemChange]:
     return out
 
 
-def apply_change(goals: list[str], entries: dict[str, str], change: MemChange) -> None:
-    """Replay one write onto the memory (``goals``, ``entries`` by name)."""
+def apply_change(goals: list[str], entries: dict[str, str], change: MemChange, side_goals: list[str] | None = None) -> None:
+    """Replay one write onto the memory (``goals``, ``entries`` by name, and the ``side_goals``)."""
     if change.kind == "goals":
         goals[:] = [str(g) for g in (change.new or [])]
+    elif change.kind == "side_goals":
+        if side_goals is not None:
+            side_goals[:] = [str(g) for g in (change.new or [])]
     elif change.kind in ("added", "replaced") and change.name is not None:
         entries[change.name] = "" if change.new is None else str(change.new)
     elif change.kind == "deleted" and change.name is not None:
@@ -294,14 +297,28 @@ class TrialView:
         self._changes: list[MemChange] = []
         self._changes_through: list[int] = []
         self._memory_after: list[tuple[list[str], list[dict[str, str]]]] = []
+        self._side_after: list[list[str]] = []
         goals, entries, self._carried_notes = self._carried_memory()
+        side_goals = self._carried_side_goals()
         self.has_knowledge = self.has_knowledge or bool(goals or entries)
         for r in self.records:
             for change in record_changes(r):
                 self._changes.append(change)
-                apply_change(goals, entries, change)
+                apply_change(goals, entries, change, side_goals)
+            self._side_after.append(list(side_goals))
             self._changes_through.append(len(self._changes))
             self._memory_after.append((list(goals), [{"name": n, "text": t} for n, t in entries.items()]))
+
+    def _carried_side_goals(self) -> list[str]:
+        """The side goals a resumed trial started with (empty otherwise)."""
+        carried = (self.resumed_from or {}).get("memory_carried")
+        start = self.dir / str((self.resumed_from or {}).get("start") or "start/checkpoint.state")
+        try:
+            if isinstance(carried, dict) and carried.get("knowledge"):
+                return list(KnowledgeBase.load(start.with_name(start.name + ".knowledge.json")).side_goals)
+        except (OSError, ValueError):
+            pass
+        return []
 
     def _carried_memory(self) -> tuple[list[str], dict[str, str], list[str]]:
         """The goals, entries and note lines a resumed trial started with (empty otherwise)."""
@@ -384,8 +401,9 @@ class TrialView:
         before = self.records[index - 1].extra.get("seen_text") if index else None
         s.seen_text = [str(t) for t in before] if isinstance(before, list) else []
         if self.has_knowledge:
-            s.knowledge = {"goals": self._memory_after[index][0], "entries": [dict(e) for e in self._memory_after[index][1]]}
-            s.goals = list(s.knowledge["goals"])
+            s.knowledge = {"goals": self._memory_after[index][0], "side_goals": list(self._side_after[index]),
+                           "entries": [dict(e) for e in self._memory_after[index][1]]}
+            s.goals, s.side_goals = list(s.knowledge["goals"]), list(self._side_after[index])
             s.memory_changes = self._changes[: self._changes_through[index]][-MAX_MEMORY_LINES * 5:]
             s.memory_title = "Memory changes"
             s.memory = [f"t{c.turn}: {c.line()}" for c in s.memory_changes][-MAX_MEMORY_LINES:]

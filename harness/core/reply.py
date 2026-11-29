@@ -54,6 +54,13 @@ off, ``comment`` is ``extra_field`` like any other field the rules do not offer.
     kept whole here, like a knowledge text; the loop cuts it to
     ``prompt.comment_tokens`` and tells the model.
 
+With side goals on (``parse_reply(..., side_goals=True)``, the ``side_goals`` switch, which needs the
+knowledge base) the reply may also carry ``side_goals``: a list of at most ``MAX_SIDE_GOALS`` strings
+that replaces the whole list. Like ``comment`` it is never a reason to reject the reply and lose the
+presses: a value that is not a list of strings, or is too long a list, is dropped whole and
+``ParsedReply.side_goals_problem`` says why, so the loop can log it and tell the model. With the
+switch off, ``side_goals`` is ``extra_field`` like any other field the rules do not offer.
+
 A reflection reply (``parse_reflection``) has ``reasoning`` and optional
 ``goals`` and ``remember`` only, with the same rules, and no ``actions``.
 
@@ -68,7 +75,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from harness.core.interfaces import MAX_PRESSES_PER_TURN, Button, Press
-from harness.core.memory import MAX_GOALS, clean_line
+from harness.core.memory import MAX_GOALS, MAX_SIDE_GOALS, clean_line
 
 REASON_CODES = (
     "truncated",
@@ -142,17 +149,21 @@ _RECALL_SCHEMA: dict[str, Any] = {"type": "array", "maxItems": MAX_RECALL, "item
 
 
 _COMMENT_SCHEMA: dict[str, Any] = {"type": ["string", "null"]}
+_SIDE_GOALS_SCHEMA: dict[str, Any] = {"type": "array", "maxItems": MAX_SIDE_GOALS, "items": {"type": "string"}}
 
 
-def reply_schema(*, knowledge: bool = False, commentary: bool = False) -> dict[str, Any]:
-    """The reply schema for the ``knowledge_base`` and ``commentary`` switches. Both off, it is
-    ``REPLY_SCHEMA`` itself. ``comment`` comes first, as it is written first."""
+def reply_schema(*, knowledge: bool = False, commentary: bool = False, side_goals: bool = False) -> dict[str, Any]:
+    """The reply schema for the ``knowledge_base``, ``commentary`` and ``side_goals`` switches. All
+    off, it is ``REPLY_SCHEMA`` itself. ``comment`` comes first, as it is written first."""
     if not knowledge and not commentary:
         return REPLY_SCHEMA
     properties = dict(REPLY_SCHEMA["properties"])
     if knowledge:
         del properties["note"]
-        properties.update(goals=_GOALS_SCHEMA, remember=_REMEMBER_SCHEMA, recall=_RECALL_SCHEMA)
+        properties.update(goals=_GOALS_SCHEMA)
+        if side_goals:
+            properties.update(side_goals=_SIDE_GOALS_SCHEMA)
+        properties.update(remember=_REMEMBER_SCHEMA, recall=_RECALL_SCHEMA)
     if commentary:
         properties = {"comment": _COMMENT_SCHEMA, **properties}
     return {**REPLY_SCHEMA, "properties": properties}
@@ -204,6 +215,10 @@ class ParsedReply:
     """The model's comment, flattened to one line, or None (none sent, or not usable)."""
     comment_problem: str | None = None
     """Why a ``comment`` that was sent could not be used (it was dropped), or None."""
+    side_goals: tuple[str, ...] | None = None
+    """The new side-goal list, or None when the reply did not send one (or it was dropped)."""
+    side_goals_problem: str | None = None
+    """Why ``side_goals`` that were sent could not be used (they were dropped), or None."""
 
 
 @dataclass(frozen=True)
@@ -211,6 +226,8 @@ class ParsedReflection:
     reasoning: str
     goals: tuple[str, ...] | None = None
     remember: tuple[MemoryWrite, ...] = ()
+    side_goals: tuple[str, ...] | None = None
+    side_goals_problem: str | None = None
 
 
 # A single Markdown fence around the whole reply, with an optional "json" tag.
@@ -398,14 +415,36 @@ def _parse_comment(data: dict[str, Any]) -> tuple[str | None, str | None]:
     return clean_line(raw) or None, None
 
 
-def parse_reply(text: str, truncated: bool = False, *, knowledge: bool = False, commentary: bool = False) -> ParsedReply:
+def _parse_side_goals(data: dict[str, Any]) -> tuple[tuple[str, ...] | None, str | None]:
+    """``(side_goals, problem)``. A value that cannot be used is dropped whole, never an invalid reply."""
+    raw = data.get("side_goals")
+    if raw is None:
+        return None, None
+    if not isinstance(raw, list):
+        return None, f"your side goals must be a list of text, not {_kind(raw)}, so they were left out"
+    for index, goal in enumerate(raw, start=1):
+        if not isinstance(goal, str):
+            return None, f"side goal {index} must be text, not {_kind(goal)}, so your side goals were left out"
+    kept = tuple(clean_line(g) for g in raw if clean_line(g))
+    if len(kept) > MAX_SIDE_GOALS:
+        return None, f"you sent {len(kept)} side goals and the limit is {MAX_SIDE_GOALS}, so your side goals were left out"
+    return kept, None
+
+
+def parse_reply(
+    text: str, truncated: bool = False, *, knowledge: bool = False, commentary: bool = False, side_goals: bool = False
+) -> ParsedReply:
     """Validate a model reply and return its parts, or raise ``InvalidReply``.
 
     ``knowledge`` is the ``knowledge_base`` switch: on, the reply may carry
     ``goals``, ``remember`` and ``recall`` and may not carry ``note``.
-    ``commentary`` is the ``commentary`` switch: on, the reply may carry ``comment``."""
+    ``commentary`` is the ``commentary`` switch: on, the reply may carry ``comment``.
+    ``side_goals`` is the ``side_goals`` switch (with ``knowledge``): on, the reply may carry ``side_goals``."""
     data = _load_object(text, truncated)
+    side_goals = side_goals and knowledge
     optional = ("goals", "remember", "recall") if knowledge else ("note",)
+    if side_goals:
+        optional = ("side_goals", *optional)
     if commentary:
         optional = ("comment", *optional)
     _check_keys(data, required=("reasoning", "actions"), optional=optional, where="the reply")
@@ -427,6 +466,7 @@ def parse_reply(text: str, truncated: bool = False, *, knowledge: bool = False, 
         )
 
     comment, comment_problem = _parse_comment(data) if commentary else (None, None)
+    side, side_problem = _parse_side_goals(data) if side_goals else (None, None)
 
     if knowledge:
         return ParsedReply(
@@ -438,6 +478,8 @@ def parse_reply(text: str, truncated: bool = False, *, knowledge: bool = False, 
             recall=_parse_recall(data),
             comment=comment,
             comment_problem=comment_problem,
+            side_goals=side,
+            side_goals_problem=side_problem,
         )
 
     note = data.get("note")
@@ -449,12 +491,18 @@ def parse_reply(text: str, truncated: bool = False, *, knowledge: bool = False, 
     return ParsedReply(reasoning=reasoning, presses=presses, note=note, comment=comment, comment_problem=comment_problem)
 
 
-def parse_reflection(text: str, truncated: bool = False) -> ParsedReflection:
+def parse_reflection(text: str, truncated: bool = False, *, side_goals: bool = False) -> ParsedReflection:
     """Validate a reflection reply: ``reasoning`` and optional ``goals`` and
-    ``remember``, nothing else. Raises ``InvalidReply``."""
+    ``remember`` (and ``side_goals`` when that switch is on), nothing else.
+    Raises ``InvalidReply``. Bad side goals are dropped, as in ``parse_reply``."""
     data = _load_object(text, truncated)
-    _check_keys(data, required=("reasoning",), optional=("goals", "remember"), where="the reply")
-    return ParsedReflection(reasoning=_parse_reasoning(data), goals=_parse_goals(data), remember=_parse_remember(data))
+    optional = ("goals", "remember", "side_goals") if side_goals else ("goals", "remember")
+    _check_keys(data, required=("reasoning",), optional=optional, where="the reply")
+    side, side_problem = _parse_side_goals(data) if side_goals else (None, None)
+    return ParsedReflection(
+        reasoning=_parse_reasoning(data), goals=_parse_goals(data), remember=_parse_remember(data),
+        side_goals=side, side_goals_problem=side_problem,
+    )
 
 
 _SHAPE = (
@@ -468,6 +516,8 @@ _SHAPE_KNOWLEDGE = (
     '"actions": [{"button": "UP", "count": 3}, {"button": "A"}]} '
     'plus, only when needed, "goals": ["..."], "remember": [{"name": "...", "text": "..."}] and "recall": ["..."]'
 )
+_SHAPE_SIDE_GOALS = ', "side_goals": ["..."]'
+
 
 _SHAPE_REFLECTION = (
     '{"reasoning": "one or two sentences", '
@@ -481,10 +531,13 @@ def _first_sentence(error: InvalidReply) -> str:
     return f"Your last reply was not valid: {error.message}"
 
 
-def retry_message(error: InvalidReply, *, knowledge: bool = False) -> str:
+def retry_message(error: InvalidReply, *, knowledge: bool = False, side_goals: bool = False) -> str:
     """Two plain sentences to send back to the model on its single retry.
-    With ``knowledge`` the shape names the knowledge-base fields instead of ``note``."""
+    With ``knowledge`` the shape names the knowledge-base fields instead of ``note``
+    (and ``side_goals`` with that switch)."""
     shape = _SHAPE_KNOWLEDGE if knowledge else _SHAPE
+    if knowledge and side_goals:
+        shape = shape.replace(', "remember"', _SHAPE_SIDE_GOALS + ', "remember"', 1)
     return (
         f"{_first_sentence(error)}. Reply again with only one JSON object shaped like {shape}, "
         f"using buttons A, B, UP, DOWN, LEFT, RIGHT, START or SELECT and at most "

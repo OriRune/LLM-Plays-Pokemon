@@ -73,22 +73,32 @@ and then, which counts as progress. So the detector also takes *novelty
 tokens* (``Observation.novelty``): opaque strings the adapter makes for what the
 model meets, chosen so that walking around a place already seen gives nothing
 new while a battle moving on, a dialog being paged or a menu showing something
-new does. ``turns_since_novelty`` counts consecutive turns whose tokens hold
-nothing seen before in the trial. When it reaches ``area_turns``, and again at
-each further multiple of ``area_turns`` while nothing new appears, the ``area``
-event fires with a notice that says so. A turn with a new token re-arms it
-from 0. Skipped turns count but never fire; the notice then fires on the next
-turn that is not skipped. The count stays at 0 until the first novelty token of
-the trial is seen, so an adapter that gives none never fires it. When the
-level 1 nudge fires on the same turn, ``nudge`` is the two texts joined: the
-prompt gets one notice. The area notice does not change ``level``.
+new does. A turn is *fresh* when its tokens hold one never seen before in the
+trial. The rule is a window over the latest turns that were not skipped: the
+event ``area`` fires on a turn when the window holds ``area_turns`` turns, fewer
+than ``area_min_new`` of them were fresh, and at least ``area_turns`` turns have
+passed since the last firing (the window and the gap are the same length, so a
+model that keeps pacing hears it every ``area_turns`` turns). A trickle of one
+fresh turn in twelve, which reset the earlier "N turns in a row with nothing
+new" count again and again in a real run, therefore still fires; purposeful
+travel through new ground, a battle, new text and menu work are fresh on most
+turns and never do. Skipped turns are not in the window and never fire (the
+notice then fires on the next turn that is not skipped); a skipped turn that
+meets something new marks the latest turn in the window fresh. The window fills
+only once the first novelty token of the trial has been seen, so an adapter
+that gives none never fires it. ``turns_since_novelty`` still counts the
+consecutive turns without a fresh token, for the log. When the level 1 nudge
+fires on the same turn, ``nudge`` is the two texts joined: the prompt gets one
+notice. The area notice does not change ``level``. The core never reads a token:
+which kinds of token count (a coarse block merely glimpsed at the edge of the
+view does not) is the adapter's choice.
 
 Interventions. ``intervene("hint")`` and ``intervene("checkpoint_load")``
 tell the detector a human stepped in. Either one clears the level 1 window and
 the nudge back-off, ends the skipped streak, and restarts ``tsp`` at 0 as a
 new episode (so levels 2 and 3 can fire again after a further full stretch
 without progress, giving the model a fair chance with the new information),
-and likewise restarts the area count.
+and likewise empties the area window and restarts the gap since the last notice.
 Seen tokens and all counters are kept: after a checkpoint load the game state
 jumps backwards, ground already covered is still "seen" and does not count as
 progress. The next status carries ``intervention`` naming it.
@@ -124,8 +134,10 @@ from typing import Any, Iterable, Sequence
 
 from harness.core.config import StuckConfig
 
-STATE_VERSION = 2
-"""Version 1 states (from before the area notice) still load, with an empty novelty set."""
+STATE_VERSION = 3
+"""Version 3 holds the area window. Version 2 (the "N turns in a row" area count) and version 1
+(from before the area notice) still load: the novelty set is kept (empty for version 1) and
+the window starts empty, so the notice needs a full window again."""
 
 NUDGE = "nudge"
 AREA = "area"
@@ -176,6 +188,8 @@ class StuckStatus:
     """Consecutive turns that met nothing new (see the area notice)."""
     novel: bool = False
     """This turn's novelty tokens held one never seen before."""
+    recent_new: int = 0
+    """Fresh turns in the area window now (see the area notice)."""
 
     def to_dict(self) -> dict[str, Any]:
         """Plain data for the turn log."""
@@ -194,6 +208,7 @@ class StuckStatus:
             "intervention": self.intervention,
             "turns_since_novelty": self.turns_since_novelty,
             "novel": self.novel,
+            "recent_new": self.recent_new,
         }
 
 
@@ -244,7 +259,8 @@ class StuckDetector:
         self._turns_at_level = [0, 0, 0, 0]
         self._novel_seen: set[str] = set()
         self._tsn = 0                     # turns since novelty
-        self._area_next = config.area_turns
+        self._area_window: deque[bool] = deque(maxlen=config.area_turns)   # fresh flags of recent turns
+        self._area_since = config.area_turns   # turns since the last area notice (none yet: no wait)
         self._areas = 0
 
     # --- the per-turn call -------------------------------------------------
@@ -314,21 +330,30 @@ class StuckDetector:
             nudge_text = self._nudge_text(recurrence)
             self._nudges += 1
 
-        # The area notice counts turns that met nothing new.
+        # The area notice: a window over the latest turns, see the module docstring.
         fresh = novel_tokens - self._novel_seen
         armed = bool(self._novel_seen)
         self._novel_seen |= fresh
         novel = bool(fresh)
         if novel:
             self._tsn = 0
-            self._area_next = cfg.area_turns
         elif armed:
             self._tsn += 1
-        if not novel and not skipped and armed and self._tsn >= self._area_next:
+        if armed and not skipped:
+            self._area_window.append(novel)
+            self._area_since += 1
+        elif armed and novel and self._area_window:
+            self._area_window[-1] = True
+        if (
+            not skipped
+            and len(self._area_window) == cfg.area_turns
+            and self._area_since >= cfg.area_turns
+            and sum(self._area_window) < cfg.area_min_new
+        ):
             events.append(AREA)
             self._areas += 1
-            self._area_next = (self._tsn // cfg.area_turns + 1) * cfg.area_turns
-            area_text = self._area_text(self._tsn)
+            self._area_since = 0
+            area_text = self._area_text(cfg.area_turns)
             nudge_text = area_text if nudge_text is None else f"{nudge_text} {area_text}"
 
         # Levels 2 and 3 count turns without progress.
@@ -362,13 +387,15 @@ class StuckDetector:
             intervention=intervention,
             turns_since_novelty=self._tsn,
             novel=novel,
+            recent_new=sum(self._area_window),
         )
 
     @staticmethod
     def _area_text(turns: int) -> str:
         return (
-            f"Nothing new has happened for {turns} turns: you have not been anywhere new or seen anything new. "
-            "What you are doing is not getting you further. Try a different place or a different idea."
+            f"For the last {turns} turns you have stayed around the same part of this place and met almost nothing new. "
+            "What you are doing is not getting you further. Try a different place or a different way, "
+            "and consider that the idea behind what you are trying may be wrong."
         )
 
     def _nudge_text(self, recurrence: int) -> str:
@@ -409,7 +436,8 @@ class StuckDetector:
         self._skipped_streak = 0
         self._tsp = 0
         self._tsn = 0
-        self._area_next = self.config.area_turns
+        self._area_window.clear()
+        self._area_since = 0
         self._interventions += 1
         self._pending_intervention = kind
 
@@ -462,18 +490,20 @@ class StuckDetector:
             "turns_at_level": list(self._turns_at_level),
             "novel_seen": sorted(self._novel_seen),
             "tsn": self._tsn,
-            "area_next": self._area_next,
             "areas": self._areas,
+            "area_window": [bool(x) for x in self._area_window],
+            "area_since": self._area_since,
         }
 
     @classmethod
     def from_state(cls, config: StuckConfig, state: dict[str, Any]) -> "StuckDetector":
         """Rebuild a detector. Raises ``ValueError`` on data that is not a
-        state of this version or of version 1 (from before the area notice:
-        it starts with an empty novelty set). A window longer than
-        ``config.level1_window`` keeps only its most recent entries."""
+        state of this version, of version 2 or of version 1 (from before the area
+        notice: it starts with an empty novelty set). Versions 1 and 2 start with an
+        empty area window. A window longer than ``config.level1_window`` (or
+        ``config.area_turns``) keeps only its most recent entries."""
         try:
-            if state["version"] not in (1, STATE_VERSION):
+            if state["version"] not in (1, 2, STATE_VERSION):
                 raise ValueError(f"stuck state version {state['version']!r} is not {STATE_VERSION}")
             det = cls(config)
             det._observed = _nat(state["observed"])
@@ -512,8 +542,15 @@ class StuckDetector:
                     raise ValueError("stuck state: 'novel_seen' must be a list of strings")
                 det._novel_seen = set(novel)
                 det._tsn = _nat(state["tsn"])
-                det._area_next = _nat(state["area_next"])
                 det._areas = _nat(state["areas"])
+                if state["version"] == 2:
+                    _nat(state["area_next"])
+            if state["version"] >= 3:
+                window = state["area_window"]
+                if not isinstance(window, list) or not all(isinstance(x, bool) for x in window):
+                    raise ValueError("stuck state: 'area_window' must be a list of booleans")
+                det._area_window.extend(window)
+                det._area_since = _nat(state["area_since"])
         except (KeyError, TypeError) as exc:
             raise ValueError(f"stuck state is malformed: {exc!r}") from exc
         return det

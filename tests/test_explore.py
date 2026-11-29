@@ -116,6 +116,60 @@ def test_a_jump_is_not_taken_for_an_exit():
     assert "not used yet" in ex.text("1.1", 2, 1)
 
 
+def _untried_map():
+    from harness.gen3.explore import Exit, Person
+    m = MapMemory("1.1", "Town", 40, 40)
+    m.seen = {(x, y) for x in range(10, 30) for y in range(10, 30)}
+    m.edges = {"down", "right"}
+    m.exits = {(36, 19): Exit("door"), (25, 18): Exit("door"), (25, 11): Exit("door"),
+               (26, 26): Exit("door", used=True, leads_to="Pokemon Center"), (22, 39): Exit("edge", "down", came_from="Route 1")}
+    m.people = {1: Person("old man", "person", 34, 11), 2: Person("youngster", "person", 33, 28, talked=True),
+                3: Person("woman", "person", 5, 15), 4: Person("ball", "thing", 20, 20)}
+    ex = Explorer()
+    ex.maps["1.1"] = m
+    return ex, m
+
+
+def test_untried_text_names_unused_exits_people_not_talked_to_and_unseen_sides():
+    ex, m = _untried_map()
+    text = ex.untried_text("1.1", 36, 16)
+    assert text == (
+        "Not tried yet here: the door at (36,19), the door at (25,18) and the door at (25,11). "
+        "The old man at (34,11) and the woman at (5,15) have not been talked to. "
+        "The ball at (20,20) has not been checked. "
+        "How far this place goes to the north and west has not been seen.")
+    assert "Pokemon Center" not in text and "Route 1" not in text      # used, and arrived through
+    assert "youngster" not in text                                    # already talked to
+
+
+def test_untried_text_is_nearest_first_capped_and_shrinks_as_things_are_tried():
+    from harness.gen3.explore import Exit, Person
+    ex, m = _untried_map()
+    m.exits[(10, 11)] = Exit("door")
+    m.exits[(12, 11)] = Exit("mat", "down")
+    m.people[5] = Person("fat man", "person", 36, 17)
+    text = ex.untried_text("1.1", 36, 16)
+    assert text.startswith("Not tried yet here: the door at (36,19), the door at (25,18), the door at (25,11) and 2 more further away.")
+    assert "The fat man at (36,17), the old man at (34,11) and 1 more have not been talked to." in text
+    for exit_ in m.exits.values():
+        exit_.used = True
+    for person in m.people.values():
+        person.talked = True
+    m.edges = {"up", "down", "left", "right"}
+    assert ex.untried_text("1.1", 36, 16) is None
+    m.people[3].talked, m.people[3].gone = False, True               # removed by the game: never named
+    assert ex.untried_text("1.1", 36, 16) is None
+    assert ex.untried_text("9.9", 0, 0) is None                       # nothing of that map was ever on screen
+
+
+def test_untried_text_has_no_more_than_the_exploration_map_says():
+    ex, m = _untried_map()
+    shown = ex.text("1.1", 36, 16)
+    for fact in ("door (36,19): not used yet", "door (25,18): not used yet", "old man (34,11) not talked to yet",
+                 "Not seen yet: how far this place goes to the north and west."):
+        assert fact in shown
+
+
 # --- the real game ----------------------------------------------------------------------
 
 @pytest.fixture(scope="module")
@@ -191,6 +245,31 @@ def test_pallet_town_house_and_the_north_edge(bridge):
     assert "\n     x0  x5 x10 x15\ny0    o   @   .   .\ny5    o   o   .   .\ny10   .   .   .   ?\n" in text
     _check_seen_only_from_windows(adapter, windows)
     assert estimate_tokens(text) < 150
+
+
+@pytest.mark.rom
+def test_untried_text_in_the_real_game(bridge):
+    from harness.core.interfaces import Scenario
+    from harness.gen3.scenarios import STATES, find_scenario
+    adapter, _ = _adapter(bridge)
+    adapter.start(find_scenario("S2"), 0)
+    o = adapter.observe()
+    assert o.untried_text == ("Not tried yet here: the door at (6,7). "
+                              "How far this place goes to the north, south and east has not been seen.")
+    o = _walk(adapter, (U, 1))                                       # into the house and back
+    assert o.location == "Pallet Town - Player's House 1F"
+    assert "has not been talked to." in o.untried_text            # Mom
+    o = _walk(adapter, (D, 1))
+    assert o.location == "Pallet Town" and "the door at (6,7)" not in o.untried_text
+    _walk(adapter, (L, 3), (U, 2))
+    _walk(adapter, (U, 4))
+    o = _walk(adapter, (R, 6))
+    assert o.untried_text.startswith("Not tried yet here: the way on past the north edge at x=12..13 and the door at (15,7).")
+    assert o.untried_text.endswith("How far this place goes to the south and east has not been seen.")
+    # in a battle there is nothing to say
+    adapter.start(Scenario("battle", "a wild battle", STATES / "fx_wild_battle_menu.state", None, 5), 0)
+    o = adapter.observe()
+    assert o.mode == "battle" and o.untried_text is None and o.explored_text is None
 
 
 @pytest.mark.rom
@@ -277,9 +356,10 @@ A_ = Button.A
 def test_pacing_a_corner_of_pallet_town_fires_the_area_notice(bridge):
     """The user's case rebuilt: random pacing in a 9 x 7 corner (x 2..10, y 8..14) of Pallet
     Town, 66 turns. For the first 24 turns the corner still offers new things (a block not yet
-    stood in, two signs walked into); from then on nothing, and the area notice fires 20 and 40
-    turns after the last new thing (turns 44 and 64). The level 1 nudge alone fires three times
-    in the whole run, and new tiles keep counting as progress for levels 2 and 3."""
+    stood in, two signs walked into); from then on nothing. The area notice (a window of 12 turns
+    with fewer than 2 fresh ones) fires 11 turns after the last new thing, when that turn is the only
+    fresh one left in the window (turn 35), and then every 12 turns (47 and 59). The level 1 nudge
+    alone fires three times in the whole run, and new tiles keep counting as progress for levels 2 and 3."""
     from harness.gen3.adapter import Gen3Adapter
     from harness.gen3.scenarios import find_scenario
     adapter = Gen3Adapter(bridge)
@@ -307,15 +387,15 @@ def test_pacing_a_corner_of_pallet_town_fires_the_area_notice(bridge):
     nudges = [s.turn for s in statuses if "nudge" in s.events]
     progress = [s.turn for s in statuses if s.progress]
     print(f"novel turns {novel}; area notices {areas}; nudges {nudges}; progress turns {len(progress)} of {turns}")
-    assert max(novel) + 40 <= turns, novel
-    assert areas == [max(novel) + 20, max(novel) + 40]
+    assert max(novel) + 35 <= turns, novel
+    assert areas == [max(novel) + 11, max(novel) + 23, max(novel) + 35]
     # The old logic: an exact situation recurs now and then (3 nudges here, at 34, 48 and 52), and
     # a tile never stood on before counts as progress on about half the turns, so the
     # turns-without-progress count that leads to the rethink never gets far.
     assert len(nudges) <= 3 and len(progress) >= turns // 3
     assert max(s.turns_since_progress for s in statuses) < 20
     assert all(adapter.explorer.maps["3.0"].stood)    # sanity: the memory was kept
-    assert statuses[areas[0] - 1].nudge.startswith("Nothing new has happened for 20 turns")
+    assert statuses[areas[0] - 1].nudge.startswith("For the last 12 turns you have stayed around the same part")
 
 
 @pytest.mark.rom

@@ -379,6 +379,9 @@ class Notes:
 MAX_GOALS = 5
 """The goals are a short ordered list. The reply parser refuses a longer one."""
 
+MAX_SIDE_GOALS = 5
+"""The side goals (switch ``side_goals``) are a second short list, apart from the goals."""
+
 KNOWLEDGE_VERSION = 1
 
 
@@ -427,7 +430,7 @@ class Entry:
 class Change:
     """One write the model asked for, as it was applied or refused.
 
-    ``kind`` is ``goals``, ``added``, ``replaced``, ``deleted`` or ``refused``.
+    ``kind`` is ``goals``, ``side_goals``, ``added``, ``replaced``, ``deleted`` or ``refused``.
     A refusal has ``reason`` ``full`` (the entry cap is reached), ``not_found``
     (an empty text for a name that does not exist) or ``no_name``. ``cut`` is
     true when the stored text is shorter than what was written. ``notice`` is
@@ -454,6 +457,9 @@ class Change:
         if self.kind == "goals":
             goals = list(self.new or [])
             return ("goals: " + "; ".join(_short(g, 60) for g in goals) if goals else "goals cleared") + tail
+        if self.kind == "side_goals":
+            goals = list(self.new or [])
+            return ("side goals: " + "; ".join(_short(g, 60) for g in goals) if goals else "side goals cleared") + tail
         if self.kind == "added":
             return f"wrote '{self.name}': {_short(str(self.new))}{tail}"
         if self.kind == "replaced":
@@ -488,6 +494,9 @@ class KnowledgeBase:
     The file::
 
         {"v": 1, "goals": ["..."], "entries": [{"name", "text", "written", "changed"}, ...]}
+
+    With side goals (``side_goals`` switch) the file also has ``"side_goals": ["..."]``, written
+    only while the list is not empty; a file without the key loads with none.
     """
 
     def __init__(self, max_entries: int = 200, entry_tokens: int = 60, path: Path | str | None = None):
@@ -498,6 +507,7 @@ class KnowledgeBase:
         self.entry_tokens = entry_tokens
         self.path = Path(path) if path is not None else None
         self._goals: list[str] = []
+        self._side_goals: list[str] = []
         self._entries: dict[str, Entry] = {}
 
     @classmethod
@@ -513,6 +523,10 @@ class KnowledgeBase:
     @property
     def goals(self) -> tuple[str, ...]:
         return tuple(self._goals)
+
+    @property
+    def side_goals(self) -> tuple[str, ...]:
+        return tuple(self._side_goals)
 
     @property
     def entries(self) -> tuple[Entry, ...]:
@@ -544,6 +558,24 @@ class KnowledgeBase:
         old, self._goals = list(self._goals), new
         notice = "Some of your goals were too long or too many and were cut short." if cut else None
         return Change("goals", turn, old=old, new=list(new), cut=cut, notice=notice)
+
+    def set_side_goals(self, goals: "list[str] | tuple[str, ...]", turn: int) -> Change | None:
+        """Replace the whole side-goal list, as ``set_goals`` does the goals."""
+        new: list[str] = []
+        cut = False
+        for goal in goals:
+            flat = clean_line(goal)
+            if flat:
+                flat, was_cut = _cut(flat, self.entry_tokens)
+                cut = cut or was_cut
+                new.append(flat)
+        if len(new) > MAX_SIDE_GOALS:
+            new, cut = new[:MAX_SIDE_GOALS], True
+        if new == self._side_goals:
+            return None
+        old, self._side_goals = list(self._side_goals), new
+        notice = "Some of your side goals were too long or too many and were cut short." if cut else None
+        return Change("side_goals", turn, old=old, new=list(new), cut=cut, notice=notice)
 
     def write(self, name: str, text: str | None, turn: int) -> Change | None:
         """Add, replace or delete one entry (``text`` empty or None deletes).
@@ -577,14 +609,21 @@ class KnowledgeBase:
         self._entries[key] = Entry(clean_name, flat, turn, turn)
         return Change("added", turn, name=clean_name, new=flat, cut=cut, notice=notice)
 
-    def apply(self, goals: "list[str] | tuple[str, ...] | None", writes, turn: int) -> list[Change]:
-        """Apply a reply's ``goals`` (None: unchanged) and ``writes`` (items with
-        ``name`` and ``text``, in order). Saves once if anything changed."""
+    def apply(
+        self, goals: "list[str] | tuple[str, ...] | None", writes, turn: int,
+        side_goals: "list[str] | tuple[str, ...] | None" = None,
+    ) -> list[Change]:
+        """Apply a reply's ``goals`` and ``side_goals`` (None: unchanged) and ``writes`` (items
+        with ``name`` and ``text``, in order). Saves once if anything changed."""
         if isinstance(turn, bool) or not isinstance(turn, int) or turn < 0:
             raise ValueError(f"turn must be a non-negative integer, got {turn!r}")
         changes: list[Change] = []
         if goals is not None:
             change = self.set_goals(goals, turn)
+            if change is not None:
+                changes.append(change)
+        if side_goals is not None:
+            change = self.set_side_goals(side_goals, turn)
             if change is not None:
                 changes.append(change)
         for item in writes:
@@ -598,7 +637,12 @@ class KnowledgeBase:
     # --- files -----------------------------------------------------------
 
     def to_json(self) -> dict[str, object]:
-        return {"v": KNOWLEDGE_VERSION, "goals": list(self._goals), "entries": [e.to_json() for e in self._entries.values()]}
+        data: dict[str, object] = {
+            "v": KNOWLEDGE_VERSION, "goals": list(self._goals), "entries": [e.to_json() for e in self._entries.values()],
+        }
+        if self._side_goals:
+            data["side_goals"] = list(self._side_goals)
+        return data
 
     def save(self, path: Path | str | None = None) -> None:
         """Write ``knowledge.json`` atomically, to ``path`` or to the own path
@@ -620,6 +664,8 @@ class KnowledgeBase:
         if not isinstance(data, dict):
             raise ValueError(f"{path}: not a knowledge base")
         kb._goals = [clean_line(g) for g in data.get("goals", []) if isinstance(g, str) and clean_line(g)]
+        side = data.get("side_goals", [])           # absent in files from before the side goals
+        kb._side_goals = [clean_line(g) for g in side if isinstance(g, str) and clean_line(g)] if isinstance(side, list) else []
         for item in data.get("entries", []):
             if not isinstance(item, dict):
                 continue
