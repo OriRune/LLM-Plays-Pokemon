@@ -11,6 +11,17 @@ State that must survive a checkpoint, saved beside the emulator state as
 ``<path>.adapter.json``: the milestone latch (at start and reached, in order) and whether
 the emulator sits exactly where the last settle ended. With both restored, a run that
 loads a checkpoint behaves exactly as one that never stopped.
+
+Exploration memory (``explore.py``). Every settled reading of the game (the facts after
+each press, each auto-advance press, and at ``observe`` and ``fingerprint``) is handed to
+the trial's ``Explorer`` and turned into novelty tokens; ``observe`` returns the memory of
+the current map as ``explored_text`` (None in a battle) and every novelty token met since the
+previous ``observe`` as ``novelty``. The memory is cleared by ``start``. It is memory of what
+the model has seen, like its notes, so a checkpoint load does not take it back: the memory
+saved beside the checkpoint is added to the live one (a union, which is the live one in a
+running trial, and the saved one in a fresh adapter). Only where the player was is
+forgotten, so the jump is not taken for an exit. Nothing here steps the emulator, and a
+replay, which makes the same calls, rebuilds the same memory.
 """
 from __future__ import annotations
 
@@ -18,13 +29,14 @@ import json
 from pathlib import Path
 from typing import Any, Sequence
 
-from harness.core.interfaces import ActResult, Observation, Press, Scenario
+from harness.core.interfaces import ActResult, Button, Observation, Press, Scenario
 from harness.gen3.actions import Executor, Settle, frame_fingerprint
+from harness.gen3.explore import Explorer, map_size, novelty_tokens
 from harness.gen3.facts import Facts, read_facts
 from harness.gen3.milestones import MilestoneTracker
 from harness.gen3.profiles import profile_for
 from harness.gen3.scenarios import scenario_table
-from harness.gen3.tilemap import read_map_text
+from harness.gen3.tilemap import TileMap, read_tilemap, render
 
 SIDECAR_SUFFIX = ".adapter.json"
 SIDECAR_VERSION = 1
@@ -38,16 +50,59 @@ Buttons in this game:
 - SELECT: rarely needed."""
 
 
+_DIRECTION = {Button.UP: "up", Button.DOWN: "down", Button.LEFT: "left", Button.RIGHT: "right"}
+
+
+class _ReadingExecutor(Executor):
+    """The press executor, handing every cleared reading (with the button pressed since the
+    previous one) to ``listener``. Behaves exactly as ``Executor`` otherwise."""
+
+    def __init__(self, bridge, profile, listener):
+        super().__init__(bridge, profile)
+        self._listener = listener
+        self._button: Button | None = None
+
+    def press(self, button, log) -> None:
+        self._button = button
+        super().press(button, log)
+
+    def facts(self):
+        facts, cleared = super().facts()
+        button, self._button = self._button, None
+        if cleared:
+            self._listener(facts, button)
+        return facts, cleared
+
+
 class Gen3Adapter:
     """One adapter per trial. See the module docstring."""
 
     def __init__(self, bridge):
         self.bridge = bridge
         self.profile = profile_for(bridge)
-        self.executor = Executor(bridge, self.profile)
+        self.executor = _ReadingExecutor(bridge, self.profile, self._on_reading)
         self.tracker = MilestoneTracker()
+        self.explorer = Explorer()
+        self._novelty: set[str] = set()
+        self._reading: tuple[Facts, TileMap | None] | None = None
         self.last_details: dict[str, Any] = {}
         """Diagnostics of the last ``act`` (settle results, cap hits, policy rows), for the log."""
+
+    # --- exploration memory ---------------------------------------------------------
+
+    def _on_reading(self, facts: Facts, button: Button | None) -> None:
+        tm = read_tilemap(self.bridge, self.profile, facts.mode_state)
+        size = map_size(self.bridge, self.profile) if tm is not None else None
+        s = facts.snapshot
+        self.explorer.update(f"{s.map_group}.{s.map_num}", facts.location, s.x, s.y, tm, size,
+                             _DIRECTION.get(button) if button is not None else None)
+        self._novelty |= novelty_tokens(facts, tm, size)
+        self._reading = (facts, tm)
+
+    def _tilemap_for(self, facts: Facts) -> TileMap | None:
+        if self._reading is not None and self._reading[0] is facts:
+            return self._reading[1]
+        return read_tilemap(self.bridge, self.profile, facts.mode_state)
 
     # --- the turn loop --------------------------------------------------------------
 
@@ -58,6 +113,10 @@ class Gen3Adapter:
         data["retry_unresolved"] = not cleared
         last = self.executor.last_settle
         data["settled"] = last.how if (last is not None and self.executor.settled) else None
+        tm = self._tilemap_for(facts)
+        s = facts.snapshot
+        explored = None if facts.mode == "battle" else self.explorer.text(f"{s.map_group}.{s.map_num}", s.x, s.y)
+        novelty, self._novelty = frozenset(self._novelty), set()
         return Observation(
             screenshot=self.bridge.frame(),
             mode=facts.mode,
@@ -66,7 +125,9 @@ class Gen3Adapter:
             facts=data,
             location=facts.location,
             progress=facts.progress,
-            map_text=read_map_text(self.bridge, self.profile, facts.mode_state),
+            map_text=None if tm is None else render(tm),
+            explored_text=explored,
+            novelty=novelty,
         )
 
     def act(self, presses: Sequence[Press], *, auto_advance_text: bool = False) -> ActResult:
@@ -95,6 +156,9 @@ class Gen3Adapter:
         if not isinstance(idle_frames, int) or idle_frames < 0:
             raise ValueError(f"idle_frames must be a non-negative int, got {idle_frames!r}")
         self.bridge.load_state(Path(scenario.state_path))
+        self.explorer.reset()
+        self._novelty = set()
+        self._reading = None
         self.executor.settled = False
         self.executor.last_settle = None
         facts = self._facts_without_stepping()
@@ -122,6 +186,7 @@ class Gen3Adapter:
             "milestones_reached": list(self.tracker.reached),
             "settled": bool(self.executor.settled and last is not None),
             "settle_how": last.how if last is not None else None,
+            "exploration": self.explorer.to_json(),
         }
         _sidecar(path).write_text(json.dumps(sidecar, indent=1) + "\n", encoding="utf-8")
 
@@ -131,6 +196,10 @@ class Gen3Adapter:
         if data.get("version") != SIDECAR_VERSION:
             raise ValueError(f"{_sidecar(path)}: unknown sidecar version {data.get('version')!r}")
         self.bridge.load_state(path)
+        self.explorer.forget_position()
+        self.explorer.merge_json(data.get("exploration"))   # absent in sidecars from before WP7.4
+        self._novelty = set()
+        self._reading = None
         self.tracker.reset(data["milestones_at_start"])
         for name in data["milestones_reached"]:   # one at a time keeps the recorded order
             self.tracker.update([name])

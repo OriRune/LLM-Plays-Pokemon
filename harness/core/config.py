@@ -36,7 +36,8 @@ Both are opt-in for now.
 Two switches reach beyond the prompt text. ``auto_advance_text`` makes the
 adapter page through plain text itself (the loop passes it to
 ``Adapter.act``), and ``tile_grid`` adds a text map of the screen to the
-prompt. ``text_only`` is ``full`` without the screenshot, for runs that test a
+prompt. ``exploration_map`` adds what the model has seen of the current place
+so far, with the exits seen and where those it used led. ``text_only`` is ``full`` without the screenshot, for runs that test a
 model on a text description alone. A config where the model would get no
 description of the game at all (no screenshot, no facts and no map) is
 rejected at load time.
@@ -112,7 +113,6 @@ NOT_IMPLEMENTED_SWITCHES: frozenset[str] = frozenset(
         "turn_summary",
         "notes_review",
         "grid_overlay",
-        "exploration_map",
         "pathfinder",
     }
 )
@@ -138,8 +138,8 @@ _FULL_ON = frozenset(n for n in HELP_SWITCHES if n not in NOT_IMPLEMENTED_SWITCH
 #: Switch values per preset. ``pixels_only`` is the screenshot alone (history
 #: is not a switch, see the module docstring). ``baseline`` is the version 1
 #: defaults plus ``auto_advance_text``. ``full`` is every implemented switch on
-#: that is not opt-in (today ``baseline`` plus ``tile_grid``). ``text_only`` is ``full`` without
-#: the screenshot: facts, dialog, map and the rest, no picture.
+#: that is not opt-in (today ``baseline`` plus ``tile_grid`` and ``exploration_map``).
+#: ``text_only`` is ``full`` without the screenshot: facts, dialog, map and the rest, no picture.
 PRESETS: dict[str, dict[str, bool]] = {
     "pixels_only": {name: name == "screenshot" for name in HELP_SWITCHES},
     "baseline": {name: name in _BASELINE_ON for name in HELP_SWITCHES},
@@ -441,6 +441,9 @@ class StuckConfig:
     """Turns without progress before asking for help."""
     level3_pauses: bool = False
     """Pause at level 3 instead of playing on."""
+    area_turns: int = 20
+    """Turns in which the model meets nothing new (no new place, no new text,
+    nothing changing in a battle) before the area notice, and between repeats."""
 
     def __post_init__(self) -> None:
         _set(self, "level1_window", _int("stuck.level1_window", self.level1_window, 2))
@@ -448,6 +451,7 @@ class StuckConfig:
         _set(self, "level2_turns", _int("stuck.level2_turns", self.level2_turns, 1))
         _set(self, "level3_turns", _int("stuck.level3_turns", self.level3_turns, 1))
         _bool("stuck.level3_pauses", self.level3_pauses)
+        _set(self, "area_turns", _int("stuck.area_turns", self.area_turns, 1))
         if self.level1_count > self.level1_window:
             raise ConfigError(
                 f"stuck.level1_count: {self.level1_count} is larger than stuck.level1_window ({self.level1_window})"

@@ -157,6 +157,19 @@ class Observation:
     the game is not showing a walkable map (battle, menu). Shown to the model
     only under the ``tile_grid`` switch."""
 
+    explored_text: str | None = None
+    """What the model has seen of the current place in this trial, and the
+    exits seen and where those used led, or None when there is nothing to
+    show. Built only from what has been on screen. Shown to the model only
+    under the ``exploration_map`` switch."""
+
+    novelty: frozenset[str] = field(default_factory=frozenset)
+    """Opaque tokens for what the model has met since the last observation
+    (places seen, text read, a battle moving on). The stuck detector notices
+    when no token it has not seen before appears for many turns. Unlike
+    ``progress``, walking around a place already seen must give nothing new.
+    The core never interprets the strings."""
+
 
 @dataclass(frozen=True)
 class ActResult:

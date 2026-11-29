@@ -22,6 +22,8 @@ reuse its prompt cache)::
       5. ## Facts                                    present iff ram_facts is on
          ## Map of the screen                        present iff tile_grid is on; "(none)" if the
                                                      adapter has no map for this screen
+         ## Explored so far                          present iff exploration_map is on; "(none)" if
+                                                     the adapter has nothing to show
          ## Text shown during your last action       only when dialog_text is on and some text
                                                      appeared and went by while acting; otherwise absent
          ## Dialog                                   present iff dialog_text is on; "(none)" if no text
@@ -69,7 +71,9 @@ says a milestone was reached only when ``ram_facts`` is on.
 
 ``mode``, ``location``, ``facts`` and ``progress`` of the ``Observation`` are
 never read here. The facts block is the adapter's ``facts_text`` and nothing
-else; the map is the adapter's ``map_text``, shown as it is. Note stamps
+else; the map is the adapter's ``map_text`` and the explored area its
+``explored_text``, each shown as it is. ``novelty`` is for the stuck detector
+and never read here. Note stamps
 carry a location, which comes from RAM: with ``ram_facts`` off the stamp is shown as ``[turn 12]`` with no place. The notes file and the
 cap are unaffected, so the stored notes do not depend on the switch.
 
@@ -501,6 +505,9 @@ def build_prompt(
 
     if switches.tile_grid:
         head.append(("map", _section("Map of the screen", (observation.map_text or "").strip("\n") or NONE_MARKER)))
+
+    if switches.exploration_map:
+        head.append(("explored", _section("Explored so far", (observation.explored_text or "").strip("\n") or NONE_MARKER)))
 
     if switches.dialog_text:
         seen = "\n\n".join(t.strip() for t in seen_text if t and t.strip())
