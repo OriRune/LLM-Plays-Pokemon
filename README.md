@@ -192,6 +192,10 @@ A run saves a checkpoint every 50 turns and at every milestone, and rewrites `ch
 
 `--resume` also takes a `.state` file, a trial folder or a run folder (its newest checkpoint). The config may name a different model or different switches than the run that made the save. The model's memory (and, with `--story`, the story so far) comes along by default; `--fresh-memory` starts it empty. Turn numbers continue from the save.
 
+## Leaving a run alone
+
+For a run left overnight, set `outage_wait_s = 1800` under `[model]` in the config. A turn's model call that fails because the server is down or restarting is then tried again, with the same seed, for up to that many seconds before the turn is given up. Without it a failed call skips the turn, and five skipped turns in a row end the run. Either way the game is saved after every turn, so `--resume` continues from where it stopped.
+
 ## Tests
 
 ```
