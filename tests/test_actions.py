@@ -518,3 +518,405 @@ def test_quiet_points_take_input_and_stay_put(adapter):
     assert adapter.last_details["settles"][-1][0] == "quiet"
     checks.append(hunt._quiet_check(adapter, UP))
     assert checks == [(True, True)] * 2
+
+
+# --------------------------------------------------------------------------------------
+# Auto-advancing text (WP7.1)
+# --------------------------------------------------------------------------------------
+
+def test_auto_stop_presses_only_on_plain_text():
+    from harness.gen3.actions import auto_stop
+    assert auto_stop(DIALOG1, "idle", True) is None and auto_stop(BATTLE_TEXT, "idle", True) is None
+    assert auto_stop(ms("battle", "battle_level_up", waiting="advance_text", text="MAX. HP +2"), "idle", True) is None
+    assert auto_stop(DEX_PAGE, "idle", True) is None
+    assert auto_stop(ms(detail="party_menu", waiting="advance_text", text="HP restored."), "idle", True) is None
+    assert auto_stop(ms(detail="party_menu", waiting="advance_text"), "idle", True) == "unread"   # never lost
+    assert auto_stop(ms(detail="dialog"), "idle", True) == "unread"
+    assert auto_stop(FREE, "idle", True) == "free"
+    assert auto_stop(ms("overworld", "walking", idle=False), "idle", True) == "free"
+    for question in (YES_NO, BAG_SUB, ms(detail="multichoice"), ms("battle", "battle_yes_no"),
+                     ms(detail="save_dialog")):
+        assert auto_stop(question, "idle", True) == "question"
+    for menu in (START_MENU, PARTY, ACTION, MOVES, QUANTITY, FORGET, NAMING, ms(detail="shop_list"),
+                 ms(detail="summary"), ms(detail="pokedex")):
+        assert auto_stop(menu, "idle", True) == "menu"
+    assert auto_stop(UNKNOWN, "idle", True) == "screen"
+    assert auto_stop(ms(detail="unknown", text="Hi", waiting="advance_text"), "idle", True) == "screen"
+    assert auto_stop(ms(detail="dialog", idle=False, text="Hel", printing=True), "idle", True) == "screen"
+    assert auto_stop(DIALOG1, "quiet", True) == "quiet" and auto_stop(DIALOG1, "cap", True) == "cap"
+    assert auto_stop(DIALOG1, "idle", False) == "unreadable"
+
+
+def auto(adapter, spec):
+    """act() with auto-advancing text; returns (result, observation, auto-advance details)."""
+    r = adapter.act(parse(spec), auto_advance_text=True)
+    return r, adapter.observe(), adapter.last_details["auto_advance"]
+
+
+def game_digest(bridge):
+    """RAM (EWRAM and IWRAM), the picture and the frame count. ``state_bytes()`` is not used to
+    compare in one process: a few audio bookkeeping bytes in it differ after every load."""
+    import hashlib
+    ram = bridge.read_range(0x02000000, 0x40000) + bridge.read_range(0x03000000, 0x8000)
+    return hashlib.sha256(ram + bridge.frame().tobytes()).hexdigest(), bridge.frame_count()
+
+
+def begin_fixture(adapter, path):
+    adapter.start(Scenario(path, path, ROOT / "tests" / "fixtures" / path, None, 1), 0)
+    return adapter
+
+
+@pytest.mark.rom
+@pytest.mark.parametrize("state", ["fx_dialog_open", "fx_dialog_printing"])
+def test_auto_sign_closes_and_control_returns(adapter, state):
+    begin(adapter, state)
+    r, o, aa = auto(adapter, "")
+    assert (aa["presses"], aa["ended"]) == (1, "free") and o.mode == "overworld"
+    assert r.executed == () and r.requested == 0 and r.stop_event is None
+    assert r.seen_text == ()           # the sign was on screen when the turn began: the model saw it
+    assert r.feedback == "No buttons were pressed. The text was advanced for you (1 box), and you can move again."
+
+
+@pytest.mark.rom
+def test_auto_sign_walked_into(adapter):
+    begin(adapter, "s2_pallet_outdoors")
+    r, o, aa = auto(adapter, "RIGHT3 DOWN2 LEFT")
+    assert r.stop_event == MODE_CHANGED and r.executed == (RIGHT,) * 3 + (DOWN,) * 2   # the model's presses
+    assert aa == {"presses": 1, "boxes": 1, "ended": "free", "detail": "free", "on": ["dialog"]}
+    assert r.seen_text == ("PALLET TOWN\nShades of your journey await!",)   # never shown otherwise
+    assert r.feedback == ("Moved 3 steps right, then 1 of 2 steps down, then a dialog opened. "
+                          "The text was advanced for you (1 box), and you can move again.")
+    assert o.mode == "overworld" and (o.facts["x"], o.facts["y"]) == (9, 10)
+
+
+@pytest.mark.rom
+def test_auto_npc_last_box_closes_and_no_second_conversation(adapter):
+    """Mom: three boxes, the last closes on A. Auto-advance must do exactly what a careful
+    player does (A until control returns, never one more): the same presses with the flag off
+    and the stop policy give a byte-identical game."""
+    from harness.gen3.mode import read_mode
+    begin(adapter, "s2_pallet_outdoors")
+    for spec in ("UP", "RIGHT3 UP2 RIGHT UP2"):    # into the house, below Mom, facing her
+        adapter.act(parse(spec))
+    start = adapter.bridge.state_bytes()
+    adapter.bridge.load_state_bytes(start)    # both runs below start from a load (frame count 0)
+    r, o, aa = auto(adapter, "A")
+    assert (aa["presses"], aa["ended"], aa["on"]) == (3, "free", ["dialog"] * 3)
+    assert r.seen_text == ("MOM: …Right.\nAll boys leave home someday.",
+                           "All boys leave home someday.\nIt said so on TV.",
+                           "Oh, yes. PROF. OAK, next door, was\nlooking for you.")
+    assert r.feedback == "Pressed A: a dialog opened. The text was advanced for you (3 boxes), and you can move again."
+    assert o.mode == "overworld" and o.dialog_text is None
+    on, frames_on = game_digest(adapter.bridge), r.frames
+    # The same by hand, flag off: A opens, the policy stops the queued As when the dialog closes.
+    adapter.bridge.load_state_bytes(start)
+    r1 = adapter.act(parse("A"))
+    r2 = adapter.act(parse("A6"))
+    assert r2.executed == (A,) * 3 and r2.stop_event == MODE_CHANGED
+    assert r1.frames + r2.frames == frames_on and game_digest(adapter.bridge) == on
+    # No second conversation: the game stays free with no input.
+    for _ in range(120):
+        adapter.bridge.step(1)
+        assert read_mode(adapter.bridge, adapter.profile).mode == "overworld"
+
+
+@pytest.mark.rom
+def test_auto_oak_walk_up_escort_and_starter_question(adapter):
+    """S2: Oak stops the player, leads him to the lab (a warp) and talks; all of it pages by
+    itself until control returns. Then the Charmander ball: stop at the yes/no question."""
+    begin(adapter, "s2_pallet_outdoors")
+    auto(adapter, "RIGHT4")
+    r, o, aa = auto(adapter, "UP6 RIGHT2 UP")         # (12,1) is Oak's trigger
+    assert r.stop_event is None and len(r.executed) == 9
+    assert aa["ended"] == "free" and aa["presses"] == 15 and set(aa["on"]) == {"dialog"}
+    assert o.location == "Pallet Town - Professor Oak's Lab" and o.mode == "overworld"
+    assert r.seen_text[0] == "OAK: Hey! Wait!\nDon't go out!" and len(r.seen_text) == 16
+    assert "I know!\nHere, come with me!" in r.seen_text and "BLUE: Gramps!\nI'm fed up with waiting!" in r.seen_text
+    assert r.seen_text[-1] == "OAK: Be patient, BLUE.\nYou can have one, too!"
+    assert len(set(r.seen_text)) == len(r.seen_text) and not adapter.last_details["seen_text_dropped"]
+    assert r.feedback.endswith("then a dialog opened. The text was advanced for you (15 boxes); along the way "
+                               "entered Pallet Town - Professor Oak's Lab, and you can move again.")
+    auto(adapter, "DOWN RIGHT4 UP")
+    r, o, aa = auto(adapter, "A")
+    assert (aa["presses"], aa["ended"], aa["detail"]) == (1, "question", "yes_no")
+    assert r.seen_text == ("Ah! CHARMANDER is your choice.\nYou should raise it patiently.",)
+    assert o.dialog_text == "So, RED, you're claiming the\nFIRE POKéMON CHARMANDER?\n> YES\n  NO"
+    assert r.feedback == ("Pressed A: a dialog opened. The text was advanced for you (1 box), "
+                          "and now a question is waiting.")
+    r, o, aa = auto(adapter, "A")                     # YES: one box, then the nickname question
+    assert aa["ended"] == "question" and o.dialog_text.startswith("Do you want to give a nickname")
+    assert r.seen_text == ("This POKéMON is really quite\nenergetic!", "RED received the CHARMANDER\nfrom PROF. OAK!")
+    assert adapter.milestones() == ["starter_obtained"]
+
+
+@pytest.mark.rom
+def test_auto_never_answers_a_question_or_touches_a_menu(adapter):
+    for state, detail in (("fx_yes_no", "yes_no"), ("fx_start_menu", "start_menu"), ("fx_party_menu", "party_menu"),
+                          ("fx_bag_menu", "bag"), ("fx_wild_battle_menu", "battle_action_menu"),
+                          ("fx_battle_move_menu", "battle_move_menu"), ("fx_route1_overworld", "free")):
+        begin(adapter, state)
+        before = game_digest(adapter.bridge)
+        r, o, aa = auto(adapter, "")
+        assert aa["presses"] == 0 and aa["detail"] == detail, state
+        assert r.frames == 0 and r.feedback == "No buttons were pressed."
+        assert game_digest(adapter.bridge) == before, state
+    r, o, aa = auto(adapter, "START")                 # the start menu opens: never touched
+    assert aa == {"presses": 0, "boxes": 0, "ended": "menu", "detail": "start_menu", "on": []}
+    assert r.feedback == "Pressed START: the start menu opened, cursor on SAVE."
+
+
+@pytest.mark.rom
+def test_auto_flag_changes_nothing_when_there_is_no_text(adapter):
+    import dataclasses
+    begin(adapter, "s1_bedroom")
+    start = adapter.bridge.state_bytes()
+    for spec in ("UP3", "RIGHT4 UP4 LEFT", "DOWN3 LEFT3 DOWN"):   # blocked, the stairs, blocked
+        adapter.bridge.load_state_bytes(start)
+        off = adapter.act(parse(spec))
+        off_game, off_details = game_digest(adapter.bridge), dict(adapter.last_details)
+        adapter.bridge.load_state_bytes(start)
+        on = adapter.act(parse(spec), auto_advance_text=True)
+        details = dict(adapter.last_details)
+        assert details.pop("auto_advance")["presses"] == 0
+        assert details == off_details and dataclasses.replace(on, details=off.details) == off
+        assert game_digest(adapter.bridge) == off_game
+        start = adapter.bridge.state_bytes()
+
+
+@pytest.mark.rom
+def test_auto_rival_battle_intro_to_the_first_action_menu(adapter):
+    begin(adapter, "s3_lab_starter_chosen")
+    r, o, aa = auto(adapter, "DOWN2 LEFT3 DOWN3")
+    assert r.stop_event == MODE_CHANGED and len(r.executed) == 6
+    assert (aa["presses"], aa["ended"], aa["detail"]) == (12, "menu", "battle_action_menu")
+    assert o.mode == "battle" and o.dialog_text.startswith("What will CHARMANDER do?")
+    for text in ("BLUE: Wait, RED!\nLet's check out our POKéMON!", "RIVAL BLUE\nwould like to battle!",
+                 "RIVAL BLUE sent\nout SQUIRTLE!", "Go! CHARMANDER!", "Try battling and see for yourself."):
+        assert text in r.seen_text
+    assert r.feedback == ("Moved 2 steps down, then 3 steps left, then a dialog opened. The text was advanced for "
+                          "you (12 boxes); along the way a battle started (trainer's Squirtle Lv 5), and now the "
+                          "battle menu is open.")
+
+
+@pytest.mark.rom
+def test_auto_rival_battle_to_its_end_through_the_level_up_box(adapter):
+    begin(adapter, "fx_rival_battle_menu")
+    seen, levels = [], []
+    for _ in range(10):
+        r, o, aa = auto(adapter, "A A")                 # FIGHT, SCRATCH: the model's choice each turn
+        seen += r.seen_text
+        levels += [on for on in aa["on"] if on == "battle_level_up"]
+        if o.mode != "battle":
+            break
+        assert aa["ended"] == "menu" and o.facts["mode_detail"] == "battle_action_menu"
+    assert o.mode == "overworld" and aa["ended"] == "free"
+    assert adapter.milestones() == ["rival_battle_done"]          # reached while paging
+    assert levels == ["battle_level_up"] * 2                       # gains, then totals
+    assert "CHARMANDER grew to\nLV. 6!" in seen and "Player defeated\nRIVAL BLUE!" in seen
+    assert seen[-1] == "RED! Gramps!\nSmell you later!"
+    assert "along the way the battle ended: you won, and you can move again." in r.feedback
+    assert "Money 3000→3080." in r.feedback and "CHARMANDER grew to Lv 6." in r.feedback
+
+
+@pytest.mark.rom
+def test_auto_wild_battle_from_the_first_message(adapter):
+    begin(adapter, "fx_wild_battle_message")
+    r, o, aa = auto(adapter, "UP")                     # does nothing on a message; the text then pages
+    assert r.executed == (UP,) and (aa["presses"], aa["detail"]) == (1, "battle_action_menu")
+    assert r.seen_text == ("Go! CHARMANDER!",)
+    assert r.feedback == ("Nothing changed after UP. The text was advanced for you (1 box), "
+                          "and now the battle menu is open.")
+    r, o, aa = auto(adapter, "A A")                    # one turn: no text left waiting, so nothing to page
+    assert aa["presses"] == 0 and o.facts["mode_detail"] == "battle_action_menu"
+    assert r.seen_text[0] == "CHARMANDER used\nSCRATCH!" and r.seen_text[1].startswith("Wild RATTATA used")
+    while o.mode == "battle":
+        r, o, aa = auto(adapter, "A A")
+    assert aa["ended"] == "free" and "along the way the battle ended: you won" in r.feedback
+    assert r.seen_text[-2:] == ("Wild RATTATA\nfainted!", "CHARMANDER gained\n24 EXP. Points!")
+
+
+@pytest.mark.rom
+def test_auto_level_up_box_then_stops_at_the_learn_move_question(adapter):
+    begin_fixture(adapter, "mode/mode_learn_move_battle.state")
+    auto(adapter, "A A")
+    r, o, aa = auto(adapter, "A A")
+    assert aa["ended"] == "question" and o.facts["mode_detail"] == "battle_yes_no"
+    assert aa["on"].count("battle_level_up") == 2
+    assert o.dialog_text.startswith("Delete a move to make\nroom for METAL CLAW?")
+    assert "MAX. HP 36\nATTACK 18\nDEFENSE 15\nSP. ATK 22\nSP. DEF 20\nSPEED 25" in r.seen_text
+    assert r.seen_text[-1] == "But, CHARMANDER can't learn\nmore than four moves."
+    assert "CHARMANDER grew to Lv 13." in r.feedback
+
+
+@pytest.mark.rom
+def test_auto_pokemon_center_stops_at_the_nurse_question(adapter):
+    begin(adapter, "s5_viridian_pokedex")
+    auto(adapter, "UP2")
+    auto(adapter, "UP4")
+    r, o, aa = auto(adapter, "A")
+    assert (aa["presses"], aa["ended"], aa["detail"]) == (1, "question", "multichoice")
+    assert r.seen_text == ("Welcome to our POKéMON CENTER!",)
+    assert o.dialog_text == "Would you like me to heal your\nPOKéMON back to perfect health?\n> YES\n  NO"
+    r, o, aa = auto(adapter, "A")
+    assert aa["ended"] == "free" and o.mode == "overworld"
+    assert r.seen_text[-1] == "We hope to see you again!"
+    assert r.feedback == "Pressed A: answered YES. The text was advanced for you (2 boxes), and you can move again."
+
+
+@pytest.mark.rom
+def test_auto_item_messages_on_menu_screens(adapter):
+    """A message on the party menu (a Potion on a healthy Pokémon) whose text the reader does
+    not decode: left for the model (it sees it only in the picture). The bag's toss message:
+    paged and kept in seen_text, and the bag (a menu) is not touched."""
+    begin(adapter, "s5_viridian_pokedex")
+    for spec in ("START", "UP", "A", "A", "A"):     # the bag, POTION's submenu, USE: the party menu
+        auto(adapter, spec)
+    r, o, aa = auto(adapter, "A")                     # CHARMANDER: "It won't have any effect."
+    assert (aa["presses"], aa["ended"], aa["detail"]) == (0, "unread", "party_menu") and o.dialog_text is None
+    assert r.feedback == "Pressed A: a message appeared."
+    r, o, aa = auto(adapter, "A")
+    assert o.facts["mode_detail"] == "bag" and r.feedback == "Pressed A: the bag opened, cursor on POTION x1."
+    auto(adapter, "A")                                # POTION's submenu
+    auto(adapter, "DOWN2")
+    r, o, aa = auto(adapter, "A")                     # TOSS (only one): the yes/no question
+    assert o.facts["mode_detail"] == "yes_no" and aa["presses"] == 0
+    r, o, aa = auto(adapter, "A")
+    assert aa["on"] == ["dialog"] and r.seen_text == ("Threw away 1\nPOTION(s).",) and o.facts["mode_detail"] == "bag"
+
+
+@pytest.mark.rom
+def test_auto_catch_pages_the_pokedex_page_and_stops_at_the_nickname(adapter):
+    """A Poké Ball from the bag (menus and the USE submenu: stops), the catch messages and the
+    new Pokédex page (plain: paged), then the nickname question (stop)."""
+    from harness.gen3.mode import read_mode
+    begin_fixture(adapter, "mode/mode_wild_pidgey.state")
+    auto(adapter, "LEFT A A")                          # SCRATCH once, so that a ball is likely to hold
+    for _ in range(20):
+        m = read_mode(adapter.bridge, adapter.profile)
+        if m.detail == "battle_action_menu":
+            spec = "A" if "> BAG" in m.text else "RIGHT"
+        elif m.detail == "battle_bag" and "POKé BALLS" not in m.text:
+            spec = "RIGHT"
+        else:
+            spec = "A"
+        r, o, aa = auto(adapter, spec)
+        if "pokedex" in aa["on"]:
+            break
+    assert aa["ended"] == "question" and o.dialog_text.startswith("Give a nickname to the")
+    assert "Gotcha!\nPIDGEY was caught!" in r.seen_text
+
+
+@pytest.mark.rom
+def test_auto_oaks_longest_scene_fits_the_cap(adapter):
+    """The Pokédex scene: the longest run of text met (32 boxes, 35 texts), within AUTO_CAP."""
+    from harness.gen3.actions import AUTO_CAP
+    begin_fixture(adapter, "reader/lab_with_parcel.state")
+    auto(adapter, "UP8")
+    r, o, aa = auto(adapter, "A")
+    assert aa["ended"] == "free" and aa["presses"] == 32 and 2 * 32 <= AUTO_CAP
+    assert aa["boxes"] == len(r.seen_text) == 35
+    assert adapter.milestones() == ["pokedex_obtained"]
+    assert r.seen_text[0] == "OAK: Oh, RED!\nHow is my old POKéMON?"
+    assert r.seen_text[-1] == "Don't bother coming around to\nmy place after this!"
+    assert "Bag gained Poké Ball x5. Bag lost Oak's Parcel x1." in r.feedback
+
+
+@pytest.mark.rom
+def test_auto_cap_is_reported(adapter, monkeypatch):
+    from harness.gen3 import actions
+    monkeypatch.setattr(actions, "AUTO_CAP", 4)
+    begin(adapter, "s2_pallet_outdoors")
+    auto(adapter, "RIGHT4")
+    r, o, aa = auto(adapter, "UP6 RIGHT2 UP")
+    assert (aa["presses"], aa["ended"]) == (4, "limit") and o.facts["mode_detail"] == "dialog"
+    assert r.feedback.endswith("The text was advanced for you (4 boxes); along the way entered "
+                               "Pallet Town - Professor Oak's Lab, and the text is still going.")
+    assert o.dialog_text not in r.seen_text and r.seen_text[-1] == "BLUE: Gramps!\nI'm fed up with waiting!"
+
+
+@pytest.mark.rom
+def test_auto_whiteout_pages_to_the_pokemon_center(adapter):
+    """Both Pokémon faint: "Use next POKéMON?" stops it; the white-out text, the warp and the
+    nurse's speech page by themselves."""
+    from harness.gen3.mode import read_mode
+    begin_fixture(adapter, "mode/mode_low_hp_battle.state")
+    stops = []
+    for _ in range(30):
+        m = read_mode(adapter.bridge, adapter.profile)
+        if m.detail == "battle_move_menu" and "> GROWL" not in m.text and "> TACKLE" not in m.text:
+            spec = "RIGHT"
+        elif m.detail == "battle_party_menu" and "> CHARMANDER" in m.text:
+            spec = "DOWN"
+        else:
+            spec = "A"
+        r, o, aa = auto(adapter, spec)
+        if aa["presses"]:
+            stops.append(aa["ended"] + ":" + aa["detail"])
+        if o.mode == "overworld":
+            break
+    assert stops == ["question:battle_yes_no", "free:free"]
+    assert o.location == "Viridian City - Pokémon Center 1F"
+    assert "RED whited out!" in r.seen_text and r.seen_text[-1] == "We hope you excel!"
+    assert "along the way the battle ended: you lost; entered Viridian City - Pokémon Center 1F" in r.feedback
+
+
+def _scripted(adapter, state, walks, goal, flag):
+    """A simple player through act() only: the next walk when free, A at a question, 'A A'
+    otherwise (text, or FIGHT and the first move). Returns the number of act calls."""
+    from harness.gen3.mode import read_mode
+    begin(adapter, state)
+    walks = list(walks)
+    calls = 0
+    while goal not in adapter.milestones():
+        m = read_mode(adapter.bridge, adapter.profile)
+        spec = walks.pop(0) if m.mode == "overworld" else "A" if kind(m) == QUESTION else "A A"
+        adapter.act(parse(spec), auto_advance_text=flag)
+        calls += 1
+        assert calls < 80
+    return calls
+
+
+@pytest.mark.rom
+def test_auto_scripted_s2_and_s3_need_fewer_acts(adapter):
+    s2 = ("RIGHT3", "RIGHT UP6 RIGHT2 UP", "DOWN RIGHT4 UP", "A")
+    s3 = ("DOWN2 LEFT3 DOWN3",)
+    counts = {}
+    for flag in (False, True):
+        counts["s2", flag] = _scripted(adapter, "s2_pallet_outdoors", s2, "starter_obtained", flag)
+        counts["s3", flag] = _scripted(adapter, "s3_lab_starter_chosen", s3, "rival_battle_done", flag)
+    print(f"\nact calls (flag off -> on): S2 {counts['s2', False]} -> {counts['s2', True]}, "
+          f"S3 {counts['s3', False]} -> {counts['s3', True]}")
+    assert counts["s3", False] == 20                   # as in test_rival_battle_with_a_a
+    assert counts["s2", True] < counts["s2", False] and counts["s3", True] < counts["s3", False]
+
+
+@pytest.mark.rom
+def test_auto_same_inputs_same_results_in_fresh_processes():
+    first, second = _replay("s2_auto", 0), _replay("s2_auto", 0)
+    assert first == second
+    assert first[1]["auto"]["presses"] == 15 and first[-2]["detail"] == "free"
+
+
+@pytest.mark.rom
+def test_auto_hunt_sample(adapter):
+    import hunt
+    rep = hunt.hunt(adapter, states=("fx_wild_battle_message", "fx_dialog_open", "fx_yes_no", "fx_rival_battle_menu",
+                                     "s3_lab_starter_chosen"), seed=7, acts=12, auto_advance_text=True)
+    print(f"\nauto presses {rep.auto_presses}, ended {dict(rep.auto)}")
+    assert not rep.failures, rep.failures
+    assert rep.auto_presses > 5 and not rep.caps
+
+
+@pytest.mark.rom
+@pytest.mark.skipif(not os.environ.get("WP34_HUNT"), reason="long hunt: set WP34_HUNT=1")
+def test_auto_hunt_full(adapter):
+    import hunt
+    seed = int(os.environ.get("WP34_HUNT_SEED", "1"))
+    rep = hunt.hunt(adapter, seed=seed, episodes_per_state=2, acts=60, validate_quiet=True, auto_advance_text=True)
+    print(f"\nacts {rep.acts}, presses {rep.presses}, auto presses {rep.auto_presses}, {rep.seconds:.0f} s; "
+          f"auto ended {dict(rep.auto)}; stops {dict(rep.stops)}")
+    print(f"caps {len(rep.caps)}: " + "; ".join(f"{c[0]} ep{c[2]} act{c[3]} {c[4][-2:]} {c[5]}" for c in rep.caps))
+    print(f"quiet {dict(rep.quiet)}; checked {rep.quiet_checked}")
+    print(f"unknown {len(rep.unknown)}: " + "; ".join(f"{u[0]} act{u[3]} {u[5]} {u[6]}" for u in rep.unknown[:30]))
+    assert not rep.failures, rep.failures
+    assert all(effect and stable for _, _, _, _, effect, stable in rep.quiet_checked), rep.quiet_checked

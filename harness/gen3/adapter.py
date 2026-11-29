@@ -68,10 +68,8 @@ class Gen3Adapter:
         )
 
     def act(self, presses: Sequence[Press], *, auto_advance_text: bool = False) -> ActResult:
-        if auto_advance_text:
-            raise NotImplementedError("auto_advance_text is not built into this adapter yet (WP7.1)")
-        result, details, records = self.executor.run(presses)
-        for record in records:
+        result, details, records = self.executor.run(presses, auto_advance_text=auto_advance_text)
+        for record in records:      # the model's presses, then any auto-advance presses
             self.tracker.update(record.after.milestones_now)
         self.last_details = details
         return result

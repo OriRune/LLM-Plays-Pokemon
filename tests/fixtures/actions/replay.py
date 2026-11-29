@@ -83,19 +83,33 @@ def s1(adapter: Gen3Adapter) -> list[dict]:
     return out
 
 
-SCRIPTS = {"wild": ("fx_route1_overworld", wild), "s1": ("s1_bedroom", s1)}
+def s2_auto(adapter: Gen3Adapter) -> list[dict]:
+    """With auto-advancing text (WP7.1): the town sign, Oak's walk-up and the lab scene, the
+    Charmander ball, YES, then a wild-free S3 start: one record per act, plus the details."""
+    out = []
+    for spec in ("RIGHT3 DOWN2 LEFT", "UP2 RIGHT UP6 RIGHT2 UP", "DOWN RIGHT4 UP", "A", "A", "B"):
+        result = adapter.act(parse(spec), auto_advance_text=True)
+        out.append(record(adapter, spec, result))
+        out[-1]["auto"] = adapter.last_details["auto_advance"]
+    return out
+
+
+SCRIPTS = {"wild": ("fx_route1_overworld", wild), "s1": ("s1_bedroom", s1), "s2_auto": ("s2_pallet_outdoors", s2_auto)}
 
 
 def run(bridge, script: str, idle: int) -> list[dict]:
     state, play = SCRIPTS[script]
     adapter = Gen3Adapter(bridge)
     adapter.start(Scenario(state, state, STATES / f"{state}.state", None, 1), idle)
-    return play(adapter)
+    out = play(adapter)
+    out.append({"state": hashlib.sha256(bridge.state_bytes()).hexdigest()})
+    return out
 
 
 def main(argv: list[str]) -> None:
+    import os
     from harness.emu.bridge import MgbaBridge
-    bridge = MgbaBridge(ROOT / "Pokemon Fire Red.gba")
+    bridge = MgbaBridge(os.environ.get("POKEMON_ROM") or ROOT / "Pokemon Fire Red.gba")
     print(json.dumps(run(bridge, argv[0], int(argv[1]))))
 
 
