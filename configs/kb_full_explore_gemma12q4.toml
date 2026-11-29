@@ -2,8 +2,8 @@
 # kb_full_explore_strata.toml, so the two models can be compared: the full preset, the knowledge base
 # with reflection, commentary, side goals, the pathfinder with walk_around, and place notes.
 # The [model] block is the one serve_model.py writes to configs/models/gemma12q4.toml, with
-# max_tokens raised to 500 as in the Strata config. json_schema is on here (llama.cpp constrains the
-# reply to the schema) and off for Strata, which cannot do it: a difference between the two runs.
+# max_tokens raised to 500 as in the Strata config. json_schema is off, as for Strata: with it on,
+# llama.cpp failed 2 of the first 15 turns ("Unexpected empty grammar stack after accepting piece: <unused49>").
 
 [model]
 base_url = "http://127.0.0.1:8081/v1"
@@ -13,7 +13,7 @@ max_tokens = 500
 thinking = "off"
 thinking_style = "chat_template_kwargs"
 request_timeout_s = 120.0
-json_schema = true
+json_schema = false
 
 [help]
 preset = "full"
