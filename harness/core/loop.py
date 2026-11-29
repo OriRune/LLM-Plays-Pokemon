@@ -356,6 +356,20 @@ Observer = Callable[[str, dict[str, Any]], None]
   ``wrote 'x': ...``, ``deleted 'x'``, ``refused 'x': full``). Only with the
   knowledge base, and only when the reply wrote something; after ``reply``
   and before the buttons are pressed.
+- ``text_box``: turn, text, mode, new, advance, by. A text box of the game as it goes by, while
+  the turn's buttons are pressed (between ``reply`` and ``turn_end``, or ``manual_press``): each box
+  once per act, in the order the game shows them. ``text`` is the whole box (a box that scrolls on
+  repeats the line it scrolled up); ``mode`` the coarse mode it was shown in; ``new`` True when it
+  starts a new conversation (the first box since the player could move, or since the mode
+  changed); ``advance`` True when the box has finished printing and A or B is about to be pressed
+  on it, sent before that press goes out, so a watcher may hold the picture there (the watch
+  window's reading pause does); ``by`` who presses then: ``model``, ``auto`` (the
+  ``auto_advance_text`` help) or ``operator`` (a person's own press), else None. Also sent, with
+  ``advance`` False, for a box that went by on its own (a battle message that advances by itself)
+  and for the message the act ended on (a box or a question), which is not sent again when the
+  next act advances it. Only with an observer and an adapter that has the optional attribute
+  ``on_text_box``; the loop sets it for the trial and clears it at the end. Nothing changes in
+  the game: the adapter calls it between frames.
 - ``turn_end``: turn, skipped, feedback, stop_event, executed, seen_text,
   milestones_new, milestones, frames, team, opposing (as of the end of the turn)
 - ``checkpoint``: turn, file (the checkpoint's file name), reason (``interval``,
@@ -510,6 +524,7 @@ class _Trial:
         self._inbox: deque[Command] = deque()  # commands read but not yet applied
         self._burst: _Burst | None = None
         self._save_waiting: str | None = None  # a save asked for while a burst was open
+        self._acting: tuple[int, str] | None = None  # (turn, "model" or "operator") while act runs, for text_box
         # what the operator did since the last turn record, for the next one
         self._carry_ops: list[dict[str, Any]] = []
         self._carry_intervention: Intervention | None = None
@@ -526,6 +541,23 @@ class _Trial:
             self.observer(name, data)
         except Exception:
             pass
+
+    def _text_box(self, info: dict[str, Any]) -> None:
+        """The adapter's ``on_text_box``: pass the box on to the observer (see ``Observer``)."""
+        turn, who = self._acting or (None, None)
+        by = None
+        if info.get("advance"):
+            by = "operator" if who == "operator" else ("auto" if info.get("auto") else "model")
+        self.notify("text_box", turn=turn, text=str(info.get("text") or ""), mode=info.get("mode"),
+                    new=bool(info.get("new")), advance=bool(info.get("advance")), by=by)
+
+    def _act(self, turn: int, who: str, presses: Sequence[Action], auto_advance_text: bool) -> ActResult:
+        """``adapter.act``, with the turn and who pressed known to ``_text_box`` meanwhile."""
+        self._acting = (turn, who)
+        try:
+            return self.adapter.act(presses, auto_advance_text=auto_advance_text)
+        finally:
+            self._acting = None
 
     def _icons_for(self, *sides: Sequence[Any]) -> None:
         """Send each new icon key's picture once and keep it in the trial folder. Reads the game's
@@ -550,6 +582,8 @@ class _Trial:
     # ------------------------------------------------------------------ run
 
     def run(self) -> None:
+        if self.observer is not None and hasattr(self.adapter, "on_text_box"):
+            self.adapter.on_text_box = self._text_box  # text boxes to the observer as they go by
         if self.resume is None:
             self.adapter.start(self.scenario, self.idle_frames)
             self.frames = self.idle_frames
@@ -598,6 +632,11 @@ class _Trial:
         if self.finished:
             return
         self.finished = True
+        if self.observer is not None and getattr(self.adapter, "on_text_box", None) == self._text_box:
+            try:
+                self.adapter.on_text_box = None
+            except Exception:
+                pass
         if self._burst is not None:  # presses already made must be in the log, even after Ctrl-C
             try:
                 turn = self._burst.turn
@@ -735,7 +774,7 @@ class _Trial:
             # pages through text on the model's behalf), so the adapter has to be told.
             # The pathfinder acts too, but its switch is applied when the reply is parsed:
             # the adapter gets walk_to items only when it is on.
-            result = self.adapter.act(parsed.presses, auto_advance_text=self.config.help.auto_advance_text)
+            result = self._act(turn, "model", parsed.presses, self.config.help.auto_advance_text)
             self.frames += result.frames
             self.feedback = result.feedback
             self.seen_text = tuple(result.seen_text)
@@ -1318,7 +1357,7 @@ class _Trial:
                 pending, self.pending = self.pending, None
                 self.trial.log_turn(pending.record, pending.screenshot)
             self._burst = _Burst(turn, observation, self.frames, now_iso())
-        result = self.adapter.act([Press(button)], auto_advance_text=False)
+        result = self._act(turn, "operator", [Press(button)], False)
         self.frames += result.frames
         self._burst.buttons.append(button)
         self._burst.results.append(result)

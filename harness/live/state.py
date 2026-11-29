@@ -23,6 +23,8 @@ MAX_TURN_LINES = 400
 MAX_MEMORY_LINES = 40
 MAX_LOG_ENTRIES = 300
 MAX_MEMORY_CHANGES = 200
+MAX_DIALOGUE_BOXES = 60  # boxes of the conversation on screen kept (a long battle drops its oldest)
+MAX_TEXT_SEEN = 3000  # boxes kept in the detail view's record of the trial's text
 
 
 def members_from_json(value: Any) -> tuple[TeamMember, ...]:
@@ -40,6 +42,47 @@ def members_from_json(value: Any) -> tuple[TeamMember, ...]:
         except (TypeError, ValueError):
             continue
     return tuple(out)
+
+
+def join_box(boxes: list[str], text: str) -> bool:
+    """Add a text box to a conversation (``boxes``, oldest first). A box that scrolled on from the
+    last one (its first line is the last one's last line) is joined to it, without that line twice;
+    the same box again adds nothing. Returns whether anything changed."""
+    if not text:
+        return False
+    if boxes:
+        last = boxes[-1]
+        if text == last:
+            return False
+        lines = text.split("\n")
+        if len(lines) > 1 and lines[0] == last.split("\n")[-1]:
+            boxes[-1] = last + "\n" + "\n".join(lines[1:])
+            return True
+    boxes.append(text)
+    return True
+
+
+@dataclass
+class TextSeen:
+    """A box in the record of the text seen in a trial: the turn it was shown in, its text (a box
+    that scrolled on is joined to the one before), and whether it began a conversation."""
+
+    turn: int | None
+    text: str
+    new: bool = False
+
+
+def add_text_seen(record: "Deque[TextSeen] | list[TextSeen]", turn: int | None, text: str, new: bool) -> None:
+    """Add a box to the record, joining it to the last entry as ``join_box`` does within a conversation."""
+    if not new and record:
+        last = record[-1]
+        joined = [last.text]
+        if not join_box(joined, text):
+            return
+        if len(joined) == 1:
+            record[-1] = TextSeen(last.turn, joined[0], last.new)  # a new entry: one handed out earlier stays as it was
+            return
+    record.append(TextSeen(turn, text, new or not record))
 
 
 def _num(value: Any) -> float | None:
@@ -336,6 +379,11 @@ class PanelState:
     explored_text: str | None = None
     seen_text: list[str] = field(default_factory=list)  # text that went by during the last action
 
+    # the dialogue panel: the last conversation, box by box, kept until the next one begins
+    dialogue: list[str] = field(default_factory=list)
+    dialogue_note: str = ""  # where it is from: "turn 12", "turns 12-14", "from turn 9" (the viewer)
+    text_seen: Deque[TextSeen] = field(default_factory=lambda: collections.deque(maxlen=MAX_TEXT_SEEN))
+
     turns: Deque[TurnLine] = field(default_factory=lambda: collections.deque(maxlen=MAX_TURN_LINES))
     log: Deque[ThoughtEntry] = field(default_factory=lambda: collections.deque(maxlen=MAX_LOG_ENTRIES))
 
@@ -387,6 +435,7 @@ class LiveState(PanelState):
         self.streaming = False  # the run reads replies as a stream, so the window will get deltas
         self._knowledge_seen: dict[str, Any] | None = None  # the memory at the last turn start, to find what was written
         self._knowledge_turn = 0
+        self._dialogue_turns: tuple[int | None, int | None] = (None, None)  # first and last turn of the conversation
 
     # ----------------------------------------------------------- dispatch
 
@@ -440,6 +489,10 @@ class LiveState(PanelState):
         self.knowledge = self._knowledge_seen = None
         self.facts_text = self.map_text = self.explored_text = None
         self.seen_text = []
+        self.dialogue = []
+        self.dialogue_note = ""
+        self._dialogue_turns = (None, None)
+        self.text_seen.clear()
         self.ended = None
         self.report = None
         self.blocked = self.stepping = False
@@ -602,6 +655,25 @@ class LiveState(PanelState):
         for name in d.get("milestones_new") or []:
             self.memory.append(f"milestone reached: {name}")
         self._set_status("turn done", "idle", now)
+
+    def _on_text_box(self, d: dict[str, Any], now: float) -> None:
+        """A box the game shows (see ``text_box`` in ``harness.core.loop.Observer``): into the
+        conversation on screen (a new one replaces it) and into the trial's record of text."""
+        text = d.get("text")
+        if not isinstance(text, str) or not text.strip():
+            return
+        turn = d.get("turn") if isinstance(d.get("turn"), int) else None
+        new = bool(d.get("new")) or not self.dialogue
+        if new:
+            self.dialogue = []
+            self._dialogue_turns = (turn, turn)
+        join_box(self.dialogue, text)
+        del self.dialogue[:-MAX_DIALOGUE_BOXES]
+        first = self._dialogue_turns[0] if self._dialogue_turns[0] is not None else turn
+        self._dialogue_turns = (first, turn if turn is not None else self._dialogue_turns[1])
+        a, b = self._dialogue_turns
+        self.dialogue_note = "" if a is None else f"turn {a}" if b in (None, a) else f"turns {a}-{b}"
+        add_text_seen(self.text_seen, turn, text, new)
 
     def _on_trial_end(self, d: dict[str, Any], now: float) -> None:
         text = f"trial ended: {d.get('end_reason')} after {d.get('turns')} turns"

@@ -9,7 +9,7 @@ Commands::
 
     run CONFIG.toml [--scenario NAME] [--trials N] [--preset NAME] [--model-name NAME]
                     [--base-url URL] [--seed N] [--budget N] [--verbose]
-                    [--watch [--watch-speed X]] [--no-stream]
+                    [--watch [--watch-speed X] [--watch-read-speed CPS]] [--no-stream]
                     [--resume SOURCE [--fresh-memory]] [--paused]
     summary RUN_DIR
     scenarios [CONFIG.toml]
@@ -39,6 +39,10 @@ else 1000). ``save`` copies a checkpoint into ``run.saves_dir/NAME``; ``saves`` 
 the model's reasoning and actions, and turns on ``model.stream`` for that run (recorded in
 the run's config.toml) so the reply appears in the window as the model writes it;
 ``--no-stream`` keeps streaming off. ``view`` opens the same window on a finished trial.
+With the FireRed adapter the window also gets each text box as the game shows it, and before A or B
+advances a finished box (pressed by the model or by auto-advance) the picture is held for a
+reading time: ``--watch-read-speed`` characters a second (default 25, 0 for no pauses), see
+``harness.emu.watched``. The pauses change nothing in the game.
 
 Exit codes: 0 done; 1 a replay diverged; 2 configuration or usage error;
 3 unknown scenario; 4 the adapter refused (a ROM it does not know, a missing
@@ -123,6 +127,10 @@ def _parser() -> argparse.ArgumentParser:
                      help="open a window that shows the game and the model's thinking while the run goes on")
     run.add_argument("--watch-speed", type=float, metavar="X",
                      help="game speed in the window, in times real time (default 2; 0 = as fast as possible)")
+    run.add_argument("--watch-read-speed", type=float, metavar="CPS",
+                     help="with --watch: before a finished text box is advanced, hold the picture long enough to read "
+                          "it at this many characters a second (0.8 to 4 s a box, less above speed x2, none at max; "
+                          "default 25; 0 = no pauses)")
     run.add_argument("--no-stream", action="store_true",
                      help="read each reply whole, even with --watch (which otherwise streams it into the window); "
                           "overrides model.stream")
@@ -286,6 +294,10 @@ def _cmd_run(args: argparse.Namespace, adapter_factory: AdapterFactory, model_fa
         raise ConfigError("--watch-speed needs --watch")
     if args.watch_speed is not None and args.watch_speed < 0:
         raise ConfigError("--watch-speed must be 0 (as fast as possible) or positive")
+    if args.watch_read_speed is not None and not args.watch:
+        raise ConfigError("--watch-read-speed needs --watch")
+    if args.watch_read_speed is not None and args.watch_read_speed < 0:
+        raise ConfigError("--watch-read-speed must be 0 (no reading pauses) or positive")
     source = resolve_source(args.resume, config.run.saves_dir) if resuming else None
     try:
         model = model_factory(config.model)
@@ -297,6 +309,8 @@ def _cmd_run(args: argparse.Namespace, adapter_factory: AdapterFactory, model_fa
         _out(format_turn_line(trial.n, record))
 
     session = None
+    observer: Callable[[str, dict[str, Any]], None] | None = None
+    stop = _StopFlag()
     make_adapter: Callable[[], Adapter] = lambda: adapter_factory(config)  # noqa: E731
     if args.watch:
         streaming = config.model.stream and hasattr(model, "on_delta")  # a stand-in model has no stream
@@ -307,21 +321,36 @@ def _cmd_run(args: argparse.Namespace, adapter_factory: AdapterFactory, model_fa
                                      context_window=_context_window(model))
         if session is not None and streaming:
             model.on_delta = session.on_delta  # the reply, piece by piece, into the window
+        observer = session.observer if session is not None else None
         if session is not None and adapter_factory is gen3_adapter_factory:
-            from harness.emu.watched import WatchedBridge
+            from harness.emu.watched import DEFAULT_READ_SPEED, WatchedBridge
+
+            read_speed = DEFAULT_READ_SPEED if args.watch_read_speed is None else args.watch_read_speed
+            watched: list[WatchedBridge] = []  # the bridge of the trial being played
 
             def make_adapter() -> Adapter:
-                return gen3_adapter_factory(config, lambda bridge: WatchedBridge(bridge, session.sink, session.speed))
+                def wrap(bridge: Any) -> WatchedBridge:
+                    watched[:] = [WatchedBridge(bridge, session.sink, session.speed, read_speed=read_speed, should_stop=stop)]
+                    return watched[0]
+                return gen3_adapter_factory(config, wrap)
+
+            if read_speed > 0:
+                forward = session.observer
+
+                def observer(name: str, data: dict[str, Any]) -> None:
+                    forward(name, data)  # to the window first, so the box is on its way while the picture is held
+                    if name == "text_box" and watched:
+                        watched[0].text_box(data)  # the reading pause, before the press that advances the box
 
     report_text = ""
     try:
-        with _StopFlag() as stop:
+        with stop:
             common = dict(
                 budget_turns=args.budget,
                 report=_out,
                 on_turn=on_turn if args.verbose else None,
                 should_stop=stop,
-                observer=session.observer if session is not None else None,
+                observer=observer,
                 start_paused=args.paused,
             )
             if source is not None:

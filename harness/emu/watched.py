@@ -23,6 +23,20 @@ The sink is anything with these members; all but ``send_frame`` are optional:
 - ``wait_if_paused()``: blocks while the person has paused the run; returns True if it blocked
 
 A sink must never raise into the run; if the watcher goes away it sets ``alive`` False.
+
+Reading pauses (WP8.8). ``text_box(event)`` takes the loop's ``text_box`` observer event (see
+``harness.core.loop.Observer``). When a finished box is about to be advanced by the model or by
+auto-advance (``advance`` True, ``by`` ``model`` or ``auto``), it holds the picture for a reading
+time before returning, and the press goes out after it: the newest frame is sent first, then the
+wrapper sleeps. Not for a person's own press (``by`` ``operator``), a box going by on its own, or
+the screen an act ended on. The time is ``reading_seconds``: the box's characters (without a
+line it repeats from the box before, when it scrolled on) at ``read_speed`` characters a second,
+at least ``READ_MIN_S`` and at most ``READ_MAX_S``, scaled by the speed the person chose: whole at
+x2 (``READ_FULL_SPEED``, the default) and slower, shorter in proportion above it (x4 half, x16 an
+eighth), none at "max" (speed 0). The speed is asked again while holding, so + and - act at once.
+A hold ends early when nobody watches any more (``alive`` False) or ``should_stop()`` says the run
+is stopping. ``read_speed`` 0 (the constructor's default) turns holds off. Like the pacing sleep,
+a hold is between frames and changes nothing in the emulator.
 """
 from __future__ import annotations
 
@@ -39,6 +53,29 @@ MAX_SENT_FPS = 62.0  # frames sent to the window per second, at most (a little a
 DEFAULT_HOLD_FRAMES = 12  # the same defaults as MgbaBridge.press
 DEFAULT_RELEASE_FRAMES = 12
 _RESYNC_S = 0.1  # behind schedule by more than this: start the schedule again instead of racing to catch up
+DEFAULT_READ_SPEED = 25.0  # characters a second a viewer reads a text box at (run --watch-read-speed)
+READ_MIN_S = 0.8  # the shortest hold on a box, at full scale
+READ_MAX_S = 4.0  # the longest
+READ_FULL_SPEED = 2.0  # game speeds up to this get the whole reading time; faster ones less, in proportion
+HOLD_SLICE_S = 0.05  # a hold sleeps in slices this long, looking again at the window and the stop flag
+
+
+def reading_seconds(chars: int, read_speed: float, speed: float) -> float:
+    """How long to hold a box of ``chars`` characters for a viewer reading ``read_speed`` characters a
+    second, at game ``speed`` (0: as fast as possible, no hold)."""
+    if read_speed <= 0 or chars <= 0 or speed <= 0:
+        return 0.0
+    base = min(READ_MAX_S, max(READ_MIN_S, chars / read_speed))
+    return base * min(1.0, READ_FULL_SPEED / speed)
+
+
+def unread_chars(previous: str | None, text: str) -> int:
+    """The characters of ``text`` a viewer has not read yet: a box that scrolled on from ``previous``
+    starts with that box's last line, which is not counted. Line breaks are not counted."""
+    lines = text.split("\n")
+    if previous and len(lines) > 1 and lines[0] == previous.split("\n")[-1]:
+        lines = lines[1:]
+    return sum(len(line) for line in lines)
 
 
 class FrameSink(Protocol):
@@ -54,9 +91,15 @@ class WatchedBridge:
         *,
         clock: Callable[[], float] = time.monotonic,
         sleep: Callable[[float], None] = time.sleep,
+        read_speed: float = 0.0,
+        should_stop: Callable[[], bool] | None = None,
     ):
         if speed < 0:
             raise ValueError(f"speed must be 0 (unlimited) or positive, got {speed!r}")
+        if read_speed < 0:
+            raise ValueError(f"read_speed must be 0 (no reading pauses) or positive, got {read_speed!r}")
+        self.read_speed = read_speed
+        self.should_stop = should_stop
         self.inner = inner
         self.sink = sink
         self.speed = speed
@@ -66,6 +109,8 @@ class WatchedBridge:
         self._since_sent = 0  # frames stepped since the last frame sent (paced sending)
         self._last_sent_at = -1e9  # wall time of the last frame sent (unpaced sending)
         self._unsent = False  # the newest frame has not been sent
+        self._last_box: str | None = None  # the last text box the loop reported, to see a box scroll on
+        self.held_s = 0.0  # reading pauses so far, in seconds (for tests and the curious)
 
     # ------------------------------------------------------------------ helpers
 
@@ -118,6 +163,43 @@ class WatchedBridge:
             self._send()
         else:
             self._unsent = True
+
+    # ------------------------------------------------------------ reading pauses
+
+    def text_box(self, event: dict[str, Any]) -> float:
+        """The loop's ``text_box`` event: hold for reading when a finished box is about to be
+        advanced by the model or by auto-advance (see the module docstring). Returns the seconds held."""
+        text = str(event.get("text") or "")
+        previous = None if event.get("new") else self._last_box
+        self._last_box = text
+        if not event.get("advance") or event.get("by") not in ("model", "auto"):
+            return 0.0
+        return self.hold_for_reading(unread_chars(previous, text))
+
+    def _stopping(self) -> bool:
+        if self.should_stop is None:
+            return False
+        try:
+            return bool(self.should_stop())
+        except Exception:
+            return False
+
+    def hold_for_reading(self, chars: int) -> float:
+        """Show the newest frame and wait a reading time for ``chars`` characters; returns the seconds
+        waited. Nothing is held while nobody watches, the run is stopping, or ``read_speed`` is 0."""
+        if self.read_speed <= 0 or chars <= 0 or not self._watching() or self._stopping():
+            return 0.0
+        self._flush()
+        start = self._clock()
+        while self._watching() and not self._stopping():
+            left = reading_seconds(chars, self.read_speed, self._speed()) - (self._clock() - start)
+            if left < 0.001:  # done (a sliver left over from rounding is not worth a sleep)
+                break
+            self._sleep(min(left, HOLD_SLICE_S))
+        self._next_due = None  # the game goes on paced from now, not racing to catch up
+        held = max(0.0, self._clock() - start)
+        self.held_s += held
+        return held
 
     # ------------------------------------------------------------------ Bridge
 

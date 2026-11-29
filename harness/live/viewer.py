@@ -7,6 +7,12 @@ its actions, its note, the feedback and the facts the harness read.
 ``TrialView`` and ``ViewerWindow`` need no display (tests draw them on an offscreen
 surface); ``run_viewer`` opens the real window.
 
+The dialogue panel shows, for the chosen turn, the box on screen when it began (``extra.dialog_text``,
+with the choices of a question left out and nothing for a menu), the boxes that went by while its
+buttons were pressed (``extra.seen_text``) and the box it ended on (the next turn's
+``dialog_text``); a turn in which nothing was said shows the last conversation before it, marked
+with its turn. The detail view's record of text is the same, for every turn up to the chosen one.
+
 The party row draws from ``extra["team"]`` and ``extra["opposing"]`` of each record and the icons
 saved in the trial's ``icons/`` folder; a trial without them shows "not recorded". The model box
 adds up the model calls the records hold (tokens, latency, first-token time, the server's timings);
@@ -35,7 +41,8 @@ from harness.core.reply import actions_text
 from harness.core.runlog import TurnRecord, read_trial
 from harness.live.render import VIEWER_HELP_LINES, LogScroll, Painter, ViewState
 from harness.live.state import (
-    MAX_LOG_ENTRIES, MAX_TURN_LINES, MemChange, ModelStats, PanelState, ThoughtEntry, TurnLine, members_from_json,
+    MAX_LOG_ENTRIES, MAX_TEXT_SEEN, MAX_TURN_LINES, MemChange, ModelStats, PanelState, TextSeen, ThoughtEntry, TurnLine,
+    add_text_seen, join_box, members_from_json,
 )
 
 PLAY_INTERVAL_S = 1.0
@@ -106,6 +113,34 @@ def _comment(record: TurnRecord) -> str:
     info = record.extra.get("comment")
     text = info.get("text") if isinstance(info, dict) else None
     return text if isinstance(text, str) else ""
+
+
+def dialog_message(text: Any) -> str | None:
+    """The message part of a recorded ``dialog_text``: the choice lines (``> X``, ``  X``) of a
+    question left out. None for no text, for a menu (more than three choices) or when nothing is left."""
+    if not isinstance(text, str) or not text.strip():
+        return None
+    lines = text.split("\n")
+    choice = [line.startswith("> ") or line.startswith("  ") for line in lines]
+    if sum(choice) > 3:
+        return None
+    return "\n".join(line for line, c in zip(lines, choice) if not c).strip("\n") or None
+
+
+def turn_texts(records: list[TurnRecord], index: int) -> list[str]:
+    """The boxes of one recorded turn, in order: the one on screen when it began, those that went by
+    while its buttons were pressed, and the one it ended on (the next turn's ``dialog_text``)."""
+    r = records[index]
+    out: list[str] = []
+    start = dialog_message(r.extra.get("dialog_text"))
+    if start:
+        out.append(start)
+    out += [t for t in r.extra.get("seen_text") or [] if isinstance(t, str) and t.strip()]
+    if index + 1 < len(records):
+        end = dialog_message(records[index + 1].extra.get("dialog_text"))
+        if end:
+            out.append(end)
+    return out
 
 
 def _change_lines(changes: Any) -> list[str]:
@@ -301,6 +336,24 @@ class TrialView:
             if reflection is not None:
                 self._entries.append(reflection)
             self._entries_through.append(len(self._entries))
+        # the text: each turn's conversation, and the record of text up to each turn
+        self._dialogue: list[list[str]] = []
+        self._text_flat: list[TextSeen] = []
+        self._text_marks: list[tuple[int, TextSeen | None]] = []  # entries at each turn, and the last one as it was then
+        previous: str | None = None  # the last box of the turn before (it may be the first of this one)
+        for i, r in enumerate(self.records):
+            raw = turn_texts(self.records, i)
+            boxes: list[str] = []
+            for box in raw:
+                join_box(boxes, box)
+            self._dialogue.append(boxes)
+            for j, box in enumerate(raw):
+                if j == 0 and box == previous:
+                    continue  # the box the turn before ended on: already in the record
+                add_text_seen(self._text_flat, r.turn, box, new=(j == 0 or not self._text_flat))
+            if raw:
+                previous = raw[-1]
+            self._text_marks.append((len(self._text_flat), self._text_flat[-1] if self._text_flat else None))
         # the memory as it stood after each turn, replayed from the recorded writes
         self.has_knowledge = any("knowledge" in r.extra or "reflection" in r.extra for r in self.records)
         self._changes: list[MemChange] = []
@@ -413,6 +466,13 @@ class TrialView:
             (v for k, v in sections.items() if "explored" in k.lower() and v != NONE_MARKER), None)
         before = self.records[index - 1].extra.get("seen_text") if index else None
         s.seen_text = [str(t) for t in before] if isinstance(before, list) else []
+        shown = next((k for k in range(index, -1, -1) if self._dialogue[k]), None)
+        if shown is not None:
+            s.dialogue = list(self._dialogue[shown])
+            s.dialogue_note = f"turn {self.records[shown].turn}" if shown == index else f"from turn {self.records[shown].turn}"
+        count, last = self._text_marks[index]
+        if count:
+            s.text_seen.extend(self._text_flat[max(0, count - MAX_TEXT_SEEN):count - 1] + [last])
         if self.has_knowledge:
             s.knowledge = {"goals": self._memory_after[index][0], "side_goals": list(self._side_after[index]),
                            "entries": [dict(e) for e in self._memory_after[index][1]]}
@@ -465,7 +525,7 @@ class ViewerWindow:
     def goto(self, index: int) -> None:
         index = max(0, min(len(self.view) - 1, index))
         if index != self.index:
-            for name in ("log", "turns", "memory", "d_turns", "milestones"):
+            for name in ("log", "turns", "memory", "d_turns", "milestones", "dialogue", "d_text"):
                 self.panels.scroll_of(name).to_bottom()  # the chosen turn is the newest line: show it
             for name in ("i_prompt", "i_details"):
                 self.panels.scroll_of(name).to_top()
@@ -486,7 +546,7 @@ class ViewerWindow:
         if self.panels.inspect and name in ("i_prompt", "i_details") and name != self.panels.inspect_focus:
             self.panels.inspect_focus = name
             self.dirty = True
-        elif self.panels.detail and not self.panels.inspect and name in ("d_sees", "d_memory", "d_turns") and name != self.panels.focus:
+        elif self.panels.detail and not self.panels.inspect and name in ("d_sees", "d_memory", "d_turns", "d_text") and name != self.panels.focus:
             self.panels.focus = name
             self.dirty = True
 

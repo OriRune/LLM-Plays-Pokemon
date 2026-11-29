@@ -452,7 +452,7 @@ def test_the_detail_view_shows_the_party_milestones_and_model_in_full():
         surf = draw(w, size)
         assert area_has(surf, pygame.Rect(0, 60, size[0], 200), (30, 34, 44))            # the party row is under the header
         regions = w.painter.regions
-        assert set(regions) == {"d_sees", "d_memory", "d_turns"}
+        assert set(regions) == {"d_sees", "d_memory", "d_turns", "d_text"}
         names = list(regions)
         assert all(not regions[a].colliderect(regions[b]) for a in names for b in names if a < b)
     lines = w.painter.detail_memory_lines(w.state, 400)

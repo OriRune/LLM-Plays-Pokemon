@@ -39,6 +39,11 @@ resumed from a save: every milestone reached by then is latched as at the start,
 exploration memory is the checkpoint's or empty), and ``save_info()`` says where the game
 stands (location, party, badges, money, milestones) for a save's listing, reading RAM only.
 
+``on_text_box`` (an attribute, None by default) is a callback for someone watching: set it to a
+callable taking one dict and the executor calls it for each text box as the game shows it, and
+just before A or B advances a finished box (``actions.py``, "Text boxes as they go by"). It never
+changes what the game does; with None it costs nothing.
+
 ``operator_command(text)`` runs one testing command typed by the operator (give an item, set a
 flag, heal the party; ``cheats.py``). It writes RAM between frames and never steps the emulator.
 """
@@ -118,6 +123,15 @@ class Gen3Adapter:
         self._cheats: Cheats | None = None
         self.last_details: dict[str, Any] = {}
         """Diagnostics of the last ``act`` (settle results, cap hits, policy rows), for the log."""
+
+    @property
+    def on_text_box(self):
+        """The text box callback (see the module docstring); None when nobody watches."""
+        return self.executor.on_text_box
+
+    @on_text_box.setter
+    def on_text_box(self, callback) -> None:
+        self.executor.on_text_box = callback
 
     # --- exploration memory ---------------------------------------------------------
 
@@ -221,6 +235,7 @@ class Gen3Adapter:
         self._in_battle = False
         self.executor.settled = False
         self.executor.last_settle = None
+        self.executor.forget_text_boxes()
         facts = self._facts_without_stepping()
         if facts is not None:
             self.tracker.reset(facts.milestones_now)
@@ -267,6 +282,7 @@ class Gen3Adapter:
             self.tracker.update([name])
         self.executor.settled = False
         self.executor.last_settle = None
+        self.executor.forget_text_boxes()
         if data["settled"]:
             self.executor.last_settle = Settle(data["settle_how"], 0, self.executor.mode())
             self.executor.settled = True
