@@ -315,6 +315,7 @@ def run_scenario(
     on_turn: Callable[[TrialLog, TurnRecord], None] | None = None,
     should_stop: Callable[[], bool] | None = None,
     check_model: bool = True,
+    observer: Callable[[str, dict[str, Any]], None] | None = None,
 ) -> RunOutcome:
     """Run the scenario named in ``config.run.scenario`` for its trials.
 
@@ -385,7 +386,7 @@ def run_scenario(
                 interrupted = True
                 break
             adapter = probe if n == 1 else None
-            outcome = _run_one_trial(config, run, n, scenario, adapter, adapter_factory, model, on_turn, stop)
+            outcome = _run_one_trial(config, run, n, scenario, adapter, adapter_factory, model, on_turn, stop, observer)
             outcomes.append(outcome)
             say(_trial_line(outcome, planned, scenario))
             write_summary(run.path)
@@ -431,8 +432,13 @@ def _run_one_trial(
     model: Model,
     on_turn: Callable[[TrialLog, TurnRecord], None] | None,
     should_stop: Callable[[], bool],
+    observer: Callable[[str, dict[str, Any]], None] | None = None,
 ) -> TrialOutcome:
     seed = config.run.base_seed + n
+    watch = None
+    if observer is not None:  # the loop's events (see loop.Observer), with the trial number added
+        def watch(name: str, data: dict[str, Any]) -> None:
+            observer(name, {"trial": n, **data})
     idle = idle_frames_for(seed, config.run.max_idle_frames)
     trial = run.trial(n, seed, idle)
     if on_turn is not None:
@@ -449,7 +455,7 @@ def _run_one_trial(
     try:
         if adapter is None:
             adapter = adapter_factory()
-        result = run_trial(config, adapter, model, trial, scenario, seed=seed, idle_frames=idle, should_stop=should_stop)
+        result = run_trial(config, adapter, model, trial, scenario, seed=seed, idle_frames=idle, should_stop=should_stop, observer=watch)
     except KeyboardInterrupt:
         error = None
         if not trial.trial_json_path.exists():

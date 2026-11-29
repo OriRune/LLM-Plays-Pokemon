@@ -389,3 +389,37 @@ def test_seen_text_is_dropped_after_a_checkpoint_load(tmp_path):
     run_trial(config, game, model, trial, scenario, seed=11, idle_frames=0, operator=LoadAtTurnSix(trial))
     assert game.loaded and "a sign" in last_user_text(model.calls[4])
     assert "## Text shown during your last action" not in last_user_text(model.calls[5])
+
+
+def test_observer_is_told_each_step_in_order_before_buttons_are_pressed(tmp_path):
+    config, game, model, trial, scenario = setup(tmp_path, [reply([{"button": "RIGHT", "count": 2}], reasoning="walk east"), "not json", "still not json"], budget=2)
+    events = []
+
+    def observer(name, data):
+        events.append((name, dict(data), game.x))
+
+    run_trial(config, game, model, trial, scenario, seed=11, idle_frames=0, sleep=lambda s: None, observer=observer)
+    names = [name for name, _, _ in events]
+    assert names == [
+        "trial_start",
+        "turn_start", "model_call", "reply", "turn_end",
+        "turn_start", "model_call", "reply", "model_call", "reply", "turn_end",
+        "trial_end",
+    ]
+    first_reply = events[3]
+    assert first_reply[1]["reasoning"] == "walk east" and first_reply[1]["actions"] == "RIGHT x2"
+    assert first_reply[2] == events[1][2]  # the reply is reported before the game moves
+    assert events[4][1]["executed"] == ["RIGHT", "RIGHT"] and events[4][1]["skipped"] is False
+    assert events[7][1]["invalid_reason"] and events[9][1]["invalid_reason"] and events[10][1]["skipped"] is True
+    assert events[-1][1]["end_reason"] == "budget"
+
+
+def test_a_failing_observer_does_not_change_the_trial(tmp_path):
+    def broken(name, data):
+        raise RuntimeError("the window was closed")
+
+    watched = run(tmp_path / "a", [reply([{"button": "RIGHT", "count": 2}])] * 5)
+    config, game, model, trial, scenario = setup(tmp_path / "b", [reply([{"button": "RIGHT", "count": 2}])] * 5)
+    result = run_trial(config, game, model, trial, scenario, seed=11, idle_frames=30, sleep=lambda s: None, observer=broken)
+    plain = watched[0] if isinstance(watched, tuple) else watched
+    assert (result.end_reason, result.turns, result.passed) == (plain.end_reason, plain.turns, plain.passed)

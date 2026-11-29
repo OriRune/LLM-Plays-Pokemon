@@ -122,6 +122,23 @@ def describe_presses(presses: Sequence[Press]) -> str:
     return ", ".join(p.button.value if p.count == 1 else f"{p.button.value} x{p.count}" for p in presses)
 
 
+Observer = Callable[[str, dict[str, Any]], None]
+"""A live watcher of a trial, called as ``observer(name, data)``. Events, in order:
+
+- ``trial_start``: scenario, budget_turns, seed, idle_frames, milestones
+- ``turn_start``: turn, mode, location, facts_text, dialog_text, map_text, stuck_level, nudge, hint
+- ``model_call``: turn, attempt (0 or 1), just before the model is asked
+- ``reply``: turn, attempt, raw, thinking, latency_s, invalid_reason, and for a valid
+  reply reasoning, actions (as text) and note. Sent before any button is pressed.
+- ``model_error``: turn, attempt, kind, message
+- ``turn_end``: turn, skipped, feedback, stop_event, executed, seen_text,
+  milestones_new, milestones, frames
+- ``trial_end``: end_reason, turns, error
+
+An observer must not touch the adapter or the emulator. The data is what the
+harness knows, not what the model is shown, so it ignores the help switches."""
+
+
 def run_trial(
     config: Config,
     adapter: Adapter,
@@ -134,10 +151,14 @@ def run_trial(
     operator: Operator | None = None,
     should_stop: Callable[[], bool] | None = None,
     sleep: Callable[[float], None] = time.sleep,
+    observer: Observer | None = None,
 ) -> TrialResult:
     """Play one trial and finalise its log. Never raises for model or game trouble;
-    an unexpected exception is recorded as end reason ``error`` and re-raised."""
-    loop = _Trial(config, adapter, model, trial, scenario, seed, idle_frames, operator or Operator(trial), should_stop, sleep)
+    an unexpected exception is recorded as end reason ``error`` and re-raised.
+
+    ``observer(name, data)`` is told what the loop is doing as it happens (see
+    ``Observer``). It only watches: nothing it does or raises changes the trial."""
+    loop = _Trial(config, adapter, model, trial, scenario, seed, idle_frames, operator or Operator(trial), should_stop, sleep, observer)
     try:
         loop.run()
     except KeyboardInterrupt:
@@ -152,7 +173,7 @@ def run_trial(
 
 
 class _Trial:
-    def __init__(self, config, adapter, model, trial, scenario, seed, idle_frames, operator, should_stop, sleep):
+    def __init__(self, config, adapter, model, trial, scenario, seed, idle_frames, operator, should_stop, sleep, observer=None):
         self.config: Config = config
         self.adapter: Adapter = adapter
         self.model: Model = model
@@ -163,6 +184,7 @@ class _Trial:
         self.operator: Operator = operator
         self.should_stop = should_stop or (lambda: False)
         self.sleep = sleep
+        self.observer = observer
 
         self.history = History(config.prompt.history_length)
         self.notes = Notes.from_config(config, trial.notes_path)
@@ -176,12 +198,29 @@ class _Trial:
         self.model_errors_in_a_row = 0
         self.finished = False
 
+    def notify(self, name: str, **data: Any) -> None:
+        """Tell the observer, if there is one. A watcher can never break a trial."""
+        if self.observer is None:
+            return
+        try:
+            self.observer(name, data)
+        except Exception:
+            pass
+
     # ------------------------------------------------------------------ run
 
     def run(self) -> None:
         self.adapter.start(self.scenario, self.idle_frames)
         self.frames = self.idle_frames
         self._note_milestones(0)
+        self.notify(
+            "trial_start",
+            scenario=self.scenario.name,
+            budget_turns=self.scenario.budget_turns,
+            seed=self.seed,
+            idle_frames=self.idle_frames,
+            milestones=list(self.result.milestones),
+        )
         for turn in range(1, self.scenario.budget_turns + 1):
             if self.should_stop():
                 self.result.end_reason = "stopped"
@@ -201,6 +240,7 @@ class _Trial:
         self.result.passed = self.result.end_reason == "passed"
         self.result.stuck = self.detector.summary()
         self.trial.finalize(self.result.end_reason, error=self.result.error, turns_played=self.result.turns)
+        self.notify("trial_end", end_reason=self.result.end_reason, turns=self.result.turns, error=self.result.error)
 
     # ----------------------------------------------------------------- turn
 
@@ -245,6 +285,18 @@ class _Trial:
         record.extra["stuck"] = status.to_dict()
         record.extra["dialog_text"] = observation.dialog_text
         record.extra["location"] = observation.location
+        self.notify(
+            "turn_start",
+            turn=turn,
+            mode=observation.mode,
+            location=observation.location,
+            facts_text=observation.facts_text,
+            dialog_text=observation.dialog_text,
+            map_text=observation.map_text,
+            stuck_level=status.level,
+            nudge=status.nudge,
+            hint=hint,
+        )
 
         parsed = self._ask_model(turn, prompt.messages, record)
 
@@ -284,6 +336,18 @@ class _Trial:
 
         record.milestones_new = self._note_milestones(turn)
         self.trial.log_turn(record, observation.screenshot)
+        self.notify(
+            "turn_end",
+            turn=turn,
+            skipped=record.skipped,
+            feedback=record.feedback,
+            stop_event=record.stop_event,
+            executed=[b.value for b in record.executed],
+            seen_text=list(record.extra.get("seen_text", [])),
+            milestones_new=list(record.milestones_new),
+            milestones=list(self.result.milestones),
+            frames=self.frames,
+        )
 
         for name in record.milestones_new:
             self._checkpoint(self.trial.checkpoint_path(milestone=name), turn)
@@ -306,9 +370,11 @@ class _Trial:
         parsed: ParsedReply | None = None
 
         for attempt in range(2):
+            self.notify("model_call", turn=turn, attempt=attempt)
             try:
                 response = self.model.complete(messages, seed=call_seed(self.seed, turn, attempt), schema=schema)
             except ModelError as exc:
+                self.notify("model_error", turn=turn, attempt=attempt, kind=exc.kind, message=exc.message)
                 self.model_errors_in_a_row += 1
                 calls.append({"error": exc.as_record()})
                 record.invalid_reason = f"model_error:{exc.kind}"
@@ -332,11 +398,21 @@ class _Trial:
             record.reply_raw = response.text
             record.thinking = response.thinking or None
             record.truncated = response.truncated
+            seen = dict(turn=turn, attempt=attempt, raw=response.text, thinking=response.thinking or None, latency_s=response.latency_s)
             try:
                 parsed = parse_reply(response.text, truncated=response.truncated)
                 record.invalid_reason = None
+                self.notify(
+                    "reply",
+                    **seen,
+                    invalid_reason=None,
+                    reasoning=parsed.reasoning,
+                    actions=describe_presses(parsed.presses),
+                    note=parsed.note,
+                )
                 break
             except InvalidReply as invalid:
+                self.notify("reply", **seen, invalid_reason=invalid.reason)
                 self.result.invalid_replies += 1
                 record.invalid_reason = invalid.reason
                 if attempt == 0:
