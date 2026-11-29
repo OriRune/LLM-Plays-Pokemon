@@ -531,7 +531,8 @@ def test_snapshot_reflection():
 
 
 def test_knowledge_base_and_reflection_are_opt_in_and_in_no_preset():
-    assert OPT_IN_SWITCHES == {"knowledge_base", "reflection", "commentary", "side_goals", "pathfinder", "place_notes"} and OPT_IN_SWITCHES <= set(HELP_SWITCHES)
+    assert OPT_IN_SWITCHES == {"knowledge_base", "reflection", "commentary", "side_goals", "pathfinder", "place_notes",
+                               "walk_around"} and OPT_IN_SWITCHES <= set(HELP_SWITCHES)
     for name, values in PRESETS.items():
         assert not values["knowledge_base"] and not values["reflection"], name
     assert PRESETS["baseline"]["notes"] and PRESETS["full"]["notes"]

@@ -70,6 +70,21 @@ class GoTo:
 Action = Press | WalkTo | GoTo
 """One entry of the ``actions`` list of a reply."""
 
+@dataclass(frozen=True)
+class WalkAround:
+    """The ``walk_around`` help, passed to ``Adapter.act`` only when the switch is on: when the
+    actions begin with a run of direction presses that is blocked before its last press, the
+    adapter may walk the player around what is in the way to the tile the run would have ended on
+    (see the adapter). A way around may take at most ``cap(presses)`` steps."""
+
+    steps_per_press: float = 2.0
+    extra_steps: int = 4
+
+    def cap(self, presses: int) -> int:
+        """Steps a way around a blocked run of ``presses`` presses may take at most."""
+        return int(presses * self.steps_per_press) + self.extra_steps
+
+
 WALKS = (WalkTo, GoTo)
 """The action types that walk by themselves (for ``isinstance``): each counts as one press
 and is listed once, as itself, in ``ActResult.executed``."""
@@ -319,7 +334,8 @@ class Adapter(Protocol):
 
     def observe(self) -> Observation: ...
 
-    def act(self, presses: Sequence[Action], *, auto_advance_text: bool = False) -> ActResult:
+    def act(self, presses: Sequence[Action], *, auto_advance_text: bool = False,
+            walk_around: WalkAround | None = None) -> ActResult:
         """Execute presses one at a time, settling after each and stopping
         early on a stop event. Never raises for a blocked or ignored press.
 
@@ -333,7 +349,13 @@ class Adapter(Protocol):
         text that only waits for a button (no choice to make), and stops at the
         first screen that needs a decision or when control returns. Text paged
         through this way is reported in ``seen_text``; the presses the adapter
-        added are not part of ``executed`` and are counted in ``details``."""
+        added are not part of ``executed`` and are counted in ``details``.
+
+        ``walk_around`` (a ``WalkAround``) is passed only when that switch is on (the
+        core never passes the keyword otherwise, so an adapter without it still works).
+        A way around that the adapter walks is listed in ``executed`` as a ``WalkTo`` of
+        the tile it led to, after the blocked press, though the model did not ask for
+        one."""
 
     def fingerprint(self) -> str:
         """A string that is equal on two turns only if the model is in the

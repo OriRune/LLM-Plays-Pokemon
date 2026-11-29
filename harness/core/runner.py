@@ -99,7 +99,7 @@ from PIL import Image
 
 from harness.core.config import Config, ConfigError, apply_overrides, parse_config
 from harness.core.interfaces import Adapter, Button, Press, Scenario
-from harness.core.loop import Model, ResumeFrom, describe_presses, run_trial, start_from_checkpoint
+from harness.core.loop import Model, ResumeFrom, describe_presses, run_trial, start_from_checkpoint, walk_around_for
 from harness.core.reply import action_json
 from harness.core.memory import KnowledgeBase, Notes
 from harness.core.model_client import ModelError
@@ -1575,7 +1575,8 @@ def replay_trial(
     ``help.auto_advance_text`` of the run's saved ``config.toml`` (off for a
     run saved before the switch existed), unless ``auto_advance_text`` is given.
     The flag changes what the adapter does, so a replay with a different value
-    would diverge.
+    would diverge. ``help.walk_around`` (with the ``[walk]`` numbers) is passed the same way,
+    only when it was on.
 
     ``resume`` (see ``resume_inputs``) replays a resumed trial: the adapter starts from
     the trial's copy of its checkpoint instead of the scenario (``scenario`` and
@@ -1592,12 +1593,17 @@ def replay_trial(
     def result(div: Divergence | None, replayed: int, frames: int) -> ReplayResult:
         return ReplayResult(div is None, replayed, len(records), frames, idle_frames, div, notes)
 
-    if auto_advance_text is None:
-        try:
-            auto_advance_text = read_run_config(trial_dir.parent).help.auto_advance_text
-        except SummaryError as exc:
-            auto_advance_text = False
+    walk_around = None
+    try:
+        run_config = read_run_config(trial_dir.parent)
+        walk_around = walk_around_for(run_config)       # help that acts: replayed as it ran
+    except SummaryError as exc:
+        run_config = None
+        if auto_advance_text is None:
             notes.append(f"{exc}; replayed with auto_advance_text off")
+    if auto_advance_text is None:
+        auto_advance_text = run_config.help.auto_advance_text if run_config is not None else False
+    walk_kw = {"walk_around": walk_around} if walk_around is not None else {}
 
     before: set[str] = set()
     if resume is None:
@@ -1668,7 +1674,7 @@ def replay_trial(
                     if want != got:
                         diffs.append((where + name, want, got))
         elif not rec.skipped:
-            act = adapter.act(list(rec.actions), auto_advance_text=auto_advance_text)
+            act = adapter.act(list(rec.actions), auto_advance_text=auto_advance_text, **walk_kw)
             frame_count += act.frames
             got = [action_json(b) for b in act.executed]
             want = [action_json(b) for b in rec.executed]

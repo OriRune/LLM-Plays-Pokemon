@@ -459,7 +459,8 @@ def test_rom_an_exit_no_walk_can_reach(adapter, tmp_path):
     adapter.explorer.maps["3.19"].exits[(5, 37)] = Exit("edge", "left", True, "Hidden Place", None, "99.0")
     adapter.explorer.maps["99.0"] = _map("99.0", "Hidden Place")
     r = adapter.act([GoTo("Hidden Place")])
-    assert r.feedback == "No way was found from here to the west edge at y=37, toward Hidden Place."
+    assert r.feedback == ("No way was found from here to the west edge at y=37, toward Hidden Place: nothing on this "
+                          "map connects it to where you are.")
     assert r.stop_event == "walk_failed" and where(adapter)[1] == (12, 39) and r.details["walks"][0]["presses"] == 0
 
 

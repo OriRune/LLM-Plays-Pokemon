@@ -123,7 +123,7 @@ from pathlib import Path
 from typing import Any, Callable, Protocol, Sequence
 
 from harness.core.config import Config
-from harness.core.interfaces import MAX_PRESSES_PER_TURN, Action, ActResult, Adapter, Button, Observation, Press, Scenario
+from harness.core.interfaces import MAX_PRESSES_PER_TURN, Action, ActResult, Adapter, Button, Observation, Press, Scenario, WalkAround
 from harness.core.memory import MAX_GOALS, History, HistoryEntry, KnowledgeBase, Notes, TranscriptTurn, aside_text, cut_text
 from harness.core.operator import read_commands, write_status
 from harness.core.model_client import ModelError, ModelResponse
@@ -352,6 +352,14 @@ def call_seed(trial_seed: int, turn: int, attempt: int) -> int:
     """The sampling seed for one model call: fixed by trial, turn and attempt, so a
     trial replays exactly, yet no two calls in a trial share a seed."""
     return (trial_seed * 1_000_003 + turn * 7 + attempt) % (2**31)
+
+
+def walk_around_for(config: Config) -> WalkAround | None:
+    """What ``Adapter.act`` is given for the ``walk_around`` switch: None when it is off (the
+    keyword is then not passed at all), else the ``[walk]`` numbers."""
+    if not config.help.walk_around:
+        return None
+    return WalkAround(config.walk.around_steps_per_press, config.walk.around_extra_steps)
 
 
 def describe_presses(presses: Sequence[Action]) -> str:
@@ -609,10 +617,15 @@ class _Trial:
         self.notify("text_box", turn=turn, text=str(info.get("text") or ""), mode=info.get("mode"),
                     new=bool(info.get("new")), advance=bool(info.get("advance")), by=by)
 
-    def _act(self, turn: int, who: str, presses: Sequence[Action], auto_advance_text: bool) -> ActResult:
-        """``adapter.act``, with the turn and who pressed known to ``_text_box`` meanwhile."""
+    def _act(self, turn: int, who: str, presses: Sequence[Action], auto_advance_text: bool,
+             walk_around: WalkAround | None = None) -> ActResult:
+        """``adapter.act``, with the turn and who pressed known to ``_text_box`` meanwhile.
+        ``walk_around`` is passed only when it is set (the switch is on), so an adapter without
+        the keyword is called exactly as before."""
         self._acting = (turn, who)
         try:
+            if walk_around is not None:
+                return self.adapter.act(presses, auto_advance_text=auto_advance_text, walk_around=walk_around)
             return self.adapter.act(presses, auto_advance_text=auto_advance_text)
         finally:
             self._acting = None
@@ -857,7 +870,9 @@ class _Trial:
             # pages through text on the model's behalf), so the adapter has to be told.
             # The pathfinder acts too, but its switch is applied when the reply is parsed:
             # the adapter gets walk_to items only when it is on.
-            result = self._act(turn, "model", parsed.presses, self.config.help.auto_advance_text)
+            # walk_around is help that acts as well, so the adapter is told when it is on.
+            result = self._act(turn, "model", parsed.presses, self.config.help.auto_advance_text,
+                               walk_around_for(self.config))
             self.frames += result.frames
             shown = self._with_blocked_note(result.feedback, result.blocked_note)
             self.feedback = shown

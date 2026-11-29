@@ -40,6 +40,8 @@ under the same stop events (``actions.py``, "Walking"; ``pathfind.py``), and ``G
 (same switch): a walk toward a place the exploration memory names, through the exits it has
 recorded (``places.py``; ``actions.py``, "Going to a place"). The memory records with each exit
 used the map it led to, so old sidecars, which hold only the name, still load.
+With ``walk_around`` (a ``WalkAround``, passed only when that switch is on) a blocked leading run of
+direction presses may be walked around (``actions.py``, "Walking around").
 
 Three more methods beyond the ``Adapter`` protocol serve the watch window and read only:
 ``icon(key)`` (a party icon as a PNG, read from the ROM), ``team_now()`` and the ``team`` and
@@ -66,7 +68,7 @@ import json
 from pathlib import Path
 from typing import Any, Sequence
 
-from harness.core.interfaces import ActResult, Action, Button, Observation, Scenario, TeamMember
+from harness.core.interfaces import ActResult, Action, Button, Observation, Scenario, TeamMember, WalkAround
 from harness.gen3.actions import Executor, Settle, frame_fingerprint
 from harness.gen3.battles import BattleWatch
 from harness.gen3.cheats import Cheats
@@ -212,8 +214,10 @@ class Gen3Adapter:
             self._battles += 1
         return f"battle {self._battles}"
 
-    def act(self, presses: Sequence[Action], *, auto_advance_text: bool = False) -> ActResult:
-        result, details, records = self.executor.run(presses, auto_advance_text=auto_advance_text)
+    def act(self, presses: Sequence[Action], *, auto_advance_text: bool = False,
+            walk_around: WalkAround | None = None) -> ActResult:
+        result, details, records = self.executor.run(presses, auto_advance_text=auto_advance_text,
+                                                     walk_around=walk_around)
         for record in records:      # the model's presses, then any auto-advance presses
             self.tracker.update(record.after.milestones_now)
         self.last_details = details

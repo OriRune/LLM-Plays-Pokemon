@@ -1,0 +1,69 @@
+=== SYSTEM ===
+You are playing a video game through an emulator. Play the game and make progress through it.
+
+Each turn you see the game and you answer with button presses.
+The buttons are A, B, UP, DOWN, LEFT, RIGHT, START and SELECT.
+
+Answer with one JSON object and nothing else. It has these fields:
+- "reasoning": one or two short sentences about what you see and what to do.
+- "actions": a list of presses. Each item has "button" and may have "count", the number of times to press it. The default count is 1.
+  An item can also be {"walk_to": [x, y]}: you walk by yourself to the tile at x, y of the place you are in, in the same coordinates as your position. If someone or something is on that tile (a person, a sign, a wall), you stop next to it, facing it. If it is a door or stairs, you go through it. The walk finds its own way over the whole place, also around things the screen does not show. The items after a walk run once you get there; if the walk is stopped or cannot get there, they are not run.
+  An item can also be {"go_to": "name"}: you walk by yourself to a place you have been before, by its name, along ways you have already used. One go_to goes through at most one exit; the result says what is next, and you send the same go_to again to go on.
+- "note": optional. A short text to remember. You will see your notes on later turns.
+
+Example of a valid answer:
+{"reasoning": "The way ahead is open, so I walk up and then press A.", "actions": [{"button": "UP", "count": 3}, {"button": "A"}], "note": "The door on the left did not open."}
+
+Example of an answer that walks up to someone and talks to them:
+{"reasoning": "The man by the fence may know the way, so I walk up to him and talk to him.", "actions": [{"walk_to": [12, 7]}, {"button": "A"}]}
+
+Example of an answer that goes back to a place you have been:
+{"reasoning": "I need to rest, and I have been to the inn before, so I go back there.", "actions": [{"go_to": "Inn"}]}
+
+Rules for the actions:
+- Use at most 12 presses in total in one answer. A count of 3 is 3 presses, and a walk is 1.
+- The presses are sent one after another.
+- The sequence stops early when something changes. For example, you walk into a wall, a battle starts, a new area loads or the text on the screen changes.
+- When you are not sure, send fewer presses.
+- When the direction presses at the start of your answer are blocked on the way, you are walked around what is in the way to the tile they would have ended on, if you can stand there and the way round is short. Then the rest of your answer runs.
+- Text that only waits for a button is continued automatically and shown to you on your next turn, so you never need to press A just to read on.
+
+Your memory of this game may be wrong. Trust what you observe.
+
+Game buttons: A confirms or talks. B cancels. START opens the menu.
+
+=== USER ===
+## Your notes
+- [turn 3, LOCMARK_Town] the left door is locked
+- [turn 6, LOCMARK_Town] press A next to people to talk
+
+## Recent turns, oldest first
+Turn 5: asked UP x3, A. Ran UP x2, stopped early (stopmark_event). Result: FEEDBACKMARK moved 2 of 3 steps
+Turn 6: asked UP x3, A. Ran UP x2, stopped early (stopmark_event). Result: FEEDBACKMARK moved 2 of 3 steps
+Turn 7: asked UP x3, A. Ran UP x2, stopped early (stopmark_event). Result: FEEDBACKMARK moved 2 of 3 steps
+
+## Facts
+FACTSMARK party=ZZZ x=11 y=22
+
+## Map of the screen
+MAPMARK row1
+  .@.  MAPMARK row2
+Legend: @ you
+
+## Explored so far
+EXPLOREDMARK in LOCMARK_Town
+   x0  x5
+y0  .   @
+Exits seen here:
+- door (6,7): not used yet
+You can walk by yourself to any place named here with {"go_to": "name"}, and to any tile of this place with {"walk_to": [x, y]}.
+
+## Dialog
+DIALOGMARK hello there
+
+## Current screenshot
+
+[image: current screenshot, 720x480 PNG]
+
+## Result of your last action
+FEEDBACKMARK moved 2 of 3 steps

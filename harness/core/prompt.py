@@ -317,7 +317,7 @@ Rules for the actions:
 
 # The walk_to item (pathfinder). It names no place and gives no way: the harness finds it.
 _FIELD_WALK = """
-  An item can also be {"walk_to": [x, y]}: you walk by yourself to the tile at x, y of the place you are in, in the same coordinates as your position. If someone or something is on that tile (a person, a sign, a wall), you stop next to it, facing it. If it is a door or stairs, you go through it. The items after a walk run once you get there; if the walk is stopped or cannot get there, they are not run.
+  An item can also be {"walk_to": [x, y]}: you walk by yourself to the tile at x, y of the place you are in, in the same coordinates as your position. If someone or something is on that tile (a person, a sign, a wall), you stop next to it, facing it. If it is a door or stairs, you go through it. The walk finds its own way over the whole place, also around things the screen does not show. The items after a walk run once you get there; if the walk is stopped or cannot get there, they are not run.
   An item can also be {"go_to": "name"}: you walk by yourself to a place you have been before, by its name, along ways you have already used. One go_to goes through at most one exit; the result says what is next, and you send the same go_to again to go on."""
 
 _RULES_WALK_EXAMPLE = """
@@ -341,6 +341,10 @@ SIDE_GOALS_DONE_LINE = 'If your last action finished one of these, send "side_go
 
 _RULES_PRESS_COUNT = "A count of 3 is 3 presses."
 _RULES_PRESS_COUNT_WALK = "A count of 3 is 3 presses, and a walk is 1."
+
+# The walk_around switch: a blocked run of direction presses is walked around.
+_RULES_WALK_AROUND = """
+- When the direction presses at the start of your answer are blocked on the way, you are walked around what is in the way to the tile they would have ended on, if you can stand there and the way round is short. Then the rest of your answer runs."""
 
 _RULES_AUTO_ADVANCE = """
 - Text that only waits for a button is continued automatically, so you never need to press A just to read on."""
@@ -371,6 +375,7 @@ def rules_text(
     pathfinder: bool = False,
     facts: bool = False,
     place_notes: bool = False,
+    walk_around: bool = False,
 ) -> str:
     """The system message: the fixed rules, then the adapter's game text.
 
@@ -390,7 +395,8 @@ def rules_text(
     example carries one. With ``side_goals`` (and ``knowledge``) the ``side_goals`` field is
     explained after ``goals`` and the learning example shows one. With ``pathfinder`` the
     actions field explains the ``walk_to`` item, an example walks up to someone and talks,
-    and the press limit says a walk counts as one.
+    and the press limit says a walk counts as one. With ``walk_around`` (which needs the pathfinder)
+    one rule says that blocked direction presses at the start of an answer are walked around.
     """
     head = _RULES_HEAD if screenshot else _RULES_HEAD.replace(_RULES_HEAD_PICTURE, _RULES_HEAD_TEXT)
     if commentary:
@@ -420,6 +426,8 @@ def rules_text(
     if pathfinder:
         parts.append(_RULES_WALK_EXAMPLE)
         parts.append(_RULES_TAIL_LIST.replace(_RULES_PRESS_COUNT, _RULES_PRESS_COUNT_WALK, 1))
+        if walk_around:
+            parts.append(_RULES_WALK_AROUND)
     else:
         parts.append(_RULES_TAIL_LIST)
     if auto_advance_text:
@@ -825,6 +833,7 @@ def build_prompt(
         commentary=switches.commentary,
         side_goals=switches.side_goals,
         pathfinder=switches.pathfinder,
+        walk_around=switches.walk_around,
         facts=switches.ram_facts,
         place_notes=switches.place_notes,
     )
