@@ -226,6 +226,8 @@ The principle is that the model builds its own knowledge by playing, as a person
 - **Storage and log.** The knowledge base lives in `knowledge.json` in the trial folder and is saved with each checkpoint. Every change is logged in the turn record with the old and new text, so a run shows what the model learned, when, and whether it was right.
 - **A trial starts empty.** Trials stay independent. Starting from an earlier trial's knowledge base is a later option for long open runs.
 
+**Commentary** (switch `commentary`). For watching a run, and for telling what the model saw apart from what it decided. The reply gains an optional `comment`, listed first so it is written and streamed first: what the model notices, what it makes of it, how it is going. The prompt names good moments (something it has not met before, a surprise, being stuck or repeating itself) and leaves the choice to the model. It does not ask the model to describe only what is visible or to hide what it already knows about the game; the harness still hands it no game knowledge. A comment longer than `prompt.comment_tokens` (default 60) is cut, and one that is not text is dropped; neither costs the turn its presses, both are logged in `extra["comment"]`, and the model is told on its next turn. The model sees its own comments in the recent-turns history. The switch works with notes or with the knowledge base. Writing a comment before the buttons can change play, so runs with it on are compared only with each other until an on/off comparison has been made.
+
 **Reflection** (switch `reflection`, needs the knowledge base). At natural pauses the harness makes a separate model call that presses no buttons and only asks the model to update its goals and entries:
 
 - when a battle ends (the adapter marks such moments with a plain label in the act result; the core does not know what a battle is);
@@ -350,6 +352,7 @@ Switches control only what the model is shown. The harness always reads RAM for 
 | `notes` | On | Its own persistent notes | 4 |
 | `knowledge_base` | Off (opt-in, in no preset yet) | Goals and named entries the model writes, corrects and deletes; replaces notes | Built |
 | `reflection` | Off (opt-in, in no preset yet) | Extra calls at pauses that ask the model to update its knowledge base | Built |
+| `commentary` | Off (opt-in, in no preset) | Nothing: it adds an optional `comment` to the reply, the model's own remarks for people watching | Built |
 | `turn_summary` | Off until built | A running summary of older turns | 4, if needed |
 | `notes_review` | Off until built | A periodic check of notes against facts | 4, if needed |
 | `grid_overlay` | Off | Coordinate labels drawn on the screenshot | 7 |
