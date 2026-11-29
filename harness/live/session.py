@@ -71,6 +71,21 @@ class PipeSink:
     def send_event(self, name: str, data: dict[str, Any]) -> None:
         self._put(P.EVENT, (name, data))
 
+    def send_delta(self, kind: str, text: str) -> None:
+        """A piece of the reply the model is writing. A piece that finds another of the same
+        kind still waiting in the queue is joined to it, so a slow window never falls behind."""
+        if not self.alive or not text:
+            return
+        with self._cv:
+            if self._queue and self._queue[-1][0] == P.DELTA:
+                _, last = P.decode(self._queue[-1][1])
+                if last[0] == kind:
+                    self._queue[-1] = (P.DELTA, P.encode(P.DELTA, (kind, last[1] + text)))
+                    self._cv.notify()
+                    return
+            self._queue.append((P.DELTA, P.encode(P.DELTA, (kind, text))))
+            self._cv.notify()
+
     def send_end(self, report: str) -> None:
         self._put(P.END, report)
 
@@ -168,6 +183,11 @@ class WatchSession:
     @property
     def speed(self) -> float:
         return self.sink.desired_speed()
+
+    @property
+    def on_delta(self) -> Callable[[str, str], None]:
+        """For ``ModelClient.on_delta``: the reply as the model writes it."""
+        return self.sink.send_delta
 
     def finish(self, report: str = "", wait: bool = False) -> None:
         """The run is over. Show the report; with ``wait``, keep the window up until the

@@ -9,7 +9,7 @@ Commands::
 
     run CONFIG.toml [--scenario NAME] [--trials N] [--preset NAME] [--model-name NAME]
                     [--base-url URL] [--seed N] [--budget N] [--verbose]
-                    [--watch [--watch-speed X]]
+                    [--watch [--watch-speed X]] [--no-stream]
     summary RUN_DIR
     scenarios [CONFIG.toml]
     replay TRIAL_DIR
@@ -17,7 +17,9 @@ Commands::
     view TRIAL_DIR
 
 ``run --watch`` opens a window (in its own process) that shows the game moving beside
-the model's reasoning and actions; ``view`` opens the same window on a finished trial.
+the model's reasoning and actions, and turns on ``model.stream`` for that run (recorded in
+the run's config.toml) so the reply appears in the window as the model writes it;
+``--no-stream`` keeps streaming off. ``view`` opens the same window on a finished trial.
 
 Exit codes: 0 done; 1 a replay diverged; 2 configuration or usage error;
 3 unknown scenario; 4 the adapter refused (a ROM it does not know, a missing
@@ -95,6 +97,9 @@ def _parser() -> argparse.ArgumentParser:
                      help="open a window that shows the game and the model's thinking while the run goes on")
     run.add_argument("--watch-speed", type=float, metavar="X",
                      help="game speed in the window, in times real time (default 2; 0 = as fast as possible)")
+    run.add_argument("--no-stream", action="store_true",
+                     help="read each reply whole, even with --watch (which otherwise streams it into the window); "
+                          "overrides model.stream")
 
     summary = sub.add_parser("summary", help="rebuild summary.json from a run folder and print it")
     summary.add_argument("run_dir", type=Path)
@@ -207,6 +212,8 @@ def _cmd_run(args: argparse.Namespace, adapter_factory: AdapterFactory, model_fa
             "model.name": args.model_name,
             "model.base_url": args.base_url,
             "run.base_seed": args.seed,
+            # --watch streams the reply into the window; --no-stream (or no --watch) leaves the config's own setting
+            "model.stream": False if args.no_stream else (True if args.watch else None),
         }.items()
         if value is not None
     }
@@ -227,7 +234,10 @@ def _cmd_run(args: argparse.Namespace, adapter_factory: AdapterFactory, model_fa
     session = None
     make_adapter: Callable[[], Adapter] = lambda: adapter_factory(config)  # noqa: E731
     if args.watch:
-        session = open_watch_session(config, 2.0 if args.watch_speed is None else args.watch_speed)
+        streaming = config.model.stream and hasattr(model, "on_delta")  # a stand-in model has no stream
+        session = open_watch_session(config, 2.0 if args.watch_speed is None else args.watch_speed, stream=streaming)
+        if session is not None and streaming:
+            model.on_delta = session.on_delta  # the reply, piece by piece, into the window
         if session is not None and adapter_factory is gen3_adapter_factory:
             from harness.emu.watched import WatchedBridge
 
@@ -263,8 +273,9 @@ def _cmd_run(args: argparse.Namespace, adapter_factory: AdapterFactory, model_fa
     return EXIT_OK
 
 
-def open_watch_session(config: Config, speed: float) -> Any:
-    """The watch window for a run, or None (after saying why) when it cannot open."""
+def open_watch_session(config: Config, speed: float, stream: bool | None = None) -> Any:
+    """The watch window for a run, or None (after saying why) when it cannot open.
+    ``stream`` says whether replies will arrive piece by piece (default: ``model.stream``)."""
     from harness.live.session import open_session
 
     hello = {
@@ -272,6 +283,7 @@ def open_watch_session(config: Config, speed: float) -> Any:
         "preset": config.help.preset,
         "scenario": config.run.scenario,
         "trials": config.run.trials,
+        "stream": config.model.stream if stream is None else stream,
     }
     return open_session(hello, speed=speed, warn=_err)
 

@@ -19,9 +19,10 @@ from typing import Any
 
 import pygame
 
+from harness.core.memory import Change
 from harness.core.runlog import TurnRecord, read_trial
-from harness.live.render import GAME_H, GAME_W, VIEWER_HELP_LINES, WINDOW_SIZE, Painter
-from harness.live.state import MAX_TURN_LINES, PanelState, TurnLine
+from harness.live.render import GAME_H, GAME_W, VIEWER_HELP_LINES, WINDOW_SIZE, LogScroll, Painter
+from harness.live.state import MAX_LOG_ENTRIES, MAX_TURN_LINES, PanelState, ThoughtEntry, TurnLine
 
 PLAY_INTERVAL_S = 1.0
 BAR_TEXT = "Left/Right turn   PgUp/PgDn x10   Space play   number+Enter jump   F1 help"
@@ -59,6 +60,53 @@ def _reasoning(record: TurnRecord) -> str:
     except ValueError:
         pass
     return record.reply_raw
+
+
+def _change_lines(changes: Any) -> list[str]:
+    """Plain lines for the knowledge-base changes a record holds (``Change.to_json`` dicts)."""
+    lines: list[str] = []
+    for c in changes if isinstance(changes, list) else []:
+        try:
+            lines.append(Change(**c).line())
+        except (TypeError, ValueError):
+            lines.append(str(c))
+    return lines
+
+
+def _turn_entry(r: TurnRecord) -> ThoughtEntry:
+    """The thought-log entry for one recorded turn."""
+    e = ThoughtEntry(r.turn, pending=False)
+    e.latency_s = r.latency_s
+    e.thinking = r.thinking or ""
+    for number, attempt in enumerate(r.attempts, 1):
+        e.problems.append(f"reply {number} could not be used: {attempt.invalid_reason}")
+    if r.skipped:
+        e.problems.append(f"turn skipped: {r.invalid_reason or 'no reply'}")
+        if r.reply_raw and not str(r.invalid_reason or "").startswith("model_error"):
+            e.invalid_raw = r.reply_raw
+    else:
+        e.reasoning = _reasoning(r)
+        e.actions = describe_actions(r)
+        e.note = r.note
+    e.changes = _change_lines((r.extra.get("knowledge") or {}).get("changes") if isinstance(r.extra.get("knowledge"), dict) else None)
+    e.result, e.stop_event, e.skipped = r.feedback or "", r.stop_event, r.skipped
+    return e
+
+
+def _reflection_entry(r: TurnRecord) -> ThoughtEntry | None:
+    info = r.extra.get("reflection")
+    if not isinstance(info, dict):
+        return None
+    e = ThoughtEntry(r.turn, kind="reflection", trigger=str(info.get("trigger") or ""), pending=False)
+    e.latency_s = info.get("latency_s") if isinstance(info.get("latency_s"), (int, float)) else None
+    e.thinking = str(info.get("thinking") or "")
+    e.reasoning = str(info.get("reasoning") or "")
+    e.changes = _change_lines(info.get("changes"))
+    if info.get("skipped"):
+        e.problems.append(f"skipped: {info['skipped']}")
+    elif info.get("invalid_reason"):
+        e.problems.append(f"the look back could not be used: {info['invalid_reason']}")
+    return e
 
 
 def _read_toml(path: Path) -> dict[str, Any]:
@@ -116,6 +164,15 @@ class TrialView:
             for r in self.records
         ]
         self.turn_numbers = [r.turn for r in self.records]
+        # the thought log: one entry per turn, and one after it for a reflection made then
+        self._entries: list[ThoughtEntry] = []
+        self._entries_through: list[int] = []  # how many entries are in the log at each turn
+        for r in self.records:
+            self._entries.append(_turn_entry(r))
+            reflection = _reflection_entry(r)
+            if reflection is not None:
+                self._entries.append(reflection)
+            self._entries_through.append(len(self._entries))
 
     def __len__(self) -> int:
         return len(self.records)
@@ -165,6 +222,8 @@ class TrialView:
         s.memory_title = "Notes so far"
         s.memory = [f"t{x.turn}: {x.note}" for x in self.records[: index + 1] if x.note][-12:]
         s.turns = collections.deque(self._lines[max(0, index + 1 - MAX_TURN_LINES): index + 1], maxlen=MAX_TURN_LINES)
+        end = self._entries_through[index]
+        s.log = collections.deque(self._entries[max(0, end - MAX_LOG_ENTRIES): end], maxlen=MAX_LOG_ENTRIES)
         s.ended = None
         return s
 
@@ -186,13 +245,22 @@ class ViewerWindow:
         self.playing = False
         self.show_help = False
         self.typed = ""
+        self.scroll = LogScroll()
         self._played_at = 0.0
         self._pictures: collections.OrderedDict[int, pygame.Surface | None] = collections.OrderedDict()
         self.dirty = True
 
     def goto(self, index: int) -> None:
-        self.index = max(0, min(len(self.view) - 1, index))
+        index = max(0, min(len(self.view) - 1, index))
+        if index != self.index:
+            self.scroll.to_bottom()  # the chosen turn is the last in the log: show it
+        self.index = index
         self.dirty = True
+
+    def handle_wheel(self, dy: int) -> None:
+        """The mouse wheel scrolls the thought log back (up) or forward, three lines a notch."""
+        self.dirty = True
+        self.scroll.scroll(3 * dy)
 
     def handle_key(self, key: int, now: float | None = None) -> bool:
         """React to a key. True means close the window."""
@@ -212,6 +280,10 @@ class ViewerWindow:
                 self.typed = ""
             else:
                 return True
+        elif key == pygame.K_UP:
+            self.scroll.scroll(3)
+        elif key == pygame.K_DOWN:
+            self.scroll.scroll(-3)
         elif key == pygame.K_RIGHT:
             self.goto(self.index + 1)
         elif key == pygame.K_LEFT:
@@ -263,6 +335,7 @@ class ViewerWindow:
             selected_turn=state.turn,
             bar=bar,
             help_lines=VIEWER_HELP_LINES if self.show_help else None,
+            scroll=self.scroll,
         )
         self.dirty = False
 
@@ -280,6 +353,8 @@ def run_viewer(trial_dir: Path | str) -> None:
             for event in pygame.event.get():
                 if event.type == pygame.QUIT:
                     return
+                if event.type == pygame.MOUSEWHEEL:
+                    window.handle_wheel(event.y)
                 if event.type == pygame.KEYDOWN:
                     if event.key == pygame.K_q and event.mod & pygame.KMOD_CTRL or window.handle_key(event.key):
                         return

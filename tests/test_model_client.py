@@ -69,9 +69,13 @@ def chat(content: Any = REPLY_JSON, *, finish: str | None = "stop", usage: Any =
 
 class Reply:
     def __init__(self, status: int = 200, body: Any = None, *, raw: bytes | None = None, delay: float = 0.0,
-                 hang_up: bool = False, headers: dict[str, str] | None = None):
+                 hang_up: bool = False, headers: dict[str, str] | None = None,
+                 stream: list[bytes | float] | None = None, chunked: bool = False, abort: bool = False):
         self.status, self.body, self.raw, self.delay, self.hang_up = status, body, raw, delay, hang_up
         self.headers = headers or {}
+        # stream: bytes are written and flushed one by one; a float is a pause in seconds.
+        # chunked: HTTP/1.1 chunked encoding; abort: end it with a chunk that promises more than it sends.
+        self.stream, self.chunked, self.abort = stream, chunked, abort
 
 
 class Fake:
@@ -105,6 +109,9 @@ class Fake:
                 if reply.hang_up:
                     self.connection.close()
                     return
+                if reply.stream is not None:
+                    self._serve_stream(reply)
+                    return
                 raw = reply.raw if reply.raw is not None else json.dumps(reply.body).encode()
                 self.send_response(reply.status)
                 self.send_header("Content-Type", "application/json")
@@ -116,6 +123,28 @@ class Fake:
                     self.wfile.write(raw)
                 except OSError:
                     pass
+
+            def _serve_stream(self, reply: Reply) -> None:
+                self.send_response(reply.status)
+                self.send_header("Content-Type", "text/event-stream")
+                if reply.chunked:
+                    self.send_header("Transfer-Encoding", "chunked")
+                self.end_headers()
+                try:
+                    for piece in reply.stream:
+                        if isinstance(piece, float):
+                            time.sleep(piece)
+                            continue
+                        self.wfile.write(b"%x\r\n%s\r\n" % (len(piece), piece) if reply.chunked else piece)
+                        self.wfile.flush()
+                    if reply.abort:
+                        self.wfile.write(b"ff\r\npartial")
+                        self.wfile.flush()
+                    elif reply.chunked:
+                        self.wfile.write(b"0\r\n\r\n")
+                except OSError:
+                    pass
+                self.close_connection = True
 
             do_GET = do_POST = _serve
 
@@ -686,3 +715,327 @@ def test_probe_tool_reports_a_dead_server(tmp_path, capsys):
     cfg.write_text(f'[model]\nbase_url = "http://127.0.0.1:{free_port()}/v1"\nconnection_retries = 0\n')
     assert probe.main([str(cfg)]) == 1
     assert "not answering" in capsys.readouterr().out
+
+
+# --------------------------------------------------------------------------
+# Streaming (server-sent events)
+# --------------------------------------------------------------------------
+
+
+def ev(data: Any, *, crlf: bool = False) -> bytes:
+    """One server-sent event carrying ``data`` (a dict, sent as JSON, or a string, sent as is)."""
+    text = data if isinstance(data, str) else json.dumps(data, ensure_ascii=False)
+    nl = "\r\n" if crlf else "\n"
+    return f"data: {text}{nl}{nl}".encode("utf-8")
+
+
+def chunk(content: str | None = None, *, thinking: str | None = None, finish: str | None = None,
+          field: str = "reasoning_content", **extra: Any) -> dict:
+    delta: dict[str, Any] = {}
+    if content is not None:
+        delta["content"] = content
+    if thinking is not None:
+        delta[field] = thinking
+    return {"id": "c1", "object": "chat.completion.chunk", "model": "served-model",
+            "choices": [{"index": 0, "delta": delta, "finish_reason": finish}], **extra}
+
+
+USAGE = {"prompt_tokens": 700, "completion_tokens": 40, "total_tokens": 740, "prompt_tokens_details": {"cached_tokens": 600}}
+TIMINGS = {"prompt_n": 100, "prompt_ms": 1250.0, "prompt_per_second": 80.0, "predicted_n": 40, "predicted_ms": 2000.0,
+           "predicted_per_second": 20.0, "cache_n": 600}
+REPLY_PARTS = ['{"reasoning": "walk', ' up", "actions": [', '{"button": "UP", "count": 2}', '], "note": null}']
+
+
+class Pieces:
+    def __init__(self) -> None:
+        self.items: list[tuple[str, str]] = []
+
+    def __call__(self, kind: str, text: str) -> None:
+        self.items.append((kind, text))
+
+    def joined(self, kind: str) -> str:
+        return "".join(t for k, t in self.items if k == kind)
+
+
+def stream_client(fake: Fake, on_delta=None, **overrides: Any) -> ModelClient:
+    overrides.setdefault("stream", True)
+    client = client_for(fake, **overrides)
+    client.on_delta = on_delta
+    return client
+
+
+def test_a_streamed_reply_is_the_same_response_and_the_callback_sees_every_piece_in_order(serve):
+    events = [ev(chunk(part)) for part in REPLY_PARTS] + [ev(chunk(None, finish="stop")), ev({"choices": [], "usage": USAGE, "timings": TIMINGS}), ev("[DONE]")]
+    fake = serve(Reply(stream=events))
+    pieces = Pieces()
+    resp = stream_client(fake, pieces).complete(MESSAGES, seed=5)
+    assert [t for k, t in pieces.items] == REPLY_PARTS and {k for k, _ in pieces.items} == {"text"}
+    assert pieces.joined("text") == resp.text == "".join(REPLY_PARTS)
+    assert parse_reply(resp.text).presses[0].count == 2
+    assert (resp.thinking, resp.thinking_source, resp.finish_reason, resp.truncated) == ("", "none", "stop", False)
+    assert (resp.prompt_tokens, resp.completion_tokens, resp.cached_tokens) == (700, 40, 600)
+    assert resp.server_timings == TIMINGS and resp.model == "served-model" and resp.attempts == 1
+    assert resp.request_options["stream"] is True and resp.request_options["stream_options"] == {"include_usage": True}
+    assert resp.first_token_s is not None and 0 <= resp.first_token_s <= resp.latency_s
+    assert resp.raw.count("data: ") == len(events) - 1  # the stream as received, [DONE] not kept
+    req = fake.requests[0]
+    assert req["body"]["stream"] is True and req["body"]["stream_options"] == {"include_usage": True}
+    assert req["headers"]["accept"] == "text/event-stream"
+
+
+def test_streaming_gives_the_same_response_as_a_whole_body_for_the_same_reply(serve):
+    whole = serve(Reply(body=chat(REPLY_JSON, usage=USAGE, timings=TIMINGS)))
+    streamed = serve(Reply(stream=[ev(chunk(REPLY_JSON[:30])), ev(chunk(REPLY_JSON[30:], finish="stop", usage=USAGE, timings=TIMINGS)), ev("[DONE]")]))
+    a = client_for(whole).complete(MESSAGES, seed=1)
+    b = stream_client(streamed).complete(MESSAGES, seed=1)
+    for name in ("text", "thinking", "thinking_source", "truncated", "finish_reason", "prompt_tokens", "completion_tokens",
+                 "cached_tokens", "server_timings", "model"):
+        assert getattr(a, name) == getattr(b, name), name
+    assert a.first_token_s is None and b.first_token_s is not None
+
+
+@pytest.mark.parametrize("field", ["reasoning_content", "reasoning"])
+def test_thinking_pieces_come_first_with_their_own_kind(serve, field):
+    events = [ev(chunk(None, thinking="The door ", field=field)), ev(chunk(None, thinking="is north.", field=field)),
+              ev(chunk(REPLY_JSON[:20])), ev(chunk(REPLY_JSON[20:], finish="stop")), ev("[DONE]")]
+    pieces = Pieces()
+    resp = stream_client(serve(Reply(stream=events)), pieces).complete(MESSAGES, seed=1)
+    assert [k for k, _ in pieces.items] == ["thinking", "thinking", "text", "text"]
+    assert pieces.joined("thinking") == "The door is north." == resp.thinking and resp.thinking_source == "field"
+    assert pieces.joined("text") == resp.text == REPLY_JSON
+
+
+def test_inline_think_tags_in_streamed_content_are_split_out_of_the_text(serve):
+    events = [ev(chunk("<think>hmm, ")), ev(chunk("north</think>")), ev(chunk(REPLY_JSON, finish="stop")), ev("[DONE]")]
+    resp = stream_client(serve(Reply(stream=events))).complete(MESSAGES, seed=1)
+    assert resp.text == REPLY_JSON and resp.thinking == "hmm, north" and resp.thinking_source == "inline"
+
+
+def test_usage_and_timings_may_ride_on_the_chunk_with_the_finish_reason(serve):
+    events = [ev(chunk(REPLY_JSON)), ev(chunk(None, finish="stop", usage=USAGE, timings=TIMINGS)), ev("[DONE]")]
+    resp = stream_client(serve(Reply(stream=events))).complete(MESSAGES, seed=1)
+    assert (resp.prompt_tokens, resp.completion_tokens, resp.cached_tokens, resp.server_timings) == (700, 40, 600, TIMINGS)
+
+
+def test_a_stream_with_no_usage_and_no_timings_leaves_them_unreported(serve):
+    events = [ev(chunk(REPLY_JSON)), ev(chunk(None, finish="stop")), ev("[DONE]")]
+    resp = stream_client(serve(Reply(stream=events))).complete(MESSAGES, seed=1)
+    assert (resp.prompt_tokens, resp.completion_tokens, resp.cached_tokens, resp.server_timings) == (None, None, None, None)
+    assert resp.text == REPLY_JSON
+
+
+def test_a_stream_cut_off_by_the_token_cap_is_reported_truncated(serve):
+    events = [ev(chunk('{"reasoning": "I walk up and then')), ev(chunk(None, finish="length")), ev("[DONE]")]
+    resp = stream_client(serve(Reply(stream=events))).complete(MESSAGES, seed=1)
+    assert resp.truncated and resp.finish_reason == "length"
+
+
+def test_an_error_object_in_the_middle_of_the_stream_is_a_model_error_after_the_pieces_so_far(serve):
+    events = [ev(chunk("abc")), ev({"error": {"message": "out of memory", "type": "server_error", "code": 500}})]
+    pieces = Pieces()
+    with pytest.raises(ModelError) as exc:
+        stream_client(serve(Reply(stream=events)), pieces).complete(MESSAGES, seed=1)
+    assert exc.value.kind == "malformed" and "out of memory" in exc.value.message and "middle of the stream" in exc.value.message
+    assert pieces.items == [("text", "abc")]
+
+
+def test_an_event_that_is_not_json_is_malformed(serve):
+    with pytest.raises(ModelError) as exc:
+        stream_client(serve(Reply(stream=[ev(chunk("a")), ev("{oops")]))).complete(MESSAGES, seed=1)
+    assert exc.value.kind == "malformed"
+
+
+def test_a_connection_that_ends_mid_stream_is_a_connection_error(serve):
+    pieces = Pieces()
+    with pytest.raises(ModelError) as exc:
+        stream_client(serve(Reply(stream=[ev(chunk("abc")), ev(chunk("def"))])), pieces).complete(MESSAGES, seed=1)
+    assert exc.value.kind == "connection" and "before the reply was complete" in exc.value.message
+    assert pieces.joined("text") == "abcdef"
+
+
+def test_a_chunked_response_that_breaks_off_is_a_connection_error_and_is_not_retried(serve):
+    fake = serve(Reply(stream=[ev(chunk("abc"))], chunked=True, abort=True))
+    with pytest.raises(ModelError) as exc:
+        stream_client(fake, connection_retries=3).complete(MESSAGES, seed=1)
+    assert exc.value.kind == "connection" and "dropped" in exc.value.message
+    assert len(fake.requests) == 1  # the watcher already saw part of a reply: no silent second try
+
+
+def test_done_without_a_finish_reason_is_malformed(serve):
+    with pytest.raises(ModelError) as exc:
+        stream_client(serve(Reply(stream=[ev(chunk(REPLY_JSON)), ev("[DONE]")]))).complete(MESSAGES, seed=1)
+    assert exc.value.kind == "malformed" and "finish_reason" in exc.value.message
+
+
+def test_a_finish_reason_without_done_is_enough(serve):
+    resp = stream_client(serve(Reply(stream=[ev(chunk(REPLY_JSON, finish="stop"))]))).complete(MESSAGES, seed=1)
+    assert resp.text == REPLY_JSON and resp.finish_reason == "stop"
+
+
+def test_nothing_after_done_is_read(serve):
+    events = [ev(chunk("a", finish="stop")), ev("[DONE]"), ev(chunk("LATE")), ev({"error": "late"})]
+    pieces = Pieces()
+    resp = stream_client(serve(Reply(stream=events)), pieces).complete(MESSAGES, seed=1)
+    assert resp.text == "a" and pieces.items == [("text", "a")]
+
+
+def test_an_empty_stream_is_malformed(serve):
+    with pytest.raises(ModelError) as exc:
+        stream_client(serve(Reply(stream=[ev("[DONE]")]))).complete(MESSAGES, seed=1)
+    assert exc.value.kind == "malformed"
+
+
+def test_a_multibyte_character_split_across_network_chunks_comes_through_whole(serve):
+    one = ev(chunk("café 日本 \U0001f600!", finish="stop")) + ev("[DONE]")
+    cut_a = one.index("é".encode()) + 1  # in the middle of the two bytes of é
+    cut_b = one.index("日".encode()) + 1  # and of a three-byte character
+    cut_c = one.index("\U0001f600".encode()) + 2  # and of a four-byte one
+    parts: list[bytes | float] = []
+    previous = 0
+    for cut in (cut_a, cut_b, cut_c):
+        parts += [one[previous:cut], 0.02]
+        previous = cut
+    parts.append(one[previous:])
+    pieces = Pieces()
+    resp = stream_client(serve(Reply(stream=parts)), pieces).complete(MESSAGES, seed=1)
+    assert resp.text == "café 日本 \U0001f600!" == pieces.joined("text") and "�" not in resp.text
+
+
+def test_events_split_anywhere_comments_crlf_and_data_without_a_space_are_all_fine(serve):
+    body = (b": keep-alive\n\n" + ev(chunk("one "), crlf=True) + b"event: message\ndata:"
+            + json.dumps(chunk("two", finish="stop")).encode() + b"\n\ndata: [DONE]\n\n")
+    parts = [body[i:i + 7] for i in range(0, len(body), 7)]
+    resp = stream_client(serve(Reply(stream=parts))).complete(MESSAGES, seed=1)
+    assert resp.text == "one two"
+
+
+def test_a_last_event_with_no_blank_line_after_it_still_counts(serve):
+    last = b"data: " + json.dumps(chunk(None, finish="stop")).encode()
+    resp = stream_client(serve(Reply(stream=[ev(chunk("x")), last]))).complete(MESSAGES, seed=1)
+    assert resp.text == "x" and resp.finish_reason == "stop"
+
+
+def test_a_server_that_goes_silent_mid_stream_times_out(serve):
+    fake = serve(Reply(stream=[ev(chunk("abc")), 1.5, ev(chunk("def", finish="stop"))]))
+    pieces = Pieces()
+    with pytest.raises(ModelError) as exc:
+        stream_client(fake, pieces, request_timeout_s=0.3).complete(MESSAGES, seed=1)
+    assert exc.value.kind == "timeout" and "silent" in exc.value.message and pieces.joined("text") == "abc"
+
+
+def test_a_slow_stream_is_fine_as_long_as_pieces_keep_coming(serve):
+    events: list[bytes | float] = []
+    for i in range(6):
+        events += [ev(chunk(f"{i}")), 0.12]
+    events += [ev(chunk(None, finish="stop")), ev("[DONE]")]
+    resp = stream_client(serve(Reply(stream=events)), request_timeout_s=0.4).complete(MESSAGES, seed=1)
+    assert resp.text == "012345" and resp.latency_s > 0.6  # longer than one timeout in all
+
+
+def test_an_http_error_before_the_stream_starts_is_an_http_error(serve):
+    fake = serve(Reply(status=502, body={"error": {"message": "schema mismatch"}}))
+    with pytest.raises(ModelError) as exc:
+        stream_client(fake).complete(MESSAGES, seed=1)
+    assert exc.value.kind == "http" and exc.value.status == 502 and "schema mismatch" in exc.value.message
+
+
+def test_a_refused_connection_is_still_retried_before_the_first_byte():
+    cfg = ModelConfig(base_url=f"http://127.0.0.1:{free_port()}/v1", stream=True, connection_retries=1)
+    with pytest.raises(ModelError) as exc:
+        ModelClient(cfg, retry_delay_s=0.0).complete(MESSAGES, seed=1)
+    assert exc.value.kind == "connection" and exc.value.attempts == 2
+
+
+def test_a_server_that_ignores_stream_and_sends_one_body_still_works(serve):
+    fake = serve(Reply(body=chat(REPLY_JSON, reasoning_content="thought", usage=USAGE)))
+    pieces = Pieces()
+    resp = stream_client(fake, pieces).complete(MESSAGES, seed=1)
+    assert resp.text == REPLY_JSON and resp.thinking == "thought" and resp.prompt_tokens == 700
+    assert pieces.items == [("thinking", "thought"), ("text", REPLY_JSON)] and resp.request_options["stream"] is True
+
+
+def test_a_failing_callback_never_breaks_the_call(serve):
+    def boom(kind: str, text: str) -> None:
+        raise RuntimeError("the window is gone")
+
+    fake = serve(Reply(stream=[ev(chunk(REPLY_JSON, finish="stop")), ev("[DONE]")]))
+    assert stream_client(fake, boom).complete(MESSAGES, seed=1).text == REPLY_JSON
+
+
+def test_the_callback_can_be_given_to_the_constructor_or_set_later_and_streaming_works_without_one(serve):
+    fake = serve(Reply(stream=[ev(chunk(REPLY_JSON, finish="stop")), ev("[DONE]")]))
+    pieces = Pieces()
+    cfg = ModelConfig(base_url=fake.url, stream=True)
+    assert ModelClient(cfg, on_delta=pieces).complete(MESSAGES, seed=1).text == REPLY_JSON and pieces.items
+    client = ModelClient(cfg)
+    assert client.on_delta is None and client.complete(MESSAGES, seed=1).text == REPLY_JSON  # collects, says nothing
+    client.on_delta = later = Pieces()
+    client.complete(MESSAGES, seed=1)
+    assert later.joined("text") == REPLY_JSON
+
+
+def test_the_api_key_never_reaches_the_callback_or_the_raw_stream(serve, monkeypatch):
+    monkeypatch.setenv("STREAM_KEY", "sk-very-secret")
+    events = [ev(chunk("my key is sk-very-secret", finish="stop")), ev("[DONE]")]
+    pieces = Pieces()
+    resp = stream_client(serve(Reply(stream=events)), pieces, api_key_env="STREAM_KEY").complete(MESSAGES, seed=1)
+    assert "sk-very-secret" not in resp.text and "sk-very-secret" not in resp.raw and "sk-very-secret" not in pieces.joined("text")
+
+
+def test_without_streaming_the_request_has_no_stream_options_and_the_callback_stays_quiet(serve):
+    fake = serve(Reply(body=chat()))
+    pieces = Pieces()
+    client = client_for(fake)
+    client.on_delta = pieces
+    resp = client.complete(MESSAGES, seed=1)
+    assert fake.requests[0]["body"]["stream"] is False and "stream_options" not in fake.requests[0]["body"]
+    assert resp.request_options["stream"] is False and resp.first_token_s is None and pieces.items == []
+
+
+def test_a_reflection_sized_max_tokens_works_while_streaming(serve):
+    fake = serve(Reply(stream=[ev(chunk(REPLY_JSON, finish="stop"))]))
+    stream_client(fake).complete(MESSAGES, seed=1, max_tokens=77)
+    assert fake.requests[0]["body"]["max_tokens"] == 77
+
+
+def test_probe_tool_compares_a_stream_with_the_whole_reply(serve, tmp_path, capsys):
+    import importlib.util
+    from pathlib import Path
+
+    spec = importlib.util.spec_from_file_location(
+        "probe_model", Path(__file__).resolve().parent.parent / "tools" / "probe_model.py")
+    probe = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(probe)
+
+    def reply_for(record: dict) -> Reply:
+        if record["method"] == "GET":
+            return Reply(body={"data": [{"id": "fake-model"}]})
+        body = record["body"]
+        user = body["messages"][1]["content"]
+        if body["stream"]:  # the streamed answer: no usage at all, timings only on the last chunk
+            events = [ev(chunk(REPLY_JSON[i:i + 12])) for i in range(0, len(REPLY_JSON), 12)]
+            return Reply(stream=events + [ev(chunk(None, finish="stop", timings={"predicted_n": 40})), ev("[DONE]")])
+        if isinstance(user, list):
+            return Reply(body=chat("A red circle on yellow."))
+        return Reply(body=chat(REPLY_JSON if "JSON" in user else "5", timings={"predicted_n": 40, "prompt_n": 100}))
+
+    fake = Fake(reply_for)
+    try:
+        cfg = tmp_path / "c.toml"
+        cfg.write_text(f'[model]\nbase_url = "{fake.url}"\nname = "m"\n')
+        assert probe.main([str(cfg)]) == 0
+    finally:
+        fake.close()
+    out = capsys.readouterr().out
+    assert "same seed, same text as 3b: IDENTICAL" in out and "time to first piece:" in out
+    assert "usage and timing fields in the stream: timings.predicted_n" in out
+    assert "fields lost by streaming: cached_tokens, completion_tokens, prompt_tokens, timings.prompt_n" in out
+    assert "streaming:             works" in out
+    streamed = [r for r in fake.requests if r["body"] and r["body"]["stream"]]
+    assert len(streamed) == 1 and streamed[0]["body"]["seed"] == 1
+
+
+def test_a_stream_whose_reasoning_and_content_are_the_same_text_counts_it_once_like_a_whole_body(serve):
+    events = [ev(chunk(None, thinking=REPLY_JSON)), ev(chunk(REPLY_JSON, finish="stop")), ev("[DONE]")]
+    resp = stream_client(serve(Reply(stream=events))).complete(MESSAGES, seed=1)
+    assert resp.text == REPLY_JSON and resp.thinking == "" and resp.thinking_source == "none"

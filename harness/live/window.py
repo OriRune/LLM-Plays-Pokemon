@@ -11,10 +11,10 @@ from typing import Any, Callable
 import pygame
 
 from harness.live import protocol as P
-from harness.live.render import HELP_LINES, Painter, frame_surface
+from harness.live.render import HELP_LINES, LogScroll, Painter, frame_surface
 from harness.live.state import LiveState
 
-BAR_TEXT = "Space pause   +/- speed   F1 help"
+BAR_TEXT = "Space pause   +/- speed   PgUp/PgDn scroll thoughts   F1 help"
 
 
 class LiveWindow:
@@ -23,6 +23,7 @@ class LiveWindow:
         self.painter = Painter()
         self.state = LiveState()
         self.show_help = False
+        self.scroll = LogScroll()  # how far the thought log is scrolled back
         self._frame: tuple[int, int, bytes] | None = None
         self._game: pygame.Surface | None = None
         self.dirty = True
@@ -36,6 +37,9 @@ class LiveWindow:
         elif kind == P.EVENT:
             name, data = payload
             self.state.apply(name, data)
+        elif kind == P.DELTA:
+            if isinstance(payload, (tuple, list)) and len(payload) == 2:
+                self.state.apply_delta(str(payload[0]), str(payload[1]))
         elif kind == P.HELLO:
             self.state.apply_hello(payload)
         elif kind == P.KEYS:
@@ -57,7 +61,19 @@ class LiveWindow:
         self.dirty = True
         if key == pygame.K_ESCAPE:
             return True
-        if key == pygame.K_F1:
+        if key == pygame.K_PAGEUP:
+            self.scroll.page(1)
+        elif key == pygame.K_PAGEDOWN:
+            self.scroll.page(-1)
+        elif key == pygame.K_UP:
+            self.scroll.scroll(3)
+        elif key == pygame.K_DOWN:
+            self.scroll.scroll(-3)
+        elif key == pygame.K_HOME:
+            self.scroll.to_top()
+        elif key == pygame.K_END:
+            self.scroll.to_bottom()
+        elif key == pygame.K_F1:
             self.show_help = not self.show_help
         elif key == pygame.K_SPACE and self.state.ended is None:
             self.state.paused = not self.state.paused
@@ -69,6 +85,11 @@ class LiveWindow:
             self.state.speed = P.next_speed(self.state.speed if self.state.speed is not None else 2.0, direction)
             self.send(P.SPEED, self.state.speed)
         return False
+
+    def handle_wheel(self, dy: int) -> None:
+        """The mouse wheel: ``dy`` notches up (positive) scroll back, three lines a notch."""
+        self.dirty = True
+        self.scroll.scroll(3 * dy)
 
     # ------------------------------------------------------------ drawing
 
@@ -84,5 +105,6 @@ class LiveWindow:
             now=now,
             bar=BAR_TEXT,
             help_lines=HELP_LINES if self.show_help else None,
+            scroll=self.scroll,
         )
         self.dirty = False

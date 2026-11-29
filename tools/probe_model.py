@@ -15,6 +15,9 @@ Requests:
   3. schema: the reply schema (``REPLY_SCHEMA``) sent as ``response_format``,
      whatever ``model.json_schema`` says, then the reply checked with ``parse_reply``
   3b. no schema: the same question asking for JSON in the prompt only, for comparison
+  4. streaming: the 3b prompt again with ``stream: true`` and the same seed, compared with the
+     answer to 3b: are the texts identical, how long until the first piece arrives, and which
+     usage and timing fields came back (a server may leave them out of a stream)
 
 Strata answers a schema request by prompting for the schema and validating the
 reply (it does not constrain decoding), so a request that "worked" in 3 still says
@@ -26,6 +29,7 @@ import argparse
 import base64
 import io
 import sys
+import time
 from dataclasses import replace
 from pathlib import Path
 
@@ -139,6 +143,53 @@ def reply_check(resp: ModelResponse | None) -> list[str]:
     return [f"parse_reply: valid, {len(parsed.presses)} press(es)"]
 
 
+USAGE_FIELDS = ("prompt_tokens", "completion_tokens", "cached_tokens")
+
+
+def reported_fields(resp: ModelResponse) -> list[str]:
+    """Names of the usage and timing fields a response carries."""
+    names = [f for f in USAGE_FIELDS if getattr(resp, f) is not None]
+    if resp.server_timings:
+        names += [f"timings.{k}" for k in sorted(resp.server_timings)]
+    return names
+
+
+def stream_comparison(plain: ModelResponse | None, model, seed: int) -> bool:
+    """Ask the 3b question again as a stream and print the comparison; ``plain`` is the answer to 3b."""
+    pieces: list[tuple[float, str, str]] = []
+    start = time.perf_counter()
+    streaming = ModelClient(replace(model, stream=True), on_delta=lambda kind, text: pieces.append((time.perf_counter() - start, kind, text)))
+    resp, err = run(streaming, text_messages(JSON_PROMPT), seed)
+    extra: list[str] = []
+    if resp is not None:
+        thinking_n = sum(1 for _, k, _ in pieces if k == "thinking")
+        text_n = len(pieces) - thinking_n
+        extra.append(f"pieces seen by the callback: {len(pieces)} ({thinking_n} thinking, {text_n} text)")
+        extra.append(f"time to first piece: {fmt(None if resp.first_token_s is None else round(resp.first_token_s, 2), ' s')}"
+                     f"  (the whole stream took {resp.latency_s:.2f} s)")
+        if len(pieces) > 1:
+            extra.append(f"pieces arrived over {pieces[-1][0] - pieces[0][0]:.2f} s, so the server really streams")
+        elif pieces:
+            extra.append("only one piece arrived: the server sent the whole reply at once")
+        joined_text = "".join(t for _, k, t in pieces if k == "text")
+        extra.append(f"callback text equals the returned text: {joined_text.strip() == resp.text}")
+        extra.append("usage and timing fields in the stream: " + (", ".join(reported_fields(resp)) or "none"))
+        if plain is not None:
+            extra.append("usage and timing fields without streaming: " + (", ".join(reported_fields(plain)) or "none"))
+            missing = sorted(set(reported_fields(plain)) - set(reported_fields(resp)))
+            extra.append("fields lost by streaming: " + (", ".join(missing) or "none"))
+            same = plain.text == resp.text and plain.thinking == resp.thinking
+            extra.append(
+                f"same seed, same text as 3b: {'IDENTICAL' if same else 'DIFFERENT'}"
+                + ("" if same else "  (sampling is not guaranteed to match between a stream and a whole reply)")
+            )
+            if not same:
+                extra.append(f"  3b:     {' '.join(plain.text.split())[:200] or '(empty)'}")
+                extra.append(f"  stream: {' '.join(resp.text.split())[:200] or '(empty)'}")
+        extra += reply_check(resp)
+    return show("4. same question as 3b, streamed (stream: true, same seed)", resp, err, extra)
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("config", type=Path)
@@ -209,6 +260,9 @@ def main(argv: list[str] | None = None) -> int:
     results["json_prompt"] = show("3b. same question, JSON asked for in the prompt only", resp, err, reply_check(resp))
     print()
 
+    results["stream"] = stream_comparison(resp, model, args.seed)
+    print()
+
     print("--- summary")
     print(f"text input:            {'works' if results['text'] else 'FAILED'}")
     if "image_understood" in results:
@@ -217,6 +271,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"image input:           {'accepted' if results['image'] else 'FAILED'}")
     print(f"json_schema request:   {'accepted' if results['schema'] else 'FAILED or rejected'}")
     print(f"JSON from prompt only: {'request worked' if results['json_prompt'] else 'FAILED'}")
+    print(f"streaming:             {'works' if results['stream'] else 'FAILED'}")
     return 0 if all(v for k, v in results.items() if k != "image_understood") else 1
 
 

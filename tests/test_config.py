@@ -197,6 +197,8 @@ def test_type_errors(tmp_path, text, key):
         ("[model]\nconnection_retries = 6\n", "model.connection_retries"),
         ("[model]\nconnection_retries = 1.5\n", "model.connection_retries"),
         ("[model]\nallow_remote_url = 'yes'\n", "model.allow_remote_url"),
+        ("[model]\nstream = 1\n", "model.stream"),
+        ("[model]\nstream = 'yes'\n", "model.stream"),
         ("[run]\nbase_seed = -1\n", "run.base_seed"),
         ("[prompt]\nupscale = 0\n", "prompt.upscale"),
         ("[prompt]\nhistory_length = 0\n", "prompt.history_length"),
@@ -470,3 +472,20 @@ def test_apply_overrides_to_the_new_presets():
     assert new.help.switches() == PRESETS["text_only"] and not new.help.screenshot and new.help.tile_grid
     # turning the screenshot off on baseline is fine: facts remain
     assert apply_overrides(base, {"help.screenshot": False}).help.overridden == ("screenshot",)
+
+
+def test_model_stream_defaults_off_loads_overrides_and_round_trips(tmp_path):
+    from harness.core.config import apply_overrides
+
+    assert ModelConfig().stream is False and parse_config({}).model.stream is False
+    assert parse_config({"model": {"stream": True}}).model.stream is True
+    assert load_config(CONFIGS / "example.toml").model.stream is False
+    on = apply_overrides(parse_config({}), {"model.stream": True})
+    assert on.model.stream is True
+    path = tmp_path / "c.toml"
+    write_config(on, path)
+    assert "stream = true" in path.read_text() and load_config(path) == on
+    off = apply_overrides(on, {"model.stream": False})
+    assert off.model.stream is False
+    with pytest.raises(ConfigError, match="model.stream"):
+        apply_overrides(on, {"model.stream": "yes"})

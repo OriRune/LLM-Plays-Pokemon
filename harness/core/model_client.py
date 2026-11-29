@@ -33,6 +33,22 @@ The API key is read from the environment variable named in the config. It is
 sent only in the ``Authorization`` header, and is removed from the raw
 response, error messages and bodies before they leave this module.
 
+Streaming (``model.stream = true``). The request asks for server-sent events
+(``stream: true`` plus ``stream_options.include_usage``). Each piece of the
+reply is passed to the optional ``on_delta(kind, text)`` callback as it arrives
+(``kind`` is ``"thinking"`` for ``reasoning_content`` pieces and ``"text"`` for
+``content`` pieces; an exception in the callback is swallowed, a watcher never
+breaks a call). The result is the same ``ModelResponse``, assembled the same
+way, with these differences: ``raw`` is the event stream as received;
+``latency_s`` runs to the end of the stream; ``first_token_s`` is set; and
+``prompt_tokens``, ``completion_tokens``, ``cached_tokens`` and
+``server_timings`` are ``None`` when the server leaves them out of the stream
+(some only send usage when asked, some never do). A stream that ends without a
+``finish_reason`` is an error, since a cut-off reply could not be told from a
+finished one. ``request_timeout_s`` is then the longest silence between two
+events. A failure before the first byte is retried like any other; a failure
+after it is not, because the callback has already seen part of a reply.
+
 Proxies named in the environment are ignored and redirects are not followed:
 a request goes to ``base_url`` and nowhere else.
 """
@@ -46,7 +62,7 @@ import time
 import urllib.error
 import urllib.request
 from dataclasses import dataclass, field
-from typing import Any, Mapping, Sequence
+from typing import Any, Callable, Mapping, Sequence
 
 from harness.core.config import ModelConfig
 
@@ -79,6 +95,25 @@ _REASONING_FIELDS = ("reasoning_content", "reasoning", "thinking")
 # --------------------------------------------------------------------------
 
 
+@dataclass
+class _Streamed:
+    """What one event stream added up to."""
+
+    content: list[str] = field(default_factory=list)
+    thinking: list[str] = field(default_factory=list)
+    finish: str | None = None
+    usage: dict[str, Any] = field(default_factory=dict)
+    timings: Any = None
+    served_by: Any = None
+    events: int = 0
+    done: bool = False
+    first_token_s: float | None = None
+    lines: list[str] = field(default_factory=list)
+    """Every ``data:`` payload, for ``raw``."""
+    stray: list[str] = field(default_factory=list)
+    """Lines that were not server-sent events, kept in case the server ignored ``stream``."""
+
+
 @dataclass(frozen=True)
 class ModelResponse:
     """What came back from one ``complete`` call."""
@@ -109,6 +144,8 @@ class ModelResponse:
     """Every request field except ``messages``, as sent."""
     model: str | None = None
     """The model name the server says answered, if it says."""
+    first_token_s: float | None = None
+    """Streaming only: seconds from sending to the first piece of the reply (thinking or text)."""
 
 
 class ModelError(Exception):
@@ -223,6 +260,15 @@ def _error_summary(body: str) -> str:
     return " ".join(body.split())[:300]
 
 
+def _first_reasoning(message: Mapping[str, Any], strip: bool = True) -> str:
+    """The thinking text in a message or delta: the first reasoning field that holds any."""
+    for name in _REASONING_FIELDS:
+        value = message.get(name)
+        if isinstance(value, str) and value.strip():
+            return value.strip() if strip else value
+    return ""
+
+
 def _int_or_none(value: Any) -> int | None:
     if isinstance(value, bool) or not isinstance(value, int) or value < 0:
         return None
@@ -237,10 +283,19 @@ def _int_or_none(value: Any) -> int | None:
 class ModelClient:
     """Chat-completions client for one model config. One request at a time."""
 
-    def __init__(self, config: ModelConfig, *, retry_delay_s: float = 1.0):
-        """``retry_delay_s`` is the pause between connection retries."""
+    def __init__(
+        self,
+        config: ModelConfig,
+        *,
+        retry_delay_s: float = 1.0,
+        on_delta: Callable[[str, str], None] | None = None,
+    ):
+        """``retry_delay_s`` is the pause between connection retries. ``on_delta(kind, text)``
+        is called for each piece of a streamed reply (see the module docstring); it can be
+        set or changed later as an attribute."""
         self.config = config
         self.retry_delay_s = retry_delay_s
+        self.on_delta = on_delta
         self._url = config.base_url.rstrip("/")
         self._key = ""
         if config.api_key_env:
@@ -287,8 +342,10 @@ class ModelClient:
             "temperature": cfg.temperature,
             "max_tokens": cfg.max_tokens if max_tokens is None else max_tokens,
             "seed": seed,
-            "stream": False,
+            "stream": cfg.stream,
         }
+        if cfg.stream:
+            body["stream_options"] = {"include_usage": True}
         body.update(self.thinking_options())
         if cfg.json_schema and schema is not None:
             body["response_format"] = {
@@ -312,8 +369,10 @@ class ModelClient:
         if not messages:
             raise ModelError("config", "no messages to send")
         body = self.build_request(messages, seed=seed, schema=schema, max_tokens=max_tokens)
-        raw, latency, attempts = self._exchange("POST", "/chat/completions", body)
         options = {k: v for k, v in body.items() if k != "messages"}
+        if body["stream"]:
+            return self._complete_stream(body, options)
+        raw, latency, attempts = self._exchange("POST", "/chat/completions", body)
         return self._parse(raw, latency, attempts, options)
 
     def list_models(self) -> list[str]:
@@ -334,10 +393,20 @@ class ModelClient:
         text = self._scrub(text)
         return text if len(text) <= _BODY_CAP else text[:_BODY_CAP] + f"... [{len(text) - _BODY_CAP} more characters]"
 
-    def _exchange(self, method: str, path: str, body: dict[str, Any] | None) -> tuple[str, float, int]:
-        """One logical request with bounded connection retries; returns ``(raw body, seconds, attempts)``."""
+    def _exchange(
+        self,
+        method: str,
+        path: str,
+        body: dict[str, Any] | None,
+        read: Callable[[Any, float], Any] | None = None,
+    ) -> tuple[Any, float, int]:
+        """One logical request with bounded connection retries; returns ``(result, seconds, attempts)``.
+
+        The result is the whole body as text, or what ``read(response, started)`` makes of the
+        open response (it must raise ``ModelError``, not ``OSError``, for a failure that is not
+        safe to retry)."""
         data = None if body is None else json.dumps(body, ensure_ascii=False).encode("utf-8")
-        headers = {"Accept": "application/json"}
+        headers = {"Accept": "text/event-stream" if read is not None else "application/json"}
         if data is not None:
             headers["Content-Type"] = "application/json"
         if self._key:
@@ -350,6 +419,9 @@ class ModelClient:
             started = time.perf_counter()
             try:
                 with opener.open(request, timeout=self.config.request_timeout_s) as resp:
+                    if read is not None:
+                        result = read(resp, started)
+                        return result, time.perf_counter() - started, attempts
                     raw = resp.read().decode("utf-8", errors="replace")
                 return self._scrub(raw), time.perf_counter() - started, attempts
             except urllib.error.HTTPError as exc:
@@ -369,6 +441,9 @@ class ModelClient:
                     "http", f"HTTP {exc.code} from the model server: {summary}",
                     status=exc.code, attempts=attempts, body=text,
                 ) from None
+            except ModelError as exc:  # from a stream reader: say which attempt it was
+                exc.attempts = attempts
+                raise
             except (OSError, http.client.HTTPException) as exc:
                 if _is_timeout(exc):
                     raise ModelError(
@@ -432,25 +507,47 @@ class ModelClient:
         elif not isinstance(content, str):
             raise bad(f"message.content has type {type(content).__name__}, expected a string")
 
-        field_thinking = ""
-        for name in _REASONING_FIELDS:
-            value = message.get(name)
-            if isinstance(value, str) and value.strip():
-                field_thinking = value.strip()
-                break
+        field_thinking = _first_reasoning(message)
+        finish = choice.get("finish_reason") if isinstance(choice, dict) else None
+        usage = data.get("usage") if isinstance(data.get("usage"), dict) else {}
+        timings = data.get("timings")
+        return self._assemble(
+            content=content,
+            field_thinking=field_thinking,
+            finish=finish,
+            usage=usage,
+            timings=timings,
+            served_by=data.get("model"),
+            latency=latency,
+            attempts=attempts,
+            raw=raw,
+            options=options,
+        )
+
+    @staticmethod
+    def _assemble(
+        *,
+        content: str,
+        field_thinking: str,
+        finish: Any,
+        usage: Mapping[str, Any],
+        timings: Any,
+        served_by: Any,
+        latency: float,
+        attempts: int,
+        raw: str,
+        options: dict[str, Any],
+        first_token_s: float | None = None,
+    ) -> ModelResponse:
+        """The one place a ``ModelResponse`` is made, for a whole body and for a stream alike."""
         text, inline = split_thinking(content)
         thinking = "\n".join(p for p in (field_thinking, inline) if p)
         source = {(False, False): "none", (True, False): "field", (False, True): "inline", (True, True): "field+inline"}[
             (bool(field_thinking), bool(inline))
         ]
-
-        finish = choice.get("finish_reason") if isinstance(choice, dict) else None
         finish = finish if isinstance(finish, str) else None
-        usage = data.get("usage") if isinstance(data.get("usage"), dict) else {}
         details = usage.get("prompt_tokens_details")
         cached = _int_or_none(details.get("cached_tokens")) if isinstance(details, dict) else None
-        timings = data.get("timings")
-        served_by = data.get("model")
         return ModelResponse(
             text=text,
             thinking=thinking,
@@ -466,4 +563,145 @@ class ModelClient:
             raw=raw,
             request_options=options,
             model=served_by if isinstance(served_by, str) else None,
+            first_token_s=first_token_s,
         )
+
+    # -- streaming ---------------------------------------------------------
+
+    def _emit(self, kind: str, text: str) -> None:
+        callback = self.on_delta
+        if callback is None or not text:
+            return
+        try:
+            callback(kind, text)
+        except Exception:  # a watcher must never break a call
+            pass
+
+    def _complete_stream(self, body: dict[str, Any], options: dict[str, Any]) -> ModelResponse:
+        streamed, latency, attempts = self._exchange("POST", "/chat/completions", body, read=self._read_stream)
+        if streamed.events == 0 and streamed.stray:
+            # The server answered with one ordinary body and ignored ``stream``: use it, and show it
+            # to the watcher in one piece.
+            raw = self._scrub("\n".join(streamed.stray))
+            response = self._parse(raw, latency, attempts, options)
+            self._emit("thinking", response.thinking)
+            self._emit("text", response.text)
+            return response
+        if streamed.events == 0:
+            raise ModelError("malformed", "the server sent an empty stream", attempts=attempts)
+        if streamed.finish is None:
+            raise ModelError(
+                "malformed" if streamed.done else "connection",
+                "the stream ended without a finish_reason, so the reply cannot be told from a cut-off one"
+                if streamed.done
+                else "the stream ended before the reply was complete (no finish_reason, no [DONE])",
+                attempts=attempts,
+                body=self._clip("\n".join(streamed.lines)),
+            )
+        content = "".join(streamed.content)
+        field_thinking = "".join(streamed.thinking).strip()
+        if field_thinking and field_thinking == content.strip():
+            # Strata sends the text of a turn that never closed its think block as reasoning and as
+            # content alike, and drops the duplicate from a whole body; do the same here.
+            field_thinking = ""
+        return self._assemble(
+            content=content,
+            field_thinking=field_thinking,
+            finish=streamed.finish,
+            usage=streamed.usage,
+            timings=streamed.timings,
+            served_by=streamed.served_by,
+            latency=latency,
+            attempts=attempts,
+            raw="\n".join(f"data: {line}" for line in streamed.lines),
+            options=options,
+            first_token_s=streamed.first_token_s,
+        )
+
+    def _read_stream(self, resp: Any, started: float) -> _Streamed:
+        """Read server-sent events from an open response until ``[DONE]`` or the end."""
+        st = _Streamed()
+        pending: list[str] = []
+
+        def dispatch() -> bool:
+            """Handle one event; True once the stream is over."""
+            data = "\n".join(pending)
+            pending.clear()
+            if not data.strip():
+                return False
+            data = self._scrub(data)
+            if data.strip() == "[DONE]":
+                st.done = True
+                return True
+            st.lines.append(data)
+            try:
+                event = json.loads(data)
+            except ValueError as exc:
+                raise ModelError(
+                    "malformed", f"a stream event is not JSON ({exc})", body=self._clip(data)
+                ) from None
+            if not isinstance(event, dict):
+                raise ModelError("malformed", "a stream event is not a JSON object", body=self._clip(data))
+            if "error" in event and not event.get("choices"):
+                raise ModelError(
+                    "malformed",
+                    f"the server sent an error in the middle of the stream: {_error_summary(data)}",
+                    body=self._clip(data),
+                )
+            st.events += 1
+            if isinstance(event.get("usage"), dict) and event["usage"]:
+                st.usage = event["usage"]
+            if isinstance(event.get("timings"), dict):
+                st.timings = event["timings"]
+            if st.served_by is None and isinstance(event.get("model"), str):
+                st.served_by = event["model"]
+            choices = event.get("choices")
+            choice = choices[0] if isinstance(choices, list) and choices else None
+            if not isinstance(choice, dict):
+                return False
+            delta = choice.get("delta")
+            if isinstance(delta, dict):
+                thinking = _first_reasoning(delta, strip=False)
+                piece = delta.get("content")
+                for kind, text, store in (("thinking", thinking, st.thinking),
+                                          ("text", piece if isinstance(piece, str) else "", st.content)):
+                    if text:
+                        if st.first_token_s is None:
+                            st.first_token_s = time.perf_counter() - started
+                        store.append(text)
+                        self._emit(kind, text)
+            finish = choice.get("finish_reason")
+            if isinstance(finish, str) and finish:
+                st.finish = finish
+            return False
+
+        try:
+            while True:
+                raw_line = resp.readline()
+                if not raw_line:
+                    break  # the server closed the stream
+                line = raw_line.decode("utf-8", errors="replace").rstrip("\r\n")
+                if line == "":
+                    if dispatch():
+                        break
+                elif line.startswith(":"):
+                    continue  # an SSE comment (keep-alive)
+                elif line.startswith("data:"):
+                    value = line[5:]
+                    pending.append(value[1:] if value.startswith(" ") else value)
+                elif line.startswith(("event:", "id:", "retry:")):
+                    continue
+                else:
+                    st.stray.append(line)
+            if pending and not st.done:
+                dispatch()  # a last event with no blank line after it
+        except (OSError, http.client.HTTPException) as exc:
+            if _is_timeout(exc):
+                raise ModelError(
+                    "timeout",
+                    f"the stream went silent for model.request_timeout_s = {self.config.request_timeout_s:g} s",
+                ) from None
+            raise ModelError(
+                "connection", f"the connection dropped in the middle of the stream: {self._scrub(self._describe(exc))}"
+            ) from None
+        return st
