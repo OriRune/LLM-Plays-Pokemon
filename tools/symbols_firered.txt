@@ -319,3 +319,12 @@ gSelectedObjectEvent            # scrcmd.c: u8, index into gObjectEvents of that
 
 # --- WP2.10: operator commands (harness/gen3/cheats.py) ---
 gQuestLogState                  # quest_log.c: u8; QL_STATE_PLAYBACK 2 / _LAST 3 while "Previously on your quest" replays (the save block then holds the replay's copy)
+
+# --- WP2.14: battle and menu results (harness/gen3/mode.py) ---
+gText_WontHaveEffect            # strings.c: "It won't have any effect.{PAUSE_UNTIL_PRESS}", printed from ROM by DisplayPartyMenuMessage
+gText_CantBeUsedOnPkmn          # strings.c: printed from ROM by DisplayPartyMenuMessage
+gText_CantUseUntilNewBadge      # strings.c: printed from ROM by DisplayPartyMenuMessage
+Task_PrintAndWaitForText        # party_menu.c: a party menu message prints, then waits (keepOpen)
+Task_RunTrainerSeeFuncList      # trainer_see.c: a trainer who saw the player shows "!" and walks over
+Task_RevealTrainer_RunTrainerSeeFuncList  # trainer_see.c: the same for a hidden trainer revealing itself
+Task_EvolutionScene             # evolution_scene.c: the evolution scene's state machine (CB2_EvolutionSceneUpdate)

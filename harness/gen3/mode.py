@@ -81,7 +81,7 @@ DETAILS = frozenset({
     "transition", "battle_transition", "battle_action_menu", "battle_move_menu",
     "battle_move_switch", "battle_target_menu", "battle_yes_no", "battle_level_up", "battle_message",
     "battle_busy", "battle_party_menu", "battle_bag", "unknown",
-    "forget_move", "naming_screen", "shop_list", "quantity", "pokedex",
+    "forget_move", "naming_screen", "shop_list", "quantity", "pokedex", "trainer_approach", "evolution",
 })
 
 
@@ -269,15 +269,18 @@ CURSOR_OPTION_SIZE = 8
 # struct BagStruct gBagMenuState (include/item_menu.h)
 BAG_STATE_LOCATION = 0x04       # u8 location (ITEMMENULOCATION_*, include/constants/item_menu.h)
 BAG_LOCATION_FIELD = 0          # ITEMMENULOCATION_FIELD
+BAG_LOCATIONS_NO_SWITCH = (3, 6)    # ITEMMENULOCATION_ITEMPC, ITEMMENULOCATION_OLD_MAN: no pocket switching
 BAG_STATE_POCKET = 0x06         # u16 pocket: 0 ITEMS, 1 KEY ITEMS, 2 POKé BALLS
 BAG_POCKET_NAMES = ("ITEMS", "KEY ITEMS", "POKé BALLS")   # sPocketNames (src/strings.c)
 BAG_POCKET_KEY_ITEMS = 1        # POCKET_KEY_ITEMS - 1
 BAG_POCKET_COUNT = 3            # the bag screen's pockets (the TM Case and Berry Pouch are their own screens)
 BAG_TASK_COUNT = 8              # bag task data[8]: the quantity being tossed or sold (src/item_menu.c)
+BAG_TASK_MAX = 2                # bag task data[2]: the most that can be tossed or sold (the quantity owned)
 # struct BagMenuAlloc (src/item_menu.c)
 BAG_ITEM_ORIGINAL_LOCATION = 0x04   # u8 itemOriginalLocation: the slot being moved (SELECT), 0xFF otherwise
 # struct ShopData sShopData (src/shop.c)
 SHOP_ITEM_PRICE = 0x08          # u32 itemPrice: price of the quantity chosen
+SHOP_MAX_QUANTITY = 0x14        # u16 maxQuantity: what the money buys, at most 99 (Task_BuyHowManyDialogueInit)
 SHOP_ITEM_COUNT = 1             # shop task: tItemCount = data[1]
 SHOP_ITEM_ID = 5                # shop task: tItemId = data[5]
 # struct Item gItems[] (include/item.h), 44 bytes
@@ -350,10 +353,20 @@ SAFARI_ACTIONS = ("BALL", "BAIT", "ROCK", "RUN")     # gText_SafariZoneMenu (bat
 # Both are drawn as two rows of two ({CLEAR_TO 56} between the columns): cursor 0 1 / 2 3. The move
 # menu has the same shape (MoveSelectionCreateCursorAt: bit 0 the column, bit 1 the row).
 # struct BattleMove gBattleMoves[] (include/pokemon.h; 12 bytes in the ROM): u8 effect, power, type
+# gBattleTypeFlags (include/constants/battle.h)
+BATTLE_TYPE_OLD_MAN_TUTORIAL = 1 << 9
+BATTLE_TYPE_POKEDUDE = 1 << 16
+DEMONSTRATION_TYPES = BATTLE_TYPE_OLD_MAN_TUTORIAL | BATTLE_TYPE_POKEDUDE
+# struct BattlePokemon gBattleMons[4] (include/battle.h): u16 moves[4] at +0x0C
+BATTLE_MON_SIZE = 0x58
+BATTLE_MON_MOVES = 0x0C
 BATTLE_MOVE_SIZE = 12
 BATTLE_MOVE_TYPE = 0x02
 BATTLE_MOVE_COUNT = 355
 TYPE_NAME_SIZE = 7              # gTypeNames[NUMBER_OF_MON_TYPES][TYPE_NAME_LENGTH + 1]
+
+# Constant messages the party menu prints from ROM (src/party_menu.c, DisplayPartyMenuMessage).
+ROM_MESSAGES = ("gText_WontHaveEffect", "gText_CantBeUsedOnPkmn", "gText_CantUseUntilNewBadge")
 
 # Map-to-map and field-return callbacks: the screen is changing, nothing takes input.
 _TRANSITION_CB2 = (
@@ -420,6 +433,8 @@ _DEBUG_NAMES = (
         "Task_NamingScreen", "Task_HandleInput", "Task_UpdateButtonFlash", "Task_DexScreen_RegisterMonToPokedex",
         "Task_WaitAB_RedrawAndReturnToBag", "Task_PokedexScreen", "Task_DexScreen_NumericalOrder",
         "Task_DexScreen_CharacteristicOrder", "Task_DexScreen_CategorySubmenu", "Task_DexScreen_ShowMonPage",
+        "Task_RunTrainerSeeFuncList", "Task_RevealTrainer_RunTrainerSeeFuncList", "Task_PrintAndWaitForText",
+        "Task_EvolutionScene",
     ) + _BAG_BUSY_TASKS)
 
 
@@ -499,6 +514,11 @@ class _Addr:
         self.battle_resources_ptr = sym("gBattleResources")
         self.battle_struct_ptr = sym("gBattleStruct")
         self.battle_moves = sym("gBattleMoves")
+        self.battle_mons = sym("gBattleMons")
+        # Messages printed straight from ROM (not through gStringVar4): a printer's currentChar
+        # inside one of them gives the text (DisplayPartyMenuMessage with a constant string).
+        self.rom_messages = [(sym(name), profile.symbol_size(name) or 0) for name in ROM_MESSAGES]
+        self.battle_type_flags = sym("gBattleTypeFlags")
         self.type_names = sym("gTypeNames")
         self.fn ={name: sym(name) | 1 for name in _DEBUG_NAMES}
         self.fn_names = {addr: name for name, addr in self.fn.items()}
@@ -672,7 +692,7 @@ def _printer_text(sig: _Signals, current: int, *, finished: bool, waiting: bool)
     ``current`` is the printer's currentChar. A finished printer has stepped past the
     string's terminator.
     """
-    for base, size in (sig.a.string_var4, sig.a.battle_string):
+    for base, size in (sig.a.string_var4, sig.a.battle_string, *sig.a.rom_messages):
         if base <= current <= base + size:
             end = current - base - (1 if finished else 0)
             if end <= 0:
@@ -1037,6 +1057,22 @@ def _move_menu_text(sig: _Signals, battler: int, switching: bool = False) -> str
     return text
 
 
+def _fight_cursor_line(sig: _Signals, battler: int) -> str | None:
+    """Where FIGHT will open the move list: the move list's cursor is kept per battler in
+    gMoveSelectionCursor, which the game sets to 0 only when a battle starts (SetUpBattleVars)
+    and when a Pokémon is sent in (SwitchInClearSetData, FaintClearSetData, HandleAction_Switch),
+    so FIGHT opens the list on the move the cursor was left on last in this battle. The move
+    comes from gBattleMons[battler].moves, which the move list is filled from."""
+    cursor = sig.bridge.read8(sig.a.move_cursor + battler)
+    if not 0 <= cursor < 4:
+        return None
+    moves = struct.unpack("<4H", sig.bridge.read_range(sig.a.battle_mons + BATTLE_MON_SIZE * battler + BATTLE_MON_MOVES, 8))
+    if not moves[cursor]:
+        return None
+    return "FIGHT opens the move list with the cursor on %s" % sig.profile.move_rom_names.get(
+        moves[cursor], "?%d" % moves[cursor])
+
+
 def _move_type_name(sig: _Signals, move: int) -> str | None:
     """The type name the move menu shows: gTypeNames[gBattleMoves[move].type] (the ROM's
     short forms, such as FIGHT or ELECTR)."""
@@ -1126,8 +1162,22 @@ def _text_wait(sig: _Signals, mode: str, detail: str, why_prefix: str) -> ModeSt
     return None
 
 
+def _evolution(sig: _Signals) -> ModeState:
+    """The evolution scene (CB2_EvolutionSceneUpdate, Task_EvolutionScene in src/evolution_scene.c),
+    after a battle or anywhere else. Its messages ("What? X is evolving!", "Congratulations! Your
+    X evolved into Y!", a move learned) are printed by printer 0 into gStringVar4 or
+    gDisplayedStringBattle and wait for A or B; between them the animation runs and takes no input
+    but B, which stops the evolution. The scene is not a battle (``other``): the battle has ended."""
+    found = _text_wait(sig, OTHER, "evolution", "evolution scene text")
+    if found is not None:
+        return found
+    return _state(OTHER, "evolution", False, None, None, sig, "evolution scene running")
+
+
 def _battle(sig: _Signals) -> ModeState:
     a = sig.a
+    if sig.is_(sig.cb2, "CB2_EvolutionSceneUpdate"):
+        return _evolution(sig)
     if sig.is_(sig.cb2, "CB2_UpdatePartyMenu"):
         return _party_menu(sig, BATTLE, "battle_party_menu")
     if sig.is_(sig.cb2, "CB2_BagMenuRun"):
@@ -1160,8 +1210,10 @@ def _battle(sig: _Signals) -> ModeState:
     for battler, func in _player_battlers(sig):
         if sig.is_(func, *_ACTION_MENU_FUNCS):
             cursor = sig.bridge.read8(a.action_cursor + battler)
-            labels = SAFARI_ACTIONS if sig.is_(func, "HandleInputChooseAction_Safari") else BATTLE_ACTIONS
-            text = _join(_battle_prompt(sig), _two_by_two(labels, cursor))
+            safari = sig.is_(func, "HandleInputChooseAction_Safari")
+            labels = SAFARI_ACTIONS if safari else BATTLE_ACTIONS
+            text = _join(_battle_prompt(sig), _two_by_two(labels, cursor),
+                         None if safari else _fight_cursor_line(sig, battler))
             return _state(BATTLE, "battle_action_menu", True, MENU, text, sig,
                           f"battler {battler} controller is {a.name(func)}")
         if sig.is_(func, *_MOVE_MENU_FUNCS):
@@ -1180,6 +1232,11 @@ def _battle(sig: _Signals) -> ModeState:
 def _party_menu(sig: _Signals, mode: str, detail: str) -> ModeState:
     found = _text_wait(sig, mode, detail, "party menu text")
     if found is not None:
+        # A message in the party menu's box (an item used, "It won't have any effect."): a dialog,
+        # in or out of battle, so that it reads and pages like any other box.
+        if found.text is not None:
+            return _state(mode, "dialog", found.idle, found.waiting_for, found.text, sig, found.debug["why"],
+                          printing=found.text_printing)
         return found
     if sig.fade:
         return _state(mode, detail, False, None, None, sig, "party menu: palette fade running")
@@ -1273,6 +1330,10 @@ def _bag_text(sig: _Signals, moving: bool = False) -> str | None:
     name = _string_at(sig, sig.bridge.read32(sig.a.pocket_names + 4 * pocket)) or "?"
     # The arrows beside the pocket's name point to the pockets on either side.
     head = "Bag pocket: %s%s%s" % ("< " if pocket > 0 else "", name, " >" if pocket < BAG_POCKET_COUNT - 1 else "")
+    # ProcessPocketSwitchInput: LEFT and RIGHT switch to the pocket on that side (no wrap), except
+    # in the item PC's and the old man's bag (pocketSwitchMode set from the location).
+    if sig.bridge.read8(sig.a.bag_state + BAG_STATE_LOCATION) not in BAG_LOCATIONS_NO_SWITCH:
+        head += "\nLEFT and RIGHT change the pocket."
     if moving:
         ptr = sig.bridge.read32(sig.a.bag_display_ptr)
         origin = sig.bridge.read8(ptr + BAG_ITEM_ORIGINAL_LOCATION) if ptr >> 24 == 0x02 else 0xFF
@@ -1289,11 +1350,20 @@ def _bag_quantity_text(sig: _Signals, task: str) -> str | None:
     item = sig.bridge.read16(sig.a.item_id_var)
     name = sig.profile.item_rom_names.get(item, "?")
     count = data[BAG_TASK_COUNT]
+    controls = _quantity_controls(data[BAG_TASK_MAX])
     if task == "Task_SelectQuantityToSell":
         message = _string_at(sig, sig.a.text_how_many_sell, mapping={"STR_VAR_1": name})
-        return _join(message, "Quantity: x%02d, %s" % (count, _money(_item_price(sig, item) // 2 * count)))
+        return _join(message, "Quantity: x%02d, %s" % (count, _money(_item_price(sig, item) // 2 * count)), controls)
     message = _string_at(sig, sig.a.text_toss_how_many, mapping={"STR_VAR_1": name})
-    return _join(message, "Quantity: x%03d" % count)
+    return _join(message, "Quantity: x%03d" % count, controls)
+
+
+def _quantity_controls(most: int) -> str:
+    """What the buttons do in a quantity box (AdjustQuantityAccordingToDPadInput, src/menu_helpers.c:
+    UP adds 1 and goes from the most round to 1, DOWN takes 1 and goes from 1 round to the most,
+    RIGHT adds 10 up to the most, LEFT takes 10 down to 1), with the range the box allows."""
+    return ("UP and DOWN change the amount by 1, RIGHT and LEFT by 10 (from 1 to %d). "
+            "A chooses it, B cancels." % most)
 
 
 def _bag_submenu_text(sig: _Signals) -> str | None:
@@ -1382,8 +1452,10 @@ def _buy_menu(sig: _Signals) -> ModeState:
         name = sig.profile.item_rom_names.get(item, "?")
         message = _string_at(sig, a.text_certainly_how_many, mapping={"STR_VAR_1": name})
         price = b.read32(a.shop_data + SHOP_ITEM_PRICE)
+        most = b.read16(a.shop_data + SHOP_MAX_QUANTITY)
         return _state(OTHER, "quantity", True, MENU,
-                      _join(message, "Quantity: x%02d, %s" % (shop[SHOP_ITEM_COUNT], _money(price))), sig,
+                      _join(message, "Quantity: x%02d, %s" % (shop[SHOP_ITEM_COUNT], _money(price)),
+                            _quantity_controls(most)), sig,
                       "Task_BuyHowManyDialogueHandleInput")
     if sig.has_task("Task_CallYesOrNoCallback"):
         ready = not sig.printers and _yes_no_open(sig)
@@ -1602,6 +1674,11 @@ def _field(sig: _Signals) -> ModeState:
         message, _ = _field_message(sig)
         return _state(OTHER, "dialog", False, None, message, sig, "script at waitmessage after printing")
 
+    approach = sig.any_task("Task_RunTrainerSeeFuncList", "Task_RevealTrainer_RunTrainerSeeFuncList")
+    if approach:
+        # A trainer saw the player (CheckForTrainersWantingBattle): the "!" over the trainer, then
+        # the walk over (src/trainer_see.c); the trainer's speech follows. Nothing takes input.
+        return _state(OTHER, "trainer_approach", False, None, None, sig, "%s running" % approach)
     warp = [name for name in _WARP_TASKS if sig.has_task(name)]
     if warp:
         return _state(OTHER, "transition", False, None, None, sig, "warp task %s" % warp[0])
@@ -1625,10 +1702,20 @@ def read_mode(bridge, profile) -> ModeState:
     ``>`` where the screen shows arrows to the pockets beside it; the entries shown, with
     quantities where the screen shows them: not in KEY ITEMS; the submenu, quantities and the messages of tossing and selling),
     the Mart (BUY/SELL box, the list with prices, the quantity and price, the price question,
-    the thank-you), the naming screen (title, name so far, the key or button under the
+    the thank-you), a line saying what the buttons do in any quantity box, with its range
+    ("UP and DOWN change the amount by 1, RIGHT and LEFT by 10 (from 1 to 7). A chooses it, B
+    cancels."), the bag's line "LEFT and RIGHT change the pocket." (not in the item PC's or the
+    old man's bag), the line under the battle action menu saying where FIGHT opens the move list
+    ("FIGHT opens the move list with the cursor on GROWL": ``_fight_cursor_line``), messages the
+    party menu prints from ROM ("It won't have any effect.", detail ``dialog``, also in battle),
+    the evolution scene's messages (detail ``evolution``), the naming screen (title, name so far, the key or button under the
     cursor) and the Pokédex (its lists, the species on a page). It is None for the trainer
     card, a Pokédex habitat page, the target choice, screens reported as ``unknown``, and on
-    lag frames unless a printer is drawing. Lists that scroll say ``(more above)`` /
+    lag frames unless a printer is drawing, and for a trainer walking over after seeing the
+    player (detail ``trainer_approach``: ``Task_RunTrainerSeeFuncList``, not idle, so a settle
+    waits for the trainer's speech instead of ending by the quiet rule).
+    A battle reading's ``debug['battle_type']`` is ``gBattleTypeFlags`` (``is_demonstration``,
+    ``is_old_man_battle``). Lists that scroll say ``(more above)`` /
     ``(more below)``.
     Menus put ``> `` before the entry under the cursor and two spaces before the others.
     Menus whose entries the screen lays out in a grid are shown that way (``grid``): one line
@@ -1637,6 +1724,26 @@ def read_mode(bridge, profile) -> ModeState:
     CANCEL in a column on the right) and the naming screen's keyboard with its buttons.
     """
     a = _addresses(profile)
+    ms = _read_mode(bridge, profile, a)
+    if ms.mode == BATTLE:
+        # gBattleTypeFlags is set when a battle is set up and left as it was after it ends, so it
+        # describes the battle only while the mode is battle.
+        ms.debug["battle_type"] = bridge.read32(a.battle_type_flags)
+    return ms
+
+
+def is_demonstration(ms: ModeState) -> bool:
+    """A battle the game plays by itself while the player watches: the old man's catching
+    demonstration in Viridian City (BATTLE_TYPE_OLD_MAN_TUTORIAL) or a Pokédude battle
+    (BATTLE_TYPE_POKEDUDE, the Teachy TV). Only a battle reading carries the flags."""
+    return bool(ms.debug.get("battle_type", 0) & DEMONSTRATION_TYPES)
+
+
+def is_old_man_battle(ms: ModeState) -> bool:
+    return bool(ms.debug.get("battle_type", 0) & BATTLE_TYPE_OLD_MAN_TUTORIAL)
+
+
+def _read_mode(bridge, profile, a: _Addr) -> ModeState:
     sig = _Signals(bridge, profile, a)
     if sig.in_battle or sig.is_(sig.cb2, *_BATTLE_CB2):
         return _battle(sig)
@@ -1672,6 +1779,8 @@ def read_mode(bridge, profile) -> ModeState:
         return _naming_screen(sig)
     if sig.is_(sig.cb2, "CB2_PokedexScreen"):
         return _pokedex(sig)
+    if sig.is_(sig.cb2, "CB2_EvolutionSceneUpdate"):
+        return _evolution(sig)
     if sig.is_(sig.cb2, *_TRANSITION_CB2):
         return _state(OTHER, "transition", False, None, None, sig, "map or screen loading")
     # A screen this module does not know (the PC, the town map, ...). A

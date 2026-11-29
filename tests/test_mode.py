@@ -51,7 +51,7 @@ UP, DOWN, LEFT, RIGHT = Button.UP, Button.DOWN, Button.LEFT, Button.RIGHT
 # Expected output for every state in states/firered:
 # (mode, detail, idle, waiting_for, text, text_printing). Checked against each screenshot.
 # The action and move menus are two rows of two on screen, and the text keeps that layout.
-CHOOSE_ACTION = "What will CHARMANDER do?\n> FIGHT      BAG\n  POKéMON    RUN"
+CHOOSE_ACTION = "What will CHARMANDER do?\n> FIGHT      BAG\n  POKéMON    RUN\nFIGHT opens the move list with the cursor on SCRATCH"
 STATE_EXPECT = {
     "s1_bedroom": ("overworld", "free", True, "movement", None, False),
     "s2_pallet_outdoors": ("overworld", "free", True, "movement", None, False),
@@ -73,7 +73,7 @@ STATE_EXPECT = {
                       "  POKéMON\n  BAG\n  RED\n> SAVE\n  OPTION\n  EXIT", False),
     "fx_party_menu": ("other", "party_menu", True, "menu",
                       "> CHARMANDER Lv7 HP 9/24\n                            CANCEL", False),
-    "fx_bag_menu": ("other", "bag", True, "menu", "Bag pocket: ITEMS >\n> CANCEL", False),
+    "fx_bag_menu": ("other", "bag", True, "menu", "Bag pocket: ITEMS >\nLEFT and RIGHT change the pocket.\n> CANCEL", False),
     "fx_rival_battle_menu": ("battle", "battle_action_menu", True, "menu", CHOOSE_ACTION, False),
     "fx_wild_battle_menu": ("battle", "battle_action_menu", True, "menu", CHOOSE_ACTION, False),
     "fx_battle_move_menu": ("battle", "battle_move_menu", True, "menu",
@@ -715,10 +715,12 @@ WP24B_STOPS = {
     "mart": [
         ("multichoice", "menu", "Hi, there!\nMay I help you?\n> BUY\n  SELL\n  SEE YA!"),
         ("shop_list", "menu", "  POKé BALL ¥200\n> POTION ¥300\n  ANTIDOTE ¥100\n  PARLYZ HEAL ¥200\n  CANCEL"),
-        ("quantity", "menu", "POTION? Certainly.\nHow many would you like?\nQuantity: x02, ¥600"),
+        ("quantity", "menu", "POTION? Certainly.\nHow many would you like?\nQuantity: x02, ¥600"
+         "\nUP and DOWN change the amount by 1, RIGHT and LEFT by 10 (from 1 to 10). A chooses it, B cancels."),
         ("yes_no", "menu", "POTION, and you want 2.\nThat will be ¥600. Okay?\n> YES\n  NO"),
         ("dialog", "advance_text", "Here you are!\nThank you!"),
-        ("quantity", "menu", "POTION?\nHow many would you like to sell?\nQuantity: x02, ¥300"),
+        ("quantity", "menu", "POTION?\nHow many would you like to sell?\nQuantity: x02, ¥300"
+         "\nUP and DOWN change the amount by 1, RIGHT and LEFT by 10 (from 1 to 3). A chooses it, B cancels."),
         ("yes_no", "menu", "I can pay ¥300.\nWould that be okay?\n> YES\n  NO"),
         ("dialog", "advance_text", "Turned over the POTION(S)\nworth ¥300."),
     ],
@@ -742,12 +744,12 @@ WP24B_STOPS = {
         ("multichoice", "menu", "Would you like me to heal your\nPOKéMON back to perfect health?\n  YES\n> NO"),
     ],
     "field_bag": [
-        ("bag", "menu", "Bag pocket: ITEMS >\nMoving POTION: choose where to put it\n  POTION x1\n> CANCEL"),
+        ("bag", "menu", "Bag pocket: ITEMS >\nLEFT and RIGHT change the pocket.\nMoving POTION: choose where to put it\n  POTION x1\n> CANCEL"),
         ("bag_submenu", "menu", "POTION is selected.\n  USE\n  GIVE\n> TOSS\n  CANCEL"),
         ("yes_no", "menu", "Throw away 1 of\nthis item?\n> YES\n  NO"),
         ("dialog", "advance_text", "Threw away 1\nPOTION(s)."),
-        ("bag", "menu", "Bag pocket: < KEY ITEMS >\n> CANCEL"),
-        ("bag", "menu", "Bag pocket: < POKé BALLS\n> POKé BALL x5\n  CANCEL"),
+        ("bag", "menu", "Bag pocket: < KEY ITEMS >\nLEFT and RIGHT change the pocket.\n> CANCEL"),
+        ("bag", "menu", "Bag pocket: < POKé BALLS\nLEFT and RIGHT change the pocket.\n> POKé BALL x5\n  CANCEL"),
     ],
     "catch_and_name": [
         ("party_submenu", "menu", "CHARMANDER Lv8 HP 26/26\n> SUMMARY\n  CANCEL"),
@@ -760,7 +762,7 @@ WP24B_STOPS = {
                                   "  G    H    I    J    K    L    space    ,        BACK button\n"
                                   "  M    N    O    P    Q    R    S        space  > OK button\n"
                                   "  T    U    V    W    X    Y    Z        space"),
-        ("battle_bag", "menu", "Bag pocket: < KEY ITEMS >\n> CANCEL"),
+        ("battle_bag", "menu", "Bag pocket: < KEY ITEMS >\nLEFT and RIGHT change the pocket.\n> CANCEL"),
         ("battle_move_menu", "menu", "> SCRATCH    GROWL\n  EMBER      -\nPP 35/35\nTYPE/NORMAL"),
     ],
     "faint_and_whiteout": [
@@ -795,10 +797,10 @@ def test_wp24b_screen_texts(bridge, name):
 # moves with the PP and TYPE box; "Switch which?" while reordering).
 GRID_STEPS = {
     "fx_wild_battle_menu": [
-        ((), "What will CHARMANDER do?\n> FIGHT      BAG\n  POKéMON    RUN"),
-        ((RIGHT,), "What will CHARMANDER do?\n  FIGHT    > BAG\n  POKéMON    RUN"),
-        ((DOWN,), "What will CHARMANDER do?\n  FIGHT      BAG\n  POKéMON  > RUN"),
-        ((LEFT,), "What will CHARMANDER do?\n  FIGHT      BAG\n> POKéMON    RUN"),
+        ((), "What will CHARMANDER do?\n> FIGHT      BAG\n  POKéMON    RUN\nFIGHT opens the move list with the cursor on SCRATCH"),
+        ((RIGHT,), "What will CHARMANDER do?\n  FIGHT    > BAG\n  POKéMON    RUN\nFIGHT opens the move list with the cursor on SCRATCH"),
+        ((DOWN,), "What will CHARMANDER do?\n  FIGHT      BAG\n  POKéMON  > RUN\nFIGHT opens the move list with the cursor on SCRATCH"),
+        ((LEFT,), "What will CHARMANDER do?\n  FIGHT      BAG\n> POKéMON    RUN\nFIGHT opens the move list with the cursor on SCRATCH"),
         ((UP, A), "> SCRATCH    GROWL\n  -          -\nPP 35/35\nTYPE/NORMAL"),
         ((RIGHT,), "  SCRATCH  > GROWL\n  -          -\nPP 40/40\nTYPE/NORMAL"),
         ((DOWN,), "  SCRATCH  > GROWL\n  -          -\nPP 40/40\nTYPE/NORMAL"),   # no move below: no change

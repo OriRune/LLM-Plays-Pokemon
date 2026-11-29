@@ -90,8 +90,9 @@ reply was shown in between. Rows are checked in order; the first that matches de
 11  MENU -> MENU, same detail                   continue        Cursor movement, option values, summary
                                                                 pages, letters typed on the naming
                                                                 screen, a quantity changed.
-12  MENU -> other MENU by B                     continue        Backing out is predictable and B never
-                                                                confirms.
+12  MENU -> other MENU by B; also the bag's     continue        Backing out is predictable and B never
+    item submenu -> the bag by B                                confirms (the item submenu's B is its
+                                                                CANCEL).
 13  battle action menu -> move menu (FIGHT)     continue        Choosing FIGHT then a move is one choice.
 14  MENU -> other MENU otherwise                dialog_changed  A submenu or new list opened; its cursor
                                                                 and entries are not known in advance
@@ -115,8 +116,15 @@ Seen text
 
 Every frame of a press and its settle is sampled. Message-box text (not menu listings) is
 collected as completed boxes: a box is complete when a new box starts that does not extend
-it. The box on screen before the act and the one on screen after it are left out (the
-model sees those in its observations). Distinct, in order, the last ``MAX_SEEN_TEXTS``
+it. A box that scrolls up a line (0xFA: its top line goes out of sight and the text goes on
+below) is the same box, kept whole with the lines that went out of sight (up to
+``MAX_SEEN_CHARS``; beyond that a new entry starts), so it is listed once (WP2.14: the nurse's
+"Thank you for waiting. / We've restored your POKéMON to / full health." was two entries). The
+box on screen before the act and the one on screen after it are left out (the model sees those
+in its observations): of a box that was on screen before and scrolled on, only the lines from
+the last one already on screen; of a box still on screen at the end, only the lines that
+scrolled out of sight. A message above a menu's entries at the end (the Mart's quantity box)
+counts as on screen. Distinct, in order, the last ``MAX_SEEN_TEXTS``
 (``AUTO_MAX_SEEN_TEXTS`` with auto-advance on; a drop is counted in
 ``details['seen_text_dropped']``).
 
@@ -136,9 +144,10 @@ not. ``auto_stop()`` decides, after every settle:
   ``battle_level_up`` (both pages of the level-up box), ``pokedex`` (the page a newly caught
   species gets). The same rule covers a message waiting on a menu screen (the bag's "Threw
   away" reads as ``dialog``); A only closes those too.
-- ``unread``: plain text whose text the reader cannot decode (``text`` None; met: "It won't
-  have any effect." on the party menu, printer 6). Not pressed: paging it would lose it,
-  since the model would see it only in the picture.
+- ``unread``: plain text whose text the reader cannot decode (``text`` None). Not pressed:
+  paging it would lose it, since the model would see it only in the picture. ("It won't have
+  any effect." on the party menu, printer 6, was one until WP2.14; it is now read from ROM and
+  is a ``dialog``.)
 - ``free``: the player can move (mode overworld). Never press A there: it would talk again.
 - ``question``: yes/no, multichoice, battle yes/no, the save prompt, the bag's submenu.
 - ``menu``: every menu and list (start, party, bag, option, summary, battle action and move
@@ -166,7 +175,10 @@ auto press's reading to the milestone tracker. With the flag off nothing of this
 The feedback line gets one more sentence, e.g. "The text was advanced for you (3 boxes);
 along the way the battle ended: you won, and you can move again." (endings: "you can move
 again", "now a question is waiting", "now <the menu> is open", "the text is still going",
-...). Money, bag, party and level changes cover the whole act, auto presses included.
+...). The number of boxes is the number of texts in ``seen_text`` (``details['auto_advance']
+['listed']``), so that the count and the list the model is shown agree (the auto presses'
+own count is ``boxes``). Money, bag, party and level changes cover the whole act, auto presses
+included.
 
 Text boxes as they go by (WP8.8)
 ===============================
@@ -306,8 +318,30 @@ entered a map, a battle started or ended, a dialog opened, advanced or closed, a
 appeared or was answered, a menu opened or closed, the cursor moved, the bag's pocket changed
 ("the pocket changed to KEY ITEMS, cursor on ..."), the turn played out, the screen changed,
 nothing changed); runs of the same event are merged; then the changes
-over the whole act in money, bag, party, levels and HP are added. When the harness cannot
-tell what changed it says that the screen changed, or nothing at all beyond the presses.
+over the whole act in money, bag, party, levels, evolutions and HP are added. When the harness
+cannot tell what changed it says that the screen changed, or nothing at all beyond the presses.
+
+Battle and menu results (WP2.14), each checked in the emulator (tests/test_results.py):
+
+- A on the move list names the move: "chose EMBER and the turn played out". When the move under
+  the cursor has no PP (its ``PP 0/25`` line) the game prints "There's no PP left for this move!"
+  and opens the list again: "EMBER has no PP left, so no move was used".
+- A quantity box (the Mart's, the bag's toss and sell): "the amount is now 6 (¥1800)" (the
+  amount line of ``mode``'s text, with the price where there is one).
+- B on the bag's item submenu: "went back to the bag, cursor on POTION x5" (row 12).
+- A battle the game plays by itself (``mode.is_demonstration``: the old man's catching
+  demonstration, a Pokédude battle) is said to be someone else's: "the old man's catching
+  demonstration started: he battles a wild Weedle Lv 5 and you only watch" / "... ended, the
+  old man caught the Pokémon (his battle, not yours: your party did not change)". Its frames do
+  not count toward the settle cap (``DEMO_CAP`` instead), so the old man's scene settles.
+- Scenes that went by inside one settle, which neither settled reading shows
+  (``PressRecord.passed``, sampled every frame): "a trainer saw you and walked over to you, then
+  a dialog opened"; "advanced the text, then the old man's catching demonstration played out
+  (his battle, not yours: your party did not change)". The same words go into the auto-advance
+  sentence.
+- A battle whose end goes into an evolution: "the battle ended: you won, then an evolution
+  started"; the changes say "Charmander evolved into Charmeleon." Party names in the changes
+  are the party lines' names (``Charmeleon grew to Lv 16.``).
 """
 from __future__ import annotations
 
@@ -324,11 +358,13 @@ from harness.gen3.explore import _shortener
 from harness.gen3.places import PlaceGuide, is_edge
 from harness.gen3.tilemap import blocked_note
 from harness.gen3.facts import Facts, fingerprint, read_facts
+from harness.gen3.party import _display_name
 from harness.gen3.mode import ADVANCE_TEXT, BATTLE, OVERWORLD, ModeState, read_mode
 
 # --- Tunables -------------------------------------------------------------------------------
 
 SETTLE_CAP = 1800          # frames; AGENTS.md "Settling policy"
+DEMO_CAP = 3600            # frames of a demonstration battle in one settle (the old man's takes about 1,700)
 IDLE_FRAMES = 2            # consecutive idle frames that count as settled
 QUIET_FRAMES = 30          # consecutive frames of unchanged control signature on a never-idle screen
 FACTS_RETRIES = 8          # frames to step when facts advise a re-read (lag frame, torn party slot)
@@ -351,17 +387,25 @@ _DIR_WORD = {Button.UP: "up", Button.DOWN: "down", Button.LEFT: "left", Button.R
 # Screens the mode reader never reports idle, where the quiet rule may end a settle.
 QUIET_DETAILS = frozenset({"unknown", "battle_target_menu"})
 
+# Scenes a press can pass through without either settled reading showing them (PressRecord.passed)
+PASSED_OLD_MAN = "old_man_demonstration"   # the old man's catching demonstration (a battle he plays)
+PASSED_DEMO = "demonstration"              # another battle the game plays by itself (a Pokédude battle)
+PASSED_TRAINER = "trainer_approach"        # a trainer saw the player and walked over (mode detail)
+
 # --- Kinds of screen ------------------------------------------------------------------------
 
 FIELD, TEXT, QUESTION, MENU_KIND, SCREEN = "field", "text", "question", "menu", "screen"
 
 QUESTION_DETAILS = frozenset({"yes_no", "multichoice", "battle_yes_no", "save_dialog", "bag_submenu"})
+# Questions that B only closes, back to the menu they came from (row 12): the bag's item submenu
+# (Task_FieldItemContextMenuHandleInput: B runs the CANCEL action, in and out of battle).
+BACK_OUT_QUESTIONS = frozenset({"bag_submenu"})
 MENU_DETAILS = frozenset({
     "start_menu", "party_menu", "party_submenu", "bag", "option_menu", "trainer_card",
     "summary", "battle_action_menu", "battle_move_menu", "battle_move_switch", "battle_target_menu",
     "battle_party_menu", "battle_bag", "forget_move", "naming_screen", "shop_list", "quantity", "pokedex",
 })
-TEXT_DETAILS = frozenset({"dialog", "battle_message", "battle_level_up"})
+TEXT_DETAILS = frozenset({"dialog", "battle_message", "battle_level_up", "evolution"})
 # Details whose ``text`` is a list of entries or a screen's description, not a message box.
 _LIST_TEXT_DETAILS = frozenset({"start_menu", "option_menu", "party_menu", "battle_action_menu",
                                 "battle_move_menu", "battle_move_switch", "battle_party_menu",
@@ -467,6 +511,8 @@ def decide(before: View, after: View, button: Button, *, printed: bool, changed:
     if kb == TEXT:
         return (None, 7) if ka == TEXT else (DIALOG_CHANGED, 8)
     if kb == QUESTION:
+        if ka == MENU_KIND and button == Button.B and before.mode.detail in BACK_OUT_QUESTIONS:
+            return None, 12
         return (None, 9) if ka == TEXT else (DIALOG_CHANGED, 10)
     if kb == MENU_KIND:
         if ka == MENU_KIND:
@@ -575,6 +621,11 @@ class TextLog:
         model would otherwise never see it. It does not count in ``boxes``, so the stop
         policy reads the model's presses exactly as with it off."""
         self.last: str | None = self._text(initial) if initial is not None else None
+        """The box being collected, with the lines it has scrolled out of sight."""
+        self.shown: str | None = self.last
+        """What the screen shows of ``last`` now (its end)."""
+        self.known = len(self.last) if self.last else 0
+        """How much of ``last`` was on screen before the act (the model has read it)."""
         self.last_mode = initial.mode if initial is not None else ""
         self.skip = {self.last} if self.last else set()
         self.done: list[str] = []
@@ -592,32 +643,66 @@ class TextLog:
         t = self._text(ms)
         if t is None:
             return
-        if self.last is not None and t.startswith(self.last):
-            self.last = t
-            return
-        if self.last is not None:
-            self._commit(self.last)
-        self.last, self.last_mode = t, ms.mode
+        if self.shown is not None:
+            if t.startswith(self.shown):          # the same box, printing on
+                self.last = self.last[:len(self.last) - len(self.shown)] + t
+                self.shown = t
+                return
+            tail = _scrolled(self.shown, t)
+            if tail is not None and len(self.last) + len(t) - len(tail) <= MAX_SEEN_CHARS:
+                # The box scrolled up a line (0xFA) and goes on: the same box, not a new one.
+                self.last += t[len(tail):]
+                self.shown = t
+                return
+            self._commit(self._new_part())
+        self.last, self.shown, self.known, self.last_mode = t, t, 0, ms.mode
         if box_text(ms) is not None:
             self.boxes += 1
 
+    def _new_part(self, upto: int | None = None) -> str:
+        """``last`` (up to ``upto``) without what was on screen before the act; when some of it
+        was, from the last line seen then, so that the new lines read on from it."""
+        last = self.last[:upto] if upto is not None else self.last
+        if not self.known:
+            return last.strip("\n")
+        if not last[self.known:].strip():
+            return ""
+        return last[last.rfind("\n", 0, self.known) + 1:].strip("\n")
+
     def _commit(self, t: str) -> None:
-        if t in self.skip or t in self.done:
+        if not t or t in self.skip or t in self.done:
             return
         self.done.append(t[:MAX_SEEN_CHARS])
         if self.on_commit is not None:
             self.on_commit(t, self.last_mode)
 
     def finish(self, final: ModeState) -> tuple[str, ...]:
-        """The seen texts, without the box still on screen at the end."""
+        """The seen texts, without the box still on screen at the end (a box that scrolled and is
+        still on screen gives only the lines that scrolled out of sight)."""
         end = self._text(final)
-        if self.last is not None and not (end is not None and end.startswith(self.last)):
-            self._commit(self.last)
+        if end is None:     # a menu showing a message above its entries (the Mart's quantity box)
+            end = message_body(final.text)
+        if self.last is not None:
+            if end is not None and end.startswith(self.shown):
+                self._commit(self._new_part(len(self.last) - len(self.shown)))
+            else:
+                self._commit(self._new_part())
         out = [t for t in self.done if not (end is not None and end.startswith(t))]
         if len(out) > self.limit:
             self.dropped = len(out) - self.limit
             out = out[-self.limit:]
         return tuple(out)
+
+
+def _scrolled(shown: str, now: str) -> str | None:
+    """The lines of ``shown`` that ``now`` starts with when the box scrolled them up (its top
+    lines went out of sight and printing goes on below), or None."""
+    lines = shown.split("\n")
+    for k in range(1, len(lines)):
+        tail = "\n".join(lines[k:])
+        if tail and now.startswith(tail) and (len(now) == len(tail) or now[len(tail)] == "\n"):
+            return tail
+    return None
 
 
 # --- Settling ----------------------------------------------------------------------------
@@ -648,6 +733,9 @@ class PressRecord:
     row: int
     auto: bool = False           # pressed by auto-advance, not by the model
     walk: int | None = None      # pressed by the walk with this number in the act (see "Walking")
+    passed: frozenset[str] = frozenset()
+    """Scenes that went by during the press and its settle, between the two settled readings
+    (``PASSED_*``): a demonstration battle, a trainer who saw the player walking over."""
 
 
 @dataclass
@@ -756,6 +844,7 @@ class Executor:
         self._box_on_screen: str | None = None   # the box an act ended on (reported), until the next press
         self._talk_mode: str | None = None       # the coarse mode of the conversation going on; None once free
         self._reported: set[str] | None = None   # boxes reported in the act running now
+        self._passed: set[str] = set()           # PASSED_* seen since the last press began
 
     def forget_text_boxes(self) -> None:
         """A state was loaded: no box has been reported and no conversation is going on."""
@@ -792,7 +881,15 @@ class Executor:
         ms = self.mode()
         if log is not None:
             log.see(ms)
+        if ms.mode == BATTLE and gmode.is_demonstration(ms):
+            self._passed.add(PASSED_OLD_MAN if gmode.is_old_man_battle(ms) else PASSED_DEMO)
+        elif ms.detail == "trainer_approach":
+            self._passed.add(PASSED_TRAINER)
         return ms
+
+    def _take_passed(self) -> frozenset[str]:
+        passed, self._passed = frozenset(self._passed), set()
+        return passed
 
     def settle(self, log: TextLog | None = None) -> Settle:
         """Step until settled (see the module docstring). Free if already settled."""
@@ -803,6 +900,7 @@ class Executor:
         if log is not None:
             log.see(ms)
         frames = 0
+        watched = 0     # frames of a demonstration battle: not counted toward the cap
         idle_run = 1 if ms.idle else 0
         quiet_run, last_sig = 0, None
         how = "cap"
@@ -819,10 +917,12 @@ class Executor:
                     break
             else:
                 quiet_run, last_sig = 0, None
-            if frames >= self.cap:
+            if frames - watched >= self.cap or watched >= DEMO_CAP:
                 break
             ms = self._step([], log)
             frames += 1
+            if gmode.is_demonstration(ms):
+                watched += 1
             idle_run = idle_run + 1 if ms.idle else 0
         result = Settle(how, frames, ms)
         self.settled = True
@@ -832,6 +932,7 @@ class Executor:
     def press(self, button: Button, log: TextLog | None) -> None:
         self.settled = False
         self._box_on_screen = None
+        self._passed = set()
         for _ in range(self.profile.press_hold_frames):
             self._step([button], log)
         for _ in range(self.profile.press_release_frames):
@@ -841,8 +942,13 @@ class Executor:
     # -- text boxes for a watcher (see "Text boxes as they go by") ------------------
 
     def _report_box(self, text: str, mode: str, *, advance: bool, auto: bool = False,
-                    button: Button | None = None) -> None:
+                    button: Button | None = None, gone: bool = False) -> None:
         if self.on_text_box is None or self._reported is None or text in self._reported:
+            return
+        if gone and set(text.split("\n")) <= {line for t in self._reported for line in t.split("\n")}:
+            # A box the text log kept whole across a scroll, whose screens were each reported
+            # already as A or B went out on them.
+            self._reported.add(text)
             return
         self._reported.add(text)
         new = self._talk_mode != mode
@@ -900,7 +1006,8 @@ class Executor:
         self._reported = ({self._box_on_screen} if self._box_on_screen else set()) if watching else None
         log = TextLog(before.mode_state, limit=AUTO_MAX_SEEN_TEXTS if auto_advance_text else MAX_SEEN_TEXTS,
                       menu_messages=auto_advance_text,
-                      on_commit=(lambda text, mode: self._report_box(text, mode, advance=False)) if watching else None)
+                      on_commit=(lambda text, mode: self._report_box(text, mode, advance=False, gone=True))
+                      if watching else None)
         records: list[PressRecord] = []
         timeline: list[PressRecord | WalkRun] = []   # the model's presses and walks, in order
         ran: list[Button | WalkTo | GoTo] = []       # ActResult.executed
@@ -954,7 +1061,8 @@ class Executor:
             changed = self._sig.structure() != structure_before
             look = _look(state_before, self._sig.read(after.mode_state), picture_before, self.bridge.frame())
             event, row = decide(View.of(before), View.of(after), button, printed=printed, changed=changed)
-            records.append(PressRecord(index, button, run, before, after, st, printed, changed, look, event, row))
+            records.append(PressRecord(index, button, run, before, after, st, printed, changed, look, event, row,
+                                       passed=self._take_passed()))
             timeline.append(records[-1])
             ran.append(button)
             if event == BLOCKED:
@@ -985,6 +1093,7 @@ class Executor:
             self._reported = None
         if auto is not None:      # texts the auto presses paged past (the box open when they began, too)
             auto["boxes"] = len(log.done) - done_before if auto_records else 0
+            auto["listed"] = len(seen)   # the texts the model is shown; the feedback counts these
         frames = self.bridge.frame_count() - start_frame
         all_records = records + auto_records
         details = {
@@ -1048,7 +1157,7 @@ class Executor:
             printed = log.boxes > printed_before
             event, row = decide(View.of(before), View.of(after), Button.A, printed=printed, changed=False)
             records.append(PressRecord(len(records), Button.A, -1, before, after, st, printed, False, "changed",
-                                       event, row, auto=True))
+                                       event, row, auto=True, passed=self._take_passed()))
             before = after
         auto = {
             "presses": len(records),
@@ -1083,7 +1192,7 @@ class Executor:
         printed = log.boxes > boxes
         event, row = decide(View.of(before), View.of(after), button, printed=printed, changed=False)
         record = PressRecord(index, button, walk.run, before, after, st, printed, False, "changed",
-                             event, row, walk=walk.number)
+                             event, row, walk=walk.number, passed=self._take_passed())
         records.append(record)
         walk.records.append(record)
         s = after.snapshot
@@ -1329,6 +1438,8 @@ _OPEN_WORDS = {
     "shop_list": "the shop's item list opened",
     "quantity": "a quantity box appeared",
     "pokedex": "a Pokédex page opened",
+    "trainer_approach": "a trainer saw you and is walking over to you",
+    "evolution": "a Pokémon started evolving",
 }
 _PLACE_WORDS = {
     "start_menu": "the start menu", "party_menu": "the Pokémon list", "party_submenu": "the Pokémon submenu",
@@ -1388,8 +1499,90 @@ def _battle_names(facts: Facts) -> str | None:
     return ("trainer's " if facts.battle.is_trainer else "wild ") + " and ".join(foes)
 
 
+def _battle_start_words(after: Facts) -> str:
+    """"a battle started (wild Pidgey Lv 3)"; for a demonstration, whose battle it is."""
+    who = _battle_names(after)
+    ms = after.mode_state
+    if gmode.is_old_man_battle(ms):
+        return "the old man's catching demonstration started: he battles" \
+            + (f" a {who}" if who else "") + " and you only watch"
+    if gmode.is_demonstration(ms):
+        return "a demonstration battle started: the game plays it" \
+            + (f" against a {who}" if who else "") + " and you only watch"
+    return f"a battle started ({who})" if who else "a battle started"
+
+
+def _battle_end_words(before: Facts, after: Facts) -> str:
+    """"the battle ended: you won", ...; a demonstration's end says it was not the player's and
+    that the party did not change (the old man's catch is his, not the player's)."""
+    outcome = after.snapshot.last_battle_outcome
+    if gmode.is_old_man_battle(before.mode_state):
+        did = ", the old man caught the Pokémon" if outcome == "caught" else ""
+        return f"the old man's catching demonstration ended{did} (his battle, not yours: your party did not change)"
+    if gmode.is_demonstration(before.mode_state):
+        return "the demonstration battle ended (not yours: your party did not change)"
+    words = _OUTCOME_WORDS.get(outcome, "the battle ended")
+    if after.mode_state.detail == "evolution":
+        words += ", then an evolution started"
+    return words
+
+
+def _cursor_pp(text: str | None) -> int | None:
+    """The PP left of the move under the move list's cursor (its ``PP x/y`` line), or None."""
+    for line in (text or "").split("\n"):
+        if line.startswith("PP ") and "/" in line:
+            left = line[3:].split("/")[0]
+            return int(left) if left.isdigit() else None
+    return None
+
+
 def _event(r: PressRecord) -> _Seg:
-    """What one press did, as an unmerged segment."""
+    """What one press did, as an unmerged segment, with what went by while it settled
+    (``_passed_words``) in front."""
+    seg = _event_of_press(r)
+    passed = _passed_words(r)
+    if passed:
+        inner = _phrase(seg, {}) if seg.kind not in ("move", "blocked") else None
+        if inner:
+            text = f"{inner}, then {passed}" if seg.kind == "advance" else f"{passed}, then {inner}"
+            return _Seg("passed", text, button=r.button)
+    return seg
+
+
+def _passed_words(r: PressRecord) -> str | None:
+    """A scene the press went through that neither settled reading shows: a demonstration battle
+    that started and ended within the settle, or a trainer walking over after seeing the player."""
+    mb, ma = r.before.mode_state, r.after.mode_state
+    words = []
+    if PASSED_TRAINER in r.passed and ma.detail != "trainer_approach":
+        words.append("a trainer saw you and walked over to you")
+    if mb.mode != BATTLE and ma.mode != BATTLE:
+        if PASSED_OLD_MAN in r.passed:
+            words.append("the old man's catching demonstration played out (his battle, not yours: "
+                         "your party did not change)")
+        elif PASSED_DEMO in r.passed:
+            words.append("a demonstration battle played out (not yours: your party did not change)")
+    return "; ".join(words) or None
+
+
+def _event_of_press(r: PressRecord) -> _Seg:
+    """A on the battle's move list names the move chosen, or says that it has no PP left (the game
+    then prints "There's no PP left for this move!" and opens the move list again: no move was
+    used)."""
+    mb = r.before.mode_state
+    if r.button == Button.A and mb.detail == "battle_move_menu" and r.after.mode_state.mode == BATTLE:
+        move = cursor_label(mb.text)
+        if move and move != "-":
+            if _cursor_pp(mb.text) == 0:
+                return _Seg("no_pp", f"{move} has no PP left, so no move was used", button=r.button)
+            seg = _event_of(r)
+            if seg.kind not in ("nothing", "pressed"):
+                return _Seg("chose", f"chose {move} and {_phrase(seg, {})}", button=r.button)
+            return seg
+    return _event_of(r)
+
+
+def _event_of(r: PressRecord) -> _Seg:
     b, a, btn = r.before, r.after, r.button
     mb, ma = b.mode_state, a.mode_state
     sb, sa = b.snapshot, a.snapshot
@@ -1397,11 +1590,9 @@ def _event(r: PressRecord) -> _Seg:
         return _Seg("map", f"entered {a.location}", button=btn)
     if mb.mode != ma.mode:
         if ma.mode == BATTLE:
-            who = _battle_names(a)
-            return _Seg("battle_start", f"a battle started ({who})" if who else "a battle started", button=btn)
+            return _Seg("battle_start", _battle_start_words(a), button=btn)
         if mb.mode == BATTLE:
-            outcome = sa.last_battle_outcome
-            return _Seg("battle_end", _OUTCOME_WORDS.get(outcome, "the battle ended"), button=btn)
+            return _Seg("battle_end", _battle_end_words(b, a), button=btn)
         if ma.mode == OVERWORLD:
             if mb.detail in _PLACE_WORDS or mb.detail == "save_dialog":
                 return _Seg("close", "the menu closed and you can move", button=btn)
@@ -1438,6 +1629,12 @@ def _event(r: PressRecord) -> _Seg:
         if kb == QUESTION and btn == Button.A and cursor_label(mb.text):
             phrase = f"answered {cursor_label(mb.text)}, then {phrase}"
         return _Seg("open", phrase, button=btn)
+    if kb == QUESTION and ka == MENU_KIND and btn == Button.B and mb.detail in BACK_OUT_QUESTIONS:
+        phrase = f"went back to {_PLACE_WORDS.get(ma.detail, 'the previous menu')}"
+        label = cursor_label(ma.text)
+        if label:
+            phrase += f", cursor on {_short_label(label)}"
+        return _Seg("open", phrase, button=btn)
     if kb == QUESTION and ka != QUESTION:
         label = cursor_label(mb.text)
         if btn == Button.A and label:
@@ -1449,7 +1646,7 @@ def _event(r: PressRecord) -> _Seg:
         return _Seg("answer", ans, button=btn)
     if ma.mode == BATTLE and r.printed and kb == MENU_KIND and ka == MENU_KIND:
         return _Seg("turn", "the turn played out", button=btn)
-    if ma.mode == BATTLE and r.printed and kb == MENU_KIND and ka == TEXT:
+    if ma.mode == BATTLE and r.printed and kb == MENU_KIND and ka == TEXT and ma.detail != "dialog":
         return _Seg("open", "battle text appeared", button=btn)
     if kb == ka == TEXT:
         if box_text(ma) != box_text(mb) or r.printed or ma.detail != mb.detail:
@@ -1480,6 +1677,11 @@ def _menu_move(r: PressRecord) -> _Seg:
     if mb.text is not None and ma.text is not None:
         if mb.text == ma.text:
             return _Seg("nothing", button=r.button, buttons=[r.button])
+        qb, qa = _quantity(mb.text), _quantity(ma.text)
+        if qa is not None and qb is not None:
+            if qa == qb:
+                return _Seg("nothing", button=r.button, buttons=[r.button])
+            return _Seg("value", f"the amount is now {qa}", button=r.button)
         pb, pa = _pocket_name(mb.text), _pocket_name(ma.text)
         if pb is not None and pa is not None and pb != pa:
             phrase = f"the pocket changed to {pa}"
@@ -1503,6 +1705,20 @@ def _looked(r: PressRecord) -> _Seg:
     if r.look == "same":
         return _Seg("nothing", button=r.button, buttons=[r.button])
     return _Seg("pressed", button=r.button, buttons=[r.button])
+
+
+_QUANTITY_HEAD = "Quantity: x"      # the amount line of a quantity box (mode._buy_menu, mode._bag_quantity_text)
+
+
+def _quantity(text: str | None) -> str | None:
+    """The amount a quantity box shows, with its price if it has one: ``6 (¥1800)``, or None."""
+    for line in (text or "").split("\n"):
+        if line.startswith(_QUANTITY_HEAD):
+            amount, _, price = line[len(_QUANTITY_HEAD):].partition(", ")
+            if not amount.isdigit():
+                return None
+            return f"{int(amount)} ({price})" if price else str(int(amount))
+    return None
 
 
 _POCKET_HEAD = "Bag pocket: "      # the first line of the bag's text (mode._bag_text)
@@ -1611,20 +1827,25 @@ _AUTO_ENDINGS = {
 
 def _auto_sentence(auto_records: list[PressRecord], auto: dict[str, Any]) -> str:
     """One sentence for the presses auto-advance made, or '' when it made none."""
-    n = len(auto_records)
-    if not n:
+    if not auto_records:
         return ""
-    text = f"The text was advanced for you ({n} {'box' if n == 1 else 'boxes'})"
+    # The boxes counted are the texts listed for the model (``seen_text``), so that the count and
+    # the list agree: a box that scrolled is one box, and boxes it passed that the model's own
+    # presses had opened are in the list too.
+    n = auto.get("listed", len(auto_records))
+    text = "The text was advanced for you" + (f" ({n} {'box' if n == 1 else 'boxes'})" if n else "")
     events = []
     for r in auto_records:        # battles starting or ending and places entered, in order
         b, a = r.before, r.after
         if a.mode == BATTLE and b.mode != BATTLE:
-            who = _battle_names(a)
-            events.append(f"a battle started ({who})" if who else "a battle started")
+            events.append(_battle_start_words(a))
         if b.mode == BATTLE and a.mode != BATTLE:
-            events.append(_OUTCOME_WORDS.get(a.snapshot.last_battle_outcome, "the battle ended"))
+            events.append(_battle_end_words(b, a))
         if (b.snapshot.map_group, b.snapshot.map_num) != (a.snapshot.map_group, a.snapshot.map_num):
             events.append(f"entered {a.location}")
+        passed = _passed_words(r)
+        if passed:
+            events.append(passed)
     if events:
         text += "; along the way " + "; ".join(events)
     ended = auto["ended"]
@@ -1821,10 +2042,12 @@ def _changes(records: list[PressRecord], start: Facts, end: Facts) -> list[str]:
         if not m.usable:
             continue
         old = by_pid.get(m.personality)
-        name = m.nickname or m.species
+        name = _display_name(m.species, m.nickname)   # as the party lines name it
         if old is None:
             out.append(f"{name} joined the party.")
             continue
+        if m.species != old.species:
+            out.append(f"{_display_name(old.species, old.nickname)} evolved into {m.species}.")
         if m.level > old.level:
             out.append(f"{name} grew to Lv {m.level}.")
         in_battle = start.mode == BATTLE or end.mode == BATTLE or hp

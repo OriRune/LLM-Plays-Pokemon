@@ -5,6 +5,6 @@ Party:
 1. Charmander Lv 6, HP 16/22, Scratch 32/35, Growl 40/40
 Badges: 0
 Money: 3080
-Bag: Potion x1
+Bag: ITEMS: Potion x1
 Has Pokédex: no
 Has a Pokémon: yes

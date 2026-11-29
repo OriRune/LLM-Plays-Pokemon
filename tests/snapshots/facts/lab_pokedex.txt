@@ -5,6 +5,6 @@ Party:
 1. Charmander Lv 7, HP 24/24, Scratch 35/35, Growl 40/40, Ember 25/25
 Badges: 0
 Money: 3080
-Bag: Potion x1, Poké Ball x5
+Bag: ITEMS: Potion x1; POKé BALLS: Poké Ball x5
 Has Pokédex: yes
 Has a Pokémon: yes

@@ -293,4 +293,11 @@ SYMBOLS = {
     "gSpecialVar_LastTalked":                                     (0x020370D2, 0x2),  # g
     "gSelectedObjectEvent":                                       (0x03005074, 0x1),  # g
     "gQuestLogState":                                             (0x0203ADFA, 0x1),  # g
+    "gText_WontHaveEffect":                                       (0x084169DC, 0x1C),  # g
+    "gText_CantBeUsedOnPkmn":                                     (0x084169F8, 0x26),  # g
+    "gText_CantUseUntilNewBadge":                                 (0x08416AE2, 0x34),  # g
+    "Task_PrintAndWaitForText":                                   (0x08120328, 0x48),  # l
+    "Task_RunTrainerSeeFuncList":                                 (0x08081EDC, 0x58),  # l
+    "Task_RevealTrainer_RunTrainerSeeFuncList":                   (0x0808243C, 0xAE),  # l
+    "Task_EvolutionScene":                                        (0x080CE8DC, 0xC60),  # l
 }

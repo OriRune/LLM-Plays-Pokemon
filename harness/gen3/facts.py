@@ -14,12 +14,12 @@ only things that are true in plain words. Layout::
     Mode: free to move
     [in a battle only:]
     Opponent (wild): Rattata Lv 3, HP 60%
-    Your active Pokémon: Charmander Lv 6, HP 22/22, Scratch 35/35, Growl 40/40
+    Your active Pokémon: Charmander (party member 1, below)   (the whole line when they differ)
     Party:                         (or "Party: none")
     1. Charmander Lv 6, HP 22/22, Scratch 35/35, Growl 40/40
     Badges: 0
     Money: 3000
-    Bag: Potion x3, Poké Ball x5   (or "Bag: none")
+    Bag: ITEMS: Potion x3; POKé BALLS: Poké Ball x5   (by pocket; or "Bag: none")
     Has Pokédex: no
     Has a Pokémon: yes
 
@@ -99,7 +99,17 @@ _MODE_WORDS = {
     "shop_list": "the shop's list of items for sale is open",
     "quantity": "choosing a quantity",
     "pokedex": "a Pokédex page is open",
+    "trainer_approach": "a trainer saw you and is walking over to you",
+    "evolution": "a Pokémon is evolving",
 }
+
+
+def mode_words(mode: ModeState) -> str:
+    """The ``Mode:`` line's words for a reading (``_MODE_WORDS``; a message box in a battle, such as
+    a menu's "It won't have any effect.", says it is in a battle)."""
+    if mode.mode == BATTLE and mode.detail == "dialog":
+        return "in a battle, a message is on screen"
+    return _MODE_WORDS.get(mode.detail, "a screen is open that the harness cannot describe")
 
 
 @dataclass(frozen=True, eq=False)
@@ -208,7 +218,7 @@ def _facts_text(snap: Snapshot, mode: ModeState, location: str, party: tuple[Par
                      "(the tile being walked to, the step is not finished)")
     else:
         lines.append(f"Position: x={snap.x}, y={snap.y}, facing {snap.facing}")
-    lines.append(f"Mode: {_MODE_WORDS.get(mode.detail, 'a screen is open that the harness cannot describe')}")
+    lines.append(f"Mode: {mode_words(mode)}")
 
     if mode.mode == BATTLE:
         if battle is None:
@@ -221,7 +231,7 @@ def _facts_text(snap: Snapshot, mode: ModeState, location: str, party: tuple[Par
                     lines.append(opponent_line(b).replace("Opponent:", f"Opponent ({kind}):", 1))
             for b in battle.player:
                 if not b.absent:
-                    lines.append("Your active Pokémon: " + battler_line(b))
+                    lines.append("Your active Pokémon: " + _active_text(b, party))
 
     if party:
         lines.append("Party:")
@@ -235,6 +245,19 @@ def _facts_text(snap: Snapshot, mode: ModeState, location: str, party: tuple[Par
     lines.append(f"Has Pokédex: {_yes_no(snap.story.has_pokedex)}")
     lines.append(f"Has a Pokémon: {_yes_no(snap.story.starter_chosen)}")
     return "\n".join(lines)
+
+
+def _active_text(b, party: tuple[PartyMon, ...]) -> str:
+    """The active Pokémon's line. When the party line below says the same (it is the same Pokémon,
+    and HP, status and PP agree, as they do once the game has copied them), only the name and its
+    place in the party are given, then what the battle adds (stat stages): every fact once."""
+    line = battler_line(b)
+    if b.party_slot < len(party) and party[b.party_slot].usable:
+        base = _party_text(party[b.party_slot])
+        if line == base or line.startswith(base + ", "):
+            name = base.split(" Lv ")[0]
+            return f"{name} (party member {b.party_slot + 1}, below){line[len(base):]}"
+    return line
 
 
 def _party_text(mon: PartyMon) -> str:
@@ -253,14 +276,29 @@ def _badges_text(snap: Snapshot) -> str:
     return f"{snap.badge_count} ({names})"
 
 
+# The bag's pockets as the game names them (sPocketNames, src/strings.c), then the two cases that
+# are key items with a screen of their own (the TM CASE and BERRY POUCH items).
+POCKET_LABELS = {"Items": "ITEMS", "Key Items": "KEY ITEMS", "Poké Balls": "POKé BALLS",
+                 "TM Case": "TM CASE", "Berry Pouch": "BERRY POUCH"}
+
+
 def _bag_text(snap: Snapshot) -> str:
-    stacks = [s for pocket in snap.bag.values() for s in pocket]
-    if not stacks:
+    """The bag by pocket: ``ITEMS: Potion x3; KEY ITEMS: Teachy TV x1; POKé BALLS: Poké Ball x5``.
+    Pockets with nothing in them are left out; at most ``MAX_BAG_ITEMS_SHOWN`` items in all."""
+    total = sum(len(pocket) for pocket in snap.bag.values())
+    if not total:
         return "none"
-    shown = [f"{s.name} x{s.quantity}" for s in stacks[:MAX_BAG_ITEMS_SHOWN]]
-    if len(stacks) > MAX_BAG_ITEMS_SHOWN:
-        shown.append(f"and {len(stacks) - MAX_BAG_ITEMS_SHOWN} more")
-    return ", ".join(shown)
+    groups, shown = [], 0
+    for name, pocket in snap.bag.items():
+        if not pocket or shown >= MAX_BAG_ITEMS_SHOWN:
+            continue
+        items = [f"{s.name} x{s.quantity}" for s in pocket[:MAX_BAG_ITEMS_SHOWN - shown]]
+        shown += len(items)
+        groups.append(f"{POCKET_LABELS.get(name, name)}: " + ", ".join(items))
+    text = "; ".join(groups)
+    if total > shown:
+        text += f"; and {total - shown} more"
+    return text
 
 
 def _yes_no(value: bool) -> str:
