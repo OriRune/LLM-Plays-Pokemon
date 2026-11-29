@@ -38,6 +38,7 @@ class ThoughtEntry:
     kind: str = "turn"  # "turn", or "reflection" for a look back after ``turn``
     trigger: str = ""  # why a reflection was made
     thinking: str = ""
+    comment: str = ""  # the model's own remark for the people watching (commentary switch)
     reasoning: str = ""
     actions: str = ""
     note: str | None = None
@@ -78,6 +79,7 @@ class PanelState:
     status_kind: str = "idle"  # idle | thinking | pressing | invalid | error | done
     status_since: float | None = None  # monotonic time the status began, for a running timer
     goals: list[str] = field(default_factory=list)
+    comment: str = ""
     reasoning: str = ""
     actions: str = ""
     note: str | None = None
@@ -170,7 +172,7 @@ class LiveState(PanelState):
         self.ended = None
         self.report = None
         self.feedback = self.stop_event = None
-        self.reasoning = self.actions = ""
+        self.reasoning = self.actions = self.comment = ""
         self.note = self.thinking = None
         self.goals = []
         self.invalid_reason = self.invalid_raw = None
@@ -239,10 +241,11 @@ class LiveState(PanelState):
             if reason:
                 entry.problems.append(f"reply {int(d.get('attempt') or 0) + 1} could not be used: {reason}")
                 entry.invalid_raw = str(d.get("raw") or "")
-                entry.reasoning = entry.actions = ""
+                entry.reasoning = entry.actions = entry.comment = ""
                 entry.note = None
             else:
                 entry.invalid_raw = None
+                entry.comment = str(d.get("comment") or "")
                 entry.reasoning = str(d.get("reasoning") or "")
                 entry.actions = str(d.get("actions") or "")
                 entry.note = d.get("note") or None
@@ -250,7 +253,7 @@ class LiveState(PanelState):
         if reason:
             self.invalid_reason = str(reason)
             self.invalid_raw = str(d.get("raw") or "")
-            self.reasoning = self.actions = ""
+            self.reasoning = self.actions = self.comment = ""
             self.note = None
             if d.get("attempt"):
                 self._pending_skipped = True
@@ -259,6 +262,7 @@ class LiveState(PanelState):
                 self._set_status(f"invalid reply: {reason}, asking again", "invalid", now)
             return
         self.invalid_reason = self.invalid_raw = None
+        self.comment = str(d.get("comment") or "")
         self.reasoning = str(d.get("reasoning") or "")
         self.actions = str(d.get("actions") or "")
         self.note = d.get("note") or None

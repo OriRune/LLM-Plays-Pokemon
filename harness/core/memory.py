@@ -64,6 +64,7 @@ __all__ = [
     "Notes",
     "TranscriptTurn",
     "clean_line",
+    "cut_text",
     "estimate_tokens",
     "match_entries",
     "match_words",
@@ -111,15 +112,25 @@ class HistoryEntry:
     """Why the sequence ended early, or None."""
     feedback: str
     """The one-line feedback the adapter wrote for this turn."""
+    comment: str | None = None
+    """The comment the model made this turn (``commentary`` switch), as kept after any cut.
+    The prompt shows it in the history only when that switch is on."""
 
     @classmethod
-    def from_act(cls, turn: int, requested: tuple[Press, ...] | list[Press], result: ActResult) -> "HistoryEntry":
+    def from_act(
+        cls,
+        turn: int,
+        requested: tuple[Press, ...] | list[Press],
+        result: ActResult,
+        comment: str | None = None,
+    ) -> "HistoryEntry":
         return cls(
             turn=turn,
             requested=tuple(requested),
             executed=tuple(result.executed),
             stop_event=result.stop_event,
             feedback=result.feedback,
+            comment=comment or None,
         )
 
 
@@ -339,6 +350,12 @@ def _cut(text: str, cap_tokens: int) -> tuple[str, bool]:
     if len(text) <= room:
         return text, False
     return text[: max(room - 3, 1)].rstrip() + "...", True
+
+
+def cut_text(text: str, cap_tokens: int) -> tuple[str, bool]:
+    """``text`` cut to about ``cap_tokens`` tokens (see ``estimate_tokens``), ending in ``...``,
+    and whether it was cut. Used for the model's comments."""
+    return _cut(text, cap_tokens)
 
 
 def _short(text: str, limit: int = 80) -> str:

@@ -30,7 +30,8 @@ reuse its prompt cache)::
                                                      A notice about the model's memory writes (a
                                                      refusal, a cut) is added to its end
          ## About your memory                        only when knowledge_base is on, action_feedback
-                                                     is off and there is such a notice
+                                                     is off and there is such a notice (with only
+                                                     commentary on it is titled "About your last answer")
          ## Notice                                   only when loop_detection is on and a nudge is passed
          ## Hint from a human                        only when a hint is passed
 
@@ -72,6 +73,13 @@ never read here. The facts block is the adapter's ``facts_text`` and nothing
 else; the map is the adapter's ``map_text``, shown as it is. Note stamps
 carry a location, which comes from RAM: with ``ram_facts`` off the stamp is shown as ``[turn 12]`` with no place. The notes file and the
 cap are unaffected, so the stored notes do not depend on the switch.
+
+Commentary (``commentary``). The reply format gains an optional ``comment``,
+listed first, with one example that shows it; a turn's line in the recent turns
+gains the comment the model made then, so it can avoid repeating itself. The
+wording is generic on purpose: it hints at nothing in any game and does not ask
+the model to forget what it knows. A notice about a comment that was cut or
+dropped rides on the feedback line like the knowledge-base notices.
 
 Standard library plus Pillow.
 """
@@ -131,6 +139,12 @@ The buttons are A, B, UP, DOWN, LEFT, RIGHT, START and SELECT.
 Answer with one JSON object and nothing else. It has these fields:
 - "reasoning": one or two short sentences about what you see and what to do.
 - "actions": a list of presses. Each item has "button" and may have "count", the number of times to press it. The default count is 1."""
+
+# The comment field (commentary). Listed before "reasoning", so the model writes it first.
+_FIELD_COMMENT = """
+- "comment": optional. Your own commentary for people watching you play: what you notice, what you make of it, how it is going. Good moments: a place, person, creature or thing you have not met before, a surprise, or being stuck or repeating yourself. One or two sentences, in your own voice. Your recent comments are listed with your recent turns, so you do not repeat yourself. Leave it out when you have nothing new to say."""
+
+_EXAMPLE_COMMENT = '"comment": "A bakery I have not seen before, and the door is open. I wonder what they sell.", '
 
 _RULES_NOTE_FIELD = """
 - "note": optional. A short text to remember. You will see your notes on later turns."""
@@ -211,6 +225,7 @@ def rules_text(
     auto_advance_text: bool = False,
     dialog_text: bool = True,
     knowledge: bool = False,
+    commentary: bool = False,
 ) -> str:
     """The system message: the fixed rules, then the adapter's game text.
 
@@ -222,14 +237,21 @@ def rules_text(
     ``knowledge`` (the ``knowledge_base`` switch) the ``goals``, ``remember``
     and ``recall`` fields are explained, a second example shows a turn where
     something was learned, and a short guide says what is worth keeping.
+    With ``commentary`` the ``comment`` field is listed first and the first
+    example carries one.
     """
     head = _RULES_HEAD if screenshot else _RULES_HEAD.replace(_RULES_HEAD_PICTURE, _RULES_HEAD_TEXT)
+    if commentary:
+        head = head.replace('\n- "reasoning"', _FIELD_COMMENT + '\n- "reasoning"', 1)
     parts = [head]
     if notes_enabled:
         parts.append(_RULES_NOTE_FIELD)
     if knowledge:
         parts += [_FIELD_GOALS, _FIELD_REMEMBER, _FIELD_RECALL]
-    parts.append(_RULES_EXAMPLE_WITH_NOTE if notes_enabled else _RULES_EXAMPLE)
+    example = _RULES_EXAMPLE_WITH_NOTE if notes_enabled else _RULES_EXAMPLE
+    if commentary:
+        example = example.replace('{"reasoning"', "{" + _EXAMPLE_COMMENT + '"reasoning"', 1)
+    parts.append(example)
     if knowledge:
         parts.append(_RULES_KNOWLEDGE_EXAMPLE)
     parts.append(_RULES_TAIL_LIST)
@@ -314,7 +336,13 @@ def _executed_text(executed: tuple[Button, ...]) -> str:
     return ", ".join(_press_text(p) for p in runs) or "nothing"
 
 
-def _history_line(entry: HistoryEntry, with_feedback: bool) -> str:
+def _history_line(entry: HistoryEntry, with_feedback: bool, with_comment: bool = False) -> str:
+    line = _history_line_core(entry, with_feedback)
+    comment = clean_line(entry.comment or "") if with_comment else ""
+    return f'{line} Your comment: "{comment}"' if comment else line
+
+
+def _history_line_core(entry: HistoryEntry, with_feedback: bool) -> str:
     if not with_feedback:
         return f"Turn {entry.turn}: {_requested_text(entry)}"
     asked = tuple(b for p in entry.requested for b in [p.button] * p.count)
@@ -464,8 +492,9 @@ def build_prompt(
     ``seen_text`` is ``ActResult.seen_text`` of the previous turn: text that
     went by while acting. It is shown only under ``dialog_text``.
     ``knowledge``, ``recall`` (the names the last reply asked for) and
-    ``knowledge_notice`` (what became of the last reply's memory writes, when
-    there is something to say) are used only under ``knowledge_base``.
+    ``knowledge_notice`` (what became of the last reply's memory writes, or of
+    its comment, when there is something to say) are used only under
+    ``knowledge_base``; the notice also under ``commentary``.
     """
     switches = config.help
 
@@ -476,6 +505,7 @@ def build_prompt(
         auto_advance_text=switches.auto_advance_text,
         dialog_text=switches.dialog_text,
         knowledge=switches.knowledge_base,
+        commentary=switches.commentary,
     )
 
     # Parts that come before the image.
@@ -493,7 +523,7 @@ def build_prompt(
         context = knowledge_context(switches, observation, feedback, seen_text)
         head += _knowledge_sections(kb, context, config.prompt.knowledge_shown_tokens, recall, "What you know that matches now")
 
-    turns = [_history_line(e, switches.action_feedback) for e in history.entries]
+    turns = [_history_line(e, switches.action_feedback, switches.commentary) for e in history.entries]
     head.append(("history", _section("Recent turns, oldest first", "\n".join(turns) or NONE_MARKER)))
 
     if switches.ram_facts:
@@ -518,14 +548,15 @@ def build_prompt(
     # Parts that come after the image.
     tail: list[tuple[str, str]] = []
 
-    notice = clean_line(knowledge_notice or "") if switches.knowledge_base else ""
+    notice = clean_line(knowledge_notice or "") if (switches.knowledge_base or switches.commentary) else ""
     if switches.action_feedback:
         line = clean_line(feedback or "")
         if notice:
             line = f"{line} {notice}" if line else notice
         tail.append(("feedback", _section("Result of your last action", line or NONE_MARKER)))
     elif notice:
-        tail.append(("knowledge_notice", _section("About your memory", notice)))
+        title = "About your memory" if switches.knowledge_base else "About your last answer"
+        tail.append(("knowledge_notice", _section(title, notice)))
 
     if switches.loop_detection and nudge and nudge.strip():
         tail.append(("nudge", _section("Notice", clean_line(nudge))))

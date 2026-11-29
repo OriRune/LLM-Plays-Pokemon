@@ -62,6 +62,13 @@ def _reasoning(record: TurnRecord) -> str:
     return record.reply_raw
 
 
+def _comment(record: TurnRecord) -> str:
+    """The comment the model made on this turn, as kept (after any cut), or ""."""
+    info = record.extra.get("comment")
+    text = info.get("text") if isinstance(info, dict) else None
+    return text if isinstance(text, str) else ""
+
+
 def _change_lines(changes: Any) -> list[str]:
     """Plain lines for the knowledge-base changes a record holds (``Change.to_json`` dicts)."""
     lines: list[str] = []
@@ -85,6 +92,7 @@ def _turn_entry(r: TurnRecord) -> ThoughtEntry:
         if r.reply_raw and not str(r.invalid_reason or "").startswith("model_error"):
             e.invalid_raw = r.reply_raw
     else:
+        e.comment = _comment(r)
         e.reasoning = _reasoning(r)
         e.actions = describe_actions(r)
         e.note = r.note
@@ -196,6 +204,7 @@ class TrialView:
             s.status = f"turn skipped: {r.invalid_reason or 'no reply'}"
             s.invalid_reason, s.invalid_raw = r.invalid_reason, r.reply_raw
         else:
+            s.comment = _comment(r)
             s.reasoning = _reasoning(r)
             s.actions = describe_actions(r)
             s.note = r.note

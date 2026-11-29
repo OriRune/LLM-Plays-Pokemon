@@ -59,6 +59,7 @@ DIMMER = (112, 118, 134)  # the model's own thinking: quieter than its reply
 HEAD = (112, 170, 255)
 GOOD = (124, 214, 144)
 WARN = (242, 192, 92)
+COMMENT = (206, 164, 255)  # the model's own commentary for the people watching: not reasoning, not an action
 BAD = (244, 114, 114)
 
 STATUS_COLORS = {"thinking": WARN, "pressing": GOOD, "invalid": BAD, "error": BAD, "done": HEAD, "idle": DIM}
@@ -307,10 +308,14 @@ class Painter:
         if e.stream is not None:
             view = e.stream.view()
             thinking, reasoning, writing, started = view.thinking, view.reasoning, view.writing, view.started
+            comment = view.comment
             cap = THINK_LINES_LIVE
         else:
             thinking, reasoning, writing, started = e.thinking, e.reasoning, None, bool(e.reasoning or e.actions)
+            comment = e.comment
             cap = THINK_LINES_DONE
+        if comment.strip():
+            out += [LogLine(l, COMMENT) for l in wrap(comment.strip(), "Says: ", "      ")]
         if thinking.strip():
             rows = wrap(thinking.strip())
             out.append(LogLine("Thinking" + (" (the end of it)" if len(rows) > cap else ""), DIMMER, True))

@@ -42,6 +42,18 @@ unchanged, so a run without the feature behaves as before.
 Text length is not a reply limit: the knowledge base cuts a long text or goal
 and tells the model so on its next turn.
 
+With commentary on (``parse_reply(..., commentary=True)``, the ``commentary``
+switch) the reply may also carry ``comment``, the model's own remarks for people
+watching. It works with the notes or with the knowledge base. With the switch
+off, ``comment`` is ``extra_field`` like any other field the rules do not offer.
+
+12. ``comment``: a string or null. Flattened to one line; empty, blank or null
+    means no comment. A comment is never a reason to reject the reply and lose
+    the presses: one that is not a string is dropped and ``ParsedReply.comment_problem``
+    says why, so the loop can tell the model. A comment that is too long is
+    kept whole here, like a knowledge text; the loop cuts it to
+    ``prompt.comment_tokens`` and tells the model.
+
 A reflection reply (``parse_reflection``) has ``reasoning`` and optional
 ``goals`` and ``remember`` only, with the same rules, and no ``actions``.
 
@@ -129,12 +141,20 @@ _REMEMBER_SCHEMA: dict[str, Any] = {
 _RECALL_SCHEMA: dict[str, Any] = {"type": "array", "maxItems": MAX_RECALL, "items": {"type": "string"}}
 
 
-def reply_schema(*, knowledge: bool = False) -> dict[str, Any]:
-    """The reply schema for the ``knowledge_base`` switch. Off, it is ``REPLY_SCHEMA`` itself."""
-    if not knowledge:
+_COMMENT_SCHEMA: dict[str, Any] = {"type": ["string", "null"]}
+
+
+def reply_schema(*, knowledge: bool = False, commentary: bool = False) -> dict[str, Any]:
+    """The reply schema for the ``knowledge_base`` and ``commentary`` switches. Both off, it is
+    ``REPLY_SCHEMA`` itself. ``comment`` comes first, as it is written first."""
+    if not knowledge and not commentary:
         return REPLY_SCHEMA
-    properties = {k: v for k, v in REPLY_SCHEMA["properties"].items() if k != "note"}
-    properties.update(goals=_GOALS_SCHEMA, remember=_REMEMBER_SCHEMA, recall=_RECALL_SCHEMA)
+    properties = dict(REPLY_SCHEMA["properties"])
+    if knowledge:
+        del properties["note"]
+        properties.update(goals=_GOALS_SCHEMA, remember=_REMEMBER_SCHEMA, recall=_RECALL_SCHEMA)
+    if commentary:
+        properties = {"comment": _COMMENT_SCHEMA, **properties}
     return {**REPLY_SCHEMA, "properties": properties}
 
 
@@ -180,6 +200,10 @@ class ParsedReply:
     """The new goal list, or None when the reply did not send one."""
     remember: tuple[MemoryWrite, ...] = ()
     recall: tuple[str, ...] = ()
+    comment: str | None = None
+    """The model's comment, flattened to one line, or None (none sent, or not usable)."""
+    comment_problem: str | None = None
+    """Why a ``comment`` that was sent could not be used (it was dropped), or None."""
 
 
 @dataclass(frozen=True)
@@ -364,13 +388,26 @@ def _parse_recall(data: dict[str, Any]) -> tuple[str, ...]:
     return tuple(names)
 
 
-def parse_reply(text: str, truncated: bool = False, *, knowledge: bool = False) -> ParsedReply:
+def _parse_comment(data: dict[str, Any]) -> tuple[str | None, str | None]:
+    """``(comment, problem)``. A comment that is not text is dropped, never an invalid reply."""
+    raw = data.get("comment")
+    if raw is None:
+        return None, None
+    if not isinstance(raw, str):
+        return None, f"your comment must be text, not {_kind(raw)}, so it was left out"
+    return clean_line(raw) or None, None
+
+
+def parse_reply(text: str, truncated: bool = False, *, knowledge: bool = False, commentary: bool = False) -> ParsedReply:
     """Validate a model reply and return its parts, or raise ``InvalidReply``.
 
     ``knowledge`` is the ``knowledge_base`` switch: on, the reply may carry
-    ``goals``, ``remember`` and ``recall`` and may not carry ``note``."""
+    ``goals``, ``remember`` and ``recall`` and may not carry ``note``.
+    ``commentary`` is the ``commentary`` switch: on, the reply may carry ``comment``."""
     data = _load_object(text, truncated)
     optional = ("goals", "remember", "recall") if knowledge else ("note",)
+    if commentary:
+        optional = ("comment", *optional)
     _check_keys(data, required=("reasoning", "actions"), optional=optional, where="the reply")
 
     reasoning = _parse_reasoning(data)
@@ -389,6 +426,8 @@ def parse_reply(text: str, truncated: bool = False, *, knowledge: bool = False) 
             f"the actions add up to {total} presses; the limit is {MAX_PRESSES_PER_TURN}",
         )
 
+    comment, comment_problem = _parse_comment(data) if commentary else (None, None)
+
     if knowledge:
         return ParsedReply(
             reasoning=reasoning,
@@ -397,6 +436,8 @@ def parse_reply(text: str, truncated: bool = False, *, knowledge: bool = False) 
             goals=_parse_goals(data),
             remember=_parse_remember(data),
             recall=_parse_recall(data),
+            comment=comment,
+            comment_problem=comment_problem,
         )
 
     note = data.get("note")
@@ -405,7 +446,7 @@ def parse_reply(text: str, truncated: bool = False, *, knowledge: bool = False) 
     if note is not None and note.strip() == "":
         note = None
 
-    return ParsedReply(reasoning=reasoning, presses=presses, note=note)
+    return ParsedReply(reasoning=reasoning, presses=presses, note=note, comment=comment, comment_problem=comment_problem)
 
 
 def parse_reflection(text: str, truncated: bool = False) -> ParsedReflection:

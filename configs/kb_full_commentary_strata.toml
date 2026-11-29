@@ -1,0 +1,31 @@
+# The ceiling model on Strata with the knowledge base and reflection calls in place of notes,
+# on top of the full preset (adds the text map, which names the people on screen and where they stand).
+# Same as kb_full_strata.toml plus help.commentary: the model may add a "comment" for people watching.
+#
+# max_tokens is 450, not 300. With thinking off a reply is JSON only: a comment (cut by the harness past
+# prompt.comment_tokens = 60 tokens, but the model may write more before that), one or two sentences of
+# reasoning (about 60), the actions (about 30) and, on a turn that learns something, a goal list and up
+# to five memory writes (about 60 each, so 100 to 300). A reply that hits max_tokens is invalid and costs
+# the turn, so 450 leaves roughly 150 tokens for the comment on top of what kb_full_strata.toml allowed.
+
+[model]
+base_url = "http://127.0.0.1:8080/v1"
+name = "qwen3.8-flash-next-unsloth-ud-q4_k_xl"
+temperature = 0.2
+max_tokens = 450
+thinking = "off"
+json_schema = false
+
+[help]
+preset = "full"
+notes = false
+commentary = true
+knowledge_base = true
+reflection = true
+
+[run]
+scenario = "S4"
+trials = 1
+rom_path = "../Pokemon Fire Red.gba"
+runs_dir = "../runs"
+base_seed = 1000

@@ -1,16 +1,17 @@
 """A reply that is still being written, made readable.
 
-The model writes a JSON object such as ``{"reasoning": "...", "actions": [...], "note": "..."}``
-one piece at a time. A person watching should read the reasoning as it appears, not a
-half-finished JSON text, so ``partial_reply`` pulls the ``reasoning`` string out of whatever
-has arrived so far (escapes decoded, a string that is not finished yet included).
+The model writes a JSON object such as ``{"comment": "...", "reasoning": "...", "actions": [...], "note": "..."}``
+one piece at a time. A person watching should read the comment and the reasoning as they appear,
+not a half-finished JSON text, so ``partial_reply`` pulls the ``comment`` (with the ``commentary``
+switch the model writes it first) and the ``reasoning`` strings out of whatever has arrived so far
+(escapes decoded, a string that is not finished yet included).
 
 No pygame here: plain functions and data, tested without a display.
 
 ``StreamBuffer`` collects the pieces the model client's ``on_delta`` callback delivers
 (``"thinking"`` pieces from the server's reasoning field, ``"text"`` pieces of the reply) and
-says what to show: the thinking so far, the reasoning so far and, once the reasoning is
-done, which other part of the reply is being written.
+says what to show: the thinking so far, the comment and the reasoning so far and, once the
+reasoning is done, which other part of the reply is being written.
 """
 from __future__ import annotations
 
@@ -38,6 +39,10 @@ class PartialReply:
     """The text starts like a JSON object. False for prose or anything else."""
     plain: str = ""
     """For text that is not JSON: the text itself, trimmed."""
+    comment: str | None = None
+    """The ``comment`` string so far (decoded), or None if that key has not started (or is not text)."""
+    comment_done: bool = False
+    """The closing quote of ``comment`` has arrived."""
 
 
 def _read_string(s: str, i: int) -> tuple[str, int, bool]:
@@ -117,56 +122,68 @@ def _skip_value(s: str, i: int) -> tuple[int, bool]:
 
 
 def partial_reply(text: str) -> PartialReply:
-    """Read what there is of a reply's ``reasoning`` and say what else is being written."""
+    """Read what there is of a reply's ``comment`` and ``reasoning`` and say what else is being written."""
     s = text
     n = len(s)
     i = 0
+    reasoning: str | None = None
+    done = False
+    comment: str | None = None
+    comment_done = False
+
+    def make(writing: str | None, is_json: bool, plain: str = "") -> PartialReply:
+        return PartialReply(reasoning, done, writing, is_json, plain, comment, comment_done)
+
     while i < n and s[i].isspace():
         i += 1
     if s.startswith("```", i):  # a markdown fence before the JSON
         newline = s.find("\n", i)
         if newline < 0:
-            return PartialReply(None, False, None, True)
+            return make(None, True)
         i = newline + 1
         while i < n and s[i].isspace():
             i += 1
     if i >= n:
-        return PartialReply(None, False, None, True)
+        return make(None, True)
     if s[i] != "{":
-        return PartialReply(None, False, None, False, s[i:].strip())
+        return make(None, False, s[i:].strip())
     i += 1
-    reasoning: str | None = None
-    done = False
     while True:
         while i < n and (s[i].isspace() or s[i] == ","):
             i += 1
         if i >= n or s[i] == "}":
-            return PartialReply(reasoning, done, None, True)
+            return make(None, True)
         if s[i] != '"':  # not a key: this is not the JSON we know
-            return PartialReply(reasoning, done, None, False, text.strip())
+            return make(None, False, text.strip())
         key, i, closed = _read_string(s, i)
         if not closed:
-            return PartialReply(reasoning, done, None, True)
+            return make(None, True)
         while i < n and s[i].isspace():
             i += 1
         if i >= n:
-            return PartialReply(reasoning, done, key, True)
+            return make(key, True)
         if s[i] != ":":
-            return PartialReply(reasoning, done, None, False, text.strip())
+            return make(None, False, text.strip())
         i += 1
         while i < n and s[i].isspace():
             i += 1
         if i >= n:
-            return PartialReply(reasoning, done, key, True)
+            return make(key, True)
         if key == "reasoning" and s[i] == '"':
             value, i, closed = _read_string(s, i)
             reasoning, done = value, closed
             if not closed:
-                return PartialReply(reasoning, False, None, True)
+                return make(None, True)
+            continue
+        if key == "comment" and s[i] == '"':
+            value, i, closed = _read_string(s, i)
+            comment, comment_done = value, closed
+            if not closed:
+                return make(None, True)
             continue
         i, complete = _skip_value(s, i)
         if not complete:
-            return PartialReply(reasoning, done, key, True)
+            return make(key, True)
 
 
 @dataclass(frozen=True)
@@ -177,6 +194,8 @@ class StreamView:
     """The model's own thinking so far (from the server's reasoning field and any inline think tags)."""
     reasoning: str = ""
     """The reasoning text so far; for a reply that is not JSON, the text itself."""
+    comment: str = ""
+    """The comment so far (empty when the reply has none, or has not reached it)."""
     writing: str | None = None
     """``actions``, ``note`` ...: the part of the reply being written after the reasoning."""
     started: bool = False
@@ -225,8 +244,8 @@ class StreamBuffer:
         thinking = "\n".join(p for p in (field_thinking.strip(), inline) if p)
         part = partial_reply(reply)
         if part.is_json:
-            reasoning, writing = part.reasoning or "", part.writing
+            reasoning, writing, comment = part.reasoning or "", part.writing, part.comment or ""
         else:
-            reasoning, writing = part.plain, None
-        self._cached = StreamView(thinking, reasoning, writing, bool(field_thinking or content))
+            reasoning, writing, comment = part.plain, None, ""
+        self._cached = StreamView(thinking, reasoning, writing=writing, started=bool(field_thinking or content), comment=comment)
         return self._cached
