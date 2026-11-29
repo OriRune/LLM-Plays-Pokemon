@@ -23,6 +23,8 @@ knowledge_base = true
 reflection = true
 side_goals = true
 pathfinder = true
+# Walk around what blocks a run of direction presses (WP7.10).
+walk_around = true
 place_notes = true
 
 [run]
