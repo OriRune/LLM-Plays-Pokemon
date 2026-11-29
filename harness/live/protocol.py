@@ -5,7 +5,8 @@ data is frozen at the moment it is sent. Both ends are our own code, so pickle i
 
 Parent to window:
 
-- ``hello``  dict: model, preset, scenario, trials, speed, stream (replies arrive as deltas)
+- ``hello``  dict: model, preset, scenario, trials, speed, stream (replies arrive as deltas), context_window
+  (the model server's context size in tokens, or None)
 - ``frame``  (width, height, rgb bytes)
 - ``event``  (name, data): one of the loop's observer events, see ``harness.core.loop.Observer``
 - ``delta``  (kind, text): a piece of the reply the model is writing, ``kind`` ``"thinking"`` or

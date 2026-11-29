@@ -9,17 +9,157 @@ does not know are ignored, so the loop can add new ones without breaking the win
 from __future__ import annotations
 
 import collections
+import dataclasses
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Deque
 
+from harness.core.interfaces import TeamMember
 from harness.live.stream import StreamBuffer
 
 MAX_TURN_LINES = 400
 MAX_MEMORY_LINES = 40
 MAX_LOG_ENTRIES = 300
 MAX_MEMORY_CHANGES = 200
+
+
+def members_from_json(value: Any) -> tuple[TeamMember, ...]:
+    """Team members from the dicts a ``turn_start`` event or a turn record holds; anything odd is skipped."""
+    out: list[TeamMember] = []
+    for d in value if isinstance(value, (list, tuple)) else []:
+        if not isinstance(d, dict):
+            continue
+        try:
+            status = d.get("status") or ()
+            out.append(TeamMember(
+                name=str(d.get("name") or "?"), level=int(d.get("level") or 0), hp=int(d.get("hp") or 0),
+                hp_max=int(d.get("hp_max") or 0), status=tuple(str(x) for x in status),
+                fainted=bool(d.get("fainted")), icon_key=str(d["icon_key"]) if d.get("icon_key") is not None else None))
+        except (TypeError, ValueError):
+            continue
+    return tuple(out)
+
+
+def _num(value: Any) -> float | None:
+    return float(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else None
+
+
+@dataclass
+class ModelStats:
+    """What the model calls so far add up to: tokens, speeds, time and problems.
+
+    Speeds are the server's own when it reports timings (llama.cpp names ``prompt_n``,
+    ``prompt_ms``, ``predicted_n``, ``predicted_ms``, or ``*_per_second``); otherwise they are
+    worked out from a streamed reply's time to first token (reading) and the time after it
+    (writing), or from the whole call (a rough guess), and shown with a ``~``."""
+
+    calls: int = 0
+    turns: int = 0  # turns that made at least one call
+    invalid: int = 0  # replies that could not be used (including cut-off ones)
+    truncated: int = 0  # of those, replies cut off by the output limit
+    failed: int = 0  # calls that failed (server unreachable, timeout, ...)
+    total_in: int = 0
+    total_out: int = 0
+    last_in: int | None = None  # the last call's prompt, in tokens
+    last_out: int | None = None
+    last_cached: int | None = None
+    turn_in: int = 0  # the last turn's calls added up
+    turn_out: int = 0
+    latency_total: float = 0.0
+    ttft_sum: float = 0.0
+    ttft_n: int = 0
+    read_server: tuple[float, float] = (0.0, 0.0)  # tokens, seconds
+    read_guess: tuple[float, float] = (0.0, 0.0)
+    write_server: tuple[float, float] = (0.0, 0.0)
+    write_guess: tuple[float, float] = (0.0, 0.0)
+    write_rough: tuple[float, float] = (0.0, 0.0)  # whole call, reading included: only when nothing better
+    turn_number: int | None = None
+
+    def _begin(self, turn: int | None) -> None:
+        if turn is None or turn != self.turn_number:
+            self.turn_number = turn
+            self.turns += 1
+            self.turn_in = self.turn_out = 0
+
+    def add_failure(self, turn: int | None = None) -> None:
+        self._begin(turn)
+        self.failed += 1
+
+    def add_call(self, turn: int | None, *, prompt_tokens: Any = None, completion_tokens: Any = None, cached_tokens: Any = None,
+                 latency_s: Any = None, first_token_s: Any = None, timings: Any = None, invalid_reason: Any = None,
+                 truncated: Any = False) -> None:
+        self._begin(turn)
+        self.calls += 1
+        if invalid_reason:
+            self.invalid += 1
+            if truncated or invalid_reason == "truncated":
+                self.truncated += 1
+        p, c, lat, first = _num(prompt_tokens), _num(completion_tokens), _num(latency_s), _num(first_token_s)
+        self.last_in = int(p) if p is not None else None
+        self.last_out = int(c) if c is not None else None
+        cached = _num(cached_tokens)
+        self.last_cached = int(cached) if cached is not None else None
+        if p is not None:
+            self.total_in += int(p)
+            self.turn_in += int(p)
+        if c is not None:
+            self.total_out += int(c)
+            self.turn_out += int(c)
+        if lat is not None:
+            self.latency_total += lat
+        if first is not None:
+            self.ttft_sum += first
+            self.ttft_n += 1
+        t = timings if isinstance(timings, dict) else {}
+        read = write = False
+        for name, rate_key, tokens in (("prompt", "prompt_per_second", p), ("predicted", "predicted_per_second", c)):
+            n, ms, rate = _num(t.get(f"{name}_n")), _num(t.get(f"{name}_ms")), _num(t.get(rate_key))
+            if n is not None and ms is not None and n > 0 and ms > 0:
+                pair = (n, ms / 1000.0)
+            elif rate is not None and rate > 0 and (n or tokens):
+                pair = ((n or tokens), (n or tokens) / rate)
+            else:
+                continue
+            if name == "prompt":
+                self.read_server = (self.read_server[0] + pair[0], self.read_server[1] + pair[1])
+                read = True
+            else:
+                self.write_server = (self.write_server[0] + pair[0], self.write_server[1] + pair[1])
+                write = True
+        if not read and first is not None and p is not None and first > 0:
+            n = p - (cached or 0)
+            if n > 0:
+                self.read_guess = (self.read_guess[0] + n, self.read_guess[1] + first)
+        if not write and c is not None and lat is not None:
+            if first is not None and lat - first > 0:
+                self.write_guess = (self.write_guess[0] + c, self.write_guess[1] + lat - first)
+            elif first is None and lat > 0:
+                self.write_rough = (self.write_rough[0] + c, self.write_rough[1] + lat)
+
+    @staticmethod
+    def _rate(*pairs: tuple[float, float]) -> tuple[float, bool] | None:
+        """The rate of the first pair that has data, and whether it is a guess (not the first pair)."""
+        for i, (n, secs) in enumerate(pairs):
+            if n > 0 and secs > 0:
+                return n / secs, i > 0
+        return None
+
+    def read_rate(self) -> tuple[float, bool] | None:
+        """Prompt tokens read per second, and whether that is a guess."""
+        return self._rate(self.read_server, self.read_guess)
+
+    def write_rate(self) -> tuple[float, bool] | None:
+        return self._rate(self.write_server, self.write_guess, self.write_rough)
+
+    def seconds_per_turn(self) -> float | None:
+        return self.latency_total / self.turns if self.turns and self.latency_total > 0 else None
+
+    def first_token(self) -> float | None:
+        return self.ttft_sum / self.ttft_n if self.ttft_n else None
+
+    def copy(self) -> "ModelStats":
+        return dataclasses.replace(self)
 
 
 def _text_of(value: Any) -> str:
@@ -136,8 +276,18 @@ class PanelState:
     budget: int | None = None
     elapsed_s: float | None = None
     milestones: list[str] = field(default_factory=list)
+    milestone_turns: dict[str, int | None] = field(default_factory=dict)  # the turn each was reached; None: before the trial began
     speed: float | None = None
     mode_label: str = ""  # "live", "viewing", ...
+
+    # the team, for the party row (None: not recorded; an empty tuple: nobody yet)
+    team: tuple[TeamMember, ...] | None = None
+    opposing: tuple[TeamMember, ...] | None = None
+    icons: dict[str, bytes] = field(default_factory=dict)  # PNG bytes by icon key
+
+    # the model: its numbers so far
+    model_stats: ModelStats | None = None  # None: not recorded
+    context_window: int | None = None  # tokens, when the server says
 
     # the model (reasoning, actions, note and thinking mirror the latest reply; the log keeps them all)
     status: str = "waiting for the run to start"
@@ -243,6 +393,8 @@ class LiveState(PanelState):
         self.trials = hello.get("trials")
         self.speed = hello.get("speed")
         self.streaming = bool(hello.get("stream"))
+        window = hello.get("context_window")
+        self.context_window = window if isinstance(window, int) and not isinstance(window, bool) and window > 0 else None
 
     def tick(self, now: float | None = None) -> None:
         """Refresh the running clock."""
@@ -263,6 +415,9 @@ class LiveState(PanelState):
         if isinstance(self.budget, int):
             self.budget += first - 1  # a resumed trial: turns go on from the save, so show the last turn it may reach
         self.milestones = list(d.get("milestones") or [])
+        self.milestone_turns = {name: None for name in self.milestones}
+        self.team = self.opposing = ()
+        self.model_stats = ModelStats()
         self.turn = first - 1
         self.operator_dir = d.get("operator_dir") if isinstance(d.get("operator_dir"), str) else None
         self.save_notice = self.save_notice_at = None
@@ -298,6 +453,7 @@ class LiveState(PanelState):
         self.facts_text = d.get("facts_text") or None
         self.map_text = d.get("map_text") or None
         self.explored_text = d.get("explored_text") or None  # newer loops send it; absent means not available
+        self._take_team(d)
         self._take_knowledge(d.get("knowledge"))
         # The last turn's reasoning, actions and note stay on screen while the model
         # works on this turn: a turn's presses take a second or two, far too short to
@@ -338,9 +494,26 @@ class LiveState(PanelState):
             return "reading the prompt again…" if attempt else "reading the prompt…"
         return "asking again…" if attempt else "thinking…"
 
+    def _take_team(self, d: dict[str, Any]) -> None:
+        """The team from an event that carries it (a loop that does not say leaves what is there)."""
+        if "team" in d:
+            self.team = members_from_json(d.get("team"))
+            self.opposing = members_from_json(d.get("opposing"))
+
+    def _on_icon(self, d: dict[str, Any], now: float) -> None:
+        key, png = d.get("key"), d.get("png")
+        if isinstance(key, str) and isinstance(png, (bytes, bytearray)) and png:
+            self.icons[key] = bytes(png)
+
     def _on_reply(self, d: dict[str, Any], now: float) -> None:
         self.thinking = d.get("thinking") or None
         reason = d.get("invalid_reason")
+        if self.model_stats is None:
+            self.model_stats = ModelStats()
+        self.model_stats.add_call(
+            d.get("turn"), prompt_tokens=d.get("prompt_tokens"), completion_tokens=d.get("completion_tokens"),
+            cached_tokens=d.get("cached_tokens"), latency_s=d.get("latency_s"), first_token_s=d.get("first_token_s"),
+            timings=d.get("server_timings"), invalid_reason=reason, truncated=d.get("truncated"))
         entry = self._current
         if entry is not None and entry.kind == "turn":
             entry.stream = None
@@ -379,6 +552,9 @@ class LiveState(PanelState):
         self._set_status("pressing buttons", "pressing", now)
 
     def _on_model_error(self, d: dict[str, Any], now: float) -> None:
+        if self.model_stats is None:
+            self.model_stats = ModelStats()
+        self.model_stats.add_failure(d.get("turn"))
         self._pending_skipped = True
         if self._current is not None:
             self._current.problems.append(f"model error ({d.get('kind')}): {d.get('message')}")
@@ -395,6 +571,9 @@ class LiveState(PanelState):
         seen = d.get("seen_text")
         self.seen_text = [str(t) for t in seen] if isinstance(seen, (list, tuple)) else []
         self.milestones = list(d.get("milestones") or self.milestones)
+        for name in d.get("milestones_new") or []:
+            self.milestone_turns.setdefault(name, turn)
+        self._take_team(d)
         self.held = []
         actions = "(skipped)" if skipped else (self._pending_actions or "-")
         self.turns.append(TurnLine(turn, actions, self.feedback or "", skipped, self.stop_event))

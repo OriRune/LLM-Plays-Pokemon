@@ -285,7 +285,8 @@ def _cmd_run(args: argparse.Namespace, adapter_factory: AdapterFactory, model_fa
         shown = config
         if source is not None:
             shown = apply_overrides(config, {"run.scenario": args.scenario or RESUME_SCENARIO, "run.trials": 1})
-        session = open_watch_session(shown, 2.0 if args.watch_speed is None else args.watch_speed, stream=streaming)
+        session = open_watch_session(shown, 2.0 if args.watch_speed is None else args.watch_speed, stream=streaming,
+                                     context_window=_context_window(model))
         if session is not None and streaming:
             model.on_delta = session.on_delta  # the reply, piece by piece, into the window
         if session is not None and adapter_factory is gen3_adapter_factory:
@@ -325,9 +326,23 @@ def _cmd_run(args: argparse.Namespace, adapter_factory: AdapterFactory, model_fa
     return EXIT_OK
 
 
-def open_watch_session(config: Config, speed: float, stream: bool | None = None) -> Any:
+def _context_window(model: Any) -> int | None:
+    """The model server's context size for the watch window's model box, or None. One ``GET /models``,
+    only with ``--watch``; a stand-in model, a server that does not say and any failure all give None."""
+    ask = getattr(model, "context_window", None)
+    if ask is None:
+        return None
+    try:
+        value = ask()
+    except Exception:
+        return None
+    return value if isinstance(value, int) and not isinstance(value, bool) and value > 0 else None
+
+
+def open_watch_session(config: Config, speed: float, stream: bool | None = None, context_window: int | None = None) -> Any:
     """The watch window for a run, or None (after saying why) when it cannot open.
-    ``stream`` says whether replies will arrive piece by piece (default: ``model.stream``)."""
+    ``stream`` says whether replies will arrive piece by piece (default: ``model.stream``);
+    ``context_window`` is the model's context size in tokens when the server said."""
     from harness.live.session import open_session
 
     hello = {
@@ -336,6 +351,7 @@ def open_watch_session(config: Config, speed: float, stream: bool | None = None)
         "scenario": config.run.scenario,
         "trials": config.run.trials,
         "stream": config.model.stream if stream is None else stream,
+        "context_window": context_window,
     }
     return open_session(hello, speed=speed, warn=_err)
 

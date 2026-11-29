@@ -23,6 +23,10 @@ running trial, and the saved one in a fresh adapter). Only where the player was 
 forgotten, so the jump is not taken for an exit. Nothing here steps the emulator, and a
 replay, which makes the same calls, rebuilds the same memory.
 
+Three more methods beyond the ``Adapter`` protocol serve the watch window and read only:
+``icon(key)`` (a party icon as a PNG, read from the ROM), ``team_now()`` and the ``team`` and
+``opposing`` of each observation (see ``team.py``).
+
 Two methods beyond the ``Adapter`` protocol, which the core uses when they are there:
 ``resume(path, keep_memory=...)`` loads a checkpoint as the start of a new trial (a run
 resumed from a save: every milestone reached by then is latched as at the start, and the
@@ -35,13 +39,15 @@ import json
 from pathlib import Path
 from typing import Any, Sequence
 
-from harness.core.interfaces import ActResult, Button, Observation, Press, Scenario
+from harness.core.interfaces import ActResult, Button, Observation, Press, Scenario, TeamMember
 from harness.gen3.actions import Executor, Settle, frame_fingerprint
 from harness.gen3.explore import Explorer, map_size, novelty_tokens
 from harness.gen3.facts import Facts, read_facts
+from harness.gen3.icons import IconCache
 from harness.gen3.milestones import MilestoneTracker
 from harness.gen3.profiles import profile_for
 from harness.gen3.scenarios import scenario_table
+from harness.gen3.team import TeamTracker
 from harness.gen3.tilemap import TileMap, read_tilemap, render
 
 SIDECAR_SUFFIX = ".adapter.json"
@@ -91,6 +97,8 @@ class Gen3Adapter:
         self.explorer = Explorer()
         self._novelty: set[str] = set()
         self._reading: tuple[Facts, TileMap | None] | None = None
+        self._team = TeamTracker()
+        self._icons = IconCache(bridge, self.profile)
         self.last_details: dict[str, Any] = {}
         """Diagnostics of the last ``act`` (settle results, cap hits, policy rows), for the log."""
 
@@ -123,6 +131,7 @@ class Gen3Adapter:
         s = facts.snapshot
         explored = None if facts.mode == "battle" else self.explorer.text(f"{s.map_group}.{s.map_num}", s.x, s.y)
         novelty, self._novelty = frozenset(self._novelty), set()
+        team, opposing = self._team.update(facts)
         return Observation(
             screenshot=self.bridge.frame(),
             mode=facts.mode,
@@ -134,6 +143,8 @@ class Gen3Adapter:
             map_text=None if tm is None else render(tm),
             explored_text=explored,
             novelty=novelty,
+            team=team,
+            opposing=opposing,
         )
 
     def act(self, presses: Sequence[Press], *, auto_advance_text: bool = False) -> ActResult:
@@ -150,6 +161,14 @@ class Gen3Adapter:
     def milestones(self) -> list[str]:
         return list(self.tracker.reached)
 
+    def team_now(self) -> tuple[tuple[TeamMember, ...], tuple[TeamMember, ...]]:
+        """The team and the opposing side as of now, for the watch window. Reads RAM only."""
+        return self._team.update(read_facts(self.bridge, self.profile))
+
+    def icon(self, icon_key: str) -> bytes | None:
+        """A party icon as RGBA PNG bytes, read from the ROM (cached); None when there is none."""
+        return self._icons.get(icon_key)
+
     def prompt_text(self) -> str:
         return PROMPT_TEXT
 
@@ -163,6 +182,7 @@ class Gen3Adapter:
             raise ValueError(f"idle_frames must be a non-negative int, got {idle_frames!r}")
         self.bridge.load_state(Path(scenario.state_path))
         self.explorer.reset()
+        self._team.reset()
         self._novelty = set()
         self._reading = None
         self.executor.settled = False
@@ -204,6 +224,7 @@ class Gen3Adapter:
         self.bridge.load_state(path)
         self.explorer.forget_position()
         self.explorer.merge_json(data.get("exploration"))   # absent in sidecars from before WP7.4
+        self._team.reset()
         self._novelty = set()
         self._reading = None
         self.tracker.reset(data["milestones_at_start"])

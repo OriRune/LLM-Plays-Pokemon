@@ -10,13 +10,26 @@ rectangles from the size of the surface it is drawn on. Layout at 1280x720, the 
     +----------------------------+--------------------------------+
     | game, 3x (720x480)         | header                         |
     |                            | status: thinking... 7.2 s      |
-    |                            | THOUGHTS                       |
-    |                            |   Turn 42  reasoning, actions, |
-    |                            |            note, result        |
-    +----------------------------+   Turn 43  ...                 |
-    | TURNS: one line per turn   |   Turn 44  (typing out live)   |
-    | | HARNESS SEES, MEMORY     |                                |
+    +----------------------------+ GOALS / MILESTONES | MODEL     |
+    | PARTY: icon, level, HP     +--------------------------------+
+    | bar, status; the foe at    | THOUGHTS                       |
+    | the right in a battle      |   Turn 42  reasoning, actions, |
+    +----------------------------+            note, result        |
+    | TURNS: one line per turn   |   Turn 43  ...                 |
+    | | HARNESS SEES, MEMORY     |   Turn 44  (typing out live)   |
     +----------------------------+--------------------------------+
+
+The party row sits right under the picture because that is where the eye is: up to six
+cells (a 32 px icon read from the ROM, name, level, an HP bar that is green, yellow or red,
+the HP numbers, a coloured tag for poison, burn, sleep, paralysis or freeze; a fainted member
+is grey with FNT). In a battle the opposing Pokémon is a cell at the right end of the row, with
+its HP as a percent as the game's own bar shows it. The row wraps onto a second line when the
+picture is narrow (the minimum size), and it always reserves room for a full team and a foe, so
+the panels under it do not jump when a battle starts. The goals, the milestones with the turn
+each was reached, and the model's numbers (context used, reading and writing speed, seconds per
+turn, tokens, reply problems) are small boxes in the right-hand panel under the status line,
+where the width is: the strip under the picture is only 720 px wide and has no room left. They
+grow with the window's height, and each scrolls and says "more: Tab" when its text does not fit.
 
 The game is scaled by a whole number (nearest-neighbour, so pixels stay sharp): the
 largest one that leaves it at most 60% of the width and two thirds of the height. A
@@ -31,7 +44,8 @@ one exception is the one-line-per-turn list under the game, whose long lines end
 ellipsis and say "full text: Tab".
 
 ``Tab`` switches to the detail view (``ViewState.detail``): the whole window shows text in
-three columns, what the harness sees, the goals and whole memory, and the turns in full.
+three columns, what the harness sees, the goals, milestones, model numbers and whole memory, and
+the turns in full, with the party row under the header.
 
 The thought log is a running list of the last turns, newest at the bottom: for each turn
 its number, the reasoning in full, the actions, what was written to memory and the result.
@@ -41,16 +55,19 @@ move for it.
 """
 from __future__ import annotations
 
+import io
+import math
 import os
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import NamedTuple, Sequence
 
 os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
 import pygame  # noqa: E402
 
+from harness.core.interfaces import TeamMember  # noqa: E402
 from harness.live.protocol import speed_label  # noqa: E402
-from harness.live.state import MemChange, PanelState, ThoughtEntry, TurnLine  # noqa: E402
+from harness.live.state import MemChange, ModelStats, PanelState, ThoughtEntry, TurnLine  # noqa: E402
 
 WINDOW_SIZE = (1280, 720)  # the size the window opens at
 MIN_SIZE = (1024, 640)  # the smallest size the window is kept at
@@ -69,6 +86,16 @@ THINK_LINES_DONE = 5  # and for a finished turn
 GAME_MAX_W = 0.6  # the game takes at most this share of the width...
 GAME_MAX_H = 0.67  # ...and of the height
 COLUMNS_FROM = 900  # game width from which the strip under it has three columns
+SMALL_PX = 12  # the party row's own, smaller type
+PARTY_CELL_H = 58  # one party cell: icon, name, level, HP bar, HP numbers
+PARTY_CELL_MAX_W = 120
+PARTY_CELL_MIN_W = 100  # narrower than this and the row wraps onto another line
+PARTY_SLOTS = 7  # six party members and one opposing Pokémon: what the row always has room for
+PARTY_NOTE_H = 26  # the row's height when it only says the party was not recorded
+ICON_PX = 32
+INFO_ROW_PX = 80  # the goals / model boxes get one text row for every this many pixels of window height
+INFO_MIN_ROWS = 7
+INFO_MAX_ROWS = 10  # a taller window gives the thought log the rest
 
 BG = (18, 20, 26)
 BG_PANEL = (24, 27, 35)
@@ -84,6 +111,21 @@ GOOD = (124, 214, 144)
 WARN = (242, 192, 92)
 COMMENT = (206, 164, 255)  # the model's own commentary for the people watching: not reasoning, not an action
 BAD = (244, 114, 114)
+BG_CELL = (30, 34, 44)
+BG_FOE = (46, 30, 36)
+HP_BACK = (14, 16, 22)
+HP_GREEN = (88, 200, 112)
+HP_YELLOW = (236, 196, 76)
+HP_RED = (232, 84, 84)
+FAINT_GREY = (96, 100, 112)
+STATUS_TAGS = {  # condition name -> (tag, tag colour)
+    "poison": ("PSN", (178, 108, 214)),
+    "bad poison": ("PSN", (150, 82, 190)),
+    "burn": ("BRN", (240, 128, 52)),
+    "sleep": ("SLP", (120, 142, 190)),
+    "paralysis": ("PAR", (232, 204, 60)),
+    "freeze": ("FRZ", (96, 208, 232)),
+}
 
 STATUS_COLORS = {"thinking": WARN, "pressing": GOOD, "invalid": BAD, "error": BAD, "done": HEAD, "idle": DIM}
 
@@ -124,6 +166,7 @@ class LogLine(NamedTuple):
     color: Color
     bold: bool = False
     bg: Color | None = None
+    frac: float | None = None  # a bar behind the line, this share of the width wide (the context used)
 
 
 # ------------------------------------------------------------------ layout
@@ -147,21 +190,55 @@ class Layout:
     turns: pygame.Rect  # the turn list
     strip: pygame.Rect  # what the harness sees and the memory
     columns: bool  # the strip is two columns side by side instead of two panels one above the other
+    party: pygame.Rect = field(default_factory=lambda: pygame.Rect(0, 0, 0, 0))  # the party row, right under the picture
 
 
-def compute_layout(size: tuple[int, int]) -> Layout:
+def party_grid(width: int) -> tuple[int, int]:
+    """Columns and rows of the party row for ``width`` pixels: room for a full team and a foe, wrapping
+    onto more lines when the cells would get narrower than ``PARTY_CELL_MIN_W``."""
+    cols = max(1, min(PARTY_SLOTS, width // PARTY_CELL_MIN_W))
+    return cols, math.ceil(PARTY_SLOTS / cols)
+
+
+def party_height(width: int, recorded: bool = True) -> int:
+    """How tall the party row is for ``width`` pixels: always room for a full team and a foe, so the
+    panels under it never move; one short line when the party was not recorded."""
+    return party_grid(width)[1] * PARTY_CELL_H + 6 if recorded else PARTY_NOTE_H
+
+
+def party_cells(width: int, members: int, foes: int) -> list[pygame.Rect]:
+    """The cells of the party row, relative to its top left: the party in order from the left, the
+    opposing Pokémon (if any) at the right end of the row (the end of the last line when it wraps)."""
+    cols, rows = party_grid(width)
+    out: list[pygame.Rect] = []
+    if rows == 1:
+        cell_w = min(PARTY_CELL_MAX_W, width // max(1, members + foes))
+        out += [pygame.Rect(i * cell_w, 0, cell_w, PARTY_CELL_H) for i in range(members)]
+        out += [pygame.Rect(width - (foes - j) * cell_w, 0, cell_w, PARTY_CELL_H) for j in range(foes)]
+        return out
+    cell_w = min(PARTY_CELL_MAX_W, width // cols)
+    slots = cols * rows
+    spots = list(range(members)) + [slots - foes + j for j in range(foes)]
+    return [pygame.Rect((i % cols) * cell_w, (i // cols) * PARTY_CELL_H, cell_w, PARTY_CELL_H) for i in spots]
+
+
+def compute_layout(size: tuple[int, int], party: bool = True) -> Layout:
+    """The rectangles for a window of ``size``. ``party`` says whether the party row has a team to
+    show (False: it is one thin line saying so)."""
     width, height = size
     scale = pick_scale(width, height)
     gw, gh = NATIVE_W * scale, NATIVE_H * scale
     game = pygame.Rect(0, 0, gw, gh)
     panel = pygame.Rect(gw, 0, max(0, width - gw), height)
     top = min(height, gh + 4)
+    party_rect = pygame.Rect(0, top, gw, min(party_height(gw, party), max(0, height - top)))
+    top = party_rect.bottom
     bottom = pygame.Rect(0, top, gw, max(0, height - top))
     columns = gw >= COLUMNS_FROM
     turns_w = int(gw * 0.4) if columns else int(gw * 7 / 12)
     turns = pygame.Rect(0, top, turns_w, bottom.h)
     strip = pygame.Rect(turns_w, top, gw - turns_w, bottom.h)
-    return Layout(size, scale, game, panel, bottom, turns, strip, columns)
+    return Layout(size, scale, game, panel, bottom, turns, strip, columns, party_rect)
 
 
 class LogScroll:
@@ -220,6 +297,7 @@ class ViewState:
         self.scrolls: dict[str, LogScroll] = {
             "log": LogScroll(), "turns": LogScroll(), "sees": LogScroll("top"), "memory": LogScroll(),
             "d_sees": LogScroll("top"), "d_memory": LogScroll("top"), "d_turns": LogScroll(),
+            "goals": LogScroll("top"), "milestones": LogScroll(), "model": LogScroll("top"),
         }
 
     @property
@@ -241,9 +319,15 @@ class Painter:
         self.font = pygame.font.Font(path, FONT_PX)
         self.bold = pygame.font.Font(path, FONT_PX)
         self.bold.set_bold(True)
+        self.small = pygame.font.Font(path, SMALL_PX)
+        self.small_bold = pygame.font.Font(path, SMALL_PX)
+        self.small_bold.set_bold(True)
+        self.slh = self.small.get_linesize() + 1
         self.lh = self.font.get_linesize() + 1
         self.cw = self.font.size("M")[0]
         self._cache: dict[tuple, pygame.Surface] = {}
+        self._small_cache: dict[tuple, pygame.Surface] = {}
+        self._icon_cache: dict[tuple, pygame.Surface | None] = {}
         self._widths: dict[str, int] = {}
         self._entry_cache: dict[int, tuple[ThoughtEntry, int, int, list[LogLine]]] = {}
         self._turn_cache: dict[tuple, tuple[TurnLine, list[LogLine]]] = {}
@@ -262,6 +346,22 @@ class Painter:
                 self._cache.clear()
             surf = self._cache[key] = (self.bold if bold else self.font).render(text or " ", True, color)
         return surf
+
+    def small_surface(self, text: str, color: Color, bold: bool = False) -> pygame.Surface:
+        key = (text, color, bold)
+        surf = self._small_cache.get(key)
+        if surf is None:
+            if len(self._small_cache) > 1500:
+                self._small_cache.clear()
+            surf = self._small_cache[key] = (self.small_bold if bold else self.small).render(text or " ", True, color)
+        return surf
+
+    def small_fit(self, text: str, width: int) -> str:
+        if self.small.size(text)[0] <= width:
+            return text
+        while text and self.small.size(text + "…")[0] > width:
+            text = text[:-1]
+        return text + "…"
 
     def width(self, text: str) -> int:
         w = self._widths.get(text)
@@ -336,8 +436,9 @@ class Painter:
         if view.detail:
             self._draw_detail(surface, state, game, now, selected_turn, bar, view)
         else:
-            self.layout = compute_layout(surface.get_size())
+            self.layout = compute_layout(surface.get_size(), state.team is not None)
             self._draw_game(surface, state, game, bar)
+            self._draw_party(surface, state, self.layout.party)
             self._draw_panel(surface, state, now, selected_turn, view)
             self._draw_bottom(surface, state, selected_turn, now, view)
         if help_lines:
@@ -404,6 +505,111 @@ class Painter:
             back.fill((0, 0, 0, 200))
             surface.blit(back, (PAD, PAD))
             surface.blit(label, (PAD + 2, PAD + 2))
+
+    # ---------------------------------------------------------- the party row
+
+    def icon_surface(self, state: PanelState, key: str | None, fainted: bool) -> pygame.Surface | None:
+        """The icon for ``key`` as a surface (greyed and darkened when ``fainted``), or None without a picture."""
+        png = state.icons.get(key) if key is not None else None
+        if not png:
+            return None
+        ck = (key, len(png), hash(png), fainted)
+        if ck in self._icon_cache:
+            return self._icon_cache[ck]
+        try:
+            surf = pygame.image.load(io.BytesIO(png), "icon.png")
+        except (pygame.error, ValueError):
+            surf = None
+        if surf is not None:
+            try:
+                surf = surf.convert_alpha()  # needs a video mode; a PNG with alpha draws fine without
+            except pygame.error:
+                pass
+        if surf is not None and fainted:
+            surf = surf.copy()
+            for x in range(surf.get_width()):
+                for y in range(surf.get_height()):
+                    r, g, b, a = surf.get_at((x, y))
+                    grey = int((r * 3 + g * 6 + b) / 10 * 0.55)
+                    surf.set_at((x, y), (grey, grey, grey, a))
+        if len(self._icon_cache) > 600:
+            self._icon_cache.clear()
+        self._icon_cache[ck] = surf
+        return surf
+
+    @staticmethod
+    def hp_color(hp: int, hp_max: int) -> Color:
+        share = hp / hp_max if hp_max else 0.0
+        return HP_GREEN if share > 0.5 else HP_YELLOW if share > 0.2 else HP_RED
+
+    def _tag(self, surface: pygame.Surface, text: str, color: Color, right: int, bottom: int) -> None:
+        """A small coloured label whose bottom right corner is at (``right``, ``bottom``)."""
+        label = self.small_surface(text, (14, 16, 22), True)
+        box = pygame.Rect(0, 0, label.get_width() + 4, label.get_height())
+        box.bottomright = (right, bottom)
+        pygame.draw.rect(surface, color, box, border_radius=2)
+        surface.blit(label, (box.x + 2, box.y))
+
+    def _draw_member(self, surface: pygame.Surface, state: PanelState, rect: pygame.Rect, m: TeamMember, foe: bool = False) -> None:
+        """One party cell: icon (with a status tag over its corner), name, level, HP bar and numbers."""
+        card = rect.inflate(-4, -2)
+        pygame.draw.rect(surface, BG_FOE if foe else BG_CELL, card, border_radius=4)
+        text_color = FAINT_GREY if m.fainted else TEXT
+        icon = self.icon_surface(state, m.icon_key, m.fainted)
+        ix, iy = card.x + 3, card.y + 3
+        if icon is not None:
+            surface.blit(icon, (ix, iy))
+        else:
+            pygame.draw.rect(surface, HP_BACK, (ix, iy, ICON_PX, ICON_PX), border_radius=4)
+            q = self.small_surface("?", DIM, True)
+            surface.blit(q, q.get_rect(center=(ix + ICON_PX // 2, iy + ICON_PX // 2)))
+        tags = [STATUS_TAGS.get(name, (name[:3].upper(), DIM)) for name in m.status]
+        if m.fainted:
+            tags = [("FNT", (150, 154, 168))]
+        if tags:
+            self._tag(surface, tags[0][0], tags[0][1], ix + ICON_PX, iy + ICON_PX)
+        tx = ix + ICON_PX + 4
+        tw = card.right - 3 - tx
+        surface.blit(self.small_surface(self.small_fit(m.name, tw), text_color, True), (tx, card.y + 3))
+        egg = m.hp_max <= 0 and m.level <= 0
+        if not egg:
+            level = self.small_surface(f"Lv {m.level}" if m.level else "", DIM if m.fainted else TEXT)
+            surface.blit(level, (tx, card.y + 3 + self.slh))
+        if len(tags) > 1:  # a second condition (rare): its tag beside the level
+            self._tag(surface, tags[1][0], tags[1][1], card.right - 3, card.y + 3 + 2 * self.slh)
+        if egg:
+            return
+        bar = pygame.Rect(card.x + 3, card.y + 3 + ICON_PX + 3, card.w - 6, 6)
+        pygame.draw.rect(surface, HP_BACK, bar, border_radius=2)
+        share = 0.0 if m.hp_max <= 0 else max(0.0, min(1.0, m.hp / m.hp_max))
+        if share > 0 and not m.fainted:
+            fill = pygame.Rect(bar.x, bar.y, max(2, int(bar.w * share)), bar.h)
+            pygame.draw.rect(surface, self.hp_color(m.hp, m.hp_max), fill, border_radius=2)
+        if foe:  # the game shows the opponent's HP as a bar only: a percent here, never exact numbers
+            numbers = "?" if m.hp_max <= 0 else f"{max(1 if m.hp > 0 else 0, round(100 * m.hp / m.hp_max))}%"
+        else:
+            numbers = f"{m.hp}/{m.hp_max}"
+        surface.blit(self.small_surface(numbers, DIM if m.fainted else TEXT), (bar.x, bar.bottom + 1))
+
+    def _draw_party(self, surface: pygame.Surface, state: PanelState, area: pygame.Rect) -> None:
+        """The party row in ``area`` (the opposing Pokémon at its right end during a battle)."""
+        if area.w <= 0 or area.h <= 0:
+            return
+        outer = surface.get_clip()
+        surface.set_clip(area.clip(outer))
+        surface.fill(BG_BAR, area)
+        if state.team is None:
+            note = self.text_surface(self.fit("party: not recorded in this trial", area.w - 2 * PAD), DIM)
+            surface.blit(note, (area.x + PAD, area.y + (area.h - note.get_height()) // 2))
+        elif not state.team and not state.opposing:
+            note = self.text_surface("no Pokémon yet", DIM)
+            surface.blit(note, (area.x + PAD, area.y + 4))
+        else:
+            team, foes = list(state.team[:6]), list((state.opposing or ())[:1])
+            cells = party_cells(area.w, len(team), len(foes))
+            for rect, member, is_foe in zip(cells, team + foes, [False] * len(team) + [True] * len(foes)):
+                self._draw_member(surface, state, rect.move(area.x, area.y + 3), member, is_foe)
+        surface.set_clip(outer)
 
     def _draw_help(self, surface, help_lines) -> None:
         width = max(self.width(line) for line in help_lines) + 2 * PAD
@@ -492,6 +698,9 @@ class Painter:
         for line in lines[start:end]:
             if line.bg is not None:
                 surface.fill(line.bg, pygame.Rect(rect.x - bleed, y - 1, rect.w + 2 * bleed, self.lh))
+            if line.frac is not None:
+                surface.fill(BG_SELECT, pygame.Rect(rect.x, y - 1, rect.w - BAR_W - 2, self.lh))
+                surface.fill(BG_SELECT_HEAD, pygame.Rect(rect.x, y - 1, int((rect.w - BAR_W - 2) * max(0.0, min(1.0, line.frac))), self.lh))
             surface.set_clip(clip_text.inflate(2 * bleed, 0).clip(outer))
             surface.blit(self.text_surface(line.text, line.color, line.bold), (rect.x, y))
             surface.set_clip(rect.inflate(2 * bleed, 0).clip(outer))
@@ -601,13 +810,14 @@ class Painter:
         x = area.x + PAD
         width = area.w - 2 * PAD
         y = PAD
-        for i, (text, color) in enumerate(self.header_lines(state, now, width)):
+        for i, (text, color) in enumerate(self.header_lines(state, now, width)[:3]):  # the milestones have their own box
             surface.blit(self.text_surface(self.fit(text, width), color, i == 0), (x, y))
             y += self.lh
         y += 3
         pygame.draw.line(surface, RULE, (x, y), (x + width, y))
         y += GAP + 3
         y = self._draw_status_bar(surface, state, y, now)
+        y = self._draw_info(surface, state, x, y, width, height, view)
 
         # the log's heading row, with the scroll hint at its right
         surface.blit(self.text_surface("THOUGHTS", HEAD, True), (x, y))
@@ -648,6 +858,170 @@ class Painter:
             surface.blit(self.text_surface(self.fit(line.text, text_w), line.color, line.bold), (x + ACCENT_W + 4, y))
             y += self.lh
         surface.set_clip(None)
+
+    # ------------------------------------- goals, milestones and model numbers
+
+    @staticmethod
+    def tokens_text(n: int | float) -> str:
+        n = int(n)
+        if n < 1000:
+            return str(n)
+        if n < 100_000:
+            return f"{n / 1000:.1f}".removesuffix(".0") + "k"
+        if n < 1_000_000:
+            return f"{n / 1000:.0f}k"
+        return f"{n / 1_000_000:.1f}M".replace(".0M", "M")
+
+    def _pack(self, items: Sequence[str], width: int, color: Color, sep: str = " · ") -> list[LogLine]:
+        """Short items side by side on lines that fit ``width``; one wider than a line is wrapped."""
+        lines: list[str] = []
+        current = ""
+        for item in items:
+            joined = item if not current else current + sep + item
+            if current and self.width(joined) > width:
+                lines.append(current)
+                current = item
+            else:
+                current = joined
+        if current:
+            lines.append(current)
+        return [LogLine(w, color) for line in lines for w in self.wrap(line, width, "", "  ")]
+
+    def goal_lines(self, state: PanelState, width: int) -> list[LogLine]:
+        goals = state.knowledge["goals"] if state.knowledge is not None else state.goals
+        if not goals:
+            text = "(none set yet)" if state.knowledge is not None else "(this run keeps no goals)"
+            return [LogLine(text, DIM)]
+        return [LogLine(l, TEXT) for i, g in enumerate(goals, 1) for l in self.wrap(g, width, f"{i}. ", "   ")]
+
+    def milestone_lines(self, state: PanelState, width: int) -> list[LogLine]:
+        if not state.milestones:
+            return [LogLine("(none yet)", DIM)]
+        out: list[LogLine] = []
+        for name in state.milestones:
+            turn = state.milestone_turns.get(name)
+            when = f"turn {turn}" if turn is not None else "at the start"
+            out += [LogLine(l, GOOD) for l in self.wrap(f"{name}  {when}", width, "", "  ")]
+        return out
+
+    def model_lines(self, state: PanelState, width: int) -> list[LogLine]:
+        """The model's numbers for the small box: short items packed side by side."""
+        st = state.model_stats
+        if st is None:
+            return [LogLine("(not recorded in this trial)", DIM)]
+        if not st.calls and not st.failed:
+            return [LogLine("(no reply yet)", DIM)]
+        out: list[LogLine] = []
+        if st.last_in is not None:
+            if state.context_window:
+                share = st.last_in / state.context_window
+                out.append(LogLine(f"context {self.tokens_text(st.last_in)} / {self.tokens_text(state.context_window)}  {round(100 * share)}%", TEXT, False, None, share))
+            else:
+                out.append(LogLine(f"last prompt {self.tokens_text(st.last_in)} tokens", TEXT))
+        items: list[str] = []
+        for label, rate in (("read", st.read_rate()), ("write", st.write_rate())):
+            items.append(f"{label} {'~' if rate[1] else ''}{rate[0]:.0f} tok/s" if rate else f"{label} n/a")
+        per_turn = st.seconds_per_turn()
+        if per_turn is not None:
+            items.append(f"{per_turn:.1f} s/turn")
+        first = st.first_token()
+        if first is not None:
+            items.append(f"1st token {first:.1f} s")
+        if st.turn_in or st.turn_out:
+            items.append(f"turn in {self.tokens_text(st.turn_in)} out {self.tokens_text(st.turn_out)}")
+        if st.total_in or st.total_out:
+            items.append(f"total in {self.tokens_text(st.total_in)} out {self.tokens_text(st.total_out)}")
+        out += self._pack(items, width, TEXT)
+        problems = st.invalid or st.failed
+        text = "no reply problems" if not problems else f"unusable {st.invalid}" + (f" (cut off {st.truncated})" if st.truncated else "") + f" · failed {st.failed}"
+        out += [LogLine(l, WARN if problems else DIM) for l in self.wrap(text, width, "", "  ")]
+        return out
+
+    def model_detail_lines(self, state: PanelState, width: int) -> list[LogLine]:
+        """The model's numbers in full, one to a line with what each is based on."""
+        st = state.model_stats
+        out: list[LogLine] = []
+
+        def add(text: str, color: Color = TEXT, frac: float | None = None) -> None:
+            lines = self.wrap(text, width, "", "   ")
+            out.extend(LogLine(l, color, False, None, frac if i == 0 else None) for i, l in enumerate(lines))
+
+        add(f"Model: {state.model or '(unknown)'}")
+        add(f"Context window: {state.context_window:,} tokens" if state.context_window else "Context window: unknown (the server did not say)",
+            TEXT if state.context_window else DIM)
+        if st is None:
+            add("(the model's numbers were not recorded in this trial)", DIM)
+            return out
+        if st.last_in is not None:
+            used = f"Last prompt: {st.last_in:,} tokens"
+            if st.last_cached:
+                used += f" ({st.last_cached:,} of them from the server's cache)"
+            if state.context_window:
+                share = st.last_in / state.context_window
+                used += f", {round(100 * share)}% of the context window"
+                add(used, TEXT, share)
+            else:
+                add(used)
+        else:
+            add("Last prompt: not reported by the server", DIM)
+        for label, rate, how in (("Reading the prompt", st.read_rate(), "prompt tokens per second"),
+                                 ("Writing the reply", st.write_rate(), "tokens per second")):
+            if rate is None:
+                add(f"{label}: no speed known (the server gave no timings)", DIM)
+            elif rate[1]:
+                add(f"{label}: about {rate[0]:.0f} {how} (estimated from the call's own timing, not the server's)")
+            else:
+                add(f"{label}: {rate[0]:.0f} {how} (the server's own timings)")
+        per_turn = st.seconds_per_turn()
+        add(f"Model time per turn: {per_turn:.1f} s (mean of {st.turns} turns)" if per_turn is not None else "Model time per turn: unknown", TEXT if per_turn else DIM)
+        first = st.first_token()
+        add(f"First token after: {first:.1f} s (mean of {st.ttft_n} streamed calls)" if first is not None else "First token: not measured (the reply is not streamed)", TEXT if first else DIM)
+        add(f"Last turn: {st.turn_in:,} tokens in, {st.turn_out:,} out")
+        add(f"Total: {st.total_in:,} tokens in, {st.total_out:,} out, over {st.calls} calls")
+        problems = st.invalid or st.failed
+        add(f"Replies that could not be used: {st.invalid}" + (f" ({st.truncated} cut off by the token limit)" if st.truncated else ""), WARN if st.invalid else TEXT)
+        add(f"Failed calls: {st.failed}", WARN if st.failed else TEXT)
+        if not problems:
+            out.append(LogLine("No reply problems so far.", DIM))
+        return out
+
+    def info_rows(self, height: int) -> int:
+        """Text rows (headings included) the goals and model boxes get in a window ``height`` pixels tall."""
+        return max(INFO_MIN_ROWS, min(INFO_MAX_ROWS, round(height / INFO_ROW_PX)))
+
+    @staticmethod
+    def _goal_rows(need_goals: int, need_miles: int, avail: int) -> tuple[int, int]:
+        """Rows for the goals and the milestones (headings included): each gets what it needs when both
+        fit; otherwise the goals, which say what the model is doing now, get at least 3/5 of the rows."""
+        if need_goals + need_miles <= avail:
+            return need_goals, need_miles
+        a = max(min(need_goals, (avail * 3 + 2) // 5), avail - need_miles)
+        a = max(2, min(a, avail - 2))
+        return a, avail - a
+
+    def _draw_info(self, surface: pygame.Surface, state: PanelState, x: int, y: int, width: int, height: int, view: ViewState) -> int:
+        """Goals and milestones at the left, the model's numbers at the right, under the status line.
+        Returns the y of what follows."""
+        rows = self.info_rows(height)
+        left_w = int((width - PAD) * 0.46)
+        right_w = width - PAD - left_w
+        probe = pygame.Rect(0, 0, left_w, 0)
+        goals = self.goal_lines(state, self.text_width(probe))
+        miles = self.milestone_lines(state, self.text_width(probe))
+        a, b = self._goal_rows(len(goals) + 1, len(miles) + 1, rows)
+        total_h = rows * self.lh + GAP + 4
+        goals_rect = pygame.Rect(x, y, left_w, a * self.lh + 2)
+        miles_rect = pygame.Rect(x, goals_rect.bottom + GAP, left_w, total_h - goals_rect.h - GAP)
+        model_rect = pygame.Rect(x + left_w + PAD, y, right_w, total_h)
+        n = len(state.milestones)
+        self._panel(surface, "goals", goals_rect, "GOALS", self.goal_lines(state, self.text_width(goals_rect)), view.scroll_of("goals"))
+        self._panel(surface, "milestones", miles_rect, f"MILESTONES ({n})" if n else "MILESTONES",
+                    self.milestone_lines(state, self.text_width(miles_rect)), view.scroll_of("milestones"))
+        self._panel(surface, "model", model_rect, "MODEL", self.model_lines(state, self.text_width(model_rect)), view.scroll_of("model"))
+        pygame.draw.line(surface, RULE, (model_rect.x - PAD // 2, y + 2), (model_rect.x - PAD // 2, y + total_h - 2))
+        y += total_h + 2
+        pygame.draw.line(surface, RULE, (x, y), (x + width, y))
+        return y + GAP
 
     # ----------------------------------------------- the strip under the game
 
@@ -831,7 +1205,11 @@ class Painter:
             for i, g in enumerate(goals, 1):
                 out.extend(LogLine(l, TEXT) for l in self.wrap(g, width, f"{i}. ", "   "))
         else:
-            out.append(LogLine("(none)", DIM))
+            out.append(LogLine("(none)" if known is not None else "(this run keeps no goals)", DIM))
+        head(f"MILESTONES ({len(state.milestones)})" if state.milestones else "MILESTONES")
+        out.extend(self.milestone_lines(state, width))
+        head("MODEL")
+        out.extend(self.model_detail_lines(state, width))
         head("MEMORY")
         if known is None:
             out.extend(LogLine(l, DIM) for l in self.wrap("The whole memory is not available here; only what changed is shown below.", width))
@@ -904,6 +1282,9 @@ class Painter:
         y += 2
         pygame.draw.line(surface, RULE, (0, y), (W, y))
         y += 2
+        party = pygame.Rect(0, y, W, party_height(W, state.team is not None))
+        self._draw_party(surface, state, party)
+        y = party.bottom + 2
         # the hint line at the bottom
         bar_h = self.lh + 6
         bar_rect = pygame.Rect(0, H - bar_h, W, bar_h)
@@ -942,7 +1323,7 @@ class Painter:
         turns = self.detail_turn_lines(state, self.text_width(inner["d_turns"]), selected_turn, now)
         outer = surface.get_clip()
         surface.set_clip(body)
-        for name, title, lines in (("d_sees", "HARNESS SEES", sees), ("d_memory", "GOALS AND MEMORY", memory), ("d_turns", "TURNS", turns)):
+        for name, title, lines in (("d_sees", "HARNESS SEES", sees), ("d_memory", "GOALS, MODEL AND MEMORY", memory), ("d_turns", "TURNS", turns)):
             self._panel(surface, name, inner[name], title, lines, view.scroll_of(name), key="wheel", focus=view.focus == name,
                         title_color=HEAD if view.focus == name else DIM)
         surface.set_clip(outer)

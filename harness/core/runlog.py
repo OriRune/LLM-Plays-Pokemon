@@ -590,6 +590,11 @@ class TrialLog:
         return self.path / "checkpoints"
 
     @property
+    def icons_dir(self) -> Path:
+        """Small pictures of the team's Pokémon for the viewer, one PNG per icon key (made when first needed)."""
+        return self.path / "icons"
+
+    @property
     def notes_path(self) -> Path:
         """Where the memory module writes the notes."""
         return self.path / "notes.md"
@@ -650,6 +655,15 @@ class TrialLog:
             raise TypeError(f"frame must be PNG bytes or a PIL image, got {type(frame).__name__}")
         path = self.frame_path(turn)
         _atomic_write(path, data)
+        return path
+
+    def save_icon(self, key: str, png: bytes) -> Path:
+        """Keep the picture for an icon key under ``icons/`` (the viewer draws the party with them)."""
+        if not png.startswith(_PNG_MAGIC):
+            raise ValueError("icon bytes are not a PNG")
+        self.icons_dir.mkdir(exist_ok=True)
+        path = self.icons_dir / f"{sanitize_component(key, 'icon')}.png"
+        _atomic_write(path, png)
         return path
 
     def log_turn(self, record: TurnRecord, frame: bytes | Image.Image | None = None) -> None:

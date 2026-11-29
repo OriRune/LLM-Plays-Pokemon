@@ -120,6 +120,23 @@ class Bridge(Protocol):
 
 
 @dataclass(frozen=True)
+class TeamMember:
+    """One member of the player's team, or of the side it is facing, for the watch window.
+
+    Only for people watching: it is never part of the prompt, whatever the switches say.
+    ``status`` holds plain condition names such as ``poison`` or ``sleep``; ``icon_key`` names
+    a small picture the adapter can supply (``Adapter.icon``), or is None."""
+
+    name: str
+    level: int
+    hp: int
+    hp_max: int
+    status: tuple[str, ...] = ()
+    fainted: bool = False
+    icon_key: str | None = None
+
+
+@dataclass(frozen=True)
 class Observation:
     """What the adapter knows about the game right now.
 
@@ -169,6 +186,12 @@ class Observation:
     when no token it has not seen before appears for many turns. Unlike
     ``progress``, walking around a place already seen must give nothing new.
     The core never interprets the strings."""
+
+    team: tuple[TeamMember, ...] = ()
+    """The player's team, in order, for the watch window and the turn log only."""
+
+    opposing: tuple[TeamMember, ...] = ()
+    """The side being fought, only while a fight is really on; empty otherwise."""
 
 
 @dataclass(frozen=True)
@@ -276,6 +299,14 @@ class Adapter(Protocol):
     #   def save_info(self) -> dict[str, Any]:
     #       """A short description of the game right now for a save's label: location, party,
     #       badges, milestones. Reads only; never steps the emulator."""
+    #
+    #   def icon(self, icon_key: str) -> bytes | None:
+    #       """A small PNG (RGBA, transparent background) for ``TeamMember.icon_key``, or None.
+    #       Read from the game's own data at run time; reads only, never steps the emulator."""
+    #
+    #   def team_now(self) -> tuple[tuple[TeamMember, ...], tuple[TeamMember, ...]]:
+    #       """The team and the opposing side as of now (what ``Observation.team`` and
+    #       ``.opposing`` hold), for the watch window. Reads only; never steps the emulator."""
 
     def describe(self) -> dict[str, Any]:
         """Identity for the run config: game code, revision, ROM SHA-1,
