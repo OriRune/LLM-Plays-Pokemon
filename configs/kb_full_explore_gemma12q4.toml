@@ -1,0 +1,34 @@
+# Gemma 4 12B QAT Q4_0 on llama.cpp (tools/serve_model.py start gemma12q4) with the same help as
+# kb_full_explore_strata.toml, so the two models can be compared: the full preset, the knowledge base
+# with reflection, commentary, side goals, the pathfinder with walk_around, and place notes.
+# The [model] block is the one serve_model.py writes to configs/models/gemma12q4.toml, with
+# max_tokens raised to 500 as in the Strata config. json_schema is on here (llama.cpp constrains the
+# reply to the schema) and off for Strata, which cannot do it: a difference between the two runs.
+
+[model]
+base_url = "http://127.0.0.1:8081/v1"
+name = "gemma-4-12b-it-qat-q4_0"
+temperature = 0.2
+max_tokens = 500
+thinking = "off"
+thinking_style = "chat_template_kwargs"
+request_timeout_s = 120.0
+json_schema = true
+
+[help]
+preset = "full"
+notes = false
+commentary = true
+knowledge_base = true
+reflection = true
+side_goals = true
+pathfinder = true
+walk_around = true
+place_notes = true
+
+[run]
+scenario = "open_run"
+trials = 1
+rom_path = "../Pokemon Fire Red.gba"
+runs_dir = "../runs"
+base_seed = 1000
