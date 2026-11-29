@@ -166,11 +166,11 @@ def test_give_and_take_show_on_the_bag_screen(bridge):
     _press(a, "START")
     _cursor_to(a, "BAG")
     _press(a, "A")
-    assert _screen(a).text == "Bag pocket: ITEMS\n> POTION x4\n  ANTIDOTE x2\n  CANCEL"
+    assert _screen(a).text == "Bag pocket: ITEMS >\n> POTION x4\n  ANTIDOTE x2\n  CANCEL"
     _press(a, "RIGHT")
-    assert _screen(a).text == "Bag pocket: KEY ITEMS\n> TM CASE x1\n  BERRY POUCH x1\n  OAK'S PARCEL x1\n  CANCEL"
+    assert _screen(a).text == "Bag pocket: < KEY ITEMS >\n> TM CASE\n  BERRY POUCH\n  OAK'S PARCEL\n  CANCEL"
     _press(a, "RIGHT")
-    assert _screen(a).text == "Bag pocket: POKé BALLS\n> POKé BALL x7\n  CANCEL"
+    assert _screen(a).text == "Bag pocket: < POKé BALLS\n> POKé BALL x7\n  CANCEL"
 
 
 @pytest.mark.rom
@@ -233,7 +233,7 @@ def test_heal_shows_on_the_party_screen(bridge):
     _press(a, "START")
     _cursor_to(a, "POKéMON", "UP")
     _press(a, "A")
-    assert _screen(a).text == "> CHARMANDER Lv7 HP 24/24\n  CANCEL"
+    assert _screen(a).text == "> CHARMANDER Lv7 HP 24/24\n                             CANCEL"
     from harness.gen3.party import read_party
     mon = read_party(bridge, a.profile)[0]
     assert mon.state == "ok" and not mon.read_while_decrypted and mon.status == 0

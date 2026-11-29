@@ -9,8 +9,17 @@ advise a re-read) and ``fingerprint`` (same). Everything else only reads.
 
 State that must survive a checkpoint, saved beside the emulator state as
 ``<path>.adapter.json``: the milestone latch (at start and reached, in order) and whether
-the emulator sits exactly where the last settle ended. With both restored, a run that
-loads a checkpoint behaves exactly as one that never stopped.
+the emulator sits exactly where the last settle ended, and the battle watch (``battles``, below).
+With these restored, a run that loads a checkpoint behaves exactly as one that never stopped.
+
+When to ask for a reflection. ``ActResult.reflect`` is set when a battle ended in the act and
+something in it is worth thinking back over: a trainer, a loss, a Pokémon that fainted, a
+change in the team, or an opposing species not fought before in this trial (``battles.py``,
+which gives the reasons). A plain wild battle asks for nothing. The ``BattleWatch`` follows the
+same settled readings as the exploration memory; its state (species fought, the battle going
+on, a reason not yet taken) is saved in the sidecar as ``battles``. A checkpoint load takes the
+saved battle and adds the saved species to the live ones, as the exploration memory does;
+``resume`` with ``keep_memory`` false starts with no species fought; ``start`` clears it all.
 
 Exploration memory (``explore.py``). Every settled reading of the game (the facts after
 each press, each auto-advance press, and at ``observe`` and ``fingerprint``) is handed to
@@ -49,12 +58,14 @@ flag, heal the party; ``cheats.py``). It writes RAM between frames and never ste
 """
 from __future__ import annotations
 
+import dataclasses
 import json
 from pathlib import Path
 from typing import Any, Sequence
 
 from harness.core.interfaces import ActResult, Action, Button, Observation, Scenario, TeamMember
 from harness.gen3.actions import Executor, Settle, frame_fingerprint
+from harness.gen3.battles import BattleWatch
 from harness.gen3.cheats import Cheats
 from harness.gen3.explore import Explorer, map_size, novelty_tokens, read_people
 from harness.gen3.facts import Facts, read_facts
@@ -120,6 +131,7 @@ class Gen3Adapter:
         self._battles = 0
         """Battles entered so far in this adapter's life; numbers the episode label."""
         self._in_battle = False
+        self._battle_watch = BattleWatch()
         self._cheats: Cheats | None = None
         self.last_details: dict[str, Any] = {}
         """Diagnostics of the last ``act`` (settle results, cap hits, policy rows), for the log."""
@@ -145,6 +157,7 @@ class Gen3Adapter:
                                               _DIRECTION.get(button) if button is not None else None, people)
         self._novelty |= novelty_tokens(facts, tm, size)
         self._reading = (facts, tm)
+        self._battle_watch.see(facts)
 
     def _tilemap_for(self, facts: Facts) -> TileMap | None:
         if self._reading is not None and self._reading[0] is facts:
@@ -199,7 +212,7 @@ class Gen3Adapter:
         for record in records:      # the model's presses, then any auto-advance presses
             self.tracker.update(record.after.milestones_now)
         self.last_details = details
-        return result
+        return dataclasses.replace(result, reflect=self._battle_watch.take())
 
     def fingerprint(self) -> str:
         facts, _ = self.executor.facts()
@@ -230,6 +243,7 @@ class Gen3Adapter:
         self.bridge.load_state(Path(scenario.state_path))
         self.explorer.reset()
         self._team.reset()
+        self._battle_watch.reset()
         self._novelty = set()
         self._reading = None
         self._in_battle = False
@@ -262,6 +276,7 @@ class Gen3Adapter:
             "settled": bool(self.executor.settled and last is not None),
             "settle_how": last.how if last is not None else None,
             "exploration": self.explorer.to_json(),
+            "battles": self._battle_watch.to_json(),
         }
         _sidecar(path).write_text(json.dumps(sidecar, indent=1) + "\n", encoding="utf-8")
 
@@ -273,6 +288,7 @@ class Gen3Adapter:
         self.bridge.load_state(path)
         self.explorer.forget_position()
         self.explorer.merge_json(data.get("exploration"))   # absent in sidecars from before WP7.4
+        self._battle_watch.load_json(data.get("battles"))     # absent in sidecars from before WP2.11
         self._team.reset()
         self._novelty = set()
         self._reading = None
@@ -294,12 +310,15 @@ class Gen3Adapter:
         As ``load_checkpoint``, except: every milestone reached by then (at the start of the
         trial that wrote it, or during it) is latched as at the start of this one, so
         ``milestones()`` is empty and none of them is reported again; the exploration memory
-        is the checkpoint's alone, or empty when ``keep_memory`` is false. No frame passes.
+        and the species fought (``battles.py``) are the checkpoint's alone, or empty when
+        ``keep_memory`` is false. No frame passes.
         Returns the milestones already reached, in story order."""
         self.explorer.reset()
+        self._battle_watch.fought = set()
         self.load_checkpoint(path)
         if not keep_memory:
             self.explorer.reset()
+            self._battle_watch.fought = set()
         before = list(self.tracker.all_true())
         self.tracker.reset(before)
         return before

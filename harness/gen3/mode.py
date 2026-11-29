@@ -271,6 +271,8 @@ BAG_STATE_LOCATION = 0x04       # u8 location (ITEMMENULOCATION_*, include/const
 BAG_LOCATION_FIELD = 0          # ITEMMENULOCATION_FIELD
 BAG_STATE_POCKET = 0x06         # u16 pocket: 0 ITEMS, 1 KEY ITEMS, 2 POKé BALLS
 BAG_POCKET_NAMES = ("ITEMS", "KEY ITEMS", "POKé BALLS")   # sPocketNames (src/strings.c)
+BAG_POCKET_KEY_ITEMS = 1        # POCKET_KEY_ITEMS - 1
+BAG_POCKET_COUNT = 3            # the bag screen's pockets (the TM Case and Berry Pouch are their own screens)
 BAG_TASK_COUNT = 8              # bag task data[8]: the quantity being tossed or sold (src/item_menu.c)
 # struct BagMenuAlloc (src/item_menu.c)
 BAG_ITEM_ORIGINAL_LOCATION = 0x04   # u8 itemOriginalLocation: the slot being moved (SELECT), 0xFF otherwise
@@ -281,6 +283,7 @@ SHOP_ITEM_ID = 5                # shop task: tItemId = data[5]
 # struct Item gItems[] (include/item.h), 44 bytes
 ITEM_SIZE = 44
 ITEM_PRICE = 0x10               # u16 price
+ITEM_IMPORTANCE = 0x18          # u8 importance: 1 for key items and HMs
 # struct NamingScreenData (src/naming_screen.c)
 NAMING_TEXT = 0x1800            # u8 textBuffer[0x10]: the name typed so far
 NAMING_STATE = 0x1E10           # u8 state: STATE_HANDLE_INPUT (2) takes keys
@@ -343,6 +346,14 @@ OPTION_ITEMS = (
 )
 
 BATTLE_ACTIONS = ("FIGHT", "BAG", "POKéMON", "RUN")  # gActionSelectionCursor 0..3 (gText_BattleMenu)
+SAFARI_ACTIONS = ("BALL", "BAIT", "ROCK", "RUN")     # gText_SafariZoneMenu (battle_controller_safari.c)
+# Both are drawn as two rows of two ({CLEAR_TO 56} between the columns): cursor 0 1 / 2 3. The move
+# menu has the same shape (MoveSelectionCreateCursorAt: bit 0 the column, bit 1 the row).
+# struct BattleMove gBattleMoves[] (include/pokemon.h; 12 bytes in the ROM): u8 effect, power, type
+BATTLE_MOVE_SIZE = 12
+BATTLE_MOVE_TYPE = 0x02
+BATTLE_MOVE_COUNT = 355
+TYPE_NAME_SIZE = 7              # gTypeNames[NUMBER_OF_MON_TYPES][TYPE_NAME_LENGTH + 1]
 
 # Map-to-map and field-return callbacks: the screen is changing, nothing takes input.
 _TRANSITION_CB2 = (
@@ -487,7 +498,9 @@ class _Addr:
         self.pokedex_ptr = sym("sPokedexScreenData")
         self.battle_resources_ptr = sym("gBattleResources")
         self.battle_struct_ptr = sym("gBattleStruct")
-        self.fn = {name: sym(name) | 1 for name in _DEBUG_NAMES}
+        self.battle_moves = sym("gBattleMoves")
+        self.type_names = sym("gTypeNames")
+        self.fn ={name: sym(name) | 1 for name in _DEBUG_NAMES}
         self.fn_names = {addr: name for name, addr in self.fn.items()}
 
     def name(self, pointer: int) -> str:
@@ -695,6 +708,31 @@ def _choices(labels: list[str], cursor: int) -> str:
     return "\n".join(("> " if i == cursor else "  ") + label for i, label in enumerate(labels))
 
 
+def grid(rows: list[list[str | None]], cursor: tuple[int, int] | None) -> str:
+    """Menu entries laid out as the screen shows them: one line per screen row, the columns
+    aligned (two spaces between them), ``> `` before the entry under the cursor (row, column)
+    and two spaces before the others. None is a place where nothing is drawn. Every line
+    starts with ``> `` or two spaces, as a one-column menu's do."""
+    columns = max((len(r) for r in rows), default=0)
+    widths = [max((len(r[c]) for r in rows if c < len(r) and r[c] is not None), default=0)
+              for c in range(columns)]
+    lines = []
+    for i, row in enumerate(rows):
+        cells = []
+        for c in range(columns):
+            label = row[c] if c < len(row) else None
+            mark = "> " if cursor == (i, c) else "  "
+            cells.append((mark + label if label is not None else "").ljust(2 + widths[c]))
+        lines.append(("  ".join(cells)).rstrip() or "  ")
+    return "\n".join(lines)
+
+
+def _two_by_two(labels, cursor: int) -> str:
+    """Four entries in two rows of two (the battle action and move menus): cursor bit 0 is the
+    column, bit 1 the row."""
+    return grid([list(labels[0:2]), list(labels[2:4])], (cursor >> 1, cursor & 1) if 0 <= cursor < 4 else None)
+
+
 def _join(*parts: str | None) -> str | None:
     kept = [p for p in parts if p]
     return "\n".join(kept) if kept else None
@@ -754,6 +792,9 @@ def _option_menu_text(sig: _Signals) -> str | None:
 
 
 def _party_menu_text(sig: _Signals) -> str | None:
+    """The party as the single-battle layout draws it (src/party_menu.c, sPartyMenuBoxInfoRects):
+    the first Pokémon alone on the left, the others in a column on the right (empty slots are
+    blank boxes, left out here), CANCEL under them."""
     b = sig.bridge
     count = min(b.read8(sig.a.party_count), 6)
     slot = struct.unpack("<b", b.read_range(sig.a.party_menu + PARTY_MENU_SLOT_ID, 1))[0]
@@ -766,7 +807,15 @@ def _party_menu_text(sig: _Signals) -> str | None:
         labels.append("%s Lv%d HP %d/%d" % (name, level, hp, max_hp))
     labels.append("CANCEL")
     cursor = count if slot == PARTY_SLOT_CANCEL else slot
-    return _choices(labels, cursor)
+    if count == 0:
+        return _choices(labels, cursor)
+    # slot 0 | slot 1, then slots 2.. and CANCEL down the right column (CANCEL has a row of its own)
+    rows = [[labels[0], labels[1] if count > 1 else None]] + [[None, label] for label in labels[2:]]
+    if count == 1:
+        rows.append([None, "CANCEL"])
+    where = (0, 0) if cursor == 0 else ((max(cursor - 1, 1) if count == 1 else cursor - 1, 1)
+                                        if 0 < cursor <= count else None)
+    return grid(rows, where)
 
 
 def _mon_line(sig: _Signals, address: int) -> str:
@@ -962,8 +1011,11 @@ def _battle_prompt(sig: _Signals) -> str | None:
 
 
 def _move_menu_text(sig: _Signals, battler: int, switching: bool = False) -> str:
-    """Move names with the cursor, and the PP the screen shows for the cursor's move. While
-    reordering (SELECT), the move picked up is marked '*' and the cursor is the second one."""
+    """Move names in the two rows of two the screen shows, with the cursor, then the PP and
+    type the screen shows for the cursor's move (MoveSelectionDisplayPpNumber,
+    MoveSelectionDisplayMoveType). An empty slot is "-" (gMoveNames[MOVE_NONE]). While
+    reordering (SELECT), the move picked up is marked '*', the cursor is the second one and
+    the box beside the moves says "Switch which?"."""
     buf = sig.a.battle_buffer_a + battler * BATTLE_BUFFER_SIZE + CHOOSE_MOVE_OFFSET
     raw = sig.bridge.read_range(buf, 16)
     moves = struct.unpack_from("<4H", raw, 0)     # u16 moves[4]
@@ -974,10 +1026,24 @@ def _move_menu_text(sig: _Signals, battler: int, switching: bool = False) -> str
     if switching:
         labels[cursor] = "*" + labels[cursor] if 0 <= cursor < 4 else labels[cursor]
         cursor = sig.bridge.read8(sig.a.multi_cursor)
-    text = _choices(labels, cursor)
+    text = _two_by_two(labels, cursor)
+    if switching:     # the PP box shows gText_BattleSwitchWhich while reordering
+        return text + "\nSwitch which?"
     if 0 <= cursor < 4 and moves[cursor]:
         text += "\nPP %d/%d" % (pp[cursor], max_pp[cursor])
+        kind = _move_type_name(sig, moves[cursor])
+        if kind:
+            text += "\nTYPE/" + kind
     return text
+
+
+def _move_type_name(sig: _Signals, move: int) -> str | None:
+    """The type name the move menu shows: gTypeNames[gBattleMoves[move].type] (the ROM's
+    short forms, such as FIGHT or ELECTR)."""
+    if not 0 < move < BATTLE_MOVE_COUNT:
+        return None
+    kind = sig.bridge.read8(sig.a.battle_moves + BATTLE_MOVE_SIZE * move + BATTLE_MOVE_TYPE)
+    return _string_at(sig, sig.a.type_names + TYPE_NAME_SIZE * kind, limit=TYPE_NAME_SIZE)
 
 
 def _battle_script_info(sig: _Signals) -> dict[str, int] | None:
@@ -1094,7 +1160,8 @@ def _battle(sig: _Signals) -> ModeState:
     for battler, func in _player_battlers(sig):
         if sig.is_(func, *_ACTION_MENU_FUNCS):
             cursor = sig.bridge.read8(a.action_cursor + battler)
-            text = _join(_battle_prompt(sig), _choices(list(BATTLE_ACTIONS), cursor))
+            labels = SAFARI_ACTIONS if sig.is_(func, "HandleInputChooseAction_Safari") else BATTLE_ACTIONS
+            text = _join(_battle_prompt(sig), _two_by_two(labels, cursor))
             return _state(BATTLE, "battle_action_menu", True, MENU, text, sig,
                           f"battler {battler} controller is {a.name(func)}")
         if sig.is_(func, *_MOVE_MENU_FUNCS):
@@ -1198,11 +1265,14 @@ def _bag_text(sig: _Signals, moving: bool = False) -> str | None:
     stacks = Reader(sig.bridge, sig.profile).bag()[POCKETS[pocket][0]]
     labels = []
     for label, index in lst["entries"]:
-        if label is not None and 0 <= index < len(stacks):
+        # BagListMenuItemPrintFunc: no quantity in the KEY ITEMS pocket or for important items
+        if label is not None and 0 <= index < len(stacks) and pocket != BAG_POCKET_KEY_ITEMS \
+                and not sig.bridge.read8(sig.a.items + ITEM_SIZE * stacks[index].item_id + ITEM_IMPORTANCE):
             label = "%s x%d" % (label, stacks[index].quantity)
         labels.append(label)
     name = _string_at(sig, sig.bridge.read32(sig.a.pocket_names + 4 * pocket)) or "?"
-    head = "Bag pocket: %s" % name
+    # The arrows beside the pocket's name point to the pockets on either side.
+    head = "Bag pocket: %s%s%s" % ("< " if pocket > 0 else "", name, " >" if pocket < BAG_POCKET_COUNT - 1 else "")
     if moving:
         ptr = sig.bridge.read32(sig.a.bag_display_ptr)
         origin = sig.bridge.read8(ptr + BAG_ITEM_ORIGINAL_LOCATION) if ptr >> 24 == 0x02 else 0xFF
@@ -1409,19 +1479,26 @@ def _naming_text(sig: _Signals, ptr: int) -> str | None:
         return None
     keyboard = NAMING_PAGE_KEYBOARD[page]
     columns = b.read8(sig.a.page_columns + keyboard)
-    if x == columns and y == 0:     # the page button names the page it swaps to (sPageToNextKeyboardId)
-        under = "page button (to %s)" % NAMING_PAGE_NAMES[(page + 1) % len(NAMING_PAGE_NAMES)]
-    elif x == columns and 0 <= y < len(NAMING_BUTTONS):
-        under = NAMING_BUTTONS[y] + " button"
-    elif 0 <= x < columns and 0 <= y < NAMING_KEYBOARD_ROWS:
-        char = b.read8(sig.a.keyboard_chars + (keyboard * NAMING_KEYBOARD_ROWS + y) * NAMING_KEYBOARD_COLUMNS + x)
-        under = "space key" if char == 0 else "key " + gtext.decode(bytes([char, gtext.EOS]))
-    else:
+    if not 0 < columns <= NAMING_KEYBOARD_COLUMNS or not 0 <= x <= columns or not 0 <= y < NAMING_KEYBOARD_ROWS:
         return None
+    # The keyboard as drawn: four rows of keys (sKeyboardChars; 0 is the space key), and the
+    # button column on the right: the page button (named after the page it swaps to,
+    # sPageToNextKeyboardId), BACK and OK. The cursor's x == columns is the button column.
+    chars = b.read_range(sig.a.keyboard_chars + keyboard * NAMING_KEYBOARD_ROWS * NAMING_KEYBOARD_COLUMNS,
+                         NAMING_KEYBOARD_ROWS * NAMING_KEYBOARD_COLUMNS)
+    buttons = ["page button (to %s)" % NAMING_PAGE_NAMES[(page + 1) % len(NAMING_PAGE_NAMES)]] \
+        + ["%s button" % label for label in NAMING_BUTTONS[1:]]
+    rows = []
+    for row in range(NAMING_KEYBOARD_ROWS):
+        keys = []
+        for col in range(columns):
+            char = chars[row * NAMING_KEYBOARD_COLUMNS + col]
+            keys.append("space" if char == 0 else gtext.decode(bytes([char, gtext.EOS])))
+        rows.append(keys + [buttons[row] if row < len(buttons) else None])
     return "\n".join([title or "Naming screen",
                       "Name so far: %s (%d of %d letters)" % (name or "(empty)", len(name), max_chars),
                       "Keyboard: %s" % NAMING_PAGE_NAMES[page],
-                      "> " + under])
+                      grid(rows, (y, x))])
 
 
 def _field(sig: _Signals) -> ModeState:
@@ -1539,12 +1616,14 @@ def read_mode(bridge, profile) -> ModeState:
     ``text`` covers: field dialog boxes and signs (the current box only, the part printed
     so far while printing), yes/no prompts with their options and cursor, the save
     dialog's messages, battle messages and Oak's tutorial text, the battle action menu
-    (prompt, choices, cursor), the move menu (move names, cursor, and the PP shown for the
-    cursor's move; while reordering, the picked move is marked ``*``), battle yes/no boxes,
+    (prompt, choices, cursor), the move menu (move names, cursor, and the PP and type shown for
+    the cursor's move; while reordering, the picked move is marked ``*`` and "Switch which?"
+    is shown), battle yes/no boxes,
     the level-up box (gains, then totals), the start, option, party and party submenu menus,
     multichoice boxes (message and choices), the summary screen (the Pokémon, the page, its
-    stats or moves; the move to forget when learning a fifth), the bag (pocket, the entries
-    shown with quantities, the submenu, quantities and the messages of tossing and selling),
+    stats or moves; the move to forget when learning a fifth), the bag (pocket, with ``<`` and
+    ``>`` where the screen shows arrows to the pockets beside it; the entries shown, with
+    quantities where the screen shows them: not in KEY ITEMS; the submenu, quantities and the messages of tossing and selling),
     the Mart (BUY/SELL box, the list with prices, the quantity and price, the price question,
     the thank-you), the naming screen (title, name so far, the key or button under the
     cursor) and the Pokédex (its lists, the species on a page). It is None for the trainer
@@ -1552,6 +1631,10 @@ def read_mode(bridge, profile) -> ModeState:
     lag frames unless a printer is drawing. Lists that scroll say ``(more above)`` /
     ``(more below)``.
     Menus put ``> `` before the entry under the cursor and two spaces before the others.
+    Menus whose entries the screen lays out in a grid are shown that way (``grid``): one line
+    per screen row with the columns aligned. These are the battle action menu and the move
+    menu (two rows of two), the party menu (the first Pokémon on the left, the others and
+    CANCEL in a column on the right) and the naming screen's keyboard with its buttons.
     """
     a = _addresses(profile)
     sig = _Signals(bridge, profile, a)

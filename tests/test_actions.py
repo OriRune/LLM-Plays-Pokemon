@@ -53,9 +53,9 @@ YES_NO_NO = ms(detail="yes_no", text="Take it?\n  YES\n> NO")
 OTHER_Q = ms(detail="yes_no", text="Give a nickname?\n> YES\n  NO")
 START_MENU = ms(detail="start_menu", text="> POKéMON\n  BAG\n  RED")
 START_MENU2 = ms(detail="start_menu", text="  POKéMON\n> BAG\n  RED")
-PARTY = ms(detail="party_menu", text="> CHARMANDER Lv5 HP 20/20\n  CANCEL")
-ACTION = ms("battle", "battle_action_menu", text="What will CHARMANDER do?\n> FIGHT\n  BAG\n  POKéMON\n  RUN")
-MOVES = ms("battle", "battle_move_menu", text="> SCRATCH\n  GROWL\n  -\n  -\nPP 35/35")
+PARTY = ms(detail="party_menu", text="> CHARMANDER Lv5 HP 20/20\n                             CANCEL")
+ACTION = ms("battle", "battle_action_menu", text="What will CHARMANDER do?\n> FIGHT      BAG\n  POKéMON    RUN")
+MOVES = ms("battle", "battle_move_menu", text="> SCRATCH    GROWL\n  -          -\nPP 35/35\nTYPE/NORMAL")
 BATTLE_TEXT = ms("battle", "battle_message", text="Wild RATTATA\nfainted!")
 UNKNOWN = ms(detail="unknown", idle=False)
 BAG_SUB = ms(detail="bag_submenu", text="POTION is selected.\n> USE\n  CANCEL")
@@ -152,6 +152,15 @@ def test_text_helpers():
     assert message_body("> FIGHT\n  BAG") is None
     assert cursor_label("  POKéMON\n> BAG") == "BAG"
     assert cursor_label("Hello") is None
+    # menus laid out as a grid (mode.grid): the cursor can be in any column
+    assert message_body(ACTION.text) == "What will CHARMANDER do?"
+    assert cursor_label(ACTION.text) == "FIGHT"
+    assert cursor_label("What will CHARMANDER do?\n  FIGHT    > BAG\n  POKéMON    RUN") == "BAG"
+    assert cursor_label("  FIGHT      BAG\n  POKéMON  > RUN") == "RUN"
+    assert cursor_label("  SCRATCH  > METAL CLAW\n  -          -\nPP 35/35") == "METAL CLAW"
+    assert cursor_label("  CHARMANDER Lv8 HP 0/26  > PIDGEY Lv2 HP 1/14\n                            CANCEL") \
+        == "PIDGEY Lv2 HP 1/14"
+    assert cursor_label("  CHARMANDER Lv8 HP 26/26\n                           > CANCEL") == "CANCEL"
     assert box_text(START_MENU) is None and box_text(ACTION) is None
     assert box_text(YES_NO) == "Take it?" and box_text(DIALOG1) == DIALOG1.text
 
@@ -778,6 +787,32 @@ def test_auto_pokemon_center_stops_at_the_nurse_question(adapter):
     assert aa["ended"] == "free" and o.mode == "overworld"
     assert r.seen_text[-1] == "We hope to see you again!"
     assert r.feedback == "Pressed A: answered YES. The text was advanced for you (2 boxes), and you can move again."
+
+
+@pytest.mark.rom
+def test_bag_pocket_changes_are_named(adapter):
+    """WP2.11: LEFT and RIGHT in the bag change the pocket; the feedback says so, and the text
+    names the pocket with the arrows the screen shows beside it (checked against the frames)."""
+    begin(adapter, "s5_viridian_pokedex")
+    play = Play(adapter)
+    play("START")
+    for _ in range(8):
+        if cursor_label(adapter.observe().dialog_text) == "BAG":
+            break
+        play("DOWN")
+    r, o = play("A")
+    assert o.dialog_text == "Bag pocket: ITEMS >\n> POTION x1\n  CANCEL"
+    r, o = play("RIGHT2")
+    assert r.feedback == "Pressed RIGHT x2: the pocket changed to POKé BALLS, cursor on POKé BALL x5."
+    assert o.dialog_text == "Bag pocket: < POKé BALLS\n> POKé BALL x5\n  CANCEL"
+    r, o = play("RIGHT")                              # the last pocket: no arrow to the right
+    assert r.feedback == "Nothing changed after RIGHT."
+    r, o = play("DOWN LEFT")
+    assert r.feedback == ("Pressed DOWN, LEFT: cursor is now on CANCEL, then the pocket changed to KEY ITEMS, "
+                          "cursor on CANCEL.")
+    assert o.dialog_text == "Bag pocket: < KEY ITEMS >\n> CANCEL"
+    r, o = play("LEFT")
+    assert r.feedback == "Pressed LEFT: the pocket changed to ITEMS, cursor on POTION x1."
 
 
 @pytest.mark.rom
