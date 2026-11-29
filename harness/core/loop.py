@@ -79,7 +79,7 @@ import json
 import shutil
 import sys
 import time
-from dataclasses import dataclass, field, replace
+from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 from typing import Any, Callable, Protocol, Sequence
 
@@ -280,9 +280,16 @@ Observer = Callable[[str, dict[str, Any]], None]
   ``exploration_map`` switch says), stuck_level, nudge (the level 1 nudge and the area
   notice, joined when both fire), hint, goals (the knowledge base's goals; empty without it),
   knowledge (None without the knowledge base, else ``{"goals": [...], "entries": [{"name", "text"}, ...]}``:
-  the whole memory as the turn starts)
+  the whole memory as the turn starts), team and opposing (lists of ``TeamMember`` as dicts:
+  ``name, level, hp, hp_max, status (list), fainted, icon_key``; the player's team, and the side
+  being fought while a fight is on; empty for an adapter that does not say)
+- ``icon``: key, png (bytes). A picture for a ``icon_key``, sent once per trial, before the first
+  ``turn_start`` or ``turn_end`` that mentions the key. Only when the adapter has ``icon()`` and
+  knows the key. The same file is kept in the trial folder's ``icons/``.
 - ``model_call``: turn, attempt (0 or 1), just before the model is asked
-- ``reply``: turn, attempt, raw, thinking, latency_s, invalid_reason, and for a valid
+- ``reply``: turn, attempt, raw, thinking, latency_s, invalid_reason, prompt_tokens,
+  completion_tokens, cached_tokens, server_timings, first_token_s (this call's numbers; None
+  where the server did not say), truncated, and for a valid
   reply reasoning, actions (as text), note and comment (the comment as kept, after any
   cut; None when none was made or the ``commentary`` switch is off). Sent before any
   button is pressed.
@@ -292,7 +299,7 @@ Observer = Callable[[str, dict[str, Any]], None]
   knowledge base, and only when the reply wrote something; after ``reply``
   and before the buttons are pressed.
 - ``turn_end``: turn, skipped, feedback, stop_event, executed, seen_text,
-  milestones_new, milestones, frames
+  milestones_new, milestones, frames, team, opposing (as of the end of the turn)
 - ``checkpoint``: turn, file (the checkpoint's file name), reason (``interval``,
   ``milestone`` or ``manual``), and for ``manual`` also save_name (None when none was
   asked for) and error (None, or why the named save could not be made). A manual
@@ -395,6 +402,7 @@ class _Trial:
         self.last_reflection_turn = 0
         self.pending: _Pending | None = None
         self._loaded_this_turn = False
+        self._icon_keys: set[str] = set()  # keys whose icon has been asked for in this trial
 
         # resuming and checkpoints
         self.resume: ResumeFrom | None = None
@@ -409,6 +417,26 @@ class _Trial:
             self.observer(name, data)
         except Exception:
             pass
+
+    def _icons_for(self, *sides: Sequence[Any]) -> None:
+        """Send each new icon key's picture once and keep it in the trial folder. Reads the game's
+        data through the adapter, never steps it; any failure is ignored (a picture is a nicety)."""
+        icon = getattr(self.adapter, "icon", None)
+        if icon is None:
+            return
+        for side in sides:
+            for member in side:
+                key = getattr(member, "icon_key", None)
+                if not key or key in self._icon_keys:
+                    continue
+                self._icon_keys.add(key)
+                try:
+                    png = icon(key)
+                    if png:
+                        self.trial.save_icon(key, png)
+                        self.notify("icon", key=key, png=png)
+                except Exception:
+                    pass
 
     # ------------------------------------------------------------------ run
 
@@ -519,6 +547,10 @@ class _Trial:
         record.extra["dialog_text"] = observation.dialog_text
         record.extra["location"] = observation.location
         record.extra["explored_text"] = observation.explored_text  # logged whatever exploration_map says
+        team, opposing = _members(observation.team), _members(observation.opposing)
+        record.extra["team"] = team  # for the watch window and viewer; never in the prompt
+        record.extra["opposing"] = opposing
+        self._icons_for(observation.team, observation.opposing)
         self.notify(
             "turn_start",
             turn=turn,
@@ -528,6 +560,8 @@ class _Trial:
             dialog_text=observation.dialog_text,
             map_text=observation.map_text,
             explored_text=observation.explored_text,
+            team=team,
+            opposing=opposing,
             stuck_level=status.level,
             nudge=status.nudge,
             hint=hint,
@@ -593,6 +627,14 @@ class _Trial:
             self._maybe_hold_for_reflection(record, observation.screenshot, reflect_label)
         if self.pending is None or self.pending.record is not record:
             self.trial.log_turn(record, observation.screenshot)
+        end_team, end_opposing = observation.team, observation.opposing
+        team_now = getattr(self.adapter, "team_now", None)
+        if team_now is not None:
+            try:
+                end_team, end_opposing = team_now()  # RAM reads only: what the window shows after the presses
+            except Exception:
+                pass
+        self._icons_for(end_team, end_opposing)
         self.notify(
             "turn_end",
             turn=turn,
@@ -604,6 +646,8 @@ class _Trial:
             milestones_new=list(record.milestones_new),
             milestones=list(self.result.milestones),
             frames=self.frames,
+            team=_members(end_team),
+            opposing=_members(end_opposing),
         )
 
         for name in record.milestones_new:
@@ -649,7 +693,19 @@ class _Trial:
             record.reply_raw = response.text
             record.thinking = response.thinking or None
             record.truncated = response.truncated
-            seen = dict(turn=turn, attempt=attempt, raw=response.text, thinking=response.thinking or None, latency_s=response.latency_s)
+            seen = dict(
+                turn=turn,
+                attempt=attempt,
+                raw=response.text,
+                thinking=response.thinking or None,
+                latency_s=response.latency_s,
+                prompt_tokens=response.prompt_tokens,
+                completion_tokens=response.completion_tokens,
+                cached_tokens=response.cached_tokens,
+                server_timings=response.server_timings,
+                first_token_s=response.first_token_s,
+                truncated=response.truncated,
+            )
             try:
                 parsed = parse_reply(response.text, truncated=response.truncated, knowledge=knowledge, commentary=commentary)
                 if commentary:
@@ -999,6 +1055,16 @@ class _Trial:
             self.sleep(1.0)
             intervention, hint = self._interventions(turn)
         return hint, intervention
+
+
+def _members(members: Sequence[Any]) -> list[dict[str, Any]]:
+    """Team members as plain dicts for the turn log and the observer (no image data)."""
+    out = []
+    for m in members:
+        d = asdict(m)
+        d["status"] = list(d["status"])
+        out.append(d)
+    return out
 
 
 def _call_info(response: ModelResponse) -> dict[str, Any]:

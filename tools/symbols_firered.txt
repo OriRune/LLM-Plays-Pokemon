@@ -307,3 +307,8 @@ ChangePokemonNickname_CB        # field_specials.c: after the starter's naming s
 
 # --- WP7.2: the text map of the screen (harness/gen3/tilemap.py) ---
 gMapConnectionFlags             # fieldmap.c (static): struct ConnectionFlags {u8 south:1, north:1, west:1, east:1}
+
+# --- WP8.6: party icons for the watch window (harness/gen3/icons.py), pokemon_icon.c ---
+gMonIconTable                   # const u8 *[]: pointer to each species' 32x64 4bpp icon (two frames)
+gMonIconPaletteIndices          # const u8[]: which of gMonIconPalettes a species uses
+gMonIconPalettes                # const u16[3][16]: the icon palettes

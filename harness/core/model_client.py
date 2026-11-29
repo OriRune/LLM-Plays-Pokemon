@@ -384,6 +384,38 @@ class ModelClient:
             raise ModelError("malformed", "the model list has no 'data' array", attempts=attempts, body=self._clip(raw))
         return [m["id"] for m in items if isinstance(m, dict) and isinstance(m.get("id"), str)]
 
+    def context_window(self) -> int | None:
+        """The context size in tokens the server reports for the model, or None.
+
+        Asks ``GET {base_url}/models`` once; llama.cpp and Strata give ``meta.n_ctx`` (some give
+        ``context_length`` or ``max_model_len``). The entry named ``model.name`` is used, else
+        the first one that says. Never raises: any failure, or a server that does not say, is
+        None. For the watch window only."""
+        try:
+            raw, _latency, attempts = self._exchange("GET", "/models", None)
+            data = self._load(raw, attempts)
+        except ModelError:
+            return None
+        items = data.get("data") if isinstance(data, dict) else None
+        if not isinstance(items, list):
+            return None
+        found: list[tuple[bool, int]] = []
+        for item in items:
+            if not isinstance(item, dict):
+                continue
+            meta = item.get("meta") if isinstance(item.get("meta"), dict) else {}
+            for source in (meta, item):
+                for key in ("n_ctx", "context_length", "max_model_len", "context_window"):
+                    value = source.get(key)
+                    if isinstance(value, int) and not isinstance(value, bool) and value > 0:
+                        found.append((item.get("id") == self.config.name, value))
+                        break
+                else:
+                    continue
+                break
+        named = [v for is_ours, v in found if is_ours]
+        return named[0] if named else (found[0][1] if found else None)
+
     # -- transport ---------------------------------------------------------
 
     def _scrub(self, text: str) -> str:

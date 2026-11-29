@@ -7,6 +7,11 @@ its actions, its note, the feedback and the facts the harness read.
 ``TrialView`` and ``ViewerWindow`` need no display (tests draw them on an offscreen
 surface); ``run_viewer`` opens the real window.
 
+The party row draws from ``extra["team"]`` and ``extra["opposing"]`` of each record and the icons
+saved in the trial's ``icons/`` folder; a trial without them shows "not recorded". The model box
+adds up the model calls the records hold (tokens, latency, first-token time, the server's timings);
+the context window is not recorded in a trial, so it is shown as unknown here.
+
 A trial resumed from a save starts at the turn after the save (``resumed_from`` in its
 ``trial.json`` or the run's ``run.json``); the budget shown is then the last turn it
 could reach, and the memory it carried over (``start/checkpoint.state.knowledge.json``
@@ -28,7 +33,9 @@ import pygame
 from harness.core.memory import Change, KnowledgeBase, Notes
 from harness.core.runlog import TurnRecord, read_trial
 from harness.live.render import VIEWER_HELP_LINES, LogScroll, Painter, ViewState
-from harness.live.state import MAX_LOG_ENTRIES, MAX_TURN_LINES, MemChange, PanelState, ThoughtEntry, TurnLine
+from harness.live.state import (
+    MAX_LOG_ENTRIES, MAX_TURN_LINES, MemChange, ModelStats, PanelState, ThoughtEntry, TurnLine, members_from_json,
+)
 
 PLAY_INTERVAL_S = 1.0
 BAR_TEXTS = (
@@ -162,6 +169,41 @@ def _reflection_entry(r: TurnRecord) -> ThoughtEntry | None:
     return e
 
 
+def record_calls(r: TurnRecord) -> list[dict[str, Any] | None]:
+    """The model calls a turn made, as ``ModelStats.add_call`` keywords (None for a call that failed).
+
+    A record keeps its totals and the earlier, rejected calls (``attempts``); the last call's own
+    numbers are what is left of the totals."""
+    calls = r.extra.get("model_calls")
+    if not isinstance(calls, list) or not calls:
+        if r.prompt_tokens is None and r.completion_tokens is None and r.latency_s is None:
+            return []
+        calls = [{}]
+    out: list[dict[str, Any] | None] = []
+    spent_in = sum(a.prompt_tokens or 0 for a in r.attempts)
+    spent_out = sum(a.completion_tokens or 0 for a in r.attempts)
+    spent_s = sum(a.latency_s or 0.0 for a in r.attempts)
+    for i, call in enumerate(calls):
+        call = call if isinstance(call, dict) else {}
+        if "error" in call:
+            out.append(None)
+            continue
+        if i < len(r.attempts):
+            a = r.attempts[i]
+            numbers = dict(prompt_tokens=a.prompt_tokens, completion_tokens=a.completion_tokens, latency_s=a.latency_s,
+                           invalid_reason=a.invalid_reason, truncated=a.truncated)
+        else:
+            reason = r.invalid_reason if r.skipped and not str(r.invalid_reason or "").startswith("model_error") else None
+            numbers = dict(
+                prompt_tokens=None if r.prompt_tokens is None else r.prompt_tokens - spent_in,
+                completion_tokens=None if r.completion_tokens is None else r.completion_tokens - spent_out,
+                latency_s=None if r.latency_s is None else max(0.0, r.latency_s - spent_s),
+                invalid_reason=reason, truncated=r.truncated)
+        out.append({**numbers, "cached_tokens": call.get("cached_tokens"), "first_token_s": call.get("first_token_s"),
+                    "timings": call.get("server_timings")})
+    return out
+
+
 def _read_toml(path: Path) -> dict[str, Any]:
     try:
         with open(path, "rb") as fh:
@@ -221,6 +263,23 @@ class TrialView:
             for r in self.records
         ]
         self.turn_numbers = [r.turn for r in self.records]
+        # the party's pictures, and the model's numbers as they stood after each turn
+        self.icons: dict[str, bytes] = {}
+        try:
+            for icon in sorted((self.dir / "icons").glob("*.png")):
+                self.icons[icon.stem] = icon.read_bytes()
+        except OSError:
+            pass
+        self.has_stats = any(r.extra.get("model_calls") or r.prompt_tokens is not None for r in self.records)
+        self._stats_after: list[ModelStats] = []
+        stats = ModelStats()
+        for r in self.records:
+            for call in record_calls(r):
+                if call is None:
+                    stats.add_failure(r.turn)
+                else:
+                    stats.add_call(r.turn, **call)
+            self._stats_after.append(stats.copy())
         # the thought log: one entry per turn, and one after it for a reflection made then
         self._entries: list[ThoughtEntry] = []
         self._entries_through: list[int] = []  # how many entries are in the log at each turn
@@ -279,6 +338,11 @@ class TrialView:
         elapsed = _seconds_between(self.records[0].time, r.time)
         s.elapsed_s = elapsed
         s.milestones = [name for name, turn in self.milestones.items() if turn <= r.turn]
+        s.milestone_turns = {name: turn for name, turn in self.milestones.items() if turn <= r.turn}
+        s.team = members_from_json(r.extra["team"]) if "team" in r.extra else None
+        s.opposing = members_from_json(r.extra["opposing"]) if "opposing" in r.extra else None
+        s.icons = self.icons
+        s.model_stats = self._stats_after[index] if self.has_stats else None
 
         invalid_first = r.attempts[0].invalid_reason if r.attempts else None
         if r.skipped:
@@ -365,7 +429,7 @@ class ViewerWindow:
     def goto(self, index: int) -> None:
         index = max(0, min(len(self.view) - 1, index))
         if index != self.index:
-            for name in ("log", "turns", "memory", "d_turns"):
+            for name in ("log", "turns", "memory", "d_turns", "milestones"):
                 self.panels.scroll_of(name).to_bottom()  # the chosen turn is the newest line: show it
         self.index = index
         self.dirty = True

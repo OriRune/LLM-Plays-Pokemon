@@ -119,7 +119,9 @@ def test_the_default_size_keeps_its_layout():
     L = compute_layout(WINDOW_SIZE)
     assert L.scale == 3 and L.game == pygame.Rect(0, 0, GAME_W, GAME_H)
     assert L.panel == pygame.Rect(PANEL_X, 0, PANEL_W, 720) and L.turns.w == TURNS_W
-    assert L.strip == pygame.Rect(TURNS_W, 484, GAME_W - TURNS_W, 236) and not L.columns
+    # the party row (one line of cells, 64 px) sits between the picture and the strip
+    assert L.party == pygame.Rect(0, 484, GAME_W, 64)
+    assert L.strip == pygame.Rect(TURNS_W, 548, GAME_W - TURNS_W, 172) and not L.columns
 
 
 def test_the_game_scale_is_a_whole_number_and_grows_with_the_window():
@@ -269,7 +271,7 @@ def test_tab_switches_to_the_detail_view_and_back():
     assert set(window.painter.regions) == {"d_sees", "d_memory", "d_turns"}
     window.handle_key(pygame.K_TAB)
     draw(window, WINDOW_SIZE)
-    assert not window.view.detail and set(window.painter.regions) == {"log", "turns", "sees", "memory"}
+    assert not window.view.detail and set(window.painter.regions) == {"log", "turns", "sees", "memory", "goals", "milestones", "model"}
     assert surf.get_size() == WINDOW_SIZE
 
 
@@ -332,9 +334,9 @@ def test_a_small_picture_of_the_game_sits_in_the_detail_view_when_there_is_room(
     surf = draw(window, (1920, 1080))
     turns = window.painter.regions["d_turns"]
     assert turns.y > 200  # the turn list starts below a picture
-    assert tuple(surf.get_at((turns.x + 5, 120)))[:3] == (0, 200, 0)
+    assert tuple(surf.get_at((turns.x + 5, turns.y - 20)))[:3] == (0, 200, 0)  # the picture, just above the turn list
     draw(window, MIN_SIZE)  # at the minimum size the third column is too narrow for it: the turns take the whole column
-    assert window.painter.regions["d_turns"].y < 120
+    assert window.painter.regions["d_turns"].y < 200
 
 
 def test_the_detail_view_without_data_does_not_break():
