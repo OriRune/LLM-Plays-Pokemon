@@ -415,6 +415,18 @@ class FieldGrid:
             return GRASS, None, False
         return OPEN, None, False
 
+    def off_map_edge(self, x: int, y: int) -> bool:
+        """True when (x, y) lies outside the map and no other place connects there: the grid
+        has nothing at that cell, or the border rule (``GetMapBorderIdAt``) refuses it.
+        (A cell outside the map that a connection covers is not an edge.)"""
+        vx, vy = x + MAP_OFFSET, y + MAP_OFFSET
+        width, height = self.xs - 15, self.ys - 14       # VMap.Xsize = width + 15 (see fieldmap.h)
+        if 0 <= x < width and 0 <= y < height:
+            return False
+        if not (0 <= vx < self.xs and 0 <= vy < self.ys) or self.block(x, y) == MAPGRID_UNDEFINED:
+            return True
+        return not self._border_ok(vx, vy)
+
     def closed_between(self, a: tuple[int, int], direction: str) -> bool:
         """``IsMetatileDirectionallyImpassable`` for a step from tile ``a`` in ``direction``:
         the side of the tile left or the facing side of the tile entered is closed. Symmetric:
@@ -635,3 +647,65 @@ def predict_step(tm: TileMap, direction: str) -> str:
     if target in LEDGE.values():
         return "jump" if target == LEDGE[direction] else "blocked"
     return "blocked"
+
+
+# --- What stood in the way of a blocked step ------------------------------------------------
+
+_JUMP_FROM = {"down": "above", "up": "below", "left": "the right", "right": "the left"}
+
+
+def blocked_note(bridge, profile, direction: str, mode_state=None) -> str | None:
+    """One plain sentence on what stands on the tile the player tried to enter by pressing
+    ``direction`` from where they stand now, in the words of the text map's legend; None when
+    the map is not on screen or the tile is one the map shows as walkable (a script pushed the
+    player back, someone moved: the kind cannot be told). Read-only; call it on the settled
+    frame after a blocked press (or before a press that cannot succeed)."""
+    tm = read_tilemap(bridge, profile, mode_state)
+    if tm is None or direction not in DIRECTIONS:
+        return None
+    px, py = tm.player
+    dx, dy = DIRECTIONS[direction]
+    x, y = px + dx, py + dy
+    cell = tm.at(x, y)
+    if cell is None:
+        return None
+    g = FieldGrid(bridge, profile, px - 2, py - 2, 5, 5)
+    if cell in (PERSON, THING):
+        thing = next((t for t in tm.things if (t.x, t.y) == (x, y) and ANOTHER_LEVEL not in t.word), None)
+        if thing is None:
+            return None
+        if cell == PERSON:
+            text = f"A person ({thing.word}) is in the way at ({x},{y})."
+        else:
+            text = f"An object ({thing.word}) is in the way at ({x},{y})."
+    elif cell in LEDGE.values():
+        jump = next(d for d, glyph in LEDGE.items() if glyph == cell)
+        if jump == direction:
+            return None          # the way it can be jumped: the map cannot say why the jump failed
+        text = f"A ledge is in the way at ({x},{y}): it can only be jumped {jump} from {_JUMP_FROM[jump]}."
+    elif g.closed_between((px, py), direction) and cell != BLOCKED:
+        a, b = sorted(((px, py), (x, y)), key=lambda t: (t[1], t[0]))
+        text = f"A wall is in the way between ({a[0]},{a[1]}) and ({b[0]},{b[1]})."
+    elif cell == SIGN:
+        text = f"A sign is in the way at ({x},{y}): face it and press A to read it."
+    elif cell == COUNTER:
+        text = f"A counter is in the way at ({x},{y}): talk across it."
+    elif cell == DOOR:
+        if direction == "up":
+            return None
+        text = f"A door is in the way at ({x},{y}): walk up into it."
+    elif cell == WATER:
+        text = f"Water is in the way at ({x},{y}): it cannot be walked on."
+    elif cell == BLOCKED:
+        if g.off_map_edge(x, y):
+            text = f"The edge of this place is at ({x},{y}): no other place connects there."
+        elif g.classify(x, y, 0)[0] != BLOCKED:      # open to a player on any level but this one
+            text = f"The tile at ({x},{y}) is on another level: you cannot step onto it from here."
+        else:
+            text = f"The tile at ({x},{y}) is blocked: it cannot be walked on."
+    else:
+        return None
+    if tm.under == PRESS_WARP and tm.press.get((px, py)) not in (None, direction):
+        kind = "stairs" if (px, py) in tm.stairs else "an exit mat"
+        text += f" You are on {kind}: press {tm.press[(px, py)].upper()} to use it."
+    return text

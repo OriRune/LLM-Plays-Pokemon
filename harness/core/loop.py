@@ -19,6 +19,11 @@ a knowledge base and makes reflection calls. What the model is shown of the
 knowledge base is still decided in the prompt builder.
 Text that went by during the last act (``ActResult.seen_text``) is carried to
 the next prompt the same way the feedback line is.
+``ActResult.blocked_note`` (what stood in the way of a blocked move) is the one
+text the loop adds to the feedback itself, in ``_with_blocked_note``: only when
+``action_feedback`` and ``tile_grid`` are both on, to the feedback shown and to
+the history entry; the record keeps the adapter's line and the note in
+``extra["blocked_note"]`` whatever the switches say.
 
 Knowledge base (``knowledge_base``). A valid reply's ``goals`` and ``remember``
 are applied to the trial's ``KnowledgeBase`` (``knowledge.json``) before the
@@ -737,11 +742,13 @@ class _Trial:
             # the adapter gets walk_to items only when it is on.
             result = self.adapter.act(parsed.presses, auto_advance_text=self.config.help.auto_advance_text)
             self.frames += result.frames
-            self.feedback = result.feedback
+            shown = self._with_blocked_note(result.feedback, result.blocked_note)
+            self.feedback = shown
             self.seen_text = tuple(result.seen_text)
             self.last_skipped = False
             self.last_actions = describe_presses(parsed.presses)
-            self.history.add(HistoryEntry.from_act(turn, parsed.presses, result, comment=parsed.comment, episode=observation.episode))
+            self.history.add(HistoryEntry.from_act(turn, parsed.presses, replace(result, feedback=shown),
+                                                   comment=parsed.comment, episode=observation.episode))
             record.actions = tuple(parsed.presses)
             record.presses_requested = result.requested
             record.executed = tuple(result.executed)
@@ -751,6 +758,8 @@ class _Trial:
             record.extra["act_frames"] = result.frames
             record.extra["settle_capped"] = result.settle_capped
             record.extra["act_details"] = result.details
+            if result.blocked_note is not None:
+                record.extra["blocked_note"] = result.blocked_note  # logged whatever the switches say
             if result.reflect:
                 record.extra["reflect"] = result.reflect
                 reflect_label = result.reflect
@@ -805,6 +814,14 @@ class _Trial:
             self._latest(turn)
 
     # ---------------------------------------------------------------- model
+
+    def _with_blocked_note(self, feedback: str, note: str | None) -> str:
+        """The feedback the model sees: the adapter's line, plus what stood in the way of a
+        blocked move, only when ``action_feedback`` and ``tile_grid`` are both on (the note
+        names the tile the text map shows; the record keeps the adapter's line as it was)."""
+        if note and self.config.help.action_feedback and self.config.help.tile_grid:
+            return f"{feedback} {note}"
+        return feedback
 
     def _ask_model(self, turn: int, messages: list[dict[str, Any]], record: TurnRecord) -> ParsedReply | None:
         """Call the model, retrying once on an invalid reply. Fills the record's
@@ -1363,9 +1380,12 @@ class _Trial:
                 "seen_text": list(r.seen_text),
                 "settle_capped": r.settle_capped,
                 "act_details": r.details,
+                **({"blocked_note": r.blocked_note} if r.blocked_note is not None else {}),
             }
             for b, r in zip(burst.buttons, burst.results)
         ]
+        if last.blocked_note is not None:
+            record.extra["blocked_note"] = last.blocked_note
         record.extra["model_calls"] = []
         if ops:
             record.extra["operator"] = ops
@@ -1387,9 +1407,10 @@ class _Trial:
         self.trial.log_intervention(turn, "manual", buttons)
         self.detector.intervene("manual")
         self.operator.clear_help()
-        self.history.add(HistoryEntry(turn, tuple(record.actions), executed, last.stop_event, last.feedback,
+        last_feedback = self._with_blocked_note(last.feedback, last.blocked_note)
+        self.history.add(HistoryEntry(turn, tuple(record.actions), executed, last.stop_event, last_feedback,
                                       seen_text=seen, episode=obs.episode, by_operator=True))
-        self.feedback = f"A human took the controls and pressed {buttons}. After the last press: {last.feedback}"
+        self.feedback = f"A human took the controls and pressed {buttons}. After the last press: {last_feedback}"
         self.seen_text = seen
         self.last_actions = None
         self.last_skipped = False
