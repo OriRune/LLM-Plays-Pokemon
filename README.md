@@ -1,0 +1,195 @@
+# LLM Plays Pokémon
+
+A Python harness that lets a local vision model play Pokémon FireRed on an in-process mGBA core. Every form of help the model gets (facts read from memory, a text map, a memory of its own, loop notices and so on) sits behind a config switch, so the same game can be played at different levels of help. The question it is built to answer is how small a model can be at each level.
+
+The design is in `LLM Plays Pokémon Harness Spec (v0.2).md`. `AGENTS.md` is the working guide for anyone changing the code.
+
+## What you need
+
+- Linux and Python 3.12.
+- A FireRed ROM of your own: US v1.0, game code `BPRE`, revision 0, SHA-1 `41cb23d8dccc8ebd7c649cd8fbb58eeace6e2fdc`. The ROM is not in this repository, and the harness refuses any other ROM.
+- mGBA 0.10.5 with its Python bindings, built locally. `tools/setup_mgba.md` explains the build; `tools/build_mgba.sh` does it.
+- A local model server with an OpenAI-compatible endpoint (llama.cpp, Strata or similar) serving a model that accepts images. The harness only talks to loopback or private-network addresses.
+
+Set up the environment from the project root:
+
+```
+python3 -m venv .venv
+.venv/bin/pip install Pillow cffi cached-property pygame pytest
+tools/build_mgba.sh
+```
+
+Then put the ROM in the project root, or point `run.rom_path` in your config at it.
+
+## Running
+
+Everything goes through `python -m harness`, run from the project root.
+
+```
+.venv/bin/python -m harness scenarios                      # list the scenarios
+.venv/bin/python -m harness run CONFIG.toml --watch        # play, with a window
+.venv/bin/python -m harness run CONFIG.toml --scenario S2 --trials 3
+.venv/bin/python -m harness summary RUN_DIR                # rebuild and print summary.json
+.venv/bin/python -m harness view TRIAL_OR_RUN_DIR          # step through a finished trial
+.venv/bin/python -m harness replay TRIAL_DIR               # re-run a trial without a model and check it against its log
+.venv/bin/python -m harness compare RUN_DIR...             # a table across runs
+```
+
+`configs/example.toml` documents every config key. The other files in `configs/` are working examples for one model. Run output goes to `runs/`, one folder per run, with every prompt and reply logged in `trial_N/turns.jsonl`.
+
+Scenarios start from save states in `states/firered/` and pass on a milestone read from the game's memory, never from what the model says:
+
+| Scenario | Starts | Passes when |
+| --- | --- | --- |
+| S1 `s1_leave_home` | In the bedroom after the intro | The player is outdoors in Pallet Town |
+| S2 `s2_get_starter` | Outdoors in Pallet Town | The party holds one Pokémon |
+| S3 `s3_first_battle` | In Oak's lab, starter just chosen | The rival battle is over |
+| S4 `s4_pokedex` | In Oak's lab after the rival battle | The Pokédex is obtained |
+| S5 `s5_first_badge` | In Viridian City with the Pokédex | The Boulder Badge is obtained |
+| `open_run` | In the bedroom after the intro | No pass milestone; plays until the turn budget ends |
+
+## Help switches
+
+A config picks a preset under `[help]` and may turn single switches on or off by name.
+
+| Preset | What the model gets |
+| --- | --- |
+| `pixels_only` | The screenshot and nothing read from memory |
+| `baseline` | Screenshot, facts (location, position, party, money), on-screen text, feedback on its last presses, loop notices, notes, and plain text advanced for it |
+| `full` | `baseline` plus a text map of the screen and a memory of where it has been |
+| `text_only` | `full` without the screenshot |
+
+Opt-in switches, in no preset:
+
+| Switch | What it adds |
+| --- | --- |
+| `knowledge_base` | Goals and named memory entries the model writes itself, in place of notes |
+| `reflection` | Extra calls at pauses (after a battle, at a milestone, when stuck) that ask the model to update its memory. Needs `knowledge_base` |
+| `side_goals` | A second list beside the goals: things to look at on the way. Needs `knowledge_base` |
+| `commentary` | An optional comment in each reply, the model's own remarks for people watching |
+
+## Watching a run
+
+`--watch` opens a window that shows the game, the party, the model's goals and its thoughts as it writes them. `--watch-speed X` sets the game speed (default 2, 0 for as fast as possible). `--paused` holds the run before its first turn.
+
+### Keys in the watch window
+
+| Key | What it does |
+| --- | --- |
+| Space | Pause or resume the run. It holds before the next turn |
+| N | While paused: play one turn, then pause again |
+| F2 | Take the controls (this pauses the run), and give them back |
+| G | Edit the model's goals. Enter starts a new line, Ctrl+Enter or Ctrl+S saves, Esc cancels |
+| Shift+G | Edit the model's side goals (runs with the `side_goals` switch) |
+| H | Type a hint for the model's next prompt. Enter sends |
+| C | Type a testing command for the game. Enter sends, and the answer is shown; `help` lists the commands |
+| I | Inspector: the last turn's exact prompt, the raw reply, each model call's numbers, the presses and the stuck detector's status |
+| Tab | Detail view: the whole window shows the text in full. Tab again to leave |
+| F5 | Save: a checkpoint at the end of this turn, or at once while paused |
+| + / - | Faster / slower |
+| F11 | Full screen on and off. The window can also be resized |
+| Mouse wheel | Scroll the panel under the pointer |
+| PgUp / PgDn | Scroll the thought log, or the column under the pointer in the detail view |
+| Up / Down, Home / End | Scroll that panel by three lines; jump to its oldest or newest line |
+| [ / ] | Detail view: choose the previous or next column |
+| F1 | Show the key list |
+| Esc | Cancel an open editor; give the controls back while playing; otherwise close the window. The run goes on |
+
+While you hold the controls (after F2):
+
+| Key | Game button |
+| --- | --- |
+| Arrow keys | Up, Down, Left, Right |
+| Z | A |
+| X | B |
+| Enter | START |
+| Backspace or right Shift | SELECT |
+
+Up to 12 of your presses in a row are logged as one turn. The model's next prompt says that a human took the controls and what was pressed.
+
+### Keys in the viewer (`python -m harness view`)
+
+| Key | What it does |
+| --- | --- |
+| Left / Right | Previous / next turn |
+| PgUp / PgDn | Ten turns back / forward |
+| Home / End | First / last turn |
+| A number, then Enter | Jump to that turn |
+| Space | Play through, about one turn a second |
+| Tab, I, F11, [ / ], mouse wheel, F1 | As in the watch window |
+| Esc | Close |
+
+### The same controls from a shell
+
+Everything the window can do also works without it:
+
+```
+.venv/bin/python -m harness operator RUN_OR_TRIAL_DIR pause
+.venv/bin/python -m harness operator RUN_OR_TRIAL_DIR step
+.venv/bin/python -m harness operator RUN_OR_TRIAL_DIR resume
+.venv/bin/python -m harness operator RUN_OR_TRIAL_DIR press UP UP A
+.venv/bin/python -m harness operator RUN_OR_TRIAL_DIR release
+.venv/bin/python -m harness operator RUN_OR_TRIAL_DIR hint "Try the door on the left."
+.venv/bin/python -m harness operator RUN_OR_TRIAL_DIR goals "Reach the next town" "Heal first"
+.venv/bin/python -m harness operator RUN_OR_TRIAL_DIR side_goals "Read the sign by the pond"
+.venv/bin/python -m harness operator RUN_OR_TRIAL_DIR command give potion 2
+.venv/bin/python -m harness operator RUN_OR_TRIAL_DIR load turn_000150.state
+.venv/bin/python -m harness operator RUN_OR_TRIAL_DIR save my-save-name
+.venv/bin/python -m harness operator RUN_OR_TRIAL_DIR status
+```
+
+`press` pauses the run first; `release` ends your burst of presses, and `resume` lets the model play again. Goals take one goal per argument, at most 5.
+
+### Testing commands
+
+These change the game directly. They are for testing the harness, not for measured runs. They work only while the player stands free in the overworld; anywhere else they are refused with a message.
+
+| Command | What it does |
+| --- | --- |
+| `help` | List the commands |
+| `give ITEM [COUNT]` | Put an item in its bag pocket, as the game would |
+| `take ITEM [COUNT\|all]` | Remove an item from the bag |
+| `bag` | List the bag, pocket by pocket |
+| `money [N\|+N\|-N]` | Show the money, or set it |
+| `flag NAME [on\|off]` | Show a story flag, or set it |
+| `var NAME [VALUE]` | Show a story variable, or set it |
+| `heal` | The whole party to full HP and PP with no status |
+
+Giving an item does not move the story by itself. For example, Oak's Parcel in the bag does not set the scene variable the game uses to know the parcel was handed over; the command's answer says so when that applies.
+
+### What counts as assisted
+
+A trial in which a human gave a hint, pressed buttons, edited goals, ran a testing command or loaded a checkpoint is marked assisted and left out of pass rates. Pausing, stepping and saving do not mark it.
+
+## Saves and resuming
+
+A run saves a checkpoint every 50 turns and at every milestone, and rewrites `checkpoints/latest.state` after every turn, so a stopped run loses at most the turn in progress.
+
+```
+.venv/bin/python -m harness save RUN_OR_TRIAL_DIR NAME     # keep a checkpoint under a name
+.venv/bin/python -m harness saves                          # list the named saves
+.venv/bin/python -m harness run CONFIG.toml --resume NAME  # continue from it
+```
+
+`--resume` also takes a `.state` file, a trial folder or a run folder (its newest checkpoint). The config may name a different model or different switches than the run that made the save. The model's memory comes along by default; `--fresh-memory` starts it empty. Turn numbers continue from the save.
+
+## Tests
+
+```
+SDL_VIDEODRIVER=dummy .venv/bin/python -m pytest -q
+```
+
+Tests that need the ROM or the emulator skip themselves when either is missing. The full suite takes several minutes.
+
+## Layout
+
+```
+harness/core/   the turn loop, prompts, memory, logging, runs; knows nothing about Pokémon
+harness/emu/    the mGBA bridge
+harness/gen3/   everything that knows the game: reading memory, text, the map, pressing buttons
+harness/live/   the watch window and the viewer
+configs/        example configs
+states/firered/ scenario start states
+tools/          scripts run by hand: manual play, state builders, model server helpers
+tests/          unit tests and fixtures captured from the game
+```
