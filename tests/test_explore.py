@@ -178,7 +178,7 @@ def test_pallet_town_house_and_the_north_edge(bridge):
     o = _walk(adapter, (D, 1))
     assert o.location == "Pallet Town" and (o.facts["x"], o.facts["y"]) == (6, 8)
     assert "- door (6,7): leads to Player's House 1F" in o.explored_text
-    assert "Player's House 1F (none)" in o.explored_text
+    assert "Player's House 1F (none; 1 person not talked to)" in o.explored_text   # Mom
 
     _walk(adapter, (L, 3), (U, 2))
     _walk(adapter, (U, 4))
@@ -208,7 +208,7 @@ def test_oaks_lab_to_route_1_and_back(bridge, tmp_path):
     o = _walk(adapter, (D, 1))
     assert o.location == "Pallet Town" and (o.facts["x"], o.facts["y"]) == (16, 14)
     assert "- door (16,13): you came in here from Professor Oak's Lab" in o.explored_text
-    assert "Professor Oak's Lab (none)" in o.explored_text
+    assert "Professor Oak's Lab (none; 4 people not talked to)" in o.explored_text
 
     _walk(adapter, (L, 4), (U, 8))
     o = _walk(adapter, (U, 6))
@@ -219,7 +219,8 @@ def test_oaks_lab_to_route_1_and_back(bridge, tmp_path):
     r1 = o.explored_text
     assert "- south edge at x=12..13: you came in here from Pallet Town" in r1
     # names outside Pallet Town keep the town's name
-    assert r1.endswith("Pallet Town (door (6,7), door (15,7)); Pallet Town - Professor Oak's Lab (none).")
+    assert r1.endswith("Pallet Town (door (6,7), door (15,7); 1 person not talked to); "
+                       "Pallet Town - Professor Oak's Lab (none; 4 people not talked to).")
     o = _walk(adapter, (D, 1))
     assert o.location == "Pallet Town"
     assert "- north edge at x=12..13: leads to Route 1" in o.explored_text

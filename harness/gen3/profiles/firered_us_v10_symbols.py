@@ -287,4 +287,6 @@ SYMBOLS = {
     "CB2_LoadNamingScreen":                                       (0x0809D9E0, 0xA4),  # l
     "ChangePokemonNickname_CB":                                   (0x080CC144, 0x2C),  # l
     "gMapConnectionFlags":                                        (0x02036E24, 0x4),  # l
+    "gSpecialVar_LastTalked":                                     (0x020370D2, 0x2),  # g
+    "gSelectedObjectEvent":                                       (0x03005074, 0x1),  # g
 }

@@ -30,7 +30,8 @@ What the map covers (fairness: only what the screen shows):
 - People and objects from ``gObjectEvents`` whose tile is on screen, with a plain word for
   what the sprite looks like (profile data ``field.OBJECT_GFX``). An invisible object still
   blocks (the game ignores visibility for collision) and is drawn as a blocked tile, unnamed.
-  Someone on another level (a bridge) is listed but does not block.
+  Someone on another level (a bridge) is listed but does not block. Each carries its
+  ``localId`` (not rendered) so that the exploration memory can tell people apart.
 - ``None`` unless the field map is what the screen shows (``MAP_DETAILS``: free, walking, a
   field dialog, a yes/no or multichoice box, the start menu, the save dialog, a cutscene)
   with ``CB2_Overworld`` running: no map in battles, the bag, the party screen, fades, warps.
@@ -87,6 +88,9 @@ OBJ_FLAGS0 = 0x00                # bit 0 active
 OBJ_FLAGS1 = 0x01                # bit 5 invisible (bit 13 of the u32)
 OBJ_FLAGS2 = 0x02                # bit 0 isPlayer (bit 16)
 OBJ_GRAPHICS_ID = 0x05           # u8 graphicsId
+OBJ_LOCAL_ID = 0x08              # u8 localId
+OBJ_MAP_NUM = 0x09               # u8 mapNum
+OBJ_MAP_GROUP = 0x0A             # u8 mapGroup
 OBJ_ELEVATION = 0x0B             # u8 currentElevation:4 (low nibble)
 OBJ_CURRENT = 0x10               # struct Coords16 currentCoords (VMap coordinates)
 OBJ_PREVIOUS = 0x14              # struct Coords16 previousCoords
@@ -117,6 +121,8 @@ OPEN, BLOCKED, GRASS, WATER = ".", "#", ",", "~"
 LEDGE = {"down": "v", "up": "^", "left": "<", "right": ">"}
 DOOR, STEP_WARP, PRESS_WARP, SIGN, COUNTER = "D", "E", "X", "S", "C"
 PERSON, THING, PLAYER = "P", "O", "@"
+ANOTHER_LEVEL = " (on another level)"
+"""Added to the word of someone on another level (a bridge)."""
 
 #: Mode details during which the map is on screen (a dialog box or the start menu covers a
 #: corner of it, nothing more). Everything else (battles, the bag, the party screen, fades,
@@ -192,6 +198,9 @@ class Thing:
     y: int
     word: str
     category: str   # "person", "pokemon" or "thing"
+    local_id: int = -1
+    """The object's ``localId`` on the current map (its identity: it stays when the object walks
+    around), or -1 if the object belongs to another map. Not rendered."""
 
 
 @dataclass(frozen=True)
@@ -270,6 +279,17 @@ def _warps(bridge, header: int) -> dict[tuple[int, int], int]:
         x, y, elevation = struct.unpack_from("<hhB", data, i * WARP_EVENT_SIZE)
         out.setdefault((x, y), elevation)
     return out
+
+
+def object_word(bridge, profile, gfx: int) -> tuple[str, str]:
+    """(plain word, category) for an object's ``graphicsId`` (profile data ``field.OBJECT_GFX``);
+    ids from ``OBJ_EVENT_GFX_VARS`` on are read through ``VAR_OBJ_GFX_ID_*`` as the game does."""
+    tables = _field_tables(profile)
+    if gfx >= tables.OBJECT_GFX_VARS:
+        from harness.gen3.reader import Reader
+        gfx = Reader(bridge, profile).var(profile.var_id("VAR_OBJ_GFX_ID_0") + gfx - tables.OBJECT_GFX_VARS) & 0xFF
+    _, word, category = tables.OBJECT_GFX.get(gfx, ("", "someone", "person"))
+    return word, category
 
 
 def map_on_screen(bridge, profile, mode_state=None) -> bool:
@@ -396,7 +416,6 @@ def read_tilemap(bridge, profile, mode_state=None) -> TileMap | None:
                     walls.add(((left + i, top + j), (left + i + di, top + j + dj)))
 
     things: list[Thing] = []
-    reader = None
     for k in range(OBJECT_EVENTS_COUNT):
         base = k * OBJECT_EVENT_SIZE
         if not objects[base + OBJ_FLAGS0] & 1 or objects[base + OBJ_FLAGS2] & 1 or base == me:
@@ -412,17 +431,13 @@ def read_tilemap(bridge, profile, mode_state=None) -> TileMap | None:
             if not other_level:
                 cells[j][i] = BLOCKED
             continue
-        gfx = objects[base + OBJ_GRAPHICS_ID]
-        if gfx >= tables.OBJECT_GFX_VARS:
-            if reader is None:
-                from harness.gen3.reader import Reader
-                reader = Reader(bridge, profile)
-            gfx = reader.var(profile.var_id("VAR_OBJ_GFX_ID_0") + gfx - tables.OBJECT_GFX_VARS) & 0xFF
-        _, word, category = tables.OBJECT_GFX.get(gfx, ("", "someone", "person"))
+        word, category = object_word(bridge, profile, objects[base + OBJ_GRAPHICS_ID])
+        here = (objects[base + OBJ_MAP_GROUP], objects[base + OBJ_MAP_NUM]) == (group & 0xFF, number & 0xFF)
+        local = objects[base + OBJ_LOCAL_ID] if here else -1
         if other_level:
-            things.append(Thing(ox, oy, word + " (on another level)", category))
+            things.append(Thing(ox, oy, word + ANOTHER_LEVEL, category, local))
             continue
-        things.append(Thing(ox, oy, word, category))
+        things.append(Thing(ox, oy, word, category, local))
         cells[j][i] = THING if category == "thing" else PERSON
 
     under = OPEN

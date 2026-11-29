@@ -307,3 +307,7 @@ ChangePokemonNickname_CB        # field_specials.c: after the starter's naming s
 
 # --- WP7.2: the text map of the screen (harness/gen3/tilemap.py) ---
 gMapConnectionFlags             # fieldmap.c (static): struct ConnectionFlags {u8 south:1, north:1, west:1, east:1}
+
+# --- WP7.5: people met (harness/gen3/explore.py) ---
+gSpecialVar_LastTalked          # event_data.c: VAR_LAST_TALKED (0x800F), u16: localId of the object last interacted with
+gSelectedObjectEvent            # scrcmd.c: u8, index into gObjectEvents of that object (field_control_avatar.c, battle_setup.c)

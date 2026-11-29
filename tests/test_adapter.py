@@ -32,7 +32,7 @@ def test_unknown_rom_is_refused_with_a_clear_message():
 
 def test_prompt_text_is_short_and_mechanical():
     words = PROMPT_TEXT.split()
-    assert 50 <= len(words) <= 90                 # about 80 tokens
+    assert 50 <= len(words) <= 120                # about 130 tokens with the sentence about people (WP7.5)
     for button in Button:
         assert button.value in PROMPT_TEXT
     for hint in ("Oak", "Pallet", "grass", "starter", "north", "should", "badge"):
