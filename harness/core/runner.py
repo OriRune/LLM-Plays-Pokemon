@@ -65,6 +65,8 @@ says. The checkpoint and its sidecars are copied into ``trial_1/start/`` first,
 so the run stands on its own: it can be replayed, and resumed again, after the
 source is deleted. Memory: by default the knowledge base is carried over when
 the config has ``knowledge_base`` on, and the notes when it has ``notes`` on,
+the story so far when it has ``[story] enabled`` (the checkpoint's ``.story.json``
+sidecar, see ``harness.core.story``),
 and the adapter keeps its own memory (exploration); ``fresh_memory`` carries
 none of them. The history and the stuck detector always start empty. Without a
 scenario the trial is an open continuation (no pass milestone, scenario name
@@ -101,6 +103,7 @@ from harness.core.loop import Model, ResumeFrom, describe_presses, run_trial, st
 from harness.core.reply import action_json
 from harness.core.memory import KnowledgeBase, Notes
 from harness.core.model_client import ModelError
+from harness.core.story import STORY_SUFFIX
 from harness.core.runlog import ASSISTING_KINDS, RunLog, TrialData, TrialLog, TurnRecord, read_trial, scrub_home
 from harness.core.saves import (
     KNOWLEDGE_SUFFIX,
@@ -631,6 +634,17 @@ def _carry_memory(
             lines.append("the save holds a knowledge base, not notes, and this config uses notes: they start empty")
         else:
             lines.append("the save holds no notes: they start empty")
+    if config.story.enabled:
+        story = start.with_name(start.name + STORY_SUFFIX)
+        if story.is_file():
+            try:
+                count = len(json.loads(story.read_text(encoding="utf-8")).get("entries") or [])
+            except (OSError, ValueError, AttributeError):
+                count = 0
+            lines.append(f"the story so far is carried over ({count} entries); this run's story goes on from it")
+            carried["story"] = True
+        else:
+            lines.append("the save holds no story: it starts empty")
     lines.append("the game adapter's own memory (what has been explored) is carried over")
     return carried, [line for line in lines if line]
 

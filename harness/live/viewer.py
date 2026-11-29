@@ -33,6 +33,7 @@ import pygame
 from harness.core.memory import Change, KnowledgeBase, Notes
 from harness.core.reply import actions_text
 from harness.core.runlog import TurnRecord, read_trial
+from harness.core.story import StoryEntry, read_story_chain
 from harness.live.render import VIEWER_HELP_LINES, LogScroll, Painter, ViewState
 from harness.live.state import (
     MAX_LOG_ENTRIES, MAX_TURN_LINES, MemChange, ModelStats, PanelState, ThoughtEntry, TurnLine, members_from_json,
@@ -49,6 +50,11 @@ DETAIL_BAR_TEXTS = (
     "Tab back   Left/Right turn   wheel or Up/Down scroll the column under the pointer   [ ] column   F11 full screen   F1 help",
     "Tab back   Left/Right turn   wheel scroll   [ ] column   F11 full   F1 help",
     "Tab back   Left/Right turn   F1 help",
+)
+STORY_BAR_TEXTS = (
+    "S back   Left/Right turn   wheel or Up/Down scroll   Home/End first / last turn   F1 help",
+    "S back   Left/Right turn   wheel scroll   F1 help",
+    "S back   Left/Right turn",
 )
 INSPECT_BAR_TEXTS = (
     "I back   Left/Right turn   wheel or Up/Down scroll the column under the pointer   [ ] column   F1 help",
@@ -262,6 +268,7 @@ class TrialView:
         if self.resumed_from is not None:
             self.budget = int(self.resumed_from.get("turn") or 0) + int(self.budget)  # turns go on from the save
         self.n = self.trial.get("trial") or _trial_number(self.dir)
+        self.story: list[StoryEntry] = read_story_chain(self.dir)  # the story as written, with the runs it continues
         milestones = self.trial.get("milestones")
         if not isinstance(milestones, dict):
             milestones = {}
@@ -426,6 +433,7 @@ class TrialView:
         s.turns = collections.deque(self._lines[max(0, index + 1 - MAX_TURN_LINES): index + 1], maxlen=MAX_TURN_LINES)
         end = self._entries_through[index]
         s.log = collections.deque(self._entries[max(0, end - MAX_LOG_ENTRIES): end], maxlen=MAX_LOG_ENTRIES)
+        s.story = [e for e in self.story if e.last_turn <= r.turn]
         s.ended = None
         return s
 
@@ -507,13 +515,17 @@ class ViewerWindow:
         elif key == pygame.K_ESCAPE:
             if self.typed:
                 self.typed = ""
+            elif self.panels.story:
+                self.panels.toggle_story()
             elif self.panels.inspect:
                 self.panels.toggle_inspect()
             else:
                 return True
         elif key == pygame.K_TAB:
-            self.panels.inspect = False
+            self.panels.inspect = self.panels.story = False
             self.panels.detail = not self.panels.detail
+        elif key == pygame.K_s:
+            self.panels.toggle_story()
         elif key == pygame.K_i:
             self.panels.toggle_inspect()
         elif key == pygame.K_LEFTBRACKET and (self.panels.detail or self.panels.inspect):
@@ -572,7 +584,8 @@ class ViewerWindow:
         state = self.view.state_at(self.index)
         if self.playing:
             state.status = "playing: " + state.status
-        bars = INSPECT_BAR_TEXTS if self.panels.inspect else DETAIL_BAR_TEXTS if self.panels.detail else BAR_TEXTS
+        bars = (STORY_BAR_TEXTS if self.panels.story else INSPECT_BAR_TEXTS if self.panels.inspect
+                else DETAIL_BAR_TEXTS if self.panels.detail else BAR_TEXTS)
         bar = f"go to turn: {self.typed}_   (Enter to go, Esc to cancel)" if self.typed else bars
         self.painter.draw(
             surface,

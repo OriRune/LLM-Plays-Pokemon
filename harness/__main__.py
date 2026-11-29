@@ -9,7 +9,7 @@ Commands::
 
     run CONFIG.toml [--scenario NAME] [--trials N] [--preset NAME] [--model-name NAME]
                     [--base-url URL] [--seed N] [--budget N] [--verbose]
-                    [--watch [--watch-speed X]] [--no-stream]
+                    [--watch [--watch-speed X]] [--no-stream] [--story]
                     [--resume SOURCE [--fresh-memory]] [--paused]
     summary RUN_DIR
     scenarios [CONFIG.toml]
@@ -19,6 +19,15 @@ Commands::
     save SOURCE NAME [--force] [--config CONFIG.toml]
     saves [CONFIG.toml]
     operator TRIAL_OR_RUN_DIR KIND [TEXT ...]
+    story RUN_OR_TRIAL_DIR [--rebuild CONFIG.toml [--out DIR | --write]] [--digest-only [--prompts]]
+                           [--interval N] [--partial]
+
+``run --story`` turns on the story of the run (``[story]`` in the config): between turns the model
+writes a few plain sentences about each stretch of play into ``trial_N/story.md`` (see
+``harness.core.story``). ``story`` prints it; with ``--rebuild CONFIG`` it writes the story of a
+finished or running trial from its log instead (following ``resumed_from`` back through earlier runs),
+printing it, or writing it to ``--out DIR`` or, with ``--write``, into the trial folder (a story already
+there is kept aside). ``--digest-only`` prints what the model would be shown and calls no model.
 
 ``run --paused`` starts the (first) trial paused before its first turn. ``operator`` sends a
 command to a running trial through its ``operator/`` folder (see ``harness.core.loop.Operator``):
@@ -58,7 +67,21 @@ from harness.core.config import Config, ConfigError, apply_overrides, load_confi
 from harness.core.interfaces import Adapter
 from harness.core.model_client import ModelClient, ModelError
 from harness.core.interfaces import Scenario
-from harness.core.loop import start_from_checkpoint
+from harness.core.loop import call_seed, start_from_checkpoint
+from harness.core.runlog import scrub_home
+from harness.core.story import (
+    STORY_DATA_FILE,
+    STORY_SEED_OFFSET,
+    build_digest,
+    build_story_prompt,
+    collect_beats,
+    cut_stretches,
+    format_story,
+    prompt_text,
+    read_story_chain,
+    rebuild_story,
+    write_story_files,
+)
 from harness.core.runner import (
     RESUME_SCENARIO,
     AdapterUnavailable,
@@ -131,6 +154,9 @@ def _parser() -> argparse.ArgumentParser:
                           "(one trial, in a new run folder; turn numbers go on from the save)")
     run.add_argument("--fresh-memory", action="store_true",
                      help="with --resume: start with empty goals, memory entries, notes and exploration memory")
+    run.add_argument("--story", action="store_true",
+                     help="write the story of the run: a few sentences per stretch of play in trial_N/story.md "
+                          "(turns on [story] enabled)")
     run.add_argument("--paused", action="store_true",
                      help="hold before the first turn until resumed (Space in the watch window, or `operator DIR resume`)")
 
@@ -162,6 +188,20 @@ def _parser() -> argparse.ArgumentParser:
     save.add_argument("--force", action="store_true", help="replace a save of that name")
     save.add_argument("--config", type=Path,
                       help="config whose run.saves_dir to use (default: the source run's, else ./saves)")
+
+    story = sub.add_parser("story", help="print the story of a run, or write it from the log")
+    story.add_argument("trial_dir", type=Path, help="a trial folder, or a run folder (every trial in it)")
+    story.add_argument("--rebuild", type=Path, metavar="CONFIG",
+                       help="write the story from turns.jsonl with the model in this config (the run's own story is not read)")
+    story.add_argument("--out", type=Path, metavar="DIR", help="with --rebuild: write story.md and story.jsonl here")
+    story.add_argument("--write", action="store_true",
+                       help="with --rebuild: write into the trial folder (a story already there is kept aside)")
+    story.add_argument("--digest-only", action="store_true",
+                       help="print the digest of each stretch (what the model would be shown); calls no model")
+    story.add_argument("--prompts", action="store_true", help="with --digest-only: print the whole prompt, not just the digest")
+    story.add_argument("--interval", type=int, metavar="N", help="turns per stretch (default: the config's story.interval_turns, 50)")
+    story.add_argument("--partial", action="store_true",
+                       help="also write an entry for the turns after the last whole stretch (done anyway for a finished trial)")
 
     saves = sub.add_parser("saves", help="list the named saves, newest first")
     saves.add_argument("config", type=Path, nargs="?", help="config whose run.saves_dir to list (default: ./saves)")
@@ -204,6 +244,8 @@ def main(
             return _cmd_saves(args)
         if args.command == "operator":
             return _cmd_operator(args)
+        if args.command == "story":
+            return _cmd_story(args, model_factory or ModelClient)
     except SaveError as exc:
         _err(f"error: {exc}")
         return exc.exit_code
@@ -276,6 +318,7 @@ def _cmd_run(args: argparse.Namespace, adapter_factory: AdapterFactory, model_fa
             "model.name": args.model_name,
             "model.base_url": args.base_url,
             "run.base_seed": args.seed,
+            "story.enabled": True if args.story else None,
             # --watch streams the reply into the window; --no-stream (or no --watch) leaves the config's own setting
             "model.stream": False if args.no_stream else (True if args.watch else None),
         }.items()
@@ -332,6 +375,9 @@ def _cmd_run(args: argparse.Namespace, adapter_factory: AdapterFactory, model_fa
         report_text = format_report(outcome.summary)
         _out()
         _out(report_text)
+        if config.story.enabled:
+            for story_file in sorted(outcome.run_dir.glob("trial_*/story.md")):
+                _out(f"Story: {scrub_home(str(story_file))}")
     finally:
         if session is not None:
             interactive = sys.stdout.isatty() and sys.stdin.isatty()
@@ -512,6 +558,111 @@ def _cmd_saves(args: argparse.Namespace) -> int:
         _out(f"No saves in {saves_dir}")
         return EXIT_OK
     _out(format_saves(found))
+    return EXIT_OK
+
+
+# --------------------------------------------------------------------------
+# story
+# --------------------------------------------------------------------------
+
+
+def _story_trials(path: Path) -> list[Path]:
+    """The trial folders for ``story``: the folder itself, or every ``trial_N`` in a run folder."""
+    if (path / "turns.jsonl").exists() or (path / STORY_DATA_FILE).exists():
+        return [path]
+    trials = sorted((p for p in path.glob("trial_*") if p.is_dir() and p.name[6:].isdigit()), key=lambda p: int(p.name[6:]))
+    if not trials:
+        raise ConfigError(f"{path}: not a trial folder and holds no trial_N folders")
+    return trials
+
+
+def _cmd_story(args: argparse.Namespace, model_factory: ModelFactory) -> int:
+    from dataclasses import replace
+
+    from harness.core.config import StoryConfig
+
+    trials = _story_trials(_need_dir(args.trial_dir))
+    if (args.out or args.write) and args.rebuild is None:
+        raise ConfigError("--out and --write need --rebuild")
+    if args.prompts and not args.digest_only:
+        raise ConfigError("--prompts needs --digest-only")
+    if args.out and args.write:
+        raise ConfigError("give --out or --write, not both")
+    if args.interval is not None and args.interval < 1:
+        raise ConfigError("--interval must be at least 1")
+    if args.rebuild is None and not args.digest_only:  # print what the run wrote
+        for trial in trials:
+            entries = read_story_chain(trial)
+            if len(trials) > 1:
+                _out(f"=== {trial.name} ===")
+            if entries:
+                _out(format_story(entries, f"The story of {trial.parent.name}/{trial.name}"))
+            else:
+                _err(f"{trial}: no story was written for this trial (it ran without --story). "
+                     f"Write one from the log with: python -m harness story {args.trial_dir} --rebuild CONFIG.toml")
+        return EXIT_OK
+    config = load_config(args.rebuild) if args.rebuild else None
+    cfg = config.story if config is not None else StoryConfig()
+    if args.interval is not None:
+        cfg = replace(cfg, interval_turns=args.interval)
+    if len(trials) > 1 and args.rebuild:
+        raise ConfigError(f"{args.trial_dir} holds several trials; name one of them with --rebuild")
+    model = None
+    if config is not None:
+        try:
+            model = model_factory(config.model)
+        except ModelError as exc:
+            _err(f"error: {exc.message}")
+            return EXIT_CONFIG if exc.kind == "config" else 5
+    for trial in trials:
+        beats, notes, meta = collect_beats(trial)
+        for note in notes:
+            _err(f"note: {note}")
+        if not beats:
+            _err(f"{trial}: no complete turns in turns.jsonl")
+            continue
+        include_open = bool(meta["finished"] or args.partial)
+        if args.digest_only:
+            if len(trials) > 1:
+                _out(f"##### {trial.name}")
+            for stretch in cut_stretches(beats, cfg.interval_turns, include_open=include_open):
+                digest = build_digest(stretch, cfg.digest_tokens)
+                _out(f"===== turns {stretch.first_turn} to {stretch.last_turn}: about {digest.tokens} tokens"
+                     + (f", wording cut to level {digest.level}" if digest.level else "") + " =====")
+                if args.prompts:
+                    _out(prompt_text(build_story_prompt(stretch, digest, [], recent=cfg.recent_entries)))
+                else:
+                    _out(digest.text)
+                _out()
+            continue
+        assert model is not None and config is not None
+        seed = int(meta["seed"])
+        title = f"The story of {trial.parent.name}/{trial.name}"
+        _err(f"writing the story of {len(beats)} turns ({beats[0].turn} to {beats[-1].turn}) with {config.model.name}")
+        failures: list[str] = []
+        to_files = bool(args.out or args.write)
+
+        def show(entry: Any) -> None:
+            if to_files:
+                _err(f"wrote {entry.heading().lower()}")
+            else:
+                _out(f"## {entry.heading()}  ({', '.join(entry.places)})\n{entry.text}\n")
+
+        entries = rebuild_story(
+            beats, model, cfg,
+            seed_for=lambda last, attempt: call_seed(seed, last, STORY_SEED_OFFSET + attempt),
+            include_open=include_open,
+            on_entry=show,
+            on_failure=lambda stretch, why: failures.append(f"turns {stretch.first_turn} to {stretch.last_turn}: {why}"),
+        )
+        for line in failures:
+            _err(f"note: the model gave no usable entry for {line}; those turns went into the next entry")
+        if to_files:
+            for path in write_story_files(Path(args.out) if args.out else trial, entries, title):
+                _out(f"wrote {scrub_home(str(path))}")
+        if not entries:
+            _err("error: no story entry could be written (is the model server running?)")
+            return 5
     return EXIT_OK
 
 

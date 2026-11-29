@@ -145,6 +145,20 @@ level3_turns = 500
 # Pause at level 3 instead of playing on.
 level3_pauses = false
 
+[story]
+# The running story of a trial: a few plain sentences about each stretch of play, written by the
+# model between turns and kept in trial_N/story.md. Never shown to the model that plays, and it
+# changes nothing in play (python -m harness run ... --story turns it on).
+enabled = false
+# A stretch is closed after this many turns (and at a milestone) and gets one entry.
+interval_turns = 50
+# Output token cap of one story call (replaces model.max_tokens for that call).
+max_tokens = 300
+# The digest of a stretch is held to about this many tokens (estimated).
+digest_tokens = 3000
+# How many of the latest entries the story prompt shows, so the next one does not repeat them.
+recent_entries = 3
+
 [run]
 # Scenario name, checked against the game adapter's scenarios when the run starts.
 scenario = "S1"

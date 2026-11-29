@@ -16,6 +16,7 @@ Layout (see the spec's "Runs, trials, milestones and logging")::
                                 the copy the trial started from (see ``harness.core.saves``)
             notes.md            path only; the memory module writes it
             knowledge.json      path only; the knowledge base writes it (knowledge_base switch)
+            story.md, story.jsonl  the story of the run (``[story] enabled``; harness.core.story writes them)
             interventions.jsonl one line per operator action (hint, checkpoint_load, save, manual, goals, command)
             trial.json          written at the end, atomically
 

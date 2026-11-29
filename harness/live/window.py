@@ -18,6 +18,8 @@ work from a shell (see ``harness.core.loop.Operator`` and ``harness.core.operato
   a hint (one line; Enter sends) and a command for the game (one line; Enter sends; the answer is
   shown in the editor when it comes back, Esc closes it). While an editor is open every key is text
   for it, except Esc (cancel) and the submit keys; nothing acts as a window key.
+- S shows the story: the model's short account of each stretch of play (``harness.core.story``), newest
+  at the bottom; a one-line notice in the status line says when a new entry arrives.
 - I shows the inspector: the last turn written to the trial's ``turns.jsonl`` in full.
 - F5 asks for a save: it writes ``save.txt``, and the loop's ``checkpoint`` event then turns
   "save requested" into "saved at turn N".
@@ -37,7 +39,8 @@ from harness.live.render import HELP_LINES, EditorView, LogScroll, Painter, View
 from harness.live.state import LiveState
 
 BAR_TEXTS = (
-    "Space pause  N step  F2 play  G goals  H hint  C cmd  I inspect  F5 save  Tab detail  F11 full  F1 help",
+    "Space pause  N step  F2 play  G goals  H hint  C cmd  I inspect  S story  F5 save  Tab detail  F11 full  F1 help",
+    "Space pause  N step  F2 play  G goals  H hint  C cmd  I inspect  S story  F5 save  Tab detail  F1 help",
     "Space pause  N step  F2 play  G goals  H hint  C cmd  I inspect  F5 save  Tab detail  F1 help",
     "Space pause  F2 play  G/H/C goals/hint/cmd  I inspect  F5 save  Tab detail  F1 help",
     "Space pause  F2 play  F5 save  Tab detail  F1 help",
@@ -52,6 +55,11 @@ INSPECT_BAR_TEXTS = (
     "I back   wheel or PgUp/PgDn scroll the column under the pointer   [ ] column   Space pause   N step   F1 help",
     "I back   wheel scroll   [ ] column   Space pause   F1 help",
     "I back   F1 help",
+)
+STORY_BAR_TEXTS = (
+    "S back   wheel or PgUp/PgDn scroll   Home/End oldest / newest   Space pause   F11 full screen   F1 help",
+    "S back   wheel scroll   Space pause   F1 help",
+    "S back   F1 help",
 )
 PLAYING_BAR_TEXTS = (
     "YOU ARE PLAYING: arrows, Z = A, X = B, Enter = START, Backspace = SELECT   F2 give back   Space resume",
@@ -167,13 +175,18 @@ class LiveWindow:
             if self.state.control:  # Esc while playing gives the controls back; it does not close the window
                 self._toggle_control()
                 return False
+            if self.view.story:
+                self.view.toggle_story()
+                return False
             if self.view.inspect:
                 self.view.toggle_inspect()
                 return False
             return True
         if key == pygame.K_TAB:
-            self.view.inspect = False
+            self.view.inspect = self.view.story = False
             self.view.detail = not self.view.detail
+        elif key == pygame.K_s:
+            self.view.toggle_story()
         elif key == pygame.K_i:
             self.view.toggle_inspect()
             self._record_stale = True
@@ -338,7 +351,9 @@ class LiveWindow:
             self._game = frame_surface(*self._frame)
             self._frame = None
         self.state.tick(now)
-        if self.view.inspect:
+        if self.view.story:
+            bar = STORY_BAR_TEXTS
+        elif self.view.inspect:
             bar = INSPECT_BAR_TEXTS
         elif self.view.detail:
             bar = DETAIL_BAR_TEXTS

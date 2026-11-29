@@ -17,6 +17,7 @@ from typing import Any, Deque
 
 from harness.core.interfaces import TeamMember
 from harness.core.operator import write_command
+from harness.core.story import StoryEntry, read_story
 from harness.live.stream import StreamBuffer
 
 MAX_TURN_LINES = 400
@@ -351,6 +352,11 @@ class PanelState:
     save_notice_at: float | None = None  # monotonic time a finished save was reported, to let it fade
     command_result: list[str] = field(default_factory=list)  # what the last operator command gave back
 
+    # the story of the run (``[story]``; key S): entries oldest first, and a one-line notice for a new one
+    story: list[StoryEntry] = field(default_factory=list)
+    story_notice: str | None = None
+    story_notice_at: float | None = None  # monotonic time the notice began, to let it fade
+
     def status_line(self, now: float | None = None) -> str:
         if self.status_since is not None and self.status_kind == "thinking":
             now = time.monotonic() if now is None else now
@@ -358,7 +364,19 @@ class PanelState:
         else:
             text = self.status
         notice = self.current_save_notice(now)
-        return f"{text}  ·  {notice}" if notice else text
+        text = f"{text}  ·  {notice}" if notice else text
+        story = self.current_story_notice(now)
+        return f"{text}  ·  {story}" if story else text
+
+    def current_story_notice(self, now: float | None = None) -> str | None:
+        """The notice about a new story entry while it is current (``STORY_NOTICE_S`` seconds)."""
+        if not self.story_notice:
+            return None
+        if self.story_notice_at is not None:
+            now = time.monotonic() if now is None else now
+            if now - self.story_notice_at > STORY_NOTICE_S:
+                return None
+        return self.story_notice
 
     def current_save_notice(self, now: float | None = None) -> str | None:
         """The save notice while it is current: a request until it is done, a result for ``SAVE_NOTICE_S``."""
@@ -373,6 +391,8 @@ class PanelState:
 
 SAVE_NOTICE_S = 20.0
 """How long "saved at turn N" stays in the status line."""
+STORY_NOTICE_S = 30.0
+"""How long "story: new entry" stays in the status line."""
 
 
 class LiveState(PanelState):
@@ -431,6 +451,8 @@ class LiveState(PanelState):
         self.model_stats = ModelStats()
         self.turn = first - 1
         self.operator_dir = d.get("operator_dir") if isinstance(d.get("operator_dir"), str) else None
+        self.story = self._read_story()  # a resumed trial starts with the story so far
+        self.story_notice = self.story_notice_at = None
         self.save_notice = self.save_notice_at = None
         self.turns.clear()
         self.log.clear()
@@ -752,6 +774,30 @@ class LiveState(PanelState):
             for line in d.get("changes") or []:
                 self._remember(f"t{turn}: {line}", turn)
         self._set_status("looked back over what happened", "idle", now)
+
+    # the story of the run (sent between turns when ``[story] enabled``)
+
+    def _read_story(self) -> list[StoryEntry]:
+        """The entries in the trial's ``story.jsonl`` (the keeper writes it before it tells us)."""
+        return read_story(Path(self.operator_dir).parent) if self.operator_dir else []
+
+    def _on_story_call(self, d: dict[str, Any], now: float) -> None:
+        self._set_status(f"writing the story: turns {d.get('first_turn')} to {d.get('last_turn')}", "thinking", now)
+
+    def _on_story(self, d: dict[str, Any], now: float) -> None:
+        first, last = d.get("first_turn"), d.get("last_turn")
+        entries = self._read_story() or list(self.story)  # the file is the whole story; without it, add to what we have
+        if isinstance(first, int) and isinstance(last, int) and not any(e.first_turn == first and e.last_turn == last for e in entries):
+            entries.append(StoryEntry(first, last, [str(p) for p in d.get("places") or []], str(d.get("text") or ""),
+                                      str(d.get("written_at") or "")))
+        self.story = entries
+        self.story_notice, self.story_notice_at = f"new story entry, turns {first} to {last} (S to read)", now
+        self._set_status("wrote a story entry", "idle", now)
+
+    def _on_story_failed(self, d: dict[str, Any], now: float) -> None:
+        self.story_notice = f"story entry for turns {d.get('first_turn')} to {d.get('last_turn')} skipped: {d.get('reason')}"
+        self.story_notice_at = now
+        self._set_status("story entry skipped", "idle", now)
 
     # ------------------------------------------------------------- helpers
 

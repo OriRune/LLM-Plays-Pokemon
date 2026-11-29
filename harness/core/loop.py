@@ -55,6 +55,21 @@ the reflection marked as skipped; if the operator loads a checkpoint in
 between, the reflection is skipped too, since the game it would describe is
 gone. A failed reflection never changes the turn.
 
+Story (``[story] enabled``, ``run --story``). For people reading the run afterwards, not for the model:
+every turn record the loop logs is also shown to a ``StoryKeeper`` (``harness.core.story``), which cuts
+the turns into stretches (``story.interval_turns`` turns, or a milestone). Between turns (after the
+turn's record and its ``turn_end`` event, before the interval checkpoint) a closed stretch gets one
+model call, with its own seed (``call_seed(trial_seed, last_turn, STORY_SEED_OFFSET + attempt)``) and
+its own token cap, and without the streaming callback; the entry goes to ``story.md`` and
+``story.jsonl`` with the call's prompt, raw reply, tokens and time (the turn records and their numbers
+are not touched), and the observer is told (``story_call``, ``story``, ``story_failed``). The call
+reads nothing from the adapter and presses nothing, so a trial with the story on plays exactly like one
+with it off. A failed or unusable call is logged and skipped, the stretch's turns going into the next
+entry; it never ends a trial and is not counted in ``model_calls``. At the end of a trial that
+was not stopped or errored the turns still open get a last entry when there are at least
+``harness.core.story.MIN_FINAL_TURNS`` (5) of them. Each checkpoint has a ``.story.json`` sidecar (the entries so far and the
+turns not yet in an entry) that a resumed run with its memory starts from.
+
 The operator console (``Operator``). Before every turn the loop applies what a person
 asked for through the trial's ``operator/`` folder, in order: pause, resume or step,
 presses of their own (written as a turn with no model call, intervention ``manual``),
@@ -121,6 +136,7 @@ from harness.core.saves import (
     read_checkpoint,
     write_save,
 )
+from harness.core.story import STORY_SEED_OFFSET, STORY_SUFFIX, StoryKeeper, Stretch, write_entry
 from harness.core.stuck import StuckDetector
 
 # A trial ends with an error after this many turns in a row where the model
@@ -278,6 +294,10 @@ class TrialResult:
     ``turns`` counts the turns played in this trial."""
     milestones_before: list[str] = field(default_factory=list)
     """Milestones already reached in the checkpoint a resumed trial started from."""
+    story_entries: int = 0
+    """Story entries written (``story`` switch in the config's ``[story]`` section). Not part of the turns' numbers."""
+    story_failures: int = 0
+    """Story calls that failed; the turns they covered went into the next entry."""
 
 
 @dataclass(frozen=True)
@@ -332,6 +352,11 @@ Observer = Callable[[str, dict[str, Any]], None]
 - ``reflection``: turn, trigger, reasoning (None if no valid reply), changes
   (one plain line per change), invalid_reason (None, a reply reason code, or
   ``model_error:<kind>``), latency_s
+- ``story_call``, ``story``, ``story_failed``: only with ``[story] enabled``. Between turns, when a stretch of
+  play is closed: ``story_call`` (turn, first_turn, last_turn) just before the model is asked, then ``story``
+  (turn, first_turn, last_turn, places, text, written_at, latency_s, entries: how many so far) or
+  ``story_failed`` (turn, first_turn, last_turn, reason). The story is for people reading the run: the model
+  that plays never sees it, and a story call never changes a turn.
 - ``turn_start``: turn, mode, location, facts_text, dialog_text, map_text, explored_text
   (``Observation.explored_text``: what has been seen of the current place, whatever the
   ``exploration_map`` switch says), stuck_level, nudge (the level 1 nudge and the area
@@ -499,6 +524,9 @@ class _Trial:
         self._loaded_this_turn = False
         self._icon_keys: set[str] = set()  # keys whose icon has been asked for in this trial
 
+        # the story of the trial ([story]; see harness.core.story)
+        self.story: StoryKeeper | None = StoryKeeper(config.story, trial.path) if config.story.enabled else None
+
         # resuming and checkpoints
         self.resume: ResumeFrom | None = None
         self.rolling_checkpoint = True
@@ -563,6 +591,9 @@ class _Trial:
             self.last_reflection_turn = self.resume.turn
             if self.resume.keep_memory:
                 self._inherit_stuck(self.resume.checkpoint)
+                if self.story is not None:
+                    cp = self.resume.checkpoint
+                    self.story.load_carried(cp.with_name(cp.name + STORY_SUFFIX), up_to_turn=self.resume.turn)
         self.result.first_turn = first
         self._note_milestones(first - 1)
         self.notify(
@@ -590,6 +621,7 @@ class _Trial:
             self.result.turns = turn - first + 1
             if self.result.end_reason in ("passed", "error"):
                 return
+            self._story_step()
             if turn % self.config.run.checkpoint_interval == 0:
                 self._checkpoint(self.trial.checkpoint_path(turn=turn), turn, "interval")
         self.result.end_reason = "budget"
@@ -610,7 +642,9 @@ class _Trial:
             pending.record.extra.setdefault(
                 "reflection", {"trigger": pending.trigger, "skipped": "the trial ended before it could run"}
             )
-            self.trial.log_turn(pending.record, pending.screenshot)
+            self._log(pending.record, pending.screenshot)
+        if self.story is not None and self.result.end_reason in ("passed", "budget"):
+            self._story_step(final=True)
         self.result.passed = self.result.end_reason == "passed"
         self.result.stuck = self.detector.summary()
         self.trial.finalize(self.result.end_reason, error=self.result.error, turns_played=self.result.turns)
@@ -770,7 +804,7 @@ class _Trial:
                 untried=area_untried,
             )
         if self.pending is None or self.pending.record is not record:
-            self.trial.log_turn(record, observation.screenshot)
+            self._log(record, observation.screenshot)
         end_team, end_opposing = observation.team, observation.opposing
         team_now = getattr(self.adapter, "team_now", None)
         if team_now is not None:
@@ -1022,7 +1056,7 @@ class _Trial:
         else:
             self._reflect(pending, observation)
         self.pending = None
-        self.trial.log_turn(pending.record, pending.screenshot)
+        self._log(pending.record, pending.screenshot)
 
     def _reflect(self, pending: _Pending, observation) -> None:
         assert self.knowledge is not None
@@ -1132,6 +1166,64 @@ class _Trial:
             latency_s=info["latency_s"],
         )
 
+    # ----------------------------------------------------------------- story
+
+    def _log(self, record: TurnRecord, frame: Any = None) -> None:
+        """Write a turn record to the trial log and show it to the story (if there is one)."""
+        self.trial.log_turn(record, frame)
+        if self.story is not None:
+            self.story.add_record(record)
+
+    def _story_step(self, *, final: bool = False) -> None:
+        """Between turns: write the entries for the stretches that have closed (and, at the end of a
+        trial, for the turns still open). A person's Ctrl-C skips the calls; the open turns are kept in
+        the checkpoint's sidecar. Reads and writes no game state."""
+        story = self.story
+        if story is None:
+            return
+        while final or not self.should_stop():
+            stretch = story.next_due()
+            if stretch is None:
+                if not final:
+                    return
+                final = False  # the open stretch is the last one
+                stretch = story.take_final()
+                if stretch is None:
+                    return
+            try:
+                self._story_write(stretch)
+            except Exception as exc:  # the story is a nicety: it never ends a trial
+                print(f"[harness] the story could not be written: {type(exc).__name__}: {exc}", file=sys.stderr)
+                return
+
+    def _story_write(self, stretch: Stretch) -> None:
+        assert self.story is not None
+        first, last = stretch.first_turn, stretch.last_turn
+        self.notify("story_call", turn=last, first_turn=first, last_turn=last)
+        saved = getattr(self.model, "on_delta", None)
+        if saved is not None:
+            self.model.on_delta = None  # the story is not the model's thought for this turn: keep it out of the stream
+        try:
+            outcome = write_entry(
+                self.model, self.config.story, stretch, self.story.entries,
+                seed_for=lambda attempt: call_seed(self.seed, last, STORY_SEED_OFFSET + attempt),
+            )
+        finally:
+            if saved is not None:
+                self.model.on_delta = saved
+        if outcome.entry is None:
+            self.result.story_failures += 1
+            self.story.add_failure(stretch, outcome.failure or "no reply", outcome.info)
+            self.notify("story_failed", turn=last, first_turn=first, last_turn=last, reason=outcome.failure)
+            return
+        self.result.story_entries += 1
+        self.story.add_entry(outcome.entry)
+        self.notify(
+            "story", turn=last, first_turn=first, last_turn=last, places=list(outcome.entry.places),
+            text=outcome.entry.text, written_at=outcome.entry.written_at, latency_s=outcome.info.get("latency_s"),
+            entries=len(self.story.entries),
+        )
+
     # ----------------------------------------------- milestones, checkpoints
 
     def _note_milestones(self, turn: int) -> list[str]:
@@ -1175,6 +1267,8 @@ class _Trial:
             self.knowledge.save(path.with_name(path.name + KNOWLEDGE_SUFFIX))
         if self.notes.path is not None and self.notes.path.is_file():
             shutil.copyfile(self.notes.path, path.with_name(path.name + NOTES_SUFFIX))
+        if self.story is not None:
+            self.story.save_state(path.with_name(path.name + STORY_SUFFIX))
 
     def _save_info(self) -> dict[str, Any]:
         """What the adapter says about the game now, for a save's listing (``save_info``, optional).
@@ -1316,7 +1410,7 @@ class _Trial:
                                 else "the operator took the controls before it could run"),
                 }
                 pending, self.pending = self.pending, None
-                self.trial.log_turn(pending.record, pending.screenshot)
+                self._log(pending.record, pending.screenshot)
             self._burst = _Burst(turn, observation, self.frames, now_iso())
         result = self.adapter.act([Press(button)], auto_advance_text=False)
         self.frames += result.frames
@@ -1382,7 +1476,7 @@ class _Trial:
         record.extra["opposing"] = _members(obs.opposing)
         self._icons_for(obs.team, obs.opposing)
         record.milestones_new = self._note_milestones(turn)
-        self.trial.log_turn(record, obs.screenshot)
+        self._log(record, obs.screenshot)
 
         self.trial.log_intervention(turn, "manual", buttons)
         self.detector.intervene("manual")
