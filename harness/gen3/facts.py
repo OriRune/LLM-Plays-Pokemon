@@ -24,7 +24,12 @@ only things that are true in plain words. Layout::
     Has a Pokémon: yes
 
 The two battle lines are the only conditional ones, and only while the mode reader says a
-battle is running and the battle structures describe that battle (see ``_battle_for``).
+battle is running; they say "not available yet" until the battle structures describe that
+battle (see ``_battle_for``). The party is always listed in its own order. While the battle's party menu is
+open the game keeps ``gPlayerParty`` in the menu's order (the one in battle first); the list
+undoes that (``party.read_party_in_order``) and one more line under it gives the menu's order
+when it differs: ``The Pokémon menu on screen lists them in another order: Weedle (in battle),
+Charmeleon, Caterpie, Pikachu.``
 
 Things the reader output taught this module (AGENTS.md, "Findings so far"):
 
@@ -56,8 +61,8 @@ from harness.gen3.milestones import MILESTONES, current_milestones
 from harness.gen3.mode import BATTLE, OVERWORLD, ModeState, read_mode
 from harness.gen3.profiles import profile_for
 from harness.gen3.party import (BattleState, PartyMon, STATE_BAD_CHECKSUM, STATE_OK, POKEMON_SIZE,
-                                PARTY_SIZE, battler_line, opponent_line, party_line, read_battlers,
-                                read_party)
+                                PARTY_SIZE, battler_line, opponent_line, party_line,
+                                read_battlers, read_party_in_order, switch_chosen)
 from harness.gen3.reader import Reader, Snapshot
 from harness.gen3.tilemap import read_tilemap, render_compact
 
@@ -75,6 +80,7 @@ _MODE_WORDS = {
     "save_dialog": "the save screen is open",
     "party_menu": "the Pokémon menu is open",
     "party_submenu": "a Pokémon submenu is open",
+    "party_reorder": "the Pokémon menu is open, choosing where to move a Pokémon",
     "bag": "the bag is open",
     "bag_submenu": "a bag submenu is open",
     "option_menu": "the options menu is open",
@@ -109,6 +115,10 @@ def mode_words(mode: ModeState) -> str:
     a menu's "It won't have any effect.", says it is in a battle)."""
     if mode.mode == BATTLE and mode.detail == "dialog":
         return "in a battle, a message is on screen"
+    if mode.mode == BATTLE and mode.detail in ("party_submenu", "summary"):
+        return "in a battle, " + _MODE_WORDS[mode.detail]
+    if mode.detail == "party_reorder" and mode.debug.get("moving"):
+        return f"the Pokémon menu is open, choosing where to move {mode.debug['moving']}"
     return _MODE_WORDS.get(mode.detail, "a screen is open that the harness cannot describe")
 
 
@@ -139,6 +149,12 @@ class Facts:
     """Battle structures, only when a battle is running and they check out; else None."""
     data: dict[str, Any] = field(repr=False, default_factory=dict)
     """The same information as JSON-serialisable data, for the turn log."""
+    menu_order: tuple[int, ...] | None = field(repr=False, default=None)
+    """While the battle's party menu (or a summary opened from it) is up: the party slot shown
+    at each place of the menu (``party.battle_menu_order``). ``party`` is in party order always."""
+    switch_chosen: bool = field(repr=False, default=False)
+    """While ``battle`` is set: the player chose POKéMON in the action menu this turn, so a switch
+    made now uses the turn (``party.switch_chosen``). False otherwise."""
 
 
 # --------------------------------------------------------------------------------------
@@ -150,7 +166,8 @@ def read_facts(bridge, profile) -> Facts:
     """Read the game now and assemble the facts. Read-only: never steps the emulator."""
     mode = read_mode(bridge, profile)
     snap = Reader(bridge, profile).snapshot()
-    party = tuple(read_party(bridge, profile))
+    party_list, menu_order = read_party_in_order(bridge, profile)
+    party = tuple(party_list)
     battle = _battle_for(bridge, profile, mode, party)
 
     here = f"{snap.map_group}.{snap.map_num}"
@@ -160,15 +177,16 @@ def read_facts(bridge, profile) -> Facts:
     retry = bool(unreadable) or lag
     milestones_now = frozenset() if lag else current_milestones(snap, profile)
 
-    text = _facts_text(snap, mode, location, party, battle)
+    text = _facts_text(snap, mode, location, party, battle, menu_order)
     # On a lag frame the main loop is mid-iteration and the save blocks may be half-copied (seen:
     # one frame at battle start where the flag count, bag and var hashes all flickered), so no
     # token is trusted. The caller settles on non-lag frames, so this does not hide real progress.
     progress = frozenset() if lag else _progress_tokens(snap, here, party, milestones_now)
-    data = _facts_data(snap, mode, location, party, battle, milestones_now, retry, progress)
+    data = _facts_data(snap, mode, location, party, battle, milestones_now, retry, progress, menu_order)
     return Facts(text=text, dialog_text=mode.text, mode=mode.mode, location=location, progress=progress,
                  mode_state=mode, milestones_now=milestones_now, retry_advised=retry,
-                 snapshot=snap, party=party, battle=battle, data=data)
+                 snapshot=snap, party=party, battle=battle, data=data, menu_order=menu_order,
+                 switch_chosen=battle is not None and switch_chosen(bridge, profile, battle.player))
 
 
 def _place(map_name: str) -> str:
@@ -182,9 +200,14 @@ def _battle_for(bridge, profile, mode: ModeState, party: tuple[PartyMon, ...]) -
     ``gBattleMons`` keeps the last battle's values until the next battle's setup rewrites them,
     and that setup runs a few frames into the battle. So in battle mode (never in the
     ``battle_transition`` detail, which covers starting and ending) every battler must match
-    the Pokémon it came from, by personality: the player's from ``gPlayerParty`` and the
+    the Pokémon it came from, by personality: the player's from the party (in party order: see
+    ``party.read_party_in_order``; ``gBattlerPartyIndexes`` holds party slots) and the
     opponent's from ``gEnemyParty``, which is filled before the battle screen appears. A stale
-    battler would only pass if it were the same individual, whose data is then the same."""
+    battler would only pass if it were the same individual, whose data is then the same.
+
+    Until WP2.15 the party was read as ``gPlayerParty`` lies in RAM, and while the battle's party
+    menu is open the game keeps it in the menu's order, so the player's battler did not match
+    and both battle lines said "not available yet" exactly while the player chose a switch."""
     if mode.mode != BATTLE or mode.detail == "battle_transition":
         return None
     state = read_battlers(bridge, profile)
@@ -211,7 +234,7 @@ def _battle_for(bridge, profile, mode: ModeState, party: tuple[PartyMon, ...]) -
 
 
 def _facts_text(snap: Snapshot, mode: ModeState, location: str, party: tuple[PartyMon, ...],
-                battle: BattleState | None) -> str:
+                battle: BattleState | None, menu_order: tuple[int, ...] | None = None) -> str:
     lines = [f"Location: {location}"]
     if mode.detail == "walking" and not mode.idle:
         lines.append(f"Position: x={snap.x}, y={snap.y}, facing {snap.facing} "
@@ -221,21 +244,24 @@ def _facts_text(snap: Snapshot, mode: ModeState, location: str, party: tuple[Par
     lines.append(f"Mode: {mode_words(mode)}")
 
     if mode.mode == BATTLE:
-        if battle is None:
+        foes = [b for b in battle.opponents if not b.absent] if battle is not None else []
+        ours = [b for b in battle.player if not b.absent] if battle is not None else []
+        kind = "trainer" if battle is not None and battle.is_trainer else "wild"
+        for b in foes:
+            lines.append(opponent_line(b).replace("Opponent:", f"Opponent ({kind}):", 1))
+        if not foes:
             lines.append("Opponent: not available yet")
+        for b in ours:
+            lines.append("Your active Pokémon: " + _active_text(b, party))
+        if not ours:
             lines.append("Your active Pokémon: not available yet")
-        else:
-            kind = "trainer" if battle.is_trainer else "wild"
-            for b in battle.opponents:
-                if not b.absent:
-                    lines.append(opponent_line(b).replace("Opponent:", f"Opponent ({kind}):", 1))
-            for b in battle.player:
-                if not b.absent:
-                    lines.append("Your active Pokémon: " + _active_text(b, party))
 
     if party:
         lines.append("Party:")
         lines.extend(f"{m.slot + 1}. {_party_text(m)}" for m in party)
+        order_line = _menu_order_text(party, menu_order, battle)
+        if order_line:
+            lines.append(order_line)
     else:
         lines.append("Party: none")
 
@@ -258,6 +284,24 @@ def _active_text(b, party: tuple[PartyMon, ...]) -> str:
             name = base.split(" Lv ")[0]
             return f"{name} (party member {b.party_slot + 1}, below){line[len(base):]}"
     return line
+
+
+def _menu_order_text(party: tuple[PartyMon, ...], menu_order: tuple[int, ...] | None,
+                     battle: BattleState | None) -> str | None:
+    """One line when the battle's party menu lists the party in another order than the list
+    above (the one in battle first: see ``party.battle_menu_order``), else None."""
+    if menu_order is None or list(menu_order) == list(range(len(menu_order))):
+        return None
+    out = set() if battle is None else {b.party_slot for b in battle.player if not b.absent}
+    by_slot = {m.slot: m for m in party}
+    names = []
+    for slot in menu_order:
+        mon = by_slot.get(slot)
+        if mon is None:
+            return None
+        name = _party_text(mon).split(" Lv ")[0]
+        names.append(f"{name} (in battle)" if slot in out else name)
+    return "The Pokémon menu on screen lists them in another order: " + ", ".join(names) + "."
 
 
 def _party_text(mon: PartyMon) -> str:
@@ -338,7 +382,8 @@ def _progress_tokens(snap: Snapshot, here: str, party: tuple[PartyMon, ...],
 # --------------------------------------------------------------------------------------
 
 
-def _facts_data(snap, mode, location, party, battle, milestones_now, retry, progress) -> dict[str, Any]:
+def _facts_data(snap, mode, location, party, battle, milestones_now, retry, progress,
+                menu_order=None) -> dict[str, Any]:
     return {
         "mode": mode.mode,
         "mode_detail": mode.detail,
@@ -355,6 +400,7 @@ def _facts_data(snap, mode, location, party, battle, milestones_now, retry, prog
         "badges": snap.badge_count,
         "party": [m.to_json() for m in party],
         "battle": battle.to_json() if battle is not None else None,
+        "menu_order": list(menu_order) if menu_order is not None else None,
         "milestones_now": [m for m in MILESTONES if m in milestones_now],
         "retry_advised": retry,
         "progress": sorted(progress),

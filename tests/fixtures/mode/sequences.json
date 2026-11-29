@@ -1879,12 +1879,12 @@
    [
     "battle_party_menu",
     "menu",
-    "> CHARMANDER Lv8 HP 0/26    PIDGEY Lv2 HP 1/14\n                            CANCEL"
+    "> CHARMANDER Lv8 HP 0/26    PIDGEY Lv2 HP 1/14\n                            CANCEL\nUP and DOWN go through the list in order and wrap around: the one on the left, the right column from the top, then CANCEL."
    ],
    [
     "battle_party_menu",
     "menu",
-    "  CHARMANDER Lv8 HP 0/26  > PIDGEY Lv2 HP 1/14\n                            CANCEL"
+    "  CHARMANDER Lv8 HP 0/26  > PIDGEY Lv2 HP 1/14\n                            CANCEL\nUP and DOWN go through the list in order and wrap around: the one on the left, the right column from the top, then CANCEL."
    ],
    [
     "party_submenu",

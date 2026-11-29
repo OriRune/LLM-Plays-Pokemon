@@ -302,4 +302,7 @@ SYMBOLS = {
     "Task_RunTrainerSeeFuncList":                                 (0x08081EDC, 0x58),  # l
     "Task_RevealTrainer_RunTrainerSeeFuncList":                   (0x0808243C, 0xAE),  # l
     "Task_EvolutionScene":                                        (0x080CE8DC, 0xC60),  # l
+    "gBattlePartyCurrentOrder":                                   (0x0203B0DC, 0x3),  # g
+    "gChosenActionByBattler":                                     (0x02023D7C, 0x4),  # g
+    "gText_MoveToWhere":                                          (0x084171F1, 0xF),  # g
 }
