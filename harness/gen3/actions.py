@@ -168,6 +168,54 @@ along the way the battle ended: you won, and you can move again." (endings: "you
 again", "now a question is waiting", "now <the menu> is open", "the text is still going",
 ...). Money, bag, party and level changes cover the whole act, auto presses included.
 
+Walking (WP7.6, the ``pathfinder`` switch)
+=========================================
+
+A ``WalkTo`` item among the presses (the core passes one only with the switch on) counts as
+one press toward the limit. ``_walk`` runs it:
+
+- The player must be free: the settled reading is the overworld. Otherwise nothing is pressed
+  and the walk fails (``not_free``).
+- ``pathfind.read_terrain`` reads the whole current map, ``pathfind.plan`` finds the way (see
+  that module for what the target means and what is avoided). A target outside the map fails
+  (``off_map``), one with no way to it fails (``no_way``).
+- The way is pressed one direction at a time, each press held and settled like a model press
+  and judged by the same stop policy, so a battle, a dialog, a scene or a map change ends the
+  walk and the sequence (that stop event). Before each press the people are read again; if
+  someone now stands in the next tile, or a press did not end where planned (a bump into
+  someone who moved, a level other than planned), the way is planned again from there, at
+  most ``pathfind.MAX_REPLANS`` times; after that the walk ends ``blocked``. A walk ends
+  after ``pathfind.MAX_WALK_STEPS`` steps (``cap``).
+- ``beside`` and ``across`` walks end with one press toward the target when the player does
+  not face it already: a turn (the game counts it as a bump). If the target tile has become
+  free by then, the way is planned again and the walk steps onto it. A sign that opens when
+  faced ends the walk with its dialog (``mode_changed``).
+- A ``warp`` walk ends with the press into the door, stairs or mat: the map changes.
+
+The walk's presses are records (``PressRecord.walk``) like any other: they feed the milestone
+tracker, the exploration memory, the money/bag/party changes of the feedback and the settle
+details. The model is never told the way: ``executed`` lists the walk once, as the
+``WalkTo``, never its presses, and the feedback has one phrase per walk.
+
+When the sequence goes on: a walk that arrived lets the next item run. A walk that failed or
+was cut ends the sequence with its stop event (``walk_failed`` for ``not_free``, ``off_map``,
+``no_way``, ``cap`` and a turn that stepped off (``moved_off``); ``blocked``; or the event that
+stopped it), and as with presses there is no stop event when nothing was left to run. A walk
+counts as a move for the blocked rule: after a blocked direction press, a walk that follows is
+dropped like a direction, while an A between the two still runs and the walk after it too.
+
+The phrases (``_walk_phrase``), each starting the feedback line when the walk comes first:
+"Walked 14 steps to (36,20)." / "Walked 9 steps to (33,11), next to (34,11), facing right." /
+"You are at (4,3), across the counter from (2,3), facing left." / "You are already at (6,8)." /
+"Walked 17 steps to (16,13), then entered <place>." (a warp) / "Walked 6 of 14 steps toward
+(36,20), then a battle started (wild Pidgey Lv 2)." / "Walked 3 of 9 steps toward (3,4), then
+blocked at (5,6)." / "No way to (36,5) was found from here." / "(60,3) is not in this place." /
+"Could not walk to (5,8) because text is on the screen." (or a battle is on, a question is
+waiting for an answer, a menu is open, the game is busy) / "Walked 64 of 80 steps toward
+(30,2); one walk goes at most 64 steps." ``details['walks']`` holds, per walk, the target,
+start, kind, how it ended, the stop event, steps made and planned, replans, every plan as
+direction letters, where it ended and facing which way: for the log only.
+
 Feedback line
 =============
 
@@ -186,8 +234,9 @@ from typing import Any, Sequence
 
 from PIL import Image
 
-from harness.core.interfaces import MAX_PRESSES_PER_TURN, ActResult, Button, Press
+from harness.core.interfaces import MAX_PRESSES_PER_TURN, ActResult, Button, Press, WalkTo
 from harness.gen3 import mode as gmode
+from harness.gen3 import pathfind
 from harness.gen3.facts import Facts, fingerprint, read_facts
 from harness.gen3.mode import ADVANCE_TEXT, BATTLE, OVERWORLD, ModeState, read_mode
 
@@ -208,6 +257,7 @@ MAP_CHANGED = "map_changed"
 MODE_CHANGED = "mode_changed"
 BLOCKED = "blocked"
 DIALOG_CHANGED = "dialog_changed"
+WALK_FAILED = "walk_failed"     # a walk_to that could not start or was cut by its cap (see "Walking")
 
 DIRECTIONS = {Button.UP: (0, -1), Button.DOWN: (0, 1), Button.LEFT: (-1, 0), Button.RIGHT: (1, 0)}
 _DIR_WORD = {Button.UP: "up", Button.DOWN: "down", Button.LEFT: "left", Button.RIGHT: "right"}
@@ -490,6 +540,47 @@ class PressRecord:
     stop: str | None
     row: int
     auto: bool = False           # pressed by auto-advance, not by the model
+    walk: int | None = None      # pressed by the walk with this number in the act (see "Walking")
+
+
+@dataclass
+class WalkRun:
+    """One ``walk_to`` of an act: what was planned and how it ended (see "Walking")."""
+
+    number: int                  # walks before it in this act
+    run: int                     # index of the requested item
+    target: tuple[int, int]
+    start: tuple[int, int] | None = None
+    kind: str | None = None      # the route's kind: arrive, beside, across, warp
+    ended: str = ""              # see WALK_ENDINGS
+    event: str | None = None     # the stop event that ended it, if any
+    steps: int = 0               # presses that took the player on (a ledge jump is one)
+    planned: int = 0             # steps + what was left of the plan when it ended
+    replans: int = 0
+    stand: tuple[int, int] | None = None
+    face: str | None = None
+    end: tuple[int, int] | None = None   # where the player stood when it ended
+    facing: str | None = None            # and facing which way
+    reason: str | None = None            # why the player was not free to walk
+    paths: list[str] = field(default_factory=list)   # each plan, as direction letters
+    unreadable: int = 0
+    records: list[PressRecord] = field(default_factory=list)
+
+    def to_json(self) -> dict[str, Any]:
+        return {
+            "target": list(self.target), "start": None if self.start is None else list(self.start),
+            "kind": self.kind, "ended": self.ended, "event": self.event, "steps": self.steps,
+            "planned": self.planned, "replans": self.replans, "paths": list(self.paths),
+            "stand": None if self.stand is None else list(self.stand), "face": self.face,
+            "end": None if self.end is None else list(self.end), "facing": self.facing,
+            "presses": len(self.records),
+        }
+
+
+#: How a walk can end (``WalkRun.ended``).
+WALK_ENDINGS = ("arrived", "stopped", "blocked", "no_way", "off_map", "not_free", "cap", "moved_off")
+
+_BUTTON_OF = {"up": Button.UP, "down": Button.DOWN, "left": Button.LEFT, "right": Button.RIGHT}
 
 
 def auto_stop(ms: ModeState, how: str, cleared: bool) -> str | None:
@@ -596,13 +687,16 @@ class Executor:
 
     # -- a whole act ---------------------------------------------------------------
 
-    def run(self, presses: Sequence[Press], *, auto_advance_text: bool = False
+    def run(self, presses: Sequence[Press | WalkTo], *, auto_advance_text: bool = False
             ) -> tuple[ActResult, dict[str, Any], list[PressRecord]]:
-        """Run the model's presses, then (with ``auto_advance_text``) page through plain
-        text. Returns the result, its details and every press record, auto presses last
-        (marked ``auto``), so that the caller can see every settled reading."""
-        buttons: list[tuple[Button, int]] = []
+        """Run the model's presses and walks, then (with ``auto_advance_text``) page through
+        plain text. Returns the result, its details and every press record, auto presses
+        last (marked ``auto``), so that the caller can see every settled reading."""
+        buttons: list[tuple[Button | WalkTo, int]] = []
         for i, p in enumerate(presses):
+            if isinstance(p, WalkTo):
+                buttons.append((p, i))      # one press toward the limit
+                continue
             if p.count < 1:
                 raise ValueError(f"press count must be at least 1, got {p.count}")
             buttons.extend((Button(p.button), i) for _ in range(p.count))
@@ -618,12 +712,26 @@ class Executor:
         log = TextLog(before.mode_state, limit=AUTO_MAX_SEEN_TEXTS if auto_advance_text else MAX_SEEN_TEXTS,
                       menu_messages=auto_advance_text)
         records: list[PressRecord] = []
+        timeline: list[PressRecord | WalkRun] = []   # the model's presses and walks, in order
+        ran: list[Button | WalkTo] = []              # ActResult.executed
+        walks: list[WalkRun] = []
         stop: str | None = None
         skipped: list[int] = []     # repeats of a blocked move that were dropped to reach an A, B, START or SELECT
         index = -1
         while index + 1 < len(buttons):
             index += 1
             button, run = buttons[index]
+            if isinstance(button, WalkTo):
+                walk = WalkRun(len(walks), run, (button.x, button.y))
+                walks.append(walk)
+                timeline.append(walk)
+                ran.append(button)
+                before, cleared, event = self._walk(walk, index, before, cleared, log, settles, records)
+                unreadable += walk.unreadable
+                if event is not None and index < len(buttons) - 1:
+                    stop = event        # a walk that did not get there ends the sequence
+                    break
+                continue
             boxes = log.boxes
             structure_before = self._sig.structure()
             state_before = self._sig.read(before.mode_state)
@@ -638,13 +746,17 @@ class Executor:
             look = _look(state_before, self._sig.read(after.mode_state), picture_before, self.bridge.frame())
             event, row = decide(View.of(before), View.of(after), button, printed=printed, changed=changed)
             records.append(PressRecord(index, button, run, before, after, st, printed, changed, look, event, row))
+            timeline.append(records[-1])
+            ran.append(button)
             before = after
             if event is not None and index < len(buttons) - 1:
                 if event == BLOCKED:
                     # Walking into something and then pressing A is how a player talks to a person or
                     # checks a thing, so a block ends the walking, not a press that is not a move.
+                    # A walk is a move: it does not go on after a block.
                     rest = next((j for j in range(index + 1, len(buttons)) if buttons[j][1] != run), None)
-                    if rest is not None and buttons[rest][0] not in DIRECTIONS:
+                    if rest is not None and not isinstance(buttons[rest][0], WalkTo) \
+                            and buttons[rest][0] not in DIRECTIONS:
                         skipped.extend(range(index + 1, rest))
                         index = rest - 1
                         continue
@@ -671,6 +783,7 @@ class Executor:
                             "why": r.settle.mode.debug.get("why"), "auto": r.index}
                            for r in auto_records if r.settle.how == "cap"],
             "quiet": [r.index for r in records if r.settle.how == "quiet"],
+            **({"walks": [w.to_json() for w in walks]} if walks else {}),
             "rows": [r.row for r in records],
             "events": [r.stop for r in records],
             "skipped_after_block": skipped,
@@ -679,9 +792,10 @@ class Executor:
         }
         if auto is not None:
             details["auto_advance"] = auto
-        feedback = describe(records, buttons, presses, start_facts, before, first, auto_records, auto)
+        feedback = describe(records, buttons, presses, start_facts, before, first, auto_records, auto,
+                            timeline=timeline)
         result = ActResult(
-            executed=tuple(r.button for r in records),
+            executed=tuple(ran),
             requested=len(buttons),
             stop_event=stop,
             feedback=feedback,
@@ -730,6 +844,155 @@ class Executor:
             "unresolved": unresolved,
         }
         return before, auto, records, cleared
+
+    # -- walking (the pathfinder) ----------------------------------------------------
+
+    def walk_press(self, button: Button, log: TextLog) -> None:
+        """One press of a walk. A separate method so that a test can check each step."""
+        self.press(button, log)
+
+    def _walk_step(self, walk: WalkRun, index: int, button: Button, before: Facts, log: TextLog,
+                   settles: list[Settle], records: list[PressRecord]) -> tuple[Facts, bool, str | None]:
+        """Press one direction of a walk, settle and judge it as any press. Returns the new
+        facts, whether they were readable and the stop policy's event."""
+        boxes = log.boxes
+        self.walk_press(button, log)
+        st = self.settle(log)
+        settles.append(st)
+        after, cleared = self.facts()
+        walk.unreadable += 0 if cleared else 1
+        printed = log.boxes > boxes
+        event, row = decide(View.of(before), View.of(after), button, printed=printed, changed=False)
+        record = PressRecord(index, button, walk.run, before, after, st, printed, False, "changed",
+                             event, row, walk=walk.number)
+        records.append(record)
+        walk.records.append(record)
+        s = after.snapshot
+        walk.end, walk.facing = (s.x, s.y), s.facing
+        return after, cleared, event
+
+    @staticmethod
+    def _take(walk: WalkRun, route: "pathfind.Route") -> None:
+        walk.kind, walk.stand, walk.face = route.kind, route.stand, route.face
+        walk.paths.append("".join(step.direction[0].upper() for step in route.steps))
+        walk.planned = walk.steps + len(route.steps)
+
+    def _walk(self, walk: WalkRun, index: int, before: Facts, cleared: bool, log: TextLog,
+              settles: list[Settle], records: list[PressRecord]) -> tuple[Facts, bool, str | None]:
+        """Walk to ``walk.target`` (see "Walking" in the module docstring). Returns the last
+        facts, whether they were readable, and the event that ends the sequence (None when
+        the walk got there and the next item may run)."""
+        s = before.snapshot
+        walk.start = walk.end = (s.x, s.y)
+        walk.facing = s.facing
+        target = walk.target
+        if not cleared or before.mode_state.mode != OVERWORLD:
+            walk.ended, walk.reason = "not_free", _busy_reason(before.mode_state, cleared)
+            return before, cleared, WALK_FAILED
+        terrain = pathfind.read_terrain(self.bridge, self.profile)
+        if pathfind.target_kind(terrain, target, terrain.player_elevation) == "off_map":
+            walk.ended = "off_map"
+            return before, cleared, WALK_FAILED
+        route = pathfind.plan(terrain, (s.x, s.y), terrain.player_elevation, target)
+        if route is None:
+            walk.ended = "no_way"
+            return before, cleared, WALK_FAILED
+        self._take(walk, route)
+        queue = list(route.steps)
+
+        def replan() -> bool:
+            """Plan again from here with the people where they stand now. False: give up."""
+            nonlocal route, queue
+            walk.replans += 1
+            if walk.replans > pathfind.MAX_REPLANS:
+                walk.ended, walk.event = "blocked", BLOCKED
+                return False
+            terrain.bodies, elevation = pathfind.read_bodies(self.bridge, self.profile)
+            here = (before.snapshot.x, before.snapshot.y)
+            again = pathfind.plan(terrain, here, elevation, target)
+            if again is None:
+                walk.ended = "no_way"
+                return False
+            route, queue = again, list(again.steps)
+            self._take(walk, again)
+            return True
+
+        while True:
+            if not queue:
+                if route.face is None:
+                    break
+                # About to turn toward the target: if whoever stood there has walked off, the
+                # tile is now one to stand on, and the turn would step onto it. Plan again.
+                terrain.bodies, elevation = pathfind.read_bodies(self.bridge, self.profile)
+                if pathfind.target_kind(terrain, target, elevation) == "beside":
+                    break
+                if not replan():
+                    return before, cleared, (BLOCKED if walk.ended == "blocked" else WALK_FAILED)
+                continue
+            if walk.steps >= pathfind.MAX_WALK_STEPS:
+                walk.ended = "cap"
+                walk.planned = walk.steps + len(queue)
+                return before, cleared, WALK_FAILED
+            step = queue[0]
+            terrain.bodies, elevation = pathfind.read_bodies(self.bridge, self.profile)
+            if step.kind != "warp" or step.to != (before.snapshot.x, before.snapshot.y):
+                if terrain.blocked_by_body(*step.to, elevation):     # someone walked into the way
+                    if not replan():
+                        return before, cleared, (BLOCKED if walk.ended == "blocked" else WALK_FAILED)
+                    continue
+            here = (before.snapshot.x, before.snapshot.y)
+            before, cleared, event = self._walk_step(walk, index, _BUTTON_OF[step.direction], before, log,
+                                                     settles, records)
+            pos = walk.end
+            moved = pos != here or event == MAP_CHANGED
+            if moved:
+                walk.steps += 1
+            if pos == step.to and moved or step.kind == "warp" and event == MAP_CHANGED:
+                queue.pop(0)
+            walk.planned = walk.steps + len(queue)
+            if event in (MAP_CHANGED, MODE_CHANGED, DIALOG_CHANGED):
+                arrived = not queue and (route.kind in ("arrive", "warp")) and (route.kind == "warp") == (event == MAP_CHANGED)
+                walk.ended, walk.event = ("arrived" if arrived else "stopped"), event
+                return before, cleared, event
+            if moved and pos == step.to:
+                if step.kind != "warp" and queue:
+                    _, elevation = pathfind.read_bodies(self.bridge, self.profile)
+                    if elevation != step.elevation and not replan():     # the level is not what was planned
+                        return before, cleared, (BLOCKED if walk.ended == "blocked" else WALK_FAILED)
+                continue
+            if not replan():         # blocked by someone who moved, or ended somewhere else
+                return before, cleared, (BLOCKED if walk.ended == "blocked" else WALK_FAILED)
+
+        if route.face is not None and before.snapshot.facing != route.face:
+            here = (before.snapshot.x, before.snapshot.y)
+            before, cleared, event = self._walk_step(walk, index, _BUTTON_OF[route.face], before, log,
+                                                     settles, records)
+            if event in (MAP_CHANGED, MODE_CHANGED, DIALOG_CHANGED):
+                walk.ended = "arrived" if walk.end == here else "stopped"
+                walk.event = event
+                return before, cleared, event
+            if walk.end != here:     # the tile toward the target was free after all, and the player stepped
+                walk.ended = "moved_off"
+                return before, cleared, WALK_FAILED
+        walk.ended = "arrived"
+        walk.planned = walk.steps
+        return before, cleared, None
+
+
+def _busy_reason(ms: ModeState, cleared: bool) -> str:
+    """Why the player cannot walk now, in a few plain words."""
+    if not cleared:
+        return "the game is busy"
+    if ms.mode == BATTLE:
+        return "a battle is on"
+    k = kind(ms)
+    if k == TEXT:
+        return "text is on the screen"
+    if k == QUESTION:
+        return "a question is waiting for an answer"
+    if k == MENU_KIND:
+        return "a menu is open"
+    return "the game is busy"
 
 
 # --- Feedback -----------------------------------------------------------------------------
@@ -1052,13 +1315,60 @@ def _auto_sentence(auto_records: list[PressRecord], auto: dict[str, Any]) -> str
     return f"{text}, and {ending}."
 
 
-def describe(records: list[PressRecord], buttons: list[tuple[Button, int]], presses: Sequence[Press],
-             start: Facts, end: Facts, first_settle: Settle,
-             auto_records: list[PressRecord] | None = None, auto: dict[str, Any] | None = None) -> str:
-    """The feedback line (see the module docstring)."""
+def _walk_phrase(w: WalkRun) -> str:
+    """What one walk did, in the words of "Walking" (module docstring)."""
+    t = f"({w.target[0]},{w.target[1]})"
+    n = w.steps
+    steps = f"{n} step" if n == 1 else f"{n} steps"
+    of = steps if n >= w.planned else f"{n} of {w.planned} steps"
+    end = f"({w.end[0]},{w.end[1]})" if w.end is not None else t
+    then = ""
+    if w.event is not None and w.records:
+        then = ", then " + (_event(w.records[-1]).phrase or "the screen changed")
+    if w.ended == "not_free":
+        return f"could not walk to {t} because {w.reason}"
+    if w.ended == "off_map":
+        return f"{t} is not in this place"
+    if w.ended == "no_way":
+        if n == 0:
+            return f"no way to {t} was found from here"
+        return f"walked {of} toward {t}, then no way on was found from {end}"
+    if w.ended == "arrived":
+        if w.kind in ("beside", "across"):
+            stand = f"({w.stand[0]},{w.stand[1]})"
+            where = f"next to {t}" if w.kind == "beside" else f"across the counter from {t}"
+            facing = "" if then else f", facing {w.facing}"
+            if n == 0:
+                return f"you are at {stand}, {where}{facing}{then}"
+            return f"walked {steps} to {stand}, {where}{facing}{then}"
+        if n == 0:
+            return f"you are already at {t}{then}"
+        return f"walked {steps} to {t}{then}"
+    if w.ended == "stopped":
+        if n == 0:
+            return f"started to walk toward {t}{then}"
+        return f"walked {of} toward {t}{then}"
+    if w.ended == "blocked":
+        if n == 0:
+            return f"could not walk toward {t}: blocked at {end}"
+        return f"walked {of} toward {t}, then blocked at {end}"
+    if w.ended == "cap":
+        return f"walked {of} toward {t}; one walk goes at most {pathfind.MAX_WALK_STEPS} steps"
+    return f"walked {steps} toward {t} and ended at {end}, facing {w.facing}"     # moved_off
+
+
+def describe(records: list[PressRecord], buttons: list[tuple[Button | WalkTo, int]],
+             presses: Sequence[Press | WalkTo], start: Facts, end: Facts, first_settle: Settle,
+             auto_records: list[PressRecord] | None = None, auto: dict[str, Any] | None = None,
+             *, timeline: list[PressRecord | WalkRun] | None = None) -> str:
+    """The feedback line (see the module docstring). ``timeline`` is the model's presses
+    and walks in order (default: ``records``, with no walks); a walk is told as one phrase
+    and its own presses are never listed."""
     auto_records = auto_records or []
     auto_line = _auto_sentence(auto_records, auto) if auto is not None else ""
-    if not records:
+    if timeline is None:
+        timeline = list(records)
+    if not timeline:
         line = "No buttons were pressed."
         if not auto_records:
             return line
@@ -1067,9 +1377,9 @@ def describe(records: list[PressRecord], buttons: list[tuple[Button, int]], pres
         if extras:
             line += " " + " ".join(extras)
         return line
-    segs = _merge([_event(r) for r in records])
-    requested = {i: Press(Button(p.button), p.count) for i, p in enumerate(presses)}
-    executed = [r.button for r in records]
+    segs = _merge([_Seg("walk", _walk_phrase(t)) if isinstance(t, WalkRun) else _event(t) for t in timeline])
+    requested = {i: Press(Button(p.button), p.count) for i, p in enumerate(presses) if not isinstance(p, WalkTo)}
+    executed = [t.button for t in timeline if isinstance(t, PressRecord)]
     if all(s.kind == "nothing" for s in segs):
         line = f"Nothing changed after {_press_list(executed)}."
     else:
@@ -1082,7 +1392,7 @@ def describe(records: list[PressRecord], buttons: list[tuple[Button, int]], pres
         if len(phrases) > FEEDBACK_SEGMENTS:
             phrases = phrases[:2] + ["..."] + phrases[-(FEEDBACK_SEGMENTS - 3):]
         body = ", then ".join(phrases)
-        if segs[0].kind in ("move", "blocked"):
+        if segs[0].kind in ("move", "blocked", "walk"):
             line = body[0].upper() + body[1:] + "."
         else:
             line = f"Pressed {_press_list(executed)}: {body}."
@@ -1091,9 +1401,11 @@ def describe(records: list[PressRecord], buttons: list[tuple[Button, int]], pres
     extras = _changes(records + auto_records, start, end)
     if extras:
         line += " " + " ".join(extras)
-    caps = [r for r in records if r.settle.how == "cap"]
+    caps = [r for r in records if r.settle.how == "cap" and r.walk is None]
     if caps:
         line += f" The game was still busy after {_press_list([r.button for r in caps])}."
+    if any(r.settle.how == "cap" and r.walk is not None for r in records):
+        line += " The game was still busy during the walk."
     return line
 
 

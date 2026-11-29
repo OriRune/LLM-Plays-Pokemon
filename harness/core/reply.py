@@ -54,6 +54,20 @@ off, ``comment`` is ``extra_field`` like any other field the rules do not offer.
     kept whole here, like a knowledge text; the loop cuts it to
     ``prompt.comment_tokens`` and tells the model.
 
+With the pathfinder on (``parse_reply(..., pathfinder=True)``, the
+``pathfinder`` switch) an action may instead be ``{"walk_to": [x, y]}``: walk
+to that tile of the current place (``WalkTo``). With the switch off such an
+item is rejected exactly as before (``missing_field``: it has no ``button``).
+
+13. ``walk_to``: the only field of its item; a list of exactly two integers
+    (booleans, floats and strings are ``bad_type``). Any integers are accepted;
+    whether the tile is in the place is the adapter's to say. It counts as one
+    press toward ``MAX_PRESSES_PER_TURN``.
+
+``action_text`` and ``actions_text`` word actions for the history and logs
+("UP x3", "walk to (36,20)"); ``action_json`` and ``action_from_json`` are the
+turn log's form of an action and of an executed item.
+
 A reflection reply (``parse_reflection``) has ``reasoning`` and optional
 ``goals`` and ``remember`` only, with the same rules, and no ``actions``.
 
@@ -65,9 +79,9 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Iterable
 
-from harness.core.interfaces import MAX_PRESSES_PER_TURN, Button, Press
+from harness.core.interfaces import MAX_PRESSES_PER_TURN, Action, Button, Press, WalkTo
 from harness.core.memory import MAX_GOALS, clean_line
 
 REASON_CODES = (
@@ -143,13 +157,24 @@ _RECALL_SCHEMA: dict[str, Any] = {"type": "array", "maxItems": MAX_RECALL, "item
 
 _COMMENT_SCHEMA: dict[str, Any] = {"type": ["string", "null"]}
 
+_WALK_ITEM_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {"walk_to": {"type": "array", "items": {"type": "integer"}, "minItems": 2, "maxItems": 2}},
+    "required": ["walk_to"],
+    "additionalProperties": False,
+}
 
-def reply_schema(*, knowledge: bool = False, commentary: bool = False) -> dict[str, Any]:
-    """The reply schema for the ``knowledge_base`` and ``commentary`` switches. Both off, it is
-    ``REPLY_SCHEMA`` itself. ``comment`` comes first, as it is written first."""
-    if not knowledge and not commentary:
+
+def reply_schema(*, knowledge: bool = False, commentary: bool = False, pathfinder: bool = False) -> dict[str, Any]:
+    """The reply schema for the ``knowledge_base``, ``commentary`` and ``pathfinder`` switches.
+    All off, it is ``REPLY_SCHEMA`` itself. ``comment`` comes first, as it is written first."""
+    if not knowledge and not commentary and not pathfinder:
         return REPLY_SCHEMA
     properties = dict(REPLY_SCHEMA["properties"])
+    if pathfinder:
+        actions = dict(properties["actions"])
+        actions["items"] = {"anyOf": [actions["items"], _WALK_ITEM_SCHEMA]}
+        properties["actions"] = actions
     if knowledge:
         del properties["note"]
         properties.update(goals=_GOALS_SCHEMA, remember=_REMEMBER_SCHEMA, recall=_RECALL_SCHEMA)
@@ -194,7 +219,8 @@ class MemoryWrite:
 @dataclass(frozen=True)
 class ParsedReply:
     reasoning: str
-    presses: tuple[Press, ...]
+    presses: tuple[Action, ...]
+    """The actions: ``Press`` items, and ``WalkTo`` items under the pathfinder switch."""
     note: str | None
     goals: tuple[str, ...] | None = None
     """The new goal list, or None when the reply did not send one."""
@@ -282,10 +308,21 @@ def _parse_count(raw: Any, index: int) -> int:
     return raw
 
 
-def _parse_action(item: Any, index: int) -> Press:
+def _parse_walk(item: dict[str, Any], index: int) -> WalkTo:
+    where = f"action {index}"
+    _check_keys(item, required=("walk_to",), optional=(), where=where)
+    raw = item["walk_to"]
+    if not isinstance(raw, list) or len(raw) != 2 or any(isinstance(v, bool) or not isinstance(v, int) for v in raw):
+        raise InvalidReply("bad_type", f"{where} walk_to must be a list of two whole numbers [x, y], not {_describe(raw)}")
+    return WalkTo(raw[0], raw[1])
+
+
+def _parse_action(item: Any, index: int, pathfinder: bool = False) -> Action:
     if not isinstance(item, dict):
         raise InvalidReply("bad_type", f"action {index} must be an object, not {_kind(item)}")
     where = f"action {index}"
+    if pathfinder and "walk_to" in item:
+        return _parse_walk(item, index)
     _check_keys(item, required=("button",), optional=("count",), where=where)
     button = _parse_button(item["button"], index)
     count = _parse_count(item.get("count", 1), index)
@@ -398,12 +435,14 @@ def _parse_comment(data: dict[str, Any]) -> tuple[str | None, str | None]:
     return clean_line(raw) or None, None
 
 
-def parse_reply(text: str, truncated: bool = False, *, knowledge: bool = False, commentary: bool = False) -> ParsedReply:
+def parse_reply(text: str, truncated: bool = False, *, knowledge: bool = False, commentary: bool = False,
+                pathfinder: bool = False) -> ParsedReply:
     """Validate a model reply and return its parts, or raise ``InvalidReply``.
 
     ``knowledge`` is the ``knowledge_base`` switch: on, the reply may carry
     ``goals``, ``remember`` and ``recall`` and may not carry ``note``.
-    ``commentary`` is the ``commentary`` switch: on, the reply may carry ``comment``."""
+    ``commentary`` is the ``commentary`` switch: on, the reply may carry ``comment``.
+    ``pathfinder`` is the ``pathfinder`` switch: on, an action may be a ``walk_to``."""
     data = _load_object(text, truncated)
     optional = ("goals", "remember", "recall") if knowledge else ("note",)
     if commentary:
@@ -416,10 +455,10 @@ def parse_reply(text: str, truncated: bool = False, *, knowledge: bool = False, 
     if not isinstance(actions, list):
         raise InvalidReply("bad_type", f"actions must be a list, not {_kind(actions)}")
 
-    presses = tuple(_parse_action(item, index) for index, item in enumerate(actions, start=1))
+    presses = tuple(_parse_action(item, index, pathfinder) for index, item in enumerate(actions, start=1))
     if not presses:
         raise InvalidReply("no_actions", "actions is empty; give at least one press")
-    total = sum(press.count for press in presses)
+    total = sum(press_count(press) for press in presses)
     if total > MAX_PRESSES_PER_TURN:
         raise InvalidReply(
             "too_many_presses",
@@ -481,13 +520,15 @@ def _first_sentence(error: InvalidReply) -> str:
     return f"Your last reply was not valid: {error.message}"
 
 
-def retry_message(error: InvalidReply, *, knowledge: bool = False) -> str:
+def retry_message(error: InvalidReply, *, knowledge: bool = False, pathfinder: bool = False) -> str:
     """Two plain sentences to send back to the model on its single retry.
-    With ``knowledge`` the shape names the knowledge-base fields instead of ``note``."""
+    With ``knowledge`` the shape names the knowledge-base fields instead of ``note``;
+    with ``pathfinder`` it names the ``walk_to`` item too."""
     shape = _SHAPE_KNOWLEDGE if knowledge else _SHAPE
+    walk = ' or {"walk_to": [x, y]} items' if pathfinder else ""
     return (
         f"{_first_sentence(error)}. Reply again with only one JSON object shaped like {shape}, "
-        f"using buttons A, B, UP, DOWN, LEFT, RIGHT, START or SELECT and at most "
+        f"using buttons A, B, UP, DOWN, LEFT, RIGHT, START or SELECT{walk} and at most "
         f"{MAX_PRESSES_PER_TURN} presses in total."
     )
 
@@ -498,3 +539,52 @@ def retry_reflection_message(error: InvalidReply) -> str:
         f"{_first_sentence(error)}. Reply again with only one JSON object shaped like {_SHAPE_REFLECTION}, "
         f"with at most {MAX_GOALS} goals and {MAX_REMEMBER} remember items, and no actions."
     )
+
+
+# --------------------------------------------------------------------------
+# Actions as text and as JSON
+# --------------------------------------------------------------------------
+
+
+def press_count(action: Action) -> int:
+    """Presses an action counts for toward ``MAX_PRESSES_PER_TURN``: its count, or 1 for a walk."""
+    return 1 if isinstance(action, WalkTo) else action.count
+
+
+def action_text(action: Action | Button) -> str:
+    """``UP``, ``UP x3`` or ``walk to (36,20)``; a bare ``Button`` (an executed press) as its name."""
+    if isinstance(action, WalkTo):
+        return f"walk to ({action.x},{action.y})"
+    if isinstance(action, Button):
+        return action.value
+    button = Button(action.button).value
+    return button if action.count == 1 else f"{button} x{action.count}"
+
+
+def actions_text(actions: Iterable[Action]) -> str:
+    """The actions of a reply as one line: ``walk to (36,20), A``."""
+    return ", ".join(action_text(a) for a in actions)
+
+
+def action_json(action: Action | Button) -> Any:
+    """The turn log's form: ``{"button", "count"}`` or ``{"walk_to": [x, y]}`` for a requested
+    action, and ``"UP"`` or ``{"walk_to": [x, y]}`` for an executed item."""
+    if isinstance(action, WalkTo):
+        return {"walk_to": [action.x, action.y]}
+    if isinstance(action, Button):
+        return action.value
+    return {"button": Button(action.button).value, "count": action.count}
+
+
+def action_from_json(obj: Any, where: str) -> Action | Button:
+    """Inverse of ``action_json``. Raises ValueError for anything else."""
+    if isinstance(obj, str):
+        return Button(obj)
+    if isinstance(obj, dict) and set(obj) == {"walk_to"}:
+        xy = obj["walk_to"]
+        if isinstance(xy, list) and len(xy) == 2 and all(isinstance(v, int) and not isinstance(v, bool) for v in xy):
+            return WalkTo(xy[0], xy[1])
+    elif isinstance(obj, dict) and set(obj) == {"button", "count"}:
+        if isinstance(obj["button"], str) and isinstance(obj["count"], int) and not isinstance(obj["count"], bool):
+            return Press(Button(obj["button"]), obj["count"])
+    raise ValueError(f"{where}: not an action: {obj!r}")

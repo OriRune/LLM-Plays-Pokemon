@@ -31,6 +31,7 @@ from typing import Any
 import pygame
 
 from harness.core.memory import Change, KnowledgeBase, Notes
+from harness.core.reply import actions_text
 from harness.core.runlog import TurnRecord, read_trial
 from harness.live.render import VIEWER_HELP_LINES, LogScroll, Painter, ViewState
 from harness.live.state import (
@@ -82,7 +83,7 @@ def resolve_trial_dir(path: Path | str) -> Path:
 
 
 def describe_actions(record: TurnRecord) -> str:
-    return ", ".join(p.button.value if p.count == 1 else f"{p.button.value} x{p.count}" for p in record.actions)
+    return actions_text(record.actions)
 
 
 def _reasoning(record: TurnRecord) -> str:

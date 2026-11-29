@@ -98,6 +98,7 @@ from PIL import Image
 from harness.core.config import Config, ConfigError, apply_overrides, parse_config
 from harness.core.interfaces import Adapter, Scenario
 from harness.core.loop import Model, ResumeFrom, describe_presses, run_trial, start_from_checkpoint
+from harness.core.reply import action_json
 from harness.core.memory import KnowledgeBase, Notes
 from harness.core.model_client import ModelError
 from harness.core.runlog import ASSISTING_KINDS, RunLog, TrialData, TrialLog, TurnRecord, read_trial, scrub_home
@@ -1586,8 +1587,8 @@ def replay_trial(
         if not rec.skipped:
             act = adapter.act(list(rec.actions), auto_advance_text=auto_advance_text)
             frame_count += act.frames
-            got = [b.value for b in act.executed]
-            want = [b.value for b in rec.executed]
+            got = [action_json(b) for b in act.executed]
+            want = [action_json(b) for b in rec.executed]
             if got != want:
                 diffs.append(("executed", want, got))
             if act.requested != rec.presses_requested:

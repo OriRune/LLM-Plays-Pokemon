@@ -1,0 +1,361 @@
+"""The way to a tile of the current map, for the ``pathfinder`` help switch (WP7.6).
+
+``read_terrain(bridge, profile)`` reads the whole current map as the game holds it now (the
+grid, the tilesets' behaviours, the map's warp events, the connections, the people standing
+on it) through ``tilemap.FieldGrid``, so every tile is judged by the same step rules as the
+text map, not only the tiles that have been on screen. ``plan(terrain, start, elevation,
+target)`` finds the shortest walk there. Read-only and pure: nothing here steps the emulator.
+The press-by-press execution, with the stop events, is ``Executor._walk`` in ``actions.py``.
+
+The planner
+===========
+
+A breadth-first search (Dijkstra on (steps, tall-grass tiles entered), so of two walks of the
+same length the one with less grass wins) over the states (x, y, elevation):
+
+- A step goes to a neighbouring tile of the map whose class, for the player's elevation at
+  that moment, is open ground, tall grass or an exit mat (``X``), unless a wall runs along that
+  side (``FieldGrid.closed_between``) or someone stands there (``DoesObjectCollideWithObjectAt``:
+  an active object's current *or* previous tile, on a compatible level). A step never leaves
+  the map, so it never crosses into a connected map.
+- A ledge is jumped only in its direction and lands two tiles on (``ShouldJumpLedge`` comes
+  before every other collision rule, walls included). A landing tile with someone on it is
+  avoided.
+- The elevation after a step is the new tile's, unless that is 15, which keeps the old one
+  (``ObjectEventUpdateElevation`` once the player stands still). So stairs between levels
+  work out.
+- Warps are never walked into on the way: no door (entered by walking up into it), no stairs
+  or cave mouth (stepped onto), and on an exit mat or side stairs no press in its direction.
+
+What the target means (``target_kind``), judged by the target tile's class for a player on
+its own level:
+
+- open ground or grass with nobody on it: ``arrive``, stand on it;
+- a door, stairs, a cave mouth or an exit mat: ``warp``, go through it (walk up into the
+  door, step onto the stairs, stand on the mat and press its direction);
+- anything else (a person or object standing there, a sign, a counter, a wall, water, a
+  ledge): ``beside``, the nearest reachable tile next to it, turned toward it. When a counter
+  lies between, the tile across it counts too (``across``; how a clerk is talked to), only
+  when someone stands on the target. A tile from which pressing toward the target would jump
+  a ledge, or use the exit mat or side stairs the player stands on, is not a place to stand
+  beside it (the turn at the end would leave).
+
+The nearest goal by the walk's length wins; ties go to the first found, in the fixed order of
+directions (up, down, left, right), so a plan is deterministic. A target outside the map is
+``off_map``; with no walk to any goal the result is None.
+
+Not modelled (not reachable in the early game): surfing, bikes, Strength boulders, currents,
+spinning and sliding floors, and moving people beyond where they stand when the plan is made
+(the executor plans again when one gets in the way).
+"""
+from __future__ import annotations
+
+import heapq
+import itertools
+import struct
+from dataclasses import dataclass, field
+
+from harness.gen3.tilemap import (
+    BLOCKED, COUNTER, DIRECTIONS, DOOR, GRASS, LEDGE, MAP_OFFSET, OBJ_CURRENT, OBJ_ELEVATION,
+    AVATAR_OBJECT_ID, OBJ_FLAGS0, OBJ_FLAGS2, OBJ_PREVIOUS, OBJECT_EVENT_SIZE, OBJECT_EVENTS_COUNT, OPEN, PRESS_WARP,
+    STEP_WARP, FieldGrid,
+)
+
+MAX_WALK_STEPS = 64
+"""Presses one walk may make; a longer way is walked this far and then stops, and says so."""
+MAX_REPLANS = 4
+"""Times a walk plans again after a step that did not go as planned (someone moved into the
+way) before it gives up."""
+
+ORDER = ("up", "down", "left", "right")
+OPPOSITE = {"up": "down", "down": "up", "left": "right", "right": "left"}
+_STAND = frozenset({OPEN, GRASS, PRESS_WARP})          # classes a step may end on
+_ARRIVE = frozenset({OPEN, GRASS})
+_WARPS = frozenset({DOOR, STEP_WARP, PRESS_WARP})
+_LEDGE_DIR = {v: k for k, v in LEDGE.items()}
+
+# struct MapLayout (include/global.fieldmap.h): s32 width at 0x00, s32 height at 0x04
+LAYOUT_SIZE = 0x00
+HEADER_LAYOUT = 0x00             # struct MapHeader: const struct MapLayout *mapLayout
+
+
+@dataclass(frozen=True)
+class Body:
+    """Someone on the map who blocks a step: an active object event other than the player."""
+    current: tuple[int, int]
+    previous: tuple[int, int]
+    elevation: int
+
+
+class Terrain:
+    """The whole current map for the planner. The ROM-backed one is ``GridTerrain``; tests
+    build their own from text. Subclasses supply ``width``, ``height``, ``bodies`` and the
+    three tile methods."""
+
+    width: int
+    height: int
+    bodies: tuple[Body, ...] = ()
+
+    def tile(self, x: int, y: int, elevation: int) -> tuple[str, str | None]:
+        """(class, direction to press on an ``X`` tile or None) for a player on ``elevation``."""
+        raise NotImplementedError
+
+    def elevation(self, x: int, y: int) -> int:
+        raise NotImplementedError
+
+    def closed(self, a: tuple[int, int], direction: str) -> bool:
+        """A wall along the side of ``a`` that a step in ``direction`` crosses."""
+        raise NotImplementedError
+
+    # -- shared --------------------------------------------------------------------
+
+    def inside(self, x: int, y: int) -> bool:
+        return 0 <= x < self.width and 0 <= y < self.height
+
+    def blocked_by_body(self, x: int, y: int, elevation: int) -> bool:
+        """``DoesObjectCollideWithObjectAt`` for a player on ``elevation``."""
+        for b in self.bodies:
+            if (x, y) in (b.current, b.previous) and (elevation == 0 or b.elevation == 0 or b.elevation == elevation):
+                return True
+        return False
+
+    def body_at(self, x: int, y: int) -> bool:
+        """Someone stands on (x, y) now (their current tile)."""
+        return any(b.current == (x, y) for b in self.bodies)
+
+
+class GridTerrain(Terrain):
+    """The current map read from the game (``read_terrain``)."""
+
+    def __init__(self, grid: FieldGrid, width: int, height: int, bodies: tuple[Body, ...]):
+        self.grid = grid
+        self.width, self.height = width, height
+        self.bodies = bodies
+        self.map_id = (grid.group, grid.number)
+        self.player = grid.player
+        self.player_elevation = grid.player_elevation
+        self.facing = grid.facing
+        self.surfing = grid.surfing
+        self._cache: dict[tuple[int, int, int], tuple[str, str | None]] = {}
+
+    def tile(self, x: int, y: int, elevation: int) -> tuple[str, str | None]:
+        key = (x, y, elevation)
+        hit = self._cache.get(key)
+        if hit is None:
+            cls, press, _ = self.grid.classify(x, y, elevation)
+            hit = self._cache[key] = (cls, press)
+        return hit
+
+    def elevation(self, x: int, y: int) -> int:
+        return self.grid.elevation(x, y)
+
+    def closed(self, a: tuple[int, int], direction: str) -> bool:
+        return self.grid.closed_between(a, direction)
+
+
+def read_bodies(bridge, profile) -> tuple[tuple[Body, ...], int]:
+    """Every active object event but the player, as ``Body`` (current and previous tile,
+    level), and the player's own level. Read from ``gObjectEvents`` and ``gPlayerAvatar``;
+    never steps the emulator."""
+    raw = bridge.read_range(profile.symbol("gObjectEvents"), OBJECT_EVENT_SIZE * OBJECT_EVENTS_COUNT)
+    me = bridge.read8(profile.symbol("gPlayerAvatar") + AVATAR_OBJECT_ID)
+    out = []
+    for k in range(OBJECT_EVENTS_COUNT):
+        base = k * OBJECT_EVENT_SIZE
+        if not raw[base + OBJ_FLAGS0] & 1 or raw[base + OBJ_FLAGS2] & 1 or k == me:   # inactive, or the player
+            continue
+        cx, cy = struct.unpack_from("<hh", raw, base + OBJ_CURRENT)
+        px, py = struct.unpack_from("<hh", raw, base + OBJ_PREVIOUS)
+        out.append(Body((cx - MAP_OFFSET, cy - MAP_OFFSET), (px - MAP_OFFSET, py - MAP_OFFSET),
+                        raw[base + OBJ_ELEVATION] & 0x0F))
+    return tuple(out), raw[me * OBJECT_EVENT_SIZE + OBJ_ELEVATION] & 0x0F
+
+
+def map_dimensions(bridge, profile) -> tuple[int, int]:
+    """Width and height of the current map (``gMapHeader.mapLayout``)."""
+    layout = bridge.read32(profile.symbol("gMapHeader") + HEADER_LAYOUT)
+    return struct.unpack("<ii", bridge.read_range(layout + LAYOUT_SIZE, 8))
+
+
+def read_terrain(bridge, profile) -> GridTerrain:
+    """The whole current map as the planner needs it. About 1 ms; never steps the emulator."""
+    width, height = map_dimensions(bridge, profile)
+    grid = FieldGrid(bridge, profile, 0, 0, width, height)
+    return GridTerrain(grid, width, height, read_bodies(bridge, profile)[0])
+
+
+# --- Planning ---------------------------------------------------------------------------------
+
+@dataclass(frozen=True)
+class Step:
+    """One press of a walk: the direction and the tile the player should then stand on (for
+    the last press of a ``warp`` walk, the tile pressed into)."""
+    direction: str
+    to: tuple[int, int]
+    kind: str          # "move", "jump" or "warp"
+    elevation: int     # the player's level expected after it (unchanged for a warp)
+
+
+@dataclass(frozen=True)
+class Route:
+    kind: str
+    """``arrive``, ``beside``, ``across`` (beside, with a counter between) or ``warp``."""
+    target: tuple[int, int]
+    stand: tuple[int, int]
+    """Where the player stands at the end (for ``warp``: where the last press is made from)."""
+    steps: tuple[Step, ...]
+    face: str | None = None
+    """``beside`` / ``across``: the direction to face at the end, toward the target."""
+    grass: int = 0
+
+
+@dataclass
+class _Goals:
+    kind: str
+    arrive: tuple[int, int] | None = None
+    beside: dict[tuple[int, int], str] = field(default_factory=dict)   # tile -> facing
+    across: set[tuple[int, int]] = field(default_factory=set)
+
+
+def target_kind(terrain: Terrain, target: tuple[int, int], elevation: int) -> str:
+    """``off_map``, ``arrive``, ``warp`` or ``beside`` (see the module docstring)."""
+    tx, ty = target
+    if not terrain.inside(tx, ty):
+        return "off_map"
+    own = terrain.elevation(tx, ty)
+    level = own if own not in (0, 15) else elevation
+    cls, _ = terrain.tile(tx, ty, level)
+    if cls in _WARPS:
+        return "warp"
+    if cls in _ARRIVE and not terrain.body_at(tx, ty):
+        return "arrive"
+    return "beside"
+
+
+def _goals(terrain: Terrain, target: tuple[int, int], elevation: int) -> _Goals:
+    kind = target_kind(terrain, target, elevation)
+    goals = _Goals(kind)
+    tx, ty = target
+    if kind == "arrive":
+        goals.arrive = target
+    elif kind == "beside":
+        own = terrain.elevation(tx, ty)
+        level = own if own not in (0, 15) else elevation
+        target_cls, _ = terrain.tile(tx, ty, level)
+        someone = terrain.body_at(tx, ty)
+        for face in ORDER:
+            dx, dy = DIRECTIONS[face]
+            spot = (tx - dx, ty - dy)
+            if not terrain.inside(*spot):
+                continue
+            if target_cls in _LEDGE_DIR and _LEDGE_DIR[target_cls] == face:
+                continue     # pressing toward it from there jumps the ledge
+            spot_cls, spot_press = terrain.tile(*spot, level)
+            if spot_cls == PRESS_WARP and spot_press == face:
+                continue     # turning toward it there would use the exit mat (or side stairs)
+            goals.beside.setdefault(spot, face)
+            if someone and spot_cls == COUNTER:
+                far = (tx - 2 * dx, ty - 2 * dy)
+                if terrain.inside(*far) and far not in goals.beside:
+                    goals.beside[far] = face
+                    goals.across.add(far)
+    return goals
+
+
+def next_elevation(terrain: Terrain, to: tuple[int, int], elevation: int) -> int:
+    """The player's level once standing on ``to`` (``ObjectEventUpdateElevation``)."""
+    e = terrain.elevation(*to)
+    return elevation if e == 15 else e
+
+
+def plan(terrain: Terrain, start: tuple[int, int], elevation: int, target: tuple[int, int],
+         *, limit: int | None = None) -> Route | None:
+    """The shortest walk from ``start`` (the player on ``elevation``) to ``target``, or None
+    when there is none (also when the target is off the map: check ``target_kind`` first).
+    ``limit`` bounds the number of states searched (None: the whole map)."""
+    goals = _goals(terrain, target, elevation)
+    if goals.kind == "off_map":
+        return None
+    order = itertools.count()          # ties go to the first pushed: a fixed order of directions
+    start_state = (start[0], start[1], elevation)
+    best: dict[tuple[int, int, int], tuple[int, int]] = {start_state: (0, 0)}
+    back: dict[tuple[int, int, int], tuple[tuple[int, int, int], Step]] = {}
+    heap: list = [(0, 0, next(order), start_state, None)]
+    searched = 0
+    while heap:
+        steps, grass, _, state, final = heapq.heappop(heap)
+        if final is not None:                      # a goal reached by a warp press
+            return _route(goals, target, back, state, final, grass)
+        if best.get(state, (1 << 30, 0)) < (steps, grass):
+            continue
+        x, y, e = state
+        here = (x, y)
+        if goals.kind == "arrive" and here == goals.arrive:
+            return _route(goals, target, back, state, None, grass)
+        if goals.kind in ("beside",) and here in goals.beside:
+            return _route(goals, target, back, state, None, grass)
+        searched += 1
+        if limit is not None and searched > limit:
+            return None
+        here_cls, here_press = terrain.tile(x, y, e)
+        for d in ORDER:
+            dx, dy = DIRECTIONS[d]
+            n = (x + dx, y + dy)
+            if here_cls == PRESS_WARP and here_press == d:
+                if goals.kind == "warp" and here == target:          # stand on the mat, press its way
+                    heapq.heappush(heap, (steps + 1, grass, next(order), state, Step(d, target, "warp", e)))
+                continue                                            # otherwise never take it
+            if not terrain.inside(*n):
+                continue
+            cls, _ = terrain.tile(n[0], n[1], e)
+            if cls in _LEDGE_DIR:
+                if _LEDGE_DIR[cls] != d:
+                    continue
+                land = (n[0] + dx, n[1] + dy)
+                if not terrain.inside(*land) or terrain.blocked_by_body(*land, e):
+                    continue
+                land_cls, _ = terrain.tile(land[0], land[1], e)
+                if land_cls not in _STAND:
+                    continue
+                e2 = next_elevation(terrain, land, e)
+                g2 = grass + (land_cls == GRASS)
+                _push(heap, best, back, state, (land[0], land[1], e2), steps + 1, g2, Step(d, land, "jump", e2), order)
+                continue
+            if terrain.closed(here, d):
+                continue
+            if cls in (DOOR, STEP_WARP):
+                if goals.kind == "warp" and n == target and (cls == STEP_WARP or d == "up") \
+                        and not terrain.blocked_by_body(*n, e):
+                    heapq.heappush(heap, (steps + 1, grass, next(order), state, Step(d, n, "warp", e)))
+                continue
+            if cls not in _STAND or terrain.blocked_by_body(n[0], n[1], e):
+                continue
+            e2 = next_elevation(terrain, n, e)
+            g2 = grass + (cls == GRASS)
+            _push(heap, best, back, state, (n[0], n[1], e2), steps + 1, g2, Step(d, n, "move", e2), order)
+    return None
+
+
+def _push(heap, best, back, state, new, steps, grass, step, order) -> None:
+    if best.get(new, (1 << 30, 0)) <= (steps, grass):
+        return
+    best[new] = (steps, grass)
+    back[new] = (state, step)
+    heapq.heappush(heap, (steps, grass, next(order), new, None))
+
+
+def _route(goals: _Goals, target, back, state, final: Step | None, grass: int) -> Route:
+    steps: list[Step] = []
+    s = state
+    while s in back:
+        s, step = back[s]
+        steps.append(step)
+    steps.reverse()
+    stand = (state[0], state[1])
+    if final is not None:
+        steps.append(final)
+        return Route("warp", target, stand, tuple(steps), grass=grass)
+    if goals.kind == "arrive":
+        return Route("arrive", target, stand, tuple(steps), grass=grass)
+    kind = "across" if stand in goals.across else "beside"
+    return Route(kind, target, stand, tuple(steps), face=goals.beside[stand], grass=grass)
