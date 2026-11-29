@@ -264,8 +264,9 @@ Feedback line
 
 Built from what was read, never guessed: each press becomes an event (moved, blocked,
 entered a map, a battle started or ended, a dialog opened, advanced or closed, a question
-appeared or was answered, a menu opened or closed, the cursor moved, the turn played out,
-the screen changed, nothing changed); runs of the same event are merged; then the changes
+appeared or was answered, a menu opened or closed, the cursor moved, the bag's pocket changed
+("the pocket changed to KEY ITEMS, cursor on ..."), the turn played out, the screen changed,
+nothing changed); runs of the same event are merged; then the changes
 over the whole act in money, bag, party, levels and HP are added. When the harness cannot
 tell what changed it says that the screen changed, or nothing at all beyond the presses.
 """
@@ -358,12 +359,19 @@ def box_text(ms: ModeState) -> str | None:
 
 
 def cursor_label(text: str | None) -> str | None:
-    """The entry under the cursor (the line after ``> ``), or None."""
+    """The entry under the cursor, or None: the text after ``> `` up to the next column (two
+    spaces) in a menu line. A menu laid out as a grid (``mode.grid``) has its cursor anywhere
+    in a line that starts with two spaces."""
     if not text:
         return None
     for line in text.split("\n"):
         if line.startswith("> "):
-            return line[2:].strip()
+            at = 0
+        elif line.startswith("  ") and "  > " in line:
+            at = line.index("  > ") + 2
+        else:
+            continue
+        return line[at + 2:].split("  ")[0].strip()
     return None
 
 
@@ -920,9 +928,8 @@ class Executor:
             settle_capped=any(st.how == "cap" for st in settles),
             seen_text=seen,
             details=details,
-            # A natural pause for the core's reflection call: a battle that was running is over.
             blocked_note=note,
-            reflect="a battle ended" if any(r.before.mode == BATTLE and r.after.mode != BATTLE for r in all_records) else None,
+            # ``reflect`` is the adapter's to set (adapter.py, "When to ask for a reflection").
         )
         return result, details, all_records
 
@@ -1302,6 +1309,12 @@ def _menu_move(r: PressRecord) -> _Seg:
     if mb.text is not None and ma.text is not None:
         if mb.text == ma.text:
             return _Seg("nothing", button=r.button, buttons=[r.button])
+        pb, pa = _pocket_name(mb.text), _pocket_name(ma.text)
+        if pb is not None and pa is not None and pb != pa:
+            phrase = f"the pocket changed to {pa}"
+            if la is not None:
+                phrase += f", cursor on {_short_label(la)}"
+            return _Seg("pocket", phrase, button=r.button)
         if la is not None and lb is not None and la != lb:
             key_b, key_a = lb.split(":")[0], la.split(":")[0]
             if ":" in la and key_a == key_b:
@@ -1319,6 +1332,17 @@ def _looked(r: PressRecord) -> _Seg:
     if r.look == "same":
         return _Seg("nothing", button=r.button, buttons=[r.button])
     return _Seg("pressed", button=r.button, buttons=[r.button])
+
+
+_POCKET_HEAD = "Bag pocket: "      # the first line of the bag's text (mode._bag_text)
+
+
+def _pocket_name(text: str | None) -> str | None:
+    """The bag pocket a bag text names (without the arrows beside it), or None."""
+    if text is None or not text.startswith(_POCKET_HEAD):
+        return None
+    name = text.split("\n", 1)[0][len(_POCKET_HEAD):]
+    return name.removeprefix("< ").removesuffix(" >")
 
 
 def _short_label(label: str) -> str:
@@ -1365,7 +1389,7 @@ def _merge(segs: list[_Seg]) -> list[_Seg]:
                 p.count += 1
                 p.buttons += s.buttons
                 continue
-            if s.kind == p.kind == "cursor" or s.kind == p.kind == "value" and s.phrase.split(" is now")[0] == p.phrase.split(" is now")[0]:
+            if s.kind == p.kind == "cursor" or s.kind == p.kind == "pocket" or s.kind == p.kind == "value" and s.phrase.split(" is now")[0] == p.phrase.split(" is now")[0]:
                 out[-1] = s
                 continue
         out.append(s)

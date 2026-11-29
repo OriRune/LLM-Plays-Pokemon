@@ -712,17 +712,17 @@
    [
     "battle_action_menu",
     "menu",
-    "What will CHARMANDER do?\n> FIGHT\n  BAG\n  POKéMON\n  RUN"
+    "What will CHARMANDER do?\n> FIGHT      BAG\n  POKéMON    RUN"
    ],
    [
     "battle_action_menu",
     "menu",
-    "What will CHARMANDER do?\n  FIGHT\n  BAG\n> POKéMON\n  RUN"
+    "What will CHARMANDER do?\n  FIGHT      BAG\n> POKéMON    RUN"
    ],
    [
     "battle_party_menu",
     "menu",
-    "> CHARMANDER Lv8 HP 26/26\n  CANCEL"
+    "> CHARMANDER Lv8 HP 26/26\n                             CANCEL"
    ],
    [
     "party_submenu",
@@ -747,37 +747,37 @@
    [
     "battle_party_menu",
     "menu",
-    "> CHARMANDER Lv8 HP 26/26\n  CANCEL"
+    "> CHARMANDER Lv8 HP 26/26\n                             CANCEL"
    ],
    [
     "battle_action_menu",
     "menu",
-    "What will CHARMANDER do?\n  FIGHT\n  BAG\n> POKéMON\n  RUN"
+    "What will CHARMANDER do?\n  FIGHT      BAG\n> POKéMON    RUN"
    ],
    [
     "battle_action_menu",
     "menu",
-    "What will CHARMANDER do?\n> FIGHT\n  BAG\n  POKéMON\n  RUN"
+    "What will CHARMANDER do?\n> FIGHT      BAG\n  POKéMON    RUN"
    ],
    [
     "battle_action_menu",
     "menu",
-    "What will CHARMANDER do?\n  FIGHT\n> BAG\n  POKéMON\n  RUN"
+    "What will CHARMANDER do?\n  FIGHT    > BAG\n  POKéMON    RUN"
    ],
    [
     "battle_bag",
     "menu",
-    "Bag pocket: ITEMS\n> POTION x1\n  CANCEL"
+    "Bag pocket: ITEMS >\n> POTION x1\n  CANCEL"
    ],
    [
     "battle_bag",
     "menu",
-    "Bag pocket: KEY ITEMS\n> CANCEL"
+    "Bag pocket: < KEY ITEMS >\n> CANCEL"
    ],
    [
     "battle_bag",
     "menu",
-    "Bag pocket: POKé BALLS\n> POKé BALL x5\n  CANCEL"
+    "Bag pocket: < POKé BALLS\n> POKé BALL x5\n  CANCEL"
    ],
    [
     "bag_submenu",
@@ -797,37 +797,37 @@
    [
     "battle_bag",
     "menu",
-    "Bag pocket: POKé BALLS\n> POKé BALL x5\n  CANCEL"
+    "Bag pocket: < POKé BALLS\n> POKé BALL x5\n  CANCEL"
    ],
    [
     "battle_action_menu",
     "menu",
-    "What will CHARMANDER do?\n  FIGHT\n> BAG\n  POKéMON\n  RUN"
+    "What will CHARMANDER do?\n  FIGHT    > BAG\n  POKéMON    RUN"
    ],
    [
     "battle_action_menu",
     "menu",
-    "What will CHARMANDER do?\n> FIGHT\n  BAG\n  POKéMON\n  RUN"
+    "What will CHARMANDER do?\n> FIGHT      BAG\n  POKéMON    RUN"
    ],
    [
     "battle_move_menu",
     "menu",
-    "> SCRATCH\n  GROWL\n  EMBER\n  -\nPP 35/35"
+    "> SCRATCH    GROWL\n  EMBER      -\nPP 35/35\nTYPE/NORMAL"
    ],
    [
     "battle_action_menu",
     "menu",
-    "What will CHARMANDER do?\n> FIGHT\n  BAG\n  POKéMON\n  RUN"
+    "What will CHARMANDER do?\n> FIGHT      BAG\n  POKéMON    RUN"
    ],
    [
     "battle_action_menu",
     "menu",
-    "What will CHARMANDER do?\n  FIGHT\n> BAG\n  POKéMON\n  RUN"
+    "What will CHARMANDER do?\n  FIGHT    > BAG\n  POKéMON    RUN"
    ],
    [
     "battle_bag",
     "menu",
-    "Bag pocket: POKé BALLS\n> POKé BALL x5\n  CANCEL"
+    "Bag pocket: < POKé BALLS\n> POKé BALL x5\n  CANCEL"
    ],
    [
     "bag_submenu",
@@ -837,12 +837,12 @@
    [
     "battle_action_menu",
     "menu",
-    "What will CHARMANDER do?\n  FIGHT\n> BAG\n  POKéMON\n  RUN"
+    "What will CHARMANDER do?\n  FIGHT    > BAG\n  POKéMON    RUN"
    ],
    [
     "battle_bag",
     "menu",
-    "Bag pocket: POKé BALLS\n> POKé BALL x4\n  CANCEL"
+    "Bag pocket: < POKé BALLS\n> POKé BALL x4\n  CANCEL"
    ],
    [
     "bag_submenu",
@@ -872,22 +872,22 @@
    [
     "naming_screen",
     "menu",
-    "PIDGEY's nickname?\nName so far: (empty) (0 of 10 letters)\nKeyboard: UPPER\n> key A"
+    "PIDGEY's nickname?\nName so far: (empty) (0 of 10 letters)\nKeyboard: UPPER\n> A    B    C    D    E    F    space    .        page button (to lower)\n  G    H    I    J    K    L    space    ,        BACK button\n  M    N    O    P    Q    R    S        space    OK button\n  T    U    V    W    X    Y    Z        space"
    ],
    [
     "naming_screen",
     "menu",
-    "PIDGEY's nickname?\nName so far: (empty) (0 of 10 letters)\nKeyboard: UPPER\n> key B"
+    "PIDGEY's nickname?\nName so far: (empty) (0 of 10 letters)\nKeyboard: UPPER\n  A  > B    C    D    E    F    space    .        page button (to lower)\n  G    H    I    J    K    L    space    ,        BACK button\n  M    N    O    P    Q    R    S        space    OK button\n  T    U    V    W    X    Y    Z        space"
    ],
    [
     "naming_screen",
     "menu",
-    "PIDGEY's nickname?\nName so far: B (1 of 10 letters)\nKeyboard: UPPER\n> key B"
+    "PIDGEY's nickname?\nName so far: B (1 of 10 letters)\nKeyboard: UPPER\n  A  > B    C    D    E    F    space    .        page button (to lower)\n  G    H    I    J    K    L    space    ,        BACK button\n  M    N    O    P    Q    R    S        space    OK button\n  T    U    V    W    X    Y    Z        space"
    ],
    [
     "naming_screen",
     "menu",
-    "PIDGEY's nickname?\nName so far: B (1 of 10 letters)\nKeyboard: UPPER\n> OK button"
+    "PIDGEY's nickname?\nName so far: B (1 of 10 letters)\nKeyboard: UPPER\n  A    B    C    D    E    F    space    .        page button (to lower)\n  G    H    I    J    K    L    space    ,        BACK button\n  M    N    O    P    Q    R    S        space  > OK button\n  T    U    V    W    X    Y    Z        space"
    ]
   ]
  },
@@ -1804,67 +1804,67 @@
    [
     "battle_action_menu",
     "menu",
-    "What will CHARMANDER do?\n> FIGHT\n  BAG\n  POKéMON\n  RUN"
+    "What will CHARMANDER do?\n> FIGHT      BAG\n  POKéMON    RUN"
    ],
    [
     "battle_move_menu",
     "menu",
-    "> SCRATCH\n  GROWL\n  EMBER\n  -\nPP 35/35"
+    "> SCRATCH    GROWL\n  EMBER      -\nPP 35/35\nTYPE/NORMAL"
    ],
    [
     "battle_move_menu",
     "menu",
-    "  SCRATCH\n> GROWL\n  EMBER\n  -\nPP 40/40"
+    "  SCRATCH  > GROWL\n  EMBER      -\nPP 40/40\nTYPE/NORMAL"
    ],
    [
     "battle_action_menu",
     "menu",
-    "What will CHARMANDER do?\n> FIGHT\n  BAG\n  POKéMON\n  RUN"
+    "What will CHARMANDER do?\n> FIGHT      BAG\n  POKéMON    RUN"
    ],
    [
     "battle_move_menu",
     "menu",
-    "  SCRATCH\n> GROWL\n  EMBER\n  -\nPP 39/40"
+    "  SCRATCH  > GROWL\n  EMBER      -\nPP 39/40\nTYPE/NORMAL"
    ],
    [
     "battle_action_menu",
     "menu",
-    "What will CHARMANDER do?\n> FIGHT\n  BAG\n  POKéMON\n  RUN"
+    "What will CHARMANDER do?\n> FIGHT      BAG\n  POKéMON    RUN"
    ],
    [
     "battle_move_menu",
     "menu",
-    "  SCRATCH\n> GROWL\n  EMBER\n  -\nPP 38/40"
+    "  SCRATCH  > GROWL\n  EMBER      -\nPP 38/40\nTYPE/NORMAL"
    ],
    [
     "battle_action_menu",
     "menu",
-    "What will CHARMANDER do?\n> FIGHT\n  BAG\n  POKéMON\n  RUN"
+    "What will CHARMANDER do?\n> FIGHT      BAG\n  POKéMON    RUN"
    ],
    [
     "battle_move_menu",
     "menu",
-    "  SCRATCH\n> GROWL\n  EMBER\n  -\nPP 37/40"
+    "  SCRATCH  > GROWL\n  EMBER      -\nPP 37/40\nTYPE/NORMAL"
    ],
    [
     "battle_action_menu",
     "menu",
-    "What will CHARMANDER do?\n> FIGHT\n  BAG\n  POKéMON\n  RUN"
+    "What will CHARMANDER do?\n> FIGHT      BAG\n  POKéMON    RUN"
    ],
    [
     "battle_move_menu",
     "menu",
-    "  SCRATCH\n> GROWL\n  EMBER\n  -\nPP 36/40"
+    "  SCRATCH  > GROWL\n  EMBER      -\nPP 36/40\nTYPE/NORMAL"
    ],
    [
     "battle_action_menu",
     "menu",
-    "What will CHARMANDER do?\n> FIGHT\n  BAG\n  POKéMON\n  RUN"
+    "What will CHARMANDER do?\n> FIGHT      BAG\n  POKéMON    RUN"
    ],
    [
     "battle_move_menu",
     "menu",
-    "  SCRATCH\n> GROWL\n  EMBER\n  -\nPP 35/40"
+    "  SCRATCH  > GROWL\n  EMBER      -\nPP 35/40\nTYPE/NORMAL"
    ],
    [
     "battle_message",
@@ -1879,12 +1879,12 @@
    [
     "battle_party_menu",
     "menu",
-    "> CHARMANDER Lv8 HP 0/26\n  PIDGEY Lv2 HP 1/14\n  CANCEL"
+    "> CHARMANDER Lv8 HP 0/26    PIDGEY Lv2 HP 1/14\n                            CANCEL"
    ],
    [
     "battle_party_menu",
     "menu",
-    "  CHARMANDER Lv8 HP 0/26\n> PIDGEY Lv2 HP 1/14\n  CANCEL"
+    "  CHARMANDER Lv8 HP 0/26  > PIDGEY Lv2 HP 1/14\n                            CANCEL"
    ],
    [
     "party_submenu",
@@ -1894,32 +1894,32 @@
    [
     "battle_action_menu",
     "menu",
-    "What will PIDGEY do?\n> FIGHT\n  BAG\n  POKéMON\n  RUN"
+    "What will PIDGEY do?\n> FIGHT      BAG\n  POKéMON    RUN"
    ],
    [
     "battle_move_menu",
     "menu",
-    "> TACKLE\n  -\n  -\n  -\nPP 33/35"
+    "> TACKLE    -\n  -         -\nPP 33/35\nTYPE/NORMAL"
    ],
    [
     "battle_action_menu",
     "menu",
-    "What will PIDGEY do?\n> FIGHT\n  BAG\n  POKéMON\n  RUN"
+    "What will PIDGEY do?\n> FIGHT      BAG\n  POKéMON    RUN"
    ],
    [
     "battle_move_menu",
     "menu",
-    "> TACKLE\n  -\n  -\n  -\nPP 32/35"
+    "> TACKLE    -\n  -         -\nPP 32/35\nTYPE/NORMAL"
    ],
    [
     "battle_action_menu",
     "menu",
-    "What will PIDGEY do?\n> FIGHT\n  BAG\n  POKéMON\n  RUN"
+    "What will PIDGEY do?\n> FIGHT      BAG\n  POKéMON    RUN"
    ],
    [
     "battle_move_menu",
     "menu",
-    "> TACKLE\n  -\n  -\n  -\nPP 31/35"
+    "> TACKLE    -\n  -         -\nPP 31/35\nTYPE/NORMAL"
    ],
    [
     "battle_message",
@@ -2295,22 +2295,22 @@
    [
     "bag",
     "menu",
-    "Bag pocket: ITEMS\n> POTION x1\n  CANCEL"
+    "Bag pocket: ITEMS >\n> POTION x1\n  CANCEL"
    ],
    [
     "bag",
     "menu",
-    "Bag pocket: ITEMS\nMoving POTION: choose where to put it\n> POTION x1\n  CANCEL"
+    "Bag pocket: ITEMS >\nMoving POTION: choose where to put it\n> POTION x1\n  CANCEL"
    ],
    [
     "bag",
     "menu",
-    "Bag pocket: ITEMS\nMoving POTION: choose where to put it\n  POTION x1\n> CANCEL"
+    "Bag pocket: ITEMS >\nMoving POTION: choose where to put it\n  POTION x1\n> CANCEL"
    ],
    [
     "bag",
     "menu",
-    "Bag pocket: ITEMS\n> POTION x1\n  CANCEL"
+    "Bag pocket: ITEMS >\n> POTION x1\n  CANCEL"
    ],
    [
     "bag_submenu",
@@ -2335,7 +2335,7 @@
    [
     "bag",
     "menu",
-    "Bag pocket: ITEMS\n> POTION x1\n  CANCEL"
+    "Bag pocket: ITEMS >\n> POTION x1\n  CANCEL"
    ],
    [
     "bag_submenu",
@@ -2365,17 +2365,17 @@
    [
     "bag",
     "menu",
-    "Bag pocket: ITEMS\n> CANCEL"
+    "Bag pocket: ITEMS >\n> CANCEL"
    ],
    [
     "bag",
     "menu",
-    "Bag pocket: KEY ITEMS\n> CANCEL"
+    "Bag pocket: < KEY ITEMS >\n> CANCEL"
    ],
    [
     "bag",
     "menu",
-    "Bag pocket: POKé BALLS\n> POKé BALL x5\n  CANCEL"
+    "Bag pocket: < POKé BALLS\n> POKé BALL x5\n  CANCEL"
    ],
    [
     "bag_submenu",
@@ -2385,7 +2385,7 @@
    [
     "bag",
     "menu",
-    "Bag pocket: POKé BALLS\n> POKé BALL x5\n  CANCEL"
+    "Bag pocket: < POKé BALLS\n> POKé BALL x5\n  CANCEL"
    ],
    [
     "start_menu",
@@ -2766,22 +2766,22 @@
    [
     "battle_action_menu",
     "menu",
-    "What will CHARMANDER do?\n> FIGHT\n  BAG\n  POKéMON\n  RUN"
+    "What will CHARMANDER do?\n> FIGHT      BAG\n  POKéMON    RUN"
    ],
    [
     "battle_move_menu",
     "menu",
-    "> SCRATCH\n  GROWL\n  EMBER\n  TACKLE\nPP 35/35"
+    "> SCRATCH    GROWL\n  EMBER      TACKLE\nPP 35/35\nTYPE/NORMAL"
    ],
    [
     "battle_action_menu",
     "menu",
-    "What will CHARMANDER do?\n> FIGHT\n  BAG\n  POKéMON\n  RUN"
+    "What will CHARMANDER do?\n> FIGHT      BAG\n  POKéMON    RUN"
    ],
    [
     "battle_move_menu",
     "menu",
-    "> SCRATCH\n  GROWL\n  EMBER\n  TACKLE\nPP 34/35"
+    "> SCRATCH    GROWL\n  EMBER      TACKLE\nPP 34/35\nTYPE/NORMAL"
    ],
    [
     "battle_message",
@@ -3653,7 +3653,7 @@
    [
     "bag",
     "menu",
-    "Bag pocket: ITEMS\n> POTION x3\n  CANCEL"
+    "Bag pocket: ITEMS >\n> POTION x3\n  CANCEL"
    ],
    [
     "quantity",
@@ -3678,7 +3678,7 @@
    [
     "bag",
     "menu",
-    "Bag pocket: ITEMS\n> POTION x1\n  CANCEL"
+    "Bag pocket: ITEMS >\n> POTION x1\n  CANCEL"
    ],
    [
     "multichoice",
@@ -4119,17 +4119,17 @@
    [
     "party_menu",
     "menu",
-    "> CHARMANDER Lv6 HP 22/22\n  CANCEL"
+    "> CHARMANDER Lv6 HP 22/22\n                             CANCEL"
    ],
    [
     "party_menu",
     "menu",
-    "  CHARMANDER Lv6 HP 22/22\n> CANCEL"
+    "  CHARMANDER Lv6 HP 22/22\n                           > CANCEL"
    ],
    [
     "party_menu",
     "menu",
-    "> CHARMANDER Lv6 HP 22/22\n  CANCEL"
+    "> CHARMANDER Lv6 HP 22/22\n                             CANCEL"
    ],
    [
     "start_menu",
@@ -4144,7 +4144,7 @@
    [
     "bag",
     "menu",
-    "Bag pocket: ITEMS\n> CANCEL"
+    "Bag pocket: ITEMS >\n> CANCEL"
    ],
    [
     "start_menu",
@@ -4300,27 +4300,27 @@
    [
     "battle_move_menu",
     "menu",
-    "> SCRATCH\n  GROWL\n  -\n  -\nPP 35/35"
+    "> SCRATCH    GROWL\n  -          -\nPP 35/35\nTYPE/NORMAL"
    ],
    [
     "battle_move_switch",
     "menu",
-    "  *SCRATCH\n> GROWL\n  -\n  -\nPP 40/40"
+    "  *SCRATCH  > GROWL\n  -           -\nSwitch which?"
    ],
    [
     "battle_move_switch",
     "menu",
-    "  *SCRATCH\n> GROWL\n  -\n  -\nPP 40/40"
+    "  *SCRATCH  > GROWL\n  -           -\nSwitch which?"
    ],
    [
     "battle_move_menu",
     "menu",
-    "  GROWL\n> SCRATCH\n  -\n  -\nPP 35/35"
+    "  GROWL  > SCRATCH\n  -        -\nPP 35/35\nTYPE/NORMAL"
    ],
    [
     "battle_action_menu",
     "menu",
-    "What will CHARMANDER do?\n> FIGHT\n  BAG\n  POKéMON\n  RUN"
+    "What will CHARMANDER do?\n> FIGHT      BAG\n  POKéMON    RUN"
    ]
   ]
  },
@@ -4456,7 +4456,7 @@
    [
     "party_menu",
     "menu",
-    "> CHARMANDER Lv7 HP 9/24\n  CANCEL"
+    "> CHARMANDER Lv7 HP 9/24\n                            CANCEL"
    ],
    [
     "party_submenu",
@@ -5579,12 +5579,12 @@
    [
     "battle_action_menu",
     "menu",
-    "What will CHARMANDER do?\n> FIGHT\n  BAG\n  POKéMON\n  RUN"
+    "What will CHARMANDER do?\n> FIGHT      BAG\n  POKéMON    RUN"
    ],
    [
     "battle_move_menu",
     "menu",
-    "> SCRATCH\n  GROWL\n  -\n  -\nPP 35/35"
+    "> SCRATCH    GROWL\n  -          -\nPP 35/35\nTYPE/NORMAL"
    ],
    [
     "battle_message",
@@ -5594,32 +5594,32 @@
    [
     "battle_action_menu",
     "menu",
-    "What will CHARMANDER do?\n> FIGHT\n  BAG\n  POKéMON\n  RUN"
+    "What will CHARMANDER do?\n> FIGHT      BAG\n  POKéMON    RUN"
    ],
    [
     "battle_move_menu",
     "menu",
-    "> SCRATCH\n  GROWL\n  -\n  -\nPP 34/35"
+    "> SCRATCH    GROWL\n  -          -\nPP 34/35\nTYPE/NORMAL"
    ],
    [
     "battle_action_menu",
     "menu",
-    "What will CHARMANDER do?\n> FIGHT\n  BAG\n  POKéMON\n  RUN"
+    "What will CHARMANDER do?\n> FIGHT      BAG\n  POKéMON    RUN"
    ],
    [
     "battle_move_menu",
     "menu",
-    "> SCRATCH\n  GROWL\n  -\n  -\nPP 33/35"
+    "> SCRATCH    GROWL\n  -          -\nPP 33/35\nTYPE/NORMAL"
    ],
    [
     "battle_action_menu",
     "menu",
-    "What will CHARMANDER do?\n> FIGHT\n  BAG\n  POKéMON\n  RUN"
+    "What will CHARMANDER do?\n> FIGHT      BAG\n  POKéMON    RUN"
    ],
    [
     "battle_move_menu",
     "menu",
-    "> SCRATCH\n  GROWL\n  -\n  -\nPP 32/35"
+    "> SCRATCH    GROWL\n  -          -\nPP 32/35\nTYPE/NORMAL"
    ],
    [
     "battle_message",
@@ -6456,37 +6456,37 @@
    [
     "naming_screen",
     "menu",
-    "CHARMANDER's nickname?\nName so far: (empty) (0 of 10 letters)\nKeyboard: UPPER\n> key A"
+    "CHARMANDER's nickname?\nName so far: (empty) (0 of 10 letters)\nKeyboard: UPPER\n> A    B    C    D    E    F    space    .        page button (to lower)\n  G    H    I    J    K    L    space    ,        BACK button\n  M    N    O    P    Q    R    S        space    OK button\n  T    U    V    W    X    Y    Z        space"
    ],
    [
     "naming_screen",
     "menu",
-    "CHARMANDER's nickname?\nName so far: (empty) (0 of 10 letters)\nKeyboard: UPPER\n> page button (to lower)"
+    "CHARMANDER's nickname?\nName so far: (empty) (0 of 10 letters)\nKeyboard: UPPER\n  A    B    C    D    E    F    space    .      > page button (to lower)\n  G    H    I    J    K    L    space    ,        BACK button\n  M    N    O    P    Q    R    S        space    OK button\n  T    U    V    W    X    Y    Z        space"
    ],
    [
     "naming_screen",
     "menu",
-    "CHARMANDER's nickname?\nName so far: (empty) (0 of 10 letters)\nKeyboard: UPPER\n> BACK button"
+    "CHARMANDER's nickname?\nName so far: (empty) (0 of 10 letters)\nKeyboard: UPPER\n  A    B    C    D    E    F    space    .        page button (to lower)\n  G    H    I    J    K    L    space    ,      > BACK button\n  M    N    O    P    Q    R    S        space    OK button\n  T    U    V    W    X    Y    Z        space"
    ],
    [
     "naming_screen",
     "menu",
-    "CHARMANDER's nickname?\nName so far: (empty) (0 of 10 letters)\nKeyboard: UPPER\n> BACK button"
+    "CHARMANDER's nickname?\nName so far: (empty) (0 of 10 letters)\nKeyboard: UPPER\n  A    B    C    D    E    F    space    .        page button (to lower)\n  G    H    I    J    K    L    space    ,      > BACK button\n  M    N    O    P    Q    R    S        space    OK button\n  T    U    V    W    X    Y    Z        space"
    ],
    [
     "naming_screen",
     "menu",
-    "CHARMANDER's nickname?\nName so far: (empty) (0 of 10 letters)\nKeyboard: UPPER\n> key G"
+    "CHARMANDER's nickname?\nName so far: (empty) (0 of 10 letters)\nKeyboard: UPPER\n  A    B    C    D    E    F    space    .        page button (to lower)\n> G    H    I    J    K    L    space    ,        BACK button\n  M    N    O    P    Q    R    S        space    OK button\n  T    U    V    W    X    Y    Z        space"
    ],
    [
     "naming_screen",
     "menu",
-    "CHARMANDER's nickname?\nName so far: G (1 of 10 letters)\nKeyboard: UPPER\n> key G"
+    "CHARMANDER's nickname?\nName so far: G (1 of 10 letters)\nKeyboard: UPPER\n  A    B    C    D    E    F    space    .        page button (to lower)\n> G    H    I    J    K    L    space    ,        BACK button\n  M    N    O    P    Q    R    S        space    OK button\n  T    U    V    W    X    Y    Z        space"
    ],
    [
     "naming_screen",
     "menu",
-    "CHARMANDER's nickname?\nName so far: G (1 of 10 letters)\nKeyboard: UPPER\n> OK button"
+    "CHARMANDER's nickname?\nName so far: G (1 of 10 letters)\nKeyboard: UPPER\n  A    B    C    D    E    F    space    .        page button (to lower)\n  G    H    I    J    K    L    space    ,        BACK button\n  M    N    O    P    Q    R    S        space  > OK button\n  T    U    V    W    X    Y    Z        space"
    ],
    [
     "dialog",
@@ -6812,32 +6812,32 @@
    [
     "battle_action_menu",
     "menu",
-    "What will CHARMANDER do?\n> FIGHT\n  BAG\n  POKéMON\n  RUN"
+    "What will CHARMANDER do?\n> FIGHT      BAG\n  POKéMON    RUN"
    ],
    [
     "battle_move_menu",
     "menu",
-    "> SCRATCH\n  GROWL\n  -\n  -\nPP 35/35"
+    "> SCRATCH    GROWL\n  -          -\nPP 35/35\nTYPE/NORMAL"
    ],
    [
     "battle_action_menu",
     "menu",
-    "What will CHARMANDER do?\n> FIGHT\n  BAG\n  POKéMON\n  RUN"
+    "What will CHARMANDER do?\n> FIGHT      BAG\n  POKéMON    RUN"
    ],
    [
     "battle_move_menu",
     "menu",
-    "> SCRATCH\n  GROWL\n  -\n  -\nPP 34/35"
+    "> SCRATCH    GROWL\n  -          -\nPP 34/35\nTYPE/NORMAL"
    ],
    [
     "battle_action_menu",
     "menu",
-    "What will CHARMANDER do?\n> FIGHT\n  BAG\n  POKéMON\n  RUN"
+    "What will CHARMANDER do?\n> FIGHT      BAG\n  POKéMON    RUN"
    ],
    [
     "battle_move_menu",
     "menu",
-    "> SCRATCH\n  GROWL\n  -\n  -\nPP 33/35"
+    "> SCRATCH    GROWL\n  -          -\nPP 33/35\nTYPE/NORMAL"
    ],
    [
     "battle_message",

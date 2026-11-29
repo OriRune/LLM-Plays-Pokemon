@@ -36,6 +36,7 @@ import pytest
 
 from harness.core.interfaces import Button
 from harness.gen3 import text as gtext
+from harness.gen3.actions import cursor_label
 from harness.gen3.mode import DETAILS, read_mode, visible_box_text
 from harness.gen3.profiles import FIRERED_US_V10 as PROFILE
 
@@ -49,7 +50,8 @@ UP, DOWN, LEFT, RIGHT = Button.UP, Button.DOWN, Button.LEFT, Button.RIGHT
 
 # Expected output for every state in states/firered:
 # (mode, detail, idle, waiting_for, text, text_printing). Checked against each screenshot.
-CHOOSE_ACTION = "What will CHARMANDER do?\n> FIGHT\n  BAG\n  POKéMON\n  RUN"
+# The action and move menus are two rows of two on screen, and the text keeps that layout.
+CHOOSE_ACTION = "What will CHARMANDER do?\n> FIGHT      BAG\n  POKéMON    RUN"
 STATE_EXPECT = {
     "s1_bedroom": ("overworld", "free", True, "movement", None, False),
     "s2_pallet_outdoors": ("overworld", "free", True, "movement", None, False),
@@ -69,12 +71,13 @@ STATE_EXPECT = {
                   "So, RED, you're claiming the\nFIRE POKéMON CHARMANDER?\n> YES\n  NO", False),
     "fx_start_menu": ("other", "start_menu", True, "menu",
                       "  POKéMON\n  BAG\n  RED\n> SAVE\n  OPTION\n  EXIT", False),
-    "fx_party_menu": ("other", "party_menu", True, "menu", "> CHARMANDER Lv7 HP 9/24\n  CANCEL", False),
-    "fx_bag_menu": ("other", "bag", True, "menu", "Bag pocket: ITEMS\n> CANCEL", False),
+    "fx_party_menu": ("other", "party_menu", True, "menu",
+                      "> CHARMANDER Lv7 HP 9/24\n                            CANCEL", False),
+    "fx_bag_menu": ("other", "bag", True, "menu", "Bag pocket: ITEMS >\n> CANCEL", False),
     "fx_rival_battle_menu": ("battle", "battle_action_menu", True, "menu", CHOOSE_ACTION, False),
     "fx_wild_battle_menu": ("battle", "battle_action_menu", True, "menu", CHOOSE_ACTION, False),
     "fx_battle_move_menu": ("battle", "battle_move_menu", True, "menu",
-                            "> SCRATCH\n  GROWL\n  -\n  -\nPP 35/35", False),
+                            "> SCRATCH    GROWL\n  -          -\nPP 35/35\nTYPE/NORMAL", False),
     "fx_wild_battle_message": ("battle", "battle_message", True, "advance_text", "Wild RATTATA appeared!", False),
 }
 
@@ -114,6 +117,15 @@ def enc(s: str) -> bytes:
 ])
 def test_visible_box_text(consumed, waiting, shown):
     assert visible_box_text(enc(consumed), waiting=waiting) == shown
+
+
+def test_grid_layout():
+    from harness.gen3.mode import grid
+    assert grid([["FIGHT", "BAG"], ["POKéMON", "RUN"]], (0, 1)) == "  FIGHT    > BAG\n  POKéMON    RUN"
+    assert grid([["FIGHT", "BAG"], ["POKéMON", "RUN"]], (1, 0)) == "  FIGHT      BAG\n> POKéMON    RUN"
+    # an empty place keeps the columns aligned; every line starts with "> " or two spaces
+    assert grid([["CHARMANDER Lv5", None], [None, "CANCEL"]], (1, 1)) == "  CHARMANDER Lv5\n                  > CANCEL"
+    assert grid([["A"]], None) == "  A"
 
 
 def test_visible_box_text_skips_control_code_arguments():
@@ -584,7 +596,7 @@ def scenario_catch_and_name(t):
             if "> OK" in m.text:
                 return A
             if "(empty)" in m.text:
-                return RIGHT if "> key A" in m.text else A
+                return RIGHT if cursor_label(m.text) == "A" else A
             return START
         return A                           # USE the ball; text; the Pokédex page; YES to a nickname
     _battle_driver(t, choose)
@@ -683,7 +695,7 @@ def test_battle_sequence_facts(bridge):
     details = [s[0] for s in stops]
     assert stops[0] == ("battle_message", "advance_text", "Wild RATTATA appeared!")
     assert ("battle_action_menu", "menu", CHOOSE_ACTION) in stops
-    assert ("battle_move_menu", "menu", "> SCRATCH\n  GROWL\n  -\n  -\nPP 35/35") in stops
+    assert ("battle_move_menu", "menu", "> SCRATCH    GROWL\n  -          -\nPP 35/35\nTYPE/NORMAL") in stops
     texts = [s[2] for s in stops]
     assert "Wild RATTATA\nfainted!" in texts
     assert any(x and "EXP. Points!" in x for x in texts)
@@ -721,17 +733,21 @@ WP24B_STOPS = {
     ],
     "starter_nickname": [
         ("naming_screen", "menu", "CHARMANDER's nickname?\nName so far: (empty) (0 of 10 letters)\nKeyboard: UPPER\n"
-                                  "> page button (to lower)"),
+                                  "  A    B    C    D    E    F    space    .      > page button (to lower)\n"
+                                  "  G    H    I    J    K    L    space    ,        BACK button\n"
+                                  "  M    N    O    P    Q    R    S        space    OK button\n"
+                                  "  T    U    V    W    X    Y    Z        space"),
     ],
     "pokemon_center": [
         ("multichoice", "menu", "Would you like me to heal your\nPOKéMON back to perfect health?\n  YES\n> NO"),
     ],
     "field_bag": [
-        ("bag", "menu", "Bag pocket: ITEMS\nMoving POTION: choose where to put it\n  POTION x1\n> CANCEL"),
+        ("bag", "menu", "Bag pocket: ITEMS >\nMoving POTION: choose where to put it\n  POTION x1\n> CANCEL"),
         ("bag_submenu", "menu", "POTION is selected.\n  USE\n  GIVE\n> TOSS\n  CANCEL"),
         ("yes_no", "menu", "Throw away 1 of\nthis item?\n> YES\n  NO"),
         ("dialog", "advance_text", "Threw away 1\nPOTION(s)."),
-        ("bag", "menu", "Bag pocket: POKé BALLS\n> POKé BALL x5\n  CANCEL"),
+        ("bag", "menu", "Bag pocket: < KEY ITEMS >\n> CANCEL"),
+        ("bag", "menu", "Bag pocket: < POKé BALLS\n> POKé BALL x5\n  CANCEL"),
     ],
     "catch_and_name": [
         ("party_submenu", "menu", "CHARMANDER Lv8 HP 26/26\n> SUMMARY\n  CANCEL"),
@@ -739,11 +755,19 @@ WP24B_STOPS = {
         ("bag_submenu", "menu", "POKé BALL is selected.\n> USE\n  CANCEL"),
         ("pokedex", "advance_text", "POKéDEX page: PIDGEY (new entry)"),
         ("battle_yes_no", "menu", "Give a nickname to the\ncaptured PIDGEY?\n> YES\n  NO"),
-        ("naming_screen", "menu", "PIDGEY's nickname?\nName so far: B (1 of 10 letters)\nKeyboard: UPPER\n> OK button"),
+        ("naming_screen", "menu", "PIDGEY's nickname?\nName so far: B (1 of 10 letters)\nKeyboard: UPPER\n"
+                                  "  A    B    C    D    E    F    space    .        page button (to lower)\n"
+                                  "  G    H    I    J    K    L    space    ,        BACK button\n"
+                                  "  M    N    O    P    Q    R    S        space  > OK button\n"
+                                  "  T    U    V    W    X    Y    Z        space"),
+        ("battle_bag", "menu", "Bag pocket: < KEY ITEMS >\n> CANCEL"),
+        ("battle_move_menu", "menu", "> SCRATCH    GROWL\n  EMBER      -\nPP 35/35\nTYPE/NORMAL"),
     ],
     "faint_and_whiteout": [
         ("battle_yes_no", "menu", "Use next POKéMON?\n> YES\n  NO"),
-        ("battle_party_menu", "menu", "> CHARMANDER Lv8 HP 0/26\n  PIDGEY Lv2 HP 1/14\n  CANCEL"),
+        ("battle_party_menu", "menu", "> CHARMANDER Lv8 HP 0/26    PIDGEY Lv2 HP 1/14\n                            CANCEL"),
+        ("battle_party_menu", "menu", "  CHARMANDER Lv8 HP 0/26  > PIDGEY Lv2 HP 1/14\n                            CANCEL"),
+        ("battle_move_menu", "menu", "> TACKLE    -\n  -         -\nPP 33/35\nTYPE/NORMAL"),
         ("party_submenu", "menu", "PIDGEY Lv2 HP 1/14\n> SEND OUT\n  SUMMARY\n  CANCEL"),
         ("dialog", "advance_text", "RED scurried to a POKéMON CENTER,\nprotecting the exhausted and fainted\n"
                                    "POKéMON from further harm…"),
@@ -764,6 +788,38 @@ def test_wp24b_screen_texts(bridge, name):
     t = _run(bridge, name, probe=False)
     for stop in WP24B_STOPS[name]:
         assert stop in t.stops, stop
+
+
+# WP2.11: the battle action and move menus are two rows of two on screen. The cursor was put on
+# each of the four places and the text compared with the frame (FIGHT BAG / POKéMON RUN; the
+# moves with the PP and TYPE box; "Switch which?" while reordering).
+GRID_STEPS = {
+    "fx_wild_battle_menu": [
+        ((), "What will CHARMANDER do?\n> FIGHT      BAG\n  POKéMON    RUN"),
+        ((RIGHT,), "What will CHARMANDER do?\n  FIGHT    > BAG\n  POKéMON    RUN"),
+        ((DOWN,), "What will CHARMANDER do?\n  FIGHT      BAG\n  POKéMON  > RUN"),
+        ((LEFT,), "What will CHARMANDER do?\n  FIGHT      BAG\n> POKéMON    RUN"),
+        ((UP, A), "> SCRATCH    GROWL\n  -          -\nPP 35/35\nTYPE/NORMAL"),
+        ((RIGHT,), "  SCRATCH  > GROWL\n  -          -\nPP 40/40\nTYPE/NORMAL"),
+        ((DOWN,), "  SCRATCH  > GROWL\n  -          -\nPP 40/40\nTYPE/NORMAL"),   # no move below: no change
+    ],
+    "mode_learn_move_battle": [
+        ((A,), "> SCRATCH    GROWL\n  EMBER      TACKLE\nPP 35/35\nTYPE/NORMAL"),
+        ((RIGHT,), "  SCRATCH  > GROWL\n  EMBER      TACKLE\nPP 40/40\nTYPE/NORMAL"),
+        ((DOWN,), "  SCRATCH    GROWL\n  EMBER    > TACKLE\nPP 35/35\nTYPE/NORMAL"),
+        ((LEFT,), "  SCRATCH    GROWL\n> EMBER      TACKLE\nPP 25/25\nTYPE/FIRE"),
+        ((Button.SELECT,), "> SCRATCH    GROWL\n  *EMBER     TACKLE\nSwitch which?"),
+    ],
+}
+
+
+@pytest.mark.rom
+@pytest.mark.parametrize("state", sorted(GRID_STEPS))
+def test_battle_menu_grids(bridge, state):
+    t = Trace(bridge, state, probe=False)
+    for buttons, text in GRID_STEPS[state]:
+        t.act(*buttons)
+        assert t.settle().text == text, (buttons, t.settle().text)
 
 
 # ---------------------------------------------------------------------------
