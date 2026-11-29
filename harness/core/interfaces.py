@@ -234,15 +234,18 @@ class Observation:
 class ActResult:
     """What happened when the adapter executed a list of presses."""
 
-    executed: tuple[Button, ...]
-    """Presses actually sent, in order. Shorter than requested after a stop event."""
+    executed: "tuple[Button | WalkTo, ...]"
+    """Presses actually sent, in order. Shorter than requested after a stop event.
+    A walk is listed once, as the ``WalkTo`` itself, when it was tried; the direction
+    presses it made are not listed (they are in the adapter's details)."""
 
     requested: int
-    """Total presses the reply asked for, after expanding counts."""
+    """Total presses the reply asked for, after expanding counts. A walk counts as 1."""
 
     stop_event: str | None
     """Why the sequence ended early (``mode_changed``, ``map_changed``,
-    ``blocked``, ``dialog_changed``), or None if it ran to the end."""
+    ``blocked``, ``dialog_changed``, or ``walk_failed`` for a walk that could not
+    start or could not get there), or None if it ran to the end."""
 
     feedback: str
     """One line saying what happened, in plain words, for the next prompt."""

@@ -49,7 +49,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from harness.core.interfaces import ActResult, Button, Press
+from harness.core.interfaces import Action, ActResult, Button, Press, WalkTo
 
 if TYPE_CHECKING:
     from harness.core.config import Config
@@ -105,9 +105,9 @@ class HistoryEntry:
     """One finished turn."""
 
     turn: int
-    requested: tuple[Press, ...]
+    requested: tuple[Action, ...]
     """What the model asked for, as it wrote it."""
-    executed: tuple[Button, ...]
+    executed: tuple[Button | WalkTo, ...]
     """Presses actually sent, in order. Shorter than requested after a stop."""
     stop_event: str | None
     """Why the sequence ended early, or None."""
@@ -128,7 +128,7 @@ class HistoryEntry:
     def from_act(
         cls,
         turn: int,
-        requested: tuple[Press, ...] | list[Press],
+        requested: tuple[Action, ...] | list[Action],
         result: ActResult,
         comment: str | None = None,
         episode: str | None = None,
@@ -734,8 +734,8 @@ class TranscriptTurn:
     the prompt builder decides what of it the model is shown."""
 
     turn: int
-    requested: tuple[Press, ...]
-    executed: tuple[Button, ...]
+    requested: tuple[Action, ...]
+    executed: tuple[Button | WalkTo, ...]
     stop_event: str | None
     feedback: str
     seen_text: tuple[str, ...] = ()
