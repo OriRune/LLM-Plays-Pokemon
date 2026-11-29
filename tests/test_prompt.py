@@ -25,7 +25,10 @@ M_LOC = "LOCMARK_Town"
 M_MODE = "MODEMARK"
 M_FEEDBACK = "FEEDBACKMARK moved 2 of 3 steps"
 M_STOP = "stopmark_event"
-MARKERS = [M_FACTS, M_DIALOG, M_LOC, M_MODE, M_FEEDBACK, M_STOP, "FACTSMARK", "DIALOGMARK", "LOCMARK", "MODEMARK", "FEEDBACKMARK", "stopmark"]
+M_MAP = "MAPMARK row1\n  .@.  MAPMARK row2\nLegend: @ you"
+M_SEEN = ["SEENMARK RATTATA used TAIL WHIP!", "SEENMARK Wild RATTATA\nfainted!"]
+MARKERS = [M_FACTS, M_DIALOG, M_LOC, M_MODE, M_FEEDBACK, M_STOP, "FACTSMARK", "DIALOGMARK", "LOCMARK", "MODEMARK", "FEEDBACKMARK", "stopmark",
+           "MAPMARK", "SEENMARK"]
 
 NUDGE = "You have been in this exact situation 3 times recently. Try something different."
 HINT = "Try talking to the person standing by the door."
@@ -47,6 +50,7 @@ def observation(**changes) -> Observation:
         facts={"mode": M_MODE, "location": M_LOC},
         location=M_LOC,
         progress=frozenset({"map:" + M_LOC}),
+        map_text=M_MAP,
     )
     return dataclasses.replace(base, **changes)
 
@@ -214,7 +218,9 @@ def test_switch_screenshot_off(tmp_path):
     assert [x["type"] for x in off.messages[1]["content"]] == ["text"]
     assert "image_url" not in str(off.messages)
     expected = on.text.replace("## Current screenshot\n\n[image: current screenshot, 720x480 PNG]\n\n", "")
+    expected = expected.replace("Each turn you see the game and", "Each turn you get a text description of the game and")
     assert off.text == expected
+    assert "see the game" not in off.messages[0]["content"] and "picture" not in off.messages[0]["content"]
 
 
 def test_switch_ram_facts_off(tmp_path):
@@ -241,7 +247,9 @@ def test_switch_ram_facts_off_strips_location_from_note_stamps_only_in_prompt(tm
 def test_switch_dialog_text_off(tmp_path):
     on = build(make_config(), tmp_path)
     off = build(make_config(dialog_text=False), tmp_path)
-    assert off.text == on.text.replace(section(on, "dialog") + "\n\n", "")
+    # the rules differ only in what the auto-advance sentence promises about the text
+    shown = "continued automatically and shown to you on your next turn, so"
+    assert off.text == on.text.replace(section(on, "dialog") + "\n\n", "").replace(shown, "continued automatically, so")
     assert "DIALOGMARK" not in off.text and "## Dialog" not in off.text
     assert "FACTSMARK" in off.text
 
@@ -384,3 +392,114 @@ def test_snapshot_mid_run(tmp_path):
     p = build_prompt(config, ADAPTER_TEXT, obs, "Moved 2 of 5 steps up, then blocked at (6,4).", h, notes,
                      nudge=NUDGE, hint=HINT)
     check_snapshot("mid_run", p.text)
+
+
+# ---- WP7.3: auto_advance_text, tile_grid, text seen while acting -----------------
+
+
+def test_old_configurations_keep_their_rules_byte_for_byte(tmp_path):
+    base = rules_text(True, ADAPTER_TEXT)
+    assert rules_text(True, ADAPTER_TEXT, screenshot=True, auto_advance_text=False) == base
+    # baseline now carries the new sentence and nothing else
+    on = build(make_config("baseline"), tmp_path).messages[0]["content"]
+    assert on != base
+    assert on.replace("\n- Text that only waits for a button is continued automatically and shown to you on your "
+                      "next turn, so you never need to press A just to read on.", "") == base
+    off = build(make_config("baseline", auto_advance_text=False), tmp_path).messages[0]["content"]
+    assert off == base
+    assert build(make_config("pixels_only"), tmp_path).messages[0]["content"] == rules_text(False, ADAPTER_TEXT)
+
+
+def test_switch_auto_advance_text_only_changes_the_rules_sentence(tmp_path):
+    on = build(make_config(), tmp_path)
+    off = build(make_config(auto_advance_text=False), tmp_path)
+    assert "continued automatically" in on.messages[0]["content"]
+    assert "continued automatically" not in off.messages[0]["content"]
+    assert "never need to press A just to read on" in on.messages[0]["content"]
+    assert on.messages[1] == off.messages[1]  # the user message does not depend on this switch
+    assert [n for n, _ in on.sections[1:]] == [n for n, _ in off.sections[1:]]
+
+
+def test_auto_advance_sentence_does_not_promise_text_that_dialog_text_hides():
+    shown = rules_text(True, "", auto_advance_text=True, dialog_text=True)
+    hidden = rules_text(True, "", auto_advance_text=True, dialog_text=False)
+    assert "shown to you on your next turn" in shown
+    assert "continued automatically" in hidden and "shown to you" not in hidden
+
+
+def test_rules_do_not_claim_a_picture_without_the_screenshot(tmp_path):
+    p = build(make_config("text_only"), tmp_path)
+    rules = p.messages[0]["content"]
+    assert "text description of the game" in rules and "you see the game" not in rules
+    assert "text description" not in build(make_config(), tmp_path).messages[0]["content"]
+    assert p.image_png is None and "image_url" not in str(p.messages)
+
+
+def test_switch_tile_grid(tmp_path):
+    off = build(make_config(), tmp_path)
+    on = build(make_config(tile_grid=True), tmp_path)
+    assert "MAPMARK" not in off.text and "## Map of the screen" not in off.text
+    assert f"## Map of the screen\n{M_MAP}" in on.text  # verbatim, including inner spacing
+    t = on.text
+    assert t.index("## Facts") < t.index("## Map of the screen") < t.index("## Dialog")
+    assert on.text.replace(section(on, "map") + "\n\n", "") == off.text  # only the map section differs
+
+
+def test_tile_grid_on_without_a_map_says_none(tmp_path):
+    p = build(make_config(tile_grid=True), tmp_path, observation=observation(map_text=None))
+    assert f"## Map of the screen\n{NONE_MARKER}" in p.text
+    p = build(make_config(tile_grid=True), tmp_path, observation=observation(map_text="\n"))
+    assert f"## Map of the screen\n{NONE_MARKER}" in p.text
+
+
+def test_map_keeps_leading_spaces_on_its_first_row(tmp_path):
+    p = build(make_config(tile_grid=True), tmp_path, observation=observation(map_text="   # #\n   . .\nlegend"))
+    assert "## Map of the screen\n   # #\n   . .\nlegend" in p.text
+
+
+def test_seen_text_section(tmp_path):
+    p = build(make_config(), tmp_path, seen_text=M_SEEN)
+    expected = "## Text shown during your last action\nSEENMARK RATTATA used TAIL WHIP!\n\nSEENMARK Wild RATTATA\nfainted!"
+    assert expected in p.text
+    t = p.text
+    assert t.index("## Facts") < t.index("## Text shown during your last action") < t.index("## Dialog")
+    assert "seen_text" in dict(p.sections)
+
+
+def test_seen_text_is_absent_when_empty_or_blank(tmp_path):
+    for seen in ((), [""], ["  \n"], None):
+        p = build(make_config(), tmp_path, seen_text=seen or ())
+        assert "## Text shown during your last action" not in p.text
+        assert "seen_text" not in dict(p.sections)
+    assert build(make_config(), tmp_path).text == build(make_config(), tmp_path, seen_text=()).text
+
+
+def test_seen_text_needs_dialog_text(tmp_path):
+    p = build(make_config(dialog_text=False), tmp_path, seen_text=M_SEEN)
+    assert "SEENMARK" not in all_text(p) and "## Text shown" not in p.text
+    assert p.text == build(make_config(dialog_text=False), tmp_path).text
+
+
+def test_text_only_prompt_has_no_image_and_the_map(tmp_path):
+    p = build(make_config("text_only"), tmp_path, seen_text=M_SEEN)
+    assert p.image_png is None and [x["type"] for x in p.messages[1]["content"]] == ["text"]
+    names = [n for n, _ in p.sections]
+    assert names == ["rules", "notes", "history", "facts", "map", "seen_text", "dialog", "feedback"]
+
+
+def test_pixels_only_leaks_neither_map_nor_seen_text(tmp_path):
+    p = build(make_config("pixels_only"), tmp_path, seen_text=M_SEEN)
+    text = all_text(p)
+    assert "MAPMARK" not in text and "SEENMARK" not in text and "Map of the screen" not in text
+    assert "continued automatically" not in p.messages[0]["content"]
+    assert [s for s, _ in p.sections] == ["rules", "history", "screenshot"]
+
+
+def test_snapshot_full(tmp_path):
+    config = make_config("full")
+    check_snapshot("full", build(config, tmp_path, seen_text=M_SEEN).text)
+
+
+def test_snapshot_text_only(tmp_path):
+    config = make_config("text_only")
+    check_snapshot("text_only", build(config, tmp_path, seen_text=M_SEEN).text)

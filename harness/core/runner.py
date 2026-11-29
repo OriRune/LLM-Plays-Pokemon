@@ -64,6 +64,7 @@ import json
 import os
 import statistics
 import subprocess
+import tomllib
 from collections import Counter
 from dataclasses import asdict, dataclass, field, replace
 from datetime import datetime
@@ -72,7 +73,7 @@ from typing import Any, Callable, Iterable, Mapping, Sequence
 
 from PIL import Image
 
-from harness.core.config import Config, ConfigError, apply_overrides, load_config
+from harness.core.config import Config, ConfigError, apply_overrides, parse_config
 from harness.core.interfaces import Adapter, Scenario
 from harness.core.loop import Model, describe_presses, run_trial
 from harness.core.model_client import ModelError
@@ -534,9 +535,27 @@ def format_turn_line(trial_n: int, record: TurnRecord) -> str:
 
 
 def read_run_config(run_dir: Path | str) -> Config:
+    """The run's saved ``config.toml``. A run folder lists every switch it had, so a
+    ``[help]`` table without ``auto_advance_text`` was written before that switch
+    existed: it is read as off, not as the preset's value, so an old trial is
+    replayed and summarised as it was played."""
     run_dir = Path(run_dir)
+    path = run_dir / "config.toml"
     try:
-        return load_config(run_dir / "config.toml")
+        try:
+            with open(path, "rb") as fh:
+                data = tomllib.load(fh)
+        except FileNotFoundError:
+            raise ConfigError(f"{path}: config file not found") from None
+        except tomllib.TOMLDecodeError as exc:
+            raise ConfigError(f"{path}: not valid TOML: {exc}") from None
+        help_table = data.get("help")
+        if isinstance(help_table, dict) and "auto_advance_text" not in help_table:
+            data = {**data, "help": {**help_table, "auto_advance_text": False}}
+        try:
+            return parse_config(data, base_dir=path.resolve().parent)
+        except ConfigError as exc:
+            raise ConfigError(f"{path}: {exc}") from None
     except ConfigError as exc:
         raise SummaryError(f"{run_dir}: cannot read the run's config.toml: {exc}") from exc
 
@@ -1195,6 +1214,7 @@ def replay_trial(
     scenario: Scenario,
     *,
     idle_frames: int,
+    auto_advance_text: bool | None = None,
 ) -> ReplayResult:
     """Re-execute a recorded trial through ``adapter`` and compare it with its log.
 
@@ -1212,6 +1232,12 @@ def replay_trial(
     At the end the milestones are compared with ``trial.json`` if it exists.
     Operator hints change only the prompt and need no action; a logged
     checkpoint load is repeated from the trial's ``checkpoints/`` folder.
+
+    ``act`` is called with the ``auto_advance_text`` value the trial ran with:
+    ``help.auto_advance_text`` of the run's saved ``config.toml`` (off for a
+    run saved before the switch existed), unless ``auto_advance_text`` is given.
+    The flag changes what the adapter does, so a replay with a different value
+    would diverge.
     """
     trial_dir = Path(trial_dir)
     data = read_trial(trial_dir)
@@ -1222,6 +1248,13 @@ def replay_trial(
 
     def result(div: Divergence | None, replayed: int, frames: int) -> ReplayResult:
         return ReplayResult(div is None, replayed, len(records), frames, idle_frames, div, notes)
+
+    if auto_advance_text is None:
+        try:
+            auto_advance_text = read_run_config(trial_dir.parent).help.auto_advance_text
+        except SummaryError as exc:
+            auto_advance_text = False
+            notes.append(f"{exc}; replayed with auto_advance_text off")
 
     adapter.start(scenario, idle_frames)
     frame_count = idle_frames
@@ -1265,7 +1298,7 @@ def replay_trial(
             frames_missing += 1
 
         if not rec.skipped:
-            act = adapter.act(list(rec.actions))
+            act = adapter.act(list(rec.actions), auto_advance_text=auto_advance_text)
             frame_count += act.frames
             got = [b.value for b in act.executed]
             want = [b.value for b in rec.executed]

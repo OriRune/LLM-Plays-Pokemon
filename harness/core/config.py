@@ -23,8 +23,16 @@ decides whether a feedback line accompanies each entry. That is how
 no feedback from the harness.
 
 Some switches are for features that do not exist yet. Turning one on is an
-error at load time (see ``NOT_IMPLEMENTED_SWITCHES``), so ``full`` cannot run
-until every one of them is built.
+error at load time (see ``NOT_IMPLEMENTED_SWITCHES``). ``full`` is every
+*implemented* switch on, so it gains a switch when that feature is built.
+
+Two switches reach beyond the prompt text. ``auto_advance_text`` makes the
+adapter page through plain text itself (the loop passes it to
+``Adapter.act``), and ``tile_grid`` adds a text map of the screen to the
+prompt. ``text_only`` is ``full`` without the screenshot, for runs that test a
+model on a text description alone. A config where the model would get no
+description of the game at all (no screenshot, no facts and no map) is
+rejected at load time.
 """
 from __future__ import annotations
 
@@ -77,6 +85,7 @@ HELP_SWITCHES: tuple[str, ...] = (
     "action_feedback",
     "loop_detection",
     "notes",
+    "auto_advance_text",
     "turn_summary",
     "notes_review",
     "grid_overlay",
@@ -93,7 +102,6 @@ NOT_IMPLEMENTED_SWITCHES: frozenset[str] = frozenset(
         "turn_summary",
         "notes_review",
         "grid_overlay",
-        "tile_grid",
         "exploration_map",
         "pathfinder",
     }
@@ -101,16 +109,28 @@ NOT_IMPLEMENTED_SWITCHES: frozenset[str] = frozenset(
 # -----------------------------------------------------------------------------
 
 _BASELINE_ON = frozenset(
-    {"screenshot", "ram_facts", "dialog_text", "action_feedback", "loop_detection", "notes"}
+    {
+        "screenshot",
+        "ram_facts",
+        "dialog_text",
+        "action_feedback",
+        "loop_detection",
+        "notes",
+        "auto_advance_text",
+    }
 )
+_FULL_ON = frozenset(n for n in HELP_SWITCHES if n not in NOT_IMPLEMENTED_SWITCHES)
 
-#: Switch values per preset. ``baseline`` is the spec's "version 1 defaults",
-#: ``pixels_only`` is the screenshot alone (history is not a switch, see the
-#: module docstring) and ``full`` is everything on.
+#: Switch values per preset. ``pixels_only`` is the screenshot alone (history
+#: is not a switch, see the module docstring). ``baseline`` is the version 1
+#: defaults plus ``auto_advance_text``. ``full`` is every implemented switch on
+#: (today ``baseline`` plus ``tile_grid``). ``text_only`` is ``full`` without
+#: the screenshot: facts, dialog, map and the rest, no picture.
 PRESETS: dict[str, dict[str, bool]] = {
     "pixels_only": {name: name == "screenshot" for name in HELP_SWITCHES},
     "baseline": {name: name in _BASELINE_ON for name in HELP_SWITCHES},
-    "full": {name: True for name in HELP_SWITCHES},
+    "full": {name: name in _FULL_ON for name in HELP_SWITCHES},
+    "text_only": {name: name in _FULL_ON and name != "screenshot" for name in HELP_SWITCHES},
 }
 
 THINKING_LEVELS: tuple[str, ...] = ("off", "low", "medium", "high")
@@ -300,6 +320,7 @@ class HelpConfig:
     action_feedback: bool | None = None
     loop_detection: bool | None = None
     notes: bool | None = None
+    auto_advance_text: bool | None = None
     turn_summary: bool | None = None
     notes_review: bool | None = None
     grid_overlay: bool | None = None
@@ -321,6 +342,12 @@ class HelpConfig:
                 "help: switches turned on that are not implemented yet: "
                 + ", ".join(f"help.{n}" for n in unbuilt)
                 + f" (preset {self.preset!r}). Turn them off in [help] to run."
+            )
+        if not (self.screenshot or self.ram_facts or self.tile_grid):
+            raise ConfigError(
+                "help: the model would get no description of the game. Turn on at least one of "
+                f"help.screenshot, help.ram_facts or help.tile_grid (preset {self.preset!r} with "
+                "these overrides has all three off)."
             )
 
     def switches(self) -> dict[str, bool]:

@@ -1,0 +1,58 @@
+=== SYSTEM ===
+You are playing a video game through an emulator. Play the game and make progress through it.
+
+Each turn you see the game and you answer with button presses.
+The buttons are A, B, UP, DOWN, LEFT, RIGHT, START and SELECT.
+
+Answer with one JSON object and nothing else. It has these fields:
+- "reasoning": one or two short sentences about what you see and what to do.
+- "actions": a list of presses. Each item has "button" and may have "count", the number of times to press it. The default count is 1.
+- "note": optional. A short text to remember. You will see your notes on later turns.
+
+Example of a valid answer:
+{"reasoning": "The way ahead is open, so I walk up and then press A.", "actions": [{"button": "UP", "count": 3}, {"button": "A"}], "note": "The door on the left did not open."}
+
+Rules for the actions:
+- Use at most 12 presses in total in one answer. A count of 3 is 3 presses.
+- The presses are sent one after another.
+- The sequence stops early when something changes. For example, you walk into a wall, a battle starts, a new area loads or the text on the screen changes.
+- When you are not sure, send fewer presses.
+- Text that only waits for a button is continued automatically and shown to you on your next turn, so you never need to press A just to read on.
+
+Your memory of this game may be wrong. Trust what you observe.
+
+Game buttons: A confirms or talks. B cancels. START opens the menu.
+
+=== USER ===
+## Your notes
+- [turn 3, LOCMARK_Town] the left door is locked
+- [turn 6, LOCMARK_Town] press A next to people to talk
+
+## Recent turns, oldest first
+Turn 5: asked UP x3, A. Ran UP x2, stopped early (stopmark_event). Result: FEEDBACKMARK moved 2 of 3 steps
+Turn 6: asked UP x3, A. Ran UP x2, stopped early (stopmark_event). Result: FEEDBACKMARK moved 2 of 3 steps
+Turn 7: asked UP x3, A. Ran UP x2, stopped early (stopmark_event). Result: FEEDBACKMARK moved 2 of 3 steps
+
+## Facts
+FACTSMARK party=ZZZ x=11 y=22
+
+## Map of the screen
+MAPMARK row1
+  .@.  MAPMARK row2
+Legend: @ you
+
+## Text shown during your last action
+SEENMARK RATTATA used TAIL WHIP!
+
+SEENMARK Wild RATTATA
+fainted!
+
+## Dialog
+DIALOGMARK hello there
+
+## Current screenshot
+
+[image: current screenshot, 720x480 PNG]
+
+## Result of your last action
+FEEDBACKMARK moved 2 of 3 steps

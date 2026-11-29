@@ -17,6 +17,7 @@ Rules for the actions:
 - The presses are sent one after another.
 - The sequence stops early when something changes. For example, you walk into a wall, a battle starts, a new area loads or the text on the screen changes.
 - When you are not sure, send fewer presses.
+- Text that only waits for a button is continued automatically and shown to you on your next turn, so you never need to press A just to read on.
 
 Your memory of this game may be wrong. Trust what you observe.
 

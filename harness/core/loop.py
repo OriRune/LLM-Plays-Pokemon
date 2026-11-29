@@ -10,9 +10,12 @@ Each turn follows the spec's seven steps:
 6. execute the presses through the adapter, which settles and stops early;
 7. log the turn.
 
-The loop knows nothing about the game. It never checks a help switch: the
-prompt builder decides what the model is shown, and everything is logged
-whatever the switches say.
+The loop knows nothing about the game. It checks no help switch to decide what
+the model is shown: the prompt builder does that, and everything is logged
+whatever the switches say. The one switch that reaches past the prompt is
+``auto_advance_text``, which the loop hands to ``Adapter.act`` (see ``_turn``).
+Text that went by during the last act (``ActResult.seen_text``) is carried to
+the next prompt the same way the feedback line is.
 """
 from __future__ import annotations
 
@@ -167,6 +170,7 @@ class _Trial:
         self.result = TrialResult(passed=False, end_reason="budget", turns=0)
         self.frames = 0
         self.feedback: str | None = None
+        self.seen_text: tuple[str, ...] = ()
         self.last_actions: str | None = None
         self.last_skipped = False
         self.model_errors_in_a_row = 0
@@ -223,6 +227,7 @@ class _Trial:
             self.notes,
             nudge=status.nudge,
             hint=hint,
+            seen_text=self.seen_text,
         )
 
         record = TurnRecord(
@@ -250,11 +255,17 @@ class _Trial:
             self.last_actions = None
             reason = record.invalid_reason or "no reply"
             self.feedback = f"Your last reply could not be used ({reason}), so nothing was pressed."
+            self.seen_text = ()  # nothing was pressed, so nothing new went by
             record.feedback = self.feedback
         else:
-            result = self.adapter.act(parsed.presses)
+            # The one help switch that reaches the adapter. Every other switch only
+            # decides what the prompt shows; this one is help that acts (the adapter
+            # pages through text on the model's behalf, as the planned pathfinder
+            # would walk for it), so the adapter has to be told.
+            result = self.adapter.act(parsed.presses, auto_advance_text=self.config.help.auto_advance_text)
             self.frames += result.frames
             self.feedback = result.feedback
+            self.seen_text = tuple(result.seen_text)
             self.last_skipped = False
             self.last_actions = describe_presses(parsed.presses)
             self.history.add(HistoryEntry.from_act(turn, parsed.presses, result))
@@ -378,6 +389,7 @@ class _Trial:
                 self.adapter.load_checkpoint(Path(command.detail))
                 self.history = History(self.config.prompt.history_length)
                 self.feedback = None
+                self.seen_text = ()
                 self.last_actions = None
                 self.last_skipped = False
                 detail = Path(command.detail).name
