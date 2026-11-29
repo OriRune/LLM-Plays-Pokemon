@@ -56,6 +56,7 @@ def window_main(conn: Any) -> None:
                 _send(conn, P.SEEN_END, None)
             for event in pygame.event.get():
                 if event.type == pygame.QUIT:
+                    window.on_close()
                     _send(conn, P.QUIT, None)
                     return
                 if display.handle(event):  # a resize or F11
@@ -67,7 +68,9 @@ def window_main(conn: Any) -> None:
                 elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
                     window.handle_motion(event.pos)
                 elif event.type == pygame.KEYDOWN:
-                    if event.key == pygame.K_q and event.mod & pygame.KMOD_CTRL or window.handle_key(event.key):
+                    if event.key == pygame.K_q and event.mod & pygame.KMOD_CTRL or window.handle_key(
+                            event.key, getattr(event, "unicode", ""), event.mod):
+                        window.on_close()
                         _send(conn, P.QUIT, None)
                         return
             now = time.monotonic()

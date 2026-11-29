@@ -344,18 +344,26 @@ def test_a_live_window_shows_the_thought_before_the_buttons_are_pressed(tmp_path
     assert window.state.reasoning.startswith("Oak is speaking")
 
 
-def test_keys_pause_speed_and_help():
+def test_keys_pause_speed_and_help(tmp_path):
+    from harness.core.operator import read_commands
+
     sent = []
     window = LiveWindow(lambda kind, payload: sent.append((kind, payload)))
     window.state.speed = 2.0
+    window.handle_key(pygame.K_SPACE)  # no trial yet: nothing to pause
+    assert not window.state.paused and window.state.save_notice == "no trial is running"
+    window.state.apply("trial_start", {"operator_dir": str(tmp_path), "budget_turns": 5}, 0.0)
     assert window.handle_key(pygame.K_SPACE) is False
-    assert window.state.paused and sent[-1] == (P.PAUSE, True)
-    window.handle_message(P.BLOCKED, True)
+    # Space pauses through the operator folder (the loop holds before its next turn), not the pipe
+    assert window.state.paused and [(c.kind, c.text) for c in read_commands(tmp_path)] == [("pause", "")] and sent == []
+    window.state.apply("paused", {"paused": True, "turn": 3, "why": "request"}, 1.0)
     surf = surface()
     window.draw(surf)
     assert window.state.blocked
     window.handle_key(pygame.K_SPACE)
-    assert not window.state.paused and not window.state.blocked and sent[-1] == (P.PAUSE, False)
+    assert not window.state.paused and [c.kind for c in read_commands(tmp_path)] == ["resume"]
+    window.state.apply("paused", {"paused": False, "turn": 3, "why": "resume"}, 2.0)
+    assert not window.state.blocked
     window.handle_key(pygame.K_PLUS)
     assert sent[-1] == (P.SPEED, 4.0)
     window.handle_key(pygame.K_MINUS)

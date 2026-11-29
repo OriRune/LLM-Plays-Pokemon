@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any, Deque
 
 from harness.core.interfaces import TeamMember
+from harness.core.operator import write_command
 from harness.live.stream import StreamBuffer
 
 MAX_TURN_LINES = 400
@@ -333,12 +334,15 @@ class PanelState:
 
     # run control
     paused: bool = False  # the person asked for a pause
-    blocked: bool = False  # the run has actually stopped for it
+    blocked: bool = False  # the run has actually stopped for it (the loop is holding before the next turn)
+    stepping: bool = False  # paused, but playing one turn (N)
+    control: bool = False  # the person has the controls (F2): game keys go to the game
     ended: str | None = None  # a line about how the run ended
     report: str | None = None
-    operator_dir: str | None = None  # the trial's operator folder (F5 writes save.txt there)
+    operator_dir: str | None = None  # the trial's operator folder (F5 writes save.txt there, the console its commands)
     save_notice: str | None = None  # "save requested", then "saved at turn N"
     save_notice_at: float | None = None  # monotonic time a finished save was reported, to let it fade
+    command_result: list[str] = field(default_factory=list)  # what the last operator command gave back
 
     def status_line(self, now: float | None = None) -> str:
         if self.status_since is not None and self.status_kind == "thinking":
@@ -431,6 +435,8 @@ class LiveState(PanelState):
         self.seen_text = []
         self.ended = None
         self.report = None
+        self.blocked = self.stepping = False
+        self.command_result = []
         self.feedback = self.stop_event = None
         self.reasoning = self.actions = self.comment = ""
         self.note = self.thinking = None
@@ -592,8 +598,84 @@ class LiveState(PanelState):
         if d.get("error"):
             text += f" ({d['error']})"
         self.ended = text
-        self.paused = self.blocked = False
+        self.paused = self.blocked = self.stepping = self.control = False
         self._set_status(text, "done", now)
+
+    # the operator console (see harness.core.loop.Operator)
+
+    def _on_paused(self, d: dict[str, Any], now: float) -> None:
+        turn = d.get("turn")
+        if d.get("paused"):
+            self.paused, self.blocked, self.stepping = True, True, False
+            self._set_status(f"paused before turn {turn}", "idle", now)
+        elif d.get("why") == "step":
+            self.blocked, self.stepping = False, True  # still paused: one turn, then it holds again
+        else:
+            self.paused = self.blocked = self.stepping = False
+
+    def _on_operator(self, d: dict[str, Any], now: float) -> None:
+        kind, turn = str(d.get("kind") or ""), d.get("turn")
+        refused = d.get("refused")
+        lines = [str(x) for x in d.get("result") or []]
+        if kind == "command":
+            self.command_result = [f"refused: {refused}"] if refused else lines
+        text = f"{kind}: " + (f"refused: {refused}" if refused else "; ".join(lines) or "done")
+        self.save_notice, self.save_notice_at = text, now
+        if kind == "hint" and not refused:
+            self.hint = str(d.get("text") or "") or self.hint
+        after = d.get("after")
+        if kind == "goals" and not refused and isinstance(after, dict):
+            # the model's own writes since the last turn start first, then the operator's change on top
+            if isinstance(d.get("before"), dict):
+                self._take_knowledge(d["before"])
+            old_goals = list((self.knowledge or {}).get("goals") or [])
+            self.knowledge = {"goals": [str(g) for g in after.get("goals") or []],
+                              "entries": [dict(e) for e in after.get("entries") or [] if isinstance(e, dict)]}
+            self.goals = list(self.knowledge["goals"])
+            self._knowledge_seen = self.knowledge
+            if old_goals != self.goals:
+                change = MemChange(int(turn) if isinstance(turn, int) else 0, "goals", None, old_goals, list(self.goals))
+                self.memory_changes.append(change)
+                self._remember(f"t{turn}: operator {change.line()}")
+
+    def _on_manual_press(self, d: dict[str, Any], now: float) -> None:
+        self.feedback = d.get("feedback") or None
+        self.stop_event = d.get("stop_event") or None
+        self._set_status(f"you pressed {d.get('button')}: {self.feedback or ''}", "pressing", now)
+
+    def _on_manual_turn(self, d: dict[str, Any], now: float) -> None:
+        turn = int(d.get("turn") or self.turn + 1)
+        self.turn = turn
+        buttons = ", ".join(str(b) for b in d.get("buttons") or [])
+        self.feedback = d.get("feedback") or None
+        self.stop_event = d.get("stop_event") or None
+        self.skipped = False
+        seen = d.get("seen_text")
+        self.seen_text = [str(t) for t in seen] if isinstance(seen, (list, tuple)) else []
+        self.milestones = list(d.get("milestones") or self.milestones)
+        for name in d.get("milestones_new") or []:
+            self.milestone_turns.setdefault(name, turn)
+            self.memory.append(f"milestone reached: {name}")
+        self._take_team(d)
+        self.turns.append(TurnLine(turn, f"human: {buttons}", self.feedback or "", False, self.stop_event))
+        entry = ThoughtEntry(turn, kind="manual", pending=False)
+        entry.actions, entry.result, entry.stop_event = buttons, self.feedback or "", self.stop_event
+        self._new_entry(entry)
+        self._set_status(f"turn {turn} played by you: {buttons}", "idle", now)
+
+    def send_operator(self, kind: str, text: str = "", now: float | None = None) -> bool:
+        """Queue an operator command for the running trial (``harness.core.operator``). False, with the
+        reason in the status line, when there is no trial to send it to."""
+        now = time.monotonic() if now is None else now
+        if self.ended is not None or not self.operator_dir:
+            self.save_notice, self.save_notice_at = "no trial is running", now
+            return False
+        try:
+            write_command(self.operator_dir, kind, text)
+        except (OSError, ValueError) as exc:
+            self.save_notice, self.save_notice_at = f"{kind} could not be sent: {exc}", now
+            return False
+        return True
 
     def _on_checkpoint(self, d: dict[str, Any], now: float) -> None:
         if d.get("reason") != "manual":

@@ -16,7 +16,7 @@ Layout (see the spec's "Runs, trials, milestones and logging")::
                                 the copy the trial started from (see ``harness.core.saves``)
             notes.md            path only; the memory module writes it
             knowledge.json      path only; the knowledge base writes it (knowledge_base switch)
-            interventions.jsonl one line per operator action (hint, checkpoint_load, save)
+            interventions.jsonl one line per operator action (hint, checkpoint_load, save, manual, goals, command)
             trial.json          written at the end, atomically
 
 ``summary.json`` is not written here; a later package aggregates trials with
@@ -75,10 +75,13 @@ __all__ = [
 
 SCHEMA_VERSION = 1
 
-INTERVENTION_KINDS: tuple[str, ...] = ("hint", "checkpoint_load", "save")
+INTERVENTION_KINDS: tuple[str, ...] = ("hint", "checkpoint_load", "save", "manual", "goals", "command")
 #: The kinds that help the model, so a trial with one of them is assisted. A ``save``
 #: (a checkpoint made on the operator's request) changes nothing in the game or the prompt.
-ASSISTING_KINDS: tuple[str, ...] = ("hint", "checkpoint_load")
+#: ``manual``: the operator pressed buttons (a turn with no model call); ``goals``: the operator
+#: replaced the model's goals; ``command``: the operator ran an adapter command (a cheat).
+#: Pausing and stepping are not interventions: they change nothing the model sees.
+ASSISTING_KINDS: tuple[str, ...] = ("hint", "checkpoint_load", "manual", "goals", "command")
 END_REASONS: tuple[str, ...] = ("passed", "budget", "error", "stopped")
 
 _PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
@@ -178,7 +181,9 @@ def _check_keys(obj: Any, keys: tuple[str, ...], where: str) -> None:
 @dataclass
 class Intervention:
     """A human intervention applied at a turn. ``detail`` is the hint text for
-    a ``hint`` and the checkpoint file name for a ``checkpoint_load``. Paths
+    a ``hint``, the checkpoint file name for a ``checkpoint_load``, the buttons
+    for ``manual``, the goals joined with `` | `` for ``goals`` and the command
+    line for ``command``. Paths
     are reduced to a name or ``~``-form; this never stores a home directory."""
 
     kind: str

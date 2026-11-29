@@ -134,7 +134,7 @@ HELP = "help"
 
 HINT = "hint"
 CHECKPOINT_LOAD = "checkpoint_load"
-INTERVENTIONS = (HINT, CHECKPOINT_LOAD)
+INTERVENTIONS = (HINT, CHECKPOINT_LOAD, "manual", "goals", "command")  # the last three: operator console (WP8.7)
 
 MAX_REPORTED_TOKENS = 8
 """At most this many new tokens (sorted) are listed in a status."""

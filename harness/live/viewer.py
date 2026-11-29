@@ -49,6 +49,11 @@ DETAIL_BAR_TEXTS = (
     "Tab back   Left/Right turn   wheel scroll   [ ] column   F11 full   F1 help",
     "Tab back   Left/Right turn   F1 help",
 )
+INSPECT_BAR_TEXTS = (
+    "I back   Left/Right turn   wheel or Up/Down scroll the column under the pointer   [ ] column   F1 help",
+    "I back   Left/Right turn   wheel scroll   [ ] column   F1 help",
+    "I back   Left/Right turn",
+)
 WHEEL_LINES = 3
 MAX_MEMORY_LINES = 40
 NONE_MARKER = "(none)"  # what the prompt prints for an empty section
@@ -107,7 +112,8 @@ def _change_lines(changes: Any) -> list[str]:
     lines: list[str] = []
     for c in changes if isinstance(changes, list) else []:
         try:
-            lines.append(Change(**c).line())
+            fields = {k: v for k, v in c.items() if k != "by"}
+            lines.append(("operator " if c.get("by") == "operator" else "") + Change(**fields).line())
         except (TypeError, ValueError):
             lines.append(str(c))
     return lines
@@ -134,7 +140,8 @@ def apply_change(goals: list[str], entries: dict[str, str], change: MemChange) -
 
 def _turn_entry(r: TurnRecord) -> ThoughtEntry:
     """The thought-log entry for one recorded turn."""
-    e = ThoughtEntry(r.turn, pending=False)
+    manual = r.intervention is not None and r.intervention.kind == "manual"
+    e = ThoughtEntry(r.turn, kind="manual" if manual else "turn", pending=False)
     e.latency_s = r.latency_s
     e.thinking = r.thinking or ""
     for number, attempt in enumerate(r.attempts, 1):
@@ -259,7 +266,8 @@ class TrialView:
                     milestones.setdefault(name, r.turn)
         self.milestones: dict[str, int] = milestones
         self._lines = [
-            TurnLine(r.turn, "(skipped)" if r.skipped else describe_actions(r) or "-", r.feedback, r.skipped, r.stop_event)
+            TurnLine(r.turn, "(skipped)" if r.skipped else ("human: " if _manual(r) else "") + (describe_actions(r) or "-"),
+                     r.feedback, r.skipped, r.stop_event)
             for r in self.records
         ]
         self.turn_numbers = [r.turn for r in self.records]
@@ -345,7 +353,11 @@ class TrialView:
         s.model_stats = self._stats_after[index] if self.has_stats else None
 
         invalid_first = r.attempts[0].invalid_reason if r.attempts else None
-        if r.skipped:
+        if _manual(r):
+            s.actions = describe_actions(r)
+            s.status_kind = "done"
+            s.status = f"a human played this turn: {s.actions}"
+        elif r.skipped:
             s.status_kind = "invalid"
             s.status = f"turn skipped: {r.invalid_reason or 'no reply'}"
             s.invalid_reason, s.invalid_raw = r.invalid_reason, r.reply_raw
@@ -403,6 +415,11 @@ class TrialView:
         return min(range(len(self.records)), key=lambda i: abs(self.turn_numbers[i] - turn))
 
 
+def _manual(r: TurnRecord) -> bool:
+    """A turn the operator played (the watch window's F2), with no model call."""
+    return r.intervention is not None and r.intervention.kind == "manual"
+
+
 def _trial_number(path: Path) -> int:
     name = path.name
     return int(name[6:]) if name.startswith("trial_") and name[6:].isdigit() else 1
@@ -431,6 +448,8 @@ class ViewerWindow:
         if index != self.index:
             for name in ("log", "turns", "memory", "d_turns", "milestones"):
                 self.panels.scroll_of(name).to_bottom()  # the chosen turn is the newest line: show it
+            for name in ("i_prompt", "i_details"):
+                self.panels.scroll_of(name).to_top()
         self.index = index
         self.dirty = True
 
@@ -439,13 +458,16 @@ class ViewerWindow:
         the detail view, when it is over none), three lines a notch."""
         self.dirty = True
         name = self.painter.panel_at(pos) if pos is not None else None
-        if name is None or name.startswith("d_") != self.panels.detail:
+        if name is None or not self.panels.shows(name):
             name = self.panels.target
         self.panels.scroll_of(name).scroll(WHEEL_LINES * dy)
 
     def handle_motion(self, pos: tuple[int, int]) -> None:
         name = self.painter.panel_at(pos)
-        if self.panels.detail and name in ("d_sees", "d_memory", "d_turns") and name != self.panels.focus:
+        if self.panels.inspect and name in ("i_prompt", "i_details") and name != self.panels.inspect_focus:
+            self.panels.inspect_focus = name
+            self.dirty = True
+        elif self.panels.detail and not self.panels.inspect and name in ("d_sees", "d_memory", "d_turns") and name != self.panels.focus:
             self.panels.focus = name
             self.dirty = True
 
@@ -466,13 +488,18 @@ class ViewerWindow:
         elif key == pygame.K_ESCAPE:
             if self.typed:
                 self.typed = ""
+            elif self.panels.inspect:
+                self.panels.toggle_inspect()
             else:
                 return True
         elif key == pygame.K_TAB:
+            self.panels.inspect = False
             self.panels.detail = not self.panels.detail
-        elif key == pygame.K_LEFTBRACKET and self.panels.detail:
+        elif key == pygame.K_i:
+            self.panels.toggle_inspect()
+        elif key == pygame.K_LEFTBRACKET and (self.panels.detail or self.panels.inspect):
             self.panels.cycle_focus(-1)
-        elif key == pygame.K_RIGHTBRACKET and self.panels.detail:
+        elif key == pygame.K_RIGHTBRACKET and (self.panels.detail or self.panels.inspect):
             self.panels.cycle_focus(1)
         elif key == pygame.K_UP:
             target.scroll(WHEEL_LINES)
@@ -505,6 +532,12 @@ class ViewerWindow:
             else:
                 self.goto(self.index + 1)
 
+    def _record(self, index: int) -> dict:
+        """The chosen turn's record as stored, for the inspector (kept, so its layout is cached)."""
+        if getattr(self, "_record_cache", (None, None))[0] != index:
+            self._record_cache = (index, self.view.records[index].to_json())
+        return self._record_cache[1]
+
     def _picture(self, index: int) -> pygame.Surface | None:
         """The turn's picture at its own size (the painter scales it to the window)."""
         if index not in self._pictures:
@@ -520,7 +553,8 @@ class ViewerWindow:
         state = self.view.state_at(self.index)
         if self.playing:
             state.status = "playing: " + state.status
-        bar = f"go to turn: {self.typed}_   (Enter to go, Esc to cancel)" if self.typed else (DETAIL_BAR_TEXTS if self.panels.detail else BAR_TEXTS)
+        bars = INSPECT_BAR_TEXTS if self.panels.inspect else DETAIL_BAR_TEXTS if self.panels.detail else BAR_TEXTS
+        bar = f"go to turn: {self.typed}_   (Enter to go, Esc to cancel)" if self.typed else bars
         self.painter.draw(
             surface,
             state,
@@ -530,6 +564,7 @@ class ViewerWindow:
             bar=bar,
             help_lines=VIEWER_HELP_LINES if self.show_help else None,
             view=self.panels,
+            record=self._record(self.index) if self.panels.inspect else None,
         )
         self.dirty = False
 

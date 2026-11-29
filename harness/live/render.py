@@ -56,6 +56,7 @@ move for it.
 from __future__ import annotations
 
 import io
+import json
 import math
 import os
 import re
@@ -87,6 +88,7 @@ GAME_MAX_W = 0.6  # the game takes at most this share of the width...
 GAME_MAX_H = 0.67  # ...and of the height
 COLUMNS_FROM = 900  # game width from which the strip under it has three columns
 SMALL_PX = 12  # the party row's own, smaller type
+BIG_PX = 26  # the banner over the game while paused or while the person plays
 PARTY_CELL_H = 58  # one party cell: icon, name, level, HP bar, HP numbers
 PARTY_CELL_MAX_W = 120
 PARTY_CELL_MIN_W = 100  # narrower than this and the row wraps onto another line
@@ -130,9 +132,16 @@ STATUS_TAGS = {  # condition name -> (tag, tag colour)
 STATUS_COLORS = {"thinking": WARN, "pressing": GOOD, "invalid": BAD, "error": BAD, "done": HEAD, "idle": DIM}
 
 HELP_LINES = (
-    "Space          pause or resume the run (it stops at the next step)",
+    "Space          pause or resume the run (it holds before the next turn)",
+    "N              while paused: play one turn, then pause again",
+    "F2             take the controls (pauses the run) / give them back",
+    "  playing:     arrows, Z = A, X = B, Enter = START, Backspace = SELECT",
+    "G              edit the model's goals (Ctrl+Enter saves, Esc cancels)",
+    "H              type a hint for the next prompt (Enter sends)",
+    "C              send a command to the game, such as a cheat (Enter sends; 'help' lists them)",
+    "I              inspector: the last turn's prompt, reply, stuck status and press details",
     "+ / -          faster / slower (x0.5 ... x16, max)",
-    "F5             save: a checkpoint at the end of this turn (resume it with run --resume)",
+    "F5             save: a checkpoint at the end of this turn, or now while paused",
     "Tab            detail view: the whole window shows the text in full; Tab again to leave",
     "F11            full screen on / off (the window can also be resized or maximised)",
     "Mouse wheel    scroll the panel under the pointer, three lines a notch",
@@ -141,13 +150,14 @@ HELP_LINES = (
     "Home / End     its oldest line / back to the newest",
     "[ / ]          detail view: choose the previous / next column",
     "F1             this help",
-    "Esc            close the window (the run goes on without it)",
+    "Esc            give the controls back while playing; otherwise close the window (the run goes on, unpaused)",
 )
 VIEWER_HELP_LINES = (
     "Left / Right   previous / next turn",
     "PageUp / Down  ten turns back / forward",
     "Home / End     first / last turn",
     "Tab            detail view: the whole window shows the text in full; Tab again to leave",
+    "I              inspector: this turn's prompt, reply, stuck status and press details",
     "F11            full screen on / off (the window can also be resized or maximised)",
     "Mouse wheel    scroll the panel under the pointer, three lines a notch",
     "Up / Down      scroll the thought log (the column under the pointer in the detail view)",
@@ -286,30 +296,63 @@ class LogScroll:
 
 
 DETAIL_PANELS = ("d_sees", "d_memory", "d_turns")
+INSPECT_PANELS = ("i_prompt", "i_details")
 
 
 class ViewState:
-    """Which view is showing and how far each panel is scrolled."""
+    """Which view is showing and how far each panel is scrolled. ``inspect`` (the inspector,
+    key I) is shown instead of the normal or the detail view while it is on."""
 
     def __init__(self) -> None:
         self.detail = False
+        self.inspect = False
         self.focus = DETAIL_PANELS[0]  # the detail column that PgUp/PgDn scroll
+        self.inspect_focus = INSPECT_PANELS[1]
         self.scrolls: dict[str, LogScroll] = {
             "log": LogScroll(), "turns": LogScroll(), "sees": LogScroll("top"), "memory": LogScroll(),
             "d_sees": LogScroll("top"), "d_memory": LogScroll("top"), "d_turns": LogScroll(),
             "goals": LogScroll("top"), "milestones": LogScroll(), "model": LogScroll("top"),
+            "i_prompt": LogScroll("top"), "i_details": LogScroll("top"),
         }
 
     @property
     def target(self) -> str:
         """The panel the keys scroll."""
+        if self.inspect:
+            return self.inspect_focus
         return self.focus if self.detail else "log"
+
+    def shows(self, name: str) -> bool:
+        """Whether the panel ``name`` belongs to the view that is showing."""
+        if self.inspect:
+            return name.startswith("i_")
+        return name.startswith("d_") if self.detail else not name.startswith(("d_", "i_"))
 
     def scroll_of(self, name: str) -> LogScroll:
         return self.scrolls[name]
 
     def cycle_focus(self, step: int) -> None:
+        if self.inspect:
+            self.inspect_focus = INSPECT_PANELS[(INSPECT_PANELS.index(self.inspect_focus) + step) % len(INSPECT_PANELS)]
+            return
         self.focus = DETAIL_PANELS[(DETAIL_PANELS.index(self.focus) + step) % len(DETAIL_PANELS)]
+
+    def toggle_inspect(self) -> None:
+        self.inspect = not self.inspect
+        if self.inspect:
+            for name in INSPECT_PANELS:
+                self.scrolls[name].to_top()
+
+
+@dataclass
+class EditorView:
+    """An open text editor of the watch window, as the painter draws it."""
+
+    title: str
+    text: str
+    help: str
+    multiline: bool = False
+    result: list[str] = field(default_factory=list)  # lines shown under the text (a command's answer)
 
 
 class Painter:
@@ -322,6 +365,8 @@ class Painter:
         self.small = pygame.font.Font(path, SMALL_PX)
         self.small_bold = pygame.font.Font(path, SMALL_PX)
         self.small_bold.set_bold(True)
+        self.big_font = pygame.font.Font(path, BIG_PX)  # the PAUSED / YOU ARE PLAYING banner
+        self.big_font.set_bold(True)
         self.slh = self.small.get_linesize() + 1
         self.lh = self.font.get_linesize() + 1
         self.cw = self.font.size("M")[0]
@@ -425,15 +470,20 @@ class Painter:
         bar: str | Sequence[str] = "",
         help_lines: Sequence[str] | None = None,
         view: ViewState | None = None,
+        editor: EditorView | None = None,
+        record: dict | None = None,
     ) -> None:
         """Draw the window on ``surface`` (its size decides the layout). ``game`` is the game's own
         picture at any size; it is scaled here. ``bar`` is the hint line, or several of different
-        lengths from which the longest that fits is shown."""
+        lengths from which the longest that fits is shown. ``editor`` is an open text editor, drawn
+        over everything; ``record`` is the turn record (``TurnRecord.to_json``) the inspector shows."""
         view = view or ViewState()
         surface.set_clip(None)
         surface.fill(BG)
         self.regions = {}
-        if view.detail:
+        if view.inspect:
+            self._draw_inspect(surface, state, record, now, bar, view)
+        elif view.detail:
             self._draw_detail(surface, state, game, now, selected_turn, bar, view)
         else:
             self.layout = compute_layout(surface.get_size(), state.team is not None)
@@ -441,6 +491,8 @@ class Painter:
             self._draw_party(surface, state, self.layout.party)
             self._draw_panel(surface, state, now, selected_turn, view)
             self._draw_bottom(surface, state, selected_turn, now, view)
+        if editor is not None:
+            self._draw_editor(surface, editor)
         if help_lines:
             self._draw_help(surface, help_lines)
         surface.set_clip(None)
@@ -476,8 +528,30 @@ class Painter:
     def run_tag(self, state: PanelState) -> tuple[str, Color] | None:
         if state.ended:
             return "FINISHED", HEAD
+        if state.control:
+            return ("YOU ARE PLAYING", GOOD) if state.blocked else ("YOU ARE PLAYING after this turn", GOOD)
+        if state.stepping:
+            return "STEPPING one turn", WARN
         if state.paused:
-            return ("PAUSED", BAD) if state.blocked else ("PAUSING after the model replies", WARN)
+            return ("PAUSED", BAD) if state.blocked else ("PAUSING at the end of this turn", WARN)
+        return None
+
+    def banner(self, state: PanelState) -> tuple[str, str, Color] | None:
+        """The band across the top of the game while the run is paused or the person plays:
+        (headline, what the keys do, colour)."""
+        if state.ended:
+            return None
+        if state.control:
+            keys = "arrows move · Z = A · X = B · Enter = START · Backspace = SELECT · F2 give back"
+            if state.blocked:
+                return "YOU ARE PLAYING", keys, GOOD
+            return "YOU ARE PLAYING after this turn", "the run holds when the model's turn is over; " + keys, GOOD
+        if state.stepping:
+            return "STEPPING", "one turn, then paused again", WARN
+        if state.paused:
+            if state.blocked:
+                return "PAUSED", "Space resume · N one turn · F2 play · G goals · H hint · C command", BAD
+            return "PAUSING", "the run holds at the end of this turn", WARN
         return None
 
     def _draw_game(self, surface, state, game, bar) -> None:
@@ -498,13 +572,30 @@ class Painter:
         if state.held:
             held = self.text_surface("held: " + " ".join(state.held), GOOD, True)
             surface.blit(held, (gw - PAD - held.get_width(), y))
-        tag = self.run_tag(state)
-        if tag is not None:
-            label = self.text_surface(" " + tag[0] + " ", tag[1], True)
+        banner = self.banner(state)
+        if banner is not None:
+            self._draw_banner(surface, area, *banner)
+        elif state.ended:
+            label = self.text_surface(" FINISHED ", HEAD, True)
             back = pygame.Surface((label.get_width() + 4, label.get_height() + 4), pygame.SRCALPHA)
             back.fill((0, 0, 0, 200))
             surface.blit(back, (PAD, PAD))
             surface.blit(label, (PAD + 2, PAD + 2))
+
+    def _draw_banner(self, surface: pygame.Surface, area: pygame.Rect, head: str, keys: str, color: Color) -> None:
+        """A band across the top of ``area``: a coloured edge, the headline in large letters, the keys under it."""
+        big = self.big_font.render(head, True, color)
+        lines = self.wrap(keys, area.w - 2 * PAD)
+        height = big.get_height() + len(lines) * self.lh + 12
+        band = pygame.Surface((area.w, height), pygame.SRCALPHA)
+        band.fill((0, 0, 0, 215))
+        surface.blit(band, area.topleft)
+        surface.fill(color, pygame.Rect(area.x, area.y + height - 3, area.w, 3))
+        surface.blit(big, (area.x + PAD, area.y + 4))
+        y = area.y + 4 + big.get_height()
+        for line in lines:
+            surface.blit(self.text_surface(line, TEXT), (area.x + PAD, y))
+            y += self.lh
 
     # ---------------------------------------------------------- the party row
 
@@ -731,6 +822,8 @@ class Painter:
         wrap = lambda text, prefix="", indent="": self.wrap(text, width, prefix, indent)  # noqa: E731
         if e.kind == "reflection":
             title = f"Looking back after turn {e.turn}" + (f"  ({e.trigger})" if e.trigger else "")
+        elif e.kind == "manual":
+            title = f"Turn {e.turn}  ·  played by a human"
         else:
             title = f"Turn {e.turn}"
         if e.latency_s is not None:
@@ -762,6 +855,8 @@ class Painter:
             out += [LogLine(l, DIMMER) for l in shown]
         if reasoning.strip():
             out += [LogLine(l, TEXT) for l in wrap(reasoning.strip())]
+        elif e.kind == "manual":
+            out.append(LogLine("(no model call: the person at the window pressed the buttons)", DIM))
         elif e.pending and not started and not e.problems:
             out.append(LogLine("(waiting for the model)", DIM))
         if writing:
@@ -772,7 +867,7 @@ class Painter:
             out += [LogLine(l, WARN) for l in wrap(e.note, "Note: ", "      ")]
         for change in e.changes:
             out += [LogLine(l, HEAD) for l in wrap(change, "Memory: ", "        ")]
-        if e.kind == "turn":
+        if e.kind in ("turn", "manual"):
             if e.result or e.skipped:
                 text = e.result or "(turn skipped)"
                 if e.stop_event:
@@ -846,7 +941,7 @@ class Painter:
         start, end = scroll.span()
         for line, index in flat[start:end]:
             entry = entries[index]
-            selected = selected_turn is not None and entry.kind == "turn" and entry.turn == selected_turn
+            selected = selected_turn is not None and entry.kind in ("turn", "manual") and entry.turn == selected_turn
             live = selected_turn is None and entry.pending
             bg = line.bg
             if selected:
@@ -1327,6 +1422,213 @@ class Painter:
             self._panel(surface, name, inner[name], title, lines, view.scroll_of(name), key="wheel", focus=view.focus == name,
                         title_color=HEAD if view.focus == name else DIM)
         surface.set_clip(outer)
+
+
+    # ----------------------------------------------------------- the editors
+
+    def editor_lines(self, editor: EditorView, width: int) -> list[LogLine]:
+        """The text being typed, wrapped, with a numbered line per goal in a multi-line editor."""
+        out: list[LogLine] = []
+        rows = editor.text.split("\n") if editor.multiline else [editor.text]
+        for i, row in enumerate(rows, 1):
+            prefix = f"{i}. " if editor.multiline else "> "
+            out += [LogLine(l, TEXT) for l in self.wrap(row, width, prefix, " " * len(prefix))]
+        return out
+
+    def _draw_editor(self, surface: pygame.Surface, editor: EditorView) -> None:
+        W, H = surface.get_size()
+        width = max(min(W - 2 * PAD, 260), min(W - 2 * PAD, max(640, int(W * 0.6))))
+        inner = width - 2 * PAD
+        text = self.editor_lines(editor, inner - self.cw)
+        result = [LogLine(l, WARN) for r in editor.result for l in self.wrap(r, inner, "", "  ")]
+        helps = self.wrap(editor.help, inner)
+        rows = 1 + len(helps) + 1 + len(text) + (1 + len(result) if result else 0)
+        height = min(H - 2 * PAD, rows * self.lh + 2 * PAD)
+        box = pygame.Rect((W - width) // 2, max(PAD, min(H // 4, H - height - PAD)), width, height)
+        outer = surface.get_clip()
+        surface.set_clip(box)
+        surface.fill(BG_BAR, box)
+        pygame.draw.rect(surface, HEAD, box, 2)
+        x, y = box.x + PAD, box.y + PAD
+        surface.blit(self.text_surface(self.fit(editor.title, inner), HEAD, True), (x, y))
+        y += self.lh
+        for line in helps:
+            surface.blit(self.text_surface(line, DIM), (x, y))
+            y += self.lh
+        y += self.lh // 2
+        field = pygame.Rect(x - 4, y - 2, inner + 8, len(text) * self.lh + 4)
+        surface.fill(BG_PANEL, field)
+        last_y = y
+        for line in text:
+            surface.blit(self.text_surface(line.text, line.color), (x, y))
+            last_y = y
+            y += self.lh
+        caret_x = x + self.width(text[-1].text if text else "")
+        surface.fill(GOOD, pygame.Rect(caret_x + 1, last_y + 1, max(2, self.cw // 2), self.lh - 3))
+        if result:
+            y += self.lh // 2
+            for line in result:
+                surface.blit(self.text_surface(line.text, line.color), (x, y))
+                y += self.lh
+        surface.set_clip(outer)
+
+    # ---------------------------------------------------------- the inspector
+
+    def _json_lines(self, value, width: int, color: Color = TEXT) -> list[LogLine]:
+        text = json.dumps(value, indent=1, ensure_ascii=False) if not isinstance(value, str) else value
+        return [LogLine(l, color) for l in self.wrap_keep(text, width, "   ")]
+
+    def inspect_lines(self, record: dict | None, width_prompt: int, width_details: int) -> tuple[list[LogLine], list[LogLine]]:
+        """The inspector's two columns for a turn record (``TurnRecord.to_json``): the prompt as sent, and
+        everything else about the turn: the reply and thinking, the model calls with their numbers, the
+        stuck detector's status, the presses with their details, what the operator did."""
+        if record is None:
+            none = [LogLine("(no turn has been written yet)", DIM)]
+            return none, list(none)
+        key = (id(record), record.get("turn"), width_prompt, width_details)
+        cached = getattr(self, "_inspect_cache", None)
+        if cached is not None and cached[0] == key and cached[1] is record:
+            return cached[2], cached[3]
+        extra = record.get("extra") if isinstance(record.get("extra"), dict) else {}
+        manual = isinstance(record.get("intervention"), dict) and record["intervention"].get("kind") == "manual"
+
+        prompt: list[LogLine] = []
+        text = str(record.get("prompt") or "")
+        if manual or not text:
+            prompt.append(LogLine("(no model call: a human played this turn)" if manual else "(no prompt recorded)", DIM))
+        for line in text.split("\n"):
+            if line.startswith("=== ") and line.endswith(" ==="):
+                prompt.append(LogLine(line, HEAD, True))
+            elif line.startswith("## "):
+                prompt.append(LogLine(line, WARN, True))
+            else:
+                prompt += [LogLine(l, TEXT) for l in self.wrap_keep(line, width_prompt, "  ")]
+
+        out: list[LogLine] = []
+        w = width_details
+
+        def head(title: str) -> None:
+            if out:
+                out.append(LogLine("", TEXT))
+            out.append(LogLine(title, HEAD, True))
+
+        def body(value: str, color: Color = TEXT, prefix: str = "", indent: str = "  ") -> None:
+            out.extend(LogLine(l, color) for l in self.wrap(value, w, prefix, indent))
+
+        bits = [f"turn {record.get('turn')}", str(record.get("mode") or ""), f"frame {record.get('frame')}", str(record.get("time") or "")]
+        head("TURN")
+        body("  ·  ".join(b for b in bits if b))
+        iv = record.get("intervention")
+        if isinstance(iv, dict):
+            body(f"intervention: {iv.get('kind')}: {iv.get('detail')}", WARN)
+        if record.get("skipped"):
+            body(f"skipped: {record.get('invalid_reason')}", BAD)
+
+        if not manual:
+            head("REPLY (raw)")
+            body(str(record.get("reply_raw") or "(none)"), TEXT if record.get("reply_raw") else DIM)
+            for i, attempt in enumerate(record.get("attempts") or [], 1):
+                if isinstance(attempt, dict):
+                    body(f"earlier reply {i} ({attempt.get('invalid_reason')}): {attempt.get('raw')}", BAD)
+            head("THINKING")
+            body(str(record.get("thinking") or "(none)"), DIMMER if record.get("thinking") else DIM)
+            head("MODEL CALLS")
+            body(f"total: {record.get('prompt_tokens')} tokens in, {record.get('completion_tokens')} out, "
+                 f"{record.get('latency_s')} s" + ("  (cut off)" if record.get("truncated") else ""))
+            for i, call in enumerate(extra.get("model_calls") or [], 1):
+                out.extend(self._json_lines(call, w) if not isinstance(call, dict) else
+                           [LogLine(f"call {i}", WARN, True)] + self._json_lines(call, w))
+
+        head("ACTIONS AND RESULT")
+        actions = ", ".join(f"{a.get('button')}" + (f" x{a.get('count')}" if a.get("count", 1) != 1 else "")
+                            for a in record.get("actions") or [] if isinstance(a, dict))
+        n = record.get('presses_requested')
+        body(f"asked: {actions or '(nothing)'}  ({n} press{'' if n == 1 else 'es'})")
+        body(f"executed: {', '.join(record.get('executed') or []) or '(nothing)'}")
+        body(f"stop event: {record.get('stop_event') or 'none'}")
+        body(f"feedback: {record.get('feedback') or '(none)'}")
+        if extra.get("seen_text"):
+            body("text that went by: " + " / ".join(str(t) for t in extra["seen_text"]), DIM)
+
+        if manual and isinstance(extra.get("manual"), list):
+            head("EACH PRESS (the operator's)")
+            for i, press in enumerate(extra["manual"], 1):
+                out.append(LogLine(f"press {i}: {press.get('button')}", WARN, True))
+                out.extend(self._json_lines({k: v for k, v in press.items() if k != "button"}, w))
+        elif "act_details" in extra:
+            head("PRESS DETAILS (act_details)")
+            out.extend(self._json_lines(extra.get("act_details"), w))
+
+        if "stuck" in extra:
+            head("STUCK DETECTOR")
+            stuck = extra["stuck"]
+            if isinstance(stuck, dict):
+                for k, v in stuck.items():
+                    out.extend(LogLine(l, TEXT) for l in self.wrap(f"{k}: {v if isinstance(v, str) else json_text(v)}", w, "", "    "))
+            else:
+                out.extend(self._json_lines(stuck, w))
+        if record.get("nudge"):
+            body("nudge shown: " + str(record["nudge"]), WARN)
+        if extra.get("operator"):
+            head("WHAT THE OPERATOR DID BEFORE THIS TURN")
+            out.extend(self._json_lines(extra["operator"], w, WARN))
+        if isinstance(extra.get("knowledge"), dict) and extra["knowledge"].get("changes"):
+            head("MEMORY WRITES")
+            out.extend(self._json_lines(extra["knowledge"]["changes"], w))
+        if isinstance(extra.get("reflection"), dict):
+            head("LOOKING BACK AFTER THIS TURN")
+            info = extra["reflection"]
+            if info.get("skipped"):
+                body(f"skipped: {info['skipped']}", DIM)
+            else:
+                body(f"trigger: {info.get('trigger')}  ·  {info.get('prompt_tokens')} in, {info.get('completion_tokens')} out, {info.get('latency_s')} s")
+                body("reply: " + str(info.get("raw") or "(none)"))
+                if info.get("thinking"):
+                    body("thinking: " + str(info["thinking"]), DIMMER)
+                if info.get("prompt"):
+                    out.append(LogLine("prompt:", DIM))
+                    out += [LogLine(l, DIM) for l in self.wrap_keep(str(info["prompt"]), w, "  ")]
+        self._inspect_cache = (key, record, prompt, out)
+        return prompt, out
+
+    def _draw_inspect(self, surface, state: PanelState, record: dict | None, now: float | None, bar, view: ViewState) -> None:
+        W, H = surface.get_size()
+        x, y = PAD, PAD
+        turn = record.get("turn") if isinstance(record, dict) else None
+        title = "INSPECTOR" + (f"  ·  turn {turn}" if turn is not None else "") + "  ·  " + (state.model or "(model)")
+        surface.blit(self.text_surface(self.fit(title, W - 2 * PAD - 240), TEXT, True), (x, y))
+        tag = self.run_tag(state)
+        if tag is not None:
+            label = self.text_surface(tag[0], tag[1], True)
+            surface.blit(label, (W - PAD - label.get_width(), y))
+        y += self.lh + 6
+        pygame.draw.line(surface, RULE, (0, y), (W, y))
+        y += 2
+        bar_h = self.lh + 6
+        bar_rect = pygame.Rect(0, H - bar_h, W, bar_h)
+        surface.fill(BG_BAR, bar_rect)
+        surface.blit(self.text_surface(self.pick_bar(bar, W - 2 * PAD), DIM), (PAD, bar_rect.y + 3))
+        body = pygame.Rect(0, y, W, max(0, bar_rect.y - y))
+        surface.fill(BG_PANEL, body)
+        wa = W // 2
+        pygame.draw.line(surface, RULE, (wa, body.y + 4), (wa, body.bottom - 4))
+        rects = {"i_prompt": pygame.Rect(PAD, body.y + 4, wa - 2 * PAD, body.h - 8),
+                 "i_details": pygame.Rect(wa + PAD, body.y + 4, W - wa - 2 * PAD, body.h - 8)}
+        prompt, details = self.inspect_lines(record, self.text_width(rects["i_prompt"]), self.text_width(rects["i_details"]))
+        outer = surface.get_clip()
+        surface.set_clip(body)
+        for name, title, lines in (("i_prompt", "PROMPT SENT (system and user, as logged)", prompt),
+                                   ("i_details", "REPLY, MODEL CALLS, PRESSES, STUCK DETECTOR", details)):
+            self._panel(surface, name, rects[name], title, lines, view.scroll_of(name), key="wheel",
+                        focus=view.inspect_focus == name, title_color=HEAD if view.inspect_focus == name else DIM)
+        surface.set_clip(outer)
+
+
+def json_text(value) -> str:
+    try:
+        return json.dumps(value, ensure_ascii=False)
+    except (TypeError, ValueError):
+        return str(value)
 
 
 def frame_surface(width: int, height: int, rgb: bytes) -> pygame.Surface:

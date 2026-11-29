@@ -10,7 +10,7 @@ Commands::
     run CONFIG.toml [--scenario NAME] [--trials N] [--preset NAME] [--model-name NAME]
                     [--base-url URL] [--seed N] [--budget N] [--verbose]
                     [--watch [--watch-speed X]] [--no-stream]
-                    [--resume SOURCE [--fresh-memory]]
+                    [--resume SOURCE [--fresh-memory]] [--paused]
     summary RUN_DIR
     scenarios [CONFIG.toml]
     replay TRIAL_DIR
@@ -18,6 +18,13 @@ Commands::
     view TRIAL_DIR
     save SOURCE NAME [--force] [--config CONFIG.toml]
     saves [CONFIG.toml]
+    operator TRIAL_OR_RUN_DIR KIND [TEXT ...]
+
+``run --paused`` starts the (first) trial paused before its first turn. ``operator`` sends a
+command to a running trial through its ``operator/`` folder (see ``harness.core.loop.Operator``):
+``pause``, ``resume``, ``step``, ``release``, ``press A B UP``, ``hint TEXT``, ``goals "one" "two"``
+(one goal per argument; none clears them), ``command TEXT``, ``load CHECKPOINT``, ``save [NAME]``,
+or ``status``. Given a run folder, it uses the newest trial in it.
 
 ``run --resume SOURCE`` starts a new run folder with one trial that continues from a
 checkpoint, with the model and switches CONFIG says. SOURCE is a save name, a ``.state``
@@ -124,6 +131,15 @@ def _parser() -> argparse.ArgumentParser:
                           "(one trial, in a new run folder; turn numbers go on from the save)")
     run.add_argument("--fresh-memory", action="store_true",
                      help="with --resume: start with empty goals, memory entries, notes and exploration memory")
+    run.add_argument("--paused", action="store_true",
+                     help="hold before the first turn until resumed (Space in the watch window, or `operator DIR resume`)")
+
+    operator = sub.add_parser("operator", help="send a command to a running trial (pause, resume, step, press, hint, goals, ...)")
+    operator.add_argument("trial_dir", type=Path, help="the running trial's folder, or its run folder (the newest trial)")
+    operator.add_argument("kind", choices=("pause", "resume", "step", "release", "press", "hint", "goals", "command", "load",
+                                           "save", "status"))
+    operator.add_argument("text", nargs="*", help="buttons for press; the text for hint and command; one goal per argument "
+                                                  "for goals; a checkpoint file name for load; a save name for save")
 
     summary = sub.add_parser("summary", help="rebuild summary.json from a run folder and print it")
     summary.add_argument("run_dir", type=Path)
@@ -186,6 +202,8 @@ def main(
             return _cmd_save(args, adapter_factory)
         if args.command == "saves":
             return _cmd_saves(args)
+        if args.command == "operator":
+            return _cmd_operator(args)
     except SaveError as exc:
         _err(f"error: {exc}")
         return exc.exit_code
@@ -304,6 +322,7 @@ def _cmd_run(args: argparse.Namespace, adapter_factory: AdapterFactory, model_fa
                 on_turn=on_turn if args.verbose else None,
                 should_stop=stop,
                 observer=session.observer if session is not None else None,
+                start_paused=args.paused,
             )
             if source is not None:
                 outcome = resume_run(config, make_adapter, model, source, fresh_memory=args.fresh_memory,
@@ -493,6 +512,53 @@ def _cmd_saves(args: argparse.Namespace) -> int:
         _out(f"No saves in {saves_dir}")
         return EXIT_OK
     _out(format_saves(found))
+    return EXIT_OK
+
+
+# --------------------------------------------------------------------------
+# operator
+# --------------------------------------------------------------------------
+
+
+def _operator_trial(path: Path) -> Path:
+    """The trial folder for ``operator``: the folder itself, or the newest ``trial_N`` in a run folder."""
+    if (path / "operator").is_dir() or (path / "turns.jsonl").exists():
+        return path
+    trials = sorted((p for p in path.glob("trial_*") if p.is_dir() and p.name[6:].isdigit()), key=lambda p: int(p.name[6:]))
+    if not trials:
+        raise ConfigError(f"{path}: not a trial folder and holds no trial_N folders")
+    return trials[-1]
+
+
+def _cmd_operator(args: argparse.Namespace) -> int:
+    from harness.core.operator import read_status, write_command
+
+    trial = _operator_trial(_need_dir(args.trial_dir))
+    folder = trial / "operator"
+    if args.kind == "status":
+        status = read_status(folder)
+        if status is None:
+            _out(f"{trial}: no status yet (the trial has not paused, or it is not running)")
+        else:
+            state = "paused" if status.get("paused") else "running"
+            _out(f"{trial}: {state} before turn {status.get('turn')}" + (f", {status['presses']} presses in this burst" if status.get("presses") else ""))
+        return EXIT_OK
+    if not trial.joinpath("trial.json").exists():
+        folder.mkdir(exist_ok=True)
+    else:
+        _err(f"note: {trial} has finished (trial.json exists); the command will not be read")
+    if args.kind == "save":
+        path = folder / "save.txt"
+        tmp = folder / ".save.txt.tmp"
+        tmp.write_text(" ".join(args.text), encoding="utf-8")
+        tmp.replace(path)
+    else:
+        kind = "checkpoint_load" if args.kind == "load" else args.kind
+        text = "\n".join(args.text) if kind == "goals" else " ".join(args.text)
+        if kind in ("press", "hint", "command", "checkpoint_load") and not text.strip():
+            raise ConfigError(f"operator {args.kind} needs text")
+        write_command(folder, kind, text)
+    _out(f"sent {args.kind} to {trial}")
     return EXIT_OK
 
 
