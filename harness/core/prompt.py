@@ -156,6 +156,18 @@ With the switch off nothing of this is built.
 
 The reflection's task asks what was learned that will still be true 100 turns from now.
 
+Goal upkeep (``knowledge_base``, no switch of its own; WP8.16). Each goal and side goal carries a
+``GoalStamp`` (the turn and place of the write that first brought its text in, kept through rewordings).
+Under ``ram_facts`` a goal line ends with ``(written in <place>, turn N)``; once a goal is
+``prompt.goal_stale_turns`` old or more it reads ``(written in <place>, turn N: M turns ago, still not
+done?)``, and that tail is shown without ``ram_facts`` too, as ``(written on turn N: ...)`` (a turn count
+is not read from RAM; the place is). The rules offer ``done``: goals taken off for good, not set aside.
+After a turn that showed text or took the player to another place (``build_prompt``'s ``place_changed``)
+the goals end with ``GOALS_DONE_LINE`` (and the side goals with their line). With the area notice
+(``area_notice``) and goals to show, ``AREA_GOALS_LINE`` follows the notice. The reflection shows every
+goal's age (``turn``) and its task asks of each goal whether it is finished, still wanted or no longer
+makes sense. Pinned goals have no stamp and are never asked about.
+
 Area notice. ``build_prompt``'s ``untried`` (``Observation.untried_text`` on a turn where the stuck
 detector's area notice fires) is added to the end of the notice under ``exploration_map``; the
 reflection that notice can start gets it in its reason under the same switch (and the whole area
@@ -179,6 +191,7 @@ from harness.core.memory import (
     MAX_SET_ASIDE,
     MAX_SIDE_GOALS,
     Entry,
+    GoalStamp,
     History,
     HistoryEntry,
     KnowledgeBase,
@@ -245,7 +258,14 @@ Example of a valid answer:
 # The goals, remember and recall fields (knowledge_base). The second example
 # is invented and generic on purpose: it must not hint at any real game.
 _FIELD_GOALS = f"""
-- "goals": optional. Your goals, most important first, at most {MAX_GOALS}. Send it only when your goals change. It replaces the whole list. A goal you leave out of the list is kept in a list of goals set aside, so nothing is lost."""
+- "goals": optional. Your goals, most important first, at most {MAX_GOALS}. Send it only when your goals change. It replaces the whole list. A goal you leave out of the list is kept in a list of goals set aside, so nothing is lost. Put a finished goal in "done" instead."""
+
+# The done field (knowledge_base): goals taken off for good. Two wordings, with and without side goals.
+_FIELD_DONE = """
+- "done": optional. Goals that are finished or no longer make sense, written as in your list. They are taken off for good, not set aside."""
+
+_FIELD_DONE_SIDE = """
+- "done": optional. Goals or side goals that are finished or no longer make sense, written as in your lists. They are taken off for good, not set aside."""
 
 _FIELD_SIDE_GOALS = f"""
 - "side_goals": optional. A second list, apart from your goals: things to look at when you are near them, such as a door you have not tried, a person you have not talked to, or something odd. At most {MAX_SIDE_GOALS}. They do not replace your goals: keep working on your goals and look at these on the way. Take an entry off once you have looked at it. Send it only when it changes. It replaces the whole list."""
@@ -352,8 +372,14 @@ EXPLORED_WALK_LINE = ('You can walk by yourself to any place named here with {"g
 WALK_REMINDER = ('You were blocked on {n} of your last {of} turns. A walk finds the way around by itself: '
                  '{{"walk_to": [x, y]}} for a tile, {{"go_to": "name"}} for a place you know.')
 
-# The side goals after a turn that showed text (side_goals).
+# The side goals after a turn that showed text or changed place (side_goals).
 SIDE_GOALS_DONE_LINE = 'If your last action finished one of these, send "side_goals" again without it.'
+
+# The goals after a turn that showed text or changed place (knowledge_base).
+GOALS_DONE_LINE = 'If your last action finished one of these, send it in "done".'
+
+# Added to the area notice while there are goals (knowledge_base and loop_detection).
+AREA_GOALS_LINE = 'Is a goal you have been following already finished, or does it make no sense? Then send it in "done".'
 
 _RULES_PRESS_COUNT = "A count of 3 is 3 presses."
 _RULES_PRESS_COUNT_WALK = "A count of 3 is 3 presses, and a walk is 1."
@@ -428,7 +454,7 @@ def rules_text(
         parts.append(_FIELD_GOALS)
         if side_goals:
             parts.append(_FIELD_SIDE_GOALS)
-        parts += [_FIELD_REMEMBER, _FIELD_RECALL]
+        parts += [_FIELD_DONE_SIDE if side_goals else _FIELD_DONE, _FIELD_REMEMBER, _FIELD_RECALL]
         if place_notes:
             parts.append(_FIELD_PLACE_NOTE)
     example = _RULES_EXAMPLE_WITH_NOTE if notes_enabled else _RULES_EXAMPLE
@@ -480,7 +506,10 @@ def reflection_rules_text(
     ``ram_facts`` (``facts``: what the guide says wins over memory) and ``place_notes`` (the
     ``place_note`` and ``drop_place_notes`` fields): the reply has no actions and the memory works
     the same at any help level."""
-    fields = [_FIELD_GOALS, _FIELD_SIDE_GOALS, _FIELD_SET_ASIDE, _FIELD_REMEMBER] if side_goals else [_FIELD_GOALS, _FIELD_SET_ASIDE, _FIELD_REMEMBER]
+    fields = (
+        [_FIELD_GOALS, _FIELD_SIDE_GOALS, _FIELD_DONE_SIDE, _FIELD_SET_ASIDE, _FIELD_REMEMBER] if side_goals
+        else [_FIELD_GOALS, _FIELD_DONE, _FIELD_SET_ASIDE, _FIELD_REMEMBER]
+    )
     if place_notes:
         fields += [_FIELD_PLACE_NOTE, _FIELD_DROP_PLACE_NOTES]
     parts = [_REFLECTION_HEAD, *fields, _REFLECTION_EXAMPLES, _GUIDE_HEAD, *_guide_body(facts, place_notes), _RULES_TAIL_END]
@@ -664,6 +693,42 @@ def _goal_lines(goals: Sequence[str]) -> list[str]:
     return [f"{i}. {g}" for i, g in enumerate(goals, start=1)]
 
 
+def _turns_ago(n: int) -> str:
+    return "just now" if n <= 0 else ("1 turn ago" if n == 1 else f"{n} turns ago")
+
+
+def goal_stamp_text(
+    stamp: GoalStamp | None, show_place: bool, now: int | None = None, stale_turns: int = 0, age: bool = False
+) -> str:
+    """The note after a goal that says where and when it was written, in the style of the entries' stamp:
+    `` (written in Pallet Town, turn 34)``. ``show_place`` is the ``ram_facts`` switch (the place is read
+    from RAM); without it, or without a place, the note is shown only when it has more to say, as
+    `` (written on turn 34: ...)``. ``now`` is the turn of the prompt: with ``age`` (the reflection) the
+    note adds how long ago (`` (written in Pallet Town, turn 34: 25 turns ago)``), and once the goal is
+    ``stale_turns`` old or more (0: never) it adds that and asks
+    (`` (written in Pallet Town, turn 34: 116 turns ago, still not done?)``). Empty without a stamp."""
+    if stamp is None:
+        return ""
+    ago = None if now is None else now - stamp.turn
+    stale = stale_turns > 0 and ago is not None and ago >= stale_turns
+    tail = ""
+    if ago is not None and (age or stale):
+        tail = ": " + _turns_ago(ago) + (", still not done?" if stale else "")
+    if show_place and stamp.place:
+        return f" (written in {stamp.place}, turn {stamp.turn}{tail})"
+    return f" (written on turn {stamp.turn}{tail})" if tail else ""
+
+
+def _stamped_goal_lines(
+    knowledge: KnowledgeBase, show_place: bool, now: int | None, stale_turns: int, age: bool = False
+) -> list[str]:
+    """The goals, numbered, each with its stamp (``goal_stamp_text``)."""
+    return [
+        f"{i}. {g}{goal_stamp_text(knowledge.goal_stamp(g), show_place, now, stale_turns, age)}"
+        for i, g in enumerate(knowledge.goals, start=1)
+    ]
+
+
 def select_knowledge(
     knowledge: KnowledgeBase,
     context: str,
@@ -672,6 +737,7 @@ def select_knowledge(
     *,
     unmatched: bool = False,
     show_place: bool = False,
+    goal_lines: Sequence[str] | None = None,
 ) -> tuple[list[Entry], list[Entry]]:
     """Which entries to show in full and which by name only.
 
@@ -682,10 +748,12 @@ def select_knowledge(
     words at all (then every entry ranks 0 and the most recently changed come
     first) or ``unmatched`` is true (the reflection call: every entry, best
     match first, as long as the budget lasts). ``show_place`` makes the budget count the place stamp
-    of each entry (see ``_stamp``).
+    of each entry (see ``_stamp``). ``goal_lines`` are the goal lines as the prompt shows them (with their
+    stamps); without them the bare numbered goals are counted.
     """
     entries = knowledge.entries
-    used = estimate_tokens("".join(line + "\n" for line in _goal_lines(knowledge.goals)))
+    lines = _goal_lines(knowledge.goals) if goal_lines is None else goal_lines
+    used = estimate_tokens("".join(line + "\n" for line in lines))
     recalled: list[Entry] = []
     for name in recall:
         entry = knowledge.get(name)
@@ -754,12 +822,24 @@ def _knowledge_sections(
     side_goals: bool = False,
     text_seen: bool = False,
     show_place: bool = False,
+    now: int | None = None,
+    stale_turns: int = 0,
+    ages: bool = False,
 ) -> list[tuple[str, str]]:
-    """``text_seen``: the last action showed text, so a side goal may have just been done (a line
-    under a list that is not empty says to take it off). ``show_place``: show where each entry was
-    written (``ram_facts``)."""
-    shown, others = select_knowledge(knowledge, context, budget_tokens, recall, unmatched=unmatched, show_place=show_place)
-    side_lines = [f"- {g}" for g in knowledge.side_goals]
+    """``text_seen``: the last action showed text or changed place, so a goal or a side goal may have just
+    been done (a line under a list that is not empty says how to take it off). ``show_place``: show where
+    each entry and goal was written (``ram_facts``). ``now`` (the prompt's turn), ``stale_turns`` and
+    ``ages`` (the reflection: every goal says how old it is) are for the goals' stamps
+    (``goal_stamp_text``)."""
+    goal_lines = _stamped_goal_lines(knowledge, show_place, now, stale_turns, ages)
+    shown, others = select_knowledge(knowledge, context, budget_tokens, recall, unmatched=unmatched, show_place=show_place,
+                                     goal_lines=goal_lines)
+    if goal_lines and text_seen:
+        goal_lines.append(GOALS_DONE_LINE)
+    side_lines = [
+        f"- {g}{goal_stamp_text(knowledge.side_goal_stamp(g), show_place, now, stale_turns, ages)}"
+        for g in knowledge.side_goals
+    ]
     if side_lines and text_seen:
         side_lines.append(SIDE_GOALS_DONE_LINE)
     side = (
@@ -776,7 +856,7 @@ def _knowledge_sections(
     )
     return [
         *_pinned_section(knowledge),
-        ("goals", _section("Your goals", "\n".join(_goal_lines(knowledge.goals)) or NONE_MARKER)),
+        ("goals", _section("Your goals", "\n".join(goal_lines) or NONE_MARKER)),
         *side,
         *_set_aside_section(knowledge),
         ("knowledge", _section(known_title, "\n".join(_entry_line(e, show_place) for e in known) or NONE_MARKER)),
@@ -841,8 +921,17 @@ def build_prompt(
     untried: str | None = None,
     operator_note: str | None = None,
     blocked_turns: tuple[int, int] | None = None,
+    turn: int | None = None,
+    place_changed: bool = False,
+    area_notice: bool = False,
 ) -> Prompt:
     """Assemble one turn's prompt. See the module docstring for the layout.
+
+    ``turn`` is this prompt's turn (for how old each goal is; None: no ages). ``place_changed``: the last
+    action took the player to another place (the loop compares ``Observation.location``), so a goal may
+    be finished; the goals then end with the line asking that, as after a turn that showed text.
+    ``area_notice``: the nudge is the area notice (the stuck detector's ``area`` event); with goals to
+    show, one sentence asking whether one of them is finished or wrong is added to it.
 
     ``untried`` is ``Observation.untried_text`` on a turn where the area notice fires (None
     otherwise): it is added to the end of the notice, and only when ``exploration_map`` is on.
@@ -893,8 +982,8 @@ def build_prompt(
         context = knowledge_context(switches, observation, feedback, seen_text)
         head += _knowledge_sections(
             kb, context, config.prompt.knowledge_shown_tokens, recall, "What you know that matches now",
-            side_goals=switches.side_goals, text_seen=any(t and t.strip() for t in seen_text),
-            show_place=switches.ram_facts,
+            side_goals=switches.side_goals, text_seen=place_changed or any(t and t.strip() for t in seen_text),
+            show_place=switches.ram_facts, now=turn, stale_turns=config.prompt.goal_stale_turns,
         )
         if switches.place_notes:
             head.append(_place_notes_section(kb, observation.location))
@@ -950,6 +1039,10 @@ def build_prompt(
         notices = []
         if nudge and nudge.strip():
             notices.append(clean_line(nudge))
+            if area_notice and switches.knowledge_base and knowledge is not None and (
+                knowledge.goals or (switches.side_goals and knowledge.side_goals)
+            ):
+                notices.append(AREA_GOALS_LINE)
             if untried and untried.strip() and switches.exploration_map:
                 notices.append(clean_line(untried))
         if blocked_turns and switches.pathfinder:
@@ -1092,6 +1185,10 @@ _REFLECTION_TASK_GUESSES = (
     f" Look at \"{GUESSES_TITLE}\": if these turns confirmed a guess, write it again with the basis \"saw\" or "
     "\"told\"; if they showed it wrong, correct it or delete it."
 )
+_REFLECTION_TASK_GOALS = (
+    " Then look at each of your goals: is it finished, still wanted, or does it no longer make sense? "
+    "Send the finished ones and the ones that no longer make sense in \"done\"."
+)
 _REFLECTION_TASK_PLACE = (
     " Something lasting about the place you are in goes in \"place_note\"; send \"drop_place_notes\" with the "
     "numbers of your notes on this place that turned out wrong."
@@ -1105,9 +1202,11 @@ def build_reflection_prompt(
     knowledge: KnowledgeBase,
     transcript: Sequence[TranscriptTurn],
     reason: ReflectionReason,
+    turn: int | None = None,
 ) -> Prompt:
     """The reflection call's prompt. ``observation`` is the game as it is now
-    (after the turn the reflection follows). No image is sent."""
+    (after the turn the reflection follows). No image is sent. ``turn`` is the turn the reflection
+    follows: each goal then says how long ago it was written (``goal_stamp_text`` with ``age``)."""
     switches = config.help
     system = reflection_rules_text(
         adapter_text, side_goals=switches.side_goals, facts=switches.ram_facts, place_notes=switches.place_notes
@@ -1128,10 +1227,13 @@ def build_reflection_prompt(
         body.append(("dialog", _section("Dialog", dialog or NONE_MARKER)))
         context_parts.append(dialog)
     body += _knowledge_sections(knowledge, "\n".join(context_parts), config.prompt.reflection_knowledge_tokens, (), "What you know", unmatched=True,
-                                side_goals=switches.side_goals, show_place=switches.ram_facts)
+                                side_goals=switches.side_goals, show_place=switches.ram_facts, now=turn,
+                                stale_turns=config.prompt.goal_stale_turns, ages=True)
     if switches.place_notes:
         body.append(_place_notes_section(knowledge, observation.location))
     task = _REFLECTION_TASK
+    if knowledge.goals or (switches.side_goals and knowledge.side_goals):
+        task += _REFLECTION_TASK_GOALS
     if any(name == "guesses" for name, _ in body):
         task += _REFLECTION_TASK_GUESSES
     if switches.place_notes:

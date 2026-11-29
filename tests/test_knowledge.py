@@ -299,10 +299,10 @@ def test_reflection_reply():
 def test_schemas():
     assert reply_schema() is REPLY_SCHEMA and reply_schema(knowledge=False) is REPLY_SCHEMA
     on = reply_schema(knowledge=True)
-    assert list(on["properties"]) == ["reasoning", "actions", "goals", "remember", "recall"]
+    assert list(on["properties"]) == ["reasoning", "actions", "goals", "done", "remember", "recall"]
     assert on["required"] == ["reasoning", "actions"] and on["additionalProperties"] is False
     assert list(REPLY_SCHEMA["properties"]) == ["reasoning", "actions", "note"]  # unchanged
-    assert list(REFLECTION_SCHEMA["properties"]) == ["reasoning", "goals", "side_goals", "set_aside", "remember"]
+    assert list(REFLECTION_SCHEMA["properties"]) == ["reasoning", "goals", "side_goals", "done", "set_aside", "remember"]
     assert REFLECTION_SCHEMA["required"] == ["reasoning"]
     json.dumps(on), json.dumps(REFLECTION_SCHEMA)
 

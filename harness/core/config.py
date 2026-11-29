@@ -490,6 +490,9 @@ class PromptConfig:
     hint_turns: int = 3
     """An operator's hint is shown in this many of the model's prompts (counting turns in which the server
     answered), each time labelled with the turn it was given on. 1 shows it once."""
+    goal_stale_turns: int = 60
+    """Knowledge base: a goal (or side goal) written this many turns ago or more says so after it in the
+    prompt and asks whether it is still not done. 0 turns that off."""
     reply_rescue: bool = True
     """A reply that is not JSON alone but holds exactly one complete JSON object (prose before it, a
     code fence after a sentence) is used, and the turn record says it was rescued. False keeps the
@@ -519,6 +522,7 @@ class PromptConfig:
         if share > 1:
             raise ConfigError(f"prompt.knowledge_restate_share: must be at most 1, got {share}")
         _set(self, "knowledge_restate_share", share)
+        _set(self, "goal_stale_turns", _int("prompt.goal_stale_turns", self.goal_stale_turns, 0))
         _bool("prompt.reply_rescue", self.reply_rescue)
 
 
