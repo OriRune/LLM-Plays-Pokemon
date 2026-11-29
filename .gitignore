@@ -19,3 +19,6 @@ build/
 # Screenshots and panel dumps from tools/play.py
 play_dumps/
 states/firered/quick.state
+
+# Agents' temporary working copies
+.claude/worktrees/

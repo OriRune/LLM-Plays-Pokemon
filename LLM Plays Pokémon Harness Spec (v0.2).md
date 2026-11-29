@@ -213,6 +213,27 @@ Size targets are starting guesses to tune in the first runs.
 - **Summary.** Every 20 turns the model folds the turns leaving the window into the running summary.
 - **Notes review.** Every 50 turns the model sees the facts and the notes side by side and marks notes that are contradicted or stale. This guards against a wrong belief being written once and trusted forever.
 
+**Knowledge base.** Added after the first real run, which showed the notes failing as memory: the model wrote a status line on 131 of 132 turns, so the cap kept only the last 20 turns and nothing durable survived. The knowledge base is the stronger form of memory, behind its own switch (`knowledge_base`). A config turns on notes or the knowledge base, not both.
+
+The principle is that the model builds its own knowledge by playing, as a person does. The harness never puts game knowledge into it. A model that believes something wrong about the game can find out and correct the entry.
+
+- **Goals.** A short ordered list of what the model is trying to do, such as "get the badge from the gym in this city". At most 5 lines. The model replaces the whole list when it changes. Always shown.
+- **Entries.** Each has a name and a text of a sentence or two, such as `fire against water: not very effective, seen with Ember on Squirtle`. Writing to an existing name replaces it. Writing an empty text deletes it. The model chooses the names; the prompt suggests kinds of things worth keeping (how the game works, creatures, places, people, things to do later) without naming any.
+- **Writing.** The reply gains two optional fields: `goals` (the new list) and `remember` (a list of `{"name", "text"}`). The `note` field is not offered when the knowledge base is on.
+- **Nothing is dropped silently.** There is a cap on stored entries (start at 200 entries, 60 tokens each). When it is reached, a new entry is refused and the feedback says so; the model has to delete something.
+- **What is shown each turn** (budget about 600 tokens): the goals; then the entries that match the present situation; then the names of the other entries, so the model knows what it has. The reply may carry `recall`, a list of names, and those entries are shown in full on the next turn.
+- **Matching** is done by the harness with plain word overlap between an entry and the current facts, dialog, map and text seen (a species, a move, a place, a person), ranked by overlap and then by how recently the entry was written. It is deterministic and needs no second model. A search by embeddings can replace it later if the logs show entries being missed; it would add a second model to every run and has to be made repeatable first.
+- **Storage and log.** The knowledge base lives in `knowledge.json` in the trial folder and is saved with each checkpoint. Every change is logged in the turn record with the old and new text, so a run shows what the model learned, when, and whether it was right.
+- **A trial starts empty.** Trials stay independent. Starting from an earlier trial's knowledge base is a later option for long open runs.
+
+**Reflection** (switch `reflection`, needs the knowledge base). At natural pauses the harness makes a separate model call that presses no buttons and only asks the model to update its goals and entries:
+
+- when a battle ends (the adapter marks such moments with a plain label in the act result; the core does not know what a battle is);
+- when a milestone is reached;
+- every 40 turns in which neither happened.
+
+The call shows what happened since the last reflection (the text seen, the actions and their results), the facts, the goals and the entries with a larger budget, and asks the model to write down only what it saw happen. It has its own token cap (600) and its own seed, is logged in full, and its time and tokens count toward the turn it follows. It never touches the emulator, so a replay is unaffected.
+
 **Images.** Only the current screenshot is sent. Older frames stay on disk for the log.
 
 ## Stuck handling
@@ -327,6 +348,8 @@ Switches control only what the model is shown. The harness always reads RAM for 
 | `action_feedback` | On | What the last action did | 3 |
 | `loop_detection` | On | Nudges when stuck; rethink calls once built | 4 |
 | `notes` | On | Its own persistent notes | 4 |
+| `knowledge_base` | Off until built | Goals and named entries the model writes, corrects and deletes; replaces notes | 7 |
+| `reflection` | Off until built | Extra calls at pauses that ask the model to update its knowledge base | 7 |
 | `turn_summary` | Off until built | A running summary of older turns | 4, if needed |
 | `notes_review` | Off until built | A periodic check of notes against facts | 4, if needed |
 | `grid_overlay` | Off | Coordinate labels drawn on the screenshot | 7 |
