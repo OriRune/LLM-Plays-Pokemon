@@ -216,6 +216,24 @@ waiting for an answer, a menu is open, the game is busy) / "Walked 64 of 80 step
 start, kind, how it ended, the stop event, steps made and planned, replans, every plan as
 direction letters, where it ended and facing which way: for the log only.
 
+Blocked note
+============
+
+When a direction press is blocked, or a walk ends ``blocked``, ``ActResult.blocked_note`` is one
+sentence on what stands on the tile the player tried to enter, for the *last* blocked move of
+the act (None when the kind cannot be told). It is read right after the press, from
+``tilemap.blocked_note`` (the text map's own classification, in its legend's words), whatever the
+help switches say; the core decides whether the model sees it (``action_feedback`` and
+``tile_grid``). Sentences: "A ledge is in the way at (34,12): it can only be jumped down from
+above." / "A person (boy) is in the way at (x,y)." / "An object (...) is in the way at (x,y)." /
+"A sign is in the way at (x,y): face it and press A to read it." / "A counter is in the way at
+(x,y): talk across it." / "A door is in the way at (x,y): walk up into it." / "Water is in the
+way at (x,y): it cannot be walked on." / "A wall is in the way between (x,y) and (x,y)." / "The
+edge of this place is at (x,y): no other place connects there." / "The tile at (x,y) is on
+another level: you cannot step onto it from here." / "The tile at (x,y) is blocked: it cannot be
+walked on." Standing on an exit mat or stairs with another way to use them adds " You are on an
+exit mat: press DOWN to use it.".
+
 Feedback line
 =============
 
@@ -237,6 +255,7 @@ from PIL import Image
 from harness.core.interfaces import MAX_PRESSES_PER_TURN, ActResult, Button, Press, WalkTo
 from harness.gen3 import mode as gmode
 from harness.gen3 import pathfind
+from harness.gen3.tilemap import blocked_note
 from harness.gen3.facts import Facts, fingerprint, read_facts
 from harness.gen3.mode import ADVANCE_TEXT, BATTLE, OVERWORLD, ModeState, read_mode
 
@@ -562,6 +581,7 @@ class WalkRun:
     end: tuple[int, int] | None = None   # where the player stood when it ended
     facing: str | None = None            # and facing which way
     reason: str | None = None            # why the player was not free to walk
+    blocked_note: str | None = None      # what stood in the way of the last move that failed (see "Blocked note")
     paths: list[str] = field(default_factory=list)   # each plan, as direction letters
     unreadable: int = 0
     records: list[PressRecord] = field(default_factory=list)
@@ -717,6 +737,7 @@ class Executor:
         walks: list[WalkRun] = []
         stop: str | None = None
         skipped: list[int] = []     # repeats of a blocked move that were dropped to reach an A, B, START or SELECT
+        note: str | None = None     # ActResult.blocked_note: what stopped the last blocked move
         index = -1
         while index + 1 < len(buttons):
             index += 1
@@ -728,6 +749,8 @@ class Executor:
                 ran.append(button)
                 before, cleared, event = self._walk(walk, index, before, cleared, log, settles, records)
                 unreadable += walk.unreadable
+                if walk.ended == "blocked":
+                    note = walk.blocked_note
                 if event is not None and index < len(buttons) - 1:
                     stop = event        # a walk that did not get there ends the sequence
                     break
@@ -748,6 +771,8 @@ class Executor:
             records.append(PressRecord(index, button, run, before, after, st, printed, changed, look, event, row))
             timeline.append(records[-1])
             ran.append(button)
+            if event == BLOCKED:
+                note = self._blocked_note(button, after)
             before = after
             if event is not None and index < len(buttons) - 1:
                 if event == BLOCKED:
@@ -804,6 +829,7 @@ class Executor:
             seen_text=seen,
             details=details,
             # A natural pause for the core's reflection call: a battle that was running is over.
+            blocked_note=note,
             reflect="a battle ended" if any(r.before.mode == BATTLE and r.after.mode != BATTLE for r in all_records) else None,
         )
         return result, details, all_records
@@ -847,6 +873,10 @@ class Executor:
 
     # -- walking (the pathfinder) ----------------------------------------------------
 
+    def _blocked_note(self, button: Button, facts: Facts) -> str | None:
+        """What is in the way of ``button`` from where the player stands (``tilemap.blocked_note``)."""
+        return blocked_note(self.bridge, self.profile, button.value.lower(), facts.mode_state)
+
     def walk_press(self, button: Button, log: TextLog) -> None:
         """One press of a walk. A separate method so that a test can check each step."""
         self.press(button, log)
@@ -869,6 +899,7 @@ class Executor:
         walk.records.append(record)
         s = after.snapshot
         walk.end, walk.facing = (s.x, s.y), s.facing
+        walk.blocked_note = self._blocked_note(button, after) if event == BLOCKED else None
         return after, cleared, event
 
     @staticmethod
@@ -937,6 +968,7 @@ class Executor:
             terrain.bodies, elevation = pathfind.read_bodies(self.bridge, self.profile)
             if step.kind != "warp" or step.to != (before.snapshot.x, before.snapshot.y):
                 if terrain.blocked_by_body(*step.to, elevation):     # someone walked into the way
+                    walk.blocked_note = self._blocked_note(_BUTTON_OF[step.direction], before)
                     if not replan():
                         return before, cleared, (BLOCKED if walk.ended == "blocked" else WALK_FAILED)
                     continue
