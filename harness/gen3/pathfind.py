@@ -359,3 +359,138 @@ def _route(goals: _Goals, target, back, state, final: Step | None, grass: int) -
         return Route("arrive", target, stand, tuple(steps), grass=grass)
     kind = "across" if stand in goals.across else "beside"
     return Route(kind, target, stand, tuple(steps), face=goals.beside[stand], grass=grass)
+
+
+# --- How far everything is (the exploration memory's marks, WP7.9) ----------------------------
+
+def distances(terrain: Terrain, start: tuple[int, int], elevation: int,
+              graph: dict | None = None) -> dict[tuple[int, int, int], int]:
+    """The length of the shortest walk from ``start`` (the player on ``elevation``) to every
+    state (x, y, level) ``plan`` could stand on, by the same step rules (moves, ledge jumps,
+    no warp walked into on the way, nobody's tile entered). One breadth-first search over the
+    whole map; ``Distances.way`` reads a target's walk off it. ``graph`` (a dict the caller
+    keeps for as long as the map's tiles stay the same) remembers the steps out of each state,
+    which do not depend on where people stand, so a search on a map searched before costs
+    about a millisecond. Added for ``explore.py`` (WP7.9); ``plan`` does not use it, and
+    ``tests/test_explore_reach.py`` checks that the two agree on real maps."""
+    from collections import deque          # kept here: the imports above belong to the planner
+
+    bodies: dict[tuple[int, int], list[int]] = {}           # blocked_by_body, by tile
+    for b in terrain.bodies:
+        for t in {b.current, b.previous}:
+            bodies.setdefault(t, []).append(b.elevation)
+    graph = {} if graph is None else graph
+    first = (start[0], start[1], elevation)
+    dist = {first: 0}
+    queue = deque([first])
+    while queue:
+        state = queue.popleft()
+        steps = dist[state] + 1
+        out = graph.get(state)
+        if out is None:
+            out = graph[state] = _steps_out(terrain, state)
+        e = state[2]
+        for new, entered in out:
+            if new in dist:
+                continue
+            levels = bodies.get(entered)
+            if levels is not None and (e == 0 or any(v == 0 or v == e for v in levels)):
+                continue
+            dist[new] = steps
+            queue.append(new)
+    return dist
+
+
+def _steps_out(terrain: Terrain, state: tuple[int, int, int]) -> list[tuple[tuple[int, int, int], tuple[int, int]]]:
+    """(state after, tile that must be free of people) of each step ``plan`` may take from
+    ``state``, people aside."""
+    x, y, e = state
+    out = []
+    here_cls, here_press = terrain.tile(x, y, e)
+    for d in ORDER:
+        if here_cls == PRESS_WARP and here_press == d:
+            continue                                      # never take an exit mat on the way
+        dx, dy = DIRECTIONS[d]
+        n = (x + dx, y + dy)
+        if not terrain.inside(*n):
+            continue
+        cls = terrain.tile(n[0], n[1], e)[0]
+        if cls in _LEDGE_DIR:
+            if _LEDGE_DIR[cls] != d:
+                continue
+            n = (n[0] + dx, n[1] + dy)
+            if not terrain.inside(*n) or terrain.tile(n[0], n[1], e)[0] not in _STAND:
+                continue
+        elif cls not in _STAND or terrain.closed((x, y), d):
+            continue
+        out.append(((n[0], n[1], next_elevation(terrain, n, e)), n))
+    return out
+
+
+@dataclass(frozen=True)
+class Way:
+    """What ``plan`` would find for one target, read off ``distances``: the walk's length in
+    presses (``len(plan(...).steps)``), where the player stands at the end and, for a warp, the
+    direction of the last press (made from ``stand``)."""
+    steps: int
+    stand: tuple[int, int]
+    press: str | None = None
+
+
+class Distances:
+    """``distances`` from one start, with the walk length to each tile (any level) at hand."""
+
+    def __init__(self, terrain: Terrain, start: tuple[int, int], elevation: int, graph: dict | None = None):
+        self.terrain, self.start, self.elevation = terrain, start, elevation
+        self.states = distances(terrain, start, elevation, graph)
+        self.tiles: dict[tuple[int, int], list[tuple[int, int]]] = {}
+        """(steps, level) of each state, by tile, shortest first."""
+        for (x, y, e), steps in self.states.items():
+            self.tiles.setdefault((x, y), []).append((steps, e))
+        for found in self.tiles.values():
+            found.sort()
+        self._ways: dict[tuple[int, int], Way | None] = {}
+
+    def way(self, target: tuple[int, int]) -> Way | None:
+        """The shortest walk to ``target`` as ``plan`` judges it (``target_kind``: stand on it, go
+        through it, or stand beside it); None when there is none or the target is off the map."""
+        if target not in self._ways:
+            self._ways[target] = self._way(target)
+        return self._ways[target]
+
+    def _way(self, target: tuple[int, int]) -> Way | None:
+        terrain, at = self.terrain, self.tiles
+        goals = _goals(terrain, target, self.elevation)
+        if goals.kind == "off_map":
+            return None
+        if goals.kind == "arrive":
+            found = at.get(target)
+            return Way(found[0][0], target) if found else None
+        best: Way | None = None
+        if goals.kind == "beside":
+            for spot in goals.beside:
+                found = at.get(spot)
+                if found and (best is None or found[0][0] < best.steps):
+                    best = Way(found[0][0], spot)
+            return best
+        tx, ty = target
+        for steps, e in at.get(target, ()):                  # an exit mat or side stairs: stand on it
+            cls, press = terrain.tile(tx, ty, e)
+            if cls == PRESS_WARP and press is not None:
+                best = Way(steps + 1, target, press)
+                break
+        for d in ORDER:                                     # a door (from below) or stairs: step in
+            dx, dy = DIRECTIONS[d]
+            src = (tx - dx, ty - dy)
+            for steps, e in at.get(src, ()):
+                here_cls, here_press = terrain.tile(src[0], src[1], e)
+                if here_cls == PRESS_WARP and here_press == d:
+                    continue
+                cls, _ = terrain.tile(tx, ty, e)
+                if cls not in (DOOR, STEP_WARP) or (cls == DOOR and d != "up") or terrain.closed(src, d) \
+                        or terrain.blocked_by_body(tx, ty, e):
+                    continue
+                if best is None or steps + 1 < best.steps:
+                    best = Way(steps + 1, src, d)
+                break
+        return best

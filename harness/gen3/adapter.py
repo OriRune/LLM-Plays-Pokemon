@@ -41,6 +41,13 @@ under the same stop events (``actions.py``, "Walking"; ``pathfind.py``), and ``G
 recorded (``places.py``; ``actions.py``, "Going to a place"). The memory records with each exit
 used the map it led to, so old sidecars, which hold only the name, still load.
 
+The same two texts with what the planner knows of the current map (WP7.9; ``explore.py``, "Ways
+from here": no way found, long ways, how a door is entered) are built at every ``observe`` with
+``WayReader`` and kept in ``last_reach_texts``; when ``Observation`` has the fields
+``explored_reach_text`` and ``untried_reach_text`` they go there too, for the core to show in place
+of the plain ones under the ``pathfinder`` switch. That costs about 0.3 to 0.7 ms when the player
+has not moved, 1 to 5 ms after a move, and 10 to 27 ms on the first reading of a map.
+
 Three more methods beyond the ``Adapter`` protocol serve the watch window and read only:
 ``icon(key)`` (a party icon as a PNG, read from the ROM), ``team_now()`` and the ``team`` and
 ``opposing`` of each observation (see ``team.py``).
@@ -70,7 +77,7 @@ from harness.core.interfaces import ActResult, Action, Button, Observation, Scen
 from harness.gen3.actions import Executor, Settle, frame_fingerprint
 from harness.gen3.battles import BattleWatch
 from harness.gen3.cheats import Cheats
-from harness.gen3.explore import Explorer, map_size, novelty_tokens, read_people
+from harness.gen3.explore import Explorer, WayReader, map_size, novelty_tokens, read_people, read_sign
 from harness.gen3.facts import Facts, read_facts
 from harness.gen3.icons import IconCache
 from harness.gen3.milestones import MilestoneTracker
@@ -95,6 +102,9 @@ People often say what to do next, give or sell things, or stand in the way until
 
 
 _DIRECTION = {Button.UP: "up", Button.DOWN: "down", Button.LEFT: "left", Button.RIGHT: "right"}
+_REACH_FIELDS = {"explored_reach_text", "untried_reach_text"} <= {f.name for f in dataclasses.fields(Observation)}
+"""Whether ``Observation`` has the fields for the texts with the planner's marks (WP7.9)."""
+_FIELD_TEXT = frozenset({"dialog", "yes_no", "multichoice"})
 
 
 class _ReadingExecutor(Executor):
@@ -129,6 +139,10 @@ class Gen3Adapter:
         self.explorer = Explorer()
         self.executor.places = PlaceGuide(self.explorer)   # go_to names places from this memory
         self._flags = Reader(bridge, self.profile)
+        self._ways = WayReader()
+        self.last_reach_texts: tuple[str | None, str | None] = (None, None)
+        """``explored_text`` and ``untried_text`` of the last ``observe`` with the planner's marks
+        (see the module docstring), whether or not ``Observation`` carries them."""
         self._novelty: set[str] = set()
         self._reading: tuple[Facts, TileMap | None] | None = None
         self._team = TeamTracker()
@@ -159,7 +173,9 @@ class Gen3Adapter:
         key = f"{s.map_group}.{s.map_num}"
         people = read_people(self.bridge, self.profile, self._flags, key)
         self._novelty |= self.explorer.update(key, facts.location, s.x, s.y, tm, size,
-                                              _DIRECTION.get(button) if button is not None else None, people)
+                                              _DIRECTION.get(button) if button is not None else None, people,
+                                              read_sign(self.bridge, self.profile, facts), s.facing,
+                                              facts.mode_state.detail in _FIELD_TEXT)
         self._novelty |= novelty_tokens(facts, tm, size)
         self._reading = (facts, tm)
         self._battle_watch.see(facts)
@@ -180,8 +196,15 @@ class Gen3Adapter:
         data["settled"] = last.how if (last is not None and self.executor.settled) else None
         tm = self._tilemap_for(facts)
         s = facts.snapshot
-        explored = None if facts.mode == "battle" else self.explorer.text(f"{s.map_group}.{s.map_num}", s.x, s.y)
-        untried = None if facts.mode == "battle" else self.explorer.untried_text(f"{s.map_group}.{s.map_num}", s.x, s.y)
+        key = f"{s.map_group}.{s.map_num}"
+        explored = untried = None
+        self.last_reach_texts = (None, None)
+        if facts.mode != "battle":
+            explored = self.explorer.text(key, s.x, s.y)
+            untried = self.explorer.untried_text(key, s.x, s.y)
+            ways = self._ways.read(self.bridge, self.profile, key, (s.x, s.y)) if explored is not None else None
+            self.last_reach_texts = (self.explorer.text(key, s.x, s.y, ways), self.explorer.untried_text(key, s.x, s.y, ways))
+        reach = dict(zip(("explored_reach_text", "untried_reach_text"), self.last_reach_texts)) if _REACH_FIELDS else {}
         novelty, self._novelty = frozenset(self._novelty), set()
         team, opposing = self._team.update(facts)
         return Observation(
@@ -199,6 +222,7 @@ class Gen3Adapter:
             team=team,
             opposing=opposing,
             episode=self._episode(facts.mode),
+            **reach,
         )
 
     def _episode(self, mode: str) -> str | None:

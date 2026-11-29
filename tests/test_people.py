@@ -172,6 +172,7 @@ def test_pallet_town_townspeople_sign_and_mom(bridge, tmp_path):
     o = _act(adapter, (A, 1), auto=False)
     assert o.dialog_text == "OAK POKéMON RESEARCH LAB" and _talked(o) == []
     o = _act(adapter, (A, 1))
+    assert '\nSigns read here, nearest first: (16,16) "OAK POKéMON RESEARCH LAB".\n' in o.explored_text   # WP7.9
     # The fat man has wandered off meanwhile: one person, shown where he was seen last.
     people = adapter.explorer.maps["3.0"].people
     fx, fy = people[2].x, people[2].y
@@ -187,7 +188,8 @@ def test_pallet_town_townspeople_sign_and_mom(bridge, tmp_path):
     adapter.save_checkpoint(cp)
     sidecar = json.loads((tmp_path / "cp.state.adapter.json").read_text())
     assert sidecar["exploration"]["maps"]["3.0"]["people"] == [
-        [1, "woman", "person", 5, 15, False, False], [2, "fat man", "person", fx, fy, True, False]]
+        [1, "woman", "person", 5, 15, False, False, False], [2, "fat man", "person", fx, fy, True, False, False]]
+    assert sidecar["exploration"]["maps"]["3.0"]["signs"] == [[16, 16, "OAK POKéMON RESEARCH LAB"]]
     text_now = adapter.observe().explored_text
     fresh = Gen3Adapter(bridge)
     fresh.load_checkpoint(cp)
@@ -285,4 +287,11 @@ def test_a_trainer_who_comes_over_counts(bridge):
             break
         o = _act(adapter, (A, 1))
     assert o.location == "Viridian Forest" and o.mode == "overworld"
-    assert people_line(o.explored_text).endswith("bug catcher (43,45) talked to.")   # he walked over
+    # He walked over; he is beaten now (his trainer flag, WP7.9), and the game agrees: A at him
+    # gives his words after the battle and no battle.
+    assert people_line(o.explored_text).endswith("bug catcher (43,45) trainer, already beaten.")
+    o = _act(adapter, (R, 1))                          # turn to him (he stands in the way)
+    assert o.facts["facing"] == "right" and (o.facts["x"], o.facts["y"]) == (42, 45)
+    o = _act(adapter, (A, 1), auto=False)
+    assert o.mode != "battle" and o.dialog_text.startswith("Ssh! You'll scare the bugs away."), (o.mode, o.dialog_text)
+    assert adapter.explorer.untried_text("1.0", 42, 45) is not None and "bug catcher" not in adapter.explorer.untried_text("1.0", 42, 45)
