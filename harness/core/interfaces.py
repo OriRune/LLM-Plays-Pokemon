@@ -41,6 +41,23 @@ class Press:
     count: int = 1
 
 
+@dataclass(frozen=True)
+class WalkTo:
+    """One entry of a model reply under the ``pathfinder`` switch: walk to the
+    tile (x, y) of the place the player is in, in the coordinates the facts and
+    the text map use. The adapter finds the way and presses the directions. A
+    target that cannot be stood on (a person, a sign, a wall) means the nearest
+    tile beside it, ending turned toward it. The reply parser accepts this entry
+    only when the switch is on, so an adapter never gets one otherwise."""
+
+    x: int
+    y: int
+
+
+Action = Press | WalkTo
+"""One entry of the ``actions`` list of a reply."""
+
+
 # --------------------------------------------------------------------------
 # Emulator bridge
 # --------------------------------------------------------------------------
@@ -187,6 +204,13 @@ class Observation:
     ``progress``, walking around a place already seen must give nothing new.
     The core never interprets the strings."""
 
+    untried_text: str | None = None
+    """One or two plain sentences naming what the exploration memory holds as not
+    tried yet in the current place (exits not used, people not talked to, parts
+    not seen), or None when there is nothing to name. Added to the stuck
+    detector's area notice, and only when both ``loop_detection`` and
+    ``exploration_map`` are on."""
+
     team: tuple[TeamMember, ...] = ()
     """The player's team, in order, for the watch window and the turn log only."""
 
@@ -261,9 +285,15 @@ class Adapter(Protocol):
 
     def observe(self) -> Observation: ...
 
-    def act(self, presses: Sequence[Press], *, auto_advance_text: bool = False) -> ActResult:
+    def act(self, presses: Sequence[Action], *, auto_advance_text: bool = False) -> ActResult:
         """Execute presses one at a time, settling after each and stopping
         early on a stop event. Never raises for a blocked or ignored press.
+
+        A ``WalkTo`` entry (only ever passed under the ``pathfinder`` switch) is
+        walked step by step under the same stop events; when it ends without one
+        the entries after it still run. A target that cannot be reached, or a
+        ``WalkTo`` when the player is not free to walk, is said in the feedback
+        and ends the sequence; it never raises.
 
         With ``auto_advance_text`` the adapter itself then pages through plain
         text that only waits for a button (no choice to make), and stops at the
@@ -310,6 +340,13 @@ class Adapter(Protocol):
     #   def icon(self, icon_key: str) -> bytes | None:
     #       """A small PNG (RGBA, transparent background) for ``TeamMember.icon_key``, or None.
     #       Read from the game's own data at run time; reads only, never steps the emulator."""
+    #
+    #   def operator_command(self, text: str) -> str:
+    #       """Run one line typed by the operator (a testing tool such as giving an item or
+    #       setting a flag; ``help`` lists what the adapter offers) and return one or more
+    #       plain lines saying what was done. Raises ValueError with a readable message for
+    #       a line it cannot run. May change the game; never called on the model's behalf,
+    #       and a trial in which it was used is marked assisted."""
     #
     #   def team_now(self) -> tuple[tuple[TeamMember, ...], tuple[TeamMember, ...]]:
     #       """The team and the opposing side as of now (what ``Observation.team`` and
