@@ -193,6 +193,13 @@ class Observation:
     opposing: tuple[TeamMember, ...] = ()
     """The side being fought, only while a fight is really on; empty otherwise."""
 
+    episode: str | None = None
+    """An opaque label the adapter sets while something that should be remembered
+    as a whole is going on, and None otherwise. It is the same string for as long
+    as that one thing lasts and a different string for the next one. The prompt
+    shows more of the recent turns while there is a label, covering every turn
+    that carried it. The core never interprets the string."""
+
 
 @dataclass(frozen=True)
 class ActResult:

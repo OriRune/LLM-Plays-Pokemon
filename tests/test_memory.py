@@ -173,3 +173,88 @@ def test_human_edits_and_headings_in_file_are_ignored_on_load(tmp_path):
 
 def test_clean_line():
     assert clean_line(" a \n\t b c ") == "a b c"
+
+
+# ---- history window with an episode (WP4.6) -----------------------------------
+
+
+def labelled(turn: int, episode: str | None) -> HistoryEntry:
+    return HistoryEntry(turn, (Press(Button.A),), (Button.A,), None, f"fb {turn}", episode=episode)
+
+
+def shown_turns(h: History, episode: str | None):
+    entries, left_out = h.shown(episode)
+    return [e.turn for e in entries], left_out
+
+
+def filled(length, episode_length, labels):
+    h = History(length, episode_length)
+    for turn, label in enumerate(labels, start=1):
+        h.add(labelled(turn, label))
+    return h
+
+
+def test_without_an_episode_the_window_is_history_length():
+    h = filled(4, 10, [None] * 12)
+    assert shown_turns(h, None) == ([9, 10, 11, 12], 0)
+    assert [e.turn for e in h.entries] == [9, 10, 11, 12]
+    # a label the last turn did not carry is not an episode to extend over
+    h = filled(4, 10, ["x"] * 12)
+    assert shown_turns(h, None) == ([9, 10, 11, 12], 0)
+    assert shown_turns(h, "y") == ([9, 10, 11, 12], 0)
+
+
+@pytest.mark.parametrize("size, first, left_out", [(3, 6, 0), (12, 7, 0), (30, 17, 10)])
+def test_episode_of_3_12_and_30_turns(size, first, left_out):
+    # 6 ordinary turns, then the episode; history_length 4, episode cap 20
+    h = filled(4, 20, [None] * 6 + ["e"] * size)
+    turns, dropped = shown_turns(h, "e")
+    assert (turns[0], turns[-1], dropped) == (first, 6 + size, left_out)
+    assert turns == list(range(turns[0], 6 + size + 1))
+
+
+def test_never_fewer_than_history_length_even_with_a_small_cap():
+    h = filled(10, 4, ["e"] * 15)
+    assert h.episode_length == 10
+    assert shown_turns(h, "e") == (list(range(6, 16)), 5)
+
+
+def test_episode_ends_and_the_window_shrinks_back():
+    h = filled(4, 20, ["e"] * 9)
+    assert len(shown_turns(h, "e")[0]) == 9
+    h.add(labelled(10, None))
+    assert shown_turns(h, None) == ([7, 8, 9, 10], 0)
+
+
+def test_two_episodes_back_to_back_do_not_mix():
+    h = filled(3, 20, ["a"] * 8 + ["b"] * 5)
+    assert shown_turns(h, "b") == ([9, 10, 11, 12, 13], 0)
+    assert shown_turns(h, "a") == ([11, 12, 13], 0)  # "a" is over: it is not the last turn's label
+
+
+def test_a_gap_without_a_label_splits_an_episode():
+    h = filled(3, 20, ["a"] * 4 + [None] + ["a"] * 5)
+    assert shown_turns(h, "a") == ([6, 7, 8, 9, 10], 0)
+
+
+def test_history_keeps_serving_its_other_readers_with_an_episode_cap():
+    h = History(3, 20)
+    pushed = [h.add(labelled(t, "e")) for t in range(1, 8)]
+    assert [e.turn for e in h.entries] == [5, 6, 7]
+    assert [e.turn for e in pushed[3:]] == [1, 2, 3, 4]
+    assert [e.turn for e in h.evicted] == [1, 2, 3, 4]
+    assert len(h) == 3
+    assert [e.turn for e in h.drain_evicted()] == [1, 2, 3, 4] and h.evicted == ()
+
+
+def test_history_from_config_reads_both_lengths():
+    h = History.from_config(Config(prompt=PromptConfig(history_length=4, episode_history_length=9)))
+    assert (h.length, h.episode_length) == (4, 9)
+    with pytest.raises(ValueError):
+        History(3, 0)
+
+
+def test_from_act_keeps_the_seen_text_and_the_episode():
+    result = ActResult((Button.A,), 1, None, "ok", 10, seen_text=("one", "", "two"))
+    e = HistoryEntry.from_act(3, [Press(Button.A)], result, episode="battle 2")
+    assert e.seen_text == ("one", "two") and e.episode == "battle 2"

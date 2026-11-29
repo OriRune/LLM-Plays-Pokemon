@@ -103,6 +103,9 @@ class Gen3Adapter:
         self._reading: tuple[Facts, TileMap | None] | None = None
         self._team = TeamTracker()
         self._icons = IconCache(bridge, self.profile)
+        self._battles = 0
+        """Battles entered so far in this adapter's life; numbers the episode label."""
+        self._in_battle = False
         self.last_details: dict[str, Any] = {}
         """Diagnostics of the last ``act`` (settle results, cap hits, policy rows), for the log."""
 
@@ -151,7 +154,19 @@ class Gen3Adapter:
             novelty=novelty,
             team=team,
             opposing=opposing,
+            episode=self._episode(facts.mode),
         )
+
+    def _episode(self, mode: str) -> str | None:
+        """The label of the battle going on, one per battle; None outside battle.
+        Taken from settled readings (``observe``) only, so it never steps the emulator."""
+        if mode != "battle":
+            self._in_battle = False
+            return None
+        if not self._in_battle:
+            self._in_battle = True
+            self._battles += 1
+        return f"battle {self._battles}"
 
     def act(self, presses: Sequence[Press], *, auto_advance_text: bool = False) -> ActResult:
         result, details, records = self.executor.run(presses, auto_advance_text=auto_advance_text)
@@ -191,6 +206,7 @@ class Gen3Adapter:
         self._team.reset()
         self._novelty = set()
         self._reading = None
+        self._in_battle = False
         self.executor.settled = False
         self.executor.last_settle = None
         facts = self._facts_without_stepping()
@@ -233,6 +249,7 @@ class Gen3Adapter:
         self._team.reset()
         self._novelty = set()
         self._reading = None
+        self._in_battle = False
         self.tracker.reset(data["milestones_at_start"])
         for name in data["milestones_reached"]:   # one at a time keeps the recorded order
             self.tracker.update([name])

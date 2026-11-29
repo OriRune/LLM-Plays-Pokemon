@@ -379,7 +379,7 @@ class _Trial:
         self.sleep = sleep
         self.observer = observer
 
-        self.history = History(config.prompt.history_length)
+        self.history = History.from_config(config)
         self.notes = Notes.from_config(config, trial.notes_path)
         self.knowledge: KnowledgeBase | None = (
             KnowledgeBase.from_config(config, trial.knowledge_path) if config.help.knowledge_base else None
@@ -546,6 +546,7 @@ class _Trial:
         record.extra["stuck"] = status.to_dict()
         record.extra["dialog_text"] = observation.dialog_text
         record.extra["location"] = observation.location
+        record.extra["episode"] = observation.episode
         record.extra["explored_text"] = observation.explored_text  # logged whatever exploration_map says
         team, opposing = _members(observation.team), _members(observation.opposing)
         record.extra["team"] = team  # for the watch window and viewer; never in the prompt
@@ -601,7 +602,7 @@ class _Trial:
             self.seen_text = tuple(result.seen_text)
             self.last_skipped = False
             self.last_actions = describe_presses(parsed.presses)
-            self.history.add(HistoryEntry.from_act(turn, parsed.presses, result, comment=parsed.comment))
+            self.history.add(HistoryEntry.from_act(turn, parsed.presses, result, comment=parsed.comment, episode=observation.episode))
             record.actions = tuple(parsed.presses)
             record.presses_requested = result.requested
             record.executed = tuple(result.executed)
@@ -1029,7 +1030,7 @@ class _Trial:
         for command in self.operator.poll():
             if command.kind == "checkpoint_load":
                 self.adapter.load_checkpoint(Path(command.detail))
-                self.history = History(self.config.prompt.history_length)
+                self.history = History.from_config(self.config)
                 self.feedback = None
                 self.seen_text = ()
                 self.last_actions = None

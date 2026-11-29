@@ -57,9 +57,9 @@ def test_pixels_only_preset(tmp_path):
     assert cfg.help.preset == "pixels_only"
     assert cfg.help.screenshot is True
     assert not any(v for k, v in cfg.help.switches().items() if k != "screenshot")
-    # History is not a switch: the model still gets its own last 6 action lists.
+    # History is not a switch: the model still gets its own last 10 action lists.
     assert not cfg.help.action_feedback
-    assert cfg.prompt.history_length == 6
+    assert cfg.prompt.history_length == 10
 
 
 def test_full_preset_is_every_implemented_switch_and_loads(tmp_path):
@@ -168,6 +168,8 @@ def test_unbuilt_switch_on_is_error_naming_it(tmp_path, name):
         ("[model]\njson_schema = 1\n", "model.json_schema"),
         ("[help]\nnotes = 'yes'\n", "help.notes"),
         ("[prompt]\nhistory_length = '6'\n", "prompt.history_length"),
+        ("[prompt]\nepisode_history_length = '20'\n", "prompt.episode_history_length"),
+        ("[prompt]\nhistory_text_tokens = 8.5\n", "prompt.history_text_tokens"),
         ("[run]\nrom_path = 5\n", "run.rom_path"),
         ("[run]\ntrials = 2.0\n", "run.trials"),
         ("model = 3\n", "model"),
@@ -205,6 +207,8 @@ def test_type_errors(tmp_path, text, key):
         ("[run]\nbase_seed = -1\n", "run.base_seed"),
         ("[prompt]\nupscale = 0\n", "prompt.upscale"),
         ("[prompt]\nhistory_length = 0\n", "prompt.history_length"),
+        ("[prompt]\nepisode_history_length = 0\n", "prompt.episode_history_length"),
+        ("[prompt]\nhistory_text_tokens = 0\n", "prompt.history_text_tokens"),
         ("[prompt]\nnotes_cap_tokens = -5\n", "prompt.notes_cap_tokens"),
         ("[stuck]\nlevel2_turns = -1\n", "stuck.level2_turns"),
         ("[stuck]\nlevel1_count = 11\n", "stuck.level1_count"),
@@ -237,8 +241,9 @@ def test_invalid_toml_and_missing_file(tmp_path):
 
 def test_defaults_match_spec():
     cfg = Config()
+    assert (cfg.prompt.episode_history_length, cfg.prompt.history_text_tokens) == (20, 80)
     assert cfg.model.max_tokens == 300
-    assert (cfg.prompt.upscale, cfg.prompt.history_length, cfg.prompt.notes_cap_tokens) == (3, 6, 600)
+    assert (cfg.prompt.upscale, cfg.prompt.history_length, cfg.prompt.notes_cap_tokens) == (3, 10, 600)
     assert (cfg.stuck.level1_window, cfg.stuck.level1_count) == (10, 3)
     assert (cfg.stuck.level2_turns, cfg.stuck.level3_turns, cfg.stuck.level3_pauses) == (150, 500, False)
     assert cfg.stuck.area_turns == 20

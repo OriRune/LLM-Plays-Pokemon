@@ -105,7 +105,13 @@ pathfinder = false
 upscale = 3
 # How many of the model's own last turns appear in the prompt, 1 or more.
 # Not a help switch: the model always sees its own past actions.
-history_length = 6
+history_length = 10
+# While the adapter reports something going on as a whole (a fight), the turns shown reach
+# back to its start, up to this many (never fewer than history_length).
+episode_history_length = 20
+# With help.dialog_text, each history line carries the text that went by in that turn,
+# cut past this many tokens (estimated, characters / 4).
+history_text_tokens = 80
 # Cap on the notes, in tokens. The oldest notes are dropped past it.
 notes_cap_tokens = 600
 # Knowledge base (help.knowledge_base). Token counts are estimates (characters / 4).

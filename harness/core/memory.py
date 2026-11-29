@@ -3,9 +3,10 @@
 Nothing here knows about help switches. The prompt builder decides what of
 this the model is shown.
 
-``History`` keeps the last N turns (``config.prompt.history_length``) and
-keeps the entries that left the window, because a later summary feature will
-fold them into a running summary.
+``History`` keeps the last N turns (``config.prompt.history_length``), more
+while an episode is going on (``episode_history_length``), and keeps the
+entries that left the N-turn window, because a later summary feature will fold
+them into a running summary.
 
 ``Notes`` holds the model's own notes. Each note is stamped with the turn
 number and a location. The set is capped (``config.prompt.notes_cap_tokens``),
@@ -115,6 +116,11 @@ class HistoryEntry:
     comment: str | None = None
     """The comment the model made this turn (``commentary`` switch), as kept after any cut.
     The prompt shows it in the history only when that switch is on."""
+    seen_text: tuple[str, ...] = ()
+    """Text that went by while the turn's presses ran (``ActResult.seen_text``), one
+    string per box. The prompt shows it in the history only under ``dialog_text``."""
+    episode: str | None = None
+    """``Observation.episode`` of the observation this turn was decided on."""
 
     @classmethod
     def from_act(
@@ -123,6 +129,7 @@ class HistoryEntry:
         requested: tuple[Press, ...] | list[Press],
         result: ActResult,
         comment: str | None = None,
+        episode: str | None = None,
     ) -> "HistoryEntry":
         return cls(
             turn=turn,
@@ -131,40 +138,76 @@ class HistoryEntry:
             stop_event=result.stop_event,
             feedback=result.feedback,
             comment=comment or None,
+            seen_text=tuple(t for t in result.seen_text if t),
+            episode=episode,
         )
 
 
 class History:
-    """The last ``length`` turns, oldest first, plus the turns that fell out."""
+    """The last ``length`` turns, oldest first, plus the turns that fell out.
 
-    def __init__(self, length: int):
+    ``entries`` is always the last ``length`` turns. To serve ``shown`` the
+    object keeps up to ``max(length, episode_length)`` turns; ``evicted`` and
+    ``add``'s return value still follow the ``length`` window alone.
+    """
+
+    def __init__(self, length: int, episode_length: int | None = None):
         if isinstance(length, bool) or not isinstance(length, int) or length < 1:
             raise ValueError(f"history length must be an integer of at least 1, got {length!r}")
+        if episode_length is None:
+            episode_length = length
+        if isinstance(episode_length, bool) or not isinstance(episode_length, int) or episode_length < 1:
+            raise ValueError(f"episode history length must be an integer of at least 1, got {episode_length!r}")
         self.length = length
-        self._window: list[HistoryEntry] = []
+        self.episode_length = max(length, episode_length)
+        self._kept: list[HistoryEntry] = []
         self._evicted: list[HistoryEntry] = []
+        self._run = 0
+        """How many turns in a row, ending with the last one added, carried the same
+        label (0 when the last one had none). Counts turns that were forgotten too."""
 
     @classmethod
     def from_config(cls, config: "Config") -> "History":
-        return cls(config.prompt.history_length)
+        return cls(config.prompt.history_length, config.prompt.episode_history_length)
 
     def add(self, entry: HistoryEntry) -> HistoryEntry | None:
-        """Append ``entry``. Returns the entry pushed out of the window, if any."""
-        self._window.append(entry)
-        if len(self._window) > self.length:
-            pushed = self._window.pop(0)
+        """Append ``entry``. Returns the entry pushed out of the ``length`` window, if any."""
+        previous = self._kept[-1] if self._kept else None
+        if entry.episode is None:
+            self._run = 0
+        elif previous is not None and previous.episode == entry.episode:
+            self._run += 1
+        else:
+            self._run = 1
+        self._kept.append(entry)
+        pushed = self._kept[-self.length - 1] if len(self._kept) > self.length else None
+        if pushed is not None:
             self._evicted.append(pushed)
-            return pushed
-        return None
+        del self._kept[: -self.episode_length]
+        return pushed
 
     @property
     def entries(self) -> tuple[HistoryEntry, ...]:
-        """The entries inside the window, oldest first."""
-        return tuple(self._window)
+        """The last ``length`` turns, oldest first."""
+        return tuple(self._kept[-self.length :])
+
+    def shown(self, episode: str | None) -> tuple[tuple[HistoryEntry, ...], int]:
+        """The turns the prompt lists, oldest first, and how many earlier turns of
+        the current episode are left out.
+
+        Without an episode this is ``entries``. With one, it is the last ``length``
+        turns, reaching further back while turns carry the same label, up to
+        ``episode_length`` turns in all.
+        """
+        base = self.entries
+        if episode is None or not self._kept or self._kept[-1].episode != episode:
+            return base, 0
+        take = max(len(base), min(self._run, self.episode_length))
+        return tuple(self._kept[-take:]), max(self._run - take, 0)
 
     @property
     def evicted(self) -> tuple[HistoryEntry, ...]:
-        """Entries that left the window and were not drained yet, oldest first."""
+        """Entries that left the ``length`` window and were not drained yet, oldest first."""
         return tuple(self._evicted)
 
     def drain_evicted(self) -> tuple[HistoryEntry, ...]:
@@ -174,7 +217,7 @@ class History:
         return out
 
     def __len__(self) -> int:
-        return len(self._window)
+        return min(len(self._kept), self.length)
 
 
 # --------------------------------------------------------------------------

@@ -398,9 +398,16 @@ class HelpConfig:
 class PromptConfig:
     upscale: int = 3
     """Integer factor applied to the 240x160 screenshot."""
-    history_length: int = 6
+    history_length: int = 10
     """How many of the model's own last turns appear in the prompt. Always at
     least 1: the history is not a help switch."""
+    episode_history_length: int = 20
+    """While the adapter reports an episode (``Observation.episode``), the turns
+    shown are extended back to the start of it, up to this many; never fewer than
+    ``history_length``."""
+    history_text_tokens: int = 80
+    """Under ``dialog_text``: each history line carries the text that went by in
+    that turn, cut past this many tokens (estimated), and the line says so."""
     notes_cap_tokens: int = 600
     knowledge_max_entries: int = 200
     """Knowledge base: entries stored at most. A new entry past it is refused."""
@@ -428,6 +435,8 @@ class PromptConfig:
             "knowledge_entry_tokens",
             "knowledge_shown_tokens",
             "comment_tokens",
+            "episode_history_length",
+            "history_text_tokens",
             "reflection_interval",
             "reflection_max_tokens",
             "reflection_transcript_tokens",

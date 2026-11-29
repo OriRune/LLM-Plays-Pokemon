@@ -1,4 +1,5 @@
 """The turn loop against a fake game and a scripted model. No ROM, no server."""
+import dataclasses
 import json
 from pathlib import Path
 
@@ -431,6 +432,69 @@ def test_seen_text_is_dropped_after_a_checkpoint_load(tmp_path):
     run_trial(config, game, model, trial, scenario, seed=11, idle_frames=0, operator=LoadAtTurnSix(trial))
     assert game.loaded and "a sign" in last_user_text(model.calls[4])
     assert "## Text shown during your last action" not in last_user_text(model.calls[5])
+
+
+class TalkGame(CorridorGame):
+    """Every act reports a different text, ``line N``, N counting the acts."""
+
+    def __init__(self, *args, episode_of=lambda acts: None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.acts = 0
+        self.episode_of = episode_of
+
+    def observe(self):
+        return dataclasses.replace(super().observe(), episode=self.episode_of(self.acts))
+
+    def act(self, presses, *, auto_advance_text=False):
+        self.acts += 1
+        self.seen_text = (f"line {self.acts}", "second box")
+        return super().act(presses, auto_advance_text=auto_advance_text)
+
+
+def run_game(tmp_path, game, model_script, *, budget, overrides=None):
+    config, _, model, trial, scenario = setup(tmp_path, model_script, budget=budget, pass_milestone=None, overrides=overrides)
+    run_trial(config, game, model, trial, scenario, seed=11, idle_frames=30, sleep=lambda s: None)
+    return model, trial
+
+
+def history_of(call):
+    text = last_user_text(call)
+    title = "## Recent turns, oldest first\n"
+    start = text.index(title) + len(title)
+    return text[start:text.index("\n\n", start)].splitlines()
+
+
+def test_text_seen_on_a_turn_stays_in_the_history_lines_of_later_turns(tmp_path):
+    model, _ = run_game(tmp_path, TalkGame(20), [RIGHT], budget=4)
+    assert history_of(model.calls[0]) == ["(none)"]
+    fourth = history_of(model.calls[3])
+    assert len(fourth) == 3
+    for n, line in enumerate(fourth, start=1):
+        assert line.startswith(f"Turn {n}:") and f'Text: "line {n} / second box"' in line
+    # the section for the last action is unchanged: that turn's text, once, in full
+    assert last_user_text(model.calls[3]).count("## Text shown during your last action\nline 3") == 1
+
+
+def test_history_text_follows_the_dialog_text_switch_in_the_loop(tmp_path):
+    model, _ = run_game(tmp_path, TalkGame(20), [RIGHT], budget=3, overrides={"help": {"dialog_text": False}})
+    assert "line 1" not in json.dumps(model.calls[2]["messages"])
+
+
+def test_episode_label_extends_the_history_and_is_logged(tmp_path):
+    def episode(acts):  # the observations of turns 4 to 17 carry "fight"
+        return "fight" if 3 <= acts < 17 else None
+
+    model, trial = run_game(tmp_path, TalkGame(30, episode_of=episode), [RIGHT], budget=18,
+                            overrides={"prompt": {"history_length": 4, "episode_history_length": 9}})
+    lines = history_of(model.calls[9])  # turn 10: six turns of the episode behind it
+    assert [line.split(":")[0] for line in lines] == [f"Turn {n}" for n in range(4, 10)]
+    lines = history_of(model.calls[16])  # turn 17: thirteen turns of it, the cap is nine
+    assert lines[0] == "(4 earlier turns of what is going on now not shown.)"
+    assert [line.split(":")[0] for line in lines[1:]] == [f"Turn {n}" for n in range(8, 17)]
+    lines = history_of(model.calls[17])  # turn 18: the episode is over
+    assert [line.split(":")[0] for line in lines] == [f"Turn {n}" for n in range(14, 18)]
+    records = read_trial(trial.turns_path.parent).records
+    assert [r.extra["episode"] for r in records][:5] == [None, None, None, "fight", "fight"]
 
 
 def test_observer_is_told_each_step_in_order_before_buttons_are_pressed(tmp_path):
