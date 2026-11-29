@@ -31,7 +31,12 @@ presses run; its ``recall`` names are shown in full on the next turn. What the
 model should hear about its writes (a refusal because the store is full, a
 text that was cut, a name it cannot recall) is passed to the next prompt as a
 notice on the feedback line. Every change is logged in the turn record under
-``extra["knowledge"]`` with the old and the new text. The knowledge base is
+``extra["knowledge"]`` with the old and the new text. A write that mostly restates the
+facts shown on that turn (``prompt.knowledge_restate_share``, only under ``ram_facts``) is
+refused, logged as a ``refused`` change with its share, and the model is told on its next
+turn. With ``place_notes`` a reply's ``place_note`` (and a reflection's ``drop_place_notes``)
+goes to the notes on ``Observation.location``; those changes are logged the same way and,
+with the place, under the same key. The knowledge base is
 not touched by an operator's checkpoint load: what was learned stays learned.
 A copy is saved beside each checkpoint for the record only.
 
@@ -117,15 +122,15 @@ from harness.core.interfaces import MAX_PRESSES_PER_TURN, Action, ActResult, Ada
 from harness.core.memory import MAX_GOALS, History, HistoryEntry, KnowledgeBase, Notes, TranscriptTurn, aside_text, cut_text
 from harness.core.operator import read_commands, write_status
 from harness.core.model_client import ModelError, ModelResponse
-from harness.core.prompt import ReflectionReason, build_prompt, build_reflection_prompt
+from harness.core.prompt import ReflectionReason, build_prompt, build_reflection_prompt, shown_every_turn
 from harness.core.reply import (
-    REFLECTION_SCHEMA,
     InvalidReply,
     ParsedReply,
     action_json,
     actions_text,
     parse_reflection,
     parse_reply,
+    reflection_schema,
     reply_schema,
     retry_message,
     retry_reflection_message,
@@ -830,7 +835,7 @@ class _Trial:
             record.feedback = self.feedback
         else:
             if self.knowledge is not None:
-                self._apply_knowledge(turn, parsed, record)
+                self._apply_knowledge(turn, parsed, record, observation)
             # The one help switch that reaches the adapter. Every other switch only
             # decides what the prompt shows; this one is help that acts (the adapter
             # pages through text on the model's behalf), so the adapter has to be told.
@@ -958,8 +963,10 @@ class _Trial:
         commentary = self.config.help.commentary
         side_goals = self.config.help.side_goals
         pathfinder = self.config.help.pathfinder
+        place_notes = self.config.help.place_notes
         schema = (
-            reply_schema(knowledge=knowledge, commentary=commentary, side_goals=side_goals, pathfinder=pathfinder)
+            reply_schema(knowledge=knowledge, commentary=commentary, side_goals=side_goals, pathfinder=pathfinder,
+                         place_notes=place_notes)
             if self.config.model.json_schema else None
         )
         calls: list[dict[str, Any]] = []
@@ -1003,7 +1010,7 @@ class _Trial:
             try:
                 parsed = parse_reply(
                     response.text, truncated=response.truncated, knowledge=knowledge, commentary=commentary,
-                    side_goals=side_goals, pathfinder=pathfinder,
+                    side_goals=side_goals, pathfinder=pathfinder, place_notes=place_notes,
                 )
                 if commentary:
                     parsed = self._tidy_comment(parsed, record)
@@ -1092,14 +1099,19 @@ class _Trial:
             return {}
         return {"side_goals": list(self.knowledge.side_goals)}
 
-    def _apply_knowledge(self, turn: int, parsed: ParsedReply, record: TurnRecord) -> None:
-        """Apply a valid reply's goals, remember and recall; log and announce them."""
+    def _apply_knowledge(self, turn: int, parsed: ParsedReply, record: TurnRecord, observation: Observation) -> None:
+        """Apply a valid reply's goals, remember, place note and recall; log and announce them."""
         assert self.knowledge is not None
-        changes = self.knowledge.apply(parsed.goals, parsed.remember, turn, side_goals=parsed.side_goals)
+        shown = shown_every_turn(self.config.help, observation)
+        changes = self.knowledge.apply(parsed.goals, parsed.remember, turn, side_goals=parsed.side_goals, shown=shown)
+        if self.config.help.place_notes:
+            changes += self.knowledge.apply_place(observation.location, parsed.place_note, turn, shown=shown)
         known: list[str] = []
         notices = [c.notice for c in changes if c.notice]
         if parsed.side_goals_problem:
             notices.append(parsed.side_goals_problem[0].upper() + parsed.side_goals_problem[1:] + ".")
+        if parsed.place_note_problem:
+            notices.append(parsed.place_note_problem[0].upper() + parsed.place_note_problem[1:] + ".")
         for name in parsed.recall:
             entry = self.knowledge.get(name)
             if entry is None:
@@ -1117,6 +1129,8 @@ class _Trial:
         }
         if parsed.side_goals_problem:
             record.extra["knowledge"]["side_goals_problem"] = parsed.side_goals_problem
+        if parsed.place_note_problem:
+            record.extra["knowledge"]["place_note_problem"] = parsed.place_note_problem
         if changes:
             self.notify(
                 "knowledge", turn=turn, changes=[c.line() for c in changes],
@@ -1188,7 +1202,8 @@ class _Trial:
         prompt = build_reflection_prompt(
             self.config, self.adapter_text, observation, self.knowledge, self.transcript, pending.reason
         )
-        schema = REFLECTION_SCHEMA if self.config.model.json_schema else None
+        place_notes = self.config.help.place_notes
+        schema = reflection_schema(place_notes=place_notes) if self.config.model.json_schema else None
         max_tokens = self.config.prompt.reflection_max_tokens
         info: dict[str, Any] = {
             "trigger": pending.trigger,
@@ -1234,7 +1249,8 @@ class _Trial:
             info["truncated"] = response.truncated
             try:
                 parsed = parse_reflection(
-                    response.text, truncated=response.truncated, side_goals=self.config.help.side_goals
+                    response.text, truncated=response.truncated, side_goals=self.config.help.side_goals,
+                    place_notes=place_notes,
                 )
                 info["invalid_reason"] = None
                 break
@@ -1261,14 +1277,23 @@ class _Trial:
         changes = []
         if parsed is not None:
             info["reasoning"] = parsed.reasoning
+            shown = shown_every_turn(self.config.help, observation)  # the facts this reflection was shown
             changes = self.knowledge.apply(
-                parsed.goals, parsed.remember, turn, side_goals=parsed.side_goals, set_aside=parsed.set_aside
+                parsed.goals, parsed.remember, turn, side_goals=parsed.side_goals, set_aside=parsed.set_aside,
+                shown=shown,
             )
+            if place_notes:
+                changes += self.knowledge.apply_place(
+                    observation.location, parsed.place_note, turn, drop=parsed.drop_place_notes, shown=shown
+                )
             info["changes"] = [c.to_json() for c in changes]
             if parsed.side_goals_problem:
                 info["side_goals_problem"] = parsed.side_goals_problem
             if parsed.set_aside_problem:
                 info["set_aside_problem"] = parsed.set_aside_problem
+            for key in ("place_note_problem", "drop_place_notes_problem"):
+                if getattr(parsed, key):
+                    info[key] = getattr(parsed, key)
             self.knowledge_notice = _join_notices(self.knowledge_notice, [c.notice for c in changes if c.notice])
             self.result.reflections += 1
             self.transcript.clear()

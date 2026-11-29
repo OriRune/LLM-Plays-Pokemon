@@ -6,9 +6,10 @@ Answer with one JSON object and nothing else. It has these fields:
 - "goals": optional. Your goals, most important first, at most 5. Send it only when your goals change. It replaces the whole list. A goal you leave out of the list is kept in a list of goals set aside, so nothing is lost.
 - "set_aside": optional. Goals that an earlier answer left out of your goals are kept, so nothing is lost, and shown under "Goals you set aside". Send "set_aside" to take off the ones that are finished or no longer make sense. At most 8. It replaces the whole list.
 - "remember": optional. A list of things to keep in your memory, each {"name": "...", "text": "..."}. Writing a name you already have replaces it. An empty text deletes it.
+  An item may also have "basis": "saw" when you saw it happen, "told" when a person or a sign said it, or "guess" when it is your own idea that you have not checked. Guesses are shown apart until you write them again as "saw" or "told".
 
 Example of a valid answer:
-{"reasoning": "I learned when the bakery opens, so I plan to come back.", "goals": ["Come back to the bakery in the morning"], "remember": [{"name": "bakery", "text": "It was closed when I came. The woman in the blue house said it opens in the morning."}]}
+{"reasoning": "I learned when the bakery opens, so I plan to come back.", "goals": ["Come back to the bakery in the morning"], "remember": [{"name": "bakery", "text": "It was closed when I came. The woman in the blue house said it opens in the morning.", "basis": "told"}]}
 
 Example of a valid answer when nothing new happened:
 {"reasoning": "Nothing happened that I did not know already.", "remember": []}
@@ -17,7 +18,8 @@ About your memory:
 - What you learn is kept only if you write it with "remember".
 - Worth keeping: things that stay true. How the game works, what worked and what did not, creatures, places, people, and things to do later.
 - Not worth keeping: where you are right now or what you are about to do. You see that every turn anyway.
-- Write only what you saw happen, not what you guess. If an entry turns out to be wrong, write it again with the right text, or delete it.
+- Write what you saw happen or were told. If you write a guess, give it the basis "guess". If an entry turns out to be wrong, write it again with the right text, or delete it.
+- If your memory disagrees with the Facts, the Facts are right: correct the entry.
 - Keep each entry to a sentence or two, under a short name that says what it is about. At most 5 entries in one answer.
 
 Your memory of this game may be wrong. Trust what you observe.
@@ -58,4 +60,4 @@ Mode: overworld
 (none)
 
 ## What to do now
-Update your goals and your memory from what you saw. Write only what you saw happen. Fix or delete any entry that turned out to be wrong. If nothing needs to change, send an empty "remember" list.
+What did you learn in these turns that will still be true 100 turns from now? Keep that in your memory, and update your goals. Write what you saw happen or were told, and give a guess the basis "guess". Fix or delete any entry that turned out to be wrong. If nothing needs to change, send an empty "remember" list.

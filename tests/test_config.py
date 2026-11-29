@@ -34,7 +34,7 @@ def test_switch_names_match_spec():
     assert set(HELP_SWITCHES) == {
         "screenshot", "ram_facts", "dialog_text", "action_feedback", "loop_detection", "notes",
         "auto_advance_text", "knowledge_base", "reflection", "commentary", "side_goals",
-        "turn_summary", "notes_review", "grid_overlay", "tile_grid", "exploration_map", "pathfinder",
+        "turn_summary", "notes_review", "grid_overlay", "tile_grid", "exploration_map", "pathfinder", "place_notes",
     }
     assert NOT_IMPLEMENTED_SWITCHES <= set(HELP_SWITCHES)
 

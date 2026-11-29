@@ -34,7 +34,9 @@ unchanged, so a run without the feature behaves as before.
 10. ``remember``: a list of at most ``MAX_REMEMBER`` objects (``too_many_writes``),
     each with exactly ``name`` (1 to ``MAX_NAME_CHARS`` characters after
     flattening, else ``bad_name``) and ``text`` (a string or null; empty or
-    null deletes the entry).
+    null deletes the entry), and optionally ``basis``: ``saw``, ``told`` or
+    ``guess`` (any case). Any other basis value, of any type, means no basis;
+    it never makes the reply invalid.
 11. ``recall``: a list of names, at most ``MAX_RECALL`` after blank items and
     repeats are dropped (``too_many_recalls``), each at most
     ``MAX_NAME_CHARS`` characters (``bad_name``).
@@ -67,6 +69,13 @@ out of its goals list). It is parsed like ``side_goals``: a value that cannot be
 and ``ParsedReflection.set_aside_problem`` says why. A normal turn's reply has no such field: it is
 ``extra_field`` there.
 
+With place notes on (``parse_reply(..., place_notes=True)``, the ``place_notes`` switch, which needs the
+knowledge base) the reply may also carry ``place_note``: one lasting thing about the current place, as
+text. Like ``comment`` it is never a reason to reject the reply: one that is not text is dropped and
+``ParsedReply.place_note_problem`` says why. A reflection may also carry ``place_note`` and
+``drop_place_notes`` (a list of note numbers; anything else is dropped whole, with
+``drop_place_notes_problem``). With the switch off both are ``extra_field``.
+
 With the pathfinder on (``parse_reply(..., pathfinder=True)``, the
 ``pathfinder`` switch) an action may instead be ``{"walk_to": [x, y]}``: walk
 to that tile of the current place (``WalkTo``). With the switch off such an
@@ -95,7 +104,7 @@ from dataclasses import dataclass
 from typing import Any, Iterable
 
 from harness.core.interfaces import MAX_PRESSES_PER_TURN, Action, Button, Press, WalkTo
-from harness.core.memory import MAX_GOALS, MAX_SET_ASIDE, MAX_SIDE_GOALS, clean_line
+from harness.core.memory import MAX_GOALS, MAX_SET_ASIDE, MAX_SIDE_GOALS, clean_line, parse_basis
 
 REASON_CODES = (
     "truncated",
@@ -160,7 +169,9 @@ _REMEMBER_SCHEMA: dict[str, Any] = {
     "maxItems": MAX_REMEMBER,
     "items": {
         "type": "object",
-        "properties": {"name": {"type": "string"}, "text": {"type": ["string", "null"]}},
+        "properties": {
+            "name": {"type": "string"}, "text": {"type": ["string", "null"]}, "basis": {"type": ["string", "null"]},
+        },
         "required": ["name", "text"],
         "additionalProperties": False,
     },
@@ -169,6 +180,8 @@ _RECALL_SCHEMA: dict[str, Any] = {"type": "array", "maxItems": MAX_RECALL, "item
 
 
 _COMMENT_SCHEMA: dict[str, Any] = {"type": ["string", "null"]}
+_PLACE_NOTE_SCHEMA: dict[str, Any] = {"type": ["string", "null"]}
+_DROP_PLACE_NOTES_SCHEMA: dict[str, Any] = {"type": "array", "items": {"type": "integer", "minimum": 1}}
 _SIDE_GOALS_SCHEMA: dict[str, Any] = {"type": "array", "maxItems": MAX_SIDE_GOALS, "items": {"type": "string"}}
 _SET_ASIDE_SCHEMA: dict[str, Any] = {"type": "array", "maxItems": MAX_SET_ASIDE, "items": {"type": "string"}}
 
@@ -181,10 +194,11 @@ _WALK_ITEM_SCHEMA: dict[str, Any] = {
 
 
 def reply_schema(
-    *, knowledge: bool = False, commentary: bool = False, side_goals: bool = False, pathfinder: bool = False
+    *, knowledge: bool = False, commentary: bool = False, side_goals: bool = False, pathfinder: bool = False,
+    place_notes: bool = False,
 ) -> dict[str, Any]:
-    """The reply schema for the ``knowledge_base``, ``commentary``, ``side_goals`` and ``pathfinder``
-    switches. All off, it is ``REPLY_SCHEMA`` itself. ``comment`` comes first, as it is written first."""
+    """The reply schema for the ``knowledge_base``, ``commentary``, ``side_goals``, ``pathfinder`` and
+    ``place_notes`` switches. All off, it is ``REPLY_SCHEMA`` itself. ``comment`` comes first, as it is written first."""
     if not knowledge and not commentary and not pathfinder:
         return REPLY_SCHEMA
     properties = dict(REPLY_SCHEMA["properties"])
@@ -198,6 +212,8 @@ def reply_schema(
         if side_goals:
             properties.update(side_goals=_SIDE_GOALS_SCHEMA)
         properties.update(remember=_REMEMBER_SCHEMA, recall=_RECALL_SCHEMA)
+        if place_notes:
+            properties.update(place_note=_PLACE_NOTE_SCHEMA)
     if commentary:
         properties = {"comment": _COMMENT_SCHEMA, **properties}
     return {**REPLY_SCHEMA, "properties": properties}
@@ -216,6 +232,15 @@ REFLECTION_SCHEMA: dict[str, Any] = {
     "required": ["reasoning"],
     "additionalProperties": False,
 }
+
+
+def reflection_schema(*, place_notes: bool = False) -> dict[str, Any]:
+    """The reflection schema; with ``place_notes`` it also has ``place_note`` and ``drop_place_notes``."""
+    if not place_notes:
+        return REFLECTION_SCHEMA
+    properties = {**REFLECTION_SCHEMA["properties"], "place_note": _PLACE_NOTE_SCHEMA,
+                  "drop_place_notes": _DROP_PLACE_NOTES_SCHEMA}
+    return {**REFLECTION_SCHEMA, "properties": properties}
 
 
 class InvalidReply(Exception):
@@ -240,6 +265,8 @@ class MemoryWrite:
 
     name: str
     text: str | None
+    basis: str | None = None
+    """``saw``, ``told`` or ``guess`` (``memory.BASES``); None when the item had none or another value."""
 
 
 @dataclass(frozen=True)
@@ -260,6 +287,10 @@ class ParsedReply:
     """The new side-goal list, or None when the reply did not send one (or it was dropped)."""
     side_goals_problem: str | None = None
     """Why ``side_goals`` that were sent could not be used (they were dropped), or None."""
+    place_note: str | None = None
+    """The note on the current place (``place_notes`` switch), flattened, or None."""
+    place_note_problem: str | None = None
+    """Why a ``place_note`` that was sent could not be used (it was dropped), or None."""
 
 
 @dataclass(frozen=True)
@@ -272,6 +303,11 @@ class ParsedReflection:
     set_aside: tuple[str, ...] | None = None
     """The new list of goals set aside, or None when the reflection did not send one (or it was dropped)."""
     set_aside_problem: str | None = None
+    place_note: str | None = None
+    place_note_problem: str | None = None
+    drop_place_notes: tuple[int, ...] = ()
+    """Numbers of the current place's notes to delete (``place_notes`` switch)."""
+    drop_place_notes_problem: str | None = None
 
 
 # A single Markdown fence around the whole reply, with an optional "json" tag.
@@ -429,13 +465,35 @@ def _parse_remember(data: dict[str, Any]) -> tuple[MemoryWrite, ...]:
         where = f"remember item {index}"
         if not isinstance(item, dict):
             raise InvalidReply("bad_type", f"{where} must be an object, not {_kind(item)}")
-        _check_keys(item, required=("name", "text"), optional=(), where=where)
+        _check_keys(item, required=("name", "text"), optional=("basis",), where=where)
         name = _parse_name(item["name"], f"the name of {where}")
         text = item["text"]
         if text is not None and not isinstance(text, str):
             raise InvalidReply("bad_type", f"the text of {where} must be a string or null, not {_kind(text)}")
-        writes.append(MemoryWrite(name=name, text=text))
+        # A basis is never a reason to reject the reply: anything but saw, told or guess means none.
+        writes.append(MemoryWrite(name=name, text=text, basis=parse_basis(item.get("basis"))))
     return tuple(writes)
+
+
+def _parse_place_note(data: dict[str, Any]) -> tuple[str | None, str | None]:
+    """``(place_note, problem)``. A note that is not text is dropped, never an invalid reply."""
+    raw = data.get("place_note")
+    if raw is None:
+        return None, None
+    if not isinstance(raw, str):
+        return None, f"your place note must be text, not {_kind(raw)}, so it was left out"
+    return clean_line(raw) or None, None
+
+
+def _parse_drop_place_notes(data: dict[str, Any]) -> tuple[tuple[int, ...], str | None]:
+    """``(numbers, problem)`` for a reflection's ``drop_place_notes``. A value that cannot be used is
+    dropped whole, never an invalid reply."""
+    raw = data.get("drop_place_notes")
+    if raw is None:
+        return (), None
+    if not isinstance(raw, list) or any(isinstance(n, bool) or not isinstance(n, int) for n in raw):
+        return (), "drop_place_notes must be a list of note numbers, so nothing was dropped"
+    return tuple(dict.fromkeys(raw)), None
 
 
 def _parse_recall(data: dict[str, Any]) -> tuple[str, ...]:
@@ -501,7 +559,7 @@ def _parse_set_aside(data: dict[str, Any]) -> tuple[tuple[str, ...] | None, str 
 
 def parse_reply(
     text: str, truncated: bool = False, *, knowledge: bool = False, commentary: bool = False, side_goals: bool = False,
-    pathfinder: bool = False,
+    pathfinder: bool = False, place_notes: bool = False,
 ) -> ParsedReply:
     """Validate a model reply and return its parts, or raise ``InvalidReply``.
 
@@ -509,10 +567,14 @@ def parse_reply(
     ``goals``, ``remember`` and ``recall`` and may not carry ``note``.
     ``commentary`` is the ``commentary`` switch: on, the reply may carry ``comment``.
     ``side_goals`` is the ``side_goals`` switch (with ``knowledge``): on, the reply may carry ``side_goals``.
-    ``pathfinder`` is the ``pathfinder`` switch: on, an action may be a ``walk_to``."""
+    ``pathfinder`` is the ``pathfinder`` switch: on, an action may be a ``walk_to``.
+    ``place_notes`` is the ``place_notes`` switch (with ``knowledge``): on, the reply may carry ``place_note``."""
     data = _load_object(text, truncated)
     side_goals = side_goals and knowledge
+    place_notes = place_notes and knowledge
     optional = ("goals", "remember", "recall") if knowledge else ("note",)
+    if place_notes:
+        optional = (*optional, "place_note")
     if side_goals:
         optional = ("side_goals", *optional)
     if commentary:
@@ -537,6 +599,7 @@ def parse_reply(
 
     comment, comment_problem = _parse_comment(data) if commentary else (None, None)
     side, side_problem = _parse_side_goals(data) if side_goals else (None, None)
+    place_note, place_problem = _parse_place_note(data) if place_notes else (None, None)
 
     if knowledge:
         return ParsedReply(
@@ -550,6 +613,8 @@ def parse_reply(
             comment_problem=comment_problem,
             side_goals=side,
             side_goals_problem=side_problem,
+            place_note=place_note,
+            place_note_problem=place_problem,
         )
 
     note = data.get("note")
@@ -561,18 +626,27 @@ def parse_reply(
     return ParsedReply(reasoning=reasoning, presses=presses, note=note, comment=comment, comment_problem=comment_problem)
 
 
-def parse_reflection(text: str, truncated: bool = False, *, side_goals: bool = False) -> ParsedReflection:
+def parse_reflection(
+    text: str, truncated: bool = False, *, side_goals: bool = False, place_notes: bool = False
+) -> ParsedReflection:
     """Validate a reflection reply: ``reasoning`` and optional ``goals`` and
-    ``remember`` (and ``side_goals`` when that switch is on) and ``set_aside``, nothing else.
-    Raises ``InvalidReply``. Bad side goals and bad set-aside goals are dropped, as in ``parse_reply``."""
+    ``remember`` (and ``side_goals`` when that switch is on) and ``set_aside``, nothing else
+    (and ``place_note`` and ``drop_place_notes`` with the ``place_notes`` switch).
+    Raises ``InvalidReply``. Bad side goals, set-aside goals, place notes and note numbers are
+    dropped, as in ``parse_reply``."""
     data = _load_object(text, truncated)
     optional = ("goals", "remember", "side_goals", "set_aside") if side_goals else ("goals", "remember", "set_aside")
+    if place_notes:
+        optional = (*optional, "place_note", "drop_place_notes")
     _check_keys(data, required=("reasoning",), optional=optional, where="the reply")
     side, side_problem = _parse_side_goals(data) if side_goals else (None, None)
     aside, aside_problem = _parse_set_aside(data)
+    place_note, place_problem = _parse_place_note(data) if place_notes else (None, None)
+    drop, drop_problem = _parse_drop_place_notes(data) if place_notes else ((), None)
     return ParsedReflection(
         reasoning=_parse_reasoning(data), goals=_parse_goals(data), remember=_parse_remember(data),
         side_goals=side, side_goals_problem=side_problem, set_aside=aside, set_aside_problem=aside_problem,
+        place_note=place_note, place_note_problem=place_problem, drop_place_notes=drop, drop_place_notes_problem=drop_problem,
     )
 
 
