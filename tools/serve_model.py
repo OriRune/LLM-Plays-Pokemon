@@ -43,6 +43,10 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_REGISTRY = Path("/home/orion/Documents/agent-harness/agent_models.linux.json")
 REGISTRY_ENV = "MOE_REGISTRY"
 
+#: Models this project serves that the user's registry does not list (the registry is the user's
+#: and is never written). Same entry format; an entry whose key the registry already has is ignored.
+EXTRA_MODELS = REPO_ROOT / "tools" / "models_extra.json"
+
 #: Where picture readers are looked for, besides the folder of the model file itself.
 MMPROJ_ROOTS: tuple[Path, ...] = (
     Path("/media/orion/WD Elements/Models_archive"),
@@ -78,7 +82,9 @@ def registry_path(arg: str | None) -> Path:
     return Path(os.path.expanduser(arg or os.environ.get(REGISTRY_ENV) or str(DEFAULT_REGISTRY)))
 
 
-def load_registry(path: Path) -> dict[str, Any]:
+def load_registry(path: Path, extra: Path | None = None) -> dict[str, Any]:
+    """The registry, plus the project's own entries from ``extra`` (default ``EXTRA_MODELS``; a
+    missing file adds nothing) for keys the registry does not have."""
     if not path.is_file():
         raise ServeError(
             f"model registry not found: {path}\n"
@@ -90,6 +96,17 @@ def load_registry(path: Path) -> dict[str, Any]:
         raise ServeError(f"cannot read the model registry {path}: {exc}") from exc
     if not isinstance(reg, dict) or not isinstance(reg.get("_runtimes"), dict):
         raise ServeError(f"{path} does not look like a moe model registry (no '_runtimes' table)")
+    extra = EXTRA_MODELS if extra is None else extra
+    if extra.is_file():
+        try:
+            more = json.loads(extra.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            raise ServeError(f"cannot read the project's extra models {extra}: {exc}") from exc
+        if not isinstance(more, dict):
+            raise ServeError(f"{extra} must hold one JSON object of model entries")
+        for key, entry in more.items():
+            if not key.startswith("_") and isinstance(entry, dict):
+                reg.setdefault(key, entry)
     return reg
 
 

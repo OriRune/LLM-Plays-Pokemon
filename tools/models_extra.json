@@ -1,0 +1,16 @@
+{
+  "_about": "Models this project serves that the user's registry does not list. Same format as the registry; see tools/serve_model.md.",
+  "gemma12q4": {
+    "name": "Gemma 4 12B QAT Q4_0",
+    "backend": "server",
+    "file": "/mnt/models/gemma-4-12b-it-qat-q4_0.gguf",
+    "ctx": 32768,
+    "threads": 6,
+    "about": "7.0 GB file; all layers on the GPU. The placement is not measured here: the memory figures are estimates",
+    "place": {
+      "rocm": [
+        {"ctx": 16384, "ngl": 99, "threads": 6, "vram_mib": 8400, "ram_mib": 1500}
+      ]
+    }
+  }
+}

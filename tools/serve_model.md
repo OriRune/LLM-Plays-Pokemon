@@ -63,3 +63,11 @@ with the thinking phase; try `true` after `tools/probe_model.py` shows it works.
 `configs/models/`.
 
 Regenerate a file with `--write-config`; it is checked with the harness's own `load_config` as it is written.
+
+## Models the registry does not list
+
+The registry belongs to the user's other tool and is never written from here. A model this project
+wants to serve that is not in it goes in `tools/models_extra.json`, in the same entry format; an entry
+whose key the registry already has is ignored. It holds `gemma12q4` (Gemma 4 12B QAT Q4_0, 7.0 GB, all
+layers on the GPU). Its placement row has not been measured: the memory figures are estimates, so read
+the server's own load lines the first time it starts.
