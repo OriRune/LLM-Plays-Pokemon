@@ -45,7 +45,7 @@ def test_a_real_operator_command_is_applied_logged_shown_and_replayed(tmp_path, 
     refused = next(o for o in ops if o.get("refused"))
     assert "Potion: 1 → 3 in the Items pocket." in " ".join(done["result"])
     assert "no item called NONSENSE" in refused["refused"]
-    assert "Bag: Potion x1" in data.records[0].prompt and "Bag: Potion x3" in data.records[1].prompt
+    assert "Bag: ITEMS: Potion x1" in data.records[0].prompt and "Bag: ITEMS: Potion x3" in data.records[1].prompt
     assert "## Change made by a human\nA human changed the game with a testing tool." in data.records[1].prompt
     assert "POTION x3" in data.records[3].prompt          # the game's own bag screen, opened by the model
     assert data.trial["assisted"] is True and [e["kind"] for e in data.interventions] == ["command"]

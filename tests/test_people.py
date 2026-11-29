@@ -280,8 +280,9 @@ def test_a_trainer_who_comes_over_counts(bridge):
     o = adapter.observe()
     assert o.location == "Viridian Forest" and (o.facts["x"], o.facts["y"]) == (42, 46)
     assert people_line(o.explored_text).endswith("bug catcher (47,45) not talked to yet.")
-    o = _act(adapter, (U, 1), auto=False)              # into his sight: he sees the player
-    assert _talked(o) == ["talked:1.0:3"] and "bug catcher (47,45) talked to" in o.explored_text
+    o = _act(adapter, (U, 1), auto=False)              # into his sight: he sees the player and walks over
+    # (WP2.14: the press now settles at his speech, after the walk, not part way by the quiet rule)
+    assert _talked(o) == ["talked:1.0:3"] and "bug catcher (43,45) talked to" in o.explored_text
     for _ in range(60):                                # his words, the battle, his words after it
         if o.mode == "overworld" and o.dialog_text is None:
             break

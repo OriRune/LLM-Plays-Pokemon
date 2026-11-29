@@ -166,11 +166,11 @@ def test_give_and_take_show_on_the_bag_screen(bridge):
     _press(a, "START")
     _cursor_to(a, "BAG")
     _press(a, "A")
-    assert _screen(a).text == "Bag pocket: ITEMS >\n> POTION x4\n  ANTIDOTE x2\n  CANCEL"
+    assert _screen(a).text == "Bag pocket: ITEMS >\nLEFT and RIGHT change the pocket.\n> POTION x4\n  ANTIDOTE x2\n  CANCEL"
     _press(a, "RIGHT")
-    assert _screen(a).text == "Bag pocket: < KEY ITEMS >\n> TM CASE\n  BERRY POUCH\n  OAK'S PARCEL\n  CANCEL"
+    assert _screen(a).text == "Bag pocket: < KEY ITEMS >\nLEFT and RIGHT change the pocket.\n> TM CASE\n  BERRY POUCH\n  OAK'S PARCEL\n  CANCEL"
     _press(a, "RIGHT")
-    assert _screen(a).text == "Bag pocket: < POKé BALLS\n> POKé BALL x7\n  CANCEL"
+    assert _screen(a).text == "Bag pocket: < POKé BALLS\nLEFT and RIGHT change the pocket.\n> POKé BALL x7\n  CANCEL"
 
 
 @pytest.mark.rom

@@ -55,11 +55,15 @@ def test_bag_line_is_compact_and_capped():
         return SimpleNamespace(name=name, quantity=qty)
     snap = SimpleNamespace(bag={"Items": (stack("Potion", 3), stack("Antidote", 1)), "Key Items": (),
                                 "Poké Balls": (stack("Poké Ball", 5),)})
-    assert _bag_text(snap) == "Potion x3, Antidote x1, Poké Ball x5"
+    # By pocket, in the game's names for them (WP2.14); empty pockets are left out.
+    assert _bag_text(snap) == "ITEMS: Potion x3, Antidote x1; POKé BALLS: Poké Ball x5"
     assert _bag_text(SimpleNamespace(bag={"Items": (), "Key Items": ()})) == "none"
     many = SimpleNamespace(bag={"Items": tuple(stack(f"Item{i}", 1) for i in range(20))})
     line = _bag_text(many)
-    assert line.endswith("and 4 more") and line.count("x1") == 16
+    assert line.startswith("ITEMS: Item0 x1") and line.endswith("; and 4 more") and line.count("x1") == 16
+    split = SimpleNamespace(bag={"Items": tuple(stack(f"Item{i}", 1) for i in range(15)),
+                                 "Key Items": (stack("Teachy TV", 1), stack("Town Map", 1))})
+    assert _bag_text(split).endswith("; KEY ITEMS: Teachy TV x1; and 1 more")
 
 
 def _fake_facts(detail="free", mode="overworld", text=None, printing=False, battle=None, xy=(6, 8),
@@ -249,7 +253,9 @@ def test_battle_lines_only_while_a_battle_runs(bridge):
     bridge.load_state(STATES / "fx_wild_battle_menu.state")
     text = facts(bridge).text
     assert "Opponent (wild): Rattata Lv 3, HP 100%" in text
-    assert "Your active Pokémon: Charmander Lv 6, HP 22/22, Scratch 35/35, Growl 40/40" in text
+    # The active Pokémon is party member 1 with the same line: said once (WP2.14).
+    assert "Your active Pokémon: Charmander (party member 1, below)\nParty:\n" \
+           "1. Charmander Lv 6, HP 22/22, Scratch 35/35, Growl 40/40" in text
     bridge.load_state(STATES / "fx_rival_battle_menu.state")
     assert "Opponent (trainer): Squirtle Lv 5" in facts(bridge).text
     # After the rival battle the structures still hold the pre-heal Charmander and the Squirtle; the

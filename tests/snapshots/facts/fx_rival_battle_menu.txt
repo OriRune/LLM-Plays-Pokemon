@@ -2,7 +2,7 @@ Location: Pallet Town - Professor Oak's Lab
 Position: x=7, y=8, facing up
 Mode: in a battle, choosing an action
 Opponent (trainer): Squirtle Lv 5, HP 100%
-Your active Pokémon: Charmander Lv 5, HP 20/20, Scratch 35/35, Growl 40/40
+Your active Pokémon: Charmander (party member 1, below)
 Party:
 1. Charmander Lv 5, HP 20/20, Scratch 35/35, Growl 40/40
 Badges: 0

@@ -712,12 +712,12 @@
    [
     "battle_action_menu",
     "menu",
-    "What will CHARMANDER do?\n> FIGHT      BAG\n  POKéMON    RUN"
+    "What will CHARMANDER do?\n> FIGHT      BAG\n  POKéMON    RUN\nFIGHT opens the move list with the cursor on SCRATCH"
    ],
    [
     "battle_action_menu",
     "menu",
-    "What will CHARMANDER do?\n  FIGHT      BAG\n> POKéMON    RUN"
+    "What will CHARMANDER do?\n  FIGHT      BAG\n> POKéMON    RUN\nFIGHT opens the move list with the cursor on SCRATCH"
    ],
    [
     "battle_party_menu",
@@ -752,32 +752,32 @@
    [
     "battle_action_menu",
     "menu",
-    "What will CHARMANDER do?\n  FIGHT      BAG\n> POKéMON    RUN"
+    "What will CHARMANDER do?\n  FIGHT      BAG\n> POKéMON    RUN\nFIGHT opens the move list with the cursor on SCRATCH"
    ],
    [
     "battle_action_menu",
     "menu",
-    "What will CHARMANDER do?\n> FIGHT      BAG\n  POKéMON    RUN"
+    "What will CHARMANDER do?\n> FIGHT      BAG\n  POKéMON    RUN\nFIGHT opens the move list with the cursor on SCRATCH"
    ],
    [
     "battle_action_menu",
     "menu",
-    "What will CHARMANDER do?\n  FIGHT    > BAG\n  POKéMON    RUN"
+    "What will CHARMANDER do?\n  FIGHT    > BAG\n  POKéMON    RUN\nFIGHT opens the move list with the cursor on SCRATCH"
    ],
    [
     "battle_bag",
     "menu",
-    "Bag pocket: ITEMS >\n> POTION x1\n  CANCEL"
+    "Bag pocket: ITEMS >\nLEFT and RIGHT change the pocket.\n> POTION x1\n  CANCEL"
    ],
    [
     "battle_bag",
     "menu",
-    "Bag pocket: < KEY ITEMS >\n> CANCEL"
+    "Bag pocket: < KEY ITEMS >\nLEFT and RIGHT change the pocket.\n> CANCEL"
    ],
    [
     "battle_bag",
     "menu",
-    "Bag pocket: < POKé BALLS\n> POKé BALL x5\n  CANCEL"
+    "Bag pocket: < POKé BALLS\nLEFT and RIGHT change the pocket.\n> POKé BALL x5\n  CANCEL"
    ],
    [
     "bag_submenu",
@@ -797,17 +797,17 @@
    [
     "battle_bag",
     "menu",
-    "Bag pocket: < POKé BALLS\n> POKé BALL x5\n  CANCEL"
+    "Bag pocket: < POKé BALLS\nLEFT and RIGHT change the pocket.\n> POKé BALL x5\n  CANCEL"
    ],
    [
     "battle_action_menu",
     "menu",
-    "What will CHARMANDER do?\n  FIGHT    > BAG\n  POKéMON    RUN"
+    "What will CHARMANDER do?\n  FIGHT    > BAG\n  POKéMON    RUN\nFIGHT opens the move list with the cursor on SCRATCH"
    ],
    [
     "battle_action_menu",
     "menu",
-    "What will CHARMANDER do?\n> FIGHT      BAG\n  POKéMON    RUN"
+    "What will CHARMANDER do?\n> FIGHT      BAG\n  POKéMON    RUN\nFIGHT opens the move list with the cursor on SCRATCH"
    ],
    [
     "battle_move_menu",
@@ -817,17 +817,17 @@
    [
     "battle_action_menu",
     "menu",
-    "What will CHARMANDER do?\n> FIGHT      BAG\n  POKéMON    RUN"
+    "What will CHARMANDER do?\n> FIGHT      BAG\n  POKéMON    RUN\nFIGHT opens the move list with the cursor on SCRATCH"
    ],
    [
     "battle_action_menu",
     "menu",
-    "What will CHARMANDER do?\n  FIGHT    > BAG\n  POKéMON    RUN"
+    "What will CHARMANDER do?\n  FIGHT    > BAG\n  POKéMON    RUN\nFIGHT opens the move list with the cursor on SCRATCH"
    ],
    [
     "battle_bag",
     "menu",
-    "Bag pocket: < POKé BALLS\n> POKé BALL x5\n  CANCEL"
+    "Bag pocket: < POKé BALLS\nLEFT and RIGHT change the pocket.\n> POKé BALL x5\n  CANCEL"
    ],
    [
     "bag_submenu",
@@ -837,12 +837,12 @@
    [
     "battle_action_menu",
     "menu",
-    "What will CHARMANDER do?\n  FIGHT    > BAG\n  POKéMON    RUN"
+    "What will CHARMANDER do?\n  FIGHT    > BAG\n  POKéMON    RUN\nFIGHT opens the move list with the cursor on SCRATCH"
    ],
    [
     "battle_bag",
     "menu",
-    "Bag pocket: < POKé BALLS\n> POKé BALL x4\n  CANCEL"
+    "Bag pocket: < POKé BALLS\nLEFT and RIGHT change the pocket.\n> POKé BALL x4\n  CANCEL"
    ],
    [
     "bag_submenu",
@@ -1804,7 +1804,7 @@
    [
     "battle_action_menu",
     "menu",
-    "What will CHARMANDER do?\n> FIGHT      BAG\n  POKéMON    RUN"
+    "What will CHARMANDER do?\n> FIGHT      BAG\n  POKéMON    RUN\nFIGHT opens the move list with the cursor on SCRATCH"
    ],
    [
     "battle_move_menu",
@@ -1819,7 +1819,7 @@
    [
     "battle_action_menu",
     "menu",
-    "What will CHARMANDER do?\n> FIGHT      BAG\n  POKéMON    RUN"
+    "What will CHARMANDER do?\n> FIGHT      BAG\n  POKéMON    RUN\nFIGHT opens the move list with the cursor on GROWL"
    ],
    [
     "battle_move_menu",
@@ -1829,7 +1829,7 @@
    [
     "battle_action_menu",
     "menu",
-    "What will CHARMANDER do?\n> FIGHT      BAG\n  POKéMON    RUN"
+    "What will CHARMANDER do?\n> FIGHT      BAG\n  POKéMON    RUN\nFIGHT opens the move list with the cursor on GROWL"
    ],
    [
     "battle_move_menu",
@@ -1839,7 +1839,7 @@
    [
     "battle_action_menu",
     "menu",
-    "What will CHARMANDER do?\n> FIGHT      BAG\n  POKéMON    RUN"
+    "What will CHARMANDER do?\n> FIGHT      BAG\n  POKéMON    RUN\nFIGHT opens the move list with the cursor on GROWL"
    ],
    [
     "battle_move_menu",
@@ -1849,7 +1849,7 @@
    [
     "battle_action_menu",
     "menu",
-    "What will CHARMANDER do?\n> FIGHT      BAG\n  POKéMON    RUN"
+    "What will CHARMANDER do?\n> FIGHT      BAG\n  POKéMON    RUN\nFIGHT opens the move list with the cursor on GROWL"
    ],
    [
     "battle_move_menu",
@@ -1859,7 +1859,7 @@
    [
     "battle_action_menu",
     "menu",
-    "What will CHARMANDER do?\n> FIGHT      BAG\n  POKéMON    RUN"
+    "What will CHARMANDER do?\n> FIGHT      BAG\n  POKéMON    RUN\nFIGHT opens the move list with the cursor on GROWL"
    ],
    [
     "battle_move_menu",
@@ -1894,7 +1894,7 @@
    [
     "battle_action_menu",
     "menu",
-    "What will PIDGEY do?\n> FIGHT      BAG\n  POKéMON    RUN"
+    "What will PIDGEY do?\n> FIGHT      BAG\n  POKéMON    RUN\nFIGHT opens the move list with the cursor on TACKLE"
    ],
    [
     "battle_move_menu",
@@ -1904,7 +1904,7 @@
    [
     "battle_action_menu",
     "menu",
-    "What will PIDGEY do?\n> FIGHT      BAG\n  POKéMON    RUN"
+    "What will PIDGEY do?\n> FIGHT      BAG\n  POKéMON    RUN\nFIGHT opens the move list with the cursor on TACKLE"
    ],
    [
     "battle_move_menu",
@@ -1914,7 +1914,7 @@
    [
     "battle_action_menu",
     "menu",
-    "What will PIDGEY do?\n> FIGHT      BAG\n  POKéMON    RUN"
+    "What will PIDGEY do?\n> FIGHT      BAG\n  POKéMON    RUN\nFIGHT opens the move list with the cursor on TACKLE"
    ],
    [
     "battle_move_menu",
@@ -2295,22 +2295,22 @@
    [
     "bag",
     "menu",
-    "Bag pocket: ITEMS >\n> POTION x1\n  CANCEL"
+    "Bag pocket: ITEMS >\nLEFT and RIGHT change the pocket.\n> POTION x1\n  CANCEL"
    ],
    [
     "bag",
     "menu",
-    "Bag pocket: ITEMS >\nMoving POTION: choose where to put it\n> POTION x1\n  CANCEL"
+    "Bag pocket: ITEMS >\nLEFT and RIGHT change the pocket.\nMoving POTION: choose where to put it\n> POTION x1\n  CANCEL"
    ],
    [
     "bag",
     "menu",
-    "Bag pocket: ITEMS >\nMoving POTION: choose where to put it\n  POTION x1\n> CANCEL"
+    "Bag pocket: ITEMS >\nLEFT and RIGHT change the pocket.\nMoving POTION: choose where to put it\n  POTION x1\n> CANCEL"
    ],
    [
     "bag",
     "menu",
-    "Bag pocket: ITEMS >\n> POTION x1\n  CANCEL"
+    "Bag pocket: ITEMS >\nLEFT and RIGHT change the pocket.\n> POTION x1\n  CANCEL"
    ],
    [
     "bag_submenu",
@@ -2335,7 +2335,7 @@
    [
     "bag",
     "menu",
-    "Bag pocket: ITEMS >\n> POTION x1\n  CANCEL"
+    "Bag pocket: ITEMS >\nLEFT and RIGHT change the pocket.\n> POTION x1\n  CANCEL"
    ],
    [
     "bag_submenu",
@@ -2365,17 +2365,17 @@
    [
     "bag",
     "menu",
-    "Bag pocket: ITEMS >\n> CANCEL"
+    "Bag pocket: ITEMS >\nLEFT and RIGHT change the pocket.\n> CANCEL"
    ],
    [
     "bag",
     "menu",
-    "Bag pocket: < KEY ITEMS >\n> CANCEL"
+    "Bag pocket: < KEY ITEMS >\nLEFT and RIGHT change the pocket.\n> CANCEL"
    ],
    [
     "bag",
     "menu",
-    "Bag pocket: < POKé BALLS\n> POKé BALL x5\n  CANCEL"
+    "Bag pocket: < POKé BALLS\nLEFT and RIGHT change the pocket.\n> POKé BALL x5\n  CANCEL"
    ],
    [
     "bag_submenu",
@@ -2385,7 +2385,7 @@
    [
     "bag",
     "menu",
-    "Bag pocket: < POKé BALLS\n> POKé BALL x5\n  CANCEL"
+    "Bag pocket: < POKé BALLS\nLEFT and RIGHT change the pocket.\n> POKé BALL x5\n  CANCEL"
    ],
    [
     "start_menu",
@@ -2766,7 +2766,7 @@
    [
     "battle_action_menu",
     "menu",
-    "What will CHARMANDER do?\n> FIGHT      BAG\n  POKéMON    RUN"
+    "What will CHARMANDER do?\n> FIGHT      BAG\n  POKéMON    RUN\nFIGHT opens the move list with the cursor on SCRATCH"
    ],
    [
     "battle_move_menu",
@@ -2776,7 +2776,7 @@
    [
     "battle_action_menu",
     "menu",
-    "What will CHARMANDER do?\n> FIGHT      BAG\n  POKéMON    RUN"
+    "What will CHARMANDER do?\n> FIGHT      BAG\n  POKéMON    RUN\nFIGHT opens the move list with the cursor on SCRATCH"
    ],
    [
     "battle_move_menu",
@@ -3618,12 +3618,12 @@
    [
     "quantity",
     "menu",
-    "POTION? Certainly.\nHow many would you like?\nQuantity: x01, ¥300"
+    "POTION? Certainly.\nHow many would you like?\nQuantity: x01, ¥300\nUP and DOWN change the amount by 1, RIGHT and LEFT by 10 (from 1 to 10). A chooses it, B cancels."
    ],
    [
     "quantity",
     "menu",
-    "POTION? Certainly.\nHow many would you like?\nQuantity: x02, ¥600"
+    "POTION? Certainly.\nHow many would you like?\nQuantity: x02, ¥600\nUP and DOWN change the amount by 1, RIGHT and LEFT by 10 (from 1 to 10). A chooses it, B cancels."
    ],
    [
     "yes_no",
@@ -3653,17 +3653,17 @@
    [
     "bag",
     "menu",
-    "Bag pocket: ITEMS >\n> POTION x3\n  CANCEL"
+    "Bag pocket: ITEMS >\nLEFT and RIGHT change the pocket.\n> POTION x3\n  CANCEL"
    ],
    [
     "quantity",
     "menu",
-    "POTION?\nHow many would you like to sell?\nQuantity: x01, ¥150"
+    "POTION?\nHow many would you like to sell?\nQuantity: x01, ¥150\nUP and DOWN change the amount by 1, RIGHT and LEFT by 10 (from 1 to 3). A chooses it, B cancels."
    ],
    [
     "quantity",
     "menu",
-    "POTION?\nHow many would you like to sell?\nQuantity: x02, ¥300"
+    "POTION?\nHow many would you like to sell?\nQuantity: x02, ¥300\nUP and DOWN change the amount by 1, RIGHT and LEFT by 10 (from 1 to 3). A chooses it, B cancels."
    ],
    [
     "yes_no",
@@ -3678,7 +3678,7 @@
    [
     "bag",
     "menu",
-    "Bag pocket: ITEMS >\n> POTION x1\n  CANCEL"
+    "Bag pocket: ITEMS >\nLEFT and RIGHT change the pocket.\n> POTION x1\n  CANCEL"
    ],
    [
     "multichoice",
@@ -4144,7 +4144,7 @@
    [
     "bag",
     "menu",
-    "Bag pocket: ITEMS >\n> CANCEL"
+    "Bag pocket: ITEMS >\nLEFT and RIGHT change the pocket.\n> CANCEL"
    ],
    [
     "start_menu",
@@ -4320,7 +4320,7 @@
    [
     "battle_action_menu",
     "menu",
-    "What will CHARMANDER do?\n> FIGHT      BAG\n  POKéMON    RUN"
+    "What will CHARMANDER do?\n> FIGHT      BAG\n  POKéMON    RUN\nFIGHT opens the move list with the cursor on SCRATCH"
    ]
   ]
  },
@@ -5579,7 +5579,7 @@
    [
     "battle_action_menu",
     "menu",
-    "What will CHARMANDER do?\n> FIGHT      BAG\n  POKéMON    RUN"
+    "What will CHARMANDER do?\n> FIGHT      BAG\n  POKéMON    RUN\nFIGHT opens the move list with the cursor on SCRATCH"
    ],
    [
     "battle_move_menu",
@@ -5594,7 +5594,7 @@
    [
     "battle_action_menu",
     "menu",
-    "What will CHARMANDER do?\n> FIGHT      BAG\n  POKéMON    RUN"
+    "What will CHARMANDER do?\n> FIGHT      BAG\n  POKéMON    RUN\nFIGHT opens the move list with the cursor on SCRATCH"
    ],
    [
     "battle_move_menu",
@@ -5604,7 +5604,7 @@
    [
     "battle_action_menu",
     "menu",
-    "What will CHARMANDER do?\n> FIGHT      BAG\n  POKéMON    RUN"
+    "What will CHARMANDER do?\n> FIGHT      BAG\n  POKéMON    RUN\nFIGHT opens the move list with the cursor on SCRATCH"
    ],
    [
     "battle_move_menu",
@@ -5614,7 +5614,7 @@
    [
     "battle_action_menu",
     "menu",
-    "What will CHARMANDER do?\n> FIGHT      BAG\n  POKéMON    RUN"
+    "What will CHARMANDER do?\n> FIGHT      BAG\n  POKéMON    RUN\nFIGHT opens the move list with the cursor on SCRATCH"
    ],
    [
     "battle_move_menu",
@@ -6812,7 +6812,7 @@
    [
     "battle_action_menu",
     "menu",
-    "What will CHARMANDER do?\n> FIGHT      BAG\n  POKéMON    RUN"
+    "What will CHARMANDER do?\n> FIGHT      BAG\n  POKéMON    RUN\nFIGHT opens the move list with the cursor on SCRATCH"
    ],
    [
     "battle_move_menu",
@@ -6822,7 +6822,7 @@
    [
     "battle_action_menu",
     "menu",
-    "What will CHARMANDER do?\n> FIGHT      BAG\n  POKéMON    RUN"
+    "What will CHARMANDER do?\n> FIGHT      BAG\n  POKéMON    RUN\nFIGHT opens the move list with the cursor on SCRATCH"
    ],
    [
     "battle_move_menu",
@@ -6832,7 +6832,7 @@
    [
     "battle_action_menu",
     "menu",
-    "What will CHARMANDER do?\n> FIGHT      BAG\n  POKéMON    RUN"
+    "What will CHARMANDER do?\n> FIGHT      BAG\n  POKéMON    RUN\nFIGHT opens the move list with the cursor on SCRATCH"
    ],
    [
     "battle_move_menu",

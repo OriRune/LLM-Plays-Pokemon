@@ -108,7 +108,7 @@ DEX_PAGE = ms("battle", "pokedex", waiting="advance_text", text="POKéDEX page: 
     # naming screen and the move to forget are menus; a Pokédex page waiting for A/B is text
     (view(ms(detail="bag")), view(BAG_SUB), A, False, False, (DIALOG_CHANGED, 6)),
     (view(BAG_SUB), view(BAG_SUB2), DOWN, False, False, (None, 5)),
-    (view(BAG_SUB), view(ms(detail="bag")), B, False, False, (DIALOG_CHANGED, 10)),
+    (view(BAG_SUB), view(ms(detail="bag")), B, False, False, (None, 12)),       # WP2.14: B only backs out
     (view(ms(detail="shop_list", text="> POTION ¥300\n  CANCEL")), view(QUANTITY), A, False, False, (DIALOG_CHANGED, 14)),
     (view(QUANTITY), view(ms(detail="quantity", text="How many?\nQuantity: x02, ¥600")), UP, False, False, (None, 11)),
     (view(QUANTITY), view(ms(detail="yes_no", text="That will be ¥300. Okay?\n> YES\n  NO")), A, True, False,
@@ -190,12 +190,14 @@ def test_text_log_skips_the_box_seen_before_and_menus():
     assert log.finish(end) == ("Page two.",)
 
 
-def test_text_log_a_scrolled_box_is_two_texts():
+def test_text_log_a_scrolled_box_is_one_text():
+    # WP2.14: a box that scrolls a line (0xFA) is one box, not two overlapping texts.
     log = TextLog(None)
     log.see(ms(text="Line one\nline two", idle=True))
     log.see(ms(text="line two\nline thr", idle=False, printing=True))
     log.see(ms(text="line two\nline three", idle=True))
-    assert log.finish(FREE) == ("Line one\nline two", "line two\nline three")
+    assert log.finish(FREE) == ("Line one\nline two\nline three",)
+    assert log.boxes == 1
 
 
 # --------------------------------------------------------------------------------------
@@ -324,7 +326,7 @@ def test_queued_a_never_answers_a_question(adapter):
     assert r.executed == (UP, A, A) and r.stop_event == DIALOG_CHANGED
     assert o.facts["mode_detail"] == "yes_no" and o.dialog_text.startswith("Do you want to give a nickname")
     assert r.seen_text == ("This POKéMON is really quite\nenergetic!", "RED received the CHARMANDER\nfrom PROF. OAK!")
-    assert "answered YES" in r.feedback and r.feedback.endswith("CHARMANDER joined the party.")
+    assert "answered YES" in r.feedback and r.feedback.endswith("Charmander joined the party.")
     assert adapter.milestones() == ["starter_obtained"]
     r, o = play("A12")                     # YES: the naming screen, a new screen: stop
     assert r.executed == (A,) and r.stop_event == DIALOG_CHANGED
@@ -347,7 +349,7 @@ def test_wild_battle_interrupts_a_walk_then_fight_and_flee(adapter):
     r, o = play("A A")                     # FIGHT, SCRATCH: the turn plays out
     assert r.stop_event is None and adapter.last_details["rows"] == [13, 8]
     assert r.seen_text == ("CHARMANDER used\nSCRATCH!", "Wild RATTATA used\nTACKLE!")
-    assert r.feedback == ("Pressed A x2: the move list opened, cursor on SCRATCH, then the turn played out. "
+    assert r.feedback == ("Pressed A x2: the move list opened, cursor on SCRATCH, then chose SCRATCH and the turn played out. "
                           "Your Charmander HP 22→19/22, foe Rattata HP 100%→54%.")
     while o.mode == "battle":
         r, o = play("A A")
@@ -422,7 +424,7 @@ def test_shop_screens_are_read_and_a_stops(adapter):
     assert o.dialog_text.startswith("> POKé BALL ¥200\n  POTION ¥300")
     r, o = play("DOWN A UP")               # cursor moves continue; A opens the quantity box: stop
     assert r.executed == (DOWN, A) and r.stop_event == DIALOG_CHANGED and o.facts["mode_detail"] == "quantity"
-    assert r.seen_text == ("POTION? Certainly.\nHow many would you like?",)
+    assert r.seen_text == ()               # the question is on screen above the amount (WP2.14)
     r, o = play("UP A A")                  # quantity 2, then "That will be ¥600. Okay?" YES/NO: stop
     assert r.executed == (UP, A) and r.stop_event == DIALOG_CHANGED and o.facts["mode_detail"] == "yes_no"
     assert o.dialog_text == "POTION, and you want 2.\nThat will be ¥600. Okay?\n> YES\n  NO"
@@ -600,7 +602,8 @@ def test_auto_sign_closes_and_control_returns(adapter, state):
     assert (aa["presses"], aa["ended"]) == (1, "free") and o.mode == "overworld"
     assert r.executed == () and r.requested == 0 and r.stop_event is None
     assert r.seen_text == ()           # the sign was on screen when the turn began: the model saw it
-    assert r.feedback == "No buttons were pressed. The text was advanced for you (1 box), and you can move again."
+    # The count is of the texts listed (none: the sign was on screen before), WP2.14.
+    assert r.feedback == "No buttons were pressed. The text was advanced for you, and you can move again."
 
 
 @pytest.mark.rom
@@ -608,7 +611,7 @@ def test_auto_sign_walked_into(adapter):
     begin(adapter, "s2_pallet_outdoors")
     r, o, aa = auto(adapter, "RIGHT3 DOWN2 LEFT")
     assert r.stop_event == MODE_CHANGED and r.executed == (RIGHT,) * 3 + (DOWN,) * 2   # the model's presses
-    assert aa == {"presses": 1, "boxes": 1, "ended": "free", "detail": "free", "on": ["dialog"]}
+    assert aa == {"presses": 1, "boxes": 1, "ended": "free", "detail": "free", "on": ["dialog"], "listed": 1}
     assert r.seen_text == ("PALLET TOWN\nShades of your journey await!",)   # never shown otherwise
     assert r.feedback == ("Moved 3 steps right, then 1 of 2 steps down, then a dialog opened. "
                           "The text was advanced for you (1 box), and you can move again.")
@@ -628,10 +631,9 @@ def test_auto_npc_last_box_closes_and_no_second_conversation(adapter):
     adapter.bridge.load_state_bytes(start)    # both runs below start from a load (frame count 0)
     r, o, aa = auto(adapter, "A")
     assert (aa["presses"], aa["ended"], aa["on"]) == (3, "free", ["dialog"] * 3)
-    assert r.seen_text == ("MOM: …Right.\nAll boys leave home someday.",
-                           "All boys leave home someday.\nIt said so on TV.",
+    assert r.seen_text == ("MOM: …Right.\nAll boys leave home someday.\nIt said so on TV.",   # one box, scrolled
                            "Oh, yes. PROF. OAK, next door, was\nlooking for you.")
-    assert r.feedback == "Pressed A: a dialog opened. The text was advanced for you (3 boxes), and you can move again."
+    assert r.feedback == "Pressed A: a dialog opened. The text was advanced for you (2 boxes), and you can move again."
     assert o.mode == "overworld" and o.dialog_text is None
     on, frames_on = game_digest(adapter.bridge), r.frames
     # The same by hand, flag off: A opens, the policy stops the queued As when the dialog closes.
@@ -660,7 +662,7 @@ def test_auto_oak_walk_up_escort_and_starter_question(adapter):
     assert "I know!\nHere, come with me!" in r.seen_text and "BLUE: Gramps!\nI'm fed up with waiting!" in r.seen_text
     assert r.seen_text[-1] == "OAK: Be patient, BLUE.\nYou can have one, too!"
     assert len(set(r.seen_text)) == len(r.seen_text) and not adapter.last_details["seen_text_dropped"]
-    assert r.feedback.endswith("then a dialog opened. The text was advanced for you (15 boxes); along the way "
+    assert r.feedback.endswith("then a dialog opened. The text was advanced for you (16 boxes); along the way "
                                "entered Pallet Town - Professor Oak's Lab, and you can move again.")
     auto(adapter, "DOWN RIGHT4 UP")
     r, o, aa = auto(adapter, "A")
@@ -687,7 +689,7 @@ def test_auto_never_answers_a_question_or_touches_a_menu(adapter):
         assert r.frames == 0 and r.feedback == "No buttons were pressed."
         assert game_digest(adapter.bridge) == before, state
     r, o, aa = auto(adapter, "START")                 # the start menu opens: never touched
-    assert aa == {"presses": 0, "boxes": 0, "ended": "menu", "detail": "start_menu", "on": []}
+    assert aa == {"presses": 0, "boxes": 0, "ended": "menu", "detail": "start_menu", "on": [], "listed": 0}
     assert r.feedback == "Pressed START: the start menu opened, cursor on SAVE."
 
 
@@ -741,7 +743,7 @@ def test_auto_rival_battle_to_its_end_through_the_level_up_box(adapter):
     assert "CHARMANDER grew to\nLV. 6!" in seen and "Player defeated\nRIVAL BLUE!" in seen
     assert seen[-1] == "RED! Gramps!\nSmell you later!"
     assert "along the way the battle ended: you won, and you can move again." in r.feedback
-    assert "Money 3000→3080." in r.feedback and "CHARMANDER grew to Lv 6." in r.feedback
+    assert "Money 3000→3080." in r.feedback and "Charmander grew to Lv 6." in r.feedback
 
 
 @pytest.mark.rom
@@ -771,7 +773,7 @@ def test_auto_level_up_box_then_stops_at_the_learn_move_question(adapter):
     assert o.dialog_text.startswith("Delete a move to make\nroom for METAL CLAW?")
     assert "MAX. HP 36\nATTACK 18\nDEFENSE 15\nSP. ATK 22\nSP. DEF 20\nSPEED 25" in r.seen_text
     assert r.seen_text[-1] == "But, CHARMANDER can't learn\nmore than four moves."
-    assert "CHARMANDER grew to Lv 13." in r.feedback
+    assert "Charmander grew to Lv 13." in r.feedback
 
 
 @pytest.mark.rom
@@ -786,7 +788,7 @@ def test_auto_pokemon_center_stops_at_the_nurse_question(adapter):
     r, o, aa = auto(adapter, "A")
     assert aa["ended"] == "free" and o.mode == "overworld"
     assert r.seen_text[-1] == "We hope to see you again!"
-    assert r.feedback == "Pressed A: answered YES. The text was advanced for you (2 boxes), and you can move again."
+    assert r.feedback == "Pressed A: answered YES. The text was advanced for you (3 boxes), and you can move again."
 
 
 @pytest.mark.rom
@@ -801,33 +803,34 @@ def test_bag_pocket_changes_are_named(adapter):
             break
         play("DOWN")
     r, o = play("A")
-    assert o.dialog_text == "Bag pocket: ITEMS >\n> POTION x1\n  CANCEL"
+    assert o.dialog_text == "Bag pocket: ITEMS >\nLEFT and RIGHT change the pocket.\n> POTION x1\n  CANCEL"
     r, o = play("RIGHT2")
     assert r.feedback == "Pressed RIGHT x2: the pocket changed to POKé BALLS, cursor on POKé BALL x5."
-    assert o.dialog_text == "Bag pocket: < POKé BALLS\n> POKé BALL x5\n  CANCEL"
+    assert o.dialog_text == "Bag pocket: < POKé BALLS\nLEFT and RIGHT change the pocket.\n> POKé BALL x5\n  CANCEL"
     r, o = play("RIGHT")                              # the last pocket: no arrow to the right
     assert r.feedback == "Nothing changed after RIGHT."
     r, o = play("DOWN LEFT")
     assert r.feedback == ("Pressed DOWN, LEFT: cursor is now on CANCEL, then the pocket changed to KEY ITEMS, "
                           "cursor on CANCEL.")
-    assert o.dialog_text == "Bag pocket: < KEY ITEMS >\n> CANCEL"
+    assert o.dialog_text == "Bag pocket: < KEY ITEMS >\nLEFT and RIGHT change the pocket.\n> CANCEL"
     r, o = play("LEFT")
     assert r.feedback == "Pressed LEFT: the pocket changed to ITEMS, cursor on POTION x1."
 
 
 @pytest.mark.rom
 def test_auto_item_messages_on_menu_screens(adapter):
-    """A message on the party menu (a Potion on a healthy Pokémon) whose text the reader does
-    not decode: left for the model (it sees it only in the picture). The bag's toss message:
-    paged and kept in seen_text, and the bag (a menu) is not touched."""
+    """A message on the party menu (a Potion on a healthy Pokémon), read from ROM since WP2.14
+    (before, it was left unread): paged and kept in seen_text. The bag's toss message: paged and
+    kept in seen_text, and the bag (a menu) is not touched."""
     begin(adapter, "s5_viridian_pokedex")
     for spec in ("START", "UP", "A", "A", "A"):     # the bag, POTION's submenu, USE: the party menu
         auto(adapter, spec)
     r, o, aa = auto(adapter, "A")                     # CHARMANDER: "It won't have any effect."
-    assert (aa["presses"], aa["ended"], aa["detail"]) == (0, "unread", "party_menu") and o.dialog_text is None
-    assert r.feedback == "Pressed A: a message appeared."
-    r, o, aa = auto(adapter, "A")
-    assert o.facts["mode_detail"] == "bag" and r.feedback == "Pressed A: the bag opened, cursor on POTION x1."
+    assert (aa["presses"], aa["ended"], aa["detail"]) == (1, "menu", "bag") and aa["on"] == ["dialog"]
+    assert r.seen_text == ("It won't have any effect.",)
+    assert r.feedback == ("Pressed A: a message appeared. The text was advanced for you (1 box), "
+                          "and now the bag is open.")
+    assert o.facts["mode_detail"] == "bag"
     auto(adapter, "A")                                # POTION's submenu
     auto(adapter, "DOWN2")
     r, o, aa = auto(adapter, "A")                     # TOSS (only one): the yes/no question
@@ -881,7 +884,7 @@ def test_auto_cap_is_reported(adapter, monkeypatch):
     auto(adapter, "RIGHT4")
     r, o, aa = auto(adapter, "UP6 RIGHT2 UP")
     assert (aa["presses"], aa["ended"]) == (4, "limit") and o.facts["mode_detail"] == "dialog"
-    assert r.feedback.endswith("The text was advanced for you (4 boxes); along the way entered "
+    assert r.feedback.endswith("The text was advanced for you (5 boxes); along the way entered "
                                "Pallet Town - Professor Oak's Lab, and the text is still going.")
     assert o.dialog_text not in r.seen_text and r.seen_text[-1] == "BLUE: Gramps!\nI'm fed up with waiting!"
 

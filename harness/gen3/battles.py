@@ -17,6 +17,10 @@ first that holds in this order, and holds it until ``take()``:
   seen here, but it always follows a level-up, which is;
 - ``a battle with something new ended``: an opposing species not fought before in this trial.
 
+A demonstration battle (the old man's catching demonstration, a Pokédude battle:
+``mode.is_demonstration``) asks for nothing: the game plays it, the catch is not the player's,
+and its species are not counted as fought.
+
 Otherwise the battle's end asks for nothing. The reasons are plain and carry no names; the
 core shows them as "The game is paused because <reason>.".
 
@@ -27,6 +31,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from harness.gen3.mode import is_demonstration
 from harness.gen3.party import STATE_OK
 
 REASON_LOST = "you lost a battle"
@@ -69,6 +74,9 @@ class BattleWatch:
             if self.current is None:
                 self.current = {"team": _team(facts.party), "trainer": False, "fainted": False, "new": False}
             cur = self.current
+            if getattr(facts, "mode_state", None) is not None and is_demonstration(facts.mode_state):
+                cur["demo"] = True      # the old man's or the Pokédude's: nothing of the player's is in it
+                return
             battle = facts.battle
             if battle is not None:
                 cur["trainer"] = cur["trainer"] or bool(battle.is_trainer)
@@ -92,6 +100,8 @@ class BattleWatch:
 
     @staticmethod
     def _reason(cur: dict[str, Any], facts) -> str | None:
+        if cur.get("demo"):
+            return None
         outcome = facts.snapshot.last_battle_outcome
         if outcome == "lost":
             return REASON_LOST

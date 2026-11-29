@@ -39,6 +39,7 @@ from tests.test_watched_bridge import Clock, FakeInner, Sink  # noqa: E402
 ROOT = Path(__file__).resolve().parent.parent
 MOM = ("MOM: …Right.\nAll boys leave home someday.", "All boys leave home someday.\nIt said so on TV.",
        "Oh, yes. PROF. OAK, next door, was\nlooking for you.")
+MOM_SEEN = "MOM: …Right.\nAll boys leave home someday.\nIt said so on TV."   # MOM[0] and MOM[1]: one box, scrolled
 
 
 @pytest.fixture(scope="module", autouse=True)
@@ -490,7 +491,8 @@ def test_a_talk_with_auto_advance_reports_each_box_once_in_order_and_the_hold_ch
     slept_before = clock.slept
     r = adapter.act([Press(Button.A)], auto_advance_text=True)
 
-    assert [info["text"] for _, info in got] == list(MOM) == list(r.seen_text)
+    assert [info["text"] for _, info in got] == list(MOM)
+    assert r.seen_text == (MOM_SEEN, MOM[2])     # the log keeps a scrolled box whole (WP2.14)
     assert [(info["new"], info["advance"], info["auto"], info["button"]) for _, info in got] == [
         (True, True, True, "A"), (False, True, True, "A"), (False, True, True, "A")]
     assert [f for f, _ in got] == sorted(f for f, _ in got) and len({f for f, _ in got}) == 3
@@ -575,7 +577,7 @@ def test_a_real_run_with_watch_holds_for_each_box_and_ends_as_without(tmp_path, 
     for a, b in zip(plain.records, watched_run.records):
         assert (a.executed, a.stop_event, a.feedback, a.frame, a.facts, a.prompt, a.extra.get("seen_text")) == (
             b.executed, b.stop_event, b.feedback, b.frame, b.facts, b.prompt, b.extra.get("seen_text"))
-    assert plain.records[-1].extra["seen_text"] == list(MOM)
+    assert plain.records[-1].extra["seen_text"] == [MOM_SEEN, MOM[2]]
     for turn in range(1, 4):
         assert (plain.path / "frames" / f"{turn:06d}.png").read_bytes() == (watched_run.path / "frames" / f"{turn:06d}.png").read_bytes()
     picture = Image.open(tmp_path / "watched.png").convert("RGB")  # the window's last picture, with Mom's words in the panel
