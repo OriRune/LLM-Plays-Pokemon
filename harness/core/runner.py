@@ -56,12 +56,34 @@ Replay
 ``replay_trial`` re-executes one recorded trial without any model, from its
 scenario start and idle offset, feeding the adapter the logged actions, and
 compares every turn with the log. See ``ReplayResult``.
+
+Resumed runs
+------------
+``resume_run`` starts a new run folder with one trial that continues from a
+checkpoint (``harness.core.saves``) with whatever model and switches the config
+says. The checkpoint and its sidecars are copied into ``trial_1/start/`` first,
+so the run stands on its own: it can be replayed, and resumed again, after the
+source is deleted. Memory: by default the knowledge base is carried over when
+the config has ``knowledge_base`` on, and the notes when it has ``notes`` on,
+and the adapter keeps its own memory (exploration); ``fresh_memory`` carries
+none of them. The history and the stuck detector always start empty. Without a
+scenario the trial is an open continuation (no pass milestone, scenario name
+``resume``, budget ``DEFAULT_RESUME_BUDGET`` unless given), so it never enters a
+pass rate; with one, that scenario's pass milestone and budget apply, and a
+save that has already reached the milestone is refused. ``run.json`` and
+``trial.json`` hold ``resumed_from``: the source (run, trial, turn, checkpoint
+or save name, model, preset, switches, scenario, commit, and the source's own
+``resumed_from``), ``start``, ``frames``, ``memory`` (``inherited`` or
+``fresh``), what was carried, and the milestones reached before. Turn numbers
+continue from the checkpoint, so a summary or a replay of such a trial starts
+at that turn plus one.
 """
 from __future__ import annotations
 
 import hashlib
 import json
 import os
+import shutil
 import statistics
 import subprocess
 import tomllib
@@ -75,9 +97,20 @@ from PIL import Image
 
 from harness.core.config import Config, ConfigError, apply_overrides, parse_config
 from harness.core.interfaces import Adapter, Scenario
-from harness.core.loop import Model, describe_presses, run_trial
+from harness.core.loop import Model, ResumeFrom, describe_presses, run_trial, start_from_checkpoint
+from harness.core.memory import KnowledgeBase, Notes
 from harness.core.model_client import ModelError
-from harness.core.runlog import RunLog, TrialData, TrialLog, TurnRecord, read_trial, scrub_home
+from harness.core.runlog import ASSISTING_KINDS, RunLog, TrialData, TrialLog, TurnRecord, read_trial, scrub_home
+from harness.core.saves import (
+    KNOWLEDGE_SUFFIX,
+    NOTES_SUFFIX,
+    START_NAME,
+    Checkpoint,
+    copy_checkpoint,
+    describe_source,
+    notes_at_checkpoint,
+    source_info,
+)
 
 __all__ = [
     "AdapterUnavailable",
@@ -99,6 +132,8 @@ __all__ = [
     "replay_inputs",
     "replay_trial",
     "resolve_scenario",
+    "resume_inputs",
+    "resume_run",
     "run_scenario",
     "summarise",
     "write_summary",
@@ -107,6 +142,14 @@ __all__ = [
 SUMMARY_VERSION = 1
 SUMMARY_FILE = "summary.json"
 RUN_FILE = "run.json"
+RESUME_SCENARIO = "resume"
+"""The scenario name of a resumed run played without ``--scenario``: an open continuation."""
+DEFAULT_RESUME_BUDGET = 1000
+START_NAME_DIR = "start"
+"""The folder of a resumed trial that holds the copy of the checkpoint it started from."""
+SOURCE_FILE = "source.json"
+"""``trial_<n>/start/source.json``: the trial's ``resumed_from``, kept beside the copied
+checkpoint so it survives a crash before ``trial.json`` is written."""
 _PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
 
@@ -422,6 +465,195 @@ def _plain(obj: Any) -> Any:
     return str(obj)
 
 
+def resume_run(
+    config: Config,
+    adapter_factory: Callable[[], Adapter],
+    model: Model,
+    source: Checkpoint,
+    *,
+    fresh_memory: bool = False,
+    scenario_name: str | None = None,
+    budget_turns: int | None = None,
+    report: Callable[[str], None] | None = None,
+    on_turn: Callable[[TrialLog, TurnRecord], None] | None = None,
+    should_stop: Callable[[], bool] | None = None,
+    check_model: bool = True,
+    observer: Callable[[str, dict[str, Any]], None] | None = None,
+) -> RunOutcome:
+    """A new run of one trial that continues from ``source`` (see "Resumed runs" above).
+
+    ``scenario_name`` gives the trial that scenario's pass milestone and budget;
+    ``budget_turns`` (turns played after the checkpoint) replaces the budget. Raises
+    ``ScenarioError`` (unknown scenario, or its milestone already reached in the save),
+    ``AdapterUnavailable`` (no adapter, or it cannot load the checkpoint) or
+    ``ModelUnavailable`` before anything is written to ``runs_dir``."""
+    say = report or (lambda line: None)
+    if budget_turns is not None and (isinstance(budget_turns, bool) or not isinstance(budget_turns, int) or budget_turns < 1):
+        raise ConfigError(f"budget: must be an integer of at least 1, got {budget_turns!r}")
+    try:
+        probe = adapter_factory()
+        identity = dict(probe.describe())
+        scenario = resolve_scenario(probe, scenario_name) if scenario_name is not None else Scenario(
+            RESUME_SCENARIO,
+            f"continue from {describe_source(source_info(source))}",
+            source.state,
+            None,
+            DEFAULT_RESUME_BUDGET,
+        )
+    except RunnerError:
+        raise
+    except Exception as exc:
+        raise AdapterUnavailable(f"{type(exc).__name__}: {exc}") from exc
+    overridden_budget = budget_turns is not None
+    if budget_turns is not None:
+        scenario = replace(scenario, budget_turns=budget_turns)
+    try:
+        before = start_from_checkpoint(probe, source.state, keep_memory=not fresh_memory)
+    except Exception as exc:
+        raise AdapterUnavailable(f"the adapter cannot load {source.state}: {type(exc).__name__}: {exc}") from exc
+    if scenario.pass_milestone is not None and scenario.pass_milestone in before:
+        raise ScenarioError(
+            f"the save already has {scenario.pass_milestone!r}, the milestone scenario {scenario.name} passes on "
+            f"(reached by turn {source.turn}); resume without --scenario, or name a later scenario"
+        )
+    config = apply_overrides(config, {"run.scenario": scenario.name, "run.trials": 1})
+
+    if check_model:
+        listed = preflight_model(model)
+        if listed is not None and config.model.name not in listed:
+            say(f"warning: the server lists {', '.join(listed) or 'no models'}, not {config.model.name!r}; "
+                "continuing (some servers answer to any name)")
+
+    origin = source_info(source)
+    git = harness_git_info()
+    provenance = {**identity, **git}
+    run = RunLog(config, {k: "" if v is None else v for k, v in {
+        **provenance, "budget_turns": scenario.budget_turns,
+        "resumed_from": describe_source(origin), "memory": "fresh" if fresh_memory else "inherited"}.items()})
+    resumed: dict[str, Any] = {
+        **origin,
+        "start": f"{START_NAME_DIR}/{START_NAME}",
+        "frames": source.frames,
+        "memory": "fresh" if fresh_memory else "inherited",
+        "memory_carried": {},
+        "memory_notes": [],
+        "milestones_before": list(before),
+        "with_scenario": scenario_name is not None,
+    }
+    say(f"Run folder: {scrub_home(str(run.path))}")
+    say(f"Resuming from {describe_source(origin)}: the first turn is {source.turn + 1}")
+    for note in source.notes:
+        say(f"note: {note}")
+
+    def setup(trial: TrialLog) -> ResumeFrom:
+        start = copy_checkpoint(source.state, trial.start_dir, START_NAME)
+        carried, lines = _carry_memory(config, source, start, trial, fresh_memory)
+        resumed["memory_carried"], resumed["memory_notes"] = carried, lines
+        for line in lines:
+            say(f"memory: {line}")
+        (trial.start_dir / SOURCE_FILE).write_text(_json_text(_plain(resumed)), encoding="utf-8")
+        trial.resumed_from = _plain(resumed)
+        _atomic_write_text(run.path / RUN_FILE, _json_text(run_info()))
+        return ResumeFrom(start, source.turn, source.frames, keep_memory=not fresh_memory)
+
+    def run_info() -> dict[str, Any]:
+        return {
+            "v": SUMMARY_VERSION,
+            "scenario": {
+                "name": scenario.name,
+                "description": scenario.description,
+                "pass_milestone": scenario.pass_milestone,
+                "budget_turns": scenario.budget_turns,
+                "budget_overridden": overridden_budget,
+                "start_state": f"trial_1/{START_NAME_DIR}/{START_NAME}",
+            },
+            "provenance": _plain(provenance),
+            "resumed_from": _plain(resumed),
+        }
+
+    _atomic_write_text(run.path / RUN_FILE, _json_text(run_info()))
+    stop = should_stop or (lambda: False)
+    outcomes: list[TrialOutcome] = []
+    interrupted = False
+    try:
+        if stop():
+            interrupted = True
+        else:
+            outcome = _run_one_trial(config, run, 1, scenario, probe, adapter_factory, model, on_turn, stop, observer,
+                                     resume_setup=setup)
+            outcomes.append(outcome)
+            say(_trial_line(outcome, 1, scenario))
+            interrupted = outcome.end_reason == "stopped"
+    except KeyboardInterrupt:
+        interrupted = True
+    finally:
+        summary = write_summary(run.path)
+    return RunOutcome(run.path, scenario, outcomes, interrupted, summary)
+
+
+def _carry_memory(
+    config: Config, source: Checkpoint, start: Path, trial: TrialLog, fresh: bool
+) -> tuple[dict[str, bool], list[str]]:
+    """Put the memory the resumed trial starts with into its folder. Returns what was
+    carried (``knowledge``, ``notes``, ``exploration``) and one plain line per decision."""
+    carried = {"knowledge": False, "notes": False, "exploration": not fresh}
+    if fresh:
+        return carried, ["fresh (--fresh-memory): no goals, memory entries, notes or exploration memory are carried over"]
+    lines: list[str] = []
+    knowledge = start.with_name(start.name + KNOWLEDGE_SUFFIX)
+    notes = start.with_name(start.name + NOTES_SUFFIX)
+    if not notes.is_file():
+        found = notes_at_checkpoint(source, notes)  # an older checkpoint: the trial's notes up to its turn
+        if found is not None and found[1]:
+            lines.append(found[1])
+    has_kb, has_notes = knowledge.is_file(), notes.is_file()
+    if config.help.knowledge_base:
+        if has_kb:
+            shutil.copyfile(knowledge, trial.knowledge_path)
+            kb = KnowledgeBase.load(trial.knowledge_path)
+            lines.append(f"the knowledge base is carried over ({len(kb.goals)} goals, {len(kb.entries)} entries)")
+            carried["knowledge"] = True
+        elif has_notes:
+            lines.append("the save holds notes, not a knowledge base, and this config uses the knowledge base: it starts empty")
+        else:
+            lines.append("the save holds no knowledge base: it starts empty")
+    if config.help.notes:
+        if has_notes:
+            shutil.copyfile(notes, trial.notes_path)
+            lines.append(f"{len(Notes.load(trial.notes_path, 10**9))} notes are carried over")
+            carried["notes"] = True
+        elif has_kb:
+            lines.append("the save holds a knowledge base, not notes, and this config uses notes: they start empty")
+        else:
+            lines.append("the save holds no notes: they start empty")
+    lines.append("the game adapter's own memory (what has been explored) is carried over")
+    return carried, [line for line in lines if line]
+
+
+def resume_inputs(trial_dir: Path | str) -> ResumeFrom | None:
+    """How a resumed trial started (from its ``trial.json``, else ``start/source.json``, else
+    the run's ``run.json``), or None for a trial that started from its scenario."""
+    trial_dir = Path(trial_dir)
+    info = None
+    for path in (trial_dir / "trial.json", trial_dir / START_NAME_DIR / SOURCE_FILE):
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if isinstance(data, dict):
+            info = data.get("resumed_from") if path.name == "trial.json" else data
+            if info is not None or path.name != "trial.json":
+                break
+    if info is None:
+        warnings: list[str] = []
+        info = _read_run_info(trial_dir.parent, warnings).get("resumed_from")
+    if not isinstance(info, dict):
+        return None
+    start = trial_dir / str(info.get("start") or f"{START_NAME_DIR}/{START_NAME}")
+    return ResumeFrom(start, int(info.get("turn") or 0), int(info.get("frames") or 0),
+                      keep_memory=info.get("memory") != "fresh")
+
+
 def _run_one_trial(
     config: Config,
     run: RunLog,
@@ -433,14 +665,16 @@ def _run_one_trial(
     on_turn: Callable[[TrialLog, TurnRecord], None] | None,
     should_stop: Callable[[], bool],
     observer: Callable[[str, dict[str, Any]], None] | None = None,
+    resume_setup: Callable[[TrialLog], ResumeFrom] | None = None,
 ) -> TrialOutcome:
     seed = config.run.base_seed + n
     watch = None
     if observer is not None:  # the loop's events (see loop.Observer), with the trial number added
         def watch(name: str, data: dict[str, Any]) -> None:
             observer(name, {"trial": n, **data})
-    idle = idle_frames_for(seed, config.run.max_idle_frames)
+    idle = 0 if resume_setup is not None else idle_frames_for(seed, config.run.max_idle_frames)
     trial = run.trial(n, seed, idle)
+    resume = resume_setup(trial) if resume_setup is not None else None
     if on_turn is not None:
         original = trial.log_turn
 
@@ -455,7 +689,8 @@ def _run_one_trial(
     try:
         if adapter is None:
             adapter = adapter_factory()
-        result = run_trial(config, adapter, model, trial, scenario, seed=seed, idle_frames=idle, should_stop=should_stop, observer=watch)
+        result = run_trial(config, adapter, model, trial, scenario, seed=seed, idle_frames=idle, should_stop=should_stop,
+                           observer=watch, resume=resume)
     except KeyboardInterrupt:
         error = None
         if not trial.trial_json_path.exists():
@@ -746,12 +981,15 @@ class _Metrics:
 
 
 def _trial_row(
-    n: int, data: TrialData, config: Config, pass_milestone: str | None, open_run: bool, warnings: list[str]
+    n: int, data: TrialData, config: Config, pass_milestone: str | None, open_run: bool, warnings: list[str],
+    run_resumed: dict[str, Any] | None = None,
 ) -> tuple[dict[str, Any], _Metrics]:
     trial = data.trial
     records = data.records
     seed = config.run.base_seed + n
-    derived_idle = idle_frames_for(seed, config.run.max_idle_frames)
+    resumed = (trial or {}).get("resumed_from") if isinstance((trial or {}).get("resumed_from"), dict) else run_resumed
+    start_turn = int(resumed.get("turn") or 0) if isinstance(resumed, dict) else 0
+    derived_idle = 0 if resumed else idle_frames_for(seed, config.run.max_idle_frames)
     reasons: list[str] = []
     if trial is None:
         end_reason = "unfinished"
@@ -761,9 +999,10 @@ def _trial_row(
         for rec in records:
             for name in rec.milestones_new:
                 milestones.setdefault(name, rec.turn)
-        turns_played = records[-1].turn if records else 0
-        assisted = bool(data.interventions) or any(r.intervention for r in records)
-        intervention_count = len(data.interventions)
+        turns_played = records[-1].turn - start_turn if records else 0
+        helped = [e for e in data.interventions if e.get("kind") in ASSISTING_KINDS]
+        assisted = bool(helped) or any(r.intervention for r in records)
+        intervention_count = len(helped)
         started = ended = None
         error = data.trial_error
         row_seed, idle = seed, derived_idle
@@ -801,6 +1040,8 @@ def _trial_row(
         turns_to_pass = milestones.get(pass_milestone) if pass_milestone else None
         if turns_to_pass is None:
             turns_to_pass = turns_played
+        else:
+            turns_to_pass -= start_turn  # a resumed trial's turns are numbered on from its checkpoint
     wall = None
     t0, t1 = _parse_time(started or ""), _parse_time(ended or "")
     if t0 and t1:
@@ -826,6 +1067,7 @@ def _trial_row(
         "error": error,
         "turns": turns_played,
         "turns_logged": len(records),
+        "first_turn": start_turn + 1,
         "turns_to_pass": turns_to_pass,
         "milestones": milestones,
         "started_at": started,
@@ -851,8 +1093,13 @@ def summarise(run_dir: Path | str) -> dict[str, Any]:
 
     ``schema_version``; ``run`` (``name``, ``complete``, ``incomplete_reasons``,
     ``warnings``); ``identity`` (``model``, ``help``, ``scenario``, ``trials``,
-    ``prompt``, ``stuck``, ``provenance``); ``aggregate``; ``trials`` (one row
-    per trial).
+    ``prompt``, ``stuck``, ``provenance``, ``resumed_from``: None, or the
+    ``resumed_from`` of ``run.json`` for a run resumed from a save); ``aggregate``;
+    ``trials`` (one row per trial).
+
+    A resumed trial's turns are numbered on from its checkpoint: ``turns`` and
+    ``turns_to_pass`` count turns played in the trial, ``first_turn`` is the
+    first turn's number, and milestone turns are the turn numbers as logged.
 
     Definitions used throughout:
 
@@ -889,11 +1136,12 @@ def summarise(run_dir: Path | str) -> dict[str, Any]:
     sc = info.get("scenario") if isinstance(info.get("scenario"), dict) else {}
     pass_milestone = sc.get("pass_milestone")
     open_run = bool(sc) and pass_milestone is None
+    run_resumed = info.get("resumed_from") if isinstance(info.get("resumed_from"), dict) else None
 
     rows: list[dict[str, Any]] = []
     all_metrics: list[_Metrics] = []
     for n, path in _trial_dirs(run_dir):
-        row, metrics = _trial_row(n, read_trial(path), config, pass_milestone, open_run, warnings)
+        row, metrics = _trial_row(n, read_trial(path), config, pass_milestone, open_run, warnings, run_resumed)
         rows.append(row)
         all_metrics.append(metrics)
 
@@ -996,6 +1244,7 @@ def summarise(run_dir: Path | str) -> dict[str, Any]:
         "prompt": asdict(config.prompt),
         "stuck": asdict(config.stuck),
         "provenance": info.get("provenance", {}),
+        "resumed_from": run_resumed,
     }
     return {
         "schema_version": SUMMARY_VERSION,
@@ -1054,6 +1303,13 @@ def format_report(s: Mapping[str, Any]) -> str:
         + f", idle 0..{tr['max_idle_frames']} frames   ROM {str(prov.get('rom_sha1', 'n/a'))[:8]}  "
         f"emulator {prov.get('core_version', prov.get('emulator', 'n/a'))}  commit {str(prov.get('harness_git_commit') or 'n/a')[:8]}",
     ]
+    resumed = ident.get("resumed_from")
+    if isinstance(resumed, dict):
+        lines.append(
+            f"Resumed    from {describe_source(resumed)}, so the first turn is {int(resumed.get('turn') or 0) + 1}; "
+            f"memory {resumed.get('memory', 'inherited')}"
+            + (f"; source preset {resumed['preset']}" if resumed.get("preset") else "")
+        )
     ex = t["excluded"]
     lines.append(
         f"Trials     {t['counted']} counted of {t['started']} run; excluded: assisted {ex['assisted']}, "
@@ -1122,10 +1378,11 @@ def format_compare(summaries: Sequence[Mapping[str, Any]]) -> str:
         if agg["trials"]["excluded"]["total"]:
             passed += f" (+{agg['trials']['excluded']['total']} excl.)"
         ttp = agg["turns_to_pass"]
+        resumed = ident.get("resumed_from")
         body.append([
             ident["model"]["name"],
             ident["help"]["preset"] + ("+" if ident["help"]["overridden"] else ""),
-            ident["scenario"]["name"],
+            ident["scenario"]["name"] + (f" (resumed t{resumed.get('turn')})" if isinstance(resumed, dict) else ""),
             passed,
             _n(ttp["median"] if ttp else None),
             _pct(agg["replies"]["invalid_rate"]),
@@ -1231,6 +1488,7 @@ def replay_trial(
     *,
     idle_frames: int,
     auto_advance_text: bool | None = None,
+    resume: ResumeFrom | None = None,
 ) -> ReplayResult:
     """Re-execute a recorded trial through ``adapter`` and compare it with its log.
 
@@ -1254,6 +1512,11 @@ def replay_trial(
     run saved before the switch existed), unless ``auto_advance_text`` is given.
     The flag changes what the adapter does, so a replay with a different value
     would diverge.
+
+    ``resume`` (see ``resume_inputs``) replays a resumed trial: the adapter starts from
+    the trial's copy of its checkpoint instead of the scenario (``scenario`` and
+    ``idle_frames`` are then not used), the frame count starts at the checkpoint's and
+    the first turn is the one after it.
     """
     trial_dir = Path(trial_dir)
     data = read_trial(trial_dir)
@@ -1272,16 +1535,23 @@ def replay_trial(
             auto_advance_text = False
             notes.append(f"{exc}; replayed with auto_advance_text off")
 
-    adapter.start(scenario, idle_frames)
-    frame_count = idle_frames
-    known = list(adapter.milestones())
-    reached: dict[str, int] = {name: 0 for name in known}
+    before: set[str] = set()
+    if resume is None:
+        adapter.start(scenario, idle_frames)
+        frame_count = idle_frames
+        first = 1
+    else:
+        before = set(start_from_checkpoint(adapter, resume.checkpoint, keep_memory=resume.keep_memory))
+        frame_count = resume.frames
+        first = resume.turn + 1
+    known = [m for m in adapter.milestones() if m not in before]
+    reached: dict[str, int] = {name: first - 1 for name in known}
     frames_checked = 0
     frames_missing = 0
 
     for index, rec in enumerate(records):
-        if rec.turn != index + 1:
-            return result(Divergence(rec.turn, "log", f"turn {index + 1}", f"turn {rec.turn}", []), index, frames_checked)
+        if rec.turn != first + index:
+            return result(Divergence(rec.turn, "log", f"turn {first + index}", f"turn {rec.turn}", []), index, frames_checked)
         if rec.intervention is not None and rec.intervention.kind == "checkpoint_load":
             try:
                 adapter.load_checkpoint(trial_dir / "checkpoints" / Path(rec.intervention.detail).name)
@@ -1330,7 +1600,7 @@ def replay_trial(
                 diffs.append(("frames_used", rec.extra["act_frames"], act.frames))
             if "seen_text" in rec.extra and list(act.seen_text) != rec.extra["seen_text"]:
                 diffs.append(("seen_text", rec.extra["seen_text"], list(act.seen_text)))
-        new = [m for m in adapter.milestones() if m not in reached]
+        new = [m for m in adapter.milestones() if m not in reached and m not in before]
         for m in new:
             reached[m] = rec.turn
         if new != list(rec.milestones_new):

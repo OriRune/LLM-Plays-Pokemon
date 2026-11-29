@@ -90,6 +90,7 @@ STATUS_COLORS = {"thinking": WARN, "pressing": GOOD, "invalid": BAD, "error": BA
 HELP_LINES = (
     "Space          pause or resume the run (it stops at the next step)",
     "+ / -          faster / slower (x0.5 ... x16, max)",
+    "F5             save: a checkpoint at the end of this turn (resume it with run --resume)",
     "Tab            detail view: the whole window shows the text in full; Tab again to leave",
     "F11            full screen on / off (the window can also be resized or maximised)",
     "Mouse wheel    scroll the panel under the pointer, three lines a notch",

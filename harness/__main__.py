@@ -10,11 +10,23 @@ Commands::
     run CONFIG.toml [--scenario NAME] [--trials N] [--preset NAME] [--model-name NAME]
                     [--base-url URL] [--seed N] [--budget N] [--verbose]
                     [--watch [--watch-speed X]] [--no-stream]
+                    [--resume SOURCE [--fresh-memory]]
     summary RUN_DIR
     scenarios [CONFIG.toml]
     replay TRIAL_DIR
     compare RUN_DIR [RUN_DIR ...]
     view TRIAL_DIR
+    save SOURCE NAME [--force] [--config CONFIG.toml]
+    saves [CONFIG.toml]
+
+``run --resume SOURCE`` starts a new run folder with one trial that continues from a
+checkpoint, with the model and switches CONFIG says. SOURCE is a save name, a ``.state``
+checkpoint, a trial folder (its newest checkpoint) or a run folder (its last trial's
+newest checkpoint); see ``harness.core.saves`` and "Resumed runs" in
+``harness.core.runner``. The memory of the source (knowledge base or notes, and the
+adapter's exploration memory) is carried over unless ``--fresh-memory`` is given.
+``--budget`` counts turns after the resume (default: the scenario's with ``--scenario``,
+else 1000). ``save`` copies a checkpoint into ``run.saves_dir/NAME``; ``saves`` lists them.
 
 ``run --watch`` opens a window (in its own process) that shows the game moving beside
 the model's reasoning and actions, and turns on ``model.stream`` for that run (recorded in
@@ -38,20 +50,27 @@ from typing import Any, Callable, Sequence
 from harness.core.config import Config, ConfigError, apply_overrides, load_config
 from harness.core.interfaces import Adapter
 from harness.core.model_client import ModelClient, ModelError
+from harness.core.interfaces import Scenario
+from harness.core.loop import start_from_checkpoint
 from harness.core.runner import (
+    RESUME_SCENARIO,
     AdapterUnavailable,
     RunnerError,
     SummaryError,
     format_compare,
     format_report,
     format_turn_line,
+    read_run_config,
     replay_inputs,
     replay_trial,
     resolve_scenario,
+    resume_inputs,
+    resume_run,
     run_scenario,
     summarise,
     write_summary,
 )
+from harness.core.saves import SaveError, describe_source, format_saves, list_saves, resolve_source, source_info, write_save
 
 EXIT_OK, EXIT_DIVERGED, EXIT_CONFIG, EXIT_INTERRUPTED = 0, 1, 2, 130
 
@@ -100,6 +119,11 @@ def _parser() -> argparse.ArgumentParser:
     run.add_argument("--no-stream", action="store_true",
                      help="read each reply whole, even with --watch (which otherwise streams it into the window); "
                           "overrides model.stream")
+    run.add_argument("--resume", metavar="SOURCE",
+                     help="continue from a save: a save name, a .state checkpoint, a trial folder or a run folder "
+                          "(one trial, in a new run folder; turn numbers go on from the save)")
+    run.add_argument("--fresh-memory", action="store_true",
+                     help="with --resume: start with empty goals, memory entries, notes and exploration memory")
 
     summary = sub.add_parser("summary", help="rebuild summary.json from a run folder and print it")
     summary.add_argument("run_dir", type=Path)
@@ -115,6 +139,16 @@ def _parser() -> argparse.ArgumentParser:
 
     view = sub.add_parser("view", help="open a window on a finished trial, one turn at a time")
     view.add_argument("trial_dir", type=Path, help="a trial folder (runs/<run>/trial_1), or a run folder with one trial")
+
+    save = sub.add_parser("save", help="copy a checkpoint into the saves folder under a name")
+    save.add_argument("source", help="a save name, a .state checkpoint, a trial folder or a run folder")
+    save.add_argument("name", help="the save's name: letters, digits, '.', '_' and '-'")
+    save.add_argument("--force", action="store_true", help="replace a save of that name")
+    save.add_argument("--config", type=Path,
+                      help="config whose run.saves_dir to use (default: the source run's, else ./saves)")
+
+    saves = sub.add_parser("saves", help="list the named saves, newest first")
+    saves.add_argument("config", type=Path, nargs="?", help="config whose run.saves_dir to list (default: ./saves)")
     return parser
 
 
@@ -148,6 +182,13 @@ def main(
             return EXIT_OK
         if args.command == "view":
             return _cmd_view(args)
+        if args.command == "save":
+            return _cmd_save(args, adapter_factory)
+        if args.command == "saves":
+            return _cmd_saves(args)
+    except SaveError as exc:
+        _err(f"error: {exc}")
+        return exc.exit_code
     except ConfigError as exc:
         _err(f"configuration error: {exc}")
         return EXIT_CONFIG
@@ -203,11 +244,16 @@ class _StopFlag:
 
 def _cmd_run(args: argparse.Namespace, adapter_factory: AdapterFactory, model_factory: ModelFactory) -> int:
     config = load_config(args.config)
+    resuming = args.resume is not None
+    if args.fresh_memory and not resuming:
+        raise ConfigError("--fresh-memory needs --resume")
+    if resuming and args.trials is not None and args.trials != 1:
+        raise ConfigError("--resume plays one trial; leave out --trials")
     overrides = {
         key: value
         for key, value in {
-            "run.scenario": args.scenario,
-            "run.trials": args.trials,
+            "run.scenario": None if resuming else args.scenario,
+            "run.trials": None if resuming else args.trials,
             "help.preset": args.preset,
             "model.name": args.model_name,
             "model.base_url": args.base_url,
@@ -222,6 +268,7 @@ def _cmd_run(args: argparse.Namespace, adapter_factory: AdapterFactory, model_fa
         raise ConfigError("--watch-speed needs --watch")
     if args.watch_speed is not None and args.watch_speed < 0:
         raise ConfigError("--watch-speed must be 0 (as fast as possible) or positive")
+    source = resolve_source(args.resume, config.run.saves_dir) if resuming else None
     try:
         model = model_factory(config.model)
     except ModelError as exc:
@@ -235,7 +282,10 @@ def _cmd_run(args: argparse.Namespace, adapter_factory: AdapterFactory, model_fa
     make_adapter: Callable[[], Adapter] = lambda: adapter_factory(config)  # noqa: E731
     if args.watch:
         streaming = config.model.stream and hasattr(model, "on_delta")  # a stand-in model has no stream
-        session = open_watch_session(config, 2.0 if args.watch_speed is None else args.watch_speed, stream=streaming)
+        shown = config
+        if source is not None:
+            shown = apply_overrides(config, {"run.scenario": args.scenario or RESUME_SCENARIO, "run.trials": 1})
+        session = open_watch_session(shown, 2.0 if args.watch_speed is None else args.watch_speed, stream=streaming)
         if session is not None and streaming:
             model.on_delta = session.on_delta  # the reply, piece by piece, into the window
         if session is not None and adapter_factory is gen3_adapter_factory:
@@ -247,16 +297,18 @@ def _cmd_run(args: argparse.Namespace, adapter_factory: AdapterFactory, model_fa
     report_text = ""
     try:
         with _StopFlag() as stop:
-            outcome = run_scenario(
-                config,
-                make_adapter,
-                model,
+            common = dict(
                 budget_turns=args.budget,
                 report=_out,
                 on_turn=on_turn if args.verbose else None,
                 should_stop=stop,
                 observer=session.observer if session is not None else None,
             )
+            if source is not None:
+                outcome = resume_run(config, make_adapter, model, source, fresh_memory=args.fresh_memory,
+                                     scenario_name=args.scenario, **common)
+            else:
+                outcome = run_scenario(config, make_adapter, model, **common)
         report_text = format_report(outcome.summary)
         _out()
         _out(report_text)
@@ -356,16 +408,76 @@ def _cmd_scenarios(args: argparse.Namespace, adapter_factory: AdapterFactory | N
 def _cmd_replay(args: argparse.Namespace, adapter_factory: AdapterFactory) -> int:
     trial_dir = _need_dir(args.trial_dir)
     config, scenario_name, idle = replay_inputs(trial_dir)
+    resume = resume_inputs(trial_dir)
     try:
         adapter = adapter_factory(config)
     except Exception as exc:
         raise AdapterUnavailable(f"{type(exc).__name__}: {exc}") from exc
-    scenario = resolve_scenario(adapter, scenario_name)
-    result = replay_trial(trial_dir, adapter, scenario, idle_frames=idle)
+    if resume is not None:  # it started from its copy of a save, not from the scenario's state
+        if not resume.checkpoint.is_file():
+            raise SummaryError(f"{trial_dir}: the copy of the save it started from is missing ({resume.checkpoint})")
+        scenario = Scenario(scenario_name, "resumed", resume.checkpoint, None, 0)
+    else:
+        scenario = resolve_scenario(adapter, scenario_name)
+    result = replay_trial(trial_dir, adapter, scenario, idle_frames=idle, resume=resume)
     _out(result.describe())
     for note in result.notes:
         _out(f"note: {note}")
     return EXIT_OK if result.reproduced else EXIT_DIVERGED
+
+
+# --------------------------------------------------------------------------
+# save, saves
+# --------------------------------------------------------------------------
+
+
+def _cmd_save(args: argparse.Namespace, adapter_factory: AdapterFactory) -> int:
+    config = load_config(args.config) if args.config else None
+    default_saves = config.run.saves_dir if config is not None else Path("saves").absolute()
+    cp = resolve_source(args.source, default_saves)
+    run_config = None
+    if cp.run_dir is not None:
+        try:
+            run_config = read_run_config(cp.run_dir)
+        except SummaryError:
+            run_config = None
+    saves_dir = config.run.saves_dir if config is not None else (
+        run_config.run.saves_dir if run_config is not None else default_saves)
+    for note in cp.notes:
+        _out(f"note: {note}")
+    game = dict(cp.game)
+    if not game:  # a checkpoint from before the loop recorded the game beside it: ask the adapter
+        game = _game_info(cp.state, adapter_factory, config or run_config or Config())
+    folder = write_save(cp, saves_dir, args.name, game=game, force=args.force)
+    _out(f"Saved {args.name!r}: {describe_source(source_info(cp))}")
+    where = ", ".join(str(game[k]) for k in ("location", "party") if game.get(k))
+    if where:
+        _out(f"  {where}")
+    _out(f"  in {folder}")
+    return EXIT_OK
+
+
+def _game_info(state: Path, adapter_factory: AdapterFactory, config: Config) -> dict[str, Any]:
+    """What the adapter says about the game in a checkpoint (``save_info``), or {} with a warning."""
+    try:
+        adapter = adapter_factory(config)
+        start_from_checkpoint(adapter, state)
+        info = getattr(adapter, "save_info", None)
+        return dict(info()) if callable(info) else {}
+    except Exception as exc:
+        _err(f"warning: the game in the checkpoint could not be read ({type(exc).__name__}: {exc}); "
+             "the save is listed without location and party")
+        return {}
+
+
+def _cmd_saves(args: argparse.Namespace) -> int:
+    saves_dir = load_config(args.config).run.saves_dir if args.config else Path("saves").absolute()
+    found = list_saves(saves_dir)
+    if not found:
+        _out(f"No saves in {saves_dir}")
+        return EXIT_OK
+    _out(format_saves(found))
+    return EXIT_OK
 
 
 if __name__ == "__main__":

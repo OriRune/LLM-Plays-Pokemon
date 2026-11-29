@@ -485,6 +485,9 @@ class RunConfig:
     the config file's directory, so after loading this is absolute."""
     runs_dir: Path = Path("runs")
     """Resolved like ``rom_path``."""
+    saves_dir: Path = Path("saves")
+    """Named saves (``python -m harness save``). Resolved like ``rom_path``; when a
+    config file does not set it, it is ``saves`` beside ``runs_dir``."""
     base_seed: int = 0
     """Trial n samples with seed ``base_seed + n``. There is no other seed."""
 
@@ -496,6 +499,7 @@ class RunConfig:
         _set(self, "checkpoint_interval", _int("run.checkpoint_interval", self.checkpoint_interval, 1))
         _set(self, "rom_path", _path("run.rom_path", self.rom_path))
         _set(self, "runs_dir", _path("run.runs_dir", self.runs_dir))
+        _set(self, "saves_dir", _path("run.saves_dir", self.saves_dir))
         _set(self, "base_seed", _int("run.base_seed", self.base_seed, 0, 2**32 - 1))
 
 
@@ -515,7 +519,7 @@ _SECTIONS: dict[str, type] = {
     "stuck": StuckConfig,
     "run": RunConfig,
 }
-_PATH_KEYS = ("rom_path", "runs_dir")
+_PATH_KEYS = ("rom_path", "runs_dir", "saves_dir")
 
 
 # --------------------------------------------------------------------------
@@ -532,8 +536,9 @@ def _unknown(label: str, key: str, valid: list[str]) -> ConfigError:
 def parse_config(data: Mapping[str, Any], base_dir: Path | str | None = None) -> Config:
     """Build a ``Config`` from parsed TOML data.
 
-    ``run.rom_path`` and ``run.runs_dir`` (set or defaulted) resolve against
-    ``base_dir`` (default: the current directory) and are stored absolute.
+    ``run.rom_path``, ``run.runs_dir`` and ``run.saves_dir`` (set or defaulted)
+    resolve against ``base_dir`` (default: the current directory) and are stored
+    absolute; an unset ``saves_dir`` is ``saves`` beside ``runs_dir``.
     Raises ``ConfigError`` on anything invalid.
     """
     base = Path(base_dir) if base_dir is not None else Path.cwd()
@@ -554,6 +559,9 @@ def parse_config(data: Mapping[str, Any], base_dir: Path | str | None = None) ->
     resolved = {
         key: Path(os.path.abspath(base / getattr(config.run, key).expanduser())) for key in _PATH_KEYS
     }
+    run_table = data.get("run", {})
+    if "saves_dir" not in run_table:  # unset: next to the runs folder
+        resolved["saves_dir"] = resolved["runs_dir"].parent / "saves"
     return replace(config, run=replace(config.run, **resolved))
 
 

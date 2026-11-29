@@ -22,3 +22,6 @@ states/firered/quick.state
 
 # Agents' temporary working copies
 .claude/worktrees/
+
+# Named saves (python -m harness save)
+saves/

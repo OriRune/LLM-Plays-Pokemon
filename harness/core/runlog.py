@@ -8,10 +8,15 @@ Layout (see the spec's "Runs, trials, milestones and logging")::
             turns.jsonl         one TurnRecord per line, appended and fsynced per turn
             frames/000001.png   the native frame of each turn, as the adapter gave it
             checkpoints/        paths only; the adapter writes the files (and the loop a
-                                .loop.json and, with the knowledge base, a .knowledge.json beside each)
+                                .loop.json and, with the knowledge base, a .knowledge.json beside each,
+                                and with notes a .notes.md). turn_<n>.state every checkpoint_interval
+                                turns, milestone_<name>.state, manual_<n>.state (operator save.txt),
+                                latest.state (rewritten at the end of every turn)
+            start/              only in a trial resumed from a save: checkpoint.state and its sidecars,
+                                the copy the trial started from (see ``harness.core.saves``)
             notes.md            path only; the memory module writes it
             knowledge.json      path only; the knowledge base writes it (knowledge_base switch)
-            interventions.jsonl one line per human intervention
+            interventions.jsonl one line per operator action (hint, checkpoint_load, save)
             trial.json          written at the end, atomically
 
 ``summary.json`` is not written here; a later package aggregates trials with
@@ -51,6 +56,7 @@ from harness.core.interfaces import Button, Press
 __all__ = [
     "Attempt",
     "END_REASONS",
+    "ASSISTING_KINDS",
     "INTERVENTION_KINDS",
     "Intervention",
     "RunLog",
@@ -69,7 +75,10 @@ __all__ = [
 
 SCHEMA_VERSION = 1
 
-INTERVENTION_KINDS: tuple[str, ...] = ("hint", "checkpoint_load")
+INTERVENTION_KINDS: tuple[str, ...] = ("hint", "checkpoint_load", "save")
+#: The kinds that help the model, so a trial with one of them is assisted. A ``save``
+#: (a checkpoint made on the operator's request) changes nothing in the game or the prompt.
+ASSISTING_KINDS: tuple[str, ...] = ("hint", "checkpoint_load")
 END_REASONS: tuple[str, ...] = ("passed", "budget", "error", "stopped")
 
 _PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
@@ -542,6 +551,7 @@ TRIAL_KEYS: tuple[str, ...] = (
     "milestones",
     "assisted",
     "intervention_count",
+    "resumed_from",
 )
 
 
@@ -562,6 +572,8 @@ class TrialLog:
         self._milestones: dict[str, int] = {}
         self._interventions: list[dict[str, Any]] = []
         self._logged_keys: set[tuple[int, str, str]] = set()
+        self.resumed_from: dict[str, Any] | None = None
+        """Set by the runner for a trial that continues from a save; written to trial.json."""
 
     # --- paths -----------------------------------------------------------
 
@@ -594,6 +606,20 @@ class TrialLog:
     @property
     def trial_json_path(self) -> Path:
         return self.path / "trial.json"
+
+    @property
+    def start_dir(self) -> Path:
+        """Where a resumed trial keeps the copy of the save it started from."""
+        return self.path / "start"
+
+    @property
+    def latest_checkpoint_path(self) -> Path:
+        """The rolling checkpoint, rewritten at the end of every turn."""
+        return self.checkpoints_dir / "latest.state"
+
+    def manual_checkpoint_path(self, turn: int) -> Path:
+        """A checkpoint the operator asked for (``operator/save.txt``) after ``turn``."""
+        return self.checkpoints_dir / f"manual_{turn:06d}.state"
 
     def frame_path(self, turn: int) -> Path:
         return self.frames_dir / f"{turn:06d}.png"
@@ -667,7 +693,8 @@ class TrialLog:
 
     @property
     def intervention_count(self) -> int:
-        return len(self._interventions)
+        """Interventions that helped the model (``ASSISTING_KINDS``); a save is not one."""
+        return sum(1 for e in self._interventions if e["kind"] in ASSISTING_KINDS)
 
     # --- end of trial ----------------------------------------------------
 
@@ -700,6 +727,7 @@ class TrialLog:
             "milestones": dict(self._milestones),
             "assisted": self.intervention_count > 0,
             "intervention_count": self.intervention_count,
+            "resumed_from": self.resumed_from,
         }
         _atomic_write(self.trial_json_path, (_dumps(data, indent=2) + "\n").encode("utf-8"))
         return data

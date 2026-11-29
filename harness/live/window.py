@@ -3,6 +3,10 @@
 ``LiveWindow`` keeps the state of the watched run, turns the parent's messages into
 updates, turns key presses and the mouse into requests (pause, speed) and scrolling, and
 draws itself on any surface. ``harness.live.child`` owns the real window and the pipe around it.
+
+F5 asks for a save without going through the pipe: it writes ``save.txt`` into the
+trial's operator folder, which the ``trial_start`` event names (``operator_dir``), and
+the loop's ``checkpoint`` event then turns "save requested" into "saved at turn N".
 """
 from __future__ import annotations
 
@@ -15,14 +19,14 @@ from harness.live.render import HELP_LINES, LogScroll, Painter, ViewState, frame
 from harness.live.state import LiveState
 
 BAR_TEXTS = (
-    "Space pause   +/- speed   Tab detail view   F11 full screen   wheel scroll   F1 help",
-    "Space pause  +/- speed  Tab detail  F11 full  F1 help",
-    "Tab detail  F11 full  F1 help",
+    "Space pause   +/- speed   F5 save   Tab detail view   F11 full screen   wheel scroll   F1 help",
+    "Space pause  +/- speed  F5 save  Tab detail  F11 full  F1 help",
+    "F5 save  Tab detail  F1 help",
 )
 BAR_TEXT = BAR_TEXTS[0]
 DETAIL_BAR_TEXTS = (
-    "Tab back   wheel or PgUp/PgDn scroll the column under the pointer   [ ] column   F11 full screen   Space pause   F1 help",
-    "Tab back   wheel scroll   [ ] column   F11 full   Space pause   F1 help",
+    "Tab back   wheel or PgUp/PgDn scroll the column under the pointer   [ ] column   F11 full screen   Space pause   F5 save   F1 help",
+    "Tab back   wheel scroll   [ ] column   F11 full   Space pause   F5 save   F1 help",
     "Tab back   wheel scroll   F1 help",
 )
 WHEEL_LINES = 3  # lines a notch of the mouse wheel scrolls
@@ -98,6 +102,8 @@ class LiveWindow:
             target.to_bottom()
         elif key == pygame.K_F1:
             self.show_help = not self.show_help
+        elif key == pygame.K_F5:
+            self.state.request_save()
         elif key == pygame.K_SPACE and self.state.ended is None:
             self.state.paused = not self.state.paused
             if not self.state.paused:

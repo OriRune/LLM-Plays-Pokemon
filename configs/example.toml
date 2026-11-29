@@ -154,5 +154,7 @@ checkpoint_interval = 100
 rom_path = "../Pokemon Fire Red.gba"
 # Where run folders are created.
 runs_dir = "../runs"
+# Where named saves go (python -m harness save). Unset: "saves" beside runs_dir.
+saves_dir = "../saves"
 # Base for the per-trial seeds.
 base_seed = 0
