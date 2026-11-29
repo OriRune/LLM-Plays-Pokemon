@@ -53,10 +53,30 @@ trial ends first (pass, budget, stop, error) the held record is written with
 the reflection marked as skipped; if the operator loads a checkpoint in
 between, the reflection is skipped too, since the game it would describe is
 gone. A failed reflection never changes the turn.
+
+Checkpoints. Every ``run.checkpoint_interval`` turns (``turn_<n>.state``), at each
+milestone (``milestone_<name>.state``) and on the operator's request
+(``manual_<n>.state``, see ``Operator``) the loop asks the adapter for a checkpoint and
+writes beside it ``.loop.json`` (turn, frames, the stuck detector's state, the state
+file's SHA-1 and the adapter's ``save_info()`` when it has one), a copy of the knowledge
+base (``.knowledge.json``) and a copy of the notes (``.notes.md``). At the end of every
+turn it also rewrites ``latest.state`` with the same sidecars (written under a temporary
+name and renamed into place), so a run that is stopped, killed or crashes can be resumed
+having lost at most the turn in progress. Writing a checkpoint never steps the emulator.
+
+Resuming (``resume``). A trial can start from a checkpoint instead of a scenario's
+start state: the adapter loads it (``Adapter.resume`` when the adapter has one, else
+``load_checkpoint``), no idle frames are added, the frame count continues from the
+checkpoint's, and turns are numbered on from it (a checkpoint after turn 200 gives a
+first turn of 201; the budget counts turns played in this trial). Milestones reached
+before the checkpoint are never reported again. The knowledge base and the notes are
+whatever the trial folder holds when the loop starts (the runner copies them in, or
+not); the history and the stuck detector always start empty.
 """
 from __future__ import annotations
 
 import json
+import shutil
 import sys
 import time
 from dataclasses import dataclass, field, replace
@@ -79,6 +99,16 @@ from harness.core.reply import (
     retry_reflection_message,
 )
 from harness.core.runlog import Attempt, Intervention, TrialLog, TurnRecord, now_iso
+from harness.core.saves import (
+    KNOWLEDGE_SUFFIX,
+    LOOP_SUFFIX,
+    NOTES_SUFFIX,
+    SaveError,
+    file_sha1,
+    move_checkpoint,
+    read_checkpoint,
+    write_save,
+)
 from harness.core.stuck import StuckDetector
 
 # A trial ends with an error after this many turns in a row where the model
@@ -87,6 +117,7 @@ MAX_CONSECUTIVE_MODEL_ERRORS = 5
 
 HINT_FILE = "hint.txt"
 LOAD_CHECKPOINT_FILE = "load_checkpoint.txt"
+SAVE_REQUEST_FILE = "save.txt"
 NEEDS_HELP_FILE = "NEEDS_HELP"
 
 # Reflection calls take seeds call_seed(trial_seed, turn, REFLECTION_SEED_OFFSET + attempt),
@@ -115,12 +146,17 @@ class Command:
 
 
 class Operator:
-    """Operator interventions through two files in the trial's ``operator/`` folder.
+    """Operator interventions through files in the trial's ``operator/`` folder.
 
     - ``hint.txt``: its text is added to the next prompt, labelled as coming
       from a human, and the file is removed.
     - ``load_checkpoint.txt``: holds the file name of a checkpoint in the
       trial's ``checkpoints/`` folder; the loop loads it and removes the file.
+    - ``save.txt``: at the end of the turn being played the loop writes a
+      checkpoint ``manual_<turn>.state``; when the file holds a name, also a
+      named save of it (``harness.core.saves``). The file is removed and the
+      save is logged in ``interventions.jsonl`` as kind ``save``. A save does not
+      help the model, so it does not make the trial assisted.
     """
 
     def __init__(self, trial: TrialLog):
@@ -137,6 +173,16 @@ class Operator:
         if hint:
             commands.append(Command("hint", hint))
         return commands
+
+    def take_save(self) -> str | None:
+        """None when no save was asked for, else the save name asked for ("" for none)."""
+        path = self.dir / SAVE_REQUEST_FILE
+        try:
+            text = path.read_text(encoding="utf-8")
+        except FileNotFoundError:
+            return None
+        path.unlink(missing_ok=True)
+        return " ".join(text.split())
 
     def _take(self, name: str) -> str | None:
         path = self.dir / name
@@ -171,6 +217,38 @@ class TrialResult:
     or ``invalid_replies``, which describe the turns' own calls."""
     reflection_failures: int = 0
     """Reflections skipped after two invalid replies or a server error."""
+    first_turn: int = 1
+    """The number of the first turn: 1, or one more than the checkpoint a resumed trial started from.
+    ``turns`` counts the turns played in this trial."""
+    milestones_before: list[str] = field(default_factory=list)
+    """Milestones already reached in the checkpoint a resumed trial started from."""
+
+
+@dataclass(frozen=True)
+class ResumeFrom:
+    """Start a trial from a checkpoint instead of the scenario's start state (see the module docstring)."""
+
+    checkpoint: Path
+    """The state file (in a resumed run, the copy in the trial's ``start/`` folder)."""
+    turn: int
+    """The last turn played before the checkpoint; the trial's first turn is one more."""
+    frames: int = 0
+    """The frame count at the checkpoint; the trial's count continues from it."""
+    keep_memory: bool = True
+    """Keep the adapter's own memory saved with the checkpoint (exploration memory)."""
+
+
+def start_from_checkpoint(adapter: Adapter, path: Path, *, keep_memory: bool = True) -> list[str]:
+    """Load ``path`` into ``adapter`` as the start of a new trial and return the milestones
+    already reached in it. Uses the adapter's ``resume(path, keep_memory=...)`` when it has
+    one (it latches those milestones as at the start, so ``milestones()`` is then empty);
+    otherwise ``load_checkpoint``, and the milestones it reports at once are the ones
+    already reached."""
+    resume = getattr(adapter, "resume", None)
+    if callable(resume):
+        return list(resume(Path(path), keep_memory=keep_memory))
+    adapter.load_checkpoint(Path(path))
+    return list(adapter.milestones())
 
 
 def call_seed(trial_seed: int, turn: int, attempt: int) -> int:
@@ -186,7 +264,10 @@ def describe_presses(presses: Sequence[Press]) -> str:
 Observer = Callable[[str, dict[str, Any]], None]
 """A live watcher of a trial, called as ``observer(name, data)``. Events, in order:
 
-- ``trial_start``: scenario, budget_turns, seed, idle_frames, milestones
+- ``trial_start``: scenario, budget_turns, seed, idle_frames, milestones, first_turn
+  (1, or the turn after the checkpoint a resumed trial starts from; the last turn is
+  ``first_turn + budget_turns - 1``), resumed_from (None, or ``{"turn", "checkpoint"}``),
+  operator_dir (the trial's ``operator/`` folder, where a watcher may write ``save.txt``)
 - ``reflection_call``: turn, trigger. Only with the ``reflection`` switch: just
   before the reflection call that follows ``turn``. It comes after that turn's
   ``turn_end`` and before the next ``turn_start``. ``trigger`` is ``event``,
@@ -212,6 +293,11 @@ Observer = Callable[[str, dict[str, Any]], None]
   and before the buttons are pressed.
 - ``turn_end``: turn, skipped, feedback, stop_event, executed, seen_text,
   milestones_new, milestones, frames
+- ``checkpoint``: turn, file (the checkpoint's file name), reason (``interval``,
+  ``milestone`` or ``manual``), and for ``manual`` also save_name (None when none was
+  asked for) and error (None, or why the named save could not be made). A manual
+  checkpoint is written before the turn's ``turn_end``; the others after it. The rolling
+  ``latest.state`` sends no event.
 - ``trial_end``: end_reason, turns, error
 
 An observer must not touch the adapter or the emulator. The data is what the
@@ -235,13 +321,20 @@ def run_trial(
     should_stop: Callable[[], bool] | None = None,
     sleep: Callable[[float], None] = time.sleep,
     observer: Observer | None = None,
+    resume: ResumeFrom | None = None,
+    rolling_checkpoint: bool = True,
 ) -> TrialResult:
     """Play one trial and finalise its log. Never raises for model or game trouble;
     an unexpected exception is recorded as end reason ``error`` and re-raised.
 
     ``observer(name, data)`` is told what the loop is doing as it happens (see
-    ``Observer``). It only watches: nothing it does or raises changes the trial."""
+    ``Observer``). It only watches: nothing it does or raises changes the trial.
+    ``resume`` starts the trial from a checkpoint (``idle_frames`` is then ignored and
+    should be 0). ``rolling_checkpoint`` False leaves out ``latest.state`` (for tests that
+    show it changes nothing)."""
     loop = _Trial(config, adapter, model, trial, scenario, seed, idle_frames, operator or Operator(trial), should_stop, sleep, observer)
+    loop.resume = resume
+    loop.rolling_checkpoint = rolling_checkpoint
     try:
         loop.run()
     except KeyboardInterrupt:
@@ -303,6 +396,11 @@ class _Trial:
         self.pending: _Pending | None = None
         self._loaded_this_turn = False
 
+        # resuming and checkpoints
+        self.resume: ResumeFrom | None = None
+        self.rolling_checkpoint = True
+        self.prior_milestones: set[str] = set()
+
     def notify(self, name: str, **data: Any) -> None:
         """Tell the observer, if there is one. A watcher can never break a trial."""
         if self.observer is None:
@@ -315,9 +413,19 @@ class _Trial:
     # ------------------------------------------------------------------ run
 
     def run(self) -> None:
-        self.adapter.start(self.scenario, self.idle_frames)
-        self.frames = self.idle_frames
-        self._note_milestones(0)
+        if self.resume is None:
+            self.adapter.start(self.scenario, self.idle_frames)
+            self.frames = self.idle_frames
+            first = 1
+        else:
+            before = start_from_checkpoint(self.adapter, self.resume.checkpoint, keep_memory=self.resume.keep_memory)
+            self.prior_milestones = set(before)
+            self.result.milestones_before = list(before)
+            self.frames = self.resume.frames
+            first = self.resume.turn + 1
+            self.last_reflection_turn = self.resume.turn
+        self.result.first_turn = first
+        self._note_milestones(first - 1)
         self.notify(
             "trial_start",
             scenario=self.scenario.name,
@@ -325,17 +433,20 @@ class _Trial:
             seed=self.seed,
             idle_frames=self.idle_frames,
             milestones=list(self.result.milestones),
+            first_turn=first,
+            resumed_from=None if self.resume is None else {"turn": self.resume.turn, "checkpoint": str(self.resume.checkpoint)},
+            operator_dir=str(self.operator.dir),
         )
-        for turn in range(1, self.scenario.budget_turns + 1):
+        for turn in range(first, first + self.scenario.budget_turns):
             if self.should_stop():
                 self.result.end_reason = "stopped"
                 return
             self._turn(turn)
-            self.result.turns = turn
+            self.result.turns = turn - first + 1
             if self.result.end_reason in ("passed", "error"):
                 return
             if turn % self.config.run.checkpoint_interval == 0:
-                self._checkpoint(self.trial.checkpoint_path(turn=turn), turn)
+                self._checkpoint(self.trial.checkpoint_path(turn=turn), turn, "interval")
         self.result.end_reason = "budget"
 
     def finish(self) -> None:
@@ -474,6 +585,9 @@ class _Trial:
                 record.note = None if stored is None else stored.text
 
         record.milestones_new = self._note_milestones(turn)
+        save_request = self.operator.take_save()
+        if save_request is not None:
+            self._manual_save(turn, save_request, record)
         if self.config.help.reflection:
             self._remember_turn(record, observation.dialog_text)
             self._maybe_hold_for_reflection(record, observation.screenshot, reflect_label)
@@ -493,12 +607,14 @@ class _Trial:
         )
 
         for name in record.milestones_new:
-            self._checkpoint(self.trial.checkpoint_path(milestone=name), turn)
+            self._checkpoint(self.trial.checkpoint_path(milestone=name), turn, "milestone")
         if self.scenario.pass_milestone and self.scenario.pass_milestone in self.result.milestones:
             self.result.end_reason = "passed"
         elif self.model_errors_in_a_row >= MAX_CONSECUTIVE_MODEL_ERRORS:
             self.result.end_reason = "error"
             self.result.error = f"the model server failed on {self.model_errors_in_a_row} turns in a row"
+        if self.rolling_checkpoint:
+            self._latest(turn)
 
     # ---------------------------------------------------------------- model
 
@@ -782,19 +898,70 @@ class _Trial:
     # ----------------------------------------------- milestones, checkpoints
 
     def _note_milestones(self, turn: int) -> list[str]:
-        new = [name for name in self.adapter.milestones() if name not in self.result.milestones]
+        new = [
+            name for name in self.adapter.milestones()
+            if name not in self.result.milestones and name not in self.prior_milestones
+        ]
         for name in new:
             self.result.milestones[name] = turn
             self.trial.add_milestone(name, turn)
         return new
 
-    def _checkpoint(self, path: Path, turn: int) -> None:
+    def _checkpoint(self, path: Path, turn: int, reason: str | None = None) -> None:
+        self._write_checkpoint(path, turn)
+        if reason is not None:
+            self.notify("checkpoint", turn=turn, file=path.name, reason=reason)
+
+    def _write_checkpoint(self, path: Path, turn: int) -> None:
+        """The adapter's checkpoint and the loop's sidecars (see the module docstring)."""
         self.adapter.save_checkpoint(path)
-        sidecar = {"turn": turn, "frames": self.frames, "stuck": self.detector.state()}
-        path.with_name(path.name + ".loop.json").write_text(json.dumps(sidecar), encoding="utf-8")
+        sidecar: dict[str, Any] = {"turn": turn, "frames": self.frames, "stuck": self.detector.state()}
+        if path.is_file():
+            sidecar["state_sha1"] = file_sha1(path)
+        game = self._save_info()
+        if game:
+            sidecar["game"] = game
+        path.with_name(path.name + LOOP_SUFFIX).write_text(json.dumps(sidecar), encoding="utf-8")
         if self.knowledge is not None:
-            # For the record only: a checkpoint load keeps the live knowledge base.
-            self.knowledge.save(path.with_name(path.name + ".knowledge.json"))
+            # A checkpoint load keeps the live knowledge base; the copy is what a resumed run starts with.
+            self.knowledge.save(path.with_name(path.name + KNOWLEDGE_SUFFIX))
+        if self.notes.path is not None and self.notes.path.is_file():
+            shutil.copyfile(self.notes.path, path.with_name(path.name + NOTES_SUFFIX))
+
+    def _save_info(self) -> dict[str, Any]:
+        """What the adapter says about the game now, for a save's listing (``save_info``, optional).
+        It must only read; a failure here never touches the trial."""
+        info = getattr(self.adapter, "save_info", None)
+        if not callable(info):
+            return {}
+        try:
+            data = info()
+            json.dumps(data)
+            return dict(data)
+        except Exception:
+            return {}
+
+    def _latest(self, turn: int) -> None:
+        """Rewrite ``latest.state`` through a temporary name, so a kill leaves the old one whole."""
+        final = self.trial.latest_checkpoint_path
+        tmp = final.with_name(".latest.tmp.state")
+        self._write_checkpoint(tmp, turn)
+        move_checkpoint(tmp, final)
+
+    def _manual_save(self, turn: int, name: str, record: TurnRecord) -> None:
+        """The operator's ``save.txt``: a checkpoint, and a named save when a name was given."""
+        path = self.trial.manual_checkpoint_path(turn)
+        self._write_checkpoint(path, turn)
+        info: dict[str, Any] = {"file": path.name, "name": name or None, "save": None, "error": None}
+        if name:
+            try:
+                info["save"] = str(write_save(read_checkpoint(path), self.config.run.saves_dir, name))
+            except (SaveError, OSError) as exc:
+                info["error"] = str(exc)
+                print(f"[harness] the save {name!r} was not made: {exc}", file=sys.stderr)
+        record.extra["operator_save"] = info
+        self.trial.log_intervention(turn, "save", name or path.name)
+        self.notify("checkpoint", turn=turn, file=path.name, reason="manual", save_name=name or None, error=info["error"])
 
     # -------------------------------------------------------- interventions
 

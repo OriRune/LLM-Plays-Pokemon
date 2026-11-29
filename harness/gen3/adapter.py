@@ -22,6 +22,12 @@ saved beside the checkpoint is added to the live one (a union, which is the live
 running trial, and the saved one in a fresh adapter). Only where the player was is
 forgotten, so the jump is not taken for an exit. Nothing here steps the emulator, and a
 replay, which makes the same calls, rebuilds the same memory.
+
+Two methods beyond the ``Adapter`` protocol, which the core uses when they are there:
+``resume(path, keep_memory=...)`` loads a checkpoint as the start of a new trial (a run
+resumed from a save: every milestone reached by then is latched as at the start, and the
+exploration memory is the checkpoint's or empty), and ``save_info()`` says where the game
+stands (location, party, badges, money, milestones) for a save's listing, reading RAM only.
 """
 from __future__ import annotations
 
@@ -209,6 +215,41 @@ class Gen3Adapter:
             self.executor.last_settle = Settle(data["settle_how"], 0, self.executor.mode())
             self.executor.settled = True
         self.last_details = {}
+
+    def resume(self, path: Path, *, keep_memory: bool = True) -> list[str]:
+        """Load a checkpoint as the start of a NEW trial (a run resumed from a save).
+
+        As ``load_checkpoint``, except: every milestone reached by then (at the start of the
+        trial that wrote it, or during it) is latched as at the start of this one, so
+        ``milestones()`` is empty and none of them is reported again; the exploration memory
+        is the checkpoint's alone, or empty when ``keep_memory`` is false. No frame passes.
+        Returns the milestones already reached, in story order."""
+        self.explorer.reset()
+        self.load_checkpoint(path)
+        if not keep_memory:
+            self.explorer.reset()
+        before = list(self.tracker.all_true())
+        self.tracker.reset(before)
+        return before
+
+    def save_info(self) -> dict[str, Any]:
+        """What a save listing shows of the game right now: location, party, badges, money
+        and the milestones reached so far (in this trial or before it). Reads RAM only; no
+        frame passes, so it can be called at any time without changing a trial."""
+        facts = read_facts(self.bridge, self.profile)
+        data = facts.data
+        party = []
+        for mon in data.get("party") or []:
+            if not isinstance(mon, dict) or mon.get("state") != "ok":
+                continue
+            party.append(f"{mon.get('species')} Lv {mon.get('level')} {mon.get('hp')}/{mon.get('max_hp')}")
+        return {
+            "location": facts.location,
+            "party": ", ".join(party) or None,
+            "badges": data.get("badges"),
+            "money": data.get("money"),
+            "milestones": list(self.tracker.all_true()),
+        }
 
     def close(self) -> None:
         """Nothing to release: the bridge belongs to whoever built it. Kept for the runner."""

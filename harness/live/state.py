@@ -11,6 +11,7 @@ from __future__ import annotations
 import collections
 import time
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any, Deque
 
 from harness.live.stream import StreamBuffer
@@ -185,12 +186,32 @@ class PanelState:
     blocked: bool = False  # the run has actually stopped for it
     ended: str | None = None  # a line about how the run ended
     report: str | None = None
+    operator_dir: str | None = None  # the trial's operator folder (F5 writes save.txt there)
+    save_notice: str | None = None  # "save requested", then "saved at turn N"
+    save_notice_at: float | None = None  # monotonic time a finished save was reported, to let it fade
 
     def status_line(self, now: float | None = None) -> str:
         if self.status_since is not None and self.status_kind == "thinking":
             now = time.monotonic() if now is None else now
-            return f"{self.status} {max(0.0, now - self.status_since):.1f} s"
-        return self.status
+            text = f"{self.status} {max(0.0, now - self.status_since):.1f} s"
+        else:
+            text = self.status
+        notice = self.current_save_notice(now)
+        return f"{text}  ·  {notice}" if notice else text
+
+    def current_save_notice(self, now: float | None = None) -> str | None:
+        """The save notice while it is current: a request until it is done, a result for ``SAVE_NOTICE_S``."""
+        if not self.save_notice:
+            return None
+        if self.save_notice_at is not None:
+            now = time.monotonic() if now is None else now
+            if now - self.save_notice_at > SAVE_NOTICE_S:
+                return None
+        return self.save_notice
+
+
+SAVE_NOTICE_S = 20.0
+"""How long "saved at turn N" stays in the status line."""
 
 
 class LiveState(PanelState):
@@ -237,8 +258,14 @@ class LiveState(PanelState):
             self.trial = trial
         self.scenario = str(d.get("scenario") or self.scenario)
         self.budget = d.get("budget_turns")
+        first = d.get("first_turn")
+        first = first if isinstance(first, int) and first > 0 else 1
+        if isinstance(self.budget, int):
+            self.budget += first - 1  # a resumed trial: turns go on from the save, so show the last turn it may reach
         self.milestones = list(d.get("milestones") or [])
-        self.turn = 0
+        self.turn = first - 1
+        self.operator_dir = d.get("operator_dir") if isinstance(d.get("operator_dir"), str) else None
+        self.save_notice = self.save_notice_at = None
         self.turns.clear()
         self.log.clear()
         self._current = None
@@ -388,6 +415,31 @@ class LiveState(PanelState):
         self.ended = text
         self.paused = self.blocked = False
         self._set_status(text, "done", now)
+
+    def _on_checkpoint(self, d: dict[str, Any], now: float) -> None:
+        if d.get("reason") != "manual":
+            return
+        if d.get("error"):
+            self.save_notice = f"saved at turn {d.get('turn')}, but not as {d.get('save_name')!r}: {d['error']}"
+        elif d.get("save_name"):
+            self.save_notice = f"saved at turn {d.get('turn')} as {d.get('save_name')!r}"
+        else:
+            self.save_notice = f"saved at turn {d.get('turn')} ({d.get('file')})"
+        self.save_notice_at = now
+
+    def request_save(self, now: float | None = None) -> bool:
+        """F5: ask the run for a checkpoint at the end of the turn by writing ``save.txt`` in the
+        trial's operator folder. False (with the reason in the status line) when it cannot."""
+        if self.ended is not None or not self.operator_dir:
+            self.save_notice, self.save_notice_at = "nothing to save: no trial is running", time.monotonic() if now is None else now
+            return False
+        try:
+            (Path(self.operator_dir) / "save.txt").write_text("", encoding="utf-8")
+        except OSError as exc:
+            self.save_notice, self.save_notice_at = f"save request failed: {exc}", time.monotonic() if now is None else now
+            return False
+        self.save_notice, self.save_notice_at = "save requested", None
+        return True
 
     # knowledge-base events (sent by the loop when the knowledge base is on)
 

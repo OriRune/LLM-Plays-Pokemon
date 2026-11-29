@@ -6,6 +6,11 @@ its actions, its note, the feedback and the facts the harness read.
 
 ``TrialView`` and ``ViewerWindow`` need no display (tests draw them on an offscreen
 surface); ``run_viewer`` opens the real window.
+
+A trial resumed from a save starts at the turn after the save (``resumed_from`` in its
+``trial.json`` or the run's ``run.json``); the budget shown is then the last turn it
+could reach, and the memory it carried over (``start/checkpoint.state.knowledge.json``
+or ``.notes.md``) is the memory shown before its first write.
 """
 from __future__ import annotations
 
@@ -20,7 +25,7 @@ from typing import Any
 
 import pygame
 
-from harness.core.memory import Change
+from harness.core.memory import Change, KnowledgeBase, Notes
 from harness.core.runlog import TurnRecord, read_trial
 from harness.live.render import VIEWER_HELP_LINES, LogScroll, Painter, ViewState
 from harness.live.state import MAX_LOG_ENTRIES, MAX_TURN_LINES, MemChange, PanelState, ThoughtEntry, TurnLine
@@ -199,6 +204,10 @@ class TrialView:
         self.scenario = str(scenario.get("name") or (config.get("run") or {}).get("scenario") or "")
         self.trials = (config.get("run") or {}).get("trials")
         self.budget = scenario.get("budget_turns") or self.trial.get("turns_played") or len(self.records)
+        resumed = self.trial.get("resumed_from") if isinstance(self.trial.get("resumed_from"), dict) else info.get("resumed_from")
+        self.resumed_from: dict[str, Any] | None = resumed if isinstance(resumed, dict) else None
+        if self.resumed_from is not None:
+            self.budget = int(self.resumed_from.get("turn") or 0) + int(self.budget)  # turns go on from the save
         self.n = self.trial.get("trial") or _trial_number(self.dir)
         milestones = self.trial.get("milestones")
         if not isinstance(milestones, dict):
@@ -226,14 +235,34 @@ class TrialView:
         self._changes: list[MemChange] = []
         self._changes_through: list[int] = []
         self._memory_after: list[tuple[list[str], list[dict[str, str]]]] = []
-        goals: list[str] = []
-        entries: dict[str, str] = {}
+        goals, entries, self._carried_notes = self._carried_memory()
+        self.has_knowledge = self.has_knowledge or bool(goals or entries)
         for r in self.records:
             for change in record_changes(r):
                 self._changes.append(change)
                 apply_change(goals, entries, change)
             self._changes_through.append(len(self._changes))
             self._memory_after.append((list(goals), [{"name": n, "text": t} for n, t in entries.items()]))
+
+    def _carried_memory(self) -> tuple[list[str], dict[str, str], list[str]]:
+        """The goals, entries and note lines a resumed trial started with (empty otherwise)."""
+        carried = (self.resumed_from or {}).get("memory_carried")
+        carried = carried if isinstance(carried, dict) else {}
+        start = self.dir / str((self.resumed_from or {}).get("start") or "start/checkpoint.state")
+        goals: list[str] = []
+        entries: dict[str, str] = {}
+        notes: list[str] = []
+        try:
+            if carried.get("knowledge") and start.with_name(start.name + ".knowledge.json").is_file():
+                kb = KnowledgeBase.load(start.with_name(start.name + ".knowledge.json"))
+                goals = list(kb.goals)
+                entries = {e.name: e.text for e in kb.entries}
+            if carried.get("notes") and start.with_name(start.name + ".notes.md").is_file():
+                loaded = Notes.load(start.with_name(start.name + ".notes.md"), 10**9)
+                notes = [f"t{n.turn}: {n.text} (from the save)" for n in loaded.notes]
+        except (OSError, ValueError):
+            pass
+        return goals, entries, notes
 
     def __len__(self) -> int:
         return len(self.records)
@@ -298,7 +327,7 @@ class TrialView:
             s.memory = [f"t{c.turn}: {c.line()}" for c in s.memory_changes][-MAX_MEMORY_LINES:]
         else:
             s.memory_title = "Notes so far"
-            s.memory = [f"t{x.turn}: {x.note}" for x in self.records[: index + 1] if x.note][-MAX_MEMORY_LINES:]
+            s.memory = (self._carried_notes + [f"t{x.turn}: {x.note}" for x in self.records[: index + 1] if x.note])[-MAX_MEMORY_LINES:]
         s.turns = collections.deque(self._lines[max(0, index + 1 - MAX_TURN_LINES): index + 1], maxlen=MAX_TURN_LINES)
         end = self._entries_through[index]
         s.log = collections.deque(self._entries[max(0, end - MAX_LOG_ENTRIES): end], maxlen=MAX_LOG_ENTRIES)
