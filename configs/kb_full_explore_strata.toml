@@ -1,0 +1,29 @@
+# The ceiling model on Strata with everything that helps it explore: the full preset, the knowledge
+# base with reflection, commentary, side goals and the pathfinder ("walk_to" actions).
+# Same as kb_full_commentary_strata.toml plus help.side_goals and help.pathfinder.
+#
+# max_tokens is 500: side goals can add a list of up to five short lines to a reply.
+
+[model]
+base_url = "http://127.0.0.1:8080/v1"
+name = "qwen3.8-flash-next-unsloth-ud-q4_k_xl"
+temperature = 0.2
+max_tokens = 500
+thinking = "off"
+json_schema = false
+
+[help]
+preset = "full"
+notes = false
+commentary = true
+knowledge_base = true
+reflection = true
+side_goals = true
+pathfinder = true
+
+[run]
+scenario = "S4"
+trials = 1
+rom_path = "../Pokemon Fire Red.gba"
+runs_dir = "../runs"
+base_seed = 1000

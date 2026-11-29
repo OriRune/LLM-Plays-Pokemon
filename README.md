@@ -67,6 +67,7 @@ Opt-in switches, in no preset:
 | `reflection` | Extra calls at pauses (after a battle, at a milestone, when stuck) that ask the model to update its memory. Needs `knowledge_base` |
 | `side_goals` | A second list beside the goals: things to look at on the way. Needs `knowledge_base` |
 | `commentary` | An optional comment in each reply, the model's own remarks for people watching |
+| `pathfinder` | A "walk to (x, y)" action: the harness finds the way and walks it, stopping for anything new. Needs `ram_facts` or the text map |
 
 ## Watching a run
 

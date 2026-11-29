@@ -174,6 +174,7 @@ One model call returns a short sequence of button presses, and the harness stops
 - `map_changed`: the map changed, by a door, stairs or walking across a map edge.
 - `blocked`: a direction press in the overworld left the position unchanged. Presses are held long enough (12 frames) that a press in a new direction turns and steps, so turning alone counts as blocked. The rest of that move is dropped. If the next requested press is not a direction, the sequence carries on from that press and does not stop: walking into a person and then pressing A is how a player talks to them, and the first run with the knowledge base lost that A twice. A run logged before this change (Nov 28, 2026) can replay differently on such a turn.
 - `dialog_changed`: something new appeared that needs a decision. A question (yes/no or a choice box), or a menu or screen appearing after text.
+- `walk_failed`: a `walk_to` (switch `pathfinder`) could not start (text, a menu or a battle is on), its target is not in this place, no way was found, or it ran into the 64-step cap. A walk cut short by anything else ends with that event.
 
 These carry on without stopping: walking, moving a cursor within one menu, pages of an ordinary dialog, battle messages, choosing FIGHT and then a move, and backing out of menus with B. The full table is in the docstring of `harness/gen3/actions.py`.
 
@@ -350,7 +351,7 @@ A run is a config, a scenario and a number of trials, and it ends with a summary
 
 Every form of help is a boolean in the config, and every run records which were on. This is what turns "how small can the model be" into a result per level of help.
 
-Switches control only what the model is shown. The harness always reads RAM for stop events, settling, milestones and logging, whatever the switches say. The exceptions are switches for help that acts on the model's behalf: `auto_advance_text` now, the pathfinder later. The loop hands these to the adapter.
+Switches control only what the model is shown. The harness always reads RAM for stop events, settling, milestones and logging, whatever the switches say. The exceptions are switches for help that acts on the model's behalf: `auto_advance_text` and `pathfinder`. The loop hands the first to the adapter; the second is checked where the reply is parsed, so the adapter only ever gets a walk when it is on.
 
 | Switch | Default | What the model gets | Built in phase |
 | --- | --- | --- | --- |
@@ -370,7 +371,7 @@ Switches control only what the model is shown. The harness always reads RAM for 
 | `tile_grid` | Off (on in `full`) | A text map of the tiles on screen: open ground, walls, doors, grass, ledges, signs, people and objects, with coordinates. It shows only what the picture shows: no hidden items, no door destinations | Built |
 | `auto_advance_text` | On | The harness pages through text that only waits for a button, stops at any question or menu, and shows the model what was said | Built |
 | `exploration_map` | Off (on in `full`) | What the model has seen of the current place in coarse blocks (5 by 5 tiles: not seen, seen, walked, here), the exits it has seen and where the used ones led, the people and things with a script it has seen there and whether it has talked to each, and the other places it has been with their unused exits. Only what has been on its screen: the size of a place and the destination of an unused exit are never shown. About 75 to 160 tokens | Built |
-| `pathfinder` | Off | A "walk to (x, y)" action | 7 |
+| `pathfinder` | Off (opt-in, in no preset; needs `ram_facts` or `tile_grid`, where the coordinates are shown) | An `actions` item `{"walk_to": [x, y]}`: the harness finds a way over the current place as the game holds it and presses the directions, under the normal stop events. A target that cannot be stood on (a person, a sign, a counter) means the nearest tile beside it, facing it; a door or stairs means going through. A walk counts as one press, is at most 64 steps, and the items after it run when it arrives, so a walk and an A talk to someone in one turn. The feedback says how far it got and nothing about the route | Built |
 
 **Presets.** Four named sets cover most comparisons:
 
