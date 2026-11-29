@@ -232,7 +232,7 @@ The principle is that the model builds its own knowledge by playing, as a person
 - when a milestone is reached;
 - every 40 turns in which neither happened.
 
-The call shows what happened since the last reflection (the text seen, the actions and their results), the facts, the goals and the entries with a larger budget, and asks the model to write down only what it saw happen. It has its own token cap (600) and its own seed, is logged in full, and its time and tokens count toward the turn it follows. It never touches the emulator, so a replay is unaffected.
+The call shows what happened since the last reflection (the text seen, the actions and their results), the facts, the goals and the entries with a larger budget, and asks the model to write down only what it saw happen. It has its own token cap (600) and its own seed, is logged in full, and its time and tokens count toward the turn it follows. It never touches the emulator, so a replay is unaffected. For the same reason it runs at the start of the next turn, after that turn's ordinary observation, and never observes the game an extra time; a reflection due on the trial's last turn is skipped and logged as skipped. Entries are matched only against text the same prompt shows the model, so the choice of entries cannot reveal something a switch hides.
 
 **Images.** Only the current screenshot is sent. Older frames stay on disk for the log.
 
@@ -348,8 +348,8 @@ Switches control only what the model is shown. The harness always reads RAM for 
 | `action_feedback` | On | What the last action did | 3 |
 | `loop_detection` | On | Nudges when stuck; rethink calls once built | 4 |
 | `notes` | On | Its own persistent notes | 4 |
-| `knowledge_base` | Off until built | Goals and named entries the model writes, corrects and deletes; replaces notes | 7 |
-| `reflection` | Off until built | Extra calls at pauses that ask the model to update its knowledge base | 7 |
+| `knowledge_base` | Off (opt-in, in no preset yet) | Goals and named entries the model writes, corrects and deletes; replaces notes | Built |
+| `reflection` | Off (opt-in, in no preset yet) | Extra calls at pauses that ask the model to update its knowledge base | Built |
 | `turn_summary` | Off until built | A running summary of older turns | 4, if needed |
 | `notes_review` | Off until built | A periodic check of notes against facts | 4, if needed |
 | `grid_overlay` | Off | Coordinate labels drawn on the screenshot | 7 |
