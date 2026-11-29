@@ -249,7 +249,15 @@ The phrases (``_walk_phrase``), each starting the feedback line when the walk co
 blocked at (5,6)." / "No way to (36,5) was found from here." / "(60,3) is not in this place." /
 "Could not walk to (5,8) because text is on the screen." (or a battle is on, a question is
 waiting for an answer, a menu is open, the game is busy) / "Walked 64 of 80 steps toward
-(30,2); one walk goes at most 64 steps." ``details['walks']`` holds, per walk, the target,
+(30,2); one walk goes at most 64 steps." A walk counts steps as a run of direction presses does
+(WP2.13, WP7.11): every press that moved the player, and the press over a map's edge, but not the
+press through a door, stairs or an exit mat, which is used rather than walked ("Walked 8 steps to
+(7,10), then entered Route 2." for eight tiles and the mat; before WP7.11 it said 9; "Went through
+(7,10), then entered Route 2." when that press was the only one). A step that leaves the player
+facing a sign the game opens (north or south of it) is told as such, not as walking into it:
+"Walked 46 of 59 steps toward X, then a step left you facing the sign at (39,59), and the game
+opened it." (the planner avoids such steps where a walk of the same length does not need them:
+``pathfind``). ``details['walks']`` holds, per walk, the target,
 start, kind, how it ended, the stop event, steps made and planned, replans, every plan as
 direction letters, where it ended and facing which way: for the log only.
 
@@ -313,8 +321,19 @@ only:
   step the model did not ask for. None (``no_way``), or longer than ``WalkAround.cap(presses of the
   run)`` steps (``cap``; also the walk's own cap): no detour.
 
-A refused detour changes nothing: the act goes on exactly as without the switch (the press stays
-blocked, the blocked note is set). Otherwise the way is walked by ``_walk`` under every stop event;
+A refused detour changes nothing in the game: the act goes on exactly as without the switch (the
+press stays blocked, the blocked note is set). For ``end_not_standable``, ``leaves_map``, ``no_way``
+and ``cap`` (``TOLD_REFUSALS``) one sentence is added at the end of the feedback (WP7.11; the prompt
+promises a walk around "if you can stand there", and a silent refusal left the model sending the
+same overshoot): "You were not walked around it: (21,39), where these presses would have ended,
+cannot be stood on." / "...: someone stands on (x,y), where these presses would have ended." /
+"...: (x,y), where these presses would have ended, is a door, and a way around never goes through
+one." / "...: these presses would have ended past the edge of this place, and a way around stays in
+it." / "...: no way to (x,y), where these presses would have ended, was found from here." / "...: the
+only way to (10,9), where these presses would have ended, jumps a ledge these presses would not have
+jumped." / "...: the
+way around to (28,19) is 16 steps, too long for these presses (at most 12)." Never for
+``last_press`` (pressing into something on purpose). Otherwise the way is walked by ``_walk`` under every stop event;
 ``executed`` gets ``WalkTo(end)`` after the blocked press (the harness walked it; the model asked
 for presses), and when it arrives the rest of the model's actions run as if the run had completed.
 A way around that did not arrive (a battle, someone in the way) ends the act with its event.
@@ -361,7 +380,11 @@ three, then the fourth:
   way, with nothing opened (``tilemap.facing_note``): "Nothing to interact with: the tile in front
   of you, (34,12), is a ledge." (open ground, tall grass, a blocked tile (#), water, a door, an
   exit mat, a counter with nobody across it, a sign that cannot be read from this side, a person
-  or object by its word). An A at the tile a block was just explained for keeps that explanation.
+  or object by its word). It agrees with the "Next to you" line (WP7.11): on an exit mat facing its
+  way out, "Nothing to interact with: you stand on an exit mat, and the tile in front of you,
+  (30,63), is the way out: press DOWN to leave (A is not needed)."; a door, stairs, a ledge or a
+  sign that the facing press would use names that press. An A at the tile a block was just
+  explained for keeps that explanation.
 - The way back: when the act's last map change left the player where it put them (any later
   presses moved nothing) and the player is free, ``tilemap.way_back`` looks at the tile under the
   player and the four around for a warp whose destination is the map just left: "You are right
@@ -883,6 +906,8 @@ class DetourRun(WalkRun):
     refusal: str | None = None           # last_press, not_free, other_map, leaves_map, end_not_standable, no_way, cap
     cap: int = 0
     way: int | None = None               # steps of the way around that was found (also when over the cap)
+    end_class: str | None = None         # end_not_standable: the end tile's class (tilemap symbols), "P" for someone
+    over_ledge: bool = False             # no_way: a plain plan gets there, over a ledge the run would not jump
 
     def to_json(self) -> dict[str, Any]:
         out = super().to_json()
@@ -892,6 +917,10 @@ class DetourRun(WalkRun):
             "refusal": self.refusal, "cap": self.cap, "way": self.way,
             "jumps": sorted(list(t) for t in self.jumps or ()),
         })
+        if self.end_class is not None:
+            out["end_class"] = self.end_class
+        if self.over_ledge:
+            out["over_ledge"] = True
         return out
 
 
@@ -1300,6 +1329,9 @@ class Executor:
             note = f"{note} {back}" if note else back
         feedback = describe(records, buttons, presses, start_facts, before, first, auto_records, auto,
                             timeline=timeline)
+        refused = next((t for t in map(_refusal_sentence, detours) if t), None)
+        if refused:                  # only with walk_around on: without it no detour is considered
+            feedback += " " + refused
         result = ActResult(
             executed=tuple(ran),
             requested=len(buttons),
@@ -1422,7 +1454,7 @@ class Executor:
     def _take(walk: WalkRun, route: "pathfind.Route") -> None:
         walk.kind, walk.stand, walk.face = route.kind, route.stand, route.face
         walk.paths.append("".join(step.direction[0].upper() for step in route.steps))
-        walk.planned = walk.steps + len(route.steps)
+        walk.planned = walk.steps + _steps_in(route.steps)
 
     def _walk(self, walk: WalkRun, index: int, before: Facts, cleared: bool, log: TextLog,
               settles: list[Settle], records: list[PressRecord]) -> tuple[Facts, bool, str | None]:
@@ -1479,7 +1511,7 @@ class Executor:
                 continue
             if walk.steps >= walk.max_steps:
                 walk.ended = "cap"
-                walk.planned = walk.steps + len(queue)
+                walk.planned = walk.steps + _steps_in(queue)
                 return before, cleared, WALK_FAILED
             step = queue[0]
             terrain.bodies, elevation = pathfind.read_bodies(self.bridge, self.profile)
@@ -1494,11 +1526,11 @@ class Executor:
                                                      settles, records)
             pos = walk.end
             moved = pos != here or event == MAP_CHANGED
-            if moved:
-                walk.steps += 1
+            if moved and not (step.kind == "warp" and event == MAP_CHANGED):
+                walk.steps += 1          # the press through a door, stairs or mat is not a step ("Walking")
             if pos == step.to and moved or step.kind == "warp" and event == MAP_CHANGED:
                 queue.pop(0)
-            walk.planned = walk.steps + len(queue)
+            walk.planned = walk.steps + _steps_in(queue)
             if event in (MAP_CHANGED, MODE_CHANGED, DIALOG_CHANGED):
                 arrived = not queue and (route.kind in ("arrive", "warp")) and (route.kind == "warp") == (event == MAP_CHANGED)
                 walk.ended, walk.event = ("arrived" if arrived else "stopped"), event
@@ -1619,9 +1651,12 @@ class Executor:
             return refuse("leaves_map")
         d.target = whole.end
         if pathfind.target_kind(terrain, whole.end, level) != "arrive":
+            d.end_class = "P" if terrain.body_at(*whole.end) else terrain.tile(whole.end[0], whole.end[1], level)[0]
             return refuse("end_not_standable")  # a door, a sign, someone to face, a wall: meant, or not a place
         route = pathfind.plan_around(terrain, (s.x, s.y), level, whole.end, whole.jumps)
         if route is None:
+            # said in the refusal: a walk_to would get there, but only over a ledge this run did not jump
+            d.over_ledge = pathfind.plan(terrain, (s.x, s.y), level, whole.end) is not None
             return refuse("no_way")
         d.way = len(route.steps)
         if d.way == 0:
@@ -1630,6 +1665,13 @@ class Executor:
             return refuse("cap")
         d.jumps, d.max_steps = whole.jumps, d.cap
         return self._walk(d, index, before, cleared, log, settles, records)
+
+
+def _steps_in(steps) -> int:
+    """The steps of a plan the feedback counts: every press but the one through a door, stairs or
+    an exit mat (``Step.kind == "warp"``), which is used, not walked (the rule of WP2.13's
+    "Moved 2 steps up, then entered X" for UP x3)."""
+    return sum(1 for step in steps if step.kind != "warp")
 
 
 def _plan_walk(walk: WalkRun, terrain: "pathfind.Terrain", start: tuple[int, int], level: int):
@@ -2279,6 +2321,20 @@ def _auto_sentence(auto_records: list[PressRecord], auto: dict[str, Any]) -> str
     return f"{text}, and {ending}."
 
 
+def _walk_then(w: WalkRun) -> str:
+    """", then <what ended the walk>" for a walk ended by an event, else ''. A step of the walk that
+    left the player facing a sign the game opens at the end of a step (``TrySetUpWalkIntoSignpostScript``,
+    facing north or south) is said as such: the walk did not walk into the sign, it passed it (T2150:
+    "then walked into the sign at (39,59) and read it" for a walk heading left past it)."""
+    if w.event is None or not w.records:
+        return ""
+    r = w.records[-1]
+    sb, sa = r.before.snapshot, r.after.snapshot
+    if r.sign is not None and (sb.x, sb.y) != (sa.x, sa.y):
+        return f", then a step left you facing the sign at ({r.sign[0]},{r.sign[1]}), and the game opened it"
+    return ", then " + (_event(r).phrase or "the screen changed")
+
+
 def _walk_phrase(w: WalkRun) -> str:
     """What one walk did, in the words of "Walking" (module docstring)."""
     if isinstance(w, GoRun):
@@ -2290,9 +2346,7 @@ def _walk_phrase(w: WalkRun) -> str:
     steps = f"{n} step" if n == 1 else f"{n} steps"
     of = steps if n >= w.planned else f"{n} of {w.planned} steps"
     end = f"({w.end[0]},{w.end[1]})" if w.end is not None else t
-    then = ""
-    if w.event is not None and w.records:
-        then = ", then " + (_event(w.records[-1]).phrase or "the screen changed")
+    then = _walk_then(w)
     if w.ended == "not_free":
         return f"could not walk to {t} because {w.reason}"
     if w.ended == "off_map":
@@ -2310,6 +2364,8 @@ def _walk_phrase(w: WalkRun) -> str:
                 return f"you are at {stand}, {where}{facing}{then}"
             return f"walked {steps} to {stand}, {where}{facing}{then}"
         if n == 0:
+            if w.kind == "warp" and then:      # the only press went through it: no step was walked
+                return f"went through {t}{then}"
             return f"you are already at {t}{then}"
         return f"walked {steps} to {t}{then}"
     if w.ended == "stopped":
@@ -2351,9 +2407,7 @@ def _detour_phrase(w: "DetourRun") -> str:
     head = "you were walked around it"
     if w.ended == "arrived":
         return f"{head} to {t} in {steps}"
-    then = ""
-    if w.event is not None and w.records:
-        then = ", then " + (_event(w.records[-1]).phrase or "the screen changed")
+    then = _walk_then(w)
     if w.ended == "stopped":
         return f"{head} toward {t}: {of}{then}"
     if w.ended == "blocked":
@@ -2361,6 +2415,41 @@ def _detour_phrase(w: "DetourRun") -> str:
     if w.ended == "cap":
         return f"{head} toward {t}: {of}, then the way round grew longer than {w.max_steps} steps"
     return f"{head} toward {t}: {of}, then no way on was found from {end}"
+
+
+#: Refusals of a way around that the feedback tells (WP7.11). The others are not news: the run's
+#: last press was blocked (pressing into something on purpose), the player was not free or had left
+#: the map, or already stood there.
+TOLD_REFUSALS = ("end_not_standable", "leaves_map", "no_way", "cap")
+
+_EXIT_WORDS = {"D": "a door", "E": "stairs or an entrance", "X": "an exit mat"}
+
+
+def _refusal_sentence(d: "DetourRun") -> str | None:
+    """One sentence saying that a blocked run was not walked around and why (``walk_around`` on;
+    see "Walking around"), or None for a refusal that is not news (``TOLD_REFUSALS``). Before
+    WP7.11 a refusal was silent while the prompt promised a walk around "if you can stand there":
+    14 refusals for ``end_not_standable`` against 7 detours walked in turns 1951 to 2150, and the
+    model sent the same overshoot three times (T2040 to 2044)."""
+    if d.refusal not in TOLD_REFUSALS:
+        return None
+    head = "You were not walked around it: "
+    if d.refusal == "leaves_map":
+        return head + "these presses would have ended past the edge of this place, and a way around stays in it."
+    t = f"({d.target[0]},{d.target[1]})"
+    if d.refusal == "end_not_standable":
+        if d.end_class == "P":
+            return head + f"someone stands on {t}, where these presses would have ended."
+        if d.end_class in _EXIT_WORDS:
+            return head + (f"{t}, where these presses would have ended, is {_EXIT_WORDS[d.end_class]}, "
+                           f"and a way around never goes through one.")
+        return head + f"{t}, where these presses would have ended, cannot be stood on."
+    if d.refusal == "no_way":
+        if d.over_ledge:
+            return head + (f"the only way to {t}, where these presses would have ended, jumps a ledge these presses "
+                           f"would not have jumped.")
+        return head + f"no way to {t}, where these presses would have ended, was found from here."
+    return head + f"the way around to {t} is {d.way} steps, too long for these presses (at most {d.cap})."
 
 
 def _or(words: list[str]) -> str:
@@ -2392,7 +2481,7 @@ def _go_phrase(w: GoRun) -> str:
     of = steps if n >= w.planned else f"{n} of {w.planned} steps"
     end = f"({w.end[0]},{w.end[1]})" if w.end is not None else ""
     if w.entered is not None:
-        line = f"walked {steps} and entered {w.entered}"
+        line = f"walked {steps} and entered {w.entered}" if n else f"entered {w.entered}"
         if w.reached:
             return line
         there = _shortener(w.entered)
@@ -2403,9 +2492,7 @@ def _go_phrase(w: GoRun) -> str:
         if left <= 1:
             return f"{line}. {g} is through the next exit: send the same go_to again to go on"
         return f"{line}. On the way to {g}: next through {there(nxt)}. Send the same go_to again to go on"
-    then = ""
-    if w.event is not None and w.records:
-        then = ", then " + (_event(w.records[-1]).phrase or "the screen changed")
+    then = _walk_then(w)
     if w.ended == "no_way":
         if n == 0:
             return f"no way was found from here to the {w.link.label}, toward {t}" + _why_words(w.why, None)

@@ -112,16 +112,17 @@ def test_marks_no_way_a_long_way_and_how_a_door_is_entered():
     assert "no way" not in plain and "steps" not in plain and "walk UP" not in plain
     assert text.splitlines()[4:] == [
         "Exits seen here:",
-        "- door (2,1): not used yet; 16 steps from here; walk UP into it from (2,2)",    # 6 straight
-        "- stairs or entrance (4,7): not used yet; walk DOWN into it from (4,6)",
+        # WP7.11: every exit gets its walk, to the tile it is used from (the door's press is not a step)
+        "- door (2,1): not used yet; 15 steps from here to (2,2), then walk UP into it",
+        "- stairs or entrance (4,7): not used yet; 1 step from here to (4,6), then step DOWN onto it",
         "People and things seen here (where last seen), nearest first: fat man (0,6) not talked to yet, "
         "no way found from here; item ball (6,4) not checked yet; woman (7,1) not talked to yet.",   # 11 for 9: not long
     ]
     assert [line.split(";")[0].split(", no way")[0] for line in text.splitlines()] == \
         [line.split(";")[0] for line in plain.splitlines()]            # the marks only add to lines
     assert ex.untried_text("1.1", 3, 6, ways) == (
-        "Not tried yet here: the stairs or entrance at (4,7) and the door at (2,1) (16 steps from here). "
-        "The woman at (7,1) has not been talked to. 1 more cannot be reached from where you are. "
+        "Not tried yet here: the stairs or entrance at (4,7) (1 step from here) and the door at (2,1) (15 steps from "
+        "here). The woman at (7,1) has not been talked to. 1 more cannot be reached from where you are. "
         "The item ball at (6,4) has not been checked.")
     assert ex.untried_text("1.1", 3, 6) == (
         "Not tried yet here: the stairs or entrance at (4,7) and the door at (2,1). "
@@ -131,11 +132,51 @@ def test_marks_no_way_a_long_way_and_how_a_door_is_entered():
     assert "The item ball" in ex.untried_text("1.1", 3, 6, ways)
     assert "1 person not talked to yet cannot be reached from where you are." in ex.untried_text("1.1", 3, 6, ways)
     m.exits[(4, 7)].used, m.exits[(4, 7)].leads_to = True, "Cellar"
-    m.exits[(2, 1)].tried = True                                       # tried: no marks, not offered
+    m.exits[(2, 1)].tried = True                                       # tried: its walk, not offered
     text = ex.text("1.1", 3, 6, ways)
-    assert "- door (2,1): tried, did not open\n" in text and "- stairs or entrance (4,7): leads to Cellar\n" in text
+    assert "- door (2,1): tried, did not open; 15 steps from here to (2,2)\n" in text
+    assert "- stairs or entrance (4,7): leads to Cellar; 1 step from here to (4,6)\n" in text
     assert ex.untried_text("1.1", 3, 6, ways) == ("1 person not talked to yet cannot be reached from where you are. "
                                                   "The item ball at (6,4) has not been checked.")
+
+
+def test_every_exit_says_its_walk_edges_from_their_nearest_tile():
+    """WP7.11: map edges and exits already used get their walk too (T1957 to 1971: the model failed
+    for 15 turns to leave Viridian City by a north edge listed with no number), whether short or
+    long (T2058 to 2095: an exit mat showed "123 steps", then nothing at 60 and 12). An edge's walk
+    goes to its nearest tile someone can stand on; nobody's tile counts."""
+    t = TextTerrain(["#..P.#",
+                     "#....#",
+                     "#.@..#",
+                     "#X####"], mats={(1, 3): "down"})
+    m = MapMemory("1.1", "Field", t.width, t.height)
+    m.seen = {(x, y) for x in range(t.width) for y in range(t.height)}
+    m.edges = {"up", "down", "left", "right"}
+    m.exits = {(x, 0): Exit("edge", "up") for x in (1, 2, 3)} | {(1, 3): Exit("mat", "down", used=True, leads_to="Hut")}
+    ex = Explorer()
+    ex.maps["1.1"] = m
+    ways = _same_as_plan(t, (2, 2), 3)
+    lines = ex.text("1.1", 2, 2, ways).splitlines()
+    assert lines[lines.index("Exits seen here:") + 1:][:2] == [
+        "- north edge at x=1..3: not used yet; 2 steps from here to (2,0), then UP crosses it",
+        "- exit mat (1,3), press DOWN: leads to Hut; 2 steps from here to (1,3)",
+    ]
+    assert ex.untried_text("1.1", 2, 2, ways).startswith(
+        "Not tried yet here: the way on past the north edge at x=1..3 (2 steps from here).")
+    t.bodies = (pathfind_body((2, 0)),)                                 # someone on the nearest edge tile
+    ways = Distances(t, (2, 2), 3)
+    assert "- north edge at x=1..3: not used yet; 3 steps from here to (1,0), then UP crosses it" in \
+        ex.text("1.1", 2, 2, ways)
+    ways = Distances(t, (1, 2), 3)                                       # standing on it, or beside the mat
+    assert "- exit mat (1,3), press DOWN: leads to Hut; 1 step from here to (1,3)" in ex.text("1.1", 1, 2, ways)
+    ways = Distances(t, (1, 3), 3)
+    assert "- exit mat (1,3), press DOWN: leads to Hut; you stand on it" in ex.text("1.1", 1, 3, ways)
+    assert "step" not in ex.text("1.1", 1, 3)                            # without the planner: as before
+
+
+def pathfind_body(tile):
+    from harness.gen3.pathfind import Body
+    return Body(tile, tile, 3)
 
 
 def _before_memory() -> Explorer:
@@ -320,12 +361,22 @@ def test_rom_the_marks_on_the_real_memory(adapter, tmp_path):
     plain, marked = o.explored_text, adapter.last_reach_texts[0]
     assert "no way found" not in plain and "steps from here" not in plain
     assert "- door (36,10): not used yet\n" in plain
-    assert "- door (36,10): not used yet; 38 steps from here; walk UP into it from (36,11)\n" in marked   # 16 straight
+    exits = marked.splitlines()[marked.splitlines().index("Exits seen here:") + 1:][:8]
+    assert exits == [                                                   # WP7.11: every exit, edges included
+        "- north edge at x=19..23: leads to Route 2; 18 steps from here to (22,0)",
+        "- door (36,10): not used yet; 37 steps from here to (36,11), then walk UP into it",     # 16 straight
+        "- door (25,11): leads to House; 3 steps from here to (25,12)",
+        "- west edge at y=16..19: leads to Route 22; 27 steps from here to (0,17)",
+        "- door (25,18): leads to School; 10 steps from here to (25,19)",
+        "- door (36,19): leads to Mart; 22 steps from here to (36,20)",
+        "- door (26,26): leads to Pokémon Center 1F; 19 steps from here to (26,27)",
+        "- south edge at x=22..25: leads to Route 1; 27 steps from here to (22,39)",
+    ]
     assert [line.split(";")[0] for line in marked.splitlines()] == [line.split(";")[0] for line in plain.splitlines()]
     assert adapter.last_reach_texts[1] == (
-        "Not tried yet here: the door at (36,10) (38 steps from here). The fat man at (8,26) has not been talked to. "
+        "Not tried yet here: the door at (36,10) (37 steps from here). The fat man at (8,26) has not been talked to. "
         "The small tree at (18,5) and the small tree at (11,24) have not been checked.")
-    assert estimate_tokens(marked) - estimate_tokens(plain) < 20
+    assert estimate_tokens(marked) - estimate_tokens(plain) < 70                # 67 here (13 before WP7.11)
     assert plain == adapter.explorer.text("3.1", 25, 15)              # the plain text has no planner in it
     assert getattr(o, "explored_reach_text", marked) == marked         # when the core takes it (see adapter.py)
     # Where the run's walk_to found no way to the fat man (turn 882): south of the ledges.

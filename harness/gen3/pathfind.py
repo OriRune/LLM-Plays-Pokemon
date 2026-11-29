@@ -10,8 +10,9 @@ The press-by-press execution, with the stop events, is ``Executor._walk`` in ``a
 The planner
 ===========
 
-A breadth-first search (Dijkstra on (steps, tall-grass tiles entered), so of two walks of the
-same length the one with less grass wins) over the states (x, y, elevation):
+A breadth-first search (Dijkstra on (steps, signs opened, tall-grass tiles entered), so of two
+walks of the same length the one that passes no sign facing it wins, then the one with less grass)
+over the states (x, y, elevation):
 
 - A step goes to a neighbouring tile of the map whose class, for the player's elevation at
   that moment, is open ground, tall grass or an exit mat (``X``), unless a wall runs along that
@@ -26,6 +27,12 @@ same length the one with less grass wins) over the states (x, y, elevation):
   work out.
 - Warps are never walked into on the way: no door (entered by walking up into it), no stairs
   or cave mouth (stepped onto), and on an exit mat or side stairs no press in its direction.
+- A step up or down that ends facing a sign walking into it reads (``Terrain.walk_in_sign``)
+  opens it: the game runs ``TrySetUpWalkIntoSignpostScript`` on the tile ahead when a step ends
+  (``checkStandardWildEncounter``, src/field_control_avatar.c) with no direction or the facing
+  one held, and the walk stops at the sign's text (WP7.11: T2150 stopped at (39,58) above the
+  sign at (39,59), heading left past it). Such a step costs nothing in length; it only loses a
+  tie, so a walk never gets longer to avoid a sign and a walk to the sign itself still reads it.
 
 What the target means (``target_kind``), judged by the target tile's class for a player on
 its own level:
@@ -63,7 +70,7 @@ from dataclasses import dataclass, field
 from harness.gen3.tilemap import (
     BLOCKED, COUNTER, DIRECTIONS, DOOR, GRASS, LEDGE, MAP_OFFSET, OBJ_CURRENT, OBJ_ELEVATION,
     AVATAR_OBJECT_ID, OBJ_FLAGS0, OBJ_FLAGS2, OBJ_PREVIOUS, OBJECT_EVENT_SIZE, OBJECT_EVENTS_COUNT, OPEN, PRESS_WARP,
-    STEP_WARP, FieldGrid,
+    SIDE, SIGN, STEP_WARP, FieldGrid, sign_events, sign_sides,
 )
 
 MAX_WALK_STEPS = 64
@@ -112,6 +119,13 @@ class Terrain:
         """A wall along the side of ``a`` that a step in ``direction`` crosses."""
         raise NotImplementedError
 
+    def walk_in_sign(self, tile: tuple[int, int], side: str, level: int) -> bool:
+        """``tile`` is a sign that a player standing on its ``side`` (``below``, ``above``), facing
+        it with no other direction held, reads by walking into it (``tilemap.sign_sides``);
+        ``level`` is the level the game reads the tile ahead at (``tilemap.read_level``). False
+        by default (a made-up map has no signs that open)."""
+        return False
+
     # -- shared --------------------------------------------------------------------
 
     def inside(self, x: int, y: int) -> bool:
@@ -132,8 +146,11 @@ class Terrain:
 class GridTerrain(Terrain):
     """The current map read from the game (``read_terrain``)."""
 
-    def __init__(self, grid: FieldGrid, width: int, height: int, bodies: tuple[Body, ...]):
+    def __init__(self, grid: FieldGrid, width: int, height: int, bodies: tuple[Body, ...],
+                 bgs: dict | None = None):
         self.grid = grid
+        self.bgs = bgs or {}
+        """``tilemap.sign_events`` of the map: the bg events a sign is read through."""
         self.width, self.height = width, height
         self.bodies = bodies
         self.map_id = (grid.group, grid.number)
@@ -156,6 +173,12 @@ class GridTerrain(Terrain):
 
     def closed(self, a: tuple[int, int], direction: str) -> bool:
         return self.grid.closed_between(a, direction)
+
+    def walk_in_sign(self, tile: tuple[int, int], side: str, level: int) -> bool:
+        if not self.inside(*tile) or self.tile(tile[0], tile[1], level)[0] != SIGN:
+            return False
+        walk, _ = sign_sides(self.grid.mb, self.grid.behavior(*tile), self.bgs, tile, level)
+        return side in walk
 
 
 def read_bodies(bridge, profile) -> tuple[tuple[Body, ...], int]:
@@ -186,7 +209,8 @@ def read_terrain(bridge, profile) -> GridTerrain:
     """The whole current map as the planner needs it. About 1 ms; never steps the emulator."""
     width, height = map_dimensions(bridge, profile)
     grid = FieldGrid(bridge, profile, 0, 0, width, height)
-    return GridTerrain(grid, width, height, read_bodies(bridge, profile)[0])
+    return GridTerrain(grid, width, height, read_bodies(bridge, profile)[0],
+                       sign_events(bridge, profile.symbol("gMapHeader")))
 
 
 # --- Planning ---------------------------------------------------------------------------------
@@ -376,15 +400,15 @@ def _search(terrain: Terrain, start: tuple[int, int], elevation: int, target: tu
         return None
     order = itertools.count()          # ties go to the first pushed: a fixed order of directions
     start_state = (start[0], start[1], elevation)
-    best: dict[tuple[int, int, int], tuple[int, int]] = {start_state: (0, 0)}
+    best: dict[tuple[int, int, int], tuple[int, int, int]] = {start_state: (0, 0, 0)}
     back: dict[tuple[int, int, int], tuple[tuple[int, int, int], Step]] = {}
-    heap: list = [(0, 0, next(order), start_state, None)]
+    heap: list = [(0, 0, 0, next(order), start_state, None)]
     searched = 0
     while heap:
-        steps, grass, _, state, final = heapq.heappop(heap)
+        steps, signs, grass, _, state, final = heapq.heappop(heap)
         if final is not None:                      # a goal reached by a warp press
             return _route(goals, target, back, state, final, grass)
-        if best.get(state, (1 << 30, 0)) < (steps, grass):
+        if best.get(state, (1 << 30, 0, 0)) < (steps, signs, grass):
             continue
         x, y, e = state
         here = (x, y)
@@ -401,7 +425,7 @@ def _search(terrain: Terrain, start: tuple[int, int], elevation: int, target: tu
             n = (x + dx, y + dy)
             if here_cls == PRESS_WARP and here_press == d:
                 if goals.kind == "warp" and here == target:          # stand on the mat, press its way
-                    heapq.heappush(heap, (steps + 1, grass, next(order), state, Step(d, target, "warp", e)))
+                    heapq.heappush(heap, (steps + 1, signs, grass, next(order), state, Step(d, target, "warp", e)))
                 continue                                            # otherwise never take it
             if not terrain.inside(*n):
                 continue
@@ -417,29 +441,41 @@ def _search(terrain: Terrain, start: tuple[int, int], elevation: int, target: tu
                     continue
                 e2 = next_elevation(terrain, land, e)
                 g2 = grass + (land_cls == GRASS)
-                _push(heap, best, back, state, (land[0], land[1], e2), steps + 1, g2, Step(d, land, "jump", e2), order)
+                s2 = signs + _opens_sign(terrain, land, d, e2)
+                _push(heap, best, back, state, (land[0], land[1], e2), (steps + 1, s2, g2), Step(d, land, "jump", e2), order)
                 continue
             if terrain.closed(here, d):
                 continue
             if cls in (DOOR, STEP_WARP):
                 if goals.kind == "warp" and n == target and (cls == STEP_WARP or d == "up") \
                         and not terrain.blocked_by_body(*n, e):
-                    heapq.heappush(heap, (steps + 1, grass, next(order), state, Step(d, n, "warp", e)))
+                    heapq.heappush(heap, (steps + 1, signs, grass, next(order), state, Step(d, n, "warp", e)))
                 continue
             if cls not in _STAND or terrain.blocked_by_body(n[0], n[1], e):
                 continue
             e2 = next_elevation(terrain, n, e)
             g2 = grass + (cls == GRASS)
-            _push(heap, best, back, state, (n[0], n[1], e2), steps + 1, g2, Step(d, n, "move", e2), order)
+            s2 = signs + _opens_sign(terrain, n, d, e2)
+            _push(heap, best, back, state, (n[0], n[1], e2), (steps + 1, s2, g2), Step(d, n, "move", e2), order)
     return None
 
 
-def _push(heap, best, back, state, new, steps, grass, step, order) -> None:
-    if best.get(new, (1 << 30, 0)) <= (steps, grass):
+def _opens_sign(terrain: Terrain, at: tuple[int, int], direction: str, level: int) -> int:
+    """1 when a step ``direction`` that ends on ``at`` leaves the player facing a sign that opens
+    (only up or down: ``TrySetUpWalkIntoSignpostScript`` never fires facing east or west)."""
+    if direction not in ("up", "down"):
+        return 0
+    dx, dy = DIRECTIONS[direction]
+    read_at = level if terrain.elevation(*at) != 0 else 0          # tilemap.read_level
+    return int(terrain.walk_in_sign((at[0] + dx, at[1] + dy), SIDE[direction], read_at))
+
+
+def _push(heap, best, back, state, new, cost, step, order) -> None:
+    if best.get(new, (1 << 30, 0, 0)) <= cost:
         return
-    best[new] = (steps, grass)
+    best[new] = cost
     back[new] = (state, step)
-    heapq.heappush(heap, (steps, grass, next(order), new, None))
+    heapq.heappush(heap, (*cost, next(order), new, None))
 
 
 def _route(goals: _Goals, target, back, state, final: Step | None, grass: int) -> Route:

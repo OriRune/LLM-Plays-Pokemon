@@ -384,16 +384,16 @@ def run_away(adapter):
 def test_rom_to_the_center_and_the_mart(adapter, tmp_path):
     from_run(adapter, tmp_path)
     r = adapter.act([GoTo("Pokemon Center")])
-    assert r.feedback == "Walked 20 steps and entered Viridian City - Pokémon Center 1F."
+    assert r.feedback == "Walked 19 steps and entered Viridian City - Pokémon Center 1F."
     assert r.stop_event is None and r.executed == (GoTo("Pokemon Center"),) and r.requested == 1
     assert where(adapter) == ("Viridian City - Pokémon Center 1F", (7, 8), "overworld")
     (w,) = r.details["walks"]
-    assert (w["exit"], w["reached"], w["steps"]) == ("door (26,26)", True, 20)
+    assert (w["exit"], w["reached"], w["steps"], w["presses"]) == ("door (26,26)", True, 19, 20)   # the door press is no step
     r = adapter.act([GoTo("Viridian City"), Press(Button.UP)])
-    assert r.feedback == "Walked 1 step and entered Viridian City." and r.stop_event == "map_changed"
+    assert r.feedback == "Entered Viridian City." and r.stop_event == "map_changed"
     assert r.executed == (GoTo("Viridian City"),)            # a new place: the UP after it is not run
     r = adapter.act([GoTo("mart")])
-    assert r.feedback == "Walked 18 steps and entered Viridian City - Mart."
+    assert r.feedback == "Walked 17 steps and entered Viridian City - Mart."
     assert where(adapter)[:2] == ("Viridian City - Mart", (4, 7))
     # the memory now records the keys with the names
     assert adapter.explorer.maps["3.1"].exits[(36, 19)].leads_key == "5.3"
@@ -409,9 +409,9 @@ def test_rom_to_the_forest_and_back_over_route_2(adapter, tmp_path):
     assert lines == [
         ("Walked 19 steps and entered Route 2. On the way to Viridian Forest: next through Viridian Forest South "
          "Entrance. Send the same go_to again to go on.", "map_changed"),
-        ("Walked 52 steps and entered Route 2 - Viridian Forest South Entrance. Viridian Forest is through the next "
+        ("Walked 51 steps and entered Route 2 - Viridian Forest South Entrance. Viridian Forest is through the next "
          "exit: send the same go_to again to go on.", "map_changed"),
-        ("Walked 9 steps and entered Viridian Forest.", None),
+        ("Walked 8 steps and entered Viridian Forest.", None),
     ]
     assert where(adapter) == ("Viridian Forest", (29, 62), "overworld")
     lines = []
@@ -419,13 +419,13 @@ def test_rom_to_the_forest_and_back_over_route_2(adapter, tmp_path):
         r = adapter.act([GoTo("Pokémon Center")], auto_advance_text=True)
         lines.append((r.feedback, r.stop_event))
     assert lines == [
-        ("Walked 1 step and entered Route 2 - Viridian Forest South Entrance. On the way to Viridian City - Pokémon "
+        ("Entered Route 2 - Viridian Forest South Entrance. On the way to Viridian City - Pokémon "
          "Center 1F: next through Route 2. Send the same go_to again to go on.", "map_changed"),
-        ("Walked 9 steps and entered Route 2. On the way to Viridian City - Pokémon Center 1F: next through Viridian "
+        ("Walked 8 steps and entered Route 2. On the way to Viridian City - Pokémon Center 1F: next through Viridian "
          "City. Send the same go_to again to go on.", "map_changed"),
         ("Walked 28 steps and entered Viridian City. Pokémon Center 1F is through the next exit: send the same go_to "
          "again to go on.", "map_changed"),
-        ("Walked 35 steps and entered Viridian City - Pokémon Center 1F.", None),
+        ("Walked 34 steps and entered Viridian City - Pokémon Center 1F.", None),
     ]
 
 
@@ -495,7 +495,7 @@ def test_rom_a_fresh_memory_learns_the_way_and_uses_it(adapter):
     assert where(adapter)[0] == "Viridian City - Pokémon Center 1F"
     assert adapter.explorer.maps["3.1"].exits[(26, 26)].leads_key == "5.4"
     r = adapter.act([GoTo("Viridian City")])
-    assert r.feedback == "Walked 1 step and entered Viridian City."
+    assert r.feedback == "Entered Viridian City."
     assert adapter.explorer.maps["5.4"].exits[(7, 8)].leads_key == "3.1"
     r = adapter.act([WalkTo(30, 30)])
     r = adapter.act([GoTo("center")])
@@ -530,7 +530,7 @@ def test_rom_a_trial_with_go_to_replays(tmp_path, rom_path, capsys):
     run_dir = max((p for p in (tmp_path / "runs").iterdir() if p.is_dir()), key=lambda p: p.name)
     recs = read_trial(run_dir / "trial_1").records
     assert recs[0].stop_event == "walk_failed" and recs[0].executed == (GoTo("Pokemon Center"),)
-    assert recs[2].feedback == "Walked 1 step and entered Viridian City."
+    assert recs[2].feedback == "Entered Viridian City."
     assert recs[4].stop_event == "map_changed" and recs[4].executed == (GoTo("Center"),)
     assert recs[5].feedback.startswith('"Nowhere" is not a place you have been to; places you can go to: Viridian City')
     assert EXPLORED_WALK_LINE in recs[3].prompt and '{"go_to": "name"}' in recs[0].prompt

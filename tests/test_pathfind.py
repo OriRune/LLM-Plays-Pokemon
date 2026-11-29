@@ -396,13 +396,13 @@ def test_rom_across_pallet_town(adapter):
 @pytest.mark.rom
 def test_rom_into_a_door_a_stairs_tile_and_onto_an_exit_mat(adapter):
     r, f = act(adapter, STATES / "s2_pallet_outdoors.state", [WalkTo(16, 13), Press(Button.A)])
-    assert r.feedback == "Walked 17 steps to (16,13), then entered Pallet Town - Professor Oak's Lab."
+    assert r.feedback == "Walked 16 steps to (16,13), then entered Pallet Town - Professor Oak's Lab."
     assert f.location == "Pallet Town - Professor Oak's Lab" and r.stop_event == "map_changed"
     assert r.executed == (WalkTo(16, 13),)                   # the A after it is dropped: a new place
     r, f = act(adapter, STATES / "s1_bedroom.state", [WalkTo(10, 2)])
-    assert r.feedback == "Walked 9 steps to (10,2), then entered Pallet Town - Player's House 1F."
+    assert r.feedback == "Walked 8 steps to (10,2), then entered Pallet Town - Player's House 1F."
     r, f = act(adapter, READER / "lab_pokedex.state", [WalkTo(6, 12)])
-    assert r.feedback == "Walked 9 steps to (6,12), then entered Pallet Town."
+    assert r.feedback == "Walked 8 steps to (6,12), then entered Pallet Town."
     assert (f.snapshot.x, f.snapshot.y) == (16, 14)
 
 
