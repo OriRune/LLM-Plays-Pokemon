@@ -112,7 +112,57 @@ Seen text
 Every frame of a press and its settle is sampled. Message-box text (not menu listings) is
 collected as completed boxes: a box is complete when a new box starts that does not extend
 it. The box on screen before the act and the one on screen after it are left out (the
-model sees those in its observations). Distinct, in order, the last ``MAX_SEEN_TEXTS``.
+model sees those in its observations). Distinct, in order, the last ``MAX_SEEN_TEXTS``
+(``AUTO_MAX_SEEN_TEXTS`` with auto-advance on; a drop is counted in
+``details['seen_text_dropped']``).
+
+Auto-advancing text (WP7.1)
+===========================
+
+``run(presses, auto_advance_text=True)`` (the adapter's ``act`` keyword, set by the core
+from a help switch; this module never sees the config): after the model's presses have
+ended (run out, or cut by a stop event; also when there were none), the executor itself
+presses A while the settled screen is *plain text*, and stops at the first screen that is
+not. ``auto_stop()`` decides, after every settle:
+
+- plain text, pressed: the mode reader reports idle and ``waiting_for == advance_text``
+  (``kind()`` TEXT), with any detail but ``unknown``. Met in the emulator: ``dialog`` (field
+  dialogs and signs, scene text, the nurse's and Mart's replies, the white-out text and the
+  speech after it), ``battle_message`` (a battle message with the down arrow), and
+  ``battle_level_up`` (both pages of the level-up box), ``pokedex`` (the page a newly caught
+  species gets). The same rule covers a message waiting on a menu screen (the bag's "Threw
+  away" reads as ``dialog``); A only closes those too.
+- ``unread``: plain text whose text the reader cannot decode (``text`` None; met: "It won't
+  have any effect." on the party menu, printer 6). Not pressed: paging it would lose it,
+  since the model would see it only in the picture.
+- ``free``: the player can move (mode overworld). Never press A there: it would talk again.
+- ``question``: yes/no, multichoice, battle yes/no, the save prompt, the bag's submenu.
+- ``menu``: every menu and list (start, party, bag, option, summary, battle action and move
+  menus, the shop list, quantity box, naming screen, move to forget, the Pokédex lists).
+- ``screen``: ``unknown``, or anything else not idle on plain text.
+- ``quiet`` / ``cap``: the screen settled by the quiet rule or ran to the settle cap.
+- ``unreadable``: the facts still advised a re-read (lag) after their retries.
+- ``limit``: ``AUTO_CAP`` (80) auto presses in one act. The longest run met is Oak's
+  Pokédex scene: 32 presses, 35 texts; Oak's walk-up and lab speech is 15.
+
+A dialog followed at once by another (a scene), a battle starting or ending, and a warp in
+between all carry on: each auto press settles like a model press (idle, quiet rule, cap),
+and only the settled screen is judged. Every frame is sampled into the same ``TextLog``, so
+the box open when the model's presses ended goes into ``seen_text`` once A moves past it
+(the screen auto-advance stops at does not: the next observation shows it).
+
+``executed``, ``requested`` and ``stop_event`` describe the model's presses only. Auto
+presses are counted in ``details['auto_advance']`` (``presses``, ``boxes``: texts they added
+to ``seen_text``, ``ended``: the reason above, ``detail``: the screen it stopped at, ``on``:
+the detail each press was made on); ``frames``, ``settle_capped``, ``details['settles']``
+and ``details['cap_hits']`` (marked ``auto``) include them, and the adapter feeds every
+auto press's reading to the milestone tracker. With the flag off nothing of this runs and
+``details`` has no ``auto_advance`` key.
+
+The feedback line gets one more sentence, e.g. "The text was advanced for you (3 boxes);
+along the way the battle ended: you won, and you can move again." (endings: "you can move
+again", "now a question is waiting", "now <the menu> is open", "the text is still going",
+...). Money, bag, party and level changes cover the whole act, auto presses included.
 
 Feedback line
 =============
@@ -146,6 +196,8 @@ FACTS_RETRIES = 8          # frames to step when facts advise a re-read (lag fra
 MAX_SEEN_TEXTS = 16
 MAX_SEEN_CHARS = 200       # per text
 FEEDBACK_SEGMENTS = 6      # merged events kept in the feedback line before eliding the middle
+AUTO_CAP = 80              # auto-advance presses per act (see "Auto-advancing text")
+AUTO_MAX_SEEN_TEXTS = 96   # seen texts kept when auto-advance is on: paged text must not be lost
 
 # Stop events (ActResult.stop_event)
 MAP_CHANGED = "map_changed"
@@ -356,15 +408,29 @@ def _look(state_before, state_after, picture_before, picture_after) -> str:
 class TextLog:
     """Collects completed message boxes seen frame by frame (see the module docstring)."""
 
-    def __init__(self, initial: ModeState | None = None):
-        self.last: str | None = box_text(initial) if initial is not None else None
+    def __init__(self, initial: ModeState | None = None, *, limit: int = MAX_SEEN_TEXTS,
+                 menu_messages: bool = False):
+        self.limit = limit
+        self.menu_messages = menu_messages
+        """Also collect a readable message waiting for A/B on a menu screen (detail
+        ``party_menu``, ``bag``, ...), which ``box_text`` leaves out: with auto-advance on, the
+        model would otherwise never see it. It does not count in ``boxes``, so the stop
+        policy reads the model's presses exactly as with it off."""
+        self.last: str | None = self._text(initial) if initial is not None else None
         self.skip = {self.last} if self.last else set()
         self.done: list[str] = []
         self.boxes = 0            # new boxes started; a press compares before/after
         self.dropped = 0
 
-    def see(self, ms: ModeState) -> None:
+    def _text(self, ms: ModeState) -> str | None:
         t = box_text(ms)
+        if t is None and self.menu_messages and ms.idle and ms.waiting_for == ADVANCE_TEXT \
+                and ms.detail != "pokedex":
+            t = message_body(ms.text)
+        return t
+
+    def see(self, ms: ModeState) -> None:
+        t = self._text(ms)
         if t is None:
             return
         if self.last is not None and t.startswith(self.last):
@@ -373,7 +439,8 @@ class TextLog:
         if self.last is not None:
             self._commit(self.last)
         self.last = t
-        self.boxes += 1
+        if box_text(ms) is not None:
+            self.boxes += 1
 
     def _commit(self, t: str) -> None:
         if t in self.skip or t in self.done:
@@ -382,13 +449,13 @@ class TextLog:
 
     def finish(self, final: ModeState) -> tuple[str, ...]:
         """The seen texts, without the box still on screen at the end."""
-        end = box_text(final)
+        end = self._text(final)
         if self.last is not None and not (end is not None and end.startswith(self.last)):
             self._commit(self.last)
         out = [t for t in self.done if not (end is not None and end.startswith(t))]
-        if len(out) > MAX_SEEN_TEXTS:
-            self.dropped = len(out) - MAX_SEEN_TEXTS
-            out = out[-MAX_SEEN_TEXTS:]
+        if len(out) > self.limit:
+            self.dropped = len(out) - self.limit
+            out = out[-self.limit:]
         return tuple(out)
 
 
@@ -418,6 +485,23 @@ class PressRecord:
                                  # coarse picture changed) or "unclear" (only small picture changes)
     stop: str | None
     row: int
+    auto: bool = False           # pressed by auto-advance, not by the model
+
+
+def auto_stop(ms: ModeState, how: str, cleared: bool) -> str | None:
+    """Why auto-advance must not press A on this settled screen, or None when it is plain
+    text (see "Auto-advancing text" in the module docstring). ``how`` is how the screen
+    settled; ``cleared`` is False when the facts still advised a re-read."""
+    if how in ("quiet", "cap"):
+        return how
+    if not cleared:
+        return "unreadable"
+    k = kind(ms)
+    if k == FIELD:
+        return "free"
+    if k == TEXT and ms.idle and ms.waiting_for == ADVANCE_TEXT and ms.detail != "unknown":
+        return None if ms.text is not None else "unread"
+    return {QUESTION: "question", MENU_KIND: "menu"}.get(k, "screen")
 
 
 class Executor:
@@ -508,7 +592,11 @@ class Executor:
 
     # -- a whole act ---------------------------------------------------------------
 
-    def run(self, presses: Sequence[Press]) -> tuple[ActResult, dict[str, Any], list[PressRecord]]:
+    def run(self, presses: Sequence[Press], *, auto_advance_text: bool = False
+            ) -> tuple[ActResult, dict[str, Any], list[PressRecord]]:
+        """Run the model's presses, then (with ``auto_advance_text``) page through plain
+        text. Returns the result, its details and every press record, auto presses last
+        (marked ``auto``), so that the caller can see every settled reading."""
         buttons: list[tuple[Button, int]] = []
         for i, p in enumerate(presses):
             if p.count < 1:
@@ -523,7 +611,8 @@ class Executor:
         before, cleared = self.facts()
         unreadable = 0 if cleared else 1
         start_facts = before
-        log = TextLog(before.mode_state)
+        log = TextLog(before.mode_state, limit=AUTO_MAX_SEEN_TEXTS if auto_advance_text else MAX_SEEN_TEXTS,
+                      menu_messages=auto_advance_text)
         records: list[PressRecord] = []
         stop: str | None = None
         for index, (button, run) in enumerate(buttons):
@@ -545,21 +634,35 @@ class Executor:
             if event is not None and index < len(buttons) - 1:
                 stop = event
                 break
+        auto_records: list[PressRecord] = []
+        auto: dict[str, Any] | None = None
+        if auto_advance_text:
+            done_before = len(log.done)
+            before, auto, auto_records, cleared = self._auto_advance(before, cleared, log, settles)
+            unreadable += auto.pop("unresolved")
         seen = log.finish(before.mode_state)
+        if auto is not None:      # texts the auto presses paged past (the box open when they began, too)
+            auto["boxes"] = len(log.done) - done_before if auto_records else 0
         frames = self.bridge.frame_count() - start_frame
+        all_records = records + auto_records
         details = {
             "settles": [[s.how, s.frames] for s in settles],
             "cap_hits": [{"press": r.index, "button": r.button.value, "detail": r.settle.mode.detail,
                           "why": r.settle.mode.debug.get("why")} for r in records if r.settle.how == "cap"]
                         + ([{"press": None, "button": None, "detail": first.mode.detail,
-                             "why": first.mode.debug.get("why")}] if first.how == "cap" else []),
+                             "why": first.mode.debug.get("why")}] if first.how == "cap" else [])
+                        + [{"press": None, "button": r.button.value, "detail": r.settle.mode.detail,
+                            "why": r.settle.mode.debug.get("why"), "auto": r.index}
+                           for r in auto_records if r.settle.how == "cap"],
             "quiet": [r.index for r in records if r.settle.how == "quiet"],
             "rows": [r.row for r in records],
             "events": [r.stop for r in records],
             "facts_unresolved": unreadable,
             "seen_text_dropped": log.dropped,
         }
-        feedback = describe(records, buttons, presses, start_facts, before, first)
+        if auto is not None:
+            details["auto_advance"] = auto
+        feedback = describe(records, buttons, presses, start_facts, before, first, auto_records, auto)
         result = ActResult(
             executed=tuple(r.button for r in records),
             requested=len(buttons),
@@ -570,7 +673,44 @@ class Executor:
             seen_text=seen,
             details=details,
         )
-        return result, details, records
+        return result, details, all_records
+
+    def _auto_advance(self, before: Facts, cleared: bool, log: TextLog, settles: list[Settle]
+                      ) -> tuple[Facts, dict[str, Any], list[PressRecord], bool]:
+        """Press A while the settled screen is plain text (``auto_stop``), up to ``AUTO_CAP``
+        presses. Every press is sampled into ``log`` and settled like a model press; its
+        settle is appended to ``settles``. Returns the last facts, the ``auto_advance``
+        details, the records and whether the last facts were readable."""
+        records: list[PressRecord] = []
+        unresolved = 0
+        while True:
+            how = self.last_settle.how if self.last_settle is not None else "cap"
+            ended = auto_stop(before.mode_state, how, cleared)
+            if ended is not None:
+                break
+            if len(records) >= AUTO_CAP:
+                ended = "limit"
+                break
+            printed_before = log.boxes
+            self.press(Button.A, log)
+            st = self.settle(log)
+            settles.append(st)
+            after, cleared = self.facts()
+            unresolved += 0 if cleared else 1
+            printed = log.boxes > printed_before
+            event, row = decide(View.of(before), View.of(after), Button.A, printed=printed, changed=False)
+            records.append(PressRecord(len(records), Button.A, -1, before, after, st, printed, False, "changed",
+                                       event, row, auto=True))
+            before = after
+        auto = {
+            "presses": len(records),
+            "boxes": 0,           # filled in by run() once the seen texts are final
+            "ended": ended,
+            "detail": before.mode_state.detail,
+            "on": [r.before.mode_state.detail for r in records],
+            "unresolved": unresolved,
+        }
+        return before, auto, records, cleared
 
 
 # --- Feedback -----------------------------------------------------------------------------
@@ -855,11 +995,58 @@ def _phrase(s: _Seg, requested: dict[int, Press]) -> str:
     return s.phrase
 
 
+_AUTO_ENDINGS = {
+    "free": "you can move again",
+    "question": "now a question is waiting",
+    "screen": "then the screen changed",
+    "quiet": "now a screen the harness cannot read is open",
+    "cap": "the game is still busy",
+    "limit": "the text is still going",
+    "unread": "now a message the harness cannot read is waiting",
+    "unreadable": "then the screen changed",
+}
+
+
+def _auto_sentence(auto_records: list[PressRecord], auto: dict[str, Any]) -> str:
+    """One sentence for the presses auto-advance made, or '' when it made none."""
+    n = len(auto_records)
+    if not n:
+        return ""
+    text = f"The text was advanced for you ({n} {'box' if n == 1 else 'boxes'})"
+    events = []
+    for r in auto_records:        # battles starting or ending and places entered, in order
+        b, a = r.before, r.after
+        if a.mode == BATTLE and b.mode != BATTLE:
+            who = _battle_names(a)
+            events.append(f"a battle started ({who})" if who else "a battle started")
+        if b.mode == BATTLE and a.mode != BATTLE:
+            events.append(_OUTCOME_WORDS.get(a.snapshot.last_battle_outcome, "the battle ended"))
+        if (b.snapshot.map_group, b.snapshot.map_num) != (a.snapshot.map_group, a.snapshot.map_num):
+            events.append(f"entered {a.location}")
+    if events:
+        text += "; along the way " + "; ".join(events)
+    ended = auto["ended"]
+    if ended == "menu":
+        ending = f"now {_PLACE_WORDS.get(auto['detail'], 'a menu')} is open"
+    else:
+        ending = _AUTO_ENDINGS.get(ended, "then it stopped")
+    return f"{text}, and {ending}."
+
+
 def describe(records: list[PressRecord], buttons: list[tuple[Button, int]], presses: Sequence[Press],
-             start: Facts, end: Facts, first_settle: Settle) -> str:
+             start: Facts, end: Facts, first_settle: Settle,
+             auto_records: list[PressRecord] | None = None, auto: dict[str, Any] | None = None) -> str:
     """The feedback line (see the module docstring)."""
+    auto_records = auto_records or []
+    auto_line = _auto_sentence(auto_records, auto) if auto is not None else ""
     if not records:
         line = "No buttons were pressed."
+        if not auto_records:
+            return line
+        line += " " + auto_line
+        extras = _changes(auto_records, start, end)
+        if extras:
+            line += " " + " ".join(extras)
         return line
     segs = _merge([_event(r) for r in records])
     requested = {i: Press(Button(p.button), p.count) for i, p in enumerate(presses)}
@@ -880,7 +1067,9 @@ def describe(records: list[PressRecord], buttons: list[tuple[Button, int]], pres
             line = body[0].upper() + body[1:] + "."
         else:
             line = f"Pressed {_press_list(executed)}: {body}."
-    extras = _changes(records, start, end)
+    if auto_line:
+        line += " " + auto_line
+    extras = _changes(records + auto_records, start, end)
     if extras:
         line += " " + " ".join(extras)
     caps = [r for r in records if r.settle.how == "cap"]

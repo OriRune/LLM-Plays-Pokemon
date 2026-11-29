@@ -28,7 +28,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from harness.core.interfaces import Button, Press, Scenario
-from harness.gen3.actions import _Signature
+from harness.gen3.actions import _Signature, auto_stop
 from harness.gen3.adapter import Gen3Adapter
 from harness.gen3.mode import read_mode
 
@@ -40,6 +40,10 @@ HUNT_STATES = ("s1_bedroom", "s2_pallet_outdoors", "s3_lab_starter_chosen", "s4_
 
 _WALK = re.compile(r"^Moved (\d+) (?:of \d+ )?steps? (up|down|left|right)(?:, then blocked at \(\d+,\d+\))?\.$")
 DIRS = (Button.UP, Button.DOWN, Button.LEFT, Button.RIGHT)
+# Screens auto-advance may press A on: plain text in the field, in battle and on menu screens
+# (a party or bag message), the level-up box and a new Pokédex entry's page.
+AUTO_PLAIN = frozenset({"dialog", "battle_message", "battle_level_up", "pokedex", "party_menu",
+                        "battle_party_menu", "bag", "battle_bag", "summary"})
 
 
 @dataclass
@@ -53,6 +57,8 @@ class HuntReport:
     quiet_checked: list = field(default_factory=list)  # (key, takes_effect, stable)
     stops: Counter = field(default_factory=Counter)
     rows: Counter = field(default_factory=Counter)
+    auto: Counter = field(default_factory=Counter)    # auto-advance: how each act's paging ended
+    auto_presses: int = 0
     seconds: float = 0.0
 
 
@@ -111,7 +117,8 @@ def _quiet_check(adapter: Gen3Adapter, button: Button) -> tuple[bool, bool]:
 
 
 def hunt(adapter: Gen3Adapter, states=HUNT_STATES, seed: int = 0, episodes_per_state: int = 1,
-         acts: int = 20, validate_quiet: bool = False, failures_cap: int = 50) -> HuntReport:
+         acts: int = 20, validate_quiet: bool = False, failures_cap: int = 50,
+         auto_advance_text: bool = False) -> HuntReport:
     import time
     t0 = time.time()
     rep = HuntReport()
@@ -129,7 +136,7 @@ def hunt(adapter: Gen3Adapter, states=HUNT_STATES, seed: int = 0, episodes_per_s
                 where = f"{state} seed={seed} ep={episode} act={i} presses={history[-1]!r}"
                 before_frames = b.frame_count()
                 try:
-                    r = adapter.act(presses)
+                    r = adapter.act(presses, auto_advance_text=auto_advance_text)
                 except Exception as error:  # noqa: BLE001 - the hunt reports, not raises
                     rep.failures.append(f"{where}: exception {error!r}")
                     break
@@ -154,6 +161,16 @@ def hunt(adapter: Gen3Adapter, states=HUNT_STATES, seed: int = 0, episodes_per_s
                     rep.failures.append(f"{where}: not settled at the end ({m.detail}, {how})")
                 if how == "cap":
                     rep.caps.append((state, seed, episode, i, history[:], d["cap_hits"]))
+                if auto_advance_text:
+                    aa = d["auto_advance"]
+                    rep.auto[aa["ended"]] += 1
+                    rep.auto_presses += aa["presses"]
+                    if any(on not in AUTO_PLAIN for on in aa["on"]):
+                        rep.failures.append(f"{where}: auto-advance pressed A on {aa['on']}")
+                    if aa["ended"] != "limit" and auto_stop(m, how, not after["retry_unresolved"]) is None:
+                        rep.failures.append(f"{where}: auto-advance ended ({aa['ended']}) on plain text {m.detail}")
+                    if (aa["ended"] == "free") != (m.mode == "overworld"):
+                        rep.failures.append(f"{where}: auto-advance ended {aa['ended']} in mode {m.mode}")
                 if how == "quiet":
                     rep.quiet[after["mode_detail"]] += 1
                     key = (after["mode_detail"], adapter.executor._sig.structure())
