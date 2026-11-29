@@ -11,7 +11,9 @@ four directions on a restored copy of the state and compares the outcome with
 - ``move``: the player ends one tile on (or crosses the map edge into a connected map);
 - ``jump``: two tiles on (a ledge);
 - ``warp``: a different map, other than by walking over the edge;
-- ``blocked``: still on the same tile (a sign that opens when walked into counts here).
+- ``read``: still on the same tile, with the text of a sign walked into open (the game's
+  ``sMsgBoxIsCancelable`` flag, which only walking into a sign sets);
+- ``blocked``: still on the same tile.
 
 A wild battle that starts before the player leaves the tile (standing in grass) says nothing
 about the map; such steps are listed under ``interrupted`` and not compared.
@@ -114,6 +116,9 @@ def outcome(game, start_map, start, direction, size):
             return f"other {pos}", attempt, settle
         if settle.mode.mode == "battle":
             return "battle before the step", attempt, settle
+        if settle.mode.mode != "overworld" and settle.mode.detail == "dialog" and \
+                game.b.read8(game.p.symbol("sMsgBoxIsCancelable")) == 1:
+            return "read", attempt, settle     # walked into a sign: its text opened, the player stayed
         if attempt == 1 and game.free(settle.mode):
             continue   # maybe only turned; try once more facing that way
         return "blocked", attempt, settle

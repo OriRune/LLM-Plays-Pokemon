@@ -17,4 +17,5 @@ Map of the screen (x across, y down). You are @ at x=7, y=8, facing down.
 P person (blocks the way)
 O object (blocks the way)
 X exit mat: stand on it and press DOWN
-On screen: professor (6,3), item ball (8,4), worker (2,9), scientist (11,10), scientist (3,11)
+On screen: professor (6,3), item ball (8,4), worker (2,9), scientist (11,10), scientist (3,11), exit mat (6,12)
+Next to you: up (7,7) open, down (7,9) open, left (6,8) open, right (8,8) blocked

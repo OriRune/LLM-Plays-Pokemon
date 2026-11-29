@@ -17,4 +17,5 @@ Map of the screen (x across, y down). You are @ at x=4, y=3, facing left.
 C counter: talk across it
 P person (blocks the way)
 X exit mat: stand on it and press DOWN
-On screen: youngster (6,2), clerk (2,3), woman (9,6)
+On screen: youngster (6,2), clerk (2,3), woman (9,6), exit mat (4,7)
+Next to you: up (4,2) open, down (4,4) open, left (3,3) counter, right (5,3) open

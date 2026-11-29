@@ -15,6 +15,7 @@ Map of the screen (x across, y down). You are @ at x=9, y=10, facing down.
 . open ground
 # blocked
 D door: walk up into it
-S sign: face it and press A to read
+S sign: cannot be walked onto; walking into it from below or above reads it, and so does A while facing it
 P person (blocks the way)
-On screen: woman (5,15)
+On screen: woman (5,15), door (6,7), door (15,7), door (16,13), sign (4,7), sign (13,7), sign (9,11), sign (5,14)
+Next to you: up (9,9) open, down (9,11) sign (walking into it reads it), left (8,10) open, right (10,10) open

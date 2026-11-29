@@ -280,23 +280,42 @@ Route 1, Route 2 or Route 22; send one of these names' / "You are already in Vir
 "Walked 64 of 80 steps toward ...; one walk goes at most 64 steps, so send the same go_to again to
 go on."
 
-Blocked note
-============
+Notes on the map (``ActResult.blocked_note``)
+=============================================
 
-When a direction press is blocked, or a walk ends ``blocked``, ``ActResult.blocked_note`` is one
-sentence on what stands on the tile the player tried to enter, for the *last* blocked move of
-the act (None when the kind cannot be told). It is read right after the press, from
-``tilemap.blocked_note`` (the text map's own classification, in its legend's words), whatever the
-help switches say; the core decides whether the model sees it (``action_feedback`` and
-``tile_grid``). Sentences: "A ledge is in the way at (34,12): it can only be jumped down from
-above." / "A person (boy) is in the way at (x,y)." / "An object (...) is in the way at (x,y)." /
-"A sign is in the way at (x,y): face it and press A to read it." / "A counter is in the way at
-(x,y): talk across it." / "A door is in the way at (x,y): walk up into it." / "Water is in the
-way at (x,y): it cannot be walked on." / "A wall is in the way between (x,y) and (x,y)." / "The
-edge of this place is at (x,y): no other place connects there." / "The tile at (x,y) is on
-another level: you cannot step onto it from here." / "The tile at (x,y) is blocked: it cannot be
-walked on." Standing on an exit mat or stairs with another way to use them adds " You are on an
-exit mat: press DOWN to use it.".
+``ActResult.blocked_note`` carries the sentences of an act that come from the text map's own
+classification (``tilemap.py``, in its legend's words). They are read right after the press they
+are about, whatever the help switches say; the core shows them only with ``action_feedback`` and
+``tile_grid`` on (and logs them in ``extra["blocked_note"]`` always). At most one of the first
+three, then the fourth:
+
+- A blocked move: when a direction press is blocked, or a walk ends ``blocked``, one sentence on
+  what stands on the tile the player tried to enter, for the *last* blocked move of the act (None
+  when the kind cannot be told; ``tilemap.blocked_note``): "A ledge is in the way at (34,12): it
+  can only be jumped down from above." / "A person (boy) is in the way at (x,y)." / "An object
+  (small tree) is in the way at (x,y): face it and press A to check it." / "A sign is in the way
+  at (x,y): signs cannot be walked onto. Press A while facing it to read it." (or "It can be read
+  from below.", "It cannot be read.") / "A counter is in the way at (x,y): talk across it." / "A
+  door is in the way at (x,y): walk up into it." / "Water is in the way at (x,y): it cannot be
+  walked on." / "A wall is in the way between (x,y) and (x,y)." / "The edge of this place is at
+  (x,y): no other place connects there." / "The tile at (x,y) is on another level: you cannot step
+  onto it from here." / "The tile at (x,y) is blocked (# on the map): it cannot be walked on."
+  with, when A starts something there (a bg event that is not a hidden item, or a metatile script:
+  a bookshelf, a PC, a machine), " Something there can be looked at: press A while facing it." (or
+  "... with A from below."). Standing on an exit mat or stairs with another way to use them adds
+  " You are on an exit mat: press DOWN to use it.".
+- An A that did nothing: A in the field that left the player on the same tile, facing the same
+  way, with nothing opened (``tilemap.facing_note``): "Nothing to interact with: the tile in front
+  of you, (34,12), is a ledge." (open ground, tall grass, a blocked tile (#), water, a door, an
+  exit mat, a counter with nobody across it, a sign that cannot be read from this side, a person
+  or object by its word). An A at the tile a block was just explained for keeps that explanation.
+- The way back: when the act's last map change left the player where it put them (any later
+  presses moved nothing) and the player is free, ``tilemap.way_back`` looks at the tile under the
+  player and the four around for a warp whose destination is the map just left: "You are right
+  outside the door of Viridian City - Mart: UP goes back in." / "You are on the exit mat back to
+  Viridian City: DOWN goes back there." / "The way back to X is next to you: LEFT goes back
+  there." Added after any other note. Met: about 60 turns of one real run walked straight back
+  into the building just left (the Mart about 12 times).
 
 Feedback line
 =============
@@ -308,6 +327,33 @@ appeared or was answered, a menu opened or closed, the cursor moved, the bag's p
 nothing changed); runs of the same event are merged; then the changes
 over the whole act in money, bag, party, levels and HP are added. When the harness cannot
 tell what changed it says that the screen changed, or nothing at all beyond the presses.
+
+What a direction press did on the way (``_events``, WP2.13). A direction press can move the
+player *and* end in something else; the step is counted whenever the position changed in that
+press (before WP2.13 it was dropped: "Moved 3 of 4 steps left, then a battle started" for four
+tiles; 114 such turns in the Nov 28 to 29 logs):
+
+- a step, then a battle, a dialog, a scene: "Moved 4 steps left, then a battle started (...)";
+- a turn alone, then a battle: the game checks for a wild encounter at the end of a turn too
+  (``checkStandardWildEncounter`` is set at ``T_TILE_CENTER``, which a turn reaches:
+  ``UpdatePlayerAvatarTransitionState``), so "Pressed LEFT: turned left, then a battle started";
+- a sign walked into (``TrySetUpWalkIntoSignpostScript``: facing north or south only, Pokémon
+  Center and Mart signs facing north only, never with LEFT or RIGHT held; also at the end of a
+  step or turn that leaves the player facing it): told by the game's own flag
+  ``sMsgBoxIsCancelable``, which only ``SetWalkingIntoSignVars`` sets and every new script clears.
+  "Pressed UP: walked into the sign at (24,26) and read it, without moving." / "Moved 2 steps down,
+  then read the sign at (9,11) by walking into it.";
+- the walk away from a sign's text (the game closes it when a direction other than the facing one
+  is pressed, ``FieldInput_HandleCancelSignpost``, and the player moves): "Pressed LEFT: the dialog
+  closed and you can move, then moved 1 of 2 steps left.";
+- a step over the map's edge (the tile ahead was outside the map's size, read at the start of the
+  act) is a step: "Moved 1 of 4 steps down, crossing into Route 1."; a door, stairs or exit mat
+  is entered by its press, which is counted as used: "Moved 2 steps up, then entered X." for UP x3.
+- A press that enters a map left in this act or the two before adds ", the place you just left"
+  ("Pressed DOWN: entered Viridian City, the place you just left."). The executor keeps the act
+  each map was last left in (``Executor._left``); loading a state forgets it
+  (``forget_text_boxes``), so a replay from a checkpoint says the same, and so does an act that
+  starts anywhere but where the last one ended (a state loaded behind the executor's back).
 """
 from __future__ import annotations
 
@@ -322,7 +368,7 @@ from harness.gen3 import mode as gmode
 from harness.gen3 import pathfind
 from harness.gen3.explore import _shortener
 from harness.gen3.places import PlaceGuide, is_edge
-from harness.gen3.tilemap import blocked_note
+from harness.gen3.tilemap import blocked_note, facing_note, way_back
 from harness.gen3.facts import Facts, fingerprint, read_facts
 from harness.gen3.mode import ADVANCE_TEXT, BATTLE, OVERWORLD, ModeState, read_mode
 
@@ -648,6 +694,9 @@ class PressRecord:
     row: int
     auto: bool = False           # pressed by auto-advance, not by the model
     walk: int | None = None      # pressed by the walk with this number in the act (see "Walking")
+    off_edge: bool = False       # a direction press whose step led over the map's edge (read before it)
+    sign: tuple[int, int] | None = None   # the sign this direction press read by walking into it
+    back: bool = False           # this press entered a map the player left in this act or the two before
 
 
 @dataclass
@@ -756,10 +805,15 @@ class Executor:
         self._box_on_screen: str | None = None   # the box an act ended on (reported), until the next press
         self._talk_mode: str | None = None       # the coarse mode of the conversation going on; None once free
         self._reported: set[str] | None = None   # boxes reported in the act running now
+        self._acts = 0                            # acts run, for "the place you just left"
+        self._left: dict[tuple[int, int], int] = {}   # map (group, number) -> the act that left it last
+        self._end: tuple[int, int, int, int] | None = None   # (group, number, x, y) where the last act ended
 
     def forget_text_boxes(self) -> None:
-        """A state was loaded: no box has been reported and no conversation is going on."""
+        """A state was loaded: no box has been reported and no conversation is going on; no place
+        was just left (see "Feedback line")."""
         self._box_on_screen = self._talk_mode = None
+        self._left, self._end = {}, None
 
     # -- reading -------------------------------------------------------------------
 
@@ -891,9 +945,16 @@ class Executor:
             raise ValueError(f"{len(buttons)} presses requested; at most {MAX_PRESSES_PER_TURN} per turn")
 
         start_frame = self.bridge.frame_count()
+        self._acts += 1
         first = self.settle()
         settles = [first]
         before, cleared = self.facts()
+        s = before.snapshot
+        if self._end is not None and self._end != (s.map_group, s.map_num, s.x, s.y):
+            self._left = {}         # the game was moved under us (a state loaded without forget_text_boxes)
+        # The map's size, to tell a step over its edge from a door or stairs (a map change ends the
+        # sequence, so the map the act starts on is the map of every press that may change it).
+        size = pathfind.map_dimensions(self.bridge, self.profile) if before.mode_state.mode == OVERWORLD else None
         unreadable = 0 if cleared else 1
         start_facts = before
         watching = self.on_text_box is not None
@@ -907,7 +968,8 @@ class Executor:
         walks: list[WalkRun] = []
         stop: str | None = None
         skipped: list[int] = []     # repeats of a blocked move that were dropped to reach an A, B, START or SELECT
-        note: str | None = None     # ActResult.blocked_note: what stopped the last blocked move
+        note: str | None = None     # ActResult.blocked_note: what stopped the last blocked move (see "Notes on the map")
+        note_tile: tuple[int, int] | None = None   # the tile that note is about
         index = -1
         while index + 1 < len(buttons):
             index += 1
@@ -944,6 +1006,11 @@ class Executor:
             structure_before = self._sig.structure()
             state_before = self._sig.read(before.mode_state)
             picture_before = self.bridge.frame()
+            off_edge = False
+            if button in DIRECTIONS and size is not None:
+                dx, dy = DIRECTIONS[button]
+                tx, ty = before.snapshot.x + dx, before.snapshot.y + dy
+                off_edge = not (0 <= tx < size[0] and 0 <= ty < size[1])
             self._before_press(before.mode_state, button, auto=False)
             self.press(button, log)
             st = self.settle(log)
@@ -954,11 +1021,19 @@ class Executor:
             changed = self._sig.structure() != structure_before
             look = _look(state_before, self._sig.read(after.mode_state), picture_before, self.bridge.frame())
             event, row = decide(View.of(before), View.of(after), button, printed=printed, changed=changed)
-            records.append(PressRecord(index, button, run, before, after, st, printed, changed, look, event, row))
+            records.append(PressRecord(index, button, run, before, after, st, printed, changed, look, event, row,
+                                       off_edge=off_edge))
+            self._mark(records[-1])
             timeline.append(records[-1])
             ran.append(button)
             if event == BLOCKED:
                 note = self._blocked_note(button, after)
+                note_tile = _facing_tile(after)
+            elif button == Button.A and _did_nothing_in_field(records[-1]) and \
+                    (note is None or note_tile != _facing_tile(after)):
+                # An A at the tile a block was just explained for keeps that explanation.
+                note = facing_note(self.bridge, self.profile, after.mode_state) or note
+                note_tile = _facing_tile(after)
             before = after
             if event is not None and index < len(buttons) - 1:
                 if event == BLOCKED:
@@ -1006,6 +1081,11 @@ class Executor:
         }
         if auto is not None:
             details["auto_advance"] = auto
+        e = before.snapshot
+        self._end = (e.map_group, e.map_num, e.x, e.y)
+        back = self._way_back(records + auto_records, before)
+        if back:
+            note = f"{note} {back}" if note else back
         feedback = describe(records, buttons, presses, start_facts, before, first, auto_records, auto,
                             timeline=timeline)
         result = ActResult(
@@ -1060,6 +1140,40 @@ class Executor:
         }
         return before, auto, records, cleared
 
+    # -- what a press did, beyond the stop policy (see "Feedback line") -----------------
+
+    def _mark(self, r: PressRecord) -> None:
+        """Note on a model or walk press what the feedback needs beyond its facts: whether it
+        entered a map left in this act or the two before (``back``), and the sign it read by
+        walking into it (``sign``: a direction press that opened a dialog with the game's
+        walked-into-a-sign flag ``sMsgBoxIsCancelable`` set, which only ``SetWalkingIntoSignVars``
+        sets and every new script clears). Reads one byte; never steps."""
+        sb, sa = r.before.snapshot, r.after.snapshot
+        here, there = (sb.map_group, sb.map_num), (sa.map_group, sa.map_num)
+        if here != there:
+            left = self._left.get(there)
+            r.back = left is not None and self._acts - left <= 2
+            self._left[here] = self._acts
+            return
+        if r.button in DIRECTIONS and r.before.mode_state.mode == OVERWORLD and \
+                r.after.mode_state.mode != OVERWORLD and r.after.mode_state.detail == "dialog" and \
+                self.bridge.read8(self.profile.symbol("sMsgBoxIsCancelable")) == 1:
+            r.sign = _facing_tile(r.after)
+
+    def _way_back(self, records: list[PressRecord], end: Facts) -> str | None:
+        """When the act ended just after a map change, with the player where it left them: the
+        press that goes straight back (``tilemap.way_back``), or None."""
+        last = next((r for r in reversed(records)
+                     if (r.before.snapshot.map_group, r.before.snapshot.map_num)
+                     != (r.after.snapshot.map_group, r.after.snapshot.map_num)), None)
+        if last is None or end.mode_state.mode != OVERWORLD:
+            return None
+        a, e = last.after.snapshot, end.snapshot
+        if (a.map_group, a.map_num, a.x, a.y) != (e.map_group, e.map_num, e.x, e.y):
+            return None
+        b = last.before.snapshot
+        return way_back(self.bridge, self.profile, (b.map_group, b.map_num), last.before.location, end.mode_state)
+
     # -- walking (the pathfinder) ----------------------------------------------------
 
     def _blocked_note(self, button: Button, facts: Facts) -> str | None:
@@ -1084,6 +1198,7 @@ class Executor:
         event, row = decide(View.of(before), View.of(after), button, printed=printed, changed=False)
         record = PressRecord(index, button, walk.run, before, after, st, printed, False, "changed",
                              event, row, walk=walk.number)
+        self._mark(record)
         records.append(record)
         walk.records.append(record)
         s = after.snapshot
@@ -1360,6 +1475,23 @@ class _Seg:
     runs: set[int] = field(default_factory=set)
     blocked_at: tuple[int, int] | None = None
     turned: bool = False
+    into: str | None = None      # a move whose last step crossed the map's edge into this place
+    entered: bool = False        # a move followed by a press of the same button that entered a place
+
+
+def _facing_tile(facts: Facts) -> tuple[int, int] | None:
+    """The tile the player faces."""
+    s = facts.snapshot
+    d = {"up": (0, -1), "down": (0, 1), "left": (-1, 0), "right": (1, 0)}.get(s.facing)
+    return None if d is None else (s.x + d[0], s.y + d[1])
+
+
+def _did_nothing_in_field(r: PressRecord) -> bool:
+    """The press left the player free on the same tile, facing the same way, and nothing opened."""
+    b, a = r.before, r.after
+    sb, sa = b.snapshot, a.snapshot
+    return (kind(b.mode_state) == FIELD and kind(a.mode_state) == FIELD and r.stop is None
+            and (sb.map_group, sb.map_num, sb.x, sb.y, sb.facing) == (sa.map_group, sa.map_num, sa.x, sa.y, sa.facing))
 
 
 def _press_list(buttons: Sequence[Button]) -> str:
@@ -1394,7 +1526,10 @@ def _event(r: PressRecord) -> _Seg:
     mb, ma = b.mode_state, a.mode_state
     sb, sa = b.snapshot, a.snapshot
     if (sb.map_group, sb.map_num) != (sa.map_group, sa.map_num):
-        return _Seg("map", f"entered {a.location}", button=btn)
+        where = a.location + (", the place you just left" if r.back else "")
+        return _Seg("map", f"entered {where}", button=btn, runs={r.run})
+    if r.sign is not None:
+        return _Seg("sign", f"walked into the sign at ({r.sign[0]},{r.sign[1]}) and read it", button=btn)
     if mb.mode != ma.mode:
         if ma.mode == BATTLE:
             who = _battle_names(a)
@@ -1474,6 +1609,40 @@ def _event(r: PressRecord) -> _Seg:
     return _looked(r)
 
 
+def _events(r: PressRecord) -> list[_Seg]:
+    """What one press did, as unmerged segments: ``_event``, with the step a direction press
+    made on the way (before a battle, a dialog, a sign, a scene; after a sign's text closed
+    because the player walked away from it, which the game allows) or the turn it made before a
+    battle or a dialog. A step over the map's edge is a move into the new place."""
+    seg = _event(r)
+    if r.button not in DIRECTIONS or seg.kind in ("move", "blocked", "other", "nothing"):
+        return [seg]
+    d = _DIR_WORD[r.button]
+    if seg.kind == "map":
+        if r.off_edge:
+            return [_Seg("move", button=r.button, tiles=1, runs={r.run}, into=seg.phrase.removeprefix("entered "))]
+        return [seg]
+    sb, sa = r.before.snapshot, r.after.snapshot
+    dx, dy = DIRECTIONS[r.button]
+    moved = (sa.x - sb.x, sa.y - sb.y)
+    if moved == (dx, dy):
+        lead = _Seg("move", button=r.button, tiles=1, runs={r.run})
+    elif moved == (2 * dx, 2 * dy):
+        lead = _Seg("move", button=r.button, tiles=2, ledge=True, runs={r.run})
+    elif moved == (0, 0) and sb.facing != sa.facing and seg.kind in ("battle_start", "open"):
+        lead = _Seg("turn", f"turned {d}", button=r.button)    # also after walking away from a sign's text
+    else:
+        if seg.kind == "sign":
+            seg.phrase += ", without moving"
+        return [seg]
+    if seg.kind == "close":
+        return [seg, lead]
+    if seg.kind == "sign":
+        x, y = r.sign
+        seg.phrase = f"read the sign at ({x},{y}) by walking into it"
+    return [lead, seg]
+
+
 def _menu_move(r: PressRecord) -> _Seg:
     mb, ma = r.before.mode_state, r.after.mode_state
     lb, la = cursor_label(mb.text), cursor_label(ma.text)
@@ -1542,12 +1711,15 @@ def _merge(segs: list[_Seg]) -> list[_Seg]:
     for s in segs:
         p = out[-1] if out else None
         if p is not None:
-            if s.kind == p.kind == "move" and s.button == p.button:
+            if s.kind == p.kind == "move" and s.button == p.button and p.into is None:
                 p.tiles += s.tiles
                 p.count += 1
                 p.ledge = p.ledge or s.ledge
                 p.runs |= s.runs
+                p.into = s.into
                 continue
+            if s.kind == "map" and p.kind == "move" and s.button == p.button and p.blocked_at is None:
+                p.entered = True       # that press is spent too: it went through a door, stairs or a mat
             if s.kind == "blocked" and p.kind == "move" and s.button == p.button and p.blocked_at is None:
                 p.blocked_at = s.blocked_at
                 p.runs |= s.runs
@@ -1570,13 +1742,15 @@ def _merge(segs: list[_Seg]) -> list[_Seg]:
 def _phrase(s: _Seg, requested: dict[int, Press]) -> str:
     if s.kind == "move":
         d = _DIR_WORD[s.button]
-        wanted = sum(requested[i].count for i in s.runs if requested[i].button == s.button)
+        wanted = sum(requested[i].count for i in s.runs if i in requested and requested[i].button == s.button)
         steps = s.count
+        used = steps + (1 if s.entered else 0)
         noun = "step" if steps == 1 else "steps"
-        text = f"moved {steps} {noun} {d}" if steps >= wanted or s.blocked_at is None and steps == wanted \
-            else f"moved {steps} of {wanted} steps {d}"
+        text = f"moved {steps} {noun} {d}" if used >= wanted else f"moved {steps} of {wanted} steps {d}"
         if s.ledge:
             text += " (jumped down a ledge)"
+        if s.into is not None:
+            text += f", crossing into {s.into}"
         if s.blocked_at is not None:
             text += f", then blocked at ({s.blocked_at[0]},{s.blocked_at[1]})"
         return text
@@ -1760,7 +1934,8 @@ def describe(records: list[PressRecord], buttons: list[tuple[Button | WalkTo | G
         if extras:
             line += " " + " ".join(extras)
         return line
-    segs = _merge([_Seg("walk", _walk_phrase(t)) if isinstance(t, WalkRun) else _event(t) for t in timeline])
+    segs = _merge([s for t in timeline
+                   for s in ([_Seg("walk", _walk_phrase(t))] if isinstance(t, WalkRun) else _events(t))])
     requested = {i: Press(Button(p.button), p.count) for i, p in enumerate(presses) if not isinstance(p, WALKS)}
     executed = [t.button for t in timeline if isinstance(t, PressRecord)]
     if all(s.kind == "nothing" for s in segs):

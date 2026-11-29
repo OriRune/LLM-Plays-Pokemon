@@ -307,7 +307,8 @@ def test_sign_walked_into_stops_with_mode_changed(adapter):
     play = Play(begin(adapter, "s2_pallet_outdoors"))
     r, o = play("RIGHT3 DOWN2 LEFT")
     assert r.stop_event == MODE_CHANGED and r.executed == (RIGHT,) * 3 + (DOWN,) * 2
-    assert r.feedback == "Moved 3 steps right, then 1 of 2 steps down, then a dialog opened."
+    # the second DOWN steps to (9,10), facing the sign at (9,11), which opens: the step counts (WP2.13)
+    assert r.feedback == "Moved 3 steps right, then 2 steps down, then read the sign at (9,11) by walking into it."
     assert o.dialog_text == "PALLET TOWN\nShades of your journey await!"
     r, o = play("A A")                     # the next A would read the sign again
     assert r.stop_event == MODE_CHANGED and r.executed == (A,)
@@ -340,7 +341,9 @@ def test_wild_battle_interrupts_a_walk_then_fight_and_flee(adapter):
     play = Play(begin(adapter, "fx_route1_overworld"))
     r, o = play("UP2 DOWN2 UP2 DOWN2 UP2 DOWN2")
     assert r.stop_event == MODE_CHANGED and len(r.executed) == 5 and o.mode == "battle"
-    assert r.feedback == "Moved 2 steps up, then 2 steps down, then a battle started (wild Rattata Lv 2)."
+    # the fifth press only turned the player in the grass, and the turn started the encounter (WP2.13)
+    assert r.feedback == ("Moved 2 steps up, then 2 steps down, then turned up, then a battle started "
+                          "(wild Rattata Lv 2).")
     r, o = play("A A")                     # "Wild RATTATA appeared!" -> action menu: stop before choosing
     assert r.stop_event == DIALOG_CHANGED and r.executed == (A,) and r.seen_text == ("Go! CHARMANDER!",)
     assert o.facts["mode_detail"] == "battle_action_menu"
@@ -610,7 +613,7 @@ def test_auto_sign_walked_into(adapter):
     assert r.stop_event == MODE_CHANGED and r.executed == (RIGHT,) * 3 + (DOWN,) * 2   # the model's presses
     assert aa == {"presses": 1, "boxes": 1, "ended": "free", "detail": "free", "on": ["dialog"]}
     assert r.seen_text == ("PALLET TOWN\nShades of your journey await!",)   # never shown otherwise
-    assert r.feedback == ("Moved 3 steps right, then 1 of 2 steps down, then a dialog opened. "
+    assert r.feedback == ("Moved 3 steps right, then 2 steps down, then read the sign at (9,11) by walking into it. "
                           "The text was advanced for you (1 box), and you can move again.")
     assert o.mode == "overworld" and (o.facts["x"], o.facts["y"]) == (9, 10)
 
@@ -719,7 +722,8 @@ def test_auto_rival_battle_intro_to_the_first_action_menu(adapter):
     for text in ("BLUE: Wait, RED!\nLet's check out our POKéMON!", "RIVAL BLUE\nwould like to battle!",
                  "RIVAL BLUE sent\nout SQUIRTLE!", "Go! CHARMANDER!", "Try battling and see for yourself."):
         assert text in r.seen_text
-    assert r.feedback == ("Moved 2 steps down, then 3 steps left, then a dialog opened. The text was advanced for "
+    assert r.feedback == ("Moved 2 steps down, then 3 steps left, then 1 of 3 steps down, then a dialog opened. "
+                          "The text was advanced for "
                           "you (12 boxes); along the way a battle started (trainer's Squirtle Lv 5), and now the "
                           "battle menu is open.")
 

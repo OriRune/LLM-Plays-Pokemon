@@ -14,6 +14,8 @@ Map of the screen (x across, y down). You are @ at x=6, y=6, facing up.
 @ you
 . open ground
 # blocked
-S sign: face it and press A to read
+S sign: cannot be walked onto; walking into it from below or above reads it, and so does A while facing it
 X stairs: stand on this tile and press LEFT
 Wall between: (2,4) and (2,5)
+On screen: stairs (10,2), sign (11,1)
+Next to you: up (6,5) blocked, down (6,7) open, left (5,6) open, right (7,6) open

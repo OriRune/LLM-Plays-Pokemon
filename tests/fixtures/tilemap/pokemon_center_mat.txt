@@ -17,3 +17,4 @@ Map of the screen (x across, y down). You are @ at x=7, y=8, facing up, on an ex
 C counter: talk across it
 P person (blocks the way)
 On screen: youngster (2,3), gentleman (12,5), boy (4,7)
+Next to you: up (7,7) open, down (7,9) way out (from the exit mat you stand on), left (6,8) open, right (8,8) open

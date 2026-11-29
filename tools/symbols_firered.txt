@@ -88,6 +88,7 @@ sGlobalScriptContextStatus      # 0 running, 1 waiting, 2 shutdown (ScriptContex
 sGlobalScriptContext
 sImmediateScriptContext
 sMessageBoxType                 # field message box: hidden / shown
+sMsgBoxIsCancelable             # TRUE after walking into a sign (SetWalkingIntoSignVars); cleared by ScriptContext_SetupScript
 gPlayerAvatar
 gObjectEvents
 gMapHeader

@@ -14,7 +14,8 @@ Map of the screen (x across, y down). You are @ at x=10, y=5, facing up.
 @ you
 . open ground
 # blocked
-S sign: face it and press A to read
+S sign: cannot be walked onto; walking into it from below or above reads it, and so does A while facing it
 P person (blocks the way)
 O object (blocks the way)
-On screen: small red device (4,1), small red device (5,1), professor (6,3), item ball (8,4), spiky-haired boy (9,5), scientist (11,10)
+On screen: small red device (4,1), small red device (5,1), professor (6,3), item ball (8,4), spiky-haired boy (9,5), scientist (11,10), sign (6,1), sign (7,1)
+Next to you: up (10,4) blocked, down (10,6) open, left (9,5) spiky-haired boy, right (11,5) open
