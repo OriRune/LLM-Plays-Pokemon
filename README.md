@@ -33,6 +33,8 @@ Everything goes through `python -m harness`, run from the project root.
 .venv/bin/python -m harness view TRIAL_OR_RUN_DIR          # step through a finished trial
 .venv/bin/python -m harness replay TRIAL_DIR               # re-run a trial without a model and check it against its log
 .venv/bin/python -m harness compare RUN_DIR...             # a table across runs
+.venv/bin/python -m harness run CONFIG.toml --story        # also write the story of the run (see below)
+.venv/bin/python -m harness story TRIAL_OR_RUN_DIR         # print the story a run wrote
 ```
 
 `configs/example.toml` documents every config key. The other files in `configs/` are working examples for one model. Run output goes to `runs/`, one folder per run, with every prompt and reply logged in `trial_N/turns.jsonl`.
@@ -69,6 +71,20 @@ Opt-in switches, in no preset:
 | `commentary` | An optional comment in each reply, the model's own remarks for people watching |
 | `pathfinder` | A "walk to (x, y)" action: the harness finds the way and walks it, stopping for anything new. Needs `ram_facts` or the text map |
 
+## The story of a run
+
+To leave a run going overnight and come back to a short account of it, start it with `--story` (or `[story] enabled = true`). After every 50 turns (`story.interval_turns`) and at each milestone, the model that is playing is asked, between turns, to write a few plain sentences about the stretch: what happened, with numbers where they matter, and how much time was lost. The entries are appended to `trial_N/story.md` (oldest first, newest last) and, with the full prompt, the raw reply and the call's tokens and time, to `trial_N/story.jsonl`. A story call is shown a compact digest of the stretch (runs of similar turns are folded into one line) and the last few entries; it presses nothing, the playing model never sees the story, and a run with the story on plays exactly like one without it. A call that fails is logged and skipped, and the next entry covers those turns too.
+
+```
+.venv/bin/python -m harness story RUN_OR_TRIAL_DIR                     # print the story
+.venv/bin/python -m harness story TRIAL_DIR --digest-only [--prompts]  # what the model would be shown; no model call
+.venv/bin/python -m harness story TRIAL_DIR --rebuild CONFIG.toml      # write the story from turns.jsonl, with the model in CONFIG
+    ... --out DIR                                                      #   into DIR instead of printing
+    ... --write                                                        #   into the trial folder (an old story is kept aside)
+```
+
+`--rebuild` works on a trial that is still running or ran without `--story`, and follows `resumed_from` back through earlier runs that still exist, so a game played over several runs reads as one story. `--interval N` changes the stretch length and `--partial` also writes the turns after the last whole stretch. A run resumed with its memory continues the story it came from (the checkpoint's `.story.json`); `--fresh-memory` starts it empty. In the watch window and the viewer, S opens the story, and a line in the status bar says when a new entry arrives.
+
 ## Watching a run
 
 `--watch` opens a window that shows the game, the party, the model's goals and its thoughts as it writes them. `--watch-speed X` sets the game speed (default 2, 0 for as fast as possible). `--paused` holds the run before its first turn.
@@ -85,6 +101,7 @@ Opt-in switches, in no preset:
 | H | Type a hint for the model's next prompt. Enter sends |
 | C | Type a testing command for the game. Enter sends, and the answer is shown; `help` lists the commands |
 | I | Inspector: the last turn's exact prompt, the raw reply, each model call's numbers, the presses and the stuck detector's status |
+| S | Story: the model's short account of each stretch of play, newest at the bottom (runs with `--story`) |
 | Tab | Detail view: the whole window shows the text in full. Tab again to leave |
 | F5 | Save: a checkpoint at the end of this turn, or at once while paused |
 | + / - | Faster / slower |
@@ -117,6 +134,7 @@ Up to 12 of your presses in a row are logged as one turn. The model's next promp
 | Home / End | First / last turn |
 | A number, then Enter | Jump to that turn |
 | Space | Play through, about one turn a second |
+| S | Story: the entries written up to the turn shown |
 | Tab, I, F11, [ / ], mouse wheel, F1 | As in the watch window |
 | Esc | Close |
 
@@ -172,7 +190,7 @@ A run saves a checkpoint every 50 turns and at every milestone, and rewrites `ch
 .venv/bin/python -m harness run CONFIG.toml --resume NAME  # continue from it
 ```
 
-`--resume` also takes a `.state` file, a trial folder or a run folder (its newest checkpoint). The config may name a different model or different switches than the run that made the save. The model's memory comes along by default; `--fresh-memory` starts it empty. Turn numbers continue from the save.
+`--resume` also takes a `.state` file, a trial folder or a run folder (its newest checkpoint). The config may name a different model or different switches than the run that made the save. The model's memory (and, with `--story`, the story so far) comes along by default; `--fresh-memory` starts it empty. Turn numbers continue from the save.
 
 ## Tests
 

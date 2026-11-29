@@ -141,6 +141,7 @@ HELP_LINES = (
     "H              type a hint for the next prompt (Enter sends)",
     "C              send a command to the game, such as a cheat (Enter sends; 'help' lists them)",
     "I              inspector: the last turn's prompt, reply, stuck status and press details",
+    "S              story: the model's short account of each stretch of play (runs with [story] enabled)",
     "+ / -          faster / slower (x0.5 ... x16, max)",
     "F5             save: a checkpoint at the end of this turn, or now while paused",
     "Tab            detail view: the whole window shows the text in full; Tab again to leave",
@@ -159,6 +160,7 @@ VIEWER_HELP_LINES = (
     "Home / End     first / last turn",
     "Tab            detail view: the whole window shows the text in full; Tab again to leave",
     "I              inspector: this turn's prompt, reply, stuck status and press details",
+    "S              story: the short account of each stretch of play, up to this turn",
     "F11            full screen on / off (the window can also be resized or maximised)",
     "Mouse wheel    scroll the panel under the pointer, three lines a notch",
     "Up / Down      scroll the thought log (the column under the pointer in the detail view)",
@@ -307,27 +309,32 @@ class ViewState:
     def __init__(self) -> None:
         self.detail = False
         self.inspect = False
+        self.story = False  # the story view (key S); shown instead of any other while it is on
         self.focus = DETAIL_PANELS[0]  # the detail column that PgUp/PgDn scroll
         self.inspect_focus = INSPECT_PANELS[1]
         self.scrolls: dict[str, LogScroll] = {
             "log": LogScroll(), "turns": LogScroll(), "sees": LogScroll("top"), "memory": LogScroll(),
             "d_sees": LogScroll("top"), "d_memory": LogScroll("top"), "d_turns": LogScroll(),
             "goals": LogScroll("top"), "milestones": LogScroll(), "model": LogScroll("top"),
-            "i_prompt": LogScroll("top"), "i_details": LogScroll("top"),
+            "i_prompt": LogScroll("top"), "i_details": LogScroll("top"), "story": LogScroll(),
         }
 
     @property
     def target(self) -> str:
         """The panel the keys scroll."""
+        if self.story:
+            return "story"
         if self.inspect:
             return self.inspect_focus
         return self.focus if self.detail else "log"
 
     def shows(self, name: str) -> bool:
         """Whether the panel ``name`` belongs to the view that is showing."""
+        if self.story:
+            return name == "story"
         if self.inspect:
             return name.startswith("i_")
-        return name.startswith("d_") if self.detail else not name.startswith(("d_", "i_"))
+        return name.startswith("d_") if self.detail else not name.startswith(("d_", "i_", "story"))
 
     def scroll_of(self, name: str) -> LogScroll:
         return self.scrolls[name]
@@ -338,7 +345,14 @@ class ViewState:
             return
         self.focus = DETAIL_PANELS[(DETAIL_PANELS.index(self.focus) + step) % len(DETAIL_PANELS)]
 
+    def toggle_story(self) -> None:
+        self.story = not self.story
+        if self.story:
+            self.inspect = False
+            self.scrolls["story"].to_bottom()
+
     def toggle_inspect(self) -> None:
+        self.story = False
         self.inspect = not self.inspect
         if self.inspect:
             for name in INSPECT_PANELS:
@@ -482,7 +496,11 @@ class Painter:
         surface.set_clip(None)
         surface.fill(BG)
         self.regions = {}
-        if view.inspect:
+        if view.story:
+            from harness.live.story_view import EMPTY_LIVE, EMPTY_VIEWER, draw_story
+
+            draw_story(self, surface, state, now, bar, view, EMPTY_VIEWER if state.mode_label == "viewing" else EMPTY_LIVE)
+        elif view.inspect:
             self._draw_inspect(surface, state, record, now, bar, view)
         elif view.detail:
             self._draw_detail(surface, state, game, now, selected_turn, bar, view)

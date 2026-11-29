@@ -502,6 +502,31 @@ class StuckConfig:
 
 
 @dataclass(frozen=True)
+class StoryConfig:
+    """The running story of a trial (see ``harness.core.story``): short entries the model writes
+    about what happened, for the people who read the run afterwards. Never shown to the model
+    that plays."""
+
+    enabled: bool = False
+    """Write the story during the run (``run --story`` turns it on)."""
+    interval_turns: int = 50
+    """A stretch of play is closed after this many turns (and at a milestone) and gets one entry."""
+    max_tokens: int = 300
+    """Output token cap of one story call (replaces model.max_tokens)."""
+    digest_tokens: int = 3000
+    """The digest of a stretch is held to about this many tokens (estimated)."""
+    recent_entries: int = 3
+    """How many of the latest entries the story prompt shows, so the next one continues and does not repeat."""
+
+    def __post_init__(self) -> None:
+        _set(self, "enabled", _bool("story.enabled", self.enabled))
+        _set(self, "interval_turns", _int("story.interval_turns", self.interval_turns, 1))
+        _set(self, "max_tokens", _int("story.max_tokens", self.max_tokens, 16))
+        _set(self, "digest_tokens", _int("story.digest_tokens", self.digest_tokens, 200))
+        _set(self, "recent_entries", _int("story.recent_entries", self.recent_entries, 0))
+
+
+@dataclass(frozen=True)
 class RunConfig:
     scenario: str = "S1"
     """Scenario name; the runner checks it against the adapter's scenarios."""
@@ -541,6 +566,7 @@ class Config:
     help: HelpConfig = field(default_factory=HelpConfig)
     prompt: PromptConfig = field(default_factory=PromptConfig)
     stuck: StuckConfig = field(default_factory=StuckConfig)
+    story: StoryConfig = field(default_factory=StoryConfig)
     run: RunConfig = field(default_factory=RunConfig)
 
 
@@ -549,6 +575,7 @@ _SECTIONS: dict[str, type] = {
     "help": HelpConfig,
     "prompt": PromptConfig,
     "stuck": StuckConfig,
+    "story": StoryConfig,
     "run": RunConfig,
 }
 _PATH_KEYS = ("rom_path", "runs_dir", "saves_dir")
