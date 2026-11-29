@@ -1,13 +1,13 @@
 # Baseline help level against the ceiling model on Strata, scenario S1.
-# The address is Strata's default (it is the port in the saved run configs). The model name is a
-# PLACEHOLDER: Strata answers to any name on /v1/chat/completions, and `tools/probe_model.py`
-# prints the name the running server reports (the saved run configs use
-# qwen3.8-flash-next-iq3_xxs and qwen3.8-flash-next-unsloth-ud-q4_k_xl).
+# Ceiling model: Qwen3.8-Flash-Next UD-Q4_K_XL (111 GB), served by Strata on its default port.
+# Start it with the saved preset that has pictures on:
+#     strata launch --preset "Qwen Q4 128K RX6700XT" --no-tui
+# and stop it with `strata launch --stop`. `tools/probe_model.py` checks the server.
 # Every omitted key takes its default (see example.toml).
 
 [model]
-base_url = "http://127.0.0.1:8080/v1"   # placeholder
-name = "qwen3.8-flash-next"             # placeholder
+base_url = "http://127.0.0.1:8080/v1"
+name = "qwen3.8-flash-next-unsloth-ud-q4_k_xl"
 temperature = 0.2
 max_tokens = 300
 thinking = "off"             # sent as reasoning_effort = "none"; without it Strata thinks at its highest level

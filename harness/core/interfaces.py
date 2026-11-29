@@ -152,6 +152,11 @@ class Observation:
     not seen before in this trial. The core never interprets the strings.
     """
 
+    map_text: str | None = None
+    """A text map of the tiles around the player with its legend, or None when
+    the game is not showing a walkable map (battle, menu). Shown to the model
+    only under the ``tile_grid`` switch."""
+
 
 @dataclass(frozen=True)
 class ActResult:
@@ -208,9 +213,15 @@ class Adapter(Protocol):
 
     def observe(self) -> Observation: ...
 
-    def act(self, presses: Sequence[Press]) -> ActResult:
+    def act(self, presses: Sequence[Press], *, auto_advance_text: bool = False) -> ActResult:
         """Execute presses one at a time, settling after each and stopping
-        early on a stop event. Never raises for a blocked or ignored press."""
+        early on a stop event. Never raises for a blocked or ignored press.
+
+        With ``auto_advance_text`` the adapter itself then pages through plain
+        text that only waits for a button (no choice to make), and stops at the
+        first screen that needs a decision or when control returns. Text paged
+        through this way is reported in ``seen_text``; the presses the adapter
+        added are not part of ``executed`` and are counted in ``details``."""
 
     def fingerprint(self) -> str:
         """A string that is equal on two turns only if the model is in the
