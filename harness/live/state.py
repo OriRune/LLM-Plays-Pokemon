@@ -152,8 +152,9 @@ class LiveState(PanelState):
         self.hint = d.get("hint") or None
         if "goals" in d:
             self.goals = [str(g) for g in (d.get("goals") or [])]
-        self.reasoning = self.actions = ""
-        self.note = self.thinking = None
+        # The last turn's reasoning, actions and note stay on screen while the model
+        # works on this turn: a turn's presses take a second or two, far too short to
+        # read the thought. They are replaced when the new reply arrives.
         self.invalid_reason = self.invalid_raw = None
         self._pending_actions = ""
         self._pending_skipped = False
