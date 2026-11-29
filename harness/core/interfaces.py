@@ -272,6 +272,13 @@ class ActResult:
     back over, such as ``a battle ended``; None otherwise. The core may then
     ask the model to update its knowledge base. The core never interprets it."""
 
+    blocked_note: str | None = None
+    """When a move in this act was blocked: one plain sentence saying what stood in the
+    way of the last blocked move, in the words the text map uses (a ledge, a person, a
+    sign, a tile that cannot be walked on, the edge of the place). None when nothing was
+    blocked or the adapter cannot tell. The adapter always fills it; the core adds it to
+    the feedback only when both ``action_feedback`` and ``tile_grid`` are on."""
+
 
 @dataclass(frozen=True)
 class Scenario:
