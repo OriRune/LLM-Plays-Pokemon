@@ -638,6 +638,18 @@ def select_knowledge(
     return shown, others
 
 
+def _trim_block(text: str | None) -> str:
+    """``text`` without blank lines around it and without trailing spaces. The indent of its first
+    line stays: in a menu shown as a grid the first cell is indented when the cursor is elsewhere
+    (``  FIGHT    > BAG``), and taking that off would put the row out of line with the next one."""
+    lines = [line.rstrip() for line in (text or "").split("\n")]
+    while lines and not lines[0]:
+        lines.pop(0)
+    while lines and not lines[-1]:
+        lines.pop()
+    return "\n".join(lines)
+
+
 SIDE_GOALS_TITLE = "Side goals: things to look at when you are near them"
 SET_ASIDE_TITLE = "Goals you set aside"
 SET_ASIDE_HINT = "Put one of these back in your goals to take it up again."
@@ -817,7 +829,7 @@ def build_prompt(
         if seen:
             head.append(("seen_text", _section("Text shown during your last action", seen)))
 
-        dialog = (observation.dialog_text or "").strip()
+        dialog = _trim_block(observation.dialog_text)
         head.append(("dialog", _section("Dialog", dialog or NONE_MARKER)))
 
     image_png: bytes | None = None
@@ -1011,7 +1023,7 @@ def build_reflection_prompt(
         body.append(("facts", _section("Facts", facts or NONE_MARKER)))
         context_parts.append(facts)
     if switches.dialog_text:
-        dialog = (observation.dialog_text or "").strip()
+        dialog = _trim_block(observation.dialog_text)
         body.append(("dialog", _section("Dialog", dialog or NONE_MARKER)))
         context_parts.append(dialog)
     body += _knowledge_sections(knowledge, "\n".join(context_parts), config.prompt.reflection_knowledge_tokens, (), "What you know", unmatched=True,

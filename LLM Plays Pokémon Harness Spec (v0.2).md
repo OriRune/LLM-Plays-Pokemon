@@ -128,7 +128,7 @@ Each turn the model gets one screenshot and one block of text facts read from RA
 
 The exact signals (main callbacks, the script and field-control lock, battle flags) are confirmed against pokefirered in phase 2. Stop events, settling, the fingerprint and the feedback line all depend on this, so phase 2 is not done until it is reliable.
 
-**Dialog text.** The harness decodes the game's text buffers with the Gen 3 character map and includes the text currently shown: dialog boxes, questions with their options, battle messages, and menus with a `>` marking the entry under the cursor. This separates "cannot read the pixel font" from "cannot play", which would otherwise look the same in the results.
+**Dialog text.** The harness decodes the game's text buffers with the Gen 3 character map and includes the text currently shown: dialog boxes, questions with their options, battle messages, and menus with a `>` marking the entry under the cursor. This separates "cannot read the pixel font" from "cannot play", which would otherwise look the same in the results. A menu that is a grid on screen is shown as a grid, one line per screen row with `> ` at the cursor (the battle action and move menus, the party menu, the naming keyboard), and the bag text names the open pocket with the arrows the screen shows. Listing the 2×2 battle menu as a column cost a real run ten turns of pressing DOWN to reach BAG.
 
 Not in version 1:
 
@@ -238,7 +238,7 @@ The principle is that the model builds its own knowledge by playing, as a person
 
 **Reflection** (switch `reflection`, needs the knowledge base). At natural pauses the harness makes a separate model call that presses no buttons and only asks the model to update its goals and entries:
 
-- when the adapter marks a moment with a plain label in the act result (the core does not know what a battle is). For FireRed this was every battle's end until Nov 29, 2026, which in a forest meant one reflection per wild encounter (108 of 142 reflections in one night); see the adapter's rule under WP2.11 in AGENTS.md;
+- when the adapter marks a moment with a plain label in the act result (the core does not know what a battle is). For FireRed this was every battle's end until Nov 29, 2026, which in a forest meant one reflection per wild encounter (108 of 142 reflections in one night); since then the FireRed adapter asks only after a battle that was lost, was against a trainer, saw one of the player's Pokémon faint, changed the team (a level, a move, a species, a catch) or was the first against that species in the trial;
 - when a milestone is reached;
 - every 40 turns in which neither happened.
 

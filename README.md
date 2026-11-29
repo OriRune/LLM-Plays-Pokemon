@@ -80,6 +80,18 @@ Opt-in switches, in no preset:
 - **Place notes** (switch `place_notes`) are a list per place that is only added to, so a new note cannot wipe out an old one.
 - An entry that only repeats what the Facts already show every turn, such as current HP, is refused, and the model is told (`prompt.knowledge_restate_share`, 0 turns this off).
 
+### Menus as they look on screen
+
+Menus that are a grid on screen are shown to the model as a grid, with `>` at the cursor:
+
+```
+What will CHARMANDER do?
+  FIGHT    > BAG
+  POKéMON    RUN
+```
+
+The bag text names the open pocket with the arrows the screen shows (`Bag pocket: < KEY ITEMS >`), and the feedback says when a press changed the pocket.
+
 ### Replies with text around the JSON
 
 A model that thinks out loud before its answer used to lose the turn. A reply that holds exactly one complete JSON answer, after a sentence or inside a code fence, is now used, and the turn record is marked `reply_rescued` so strict format compliance can still be counted. Set `reply_rescue = false` under `[prompt]` for the strict rule.

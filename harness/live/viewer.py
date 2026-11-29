@@ -123,12 +123,14 @@ def _comment(record: TurnRecord) -> str:
 
 def dialog_message(text: Any) -> str | None:
     """The message part of a recorded ``dialog_text``: the choice lines (``> X``, ``  X``) of a
-    question left out. None for no text, for a menu (more than three choices) or when nothing is left."""
+    question left out. None for no text, for a menu (more than three choices, counted cell by cell: a
+    menu shown as a grid has several on one line) or when nothing is left."""
     if not isinstance(text, str) or not text.strip():
         return None
     lines = text.split("\n")
     choice = [line.startswith("> ") or line.startswith("  ") for line in lines]
-    if sum(choice) > 3:
+    cells = sum(len([c for c in re.split(r" {2,}|> ", line) if c.strip()]) for line, c in zip(lines, choice) if c)
+    if cells > 3:
         return None
     return "\n".join(line for line, c in zip(lines, choice) if not c).strip("\n") or None
 
