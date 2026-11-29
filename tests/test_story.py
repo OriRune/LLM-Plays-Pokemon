@@ -708,7 +708,7 @@ def test_run_story_flag_turns_the_switch_on_and_prints_where_the_story_is(tmp_pa
     code = main(["run", str(cfg), "--budget", "6", "--story", "--scenario", "open_run"],
                 adapter_factory=lambda config: Game(30), model_factory=lambda cfg: model)
     out = capsys.readouterr().out
-    assert code == 0 and "Story: " in out and out.strip().splitlines()[-1].endswith("story.md")
+    assert code == 0 and "Story: " in out and [l for l in out.splitlines() if l.startswith("Story: ")][-1].endswith("story.md") and out.strip().splitlines()[-1].startswith("To continue: ")
     stories = list((tmp_path / "runs").glob("*/trial_1/story.md"))
     assert len(stories) == 1 and STORY_TEXT in stories[0].read_text()
     resolved = next((tmp_path / "runs").glob("*/config.toml")).read_text()

@@ -23,6 +23,10 @@ work from a shell (see ``harness.core.loop.Operator`` and ``harness.core.operato
 - I shows the inspector: the last turn written to the trial's ``turns.jsonl`` in full.
 - F5 asks for a save: it writes ``save.txt``, and the loop's ``checkpoint`` event then turns
   "save requested" into "saved at turn N".
+- Ctrl+Q saves and stops: it sends the operator command ``quit`` (a kept checkpoint at the next turn
+  boundary, at once while paused, then the trial ends as stopped). The band over the game reads
+  "STOPPING: Saving and stopping after this turn..." until the trial ends, then stays (for any ending:
+  "Stopped at turn N. Saved. This window can be closed.") until the window is closed.
 """
 from __future__ import annotations
 
@@ -39,16 +43,17 @@ from harness.live.render import HELP_LINES, EditorView, LogScroll, Painter, View
 from harness.live.state import LiveState
 
 BAR_TEXTS = (
-    "Space pause  N step  F2 play  G goals  H hint  C cmd  I inspect  S story  F5 save  Tab detail  F11 full  F1 help",
-    "Space pause  N step  F2 play  G goals  H hint  C cmd  I inspect  S story  F5 save  Tab detail  F1 help",
-    "Space pause  N step  F2 play  G goals  H hint  C cmd  I inspect  F5 save  Tab detail  F1 help",
-    "Space pause  F2 play  G/H/C goals/hint/cmd  I inspect  F5 save  Tab detail  F1 help",
+    "Space pause  N step  F2 play  G goals  H hint  C cmd  I inspect  S story  F5 save  Ctrl+Q save+quit  Tab detail  F11 full  F1 help",
+    "Space pause  N step  F2 play  G goals  H hint  C cmd  I inspect  S story  F5 save  Ctrl+Q quit  Tab detail  F1 help",
+    "Space pause  N step  F2 play  G goals  H hint  C cmd  I inspect  F5 save  Ctrl+Q quit  Tab detail  F1 help",
+    "Space pause  F2 play  G/H/C goals/hint/cmd  I inspect  F5 save  Ctrl+Q quit  Tab detail  F1 help",
+    "Space pause  F2 play  F5 save  Ctrl+Q quit  Tab detail  F1 help",
     "Space pause  F2 play  F5 save  Tab detail  F1 help",
 )
 BAR_TEXT = BAR_TEXTS[0]
 DETAIL_BAR_TEXTS = (
-    "Tab back   wheel or PgUp/PgDn scroll the column under the pointer   [ ] column   F11 full screen   Space pause   F5 save   F1 help",
-    "Tab back   wheel scroll   [ ] column   F11 full   Space pause   F5 save   F1 help",
+    "Tab back   wheel or PgUp/PgDn scroll the column under the pointer   [ ] column   F11 full screen   Space pause   F5 save   Ctrl+Q quit   F1 help",
+    "Tab back   wheel scroll   [ ] column   F11 full   Space pause   F5 save   Ctrl+Q quit   F1 help",
     "Tab back   wheel scroll   F1 help",
 )
 INSPECT_BAR_TEXTS = (
@@ -166,6 +171,11 @@ class LiveWindow:
         self.dirty = True
         if self.editor is not None:
             self._editor_key(key, unicode, mod)
+            return False
+        if key == pygame.K_q and mod & pygame.KMOD_CTRL:  # save and stop the run (see LiveState.request_quit)
+            if self.state.ended is not None:  # nothing left to stop: Ctrl+Q closes the window
+                return True
+            self.state.request_quit()
             return False
         if self.state.control and key in GAME_KEYS:
             self.state.send_operator("press", GAME_KEYS[key].value)

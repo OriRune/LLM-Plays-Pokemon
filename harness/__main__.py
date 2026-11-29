@@ -61,6 +61,7 @@ file, a missing adapter module); 5 the model server cannot be reached;
 from __future__ import annotations
 
 import argparse
+import shlex
 import signal
 import sys
 import threading
@@ -104,7 +105,7 @@ from harness.core.runner import (
     summarise,
     write_summary,
 )
-from harness.core.saves import SaveError, describe_source, format_saves, list_saves, resolve_source, source_info, write_save
+from harness.core.saves import SaveError, closing_lines, describe_source, format_saves, list_saves, resolve_source, source_info, write_save
 
 EXIT_OK, EXIT_DIVERGED, EXIT_CONFIG, EXIT_INTERRUPTED = 0, 1, 2, 130
 
@@ -171,9 +172,10 @@ def _parser() -> argparse.ArgumentParser:
     operator = sub.add_parser("operator", help="send a command to a running trial (pause, resume, step, press, hint, goals, ...)")
     operator.add_argument("trial_dir", type=Path, help="the running trial's folder, or its run folder (the newest trial)")
     operator.add_argument("kind", choices=("pause", "resume", "step", "release", "press", "hint", "goals", "side_goals", "set_aside", "command",
-                                           "load", "save", "status"))
+                                           "load", "save", "quit", "status"))
     operator.add_argument("text", nargs="*", help="buttons for press; the text for hint and command; one goal per argument "
-                                                  "for goals, side_goals and set_aside; a checkpoint file name for load; a save name for save")
+                                                  "for goals, side_goals and set_aside; a checkpoint file name for load; a save name for save "
+                                                  "(quit: save and stop the run after this turn)")
 
     summary = sub.add_parser("summary", help="rebuild summary.json from a run folder and print it")
     summary.add_argument("run_dir", type=Path)
@@ -385,7 +387,10 @@ def _cmd_run(args: argparse.Namespace, adapter_factory: AdapterFactory, model_fa
                     if name == "text_box" and watched:
                         watched[0].text_box(data)  # the reading pause, before the press that advances the box
 
+    trial_dirs: list[Path] = []  # the trials that started, from the loop's trial_start events
+    observer = _tap_trials(observer, trial_dirs)
     report_text = ""
+    closed = False
     try:
         with stop:
             common = dict(
@@ -407,7 +412,11 @@ def _cmd_run(args: argparse.Namespace, adapter_factory: AdapterFactory, model_fa
         if config.story.enabled:
             for story_file in sorted(outcome.run_dir.glob("trial_*/story.md")):
                 _out(f"Story: {scrub_home(str(story_file))}")
+        _print_closing(args, trial_dirs)
+        closed = True
     finally:
+        if not closed:  # the run ended some other way (an exception): still say what is on disk
+            _print_closing(args, trial_dirs)
         if session is not None:
             interactive = sys.stdout.isatty() and sys.stdin.isatty()
             linger = bool(report_text) and interactive and session.sink.alive
@@ -418,6 +427,50 @@ def _cmd_run(args: argparse.Namespace, adapter_factory: AdapterFactory, model_fa
         _err("The run was interrupted; the summary covers the trials that finished.")
         return EXIT_INTERRUPTED
     return EXIT_OK
+
+
+def _tap_trials(observer: Callable[[str, dict[str, Any]], None] | None, trial_dirs: list[Path]) -> Callable[[str, dict[str, Any]], None]:
+    """An observer that notes each started trial's folder (from ``trial_start``'s ``operator_dir``), then
+    passes every event on to ``observer``."""
+    def tap(name: str, data: dict[str, Any]) -> None:
+        if name == "trial_start" and data.get("operator_dir"):
+            trial_dirs.append(Path(data["operator_dir"]).parent)
+        if observer is not None:
+            observer(name, data)
+    return tap
+
+
+def continue_command(args: argparse.Namespace, run_dir: Path) -> str:
+    """The command that continues this run from its newest checkpoint: the same config and flags,
+    ``--resume`` pointing at ``run_dir``, without ``--budget``, ``--paused``, ``--trials``, ``--scenario``
+    and ``--fresh-memory`` (a continuation keeps the memory the run had)."""
+    try:
+        shown_dir = run_dir.resolve().relative_to(Path.cwd().resolve())
+    except ValueError:
+        shown_dir = run_dir.resolve()
+    parts = [".venv/bin/python", "-m", "harness", "run", str(args.config), "--resume", str(shown_dir)]
+    for flag, value in (("--preset", args.preset), ("--model-name", args.model_name), ("--base-url", args.base_url),
+                        ("--seed", args.seed), ("--watch-speed", args.watch_speed),
+                        ("--watch-read-speed", args.watch_read_speed)):
+        if value is not None:
+            parts += [flag, str(value)]
+    for flag, on in (("-v", args.verbose), ("--watch", args.watch), ("--no-stream", args.no_stream), ("--story", args.story)):
+        if on:
+            parts.append(flag)
+    return " ".join(shlex.quote(p) for p in parts)
+
+
+def _print_closing(args: argparse.Namespace, trial_dirs: list[Path]) -> None:
+    """The last lines of ``run``: what is saved on disk and how to continue. Silent when no trial started."""
+    if not trial_dirs:
+        return
+    try:
+        trial = trial_dirs[-1]
+        _out()
+        for line in closing_lines(trial, continue_command(args, trial.parent)):
+            _out(line)
+    except Exception as exc:  # the closing lines must never hide the run's own result
+        _err(f"(could not read what was saved: {type(exc).__name__}: {exc})")
 
 
 def _context_window(model: Any) -> int | None:

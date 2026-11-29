@@ -68,8 +68,8 @@ def window_main(conn: Any) -> None:
                 elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
                     window.handle_motion(event.pos)
                 elif event.type == pygame.KEYDOWN:
-                    if event.key == pygame.K_q and event.mod & pygame.KMOD_CTRL or window.handle_key(
-                            event.key, getattr(event, "unicode", ""), event.mod):
+                    # Ctrl+Q is the window's own key now: save and stop the run (it no longer closes the window)
+                    if window.handle_key(event.key, getattr(event, "unicode", ""), event.mod):
                         window.on_close()
                         _send(conn, P.QUIT, None)
                         return

@@ -138,6 +138,7 @@ from harness.core.saves import (
     SaveError,
     file_sha1,
     move_checkpoint,
+    newest_checkpoint,
     read_checkpoint,
     write_save,
 )
@@ -424,7 +425,9 @@ Observer = Callable[[str, dict[str, Any]], None]
 - ``manual_turn``: turn, buttons, executed, stop_event, feedback, seen_text, milestones_new,
   milestones, frames, team, opposing: the burst of presses written as turn ``turn`` (sent
   instead of ``turn_start`` and ``turn_end`` for a turn the operator played)
-- ``trial_end``: end_reason, turns, error
+- ``trial_end``: end_reason, turns, error; also ``last_turn`` (the last turn played), ``saved_turn`` and
+  ``saved_file`` (the newest checkpoint on disk, read back from the trial folder: None when there is
+  none) and ``quit`` (true when the operator's ``quit`` ended the trial)
 
 An observer must not touch the adapter or the emulator. The data is what the
 harness knows, not what the model is shown, so it ignores the help switches.
@@ -565,6 +568,7 @@ class _Trial:
         self._inbox: deque[Command] = deque()  # commands read but not yet applied
         self._burst: _Burst | None = None
         self._save_waiting: str | None = None  # a save asked for while a burst was open
+        self._quit = False  # the operator's ``quit`` ended the trial
         self._acting: tuple[int, str] | None = None  # (turn, "model" or "operator") while act runs, for text_box
         # what the operator did since the last turn record, for the next one
         self._carry_ops: list[dict[str, Any]] = []
@@ -700,7 +704,15 @@ class _Trial:
         self.result.passed = self.result.end_reason == "passed"
         self.result.stuck = self.detector.summary()
         self.trial.finalize(self.result.end_reason, error=self.result.error, turns_played=self.result.turns)
-        self.notify("trial_end", end_reason=self.result.end_reason, turns=self.result.turns, error=self.result.error)
+        saved_turn, saved_file = None, None
+        try:  # what is on disk, read back, never assumed
+            cp = newest_checkpoint(self.trial.path)
+            saved_turn, saved_file = cp.turn, cp.state.name
+        except Exception:
+            pass
+        self.notify("trial_end", end_reason=self.result.end_reason, turns=self.result.turns, error=self.result.error,
+                    last_turn=self.result.first_turn + self.result.turns - 1, saved_turn=saved_turn,
+                    saved_file=saved_file, quit=self._quit)
 
     # ----------------------------------------------------------------- turn
 
@@ -1462,6 +1474,9 @@ class _Trial:
                     print("[harness] operator: 'step' is for a paused run; it was ignored", file=sys.stderr)
                 elif command.kind == "release":
                     pass  # the burst, if any, was ended above
+                elif command.kind == "quit":
+                    self._quit_trial(turn)
+                    return "stop"
                 else:
                     self._apply_operator(turn, command)
             if self.paused:
@@ -1480,6 +1495,16 @@ class _Trial:
                 return self._end_burst(turn) if self._burst is not None else "stop"
             self._hold(turn, "request")
             self.sleep(PAUSE_POLL_S)
+
+    def _quit_trial(self, turn: int) -> None:
+        """The operator's ``quit``, at the boundary before ``turn``: a kept checkpoint of the game as it
+        is (after ``turn - 1``), as ``save.txt`` makes one, and a ``quit`` entry in ``interventions.jsonl``
+        (not an assisting kind). The caller ends the trial as ``stopped``."""
+        self._quit = True
+        self._inbox.clear()  # whatever else was queued is not applied: the trial is over
+        self._manual_save(turn - 1, "", None)
+        self.trial.log_intervention(turn - 1, "quit", "operator")
+        print(f"[harness] operator quit: saved after turn {turn - 1}, stopping", file=sys.stderr)
 
     def _hold(self, turn: int, why: str) -> None:
         """The loop is holding before ``turn``: tell the observer, the shell and the terminal once."""

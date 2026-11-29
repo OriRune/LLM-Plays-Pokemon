@@ -40,6 +40,9 @@ Kinds and their text:
   ``goals`` replacement does not move the old goals to the ``set_aside`` list; a ``set_aside`` one edits that list.
 - ``command``: one line for the adapter's ``operator_command``.
 - ``checkpoint_load``: the file name of a checkpoint in the trial's ``checkpoints/``.
+- ``quit``: no text. At the next turn boundary (at once while paused) the loop writes a kept checkpoint
+  (``manual_<turn>.state``, as ``save.txt`` does), ends the trial as ``stopped`` and the run there. It does
+  not make the trial assisted; ``interventions.jsonl`` gets a ``quit`` entry.
 
 ``save.txt`` is not part of the queue: a save changes nothing, so its order does not matter (see
 ``Operator.take_save`` in the loop).
@@ -58,7 +61,7 @@ from typing import Any
 INBOX = "inbox"
 STATUS_FILE = "status.json"
 
-KINDS: tuple[str, ...] = ("pause", "resume", "step", "release", "press", "hint", "goals", "side_goals", "set_aside", "command", "checkpoint_load")
+KINDS: tuple[str, ...] = ("pause", "resume", "step", "release", "press", "hint", "goals", "side_goals", "set_aside", "command", "checkpoint_load", "quit")
 """Every command kind the queue carries."""
 
 PLAIN_FILES: dict[str, str] = {

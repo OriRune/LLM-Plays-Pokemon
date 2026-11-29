@@ -406,6 +406,8 @@ class PanelState:
     stepping: bool = False  # paused, but playing one turn (N)
     control: bool = False  # the person has the controls (F2): game keys go to the game
     ended: str | None = None  # a line about how the run ended
+    end_banner: tuple[str, str, bool] | None = None  # (headline, text, all well) for the band over the game once the trial has ended
+    quit_requested: bool = False  # Ctrl+Q sent: the run saves and stops at the next turn boundary
     report: str | None = None
     operator_dir: str | None = None  # the trial's operator folder (F5 writes save.txt there, the console its commands)
     save_notice: str | None = None  # "save requested", then "saved at turn N"
@@ -528,6 +530,8 @@ class LiveState(PanelState):
         self._dialogue_turns = (None, None)
         self.text_seen.clear()
         self.ended = None
+        self.end_banner = None
+        self.quit_requested = False
         self.report = None
         self.blocked = self.stepping = False
         self.command_result = []
@@ -714,8 +718,46 @@ class LiveState(PanelState):
         if d.get("error"):
             text += f" ({d['error']})"
         self.ended = text
+        self.end_banner = self._end_banner(d)
         self.paused = self.blocked = self.stepping = self.control = False
         self._set_status(text, "done", now)
+
+    @staticmethod
+    def _end_banner(d: dict[str, Any]) -> tuple[str, str, bool]:
+        """The band for a finished trial: what happened, whether the game is saved, and that the window may go."""
+        reason = d.get("end_reason")
+        turns = d.get("turns")
+        last = d.get("last_turn") if isinstance(d.get("last_turn"), int) else turns
+        head, what = {
+            "stopped": ("STOPPED", "Stopped"),
+            "passed": ("PASSED", "Passed"),
+            "budget": ("BUDGET REACHED", "Budget reached"),
+            "error": ("STOPPED BY AN ERROR", "Stopped by an error"),
+        }.get(str(reason), ("FINISHED", "Finished"))
+        text = f"{what} at turn {last}." if last is not None else f"{what}."
+        saved = d.get("saved_turn")
+        ok = reason != "error"
+        if "saved_turn" in d:
+            if saved is None:
+                text += " Nothing was saved."
+                ok = False
+            elif isinstance(last, int) and saved < last:
+                text += f" Saved through turn {saved}; the turns after it were not saved."
+                ok = False
+            else:
+                text += " Saved."
+        return head, text + " This window can be closed.", ok
+
+    def request_quit(self, now: float | None = None) -> bool:
+        """Ctrl+Q: ask the run to save and stop (operator command ``quit``: a kept checkpoint at the next
+        turn boundary, at once while paused, then the trial ends as stopped). False when it cannot be sent."""
+        if self.quit_requested and self.ended is None:
+            return True
+        if not self.send_operator("quit", now=now):
+            return False
+        self.quit_requested = True
+        self.save_notice, self.save_notice_at = ("Saving and stopping now…" if self.blocked else "Saving and stopping after this turn…"), None
+        return True
 
     # the operator console (see harness.core.loop.Operator)
 

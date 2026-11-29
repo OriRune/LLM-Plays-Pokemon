@@ -477,3 +477,49 @@ def format_saves(saves: list[dict[str, Any]]) -> str:
     widths = [max(len(head[i]), *(len(r[i]) for r in rows)) if rows else len(head[i]) for i in range(len(head))]
     fmt = lambda row: "  ".join(c.ljust(w) for c, w in zip(row, widths)).rstrip()  # noqa: E731
     return "\n".join([fmt(head), fmt(["-" * w for w in widths]), *map(fmt, rows)])
+
+
+def last_logged_turn(trial_dir: Path) -> int | None:
+    """The number of the last turn in the trial's ``turns.jsonl`` (read from the end of the file), or None."""
+    try:
+        with open(Path(trial_dir) / "turns.jsonl", "rb") as fh:
+            fh.seek(0, os.SEEK_END)
+            size = fh.tell()
+            fh.seek(max(0, size - 4_000_000))
+            chunk = fh.read()
+    except OSError:
+        return None
+    for line in reversed(chunk.split(b"\n")):
+        if not line.strip():
+            continue
+        try:
+            turn = json.loads(line).get("turn")
+        except (ValueError, AttributeError):
+            continue  # a torn last line, or the cut start of the chunk
+        if isinstance(turn, int) and not isinstance(turn, bool):
+            return turn
+    return None
+
+
+def closing_lines(trial_dir: Path, command: str | None) -> list[str]:
+    """What is on disk when a run ends and how to go on, read from the trial folder and never assumed:
+    a "Saved through turn N (file)." line (naming the turns played after it when the newest checkpoint is
+    older than the last logged turn) and, when ``command`` is given, "To continue: ..."."""
+    trial_dir = Path(trial_dir)
+    shown = lambda p: p.relative_to(trial_dir.parent).as_posix() if p.is_relative_to(trial_dir.parent) else str(p)  # noqa: E731
+    last = last_logged_turn(trial_dir)
+    try:
+        cp = newest_checkpoint(trial_dir)
+    except SaveError:
+        return [f"Nothing was saved: {shown(trial_dir)} has no checkpoint (no turn was finished)."]
+    if cp.kind == "start":
+        lines = [f"No turn of this trial was saved; the game it started from is at {shown(cp.state)} (turn {cp.turn})."]
+    else:
+        lines = [f"Saved through turn {cp.turn} ({shown(cp.state)})."]
+        if last is not None and last > cp.turn:
+            lost = f"turn {cp.turn + 1}" if last == cp.turn + 1 else f"turns {cp.turn + 1} to {last}"
+            lines.append(f"Lost: {lost} {'was' if last == cp.turn + 1 else 'were'} played but not saved; "
+                         f"continuing plays {'it' if last == cp.turn + 1 else 'them'} again from turn {cp.turn}.")
+    if command:
+        lines.append(f"To continue: {command}")
+    return lines
