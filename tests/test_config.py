@@ -7,6 +7,7 @@ from harness.core.config import (
     HELP_SWITCHES,
     THINKING_STYLES,
     ModelConfig,
+    apply_overrides,
     is_private_host,
     NOT_IMPLEMENTED_SWITCHES,
     PRESETS,
@@ -31,7 +32,7 @@ def write(tmp_path: Path, text: str, name: str = "c.toml") -> Path:
 def test_switch_names_match_spec():
     assert set(HELP_SWITCHES) == {
         "screenshot", "ram_facts", "dialog_text", "action_feedback", "loop_detection", "notes",
-        "turn_summary", "notes_review", "grid_overlay", "tile_grid", "exploration_map", "pathfinder",
+        "auto_advance_text", "turn_summary", "notes_review", "grid_overlay", "tile_grid", "exploration_map", "pathfinder",
     }
     assert NOT_IMPLEMENTED_SWITCHES <= set(HELP_SWITCHES)
 
@@ -40,7 +41,8 @@ def test_baseline_preset(tmp_path):
     cfg = load_config(write(tmp_path, '[help]\npreset = "baseline"\n'))
     assert cfg.help.preset == "baseline"
     on = {k for k, v in cfg.help.switches().items() if v}
-    assert on == {"screenshot", "ram_facts", "dialog_text", "action_feedback", "loop_detection", "notes"}
+    assert on == {"screenshot", "ram_facts", "dialog_text", "action_feedback", "loop_detection", "notes",
+                  "auto_advance_text"}
     assert cfg.help.overridden == ()
 
 
@@ -58,20 +60,55 @@ def test_pixels_only_preset(tmp_path):
     assert cfg.prompt.history_length == 6
 
 
-def test_full_preset_fails_naming_unbuilt_switches(tmp_path):
-    with pytest.raises(ConfigError) as exc:
-        load_config(write(tmp_path, '[help]\npreset = "full"\n'))
-    msg = str(exc.value)
-    for name in NOT_IMPLEMENTED_SWITCHES:
-        assert name in msg
-    assert "not implemented" in msg
+def test_full_preset_is_every_implemented_switch_and_loads(tmp_path):
+    cfg = load_config(write(tmp_path, '[help]\npreset = "full"\n'))
+    on = {k for k, v in cfg.help.switches().items() if v}
+    assert on == set(HELP_SWITCHES) - NOT_IMPLEMENTED_SWITCHES
+    assert on == {"screenshot", "ram_facts", "dialog_text", "action_feedback", "loop_detection", "notes",
+                  "auto_advance_text", "tile_grid"}
+    assert cfg.help.overridden == ()
+    assert "tile_grid" not in NOT_IMPLEMENTED_SWITCHES and "auto_advance_text" not in NOT_IMPLEMENTED_SWITCHES
 
 
-def test_full_preset_with_unbuilt_switches_off_loads(tmp_path):
-    off = "\n".join(f"{n} = false" for n in sorted(NOT_IMPLEMENTED_SWITCHES))
-    cfg = load_config(write(tmp_path, f'[help]\npreset = "full"\n{off}\n'))
-    assert cfg.help.preset == "full"
-    assert set(cfg.help.overridden) == NOT_IMPLEMENTED_SWITCHES
+def test_text_only_preset_is_full_without_the_screenshot(tmp_path):
+    cfg = load_config(write(tmp_path, '[help]\npreset = "text_only"\n'))
+    assert cfg.help.screenshot is False and cfg.help.tile_grid and cfg.help.ram_facts and cfg.help.dialog_text
+    full = {**PRESETS["full"], "screenshot": False}
+    assert PRESETS["text_only"] == full and cfg.help.overridden == ()
+
+
+def test_baseline_differs_from_full_only_by_tile_grid_and_from_text_only_by_screenshot_too():
+    assert {k for k in HELP_SWITCHES if PRESETS["baseline"][k] != PRESETS["full"][k]} == {"tile_grid"}
+    assert {k for k in HELP_SWITCHES if PRESETS["full"][k] != PRESETS["text_only"][k]} == {"screenshot"}
+    assert PRESETS["pixels_only"]["auto_advance_text"] is False
+
+
+def test_turning_on_an_unbuilt_switch_on_full_names_it(tmp_path):
+    with pytest.raises(ConfigError, match="help.pathfinder") as exc:
+        load_config(write(tmp_path, '[help]\npreset = "full"\npathfinder = true\n'))
+    assert "not implemented" in str(exc.value)
+
+
+@pytest.mark.parametrize("extra", [
+    "screenshot = false\nram_facts = false\ntile_grid = false",  # baseline minus all three
+    "screenshot = false\nram_facts = false\ndialog_text = true",  # dialog alone is not a description
+])
+def test_a_config_with_nothing_to_show_the_game_is_rejected(tmp_path, extra):
+    with pytest.raises(ConfigError, match="no description of the game") as exc:
+        load_config(write(tmp_path, f'[help]\npreset = "baseline"\n{extra}\n'))
+    assert "help.screenshot" in str(exc.value) and "help.tile_grid" in str(exc.value)
+
+
+@pytest.mark.parametrize("keep", ["ram_facts", "tile_grid"])
+def test_screenshot_off_is_allowed_when_facts_or_map_remain(tmp_path, keep):
+    others = [n for n in ("ram_facts", "tile_grid") if n != keep]
+    cfg = load_config(write(tmp_path, f'[help]\npreset = "pixels_only"\nscreenshot = false\n{keep} = true\n'))
+    assert cfg.help.screenshot is False and getattr(cfg.help, keep) and not getattr(cfg.help, others[0])
+
+
+def test_pixels_only_with_screenshot_off_is_rejected():
+    with pytest.raises(ConfigError, match="no description of the game"):
+        apply_overrides(parse_config({"help": {"preset": "pixels_only"}}), {"help.screenshot": False})
 
 
 def test_override_on_top_of_preset(tmp_path):
@@ -299,7 +336,7 @@ def test_shipped_example_configs_load():
     assert example.run.rom_path == (CONFIGS.parent / "Pokemon Fire Red.gba")
     strata = load_config(CONFIGS / "baseline_strata.toml")
     assert strata.model.base_url == "http://127.0.0.1:8080/v1"
-    assert strata.model.name == "qwen3.8-flash-next"
+    assert strata.model.name.startswith("qwen3.8-flash-next")  # the exact quantisation tag changes
     assert (strata.model.thinking, strata.model.thinking_style, strata.model.json_schema) == (
         "off", "reasoning_effort", False)
     assert example.model.api_key_env == "" and example.model.allow_remote_url is False
@@ -411,3 +448,23 @@ def test_apply_overrides_result_round_trips_through_toml(tmp_path):
     path = tmp_path / "c.toml"
     write_config(new, path)
     assert load_config(path) == new
+
+
+def test_new_presets_round_trip_through_the_written_config(tmp_path):
+    for preset in ("full", "text_only", "baseline"):
+        cfg = load_config(write(tmp_path, f'[help]\npreset = "{preset}"\n', f"{preset}.toml"))
+        out = tmp_path / f"{preset}_copy.toml"
+        write_config(cfg, out)
+        assert load_config(out) == cfg
+        text = out.read_text()
+        assert f'preset = "{preset}"' in text and "auto_advance_text = " in text
+    assert "screenshot = false" in (tmp_path / "text_only_copy.toml").read_text()
+    assert "tile_grid = true" in (tmp_path / "full_copy.toml").read_text()
+
+
+def test_apply_overrides_to_the_new_presets():
+    base = parse_config({})
+    new = apply_overrides(base, {"help.preset": "text_only"})
+    assert new.help.switches() == PRESETS["text_only"] and not new.help.screenshot and new.help.tile_grid
+    # turning the screenshot off on baseline is fine: facts remain
+    assert apply_overrides(base, {"help.screenshot": False}).help.overridden == ("screenshot",)

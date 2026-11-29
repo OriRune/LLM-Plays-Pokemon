@@ -17,6 +17,10 @@ reuse its prompt cache)::
       3. ## Your notes                               present iff notes is on; "(none)" if empty
       4. ## Recent turns, oldest first               always; "(none)" before turn 1
       5. ## Facts                                    present iff ram_facts is on
+         ## Map of the screen                        present iff tile_grid is on; "(none)" if the
+                                                     adapter has no map for this screen
+         ## Text shown during your last action       only when dialog_text is on and some text
+                                                     appeared and went by while acting; otherwise absent
          ## Dialog                                   present iff dialog_text is on; "(none)" if no text
       6. ## Current screenshot + the image           present iff screenshot is on
          ## Result of your last action               present iff action_feedback is on; "(none)" on turn 1
@@ -25,13 +29,20 @@ reuse its prompt cache)::
 
 The rule for an empty section: a section that a switch controls is either
 absent (switch off) or present with the marker ``(none)`` (switch on, nothing
-to show). Only the summary, the nudge and the hint are absent when empty,
-because they appear rarely and come first or last.
+to show). Only the summary, the text seen while acting, the nudge and the hint
+are absent when empty, because they appear rarely.
+
+Two switches also change the rules text. With ``screenshot`` off the rules say
+the model gets a text description of the game instead of a picture. With
+``auto_advance_text`` on they add one sentence saying that text which only
+waits for a button is continued automatically (and, when ``dialog_text`` is
+on, shown on the next turn). The adapter does the continuing; the loop passes
+the switch to ``Adapter.act`` and this module only words the rules.
 
 ``mode``, ``location``, ``facts`` and ``progress`` of the ``Observation`` are
 never read here. The facts block is the adapter's ``facts_text`` and nothing
-else. Note stamps carry a location, which comes from RAM: with ``ram_facts``
-off the stamp is shown as ``[turn 12]`` with no place. The notes file and the
+else; the map is the adapter's ``map_text``, shown as it is. Note stamps
+carry a location, which comes from RAM: with ``ram_facts`` off the stamp is shown as ``[turn 12]`` with no place. The notes file and the
 cap are unaffected, so the stored notes do not depend on the switch.
 
 Standard library plus Pillow.
@@ -41,7 +52,7 @@ from __future__ import annotations
 import base64
 import io
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Sequence
 
 from PIL import Image
 
@@ -81,28 +92,55 @@ _RULES_EXAMPLE_WITH_NOTE = """
 Example of a valid answer:
 {"reasoning": "The way ahead is open, so I walk up and then press A.", "actions": [{"button": "UP", "count": 3}, {"button": "A"}], "note": "The door on the left did not open."}"""
 
-_RULES_TAIL = f"""
+_RULES_TAIL_LIST = f"""
 
 Rules for the actions:
 - Use at most {MAX_PRESSES_PER_TURN} presses in total in one answer. A count of 3 is 3 presses.
 - The presses are sent one after another.
 - The sequence stops early when something changes. For example, you walk into a wall, a battle starts, a new area loads or the text on the screen changes.
-- When you are not sure, send fewer presses.
+- When you are not sure, send fewer presses."""
+
+_RULES_AUTO_ADVANCE = """
+- Text that only waits for a button is continued automatically, so you never need to press A just to read on."""
+
+_RULES_AUTO_ADVANCE_SHOWN = """
+- Text that only waits for a button is continued automatically and shown to you on your next turn, so you never need to press A just to read on."""
+
+_RULES_TAIL_END = """
 
 Your memory of this game may be wrong. Trust what you observe."""
 
+# With the screenshot switch off the model gets text only; the first rules
+# paragraph must not promise a picture.
+_RULES_HEAD_PICTURE = "Each turn you see the game and you answer with button presses."
+_RULES_HEAD_TEXT = "Each turn you get a text description of the game and you answer with button presses."
 
-def rules_text(notes_enabled: bool, adapter_text: str = "") -> str:
+
+def rules_text(
+    notes_enabled: bool,
+    adapter_text: str = "",
+    *,
+    screenshot: bool = True,
+    auto_advance_text: bool = False,
+    dialog_text: bool = True,
+) -> str:
     """The system message: the fixed rules, then the adapter's game text.
 
-    The only thing that varies with the help switches is the ``note`` field,
-    which is offered when ``notes_enabled`` is true.
+    What varies with the help switches: the ``note`` field (offered when
+    ``notes_enabled``), the wording about what the model sees (a picture, or a
+    text description when ``screenshot`` is false) and one sentence about
+    automatic text continuing (when ``auto_advance_text`` is true; it says the
+    text is shown on the next turn only if ``dialog_text`` is true).
     """
-    parts = [_RULES_HEAD]
+    head = _RULES_HEAD if screenshot else _RULES_HEAD.replace(_RULES_HEAD_PICTURE, _RULES_HEAD_TEXT)
+    parts = [head]
     if notes_enabled:
         parts.append(_RULES_NOTE_FIELD)
     parts.append(_RULES_EXAMPLE_WITH_NOTE if notes_enabled else _RULES_EXAMPLE)
-    parts.append(_RULES_TAIL)
+    parts.append(_RULES_TAIL_LIST)
+    if auto_advance_text:
+        parts.append(_RULES_AUTO_ADVANCE_SHOWN if dialog_text else _RULES_AUTO_ADVANCE)
+    parts.append(_RULES_TAIL_END)
     text = "".join(parts)
     game = adapter_text.strip()
     if game:
@@ -201,11 +239,22 @@ def build_prompt(
     summary: str | None = None,
     nudge: str | None = None,
     hint: str | None = None,
+    seen_text: Sequence[str] = (),
 ) -> Prompt:
-    """Assemble one turn's prompt. See the module docstring for the layout."""
+    """Assemble one turn's prompt. See the module docstring for the layout.
+
+    ``seen_text`` is ``ActResult.seen_text`` of the previous turn: text that
+    went by while acting. It is shown only under ``dialog_text``.
+    """
     switches = config.help
 
-    system = rules_text(switches.notes, adapter_text)
+    system = rules_text(
+        switches.notes,
+        adapter_text,
+        screenshot=switches.screenshot,
+        auto_advance_text=switches.auto_advance_text,
+        dialog_text=switches.dialog_text,
+    )
 
     # Parts that come before the image.
     head: list[tuple[str, str]] = []
@@ -223,7 +272,14 @@ def build_prompt(
     if switches.ram_facts:
         head.append(("facts", _section("Facts", observation.facts_text.strip() or NONE_MARKER)))
 
+    if switches.tile_grid:
+        head.append(("map", _section("Map of the screen", (observation.map_text or "").strip("\n") or NONE_MARKER)))
+
     if switches.dialog_text:
+        seen = "\n\n".join(t.strip() for t in seen_text if t and t.strip())
+        if seen:
+            head.append(("seen_text", _section("Text shown during your last action", seen)))
+
         dialog = (observation.dialog_text or "").strip()
         head.append(("dialog", _section("Dialog", dialog or NONE_MARKER)))
 

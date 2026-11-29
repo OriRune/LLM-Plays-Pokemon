@@ -39,18 +39,24 @@ allow_remote_url = false
 connection_retries = 2
 
 [help]
-# Starting set of switches: "pixels_only", "baseline" or "full".
+# Starting set of switches: "pixels_only", "baseline", "full" or "text_only".
 #   pixels_only: the screenshot only (plus the model's own last action lists,
 #                which are always sent; see prompt.history_length)
-#   baseline:    screenshot, ram_facts, dialog_text, action_feedback, loop_detection, notes
-#   full:        everything on. Cannot run yet: it turns on switches that are not built.
+#   baseline:    screenshot, ram_facts, dialog_text, action_feedback, loop_detection, notes,
+#                auto_advance_text
+#   full:        every implemented switch on: baseline plus tile_grid. It gains a switch
+#                whenever one of the "not built yet" switches below is built.
+#   text_only:   full without the screenshot, for testing a model on a text description alone.
+# At least one of screenshot, ram_facts and tile_grid must be on, or the model would get no
+# description of the game and the config is rejected at load time.
 preset = "baseline"
 # Any switch below overrides the preset. All are true/false. Shown here with the baseline values.
 # The game image.
 screenshot = true
 # Location, party, badges and game mode as text.
 ram_facts = true
-# The text currently on screen, decoded from RAM.
+# The text currently on screen, decoded from RAM. Also text that went by while the last
+# presses ran (such as "RATTATA used TAIL WHIP!"), shown on the next turn.
 dialog_text = true
 # What the last action did (the feedback line in the history and the prompt).
 action_feedback = true
@@ -58,15 +64,19 @@ action_feedback = true
 loop_detection = true
 # The model's own persistent notes.
 notes = true
-# NOT BUILT YET (turning any of the next six on is an error at load time):
+# The harness pages through text that only waits for a button, so the model never has to
+# press A just to read on. Unlike the other switches this one changes what the adapter does,
+# not only what the prompt shows. The paged text is shown on the next turn under dialog_text.
+auto_advance_text = true
+# A text map of the tiles on screen, with its own legend. Off in baseline.
+tile_grid = false
+# NOT BUILT YET (turning any of the next five on is an error at load time):
 # A running summary of older turns.
 turn_summary = false
 # A periodic check of notes against facts.
 notes_review = false
 # Coordinate labels drawn on the screenshot.
 grid_overlay = false
-# A text map of nearby tiles.
-tile_grid = false
 # Visited areas and unexplored exits.
 exploration_map = false
 # A "walk to (x, y)" action.

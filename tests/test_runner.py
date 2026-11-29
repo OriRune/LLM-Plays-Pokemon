@@ -79,16 +79,16 @@ class World:
         return model.complete(messages, seed=seed, schema=schema)
 
 
-def make_config(tmp_path, **run):
+def make_config(tmp_path, help=None, **run):
     values = {"runs_dir": str(tmp_path / "runs"), "scenario": "c1_walk", "trials": 3, "extra_trials_on_split": 2,
               "max_idle_frames": 600, "base_seed": 100, "checkpoint_interval": 50, **run}
-    return parse_config({"run": values}, base_dir=tmp_path)
+    return parse_config({"run": values, "help": help or {}}, base_dir=tmp_path)
 
 
-def go(tmp_path, scripts, *, game_class=Game, length=5, run=None, **kwargs):
+def go(tmp_path, scripts, *, game_class=Game, length=5, run=None, help=None, **kwargs):
     world = World(scripts, game_class, length)
     lines: list[str] = []
-    outcome = run_scenario(make_config(tmp_path, **(run or {})), world.factory, world, report=lines.append, **kwargs)
+    outcome = run_scenario(make_config(tmp_path, help, **(run or {})), world.factory, world, report=lines.append, **kwargs)
     return outcome, world, lines
 
 
@@ -235,7 +235,7 @@ def test_errored_trial_is_counted_separately_and_the_run_goes_on(tmp_path):
 
 def test_an_exception_in_the_game_is_an_errored_trial_not_a_crashed_run(tmp_path):
     class Breaks(Game):
-        def act(self, presses):
+        def act(self, presses, **kwargs):
             raise RuntimeError("emulator fell over")
 
     world = World([RIGHT])
@@ -678,3 +678,39 @@ def test_replay_of_a_trial_with_a_checkpoint_load_and_skipped_turns(tmp_path):
     result = replay_trial(trial_dir, game, resolve_scenario(game, name), idle_frames=idle)
     assert result.reproduced, result.describe()
     assert game.loaded == ["turn_000002.state"]
+
+
+# ---- auto_advance_text in replay (WP7.3) -------------------------------------------
+
+
+@pytest.mark.parametrize("flag", [True, False])
+def test_a_run_and_its_replay_call_act_with_the_same_auto_advance_flag(tmp_path, flag):
+    outcome, world, _ = go(tmp_path, [RIGHT], run={"trials": 1}, help={"auto_advance_text": flag})
+    trial_dir = outcome.run_dir / "trial_1"
+    assert world.games[0].act_flags and set(world.games[0].act_flags) == {flag}
+    config, name, idle = replay_inputs(trial_dir)
+    assert config.help.auto_advance_text is flag
+    game = Game()
+    result = replay_trial(trial_dir, game, resolve_scenario(game, name), idle_frames=idle)
+    assert result.reproduced, result.describe()
+    assert game.act_flags and set(game.act_flags) == {flag}
+
+
+def test_replay_flag_can_be_given_explicitly(tmp_path):
+    trial_dir, scenario, idle, _ = _recorded_trial(tmp_path)
+    game = Game()
+    assert replay_trial(trial_dir, game, scenario, idle_frames=idle, auto_advance_text=False).reproduced
+    assert set(game.act_flags) == {False}
+
+
+def test_a_config_saved_before_the_switch_existed_replays_with_it_off(tmp_path):
+    trial_dir, scenario, idle, _ = _recorded_trial(tmp_path)
+    path = trial_dir.parent / "config.toml"
+    text = path.read_text()
+    assert "auto_advance_text = true" in text
+    path.write_text("".join(line + "\n" for line in text.splitlines() if not line.startswith("auto_advance_text")))
+    config, _, _ = replay_inputs(trial_dir)
+    assert config.help.auto_advance_text is False and "auto_advance_text" in config.help.overridden
+    game = Game()
+    assert replay_trial(trial_dir, game, scenario, idle_frames=idle).reproduced
+    assert set(game.act_flags) == {False}

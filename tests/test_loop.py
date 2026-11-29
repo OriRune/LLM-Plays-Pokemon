@@ -16,8 +16,10 @@ class CorridorGame:
     """A corridor of tiles 0..length. RIGHT moves one tile; reaching the end is the
     milestone ``reached_end``. Everything else is blocked or does nothing."""
 
-    def __init__(self, length=5):
+    def __init__(self, length=5, seen_text=("a sign",)):
         self.length = length
+        self.seen_text = tuple(seen_text)  # what every act reports as text that went by
+        self.act_flags: list[bool] = []  # the auto_advance_text value of each act call
         self.x = 0
         self.reached: list[str] = []
         self.checkpoints: dict[str, int] = {}
@@ -35,7 +37,8 @@ class CorridorGame:
             progress=frozenset({"map:0", f"tile:{self.x}"} | {f"milestone:{m}" for m in self.reached}),
         )
 
-    def act(self, presses):
+    def act(self, presses, *, auto_advance_text=False):
+        self.act_flags.append(auto_advance_text)
         executed, stop = [], None
         requested = sum(p.count for p in presses)
         for press in presses:
@@ -53,7 +56,7 @@ class CorridorGame:
                 break
         if self.x == self.length and "reached_end" not in self.reached:
             self.reached.append("reached_end")
-        return ActResult(tuple(executed), requested, stop, f"Now at x={self.x}.", frames=24 * len(executed), seen_text=("a sign",))
+        return ActResult(tuple(executed), requested, stop, f"Now at x={self.x}.", frames=24 * len(executed), seen_text=self.seen_text)
 
     def fingerprint(self):
         return f"corridor|{self.x}"
@@ -114,12 +117,12 @@ class ScriptedModel:
 RIGHT = reply([{"button": "RIGHT"}])
 
 
-def setup(tmp_path, model_script, *, budget=10, pass_milestone="reached_end", length=5, overrides=None):
+def setup(tmp_path, model_script, *, budget=10, pass_milestone="reached_end", length=5, overrides=None, seen_text=("a sign",)):
     data = {"run": {"runs_dir": str(tmp_path / "runs"), "checkpoint_interval": 4}}
     for section, values in (overrides or {}).items():
         data.setdefault(section, {}).update(values)
     config = parse_config(data, base_dir=tmp_path)
-    game = CorridorGame(length)
+    game = CorridorGame(length, seen_text)
     model = ScriptedModel(model_script)
     trial = RunLog(config).trial(1, seed=11, idle_frames=30)
     scenario = Scenario("corridor", "walk right", tmp_path / "none.state", pass_milestone, budget)
@@ -319,8 +322,70 @@ def test_should_stop_ends_the_trial_as_stopped(tmp_path):
 
 def test_unexpected_error_is_recorded_and_raised(tmp_path):
     config, game, model, trial, scenario = setup(tmp_path, [RIGHT], budget=3, pass_milestone=None)
-    game.act = lambda presses: (_ for _ in ()).throw(RuntimeError("emulator fell over"))
+    game.act = lambda presses, **kw: (_ for _ in ()).throw(RuntimeError("emulator fell over"))
     with pytest.raises(RuntimeError):
         run_trial(config, game, model, trial, scenario, seed=11, idle_frames=0)
     data = read_trial(trial.turns_path.parent)
     assert data.trial["end_reason"] == "error" and "emulator fell over" in data.trial["error"]
+
+
+# ---- auto_advance_text and text seen while acting (WP7.3) ----------------------
+
+
+def last_user_text(call):
+    content = call["messages"][1]["content"]
+    return content if isinstance(content, str) else "\n".join(p["text"] for p in content if p["type"] == "text")
+
+
+def test_auto_advance_text_switch_reaches_act(tmp_path):
+    _, game, _, _ = run(tmp_path, [RIGHT], budget=3, pass_milestone=None)  # baseline: on
+    assert game.act_flags == [True, True, True]
+    _, game, _, _ = run(tmp_path, [RIGHT], budget=2, pass_milestone=None, overrides={"help": {"auto_advance_text": False}})
+    assert game.act_flags == [False, False]
+    _, game, _, _ = run(tmp_path, [RIGHT], budget=2, pass_milestone=None, overrides={"help": {"preset": "pixels_only"}})
+    assert game.act_flags == [False, False]
+
+
+def test_seen_text_is_shown_on_the_next_turn_only(tmp_path):
+    _, _, model, trial = run(tmp_path, [RIGHT], budget=3, pass_milestone=None, seen_text=("RATTATA used TAIL WHIP!",))
+    assert "## Text shown during your last action" not in last_user_text(model.calls[0])  # nothing before turn 1
+    second = last_user_text(model.calls[1])
+    assert "## Text shown during your last action\nRATTATA used TAIL WHIP!" in second
+    assert second.index("## Text shown during your last action") < second.index("## Dialog")
+    records = read_trial(trial.turns_path.parent).records
+    assert "RATTATA used TAIL WHIP!" in records[1].prompt and "RATTATA" not in records[0].prompt
+    assert records[0].extra["seen_text"] == ["RATTATA used TAIL WHIP!"]  # still logged as before
+
+
+def test_seen_text_is_not_shown_with_dialog_text_off_but_is_still_logged(tmp_path):
+    _, _, model, trial = run(tmp_path, [RIGHT], budget=2, pass_milestone=None, seen_text=("RATTATA used TAIL WHIP!",),
+                             overrides={"help": {"dialog_text": False}})
+    assert "RATTATA" not in json.dumps(model.calls[1]["messages"])
+    assert read_trial(trial.turns_path.parent).records[0].extra["seen_text"] == ["RATTATA used TAIL WHIP!"]
+
+
+def test_no_seen_text_means_no_section(tmp_path):
+    _, _, model, _ = run(tmp_path, [RIGHT], budget=2, pass_milestone=None, seen_text=())
+    assert "## Text shown during your last action" not in last_user_text(model.calls[1])
+
+
+def test_seen_text_is_dropped_after_a_skipped_turn(tmp_path):
+    # turn 1 acts (text seen); turn 2's two replies are invalid, so it is skipped; turn 3 shows nothing
+    _, _, model, _ = run(tmp_path, [RIGHT, "nope", "nope", RIGHT], budget=3, pass_milestone=None)
+    assert "a sign" in last_user_text(model.calls[1])
+    assert "## Text shown during your last action" not in last_user_text(model.calls[3])
+
+
+def test_seen_text_is_dropped_after_a_checkpoint_load(tmp_path):
+    config, game, model, trial, scenario = setup(tmp_path, [RIGHT], budget=6, pass_milestone=None, length=20)
+    operator = Operator(trial)
+
+    class LoadAtTurnSix(Operator):
+        def poll(self_inner):
+            if game.x == 5 and not game.loaded:
+                (operator.dir / "load_checkpoint.txt").write_text(trial.checkpoint_path(turn=4).name)
+            return Operator.poll(self_inner)
+
+    run_trial(config, game, model, trial, scenario, seed=11, idle_frames=0, operator=LoadAtTurnSix(trial))
+    assert game.loaded and "a sign" in last_user_text(model.calls[4])
+    assert "## Text shown during your last action" not in last_user_text(model.calls[5])
