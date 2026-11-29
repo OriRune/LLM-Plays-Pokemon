@@ -68,8 +68,21 @@ Opt-in switches, in no preset:
 | `knowledge_base` | Goals and named memory entries the model writes itself, in place of notes |
 | `reflection` | Extra calls at pauses (after a battle, at a milestone, when stuck) that ask the model to update its memory. Needs `knowledge_base` |
 | `side_goals` | A second list beside the goals: things to look at on the way. Needs `knowledge_base` |
+| `place_notes` | A short list of notes per place, added to one at a time and shown while the model is there. Needs `knowledge_base` and `ram_facts` |
 | `commentary` | An optional comment in each reply, the model's own remarks for people watching |
 | `pathfinder` | A "walk to (x, y)" action: the harness finds the way and walks it, stopping for anything new. Needs `ram_facts` or the text map |
+
+### The model's memory (with `knowledge_base`)
+
+- **Goals** are the model's own list. A goal it drops while rewriting the list moves to "goals set aside" (at most 8), unless the new list only rewords it.
+- **Pinned goals** are yours: set them with P or `operator ... pinned`. They stay above the model's goals until you take them off.
+- **Entries** are named notes the model writes. Each may say what it rests on: `saw`, `told` or `guess`. Guesses are shown apart, with the turn they were written, until the model confirms them.
+- **Place notes** (switch `place_notes`) are a list per place that is only added to, so a new note cannot wipe out an old one.
+- An entry that only repeats what the Facts already show every turn, such as current HP, is refused, and the model is told (`prompt.knowledge_restate_share`, 0 turns this off).
+
+### Replies with text around the JSON
+
+A model that thinks out loud before its answer used to lose the turn. A reply that holds exactly one complete JSON answer, after a sentence or inside a code fence, is now used, and the turn record is marked `reply_rescued` so strict format compliance can still be counted. Set `reply_rescue = false` under `[prompt]` for the strict rule.
 
 ## The story of a run
 
@@ -100,12 +113,14 @@ When the game shows text, the DIALOGUE panel under the party row shows the conve
 | F2 | Take the controls (this pauses the run), and give them back |
 | G | Edit the model's goals. Enter starts a new line, Ctrl+Enter or Ctrl+S saves, Esc cancels |
 | Shift+G | Edit the model's side goals (runs with the `side_goals` switch) |
+| P | Edit the pinned goals: goals only you can set or take off. The model sees them above its own goals and cannot change them |
 | H | Type a hint for the model's next prompt. Enter sends |
 | C | Type a testing command for the game. Enter sends, and the answer is shown; `help` lists the commands |
 | I | Inspector: the last turn's exact prompt, the raw reply, each model call's numbers, the presses and the stuck detector's status |
 | S | Story: the model's short account of each stretch of play, newest at the bottom (runs with `--story`) |
 | Tab | Detail view: the whole window shows the text in full. Tab again to leave |
 | F5 | Save: a checkpoint at the end of this turn, or at once while paused |
+| Ctrl+Q | Save and stop: a checkpoint at the end of this turn (at once while paused), then the run ends. Once the run is over it closes the window |
 | + / - | Faster / slower. Reading pauses on text get shorter above x2 and stop at the fastest speed |
 | F11 | Full screen on and off. The window can also be resized |
 | Mouse wheel | Scroll the panel under the pointer |
@@ -153,13 +168,15 @@ Everything the window can do also works without it:
 .venv/bin/python -m harness operator RUN_OR_TRIAL_DIR hint "Try the door on the left."
 .venv/bin/python -m harness operator RUN_OR_TRIAL_DIR goals "Reach the next town" "Heal first"
 .venv/bin/python -m harness operator RUN_OR_TRIAL_DIR side_goals "Read the sign by the pond"
+.venv/bin/python -m harness operator RUN_OR_TRIAL_DIR pinned "Catch new kinds of creature when you meet them"
 .venv/bin/python -m harness operator RUN_OR_TRIAL_DIR command give potion 2
 .venv/bin/python -m harness operator RUN_OR_TRIAL_DIR load turn_000150.state
 .venv/bin/python -m harness operator RUN_OR_TRIAL_DIR save my-save-name
+.venv/bin/python -m harness operator RUN_OR_TRIAL_DIR quit
 .venv/bin/python -m harness operator RUN_OR_TRIAL_DIR status
 ```
 
-`press` pauses the run first; `release` ends your burst of presses, and `resume` lets the model play again. Goals take one goal per argument, at most 5.
+`press` pauses the run first; `release` ends your burst of presses, and `resume` lets the model play again. Goals take one goal per argument, at most 5. `pinned` with no text takes all pinned goals off. `quit` saves and stops the run after the turn being played.
 
 ### Testing commands
 
@@ -180,11 +197,18 @@ Giving an item does not move the story by itself. For example, Oak's Parcel in t
 
 ### What counts as assisted
 
-A trial in which a human gave a hint, pressed buttons, edited goals, ran a testing command or loaded a checkpoint is marked assisted and left out of pass rates. Pausing, stepping and saving do not mark it.
+A trial in which a human gave a hint, pressed buttons, edited goals (pinned goals included), ran a testing command or loaded a checkpoint is marked assisted and left out of pass rates. Pausing, stepping, saving and quitting do not mark it.
 
 ## Saves and resuming
 
 A run saves a checkpoint every 50 turns and at every milestone, and rewrites `checkpoints/latest.state` after every turn, so a stopped run loses at most the turn in progress.
+
+To stop a run, press Ctrl+Q in the watch window or Ctrl-C once in the terminal: both finish the turn being played and save it. A second Ctrl-C stops at once and loses only that turn. However a run ends, its last lines say what is on disk and how to go on:
+
+```
+Saved through turn 1845 (trial_1/checkpoints/manual_001845.state).
+To continue: .venv/bin/python -m harness run configs/kb_full_explore_strata.toml --resume runs/... --watch --story
+```
 
 ```
 .venv/bin/python -m harness save RUN_OR_TRIAL_DIR NAME     # keep a checkpoint under a name
