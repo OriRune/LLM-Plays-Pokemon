@@ -293,4 +293,5 @@ SYMBOLS = {
     "gSpecialVar_LastTalked":                                     (0x020370D2, 0x2),  # g
     "gSelectedObjectEvent":                                       (0x03005074, 0x1),  # g
     "gQuestLogState":                                             (0x0203ADFA, 0x1),  # g
+    "sMsgIsSignpost":                                             (0x03000FA1, 0x1),  # l
 }

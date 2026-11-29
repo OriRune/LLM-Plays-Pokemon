@@ -475,6 +475,16 @@ def test_exploration_map_on_with_nothing_explored_says_none(tmp_path):
     assert f"## Explored so far\n{NONE_MARKER}" in p.text
 
 
+def test_reach_text_replaces_the_explored_text_only_under_pathfinder(tmp_path):
+    obs = observation(explored_text="PLAINMARK", explored_reach_text="REACHMARK")
+    plain = build(make_config(exploration_map=True, ram_facts=True), tmp_path, observation=obs)
+    assert "PLAINMARK" in plain.text and "REACHMARK" not in all_text(plain)
+    walked = build(make_config(exploration_map=True, ram_facts=True, pathfinder=True), tmp_path, observation=obs)
+    assert "REACHMARK" in walked.text and "PLAINMARK" not in all_text(walked)
+    none = observation(explored_text="PLAINMARK")
+    assert "PLAINMARK" in build(make_config(exploration_map=True, ram_facts=True, pathfinder=True), tmp_path, observation=none).text
+
+
 def test_novelty_tokens_never_reach_the_prompt(tmp_path):
     for preset in ("pixels_only", "baseline", "full", "text_only"):
         assert "NOVELMARK" not in all_text(build(make_config(preset), tmp_path))

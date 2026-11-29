@@ -132,7 +132,7 @@ def test_why_no_way():
     assert pathfind.why_no_way(t, (1, 1), 3, (4, 3)) == pathfind.NoWay("not_standable")
     t = TextTerrain(["#@P.#"])
     assert pathfind.plan(t, (1, 0), 3, (3, 0)) is None
-    assert pathfind.why_no_way(t, (1, 0), 3, (3, 0)) == pathfind.NoWay("people")
+    assert pathfind.why_no_way(t, (1, 0), 3, (3, 0)) == pathfind.NoWay("people", (2, 0))
 
 
 def test_words_for_no_way_and_for_a_detour():
@@ -142,7 +142,8 @@ def test_words_for_no_way_and_for_a_detour():
     w.why = pathfind.NoWay("not_standable", (25, 15))
     assert _walk_phrase(w).endswith(": that tile cannot be stood on, and no tile next to it can be reached from here; "
                                     "the nearest tile that can be reached is (25,15)")
-    assert _why_words(pathfind.NoWay("people"), None) == ": someone or something standing there is in the way"
+    assert _why_words(pathfind.NoWay("people"), None) == ": someone or something standing on the way blocks it"
+    assert _why_words(pathfind.NoWay("people", (2, 0)), None) == ": what stands at (2,0) is in the way"
     assert _why_words(pathfind.NoWay("closed_off"), None) == ": nothing on this map connects it to where you are"
     d = DetourRun(0, 0, (28, 19), ended="arrived", steps=16, planned=16)
     assert _detour_phrase(d) == "you were walked around it to (28,19) in 16 steps"

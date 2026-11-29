@@ -244,6 +244,11 @@ class Observation:
     with the next set. The core never interprets the strings."""
 
     untried_text: str | None = None
+    # The same two texts with what a pathfinder knows of the current place added (what cannot be
+    # walked to from here, long ways, how an exit is entered). An adapter that can tell fills them;
+    # the prompt shows them in place of the plain ones only under the ``pathfinder`` switch.
+    explored_reach_text: str | None = None
+    untried_reach_text: str | None = None
     """One or two plain sentences naming what the exploration memory holds as not
     tried yet in the current place (exits not used, people not talked to, parts
     not seen), or None when there is nothing to name. Added to the stuck

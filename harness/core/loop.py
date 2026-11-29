@@ -816,7 +816,10 @@ class _Trial:
 
         # What the model has not tried here goes with the area notice only (build_prompt checks the switches).
         area_fired = "area" in status.events
-        area_untried = observation.untried_text if area_fired else None
+        untried_now = observation.untried_text
+        if self.config.help.pathfinder and observation.untried_reach_text is not None:
+            untried_now = observation.untried_reach_text  # only what can be walked to, nearest by walk
+        area_untried = untried_now if area_fired else None
         # Blocked on most of the last few turns: remind the model that walks find the way (build_prompt
         # shows it only with pathfinder and loop_detection on; the rule runs whatever the switches say).
         blocked_turns = self.walk_reminder.check(turn)
@@ -858,6 +861,7 @@ class _Trial:
         record.extra["stuck"] = status.to_dict()
         if area_fired:
             record.extra["untried_text"] = observation.untried_text  # logged whatever the switches say
+            record.extra["untried_reach_text"] = observation.untried_reach_text
         if blocked_turns:
             record.extra["walk_reminder"] = {"blocked": blocked_turns[0], "of": blocked_turns[1], "shown": reminder_shown}
         if hints_shown:
@@ -872,6 +876,7 @@ class _Trial:
         record.extra["location"] = observation.location
         record.extra["episode"] = observation.episode
         record.extra["explored_text"] = observation.explored_text  # logged whatever exploration_map says
+        record.extra["explored_reach_text"] = observation.explored_reach_text
         team, opposing = _members(observation.team), _members(observation.opposing)
         record.extra["team"] = team  # for the watch window and viewer; never in the prompt
         record.extra["opposing"] = opposing

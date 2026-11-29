@@ -316,8 +316,8 @@ Why no way was found
 --------------------
 
 A walk_to that finds no way, and a go_to that can reach none of its exits, say why
-(``pathfind.why_no_way``): someone or something standing there is in the way (a way exists without
-the people); the tile cannot be stood on and no tile next to it can be reached, with the nearest
+(``pathfind.why_no_way``): what stands at a named tile is in the way (a way exists without
+the people; the tile is named when one of them alone closes it); the tile cannot be stood on and no tile next to it can be reached, with the nearest
 tile within ``pathfind.NEAR_TILES`` that can; or the tile can be stood on but nothing on this map
 connects it to the player. ``details['walks']`` has ``why`` and ``near``.
 
@@ -1842,7 +1842,9 @@ def _why_words(why: "pathfind.NoWay | None", tile: str | None) -> str:
     if why is None:
         return ""
     if why.reason == "people":
-        return ": someone or something standing there is in the way"
+        if why.near:
+            return f": what stands at ({why.near[0]},{why.near[1]}) is in the way"
+        return ": someone or something standing on the way blocks it"
     if why.reason == "closed_off":
         what = "that tile can be stood on, but " if tile is not None else ""
         return f": {what}nothing on this map connects it to where you are"

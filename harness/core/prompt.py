@@ -912,7 +912,10 @@ def build_prompt(
         head.append(("map", _section("Map of the screen", (observation.map_text or "").strip("\n") or NONE_MARKER)))
 
     if switches.exploration_map:
-        explored = (observation.explored_text or "").strip("\n")
+        explored = observation.explored_text
+        if switches.pathfinder and observation.explored_reach_text is not None:
+            explored = observation.explored_reach_text  # the planner's marks are help of the pathfinder
+        explored = (explored or "").strip("\n")
         if explored and switches.pathfinder:
             explored += "\n" + EXPLORED_WALK_LINE
         head.append(("explored", _section("Explored so far", explored or NONE_MARKER)))
