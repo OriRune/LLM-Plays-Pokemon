@@ -89,8 +89,8 @@ def test_baseline_differs_from_full_only_by_the_maps_and_from_text_only_by_scree
 
 
 def test_turning_on_an_unbuilt_switch_on_full_names_it(tmp_path):
-    with pytest.raises(ConfigError, match="help.pathfinder") as exc:
-        load_config(write(tmp_path, '[help]\npreset = "full"\npathfinder = true\n'))
+    with pytest.raises(ConfigError, match="help.grid_overlay") as exc:
+        load_config(write(tmp_path, '[help]\npreset = "full"\ngrid_overlay = true\n'))
     assert "not implemented" in str(exc.value)
 
 
@@ -340,8 +340,8 @@ def test_parse_config_uses_base_dir(tmp_path):
 
 
 def test_direct_construction_is_validated():
-    with pytest.raises(ConfigError, match="help.pathfinder"):
-        HelpConfig(preset="baseline", pathfinder=True)
+    with pytest.raises(ConfigError, match="help.pathfinder needs"):
+        HelpConfig(preset="pixels_only", pathfinder=True)
     assert HelpConfig(preset="pixels_only").screenshot is True
     assert HelpConfig(preset="pixels_only", notes=True).overridden == ("notes",)
 
@@ -436,7 +436,7 @@ def test_apply_overrides_validates_like_a_file():
         ("nonsense.x", 1, "nonsense.x"),
         ("trials", 3, "section.key"),
         ("help.preset", "mega", "help.preset"),
-        ("help.pathfinder", True, "not implemented"),
+        ("help.grid_overlay", True, "not implemented"),
         ("model.base_url", "http://example.com/v1", "model.base_url"),
     ]:
         with pytest.raises(ConfigError, match=needle):

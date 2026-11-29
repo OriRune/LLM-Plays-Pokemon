@@ -93,7 +93,7 @@ from pathlib import Path
 from typing import Any, Callable, Protocol, Sequence
 
 from harness.core.config import Config
-from harness.core.interfaces import MAX_PRESSES_PER_TURN, ActResult, Adapter, Button, Observation, Press, Scenario
+from harness.core.interfaces import MAX_PRESSES_PER_TURN, Action, ActResult, Adapter, Button, Observation, Press, Scenario
 from harness.core.memory import MAX_GOALS, History, HistoryEntry, KnowledgeBase, Notes, TranscriptTurn, cut_text
 from harness.core.operator import read_commands, write_status
 from harness.core.model_client import ModelError, ModelResponse
@@ -102,6 +102,8 @@ from harness.core.reply import (
     REFLECTION_SCHEMA,
     InvalidReply,
     ParsedReply,
+    action_json,
+    actions_text,
     parse_reflection,
     parse_reply,
     reply_schema,
@@ -311,8 +313,9 @@ def call_seed(trial_seed: int, turn: int, attempt: int) -> int:
     return (trial_seed * 1_000_003 + turn * 7 + attempt) % (2**31)
 
 
-def describe_presses(presses: Sequence[Press]) -> str:
-    return ", ".join(p.button.value if p.count == 1 else f"{p.button.value} x{p.count}" for p in presses)
+def describe_presses(presses: Sequence[Action]) -> str:
+    """``UP x3, A``; a walk (pathfinder switch) as ``walk to (36,20)``."""
+    return actions_text(presses)
 
 
 Observer = Callable[[str, dict[str, Any]], None]
@@ -729,8 +732,9 @@ class _Trial:
                 self._apply_knowledge(turn, parsed, record)
             # The one help switch that reaches the adapter. Every other switch only
             # decides what the prompt shows; this one is help that acts (the adapter
-            # pages through text on the model's behalf, as the planned pathfinder
-            # would walk for it), so the adapter has to be told.
+            # pages through text on the model's behalf), so the adapter has to be told.
+            # The pathfinder acts too, but its switch is applied when the reply is parsed:
+            # the adapter gets walk_to items only when it is on.
             result = self.adapter.act(parsed.presses, auto_advance_text=self.config.help.auto_advance_text)
             self.frames += result.frames
             self.feedback = result.feedback
@@ -781,7 +785,7 @@ class _Trial:
             skipped=record.skipped,
             feedback=record.feedback,
             stop_event=record.stop_event,
-            executed=[b.value for b in record.executed],
+            executed=[action_json(b) for b in record.executed],
             seen_text=list(record.extra.get("seen_text", [])),
             milestones_new=list(record.milestones_new),
             milestones=list(self.result.milestones),
@@ -808,8 +812,9 @@ class _Trial:
         knowledge = self.config.help.knowledge_base
         commentary = self.config.help.commentary
         side_goals = self.config.help.side_goals
+        pathfinder = self.config.help.pathfinder
         schema = (
-            reply_schema(knowledge=knowledge, commentary=commentary, side_goals=side_goals)
+            reply_schema(knowledge=knowledge, commentary=commentary, side_goals=side_goals, pathfinder=pathfinder)
             if self.config.model.json_schema else None
         )
         calls: list[dict[str, Any]] = []
@@ -852,7 +857,8 @@ class _Trial:
             )
             try:
                 parsed = parse_reply(
-                    response.text, truncated=response.truncated, knowledge=knowledge, commentary=commentary, side_goals=side_goals
+                    response.text, truncated=response.truncated, knowledge=knowledge, commentary=commentary,
+                    side_goals=side_goals, pathfinder=pathfinder,
                 )
                 if commentary:
                     parsed = self._tidy_comment(parsed, record)
@@ -886,7 +892,8 @@ class _Trial:
                     messages = [
                         *messages,
                         {"role": "assistant", "content": response.text or "(empty reply)"},
-                        {"role": "user", "content": retry_message(invalid, knowledge=knowledge, side_goals=side_goals)},
+                        {"role": "user", "content": retry_message(invalid, knowledge=knowledge, side_goals=side_goals,
+                                                                  pathfinder=pathfinder)},
                     ]
 
         record.latency_s = latency if calls else None

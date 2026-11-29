@@ -51,7 +51,8 @@ from typing import Any, Mapping
 from PIL import Image
 
 from harness.core.config import Config, write_config
-from harness.core.interfaces import Button, Press
+from harness.core.interfaces import Action, Button, Press, WalkTo
+from harness.core.reply import action_from_json, action_json
 
 __all__ = [
     "Attempt",
@@ -300,7 +301,9 @@ class TurnRecord:
       None means the runtime did not report it.
     * ``actions`` are the parsed model actions (empty when skipped);
       ``presses_requested`` is the expanded total, ``executed`` the buttons
-      actually sent, which is shorter after a stop event.
+      actually sent, which is shorter after a stop event. Under the pathfinder
+      switch an action may be a walk (``{"walk_to": [x, y]}``), and an executed
+      walk is listed once, as the walk, never as the presses it made.
     * ``prompt`` is the full text sent. The image is not stored here: the
       native frame in ``frames/`` plus the config reproduces it.
     """
@@ -316,9 +319,9 @@ class TurnRecord:
     truncated: bool = False
     invalid_reason: str | None = None
     attempts: list[Attempt] = field(default_factory=list)
-    actions: tuple[Press, ...] = ()
+    actions: tuple[Action, ...] = ()
     presses_requested: int = 0
-    executed: tuple[Button, ...] = ()
+    executed: tuple[Button | WalkTo, ...] = ()
     stop_event: str | None = None
     feedback: str = ""
     latency_s: float | None = None
@@ -349,9 +352,9 @@ class TurnRecord:
             "truncated": self.truncated,
             "invalid_reason": self.invalid_reason,
             "attempts": [a.to_json() for a in self.attempts],
-            "actions": [{"button": Button(p.button).value, "count": p.count} for p in self.actions],
+            "actions": [action_json(p) for p in self.actions],
             "presses_requested": self.presses_requested,
-            "executed": [Button(b).value for b in self.executed],
+            "executed": [action_json(b if isinstance(b, WalkTo) else Button(b)) for b in self.executed],
             "stop_event": self.stop_event,
             "feedback": self.feedback,
             "latency_s": self.latency_s,
@@ -376,6 +379,9 @@ class TurnRecord:
         actions = _field(obj, "actions", (list,), where)
         presses = []
         for i, a in enumerate(actions):
+            if isinstance(a, dict) and "walk_to" in a:   # a walk (pathfinder switch)
+                presses.append(action_from_json(a, f"{where}.actions[{i}]"))
+                continue
             _check_keys(a, ("button", "count"), f"{where}.actions[{i}]")
             presses.append(
                 Press(
@@ -383,7 +389,10 @@ class TurnRecord:
                     _field(a, "count", (int,), f"{where}.actions[{i}]"),
                 )
             )
-        executed = [Button(b) for b in _field(obj, "executed", (list,), where)]
+        executed = [action_from_json(b, f"{where}.executed[{i}]")
+                    for i, b in enumerate(_field(obj, "executed", (list,), where))]
+        if any(isinstance(b, Press) for b in executed):
+            raise ValueError(f"{where}.executed: holds a button and count; expected button names and walks")
         intervention = _field(obj, "intervention", (dict,), where, allow_none=True)
         return cls(
             turn=_field(obj, "turn", (int,), where),

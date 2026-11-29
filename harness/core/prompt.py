@@ -51,6 +51,12 @@ absent (switch off) or present with the marker ``(none)`` (switch on, nothing
 to show). Only the summary, the text seen while acting, the memory notice, the
 nudge and the hint are absent when empty, because they appear rarely.
 
+With ``pathfinder`` on (opt-in) the rules explain the ``{"walk_to": [x, y]}``
+item under "actions" in a few plain sentences (no place, no way: the adapter
+finds it), add an example that walks up to someone and presses A, and say a
+walk counts as one press. A history line names a walk as "walk to (x,y)",
+never the presses it made. With the switch off nothing changes.
+
 Two switches also change the rules text. With ``screenshot`` off the rules say
 the model gets a text description of the game instead of a picture. With
 ``auto_advance_text`` on they add one sentence saying that text which only
@@ -118,7 +124,7 @@ from typing import Any, Sequence
 from PIL import Image
 
 from harness.core.config import Config, HelpConfig
-from harness.core.interfaces import MAX_PRESSES_PER_TURN, Button, Observation, Press
+from harness.core.interfaces import MAX_PRESSES_PER_TURN, Button, Observation, Press, WalkTo
 from harness.core.memory import (
     MAX_GOALS,
     MAX_SIDE_GOALS,
@@ -134,7 +140,7 @@ from harness.core.memory import (
     match_words,
     name_key,
 )
-from harness.core.reply import MAX_REMEMBER
+from harness.core.reply import MAX_REMEMBER, action_text
 
 __all__ = [
     "Prompt",
@@ -235,6 +241,18 @@ Rules for the actions:
 - The sequence stops early when something changes. For example, you walk into a wall, a battle starts, a new area loads or the text on the screen changes.
 - When you are not sure, send fewer presses."""
 
+# The walk_to item (pathfinder). It names no place and gives no way: the harness finds it.
+_FIELD_WALK = """
+  An item can also be {"walk_to": [x, y]}: you walk by yourself to the tile at x, y of the place you are in, in the same coordinates as your position. If someone or something is on that tile (a person, a sign, a wall), you stop next to it, facing it. If it is a door or stairs, you go through it. The items after a walk run once you get there; if the walk is stopped or cannot get there, they are not run."""
+
+_RULES_WALK_EXAMPLE = """
+
+Example of an answer that walks up to someone and talks to them:
+{"reasoning": "The man by the fence may know the way, so I walk up to him and talk to him.", "actions": [{"walk_to": [12, 7]}, {"button": "A"}]}"""
+
+_RULES_PRESS_COUNT = "A count of 3 is 3 presses."
+_RULES_PRESS_COUNT_WALK = "A count of 3 is 3 presses, and a walk is 1."
+
 _RULES_AUTO_ADVANCE = """
 - Text that only waits for a button is continued automatically, so you never need to press A just to read on."""
 
@@ -261,6 +279,7 @@ def rules_text(
     knowledge: bool = False,
     commentary: bool = False,
     side_goals: bool = False,
+    pathfinder: bool = False,
 ) -> str:
     """The system message: the fixed rules, then the adapter's game text.
 
@@ -274,12 +293,16 @@ def rules_text(
     something was learned, and a short guide says what is worth keeping.
     With ``commentary`` the ``comment`` field is listed first and the first
     example carries one. With ``side_goals`` (and ``knowledge``) the ``side_goals`` field is
-    explained after ``goals`` and the learning example shows one.
+    explained after ``goals`` and the learning example shows one. With ``pathfinder`` the
+    actions field explains the ``walk_to`` item, an example walks up to someone and talks,
+    and the press limit says a walk counts as one.
     """
     head = _RULES_HEAD if screenshot else _RULES_HEAD.replace(_RULES_HEAD_PICTURE, _RULES_HEAD_TEXT)
     if commentary:
         head = head.replace('\n- "reasoning"', _FIELD_COMMENT + '\n- "reasoning"', 1)
     parts = [head]
+    if pathfinder:
+        parts.append(_FIELD_WALK)
     if notes_enabled:
         parts.append(_RULES_NOTE_FIELD)
     side_goals = side_goals and knowledge
@@ -294,7 +317,11 @@ def rules_text(
     parts.append(example)
     if knowledge:
         parts.append(_RULES_KNOWLEDGE_EXAMPLE_SIDE if side_goals else _RULES_KNOWLEDGE_EXAMPLE)
-    parts.append(_RULES_TAIL_LIST)
+    if pathfinder:
+        parts.append(_RULES_WALK_EXAMPLE)
+        parts.append(_RULES_TAIL_LIST.replace(_RULES_PRESS_COUNT, _RULES_PRESS_COUNT_WALK, 1))
+    else:
+        parts.append(_RULES_TAIL_LIST)
     if auto_advance_text:
         parts.append(_RULES_AUTO_ADVANCE_SHOWN if dialog_text else _RULES_AUTO_ADVANCE)
     if knowledge:
@@ -359,22 +386,31 @@ def _png_size(png: bytes) -> tuple[int, int]:
 # --------------------------------------------------------------------------
 
 
-def _press_text(press: Press) -> str:
-    return press.button.value if press.count == 1 else f"{press.button.value} x{press.count}"
+def _press_text(press: Press | WalkTo) -> str:
+    return action_text(press)
 
 
 def _requested_text(entry: HistoryEntry) -> str:
     return ", ".join(_press_text(p) for p in entry.requested) or "nothing"
 
 
-def _executed_text(executed: tuple[Button, ...]) -> str:
-    runs: list[Press] = []
+def _executed_text(executed: tuple[Button | WalkTo, ...]) -> str:
+    """Runs of the same button merged (``UP x3``); a walk is listed as the walk (``walk to
+    (36,20)``), never as the presses it made."""
+    runs: list[Press | WalkTo] = []
     for button in executed:
-        if runs and runs[-1].button == button:
+        if isinstance(button, WalkTo):
+            runs.append(button)
+        elif runs and isinstance(runs[-1], Press) and runs[-1].button == button:
             runs[-1] = Press(button, runs[-1].count + 1)
         else:
             runs.append(Press(button, 1))
     return ", ".join(_press_text(p) for p in runs) or "nothing"
+
+
+def _asked(requested: Sequence[Press | WalkTo]) -> tuple[Button | WalkTo, ...]:
+    """The requested actions as ``executed`` would list them if all of them ran."""
+    return tuple(b for p in requested for b in ([p] if isinstance(p, WalkTo) else [p.button] * p.count))
 
 
 def _flat_text(boxes: Sequence[str]) -> str:
@@ -430,7 +466,7 @@ def _history_line_core(entry: HistoryEntry, with_feedback: bool) -> str:
         return f"{line} Result: {feedback}" if feedback else line
     if not with_feedback:
         return f"Turn {entry.turn}: {_requested_text(entry)}"
-    asked = tuple(b for p in entry.requested for b in [p.button] * p.count)
+    asked = _asked(entry.requested)
     if entry.stop_event is None and entry.executed == asked:
         ran = "Ran all of it."
     elif entry.stop_event is None:
@@ -610,6 +646,7 @@ def build_prompt(
         knowledge=switches.knowledge_base,
         commentary=switches.commentary,
         side_goals=switches.side_goals,
+        pathfinder=switches.pathfinder,
     )
 
     # Parts that come before the image.

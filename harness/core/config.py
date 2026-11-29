@@ -44,6 +44,12 @@ so far, with the exits seen and where those it used led. ``text_only`` is ``full
 model on a text description alone. A config where the model would get no
 description of the game at all (no screenshot, no facts and no map) is
 rejected at load time.
+
+``pathfinder`` (opt-in, in no preset) lets a reply's actions hold
+``{"walk_to": [x, y]}``: the adapter walks to that tile of the current place.
+Its switch is applied where the reply is parsed (the adapter only ever gets a
+walk when it is on). The model needs coordinates to use it, so it needs
+``ram_facts`` or ``tile_grid`` on.
 """
 from __future__ import annotations
 
@@ -118,14 +124,13 @@ NOT_IMPLEMENTED_SWITCHES: frozenset[str] = frozenset(
         "turn_summary",
         "notes_review",
         "grid_overlay",
-        "pathfinder",
     }
 )
 # -----------------------------------------------------------------------------
 
 #: Switches that are built but in no preset; a config turns them on by name.
 #: ``full`` leaves them off (``knowledge_base`` would clash with ``notes``).
-OPT_IN_SWITCHES: frozenset[str] = frozenset({"knowledge_base", "reflection", "commentary", "side_goals"})
+OPT_IN_SWITCHES: frozenset[str] = frozenset({"knowledge_base", "reflection", "commentary", "side_goals", "pathfinder"})
 
 _BASELINE_ON = frozenset(
     {
@@ -387,6 +392,11 @@ class HelpConfig:
             raise ConfigError("help: help.reflection needs help.knowledge_base on, since it only updates the knowledge base.")
         if self.side_goals and not self.knowledge_base:
             raise ConfigError("help: help.side_goals needs help.knowledge_base on, since the side goals are kept in the knowledge base.")
+        if self.pathfinder and not (self.ram_facts or self.tile_grid):
+            raise ConfigError(
+                "help: help.pathfinder needs help.ram_facts or help.tile_grid on, since a walk_to names a tile "
+                "by coordinates the model sees only there."
+            )
 
     def switches(self) -> dict[str, bool]:
         """Final value of every switch, in the spec's order."""

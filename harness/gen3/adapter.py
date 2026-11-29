@@ -25,6 +25,10 @@ running trial, and the saved one in a fresh adapter). Only where the player was 
 forgotten, so the jump is not taken for an exit. Nothing here steps the emulator, and a
 replay, which makes the same calls, rebuilds the same memory.
 
+``act`` also takes ``WalkTo`` items (the ``pathfinder`` switch; the core passes them only when
+it is on): the executor finds the way over the whole current map and walks it press by press
+under the same stop events (``actions.py``, "Walking"; ``pathfind.py``).
+
 Three more methods beyond the ``Adapter`` protocol serve the watch window and read only:
 ``icon(key)`` (a party icon as a PNG, read from the ROM), ``team_now()`` and the ``team`` and
 ``opposing`` of each observation (see ``team.py``).
@@ -44,7 +48,7 @@ import json
 from pathlib import Path
 from typing import Any, Sequence
 
-from harness.core.interfaces import ActResult, Button, Observation, Press, Scenario, TeamMember
+from harness.core.interfaces import ActResult, Action, Button, Observation, Scenario, TeamMember
 from harness.gen3.actions import Executor, Settle, frame_fingerprint
 from harness.gen3.cheats import Cheats
 from harness.gen3.explore import Explorer, map_size, novelty_tokens, read_people
@@ -176,7 +180,7 @@ class Gen3Adapter:
             self._battles += 1
         return f"battle {self._battles}"
 
-    def act(self, presses: Sequence[Press], *, auto_advance_text: bool = False) -> ActResult:
+    def act(self, presses: Sequence[Action], *, auto_advance_text: bool = False) -> ActResult:
         result, details, records = self.executor.run(presses, auto_advance_text=auto_advance_text)
         for record in records:      # the model's presses, then any auto-advance presses
             self.tracker.update(record.after.milestones_now)

@@ -302,51 +302,70 @@ def map_on_screen(bridge, profile, mode_state=None) -> bool:
     return cb2 == profile.symbol("CB2_Overworld") | 1
 
 
-def read_tilemap(bridge, profile, mode_state=None) -> TileMap | None:
-    """The tiles on screen, or None when the screen is not the overworld map.
-
-    ``mode_state`` is the ``read_mode`` result for this frame if the caller has one. Never
+class FieldGrid:
+    """The tiles of a rectangle of the current map as the game holds them now, with the step
+    rules of the module docstring. ``read_tilemap`` reads the screen's rectangle; the
+    pathfinder (``pathfind.py``) reads the whole map. Reads RAM and ROM once, in the
+    constructor (the grid row by row, only the part of each row inside the rectangle); never
     steps the emulator.
-    """
-    if not map_on_screen(bridge, profile, mode_state):
-        return None
-    tables = _field_tables(profile)
-    mb = _behaviors(tables)
-    sym = profile.symbol
 
-    xs, ys, grid = struct.unpack("<iiI", bridge.read_range(sym("VMap"), 12))
-    header = sym("gMapHeader")
-    layout = bridge.read32(header + HEADER_LAYOUT)
-    attrs = _attributes(bridge, layout)
-    connections = bridge.read8(sym("gMapConnectionFlags"))
-    sb1 = bridge.read32(sym("gSaveBlock1Ptr"))
-    cx, cy, group, number = struct.unpack("<hhbb", bridge.read_range(sb1 + SB1_POS, 6))
+    ``classify(x, y, elevation)`` gives the class of a tile for a player on ``elevation``
+    (``IsElevationMismatchAt`` and the warp events' level depend on it); the player's own
+    elevation is ``player_elevation``."""
 
-    avatar = bridge.read_range(sym("gPlayerAvatar"), 8)
-    surfing = bool(avatar[AVATAR_FLAGS] & AVATAR_FLAG_SURFING)
-    objects = bridge.read_range(sym("gObjectEvents"), OBJECT_EVENT_SIZE * OBJECT_EVENTS_COUNT)
-    me = avatar[AVATAR_OBJECT_ID] * OBJECT_EVENT_SIZE
-    player_elevation = objects[me + OBJ_ELEVATION] & 0x0F
-    px, py = (v - MAP_OFFSET for v in struct.unpack_from("<hh", objects, me + OBJ_CURRENT))
-    facing = FACING.get(objects[me + OBJ_FACING] & 0x0F, "unknown")
-    warps = _warps(bridge, header)
+    def __init__(self, bridge, profile, left: int, top: int, width: int, height: int):
+        self.mb = _behaviors(_field_tables(profile))
+        sym = profile.symbol
+        self.xs, self.ys, grid = struct.unpack("<iiI", bridge.read_range(sym("VMap"), 12))
+        header = sym("gMapHeader")
+        self.layout = bridge.read32(header + HEADER_LAYOUT)
+        self.attrs = _attributes(bridge, self.layout)
+        self.connections = bridge.read8(sym("gMapConnectionFlags"))
+        sb1 = bridge.read32(sym("gSaveBlock1Ptr"))
+        self.camera_x, self.camera_y, self.group, self.number = struct.unpack("<hhbb", bridge.read_range(sb1 + SB1_POS, 6))
 
-    left, top = cx - VIEW_LEFT, cy - VIEW_UP
-    width, height = VIEW_LEFT + 1 + VIEW_RIGHT, VIEW_UP + 1 + VIEW_DOWN
-    blocks: list[list[int]] = []
-    for j in range(height):
-        vy = top + j + MAP_OFFSET
-        row = [MAPGRID_UNDEFINED] * width
-        if 0 <= vy < ys:
-            x0 = max(0, left + MAP_OFFSET)
-            x1 = min(xs, left + MAP_OFFSET + width)
-            if x1 > x0:
-                raw = struct.unpack(f"<{x1 - x0}H", bridge.read_range(grid + 2 * (vy * xs + x0), 2 * (x1 - x0)))
-                row[x0 - left - MAP_OFFSET:x1 - left - MAP_OFFSET] = raw
-        blocks.append(row)
+        avatar = bridge.read_range(sym("gPlayerAvatar"), 8)
+        self.surfing = bool(avatar[AVATAR_FLAGS] & AVATAR_FLAG_SURFING)
+        self.objects = bridge.read_range(sym("gObjectEvents"), OBJECT_EVENT_SIZE * OBJECT_EVENTS_COUNT)
+        self.me = avatar[AVATAR_OBJECT_ID] * OBJECT_EVENT_SIZE
+        self.player_elevation = self.objects[self.me + OBJ_ELEVATION] & 0x0F
+        self.player = tuple(v - MAP_OFFSET for v in struct.unpack_from("<hh", self.objects, self.me + OBJ_CURRENT))
+        self.facing = FACING.get(self.objects[self.me + OBJ_FACING] & 0x0F, "unknown")
+        self.warps = _warps(bridge, header)
 
-    def border_ok(vx: int, vy: int) -> bool:
+        self.left, self.top, self.width, self.height = left, top, width, height
+        xs, ys = self.xs, self.ys
+        self.blocks: list[list[int]] = []
+        for j in range(height):
+            vy = top + j + MAP_OFFSET
+            row = [MAPGRID_UNDEFINED] * width
+            if 0 <= vy < ys:
+                x0 = max(0, left + MAP_OFFSET)
+                x1 = min(xs, left + MAP_OFFSET + width)
+                if x1 > x0:
+                    raw = struct.unpack(f"<{x1 - x0}H", bridge.read_range(grid + 2 * (vy * xs + x0), 2 * (x1 - x0)))
+                    row[x0 - left - MAP_OFFSET:x1 - left - MAP_OFFSET] = raw
+            self.blocks.append(row)
+
+    def block(self, x: int, y: int) -> int:
+        """The grid cell at map tile (x, y), ``MAPGRID_UNDEFINED`` outside the rectangle read."""
+        i, j = x - self.left, y - self.top
+        if 0 <= j < self.height and 0 <= i < self.width:
+            return self.blocks[j][i]
+        return MAPGRID_UNDEFINED
+
+    def behavior(self, x: int, y: int) -> int | None:
+        block = self.block(x, y)
+        return None if block == MAPGRID_UNDEFINED else _behavior(self.attrs, block & METATILE_ID_MASK)
+
+    def elevation(self, x: int, y: int) -> int:
+        """MapGridGetElevationAt (0 for an undefined cell)."""
+        block = self.block(x, y)
+        return 0 if block == MAPGRID_UNDEFINED else block >> ELEVATION_SHIFT
+
+    def _border_ok(self, vx: int, vy: int) -> bool:
         """GetMapBorderIdAt(...) != CONNECTION_INVALID for a defined cell."""
+        xs, ys, connections = self.xs, self.ys, self.connections
         if vx >= xs - (MAP_OFFSET + 1):
             return bool(connections & CONNECTION_EAST)
         if vx < MAP_OFFSET:
@@ -357,48 +376,89 @@ def read_tilemap(bridge, profile, mode_state=None) -> TileMap | None:
             return bool(connections & CONNECTION_NORTH)
         return True
 
+    def classify(self, x: int, y: int, elevation: int) -> tuple[str, str | None, bool]:
+        """(class, direction to press on an ``X`` tile or None, whether that ``X`` is side
+        stairs) of the tile at (x, y) for a player on ``elevation``."""
+        mb, surfing = self.mb, self.surfing
+        block = self.block(x, y)
+        vx, vy = x + MAP_OFFSET, y + MAP_OFFSET
+        inside = 0 <= vx < self.xs and 0 <= vy < self.ys
+        if not inside or block == MAPGRID_UNDEFINED:
+            return BLOCKED, None, False
+        behavior = _behavior(self.attrs, block & METATILE_ID_MASK)
+        tile_elevation = block >> ELEVATION_SHIFT
+        blocked = bool((block >> COLLISION_SHIFT) & COLLISION_MASK) or not self._border_ok(vx, vy)
+        mismatch = (elevation != 0 and tile_elevation not in (0, 15) and tile_elevation != elevation
+                    and not (surfing and tile_elevation == 3))   # CanStopSurfing: a surfer may land
+        warp_here = (x, y) in self.warps and self.warps[(x, y)] in (0, elevation)
+        if behavior in mb.ledges:
+            return LEDGE[mb.ledges[behavior]], None, False
+        if behavior == mb.door and warp_here:
+            return DOOR, None, False
+        if behavior in mb.surfable:
+            return (OPEN if surfing and not blocked else WATER), None, False
+        if blocked or mismatch:
+            if behavior in mb.signs:
+                return SIGN, None, False
+            if behavior == mb.counter:
+                return COUNTER, None, False
+            return BLOCKED, None, False
+        if warp_here and behavior in mb.step_warps:
+            return STEP_WARP, None, False
+        if warp_here and behavior in mb.press_warps:
+            return PRESS_WARP, mb.press_warps[behavior], behavior in mb.stairs
+        if behavior in mb.signs:
+            return SIGN, None, False
+        if behavior == mb.counter:
+            return COUNTER, None, False
+        if behavior in mb.tall_grass:
+            return GRASS, None, False
+        return OPEN, None, False
+
+    def closed_between(self, a: tuple[int, int], direction: str) -> bool:
+        """``IsMetatileDirectionallyImpassable`` for a step from tile ``a`` in ``direction``:
+        the side of the tile left or the facing side of the tile entered is closed. Symmetric:
+        the same edge blocks the step back."""
+        dx, dy = DIRECTIONS[direction]
+        here = self.behavior(*a)
+        there = self.behavior(a[0] + dx, a[1] + dy)
+        back = {"up": "down", "down": "up", "left": "right", "right": "left"}[direction]
+        return (here is not None and here in self.mb.closed[direction]) or \
+            (there is not None and there in self.mb.closed[back])
+
+
+def read_tilemap(bridge, profile, mode_state=None) -> TileMap | None:
+    """The tiles on screen, or None when the screen is not the overworld map.
+
+    ``mode_state`` is the ``read_mode`` result for this frame if the caller has one. Never
+    steps the emulator.
+    """
+    if not map_on_screen(bridge, profile, mode_state):
+        return None
+    sym = profile.symbol
+    sb1 = bridge.read32(sym("gSaveBlock1Ptr"))
+    cx, cy = struct.unpack("<hh", bridge.read_range(sb1 + SB1_POS, 4))
+    left, top = cx - VIEW_LEFT, cy - VIEW_UP
+    width, height = VIEW_LEFT + 1 + VIEW_RIGHT, VIEW_UP + 1 + VIEW_DOWN
+    g = FieldGrid(bridge, profile, left, top, width, height)
+    mb, attrs, blocks, objects, me = g.mb, g.attrs, g.blocks, g.objects, g.me
+    group, number = g.group, g.number
+    player_elevation = g.player_elevation
+    px, py = g.player
+    facing = g.facing
+
     press: dict[tuple[int, int], str] = {}
     stairs: set[tuple[int, int]] = set()
 
-    def classify(x: int, y: int, block: int) -> str:
-        vx, vy = x + MAP_OFFSET, y + MAP_OFFSET
-        inside = 0 <= vx < xs and 0 <= vy < ys
-        if not inside or block == MAPGRID_UNDEFINED:
-            return BLOCKED
-        behavior = _behavior(attrs, block & METATILE_ID_MASK)
-        elevation = block >> ELEVATION_SHIFT
-        blocked = bool((block >> COLLISION_SHIFT) & COLLISION_MASK) or not border_ok(vx, vy)
-        mismatch = (player_elevation != 0 and elevation not in (0, 15) and elevation != player_elevation
-                    and not (surfing and elevation == 3))   # CanStopSurfing: a surfer may land
-        warp_here = (x, y) in warps and warps[(x, y)] in (0, player_elevation)
-        if behavior in mb.ledges:
-            return LEDGE[mb.ledges[behavior]]
-        if behavior == mb.door and warp_here:
-            return DOOR
-        if behavior in mb.surfable:
-            return OPEN if surfing and not blocked else WATER
-        if blocked or mismatch:
-            if behavior in mb.signs:
-                return SIGN
-            if behavior == mb.counter:
-                return COUNTER
-            return BLOCKED
-        if warp_here and behavior in mb.step_warps:
-            return STEP_WARP
-        if warp_here and behavior in mb.press_warps:
-            press[(x, y)] = mb.press_warps[behavior]
-            if behavior in mb.stairs:
+    def classify(x: int, y: int) -> str:
+        cls, direction, is_stairs = g.classify(x, y, player_elevation)
+        if direction is not None:
+            press[(x, y)] = direction
+            if is_stairs:
                 stairs.add((x, y))
-            return PRESS_WARP
-        if behavior in mb.signs:
-            return SIGN
-        if behavior == mb.counter:
-            return COUNTER
-        if behavior in mb.tall_grass:
-            return GRASS
-        return OPEN
+        return cls
 
-    cells = [[classify(left + i, top + j, blocks[j][i]) for i in range(width)] for j in range(height)]
+    cells = [[classify(left + i, top + j) for i in range(width)] for j in range(height)]
 
     # Walls along one side of a tile (the edge between two otherwise open tiles). The game
     # checks the side of the tile left (gOppositeDirectionBlockedMetatileFuncs) and the facing
@@ -448,7 +508,7 @@ def read_tilemap(bridge, profile, mode_state=None) -> TileMap | None:
     things.sort(key=lambda t: (t.y, t.x))
     return TileMap(map_id=(group, number), left=left, top=top, rows=tuple("".join(r) for r in cells),
                    player=(px, py), facing=facing, under=under, press=press, things=tuple(things),
-                   surfing=surfing, stairs=frozenset(stairs), walls=frozenset(walls))
+                   surfing=g.surfing, stairs=frozenset(stairs), walls=frozenset(walls))
 
 
 # --- Rendering ----------------------------------------------------------------------------
