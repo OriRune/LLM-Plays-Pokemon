@@ -384,6 +384,9 @@ MAX_GOALS = 5
 MAX_SIDE_GOALS = 5
 """The side goals (switch ``side_goals``) are a second short list, apart from the goals."""
 
+MAX_SET_ASIDE = 5
+"""Goals the harness keeps when the model's own write leaves them out of its goals. The oldest falls off."""
+
 KNOWLEDGE_VERSION = 1
 
 
@@ -429,11 +432,30 @@ class Entry:
 
 
 @dataclass(frozen=True)
+class SetAside:
+    """A goal that was left out of the goals list, and the turn it was set aside."""
+
+    text: str
+    turn: int
+
+    def to_json(self) -> dict[str, object]:
+        return {"text": self.text, "turn": self.turn}
+
+
+def aside_text(item: object) -> str:
+    """The text of one set-aside item as the logs carry it (``{"text", "turn"}``; a bare string also works)."""
+    if isinstance(item, dict):
+        return str(item.get("text", ""))
+    return str(item)
+
+
+@dataclass(frozen=True)
 class Change:
     """One write the model asked for, as it was applied or refused.
 
-    ``kind`` is ``goals``, ``side_goals``, ``added``, ``replaced``, ``deleted`` or ``refused``.
-    A refusal has ``reason`` ``full`` (the entry cap is reached), ``not_found``
+    ``kind`` is ``goals``, ``side_goals``, ``set_aside``, ``added``, ``replaced``, ``deleted`` or
+    ``refused``. For ``set_aside`` ``old`` and ``new`` are the whole list of goals set aside before
+    and after, each item ``{"text", "turn"}``. A refusal has ``reason`` ``full`` (the entry cap is reached), ``not_found``
     (an empty text for a name that does not exist) or ``no_name``. ``cut`` is
     true when the stored text is shorter than what was written. ``notice`` is
     the sentence the model is shown on its next turn, or None when there is
@@ -443,8 +465,8 @@ class Change:
     kind: str
     turn: int
     name: str | None = None
-    old: str | list[str] | None = None
-    new: str | list[str] | None = None
+    old: str | list[str] | list[dict[str, object]] | None = None
+    new: str | list[str] | list[dict[str, object]] | None = None
     reason: str | None = None
     cut: bool = False
     notice: str | None = None
@@ -462,6 +484,17 @@ class Change:
         if self.kind == "side_goals":
             goals = list(self.new or [])
             return ("side goals: " + "; ".join(_short(g, 60) for g in goals) if goals else "side goals cleared") + tail
+        if self.kind == "set_aside":
+            before = [aside_text(x) for x in (self.old or [])]
+            after = [aside_text(x) for x in (self.new or [])]
+            put = [g for g in after if g.casefold() not in {b.casefold() for b in before}]
+            gone = [g for g in before if g.casefold() not in {a.casefold() for a in after}]
+            parts = []
+            if put:
+                parts.append("set aside: " + "; ".join(_short(g, 60) for g in put))
+            if gone:
+                parts.append("no longer set aside: " + "; ".join(_short(g, 60) for g in gone))
+            return " · ".join(parts) or "goals set aside: " + ("; ".join(_short(g, 60) for g in after) or "none")
         if self.kind == "added":
             return f"wrote '{self.name}': {_short(str(self.new))}{tail}"
         if self.kind == "replaced":
@@ -498,7 +531,9 @@ class KnowledgeBase:
         {"v": 1, "goals": ["..."], "entries": [{"name", "text", "written", "changed"}, ...]}
 
     With side goals (``side_goals`` switch) the file also has ``"side_goals": ["..."]``, written
-    only while the list is not empty; a file without the key loads with none.
+    only while the list is not empty; a file without the key loads with none. The same goes for
+    ``"set_aside": [{"text", "turn"}, ...]``: the goals the model's own writes left out of its goals
+    (at most ``MAX_SET_ASIDE``, newest last), kept so that they are not lost.
     """
 
     def __init__(self, max_entries: int = 200, entry_tokens: int = 60, path: Path | str | None = None):
@@ -510,6 +545,7 @@ class KnowledgeBase:
         self.path = Path(path) if path is not None else None
         self._goals: list[str] = []
         self._side_goals: list[str] = []
+        self._set_aside: list[SetAside] = []
         self._entries: dict[str, Entry] = {}
 
     @classmethod
@@ -529,6 +565,11 @@ class KnowledgeBase:
     @property
     def side_goals(self) -> tuple[str, ...]:
         return tuple(self._side_goals)
+
+    @property
+    def set_aside(self) -> tuple[SetAside, ...]:
+        """The goals set aside, oldest first."""
+        return tuple(self._set_aside)
 
     @property
     def entries(self) -> tuple[Entry, ...]:
@@ -579,6 +620,45 @@ class KnowledgeBase:
         notice = "Some of your side goals were too long or too many and were cut short." if cut else None
         return Change("side_goals", turn, old=old, new=list(new), cut=cut, notice=notice)
 
+    def _aside_change(self, before: list[SetAside], turn: int) -> Change | None:
+        if before == self._set_aside:
+            return None
+        return Change("set_aside", turn, old=[a.to_json() for a in before], new=[a.to_json() for a in self._set_aside])
+
+    def set_set_aside(self, goals: "list[str] | tuple[str, ...]", turn: int) -> Change | None:
+        """Replace the whole list of goals set aside. A text already in the list keeps its turn;
+        a new one gets ``turn``. Returns None when nothing changed."""
+        before = list(self._set_aside)
+        old_turns = {name_key(a.text): a.turn for a in before}
+        new: list[SetAside] = []
+        for goal in goals:
+            flat = clean_line(goal)
+            if not flat:
+                continue
+            flat, _ = _cut(flat, self.entry_tokens)
+            key = name_key(flat)
+            if any(name_key(a.text) == key for a in new):
+                continue
+            new.append(SetAside(flat, old_turns.get(key, turn)))
+        self._set_aside = new[-MAX_SET_ASIDE:]
+        return self._aside_change(before, turn)
+
+    def _update_set_aside(self, old_goals: list[str], turn: int, park_old: bool) -> Change | None:
+        """After the goals changed: take a goal that is set aside out when it is back in the goals, and
+        (``park_old``) put every old goal that is no longer in the goals on the list, newest last."""
+        before = list(self._set_aside)
+        now = {name_key(g) for g in self._goals}
+        kept = [a for a in before if name_key(a.text) not in now]
+        if park_old:
+            for goal in old_goals:
+                key = name_key(goal)
+                if key in now:
+                    continue
+                kept = [a for a in kept if name_key(a.text) != key]
+                kept.append(SetAside(goal, turn))
+        self._set_aside = kept[-MAX_SET_ASIDE:]
+        return self._aside_change(before, turn)
+
     def write(self, name: str, text: str | None, turn: int) -> Change | None:
         """Add, replace or delete one entry (``text`` empty or None deletes).
         Returns None when the write changes nothing."""
@@ -614,16 +694,30 @@ class KnowledgeBase:
     def apply(
         self, goals: "list[str] | tuple[str, ...] | None", writes, turn: int,
         side_goals: "list[str] | tuple[str, ...] | None" = None,
+        set_aside: "list[str] | tuple[str, ...] | None" = None, park_old: bool = True,
     ) -> list[Change]:
-        """Apply a reply's ``goals`` and ``side_goals`` (None: unchanged) and ``writes`` (items
-        with ``name`` and ``text``, in order). Saves once if anything changed."""
+        """Apply a reply's ``goals``, ``side_goals`` and ``set_aside`` (None: unchanged) and ``writes``
+        (items with ``name`` and ``text``, in order). Saves once if anything changed.
+
+        ``set_aside`` (a reflection's) replaces the list of goals set aside first; then, when the goals
+        change, a new goal that is on that list takes its entry off it and, with ``park_old`` (the
+        model's own writes; an operator's replacement passes False), each old goal missing from the
+        new goals goes on it."""
         if isinstance(turn, bool) or not isinstance(turn, int) or turn < 0:
             raise ValueError(f"turn must be a non-negative integer, got {turn!r}")
         changes: list[Change] = []
+        if set_aside is not None:
+            change = self.set_set_aside(set_aside, turn)
+            if change is not None:
+                changes.append(change)
         if goals is not None:
+            old_goals = list(self._goals)
             change = self.set_goals(goals, turn)
             if change is not None:
                 changes.append(change)
+                moved = self._update_set_aside(old_goals, turn, park_old)
+                if moved is not None:
+                    changes.append(moved)
         if side_goals is not None:
             change = self.set_side_goals(side_goals, turn)
             if change is not None:
@@ -644,6 +738,8 @@ class KnowledgeBase:
         }
         if self._side_goals:
             data["side_goals"] = list(self._side_goals)
+        if self._set_aside:
+            data["set_aside"] = [a.to_json() for a in self._set_aside]
         return data
 
     def save(self, path: Path | str | None = None) -> None:
@@ -668,6 +764,12 @@ class KnowledgeBase:
         kb._goals = [clean_line(g) for g in data.get("goals", []) if isinstance(g, str) and clean_line(g)]
         side = data.get("side_goals", [])           # absent in files from before the side goals
         kb._side_goals = [clean_line(g) for g in side if isinstance(g, str) and clean_line(g)] if isinstance(side, list) else []
+        aside = data.get("set_aside", [])           # absent in files from before the goals set aside
+        for item in aside if isinstance(aside, list) else []:
+            text, turn = (item.get("text"), item.get("turn", 0)) if isinstance(item, dict) else (None, 0)
+            if isinstance(text, str) and clean_line(text) and isinstance(turn, int) and not isinstance(turn, bool):
+                kb._set_aside.append(SetAside(clean_line(text), turn))
+        kb._set_aside = kb._set_aside[-MAX_SET_ASIDE:]
         for item in data.get("entries", []):
             if not isinstance(item, dict):
                 continue

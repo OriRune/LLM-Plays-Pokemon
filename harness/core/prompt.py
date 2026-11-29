@@ -107,6 +107,13 @@ you are near them" follows the goals ("(none)" when empty), and the reflection s
 them too. With the switch off nothing of this is built, so a prompt is byte for byte what it was
 before the switch existed, whatever the knowledge base holds.
 
+Goals set aside (``knowledge_base``, no switch of its own). When the model's own write leaves a goal
+out of its goals, the knowledge base keeps it on a list of at most five. The section "Goals you set
+aside" follows the goals (and the side goals) and is built only while the list is not empty: one
+line per goal with the turn it was set aside, then one line saying that putting a goal back in the
+goals takes it up again. The ``goals`` field's description says a goal left out is kept there. The
+reflection shows the same section and may send ``set_aside`` to replace the list.
+
 Area notice. ``build_prompt``'s ``untried`` (``Observation.untried_text`` on a turn where the stuck
 detector's area notice fires) is added to the end of the notice under ``exploration_map``; the
 reflection that notice can start gets it in its reason under the same switch (and the whole area
@@ -127,6 +134,7 @@ from harness.core.config import Config, HelpConfig
 from harness.core.interfaces import MAX_PRESSES_PER_TURN, Button, Observation, Press, WalkTo
 from harness.core.memory import (
     MAX_GOALS,
+    MAX_SET_ASIDE,
     MAX_SIDE_GOALS,
     Entry,
     History,
@@ -194,10 +202,13 @@ Example of a valid answer:
 # The goals, remember and recall fields (knowledge_base). The second example
 # is invented and generic on purpose: it must not hint at any real game.
 _FIELD_GOALS = f"""
-- "goals": optional. Your goals, most important first, at most {MAX_GOALS}. Send it only when your goals change. It replaces the whole list."""
+- "goals": optional. Your goals, most important first, at most {MAX_GOALS}. Send it only when your goals change. It replaces the whole list. A goal you leave out of the list is kept in a list of goals set aside, so nothing is lost."""
 
 _FIELD_SIDE_GOALS = f"""
 - "side_goals": optional. A second list, apart from your goals: things to look at when you are near them, such as a door you have not tried, a person you have not talked to, or something odd. At most {MAX_SIDE_GOALS}. They do not replace your goals: keep working on your goals and look at these on the way. Take an entry off once you have looked at it. Send it only when it changes. It replaces the whole list."""
+
+_FIELD_SET_ASIDE = f"""
+- "set_aside": optional. Goals that an earlier answer left out of your goals are kept, so nothing is lost, and shown under "Goals you set aside". Send "set_aside" to take off the ones that are finished or no longer make sense. At most {MAX_SET_ASIDE}. It replaces the whole list."""
 
 _FIELD_REMEMBER = """
 - "remember": optional. A list of things to keep in your memory, each {"name": "...", "text": "..."}. Writing a name you already have replaces it. An empty text deletes it."""
@@ -352,7 +363,7 @@ Example of a valid answer when nothing new happened:
 def reflection_rules_text(adapter_text: str = "", *, side_goals: bool = False) -> str:
     """The system message of the reflection call. It depends on no switch but ``side_goals``:
     the reply has no actions and the memory works the same at any help level."""
-    fields = [_FIELD_GOALS, _FIELD_SIDE_GOALS, _FIELD_REMEMBER] if side_goals else [_FIELD_GOALS, _FIELD_REMEMBER]
+    fields = [_FIELD_GOALS, _FIELD_SIDE_GOALS, _FIELD_SET_ASIDE, _FIELD_REMEMBER] if side_goals else [_FIELD_GOALS, _FIELD_SET_ASIDE, _FIELD_REMEMBER]
     parts = [_REFLECTION_HEAD, *fields, _REFLECTION_EXAMPLES, _GUIDE_HEAD, _GUIDE_BODY, _RULES_TAIL_END]
     text = "".join(parts)
     game = adapter_text.strip()
@@ -557,6 +568,16 @@ def select_knowledge(
 
 
 SIDE_GOALS_TITLE = "Side goals: things to look at when you are near them"
+SET_ASIDE_TITLE = "Goals you set aside"
+SET_ASIDE_HINT = "Put one of these back in your goals to take it up again."
+
+
+def _set_aside_section(knowledge: KnowledgeBase) -> list[tuple[str, str]]:
+    """The goals set aside, one line each; no section while there are none."""
+    if not knowledge.set_aside:
+        return []
+    lines = [f"- {a.text} (set aside on turn {a.turn})" for a in knowledge.set_aside]
+    return [("set_aside", _section(SET_ASIDE_TITLE, "\n".join([*lines, SET_ASIDE_HINT])))]
 
 
 def _knowledge_sections(
@@ -577,6 +598,7 @@ def _knowledge_sections(
     return [
         ("goals", _section("Your goals", "\n".join(_goal_lines(knowledge.goals)) or NONE_MARKER)),
         *side,
+        *_set_aside_section(knowledge),
         ("knowledge", _section(known_title, "\n".join(e.render() for e in shown) or NONE_MARKER)),
         ("knowledge_names", _section("Other things you know (names only)", "\n".join(f"- {e.name}" for e in others) or NONE_MARKER)),
     ]

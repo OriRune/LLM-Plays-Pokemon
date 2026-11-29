@@ -114,7 +114,7 @@ from typing import Any, Callable, Protocol, Sequence
 
 from harness.core.config import Config
 from harness.core.interfaces import MAX_PRESSES_PER_TURN, Action, ActResult, Adapter, Button, Observation, Press, Scenario
-from harness.core.memory import MAX_GOALS, History, HistoryEntry, KnowledgeBase, Notes, TranscriptTurn, cut_text
+from harness.core.memory import MAX_GOALS, History, HistoryEntry, KnowledgeBase, Notes, TranscriptTurn, aside_text, cut_text
 from harness.core.operator import read_commands, write_status
 from harness.core.model_client import ModelError, ModelResponse
 from harness.core.prompt import ReflectionReason, build_prompt, build_reflection_prompt
@@ -482,12 +482,15 @@ class _Burst:
 
 
 GOAL_LISTS: dict[str, Callable[[KnowledgeBase, list[str], int], list[Any]]] = {
-    "goals": lambda kb, items, turn: kb.apply(items, [], turn),
+    "goals": lambda kb, items, turn: kb.apply(items, [], turn, park_old=False),  # a human's removal is meant
     "side_goals": lambda kb, items, turn: kb.apply(None, [], turn, side_goals=items),
+    "set_aside": lambda kb, items, turn: kb.apply(None, [], turn, set_aside=items),
 }
 """Operator command kind -> how it replaces that list of the knowledge base (returns the
-``Change``s). A second list (side goals) is one more entry here, plus its kind in
-``harness.core.operator.KINDS`` and a line in ``_operator_note``."""
+``Change``s). A further list is one more entry here, plus its kind in
+``harness.core.operator.KINDS``, in ``harness.core.runlog`` (``INTERVENTION_KINDS`` and
+``ASSISTING_KINDS``), in the CLI's choices and a line in ``_operator_note``. An operator's goals
+replacement does not set the old goals aside (``park_old=False``)."""
 
 
 class _Trial:
@@ -747,6 +750,7 @@ class _Trial:
                     "goals": list(self.knowledge.goals),
                     "entries": [{"name": e.name, "text": e.text} for e in self.knowledge.entries],
                     **self._side_goals_payload(),
+                    **self._set_aside_payload(),
                 }
                 if self.knowledge is not None
                 else None
@@ -980,6 +984,12 @@ class _Trial:
 
     # ------------------------------------------------------- knowledge base
 
+    def _set_aside_payload(self) -> dict[str, Any]:
+        """``{"set_aside": [{"text", "turn"}, ...]}`` for the observer's payloads, only when the list is not empty."""
+        if self.knowledge is None or not self.knowledge.set_aside:
+            return {}
+        return {"set_aside": [a.to_json() for a in self.knowledge.set_aside]}
+
     def _side_goals_payload(self) -> dict[str, Any]:
         """``{"side_goals": [...]}`` for the observer's payloads, only with the ``side_goals`` switch on."""
         if self.knowledge is None or not self.config.help.side_goals:
@@ -1155,10 +1165,14 @@ class _Trial:
         changes = []
         if parsed is not None:
             info["reasoning"] = parsed.reasoning
-            changes = self.knowledge.apply(parsed.goals, parsed.remember, turn, side_goals=parsed.side_goals)
+            changes = self.knowledge.apply(
+                parsed.goals, parsed.remember, turn, side_goals=parsed.side_goals, set_aside=parsed.set_aside
+            )
             info["changes"] = [c.to_json() for c in changes]
             if parsed.side_goals_problem:
                 info["side_goals_problem"] = parsed.side_goals_problem
+            if parsed.set_aside_problem:
+                info["set_aside_problem"] = parsed.set_aside_problem
             self.knowledge_notice = _join_notices(self.knowledge_notice, [c.notice for c in changes if c.notice])
             self.result.reflections += 1
             self.transcript.clear()
@@ -1562,6 +1576,7 @@ class _Trial:
             return None
         return {"goals": list(self.knowledge.goals),
                 **self._side_goals_payload(),
+                **self._set_aside_payload(),
                 "entries": [{"name": e.name, "text": e.text} for e in self.knowledge.entries]}
 
     def _apply_operator(self, turn: int, command: Command) -> None:
@@ -1599,7 +1614,7 @@ class _Trial:
                 return self._refuse(turn, kind, text, "this run keeps no knowledge base (the knowledge_base switch is off)")
             if kind == "side_goals" and not self.config.help.side_goals:
                 return self._refuse(turn, kind, text, "this run keeps no side goals (the side_goals switch is off)")
-            what = kind.replace("_", " ")
+            what = "goals set aside" if kind == "set_aside" else kind.replace("_", " ")
             before = self._snapshot()
             changes = GOAL_LISTS[kind](self.knowledge, items[:MAX_GOALS], turn)
             if len(items) > MAX_GOALS:
@@ -1609,8 +1624,9 @@ class _Trial:
                 self._carry_ops.append({"kind": kind, "goals": items, "changed": False})
             else:
                 self._carry_changes += [{**c.to_json(), "by": "operator"} for c in changes]
-                self._carry_ops.append({"kind": kind, "goals": list(changes[0].new or []), "changed": True})
-                self._carry_intervention = Intervention(kind, " | ".join(changes[0].new or []) or "(cleared)")
+                now = [aside_text(x) for x in (changes[0].new or [])]
+                self._carry_ops.append({"kind": kind, "goals": now, "changed": True})
+                self._carry_intervention = Intervention(kind, " | ".join(now) or "(cleared)")
                 self._operator_notes.append(_operator_note(kind))
                 self.detector.intervene("goals")
                 self.trial.log_intervention(turn, kind, self._carry_intervention.detail)
@@ -1692,6 +1708,7 @@ def _operator_note(kind: str) -> str:
     return {
         "goals": "A human replaced your goals; the list under Your goals is theirs now.",
         "side_goals": "A human replaced your side goals; the list under Side goals is theirs now.",
+        "set_aside": "A human replaced your list of goals set aside; the list under Goals you set aside is theirs now.",
         "command": "A human changed the game with a testing tool.",
     }.get(kind, "A human changed something.")
 

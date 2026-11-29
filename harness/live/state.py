@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any, Deque
 
 from harness.core.interfaces import TeamMember
+from harness.core.memory import aside_text
 from harness.core.operator import write_command
 from harness.core.story import StoryEntry, read_story
 from harness.live.stream import StreamBuffer
@@ -172,8 +173,9 @@ def _text_of(value: Any) -> str:
 class MemChange:
     """One write to the model's memory, with the old and new text in full.
 
-    ``kind`` is ``goals``, ``side_goals``, ``added``, ``replaced``, ``deleted`` or ``refused``; for
-    goals and side goals ``old`` and ``new`` are lists, otherwise text."""
+    ``kind`` is ``goals``, ``side_goals``, ``set_aside``, ``added``, ``replaced``, ``deleted`` or
+    ``refused``; for the lists ``old`` and ``new`` are lists (``set_aside``: of ``{"text", "turn"}``),
+    otherwise text."""
 
     turn: int
     kind: str
@@ -198,6 +200,13 @@ class MemChange:
         if self.kind == "side_goals":
             side = [str(g) for g in (self.new or [])]
             return "side goals: " + "; ".join(side) if side else "side goals cleared"
+        if self.kind == "set_aside":
+            before = [aside_text(x) for x in (self.old or [])]
+            after = [aside_text(x) for x in (self.new or [])]
+            put = [g for g in after if g.casefold() not in {b.casefold() for b in before}]
+            gone = [g for g in before if g.casefold() not in {a.casefold() for a in after}]
+            parts = (["set aside: " + "; ".join(put)] if put else []) + (["no longer set aside: " + "; ".join(gone)] if gone else [])
+            return " · ".join(parts) or "goals set aside: " + ("; ".join(after) or "none")
         if self.kind == "added":
             return f"wrote '{self.name}': {_text_of(self.new)}"
         if self.kind == "replaced":
@@ -216,6 +225,9 @@ def diff_knowledge(turn: int, old: dict[str, Any], new: dict[str, Any]) -> list[
     old_side, new_side = list(old.get("side_goals") or []), list(new.get("side_goals") or [])
     if old_side != new_side:
         out.append(MemChange(turn, "side_goals", None, old_side, new_side))
+    old_aside, new_aside = list(old.get("set_aside") or []), list(new.get("set_aside") or [])
+    if old_aside != new_aside:
+        out.append(MemChange(turn, "set_aside", None, old_aside, new_aside))
     before = {str(e.get("name")): str(e.get("text", "")) for e in old.get("entries") or [] if isinstance(e, dict)}
     after = {str(e.get("name")): str(e.get("text", "")) for e in new.get("entries") or [] if isinstance(e, dict)}
     for name, text in after.items():
@@ -656,7 +668,7 @@ class LiveState(PanelState):
         if kind == "hint" and not refused:
             self.hint = str(d.get("text") or "") or self.hint
         after = d.get("after")
-        if kind in ("goals", "side_goals") and not refused and isinstance(after, dict):
+        if kind in ("goals", "side_goals", "set_aside") and not refused and isinstance(after, dict):
             # the model's own writes since the last turn start first, then the operator's change on top
             if isinstance(d.get("before"), dict):
                 self._take_knowledge(d["before"])
@@ -666,6 +678,8 @@ class LiveState(PanelState):
             if "side_goals" in after:
                 self.knowledge["side_goals"] = [str(g) for g in after.get("side_goals") or []]
                 self.side_goals = list(self.knowledge["side_goals"])
+            if after.get("set_aside"):
+                self.knowledge["set_aside"] = [dict(a) for a in after["set_aside"] if isinstance(a, dict)]
             self.goals = list(self.knowledge["goals"])
             self._knowledge_seen = self.knowledge
             new = list(self.knowledge.get(kind) or [])
@@ -837,6 +851,9 @@ class LiveState(PanelState):
         self.knowledge = {"goals": goals, "entries": entries}
         if "side_goals" in snapshot:           # only a run with the side_goals switch sends them
             self.knowledge = {"goals": goals, "side_goals": side, "entries": entries}
+        aside = [{"text": str(a.get("text", "")), "turn": a.get("turn")} for a in snapshot.get("set_aside") or [] if isinstance(a, dict)]
+        if aside:                              # present only while the model has goals set aside
+            self.knowledge["set_aside"] = aside
         self.goals, self.side_goals = goals, side
         previous, written_turn = self._knowledge_seen, self._knowledge_turn
         self._knowledge_seen, self._knowledge_turn = self.knowledge, self.turn

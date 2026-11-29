@@ -36,7 +36,8 @@ Kinds and their text:
 - ``pause``, ``resume``, ``step``, ``release`` (give the controls back): no text.
 - ``press``: one or more button names (``A B UP``, also ``A,B``); each is one press.
 - ``hint``: the text for the next prompt.
-- ``goals``: one goal per line (at most 5; an empty text clears the goals).
+- ``goals``, ``side_goals``, ``set_aside``: one goal per line (at most 5; an empty text clears the list). A
+  ``goals`` replacement does not move the old goals to the ``set_aside`` list; a ``set_aside`` one edits that list.
 - ``command``: one line for the adapter's ``operator_command``.
 - ``checkpoint_load``: the file name of a checkpoint in the trial's ``checkpoints/``.
 
@@ -57,7 +58,7 @@ from typing import Any
 INBOX = "inbox"
 STATUS_FILE = "status.json"
 
-KINDS: tuple[str, ...] = ("pause", "resume", "step", "release", "press", "hint", "goals", "side_goals", "command", "checkpoint_load")
+KINDS: tuple[str, ...] = ("pause", "resume", "step", "release", "press", "hint", "goals", "side_goals", "set_aside", "command", "checkpoint_load")
 """Every command kind the queue carries."""
 
 PLAIN_FILES: dict[str, str] = {
