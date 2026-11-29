@@ -386,6 +386,17 @@ Eight phases, each with a test that says it is done. Phases 1 to 5 are version 1
 7. **Extra help.** Add the tile grid, exploration map and pathfinder in that order, each only if the ladder results call for it.
 8. **Second ROM profile.** Add Emerald or LeafGreen. Done when S1-equivalent passes with no change to the core. This is the test of the adapter boundary.
 
+## Ideas for later
+
+From the user while watching the first long runs (Nov 28, 2026). None is built. Each would be its own switch or setting, off by default, because each changes what the model is told or how it behaves.
+
+- **Tastes.** The model keeps likes and dislikes in its memory ("I like this design", "I like poison types") and lets them colour its team. They must stay soft: a taste may tip a choice, never rule a Pokémon or type out.
+- **Nicknames.** A light nudge to name its Pokémon when the game offers. The naming screen is read (name so far and cursor); typing a name takes many presses.
+- **Its own name.** A scenario that starts at the new-game intro, so the model picks its gender, its name and the rival's name. Today every state starts after the intro with RED and BLUE.
+- **A character.** A voice the model plays in its `comment`, set in the config. Reasoning and actions stay plain. After the mechanics have settled.
+- **Shiny notice.** When a wild or own Pokémon is shiny (pret `IsShinyOtIdPersonality`), the facts say so, so the model can try to catch and use it. About 1 in 8192 encounters, so it needs a constructed test.
+- **Spoken comments.** A local text-to-speech voice for the `comment` in the watch window, for a broadcast.
+
 ## Open questions and risks
 
 Five things are unverified, and three of them could change the design.
