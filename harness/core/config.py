@@ -473,6 +473,9 @@ class PromptConfig:
     """Place notes: notes kept per place; at the cap the oldest is dropped."""
     place_note_tokens: int = 40
     """Place notes: a note is cut past this many tokens (estimated), and the model is told."""
+    hint_turns: int = 3
+    """An operator's hint is shown in this many of the model's prompts (counting turns in which the server
+    answered), each time labelled with the turn it was given on. 1 shows it once."""
     reply_rescue: bool = True
     """A reply that is not JSON alone but holds exactly one complete JSON object (prose before it, a
     code fence after a sentence) is used, and the turn record says it was rescued. False keeps the
@@ -495,6 +498,7 @@ class PromptConfig:
             "reflection_knowledge_tokens",
             "place_notes_max",
             "place_note_tokens",
+            "hint_turns",
         ):
             _set(self, name, _int(f"prompt.{name}", getattr(self, name), 1))
         share = _float("prompt.knowledge_restate_share", self.knowledge_restate_share, lo=0.0)

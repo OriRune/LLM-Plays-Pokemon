@@ -398,7 +398,7 @@ def test_place_notes_through_the_loop_and_a_reflection(tmp_path):
     assert "must be text" in recs[1].extra["knowledge"]["place_note_problem"]
     second = last_user_text(model.of("turn")[1])
     assert f"## {PLACE_NOTES_TITLE}\n1. The corridor has no doors. (turn 1)" in second
-    assert f"## {GUESSES_TITLE}\n- speed: The sign says RIGHT is quick. (written on turn 1)" in second  # "sign" matches the text seen
+    assert f"## {GUESSES_TITLE}\n- speed: The sign says RIGHT is quick. (written in Corridor, turn 1)" in second  # "sign" matches the text seen
     assert "Your place note must be text" in last_user_text(model.of("turn")[2])
     refl = recs[1].extra["reflection"]
     kinds = [(c["kind"], c.get("reason")) for c in refl["changes"]]

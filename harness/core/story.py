@@ -231,7 +231,7 @@ def beat_from_record(record: TurnRecord) -> Beat:
         reflection = _cut(info["reasoning"], 400)
     comment = None
     cinfo = extra.get("comment")
-    if isinstance(cinfo, dict) and isinstance(cinfo.get("text"), str) and cinfo["text"].strip():
+    if isinstance(cinfo, dict) and not cinfo.get("repeated") and isinstance(cinfo.get("text"), str) and cinfo["text"].strip():
         comment = _cut(cinfo["text"], 200)
     team = None
     members = extra.get("team")

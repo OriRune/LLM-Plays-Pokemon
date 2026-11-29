@@ -115,9 +115,10 @@ def _reasoning(record: TurnRecord) -> str:
 
 
 def _comment(record: TurnRecord) -> str:
-    """The comment the model made on this turn, as kept (after any cut), or ""."""
+    """The comment the model made on this turn, as kept (after any cut), or "" (also for one that only
+    repeated the previous turn's words: the log keeps it, the window shows it once)."""
     info = record.extra.get("comment")
-    text = info.get("text") if isinstance(info, dict) else None
+    text = info.get("text") if isinstance(info, dict) and not info.get("repeated") else None
     return text if isinstance(text, str) else ""
 
 

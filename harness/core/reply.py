@@ -22,9 +22,15 @@ Rules, in the order they are checked:
 5. ``button`` is one of the eight ``Button`` values, matched case-insensitively.
 6. ``count`` defaults to 1 and must be an integer of at least 1. Booleans,
    floats and numeric strings are rejected.
-7. Presses summed over all actions must be between 1 and
-   ``MAX_PRESSES_PER_TURN``. An empty ``actions`` list is ``no_actions``; a
-   total over the limit is ``too_many_presses``, and the list is never cut short.
+7. Presses summed over all actions must be at least 1 (an empty ``actions`` list is
+   ``no_actions``). A total over ``MAX_PRESSES_PER_TURN`` does not make the reply invalid: the
+   actions are used in order for as long as the running total stays within the limit, the rest
+   are dropped, and ``ParsedReply.presses_cut`` says ``(asked, used)`` so the loop can log it and tell
+   the model. An action is never cut inside (``UP`` with a count of 8 is used whole or not at all; a
+   walk counts as one), so the used total can be under the limit. Only a first action that alone is over
+   the limit leaves nothing to use: that is ``too_many_presses``. (Until Nov 29, 2026 every total over the
+   limit was ``too_many_presses`` and cost a retry; 17 turns of the longest real run, and the retry dropped
+   the ``goals`` the first reply carried.)
 8. A ``note`` that is empty or whitespace-only becomes ``None``.
 
 With the knowledge base on (``parse_reply(..., knowledge=True)``) the reply
@@ -309,6 +315,9 @@ class ParsedReply:
     """Why a ``place_note`` that was sent could not be used (it was dropped), or None."""
     rescued: bool = False
     """True when the object was taken out of a text that was not JSON alone (``rescue=True``)."""
+    presses_cut: tuple[int, int] | None = None
+    """``(asked, used)`` when the actions came to more than ``MAX_PRESSES_PER_TURN`` presses and
+    ``presses`` holds only the first whole actions that fit (see rule 7); None otherwise."""
 
 
 @dataclass(frozen=True)
@@ -621,6 +630,29 @@ def _parse_set_aside(data: dict[str, Any]) -> tuple[tuple[str, ...] | None, str 
     return _parse_goal_list(data, "set_aside", "set-aside goal", "set-aside goals", MAX_SET_ASIDE)
 
 
+def _within_limit(presses: tuple[Action, ...], asked: int) -> tuple[tuple[Action, ...], tuple[int, int] | None]:
+    """The leading whole actions whose running press total stays within ``MAX_PRESSES_PER_TURN`` and
+    ``(asked, used)`` when some were dropped (None when all fit). The first action that does not fit
+    ends the list: later, smaller ones are not used in its place, because the order is the model's
+    plan. Raises ``too_many_presses`` when not even the first action fits."""
+    if asked <= MAX_PRESSES_PER_TURN:
+        return presses, None
+    kept: list[Action] = []
+    used = 0
+    for press in presses:
+        count = press_count(press)
+        if used + count > MAX_PRESSES_PER_TURN:
+            break
+        kept.append(press)
+        used += count
+    if not kept:
+        raise InvalidReply(
+            "too_many_presses",
+            f"the first action alone is {press_count(presses[0])} presses; the limit is {MAX_PRESSES_PER_TURN} in total",
+        )
+    return tuple(kept), (asked, used)
+
+
 def parse_reply(
     text: str, truncated: bool = False, *, knowledge: bool = False, commentary: bool = False, side_goals: bool = False,
     pathfinder: bool = False, place_notes: bool = False, rescue: bool = False,
@@ -655,12 +687,8 @@ def parse_reply(
     presses = tuple(_parse_action(item, index, pathfinder) for index, item in enumerate(actions, start=1))
     if not presses:
         raise InvalidReply("no_actions", "actions is empty; give at least one press")
-    total = sum(press_count(press) for press in presses)
-    if total > MAX_PRESSES_PER_TURN:
-        raise InvalidReply(
-            "too_many_presses",
-            f"the actions add up to {total} presses; the limit is {MAX_PRESSES_PER_TURN}",
-        )
+    asked = sum(press_count(press) for press in presses)
+    presses, presses_cut = _within_limit(presses, asked)
 
     comment, comment_problem = _parse_comment(data) if commentary else (None, None)
     side, side_problem = _parse_side_goals(data) if side_goals else (None, None)
@@ -681,6 +709,7 @@ def parse_reply(
             place_note=place_note,
             place_note_problem=place_problem,
             rescued=rescued,
+            presses_cut=presses_cut,
         )
 
     note = data.get("note")
@@ -690,7 +719,7 @@ def parse_reply(
         note = None
 
     return ParsedReply(reasoning=reasoning, presses=presses, note=note, comment=comment, comment_problem=comment_problem,
-                       rescued=rescued)
+                       rescued=rescued, presses_cut=presses_cut)
 
 
 def parse_reflection(
@@ -742,6 +771,29 @@ def _first_sentence(error: InvalidReply) -> str:
     if error.reason == "truncated":
         return "Your last reply was cut off before it finished, so it could not be used; keep the reasoning to one or two sentences"
     return f"Your last reply was not valid: {error.message}"
+
+
+def skipped_turn_text(reason: str | None, *, history: bool = False) -> str:
+    """The sentence that tells the model its turn was skipped (nothing was pressed), worded for the cause:
+    a server that did not answer is not the model's fault; a reply that was not JSON alone says what to
+    do; any other reason code is named. ``history`` words it for a line of the turn history ("Your
+    reply" for "Your last reply")."""
+    reason = reason or "no reply"
+    if reason.startswith("model_error"):
+        return "The model server did not answer, so nothing was pressed."
+    if reason == "not_json":
+        text = "Your last reply was not only a JSON object, so nothing was pressed. Reply with only the JSON object."
+    elif reason == "truncated":
+        text = "Your last reply was cut off before it finished, so nothing was pressed. Keep the reasoning short."
+    else:
+        text = f"Your last reply could not be used ({reason}), so nothing was pressed."
+    return text.replace("Your last reply", "Your reply", 1) if history else text
+
+
+def presses_cut_text(asked: int, used: int) -> str:
+    """The sentence for the next turn's feedback when a reply asked for more than the limit."""
+    return (f"You asked for {asked} presses; only the first {used} were used (at most {MAX_PRESSES_PER_TURN} in one answer), "
+            "the rest were dropped.")
 
 
 def retry_message(error: InvalidReply, *, knowledge: bool = False, side_goals: bool = False, pathfinder: bool = False) -> str:

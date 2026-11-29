@@ -71,9 +71,8 @@ def test_go_to_is_parsed_only_with_the_pathfinder_and_counts_as_one_press():
     assert err.value.reason == "extra_field"
     ok = [{"button": "UP", "count": 11}, {"go_to": "Mart"}]
     assert len(parse_reply(body(ok), pathfinder=True).presses) == 2
-    with pytest.raises(InvalidReply) as err:
-        parse_reply(body(ok + [{"go_to": "Mart"}]), pathfinder=True)
-    assert err.value.reason == "too_many_presses"
+    over = parse_reply(body(ok + [{"go_to": "Mart"}]), pathfinder=True)  # 13: the last go_to is left out (WP8.15)
+    assert len(over.presses) == 2 and over.presses_cut == (13, 12)
 
 
 def test_schema_and_retry_message_name_go_to_only_with_the_switch():

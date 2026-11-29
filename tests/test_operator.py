@@ -290,10 +290,10 @@ def test_goals_without_a_knowledge_base_are_refused(tmp_path):
     assert read_trial(trial.path).trial["assisted"] is False
 
 
-def test_queued_hints_are_all_shown_once(tmp_path):
+def test_queued_hints_are_all_shown_together_for_hint_turns_turns(tmp_path):
     _, _, model, trial, _ = play(tmp_path, [RIGHT], [[("hint", "Go right."), ("hint", "Really, go right.")], [("resume", "")]], budget=2)
     assert "## Hint from a human\nGo right. Really, go right." in last_user_text(model.calls[0])
-    assert "Hint from a human" not in last_user_text(model.calls[1])
+    assert "## Hint from a human\n(hint given on turn 1) Go right. Really, go right." in last_user_text(model.calls[1])  # WP8.15
     data = read_trial(trial.path)
     assert data.records[0].intervention.kind == "hint" and data.trial["intervention_count"] == 1
 

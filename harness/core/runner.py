@@ -1674,8 +1674,10 @@ def replay_trial(
             want = [action_json(b) for b in rec.executed]
             if got != want:
                 diffs.append(("executed", want, got))
-            if act.requested != rec.presses_requested:
-                diffs.append(("presses_requested", rec.presses_requested, act.requested))
+            cut = rec.extra.get("presses_cut")  # a reply over the limit: the record keeps what was asked
+            want_requested = cut["used"] if isinstance(cut, dict) and isinstance(cut.get("used"), int) else rec.presses_requested
+            if act.requested != want_requested:
+                diffs.append(("presses_requested", want_requested, act.requested))
             if act.stop_event != rec.stop_event:
                 diffs.append(("stop_event", rec.stop_event, act.stop_event))
             if act.feedback != rec.feedback:

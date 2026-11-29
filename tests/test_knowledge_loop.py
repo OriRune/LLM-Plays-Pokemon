@@ -92,7 +92,7 @@ def test_writes_are_applied_logged_and_shown_on_the_next_turn(tmp_path):
     assert recs[0].note is None and not (trial.path / "notes.md").exists()
     saved = json.loads(trial.knowledge_path.read_text())
     assert saved["goals"] == ["reach the end"]
-    assert saved["entries"] == [{"name": "Corridor", "text": "RIGHT moves one tile.", "written": 1, "changed": 2}]
+    assert saved["entries"] == [{"name": "Corridor", "text": "RIGHT moves one tile.", "written": 1, "changed": 2, "place": "Corridor"}]
     second = last_user_text(model.calls[1])
     assert "## Your goals\n1. reach the end" in second and "- corridor" in second
     assert "## Your notes" not in second and '"remember"' in model.calls[1]["messages"][0]["content"]

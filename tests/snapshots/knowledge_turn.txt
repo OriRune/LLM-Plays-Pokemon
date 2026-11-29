@@ -19,7 +19,7 @@ Example of an answer on a turn where you learned something:
 {"reasoning": "The woman in the blue house said the bakery opens in the morning, so I leave for now.", "actions": [{"button": "DOWN", "count": 2}], "goals": ["Come back to the bakery in the morning"], "remember": [{"name": "bakery", "text": "It was closed when I came. The woman in the blue house said it opens in the morning.", "basis": "told"}]}
 
 Rules for the actions:
-- Use at most 12 presses in total in one answer. A count of 3 is 3 presses.
+- Use at most 12 presses in total in one answer. A count of 3 is 3 presses. If you send more, the actions that would go past 12 are left out.
 - The presses are sent one after another.
 - The sequence stops early when something changes. For example, you walk into a wall, a battle starts, a new area loads or the text on the screen changes.
 - When you are not sure, send fewer presses.
@@ -32,6 +32,7 @@ About your memory:
 - Not worth keeping: where you are right now or what you are about to do. You see that every turn anyway.
 - Write what you saw happen or were told. If you write a guess, give it the basis "guess". If an entry turns out to be wrong, write it again with the right text, or delete it.
 - If your memory disagrees with the Facts, the Facts are right: correct the entry.
+- Coordinates start again in every place. A coordinate in your memory or in a goal means nothing without the place, so write the name of the place with it.
 - Keep each entry to a sentence or two, under a short name that says what it is about. At most 5 entries in one answer.
 - Most turns need no "remember" and no "goals" at all.
 
