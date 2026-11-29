@@ -67,18 +67,35 @@ never nudge, and are reported as ``skipped=True`` with ``skipped_streak``, so
 a run of invalid replies is visible as that problem and not as level 1.
 The level on a skipped turn comes from ``tsp`` only.
 
+Area notice (``area``). Pacing around a place already seen reaches no new
+tile fingerprint often enough for level 1 and may still step on a new tile now
+and then, which counts as progress. So the detector also takes *novelty
+tokens* (``Observation.novelty``): opaque strings the adapter makes for what the
+model meets, chosen so that walking around a place already seen gives nothing
+new while a battle moving on, a dialog being paged or a menu showing something
+new does. ``turns_since_novelty`` counts consecutive turns whose tokens hold
+nothing seen before in the trial. When it reaches ``area_turns``, and again at
+each further multiple of ``area_turns`` while nothing new appears, the ``area``
+event fires with a notice that says so. A turn with a new token re-arms it
+from 0. Skipped turns count but never fire; the notice then fires on the next
+turn that is not skipped. The count stays at 0 until the first novelty token of
+the trial is seen, so an adapter that gives none never fires it. When the
+level 1 nudge fires on the same turn, ``nudge`` is the two texts joined: the
+prompt gets one notice. The area notice does not change ``level``.
+
 Interventions. ``intervene("hint")`` and ``intervene("checkpoint_load")``
 tell the detector a human stepped in. Either one clears the level 1 window and
 the nudge back-off, ends the skipped streak, and restarts ``tsp`` at 0 as a
 new episode (so levels 2 and 3 can fire again after a further full stretch
-without progress, giving the model a fair chance with the new information).
+without progress, giving the model a fair chance with the new information),
+and likewise restarts the area count.
 Seen tokens and all counters are kept: after a checkpoint load the game state
 jumps backwards, ground already covered is still "seen" and does not count as
 progress. The next status carries ``intervention`` naming it.
 
 Stuck events (the metric)
 -------------------------
-A *stuck event* is one firing of ``nudge``, ``rethink`` or ``help`` in
+A *stuck event* is one firing of ``nudge``, ``area``, ``rethink`` or ``help`` in
 ``StuckStatus.events``, counted whether or not a switch lets the model see
 it. A turn that fires two counts two. A looping turn whose nudge is held back
 by the back-off is not an event; staying at level 2 or 3 without a new firing
@@ -92,7 +109,9 @@ character hash and an action string cut to 60 characters. The seen-token set
 is the only part that grows. A token such as ``tile:3.0:6,8`` costs about 100
 to 130 bytes in memory and about 20 bytes in ``state()`` JSON. Over 5,000
 turns with at most a few new tiles per turn, expect on the order of 10,000 to
-30,000 tokens: 1 to 4 MB in memory and 0.2 to 0.6 MB per saved state.
+30,000 tokens: 1 to 4 MB in memory and 0.2 to 0.6 MB per saved state. The novelty
+set is kept apart from the progress set and grows the same way (a few tokens
+per turn that meets something new).
 
 Deterministic: no clocks, no randomness. Standard library only.
 """
@@ -105,9 +124,11 @@ from typing import Any, Iterable, Sequence
 
 from harness.core.config import StuckConfig
 
-STATE_VERSION = 1
+STATE_VERSION = 2
+"""Version 1 states (from before the area notice) still load, with an empty novelty set."""
 
 NUDGE = "nudge"
+AREA = "area"
 RETHINK = "rethink"
 HELP = "help"
 
@@ -133,9 +154,10 @@ class StuckStatus:
     level: int
     """0 to 3: the state this turn is in (see the module docstring)."""
     events: tuple[str, ...]
-    """What fires on this turn: any of ``nudge``, ``rethink``, ``help``."""
+    """What fires on this turn: any of ``nudge``, ``area``, ``rethink``, ``help``."""
     nudge: str | None
-    """Text for the next prompt; set exactly when ``nudge`` is in events."""
+    """Text for the next prompt; set exactly when ``nudge`` or ``area`` is in
+    events (both texts joined when both fire)."""
     turns_since_progress: int
     """Consecutive turns without progress; restarted by an intervention too."""
     recurrence: int
@@ -150,6 +172,10 @@ class StuckStatus:
     """Consecutive skipped turns ending here (0 if this turn was not skipped)."""
     intervention: str | None
     """An intervention reported since the previous turn, or None."""
+    turns_since_novelty: int = 0
+    """Consecutive turns that met nothing new (see the area notice)."""
+    novel: bool = False
+    """This turn's novelty tokens held one never seen before."""
 
     def to_dict(self) -> dict[str, Any]:
         """Plain data for the turn log."""
@@ -166,6 +192,8 @@ class StuckStatus:
             "skipped": self.skipped,
             "skipped_streak": self.skipped_streak,
             "intervention": self.intervention,
+            "turns_since_novelty": self.turns_since_novelty,
+            "novel": self.novel,
         }
 
 
@@ -214,6 +242,10 @@ class StuckDetector:
         self._skipped_total = 0
         self._interventions = 0
         self._turns_at_level = [0, 0, 0, 0]
+        self._novel_seen: set[str] = set()
+        self._tsn = 0                     # turns since novelty
+        self._area_next = config.area_turns
+        self._areas = 0
 
     # --- the per-turn call -------------------------------------------------
 
@@ -225,6 +257,7 @@ class StuckDetector:
         *,
         skipped: bool = False,
         actions: Sequence[Any] | None = None,
+        novelty: Iterable[str] = (),
     ) -> StuckStatus:
         if not isinstance(fingerprint, str):
             raise TypeError("fingerprint must be a str")
@@ -234,6 +267,12 @@ class StuckDetector:
         for t in tokens:
             if not isinstance(t, str):
                 raise TypeError("progress tokens must be str")
+        if isinstance(novelty, (str, bytes)):
+            raise TypeError("novelty must be a collection of str, not a single string")
+        novel_tokens = novelty if isinstance(novelty, (set, frozenset)) else set(novelty)
+        for t in novel_tokens:
+            if not isinstance(t, str):
+                raise TypeError("novelty tokens must be str")
 
         cfg = self.config
         index = self._observed
@@ -275,6 +314,23 @@ class StuckDetector:
             nudge_text = self._nudge_text(recurrence)
             self._nudges += 1
 
+        # The area notice counts turns that met nothing new.
+        fresh = novel_tokens - self._novel_seen
+        armed = bool(self._novel_seen)
+        self._novel_seen |= fresh
+        novel = bool(fresh)
+        if novel:
+            self._tsn = 0
+            self._area_next = cfg.area_turns
+        elif armed:
+            self._tsn += 1
+        if not novel and not skipped and armed and self._tsn >= self._area_next:
+            events.append(AREA)
+            self._areas += 1
+            self._area_next = (self._tsn // cfg.area_turns + 1) * cfg.area_turns
+            area_text = self._area_text(self._tsn)
+            nudge_text = area_text if nudge_text is None else f"{nudge_text} {area_text}"
+
         # Levels 2 and 3 count turns without progress.
         if tsp >= cfg.level3_turns:
             level = 3
@@ -304,6 +360,15 @@ class StuckDetector:
             skipped=skipped,
             skipped_streak=self._skipped_streak,
             intervention=intervention,
+            turns_since_novelty=self._tsn,
+            novel=novel,
+        )
+
+    @staticmethod
+    def _area_text(turns: int) -> str:
+        return (
+            f"Nothing new has happened for {turns} turns: you have not been anywhere new or seen anything new. "
+            "What you are doing is not getting you further. Try a different place or a different idea."
         )
 
     def _nudge_text(self, recurrence: int) -> str:
@@ -343,6 +408,8 @@ class StuckDetector:
         self._last_nudge = None
         self._skipped_streak = 0
         self._tsp = 0
+        self._tsn = 0
+        self._area_next = self.config.area_turns
         self._interventions += 1
         self._pending_intervention = kind
 
@@ -350,7 +417,7 @@ class StuckDetector:
 
     @property
     def stuck_events(self) -> int:
-        return self._nudges + self._rethinks + self._helps
+        return self._nudges + self._areas + self._rethinks + self._helps
 
     @property
     def stuck_events_per_100_turns(self) -> float:
@@ -361,6 +428,7 @@ class StuckDetector:
         return {
             "turns": self._observed,
             "nudges": self._nudges,
+            "area_notices": self._areas,
             "rethinks": self._rethinks,
             "help_requests": self._helps,
             "stuck_events": self.stuck_events,
@@ -369,6 +437,7 @@ class StuckDetector:
             "interventions": self._interventions,
             "turns_at_level": list(self._turns_at_level),
             "seen_tokens": len(self._seen),
+            "novelty_tokens": len(self._novel_seen),
         }
 
     # --- save and restore --------------------------------------------------
@@ -391,15 +460,20 @@ class StuckDetector:
             "skipped_total": self._skipped_total,
             "interventions": self._interventions,
             "turns_at_level": list(self._turns_at_level),
+            "novel_seen": sorted(self._novel_seen),
+            "tsn": self._tsn,
+            "area_next": self._area_next,
+            "areas": self._areas,
         }
 
     @classmethod
     def from_state(cls, config: StuckConfig, state: dict[str, Any]) -> "StuckDetector":
         """Rebuild a detector. Raises ``ValueError`` on data that is not a
-        state of this version. A window longer than ``config.level1_window``
-        keeps only its most recent entries."""
+        state of this version or of version 1 (from before the area notice:
+        it starts with an empty novelty set). A window longer than
+        ``config.level1_window`` keeps only its most recent entries."""
         try:
-            if state["version"] != STATE_VERSION:
+            if state["version"] not in (1, STATE_VERSION):
                 raise ValueError(f"stuck state version {state['version']!r} is not {STATE_VERSION}")
             det = cls(config)
             det._observed = _nat(state["observed"])
@@ -432,6 +506,14 @@ class StuckDetector:
             if not isinstance(levels, list) or len(levels) != 4:
                 raise ValueError("stuck state: 'turns_at_level' must hold four numbers")
             det._turns_at_level = [_nat(x) for x in levels]
+            if state["version"] >= 2:
+                novel = state["novel_seen"]
+                if not isinstance(novel, list) or not all(isinstance(t, str) for t in novel):
+                    raise ValueError("stuck state: 'novel_seen' must be a list of strings")
+                det._novel_seen = set(novel)
+                det._tsn = _nat(state["tsn"])
+                det._area_next = _nat(state["area_next"])
+                det._areas = _nat(state["areas"])
         except (KeyError, TypeError) as exc:
             raise ValueError(f"stuck state is malformed: {exc!r}") from exc
         return det

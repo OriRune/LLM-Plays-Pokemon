@@ -245,10 +245,11 @@ The harness escalates through three levels before it asks for a human. Loops are
 | Level | Trigger | Response |
 | --- | --- | --- |
 | 1. Nudge | The current fingerprint has occurred 3 or more times in the last 10 turns | Add a line: "You have been in this exact situation 3 times recently. Try something different." |
+| 1b. Area notice | Nothing new for 20 turns (`stuck.area_turns`): no new part of a place seen or stood in, no new text, no change in a battle, the party, money or the bag. Repeats every 20 turns until something new happens | Add a line: "Nothing new has happened for N turns: ...". Shown under `loop_detection`, joined with the nudge when both fire, and counted as a stuck event |
 | 2. Rethink | No progress for 150 turns | Separate call: restate the goal and list three options not yet tried; result replaces the goal note |
 | 3. Ask for help | No progress for 500 turns | Save a checkpoint, flag the trial, notify the operator, and keep playing unless configured to pause |
 
-The turn counts are starting guesses.
+The turn counts are starting guesses. The area notice was added after a run in which the model paced one corner of the first town for about 90 turns: it almost never stood on the same tile facing the same way three times in ten turns, so level 1 stayed silent.
 
 **State fingerprint.** Map, position, facing and game mode. In the "other" mode, where those do not change, it also includes the dialog text and a hash of the screenshot. Counting recurrences catches two-step loops, such as walking in and out of a door, that a "same as last turn" check misses.
 
@@ -358,14 +359,14 @@ Switches control only what the model is shown. The harness always reads RAM for 
 | `grid_overlay` | Off | Coordinate labels drawn on the screenshot | 7 |
 | `tile_grid` | Off (on in `full`) | A text map of the tiles on screen: open ground, walls, doors, grass, ledges, signs, people and objects, with coordinates. It shows only what the picture shows: no hidden items, no door destinations | Built |
 | `auto_advance_text` | On | The harness pages through text that only waits for a button, stops at any question or menu, and shows the model what was said | Built |
-| `exploration_map` | Off | Visited areas and unexplored exits | 7 |
+| `exploration_map` | Off (on in `full`) | What the model has seen of the current place in coarse blocks (5 by 5 tiles: not seen, seen, walked, here), the exits it has seen and where the used ones led, and the other places it has been with their unused exits. Only what has been on its screen: the size of a place and the destination of an unused exit are never shown. About 75 to 160 tokens | Built |
 | `pathfinder` | Off | A "walk to (x, y)" action | 7 |
 
 **Presets.** Four named sets cover most comparisons:
 
 - `pixels_only`: the screenshot, plus the model's own last 6 action lists with no feedback. Without that history the model would have no memory at all, and its own past output is not help from the harness.
 - `baseline`: the version 1 defaults above, plus auto-advancing text.
-- `full`: every built switch on, which today is `baseline` plus the text map.
+- `full`: every built switch on that is not opt-in, which today is `baseline` plus the text map and the exploration map.
 - `text_only`: `full` with the screenshot off, for models that cannot read pictures and to measure what the picture adds.
 
 The knowledge base and reflection are in no preset until a real run has checked them. A config must leave the model something to go on: the screenshot, the facts or the text map.

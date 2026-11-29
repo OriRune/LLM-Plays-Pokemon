@@ -194,8 +194,12 @@ Observer = Callable[[str, dict[str, Any]], None]
 - ``reflection``: turn, trigger, reasoning (None if no valid reply), changes
   (one plain line per change), invalid_reason (None, a reply reason code, or
   ``model_error:<kind>``), latency_s
-- ``turn_start``: turn, mode, location, facts_text, dialog_text, map_text, stuck_level,
-  nudge, hint, goals (the knowledge base's goals; empty without it)
+- ``turn_start``: turn, mode, location, facts_text, dialog_text, map_text, explored_text
+  (``Observation.explored_text``: what has been seen of the current place, whatever the
+  ``exploration_map`` switch says), stuck_level, nudge (the level 1 nudge and the area
+  notice, joined when both fire), hint, goals (the knowledge base's goals; empty without it),
+  knowledge (None without the knowledge base, else ``{"goals": [...], "entries": [{"name", "text"}, ...]}``:
+  the whole memory as the turn starts)
 - ``model_call``: turn, attempt (0 or 1), just before the model is asked
 - ``reply``: turn, attempt, raw, thinking, latency_s, invalid_reason, and for a valid
   reply reasoning, actions (as text), note and comment (the comment as kept, after any
@@ -365,6 +369,7 @@ class _Trial:
             observation.progress,
             skipped=self.last_skipped,
             actions=None if self.last_actions is None else [self.last_actions],
+            novelty=observation.novelty,
         )
         if "help" in status.events:
             hint, intervention = self._ask_for_help(turn, status.turns_since_progress, hint, intervention)
@@ -402,6 +407,7 @@ class _Trial:
         record.extra["stuck"] = status.to_dict()
         record.extra["dialog_text"] = observation.dialog_text
         record.extra["location"] = observation.location
+        record.extra["explored_text"] = observation.explored_text  # logged whatever exploration_map says
         self.notify(
             "turn_start",
             turn=turn,
@@ -410,10 +416,19 @@ class _Trial:
             facts_text=observation.facts_text,
             dialog_text=observation.dialog_text,
             map_text=observation.map_text,
+            explored_text=observation.explored_text,
             stuck_level=status.level,
             nudge=status.nudge,
             hint=hint,
             goals=list(self.knowledge.goals) if self.knowledge is not None else [],
+            knowledge=(
+                {
+                    "goals": list(self.knowledge.goals),
+                    "entries": [{"name": e.name, "text": e.text} for e in self.knowledge.entries],
+                }
+                if self.knowledge is not None
+                else None
+            ),
         )
 
         parsed = self._ask_model(turn, prompt.messages, record)

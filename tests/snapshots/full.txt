@@ -41,6 +41,13 @@ MAPMARK row1
   .@.  MAPMARK row2
 Legend: @ you
 
+## Explored so far
+EXPLOREDMARK in LOCMARK_Town
+   x0  x5
+y0  .   @
+Exits seen here:
+- door (6,7): not used yet
+
 ## Text shown during your last action
 SEENMARK RATTATA used TAIL WHIP!
 

@@ -469,3 +469,124 @@ def test_memory_is_bounded_apart_from_seen_tokens():
 def test_config_errors_are_raised_by_config_not_detector():
     with pytest.raises(ConfigError):
         StuckConfig(level1_window=2, level1_count=3)
+
+
+# --- area notice (WP7.4) -----------------------------------------------------
+
+AREA_TEXT = ("Nothing new has happened for {n} turns: you have not been anywhere new or seen anything new. "
+             "What you are doing is not getting you further. Try a different place or a different idea.")
+PLACE = frozenset({"map:1", "seen:1:0,0", "stood:1:0,0"})  # the same corner, turn after turn
+
+
+def area_run(det, novelty, *, fps=None, skipped=(), progress=START, first=0):
+    """One turn per entry of ``novelty`` (a token set); fingerprints all differ unless given."""
+    out = []
+    for i, toks in enumerate(novelty):
+        fp = fps[i] if fps is not None else f"fp{first + i}"
+        out.append(det.observe(first + i, fp, progress, skipped=first + i in skipped, novelty=toks))
+    return out
+
+
+def test_area_fires_at_exactly_area_turns_and_repeats():
+    det = StuckDetector(StuckConfig(area_turns=20))
+    st = area_run(det, [PLACE] * 62)
+    # turn 0 meets everything; turns 1..20 meet nothing new, so turn 20 is the 20th such turn
+    assert fired(st, "area") == [20, 40, 60]
+    assert st[20].nudge == AREA_TEXT.format(n=20) and st[40].nudge == AREA_TEXT.format(n=40)
+    assert st[19].nudge is None and st[21].nudge is None
+    assert [s.turns_since_novelty for s in st[:3]] == [0, 1, 2] and st[20].turns_since_novelty == 20
+    assert st[0].novel and not st[1].novel
+    assert all(s.level == 0 for s in st[1:])   # all fingerprints differ: level 1 never sees a loop
+    assert det.summary()["area_notices"] == 3 and det.stuck_events == 3
+
+
+def test_area_rearms_after_something_new():
+    det = StuckDetector(StuckConfig(area_turns=5))
+    seq = [PLACE] * 8 + [PLACE | {"text:abc"}] + [PLACE] * 7
+    st = area_run(det, seq)
+    assert fired(st, "area") == [5, 13]   # new text at turn 8 restarts the count: 5 more turns, 9..13
+    assert st[8].turns_since_novelty == 0 and st[8].novel
+
+
+def test_area_does_not_fire_in_a_battle_that_moves_on():
+    det = StuckDetector(StuckConfig(area_turns=5))
+    seq = [PLACE | {f"battle:{hp}"} for hp in range(30, 0, -1)]   # HP or PP changes every turn
+    assert fired(area_run(det, seq), "area") == []
+
+
+def test_area_does_not_fire_while_paging_a_long_dialog():
+    det = StuckDetector(StuckConfig(area_turns=5))
+    seq = [PLACE | {f"text:page{i}"} for i in range(25)]
+    assert fired(area_run(det, seq), "area") == []
+
+
+def test_area_does_not_fire_in_a_trial_that_is_getting_somewhere():
+    det = StuckDetector(StuckConfig(area_turns=5))
+    # a new block every third turn: never 5 turns without something new
+    seq = [PLACE | {f"seen:1:{i // 3},1"} for i in range(40)]
+    assert fired(area_run(det, seq), "area") == []
+
+
+def test_area_never_fires_without_novelty_tokens():
+    det = StuckDetector(StuckConfig(area_turns=3))
+    st = area_run(det, [frozenset()] * 30)
+    assert fired(st, "area") == [] and all(s.turns_since_novelty == 0 for s in st)
+
+
+def test_area_and_nudge_on_one_turn_give_one_combined_text():
+    det = StuckDetector(StuckConfig(area_turns=3))
+    st = area_run(det, [PLACE] * 4, fps=["A", "B", "C", "A"])
+    assert st[3].events == ("area",)
+    det = StuckDetector(StuckConfig(area_turns=4))
+    st = area_run(det, [PLACE] * 5, fps=["A", "B", "A", "B", "A"])
+    assert st[4].events == (NUDGE, "area")
+    assert st[4].nudge == ("You have been in this exact situation 3 times recently. Try something different. "
+                           + AREA_TEXT.format(n=4))
+    assert det.summary()["nudges"] == 1 and det.summary()["area_notices"] == 1 and det.stuck_events == 2
+
+
+def test_area_skipped_turns_count_but_do_not_fire():
+    det = StuckDetector(StuckConfig(area_turns=5))
+    st = area_run(det, [PLACE] * 12, skipped={5, 6})
+    assert fired(st, "area") == [7, 10]   # due on turn 5, held over the skipped turns 5 and 6
+    assert st[7].turns_since_novelty == 7 and st[7].nudge == AREA_TEXT.format(n=7)
+
+
+def test_area_restarts_on_intervention():
+    det = StuckDetector(StuckConfig(area_turns=5))
+    area_run(det, [PLACE] * 4)
+    det.intervene("hint")
+    st = area_run(det, [PLACE] * 6, first=4)
+    assert [s.turns_since_novelty for s in st] == [1, 2, 3, 4, 5, 6]
+    assert fired(st, "area") == [8]
+
+
+def test_area_state_roundtrip_and_old_state_loads():
+    cfg = StuckConfig(area_turns=5)
+    det = StuckDetector(cfg)
+    area_run(det, [PLACE] * 7)
+    twin = StuckDetector.from_state(cfg, json.loads(json.dumps(det.state())))
+    a = area_run(det, [PLACE] * 6, first=7)
+    b = area_run(twin, [PLACE] * 6, first=7)
+    assert a == b and fired(a, "area") == [10]
+    # a checkpoint .loop.json written before the area notice: version 1, without the new fields
+    old = {k: v for k, v in StuckDetector(cfg).state().items() if k not in ("novel_seen", "tsn", "area_next", "areas")}
+    old["version"] = 1
+    restored = StuckDetector.from_state(cfg, old)
+    assert restored.summary()["area_notices"] == 0
+    assert fired(area_run(restored, [PLACE] * 6), "area") == [5]
+    with pytest.raises(ValueError):
+        StuckDetector.from_state(cfg, {**det.state(), "novel_seen": [3]})
+    with pytest.raises(ValueError):
+        StuckDetector.from_state(cfg, {k: v for k, v in det.state().items() if k != "tsn"})
+
+
+def test_area_status_is_logged_and_novelty_is_checked():
+    det = StuckDetector(StuckConfig())
+    d = det.observe(0, "a", START, novelty=PLACE).to_dict()
+    assert d["turns_since_novelty"] == 0 and d["novel"] is True
+    json.dumps(d)
+    with pytest.raises(TypeError):
+        det.observe(1, "a", START, novelty="map:1")
+    with pytest.raises(TypeError):
+        det.observe(1, "a", START, novelty=[1])

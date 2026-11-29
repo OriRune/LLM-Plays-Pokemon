@@ -255,6 +255,48 @@ def test_nudge_is_logged_but_not_shown_with_loop_detection_off(tmp_path):
     assert "exact situation" not in json.dumps(model.calls[2]["messages"])
 
 
+class PacingGame(CorridorGame):
+    """The corridor, with novelty tokens (one per tile, so going back and forth over
+    two tiles soon meets nothing new) and an explored text."""
+
+    def observe(self):
+        import dataclasses
+        return dataclasses.replace(super().observe(), novelty=frozenset({"map:0", f"tile:{self.x}"}),
+                                   explored_text=f"EXPLORED up to x={self.x}")
+
+
+def test_area_notice_reaches_the_prompt_the_log_and_the_summary(tmp_path):
+    config, _, model, trial, scenario = setup(
+        tmp_path, [reply([{"button": "RIGHT"}]), reply([{"button": "LEFT"}])], budget=8, pass_milestone=None,
+        overrides={"stuck": {"area_turns": 3}, "help": {"preset": "full"}})
+    game = PacingGame()
+    events = []
+    result = run_trial(config, game, model, trial, scenario, seed=11, idle_frames=0, sleep=lambda s: None,
+                       observer=lambda name, data: events.append((name, dict(data))))
+    records = read_trial(trial.turns_path.parent).records
+    # turn 1 meets x=0, turn 2 x=1, then x stays 0 (LEFT, then blocked): turns 3, 4, 5 meet nothing new
+    assert [r.extra["stuck"]["turns_since_novelty"] for r in records[:6]] == [0, 0, 1, 2, 3, 4]
+    assert records[4].extra["stuck"]["events"] == ["area"] and records[3].extra["stuck"]["events"] == ["nudge"]
+    assert "Nothing new has happened for 3 turns" in records[4].nudge
+    assert "Nothing new has happened" in json.dumps(model.calls[4]["messages"])
+    assert "Nothing new has happened" not in json.dumps(model.calls[3]["messages"])
+    assert result.stuck["area_notices"] == 2   # turns 5 and 8
+    starts = [d for name, d in events if name == "turn_start"]
+    assert starts[0]["explored_text"] == "EXPLORED up to x=0"
+    assert "## Explored so far\nEXPLORED up to x=0" in records[0].prompt   # exploration_map is on in full
+
+
+def test_area_notice_is_logged_but_not_shown_with_loop_detection_off(tmp_path):
+    config, _, model, trial, scenario = setup(
+        tmp_path, [reply([{"button": "LEFT"}])], budget=5, pass_milestone=None,
+        overrides={"stuck": {"area_turns": 3}, "help": {"loop_detection": False}})
+    run_trial(config, PacingGame(), model, trial, scenario, seed=11, idle_frames=0, sleep=lambda s: None)
+    records = read_trial(trial.turns_path.parent).records
+    assert "area" in records[3].extra["stuck"]["events"]
+    assert "Nothing new has happened" not in json.dumps([c["messages"] for c in model.calls])
+    assert "EXPLORED" not in json.dumps([c["messages"] for c in model.calls])   # baseline: no exploration map
+
+
 def test_hint_file_reaches_the_prompt_and_marks_the_trial_assisted(tmp_path):
     config, game, model, trial, scenario = setup(tmp_path, [RIGHT], budget=2, pass_milestone=None)
     operator = Operator(trial)

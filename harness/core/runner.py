@@ -633,7 +633,7 @@ class _Metrics:
         self.model_errors = 0
         self.skipped = 0
         self.model_error_turns = 0
-        self.nudges = self.rethinks = self.helps = 0
+        self.nudges = self.areas = self.rethinks = self.helps = 0
         self.stop_events: Counter[str] = Counter()
         self.latency: list[float] = []
         self.wall: list[float] = []
@@ -665,6 +665,7 @@ class _Metrics:
             events = stuck.get("events", []) if isinstance(stuck, dict) else []
             for e in events if isinstance(events, list) else []:
                 self.nudges += e == "nudge"
+                self.areas += e == "area"
                 self.rethinks += e == "rethink"
                 self.helps += e == "help"
             if r.stop_event:
@@ -689,7 +690,7 @@ class _Metrics:
     def merge(self, other: "_Metrics") -> None:
         self.turns += other.turns
         for attr in ("received", "invalid", "truncated", "model_errors", "skipped", "model_error_turns",
-                     "nudges", "rethinks", "helps", "cap_turns", "unknown_turns"):
+                     "nudges", "areas", "rethinks", "helps", "cap_turns", "unknown_turns"):
             setattr(self, attr, getattr(self, attr) + getattr(other, attr))
         self.invalid_by_reason.update(other.invalid_by_reason)
         self.stop_events.update(other.stop_events)
@@ -697,7 +698,7 @@ class _Metrics:
             getattr(self, attr).extend(getattr(other, attr))
 
     def result(self) -> dict[str, Any]:
-        events = self.nudges + self.rethinks + self.helps
+        events = self.nudges + self.areas + self.rethinks + self.helps
         lat, wall = _stats(self.latency), _stats(self.wall)
         return {
             "turns": self.turns,
@@ -718,6 +719,7 @@ class _Metrics:
                 "events": events,
                 "per_100_turns": _round(100 * events / self.turns) if self.turns else None,
                 "nudges": self.nudges,
+                "area_notices": self.areas,
                 "rethinks": self.rethinks,
                 "help_requests": self.helps,
             },
@@ -865,8 +867,9 @@ def summarise(run_dir: Path | str) -> dict[str, Any]:
       timeout, HTTP error) are ``replies.model_errors`` and are not in either.
     * ``skipped.rate``: turns where nothing was pressed because no usable reply
       came (two invalid replies, or a failed call) over turns played.
-    * ``stuck.per_100_turns``: stuck events (nudges + rethinks + help requests,
-      counted from each turn's ``extra.stuck.events``) per 100 turns.
+    * ``stuck.per_100_turns``: stuck events (nudges + area notices + rethinks +
+      help requests, counted from each turn's ``extra.stuck.events``) per 100
+      turns. ``stuck.area_notices`` counts the area notices on their own.
     * ``latency_s``: the turn's total model time over its calls, for turns where
       the server answered; mean and median per turn.
     * ``wall_clock_s``: the gap between consecutive turns' start times within a
@@ -1070,7 +1073,7 @@ def format_report(s: Mapping[str, Any]) -> str:
     lines += [
         f"Replies    invalid {r['invalid']} / {r['received']} received ({_pct(r['invalid_rate'])}), truncated {r['truncated']}, "
         f"failed calls {r['model_errors']};  skipped turns {sk['turns']} / {agg['turns']} ({_pct(sk['rate'])})",
-        f"Stuck      {_n(st['per_100_turns'], 2)} events / 100 turns  (nudges {st['nudges']}, rethinks {st['rethinks']}, "
+        f"Stuck      {_n(st['per_100_turns'], 2)} events / 100 turns  (nudges {st['nudges']}, area notices {st.get('area_notices', 0)}, rethinks {st['rethinks']}, "
         f"help requests {st['help_requests']})",
         f"Time       model {_n(agg['latency_s']['mean'], 2, ' s')} mean / {_n(agg['latency_s']['median'], 2, ' s')} median per turn; "
         f"wall clock {_n(agg['wall_clock_s']['mean'], 2, ' s')} mean / {_n(agg['wall_clock_s']['median'], 2, ' s')} median",

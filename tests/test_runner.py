@@ -495,7 +495,7 @@ def hand_built(tmp_path):
 
     t1 = run.trial(1, 11, idle_frames_for(11, 600))
     t1.log_turn(_record(1, stamp(0), latency=1.0, prompt=100, completion=10, stop="blocked"))
-    t1.log_turn(_record(2, stamp(3), latency=3.0, prompt=200, completion=30, stop="mode_changed", events=["nudge"],
+    t1.log_turn(_record(2, stamp(3), latency=3.0, prompt=200, completion=30, stop="mode_changed", events=["nudge", "area"],
                         attempts=[bad], calls=2))
     t1.log_turn(_record(3, stamp(7), latency=2.0, prompt=150, completion=40, attempts=[cut], calls=2, skipped=True,
                         invalid="truncated", truncated=True))
@@ -531,7 +531,9 @@ def test_metrics_on_a_hand_built_run(hand_built):
     assert agg["replies"] == {"received": 8, "invalid": 3, "invalid_rate": 0.375,
                               "invalid_by_reason": {"not_json": 1, "truncated": 2}, "truncated": 2, "model_errors": 0}
     assert agg["skipped"] == {"turns": 1, "rate": 0.1667, "model_error_turns": 0}
-    assert agg["stuck"] == {"events": 3, "per_100_turns": 50.0, "nudges": 1, "rethinks": 1, "help_requests": 1}
+    # a nudge and an area notice on the same turn count as two events
+    assert agg["stuck"] == {"events": 4, "per_100_turns": 66.667, "nudges": 1, "area_notices": 1, "rethinks": 1,
+                            "help_requests": 1}
     assert agg["latency_s"] == {"turns_measured": 6, "mean": 2.167, "median": 2.0}  # 1 3 2 1 2 4
     assert agg["wall_clock_s"] == {"intervals": 4, "mean": 2.5, "median": 2.5}  # gaps 3 4 1 and 2
     assert agg["tokens_per_turn"] == {"server_reported": True, "prompt_mean": 250.0, "prompt_turns_reporting": 5,
@@ -571,13 +573,13 @@ def test_report_and_compare_text(hand_built, tmp_path):
     s = summarise(hand_built)
     report = format_report(s)
     assert "INCOMPLETE: trials 4, 5 not run" in report and "Passed     1 / 2 (50.0%)" in report
-    assert "invalid 3 / 8 received (37.5%)" in report and "50.00 events / 100 turns" in report
+    assert "invalid 3 / 8 received (37.5%)" in report and "66.67 events / 100 turns" in report and "area notices 1" in report
     assert "assisted 1" in report and "goal 1/2" in report and "ROM cdcdcdcd" in report
     assert len(report.splitlines()) <= 30
     table = format_compare([s, s])
     header, rule, row1, row2, note = table.splitlines()
     assert header.split()[:3] == ["model", "preset", "scenario"] and set(rule.replace(" ", "")) == {"-"}
-    assert "1/2* (+1 excl.)" in row1 and "37.5%" in row1 and "50.00" in row1 and row1 == row2
+    assert "1/2* (+1 excl.)" in row1 and "37.5%" in row1 and "66.67" in row1 and row1 == row2
     assert "incomplete" in note
 
 

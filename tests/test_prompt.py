@@ -27,8 +27,9 @@ M_FEEDBACK = "FEEDBACKMARK moved 2 of 3 steps"
 M_STOP = "stopmark_event"
 M_MAP = "MAPMARK row1\n  .@.  MAPMARK row2\nLegend: @ you"
 M_SEEN = ["SEENMARK RATTATA used TAIL WHIP!", "SEENMARK Wild RATTATA\nfainted!"]
+M_EXPLORED = "EXPLOREDMARK in LOCMARK_Town\n   x0  x5\ny0  .   @\nExits seen here:\n- door (6,7): not used yet"
 MARKERS = [M_FACTS, M_DIALOG, M_LOC, M_MODE, M_FEEDBACK, M_STOP, "FACTSMARK", "DIALOGMARK", "LOCMARK", "MODEMARK", "FEEDBACKMARK", "stopmark",
-           "MAPMARK", "SEENMARK"]
+           "MAPMARK", "SEENMARK", "EXPLOREDMARK", "NOVELMARK"]
 
 NUDGE = "You have been in this exact situation 3 times recently. Try something different."
 HINT = "Try talking to the person standing by the door."
@@ -51,6 +52,8 @@ def observation(**changes) -> Observation:
         location=M_LOC,
         progress=frozenset({"map:" + M_LOC}),
         map_text=M_MAP,
+        explored_text=M_EXPLORED,
+        novelty=frozenset({"NOVELMARK:1"}),
     )
     return dataclasses.replace(base, **changes)
 
@@ -457,6 +460,26 @@ def test_map_keeps_leading_spaces_on_its_first_row(tmp_path):
     assert "## Map of the screen\n   # #\n   . .\nlegend" in p.text
 
 
+def test_switch_exploration_map(tmp_path):
+    off = build(make_config(), tmp_path)
+    on = build(make_config(exploration_map=True), tmp_path)
+    assert "EXPLOREDMARK" not in all_text(off) and "## Explored so far" not in off.text
+    assert f"## Explored so far\n{M_EXPLORED}" in on.text
+    assert on.text.replace(section(on, "explored") + "\n\n", "") == off.text  # only that section differs
+    both = build(make_config(tile_grid=True, exploration_map=True), tmp_path).text
+    assert both.index("## Facts") < both.index("## Map of the screen") < both.index("## Explored so far") < both.index("## Dialog")
+
+
+def test_exploration_map_on_with_nothing_explored_says_none(tmp_path):
+    p = build(make_config(exploration_map=True), tmp_path, observation=observation(explored_text=None))
+    assert f"## Explored so far\n{NONE_MARKER}" in p.text
+
+
+def test_novelty_tokens_never_reach_the_prompt(tmp_path):
+    for preset in ("pixels_only", "baseline", "full", "text_only"):
+        assert "NOVELMARK" not in all_text(build(make_config(preset), tmp_path))
+
+
 def test_seen_text_section(tmp_path):
     p = build(make_config(), tmp_path, seen_text=M_SEEN)
     expected = "## Text shown during your last action\nSEENMARK RATTATA used TAIL WHIP!\n\nSEENMARK Wild RATTATA\nfainted!"
@@ -484,7 +507,7 @@ def test_text_only_prompt_has_no_image_and_the_map(tmp_path):
     p = build(make_config("text_only"), tmp_path, seen_text=M_SEEN)
     assert p.image_png is None and [x["type"] for x in p.messages[1]["content"]] == ["text"]
     names = [n for n, _ in p.sections]
-    assert names == ["rules", "notes", "history", "facts", "map", "seen_text", "dialog", "feedback"]
+    assert names == ["rules", "notes", "history", "facts", "map", "explored", "seen_text", "dialog", "feedback"]
 
 
 def test_pixels_only_leaks_neither_map_nor_seen_text(tmp_path):

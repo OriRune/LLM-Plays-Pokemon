@@ -67,20 +67,23 @@ def test_full_preset_is_every_implemented_switch_and_loads(tmp_path):
     on = {k for k, v in cfg.help.switches().items() if v}
     assert on == set(HELP_SWITCHES) - NOT_IMPLEMENTED_SWITCHES - OPT_IN_SWITCHES
     assert on == {"screenshot", "ram_facts", "dialog_text", "action_feedback", "loop_detection", "notes",
-                  "auto_advance_text", "tile_grid"}
+                  "auto_advance_text", "tile_grid", "exploration_map"}
     assert cfg.help.overridden == ()
     assert "tile_grid" not in NOT_IMPLEMENTED_SWITCHES and "auto_advance_text" not in NOT_IMPLEMENTED_SWITCHES
+    assert "exploration_map" not in NOT_IMPLEMENTED_SWITCHES
 
 
 def test_text_only_preset_is_full_without_the_screenshot(tmp_path):
     cfg = load_config(write(tmp_path, '[help]\npreset = "text_only"\n'))
     assert cfg.help.screenshot is False and cfg.help.tile_grid and cfg.help.ram_facts and cfg.help.dialog_text
+    assert cfg.help.exploration_map
     full = {**PRESETS["full"], "screenshot": False}
     assert PRESETS["text_only"] == full and cfg.help.overridden == ()
 
 
-def test_baseline_differs_from_full_only_by_tile_grid_and_from_text_only_by_screenshot_too():
-    assert {k for k in HELP_SWITCHES if PRESETS["baseline"][k] != PRESETS["full"][k]} == {"tile_grid"}
+def test_baseline_differs_from_full_only_by_the_maps_and_from_text_only_by_screenshot_too():
+    assert {k for k in HELP_SWITCHES if PRESETS["baseline"][k] != PRESETS["full"][k]} == {"tile_grid", "exploration_map"}
+    assert not PRESETS["baseline"]["exploration_map"] and not PRESETS["pixels_only"]["exploration_map"]
     assert {k for k in HELP_SWITCHES if PRESETS["full"][k] != PRESETS["text_only"][k]} == {"screenshot"}
     assert PRESETS["pixels_only"]["auto_advance_text"] is False
 
@@ -206,6 +209,8 @@ def test_type_errors(tmp_path, text, key):
         ("[stuck]\nlevel2_turns = -1\n", "stuck.level2_turns"),
         ("[stuck]\nlevel1_count = 11\n", "stuck.level1_count"),
         ("[stuck]\nlevel2_turns = 500\n", "stuck.level3_turns"),
+        ("[stuck]\narea_turns = 0\n", "stuck.area_turns"),
+        ("[stuck]\narea_turns = 2.5\n", "stuck.area_turns"),
         ("[run]\ntrials = 0\n", "run.trials"),
         ("[run]\nextra_trials_on_split = -1\n", "run.extra_trials_on_split"),
         ("[run]\nmax_idle_frames = -1\n", "run.max_idle_frames"),
@@ -236,6 +241,7 @@ def test_defaults_match_spec():
     assert (cfg.prompt.upscale, cfg.prompt.history_length, cfg.prompt.notes_cap_tokens) == (3, 6, 600)
     assert (cfg.stuck.level1_window, cfg.stuck.level1_count) == (10, 3)
     assert (cfg.stuck.level2_turns, cfg.stuck.level3_turns, cfg.stuck.level3_pauses) == (150, 500, False)
+    assert cfg.stuck.area_turns == 20
     assert (cfg.run.trials, cfg.run.extra_trials_on_split) == (3, 2)
     assert (cfg.run.max_idle_frames, cfg.run.checkpoint_interval) == (600, 100)
 
