@@ -168,6 +168,31 @@ along the way the battle ended: you won, and you can move again." (endings: "you
 again", "now a question is waiting", "now <the menu> is open", "the text is still going",
 ...). Money, bag, party and level changes cover the whole act, auto presses included.
 
+Text boxes as they go by (WP8.8)
+===============================
+
+``Executor.on_text_box`` (None by default; the adapter's ``on_text_box``) is a plain callback for
+someone watching. With None nothing below runs. Otherwise it is called with a dict, in the order
+the game shows the boxes, at three moments:
+
+- ``advance`` True: a message box has finished printing, waits for A or B (``idle`` and
+  ``waiting_for == advance_text``, the same test as auto-advance's plain text, menu messages
+  included), and A or B is about to be pressed on it, by the model (``auto`` False) or by
+  auto-advance (``auto`` True). The callback runs before the press goes out, so a watcher may hold
+  the picture there. A walk's presses are directions and never call it.
+- ``advance`` False, a box that went by: a box the text log completed that was not reported
+  already (battle messages that advance by themselves, a box passed while settling).
+- ``advance`` False, the screen the act ends on: its message (a box waiting for A or B, or the
+  question of a yes/no or multichoice box without its choices). It is not reported again when the
+  next act presses A or B on it (the watcher had the model's thinking time to read it).
+
+Each dict has ``text`` (the whole box), ``mode`` (the coarse mode it was shown in), ``new`` (True
+when it starts a new conversation: the first box since the player was free, or since the coarse
+mode changed), ``advance``, ``auto`` and ``button`` (``A``/``B`` for ``advance``, else None). A box
+is reported once per act. Nothing here reads or steps the emulator beyond what the act does
+anyway, so a run with the callback set is frame for frame the run without it; an exception the
+callback raises is swallowed.
+
 Walking (WP7.6, the ``pathfinder`` switch)
 =========================================
 
@@ -248,7 +273,7 @@ from __future__ import annotations
 
 import struct
 from dataclasses import dataclass, field
-from typing import Any, Sequence
+from typing import Any, Callable, Sequence
 
 from PIL import Image
 
@@ -340,6 +365,15 @@ def cursor_label(text: str | None) -> str | None:
         if line.startswith("> "):
             return line[2:].strip()
     return None
+
+
+def waiting_message(ms: ModeState) -> str | None:
+    """The message of a box waiting for A or B, also on a menu screen (the bag's "Threw away"),
+    or None. The same text ``TextLog`` collects with ``menu_messages`` on."""
+    text = box_text(ms)
+    if text is None and ms.idle and ms.waiting_for == ADVANCE_TEXT and ms.detail != "pokedex":
+        text = message_body(ms.text)
+    return text
 
 
 # --- The stop policy (pure; unit-tested on synthetic readings) --------------------------------
@@ -482,14 +516,17 @@ class TextLog:
     """Collects completed message boxes seen frame by frame (see the module docstring)."""
 
     def __init__(self, initial: ModeState | None = None, *, limit: int = MAX_SEEN_TEXTS,
-                 menu_messages: bool = False):
+                 menu_messages: bool = False, on_commit: Callable[[str, str], None] | None = None):
         self.limit = limit
+        self.on_commit = on_commit
+        """Called with (text, coarse mode) for each box completed (see "Text boxes as they go by")."""
         self.menu_messages = menu_messages
         """Also collect a readable message waiting for A/B on a menu screen (detail
         ``party_menu``, ``bag``, ...), which ``box_text`` leaves out: with auto-advance on, the
         model would otherwise never see it. It does not count in ``boxes``, so the stop
         policy reads the model's presses exactly as with it off."""
         self.last: str | None = self._text(initial) if initial is not None else None
+        self.last_mode = initial.mode if initial is not None else ""
         self.skip = {self.last} if self.last else set()
         self.done: list[str] = []
         self.boxes = 0            # new boxes started; a press compares before/after
@@ -511,7 +548,7 @@ class TextLog:
             return
         if self.last is not None:
             self._commit(self.last)
-        self.last = t
+        self.last, self.last_mode = t, ms.mode
         if box_text(ms) is not None:
             self.boxes += 1
 
@@ -519,6 +556,8 @@ class TextLog:
         if t in self.skip or t in self.done:
             return
         self.done.append(t[:MAX_SEEN_CHARS])
+        if self.on_commit is not None:
+            self.on_commit(t, self.last_mode)
 
     def finish(self, final: ModeState) -> tuple[str, ...]:
         """The seen texts, without the box still on screen at the end."""
@@ -630,6 +669,15 @@ class Executor:
         self.settled = False
         self.last_settle: Settle | None = None
         self._sig = _Signature(bridge, profile)
+        self.on_text_box: Callable[[dict[str, Any]], None] | None = None
+        """Told about each text box as it goes by; see "Text boxes as they go by"."""
+        self._box_on_screen: str | None = None   # the box an act ended on (reported), until the next press
+        self._talk_mode: str | None = None       # the coarse mode of the conversation going on; None once free
+        self._reported: set[str] | None = None   # boxes reported in the act running now
+
+    def forget_text_boxes(self) -> None:
+        """A state was loaded: no box has been reported and no conversation is going on."""
+        self._box_on_screen = self._talk_mode = None
 
     # -- reading -------------------------------------------------------------------
 
@@ -647,6 +695,8 @@ class Executor:
             self.bridge.step(1)
             tries += 1
             f = read_facts(self.bridge, self.profile)
+        if f.mode_state.mode == OVERWORLD:
+            self._talk_mode = None      # the player is free: the next box starts a new conversation
         return f, not f.retry_advised
 
     def picture(self) -> bytes:
@@ -699,11 +749,46 @@ class Executor:
 
     def press(self, button: Button, log: TextLog | None) -> None:
         self.settled = False
+        self._box_on_screen = None
         for _ in range(self.profile.press_hold_frames):
             self._step([button], log)
         for _ in range(self.profile.press_release_frames):
             self._step([], log)
         self.bridge.set_keys([])
+
+    # -- text boxes for a watcher (see "Text boxes as they go by") ------------------
+
+    def _report_box(self, text: str, mode: str, *, advance: bool, auto: bool = False,
+                    button: Button | None = None) -> None:
+        if self.on_text_box is None or self._reported is None or text in self._reported:
+            return
+        self._reported.add(text)
+        new = self._talk_mode != mode
+        self._talk_mode = mode
+        try:
+            self.on_text_box({"text": text, "mode": mode, "new": new, "advance": advance, "auto": auto,
+                              "button": button.value if button is not None else None})
+        except Exception:
+            pass
+
+    def _before_press(self, ms: ModeState, button: Button, auto: bool) -> None:
+        """A or B is about to be pressed on ``ms``: report a finished box waiting for it."""
+        if self.on_text_box is None or button not in (Button.A, Button.B):
+            return
+        if not (ms.idle and ms.waiting_for == ADVANCE_TEXT and kind(ms) == TEXT and ms.detail != "unknown"):
+            return
+        text = waiting_message(ms)
+        if text is not None:
+            self._report_box(text, ms.mode, advance=True, auto=auto, button=button)
+
+    def _report_end(self, ms: ModeState) -> None:
+        """The act ends on ``ms``: report its message, if it is a box or a question."""
+        if self.on_text_box is None or ms.text_printing or kind(ms) not in (TEXT, QUESTION):
+            return
+        text = box_text(ms) or waiting_message(ms)
+        if text is not None:
+            self._report_box(text, ms.mode, advance=False)
+            self._box_on_screen = text
 
     # -- a whole act ---------------------------------------------------------------
 
@@ -729,8 +814,11 @@ class Executor:
         before, cleared = self.facts()
         unreadable = 0 if cleared else 1
         start_facts = before
+        watching = self.on_text_box is not None
+        self._reported = ({self._box_on_screen} if self._box_on_screen else set()) if watching else None
         log = TextLog(before.mode_state, limit=AUTO_MAX_SEEN_TEXTS if auto_advance_text else MAX_SEEN_TEXTS,
-                      menu_messages=auto_advance_text)
+                      menu_messages=auto_advance_text,
+                      on_commit=(lambda text, mode: self._report_box(text, mode, advance=False)) if watching else None)
         records: list[PressRecord] = []
         timeline: list[PressRecord | WalkRun] = []   # the model's presses and walks, in order
         ran: list[Button | WalkTo] = []              # ActResult.executed
@@ -759,6 +847,7 @@ class Executor:
             structure_before = self._sig.structure()
             state_before = self._sig.read(before.mode_state)
             picture_before = self.bridge.frame()
+            self._before_press(before.mode_state, button, auto=False)
             self.press(button, log)
             st = self.settle(log)
             settles.append(st)
@@ -794,6 +883,9 @@ class Executor:
             before, auto, auto_records, cleared = self._auto_advance(before, cleared, log, settles)
             unreadable += auto.pop("unresolved")
         seen = log.finish(before.mode_state)
+        if watching:
+            self._report_end(before.mode_state)
+            self._reported = None
         if auto is not None:      # texts the auto presses paged past (the box open when they began, too)
             auto["boxes"] = len(log.done) - done_before if auto_records else 0
         frames = self.bridge.frame_count() - start_frame
@@ -851,6 +943,7 @@ class Executor:
                 ended = "limit"
                 break
             printed_before = log.boxes
+            self._before_press(before.mode_state, Button.A, auto=True)
             self.press(Button.A, log)
             st = self.settle(log)
             settles.append(st)

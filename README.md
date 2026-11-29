@@ -89,6 +89,8 @@ To leave a run going overnight and come back to a short account of it, start it 
 
 `--watch` opens a window that shows the game, the party, the model's goals and its thoughts as it writes them. `--watch-speed X` sets the game speed (default 2, 0 for as fast as possible). `--paused` holds the run before its first turn.
 
+When the game shows text, the DIALOGUE panel under the party row shows the conversation box by box as it goes by and keeps the last one on screen until the next begins; Tab shows every text seen in the trial with its turn. Before a finished text box is advanced, by the model or for it, the picture is held long enough to read it: `--watch-read-speed CPS` sets the reading speed in characters a second (default 25, between 0.8 and 4 seconds a box, shorter above speed x2, none at the fastest speed; 0 turns the pauses off). The pauses never change the game, and there are none for your own presses after F2. Battle messages that advance by themselves cannot be held; they appear in the panel as they pass.
+
 ### Keys in the watch window
 
 | Key | What it does |
@@ -104,7 +106,7 @@ To leave a run going overnight and come back to a short account of it, start it 
 | S | Story: the model's short account of each stretch of play, newest at the bottom (runs with `--story`) |
 | Tab | Detail view: the whole window shows the text in full. Tab again to leave |
 | F5 | Save: a checkpoint at the end of this turn, or at once while paused |
-| + / - | Faster / slower |
+| + / - | Faster / slower. Reading pauses on text get shorter above x2 and stop at the fastest speed |
 | F11 | Full screen on and off. The window can also be resized |
 | Mouse wheel | Scroll the panel under the pointer |
 | PgUp / PgDn | Scroll the thought log, or the column under the pointer in the detail view |

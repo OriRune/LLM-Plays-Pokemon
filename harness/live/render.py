@@ -15,8 +15,9 @@ rectangles from the size of the surface it is drawn on. Layout at 1280x720, the 
     | bar, status; the foe at    | THOUGHTS                       |
     | the right in a battle      |   Turn 42  reasoning, actions, |
     +----------------------------+            note, result        |
-    | TURNS: one line per turn   |   Turn 43  ...                 |
-    | | HARNESS SEES, MEMORY     |   Turn 44  (typing out live)   |
+    | DIALOGUE, the last talk,   |   Turn 43  ...                 |
+    | over TURNS, one line each  |   Turn 44  (typing out live)   |
+    | | HARNESS SEES, MEMORY     |                                |
     +----------------------------+--------------------------------+
 
 The party row sits right under the picture because that is where the eye is: up to six
@@ -46,6 +47,16 @@ ellipsis and say "full text: Tab".
 ``Tab`` switches to the detail view (``ViewState.detail``): the whole window shows text in
 three columns, what the harness sees, the goals, milestones, model numbers and whole memory, and
 the turns in full, with the party row under the header.
+
+The dialogue panel (WP8.8) sits right under the party row, at the left of the strip, above the
+turn list (it takes ``DIALOGUE_SHARE`` of that column's rows, at least ``DIALOGUE_MIN_ROWS``): next
+to the picture, where the eye is, and never at the cost of the thought log. It shows the last
+conversation box by box as the loop's ``text_box`` events bring it in (live, while the buttons are
+pressed, not only at the end of a turn), the newest box bright and the earlier ones dimmer, and
+keeps it until the next conversation begins, so a viewer who looked away can still read it. It
+always takes its room, so nothing jumps when the first words are said, and scrolls like the other
+panels. The detail view has the trial's whole record of text, with turn numbers, under the turn
+list in its last column.
 
 The thought log is a running list of the last turns, newest at the bottom: for each turn
 its number, the reasoning in full, the actions, what was written to memory and the result.
@@ -99,6 +110,9 @@ ICON_PX = 32
 INFO_ROW_PX = 80  # the goals / model boxes get one text row for every this many pixels of window height
 INFO_MIN_ROWS = 7
 INFO_MAX_ROWS = 10  # a taller window gives the thought log the rest
+DIALOGUE_SHARE = 0.62  # of the rows at the left of the strip under the game: the dialogue; the turn list gets the rest
+DIALOGUE_MIN_ROWS = 3  # heading included
+DETAIL_TEXT_SHARE = 0.45  # of the detail view's last column (under its picture): the record of text; the turns get the rest
 
 BG = (18, 20, 26)
 BG_PANEL = (24, 27, 35)
@@ -143,7 +157,7 @@ HELP_LINES = (
     "C              send a command to the game, such as a cheat (Enter sends; 'help' lists them)",
     "I              inspector: the last turn's prompt, reply, stuck status and press details",
     "S              story: the model's short account of each stretch of play (runs with [story] enabled)",
-    "+ / -          faster / slower (x0.5 ... x16, max)",
+    "+ / -          faster / slower (x0.5 ... x16, max); reading pauses on text get shorter above x2, none at max",
     "F5             save: a checkpoint at the end of this turn, or now while paused",
     "Tab            detail view: the whole window shows the text in full; Tab again to leave",
     "F11            full screen on / off (the window can also be resized or maximised)",
@@ -299,7 +313,7 @@ class LogScroll:
         return self.offset, min(self.total, self.offset + self.rows)
 
 
-DETAIL_PANELS = ("d_sees", "d_memory", "d_turns")
+DETAIL_PANELS = ("d_sees", "d_memory", "d_turns", "d_text")
 INSPECT_PANELS = ("i_prompt", "i_details")
 
 
@@ -317,6 +331,7 @@ class ViewState:
             "log": LogScroll(), "turns": LogScroll(), "sees": LogScroll("top"), "memory": LogScroll(),
             "d_sees": LogScroll("top"), "d_memory": LogScroll("top"), "d_turns": LogScroll(),
             "goals": LogScroll("top"), "milestones": LogScroll(), "model": LogScroll("top"),
+            "dialogue": LogScroll(), "d_text": LogScroll(),
             "i_prompt": LogScroll("top"), "i_details": LogScroll("top"), "story": LogScroll(),
         }
 
@@ -1155,6 +1170,41 @@ class Painter:
         pygame.draw.line(surface, RULE, (x, y), (x + width, y))
         return y + GAP
 
+    # ------------------------------------------------------------ the dialogue
+
+    @staticmethod
+    def dialogue_rows(avail: int) -> int:
+        """Rows (the heading included) the dialogue gets of the ``avail`` rows at the left of the strip."""
+        return min(avail, max(DIALOGUE_MIN_ROWS, round(avail * DIALOGUE_SHARE)))
+
+    def dialogue_lines(self, state: PanelState, width: int) -> list[LogLine]:
+        """The conversation, box by box: each box starts with a mark, the newest is bright."""
+        if not state.dialogue:
+            return [LogLine("(nothing said yet)", DIM)]
+        last = len(state.dialogue) - 1
+        return [LogLine(l, TEXT if i == last else DIM) for i, box in enumerate(state.dialogue)
+                for l in self.wrap(box, width, "› ", "  ")]
+
+    def _draw_dialogue(self, surface: pygame.Surface, state: PanelState, rect: pygame.Rect, view: ViewState) -> None:
+        title = "DIALOGUE" + (f" · {state.dialogue_note}" if state.dialogue_note else "")
+        self._panel(surface, "dialogue", rect, title, self.dialogue_lines(state, self.text_width(rect)), view.scroll_of("dialogue"),
+                    bleed=PAD)
+
+    def text_seen_lines(self, state: PanelState, width: int) -> list[LogLine]:
+        """The record of every box seen in the trial, with the turn it was shown in; a gap between conversations."""
+        out: list[LogLine] = []
+        shown: int | None = None  # the turn number is written where it changes and where a conversation starts
+        for item in state.text_seen:
+            if item.new and out:
+                out.append(LogLine("", TEXT))
+            turn = f"{item.turn:>4}  " if item.turn is not None and (item.new or item.turn != shown) else "      "
+            shown = item.turn
+            lines = self.wrap(item.text, width, turn, "      ")
+            out += [LogLine(l, TEXT) for l in lines]
+        if not out:
+            out.append(LogLine("(no text seen yet)", DIM))
+        return out
+
     # ----------------------------------------------- the strip under the game
 
     def sees_lines(self, s: PanelState, width: int) -> list[LogLine]:
@@ -1212,8 +1262,13 @@ class Painter:
         L = self.layout
         surface.fill(BG_BAR, L.bottom)
         surface.set_clip(L.bottom)
-        # the turn list
-        pad_rect = pygame.Rect(PAD, L.bottom.y + 4, L.turns.w - 2 * PAD, L.bottom.h - 8)
+        # the dialogue, and the turn list under it
+        left = pygame.Rect(PAD, L.bottom.y + 4, L.turns.w - 2 * PAD, L.bottom.h - 8)
+        avail = max(0, (left.h - GAP) // self.lh)
+        talk = pygame.Rect(left.x, left.y, left.w, self.dialogue_rows(avail) * self.lh + 2)
+        self._draw_dialogue(surface, state, talk, view)
+        pygame.draw.line(surface, RULE, (0, talk.bottom + GAP // 2), (L.turns.w - 1, talk.bottom + GAP // 2))
+        pad_rect = pygame.Rect(left.x, talk.bottom + GAP, left.w, max(0, left.bottom - talk.bottom - GAP))
         lines, cut = self.turn_list_lines(state, self.text_width(pad_rect), selected_turn, now)
         if not lines:
             lines = [LogLine("(no turns yet)", DIM)]
@@ -1463,14 +1518,20 @@ class Painter:
                     pygame.draw.rect(surface, RULE, pygame.Rect(turns_rect.x, turns_rect.y, pw, ph), 1)
                     turns_rect = pygame.Rect(turns_rect.x, turns_rect.y + ph + GAP, turns_rect.w, turns_rect.h - ph - GAP)
                     break
-        inner["d_turns"] = turns_rect
+        # the turns, and under them the record of the text seen in the trial
+        text_h = max(3 * self.lh, int(turns_rect.h * DETAIL_TEXT_SHARE))
+        inner["d_turns"] = pygame.Rect(turns_rect.x, turns_rect.y, turns_rect.w, max(0, turns_rect.h - text_h - GAP))
+        inner["d_text"] = pygame.Rect(turns_rect.x, inner["d_turns"].bottom + GAP, turns_rect.w,
+                                      max(0, turns_rect.bottom - inner["d_turns"].bottom - GAP))
 
         sees = self.detail_sees_lines(state, self.text_width(inner["d_sees"]))
         memory = self.detail_memory_lines(state, self.text_width(inner["d_memory"]))
         turns = self.detail_turn_lines(state, self.text_width(inner["d_turns"]), selected_turn, now)
+        seen = self.text_seen_lines(state, self.text_width(inner["d_text"]))
         outer = surface.get_clip()
         surface.set_clip(body)
-        for name, title, lines in (("d_sees", "HARNESS SEES", sees), ("d_memory", "GOALS, MODEL AND MEMORY", memory), ("d_turns", "TURNS", turns)):
+        for name, title, lines in (("d_sees", "HARNESS SEES", sees), ("d_memory", "GOALS, MODEL AND MEMORY", memory), ("d_turns", "TURNS", turns),
+                                   ("d_text", "TEXT SEEN IN THIS TRIAL", seen)):
             self._panel(surface, name, inner[name], title, lines, view.scroll_of(name), key="wheel", focus=view.focus == name,
                         title_color=HEAD if view.focus == name else DIM)
         surface.set_clip(outer)

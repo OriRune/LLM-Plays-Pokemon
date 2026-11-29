@@ -268,10 +268,11 @@ def test_tab_switches_to_the_detail_view_and_back():
     assert not window.view.detail
     assert window.handle_key(pygame.K_TAB) is False and window.view.detail
     surf = draw(window, WINDOW_SIZE)
-    assert set(window.painter.regions) == {"d_sees", "d_memory", "d_turns"}
+    assert set(window.painter.regions) == {"d_sees", "d_memory", "d_turns", "d_text"}
     window.handle_key(pygame.K_TAB)
     draw(window, WINDOW_SIZE)
-    assert not window.view.detail and set(window.painter.regions) == {"log", "turns", "sees", "memory", "goals", "milestones", "model"}
+    assert not window.view.detail and set(window.painter.regions) == {"log", "turns", "sees", "memory", "goals", "milestones", "model",
+                                                                       "dialogue"}
     assert surf.get_size() == WINDOW_SIZE
 
 
@@ -475,6 +476,8 @@ def test_in_the_detail_view_the_wheel_and_the_keys_scroll_the_column_under_the_p
     window.handle_key(pygame.K_LEFTBRACKET)
     assert window.view.focus == "d_memory"
     window.handle_key(pygame.K_RIGHTBRACKET)
+    window.handle_key(pygame.K_RIGHTBRACKET)
+    assert window.view.focus == "d_text"  # the record of text under the turns
     window.handle_key(pygame.K_RIGHTBRACKET)
     assert window.view.focus == "d_sees"
     window.handle_key(pygame.K_END)  # a top-anchored column: the end of its text

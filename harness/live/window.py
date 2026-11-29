@@ -331,7 +331,7 @@ class LiveWindow:
         if self.view.inspect and name in ("i_prompt", "i_details") and name != self.view.inspect_focus:
             self.view.inspect_focus = name
             self.dirty = True
-        elif self.view.detail and not self.view.inspect and name in ("d_sees", "d_memory", "d_turns") and name != self.view.focus:
+        elif self.view.detail and not self.view.inspect and name in ("d_sees", "d_memory", "d_turns", "d_text") and name != self.view.focus:
             self.view.focus = name
             self.dirty = True
 
