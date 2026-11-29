@@ -361,7 +361,7 @@ Switches control only what the model is shown. The harness always reads RAM for 
 | `grid_overlay` | Off | Coordinate labels drawn on the screenshot | 7 |
 | `tile_grid` | Off (on in `full`) | A text map of the tiles on screen: open ground, walls, doors, grass, ledges, signs, people and objects, with coordinates. It shows only what the picture shows: no hidden items, no door destinations | Built |
 | `auto_advance_text` | On | The harness pages through text that only waits for a button, stops at any question or menu, and shows the model what was said | Built |
-| `exploration_map` | Off (on in `full`) | What the model has seen of the current place in coarse blocks (5 by 5 tiles: not seen, seen, walked, here), the exits it has seen and where the used ones led, and the other places it has been with their unused exits. Only what has been on its screen: the size of a place and the destination of an unused exit are never shown. About 75 to 160 tokens | Built |
+| `exploration_map` | Off (on in `full`) | What the model has seen of the current place in coarse blocks (5 by 5 tiles: not seen, seen, walked, here), the exits it has seen and where the used ones led, the people and things with a script it has seen there and whether it has talked to each, and the other places it has been with their unused exits. Only what has been on its screen: the size of a place and the destination of an unused exit are never shown. About 75 to 160 tokens | Built |
 | `pathfinder` | Off | A "walk to (x, y)" action | 7 |
 
 **Presets.** Four named sets cover most comparisons:
@@ -385,6 +385,8 @@ Eight phases, each with a test that says it is done. Phases 1 to 5 are version 1
 6. **Model ladder.** Run S1 to S3 on each rung with the `baseline` and `pixels_only` presets. Done when there is a pass-rate table per rung and preset.
 7. **Extra help.** Add the tile grid, exploration map and pathfinder in that order, each only if the ladder results call for it.
 8. **Second ROM profile.** Add Emerald or LeafGreen. Done when S1-equivalent passes with no change to the core. This is the test of the adapter boundary.
+
+**Talking to people.** The button text for the game ends with one general sentence: people often say what to do next, give or sell things, or stand in the way until something is done, and talking to someone new is rarely wasted. It names no person, place or goal. Added at the user's request after runs in which the model almost never talked to anyone; it is in every preset.
 
 ## Ideas for later
 
