@@ -81,7 +81,7 @@ def test_a_split_result_runs_the_extra_trials_from_the_command_line(tmp_path, ca
         def __init__(self):
             self.models = {}
 
-        def complete(self, messages, *, seed, schema=None):  # trial 1's seeds are all derived from seed 101
+        def complete(self, messages, *, seed, schema=None, max_tokens=None):  # trial 1's seeds are all derived from seed 101
             from harness.core.loop import call_seed
 
             trial1 = any(seed == call_seed(101, t, a) for t in range(1, 20) for a in (0, 1))
@@ -276,7 +276,7 @@ def test_a_server_that_is_not_there_exits_5_before_any_trial(tmp_path, capsys):
 
 def test_ctrl_c_finishes_the_turn_writes_the_summary_and_exits(tmp_path, capsys):
     class CtrlCOnThirdCall(ScriptedModel):
-        def complete(self, messages, *, seed, schema=None):
+        def complete(self, messages, *, seed, schema=None, max_tokens=None):
             response = super().complete(messages, seed=seed, schema=schema)
             if len(self.calls) == 3:
                 os.kill(os.getpid(), signal.SIGINT)  # the operator presses Ctrl-C during turn 3

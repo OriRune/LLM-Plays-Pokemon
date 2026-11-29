@@ -12,10 +12,38 @@ Each turn follows the spec's seven steps:
 
 The loop knows nothing about the game. It checks no help switch to decide what
 the model is shown: the prompt builder does that, and everything is logged
-whatever the switches say. The one switch that reaches past the prompt is
-``auto_advance_text``, which the loop hands to ``Adapter.act`` (see ``_turn``).
+whatever the switches say. Three switches reach past the prompt:
+``auto_advance_text``, which the loop hands to ``Adapter.act`` (see ``_turn``),
+and ``knowledge_base`` and ``reflection``, which decide whether the loop keeps
+a knowledge base and makes reflection calls. What the model is shown of the
+knowledge base is still decided in the prompt builder.
 Text that went by during the last act (``ActResult.seen_text``) is carried to
 the next prompt the same way the feedback line is.
+
+Knowledge base (``knowledge_base``). A valid reply's ``goals`` and ``remember``
+are applied to the trial's ``KnowledgeBase`` (``knowledge.json``) before the
+presses run; its ``recall`` names are shown in full on the next turn. What the
+model should hear about its writes (a refusal because the store is full, a
+text that was cut, a name it cannot recall) is passed to the next prompt as a
+notice on the feedback line. Every change is logged in the turn record under
+``extra["knowledge"]`` with the old and the new text. The knowledge base is
+not touched by an operator's checkpoint load: what was learned stays learned.
+A copy is saved beside each checkpoint for the record only.
+
+Reflection (``reflection``). After a turn in which the adapter set
+``ActResult.reflect``, a milestone was reached, or ``prompt.reflection_interval``
+turns passed without a reflection, the loop makes one extra model call with no
+image and no buttons that may only update the goals and entries. It runs at
+the start of the NEXT turn, right after that turn's ``observe``, so it sees
+the game as the turn left it without any extra call to the adapter (reading
+facts can step the emulator, and a replay must not differ). The record of the
+turn it follows is therefore held back and written just after the reflection,
+with the reflection under ``extra["reflection"]`` and its latency and tokens
+added to that turn's totals: still one record per turn, in order. If the
+trial ends first (pass, budget, stop, error) the held record is written with
+the reflection marked as skipped; if the operator loads a checkpoint in
+between, the reflection is skipped too, since the game it would describe is
+gone. A failed reflection never changes the turn.
 """
 from __future__ import annotations
 
@@ -28,10 +56,19 @@ from typing import Any, Callable, Protocol, Sequence
 
 from harness.core.config import Config
 from harness.core.interfaces import Adapter, Press, Scenario
-from harness.core.memory import History, HistoryEntry, Notes
+from harness.core.memory import History, HistoryEntry, KnowledgeBase, Notes, TranscriptTurn
 from harness.core.model_client import ModelError, ModelResponse
-from harness.core.prompt import build_prompt
-from harness.core.reply import REPLY_SCHEMA, InvalidReply, ParsedReply, parse_reply, retry_message
+from harness.core.prompt import ReflectionReason, build_prompt, build_reflection_prompt
+from harness.core.reply import (
+    REFLECTION_SCHEMA,
+    InvalidReply,
+    ParsedReply,
+    parse_reflection,
+    parse_reply,
+    reply_schema,
+    retry_message,
+    retry_reflection_message,
+)
 from harness.core.runlog import Attempt, Intervention, TrialLog, TurnRecord, now_iso
 from harness.core.stuck import StuckDetector
 
@@ -43,11 +80,21 @@ HINT_FILE = "hint.txt"
 LOAD_CHECKPOINT_FILE = "load_checkpoint.txt"
 NEEDS_HELP_FILE = "NEEDS_HELP"
 
+# Reflection calls take seeds call_seed(trial_seed, turn, REFLECTION_SEED_OFFSET + attempt),
+# so they never share a seed with the turn's own calls (attempts 0 and 1).
+REFLECTION_SEED_OFFSET = 100
+
+# Turns kept for the reflection transcript at most; the prompt keeps fewer.
+_TRANSCRIPT_KEEP = 500
+
 
 class Model(Protocol):
-    """What the loop needs from a model client."""
+    """What the loop needs from a model client. ``max_tokens`` replaces the
+    configured output cap for one call (the reflection call has its own)."""
 
-    def complete(self, messages: Sequence[Any], *, seed: int, schema: Any = None) -> ModelResponse: ...
+    def complete(
+        self, messages: Sequence[Any], *, seed: int, schema: Any = None, max_tokens: int | None = None
+    ) -> ModelResponse: ...
 
 
 @dataclass(frozen=True)
@@ -110,6 +157,11 @@ class TrialResult:
     invalid_replies: int = 0
     model_calls: int = 0
     stuck: dict[str, Any] = field(default_factory=dict)
+    reflections: int = 0
+    """Reflection calls that produced a valid reply. Not counted in ``model_calls``
+    or ``invalid_replies``, which describe the turns' own calls."""
+    reflection_failures: int = 0
+    """Reflections skipped after two invalid replies or a server error."""
 
 
 def call_seed(trial_seed: int, turn: int, attempt: int) -> int:
@@ -126,11 +178,23 @@ Observer = Callable[[str, dict[str, Any]], None]
 """A live watcher of a trial, called as ``observer(name, data)``. Events, in order:
 
 - ``trial_start``: scenario, budget_turns, seed, idle_frames, milestones
-- ``turn_start``: turn, mode, location, facts_text, dialog_text, map_text, stuck_level, nudge, hint
+- ``reflection_call``: turn, trigger. Only with the ``reflection`` switch: just
+  before the reflection call that follows ``turn``. It comes after that turn's
+  ``turn_end`` and before the next ``turn_start``. ``trigger`` is ``event``,
+  ``milestone`` or ``interval``, or several joined by ``+``.
+- ``reflection``: turn, trigger, reasoning (None if no valid reply), changes
+  (one plain line per change), invalid_reason (None, a reply reason code, or
+  ``model_error:<kind>``), latency_s
+- ``turn_start``: turn, mode, location, facts_text, dialog_text, map_text, stuck_level,
+  nudge, hint, goals (the knowledge base's goals; empty without it)
 - ``model_call``: turn, attempt (0 or 1), just before the model is asked
 - ``reply``: turn, attempt, raw, thinking, latency_s, invalid_reason, and for a valid
   reply reasoning, actions (as text) and note. Sent before any button is pressed.
 - ``model_error``: turn, attempt, kind, message
+- ``knowledge``: turn, changes (one plain line per change, such as
+  ``wrote 'x': ...``, ``deleted 'x'``, ``refused 'x': full``). Only with the
+  knowledge base, and only when the reply wrote something; after ``reply``
+  and before the buttons are pressed.
 - ``turn_end``: turn, skipped, feedback, stop_event, executed, seen_text,
   milestones_new, milestones, frames
 - ``trial_end``: end_reason, turns, error
@@ -172,6 +236,16 @@ def run_trial(
     return loop.result
 
 
+@dataclass
+class _Pending:
+    """A turn record held back until the reflection that follows it has run."""
+
+    record: TurnRecord
+    screenshot: Any
+    reason: ReflectionReason
+    trigger: str
+
+
 class _Trial:
     def __init__(self, config, adapter, model, trial, scenario, seed, idle_frames, operator, should_stop, sleep, observer=None):
         self.config: Config = config
@@ -188,6 +262,9 @@ class _Trial:
 
         self.history = History(config.prompt.history_length)
         self.notes = Notes.from_config(config, trial.notes_path)
+        self.knowledge: KnowledgeBase | None = (
+            KnowledgeBase.from_config(config, trial.knowledge_path) if config.help.knowledge_base else None
+        )
         self.detector = StuckDetector(config.stuck)
         self.result = TrialResult(passed=False, end_reason="budget", turns=0)
         self.frames = 0
@@ -197,6 +274,15 @@ class _Trial:
         self.last_skipped = False
         self.model_errors_in_a_row = 0
         self.finished = False
+
+        # knowledge base and reflection
+        self.recall: tuple[str, ...] = ()
+        self.knowledge_notice: str | None = None
+        self.adapter_text = ""
+        self.transcript: list[TranscriptTurn] = []
+        self.last_reflection_turn = 0
+        self.pending: _Pending | None = None
+        self._loaded_this_turn = False
 
     def notify(self, name: str, **data: Any) -> None:
         """Tell the observer, if there is one. A watcher can never break a trial."""
@@ -237,6 +323,12 @@ class _Trial:
         if self.finished:
             return
         self.finished = True
+        if self.pending is not None:
+            pending, self.pending = self.pending, None
+            pending.record.extra.setdefault(
+                "reflection", {"trigger": pending.trigger, "skipped": "the trial ended before it could run"}
+            )
+            self.trial.log_turn(pending.record, pending.screenshot)
         self.result.passed = self.result.end_reason == "passed"
         self.result.stuck = self.detector.summary()
         self.trial.finalize(self.result.end_reason, error=self.result.error, turns_played=self.result.turns)
@@ -245,9 +337,13 @@ class _Trial:
     # ----------------------------------------------------------------- turn
 
     def _turn(self, turn: int) -> None:
+        self._loaded_this_turn = False
         intervention, hint = self._interventions(turn)
 
         observation = self.adapter.observe()
+        if self.pending is not None:
+            self._finish_pending(observation)
+
         status = self.detector.observe(
             turn,
             self.adapter.fingerprint(),
@@ -258,9 +354,10 @@ class _Trial:
         if "help" in status.events:
             hint, intervention = self._ask_for_help(turn, status.turns_since_progress, hint, intervention)
 
+        self.adapter_text = self.adapter.prompt_text()
         prompt = build_prompt(
             self.config,
-            self.adapter.prompt_text(),
+            self.adapter_text,
             observation,
             self.feedback,
             self.history,
@@ -268,7 +365,12 @@ class _Trial:
             nudge=status.nudge,
             hint=hint,
             seen_text=self.seen_text,
+            knowledge=self.knowledge,
+            recall=self.recall,
+            knowledge_notice=self.knowledge_notice,
         )
+        self.recall = ()
+        self.knowledge_notice = None
 
         record = TurnRecord(
             turn=turn,
@@ -296,10 +398,12 @@ class _Trial:
             stuck_level=status.level,
             nudge=status.nudge,
             hint=hint,
+            goals=list(self.knowledge.goals) if self.knowledge is not None else [],
         )
 
         parsed = self._ask_model(turn, prompt.messages, record)
 
+        reflect_label: str | None = None
         if parsed is None:
             record.skipped = True
             self.result.skipped_turns += 1
@@ -310,6 +414,8 @@ class _Trial:
             self.seen_text = ()  # nothing was pressed, so nothing new went by
             record.feedback = self.feedback
         else:
+            if self.knowledge is not None:
+                self._apply_knowledge(turn, parsed, record)
             # The one help switch that reaches the adapter. Every other switch only
             # decides what the prompt shows; this one is help that acts (the adapter
             # pages through text on the model's behalf, as the planned pathfinder
@@ -330,12 +436,19 @@ class _Trial:
             record.extra["act_frames"] = result.frames
             record.extra["settle_capped"] = result.settle_capped
             record.extra["act_details"] = result.details
+            if result.reflect:
+                record.extra["reflect"] = result.reflect
+                reflect_label = result.reflect
             if parsed.note:
                 stored = self.notes.add(parsed.note, turn, observation.location)
                 record.note = None if stored is None else stored.text
 
         record.milestones_new = self._note_milestones(turn)
-        self.trial.log_turn(record, observation.screenshot)
+        if self.config.help.reflection:
+            self._remember_turn(record, observation.dialog_text)
+            self._maybe_hold_for_reflection(record, observation.screenshot, reflect_label)
+        if self.pending is None or self.pending.record is not record:
+            self.trial.log_turn(record, observation.screenshot)
         self.notify(
             "turn_end",
             turn=turn,
@@ -362,7 +475,8 @@ class _Trial:
     def _ask_model(self, turn: int, messages: list[dict[str, Any]], record: TurnRecord) -> ParsedReply | None:
         """Call the model, retrying once on an invalid reply. Fills the record's
         reply fields and returns the parsed reply, or None when the turn is skipped."""
-        schema = REPLY_SCHEMA if self.config.model.json_schema else None
+        knowledge = self.config.help.knowledge_base
+        schema = reply_schema(knowledge=knowledge) if self.config.model.json_schema else None
         calls: list[dict[str, Any]] = []
         latency = 0.0
         prompt_tokens: int | None = None
@@ -384,23 +498,13 @@ class _Trial:
             latency += response.latency_s
             prompt_tokens = _add(prompt_tokens, response.prompt_tokens)
             completion_tokens = _add(completion_tokens, response.completion_tokens)
-            calls.append(
-                {
-                    "finish_reason": response.finish_reason,
-                    "thinking_source": response.thinking_source,
-                    "cached_tokens": response.cached_tokens,
-                    "server_timings": response.server_timings,
-                    "connection_attempts": response.attempts,
-                    "request_options": response.request_options,
-                    "model": response.model,
-                }
-            )
+            calls.append(_call_info(response))
             record.reply_raw = response.text
             record.thinking = response.thinking or None
             record.truncated = response.truncated
             seen = dict(turn=turn, attempt=attempt, raw=response.text, thinking=response.thinking or None, latency_s=response.latency_s)
             try:
-                parsed = parse_reply(response.text, truncated=response.truncated)
+                parsed = parse_reply(response.text, truncated=response.truncated, knowledge=knowledge)
                 record.invalid_reason = None
                 self.notify(
                     "reply",
@@ -430,7 +534,7 @@ class _Trial:
                     messages = [
                         *messages,
                         {"role": "assistant", "content": response.text or "(empty reply)"},
-                        {"role": "user", "content": retry_message(invalid)},
+                        {"role": "user", "content": retry_message(invalid, knowledge=knowledge)},
                     ]
 
         record.latency_s = latency if calls else None
@@ -438,6 +542,183 @@ class _Trial:
         record.completion_tokens = completion_tokens
         record.extra["model_calls"] = calls
         return parsed
+
+    # ------------------------------------------------------- knowledge base
+
+    def _apply_knowledge(self, turn: int, parsed: ParsedReply, record: TurnRecord) -> None:
+        """Apply a valid reply's goals, remember and recall; log and announce them."""
+        assert self.knowledge is not None
+        changes = self.knowledge.apply(parsed.goals, parsed.remember, turn)
+        known: list[str] = []
+        notices = [c.notice for c in changes if c.notice]
+        for name in parsed.recall:
+            entry = self.knowledge.get(name)
+            if entry is None:
+                notices.append(f'You have no entry named "{name}" to recall.')
+            else:
+                known.append(entry.name)
+        self.recall = tuple(known)
+        self.knowledge_notice = _join_notices(self.knowledge_notice, notices)
+        record.extra["knowledge"] = {
+            "changes": [c.to_json() for c in changes],
+            "recall": list(parsed.recall),
+            "notice": self.knowledge_notice,
+        }
+        if changes:
+            self.notify("knowledge", turn=turn, changes=[c.line() for c in changes])
+
+    # ----------------------------------------------------------- reflection
+
+    def _remember_turn(self, record: TurnRecord, dialog: str | None) -> None:
+        """Keep what happened this turn for the next reflection."""
+        self.transcript.append(
+            TranscriptTurn(
+                turn=record.turn,
+                requested=tuple(record.actions),
+                executed=tuple(record.executed),
+                stop_event=record.stop_event,
+                feedback=record.feedback,
+                seen_text=tuple(record.extra.get("seen_text", ())),
+                dialog=dialog,
+                skipped=record.skipped,
+            )
+        )
+        del self.transcript[:-_TRANSCRIPT_KEEP]
+
+    def _maybe_hold_for_reflection(self, record: TurnRecord, screenshot: Any, label: str | None) -> None:
+        since = record.turn - self.last_reflection_turn
+        milestone = bool(record.milestones_new)
+        interval = since >= self.config.prompt.reflection_interval
+        triggers = [name for name, on in (("event", bool(label)), ("milestone", milestone), ("interval", interval)) if on]
+        if not triggers:
+            return
+        reason = ReflectionReason(
+            event=label,
+            milestone=milestone,
+            interval=interval,
+            turns=since,
+            first=self.result.reflections + self.result.reflection_failures == 0,
+        )
+        self.pending = _Pending(record, screenshot, reason, "+".join(triggers))
+
+    def _finish_pending(self, observation) -> None:
+        """Run the held-back reflection against ``observation``, then write the
+        record of the turn it follows."""
+        pending = self.pending
+        assert pending is not None
+        if self._loaded_this_turn:
+            pending.record.extra["reflection"] = {
+                "trigger": pending.trigger,
+                "skipped": "a checkpoint was loaded before it could run",
+            }
+        else:
+            self._reflect(pending, observation)
+        self.pending = None
+        self.trial.log_turn(pending.record, pending.screenshot)
+
+    def _reflect(self, pending: _Pending, observation) -> None:
+        assert self.knowledge is not None
+        record = pending.record
+        turn = record.turn
+        prompt = build_reflection_prompt(
+            self.config, self.adapter_text, observation, self.knowledge, self.transcript, pending.reason
+        )
+        schema = REFLECTION_SCHEMA if self.config.model.json_schema else None
+        max_tokens = self.config.prompt.reflection_max_tokens
+        info: dict[str, Any] = {
+            "trigger": pending.trigger,
+            "event": pending.reason.event,
+            "turns_covered": pending.reason.turns,
+            "prompt": prompt.text,
+            "raw": None,
+            "thinking": None,
+            "truncated": False,
+            "reasoning": None,
+            "invalid_reason": None,
+            "attempts": [],
+            "changes": [],
+            "seeds": [],
+            "latency_s": None,
+            "prompt_tokens": None,
+            "completion_tokens": None,
+            "model_calls": [],
+        }
+        self.notify("reflection_call", turn=turn, trigger=pending.trigger)
+        messages = prompt.messages
+        latency = 0.0
+        answered = False
+        prompt_tokens: int | None = None
+        completion_tokens: int | None = None
+        parsed = None
+        for attempt in range(2):
+            seed = call_seed(self.seed, turn, REFLECTION_SEED_OFFSET + attempt)
+            info["seeds"].append(seed)
+            try:
+                response = self.model.complete(messages, seed=seed, schema=schema, max_tokens=max_tokens)
+            except ModelError as exc:
+                info["model_calls"].append({"error": exc.as_record()})
+                info["invalid_reason"] = f"model_error:{exc.kind}"
+                break
+            answered = True
+            latency += response.latency_s
+            prompt_tokens = _add(prompt_tokens, response.prompt_tokens)
+            completion_tokens = _add(completion_tokens, response.completion_tokens)
+            info["model_calls"].append(_call_info(response))
+            info["raw"] = response.text
+            info["thinking"] = response.thinking or None
+            info["truncated"] = response.truncated
+            try:
+                parsed = parse_reflection(response.text, truncated=response.truncated)
+                info["invalid_reason"] = None
+                break
+            except InvalidReply as invalid:
+                info["invalid_reason"] = invalid.reason
+                if attempt == 0:
+                    info["attempts"].append(
+                        Attempt(
+                            raw=response.text,
+                            invalid_reason=invalid.reason,
+                            thinking=response.thinking or None,
+                            truncated=response.truncated,
+                            latency_s=response.latency_s,
+                            prompt_tokens=response.prompt_tokens,
+                            completion_tokens=response.completion_tokens,
+                        ).to_json()
+                    )
+                    messages = [
+                        *messages,
+                        {"role": "assistant", "content": response.text or "(empty reply)"},
+                        {"role": "user", "content": retry_reflection_message(invalid)},
+                    ]
+
+        changes = []
+        if parsed is not None:
+            info["reasoning"] = parsed.reasoning
+            changes = self.knowledge.apply(parsed.goals, parsed.remember, turn)
+            info["changes"] = [c.to_json() for c in changes]
+            self.knowledge_notice = _join_notices(self.knowledge_notice, [c.notice for c in changes if c.notice])
+            self.result.reflections += 1
+            self.transcript.clear()
+        else:
+            self.result.reflection_failures += 1
+        self.last_reflection_turn = turn
+        if answered:
+            info["latency_s"] = latency
+            info["prompt_tokens"] = prompt_tokens
+            info["completion_tokens"] = completion_tokens
+            record.latency_s = latency if record.latency_s is None else record.latency_s + latency
+            record.prompt_tokens = _add(record.prompt_tokens, prompt_tokens)
+            record.completion_tokens = _add(record.completion_tokens, completion_tokens)
+        record.extra["reflection"] = info
+        self.notify(
+            "reflection",
+            turn=turn,
+            trigger=pending.trigger,
+            reasoning=info["reasoning"],
+            changes=[c.line() for c in changes],
+            invalid_reason=info["invalid_reason"],
+            latency_s=info["latency_s"],
+        )
 
     # ----------------------------------------------- milestones, checkpoints
 
@@ -452,6 +733,9 @@ class _Trial:
         self.adapter.save_checkpoint(path)
         sidecar = {"turn": turn, "frames": self.frames, "stuck": self.detector.state()}
         path.with_name(path.name + ".loop.json").write_text(json.dumps(sidecar), encoding="utf-8")
+        if self.knowledge is not None:
+            # For the record only: a checkpoint load keeps the live knowledge base.
+            self.knowledge.save(path.with_name(path.name + ".knowledge.json"))
 
     # -------------------------------------------------------- interventions
 
@@ -468,6 +752,7 @@ class _Trial:
                 self.seen_text = ()
                 self.last_actions = None
                 self.last_skipped = False
+                self._loaded_this_turn = True
                 detail = Path(command.detail).name
             else:
                 hint = command.detail
@@ -488,6 +773,23 @@ class _Trial:
             self.sleep(1.0)
             intervention, hint = self._interventions(turn)
         return hint, intervention
+
+
+def _call_info(response: ModelResponse) -> dict[str, Any]:
+    return {
+        "finish_reason": response.finish_reason,
+        "thinking_source": response.thinking_source,
+        "cached_tokens": response.cached_tokens,
+        "server_timings": response.server_timings,
+        "connection_attempts": response.attempts,
+        "request_options": response.request_options,
+        "model": response.model,
+    }
+
+
+def _join_notices(existing: str | None, notices: Sequence[str]) -> str | None:
+    parts = ([existing] if existing else []) + [n for n in notices if n]
+    return " ".join(parts) or None
 
 
 def _add(total: int | None, value: int | None) -> int | None:

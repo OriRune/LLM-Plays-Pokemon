@@ -7,8 +7,10 @@ Layout (see the spec's "Runs, trials, milestones and logging")::
         trial_<n>/
             turns.jsonl         one TurnRecord per line, appended and fsynced per turn
             frames/000001.png   the native frame of each turn, as the adapter gave it
-            checkpoints/        paths only; the adapter writes the files
+            checkpoints/        paths only; the adapter writes the files (and the loop a
+                                .loop.json and, with the knowledge base, a .knowledge.json beside each)
             notes.md            path only; the memory module writes it
+            knowledge.json      path only; the knowledge base writes it (knowledge_base switch)
             interventions.jsonl one line per human intervention
             trial.json          written at the end, atomically
 
@@ -579,6 +581,11 @@ class TrialLog:
     def notes_path(self) -> Path:
         """Where the memory module writes the notes."""
         return self.path / "notes.md"
+
+    @property
+    def knowledge_path(self) -> Path:
+        """Where the knowledge base is saved after every change."""
+        return self.path / "knowledge.json"
 
     @property
     def interventions_path(self) -> Path:

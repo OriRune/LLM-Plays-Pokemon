@@ -24,7 +24,14 @@ no feedback from the harness.
 
 Some switches are for features that do not exist yet. Turning one on is an
 error at load time (see ``NOT_IMPLEMENTED_SWITCHES``). ``full`` is every
-*implemented* switch on, so it gains a switch when that feature is built.
+*implemented* switch on, so it gains a switch when that feature is built,
+except the opt-in switches (``OPT_IN_SWITCHES``), which are built but in no
+preset and must be turned on by name.
+
+``knowledge_base`` (goals and named entries the model writes) replaces
+``notes``: a config with both on is rejected. ``reflection`` (extra model
+calls at pauses that update the knowledge base) needs ``knowledge_base``.
+Both are opt-in for now.
 
 Two switches reach beyond the prompt text. ``auto_advance_text`` makes the
 adapter page through plain text itself (the loop passes it to
@@ -57,6 +64,7 @@ __all__ = [
     "StuckConfig",
     "HELP_SWITCHES",
     "NOT_IMPLEMENTED_SWITCHES",
+    "OPT_IN_SWITCHES",
     "PRESETS",
     "THINKING_LEVELS",
     "THINKING_STYLES",
@@ -86,6 +94,8 @@ HELP_SWITCHES: tuple[str, ...] = (
     "loop_detection",
     "notes",
     "auto_advance_text",
+    "knowledge_base",
+    "reflection",
     "turn_summary",
     "notes_review",
     "grid_overlay",
@@ -108,6 +118,10 @@ NOT_IMPLEMENTED_SWITCHES: frozenset[str] = frozenset(
 )
 # -----------------------------------------------------------------------------
 
+#: Switches that are built but in no preset; a config turns them on by name.
+#: ``full`` leaves them off (``knowledge_base`` would clash with ``notes``).
+OPT_IN_SWITCHES: frozenset[str] = frozenset({"knowledge_base", "reflection"})
+
 _BASELINE_ON = frozenset(
     {
         "screenshot",
@@ -119,12 +133,12 @@ _BASELINE_ON = frozenset(
         "auto_advance_text",
     }
 )
-_FULL_ON = frozenset(n for n in HELP_SWITCHES if n not in NOT_IMPLEMENTED_SWITCHES)
+_FULL_ON = frozenset(n for n in HELP_SWITCHES if n not in NOT_IMPLEMENTED_SWITCHES and n not in OPT_IN_SWITCHES)
 
 #: Switch values per preset. ``pixels_only`` is the screenshot alone (history
 #: is not a switch, see the module docstring). ``baseline`` is the version 1
 #: defaults plus ``auto_advance_text``. ``full`` is every implemented switch on
-#: (today ``baseline`` plus ``tile_grid``). ``text_only`` is ``full`` without
+#: that is not opt-in (today ``baseline`` plus ``tile_grid``). ``text_only`` is ``full`` without
 #: the screenshot: facts, dialog, map and the rest, no picture.
 PRESETS: dict[str, dict[str, bool]] = {
     "pixels_only": {name: name == "screenshot" for name in HELP_SWITCHES},
@@ -321,6 +335,8 @@ class HelpConfig:
     loop_detection: bool | None = None
     notes: bool | None = None
     auto_advance_text: bool | None = None
+    knowledge_base: bool | None = None
+    reflection: bool | None = None
     turn_summary: bool | None = None
     notes_review: bool | None = None
     grid_overlay: bool | None = None
@@ -349,6 +365,13 @@ class HelpConfig:
                 f"help.screenshot, help.ram_facts or help.tile_grid (preset {self.preset!r} with "
                 "these overrides has all three off)."
             )
+        if self.notes and self.knowledge_base:
+            raise ConfigError(
+                "help: help.notes and help.knowledge_base are both on. The knowledge base replaces the notes; "
+                f"turn one of them off (preset {self.preset!r} has notes = {PRESETS[self.preset]['notes']})."
+            )
+        if self.reflection and not self.knowledge_base:
+            raise ConfigError("help: help.reflection needs help.knowledge_base on, since it only updates the knowledge base.")
 
     def switches(self) -> dict[str, bool]:
         """Final value of every switch, in the spec's order."""
@@ -369,11 +392,35 @@ class PromptConfig:
     """How many of the model's own last turns appear in the prompt. Always at
     least 1: the history is not a help switch."""
     notes_cap_tokens: int = 600
+    knowledge_max_entries: int = 200
+    """Knowledge base: entries stored at most. A new entry past it is refused."""
+    knowledge_entry_tokens: int = 60
+    """Knowledge base: an entry's text (and each goal) is cut past this many tokens."""
+    knowledge_shown_tokens: int = 600
+    """Knowledge base: budget for the goals and the entries shown on a turn."""
+    reflection_interval: int = 40
+    """Reflection: turns without a reflection after which one is made anyway."""
+    reflection_max_tokens: int = 600
+    """Reflection: output token cap of the reflection call (replaces model.max_tokens)."""
+    reflection_transcript_tokens: int = 1500
+    """Reflection: budget for what happened since the last reflection; the oldest turns go first."""
+    reflection_knowledge_tokens: int = 2000
+    """Reflection: budget for the goals and entries shown in the reflection call."""
 
     def __post_init__(self) -> None:
         _set(self, "upscale", _int("prompt.upscale", self.upscale, 1, 16))
         _set(self, "history_length", _int("prompt.history_length", self.history_length, 1))
         _set(self, "notes_cap_tokens", _int("prompt.notes_cap_tokens", self.notes_cap_tokens, 1))
+        for name in (
+            "knowledge_max_entries",
+            "knowledge_entry_tokens",
+            "knowledge_shown_tokens",
+            "reflection_interval",
+            "reflection_max_tokens",
+            "reflection_transcript_tokens",
+            "reflection_knowledge_tokens",
+        ):
+            _set(self, name, _int(f"prompt.{name}", getattr(self, name), 1))
 
 
 @dataclass(frozen=True)
