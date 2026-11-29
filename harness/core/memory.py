@@ -57,7 +57,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from harness.core.interfaces import Action, ActResult, Button, Press, WalkTo
+from harness.core.interfaces import Action, ActResult, Button, GoTo, Press, WalkTo
 
 if TYPE_CHECKING:
     from harness.core.config import Config
@@ -121,7 +121,7 @@ class HistoryEntry:
     turn: int
     requested: tuple[Action, ...]
     """What the model asked for, as it wrote it."""
-    executed: tuple[Button | WalkTo, ...]
+    executed: tuple[Button | WalkTo | GoTo, ...]
     """Presses actually sent, in order. Shorter than requested after a stop."""
     stop_event: str | None
     """Why the sequence ended early, or None."""
@@ -1175,7 +1175,7 @@ class TranscriptTurn:
 
     turn: int
     requested: tuple[Action, ...]
-    executed: tuple[Button | WalkTo, ...]
+    executed: tuple[Button | WalkTo | GoTo, ...]
     stop_event: str | None
     feedback: str
     seen_text: tuple[str, ...] = ()

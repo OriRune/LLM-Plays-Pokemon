@@ -46,7 +46,8 @@ description of the game at all (no screenshot, no facts and no map) is
 rejected at load time.
 
 ``pathfinder`` (opt-in, in no preset) lets a reply's actions hold
-``{"walk_to": [x, y]}``: the adapter walks to that tile of the current place.
+``{"walk_to": [x, y]}``: the adapter walks to that tile of the current place,
+and ``{"go_to": "name"}``: the adapter walks toward a place it knows by that name.
 Its switch is applied where the reply is parsed (the adapter only ever gets a
 walk when it is on). The model needs coordinates to use it, so it needs
 ``ram_facts`` or ``tile_grid`` on.

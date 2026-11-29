@@ -55,10 +55,19 @@ to show). Only the summary, the text seen while acting, the memory notice, the
 nudge and the hint are absent when empty, because they appear rarely.
 
 With ``pathfinder`` on (opt-in) the rules explain the ``{"walk_to": [x, y]}``
-item under "actions" in a few plain sentences (no place, no way: the adapter
-finds it), add an example that walks up to someone and presses A, and say a
-walk counts as one press. A history line names a walk as "walk to (x,y)",
-never the presses it made. With the switch off nothing changes.
+and ``{"go_to": "name"}`` items under "actions" in a few plain sentences (no
+place, no way: the adapter finds it), add an example that walks up to someone
+and presses A and one that goes back to an invented place, and say a walk counts
+as one press. A history line names a walk as "walk to (x,y)" or 'go to "name"',
+never the presses it made. With ``exploration_map`` on too, the explored area
+ends with one line saying that any place named there can be gone to with
+``go_to`` and any tile with ``walk_to``. With ``loop_detection`` on too, the
+notice carries the walk reminder on a turn the loop passes ``blocked_turns``.
+With the switch off nothing changes.
+
+Side goals: on a turn whose last action showed text (``seen_text`` not empty) and
+with the list not empty, the side-goals section ends with one line asking the model
+to send the list again without an entry that action finished.
 
 Two switches also change the rules text. With ``screenshot`` off the rules say
 the model gets a text description of the game instead of a picture. With
@@ -154,7 +163,7 @@ from typing import Any, Sequence
 from PIL import Image
 
 from harness.core.config import Config, HelpConfig
-from harness.core.interfaces import MAX_PRESSES_PER_TURN, Button, Observation, Press, WalkTo
+from harness.core.interfaces import MAX_PRESSES_PER_TURN, WALKS, Button, GoTo, Observation, Press, WalkTo
 from harness.core.memory import (
     MAX_GOALS,
     MAX_SET_ASIDE,
@@ -308,12 +317,27 @@ Rules for the actions:
 
 # The walk_to item (pathfinder). It names no place and gives no way: the harness finds it.
 _FIELD_WALK = """
-  An item can also be {"walk_to": [x, y]}: you walk by yourself to the tile at x, y of the place you are in, in the same coordinates as your position. If someone or something is on that tile (a person, a sign, a wall), you stop next to it, facing it. If it is a door or stairs, you go through it. The items after a walk run once you get there; if the walk is stopped or cannot get there, they are not run."""
+  An item can also be {"walk_to": [x, y]}: you walk by yourself to the tile at x, y of the place you are in, in the same coordinates as your position. If someone or something is on that tile (a person, a sign, a wall), you stop next to it, facing it. If it is a door or stairs, you go through it. The items after a walk run once you get there; if the walk is stopped or cannot get there, they are not run.
+  An item can also be {"go_to": "name"}: you walk by yourself to a place you have been before, by its name, along ways you have already used. One go_to goes through at most one exit; the result says what is next, and you send the same go_to again to go on."""
 
 _RULES_WALK_EXAMPLE = """
 
 Example of an answer that walks up to someone and talks to them:
-{"reasoning": "The man by the fence may know the way, so I walk up to him and talk to him.", "actions": [{"walk_to": [12, 7]}, {"button": "A"}]}"""
+{"reasoning": "The man by the fence may know the way, so I walk up to him and talk to him.", "actions": [{"walk_to": [12, 7]}, {"button": "A"}]}
+
+Example of an answer that goes back to a place you have been:
+{"reasoning": "I need to rest, and I have been to the inn before, so I go back there.", "actions": [{"go_to": "Inn"}]}"""
+
+# One line after the explored area (pathfinder and exploration_map).
+EXPLORED_WALK_LINE = ('You can walk by yourself to any place named here with {"go_to": "name"}, '
+                      'and to any tile of this place with {"walk_to": [x, y]}.')
+
+# The reminder after being blocked often (pathfinder, shown under loop_detection).
+WALK_REMINDER = ('You were blocked on {n} of your last {of} turns. A walk finds the way around by itself: '
+                 '{{"walk_to": [x, y]}} for a tile, {{"go_to": "name"}} for a place you know.')
+
+# The side goals after a turn that showed text (side_goals).
+SIDE_GOALS_DONE_LINE = 'If your last action finished one of these, send "side_goals" again without it.'
 
 _RULES_PRESS_COUNT = "A count of 3 is 3 presses."
 _RULES_PRESS_COUNT_WALK = "A count of 3 is 3 presses, and a walk is 1."
@@ -468,7 +492,7 @@ def _png_size(png: bytes) -> tuple[int, int]:
 # --------------------------------------------------------------------------
 
 
-def _press_text(press: Press | WalkTo) -> str:
+def _press_text(press: Press | WalkTo | GoTo) -> str:
     return action_text(press)
 
 
@@ -476,12 +500,12 @@ def _requested_text(entry: HistoryEntry) -> str:
     return ", ".join(_press_text(p) for p in entry.requested) or "nothing"
 
 
-def _executed_text(executed: tuple[Button | WalkTo, ...]) -> str:
+def _executed_text(executed: tuple[Button | WalkTo | GoTo, ...]) -> str:
     """Runs of the same button merged (``UP x3``); a walk is listed as the walk (``walk to
-    (36,20)``), never as the presses it made."""
-    runs: list[Press | WalkTo] = []
+    (36,20)``, ``go to "Mart"``), never as the presses it made."""
+    runs: list[Press | WalkTo | GoTo] = []
     for button in executed:
-        if isinstance(button, WalkTo):
+        if isinstance(button, WALKS):
             runs.append(button)
         elif runs and isinstance(runs[-1], Press) and runs[-1].button == button:
             runs[-1] = Press(button, runs[-1].count + 1)
@@ -490,9 +514,9 @@ def _executed_text(executed: tuple[Button | WalkTo, ...]) -> str:
     return ", ".join(_press_text(p) for p in runs) or "nothing"
 
 
-def _asked(requested: Sequence[Press | WalkTo]) -> tuple[Button | WalkTo, ...]:
+def _asked(requested: Sequence[Press | WalkTo | GoTo]) -> tuple[Button | WalkTo | GoTo, ...]:
     """The requested actions as ``executed`` would list them if all of them ran."""
-    return tuple(b for p in requested for b in ([p] if isinstance(p, WalkTo) else [p.button] * p.count))
+    return tuple(b for p in requested for b in ([p] if isinstance(p, WALKS) else [p.button] * p.count))
 
 
 def _flat_text(boxes: Sequence[str]) -> str:
@@ -682,10 +706,16 @@ def _knowledge_sections(
     known_title: str,
     unmatched: bool = False,
     side_goals: bool = False,
+    text_seen: bool = False,
 ) -> list[tuple[str, str]]:
+    """``text_seen``: the last action showed text, so a side goal may have just been done (a line
+    under a list that is not empty says to take it off)."""
     shown, others = select_knowledge(knowledge, context, budget_tokens, recall, unmatched=unmatched)
+    side_lines = [f"- {g}" for g in knowledge.side_goals]
+    if side_lines and text_seen:
+        side_lines.append(SIDE_GOALS_DONE_LINE)
     side = (
-        [("side_goals", _section(SIDE_GOALS_TITLE, "\n".join(f"- {g}" for g in knowledge.side_goals) or NONE_MARKER))]
+        [("side_goals", _section(SIDE_GOALS_TITLE, "\n".join(side_lines) or NONE_MARKER))]
         if side_goals
         else []
     )
@@ -741,6 +771,11 @@ def _section(title: str, body: str) -> str:
     return f"## {title}\n{body}"
 
 
+def walk_reminder_text(n: int, of: int) -> str:
+    """The reminder that the walk actions exist, after being blocked on ``n`` of the last ``of`` turns."""
+    return WALK_REMINDER.format(n=n, of=of)
+
+
 def build_prompt(
     config: Config,
     adapter_text: str,
@@ -757,11 +792,16 @@ def build_prompt(
     knowledge_notice: str | None = None,
     untried: str | None = None,
     operator_note: str | None = None,
+    blocked_turns: tuple[int, int] | None = None,
 ) -> Prompt:
     """Assemble one turn's prompt. See the module docstring for the layout.
 
     ``untried`` is ``Observation.untried_text`` on a turn where the area notice fires (None
     otherwise): it is added to the end of the notice, and only when ``exploration_map`` is on.
+
+    ``blocked_turns`` is ``(n, of)`` on a turn where the walk reminder fires (``stuck.WalkReminder``:
+    the model was blocked on ``n`` of its last ``of`` turns), None otherwise. The reminder that the
+    walk actions exist is added to the notice, only when ``loop_detection`` and ``pathfinder`` are on.
 
     ``operator_note`` says what a human changed since the last prompt besides a hint (the
     goals, the game through a testing command); it is shown, labelled, right before the hint.
@@ -804,7 +844,7 @@ def build_prompt(
         context = knowledge_context(switches, observation, feedback, seen_text)
         head += _knowledge_sections(
             kb, context, config.prompt.knowledge_shown_tokens, recall, "What you know that matches now",
-            side_goals=switches.side_goals,
+            side_goals=switches.side_goals, text_seen=any(t and t.strip() for t in seen_text),
         )
         if switches.place_notes:
             head.append(_place_notes_section(kb, observation.location))
@@ -822,7 +862,10 @@ def build_prompt(
         head.append(("map", _section("Map of the screen", (observation.map_text or "").strip("\n") or NONE_MARKER)))
 
     if switches.exploration_map:
-        head.append(("explored", _section("Explored so far", (observation.explored_text or "").strip("\n") or NONE_MARKER)))
+        explored = (observation.explored_text or "").strip("\n")
+        if explored and switches.pathfinder:
+            explored += "\n" + EXPLORED_WALK_LINE
+        head.append(("explored", _section("Explored so far", explored or NONE_MARKER)))
 
     if switches.dialog_text:
         seen = "\n\n".join(t.strip() for t in seen_text if t and t.strip())
@@ -850,11 +893,16 @@ def build_prompt(
         title = "About your memory" if switches.knowledge_base else "About your last answer"
         tail.append(("knowledge_notice", _section(title, notice)))
 
-    if switches.loop_detection and nudge and nudge.strip():
-        notice_text = clean_line(nudge)
-        if untried and untried.strip() and switches.exploration_map:
-            notice_text += " " + clean_line(untried)
-        tail.append(("nudge", _section("Notice", notice_text)))
+    if switches.loop_detection:
+        notices = []
+        if nudge and nudge.strip():
+            notices.append(clean_line(nudge))
+            if untried and untried.strip() and switches.exploration_map:
+                notices.append(clean_line(untried))
+        if blocked_turns and switches.pathfinder:
+            notices.append(walk_reminder_text(*blocked_turns))
+        if notices:
+            tail.append(("nudge", _section("Notice", " ".join(notices))))
 
     if operator_note and operator_note.strip():
         tail.append(("operator", _section("Change made by a human", clean_line(operator_note))))
