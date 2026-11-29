@@ -241,6 +241,45 @@ waiting for an answer, a menu is open, the game is busy) / "Walked 64 of 80 step
 start, kind, how it ended, the stop event, steps made and planned, replans, every plan as
 direction letters, where it ended and facing which way: for the log only.
 
+Going to a place (WP7.8, the ``pathfinder`` switch)
+==================================================
+
+A ``GoTo`` item (``{"go_to": "name"}``) counts as one press too. ``_go`` runs it:
+
+- ``Executor.places`` (a ``places.PlaceGuide`` over the adapter's exploration memory) says what
+  the name means (``places.py``: an exact name, else a unique part of one, without regard to
+  case or accents) and which exits of the current map lead toward it over exits the player has
+  been through. Nothing is pressed when the player is not free (``not_free``, as a walk), when
+  the name is not a place the player has been (``unknown``: the feedback lists up to eight names
+  that would work, nearest first), could mean several (``ambiguous``: it lists them), or no way
+  to it is known (``no_route``); these end ``refused`` with ``walk_failed``. Already there: no
+  press, no stop event, the next item runs.
+- Otherwise the whole map is read once and, among the links with the fewest exits still to go,
+  the exit tile the player can reach in the fewest steps is chosen (an edge tile must be one to
+  stand on, any other exit one to go through). None reachable (a one-way ledge in the way):
+  ``no_way`` with ``walk_failed`` and nothing pressed. The walk to it is ``_walk`` exactly as for
+  a ``walk_to`` of that tile, under every stop event and the 64-step cap; for a map edge one more
+  press in the edge's direction crosses it.
+- Going through the exit ends the act with ``map_changed``. When the map entered is the place
+  the act ends there (no stop event if nothing was left to run); otherwise the feedback names the
+  next place on the way and says to send the same go_to again. A go_to never goes through two
+  exits in one act.
+- Unlike a ``walk_to``, a go_to that did not get to the place sets its stop event even as the
+  last item (``map_changed`` after one exit of several, ``walk_failed``, ``blocked``, or the
+  event that stopped it), so the log says it is not finished.
+
+``executed`` lists the go_to once, as the ``GoTo``. ``details['walks']`` holds it like a walk,
+with ``go_to``, ``outcome``, ``goal``, ``exit``, ``toward``, ``entered``, ``reached``, ``next``
+and, for a refusal, ``names``. Phrases (``_go_phrase``): "Walked 9 steps and entered Viridian
+City - Pokémon Center 1F." / "Walked 23 steps and entered Route 2. On the way to Viridian City -
+Pokémon Center 1F: next through Viridian City. Send the same go_to again to go on." / "Walked 6 of
+40 steps toward Route 2 on the way to Viridian Forest, then a battle started (wild Pidgey Lv 3)." /
+"No way was found from here to the south edge at x=7..10, toward Viridian City." / '"Cerulean"
+is not a place you have been to; places you can go to: Mart, School, ...' / '"Route" could mean
+Route 1, Route 2 or Route 22; send one of these names' / "You are already in Viridian City." /
+"Walked 64 of 80 steps toward ...; one walk goes at most 64 steps, so send the same go_to again to
+go on."
+
 Blocked note
 ============
 
@@ -278,9 +317,11 @@ from typing import Any, Callable, Sequence
 
 from PIL import Image
 
-from harness.core.interfaces import MAX_PRESSES_PER_TURN, ActResult, Button, Press, WalkTo
+from harness.core.interfaces import MAX_PRESSES_PER_TURN, WALKS, ActResult, Button, GoTo, Press, WalkTo
 from harness.gen3 import mode as gmode
 from harness.gen3 import pathfind
+from harness.gen3.explore import _shortener
+from harness.gen3.places import PlaceGuide, is_edge
 from harness.gen3.tilemap import blocked_note
 from harness.gen3.facts import Facts, fingerprint, read_facts
 from harness.gen3.mode import ADVANCE_TEXT, BATTLE, OVERWORLD, ModeState, read_mode
@@ -635,7 +676,7 @@ class WalkRun:
 
     def to_json(self) -> dict[str, Any]:
         return {
-            "target": list(self.target), "start": None if self.start is None else list(self.start),
+            "target": None if self.target is None else list(self.target), "start": None if self.start is None else list(self.start),
             "kind": self.kind, "ended": self.ended, "event": self.event, "steps": self.steps,
             "planned": self.planned, "replans": self.replans, "paths": list(self.paths),
             "stand": None if self.stand is None else list(self.stand), "face": self.face,
@@ -644,8 +685,38 @@ class WalkRun:
         }
 
 
-#: How a walk can end (``WalkRun.ended``).
-WALK_ENDINGS = ("arrived", "stopped", "blocked", "no_way", "off_map", "not_free", "cap", "moved_off")
+@dataclass
+class GoRun(WalkRun):
+    """One ``go_to`` of an act (see "Going to a place"). ``target`` is the exit tile walked to
+    (None until one is chosen); the rest says what the name meant and where the walk got."""
+
+    place: str = ""                      # the name as the model sent it
+    outcome: str | None = None           # places.Resolution.outcome, or "no_places"
+    goal: str | None = None              # the full name of the place meant
+    names: list[str] = field(default_factory=list)       # suggestions or candidates for a refusal
+    link: Any = None                     # the places.Link taken (or the first one tried)
+    toward: str | None = None            # the full name of the map the link leads to
+    short: Any = None                    # names as the explored text of the start place shows them
+    entered: str | None = None           # the full name of the map entered, if the walk went through
+    reached: bool = False                # the player is in the place now
+    next_up: tuple[int, str] | None = None   # after entering: (exits still to go, the next map's name)
+
+    def to_json(self) -> dict[str, Any]:
+        out = super().to_json()
+        out.update({
+            "go_to": self.place, "outcome": self.outcome, "goal": self.goal,
+            "exit": None if self.link is None else self.link.label, "toward": self.toward,
+            "entered": self.entered, "reached": self.reached,
+            "next": None if self.next_up is None else list(self.next_up),
+        })
+        if self.names:
+            out["names"] = list(self.names)
+        return out
+
+
+#: How a walk can end (``WalkRun.ended``). A ``GoRun`` also ends ``refused`` (the name could not
+#: be used: see ``GoRun.outcome``).
+WALK_ENDINGS = ("arrived", "stopped", "blocked", "no_way", "off_map", "not_free", "cap", "moved_off", "refused")
 
 _BUTTON_OF = {"up": Button.UP, "down": Button.DOWN, "left": Button.LEFT, "right": Button.RIGHT}
 
@@ -679,6 +750,9 @@ class Executor:
         self._sig = _Signature(bridge, profile)
         self.on_text_box: Callable[[dict[str, Any]], None] | None = None
         """Told about each text box as it goes by; see "Text boxes as they go by"."""
+        self.places: "PlaceGuide | None" = None
+        """The places known by name, for ``go_to`` (the adapter sets it over its exploration
+        memory; see "Going to a place"). None: every go_to is refused."""
         self._box_on_screen: str | None = None   # the box an act ended on (reported), until the next press
         self._talk_mode: str | None = None       # the coarse mode of the conversation going on; None once free
         self._reported: set[str] | None = None   # boxes reported in the act running now
@@ -800,14 +874,14 @@ class Executor:
 
     # -- a whole act ---------------------------------------------------------------
 
-    def run(self, presses: Sequence[Press | WalkTo], *, auto_advance_text: bool = False
+    def run(self, presses: Sequence[Press | WalkTo | GoTo], *, auto_advance_text: bool = False
             ) -> tuple[ActResult, dict[str, Any], list[PressRecord]]:
         """Run the model's presses and walks, then (with ``auto_advance_text``) page through
         plain text. Returns the result, its details and every press record, auto presses
         last (marked ``auto``), so that the caller can see every settled reading."""
-        buttons: list[tuple[Button | WalkTo, int]] = []
+        buttons: list[tuple[Button | WalkTo | GoTo, int]] = []
         for i, p in enumerate(presses):
-            if isinstance(p, WalkTo):
+            if isinstance(p, WALKS):
                 buttons.append((p, i))      # one press toward the limit
                 continue
             if p.count < 1:
@@ -829,7 +903,7 @@ class Executor:
                       on_commit=(lambda text, mode: self._report_box(text, mode, advance=False)) if watching else None)
         records: list[PressRecord] = []
         timeline: list[PressRecord | WalkRun] = []   # the model's presses and walks, in order
-        ran: list[Button | WalkTo] = []              # ActResult.executed
+        ran: list[Button | WalkTo | GoTo] = []       # ActResult.executed
         walks: list[WalkRun] = []
         stop: str | None = None
         skipped: list[int] = []     # repeats of a blocked move that were dropped to reach an A, B, START or SELECT
@@ -838,6 +912,21 @@ class Executor:
         while index + 1 < len(buttons):
             index += 1
             button, run = buttons[index]
+            if isinstance(button, GoTo):
+                go = GoRun(len(walks), run, None, place=button.place)
+                walks.append(go)
+                timeline.append(go)
+                ran.append(button)
+                before, cleared, event = self._go(go, index, before, cleared, log, settles, records)
+                unreadable += go.unreadable
+                if go.ended == "blocked":
+                    note = go.blocked_note
+                # Unlike a walk_to, a go_to that did not get to its place says so with its event
+                # even when nothing was left to run (see "Going to a place").
+                if event is not None and (index < len(buttons) - 1 or not go.reached):
+                    stop = event
+                    break
+                continue
             if isinstance(button, WalkTo):
                 walk = WalkRun(len(walks), run, (button.x, button.y))
                 walks.append(walk)
@@ -877,7 +966,7 @@ class Executor:
                     # checks a thing, so a block ends the walking, not a press that is not a move.
                     # A walk is a move: it does not go on after a block.
                     rest = next((j for j in range(index + 1, len(buttons)) if buttons[j][1] != run), None)
-                    if rest is not None and not isinstance(buttons[rest][0], WalkTo) \
+                    if rest is not None and not isinstance(buttons[rest][0], WALKS) \
                             and buttons[rest][0] not in DIRECTIONS:
                         skipped.extend(range(index + 1, rest))
                         index = rest - 1
@@ -1109,6 +1198,88 @@ class Executor:
         walk.ended = "arrived"
         walk.planned = walk.steps
         return before, cleared, None
+
+    def _go(self, go: GoRun, index: int, before: Facts, cleared: bool, log: TextLog,
+            settles: list[Settle], records: list[PressRecord]) -> tuple[Facts, bool, str | None]:
+        """Go toward the place ``go.place`` names, through at most one exit (see "Going to a
+        place" in the module docstring). Returns the last facts, whether they were readable and
+        the event that ends the sequence (None only when the player is already there)."""
+        s = before.snapshot
+        go.start = go.end = (s.x, s.y)
+        go.facing = s.facing
+        if self.places is None:
+            go.ended, go.outcome = "refused", "no_places"
+            return before, cleared, WALK_FAILED
+        if not cleared or before.mode_state.mode != OVERWORLD:
+            go.ended, go.reason = "not_free", _busy_reason(before.mode_state, cleared)
+            return before, cleared, WALK_FAILED
+        here = f"{s.map_group}.{s.map_num}"
+        res = self.places.resolve(go.place, here)
+        go.outcome, go.goal, go.names = res.outcome, res.goal, list(res.names)
+        go.short = self.places.short(here)
+        if res.outcome == "here":
+            go.ended, go.reached = "arrived", True
+            return before, cleared, None
+        if res.outcome != "go":
+            go.ended = "refused"
+            return before, cleared, WALK_FAILED
+        # The first exit: of the links with the fewest exits still to go, the one this map lets the
+        # player reach in the fewest steps (an edge is walked onto, then crossed with one press).
+        terrain = pathfind.read_terrain(self.bridge, self.profile)
+        best = choose_exit(terrain, (s.x, s.y), terrain.player_elevation, res.options)
+        names = self.places.names()
+        if best is None:
+            link = res.options[0][1]
+            go.link, go.toward, go.ended = link, names.get(link.dest, link.dest), "no_way"
+            return before, cleared, WALK_FAILED
+        _, _, link, tile = best
+        go.link, go.toward, go.target = link, names.get(link.dest, link.dest), tile
+        before, cleared, event = self._walk(go, index, before, cleared, log, settles, records)
+        if event is None and is_edge(link):
+            # On the edge tile: one press across it.
+            go.planned = go.steps + 1
+            spot = go.end
+            before, cleared, event = self._walk_step(go, index, _BUTTON_OF[link.direction], before, log,
+                                                     settles, records)
+            if event == MAP_CHANGED or go.end != spot:
+                go.steps += 1
+            if event in (MAP_CHANGED, MODE_CHANGED, DIALOG_CHANGED):
+                go.ended, go.event = ("arrived" if event == MAP_CHANGED else "stopped"), event
+            elif event == BLOCKED:
+                go.ended, go.event = "blocked", BLOCKED
+            else:
+                go.ended, event = "moved_off", WALK_FAILED
+        if event == MAP_CHANGED:
+            after = before.snapshot
+            now = f"{after.map_group}.{after.map_num}"
+            go.entered = before.location
+            go.reached = now in res.goal_keys
+            if not go.reached:
+                go.next_up = self.places.next_place(now, res.goal_keys)
+        elif event is None:      # a warp walk that ended without the map changing (should not happen)
+            go.ended, event = "moved_off", WALK_FAILED
+        return before, cleared, event
+
+
+def choose_exit(terrain: "pathfind.Terrain", start: tuple[int, int], level: int,
+                options: list[tuple[int, Any]]) -> tuple[int, int, Any, tuple[int, int]] | None:
+    """The exit tile a go_to walks to: of ``options`` (``(exits to go, places.Link)``, fewest
+    first), among those with the fewest exits to go that have a tile the player can reach, the
+    tile reached in the fewest steps (ties: the first in the order given). An edge tile must be
+    one to stand on, any other exit one to go through. Returns ``(exits to go, steps, link,
+    tile)``, or None when no tile of any option can be reached (a one-way ledge in the way)."""
+    best = None
+    for hops, link in options:
+        if best is not None and hops > best[0]:
+            break
+        want = "arrive" if is_edge(link) else "warp"
+        for tile in link.tiles:
+            if pathfind.target_kind(terrain, tile, level) != want:
+                continue
+            route = pathfind.plan(terrain, start, level, tile)
+            if route is not None and (best is None or len(route.steps) < best[1]):
+                best = (hops, len(route.steps), link, tile)
+    return best
 
 
 def _busy_reason(ms: ModeState, cleared: bool) -> str:
@@ -1466,6 +1637,8 @@ def _auto_sentence(auto_records: list[PressRecord], auto: dict[str, Any]) -> str
 
 def _walk_phrase(w: WalkRun) -> str:
     """What one walk did, in the words of "Walking" (module docstring)."""
+    if isinstance(w, GoRun):
+        return _go_phrase(w)
     t = f"({w.target[0]},{w.target[1]})"
     n = w.steps
     steps = f"{n} step" if n == 1 else f"{n} steps"
@@ -1506,8 +1679,69 @@ def _walk_phrase(w: WalkRun) -> str:
     return f"walked {steps} toward {t} and ended at {end}, facing {w.facing}"     # moved_off
 
 
-def describe(records: list[PressRecord], buttons: list[tuple[Button | WalkTo, int]],
-             presses: Sequence[Press | WalkTo], start: Facts, end: Facts, first_settle: Settle,
+def _or(words: list[str]) -> str:
+    return words[0] if len(words) == 1 else ", ".join(words[:-1]) + " or " + words[-1]
+
+
+def _go_phrase(w: GoRun) -> str:
+    """What one go_to did, in the words of "Going to a place" (module docstring)."""
+    q = w.place
+    if w.ended == "not_free":
+        return f'could not go to "{q}" because {w.reason}'
+    if w.outcome == "no_places":
+        return f'could not go to "{q}": no places are known here'
+    if w.outcome == "unknown":
+        if w.names:
+            return f'"{q}" is not a place you have been to; places you can go to: {", ".join(w.names)}'
+        return f'"{q}" is not a place you have been to, and no way to another place is known from here yet'
+    if w.outcome == "ambiguous":
+        return f'"{q}" could mean {_or(w.names)}; send one of these names'
+    short = w.short or (lambda name: name)
+    goal = short(w.goal)
+    if w.outcome == "here":
+        return f"you are already in {goal}"
+    if w.outcome == "no_route":
+        return f"no way to {goal} is known from here: go_to only follows ways you have already used"
+    t = goal if w.toward == w.goal else f"{short(w.toward)} on the way to {goal}"
+    n = w.steps
+    steps = f"{n} step" if n == 1 else f"{n} steps"
+    of = steps if n >= w.planned else f"{n} of {w.planned} steps"
+    end = f"({w.end[0]},{w.end[1]})" if w.end is not None else ""
+    if w.entered is not None:
+        line = f"walked {steps} and entered {w.entered}"
+        if w.reached:
+            return line
+        there = _shortener(w.entered)
+        g = there(w.goal)
+        if w.next_up is None:
+            return f"{line}. No way on to {g} is known from here"
+        left, nxt = w.next_up
+        if left <= 1:
+            return f"{line}. {g} is through the next exit: send the same go_to again to go on"
+        return f"{line}. On the way to {g}: next through {there(nxt)}. Send the same go_to again to go on"
+    then = ""
+    if w.event is not None and w.records:
+        then = ", then " + (_event(w.records[-1]).phrase or "the screen changed")
+    if w.ended == "no_way":
+        if n == 0:
+            return f"no way was found from here to the {w.link.label}, toward {t}"
+        return f"walked {of} toward {t}, then no way on was found from {end}"
+    if w.ended == "stopped":
+        if n == 0:
+            return f"started toward {t}{then}"
+        return f"walked {of} toward {t}{then}"
+    if w.ended == "blocked":
+        if n == 0:
+            return f"could not walk toward {t}: blocked at {end}"
+        return f"walked {of} toward {t}, then blocked at {end}"
+    if w.ended == "cap":
+        return (f"walked {of} toward {t}; one walk goes at most {pathfind.MAX_WALK_STEPS} steps, "
+                f"so send the same go_to again to go on")
+    return f"walked {steps} toward {t} and ended at {end}"     # moved_off
+
+
+def describe(records: list[PressRecord], buttons: list[tuple[Button | WalkTo | GoTo, int]],
+             presses: Sequence[Press | WalkTo | GoTo], start: Facts, end: Facts, first_settle: Settle,
              auto_records: list[PressRecord] | None = None, auto: dict[str, Any] | None = None,
              *, timeline: list[PressRecord | WalkRun] | None = None) -> str:
     """The feedback line (see the module docstring). ``timeline`` is the model's presses
@@ -1527,7 +1761,7 @@ def describe(records: list[PressRecord], buttons: list[tuple[Button | WalkTo, in
             line += " " + " ".join(extras)
         return line
     segs = _merge([_Seg("walk", _walk_phrase(t)) if isinstance(t, WalkRun) else _event(t) for t in timeline])
-    requested = {i: Press(Button(p.button), p.count) for i, p in enumerate(presses) if not isinstance(p, WalkTo)}
+    requested = {i: Press(Button(p.button), p.count) for i, p in enumerate(presses) if not isinstance(p, WALKS)}
     executed = [t.button for t in timeline if isinstance(t, PressRecord)]
     if all(s.kind == "nothing" for s in segs):
         line = f"Nothing changed after {_press_list(executed)}."

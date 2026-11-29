@@ -79,6 +79,7 @@ import pygame  # noqa: E402
 
 from harness.core.interfaces import TeamMember  # noqa: E402
 from harness.core.memory import aside_text  # noqa: E402
+from harness.core.reply import action_from_json, action_text  # noqa: E402
 from harness.live.protocol import speed_label  # noqa: E402
 from harness.live.state import MemChange, ModelStats, PanelState, ThoughtEntry, TurnLine  # noqa: E402
 
@@ -1676,11 +1677,10 @@ class Painter:
                            [LogLine(f"call {i}", WARN, True)] + self._json_lines(call, w))
 
         head("ACTIONS AND RESULT")
-        actions = ", ".join(f"{a.get('button')}" + (f" x{a.get('count')}" if a.get("count", 1) != 1 else "")
-                            for a in record.get("actions") or [] if isinstance(a, dict))
+        actions = ", ".join(_logged_action(a) for a in record.get("actions") or [] if isinstance(a, dict))
         n = record.get('presses_requested')
         body(f"asked: {actions or '(nothing)'}  ({n} press{'' if n == 1 else 'es'})")
-        body(f"executed: {', '.join(record.get('executed') or []) or '(nothing)'}")
+        body(f"executed: {', '.join(_logged_action(b) for b in record.get('executed') or []) or '(nothing)'}")
         body(f"stop event: {record.get('stop_event') or 'none'}")
         body(f"feedback: {record.get('feedback') or '(none)'}")
         if extra.get("seen_text"):
@@ -1770,3 +1770,12 @@ def json_text(value) -> str:
 def frame_surface(width: int, height: int, rgb: bytes) -> pygame.Surface:
     """A game frame from raw RGB bytes, at the game's own size (the painter scales it)."""
     return pygame.image.frombuffer(rgb, (width, height), "RGB").copy()
+
+
+def _logged_action(item) -> str:
+    """An action or executed item of a turn record in the history's words (``UP x3``, ``walk to
+    (3,4)``, ``go to "Mart"``); anything else as it was logged."""
+    try:
+        return action_text(action_from_json(item, "action"))
+    except (ValueError, TypeError, KeyError):
+        return str(item.get("button")) if isinstance(item, dict) and "button" in item else str(item)

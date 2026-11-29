@@ -24,6 +24,11 @@ text the loop adds to the feedback itself, in ``_with_blocked_note``: only when
 ``action_feedback`` and ``tile_grid`` are both on, to the feedback shown and to
 the history entry; the record keeps the adapter's line and the note in
 ``extra["blocked_note"]`` whatever the switches say.
+The walk reminder (``harness.core.stuck.WalkReminder``: blocked on 3 of the model's last 5
+played turns, at most every 5 turns) is passed to ``build_prompt`` as ``blocked_turns``, which
+shows it only with ``pathfinder`` and ``loop_detection`` on; a firing is logged in
+``extra["walk_reminder"]`` (``blocked``, ``of``, ``shown``) and the ones shown are counted in
+``TrialResult.stuck["walk_reminders"]``.
 
 Knowledge base (``knowledge_base``). A valid reply's ``goals`` and ``remember``
 are applied to the trial's ``KnowledgeBase`` (``knowledge.json``) before the
@@ -148,7 +153,7 @@ from harness.core.saves import (
     write_save,
 )
 from harness.core.story import STORY_SEED_OFFSET, STORY_SUFFIX, StoryKeeper, Stretch, write_entry
-from harness.core.stuck import StuckDetector
+from harness.core.stuck import StuckDetector, WalkReminder
 
 # A trial ends with an error after this many turns in a row where the model
 # server could not be reached or answered with an error.
@@ -541,6 +546,8 @@ class _Trial:
             KnowledgeBase.from_config(config, trial.knowledge_path) if config.help.knowledge_base else None
         )
         self.detector = StuckDetector(config.stuck)
+        self.walk_reminder = WalkReminder()  # the reminder that walks exist, after blocks (harness.core.stuck)
+        self.walk_reminders_shown = 0
         self.result = TrialResult(passed=False, end_reason="budget", turns=0)
         self.frames = 0
         self.feedback: str | None = None
@@ -709,6 +716,7 @@ class _Trial:
             self._story_step(final=True)
         self.result.passed = self.result.end_reason == "passed"
         self.result.stuck = self.detector.summary()
+        self.result.stuck["walk_reminders"] = self.walk_reminders_shown
         self.trial.finalize(self.result.end_reason, error=self.result.error, turns_played=self.result.turns)
         saved_turn, saved_file = None, None
         try:  # what is on disk, read back, never assumed
@@ -743,6 +751,11 @@ class _Trial:
         # What the model has not tried here goes with the area notice only (build_prompt checks the switches).
         area_fired = "area" in status.events
         area_untried = observation.untried_text if area_fired else None
+        # Blocked on most of the last few turns: remind the model that walks find the way (build_prompt
+        # shows it only with pathfinder and loop_detection on; the rule runs whatever the switches say).
+        blocked_turns = self.walk_reminder.check(turn)
+        reminder_shown = bool(blocked_turns) and self.config.help.pathfinder and self.config.help.loop_detection
+        self.walk_reminders_shown += reminder_shown
         self.adapter_text = self.adapter.prompt_text()
         prompt = build_prompt(
             self.config,
@@ -759,6 +772,7 @@ class _Trial:
             recall=self.recall,
             knowledge_notice=self.knowledge_notice,
             operator_note=operator_note,
+            blocked_turns=blocked_turns,
         )
         self.recall = ()
         self.knowledge_notice = None
@@ -778,6 +792,8 @@ class _Trial:
         record.extra["stuck"] = status.to_dict()
         if area_fired:
             record.extra["untried_text"] = observation.untried_text  # logged whatever the switches say
+        if blocked_turns:
+            record.extra["walk_reminder"] = {"blocked": blocked_turns[0], "of": blocked_turns[1], "shown": reminder_shown}
         if ops:
             record.extra["operator"] = ops  # what the operator did before this turn, in order
         if operator_note:
@@ -848,6 +864,7 @@ class _Trial:
             self.seen_text = tuple(result.seen_text)
             self.last_skipped = False
             self.last_actions = describe_presses(parsed.presses)
+            self.walk_reminder.played(result.stop_event)
             self.history.add(HistoryEntry.from_act(turn, parsed.presses, replace(result, feedback=shown),
                                                    comment=parsed.comment, episode=observation.episode))
             record.actions = tuple(parsed.presses)

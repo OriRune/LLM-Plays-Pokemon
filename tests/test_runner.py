@@ -533,7 +533,7 @@ def test_metrics_on_a_hand_built_run(hand_built):
     assert agg["skipped"] == {"turns": 1, "rate": 0.1667, "model_error_turns": 0}
     # a nudge and an area notice on the same turn count as two events
     assert agg["stuck"] == {"events": 4, "per_100_turns": 66.667, "nudges": 1, "area_notices": 1, "rethinks": 1,
-                            "help_requests": 1}
+                            "help_requests": 1, "walk_reminders": 0}
     assert agg["latency_s"] == {"turns_measured": 6, "mean": 2.167, "median": 2.0}  # 1 3 2 1 2 4
     assert agg["wall_clock_s"] == {"intervals": 4, "mean": 2.5, "median": 2.5}  # gaps 3 4 1 and 2
     assert agg["tokens_per_turn"] == {"server_reported": True, "prompt_mean": 250.0, "prompt_turns_reporting": 5,

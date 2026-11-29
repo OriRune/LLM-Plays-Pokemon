@@ -8,6 +8,7 @@ Answer with one JSON object and nothing else. It has these fields:
 - "reasoning": one or two short sentences about what you see and what to do.
 - "actions": a list of presses. Each item has "button" and may have "count", the number of times to press it. The default count is 1.
   An item can also be {"walk_to": [x, y]}: you walk by yourself to the tile at x, y of the place you are in, in the same coordinates as your position. If someone or something is on that tile (a person, a sign, a wall), you stop next to it, facing it. If it is a door or stairs, you go through it. The items after a walk run once you get there; if the walk is stopped or cannot get there, they are not run.
+  An item can also be {"go_to": "name"}: you walk by yourself to a place you have been before, by its name, along ways you have already used. One go_to goes through at most one exit; the result says what is next, and you send the same go_to again to go on.
 - "note": optional. A short text to remember. You will see your notes on later turns.
 
 Example of a valid answer:
@@ -15,6 +16,9 @@ Example of a valid answer:
 
 Example of an answer that walks up to someone and talks to them:
 {"reasoning": "The man by the fence may know the way, so I walk up to him and talk to him.", "actions": [{"walk_to": [12, 7]}, {"button": "A"}]}
+
+Example of an answer that goes back to a place you have been:
+{"reasoning": "I need to rest, and I have been to the inn before, so I go back there.", "actions": [{"go_to": "Inn"}]}
 
 Rules for the actions:
 - Use at most 12 presses in total in one answer. A count of 3 is 3 presses, and a walk is 1.

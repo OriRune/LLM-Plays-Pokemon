@@ -36,7 +36,10 @@ replay, which makes the same calls, rebuilds the same memory.
 
 ``act`` also takes ``WalkTo`` items (the ``pathfinder`` switch; the core passes them only when
 it is on): the executor finds the way over the whole current map and walks it press by press
-under the same stop events (``actions.py``, "Walking"; ``pathfind.py``).
+under the same stop events (``actions.py``, "Walking"; ``pathfind.py``), and ``GoTo`` items
+(same switch): a walk toward a place the exploration memory names, through the exits it has
+recorded (``places.py``; ``actions.py``, "Going to a place"). The memory records with each exit
+used the map it led to, so old sidecars, which hold only the name, still load.
 
 Three more methods beyond the ``Adapter`` protocol serve the watch window and read only:
 ``icon(key)`` (a party icon as a PNG, read from the ROM), ``team_now()`` and the ``team`` and
@@ -71,6 +74,7 @@ from harness.gen3.explore import Explorer, map_size, novelty_tokens, read_people
 from harness.gen3.facts import Facts, read_facts
 from harness.gen3.icons import IconCache
 from harness.gen3.milestones import MilestoneTracker
+from harness.gen3.places import PlaceGuide
 from harness.gen3.profiles import profile_for
 from harness.gen3.reader import Reader
 from harness.gen3.scenarios import scenario_table
@@ -123,6 +127,7 @@ class Gen3Adapter:
         self.executor = _ReadingExecutor(bridge, self.profile, self._on_reading)
         self.tracker = MilestoneTracker()
         self.explorer = Explorer()
+        self.executor.places = PlaceGuide(self.explorer)   # go_to names places from this memory
         self._flags = Reader(bridge, self.profile)
         self._novelty: set[str] = set()
         self._reading: tuple[Facts, TileMap | None] | None = None

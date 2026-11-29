@@ -83,17 +83,22 @@ text. Like ``comment`` it is never a reason to reject the reply: one that is not
 
 With the pathfinder on (``parse_reply(..., pathfinder=True)``, the
 ``pathfinder`` switch) an action may instead be ``{"walk_to": [x, y]}``: walk
-to that tile of the current place (``WalkTo``). With the switch off such an
-item is rejected exactly as before (``missing_field``: it has no ``button``).
+to that tile of the current place (``WalkTo``), or ``{"go_to": "name"}``: walk to a
+place it knows by name (``GoTo``). With the switch off such an item is rejected
+exactly as before (``missing_field``: it has no ``button``).
 
 13. ``walk_to``: the only field of its item; a list of exactly two integers
     (booleans, floats and strings are ``bad_type``). Any integers are accepted;
     whether the tile is in the place is the adapter's to say. It counts as one
     press toward ``MAX_PRESSES_PER_TURN``.
+14. ``go_to`` (same switch): the only field of its item; a string that is not blank
+    once flattened to one line (anything else is ``bad_type``), kept flattened (``GoTo``).
+    Whether the adapter knows the place is its to say: an unknown name is never an
+    invalid reply. It counts as one press.
 
 ``action_text`` and ``actions_text`` word actions for the history and logs
-("UP x3", "walk to (36,20)"); ``action_json`` and ``action_from_json`` are the
-turn log's form of an action and of an executed item.
+("UP x3", "walk to (36,20)", 'go to "Mart"'); ``action_json`` and ``action_from_json``
+are the turn log's form of an action and of an executed item.
 
 A reflection reply (``parse_reflection``) has ``reasoning`` and optional
 ``goals`` and ``remember`` only, with the same rules, and no ``actions``.
@@ -108,7 +113,7 @@ import re
 from dataclasses import dataclass
 from typing import Any, Iterable
 
-from harness.core.interfaces import MAX_PRESSES_PER_TURN, Action, Button, Press, WalkTo
+from harness.core.interfaces import MAX_PRESSES_PER_TURN, WALKS, Action, Button, GoTo, Press, WalkTo
 from harness.core.memory import MAX_GOALS, MAX_SET_ASIDE, MAX_SIDE_GOALS, clean_line, parse_basis
 
 REASON_CODES = (
@@ -196,6 +201,12 @@ _WALK_ITEM_SCHEMA: dict[str, Any] = {
     "required": ["walk_to"],
     "additionalProperties": False,
 }
+_GO_ITEM_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {"go_to": {"type": "string", "minLength": 1}},
+    "required": ["go_to"],
+    "additionalProperties": False,
+}
 
 
 def reply_schema(
@@ -209,7 +220,7 @@ def reply_schema(
     properties = dict(REPLY_SCHEMA["properties"])
     if pathfinder:
         actions = dict(properties["actions"])
-        actions["items"] = {"anyOf": [actions["items"], _WALK_ITEM_SCHEMA]}
+        actions["items"] = {"anyOf": [actions["items"], _WALK_ITEM_SCHEMA, _GO_ITEM_SCHEMA]}
         properties["actions"] = actions
     if knowledge:
         del properties["note"]
@@ -278,7 +289,7 @@ class MemoryWrite:
 class ParsedReply:
     reasoning: str
     presses: tuple[Action, ...]
-    """The actions: ``Press`` items, and ``WalkTo`` items under the pathfinder switch."""
+    """The actions: ``Press`` items, and ``WalkTo`` and ``GoTo`` items under the pathfinder switch."""
     note: str | None
     goals: tuple[str, ...] | None = None
     """The new goal list, or None when the reply did not send one."""
@@ -397,12 +408,24 @@ def _parse_walk(item: dict[str, Any], index: int) -> WalkTo:
     return WalkTo(raw[0], raw[1])
 
 
+def _parse_go(item: dict[str, Any], index: int) -> GoTo:
+    where = f"action {index}"
+    _check_keys(item, required=("go_to",), optional=(), where=where)
+    raw = item["go_to"]
+    place = clean_line(raw) if isinstance(raw, str) else ""
+    if not place:
+        raise InvalidReply("bad_type", f"{where} go_to must be the name of a place, as text, not {_describe(raw)}")
+    return GoTo(place)
+
+
 def _parse_action(item: Any, index: int, pathfinder: bool = False) -> Action:
     if not isinstance(item, dict):
         raise InvalidReply("bad_type", f"action {index} must be an object, not {_kind(item)}")
     where = f"action {index}"
     if pathfinder and "walk_to" in item:
         return _parse_walk(item, index)
+    if pathfinder and "go_to" in item:
+        return _parse_go(item, index)
     _check_keys(item, required=("button",), optional=("count",), where=where)
     button = _parse_button(item["button"], index)
     count = _parse_count(item.get("count", 1), index)
@@ -608,7 +631,7 @@ def parse_reply(
     ``goals``, ``remember`` and ``recall`` and may not carry ``note``.
     ``commentary`` is the ``commentary`` switch: on, the reply may carry ``comment``.
     ``side_goals`` is the ``side_goals`` switch (with ``knowledge``): on, the reply may carry ``side_goals``.
-    ``pathfinder`` is the ``pathfinder`` switch: on, an action may be a ``walk_to``.
+    ``pathfinder`` is the ``pathfinder`` switch: on, an action may be a ``walk_to`` or a ``go_to``.
     ``place_notes`` is the ``place_notes`` switch (with ``knowledge``): on, the reply may carry ``place_note``.
     ``rescue`` (``prompt.reply_rescue``) accepts one complete object found inside other text; see rule 2."""
     data, rescued = _load(text, truncated, rescue)
@@ -724,11 +747,12 @@ def _first_sentence(error: InvalidReply) -> str:
 def retry_message(error: InvalidReply, *, knowledge: bool = False, side_goals: bool = False, pathfinder: bool = False) -> str:
     """Two plain sentences to send back to the model on its single retry.
     With ``knowledge`` the shape names the knowledge-base fields instead of ``note``
-    (and ``side_goals`` with that switch); with ``pathfinder`` it names the ``walk_to`` item too."""
+    (and ``side_goals`` with that switch); with ``pathfinder`` it names the ``walk_to`` and ``go_to``
+    items too."""
     shape = _SHAPE_KNOWLEDGE if knowledge else _SHAPE
     if knowledge and side_goals:
         shape = shape.replace(', "remember"', _SHAPE_SIDE_GOALS + ', "remember"', 1)
-    walk = ' or {"walk_to": [x, y]} items' if pathfinder else ""
+    walk = ', {"walk_to": [x, y]} or {"go_to": "name"} items' if pathfinder else ""
     return (
         f"{_first_sentence(error)}. Reply again with only one JSON object shaped like {shape}, "
         f"using buttons A, B, UP, DOWN, LEFT, RIGHT, START or SELECT{walk} and at most "
@@ -751,13 +775,16 @@ def retry_reflection_message(error: InvalidReply) -> str:
 
 def press_count(action: Action) -> int:
     """Presses an action counts for toward ``MAX_PRESSES_PER_TURN``: its count, or 1 for a walk."""
-    return 1 if isinstance(action, WalkTo) else action.count
+    return 1 if isinstance(action, WALKS) else action.count
 
 
 def action_text(action: Action | Button) -> str:
-    """``UP``, ``UP x3`` or ``walk to (36,20)``; a bare ``Button`` (an executed press) as its name."""
+    """``UP``, ``UP x3``, ``walk to (36,20)`` or ``go to "Mart"``; a bare ``Button`` (an executed
+    press) as its name."""
     if isinstance(action, WalkTo):
         return f"walk to ({action.x},{action.y})"
+    if isinstance(action, GoTo):
+        return f'go to "{action.place}"'
     if isinstance(action, Button):
         return action.value
     button = Button(action.button).value
@@ -770,10 +797,13 @@ def actions_text(actions: Iterable[Action]) -> str:
 
 
 def action_json(action: Action | Button) -> Any:
-    """The turn log's form: ``{"button", "count"}`` or ``{"walk_to": [x, y]}`` for a requested
-    action, and ``"UP"`` or ``{"walk_to": [x, y]}`` for an executed item."""
+    """The turn log's form: ``{"button", "count"}``, ``{"walk_to": [x, y]}`` or ``{"go_to": "name"}``
+    for a requested action, and ``"UP"``, ``{"walk_to": [x, y]}`` or ``{"go_to": "name"}`` for an
+    executed item."""
     if isinstance(action, WalkTo):
         return {"walk_to": [action.x, action.y]}
+    if isinstance(action, GoTo):
+        return {"go_to": action.place}
     if isinstance(action, Button):
         return action.value
     return {"button": Button(action.button).value, "count": action.count}
@@ -787,6 +817,9 @@ def action_from_json(obj: Any, where: str) -> Action | Button:
         xy = obj["walk_to"]
         if isinstance(xy, list) and len(xy) == 2 and all(isinstance(v, int) and not isinstance(v, bool) for v in xy):
             return WalkTo(xy[0], xy[1])
+    elif isinstance(obj, dict) and set(obj) == {"go_to"}:
+        if isinstance(obj["go_to"], str) and obj["go_to"]:
+            return GoTo(obj["go_to"])
     elif isinstance(obj, dict) and set(obj) == {"button", "count"}:
         if isinstance(obj["button"], str) and isinstance(obj["count"], int) and not isinstance(obj["count"], bool):
             return Press(Button(obj["button"]), obj["count"])

@@ -123,6 +123,15 @@ turns with at most a few new tiles per turn, expect on the order of 10,000 to
 set is kept apart from the progress set and grows the same way (a few tokens
 per turn that meets something new).
 
+Walk reminder (``WalkReminder``). Apart from the detector: a turn's prompt gets a reminder that
+the walk actions exist when at least ``WALK_REMINDER_BLOCKED`` (3) of the model's last
+``WALK_REMINDER_WINDOW`` (5) played turns ended with the stop event ``blocked``, and again at most
+every ``WALK_REMINDER_GAP`` (5) turns while that holds. Played turns are the model's turns that
+ran (a skipped turn and a turn the operator played are not counted). Like the detector it never
+looks at a switch: the prompt builder shows the reminder only with ``pathfinder`` and
+``loop_detection`` on. Not a stuck event, and not saved with a checkpoint (a resumed trial starts
+with an empty window, as the history does).
+
 Deterministic: no clocks, no randomness. Standard library only.
 """
 from __future__ import annotations
@@ -575,3 +584,39 @@ def _nat(value: Any) -> int:
     if _int(value) < 0:
         raise ValueError(f"stuck state: expected a non-negative integer, got {value!r}")
     return value
+
+
+WALK_REMINDER_WINDOW = 5
+"""Played turns the walk reminder looks back over."""
+WALK_REMINDER_BLOCKED = 3
+"""Of those, how many ended ``blocked`` for the reminder to fire."""
+WALK_REMINDER_GAP = 5
+"""Turns at least between two reminders."""
+
+
+class WalkReminder:
+    """When to remind the model that walks find the way by themselves (see the module docstring).
+
+    Call ``played(stop_event)`` after each turn the model played (not a skipped turn, not one the
+    operator played), and ``check(turn)`` once per prompt, before building it: it returns
+    ``(n, of)`` when the reminder fires this turn (blocked on ``n`` of the last ``of`` played
+    turns), else None."""
+
+    def __init__(self, window: int = WALK_REMINDER_WINDOW, blocked: int = WALK_REMINDER_BLOCKED,
+                 gap: int = WALK_REMINDER_GAP):
+        self.blocked = blocked
+        self.gap = gap
+        self._recent: deque[bool] = deque(maxlen=window)
+        self._last: int | None = None
+        self.fired = 0
+
+    def played(self, stop_event: str | None) -> None:
+        self._recent.append(stop_event == "blocked")
+
+    def check(self, turn: int) -> tuple[int, int] | None:
+        n = sum(self._recent)
+        if n < self.blocked or (self._last is not None and turn - self._last < self.gap):
+            return None
+        self._last = turn
+        self.fired += 1
+        return n, len(self._recent)

@@ -5,7 +5,9 @@ same 15 x 11 window ``tilemap.py`` renders, read at every settled reading (the a
 the facts after each press, after each auto-advance press and at each observation), the tiles
 the player has stood on, and the exits seen (doors, stairs and entrances, exit mats and side
 stairs, and map edges that lead on). An exit learns where it leads only when the player goes
-through it, and the exit the player arrives on learns where it came from.
+through it, and the exit the player arrives on learns where it came from. Each such record keeps
+the map (``G.N``) with the name (``Exit.leads_key``, ``came_key``), which ``places.py`` follows for
+``go_to``; a memory saved before WP7.8 has the names only and still loads.
 It also remembers the people seen on each map and whether the player has talked to them.
 ``text(key, x, y)`` turns the memory of the current map into a compact block for the prompt
 (about 80 to 165 estimated tokens in Pallet Town, Oak's lab, Route 1 and Viridian City without
@@ -172,14 +174,21 @@ class Exit:
     used: bool = False
     leads_to: str | None = None
     came_from: str | None = None
+    leads_key: str | None = None
+    """The map (``G.N``) the exit led to when used, with ``leads_to`` (its name). None in a
+    memory saved before WP7.8 (``places.py`` then goes by the name if only one place has it)."""
+    came_key: str | None = None
+    """The map (``G.N``) the player came from when arriving on it, with ``came_from``."""
 
     def to_json(self) -> list[Any]:
-        return [self.kind, self.direction, self.used, self.leads_to, self.came_from]
+        return [self.kind, self.direction, self.used, self.leads_to, self.came_from, self.leads_key, self.came_key]
 
     @classmethod
     def from_json(cls, data: list[Any]) -> "Exit":
-        kind, direction, used, leads_to, came_from = data
-        return cls(kind, direction, bool(used), leads_to, came_from)
+        kind, direction, used, leads_to, came_from, *keys = data     # five items before WP7.8
+        leads_key, came_key = (list(keys) + [None, None])[:2]
+        return cls(kind, direction, bool(used), leads_to, came_from,
+                   str(leads_key) if leads_key else None, str(came_key) if came_key else None)
 
 
 @dataclass
@@ -356,8 +365,9 @@ class Explorer:
         self.visits = 0
         self._last: tuple[str, int, int] | None = None
         """Map key and position at the last reading, for telling which exit was used."""
-        self._arrival: tuple[str, int, int, str, str | None] | None = None
-        """(map, x, y, came from, travel direction) waiting for the map's first tile read."""
+        self._arrival: tuple[str, int, int, str, str | None, str | None] | None = None
+        """(map, x, y, came from, travel direction, came from's key) waiting for the map's first
+        tile read."""
         self._talking: Any = _UNKNOWN
         """``PeopleReading.talking`` at the last reading (unknown after a jump)."""
 
@@ -387,8 +397,9 @@ class Explorer:
             source = self.maps.get(last[0])
             direction = button if button in DIRECTIONS else None
             if source is not None:
-                self._depart(source, last[1], last[2], direction, name)
-            self._arrival = (key, x, y, source.name if source is not None else "", direction)
+                self._depart(source, last[1], last[2], direction, name, key)
+            self._arrival = (key, x, y, source.name if source is not None else "", direction,
+                             source.key if source is not None else None)
         tiles = tm if tm is not None and tm.map_id == _map_id(key) and size is not None else None
         talking_before = self._talking
         if people is not None:
@@ -493,7 +504,7 @@ class Explorer:
                 if cls(tx, ty) in _WALKABLE and cls(tx + dx, ty + dy) in _WALKABLE:
                     m.exits.setdefault((tx, ty), Exit(K_EDGE, side))
 
-    def _depart(self, m: MapMemory, x: int, y: int, direction: str | None, to: str) -> None:
+    def _depart(self, m: MapMemory, x: int, y: int, direction: str | None, to: str, to_key: str | None = None) -> None:
         """Mark the exit of ``m`` the player just left through, if one matches."""
         if direction is None:
             return
@@ -511,9 +522,10 @@ class Explorer:
         if chosen is not None:
             chosen.used = True
             chosen.leads_to = to
+            chosen.leads_key = to_key
 
     def _arrive(self, m: MapMemory) -> None:
-        _, x, y, came_from, direction = self._arrival
+        _, x, y, came_from, direction, came_key = self._arrival
         self._arrival = None
         if not came_from:
             return
@@ -527,6 +539,7 @@ class Explorer:
                 found = m.exits.setdefault((x, y), Exit(K_EDGE, side))
         if found is not None and found.came_from is None:
             found.came_from = came_from
+            found.came_key = came_key
 
     # --- rendering -----------------------------------------------------------------
 
@@ -633,6 +646,8 @@ class Explorer:
                     mine.used = mine.used or e.used
                     mine.leads_to = mine.leads_to or e.leads_to
                     mine.came_from = mine.came_from or e.came_from
+                    mine.leads_key = mine.leads_key or e.leads_key
+                    mine.came_key = mine.came_key or e.came_key
             for lid, p in saved.people.items():
                 mine = m.people.get(lid)
                 if mine is None:

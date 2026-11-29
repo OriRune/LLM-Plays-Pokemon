@@ -888,7 +888,7 @@ class _Metrics:
         self.model_errors = 0
         self.skipped = 0
         self.model_error_turns = 0
-        self.nudges = self.areas = self.rethinks = self.helps = 0
+        self.nudges = self.areas = self.rethinks = self.helps = self.walk_reminders = 0
         self.stop_events: Counter[str] = Counter()
         self.latency: list[float] = []
         self.wall: list[float] = []
@@ -925,6 +925,8 @@ class _Metrics:
                 self.areas += e == "area"
                 self.rethinks += e == "rethink"
                 self.helps += e == "help"
+            reminder = r.extra.get("walk_reminder")
+            self.walk_reminders += bool(isinstance(reminder, dict) and reminder.get("shown"))
             if r.stop_event:
                 self.stop_events[r.stop_event] += 1
             if received and r.latency_s is not None:
@@ -947,7 +949,7 @@ class _Metrics:
     def merge(self, other: "_Metrics") -> None:
         self.turns += other.turns
         for attr in ("received", "invalid", "truncated", "model_errors", "skipped", "model_error_turns",
-                     "nudges", "areas", "rethinks", "helps", "cap_turns", "unknown_turns"):
+                     "nudges", "areas", "rethinks", "helps", "walk_reminders", "cap_turns", "unknown_turns"):
             setattr(self, attr, getattr(self, attr) + getattr(other, attr))
         self.invalid_by_reason.update(other.invalid_by_reason)
         self.stop_events.update(other.stop_events)
@@ -979,6 +981,7 @@ class _Metrics:
                 "area_notices": self.areas,
                 "rethinks": self.rethinks,
                 "help_requests": self.helps,
+                "walk_reminders": self.walk_reminders,
             },
             "latency_s": {
                 "turns_measured": len(self.latency),
@@ -1138,7 +1141,8 @@ def summarise(run_dir: Path | str) -> dict[str, Any]:
       came (two invalid replies, or a failed call) over turns played.
     * ``stuck.per_100_turns``: stuck events (nudges + area notices + rethinks +
       help requests, counted from each turn's ``extra.stuck.events``) per 100
-      turns. ``stuck.area_notices`` counts the area notices on their own.
+      turns. ``stuck.area_notices`` counts the area notices on their own;
+      ``stuck.walk_reminders`` the walk reminders shown (not stuck events; ``extra.walk_reminder``).
     * ``latency_s``: the turn's total model time over its calls, for turns where
       the server answered; mean and median per turn.
     * ``wall_clock_s``: the gap between consecutive turns' start times within a

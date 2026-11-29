@@ -54,8 +54,25 @@ class WalkTo:
     y: int
 
 
-Action = Press | WalkTo
+@dataclass(frozen=True)
+class GoTo:
+    """One entry of a model reply under the ``pathfinder`` switch: walk to a place the
+    model already knows, by its name (``place``, as the model wrote it). What a name means
+    is the adapter's business: for a game with an exploration memory, a place the player
+    has been, reached only through exits the player has been through. The adapter walks
+    toward it through at most one exit per entry and says in the feedback how far it got
+    and what is next. A name it does not know is said in the feedback, never an invalid
+    reply. The reply parser accepts this entry only when the switch is on."""
+
+    place: str
+
+
+Action = Press | WalkTo | GoTo
 """One entry of the ``actions`` list of a reply."""
+
+WALKS = (WalkTo, GoTo)
+"""The action types that walk by themselves (for ``isinstance``): each counts as one press
+and is listed once, as itself, in ``ActResult.executed``."""
 
 
 # --------------------------------------------------------------------------
@@ -234,10 +251,10 @@ class Observation:
 class ActResult:
     """What happened when the adapter executed a list of presses."""
 
-    executed: "tuple[Button | WalkTo, ...]"
+    executed: "tuple[Button | WalkTo | GoTo, ...]"
     """Presses actually sent, in order. Shorter than requested after a stop event.
-    A walk is listed once, as the ``WalkTo`` itself, when it was tried; the direction
-    presses it made are not listed (they are in the adapter's details)."""
+    A walk is listed once, as the ``WalkTo`` or ``GoTo`` itself, when it was tried; the
+    direction presses it made are not listed (they are in the adapter's details)."""
 
     requested: int
     """Total presses the reply asked for, after expanding counts. A walk counts as 1."""
@@ -245,7 +262,9 @@ class ActResult:
     stop_event: str | None
     """Why the sequence ended early (``mode_changed``, ``map_changed``,
     ``blocked``, ``dialog_changed``, or ``walk_failed`` for a walk that could not
-    start or could not get there), or None if it ran to the end."""
+    start or could not get there), or None if it ran to the end. A ``GoTo`` that did
+    not reach its place (it went through one exit of several, was stopped, or could not
+    start) sets the event even when it was the last entry."""
 
     feedback: str
     """One line saying what happened, in plain words, for the next prompt."""
