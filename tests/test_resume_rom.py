@@ -68,7 +68,9 @@ def section(prompt: str, title: str) -> str | None:
 
 
 def newest(runs: Path) -> Path:
-    return max((p for p in runs.iterdir() if p.is_dir()), key=lambda p: p.name)
+    # by time written, then name: two runs started in the same second have the same time stamp in
+    # their names, and the name alone then orders them by model name
+    return max((p for p in runs.iterdir() if p.is_dir()), key=lambda p: (p.stat().st_mtime_ns, p.name))
 
 
 @pytest.mark.rom
