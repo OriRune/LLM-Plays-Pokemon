@@ -9,10 +9,15 @@ Commands::
 
     run CONFIG.toml [--scenario NAME] [--trials N] [--preset NAME] [--model-name NAME]
                     [--base-url URL] [--seed N] [--budget N] [--verbose]
+                    [--watch [--watch-speed X]]
     summary RUN_DIR
     scenarios [CONFIG.toml]
     replay TRIAL_DIR
     compare RUN_DIR [RUN_DIR ...]
+    view TRIAL_DIR
+
+``run --watch`` opens a window (in its own process) that shows the game moving beside
+the model's reasoning and actions; ``view`` opens the same window on a finished trial.
 
 Exit codes: 0 done; 1 a replay diverged; 2 configuration or usage error;
 3 unknown scenario; 4 the adapter refused (a ROM it does not know, a missing
@@ -52,13 +57,16 @@ AdapterFactory = Callable[[Config], Adapter]
 ModelFactory = Callable[[Any], Any]
 
 
-def gen3_adapter_factory(config: Config) -> Adapter:
+def gen3_adapter_factory(config: Config, wrap_bridge: Callable[[Any], Any] | None = None) -> Adapter:
     """One FireRed adapter on a fresh emulator. Imported here, not at the top, so
-    the other commands work without the emulator or the adapter module."""
+    the other commands work without the emulator or the adapter module.
+    ``wrap_bridge`` puts something around the bridge first (the watch window's
+    ``WatchedBridge``)."""
     from harness.emu.bridge import MgbaBridge
     from harness.gen3.adapter import Gen3Adapter
 
-    return Gen3Adapter(MgbaBridge(config.run.rom_path))
+    bridge = MgbaBridge(config.run.rom_path)
+    return Gen3Adapter(wrap_bridge(bridge) if wrap_bridge is not None else bridge)
 
 
 def _err(message: str) -> None:
@@ -83,6 +91,10 @@ def _parser() -> argparse.ArgumentParser:
     run.add_argument("--seed", type=int, help="base seed (overrides run.base_seed)")
     run.add_argument("--budget", type=int, help="turn budget for each trial, instead of the scenario's")
     run.add_argument("-v", "--verbose", action="store_true", help="print one line per turn")
+    run.add_argument("--watch", action="store_true",
+                     help="open a window that shows the game and the model's thinking while the run goes on")
+    run.add_argument("--watch-speed", type=float, metavar="X",
+                     help="game speed in the window, in times real time (default 2; 0 = as fast as possible)")
 
     summary = sub.add_parser("summary", help="rebuild summary.json from a run folder and print it")
     summary.add_argument("run_dir", type=Path)
@@ -95,6 +107,9 @@ def _parser() -> argparse.ArgumentParser:
 
     compare = sub.add_parser("compare", help="a table across runs")
     compare.add_argument("run_dirs", type=Path, nargs="+")
+
+    view = sub.add_parser("view", help="open a window on a finished trial, one turn at a time")
+    view.add_argument("trial_dir", type=Path, help="a trial folder (runs/<run>/trial_1), or a run folder with one trial")
     return parser
 
 
@@ -126,6 +141,8 @@ def main(
         if args.command == "compare":
             _out(format_compare([summarise(_need_dir(d)) for d in args.run_dirs]))
             return EXIT_OK
+        if args.command == "view":
+            return _cmd_view(args)
     except ConfigError as exc:
         _err(f"configuration error: {exc}")
         return EXIT_CONFIG
@@ -194,6 +211,10 @@ def _cmd_run(args: argparse.Namespace, adapter_factory: AdapterFactory, model_fa
         if value is not None
     }
     config = apply_overrides(config, overrides)
+    if args.watch_speed is not None and not args.watch:
+        raise ConfigError("--watch-speed needs --watch")
+    if args.watch_speed is not None and args.watch_speed < 0:
+        raise ConfigError("--watch-speed must be 0 (as fast as possible) or positive")
     try:
         model = model_factory(config.model)
     except ModelError as exc:
@@ -203,21 +224,76 @@ def _cmd_run(args: argparse.Namespace, adapter_factory: AdapterFactory, model_fa
     def on_turn(trial: Any, record: Any) -> None:
         _out(format_turn_line(trial.n, record))
 
-    with _StopFlag() as stop:
-        outcome = run_scenario(
-            config,
-            lambda: adapter_factory(config),
-            model,
-            budget_turns=args.budget,
-            report=_out,
-            on_turn=on_turn if args.verbose else None,
-            should_stop=stop,
-        )
-    _out()
-    _out(format_report(outcome.summary))
+    session = None
+    make_adapter: Callable[[], Adapter] = lambda: adapter_factory(config)  # noqa: E731
+    if args.watch:
+        session = open_watch_session(config, 2.0 if args.watch_speed is None else args.watch_speed)
+        if session is not None and adapter_factory is gen3_adapter_factory:
+            from harness.emu.watched import WatchedBridge
+
+            def make_adapter() -> Adapter:
+                return gen3_adapter_factory(config, lambda bridge: WatchedBridge(bridge, session.sink, session.speed))
+
+    report_text = ""
+    try:
+        with _StopFlag() as stop:
+            outcome = run_scenario(
+                config,
+                make_adapter,
+                model,
+                budget_turns=args.budget,
+                report=_out,
+                on_turn=on_turn if args.verbose else None,
+                should_stop=stop,
+                observer=session.observer if session is not None else None,
+            )
+        report_text = format_report(outcome.summary)
+        _out()
+        _out(report_text)
+    finally:
+        if session is not None:
+            interactive = sys.stdout.isatty() and sys.stdin.isatty()
+            linger = bool(report_text) and interactive and session.sink.alive
+            if linger:
+                _err("The run is over. The watch window stays open; close it (or press Ctrl-C) to exit.")
+            session.finish(report_text, wait=linger)
     if outcome.interrupted:
         _err("The run was interrupted; the summary covers the trials that finished.")
         return EXIT_INTERRUPTED
+    return EXIT_OK
+
+
+def open_watch_session(config: Config, speed: float) -> Any:
+    """The watch window for a run, or None (after saying why) when it cannot open."""
+    from harness.live.session import open_session
+
+    hello = {
+        "model": config.model.name,
+        "preset": config.help.preset,
+        "scenario": config.run.scenario,
+        "trials": config.run.trials,
+    }
+    return open_session(hello, speed=speed, warn=_err)
+
+
+# --------------------------------------------------------------------------
+# view
+# --------------------------------------------------------------------------
+
+
+def _cmd_view(args: argparse.Namespace) -> int:
+    from harness.live.session import display_available
+    from harness.live.viewer import ViewError, resolve_trial_dir, run_viewer
+
+    try:
+        trial_dir = resolve_trial_dir(args.trial_dir)
+        if not display_available():
+            _err("error: no display found (DISPLAY is not set), so there is nowhere to open the window")
+            return EXIT_CONFIG
+        run_viewer(trial_dir)
+    except ViewError as exc:
+        _err(f"error: {exc}")
+        return EXIT_CONFIG
     return EXIT_OK
 
 

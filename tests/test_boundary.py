@@ -58,3 +58,33 @@ def test_adapter_reaches_the_emulator_only_through_the_bridge():
 
 def test_bridge_knows_no_game_and_no_core_internals():
     assert not _violations("emu", lambda n: _is(n, "harness.gen3") or _core_other_than_interfaces(n))
+
+
+def test_core_knows_no_window():
+    assert not _violations("core", lambda n: _is(n, "pygame") or _is(n, "harness.live"))
+
+
+def test_the_watch_window_knows_no_game_and_no_emulator():
+    assert not _violations("live", lambda n: _is(n, "harness.gen3") or _is(n, "harness.emu") or _is(n, "mgba"))
+
+
+def _pygame_side(name: str) -> bool:
+    return _is(name, "pygame") or name in ("harness.live.render", "harness.live.window", "harness.live.viewer")
+
+
+def test_the_runs_side_of_watching_never_imports_pygame():
+    """Only the window process (and the viewer) may import pygame: the run's own process must not."""
+    bad = []
+    for name in ("protocol.py", "session.py", "state.py", "__init__.py"):
+        bad += [f"live/{name} imports {n}" for n in _imports(HARNESS / "live" / name) if _pygame_side(n)]
+    # child.py starts the window from inside its function; at module level it must stay free of pygame
+    child = HARNESS / "live" / "child.py"
+    for node in ast.parse(child.read_text()).body:
+        if isinstance(node, (ast.Import, ast.ImportFrom)):
+            names = [a.name for a in node.names] if isinstance(node, ast.Import) else [node.module or ""] + [f"{node.module}.{a.name}" for a in node.names]
+            bad += [f"live/child.py imports {n} at module level" for n in names if _pygame_side(n)]
+    assert not bad
+
+
+def test_the_wrapper_bridge_imports_only_core_interfaces_and_pillow():
+    assert not _violations("emu", lambda n: _is(n, "pygame") or _is(n, "harness.live"))

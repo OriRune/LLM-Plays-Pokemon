@@ -1,0 +1,240 @@
+"""What the watch window knows, built from the loop's events (live) or from a turn record (viewer).
+
+No pygame here: this is plain data and can be tested without a display. The renderer in
+``harness.live.render`` draws a ``PanelState``.
+
+Events the loop sends are listed in ``harness.core.loop.Observer``. Events this module
+does not know are ignored, so the loop can add new ones without breaking the window.
+"""
+from __future__ import annotations
+
+import collections
+import time
+from dataclasses import dataclass, field
+from typing import Any, Deque
+
+MAX_TURN_LINES = 400
+MAX_MEMORY_LINES = 40
+
+
+@dataclass
+class TurnLine:
+    turn: int
+    actions: str
+    result: str
+    skipped: bool = False
+    stop_event: str | None = None
+
+
+@dataclass
+class PanelState:
+    """Everything the right-hand panel and the turn list show."""
+
+    # header
+    model: str = ""
+    scenario: str = ""
+    preset: str = ""
+    trial: int = 1
+    trials: int | None = None
+    turn: int = 0
+    budget: int | None = None
+    elapsed_s: float | None = None
+    milestones: list[str] = field(default_factory=list)
+    speed: float | None = None
+    mode_label: str = ""  # "live", "viewing", ...
+
+    # the model
+    status: str = "waiting for the run to start"
+    status_kind: str = "idle"  # idle | thinking | pressing | invalid | error | done
+    status_since: float | None = None  # monotonic time the status began, for a running timer
+    goals: list[str] = field(default_factory=list)
+    reasoning: str = ""
+    actions: str = ""
+    note: str | None = None
+    thinking: str | None = None
+    invalid_reason: str | None = None
+    invalid_raw: str | None = None
+    held: list[str] = field(default_factory=list)
+
+    # the last result
+    feedback: str | None = None
+    stop_event: str | None = None
+    skipped: bool = False
+
+    # what the harness reads from the game
+    mode: str = ""
+    location: str = ""
+    dialog_text: str | None = None
+    stuck_level: int = 0
+    nudge: str | None = None
+    hint: str | None = None
+
+    # memory
+    memory_title: str = "Memory"
+    memory: list[str] = field(default_factory=list)
+
+    turns: Deque[TurnLine] = field(default_factory=lambda: collections.deque(maxlen=MAX_TURN_LINES))
+
+    # run control
+    paused: bool = False  # the person asked for a pause
+    blocked: bool = False  # the run has actually stopped for it
+    ended: str | None = None  # a line about how the run ended
+    report: str | None = None
+
+    def status_line(self, now: float | None = None) -> str:
+        if self.status_since is not None and self.status_kind == "thinking":
+            now = time.monotonic() if now is None else now
+            return f"{self.status} {max(0.0, now - self.status_since):.1f} s"
+        return self.status
+
+
+class LiveState(PanelState):
+    """A ``PanelState`` that follows a run by applying the loop's events."""
+
+    def __init__(self) -> None:
+        super().__init__(mode_label="live")
+        self._trial_started: float | None = None
+        self._pending_actions = ""
+        self._pending_skipped = False
+
+    # ----------------------------------------------------------- dispatch
+
+    def apply(self, name: str, data: dict[str, Any], now: float | None = None) -> None:
+        handler = getattr(self, f"_on_{name}", None)
+        if handler is None:
+            return  # an event this window does not know
+        now = time.monotonic() if now is None else now
+        handler(data if isinstance(data, dict) else {}, now)
+
+    def apply_hello(self, hello: dict[str, Any]) -> None:
+        self.model = str(hello.get("model") or "")
+        self.preset = str(hello.get("preset") or "")
+        self.scenario = str(hello.get("scenario") or "")
+        self.trials = hello.get("trials")
+        self.speed = hello.get("speed")
+
+    def tick(self, now: float | None = None) -> None:
+        """Refresh the running clock."""
+        now = time.monotonic() if now is None else now
+        if self._trial_started is not None and self.ended is None:
+            self.elapsed_s = max(0.0, now - self._trial_started)
+
+    # ------------------------------------------------------------- events
+
+    def _on_trial_start(self, d: dict[str, Any], now: float) -> None:
+        trial = d.get("trial")
+        if isinstance(trial, int):
+            self.trial = trial
+        self.scenario = str(d.get("scenario") or self.scenario)
+        self.budget = d.get("budget_turns")
+        self.milestones = list(d.get("milestones") or [])
+        self.turn = 0
+        self.turns.clear()
+        self.memory.clear()
+        self.ended = None
+        self.report = None
+        self.feedback = self.stop_event = None
+        self.reasoning = self.actions = ""
+        self.note = self.thinking = None
+        self.goals = []
+        self.invalid_reason = self.invalid_raw = None
+        self._trial_started = now
+        self.elapsed_s = 0.0
+        self._set_status("starting the trial", "idle", now)
+
+    def _on_turn_start(self, d: dict[str, Any], now: float) -> None:
+        self.turn = int(d.get("turn") or self.turn + 1)
+        self.mode = str(d.get("mode") or "")
+        self.location = str(d.get("location") or "")
+        self.dialog_text = d.get("dialog_text") or None
+        self.stuck_level = int(d.get("stuck_level") or 0)
+        self.nudge = d.get("nudge") or None
+        self.hint = d.get("hint") or None
+        if "goals" in d:
+            self.goals = [str(g) for g in (d.get("goals") or [])]
+        self.reasoning = self.actions = ""
+        self.note = self.thinking = None
+        self.invalid_reason = self.invalid_raw = None
+        self._pending_actions = ""
+        self._pending_skipped = False
+        self.held = []
+        self._set_status("thinking…", "thinking", now)
+
+    def _on_model_call(self, d: dict[str, Any], now: float) -> None:
+        self._set_status("asking again…" if d.get("attempt") else "thinking…", "thinking", now)
+
+    def _on_reply(self, d: dict[str, Any], now: float) -> None:
+        self.thinking = d.get("thinking") or None
+        reason = d.get("invalid_reason")
+        if reason:
+            self.invalid_reason = str(reason)
+            self.invalid_raw = str(d.get("raw") or "")
+            self.reasoning = self.actions = ""
+            self.note = None
+            if d.get("attempt"):
+                self._pending_skipped = True
+                self._set_status(f"invalid reply: {reason}; turn skipped", "invalid", now)
+            else:
+                self._set_status(f"invalid reply: {reason}, asking again", "invalid", now)
+            return
+        self.invalid_reason = self.invalid_raw = None
+        self.reasoning = str(d.get("reasoning") or "")
+        self.actions = str(d.get("actions") or "")
+        self.note = d.get("note") or None
+        self._pending_actions = self.actions
+        self._set_status("pressing buttons", "pressing", now)
+
+    def _on_model_error(self, d: dict[str, Any], now: float) -> None:
+        self._pending_skipped = True
+        self._set_status(f"model error ({d.get('kind')}): {d.get('message')}", "error", now)
+
+    def _on_turn_end(self, d: dict[str, Any], now: float) -> None:
+        turn = int(d.get("turn") or self.turn)
+        skipped = bool(d.get("skipped"))
+        self.skipped = skipped
+        self.feedback = d.get("feedback") or None
+        self.stop_event = d.get("stop_event") or None
+        self.milestones = list(d.get("milestones") or self.milestones)
+        self.held = []
+        actions = "(skipped)" if skipped else (self._pending_actions or "-")
+        self.turns.append(TurnLine(turn, actions, self.feedback or "", skipped, self.stop_event))
+        for name in d.get("milestones_new") or []:
+            self.memory.append(f"milestone reached: {name}")
+        self._set_status("turn done", "idle", now)
+
+    def _on_trial_end(self, d: dict[str, Any], now: float) -> None:
+        text = f"trial ended: {d.get('end_reason')} after {d.get('turns')} turns"
+        if d.get("error"):
+            text += f" ({d['error']})"
+        self.ended = text
+        self.paused = self.blocked = False
+        self._set_status(text, "done", now)
+
+    # knowledge-base events (sent by the loop when the knowledge base is on)
+
+    def _on_knowledge(self, d: dict[str, Any], now: float) -> None:
+        for line in d.get("changes") or []:
+            self._remember(f"t{d.get('turn', '?')}: {line}")
+
+    def _on_reflection_call(self, d: dict[str, Any], now: float) -> None:
+        self._set_status(f"thinking back: {d.get('trigger')}", "thinking", now)
+
+    def _on_reflection(self, d: dict[str, Any], now: float) -> None:
+        turn = d.get("turn", "?")
+        if d.get("invalid_reason"):
+            self._remember(f"t{turn}: looking back ({d.get('trigger')}) gave an unusable reply: {d['invalid_reason']}")
+        else:
+            if d.get("reasoning"):
+                self._remember(f"t{turn}: looking back ({d.get('trigger')}): {d['reasoning']}")
+            for line in d.get("changes") or []:
+                self._remember(f"t{turn}: {line}")
+        self._set_status("looked back over what happened", "idle", now)
+
+    # ------------------------------------------------------------- helpers
+
+    def _remember(self, line: str) -> None:
+        self.memory.append(str(line))
+        del self.memory[:-MAX_MEMORY_LINES]
+
+    def _set_status(self, text: str, kind: str, now: float) -> None:
+        self.status, self.status_kind, self.status_since = text, kind, now
