@@ -149,7 +149,7 @@ extra_trials_on_split = 2
 # Each trial idles a random 0..max_idle_frames frames before its first turn.
 max_idle_frames = 600
 # Turns between checkpoints.
-checkpoint_interval = 100
+checkpoint_interval = 50
 # Path to the ROM. May contain spaces.
 rom_path = "../Pokemon Fire Red.gba"
 # Where run folders are created.

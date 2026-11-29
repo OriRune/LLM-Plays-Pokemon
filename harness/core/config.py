@@ -478,7 +478,7 @@ class RunConfig:
     """Extra trials when the result is split (some but not all passed)."""
     max_idle_frames: int = 600
     """Each trial idles a random 0..this many frames before its first turn."""
-    checkpoint_interval: int = 100
+    checkpoint_interval: int = 50
     """Turns between checkpoints."""
     rom_path: Path = Path("Pokemon Fire Red.gba")
     """May contain spaces. ``load_config`` resolves a relative path against

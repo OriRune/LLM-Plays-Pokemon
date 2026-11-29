@@ -265,6 +265,18 @@ class Adapter(Protocol):
 
     def load_checkpoint(self, path: Path) -> None: ...
 
+    # Optional, found with ``getattr`` by the core (which falls back to ``load_checkpoint``):
+    #
+    #   def resume(self, path: Path, *, keep_memory: bool = True) -> list[str]:
+    #       """Start a new trial from a checkpoint another trial wrote: load the game and the
+    #       adapter's own state, treat every milestone reached so far as reached before the
+    #       start, and with ``keep_memory=False`` empty the adapter's memory of the game
+    #       (what has been explored). Returns plain lines saying what was carried over."""
+    #
+    #   def save_info(self) -> dict[str, Any]:
+    #       """A short description of the game right now for a save's label: location, party,
+    #       badges, milestones. Reads only; never steps the emulator."""
+
     def describe(self) -> dict[str, Any]:
         """Identity for the run config: game code, revision, ROM SHA-1,
         emulator core version, profile name."""

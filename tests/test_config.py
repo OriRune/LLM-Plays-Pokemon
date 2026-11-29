@@ -243,7 +243,7 @@ def test_defaults_match_spec():
     assert (cfg.stuck.level2_turns, cfg.stuck.level3_turns, cfg.stuck.level3_pauses) == (150, 500, False)
     assert cfg.stuck.area_turns == 20
     assert (cfg.run.trials, cfg.run.extra_trials_on_split) == (3, 2)
-    assert (cfg.run.max_idle_frames, cfg.run.checkpoint_interval) == (600, 100)
+    assert (cfg.run.max_idle_frames, cfg.run.checkpoint_interval) == (600, 50)
 
 
 def test_round_trip(tmp_path):
