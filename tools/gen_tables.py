@@ -14,6 +14,7 @@ modules are:
     maps.py     (group, number) -> map constant, display name, map section
     flags.py    flag and var name -> id, from the constants headers
     consts.py   status condition bits, party substructure orders
+    field.py    metatile behaviour values, object graphics id -> plain word
 
 The tool stops with an error (and writes nothing) if a table is not dense, a
 name does not resolve, or a constant expression cannot be evaluated. It never
@@ -654,6 +655,121 @@ def build_status(sources):
     return out
 
 
+#: Plain words for object graphics whose constant name is not already one (gen_tables
+#: makes the rest from the name: OBJ_EVENT_GFX_OLD_MAN_1 -> "old man"). They describe what
+#: the sprite looks like, never who it is in the story: the text map shows the model only
+#: what a player can see. Keys are the constant names without OBJ_EVENT_GFX_.
+OBJECT_WORDS = {
+    "RED_NORMAL": "boy", "RED_BIKE": "boy on a bike", "RED_SURF": "boy surfing",
+    "RED_FIELD_MOVE": "boy", "RED_FISH": "boy fishing", "RED_VS_SEEKER": "boy",
+    "RED_VS_SEEKER_BIKE": "boy on a bike",
+    "GREEN_NORMAL": "girl", "GREEN_BIKE": "girl on a bike", "GREEN_SURF": "girl surfing",
+    "GREEN_FIELD_MOVE": "girl", "GREEN_FISH": "girl fishing", "GREEN_VS_SEEKER": "girl",
+    "GREEN_VS_SEEKER_BIKE": "girl on a bike",
+    "RS_BRENDAN": "boy", "RS_MAY": "girl",
+    "SITTING_BOY": "boy sitting", "CRUSH_GIRL": "woman fighter", "LASS": "girl", "BEAUTY": "woman",
+    "FISHER": "fisherman",
+    "TUBER_M_WATER": "boy in a swim ring", "TUBER_F": "girl in a swimsuit",
+    "TUBER_M_LAND": "boy in a swimsuit",
+    "COOLTRAINER_M": "trainer", "COOLTRAINER_F": "trainer",
+    "SWIMMER_M_WATER": "swimmer", "SWIMMER_F_WATER": "swimmer",
+    "SWIMMER_M_LAND": "swimmer", "SWIMMER_F_LAND": "swimmer",
+    "WORKER_M": "worker", "WORKER_F": "worker",
+    "ROCKET_M": "man in black", "ROCKET_F": "woman in black",
+    "GBA_KID": "boy with a game", "POKE_MANIAC": "man in a costume", "BLACK_BELT": "fighter",
+    "CHANNELER": "woman in a robe", "CABLE_CLUB_RECEPTIONIST": "receptionist",
+    "UNION_ROOM_RECEPTIONIST": "receptionist", "UNUSED_MALE_RECEPTIONIST": "receptionist",
+    "MG_DELIVERYMAN": "delivery man", "TRAINER_TOWER_DUDE": "man",
+    "PROF_OAK": "professor", "BLUE": "spiky-haired boy", "BILL": "young man",
+    "LANCE": "man in a cape", "AGATHA": "old woman", "DAISY": "young woman",
+    "LORELEI": "woman with glasses", "MR_FUJI": "old man", "BRUNO": "big man",
+    "BROCK": "young man", "MISTY": "girl", "LT_SURGE": "soldier", "ERIKA": "woman in a kimono",
+    "KOGA": "ninja", "SABRINA": "woman", "BLAINE": "bald man", "GIOVANNI": "man in a suit",
+    "MOM": "woman", "CELIO": "young man", "TEACHY_TV_HOST": "man", "GYM_GUY": "man",
+    "TOWN_MAP": "map", "POKEDEX": "small red device", "CUT_TREE": "small tree",
+    "ROCK_SMASH_ROCK": "cracked rock", "PUSHABLE_BOULDER": "boulder",
+    "RUBY": "red gem", "SAPPHIRE": "blue gem", "OLD_AMBER": "amber", "GYM_SIGN": "sign",
+    "TRAINER_TIPS": "sign", "LAPRAS_DOLL": "doll", "SEAGALLOP": "ferry", "SS_ANNE": "ship",
+}
+
+#: Object graphics that are things rather than people (shown as such in the text map).
+OBJECT_THINGS = {
+    "ITEM_BALL", "TOWN_MAP", "POKEDEX", "CUT_TREE", "ROCK_SMASH_ROCK", "PUSHABLE_BOULDER",
+    "FOSSIL", "RUBY", "SAPPHIRE", "OLD_AMBER", "GYM_SIGN", "SIGN", "TRAINER_TIPS", "CLIPBOARD",
+    "METEORITE", "LAPRAS_DOLL", "SEAGALLOP", "SS_ANNE",
+}
+
+
+def build_field(sources, species_shown, species_ids):
+    """Metatile behaviour values and object graphics words.
+
+    Returns (behaviors {MB_name: value}, objects {gfx id: (constant, word, category)}).
+    A graphics constant named after a species (OBJ_EVENT_GFX_PIKACHU, ..._DEOXYS_A,
+    ..._NIDORAN_F) is a Pokémon and gets the species' display name.
+    """
+    ev = CEvaluator()
+    load_header(sources, "include/constants/metatile_behaviors.h", ev)
+    # event_objects.h includes a header the build generates (map_event_ids.h), so only its
+    # OBJ_EVENT_GFX_ defines are read, line by line.
+    for line in sources.read("include/constants/event_objects.h").splitlines():
+        m = re.match(r"^\s*#\s*define\s+(OBJ_EVENT_GFX_[A-Z0-9_]+)\s+(.+?)\s*(?://.*)?$", line)
+        if m:
+            ev.add(m.group(1), m.group(2))
+    behaviors = defines_with_prefix(ev, "MB_")
+    if behaviors.get("MB_TALL_GRASS") != 2 or behaviors.get("MB_WARP_DOOR") != 0x69:
+        raise GenError("metatile behaviours do not look right")
+    objects = {}
+    for name, value in defines_with_prefix(ev, "OBJ_EVENT_GFX_").items():
+        short = name[len("OBJ_EVENT_GFX_"):]
+        if short.startswith("VAR") or value >= ev.value("OBJ_EVENT_GFX_VARS"):
+            continue   # resolved through VAR_OBJ_GFX_ID_* at run time
+        if value in objects:
+            raise GenError("two graphics constants for id %d: %s, %s" % (value, objects[value][0], name))
+        base = short
+        for suffix in ("_D", "_A", "_N"):
+            if base.endswith(suffix) and "SPECIES_" + base[:-2] in species_ids:
+                base = base[:-2]
+        if "SPECIES_" + base in species_ids:
+            word, category = species_shown[species_ids["SPECIES_" + base]], "pokemon"
+        else:
+            word = OBJECT_WORDS.get(short)
+            if word is None:
+                word = re.sub(r"(_\d+)$", "", short).replace("_", " ").lower()
+            category = "thing" if short in OBJECT_THINGS else "person"
+        objects[value] = (name, word, category)
+    unknown = set(OBJECT_WORDS) | OBJECT_THINGS
+    unknown -= {objects[v][0][len("OBJ_EVENT_GFX_"):] for v in objects}
+    if unknown:
+        raise GenError("OBJECT_WORDS / OBJECT_THINGS name unknown graphics: %s" % sorted(unknown))
+    if sorted(objects) != list(range(len(objects))):
+        raise GenError("object graphics ids are not dense")
+    return behaviors, objects, ev.value("OBJ_EVENT_GFX_VARS")
+
+
+def render_field(sources, commit, command, behaviors, objects, gfx_vars):
+    out = header(
+        "Metatile behaviours and object graphics words, for the text map (harness/gen3/tilemap.py).",
+        commit, sources.used,
+        [
+            "METATILE_BEHAVIORS: MB_* name -> value (metatile_behaviors.h).",
+            "OBJECT_GFX[graphics id] = (OBJ_EVENT_GFX_* constant, plain word, category), where the",
+            "category is 'person', 'pokemon' or 'thing'. Words describe what the sprite looks like",
+            "(OBJECT_WORDS in gen_tables.py, else the constant's own words); Pokémon get their",
+            "species name. Ids from OBJ_EVENT_GFX_VARS up are resolved through VAR_OBJ_GFX_ID_*.",
+        ],
+        command,
+    )
+    out += render_named_ints("METATILE_BEHAVIORS", behaviors)
+    out.append("OBJECT_GFX_VARS = 0x%X  # OBJ_EVENT_GFX_VARS: id n >= this reads VAR_OBJ_GFX_ID_0 + (n - this)" % gfx_vars)
+    out.append("")
+    out.append("OBJECT_GFX = {")
+    for k in sorted(objects):
+        out.append("    %d: %r," % (k, objects[k]))
+    out.append("}")
+    out.append("")
+    return "\n".join(out)
+
+
 def build_substruct_orders(sources):
     text = sources.read("src/pokemon.c")
     rows = re.findall(r"^\s*SUBSTRUCT_CASE\(\s*(\d+)\s*,\s*(\d)\s*,\s*(\d)\s*,\s*(\d)\s*,\s*(\d)\s*\)\s*$", text, re.M)
@@ -904,6 +1020,11 @@ def generate(pret_root, commit, command):
     orders = build_substruct_orders(const_sources)
     consts_text = render_consts(const_sources, commit, command, status, orders)
 
+    field_sources = Sources(pret_root)
+    species_ids = defines_with_prefix(ev, "SPECIES_")
+    behaviors, objects, gfx_vars = build_field(field_sources, species_shown, species_ids)
+    field_text = render_field(field_sources, commit, command, behaviors, objects, gfx_vars)
+
     init_text = "\n".join([
         "# GENERATED FILE. Do not edit by hand: re-run tools/gen_tables.py.",
         "# Name and constant tables for Pokemon FireRed US v1.0, from the pret decompilation",
@@ -916,6 +1037,7 @@ def generate(pret_root, commit, command):
         "maps.py": maps_text,
         "flags.py": flags_text,
         "consts.py": consts_text,
+        "field.py": field_text,
     }
 
 

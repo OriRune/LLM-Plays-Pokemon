@@ -1,0 +1,21 @@
+Map of the screen (x across, y down). You are @ at x=26, y=28, facing down.
+  19 20 21 22 23 24 25 26 27 28 29 30 31 32 33
+23 .  .  .  .  .  #  #  #  #  #  .  .  .  .  .
+24 .  .  .  .  .  #  #  #  #  #  .  .  .  .  .
+25 .  .  .  .  .  #  #  #  #  #  .  .  .  .  P
+26 .  .  .  .  .  S  S  D  #  #  .  .  .  .  .
+27 .  .  .  .  .  .  .  .  .  .  .  .  .  .  .
+28 .  .  .  .  .  .  .  @  .  .  .  .  .  .  .
+29 .  .  .  .  .  .  .  .  .  .  .  .  .  .  .
+30 v  .  .  .  v  v  v  v  v  v  v  v  v  v  v
+31 .  S  .  .  .  .  .  .  .  .  .  .  .  .  .
+32 .  .  .  .  .  .  .  .  .  .  .  .  .  .  .
+33 .  .  .  .  .  .  .  .  .  .  .  .  .  .  .
+@ you
+. open ground
+# blocked
+v ledge: jump down over it from above; blocked from other sides
+D door: walk up into it
+S sign: face it and press A to read
+P person (blocks the way)
+On screen: youngster (33,25)

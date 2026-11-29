@@ -1,0 +1,20 @@
+Map of the screen (x across, y down). You are @ at x=9, y=10, facing down.
+   2  3  4  5  6  7  8  9 10 11 12 13 14 15 16
+ 5 .  .  .  #  #  #  #  #  .  .  .  .  #  #  #
+ 6 .  .  .  #  #  #  #  #  .  .  .  .  #  #  #
+ 7 .  .  S  #  D  #  #  #  .  .  .  S  #  D  #
+ 8 .  .  .  .  .  .  .  .  .  .  .  .  .  .  .
+ 9 .  .  .  .  .  .  .  .  .  .  .  .  .  .  .
+10 .  .  .  .  .  .  .  @  .  .  .  #  #  #  #
+11 .  .  .  #  #  #  #  S  .  .  .  #  #  #  #
+12 .  .  .  .  .  .  .  .  .  .  .  #  #  #  #
+13 .  .  .  .  .  .  .  .  .  .  .  #  #  #  D
+14 .  .  .  S  .  .  .  .  .  .  .  .  .  .  .
+15 .  .  .  P  .  .  .  .  .  .  .  .  .  .  .
+@ you
+. open ground
+# blocked
+D door: walk up into it
+S sign: face it and press A to read
+P person (blocks the way)
+On screen: woman (5,15)

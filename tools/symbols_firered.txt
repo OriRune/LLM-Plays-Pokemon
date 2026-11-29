@@ -304,3 +304,6 @@ Task_DexScreen_ShowMonPage      # a species' page; states 5 and 9 take keys
 CB2_ClosePokedex                # pokedex_screen.c: leaving the Pokédex
 CB2_LoadNamingScreen            # naming_screen.c: builds the naming screen
 ChangePokemonNickname_CB        # field_specials.c: after the starter's naming screen
+
+# --- WP7.2: the text map of the screen (harness/gen3/tilemap.py) ---
+gMapConnectionFlags             # fieldmap.c (static): struct ConnectionFlags {u8 south:1, north:1, west:1, east:1}

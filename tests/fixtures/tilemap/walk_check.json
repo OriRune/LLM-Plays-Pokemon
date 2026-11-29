@@ -1,0 +1,397 @@
+{
+ "tiles": 751,
+ "maps": {
+  "3.0 Pallet Town": 100,
+  "3.1 Viridian City": 100,
+  "3.19 Route 1": 100,
+  "4.0 Pallet Town: Player's House 1F": 75,
+  "4.1 Pallet Town: Player's House 2F": 70,
+  "4.2 Pallet Town: Rival's House": 84,
+  "4.3 Pallet Town: Professor Oak's Lab": 100,
+  "5.3 Viridian City: Mart": 39,
+  "5.4 Viridian City: Pok\u00e9mon Center 1F": 83
+ },
+ "steps": 2998,
+ "agree": 2997,
+ "disagree": 1,
+ "predicted_vs_actual": {
+  "blocked -> blocked": 470,
+  "blocked -> move": 1,
+  "jump -> jump": 17,
+  "move -> move": 2497,
+  "warp -> warp": 13
+ },
+ "turn_only_retries": 1,
+ "seconds": 128.9,
+ "battle_before_the_step": 6,
+ "disagreements": [
+  {
+   "map": [
+    5,
+    4
+   ],
+   "x": 1,
+   "y": 3,
+   "dir": "up",
+   "symbol": "P",
+   "under": ".",
+   "predicted": "blocked",
+   "actual": "move",
+   "attempts": 2,
+   "after": "free",
+   "origin": "s5_viridian_pokedex.state",
+   "target": {
+    "collision": 0,
+    "elevation": 3,
+    "behavior": "0x0",
+    "undefined": false
+   },
+   "here": {
+    "collision": 0,
+    "elevation": 3,
+    "behavior": "0x0",
+    "undefined": false
+   },
+   "npcs_before": [
+    [
+     [
+      7,
+      2
+     ],
+     [
+      7,
+      2
+     ]
+    ],
+    [
+     [
+      4,
+      7
+     ],
+     [
+      4,
+      7
+     ]
+    ],
+    [
+     [
+      1,
+      2
+     ],
+     [
+      1,
+      2
+     ]
+    ]
+   ]
+  }
+ ],
+ "interrupted": [
+  {
+   "map": [
+    3,
+    19
+   ],
+   "x": 13,
+   "y": 36,
+   "dir": "up",
+   "symbol": ",",
+   "under": ",",
+   "predicted": "move",
+   "actual": "battle before the step",
+   "attempts": 1,
+   "after": "battle_message",
+   "origin": "fx_route1_overworld.state"
+  },
+  {
+   "map": [
+    3,
+    19
+   ],
+   "x": 13,
+   "y": 36,
+   "dir": "down",
+   "symbol": ",",
+   "under": ",",
+   "predicted": "move",
+   "actual": "battle before the step",
+   "attempts": 1,
+   "after": "battle_message",
+   "origin": "fx_route1_overworld.state"
+  },
+  {
+   "map": [
+    3,
+    19
+   ],
+   "x": 13,
+   "y": 36,
+   "dir": "left",
+   "symbol": ",",
+   "under": ",",
+   "predicted": "move",
+   "actual": "battle before the step",
+   "attempts": 1,
+   "after": "battle_message",
+   "origin": "fx_route1_overworld.state"
+  },
+  {
+   "map": [
+    3,
+    19
+   ],
+   "x": 13,
+   "y": 35,
+   "dir": "up",
+   "symbol": ".",
+   "under": ",",
+   "predicted": "move",
+   "actual": "battle before the step",
+   "attempts": 1,
+   "after": "battle_message",
+   "origin": "fx_route1_overworld.state"
+  },
+  {
+   "map": [
+    3,
+    19
+   ],
+   "x": 13,
+   "y": 35,
+   "dir": "left",
+   "symbol": ",",
+   "under": ",",
+   "predicted": "move",
+   "actual": "battle before the step",
+   "attempts": 1,
+   "after": "battle_message",
+   "origin": "fx_route1_overworld.state"
+  },
+  {
+   "map": [
+    3,
+    19
+   ],
+   "x": 13,
+   "y": 35,
+   "dir": "right",
+   "symbol": ".",
+   "under": ",",
+   "predicted": "move",
+   "actual": "battle before the step",
+   "attempts": 1,
+   "after": "battle_message",
+   "origin": "fx_route1_overworld.state"
+  }
+ ],
+ "warps": [
+  {
+   "map": [
+    3,
+    0
+   ],
+   "x": 6,
+   "y": 8,
+   "dir": "up",
+   "symbol": "D",
+   "under": ".",
+   "predicted": "warp",
+   "actual": "warp",
+   "attempts": 1,
+   "after": "free",
+   "origin": "fx_door_transition.state"
+  },
+  {
+   "map": [
+    4,
+    0
+   ],
+   "x": 4,
+   "y": 8,
+   "dir": "down",
+   "symbol": "#",
+   "under": "X",
+   "predicted": "warp",
+   "actual": "warp",
+   "attempts": 1,
+   "after": "free",
+   "origin": "fx_door_transition.state"
+  },
+  {
+   "map": [
+    4,
+    3
+   ],
+   "x": 6,
+   "y": 12,
+   "dir": "down",
+   "symbol": "#",
+   "under": "X",
+   "predicted": "warp",
+   "actual": "warp",
+   "attempts": 1,
+   "after": "free",
+   "origin": "lab_with_parcel.state"
+  },
+  {
+   "map": [
+    3,
+    1
+   ],
+   "x": 26,
+   "y": 27,
+   "dir": "up",
+   "symbol": "D",
+   "under": ".",
+   "predicted": "warp",
+   "actual": "warp",
+   "attempts": 1,
+   "after": "free",
+   "origin": "s5_viridian_pokedex.state"
+  },
+  {
+   "map": [
+    5,
+    4
+   ],
+   "x": 7,
+   "y": 8,
+   "dir": "down",
+   "symbol": "#",
+   "under": "X",
+   "predicted": "warp",
+   "actual": "warp",
+   "attempts": 1,
+   "after": "free",
+   "origin": "s5_viridian_pokedex.state"
+  },
+  {
+   "map": [
+    3,
+    0
+   ],
+   "x": 16,
+   "y": 14,
+   "dir": "up",
+   "symbol": "D",
+   "under": ".",
+   "predicted": "warp",
+   "actual": "warp",
+   "attempts": 1,
+   "after": "free",
+   "origin": "lab_with_parcel.state"
+  },
+  {
+   "map": [
+    5,
+    3
+   ],
+   "x": 4,
+   "y": 7,
+   "dir": "down",
+   "symbol": "#",
+   "under": "X",
+   "predicted": "warp",
+   "actual": "warp",
+   "attempts": 1,
+   "after": "free",
+   "origin": "viridian_mart_parcel.state"
+  },
+  {
+   "map": [
+    3,
+    1
+   ],
+   "x": 36,
+   "y": 20,
+   "dir": "up",
+   "symbol": "D",
+   "under": ".",
+   "predicted": "warp",
+   "actual": "warp",
+   "attempts": 1,
+   "after": "free",
+   "origin": "viridian_mart_parcel.state"
+  },
+  {
+   "map": [
+    3,
+    0
+   ],
+   "x": 15,
+   "y": 8,
+   "dir": "up",
+   "symbol": "D",
+   "under": ".",
+   "predicted": "warp",
+   "actual": "warp",
+   "attempts": 1,
+   "after": "free",
+   "origin": "fx_mid_step.state"
+  },
+  {
+   "map": [
+    4,
+    2
+   ],
+   "x": 4,
+   "y": 8,
+   "dir": "down",
+   "symbol": "#",
+   "under": "X",
+   "predicted": "warp",
+   "actual": "warp",
+   "attempts": 1,
+   "after": "free",
+   "origin": "fx_mid_step.state"
+  },
+  {
+   "map": [
+    4,
+    1
+   ],
+   "x": 10,
+   "y": 2,
+   "dir": "left",
+   "symbol": "#",
+   "under": "X",
+   "predicted": "warp",
+   "actual": "warp",
+   "attempts": 1,
+   "after": "free",
+   "origin": "s1_bedroom.state"
+  },
+  {
+   "map": [
+    5,
+    4
+   ],
+   "x": 2,
+   "y": 6,
+   "dir": "left",
+   "symbol": "E",
+   "under": ".",
+   "predicted": "warp",
+   "actual": "warp",
+   "attempts": 1,
+   "after": "dialog",
+   "origin": "s5_viridian_pokedex.state"
+  },
+  {
+   "map": [
+    4,
+    0
+   ],
+   "x": 10,
+   "y": 2,
+   "dir": "right",
+   "symbol": "#",
+   "under": "X",
+   "predicted": "warp",
+   "actual": "warp",
+   "attempts": 1,
+   "after": "free",
+   "origin": "s1_bedroom.state"
+  }
+ ]
+}

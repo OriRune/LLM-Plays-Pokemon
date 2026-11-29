@@ -286,4 +286,5 @@ SYMBOLS = {
     "CB2_ClosePokedex":                                           (0x08102858, 0x24),  # g
     "CB2_LoadNamingScreen":                                       (0x0809D9E0, 0xA4),  # l
     "ChangePokemonNickname_CB":                                   (0x080CC144, 0x2C),  # l
+    "gMapConnectionFlags":                                        (0x02036E24, 0x4),  # l
 }

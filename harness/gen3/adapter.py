@@ -24,6 +24,7 @@ from harness.gen3.facts import Facts, read_facts
 from harness.gen3.milestones import MilestoneTracker
 from harness.gen3.profiles import profile_for
 from harness.gen3.scenarios import scenario_table
+from harness.gen3.tilemap import read_map_text
 
 SIDECAR_SUFFIX = ".adapter.json"
 SIDECAR_VERSION = 1
@@ -65,6 +66,7 @@ class Gen3Adapter:
             facts=data,
             location=facts.location,
             progress=facts.progress,
+            map_text=read_map_text(self.bridge, self.profile, facts.mode_state),
         )
 
     def act(self, presses: Sequence[Press], *, auto_advance_text: bool = False) -> ActResult:
