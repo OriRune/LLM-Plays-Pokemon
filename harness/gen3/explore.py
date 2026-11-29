@@ -81,13 +81,19 @@ talked to. Nothing is said of a trainer not yet beaten.
 
 Ways from here (WP7.9). ``text`` and ``untried_text`` take ``ways``, the planner's walks from the
 player's tile over the whole current map (``WayReader.read``, ``pathfind.Distances``: the same
-rules as ``walk_to``, which know tiles never on screen). With it, and only for the current map:
-an exit whose tiles have no walk to them gets "no way found from here", one whose walk is long
-(``LONG_WAY_RATIO`` times the straight distance and ``LONG_WAY_EXTRA`` steps more) gets "N steps
-from here", and a door or entrance not used yet gets the tile and press that go through it ("walk
-UP into it from (36,11)"); a person or thing not talked to or checked gets the same two marks.
-``untried_text`` then names only what has a walk to it, nearest by the walk's length, and counts
-the rest ("1 more cannot be reached from where you are"). The adapter builds both versions; the
+rules as ``walk_to``, which know tiles never on screen). With it, and only for the current map,
+every exit listed gets its mark (WP7.11; before, only a long or missing walk was marked, and the
+number vanished when it was short: T2058 to 2095 showed "123 steps" for an exit mat and nothing at
+60 or 12): "no way found from here", or "N steps from here to (x,y)", the tile it is used from
+(the tile below a door, the mat itself, the nearest tile of a map edge that a walk stands on),
+counted as the feedback counts a walk (the press through a door, stairs or mat is not a step), or
+"you stand at (x,y)"; an exit not used yet adds the press that uses it ("then walk UP into it",
+"then step DOWN onto it", "then UP crosses it"; a mat's line already says its press). A person
+or thing not talked to or checked keeps the WP7.9 rule: "no way found from here", or "N steps
+from here" when the walk is long (``LONG_WAY_RATIO`` times the straight distance and
+``LONG_WAY_EXTRA`` steps more). ``untried_text`` then names only what has a walk to it, nearest by
+the walk's length, every exit with its steps, and counts the rest ("1 more cannot be reached from
+where you are"). The adapter builds both versions; the
 core shows the marked one only under the ``pathfinder`` switch (with it off, the texts are the
 ones without ``ways``). Nothing says why there is no way or what would open one.
 
@@ -803,8 +809,7 @@ class Explorer:
         else:
             near, cut_off = _by_way(groups, lambda g: _group_way(g, ways), lambda g: (g.tiles[0][1], g.tiles[0][0]))
             if near:
-                named = [g.untried_label() + _long_note(w, _straight(g.tiles, x, y), " ({} steps from here)")
-                         for g, w in near[:MAX_UNTRIED_EXITS]]
+                named = [g.untried_label() + _untried_exit_note(w) for g, w in near[:MAX_UNTRIED_EXITS]]
                 if len(near) > len(named):
                     named.append(f"{len(near) - len(named)} more further away")
                 text = "Not tried yet here: " + _and(named) + "."
@@ -1069,9 +1074,50 @@ def _straight(tiles, x: int, y: int) -> int:
 
 def _group_way(g: _Group, ways: Distances) -> Way | None:
     """The shortest of the planner's walks to the tiles of an exit group (onto an edge tile,
-    through a door, stairs or mat)."""
+    through a door, stairs or mat). For an edge only a walk that stands on the edge tile counts
+    (one with someone standing there would stop beside it, which crosses nothing)."""
     found = [w for w in (ways.way(t) for t in g.tiles) if w is not None]
+    if g.kind == K_EDGE:
+        found = [w for w in found if w.press is None and w.stand in g.tiles]
     return min(found, key=lambda w: w.steps) if found else None
+
+
+def _walked(way: Way) -> int:
+    """Steps of a walk to an exit, as the feedback counts them (WP7.11): to the tile it is used
+    from, without the press through a door, stairs or exit mat (``Way.press``)."""
+    return way.steps - (1 if way.press is not None else 0)
+
+
+def _steps_words(n: int) -> str:
+    return "1 step" if n == 1 else f"{n} steps"
+
+
+_USE_WORDS = {K_DOOR: "walk {} into it", K_ENTRANCE: "step {} onto it", K_EDGE: "{} crosses it"}
+
+
+def _exit_mark(g: _Group, way: Way | None) -> str:
+    """The mark of one exit of the current map (WP7.11: every exit, whatever its length): how far
+    the tile it is used from is, and for an exit not used yet, the press that uses it. "no way found
+    from here" when there is none. A mat or side stairs is used by standing on it (its line says the
+    press); an edge by standing on its nearest reachable tile and pressing on."""
+    if way is None:
+        return "no way found from here"
+    n, (x, y) = _walked(way), way.stand
+    if n:
+        text = f"{_steps_words(n)} from here to ({x},{y})"
+    else:
+        text = "you stand on it" if g.kind in (K_MAT, K_STAIRS) else f"you stand at ({x},{y})"
+    if g.untried and g.kind in _USE_WORDS:
+        press = way.press if g.kind != K_EDGE else g.direction
+        text += ", then " + _USE_WORDS[g.kind].format(str(press).upper())
+    return text
+
+
+def _untried_exit_note(way: Way) -> str:
+    """`` (N steps from here)`` after an exit named in ``untried_text`` (every one, as in the
+    explored text: WP7.11)."""
+    n = _walked(way)
+    return f" ({_steps_words(n)} from here)" if n else " (where you stand)"
 
 
 def _is_long(way: Way, straight: int) -> bool:
@@ -1083,8 +1129,8 @@ def _long_note(way: Way, straight: int, form: str) -> str:
 
 
 def _way_mark(way: Way | None, straight: int) -> str | None:
-    """What the line of an exit or a person says of the planner's way to it: nothing for an
-    ordinary way, its length for a long one, and that there is none."""
+    """What the line of a person or thing says of the planner's way to it: nothing for an
+    ordinary way, its length for a long one, and that there is none. (Exits: ``_exit_mark``.)"""
     if way is None:
         return "no way found from here"
     return f"{way.steps} steps from here" if _is_long(way, straight) else None
@@ -1115,13 +1161,8 @@ def _exit_lines(m: MapMemory, px: int, py: int, short, ways: Distances | None = 
     lines = ["Exits seen here:"]
     for g in shown:
         line = f"- {g.label()}: {g.status(short)}"
-        if ways is not None and not g.tried:
-            way = _group_way(g, ways)
-            mark = _way_mark(way, _straight(g.tiles, px, py))
-            if mark:
-                line += f"; {mark}"
-            if g.untried and way is not None and way.press is not None and g.kind in (K_DOOR, K_ENTRANCE):
-                line += f"; walk {way.press.upper()} into it from ({way.stand[0]},{way.stand[1]})"
+        if ways is not None:
+            line += "; " + _exit_mark(g, _group_way(g, ways))
         lines.append(line)
     if len(groups) > len(shown):
         lines.append(f"- and {len(groups) - len(shown)} more further away")

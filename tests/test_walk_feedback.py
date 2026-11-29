@@ -162,7 +162,9 @@ def test_the_legend_says_how_signs_are_read_and_on_screen_names_the_exceptions()
     tm = tilemap(["S"], (5, 5), signs={(0, 0): (SIGN_WALK_DEFAULT, frozenset({"below"}))})
     assert rule(tm, (0, 0)) == "read by walking into it from below or above, or with A from below"
     tm = tilemap(["S"], (5, 5), signs={(0, 0): (frozenset(), frozenset())})
-    assert rule(tm, (0, 0)) == "cannot be read"
+    assert rule(tm, (0, 0)) == "with nothing to read"                       # WP7.11: was "cannot be read"
+    tm = tilemap(["S"], (5, 5), signs={(0, 0): (frozenset(), frozenset())}, beyond=frozenset({(0, 0)}))
+    assert rule(tm, (0, 0)) == "in the next place, read it from there"      # past the map's edge
     tm = tilemap(["S"], (5, 5), signs={(0, 0): (frozenset(), frozenset({"left", "right"}))})
     assert rule(tm, (0, 0)) == "read only with A, from the left or the right"
 
@@ -228,7 +230,7 @@ def test_an_a_that_did_nothing_names_the_tile_in_front(monkeypatch):
     tm = tilemap([".", "S", "@"], (0, 2), facing="up", signs={(0, 1): (frozenset(), frozenset())})
     profile = _patch(monkeypatch, tm)
     assert tmod.facing_note(None, profile) == \
-        "Nothing to interact with: the tile in front of you, (0,1), is a sign that cannot be read from this side."
+        "Nothing to interact with: the tile in front of you, (0,1), is a sign with nothing to read."
     tm = tilemap(["#", ",", "@"], (0, 2), facing="up")
     profile = _patch(monkeypatch, tm)
     assert tmod.facing_note(None, profile).endswith("(0,1), is tall grass.")
@@ -388,3 +390,184 @@ def test_rom_a_step_over_the_edge(adapter):
     assert r.feedback == "Moved 1 of 4 steps down, crossing into Route 1."
     r = adapter.act([Press(U, 2)])
     assert r.feedback == "Moved 1 of 2 steps up, crossing into Viridian City, the place you just left."
+
+
+# --- WP7.11: the A note agrees with "Next to you", a walk passing a sign, walk counts, signs of
+# --- the next place -----------------------------------------------------------------------
+
+def test_the_a_note_agrees_with_next_to_you(monkeypatch):
+    """Wherever the "Next to you" line says a press of the facing direction uses the tile (leaves
+    by the mat underfoot, walks in a door, steps onto stairs, jumps a ledge, reads a sign by walking
+    into it), the note after an A that did nothing says so too, with the press."""
+    uses = {"ledge (jump over it)": "to jump over it", "door (walk in)": "to walk in",
+            "stairs or entrance": "to step onto it", "sign (walking into it reads it)": "into it does"}
+    walk_only = (SIGN_WALK_DEFAULT, frozenset())          # read by walking into it, A does nothing
+    for cell in ".#,~vD^<>EXSCPO":
+        for direction, (dx, dy) in tmod.DIRECTIONS.items():
+            rows = [list("...") for _ in range(3)]
+            rows[1 + dy][1 + dx] = cell
+            rows[1][1] = "@"
+            target = (1 + dx, 1 + dy)
+            tm = tilemap(["".join(r) for r in rows], (1, 1), facing=direction,
+                         press={target: "down"} if cell == "X" else {},
+                         things=(Thing(*target, "boy", "person"),) if cell in "PO" else (),
+                         signs={target: walk_only} if cell == "S" else {})
+            word = neighbour_word(tm, direction)
+            note = tmod.facing_note(None, _patch(monkeypatch, tm))
+            assert note.startswith("Nothing to interact with: "), (cell, direction, note)
+            if word in uses:
+                assert uses[word] in note and direction.upper() in note, (cell, direction, word, note)
+            else:
+                assert "press" not in note, (cell, direction, word, note)
+    # T2152: on the exit mat (30,62) of Viridian Forest, facing its way out
+    tm = tilemap(["...", ".@.", "###"], (1, 1), facing="down", under="X", press={(1, 1): "down"})
+    assert neighbour_word(tm, "down") == "way out (from the exit mat you stand on)"
+    assert tmod.facing_note(None, _patch(monkeypatch, tm)) == (
+        "Nothing to interact with: you stand on an exit mat, and the tile in front of you, (1,2), is the way out: "
+        "press DOWN to leave (A is not needed).")
+    tm = tilemap(["...", ".@.", "..."], (1, 1), facing="up", walls=frozenset({((1, 0), (1, 1))}))
+    assert neighbour_word(tm, "up") == "wall"
+    assert tmod.facing_note(None, _patch(monkeypatch, tm)) == \
+        "Nothing to interact with: a wall stands between you and the tile in front of you, (1,0)."
+
+
+def test_signs_nothing_reads_say_why():
+    """A sign past the map's edge belongs to the next place; one on this map with no bg event has
+    nothing to read. Both used to be "cannot be read"."""
+    none = (frozenset(), frozenset())
+    tm = tilemap(["...", ".@.", ".S."], (1, 1), signs={(1, 2): none}, beyond=frozenset({(1, 2)}))
+    text = render(tm)
+    assert "On screen: sign (1,2) in the next place, read it from there\n" in text
+    assert "down (1,2) sign (blocked; read it from the next place)" in text
+    assert tmod._sign_clause(tm, (1, 2), "above") == " It belongs to the next place: read it from there."
+    tm = tilemap(["...", ".@.", ".S."], (1, 1), signs={(1, 2): none})
+    text = render(tm)
+    assert "On screen: sign (1,2) with nothing to read\n" in text and "down (1,2) sign (blocked; nothing to read)" in text
+    assert tmod._sign_clause(tm, (1, 2), "above") == " It has nothing to read."
+
+
+def _walk(target, records, **kw):
+    w = act_mod.WalkRun(0, 0, target, records=records, **kw)
+    w.end = (records[-1].after.snapshot.x, records[-1].after.snapshot.y) if records else None
+    return w
+
+
+def test_a_walk_that_passed_a_sign_says_so():
+    # T2150: heading left past the sign at (39,59), the step down to (39,58) left the player facing it
+    r = rec(0, D, 0, facts(39, 57, "down"), facts(39, 58, "down", DIALOG), sign=(39, 59))
+    w = _walk((30, 62), [r], ended="stopped", event="mode_changed", steps=46, planned=59, kind="warp")
+    assert act_mod._walk_phrase(w) == ("walked 46 of 59 steps toward (30,62), then a step left you facing the sign "
+                                       "at (39,59), and the game opened it")
+    # the turn toward a sign at the end of a walk to it reads it without a step: as before
+    r = rec(0, U, 0, facts(9, 12, "left"), facts(9, 12, "up", DIALOG), sign=(9, 11))
+    w = _walk((9, 11), [r], ended="arrived", event="mode_changed", steps=3, planned=3, kind="beside", stand=(9, 12))
+    assert act_mod._walk_phrase(w) == "walked 3 steps to (9,12), next to (9,11), then walked into the sign at (9,11) and read it"
+
+
+def test_the_press_through_an_exit_is_not_a_step():
+    out = facts(5, 52, "down", where=(3, 20), location="Route 2")
+    r = rec(0, D, 0, facts(7, 10, "down", where=(23, 0)), out, stop="map_changed")
+    w = _walk((7, 10), [r], ended="arrived", event="map_changed", steps=0, planned=0, kind="warp")
+    assert act_mod._walk_phrase(w) == "went through (7,10), then entered Route 2"
+    go = act_mod.GoRun(0, 0, (7, 10), place="Route 2", outcome="go", goal="Route 2", toward="Route 2",
+                       entered="Route 2", reached=True, ended="arrived", steps=0, records=[r])
+    assert act_mod._go_phrase(go) == "entered Route 2"
+    go.steps = 8
+    assert act_mod._go_phrase(go) == "walked 8 steps and entered Route 2"
+
+
+def _sign_terrain(rows):
+    """``TextTerrain`` whose ``S`` tiles open when a step ends below or above them."""
+    from tests.test_pathfind import TextTerrain
+
+    class SignTerrain(TextTerrain):
+        def walk_in_sign(self, tile, side, level):
+            x, y = tile
+            return self.inside(x, y) and self.rows[y][x] == "S" and side in ("below", "above")
+    return SignTerrain(rows)
+
+
+def test_the_planner_does_not_end_a_step_facing_a_sign_it_can_avoid():
+    """Pallet Town in small: from (1,3) to (0,1) the old tie-break went UP, UP (facing the sign at
+    (1,0), which opens) then LEFT; the walk of the same length that never faces it wins now. A
+    walk to the tile below the sign still goes there, and no walk gets longer."""
+    from harness.gen3 import pathfind
+    from tests.test_pathfind import TextTerrain
+    rows = ["#S#.",
+            "....",
+            "....",
+            ".@.."]
+    old = pathfind.plan(TextTerrain(rows), (1, 3), 3, (0, 1))
+    new = pathfind.plan(_sign_terrain(rows), (1, 3), 3, (0, 1))
+    assert "".join(s.direction[0].upper() for s in old.steps) == "UUL"
+    assert len(new.steps) == 3 and (1, 1) not in [s.to for s in new.steps]
+    assert len(pathfind.plan(_sign_terrain(rows), (1, 3), 3, (1, 1)).steps) == 2
+
+
+@pytest.mark.rom
+def test_rom_the_a_note_on_the_forest_exit_mat(adapter):
+    """T2152: on the exit mat (30,62) of Viridian Forest, facing down, an A that did nothing
+    (``forest_run.state`` is turn 2150 of the Nov 29 run, at (39,58))."""
+    load(adapter, PLACES / "forest_run.state")
+    r = adapter.act([WalkTo(30, 61)])
+    assert r.feedback == "Walked 12 steps to (30,61)."
+    r = adapter.act([Press(D), Press(A)])
+    assert r.feedback == "Moved 1 step down, then nothing changed."
+    assert r.blocked_note == ("Nothing to interact with: you stand on an exit mat, and the tile in front of you, "
+                              "(30,63), is the way out: press DOWN to leave (A is not needed).")
+    tm = tmod.read_tilemap(adapter.bridge, adapter.profile)
+    assert "down (30,63) way out (from the exit mat you stand on)" in render(tm)
+    # T2154: through the gatehouse, eight tiles and the mat (the walk used to say 9 steps)
+    r = adapter.act([Press(D)])
+    assert r.feedback == "Pressed DOWN: entered Route 2 - Viridian Forest South Entrance."
+    r = adapter.act([WalkTo(7, 10)])
+    assert r.feedback == "Walked 8 steps to (7,10), then entered Route 2."
+    assert r.details["walks"][0]["steps"] == 8 and r.details["walks"][0]["presses"] == 9
+
+
+@pytest.mark.rom
+def test_rom_a_walk_past_the_pallet_sign(adapter, monkeypatch):
+    """The planner goes round the step that faces the town sign (9,11); with the old tie-break
+    (``walk_in_sign`` off) that step opens it, and the feedback says how."""
+    from harness.gen3 import pathfind
+
+    def from_below():
+        load(adapter, STATES / "s2_pallet_outdoors.state")
+        adapter.act([WalkTo(9, 14)])
+        assert where(adapter)[:2] == (9, 14)
+
+    from_below()
+    r = adapter.act([WalkTo(8, 12)])
+    assert r.feedback == "Walked 3 steps to (8,12)." and r.details["walks"][0]["paths"] == ["ULU"]
+    from_below()
+    r = adapter.act([WalkTo(9, 12)])                          # to the tile below it: unavoidable
+    assert r.feedback == "Walked 2 steps to (9,12), then a step left you facing the sign at (9,11), and the game opened it."
+    from_below()
+    monkeypatch.setattr(pathfind.GridTerrain, "walk_in_sign", lambda self, tile, side, level: False)
+    r = adapter.act([WalkTo(8, 12)])
+    assert r.details["walks"][0]["paths"] == ["UUL"]
+    assert r.feedback == ("Walked 2 of 3 steps toward (8,12), then a step left you facing the sign at (9,11), "
+                          "and the game opened it.")
+
+
+@pytest.mark.rom
+def test_rom_the_route_2_sign_belongs_to_viridian_city(adapter):
+    """T1973, T1976: Route 2 shows a sign at (11,81), two tiles past its south edge (Route 2 is 80
+    tall). It is Viridian City's TRAINER TIPS sign at (23,1): Route 2 has no bg event there, and the
+    game reads it once the player is in Viridian City."""
+    load(adapter, PLACES / "viridian_run.state")
+    adapter.act([WalkTo(23, 0)])
+    assert where(adapter)[:2] == (23, 0)
+    r = adapter.act([Press(U)])
+    assert r.feedback == "Moved 1 step up, crossing into Route 2."
+    tm = tmod.read_tilemap(adapter.bridge, adapter.profile)
+    assert tm.beyond == frozenset({(11, 81)})
+    assert "sign (11,81) in the next place, read it from there" in render(tm)
+    r = adapter.act([Press(D)])                               # back into Viridian City, facing it: it opens
+    assert r.feedback.startswith("Moved 1 step down, crossing into Viridian City")
+    assert where(adapter)[:2] == (23, 0) and adapter.observe().dialog_text.startswith("TRAINER TIPS")
+    adapter.act([Press(A)], auto_advance_text=True)
+    r = adapter.act([Press(A)])
+    assert r.feedback == "Pressed A: a dialog opened."
+    tm = tmod.read_tilemap(adapter.bridge, adapter.profile)
+    assert "sign (23,1)" in render(tm) and not tm.beyond

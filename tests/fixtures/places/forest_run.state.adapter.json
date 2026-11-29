@@ -1,0 +1,1435 @@
+{
+ "version": 1,
+ "milestones_at_start": [
+  "left_house",
+  "parcel_obtained",
+  "pokedex_obtained",
+  "reached_viridian_city",
+  "rival_battle_done",
+  "starter_obtained"
+ ],
+ "milestones_reached": [],
+ "settled": true,
+ "settle_how": "idle",
+ "exploration": {
+  "version": 1,
+  "visits": 108,
+  "maps": {
+   "1.0": {
+    "name": "Viridian Forest",
+    "size": [
+     54,
+     69
+    ],
+    "seen": "80ff7f00c0ff3fe0ff1f00f8ff0ffeff0700feff83ffff0180ffffe0ff7f00e0ff3ff8ffff01f8ff0ffeffff07feff83ffffff81ffffe0ffff7fe0ff3ff8ffff1ff8ff0ffefffff7ffff83fffffffdffffe0ffff7fffff3ff8ffffdfffff0ffeffffffffff83ffffffffffffe0ffffffffff3ff8ffffffffff0fffffffffffffc3fffffffffffff0ffffffffff3ffcffffffffff0fffffffffffffc3fffffffffffff0ffffffffff3ffcffffffffff0fffffffffffffc3fffffffffffff0ffffffffff3ff8ffffc3ffff0ffefffff0ffff83ffff3ffcffffe0ffff0fffff3fc0ffffc3fffffffffffff0ffffffffff3ffcffffffffff0fffffffffffffc3fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffeffffffffff3ff8ffffffffff07feffffffffff01ffffffffff3fc0ffffffffff0ff0ffffffffff03fcffffffffff00ffffffffffffc0ffffffffff3ff0ffffffffff0ffcffffffffff03ffffffffffffc0ffffffffff3ff0ffffffffff0ffcffffffffff03ffffffffffffc0ffffffffff3ff0ffffffffff0f0000ffff3f000000c0ffff030000000000000000",
+    "stood": "000000000000000000000000000000000000000000000000000000000000000000000030000000f801000c0000007f00c0030000001a009000000080070024000000a00100f9000000780040e20300001a009088000080060024220000a0010089080000680040220200fe1f0090880080ff0700242200600e0000890800d80100402202fc770000908800811f000024224060070000898f1ff801006002fe07720000900000801f000024000020ff0100090000787f00c0030000fe0500800000807c0100200000e05b0000080000c8100000020000320400801f00800f0100e0050020420000c001008810000000000022040000000080080100000000204200000000008810c0ff0f00002204c0ff0300800c01f0ff0000e04300f83f0000d81000fcffff07f60700f02fec813d0000fcff7f600f00001ec01f580000800470077600002001dc811500004800766005000012801d580100800460075600002001d8811d00004800766003000012801fd8000080ff3ffe3f000020028a890e00008880e2a3030000e2ffddff01008010e017600000e0077804f801000000da0100000000801f00000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+    "edges": [
+     "left",
+     "right"
+    ],
+    "exits": [
+     [
+      5,
+      9,
+      "entrance",
+      null,
+      false,
+      null,
+      null,
+      null,
+      null,
+      false
+     ],
+     [
+      6,
+      9,
+      "entrance",
+      null,
+      false,
+      null,
+      null,
+      null,
+      null,
+      false
+     ],
+     [
+      28,
+      62,
+      "mat",
+      "down",
+      false,
+      null,
+      null,
+      null,
+      null,
+      false
+     ],
+     [
+      29,
+      62,
+      "mat",
+      "down",
+      true,
+      "Route 2 - Viridian Forest South Entrance",
+      "Route 2 - Viridian Forest South Entrance",
+      null,
+      null,
+      false
+     ],
+     [
+      30,
+      62,
+      "mat",
+      "down",
+      true,
+      "Route 2 - Viridian Forest South Entrance",
+      null,
+      null,
+      null,
+      false
+     ]
+    ],
+    "visit": 108,
+    "people": [
+     [
+      1,
+      "youngster",
+      "person",
+      29,
+      58,
+      true,
+      false,
+      false
+     ],
+     [
+      2,
+      "boy",
+      "person",
+      45,
+      58,
+      true,
+      false,
+      false
+     ],
+     [
+      3,
+      "bug catcher",
+      "person",
+      46,
+      45,
+      true,
+      false,
+      true
+     ],
+     [
+      4,
+      "bug catcher",
+      "person",
+      44,
+      29,
+      true,
+      false,
+      true
+     ],
+     [
+      5,
+      "bug catcher",
+      "person",
+      7,
+      22,
+      false,
+      false,
+      false
+     ],
+     [
+      6,
+      "item ball",
+      "thing",
+      5,
+      41,
+      false,
+      true,
+      false
+     ],
+     [
+      7,
+      "item ball",
+      "thing",
+      40,
+      21,
+      false,
+      true,
+      false
+     ],
+     [
+      8,
+      "item ball",
+      "thing",
+      21,
+      34,
+      false,
+      true,
+      false
+     ],
+     [
+      9,
+      "bug catcher",
+      "person",
+      43,
+      6,
+      true,
+      false,
+      true
+     ],
+     [
+      10,
+      "bug catcher",
+      "person",
+      16,
+      5,
+      true,
+      false,
+      true
+     ],
+     [
+      11,
+      "item ball",
+      "thing",
+      49,
+      60,
+      false,
+      true,
+      false
+     ]
+    ],
+    "signs": [
+     [
+      39,
+      59,
+      "TRAINER TIPS If your POK\u00e9MON are weak and you want to avoid..."
+     ]
+    ]
+   },
+   "15.0": {
+    "name": "Route 2 - Viridian Forest South Entrance",
+    "size": [
+     15,
+     12
+    ],
+    "seen": "ffffffffffffffffffffffffffffffffffffffffffff0f",
+    "stood": "0000000060007000280014c00fe0018000400020000000",
+    "edges": [
+     "down",
+     "left",
+     "right",
+     "up"
+    ],
+    "exits": [
+     [
+      7,
+      1,
+      "entrance",
+      null,
+      true,
+      "Viridian Forest",
+      null,
+      "1.0",
+      null,
+      false
+     ],
+     [
+      7,
+      10,
+      "mat",
+      "down",
+      true,
+      "Route 2",
+      "Route 2",
+      null,
+      null,
+      false
+     ]
+    ],
+    "visit": 107,
+    "people": [
+     [
+      1,
+      "woman",
+      "person",
+      10,
+      6,
+      true,
+      false,
+      false
+     ],
+     [
+      2,
+      "woman",
+      "person",
+      4,
+      7,
+      true,
+      false,
+      false
+     ]
+    ]
+   },
+   "3.0": {
+    "name": "Pallet Town",
+    "size": [
+     24,
+     20
+    ],
+    "seen": "f0ff1ff0ff1ff0ff1ff0fffff0fffff0fffff0fffffefffffefffffefffffefffffefffffefffffefffffefffffefffffefffffefffffefffffeffff",
+    "stood": "00300000300000380000180000380000380000380000180000980f00981f001810001810001f1000111000ff1100001f000000000000000000000000",
+    "edges": [
+     "down",
+     "right",
+     "up"
+    ],
+    "exits": [
+     [
+      6,
+      7,
+      "door",
+      null,
+      false,
+      null,
+      null,
+      null,
+      null,
+      false
+     ],
+     [
+      12,
+      0,
+      "edge",
+      "up",
+      true,
+      "Route 1",
+      "Route 1",
+      null,
+      null,
+      false
+     ],
+     [
+      13,
+      0,
+      "edge",
+      "up",
+      true,
+      "Route 1",
+      null,
+      null,
+      null,
+      false
+     ],
+     [
+      15,
+      7,
+      "door",
+      null,
+      true,
+      "Pallet Town - Rival's House",
+      "Pallet Town - Rival's House",
+      null,
+      null,
+      false
+     ],
+     [
+      16,
+      13,
+      "door",
+      null,
+      true,
+      "Pallet Town - Professor Oak's Lab",
+      "Pallet Town - Professor Oak's Lab",
+      null,
+      null,
+      false
+     ]
+    ],
+    "visit": 37,
+    "people": [
+     [
+      1,
+      "woman",
+      "person",
+      4,
+      9,
+      false,
+      false,
+      false
+     ],
+     [
+      2,
+      "fat man",
+      "person",
+      11,
+      18,
+      false,
+      false,
+      false
+     ]
+    ]
+   },
+   "3.1": {
+    "name": "Viridian City",
+    "size": [
+     48,
+     40
+    ],
+    "seen": "feffffff0000feffffff0000feffffff0000feffffff7f00feffffff7f00feffffffff03feffffffff03feffffffff03fefffffffffffefffffffffffeffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff3ffeffffffff3ffeffffffff3ffeffffffff3ffeffffffff3ffeffffffff3ffeffffffff3ffeffffffff3ffeffffffff3ffeffffffff3ffeffffffff3ffeffffffff3ffeffffff0f00feffffff0f000000feff0100",
+    "stood": "0000680000000000680000000000680000000000f80000000000f800000000fff30100000001d00100000001f00100000001f0ff0000000170a00000000178a00600000160e003000001e00700000001f0ffff030001e07f00000001f01f0000ff0168e0ff03ffffffe0430281ff7fe0c203ffffffffc30380ffffff7f0000f8fbff7e0000d8efaf100000f8ffa01f0000c0ffa0100000c0efe01f000000eea002000000feff02000000e8ff03000000ee0f000000002000000000ffefff7f0000110a13000000ffff1f0000000000030000000000030000000000030000000000030000000000030000000000030000",
+    "edges": [
+     "down",
+     "left",
+     "right",
+     "up"
+    ],
+    "exits": [
+     [
+      0,
+      16,
+      "edge",
+      "left",
+      true,
+      "Route 22",
+      "Route 22",
+      null,
+      null,
+      false
+     ],
+     [
+      0,
+      17,
+      "edge",
+      "left",
+      true,
+      "Route 22",
+      "Route 22",
+      null,
+      null,
+      false
+     ],
+     [
+      0,
+      18,
+      "edge",
+      "left",
+      false,
+      null,
+      null,
+      null,
+      null,
+      false
+     ],
+     [
+      0,
+      19,
+      "edge",
+      "left",
+      false,
+      null,
+      null,
+      null,
+      null,
+      false
+     ],
+     [
+      19,
+      0,
+      "edge",
+      "up",
+      true,
+      "Route 2",
+      "Route 2",
+      "3.20",
+      "3.20",
+      false
+     ],
+     [
+      20,
+      0,
+      "edge",
+      "up",
+      false,
+      null,
+      null,
+      null,
+      null,
+      false
+     ],
+     [
+      21,
+      0,
+      "edge",
+      "up",
+      false,
+      null,
+      "Route 2",
+      null,
+      null,
+      false
+     ],
+     [
+      22,
+      0,
+      "edge",
+      "up",
+      true,
+      "Route 2",
+      null,
+      null,
+      null,
+      false
+     ],
+     [
+      22,
+      39,
+      "edge",
+      "down",
+      false,
+      null,
+      null,
+      null,
+      null,
+      false
+     ],
+     [
+      23,
+      0,
+      "edge",
+      "up",
+      false,
+      null,
+      null,
+      null,
+      null,
+      false
+     ],
+     [
+      23,
+      39,
+      "edge",
+      "down",
+      false,
+      null,
+      null,
+      null,
+      null,
+      false
+     ],
+     [
+      24,
+      39,
+      "edge",
+      "down",
+      true,
+      "Route 1",
+      "Route 1",
+      null,
+      null,
+      false
+     ],
+     [
+      25,
+      11,
+      "door",
+      null,
+      true,
+      "Viridian City - House",
+      "Viridian City - House",
+      null,
+      null,
+      false
+     ],
+     [
+      25,
+      18,
+      "door",
+      null,
+      true,
+      "Viridian City - School",
+      "Viridian City - School",
+      null,
+      null,
+      false
+     ],
+     [
+      25,
+      39,
+      "edge",
+      "down",
+      false,
+      null,
+      "Route 1",
+      null,
+      null,
+      false
+     ],
+     [
+      26,
+      26,
+      "door",
+      null,
+      true,
+      "Viridian City - Pok\u00e9mon Center 1F",
+      "Viridian City - Pok\u00e9mon Center 1F",
+      null,
+      null,
+      false
+     ],
+     [
+      36,
+      10,
+      "door",
+      null,
+      false,
+      null,
+      null,
+      null,
+      null,
+      false
+     ],
+     [
+      36,
+      19,
+      "door",
+      null,
+      true,
+      "Viridian City - Mart",
+      "Viridian City - Mart",
+      null,
+      null,
+      false
+     ]
+    ],
+    "visit": 105,
+    "people": [
+     [
+      1,
+      "fat man",
+      "person",
+      8,
+      26,
+      false,
+      false,
+      false
+     ],
+     [
+      2,
+      "small tree",
+      "thing",
+      11,
+      24,
+      false,
+      false,
+      false
+     ],
+     [
+      3,
+      "old man",
+      "person",
+      34,
+      11,
+      true,
+      false,
+      false
+     ],
+     [
+      4,
+      "old man",
+      "person",
+      21,
+      6,
+      true,
+      false,
+      false
+     ],
+     [
+      5,
+      "woman",
+      "person",
+      20,
+      12,
+      true,
+      false,
+      false
+     ],
+     [
+      6,
+      "youngster",
+      "person",
+      33,
+      25,
+      true,
+      false,
+      false
+     ],
+     [
+      7,
+      "boy",
+      "person",
+      15,
+      23,
+      true,
+      false,
+      false
+     ],
+     [
+      8,
+      "small tree",
+      "thing",
+      18,
+      5,
+      false,
+      false,
+      false
+     ],
+     [
+      9,
+      "item ball",
+      "thing",
+      17,
+      5,
+      false,
+      true,
+      false
+     ]
+    ],
+    "signs": [
+     [
+      20,
+      16,
+      "VIRIDIAN CITY The Eternally Green Paradise"
+     ]
+    ]
+   },
+   "3.19": {
+    "name": "Route 1",
+    "size": [
+     24,
+     40
+    ],
+    "seen": "e0ffffe0ffffe0ffffe0ffffe0ffffe0ffffe0ffffe0ffffe0ffffe0ffffe0ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffe0ffffe0ffff",
+    "stood": "00300000300000f00100f00100100100000100f00100100100100100100100100100100100f00100100100f001000007f00307a0ff03e0070200060200060000fe3f005001005001005001005001005001007f01800f01000101c00101400100c0ff0100300100300100f001003000003000003000003000",
+    "edges": [
+     "down",
+     "left",
+     "right",
+     "up"
+    ],
+    "exits": [
+     [
+      10,
+      0,
+      "edge",
+      "up",
+      false,
+      null,
+      null,
+      null,
+      null,
+      false
+     ],
+     [
+      11,
+      0,
+      "edge",
+      "up",
+      false,
+      null,
+      null,
+      null,
+      null,
+      false
+     ],
+     [
+      12,
+      0,
+      "edge",
+      "up",
+      true,
+      "Viridian City",
+      "Viridian City",
+      null,
+      null,
+      false
+     ],
+     [
+      12,
+      39,
+      "edge",
+      "down",
+      true,
+      "Pallet Town",
+      "Pallet Town",
+      null,
+      null,
+      false
+     ],
+     [
+      13,
+      0,
+      "edge",
+      "up",
+      true,
+      "Viridian City",
+      null,
+      null,
+      null,
+      false
+     ],
+     [
+      13,
+      39,
+      "edge",
+      "down",
+      false,
+      null,
+      "Pallet Town",
+      null,
+      null,
+      false
+     ]
+    ],
+    "visit": 38,
+    "people": [
+     [
+      1,
+      "clerk",
+      "person",
+      6,
+      28,
+      true,
+      false,
+      false
+     ],
+     [
+      2,
+      "boy",
+      "person",
+      19,
+      16,
+      true,
+      false,
+      false
+     ]
+    ]
+   },
+   "3.20": {
+    "name": "Route 2",
+    "size": [
+     24,
+     80
+    ],
+    "seen": "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000ff7f00ffff1fffff1fffff1fffff1fffff1fffff1fffff1fffff1fffff1fffff7fffff7fffff7fffff7fffff7fffff7fffff7fffff7fffff7fffff7fffff7fffff03ffff03ffff03ffff03ffff03ffff03ffff03ffff03ffff03ffff03ffff03ffff03",
+    "stood": "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000e00000fc3f00203800003800fc3f00782800f82800e82800e83f00682800e8ff00280000280000280000280000f80700600600e00700000600e00700600600600600e00700a00400a00400e00700800600800600",
+    "edges": [
+     "down",
+     "left"
+    ],
+    "exits": [
+     [
+      5,
+      51,
+      "entrance",
+      null,
+      false,
+      null,
+      null,
+      null,
+      null,
+      false
+     ],
+     [
+      6,
+      51,
+      "entrance",
+      null,
+      true,
+      "Route 2 - Viridian Forest South Entrance",
+      null,
+      "15.0",
+      null,
+      false
+     ],
+     [
+      7,
+      79,
+      "edge",
+      "down",
+      true,
+      "Viridian City",
+      "Viridian City",
+      "3.1",
+      null,
+      false
+     ],
+     [
+      8,
+      79,
+      "edge",
+      "down",
+      false,
+      null,
+      null,
+      null,
+      null,
+      false
+     ],
+     [
+      9,
+      79,
+      "edge",
+      "down",
+      true,
+      "Viridian City",
+      null,
+      null,
+      null,
+      false
+     ],
+     [
+      10,
+      79,
+      "edge",
+      "down",
+      false,
+      null,
+      "Viridian City",
+      null,
+      null,
+      false
+     ],
+     [
+      11,
+      79,
+      "edge",
+      "down",
+      false,
+      null,
+      null,
+      null,
+      null,
+      false
+     ]
+    ],
+    "visit": 106,
+    "people": [
+     [
+      1,
+      "small tree",
+      "thing",
+      16,
+      62,
+      false,
+      false,
+      false
+     ],
+     [
+      2,
+      "small tree",
+      "thing",
+      15,
+      69,
+      false,
+      false,
+      false
+     ],
+     [
+      5,
+      "item ball",
+      "thing",
+      17,
+      54,
+      false,
+      false,
+      false
+     ],
+     [
+      6,
+      "item ball",
+      "thing",
+      17,
+      64,
+      false,
+      false,
+      false
+     ]
+    ],
+    "signs": [
+     [
+      7,
+      73,
+      "ROUTE 2 VIRIDIAN CITY - PEWTER CITY"
+     ]
+    ]
+   },
+   "3.41": {
+    "name": "Route 22",
+    "size": [
+     48,
+     24
+    ],
+    "seen": "00000000000000000000f8ff00000000f8ff00000000f8ff00000000f8ff00000000f8ff00000000f8ff00000000f8ff00000000f8ff00000000f8ff00000000f8ff00000000f8ff00000000f8ff00000000f8ff00000000f8ff000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+    "stood": "0000000000000000000000000000000000000000000000000000000000000000000000000000000000fc0000000000fc000000000004000000000004000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+    "edges": [
+     "right"
+    ],
+    "exits": [
+     [
+      47,
+      6,
+      "edge",
+      "right",
+      true,
+      "Viridian City",
+      "Viridian City",
+      null,
+      null,
+      false
+     ],
+     [
+      47,
+      7,
+      "edge",
+      "right",
+      true,
+      "Viridian City",
+      "Viridian City",
+      null,
+      null,
+      false
+     ],
+     [
+      47,
+      8,
+      "edge",
+      "right",
+      false,
+      null,
+      null,
+      null,
+      null,
+      false
+     ],
+     [
+      47,
+      9,
+      "edge",
+      "right",
+      false,
+      null,
+      null,
+      null,
+      null,
+      false
+     ]
+    ],
+    "visit": 28,
+    "people": []
+   },
+   "4.2": {
+    "name": "Pallet Town - Rival's House",
+    "size": [
+     13,
+     10
+    ],
+    "seen": "0000000080fff7fffedffffb7fffefff01",
+    "stood": "0000000000000000000000000010000000",
+    "edges": [
+     "down",
+     "left"
+    ],
+    "exits": [
+     [
+      4,
+      8,
+      "mat",
+      "down",
+      true,
+      "Pallet Town",
+      "Pallet Town",
+      null,
+      null,
+      false
+     ]
+    ],
+    "visit": 2,
+    "people": []
+   },
+   "4.3": {
+    "name": "Pallet Town - Professor Oak's Lab",
+    "size": [
+     13,
+     14
+    ],
+    "seen": "ffffffffffffffffffffffffffffffffffffffffffff3f",
+    "stood": "000000000000000c8007fc0002400008000120001f0000",
+    "edges": [
+     "down",
+     "left",
+     "right",
+     "up"
+    ],
+    "exits": [
+     [
+      6,
+      12,
+      "mat",
+      "down",
+      true,
+      "Pallet Town",
+      "Pallet Town",
+      null,
+      null,
+      false
+     ]
+    ],
+    "visit": 36,
+    "people": [
+     [
+      1,
+      "scientist",
+      "person",
+      3,
+      11,
+      false,
+      false,
+      false
+     ],
+     [
+      2,
+      "worker",
+      "person",
+      2,
+      10,
+      false,
+      false,
+      false
+     ],
+     [
+      3,
+      "scientist",
+      "person",
+      11,
+      10,
+      false,
+      false,
+      false
+     ],
+     [
+      4,
+      "professor",
+      "person",
+      6,
+      3,
+      true,
+      false,
+      false
+     ],
+     [
+      5,
+      "item ball",
+      "thing",
+      8,
+      4,
+      false,
+      false,
+      false
+     ],
+     [
+      8,
+      "spiky-haired boy",
+      "person",
+      5,
+      4,
+      false,
+      true,
+      false
+     ],
+     [
+      9,
+      "small red device",
+      "thing",
+      4,
+      1,
+      false,
+      true,
+      false
+     ],
+     [
+      10,
+      "small red device",
+      "thing",
+      5,
+      1,
+      false,
+      true,
+      false
+     ]
+    ]
+   },
+   "5.0": {
+    "name": "Viridian City - House",
+    "size": [
+     11,
+     9
+    ],
+    "seen": "ffffffffffffffffffffffff07",
+    "stood": "0000000000e0004f78c21f0000",
+    "edges": [
+     "down",
+     "left",
+     "right",
+     "up"
+    ],
+    "exits": [
+     [
+      4,
+      7,
+      "mat",
+      "down",
+      true,
+      "Viridian City",
+      "Viridian City",
+      null,
+      null,
+      false
+     ]
+    ],
+    "visit": 74,
+    "people": [
+     [
+      1,
+      "balding man",
+      "person",
+      7,
+      4,
+      true,
+      false,
+      false
+     ],
+     [
+      2,
+      "little girl",
+      "person",
+      2,
+      4,
+      true,
+      false,
+      false
+     ],
+     [
+      3,
+      "Spearow",
+      "pokemon",
+      4,
+      6,
+      true,
+      false,
+      false
+     ]
+    ]
+   },
+   "5.2": {
+    "name": "Viridian City - School",
+    "size": [
+     10,
+     9
+    ],
+    "seen": "ffffffffffffffffffffff03",
+    "stood": "0000000010408001071c0000",
+    "edges": [
+     "down",
+     "left",
+     "right",
+     "up"
+    ],
+    "exits": [
+     [
+      4,
+      7,
+      "mat",
+      "down",
+      true,
+      "Viridian City",
+      "Viridian City",
+      null,
+      null,
+      false
+     ]
+    ],
+    "visit": 72,
+    "people": [
+     [
+      1,
+      "woman",
+      "person",
+      6,
+      2,
+      true,
+      false,
+      false
+     ],
+     [
+      2,
+      "girl",
+      "person",
+      4,
+      5,
+      true,
+      false,
+      false
+     ]
+    ]
+   },
+   "5.3": {
+    "name": "Viridian City - Mart",
+    "size": [
+     11,
+     9
+    ],
+    "seen": "ffffffffffffffffffffffff07",
+    "stood": "00000010e000052e60097f0000",
+    "edges": [
+     "down",
+     "left",
+     "right",
+     "up"
+    ],
+    "exits": [
+     [
+      4,
+      7,
+      "mat",
+      "down",
+      true,
+      "Viridian City",
+      "Viridian City",
+      null,
+      null,
+      false
+     ]
+    ],
+    "visit": 102,
+    "people": [
+     [
+      1,
+      "clerk",
+      "person",
+      2,
+      3,
+      true,
+      false,
+      false
+     ],
+     [
+      2,
+      "youngster",
+      "person",
+      6,
+      2,
+      true,
+      false,
+      false
+     ],
+     [
+      3,
+      "woman",
+      "person",
+      9,
+      5,
+      true,
+      false,
+      false
+     ]
+    ]
+   },
+   "5.4": {
+    "name": "Viridian City - Pok\u00e9mon Center 1F",
+    "size": [
+     15,
+     10
+    ],
+    "seen": "ffffffffffffffffffffffffffffffffffff3f",
+    "stood": "00000000000000000800040002000180000000",
+    "edges": [
+     "down",
+     "up"
+    ],
+    "exits": [
+     [
+      7,
+      8,
+      "mat",
+      "down",
+      true,
+      "Viridian City",
+      "Viridian City",
+      null,
+      null,
+      false
+     ]
+    ],
+    "visit": 96,
+    "people": [
+     [
+      1,
+      "nurse",
+      "person",
+      7,
+      2,
+      true,
+      false,
+      false
+     ],
+     [
+      2,
+      "gentleman",
+      "person",
+      12,
+      5,
+      false,
+      false,
+      false
+     ],
+     [
+      3,
+      "boy",
+      "person",
+      4,
+      7,
+      false,
+      false,
+      false
+     ],
+     [
+      4,
+      "youngster",
+      "person",
+      1,
+      3,
+      false,
+      false,
+      false
+     ]
+    ]
+   }
+  }
+ },
+ "battles": {
+  "fought": [
+   10,
+   11,
+   13,
+   14,
+   19,
+   25
+  ],
+  "current": null,
+  "pending": null
+ }
+}

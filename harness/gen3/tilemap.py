@@ -42,7 +42,11 @@ What the map covers (fairness: only what the screen shows):
   gives the usual rule (from below or above by walking, A from any side) and the "On screen" line
   names any sign read otherwise ("sign (24,26) read from below"). ``predict_step`` says ``read``
   where pressing toward a sign reads it (the player stays). Hidden items are bg events too; only
-  their kind is read, to skip them.
+  their kind is read, to skip them. A sign nothing reads from here is either past the map's edge
+  (``TileMap.beyond``: "sign (11,81) in the next place, read it from there"; Route 2 shows Viridian
+  City's TRAINER TIPS sign at (23,1) two tiles past its south edge, read once the player is in
+  Viridian City) or a sign tile with no bg event ("with nothing to read": A and walking into it do
+  nothing). Before WP7.11 both were "cannot be read".
 - Under the grid: the legend, walls between tiles, "On screen:" (people and things, then doors,
   stairs and entrances, exit mats and signs, each with its tile) and "Next to you:" (the four
   tiles around the player in the legend's words, saying what a press that way does where the
@@ -276,6 +280,11 @@ class TileMap:
     """For each ``S`` tile: ``(walk, look)``, the sides of it (``below``, ``above``, ``left``,
     ``right``: where the player stands) from which pressing toward it reads it, and from which A
     while facing it reads it (see ``sign_sides``). A sign missing here is read from nowhere."""
+    beyond: frozenset = frozenset()
+    """``S`` tiles past the edge of the current map, in a connected map (WP7.11). The game looks a
+    sign's text up in the bg events of the map the player is on (``GetBackgroundEventAtPosition``
+    with ``gMapHeader``), so such a sign is read only from the map it belongs to: when nothing
+    reads it from here, the texts say it belongs to the next place instead of "nothing to read"."""
 
     @property
     def width(self) -> int:
@@ -639,14 +648,19 @@ def read_tilemap(bridge, profile, mode_state=None) -> TileMap | None:
     things.sort(key=lambda t: (t.y, t.x))
     signs: dict[tuple[int, int], tuple[frozenset, frozenset]] = {}
     sign_tiles = [(left + i, top + j) for j in range(height) for i in range(width) if cells[j][i] == SIGN]
+    beyond = set()
     if sign_tiles:
         bgs = sign_events(bridge, sym("gMapHeader"))
         level = read_level(g)
+        map_w, map_h = g.xs - 15, g.ys - 14          # VMap.Xsize = width + 15 (see off_map_edge)
         for tile in sign_tiles:
             signs[tile] = sign_sides(mb, g.behavior(*tile), bgs, tile, level)
+            if not (0 <= tile[0] < map_w and 0 <= tile[1] < map_h):
+                beyond.add(tile)
     return TileMap(map_id=(group, number), left=left, top=top, rows=tuple("".join(r) for r in cells),
                    player=(px, py), facing=facing, under=under, press=press, things=tuple(things),
-                   surfing=g.surfing, stairs=frozenset(stairs), walls=frozenset(walls), signs=signs)
+                   surfing=g.surfing, stairs=frozenset(stairs), walls=frozenset(walls), signs=signs,
+                   beyond=frozenset(beyond))
 
 
 def read_level(g: FieldGrid) -> int:
@@ -659,6 +673,13 @@ def read_level(g: FieldGrid) -> int:
 
 _SIGN_LEGEND = "sign: cannot be walked onto; walking into it from below or above reads it, and so does A while facing it"
 _SIDE_WORDS = {"below": "below", "above": "above", "left": "the left", "right": "the right"}
+NEXT_PLACE_SIGN = "in the next place, read it from there"
+"""A sign past the map's edge that nothing reads from here (``TileMap.beyond``): its text is the
+connected map's bg event, which the game looks up only while the player is on that map."""
+NOTHING_SIGN = "with nothing to read"
+"""A sign tile on this map with no bg event for the player's level: A and walking into it do
+nothing (``GetInteractedBackgroundEventScript`` and ``GetSignpostScriptAtMapPosition`` find no
+script, and the signpost behaviour has no metatile script)."""
 
 
 def sides_text(sides) -> str:
@@ -674,7 +695,7 @@ def _sign_rule(tm: TileMap, tile) -> str | None:
     if walk == SIGN_WALK_DEFAULT and look == ALL_SIDES:
         return None
     if not walk and not look:
-        return "cannot be read"
+        return NEXT_PLACE_SIGN if tile in tm.beyond else NOTHING_SIGN
     if walk == look:
         return "read from " + sides_text(walk)
     if not walk:
@@ -797,7 +818,11 @@ def neighbour_word(tm: TileMap, direction: str) -> str | None:
         if outcome == "read":
             return "sign (walking into it reads it)"
         walk, look = tm.signs.get((x, y), (frozenset(), frozenset()))
-        return "sign (blocked; A reads it)" if SIDE[direction] in look else "sign (blocked)"
+        if SIDE[direction] in look:
+            return "sign (blocked; A reads it)"
+        if not walk | look:
+            return "sign (blocked; read it from the next place)" if (x, y) in tm.beyond else "sign (blocked; nothing to read)"
+        return "sign (blocked)"
     if cell == PRESS_WARP:
         return "stairs" if (x, y) in tm.stairs else "exit mat"
     if cell == WATER:
@@ -914,7 +939,9 @@ def _sign_clause(tm: TileMap, tile, side: str) -> str:
         return " Press A while facing it to read it."
     if walk | look:
         return f" It can be read from {sides_text(walk | look)}."
-    return " It cannot be read."
+    if tile in tm.beyond:
+        return " It belongs to the next place: read it from there."
+    return " It has nothing to read."
 
 
 def blocked_note(bridge, profile, direction: str, mode_state=None) -> str | None:
@@ -978,7 +1005,12 @@ def blocked_note(bridge, profile, direction: str, mode_state=None) -> str | None
 def facing_note(bridge, profile, mode_state=None) -> str | None:
     """After an A in the field that started nothing: what the tile the player faces is, in the
     legend's words ("Nothing to interact with: the tile in front of you, (34,12), is a ledge.").
-    None when no map is on screen. Read-only."""
+    It agrees with the "Next to you" line (``neighbour_word``, ``predict_step``) for that tile:
+    where a press of the facing direction leaves by the exit mat or stairs underfoot, walks in a
+    door, steps onto stairs, jumps a ledge or reads a sign, the note says so and names the press
+    (WP7.11: on the exit mat (30,62) of Viridian Forest the note called the way out "a blocked
+    tile (#)" while the "Next to you" line said "way out"). None when no map is on screen.
+    Read-only."""
     tm = read_tilemap(bridge, profile, mode_state)
     if tm is None or tm.facing not in DIRECTIONS:
         return None
@@ -989,26 +1021,46 @@ def facing_note(bridge, profile, mode_state=None) -> str | None:
     if cell is None:
         return None
     side = SIDE[tm.facing]
+    press = tm.facing.upper()
+    outcome = predict_step(tm, tm.facing)
+    if tm.under == PRESS_WARP and tm.press.get((px, py)) == tm.facing:
+        kind = "stairs" if (px, py) in tm.stairs else "an exit mat"
+        return (f"Nothing to interact with: you stand on {kind}, and the tile in front of you, ({x},{y}), is the "
+                f"way out: press {press} to leave (A is not needed).")
+    edge = tuple(sorted(((px, py), (x, y)), key=lambda t: (t[1], t[0])))
+    if edge in tm.walls and cell not in LEDGE.values():
+        return f"Nothing to interact with: a wall stands between you and the tile in front of you, ({x},{y})."
     if cell in (PERSON, THING):
         thing = next((t for t in tm.things if (t.x, t.y) == (x, y) and ANOTHER_LEVEL not in t.word), None)
         if thing is None:
             return None
         words = f"a person ({thing.word})" if cell == PERSON else f"an object ({thing.word})"
     elif cell in LEDGE.values():
-        words = "a ledge"
+        words = "a ledge" + (f": press {press} to jump over it" if outcome == "jump" else "")
     elif cell == SIGN:
         walk, look = tm.signs.get((x, y), (frozenset(), frozenset()))
-        words = "a sign that cannot be read from this side"
-        if walk | look:
-            words += f" (it can be read from {sides_text(walk | look)})"
+        if outcome == "read":
+            words = f"a sign that A does not read from this side, but pressing {press} into it does"
+        elif walk | look:
+            words = f"a sign that cannot be read from this side (it can be read from {sides_text(walk | look)})"
+        elif (x, y) in tm.beyond:
+            words = "a sign of the next place: read it from there"
+        else:
+            words = "a sign with nothing to read"
     elif cell == PRESS_WARP:
         words = "stairs" if (x, y) in tm.stairs else "an exit mat"
     elif cell == BLOCKED:
         g = FieldGrid(bridge, profile, px - 2, py - 2, 5, 5)
         words = "the edge of this place" if g.off_map_edge(x, y) else "a blocked tile (#)"
+    elif cell == DOOR:
+        words = f"a door: press {press} to walk in" if outcome == "warp" else "a door (it is entered by walking up into it)"
+    elif cell == STEP_WARP:
+        words = f"stairs or an entrance: press {press} to step onto it"
+    elif cell == WATER and outcome == "move":
+        words = f"water you can swim on: press {press}"
     else:
-        words = {OPEN: "open ground", GRASS: "tall grass", WATER: "water", DOOR: "a door",
-                 STEP_WARP: "stairs or an entrance", COUNTER: "a counter with nobody across it"}.get(cell)
+        words = {OPEN: "open ground", GRASS: "tall grass", WATER: "water",
+                 COUNTER: "a counter with nobody across it"}.get(cell)
         if words is None:
             return None
     return f"Nothing to interact with: the tile in front of you, ({x},{y}), is {words}."
