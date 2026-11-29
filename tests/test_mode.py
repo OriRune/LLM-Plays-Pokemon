@@ -37,7 +37,7 @@ import pytest
 from harness.core.interfaces import Button
 from harness.gen3 import text as gtext
 from harness.gen3.actions import cursor_label
-from harness.gen3.mode import DETAILS, read_mode, visible_box_text
+from harness.gen3.mode import DETAILS, PARTY_MENU_KEYS, read_mode, visible_box_text
 from harness.gen3.profiles import FIRERED_US_V10 as PROFILE
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -767,8 +767,10 @@ WP24B_STOPS = {
     ],
     "faint_and_whiteout": [
         ("battle_yes_no", "menu", "Use next POKéMON?\n> YES\n  NO"),
-        ("battle_party_menu", "menu", "> CHARMANDER Lv8 HP 0/26    PIDGEY Lv2 HP 1/14\n                            CANCEL"),
-        ("battle_party_menu", "menu", "  CHARMANDER Lv8 HP 0/26  > PIDGEY Lv2 HP 1/14\n                            CANCEL"),
+        ("battle_party_menu", "menu", "> CHARMANDER Lv8 HP 0/26    PIDGEY Lv2 HP 1/14\n                            CANCEL\n"
+         + PARTY_MENU_KEYS),
+        ("battle_party_menu", "menu", "  CHARMANDER Lv8 HP 0/26  > PIDGEY Lv2 HP 1/14\n                            CANCEL\n"
+         + PARTY_MENU_KEYS),
         ("battle_move_menu", "menu", "> TACKLE    -\n  -         -\nPP 33/35\nTYPE/NORMAL"),
         ("party_submenu", "menu", "PIDGEY Lv2 HP 1/14\n> SEND OUT\n  SUMMARY\n  CANCEL"),
         ("dialog", "advance_text", "RED scurried to a POKéMON CENTER,\nprotecting the exhausted and fainted\n"

@@ -332,3 +332,8 @@ Task_PrintAndWaitForText        # party_menu.c: a party menu message prints, the
 Task_RunTrainerSeeFuncList      # trainer_see.c: a trainer who saw the player shows "!" and walks over
 Task_RevealTrainer_RunTrainerSeeFuncList  # trainer_see.c: the same for a hidden trainer revealing itself
 Task_EvolutionScene             # evolution_scene.c: the evolution scene's state machine (CB2_EvolutionSceneUpdate)
+
+# --- WP2.15: the party menu and switching (harness/gen3/party.py, harness/gen3/mode.py) ---
+gBattlePartyCurrentOrder        # party_menu.c: u8[3], the field party slot shown at each battle-menu slot, a nibble each (GetPartyIdFromBattleSlot)
+gChosenActionByBattler          # battle_main.c: u8[4], the action each battler chose this turn (B_ACTION_SWITCH 2 for POKéMON in the action menu)
+gText_MoveToWhere               # strings.c: "Move to where?", the party menu's prompt after SWITCH (PARTY_MSG_MOVE_TO_WHERE)

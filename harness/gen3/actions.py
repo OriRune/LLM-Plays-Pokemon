@@ -489,13 +489,13 @@ QUESTION_DETAILS = frozenset({"yes_no", "multichoice", "battle_yes_no", "save_di
 # (Task_FieldItemContextMenuHandleInput: B runs the CANCEL action, in and out of battle).
 BACK_OUT_QUESTIONS = frozenset({"bag_submenu"})
 MENU_DETAILS = frozenset({
-    "start_menu", "party_menu", "party_submenu", "bag", "option_menu", "trainer_card",
+    "start_menu", "party_menu", "party_submenu", "party_reorder", "bag", "option_menu", "trainer_card",
     "summary", "battle_action_menu", "battle_move_menu", "battle_move_switch", "battle_target_menu",
     "battle_party_menu", "battle_bag", "forget_move", "naming_screen", "shop_list", "quantity", "pokedex",
 })
 TEXT_DETAILS = frozenset({"dialog", "battle_message", "battle_level_up", "evolution"})
 # Details whose ``text`` is a list of entries or a screen's description, not a message box.
-_LIST_TEXT_DETAILS = frozenset({"start_menu", "option_menu", "party_menu", "battle_action_menu",
+_LIST_TEXT_DETAILS = frozenset({"start_menu", "option_menu", "party_menu", "party_reorder", "battle_action_menu",
                                 "battle_move_menu", "battle_move_switch", "battle_party_menu",
                                 "party_submenu", "summary", "bag", "battle_bag", "bag_submenu",
                                 "forget_move", "naming_screen", "shop_list", "quantity", "pokedex"})
@@ -1687,6 +1687,7 @@ _OPEN_WORDS = {
     "save_dialog": "the save screen opened",
     "party_menu": "the Pokémon list opened",
     "party_submenu": "a Pokémon submenu opened",
+    "party_reorder": "the game asks \"Move to where?\"",
     "bag": "the bag opened",
     "bag_submenu": "an item submenu opened",
     "option_menu": "the options menu opened",
@@ -1713,6 +1714,7 @@ _OPEN_WORDS = {
 }
 _PLACE_WORDS = {
     "start_menu": "the start menu", "party_menu": "the Pokémon list", "party_submenu": "the Pokémon submenu",
+    "party_reorder": "the Pokémon list",
     "bag": "the bag", "bag_submenu": "the item submenu", "option_menu": "the options menu",
     "trainer_card": "the trainer card", "summary": "the summary", "battle_action_menu": "the battle menu",
     "battle_move_menu": "the move list", "battle_move_switch": "the move list", "battle_party_menu": "the Pokémon list",
@@ -1866,7 +1868,41 @@ def _event_of_press(r: PressRecord) -> _Seg:
             if seg.kind not in ("nothing", "pressed"):
                 return _Seg("chose", f"chose {move} and {_phrase(seg, {})}", button=r.button)
             return seg
-    return _event_of(r)
+    seg = _event_of(r)
+    switch = _switch_words(r)
+    if switch is None:
+        return seg
+    played = r.before.switch_chosen
+    if seg.kind == "turn" or seg.kind in ("nothing", "pressed", "screen"):
+        return _Seg("switch", switch + (", and the turn played out" if played else ""), button=r.button)
+    return _Seg("switch", f"{switch}, then {_phrase(seg, {})}", button=r.button)
+
+
+def _switch_words(r: PressRecord) -> str | None:
+    """"sent out CHARMELEON in place of CATERPIE" when the press changed the player's Pokémon in
+    battle (SHIFT or SEND OUT in the battle's party menu, also after "Will RED change POKéMON?"),
+    with the foe's new Pokémon when it changed in the same press; else None. The two readings
+    must each describe the battle (``Facts.battle``); names are the game's, as the menus show
+    them. Whether it used the turn is ``Facts.switch_chosen`` of the reading before (the caller's)."""
+    b, a = r.before, r.after
+    if b.battle is None or a.battle is None or b.mode != BATTLE or a.mode != BATTLE:
+        return None
+    old = {x.battler: x for x in b.battle.player if not x.absent}
+    words = None
+    for y in a.battle.player:
+        x = old.get(y.battler)
+        if x is None or y.absent or x.personality == y.personality:
+            continue
+        words = f"sent out {y.nickname} in place of {x.nickname}" + (", who had fainted" if x.hp == 0 else "")
+        break
+    if words is None:
+        return None
+    foes = {x.battler: x for x in b.battle.opponents if not x.absent}
+    for y in a.battle.opponents:
+        x = foes.get(y.battler)
+        if x is not None and not y.absent and x.personality != y.personality:
+            words += f"; the foe's {y.species} Lv {y.level} came out in place of {x.species}"
+    return words
 
 
 def _event_of(r: PressRecord) -> _Seg:
@@ -1914,6 +1950,9 @@ def _event_of(r: PressRecord) -> _Seg:
             return _Seg("other", f"turned to face {sa.facing}", button=btn)
         return _Seg("nothing", button=btn, buttons=[btn])
     # same coarse mode, not walking
+    party = _party_menu_event(r)
+    if party is not None:
+        return party
     if ka == QUESTION and not (kb == QUESTION and message_body(ma.text) == message_body(mb.text)):
         phrase = _OPEN_WORDS.get(ma.detail, "a question appeared")
         if kb == QUESTION and btn == Button.A and cursor_label(mb.text):
@@ -1933,6 +1972,10 @@ def _event_of(r: PressRecord) -> _Seg:
             ans = "answered NO" if mb.detail in ("yes_no", "save_dialog", "battle_yes_no") else "backed out"
         else:
             ans = "the question closed"
+        if ma.detail == "battle_party_menu":     # "Will RED change POKéMON?" YES, "Use next POKéMON?" YES
+            ans += f", then {_OPEN_WORDS['battle_party_menu']}"
+            if cursor_label(ma.text):
+                ans += f", cursor on {_short_label(cursor_label(ma.text))}"
         return _Seg("answer", ans, button=btn)
     if ma.mode == BATTLE and r.printed and kb == MENU_KIND and ka == MENU_KIND:
         return _Seg("turn", "the turn played out", button=btn)
@@ -1959,6 +2002,57 @@ def _event_of(r: PressRecord) -> _Seg:
     if ka == TEXT and kb != TEXT:
         return _Seg("open", "a message appeared", button=btn)
     return _looked(r)
+
+
+_ORDINALS = ("first", "second", "third", "fourth", "fifth", "sixth")
+
+
+def _party_menu_event(r: PressRecord) -> _Seg | None:
+    """What A or B did between the party menu's own screens, where the generic menu rows say
+    too little: SWITCH chosen ("Move to where?"), the two Pokémon that changed places, a move
+    cancelled, and CANCEL chosen in the submenu. None for anything else."""
+    mb, ma = r.before.mode_state, r.after.mode_state
+    label = cursor_label(ma.text)
+    cursor = f", cursor on {_short_label(label)}" if label else ""
+    if mb.detail == "party_submenu" and ma.detail == "party_reorder":
+        moving = ma.debug.get("moving") or "the Pokémon"
+        return _Seg("open", f"the game asks \"Move to where?\": choose where to move {moving}{cursor}",
+                    button=r.button)
+    if mb.detail == "party_reorder" and ma.detail == "party_menu":
+        before = [m.personality for m in r.before.party if m.usable]
+        after = [m for m in r.after.party if m.usable]
+        if len(before) != len(after):
+            return None         # a slot read mid-update: say only what the menu rows can
+        moved = [i for i, (pid, m) in enumerate(zip(before, after)) if pid != m.personality]
+        if len(moved) == 2:
+            i, j = moved
+            first, second = after[i].nickname, after[j].nickname
+            return _Seg("open", f"{first} and {second} changed places: {first} is now {_ORDINALS[i]} "
+                                f"and {second} {_ORDINALS[j]}", button=r.button)
+        if not moved:
+            moving = mb.debug.get("moving") or "the Pokémon"
+            return _Seg("open", f"the move of {moving} was cancelled, nothing changed places{cursor}",
+                        button=r.button)
+        return None
+    if (mb.detail == "party_submenu" and ma.detail in ("party_menu", "battle_party_menu")
+            and r.button == Button.A and cursor_label(mb.text) == "CANCEL"):
+        return _Seg("open", f"went back to the Pokémon list{cursor}", button=r.button)
+    if (mb.detail == "dialog" and mb.mode == ma.mode and ma.detail in ("party_menu", "battle_party_menu")
+            and kind(mb) == TEXT):
+        # a message the party menu printed ("CHARMELEON is already in battle!") closed
+        return _Seg("open", f"the message closed, back to the Pokémon list{cursor}", button=r.button)
+    if mb.detail == ma.detail == "party_submenu" and _entries(mb.text) != _entries(ma.text):
+        # ITEM opens GIVE / TAKE / CANCEL in the same box; B or its CANCEL goes back
+        if r.button == Button.A and cursor_label(mb.text) not in (None, "CANCEL"):
+            return _Seg("open", f"chose {cursor_label(mb.text)}: its entries "
+                                f"{', '.join(_entries(ma.text))} are shown{cursor}", button=r.button)
+        return _Seg("open", f"went back to the Pokémon submenu{cursor}", button=r.button)
+    return None
+
+
+def _entries(text: str | None) -> list[str]:
+    """The entries of a one-column menu text (lines that start with ``> `` or two spaces)."""
+    return [line[2:].strip() for line in (text or "").split("\n") if line.startswith(("> ", "  "))]
 
 
 def _events(r: PressRecord) -> list[_Seg]:

@@ -37,7 +37,7 @@ through ``RomTables``; tests without a ROM give the decoder ``StaticTables`` ins
 from __future__ import annotations
 
 import struct
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from typing import Any, Mapping, Protocol
 
 from harness.gen3.profiles.profile import Profile
@@ -498,9 +498,103 @@ def _read_party_at(bridge, profile: Profile, party_symbol: str, count: int,
 
 
 def read_party(bridge, profile: Profile, *, tables: Tables | None = None) -> list[PartyMon]:
-    """The player's party: ``gPlayerPartyCount`` entries of ``gPlayerParty``, in slot order."""
+    """The player's party: ``gPlayerPartyCount`` entries of ``gPlayerParty``, in slot order.
+
+    This is the array as it is in RAM. While the battle's party menu is open the game keeps it
+    in the menu's order, not the party's (see ``battle_menu_order``); ``read_party_in_order``
+    undoes that."""
     return _read_party_at(bridge, profile, "gPlayerParty",
                           bridge.read8(profile.symbol("gPlayerPartyCount")), tables)
+
+
+# --------------------------------------------------------------------------
+# The battle's party menu reorders gPlayerParty (src/party_menu.c)
+# --------------------------------------------------------------------------
+#
+# What the game does (pret pokefirered, read in the source and seen in the emulator):
+#
+# * ``gBattlePartyCurrentOrder`` (u8[3]) holds one nibble per menu slot: the high nibble of
+#   byte s/2 for an even slot s, the low one for an odd slot, giving the party slot shown there
+#   (``GetPartyIdFromBattleSlot``). At the start of a battle ``BufferBattlePartyOrder`` puts the
+#   Pokémon in battle at menu slot 0 and the others after it in party order. A switch
+#   (``TrySwitchInPokemon``) swaps the active one's menu slot with the chosen one's
+#   (``SwitchPartyMonSlots``), so slot 0 always shows the Pokémon in battle and the order
+#   carries over from one opening of the menu to the next within a battle.
+# * ``OpenPartyMenuInBattle`` (and ``EnterPartyFromItemMenuInBattle``, the Pokédude's versions)
+#   call ``InitPartyMenu`` (callback2 ``CB2_InitPartyMenu``, then ``CB2_UpdatePartyMenu``) and
+#   then ``UpdatePartyToBattleOrder``, which rewrites ``gPlayerParty`` itself into the menu's
+#   order. ``Task_ClosePartyMenuAndSetCB2`` calls ``UpdatePartyToFieldOrder`` and sets the exit
+#   callback in the same frame. The SUMMARY entry closes the menu (party back in party order)
+#   and ``CB2_ShowPokemonSummaryScreen`` puts it in menu order again for the summary screen,
+#   which returns through ``CB2_ReturnToPartyMenuFromSummaryScreen`` without changing it.
+# * ``gBattlerPartyIndexes`` and ``gSelectedMonPartyId`` always hold party slots, never menu
+#   slots. After the battle the party is in its own order: switching never reorders the party.
+#
+# So while the menu (or a summary opened from it) is up, ``gPlayerParty[s]`` is the Pokémon of
+# party slot ``order[s]``. Outside those screens it is in party order.
+
+PARTY_MENU_TYPE = 0x08              # struct PartyMenu gPartyMenu: u8 menuType:4 (bits 0-3) at +0x08
+PARTY_MENU_TYPE_IN_BATTLE = 1       # include/constants/party_menu.h
+MAIN_CALLBACK2 = 0x04               # struct Main gMain: MainCallback callback2 at +0x04
+SUMMARY_SAVED_CALLBACK = 0x32F8     # struct PokemonSummaryScreenData: MainCallback savedCallback
+                                    # (after struct Pokemon currentMon at 0x3290 and monList at 0x32F4)
+_MENU_ORDER_CB2 = ("CB2_InitPartyMenu", "CB2_UpdatePartyMenu", "CB2_ReturnToPartyMenuFromSummaryScreen")
+_SUMMARY_CB2 = ("CB2_SetUpPSS", "CB2_RunPokemonSummaryScreen")
+
+
+def battle_menu_order(bridge, profile: Profile) -> tuple[int, ...] | None:
+    """The party slot shown at each slot of the battle's party menu, while ``gPlayerParty`` is
+    in that order (see above); None while it is in party order. Read-only."""
+    menu_type = bridge.read8(_sym(profile, "gPartyMenu") + PARTY_MENU_TYPE) & 0x0F
+    if menu_type != PARTY_MENU_TYPE_IN_BATTLE:
+        return None
+    callback2 = bridge.read32(_sym(profile, "gMain") + MAIN_CALLBACK2)
+    if callback2 in tuple(_sym(profile, n) | 1 for n in _SUMMARY_CB2):
+        summary = bridge.read32(_sym(profile, "sMonSummaryScreen"))
+        if summary >> 24 != 0x02:
+            return None
+        saved = bridge.read32(summary + SUMMARY_SAVED_CALLBACK)
+        if saved != _sym(profile, "CB2_ReturnToPartyMenuFromSummaryScreen") | 1:
+            return None     # a summary opened by a battle script (a move to forget): party order
+    elif callback2 not in tuple(_sym(profile, n) | 1 for n in _MENU_ORDER_CB2):
+        return None
+    raw = bridge.read_range(_sym(profile, "gBattlePartyCurrentOrder"), PARTY_SIZE // 2)
+    order = tuple(raw[s // 2] >> 4 if s % 2 == 0 else raw[s // 2] & 0x0F for s in range(PARTY_SIZE))
+    if sorted(order) != list(range(PARTY_SIZE)):
+        return None         # not a permutation: never seen; trust the array as it is
+    return order
+
+
+def read_party_in_order(bridge, profile: Profile, *, tables: Tables | None = None
+                        ) -> tuple[list[PartyMon], tuple[int, ...] | None]:
+    """The party in its own order at every moment, and the battle menu's order when the game has
+    ``gPlayerParty`` in it (``battle_menu_order``; None otherwise). Each ``PartyMon.slot`` is the
+    party slot, the one the party list, ``gBattlerPartyIndexes`` and the field menu use."""
+    party = read_party(bridge, profile, tables=tables)
+    order = battle_menu_order(bridge, profile) if party else None
+    if order is None:
+        return party, None
+    by_slot: dict[int, PartyMon] = {}
+    for s, mon in enumerate(party):
+        slot = order[s]
+        by_slot[slot] = mon if mon.slot == slot else replace(mon, slot=slot)
+    if sorted(by_slot) != list(range(len(party))):
+        return party, None  # the menu shows a slot past the party's end: never seen
+    return [by_slot[i] for i in range(len(party))], order[:len(party)]
+
+
+B_ACTION_SWITCH = 2                 # include/battle.h
+
+
+def switch_chosen(bridge, profile: Profile, battlers) -> bool:
+    """Whether one of ``battlers`` (player-side ``Battler``s) has POKéMON chosen as its action
+    this turn: ``gChosenActionByBattler[battler] == B_ACTION_SWITCH``. The battle sets it when the
+    action menu's POKéMON is chosen, before the party menu opens (``HandleTurnActionSelectionState``,
+    src/battle_main.c), so the switch costs the turn. A switch the game asks for ("Will RED change
+    POKéMON?" after a foe fainted, or the next Pokémon after one of the player's fainted) opens
+    the menu with the last turn's action still there (``B_ACTION_USE_MOVE``, 0): no turn is used."""
+    raw = bridge.read_range(_sym(profile, "gChosenActionByBattler"), 4)
+    return any(raw[b.battler] == B_ACTION_SWITCH for b in battlers if 0 <= b.battler < 4)
 
 
 def read_enemy_party(bridge, profile: Profile, *, tables: Tables | None = None) -> list[PartyMon]:

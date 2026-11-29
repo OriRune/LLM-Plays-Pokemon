@@ -80,7 +80,7 @@ DETAILS = frozenset({
     "party_menu", "party_submenu", "bag", "bag_submenu", "option_menu", "trainer_card", "summary", "cutscene",
     "transition", "battle_transition", "battle_action_menu", "battle_move_menu",
     "battle_move_switch", "battle_target_menu", "battle_yes_no", "battle_level_up", "battle_message",
-    "battle_busy", "battle_party_menu", "battle_bag", "unknown",
+    "battle_busy", "battle_party_menu", "battle_bag", "unknown", "party_reorder",
     "forget_move", "naming_screen", "shop_list", "quantity", "pokedex", "trainer_approach", "evolution",
 })
 
@@ -194,7 +194,11 @@ SUMMARY_SELECT_MOVE_STATE = 0x3288  # u8 selectMoveInputHandlerState: Task_Handl
 
 # struct PartyMenu gPartyMenu (include/party_menu.h)
 PARTY_MENU_SLOT_ID = 0x09       # s8 slotId: 0..5, 6 confirm, 7 cancel
+PARTY_MENU_SLOT_ID2 = 0x0A      # s8 slotId2: the cursor while two Pokémon are chosen (GetCurrentPartySlotPtr)
+PARTY_MENU_ACTION = 0x0B        # u8 action: PARTY_ACTION_* (include/constants/party_menu.h)
 PARTY_SLOT_CONFIRM, PARTY_SLOT_CANCEL = 6, 7
+PARTY_ACTION_SWITCH = 8         # SWITCH chosen: "Move to where?", slotId is the Pokémon being moved
+PARTY_ACTION_SOFTBOILED = 10    # a field move on another Pokémon: the cursor is slotId2 as well
 
 # struct Pokemon (include/pokemon.h), 100 bytes; BoxPokemon.nickname[10] at +8 is not encrypted
 POKEMON_SIZE = 100
@@ -367,6 +371,11 @@ TYPE_NAME_SIZE = 7              # gTypeNames[NUMBER_OF_MON_TYPES][TYPE_NAME_LENG
 
 # Constant messages the party menu prints from ROM (src/party_menu.c, DisplayPartyMenuMessage).
 ROM_MESSAGES = ("gText_WontHaveEffect", "gText_CantBeUsedOnPkmn", "gText_CantUseUntilNewBadge")
+# How UP and DOWN move in the party menu (UpdatePartySelectionSingleLayout, src/party_menu.c):
+# slot by slot (the first Pokémon is on the left, the others down the right column), then
+# CANCEL, and from CANCEL back to the first. Said once under the list: it is not visible.
+PARTY_MENU_KEYS = ("UP and DOWN go through the list in order and wrap around: "
+                   "the one on the left, the right column from the top, then CANCEL.")
 
 # Map-to-map and field-return callbacks: the screen is changing, nothing takes input.
 _TRANSITION_CB2 = (
@@ -488,6 +497,7 @@ class _Addr:
         self.multichoice_lists = sym("sMultichoiceLists")
         self.multichoice_count = (profile.symbol_size("sMultichoiceLists") or 0) // MULTICHOICE_LIST_SIZE
         self.party_internal_ptr = sym("sPartyMenuInternal")
+        self.text_move_to_where = sym("gText_MoveToWhere")
         self.cursor_options = sym("sCursorOptions")
         self.bag_state = sym("gBagMenuState")
         self.bag_display_ptr = sym("sBagMenuDisplay")
@@ -811,13 +821,40 @@ def _option_menu_text(sig: _Signals) -> str | None:
     return _choices(labels, cursor)
 
 
+def _party_menu_state(sig: _Signals) -> tuple[int, int, int]:
+    """(slotId, the slot under the cursor, action) of gPartyMenu. While two Pokémon are chosen
+    (SWITCH, a field move used on another Pokémon) the cursor is slotId2 and slotId stays on the
+    first one (GetCurrentPartySlotPtr, src/party_menu.c)."""
+    slot, slot2, action = struct.unpack("<bbB", sig.bridge.read_range(sig.a.party_menu + PARTY_MENU_SLOT_ID, 3))
+    cursor = slot2 if action in (PARTY_ACTION_SWITCH, PARTY_ACTION_SOFTBOILED) else slot
+    return slot, cursor, action
+
+
+def _party_name(sig: _Signals, slot: int) -> str | None:
+    if not 0 <= slot < min(sig.bridge.read8(sig.a.party_count), 6):
+        return None
+    mon = sig.bridge.read_range(sig.a.party + slot * POKEMON_SIZE, POKEMON_NICKNAME + POKEMON_NICKNAME_LEN)
+    return gtext.decode(mon[POKEMON_NICKNAME:POKEMON_NICKNAME + POKEMON_NICKNAME_LEN])
+
+
+def party_moving(sig: _Signals) -> str | None:
+    """The name of the Pokémon SWITCH is moving (the game asks "Move to where?"), or None."""
+    slot, _, action = _party_menu_state(sig)
+    return _party_name(sig, slot) if action == PARTY_ACTION_SWITCH else None
+
+
 def _party_menu_text(sig: _Signals) -> str | None:
     """The party as the single-battle layout draws it (src/party_menu.c, sPartyMenuBoxInfoRects):
     the first Pokémon alone on the left, the others in a column on the right (empty slots are
-    blank boxes, left out here), CANCEL under them."""
+    blank boxes, left out here), CANCEL under them; then, with two or more Pokémon, how UP and
+    DOWN move (``PARTY_MENU_KEYS``). After SWITCH (CursorCB_Switch) the game's prompt "Move to
+    where?" and which Pokémon is being moved come first, and the cursor is slotId2.
+
+    In battle ``gPlayerParty`` is in the menu's order while the menu is open (see
+    ``party.battle_menu_order``), so reading it slot by slot gives the order on screen."""
     b = sig.bridge
     count = min(b.read8(sig.a.party_count), 6)
-    slot = struct.unpack("<b", b.read_range(sig.a.party_menu + PARTY_MENU_SLOT_ID, 1))[0]
+    slot, cursor, action = _party_menu_state(sig)
     labels = []
     for i in range(count):
         mon = b.read_range(sig.a.party + i * POKEMON_SIZE, POKEMON_SIZE)
@@ -826,7 +863,7 @@ def _party_menu_text(sig: _Signals) -> str | None:
         hp, max_hp = struct.unpack_from("<HH", mon, POKEMON_HP)
         labels.append("%s Lv%d HP %d/%d" % (name, level, hp, max_hp))
     labels.append("CANCEL")
-    cursor = count if slot == PARTY_SLOT_CANCEL else slot
+    cursor = count if cursor == PARTY_SLOT_CANCEL else cursor
     if count == 0:
         return _choices(labels, cursor)
     # slot 0 | slot 1, then slots 2.. and CANCEL down the right column (CANCEL has a row of its own)
@@ -835,7 +872,14 @@ def _party_menu_text(sig: _Signals) -> str | None:
         rows.append([None, "CANCEL"])
     where = (0, 0) if cursor == 0 else ((max(cursor - 1, 1) if count == 1 else cursor - 1, 1)
                                         if 0 < cursor <= count else None)
-    return grid(rows, where)
+    head = None
+    if action == PARTY_ACTION_SWITCH:
+        moving = _party_name(sig, slot)
+        prompt = _string_at(sig, sig.a.text_move_to_where) or "Move to where?"
+        if moving is not None:
+            head = (f"{prompt}\nMoving {moving}: A on another Pokémon swaps the two; "
+                    f"B, or A on {moving} or CANCEL, cancels.")
+    return _join(head, grid(rows, where), PARTY_MENU_KEYS if count > 1 else None)
 
 
 def _mon_line(sig: _Signals, address: int) -> str:
@@ -1241,6 +1285,10 @@ def _party_menu(sig: _Signals, mode: str, detail: str) -> ModeState:
     if sig.fade:
         return _state(mode, detail, False, None, None, sig, "party menu: palette fade running")
     if sig.has_task("Task_HandleChooseMonInput"):
+        moving = party_moving(sig) if mode != BATTLE else None
+        if moving is not None:
+            return _state(mode, "party_reorder", True, MENU, _party_menu_text(sig), sig,
+                          "Task_HandleChooseMonInput, action PARTY_ACTION_SWITCH", moving=moving)
         return _state(mode, detail, True, MENU, _party_menu_text(sig), sig, "Task_HandleChooseMonInput")
     if sig.has_task("Task_HandleSelectionMenuInput"):
         return _state(mode, "party_submenu", True, MENU, _party_submenu_text(sig), sig,
@@ -1722,6 +1770,9 @@ def read_mode(bridge, profile) -> ModeState:
     per screen row with the columns aligned. These are the battle action menu and the move
     menu (two rows of two), the party menu (the first Pokémon on the left, the others and
     CANCEL in a column on the right) and the naming screen's keyboard with its buttons.
+    The party menu adds a line on how UP and DOWN move through it (``PARTY_MENU_KEYS``); after
+    SWITCH in the field it is detail ``party_reorder``, with the game's "Move to where?" and the
+    Pokémon being moved (``debug['moving']``) above the list.
     """
     a = _addresses(profile)
     ms = _read_mode(bridge, profile, a)
