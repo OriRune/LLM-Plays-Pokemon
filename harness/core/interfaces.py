@@ -99,6 +99,11 @@ class Bridge(Protocol):
     def read_range(self, address: int, length: int) -> bytes:
         """``length`` bytes starting at ``address``, in one consistent snapshot."""
 
+    def write_range(self, address: int, data: bytes) -> None:
+        """Write ``data`` into work RAM at ``address`` with no side effect beyond the bytes,
+        between frames (no frame passes). Only for operator commands; never on the model's
+        behalf. Raises ValueError for any address outside writable RAM (ROM, I/O, ...)."""
+
     def frame(self) -> Image.Image:
         """The last completed video frame as a new 240x160 RGB image."""
 

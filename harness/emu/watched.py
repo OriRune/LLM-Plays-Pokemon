@@ -192,6 +192,9 @@ class WatchedBridge:
     def read_range(self, address: int, length: int) -> bytes:
         return self.inner.read_range(address, length)
 
+    def write_range(self, address: int, data: bytes) -> None:
+        self.inner.write_range(address, data)
+
     def frame_count(self) -> int:
         return self.inner.frame_count()
 
