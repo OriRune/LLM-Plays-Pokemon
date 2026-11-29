@@ -290,4 +290,6 @@ SYMBOLS = {
     "gMonIconTable":                                              (0x083D37A0, 0x6E0),  # g
     "gMonIconPaletteIndices":                                     (0x083D3E80, 0x1B8),  # g
     "gMonIconPalettes":                                           (0x083D3740, 0x60),  # g
+    "gSpecialVar_LastTalked":                                     (0x020370D2, 0x2),  # g
+    "gSelectedObjectEvent":                                       (0x03005074, 0x1),  # g
 }

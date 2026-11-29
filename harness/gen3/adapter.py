@@ -14,7 +14,8 @@ loads a checkpoint behaves exactly as one that never stopped.
 
 Exploration memory (``explore.py``). Every settled reading of the game (the facts after
 each press, each auto-advance press, and at ``observe`` and ``fingerprint``) is handed to
-the trial's ``Explorer`` and turned into novelty tokens; ``observe`` returns the memory of
+the trial's ``Explorer`` (with ``read_people``: who is on screen and whom a script is running
+for, for the memory of people met) and turned into novelty tokens; ``observe`` returns the memory of
 the current map as ``explored_text`` (None in a battle) and every novelty token met since the
 previous ``observe`` as ``novelty``. The memory is cleared by ``start``. It is memory of what
 the model has seen, like its notes, so a checkpoint load does not take it back: the memory
@@ -41,11 +42,12 @@ from typing import Any, Sequence
 
 from harness.core.interfaces import ActResult, Button, Observation, Press, Scenario, TeamMember
 from harness.gen3.actions import Executor, Settle, frame_fingerprint
-from harness.gen3.explore import Explorer, map_size, novelty_tokens
+from harness.gen3.explore import Explorer, map_size, novelty_tokens, read_people
 from harness.gen3.facts import Facts, read_facts
 from harness.gen3.icons import IconCache
 from harness.gen3.milestones import MilestoneTracker
 from harness.gen3.profiles import profile_for
+from harness.gen3.reader import Reader
 from harness.gen3.scenarios import scenario_table
 from harness.gen3.team import TeamTracker
 from harness.gen3.tilemap import TileMap, read_tilemap, render
@@ -59,7 +61,8 @@ Buttons in this game:
 - B: cancel, go back or close a menu. It also shows the next text.
 - UP, DOWN, LEFT, RIGHT: walk one tile per press in that direction. In a menu they move the cursor.
 - START: open the menu.
-- SELECT: rarely needed."""
+- SELECT: rarely needed.
+People often say what to do next, give or sell things, or stand in the way until something is done. Talking to someone you have not talked to yet is rarely wasted."""
 
 
 _DIRECTION = {Button.UP: "up", Button.DOWN: "down", Button.LEFT: "left", Button.RIGHT: "right"}
@@ -95,6 +98,7 @@ class Gen3Adapter:
         self.executor = _ReadingExecutor(bridge, self.profile, self._on_reading)
         self.tracker = MilestoneTracker()
         self.explorer = Explorer()
+        self._flags = Reader(bridge, self.profile)
         self._novelty: set[str] = set()
         self._reading: tuple[Facts, TileMap | None] | None = None
         self._team = TeamTracker()
@@ -108,8 +112,10 @@ class Gen3Adapter:
         tm = read_tilemap(self.bridge, self.profile, facts.mode_state)
         size = map_size(self.bridge, self.profile) if tm is not None else None
         s = facts.snapshot
-        self.explorer.update(f"{s.map_group}.{s.map_num}", facts.location, s.x, s.y, tm, size,
-                             _DIRECTION.get(button) if button is not None else None)
+        key = f"{s.map_group}.{s.map_num}"
+        people = read_people(self.bridge, self.profile, self._flags, key)
+        self._novelty |= self.explorer.update(key, facts.location, s.x, s.y, tm, size,
+                                              _DIRECTION.get(button) if button is not None else None, people)
         self._novelty |= novelty_tokens(facts, tm, size)
         self._reading = (facts, tm)
 

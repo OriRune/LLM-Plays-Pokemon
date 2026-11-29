@@ -6,10 +6,12 @@ the facts after each press, after each auto-advance press and at each observatio
 the player has stood on, and the exits seen (doors, stairs and entrances, exit mats and side
 stairs, and map edges that lead on). An exit learns where it leads only when the player goes
 through it, and the exit the player arrives on learns where it came from.
+It also remembers the people seen on each map and whether the player has talked to them.
 ``text(key, x, y)`` turns the memory of the current map into a compact block for the prompt
-(about 80 to 165 estimated tokens in Pallet Town, Oak's lab, Route 1 and Viridian City; bounded
-for any map by ``MAX_CELLS``, ``MAX_EXITS`` and ``MAX_OTHER_MAPS``). Nothing here reads RAM
-except ``map_size``, and nothing steps the emulator.
+(about 80 to 165 estimated tokens in Pallet Town, Oak's lab, Route 1 and Viridian City without
+the people line, which adds about 25 to 60 there and under 100 anywhere; bounded for any map
+by ``MAX_CELLS``, ``MAX_EXITS``, ``MAX_PEOPLE`` and ``MAX_OTHER_MAPS``). Nothing here reads
+RAM except ``map_size`` and ``read_people``, and nothing steps the emulator.
 
 Which exit was used is worked out from the last reading on the old map and the direction pressed
 since: standing on an exit mat or side stairs (or a map edge) and pressing its direction, or
@@ -37,7 +39,21 @@ What is shown (fairness: only what has been on screen):
   what the player could have seen.
 - "Other places you have been", most recent first, each with its exits seen but neither used
   nor arrived through, or "(none)" (``MAX_OTHER_MAPS`` places, ``MAX_OTHER_EXITS`` exits each).
-  So the model can recall that the lab had only the one door.
+  So the model can recall that the lab had only the one door. Each place also gets a count of
+  the people seen there but not talked to ("2 people not talked to"), if any.
+- "People seen here" (WP7.5): every person, Pokémon or object with a script that has been on
+  screen on this map (the ones the text map lists under "On screen:" and that the map's object
+  templates give a script), by its ``localId``, so someone who walks around stays one person.
+  Each with where it was last seen and whether the player has talked to it ("talked to" /
+  "not talked to yet"; "checked" / "not checked yet" for objects), nearest first, at most
+  ``MAX_PEOPLE``. People the game has removed (their object flag is set: a Poké Ball taken, a
+  rival who left) are left out. "Talked to" means a script for that object started: the player
+  pressed A at it (also across a counter), or a trainer saw the player and came over. The signal
+  is ``gSelectedObjectEvent`` and ``gSpecialVar_LastTalked`` (see ``read_people``); bumping into
+  someone, pressing A at a wall or a sign, and people a map script walks up to the player (Oak in
+  the grass, the old man in Viridian City) do not count. A conversation already running in a
+  loaded state does not count either. The first talk with each gives the novelty token
+  ``talked:G.N:local id``.
 
 Place names are the map names the facts block uses (``Location:``), without the town's name for
 places in the same town as the player (``Player's House 1F`` anywhere in Pallet Town). With
@@ -57,6 +73,7 @@ Example (Pallet Town after visiting both houses, the lab and Route 1)::
     - door (6,7): leads to Player's House 1F
     - door (15,7): leads to Rival's House
     - door (16,13): you came in here from Professor Oak's Lab
+    People seen here (where last seen), nearest first: fat man (12,18) talked to; woman (5,15) not talked to yet.
     Not seen yet: how far this place goes to the south and east.
     Other places you have been, latest first, with the exits seen there but not used yet: Route 1 (none); ...
 
@@ -76,6 +93,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from harness.gen3.tilemap import (
+    ANOTHER_LEVEL,
     DIRECTIONS,
     DOOR,
     GRASS,
@@ -84,6 +102,7 @@ from harness.gen3.tilemap import (
     PRESS_WARP,
     STEP_WARP,
     TileMap,
+    object_word,
 )
 
 BLOCK = 5
@@ -96,19 +115,45 @@ MAX_EXITS = 10
 """Exits listed for the current map at most (nearest first past this many)."""
 MAX_OTHER_MAPS = 5
 MAX_OTHER_EXITS = 3
+MAX_PEOPLE = 6
+"""People listed for the current map at most (nearest first)."""
 
 MEMORY_VERSION = 1
+"""Unchanged by the people memory (WP7.5): a map saved without ``people`` simply has none."""
 
-# struct MapHeader (include/global.fieldmap.h): const struct MapLayout *mapLayout at 0x00
+# struct MapHeader (include/global.fieldmap.h): const struct MapLayout *mapLayout at 0x00,
+# const struct MapEvents *events at 0x04
 HEADER_LAYOUT = 0x00
+HEADER_EVENTS = 0x04
 # struct MapLayout (include/global.fieldmap.h): s32 width at 0x00, s32 height at 0x04
 LAYOUT_SIZE = 0x00
+# struct MapEvents: u8 objectEventCount at 0x00; const struct ObjectEventTemplate *objectEvents at 0x04
+EVENTS_OBJECT_COUNT = 0x00
+EVENTS_OBJECTS = 0x04
+# struct ObjectEventTemplate (0x18 bytes): u8 localId 0x00, u16 trainerType 0x0C (objUnion.normal),
+# const u8 *script 0x10, u16 flagId 0x14
+TEMPLATE_SIZE = 0x18
+TEMPLATE_LOCAL_ID = 0x00
+TEMPLATE_TRAINER_TYPE = 0x0C
+TEMPLATE_SCRIPT = 0x10
+TEMPLATE_FLAG = 0x14
+# struct ObjectEvent (include/global.fieldmap.h), OBJECT_EVENTS_COUNT 16
+OBJECT_EVENT_SIZE = 0x24
+OBJECT_EVENTS_COUNT = 16
+OBJ_ACTIVE = 0x00                # bit 0
+OBJ_GRAPHICS_ID = 0x05
+OBJ_LOCAL_ID = 0x08
+OBJ_MAP_NUM = 0x09
+OBJ_MAP_GROUP = 0x0A
+OBJ_CURRENT = 0x10               # struct Coords16 currentCoords (map coordinates + MAP_OFFSET 7)
+MAP_OFFSET = 7
 
 SIDES = ("up", "down", "left", "right")
 SIDE_WORDS = {"up": "north", "down": "south", "left": "west", "right": "east"}
 OPPOSITE = {"up": "down", "down": "up", "left": "right", "right": "left"}
 
 _WALKABLE = frozenset({OPEN, GRASS})
+_UNKNOWN = object()
 
 # Exit kinds
 K_DOOR, K_ENTRANCE, K_MAT, K_STAIRS, K_EDGE = "door", "entrance", "mat", "stairs", "edge"
@@ -133,6 +178,35 @@ class Exit:
 
 
 @dataclass
+class Person:
+    """A person, Pokémon or object with a script that has been on screen, by its ``localId``."""
+    word: str
+    category: str            # "person", "pokemon" or "thing" (tilemap's categories)
+    x: int
+    y: int
+    """Where it was last seen (people wander)."""
+    talked: bool = False
+    """The player talked to it (or checked it), or it stopped the player and spoke (a trainer)."""
+    gone: bool = False
+    """Its map object's flag is set: the game has removed it (taken, left). Not shown."""
+
+    def to_json(self) -> list[Any]:
+        return [self.word, self.category, self.x, self.y, self.talked, self.gone]
+
+    @classmethod
+    def from_json(cls, data: list[Any]) -> "Person":
+        word, category, x, y, talked, gone = data
+        return cls(str(word), str(category), int(x), int(y), bool(talked), bool(gone))
+
+    def label(self) -> str:
+        if self.category == "thing":
+            state = "checked" if self.talked else "not checked yet"
+        else:
+            state = "talked to" if self.talked else "not talked to yet"
+        return f"{self.word} ({self.x},{self.y}) {state}"
+
+
+@dataclass
 class MapMemory:
     key: str
     name: str
@@ -145,6 +219,8 @@ class MapMemory:
     exits: dict[tuple[int, int], Exit] = field(default_factory=dict)
     visit: int = 0
     """Order of the last arrival (higher is more recent)."""
+    people: dict[int, Person] = field(default_factory=dict)
+    """By ``localId``."""
 
     def inside(self, x: int, y: int) -> bool:
         return 0 <= x < self.width and 0 <= y < self.height
@@ -158,6 +234,7 @@ class MapMemory:
             "edges": sorted(self.edges),
             "exits": [[x, y, *e.to_json()] for (x, y), e in sorted(self.exits.items())],
             "visit": self.visit,
+            "people": [[lid, *p.to_json()] for lid, p in sorted(self.people.items())],
         }
 
     @classmethod
@@ -170,7 +247,24 @@ class MapMemory:
         for x, y, *rest in data["exits"]:
             m.exits[(int(x), int(y))] = Exit.from_json(rest)
         m.visit = int(data["visit"])
+        for lid, *rest in data.get("people", ()):     # absent in memories from before WP7.5
+            m.people[int(lid)] = Person.from_json(rest)
         return m
+
+
+@dataclass(frozen=True)
+class PeopleReading:
+    """What RAM says about the people of the current map at one reading (``read_people``)."""
+    key: str
+    """The map (``G.N``) the reading is about."""
+    scripted: frozenset[int]
+    """Local ids of the map's objects that have a script (others cannot be talked to)."""
+    removed: frozenset[int]
+    """Local ids whose object flag is set: the game has removed them."""
+    talking: int | None
+    """Local id of the object an interaction script is running for right now, else None."""
+    talking_at: tuple[int, int, str, str] | None = None
+    """(x, y, word, category) of that object."""
 
 
 def _pack(tiles: set[tuple[int, int]], w: int, h: int) -> str:
@@ -197,6 +291,58 @@ def map_size(bridge, profile) -> tuple[int, int]:
     return w, h
 
 
+_TEMPLATE_CACHE: dict[int, tuple[tuple[int, bool, int], ...]] = {}
+
+
+def _templates(bridge, events: int) -> tuple[tuple[int, bool, int], ...]:
+    """(localId, has a script, flagId) of each object template of a map (ROM data, cached by
+    the address of the map's events)."""
+    cached = _TEMPLATE_CACHE.get(events)
+    if cached is None:
+        count = bridge.read8(events + EVENTS_OBJECT_COUNT)
+        data = bridge.read_range(bridge.read32(events + EVENTS_OBJECTS), count * TEMPLATE_SIZE) if count else b""
+        cached = tuple(
+            (data[i * TEMPLATE_SIZE + TEMPLATE_LOCAL_ID],
+             struct.unpack_from("<I", data, i * TEMPLATE_SIZE + TEMPLATE_SCRIPT)[0] != 0,
+             struct.unpack_from("<H", data, i * TEMPLATE_SIZE + TEMPLATE_FLAG)[0])
+            for i in range(count))
+        _TEMPLATE_CACHE[events] = cached
+    return cached
+
+
+def read_people(bridge, profile, reader, key: str) -> PeopleReading:
+    """The people part of one reading of map ``key`` (``G.N``, the player's map). ``reader``
+    is a ``harness.gen3.reader.Reader`` (for flags). Reads RAM only.
+
+    The interaction signal (pret src/field_control_avatar.c, src/battle_setup.c): every frame
+    the player has control, ``ProcessPlayerFieldInput`` sets ``gSelectedObjectEvent`` to 0
+    (``ResetFacingNpcOrSignpostVars``). A press of A at an object
+    (``GetInteractedObjectEventScript``, also across a counter) and a trainer who has seen the
+    player (``ConfigureAndSetUpOneTrainerBattle``) set it to that object's index and
+    ``gSpecialVar_LastTalked`` to its ``localId``, then a script runs with the field locked.
+    So while that object's index is selected and its local id is the last talked, a script
+    for it is running. Signs and other background events never set them."""
+    sym = profile.symbol
+    events = bridge.read32(sym("gMapHeader") + HEADER_EVENTS)
+    scripted, removed = set(), set()
+    for lid, has_script, flag in _templates(bridge, events):
+        if has_script:
+            scripted.add(lid)
+        if flag and reader.flag(flag):
+            removed.add(lid)
+    selected = bridge.read8(sym("gSelectedObjectEvent"))
+    talking = talking_at = None
+    if 0 < selected < OBJECT_EVENTS_COUNT:
+        last = bridge.read16(sym("gSpecialVar_LastTalked"))
+        obj = bridge.read_range(sym("gObjectEvents") + selected * OBJECT_EVENT_SIZE, OBJECT_EVENT_SIZE)
+        group, num = (int(v) for v in key.split("."))
+        if obj[OBJ_ACTIVE] & 1 and obj[OBJ_LOCAL_ID] == last and (obj[OBJ_MAP_GROUP], obj[OBJ_MAP_NUM]) == (group, num):
+            talking = last
+            x, y = (v - MAP_OFFSET for v in struct.unpack_from("<hh", obj, OBJ_CURRENT))
+            talking_at = (x, y, *object_word(bridge, profile, obj[OBJ_GRAPHICS_ID]))
+    return PeopleReading(key, frozenset(scripted), frozenset(removed), talking, talking_at)
+
+
 class Explorer:
     """The exploration memory of one trial. See the module docstring."""
 
@@ -207,6 +353,8 @@ class Explorer:
         """Map key and position at the last reading, for telling which exit was used."""
         self._arrival: tuple[str, int, int, str, str | None] | None = None
         """(map, x, y, came from, travel direction) waiting for the map's first tile read."""
+        self._talking: Any = _UNKNOWN
+        """``PeopleReading.talking`` at the last reading (unknown after a jump)."""
 
     # --- updating ------------------------------------------------------------------
 
@@ -214,15 +362,20 @@ class Explorer:
         self.__init__()
 
     def forget_position(self) -> None:
-        """The game jumped (a state was loaded): the next map change is not an exit used."""
+        """The game jumped (a state was loaded): the next map change is not an exit used, and
+        a conversation running in the loaded state is not one the player started."""
         self._last = None
         self._arrival = None
+        self._talking = _UNKNOWN
 
     def update(self, key: str, name: str, x: int, y: int, tm: TileMap | None,
-               size: tuple[int, int] | None, button: str | None) -> None:
+               size: tuple[int, int] | None, button: str | None,
+               people: PeopleReading | None = None) -> set[str]:
         """One settled reading: the map ``key`` (``G.N``) and its ``name``, the player's tile,
-        the tile map if the field is on screen (with the map's ``size``), and the direction
-        pressed since the previous reading (``up``... or None)."""
+        the tile map if the field is on screen (with the map's ``size``), the direction
+        pressed since the previous reading (``up``... or None) and what RAM says about the
+        map's people (``read_people``). Returns the novelty tokens of people met for the
+        first time (``talked:G.N:local id``)."""
         last, self._last = self._last, (key, x, y)
         moved = last is not None and last[0] != key
         if moved:
@@ -232,10 +385,13 @@ class Explorer:
                 self._depart(source, last[1], last[2], direction, name)
             self._arrival = (key, x, y, source.name if source is not None else "", direction)
         tiles = tm if tm is not None and tm.map_id == _map_id(key) and size is not None else None
+        talking_before = self._talking
+        if people is not None:
+            self._talking = people.talking if people.key == key else None
         m = self.maps.get(key)
         if m is None:
             if tiles is None:
-                return            # nothing of this map on screen yet
+                return set()      # nothing of this map on screen yet
             m = self.maps[key] = MapMemory(key, name, size[0], size[1])
         if moved or m.visit == 0:
             self.visits += 1
@@ -247,6 +403,39 @@ class Explorer:
             m.seen.add((x, y))
         if self._arrival is not None and self._arrival[0] == key and tiles is not None:
             self._arrive(m)
+        if people is None or people.key != key:
+            return set()
+        return self._meet(m, tiles, people, talking_before)
+
+    def _meet(self, m: MapMemory, tm: TileMap | None, people: PeopleReading, talking_before) -> set[str]:
+        """Remember who is on screen; mark the one a conversation has just started with."""
+        if tm is not None:
+            for t in tm.things:
+                if t.local_id < 0 or t.local_id not in people.scripted:
+                    continue
+                word = t.word.removesuffix(ANOTHER_LEVEL)
+                p = m.people.get(t.local_id)
+                if p is None:
+                    m.people[t.local_id] = Person(word, t.category, t.x, t.y)
+                else:
+                    p.word, p.category, p.x, p.y = word, t.category, t.x, t.y
+        for lid, p in m.people.items():
+            p.gone = lid in people.removed
+        lid = people.talking
+        # Only the start of a conversation counts (the reading before showed none, or another
+        # one), and never one already running when a state was loaded.
+        if lid is None or talking_before is _UNKNOWN or talking_before == lid:
+            return set()
+        p = m.people.get(lid)
+        if p is None:
+            if people.talking_at is None:
+                return set()
+            px, py, word, category = people.talking_at
+            p = m.people[lid] = Person(word, category, px, py)
+        if p.talked:
+            return set()
+        p.talked = True
+        return {f"talked:{m.key}:{lid}"}
 
     def _see(self, m: MapMemory, tm: TileMap) -> None:
         left, top = tm.left, tm.top
@@ -347,6 +536,7 @@ class Explorer:
         lines = [f"{m.name}, one mark per {size}x{size} tiles (@ you are here, o walked, . seen, ? not seen yet):"]
         lines += grid
         lines += _exit_lines(m, x, y, short)
+        lines += _people_lines(m, x, y)
         unseen = [SIDE_WORDS[s] for s in ("up", "down", "left", "right") if s not in m.edges]
         if unseen:
             lines.append(f"Not seen yet: how far this place goes to the {_and(unseen)}.")
@@ -358,9 +548,13 @@ class Explorer:
                 if unused:
                     shown = ", ".join(g.label() for g in unused[:MAX_OTHER_EXITS])
                     more = f" and {len(unused) - MAX_OTHER_EXITS} more" if len(unused) > MAX_OTHER_EXITS else ""
-                    parts.append(f"{short(o.name)} ({shown}{more})")
+                    shown += more
                 else:
-                    parts.append(f"{short(o.name)} (none)")
+                    shown = "none"
+                waiting = sum(1 for p in o.people.values() if not p.gone and not p.talked and p.category != "thing")
+                if waiting:
+                    shown += f"; {waiting} {'person' if waiting == 1 else 'people'} not talked to"
+                parts.append(f"{short(o.name)} ({shown})")
             more = len(others) - MAX_OTHER_MAPS
             tail = f"; and {more} more" if more > 0 else ""
             lines.append("Other places you have been, latest first, with the exits seen there but not used yet: "
@@ -399,6 +593,12 @@ class Explorer:
                     mine.used = mine.used or e.used
                     mine.leads_to = mine.leads_to or e.leads_to
                     mine.came_from = mine.came_from or e.came_from
+            for lid, p in saved.people.items():
+                mine = m.people.get(lid)
+                if mine is None:
+                    m.people[lid] = p
+                else:
+                    mine.talked = mine.talked or p.talked
             m.visit = max(m.visit, saved.visit)
         self.visits = max(self.visits, int(data["visits"]))
 
@@ -534,6 +734,19 @@ def _exit_lines(m: MapMemory, px: int, py: int, short) -> list[str]:
     if len(groups) > len(shown):
         lines.append(f"- and {len(groups) - len(shown)} more further away")
     return lines
+
+
+def _people_lines(m: MapMemory, px: int, py: int) -> list[str]:
+    people = sorted((p for p in m.people.values() if not p.gone),
+                    key=lambda p: (abs(p.x - px) + abs(p.y - py), p.y, p.x))
+    if not people:
+        return []
+    shown = people[:MAX_PEOPLE]
+    head = "People seen here" if all(p.category != "thing" for p in shown) else "People and things seen here"
+    text = f"{head} (where last seen), nearest first: " + "; ".join(p.label() for p in shown)
+    if len(people) > len(shown):
+        text += f"; and {len(people) - len(shown)} more further away"
+    return [text + "."]
 
 
 # --- novelty ------------------------------------------------------------------------
