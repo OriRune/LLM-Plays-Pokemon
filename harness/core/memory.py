@@ -30,7 +30,9 @@ function that ranks entries against the text the model is shown; swap it to
 change how entries are chosen. ``TranscriptTurn`` keeps what happened in a
 turn for the reflection call.
 
-Each entry may carry a basis (``BASES``: saw, told, guess), as the write said. A write
+Each entry carries the location label of the turn that wrote it (``Entry.place``, an opaque string the
+core never interprets; ``knowledge.json`` has it only when known) and may carry a basis (``BASES``: saw,
+told, guess), as the write said. A write
 (entry or place note) whose text mostly restates what the model is shown every turn is
 refused: ``restate_share`` is the pure rule (the share of the text's words and numbers that
 also occur in the shown text), ``prompt.knowledge_restate_share`` the threshold. Place notes
@@ -137,6 +139,12 @@ class HistoryEntry:
     """``Observation.episode`` of the observation this turn was decided on."""
     by_operator: bool = False
     """A human pressed these buttons (a manual turn of the operator console), not the model."""
+    comment_repeat: int | None = None
+    """The turn whose comment this turn's comment repeats word for word (``same_words``); the prompt
+    then says so in place of the comment. None for a comment that is new, or none."""
+    skipped: str | None = None
+    """Set when nothing was pressed because no reply could be used: the reason (a reply reason code,
+    ``model_error:<kind>`` or ``no reply``). The prompt words it with ``reply.skipped_turn_text``."""
 
     @classmethod
     def from_act(
@@ -146,6 +154,7 @@ class HistoryEntry:
         result: ActResult,
         comment: str | None = None,
         episode: str | None = None,
+        comment_repeat: int | None = None,
     ) -> "HistoryEntry":
         return cls(
             turn=turn,
@@ -156,7 +165,13 @@ class HistoryEntry:
             comment=comment or None,
             seen_text=tuple(t for t in result.seen_text if t),
             episode=episode,
+            comment_repeat=comment_repeat if comment else None,
         )
+
+    @classmethod
+    def skipped_turn(cls, turn: int, reason: str, episode: str | None = None) -> "HistoryEntry":
+        """A turn in which nothing was pressed because no reply could be used."""
+        return cls(turn=turn, requested=(), executed=(), stop_event=None, feedback="", episode=episode, skipped=reason)
 
 
 class History:
@@ -501,6 +516,10 @@ class Entry:
     """Turn the entry was last changed."""
     basis: str | None = None
     """One of ``BASES``, as the last write said, or None."""
+    place: str | None = None
+    """The location label (``Observation.location``) of the turn that last wrote the text, or None
+    (unknown, or an entry from before places were kept). The core never reads it as a place: it is only
+    a label to show beside the entry, because coordinates start again in every place."""
 
     def render(self) -> str:
         return f"- {self.name}: {self.text}"
@@ -509,6 +528,8 @@ class Entry:
         data: dict[str, object] = {"name": self.name, "text": self.text, "written": self.written, "changed": self.changed}
         if self.basis is not None:
             data["basis"] = self.basis  # absent without one, so files from before the basis read the same
+        if self.place is not None:
+            data["place"] = self.place  # likewise absent without one
         return data
 
 
@@ -595,8 +616,8 @@ class Change:
     nothing to tell it.
 
     ``basis`` is the entry's basis as written (``BASES``), ``share`` the restated share of a write
-    checked against what was shown, and ``place`` the place of a place-note change; each is left out
-    of ``to_json`` while None. A ``place_dropped`` change has ``reason`` ``cap`` (the oldest note made
+    checked against what was shown, and ``place`` the place of a place-note change, or the location
+    label an entry was written in (``added``, ``replaced``); each is left out of ``to_json`` while None. A ``place_dropped`` change has ``reason`` ``cap`` (the oldest note made
     room for a new one) or ``asked`` (a reflection's ``drop_place_notes``).
     """
 
@@ -677,6 +698,19 @@ class Change:
         return data
 
 
+def _restate_notice(name: str, existing: Entry | None) -> str:
+    """What the model is told when a write was refused for restating what it is shown. When an entry
+    of that name exists, the notice says its old text is still in the memory (nothing is deleted
+    automatically) and how to remove it: a write with an empty text."""
+    notice = f'"{name}" was not kept: it repeats what you are shown every turn.'
+    if existing is not None:
+        notice += (
+            f' The old entry "{existing.name}" is still in your memory, unchanged: "{_short(existing.text, 100)}". '
+            f'If it is out of date, remove it by writing "{existing.name}" with an empty text.'
+        )
+    return notice
+
+
 class KnowledgeBase:
     """Goals and named entries written by the model, saved to ``knowledge.json``.
 
@@ -698,7 +732,8 @@ class KnowledgeBase:
     (at most ``MAX_PINNED``) is the list only the operator sets: no reply of the model changes it,
     and a goal of the model's that has the same words is left out of its own list.
 
-    An entry may carry ``"basis"`` (see ``BASES``). Place notes (switch ``place_notes``) are kept
+    An entry may carry ``"basis"`` (see ``BASES``) and ``"place"``, the location label of the turn that
+    wrote it (absent in files from before; they load without one). Place notes (switch ``place_notes``) are kept
     under ``"places": {"<place>": [{"text", "turn"}, ...]}``, oldest first, only while there are any.
 
     A write whose text mostly restates what the model is shown every turn (``shown``, the loop
@@ -885,11 +920,16 @@ class KnowledgeBase:
         share = restate_share(text, shown)
         return round(share, 2) if share >= self.restate_share else None
 
-    def write(self, name: str, text: str | None, turn: int, basis: str | None = None, shown: str = "") -> Change | None:
+    def write(
+        self, name: str, text: str | None, turn: int, basis: str | None = None, shown: str = "",
+        place: str | None = None,
+    ) -> Change | None:
         """Add, replace or delete one entry (``text`` empty or None deletes). ``basis`` is one of
-        ``BASES`` or None; ``shown`` is what the model is shown every turn (see ``restate_share``).
+        ``BASES`` or None; ``shown`` is what the model is shown every turn (see ``restate_share``);
+        ``place`` is the location label of this turn, stored on the entry the write adds or rewrites.
         Returns None when the write changes nothing."""
         clean_name = clean_line(name or "")
+        place = _clean_location(place)
         key = clean_name.casefold()
         flat = clean_line(text or "")
         basis = parse_basis(basis)
@@ -907,22 +947,22 @@ class KnowledgeBase:
         share = self._restates(flat, shown)
         if share is not None:
             return Change("refused", turn, name=clean_name, old=existing.text if existing else None, new=flat,
-                          reason="restates", basis=basis, share=share,
-                          notice=f'"{clean_name}" was not kept: it repeats what you are shown every turn.')
+                          reason="restates", basis=basis, share=share, notice=_restate_notice(clean_name, existing))
         notice = f'"{clean_name}" was too long and was cut short. Keep an entry to a sentence or two.' if cut else None
         if existing is not None:
             if existing.text == flat and existing.name == clean_name and existing.basis == basis:
                 return None
-            self._entries[key] = Entry(clean_name, flat, existing.written, turn, basis)
-            return Change("replaced", turn, name=clean_name, old=existing.text, new=flat, cut=cut, notice=notice, basis=basis)
+            self._entries[key] = Entry(clean_name, flat, existing.written, turn, basis, place)
+            return Change("replaced", turn, name=clean_name, old=existing.text, new=flat, cut=cut, notice=notice, basis=basis,
+                          place=place)
         if len(self._entries) >= self.max_entries:
             return Change(
                 "refused", turn, name=clean_name, new=flat, reason="full", basis=basis,
                 notice=(f'Not saved: "{clean_name}". Your memory is full ({self.max_entries} entries). '
                         "Delete an entry you no longer need by writing its name with an empty text."),
             )
-        self._entries[key] = Entry(clean_name, flat, turn, turn, basis)
-        return Change("added", turn, name=clean_name, new=flat, cut=cut, notice=notice, basis=basis)
+        self._entries[key] = Entry(clean_name, flat, turn, turn, basis, place)
+        return Change("added", turn, name=clean_name, new=flat, cut=cut, notice=notice, basis=basis, place=place)
 
     def add_place_note(self, place: str | None, text: str | None, turn: int, shown: str = "") -> list[Change]:
         """Add one note to ``place``'s list (never replacing the list). A note that rewords one already
@@ -994,11 +1034,12 @@ class KnowledgeBase:
         side_goals: "list[str] | tuple[str, ...] | None" = None,
         set_aside: "list[str] | tuple[str, ...] | None" = None, park_old: bool = True,
         pinned: "list[str] | tuple[str, ...] | None" = None,
-        shown: str = "",
+        shown: str = "", place: str | None = None,
     ) -> list[Change]:
         """Apply a reply's ``goals``, ``side_goals`` and ``set_aside`` (None: unchanged) and ``writes``
         (items with ``name``, ``text`` and optionally ``basis``, in order). Saves once if anything changed.
         ``shown`` is what the model is shown every turn; a write that mostly restates it is refused.
+        ``place`` is the location label of this turn; each entry written is stamped with it.
 
         ``set_aside`` (a reflection's) replaces the list of goals set aside first; then, when the goals
         change, a new goal that is on that list takes its entry off it and, with ``park_old`` (the
@@ -1040,7 +1081,7 @@ class KnowledgeBase:
             if change is not None:
                 changes.append(change)
         for item in writes:
-            change = self.write(item.name, item.text, turn, getattr(item, "basis", None), shown)
+            change = self.write(item.name, item.text, turn, getattr(item, "basis", None), shown, place)
             if change is not None:
                 changes.append(change)
         if any(c.applied for c in changes):
@@ -1107,7 +1148,11 @@ class KnowledgeBase:
                 continue
             name, text = clean_line(name), clean_line(text)
             if name and text:
-                kb._entries[name.casefold()] = Entry(name, text, written, changed, parse_basis(item.get("basis")))
+                where = item.get("place")             # absent in files from before entries carried a place
+                kb._entries[name.casefold()] = Entry(
+                    name, text, written, changed, parse_basis(item.get("basis")),
+                    _clean_location(where) if isinstance(where, str) else None,
+                )
         places = data.get("places", {})             # absent in files from before the place notes
         for place, notes in places.items() if isinstance(places, dict) else ():
             where = clean_line(place) if isinstance(place, str) else ""
@@ -1183,4 +1228,6 @@ class TranscriptTurn:
     """The dialog on screen when the turn began (what its prompt showed)."""
     skipped: bool = False
     """The model's reply could not be used, so nothing was pressed."""
+    skip_reason: str | None = None
+    """Why (``HistoryEntry.skipped``'s reasons); None for a turn that was not skipped."""
 

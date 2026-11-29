@@ -43,7 +43,25 @@ turn. With ``place_notes`` a reply's ``place_note`` (and a reflection's ``drop_p
 goes to the notes on ``Observation.location``; those changes are logged the same way and,
 with the place, under the same key. The knowledge base is
 not touched by an operator's checkpoint load: what was learned stays learned.
-A copy is saved beside each checkpoint for the record only.
+A copy is saved beside each checkpoint for the record only. Each entry written or rewritten is
+stamped with ``Observation.location`` of the turn (an opaque label to the loop), which the prompt shows
+beside the entry under ``ram_facts``. A refused rewrite of an entry that exists tells the model that
+the old text is still in its memory and that writing the name with an empty text removes it.
+
+A turn skipped because no reply could be used is worded for its cause (``reply.skipped_turn_text``: a
+server that did not answer, a reply that was not JSON alone, any other reason code) in the feedback,
+and the turn goes into the history and the reflection's account with the same words. A reply of more
+than ``MAX_PRESSES_PER_TURN`` presses is not invalid: ``parse_reply`` keeps the leading whole actions that
+fit, the turn plays those (``record.actions``), ``record.presses_requested`` keeps what was asked,
+``extra["presses_cut"]`` is ``{"asked", "used"}`` and the next feedback line says so; replay compares
+``used``.
+
+Operator hints are shown in ``prompt.hint_turns`` of the model's prompts (``_ActiveHint``): the turn a
+hint is given on as it was, later turns with the label "(hint given on turn N)", newest last; a prompt the
+server never answered does not count a show (``extra["hints_uncounted"]``), and each turn's list is in
+``extra["hints_shown"]``. The hints still being shown are in each checkpoint's ``.loop.json`` (``hints``)
+and a resume with memory carries them (logged as given again, so the trial counts as assisted); an
+operator's checkpoint load drops them.
 
 Commentary (``commentary``). A valid reply's ``comment`` is the model's own remark
 for people watching. It is cut to ``prompt.comment_tokens`` (the model is told on
@@ -52,7 +70,10 @@ the prompt can show it back, sent to the observer with the ``reply`` event, and
 logged in the turn record under ``extra["comment"]`` (``text``, ``cut``, the
 ``original`` when cut, and ``problem`` when a comment that was not text was
 dropped). A comment can never cost a turn its presses: it is only ever cut or
-dropped. The unmodified reply is in ``reply_raw`` as always.
+dropped. The unmodified reply is in ``reply_raw`` as always. A comment with the same words as the
+previous turn's (``memory.same_words``) stays in the log, flagged (``extra["comment"]["repeated"]``,
+``same_as_turn``); the history shows "(the same comment as turn N)" in its place and the observer's
+``reply`` event carries ``comment`` None and ``comment_repeat`` instead.
 
 Reflection (``reflection``). After a turn in which the adapter set
 ``ActResult.reflect``, a milestone was reached, ``prompt.reflection_interval``
@@ -124,7 +145,9 @@ from typing import Any, Callable, Protocol, Sequence
 
 from harness.core.config import Config
 from harness.core.interfaces import MAX_PRESSES_PER_TURN, Action, ActResult, Adapter, Button, Observation, Press, Scenario
-from harness.core.memory import MAX_GOALS, History, HistoryEntry, KnowledgeBase, Notes, TranscriptTurn, aside_text, cut_text
+from harness.core.memory import (
+    MAX_GOALS, History, HistoryEntry, KnowledgeBase, Notes, TranscriptTurn, aside_text, cut_text, same_words,
+)
 from harness.core.operator import read_commands, write_status
 from harness.core.model_client import ModelError, ModelResponse
 from harness.core.prompt import ReflectionReason, build_prompt, build_reflection_prompt, shown_every_turn
@@ -135,10 +158,12 @@ from harness.core.reply import (
     actions_text,
     parse_reflection,
     parse_reply,
+    presses_cut_text,
     reflection_schema,
     reply_schema,
     retry_message,
     retry_reflection_message,
+    skipped_turn_text,
 )
 from harness.core.runlog import Attempt, Intervention, TrialLog, TurnRecord, now_iso
 from harness.core.saves import (
@@ -319,6 +344,22 @@ class TrialResult:
     """Story entries written (``story`` switch in the config's ``[story]`` section). Not part of the turns' numbers."""
     story_failures: int = 0
     """Story calls that failed; the turns they covered went into the next entry."""
+
+
+@dataclass
+class _ActiveHint:
+    """An operator's hint on its way through the ``prompt.hint_turns`` prompts that show it."""
+
+    turn: int
+    """The turn the hint was first shown on (the turn it was given on, as the model is told)."""
+    text: str
+    shown: int = 0
+    """Prompts it was shown in that the model answered (a prompt the server never answered does not count)."""
+    inherited: bool = False
+    """Carried in from a checkpoint a trial was resumed from, and not yet shown in this trial."""
+
+    def to_json(self) -> dict[str, Any]:
+        return {"turn": self.turn, "text": self.text, "shown": self.shown}
 
 
 @dataclass(frozen=True)
@@ -590,6 +631,8 @@ class _Trial:
         # and for the next model prompt
         self._hints: list[str] = []
         self._operator_notes: list[str] = []
+        self._active_hints: list[_ActiveHint] = []  # hints being shown for ``prompt.hint_turns`` turns
+        self._last_comment: tuple[int, str] | None = None  # (turn, text) of the previous turn's comment
 
     def notify(self, name: str, **data: Any) -> None:
         """Tell the observer, if there is one. A watcher can never break a trial."""
@@ -655,6 +698,7 @@ class _Trial:
             self.last_reflection_turn = self.resume.turn
             if self.resume.keep_memory:
                 self._inherit_stuck(self.resume.checkpoint)
+                self._inherit_hints(self.resume.checkpoint)
                 if self.story is not None:
                     cp = self.resume.checkpoint
                     self.story.load_carried(cp.with_name(cp.name + STORY_SUFFIX), up_to_turn=self.resume.turn)
@@ -747,6 +791,15 @@ class _Trial:
         )
         if "help" in status.events:
             hint, intervention = self._ask_for_help(turn, status.turns_since_progress, hint, intervention)
+        # The hints the model is shown this turn: the one just given and any earlier one still in its
+        # ``prompt.hint_turns`` (a hint carried from a checkpoint a trial resumed from is logged as given now).
+        if hint:
+            self._active_hints.append(_ActiveHint(turn, hint))
+        hint, hints_shown, inherited = self._hints_for_prompt(turn)
+        for text in inherited:
+            self.trial.log_intervention(turn, "hint", text)
+            if intervention is None:
+                intervention = Intervention("hint", text)
 
         # What the model has not tried here goes with the area notice only (build_prompt checks the switches).
         area_fired = "area" in status.events
@@ -794,6 +847,8 @@ class _Trial:
             record.extra["untried_text"] = observation.untried_text  # logged whatever the switches say
         if blocked_turns:
             record.extra["walk_reminder"] = {"blocked": blocked_turns[0], "of": blocked_turns[1], "shown": reminder_shown}
+        if hints_shown:
+            record.extra["hints_shown"] = hints_shown  # logged whatever the switches say
         if ops:
             record.extra["operator"] = ops  # what the operator did before this turn, in order
         if operator_note:
@@ -838,6 +893,7 @@ class _Trial:
         )
 
         parsed = self._ask_model(turn, prompt.messages, record)
+        self._count_hint_shows(record, hints_shown)
 
         reflect_label: str | None = None
         if parsed is None:
@@ -846,9 +902,12 @@ class _Trial:
             self.last_skipped = True
             self.last_actions = None
             reason = record.invalid_reason or "no reply"
-            self.feedback = f"Your last reply could not be used ({reason}), so nothing was pressed."
+            # A server that did not answer is not the model's fault, and the line says so; a reply that
+            # was not JSON alone says what to do. The history shows the turn the same way.
+            self.feedback = skipped_turn_text(reason)
             self.seen_text = ()  # nothing was pressed, so nothing new went by
             record.feedback = self.feedback
+            self.history.add(HistoryEntry.skipped_turn(turn, reason, episode=observation.episode))
         else:
             if self.knowledge is not None:
                 self._apply_knowledge(turn, parsed, record, observation)
@@ -860,15 +919,23 @@ class _Trial:
             result = self._act(turn, "model", parsed.presses, self.config.help.auto_advance_text)
             self.frames += result.frames
             shown = self._with_blocked_note(result.feedback, result.blocked_note)
+            if parsed.presses_cut is not None:
+                asked, used = parsed.presses_cut
+                shown = f"{shown} {presses_cut_text(asked, used)}".strip()  # in the history line too
             self.feedback = shown
             self.seen_text = tuple(result.seen_text)
             self.last_skipped = False
             self.last_actions = describe_presses(parsed.presses)
             self.walk_reminder.played(result.stop_event)
+            comment_info = record.extra.get("comment")
+            repeat = comment_info.get("same_as_turn") if isinstance(comment_info, dict) and comment_info.get("repeated") else None
             self.history.add(HistoryEntry.from_act(turn, parsed.presses, replace(result, feedback=shown),
-                                                   comment=parsed.comment, episode=observation.episode))
-            record.actions = tuple(parsed.presses)
-            record.presses_requested = result.requested
+                                                   comment=parsed.comment, episode=observation.episode,
+                                                   comment_repeat=repeat))
+            record.actions = tuple(parsed.presses)  # the actions that were played: a reply over the limit is cut
+            record.presses_requested = result.requested if parsed.presses_cut is None else parsed.presses_cut[0]
+            if parsed.presses_cut is not None:
+                record.extra["presses_cut"] = {"asked": parsed.presses_cut[0], "used": parsed.presses_cut[1]}
             record.executed = tuple(result.executed)
             record.stop_event = result.stop_event
             record.feedback = result.feedback
@@ -1042,7 +1109,8 @@ class _Trial:
                     reasoning=parsed.reasoning,
                     actions=describe_presses(parsed.presses),
                     note=parsed.note,
-                    comment=parsed.comment,
+                    comment=None if self._comment_repeated(record) else parsed.comment,
+                    **({"comment_repeat": record.extra["comment"]["same_as_turn"]} if self._comment_repeated(record) else {}),
                 )
                 break
             except InvalidReply as invalid:
@@ -1092,12 +1160,28 @@ class _Trial:
                 info["original"] = original
                 notices.append("Your comment was too long and was cut short. Keep a comment to one or two sentences.")
                 parsed = replace(parsed, comment=kept)
+        # The same words as the previous turn's comment: kept in the log (flagged), but the history shows a
+        # pointer in its place and the watch window is not sent it as new. Never a reason to lose the presses.
+        shown_text = info.get("text") if info else None
+        if isinstance(shown_text, str) and shown_text:
+            last = self._last_comment
+            if last is not None and last[0] == record.turn - 1 and same_words(shown_text, last[1]):
+                info["repeated"] = True
+                info["same_as_turn"] = last[0]
+            self._last_comment = (record.turn, shown_text)
+        else:
+            self._last_comment = None
         if info:
             record.extra["comment"] = info
         else:
             record.extra.pop("comment", None)
         self.knowledge_notice = _join_notices(self.knowledge_notice, notices)
         return parsed
+
+    @staticmethod
+    def _comment_repeated(record: TurnRecord) -> bool:
+        info = record.extra.get("comment")
+        return isinstance(info, dict) and bool(info.get("repeated"))
 
     # ------------------------------------------------------- knowledge base
 
@@ -1123,7 +1207,8 @@ class _Trial:
         """Apply a valid reply's goals, remember, place note and recall; log and announce them."""
         assert self.knowledge is not None
         shown = shown_every_turn(self.config.help, observation)
-        changes = self.knowledge.apply(parsed.goals, parsed.remember, turn, side_goals=parsed.side_goals, shown=shown)
+        changes = self.knowledge.apply(parsed.goals, parsed.remember, turn, side_goals=parsed.side_goals, shown=shown,
+                                       place=observation.location)
         if self.config.help.place_notes:
             changes += self.knowledge.apply_place(observation.location, parsed.place_note, turn, shown=shown)
         known: list[str] = []
@@ -1171,6 +1256,7 @@ class _Trial:
                 seen_text=tuple(record.extra.get("seen_text", ())),
                 dialog=dialog,
                 skipped=record.skipped,
+                skip_reason=(record.invalid_reason or "no reply") if record.skipped else None,
             )
         )
         del self.transcript[:-_TRANSCRIPT_KEEP]
@@ -1302,7 +1388,7 @@ class _Trial:
             shown = shown_every_turn(self.config.help, observation)  # the facts this reflection was shown
             changes = self.knowledge.apply(
                 parsed.goals, parsed.remember, turn, side_goals=parsed.side_goals, set_aside=parsed.set_aside,
-                shown=shown,
+                shown=shown, place=observation.location,
             )
             if place_notes:
                 changes += self.knowledge.apply_place(
@@ -1421,6 +1507,57 @@ class _Trial:
         except (OSError, ValueError, KeyError, TypeError):
             pass
 
+    def _hints_state(self, turn: int) -> list[dict[str, Any]]:
+        """The hints a checkpoint after ``turn`` keeps: those still being shown, and those given but not
+        yet shown (they will be shown on turn ``turn + 1``)."""
+        kept = [h.to_json() for h in self._active_hints if h.shown < self.config.prompt.hint_turns]
+        return kept + [{"turn": turn + 1, "text": text, "shown": 0} for text in self._hints]
+
+    def _inherit_hints(self, checkpoint: Path) -> None:
+        """A trial resumed with its memory also keeps the hints the checkpoint was still showing, with
+        the count of times each was shown. A save without that record, or one that cannot be read, has none."""
+        try:
+            sidecar = json.loads(checkpoint.with_name(checkpoint.name + LOOP_SUFFIX).read_text(encoding="utf-8"))
+            items = sidecar.get("hints", [])
+        except (OSError, ValueError, AttributeError):
+            return
+        for item in items if isinstance(items, list) else []:
+            if not isinstance(item, dict):
+                continue
+            turn, text, shown = item.get("turn"), item.get("text"), item.get("shown", 0)
+            if (isinstance(turn, int) and not isinstance(turn, bool) and isinstance(text, str) and text.strip()
+                    and isinstance(shown, int) and not isinstance(shown, bool) and 0 <= shown < self.config.prompt.hint_turns):
+                self._active_hints.append(_ActiveHint(turn, text.strip(), shown, inherited=True))
+
+    def _hints_for_prompt(self, turn: int) -> tuple[str | None, list[dict[str, Any]], list[str]]:
+        """The hint text for this turn's prompt, the list for ``extra["hints_shown"]`` and the texts of
+        inherited hints shown for the first time in this trial. A hint is shown in ``prompt.hint_turns``
+        prompts (turns the model answered); one given on an earlier turn carries its turn as a label,
+        newest last, and the hints are joined with spaces."""
+        limit = self.config.prompt.hint_turns
+        active = [h for h in self._active_hints if h.shown < limit]
+        parts = [h.text if h.turn == turn else f"(hint given on turn {h.turn}) {h.text}" for h in active]
+        shown = [{"turn": h.turn, "text": h.text, "nth": h.shown + 1} for h in active]
+        inherited = [h.text for h in active if h.inherited]
+        for h in active:
+            h.inherited = False
+        return (" ".join(parts) or None), shown, inherited
+
+    def _count_hint_shows(self, record: TurnRecord, shown: list[dict[str, Any]]) -> None:
+        """After the model call: the hints shown in that prompt each count one more show, unless the server
+        never answered (then the model has not seen them: ``extra["hints_uncounted"]``), and those shown
+        ``prompt.hint_turns`` times are done."""
+        if not shown:
+            return
+        if (record.invalid_reason or "").startswith("model_error") and not record.reply_raw:
+            record.extra["hints_uncounted"] = True
+            return
+        keys = {(h["turn"], h["text"]) for h in shown}
+        for h in self._active_hints:
+            if (h.turn, h.text) in keys:
+                h.shown += 1
+        self._active_hints = [h for h in self._active_hints if h.shown < self.config.prompt.hint_turns]
+
     def _checkpoint(self, path: Path, turn: int, reason: str | None = None) -> None:
         self._write_checkpoint(path, turn)
         if reason is not None:
@@ -1430,6 +1567,9 @@ class _Trial:
         """The adapter's checkpoint and the loop's sidecars (see the module docstring)."""
         self.adapter.save_checkpoint(path)
         sidecar: dict[str, Any] = {"turn": turn, "frames": self.frames, "stuck": self.detector.state()}
+        hints = self._hints_state(turn)
+        if hints:
+            sidecar["hints"] = hints  # hints still being shown (``prompt.hint_turns``), kept by a resume
         if path.is_file():
             sidecar["state_sha1"] = file_sha1(path)
         game = self._save_info()
@@ -1755,6 +1895,7 @@ class _Trial:
                 return self._refuse(turn, kind, path.name, f"no checkpoint {path.name} in this trial")
             self.adapter.load_checkpoint(path)
             self.history = History.from_config(self.config)
+            self._active_hints = []  # hints given before the load were about a game that is gone
             self.feedback = None
             self.seen_text = ()
             self.last_actions = None

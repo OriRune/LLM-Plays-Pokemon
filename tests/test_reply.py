@@ -105,12 +105,47 @@ def test_twelve_single_presses_are_valid():
     assert len(result.presses) == 12
 
 
-def test_counts_summing_to_thirteen_are_invalid():
-    assert _reason(_reply([{"button": "UP", "count": 6}, {"button": "A", "count": 7}])) == "too_many_presses"
+def test_a_total_over_the_limit_is_cut_at_a_whole_action():
+    # UP x6 fits (6); A x7 would make 13, so it is left out whole: never cut inside one action.
+    result = parse_reply(_reply([{"button": "UP", "count": 6}, {"button": "A", "count": 7}]))
+    assert [(p.button.value, p.count) for p in result.presses] == [("UP", 6)]
+    assert result.presses_cut == (13, 6)
 
 
-def test_thirteen_single_presses_are_invalid():
-    assert _reason(_reply([{"button": "A"}] * 13)) == "too_many_presses"
+def test_thirteen_single_presses_use_the_first_twelve():
+    result = parse_reply(_reply([{"button": "A"}] * 13))
+    assert len(result.presses) == 12 and result.presses_cut == (13, 12)
+
+
+def test_an_action_after_the_one_that_does_not_fit_is_not_used_in_its_place():
+    result = parse_reply(_reply([{"button": "UP", "count": 10}, {"button": "A", "count": 5}, {"button": "B"}]))
+    assert [(p.button.value, p.count) for p in result.presses] == [("UP", 10)]
+    assert result.presses_cut == (16, 10)
+
+
+def test_a_total_within_the_limit_is_not_cut():
+    assert parse_reply(_reply([{"button": "UP", "count": 12}])).presses_cut is None
+
+
+def test_a_cut_reply_keeps_its_other_fields():
+    text = '{"reasoning": "r", "actions": [{"button": "A", "count": 8}, {"button": "B", "count": 6}], "goals": ["g"]}'
+    result = parse_reply(text, knowledge=True)
+    assert result.goals == ("g",) and result.presses_cut == (14, 8)
+
+
+def test_a_cut_counts_a_walk_as_one():
+    text = '{"reasoning": "r", "actions": [{"walk_to": [1, 2]}, {"button": "A", "count": 11}, {"button": "B"}]}'
+    result = parse_reply(text, pathfinder=True)
+    assert len(result.presses) == 2 and result.presses_cut == (13, 12)
+
+
+def test_the_text_for_a_skipped_turn_names_the_cause():
+    from harness.core.reply import skipped_turn_text
+
+    assert "model server did not answer" in skipped_turn_text("model_error:timeout")
+    assert "not_json" not in skipped_turn_text("not_json") and "only the JSON object" in skipped_turn_text("not_json")
+    assert "(bad_count)" in skipped_turn_text("bad_count")
+    assert skipped_turn_text("bad_count", history=True).startswith("Your reply ")
 
 
 def test_single_large_count_over_limit_is_invalid():

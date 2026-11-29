@@ -278,9 +278,8 @@ def test_a_bad_walk_to_is_an_invalid_reply(item, reason):
 def test_a_walk_counts_as_one_press():
     ok = [{"walk_to": [1, 2]}, {"button": "UP", "count": 11}]
     assert len(parse_reply(body(ok), pathfinder=True).presses) == 2
-    with pytest.raises(InvalidReply) as err:
-        parse_reply(body(ok + [{"walk_to": [3, 4]}]), pathfinder=True)
-    assert err.value.reason == "too_many_presses" and "13 presses" in err.value.message
+    over = parse_reply(body(ok + [{"walk_to": [3, 4]}]), pathfinder=True)  # 13: the last walk is left out (WP8.15)
+    assert len(over.presses) == 2 and over.presses_cut == (13, 12)
 
 
 def test_schema_and_retry_message():

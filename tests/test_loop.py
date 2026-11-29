@@ -217,7 +217,9 @@ def test_two_invalid_replies_skip_the_turn_and_say_so(tmp_path):
     records = read_trial(trial.turns_path.parent).records
     assert records[0].skipped and records[0].invalid_reason == "not_json" and records[0].executed == ()
     assert result.skipped_turns == 1 and result.invalid_replies == 2 and game.x == 1
-    assert "could not be used" in json.dumps(model.calls[2]["messages"])
+    third = json.dumps(model.calls[2]["messages"])
+    assert "nothing was pressed. Reply with only the JSON object." in third  # not_json says what to do
+    assert "Turn 1: Your reply was not only a JSON object" in third  # the skipped turn is in the history too
     assert records[1].extra["stuck"]["skipped"] is True
 
 
@@ -349,7 +351,8 @@ def test_area_notice_is_logged_but_not_shown_with_loop_detection_off(tmp_path):
 
 
 def test_hint_file_reaches_the_prompt_and_marks_the_trial_assisted(tmp_path):
-    config, game, model, trial, scenario = setup(tmp_path, [RIGHT], budget=2, pass_milestone=None)
+    config, game, model, trial, scenario = setup(tmp_path, [RIGHT], budget=2, pass_milestone=None,
+                                                 overrides={"prompt": {"hint_turns": 1}})  # 1: shown once (the default is 3)
     operator = Operator(trial)
     (operator.dir / "hint.txt").write_text("Keep walking right.\n")
     run_trial(config, game, model, trial, scenario, seed=11, idle_frames=0, operator=operator)

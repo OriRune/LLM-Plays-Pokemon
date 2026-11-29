@@ -138,6 +138,16 @@ over memory: the Facts under ``ram_facts``, otherwise the screen. The reflection
 section and its task asks which guesses were confirmed or shown wrong. ``shown_every_turn`` is the text
 a write is checked against for restating (the facts, under ``ram_facts`` only).
 
+Where an entry was written (``knowledge_base``). Each entry carries the location label of the turn that
+wrote it (``Entry.place``); under ``ram_facts`` the entries shown in full, the guesses and the reflection's
+list end with ``(written in <place>, turn N)`` (a guess without a place keeps ``(written on turn N)``), and the
+memory guide says that coordinates start again in every place, so a coordinate written down should carry
+the place's name. With ``ram_facts`` off none of this is shown, as with the location of notes.
+
+History lines also cover turns in which nothing was pressed because no reply could be used (shown under
+``action_feedback``, worded by ``reply.skipped_turn_text``), and a comment that repeats the previous
+turn's is replaced by "(the same comment as turn N)".
+
 Place notes (``place_notes``, needs ``knowledge_base`` and ``ram_facts``). The rules explain the
 ``place_note`` field with an example; "Your notes on this place" lists the notes on
 ``Observation.location`` (the one place this module reads it, which is why the switch needs
@@ -180,7 +190,7 @@ from harness.core.memory import (
     match_words,
     name_key,
 )
-from harness.core.reply import MAX_REMEMBER, action_text
+from harness.core.reply import MAX_REMEMBER, action_text, skipped_turn_text
 
 __all__ = [
     "Prompt",
@@ -295,14 +305,20 @@ _GUIDE_SCREEN = """
 _GUIDE_PLACE = """
 - Something about the place you are in goes in "place_note". Use "remember" for what holds wherever you are."""
 
+_GUIDE_COORDINATES = """
+- Coordinates start again in every place. A coordinate in your memory or in a goal means nothing without the place, so write the name of the place with it."""
+
 _GUIDE_BODY_END = f"""
 - Keep each entry to a sentence or two, under a short name that says what it is about. At most {MAX_REMEMBER} entries in one answer."""
 
 
 def _guide_body(facts: bool, place_notes: bool) -> list[str]:
     """The memory guide's body: the facts line says what wins over memory (the Facts under
-    ``ram_facts``, else the screen); the place line only with ``place_notes``."""
-    return [_GUIDE_BODY_HEAD, _GUIDE_FACTS if facts else _GUIDE_SCREEN, *([_GUIDE_PLACE] if place_notes else []), _GUIDE_BODY_END]
+    ``ram_facts``, else the screen); the line that coordinates start again in every place only under
+    ``ram_facts`` too (the position and the place's name are shown there); the place line only with
+    ``place_notes``."""
+    return [_GUIDE_BODY_HEAD, _GUIDE_FACTS if facts else _GUIDE_SCREEN, *([_GUIDE_COORDINATES] if facts else []),
+            *([_GUIDE_PLACE] if place_notes else []), _GUIDE_BODY_END]
 
 _GUIDE_TURN_END = """
 - Most turns need no "remember" and no "goals" at all."""
@@ -310,7 +326,7 @@ _GUIDE_TURN_END = """
 _RULES_TAIL_LIST = f"""
 
 Rules for the actions:
-- Use at most {MAX_PRESSES_PER_TURN} presses in total in one answer. A count of 3 is 3 presses.
+- Use at most {MAX_PRESSES_PER_TURN} presses in total in one answer. A count of 3 is 3 presses. If you send more, the actions that would go past {MAX_PRESSES_PER_TURN} are left out.
 - The presses are sent one after another.
 - The sequence stops early when something changes. For example, you walk into a wall, a battle starts, a new area loads or the text on the screen changes.
 - When you are not sure, send fewer presses."""
@@ -542,6 +558,8 @@ def _history_line(
     if text_part:
         line += " " + text_part
     comment = clean_line(entry.comment or "") if with_comment else ""
+    if comment and entry.comment_repeat is not None:
+        return f"{line} Your comment: (the same comment as turn {entry.comment_repeat})"
     return f'{line} Your comment: "{comment}"' if comment else line
 
 
@@ -552,6 +570,10 @@ def _history_lines(entries: Sequence[HistoryEntry], switches: HelpConfig, text_t
     lines: list[str] = []
     first_seen: dict[str, int] = {}
     for entry in entries:
+        if entry.skipped is not None:  # nothing was pressed: no game result to show, only why
+            if switches.action_feedback:
+                lines.append(f"Turn {entry.turn}: {skipped_turn_text(entry.skipped, history=True)}")
+            continue
         part = ""
         if switches.dialog_text:
             flat = _flat_text(entry.seen_text)
@@ -612,8 +634,22 @@ def knowledge_context(
     return "\n".join(p for p in parts if p)
 
 
-def _entry_cost(entry: Entry) -> int:
-    return estimate_tokens(entry.render() + "\n")
+def _stamp(entry: Entry, show_place: bool) -> str:
+    """The note after an entry that says where and when it was written, e.g. ``(written in Route 2 gate,
+    turn 1467)``. Only with ``show_place`` (the ``ram_facts`` switch: the place is read from RAM) and when
+    the entry has a place; a guess shows the turn either way."""
+    if show_place and entry.place:
+        return f" (written in {entry.place}, turn {entry.changed})"
+    return f" (written on turn {entry.changed})" if entry.basis == "guess" else ""
+
+
+def _entry_line(entry: Entry, show_place: bool) -> str:
+    return entry.render() + _stamp(entry, show_place)
+
+
+def _entry_cost(entry: Entry, show_place: bool = False) -> int:
+    """Estimated tokens of an entry's line, counting the place stamp only where it is shown."""
+    return estimate_tokens(entry.render() + (_stamp(entry, True) if show_place and entry.place else "") + "\n")
 
 
 def _goal_lines(goals: Sequence[str]) -> list[str]:
@@ -627,6 +663,7 @@ def select_knowledge(
     recall: Sequence[str] = (),
     *,
     unmatched: bool = False,
+    show_place: bool = False,
 ) -> tuple[list[Entry], list[Entry]]:
     """Which entries to show in full and which by name only.
 
@@ -636,7 +673,8 @@ def select_knowledge(
     Only entries that match ``context`` are ranked, unless ``context`` has no
     words at all (then every entry ranks 0 and the most recently changed come
     first) or ``unmatched`` is true (the reflection call: every entry, best
-    match first, as long as the budget lasts).
+    match first, as long as the budget lasts). ``show_place`` makes the budget count the place stamp
+    of each entry (see ``_stamp``).
     """
     entries = knowledge.entries
     used = estimate_tokens("".join(line + "\n" for line in _goal_lines(knowledge.goals)))
@@ -645,7 +683,7 @@ def select_knowledge(
         entry = knowledge.get(name)
         if entry is not None and entry not in recalled:
             recalled.append(entry)
-            used += _entry_cost(entry)
+            used += _entry_cost(entry, show_place)
     matched_only = not unmatched and bool(match_words(context))
     ranked: list[Entry] = []
     for score, entry in match_entries(entries, context):
@@ -653,7 +691,7 @@ def select_knowledge(
             break
         if entry in recalled:
             continue
-        cost = _entry_cost(entry)
+        cost = _entry_cost(entry, show_place)
         if used + cost <= budget_tokens:
             ranked.append(entry)
             used += cost
@@ -707,10 +745,12 @@ def _knowledge_sections(
     unmatched: bool = False,
     side_goals: bool = False,
     text_seen: bool = False,
+    show_place: bool = False,
 ) -> list[tuple[str, str]]:
     """``text_seen``: the last action showed text, so a side goal may have just been done (a line
-    under a list that is not empty says to take it off)."""
-    shown, others = select_knowledge(knowledge, context, budget_tokens, recall, unmatched=unmatched)
+    under a list that is not empty says to take it off). ``show_place``: show where each entry was
+    written (``ram_facts``)."""
+    shown, others = select_knowledge(knowledge, context, budget_tokens, recall, unmatched=unmatched, show_place=show_place)
     side_lines = [f"- {g}" for g in knowledge.side_goals]
     if side_lines and text_seen:
         side_lines.append(SIDE_GOALS_DONE_LINE)
@@ -722,7 +762,7 @@ def _knowledge_sections(
     known = [e for e in shown if e.basis != "guess"]
     guesses = [e for e in shown if e.basis == "guess"]
     guessed = (
-        [("guesses", _section(GUESSES_TITLE, "\n".join(f"{e.render()} (written on turn {e.changed})" for e in guesses)))]
+        [("guesses", _section(GUESSES_TITLE, "\n".join(_entry_line(e, show_place) for e in guesses)))]
         if guesses
         else []
     )
@@ -731,7 +771,7 @@ def _knowledge_sections(
         ("goals", _section("Your goals", "\n".join(_goal_lines(knowledge.goals)) or NONE_MARKER)),
         *side,
         *_set_aside_section(knowledge),
-        ("knowledge", _section(known_title, "\n".join(e.render() for e in known) or NONE_MARKER)),
+        ("knowledge", _section(known_title, "\n".join(_entry_line(e, show_place) for e in known) or NONE_MARKER)),
         *guessed,
         ("knowledge_names", _section("Other things you know (names only)", "\n".join(f"- {e.name}" for e in others) or NONE_MARKER)),
     ]
@@ -845,6 +885,7 @@ def build_prompt(
         head += _knowledge_sections(
             kb, context, config.prompt.knowledge_shown_tokens, recall, "What you know that matches now",
             side_goals=switches.side_goals, text_seen=any(t and t.strip() for t in seen_text),
+            show_place=switches.ram_facts,
         )
         if switches.place_notes:
             head.append(_place_notes_section(kb, observation.location))
@@ -991,7 +1032,7 @@ def _reason_text(reason: ReflectionReason, switches: HelpConfig) -> str:
 
 def _transcript_block(turn: TranscriptTurn, switches: HelpConfig, text_tokens: int) -> str:
     if turn.skipped:
-        head = f"Turn {turn.turn}: your answer could not be used, so nothing was pressed."
+        head = f"Turn {turn.turn}: {skipped_turn_text(turn.skip_reason, history=True)}"
     else:
         entry = HistoryEntry(turn.turn, tuple(turn.requested), tuple(turn.executed), turn.stop_event, turn.feedback)
         head = _history_line(entry, switches.action_feedback)
@@ -1075,7 +1116,7 @@ def build_reflection_prompt(
         body.append(("dialog", _section("Dialog", dialog or NONE_MARKER)))
         context_parts.append(dialog)
     body += _knowledge_sections(knowledge, "\n".join(context_parts), config.prompt.reflection_knowledge_tokens, (), "What you know", unmatched=True,
-                                side_goals=switches.side_goals)
+                                side_goals=switches.side_goals, show_place=switches.ram_facts)
     if switches.place_notes:
         body.append(_place_notes_section(knowledge, observation.location))
     task = _REFLECTION_TASK

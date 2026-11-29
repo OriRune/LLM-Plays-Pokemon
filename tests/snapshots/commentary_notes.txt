@@ -14,7 +14,7 @@ Example of a valid answer:
 {"comment": "A bakery I have not seen before, and the door is open. I wonder what they sell.", "reasoning": "The way ahead is open, so I walk up and then press A.", "actions": [{"button": "UP", "count": 3}, {"button": "A"}], "note": "The door on the left did not open."}
 
 Rules for the actions:
-- Use at most 12 presses in total in one answer. A count of 3 is 3 presses.
+- Use at most 12 presses in total in one answer. A count of 3 is 3 presses. If you send more, the actions that would go past 12 are left out.
 - The presses are sent one after another.
 - The sequence stops early when something changes. For example, you walk into a wall, a battle starts, a new area loads or the text on the screen changes.
 - When you are not sure, send fewer presses.

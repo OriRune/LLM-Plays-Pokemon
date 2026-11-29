@@ -147,6 +147,9 @@ knowledge_restate_share = 0.5
 # of one note, in tokens.
 place_notes_max = 10
 place_note_tokens = 40
+# An operator's hint is shown in this many of the model's prompts, each time labelled with the
+# turn it was given on. 1 shows it once.
+hint_turns = 3
 # A reply with text around its one JSON object (a sentence first, a code fence) is used anyway and
 # marked `reply_rescued` in the turn record. false keeps the strict rule: such a reply is invalid.
 reply_rescue = true

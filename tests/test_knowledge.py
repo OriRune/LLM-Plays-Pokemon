@@ -482,7 +482,7 @@ def test_reflection_prompt_layout_and_no_image():
     rules = p.messages[0]["content"]
     assert '"actions"' not in rules and '"recall"' not in rules and "press no buttons" in rules
     assert "## Why the game is paused\nThe game is paused because a battle ended." in p.text
-    assert "Turn 12: your answer could not be used, so nothing was pressed." in p.text
+    assert "Turn 12: Your reply could not be used (no reply), so nothing was pressed." in p.text
     assert "  Text shown while pressing: You used Tackle! / The wild creature fainted!" in p.text
     assert "## Other things you know (names only)\n(none)" in p.text  # all entries fit
     for example in [line for line in rules.splitlines() if line.startswith("{")]:
