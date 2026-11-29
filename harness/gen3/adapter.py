@@ -17,7 +17,8 @@ each press, each auto-advance press, and at ``observe`` and ``fingerprint``) is 
 the trial's ``Explorer`` (with ``read_people``: who is on screen and whom a script is running
 for, for the memory of people met) and turned into novelty tokens; ``observe`` returns the memory of
 the current map as ``explored_text`` (None in a battle) and every novelty token met since the
-previous ``observe`` as ``novelty``. The memory is cleared by ``start``. It is memory of what
+previous ``observe`` as ``novelty``; ``untried_text`` (None in a battle) names what the memory
+holds as not tried yet in the current place (``Explorer.untried_text``). The memory is cleared by ``start``. It is memory of what
 the model has seen, like its notes, so a checkpoint load does not take it back: the memory
 saved beside the checkpoint is added to the live one (a union, which is the live one in a
 running trial, and the saved one in a fresh adapter). Only where the player was is
@@ -144,6 +145,7 @@ class Gen3Adapter:
         tm = self._tilemap_for(facts)
         s = facts.snapshot
         explored = None if facts.mode == "battle" else self.explorer.text(f"{s.map_group}.{s.map_num}", s.x, s.y)
+        untried = None if facts.mode == "battle" else self.explorer.untried_text(f"{s.map_group}.{s.map_num}", s.x, s.y)
         novelty, self._novelty = frozenset(self._novelty), set()
         team, opposing = self._team.update(facts)
         return Observation(
@@ -157,6 +159,7 @@ class Gen3Adapter:
             map_text=None if tm is None else render(tm),
             explored_text=explored,
             novelty=novelty,
+            untried_text=untried,
             team=team,
             opposing=opposing,
             episode=self._episode(facts.mode),

@@ -269,7 +269,7 @@ class PacingGame(CorridorGame):
 def test_area_notice_reaches_the_prompt_the_log_and_the_summary(tmp_path):
     config, _, model, trial, scenario = setup(
         tmp_path, [reply([{"button": "RIGHT"}]), reply([{"button": "LEFT"}])], budget=8, pass_milestone=None,
-        overrides={"stuck": {"area_turns": 3}, "help": {"preset": "full"}})
+        overrides={"stuck": {"area_turns": 3, "area_min_new": 1}, "help": {"preset": "full"}})
     game = PacingGame()
     events = []
     result = run_trial(config, game, model, trial, scenario, seed=11, idle_frames=0, sleep=lambda s: None,
@@ -278,9 +278,9 @@ def test_area_notice_reaches_the_prompt_the_log_and_the_summary(tmp_path):
     # turn 1 meets x=0, turn 2 x=1, then x stays 0 (LEFT, then blocked): turns 3, 4, 5 meet nothing new
     assert [r.extra["stuck"]["turns_since_novelty"] for r in records[:6]] == [0, 0, 1, 2, 3, 4]
     assert records[4].extra["stuck"]["events"] == ["area"] and records[3].extra["stuck"]["events"] == ["nudge"]
-    assert "Nothing new has happened for 3 turns" in records[4].nudge
-    assert "Nothing new has happened" in json.dumps(model.calls[4]["messages"])
-    assert "Nothing new has happened" not in json.dumps(model.calls[3]["messages"])
+    assert "For the last 3 turns you have stayed around the same part of this place" in records[4].nudge
+    assert "For the last 3 turns" in json.dumps(model.calls[4]["messages"])
+    assert "For the last 3 turns" not in json.dumps(model.calls[3]["messages"])
     assert result.stuck["area_notices"] == 2   # turns 5 and 8
     starts = [d for name, d in events if name == "turn_start"]
     assert starts[0]["explored_text"] == "EXPLORED up to x=0"
@@ -290,11 +290,11 @@ def test_area_notice_reaches_the_prompt_the_log_and_the_summary(tmp_path):
 def test_area_notice_is_logged_but_not_shown_with_loop_detection_off(tmp_path):
     config, _, model, trial, scenario = setup(
         tmp_path, [reply([{"button": "LEFT"}])], budget=5, pass_milestone=None,
-        overrides={"stuck": {"area_turns": 3}, "help": {"loop_detection": False}})
+        overrides={"stuck": {"area_turns": 3, "area_min_new": 1}, "help": {"loop_detection": False}})
     run_trial(config, PacingGame(), model, trial, scenario, seed=11, idle_frames=0, sleep=lambda s: None)
     records = read_trial(trial.turns_path.parent).records
     assert "area" in records[3].extra["stuck"]["events"]
-    assert "Nothing new has happened" not in json.dumps([c["messages"] for c in model.calls])
+    assert "For the last 3 turns" not in json.dumps([c["messages"] for c in model.calls])
     assert "EXPLORED" not in json.dumps([c["messages"] for c in model.calls])   # baseline: no exploration map
 
 

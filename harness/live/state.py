@@ -170,8 +170,8 @@ def _text_of(value: Any) -> str:
 class MemChange:
     """One write to the model's memory, with the old and new text in full.
 
-    ``kind`` is ``goals``, ``added``, ``replaced``, ``deleted`` or ``refused``; for goals
-    ``old`` and ``new`` are lists, otherwise text."""
+    ``kind`` is ``goals``, ``side_goals``, ``added``, ``replaced``, ``deleted`` or ``refused``; for
+    goals and side goals ``old`` and ``new`` are lists, otherwise text."""
 
     turn: int
     kind: str
@@ -193,6 +193,9 @@ class MemChange:
         if self.kind == "goals":
             goals = [str(g) for g in (self.new or [])]
             return "goals: " + "; ".join(goals) if goals else "goals cleared"
+        if self.kind == "side_goals":
+            side = [str(g) for g in (self.new or [])]
+            return "side goals: " + "; ".join(side) if side else "side goals cleared"
         if self.kind == "added":
             return f"wrote '{self.name}': {_text_of(self.new)}"
         if self.kind == "replaced":
@@ -208,6 +211,9 @@ def diff_knowledge(turn: int, old: dict[str, Any], new: dict[str, Any]) -> list[
     old_goals, new_goals = list(old.get("goals") or []), list(new.get("goals") or [])
     if old_goals != new_goals:
         out.append(MemChange(turn, "goals", None, old_goals, new_goals))
+    old_side, new_side = list(old.get("side_goals") or []), list(new.get("side_goals") or [])
+    if old_side != new_side:
+        out.append(MemChange(turn, "side_goals", None, old_side, new_side))
     before = {str(e.get("name")): str(e.get("text", "")) for e in old.get("entries") or [] if isinstance(e, dict)}
     after = {str(e.get("name")): str(e.get("text", "")) for e in new.get("entries") or [] if isinstance(e, dict)}
     for name, text in after.items():
@@ -294,6 +300,7 @@ class PanelState:
     status_kind: str = "idle"  # idle | thinking | pressing | invalid | error | done
     status_since: float | None = None  # monotonic time the status began, for a running timer
     goals: list[str] = field(default_factory=list)
+    side_goals: list[str] = field(default_factory=list)  # the second list (side_goals switch); empty without it
     comment: str = ""
     reasoning: str = ""
     actions: str = ""
@@ -435,6 +442,7 @@ class LiveState(PanelState):
         self.reasoning = self.actions = self.comment = ""
         self.note = self.thinking = None
         self.goals = []
+        self.side_goals = []
         self.invalid_reason = self.invalid_raw = None
         self._trial_started = now
         self.elapsed_s = 0.0
@@ -450,6 +458,8 @@ class LiveState(PanelState):
         self.hint = d.get("hint") or None
         if "goals" in d:
             self.goals = [str(g) for g in (d.get("goals") or [])]
+        if "side_goals" in d:
+            self.side_goals = [str(g) for g in (d.get("side_goals") or [])]
         self.facts_text = d.get("facts_text") or None
         self.map_text = d.get("map_text") or None
         self.explored_text = d.get("explored_text") or None  # newer loops send it; absent means not available
@@ -691,8 +701,11 @@ class LiveState(PanelState):
             return
         goals = [str(g) for g in snapshot.get("goals") or []]
         entries = [{"name": str(e.get("name")), "text": str(e.get("text", ""))} for e in snapshot.get("entries") or [] if isinstance(e, dict)]
+        side = [str(g) for g in snapshot.get("side_goals") or []]
         self.knowledge = {"goals": goals, "entries": entries}
-        self.goals = goals
+        if "side_goals" in snapshot:           # only a run with the side_goals switch sends them
+            self.knowledge = {"goals": goals, "side_goals": side, "entries": entries}
+        self.goals, self.side_goals = goals, side
         previous, written_turn = self._knowledge_seen, self._knowledge_turn
         self._knowledge_seen, self._knowledge_turn = self.knowledge, self.turn
         if previous is None:

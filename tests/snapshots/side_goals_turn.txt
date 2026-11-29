@@ -1,0 +1,77 @@
+=== SYSTEM ===
+You are playing a video game through an emulator. Play the game and make progress through it.
+
+Each turn you see the game and you answer with button presses.
+The buttons are A, B, UP, DOWN, LEFT, RIGHT, START and SELECT.
+
+Answer with one JSON object and nothing else. It has these fields:
+- "reasoning": one or two short sentences about what you see and what to do.
+- "actions": a list of presses. Each item has "button" and may have "count", the number of times to press it. The default count is 1.
+- "goals": optional. Your goals, most important first, at most 5. Send it only when your goals change. It replaces the whole list.
+- "side_goals": optional. A second list, apart from your goals: things to look at when you are near them, such as a door you have not tried, a person you have not talked to, or something odd. At most 5. They do not replace your goals: keep working on your goals and look at these on the way. Take an entry off once you have looked at it. Send it only when it changes. It replaces the whole list.
+- "remember": optional. A list of things to keep in your memory, each {"name": "...", "text": "..."}. Writing a name you already have replaces it. An empty text deletes it.
+- "recall": optional. A list of names from your memory. Those entries are shown to you in full on your next turn.
+
+Example of a valid answer:
+{"reasoning": "The way ahead is open, so I walk up and then press A.", "actions": [{"button": "UP", "count": 3}, {"button": "A"}]}
+
+Example of an answer on a turn where you learned something:
+{"reasoning": "The woman in the blue house said the bakery opens in the morning, so I leave for now. There was a door I did not try.", "actions": [{"button": "DOWN", "count": 2}], "goals": ["Come back to the bakery in the morning"], "side_goals": ["Try the green door next to the bakery"], "remember": [{"name": "bakery", "text": "It was closed when I came. The woman in the blue house said it opens in the morning."}]}
+
+Rules for the actions:
+- Use at most 12 presses in total in one answer. A count of 3 is 3 presses.
+- The presses are sent one after another.
+- The sequence stops early when something changes. For example, you walk into a wall, a battle starts, a new area loads or the text on the screen changes.
+- When you are not sure, send fewer presses.
+- Text that only waits for a button is continued automatically and shown to you on your next turn, so you never need to press A just to read on.
+
+About your memory:
+- What you learn is kept only if you write it with "remember".
+- Each turn you see your goals, the entries that match what is happening now, and the names of your other entries. Use "recall" to see any of them in full.
+- Worth keeping: things that stay true. How the game works, what worked and what did not, creatures, places, people, and things to do later.
+- Not worth keeping: where you are right now or what you are about to do. You see that every turn anyway.
+- Write only what you saw happen, not what you guess. If an entry turns out to be wrong, write it again with the right text, or delete it.
+- Keep each entry to a sentence or two, under a short name that says what it is about. At most 5 entries in one answer.
+- Most turns need no "remember" and no "goals" at all.
+
+Your memory of this game may be wrong. Trust what you observe.
+
+Game buttons: A confirms or talks. B cancels. START opens the menu.
+
+=== USER ===
+## Your goals
+1. Find the way out of Town A
+2. Learn what the people here want
+
+## Side goals: things to look at when you are near them
+- Try the green door next to the shop
+- Talk to the old man by the fountain
+
+## What you know that matches now
+- Town A shop: The shop in Town A sells bread. I had too little money to buy any.
+- locked blue door: The blue door in Town A stays shut when I press A on it.
+
+## Other things you know (names only)
+- first battle
+- fountain
+- running
+
+## Recent turns, oldest first
+Turn 5: asked UP x3, A. Ran UP x2, stopped early (stopmark_event). Result: FEEDBACKMARK moved 2 of 3 steps
+Turn 6: asked UP x3, A. Ran UP x2, stopped early (stopmark_event). Result: FEEDBACKMARK moved 2 of 3 steps
+Turn 7: asked UP x3, A. Ran UP x2, stopped early (stopmark_event). Result: FEEDBACKMARK moved 2 of 3 steps
+
+## Facts
+Location: Town A
+Position: x=6, y=4, facing up
+Mode: overworld
+
+## Dialog
+Hello! The shop is closed today.
+
+## Current screenshot
+
+[image: current screenshot, 720x480 PNG]
+
+## Result of your last action
+Moved 2 of 5 steps up, then blocked at (6,4).
