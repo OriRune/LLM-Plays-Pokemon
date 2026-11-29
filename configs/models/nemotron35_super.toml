@@ -1,0 +1,31 @@
+# Harness config for nemotron35_super (Nemotron 3.5 Super VL 120B-A12B UD-Q4_K_XL) served by llama.cpp. Written by tools/serve_model.py;
+# rewrite it with --write-config rather than editing the generated values by hand.
+# Start the server:  .venv/bin/python tools/serve_model.py start nemotron35_super --port 8081
+# Check it:          .venv/bin/python tools/probe_model.py configs/models/nemotron35_super.toml
+# Runtime: Vulkan b11716.  Context 16384.
+# Picture reader: none found, so this model gets text only (preset text_only).
+# Every omitted key takes its default (see example.toml).
+
+[model]
+base_url = "http://127.0.0.1:8081/v1"
+name = "NVIDIA-Nemotron-3.5-Super-VL-120B-A12B-UD-Q4_K_XL"
+temperature = 0.2
+max_tokens = 300
+thinking = "off"
+# llama-server reads chat_template_kwargs.enable_thinking per request (what moe sends); thinking comes back
+# in reasoning_content.
+thinking_style = "chat_template_kwargs"
+request_timeout_s = 600.0
+json_schema = false
+# json_schema is off: not checked for this model; try true after tools/probe_model.py.
+# Note: Nemotron's template switches thinking with /think or /no_think in the system prompt, which the harness does not send; whether it thinks, and whether a grammar then breaks its reply, is unchecked. Run tools/probe_model.py before turning json_schema on.
+
+[help]
+preset = "text_only"
+
+[run]
+scenario = "S1"
+trials = 3
+rom_path = "../../Pokemon Fire Red.gba"
+runs_dir = "../../runs"
+base_seed = 1000
