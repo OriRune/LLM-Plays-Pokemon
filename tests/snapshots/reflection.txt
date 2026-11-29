@@ -4,7 +4,7 @@ You are playing a video game through an emulator. The game is paused now and you
 Answer with one JSON object and nothing else. It has these fields:
 - "reasoning": one or two short sentences about what you learned.
 - "goals": optional. Your goals, most important first, at most 5. Send it only when your goals change. It replaces the whole list. A goal you leave out of the list is kept in a list of goals set aside, so nothing is lost.
-- "set_aside": optional. Goals that an earlier answer left out of your goals are kept, so nothing is lost, and shown under "Goals you set aside". Send "set_aside" to take off the ones that are finished or no longer make sense. At most 5. It replaces the whole list.
+- "set_aside": optional. Goals that an earlier answer left out of your goals are kept, so nothing is lost, and shown under "Goals you set aside". Send "set_aside" to take off the ones that are finished or no longer make sense. At most 8. It replaces the whole list.
 - "remember": optional. A list of things to keep in your memory, each {"name": "...", "text": "..."}. Writing a name you already have replaces it. An empty text deletes it.
 
 Example of a valid answer:

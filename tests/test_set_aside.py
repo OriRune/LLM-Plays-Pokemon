@@ -68,13 +68,13 @@ def test_a_goal_set_aside_twice_is_listed_once_with_the_newer_turn():
     assert [(a.text, a.turn) for a in k.set_aside] == [("A", 4)]
 
 
-def test_the_list_holds_five_and_the_oldest_falls_off():
+def test_the_list_holds_eight_and_the_oldest_falls_off():
     k = KnowledgeBase()
-    for n in range(1, 9):
+    for n in range(1, 13):
         k.apply([f"goal {n}"], [], turn=n)
-    assert MAX_SET_ASIDE == 5
-    assert texts(k) == ["goal 3", "goal 4", "goal 5", "goal 6", "goal 7"]
-    assert k.goals == ("goal 8",)
+    assert MAX_SET_ASIDE == 8
+    assert texts(k) == [f"goal {n}" for n in range(4, 12)]
+    assert k.goals == ("goal 12",)
 
 
 def test_goals_that_do_not_change_set_nothing_aside_and_case_alone_is_a_change_of_text_only_for_the_goals():
@@ -165,7 +165,7 @@ def test_a_reflection_may_carry_set_aside_and_it_is_parsed_like_the_side_goals()
     assert parsed.set_aside == ("one", "two") and parsed.set_aside_problem is None
     assert parse_reflection(body(set_aside=[])).set_aside == ()               # clears the list
     assert parse_reflection(body()).set_aside is None and parse_reflection(body(set_aside=None)).set_aside is None
-    for bad, why in (("text", "must be a list"), ([1], "must be text"), (["a"] * 6, "the limit is 5")):
+    for bad, why in (("text", "must be a list"), ([1], "must be text"), (["a"] * 9, "the limit is 8")):
         got = parse_reflection(body(set_aside=bad, goals=["still used"]))
         assert got.set_aside is None and why in got.set_aside_problem and got.goals == ("still used",)
 

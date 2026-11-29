@@ -85,6 +85,7 @@ GAME_KEYS: dict[int, Button] = {
 EDITORS = {
     "goals": ("The model's goals: one per line, at most 5", "Enter new line · Ctrl+Enter or Ctrl+S save · Esc cancel", True),
     "side_goals": ("The model's side goals: one per line, at most 5", "Enter new line · Ctrl+Enter or Ctrl+S save · Esc cancel", True),
+    "pinned": ("Pinned goals, only you can change them: one per line, at most 5; saving nothing clears them", "Enter new line · Ctrl+Enter or Ctrl+S save · Esc cancel", True),
     "hint": ("A hint for the model's next prompt", "Enter send · Esc cancel", False),
     "command": ("A command for the game (testing only; 'help' lists them)", "Enter send · Esc close", False),
 }
@@ -221,6 +222,9 @@ class LiveWindow:
             known = self.state.knowledge
             items = (known.get(which) or []) if known is not None else getattr(self.state, which)
             self.editor = Editor(which, "\n".join(items))
+        elif key == pygame.K_p and self.state.ended is None:
+            known = self.state.knowledge
+            self.editor = Editor("pinned", "\n".join((known.get("pinned") or []) if known is not None else []))
         elif key == pygame.K_h and self.state.ended is None:
             self.editor = Editor("hint")
         elif key == pygame.K_c and self.state.ended is None:
@@ -297,7 +301,7 @@ class LiveWindow:
     def _submit(self, editor: Editor) -> None:
         s = self.state
         text = editor.text.strip("\n") if editor.multiline else " ".join(editor.text.split())
-        if editor.kind in ("goals", "side_goals"):
+        if editor.kind in ("goals", "side_goals", "pinned"):
             lines = [line.strip() for line in text.split("\n") if line.strip()]
             if s.send_operator(editor.kind, "\n".join(lines)):
                 s.save_notice, s.save_notice_at = f"{editor.kind.replace('_', ' ')} sent: they apply before the next turn", None

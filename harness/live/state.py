@@ -216,7 +216,7 @@ def _text_of(value: Any) -> str:
 class MemChange:
     """One write to the model's memory, with the old and new text in full.
 
-    ``kind`` is ``goals``, ``side_goals``, ``set_aside``, ``added``, ``replaced``, ``deleted`` or
+    ``kind`` is ``goals``, ``side_goals``, ``pinned``, ``set_aside``, ``added``, ``replaced``, ``deleted`` or
     ``refused``; for the lists ``old`` and ``new`` are lists (``set_aside``: of ``{"text", "turn"}``),
     otherwise text."""
 
@@ -243,6 +243,9 @@ class MemChange:
         if self.kind == "side_goals":
             side = [str(g) for g in (self.new or [])]
             return "side goals: " + "; ".join(side) if side else "side goals cleared"
+        if self.kind == "pinned":
+            pinned = [str(g) for g in (self.new or [])]
+            return "pinned goals: " + "; ".join(pinned) if pinned else "pinned goals cleared"
         if self.kind == "set_aside":
             before = [aside_text(x) for x in (self.old or [])]
             after = [aside_text(x) for x in (self.new or [])]
@@ -740,7 +743,7 @@ class LiveState(PanelState):
         if kind == "hint" and not refused:
             self.hint = str(d.get("text") or "") or self.hint
         after = d.get("after")
-        if kind in ("goals", "side_goals", "set_aside") and not refused and isinstance(after, dict):
+        if kind in ("goals", "side_goals", "set_aside", "pinned") and not refused and isinstance(after, dict):
             # the model's own writes since the last turn start first, then the operator's change on top
             if isinstance(d.get("before"), dict):
                 self._take_knowledge(d["before"])
@@ -750,6 +753,8 @@ class LiveState(PanelState):
             if "side_goals" in after:
                 self.knowledge["side_goals"] = [str(g) for g in after.get("side_goals") or []]
                 self.side_goals = list(self.knowledge["side_goals"])
+            if after.get("pinned"):
+                self.knowledge["pinned"] = [str(g) for g in after["pinned"]]
             if after.get("set_aside"):
                 self.knowledge["set_aside"] = [dict(a) for a in after["set_aside"] if isinstance(a, dict)]
             self.goals = list(self.knowledge["goals"])
@@ -924,6 +929,8 @@ class LiveState(PanelState):
         if "side_goals" in snapshot:           # only a run with the side_goals switch sends them
             self.knowledge = {"goals": goals, "side_goals": side, "entries": entries}
         aside = [{"text": str(a.get("text", "")), "turn": a.get("turn")} for a in snapshot.get("set_aside") or [] if isinstance(a, dict)]
+        if snapshot.get("pinned"):             # present only while the operator has pinned goals
+            self.knowledge["pinned"] = [str(g) for g in snapshot["pinned"]]
         if aside:                              # present only while the model has goals set aside
             self.knowledge["set_aside"] = aside
         self.goals, self.side_goals = goals, side
