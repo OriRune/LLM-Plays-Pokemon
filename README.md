@@ -71,6 +71,7 @@ Opt-in switches, in no preset:
 | `place_notes` | A short list of notes per place, added to one at a time and shown while the model is there. Needs `knowledge_base` and `ram_facts` |
 | `commentary` | An optional comment in each reply, the model's own remarks for people watching |
 | `pathfinder` | A "walk to (x, y)" action and a "go to a place by name" action: the harness finds the way and walks it, stopping for anything new. Go-to only knows places the player has already been and goes through one exit at a time. Needs `ram_facts` or the text map |
+| `walk_around` | When an answer starts with direction presses and one of them is blocked before the last, the harness walks to where those presses would have ended, if that tile can be stood on and the way is short (at most presses × 2 + 4 steps, never through a door or over a ledge the presses would not have jumped). Needs `pathfinder`. Off by default. With `pathfinder`, the lists of things not yet tried also say what cannot be walked to from here and what is a long way off, and a walk that finds no way says why. |
 
 ### The model's memory (with `knowledge_base`)
 
