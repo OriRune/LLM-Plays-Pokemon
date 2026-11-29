@@ -68,7 +68,11 @@ reply was shown in between. Rows are checked in order; the first that matches de
                                                                 (the next A would talk again).
 3   FIELD -> FIELD, direction press, tile       blocked         Wall, furniture or a person (spec). A
     unchanged                                                   12-frame press turns *and* steps, so a
-                                                                turn alone is a block too.
+                                                                turn alone is a block too. The rest of
+                                                                that move is dropped; when the next
+                                                                requested press is not a direction (A
+                                                                on the person bumped into), the
+                                                                sequence goes on from there instead.
 4   FIELD -> FIELD otherwise                    continue        Walking (a ledge moves two tiles).
 5   QUESTION -> QUESTION, same message          continue        Cursor moving between YES and NO.
 6   anything else -> QUESTION                   dialog_changed  A queued A must never answer a question
@@ -615,7 +619,11 @@ class Executor:
                       menu_messages=auto_advance_text)
         records: list[PressRecord] = []
         stop: str | None = None
-        for index, (button, run) in enumerate(buttons):
+        skipped: list[int] = []     # repeats of a blocked move that were dropped to reach an A, B, START or SELECT
+        index = -1
+        while index + 1 < len(buttons):
+            index += 1
+            button, run = buttons[index]
             boxes = log.boxes
             structure_before = self._sig.structure()
             state_before = self._sig.read(before.mode_state)
@@ -632,6 +640,14 @@ class Executor:
             records.append(PressRecord(index, button, run, before, after, st, printed, changed, look, event, row))
             before = after
             if event is not None and index < len(buttons) - 1:
+                if event == BLOCKED:
+                    # Walking into something and then pressing A is how a player talks to a person or
+                    # checks a thing, so a block ends the walking, not a press that is not a move.
+                    rest = next((j for j in range(index + 1, len(buttons)) if buttons[j][1] != run), None)
+                    if rest is not None and buttons[rest][0] not in DIRECTIONS:
+                        skipped.extend(range(index + 1, rest))
+                        index = rest - 1
+                        continue
                 stop = event
                 break
         auto_records: list[PressRecord] = []
@@ -657,6 +673,7 @@ class Executor:
             "quiet": [r.index for r in records if r.settle.how == "quiet"],
             "rows": [r.row for r in records],
             "events": [r.stop for r in records],
+            "skipped_after_block": skipped,
             "facts_unresolved": unreadable,
             "seen_text_dropped": log.dropped,
         }

@@ -172,7 +172,7 @@ One model call returns a short sequence of button presses, and the harness stops
 
 - `mode_changed`: the game mode changed. A battle started or ended, a dialog or menu opened from the overworld, or control returned to the player.
 - `map_changed`: the map changed, by a door, stairs or walking across a map edge.
-- `blocked`: a direction press in the overworld left the position unchanged. Presses are held long enough (12 frames) that a press in a new direction turns and steps, so turning alone counts as blocked.
+- `blocked`: a direction press in the overworld left the position unchanged. Presses are held long enough (12 frames) that a press in a new direction turns and steps, so turning alone counts as blocked. The rest of that move is dropped. If the next requested press is not a direction, the sequence carries on from that press and does not stop: walking into a person and then pressing A is how a player talks to them, and the first run with the knowledge base lost that A twice. A run logged before this change (Nov 28, 2026) can replay differently on such a turn.
 - `dialog_changed`: something new appeared that needs a decision. A question (yes/no or a choice box), or a menu or screen appearing after text.
 
 These carry on without stopping: walking, moving a cursor within one menu, pages of an ordinary dialog, battle messages, choosing FIGHT and then a move, and backing out of menus with B. The full table is in the docstring of `harness/gen3/actions.py`.

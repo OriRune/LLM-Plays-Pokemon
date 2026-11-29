@@ -258,6 +258,23 @@ def test_blocked_and_walking(adapter):
 
 
 @pytest.mark.rom
+def test_a_after_a_blocked_move_still_runs(adapter):
+    """Walking into a person and then pressing A is how a player talks to them: the block drops
+    the rest of the walk, not the A. A move after a block still ends the turn."""
+    begin(adapter, "s4_lab_after_rival")
+    adapter.act(parse("UP4 LEFT"))                     # one tile below Oak
+    r = adapter.act(parse("UP2 LEFT2"))
+    assert r.executed == (UP,) and r.stop_event == BLOCKED
+    assert adapter.last_details["skipped_after_block"] == []
+    r = adapter.act(parse("UP3 A"))
+    assert r.executed == (UP, Button.A) and r.requested == 4 and r.stop_event is None
+    assert adapter.last_details["skipped_after_block"] == [1, 2]
+    assert adapter.last_details["events"] == [BLOCKED, MODE_CHANGED]
+    assert r.feedback == "Could not move up: blocked at (6,4), then a dialog opened."
+    assert adapter.observe().dialog_text.startswith("OAK: RED, raise your young")
+
+
+@pytest.mark.rom
 def test_s1_leave_home_through_act_only(adapter):
     play = Play(begin(adapter, "s1_bedroom"))
     for spec in ("UP3", "RIGHT4 UP4", "LEFT", "DOWN3 LEFT3", "LEFT5", "DOWN4", "A", "LEFT4 DOWN"):
