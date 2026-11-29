@@ -293,3 +293,14 @@ def test_ctrl_c_finishes_the_turn_writes_the_summary_and_exits(tmp_path, capsys)
     summary = json.loads((run_dir / "summary.json").read_text())
     assert summary["run"]["complete"] is False and not (run_dir / "trial_2").exists()
     assert summary["aggregate"]["trials"]["excluded"]["stopped"] == 1 and "INCOMPLETE" in out
+
+
+def test_no_stream_overrides_the_configs_stream_setting_and_nothing_else_changes_without_watch(tmp_path, capsys):
+    cfg = write_config(tmp_path, extra="[model]\nstream = true\n")
+    code, _, err = run_cli(["run", cfg, "--trials", "1"], model=ScriptedModel([RIGHT]), capsys=capsys)
+    assert code == 0, err
+    assert "stream = true" in (only_run(tmp_path) / "config.toml").read_text()  # no --watch: the config's own setting stands
+    code, _, err = run_cli(["run", cfg, "--trials", "1", "--no-stream"], model=ScriptedModel([RIGHT]), capsys=capsys)
+    assert code == 0, err
+    runs = [p for p in (tmp_path / "runs").iterdir() if p.is_dir()]
+    assert len(runs) == 2 and sorted("stream = true" in (r / "config.toml").read_text() for r in runs) == [False, True]

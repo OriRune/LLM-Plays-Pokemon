@@ -5,9 +5,13 @@ data is frozen at the moment it is sent. Both ends are our own code, so pickle i
 
 Parent to window:
 
-- ``hello``  dict: model, preset, scenario, trials, speed
+- ``hello``  dict: model, preset, scenario, trials, speed, stream (replies arrive as deltas)
 - ``frame``  (width, height, rgb bytes)
 - ``event``  (name, data): one of the loop's observer events, see ``harness.core.loop.Observer``
+- ``delta``  (kind, text): a piece of the reply the model is writing, ``kind`` ``"thinking"`` or
+  ``"text"`` (the model client's ``on_delta``). Only with ``model.stream``. Pieces queued
+  behind each other are merged before they are sent, so a window that draws slower than the
+  model writes just gets longer pieces.
 - ``keys``   list of button names held right now
 - ``blocked`` bool: the run is stopped at a step because the window asked for a pause
 - ``end``    str: the run's final report
@@ -26,6 +30,7 @@ from typing import Any
 
 # parent -> window
 HELLO, FRAME, EVENT, KEYS, BLOCKED, END = "hello", "frame", "event", "keys", "blocked", "end"
+DELTA = "delta"
 # window -> parent
 READY, FAILED, PAUSE, SPEED, QUIT, SEEN_END = "ready", "failed", "pause", "speed", "quit", "seen_end"
 

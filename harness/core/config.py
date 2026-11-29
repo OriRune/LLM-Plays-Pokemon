@@ -267,6 +267,11 @@ class ModelConfig:
     connection_retries: int = 2
     """Extra attempts after a connection-level failure (refused, reset, not
     reachable). A reply that arrived, or a timeout, is never retried."""
+    stream: bool = False
+    """Ask the server for a server-sent-events stream and read the reply as it
+    is written. The result is the same as without it; a watcher can see the
+    reply grow (``--watch`` turns this on). With streaming, ``request_timeout_s``
+    is how long the server may stay silent between two pieces."""
 
     def __post_init__(self) -> None:
         _set(self, "base_url", _str("model.base_url", self.base_url))
@@ -316,6 +321,7 @@ class ModelConfig:
                 "not the key. Leave it empty for a server without a key."
             )
         _set(self, "connection_retries", _int("model.connection_retries", self.connection_retries, 0, 5))
+        _bool("model.stream", self.stream)
 
 
 @dataclass(frozen=True)

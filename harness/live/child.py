@@ -60,6 +60,8 @@ def window_main(conn: Any) -> None:
                 if event.type == pygame.QUIT:
                     _send(conn, P.QUIT, None)
                     return
+                if event.type == pygame.MOUSEWHEEL:
+                    window.handle_wheel(event.y)
                 if event.type == pygame.KEYDOWN:
                     if event.key == pygame.K_q and event.mod & pygame.KMOD_CTRL or window.handle_key(event.key):
                         _send(conn, P.QUIT, None)

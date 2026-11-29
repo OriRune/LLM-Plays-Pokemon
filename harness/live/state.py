@@ -13,8 +13,11 @@ import time
 from dataclasses import dataclass, field
 from typing import Any, Deque
 
+from harness.live.stream import StreamBuffer
+
 MAX_TURN_LINES = 400
 MAX_MEMORY_LINES = 40
+MAX_LOG_ENTRIES = 300
 
 
 @dataclass
@@ -24,6 +27,33 @@ class TurnLine:
     result: str
     skipped: bool = False
     stop_event: str | None = None
+
+
+@dataclass(eq=False)
+class ThoughtEntry:
+    """One turn's (or one reflection's) place in the thought log: what the model thought,
+    what it pressed, what came of it. It fills in as the run goes on."""
+
+    turn: int
+    kind: str = "turn"  # "turn", or "reflection" for a look back after ``turn``
+    trigger: str = ""  # why a reflection was made
+    thinking: str = ""
+    reasoning: str = ""
+    actions: str = ""
+    note: str | None = None
+    changes: list[str] = field(default_factory=list)  # notes, goals and memory written
+    result: str = ""
+    stop_event: str | None = None
+    skipped: bool = False
+    pending: bool = True  # no result yet: the entry is still being filled in
+    latency_s: float | None = None
+    problems: list[str] = field(default_factory=list)  # unusable replies and model errors
+    invalid_raw: str | None = None
+    stream: StreamBuffer | None = None  # present while a reply is being written
+    rev: int = 0  # bumped on every change, so drawing can cache what it laid out
+
+    def touch(self) -> None:
+        self.rev += 1
 
 
 @dataclass
@@ -43,7 +73,7 @@ class PanelState:
     speed: float | None = None
     mode_label: str = ""  # "live", "viewing", ...
 
-    # the model
+    # the model (reasoning, actions, note and thinking mirror the latest reply; the log keeps them all)
     status: str = "waiting for the run to start"
     status_kind: str = "idle"  # idle | thinking | pressing | invalid | error | done
     status_since: float | None = None  # monotonic time the status began, for a running timer
@@ -74,6 +104,7 @@ class PanelState:
     memory: list[str] = field(default_factory=list)
 
     turns: Deque[TurnLine] = field(default_factory=lambda: collections.deque(maxlen=MAX_TURN_LINES))
+    log: Deque[ThoughtEntry] = field(default_factory=lambda: collections.deque(maxlen=MAX_LOG_ENTRIES))
 
     # run control
     paused: bool = False  # the person asked for a pause
@@ -96,6 +127,8 @@ class LiveState(PanelState):
         self._trial_started: float | None = None
         self._pending_actions = ""
         self._pending_skipped = False
+        self._current: ThoughtEntry | None = None  # the log entry the model is working on
+        self.streaming = False  # the run reads replies as a stream, so the window will get deltas
 
     # ----------------------------------------------------------- dispatch
 
@@ -112,6 +145,7 @@ class LiveState(PanelState):
         self.scenario = str(hello.get("scenario") or "")
         self.trials = hello.get("trials")
         self.speed = hello.get("speed")
+        self.streaming = bool(hello.get("stream"))
 
     def tick(self, now: float | None = None) -> None:
         """Refresh the running clock."""
@@ -130,6 +164,8 @@ class LiveState(PanelState):
         self.milestones = list(d.get("milestones") or [])
         self.turn = 0
         self.turns.clear()
+        self.log.clear()
+        self._current = None
         self.memory.clear()
         self.ended = None
         self.report = None
@@ -159,14 +195,58 @@ class LiveState(PanelState):
         self._pending_actions = ""
         self._pending_skipped = False
         self.held = []
-        self._set_status("thinking…", "thinking", now)
+        self._new_entry(ThoughtEntry(self.turn))
+        self._set_status(self._waiting_text(0), "thinking", now)
 
     def _on_model_call(self, d: dict[str, Any], now: float) -> None:
-        self._set_status("asking again…" if d.get("attempt") else "thinking…", "thinking", now)
+        attempt = int(d.get("attempt") or 0)
+        entry = self._current
+        if entry is not None:
+            entry.stream = None  # a second try starts a fresh reply
+            entry.touch()
+        if entry is not None and entry.kind == "reflection":
+            self._set_status(f"thinking back: {entry.trigger}", "thinking", now)
+        else:
+            self._set_status(self._waiting_text(attempt), "thinking", now)
+
+    def apply_delta(self, kind: str, text: str, now: float | None = None) -> None:
+        """A piece of the reply the model is writing (``kind`` is ``"thinking"`` or ``"text"``)."""
+        entry = self._current
+        if entry is None or not isinstance(text, str) or not text:
+            return
+        if entry.stream is None:
+            entry.stream = StreamBuffer()
+        entry.stream.feed("thinking" if kind == "thinking" else "text", text)
+        entry.touch()
+        if self.status_kind == "thinking":  # the timer keeps running from the start of the call
+            word = "thinking…" if kind == "thinking" else "writing…"
+            self.status = ("looking back: " + word) if entry.kind == "reflection" else word
+
+    def _waiting_text(self, attempt: int) -> str:
+        if self.streaming:
+            return "reading the prompt again…" if attempt else "reading the prompt…"
+        return "asking again…" if attempt else "thinking…"
 
     def _on_reply(self, d: dict[str, Any], now: float) -> None:
         self.thinking = d.get("thinking") or None
         reason = d.get("invalid_reason")
+        entry = self._current
+        if entry is not None and entry.kind == "turn":
+            entry.stream = None
+            entry.thinking = str(d.get("thinking") or "")
+            latency = d.get("latency_s")
+            entry.latency_s = latency if isinstance(latency, (int, float)) else None
+            if reason:
+                entry.problems.append(f"reply {int(d.get('attempt') or 0) + 1} could not be used: {reason}")
+                entry.invalid_raw = str(d.get("raw") or "")
+                entry.reasoning = entry.actions = ""
+                entry.note = None
+            else:
+                entry.invalid_raw = None
+                entry.reasoning = str(d.get("reasoning") or "")
+                entry.actions = str(d.get("actions") or "")
+                entry.note = d.get("note") or None
+            entry.touch()
         if reason:
             self.invalid_reason = str(reason)
             self.invalid_raw = str(d.get("raw") or "")
@@ -187,6 +267,10 @@ class LiveState(PanelState):
 
     def _on_model_error(self, d: dict[str, Any], now: float) -> None:
         self._pending_skipped = True
+        if self._current is not None:
+            self._current.problems.append(f"model error ({d.get('kind')}): {d.get('message')}")
+            self._finish_stream(self._current)
+            self._current.touch()
         self._set_status(f"model error ({d.get('kind')}): {d.get('message')}", "error", now)
 
     def _on_turn_end(self, d: dict[str, Any], now: float) -> None:
@@ -199,6 +283,12 @@ class LiveState(PanelState):
         self.held = []
         actions = "(skipped)" if skipped else (self._pending_actions or "-")
         self.turns.append(TurnLine(turn, actions, self.feedback or "", skipped, self.stop_event))
+        entry = self._current
+        if entry is not None and entry.kind == "turn" and entry.turn == turn:
+            entry.result = self.feedback or ("(turn skipped)" if skipped else "")
+            entry.stop_event, entry.skipped, entry.pending = self.stop_event, skipped, False
+            self._finish_stream(entry)
+            entry.touch()
         for name in d.get("milestones_new") or []:
             self.memory.append(f"milestone reached: {name}")
         self._set_status("turn done", "idle", now)
@@ -214,14 +304,31 @@ class LiveState(PanelState):
     # knowledge-base events (sent by the loop when the knowledge base is on)
 
     def _on_knowledge(self, d: dict[str, Any], now: float) -> None:
+        entry = self._current
         for line in d.get("changes") or []:
             self._remember(f"t{d.get('turn', '?')}: {line}")
+            if entry is not None and entry.kind == "turn" and entry.turn == d.get("turn"):
+                entry.changes.append(str(line))
+                entry.touch()
 
     def _on_reflection_call(self, d: dict[str, Any], now: float) -> None:
-        self._set_status(f"thinking back: {d.get('trigger')}", "thinking", now)
+        trigger = str(d.get("trigger") or "")
+        self._new_entry(ThoughtEntry(int(d.get("turn") or self.turn), kind="reflection", trigger=trigger))
+        self._set_status(f"thinking back: {trigger}", "thinking", now)
 
     def _on_reflection(self, d: dict[str, Any], now: float) -> None:
         turn = d.get("turn", "?")
+        entry = self._current
+        if entry is not None and entry.kind == "reflection":
+            self._finish_stream(entry)
+            entry.pending = False
+            latency = d.get("latency_s")
+            entry.latency_s = latency if isinstance(latency, (int, float)) else None
+            entry.reasoning = str(d.get("reasoning") or "")
+            entry.changes = [str(c) for c in d.get("changes") or []]
+            if d.get("invalid_reason"):
+                entry.problems.append(f"the look back could not be used: {d['invalid_reason']}")
+            entry.touch()
         if d.get("invalid_reason"):
             self._remember(f"t{turn}: looking back ({d.get('trigger')}) gave an unusable reply: {d['invalid_reason']}")
         else:
@@ -232,6 +339,24 @@ class LiveState(PanelState):
         self._set_status("looked back over what happened", "idle", now)
 
     # ------------------------------------------------------------- helpers
+
+    def _new_entry(self, entry: ThoughtEntry) -> None:
+        if self._current is not None:
+            self._current.pending = False
+            self._finish_stream(self._current)
+            self._current.touch()
+        self.log.append(entry)
+        self._current = entry
+
+    def _finish_stream(self, entry: ThoughtEntry) -> None:
+        """The call is over: keep the thinking that streamed in (a reflection's final event does
+        not carry it), drop the half-written reply."""
+        if entry.stream is not None:
+            view = entry.stream.view()
+            if view.thinking and not entry.thinking:
+                entry.thinking = view.thinking
+            entry.stream = None
+            entry.touch()
 
     def _remember(self, line: str) -> None:
         self.memory.append(str(line))

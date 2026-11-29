@@ -1,4 +1,4 @@
-"""Drawing the watch window: the game on the left, a text panel on the right, a turn list below the game.
+"""Drawing the watch window: the game on the left, the thought log on the right.
 
 Both the live window and the finished-trial viewer draw through ``Painter.draw`` from a
 ``PanelState``. Nothing here opens a window: it draws on whatever surface it is given,
@@ -8,28 +8,32 @@ Layout (1280x720)::
 
     +----------------------------+--------------------------------+
     | game, 3x (720x480)         | header                         |
-    |                            | MODEL: status, reasoning,      |
-    |                            |   actions, note, thinking      |
-    +----------------------------+ RESULT                         |
-    | TURNS: one line per turn   | HARNESS SEES                   |
-    |                            | MEMORY                         |
+    |                            | status: thinking... 7.2 s      |
+    |                            | THOUGHTS                       |
+    |                            |   Turn 42  reasoning, actions, |
+    |                            |            note, result        |
+    +----------------------------+   Turn 43  ...                 |
+    | TURNS: one line per turn   |   Turn 44  (typing out live)   |
+    | | HARNESS SEES, MEMORY     |                                |
     +----------------------------+--------------------------------+
 
-The panel has a fixed number of lines. Each block gets its minimum first, then the rest
-goes to the blocks in priority order, so a long reasoning text wraps and only runs out of
-room (shown with an ellipsis) when the whole panel is full.
+The thought log is a running list of the last turns, newest at the bottom: for each turn
+its number, the reasoning in full, the actions, what was written to memory and the result.
+It scrolls up as turns pass and can be scrolled back (``LogScroll``). The live entry fills
+in as the reply streams in. The status line sits above the log, never inside it, so the
+log never has to move for it.
 """
 from __future__ import annotations
 
 import os
 from dataclasses import dataclass
-from typing import Sequence
+from typing import NamedTuple, Sequence
 
 os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
 import pygame  # noqa: E402
 
 from harness.live.protocol import speed_label  # noqa: E402
-from harness.live.state import PanelState, TurnLine  # noqa: E402
+from harness.live.state import PanelState, ThoughtEntry, TurnLine  # noqa: E402
 
 WINDOW_SIZE = (1280, 720)
 GAME_W, GAME_H = 720, 480
@@ -38,14 +42,20 @@ PANEL_W = WINDOW_SIZE[0] - GAME_W
 PAD = 12
 FONT_PX = 15
 GAP = 7  # pixels between sections
+TURNS_W = 420  # width of the turn list under the game; the rest of that strip shows what the harness reads
+ACCENT_W = 4  # the bar at the left edge of the selected or live entry
+THINK_LINES_LIVE = 8  # lines of the model's own thinking kept while it streams in
+THINK_LINES_DONE = 5  # and for a finished turn
 
 BG = (18, 20, 26)
 BG_PANEL = (24, 27, 35)
 BG_BAR = (12, 14, 18)
 BG_SELECT = (44, 52, 78)
+BG_SELECT_HEAD = (58, 70, 104)
 RULE = (52, 58, 74)
 TEXT = (226, 229, 236)
 DIM = (146, 152, 168)
+DIMMER = (112, 118, 134)  # the model's own thinking: quieter than its reply
 HEAD = (112, 170, 255)
 GOOD = (124, 214, 144)
 WARN = (242, 192, 92)
@@ -56,6 +66,9 @@ STATUS_COLORS = {"thinking": WARN, "pressing": GOOD, "invalid": BAD, "error": BA
 HELP_LINES = (
     "Space          pause or resume the run (it stops at the next step)",
     "+ / -          faster / slower (x0.5 ... x16, max)",
+    "PgUp / PgDn    scroll the thought log back / forward (also the mouse wheel)",
+    "Up / Down      scroll the log three lines",
+    "Home / End     oldest turn in the log / back to the newest",
     "F1             this help",
     "Esc            close the window (the run goes on without it)",
 )
@@ -63,12 +76,20 @@ VIEWER_HELP_LINES = (
     "Left / Right   previous / next turn",
     "PageUp / Down  ten turns back / forward",
     "Home / End     first / last turn",
+    "Up / Down      scroll the thought log (also the mouse wheel)",
     "Space          play through, about one turn a second",
     "number, Enter  jump to that turn",
     "F1             this help          Esc  close",
 )
 
 Line = tuple[str, tuple[int, int, int]]
+
+
+class LogLine(NamedTuple):
+    text: str
+    color: tuple[int, int, int]
+    bold: bool = False
+    bg: tuple[int, int, int] | None = None
 
 
 @dataclass
@@ -81,6 +102,39 @@ class Block:
     gap_before: bool = False
 
 
+class LogScroll:
+    """How far the thought log is scrolled back, in lines from the newest.
+
+    New text at the bottom does not move a log that has been scrolled back: the offset
+    grows with it, so what the person is reading stays where it is. At offset 0 the log
+    follows the newest line."""
+
+    def __init__(self) -> None:
+        self.offset = 0
+        self.total = 0  # lines in the log when it was last drawn
+        self.rows = 1  # lines the log area holds
+
+    def scroll(self, lines: int) -> None:
+        """Positive scrolls back toward older turns, negative toward the newest."""
+        self.offset = max(0, self.offset + lines)
+
+    def page(self, direction: int) -> None:
+        self.scroll(direction * max(1, self.rows - 2))
+
+    def to_top(self) -> None:
+        self.offset = 10**9
+
+    def to_bottom(self) -> None:
+        self.offset = 0
+
+    def sync(self, total: int, rows: int) -> None:
+        """Called by the painter with the log's size: keep a scrolled-back view anchored."""
+        if self.offset > 0 and total > self.total:
+            self.offset += total - self.total
+        self.total, self.rows = total, max(1, rows)
+        self.offset = max(0, min(self.offset, total - rows))
+
+
 class Painter:
     def __init__(self) -> None:
         pygame.font.init()
@@ -91,6 +145,8 @@ class Painter:
         self.lh = self.font.get_linesize() + 1
         self.cw = self.font.size("M")[0]
         self._cache: dict[tuple, pygame.Surface] = {}
+        self._entry_cache: dict[int, tuple[ThoughtEntry, int, int, list[LogLine]]] = {}
+        self.log_rows = 1  # lines the log area held at the last draw
 
     # --------------------------------------------------------------- text
 
@@ -139,7 +195,7 @@ class Painter:
             prefix = indent
         return lines
 
-    # -------------------------------------------------------------- panel
+    # --------------------------------------------------------------- draw
 
     def draw(
         self,
@@ -151,11 +207,12 @@ class Painter:
         selected_turn: int | None = None,
         bar: str = "",
         help_lines: Sequence[str] | None = None,
+        scroll: LogScroll | None = None,
     ) -> None:
         surface.fill(BG)
         self._draw_game(surface, state, game, bar, help_lines)
-        self._draw_panel(surface, state, now)
-        self._draw_turn_list(surface, state, selected_turn, now)
+        self._draw_panel(surface, state, now, selected_turn, scroll or LogScroll())
+        self._draw_bottom(surface, state, selected_turn, now)
 
     def _draw_game(self, surface, state, game, bar, help_lines) -> None:
         area = pygame.Rect(0, 0, GAME_W, GAME_H)
@@ -199,6 +256,8 @@ class Painter:
         for i, line in enumerate(help_lines):
             surface.blit(self.text_surface(line, TEXT), (box.x + PAD, box.y + int((i + 1.5) * self.lh)))
 
+    # ------------------------------------------------------------- header
+
     def header_lines(self, state: PanelState, now: float | None, width: int = PANEL_W - 2 * PAD) -> list[Line]:
         where = " · ".join(p for p in (state.scenario, state.preset) if p)
         trial = f"trial {state.trial}" + (f"/{state.trials}" if state.trials and state.trials >= state.trial else "")
@@ -209,46 +268,163 @@ class Painter:
         if state.speed is not None:
             bits.append("speed " + speed_label(state.speed))
         milestones = ", ".join(state.milestones) if state.milestones else "none yet"
-        reached = [(line, GOOD if state.milestones else DIM) for line in self.wrap(milestones, width, "milestones: ", "  ")[:2]]
-        return [(state.model or "(model)", TEXT), (where, DIM), ("  ·  ".join(bits), TEXT), *reached]
+        reached = self.wrap(milestones, width, "milestones: ", "  ")[0]
+        return [
+            (state.model or "(model)", TEXT),
+            (where, DIM),
+            ("  ·  ".join(bits), TEXT),
+            (reached, GOOD if state.milestones else DIM),
+        ]
 
-    def _blocks(self, s: PanelState, now: float | None, width: int) -> list[Block]:
+    # ----------------------------------------------------------- thought log
+
+    def entry_lines(self, entry: ThoughtEntry, width: int) -> list[LogLine]:
+        """The lines of one log entry, laid out for ``width`` pixels (cached until it changes)."""
+        cached = self._entry_cache.get(id(entry))
+        if cached is not None and cached[0] is entry and cached[1] == entry.rev and cached[2] == width:
+            return cached[3]
+        lines = self._build_entry(entry, width)
+        if len(self._entry_cache) > 800:
+            self._entry_cache.clear()
+        self._entry_cache[id(entry)] = (entry, entry.rev, width, lines)
+        return lines
+
+    def _build_entry(self, e: ThoughtEntry, width: int) -> list[LogLine]:
         wrap = lambda text, prefix="", indent="": self.wrap(text, width, prefix, indent)  # noqa: E731
-        blocks: list[Block] = [Block([("MODEL", HEAD)], 1, heading=True)]
-        status = self.fit(s.status_line(now), width)
-        blocks.append(Block([(status, STATUS_COLORS.get(s.status_kind, TEXT))], 1))
-        if s.goals:
-            lines = [("Goals", DIM)] + [(l, TEXT) for g in s.goals for l in wrap(g, "- ", "  ")]
-            blocks.append(Block(lines[:5], min(2, len(lines)), priority=6))
-        if s.invalid_reason:
-            blocks.append(Block([(l, BAD) for l in wrap(f"The reply could not be used: {s.invalid_reason}")], 1, priority=2))
-            if s.invalid_raw:
-                blocks.append(Block([(l, DIM) for l in wrap(s.invalid_raw)][:6], 1, priority=5))
-        if s.reasoning:
-            blocks.append(Block([(l, TEXT) for l in wrap(s.reasoning)][:16], 2, priority=1))
-        if s.actions:
-            blocks.append(Block([(l, GOOD) for l in wrap(s.actions, "Actions: ", "         ")][:3], 1, priority=2))
-        if s.note:
-            blocks.append(Block([(l, WARN) for l in wrap(s.note, "Note: ", "      ")][:3], 1, priority=4))
-        if s.thinking:
-            tail = [(l, DIM) for l in wrap(s.thinking.strip())]
-            blocks.append(Block([("Thinking (last lines)", DIM)] + tail[-5:], 2, priority=6, keep="tail"))
-        blocks.append(Block([("RESULT", HEAD)], 1, heading=True, gap_before=True))
-        if s.feedback or s.skipped:
-            text = s.feedback or "(turn skipped)"
-            if s.stop_event:
-                text += f"  [{s.stop_event}]"
-            blocks.append(Block([(l, WARN if s.skipped else TEXT) for l in wrap(text)][:4], 1, priority=2))
+        if e.kind == "reflection":
+            title = f"Looking back after turn {e.turn}" + (f"  ({e.trigger})" if e.trigger else "")
         else:
-            blocks.append(Block([("(nothing yet)", DIM)], 1))
-        blocks.append(Block([("HARNESS SEES", HEAD)], 1, heading=True, gap_before=True))
+            title = f"Turn {e.turn}"
+        if e.latency_s is not None:
+            title += f"  ·  {e.latency_s:.1f} s"
+        out: list[LogLine] = [LogLine(self.fit(title, width), HEAD, True, BG_BAR)]
+
+        for problem in e.problems:
+            out += [LogLine(l, BAD) for l in wrap(problem)]
+        if e.problems and e.invalid_raw:
+            out += [LogLine(l, DIM) for l in wrap(e.invalid_raw, "got: ", "     ")[:3]]
+
+        if e.stream is not None:
+            view = e.stream.view()
+            thinking, reasoning, writing, started = view.thinking, view.reasoning, view.writing, view.started
+            cap = THINK_LINES_LIVE
+        else:
+            thinking, reasoning, writing, started = e.thinking, e.reasoning, None, bool(e.reasoning or e.actions)
+            cap = THINK_LINES_DONE
+        if thinking.strip():
+            rows = wrap(thinking.strip())
+            out.append(LogLine("Thinking" + (" (the end of it)" if len(rows) > cap else ""), DIMMER, True))
+            shown = rows[-cap:]
+            if len(rows) > cap:
+                shown[0] = "…" + shown[0]
+            out += [LogLine(l, DIMMER) for l in shown]
+        if reasoning.strip():
+            out += [LogLine(l, TEXT) for l in wrap(reasoning.strip())]
+        elif e.pending and not started and not e.problems:
+            out.append(LogLine("(waiting for the model)", DIM))
+        if writing:
+            out.append(LogLine(f"writing {writing}…", DIM))
+        if e.actions:
+            out += [LogLine(l, GOOD) for l in wrap(e.actions, "Actions: ", "         ")]
+        if e.note:
+            out += [LogLine(l, WARN) for l in wrap(e.note, "Note: ", "      ")]
+        for change in e.changes:
+            out += [LogLine(l, HEAD) for l in wrap(change, "Memory: ", "        ")]
+        if e.kind == "turn":
+            if e.result or e.skipped:
+                text = e.result or "(turn skipped)"
+                if e.stop_event:
+                    text += f"  [{e.stop_event}]"
+                out += [LogLine(l, BAD if e.skipped else TEXT) for l in wrap(text, "Result: ", "        ")]
+            elif e.pending and e.actions and e.stream is None:
+                out.append(LogLine("Result: …", DIM))
+        return out
+
+    def log_lines(self, entries: Sequence[ThoughtEntry], width: int) -> list[tuple[LogLine, int]]:
+        """Every line of the log, each with the index of the entry it belongs to."""
+        flat: list[tuple[LogLine, int]] = []
+        for index, entry in enumerate(entries):
+            flat += [(line, index) for line in self.entry_lines(entry, width)]
+        return flat
+
+    def _draw_status_bar(self, surface: pygame.Surface, state: PanelState, y: int, now: float | None) -> int:
+        x = PANEL_X + 1
+        surface.fill(BG_BAR, pygame.Rect(x, y - 3, PANEL_W - 1, self.lh + 6))
+        color = STATUS_COLORS.get(state.status_kind, TEXT)
+        surface.fill(color, pygame.Rect(x, y - 3, ACCENT_W, self.lh + 6))
+        text = self.fit(state.status_line(now), PANEL_W - 2 * PAD)
+        surface.blit(self.text_surface(text, color, True), (PANEL_X + PAD, y))
+        return y + self.lh + 6 + 4
+
+    def _draw_panel(self, surface: pygame.Surface, state: PanelState, now: float | None,
+                    selected_turn: int | None, scroll: LogScroll) -> None:
+        area = pygame.Rect(PANEL_X, 0, PANEL_W, WINDOW_SIZE[1])
+        surface.fill(BG_PANEL, area)
+        pygame.draw.line(surface, RULE, (PANEL_X, 0), (PANEL_X, WINDOW_SIZE[1]))
+        x = PANEL_X + PAD
+        width = PANEL_W - 2 * PAD
+        y = PAD
+        for i, (text, color) in enumerate(self.header_lines(state, now)):
+            surface.blit(self.text_surface(self.fit(text, width), color, i == 0), (x, y))
+            y += self.lh
+        y += 3
+        pygame.draw.line(surface, RULE, (x, y), (x + width, y))
+        y += GAP + 3
+        y = self._draw_status_bar(surface, state, y, now)
+
+        # the log's heading row, with the scroll hint at its right
+        surface.blit(self.text_surface("THOUGHTS", HEAD, True), (x, y))
+        entries = list(state.log)
+        text_w = width - ACCENT_W - 4
+        flat = self.log_lines(entries, text_w)
+        rows = max(1, (WINDOW_SIZE[1] - (y + self.lh + 2) - PAD) // self.lh)
+        scroll.sync(len(flat), rows)
+        self.log_rows = rows
+        if scroll.offset > 0:
+            hint, hint_color = f"scrolled back {scroll.offset} lines · End: latest", WARN
+        elif len(flat) > rows:
+            hint, hint_color = "PgUp/PgDn: earlier turns", DIM
+        else:
+            hint, hint_color = "", DIM
+        if hint:
+            tag = self.text_surface(hint, hint_color, scroll.offset > 0)
+            surface.blit(tag, (x + width - tag.get_width(), y))
+        y += self.lh + 2
+
+        if not flat:
+            surface.blit(self.text_surface("(no turns yet)", DIM), (x, y))
+            return
+        end = len(flat) - scroll.offset
+        visible = flat[max(0, end - rows):end]
+        for line, index in visible:
+            entry = entries[index]
+            selected = selected_turn is not None and entry.kind == "turn" and entry.turn == selected_turn
+            live = selected_turn is None and entry.pending
+            bg = line.bg
+            if selected:
+                bg = BG_SELECT_HEAD if line.bg is not None else BG_SELECT
+            if bg is not None:
+                surface.fill(bg, pygame.Rect(PANEL_X + 1, y - 1, PANEL_W - 1, self.lh))
+            if selected or live:
+                surface.fill(HEAD if selected else WARN, pygame.Rect(PANEL_X + 1, y - 1, ACCENT_W, self.lh))
+            surface.blit(self.text_surface(self.fit(line.text, text_w), line.color, line.bold), (x + ACCENT_W + 4, y))
+            y += self.lh
+
+    # ----------------------------------------------- the strip under the game
+
+    def _sees_blocks(self, s: PanelState, width: int) -> list[Block]:
+        wrap = lambda text, prefix="", indent="": self.wrap(text, width, prefix, indent)  # noqa: E731
+        blocks: list[Block] = [Block([("HARNESS SEES", HEAD)], 1, heading=True)]
         place = " · ".join(p for p in (s.mode, s.location) if p) or "(nothing yet)"
         blocks.append(Block([(l, TEXT) for l in wrap(place)][:2], 1, priority=3))
         if s.dialog_text:
             blocks.append(Block([(l, DIM) for l in wrap(s.dialog_text, "text: ", "      ")][:6], 2, priority=3))
+        if s.goals:
+            lines = [(l, TEXT) for g in s.goals for l in wrap(g, "goal: ", "      ")]
+            blocks.append(Block(lines[:3], 1, priority=6))
         if s.nudge or s.hint:
             what = ("Hint: " + s.hint) if s.hint else f"Stuck level {s.stuck_level}: {s.nudge}"
-            blocks.append(Block([(l, WARN) for l in wrap(what)][:3], 1, priority=7))
+            blocks.append(Block([(l, WARN) for l in wrap(what)][:3], 1, priority=2))
         if s.memory:
             tail = [(l, TEXT) for line in s.memory for l in wrap(line, "", "  ")]
             blocks.append(Block([(s.memory_title.upper(), HEAD)], 1, heading=True, gap_before=True))
@@ -281,23 +457,23 @@ class Painter:
                 out.append(part)
         return out
 
-    def _draw_panel(self, surface: pygame.Surface, state: PanelState, now: float | None) -> None:
-        area = pygame.Rect(PANEL_X, 0, PANEL_W, WINDOW_SIZE[1])
-        surface.fill(BG_PANEL, area)
-        pygame.draw.line(surface, RULE, (PANEL_X, 0), (PANEL_X, WINDOW_SIZE[1]))
-        x = PANEL_X + PAD
-        width = PANEL_W - 2 * PAD
-        y = PAD
-        for i, (text, color) in enumerate(self.header_lines(state, now)):
-            surface.blit(self.text_surface(self.fit(text, width), color, i == 0), (x, y))
-            y += self.lh
-        y += 3
-        pygame.draw.line(surface, RULE, (x, y), (x + width, y))
-        y += GAP
+    def turn_line_text(self, line: TurnLine) -> tuple[str, tuple[int, int, int]]:
+        actions = line.actions if len(line.actions) <= 14 else line.actions[:13] + "…"
+        mark = f" [{line.stop_event}]" if line.stop_event else ""
+        return f"{line.turn:>4}  {actions:<14}  {line.result}{mark}", (BAD if line.skipped else TEXT)
 
-        blocks = self._blocks(state, now, width)
+    def _draw_bottom(self, surface: pygame.Surface, state: PanelState, selected_turn: int | None, now: float | None) -> None:
+        top = GAME_H + 4
+        surface.fill(BG_BAR, pygame.Rect(0, top, GAME_W, WINDOW_SIZE[1] - top))
+        self._draw_turn_list(surface, state, selected_turn, now, top)
+        pygame.draw.line(surface, RULE, (TURNS_W, top + 4), (TURNS_W, WINDOW_SIZE[1] - 4))
+        x = TURNS_W + PAD
+        width = GAME_W - x - PAD
+        y0 = top + 4
+        blocks = self._sees_blocks(state, width)
         gaps = sum(GAP for b in blocks if b.gap_before)
-        lines_available = (WINDOW_SIZE[1] - y - PAD - gaps) // self.lh
+        lines_available = (WINDOW_SIZE[1] - y0 - 4 - gaps) // self.lh
+        y = y0
         for block, lines in zip(blocks, self.allocate(blocks, lines_available)):
             if block.gap_before:
                 y += GAP
@@ -305,17 +481,9 @@ class Painter:
                 surface.blit(self.text_surface(self.fit(text, width), color, block.heading), (x, y))
                 y += self.lh
 
-    # ---------------------------------------------------------- turn list
-
-    def turn_line_text(self, line: TurnLine) -> tuple[str, tuple[int, int, int]]:
-        actions = line.actions if len(line.actions) <= 16 else line.actions[:15] + "…"
-        mark = f" [{line.stop_event}]" if line.stop_event else ""
-        return f"{line.turn:>4}  {actions:<16}  {line.result}{mark}", (BAD if line.skipped else TEXT)
-
-    def _draw_turn_list(self, surface: pygame.Surface, state: PanelState, selected_turn: int | None, now: float | None) -> None:
-        top = GAME_H + 4
-        area = pygame.Rect(0, top, GAME_W, WINDOW_SIZE[1] - top)
-        surface.fill(BG_BAR, area)
+    def _draw_turn_list(self, surface: pygame.Surface, state: PanelState, selected_turn: int | None,
+                        now: float | None, top: int) -> None:
+        width = TURNS_W - 2 * PAD
         surface.blit(self.text_surface("TURNS", HEAD, True), (PAD, top + 4))
         y0 = top + 4 + self.lh
         rows = (WINDOW_SIZE[1] - y0 - 4) // self.lh
@@ -327,12 +495,12 @@ class Painter:
         y = y0
         for line in shown:
             if selected_turn is not None and line.turn == selected_turn:
-                surface.fill(BG_SELECT, pygame.Rect(0, y - 1, GAME_W, self.lh))
+                surface.fill(BG_SELECT, pygame.Rect(0, y - 1, TURNS_W - 1, self.lh))
             text, color = self.turn_line_text(line)
-            surface.blit(self.text_surface(self.fit(text, GAME_W - 2 * PAD), color), (PAD, y))
+            surface.blit(self.text_surface(self.fit(text, width), color), (PAD, y))
             y += self.lh
         if pending:
-            surface.blit(self.text_surface(self.fit(pending, GAME_W - 2 * PAD), WARN), (PAD, y))
+            surface.blit(self.text_surface(self.fit(pending, width), WARN), (PAD, y))
         if not lines and not pending:
             surface.blit(self.text_surface("(no turns yet)", DIM), (PAD, y0))
 
