@@ -74,7 +74,7 @@ class World:
         self.games.append(game)
         return game
 
-    def complete(self, messages, *, seed, schema=None):
+    def complete(self, messages, *, seed, schema=None, max_tokens=None):
         model = self.models[min(len(self.games), len(self.models)) - 1]
         return model.complete(messages, seed=seed, schema=schema)
 
@@ -371,7 +371,7 @@ class InterruptingModel(World):
         super().__init__(scripts, **kw)
         self.at_call, self.count = at_call, 0
 
-    def complete(self, messages, *, seed, schema=None):
+    def complete(self, messages, *, seed, schema=None, max_tokens=None):
         self.count += 1
         if self.count == self.at_call:
             raise KeyboardInterrupt

@@ -10,6 +10,7 @@ from harness.core.config import (
     apply_overrides,
     is_private_host,
     NOT_IMPLEMENTED_SWITCHES,
+    OPT_IN_SWITCHES,
     PRESETS,
     Config,
     ConfigError,
@@ -32,7 +33,8 @@ def write(tmp_path: Path, text: str, name: str = "c.toml") -> Path:
 def test_switch_names_match_spec():
     assert set(HELP_SWITCHES) == {
         "screenshot", "ram_facts", "dialog_text", "action_feedback", "loop_detection", "notes",
-        "auto_advance_text", "turn_summary", "notes_review", "grid_overlay", "tile_grid", "exploration_map", "pathfinder",
+        "auto_advance_text", "knowledge_base", "reflection",
+        "turn_summary", "notes_review", "grid_overlay", "tile_grid", "exploration_map", "pathfinder",
     }
     assert NOT_IMPLEMENTED_SWITCHES <= set(HELP_SWITCHES)
 
@@ -63,7 +65,7 @@ def test_pixels_only_preset(tmp_path):
 def test_full_preset_is_every_implemented_switch_and_loads(tmp_path):
     cfg = load_config(write(tmp_path, '[help]\npreset = "full"\n'))
     on = {k for k, v in cfg.help.switches().items() if v}
-    assert on == set(HELP_SWITCHES) - NOT_IMPLEMENTED_SWITCHES
+    assert on == set(HELP_SWITCHES) - NOT_IMPLEMENTED_SWITCHES - OPT_IN_SWITCHES
     assert on == {"screenshot", "ram_facts", "dialog_text", "action_feedback", "loop_detection", "notes",
                   "auto_advance_text", "tile_grid"}
     assert cfg.help.overridden == ()

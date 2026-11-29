@@ -22,7 +22,31 @@ Rules, in the order they are checked:
    total over the limit is ``too_many_presses``, and the list is never cut short.
 8. A ``note`` that is empty or whitespace-only becomes ``None``.
 
-Standard library only, apart from ``harness.core.interfaces``.
+With the knowledge base on (``parse_reply(..., knowledge=True)``) the reply
+may also carry ``goals``, ``remember`` and ``recall``, and ``note`` is not
+allowed (the knowledge base replaces the notes, and the rules do not offer
+it). With it off those three are ``extra_field`` and everything above is
+unchanged, so a run without the feature behaves as before.
+
+9. ``goals``: a list of strings, at most ``MAX_GOALS`` after blank items are
+   dropped (``too_many_goals``). An empty list clears the goals; leaving the
+   field out, or null, keeps them.
+10. ``remember``: a list of at most ``MAX_REMEMBER`` objects (``too_many_writes``),
+    each with exactly ``name`` (1 to ``MAX_NAME_CHARS`` characters after
+    flattening, else ``bad_name``) and ``text`` (a string or null; empty or
+    null deletes the entry).
+11. ``recall``: a list of names, at most ``MAX_RECALL`` after blank items and
+    repeats are dropped (``too_many_recalls``), each at most
+    ``MAX_NAME_CHARS`` characters (``bad_name``).
+
+Text length is not a reply limit: the knowledge base cuts a long text or goal
+and tells the model so on its next turn.
+
+A reflection reply (``parse_reflection``) has ``reasoning`` and optional
+``goals`` and ``remember`` only, with the same rules, and no ``actions``.
+
+Standard library only, apart from ``harness.core.interfaces`` and
+``harness.core.memory``.
 """
 from __future__ import annotations
 
@@ -32,6 +56,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from harness.core.interfaces import MAX_PRESSES_PER_TURN, Button, Press
+from harness.core.memory import MAX_GOALS, clean_line
 
 REASON_CODES = (
     "truncated",
@@ -45,6 +70,21 @@ REASON_CODES = (
     "no_actions",
     "too_many_presses",
 )
+
+#: Reason codes that only the knowledge-base fields produce.
+KNOWLEDGE_REASON_CODES = (
+    "too_many_goals",
+    "too_many_writes",
+    "too_many_recalls",
+    "bad_name",
+)
+
+MAX_REMEMBER = 5
+"""Entries one reply may write."""
+MAX_RECALL = 5
+"""Names one reply may recall."""
+MAX_NAME_CHARS = 60
+"""Longest entry name, in characters after flattening."""
 
 _BUTTON_BY_NAME = {button.value: button for button in Button}
 
@@ -75,16 +115,48 @@ REPLY_SCHEMA: dict[str, Any] = {
     "additionalProperties": False,
 }
 
+_GOALS_SCHEMA: dict[str, Any] = {"type": "array", "maxItems": MAX_GOALS, "items": {"type": "string"}}
+_REMEMBER_SCHEMA: dict[str, Any] = {
+    "type": "array",
+    "maxItems": MAX_REMEMBER,
+    "items": {
+        "type": "object",
+        "properties": {"name": {"type": "string"}, "text": {"type": ["string", "null"]}},
+        "required": ["name", "text"],
+        "additionalProperties": False,
+    },
+}
+_RECALL_SCHEMA: dict[str, Any] = {"type": "array", "maxItems": MAX_RECALL, "items": {"type": "string"}}
+
+
+def reply_schema(*, knowledge: bool = False) -> dict[str, Any]:
+    """The reply schema for the ``knowledge_base`` switch. Off, it is ``REPLY_SCHEMA`` itself."""
+    if not knowledge:
+        return REPLY_SCHEMA
+    properties = {k: v for k, v in REPLY_SCHEMA["properties"].items() if k != "note"}
+    properties.update(goals=_GOALS_SCHEMA, remember=_REMEMBER_SCHEMA, recall=_RECALL_SCHEMA)
+    return {**REPLY_SCHEMA, "properties": properties}
+
+
+#: Schema of a reflection reply: no actions.
+REFLECTION_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {"reasoning": {"type": "string"}, "goals": _GOALS_SCHEMA, "remember": _REMEMBER_SCHEMA},
+    "required": ["reasoning"],
+    "additionalProperties": False,
+}
+
 
 class InvalidReply(Exception):
     """A model reply that failed validation.
 
-    ``reason`` is one of ``REASON_CODES`` and is meant for the turn log and the
-    invalid-reply metric. ``message`` is a short plain-English explanation.
+    ``reason`` is one of ``REASON_CODES`` or ``KNOWLEDGE_REASON_CODES`` and is
+    meant for the turn log and the invalid-reply metric. ``message`` is a
+    short plain-English explanation.
     """
 
     def __init__(self, reason: str, message: str):
-        if reason not in REASON_CODES:
+        if reason not in REASON_CODES and reason not in KNOWLEDGE_REASON_CODES:
             raise ValueError(f"unknown reply reason code: {reason!r}")
         super().__init__(f"{reason}: {message}")
         self.reason = reason
@@ -92,10 +164,29 @@ class InvalidReply(Exception):
 
 
 @dataclass(frozen=True)
+class MemoryWrite:
+    """One item of ``remember``. A ``text`` that is None or blank deletes the entry."""
+
+    name: str
+    text: str | None
+
+
+@dataclass(frozen=True)
 class ParsedReply:
     reasoning: str
     presses: tuple[Press, ...]
     note: str | None
+    goals: tuple[str, ...] | None = None
+    """The new goal list, or None when the reply did not send one."""
+    remember: tuple[MemoryWrite, ...] = ()
+    recall: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class ParsedReflection:
+    reasoning: str
+    goals: tuple[str, ...] | None = None
+    remember: tuple[MemoryWrite, ...] = ()
 
 
 # A single Markdown fence around the whole reply, with an optional "json" tag.
@@ -177,8 +268,7 @@ def _parse_action(item: Any, index: int) -> Press:
     return Press(button=button, count=count)
 
 
-def parse_reply(text: str, truncated: bool = False) -> ParsedReply:
-    """Validate a model reply and return its parts, or raise ``InvalidReply``."""
+def _load_object(text: str, truncated: bool) -> dict[str, Any]:
     if truncated:
         raise InvalidReply("truncated", "the reply hit the output token limit before it finished")
 
@@ -194,12 +284,96 @@ def parse_reply(text: str, truncated: bool = False) -> ParsedReply:
 
     if not isinstance(data, dict):
         raise InvalidReply("not_object", f"the top level is {_kind(data)}, not an object")
+    return data
 
-    _check_keys(data, required=("reasoning", "actions"), optional=("note",), where="the reply")
 
+def _parse_reasoning(data: dict[str, Any]) -> str:
     reasoning = data["reasoning"]
     if not isinstance(reasoning, str):
         raise InvalidReply("bad_type", f"reasoning must be a string, not {_kind(reasoning)}")
+    return reasoning
+
+
+def _parse_name(raw: Any, where: str) -> str:
+    if not isinstance(raw, str):
+        raise InvalidReply("bad_type", f"{where} must be a string, not {_kind(raw)}")
+    name = clean_line(raw)
+    if not name:
+        raise InvalidReply("bad_name", f"{where} is empty; give every entry a short name")
+    if len(name) > MAX_NAME_CHARS:
+        raise InvalidReply("bad_name", f"{where} is {len(name)} characters long; a name has at most {MAX_NAME_CHARS}")
+    return name
+
+
+def _parse_goals(data: dict[str, Any]) -> tuple[str, ...] | None:
+    goals = data.get("goals")
+    if goals is None:
+        return None
+    if not isinstance(goals, list):
+        raise InvalidReply("bad_type", f"goals must be a list of strings, not {_kind(goals)}")
+    for index, goal in enumerate(goals, start=1):
+        if not isinstance(goal, str):
+            raise InvalidReply("bad_type", f"goal {index} must be a string, not {_kind(goal)}")
+    kept = tuple(clean_line(g) for g in goals if clean_line(g))
+    if len(kept) > MAX_GOALS:
+        raise InvalidReply("too_many_goals", f"there are {len(kept)} goals; the limit is {MAX_GOALS}")
+    return kept
+
+
+def _parse_remember(data: dict[str, Any]) -> tuple[MemoryWrite, ...]:
+    items = data.get("remember")
+    if items is None:
+        return ()
+    if not isinstance(items, list):
+        raise InvalidReply("bad_type", f"remember must be a list of objects, not {_kind(items)}")
+    if len(items) > MAX_REMEMBER:
+        raise InvalidReply("too_many_writes", f"remember has {len(items)} items; the limit is {MAX_REMEMBER} per answer")
+    writes = []
+    for index, item in enumerate(items, start=1):
+        where = f"remember item {index}"
+        if not isinstance(item, dict):
+            raise InvalidReply("bad_type", f"{where} must be an object, not {_kind(item)}")
+        _check_keys(item, required=("name", "text"), optional=(), where=where)
+        name = _parse_name(item["name"], f"the name of {where}")
+        text = item["text"]
+        if text is not None and not isinstance(text, str):
+            raise InvalidReply("bad_type", f"the text of {where} must be a string or null, not {_kind(text)}")
+        writes.append(MemoryWrite(name=name, text=text))
+    return tuple(writes)
+
+
+def _parse_recall(data: dict[str, Any]) -> tuple[str, ...]:
+    items = data.get("recall")
+    if items is None:
+        return ()
+    if not isinstance(items, list):
+        raise InvalidReply("bad_type", f"recall must be a list of names, not {_kind(items)}")
+    names: list[str] = []
+    seen: set[str] = set()
+    for index, item in enumerate(items, start=1):
+        if not isinstance(item, str):
+            raise InvalidReply("bad_type", f"recall item {index} must be a string, not {_kind(item)}")
+        if not clean_line(item):
+            continue
+        name = _parse_name(item, f"recall item {index}")
+        if name.casefold() not in seen:
+            seen.add(name.casefold())
+            names.append(name)
+    if len(names) > MAX_RECALL:
+        raise InvalidReply("too_many_recalls", f"recall has {len(names)} names; the limit is {MAX_RECALL} per answer")
+    return tuple(names)
+
+
+def parse_reply(text: str, truncated: bool = False, *, knowledge: bool = False) -> ParsedReply:
+    """Validate a model reply and return its parts, or raise ``InvalidReply``.
+
+    ``knowledge`` is the ``knowledge_base`` switch: on, the reply may carry
+    ``goals``, ``remember`` and ``recall`` and may not carry ``note``."""
+    data = _load_object(text, truncated)
+    optional = ("goals", "remember", "recall") if knowledge else ("note",)
+    _check_keys(data, required=("reasoning", "actions"), optional=optional, where="the reply")
+
+    reasoning = _parse_reasoning(data)
 
     actions = data["actions"]
     if not isinstance(actions, list):
@@ -215,6 +389,16 @@ def parse_reply(text: str, truncated: bool = False) -> ParsedReply:
             f"the actions add up to {total} presses; the limit is {MAX_PRESSES_PER_TURN}",
         )
 
+    if knowledge:
+        return ParsedReply(
+            reasoning=reasoning,
+            presses=presses,
+            note=None,
+            goals=_parse_goals(data),
+            remember=_parse_remember(data),
+            recall=_parse_recall(data),
+        )
+
     note = data.get("note")
     if note is not None and not isinstance(note, str):
         raise InvalidReply("bad_type", f"note must be a string or null, not {_kind(note)}")
@@ -224,21 +408,52 @@ def parse_reply(text: str, truncated: bool = False) -> ParsedReply:
     return ParsedReply(reasoning=reasoning, presses=presses, note=note)
 
 
+def parse_reflection(text: str, truncated: bool = False) -> ParsedReflection:
+    """Validate a reflection reply: ``reasoning`` and optional ``goals`` and
+    ``remember``, nothing else. Raises ``InvalidReply``."""
+    data = _load_object(text, truncated)
+    _check_keys(data, required=("reasoning",), optional=("goals", "remember"), where="the reply")
+    return ParsedReflection(reasoning=_parse_reasoning(data), goals=_parse_goals(data), remember=_parse_remember(data))
+
+
 _SHAPE = (
     '{"reasoning": "one or two sentences", '
     '"actions": [{"button": "UP", "count": 3}, {"button": "A"}], '
     '"note": "optional text"}'
 )
 
+_SHAPE_KNOWLEDGE = (
+    '{"reasoning": "one or two sentences", '
+    '"actions": [{"button": "UP", "count": 3}, {"button": "A"}]} '
+    'plus, only when needed, "goals": ["..."], "remember": [{"name": "...", "text": "..."}] and "recall": ["..."]'
+)
 
-def retry_message(error: InvalidReply) -> str:
-    """Two plain sentences to send back to the model on its single retry."""
+_SHAPE_REFLECTION = (
+    '{"reasoning": "one or two sentences", '
+    '"goals": ["..."], "remember": [{"name": "a short name", "text": "a sentence or two"}]}'
+)
+
+
+def _first_sentence(error: InvalidReply) -> str:
     if error.reason == "truncated":
-        first = "Your last reply was cut off before it finished, so it could not be used; keep the reasoning to one or two sentences"
-    else:
-        first = f"Your last reply was not valid: {error.message}"
+        return "Your last reply was cut off before it finished, so it could not be used; keep the reasoning to one or two sentences"
+    return f"Your last reply was not valid: {error.message}"
+
+
+def retry_message(error: InvalidReply, *, knowledge: bool = False) -> str:
+    """Two plain sentences to send back to the model on its single retry.
+    With ``knowledge`` the shape names the knowledge-base fields instead of ``note``."""
+    shape = _SHAPE_KNOWLEDGE if knowledge else _SHAPE
     return (
-        f"{first}. Reply again with only one JSON object shaped like {_SHAPE}, "
+        f"{_first_sentence(error)}. Reply again with only one JSON object shaped like {shape}, "
         f"using buttons A, B, UP, DOWN, LEFT, RIGHT, START or SELECT and at most "
         f"{MAX_PRESSES_PER_TURN} presses in total."
+    )
+
+
+def retry_reflection_message(error: InvalidReply) -> str:
+    """The retry message for a reflection reply, which has no actions."""
+    return (
+        f"{_first_sentence(error)}. Reply again with only one JSON object shaped like {_SHAPE_REFLECTION}, "
+        f"with at most {MAX_GOALS} goals and {MAX_REMEMBER} remember items, and no actions."
     )

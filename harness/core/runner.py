@@ -540,11 +540,16 @@ def format_turn_line(trial_n: int, record: TurnRecord) -> str:
 # --------------------------------------------------------------------------
 
 
+#: Switches added after the first run folders were written; read as off when absent.
+_LATER_SWITCHES = ("auto_advance_text", "knowledge_base", "reflection")
+
+
 def read_run_config(run_dir: Path | str) -> Config:
     """The run's saved ``config.toml``. A run folder lists every switch it had, so a
-    ``[help]`` table without ``auto_advance_text`` was written before that switch
-    existed: it is read as off, not as the preset's value, so an old trial is
-    replayed and summarised as it was played."""
+    ``[help]`` table without ``auto_advance_text``, ``knowledge_base`` or
+    ``reflection`` was written before that switch existed: it is read as off, not
+    as the preset's value, so an old trial is replayed and summarised as it was
+    played."""
     run_dir = Path(run_dir)
     path = run_dir / "config.toml"
     try:
@@ -556,8 +561,10 @@ def read_run_config(run_dir: Path | str) -> Config:
         except tomllib.TOMLDecodeError as exc:
             raise ConfigError(f"{path}: not valid TOML: {exc}") from None
         help_table = data.get("help")
-        if isinstance(help_table, dict) and "auto_advance_text" not in help_table:
-            data = {**data, "help": {**help_table, "auto_advance_text": False}}
+        if isinstance(help_table, dict):
+            missing = {name: False for name in _LATER_SWITCHES if name not in help_table}
+            if missing:
+                data = {**data, "help": {**help_table, **missing}}
         try:
             return parse_config(data, base_dir=path.resolve().parent)
         except ConfigError as exc:

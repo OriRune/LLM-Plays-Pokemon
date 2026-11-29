@@ -274,14 +274,18 @@ class ModelClient:
         *,
         seed: int,
         schema: Mapping[str, Any] | None = None,
+        max_tokens: int | None = None,
     ) -> dict[str, Any]:
-        """The JSON body ``complete`` would send."""
+        """The JSON body ``complete`` would send. ``max_tokens`` replaces
+        ``model.max_tokens`` for this one request (the reflection call has its own cap)."""
         cfg = self.config
+        if max_tokens is not None and (isinstance(max_tokens, bool) or not isinstance(max_tokens, int) or max_tokens < 1):
+            raise ModelError("config", f"max_tokens must be a positive integer, got {max_tokens!r}")
         body: dict[str, Any] = {
             "model": cfg.name,
             "messages": list(messages),
             "temperature": cfg.temperature,
-            "max_tokens": cfg.max_tokens,
+            "max_tokens": cfg.max_tokens if max_tokens is None else max_tokens,
             "seed": seed,
             "stream": False,
         }
@@ -301,11 +305,13 @@ class ModelClient:
         *,
         seed: int,
         schema: Mapping[str, Any] | None = None,
+        max_tokens: int | None = None,
     ) -> ModelResponse:
-        """Send ``messages`` and return the reply. Raises ``ModelError``."""
+        """Send ``messages`` and return the reply. Raises ``ModelError``.
+        ``max_tokens``, if given, replaces ``model.max_tokens`` for this call."""
         if not messages:
             raise ModelError("config", "no messages to send")
-        body = self.build_request(messages, seed=seed, schema=schema)
+        body = self.build_request(messages, seed=seed, schema=schema, max_tokens=max_tokens)
         raw, latency, attempts = self._exchange("POST", "/chat/completions", body)
         options = {k: v for k, v in body.items() if k != "messages"}
         return self._parse(raw, latency, attempts, options)

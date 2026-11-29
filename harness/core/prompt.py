@@ -15,6 +15,9 @@ reuse its prompt cache)::
       2. ## Summary of earlier turns                 only when turn_summary is on and
                                                      a summary exists; otherwise absent
       3. ## Your notes                               present iff notes is on; "(none)" if empty
+         ## Your goals                               these three iff knowledge_base is on
+         ## What you know that matches now           (it replaces notes); each "(none)" if empty
+         ## Other things you know (names only)
       4. ## Recent turns, oldest first               always; "(none)" before turn 1
       5. ## Facts                                    present iff ram_facts is on
          ## Map of the screen                        present iff tile_grid is on; "(none)" if the
@@ -23,14 +26,18 @@ reuse its prompt cache)::
                                                      appeared and went by while acting; otherwise absent
          ## Dialog                                   present iff dialog_text is on; "(none)" if no text
       6. ## Current screenshot + the image           present iff screenshot is on
-         ## Result of your last action               present iff action_feedback is on; "(none)" on turn 1
+         ## Result of your last action               present iff action_feedback is on; "(none)" on turn 1.
+                                                     A notice about the model's memory writes (a
+                                                     refusal, a cut) is added to its end
+         ## About your memory                        only when knowledge_base is on, action_feedback
+                                                     is off and there is such a notice
          ## Notice                                   only when loop_detection is on and a nudge is passed
          ## Hint from a human                        only when a hint is passed
 
 The rule for an empty section: a section that a switch controls is either
 absent (switch off) or present with the marker ``(none)`` (switch on, nothing
-to show). Only the summary, the text seen while acting, the nudge and the hint
-are absent when empty, because they appear rarely.
+to show). Only the summary, the text seen while acting, the memory notice, the
+nudge and the hint are absent when empty, because they appear rarely.
 
 Two switches also change the rules text. With ``screenshot`` off the rules say
 the model gets a text description of the game instead of a picture. With
@@ -38,6 +45,27 @@ the model gets a text description of the game instead of a picture. With
 waits for a button is continued automatically (and, when ``dialog_text`` is
 on, shown on the next turn). The adapter does the continuing; the loop passes
 the switch to ``Adapter.act`` and this module only words the rules.
+
+Knowledge base (``knowledge_base``). The goals are always shown. The entries
+shown in full are chosen by ``memory.match_entries`` against a context made
+ONLY of text this same prompt shows (``knowledge_context``): the facts
+(``ram_facts``), the map (``tile_grid``), the dialog and the text seen while
+acting (``dialog_text``) and the feedback line (``action_feedback``). So the
+choice can never reveal something a switch hides. With no words to match on,
+the most recently changed entries are shown instead. Entries are added in rank
+order while the goals and entries fit ``prompt.knowledge_shown_tokens``;
+entries the model named in its last ``recall`` are always shown, after the
+ranked ones. Every other entry is listed by name, all of them, so the model
+knows what it has. The rules then explain ``goals``, ``remember`` and
+``recall`` (``note`` is not offered: the two switches cannot both be on).
+
+``build_reflection_prompt`` builds the separate reflection call (switch
+``reflection``): rules for a reply without actions, the reason for the pause,
+what happened since the last reflection (``reflection_transcript_tokens``,
+the newest turns kept), the facts and dialog under their switches, then the
+goals and entries (``reflection_knowledge_tokens``; all of them if they fit).
+No image. The reason names the adapter's label (such as "a battle ended") and
+says a milestone was reached only when ``ram_facts`` is on.
 
 ``mode``, ``location``, ``facts`` and ``progress`` of the ``Observation`` are
 never read here. The facts block is the adapter's ``facts_text`` and nothing
@@ -56,11 +84,36 @@ from typing import Any, Sequence
 
 from PIL import Image
 
-from harness.core.config import Config
+from harness.core.config import Config, HelpConfig
 from harness.core.interfaces import MAX_PRESSES_PER_TURN, Button, Observation, Press
-from harness.core.memory import History, HistoryEntry, Notes, clean_line
+from harness.core.memory import (
+    MAX_GOALS,
+    Entry,
+    History,
+    HistoryEntry,
+    KnowledgeBase,
+    Notes,
+    TranscriptTurn,
+    clean_line,
+    estimate_tokens,
+    match_entries,
+    match_words,
+    name_key,
+)
+from harness.core.reply import MAX_REMEMBER
 
-__all__ = ["Prompt", "build_prompt", "rules_text", "upscale_png", "NONE_MARKER"]
+__all__ = [
+    "Prompt",
+    "ReflectionReason",
+    "build_prompt",
+    "build_reflection_prompt",
+    "knowledge_context",
+    "reflection_rules_text",
+    "rules_text",
+    "select_knowledge",
+    "upscale_png",
+    "NONE_MARKER",
+]
 
 NONE_MARKER = "(none)"
 
@@ -91,6 +144,40 @@ _RULES_EXAMPLE_WITH_NOTE = """
 
 Example of a valid answer:
 {"reasoning": "The way ahead is open, so I walk up and then press A.", "actions": [{"button": "UP", "count": 3}, {"button": "A"}], "note": "The door on the left did not open."}"""
+
+# The goals, remember and recall fields (knowledge_base). The second example
+# is invented and generic on purpose: it must not hint at any real game.
+_FIELD_GOALS = f"""
+- "goals": optional. Your goals, most important first, at most {MAX_GOALS}. Send it only when your goals change. It replaces the whole list."""
+
+_FIELD_REMEMBER = """
+- "remember": optional. A list of things to keep in your memory, each {"name": "...", "text": "..."}. Writing a name you already have replaces it. An empty text deletes it."""
+
+_FIELD_RECALL = """
+- "recall": optional. A list of names from your memory. Those entries are shown to you in full on your next turn."""
+
+_RULES_KNOWLEDGE_EXAMPLE = """
+
+Example of an answer on a turn where you learned something:
+{"reasoning": "The woman in the blue house said the bakery opens in the morning, so I leave for now.", "actions": [{"button": "DOWN", "count": 2}], "goals": ["Come back to the bakery in the morning"], "remember": [{"name": "bakery", "text": "It was closed when I came. The woman in the blue house said it opens in the morning."}]}"""
+
+# The memory guide, shared by the turn rules and the reflection rules.
+_GUIDE_HEAD = """
+
+About your memory:
+- What you learn is kept only if you write it with "remember"."""
+
+_GUIDE_SHOWN = """
+- Each turn you see your goals, the entries that match what is happening now, and the names of your other entries. Use "recall" to see any of them in full."""
+
+_GUIDE_BODY = f"""
+- Worth keeping: things that stay true. How the game works, what worked and what did not, creatures, places, people, and things to do later.
+- Not worth keeping: where you are right now or what you are about to do. You see that every turn anyway.
+- Write only what you saw happen, not what you guess. If an entry turns out to be wrong, write it again with the right text, or delete it.
+- Keep each entry to a sentence or two, under a short name that says what it is about. At most {MAX_REMEMBER} entries in one answer."""
+
+_GUIDE_TURN_END = """
+- Most turns need no "remember" and no "goals" at all."""
 
 _RULES_TAIL_LIST = f"""
 
@@ -123,6 +210,7 @@ def rules_text(
     screenshot: bool = True,
     auto_advance_text: bool = False,
     dialog_text: bool = True,
+    knowledge: bool = False,
 ) -> str:
     """The system message: the fixed rules, then the adapter's game text.
 
@@ -130,17 +218,52 @@ def rules_text(
     ``notes_enabled``), the wording about what the model sees (a picture, or a
     text description when ``screenshot`` is false) and one sentence about
     automatic text continuing (when ``auto_advance_text`` is true; it says the
-    text is shown on the next turn only if ``dialog_text`` is true).
+    text is shown on the next turn only if ``dialog_text`` is true). With
+    ``knowledge`` (the ``knowledge_base`` switch) the ``goals``, ``remember``
+    and ``recall`` fields are explained, a second example shows a turn where
+    something was learned, and a short guide says what is worth keeping.
     """
     head = _RULES_HEAD if screenshot else _RULES_HEAD.replace(_RULES_HEAD_PICTURE, _RULES_HEAD_TEXT)
     parts = [head]
     if notes_enabled:
         parts.append(_RULES_NOTE_FIELD)
+    if knowledge:
+        parts += [_FIELD_GOALS, _FIELD_REMEMBER, _FIELD_RECALL]
     parts.append(_RULES_EXAMPLE_WITH_NOTE if notes_enabled else _RULES_EXAMPLE)
+    if knowledge:
+        parts.append(_RULES_KNOWLEDGE_EXAMPLE)
     parts.append(_RULES_TAIL_LIST)
     if auto_advance_text:
         parts.append(_RULES_AUTO_ADVANCE_SHOWN if dialog_text else _RULES_AUTO_ADVANCE)
+    if knowledge:
+        parts += [_GUIDE_HEAD, _GUIDE_SHOWN, _GUIDE_BODY, _GUIDE_TURN_END]
     parts.append(_RULES_TAIL_END)
+    text = "".join(parts)
+    game = adapter_text.strip()
+    if game:
+        text += "\n\n" + game
+    return text
+
+
+_REFLECTION_HEAD = """\
+You are playing a video game through an emulator. The game is paused now and you press no buttons. This is a moment to look back at what happened and update your goals and your memory.
+
+Answer with one JSON object and nothing else. It has these fields:
+- "reasoning": one or two short sentences about what you learned."""
+
+_REFLECTION_EXAMPLES = """
+
+Example of a valid answer:
+{"reasoning": "I learned when the bakery opens, so I plan to come back.", "goals": ["Come back to the bakery in the morning"], "remember": [{"name": "bakery", "text": "It was closed when I came. The woman in the blue house said it opens in the morning."}]}
+
+Example of a valid answer when nothing new happened:
+{"reasoning": "Nothing happened that I did not know already.", "remember": []}"""
+
+
+def reflection_rules_text(adapter_text: str = "") -> str:
+    """The system message of the reflection call. It depends on no switch:
+    the reply has no actions and the memory works the same at any help level."""
+    parts = [_REFLECTION_HEAD, _FIELD_GOALS, _FIELD_REMEMBER, _REFLECTION_EXAMPLES, _GUIDE_HEAD, _GUIDE_BODY, _RULES_TAIL_END]
     text = "".join(parts)
     game = adapter_text.strip()
     if game:
@@ -209,6 +332,98 @@ def _history_line(entry: HistoryEntry, with_feedback: bool) -> str:
 
 
 # --------------------------------------------------------------------------
+# Knowledge base
+# --------------------------------------------------------------------------
+
+
+def knowledge_context(
+    switches: HelpConfig,
+    observation: Observation,
+    feedback: str | None,
+    seen_text: Sequence[str] = (),
+) -> str:
+    """The text entries are matched against: only what this prompt shows,
+    each part under the switch that shows it."""
+    parts: list[str] = []
+    if switches.ram_facts:
+        parts.append(observation.facts_text or "")
+    if switches.tile_grid:
+        parts.append(observation.map_text or "")
+    if switches.dialog_text:
+        parts += [t for t in seen_text if t]
+        parts.append(observation.dialog_text or "")
+    if switches.action_feedback:
+        parts.append(feedback or "")
+    return "\n".join(p for p in parts if p)
+
+
+def _entry_cost(entry: Entry) -> int:
+    return estimate_tokens(entry.render() + "\n")
+
+
+def _goal_lines(goals: Sequence[str]) -> list[str]:
+    return [f"{i}. {g}" for i, g in enumerate(goals, start=1)]
+
+
+def select_knowledge(
+    knowledge: KnowledgeBase,
+    context: str,
+    budget_tokens: int,
+    recall: Sequence[str] = (),
+    *,
+    unmatched: bool = False,
+) -> tuple[list[Entry], list[Entry]]:
+    """Which entries to show in full and which by name only.
+
+    Returns ``(shown, others)``. ``shown`` is the ranked entries that fit the
+    budget (after the goals and the recalled entries are counted), then the
+    recalled entries; ``others`` is every remaining entry, sorted by name.
+    Only entries that match ``context`` are ranked, unless ``context`` has no
+    words at all (then every entry ranks 0 and the most recently changed come
+    first) or ``unmatched`` is true (the reflection call: every entry, best
+    match first, as long as the budget lasts).
+    """
+    entries = knowledge.entries
+    used = estimate_tokens("".join(line + "\n" for line in _goal_lines(knowledge.goals)))
+    recalled: list[Entry] = []
+    for name in recall:
+        entry = knowledge.get(name)
+        if entry is not None and entry not in recalled:
+            recalled.append(entry)
+            used += _entry_cost(entry)
+    matched_only = not unmatched and bool(match_words(context))
+    ranked: list[Entry] = []
+    for score, entry in match_entries(entries, context):
+        if matched_only and score == 0:
+            break
+        if entry in recalled:
+            continue
+        cost = _entry_cost(entry)
+        if used + cost <= budget_tokens:
+            ranked.append(entry)
+            used += cost
+    shown = ranked + recalled
+    others = sorted((e for e in entries if e not in shown), key=lambda e: name_key(e.name))
+    return shown, others
+
+
+def _knowledge_sections(
+    knowledge: KnowledgeBase,
+    context: str,
+    budget_tokens: int,
+    recall: Sequence[str],
+    known_title: str,
+    unmatched: bool = False,
+) -> list[tuple[str, str]]:
+    shown, others = select_knowledge(knowledge, context, budget_tokens, recall, unmatched=unmatched)
+    return [
+        ("goals", _section("Your goals", "\n".join(_goal_lines(knowledge.goals)) or NONE_MARKER)),
+        ("knowledge", _section(known_title, "\n".join(e.render() for e in shown) or NONE_MARKER)),
+        ("knowledge_names", _section("Other things you know (names only)", "\n".join(f"- {e.name}" for e in others) or NONE_MARKER)),
+    ]
+
+
+# --------------------------------------------------------------------------
 # Building
 # --------------------------------------------------------------------------
 
@@ -240,11 +455,17 @@ def build_prompt(
     nudge: str | None = None,
     hint: str | None = None,
     seen_text: Sequence[str] = (),
+    knowledge: KnowledgeBase | None = None,
+    recall: Sequence[str] = (),
+    knowledge_notice: str | None = None,
 ) -> Prompt:
     """Assemble one turn's prompt. See the module docstring for the layout.
 
     ``seen_text`` is ``ActResult.seen_text`` of the previous turn: text that
     went by while acting. It is shown only under ``dialog_text``.
+    ``knowledge``, ``recall`` (the names the last reply asked for) and
+    ``knowledge_notice`` (what became of the last reply's memory writes, when
+    there is something to say) are used only under ``knowledge_base``.
     """
     switches = config.help
 
@@ -254,6 +475,7 @@ def build_prompt(
         screenshot=switches.screenshot,
         auto_advance_text=switches.auto_advance_text,
         dialog_text=switches.dialog_text,
+        knowledge=switches.knowledge_base,
     )
 
     # Parts that come before the image.
@@ -265,6 +487,11 @@ def build_prompt(
     if switches.notes:
         lines = notes.render(show_location=switches.ram_facts) if notes is not None else []
         head.append(("notes", _section("Your notes", "\n".join(lines) or NONE_MARKER)))
+
+    if switches.knowledge_base:
+        kb = knowledge if knowledge is not None else KnowledgeBase()
+        context = knowledge_context(switches, observation, feedback, seen_text)
+        head += _knowledge_sections(kb, context, config.prompt.knowledge_shown_tokens, recall, "What you know that matches now")
 
     turns = [_history_line(e, switches.action_feedback) for e in history.entries]
     head.append(("history", _section("Recent turns, oldest first", "\n".join(turns) or NONE_MARKER)))
@@ -291,8 +518,14 @@ def build_prompt(
     # Parts that come after the image.
     tail: list[tuple[str, str]] = []
 
+    notice = clean_line(knowledge_notice or "") if switches.knowledge_base else ""
     if switches.action_feedback:
-        tail.append(("feedback", _section("Result of your last action", clean_line(feedback or "") or NONE_MARKER)))
+        line = clean_line(feedback or "")
+        if notice:
+            line = f"{line} {notice}" if line else notice
+        tail.append(("feedback", _section("Result of your last action", line or NONE_MARKER)))
+    elif notice:
+        tail.append(("knowledge_notice", _section("About your memory", notice)))
 
     if switches.loop_detection and nudge and nudge.strip():
         tail.append(("nudge", _section("Notice", clean_line(nudge))))
@@ -329,3 +562,121 @@ def build_prompt(
 
     sections = (("rules", system), *head, *tail)
     return Prompt(messages=messages, text=text, image_png=image_png, sections=sections)
+
+
+# --------------------------------------------------------------------------
+# Reflection
+# --------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class ReflectionReason:
+    """Why the loop paused for a reflection. Worded by ``build_reflection_prompt``."""
+
+    event: str | None = None
+    """The adapter's plain label (``ActResult.reflect``), such as "a battle ended"."""
+    milestone: bool = False
+    """A milestone was reached in the turn just played."""
+    interval: bool = False
+    """``prompt.reflection_interval`` turns passed without a reflection."""
+    turns: int = 0
+    """Turns since the last reflection, or since the start."""
+    first: bool = True
+    """No reflection was made before in this trial."""
+
+
+def _reason_text(reason: ReflectionReason, switches: HelpConfig) -> str:
+    lines: list[str] = []
+    label = clean_line(reason.event or "").rstrip(".")
+    if label and switches.ram_facts:
+        lines.append(f"The game is paused because {label}.")
+    if reason.milestone and switches.ram_facts:
+        lines.append("You just reached an important point in the game.")
+    if reason.interval:
+        since = "the start" if reason.first else "you last looked back"
+        lines.append(f"{reason.turns} turns went by since {since}.")
+    if not lines:
+        lines.append("This is a pause to look back at what happened.")
+    return " ".join(lines)
+
+
+def _transcript_block(turn: TranscriptTurn, switches: HelpConfig) -> str:
+    if turn.skipped:
+        head = f"Turn {turn.turn}: your answer could not be used, so nothing was pressed."
+    else:
+        entry = HistoryEntry(turn.turn, tuple(turn.requested), tuple(turn.executed), turn.stop_event, turn.feedback)
+        head = _history_line(entry, switches.action_feedback)
+    lines = [head]
+    if switches.dialog_text:
+        before = clean_line(turn.dialog or "")
+        if before:
+            lines.append(f"  Text on screen before: {before}")
+        seen = [clean_line(t) for t in turn.seen_text if t and clean_line(t)]
+        if seen and not turn.skipped:
+            lines.append(f"  Text shown while pressing: {' / '.join(seen)}")
+    return "\n".join(lines)
+
+
+def _transcript_text(transcript: Sequence[TranscriptTurn], switches: HelpConfig, budget_tokens: int) -> str:
+    """The turns, oldest first, keeping the newest that fit the budget. The
+    newest turn is always kept (cut if it alone is over the budget)."""
+    blocks = [_transcript_block(t, switches) for t in transcript]
+    kept: list[str] = []
+    used = 0
+    for block in reversed(blocks):
+        cost = estimate_tokens(block + "\n")
+        if kept and used + cost > budget_tokens:
+            break
+        if not kept and cost > budget_tokens:
+            block = block[: max(budget_tokens * 4 - 3, 1)].rstrip() + "..."
+            cost = budget_tokens
+        kept.append(block)
+        used += cost
+    kept.reverse()
+    left_out = len(blocks) - len(kept)
+    if left_out:
+        kept.insert(0, f"({left_out} earlier turn{'s' if left_out != 1 else ''} left out.)")
+    return "\n".join(kept)
+
+
+_REFLECTION_TASK = (
+    "Update your goals and your memory from what you saw. Write only what you saw happen. "
+    "Fix or delete any entry that turned out to be wrong. If nothing needs to change, send an empty \"remember\" list."
+)
+
+
+def build_reflection_prompt(
+    config: Config,
+    adapter_text: str,
+    observation: Observation,
+    knowledge: KnowledgeBase,
+    transcript: Sequence[TranscriptTurn],
+    reason: ReflectionReason,
+) -> Prompt:
+    """The reflection call's prompt. ``observation`` is the game as it is now
+    (after the turn the reflection follows). No image is sent."""
+    switches = config.help
+    system = reflection_rules_text(adapter_text)
+
+    body: list[tuple[str, str]] = [("reason", _section("Why the game is paused", _reason_text(reason, switches)))]
+    happened = _transcript_text(transcript, switches, config.prompt.reflection_transcript_tokens)
+    body.append(("transcript", _section("What happened since you last looked back, oldest first", happened or NONE_MARKER)))
+    context_parts = [happened]
+    if switches.ram_facts:
+        facts = observation.facts_text.strip()
+        body.append(("facts", _section("Facts", facts or NONE_MARKER)))
+        context_parts.append(facts)
+    if switches.dialog_text:
+        dialog = (observation.dialog_text or "").strip()
+        body.append(("dialog", _section("Dialog", dialog or NONE_MARKER)))
+        context_parts.append(dialog)
+    body += _knowledge_sections(knowledge, "\n".join(context_parts), config.prompt.reflection_knowledge_tokens, (), "What you know", unmatched=True)
+    body.append(("task", _section("What to do now", _REFLECTION_TASK)))
+
+    user_text = "\n\n".join(text for _, text in body)
+    messages = [
+        {"role": "system", "content": system},
+        {"role": "user", "content": [{"type": "text", "text": user_text}]},
+    ]
+    text = "=== SYSTEM ===\n" + system + "\n\n=== USER ===\n" + user_text + "\n"
+    return Prompt(messages=messages, text=text, image_png=None, sections=(("rules", system), *body))

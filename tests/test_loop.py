@@ -102,9 +102,9 @@ class ScriptedModel:
         self.script = list(script)
         self.calls = []
 
-    def complete(self, messages, *, seed, schema=None):
+    def complete(self, messages, *, seed, schema=None, max_tokens=None):
         item = self.script[min(len(self.calls), len(self.script) - 1)]
-        self.calls.append({"messages": messages, "seed": seed, "schema": schema})
+        self.calls.append({"messages": messages, "seed": seed, "schema": schema, "max_tokens": max_tokens})
         if isinstance(item, ModelError):
             raise item
         fields = dict(text="", thinking="", thinking_source="none", truncated=False, finish_reason="stop",

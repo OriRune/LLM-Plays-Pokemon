@@ -45,7 +45,8 @@ connection_retries = 2
 #   baseline:    screenshot, ram_facts, dialog_text, action_feedback, loop_detection, notes,
 #                auto_advance_text
 #   full:        every implemented switch on: baseline plus tile_grid. It gains a switch
-#                whenever one of the "not built yet" switches below is built.
+#                whenever one of the "not built yet" switches below is built. It does not
+#                include the opt-in switches (knowledge_base, reflection).
 #   text_only:   full without the screenshot, for testing a model on a text description alone.
 # At least one of screenshot, ram_facts and tile_grid must be on, or the model would get no
 # description of the game and the config is rejected at load time.
@@ -68,6 +69,13 @@ notes = true
 # press A just to read on. Unlike the other switches this one changes what the adapter does,
 # not only what the prompt shows. The paged text is shown on the next turn under dialog_text.
 auto_advance_text = true
+# OPT-IN (built, but in no preset; turn on by name):
+# Goals and named entries the model writes, corrects and deletes, with the entries that match
+# the present situation shown each turn. Replaces notes: turn notes off to use it.
+knowledge_base = false
+# Extra model calls at pauses (the adapter marks an ending such as a battle, a milestone, or
+# prompt.reflection_interval turns) that only update the knowledge base. Needs knowledge_base.
+reflection = false
 # A text map of the tiles on screen, with its own legend. Off in baseline.
 tile_grid = false
 # NOT BUILT YET (turning any of the next five on is an error at load time):
@@ -90,6 +98,22 @@ upscale = 3
 history_length = 6
 # Cap on the notes, in tokens. The oldest notes are dropped past it.
 notes_cap_tokens = 600
+# Knowledge base (help.knowledge_base). Token counts are estimates (characters / 4).
+# Entries stored at most; past it a new entry is refused and the model is told to delete one.
+knowledge_max_entries = 200
+# An entry's text, and each goal, is cut past this many tokens (the model is told).
+knowledge_entry_tokens = 60
+# Budget for the goals and the entries shown in full each turn. The names of the other
+# entries are always listed as well.
+knowledge_shown_tokens = 600
+# Reflection (help.reflection). A reflection is made anyway after this many turns without one.
+reflection_interval = 40
+# Output token cap of a reflection call (replaces model.max_tokens for that call).
+reflection_max_tokens = 600
+# Budget for the account of what happened since the last reflection; the oldest turns go first.
+reflection_transcript_tokens = 1500
+# Budget for the goals and the entries shown in a reflection call (all entries if they fit).
+reflection_knowledge_tokens = 2000
 
 [stuck]
 # Level 1 (nudge): the current fingerprint occurred level1_count or more times

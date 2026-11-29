@@ -1,4 +1,4 @@
-"""What the model remembers between turns: a window of recent turns and notes.
+"""What the model remembers between turns: recent turns, notes and the knowledge base.
 
 Nothing here knows about help switches. The prompt builder decides what of
 this the model is shown.
@@ -19,6 +19,16 @@ The notes file, one note per line::
     - [turn 12, Pallet Town] The door on the left is locked.
     - [turn 15] A note stamped without a location.
 
+``KnowledgeBase`` is the stronger memory behind the ``knowledge_base``
+switch (see the spec's "Knowledge base"): an ordered list of at most
+``MAX_GOALS`` goals and named entries the model writes, replaces and deletes.
+Nothing is dropped silently: past the entry cap a new entry is refused, and a
+text past the length cap is cut, and each ``Change`` says so. It is saved to
+``knowledge.json`` after every change. ``match_entries`` is the one pure
+function that ranks entries against the text the model is shown; swap it to
+change how entries are chosen. ``TranscriptTurn`` keeps what happened in a
+turn for the reflection call.
+
 Notes are model-written, so they are untrusted. Every note is flattened to one
 line when it is added (all whitespace and control characters, including line
 and paragraph separators, become single spaces). A note therefore cannot start
@@ -31,6 +41,7 @@ Standard library only, apart from ``harness.core.interfaces`` and
 """
 from __future__ import annotations
 
+import json
 import os
 import re
 from dataclasses import dataclass, replace
@@ -43,12 +54,20 @@ if TYPE_CHECKING:
     from harness.core.config import Config
 
 __all__ = [
+    "Change",
+    "Entry",
     "History",
     "HistoryEntry",
+    "KnowledgeBase",
+    "MAX_GOALS",
     "Note",
     "Notes",
+    "TranscriptTurn",
     "clean_line",
     "estimate_tokens",
+    "match_entries",
+    "match_words",
+    "name_key",
 ]
 
 
@@ -297,4 +316,323 @@ class Notes:
         while self._notes and self._tokens(self._notes) > self.cap_tokens:
             dropped.append(self._notes.pop(0))
         return tuple(dropped)
+
+
+# --------------------------------------------------------------------------
+# Knowledge base
+# --------------------------------------------------------------------------
+
+MAX_GOALS = 5
+"""The goals are a short ordered list. The reply parser refuses a longer one."""
+
+KNOWLEDGE_VERSION = 1
+
+
+def name_key(name: str) -> str:
+    """How entry names are compared: flattened to one line, trimmed, case-folded."""
+    return clean_line(name).casefold()
+
+
+def _cut(text: str, cap_tokens: int) -> tuple[str, bool]:
+    """``text`` cut to about ``cap_tokens`` tokens, ending in ``...``, and whether it was cut."""
+    room = cap_tokens * 4
+    if len(text) <= room:
+        return text, False
+    return text[: max(room - 3, 1)].rstrip() + "...", True
+
+
+def _short(text: str, limit: int = 80) -> str:
+    return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
+
+
+@dataclass(frozen=True)
+class Entry:
+    """One named piece of knowledge."""
+
+    name: str
+    text: str
+    written: int
+    """Turn the entry was first written."""
+    changed: int
+    """Turn the entry was last changed."""
+
+    def render(self) -> str:
+        return f"- {self.name}: {self.text}"
+
+    def to_json(self) -> dict[str, object]:
+        return {"name": self.name, "text": self.text, "written": self.written, "changed": self.changed}
+
+
+@dataclass(frozen=True)
+class Change:
+    """One write the model asked for, as it was applied or refused.
+
+    ``kind`` is ``goals``, ``added``, ``replaced``, ``deleted`` or ``refused``.
+    A refusal has ``reason`` ``full`` (the entry cap is reached), ``not_found``
+    (an empty text for a name that does not exist) or ``no_name``. ``cut`` is
+    true when the stored text is shorter than what was written. ``notice`` is
+    the sentence the model is shown on its next turn, or None when there is
+    nothing to tell it.
+    """
+
+    kind: str
+    turn: int
+    name: str | None = None
+    old: str | list[str] | None = None
+    new: str | list[str] | None = None
+    reason: str | None = None
+    cut: bool = False
+    notice: str | None = None
+
+    @property
+    def applied(self) -> bool:
+        return self.kind != "refused"
+
+    def line(self) -> str:
+        """One plain line for a live watcher, such as ``wrote 'x': text``."""
+        tail = " (cut short)" if self.cut else ""
+        if self.kind == "goals":
+            goals = list(self.new or [])
+            return ("goals: " + "; ".join(_short(g, 60) for g in goals) if goals else "goals cleared") + tail
+        if self.kind == "added":
+            return f"wrote '{self.name}': {_short(str(self.new))}{tail}"
+        if self.kind == "replaced":
+            return f"rewrote '{self.name}': {_short(str(self.new))} (was: {_short(str(self.old), 60)}){tail}"
+        if self.kind == "deleted":
+            return f"deleted '{self.name}'"
+        reason = {"full": "full", "not_found": "no such entry to delete", "no_name": "no name"}.get(self.reason or "", self.reason)
+        return f"refused '{self.name or ''}': {reason}"
+
+    def to_json(self) -> dict[str, object]:
+        return {
+            "kind": self.kind,
+            "turn": self.turn,
+            "name": self.name,
+            "old": self.old,
+            "new": self.new,
+            "reason": self.reason,
+            "cut": self.cut,
+        }
+
+
+class KnowledgeBase:
+    """Goals and named entries written by the model, saved to ``knowledge.json``.
+
+    Names are compared with ``name_key`` (trimmed, case-insensitive). Writing
+    a name that exists replaces its text (the new spelling of the name is
+    kept); an empty text deletes the entry; a new entry past ``max_entries``
+    is refused. Texts and goals longer than ``entry_tokens`` (estimated, see
+    ``estimate_tokens``) are cut and the change says so. Nothing here knows
+    about help switches or the game.
+
+    The file::
+
+        {"v": 1, "goals": ["..."], "entries": [{"name", "text", "written", "changed"}, ...]}
+    """
+
+    def __init__(self, max_entries: int = 200, entry_tokens: int = 60, path: Path | str | None = None):
+        for label, value in (("max_entries", max_entries), ("entry_tokens", entry_tokens)):
+            if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+                raise ValueError(f"knowledge base {label} must be an integer of at least 1, got {value!r}")
+        self.max_entries = max_entries
+        self.entry_tokens = entry_tokens
+        self.path = Path(path) if path is not None else None
+        self._goals: list[str] = []
+        self._entries: dict[str, Entry] = {}
+
+    @classmethod
+    def from_config(cls, config: "Config", path: Path | str | None = None) -> "KnowledgeBase":
+        """The knowledge base for a trial. Loads ``path`` if it already exists."""
+        p = config.prompt
+        if path is not None and Path(path).is_file():
+            return cls.load(path, p.knowledge_max_entries, p.knowledge_entry_tokens)
+        return cls(p.knowledge_max_entries, p.knowledge_entry_tokens, path)
+
+    # --- reading ---------------------------------------------------------
+
+    @property
+    def goals(self) -> tuple[str, ...]:
+        return tuple(self._goals)
+
+    @property
+    def entries(self) -> tuple[Entry, ...]:
+        """All entries, in the order they were first written."""
+        return tuple(self._entries.values())
+
+    def __len__(self) -> int:
+        return len(self._entries)
+
+    def get(self, name: str) -> Entry | None:
+        return self._entries.get(name_key(name))
+
+    # --- writing ---------------------------------------------------------
+
+    def set_goals(self, goals: "list[str] | tuple[str, ...]", turn: int) -> Change | None:
+        """Replace the whole goal list. Returns None when nothing changed."""
+        new: list[str] = []
+        cut = False
+        for goal in goals:
+            flat = clean_line(goal)
+            if flat:
+                flat, was_cut = _cut(flat, self.entry_tokens)
+                cut = cut or was_cut
+                new.append(flat)
+        if len(new) > MAX_GOALS:
+            new, cut = new[:MAX_GOALS], True
+        if new == self._goals:
+            return None
+        old, self._goals = list(self._goals), new
+        notice = "Some of your goals were too long or too many and were cut short." if cut else None
+        return Change("goals", turn, old=old, new=list(new), cut=cut, notice=notice)
+
+    def write(self, name: str, text: str | None, turn: int) -> Change | None:
+        """Add, replace or delete one entry (``text`` empty or None deletes).
+        Returns None when the write changes nothing."""
+        clean_name = clean_line(name or "")
+        key = clean_name.casefold()
+        flat = clean_line(text or "")
+        existing = self._entries.get(key)
+        if not key:
+            return Change("refused", turn, name="", new=flat, reason="no_name",
+                          notice="Not saved: an entry needs a name.")
+        if not flat:
+            if existing is None:
+                return Change("refused", turn, name=clean_name, reason="not_found",
+                              notice=f'Nothing deleted: you have no entry named "{clean_name}".')
+            del self._entries[key]
+            return Change("deleted", turn, name=existing.name, old=existing.text)
+        flat, cut = _cut(flat, self.entry_tokens)
+        notice = f'"{clean_name}" was too long and was cut short. Keep an entry to a sentence or two.' if cut else None
+        if existing is not None:
+            if existing.text == flat and existing.name == clean_name:
+                return None
+            self._entries[key] = Entry(clean_name, flat, existing.written, turn)
+            return Change("replaced", turn, name=clean_name, old=existing.text, new=flat, cut=cut, notice=notice)
+        if len(self._entries) >= self.max_entries:
+            return Change(
+                "refused", turn, name=clean_name, new=flat, reason="full",
+                notice=(f'Not saved: "{clean_name}". Your memory is full ({self.max_entries} entries). '
+                        "Delete an entry you no longer need by writing its name with an empty text."),
+            )
+        self._entries[key] = Entry(clean_name, flat, turn, turn)
+        return Change("added", turn, name=clean_name, new=flat, cut=cut, notice=notice)
+
+    def apply(self, goals: "list[str] | tuple[str, ...] | None", writes, turn: int) -> list[Change]:
+        """Apply a reply's ``goals`` (None: unchanged) and ``writes`` (items with
+        ``name`` and ``text``, in order). Saves once if anything changed."""
+        if isinstance(turn, bool) or not isinstance(turn, int) or turn < 0:
+            raise ValueError(f"turn must be a non-negative integer, got {turn!r}")
+        changes: list[Change] = []
+        if goals is not None:
+            change = self.set_goals(goals, turn)
+            if change is not None:
+                changes.append(change)
+        for item in writes:
+            change = self.write(item.name, item.text, turn)
+            if change is not None:
+                changes.append(change)
+        if any(c.applied for c in changes):
+            self.save()
+        return changes
+
+    # --- files -----------------------------------------------------------
+
+    def to_json(self) -> dict[str, object]:
+        return {"v": KNOWLEDGE_VERSION, "goals": list(self._goals), "entries": [e.to_json() for e in self._entries.values()]}
+
+    def save(self, path: Path | str | None = None) -> None:
+        """Write ``knowledge.json`` atomically, to ``path`` or to the own path
+        (nothing happens when neither is set)."""
+        target = Path(path) if path is not None else self.path
+        if target is None:
+            return
+        target.parent.mkdir(parents=True, exist_ok=True)
+        tmp = target.with_name(target.name + ".tmp")
+        tmp.write_text(json.dumps(self.to_json(), ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+        os.replace(tmp, target)
+
+    @classmethod
+    def load(cls, path: Path | str, max_entries: int = 200, entry_tokens: int = 60) -> "KnowledgeBase":
+        """Read a ``knowledge.json`` back. Entries are kept as stored, even past
+        the caps (a cap only refuses new writes). Malformed items are skipped."""
+        kb = cls(max_entries, entry_tokens, path)
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
+        if not isinstance(data, dict):
+            raise ValueError(f"{path}: not a knowledge base")
+        kb._goals = [clean_line(g) for g in data.get("goals", []) if isinstance(g, str) and clean_line(g)]
+        for item in data.get("entries", []):
+            if not isinstance(item, dict):
+                continue
+            name, text = item.get("name"), item.get("text")
+            written, changed = item.get("written", 0), item.get("changed", 0)
+            if not (isinstance(name, str) and isinstance(text, str) and isinstance(written, int) and isinstance(changed, int)):
+                continue
+            name, text = clean_line(name), clean_line(text)
+            if name and text:
+                kb._entries[name.casefold()] = Entry(name, text, written, changed)
+        return kb
+
+
+# --------------------------------------------------------------------------
+# Matching
+# --------------------------------------------------------------------------
+
+_WORD = re.compile(r"[^\W\d_]{3,}")
+
+#: Common English words that say nothing about a situation. No game words.
+STOP_WORDS = frozenset(
+    """
+    the and for with you your are was were not but this that these those from has have had can could
+    all its into out when then than there here what which who whom how why they them their his her
+    she him our ours now will would just did does get got very more most some any also only over
+    after before again each one too yes off about been being because while where shall should may
+    might must let lets own same such other another use used using much many way done
+    """.split()
+)
+
+
+def match_words(text: str) -> frozenset[str]:
+    """The words used for matching: lower-cased runs of 3 or more letters, minus ``STOP_WORDS``."""
+    return frozenset(w for w in _WORD.findall(text.casefold()) if w not in STOP_WORDS)
+
+
+def match_entries(entries: "tuple[Entry, ...] | list[Entry]", context: str) -> list[tuple[int, Entry]]:
+    """Every entry with its score, best first. Pure and deterministic.
+
+    The score counts the distinct words of the entry that also occur in
+    ``context`` (see ``match_words``): a word in the entry's name counts 2, a
+    word only in its text counts 1. Ties go to the entry changed most
+    recently, then the one written most recently, then the name.
+    """
+    ctx = match_words(context)
+    scored = []
+    for entry in entries:
+        name_words = match_words(entry.name)
+        text_words = match_words(entry.text)
+        score = 2 * len(name_words & ctx) + len((text_words - name_words) & ctx)
+        scored.append((score, entry))
+    scored.sort(key=lambda se: (-se[0], -se[1].changed, -se[1].written, name_key(se[1].name)))
+    return scored
+
+
+# --------------------------------------------------------------------------
+# What happened, for the reflection call
+# --------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class TranscriptTurn:
+    """One finished turn as the reflection call recounts it. Raw data only;
+    the prompt builder decides what of it the model is shown."""
+
+    turn: int
+    requested: tuple[Press, ...]
+    executed: tuple[Button, ...]
+    stop_event: str | None
+    feedback: str
+    seen_text: tuple[str, ...] = ()
+    dialog: str | None = None
+    """The dialog on screen when the turn began (what its prompt showed)."""
+    skipped: bool = False
+    """The model's reply could not be used, so nothing was pressed."""
 
