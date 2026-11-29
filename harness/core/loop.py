@@ -148,6 +148,11 @@ from harness.core.stuck import StuckDetector
 # server could not be reached or answered with an error.
 MAX_CONSECUTIVE_MODEL_ERRORS = 5
 
+# With model.outage_wait_s set, a failed play call is tried again after a wait that
+# starts here and doubles up to the cap.
+OUTAGE_FIRST_WAIT_S = 10.0
+OUTAGE_MAX_WAIT_S = 60.0
+
 HINT_FILE = "hint.txt"
 LOAD_CHECKPOINT_FILE = "load_checkpoint.txt"
 SAVE_REQUEST_FILE = "save.txt"
@@ -861,6 +866,38 @@ class _Trial:
             return f"{feedback} {note}"
         return feedback
 
+    def _complete_through_outage(self, turn: int, attempt: int, messages, schema, calls: list[dict[str, Any]]):
+        """One play call. With ``model.outage_wait_s`` above 0, a call the server failed is
+        tried again with the same seed (so the turn comes out as it would have) after a wait
+        that grows from 10 to 60 seconds, until it answers or that much time has gone by since
+        the first failure. Each failed try is listed in ``calls`` with the wait that followed.
+        A request the server refuses (HTTP 4xx) and a config error are raised at once. The
+        waiting never steps the emulator and ends when the run is asked to stop."""
+        limit = self.config.model.outage_wait_s
+        seed = call_seed(self.seed, turn, attempt)
+        waited, delay = 0.0, OUTAGE_FIRST_WAIT_S
+        while True:
+            began = time.monotonic()
+            try:
+                return self.model.complete(messages, seed=seed, schema=schema)
+            except ModelError as exc:
+                waited += time.monotonic() - began
+                refused = exc.kind == "config" or (exc.kind == "http" and exc.status is not None and 400 <= exc.status < 500)
+                if refused or waited >= limit or self.should_stop():
+                    raise
+                pause = min(delay, limit - waited)
+                calls.append({"error": exc.as_record(), "retry_after_s": pause})
+                self.notify("model_error", turn=turn, attempt=attempt, kind=exc.kind, message=exc.message, retry_in_s=pause)
+                print(f"[harness] turn {turn}: the model server failed ({exc.kind}: {exc.message}); "
+                      f"trying again in {pause:.0f} s ({waited:.0f} of {limit:.0f} s of waiting used)", file=sys.stderr)
+                slept = 0.0
+                while slept < pause and not self.should_stop():
+                    step = min(1.0, pause - slept)
+                    self.sleep(step)
+                    slept += step
+                waited += pause
+                delay = min(delay * 2, OUTAGE_MAX_WAIT_S)
+
     def _ask_model(self, turn: int, messages: list[dict[str, Any]], record: TurnRecord) -> ParsedReply | None:
         """Call the model, retrying once on an invalid reply. Fills the record's
         reply fields and returns the parsed reply, or None when the turn is skipped."""
@@ -881,7 +918,7 @@ class _Trial:
         for attempt in range(2):
             self.notify("model_call", turn=turn, attempt=attempt)
             try:
-                response = self.model.complete(messages, seed=call_seed(self.seed, turn, attempt), schema=schema)
+                response = self._complete_through_outage(turn, attempt, messages, schema, calls)
             except ModelError as exc:
                 self.notify("model_error", turn=turn, attempt=attempt, kind=exc.kind, message=exc.message)
                 self.model_errors_in_a_row += 1

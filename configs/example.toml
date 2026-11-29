@@ -37,6 +37,11 @@ allow_remote_url = false
 # Extra attempts after a connection-level failure (refused, reset), 0 to 5. A reply that arrived
 # (any HTTP status) and a timeout are never retried.
 connection_retries = 2
+# Seconds a turn's model call keeps being tried again (same seed, so the turn comes out the same)
+# after the server failed: not reachable, a timeout, a server error. 0: skip the turn at the first
+# failure, as before; five such turns in a row end the trial. For a run left alone overnight, 1800
+# rides out a model server that restarts. A request the server refuses (HTTP 4xx) is never waited on.
+outage_wait_s = 0.0
 # Read the reply as a server-sent-events stream instead of one body, so a watcher can see it
 # being written. The same reply comes back either way. `python -m harness run --watch` turns
 # this on for that run (--no-stream keeps it off). With streaming, request_timeout_s is the

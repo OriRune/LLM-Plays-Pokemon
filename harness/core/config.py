@@ -277,6 +277,13 @@ class ModelConfig:
     connection_retries: int = 2
     """Extra attempts after a connection-level failure (refused, reset, not
     reachable). A reply that arrived, or a timeout, is never retried."""
+    outage_wait_s: float = 0.0
+    """How long a turn's model call keeps being tried again, with the same seed, after
+    the server failed (not reachable, a timeout, a server error, a broken reply), before
+    the turn is given up as before. 0 keeps the old behaviour: the turn is skipped at the
+    first failure, and five such turns in a row end the trial. For an unattended run,
+    1800 rides out a server that restarts. A request the server refuses (HTTP 4xx) is
+    never waited on."""
     stream: bool = False
     """Ask the server for a server-sent-events stream and read the reply as it
     is written. The result is the same as without it; a watcher can see the
@@ -331,6 +338,7 @@ class ModelConfig:
                 "not the key. Leave it empty for a server without a key."
             )
         _set(self, "connection_retries", _int("model.connection_retries", self.connection_retries, 0, 5))
+        _set(self, "outage_wait_s", _float("model.outage_wait_s", self.outage_wait_s, lo=0.0))
         _bool("model.stream", self.stream)
 
 

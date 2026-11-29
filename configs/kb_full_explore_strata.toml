@@ -11,6 +11,8 @@ temperature = 0.2
 max_tokens = 500
 thinking = "off"
 json_schema = false
+# Ride out a model server that restarts (up to 30 minutes per call) instead of ending the run.
+outage_wait_s = 1800
 
 [help]
 preset = "full"

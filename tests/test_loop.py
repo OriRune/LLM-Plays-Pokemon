@@ -233,6 +233,39 @@ def test_one_model_error_does_not_end_the_trial(tmp_path):
     assert result.end_reason == "budget" and game.x == 2 and result.skipped_turns == 1
 
 
+def test_with_an_outage_wait_a_failed_call_is_tried_again_with_the_same_seed(tmp_path):
+    down = ModelError("malformed", "the engine stopped")
+    config, game, model, trial, scenario = setup(tmp_path, [down, ModelError("timeout", "slow"), RIGHT], budget=2,
+                                                 pass_milestone=None, overrides={"model": {"outage_wait_s": 600}})
+    slept = []
+    result = run_trial(config, game, model, trial, scenario, seed=11, idle_frames=30, sleep=slept.append)
+    records = read_trial(trial.turns_path.parent).records
+    assert result.end_reason == "budget" and result.skipped_turns == 0 and game.x == 2   # no turn was lost
+    assert [c["seed"] for c in model.calls[:3]] == [call_seed(11, 1, 0)] * 3             # the same call, three times
+    calls = records[0].extra["model_calls"]
+    assert [c.get("retry_after_s") for c in calls] == [10.0, 20.0, None] and calls[0]["error"]["kind"] == "malformed"
+    assert sum(slept) == 30.0 and records[0].invalid_reason is None and not records[0].skipped
+
+
+def test_the_outage_wait_runs_out_and_a_refused_request_is_not_waited_on(tmp_path):
+    down = ModelError("connection", "refused")
+    config, game, model, trial, scenario = setup(tmp_path, [down], budget=50, overrides={"model": {"outage_wait_s": 25}})
+    slept = []
+    result = run_trial(config, game, model, trial, scenario, seed=11, idle_frames=30, sleep=slept.append)
+    assert result.end_reason == "error" and result.turns == MAX_CONSECUTIVE_MODEL_ERRORS
+    first = read_trial(trial.turns_path.parent).records[0]
+    waits = [c.get("retry_after_s") for c in first.extra["model_calls"]]
+    assert first.skipped and waits[0] == 10.0 and 14.9 < waits[1] <= 15.0 and waits[2] is None   # the wait ends at the limit
+    assert 24.9 * MAX_CONSECUTIVE_MODEL_ERRORS < sum(slept) <= 25.0 * MAX_CONSECUTIVE_MODEL_ERRORS
+
+    refused = ModelError("http", "bad request", status=400)
+    config, game, model, trial, scenario = setup(tmp_path / "b", [refused, RIGHT], budget=2, pass_milestone=None,
+                                                 overrides={"model": {"outage_wait_s": 600}})
+    slept = []
+    result = run_trial(config, game, model, trial, scenario, seed=11, idle_frames=30, sleep=slept.append)
+    assert slept == [] and result.skipped_turns == 1
+
+
 def test_seeds_differ_per_call_and_are_reproducible(tmp_path):
     _, _, model, _ = run(tmp_path, ["bad", RIGHT, RIGHT], budget=2, pass_milestone=None)
     seeds = [c["seed"] for c in model.calls]
