@@ -338,7 +338,7 @@ A run is a config, a scenario and a number of trials, and it ends with a summary
 
 Every form of help is a boolean in the config, and every run records which were on. This is what turns "how small can the model be" into a result per level of help.
 
-Switches control only what the model is shown. The harness always reads RAM for stop events, settling, milestones and logging, whatever the switches say.
+Switches control only what the model is shown. The harness always reads RAM for stop events, settling, milestones and logging, whatever the switches say. The exceptions are switches for help that acts on the model's behalf: `auto_advance_text` now, the pathfinder later. The loop hands these to the adapter.
 
 | Switch | Default | What the model gets | Built in phase |
 | --- | --- | --- | --- |
@@ -353,15 +353,19 @@ Switches control only what the model is shown. The harness always reads RAM for 
 | `turn_summary` | Off until built | A running summary of older turns | 4, if needed |
 | `notes_review` | Off until built | A periodic check of notes against facts | 4, if needed |
 | `grid_overlay` | Off | Coordinate labels drawn on the screenshot | 7 |
-| `tile_grid` | Off | A text map of nearby tiles | 7 |
+| `tile_grid` | Off (on in `full`) | A text map of the tiles on screen: open ground, walls, doors, grass, ledges, signs, people and objects, with coordinates. It shows only what the picture shows: no hidden items, no door destinations | Built |
+| `auto_advance_text` | On | The harness pages through text that only waits for a button, stops at any question or menu, and shows the model what was said | Built |
 | `exploration_map` | Off | Visited areas and unexplored exits | 7 |
 | `pathfinder` | Off | A "walk to (x, y)" action | 7 |
 
-**Presets.** Three named sets cover most comparisons:
+**Presets.** Four named sets cover most comparisons:
 
 - `pixels_only`: the screenshot, plus the model's own last 6 action lists with no feedback. Without that history the model would have no memory at all, and its own past output is not help from the harness.
-- `baseline`: the version 1 defaults above.
-- `full`: everything on.
+- `baseline`: the version 1 defaults above, plus auto-advancing text.
+- `full`: every built switch on, which today is `baseline` plus the text map.
+- `text_only`: `full` with the screenshot off, for models that cannot read pictures and to measure what the picture adds.
+
+The knowledge base and reflection are in no preset until a real run has checked them. A config must leave the model something to go on: the screenshot, the facts or the text map.
 
 ## Build order
 
