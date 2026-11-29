@@ -1,0 +1,81 @@
+"""The window process: opens the window, then shows whatever the run sends.
+
+``window_main(conn)`` is the target of the process ``harness.live.session`` starts. It
+imports pygame only here, so the run's own process never does. It ignores Ctrl-C (the
+terminal sends it to the whole process group; the run handles it and the window keeps
+showing the final state) and leaves when the person closes the window or the pipe ends.
+"""
+from __future__ import annotations
+
+import os
+import signal
+from typing import Any
+
+from harness.live import protocol as P
+
+TICK_FPS = 60
+REDRAW_EVERY_S = 0.1  # the clock and the "thinking... 7.2 s" timer move even when nothing arrives
+
+
+def window_main(conn: Any) -> None:
+    signal.signal(signal.SIGINT, signal.SIG_IGN)
+    os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
+    try:
+        import pygame
+
+        from harness.live.render import WINDOW_SIZE
+        from harness.live.window import LiveWindow
+
+        pygame.display.init()
+        screen = pygame.display.set_mode(WINDOW_SIZE)
+        pygame.display.set_caption("LLM plays Pokémon: live")
+        window = LiveWindow(lambda kind, payload: _send(conn, kind, payload))
+    except Exception as exc:  # no display, no pygame, no font: tell the run and go
+        _send(conn, P.FAILED, f"{type(exc).__name__}: {exc}")
+        return
+    _send(conn, P.READY, None)
+
+    import time
+
+    clock = pygame.time.Clock()
+    last_draw = 0.0
+    try:
+        while True:
+            try:
+                ended = False
+                while conn.poll():
+                    kind, payload = P.decode(conn.recv_bytes())
+                    window.handle_message(kind, payload)
+                    ended = ended or kind == P.END
+            except (EOFError, OSError):
+                return  # the run's process is gone
+            if ended:
+                window.draw(screen, time.monotonic())
+                pygame.display.flip()
+                snapshot = os.environ.get("HARNESS_WATCH_SNAPSHOT")  # for tests: what the window showed at the end
+                if snapshot:
+                    pygame.image.save(screen, snapshot)
+                _send(conn, P.SEEN_END, None)
+            for event in pygame.event.get():
+                if event.type == pygame.QUIT:
+                    _send(conn, P.QUIT, None)
+                    return
+                if event.type == pygame.KEYDOWN:
+                    if event.key == pygame.K_q and event.mod & pygame.KMOD_CTRL or window.handle_key(event.key):
+                        _send(conn, P.QUIT, None)
+                        return
+            now = time.monotonic()
+            if window.dirty or now - last_draw >= REDRAW_EVERY_S:
+                window.draw(screen, now)
+                pygame.display.flip()
+                last_draw = now
+            clock.tick(TICK_FPS)
+    finally:
+        pygame.quit()
+
+
+def _send(conn: Any, kind: str, payload: Any) -> None:
+    try:
+        conn.send_bytes(P.encode(kind, payload))
+    except (OSError, ValueError):
+        pass
