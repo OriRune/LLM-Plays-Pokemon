@@ -23,6 +23,7 @@ from harness.core.interfaces import ActResult, Button, Press, WalkTo
 from harness.core.runlog import read_trial
 from harness.gen3 import tilemap as tmod
 from harness.gen3.tilemap import TileMap, Thing, blocked_note
+from harness.gen3.profiles import FIRERED_US_V10 as PROFILE
 from tests.test_loop import RIGHT, CorridorGame, last_user_text, history_of, run_game
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -30,6 +31,8 @@ STATES = ROOT / "states" / "firered"
 READER = ROOT / "tests" / "fixtures" / "reader"
 
 NOTE = "A ledge is in the way at (34,12): it can only be jumped down from above."
+CONSOLE = ("The tile at (6,5) is blocked (# on the map): it cannot be walked on. "
+           "Something there can be looked at: press A while facing it.")
 
 
 # --- The loop (fake game) -----------------------------------------------------------------
@@ -83,9 +86,25 @@ def test_no_note_leaves_the_record_and_the_feedback_alone(tmp_path):
 
 # --- The sentences no early state reaches (fake tile map and grid) ------------------------
 
+class FakeProfile:
+    def symbol(self, name):
+        return 0
+
+
 class FakeGrid:
-    def __init__(self, *, closed=False, edge=False, other_level=False):
+    mb = tmod._behaviors(tmod._field_tables(PROFILE))
+    player = (2, 2)
+    player_elevation = 3
+
+    def __init__(self, *, closed=False, edge=False, other_level=False, behavior=0):
         self.closed, self.edge, self.other_level = closed, edge, other_level
+        self.behavior_value = behavior
+
+    def behavior(self, x, y):
+        return self.behavior_value
+
+    def elevation(self, x, y):
+        return 3
 
     def closed_between(self, a, direction):
         return self.closed
@@ -97,7 +116,8 @@ class FakeGrid:
         return ("." if self.other_level and elevation == 0 else "#"), None, False
 
 
-def _fake(monkeypatch, cell, *, direction="left", under=".", things=(), press=None, stairs=(), **grid):
+def _fake(monkeypatch, cell, *, direction="left", under=".", things=(), press=None, stairs=(), signs=None,
+          bgs=None, **grid):
     rows = ["....." for _ in range(5)]
     px, py = 2, 2
     dx, dy = tmod.DIRECTIONS[direction]
@@ -105,10 +125,11 @@ def _fake(monkeypatch, cell, *, direction="left", under=".", things=(), press=No
     row[2 + dx] = cell
     rows[2 + dy] = "".join(row)
     tm = TileMap((3, 0), 0, 0, tuple(rows), (px, py), direction, under, press=press or {}, things=tuple(things),
-                 stairs=frozenset(stairs))
+                 stairs=frozenset(stairs), signs=signs or {})
     monkeypatch.setattr(tmod, "read_tilemap", lambda bridge, profile, mode_state=None: tm)
     monkeypatch.setattr(tmod, "FieldGrid", lambda *a: FakeGrid(**grid))
-    return blocked_note(None, None, direction)
+    monkeypatch.setattr(tmod, "sign_events", lambda bridge, header: bgs or {})
+    return blocked_note(None, FakeProfile(), direction)
 
 
 def test_a_door_is_walked_up_into(monkeypatch):
@@ -119,7 +140,8 @@ def test_a_door_is_walked_up_into(monkeypatch):
 def test_a_tile_on_another_level(monkeypatch):
     assert _fake(monkeypatch, "#", direction="right", other_level=True) == \
         "The tile at (3,2) is on another level: you cannot step onto it from here."
-    assert _fake(monkeypatch, "#", direction="right") == "The tile at (3,2) is blocked: it cannot be walked on."
+    assert _fake(monkeypatch, "#", direction="right") == \
+        "The tile at (3,2) is blocked (# on the map): it cannot be walked on."
 
 
 def test_the_edge_of_a_place(monkeypatch):
@@ -129,7 +151,8 @@ def test_the_edge_of_a_place(monkeypatch):
 
 def test_objects_and_people_are_named_as_the_map_names_them(monkeypatch):
     boulder = Thing(1, 2, "boulder", "thing")
-    assert _fake(monkeypatch, "O", things=[boulder]) == "An object (boulder) is in the way at (1,2)."
+    assert _fake(monkeypatch, "O", things=[boulder]) == \
+        "An object (boulder) is in the way at (1,2): face it and press A to check it."
     girl = Thing(1, 2, "girl", "person")
     assert _fake(monkeypatch, "P", things=[girl]) == "A person (girl) is in the way at (1,2)."
     assert _fake(monkeypatch, "P") is None                           # nobody there to name: not guessed
@@ -142,7 +165,8 @@ def test_a_walkable_tile_gets_no_note(monkeypatch):
 
 def test_the_mat_you_stand_on_is_added_when_it_needs_another_direction(monkeypatch):
     text = _fake(monkeypatch, "#", under="X", press={(2, 2): "down"})
-    assert text == "The tile at (1,2) is blocked: it cannot be walked on. You are on an exit mat: press DOWN to use it."
+    assert text == ("The tile at (1,2) is blocked (# on the map): it cannot be walked on. "
+                    "You are on an exit mat: press DOWN to use it.")
     text = _fake(monkeypatch, "#", under="X", press={(2, 2): "down"}, stairs=[(2, 2)])
     assert text.endswith("You are on stairs: press DOWN to use it.")
     assert "mat" not in _fake(monkeypatch, "#", direction="down", under="X", press={(2, 2): "down"})
@@ -185,10 +209,13 @@ def test_rom_a_person(adapter):
 @pytest.mark.rom
 def test_rom_a_sign_and_a_wall(adapter):
     r, tm = bump(adapter, STATES / "s2_pallet_outdoors.state", [WalkTo(3, 7), Press(Button.RIGHT)])
-    assert r.blocked_note == "A sign is in the way at (4,7): face it and press A to read it."
+    assert r.blocked_note == ("A sign is in the way at (4,7): signs cannot be walked onto. "
+                              "Press A while facing it to read it.")
     assert tm.at(4, 7) == "S"
     r, tm = bump(adapter, STATES / "s1_bedroom.state", [Press(Button.UP)])
-    assert r.blocked_note == "The tile at (6,5) is blocked: it cannot be walked on."
+    # the game console on the floor: a bg event the game reads with A from any side
+    assert r.blocked_note == ("The tile at (6,5) is blocked (# on the map): it cannot be walked on. "
+                              "Something there can be looked at: press A while facing it.")
     assert tm.at(6, 5) == "#"
 
 
@@ -206,9 +233,13 @@ def test_rom_the_edge_of_the_place(adapter):
     assert tm.at(12, 2) == "#"
     r, tm = bump(adapter, READER / "lab_pokedex.state", [WalkTo(0, 2), Press(Button.LEFT)])
     assert r.blocked_note == "The edge of this place is at (-1,2): no other place connects there."
-    # an inside wall one tile on is not the edge
+    # an inside wall one tile on is not the edge; that one has a machine A reads (MB_BLINKING_LIGHTS)
     r, _ = bump(adapter, READER / "lab_pokedex.state", [WalkTo(0, 2), Press(Button.UP)])
-    assert r.blocked_note == "The tile at (0,1) is blocked: it cannot be walked on."
+    assert r.blocked_note == ("The tile at (0,1) is blocked (# on the map): it cannot be walked on. "
+                              "Something there can be looked at: press A while facing it.")
+    r = adapter.act([Press(Button.A)])
+    assert r.feedback == "Pressed A: a dialog opened."
+    assert adapter.observe().dialog_text.startswith("Lights in different colors")
 
 
 @pytest.mark.rom
@@ -225,7 +256,7 @@ def test_rom_water_and_a_counter(adapter):
 def test_rom_on_stairs_with_another_way_to_use_them(adapter):
     bump(adapter, STATES / "s1_bedroom.state", [WalkTo(10, 2)])       # down the stairs to the 1F, onto its stairs tile
     r = adapter.act([Press(Button.UP)])
-    assert r.blocked_note == ("The tile at (10,1) is blocked: it cannot be walked on. "
+    assert r.blocked_note == ("The tile at (10,1) is blocked (# on the map): it cannot be walked on. "
                               "You are on stairs: press RIGHT to use it.")      # the map header says the same
 
 
@@ -241,7 +272,7 @@ def test_rom_a_walk_that_ends_blocked(adapter, monkeypatch):
     r, tm = bump(adapter, STATES / "s1_bedroom.state", [WalkTo(6, 3)])
     assert r.feedback == "Could not walk toward (6,3): blocked at (6,6)."
     assert r.details["walks"][0]["ended"] == "blocked"
-    assert r.blocked_note == "The tile at (6,5) is blocked: it cannot be walked on." and tm.at(6, 5) == "#"
+    assert r.blocked_note == CONSOLE and tm.at(6, 5) == "#"
 
 
 @pytest.mark.rom
@@ -250,12 +281,12 @@ def test_rom_the_last_blocked_move_counts_and_free_moves_have_no_note(adapter):
     assert r.blocked_note is None and r.stop_event is None
     # a block, then an A that is not a move: the block's note stays
     r, _ = bump(adapter, STATES / "s1_bedroom.state", [Press(Button.UP), Press(Button.A)])
-    assert r.blocked_note == "The tile at (6,5) is blocked: it cannot be walked on."
+    assert r.blocked_note == CONSOLE
     r, _ = bump(adapter, STATES / "s1_bedroom.state", [Press(Button.LEFT, 5)])
-    assert r.stop_event == "blocked" and r.blocked_note == "The tile at (2,6) is blocked: it cannot be walked on."
+    assert r.stop_event == "blocked" and r.blocked_note == "The tile at (2,6) is blocked (# on the map): it cannot be walked on."
     # a walk that gets there after a block: the walk is not blocked, the earlier note stays
     r, _ = bump(adapter, STATES / "s1_bedroom.state", [Press(Button.UP), Press(Button.A), WalkTo(8, 8)])
-    assert r.blocked_note == "The tile at (6,5) is blocked: it cannot be walked on."
+    assert r.blocked_note == CONSOLE
 
 
 @pytest.mark.rom

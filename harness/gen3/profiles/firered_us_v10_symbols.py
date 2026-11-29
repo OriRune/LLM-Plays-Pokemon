@@ -94,6 +94,7 @@ SYMBOLS = {
     "sGlobalScriptContext":                                       (0x03000EB0, 0x74),  # l
     "sImmediateScriptContext":                                    (0x03000F28, 0x74),  # l
     "sMessageBoxType":                                            (0x0203709C, 0x1),  # l
+    "sMsgBoxIsCancelable":                                        (0x03000F9E, 0x1),  # l
     "gPlayerAvatar":                                              (0x02037078, 0x20),  # g
     "gObjectEvents":                                              (0x02036E38, 0x240),  # g
     "gMapHeader":                                                 (0x02036DFC, 0x1C),  # g

@@ -14,3 +14,4 @@ Map of the screen (x across, y down). You are @ at x=23, y=39, facing up.
 @ you
 . open ground
 # blocked
+Next to you: up (23,38) open, down (23,40) open, left (22,39) open, right (24,39) open

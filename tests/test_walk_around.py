@@ -221,7 +221,7 @@ def test_rom_around_the_fence_row_in_viridian_city(adapter, tmp_path):
     assert off.stop_event == "blocked" and off_at == ((28, 15), "overworld")
     assert on.feedback == ("Moved 3 steps right, then turned down but could not move: blocked at (28,15), then you "
                            "were walked around it to (28,19) in 16 steps.")
-    assert on.blocked_note == "The tile at (28,16) is blocked: it cannot be walked on."
+    assert on.blocked_note == "The tile at (28,16) is blocked (# on the map): it cannot be walked on."
     assert on.stop_event is None and on_at == ((28, 19), "overworld") and on.requested == 7
     assert on.executed == (Button.RIGHT,) * 3 + (Button.DOWN, WalkTo(28, 19))
     (d,) = on.details["detours"]
@@ -254,7 +254,7 @@ def test_rom_runs_into_a_door_a_sign_and_a_person_are_as_without_the_switch(adap
     at(adapter, PLACES / "viridian_run.state", tmp_path)
     walk(adapter, 20, 14)                                                 # the sign at (20,16)
     off, off_at, on, on_at = both(adapter, [Press(Button.DOWN, 2), Press(Button.LEFT, 2)])
-    assert same(off, on) and off_at == on_at and "a dialog opened" in off.feedback
+    assert same(off, on) and off_at == on_at and "read the sign at (20,16) by walking into it" in off.feedback
     at(adapter, STATES / "s2_pallet_outdoors.state")
     walk(adapter, 11, 17)                                                 # the man at (13,17)
     off, off_at, on, on_at = both(adapter, [Press(Button.RIGHT, 2), Press(Button.A)])

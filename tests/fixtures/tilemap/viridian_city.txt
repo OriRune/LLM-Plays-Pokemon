@@ -16,6 +16,7 @@ Map of the screen (x across, y down). You are @ at x=26, y=28, facing down.
 # blocked
 v ledge: jump down over it from above; blocked from other sides
 D door: walk up into it
-S sign: face it and press A to read
+S sign: cannot be walked onto; walking into it from below or above reads it, and so does A while facing it (On screen names the sides other signs are read from)
 P person (blocks the way)
-On screen: youngster (33,25)
+On screen: youngster (33,25), door (26,26), sign (24,26) read from below, sign (25,26) read from below, sign (20,31)
+Next to you: up (26,27) open, down (26,29) open, left (25,28) open, right (27,28) open

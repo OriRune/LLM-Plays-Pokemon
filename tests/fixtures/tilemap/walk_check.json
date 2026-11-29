@@ -15,14 +15,15 @@
  "agree": 2997,
  "disagree": 1,
  "predicted_vs_actual": {
-  "blocked -> blocked": 470,
+  "blocked -> blocked": 456,
   "blocked -> move": 1,
   "jump -> jump": 17,
   "move -> move": 2497,
+  "read -> read": 14,
   "warp -> warp": 13
  },
  "turn_only_retries": 1,
- "seconds": 128.9,
+ "seconds": 137.0,
  "battle_before_the_step": 6,
  "disagreements": [
   {

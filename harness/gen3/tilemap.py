@@ -4,7 +4,8 @@
 screen shows around the player and classifies each the way the game decides a step into it;
 ``render(tilemap) -> str`` turns that into the text the model reads (``read_map_text`` does
 both). Read-only: nothing here steps the emulator. About 0.3 ms per read and render; the text
-is 650 to 900 characters (about 190 to 260 tokens) for a full screen.
+is 750 to 1,150 characters (about 210 to 330 tokens) for a full screen. The notes for the
+result line (``blocked_note``, ``facing_note``, ``way_back``) are at the end of the module.
 
 What the map covers (fairness: only what the screen shows):
 
@@ -32,6 +33,22 @@ What the map covers (fairness: only what the screen shows):
   blocks (the game ignores visibility for collision) and is drawn as a blocked tile, unnamed.
   Someone on another level (a bridge) is listed but does not block. Each carries its
   ``localId`` (not rendered) so that the exploration memory can tell people apart.
+- Signs (WP2.13). A sign cannot be walked onto. Pressing toward one reads it only facing north or
+  south (``TrySetUpWalkIntoSignpostScript`` in src/field_control_avatar.c: never with LEFT or RIGHT
+  held; Pokémon Center and Mart signs facing north only; a plain signpost only where a bg event
+  sits on it); A while facing it reads it from the sides its bg event allows
+  (``BG_EVENT_PLAYER_FACING_*``) or, for the Center, Mart and Indigo Plateau signs, as
+  ``GetInteractedMetatileScript`` allows. ``TileMap.signs`` holds both sets per sign; the legend
+  gives the usual rule (from below or above by walking, A from any side) and the "On screen" line
+  names any sign read otherwise ("sign (24,26) read from below"). ``predict_step`` says ``read``
+  where pressing toward a sign reads it (the player stays). Hidden items are bg events too; only
+  their kind is read, to skip them.
+- Under the grid: the legend, walls between tiles, "On screen:" (people and things, then doors,
+  stairs and entrances, exit mats and signs, each with its tile) and "Next to you:" (the four
+  tiles around the player in the legend's words, saying what a press that way does where the
+  class alone does not, e.g. "ledge (blocked this way)", "door (walk in)", "sign (walking into it
+  reads it)": always the same answer as ``predict_step``). Together they add about 45 tokens at
+  3.5 characters a token (about 65 counting each digit as a token) to a typical map.
 - ``None`` unless the field map is what the screen shows (``MAP_DETAILS``: free, walking, a
   field dialog, a yes/no or multichoice box, the start menu, the save dialog, a cutscene)
   with ``CB2_Overworld`` running: no map in battles, the bag, the party screen, fades, warps.
@@ -78,8 +95,16 @@ LAYOUT_PRIMARY = 0x10            # const struct Tileset *primaryTileset (seconda
 TILESET_ATTRIBUTES = 0x14        # const u32 *metatileAttributes
 # struct MapEvents: u8 objectEventCount, warpCount, coordEventCount, bgEventCount; then pointers
 EVENTS_WARP_COUNT = 0x01
+EVENTS_BG_COUNT = 0x03
 EVENTS_WARPS = 0x08              # const struct WarpEvent *warps
+EVENTS_BG = 0x10                 # const struct BgEvent *bgEvents
 WARP_EVENT_SIZE = 8              # struct WarpEvent: s16 x, y; u8 elevation, warpId, mapNum, mapGroup
+BG_EVENT_SIZE = 12               # struct BgEvent: u16 x, y; u8 elevation, kind; (pad); union bgUnion
+#: BG_EVENT_PLAYER_FACING_* (include/constants/event_bg.h): the side of the tile the player stands
+#: on to read it with A (``GetInteractedBackgroundEventScript``). Kinds 5 to 7 are hidden items,
+#: which are never read here.
+BG_KIND_SIDES = {0: frozenset({"below", "above", "left", "right"}), 1: frozenset({"below"}),
+                 2: frozenset({"above"}), 3: frozenset({"left"}), 4: frozenset({"right"})}
 
 # struct ObjectEvent (include/global.fieldmap.h), OBJECT_EVENTS_COUNT 16
 OBJECT_EVENT_SIZE = 0x24
@@ -114,6 +139,10 @@ VIEW_UP, VIEW_DOWN = 5, 5
 
 FACING = {1: "down", 2: "up", 3: "left", 4: "right"}   # DIR_SOUTH, DIR_NORTH, DIR_WEST, DIR_EAST
 DIRECTIONS = {"up": (0, -1), "down": (0, 1), "left": (-1, 0), "right": (1, 0)}
+SIDE = {"up": "below", "down": "above", "left": "right", "right": "left"}
+"""The side of a tile the player stands on when pressing (or facing) a direction toward it."""
+ALL_SIDES = frozenset(SIDE.values())
+SIGN_WALK_DEFAULT = frozenset({"below", "above"})
 
 # --- Tile classes -------------------------------------------------------------------------
 
@@ -169,6 +198,25 @@ class _Behaviors:
                                      "MB_UP_RIGHT_STAIR_WARP", "MB_DOWN_RIGHT_STAIR_WARP")}
         self.signs = {v[n] for n in ("MB_SIGNPOST", "MB_POKEMON_CENTER_SIGN", "MB_POKEMART_SIGN",
                                     "MB_INDIGO_PLATEAU_SIGN_1", "MB_INDIGO_PLATEAU_SIGN_2")}
+        # src/field_control_avatar.c GetFacingSignpostType / TrySetUpWalkIntoSignpostScript: the
+        # Pokémon Center and Mart signs open only facing north; the Indigo Plateau signs facing
+        # north or south; a plain signpost facing north or south when a bg event sits on it.
+        self.north_signs = {v["MB_POKEMON_CENTER_SIGN"], v["MB_POKEMART_SIGN"]}
+        self.indigo_signs = {v["MB_INDIGO_PLATEAU_SIGN_1"], v["MB_INDIGO_PLATEAU_SIGN_2"]}
+        self.signpost = v["MB_SIGNPOST"]
+        # GetInteractedMetatileScript: tiles that A starts a script on, from any side or only
+        # facing north (MetatileBehavior_IsPlayerFacing*). The "polished window" and "beautiful
+        # sky window" checks both test MB_BLINKING_LIGHTS in pret, so MB_WINDOW and MB_PORTHOLE
+        # start nothing.
+        self.look_any = {v[n] for n in (
+            "MB_PC", "MB_REGION_MAP", "MB_BOOKSHELF", "MB_POKEMART_SHELF", "MB_FOOD", "MB_IMPRESSIVE_MACHINE",
+            "MB_BLUEPRINTS", "MB_VIDEO_GAME", "MB_BURGLARY", "MB_COMPUTER", "MB_TRAINER_TOWER_MONITOR",
+            "MB_CABINET", "MB_KITCHEN", "MB_DRESSER", "MB_SNACKS", "MB_PAINTING", "MB_POWER_PLANT_MACHINE",
+            "MB_TELEPHONE", "MB_ADVERTISING_POSTER", "MB_FOOD_SMELLS_TASTY", "MB_TRASH_BIN", "MB_CUP",
+            "MB_BLINKING_LIGHTS", "MB_NEATLY_LINED_UP_TOOLS", "MB_QUESTIONNAIRE",
+            "MB_INDIGO_PLATEAU_SIGN_1", "MB_INDIGO_PLATEAU_SIGN_2")}
+        self.look_north = {v[n] for n in ("MB_TELEVISION", "MB_CABLE_CLUB_WIRELESS_MONITOR", "MB_BATTLE_RECORDS",
+                                         "MB_POKEMART_SIGN", "MB_POKEMON_CENTER_SIGN")}
         self.counter = v["MB_COUNTER"]
         # MetatileBehavior_Is{North,South,East,West}Blocked: a tile closed on one side
         self.closed = {
@@ -224,6 +272,10 @@ class TileMap:
     """Pairs of neighbouring tiles ``((x1, y1), (x2, y2))`` (left/top tile first) with a wall
     between them although neither is blocked: a step across that edge fails either way
     (``IsMetatileDirectionallyImpassable``)."""
+    signs: dict = field(default_factory=dict)
+    """For each ``S`` tile: ``(walk, look)``, the sides of it (``below``, ``above``, ``left``,
+    ``right``: where the player stands) from which pressing toward it reads it, and from which A
+    while facing it reads it (see ``sign_sides``). A sign missing here is read from nowhere."""
 
     @property
     def width(self) -> int:
@@ -279,6 +331,73 @@ def _warps(bridge, header: int) -> dict[tuple[int, int], int]:
         x, y, elevation = struct.unpack_from("<hhB", data, i * WARP_EVENT_SIZE)
         out.setdefault((x, y), elevation)
     return out
+
+
+def warp_destinations(bridge, header: int) -> dict[tuple[int, int], tuple[int, int, int]]:
+    """(x, y) -> (elevation, map group, map number) of each warp event of the current map (ROM
+    data). Only for saying which way leads back to the place just left; never rendered."""
+    events = bridge.read32(header + HEADER_EVENTS)
+    count = bridge.read8(events + EVENTS_WARP_COUNT)
+    if not count:
+        return {}
+    data = bridge.read_range(bridge.read32(events + EVENTS_WARPS), count * WARP_EVENT_SIZE)
+    out: dict[tuple[int, int], tuple[int, int, int]] = {}
+    for i in range(count):
+        x, y, elevation, _warp_id, num, group = struct.unpack_from("<hhBBBB", data, i * WARP_EVENT_SIZE)
+        out.setdefault((x, y), (elevation, group, num))
+    return out
+
+
+def sign_events(bridge, header: int) -> dict[tuple[int, int], list[tuple[int, int]]]:
+    """(x, y) -> [(elevation, kind)] of the current map's bg events that are read with A (kinds
+    ``BG_KIND_SIDES``; hidden items are skipped by their kind and nothing else of them is read)."""
+    events = bridge.read32(header + HEADER_EVENTS)
+    count = bridge.read8(events + EVENTS_BG_COUNT)
+    if not count:
+        return {}
+    data = bridge.read_range(bridge.read32(events + EVENTS_BG), count * BG_EVENT_SIZE)
+    out: dict[tuple[int, int], list[tuple[int, int]]] = {}
+    for i in range(count):
+        x, y, elevation, kind = struct.unpack_from("<HHBB", data, i * BG_EVENT_SIZE)
+        if kind in BG_KIND_SIDES:
+            out.setdefault((x, y), []).append((elevation, kind))
+    return out
+
+
+def _bg_sides(bgs, tile, level: int) -> frozenset:
+    """Sides A reads a bg event on ``tile`` from (``GetBackgroundEventAtPosition``: the event's
+    elevation is 0 or the level the player reads it at)."""
+    sides: set[str] = set()
+    for elevation, kind in bgs.get(tile, ()):
+        if elevation in (0, level):
+            sides |= BG_KIND_SIDES[kind]
+    return frozenset(sides)
+
+
+def look_sides(mb: _Behaviors, behavior: int | None, bgs, tile, level: int) -> frozenset:
+    """Sides from which A while facing ``tile`` starts something there that is not a person: a bg
+    event (a sign, a notice) or a metatile script (``GetInteractedMetatileScript``)."""
+    sides = set(_bg_sides(bgs, tile, level))
+    if behavior in mb.look_any:
+        sides |= ALL_SIDES
+    elif behavior in mb.look_north:
+        sides.add("below")
+    return frozenset(sides)
+
+
+def sign_sides(mb: _Behaviors, behavior: int | None, bgs, tile, level: int) -> tuple[frozenset, frozenset]:
+    """(walk, look) for a sign tile: the sides from which pressing toward it reads it
+    (``TrySetUpWalkIntoSignpostScript``: only facing north or south, never with LEFT or RIGHT
+    held), and those from which A while facing it does."""
+    if behavior in mb.north_signs:
+        walk = frozenset({"below"})
+    elif behavior in mb.indigo_signs:
+        walk = SIGN_WALK_DEFAULT
+    elif behavior == mb.signpost and bgs.get(tile) and any(e in (0, level) for e, _ in bgs[tile]):
+        walk = SIGN_WALK_DEFAULT
+    else:
+        walk = frozenset()
+    return walk, look_sides(mb, behavior, bgs, tile, level)
 
 
 def object_word(bridge, profile, gfx: int) -> tuple[str, str]:
@@ -518,12 +637,52 @@ def read_tilemap(bridge, profile, mode_state=None) -> TileMap | None:
         under = cells[pj][pi]
         cells[pj][pi] = PLAYER
     things.sort(key=lambda t: (t.y, t.x))
+    signs: dict[tuple[int, int], tuple[frozenset, frozenset]] = {}
+    sign_tiles = [(left + i, top + j) for j in range(height) for i in range(width) if cells[j][i] == SIGN]
+    if sign_tiles:
+        bgs = sign_events(bridge, sym("gMapHeader"))
+        level = read_level(g)
+        for tile in sign_tiles:
+            signs[tile] = sign_sides(mb, g.behavior(*tile), bgs, tile, level)
     return TileMap(map_id=(group, number), left=left, top=top, rows=tuple("".join(r) for r in cells),
                    player=(px, py), facing=facing, under=under, press=press, things=tuple(things),
-                   surfing=g.surfing, stairs=frozenset(stairs), walls=frozenset(walls))
+                   surfing=g.surfing, stairs=frozenset(stairs), walls=frozenset(walls), signs=signs)
+
+
+def read_level(g: FieldGrid) -> int:
+    """The elevation the game reads the tile in front of the player at
+    (``GetInFrontOfPlayerPosition``): the player's own, or 0 on a tile of elevation 0."""
+    return g.player_elevation if g.elevation(*g.player) != 0 else 0
 
 
 # --- Rendering ----------------------------------------------------------------------------
+
+_SIGN_LEGEND = "sign: cannot be walked onto; walking into it from below or above reads it, and so does A while facing it"
+_SIDE_WORDS = {"below": "below", "above": "above", "left": "the left", "right": "the right"}
+
+
+def sides_text(sides) -> str:
+    """``{"below", "left"}`` -> ``below or the left``."""
+    words = [w for s, w in _SIDE_WORDS.items() if s in sides]
+    return words[0] if len(words) == 1 else ", ".join(words[:-1]) + " or " + words[-1]
+
+
+def _sign_rule(tm: TileMap, tile) -> str | None:
+    """How the sign on ``tile`` is read, when that differs from the legend's rule (walking into it
+    from below or above, A from any side); None when it does not."""
+    walk, look = tm.signs.get(tile, (frozenset(), frozenset()))
+    if walk == SIGN_WALK_DEFAULT and look == ALL_SIDES:
+        return None
+    if not walk and not look:
+        return "cannot be read"
+    if walk == look:
+        return "read from " + sides_text(walk)
+    if not walk:
+        return "read only with A, from " + sides_text(look)
+    if not look:
+        return "read only by walking into it, from " + sides_text(walk)
+    return f"read by walking into it from {sides_text(walk)}, or with A from {sides_text(look)}"
+
 
 def _press_text(tm: TileMap, tiles) -> str:
     directions = sorted({tm.press[t] for t in tiles})
@@ -550,7 +709,8 @@ def _legend(tm: TileMap) -> list[str]:
             (LEDGE["right"], "ledge: jump right over it from the left; blocked from other sides"),
             (DOOR, "door: walk up into it"),
             (STEP_WARP, "stairs or entrance: step onto it"),
-            (SIGN, "sign: face it and press A to read"),
+            (SIGN, _SIGN_LEGEND + (" (On screen names the sides other signs are read from)"
+                                   if any(_sign_rule(tm, t) for t in tm.signs) else "")),
             (COUNTER, "counter: talk across it"),
             (PERSON, "person (blocks the way)"),
             (THING, "object (blocks the way)")):
@@ -586,17 +746,96 @@ def _header(tm: TileMap) -> str:
     return text + "."
 
 
+#: Tiles the "On screen" line lists with their coordinates, in this order (after people and things).
+_LISTED = (DOOR, STEP_WARP, PRESS_WARP, SIGN)
+
+
+def _on_screen(tm: TileMap) -> str | None:
+    """People and things, then doors, stairs and entrances, exit mats and signs, each with its
+    tile, so that nobody has to count columns: ``On screen: youngster (33,25), door (26,26), sign
+    (24,26) read from below``. The tile the player stands on is in the header instead."""
+    items = [f"{t.word} ({t.x},{t.y})" for t in tm.things]
+    for symbol in _LISTED:
+        for j, row in enumerate(tm.rows):
+            for i, cell in enumerate(row):
+                if cell != symbol:
+                    continue
+                x, y = tm.left + i, tm.top + j
+                if symbol == PRESS_WARP:
+                    word = "stairs" if (x, y) in tm.stairs else "exit mat"
+                else:
+                    word = {DOOR: "door", STEP_WARP: "stairs or entrance", SIGN: "sign"}[symbol]
+                rule = _sign_rule(tm, (x, y)) if symbol == SIGN else None
+                items.append(f"{word} ({x},{y})" + (f" {rule}" if rule else ""))
+    return ("On screen: " + ", ".join(items)) if items else None
+
+
+def neighbour_word(tm: TileMap, direction: str) -> str | None:
+    """The tile next to the player in ``direction`` in the legend's words, saying what a press
+    that way does where the class alone does not (agrees with ``predict_step``). None when the
+    tile is off the window."""
+    px, py = tm.player
+    dx, dy = DIRECTIONS[direction]
+    x, y = px + dx, py + dy
+    cell = tm.at(x, y)
+    if cell is None:
+        return None
+    outcome = predict_step(tm, direction)
+    if tm.under == PRESS_WARP and tm.press.get((px, py)) == direction:
+        return "way out (from the " + ("stairs" if (px, py) in tm.stairs else "exit mat") + " you stand on)"
+    edge = tuple(sorted(((px, py), (x, y)), key=lambda t: (t[1], t[0])))
+    if edge in tm.walls and cell not in LEDGE.values():
+        return "wall"
+    if cell in (PERSON, THING):
+        thing = next((t for t in tm.things if (t.x, t.y) == (x, y) and ANOTHER_LEVEL not in t.word), None)
+        return thing.word if thing is not None else ("person" if cell == PERSON else "object")
+    if cell in LEDGE.values():
+        return "ledge (jump over it)" if outcome == "jump" else "ledge (blocked this way)"
+    if cell == DOOR:
+        return "door (walk in)" if outcome == "warp" else "door (blocked this way)"
+    if cell == SIGN:
+        if outcome == "read":
+            return "sign (walking into it reads it)"
+        walk, look = tm.signs.get((x, y), (frozenset(), frozenset()))
+        return "sign (blocked; A reads it)" if SIDE[direction] in look else "sign (blocked)"
+    if cell == PRESS_WARP:
+        return "stairs" if (x, y) in tm.stairs else "exit mat"
+    if cell == WATER:
+        return "water (you can swim)" if outcome == "move" else "water"
+    return {OPEN: "open", GRASS: "tall grass", BLOCKED: "blocked", STEP_WARP: "stairs or entrance",
+            COUNTER: "counter"}.get(cell, "blocked")
+
+
+def _next_to_you(tm: TileMap) -> str | None:
+    """``Next to you: up (15,61) blocked, down (15,63) open, ...``: the four tiles around the player."""
+    px, py = tm.player
+    parts = []
+    for direction in ("up", "down", "left", "right"):
+        word = neighbour_word(tm, direction)
+        if word is not None:
+            dx, dy = DIRECTIONS[direction]
+            parts.append(f"{direction} ({px + dx},{py + dy}) {word}")
+    return ("Next to you: " + ", ".join(parts)) if parts else None
+
+
+def _tail(tm: TileMap) -> list[str]:
+    """The lines under the grid: legend, walls, what is on screen, the tiles next to the player."""
+    lines = _legend(tm) + _walls(tm)
+    for line in (_on_screen(tm), _next_to_you(tm)):
+        if line:
+            lines.append(line)
+    return lines
+
+
 def render(tm: TileMap) -> str:
-    """The text the model reads: header, grid with x and y labels, legend, people and things."""
+    """The text the model reads: header, grid with x and y labels, legend, people, things, doors,
+    exits and signs, and the four tiles next to the player."""
     lines = ["Map of the screen (x across, y down). " + _header(tm)]
     label = max(len(str(tm.top)), len(str(tm.top + tm.height - 1)))
     lines.append(" " * (label - 1) + "".join(f"{tm.left + i:>3}" for i in range(tm.width)))
     for j, row in enumerate(tm.rows):
         lines.append(f"{tm.top + j:>{label}} " + "  ".join(row))
-    lines += _legend(tm)
-    lines += _walls(tm)
-    if tm.things:
-        lines.append("On screen: " + ", ".join(f"{t.word} ({t.x},{t.y})" for t in tm.things))
+    lines += _tail(tm)
     return "\n".join(lines)
 
 
@@ -609,10 +848,7 @@ def render_compact(tm: TileMap) -> list[str]:
              " " * (label + 1) + " ".join(str((tm.left + i) % 10) for i in range(tm.width))]
     for j, row in enumerate(tm.rows):
         lines.append(f"{tm.top + j:>{label}} " + " ".join(row))
-    lines += _legend(tm)
-    lines += _walls(tm)
-    if tm.things:
-        lines.append("On screen: " + ", ".join(f"{t.word} ({t.x},{t.y})" for t in tm.things))
+    lines += _tail(tm)
     return lines
 
 
@@ -626,8 +862,9 @@ def read_map_text(bridge, profile, mode_state=None) -> str | None:
 
 def predict_step(tm: TileMap, direction: str) -> str:
     """What the map says one press of ``direction`` does from where the player stands:
-    ``move``, ``jump``, ``blocked`` or ``warp``. Uses only what the rendered map shows, so a
-    test that compares this with the game measures what the model is told."""
+    ``move``, ``jump``, ``blocked``, ``warp`` or ``read`` (a sign that pressing toward it from
+    this side reads: the player stays). Uses only what the rendered map shows, so a test that
+    compares this with the game measures what the model is told."""
     px, py = tm.player
     if tm.under == PRESS_WARP and tm.press.get((px, py)) == direction:
         return "warp"
@@ -646,12 +883,38 @@ def predict_step(tm: TileMap, direction: str) -> str:
         return "warp" if direction == "up" else "blocked"
     if target in LEDGE.values():
         return "jump" if target == LEDGE[direction] else "blocked"
+    if target == SIGN and SIDE[direction] in tm.signs.get((px + dx, py + dy), (frozenset(),))[0]:
+        return "read"
     return "blocked"
 
 
-# --- What stood in the way of a blocked step ------------------------------------------------
+# --- What stood in the way of a blocked step, and other notes on the map ---------------------
+#
+# One plain sentence each, in the text map's own words, for the result line (the core shows them
+# only with ``action_feedback`` and ``tile_grid`` on: ``ActResult.blocked_note``). Read-only.
 
 _JUMP_FROM = {"down": "above", "up": "below", "left": "the right", "right": "the left"}
+
+
+def _look_clause(bridge, profile, g: FieldGrid, x: int, y: int, side: str) -> str:
+    """'' or a sentence saying that A starts something on the blocked tile (x, y), and from where:
+    a bg event (a notice, a sign) or a metatile script (a bookshelf, a PC, a poster)."""
+    sides = look_sides(g.mb, g.behavior(x, y), sign_events(bridge, profile.symbol("gMapHeader")), (x, y),
+                       read_level(g))
+    if not sides:
+        return ""
+    if side in sides:
+        return " Something there can be looked at: press A while facing it."
+    return f" Something there can be looked at with A from {sides_text(sides)}."
+
+
+def _sign_clause(tm: TileMap, tile, side: str) -> str:
+    walk, look = tm.signs.get(tile, (frozenset(), frozenset()))
+    if side in look:
+        return " Press A while facing it to read it."
+    if walk | look:
+        return f" It can be read from {sides_text(walk | look)}."
+    return " It cannot be read."
 
 
 def blocked_note(bridge, profile, direction: str, mode_state=None) -> str | None:
@@ -677,7 +940,7 @@ def blocked_note(bridge, profile, direction: str, mode_state=None) -> str | None
         if cell == PERSON:
             text = f"A person ({thing.word}) is in the way at ({x},{y})."
         else:
-            text = f"An object ({thing.word}) is in the way at ({x},{y})."
+            text = f"An object ({thing.word}) is in the way at ({x},{y}): face it and press A to check it."
     elif cell in LEDGE.values():
         jump = next(d for d, glyph in LEDGE.items() if glyph == cell)
         if jump == direction:
@@ -687,7 +950,7 @@ def blocked_note(bridge, profile, direction: str, mode_state=None) -> str | None
         a, b = sorted(((px, py), (x, y)), key=lambda t: (t[1], t[0]))
         text = f"A wall is in the way between ({a[0]},{a[1]}) and ({b[0]},{b[1]})."
     elif cell == SIGN:
-        text = f"A sign is in the way at ({x},{y}): face it and press A to read it."
+        text = f"A sign is in the way at ({x},{y}): signs cannot be walked onto." + _sign_clause(tm, (x, y), SIDE[direction])
     elif cell == COUNTER:
         text = f"A counter is in the way at ({x},{y}): talk across it."
     elif cell == DOOR:
@@ -702,10 +965,80 @@ def blocked_note(bridge, profile, direction: str, mode_state=None) -> str | None
         elif g.classify(x, y, 0)[0] != BLOCKED:      # open to a player on any level but this one
             text = f"The tile at ({x},{y}) is on another level: you cannot step onto it from here."
         else:
-            text = f"The tile at ({x},{y}) is blocked: it cannot be walked on."
+            text = (f"The tile at ({x},{y}) is blocked (# on the map): it cannot be walked on."
+                    + _look_clause(bridge, profile, g, x, y, SIDE[direction]))
     else:
         return None
     if tm.under == PRESS_WARP and tm.press.get((px, py)) not in (None, direction):
         kind = "stairs" if (px, py) in tm.stairs else "an exit mat"
         text += f" You are on {kind}: press {tm.press[(px, py)].upper()} to use it."
     return text
+
+
+def facing_note(bridge, profile, mode_state=None) -> str | None:
+    """After an A in the field that started nothing: what the tile the player faces is, in the
+    legend's words ("Nothing to interact with: the tile in front of you, (34,12), is a ledge.").
+    None when no map is on screen. Read-only."""
+    tm = read_tilemap(bridge, profile, mode_state)
+    if tm is None or tm.facing not in DIRECTIONS:
+        return None
+    px, py = tm.player
+    dx, dy = DIRECTIONS[tm.facing]
+    x, y = px + dx, py + dy
+    cell = tm.at(x, y)
+    if cell is None:
+        return None
+    side = SIDE[tm.facing]
+    if cell in (PERSON, THING):
+        thing = next((t for t in tm.things if (t.x, t.y) == (x, y) and ANOTHER_LEVEL not in t.word), None)
+        if thing is None:
+            return None
+        words = f"a person ({thing.word})" if cell == PERSON else f"an object ({thing.word})"
+    elif cell in LEDGE.values():
+        words = "a ledge"
+    elif cell == SIGN:
+        walk, look = tm.signs.get((x, y), (frozenset(), frozenset()))
+        words = "a sign that cannot be read from this side"
+        if walk | look:
+            words += f" (it can be read from {sides_text(walk | look)})"
+    elif cell == PRESS_WARP:
+        words = "stairs" if (x, y) in tm.stairs else "an exit mat"
+    elif cell == BLOCKED:
+        g = FieldGrid(bridge, profile, px - 2, py - 2, 5, 5)
+        words = "the edge of this place" if g.off_map_edge(x, y) else "a blocked tile (#)"
+    else:
+        words = {OPEN: "open ground", GRASS: "tall grass", WATER: "water", DOOR: "a door",
+                 STEP_WARP: "stairs or an entrance", COUNTER: "a counter with nobody across it"}.get(cell)
+        if words is None:
+            return None
+    return f"Nothing to interact with: the tile in front of you, ({x},{y}), is {words}."
+
+
+def way_back(bridge, profile, previous: tuple[int, int], name: str, mode_state=None) -> str | None:
+    """Just after a map change: which press takes the player straight back to ``previous`` (the
+    map just left, as (group, number); ``name`` is its name), when that is a door, stairs or an
+    entrance next to the player or the exit mat they stand on. None otherwise. Uses the warp
+    events' destinations only to recognise the way back to a place the player has just seen."""
+    tm = read_tilemap(bridge, profile, mode_state)
+    if tm is None:
+        return None
+    dests = warp_destinations(bridge, profile.symbol("gMapHeader"))
+
+    def back(tile) -> bool:
+        d = dests.get(tile)
+        return d is not None and (d[1], d[2]) == tuple(previous)
+
+    px, py = tm.player
+    if tm.under == PRESS_WARP and (px, py) in tm.press and back((px, py)):
+        kind = "stairs" if (px, py) in tm.stairs else "exit mat"
+        return f"You are on the {kind} back to {name}: {tm.press[(px, py)].upper()} goes back there."
+    for direction in ("up", "down", "left", "right"):
+        dx, dy = DIRECTIONS[direction]
+        tile = (px + dx, py + dy)
+        cell = tm.at(*tile)
+        if cell not in (DOOR, STEP_WARP) or not back(tile) or predict_step(tm, direction) != "warp":
+            continue
+        if cell == DOOR:
+            return f"You are right outside the door of {name}: {direction.upper()} goes back in."
+        return f"The way back to {name} is next to you: {direction.upper()} goes back there."
+    return None

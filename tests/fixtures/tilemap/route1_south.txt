@@ -15,3 +15,4 @@ Map of the screen (x across, y down). You are @ at x=12, y=39, facing up, on tal
 . open ground
 # blocked
 , tall grass
+Next to you: up (12,38) tall grass, down (12,40) open, left (11,39) blocked, right (13,39) tall grass

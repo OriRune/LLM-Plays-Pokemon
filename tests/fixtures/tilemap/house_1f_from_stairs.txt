@@ -16,3 +16,4 @@ Map of the screen (x across, y down). You are @ at x=10, y=2, facing left, on st
 # blocked
 P person (blocks the way)
 On screen: woman (8,4)
+Next to you: up (10,1) blocked, down (10,3) open, left (9,2) open, right (11,2) way out (from the stairs you stand on)
