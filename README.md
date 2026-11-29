@@ -70,7 +70,7 @@ Opt-in switches, in no preset:
 | `side_goals` | A second list beside the goals: things to look at on the way. Needs `knowledge_base` |
 | `place_notes` | A short list of notes per place, added to one at a time and shown while the model is there. Needs `knowledge_base` and `ram_facts` |
 | `commentary` | An optional comment in each reply, the model's own remarks for people watching |
-| `pathfinder` | A "walk to (x, y)" action: the harness finds the way and walks it, stopping for anything new. Needs `ram_facts` or the text map |
+| `pathfinder` | A "walk to (x, y)" action and a "go to a place by name" action: the harness finds the way and walks it, stopping for anything new. Go-to only knows places the player has already been and goes through one exit at a time. Needs `ram_facts` or the text map |
 
 ### The model's memory (with `knowledge_base`)
 
@@ -123,7 +123,7 @@ When the game shows text, the DIALOGUE panel under the party row shows the conve
 | Space | Pause or resume the run. It holds before the next turn |
 | N | While paused: play one turn, then pause again |
 | F2 | Take the controls (this pauses the run), and give them back |
-| G | Edit the model's goals. Enter starts a new line, Ctrl+Enter or Ctrl+S saves, Esc cancels |
+| G | Edit the model's goals. Enter starts a new line, Ctrl+Enter or Ctrl+S saves, Esc cancels. Every editor (G, Shift+G, P, H, C) has a caret: arrow keys, Home and End, Ctrl+Left and Ctrl+Right for a word, Delete, Ctrl+V to paste where the clipboard can be read, and a click to place it |
 | Shift+G | Edit the model's side goals (runs with the `side_goals` switch) |
 | P | Edit the pinned goals: goals only you can set or take off. The model sees them above its own goals and cannot change them |
 | H | Type a hint for the model's next prompt. Enter sends |
@@ -233,6 +233,17 @@ To continue: .venv/bin/python -m harness run configs/kb_full_explore_strata.toml
 ## Leaving a run alone
 
 For a run left overnight, set `outage_wait_s = 1800` under `[model]` in the config. A turn's model call that fails because the server is down or restarting is then tried again, with the same seed, for up to that many seconds before the turn is given up. Without it a failed call skips the turn, and five skipped turns in a row end the run. Either way the game is saved after every turn, so `--resume` continues from where it stopped.
+
+## Reading a run for problems
+
+A turn record holds the whole prompt, so a run is too long to read turn by turn. This boils it down to one short block per turn (where the player was, what the model asked for, what ran, what the harness told it, its reasoning and its memory changes), split into files of a readable size:
+
+```
+.venv/bin/python tools/audit_turns.py digest runs/<run> /tmp/audit --parts 5
+.venv/bin/python tools/audit_turns.py show runs/<run> 1377 prompt
+```
+
+`digest` follows a resumed run back through the runs it was resumed from, so one command covers a whole game. `show` prints one turn's exact prompt, reply, facts or extra data. Most of what is wrong with a harness shows up here and not while watching: the first read of 1,935 turns found the "stuck in this area" notice silent for hundreds of turns, and lists that kept pointing the model at places it could not reach.
 
 ## Tests
 
