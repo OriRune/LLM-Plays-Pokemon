@@ -1,0 +1,23 @@
+# The ceiling model on Strata with the knowledge base and reflection calls in place of notes.
+# Everything else is the baseline preset. Start the server as described in baseline_strata.toml.
+
+[model]
+base_url = "http://127.0.0.1:8080/v1"
+name = "qwen3.8-flash-next-unsloth-ud-q4_k_xl"
+temperature = 0.2
+max_tokens = 300
+thinking = "off"
+json_schema = false
+
+[help]
+preset = "baseline"
+notes = false
+knowledge_base = true
+reflection = true
+
+[run]
+scenario = "S3"
+trials = 3
+rom_path = "../Pokemon Fire Red.gba"
+runs_dir = "../runs"
+base_seed = 1000

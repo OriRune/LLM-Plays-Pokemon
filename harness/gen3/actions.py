@@ -672,6 +672,8 @@ class Executor:
             settle_capped=any(st.how == "cap" for st in settles),
             seen_text=seen,
             details=details,
+            # A natural pause for the core's reflection call: a battle that was running is over.
+            reflect="a battle ended" if any(r.before.mode == BATTLE and r.after.mode != BATTLE for r in all_records) else None,
         )
         return result, details, all_records
 
