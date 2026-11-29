@@ -1,0 +1,1599 @@
+"""Game mode, idle detection and the text on screen, read from RAM (FireRed US v1.0).
+
+``read_mode(bridge, profile)`` returns a ``ModeState``: the coarse mode the spec
+defines (``battle``, ``overworld``, ``other``), a finer ``detail`` label, whether the
+game is idle (waiting for input with nothing in motion), what input it waits for, and
+the text on screen. It only reads memory; it never steps the emulator.
+
+Every signal is one the game itself uses to gate input, confirmed in the emulator (see
+tests/test_mode.py and the WP2.4 report) unless marked "unverified" below:
+
+- ``gMain.callback1`` / ``callback2`` say which screen runs; ``gMain.inBattle`` says a
+  battle is running.
+- In the field, ``CB1_Overworld`` processes the player's input only while
+  ``sLockFieldControls`` is clear; the player can walk when, in addition, no palette
+  fade runs and the avatar stands still (``gPlayerAvatar`` running and tile-transition
+  states both 0, and no held movement on the player's object).
+- Text printers (``sTextPrinters``, one per window) print one character per frame at
+  FAST speed; a printer in the WAIT, CLEAR or SCROLL_START render state is waiting for
+  A or B (with the down arrow). Field text: the printer goes inactive when done and the
+  script waits in ``WaitForAorBPress`` (``waitbuttonpress``).
+- Menus are tasks (``gTasks``) or main callbacks, each with its own "ready for input"
+  condition taken from its input function in pret (a timer, a load state, a fade).
+- In battle, the player's controller function (``gBattlerControllerFuncs``) is
+  ``HandleInputChooseAction`` / ``HandleInputChooseMove`` while a menu takes input, and
+  battle script commands that read keys (yes/no boxes, the level-up box) are found from
+  the opcode at ``gBattlescriptCurrInstr`` and their state byte.
+- ``gMain.intrCheck``: the main loop clears its VBlank flag when a frame's work is done,
+  so a flag still set when a frame ends means a lag frame (RAM half-updated, keys not
+  read). Nothing is idle on a lag frame.
+- A free-looking field frame is not idle when the map's ON_FRAME script table matches
+  (``gMapHeader.mapScripts``): ``ProcessPlayerFieldInput`` runs that script before it
+  looks at the keys (seen for one frame after warping into Oak's lab).
+
+- Menu screens built on the shared menu code: ``sMenu`` (``Menu_ProcessInput*``: yes/no
+  boxes, script multichoice boxes, the party and bag submenus, the Mart's BUY/SELL box) and
+  list menus (``ListMenu_ProcessInput``: the bag, the Mart's list, the Pokédex lists), whose
+  ``struct ListMenu`` lives in the data of a ``ListMenuDummyTask``. Labels are read from the
+  game's own tables in ROM (``sMultichoiceLists``, ``sCursorOptions``,
+  ``sItemMenuContextActions``, ...), so the text shows what the screen shows.
+- Messages that menu screens print through ``DisplayMessageAndContinueTask`` come from
+  ``gStringVar4`` only while a printer still points just past its terminator; where the game
+  reuses the buffer first (the Mart's quantity box, the thank-you and sale messages) the
+  message is rebuilt from its ROM template with the same values.
+
+Verified in WP2.4b (tests/test_mode.py scenarios ``mart``, ``pokemon_center``, ``field_bag``,
+``pokedex``, ``starter_nickname``, ``catch_and_name``, ``faint_and_whiteout``, ``learn_move``,
+each idle frame probed with a press): the Mart's screens (buy and sell), multichoice boxes,
+the bag in and out of battle with its submenu, item moving and toss/sell quantities, the
+summary screen in and out of battle with the move-to-forget choice, the naming screen, the
+Pokédex (lists, pages, the page a caught species gets), battle yes/no boxes (next Pokémon,
+learning a move, a nickname), the forced switch after a faint, the level-up box and the white
+out. Still unverified, so reported with their detail but never idle: the double-battle target
+choice. Anything not recognised is ``unknown`` and not idle, unless a text printer itself is
+waiting for A/B.
+
+Struct offsets come from the pret headers (vendor/pret/pokefirered/include, commit in
+the symbols module) and are written below with the struct and field beside them.
+"""
+from __future__ import annotations
+
+import functools
+import struct
+from dataclasses import dataclass, field
+from typing import Any
+
+from harness.gen3 import text as gtext
+
+# --- Modes, details and inputs ---------------------------------------------------
+
+BATTLE, OVERWORLD, OTHER = "battle", "overworld", "other"
+
+# waiting_for values
+MOVEMENT = "movement"          # the player can walk: directions move, A interacts, START opens the menu
+ADVANCE_TEXT = "advance_text"  # A or B advances or closes the text
+MENU = "menu"                  # a cursor menu: directions move the cursor, A chooses, B backs out
+
+# detail values (the full set; tests check nothing else is produced)
+DETAILS = frozenset({
+    "free", "walking", "dialog", "yes_no", "multichoice", "start_menu", "save_dialog",
+    "party_menu", "party_submenu", "bag", "bag_submenu", "option_menu", "trainer_card", "summary", "cutscene",
+    "transition", "battle_transition", "battle_action_menu", "battle_move_menu",
+    "battle_move_switch", "battle_target_menu", "battle_yes_no", "battle_level_up", "battle_message",
+    "battle_busy", "battle_party_menu", "battle_bag", "unknown",
+    "forget_move", "naming_screen", "shop_list", "quantity", "pokedex",
+})
+
+
+@dataclass(frozen=True)
+class ModeState:
+    """The UI state at one frame. ``debug`` holds the raw signals the decision used."""
+
+    mode: str
+    """``battle``, ``overworld`` (the overworld is showing and the player can move now)
+    or ``other``, as the spec defines them."""
+    detail: str
+    """Finer label for logs and feedback; one of ``DETAILS``."""
+    idle: bool
+    """The game waits for input and nothing is in motion."""
+    waiting_for: str | None
+    """``movement``, ``advance_text`` or ``menu`` when idle; None when not idle."""
+    text: str | None
+    """The text on screen as plain text, or None (see ``read_mode`` for what is covered)."""
+    text_printing: bool = False
+    """``text`` is still being printed: it is the part printed so far."""
+    debug: dict[str, Any] = field(default_factory=dict, compare=False)
+
+
+# --- Struct layouts (pret include/, pinned commit) --------------------------------
+
+# struct Main (include/main.h)
+MAIN_CALLBACK1 = 0x000          # MainCallback callback1
+MAIN_CALLBACK2 = 0x004          # MainCallback callback2
+MAIN_INTR_CHECK = 0x01C         # vu16 intrCheck: VBlankIntr sets INTR_FLAG_VBLANK, WaitForVBlank clears it
+INTR_FLAG_VBLANK = 0x0001       # include/gba/io_reg.h
+MAIN_FLAGS = 0x439              # u8 oamLoadDisabled:1, inBattle:1, ...
+MAIN_IN_BATTLE_BIT = 0x02       # inBattle is bit 1 of byte 0x439
+
+# struct Task (include/task.h), NUM_TASKS = 16
+TASK_SIZE = 0x28
+NUM_TASKS = 16
+TASK_FUNC = 0x00                # TaskFunc func
+TASK_IS_ACTIVE = 0x04           # bool8 isActive
+TASK_DATA = 0x08                # s16 data[16]
+
+# struct TextPrinter (include/text.h), NUM_TEXT_PRINTERS = 32; printer index = window id
+PRINTER_SIZE = 0x24
+NUM_PRINTERS = 32
+PRINTER_CURRENT_CHAR = 0x00     # printerTemplate.currentChar: next byte to print
+PRINTER_ACTIVE = 0x1B           # u8 active
+PRINTER_STATE = 0x1C            # u8 state (RENDER_STATE_*)
+PRINTER_TEXT_SPEED = 0x1D       # u8 textSpeed (frames per character - 1)
+PRINTER_DELAY = 0x1E            # u8 delayCounter
+
+# RENDER_STATE_* (include/text.h)
+RENDER_HANDLE_CHAR, RENDER_WAIT, RENDER_CLEAR, RENDER_SCROLL_START, RENDER_SCROLL, \
+    RENDER_WAIT_SE, RENDER_PAUSE = range(7)
+PRINTER_WAITING_STATES = (RENDER_WAIT, RENDER_CLEAR, RENDER_SCROLL_START)  # wait for A/B
+
+# TextFlags gTextFlags (include/text.h): canABSpeedUpPrint:1, useAlternateDownArrow:1, autoScroll:1
+TEXT_FLAG_AUTO_SCROLL = 0x04
+
+# struct PaletteFadeControl (include/palette.h): u16 at +6 holds blendColor:15, active:1
+FADE_WORD = 0x06
+FADE_ACTIVE_BIT = 0x8000
+
+# struct PlayerAvatar (include/global.fieldmap.h)
+AVATAR_RUNNING_STATE = 0x02     # u8 runningState: 0 not moving, 1 turning, 2 moving
+AVATAR_TILE_TRANSITION = 0x03   # u8 tileTransitionState: 0 on a tile, 1 between tiles, 2 centring
+AVATAR_OBJECT_EVENT_ID = 0x05   # u8 objectEventId
+# struct ObjectEvent (include/global.fieldmap.h), 0x24 bytes
+OBJECT_EVENT_SIZE = 0x24
+NUM_OBJECT_EVENTS = 16          # OBJECT_EVENTS_COUNT (include/constants/global.h)
+OBJ_FLAGS0 = 0x00               # u32 bitfield, byte 0: active:1, singleMovementActive:1, ..., heldMovementActive (bit 6), heldMovementFinished (bit 7)
+OBJ_HELD_ACTIVE_BIT = 0x40
+OBJ_HELD_FINISHED_BIT = 0x80
+OBJ_CURRENT_COORDS = 0x10       # struct Coords16 currentCoords
+OBJ_FACING = 0x18               # u8 facingDirection:4 (low nibble)
+MAP_OFFSET = 7                  # include/fieldmap.h: object coordinates include a 7-tile border
+
+# struct ScriptContext (include/script.h)
+SCRIPT_CTX_MODE = 0x01          # u8 mode: 0 stopped, 1 bytecode, 2 native
+SCRIPT_CTX_NATIVE = 0x04        # bool8 (*nativePtr)(void); stale unless mode == 2
+SCRIPT_MODE_NATIVE = 2
+# sGlobalScriptContextStatus (src/script.c): 0 running, 1 waiting (ScriptContext_Stop), 2 shut down
+CONTEXT_RUNNING, CONTEXT_WAITING, CONTEXT_SHUTDOWN = range(3)
+
+# struct Menu sMenu (src/menu.c)
+MENU_CURSOR_POS = 0x02          # s8 cursorPos
+MENU_MIN_POS = 0x03             # s8 minCursorPos
+MENU_MAX_POS = 0x04             # s8 maxCursorPos
+MENU_WINDOW_ID = 0x05           # u8 windowId
+
+# Task data indices
+YES_NO_TIMER = 2                # Task_YesNoMenu_HandleInput: tTimer = data[2]; input once it is 5
+YES_NO_READY = 5
+START_MENU_STATE = 0            # Task_StartMenuHandleInput: data[0] == 1 runs sStartMenuCallback
+
+# struct OptionMenu (src/option_menu.c)
+OPTION_VALUES = 0x00            # u16 option[7]
+OPTION_CURSOR = 0x0E            # u16 cursorPos
+OPTION_LOAD_STATE = 0x10        # u8 loadState: 2 = taking input
+OPTION_INPUT_STATE = 2
+
+# struct TrainerCardData (src/trainer_card.c): u8 mainState at +0; the card reads keys in
+# STATE_HANDLE_INPUT_FRONT (10) and STATE_HANDLE_INPUT_BACK (11)
+TRAINER_CARD_MAIN_STATE = 0x00
+TRAINER_CARD_INPUT_STATES = (10, 11)
+
+# struct PokemonSummaryScreenData (src/pokemon_summary_screen.c): u8 state3270 at +0x3270;
+# Task_InputHandler_Info reads keys in PSS_STATE3270_HANDLEINPUT (include/pokemon_summary_screen.h)
+SUMMARY_STATE = 0x3270
+SUMMARY_HANDLE_INPUT = 2
+SUMMARY_SELECT_MOVE_STATE = 0x3288  # u8 selectMoveInputHandlerState: Task_HandleInput_SelectMove reads keys in 0
+
+# struct PartyMenu gPartyMenu (include/party_menu.h)
+PARTY_MENU_SLOT_ID = 0x09       # s8 slotId: 0..5, 6 confirm, 7 cancel
+PARTY_SLOT_CONFIRM, PARTY_SLOT_CANCEL = 6, 7
+
+# struct Pokemon (include/pokemon.h), 100 bytes; BoxPokemon.nickname[10] at +8 is not encrypted
+POKEMON_SIZE = 100
+POKEMON_NICKNAME = 0x08
+POKEMON_NICKNAME_LEN = 10
+POKEMON_LEVEL = 0x54            # u8 level
+POKEMON_HP = 0x56               # u16 hp
+POKEMON_MAX_HP = 0x58           # u16 maxHP
+
+# struct MapHeader gMapHeader (include/global.fieldmap.h)
+MAP_HEADER_SCRIPTS = 0x08       # const u8 *mapScripts: (u8 tag, u32 pointer) pairs, ended by tag 0
+MAP_SCRIPT_ON_FRAME_TABLE = 2   # include/constants/map_scripts.h
+# ON_FRAME table entries (src/script.c, MapHeaderCheckScriptTable): u16 var, u16 var-or-value,
+# u32 script; ended by var 0. The script runs when VarGet(first) == VarGet(second).
+ON_FRAME_ENTRY = 8
+MAX_ON_FRAME_ENTRIES = 32
+# VarGet (src/event_data.c): ids below VARS_START are values; VARS_START.. are SaveBlock1.vars;
+# SPECIAL_VARS_START.. go through gSpecialVars (include/constants/vars.h)
+VARS_START, VARS_END, SPECIAL_VARS_START = 0x4000, 0x40FF, 0x8000
+NUM_SPECIAL_VARS = 0x1C         # SPECIAL_VARS_END (0x801B) - SPECIAL_VARS_START + 1
+SB1_VARS = 0x1000               # struct SaveBlock1: u16 vars[VARS_COUNT] at 0x1000 (include/global.h)
+
+# struct SaveBlock2 (include/global.h)
+SB2_PLAYER_NAME = 0x00          # u8 playerName[8]
+
+# Battle: gBattleBufferA is u8[4][0x200]; a CHOOSEMOVE command keeps struct ChooseMoveStruct
+# (include/battle_controllers.h) at [battler][4]: u16 moves[4], u8 currentPp[4], u8 maxPp[4]
+BATTLE_BUFFER_SIZE = 0x200
+CHOOSE_MOVE_OFFSET = 4
+# struct BattleScripting gBattleScripting (include/battle.h)
+SCRIPTING_DRAW_LVLUP_STATE = 0x1E   # u8 drawlvlupboxState
+SCRIPTING_LEARN_MOVE_STATE = 0x1F   # u8 learnMoveState
+# gBattleCommunication indices (include/constants/battle_script_commands.h)
+COMM_MULTIUSE_STATE = 0
+COMM_CURSOR_POSITION = 1
+# Battle script opcodes that read keys (gBattleScriptingCommandsTable, src/battle_script_commands.c)
+OP_YESNOBOX_LEARN_MOVE = 0x5A       # yesnoboxlearnmove: input while learnMoveState == 1
+OP_YESNOBOX_STOP_LEARNING = 0x5B    # yesnoboxstoplearningmove: input while learnMoveState == 1
+OP_YESNOBOX = 0x67                  # yesnobox: input while gBattleCommunication[0] == 1
+OP_DRAW_LVLUP_BOX = 0x6C            # drawlvlupbox: any key while drawlvlupboxState is 6 or 8
+OP_GIVE_CAUGHT_MON_NICK = 0xF3      # trygivecaughtmonnick: input while gBattleCommunication[0] == 1
+LVLUP_BOX_WAIT_STATES = (6, 8)
+LVLUP_BOX_PAGE1 = 6                 # drawlvlupboxState 6: the gains (DrawLevelUpWindow1); 8: the new totals
+# The level-up box: gBattleResources->beforeLvlUp (struct BattleResources +0x10, include/battle.h)
+# points to struct StatsArray {u16 stats[6]} in GetMonLevelUpWindowStats order (src/pokemon_special_anim.c):
+# max HP, attack, defense, speed, sp. atk, sp. def; the box lists them in LVLUP_BOX_ORDER.
+BATTLE_RESOURCES_BEFORE_LVLUP = 0x10
+BATTLE_STRUCT_EXP_GETTER = 0x10     # struct BattleStruct: u8 expGetterMonId
+LVLUP_BOX_ORDER = ((0, "MAX. HP"), (1, "ATTACK"), (2, "DEFENSE"), (4, "SP. ATK"), (5, "SP. DEF"), (3, "SPEED"))
+POKEMON_MAX_HP_STATS = 0x58         # struct Pokemon: u16 maxHP, attack, defense, speed, spAttack, spDefense
+
+# struct ListMenu (include/list_menu.h), kept in the data[] of its ListMenuDummyTask
+# (src/list_menu.c: ``struct ListMenu *list = (void *)gTasks[listTaskId].data``)
+LIST_ITEMS = 0x00               # template.items: const struct ListMenuItem *
+LIST_TOTAL = 0x0C               # u16 template.totalItems
+LIST_MAX_SHOWED = 0x0E          # u16 template.maxShowed
+LIST_SCROLL = 0x18              # u16 cursorPos: the item shown in the top row (ListMenuGetScrollAndRow)
+LIST_ROW = 0x1A                 # u16 itemsAbove: the row the cursor is on
+LIST_ITEM_SIZE = 8              # struct ListMenuItem: const u8 *label; u32 index
+LIST_CANCEL_INDEX = -2          # LIST_CANCEL: the index of a list's CANCEL entry
+MAX_LIST_ITEMS = 512            # the national Pokédex list is the longest
+# struct MenuAction (include/menu.h): const u8 *text; union func; 8 bytes
+MENU_ACTION_SIZE = 8
+# struct MultichoiceListStruct (src/script_menu.c): const struct MenuAction *list; u8 count; 8 bytes
+MULTICHOICE_LIST_SIZE = 8
+MULTICHOICE_ID = 7              # Task_MultichoiceMenu_HandleInput: tMultichoiceId = data[7]
+# struct PartyMenuInternal (src/party_menu.c)
+PARTY_INTERNAL_ACTIONS = 0x0F   # u8 actions[8] (after task, exitCallback, a u32 bitfield, windowId[3])
+PARTY_INTERNAL_NUM_ACTIONS = 0x17   # u8 numActions
+# sCursorOptions (src/data/party_menu.h): struct {const u8 *text; TaskFunc func;}, 8 bytes
+CURSOR_OPTION_SIZE = 8
+# struct BagStruct gBagMenuState (include/item_menu.h)
+BAG_STATE_LOCATION = 0x04       # u8 location (ITEMMENULOCATION_*, include/constants/item_menu.h)
+BAG_LOCATION_FIELD = 0          # ITEMMENULOCATION_FIELD
+BAG_STATE_POCKET = 0x06         # u16 pocket: 0 ITEMS, 1 KEY ITEMS, 2 POKé BALLS
+BAG_POCKET_NAMES = ("ITEMS", "KEY ITEMS", "POKé BALLS")   # sPocketNames (src/strings.c)
+BAG_TASK_COUNT = 8              # bag task data[8]: the quantity being tossed or sold (src/item_menu.c)
+# struct BagMenuAlloc (src/item_menu.c)
+BAG_ITEM_ORIGINAL_LOCATION = 0x04   # u8 itemOriginalLocation: the slot being moved (SELECT), 0xFF otherwise
+# struct ShopData sShopData (src/shop.c)
+SHOP_ITEM_PRICE = 0x08          # u32 itemPrice: price of the quantity chosen
+SHOP_ITEM_COUNT = 1             # shop task: tItemCount = data[1]
+SHOP_ITEM_ID = 5                # shop task: tItemId = data[5]
+# struct Item gItems[] (include/item.h), 44 bytes
+ITEM_SIZE = 44
+ITEM_PRICE = 0x10               # u16 price
+# struct NamingScreenData (src/naming_screen.c)
+NAMING_TEXT = 0x1800            # u8 textBuffer[0x10]: the name typed so far
+NAMING_STATE = 0x1E10           # u8 state: STATE_HANDLE_INPUT (2) takes keys
+NAMING_PAGE = 0x1E22            # u8 currentPage: KBPAGE_SYMBOLS, KBPAGE_LETTERS_UPPER, KBPAGE_LETTERS_LOWER
+NAMING_CURSOR_SPRITE = 0x1E23   # u8 cursorSpriteId: gSprites[id].data[0], data[1] are the cursor's x, y
+NAMING_TEMPLATE = 0x1E28        # const struct NamingScreenTemplate *template
+NAMING_TEMPLATE_NUM = 0x1E2C    # u8 templateNum: NAMING_SCREEN_* (include/naming_screen.h)
+NAMING_MON_TEMPLATES = (2, 3)   # NAMING_SCREEN_CAUGHT_MON, NAMING_SCREEN_NICKNAME: title follows the species name
+NAMING_SPECIES = 0x1E34         # u16 monSpecies
+NAMING_STATE_HANDLE_INPUT = 2
+NAMING_INPUT_ENABLED = 1        # Task_HandleInput: tState = data[0], INPUT_STATE_ENABLED
+# struct NamingScreenTemplate: u8 copyExistingString, maxChars, iconFunction, addGenderIcon,
+# initialPage; const u8 *title (aligned to +8)
+NAMING_TEMPLATE_MAX_CHARS = 0x01
+NAMING_TEMPLATE_TITLE = 0x08
+# KBPAGE_* -> KEYBOARD_* (sPageToKeyboardId) and the page names on the swap button
+NAMING_PAGE_KEYBOARD = (2, 1, 0)
+NAMING_PAGE_NAMES = ("others", "UPPER", "lower")
+NAMING_KEYBOARD_COLUMNS = 8     # sKeyboardChars is u8[3][4][8]
+NAMING_KEYBOARD_ROWS = 4
+NAMING_BUTTONS = ("page", "BACK", "OK")   # BUTTON_PAGE, BUTTON_BACK, BUTTON_OK (cursor y in the button column)
+# struct PokedexScreenData (src/pokedex_screen.c)
+DEX_STATE = 0x01                # u8 state
+DEX_SPECIES = 0x5A              # u16 dexSpecies: the species whose page is shown
+DEX_REGISTER_WAIT = 11          # Task_DexScreen_RegisterMonToPokedex: state 11 waits for A or B
+# The Pokédex's screens (src/pokedex_screen.c): the task running and the states that read keys
+# (CategorySubmenu: 5 a habitat's page, 17 a species' entry, 23 its area map)
+DEX_INPUT_STATES = (("Task_PokedexScreen", (6,)), ("Task_DexScreen_NumericalOrder", (6,)),
+                    ("Task_DexScreen_CharacteristicOrder", (6,)), ("Task_DexScreen_CategorySubmenu", (5, 17, 23)),
+                    ("Task_DexScreen_ShowMonPage", (5, 9)))
+# struct Sprite (include/sprite.h), 0x44 bytes; s16 data[8] at +0x2E
+SPRITE_SIZE = 0x44
+SPRITE_DATA = 0x2E
+# struct PokemonSummaryScreenData (more fields; see SUMMARY_STATE above)
+SUMMARY_MODE = 0x3208           # u8 mode: PSS_MODE_* (include/pokemon_summary_screen.h)
+SUMMARY_PAGE = 0x3214           # u8 curPageIndex: PSS_PAGE_INFO, SKILLS, MOVES, MOVES_INFO
+SUMMARY_MOVE_IDS = 0x3258       # u16 moveIds[5] ([4]: the move to learn). pret comments say 0x325A, but
+                                # flipPagesBgHofs is an s16 at 0x324C, so moveTypes[5] starts at 0x324E
+                                # and moveIds at 0x3258 (verified: the moves page shows these names)
+SUMMARY_MON = 0x3290            # struct Pokemon currentMon
+SUMMARY_PAGES = ("POKéMON INFO", "POKéMON SKILLS", "KNOWN MOVES", "KNOWN MOVES")
+SUMMARY_FORGET_INPUT = 2        # Task_InputHandler_SelectOrForgetMove: selectMoveInputHandlerState 2 reads keys
+# struct Pokemon stats (include/pokemon.h), after hp/maxHP
+POKEMON_STATS = 0x5A            # u16 attack, defense, speed, spAttack, spDefense
+
+# Start menu entries (enum in src/start_menu.c) and their labels (src/strings.c)
+START_MENU_LABELS = ("POKéDEX", "POKéMON", "BAG", None, "SAVE", "OPTION", "EXIT", "RETIRE", None)
+START_MENU_PLAYER_ENTRIES = (3, 8)   # STARTMENU_PLAYER, STARTMENU_PLAYER2: the player's name
+MAX_START_MENU_ITEMS = 9
+
+# Option menu labels (src/option_menu.c, src/strings.c), in MENUITEM_* order
+OPTION_ITEMS = (
+    ("TEXT SPEED", ("SLOW", "MID", "FAST")),
+    ("BATTLE SCENE", ("ON", "OFF")),
+    ("BATTLE STYLE", ("SHIFT", "SET")),
+    ("SOUND", ("MONO", "STEREO")),
+    ("BUTTON MODE", ("HELP", "LR", "L=A")),
+    ("FRAME", None),                  # TYPE 1..10
+    ("CANCEL", None),
+)
+
+BATTLE_ACTIONS = ("FIGHT", "BAG", "POKéMON", "RUN")  # gActionSelectionCursor 0..3 (gText_BattleMenu)
+
+# Map-to-map and field-return callbacks: the screen is changing, nothing takes input.
+_TRANSITION_CB2 = (
+    "CB2_LoadMap", "CB2_LoadMap2", "CB2_NewGame", "CB2_WhiteOut", "CB2_ReturnToField",
+    "CB2_ReturnToFieldLocal", "CB2_ReturnToFieldWithOpenMenu", "CB2_ReturnToFieldContinueScript",
+    "CB2_ReturnToFieldContinueScriptPlayMapMusic", "CB2_ContinueSavedGame",
+    "CB2_PartyMenuFromStartMenu", "CB2_BagMenuFromStartMenu", "CB2_OptionsMenuFromStartMenu",
+    "CB2_OptionMenu", "CB2_InitPartyMenu", "CB2_DoChangeMap", "CB2_OpenBagMenu", "CB2_InitTrainerCard",
+    "CB2_ShowPokemonSummaryScreen", "CB2_SetUpPSS", "CB2_ReturnToPartyMenuFromSummaryScreen",
+    "CB2_InitBuyMenu", "CB2_GoToSellMenu", "CB2_OpenPokedexFromStartMenu", "CB2_ClosePokedex",
+    "CB2_LoadNamingScreen", "ChangePokemonNickname_CB",
+)
+# Bag tasks that only run for a few frames between two input states (src/item_menu.c).
+_BAG_BUSY_TASKS = (
+    "Task_ItemContextMenuByLocation", "Task_ItemContext_FieldOrBattle", "Task_AnimateSwitchPockets",
+    "Task_SellItem_Yes", "Task_FinalizeSaleToShop", "Task_TossItem_Yes", "Task_ItemMenuAction_BattleUse",
+    "Task_TossItem_No", "Task_SellItem_No", "Task_ConfirmTossItems", "Task_ItemMenuAction_Toss",
+    "Task_ItemMenuAction_Cancel", "Task_ReturnToBagFromContextMenu", "Task_RedrawArrowsAndReturnToBagMenuSelect",
+    "Task_PrintSaleConfirmationText", "Task_ShowSellYesNoMenu", "Task_InitSaleQuantitySelectInterface",
+    "Task_ItemContext_Sell",
+)
+# Field tasks that run a warp or a return to the field (src/field_fadetransition.c,
+# src/field_screen_effect.c); the player has no control while one runs.
+_WARP_TASKS = (
+    "Task_ExitDoor", "Task_ExitNonAnimDoor", "Task_ExitNonDoor", "Task_TeleportWarpIn",
+    "Task_Teleport2Warp", "Task_TeleportWarp", "Task_DoorWarp", "Task_StairWarp", "Task_ExitStairs",
+    "Task_WaitFadeAndCreateStartMenuTask", "Task_ContinueScript",
+    "Task_BarnDoorWipe", "Task_RushInjuredPokemonToCenter",
+)
+# Main callbacks that only run while a battle starts, runs or ends.
+_BATTLE_CB2 = (
+    "CB2_InitBattle", "CB2_InitBattleInternal", "CB2_HandleStartBattle", "BattleMainCB2",
+    "CB2_ReshowBattleScreenAfterMenu", "CB2_EndWildBattle", "CB2_EndScriptedWildBattle",
+    "CB2_EndTrainerBattle", "CB2_EndMarowakBattle", "CB2_BagMenuFromBattle",
+)
+_ACTION_MENU_FUNCS = ("HandleInputChooseAction_Player", "HandleInputChooseAction_Safari",
+                      "HandleInputChooseAction_OakOldMan")
+# HandleInputChooseAction_Pokedude is a stub: the Pokedude's battle is played by the game.
+_MOVE_MENU_FUNCS = ("HandleInputChooseMove", "OakOldManHandleInputChooseMove")
+
+# Names worth showing in debug when they appear as a task, callback or controller.
+_DEBUG_NAMES = (
+    _TRANSITION_CB2 + _BATTLE_CB2 + _ACTION_MENU_FUNCS + _MOVE_MENU_FUNCS + _WARP_TASKS + ("HandleMoveSwitching",) + (
+        "CB1_Overworld", "CB2_Overworld", "CB2_OverworldBasic", "CB2_UpdatePartyMenu", "CB2_BagMenuRun",
+        "CB2_InitOptionMenu", "CB2_RunPokemonSummaryScreen", "CB2_TrainerCard", "CB2_PokedexScreen",
+        "CB2_NamingScreen", "CB2_EvolutionSceneUpdate", "CB2_TitleScreenRun", "CB2_MainMenu",
+        "HandleInputChooseAction_Pokedude", "HandleInputChooseTarget",
+        "Task_BattleStart", "Task_BattleTransition", "Task_StartMenuHandleInput", "task50_startmenu",
+        "Task_DrawFieldMessageBox", "Task_YesNoMenu_HandleInput", "Task_MultichoiceMenu_HandleInput",
+        "Task_MapNamePopup", "Task_OptionMenu", "Task_HandleChooseMonInput",
+        "Task_HandleSelectionMenuInput", "Task_BagMenu_HandleInput", "Task_FieldItemContextMenuHandleInput",
+        "Task_AnimateWin0v", "Task_SafariZoneRanOutOfBalls", "Task_TrainerCard", "WaitForAorBPress", "IsFieldMessageBoxHidden", "WaitForMovementFinish",
+        "StartCB_HandleInput", "StartCB_Save1", "StartCB_Save2", "StartMenuSaveCallback",
+        "StartMenuPokemonCallback", "StartMenuBagCallback", "StartMenuPlayerCallback",
+        "StartMenuOptionCallback", "StartMenuExitCallback", "Task_ClosePartyMenuAndSetCB2",
+        "Task_ItemMenu_WaitFadeAndSwitchToExitCallback", "SaveDialogCB_AskSaveHandleInput",
+        "SaveDialogCB_PrintAskSaveText", "Task_InputHandler_Info", "Task_PokeSum_FlipPages",
+        "Task_PokeSum_SwitchDisplayedPokemon", "Task_HandleInput_SelectMove", "Task_FlipPages_FromInfo", "FieldCB_SafariZoneRanOutOfBalls",
+        "SaveDialogCB_AskOverwriteOrReplacePreviousFileHandleInput",
+        "ListMenuDummyTask", "Task_ContinueTaskAfterMessagePrints", "Task_CallYesOrNoCallback",
+        "Task_InputHandler_SelectOrForgetMove", "Task_MoveItemInPocket_HandleInput", "Task_SelectQuantityToToss",
+        "Task_SelectQuantityToSell", "Task_WaitPressAB_AfterSell", "Task_ShopMenu", "Task_BuyMenu",
+        "Task_BuyHowManyDialogueHandleInput", "Task_ReturnToItemListAfterItemPurchase", "CB2_BuyMenu",
+        "Task_NamingScreen", "Task_HandleInput", "Task_UpdateButtonFlash", "Task_DexScreen_RegisterMonToPokedex",
+        "Task_WaitAB_RedrawAndReturnToBag", "Task_PokedexScreen", "Task_DexScreen_NumericalOrder",
+        "Task_DexScreen_CharacteristicOrder", "Task_DexScreen_CategorySubmenu", "Task_DexScreen_ShowMonPage",
+    ) + _BAG_BUSY_TASKS)
+
+
+class _Addr:
+    """Addresses for one profile, looked up once. Function pointers carry the Thumb bit."""
+
+    def __init__(self, profile):
+        sym = profile.symbol
+        self.main = sym("gMain")
+        self.tasks = sym("gTasks")
+        self.printers = sym("sTextPrinters")
+        self.text_flags = sym("gTextFlags")
+        self.fade = sym("gPaletteFade")
+        self.lock = sym("sLockFieldControls")
+        self.ctx_status = sym("sGlobalScriptContextStatus")
+        self.ctx = sym("sGlobalScriptContext")
+        self.avatar = sym("gPlayerAvatar")
+        self.objects = sym("gObjectEvents")
+        self.string_var4 = (sym("gStringVar4"), profile.symbol_size("gStringVar4"))
+        self.battle_string = (sym("gDisplayedStringBattle"), profile.symbol_size("gDisplayedStringBattle"))
+        self.controllers = sym("gBattlerControllerFuncs")
+        self.battlers_count = sym("gBattlersCount")
+        self.action_cursor = sym("gActionSelectionCursor")
+        self.move_cursor = sym("gMoveSelectionCursor")
+        self.multi_cursor = sym("gMultiUsePlayerCursor")
+        self.battle_buffer_a = sym("gBattleBufferA")
+        self.script_instr = sym("gBattlescriptCurrInstr")
+        self.battle_comm = sym("gBattleCommunication")
+        self.battle_scripting = sym("gBattleScripting")
+        self.start_cb = sym("sStartMenuCallback")
+        self.start_cursor = sym("sStartMenuCursorPos")
+        self.start_count = sym("sNumStartMenuItems")
+        self.start_order = sym("sStartMenuOrder")
+        self.save_cb = sym("sSaveDialogCB")
+        self.menu = sym("sMenu_Menu")
+        self.yes_no_window = sym("sYesNoWindowId")
+        self.multichoice_delay = sym("sScriptMenuDelay")
+        self.option_ptr = sym("sOptionMenuPtr")
+        self.party_menu = sym("gPartyMenu")
+        self.party = sym("gPlayerParty")
+        self.party_count = sym("gPlayerPartyCount")
+        self.save_block2_ptr = sym("gSaveBlock2Ptr")
+        self.save_block1_ptr = sym("gSaveBlock1Ptr")
+        self.map_header = sym("gMapHeader")
+        self.special_vars = sym("gSpecialVars")
+        self.field_callback = sym("gFieldCallback")
+        self.trainer_card_ptr = sym("sTrainerCardDataPtr")
+        self.summary_ptr = sym("sMonSummaryScreen")
+        self.summary_move_cursor = sym("sMoveSelectionCursorPos")
+        self.message_window = sym("sMessageWindowId")
+        self.multichoice_lists = sym("sMultichoiceLists")
+        self.multichoice_count = (profile.symbol_size("sMultichoiceLists") or 0) // MULTICHOICE_LIST_SIZE
+        self.party_internal_ptr = sym("sPartyMenuInternal")
+        self.cursor_options = sym("sCursorOptions")
+        self.bag_state = sym("gBagMenuState")
+        self.bag_display_ptr = sym("sBagMenuDisplay")
+        self.pocket_names = sym("sPocketNames")
+        self.context_items_ptr = sym("sContextMenuItemsPtr")
+        self.context_count = sym("sContextMenuNumItems")
+        self.context_actions = sym("sItemMenuContextActions")
+        self.item_id_var = sym("gSpecialVar_ItemId")
+        self.shop_data = sym("sShopData")
+        self.shop_actions = sym("sShopMenuActions_BuySellQuit")
+        self.items = sym("gItems")
+        self.text_certainly_how_many = sym("gText_Var1CertainlyHowMany")
+        self.text_here_you_go = sym("gText_HereYouGoThankYou")
+        self.text_how_many_sell = sym("gText_HowManyWouldYouLikeToSell")
+        self.text_turned_over = sym("gText_TurnedOverItemsWorthYen")
+        self.text_toss_how_many = sym("gText_TossOutHowManyStrVar1s")
+        self.text_throw_away = sym("gText_ThrowAwayStrVar2OfThisItemQM")
+        self.text_threw_away = sym("gText_ThrewAwayStrVar2StrVar1s")
+        self.naming_ptr = sym("sNamingScreen")
+        self.keyboard_chars = sym("sKeyboardChars")
+        self.page_columns = sym("sPageColumnCounts")
+        self.sprites = sym("gSprites")
+        self.pokedex_ptr = sym("sPokedexScreenData")
+        self.battle_resources_ptr = sym("gBattleResources")
+        self.battle_struct_ptr = sym("gBattleStruct")
+        self.fn = {name: sym(name) | 1 for name in _DEBUG_NAMES}
+        self.fn_names = {addr: name for name, addr in self.fn.items()}
+
+    def name(self, pointer: int) -> str:
+        if pointer == 0:
+            return "NULL"
+        return self.fn_names.get(pointer, "0x%08X" % pointer)
+
+
+@functools.lru_cache(maxsize=4)
+def _addresses(profile) -> _Addr:
+    return _Addr(profile)
+
+
+# --- Raw reads -------------------------------------------------------------------------
+
+@dataclass
+class _Printer:
+    index: int
+    current: int
+    state: int
+    speed: int
+    delay: int
+
+    @property
+    def waiting(self) -> bool:
+        return self.state in PRINTER_WAITING_STATES
+
+
+class _Signals:
+    """Everything read from RAM for one decision, read once."""
+
+    def __init__(self, bridge, profile, a: _Addr):
+        self.bridge = bridge
+        self.profile = profile
+        self.extra_debug: dict[str, Any] = {}
+        self.a = a
+        cb1, cb2 = struct.unpack("<II", bridge.read_range(a.main, 8))
+        self.cb1, self.cb2 = cb1, cb2
+        self.in_battle = bool(bridge.read8(a.main + MAIN_FLAGS) & MAIN_IN_BATTLE_BIT)
+        # The main loop (AgbMain, src/main.c) clears this flag in WaitForVBlank once a frame's
+        # work is done. Still set when a frame ends means the loop is mid-iteration: RAM is
+        # half-updated and the keys are not read until the iteration finishes (a lag frame).
+        self.lagging = bool(bridge.read16(a.main + MAIN_INTR_CHECK) & INTR_FLAG_VBLANK)
+        raw = bridge.read_range(a.tasks, TASK_SIZE * NUM_TASKS)
+        self.tasks: dict[int, tuple[int, ...]] = {}   # func -> data[16] of the first active task running it
+        self.task_raw: dict[int, bytes] = {}          # func -> the same data[16] as raw bytes
+        self.task_funcs: list[int] = []
+        for i in range(NUM_TASKS):
+            t = raw[i * TASK_SIZE:(i + 1) * TASK_SIZE]
+            func = struct.unpack_from("<I", t, TASK_FUNC)[0]
+            if t[TASK_IS_ACTIVE]:
+                self.task_funcs.append(func)
+                self.tasks.setdefault(func, struct.unpack_from("<16h", t, TASK_DATA))
+                self.task_raw.setdefault(func, bytes(t[TASK_DATA:TASK_DATA + 32]))
+        raw = bridge.read_range(a.printers, PRINTER_SIZE * NUM_PRINTERS)
+        self.printers: dict[int, _Printer] = {}       # active printers only
+        self.printer0_current = struct.unpack_from("<I", raw, PRINTER_CURRENT_CHAR)[0]
+        self.printer_current = [struct.unpack_from("<I", raw, i * PRINTER_SIZE + PRINTER_CURRENT_CHAR)[0]
+                                for i in range(NUM_PRINTERS)]   # every printer's, active or not
+        for i in range(NUM_PRINTERS):
+            p = raw[i * PRINTER_SIZE:(i + 1) * PRINTER_SIZE]
+            if p[PRINTER_ACTIVE]:
+                self.printers[i] = _Printer(i, struct.unpack_from("<I", p, PRINTER_CURRENT_CHAR)[0],
+                                            p[PRINTER_STATE], p[PRINTER_TEXT_SPEED], p[PRINTER_DELAY])
+        self.auto_scroll = bool(bridge.read8(a.text_flags) & TEXT_FLAG_AUTO_SCROLL)
+        self.fade = bool(bridge.read16(a.fade + FADE_WORD) & FADE_ACTIVE_BIT)
+        self.locked = bool(bridge.read8(a.lock))
+        self.ctx_status = bridge.read8(a.ctx_status)
+        ctx = bridge.read_range(a.ctx, 8)
+        self.ctx_mode = ctx[SCRIPT_CTX_MODE]
+        self.ctx_native = struct.unpack_from("<I", ctx, SCRIPT_CTX_NATIVE)[0] if ctx[SCRIPT_CTX_MODE] == SCRIPT_MODE_NATIVE else 0
+        av = bridge.read_range(a.avatar, 8)
+        self.running_state = av[AVATAR_RUNNING_STATE]
+        self.tile_transition = av[AVATAR_TILE_TRANSITION]
+        obj = bridge.read_range(a.objects + min(av[AVATAR_OBJECT_EVENT_ID], NUM_OBJECT_EVENTS - 1) * OBJECT_EVENT_SIZE,
+                                OBJECT_EVENT_SIZE)
+        self.held_movement = bool(obj[OBJ_FLAGS0] & OBJ_HELD_ACTIVE_BIT) and not obj[OBJ_FLAGS0] & OBJ_HELD_FINISHED_BIT
+        self.player_xy = struct.unpack_from("<hh", obj, OBJ_CURRENT_COORDS)
+        self.facing = obj[OBJ_FACING] & 0x0F
+
+    def has_task(self, name: str) -> bool:
+        return self.a.fn[name] in self.tasks
+
+    def task(self, name: str) -> tuple[int, ...] | None:
+        return self.tasks.get(self.a.fn[name])
+
+    def any_task(self, *names: str) -> str | None:
+        """The first of ``names`` that runs as an active task, or None."""
+        for name in names:
+            if self.a.fn[name] in self.tasks:
+                return name
+        return None
+
+    def is_(self, pointer: int, *names: str) -> bool:
+        return any(pointer == self.a.fn[n] for n in names)
+
+    @property
+    def printing(self) -> list[_Printer]:
+        """Active printers still drawing text (not waiting for a press)."""
+        return [p for p in self.printers.values() if not p.waiting or self.auto_scroll]
+
+    @property
+    def waiting_printers(self) -> list[_Printer]:
+        return [] if self.auto_scroll else [p for p in self.printers.values() if p.waiting]
+
+    def debug(self) -> dict[str, Any]:
+        n = self.a.name
+        return {
+            "callback1": n(self.cb1), "callback2": n(self.cb2), "in_battle": self.in_battle, "lag": self.lagging,
+            "tasks": [n(f) for f in self.task_funcs],
+            "printers": {p.index: {"state": p.state, "current": "0x%08X" % p.current} for p in self.printers.values()},
+            "auto_scroll": self.auto_scroll, "fade": self.fade, "field_locked": self.locked,
+            "script_status": self.ctx_status, "script_mode": self.ctx_mode, "script_native": n(self.ctx_native),
+            "avatar": [self.running_state, self.tile_transition, int(self.held_movement)],
+            "player": [self.player_xy[0] - MAP_OFFSET, self.player_xy[1] - MAP_OFFSET, self.facing],
+        }
+
+
+# --- Text ---------------------------------------------------------------------------------
+
+def _scan_controls(data: bytes) -> list[tuple[int, int]]:
+    """(position, byte) of every top-level 0xFA (scroll) and 0xFB (new page) in ``data``,
+    skipping the argument bytes of control codes the way the text printer does."""
+    found = []
+    i, n = 0, len(data)
+    while i < n:
+        b = data[i]
+        if b == gtext.EOS:
+            break
+        if b in (gtext.CHAR_SCROLL, gtext.CHAR_PAGE):
+            found.append((i, b))
+            i += 1
+        elif b == 0xFC:   # EXT_CTRL_CODE_BEGIN <code> [args]
+            code = data[i + 1] if i + 1 < n else 0
+            i += 2 + gtext.EXT_CTRL_ARGS.get(code, 0)
+        elif b in (0xFD, 0xF7, 0xF8, 0xF9):   # placeholder, dynamic, keypad icon, extra symbol: 1 argument
+            i += 2
+        else:
+            i += 1
+    return found
+
+
+def visible_box_text(consumed: bytes, *, waiting: bool = False) -> str:
+    """The text a two-line message box shows after the printer has consumed ``consumed``.
+
+    A 0xFB page break clears the box; each 0xFA scroll pushes the top line out. While the
+    printer waits at a page break or a scroll prompt (``waiting``), the byte it stopped on
+    has not acted yet, so it is ignored.
+    """
+    consumed = bytes(consumed)
+    controls = _scan_controls(consumed)
+    if waiting and controls and controls[-1][0] == len(consumed) - 1:
+        consumed = consumed[:-1]
+        controls = controls[:-1]
+    start = 0
+    scrolls = 0
+    for pos, byte in controls:
+        if byte == gtext.CHAR_PAGE:
+            start, scrolls = pos + 1, 0
+        else:
+            scrolls += 1
+    lines = gtext.decode(consumed[start:]).split("\n")
+    return "\n".join(lines[scrolls:]).strip("\n")
+
+
+def _printer_text(sig: _Signals, current: int, *, finished: bool, waiting: bool) -> str | None:
+    """Decode what a printer has drawn, if its string is in a buffer we know the start of.
+
+    ``current`` is the printer's currentChar. A finished printer has stepped past the
+    string's terminator.
+    """
+    for base, size in (sig.a.string_var4, sig.a.battle_string):
+        if base <= current <= base + size:
+            end = current - base - (1 if finished else 0)
+            if end <= 0:
+                return None
+            return visible_box_text(sig.bridge.read_range(base, end), waiting=waiting) or None
+    return None
+
+
+def _field_message(sig: _Signals) -> tuple[str | None, bool]:
+    """(text, printing) of the field message box (window 0, printer 0)."""
+    p = sig.printers.get(0)
+    if p is not None:
+        return _printer_text(sig, p.current, finished=False, waiting=p.waiting), not p.waiting
+    return _printer_text(sig, sig.printer0_current, finished=True, waiting=False), False
+
+
+def _box_message_checked(sig: _Signals) -> str | None:
+    """The field message box under a menu, trusting gStringVar4 only while printer 0 stopped
+    just past the buffer's first terminator (menus reuse the buffer: the PC's menu writes
+    "RED's PC" into it while the box still shows the earlier message)."""
+    p = sig.printers.get(0)
+    if p is not None:
+        return _printer_text(sig, p.current, finished=False, waiting=p.waiting)
+    base, size = sig.a.string_var4
+    raw = sig.bridge.read_range(base, size)
+    end = raw.find(bytes([gtext.EOS]))
+    if end <= 0 or sig.printer0_current != base + end + 1:
+        return None
+    return visible_box_text(raw[:end]) or None
+
+
+def _choices(labels: list[str], cursor: int) -> str:
+    return "\n".join(("> " if i == cursor else "  ") + label for i, label in enumerate(labels))
+
+
+def _join(*parts: str | None) -> str | None:
+    kept = [p for p in parts if p]
+    return "\n".join(kept) if kept else None
+
+
+def _menu_cursor(sig: _Signals) -> int:
+    return struct.unpack("<b", sig.bridge.read_range(sig.a.menu + MENU_CURSOR_POS, 1))[0]
+
+
+def _yes_no_open(sig: _Signals) -> bool:
+    """sMenu is the yes/no box CreateYesNoMenu set up: two entries in window sYesNoWindowId."""
+    raw = sig.bridge.read_range(sig.a.menu, 6)
+    return raw[MENU_MAX_POS] == 1 and raw[MENU_MIN_POS] == 0 and raw[MENU_WINDOW_ID] == sig.bridge.read8(sig.a.yes_no_window)
+
+
+def _yes_no_text(sig: _Signals, message: str | None, cursor: int) -> str | None:
+    return _join(message, _choices(["YES", "NO"], cursor))
+
+
+def _player_name(sig: _Signals) -> str:
+    sb2 = sig.bridge.read32(sig.a.save_block2_ptr)
+    return gtext.decode(sig.bridge.read_range(sb2 + SB2_PLAYER_NAME, 8))
+
+
+def _start_menu_text(sig: _Signals) -> str | None:
+    b = sig.bridge
+    count = b.read8(sig.a.start_count)
+    if not 0 < count <= MAX_START_MENU_ITEMS:
+        return None
+    labels = []
+    for entry in b.read_range(sig.a.start_order, count):
+        if entry in START_MENU_PLAYER_ENTRIES:
+            labels.append(_player_name(sig))
+        elif entry < len(START_MENU_LABELS) and START_MENU_LABELS[entry]:
+            labels.append(START_MENU_LABELS[entry])
+        else:
+            return None
+    return _choices(labels, b.read8(sig.a.start_cursor))
+
+
+def _option_menu_text(sig: _Signals) -> str | None:
+    ptr = sig.bridge.read32(sig.a.option_ptr)
+    if ptr >> 24 != 0x02:
+        return None
+    raw = sig.bridge.read_range(ptr, 0x12)
+    values = struct.unpack_from("<7H", raw, OPTION_VALUES)
+    cursor = struct.unpack_from("<H", raw, OPTION_CURSOR)[0]
+    labels = []
+    for (label, names), value in zip(OPTION_ITEMS, values):
+        if label == "FRAME":
+            labels.append("FRAME: TYPE%d" % (value + 1))
+        elif names is None:
+            labels.append(label)
+        else:
+            labels.append("%s: %s" % (label, names[value] if value < len(names) else "?"))
+    return _choices(labels, cursor)
+
+
+def _party_menu_text(sig: _Signals) -> str | None:
+    b = sig.bridge
+    count = min(b.read8(sig.a.party_count), 6)
+    slot = struct.unpack("<b", b.read_range(sig.a.party_menu + PARTY_MENU_SLOT_ID, 1))[0]
+    labels = []
+    for i in range(count):
+        mon = b.read_range(sig.a.party + i * POKEMON_SIZE, POKEMON_SIZE)
+        name = gtext.decode(mon[POKEMON_NICKNAME:POKEMON_NICKNAME + POKEMON_NICKNAME_LEN])
+        level = mon[POKEMON_LEVEL]
+        hp, max_hp = struct.unpack_from("<HH", mon, POKEMON_HP)
+        labels.append("%s Lv%d HP %d/%d" % (name, level, hp, max_hp))
+    labels.append("CANCEL")
+    cursor = count if slot == PARTY_SLOT_CANCEL else slot
+    return _choices(labels, cursor)
+
+
+def _mon_line(sig: _Signals, address: int) -> str:
+    mon = sig.bridge.read_range(address, POKEMON_SIZE)
+    name = gtext.decode(mon[POKEMON_NICKNAME:POKEMON_NICKNAME + POKEMON_NICKNAME_LEN])
+    hp, max_hp = struct.unpack_from("<HH", mon, POKEMON_HP)
+    return "%s Lv%d HP %d/%d" % (name, mon[POKEMON_LEVEL], hp, max_hp)
+
+
+def _party_submenu_text(sig: _Signals) -> str | None:
+    """The chosen Pokémon, then the submenu's entries (sPartyMenuInternal->actions, labels
+    from sCursorOptions) with the cursor (sMenu)."""
+    b = sig.bridge
+    ptr = b.read32(sig.a.party_internal_ptr)
+    if ptr >> 24 != 0x02:
+        return None
+    raw = b.read_range(ptr, PARTY_INTERNAL_NUM_ACTIONS + 1)
+    count = raw[PARTY_INTERNAL_NUM_ACTIONS]
+    if not 0 < count <= 8:
+        return None
+    labels = []
+    for action in raw[PARTY_INTERNAL_ACTIONS:PARTY_INTERNAL_ACTIONS + count]:
+        label = _string_at(sig, b.read32(sig.a.cursor_options + CURSOR_OPTION_SIZE * action))
+        if label is None:
+            return None
+        labels.append(label)
+    slot = struct.unpack("<b", b.read_range(sig.a.party_menu + PARTY_MENU_SLOT_ID, 1))[0]
+    head = _mon_line(sig, sig.a.party + slot * POKEMON_SIZE) if 0 <= slot < 6 else None
+    return _join(head, _choices(labels, _menu_cursor(sig)))
+
+
+STRING_READ = 96   # bytes read for one menu label or ROM message (longest used: about 60)
+
+
+def _pointer_ok(ptr: int) -> bool:
+    """An address in EWRAM, IWRAM or ROM (where game strings and tables live)."""
+    return ptr >> 24 in (0x02, 0x03, 0x08, 0x09)
+
+
+def _string_at(sig: _Signals, ptr: int, mapping=None, limit: int = STRING_READ) -> str | None:
+    """Decode the EOS-terminated game string at ``ptr`` (control codes dropped)."""
+    if not _pointer_ok(ptr):
+        return None
+    raw = sig.bridge.read_range(ptr, limit)
+    end = raw.find(bytes([gtext.EOS]))
+    if end < 0:
+        return None
+    return gtext.decode(raw[:end + 1], mapping=mapping).strip()
+
+
+def _menu_action_labels(sig: _Signals, table: int, ids) -> list[str] | None:
+    """Labels of entries ``ids`` of a ``struct MenuAction`` table (text pointer first)."""
+    labels = []
+    for i in ids:
+        ptr = sig.bridge.read32(table + MENU_ACTION_SIZE * i)
+        label = _string_at(sig, ptr)
+        if label is None:
+            return None
+        labels.append(label)
+    return labels
+
+
+def _list_menu(sig: _Signals) -> dict[str, Any] | None:
+    """The active list menu (ListMenuDummyTask): its entries as (label, index), the cursor's
+    entry, and the entries shown in the window. Labels are decoded from ``template.items``
+    for the entries in the window only; the others have the label None."""
+    raw = sig.task_raw.get(sig.a.fn["ListMenuDummyTask"])
+    if raw is None:
+        return None
+    items, = struct.unpack_from("<I", raw, LIST_ITEMS)
+    total, shown = struct.unpack_from("<HH", raw, LIST_TOTAL)
+    scroll, row = struct.unpack_from("<HH", raw, LIST_SCROLL)
+    if not _pointer_ok(items) or not 0 < total <= MAX_LIST_ITEMS or not 0 < shown <= total:
+        return None
+    table = sig.bridge.read_range(items, LIST_ITEM_SIZE * total)
+    entries = []
+    for i in range(total):
+        label_ptr, index = struct.unpack_from("<Ii", table, LIST_ITEM_SIZE * i)
+        shown_now = scroll <= i < scroll + shown
+        entries.append(((_string_at(sig, label_ptr) or "?") if shown_now else None, index))
+    return {"entries": entries, "cursor": scroll + row, "first": scroll, "shown": shown}
+
+
+def _list_text(entries: list[str], cursor: int, first: int, shown: int) -> str:
+    """The entries in the window, the cursor's marked; 'more above/below' when it scrolls."""
+    lines = []
+    if first > 0:
+        lines.append("(more above)")
+    lines += [("> " if i == cursor else "  ") + entries[i] for i in range(first, min(first + shown, len(entries)))]
+    if first + shown < len(entries):
+        lines.append("(more below)")
+    return "\n".join(lines)
+
+
+def _money(value: int) -> str:
+    return "¥%d" % value
+
+
+def _item_price(sig: _Signals, item: int) -> int:
+    return sig.bridge.read16(sig.a.items + ITEM_SIZE * item + ITEM_PRICE)
+
+
+def _message_window_text(sig: _Signals) -> str | None:
+    """A menu screen's message box (DisplayMessageAndContinueTask's window sMessageWindowId,
+    or a bag window), printed from gStringVar4. While its printer runs, the part printed so
+    far. Once it is done, the buffer's text only if it is still the text a printer finished
+    on: some printer's currentChar sits just past the buffer's first terminator (the
+    buffer is reused, for example for the money box, and then the message is not known)."""
+    window = sig.bridge.read8(sig.a.message_window)
+    p = sig.printers.get(window)
+    if p is not None:
+        return _printer_text(sig, p.current, finished=False, waiting=p.waiting)
+    base, size = sig.a.string_var4
+    raw = sig.bridge.read_range(base, size)
+    end = raw.find(bytes([gtext.EOS]))
+    if end <= 0 or base + end + 1 not in sig.printer_current:
+        return None
+    return visible_box_text(raw[:end]) or None
+
+
+# --- Map scripts -------------------------------------------------------------------------
+
+def _var_get(sig: _Signals, var: int) -> int | None:
+    """VarGet as the game does it; None for an id it cannot resolve."""
+    b = sig.bridge
+    if var < VARS_START:
+        return var
+    if var <= VARS_END:
+        return b.read16(b.read32(sig.a.save_block1_ptr) + SB1_VARS + 2 * (var - VARS_START))
+    if SPECIAL_VARS_START <= var < SPECIAL_VARS_START + NUM_SPECIAL_VARS:
+        pointer = b.read32(sig.a.special_vars + 4 * (var - SPECIAL_VARS_START))
+        return b.read16(pointer) if pointer >> 24 in (0x02, 0x03) else None
+    return None
+
+
+def on_frame_script_pending(bridge, profile) -> bool | None:
+    """Will the current map's ON_FRAME table start a script on the next field-input frame?
+
+    ``ProcessPlayerFieldInput`` (src/field_control_avatar.c) checks this table before it
+    looks at the keys, so a map with a matching entry takes the frame from the player.
+    None if the table could not be read.
+    """
+    return _on_frame_pending(_Signals(bridge, profile, _addresses(profile)))
+
+
+def _on_frame_pending(sig: _Signals) -> bool | None:
+    b = sig.bridge
+    scripts = b.read32(sig.a.map_header + MAP_HEADER_SCRIPTS)
+    if scripts == 0:
+        return False
+    if scripts >> 24 != 0x08:
+        return None
+    table = 0
+    for i in range(16):
+        tag = b.read8(scripts + 5 * i)
+        if tag == 0:
+            return False
+        if tag == MAP_SCRIPT_ON_FRAME_TABLE:
+            raw = b.read_range(scripts + 5 * i + 1, 4)
+            table = struct.unpack("<I", raw)[0]
+            break
+    else:
+        return None
+    if table == 0:
+        return False
+    for i in range(MAX_ON_FRAME_ENTRIES):
+        var1, var2 = struct.unpack("<HH", b.read_range(table + ON_FRAME_ENTRY * i, 4))
+        if var1 == 0:
+            return False
+        v1, v2 = _var_get(sig, var1), _var_get(sig, var2)
+        if v1 is None or v2 is None:
+            return None
+        if v1 == v2:
+            return True
+    return None
+
+
+# --- Battle ------------------------------------------------------------------------------
+
+def _player_battlers(sig: _Signals) -> list[tuple[int, int]]:
+    """(battler, controller function) for each battler on the player's side (even ids)."""
+    count = min(sig.bridge.read8(sig.a.battlers_count), 4)
+    funcs = struct.unpack("<4I", sig.bridge.read_range(sig.a.controllers, 16))
+    return [(i, funcs[i]) for i in range(0, max(count, 1), 2)]
+
+
+def _battle_prompt(sig: _Signals) -> str | None:
+    """'What will X do?' from gDisplayedStringBattle, only if the buffer still holds it."""
+    base, size = sig.a.battle_string
+    raw = sig.bridge.read_range(base, size)
+    text = gtext.decode(raw).replace("\n", " ")
+    return text if text.startswith("What will ") and text.endswith(" do?") else None
+
+
+def _move_menu_text(sig: _Signals, battler: int, switching: bool = False) -> str:
+    """Move names with the cursor, and the PP the screen shows for the cursor's move. While
+    reordering (SELECT), the move picked up is marked '*' and the cursor is the second one."""
+    buf = sig.a.battle_buffer_a + battler * BATTLE_BUFFER_SIZE + CHOOSE_MOVE_OFFSET
+    raw = sig.bridge.read_range(buf, 16)
+    moves = struct.unpack_from("<4H", raw, 0)     # u16 moves[4]
+    pp, max_pp = raw[8:12], raw[12:16]            # u8 currentPp[4], u8 maxPp[4]
+    cursor = sig.bridge.read8(sig.a.move_cursor + battler)
+    names = sig.profile.move_rom_names
+    labels = [names.get(m, "?%d" % m) if m else "-" for m in moves]
+    if switching:
+        labels[cursor] = "*" + labels[cursor] if 0 <= cursor < 4 else labels[cursor]
+        cursor = sig.bridge.read8(sig.a.multi_cursor)
+    text = _choices(labels, cursor)
+    if 0 <= cursor < 4 and moves[cursor]:
+        text += "\nPP %d/%d" % (pp[cursor], max_pp[cursor])
+    return text
+
+
+def _battle_script_info(sig: _Signals) -> dict[str, int] | None:
+    """The battle script command being run and the state bytes the key-reading ones use."""
+    b = sig.bridge
+    instr = b.read32(sig.a.script_instr)
+    if not 0x08000000 <= instr < 0x0A000000:
+        return None
+    scripting = b.read_range(sig.a.battle_scripting, 0x20)
+    return {"op": b.read8(instr), "comm_state": b.read8(sig.a.battle_comm + COMM_MULTIUSE_STATE),
+            "lvlup_state": scripting[SCRIPTING_DRAW_LVLUP_STATE],
+            "learn_state": scripting[SCRIPTING_LEARN_MOVE_STATE]}
+
+
+def _battle_script_wait(info: dict[str, int] | None) -> tuple[str, str] | None:
+    """(detail, waiting_for) when the battle script is at a command that reads keys."""
+    if info is None:
+        return None
+    op = info["op"]
+    if op in (OP_YESNOBOX, OP_GIVE_CAUGHT_MON_NICK) and info["comm_state"] == 1:
+        return "battle_yes_no", MENU
+    if op in (OP_YESNOBOX_LEARN_MOVE, OP_YESNOBOX_STOP_LEARNING) and info["learn_state"] == 1:
+        return "battle_yes_no", MENU
+    if op == OP_DRAW_LVLUP_BOX and info["lvlup_state"] in LVLUP_BOX_WAIT_STATES:
+        return "battle_level_up", ADVANCE_TEXT
+    return None
+
+
+def _level_up_text(sig: _Signals, state: int) -> str | None:
+    """The level-up box: the gains (first page) or the new stats (second page) of the Pokémon
+    that grew (gPlayerParty[gBattleStruct->expGetterMonId])."""
+    b = sig.bridge
+    battle_struct = b.read32(sig.a.battle_struct_ptr)
+    resources = b.read32(sig.a.battle_resources_ptr)
+    if battle_struct >> 24 != 0x02 or resources >> 24 != 0x02:
+        return None
+    slot = b.read8(battle_struct + BATTLE_STRUCT_EXP_GETTER)
+    if slot >= 6:
+        return None
+    now = struct.unpack("<6H", b.read_range(sig.a.party + POKEMON_SIZE * slot + POKEMON_MAX_HP_STATS, 12))
+    if state == LVLUP_BOX_PAGE1:
+        before_ptr = b.read32(resources + BATTLE_RESOURCES_BEFORE_LVLUP)
+        if before_ptr >> 24 != 0x02:
+            return None
+        before = struct.unpack("<6H", b.read_range(before_ptr, 12))
+        return "\n".join("%s +%d" % (label, now[i] - before[i]) for i, label in LVLUP_BOX_ORDER)
+    return "\n".join("%s %d" % (label, now[i]) for i, label in LVLUP_BOX_ORDER)
+
+
+# --- The decision ----------------------------------------------------------------------------
+
+def _state(mode, detail, idle, waiting_for, text, sig, why, printing=False, **extra) -> ModeState:
+    debug = sig.debug()
+    debug.update(sig.extra_debug)
+    if sig.lagging:
+        if idle:
+            idle = False
+            why += "; but the main loop is mid-frame (lag), so not idle"
+        if not printing:
+            text = None     # RAM is half-updated; only text a printer is drawing is trusted
+    debug["why"] = why
+    debug.update(extra)
+    return ModeState(mode, detail, idle, waiting_for if idle else None, text, printing, debug)
+
+
+def _text_wait(sig: _Signals, mode: str, detail: str, why_prefix: str) -> ModeState | None:
+    """A printer drawing text (busy) or waiting for A/B (idle), wherever it is."""
+    printing = sig.printing
+    if printing:
+        p = printing[0]
+        text = _printer_text(sig, p.current, finished=False, waiting=False)
+        return _state(mode, detail, False, None, text, sig, f"{why_prefix}: printer {p.index} printing (state {p.state})",
+                      printing=True)
+    waiting = sig.waiting_printers
+    if waiting:
+        p = waiting[0]
+        text = _printer_text(sig, p.current, finished=False, waiting=True)
+        return _state(mode, detail, True, ADVANCE_TEXT, text, sig,
+                      f"{why_prefix}: printer {p.index} waits for A/B (state {p.state})")
+    return None
+
+
+def _battle(sig: _Signals) -> ModeState:
+    a = sig.a
+    if sig.is_(sig.cb2, "CB2_UpdatePartyMenu"):
+        return _party_menu(sig, BATTLE, "battle_party_menu")
+    if sig.is_(sig.cb2, "CB2_BagMenuRun"):
+        return _bag(sig, BATTLE, "battle_bag")
+    if sig.is_(sig.cb2, "CB2_RunPokemonSummaryScreen"):
+        return _summary(sig)        # from the party menu, or the move to forget when learning one
+    if sig.is_(sig.cb2, "CB2_NamingScreen"):
+        return _naming_screen(sig)  # a nickname for the Pokémon just caught
+    if not sig.is_(sig.cb2, "BattleMainCB2"):
+        return _state(BATTLE, "battle_transition", False, None, None, sig, "battle callback2 is not BattleMainCB2")
+    info = _battle_script_info(sig)
+    sig.extra_debug["battle_script"] = info
+    found = _text_wait(sig, BATTLE, "battle_message", "battle text")
+    if found is not None:
+        return found
+    wait = _battle_script_wait(info)
+    if wait is not None:
+        detail, waiting_for = wait
+        if detail == "battle_yes_no":
+            # The yes/no commands read keys in this state (verified: next Pokémon, learning a
+            # move, giving up a move, nickname after a catch).
+            message, _ = _field_message(sig)
+            cursor = sig.bridge.read8(a.battle_comm + COMM_CURSOR_POSITION)
+            return _state(BATTLE, detail, not sig.fade, waiting_for, _yes_no_text(sig, message, cursor), sig,
+                          "battle script yes/no box takes input")
+        return _state(BATTLE, detail, True, waiting_for, _level_up_text(sig, info["lvlup_state"]), sig,
+                      "battle script level-up box waits for a key")
+    if sig.has_task("Task_DexScreen_RegisterMonToPokedex"):
+        return _dex_register(sig)
+    for battler, func in _player_battlers(sig):
+        if sig.is_(func, *_ACTION_MENU_FUNCS):
+            cursor = sig.bridge.read8(a.action_cursor + battler)
+            text = _join(_battle_prompt(sig), _choices(list(BATTLE_ACTIONS), cursor))
+            return _state(BATTLE, "battle_action_menu", True, MENU, text, sig,
+                          f"battler {battler} controller is {a.name(func)}")
+        if sig.is_(func, *_MOVE_MENU_FUNCS):
+            return _state(BATTLE, "battle_move_menu", True, MENU, _move_menu_text(sig, battler), sig,
+                          f"battler {battler} controller is {a.name(func)}")
+        if sig.is_(func, "HandleMoveSwitching"):
+            return _state(BATTLE, "battle_move_switch", True, MENU, _move_menu_text(sig, battler, switching=True), sig,
+                          f"battler {battler} controller is HandleMoveSwitching")
+        if sig.is_(func, "HandleInputChooseTarget"):
+            return _state(BATTLE, "battle_target_menu", False, MENU, None, sig,
+                          f"battler {battler} controller is HandleInputChooseTarget (unverified, not reported idle)")
+    return _state(BATTLE, "battle_busy", False, None, None, sig, "battle running, no input handler active",
+                  controllers=[a.name(f) for _, f in _player_battlers(sig)])
+
+
+def _party_menu(sig: _Signals, mode: str, detail: str) -> ModeState:
+    found = _text_wait(sig, mode, detail, "party menu text")
+    if found is not None:
+        return found
+    if sig.fade:
+        return _state(mode, detail, False, None, None, sig, "party menu: palette fade running")
+    if sig.has_task("Task_HandleChooseMonInput"):
+        return _state(mode, detail, True, MENU, _party_menu_text(sig), sig, "Task_HandleChooseMonInput")
+    if sig.has_task("Task_HandleSelectionMenuInput"):
+        return _state(mode, "party_submenu", True, MENU, _party_submenu_text(sig), sig,
+                      "Task_HandleSelectionMenuInput")
+    if sig.has_task("Task_ClosePartyMenuAndSetCB2"):
+        return _state(mode, detail, False, None, None, sig, "party menu closing")
+    return _state(mode, detail if mode == BATTLE else "unknown", False, None, None, sig,
+                  "party menu with no known input task")
+
+
+def _bag(sig: _Signals, mode: str, detail: str) -> ModeState:
+    if sig.has_task("Task_ContinueTaskAfterMessagePrints"):
+        # DisplayItemMessageInBag: a message box prints, then the task moves on by itself.
+        return _state(mode, "dialog", False, None, _message_window_text(sig), sig, "bag: message printing",
+                      printing=bool(sig.printers))
+    found = _text_wait(sig, mode, detail, "bag text")
+    if found is not None:
+        return found
+    if sig.fade or sig.has_task("Task_AnimateWin0v"):
+        return _state(mode, detail, False, None, None, sig, "bag: fade or opening animation running")
+    if sig.has_task("Task_BagMenu_HandleInput"):
+        return _state(mode, detail, True, MENU, _bag_text(sig), sig, "Task_BagMenu_HandleInput")
+    if sig.has_task("Task_MoveItemInPocket_HandleInput"):
+        # SELECT on an item (field bag): the cursor picks where the item goes.
+        return _state(mode, detail, True, MENU, _bag_text(sig, moving=True), sig,
+                      "Task_MoveItemInPocket_HandleInput")
+    if sig.has_task("Task_FieldItemContextMenuHandleInput"):
+        return _state(mode, "bag_submenu", True, MENU, _bag_submenu_text(sig), sig,
+                      "Task_FieldItemContextMenuHandleInput")
+    quantity = sig.any_task("Task_SelectQuantityToToss", "Task_SelectQuantityToSell")
+    if quantity:
+        return _state(mode, "quantity", True, MENU, _bag_quantity_text(sig, quantity), sig, quantity)
+    yes_no = sig.task("Task_CallYesOrNoCallback")
+    if yes_no is not None:
+        ready = not sig.printers and _yes_no_open(sig)
+        message = _message_window_text(sig)
+        if message is None and sig.bridge.read8(sig.a.bag_state + BAG_STATE_LOCATION) == BAG_LOCATION_FIELD:
+            # TOSS: Task_ConfirmTossItems drew its question at once (not kept by any printer)
+            message = _string_at(sig, sig.a.text_throw_away, mapping={"STR_VAR_2": str(yes_no[BAG_TASK_COUNT])})
+        return _state(mode, "yes_no", ready, MENU, _yes_no_text(sig, message, _menu_cursor(sig)),
+                      sig, "bag yes/no box (Task_CallYesOrNoCallback)")
+    tossed = sig.task("Task_WaitAB_RedrawAndReturnToBag")
+    if tossed is not None:
+        # "Threw away ..." (Task_TossItem_Yes drew it at once, so no printer keeps it): rebuilt
+        item = sig.profile.item_rom_names.get(sig.bridge.read16(sig.a.item_id_var), "?")
+        text = _string_at(sig, sig.a.text_threw_away,
+                          mapping={"STR_VAR_1": item, "STR_VAR_2": str(tossed[BAG_TASK_COUNT])})
+        return _state(mode, "dialog", True, ADVANCE_TEXT, text, sig, "Task_WaitAB_RedrawAndReturnToBag")
+    sold = sig.task("Task_WaitPressAB_AfterSell")
+    if sold is not None:
+        text = _message_window_text(sig)
+        if text is None:   # gStringVar4 was reused for the money box: rebuild the message
+            item = sig.bridge.read16(sig.a.item_id_var)
+            text = _string_at(sig, sig.a.text_turned_over, mapping={
+                "STR_VAR_1": sig.profile.item_rom_names.get(item, "?"),
+                "STR_VAR_3": str(_item_price(sig, item) // 2 * sold[BAG_TASK_COUNT])})
+        return _state(mode, "dialog", True, ADVANCE_TEXT, text, sig, "Task_WaitPressAB_AfterSell")
+    if sig.has_task("Task_ItemMenu_WaitFadeAndSwitchToExitCallback"):
+        return _state(mode, detail, False, None, None, sig, "bag closing")
+    busy = sig.any_task(*_BAG_BUSY_TASKS)
+    if busy:
+        return _state(mode, detail, False, None, None, sig, "bag: %s" % busy)
+    return _state(mode, detail if mode == BATTLE else "unknown", False, None, None, sig,
+                  "bag with no known input task")
+
+
+def _bag_pocket(sig: _Signals) -> int:
+    return sig.bridge.read16(sig.a.bag_state + BAG_STATE_POCKET)
+
+
+def _bag_text(sig: _Signals, moving: bool = False) -> str | None:
+    """The pocket's name, then the entries in the window with their quantities (from the
+    save block's pocket, in the order the list shows) and the cursor."""
+    from harness.gen3.reader import POCKETS, Reader
+    lst = _list_menu(sig)
+    pocket = _bag_pocket(sig)
+    if lst is None or pocket >= len(POCKETS):
+        return None
+    stacks = Reader(sig.bridge, sig.profile).bag()[POCKETS[pocket][0]]
+    labels = []
+    for label, index in lst["entries"]:
+        if label is not None and 0 <= index < len(stacks):
+            label = "%s x%d" % (label, stacks[index].quantity)
+        labels.append(label)
+    name = _string_at(sig, sig.bridge.read32(sig.a.pocket_names + 4 * pocket)) or "?"
+    head = "Bag pocket: %s" % name
+    if moving:
+        ptr = sig.bridge.read32(sig.a.bag_display_ptr)
+        origin = sig.bridge.read8(ptr + BAG_ITEM_ORIGINAL_LOCATION) if ptr >> 24 == 0x02 else 0xFF
+        if origin < len(stacks):
+            name = sig.profile.item_rom_names.get(stacks[origin].item_id, "?")
+            head += "\nMoving %s: choose where to put it" % name
+    return _join(head, _list_text(labels, lst["cursor"], lst["first"], lst["shown"]))
+
+
+def _bag_quantity_text(sig: _Signals, task: str) -> str | None:
+    """The toss or sell quantity box: the question (rebuilt from its template; gStringVar4 now
+    holds the 'x01' of the box) and the quantity, with the price when selling."""
+    data = sig.task(task)
+    item = sig.bridge.read16(sig.a.item_id_var)
+    name = sig.profile.item_rom_names.get(item, "?")
+    count = data[BAG_TASK_COUNT]
+    if task == "Task_SelectQuantityToSell":
+        message = _string_at(sig, sig.a.text_how_many_sell, mapping={"STR_VAR_1": name})
+        return _join(message, "Quantity: x%02d, %s" % (count, _money(_item_price(sig, item) // 2 * count)))
+    message = _string_at(sig, sig.a.text_toss_how_many, mapping={"STR_VAR_1": name})
+    return _join(message, "Quantity: x%03d" % count)
+
+
+def _bag_submenu_text(sig: _Signals) -> str | None:
+    """'<item> is selected.' and the submenu's entries (sContextMenuItemsPtr, labels from
+    sItemMenuContextActions) with the cursor (sMenu)."""
+    b = sig.bridge
+    count = b.read8(sig.a.context_count)
+    ptr = b.read32(sig.a.context_items_ptr)
+    if not 0 < count <= 4 or not _pointer_ok(ptr):
+        return None
+    labels = _menu_action_labels(sig, sig.a.context_actions, b.read_range(ptr, count))
+    if labels is None:
+        return None
+    item = sig.profile.item_rom_names.get(b.read16(sig.a.item_id_var))
+    return _join("%s is selected." % item if item else None, _choices(labels, _menu_cursor(sig)))
+
+
+def _summary(sig: _Signals) -> ModeState:
+    """The POKEMON summary screen's info pages (Task_InputHandler_Info)."""
+    mode = BATTLE if sig.in_battle else OTHER
+    ptr = sig.bridge.read32(sig.a.summary_ptr)
+    state = sig.bridge.read8(ptr + SUMMARY_STATE) if ptr >> 24 == 0x02 else None
+    if sig.has_task("Task_InputHandler_SelectOrForgetMove"):
+        # Learning a fifth move: pick the move to forget (or the new one, to give up).
+        move_state = sig.bridge.read8(ptr + SUMMARY_SELECT_MOVE_STATE) if ptr >> 24 == 0x02 else None
+        ready = move_state == SUMMARY_FORGET_INPUT and not sig.fade
+        return _state(mode, "forget_move", ready, MENU, _summary_text(sig, ptr, forget=True), sig,
+                      "summary screen, move to forget, selectMoveInputHandlerState %s" % move_state)
+    if sig.fade or sig.has_task("Task_PokeSum_FlipPages") or sig.has_task("Task_PokeSum_SwitchDisplayedPokemon"):
+        return _state(mode, "summary", False, None, None, sig, "summary screen: fade or page change running")
+    if sig.has_task("Task_InputHandler_Info") and state == SUMMARY_HANDLE_INPUT:
+        return _state(mode, "summary", True, MENU, _summary_text(sig, ptr), sig,
+                      "summary screen takes input (state3270 2)")
+    if sig.has_task("Task_HandleInput_SelectMove"):
+        move_state = sig.bridge.read8(ptr + SUMMARY_SELECT_MOVE_STATE) if ptr >> 24 == 0x02 else None
+        return _state(mode, "summary", move_state == 0, MENU, _summary_text(sig, ptr, cursor=True), sig,
+                      "summary move details, selectMoveInputHandlerState %s" % move_state)
+    return _state(mode, "summary", False, None, None, sig, "summary screen state3270 %s" % state)
+
+
+def _summary_text(sig: _Signals, ptr: int, *, forget: bool = False, cursor: bool = False) -> str | None:
+    """A compact summary page: the Pokémon, the page, and what the page is about (stats on
+    SKILLS, moves on the move pages; with the cursor on the move details page and when
+    choosing a move to forget, where the fifth entry is the move to learn)."""
+    if ptr >> 24 != 0x02:
+        return None
+    b = sig.bridge
+    mon = b.read_range(ptr + SUMMARY_MON, POKEMON_SIZE)
+    name = gtext.decode(mon[POKEMON_NICKNAME:POKEMON_NICKNAME + POKEMON_NICKNAME_LEN])
+    head = "%s Lv%d" % (name, mon[POKEMON_LEVEL])
+    page = b.read8(ptr + SUMMARY_PAGE)
+    moves = struct.unpack("<5H", b.read_range(ptr + SUMMARY_MOVE_IDS, 10))
+    names = sig.profile.move_rom_names
+    labels = [names.get(m, "?%d" % m) if m else "-" for m in moves[:4]]
+    if forget:
+        labels.append("%s (new)" % names.get(moves[4], "?%d" % moves[4]))
+        return _join(head + ": choose a move to forget",
+                     _choices(labels, b.read8(sig.a.summary_move_cursor)))
+    if page >= len(SUMMARY_PAGES):
+        return head
+    lines = [head, SUMMARY_PAGES[page]]
+    if page == 1:   # PSS_PAGE_SKILLS
+        hp, max_hp = struct.unpack_from("<HH", mon, POKEMON_HP)
+        atk, dfn, spe, spa, spd = struct.unpack_from("<5H", mon, POKEMON_STATS)
+        lines.append("HP %d/%d, ATTACK %d, DEFENSE %d, SP. ATK %d, SP. DEF %d, SPEED %d"
+                     % (hp, max_hp, atk, dfn, spa, spd, spe))
+    elif page >= 2 and cursor:
+        lines.append(_choices(labels + ["CANCEL"], b.read8(sig.a.summary_move_cursor)))
+    elif page >= 2:
+        lines += labels
+    return "\n".join(lines)
+
+
+def _buy_menu(sig: _Signals) -> ModeState:
+    """The Mart's buy screen (CB2_BuyMenu, src/shop.c): the list, the quantity box, the price
+    question and the thank-you message."""
+    a, b = sig.a, sig.bridge
+    if sig.fade:
+        return _state(OTHER, "shop_list", False, None, None, sig, "buy menu: palette fade running")
+    if sig.has_task("Task_ContinueTaskAfterMessagePrints"):
+        return _state(OTHER, "dialog", False, None, _message_window_text(sig), sig, "buy menu: message printing",
+                      printing=bool(sig.printers))
+    shop = sig.task("Task_BuyHowManyDialogueHandleInput")
+    if shop is not None:
+        item = shop[SHOP_ITEM_ID] & 0xFFFF
+        name = sig.profile.item_rom_names.get(item, "?")
+        message = _string_at(sig, a.text_certainly_how_many, mapping={"STR_VAR_1": name})
+        price = b.read32(a.shop_data + SHOP_ITEM_PRICE)
+        return _state(OTHER, "quantity", True, MENU,
+                      _join(message, "Quantity: x%02d, %s" % (shop[SHOP_ITEM_COUNT], _money(price))), sig,
+                      "Task_BuyHowManyDialogueHandleInput")
+    if sig.has_task("Task_CallYesOrNoCallback"):
+        ready = not sig.printers and _yes_no_open(sig)
+        return _state(OTHER, "yes_no", ready, MENU, _yes_no_text(sig, _message_window_text(sig), _menu_cursor(sig)),
+                      sig, "buy menu yes/no box (Task_CallYesOrNoCallback)")
+    if sig.has_task("Task_ReturnToItemListAfterItemPurchase"):
+        return _state(OTHER, "dialog", True, ADVANCE_TEXT, _string_at(sig, a.text_here_you_go), sig,
+                      "Task_ReturnToItemListAfterItemPurchase")
+    if sig.has_task("Task_BuyMenu"):
+        lst = _list_menu(sig)
+        text = None
+        if lst is not None:
+            labels = [label if label is None or index == LIST_CANCEL_INDEX
+                      else "%s %s" % (label, _money(_item_price(sig, index))) for label, index in lst["entries"]]
+            text = _list_text(labels, lst["cursor"], lst["first"], lst["shown"])
+        return _state(OTHER, "shop_list", True, MENU, text, sig, "Task_BuyMenu")
+    return _state(OTHER, "shop_list", False, None, None, sig, "buy menu, no input task")
+
+
+def _dex_register(sig: _Signals) -> ModeState:
+    """The Pokédex page a newly caught species gets (Task_DexScreen_RegisterMonToPokedex);
+    A or B closes it once its zoom-in has finished (state 11)."""
+    mode = BATTLE if sig.in_battle else OTHER
+    ptr = sig.bridge.read32(sig.a.pokedex_ptr)
+    if ptr >> 24 != 0x02:
+        return _state(mode, "pokedex", False, None, None, sig, "Pokédex page: no screen data")
+    state = sig.bridge.read8(ptr + DEX_STATE)
+    species = sig.profile.species_rom_names.get(sig.bridge.read16(ptr + DEX_SPECIES))
+    text = "POKéDEX page: %s (new entry)" % species if species else None
+    return _state(mode, "pokedex", state == DEX_REGISTER_WAIT and not sig.fade, ADVANCE_TEXT, text, sig,
+                  "Pokédex page of a new entry, state %d" % state)
+
+
+def _pokedex(sig: _Signals) -> ModeState:
+    """The Pokédex opened from the start menu (CB2_PokedexScreen): its list screens and pages,
+    each a task with a state that reads keys (DEX_INPUT_STATES)."""
+    if sig.has_task("Task_DexScreen_RegisterMonToPokedex"):
+        return _dex_register(sig)
+    ptr = sig.bridge.read32(sig.a.pokedex_ptr)
+    if ptr >> 24 != 0x02:
+        return _state(OTHER, "pokedex", False, None, None, sig, "Pokédex: no screen data")
+    state = sig.bridge.read8(ptr + DEX_STATE)
+    for task, states in DEX_INPUT_STATES:
+        if sig.has_task(task):
+            ready = state in states and not sig.fade
+            text = None
+            if task == "Task_DexScreen_ShowMonPage" or task == "Task_DexScreen_CategorySubmenu" and state != 5:
+                species = sig.profile.species_rom_names.get(sig.bridge.read16(ptr + DEX_SPECIES))
+                text = "POKéDEX page: %s" % species if species else None
+            elif task != "Task_DexScreen_CategorySubmenu":   # (a habitat's page of icons has no text)
+                lst = _list_menu(sig)
+                if lst is not None:
+                    labels = [label for label, _ in lst["entries"]]
+                    text = _join("POKéDEX", _list_text(labels, lst["cursor"], lst["first"], lst["shown"]))
+            return _state(OTHER, "pokedex", ready, MENU, text if ready else None, sig,
+                          "Pokédex %s state %d" % (task, state))
+    return _state(OTHER, "pokedex", False, None, None, sig, "Pokédex: no known task")
+
+
+def _naming_screen(sig: _Signals) -> ModeState:
+    """The naming screen (src/naming_screen.c): input while Task_NamingScreen is in
+    STATE_HANDLE_INPUT and Task_HandleInput is enabled. The text gives the title, the name
+    typed so far and what is under the cursor (a key, or the page/BACK/OK buttons)."""
+    mode = BATTLE if sig.in_battle else OTHER
+    b = sig.bridge
+    ptr = b.read32(sig.a.naming_ptr)
+    keys = sig.task("Task_HandleInput")
+    if ptr >> 24 != 0x02 or not sig.has_task("Task_NamingScreen") or keys is None:
+        return _state(mode, "naming_screen", False, None, None, sig, "naming screen opening or closing")
+    state = b.read8(ptr + NAMING_STATE)
+    ready = state == NAMING_STATE_HANDLE_INPUT and keys[0] == NAMING_INPUT_ENABLED and not sig.fade
+    return _state(mode, "naming_screen", ready, MENU, _naming_text(sig, ptr), sig,
+                  "naming screen state %d, input state %d" % (state, keys[0]))
+
+
+def _naming_text(sig: _Signals, ptr: int) -> str | None:
+    b = sig.bridge
+    template = b.read32(ptr + NAMING_TEMPLATE)
+    if not _pointer_ok(template):
+        return None
+    max_chars = b.read8(template + NAMING_TEMPLATE_MAX_CHARS)
+    title = _string_at(sig, b.read32(template + NAMING_TEMPLATE_TITLE))
+    if title is not None and b.read8(ptr + NAMING_TEMPLATE_NUM) in NAMING_MON_TEMPLATES:
+        # DrawMonTextEntryBox: the species name, then the title ("'s nickname?")
+        title = sig.profile.species_rom_names.get(b.read16(ptr + NAMING_SPECIES), "?") + title
+    raw = b.read_range(ptr + NAMING_TEXT, 16)
+    end = raw.find(bytes([gtext.EOS]))
+    name = gtext.decode(raw[:end + 1]) if end >= 0 else gtext.decode(raw)
+    page = b.read8(ptr + NAMING_PAGE)
+    sprite = sig.a.sprites + SPRITE_SIZE * b.read8(ptr + NAMING_CURSOR_SPRITE)
+    x, y = struct.unpack("<hh", b.read_range(sprite + SPRITE_DATA, 4))
+    if page >= len(NAMING_PAGE_KEYBOARD):
+        return None
+    keyboard = NAMING_PAGE_KEYBOARD[page]
+    columns = b.read8(sig.a.page_columns + keyboard)
+    if x == columns and y == 0:     # the page button names the page it swaps to (sPageToNextKeyboardId)
+        under = "page button (to %s)" % NAMING_PAGE_NAMES[(page + 1) % len(NAMING_PAGE_NAMES)]
+    elif x == columns and 0 <= y < len(NAMING_BUTTONS):
+        under = NAMING_BUTTONS[y] + " button"
+    elif 0 <= x < columns and 0 <= y < NAMING_KEYBOARD_ROWS:
+        char = b.read8(sig.a.keyboard_chars + (keyboard * NAMING_KEYBOARD_ROWS + y) * NAMING_KEYBOARD_COLUMNS + x)
+        under = "space key" if char == 0 else "key " + gtext.decode(bytes([char, gtext.EOS]))
+    else:
+        return None
+    return "\n".join([title or "Naming screen",
+                      "Name so far: %s (%d of %d letters)" % (name or "(empty)", len(name), max_chars),
+                      "Keyboard: %s" % NAMING_PAGE_NAMES[page],
+                      "> " + under])
+
+
+def _field(sig: _Signals) -> ModeState:
+    """callback2 is CB2_Overworld: free, a dialog, a field menu, a cutscene or a transition."""
+    a = sig.a
+    if not sig.locked:
+        if not sig.is_(sig.cb1, "CB1_Overworld"):
+            return _state(OTHER, "unknown", False, None, None, sig, "CB2_Overworld without CB1_Overworld")
+        if sig.fade:
+            return _state(OTHER, "transition", False, None, None, sig, "palette fade running")
+        if sig.running_state or sig.tile_transition or sig.held_movement:
+            # The player is in control and moving: overworld, but not idle until the step ends.
+            return _state(OVERWORLD, "walking", False, None, None, sig, "player avatar moving")
+        if sig.printers:
+            return _state(OTHER, "unknown", False, None, None, sig, "field unlocked but a text printer is active")
+        pending = _on_frame_pending(sig)
+        if pending:
+            return _state(OTHER, "cutscene", False, None, None, sig,
+                          "field unlocked, but the map's ON_FRAME script starts on the next frame")
+        if pending is None:
+            return _state(OTHER, "unknown", False, None, None, sig, "field unlocked; ON_FRAME table unreadable")
+        return _state(OVERWORLD, "free", True, MOVEMENT, None, sig, "field controls unlocked, avatar still")
+
+    # Field controls are locked: something else has the input, or nobody does.
+    if sig.fade:
+        return _state(OTHER, "transition", False, None, None, sig, "palette fade running")
+
+    start = sig.task("Task_StartMenuHandleInput")
+    if start is not None or sig.has_task("task50_startmenu"):
+        callback = sig.bridge.read32(a.start_cb)
+        if start is not None and start[START_MENU_STATE] == 1 and sig.is_(callback, "StartCB_HandleInput"):
+            if sig.printing:
+                return _state(OTHER, "start_menu", False, None, _start_menu_text(sig), sig,
+                              "start menu: a printer is still drawing")
+            return _state(OTHER, "start_menu", True, MENU, _start_menu_text(sig), sig,
+                          "Task_StartMenuHandleInput with StartCB_HandleInput")
+        if start is not None and sig.is_(callback, "StartCB_Save2"):
+            # The save dialog: prompts are yes/no boxes read by sSaveDialogCB's input steps.
+            save_cb = sig.bridge.read32(a.save_cb)
+            message, printing = _field_message(sig)
+            if sig.printers:
+                return _state(OTHER, "save_dialog", False, None, message, sig, "save dialog printing",
+                              printing=printing, save_step=a.name(save_cb))
+            if sig.is_(save_cb, "SaveDialogCB_AskSaveHandleInput",
+                       "SaveDialogCB_AskOverwriteOrReplacePreviousFileHandleInput") and _yes_no_open(sig):
+                return _state(OTHER, "save_dialog", True, MENU, _yes_no_text(sig, message, _menu_cursor(sig)), sig,
+                              f"save dialog at {a.name(save_cb)}")
+            # Past the first step, the box shows the last message printed (asking, saving, saved).
+            shown = message if not sig.is_(save_cb, "SaveDialogCB_PrintAskSaveText") else None
+            return _state(OTHER, "save_dialog", False, None, shown, sig, f"save dialog at {a.name(save_cb)}")
+        if start is not None:
+            return _state(OTHER, "start_menu", False, None, None, sig,
+                          "start menu callback %s" % a.name(callback))
+        return _state(OTHER, "start_menu", False, None, None, sig, "start menu opening")
+
+    yes_no = sig.task("Task_YesNoMenu_HandleInput")
+    if yes_no is not None:
+        message, printing = _field_message(sig)
+        ready = yes_no[YES_NO_TIMER] >= YES_NO_READY and not sig.printers and _yes_no_open(sig)
+        return _state(OTHER, "yes_no", ready, MENU, _yes_no_text(sig, message, _menu_cursor(sig)), sig,
+                      "Task_YesNoMenu_HandleInput timer %d" % yes_no[YES_NO_TIMER])
+
+    multi = sig.task("Task_MultichoiceMenu_HandleInput")
+    if multi is not None:
+        # Script multichoice box (the Pokémon Center's YES / NO, ...): input once the
+        # delay is spent (src/script_menu.c); labels from sMultichoiceLists[tMultichoiceId].
+        delay = sig.bridge.read8(a.multichoice_delay)
+        message = _box_message_checked(sig)
+        mc = multi[MULTICHOICE_ID] & 0xFF
+        labels = None
+        if mc < a.multichoice_count:     # MULTICHOICE_NONE (255): the PC's menu, drawn by hand
+            entry = sig.bridge.read_range(a.multichoice_lists + MULTICHOICE_LIST_SIZE * mc, MULTICHOICE_LIST_SIZE)
+            table, count = struct.unpack_from("<I", entry, 0)[0], entry[4]
+            if _pointer_ok(table) and 0 < count <= 16:
+                labels = _menu_action_labels(sig, table, range(count))
+        ready = delay == 0 and not sig.printers
+        return _state(OTHER, "multichoice", ready, MENU,
+                      _join(message, _choices(labels, _menu_cursor(sig)) if labels else None), sig,
+                      "Task_MultichoiceMenu_HandleInput delay %d" % delay)
+
+    if sig.has_task("Task_ShopMenu"):
+        # The Mart's BUY / SELL / SEE YA! box (src/shop.c, Menu_ProcessInputNoWrapAround).
+        message = _box_message_checked(sig)
+        labels = _menu_action_labels(sig, a.shop_actions, range(3))
+        return _state(OTHER, "multichoice", not sig.printers, MENU,
+                      _join(message, _choices(labels, _menu_cursor(sig)) if labels else None), sig, "Task_ShopMenu")
+
+    found = _text_wait(sig, OTHER, "dialog", "field text")
+    if found is not None:
+        if found.detail == "dialog" and found.text is None and 0 not in sig.printers \
+                and not sig.has_task("Task_RushInjuredPokemonToCenter"):   # white-out text: window 1
+            # A printer outside the message box (a menu window); not a dialog we can read.
+            return _state(OTHER, "unknown", found.idle, found.waiting_for, None, sig, found.debug["why"])
+        return found
+
+    if sig.is_(sig.ctx_native, "WaitForAorBPress"):
+        message, _ = _field_message(sig)
+        return _state(OTHER, "dialog", True, ADVANCE_TEXT, message, sig, "script waits in WaitForAorBPress")
+    if sig.is_(sig.ctx_native, "IsFieldMessageBoxHidden"):
+        # waitmessage: the box is printed; the script moves on within a frame or two.
+        message, _ = _field_message(sig)
+        return _state(OTHER, "dialog", False, None, message, sig, "script at waitmessage after printing")
+
+    warp = [name for name in _WARP_TASKS if sig.has_task(name)]
+    if warp:
+        return _state(OTHER, "transition", False, None, None, sig, "warp task %s" % warp[0])
+    if sig.ctx_status in (CONTEXT_RUNNING, CONTEXT_WAITING) or sig.held_movement:
+        return _state(OTHER, "cutscene", False, None, None, sig, "script running with field controls locked")
+    return _state(OTHER, "unknown", False, None, None, sig, "field controls locked, nothing known takes input")
+
+
+def read_mode(bridge, profile) -> ModeState:
+    """The UI state now, read from RAM. Never steps the emulator.
+
+    ``text`` covers: field dialog boxes and signs (the current box only, the part printed
+    so far while printing), yes/no prompts with their options and cursor, the save
+    dialog's messages, battle messages and Oak's tutorial text, the battle action menu
+    (prompt, choices, cursor), the move menu (move names, cursor, and the PP shown for the
+    cursor's move; while reordering, the picked move is marked ``*``), battle yes/no boxes,
+    the level-up box (gains, then totals), the start, option, party and party submenu menus,
+    multichoice boxes (message and choices), the summary screen (the Pokémon, the page, its
+    stats or moves; the move to forget when learning a fifth), the bag (pocket, the entries
+    shown with quantities, the submenu, quantities and the messages of tossing and selling),
+    the Mart (BUY/SELL box, the list with prices, the quantity and price, the price question,
+    the thank-you), the naming screen (title, name so far, the key or button under the
+    cursor) and the Pokédex (its lists, the species on a page). It is None for the trainer
+    card, a Pokédex habitat page, the target choice, screens reported as ``unknown``, and on
+    lag frames unless a printer is drawing. Lists that scroll say ``(more above)`` /
+    ``(more below)``.
+    Menus put ``> `` before the entry under the cursor and two spaces before the others.
+    """
+    a = _addresses(profile)
+    sig = _Signals(bridge, profile, a)
+    if sig.in_battle or sig.is_(sig.cb2, *_BATTLE_CB2):
+        return _battle(sig)
+    if sig.has_task("Task_BattleStart") or sig.has_task("Task_BattleTransition"):
+        return _state(BATTLE, "battle_transition", False, None, None, sig, "battle transition task")
+    # After a wild battle: CB2_EndWildBattle sets gFieldCallback to FieldCB_SafariZoneRanOutOfBalls,
+    # which starts Task_SafariZoneRanOutOfBalls to fade the field in and give back control.
+    if sig.has_task("Task_SafariZoneRanOutOfBalls") or (
+            sig.is_(bridge.read32(a.field_callback), "FieldCB_SafariZoneRanOutOfBalls")
+            and sig.is_(sig.cb2, *_TRANSITION_CB2)):
+        return _state(BATTLE, "battle_transition", False, None, None, sig, "returning to the field after a wild battle")
+    if sig.is_(sig.cb2, "CB2_Overworld"):
+        return _field(sig)
+    if sig.is_(sig.cb2, "CB2_UpdatePartyMenu"):
+        return _party_menu(sig, OTHER, "party_menu")
+    if sig.is_(sig.cb2, "CB2_BagMenuRun"):
+        return _bag(sig, OTHER, "bag")
+    if sig.is_(sig.cb2, "CB2_InitOptionMenu"):
+        ptr = bridge.read32(a.option_ptr)
+        ready = ptr >> 24 == 0x02 and bridge.read8(ptr + OPTION_LOAD_STATE) == OPTION_INPUT_STATE and not sig.fade
+        return _state(OTHER, "option_menu", ready, MENU, _option_menu_text(sig), sig,
+                      "option menu loadState %s" % (bridge.read8(ptr + OPTION_LOAD_STATE) if ptr >> 24 == 0x02 else "?"))
+    if sig.is_(sig.cb2, "CB2_TrainerCard"):
+        ptr = bridge.read32(a.trainer_card_ptr)
+        state = bridge.read8(ptr + TRAINER_CARD_MAIN_STATE) if ptr >> 24 == 0x02 else None
+        ready = state in TRAINER_CARD_INPUT_STATES and sig.has_task("Task_TrainerCard") and not sig.fade
+        return _state(OTHER, "trainer_card", ready, MENU, None, sig, "trainer card mainState %s" % state)
+    if sig.is_(sig.cb2, "CB2_RunPokemonSummaryScreen"):
+        return _summary(sig)
+    if sig.is_(sig.cb2, "CB2_BuyMenu"):
+        return _buy_menu(sig)
+    if sig.is_(sig.cb2, "CB2_NamingScreen"):
+        return _naming_screen(sig)
+    if sig.is_(sig.cb2, "CB2_PokedexScreen"):
+        return _pokedex(sig)
+    if sig.is_(sig.cb2, *_TRANSITION_CB2):
+        return _state(OTHER, "transition", False, None, None, sig, "map or screen loading")
+    # A screen this module does not know (the PC, the town map, ...). A
+    # text printer waiting for A/B reads the keys itself, so that much can still be trusted.
+    found = _text_wait(sig, OTHER, "unknown", "unknown screen, text")
+    if found is not None:
+        return found
+    return _state(OTHER, "unknown", False, None, None, sig, "callback2 not recognised")

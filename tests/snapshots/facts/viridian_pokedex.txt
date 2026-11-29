@@ -1,0 +1,10 @@
+Location: Viridian City
+Position: x=23, y=39, facing up
+Mode: free to move
+Party:
+1. Charmander Lv 8, HP 15/26, Scratch 32/35, Growl 40/40, Ember 25/25
+Badges: 0
+Money: 3080
+Bag: Potion x1, Poké Ball x5
+Has Pokédex: yes
+Has a Pokémon: yes

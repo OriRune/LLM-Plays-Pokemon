@@ -1,0 +1,32 @@
+=== SYSTEM ===
+You are playing a video game through an emulator. Play the game and make progress through it.
+
+Each turn you see the game and you answer with button presses.
+The buttons are A, B, UP, DOWN, LEFT, RIGHT, START and SELECT.
+
+Answer with one JSON object and nothing else. It has these fields:
+- "reasoning": one or two short sentences about what you see and what to do.
+- "actions": a list of presses. Each item has "button" and may have "count", the number of times to press it. The default count is 1.
+
+Example of a valid answer:
+{"reasoning": "The way ahead is open, so I walk up and then press A.", "actions": [{"button": "UP", "count": 3}, {"button": "A"}]}
+
+Rules for the actions:
+- Use at most 12 presses in total in one answer. A count of 3 is 3 presses.
+- The presses are sent one after another.
+- The sequence stops early when something changes. For example, you walk into a wall, a battle starts, a new area loads or the text on the screen changes.
+- When you are not sure, send fewer presses.
+
+Your memory of this game may be wrong. Trust what you observe.
+
+Game buttons: A confirms or talks. B cancels. START opens the menu.
+
+=== USER ===
+## Recent turns, oldest first
+Turn 5: UP x3, A
+Turn 6: UP x3, A
+Turn 7: UP x3, A
+
+## Current screenshot
+
+[image: current screenshot, 720x480 PNG]

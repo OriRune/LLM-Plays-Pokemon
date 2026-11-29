@@ -1,0 +1,471 @@
+"""Tests for harness.core.stuck: the stuck detector, on synthetic turn sequences."""
+import json
+import random
+
+import pytest
+
+from harness.core.config import ConfigError, StuckConfig
+from harness.core.interfaces import Button, Press
+from harness.core.stuck import (
+    HELP,
+    MAX_REPORTED_TOKENS,
+    NUDGE,
+    RETHINK,
+    StuckDetector,
+)
+
+START = frozenset({"map:1"})  # tokens on the very first turn: that turn is progress
+
+
+def run(det, fingerprints, *, tokens=None, start=START):
+    """Feed fingerprints one per turn. Turn 0 carries ``start`` (progress);
+    later turns carry ``tokens[i]`` if given, else the same ``start`` set (seen)."""
+    out = []
+    for i, fp in enumerate(fingerprints):
+        toks = start if tokens is None or i not in tokens else tokens[i]
+        out.append(det.observe(i, fp, toks))
+    return out
+
+
+def fired(statuses, event):
+    return [s.turn for s in statuses if event in s.events]
+
+
+# --- level 1 ---------------------------------------------------------------
+
+
+def test_one_state_loop_nudges_on_third_turn_then_backs_off():
+    det = StuckDetector(StuckConfig())
+    st = run(det, ["A"] * 25)
+    assert fired(st, NUDGE) == [2, 12, 22]  # once per window of 10, not every turn
+    assert [s.level for s in st[:4]] == [0, 0, 1, 1]
+    assert all(s.level == 1 for s in st[2:])  # still at level 1 between notices
+    assert st[2].nudge == "You have been in this exact situation 3 times recently. Try something different."
+    assert st[3].nudge is None
+    assert st[2].recurrence == 3 and st[5].recurrence == 6
+
+
+def test_two_step_loop():
+    st = run(StuckDetector(StuckConfig()), ["A", "B"] * 6)
+    assert fired(st, NUDGE) == [4]  # A at turns 0, 2, 4
+    assert st[3].level == 0 and st[4].level == 1
+
+
+def test_three_step_loop():
+    st = run(StuckDetector(StuckConfig()), ["A", "B", "C"] * 5)
+    assert fired(st, NUDGE) == [6]  # A at turns 0, 3, 6
+
+
+def test_four_state_patrol_fits_in_the_default_window():
+    # 3 visits to each state need 9 turns, and the window is 10: caught on turn 8 (the 9th).
+    st = run(StuckDetector(StuckConfig()), ["A", "B", "C", "D"] * 4)
+    assert fired(st, NUDGE) == [8]
+
+
+def test_five_state_patrol_does_not_fit_in_the_default_window():
+    # 3 visits to each need 11 turns; a window of 10 only ever holds 2 of each.
+    det = StuckDetector(StuckConfig())
+    st = run(det, ["A", "B", "C", "D", "E"] * 12)
+    assert fired(st, NUDGE) == []
+    assert max(s.level for s in st) == 0 and max(s.recurrence for s in st) == 2
+    # With a window of 11 the same patrol is caught on turn 10.
+    st = run(StuckDetector(StuckConfig(level1_window=11)), ["A", "B", "C", "D", "E"] * 4)
+    assert fired(st, NUDGE) == [10]
+
+
+def test_patrol_threshold_follows_config():
+    # Four-state patrol, 4 in a window of 20 needs 13 turns.
+    cfg = StuckConfig(level1_window=20, level1_count=4)
+    st = run(StuckDetector(cfg), ["A", "B", "C", "D"] * 6)
+    assert fired(st, NUDGE) == [12]
+
+
+def test_smallest_legal_thresholds():
+    cfg = StuckConfig(level1_window=2, level1_count=2, level2_turns=1, level3_turns=2)
+    st = run(StuckDetector(cfg), ["A", "A", "A", "A"], start=START)
+    assert fired(st, NUDGE) == [1, 3]
+    # A B A in a window of 2 is not a repeat.
+    cfg = StuckConfig(level1_window=2, level1_count=2)
+    assert fired(run(StuckDetector(cfg), ["A", "B"] * 10), NUDGE) == []
+    # count == window: the whole window must be the same situation.
+    cfg = StuckConfig(level1_window=4, level1_count=4)
+    assert fired(run(StuckDetector(cfg), ["A", "A", "A", "B", "A", "A", "A", "A"]), NUDGE) == [7]
+
+
+def test_largest_count_equal_window_default_style():
+    cfg = StuckConfig(level1_window=10, level1_count=10)
+    st = run(StuckDetector(cfg), ["A"] * 12)
+    assert fired(st, NUDGE) == [9]
+
+
+def test_progress_turn_never_nudges_and_progress_rearms():
+    det = StuckDetector(StuckConfig())
+    toks = {3: frozenset({"map:1", "exp:5"})}
+    st = run(det, ["A"] * 6, tokens=toks)
+    # Nudge on turn 2; turn 3 is progress (no nudge); turn 4 recurs and is told again at once.
+    assert fired(st, NUDGE) == [2, 4]
+    assert st[3].progress and st[3].level == 0
+    assert st[4].nudge.startswith("You have been in this exact situation 5 times")
+
+
+def test_nudge_names_what_was_already_tried():
+    det = StuckDetector(StuckConfig())
+    up = [Press(Button.UP, 3)]
+    a = [Press(Button.A)]
+    # Turn 0 at A; pressed UP x3 and landed in B; pressed A and landed back in A; etc.
+    seq = [("A", None), ("B", up), ("A", a), ("B", up), ("A", a)]
+    last = None
+    for i, (fp, acts) in enumerate(seq):
+        last = det.observe(i, fp, START, actions=acts)
+    assert last.nudge == (
+        "You have been in this exact situation 3 times recently."
+        " Already tried from here: UP x3. Try something different."
+    )
+    # Distinct lists only, most recent first.
+    det = StuckDetector(StuckConfig())
+    seq = [("A", None), ("A", [Press(Button.LEFT)]), ("A", [Press(Button.A), Press(Button.B, 2)])]
+    for i, (fp, acts) in enumerate(seq):
+        s = det.observe(i, fp, START, actions=acts)
+    assert s.nudge == (
+        "You have been in this exact situation 3 times recently."
+        " Already tried from here: A, B x2; LEFT. Try something different."
+    )
+
+
+def test_nudge_without_actions_has_no_tried_clause():
+    st = run(StuckDetector(StuckConfig()), ["A"] * 3)
+    assert "tried" not in st[2].nudge
+
+
+def test_nudge_actions_are_cut_and_plain_strings_accepted():
+    det = StuckDetector(StuckConfig())
+    det.observe(0, "A", START)
+    det.observe(1, "A", START, actions="x" * 500)
+    s = det.observe(2, "A", START, actions=["UP"])
+    assert "x" * 60 + ";" in s.nudge or "x" * 60 + "." in s.nudge
+    assert "x" * 61 not in s.nudge
+
+
+# --- long activity without false alarms -------------------------------------
+
+
+def test_long_battle_never_nudges_or_reaches_level_2():
+    det = StuckDetector(StuckConfig())
+    tile = "tile:3.0:6,8"
+    st = []
+    exp = 1000
+    for i in range(200):
+        # HP changes the fingerprint every turn; experience appears every 4th turn.
+        toks = {"map:3.0", tile}
+        if i % 4 == 3:
+            exp += 7
+            toks.add(f"exp:{exp}")
+        st.append(det.observe(i, f"3.0|6,8|battle|hp={200 - i}|Tackle!", toks))
+    assert fired(st, NUDGE) == [] and fired(st, RETHINK) == [] and fired(st, HELP) == []
+    assert max(s.level for s in st) == 0
+    assert max(s.turns_since_progress for s in st) <= 4
+    assert det.summary()["stuck_events"] == 0 and det.stuck_events_per_100_turns == 0.0
+
+
+def test_long_battle_with_slow_experience_stays_under_level_2():
+    # Experience only every 100 turns: still below the 150 turn rethink threshold.
+    det = StuckDetector(StuckConfig())
+    st = []
+    for i in range(400):
+        toks = {"map:3.0", "tile:3.0:6,8"}
+        if i % 100 == 99:
+            toks.add(f"exp:{i}")
+        st.append(det.observe(i, f"battle|{i}", toks))
+    assert max(s.turns_since_progress for s in st) == 99
+    assert fired(st, RETHINK) == [] and fired(st, NUDGE) == []
+
+
+# --- levels 2 and 3 ----------------------------------------------------------
+
+
+def test_wandering_levels_2_and_3_fire_exactly_at_threshold():
+    det = StuckDetector(StuckConfig())
+    st = run(det, [f"s{i}" for i in range(700)])
+    assert st[0].progress and not any(s.progress for s in st[1:])
+    # Turn 0 is progress, so the 150th turn without progress is turn 150.
+    assert fired(st, RETHINK) == [150, 300, 450]
+    assert fired(st, HELP) == [500]
+    assert fired(st, NUDGE) == []
+    assert st[149].level == 0 and st[150].level == 2 and st[499].level == 2 and st[500].level == 3
+    assert st[699].level == 3
+    assert st[150].turns_since_progress == 150
+    s = det.summary()
+    assert (s["nudges"], s["rethinks"], s["help_requests"]) == (0, 3, 1)
+    assert s["stuck_events"] == 4
+    assert s["stuck_events_per_100_turns"] == pytest.approx(100 * 4 / 700)
+    assert s["turns_at_level"] == [150, 0, 350, 200]
+
+
+def test_thresholds_come_from_config():
+    cfg = StuckConfig(level2_turns=5, level3_turns=12)
+    st = run(StuckDetector(cfg), [f"s{i}" for i in range(30)])
+    assert fired(st, RETHINK) == [5, 10]
+    assert fired(st, HELP) == [12]  # no rethink at or after the help threshold
+    cfg = StuckConfig(level2_turns=7, level3_turns=14)
+    st = run(StuckDetector(cfg), [f"s{i}" for i in range(30)])
+    assert fired(st, RETHINK) == [7] and fired(st, HELP) == [14]
+
+
+def test_smallest_legal_level_thresholds():
+    cfg = StuckConfig(level2_turns=1, level3_turns=2)
+    st = run(StuckDetector(cfg), [f"s{i}" for i in range(10)])
+    assert fired(st, RETHINK) == [1] and fired(st, HELP) == [2]
+    assert [s.level for s in st[:4]] == [0, 2, 3, 3]
+
+
+def test_progress_after_level_2_starts_a_new_episode():
+    det = StuckDetector(StuckConfig())
+    tokens = {170: frozenset({"map:1", "map:2"})}
+    st = run(det, [f"s{i}" for i in range(500)], tokens=tokens)
+    assert fired(st, RETHINK) == [150, 320, 470]  # second episode starts at turn 170
+    assert st[170].progress and st[170].level == 0 and st[170].turns_since_progress == 0
+    assert st[171].level == 0
+    assert fired(st, HELP) == []  # 500 - 170 = 330 < 500
+
+
+def test_help_fires_once_per_episode():
+    det = StuckDetector(StuckConfig())
+    tokens = {600: frozenset({"map:1", "map:2"})}
+    st = run(det, [f"s{i}" for i in range(1200)], tokens=tokens)
+    assert fired(st, HELP) == [500, 1100]
+    assert fired(st, RETHINK) == [150, 300, 450, 750, 900, 1050]
+
+
+# --- skipped turns -----------------------------------------------------------
+
+
+def test_run_of_skipped_turns_is_not_a_loop():
+    det = StuckDetector(StuckConfig())
+    st = [det.observe(0, "A", START)]
+    for i in range(1, 9):
+        st.append(det.observe(i, "A", START, skipped=True))
+    assert fired(st, NUDGE) == []
+    assert all(s.level == 0 for s in st)
+    assert [s.skipped_streak for s in st] == [0, 1, 2, 3, 4, 5, 6, 7, 8]
+    assert all(s.skipped for s in st[1:])
+    assert st[0].recurrence == 1 and st[1].recurrence == 1
+    assert det.summary()["skipped_turns"] == 8
+
+
+def test_skipped_turns_count_as_no_progress():
+    det = StuckDetector(StuckConfig())
+    st = [det.observe(0, "A", START)]
+    st += [det.observe(i, "A", START, skipped=True) for i in range(1, 501)]
+    assert fired(st, RETHINK) == [150, 300, 450]
+    assert fired(st, HELP) == [500]
+    assert st[500].skipped and st[500].level == 3
+
+
+def test_skipped_turns_occupy_window_slots_and_do_not_hide_real_loops():
+    det = StuckDetector(StuckConfig())
+    # A, B, then an invalid reply, then A, B, invalid, A: A occurs three times in 10 turns.
+    seq = [("A", False), ("B", False), ("B", True), ("A", False), ("B", False), ("B", True), ("A", False)]
+    st = [det.observe(i, fp, START, skipped=sk) for i, (fp, sk) in enumerate(seq)]
+    assert fired(st, NUDGE) == [6]
+    assert st[6].skipped_streak == 0 and not st[6].skipped
+
+
+def test_skipped_streak_resets_and_skips_age_out_of_the_window():
+    det = StuckDetector(StuckConfig())
+    st = [det.observe(0, "A", START), det.observe(1, "A", START)]
+    st += [det.observe(i, "A", START, skipped=True) for i in range(2, 12)]  # ten blanks push both As out
+    st.append(det.observe(12, "A", START))
+    assert st[-1].recurrence == 1 and st[-1].skipped_streak == 0
+    assert fired(st, NUDGE) == []
+
+
+# --- interventions -------------------------------------------------------------
+
+
+def test_hint_clears_loop_memory_and_restarts_the_episode():
+    det = StuckDetector(StuckConfig())
+    st = run(det, ["A"] * 4)
+    assert fired(st, NUDGE) == [2]
+    det.intervene("hint")
+    s3 = det.observe(4, "A", START)
+    assert s3.intervention == "hint"
+    assert s3.recurrence == 1 and s3.level == 0 and s3.nudge is None
+    assert det.observe(5, "A", START).intervention is None
+    s = det.observe(6, "A", START)
+    assert NUDGE in s.events and s.recurrence == 3  # told again after a fresh three
+    assert det.summary()["interventions"] == 1
+
+
+def test_intervention_restarts_level_2_and_3_and_keeps_counters():
+    det = StuckDetector(StuckConfig())
+    st = run(det, [f"s{i}" for i in range(520)])
+    assert fired(st, HELP) == [500]
+    det.intervene("hint")
+    more = [det.observe(520 + i, f"t{i}", START) for i in range(520)]
+    assert more[0].level == 0 and more[0].turns_since_progress == 1
+    assert fired(more, RETHINK) == [520 + 149, 520 + 299, 520 + 449]
+    assert fired(more, HELP) == [520 + 499]
+    s = det.summary()
+    assert s["help_requests"] == 2 and s["rethinks"] == 6
+
+
+def test_checkpoint_load_keeps_seen_tokens():
+    det = StuckDetector(StuckConfig())
+    det.observe(0, "A", {"map:1", "tile:1:0,0"})
+    det.observe(1, "B", {"map:1", "tile:1:0,0", "tile:1:0,1"})
+    det.observe(2, "C", {"map:1", "tile:1:0,0", "tile:1:0,1", "tile:1:0,2"})
+    det.intervene("checkpoint_load")
+    # The game is back at A; everything seen so far is still seen.
+    s = det.observe(3, "A", {"map:1", "tile:1:0,0"})
+    assert s.intervention == "checkpoint_load"
+    assert not s.progress and s.turns_since_progress == 1 and s.recurrence == 1
+    s = det.observe(4, "B", {"map:1", "tile:1:0,0", "tile:1:0,1", "tile:1:0,3"})
+    assert s.progress and s.new_tokens == ("tile:1:0,3",)
+
+
+def test_unknown_intervention_is_rejected():
+    with pytest.raises(ValueError):
+        StuckDetector(StuckConfig()).intervene("reset")
+
+
+# --- statuses and counters -------------------------------------------------------
+
+
+def test_progress_reports_new_tokens_capped_and_sorted():
+    det = StuckDetector(StuckConfig())
+    toks = {f"tile:1:{i:02d},0" for i in range(20)}
+    s = det.observe(0, "A", toks)
+    assert s.progress and s.new_token_count == 20
+    assert len(s.new_tokens) == MAX_REPORTED_TOKENS
+    assert list(s.new_tokens) == sorted(toks)[:MAX_REPORTED_TOKENS]
+    s = det.observe(1, "A", toks | {"exp:1"})
+    assert s.new_tokens == ("exp:1",) and s.new_token_count == 1
+    s = det.observe(2, "A", set())
+    assert not s.progress and s.new_tokens == () and s.new_token_count == 0
+
+
+def test_status_to_dict_is_json_serialisable():
+    det = StuckDetector(StuckConfig())
+    for s in run(det, ["A"] * 4):
+        json.dumps(s.to_dict())
+    assert run(StuckDetector(StuckConfig()), ["A"] * 3)[2].to_dict()["events"] == ["nudge"]
+
+
+def test_summary_counts_and_rate():
+    det = StuckDetector(StuckConfig())
+    assert det.summary()["stuck_events_per_100_turns"] == 0.0
+    st = run(det, ["A"] * 25)
+    s = det.summary()
+    assert s["turns"] == 25 and s["nudges"] == 3 and s["stuck_events"] == 3
+    assert s["stuck_events_per_100_turns"] == pytest.approx(12.0)
+    assert s["turns_at_level"] == [2, 23, 0, 0]
+    # A turn firing two events counts two.
+    cfg = StuckConfig(level1_window=2, level1_count=2, level2_turns=1, level3_turns=2)
+    det = StuckDetector(cfg)
+    st = run(det, ["A", "A", "A"])
+    assert st[1].events == (NUDGE, RETHINK) and st[2].events == (HELP,)
+    assert det.stuck_events == 3
+
+
+def test_bad_inputs_are_rejected():
+    det = StuckDetector(StuckConfig())
+    with pytest.raises(TypeError):
+        det.observe(0, "A", "map:1")
+    with pytest.raises(TypeError):
+        det.observe(0, "A", [1])
+    with pytest.raises(TypeError):
+        det.observe(0, 5, START)
+
+
+def test_deterministic():
+    seq = [f"s{(i * 7) % 5}" for i in range(300)]
+    a = [s.to_dict() for s in run(StuckDetector(StuckConfig()), seq)]
+    b = [s.to_dict() for s in run(StuckDetector(StuckConfig()), seq)]
+    assert a == b
+
+
+# --- save and restore ----------------------------------------------------------------
+
+
+def _script(n, seed=7):
+    """A deterministic mixed sequence: loops, wandering, skips, bursts of progress."""
+    rng = random.Random(seed)
+    out = []
+    new = 0
+    for i in range(n):
+        fp = rng.choice(["A", "B", "C", f"w{i}", f"w{i}"])
+        skipped = rng.random() < 0.08
+        toks = {"map:1"}
+        if rng.random() < 0.01:
+            new += 1
+            toks.add(f"exp:{new}")
+        acts = None if i == 0 else [Press(rng.choice(list(Button)), rng.randint(1, 3))]
+        out.append((i, fp, frozenset(toks), skipped, acts))
+    return out
+
+
+@pytest.mark.parametrize("cut", [0, 37, 160, 400, 777])
+def test_state_roundtrip_mid_episode_gives_identical_output(cut):
+    cfg = StuckConfig(level2_turns=40, level3_turns=100)
+    script = _script(1000)
+    a = StuckDetector(cfg)
+    for t in script[:cut]:
+        a.observe(t[0], t[1], t[2], skipped=t[3], actions=t[4])
+    a.intervene("hint") if cut == 160 else None
+    blob = json.dumps(a.state())  # must be plain JSON
+    b = StuckDetector.from_state(cfg, json.loads(blob))
+    assert b.state() == a.state()
+    assert json.dumps(b.state()) == blob
+    for t in script[cut:]:
+        sa = a.observe(t[0], t[1], t[2], skipped=t[3], actions=t[4])
+        sb = b.observe(t[0], t[1], t[2], skipped=t[3], actions=t[4])
+        assert sa == sb
+    assert a.summary() == b.summary()
+    assert a.state() == b.state()
+
+
+def test_state_roundtrip_with_pending_intervention():
+    det = StuckDetector(StuckConfig())
+    run(det, ["A"] * 5)
+    det.intervene("checkpoint_load")
+    twin = StuckDetector.from_state(StuckConfig(), json.loads(json.dumps(det.state())))
+    assert det.observe(5, "A", START) == twin.observe(5, "A", START)
+    assert twin.state() == det.state()
+
+
+def test_from_state_rejects_bad_data():
+    good = StuckDetector(StuckConfig()).state()
+    for bad in (
+        {**good, "version": 99},
+        {k: v for k, v in good.items() if k != "seen"},
+        {**good, "seen": [1]},
+        {**good, "tsp": -1},
+        {**good, "turns_at_level": [1, 2]},
+        {**good, "window": [["x"]]},
+        {**good, "pending_intervention": "nope"},
+    ):
+        with pytest.raises(ValueError):
+            StuckDetector.from_state(StuckConfig(), bad)
+
+
+def test_from_state_with_a_smaller_window_keeps_the_newest_entries():
+    det = StuckDetector(StuckConfig(level1_window=10))
+    run(det, ["A"] * 9)
+    small = StuckDetector.from_state(StuckConfig(level1_window=4, level1_count=4), det.state())
+    assert len(small.state()["window"]) == 4
+
+
+def test_memory_is_bounded_apart_from_seen_tokens():
+    cfg = StuckConfig()
+    det = StuckDetector(cfg)
+    for i in range(5000):
+        det.observe(i, f"fp{i % 7}", {"map:1"}, actions=[Press(Button.UP, 3)] * 50)
+    st = det.state()
+    assert len(st["window"]) == cfg.level1_window
+    assert len(st["seen"]) == 1
+    assert len(json.dumps({k: v for k, v in st.items() if k != "seen"})) < 2000
+
+
+def test_config_errors_are_raised_by_config_not_detector():
+    with pytest.raises(ConfigError):
+        StuckConfig(level1_window=2, level1_count=3)

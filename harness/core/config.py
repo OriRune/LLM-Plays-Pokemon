@@ -1,0 +1,577 @@
+"""Typed, validated configuration for a run.
+
+One ``Config`` holds every setting the core modules use. It is loaded from a
+TOML file (``load_config``) and written back out (``write_config``) as the
+``config.toml`` copy stored in each run folder.
+
+Strictness is the point: the experiment compares runs at different help
+levels, so a misspelt switch must be an error, never a silently ignored key.
+Unknown sections, unknown keys, wrong types and out-of-range values all raise
+``ConfigError`` naming the offending ``section.key``.
+
+Help switches and presets
+-------------------------
+``[help]`` names a ``preset`` (default ``baseline``) and may override single
+switches on top of it. The resolved ``HelpConfig`` records the preset name and
+the final value of every switch, and the written TOML does the same, so a
+saved config says exactly what the model was shown.
+
+The model's own last N action lists are *not* a switch. They are always sent,
+sized by ``prompt.history_length`` (at least 1). ``action_feedback`` only
+decides whether a feedback line accompanies each entry. That is how
+``pixels_only`` keeps the model's memory of its own actions while giving it
+no feedback from the harness.
+
+Some switches are for features that do not exist yet. Turning one on is an
+error at load time (see ``NOT_IMPLEMENTED_SWITCHES``), so ``full`` cannot run
+until every one of them is built.
+"""
+from __future__ import annotations
+
+import difflib
+import ipaddress
+import math
+import os
+import re
+import tomllib
+from dataclasses import dataclass, field, fields, replace
+from pathlib import Path
+from typing import Any, Mapping
+from urllib.parse import urlsplit
+
+__all__ = [
+    "Config",
+    "ConfigError",
+    "HelpConfig",
+    "ModelConfig",
+    "PromptConfig",
+    "RunConfig",
+    "StuckConfig",
+    "HELP_SWITCHES",
+    "NOT_IMPLEMENTED_SWITCHES",
+    "PRESETS",
+    "THINKING_LEVELS",
+    "THINKING_STYLES",
+    "apply_overrides",
+    "is_private_host",
+    "load_config",
+    "parse_config",
+    "to_toml",
+    "write_config",
+]
+
+
+class ConfigError(ValueError):
+    """A config file or object is invalid. The message names the key."""
+
+
+# --------------------------------------------------------------------------
+# Help switches and presets
+# --------------------------------------------------------------------------
+
+#: Every help switch, in the order of the spec's table.
+HELP_SWITCHES: tuple[str, ...] = (
+    "screenshot",
+    "ram_facts",
+    "dialog_text",
+    "action_feedback",
+    "loop_detection",
+    "notes",
+    "turn_summary",
+    "notes_review",
+    "grid_overlay",
+    "tile_grid",
+    "exploration_map",
+    "pathfinder",
+)
+
+# ---- NOT YET IMPLEMENTED ---------------------------------------------------
+# Switches whose feature is not built. Turning one on is a load-time error.
+# The orchestrator removes a name from this set when its feature lands.
+NOT_IMPLEMENTED_SWITCHES: frozenset[str] = frozenset(
+    {
+        "turn_summary",
+        "notes_review",
+        "grid_overlay",
+        "tile_grid",
+        "exploration_map",
+        "pathfinder",
+    }
+)
+# -----------------------------------------------------------------------------
+
+_BASELINE_ON = frozenset(
+    {"screenshot", "ram_facts", "dialog_text", "action_feedback", "loop_detection", "notes"}
+)
+
+#: Switch values per preset. ``baseline`` is the spec's "version 1 defaults",
+#: ``pixels_only`` is the screenshot alone (history is not a switch, see the
+#: module docstring) and ``full`` is everything on.
+PRESETS: dict[str, dict[str, bool]] = {
+    "pixels_only": {name: name == "screenshot" for name in HELP_SWITCHES},
+    "baseline": {name: name in _BASELINE_ON for name in HELP_SWITCHES},
+    "full": {name: True for name in HELP_SWITCHES},
+}
+
+THINKING_LEVELS: tuple[str, ...] = ("off", "low", "medium", "high")
+
+#: How the model client asks a runtime for a thinking level (``model.thinking_style``).
+#: ``reasoning_effort``: the top-level ``reasoning_effort`` field (off is sent as
+#: ``"none"``); Strata, Ollama and recent llama.cpp read it.
+#: ``chat_template_kwargs``: ``chat_template_kwargs.enable_thinking``, for runtimes that
+#: only know the template switch (low, medium and high then all mean "on").
+#: ``none``: nothing is sent, so the runtime's own default applies; only
+#: ``thinking = "off"`` is accepted with it, and it then means "not asked".
+THINKING_STYLES: tuple[str, ...] = ("reasoning_effort", "chat_template_kwargs", "none")
+
+_ENV_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*\Z")
+_CGNAT = ipaddress.ip_network("100.64.0.0/10")  # shared address space, used by Tailscale
+
+
+# --------------------------------------------------------------------------
+# Value checks. Each takes the "section.key" label so errors name the key.
+# --------------------------------------------------------------------------
+
+
+def _bool(label: str, v: Any) -> bool:
+    if not isinstance(v, bool):
+        raise ConfigError(f"{label}: expected true or false, got {v!r}")
+    return v
+
+
+def _int(label: str, v: Any, lo: int | None = None, hi: int | None = None) -> int:
+    if isinstance(v, bool) or not isinstance(v, int):
+        raise ConfigError(f"{label}: expected an integer, got {v!r}")
+    if lo is not None and v < lo:
+        raise ConfigError(f"{label}: must be at least {lo}, got {v}")
+    if hi is not None and v > hi:
+        raise ConfigError(f"{label}: must be at most {hi}, got {v}")
+    return v
+
+
+def _float(label: str, v: Any, lo: float | None = None, lo_open: bool = False) -> float:
+    if isinstance(v, bool) or not isinstance(v, (int, float)):
+        raise ConfigError(f"{label}: expected a number, got {v!r}")
+    v = float(v)
+    if not math.isfinite(v):
+        raise ConfigError(f"{label}: must be finite, got {v}")
+    if lo is not None and (v <= lo if lo_open else v < lo):
+        word = "greater than" if lo_open else "at least"
+        raise ConfigError(f"{label}: must be {word} {lo}, got {v}")
+    return v
+
+
+def _str(label: str, v: Any) -> str:
+    if not isinstance(v, str):
+        raise ConfigError(f"{label}: expected a string, got {v!r}")
+    if not v.strip():
+        raise ConfigError(f"{label}: must not be empty")
+    return v
+
+
+def _path(label: str, v: Any) -> Path:
+    if isinstance(v, Path):
+        v = str(v)
+    return Path(_str(label, v))
+
+
+def is_private_host(host: str) -> bool:
+    """True for ``localhost`` and for loopback, private-network, link-local and
+    shared (100.64.0.0/10) IP literals. A host name other than ``localhost`` is
+    not resolved and counts as not private: use its address, or set
+    ``model.allow_remote_url``."""
+    host = host.strip("[]").split("%", 1)[0].lower().rstrip(".")
+    if host == "localhost" or host.endswith(".localhost"):
+        return True
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        return False
+    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
+        ip = ip.ipv4_mapped
+    return ip.is_loopback or ip.is_private or ip.is_link_local or (ip.version == 4 and ip in _CGNAT)
+
+
+def _set(obj: Any, name: str, value: Any) -> None:
+    object.__setattr__(obj, name, value)  # the dataclasses are frozen
+
+
+# --------------------------------------------------------------------------
+# Sections
+# --------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class ModelConfig:
+    """One config block per model: changing models means changing this."""
+
+    base_url: str = "http://127.0.0.1:8080/v1"
+    """OpenAI-compatible endpoint, including the ``/v1`` part. Placeholder."""
+    name: str = "qwen3.8-flash-next"
+    """Model name sent to the server. Placeholder."""
+    temperature: float = 0.2
+    """Small but not zero, so the seed has an effect."""
+    max_tokens: int = 300
+    """Output token cap per reply."""
+    thinking: str = "off"
+    """One of ``THINKING_LEVELS``."""
+    request_timeout_s: float = 120.0
+    """Seconds the server may stay silent (connecting or waiting for the reply)."""
+    json_schema: bool = False
+    """Send the reply JSON schema with each request. Only turn on for a
+    runtime that supports schema-constrained output. Strata only prompts for
+    the schema and validates the reply, answering HTTP 502 (and so losing the
+    text) when it does not match: leave this off for Strata."""
+    thinking_style: str = "reasoning_effort"
+    """How ``thinking`` is sent, one of ``THINKING_STYLES``."""
+    api_key_env: str = ""
+    """Name of the environment variable that holds the server's API key, or
+    empty for a server without one. The key itself never goes in the config."""
+    allow_remote_url: bool = False
+    """Allow a ``base_url`` that is not loopback or on a private network.
+    The harness sends screenshots to this URL; leave off unless you mean it."""
+    connection_retries: int = 2
+    """Extra attempts after a connection-level failure (refused, reset, not
+    reachable). A reply that arrived, or a timeout, is never retried."""
+
+    def __post_init__(self) -> None:
+        _set(self, "base_url", _str("model.base_url", self.base_url))
+        if not self.base_url.startswith(("http://", "https://")):
+            raise ConfigError(f"model.base_url: must start with http:// or https://, got {self.base_url!r}")
+        _bool("model.allow_remote_url", self.allow_remote_url)
+        try:
+            parts = urlsplit(self.base_url)
+            host, _port = parts.hostname, parts.port
+        except ValueError:
+            raise ConfigError("model.base_url: not a valid URL") from None
+        if not host:
+            raise ConfigError("model.base_url: has no host name")
+        if parts.username is not None or parts.password is not None:
+            # not echoed: a key must not end up in an error message
+            raise ConfigError("model.base_url: must not contain a user name or password; use model.api_key_env")
+        if not self.allow_remote_url and not is_private_host(host):
+            raise ConfigError(
+                f"model.base_url: host {host!r} is not loopback or on a private network, and the harness "
+                "sends screenshots there. Use the server's IP address, or set model.allow_remote_url = true "
+                "if you mean it."
+            )
+        _set(self, "name", _str("model.name", self.name))
+        _set(self, "temperature", _float("model.temperature", self.temperature, lo=0.0))
+        _set(self, "max_tokens", _int("model.max_tokens", self.max_tokens, 1))
+        _str("model.thinking", self.thinking)
+        if self.thinking not in THINKING_LEVELS:
+            raise ConfigError(f"model.thinking: must be one of {', '.join(THINKING_LEVELS)}, got {self.thinking!r}")
+        _set(self, "request_timeout_s", _float("model.request_timeout_s", self.request_timeout_s, lo=0.0, lo_open=True))
+        _bool("model.json_schema", self.json_schema)
+        _str("model.thinking_style", self.thinking_style)
+        if self.thinking_style not in THINKING_STYLES:
+            raise ConfigError(
+                f"model.thinking_style: must be one of {', '.join(THINKING_STYLES)}, got {self.thinking_style!r}"
+            )
+        if self.thinking_style == "none" and self.thinking != "off":
+            raise ConfigError(
+                f"model.thinking: {self.thinking!r} cannot be sent when model.thinking_style is 'none'; "
+                "choose a thinking_style the runtime understands, or set thinking = \"off\""
+            )
+        if not isinstance(self.api_key_env, str):
+            raise ConfigError("model.api_key_env: expected a string (the name of an environment variable)")
+        if self.api_key_env and not _ENV_NAME.match(self.api_key_env):
+            # the value is not echoed: someone may have pasted the key itself
+            raise ConfigError(
+                "model.api_key_env: must be the NAME of an environment variable (letters, digits, underscore), "
+                "not the key. Leave it empty for a server without a key."
+            )
+        _set(self, "connection_retries", _int("model.connection_retries", self.connection_retries, 0, 5))
+
+
+@dataclass(frozen=True)
+class HelpConfig:
+    """Which help the model gets. See the module docstring.
+
+    Construct with a ``preset`` and any switch overrides; switches left as
+    ``None`` take the preset's value. After construction every switch is a
+    plain bool.
+    """
+
+    preset: str = "baseline"
+    screenshot: bool | None = None
+    ram_facts: bool | None = None
+    dialog_text: bool | None = None
+    action_feedback: bool | None = None
+    loop_detection: bool | None = None
+    notes: bool | None = None
+    turn_summary: bool | None = None
+    notes_review: bool | None = None
+    grid_overlay: bool | None = None
+    tile_grid: bool | None = None
+    exploration_map: bool | None = None
+    pathfinder: bool | None = None
+
+    def __post_init__(self) -> None:
+        _str("help.preset", self.preset)
+        if self.preset not in PRESETS:
+            raise ConfigError(f"help.preset: unknown preset {self.preset!r}, expected one of {', '.join(PRESETS)}")
+        base = PRESETS[self.preset]
+        for name in HELP_SWITCHES:
+            value = getattr(self, name)
+            _set(self, name, base[name] if value is None else _bool(f"help.{name}", value))
+        unbuilt = [n for n in HELP_SWITCHES if n in NOT_IMPLEMENTED_SWITCHES and getattr(self, n)]
+        if unbuilt:
+            raise ConfigError(
+                "help: switches turned on that are not implemented yet: "
+                + ", ".join(f"help.{n}" for n in unbuilt)
+                + f" (preset {self.preset!r}). Turn them off in [help] to run."
+            )
+
+    def switches(self) -> dict[str, bool]:
+        """Final value of every switch, in the spec's order."""
+        return {name: getattr(self, name) for name in HELP_SWITCHES}
+
+    @property
+    def overridden(self) -> tuple[str, ...]:
+        """Switches whose final value differs from the preset's."""
+        base = PRESETS[self.preset]
+        return tuple(n for n in HELP_SWITCHES if getattr(self, n) != base[n])
+
+
+@dataclass(frozen=True)
+class PromptConfig:
+    upscale: int = 3
+    """Integer factor applied to the 240x160 screenshot."""
+    history_length: int = 6
+    """How many of the model's own last turns appear in the prompt. Always at
+    least 1: the history is not a help switch."""
+    notes_cap_tokens: int = 600
+
+    def __post_init__(self) -> None:
+        _set(self, "upscale", _int("prompt.upscale", self.upscale, 1, 16))
+        _set(self, "history_length", _int("prompt.history_length", self.history_length, 1))
+        _set(self, "notes_cap_tokens", _int("prompt.notes_cap_tokens", self.notes_cap_tokens, 1))
+
+
+@dataclass(frozen=True)
+class StuckConfig:
+    level1_window: int = 10
+    """Level 1 looks at this many most recent turns..."""
+    level1_count: int = 3
+    """...and nudges when the current fingerprint occurs this often."""
+    level2_turns: int = 150
+    """Turns without progress before the rethink call."""
+    level3_turns: int = 500
+    """Turns without progress before asking for help."""
+    level3_pauses: bool = False
+    """Pause at level 3 instead of playing on."""
+
+    def __post_init__(self) -> None:
+        _set(self, "level1_window", _int("stuck.level1_window", self.level1_window, 2))
+        _set(self, "level1_count", _int("stuck.level1_count", self.level1_count, 2))
+        _set(self, "level2_turns", _int("stuck.level2_turns", self.level2_turns, 1))
+        _set(self, "level3_turns", _int("stuck.level3_turns", self.level3_turns, 1))
+        _bool("stuck.level3_pauses", self.level3_pauses)
+        if self.level1_count > self.level1_window:
+            raise ConfigError(
+                f"stuck.level1_count: {self.level1_count} is larger than stuck.level1_window ({self.level1_window})"
+            )
+        if self.level3_turns <= self.level2_turns:
+            raise ConfigError(
+                f"stuck.level3_turns: {self.level3_turns} must be greater than stuck.level2_turns ({self.level2_turns})"
+            )
+
+
+@dataclass(frozen=True)
+class RunConfig:
+    scenario: str = "S1"
+    """Scenario name; the runner checks it against the adapter's scenarios."""
+    trials: int = 3
+    extra_trials_on_split: int = 2
+    """Extra trials when the result is split (some but not all passed)."""
+    max_idle_frames: int = 600
+    """Each trial idles a random 0..this many frames before its first turn."""
+    checkpoint_interval: int = 100
+    """Turns between checkpoints."""
+    rom_path: Path = Path("Pokemon Fire Red.gba")
+    """May contain spaces. ``load_config`` resolves a relative path against
+    the config file's directory, so after loading this is absolute."""
+    runs_dir: Path = Path("runs")
+    """Resolved like ``rom_path``."""
+    base_seed: int = 0
+    """Trial n samples with seed ``base_seed + n``. There is no other seed."""
+
+    def __post_init__(self) -> None:
+        _set(self, "scenario", _str("run.scenario", self.scenario))
+        _set(self, "trials", _int("run.trials", self.trials, 1))
+        _set(self, "extra_trials_on_split", _int("run.extra_trials_on_split", self.extra_trials_on_split, 0))
+        _set(self, "max_idle_frames", _int("run.max_idle_frames", self.max_idle_frames, 0))
+        _set(self, "checkpoint_interval", _int("run.checkpoint_interval", self.checkpoint_interval, 1))
+        _set(self, "rom_path", _path("run.rom_path", self.rom_path))
+        _set(self, "runs_dir", _path("run.runs_dir", self.runs_dir))
+        _set(self, "base_seed", _int("run.base_seed", self.base_seed, 0, 2**32 - 1))
+
+
+@dataclass(frozen=True)
+class Config:
+    model: ModelConfig = field(default_factory=ModelConfig)
+    help: HelpConfig = field(default_factory=HelpConfig)
+    prompt: PromptConfig = field(default_factory=PromptConfig)
+    stuck: StuckConfig = field(default_factory=StuckConfig)
+    run: RunConfig = field(default_factory=RunConfig)
+
+
+_SECTIONS: dict[str, type] = {
+    "model": ModelConfig,
+    "help": HelpConfig,
+    "prompt": PromptConfig,
+    "stuck": StuckConfig,
+    "run": RunConfig,
+}
+_PATH_KEYS = ("rom_path", "runs_dir")
+
+
+# --------------------------------------------------------------------------
+# Loading
+# --------------------------------------------------------------------------
+
+
+def _unknown(label: str, key: str, valid: list[str]) -> ConfigError:
+    near = difflib.get_close_matches(key, valid, n=1)
+    hint = f" Did you mean {near[0]!r}?" if near else ""
+    return ConfigError(f"{label}: unknown key.{hint} Valid keys: {', '.join(valid)}")
+
+
+def parse_config(data: Mapping[str, Any], base_dir: Path | str | None = None) -> Config:
+    """Build a ``Config`` from parsed TOML data.
+
+    ``run.rom_path`` and ``run.runs_dir`` (set or defaulted) resolve against
+    ``base_dir`` (default: the current directory) and are stored absolute.
+    Raises ``ConfigError`` on anything invalid.
+    """
+    base = Path(base_dir) if base_dir is not None else Path.cwd()
+    for key in data:
+        if key not in _SECTIONS:
+            raise _unknown(str(key), str(key), list(_SECTIONS))
+    built: dict[str, Any] = {}
+    for name, cls in _SECTIONS.items():
+        raw = data.get(name, {})
+        if not isinstance(raw, Mapping):
+            raise ConfigError(f"{name}: expected a table, got {raw!r}")
+        valid = [f.name for f in fields(cls)]
+        for key in raw:
+            if key not in valid:
+                raise _unknown(f"{name}.{key}", str(key), valid)
+        built[name] = cls(**raw)
+    config = Config(**built)
+    resolved = {
+        key: Path(os.path.abspath(base / getattr(config.run, key).expanduser())) for key in _PATH_KEYS
+    }
+    return replace(config, run=replace(config.run, **resolved))
+
+
+def load_config(path: Path | str) -> Config:
+    """Read a TOML config file. Relative paths resolve against its directory."""
+    path = Path(path)
+    try:
+        with open(path, "rb") as fh:
+            data = tomllib.load(fh)
+    except FileNotFoundError:
+        raise ConfigError(f"{path}: config file not found") from None
+    except tomllib.TOMLDecodeError as exc:
+        raise ConfigError(f"{path}: not valid TOML: {exc}") from None
+    try:
+        return parse_config(data, base_dir=path.resolve().parent)
+    except ConfigError as exc:
+        raise ConfigError(f"{path}: {exc}") from None
+
+
+def apply_overrides(config: Config, overrides: Mapping[str, Any]) -> Config:
+    """A new ``Config`` with ``overrides`` applied, validated like a loaded file.
+
+    Keys are ``"section.key"`` (``"run.trials"``, ``"model.name"``,
+    ``"help.preset"``, ``"help.notes"`` ...). An unknown section or key, a wrong
+    type or an out-of-range value raises ``ConfigError`` naming the key; nothing
+    is half-applied. Because the result is an ordinary ``Config``, it is written
+    to the run folder with every override in it.
+
+    ``help.preset`` is special: naming a preset *replaces* the help section, so
+    every switch takes the new preset's value, except those switches named in
+    the same call. Switches the old config had changed from its old preset are
+    not carried over (``--preset pixels_only`` means exactly ``pixels_only``).
+    Without ``help.preset``, named switches change on top of the current ones.
+    ``run.rom_path`` and ``run.runs_dir`` given as relative paths resolve
+    against the current directory, as a command-line argument would.
+    """
+    given: dict[str, dict[str, Any]] = {}
+    for dotted, value in overrides.items():
+        section, sep, key = str(dotted).partition(".")
+        if not sep or section not in _SECTIONS:
+            raise ConfigError(f"{dotted}: unknown override; expected section.key with a section of: {', '.join(_SECTIONS)}")
+        valid = [f.name for f in fields(_SECTIONS[section])]
+        if key not in valid:
+            raise _unknown(str(dotted), key, valid)
+        if section == "run" and key in _PATH_KEYS and isinstance(value, (str, Path)) and str(value).strip():
+            value = Path(os.path.abspath(Path(value).expanduser()))
+        given.setdefault(section, {})[key] = value
+    built: dict[str, Any] = {}
+    for section, values in given.items():
+        if section == "help" and "preset" in values:
+            built[section] = HelpConfig(**values)
+        else:
+            built[section] = replace(getattr(config, section), **values)
+    return replace(config, **built)
+
+
+# --------------------------------------------------------------------------
+# Writing
+# --------------------------------------------------------------------------
+
+_ESCAPES = {"\\": "\\\\", '"': '\\"', "\b": "\\b", "\t": "\\t", "\n": "\\n", "\f": "\\f", "\r": "\\r"}
+
+
+def _toml_str(s: str) -> str:
+    out = []
+    for ch in s:
+        if ch in _ESCAPES:
+            out.append(_ESCAPES[ch])
+        elif ord(ch) < 0x20 or ord(ch) == 0x7F:
+            out.append(f"\\u{ord(ch):04x}")
+        else:
+            out.append(ch)
+    return '"' + "".join(out) + '"'
+
+
+def _toml_value(v: Any) -> str:
+    if isinstance(v, bool):
+        return "true" if v else "false"
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        return repr(v)
+    if isinstance(v, Path):
+        return _toml_str(str(v))
+    if isinstance(v, str):
+        return _toml_str(v)
+    raise TypeError(f"cannot write {v!r} as TOML")
+
+
+def to_toml(config: Config, provenance: Mapping[str, str] | None = None) -> str:
+    """Render ``config`` as TOML that ``load_config`` reads back equal.
+
+    ``provenance`` entries (for example the emulator core version) are written
+    as ``# key: value`` comment lines at the top; they are not read back.
+    """
+    lines = ["# Resolved config for this run. Every help switch is listed with its final value."]
+    for key, value in (provenance or {}).items():
+        lines.append(f"# {' '.join(str(key).split())}: {' '.join(str(value).split())}")
+    for name in _SECTIONS:
+        section = getattr(config, name)
+        lines += ["", f"[{name}]"]
+        overridden = set(section.overridden) if isinstance(section, HelpConfig) else set()
+        for f in fields(section):
+            line = f"{f.name} = {_toml_value(getattr(section, f.name))}"
+            if f.name in overridden:
+                line += f"  # differs from preset {section.preset!r}"
+            lines.append(line)
+    return "\n".join(lines) + "\n"
+
+
+def write_config(config: Config, path: Path | str, provenance: Mapping[str, str] | None = None) -> None:
+    Path(path).write_text(to_toml(config, provenance), encoding="utf-8")

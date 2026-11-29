@@ -1,0 +1,326 @@
+"""The turn loop against a fake game and a scripted model. No ROM, no server."""
+import json
+from pathlib import Path
+
+import pytest
+from PIL import Image
+
+from harness.core.config import parse_config
+from harness.core.interfaces import ActResult, Adapter, Button, Observation, Scenario
+from harness.core.loop import MAX_CONSECUTIVE_MODEL_ERRORS, Operator, call_seed, run_trial
+from harness.core.model_client import ModelError, ModelResponse
+from harness.core.runlog import RunLog, read_trial
+
+
+class CorridorGame:
+    """A corridor of tiles 0..length. RIGHT moves one tile; reaching the end is the
+    milestone ``reached_end``. Everything else is blocked or does nothing."""
+
+    def __init__(self, length=5):
+        self.length = length
+        self.x = 0
+        self.reached: list[str] = []
+        self.checkpoints: dict[str, int] = {}
+        self.loaded: list[str] = []
+
+    # --- Adapter ---------------------------------------------------------
+    def observe(self):
+        return Observation(
+            screenshot=Image.new("RGB", (240, 160), (self.x * 20 % 255, 0, 0)),
+            mode="overworld",
+            facts_text=f"Position: x={self.x}",
+            dialog_text=None,
+            facts={"x": self.x},
+            location="Corridor",
+            progress=frozenset({"map:0", f"tile:{self.x}"} | {f"milestone:{m}" for m in self.reached}),
+        )
+
+    def act(self, presses):
+        executed, stop = [], None
+        requested = sum(p.count for p in presses)
+        for press in presses:
+            for _ in range(press.count):
+                executed.append(press.button)
+                if press.button is Button.RIGHT and self.x < self.length:
+                    self.x += 1
+                elif press.button in (Button.RIGHT, Button.LEFT, Button.UP, Button.DOWN):
+                    if press.button is Button.LEFT and self.x > 0:
+                        self.x -= 1
+                    else:
+                        stop = "blocked"
+                        break
+            if stop:
+                break
+        if self.x == self.length and "reached_end" not in self.reached:
+            self.reached.append("reached_end")
+        return ActResult(tuple(executed), requested, stop, f"Now at x={self.x}.", frames=24 * len(executed), seen_text=("a sign",))
+
+    def fingerprint(self):
+        return f"corridor|{self.x}"
+
+    def milestones(self):
+        return list(self.reached)
+
+    def prompt_text(self):
+        return "RIGHT walks along the corridor."
+
+    def scenarios(self):
+        return {}
+
+    def start(self, scenario, idle_frames):
+        self.x = 0
+        self.reached = []
+        self.started_with = (scenario.name, idle_frames)
+
+    def save_checkpoint(self, path):
+        Path(path).write_bytes(b"state")
+        self.checkpoints[Path(path).name] = self.x
+
+    def load_checkpoint(self, path):
+        self.loaded.append(Path(path).name)
+        self.x = self.checkpoints[Path(path).name]
+
+    def describe(self):
+        return {"game": "corridor"}
+
+
+def reply(actions, note=None, reasoning="go"):
+    body = {"reasoning": reasoning, "actions": actions}
+    if note is not None:
+        body["note"] = note
+    return json.dumps(body)
+
+
+class ScriptedModel:
+    """Returns the scripted items in order, then repeats the last one. An item is
+    reply text, a ModelError to raise, or a dict of ModelResponse overrides."""
+
+    def __init__(self, script):
+        self.script = list(script)
+        self.calls = []
+
+    def complete(self, messages, *, seed, schema=None):
+        item = self.script[min(len(self.calls), len(self.script) - 1)]
+        self.calls.append({"messages": messages, "seed": seed, "schema": schema})
+        if isinstance(item, ModelError):
+            raise item
+        fields = dict(text="", thinking="", thinking_source="none", truncated=False, finish_reason="stop",
+                      prompt_tokens=100, completion_tokens=20, cached_tokens=None, server_timings=None,
+                      latency_s=0.5, attempts=1, raw="{}")
+        fields.update({"text": item} if isinstance(item, str) else item)
+        return ModelResponse(**fields)
+
+
+RIGHT = reply([{"button": "RIGHT"}])
+
+
+def setup(tmp_path, model_script, *, budget=10, pass_milestone="reached_end", length=5, overrides=None):
+    data = {"run": {"runs_dir": str(tmp_path / "runs"), "checkpoint_interval": 4}}
+    for section, values in (overrides or {}).items():
+        data.setdefault(section, {}).update(values)
+    config = parse_config(data, base_dir=tmp_path)
+    game = CorridorGame(length)
+    model = ScriptedModel(model_script)
+    trial = RunLog(config).trial(1, seed=11, idle_frames=30)
+    scenario = Scenario("corridor", "walk right", tmp_path / "none.state", pass_milestone, budget)
+    return config, game, model, trial, scenario
+
+
+def run(tmp_path, model_script, **kwargs):
+    config, game, model, trial, scenario = setup(tmp_path, model_script, **kwargs)
+    result = run_trial(config, game, model, trial, scenario, seed=11, idle_frames=30, sleep=lambda s: None)
+    return result, game, model, trial
+
+
+def test_fake_game_satisfies_the_adapter_protocol():
+    assert isinstance(CorridorGame(), Adapter)
+
+
+def test_passes_when_the_milestone_is_reached_and_stops_there(tmp_path):
+    result, game, model, trial = run(tmp_path, [RIGHT])
+    assert result.passed and result.end_reason == "passed" and result.turns == 5
+    assert result.milestones == {"reached_end": 5}
+    assert game.started_with == ("corridor", 30)
+    data = read_trial(trial.turns_path.parent)
+    assert data.finished and data.trial["passed"] is True and data.trial["turns_played"] == 5
+    assert data.trial["milestones"] == {"reached_end": 5}
+    assert [r.turn for r in data.records] == [1, 2, 3, 4, 5]
+    assert data.records[-1].milestones_new == ["reached_end"]
+    assert trial.checkpoint_path(milestone="reached_end").exists()
+    assert trial.frame_path(1).exists()
+
+
+def test_budget_ends_the_trial_as_not_passed(tmp_path):
+    result, game, _, trial = run(tmp_path, [reply([{"button": "A"}])], budget=6)
+    assert not result.passed and result.end_reason == "budget" and result.turns == 6 and game.x == 0
+    assert read_trial(trial.turns_path.parent).trial["end_reason"] == "budget"
+    # a checkpoint every 4 turns, with the loop's own state beside it
+    path = trial.checkpoint_path(turn=4)
+    assert path.exists() and json.loads(path.with_name(path.name + ".loop.json").read_text())["turn"] == 4
+    assert not trial.checkpoint_path(turn=6).exists()
+
+
+def test_turn_record_holds_what_happened(tmp_path):
+    _, _, model, trial = run(tmp_path, [reply([{"button": "RIGHT", "count": 2}], note="walls on both sides")], budget=1, pass_milestone=None)
+    record = read_trial(trial.turns_path.parent).records[0]
+    assert record.presses_requested == 2 and [b.value for b in record.executed] == ["RIGHT", "RIGHT"]
+    assert record.feedback == "Now at x=2." and record.stop_event is None and not record.skipped
+    assert record.note == "walls on both sides" and record.latency_s == 0.5 and record.prompt_tokens == 100
+    assert record.facts == {"x": 0} and "Position: x=0" in record.prompt
+    assert record.extra["seen_text"] == ["a sign"] and record.extra["act_frames"] == 48
+    assert record.extra["stuck"]["level"] == 0 and record.extra["model_calls"][0]["finish_reason"] == "stop"
+    assert "walls on both sides" in trial.notes_path.read_text()
+    assert model.calls[0]["schema"] is None  # json_schema is off by default
+
+
+def test_feedback_and_history_reach_the_next_prompt(tmp_path):
+    _, _, model, _ = run(tmp_path, [RIGHT], budget=2, pass_milestone=None)
+    second = json.dumps(model.calls[1]["messages"])
+    assert "Now at x=1." in second and "Turn 1" in second
+
+
+def test_invalid_reply_is_retried_once_with_the_reason(tmp_path):
+    result, game, model, trial = run(tmp_path, ["I will walk right.", RIGHT, RIGHT], budget=2, pass_milestone=None)
+    assert game.x == 2 and result.invalid_replies == 1 and result.skipped_turns == 0 and result.model_calls == 3
+    retry = model.calls[1]["messages"]
+    assert retry[-2] == {"role": "assistant", "content": "I will walk right."}
+    assert "not valid" in retry[-1]["content"]
+    first = read_trial(trial.turns_path.parent).records[0]
+    assert first.invalid_reason is None and first.attempts[0].invalid_reason == "not_json"
+    assert first.prompt_tokens == 200 and first.latency_s == 1.0  # totals over both calls
+    assert len(first.extra["model_calls"]) == 2
+
+
+def test_two_invalid_replies_skip_the_turn_and_say_so(tmp_path):
+    result, game, model, trial = run(tmp_path, ["nope", "still nope", RIGHT], budget=2, pass_milestone=None)
+    records = read_trial(trial.turns_path.parent).records
+    assert records[0].skipped and records[0].invalid_reason == "not_json" and records[0].executed == ()
+    assert result.skipped_turns == 1 and result.invalid_replies == 2 and game.x == 1
+    assert "could not be used" in json.dumps(model.calls[2]["messages"])
+    assert records[1].extra["stuck"]["skipped"] is True
+
+
+def test_truncated_reply_is_invalid_even_if_it_parses(tmp_path):
+    cut = {"text": RIGHT, "truncated": True, "finish_reason": "length"}
+    _, game, _, trial = run(tmp_path, [cut, cut], budget=1, pass_milestone=None)
+    record = read_trial(trial.turns_path.parent).records[0]
+    assert record.skipped and record.invalid_reason == "truncated" and record.truncated and game.x == 0
+
+
+def test_thinking_is_logged_separately(tmp_path):
+    _, _, _, trial = run(tmp_path, [{"text": RIGHT, "thinking": "the exit is to the right", "thinking_source": "field"}], budget=1, pass_milestone=None)
+    record = read_trial(trial.turns_path.parent).records[0]
+    assert record.thinking == "the exit is to the right" and record.reply_raw == RIGHT
+
+
+def test_model_errors_skip_turns_then_end_the_trial(tmp_path):
+    down = ModelError("connection", "refused", attempts=3)
+    result, game, model, trial = run(tmp_path, [down], budget=50)
+    assert result.end_reason == "error" and result.turns == MAX_CONSECUTIVE_MODEL_ERRORS and "in a row" in result.error
+    data = read_trial(trial.turns_path.parent)
+    assert data.trial["end_reason"] == "error" and all(r.skipped for r in data.records)
+    assert data.records[0].invalid_reason == "model_error:connection"
+    assert data.records[0].extra["model_calls"][0]["error"]["kind"] == "connection"
+    assert len(model.calls) == MAX_CONSECUTIVE_MODEL_ERRORS  # no retry on a server failure
+
+
+def test_one_model_error_does_not_end_the_trial(tmp_path):
+    result, game, _, _ = run(tmp_path, [ModelError("timeout", "slow"), RIGHT], budget=3, pass_milestone=None)
+    assert result.end_reason == "budget" and game.x == 2 and result.skipped_turns == 1
+
+
+def test_seeds_differ_per_call_and_are_reproducible(tmp_path):
+    _, _, model, _ = run(tmp_path, ["bad", RIGHT, RIGHT], budget=2, pass_milestone=None)
+    seeds = [c["seed"] for c in model.calls]
+    assert seeds == [call_seed(11, 1, 0), call_seed(11, 1, 1), call_seed(11, 2, 0)] and len(set(seeds)) == 3
+    assert call_seed(12, 1, 0) != call_seed(11, 1, 0)
+
+
+def test_looping_gets_a_nudge_in_the_prompt_and_the_log(tmp_path):
+    _, _, model, trial = run(tmp_path, [reply([{"button": "UP"}])], budget=4, pass_milestone=None)
+    records = read_trial(trial.turns_path.parent).records
+    assert [r.stuck_level for r in records] == [0, 0, 1, 1]
+    assert records[2].nudge and "Already tried from here: UP" in records[2].nudge
+    assert "exact situation" in json.dumps(model.calls[2]["messages"])
+    assert records[2].stop_event == "blocked"
+
+
+def test_nudge_is_logged_but_not_shown_with_loop_detection_off(tmp_path):
+    _, _, model, trial = run(tmp_path, [reply([{"button": "UP"}])], budget=3, pass_milestone=None,
+                             overrides={"help": {"loop_detection": False}})
+    assert read_trial(trial.turns_path.parent).records[2].nudge
+    assert "exact situation" not in json.dumps(model.calls[2]["messages"])
+
+
+def test_hint_file_reaches_the_prompt_and_marks_the_trial_assisted(tmp_path):
+    config, game, model, trial, scenario = setup(tmp_path, [RIGHT], budget=2, pass_milestone=None)
+    operator = Operator(trial)
+    (operator.dir / "hint.txt").write_text("Keep walking right.\n")
+    run_trial(config, game, model, trial, scenario, seed=11, idle_frames=0, operator=operator)
+    assert "Keep walking right." in json.dumps(model.calls[0]["messages"])
+    assert "Keep walking right." not in json.dumps(model.calls[1]["messages"])
+    assert not (operator.dir / "hint.txt").exists()
+    data = read_trial(trial.turns_path.parent)
+    assert data.trial["assisted"] is True and data.trial["intervention_count"] == 1
+    assert data.records[0].intervention.kind == "hint" and data.records[1].intervention is None
+
+
+def test_checkpoint_load_rewinds_the_game_and_clears_history(tmp_path):
+    config, game, model, trial, scenario = setup(tmp_path, [RIGHT], budget=6, pass_milestone=None, length=20)
+    operator = Operator(trial)
+    stop_after = {"turns": 5}
+
+    class LoadAtTurnSix(Operator):
+        def poll(self_inner):
+            if game.x == 5 and not game.loaded:
+                (operator.dir / "load_checkpoint.txt").write_text(trial.checkpoint_path(turn=4).name)
+            return Operator.poll(self_inner)
+
+    result = run_trial(config, game, model, trial, scenario, seed=11, idle_frames=0, operator=LoadAtTurnSix(trial))
+    assert game.loaded == ["turn_000004.state"] and game.x == 5  # back to 4, then one more step
+    data = read_trial(trial.turns_path.parent)
+    assert data.records[5].intervention.kind == "checkpoint_load" and data.trial["assisted"] is True
+    assert "Turn 5" not in json.dumps(model.calls[5]["messages"])  # history was cleared
+    assert stop_after and result.end_reason == "budget"
+
+
+def test_level_three_flags_the_trial_and_keeps_playing(tmp_path):
+    result, _, _, trial = run(tmp_path, [reply([{"button": "A"}])], budget=5, pass_milestone=None,
+                              overrides={"stuck": {"level2_turns": 2, "level3_turns": 3}})
+    help_file = trial.turns_path.parent / "operator" / "NEEDS_HELP"
+    assert help_file.exists() and "no progress for 3 turns" in help_file.read_text()
+    assert result.turns == 5 and result.stuck["help_requests"] == 1
+    assert trial.checkpoint_path(turn=4).exists()  # the turn the help request fired
+
+
+def test_level_three_pause_waits_for_the_operator(tmp_path):
+    config, game, model, trial, scenario = setup(tmp_path, [reply([{"button": "A"}])], budget=5, pass_milestone=None,
+                                                overrides={"stuck": {"level2_turns": 2, "level3_turns": 3, "level3_pauses": True}})
+    operator = Operator(trial)
+    waits = []
+
+    def sleep(seconds):
+        waits.append(seconds)
+        if len(waits) == 3:
+            (operator.dir / "hint.txt").write_text("Try RIGHT.")
+
+    run_trial(config, game, model, trial, scenario, seed=11, idle_frames=0, operator=operator, sleep=sleep)
+    assert len(waits) == 3
+    assert "Try RIGHT." in json.dumps(model.calls[3]["messages"])
+    assert not (operator.dir / "NEEDS_HELP").exists()
+
+
+def test_should_stop_ends_the_trial_as_stopped(tmp_path):
+    config, game, model, trial, scenario = setup(tmp_path, [RIGHT], budget=10, pass_milestone=None, length=20)
+    result = run_trial(config, game, model, trial, scenario, seed=11, idle_frames=0, should_stop=lambda: game.x >= 3)
+    assert result.end_reason == "stopped" and result.turns == 3
+    assert read_trial(trial.turns_path.parent).trial["end_reason"] == "stopped"
+
+
+def test_unexpected_error_is_recorded_and_raised(tmp_path):
+    config, game, model, trial, scenario = setup(tmp_path, [RIGHT], budget=3, pass_milestone=None)
+    game.act = lambda presses: (_ for _ in ()).throw(RuntimeError("emulator fell over"))
+    with pytest.raises(RuntimeError):
+        run_trial(config, game, model, trial, scenario, seed=11, idle_frames=0)
+    data = read_trial(trial.turns_path.parent)
+    assert data.trial["end_reason"] == "error" and "emulator fell over" in data.trial["error"]

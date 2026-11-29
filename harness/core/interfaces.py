@@ -1,0 +1,241 @@
+"""Contracts between the generic core, the game adapter and the emulator bridge.
+
+This is the only module that all three sides import. The core must not import
+anything from ``harness.gen3`` or ``harness.emu``; adapters and bridges may
+import only this module from ``harness.core``.
+
+Owned by the orchestrator. If you need a change here, ask for it in your
+report instead of editing.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from enum import Enum
+from pathlib import Path
+from typing import Any, Protocol, Sequence, runtime_checkable
+
+from PIL import Image
+
+
+class Button(str, Enum):
+    """The buttons a model may press. L and R are not offered."""
+
+    A = "A"
+    B = "B"
+    UP = "UP"
+    DOWN = "DOWN"
+    LEFT = "LEFT"
+    RIGHT = "RIGHT"
+    START = "START"
+    SELECT = "SELECT"
+
+
+MAX_PRESSES_PER_TURN = 12
+
+
+@dataclass(frozen=True)
+class Press:
+    """One entry of a model reply: ``button`` pressed ``count`` times."""
+
+    button: Button
+    count: int = 1
+
+
+# --------------------------------------------------------------------------
+# Emulator bridge
+# --------------------------------------------------------------------------
+
+
+@runtime_checkable
+class Bridge(Protocol):
+    """A paused-by-default emulator. Time only advances inside step() and press().
+
+    Implementations must be deterministic: the same ROM, start state and call
+    sequence give the same memory and the same frames, every time. No
+    wall-clock waits and no background threads stepping the core.
+    """
+
+    def step(self, frames: int = 1) -> None:
+        """Advance exactly ``frames`` frames with the currently held keys."""
+
+    def set_keys(self, buttons: Sequence[Button]) -> None:
+        """Hold exactly these buttons (an empty sequence releases everything).
+
+        Takes effect on the next step(). Used by press() and by manual play.
+        """
+
+    def press(self, button: Button, hold_frames: int, release_frames: int) -> None:
+        """Hold ``button`` for ``hold_frames``, release it, then step ``release_frames``.
+
+        Any other held keys are released first. Exactly
+        ``hold_frames + release_frames`` frames pass.
+        """
+
+    def read8(self, address: int) -> int: ...
+
+    def read16(self, address: int) -> int:
+        """Little-endian unsigned 16-bit read."""
+
+    def read32(self, address: int) -> int:
+        """Little-endian unsigned 32-bit read."""
+
+    def read_range(self, address: int, length: int) -> bytes:
+        """``length`` bytes starting at ``address``, in one consistent snapshot."""
+
+    def frame(self) -> Image.Image:
+        """The last completed video frame as a new 240x160 RGB image."""
+
+    def frame_count(self) -> int:
+        """Frames stepped since this bridge was created or last loaded a state.
+
+        Counted by the bridge itself, so it restarts at 0 after load_state().
+        """
+
+    def save_state(self, path: Path) -> None: ...
+
+    def load_state(self, path: Path) -> None:
+        """Load a state file. Releases all keys and resets frame_count() to 0."""
+
+    def state_bytes(self) -> bytes:
+        """The current state as bytes, for in-memory snapshots and determinism tests."""
+
+    def load_state_bytes(self, data: bytes) -> None: ...
+
+    def game_code(self) -> str:
+        """Four-character game code from the ROM header, e.g. ``BPRE``."""
+
+    def rom_revision(self) -> int:
+        """Software version byte from the ROM header (0 for v1.0)."""
+
+    def rom_sha1(self) -> str:
+        """Lower-case hex SHA-1 of the ROM file."""
+
+    def core_version(self) -> str:
+        """Emulator core version, recorded in run configs because states depend on it."""
+
+
+# --------------------------------------------------------------------------
+# Game adapter
+# --------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Observation:
+    """What the adapter knows about the game right now.
+
+    The adapter always fills every field from RAM. Help switches are applied
+    later, by the prompt builder, when it decides what the model gets to see.
+    """
+
+    screenshot: Image.Image
+    """Native-resolution frame. The core does the upscaling."""
+
+    mode: str
+    """Coarse game mode. Gen 3 uses ``battle``, ``overworld`` and ``other``."""
+
+    facts_text: str
+    """The facts block, ready to show. Does not include dialog text."""
+
+    dialog_text: str | None
+    """Text currently on screen, decoded from RAM, or None when there is none."""
+
+    facts: dict[str, Any]
+    """The same facts as JSON-serialisable data, for the turn log."""
+
+    location: str
+    """Short human-readable place name, used to stamp notes."""
+
+    progress: frozenset[str] = field(default_factory=frozenset)
+    """Opaque progress tokens, e.g. ``map:3.0``, ``tile:3.0:6,8``, ``exp:1234``.
+
+    The stuck detector counts a turn as progress when it sees a token it has
+    not seen before in this trial. The core never interprets the strings.
+    """
+
+
+@dataclass(frozen=True)
+class ActResult:
+    """What happened when the adapter executed a list of presses."""
+
+    executed: tuple[Button, ...]
+    """Presses actually sent, in order. Shorter than requested after a stop event."""
+
+    requested: int
+    """Total presses the reply asked for, after expanding counts."""
+
+    stop_event: str | None
+    """Why the sequence ended early (``mode_changed``, ``map_changed``,
+    ``blocked``, ``dialog_changed``), or None if it ran to the end."""
+
+    feedback: str
+    """One line saying what happened, in plain words, for the next prompt."""
+
+    frames: int
+    """Emulator frames that passed while acting."""
+
+    settle_capped: bool = False
+    """True if, after any press, the game never reported idle and the wait ran
+    to its cap. Not a stop event: the sequence carries on."""
+
+    seen_text: tuple[str, ...] = ()
+    """Distinct on-screen texts that appeared and went by while acting, in
+    order, such as battle messages that advance by themselves. The text still
+    on screen at the end is in the next observation, not here. Shown to the
+    model only when the dialog-text switch is on."""
+
+    details: dict[str, Any] = field(default_factory=dict)
+    """Diagnostics for the turn log only, never shown to the model: how each
+    press settled, where a cap was hit, which stop-policy row applied."""
+
+
+@dataclass(frozen=True)
+class Scenario:
+    """A fixed start and a pass condition."""
+
+    name: str
+    description: str
+    state_path: Path
+    pass_milestone: str | None
+    """Milestone that ends the trial as a pass, or None for an open run."""
+    budget_turns: int
+
+
+@runtime_checkable
+class Adapter(Protocol):
+    """Everything the core needs from a game. One adapter instance per trial."""
+
+    # --- the five methods of the turn loop -------------------------------
+
+    def observe(self) -> Observation: ...
+
+    def act(self, presses: Sequence[Press]) -> ActResult:
+        """Execute presses one at a time, settling after each and stopping
+        early on a stop event. Never raises for a blocked or ignored press."""
+
+    def fingerprint(self) -> str:
+        """A string that is equal on two turns only if the model is in the
+        same situation. The stuck detector counts how often it recurs."""
+
+    def milestones(self) -> list[str]:
+        """Milestones reached so far in this trial, in the order reached.
+        Detected from RAM and latched: once reached, always listed."""
+
+    def prompt_text(self) -> str:
+        """Game-specific rules for the fixed part of the prompt: what each
+        button does. No walkthrough or strategy."""
+
+    # --- run control ------------------------------------------------------
+
+    def scenarios(self) -> dict[str, Scenario]: ...
+
+    def start(self, scenario: Scenario, idle_frames: int) -> None:
+        """Load the scenario's state, clear latched milestones, then idle
+        ``idle_frames`` frames with no keys held to vary the game's RNG."""
+
+    def save_checkpoint(self, path: Path) -> None: ...
+
+    def load_checkpoint(self, path: Path) -> None: ...
+
+    def describe(self) -> dict[str, Any]:
+        """Identity for the run config: game code, revision, ROM SHA-1,
+        emulator core version, profile name."""

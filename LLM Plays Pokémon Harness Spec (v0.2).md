@@ -1,0 +1,383 @@
+# LLM Plays Pokémon: Harness Spec (v0.2)
+
+Nov 23, 2026 · @Rune
+
+## Summary
+
+The harness lets a local model play a Gen 3 Pokémon game on an in-process mGBA core, with every form of help behind a switch. That lets the experiment measure how small a model can go at each level of help. Version 1 targets FireRed, gives the model a screenshot plus RAM-derived facts each turn, and runs unattended.
+
+| Decision | Choice | Status |
+| --- | --- | --- |
+| Games in scope | Gen 3 only: Ruby, Sapphire, Emerald, FireRed, LeafGreen | Decided |
+| Observation | Screenshot and RAM state together | Decided |
+| Autonomy | Fully autonomous; a human may step in when it is fully stuck | Decided |
+| Guides | None in the prompt; the model learns as it goes | Decided |
+| Hardware | Radeon RX 6700 XT, 12 GB VRAM, 125 GB RAM, Linux | Decided |
+| Largest model | Qwen3.8-Flash-Next through Strata, about 20 tokens/s | Decided |
+| First game | FireRed, US v1.0 (`BPRE` rev 0, SHA-1 `41cb23d8dccc8ebd7c649cd8fbb58eeace6e2fdc`) | Decided; matches the ROM on disk |
+| Emulator | libmgba driven in-process from Python | Decided; build to be proven in phase 1 |
+| Language | Python | Decided |
+| Start point | Save state after the intro | Decided |
+| Trials | 3 per model, preset and scenario; 2 more when the result is split | Decided |
+
+## Changes from v0.1
+
+1. The emulator bridge is in-process libmgba, not mGBA-http. The Lua socket script stays as the fallback.
+2. Every model, preset and scenario combination runs several trials and reports a pass rate.
+3. Game mode and "player has control" are a phase 2 deliverable, not an open question. Settling uses the same signals.
+4. Dialog text from RAM is a version 1 help switch.
+5. The prompt puts stable parts first and facts last, so the runtime can reuse its cache.
+6. The reply cap is 300 tokens, not 150.
+7. Stuck triggers count recurring states and use a wider definition of progress.
+8. The spec states what help switches control and what `pixels_only` keeps.
+9. Scenario save states use fast text and no battle animations.
+10. Phase 4 starts with notes and history only. Summary, notes review and rethink are added when logs show the need.
+
+## Goals and non-goals
+
+Version 1 is done when one command runs a fixed scenario unattended for a set number of trials and writes a result that can be compared across models.
+
+Goals:
+
+- Run a local model through a Gen 3 game for hours without supervision, with every turn logged.
+- Put each form of help behind a config switch, so runs at different help levels compare cleanly.
+- Swap models by changing one config value.
+- Start runs from fixed save states and detect milestones from RAM.
+- Make every trial replayable from its logged seed and frame offset.
+- Keep all game knowledge in one adapter, so a second Gen 3 game is a new profile and not a rewrite.
+
+Non-goals for version 1:
+
+- Games outside Gen 3, or emulator cores other than mGBA.
+- Beating the game. The first badge is the stretch target.
+- Fine-tuning or training a model.
+- A pathfinder, exploration map or tile grid. These come in later phases.
+- A live dashboard. Logs and frames on disk are enough to start.
+- Walkthrough or strategy text in the prompt.
+
+## Architecture
+
+The harness has one boundary that matters: a generic core that knows nothing about Pokémon, and a Gen 3 adapter that knows nothing about models. Supporting another game family later means writing another adapter.
+
+&#91;embedded content: harness architecture · generic core, Gen 3 adapter, and what each talks to\]
+
+The core asks the adapter for an observation and hands it actions. Only the adapter talks to the emulator bridge, and only the model client talks to the model server.
+
+**Adapter interface.** The turn loop calls five methods. The runner also calls a few run-control methods (list scenarios, start a scenario, save and load a checkpoint, describe the ROM), because the core never touches the emulator itself. The exact signatures are in `harness/core/interfaces.py`.
+
+| Method | Returns |
+| --- | --- |
+| `observe()` | Screenshot, facts and game mode |
+| `act(presses)` | Presses executed, stop event and feedback line |
+| `fingerprint()` | A value the stuck detector compares between turns |
+| `milestones()` | Milestones reached so far |
+| `prompt_text()` | Game-specific rules and what each button does |
+
+**ROM profiles.** Inside the adapter, each supported ROM has a profile: game code, checksum, address table, map names and scenario save states. FireRed is the only profile in version 1. Ruby and Sapphire will need the most care later, because they keep save data at fixed addresses and the other three do not.
+
+**Do not generalise further yet.** The boundary is a guess drawn from one game. Phase 8 adds a second ROM to show where it is wrong.
+
+## Emulator bridge
+
+The harness loads the mGBA core as a library and steps it frame by frame from Python. The emulator only advances when the harness tells it to, so it is paused during every model call and every run is deterministic. All calls sit behind one `Bridge` class, so another bridge can replace it without touching the rest.
+
+| Need | Bridge call | Note |
+| --- | --- | --- |
+| Advance time | `step(frames)` | Runs as fast as the CPU allows; no real-time wait |
+| Press buttons | `press(button, hold_frames, release_frames)` | Sets keys, steps, clears keys, steps |
+| Read memory | `read8`, `read16`, `read32`, `read_range` | Direct from the core; use `read_range` for whole structs |
+| Screenshot | `frame()` | Read from the video buffer in memory; no disk round trip |
+| Save and load state | `save_state(path)`, `load_state(path)` | Fixed starts and checkpoints |
+| Identify the ROM | `game_code()`, `rom_sha1()` | Refuse to run on an unknown ROM |
+| Count frames | `frame_count()` | Logged per turn |
+
+Constraints:
+
+- **Bindings.** mGBA's Python bindings are not a routine install. They are built from the official source at tag 0.10.5 with a six-line header patch; `tools/setup_mgba.md` has the steps. This was proven in phase 1.
+- **Save states are tied to the core version.** Pin the mGBA version in the ROM profile and record it in every run config.
+- **No window during runs.** Nothing is drawn on screen while a model plays; frames are written to the run folder. A small manual-play tool, `tools/play.py`, opens a window for playing by hand. It is built in phase 2 for checking facts against the screen and for making save states.
+
+**Settling.** After each press the bridge steps frames until the adapter reports the game is idle, with a cap. Idle means the player is not mid-step, no text is being printed and no screen transition is running. These signals come from RAM, not from comparing screenshots, because idle animations change pixels and half-printed dialog does not change state.
+
+Fallback: if the bindings cannot be made to work, run mGBA's Qt build with a custom Lua socket script that implements the same `Bridge` interface. Frame-advance callbacks in Lua keep press timing exact. mGBA-http is not used.
+
+## Observation
+
+Each turn the model gets one screenshot and one block of text facts read from RAM. Either can be switched off.
+
+**Screenshot.** The native frame is 240×160. The harness upscales it 3× with nearest-neighbour to 720×480 before sending, since small vision models read enlarged pixel art better. A coordinate grid overlay is available as a switch and is off by default.
+
+**Facts from RAM, version 1:**
+
+| Field | Example | Note |
+| --- | --- | --- |
+| Location | Pallet Town | Map group and number mapped to a name |
+| Position and facing | x=6, y=8, facing up |  |
+| Game mode | battle, overworld (free to move), or other | See below |
+| Party | Charmander Lv 7, HP 18/23, moves and PP | One line per Pokémon |
+| Battle | Opponent species, level, HP percent | Only while in battle |
+| Badges and money | 0 badges, 3000 |  |
+| Progress flags | Has Pokédex, starter chosen | Also feed milestone detection |
+| Dialog text | "OAK: Hey! Wait! Don't go out!" | Behind the `dialog_text` switch |
+
+**Game mode.** Three modes, all from RAM:
+
+- **battle**: a battle is running.
+- **overworld**: the overworld is showing and the player has control.
+- **other**: everything else, including dialogs, menus, cutscenes and transitions.
+
+The exact signals (main callbacks, the script and field-control lock, battle flags) are confirmed against pokefirered in phase 2. Stop events, settling, the fingerprint and the feedback line all depend on this, so phase 2 is not done until it is reliable.
+
+**Dialog text.** The harness decodes the game's text buffers with the Gen 3 character map and includes the text currently shown: dialog boxes, questions with their options, battle messages, and menus with a `>` marking the entry under the cursor. This separates "cannot read the pixel font" from "cannot play", which would otherwise look the same in the results.
+
+Not in version 1:
+
+- **Tile grid** (walkable, wall, door, grass, NPC around the player). It is the most work to extract and the biggest help with navigation, so it is the first later addition.
+- **Menu cursor position.** The screenshot carries it; add it if logs show menus are a common failure.
+
+**Where addresses come from.** Take every address and struct offset from the pret decompilation projects (pokefirered, pokeemerald, pokeruby) and their symbol files. Do not copy them from forum posts. Two Gen 3 traps:
+
+- FireRed, LeafGreen and Emerald move the save blocks around in RAM during play. Read through the save-block pointers every turn and never cache an absolute address.
+- Party data is partly encrypted. Level, HP and status sit in the plain part of each party entry. Species and moves sit in sub-blocks that are encrypted and shuffled per Pokémon, so the reader must decode them. Battle data for the active Pokémon is held separately and is not encrypted.
+
+## Actions and turn loop
+
+One model call returns a short sequence of button presses, and the harness stops the sequence early when something changes. This keeps walking cheap and menus careful without two modes.
+
+**Reply format.** The model must return exactly this shape, enforced by a JSON schema where the runtime supports it:
+
+```json
+{
+  "reasoning": "one or two sentences",
+  "actions": [{"button": "UP", "count": 3}, {"button": "A"}],
+  "note": "optional text to save to notes"
+}
+```
+
+- Buttons: A, B, UP, DOWN, LEFT, RIGHT, START, SELECT.
+- At most 12 presses per turn in total.
+- `reasoning` comes first so the model thinks before it commits to actions.
+
+**Turn loop:**
+
+1. Read facts from RAM and take a screenshot.
+2. Compare with the state before the last action and write the feedback line.
+3. Check milestones and the stuck detector.
+4. Build the prompt and call the model. The emulator does not advance during the call.
+5. Validate the reply. On an invalid reply, retry once, then skip the turn and log it.
+6. Execute presses one at a time. After each, step until the game settles and check the stop events.
+7. Log the turn.
+
+**Stop events.** Queued presses must never act on something the model has not seen, yet ordinary sequences must run to the end, because each model turn costs 10 to 20 seconds. Any of these drops the remaining presses and ends the turn:
+
+- `mode_changed`: the game mode changed. A battle started or ended, a dialog or menu opened from the overworld, or control returned to the player.
+- `map_changed`: the map changed, by a door, stairs or walking across a map edge.
+- `blocked`: a direction press in the overworld left the position unchanged. Presses are held long enough (12 frames) that a press in a new direction turns and steps, so turning alone counts as blocked.
+- `dialog_changed`: something new appeared that needs a decision. A question (yes/no or a choice box), or a menu or screen appearing after text.
+
+These carry on without stopping: walking, moving a cursor within one menu, pages of an ordinary dialog, battle messages, choosing FIGHT and then a move, and backing out of menus with B. The full table is in the docstring of `harness/gen3/actions.py`.
+
+Stop events are always active. They are harness behaviour, not a help switch.
+
+**Text seen while acting.** Text that appears and goes by during a press sequence, such as "RATTATA used TAIL WHIP!", is collected and shown on the next turn under the dialog-text switch. Without it the model would never see what happened in a battle turn.
+
+**Feedback line.** The harness states what happened so the model does not infer it from pixels. Examples:
+
+- "Moved 3 of 5 steps up, then blocked at (6,4)."
+- "Pressed A: a dialog opened."
+- "Nothing changed after A, A, A."
+
+## Prompt and memory
+
+The prompt has the same parts in the same order every turn, ordered from least to most often changed so the runtime can reuse its cache. Only the harness can write the facts.
+
+| # | Part | Written by | Changes | Size target |
+| --- | --- | --- | --- | --- |
+| 1 | Rules: buttons, reply format, "your memory of this game may be wrong; trust what you observe" | Fixed text | Never | About 300 tokens |
+| 2 | Summary of older turns | Model, on request | Every 20 turns | About 200 tokens |
+| 3 | Notes: current goal, things tried, things learned | Model | When a note is added | Capped at 600 tokens |
+| 4 | Last 6 turns: actions and feedback, no images | Harness | Every turn, appended | About 400 tokens |
+| 5 | Facts from RAM | Harness | Every turn | About 200 tokens |
+| 6 | Current screenshot and the feedback for the last action | Harness | Every turn | One image |
+
+Size targets are starting guesses to tune in the first runs.
+
+**Notes.** The notes live in `notes.md` in the trial folder.
+
+- The model adds a note through the `note` field of its reply.
+- The harness stamps each note with the turn number and location.
+- When the notes pass the cap, the harness drops the oldest. A later option replaces this with a call that asks the model to rewrite them shorter.
+
+**Added only when logs show the need.** Each is a separate model call and costs time at 20 tokens/s, so each is built after the first phase 4 runs and gets its own switch:
+
+- **Summary.** Every 20 turns the model folds the turns leaving the window into the running summary.
+- **Notes review.** Every 50 turns the model sees the facts and the notes side by side and marks notes that are contradicted or stale. This guards against a wrong belief being written once and trusted forever.
+
+**Images.** Only the current screenshot is sent. Older frames stay on disk for the log.
+
+## Stuck handling
+
+The harness escalates through three levels before it asks for a human. Loops are the most common failure, so level 1 ships in version 1.
+
+| Level | Trigger | Response |
+| --- | --- | --- |
+| 1. Nudge | The current fingerprint has occurred 3 or more times in the last 10 turns | Add a line: "You have been in this exact situation 3 times recently. Try something different." |
+| 2. Rethink | No progress for 150 turns | Separate call: restate the goal and list three options not yet tried; result replaces the goal note |
+| 3. Ask for help | No progress for 500 turns | Save a checkpoint, flag the trial, notify the operator, and keep playing unless configured to pause |
+
+The turn counts are starting guesses.
+
+**State fingerprint.** Map, position, facing and game mode. In the "other" mode, where those do not change, it also includes the dialog text and a hash of the screenshot. Counting recurrences catches two-step loops, such as walking in and out of a door, that a "same as last turn" check misses.
+
+**Progress.** Any of these counts:
+
+- A map not visited before in this trial.
+- A tile not visited before on the current map.
+- A milestone or a new progress flag.
+- A change in party experience, party size, items or money.
+
+Battle-heavy stretches such as a gym or S3 therefore count as progress without a map change.
+
+**Human intervention.** The operator has two options in version 1, each a file in the trial's `operator/` folder:
+
+- `hint.txt`: a typed hint. It is added to the next prompt, labelled as coming from a human.
+- `load_checkpoint.txt`: the file name of an earlier checkpoint to load.
+
+Taking the controls in the middle of a trial is a later addition; it would reuse the manual-play tool from phase 2. Every intervention is logged with its turn number. A trial with any intervention is marked assisted and is excluded from pass rates.
+
+**Checkpoints.** The harness saves a state every 100 turns and at every milestone.
+
+## Model client
+
+The harness speaks to any local server with an OpenAI-compatible chat endpoint that accepts images, so changing models means changing one config block. The config holds the base URL, model name, temperature, seed, output token cap and thinking level.
+
+**Model ladder.** Get everything working on the top rung first, then walk down.
+
+| Rung | Model | Runtime | Purpose |
+| --- | --- | --- | --- |
+| Ceiling | Qwen3.8-Flash-Next (125B mixture-of-experts, about 6B active per token) | Strata | Proves the harness works; about 20 tokens/s on this machine |
+| Mid | A dense vision model of 8 to 9B | llama.cpp with Vulkan, Ollama or LM Studio | Fits in 12 GB VRAM at 4-bit |
+| Small | A vision model of about 4B | Same | The interesting range |
+| Floor | A vision model of 2B or less | Same | Expected to fail; shows where the floor is |
+
+Pick the specific small models when you reach that phase. The list changes month to month. Model size figures for Qwen3.8-Flash-Next are from [PC Watch's coverage of Strata](https://pc.watch.impress.co.jp/docs/news/2145142.html).
+
+**Structured output.** The client sends the reply schema wherever the runtime supports schema-constrained output. Where it does not, the client validates the reply and retries once. Whether Strata supports it is an open question below.
+
+**Speed budget (estimate, to be measured in phase 3).** At 20 tokens/s a typical 150-token reply takes about 8 seconds and a full 300-token reply takes 15. Prompt processing is the unknown: each turn re-reads about 600 changed tokens plus one image, and its speed on a model held mostly in system RAM has not been measured. Plan on 10 to 20 seconds per turn, so 1,000 turns take 3 to 5 hours. To hold that:
+
+- Cap replies at 300 tokens and ask for one or two sentences of reasoning.
+- Set thinking to off or low.
+- Keep the prompt order above so the cache covers everything before the history.
+
+## Runs, trials, milestones and logging
+
+A run is a config, a scenario and a number of trials, and it ends with a summary that can be compared with other runs. Short scenarios from fixed starts keep model comparisons to hours, not days.
+
+**Trials.** One trial is one play-through of a scenario. A single trial says little, because the outcome depends partly on luck in the model's sampling and in the game. Each run therefore plays several trials and reports how many passed.
+
+- Default is 3 trials. If the result is split (1 or 2 of 3), run 2 more.
+- The emulator is deterministic, so trials must be made to differ on purpose. Each trial gets its own model seed and idles a random number of frames (0 to 600) before the first turn, which shifts the game's random numbers.
+- Temperature is small but not zero, so the seed has an effect.
+- The seed and frame offset are logged. Any trial can be replayed exactly.
+- A trial ends as soon as the scenario passes.
+- `python -m harness replay <trial folder>` re-plays a logged trial without a model and reports the first turn where anything differs.
+
+**Scenarios for FireRed.** Budgets are guesses to tune after the first runs.
+
+| Scenario | Starts at | Passes when | Budget (turns) |
+| --- | --- | --- | --- |
+| S1 Leave home | Bedroom, after the intro | Player is outdoors in Pallet Town | 100 |
+| S2 Get a starter | Outdoors in Pallet Town | Party holds one Pokémon | 300 |
+| S3 First battle | Oak's lab, starter just chosen | Rival battle is over | 100 |
+| S4 Pokédex | Oak's lab, after the rival battle | Pokédex obtained | 1,000 |
+| S5 First badge | Viridian City, with Pokédex | Boulder Badge obtained | 5,000 |
+| Open run | Bedroom, after the intro | Runs until the budget ends | Set per run |
+
+**Save states.** Made once, with text speed set to fast and battle animations off to cut turns spent on waiting. States come from a scripted input sequence starting at power-on, so they can be rebuilt exactly; any the script does not reach are made by hand in the manual-play tool. Each is stored with the mGBA version that made it.
+
+**Milestones.** Detected from RAM, never from the model's own claims: left the house, starter obtained, rival battle done, reached Viridian City, Pokédex obtained, reached Pewter City, Boulder Badge.
+
+**Run folder.** `runs/<date>_<model>_<scenario>_<preset>/` holds:
+
+- `config.toml`: a copy of the full config, including every help switch and the mGBA version.
+- `summary.json`: the result across trials.
+- `trial_<n>/`: one folder per trial, holding:
+  - `turns.jsonl`: one record per turn.
+  - `frames/`: one PNG per turn.
+  - `notes.md`: the model's notes as they stand.
+  - `checkpoints/`: save states.
+  - `trial.json`: seed, frame offset, pass or fail, and milestones with the turn each was reached.
+
+**Turn record.** Each line of `turns.jsonl` holds the turn number, time, frame count, facts, full prompt, raw reply, parsed actions, presses actually executed, stop event, feedback line, latency, token counts, stuck level and any intervention.
+
+**Summary metrics.** Passes out of counted trials (a trial is not counted if it ended in an error, was stopped, or was assisted), median turns to pass, milestones reached per trial, invalid-reply rate, stuck events per 100 turns, assisted trials, seconds per turn and tokens per turn.
+
+## Help switches
+
+Every form of help is a boolean in the config, and every run records which were on. This is what turns "how small can the model be" into a result per level of help.
+
+Switches control only what the model is shown. The harness always reads RAM for stop events, settling, milestones and logging, whatever the switches say.
+
+| Switch | Default | What the model gets | Built in phase |
+| --- | --- | --- | --- |
+| `screenshot` | On | The game image | 3 |
+| `ram_facts` | On | Location, party, badges and game mode as text | 3 |
+| `dialog_text` | On | The text currently on screen, decoded from RAM | 3 |
+| `action_feedback` | On | What the last action did | 3 |
+| `loop_detection` | On | Nudges when stuck; rethink calls once built | 4 |
+| `notes` | On | Its own persistent notes | 4 |
+| `turn_summary` | Off until built | A running summary of older turns | 4, if needed |
+| `notes_review` | Off until built | A periodic check of notes against facts | 4, if needed |
+| `grid_overlay` | Off | Coordinate labels drawn on the screenshot | 7 |
+| `tile_grid` | Off | A text map of nearby tiles | 7 |
+| `exploration_map` | Off | Visited areas and unexplored exits | 7 |
+| `pathfinder` | Off | A "walk to (x, y)" action | 7 |
+
+**Presets.** Three named sets cover most comparisons:
+
+- `pixels_only`: the screenshot, plus the model's own last 6 action lists with no feedback. Without that history the model would have no memory at all, and its own past output is not help from the harness.
+- `baseline`: the version 1 defaults above.
+- `full`: everything on.
+
+## Build order
+
+Eight phases, each with a test that says it is done. Phases 1 to 5 are version 1; the experiment itself starts at phase 6.
+
+1. **Bridge.** First prove the libmgba Python bindings build and load the ROM; if they do not within a day, switch to the Lua socket fallback. Then a script loads a save state, presses a scripted sequence, saves screenshots and reads the game code. Done when 1,000 presses run without a dropped or doubled input, and running the same script twice gives identical final frames.
+2. **State reader for FireRed.** Facts, game mode, idle detection, dialog text and the manual-play tool. Done when the printed facts match the screen while you play by hand from Pallet Town through Route 1 and one wild battle, and the mode is right through a dialog, the start menu and a battle.
+3. **Minimal loop on the ceiling model.** Screenshot, facts, dialog text and feedback, with no memory. Done when 200 turns run unattended with no crash and under 2% invalid replies, and seconds per turn are measured.
+4. **Memory and stuck handling.** Notes, history and the level 1 nudge first. Add summary, notes review and rethink only if logs show the need. Done when the ceiling model passes S1 and S2 in at least 2 of 3 trials.
+5. **Scenarios, trials and summary.** Done when one command runs a named scenario for N trials and writes `summary.json`.
+6. **Model ladder.** Run S1 to S3 on each rung with the `baseline` and `pixels_only` presets. Done when there is a pass-rate table per rung and preset.
+7. **Extra help.** Add the tile grid, exploration map and pathfinder in that order, each only if the ladder results call for it.
+8. **Second ROM profile.** Add Emerald or LeafGreen. Done when S1-equivalent passes with no change to the core. This is the test of the adapter boundary.
+
+## Open questions and risks
+
+Five things are unverified, and three of them could change the design.
+
+Could change the design:
+
+- [ ] **Do the libmgba Python bindings build and run here?** Tested first in phase 1. If not, the Lua socket fallback applies and human control through the mGBA window comes back as an option.
+- [ ] **Does Strata accept images on this card, and how fast is prompt processing?** Its server source says standard image parts work. Run `tools/probe_model.py` once the model is up. The schema half of this question is closed: Strata accepts a JSON schema but does not constrain decoding, and a failed schema reply loses the model's text, so the harness uses validate-and-retry with Strata.
+- [ ] **Can the ceiling model pass S1 and S2 with baseline help?** If not, build the tile grid before walking down the ladder, since smaller models will not do better.
+
+Need a measurement or a decision:
+
+- [ ] **Prompt processing speed on the ceiling model.** Measure in phase 3; it decides whether the 10 to 20 seconds per turn estimate holds.
+- [ ] **Small-model runtime on AMD and Linux.** Confirm llama.cpp with Vulkan, or Ollama, runs the mid and small rungs with image input at usable speed.
+
+Closed since v0.1:
+
+- **Start point.** Runs start after the intro. Starting from power-on, with the name-entry screen, can be added later as its own scenario.
+- **Screenshot round trip.** Gone with the in-process bridge.
+- **Game mode from RAM.** Now a phase 2 deliverable.
+
+Standing risks:
+
+- **Budgets and thresholds are guesses.** Every turn count in this spec should be revisited after the first ten runs.
+- **Three trials is a coarse measure.** It separates "always", "sometimes" and "never", and no more. Add trials before drawing finer conclusions.
+- **Models have seen this game in training.** Larger models likely remember more of it, so the ladder measures recall as well as play. "No guides in the prompt" does not remove that.
+- **ROM revision.** Addresses differ between revisions. The harness checks the game code and checksum at start and refuses a ROM it has no profile for.
+- **Version 1 may be too thin for any small model.** That is a valid result, and the switches in phase 7 exist to find out how much help closes the gap.

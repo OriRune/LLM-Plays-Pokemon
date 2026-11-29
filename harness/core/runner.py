@@ -1,0 +1,1304 @@
+"""Scenario runner, run summary and replay: the pieces that turn the turn loop into a result.
+
+Nothing here knows a game. The caller hands in an adapter *factory* (zero
+arguments, one fresh adapter per call) and a model; ``harness/__main__.py`` is
+the one place that builds the real ones.
+
+What a run is
+-------------
+``run_scenario`` resolves the scenario, creates the run folder, plays
+``config.run.trials`` trials with ``harness.core.loop.run_trial``, plays
+``config.run.extra_trials_on_split`` more when the result is split, and leaves
+``summary.json`` behind. Beside ``config.toml`` it writes ``run.json``: the
+resolved scenario (name, pass milestone, budget), the adapter's identity
+(ROM hash, emulator version, profile) and the harness's git commit. Together
+with each ``trial_<n>/`` folder that is everything ``summarise`` reads, so a
+summary can be rebuilt for a crashed run, or years later, from the folder alone.
+
+Trials
+------
+Trial ``n`` (1, 2, 3 ...) uses seed ``base_seed + n`` and idles
+``idle_frames_for(seed, max_idle_frames)`` frames before its first turn. That
+function is a pure hash of the seed (not Python's ``random`` module, whose
+output may change between versions), so the offset is a function of base seed
+and trial number only, and ``replay_trial`` can rebuild it even when
+``trial.json`` is missing.
+
+Which trials count
+------------------
+A trial is *counted* in the pass rate unless it is excluded. Excluded:
+
+* ``error``: the trial ended in an error (the model server failed on five turns
+  in a row, or the harness or emulator raised);
+* ``stopped``: the operator interrupted the run;
+* ``assisted``: any human intervention (a hint or a checkpoint load);
+* ``unfinished``: no ``trial.json`` (the process died mid-trial).
+
+None of these is a failed trial. A trial can fall in more than one category;
+the per-category counts are for each category and ``excluded.total`` counts
+distinct trials.
+
+Split result (the rule chosen)
+------------------------------
+After the first ``trials`` trials, among the *counted* ones: the result is
+split when at least one passed and at least one did not
+(``0 < passed < counted``). For the default 3 trials that is 1 or 2 passes out
+of 3, as the spec says; with 2 counted trials it is 1 of 2; with 1 counted
+trial, or none, it is never split; a run of all passes or all fails is never
+split. Excluded trials do not count towards "counted", so 3 trials with one
+errored and one pass, one fail is split. Extra trials are not repeated: the
+check happens once, after the initial batch, and the extras are not replacements
+for excluded trials. A scenario with no pass milestone (the open run) has no
+pass or fail and is never split.
+
+Replay
+------
+``replay_trial`` re-executes one recorded trial without any model, from its
+scenario start and idle offset, feeding the adapter the logged actions, and
+compares every turn with the log. See ``ReplayResult``.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import statistics
+import subprocess
+from collections import Counter
+from dataclasses import asdict, dataclass, field, replace
+from datetime import datetime
+from pathlib import Path
+from typing import Any, Callable, Iterable, Mapping, Sequence
+
+from PIL import Image
+
+from harness.core.config import Config, ConfigError, apply_overrides, load_config
+from harness.core.interfaces import Adapter, Scenario
+from harness.core.loop import Model, describe_presses, run_trial
+from harness.core.model_client import ModelError
+from harness.core.runlog import RunLog, TrialData, TrialLog, TurnRecord, read_trial, scrub_home
+
+__all__ = [
+    "AdapterUnavailable",
+    "Divergence",
+    "ModelUnavailable",
+    "ReplayResult",
+    "RunOutcome",
+    "RunnerError",
+    "ScenarioError",
+    "SummaryError",
+    "TrialOutcome",
+    "format_compare",
+    "format_report",
+    "format_turn_line",
+    "idle_frames_for",
+    "is_split",
+    "preflight_model",
+    "read_run_config",
+    "replay_inputs",
+    "replay_trial",
+    "resolve_scenario",
+    "run_scenario",
+    "summarise",
+    "write_summary",
+]
+
+SUMMARY_VERSION = 1
+SUMMARY_FILE = "summary.json"
+RUN_FILE = "run.json"
+_PROJECT_ROOT = Path(__file__).resolve().parents[2]
+
+
+# --------------------------------------------------------------------------
+# Errors. Each carries the exit code the command line uses.
+# --------------------------------------------------------------------------
+
+
+class RunnerError(Exception):
+    exit_code = 1
+
+
+class ScenarioError(RunnerError):
+    """The configured scenario is not one the adapter offers."""
+
+    exit_code = 3
+
+
+class AdapterUnavailable(RunnerError):
+    """The adapter could not be created (a ROM it refuses, a missing file ...)."""
+
+    exit_code = 4
+
+
+class ModelUnavailable(RunnerError):
+    """The model server could not be reached before the first turn."""
+
+    exit_code = 5
+
+
+class SummaryError(RunnerError):
+    """A run folder cannot be summarised (no readable ``config.toml``)."""
+
+    exit_code = 2
+
+
+# --------------------------------------------------------------------------
+# Small helpers
+# --------------------------------------------------------------------------
+
+
+def _atomic_write_text(path: Path, text: str) -> None:
+    tmp = path.with_name("." + path.name + ".tmp")
+    with open(tmp, "wb") as fh:
+        fh.write(text.encode("utf-8"))
+        fh.flush()
+        os.fsync(fh.fileno())
+    os.replace(tmp, path)
+
+
+def _json_text(obj: Any) -> str:
+    return json.dumps(obj, ensure_ascii=False, allow_nan=False, indent=2) + "\n"
+
+
+def _round(x: float | None, digits: int = 3) -> float | None:
+    return None if x is None else round(x, digits)
+
+
+def _ratio(num: int | float, den: int | float) -> float | None:
+    return round(num / den, 4) if den else None
+
+
+def _stats(values: Sequence[float]) -> dict[str, Any] | None:
+    if not values:
+        return None
+    return {
+        "n": len(values),
+        "mean": _round(statistics.fmean(values)),
+        "median": _round(statistics.median(values)),
+        "min": _round(min(values)),
+        "max": _round(max(values)),
+    }
+
+
+def idle_frames_for(seed: int, max_idle_frames: int) -> int:
+    """The number of frames trial ``seed`` idles before its first turn, in
+    ``[0, max_idle_frames]``. A pure function of the seed: one draw from a
+    generator seeded with it (a BLAKE2 hash, stable across Python versions)."""
+    digest = hashlib.blake2b(f"idle-frames:{seed}".encode(), digest_size=8).digest()
+    return int.from_bytes(digest, "big") % (max_idle_frames + 1)
+
+
+def is_split(counted_passes: Sequence[bool]) -> bool:
+    """The split-result rule: among the counted trials of the initial batch, some
+    passed and some did not. See the module docstring."""
+    passed = sum(1 for p in counted_passes if p)
+    return 0 < passed < len(counted_passes)
+
+
+def harness_git_info() -> dict[str, Any]:
+    """The harness's own git commit, or ``None`` values when there is no commit
+    (not a repository, or a repository with no commits yet)."""
+
+    def git(*args: str) -> str | None:
+        try:
+            done = subprocess.run(
+                ["git", *args], cwd=_PROJECT_ROOT, capture_output=True, text=True, timeout=10, check=False
+            )
+        except (OSError, subprocess.SubprocessError):
+            return None
+        return done.stdout.strip() if done.returncode == 0 else None
+
+    commit = git("rev-parse", "HEAD")
+    if not commit:
+        return {"harness_git_commit": None, "harness_git_dirty": None}
+    return {"harness_git_commit": commit, "harness_git_dirty": bool(git("status", "--porcelain"))}
+
+
+def resolve_scenario(adapter: Adapter, name: str) -> Scenario:
+    """The scenario ``name`` from ``adapter.scenarios()``.
+
+    If the adapter has a ``find_scenario`` method (the game's own short forms,
+    such as ``S1``) it is tried first. Otherwise, in order: exact name, name
+    ignoring case, the part before the first underscore (``s1`` for
+    ``s1_leave_home``), a unique prefix. ``ScenarioError`` lists the valid names.
+    """
+    table = adapter.scenarios()
+    lookup = getattr(adapter, "find_scenario", None)
+    if callable(lookup):
+        try:
+            found = lookup(name)
+            if isinstance(found, Scenario):
+                return found
+        except KeyError:
+            pass
+    key = name.strip().casefold()
+    if name in table:
+        return table[name]
+    for matcher in (
+        lambda n: n.casefold() == key,
+        lambda n: n.casefold().split("_")[0] == key,
+        lambda n: n.casefold().startswith(key),
+    ):
+        hits = [s for n, s in table.items() if key and matcher(n)]
+        if len(hits) == 1:
+            return hits[0]
+        if len(hits) > 1:
+            names = ", ".join(s.name for s in hits)
+            raise ScenarioError(f"scenario {name!r} is ambiguous: it matches {names}")
+    raise ScenarioError(f"unknown scenario {name!r}; valid names: {', '.join(table) or '(none)'}")
+
+
+def preflight_model(model: Any) -> list[str] | None:
+    """Check the model server answers before the first trial starts. Uses
+    ``model.list_models()`` when the model has one (``ModelClient`` does) and
+    returns the names it lists; a model without it is assumed reachable.
+    Raises ``ModelUnavailable``."""
+    lister = getattr(model, "list_models", None)
+    if not callable(lister):
+        return None
+    try:
+        return list(lister())
+    except ModelError as exc:
+        raise ModelUnavailable(f"the model server cannot be reached ({exc.kind}): {exc.message}") from exc
+
+
+# --------------------------------------------------------------------------
+# Running
+# --------------------------------------------------------------------------
+
+
+@dataclass
+class TrialOutcome:
+    """What the runner knows about a finished trial while the run is going."""
+
+    n: int
+    seed: int
+    idle_frames: int
+    end_reason: str
+    passed: bool
+    assisted: bool
+    turns: int
+    error: str | None = None
+    milestones: dict[str, int] = field(default_factory=dict)
+
+    @property
+    def counted(self) -> bool:
+        return self.end_reason not in ("error", "stopped") and not self.assisted
+
+
+@dataclass
+class RunOutcome:
+    run_dir: Path
+    scenario: Scenario
+    trials: list[TrialOutcome]
+    interrupted: bool
+    summary: dict[str, Any]
+
+
+def _close(adapter: Any) -> None:
+    closer = getattr(adapter, "close", None)
+    if callable(closer):
+        try:
+            closer()
+        except Exception:  # a failed close must not hide the trial's result
+            pass
+
+
+def run_scenario(
+    config: Config,
+    adapter_factory: Callable[[], Adapter],
+    model: Model,
+    *,
+    budget_turns: int | None = None,
+    report: Callable[[str], None] | None = None,
+    on_turn: Callable[[TrialLog, TurnRecord], None] | None = None,
+    should_stop: Callable[[], bool] | None = None,
+    check_model: bool = True,
+) -> RunOutcome:
+    """Run the scenario named in ``config.run.scenario`` for its trials.
+
+    ``adapter_factory()`` gives a fresh adapter each call; the first one is also
+    used to read the scenario table and the adapter's identity, and then plays
+    trial 1 (nothing has run on it). ``budget_turns`` replaces the scenario's
+    turn budget (recorded in ``run.json``). ``report`` receives one line per
+    event (run folder, each finished trial); ``on_turn`` is called after each
+    logged turn. ``should_stop`` is polled between turns and trials: a true
+    value ends the trial as ``stopped`` and the run there.
+
+    Raises ``ScenarioError``, ``AdapterUnavailable`` or ``ModelUnavailable``
+    before anything is written to ``runs_dir``. Once trials are running, nothing
+    is raised for game or model trouble: it is recorded in the trial, and the
+    summary is written whatever happens, including on Ctrl-C (which ends the
+    current trial as ``stopped``).
+    """
+    say = report or (lambda line: None)
+    try:
+        probe = adapter_factory()
+        scenario = resolve_scenario(probe, config.run.scenario)
+        identity = dict(probe.describe())
+    except RunnerError:
+        raise
+    except Exception as exc:
+        raise AdapterUnavailable(f"{type(exc).__name__}: {exc}") from exc
+
+    overridden_budget = budget_turns is not None
+    if budget_turns is not None:
+        if isinstance(budget_turns, bool) or not isinstance(budget_turns, int) or budget_turns < 1:
+            raise ConfigError(f"budget: must be an integer of at least 1, got {budget_turns!r}")
+        scenario = replace(scenario, budget_turns=budget_turns)
+    config = apply_overrides(config, {"run.scenario": scenario.name})  # canonical name in config.toml and the folder
+
+    if check_model:
+        listed = preflight_model(model)
+        if listed is not None and config.model.name not in listed:
+            say(f"warning: the server lists {', '.join(listed) or 'no models'}, not {config.model.name!r}; "
+                "continuing (some servers answer to any name)")
+
+    git = harness_git_info()
+    provenance = {**{k: v for k, v in identity.items()}, **git}
+    run = RunLog(config, {k: "" if v is None else v for k, v in {**provenance, "budget_turns": scenario.budget_turns}.items()})
+    run_info = {
+        "v": SUMMARY_VERSION,
+        "scenario": {
+            "name": scenario.name,
+            "description": scenario.description,
+            "pass_milestone": scenario.pass_milestone,
+            "budget_turns": scenario.budget_turns,
+            "budget_overridden": overridden_budget,
+            "start_state": Path(scenario.state_path).name,
+        },
+        "provenance": _plain(provenance),
+    }
+    _atomic_write_text(run.path / RUN_FILE, _json_text(run_info))
+    say(f"Run folder: {scrub_home(str(run.path))}")
+
+    stop = should_stop or (lambda: False)
+    outcomes: list[TrialOutcome] = []
+    interrupted = False
+    planned = config.run.trials
+    split_checked = False
+    n = 1
+    try:
+        while n <= planned:
+            if stop():
+                interrupted = True
+                break
+            adapter = probe if n == 1 else None
+            outcome = _run_one_trial(config, run, n, scenario, adapter, adapter_factory, model, on_turn, stop)
+            outcomes.append(outcome)
+            say(_trial_line(outcome, planned, scenario))
+            write_summary(run.path)
+            if outcome.end_reason == "stopped":
+                interrupted = True
+                break
+            if n == config.run.trials and not split_checked:
+                split_checked = True
+                if scenario.pass_milestone is not None and config.run.extra_trials_on_split > 0:
+                    counted = [o for o in outcomes if o.counted]
+                    if is_split([o.passed for o in counted]):
+                        planned += config.run.extra_trials_on_split
+                        say(
+                            f"Split result ({sum(o.passed for o in counted)} of {len(counted)} counted trials passed): "
+                            f"running {config.run.extra_trials_on_split} extra trials"
+                        )
+            n += 1
+    except KeyboardInterrupt:
+        interrupted = True
+    finally:
+        summary = write_summary(run.path)
+    return RunOutcome(run.path, scenario, outcomes, interrupted, summary)
+
+
+def _plain(obj: Any) -> Any:
+    """JSON-safe copy of provenance: only str, int, float, bool, None, lists and dicts."""
+    if isinstance(obj, Mapping):
+        return {str(k): _plain(v) for k, v in obj.items()}
+    if isinstance(obj, (list, tuple)):
+        return [_plain(v) for v in obj]
+    if obj is None or isinstance(obj, (str, int, float, bool)):
+        return obj
+    return str(obj)
+
+
+def _run_one_trial(
+    config: Config,
+    run: RunLog,
+    n: int,
+    scenario: Scenario,
+    first_adapter: Adapter | None,
+    adapter_factory: Callable[[], Adapter],
+    model: Model,
+    on_turn: Callable[[TrialLog, TurnRecord], None] | None,
+    should_stop: Callable[[], bool],
+) -> TrialOutcome:
+    seed = config.run.base_seed + n
+    idle = idle_frames_for(seed, config.run.max_idle_frames)
+    trial = run.trial(n, seed, idle)
+    if on_turn is not None:
+        original = trial.log_turn
+
+        def log_turn(record: TurnRecord, frame: Any = None) -> None:
+            original(record, frame)
+            on_turn(trial, record)
+
+        trial.log_turn = log_turn  # type: ignore[method-assign]
+    adapter: Adapter | None = first_adapter
+    result = None
+    error: str | None = None
+    try:
+        if adapter is None:
+            adapter = adapter_factory()
+        result = run_trial(config, adapter, model, trial, scenario, seed=seed, idle_frames=idle, should_stop=should_stop)
+    except KeyboardInterrupt:
+        error = None
+        if not trial.trial_json_path.exists():
+            trial.finalize("stopped", turns_played=None)
+        return _outcome_from_disk(trial, "stopped")
+    except Exception as exc:  # run_trial has already logged a loop failure; this covers the rest
+        error = f"{type(exc).__name__}: {exc}"
+        if not trial.trial_json_path.exists():
+            trial.finalize("error", error=error)
+    finally:
+        _close(adapter)
+    if result is not None:
+        return TrialOutcome(
+            n=n,
+            seed=seed,
+            idle_frames=idle,
+            end_reason=result.end_reason,
+            passed=result.passed,
+            assisted=trial.intervention_count > 0,
+            turns=result.turns,
+            error=result.error,
+            milestones=dict(result.milestones),
+        )
+    return _outcome_from_disk(trial, "error", error)
+
+
+def _outcome_from_disk(trial: TrialLog, end_reason: str, error: str | None = None) -> TrialOutcome:
+    data = json.loads(trial.trial_json_path.read_text(encoding="utf-8"))
+    return TrialOutcome(
+        n=trial.n,
+        seed=trial.seed,
+        idle_frames=trial.idle_frames,
+        end_reason=data.get("end_reason", end_reason),
+        passed=bool(data.get("passed")),
+        assisted=bool(data.get("assisted")),
+        turns=int(data.get("turns_played", 0)),
+        error=data.get("error") or error,
+        milestones=dict(data.get("milestones", {})),
+    )
+
+
+def _trial_line(o: TrialOutcome, planned: int, scenario: Scenario) -> str:
+    if o.end_reason == "passed":
+        what = f"passed after {o.turns} turns"
+    elif o.end_reason == "budget":
+        what = (
+            f"ran its {o.turns}-turn budget (open run)"
+            if scenario.pass_milestone is None
+            else f"did not pass in {o.turns} turns"
+        )
+    elif o.end_reason == "error":
+        what = f"ERROR after {o.turns} turns: {o.error}"
+    else:
+        what = f"stopped after {o.turns} turns"
+    extras = []
+    if o.assisted:
+        extras.append("assisted, not counted")
+    if o.end_reason in ("error", "stopped"):
+        extras.append("not counted")
+    if o.milestones:
+        extras.append("milestones " + ", ".join(f"{k}@{v}" for k, v in o.milestones.items()))
+    tail = f" [{'; '.join(extras)}]" if extras else ""
+    return f"trial {o.n}/{planned}: {what} (seed {o.seed}, idle {o.idle_frames} frames){tail}"
+
+
+def format_turn_line(trial_n: int, record: TurnRecord) -> str:
+    """One compact line for ``--verbose``: trial, turn, mode, actions, stop event, feedback."""
+    if record.skipped:
+        acts = f"(skipped: {record.invalid_reason})"
+    else:
+        acts = describe_presses(record.actions) or "(no presses)"
+    stop = f" !{record.stop_event}" if record.stop_event else ""
+    feedback = " ".join(record.feedback.split())
+    if len(feedback) > 90:
+        feedback = feedback[:89] + "…"
+    ms = f" *{','.join(record.milestones_new)}" if record.milestones_new else ""
+    return f"  [t{trial_n} #{record.turn}] {record.mode:<9} {acts}{stop}{ms} | {feedback}"
+
+
+# --------------------------------------------------------------------------
+# Summary
+# --------------------------------------------------------------------------
+
+
+def read_run_config(run_dir: Path | str) -> Config:
+    run_dir = Path(run_dir)
+    try:
+        return load_config(run_dir / "config.toml")
+    except ConfigError as exc:
+        raise SummaryError(f"{run_dir}: cannot read the run's config.toml: {exc}") from exc
+
+
+def _read_run_info(run_dir: Path, warnings: list[str]) -> dict[str, Any]:
+    path = run_dir / RUN_FILE
+    if not path.exists():
+        return {}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(data, dict):
+            raise ValueError("not an object")
+        return data
+    except (OSError, ValueError) as exc:
+        warnings.append(f"{RUN_FILE} unreadable ({exc}); scenario details and provenance are missing")
+        return {}
+
+
+def _trial_dirs(run_dir: Path) -> list[tuple[int, Path]]:
+    found = []
+    for child in run_dir.iterdir() if run_dir.is_dir() else []:
+        name = child.name
+        if child.is_dir() and name.startswith("trial_") and name[6:].isdigit():
+            found.append((int(name[6:]), child))
+    return sorted(found)
+
+
+def _starts(text: str, prefix: str) -> bool:
+    return (text or "").startswith(prefix)
+
+
+def _reply_counts(r: TurnRecord) -> tuple[int, int, bool]:
+    """``(replies received, failed calls, final call returned a reply)`` for one turn."""
+    calls = r.extra.get("model_calls")
+    if isinstance(calls, list):
+        failed = sum(1 for c in calls if isinstance(c, dict) and "error" in c)
+        received = len(calls) - failed
+    else:
+        model_error = _starts(r.invalid_reason or "", "model_error")
+        received = len(r.attempts) + (0 if model_error else 1)
+        failed = 1 if model_error else 0
+    return received, failed, received > len(r.attempts)
+
+
+def _parse_time(text: str) -> datetime | None:
+    try:
+        return datetime.fromisoformat(text)
+    except (TypeError, ValueError):
+        return None
+
+
+class _Metrics:
+    """Turn-level counters, summed over any number of trials. ``result()`` is the
+    dict stored under ``metrics`` for a trial and under ``aggregate`` for a run."""
+
+    def __init__(self) -> None:
+        self.turns = 0
+        self.received = 0
+        self.invalid = 0
+        self.invalid_by_reason: Counter[str] = Counter()
+        self.truncated = 0
+        self.model_errors = 0
+        self.skipped = 0
+        self.model_error_turns = 0
+        self.nudges = self.rethinks = self.helps = 0
+        self.stop_events: Counter[str] = Counter()
+        self.latency: list[float] = []
+        self.wall: list[float] = []
+        self.prompt_tokens: list[int] = []
+        self.completion_tokens: list[int] = []
+        self.cap_turns = 0
+        self.unknown_turns = 0
+
+    def add(self, records: Sequence[TurnRecord]) -> None:
+        previous: datetime | None = None
+        for r in sorted(records, key=lambda rec: rec.turn):
+            self.turns += 1
+            received, failed, final = _reply_counts(r)
+            self.received += received
+            self.model_errors += failed
+            for a in r.attempts:
+                self.invalid += 1
+                self.invalid_by_reason[a.invalid_reason] += 1
+                self.truncated += bool(a.truncated)
+            if final:
+                self.truncated += bool(r.truncated)
+                if r.invalid_reason and not _starts(r.invalid_reason, "model_error"):
+                    self.invalid += 1
+                    self.invalid_by_reason[r.invalid_reason] += 1
+            if r.skipped:
+                self.skipped += 1
+                self.model_error_turns += _starts(r.invalid_reason or "", "model_error")
+            stuck = r.extra.get("stuck")
+            events = stuck.get("events", []) if isinstance(stuck, dict) else []
+            for e in events if isinstance(events, list) else []:
+                self.nudges += e == "nudge"
+                self.rethinks += e == "rethink"
+                self.helps += e == "help"
+            if r.stop_event:
+                self.stop_events[r.stop_event] += 1
+            if received and r.latency_s is not None:
+                self.latency.append(float(r.latency_s))
+            if r.prompt_tokens is not None:
+                self.prompt_tokens.append(r.prompt_tokens)
+            if r.completion_tokens is not None:
+                self.completion_tokens.append(r.completion_tokens)
+            self.cap_turns += bool(
+                r.extra.get("settle_capped") or r.extra.get("cap_hit") or "cap" in (r.stop_event or "")
+            )
+            self.unknown_turns += r.facts.get("mode_detail") == "unknown"
+            now = _parse_time(r.time)
+            if previous is not None and now is not None:
+                gap = (now - previous).total_seconds()
+                if gap >= 0:
+                    self.wall.append(gap)
+            previous = now if now is not None else previous
+
+    def merge(self, other: "_Metrics") -> None:
+        self.turns += other.turns
+        for attr in ("received", "invalid", "truncated", "model_errors", "skipped", "model_error_turns",
+                     "nudges", "rethinks", "helps", "cap_turns", "unknown_turns"):
+            setattr(self, attr, getattr(self, attr) + getattr(other, attr))
+        self.invalid_by_reason.update(other.invalid_by_reason)
+        self.stop_events.update(other.stop_events)
+        for attr in ("latency", "wall", "prompt_tokens", "completion_tokens"):
+            getattr(self, attr).extend(getattr(other, attr))
+
+    def result(self) -> dict[str, Any]:
+        events = self.nudges + self.rethinks + self.helps
+        lat, wall = _stats(self.latency), _stats(self.wall)
+        return {
+            "turns": self.turns,
+            "replies": {
+                "received": self.received,
+                "invalid": self.invalid,
+                "invalid_rate": _ratio(self.invalid, self.received),
+                "invalid_by_reason": dict(sorted(self.invalid_by_reason.items())),
+                "truncated": self.truncated,
+                "model_errors": self.model_errors,
+            },
+            "skipped": {
+                "turns": self.skipped,
+                "rate": _ratio(self.skipped, self.turns),
+                "model_error_turns": self.model_error_turns,
+            },
+            "stuck": {
+                "events": events,
+                "per_100_turns": _round(100 * events / self.turns) if self.turns else None,
+                "nudges": self.nudges,
+                "rethinks": self.rethinks,
+                "help_requests": self.helps,
+            },
+            "latency_s": {
+                "turns_measured": len(self.latency),
+                "mean": lat and lat["mean"],
+                "median": lat and lat["median"],
+            },
+            "wall_clock_s": {
+                "intervals": len(self.wall),
+                "mean": wall and wall["mean"],
+                "median": wall and wall["median"],
+            },
+            "tokens_per_turn": {
+                "server_reported": bool(self.prompt_tokens or self.completion_tokens),
+                "prompt_mean": _round(statistics.fmean(self.prompt_tokens), 1) if self.prompt_tokens else None,
+                "prompt_turns_reporting": len(self.prompt_tokens),
+                "completion_mean": _round(statistics.fmean(self.completion_tokens), 1) if self.completion_tokens else None,
+                "completion_turns_reporting": len(self.completion_tokens),
+            },
+            "stop_events": dict(sorted(self.stop_events.items())),
+            "indicators": {"settle_cap_turns": self.cap_turns, "unknown_screen_turns": self.unknown_turns},
+        }
+
+
+def _trial_row(
+    n: int, data: TrialData, config: Config, pass_milestone: str | None, open_run: bool, warnings: list[str]
+) -> tuple[dict[str, Any], _Metrics]:
+    trial = data.trial
+    records = data.records
+    seed = config.run.base_seed + n
+    derived_idle = idle_frames_for(seed, config.run.max_idle_frames)
+    reasons: list[str] = []
+    if trial is None:
+        end_reason = "unfinished"
+        reasons.append("unfinished")
+        passed: bool | None = None
+        milestones: dict[str, int] = {}
+        for rec in records:
+            for name in rec.milestones_new:
+                milestones.setdefault(name, rec.turn)
+        turns_played = records[-1].turn if records else 0
+        assisted = bool(data.interventions) or any(r.intervention for r in records)
+        intervention_count = len(data.interventions)
+        started = ended = None
+        error = data.trial_error
+        row_seed, idle = seed, derived_idle
+    else:
+        end_reason = trial.get("end_reason", "error")
+        passed = bool(trial.get("passed")) if not open_run else None
+        milestones = dict(trial.get("milestones", {}))
+        turns_played = int(trial.get("turns_played", len(records)))
+        assisted = bool(trial.get("assisted"))
+        intervention_count = int(trial.get("intervention_count", 0))
+        started, ended = trial.get("started_at"), trial.get("ended_at")
+        error = trial.get("error")
+        row_seed, idle = trial.get("seed", seed), trial.get("idle_frames", derived_idle)
+        if row_seed != seed:
+            warnings.append(f"trial {n}: seed {row_seed} is not base_seed + {n} = {seed}")
+        elif idle != derived_idle:
+            warnings.append(f"trial {n}: idle offset {idle} differs from the one derived from its seed ({derived_idle})")
+    if end_reason == "error":
+        reasons.append("error")
+    if end_reason == "stopped":
+        reasons.append("stopped")
+    if assisted:
+        reasons.append("assisted")
+    if end_reason == "unfinished":
+        outcome = "unfinished"
+    elif end_reason in ("error", "stopped"):
+        outcome = end_reason
+    elif open_run:
+        outcome = "completed"
+    else:
+        outcome = "passed" if passed else "failed"
+    counted = not reasons
+    turns_to_pass = None
+    if passed:
+        turns_to_pass = milestones.get(pass_milestone) if pass_milestone else None
+        if turns_to_pass is None:
+            turns_to_pass = turns_played
+    wall = None
+    t0, t1 = _parse_time(started or ""), _parse_time(ended or "")
+    if t0 and t1:
+        wall = _round((t1 - t0).total_seconds(), 1)
+    if data.torn_tail is not None or data.bad_lines:
+        warnings.append(
+            f"trial {n}: turns.jsonl is damaged ({len(data.bad_lines)} unreadable lines"
+            f"{', a torn last line' if data.torn_tail is not None else ''}); the damaged turns are not counted"
+        )
+    metrics = _Metrics()
+    metrics.add(records)
+    row = {
+        "trial": n,
+        "seed": row_seed,
+        "idle_frames": idle,
+        "outcome": outcome,
+        "end_reason": end_reason,
+        "passed": passed,
+        "counted": counted,
+        "excluded_because": reasons,
+        "assisted": assisted,
+        "intervention_count": intervention_count,
+        "error": error,
+        "turns": turns_played,
+        "turns_logged": len(records),
+        "turns_to_pass": turns_to_pass,
+        "milestones": milestones,
+        "started_at": started,
+        "ended_at": ended,
+        "wall_clock_s": wall,
+        "log_problems": {"bad_lines": len(data.bad_lines), "torn_tail": data.torn_tail is not None},
+        "metrics": metrics.result(),
+    }
+    return row, metrics
+
+
+def summarise(run_dir: Path | str) -> dict[str, Any]:
+    """Build the run summary from the run folder alone and return it.
+
+    Reads ``config.toml``, ``run.json`` (optional) and each ``trial_<n>/``
+    (``trial.json`` and ``turns.jsonl``, via ``read_trial``). Nothing else is
+    consulted, no clock is read, and the result has no timestamp of its own, so
+    summarising the same folder twice gives the same bytes. A trial with no
+    ``trial.json`` is reported as ``unfinished`` and excluded. Raises
+    ``SummaryError`` when the folder has no readable ``config.toml``.
+
+    Structure:
+
+    ``schema_version``; ``run`` (``name``, ``complete``, ``incomplete_reasons``,
+    ``warnings``); ``identity`` (``model``, ``help``, ``scenario``, ``trials``,
+    ``prompt``, ``stuck``, ``provenance``); ``aggregate``; ``trials`` (one row
+    per trial).
+
+    Definitions used throughout:
+
+    * *counted* trial: finished, not ``error``, not ``stopped``, not assisted,
+      not unfinished. Pass rate, turns to pass, milestones and every rate in
+      ``aggregate`` use counted trials only; ``aggregate.excluded_turns`` says
+      how many logged turns that left out.
+    * ``replies.received``: model calls that returned a reply (retries
+      included). ``replies.invalid``: those replies that failed validation
+      (a reply cut off at the token cap counts as invalid). ``invalid_rate`` is
+      invalid / received. Calls that failed outright (connection refused,
+      timeout, HTTP error) are ``replies.model_errors`` and are not in either.
+    * ``skipped.rate``: turns where nothing was pressed because no usable reply
+      came (two invalid replies, or a failed call) over turns played.
+    * ``stuck.per_100_turns``: stuck events (nudges + rethinks + help requests,
+      counted from each turn's ``extra.stuck.events``) per 100 turns.
+    * ``latency_s``: the turn's total model time over its calls, for turns where
+      the server answered; mean and median per turn.
+    * ``wall_clock_s``: the gap between consecutive turns' start times within a
+      trial (the last turn of a trial has no gap), so it includes game time,
+      model time and any pause for an operator.
+    * ``tokens_per_turn``: mean over turns where the server reported usage;
+      ``server_reported`` is false (and the means null) when it never did.
+    * ``indicators``: turns whose settle hit its cap (``extra.settle_capped``,
+      ``extra.cap_hit`` or a stop event containing ``cap``) and turns that began
+      on a screen the adapter calls ``unknown`` (``facts.mode_detail``); zero
+      when the adapter does not log them.
+    """
+    run_dir = Path(run_dir)
+    config = read_run_config(run_dir)
+    warnings: list[str] = []
+    info = _read_run_info(run_dir, warnings)
+    sc = info.get("scenario") if isinstance(info.get("scenario"), dict) else {}
+    pass_milestone = sc.get("pass_milestone")
+    open_run = bool(sc) and pass_milestone is None
+
+    rows: list[dict[str, Any]] = []
+    all_metrics: list[_Metrics] = []
+    for n, path in _trial_dirs(run_dir):
+        row, metrics = _trial_row(n, read_trial(path), config, pass_milestone, open_run, warnings)
+        rows.append(row)
+        all_metrics.append(metrics)
+
+    by_n = {r["trial"]: r for r in rows}
+    initial = [r for n, r in by_n.items() if n <= config.run.trials]
+    split = (not open_run) and is_split([bool(r["passed"]) for r in initial if r["counted"]])
+    extra_planned = config.run.extra_trials_on_split if split else 0
+
+    reasons: list[str] = []
+    missing = [n for n in range(1, config.run.trials + extra_planned + 1) if n not in by_n]
+    if missing:
+        label = "trials" if len(missing) > 1 else "trial"
+        what = "extra trials after the split result" if missing[0] > config.run.trials else ""
+        reasons.append(f"{label} {', '.join(map(str, missing))} not run" + (f" ({what})" if what else ""))
+    for r in rows:
+        if r["end_reason"] == "unfinished":
+            reasons.append(f"trial {r['trial']} did not finish (no trial.json)")
+        elif r["end_reason"] == "stopped":
+            reasons.append(f"trial {r['trial']} was stopped before it ended")
+
+    counted_rows = [r for r in rows if r["counted"]]
+    agg_metrics = _Metrics()
+    for r, m in zip(rows, all_metrics):
+        if r["counted"]:
+            agg_metrics.merge(m)
+    excluded_turns = sum(r["turns_logged"] for r in rows if not r["counted"])
+
+    excluded = {
+        "assisted": sum("assisted" in r["excluded_because"] for r in rows),
+        "error": sum("error" in r["excluded_because"] for r in rows),
+        "stopped": sum("stopped" in r["excluded_because"] for r in rows),
+        "unfinished": sum("unfinished" in r["excluded_because"] for r in rows),
+        "total": sum(not r["counted"] for r in rows),
+    }
+    passed = sum(bool(r["passed"]) for r in counted_rows)
+    ttp = [r["turns_to_pass"] for r in counted_rows if r["passed"] and r["turns_to_pass"] is not None]
+    reached: dict[str, list[int]] = {}
+    for r in counted_rows:
+        for name, turn in r["milestones"].items():
+            reached.setdefault(name, []).append(turn)
+
+    aggregate = {
+        "metrics_scope": "counted trials only",
+        "trials": {
+            "planned": config.run.trials,
+            "extra_planned": extra_planned,
+            "started": len(rows),
+            "finished": sum(r["end_reason"] != "unfinished" for r in rows),
+            "counted": len(counted_rows),
+            "excluded": excluded,
+            "split": split,
+        },
+        "passes": {
+            "applicable": not open_run,
+            "passed": None if open_run else passed,
+            "counted": len(counted_rows),
+            "rate": None if open_run else _ratio(passed, len(counted_rows)),
+        },
+        "turns_to_pass": _stats(ttp) and {k: v for k, v in _stats(ttp).items() if k != "mean"},
+        "milestones": [
+            {
+                "name": name,
+                "trials_reached": len(turns),
+                "of_counted": len(counted_rows),
+                "median_turn": _round(statistics.median(turns)),
+                "min_turn": min(turns),
+                "max_turn": max(turns),
+            }
+            for name, turns in reached.items()
+        ],
+        "excluded_turns": excluded_turns,
+        **agg_metrics.result(),
+    }
+
+    model = asdict(config.model)
+    identity = {
+        "model": model,
+        "help": {
+            "preset": config.help.preset,
+            "switches": config.help.switches(),
+            "overridden": list(config.help.overridden),
+        },
+        "scenario": {
+            "name": sc.get("name", config.run.scenario),
+            "description": sc.get("description"),
+            "pass_milestone": pass_milestone,
+            "open_run": open_run,
+            "budget_turns": sc.get("budget_turns"),
+            "budget_overridden": sc.get("budget_overridden"),
+            "start_state": sc.get("start_state"),
+        },
+        "trials": {
+            "trials": config.run.trials,
+            "extra_trials_on_split": config.run.extra_trials_on_split,
+            "max_idle_frames": config.run.max_idle_frames,
+            "base_seed": config.run.base_seed,
+            "seeds": [r["seed"] for r in rows],
+            "checkpoint_interval": config.run.checkpoint_interval,
+        },
+        "prompt": asdict(config.prompt),
+        "stuck": asdict(config.stuck),
+        "provenance": info.get("provenance", {}),
+    }
+    return {
+        "schema_version": SUMMARY_VERSION,
+        "run": {
+            "name": run_dir.name,
+            "complete": not reasons,
+            "incomplete_reasons": reasons,
+            "warnings": warnings,
+        },
+        "identity": identity,
+        "aggregate": aggregate,
+        "trials": rows,
+    }
+
+
+def write_summary(run_dir: Path | str) -> dict[str, Any]:
+    """``summarise`` the folder and write ``summary.json`` into it atomically."""
+    summary = summarise(run_dir)
+    _atomic_write_text(Path(run_dir) / SUMMARY_FILE, _json_text(summary))
+    return summary
+
+
+# --------------------------------------------------------------------------
+# Text report and compare table
+# --------------------------------------------------------------------------
+
+
+def _n(x: Any, digits: int = 1, unit: str = "") -> str:
+    if x is None:
+        return "n/a"
+    if isinstance(x, float):
+        return f"{x:.{digits}f}{unit}"
+    return f"{x}{unit}"
+
+
+def _pct(x: float | None) -> str:
+    return "n/a" if x is None else f"{100 * x:.1f}%"
+
+
+def format_report(s: Mapping[str, Any]) -> str:
+    """A one-screen plain-text report of a summary dict (from ``summarise``)."""
+    run, ident, agg = s["run"], s["identity"], s["aggregate"]
+    m, h, sc, tr = ident["model"], ident["help"], ident["scenario"], ident["trials"]
+    prov = ident.get("provenance") or {}
+    t = agg["trials"]
+    state = "complete" if run["complete"] else "INCOMPLETE: " + "; ".join(run["incomplete_reasons"])
+    on = [k for k, v in h["switches"].items() if v]
+    lines = [
+        f"Run        {run['name']}  [{state}]",
+        f"Model      {m['name']}  temp {m['temperature']}, thinking {m['thinking']}, max_tokens {m['max_tokens']}",
+        f"Help       {h['preset']}" + (f", changed from preset: {', '.join(h['overridden'])}" if h["overridden"] else "")
+        + f"  (on: {', '.join(on) or 'none'})",
+        f"Scenario   {sc['name']}  " + ("open run, no pass milestone" if sc["open_run"] else f"pass = {sc['pass_milestone']}")
+        + f"  budget {_n(sc['budget_turns'])} turns" + ("  (overridden)" if sc.get("budget_overridden") else ""),
+        f"Seeds      base {tr['base_seed']}, trials 1..{t['planned']}" + (f" + {t['extra_planned']} extra" if t["extra_planned"] else "")
+        + f", idle 0..{tr['max_idle_frames']} frames   ROM {str(prov.get('rom_sha1', 'n/a'))[:8]}  "
+        f"emulator {prov.get('core_version', prov.get('emulator', 'n/a'))}  commit {str(prov.get('harness_git_commit') or 'n/a')[:8]}",
+    ]
+    ex = t["excluded"]
+    lines.append(
+        f"Trials     {t['counted']} counted of {t['started']} run; excluded: assisted {ex['assisted']}, "
+        f"error {ex['error']}, stopped {ex['stopped']}, unfinished {ex['unfinished']}"
+        + ("   (split result: extra trials run)" if t["split"] else "")
+    )
+    p = agg["passes"]
+    if p["applicable"]:
+        ttp = agg["turns_to_pass"]
+        lines.append(
+            f"Passed     {p['passed']} / {p['counted']} ({_pct(p['rate'])})   turns to pass: "
+            + (f"median {_n(ttp['median'])}, min {_n(ttp['min'])}, max {_n(ttp['max'])}" if ttp else "n/a")
+        )
+    else:
+        lines.append(f"Passed     n/a (open run: no pass milestone); {p['counted']} trials played to budget")
+    r, sk, st = agg["replies"], agg["skipped"], agg["stuck"]
+    lines += [
+        f"Replies    invalid {r['invalid']} / {r['received']} received ({_pct(r['invalid_rate'])}), truncated {r['truncated']}, "
+        f"failed calls {r['model_errors']};  skipped turns {sk['turns']} / {agg['turns']} ({_pct(sk['rate'])})",
+        f"Stuck      {_n(st['per_100_turns'], 2)} events / 100 turns  (nudges {st['nudges']}, rethinks {st['rethinks']}, "
+        f"help requests {st['help_requests']})",
+        f"Time       model {_n(agg['latency_s']['mean'], 2, ' s')} mean / {_n(agg['latency_s']['median'], 2, ' s')} median per turn; "
+        f"wall clock {_n(agg['wall_clock_s']['mean'], 2, ' s')} mean / {_n(agg['wall_clock_s']['median'], 2, ' s')} median",
+    ]
+    tok = agg["tokens_per_turn"]
+    lines.append(
+        "Tokens     the server reported none" if not tok["server_reported"] else
+        f"Tokens     prompt {_n(tok['prompt_mean'], 0)}, completion {_n(tok['completion_mean'], 0)} per turn "
+        f"(reported on {tok['prompt_turns_reporting']} / {agg['turns']} turns)"
+    )
+    stops = ", ".join(f"{k} {v}" for k, v in agg["stop_events"].items()) or "none"
+    ind = agg["indicators"]
+    lines.append(f"Stops      {stops};  settle cap hit {ind['settle_cap_turns']}, unknown screen {ind['unknown_screen_turns']} turns")
+    if agg["milestones"]:
+        lines.append(
+            "Milestones " + ", ".join(f"{x['name']} {x['trials_reached']}/{x['of_counted']} (median turn {_n(x['median_turn'])})"
+                                      for x in agg["milestones"])
+        )
+    lines += ["", " #  seed   idle  outcome     turns  counted  milestones"]
+    for row in s["trials"]:
+        ms = ", ".join(f"{k}@{v}" for k, v in row["milestones"].items()) or "-"
+        why = "yes" if row["counted"] else "no: " + "+".join(row["excluded_because"])
+        lines.append(f"{row['trial']:>2}  {row['seed']:<6} {row['idle_frames']:<5} {row['outcome']:<11} {row['turns']:<6} {why:<8} {ms}")
+        if row["error"]:
+            lines.append(f"      error: {' '.join(str(row['error']).split())[:100]}")
+    for w in run["warnings"]:
+        lines.append(f"warning: {w}")
+    return "\n".join(lines)
+
+
+def format_compare(summaries: Sequence[Mapping[str, Any]]) -> str:
+    """A table with one row per run: model, preset, scenario, passes over counted
+    trials, median turns to pass, invalid-reply rate, stuck events per 100 turns,
+    seconds per turn. ``*`` after the pass count marks an incomplete run."""
+    head = ["model", "preset", "scenario", "passed", "median turns", "invalid", "stuck/100", "s/turn", "run"]
+    body = []
+    for s in summaries:
+        agg, ident = s["aggregate"], s["identity"]
+        p = agg["passes"]
+        if p["applicable"]:
+            passed = f"{p['passed']}/{p['counted']}"
+        else:
+            passed = f"open ({p['counted']})"
+        if not s["run"]["complete"]:
+            passed += "*"
+        if agg["trials"]["excluded"]["total"]:
+            passed += f" (+{agg['trials']['excluded']['total']} excl.)"
+        ttp = agg["turns_to_pass"]
+        body.append([
+            ident["model"]["name"],
+            ident["help"]["preset"] + ("+" if ident["help"]["overridden"] else ""),
+            ident["scenario"]["name"],
+            passed,
+            _n(ttp["median"] if ttp else None),
+            _pct(agg["replies"]["invalid_rate"]),
+            _n(agg["stuck"]["per_100_turns"], 2),
+            _n(agg["latency_s"]["mean"], 2),
+            s["run"]["name"],
+        ])
+    widths = [max(len(head[i]), *(len(r[i]) for r in body)) if body else len(head[i]) for i in range(len(head))]
+    fmt = lambda row: "  ".join(c.ljust(w) for c, w in zip(row, widths)).rstrip()  # noqa: E731
+    out = [fmt(head), fmt(["-" * w for w in widths]), *map(fmt, body)]
+    notes = []
+    if any(not s["run"]["complete"] for s in summaries):
+        notes.append("* run is incomplete (see its summary)")
+    if any(s["identity"]["help"]["overridden"] for s in summaries):
+        notes.append("+ preset with switches changed")
+    if notes:
+        out.append("  ".join(notes))
+    return "\n".join(out)
+
+
+# --------------------------------------------------------------------------
+# Replay
+# --------------------------------------------------------------------------
+
+
+@dataclass
+class Divergence:
+    """The first turn where the replay differs from the log."""
+
+    turn: int | None
+    """The turn number, or None for something about the trial as a whole."""
+    field: str
+    expected: Any
+    actual: Any
+    also: list[str] = field(default_factory=list)
+    """Further fields that differ on the same turn, as ``name: expected -> actual``."""
+
+    def describe(self) -> str:
+        where = "the trial" if self.turn is None else f"turn {self.turn}"
+        text = f"{where}: {self.field}: log has {self.expected!r}, replay got {self.actual!r}"
+        if self.also:
+            text += " (also differing: " + "; ".join(self.also) + ")"
+        return text
+
+
+@dataclass
+class ReplayResult:
+    reproduced: bool
+    turns_replayed: int
+    turns_logged: int
+    frames_checked: int
+    idle_frames: int
+    divergence: Divergence | None = None
+    notes: list[str] = field(default_factory=list)
+
+    def describe(self) -> str:
+        if self.reproduced:
+            return (
+                f"Trial reproduces: {self.turns_replayed} turns replayed from idle offset {self.idle_frames}; "
+                f"executed presses, stop events, feedback, facts and {self.frames_checked} frames all match the log."
+            )
+        assert self.divergence is not None
+        return (
+            f"Trial DIVERGES after {self.turns_replayed} of {self.turns_logged} logged turns.\n"
+            f"First divergence: {self.divergence.describe()}"
+        )
+
+
+def replay_inputs(trial_dir: Path | str) -> tuple[Config, str, int]:
+    """``(run config, scenario name, idle frames)`` for the trial folder. The idle
+    offset is the one in ``trial.json``, or, if the trial never finished, the one
+    its seed implies."""
+    trial_dir = Path(trial_dir)
+    run_dir = trial_dir.parent
+    config = read_run_config(run_dir)
+    warnings: list[str] = []
+    info = _read_run_info(run_dir, warnings)
+    sc = info.get("scenario") if isinstance(info.get("scenario"), dict) else {}
+    data = read_trial(trial_dir)
+    if data.trial is not None and isinstance(data.trial.get("idle_frames"), int):
+        idle = data.trial["idle_frames"]
+    else:
+        digits = trial_dir.name[6:] if trial_dir.name.startswith("trial_") else ""
+        if not digits.isdigit():
+            raise SummaryError(f"{trial_dir}: not a trial folder (expected trial_<n>) and it has no trial.json")
+        idle = idle_frames_for(config.run.base_seed + int(digits), config.run.max_idle_frames)
+    return config, sc.get("name", config.run.scenario), idle
+
+
+def _png_digest(image: Image.Image) -> str:
+    return hashlib.sha1(image.convert("RGB").tobytes()).hexdigest()
+
+
+def _norm(value: Any) -> Any:
+    """JSON round trip, so tuples compare equal to the lists read from the log."""
+    return json.loads(json.dumps(value, ensure_ascii=False))
+
+
+def replay_trial(
+    trial_dir: Path | str,
+    adapter: Adapter,
+    scenario: Scenario,
+    *,
+    idle_frames: int,
+) -> ReplayResult:
+    """Re-execute a recorded trial through ``adapter`` and compare it with its log.
+
+    No model is involved. The adapter is started on ``scenario`` with
+    ``idle_frames`` (see ``replay_inputs``), then for each logged turn, as the
+    turn loop does: apply a logged checkpoint load, observe, and, unless the
+    turn was skipped, feed the adapter the logged ``actions``. Compared for each
+    turn, in this order, with the first mismatch reported:
+
+    * before acting: the mode, the facts, the frame count, and the picture
+      against ``frames/<turn>.png`` (a digest of the pixels);
+    * after acting: presses executed, presses requested, stop event, feedback
+      line, frames used, text seen while acting, new milestones.
+
+    At the end the milestones are compared with ``trial.json`` if it exists.
+    Operator hints change only the prompt and need no action; a logged
+    checkpoint load is repeated from the trial's ``checkpoints/`` folder.
+    """
+    trial_dir = Path(trial_dir)
+    data = read_trial(trial_dir)
+    records = data.records
+    notes: list[str] = []
+    if data.torn_tail is not None or data.bad_lines:
+        notes.append("turns.jsonl is damaged; only its readable turns were replayed")
+
+    def result(div: Divergence | None, replayed: int, frames: int) -> ReplayResult:
+        return ReplayResult(div is None, replayed, len(records), frames, idle_frames, div, notes)
+
+    adapter.start(scenario, idle_frames)
+    frame_count = idle_frames
+    known = list(adapter.milestones())
+    reached: dict[str, int] = {name: 0 for name in known}
+    frames_checked = 0
+    frames_missing = 0
+
+    for index, rec in enumerate(records):
+        if rec.turn != index + 1:
+            return result(Divergence(rec.turn, "log", f"turn {index + 1}", f"turn {rec.turn}", []), index, frames_checked)
+        if rec.intervention is not None and rec.intervention.kind == "checkpoint_load":
+            try:
+                adapter.load_checkpoint(trial_dir / "checkpoints" / Path(rec.intervention.detail).name)
+            except Exception as exc:
+                return result(
+                    Divergence(rec.turn, "checkpoint_load", rec.intervention.detail, f"{type(exc).__name__}: {exc}"),
+                    index, frames_checked,
+                )
+        diffs: list[tuple[str, Any, Any]] = []
+        obs = adapter.observe()
+        if obs.mode != rec.mode:
+            diffs.append(("mode", rec.mode, obs.mode))
+        if _norm(obs.facts) != rec.facts:
+            diffs.append(("facts", rec.facts, _norm(obs.facts)))
+        if frame_count != rec.frame:
+            diffs.append(("frame_count", rec.frame, frame_count))
+        frame_file = trial_dir / "frames" / f"{rec.turn:06d}.png"
+        if frame_file.exists():
+            try:
+                with Image.open(frame_file) as img:
+                    logged = _png_digest(img)
+            except Exception as exc:
+                logged = f"unreadable ({type(exc).__name__})"
+                notes.append(f"frame {frame_file.name} could not be read")
+            frames_checked += 1
+            now = _png_digest(obs.screenshot)
+            if now != logged:
+                diffs.append(("frame", f"sha1 {logged[:12]}", f"sha1 {now[:12]}"))
+        else:
+            frames_missing += 1
+
+        if not rec.skipped:
+            act = adapter.act(list(rec.actions))
+            frame_count += act.frames
+            got = [b.value for b in act.executed]
+            want = [b.value for b in rec.executed]
+            if got != want:
+                diffs.append(("executed", want, got))
+            if act.requested != rec.presses_requested:
+                diffs.append(("presses_requested", rec.presses_requested, act.requested))
+            if act.stop_event != rec.stop_event:
+                diffs.append(("stop_event", rec.stop_event, act.stop_event))
+            if act.feedback != rec.feedback:
+                diffs.append(("feedback", rec.feedback, act.feedback))
+            if "act_frames" in rec.extra and act.frames != rec.extra["act_frames"]:
+                diffs.append(("frames_used", rec.extra["act_frames"], act.frames))
+            if "seen_text" in rec.extra and list(act.seen_text) != rec.extra["seen_text"]:
+                diffs.append(("seen_text", rec.extra["seen_text"], list(act.seen_text)))
+        new = [m for m in adapter.milestones() if m not in reached]
+        for m in new:
+            reached[m] = rec.turn
+        if new != list(rec.milestones_new):
+            diffs.append(("milestones_new", list(rec.milestones_new), new))
+        if diffs:
+            first, rest = diffs[0], diffs[1:]
+            return result(
+                Divergence(rec.turn, first[0], first[1], first[2], [f"{n}: {e!r} -> {a!r}" for n, e, a in rest]),
+                index + 1, frames_checked,
+            )
+
+    if frames_missing:
+        notes.append(f"{frames_missing} frame files are missing; those pictures were not checked")
+    if data.trial is not None and not data.torn_tail and not data.bad_lines:
+        want_ms = {k: v for k, v in data.trial.get("milestones", {}).items()}
+        if want_ms != reached:
+            return result(Divergence(None, "milestones", want_ms, reached), len(records), frames_checked)
+    elif data.trial is None:
+        notes.append("trial.json is missing (the trial did not finish); milestones were not checked at the end")
+    return result(None, len(records), frames_checked)

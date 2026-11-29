@@ -1,0 +1,422 @@
+"""The facts block, the progress tokens and the state fingerprint (WP2.6).
+
+``read_facts(bridge, profile)`` combines the three readers (save blocks, party and battle
+structures, game mode) into one frozen ``Facts``. It only reads memory and never steps the
+emulator, so everything in it describes one frame. The adapter calls it from ``observe()``,
+and ``fingerprint(facts, frame)`` from ``fingerprint()``.
+
+The facts text is for models of 2B to 9B parameters: short (about 200 tokens), the same
+layout every turn (fixed order, fixed labels, a fixed marker where something is empty), and
+only things that are true in plain words. Layout::
+
+    Location: Pallet Town
+    Position: x=6, y=8, facing down
+    Mode: free to move
+    [in a battle only:]
+    Opponent (wild): Rattata Lv 3, HP 60%
+    Your active Pokémon: Charmander Lv 6, HP 22/22, Scratch 35/35, Growl 40/40
+    Party:                         (or "Party: none")
+    1. Charmander Lv 6, HP 22/22, Scratch 35/35, Growl 40/40
+    Badges: 0
+    Money: 3000
+    Bag: Potion x3, Poké Ball x5   (or "Bag: none")
+    Has Pokédex: no
+    Has a Pokémon: yes
+
+The two battle lines are the only conditional ones, and only while the mode reader says a
+battle is running and the battle structures describe that battle (see ``_battle_for``).
+
+Things the reader output taught this module (AGENTS.md, "Findings so far"):
+
+- ``SaveBlock1.pos`` jumps to the destination tile when a step starts. Facts are normally read
+  when the game is idle; if one is read mid-step the position line says it is the tile being
+  walked to.
+- A party slot can be caught mid-update (``bad_checksum``). The block says "unreadable just
+  now" for that slot and sets ``retry_advised``; this module cannot step the emulator, so the
+  caller re-reads a frame later. Experience and level tokens are left out of ``progress`` while
+  any slot is unreadable, so a partial total never looks like progress.
+- Battle structures are stale after a battle (not zeroed). They are shown only in battle mode,
+  and only when each battler's personality matches the party Pokémon it came from.
+- On a lag frame (RAM half-written) the progress set is empty and ``retry_advised`` is set.
+- The encryption key changes when the save blocks move; the reader decodes money and the bag
+  before comparing, and the progress tokens use its signature.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import struct
+import textwrap
+from dataclasses import dataclass, field
+from typing import Any
+
+from PIL import Image
+
+from harness.gen3.milestones import MILESTONES, current_milestones
+from harness.gen3.mode import BATTLE, OVERWORLD, ModeState, read_mode
+from harness.gen3.profiles import profile_for
+from harness.gen3.party import (BattleState, PartyMon, STATE_BAD_CHECKSUM, STATE_OK, POKEMON_SIZE,
+                                PARTY_SIZE, battler_line, opponent_line, party_line, read_battlers,
+                                read_party)
+from harness.gen3.reader import Reader, Snapshot
+
+BADGE_NAMES = ("Boulder", "Cascade", "Thunder", "Rainbow", "Soul", "Marsh", "Volcano", "Earth")
+MAX_BAG_ITEMS_SHOWN = 16
+
+# What the mode reader's detail means for the player, in words that say what is on screen.
+_MODE_WORDS = {
+    "free": "free to move",
+    "walking": "walking, a step is still in progress",
+    "dialog": "a dialog box is open",
+    "yes_no": "a yes/no question is open",
+    "multichoice": "a choice menu is open",
+    "start_menu": "the start menu is open",
+    "save_dialog": "the save screen is open",
+    "party_menu": "the Pokémon menu is open",
+    "party_submenu": "a Pokémon submenu is open",
+    "bag": "the bag is open",
+    "bag_submenu": "a bag submenu is open",
+    "option_menu": "the options menu is open",
+    "trainer_card": "the trainer card is open",
+    "summary": "a Pokémon summary screen is open",
+    "cutscene": "a cutscene is playing",
+    "transition": "the screen is changing",
+    "unknown": "a screen is open that the harness cannot describe",
+    "battle_transition": "a battle is starting or ending",
+    "battle_action_menu": "in a battle, choosing an action",
+    "battle_move_menu": "in a battle, choosing a move",
+    "battle_move_switch": "in a battle, reordering moves",
+    "battle_target_menu": "in a battle, choosing a target",
+    "battle_yes_no": "in a battle, a yes/no question is open",
+    "battle_level_up": "in a battle, a level-up box is open",
+    "battle_message": "in a battle, battle text is on screen",
+    "battle_busy": "in a battle, the turn is playing out",
+    "battle_party_menu": "in a battle, the Pokémon menu is open",
+    "battle_bag": "in a battle, the bag is open",
+    "forget_move": "choosing a move to forget, to make room for a new one",
+    "naming_screen": "the naming screen is open",
+    "shop_list": "the shop's list of items for sale is open",
+    "quantity": "choosing a quantity",
+    "pokedex": "a Pokédex page is open",
+}
+
+
+@dataclass(frozen=True, eq=False)
+class Facts:
+    """Everything read from RAM for one frame, in the shapes the rest of the harness consumes."""
+
+    text: str
+    """The facts block. Does not contain the on-screen text."""
+    dialog_text: str | None
+    """``ModeState.text`` (dialogs, menus with the cursor, battle text) or None."""
+    mode: str
+    """``battle``, ``overworld`` or ``other``."""
+    location: str
+    """Place name for stamping notes, e.g. ``Pallet Town - Player's House 2F``."""
+    progress: frozenset[str]
+    """Opaque tokens for the stuck detector; see ``_progress_tokens``."""
+    mode_state: ModeState
+    milestones_now: frozenset[str]
+    """Milestones whose condition holds in this frame (not latched; see MilestoneTracker). Empty
+    on a lag frame, when RAM may be half-written."""
+    retry_advised: bool
+    """True when something read mid-update (a party slot, a lag frame) and a re-read one frame
+    later could give a better answer. The text and tokens are already safe to use as they are."""
+    snapshot: Snapshot = field(repr=False)
+    party: tuple[PartyMon, ...] = field(repr=False)
+    battle: BattleState | None = field(repr=False)
+    """Battle structures, only when a battle is running and they check out; else None."""
+    data: dict[str, Any] = field(repr=False, default_factory=dict)
+    """The same information as JSON-serialisable data, for the turn log."""
+
+
+# --------------------------------------------------------------------------------------
+# Reading
+# --------------------------------------------------------------------------------------
+
+
+def read_facts(bridge, profile) -> Facts:
+    """Read the game now and assemble the facts. Read-only: never steps the emulator."""
+    mode = read_mode(bridge, profile)
+    snap = Reader(bridge, profile).snapshot()
+    party = tuple(read_party(bridge, profile))
+    battle = _battle_for(bridge, profile, mode, party)
+
+    here = f"{snap.map_group}.{snap.map_num}"
+    location = _place(profile.map_name(snap.map_group, snap.map_num))
+    unreadable = [m for m in party if m.state == STATE_BAD_CHECKSUM]
+    lag = bool(mode.debug.get("lag"))
+    retry = bool(unreadable) or lag
+    milestones_now = frozenset() if lag else current_milestones(snap, profile)
+
+    text = _facts_text(snap, mode, location, party, battle)
+    # On a lag frame the main loop is mid-iteration and the save blocks may be half-copied (seen:
+    # one frame at battle start where the flag count, bag and var hashes all flickered), so no
+    # token is trusted. The caller settles on non-lag frames, so this does not hide real progress.
+    progress = frozenset() if lag else _progress_tokens(snap, here, party, milestones_now)
+    data = _facts_data(snap, mode, location, party, battle, milestones_now, retry, progress)
+    return Facts(text=text, dialog_text=mode.text, mode=mode.mode, location=location, progress=progress,
+                 mode_state=mode, milestones_now=milestones_now, retry_advised=retry,
+                 snapshot=snap, party=party, battle=battle, data=data)
+
+
+def _place(map_name: str) -> str:
+    """``Pallet Town: Player's House 2F`` -> ``Pallet Town - Player's House 2F``."""
+    return map_name.replace(": ", " - ", 1)
+
+
+def _battle_for(bridge, profile, mode: ModeState, party: tuple[PartyMon, ...]) -> BattleState | None:
+    """The battle structures, or None unless a battle is running and they describe it.
+
+    ``gBattleMons`` keeps the last battle's values until the next battle's setup rewrites them,
+    and that setup runs a few frames into the battle. So in battle mode (never in the
+    ``battle_transition`` detail, which covers starting and ending) every battler must match
+    the Pokémon it came from, by personality: the player's from ``gPlayerParty`` and the
+    opponent's from ``gEnemyParty``, which is filled before the battle screen appears. A stale
+    battler would only pass if it were the same individual, whose data is then the same."""
+    if mode.mode != BATTLE or mode.detail == "battle_transition":
+        return None
+    state = read_battlers(bridge, profile)
+    if not state.battlers:
+        return None
+    enemy = bridge.read_range(profile.symbol("gEnemyParty"), PARTY_SIZE * POKEMON_SIZE)
+    for b in state.battlers:
+        if b.absent:
+            continue
+        if b.side == "player":
+            if b.party_slot >= len(party) or party[b.party_slot].personality != b.personality:
+                return None
+        else:
+            if b.party_slot >= PARTY_SIZE:
+                return None
+            if struct.unpack_from("<I", enemy, b.party_slot * POKEMON_SIZE)[0] != b.personality:
+                return None
+    return state
+
+
+# --------------------------------------------------------------------------------------
+# The text block
+# --------------------------------------------------------------------------------------
+
+
+def _facts_text(snap: Snapshot, mode: ModeState, location: str, party: tuple[PartyMon, ...],
+                battle: BattleState | None) -> str:
+    lines = [f"Location: {location}"]
+    if mode.detail == "walking" and not mode.idle:
+        lines.append(f"Position: x={snap.x}, y={snap.y}, facing {snap.facing} "
+                     "(the tile being walked to, the step is not finished)")
+    else:
+        lines.append(f"Position: x={snap.x}, y={snap.y}, facing {snap.facing}")
+    lines.append(f"Mode: {_MODE_WORDS.get(mode.detail, 'a screen is open that the harness cannot describe')}")
+
+    if mode.mode == BATTLE:
+        if battle is None:
+            lines.append("Opponent: not available yet")
+            lines.append("Your active Pokémon: not available yet")
+        else:
+            kind = "trainer" if battle.is_trainer else "wild"
+            for b in battle.opponents:
+                if not b.absent:
+                    lines.append(opponent_line(b).replace("Opponent:", f"Opponent ({kind}):", 1))
+            for b in battle.player:
+                if not b.absent:
+                    lines.append("Your active Pokémon: " + battler_line(b))
+
+    if party:
+        lines.append("Party:")
+        lines.extend(f"{m.slot + 1}. {_party_text(m)}" for m in party)
+    else:
+        lines.append("Party: none")
+
+    lines.append(f"Badges: {_badges_text(snap)}")
+    lines.append(f"Money: {snap.money}")
+    lines.append(f"Bag: {_bag_text(snap)}")
+    lines.append(f"Has Pokédex: {_yes_no(snap.story.has_pokedex)}")
+    lines.append(f"Has a Pokémon: {_yes_no(snap.story.starter_chosen)}")
+    return "\n".join(lines)
+
+
+def _party_text(mon: PartyMon) -> str:
+    if mon.state == STATE_BAD_CHECKSUM:
+        return "unreadable just now"
+    line = party_line(mon)
+    if mon.state == STATE_OK and mon.hp == 0:
+        line = line.replace(f"HP {mon.hp}/{mon.max_hp}", f"HP 0/{mon.max_hp}, fainted", 1)
+    return line
+
+
+def _badges_text(snap: Snapshot) -> str:
+    if not snap.badge_count:
+        return "0"
+    names = ", ".join(n for n, have in zip(BADGE_NAMES, snap.badges) if have)
+    return f"{snap.badge_count} ({names})"
+
+
+def _bag_text(snap: Snapshot) -> str:
+    stacks = [s for pocket in snap.bag.values() for s in pocket]
+    if not stacks:
+        return "none"
+    shown = [f"{s.name} x{s.quantity}" for s in stacks[:MAX_BAG_ITEMS_SHOWN]]
+    if len(stacks) > MAX_BAG_ITEMS_SHOWN:
+        shown.append(f"and {len(stacks) - MAX_BAG_ITEMS_SHOWN} more")
+    return ", ".join(shown)
+
+
+def _yes_no(value: bool) -> str:
+    return "yes" if value else "no"
+
+
+# --------------------------------------------------------------------------------------
+# Progress tokens
+# --------------------------------------------------------------------------------------
+
+
+def _progress_tokens(snap: Snapshot, here: str, party: tuple[PartyMon, ...],
+                     milestones_now: frozenset[str]) -> frozenset[str]:
+    """Opaque strings; the stuck detector counts a turn as progress when it sees one it has
+    never seen in the trial.
+
+    - ``map:G.N`` and ``tile:G.N:x,y``
+    - ``milestone:<name>`` for each milestone whose condition holds
+    - ``party:N`` (size), ``exp:N`` (total over the party), ``level:<slot>:<level>``
+    - the reader's own signature: ``money:N``, ``bag:<hash of ids and decoded quantities>``,
+      ``flags:N`` (set non-temporary flags) and ``vars:<hash of story vars>``
+
+    Deliberately absent: HP, PP, status, the raw encryption key, raw bag bytes, play time,
+    the facing direction, anything from the battle structures. Experience and levels are left
+    out while any party slot is unreadable, since a partial total is not a real change."""
+    tokens = {f"map:{here}", f"tile:{here}:{snap.x},{snap.y}", f"party:{snap.party_count}"}
+    tokens.update(f"milestone:{m}" for m in milestones_now)
+    tokens.update(snap.progress.tokens())
+    if all(m.state in (STATE_OK, "empty") for m in party):
+        tokens.add(f"exp:{sum(m.experience for m in party if m.usable)}")
+        tokens.update(f"level:{m.slot}:{m.level}" for m in party if m.usable)
+    return frozenset(tokens)
+
+
+# --------------------------------------------------------------------------------------
+# JSON data for the turn log
+# --------------------------------------------------------------------------------------
+
+
+def _facts_data(snap, mode, location, party, battle, milestones_now, retry, progress) -> dict[str, Any]:
+    return {
+        "mode": mode.mode,
+        "mode_detail": mode.detail,
+        "idle": mode.idle,
+        "waiting_for": mode.waiting_for,
+        "text_printing": mode.text_printing,
+        "mode_text": mode.text,
+        "location": location,
+        "map": [snap.map_group, snap.map_num],
+        "x": snap.x,
+        "y": snap.y,
+        "facing": snap.facing,
+        "money": snap.money,
+        "badges": snap.badge_count,
+        "party": [m.to_json() for m in party],
+        "battle": battle.to_json() if battle is not None else None,
+        "milestones_now": [m for m in MILESTONES if m in milestones_now],
+        "retry_advised": retry,
+        "progress": sorted(progress),
+        "snapshot": json.loads(snap.to_json()),
+    }
+
+
+# --------------------------------------------------------------------------------------
+# Fingerprint
+# --------------------------------------------------------------------------------------
+
+# Details with nothing stable to hash on screen: a picture of them would only be noise.
+_TRANSIENT = frozenset({"free", "walking", "cutscene", "transition", "battle_transition", "battle_busy"})
+
+
+FRAME_CELL = 16     # pixels per side of one cell of the coarse picture
+FRAME_SHIFT = 4     # drop this many low bits of each cell's mean colour (16 levels per channel)
+
+
+def _digest(data: bytes) -> str:
+    return hashlib.blake2b(data, digest_size=6).hexdigest()
+
+
+def _frame_digest(image) -> str:
+    """A digest of the picture that survives idle animation.
+
+    Not a hash of the pixels: a swaying bag, a bobbing party icon or a shimmering badge change
+    a few dozen pixels, and the frame at which settling stops varies, so the same screen would
+    hash differently between visits. The frame is averaged into ``FRAME_CELL`` square cells
+    and each cell's mean colour is coarsened; a cursor or a changed list still moves whole
+    cells, while a small sprite moving inside a cell rarely changes it. Measured in
+    tests/test_facts.py (which screens stay stable, which do not)."""
+    rgb = image.convert("RGB")
+    small = rgb.resize((rgb.width // FRAME_CELL, rgb.height // FRAME_CELL), Image.Resampling.BOX)
+    return _digest(bytes(v >> FRAME_SHIFT for v in small.tobytes()))
+
+
+def fingerprint(facts: Facts, frame=None) -> str:
+    """A string that is equal on two turns only if the model is in the same situation.
+
+    Always: map, tile, facing, and the mode detail. Then, by what is on screen:
+
+    - text from the mode reader (dialogs, menus with the cursor, battle messages): a digest of
+      it, or ``printing`` while it is still being drawn (a half-printed box is not a state);
+    - in battle: for each Pokémon on the field its HP, PP, status and level, so spending a turn
+      changes it;
+    - no text on a screen that is not the overworld or a transient one (bag, summary screen,
+      trainer card, unknown screens, level-up box): a coarse digest of ``frame`` (see
+      ``_frame_digest``), because nothing else tells them apart. ``frame`` is a PIL image or a callable returning one; it is only
+      touched when this case applies.
+    """
+    m = facts.mode_state
+    s = facts.snapshot
+    parts = [f"{s.map_group}.{s.map_num}", f"{s.x},{s.y}", s.facing, m.detail]
+    if facts.battle is not None:
+        parts.append("b:" + ";".join(
+            f"{b.side[0]}{b.battler}:{b.species_id}:L{b.level}:{b.hp}/{b.max_hp}:s{b.status}:"
+            + ",".join(str(x.pp) for x in b.moves) for b in facts.battle.battlers))
+    if m.text is not None:
+        parts.append("t:printing" if m.text_printing else "t:" + _digest(m.text.encode("utf-8")))
+    elif m.mode != OVERWORLD and m.detail not in _TRANSIENT and frame is not None:
+        image = frame() if callable(frame) else frame
+        parts.append("f:" + _frame_digest(image))
+    return "|".join(parts)
+
+
+# --------------------------------------------------------------------------------------
+# The manual-play panel
+# --------------------------------------------------------------------------------------
+
+PANEL_WIDTH = 44  # characters that fit in tools/play.py's side panel; longer lines are clipped there
+
+
+def _wrap(text: str) -> list[str]:
+    return textwrap.wrap(text, PANEL_WIDTH, subsequent_indent="   ", break_long_words=True) or [""]
+
+
+def play_panel(bridge) -> list[str]:
+    """Lines for ``tools/play.py --facts harness.gen3.facts:play_panel``. Read-only.
+
+    The facts block exactly as the model reads it (under a ``---`` heading, blue in the panel),
+    then the mode reader's own words (mode, detail, idle, what it waits for, printing, lag, whether
+    a re-read is advised), the on-screen text under its own help switch, the fingerprint (shown
+    with spaces after the bars so it wraps; the real string has none) and the milestones true
+    right now. Lines are wrapped to the panel's width. The window shows about 27 lines under its
+    own six, so the last lines clip in a battle."""
+    try:
+        profile = profile_for(bridge)
+    except Exception as error:  # a different ROM: say so instead of raising
+        return _wrap(f"not a supported ROM: {error}")
+    facts = read_facts(bridge, profile)
+    m = facts.mode_state
+    now = current_milestones(facts.snapshot, profile)  # even on a lag frame: this is for a human
+    lines = ["--- facts (what the model reads) ---"]
+    for line in facts.text.splitlines():
+        lines += _wrap(line)
+    lines += [f"{m.mode} / {m.detail}  retry={int(facts.retry_advised)}",
+              f"idle={int(m.idle)} wait={m.waiting_for} print={int(m.text_printing)} lag={int(bool(m.debug.get('lag')))}",
+              "--- dialog text (own switch) ---"]
+    for line in (facts.dialog_text.splitlines() if facts.dialog_text is not None else ["(none)"]):
+        lines += _wrap(line) if line.strip() else [""]
+    lines += _wrap("fp: " + fingerprint(facts, bridge.frame).replace("|", "| "))
+    lines += _wrap("milestones: " + (", ".join(x for x in MILESTONES if x in now) or "none"))
+    return lines

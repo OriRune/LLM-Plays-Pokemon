@@ -1,0 +1,12 @@
+Location: Route 1
+Position: x=12, y=37, facing up
+Mode: in a battle, choosing a move
+Opponent (wild): Rattata Lv 3, HP 100%
+Your active Pokémon: Charmander Lv 6, HP 22/22, Scratch 35/35, Growl 40/40
+Party:
+1. Charmander Lv 6, HP 22/22, Scratch 35/35, Growl 40/40
+Badges: 0
+Money: 3080
+Bag: none
+Has Pokédex: no
+Has a Pokémon: yes

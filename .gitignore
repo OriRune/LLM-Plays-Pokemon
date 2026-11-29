@@ -1,0 +1,21 @@
+# ROMs and archives: never commit
+*.gba
+*.zip
+*.sav
+
+# Run output and local environment
+runs/
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# pret reference sources (cloned by hand; see AGENTS.md)
+vendor/
+
+# mGBA source checkout and build output (see tools/setup_mgba.md)
+build/
+
+# Screenshots and panel dumps from tools/play.py
+play_dumps/
+states/firered/quick.state

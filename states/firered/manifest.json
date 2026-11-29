@@ -1,0 +1,361 @@
+{
+ "rom_sha1": "41cb23d8dccc8ebd7c649cd8fbb58eeace6e2fdc",
+ "core": "mGBA 0.10.5 (26b7884-dirty)",
+ "presses": 752,
+ "frames": 20742,
+ "after_frames": 60,
+ "states": {
+  "s1_bedroom": {
+   "map": [
+    4,
+    1
+   ],
+   "pos": [
+    6,
+    6
+   ],
+   "party": [],
+   "shows": "S1 start: bedroom (2F of the player's house), standing free in the middle of the rug facing up; options already set",
+   "frame_sha256": "8c0c50aa21b78f31c7fea3410cf08865fc49141262fb0a65f1c4ff02028bb94c",
+   "ram_sha256": "18ce89e4491fe2f8d5b0f743d7e4ad90805d97bf7d965a71e913bf61edf6252a",
+   "after_sha256": "8c0c50aa21b78f31c7fea3410cf08865fc49141262fb0a65f1c4ff02028bb94c"
+  },
+  "fx_door_transition": {
+   "map": [
+    3,
+    0
+   ],
+   "pos": [
+    6,
+    7
+   ],
+   "party": [],
+   "shows": "door transition: the barn-door wipe opening on Pallet Town after leaving the house, half done; palette fade active, field controls locked, the map is already Pallet Town and the player stands in the doorway (6,7)",
+   "frame_sha256": "f92eda681afc3f41f68e35a2b95c8cea1e8d181c566d6b4ca0593e029efe13ee",
+   "ram_sha256": "a177ff0d676a254eddc3e027e0e1c442ce5e56acc871d932b3f71eddf44439ff",
+   "after_sha256": "9c4dfac8710ebc5e5ce1aa0de1dc0638c545ad7e6eac358ae6593308fda020f9"
+  },
+  "s2_pallet_outdoors": {
+   "map": [
+    3,
+    0
+   ],
+   "pos": [
+    6,
+    8
+   ],
+   "party": [],
+   "shows": "S2 start: Pallet Town just outside the player's house door, facing down, no Pokemon; the PALLET TOWN name popup is still showing",
+   "frame_sha256": "6660861eb0c731424637b2007a50507118399dc6c9cc6c6e6f3e86f37ea525e0",
+   "ram_sha256": "6f3ac9daf602cc7c618885ae73fd429daf06378ade1c9d9eac144bcd86195ae4",
+   "after_sha256": "1f12b533447e489aa3a1a140232bfa88c91c0a1fcac475bb2aed8c38bb4d3b72"
+  },
+  "fx_mid_step": {
+   "map": [
+    3,
+    0
+   ],
+   "pos": [
+    9,
+    8
+   ],
+   "party": [],
+   "shows": "walking right between tiles (8,8) and (9,8) in Pallet Town; SaveBlock1.pos already holds the destination (9,8)",
+   "frame_sha256": "b8fb931fc6ed42ca350763f68e639c2f31c3171593e85dec7cba987de814bab1",
+   "ram_sha256": "fe90f02a09f6ba45b950242bee7a22b95a47320d8f09d204f7e8aa3f156c4b89",
+   "after_sha256": "bcf4829445b19d84c393e79e7d06a3139dfee58a0dc8e180f780b57f3a0e5135"
+  },
+  "fx_dialog_printing": {
+   "map": [
+    3,
+    0
+   ],
+   "pos": [
+    9,
+    10
+   ],
+   "party": [],
+   "shows": "Pallet Town sign, text box part-way through printing: first line 'PALLET TOWN' shown, second line not yet (FAST text)",
+   "frame_sha256": "aa77dc7d1f9a5b6dd802e608d890879b13bd41a5686e14e58fd923cc9e9e1d9a",
+   "ram_sha256": "1c729c9a79939c1353869e164c4ee28c6335d320689374b789535167b12f0b6d",
+   "after_sha256": "cfff6fef0ac7e58978ced9093394d30b47660123880faa25a59e6c2310f67fa9"
+  },
+  "fx_dialog_open": {
+   "map": [
+    3,
+    0
+   ],
+   "pos": [
+    9,
+    10
+   ],
+   "party": [],
+   "shows": "Pallet Town sign 'PALLET TOWN / Shades of your journey await!' fully printed; the script is at waitbuttonpress, no text printer active",
+   "frame_sha256": "a7d30f1d0dffe5877c3b9d4b57278acbb23bcbdbde509f3e1b9773ec2939c852",
+   "ram_sha256": "c098bc9443c51cfe6cb3b9cae99df09d280480fbdfacfb87cbcaeacba924a04f",
+   "after_sha256": "d5bddf48e8bab57031a6b0b22794f2362c677b7ba0092dfddd3c9f7fb988a3f7"
+  },
+  "fx_cutscene_escort": {
+   "map": [
+    3,
+    0
+   ],
+   "pos": [
+    12,
+    2
+   ],
+   "party": [],
+   "shows": "cutscene: Oak leading the player through Pallet Town to the lab; field controls locked, no text on screen",
+   "frame_sha256": "70fe23f394fbfc563df766d542479f76544b68a8fb3e6322878a12c6810bb714",
+   "ram_sha256": "f3d5cc784c98dd18ccab64bf03b232a1cdad0c5f58ea1ffbc0584e435bf13edc",
+   "after_sha256": "141e3e35ed9a192233b4272c3618803f712acd0059b94315258b0e376cc0a465"
+  },
+  "fx_yes_no": {
+   "map": [
+    4,
+    3
+   ],
+   "pos": [
+    10,
+    5
+   ],
+   "party": [],
+   "shows": "Oak's lab: 'So, RED, you're claiming the FIRE POKEMON CHARMANDER?' with the YES/NO box open and the Charmander picture shown",
+   "frame_sha256": "828741a3f2aa25c13bceef465779771f76556fa9150389c52e49552d0e21920e",
+   "ram_sha256": "1028ec2ebb9a4f492a3ec68750f377bd98eb6332eeb7ea90747007426a2ec57c",
+   "after_sha256": "828741a3f2aa25c13bceef465779771f76556fa9150389c52e49552d0e21920e"
+  },
+  "s3_lab_starter_chosen": {
+   "map": [
+    4,
+    3
+   ],
+   "pos": [
+    10,
+    5
+   ],
+   "party": [
+    [
+     5,
+     20,
+     20
+    ]
+   ],
+   "shows": "S3 start: Oak's lab, Charmander just received, rival beside the table with his Squirtle, player free in front of the table facing up",
+   "frame_sha256": "7d584754a8701664aefd6326b8b4158662e54cc92a3bdc8c657957a9abd506bf",
+   "ram_sha256": "7242b351ec5bf948981ed3b620c5d737b04951700242e9a0a24c7bdf46734667",
+   "after_sha256": "318b25042cec82c0ee709f745416c3990717db52d086b3dc2f65363c86bd8907"
+  },
+  "fx_rival_battle_menu": {
+   "map": [
+    4,
+    3
+   ],
+   "pos": [
+    7,
+    8
+   ],
+   "party": [
+    [
+     5,
+     20,
+     20
+    ]
+   ],
+   "shows": "rival battle (Oak's tutorial battle controller): 'What will CHARMANDER do?' with FIGHT/BAG/POKEMON/RUN",
+   "frame_sha256": "df3ff7f6a0035fe93209dd42b091b1fb7098de36b0195f6812624cb69390762e",
+   "ram_sha256": "78acbe69440b603d84a72fa155cac2722d6196882406fc03fa085106420ec51c",
+   "after_sha256": "744aa11571dcdf619bc59f35ead227ea2cca2d8b3201e13f80a28803d8192ed2"
+  },
+  "s4_lab_after_rival": {
+   "map": [
+    4,
+    3
+   ],
+   "pos": [
+    7,
+    8
+   ],
+   "party": [
+    [
+     6,
+     22,
+     22
+    ]
+   ],
+   "shows": "S4 start: Oak's lab after winning the rival battle; the rival has left; player free on the trigger row near the exit, facing down; Charmander Lv6, healed to full by the game after the battle",
+   "frame_sha256": "da5b4115108e54ac40a674c8ba89b08f1546298c1e6a41ee2a9945555f8e958d",
+   "ram_sha256": "0912af454853cb6f055ef4399fe3c3b2f4ffea228587aa63bda066bf861ce568",
+   "after_sha256": "7f42677f262bcaed33e058570a2ec4ab580c127e901c9863c4c7a71e0cfb3862"
+  },
+  "fx_route1_overworld": {
+   "map": [
+    3,
+    19
+   ],
+   "pos": [
+    12,
+    39
+   ],
+   "party": [
+    [
+     6,
+     22,
+     22
+    ]
+   ],
+   "shows": "Route 1 at its south end, standing free facing up with Charmander, tall grass just ahead, map name popup gone",
+   "frame_sha256": "53017c5f336d7c2bfcd2ef0a07af8ab5204f24a225bfdf05583a1d1311b48abe",
+   "ram_sha256": "28037d185afee396576e930bcf8479c75f1ff8cb2859cb9dc3d0887168e38c80",
+   "after_sha256": "753b308b73a7793fce2e8f0efd9026b2c21becfda8988e89359c127cc33af228"
+  },
+  "fx_wild_battle_message": {
+   "map": [
+    3,
+    19
+   ],
+   "pos": [
+    12,
+    37
+   ],
+   "party": [
+    [
+     6,
+     22,
+     22
+    ]
+   ],
+   "shows": "wild battle on Route 1: 'Wild RATTATA appeared!' (Lv3) fully printed with the down arrow, waiting for A (the text printer stays active while it waits)",
+   "frame_sha256": "00f5772c9f978bbaebb27aa42b42ed54bea4010c8c251d61359435994317220d",
+   "ram_sha256": "4e3b2c61e7f84e7572d396b84dbee7aa128a5ae8e5f4a95d589dd14e36671359",
+   "after_sha256": "88b7539d3b38162aaab3d6dc5e2b7d01f7c99089f198a3a78bd8fd971a21692a"
+  },
+  "fx_wild_battle_menu": {
+   "map": [
+    3,
+    19
+   ],
+   "pos": [
+    12,
+    37
+   ],
+   "party": [
+    [
+     6,
+     22,
+     22
+    ]
+   ],
+   "shows": "the same wild battle at 'What will CHARMANDER do?' FIGHT/BAG/POKEMON/RUN",
+   "frame_sha256": "b0ddf00b9b7f755c5fb4ae5ca945d720ada4a75c9786883a80685caac1f2ae2d",
+   "ram_sha256": "4f798077f58c6ca9bf3ab5941d691973d2a6690d302799aba65583f814d763e5",
+   "after_sha256": "b2d637e091f60bd578477e4af65885e1527851fa8e1248cc535e8c295e653139"
+  },
+  "fx_battle_move_menu": {
+   "map": [
+    3,
+    19
+   ],
+   "pos": [
+    12,
+    37
+   ],
+   "party": [
+    [
+     6,
+     22,
+     22
+    ]
+   ],
+   "shows": "the same wild battle in the FIGHT move list (SCRATCH, GROWL)",
+   "frame_sha256": "15dfc61960e148851041f8f16379b32b2761aecdcefe8de72cde2be543ae797c",
+   "ram_sha256": "d046d8b0e7f25cffd794d4f10b737107e8a7dbd834193ba6d19136af89947f44",
+   "after_sha256": "5b5b80bd24eb2027456d58cfc4c3286a70e288d03b47016f14b110b83cba9cd7"
+  },
+  "fx_start_menu": {
+   "map": [
+    3,
+    19
+   ],
+   "pos": [
+    12,
+    37
+   ],
+   "party": [
+    [
+     7,
+     9,
+     24
+    ]
+   ],
+   "shows": "start menu open on Route 1 (POKEMON, BAG, RED, SAVE, OPTION, EXIT) with the cursor on SAVE: the menu keeps its cursor index, left at 3 by the options step",
+   "frame_sha256": "dacf912af207a524c11bc167e9aa35a9e5b536aa31cc25f50459ff85e096d553",
+   "ram_sha256": "2f2b0ce9712084367f14d712c7279ce81fcf72216e76751648a64dfe3cb653b0",
+   "after_sha256": "7c00f2385b013d73e131537c298a127b3b448d9f72f6cda0f4b1f94e4818d906"
+  },
+  "fx_party_menu": {
+   "map": [
+    3,
+    19
+   ],
+   "pos": [
+    12,
+    37
+   ],
+   "party": [
+    [
+     7,
+     9,
+     24
+    ]
+   ],
+   "shows": "party menu from the start menu: Charmander alone, with reduced HP, 'Choose POKEMON or CANCEL.'",
+   "frame_sha256": "f69c725259c492ec9a5294e631d626d71fd174dee140547eca44713608043523",
+   "ram_sha256": "82c6de015c646246364cc8c55992547ec273f0451c258fdb92828cc36610d05c",
+   "after_sha256": "f69c725259c492ec9a5294e631d626d71fd174dee140547eca44713608043523"
+  },
+  "fx_bag_menu": {
+   "map": [
+    3,
+    19
+   ],
+   "pos": [
+    12,
+    37
+   ],
+   "party": [
+    [
+     7,
+     9,
+     24
+    ]
+   ],
+   "shows": "bag from the start menu: ITEMS pocket, empty apart from CANCEL",
+   "frame_sha256": "1f2c6e000b730b2e69ea25980b3ee0c95f4f3b97fd4dff7d0fc53b14be25cc2b",
+   "ram_sha256": "e852038f8985025f0841281ff30bafe7e5ba9a5bba20ad6325fd7da19029d228",
+   "after_sha256": "3648228cf11415356062f4e7adbdb682a00f23167f80841b5aa89c38e1ba3672"
+  },
+  "s5_viridian_pokedex": {
+   "map": [
+    3,
+    1
+   ],
+   "pos": [
+    26,
+    28
+   ],
+   "party": [
+    [
+     8,
+     26,
+     26
+    ]
+   ],
+   "shows": "S5 start: Viridian City, standing free a step outside the Pokemon Center door, facing down, with the Pokedex; Charmander Lv8 healed to full by the nurse; bag Potion x1 and Poke Ball x5",
+   "frame_sha256": "024e2d495f702b364ff63a1c1a86ca8258fe1ed7d9f2ced6fe8aaefd1d7ebb37",
+   "ram_sha256": "5102649b83c28533af022f58e1c86d477c645440317ff5774563c3e9bd58bc10",
+   "after_sha256": "86bc7a345262630ff39b88b46b0083039e048f7a6b488a40eb8b0c6c6d5b076e",
+   "builder": "tools/build_state_s5.py"
+  }
+ }
+}

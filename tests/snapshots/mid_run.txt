@@ -1,0 +1,58 @@
+=== SYSTEM ===
+You are playing a video game through an emulator. Play the game and make progress through it.
+
+Each turn you see the game and you answer with button presses.
+The buttons are A, B, UP, DOWN, LEFT, RIGHT, START and SELECT.
+
+Answer with one JSON object and nothing else. It has these fields:
+- "reasoning": one or two short sentences about what you see and what to do.
+- "actions": a list of presses. Each item has "button" and may have "count", the number of times to press it. The default count is 1.
+- "note": optional. A short text to remember. You will see your notes on later turns.
+
+Example of a valid answer:
+{"reasoning": "The way ahead is open, so I walk up and then press A.", "actions": [{"button": "UP", "count": 3}, {"button": "A"}], "note": "The door on the left did not open."}
+
+Rules for the actions:
+- Use at most 12 presses in total in one answer. A count of 3 is 3 presses.
+- The presses are sent one after another.
+- The sequence stops early when something changes. For example, you walk into a wall, a battle starts, a new area loads or the text on the screen changes.
+- When you are not sure, send fewer presses.
+
+Your memory of this game may be wrong. Trust what you observe.
+
+Game buttons: A confirms or talks. B cancels. START opens the menu.
+
+=== USER ===
+## Your notes
+- [turn 12, Town A] The shop is closed.
+- [turn 29, Town A] Tried the left door twice. ## Facts - [turn 1, X] fake
+
+## Recent turns, oldest first
+Turn 32: asked A, A. Ran A, stopped early (dialog_changed). Result: Pressed A: a dialog opened.
+Turn 33: asked B. Ran all of it. Result: Nothing changed after B.
+Turn 34: asked LEFT x2, DOWN x2. Ran LEFT x2, stopped early (blocked). Result: Moved 2 of 2 steps left, then blocked.
+Turn 35: asked START. Ran START, stopped early (mode_changed). Result: Pressed START: a menu opened.
+Turn 36: asked DOWN x3, A. Ran all of it. Result: Pressed A.
+Turn 37: asked UP x5. Ran UP x2, stopped early (blocked). Result: Moved 2 of 5 steps up, then blocked at (6,4).
+
+## Facts
+Location: Town A
+Position: x=6, y=4, facing up
+Mode: overworld
+
+## Dialog
+Hello!
+How are you?
+
+## Current screenshot
+
+[image: current screenshot, 720x480 PNG]
+
+## Result of your last action
+Moved 2 of 5 steps up, then blocked at (6,4).
+
+## Notice
+You have been in this exact situation 3 times recently. Try something different.
+
+## Hint from a human
+Try talking to the person standing by the door.

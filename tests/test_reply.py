@@ -1,0 +1,322 @@
+"""Reply schema and validation: what counts as a valid model reply."""
+import dataclasses
+import json
+
+import pytest
+
+from harness.core.interfaces import MAX_PRESSES_PER_TURN, Button, Press
+from harness.core.reply import (
+    REASON_CODES,
+    REPLY_SCHEMA,
+    InvalidReply,
+    ParsedReply,
+    parse_reply,
+    retry_message,
+)
+
+
+def _text(obj) -> str:
+    return json.dumps(obj)
+
+
+def _reply(actions, **extra) -> str:
+    obj = {"reasoning": "Walk to the door.", "actions": actions}
+    obj.update(extra)
+    return _text(obj)
+
+
+def _reason(text: str, truncated: bool = False) -> str:
+    with pytest.raises(InvalidReply) as info:
+        parse_reply(text, truncated=truncated)
+    return info.value.reason
+
+
+# --- valid replies ---------------------------------------------------------
+
+
+def test_valid_reply():
+    text = _text(
+        {
+            "reasoning": "Walk up to the door, then enter.",
+            "actions": [{"button": "UP", "count": 3}, {"button": "A"}],
+            "note": "Door is north of the bed",
+        }
+    )
+    result = parse_reply(text)
+    assert isinstance(result, ParsedReply)
+    assert result.reasoning == "Walk up to the door, then enter."
+    assert result.presses == (Press(Button.UP, 3), Press(Button.A, 1))
+    assert all(isinstance(p.button, Button) for p in result.presses)
+    assert result.note == "Door is north of the bed"
+
+
+def test_valid_reply_without_note_has_none():
+    result = parse_reply(_reply([{"button": "A"}]))
+    assert result.note is None
+
+
+def test_count_defaults_to_one():
+    result = parse_reply(_reply([{"button": "START"}]))
+    assert result.presses == (Press(Button.START, 1),)
+
+
+def test_valid_reply_in_json_code_fence():
+    body = _reply([{"button": "A"}])
+    assert parse_reply(f"```json\n{body}\n```").presses == (Press(Button.A, 1),)
+
+
+def test_valid_reply_in_plain_code_fence_with_whitespace():
+    body = _reply([{"button": "B", "count": 2}])
+    result = parse_reply(f"  \n```\n{body}\n```\n\n")
+    assert result.presses == (Press(Button.B, 2),)
+
+
+def test_fence_tag_is_case_insensitive():
+    body = _reply([{"button": "A"}])
+    assert parse_reply(f"```JSON\n{body}\n```").presses == (Press(Button.A, 1),)
+
+
+def test_surrounding_whitespace_is_tolerated():
+    body = _reply([{"button": "A"}])
+    assert parse_reply(f"\n\t{body}   \n").presses == (Press(Button.A, 1),)
+
+
+def test_empty_reasoning_is_valid():
+    result = parse_reply(_reply([{"button": "A"}], reasoning=""))
+    assert result.reasoning == ""
+
+
+def test_field_order_does_not_matter():
+    text = '{"actions": [{"button": "A"}], "note": "n", "reasoning": "r"}'
+    result = parse_reply(text)
+    assert (result.reasoning, result.note) == ("r", "n")
+
+
+# --- counts ----------------------------------------------------------------
+
+
+def test_counts_summing_to_exactly_twelve_are_valid():
+    result = parse_reply(_reply([{"button": "UP", "count": 5}, {"button": "A", "count": 7}]))
+    assert sum(p.count for p in result.presses) == MAX_PRESSES_PER_TURN == 12
+
+
+def test_twelve_single_presses_are_valid():
+    result = parse_reply(_reply([{"button": "A"}] * 12))
+    assert len(result.presses) == 12
+
+
+def test_counts_summing_to_thirteen_are_invalid():
+    assert _reason(_reply([{"button": "UP", "count": 6}, {"button": "A", "count": 7}])) == "too_many_presses"
+
+
+def test_thirteen_single_presses_are_invalid():
+    assert _reason(_reply([{"button": "A"}] * 13)) == "too_many_presses"
+
+
+def test_single_large_count_over_limit_is_invalid():
+    assert _reason(_reply([{"button": "DOWN", "count": 13}])) == "too_many_presses"
+
+
+# --- reason codes ----------------------------------------------------------
+
+
+def test_truncated_flag_makes_reply_invalid_even_when_valid():
+    assert _reason(_reply([{"button": "A"}]), truncated=True) == "truncated"
+
+
+def test_truncated_prefix_that_parses_is_still_truncated():
+    assert _reason('{"reasoning": "x", "actions": [{"button": "A"}]}', truncated=True) == "truncated"
+
+
+def test_truncated_broken_prefix_reports_truncated_not_not_json():
+    prefix = '{"reasoning": "walk", "actions": [{"button": "UP"'
+    assert _reason(prefix, truncated=True) == "truncated"
+    assert _reason(prefix) == "not_json"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "",
+        "   ",
+        "Sure! " + _reply([{"button": "A"}]),
+        _reply([{"button": "A"}]) + "\nHope this helps.",
+        "```json\n" + _reply([{"button": "A"}]) + "\n```\nDone.",
+        _reply([{"button": "A"}]) + _reply([{"button": "B"}]),
+        _reply([{"button": "A"}]) + "\n" + _reply([{"button": "B"}]),
+        '{"reasoning": "x", "actions": [{"button": "A"},]}',
+        "{'reasoning': 'x', 'actions': [{'button': 'A'}]}",
+        '{"reasoning": "x", "actions": [{"button": "A", "count": NaN}]}',
+        '{"reasoning": "x", "reasoning": "y", "actions": [{"button": "A"}]}',
+        "```json\n" + _reply([{"button": "A"}]),
+    ],
+)
+def test_text_that_is_not_exactly_one_json_object(text):
+    assert _reason(text) == "not_json"
+
+
+@pytest.mark.parametrize("text", ["[]", '["UP"]', '"A"', "5", "null", "true"])
+def test_top_level_not_object(text):
+    assert _reason(text) == "not_object"
+
+
+def test_missing_reasoning():
+    assert _reason(_text({"actions": [{"button": "A"}]})) == "missing_field"
+
+
+def test_missing_actions():
+    assert _reason(_text({"reasoning": "x"})) == "missing_field"
+
+
+def test_action_missing_button():
+    assert _reason(_text({"reasoning": "x", "actions": [{"count": 2}]})) == "missing_field"
+
+
+def test_extra_top_level_field():
+    assert _reason(_reply([{"button": "A"}], score=3)) == "extra_field"
+
+
+def test_extra_field_inside_action():
+    assert _reason(_reply([{"button": "A", "hold": 5}])) == "extra_field"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        _text({"reasoning": 5, "actions": [{"button": "A"}]}),
+        _text({"reasoning": None, "actions": [{"button": "A"}]}),
+        _text({"reasoning": "x", "actions": "UP"}),
+        _text({"reasoning": "x", "actions": {"button": "A"}}),
+        _text({"reasoning": "x", "actions": ["A"]}),
+        _reply([{"button": "A"}], note=5),
+        _reply([{"button": "A"}], note=["x"]),
+        _reply([{"button": "A"}], note=True),
+    ],
+)
+def test_bad_types(text):
+    assert _reason(text) == "bad_type"
+
+
+@pytest.mark.parametrize("button", ["JUMP", "", " A", "A ", "START2", "L", "R", None, 5, ["A"]])
+def test_bad_button(button):
+    assert _reason(_reply([{"button": button}])) == "bad_button"
+
+
+def test_bad_button_later_in_list_is_reported():
+    assert _reason(_reply([{"button": "A"}, {"button": "Z"}])) == "bad_button"
+
+
+@pytest.mark.parametrize("count", [0, -1, 1.0, 2.5, "2", "", True, False, None, [2]])
+def test_bad_count(count):
+    assert _reason(_reply([{"button": "A", "count": count}])) == "bad_count"
+
+
+def test_empty_actions_is_no_actions():
+    assert _reason(_reply([])) == "no_actions"
+
+
+def test_button_names_are_case_insensitive():
+    names = ["up", "a", "Start", "select", "DoWn", "b", "Left", "RIGHT"]
+    result = parse_reply(_reply([{"button": name} for name in names]))
+    assert [p.button for p in result.presses] == [
+        Button.UP, Button.A, Button.START, Button.SELECT,
+        Button.DOWN, Button.B, Button.LEFT, Button.RIGHT,
+    ]
+
+
+# --- notes -----------------------------------------------------------------
+
+
+@pytest.mark.parametrize("note", ["", "   ", "\n\t \n", None])
+def test_empty_or_null_note_becomes_none(note):
+    assert parse_reply(_reply([{"button": "A"}], note=note)).note is None
+
+
+def test_whitespace_only_note_becomes_none():
+    assert parse_reply(_reply([{"button": "A"}], note=" \t\n ")).note is None
+
+
+def test_note_text_is_kept_as_written():
+    assert parse_reply(_reply([{"button": "A"}], note="  Door north  ")).note == "  Door north  "
+
+
+# --- result object ---------------------------------------------------------
+
+
+def test_parsed_reply_is_frozen():
+    result = parse_reply(_reply([{"button": "A"}]))
+    with pytest.raises(dataclasses.FrozenInstanceError):
+        result.note = "changed"
+
+
+def test_invalid_reply_carries_reason_and_message():
+    with pytest.raises(InvalidReply) as info:
+        parse_reply(_reply([{"button": "JUMP"}]))
+    assert info.value.reason == "bad_button"
+    assert "JUMP" in info.value.message
+    assert info.value.reason in str(info.value)
+
+
+def test_unknown_reason_code_is_rejected():
+    with pytest.raises(ValueError):
+        InvalidReply("mostly_fine", "x")
+
+
+def test_every_reason_code_is_exercised_by_a_test():
+    assert set(REASON_CODES) == {
+        "truncated", "not_json", "not_object", "missing_field", "extra_field",
+        "bad_type", "bad_button", "bad_count", "no_actions", "too_many_presses",
+    }
+
+
+# --- schema ----------------------------------------------------------------
+
+
+def test_schema_is_json_serialisable():
+    assert json.loads(json.dumps(REPLY_SCHEMA)) == REPLY_SCHEMA
+
+
+def test_schema_buttons_match_button_enum():
+    buttons = REPLY_SCHEMA["properties"]["actions"]["items"]["properties"]["button"]["enum"]
+    assert buttons == [b.value for b in Button]
+    assert set(buttons) == {b.value for b in Button}
+
+
+def test_schema_property_order():
+    assert list(REPLY_SCHEMA["properties"]) == ["reasoning", "actions", "note"]
+
+
+def test_schema_required_and_no_extra_properties():
+    assert REPLY_SCHEMA["required"] == ["reasoning", "actions"]
+    assert REPLY_SCHEMA["additionalProperties"] is False
+    assert REPLY_SCHEMA["properties"]["actions"]["items"]["additionalProperties"] is False
+    assert REPLY_SCHEMA["properties"]["actions"]["items"]["required"] == ["button"]
+
+
+def test_schema_count_is_integer_at_least_one():
+    count = REPLY_SCHEMA["properties"]["actions"]["items"]["properties"]["count"]
+    assert count == {"type": "integer", "minimum": 1}
+
+
+# --- retry message ---------------------------------------------------------
+
+
+@pytest.mark.parametrize("reason", REASON_CODES)
+def test_retry_message_is_plain_and_restates_shape(reason):
+    error = InvalidReply(reason, "something specific went wrong")
+    message = retry_message(error)
+    assert isinstance(message, str)
+    assert "\n" not in message
+    assert "one JSON object" in message
+    assert '"reasoning"' in message and '"actions"' in message
+    assert str(MAX_PRESSES_PER_TURN) in message
+
+
+def test_retry_message_names_the_problem():
+    error = InvalidReply("bad_button", "action 1 has button 'JUMP'")
+    assert "JUMP" in retry_message(error)
+
+
+def test_retry_message_for_truncated_says_cut_off():
+    message = retry_message(InvalidReply("truncated", "the reply hit the output token limit"))
+    assert "cut off" in message

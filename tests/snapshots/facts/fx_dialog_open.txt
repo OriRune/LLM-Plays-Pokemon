@@ -1,0 +1,9 @@
+Location: Pallet Town
+Position: x=9, y=10, facing down
+Mode: a dialog box is open
+Party: none
+Badges: 0
+Money: 3000
+Bag: none
+Has Pokédex: no
+Has a Pokémon: no

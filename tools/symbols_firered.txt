@@ -1,0 +1,306 @@
+# Symbols the state reader needs, for Pokemon FireRed US v1.0 (BPRE rev 0).
+# Names must exist in vendor/pret/pokefirered-symbols/pokefirered.sym.
+# Generate with the command in tools/gen_symbols.py's docstring.
+# 's' prefix = static (file-local) in the source; the sym file still lists them.
+
+# --- ROM identity (ROM region; read from the loaded ROM) ---
+RomHeaderGameCode
+RomHeaderSoftwareVersion
+
+# --- Save data: read THROUGH these pointers every time, never cache their targets ---
+gSaveBlock1Ptr
+gSaveBlock2Ptr
+gPokemonStoragePtr
+
+# --- Party ---
+gPlayerParty
+gPlayerPartyCount
+gEnemyParty
+gEnemyPartyCount
+
+# --- Battle ---
+gBattleTypeFlags
+gBattleMons
+gBattlersCount
+gActiveBattler
+gBattleOutcome
+gBattleMainFunc
+gBattleControllerExecFlags
+gDisplayedStringBattle
+
+# --- Main loop: gMain holds callback1 / callback2 / inBattle ---
+gMain
+CB1_Overworld
+
+# --- gMain.callback2 values: overworld and map loading ---
+CB2_Overworld
+CB2_OverworldBasic
+CB2_LoadMap
+CB2_LoadMap2
+CB2_NewGame
+CB2_ContinueSavedGame
+CB2_WhiteOut
+CB2_ReturnToField
+CB2_ReturnToFieldLocal
+CB2_ReturnToFieldWithOpenMenu
+CB2_ReturnToFieldContinueScript
+CB2_ReturnToFieldContinueScriptPlayMapMusic
+
+# --- gMain.callback2 values: battle ---
+CB2_InitBattle
+CB2_InitBattleInternal
+CB2_HandleStartBattle
+BattleMainCB2
+CB2_ReshowBattleScreenAfterMenu
+CB2_EndWildBattle
+CB2_EndScriptedWildBattle
+CB2_EndTrainerBattle
+CB2_EvolutionSceneUpdate
+
+# --- gMain.callback2 values: menus opened from the overworld / battle ---
+CB2_BagMenuRun
+CB2_BagMenuFromStartMenu
+CB2_BagMenuFromBattle
+CB2_InitPartyMenu
+CB2_UpdatePartyMenu
+CB2_PartyMenuFromStartMenu
+CB2_RunPokemonSummaryScreen
+CB2_PokedexScreen
+CB2_OpenPokedexFromStartMenu
+CB2_OptionMenu
+CB2_TrainerCard
+CB2_BuyMenu
+CB2_PokeStorage
+CB2_RegionMap
+CB2_NamingScreen
+
+# --- gMain.callback2 values: boot, title, new game ---
+CB2_InitTitleScreen
+CB2_TitleScreenRun
+CB2_InitMainMenu
+CB2_MainMenu
+CB2_NewGameScene
+CB2_Intro
+
+# --- Player control, scripts, dialog boxes ---
+sLockFieldControls              # ArePlayerFieldControlsLocked() returns this
+sGlobalScriptContextStatus      # 0 running, 1 waiting, 2 shutdown (ScriptContext_IsEnabled)
+sGlobalScriptContext
+sImmediateScriptContext
+sMessageBoxType                 # field message box: hidden / shown
+gPlayerAvatar
+gObjectEvents
+gMapHeader
+
+# --- Text ---
+gStringVar1
+gStringVar2
+gStringVar3
+gStringVar4                     # field dialog text is expanded into this before printing
+sTextPrinters                   # one struct TextPrinter per window; each has an 'active' byte
+gTextFlags
+
+# --- Transitions and tasks ---
+gPaletteFade
+gTasks
+Task_BattleTransition           # task func: present in gTasks while the battle transition runs
+Task_StartMenuHandleInput       # task func: present in gTasks while the start menu is open
+Task_DrawFieldMessageBox        # task func: present in gTasks while a field message box is up
+
+# --- ROM name tables and map tables (WP2.1: cross-checks of the generated profile tables) ---
+gSpeciesNames           # 412 entries of POKEMON_NAME_LENGTH + 1 = 11 bytes
+gMoveNames              # 355 entries of MOVE_NAME_LENGTH + 1 = 13 bytes
+gItems                  # 375 struct Item entries of 44 bytes; name[ITEM_NAME_LENGTH = 14] comes first
+gAbilityNames           # 78 entries of ABILITY_NAME_LENGTH + 1 = 13 bytes
+gTypeNames              # 18 entries of TYPE_NAME_LENGTH + 1 = 7 bytes
+gNatureNamePointers     # 25 pointers to nature name strings
+sMapNames               # pointers to region map section names, from MAPSEC_PALLET_TOWN on
+gMapGroups              # pointers to each map group's table of MapHeader pointers
+
+# --- Game mode, idle detection and on-screen text (WP2.4, harness/gen3/mode.py) ---
+# Names that occur at several addresses are requested by address under an alias
+# ('alias = name@0xADDRESS'; see tools/gen_symbols.py).
+gBattlerControllerFuncs         # one controller function per battler; [0] is the player
+gActionSelectionCursor          # u8[4]: action menu cursor per battler (0 FIGHT, 1 BAG, 2 POKEMON, 3 RUN)
+gMoveSelectionCursor            # u8[4]: move menu cursor per battler
+gBattleBufferA                  # u8[4][0x200]: controller command buffers; ChooseMoveStruct at [battler][4]
+gBattlescriptCurrInstr          # pointer to the battle script command being run
+gBattleCommunication            # u8[8]; CURSOR_POSITION (1) is the battle yes/no cursor
+HandleInputChooseAction_Player = HandleInputChooseAction@0x0802E438    # battle_controller_player.c
+HandleInputChooseAction_Safari = HandleInputChooseAction@0x080DD5A4    # battle_controller_safari.c
+HandleInputChooseAction_OakOldMan = HandleInputChooseAction@0x080E763C # battle_controller_oak_old_man.c
+HandleInputChooseAction_Pokedude = HandleInputChooseAction@0x08156140  # battle_controller_pokedude.c
+HandleInputChooseMove           # battle_controller_player.c (global)
+OakOldManHandleInputChooseMove  # the first rival battle's controller; calls HandleInputChooseMove
+HandleInputChooseTarget         # battle_controller_player.c: double-battle target choice
+Task_BattleStart                # battle_setup.c: runs the battle transition, then starts the battle
+CB2_EndMarowakBattle
+sStartMenuCallback              # start_menu.c: StartCB_HandleInput while the menu takes input
+sStartMenuCursorPos
+sNumStartMenuItems
+sStartMenuOrder                 # u8[9]: STARTMENU_* ids in display order
+StartCB_HandleInput
+task50_startmenu                # start_menu.c: draws the start menu, then becomes Task_StartMenuHandleInput
+sSaveDialogCB                   # start_menu.c: save dialog step
+SaveDialogCB_AskSaveHandleInput
+SaveDialogCB_AskOverwriteOrReplacePreviousFileHandleInput
+sMenu_Menu = sMenu@0x0203ADE4   # menu.c struct Menu (cursorPos, min/max) used by yes/no and list menus
+Task_YesNoMenu_HandleInput      # script_menu.c: yesnobox; reads keys once data[2] (tTimer) reaches 5
+Task_MultichoiceMenu_HandleInput
+Task_MapNamePopup
+WaitForAorBPress                # scrcmd.c: native script wait set by waitbuttonpress
+IsFieldMessageBoxHidden         # scrcmd.c: native script wait set by waitmessage
+WaitForMovementFinish           # scrcmd.c: native script wait set by waitmovement
+CB2_InitOptionMenu              # pret names swapped: this one RUNS the option menu (see AGENTS.md)
+sOptionMenuPtr                  # option_menu.c: struct OptionMenu *; loadState u8 at +0x10, 2 = input
+Task_OptionMenu
+Task_HandleChooseMonInput       # party_menu.c: choosing a party member
+Task_HandleSelectionMenuInput   # party_menu.c: the SUMMARY/SWITCH/CANCEL box for one member
+gPartyMenu                      # struct PartyMenu; slotId s8 at +9
+Task_BagMenu_HandleInput        # item_menu.c: the bag's item list
+Task_FieldItemContextMenuHandleInput
+Task_AnimateWin0v               # item_menu.c: the bag's opening animation; input waits for it
+gBagMenuState
+sScriptMenuDelay = sDelay@0x02039988  # script_menu.c: frames before a multichoice menu reads keys
+gBattleScripting                # struct BattleScripting: drawlvlupboxState +0x1E, learnMoveState +0x1F
+CB2_OptionsMenuFromStartMenu    # option_menu.c: allocates the option menu, then CB2_OptionMenu builds it
+CB2_DoChangeMap                 # overworld.c: one frame between CB2_LoadMap and CB2_LoadMap2
+# Field tasks that run warps and returns to the field (field_fadetransition.c, field_screen_effect.c)
+Task_ExitDoor
+Task_ExitNonAnimDoor
+Task_ExitNonDoor
+Task_TeleportWarpIn
+Task_Teleport2Warp
+Task_TeleportWarp
+Task_DoorWarp
+Task_StairWarp
+Task_ExitStairs
+Task_WaitFadeAndCreateStartMenuTask
+Task_SafariZoneRanOutOfBalls
+Task_ContinueScript
+Task_BarnDoorWipe
+Task_RushInjuredPokemonToCenter
+gSpecialVars                    # event_data.c: u16 *const gSpecialVars[]; VarGet reads ids 0x8000+ through it
+gFieldCallback                  # overworld.c: run once when the field fades back in, then cleared
+FieldCB_SafariZoneRanOutOfBalls # battle_setup.c sets it after every wild battle (despite the name)
+sTrainerCardDataPtr             # trainer_card.c: struct TrainerCardData *; mainState u8 at +0
+Task_TrainerCard
+sYesNoWindowId                  # menu.c: window of the open yes/no box; sMenu.windowId matches it while it takes input
+StartCB_Save1
+StartCB_Save2                   # start_menu.c: sStartMenuCallback while the save dialog runs
+StartMenuSaveCallback
+StartMenuPokemonCallback
+StartMenuBagCallback
+StartMenuPlayerCallback
+StartMenuOptionCallback
+StartMenuExitCallback
+CB2_OpenBagMenu                 # item_menu.c: builds the bag screen
+CB2_InitTrainerCard             # trainer_card.c: builds the trainer card
+Task_ClosePartyMenuAndSetCB2    # party_menu.c: closing the party menu
+Task_ItemMenu_WaitFadeAndSwitchToExitCallback  # item_menu.c: closing the bag
+HandleMoveSwitching             # battle_controller_player.c: SELECT in the move menu, reordering moves
+SaveDialogCB_PrintAskSaveText   # start_menu.c: first save step; draws the stats window before the message
+sMonSummaryScreen               # pokemon_summary_screen.c: struct PokemonSummaryScreenData *; state3270 u8 at +0x3270
+Task_InputHandler_Info          # summary screen pages: input while state3270 == PSS_STATE3270_HANDLEINPUT (2)
+Task_PokeSum_FlipPages
+Task_PokeSum_SwitchDisplayedPokemon
+Task_HandleInput_SelectMove     # summary screen move details page
+Task_FlipPages_FromInfo
+CB2_ShowPokemonSummaryScreen    # pokemon_summary_screen.c: opening and building the summary screen
+CB2_SetUpPSS
+CB2_ReturnToPartyMenuFromSummaryScreen  # party_menu.c
+gMultiUsePlayerCursor           # battle_main.c: the second cursor while reordering moves (HandleMoveSwitching)
+
+# --- Folded in from reader.py, party.py and the reader fixture builder ---
+sSpecialFlags                   # event_data.c: u8[16], flags 0x4000..0x407F
+gSpecialVar_Result              # event_data.c: VAR_RESULT (0x800D), u16
+VMap                            # fieldmap.c: s32 Xsize, s32 Ysize, u16 *map (the live map grid)
+gSpeciesInfo                    # struct SpeciesInfo[412], 28 bytes each in the ROM
+gBattleMoves                    # struct BattleMove[355], 12 bytes each in the ROM
+gBattlerPartyIndexes            # u16[4]
+gBattlerPositions               # u8[4]
+gAbsentBattlerFlags             # u8
+gExperienceTables               # u32[8][101]: experience needed per growth rate and level
+
+# --- WP2.4b: screens the mode reader learned (harness/gen3/mode.py) ---
+# Generic menus and messages
+ListMenuDummyTask               # list_menu.c: the task whose data[] holds a struct ListMenu (list_menu.h)
+sMessageWindowId                # menu_helpers.c: window (= printer) of the message DisplayMessageAndContinueTask printed
+Task_ContinueTaskAfterMessagePrints  # menu_helpers.c: waits for that message to finish printing
+Task_CallYesOrNoCallback        # menu_helpers.c: a yes/no box made by CreateYesNoMenuWithCallbacks (shop, bag)
+sMultichoiceLists               # script_menu.c: struct MultichoiceListStruct {const MenuAction *list; u8 count;} per MULTICHOICE_*
+# Party menu submenu
+sPartyMenuInternal              # party_menu.c: struct PartyMenuInternal *; actions[8] at +0x0F, numActions at +0x17
+sCursorOptions                  # party_menu.c (data/party_menu.h): {const u8 *text; TaskFunc func;} per CURSOR_OPTION_*
+# Summary screen: the move to forget when learning a fifth move
+Task_InputHandler_SelectOrForgetMove
+sMoveSelectionCursorPos         # pokemon_summary_screen.c: u8, 0..3 known moves, 4 the new move
+# Bag
+sBagMenuDisplay                 # item_menu.c: struct BagMenuAlloc *; itemOriginalLocation u8 at +4
+sPocketNames                    # item_menu.c: const u8 *const[3]: ITEMS, KEY ITEMS, POKé BALLS
+sContextMenuItemsPtr            # item_menu.c: const u8 * to the ITEMMENUACTION_* ids of the open submenu
+sContextMenuNumItems
+sItemMenuContextActions         # item_menu.c: struct MenuAction per ITEMMENUACTION_*
+gSpecialVar_ItemId              # item_menu.c: the item the bag works on
+Task_MoveItemInPocket_HandleInput   # item_menu.c: SELECT in the field bag: moving an item
+Task_SelectQuantityToToss
+Task_SelectQuantityToSell
+Task_WaitPressAB_AfterSell
+# Mart
+sShopData                       # shop.c: struct ShopData; itemPrice u32 at +8
+sShopMenuActions_BuySellQuit    # shop.c: struct MenuAction[3]: BUY, SELL, SEE YA!
+Task_ShopMenu                   # shop.c: the BUY / SELL / SEE YA! box (Menu_ProcessInputNoWrapAround)
+Task_BuyMenu                    # shop.c: the buy list (ListMenu_ProcessInput)
+Task_BuyHowManyDialogueHandleInput  # shop.c: the quantity box
+Task_ReturnToItemListAfterItemPurchase  # shop.c: "Here you are! Thank you!" waits for A or B
+gText_Var1CertainlyHowMany      # strings.c: "{STR_VAR_1}? Certainly.\nHow many would you like?"
+gText_HereYouGoThankYou
+# Naming screen
+sNamingScreen                   # naming_screen.c: struct NamingScreenData *
+Task_NamingScreen               # naming_screen.c: main state machine; state u8 at +0x1E10
+Task_HandleInput                # naming_screen.c: keyboard input; data[0] tState (1 = enabled)
+Task_UpdateButtonFlash
+sKeyboardChars                  # naming_screen.c: u8[3][4][8], KEYBOARD_LETTERS_LOWER/UPPER/SYMBOLS
+sPageColumnCounts               # naming_screen.c: u8[3], columns per keyboard
+gSprites                        # sprite.c: struct Sprite[65], 0x44 bytes; data[] s16 at +0x2E
+gText_HowManyWouldYouLikeToSell # strings.c: "{STR_VAR_1}?\nHow many would you like to sell?"
+gText_TurnedOverItemsWorthYen
+gText_TossOutHowManyStrVar1s
+gText_ThrowAwayStrVar2OfThisItemQM
+# Pokédex
+sPokedexScreenData              # pokedex_screen.c: struct PokedexScreenData *; state u8 at +1, dexSpecies u16 at +0x5A
+Task_DexScreen_RegisterMonToPokedex  # pokedex_screen.c: the new entry shown after a catch; state 11 waits for A or B
+gBattleResources                # battle_main.c: struct BattleResources *; beforeLvlUp (struct StatsArray *) at +0x10
+gBattleStruct                   # battle_main.c: struct BattleStruct *; expGetterMonId u8 at +0x10
+# Screens being built or left (transient; never idle)
+CB2_InitBuyMenu                 # shop.c: builds the buy screen
+CB2_GoToSellMenu                # shop.c: SELL, on its way to the bag
+# Bag tasks that run for a few frames between input states (src/item_menu.c)
+Task_ItemContextMenuByLocation
+Task_ItemContext_FieldOrBattle
+Task_AnimateSwitchPockets
+Task_SellItem_Yes
+Task_FinalizeSaleToShop
+Task_TossItem_Yes
+Task_ItemMenuAction_BattleUse
+Task_TossItem_No
+Task_SellItem_No
+Task_ConfirmTossItems
+Task_ItemMenuAction_Toss
+Task_ItemMenuAction_Cancel
+Task_ReturnToBagFromContextMenu
+Task_RedrawArrowsAndReturnToBagMenuSelect
+Task_PrintSaleConfirmationText
+Task_ShowSellYesNoMenu
+Task_InitSaleQuantitySelectInterface
+Task_ItemContext_Sell
+Task_WaitAB_RedrawAndReturnToBag   # item_menu.c: "Threw away ..." waits for A or B
+gText_ThrewAwayStrVar2StrVar1s  # strings.c: "Threw away {STR_VAR_2}\n{STR_VAR_1}(s)."
+Task_PokedexScreen              # pokedex_screen.c: the top menu (mode list); state 6 takes keys
+Task_DexScreen_NumericalOrder   # state 6 takes keys
+Task_DexScreen_CharacteristicOrder  # state 6 takes keys
+Task_DexScreen_CategorySubmenu  # a habitat page; state 5 takes keys
+Task_DexScreen_ShowMonPage      # a species' page; states 5 and 9 take keys
+CB2_ClosePokedex                # pokedex_screen.c: leaving the Pokédex
+CB2_LoadNamingScreen            # naming_screen.c: builds the naming screen
+ChangePokemonNickname_CB        # field_specials.c: after the starter's naming screen

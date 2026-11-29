@@ -1,0 +1,10 @@
+Location: Route 1
+Position: x=12, y=37, facing down
+Mode: the Pokémon menu is open
+Party:
+1. Charmander Lv 7, HP 9/24, Scratch 28/35, Growl 40/40, Ember 25/25
+Badges: 0
+Money: 3080
+Bag: none
+Has Pokédex: no
+Has a Pokémon: yes

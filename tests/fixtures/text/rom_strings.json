@@ -1,0 +1,154 @@
+[
+ {
+  "label": "PalletTown_Text_OakDontGoOut",
+  "address": 135780140,
+  "file": "data/maps/PalletTown/text.inc",
+  "covers": "script text with a new line",
+  "source": "OAK: Hey! Wait!\\nDon't go out!",
+  "bytes": "c9bbc5f000c2d9edab00d1d5dde8abfebee3e2b4e800dbe300e3e9e8abff"
+ },
+ {
+  "label": "PalletTown_Text_OakGrassUnsafeNeedMon",
+  "address": 135780170,
+  "file": "data/maps/PalletTown/text.inc",
+  "covers": "pages (\\p) and lines",
+  "source": "OAK: It's unsafe!\\nWild POKéMON live in tall grass!\\pYou need your own POKéMON for\\nyour protection.\\pI know!\\nHere, come with me!",
+  "bytes": "c9bbc5f000c3e8b4e700e9e2e7d5dad9abfed1dde0d800cac9c51bc7c9c800e0ddead900dde200e8d5e0e000dbe6d5e7e7abfbd3e3e900e2d9d9d800ede3e9e600e3ebe200cac9c51bc7c9c800dae3e6feede3e9e600e4e6e3e8d9d7e8dde3e2adfbc300dfe2e3ebabfec2d9e6d9b800d7e3e1d900ebdde8dc00e1d9abff"
+ },
+ {
+  "label": "PalletTown_Text_PlayersHouse",
+  "address": 135780479,
+  "file": "data/maps/PalletTown/text.inc",
+  "covers": "{PLAYER}",
+  "source": "{PLAYER}'s house",
+  "bytes": "fd01b4e700dce3e9e7d9ff"
+ },
+ {
+  "label": "PalletTown_Text_RivalsHouse",
+  "address": 135780490,
+  "file": "data/maps/PalletTown/text.inc",
+  "covers": "{RIVAL}",
+  "source": "{RIVAL}'s house",
+  "bytes": "fd06b4e700dce3e9e7d9ff"
+ },
+ {
+  "label": "PalletTown_Text_CaughtXImpressiveFollowMe",
+  "address": 135780778,
+  "file": "data/maps/PalletTown/text.inc",
+  "covers": "{STR_VAR_2}, ellipsis, {PLAYER}",
+  "source": "You've caught… {STR_VAR_2}!?\\nNow, this is impressive!\\pThere's something I wanted to ask\\nof you, {PLAYER}.\\pCome.\\nFollow me.",
+  "bytes": "d3e3e9b4ead900d7d5e9dbdce8b000fd03abacfec8e3ebb800e8dcdde700dde700dde1e4e6d9e7e7ddead9abfbcedcd9e6d9b4e700e7e3e1d9e8dcdde2db00c300ebd5e2e8d9d800e8e300d5e7dffee3da00ede3e9b800fd01adfbbde3e1d9adfec0e3e0e0e3eb00e1d9adff"
+ },
+ {
+  "label": "PewterCity_Gym_Text_BrockDefeat",
+  "address": 135859791,
+  "file": "data/maps/PewterCity_Gym/text.inc",
+  "covers": "scroll (\\l), FONT_NORMAL/FONT_MALE, PAUSE_MUSIC, PLAY_BGM, PAUSE 0xFE, PAUSE 0x56, RESUME_MUSIC",
+  "source": "I took you for granted, and so\\nI lost.\\pAs proof of your victory, I confer\\non you this…the official POKéMON\\lLEAGUE BOULDERBADGE.\\p{FONT_NORMAL}{PLAYER} received the BOULDERBADGE\\nfrom BROCK!{PAUSE_MUSIC}{PLAY_BGM}{MUS_OBTAIN_BADGE}{PAUSE 0xFE}{PAUSE 0x56}{RESUME_MUSIC}\\p{FONT_MALE}Just having the BOULDERBADGE makes\\nyour POKéMON more powerful.\\pIt also enables the use of the\\nmove FLASH outside of battle.\\pOf course, a POKéMON must know the\\nmove FLASH to use it.",
+  "bytes": "c300e8e3e3df00ede3e900dae3e600dbe6d5e2e8d9d8b800d5e2d800e7e3fec300e0e3e7e8adfbbbe700e4e6e3e3da00e3da00ede3e9e600eaddd7e8e3e6edb800c300d7e3e2dad9e6fee3e200ede3e900e8dcdde7b0e8dcd900e3dadaddd7ddd5e000cac9c51bc7c9c8fac6bfbbc1cfbf00bcc9cfc6bebfccbcbbbec1bfadfbfc0602fd0100e6d9d7d9ddead9d800e8dcd900bcc9cfc6bebfccbcbbbec1bffedae6e3e100bcccc9bdc5abfc17fc0b0401fc08fefc0856fc18fbfc0604c4e9e7e800dcd5eadde2db00e8dcd900bcc9cfc6bebfccbcbbbec1bf00e1d5dfd9e7feede3e9e600cac9c51bc7c9c800e1e3e6d900e4e3ebd9e6dae9e0adfbc3e800d5e0e7e300d9e2d5d6e0d9e700e8dcd900e9e7d900e3da00e8dcd9fee1e3ead900c0c6bbcdc200e3e9e8e7ddd8d900e3da00d6d5e8e8e0d9adfbc9da00d7e3e9e6e7d9b800d500cac9c51bc7c9c800e1e9e7e800dfe2e3eb00e8dcd9fee1e3ead900c0c6bbcdc200e8e300e9e7d900dde8adff"
+ },
+ {
+  "label": "Text_OnlyPassWithBadgeOhGoAhead",
+  "address": 135944249,
+  "file": "data/text/route23.inc",
+  "covers": "{STR_VAR_1}, PAUSE_MUSIC, PLAY_BGM, PAUSE 0x60, RESUME_MUSIC",
+  "source": "You can pass here only if you have\\nthe {STR_VAR_1}.\\pOh! That is the {STR_VAR_1}!{PAUSE_MUSIC}{PLAY_BGM}{MUS_LEVEL_UP}{PAUSE 0x60}{RESUME_MUSIC}\\pOkay, then.\\nPlease, go right ahead.",
+  "bytes": "d3e3e900d7d5e200e4d5e7e700dcd9e6d900e3e2e0ed00ddda00ede3e900dcd5ead9fee8dcd900fd02adfbc9dcab00cedcd5e800dde700e8dcd900fd02abfc17fc0b0101fc0860fc18fbc9dfd5edb800e8dcd9e2adfecae0d9d5e7d9b800dbe300e6dddbdce800d5dcd9d5d8adff"
+ },
+ {
+  "label": "sText_PkmnGrewToLv",
+  "address": 138392206,
+  "file": "src/battle_message.c",
+  "covers": "battle: B_BUFF1/B_BUFF2, WAIT_SE, trailing page",
+  "source": "{B_BUFF1} grew to\\nLV. {B_BUFF2}!{WAIT_SE}\\p",
+  "bytes": "fd0000dbe6d9eb00e8e3fec6d0ad00fd01abfc0afbff"
+ },
+ {
+  "label": "sText_PlayerPanicked",
+  "address": 138392657,
+  "file": "src/battle_message.c",
+  "covers": "battle: B_PLAYER_NAME, yen sign, PAUSE_UNTIL_PRESS",
+  "source": "{B_PLAYER_NAME} panicked and lost ¥{B_BUFF1}…\\p… … … …\\p{B_PLAYER_NAME} whited out!{PAUSE_UNTIL_PRESS}",
+  "bytes": "fd2300e4d5e2ddd7dfd9d800d5e2d800e0e3e7e800b7fd00b0fbb000b000b000b0fbfd2300ebdcdde8d9d800e3e9e8abfc09ff"
+ },
+ {
+  "label": "sText_123Poof",
+  "address": 138398727,
+  "file": "src/battle_message.c",
+  "covers": "PAUSE 32/15, PLAY_SE SE_BALL_BOUNCE_1",
+  "source": "{PAUSE 32}1, {PAUSE 15}2, and{PAUSE 15}… {PAUSE 15}… {PAUSE 15}… {PAUSE 15}{PLAY_SE SE_BALL_BOUNCE_1}Poof!\\p",
+  "bytes": "fc0820a2b800fc080fa3b800d5e2d8fc080fb000fc080fb000fc080fb000fc080ffc103100cae3e3daabfbff"
+ },
+ {
+  "label": "sText_GotAwaySafely",
+  "address": 138398858,
+  "file": "src/battle_message.c",
+  "covers": "PLAY_SE SE_FLEE",
+  "source": "{PLAY_SE SE_FLEE}Got away safely!\\p",
+  "bytes": "fc101100c1e3e800d5ebd5ed00e7d5dad9e0edabfbff"
+ },
+ {
+  "label": "gText_FreshWater_200",
+  "address": 138508676,
+  "file": "src/strings.c",
+  "covers": "CLEAR_TO, FONT_SMALL, yen sign",
+  "source": "FRESH WATER{CLEAR_TO 0x57}{FONT_SMALL}¥200",
+  "bytes": "c0ccbfcdc200d1bbcebfccfc1357fc0600b7a3a1a1ff"
+ },
+ {
+  "label": "gText_PokemonHabitats",
+  "address": 138501600,
+  "file": "src/strings.c",
+  "covers": "COLOR, SHADOW",
+  "source": "{COLOR DYNAMIC_COLOR6}{SHADOW DYNAMIC_COLOR5}POKéMON HABITATS",
+  "bytes": "fc010ffc030ecac9c51bc7c9c800c2bbbcc3cebbcecdff"
+ },
+ {
+  "label": "gText_BirchInTrouble",
+  "address": 138502410,
+  "file": "src/strings.c",
+  "covers": "Japanese table, HIGHLIGHT, COLOR",
+  "source": "{HIGHLIGHT DYNAMIC_COLOR6}{COLOR WHITE}オダマキはかせが ピンチだ!\\nポケモンを だして たすけてあげよう!",
+  "bytes": "fc020ffc010155916f571a060e37009c7e6141abfe9f59737e2d00410c1300100d0913013a2603abff"
+ },
+ {
+  "label": "gText_NumberClear01",
+  "address": 138502694,
+  "file": "src/strings.c",
+  "covers": "NO extra symbol, CLEAR",
+  "source": "{NO}{CLEAR 0x01}",
+  "bytes": "f908fc1101ff"
+ },
+ {
+  "label": "gText_Escape3",
+  "address": 138502703,
+  "file": "src/strings.c",
+  "covers": "ESCAPE",
+  "source": "{ESCAPE 0x03}",
+  "bytes": "fc0c03ff"
+ },
+ {
+  "label": "gText_BattleMenu",
+  "address": 138405669,
+  "file": "src/battle_message.c",
+  "covers": "PALETTE, COLOR_HIGHLIGHT_SHADOW, CLEAR_TO",
+  "source": "{PALETTE 5}{COLOR_HIGHLIGHT_SHADOW 13 14 15}FIGHT{CLEAR_TO 56}BAG\\nPOKéMON{CLEAR_TO 56}RUN",
+  "bytes": "fc0505fc040d0e0fc0c3c1c2cefc1338bcbbc1fecac9c51bc7c9c8fc1338cccfc8ff"
+ },
+ {
+  "label": "gText_EasyChatKeyboard_ABCDEFothers",
+  "address": 138914008,
+  "file": "src/keyboard_text.c",
+  "covers": "CLEAR",
+  "source": "{CLEAR 11}A{CLEAR 6}B{CLEAR 6}C{CLEAR 26}D{CLEAR 6}E{CLEAR 6}F{CLEAR 26}others",
+  "bytes": "fc110bbbfc1106bcfc1106bdfc111abefc1106bffc1106c0fc111ae3e8dcd9e6e7ff"
+ },
+ {
+  "label": "gText_UPDOWNPick_ABUTTONNext_BBUTTONBack",
+  "address": 138501472,
+  "file": "src/strings.c",
+  "covers": "keypad icons",
+  "source": "{DPAD_UPDOWN}PICK {A_BUTTON}NEXT {B_BUTTON}CANCEL",
+  "bytes": "f80acac3bdc500f800c8bfd2ce00f801bdbbc8bdbfc6ff"
+ }
+]

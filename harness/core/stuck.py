@@ -1,0 +1,449 @@
+"""The stuck detector: is the model going in circles, and how hard to react?
+
+Generic. It knows nothing about the game: each turn it is given an opaque
+*fingerprint* string (equal on two turns only when the model is in the same
+situation) and a set of opaque *progress tokens* (``map:3.0``, ``exp:1234``...).
+It never looks at a help switch. It always runs and always counts; the caller
+decides whether the model is shown the nudge or the rethink.
+
+When to call
+------------
+Call ``observe`` once per prompt, at step 3 of the turn loop ("check the stuck
+detector"), with the *current* observation:
+
+* ``fingerprint`` and ``progress_tokens`` describe the situation the prompt is
+  about to show;
+* ``actions`` is what the model just did to get here (the previous turn's
+  executed presses; None on the first turn);
+* ``skipped`` says the previous turn executed nothing (invalid reply), so the
+  situation is the old one again.
+
+The returned nudge is for the prompt being built now. Call ``observe`` for
+every turn, in order, including skipped ones. The first call is the initial
+state and counts as a turn like any other.
+
+Levels (``StuckStatus.level`` is the state this turn is in, for the turn log;
+``StuckStatus.events`` is what *fires* this turn, once)
+----------------------------------------------------------------------------
+Let ``tsp`` be the number of consecutive turns without progress
+(``turns_since_progress``).
+
+Level 1, nudge. The window is the last ``level1_window`` turns including the
+current one. The turn is *looping* when it is not skipped, made no progress,
+and its fingerprint occurs ``level1_count`` or more times in the window
+(counting itself). ``level`` is 1 on every looping turn. The ``nudge`` event
+(and the nudge text) fires on a looping turn only if no nudge has been issued
+in the last ``level1_window`` turns: a repeat needs a full window of new
+evidence, so a model that keeps looping is told at most once per window and
+the notice does not become wallpaper. Progress re-arms the nudge at once:
+the model did something different, so if it resumes the loop it hears about
+it straight away. A loop of period p (p distinct situations in a cycle) is
+caught on the turn that is ``(level1_count - 1) * p + 1`` turns into it, if
+that fits in the window: with the defaults (3 in 10) periods 1 to 4 are caught
+(turns 3, 5, 7, 9 of a pure loop) and a 5-state patrol is not (it would need
+11 turns). The nudge text says how many times the situation recurred and,
+when ``actions`` were supplied, the distinct action lists the model already
+tried from this situation (up to 3, most recent first).
+
+Level 2, rethink. Fires when ``tsp`` reaches ``level2_turns``, and again each
+further ``level2_turns`` of no progress (150, 300, 450 with the defaults),
+but never at or after ``level3_turns``. ``level`` is 2 from ``level2_turns``
+on, until level 3. The rethink call itself is the loop's business.
+
+Level 3, ask for help. Fires once when ``tsp`` reaches ``level3_turns``.
+``level`` is 3 from then until progress. Whether the loop pauses is
+``config.level3_pauses``; the detector only signals.
+
+Progress. A turn makes progress when its token set holds a token never seen
+before in this trial. Progress sets ``tsp`` to 0 (a new no-progress episode
+starts counting) and leaves the level 1 window alone: one new step followed by
+the same loop is still a loop, and the window only holds real recurrences.
+Progress turns never nudge. Tokens are never forgotten, not even by a
+checkpoint load.
+
+Skipped turns. They count toward ``tsp`` (levels 2 and 3 still fire) but are
+not a loop: they occupy a slot in the window as a blank that matches nothing,
+never nudge, and are reported as ``skipped=True`` with ``skipped_streak``, so
+a run of invalid replies is visible as that problem and not as level 1.
+The level on a skipped turn comes from ``tsp`` only.
+
+Interventions. ``intervene("hint")`` and ``intervene("checkpoint_load")``
+tell the detector a human stepped in. Either one clears the level 1 window and
+the nudge back-off, ends the skipped streak, and restarts ``tsp`` at 0 as a
+new episode (so levels 2 and 3 can fire again after a further full stretch
+without progress, giving the model a fair chance with the new information).
+Seen tokens and all counters are kept: after a checkpoint load the game state
+jumps backwards, ground already covered is still "seen" and does not count as
+progress. The next status carries ``intervention`` naming it.
+
+Stuck events (the metric)
+-------------------------
+A *stuck event* is one firing of ``nudge``, ``rethink`` or ``help`` in
+``StuckStatus.events``, counted whether or not a switch lets the model see
+it. A turn that fires two counts two. A looping turn whose nudge is held back
+by the back-off is not an event; staying at level 2 or 3 without a new firing
+is not an event. ``stuck_events_per_100_turns = 100 * events / observed
+turns``, where observed turns are all calls to ``observe`` (skipped turns and
+the first included); 0.0 when none were observed. Counters survive a
+``state()`` / ``from_state()`` round trip.
+
+Memory. The level 1 window holds ``level1_window`` entries, each a 24
+character hash and an action string cut to 60 characters. The seen-token set
+is the only part that grows. A token such as ``tile:3.0:6,8`` costs about 100
+to 130 bytes in memory and about 20 bytes in ``state()`` JSON. Over 5,000
+turns with at most a few new tiles per turn, expect on the order of 10,000 to
+30,000 tokens: 1 to 4 MB in memory and 0.2 to 0.6 MB per saved state.
+
+Deterministic: no clocks, no randomness. Standard library only.
+"""
+from __future__ import annotations
+
+import hashlib
+from collections import deque
+from dataclasses import dataclass
+from typing import Any, Iterable, Sequence
+
+from harness.core.config import StuckConfig
+
+STATE_VERSION = 1
+
+NUDGE = "nudge"
+RETHINK = "rethink"
+HELP = "help"
+
+HINT = "hint"
+CHECKPOINT_LOAD = "checkpoint_load"
+INTERVENTIONS = (HINT, CHECKPOINT_LOAD)
+
+MAX_REPORTED_TOKENS = 8
+"""At most this many new tokens (sorted) are listed in a status."""
+
+MAX_ACTION_CHARS = 60
+"""Each action list is stored and quoted cut to this length."""
+
+MAX_TRIED_SHOWN = 3
+"""At most this many distinct action lists are quoted in a nudge."""
+
+
+@dataclass(frozen=True)
+class StuckStatus:
+    """What the detector says about one turn."""
+
+    turn: int
+    level: int
+    """0 to 3: the state this turn is in (see the module docstring)."""
+    events: tuple[str, ...]
+    """What fires on this turn: any of ``nudge``, ``rethink``, ``help``."""
+    nudge: str | None
+    """Text for the next prompt; set exactly when ``nudge`` is in events."""
+    turns_since_progress: int
+    """Consecutive turns without progress; restarted by an intervention too."""
+    recurrence: int
+    """Occurrences of this turn's fingerprint in the level 1 window, counting
+    itself unless the turn was skipped."""
+    progress: bool
+    new_tokens: tuple[str, ...]
+    """Up to ``MAX_REPORTED_TOKENS`` of the new tokens, sorted."""
+    new_token_count: int
+    skipped: bool
+    skipped_streak: int
+    """Consecutive skipped turns ending here (0 if this turn was not skipped)."""
+    intervention: str | None
+    """An intervention reported since the previous turn, or None."""
+
+    def to_dict(self) -> dict[str, Any]:
+        """Plain data for the turn log."""
+        return {
+            "turn": self.turn,
+            "level": self.level,
+            "events": list(self.events),
+            "nudge": self.nudge,
+            "turns_since_progress": self.turns_since_progress,
+            "recurrence": self.recurrence,
+            "progress": self.progress,
+            "new_tokens": list(self.new_tokens),
+            "new_token_count": self.new_token_count,
+            "skipped": self.skipped,
+            "skipped_streak": self.skipped_streak,
+            "intervention": self.intervention,
+        }
+
+
+def _digest(fingerprint: str) -> str:
+    return hashlib.blake2b(fingerprint.encode("utf-8", "surrogatepass"), digest_size=12).hexdigest()
+
+
+def _press_text(item: Any) -> str:
+    button = getattr(item, "button", None)
+    if button is None:
+        return str(item)
+    name = str(getattr(button, "value", button))
+    count = getattr(item, "count", 1)
+    return name if count == 1 else f"{name} x{count}"
+
+
+def _actions_text(actions: Iterable[Any] | None) -> str | None:
+    if actions is None:
+        return None
+    if isinstance(actions, str):
+        text = actions
+    else:
+        text = ", ".join(_press_text(a) for a in actions)
+    text = " ".join(text.split())
+    if not text:
+        return None
+    return text[:MAX_ACTION_CHARS]
+
+
+class StuckDetector:
+    """See the module docstring. One detector per trial."""
+
+    def __init__(self, config: StuckConfig) -> None:
+        self.config = config
+        self._seen: set[str] = set()
+        self._window: deque[tuple[str | None, str | None]] = deque(maxlen=config.level1_window)
+        self._observed = 0
+        self._last_turn: int | None = None
+        self._tsp = 0
+        self._skipped_streak = 0
+        self._last_nudge: int | None = None  # observation index of the last nudge
+        self._pending_intervention: str | None = None
+        self._nudges = 0
+        self._rethinks = 0
+        self._helps = 0
+        self._skipped_total = 0
+        self._interventions = 0
+        self._turns_at_level = [0, 0, 0, 0]
+
+    # --- the per-turn call -------------------------------------------------
+
+    def observe(
+        self,
+        turn: int,
+        fingerprint: str,
+        progress_tokens: Iterable[str],
+        *,
+        skipped: bool = False,
+        actions: Sequence[Any] | None = None,
+    ) -> StuckStatus:
+        if not isinstance(fingerprint, str):
+            raise TypeError("fingerprint must be a str")
+        if isinstance(progress_tokens, (str, bytes)):
+            raise TypeError("progress_tokens must be a collection of str, not a single string")
+        tokens = progress_tokens if isinstance(progress_tokens, (set, frozenset)) else set(progress_tokens)
+        for t in tokens:
+            if not isinstance(t, str):
+                raise TypeError("progress tokens must be str")
+
+        cfg = self.config
+        index = self._observed
+        self._observed += 1
+        self._last_turn = turn
+
+        new = tokens - self._seen
+        self._seen |= new
+        progress = bool(new)
+        if progress:
+            self._tsp = 0
+        else:
+            self._tsp += 1
+        if skipped:
+            self._skipped_streak += 1
+            self._skipped_total += 1
+        else:
+            self._skipped_streak = 0
+        tsp = self._tsp
+
+        # Level 1 window and recurrence.
+        digest = _digest(fingerprint)
+        if skipped:
+            recurrence = sum(1 for d, _ in self._window if d == digest)
+            self._window.append((None, None))
+        else:
+            self._window.append((digest, _actions_text(actions)))
+            recurrence = sum(1 for d, _ in self._window if d == digest)
+
+        events: list[str] = []
+        nudge_text: str | None = None
+
+        if progress:
+            self._last_nudge = None  # the model did something new: re-arm
+        looping = not skipped and not progress and recurrence >= cfg.level1_count
+        if looping and (self._last_nudge is None or index - self._last_nudge >= cfg.level1_window):
+            events.append(NUDGE)
+            self._last_nudge = index
+            nudge_text = self._nudge_text(recurrence)
+            self._nudges += 1
+
+        # Levels 2 and 3 count turns without progress.
+        if tsp >= cfg.level3_turns:
+            level = 3
+        elif tsp >= cfg.level2_turns:
+            level = 2
+        else:
+            level = 1 if looping else 0
+        if tsp == cfg.level3_turns:
+            events.append(HELP)
+            self._helps += 1
+        elif tsp and tsp < cfg.level3_turns and tsp % cfg.level2_turns == 0:
+            events.append(RETHINK)
+            self._rethinks += 1
+
+        self._turns_at_level[level] += 1
+        intervention, self._pending_intervention = self._pending_intervention, None
+        return StuckStatus(
+            turn=turn,
+            level=level,
+            events=tuple(events),
+            nudge=nudge_text,
+            turns_since_progress=tsp,
+            recurrence=recurrence,
+            progress=progress,
+            new_tokens=tuple(sorted(new)[:MAX_REPORTED_TOKENS]),
+            new_token_count=len(new),
+            skipped=skipped,
+            skipped_streak=self._skipped_streak,
+            intervention=intervention,
+        )
+
+    def _nudge_text(self, recurrence: int) -> str:
+        text = f"You have been in this exact situation {recurrence} times recently."
+        tried = self._tried_here()
+        if tried:
+            text += " Already tried from here: " + "; ".join(tried) + "."
+        return text + " Try something different."
+
+    def _tried_here(self) -> list[str]:
+        """Distinct action lists taken from the current situation earlier in the
+        window, most recent first. The actions taken from an occurrence are the
+        ones recorded on the next real turn (they are what led there)."""
+        entries = list(self._window)
+        current = entries[-1][0]
+        out: list[str] = []
+        for i in range(len(entries) - 2, -1, -1):
+            if entries[i][0] != current:
+                continue
+            nxt = next((e for e in entries[i + 1 :] if e[0] is not None), None)
+            if nxt is None or nxt[1] is None or nxt[1] in out:
+                continue
+            out.append(nxt[1])
+            if len(out) == MAX_TRIED_SHOWN:
+                break
+        return out
+
+    # --- human intervention ------------------------------------------------
+
+    def intervene(self, kind: str) -> None:
+        """A human stepped in (``"hint"`` or ``"checkpoint_load"``). Clears the
+        level 1 window and nudge back-off, ends the skipped streak and starts a
+        new no-progress episode. Keeps seen tokens and counters."""
+        if kind not in INTERVENTIONS:
+            raise ValueError(f"unknown intervention {kind!r}; expected one of {INTERVENTIONS}")
+        self._window.clear()
+        self._last_nudge = None
+        self._skipped_streak = 0
+        self._tsp = 0
+        self._interventions += 1
+        self._pending_intervention = kind
+
+    # --- counters ----------------------------------------------------------
+
+    @property
+    def stuck_events(self) -> int:
+        return self._nudges + self._rethinks + self._helps
+
+    @property
+    def stuck_events_per_100_turns(self) -> float:
+        return 100.0 * self.stuck_events / self._observed if self._observed else 0.0
+
+    def summary(self) -> dict[str, Any]:
+        """Numbers for the trial summary."""
+        return {
+            "turns": self._observed,
+            "nudges": self._nudges,
+            "rethinks": self._rethinks,
+            "help_requests": self._helps,
+            "stuck_events": self.stuck_events,
+            "stuck_events_per_100_turns": self.stuck_events_per_100_turns,
+            "skipped_turns": self._skipped_total,
+            "interventions": self._interventions,
+            "turns_at_level": list(self._turns_at_level),
+            "seen_tokens": len(self._seen),
+        }
+
+    # --- save and restore --------------------------------------------------
+
+    def state(self) -> dict[str, Any]:
+        """Plain JSON-serialisable data; ``from_state`` restores it exactly."""
+        return {
+            "version": STATE_VERSION,
+            "observed": self._observed,
+            "last_turn": self._last_turn,
+            "seen": sorted(self._seen),
+            "window": [[d, a] for d, a in self._window],
+            "tsp": self._tsp,
+            "skipped_streak": self._skipped_streak,
+            "last_nudge": self._last_nudge,
+            "pending_intervention": self._pending_intervention,
+            "nudges": self._nudges,
+            "rethinks": self._rethinks,
+            "helps": self._helps,
+            "skipped_total": self._skipped_total,
+            "interventions": self._interventions,
+            "turns_at_level": list(self._turns_at_level),
+        }
+
+    @classmethod
+    def from_state(cls, config: StuckConfig, state: dict[str, Any]) -> "StuckDetector":
+        """Rebuild a detector. Raises ``ValueError`` on data that is not a
+        state of this version. A window longer than ``config.level1_window``
+        keeps only its most recent entries."""
+        try:
+            if state["version"] != STATE_VERSION:
+                raise ValueError(f"stuck state version {state['version']!r} is not {STATE_VERSION}")
+            det = cls(config)
+            det._observed = _nat(state["observed"])
+            det._last_turn = None if state["last_turn"] is None else _int(state["last_turn"])
+            seen = state["seen"]
+            if not isinstance(seen, list) or not all(isinstance(t, str) for t in seen):
+                raise ValueError("stuck state: 'seen' must be a list of strings")
+            det._seen = set(seen)
+            for entry in state["window"]:
+                d, a = entry
+                if d is not None and not isinstance(d, str):
+                    raise ValueError("stuck state: bad window entry")
+                if a is not None and not isinstance(a, str):
+                    raise ValueError("stuck state: bad window entry")
+                det._window.append((d, a))
+            det._tsp = _nat(state["tsp"])
+            det._skipped_streak = _nat(state["skipped_streak"])
+            ln = state["last_nudge"]
+            det._last_nudge = None if ln is None else _nat(ln)
+            pi = state["pending_intervention"]
+            if pi is not None and pi not in INTERVENTIONS:
+                raise ValueError("stuck state: bad pending intervention")
+            det._pending_intervention = pi
+            det._nudges = _nat(state["nudges"])
+            det._rethinks = _nat(state["rethinks"])
+            det._helps = _nat(state["helps"])
+            det._skipped_total = _nat(state["skipped_total"])
+            det._interventions = _nat(state["interventions"])
+            levels = state["turns_at_level"]
+            if not isinstance(levels, list) or len(levels) != 4:
+                raise ValueError("stuck state: 'turns_at_level' must hold four numbers")
+            det._turns_at_level = [_nat(x) for x in levels]
+        except (KeyError, TypeError) as exc:
+            raise ValueError(f"stuck state is malformed: {exc!r}") from exc
+        return det
+
+
+def _int(value: Any) -> int:
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise ValueError(f"stuck state: expected an integer, got {value!r}")
+    return value
+
+
+def _nat(value: Any) -> int:
+    if _int(value) < 0:
+        raise ValueError(f"stuck state: expected a non-negative integer, got {value!r}")
+    return value

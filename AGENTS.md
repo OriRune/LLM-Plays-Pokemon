@@ -1,0 +1,269 @@
+# Agent guide: LLM Plays Pokémon harness
+
+This file is for any agent working in this folder: the orchestrator and the agents it delegates to. Read it before you touch anything. If you were given a work package ID (such as `WP2.3`), find it in the table below after reading the rules.
+
+## What we are building
+
+A Python harness that lets a local vision model play Pokémon FireRed on an in-process mGBA core, with every form of help behind a config switch. The experiment it serves is "how small can the model be at each level of help", so the things that matter most are that runs are reproducible, that results are logged completely, and that the harness never tells the model something a switch says it should not know.
+
+The design is in `LLM Plays Pokémon Harness Spec (v0.2).md`. That spec is the source of truth. Read the sections that cover your work package before writing code. If the spec is wrong, unclear or contradicts what you find in the emulator, say so in your report and do not quietly build something different.
+
+## Who does what
+
+One orchestrator (Claude Fable) owns the plan, the interfaces and integration. It delegates work packages to Opus, Sonnet and Haiku agents and reviews what comes back.
+
+| Tier | Gets work like | Why |
+| --- | --- | --- |
+| Orchestrator | Interfaces, anything that crosses the core/adapter boundary, integration, phase "done" tests, spec changes, anything needing the user | It holds the whole design and the user's decisions |
+| Opus | Work where the answer has to be discovered: reading game state from RAM, the emulator bridge, settling and stop events | Mistakes here are subtle and look like model failures later |
+| Sonnet | Well-specified modules with a clear interface and test: model client, prompt builder, logging, config, scenario runner, tools | The contract is fixed; the job is to implement it cleanly |
+| Haiku | Mechanical or read-only work: fixtures, running the suite and reporting failures, triaging `turns.jsonl`, spot-checking frames against facts, small renames | Fast and cheap; no design judgement needed |
+
+If you are a delegated agent, do your package directly. Do not spawn further agents.
+
+## Environment
+
+Checked on Nov 23, 2026. Verify anything you depend on; do not assume it still holds.
+
+- Linux, 12 cores, 125 GB RAM, Radeon RX 6700 XT (12 GB VRAM).
+- Python 3.12.3 with `pip`. `uv` is not installed. Use the project virtualenv at `.venv/` (`.venv/bin/python`, `.venv/bin/pip`); never install into the system Python.
+- mGBA 0.10.5 is built from the official source into `build/` and its Python bindings import from the virtualenv (`import mgba.core`). `tools/setup_mgba.md` explains the build; `tools/check_mgba.py` is a working example of the bindings' API. There is no system mGBA and no GUI build.
+- Installing system packages needs `sudo`, which only the user can do: report the exact command you need and stop.
+- Strata 0.2.11 is at `~/.local/bin/strata`, with models under `~/strata-models`. Ollama is serving on `127.0.0.1:11434`. `llama-server` is not on PATH.
+- The ROM is `Pokemon Fire Red.gba` in the project root: FireRed US v1.0, game code `BPRE`, revision 0, SHA-1 `41cb23d8dccc8ebd7c649cd8fbb58eeace6e2fdc`. The filename has spaces, so always quote it and take the path from config, never hard-code it.
+- The folder is a git repository. Do not commit, branch or stash; the orchestrator handles git. Do not delete or overwrite files outside your package.
+- pret sources are in `vendor/pret/pokefirered` (source, pinned to commit `e93eb12a`) and `vendor/pret/pokefirered-symbols` (sym files). The generated address table is `harness/gen3/profiles/firered_us_v10_symbols.py`; to add a symbol, add it to `tools/symbols_firered.txt` and re-run `tools/gen_symbols.py` (the command is in the file header of the script).
+
+## Findings so far
+
+Things earlier packages learned that later ones need. Each was read from the pret source; "verified" means it has also been checked in the emulator.
+
+- **Thumb bit.** The symbol table lists functions at even addresses, but a function pointer stored in RAM (such as `gMain.callback2`) has bit 0 set. Compare against `address | 1`.
+- **The start menu is a task, not a main callback.** `gMain.callback2` stays `CB2_Overworld` while it is open. Look for `Task_StartMenuHandleInput` in `gTasks`. Battle transitions are likewise a task (`Task_BattleTransition`).
+- **Text printers are static.** There is no `gTextPrinters`; the array is `sTextPrinters`, 32 entries, each with an `active` byte.
+- **Field control lock** is `sLockFieldControls`, the flag `ArePlayerFieldControlsLocked()` returns. Script state is `sGlobalScriptContextStatus`.
+- **`gMain` has an `inBattle` bit** at offset 0x439, bit 1.
+- **Struct definitions:** `SaveBlock1` and `SaveBlock2` in `include/global.h`; `Pokemon`, `BoxPokemon`, `BattlePokemon` in `include/pokemon.h`; `Main` in `include/main.h`; `ObjectEvent`, `PlayerAvatar`, `MapHeader` in `include/global.fieldmap.h`; `TextPrinter` in `include/text.h`; `Task` in `include/task.h`. The character map is `charmap.txt` at the repo root.
+- **Emulator (verified):** about 1,740 frames per second; a default press costs 15 ms; `read_range` of 4 KB costs about 1 µs. The same script gives byte-identical frames, RAM and state in fresh processes.
+- **Use `MgbaBridge` (`harness/emu/bridge.py`) for everything.** Do not use the raw bindings: `core.memory.u8[...]` reads through the CPU bus (slow, and with side effects on I/O registers), the ROM buffer moves about 12 frames after power-on so cached pointers crash, and temporary `VFile` wrappers crash when garbage-collected.
+- **Input timing (verified in the bedroom and menus).** Keys set before `step()` are seen in that step's first frame. The game skips reading keys on busy frames: 2 to 4 frames per start-menu cursor move, up to 12 on scene changes. Holding the direction the player faces for 1 to 16 frames walks one tile, 17 or more walks two. Holding a new direction for 1 to 8 frames only turns; 9 to 24 turns and walks one tile. Press timing is 12 frames held and 12 released, kept in the FireRed profile as `PRESS_HOLD_FRAMES` and `PRESS_RELEASE_FRAMES`. Battle lag has not been measured.
+- **After a press the player can still be mid-step.** A turn-and-step finishes about one frame after a 24-frame press. Always settle before reading position.
+- **States are mGBA's PNG format,** 15 to 40 KB, holding a screenshot, the raw state and the flash contents; opening one as an image shows its screenshot. After a load, a few audio bookkeeping bytes in the state differ from a run that never loaded; frames and RAM do not. No BIOS file is used.
+- **Text (verified against ROM and RAM).** Decode with `harness.gen3.text.decode` / `decode_pages`. A message buffer holds several boxes of text: `FB` clears the box and starts a new page, `FA` scrolls one line, `FE` is a new line. Raw battle string templates need `battle=True`; the expanded buffers (`gStringVar4`, `gDisplayedStringBattle`) do not.
+- **Text buffers go stale.** In the bedroom, with nothing on screen, `gStringVar4` still holds the last line of the intro. A buffer's contents say nothing about whether text is showing; that has to come from the message box and text printer state.
+- **Profile (verified against the ROM).** `from harness.gen3.profiles import profile_for`; `profile_for(bridge)` returns the FireRed profile or refuses the ROM. It gives `symbol(name)`, `species_name`, `move_name`, `item_name`, `ability_name`, `type_name`, `nature_name`, `map_name(group, num)`, `map_constant`, `flag_id(name)`, `var_id(name)`, `status_conditions`, the 24 substructure orders, and `press_hold_frames` / `press_release_frames`. Every species, move, item, ability, type and nature name matches the ROM entry by entry; flags and vars rest on the pret headers alone.
+- **Save-block reader (verified on the trainer card, bag, option menu and Pokédex screens).** `harness/gen3/reader.py`: `Reader(bridge, profile)` with `snapshot()`, `story()`, `progress_signature()` and single accessors (`map_id`, `position`, `facing`, `flag`, `var`, `badges`, `money`, `bag`, `last_battle_outcome`, ...). A snapshot costs about 55 µs.
+- **Story progress (verified by watching each change in the emulator).** `FLAG_SYS_POKEMON_GET` (0x828) is set on the frame the starter joins the party. The lab scene var `VAR_MAP_SCENE_PALLET_TOWN_PROFESSOR_OAKS_LAB` (0x4055) is 2 at the yes/no box, 3 after the rival takes his Pokémon, 4 after the rival leaves following the battle, 5 after the Viridian Mart clerk's parcel message, 6 at the end of Oak's Pokédex scene. "Parcel obtained" is the mart scene var (0x4057) at 1 or more, set on the frame the parcel (item 349) enters the bag. `FLAG_SYS_POKEDEX_GET` is 0x829; badges are 0x820..0x827. Maps: Pallet Town 3.0, Viridian City 3.1, Route 1 3.19, Oak's Lab 4.3, bedroom 4.1.
+- **The first rival battle cannot be failed.** Lab var 4 and `FLAG_BEAT_RIVAL_IN_OAKS_LAB` are set after a win or a loss, and the party is healed either way. A win gives +80 money and experience; `gBattleOutcome` (1 won, 2 lost) holds until the next battle starts and is exposed as `last_battle_outcome`. Wild battles never change money.
+- **The encryption key is renewed whenever the save blocks move** (after battles and on some warps), so raw money and bag quantities change without anything happening. Always decode before comparing.
+- **Control is briefly, falsely free.** A wild encounter starts one frame after the step ends, and an on-entry map scene locks the field a few frames after a door fade-in ends. A press in that gap only turns the player. Settling needs several consecutive idle frames, not one.
+- **Characters are in `gObjectEvents` only when near the screen.**
+- **More states.** `tests/fixtures/reader/` holds 8 states rebuilt by `build_reader_states.py` (about 22 s), including `viridian_pokedex` (Viridian City south entrance with the Pokédex, Charmander Lv 8 at 15/26: the S5 candidate), `rival_lost`, and `viridian_mart_shopping`. Its builder finds paths over the live map grid and fights battles on the way. Adding a state to `states/firered/` requires extending `EXPECTED` in `tests/test_reader.py` and running the builder with `--dumps-only`.
+- **S5 start state (verified by readers and by eye).** `states/firered/s5_viridian_pokedex.state`: Viridian City, one tile south of the Pokémon Center door, Charmander Lv 8 healed to 26/26 with full PP, Potion x1, Poké Ball x5, money 3080, Pokédex obtained. Rebuilt by `tools/build_state_s5.py` (about 1.3 s from the candidate, 17 s with the full chain). `states/firered/` now holds 19 states. Every address in `party.py` and `reader.py` now comes from the generated symbol table.
+- **Save states (verified by eye and by test).** `states/firered/` holds 18 states built from power-on by `tools/build_states.py` (752 presses, about 15 s); `states/firered/README.md` lists each with map, position and party. Player RED, rival BLUE, Charmander, text FAST, battle scene OFF. Scenario starts are `s1_bedroom`, `s2_pallet_outdoors`, `s3_lab_starter_chosen`, `s4_lab_after_rival`; the `fx_*` states cover dialog printing and open, yes/no, start, party and bag menus, mid-step, a door transition, a cutscene, and rival and wild battles at the action menu, move menu and a message.
+- **Game behaviour learned while scripting (verified in the emulator):**
+  - `SaveBlock1.pos` jumps to the destination tile when a step starts. `gPlayerAvatar` +2 (`runningState`) and +3 (`tileTransitionState`) show whether the player is still moving.
+  - "Text printer active" does not mean "still printing". Battle text waiting for A keeps printer 0 active in state 2. Field and sign text: the printer goes inactive when done and the script waits with `sGlobalScriptContext.mode == 2` and `nativePtr == WaitForAorBPress`. FAST text prints about one character per frame.
+  - The picture is one frame behind RAM: a battle controller switches to the action or move menu one frame before the menu is drawn.
+  - The first rival battle uses Oak's tutorial battle controller. `HandleInputChooseAction` is a static function in four controllers (player 0x0802E438, Safari 0x080DD5A4, Oak/old man 0x080E763C, Pokédude 0x08156140). `gBattlerControllerFuncs[0]` keeps a stale pointer after a battle ends.
+  - pret has two option-menu names swapped: while the option menu runs, callback2 is `CB2_InitOptionMenu`.
+  - Leaving a house: callback2 is `CB2_LoadMap2` for about 9 frames, then a fade-in of about 42 frames (`gPaletteFade.active`, bit 15 of the u16 at +6) with field controls locked; control returns about 96 frames after the press.
+  - Only one tile of each doormat warps, and the player must press toward the edge again from the mat. Signs open when walked into, with no A press. The start menu ignores keys on its first frame and remembers its cursor index.
+  - The game heals the party after the first rival battle.
+- **Party and battle data (verified on the summary screen and across 400 wild encounters covering all 24 substructure orders).** `harness/gen3/party.py`: `read_party`, `read_battlers`, `party_experience_total`, `party_line`, `opponent_line`, `battler_line`.
+  - In battle, HP, PP, status and stat stages are live in `gBattleMons`, and the party copy changes in the same frame. Experience is live only in the party copy; the battle copy's experience never updates.
+  - Battle structures are stale outside battle, not zeroed: after the rival battle they still show the pre-heal Charmander. Show `read_battlers` output only when the mode says a battle is running. `gEnemyPartyCount` is not maintained and reads 0 mid-battle.
+  - A party slot can be caught mid-update at a frame boundary: the game decrypts it in RAM to edit it. The decoder handles the decrypted case; a `bad_checksum` slot should be re-read after one frame before it is reported.
+  - ROM table strides differ from the pret struct sizes: `gSpeciesInfo` is 28 bytes per entry and `gBattleMoves` 12.
+  - **Mode, idle and on-screen text (verified: 18 states, 11 traced sequences, 846 idle frames each probed with a press).** `harness/gen3/mode.py`: `read_mode(bridge, profile) -> ModeState(mode, detail, idle, waiting_for, text, text_printing, debug)`. About 50 µs per call.
+  - Modes are `battle`, `overworld`, `other`. A step in progress is `overworld` with detail `walking` and not idle, so the mode does not flip during a step. Details include `free`, `dialog`, `yes_no`, `start_menu`, `party_menu`, `bag`, `option_menu`, `cutscene`, `transition`, `battle_action_menu`, `battle_move_menu`, `battle_message`, `battle_busy`, `battle_transition`, `unknown`.
+  - **Settling policy:** step one frame at a time until `idle` holds for 2 consecutive frames, with a cap of 1800 frames. Longest waits seen: 723 frames for the Oak escort, 420 for a save, about 400 for a battle turn, 289 from a grass step to the wild-battle message.
+  - **Still not read (the quiet rule or the cap applies):** the PC storage menu and boxes, the town map, the double-battle target choice, and anything `unknown`. The Mart, Pokémon Center choice box, bag, naming screen, Pokédex, level-up box and the battle prompts (next Pokémon, learn a move, nickname after a catch, item use) are read properly since WP2.4b.
+  - **`text`** covers field dialogs and signs (current box only), yes/no and multichoice questions with their options, save messages, battle messages and prompts, the battle action and move menus, the start, option, party and bag menus and their submenus, the Mart list with prices, quantity boxes, the naming screen (name so far and cursor), the summary pages, the level-up box and Pokédex lists, with `> ` before the entry under the cursor. Battle messages that advance by themselves are visible only while printing; `act()` collects them into `seen_text`.
+  - **Lag frames:** `gMain.intrCheck & 1` still set at a frame's end means RAM is half-written and keys are not read. Saving takes about 275 such frames.
+  - **Not modelled:** trainers spotting the player (no state has one), double battles, Safari Zone, evolution.
+  - Symbol aliases for duplicated names: `Alias = Name@0xADDRESS` in `tools/symbols_firered.txt`.
+- **Facts, milestones, scenarios, fingerprint (verified on all 27 states and on driven transitions).**
+  - `harness/gen3/facts.py`: `read_facts(bridge, profile) -> Facts` (`text`, `dialog_text`, `data`, `mode`, `location`, `progress`, `mode_state`, `milestones_now`, `retry_advised`); `fingerprint(facts, frame)`; `play_panel(bridge)` for the manual-play window. About 0.2 to 0.4 ms per read; the block is 40 to 85 tokens in early game.
+  - `retry_advised` is true on lag frames (about 1.8% of frames) and when a party slot is torn; `progress` and `milestones_now` are empty then. Re-read a frame later.
+  - Battle lines appear only while the mode is battle and the battler data matches the party, so stale battle data never shows.
+  - `harness/gen3/milestones.py`: `MilestoneTracker`. Call `reset(facts.milestones_now)` right after loading a state, then `update(facts.milestones_now)` after each act. Names: `left_house`, `starter_obtained`, `rival_battle_done`, `reached_viridian_city`, `parcel_obtained`, `pokedex_obtained`, `reached_pewter_city`, `boulder_badge`. `left_house` fires on the frame the map becomes Pallet Town, while the door fade is still running.
+  - `harness/gen3/scenarios.py`: `scenario_table()`, `find_scenario("S1")`. Names `s1_leave_home`, `s2_get_starter`, `s3_first_battle`, `s4_pokedex`, `s5_first_badge`, `open_run`.
+  - The fingerprint uses map, tile, facing and mode detail; a digest of on-screen text; battler HP and PP in battle; and a coarse picture digest only for screens with no text (bag, summary, trainer card). The party submenu and Pokédex are not fully stable under it.
+- **Press execution and adapter (verified by scripted play of S1 to S3 through `act()` only, and about 12,700 random presses with no invariant failure).** `harness/gen3/actions.py`, `harness/gen3/adapter.py` (`Gen3Adapter(bridge)`).
+  - **Stop events** are `map_changed`, `mode_changed`, `blocked` and `dialog_changed`; the policy table is in the `actions.py` docstring. In short: cursor moves, dialog pages, battle messages, FIGHT then a move, and backing out with B all continue; a new question, a menu or screen appearing after text, and any change of coarse mode stop. Opening a dialog with A stops (it is a mode change), and so does crossing a map edge.
+  - **Settling:** 2 idle frames, cap 1800. Screens that never report idle use a quiet rule: no lag, fade or printing, and an unchanged control signature (callbacks, tasks, printers, script state, menu state) for 30 frames. A press costs about 30 ms in the overworld, 0.6 s for a battle turn, 2.2 s when capped.
+  - **Known gaps after WP2.4b:** the PC's own menu is idle but has no text, and its storage screens rely on the quiet rule; Pokédex lists show no numbers and the habitat page has no text; typing on the naming screen and changing a quantity give the feedback "the screen changed" without saying the new value. Three hunt seeds (about 12,000 presses) now meet no cap, no unknown screen and no quiet settle.
+  - `ActResult.details` carries per-press diagnostics (how each settle ended, cap hits, policy rows) into the turn log as `extra.act_details`.
+- **More reader facts (WP2.4b, verified against frames).** New details: `forget_move`, `naming_screen`, `shop_list`, `quantity`, `pokedex`, `multichoice`, `bag_submenu`, `party_submenu`, `summary`, `save_dialog`. Menu screens reuse `gStringVar4`, so its text is trusted only when a printer's `currentChar` sits just past its first terminator; instant (speed 0) prints go through `sTempTextPrinter` and are rebuilt from the ROM template. `PokemonSummaryScreenData.moveIds` is at 0x3258, not the 0x325A the pret comment gives. The whiteout message prints in window 1 and waits for A or B. Catch results depend on exact press timing, so any change to which frames count as idle changes scripted outcomes: rebuild and re-capture `tests/fixtures/mode/` together. A model can save the game from the start menu; the save goes to in-memory flash and does not touch the state files.
+- **With no save file the main menu goes straight to the new-game intro.** `boot_to_bedroom` in `tests/test_bridge.py` scripts power-on to the bedroom in 182 presses.
+
+## Layout
+
+```
+harness/
+  core/          generic; knows nothing about Pokémon
+    interfaces.py    Adapter and Bridge protocols, shared dataclasses
+    config.py        config schema, help switches, presets
+    reply.py         reply schema and validation
+    model_client.py  OpenAI-compatible chat client
+    prompt.py        prompt assembly
+    memory.py        notes and turn history
+    stuck.py         fingerprint recurrence, progress, escalation
+    loop.py          the turn loop
+    runlog.py        run and trial folders, turns.jsonl
+    runner.py        scenarios, trials, summary.json
+  emu/
+    bridge.py        libmgba Bridge
+  gen3/          knows nothing about models
+    adapter.py       implements the Adapter protocol
+    profiles/        one module per ROM: addresses, map names, states
+    reader.py        save-block pointers, struct reads
+    party.py         party decode, including encrypted sub-blocks
+    text.py          Gen 3 character map and text decode
+    mode.py          game mode and idle detection
+    facts.py         facts block
+    actions.py       press execution, stop events, feedback line
+    milestones.py    milestone detection
+tools/           scripts run by hand: play.py, state builders, symbol extraction
+states/firered/  scenario save states
+tests/           unit tests, plus fixtures/ with captured RAM dumps
+vendor/pret/     decompilation sources, reference only
+runs/            run output; never edit by hand
+```
+
+## Rules that hold everywhere
+
+Each rule is here because breaking it produces a bug that is hard to see.
+
+1. **Keep the boundary.** `harness/core` must not import from `harness/gen3` or `harness/emu`, and `harness/gen3` must not import the model client or prompt code. The whole point of the adapter is that a second game is a new adapter and not a rewrite. A test enforces this.
+2. **Addresses come from pret, with the symbol name.** Every address and struct offset comes from the pret decompilation (`pokefirered` for this ROM) and its symbol file, and each entry in a profile carries the symbol name as a comment. Do not take addresses from forum posts, wikis or memory: they are often for a different revision and fail silently.
+3. **Never cache a save-block address.** FireRed moves the save blocks in RAM during play. Read through the save-block pointers on every read.
+4. **`vendor/` is reference only.** Read it. Do not build it, run anything from it, or import from it.
+5. **The emulator only advances when the bridge steps it.** No wall-clock sleeps, no real-time waits, no threads stepping the core. Determinism depends on this, and determinism is what makes a trial replayable.
+6. **Switches control what the model sees, nothing else.** The harness always reads RAM for stop events, settling, milestones and logs. Check a switch only at the point where content is added to the prompt.
+7. **Milestones and pass/fail come from RAM, never from the model's reply.**
+8. **No game knowledge in prompts beyond what the spec lists.** No walkthrough text, no hints about where to go. Button meanings and the reply format are fine.
+9. **No calls to cloud model APIs from the harness.** The models under test are local. The client talks to a configurable base URL and nothing else.
+10. **Never modify, move or rename the ROM, and never copy it into `runs/` or fixtures.**
+11. **Log, don't summarise.** A turn record keeps the full prompt and the raw reply. If something was truncated, retried or skipped, the record says so.
+
+## Tests
+
+- Run with `.venv/bin/python -m pytest -q`.
+- Tests that need the ROM or the emulator are marked `rom` and skip themselves when either is missing. Everything else must pass without them.
+- Decoders (party, text, mode) are tested against RAM dumps captured from real save states and stored in `tests/fixtures/`, so they can be checked without the emulator. A decoder with no fixture from the real game is not tested.
+- Code that reads RAM is not done until its output has been compared with what is on screen in the emulator. Reading the decompilation and reasoning that it must be right does not count.
+
+## How to work a package
+
+Your brief names a package ID, the files you own and the done test.
+
+- Edit only the files your package owns. If you need a change elsewhere, most often in `harness/core/interfaces.py`, describe the change in your report and let the orchestrator make it. Other agents may be working in neighbouring files at the same time.
+- Do not edit this file or the spec.
+- Do not add dependencies beyond what your brief lists without saying so in your report.
+- Keep modules small and plain. No frameworks, no plugin systems, no abstractions for games we do not support yet.
+
+**Report back** in this shape, and keep it short:
+
+1. What you built, by file.
+2. What you ran and what it printed: the exact command and the pass/fail counts or key output.
+3. What you could not verify, and why.
+4. Anything that surprised you, especially where the game or the emulator did not behave as the spec assumes.
+5. Changes you need from the orchestrator.
+
+Report failures plainly. "The done test fails on the start menu case" is useful; "mostly working" is not. If you are blocked, by a missing system package or a spec gap, stop and say what you need.
+
+## Work packages
+
+Status is kept by the orchestrator. Packages in the same phase can run in parallel unless one depends on another.
+
+Done: WP0.1, WP0.2, WP1.1, WP1.3 (table spot-checked in the emulator: `gMain.callback2` resolves to named callbacks and the save-block pointers move during boot), WP1.2, WP3.3, WP3.5, WP3.6, WP3.7, WP4.1, WP2.1, WP2.2, WP2.3, WP2.4, WP2.5, WP2.6, WP2.8, WP2.7 (headless checks only; not yet tried by a person), WP2.4b, WP3.4, WP4.2, WP5.1, WP3.8 and WP4.3 (the whole stack has run end to end on the real game with a scripted stand-in model: two S1 trials passed and both replayed identically; nothing has run with a real model yet), WP3.2 (tested against a fake server and Strata's mock engine; not yet against a real model).
+
+Prompt and memory conventions (WP3.6, WP4.1): build with `build_prompt(...)` from `harness/core/prompt.py`; create notes with `Notes.from_config(config, trial.notes_path)`; add history with `HistoryEntry.from_act`; pass `observation.location` to `notes.add` unconditionally (the builder hides it when `ram_facts` is off). Notes persist across a checkpoint reload; history does not. Snapshots regenerate with `UPDATE_SNAPSHOTS=1`.
+
+Run log conventions (WP3.7): call `TrialLog.log_turn(record, frame)` once per turn, skipped turns included, passing the native frame; call `finalize(end_reason)` once. In a turn record, `attempts` holds only earlier rejected calls, the top-level reply fields describe the final call, and latency and token counts are totals over all calls in the turn. Key lists are `TURN_KEYS` and `TRIAL_KEYS` in `harness/core/runlog.py`.
+
+Manual play: `.venv/bin/python tools/play.py --state states/firered/<name>.state`. Its side panel takes a facts provider with `--facts module:function` (a callable taking the bridge and returning text lines, which must never step the emulator). WP2.6 should provide one.
+
+Model client (WP3.2): `ModelClient(config.model).complete(messages, seed=..., schema=...)` returns a `ModelResponse` or raises `ModelError`. Strata facts, read from its server source and its mock engine: thinking is on at the highest level unless the request says otherwise, so the client always sends it; thinking comes back in `reasoning_content`; a `response_format` JSON schema is accepted but decoding is not constrained, and an invalid or truncated schema reply returns HTTP 502 with the model's text lost, so `json_schema` stays off for Strata. `tools/probe_model.py <config>` checks text, image and schema requests against a running server.
+
+Stuck detector (WP4.2): `StuckDetector(config.stuck).observe(turn, fingerprint, progress_tokens, skipped=..., actions=...)` once per prompt, returning a `StuckStatus` (level, events, nudge text). It never checks a help switch; the caller passes `nudge` to `build_prompt`, which applies the switch. Call `intervene(...)` on a hint or checkpoint load, and save `state()` with each checkpoint. A "stuck event" is one firing of a nudge, rethink or help request.
+
+Turn loop (WP3.8, WP4.3): `harness.core.loop.run_trial(config, adapter, model, trial_log, scenario, seed=..., idle_frames=...)` plays one trial and finalises its log, returning a `TrialResult`. Each model call's seed is `call_seed(trial_seed, turn, attempt)`. An invalid reply is retried once, then the turn is skipped; five turns of model-server failure in a row end the trial as `error`. Checkpoints go to the trial's `checkpoints/` every `run.checkpoint_interval` turns and at each milestone, each with a `.loop.json` beside it. Operator interventions are files in the trial's `operator/` folder: `hint.txt` (text for the next prompt) and `load_checkpoint.txt` (a checkpoint file name). `tests/test_loop.py` has a fake adapter (`CorridorGame`) and a scripted model that other tests may reuse. Turn records carry an `extra` dict (model call details, stuck status, text seen while acting).
+
+Runner and CLI (WP5.1): `python -m harness run CONFIG.toml [--scenario S1] [--trials N] [--preset NAME] ...`, `summary RUN_DIR`, `scenarios`, `replay TRIAL_DIR`, `compare RUN_DIR...`. `summary.json` is built only from the run folder, so it can be regenerated. A trial is counted toward the pass rate unless it ended in `error` or `stopped`, was assisted, or never finished. The result is split when some but not all counted trials passed; extra trials then run once. A trial's idle offset is a hash of its seed. Exit codes: 0 done, 1 replay diverged, 2 config, 3 unknown scenario, 4 adapter refused, 5 model unreachable, 130 interrupted. Each run folder also holds `run.json` (scenario, adapter identity, git commit).
+
+Seeds: there is one seed setting, `run.base_seed`; trial n samples with `base_seed + n`. The mGBA version goes into each run's `config.toml` through `write_config(..., provenance=...)`.
+
+Note for WP3.2: `parse_reply` rejects any prose around the JSON object, so the model client must separate a model's thinking output from its reply before validation and log both.
+
+### Phase 0: scaffolding
+
+| ID | Package | Tier | Owns | Depends on | Done when |
+| --- | --- | --- | --- | --- | --- |
+| WP0.1 | Virtualenv, `pyproject.toml`, package skeleton, pytest config with the `rom` marker, boundary-import test | Orchestrator | project root, `tests/test_boundary.py` | none | `pytest -q` runs and the boundary test passes |
+| WP0.2 | `interfaces.py`: Bridge and Adapter protocols, dataclasses for observation, facts, press, act result | Orchestrator | `harness/core/interfaces.py` | none | Types cover every field the spec names |
+
+### Phase 1: bridge
+
+| ID | Package | Tier | Owns | Depends on | Done when |
+| --- | --- | --- | --- | --- | --- |
+| WP1.1 | Prove the libmgba Python bindings build and load the ROM. Time-boxed to one day, then fall back to the Lua socket script | Orchestrator | `tools/setup_mgba.md` | WP0.1 | A script loads the ROM, steps 600 frames and saves a recognisable PNG |
+| WP1.2 | `Bridge` implementation: step, press, memory reads, frame, save and load state, ROM identity | Opus | `harness/emu/bridge.py`, `tests/test_bridge.py` | WP0.2, WP1.1 | 1,000 scripted presses with none dropped or doubled; the same script twice gives byte-identical final frames |
+| WP1.3 | Fetch pret `pokefirered` into `vendor/pret/`, find the symbol file for US v1.0, and write a script that turns named symbols into a Python address table | Sonnet | `tools/gen_symbols.py`, `vendor/pret/` | none | The table for an agreed symbol list is generated and each address is spot-checked in the emulator |
+
+### Phase 2: state reader
+
+| ID | Package | Tier | Owns | Depends on | Done when |
+| --- | --- | --- | --- | --- | --- |
+| WP2.1 | FireRed profile: address table, map names, ROM identity check | Sonnet | `harness/gen3/profiles/` | WP1.3 | Loading the wrong ROM is refused; location name is right in five different maps |
+| WP2.2 | Save-block reader: pointers, position, facing, badges, money, flags | Opus | `harness/gen3/reader.py` | WP1.2, WP2.1 | Values match the screen before and after a map change |
+| WP2.3 | Party decode, including encrypted and shuffled sub-blocks, plus battle data for the active and opposing Pokémon | Opus | `harness/gen3/party.py` | WP2.2 | Species, level, HP, moves and PP match the summary screen for at least three Pokémon; fixtures saved |
+| WP2.4 | Game mode (battle, overworld, other), idle detection, and the text currently on screen | Opus | `harness/gen3/mode.py` | WP2.2 | Correct through a dialog, the start menu, a wild battle, a door transition and a cutscene; never reports idle while text is printing |
+| WP2.5 | Character map and text decode (a pure function over bytes). Which text is on screen now belongs to WP2.4 | Sonnet | `harness/gen3/text.py`, `tools/gen_charmap.py` | none | Strings read from ROM decode to the names pret gives them; control codes and line breaks handled |
+| WP2.6 | Facts block and milestone detection | Sonnet | `harness/gen3/facts.py`, `harness/gen3/milestones.py` | WP2.2 to WP2.5 | Facts print in the spec's format; each milestone fires once at the right moment |
+| WP2.7 | `tools/play.py`: a window for playing by hand with live facts beside it, and keys to save and load states | Sonnet | `tools/play.py` | WP1.2 | The user can play from the bedroom to Route 1 and save a state |
+| WP2.8 | Scripted save states: S1 to S4 starts plus fixture states (dialog open, start menu open, wild battle), with fast text and no battle animations | Opus | `tools/build_states.py`, `states/firered/`, `tests/test_states.py` | WP1.2 | Running the script twice gives identical states; each state's screenshot shows what its name says |
+| WP2.9 | Phase test: hand play from Pallet Town through Route 1 and one wild battle, facts checked against the screen | Orchestrator with the user | none | all of phase 2 | Spec phase 2 done test passes |
+
+The S5 state (Viridian City with the Pokédex) is made by the user in `tools/play.py`, or by extending the script if that proves practical. Reader packages WP2.2 to WP2.4 start once WP2.8 has produced states to verify against.
+
+### Phase 3: minimal loop
+
+| ID | Package | Tier | Owns | Depends on | Done when |
+| --- | --- | --- | --- | --- | --- |
+| WP3.1 | Probe Strata: does the ceiling model accept an image and a JSON schema over the OpenAI-compatible endpoint, and how fast is prompt processing | Sonnet | `tools/probe_model.py` | none | A written answer to both spec open questions, with timings |
+| WP3.2 | Model client: one config block per model, images, schema where supported, seed, token counts and latency returned | Sonnet | `harness/core/model_client.py` | WP3.1 | Works against Strata and Ollama; a truncated reply is reported as truncated |
+| WP3.3 | Reply schema, validation and the retry-once rule | Haiku | `harness/core/reply.py` | WP0.2 | Unit tests cover valid, malformed, over-12-press and truncated replies |
+| WP3.4 | Press execution, settling, stop events and the feedback line | Opus | `harness/gen3/actions.py`, `harness/gen3/adapter.py` | phase 2 | Each stop event is shown to fire in the emulator; feedback lines match the spec's examples |
+| WP3.5 | Config, help switches and presets | Sonnet | `harness/core/config.py` | WP0.2 | The three presets load; an unknown switch is an error |
+| WP3.6 | Prompt builder in the spec's part order, honouring switches | Sonnet | `harness/core/prompt.py` | WP3.5 | Snapshot tests per preset; `pixels_only` contains no RAM-derived text |
+| WP3.7 | Run log: run and trial folders, `turns.jsonl`, frames | Sonnet | `harness/core/runlog.py` | WP0.2 | A turn record holds every field the spec lists |
+| WP3.8 | Turn loop | Orchestrator | `harness/core/loop.py` | WP3.2 to WP3.7 | 200 turns unattended, no crash, under 2% invalid replies, seconds per turn measured |
+
+### Phase 4: memory and stuck handling
+
+| ID | Package | Tier | Owns | Depends on | Done when |
+| --- | --- | --- | --- | --- | --- |
+| WP4.1 | Notes and six-turn history | Sonnet | `harness/core/memory.py` | WP3.8 | Notes are stamped, capped and survive a checkpoint reload |
+| WP4.2 | Fingerprint recurrence, progress tracking and the level 1 nudge | Sonnet | `harness/core/stuck.py`, `fingerprint()` in the adapter | WP3.8 | Unit tests catch a two-step loop and do not fire during a long battle |
+| WP4.3 | Checkpoints, typed hints and intervention logging | Sonnet | additions to `loop.py`, `runlog.py` agreed with the orchestrator | WP3.8 | A hint appears in the next prompt, labelled; the trial is marked assisted |
+| WP4.4 | Log triage after each phase 4 run: where did turns go, what loops occurred, were notes wrong | Haiku | none (read-only) | a finished run | A short list of failure patterns with turn numbers |
+| WP4.5 | Phase test: ceiling model on S1 and S2. Decide from WP4.4 whether summary, notes review or rethink are needed | Orchestrator | none | WP4.1 to WP4.3 | S1 and S2 each pass at least 2 of 3 trials |
+
+### Phase 5: scenarios, trials and summary
+
+| ID | Package | Tier | Owns | Depends on | Done when |
+| --- | --- | --- | --- | --- | --- |
+| WP5.1 | Scenario definitions, trial runner (seed, frame offset, split-result rule), `summary.json`, command-line entry point | Sonnet | `harness/core/runner.py`, `harness/__main__.py` | phase 4 | One command runs a named scenario for N trials and writes the summary; replaying a trial from its seed and offset reproduces it |
+
+Phases 6 to 8 (model ladder, extra help, second ROM) are planned when phase 5 is done, from what the first runs show.
+
+## For the orchestrator
+
+- Brief each agent with the package ID, the files it owns, the spec sections to read, the interfaces it must meet and the done test. Point at this file and the spec; do not paste them.
+- Start packages in parallel only when their owned files do not overlap.
+- Review every returned package before marking it done. For anything that reads RAM, run it against the emulator yourself; an agent's report that it works is a claim, not a result.
+- When a report shows the spec is wrong, fix the spec first, then the code.
+- Steps that need the user: `sudo` installs, hand play for the phase 2 test, save states for S2 to S5, and any decision the spec marks as open.

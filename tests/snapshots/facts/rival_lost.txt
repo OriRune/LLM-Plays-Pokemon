@@ -1,0 +1,10 @@
+Location: Pallet Town - Professor Oak's Lab
+Position: x=7, y=8, facing down
+Mode: free to move
+Party:
+1. Charmander Lv 5, HP 20/20, Scratch 35/35, Growl 40/40
+Badges: 0
+Money: 3000
+Bag: none
+Has Pokédex: no
+Has a Pokémon: yes

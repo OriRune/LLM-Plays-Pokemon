@@ -1,0 +1,106 @@
+{
+ "r1_potion": {
+  "map": [
+   3,
+   19
+  ],
+  "pos": [
+   6,
+   28
+  ],
+  "shows": "Route 1, just after the Mart clerk's free Potion",
+  "frame_sha256": "6559e332443515c8c8d83ba9cfc34658dc0906583f0580d16887ca12af515919",
+  "ram_sha256": "6caf2b23be3437a38b1247bf050881d5821d2f63c12dff45be2922a8b6b9a24e"
+ },
+ "viridian_mart_parcel": {
+  "map": [
+   5,
+   3
+  ],
+  "pos": [
+   4,
+   3
+  ],
+  "shows": "Viridian Mart after the clerk's scene: Oak's Parcel in the bag",
+  "frame_sha256": "03927cb9e95637754473b5aa8db90ddcb6cef81150620b0524d1292c71c7c03d",
+  "ram_sha256": "226f81df887f1d89b0be90df3c72e513591b08edfbf5c79c29cd40c2531a1542"
+ },
+ "lab_with_parcel": {
+  "map": [
+   4,
+   3
+  ],
+  "pos": [
+   6,
+   12
+  ],
+  "shows": "Oak's lab, just inside the door, Oak's Parcel in the bag",
+  "frame_sha256": "7abffb84577998171dedd847eeca2f8d6b0e2d364cd237e5cdaccf7bf731cf16",
+  "ram_sha256": "fdd9d458b735bc339fab800b18e0e7f2643ee5bd0818d2ab77cdfe1059cb00af"
+ },
+ "lab_pokedex": {
+  "map": [
+   4,
+   3
+  ],
+  "pos": [
+   6,
+   4
+  ],
+  "shows": "Oak's lab after the Pok\u00e9dex scene: Pok\u00e9dex and 5 Pok\u00e9 Balls received",
+  "frame_sha256": "a1af469f08b9690f2bab35adab720835038c53319c54ef23aa957df909ae4e80",
+  "ram_sha256": "6831695ab5cbdc8b4233f21e89b606e138e699afb91562280ecf67b5bee9eb27"
+ },
+ "viridian_pokedex": {
+  "map": [
+   3,
+   1
+  ],
+  "pos": [
+   23,
+   39
+  ],
+  "shows": "Viridian City south entrance, facing north, with the Pok\u00e9dex",
+  "frame_sha256": "33c0b0012ddf7e4548a5bd4782a1bc21be66789d0fa2432324ddfbbdacaafbb9",
+  "ram_sha256": "8edec59b67c41eea5d5cdde95527ae745e6b1a302391f756854c2c1cd8911d04"
+ },
+ "viridian_mart_shopping": {
+  "map": [
+   5,
+   3
+  ],
+  "pos": [
+   4,
+   3
+  ],
+  "shows": "Viridian Mart after buying 2 Potions and 1 Antidote",
+  "frame_sha256": "3eedddacd0b0c5825c2d990319853ed6c52ef13e192731317f1c09a3a8c2ef6f",
+  "ram_sha256": "059c5665fd7b3ea732bfd1b86aefcb9b08cd1051da719dd4c9ecfffc475b12d6"
+ },
+ "rival_lost": {
+  "map": [
+   4,
+   3
+  ],
+  "pos": [
+   7,
+   8
+  ],
+  "shows": "Oak's lab after LOSING the rival battle (GROWL every turn); rival gone",
+  "frame_sha256": "da5b4115108e54ac40a674c8ba89b08f1546298c1e6a41ee2a9945555f8e958d",
+  "ram_sha256": "bb0e4b576e0927f4b0e5cfdb88e2ad1e5857c54244e0b88d1bf9c20cb2e228b7"
+ },
+ "bedroom_options_changed": {
+  "map": [
+   4,
+   1
+  ],
+  "pos": [
+   6,
+   6
+  ],
+  "shows": "bedroom; every option changed: MID, ON, SET, STEREO, LR, TYPE3",
+  "frame_sha256": "8c0c50aa21b78f31c7fea3410cf08865fc49141262fb0a65f1c4ff02028bb94c",
+  "ram_sha256": "71110946075f15943858abf61b9d3cc6fa23b9a73694b5e1f6aadcc44155c46b"
+ }
+}

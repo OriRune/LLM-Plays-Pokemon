@@ -1,0 +1,158 @@
+"""The Gen 3 adapter: ``Gen3Adapter(bridge)`` implements ``harness.core.interfaces.Adapter``.
+
+It is handed a bridge (it never builds one), picks the ROM profile from the bridge's ROM
+identity (``UnsupportedRomError`` for anything else) and joins the readers, the press
+executor (``actions.py``) and the milestone latch.
+
+Time only moves in ``act``, ``start``, ``observe`` (a frame or two, only when the facts
+advise a re-read) and ``fingerprint`` (same). Everything else only reads.
+
+State that must survive a checkpoint, saved beside the emulator state as
+``<path>.adapter.json``: the milestone latch (at start and reached, in order) and whether
+the emulator sits exactly where the last settle ended. With both restored, a run that
+loads a checkpoint behaves exactly as one that never stopped.
+"""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any, Sequence
+
+from harness.core.interfaces import ActResult, Observation, Press, Scenario
+from harness.gen3.actions import Executor, Settle, frame_fingerprint
+from harness.gen3.facts import Facts, read_facts
+from harness.gen3.milestones import MilestoneTracker
+from harness.gen3.profiles import profile_for
+from harness.gen3.scenarios import scenario_table
+
+SIDECAR_SUFFIX = ".adapter.json"
+SIDECAR_VERSION = 1
+
+PROMPT_TEXT = """\
+Buttons in this game:
+- A: talk to the person you face, check the thing in front of you, choose the highlighted menu entry, and show the next text.
+- B: cancel, go back or close a menu. It also shows the next text.
+- UP, DOWN, LEFT, RIGHT: walk one tile per press in that direction. In a menu they move the cursor.
+- START: open the menu.
+- SELECT: rarely needed."""
+
+
+class Gen3Adapter:
+    """One adapter per trial. See the module docstring."""
+
+    def __init__(self, bridge):
+        self.bridge = bridge
+        self.profile = profile_for(bridge)
+        self.executor = Executor(bridge, self.profile)
+        self.tracker = MilestoneTracker()
+        self.last_details: dict[str, Any] = {}
+        """Diagnostics of the last ``act`` (settle results, cap hits, policy rows), for the log."""
+
+    # --- the turn loop --------------------------------------------------------------
+
+    def observe(self) -> Observation:
+        facts, cleared = self.executor.facts()
+        self.tracker.update(facts.milestones_now)
+        data = dict(facts.data)
+        data["retry_unresolved"] = not cleared
+        last = self.executor.last_settle
+        data["settled"] = last.how if (last is not None and self.executor.settled) else None
+        return Observation(
+            screenshot=self.bridge.frame(),
+            mode=facts.mode,
+            facts_text=facts.text,
+            dialog_text=facts.dialog_text,
+            facts=data,
+            location=facts.location,
+            progress=facts.progress,
+        )
+
+    def act(self, presses: Sequence[Press]) -> ActResult:
+        result, details, records = self.executor.run(presses)
+        for record in records:
+            self.tracker.update(record.after.milestones_now)
+        self.last_details = details
+        return result
+
+    def fingerprint(self) -> str:
+        facts, _ = self.executor.facts()
+        return frame_fingerprint(facts, self.bridge)
+
+    def milestones(self) -> list[str]:
+        return list(self.tracker.reached)
+
+    def prompt_text(self) -> str:
+        return PROMPT_TEXT
+
+    # --- run control ----------------------------------------------------------------
+
+    def scenarios(self) -> dict[str, Scenario]:
+        return scenario_table()
+
+    def start(self, scenario: Scenario, idle_frames: int) -> None:
+        if not isinstance(idle_frames, int) or idle_frames < 0:
+            raise ValueError(f"idle_frames must be a non-negative int, got {idle_frames!r}")
+        self.bridge.load_state(Path(scenario.state_path))
+        self.executor.settled = False
+        self.executor.last_settle = None
+        facts = self._facts_without_stepping()
+        if facts is not None:
+            self.tracker.reset(facts.milestones_now)
+        self.bridge.set_keys([])
+        self.bridge.step(idle_frames)
+        self.executor.settle()
+        if facts is None:   # the state was saved on a lag frame: latch against the settled start
+            settled, _ = self.executor.facts()
+            self.tracker.reset(settled.milestones_now)
+        self.last_details = {}
+
+    def _facts_without_stepping(self) -> Facts | None:
+        facts = read_facts(self.bridge, self.profile)
+        return None if facts.retry_advised else facts
+
+    def save_checkpoint(self, path: Path) -> None:
+        path = Path(path)
+        self.bridge.save_state(path)
+        last = self.executor.last_settle
+        sidecar = {
+            "version": SIDECAR_VERSION,
+            "milestones_at_start": sorted(self.tracker.at_start),
+            "milestones_reached": list(self.tracker.reached),
+            "settled": bool(self.executor.settled and last is not None),
+            "settle_how": last.how if last is not None else None,
+        }
+        _sidecar(path).write_text(json.dumps(sidecar, indent=1) + "\n", encoding="utf-8")
+
+    def load_checkpoint(self, path: Path) -> None:
+        path = Path(path)
+        data = json.loads(_sidecar(path).read_text(encoding="utf-8"))
+        if data.get("version") != SIDECAR_VERSION:
+            raise ValueError(f"{_sidecar(path)}: unknown sidecar version {data.get('version')!r}")
+        self.bridge.load_state(path)
+        self.tracker.reset(data["milestones_at_start"])
+        for name in data["milestones_reached"]:   # one at a time keeps the recorded order
+            self.tracker.update([name])
+        self.executor.settled = False
+        self.executor.last_settle = None
+        if data["settled"]:
+            self.executor.last_settle = Settle(data["settle_how"], 0, self.executor.mode())
+            self.executor.settled = True
+        self.last_details = {}
+
+    def close(self) -> None:
+        """Nothing to release: the bridge belongs to whoever built it. Kept for the runner."""
+        self.last_details = {}
+
+    def describe(self) -> dict[str, Any]:
+        return {
+            "game_code": self.bridge.game_code(),
+            "revision": self.bridge.rom_revision(),
+            "rom_sha1": self.bridge.rom_sha1(),
+            "core_version": self.bridge.core_version(),
+            "profile": self.profile.name,
+            "profile_core_version": self.profile.core_version,
+        }
+
+
+def _sidecar(path: Path) -> Path:
+    return path.with_name(path.name + SIDECAR_SUFFIX)

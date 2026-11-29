@@ -1,0 +1,15 @@
+[project]
+name = "llm-plays-pokemon"
+version = "0.1.0"
+description = "Harness that lets a local vision model play Gen 3 Pokémon, with every form of help behind a switch"
+requires-python = ">=3.12"
+dependencies = ["Pillow", "cffi", "cached-property"]
+
+[project.optional-dependencies]
+dev = ["pytest"]
+play = ["pygame"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+markers = ["rom: needs the ROM file and the mGBA bindings; skipped when either is missing"]

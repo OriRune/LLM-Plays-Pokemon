@@ -1,0 +1,943 @@
+"""Press execution, settling, stop events, seen text and the feedback line (WP3.4).
+
+``Executor(bridge, profile).run(presses)`` sends a model's presses one at a time. Each press
+is held ``profile.press_hold_frames`` and released ``profile.press_release_frames`` frames,
+stepped one frame at a time so that every frame can be read; then the game is *settled*;
+then the stop policy below decides whether the next press may go. The result carries the
+presses sent, the stop event, a one-line feedback in plain words, the frames used, and the
+on-screen texts that went by.
+
+Settling
+========
+
+Step one frame at a time until the mode reader reports ``idle`` on 2 consecutive frames
+(AGENTS.md: 846 probed idle frames, waits of up to 723 frames seen). Cap: 1800 frames.
+The game is also settled before the first press of a turn (free when the last act ended
+settled and nothing has stepped since).
+
+Some screens never report idle (the PC's storage menus and boxes, the town map, the
+double-battle target choice: anything the mode reader reports as ``unknown``). For those, and
+only those, a *quiet* rule ends the wait early:
+
+    the mode reader says not idle, with a detail in ``QUIET_DETAILS`` (or ``cutscene`` with
+    the global script stopped and waiting on something else, status 1, which is how the
+    PC's storage menu reads), no lag, no fade, no text printing; and the *control
+    signature* has been identical for ``QUIET_FRAMES`` (30) consecutive frames.
+
+The control signature is everything a running screen keeps its progress in:
+``gMain`` callbacks and its init ``state`` byte, every active task with its data (where
+timers and state machines live), every text printer's active flag, state and position,
+the palette fade, the global script context and its status, the field-control lock, the
+multichoice delay, the start-menu/yes-no ``sMenu``, the battle script pointer and
+``gBattleCommunication``, and the text the mode reader decodes. A screen that is loading,
+animating a scripted step or counting down a timer changes one of these every few frames;
+a screen sitting in its input handler does not. The picture is not part of it: sprite
+cursors bob on screens that are waiting, so a picture rule would never fire there. Validated
+by probing each kind of quiet point met in scripted play and in the random hunt (WP3.4: the
+Mart, the Pokémon Center's choice box, the naming screen and the Pokédex, all read properly
+since WP2.4b; now the PC's storage menu): a 12-frame press there takes effect, and 600
+further frames with no input change neither the signature nor the mode reader's answer
+(tests/test_actions.py, tests/fixtures/actions/hunt.py). Where a cosmetic task keeps a timer
+in its data the rule never fires and the cap applies. A cap hit sets
+``ActResult.settle_capped``, is listed in ``details['cap_hits']`` and is said in the feedback
+line; it is never a stop event.
+
+Stop policy
+===========
+
+After each press the settled state is compared with the settled state before it. Screens
+are sorted into kinds (``kind()``): FIELD (overworld), TEXT (a box waiting for A/B),
+QUESTION (yes/no, multichoice, battle yes/no, save prompt, the bag's item submenu), MENU
+(cursor menus and screens: the start, party, bag, option and battle menus, the summary, the
+Mart's list, a quantity box, the naming screen, the move to forget, the Pokédex) and SCREEN
+(anything the reader cannot read or that did not settle). A screen waiting for A or B to move
+on (a message box, the level-up box, a Pokédex page after a catch) is TEXT. If any message box was
+printed while the press settled, the "before" kind counts as TEXT: a battle turn or a
+reply was shown in between. Rows are checked in order; the first that matches decides.
+
+==  ==========================================  ==============  =========================================
+#   Transition                                  Result          Why
+==  ==========================================  ==============  =========================================
+1   map changed                                 map_changed     A new place; the model should look before
+                                                                acting there (spec).
+2   coarse mode changed (battle / overworld /   mode_changed    A battle started or ended, a dialog or
+    other)                                                      menu opened, or control came back (spec).
+                                                                Covers: a wild battle mid-walk, a sign
+                                                                walked into, the start menu opening with
+                                                                its remembered cursor, a dialog closing
+                                                                (the next A would talk again).
+3   FIELD -> FIELD, direction press, tile       blocked         Wall, furniture or a person (spec). A
+    unchanged                                                   12-frame press turns *and* steps, so a
+                                                                turn alone is a block too.
+4   FIELD -> FIELD otherwise                    continue        Walking (a ledge moves two tiles).
+5   QUESTION -> QUESTION, same message          continue        Cursor moving between YES and NO.
+6   anything else -> QUESTION                   dialog_changed  A queued A must never answer a question
+                                                                the model has not seen (also the bag's
+                                                                USE/GIVE/TOSS submenu, the Mart's price
+                                                                question, "Use next POKéMON?").
+7   TEXT -> TEXT                                continue        Pages of a dialog, chained boxes of a
+                                                                scene, battle messages: what A/B is for.
+                                                                Passed pages go to ``seen_text``.
+8   TEXT -> MENU or SCREEN                      dialog_changed  An A meant to advance text would choose
+                                                                in a menu that just appeared (the battle
+                                                                action menu after a turn, a shop list).
+9   QUESTION -> TEXT                            continue        The answer's reply; the model chose it.
+10  QUESTION -> MENU or SCREEN                  dialog_changed  A new screen came from the answer.
+11  MENU -> MENU, same detail                   continue        Cursor movement, option values, summary
+                                                                pages, letters typed on the naming
+                                                                screen, a quantity changed.
+12  MENU -> other MENU by B                     continue        Backing out is predictable and B never
+                                                                confirms.
+13  battle action menu -> move menu (FIGHT)     continue        Choosing FIGHT then a move is one choice.
+14  MENU -> other MENU otherwise                dialog_changed  A submenu or new list opened; its cursor
+                                                                and entries are not known in advance
+                                                                (the Mart's list -> its quantity box).
+15  MENU -> TEXT                                continue        The game answers the choice in a box.
+16  MENU -> SCREEN                              dialog_changed  A screen the harness cannot read opened.
+17  SCREEN -> SCREEN, not A, or A that opened   continue        Cursor moves on an unreadable screen.
+    or closed nothing
+18  SCREEN -> SCREEN after an A that opened or  dialog_changed  A confirmed something nobody can read
+    closed something (main callbacks or the                     (a PC box, a storage menu); the model
+    set of running task functions changed)                      must look.
+19  SCREEN -> anything else                     dialog_changed  Left the unreadable screen; look first.
+==  ==========================================  ==============  =========================================
+
+``dialog_changed`` is the spec's "the dialog text changed", widened to "the screen now
+presents something new to choose from". Stop events are always on: they are harness
+behaviour, not a help switch.
+
+Seen text
+=========
+
+Every frame of a press and its settle is sampled. Message-box text (not menu listings) is
+collected as completed boxes: a box is complete when a new box starts that does not extend
+it. The box on screen before the act and the one on screen after it are left out (the
+model sees those in its observations). Distinct, in order, the last ``MAX_SEEN_TEXTS``.
+
+Feedback line
+=============
+
+Built from what was read, never guessed: each press becomes an event (moved, blocked,
+entered a map, a battle started or ended, a dialog opened, advanced or closed, a question
+appeared or was answered, a menu opened or closed, the cursor moved, the turn played out,
+the screen changed, nothing changed); runs of the same event are merged; then the changes
+over the whole act in money, bag, party, levels and HP are added. When the harness cannot
+tell what changed it says that the screen changed, or nothing at all beyond the presses.
+"""
+from __future__ import annotations
+
+import struct
+from dataclasses import dataclass, field
+from typing import Any, Sequence
+
+from PIL import Image
+
+from harness.core.interfaces import MAX_PRESSES_PER_TURN, ActResult, Button, Press
+from harness.gen3 import mode as gmode
+from harness.gen3.facts import Facts, fingerprint, read_facts
+from harness.gen3.mode import ADVANCE_TEXT, BATTLE, OVERWORLD, ModeState, read_mode
+
+# --- Tunables -------------------------------------------------------------------------------
+
+SETTLE_CAP = 1800          # frames; AGENTS.md "Settling policy"
+IDLE_FRAMES = 2            # consecutive idle frames that count as settled
+QUIET_FRAMES = 30          # consecutive frames of unchanged control signature on a never-idle screen
+FACTS_RETRIES = 8          # frames to step when facts advise a re-read (lag frame, torn party slot)
+MAX_SEEN_TEXTS = 16
+MAX_SEEN_CHARS = 200       # per text
+FEEDBACK_SEGMENTS = 6      # merged events kept in the feedback line before eliding the middle
+
+# Stop events (ActResult.stop_event)
+MAP_CHANGED = "map_changed"
+MODE_CHANGED = "mode_changed"
+BLOCKED = "blocked"
+DIALOG_CHANGED = "dialog_changed"
+
+DIRECTIONS = {Button.UP: (0, -1), Button.DOWN: (0, 1), Button.LEFT: (-1, 0), Button.RIGHT: (1, 0)}
+_DIR_WORD = {Button.UP: "up", Button.DOWN: "down", Button.LEFT: "left", Button.RIGHT: "right"}
+
+# Screens the mode reader never reports idle, where the quiet rule may end a settle.
+QUIET_DETAILS = frozenset({"unknown", "battle_target_menu"})
+
+# --- Kinds of screen ------------------------------------------------------------------------
+
+FIELD, TEXT, QUESTION, MENU_KIND, SCREEN = "field", "text", "question", "menu", "screen"
+
+QUESTION_DETAILS = frozenset({"yes_no", "multichoice", "battle_yes_no", "save_dialog", "bag_submenu"})
+MENU_DETAILS = frozenset({
+    "start_menu", "party_menu", "party_submenu", "bag", "option_menu", "trainer_card",
+    "summary", "battle_action_menu", "battle_move_menu", "battle_move_switch", "battle_target_menu",
+    "battle_party_menu", "battle_bag", "forget_move", "naming_screen", "shop_list", "quantity", "pokedex",
+})
+TEXT_DETAILS = frozenset({"dialog", "battle_message", "battle_level_up"})
+# Details whose ``text`` is a list of entries or a screen's description, not a message box.
+_LIST_TEXT_DETAILS = frozenset({"start_menu", "option_menu", "party_menu", "battle_action_menu",
+                                "battle_move_menu", "battle_move_switch", "battle_party_menu",
+                                "party_submenu", "summary", "bag", "battle_bag", "bag_submenu",
+                                "forget_move", "naming_screen", "shop_list", "quantity", "pokedex"})
+
+
+def kind(ms: ModeState) -> str:
+    """FIELD, TEXT, QUESTION, MENU or SCREEN for a settled mode reading."""
+    if ms.mode == OVERWORLD:
+        return FIELD
+    if ms.detail in QUESTION_DETAILS:
+        return QUESTION
+    if ms.idle and ms.waiting_for == ADVANCE_TEXT:     # a box or page that A or B moves past
+        return TEXT
+    if ms.detail in MENU_DETAILS:
+        return MENU_KIND
+    if ms.detail in TEXT_DETAILS:
+        return TEXT
+    return SCREEN
+
+
+def message_body(text: str | None) -> str | None:
+    """The message part of a text: menu choice lines (``> X`` / two-space ``  X``) removed."""
+    if text is None:
+        return None
+    lines = [line for line in text.split("\n") if not (line.startswith("> ") or line.startswith("  "))]
+    return "\n".join(lines).strip("\n") or None
+
+
+def box_text(ms: ModeState) -> str | None:
+    """The message-box text in a reading, or None (menu listings are not message boxes)."""
+    if ms.text is None or ms.detail in _LIST_TEXT_DETAILS:
+        return None
+    return message_body(ms.text)
+
+
+def cursor_label(text: str | None) -> str | None:
+    """The entry under the cursor (the line after ``> ``), or None."""
+    if not text:
+        return None
+    for line in text.split("\n"):
+        if line.startswith("> "):
+            return line[2:].strip()
+    return None
+
+
+# --- The stop policy (pure; unit-tested on synthetic readings) --------------------------------
+
+@dataclass(frozen=True)
+class View:
+    """What the stop policy needs from one settled reading."""
+
+    mode: ModeState
+    map: tuple[int, int]
+    pos: tuple[int, int]
+    facing: str
+
+    @classmethod
+    def of(cls, facts: Facts) -> "View":
+        s = facts.snapshot
+        return cls(facts.mode_state, (s.map_group, s.map_num), (s.x, s.y), s.facing)
+
+
+def decide(before: View, after: View, button: Button, *, printed: bool, changed: bool) -> tuple[str | None, int]:
+    """(stop event or None, the policy row that decided). See the table in the module doc.
+
+    ``printed``: a message box was printed while this press settled. ``changed``: the
+    screen's structure (main callbacks, functions of the active tasks) differs: something
+    opened or closed. Used only for unreadable screens."""
+    if after.map != before.map:
+        return MAP_CHANGED, 1
+    if after.mode.mode != before.mode.mode:
+        return MODE_CHANGED, 2
+    kb, ka = kind(before.mode), kind(after.mode)
+    if kb == FIELD and ka == FIELD:
+        if button in DIRECTIONS and after.pos == before.pos:
+            return BLOCKED, 3
+        return None, 4
+    if printed and kb != SCREEN:
+        kb = TEXT
+    if ka == QUESTION:
+        if kb == QUESTION and after.mode.detail == before.mode.detail \
+                and message_body(after.mode.text) == message_body(before.mode.text):
+            return None, 5
+        return DIALOG_CHANGED, 6
+    if kb == TEXT:
+        return (None, 7) if ka == TEXT else (DIALOG_CHANGED, 8)
+    if kb == QUESTION:
+        return (None, 9) if ka == TEXT else (DIALOG_CHANGED, 10)
+    if kb == MENU_KIND:
+        if ka == MENU_KIND:
+            if after.mode.detail == before.mode.detail:
+                return None, 11
+            if button == Button.B:
+                return None, 12
+            if before.mode.detail == "battle_action_menu" and after.mode.detail == "battle_move_menu":
+                return None, 13
+            return DIALOG_CHANGED, 14
+        if ka == TEXT:
+            return None, 15
+        return DIALOG_CHANGED, 16
+    # kb == SCREEN
+    if ka == SCREEN:
+        if button == Button.A and changed:
+            return DIALOG_CHANGED, 18
+        return None, 17
+    return DIALOG_CHANGED, 19
+
+
+# --- Control signature (for the quiet rule) ------------------------------------------------
+
+class _Signature:
+    """Reads the control signature described in the module docstring."""
+
+    def __init__(self, bridge, profile):
+        sym = profile.symbol
+        self.b = bridge
+        self.main = sym("gMain")
+        self.tasks = sym("gTasks")
+        self.printers = sym("sTextPrinters")
+        self.fade = sym("gPaletteFade")
+        self.ctx = sym("sGlobalScriptContext")
+        self.ctx_status = sym("sGlobalScriptContextStatus")
+        self.lock = sym("sLockFieldControls")
+        self.menu_delay = sym("sScriptMenuDelay")
+        self.menu = sym("sMenu_Menu")
+        self.battle_comm = sym("gBattleCommunication")
+        self.battle_instr = sym("gBattlescriptCurrInstr")
+
+    def structure(self) -> tuple:
+        """Which screen runs: the main callbacks and the functions of the active tasks."""
+        raw = self.b.read_range(self.tasks, gmode.TASK_SIZE * gmode.NUM_TASKS)
+        funcs = tuple(struct.unpack_from("<I", raw, i * gmode.TASK_SIZE + gmode.TASK_FUNC)[0]
+                      for i in range(gmode.NUM_TASKS) if raw[i * gmode.TASK_SIZE + gmode.TASK_IS_ACTIVE])
+        return self.b.read_range(self.main, 8), funcs
+
+    def read(self, ms: ModeState) -> tuple:
+        b = self.b
+        raw = b.read_range(self.tasks, gmode.TASK_SIZE * gmode.NUM_TASKS)
+        tasks = b"".join(raw[i * gmode.TASK_SIZE:(i + 1) * gmode.TASK_SIZE] for i in range(gmode.NUM_TASKS)
+                         if raw[i * gmode.TASK_SIZE + gmode.TASK_IS_ACTIVE])
+        pr = b.read_range(self.printers, gmode.PRINTER_SIZE * gmode.NUM_PRINTERS)
+        printers = b"".join(pr[i * gmode.PRINTER_SIZE:i * gmode.PRINTER_SIZE + 4]
+                            + pr[i * gmode.PRINTER_SIZE + gmode.PRINTER_ACTIVE:i * gmode.PRINTER_SIZE + gmode.PRINTER_STATE + 1]
+                            for i in range(gmode.NUM_PRINTERS))
+        return (
+            b.read_range(self.main, 8), b.read_range(self.main + 0x438, 2),   # callbacks; u8 state, flags
+            tasks, printers, b.read_range(self.fade, 12),                      # struct PaletteFadeControl
+            b.read_range(self.ctx, 0x74), b.read8(self.ctx_status), b.read8(self.lock),   # struct ScriptContext
+            b.read8(self.menu_delay), b.read_range(self.menu, 12),
+            b.read_range(self.battle_comm, 8), b.read32(self.battle_instr),
+            ms.detail, ms.text,
+        )
+
+
+def quiet_eligible(ms: ModeState) -> bool:
+    """A never-idle screen on which the quiet rule may end a settle."""
+    if ms.idle or ms.text_printing or ms.debug.get("lag") or ms.debug.get("fade"):
+        return False
+    if ms.detail in QUIET_DETAILS:
+        return True
+    return ms.detail == "cutscene" and ms.debug.get("script_status") == gmode.CONTEXT_WAITING
+
+
+def coarse_picture(image) -> bytes:
+    """The picture averaged over 16-pixel cells, 16 levels per channel: survives a bobbing
+    sprite, not a moved cursor bar or a new box."""
+    rgb = image.convert("RGB")
+    small = rgb.resize((rgb.width // 16, rgb.height // 16), Image.Resampling.BOX)
+    return bytes(v >> 4 for v in small.tobytes())
+
+
+def _look(state_before, state_after, picture_before, picture_after) -> str:
+    if state_before != state_after or coarse_picture(picture_before) != coarse_picture(picture_after):
+        return "changed"
+    if picture_before.tobytes() == picture_after.tobytes():
+        return "same"
+    return "unclear"
+
+
+# --- Seen text ----------------------------------------------------------------------------
+
+class TextLog:
+    """Collects completed message boxes seen frame by frame (see the module docstring)."""
+
+    def __init__(self, initial: ModeState | None = None):
+        self.last: str | None = box_text(initial) if initial is not None else None
+        self.skip = {self.last} if self.last else set()
+        self.done: list[str] = []
+        self.boxes = 0            # new boxes started; a press compares before/after
+        self.dropped = 0
+
+    def see(self, ms: ModeState) -> None:
+        t = box_text(ms)
+        if t is None:
+            return
+        if self.last is not None and t.startswith(self.last):
+            self.last = t
+            return
+        if self.last is not None:
+            self._commit(self.last)
+        self.last = t
+        self.boxes += 1
+
+    def _commit(self, t: str) -> None:
+        if t in self.skip or t in self.done:
+            return
+        self.done.append(t[:MAX_SEEN_CHARS])
+
+    def finish(self, final: ModeState) -> tuple[str, ...]:
+        """The seen texts, without the box still on screen at the end."""
+        end = box_text(final)
+        if self.last is not None and not (end is not None and end.startswith(self.last)):
+            self._commit(self.last)
+        out = [t for t in self.done if not (end is not None and end.startswith(t))]
+        if len(out) > MAX_SEEN_TEXTS:
+            self.dropped = len(out) - MAX_SEEN_TEXTS
+            out = out[-MAX_SEEN_TEXTS:]
+        return tuple(out)
+
+
+# --- Settling ----------------------------------------------------------------------------
+
+@dataclass(frozen=True)
+class Settle:
+    how: str
+    """``idle`` (2 idle frames), ``quiet`` (the quiet rule), ``cap`` (gave up), ``already``."""
+    frames: int
+    mode: ModeState
+
+
+@dataclass
+class PressRecord:
+    """One executed press, for the feedback line and the log."""
+
+    index: int
+    button: Button
+    run: int                     # index of the requested Press this press came from
+    before: Facts
+    after: Facts
+    settle: Settle
+    printed: bool
+    changed: bool                # the screen's structure changed (see decide)
+    look: str                    # "same" (state and picture identical), "changed" (control state or
+                                 # coarse picture changed) or "unclear" (only small picture changes)
+    stop: str | None
+    row: int
+
+
+class Executor:
+    """Runs presses against a bridge. Holds only one piece of state: whether the emulator
+    sits exactly where the last settle ended (so the next settle costs nothing)."""
+
+    def __init__(self, bridge, profile, *, cap: int = SETTLE_CAP):
+        self.bridge = bridge
+        self.profile = profile
+        self.cap = cap
+        self.settled = False
+        self.last_settle: Settle | None = None
+        self._sig = _Signature(bridge, profile)
+
+    # -- reading -------------------------------------------------------------------
+
+    def mode(self) -> ModeState:
+        return read_mode(self.bridge, self.profile)
+
+    def facts(self) -> tuple[Facts, bool]:
+        """Facts now; if they advise a re-read, step a frame and read again (bounded).
+        Returns (facts, cleared). The frames stepped here have no keys held; a settled game
+        stays settled (they are lag frames or a torn party slot being rewritten)."""
+        f = read_facts(self.bridge, self.profile)
+        tries = 0
+        while f.retry_advised and tries < FACTS_RETRIES:
+            self.bridge.set_keys([])
+            self.bridge.step(1)
+            tries += 1
+            f = read_facts(self.bridge, self.profile)
+        return f, not f.retry_advised
+
+    def picture(self) -> bytes:
+        return self.bridge.frame().tobytes()
+
+    # -- time ----------------------------------------------------------------------
+
+    def _step(self, keys, log: TextLog | None) -> ModeState:
+        self.bridge.set_keys(keys)
+        self.bridge.step(1)
+        ms = self.mode()
+        if log is not None:
+            log.see(ms)
+        return ms
+
+    def settle(self, log: TextLog | None = None) -> Settle:
+        """Step until settled (see the module docstring). Free if already settled."""
+        if self.settled and self.last_settle is not None:
+            return Settle("already", 0, self.last_settle.mode)
+        self.bridge.set_keys([])
+        ms = self.mode()
+        if log is not None:
+            log.see(ms)
+        frames = 0
+        idle_run = 1 if ms.idle else 0
+        quiet_run, last_sig = 0, None
+        how = "cap"
+        while True:
+            if idle_run >= IDLE_FRAMES:
+                how = "idle"
+                break
+            if quiet_eligible(ms):
+                sig = self._sig.read(ms)
+                quiet_run = quiet_run + 1 if sig == last_sig else 0
+                last_sig = sig
+                if quiet_run >= QUIET_FRAMES:
+                    how = "quiet"
+                    break
+            else:
+                quiet_run, last_sig = 0, None
+            if frames >= self.cap:
+                break
+            ms = self._step([], log)
+            frames += 1
+            idle_run = idle_run + 1 if ms.idle else 0
+        result = Settle(how, frames, ms)
+        self.settled = True
+        self.last_settle = result
+        return result
+
+    def press(self, button: Button, log: TextLog | None) -> None:
+        self.settled = False
+        for _ in range(self.profile.press_hold_frames):
+            self._step([button], log)
+        for _ in range(self.profile.press_release_frames):
+            self._step([], log)
+        self.bridge.set_keys([])
+
+    # -- a whole act ---------------------------------------------------------------
+
+    def run(self, presses: Sequence[Press]) -> tuple[ActResult, dict[str, Any], list[PressRecord]]:
+        buttons: list[tuple[Button, int]] = []
+        for i, p in enumerate(presses):
+            if p.count < 1:
+                raise ValueError(f"press count must be at least 1, got {p.count}")
+            buttons.extend((Button(p.button), i) for _ in range(p.count))
+        if len(buttons) > MAX_PRESSES_PER_TURN:
+            raise ValueError(f"{len(buttons)} presses requested; at most {MAX_PRESSES_PER_TURN} per turn")
+
+        start_frame = self.bridge.frame_count()
+        first = self.settle()
+        settles = [first]
+        before, cleared = self.facts()
+        unreadable = 0 if cleared else 1
+        start_facts = before
+        log = TextLog(before.mode_state)
+        records: list[PressRecord] = []
+        stop: str | None = None
+        for index, (button, run) in enumerate(buttons):
+            boxes = log.boxes
+            structure_before = self._sig.structure()
+            state_before = self._sig.read(before.mode_state)
+            picture_before = self.bridge.frame()
+            self.press(button, log)
+            st = self.settle(log)
+            settles.append(st)
+            after, cleared = self.facts()
+            unreadable += 0 if cleared else 1
+            printed = log.boxes > boxes
+            changed = self._sig.structure() != structure_before
+            look = _look(state_before, self._sig.read(after.mode_state), picture_before, self.bridge.frame())
+            event, row = decide(View.of(before), View.of(after), button, printed=printed, changed=changed)
+            records.append(PressRecord(index, button, run, before, after, st, printed, changed, look, event, row))
+            before = after
+            if event is not None and index < len(buttons) - 1:
+                stop = event
+                break
+        seen = log.finish(before.mode_state)
+        frames = self.bridge.frame_count() - start_frame
+        details = {
+            "settles": [[s.how, s.frames] for s in settles],
+            "cap_hits": [{"press": r.index, "button": r.button.value, "detail": r.settle.mode.detail,
+                          "why": r.settle.mode.debug.get("why")} for r in records if r.settle.how == "cap"]
+                        + ([{"press": None, "button": None, "detail": first.mode.detail,
+                             "why": first.mode.debug.get("why")}] if first.how == "cap" else []),
+            "quiet": [r.index for r in records if r.settle.how == "quiet"],
+            "rows": [r.row for r in records],
+            "events": [r.stop for r in records],
+            "facts_unresolved": unreadable,
+            "seen_text_dropped": log.dropped,
+        }
+        feedback = describe(records, buttons, presses, start_facts, before, first)
+        result = ActResult(
+            executed=tuple(r.button for r in records),
+            requested=len(buttons),
+            stop_event=stop,
+            feedback=feedback,
+            frames=frames,
+            settle_capped=any(st.how == "cap" for st in settles),
+            seen_text=seen,
+            details=details,
+        )
+        return result, details, records
+
+
+# --- Feedback -----------------------------------------------------------------------------
+
+_OPEN_WORDS = {
+    "dialog": "a dialog opened",
+    "yes_no": "a yes/no question appeared",
+    "multichoice": "a choice menu appeared",
+    "start_menu": "the start menu opened",
+    "save_dialog": "the save screen opened",
+    "party_menu": "the Pokémon list opened",
+    "party_submenu": "a Pokémon submenu opened",
+    "bag": "the bag opened",
+    "bag_submenu": "an item submenu opened",
+    "option_menu": "the options menu opened",
+    "trainer_card": "the trainer card opened",
+    "summary": "a Pokémon summary opened",
+    "cutscene": "a scene started",
+    "transition": "the screen is changing",
+    "battle_action_menu": "the battle menu appeared",
+    "battle_move_menu": "the move list opened",
+    "battle_move_switch": "move reordering started",
+    "battle_target_menu": "a target choice appeared",
+    "battle_yes_no": "a yes/no question appeared",
+    "battle_level_up": "a level-up box appeared",
+    "battle_message": "battle text appeared",
+    "battle_party_menu": "the Pokémon list opened",
+    "battle_bag": "the bag opened",
+    "forget_move": "the screen to choose a move to forget opened",
+    "naming_screen": "the naming screen opened",
+    "shop_list": "the shop's item list opened",
+    "quantity": "a quantity box appeared",
+    "pokedex": "a Pokédex page opened",
+}
+_PLACE_WORDS = {
+    "start_menu": "the start menu", "party_menu": "the Pokémon list", "party_submenu": "the Pokémon submenu",
+    "bag": "the bag", "bag_submenu": "the item submenu", "option_menu": "the options menu",
+    "trainer_card": "the trainer card", "summary": "the summary", "battle_action_menu": "the battle menu",
+    "battle_move_menu": "the move list", "battle_move_switch": "the move list", "battle_party_menu": "the Pokémon list",
+    "battle_bag": "the bag", "shop_list": "the shop's item list", "naming_screen": "the naming screen",
+}
+_OUTCOME_WORDS = {
+    "won": "the battle ended: you won", "lost": "the battle ended: you lost",
+    "drew": "the battle ended in a draw", "ran": "you got away from the battle",
+    "caught": "the battle ended: the Pokémon was caught", "mon fled": "the battle ended: the wild Pokémon fled",
+    "teleported": "the battle ended: you teleported away", "mon teleported": "the battle ended: the wild Pokémon teleported away",
+    "forfeited": "the battle ended: you forfeited",
+}
+
+
+@dataclass
+class _Seg:
+    """A merged run of events for the feedback line."""
+
+    kind: str
+    phrase: str = ""
+    count: int = 1
+    button: Button | None = None
+    buttons: list[Button] = field(default_factory=list)
+    tiles: int = 0
+    ledge: bool = False
+    runs: set[int] = field(default_factory=set)
+    blocked_at: tuple[int, int] | None = None
+    turned: bool = False
+
+
+def _press_list(buttons: Sequence[Button]) -> str:
+    out: list[str] = []
+    i = 0
+    while i < len(buttons):
+        j = i
+        while j < len(buttons) and buttons[j] == buttons[i]:
+            j += 1
+        n = j - i
+        out.append(buttons[i].value if n == 1 else f"{buttons[i].value} x{n}")
+        i = j
+    return ", ".join(out)
+
+
+def _times(n: int) -> str:
+    return {1: "once", 2: "twice"}.get(n, f"{n} times")
+
+
+def _battle_names(facts: Facts) -> str | None:
+    if facts.battle is None:
+        return None
+    foes = [f"{b.species} Lv {b.level}" for b in facts.battle.opponents if not b.absent]
+    if not foes:
+        return None
+    return ("trainer's " if facts.battle.is_trainer else "wild ") + " and ".join(foes)
+
+
+def _event(r: PressRecord) -> _Seg:
+    """What one press did, as an unmerged segment."""
+    b, a, btn = r.before, r.after, r.button
+    mb, ma = b.mode_state, a.mode_state
+    sb, sa = b.snapshot, a.snapshot
+    if (sb.map_group, sb.map_num) != (sa.map_group, sa.map_num):
+        return _Seg("map", f"entered {a.location}", button=btn)
+    if mb.mode != ma.mode:
+        if ma.mode == BATTLE:
+            who = _battle_names(a)
+            return _Seg("battle_start", f"a battle started ({who})" if who else "a battle started", button=btn)
+        if mb.mode == BATTLE:
+            outcome = sa.last_battle_outcome
+            return _Seg("battle_end", _OUTCOME_WORDS.get(outcome, "the battle ended"), button=btn)
+        if ma.mode == OVERWORLD:
+            if mb.detail in _PLACE_WORDS or mb.detail == "save_dialog":
+                return _Seg("close", "the menu closed and you can move", button=btn)
+            if kind(mb) in (TEXT, QUESTION):
+                return _Seg("close", "the dialog closed and you can move", button=btn)
+            return _Seg("close", "you can move again", button=btn)
+        # overworld -> other
+        phrase = _OPEN_WORDS.get(ma.detail, "the screen changed")
+        if r.settle.how == "quiet":     # a screen waiting on a task the reader does not know
+            phrase = "a screen the harness cannot read opened"
+        label = cursor_label(ma.text)
+        if ma.detail == "start_menu" and label:
+            phrase += f", cursor on {label}"
+        return _Seg("open", phrase, button=btn)
+    kb, ka = kind(mb), kind(ma)
+    if kb == FIELD and ka == FIELD:
+        if btn in DIRECTIONS:
+            dx, dy = DIRECTIONS[btn]
+            moved = (sa.x - sb.x, sa.y - sb.y)
+            if moved == (0, 0):
+                return _Seg("blocked", button=btn, blocked_at=(sa.x, sa.y),
+                            turned=sb.facing != sa.facing, runs={r.run})
+            if moved == (dx, dy):
+                return _Seg("move", button=btn, tiles=1, runs={r.run})
+            if moved == (2 * dx, 2 * dy):
+                return _Seg("move", button=btn, tiles=2, ledge=True, runs={r.run})
+            return _Seg("other", f"moved to ({sa.x},{sa.y})", button=btn)
+        if sb.facing != sa.facing:
+            return _Seg("other", f"turned to face {sa.facing}", button=btn)
+        return _Seg("nothing", button=btn, buttons=[btn])
+    # same coarse mode, not walking
+    if ka == QUESTION and not (kb == QUESTION and message_body(ma.text) == message_body(mb.text)):
+        phrase = _OPEN_WORDS.get(ma.detail, "a question appeared")
+        if kb == QUESTION and btn == Button.A and cursor_label(mb.text):
+            phrase = f"answered {cursor_label(mb.text)}, then {phrase}"
+        return _Seg("open", phrase, button=btn)
+    if kb == QUESTION and ka != QUESTION:
+        label = cursor_label(mb.text)
+        if btn == Button.A and label:
+            ans = f"answered {label}"
+        elif btn == Button.B:
+            ans = "answered NO" if mb.detail in ("yes_no", "save_dialog", "battle_yes_no") else "backed out"
+        else:
+            ans = "the question closed"
+        return _Seg("answer", ans, button=btn)
+    if ma.mode == BATTLE and r.printed and kb == MENU_KIND and ka == MENU_KIND:
+        return _Seg("turn", "the turn played out", button=btn)
+    if ma.mode == BATTLE and r.printed and kb == MENU_KIND and ka == TEXT:
+        return _Seg("open", "battle text appeared", button=btn)
+    if kb == ka == TEXT:
+        if box_text(ma) != box_text(mb) or r.printed or ma.detail != mb.detail:
+            return _Seg("advance", button=btn, buttons=[btn])
+        if box_text(ma) is None:      # a box the reader cannot read (the level-up stats box)
+            return _looked(r)
+        return _Seg("nothing", button=btn, buttons=[btn])
+    if kb == ka == QUESTION or (kb == ka == MENU_KIND and ma.detail == mb.detail):
+        return _menu_move(r)
+    if ka == MENU_KIND and ma.detail != mb.detail:
+        if btn == Button.B or ma.detail in ("battle_action_menu", "start_menu"):
+            place = _PLACE_WORDS.get(ma.detail, "the previous menu")
+            phrase = f"went back to {place}"
+        else:
+            phrase = _OPEN_WORDS.get(ma.detail, "a menu opened")
+        label = cursor_label(ma.text)
+        if label:
+            phrase += f", cursor on {_short_label(label)}"
+        return _Seg("open", phrase, button=btn)
+    if ka == TEXT and kb != TEXT:
+        return _Seg("open", "a message appeared", button=btn)
+    return _looked(r)
+
+
+def _menu_move(r: PressRecord) -> _Seg:
+    mb, ma = r.before.mode_state, r.after.mode_state
+    lb, la = cursor_label(mb.text), cursor_label(ma.text)
+    if mb.text is not None and ma.text is not None:
+        if mb.text == ma.text:
+            return _Seg("nothing", button=r.button, buttons=[r.button])
+        if la is not None and lb is not None and la != lb:
+            key_b, key_a = lb.split(":")[0], la.split(":")[0]
+            if ":" in la and key_a == key_b:
+                return _Seg("value", f"{key_a} is now{la.split(':', 1)[1]}", button=r.button)
+            return _Seg("cursor", f"cursor is now on {_short_label(la)}", button=r.button)
+        return _Seg("screen", button=r.button, buttons=[r.button])
+    # A menu the reader has no text for (bag, submenus, summary, trainer card).
+    return _looked(r)
+
+
+def _looked(r: PressRecord) -> _Seg:
+    """For screens without readable text: claim only what the control state and picture show."""
+    if r.look == "changed" or r.changed:
+        return _Seg("screen", button=r.button, buttons=[r.button])
+    if r.look == "same":
+        return _Seg("nothing", button=r.button, buttons=[r.button])
+    return _Seg("pressed", button=r.button, buttons=[r.button])
+
+
+def _short_label(label: str) -> str:
+    return label.split(" Lv")[0] if " Lv" in label else label
+
+
+def _battle_changes(first: Facts | None, last: Facts | None) -> str | None:
+    """HP changes on both sides between two battle readings of the same battle."""
+    if first is None or last is None or first.battle is None or last.battle is None:
+        return None
+    parts = []
+    by_key = {(x.side, x.battler): x for x in first.battle.battlers}
+    for y in last.battle.battlers:
+        x = by_key.get((y.side, y.battler))
+        if x is None or x.absent or y.absent or x.personality != y.personality:
+            continue
+        if y.side == "player" and x.hp != y.hp:
+            parts.append(f"your {y.species} HP {x.hp}→{y.hp}/{y.max_hp}" + (" (fainted)" if y.hp == 0 else ""))
+        elif y.side == "opponent" and x.hp_percent != y.hp_percent:
+            parts.append(f"foe {y.species} HP {x.hp_percent}%→{y.hp_percent}%" + (" (fainted)" if y.hp == 0 else ""))
+    return ", ".join(parts) if parts else None
+
+
+def _merge(segs: list[_Seg]) -> list[_Seg]:
+    out: list[_Seg] = []
+    for s in segs:
+        p = out[-1] if out else None
+        if p is not None:
+            if s.kind == p.kind == "move" and s.button == p.button:
+                p.tiles += s.tiles
+                p.count += 1
+                p.ledge = p.ledge or s.ledge
+                p.runs |= s.runs
+                continue
+            if s.kind == "blocked" and p.kind == "move" and s.button == p.button and p.blocked_at is None:
+                p.blocked_at = s.blocked_at
+                p.runs |= s.runs
+                continue
+            if s.kind == "blocked" and p.kind == "blocked" and s.button == p.button:
+                p.count += 1
+                p.turned = p.turned or s.turned
+                continue
+            if s.kind == p.kind and s.kind in ("advance", "nothing", "screen", "pressed"):
+                p.count += 1
+                p.buttons += s.buttons
+                continue
+            if s.kind == p.kind == "cursor" or s.kind == p.kind == "value" and s.phrase.split(" is now")[0] == p.phrase.split(" is now")[0]:
+                out[-1] = s
+                continue
+        out.append(s)
+    return out
+
+
+def _phrase(s: _Seg, requested: dict[int, Press]) -> str:
+    if s.kind == "move":
+        d = _DIR_WORD[s.button]
+        wanted = sum(requested[i].count for i in s.runs if requested[i].button == s.button)
+        steps = s.count
+        noun = "step" if steps == 1 else "steps"
+        text = f"moved {steps} {noun} {d}" if steps >= wanted or s.blocked_at is None and steps == wanted \
+            else f"moved {steps} of {wanted} steps {d}"
+        if s.ledge:
+            text += " (jumped down a ledge)"
+        if s.blocked_at is not None:
+            text += f", then blocked at ({s.blocked_at[0]},{s.blocked_at[1]})"
+        return text
+    if s.kind == "blocked":
+        d = _DIR_WORD[s.button]
+        x, y = s.blocked_at
+        if s.turned:
+            return f"turned {d} but could not move: blocked at ({x},{y})"
+        return f"could not move {d}: blocked at ({x},{y})"
+    if s.kind == "advance":
+        return "advanced the text" if s.count == 1 else f"advanced the text {_times(s.count)}"
+    if s.kind == "nothing":
+        return "nothing changed" if s.count == 1 else f"nothing changed after {_press_list(s.buttons)}"
+    if s.kind == "screen":
+        return "the screen changed"
+    if s.kind == "pressed":
+        return f"little visible change after {_press_list(s.buttons)}"
+    return s.phrase
+
+
+def describe(records: list[PressRecord], buttons: list[tuple[Button, int]], presses: Sequence[Press],
+             start: Facts, end: Facts, first_settle: Settle) -> str:
+    """The feedback line (see the module docstring)."""
+    if not records:
+        line = "No buttons were pressed."
+        return line
+    segs = _merge([_event(r) for r in records])
+    requested = {i: Press(Button(p.button), p.count) for i, p in enumerate(presses)}
+    executed = [r.button for r in records]
+    if all(s.kind == "nothing" for s in segs):
+        line = f"Nothing changed after {_press_list(executed)}."
+    else:
+        phrases = []
+        for i, seg in enumerate(segs):
+            text = _phrase(seg, requested)
+            if i and seg.kind == "move" and segs[i - 1].kind == "move":
+                text = text.removeprefix("moved ")
+            phrases.append(text)
+        if len(phrases) > FEEDBACK_SEGMENTS:
+            phrases = phrases[:2] + ["..."] + phrases[-(FEEDBACK_SEGMENTS - 3):]
+        body = ", then ".join(phrases)
+        if segs[0].kind in ("move", "blocked"):
+            line = body[0].upper() + body[1:] + "."
+        else:
+            line = f"Pressed {_press_list(executed)}: {body}."
+    extras = _changes(records, start, end)
+    if extras:
+        line += " " + " ".join(extras)
+    caps = [r for r in records if r.settle.how == "cap"]
+    if caps:
+        line += f" The game was still busy after {_press_list([r.button for r in caps])}."
+    return line
+
+
+def _changes(records: list[PressRecord], start: Facts, end: Facts) -> list[str]:
+    """Money, bag, party, level and HP changes over the whole act, as short sentences."""
+    out = []
+    s0, s1 = start.snapshot, end.snapshot
+    battle_first = next((r.before for r in records if r.before.battle is not None), None)
+    battle_last = None
+    for r in records:
+        for f in (r.before, r.after):
+            if f.battle is not None:
+                battle_last = f
+    if battle_first is None:
+        battle_first = next((r.after for r in records if r.after.battle is not None), None)
+    hp = _battle_changes(battle_first, battle_last)
+    if hp:
+        out.append(hp[0].upper() + hp[1:] + ".")
+    if s0.money != s1.money:
+        out.append(f"Money {s0.money}→{s1.money}.")
+    bag0, bag1 = _bag_counts(s0), _bag_counts(s1)
+    got = [f"{name} x{n - bag0.get(name, 0)}" for name, n in bag1.items() if n > bag0.get(name, 0)]
+    lost = [f"{name} x{n - bag1.get(name, 0)}" for name, n in bag0.items() if bag1.get(name, 0) < n]
+    if got:
+        out.append("Bag gained " + ", ".join(got) + ".")
+    if lost:
+        out.append("Bag lost " + ", ".join(lost) + ".")
+    by_pid = {m.personality: m for m in start.party if m.usable}
+    for m in end.party:
+        if not m.usable:
+            continue
+        old = by_pid.get(m.personality)
+        name = m.nickname or m.species
+        if old is None:
+            out.append(f"{name} joined the party.")
+            continue
+        if m.level > old.level:
+            out.append(f"{name} grew to Lv {m.level}.")
+        in_battle = start.mode == BATTLE or end.mode == BATTLE or hp
+        if m.hp != old.hp and not in_battle:
+            out.append(f"{name} HP {old.hp}→{m.hp}/{m.max_hp}.")
+    return out
+
+
+def _bag_counts(snap) -> dict[str, int]:
+    counts: dict[str, int] = {}
+    for pocket in snap.bag.values():
+        for stack in pocket:
+            counts[stack.name] = counts.get(stack.name, 0) + stack.quantity
+    return counts
+
+
+def frame_fingerprint(facts: Facts, bridge) -> str:
+    """The stuck detector's fingerprint for these facts and the bridge's current picture."""
+    return fingerprint(facts, bridge.frame)
