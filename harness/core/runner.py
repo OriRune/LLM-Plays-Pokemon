@@ -541,13 +541,13 @@ def format_turn_line(trial_n: int, record: TurnRecord) -> str:
 
 
 #: Switches added after the first run folders were written; read as off when absent.
-_LATER_SWITCHES = ("auto_advance_text", "knowledge_base", "reflection")
+_LATER_SWITCHES = ("auto_advance_text", "knowledge_base", "reflection", "commentary")
 
 
 def read_run_config(run_dir: Path | str) -> Config:
     """The run's saved ``config.toml``. A run folder lists every switch it had, so a
-    ``[help]`` table without ``auto_advance_text``, ``knowledge_base`` or
-    ``reflection`` was written before that switch existed: it is read as off, not
+    ``[help]`` table without ``auto_advance_text``, ``knowledge_base``,
+    ``reflection`` or ``commentary`` was written before that switch existed: it is read as off, not
     as the preset's value, so an old trial is replayed and summarised as it was
     played."""
     run_dir = Path(run_dir)

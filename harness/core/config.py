@@ -31,7 +31,9 @@ preset and must be turned on by name.
 ``knowledge_base`` (goals and named entries the model writes) replaces
 ``notes``: a config with both on is rejected. ``reflection`` (extra model
 calls at pauses that update the knowledge base) needs ``knowledge_base``.
-Both are opt-in for now.
+Both are opt-in for now. So is ``commentary``: an optional ``comment`` field in
+the reply, the model's own remarks for people watching a run. It changes
+nothing the model is told about the game and needs no other switch.
 
 Two switches reach beyond the prompt text. ``auto_advance_text`` makes the
 adapter page through plain text itself (the loop passes it to
@@ -96,6 +98,7 @@ HELP_SWITCHES: tuple[str, ...] = (
     "auto_advance_text",
     "knowledge_base",
     "reflection",
+    "commentary",
     "turn_summary",
     "notes_review",
     "grid_overlay",
@@ -120,7 +123,7 @@ NOT_IMPLEMENTED_SWITCHES: frozenset[str] = frozenset(
 
 #: Switches that are built but in no preset; a config turns them on by name.
 #: ``full`` leaves them off (``knowledge_base`` would clash with ``notes``).
-OPT_IN_SWITCHES: frozenset[str] = frozenset({"knowledge_base", "reflection"})
+OPT_IN_SWITCHES: frozenset[str] = frozenset({"knowledge_base", "reflection", "commentary"})
 
 _BASELINE_ON = frozenset(
     {
@@ -343,6 +346,7 @@ class HelpConfig:
     auto_advance_text: bool | None = None
     knowledge_base: bool | None = None
     reflection: bool | None = None
+    commentary: bool | None = None
     turn_summary: bool | None = None
     notes_review: bool | None = None
     grid_overlay: bool | None = None
@@ -404,6 +408,8 @@ class PromptConfig:
     """Knowledge base: an entry's text (and each goal) is cut past this many tokens."""
     knowledge_shown_tokens: int = 600
     """Knowledge base: budget for the goals and the entries shown on a turn."""
+    comment_tokens: int = 60
+    """Commentary: a comment is cut past this many tokens (estimated), and the model is told."""
     reflection_interval: int = 40
     """Reflection: turns without a reflection after which one is made anyway."""
     reflection_max_tokens: int = 600
@@ -421,6 +427,7 @@ class PromptConfig:
             "knowledge_max_entries",
             "knowledge_entry_tokens",
             "knowledge_shown_tokens",
+            "comment_tokens",
             "reflection_interval",
             "reflection_max_tokens",
             "reflection_transcript_tokens",

@@ -30,6 +30,15 @@ notice on the feedback line. Every change is logged in the turn record under
 not touched by an operator's checkpoint load: what was learned stays learned.
 A copy is saved beside each checkpoint for the record only.
 
+Commentary (``commentary``). A valid reply's ``comment`` is the model's own remark
+for people watching. It is cut to ``prompt.comment_tokens`` (the model is told on
+its next turn, as for a cut knowledge entry), kept in the turn's history entry so
+the prompt can show it back, sent to the observer with the ``reply`` event, and
+logged in the turn record under ``extra["comment"]`` (``text``, ``cut``, the
+``original`` when cut, and ``problem`` when a comment that was not text was
+dropped). A comment can never cost a turn its presses: it is only ever cut or
+dropped. The unmodified reply is in ``reply_raw`` as always.
+
 Reflection (``reflection``). After a turn in which the adapter set
 ``ActResult.reflect``, a milestone was reached, or ``prompt.reflection_interval``
 turns passed without a reflection, the loop makes one extra model call with no
@@ -50,13 +59,13 @@ from __future__ import annotations
 import json
 import sys
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, Callable, Protocol, Sequence
 
 from harness.core.config import Config
 from harness.core.interfaces import Adapter, Press, Scenario
-from harness.core.memory import History, HistoryEntry, KnowledgeBase, Notes, TranscriptTurn
+from harness.core.memory import History, HistoryEntry, KnowledgeBase, Notes, TranscriptTurn, cut_text
 from harness.core.model_client import ModelError, ModelResponse
 from harness.core.prompt import ReflectionReason, build_prompt, build_reflection_prompt
 from harness.core.reply import (
@@ -189,7 +198,9 @@ Observer = Callable[[str, dict[str, Any]], None]
   nudge, hint, goals (the knowledge base's goals; empty without it)
 - ``model_call``: turn, attempt (0 or 1), just before the model is asked
 - ``reply``: turn, attempt, raw, thinking, latency_s, invalid_reason, and for a valid
-  reply reasoning, actions (as text) and note. Sent before any button is pressed.
+  reply reasoning, actions (as text), note and comment (the comment as kept, after any
+  cut; None when none was made or the ``commentary`` switch is off). Sent before any
+  button is pressed.
 - ``model_error``: turn, attempt, kind, message
 - ``knowledge``: turn, changes (one plain line per change, such as
   ``wrote 'x': ...``, ``deleted 'x'``, ``refused 'x': full``). Only with the
@@ -430,7 +441,7 @@ class _Trial:
             self.seen_text = tuple(result.seen_text)
             self.last_skipped = False
             self.last_actions = describe_presses(parsed.presses)
-            self.history.add(HistoryEntry.from_act(turn, parsed.presses, result))
+            self.history.add(HistoryEntry.from_act(turn, parsed.presses, result, comment=parsed.comment))
             record.actions = tuple(parsed.presses)
             record.presses_requested = result.requested
             record.executed = tuple(result.executed)
@@ -480,7 +491,8 @@ class _Trial:
         """Call the model, retrying once on an invalid reply. Fills the record's
         reply fields and returns the parsed reply, or None when the turn is skipped."""
         knowledge = self.config.help.knowledge_base
-        schema = reply_schema(knowledge=knowledge) if self.config.model.json_schema else None
+        commentary = self.config.help.commentary
+        schema = reply_schema(knowledge=knowledge, commentary=commentary) if self.config.model.json_schema else None
         calls: list[dict[str, Any]] = []
         latency = 0.0
         prompt_tokens: int | None = None
@@ -508,7 +520,9 @@ class _Trial:
             record.truncated = response.truncated
             seen = dict(turn=turn, attempt=attempt, raw=response.text, thinking=response.thinking or None, latency_s=response.latency_s)
             try:
-                parsed = parse_reply(response.text, truncated=response.truncated, knowledge=knowledge)
+                parsed = parse_reply(response.text, truncated=response.truncated, knowledge=knowledge, commentary=commentary)
+                if commentary:
+                    parsed = self._tidy_comment(parsed, record)
                 record.invalid_reason = None
                 self.notify(
                     "reply",
@@ -517,6 +531,7 @@ class _Trial:
                     reasoning=parsed.reasoning,
                     actions=describe_presses(parsed.presses),
                     note=parsed.note,
+                    comment=parsed.comment,
                 )
                 break
             except InvalidReply as invalid:
@@ -545,6 +560,31 @@ class _Trial:
         record.prompt_tokens = prompt_tokens
         record.completion_tokens = completion_tokens
         record.extra["model_calls"] = calls
+        return parsed
+
+    # ----------------------------------------------------------- commentary
+
+    def _tidy_comment(self, parsed: ParsedReply, record: TurnRecord) -> ParsedReply:
+        """Cut a long comment, log what became of the comment and tell the model about a
+        cut or a dropped one on its next turn. Returns the reply with the comment as kept."""
+        original = parsed.comment
+        notices: list[str] = []
+        info: dict[str, Any] = {}
+        if parsed.comment_problem:
+            info = {"text": None, "problem": parsed.comment_problem}
+            notices.append(parsed.comment_problem[0].upper() + parsed.comment_problem[1:] + ".")
+        elif original:
+            kept, was_cut = cut_text(original, self.config.prompt.comment_tokens)
+            info = {"text": kept, "cut": was_cut}
+            if was_cut:
+                info["original"] = original
+                notices.append("Your comment was too long and was cut short. Keep a comment to one or two sentences.")
+                parsed = replace(parsed, comment=kept)
+        if info:
+            record.extra["comment"] = info
+        else:
+            record.extra.pop("comment", None)
+        self.knowledge_notice = _join_notices(self.knowledge_notice, notices)
         return parsed
 
     # ------------------------------------------------------- knowledge base

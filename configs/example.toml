@@ -51,7 +51,7 @@ stream = false
 #                auto_advance_text
 #   full:        every implemented switch on: baseline plus tile_grid. It gains a switch
 #                whenever one of the "not built yet" switches below is built. It does not
-#                include the opt-in switches (knowledge_base, reflection).
+#                include the opt-in switches (knowledge_base, reflection, commentary).
 #   text_only:   full without the screenshot, for testing a model on a text description alone.
 # At least one of screenshot, ram_facts and tile_grid must be on, or the model would get no
 # description of the game and the config is rejected at load time.
@@ -81,6 +81,11 @@ knowledge_base = false
 # Extra model calls at pauses (the adapter marks an ending such as a battle, a milestone, or
 # prompt.reflection_interval turns) that only update the knowledge base. Needs knowledge_base.
 reflection = false
+# The model may add a "comment" to its reply: its own remarks for people watching the run (what it
+# notices, what it makes of it, how it is going). Shown in the watch window and the viewer, logged
+# with the turn, and the last few comments are shown back to the model so it does not repeat itself.
+# Changes nothing it is told about the game. Raise model.max_tokens a little when you turn it on.
+commentary = false
 # A text map of the tiles on screen, with its own legend. Off in baseline.
 tile_grid = false
 # NOT BUILT YET (turning any of the next five on is an error at load time):
@@ -111,6 +116,8 @@ knowledge_entry_tokens = 60
 # Budget for the goals and the entries shown in full each turn. The names of the other
 # entries are always listed as well.
 knowledge_shown_tokens = 600
+# Commentary (help.commentary). A comment is cut past this many tokens (the model is told).
+comment_tokens = 60
 # Reflection (help.reflection). A reflection is made anyway after this many turns without one.
 reflection_interval = 40
 # Output token cap of a reflection call (replaces model.max_tokens for that call).
