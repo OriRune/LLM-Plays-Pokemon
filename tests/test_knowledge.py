@@ -122,8 +122,8 @@ def test_goals_replace_the_whole_list_and_an_empty_list_clears_them():
     assert c.line() == "goals: get out of town; find the shop"
     assert k.apply(["get out of town", "find the shop"], [], turn=2) == []  # unchanged
     assert k.apply(None, [], turn=3) == []  # not sent: unchanged
-    [c] = k.apply([], [], turn=4)
-    assert k.goals == () and c.line() == "goals cleared"
+    c, moved = k.apply([], [], turn=4)  # the goals that were left out are kept: see test_set_aside.py
+    assert k.goals == () and c.line() == "goals cleared" and moved.kind == "set_aside"
 
 
 def test_saved_after_every_change_and_loads_back(tmp_path):

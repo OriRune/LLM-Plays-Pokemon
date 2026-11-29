@@ -61,6 +61,12 @@ presses: a value that is not a list of strings, or is too long a list, is droppe
 ``ParsedReply.side_goals_problem`` says why, so the loop can log it and tell the model. With the
 switch off, ``side_goals`` is ``extra_field`` like any other field the rules do not offer.
 
+A reflection reply (``parse_reflection``) may also carry ``set_aside``: a list of at most
+``MAX_SET_ASIDE`` strings that replaces the list of goals the harness keeps for the model (goals left
+out of its goals list). It is parsed like ``side_goals``: a value that cannot be used is dropped whole
+and ``ParsedReflection.set_aside_problem`` says why. A normal turn's reply has no such field: it is
+``extra_field`` there.
+
 With the pathfinder on (``parse_reply(..., pathfinder=True)``, the
 ``pathfinder`` switch) an action may instead be ``{"walk_to": [x, y]}``: walk
 to that tile of the current place (``WalkTo``). With the switch off such an
@@ -89,7 +95,7 @@ from dataclasses import dataclass
 from typing import Any, Iterable
 
 from harness.core.interfaces import MAX_PRESSES_PER_TURN, Action, Button, Press, WalkTo
-from harness.core.memory import MAX_GOALS, MAX_SIDE_GOALS, clean_line
+from harness.core.memory import MAX_GOALS, MAX_SET_ASIDE, MAX_SIDE_GOALS, clean_line
 
 REASON_CODES = (
     "truncated",
@@ -256,6 +262,9 @@ class ParsedReflection:
     remember: tuple[MemoryWrite, ...] = ()
     side_goals: tuple[str, ...] | None = None
     side_goals_problem: str | None = None
+    set_aside: tuple[str, ...] | None = None
+    """The new list of goals set aside, or None when the reflection did not send one (or it was dropped)."""
+    set_aside_problem: str | None = None
 
 
 # A single Markdown fence around the whole reply, with an optional "json" tag.
@@ -454,20 +463,33 @@ def _parse_comment(data: dict[str, Any]) -> tuple[str | None, str | None]:
     return clean_line(raw) or None, None
 
 
-def _parse_side_goals(data: dict[str, Any]) -> tuple[tuple[str, ...] | None, str | None]:
-    """``(side_goals, problem)``. A value that cannot be used is dropped whole, never an invalid reply."""
-    raw = data.get("side_goals")
+def _parse_goal_list(
+    data: dict[str, Any], key: str, one: str, many: str, limit: int
+) -> tuple[tuple[str, ...] | None, str | None]:
+    """``(list, problem)`` for an optional list of text (``one`` and ``many`` name it in a problem).
+    A value that cannot be used is dropped whole, never an invalid reply."""
+    raw = data.get(key)
     if raw is None:
         return None, None
     if not isinstance(raw, list):
-        return None, f"your side goals must be a list of text, not {_kind(raw)}, so they were left out"
+        return None, f"your {many} must be a list of text, not {_kind(raw)}, so they were left out"
     for index, goal in enumerate(raw, start=1):
         if not isinstance(goal, str):
-            return None, f"side goal {index} must be text, not {_kind(goal)}, so your side goals were left out"
+            return None, f"{one} {index} must be text, not {_kind(goal)}, so your {many} were left out"
     kept = tuple(clean_line(g) for g in raw if clean_line(g))
-    if len(kept) > MAX_SIDE_GOALS:
-        return None, f"you sent {len(kept)} side goals and the limit is {MAX_SIDE_GOALS}, so your side goals were left out"
+    if len(kept) > limit:
+        return None, f"you sent {len(kept)} {many} and the limit is {limit}, so your {many} were left out"
     return kept, None
+
+
+def _parse_side_goals(data: dict[str, Any]) -> tuple[tuple[str, ...] | None, str | None]:
+    """``(side_goals, problem)``. A value that cannot be used is dropped whole, never an invalid reply."""
+    return _parse_goal_list(data, "side_goals", "side goal", "side goals", MAX_SIDE_GOALS)
+
+
+def _parse_set_aside(data: dict[str, Any]) -> tuple[tuple[str, ...] | None, str | None]:
+    """``(set_aside, problem)``, as ``_parse_side_goals``."""
+    return _parse_goal_list(data, "set_aside", "set-aside goal", "set-aside goals", MAX_SET_ASIDE)
 
 
 def parse_reply(
@@ -534,15 +556,16 @@ def parse_reply(
 
 def parse_reflection(text: str, truncated: bool = False, *, side_goals: bool = False) -> ParsedReflection:
     """Validate a reflection reply: ``reasoning`` and optional ``goals`` and
-    ``remember`` (and ``side_goals`` when that switch is on), nothing else.
-    Raises ``InvalidReply``. Bad side goals are dropped, as in ``parse_reply``."""
+    ``remember`` (and ``side_goals`` when that switch is on) and ``set_aside``, nothing else.
+    Raises ``InvalidReply``. Bad side goals and bad set-aside goals are dropped, as in ``parse_reply``."""
     data = _load_object(text, truncated)
-    optional = ("goals", "remember", "side_goals") if side_goals else ("goals", "remember")
+    optional = ("goals", "remember", "side_goals", "set_aside") if side_goals else ("goals", "remember", "set_aside")
     _check_keys(data, required=("reasoning",), optional=optional, where="the reply")
     side, side_problem = _parse_side_goals(data) if side_goals else (None, None)
+    aside, aside_problem = _parse_set_aside(data)
     return ParsedReflection(
         reasoning=_parse_reasoning(data), goals=_parse_goals(data), remember=_parse_remember(data),
-        side_goals=side, side_goals_problem=side_problem,
+        side_goals=side, side_goals_problem=side_problem, set_aside=aside, set_aside_problem=aside_problem,
     )
 
 

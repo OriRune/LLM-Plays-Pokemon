@@ -281,7 +281,7 @@ def test_observer_events_in_order(tmp_path):
     assert events[6][1] == {"turn": 1, "trigger": "event"}
     refl = events[7][1]
     assert refl["turn"] == 1 and refl["trigger"] == "event" and refl["reasoning"] == "RIGHT walks on."
-    assert refl["changes"] == ["goals: reach the end", "wrote 'walking': RIGHT moves me one tile."]
+    assert refl["changes"] == ["goals: reach the end", "set aside: walk", "wrote 'walking': RIGHT moves me one tile."]
     assert refl["invalid_reason"] is None and refl["latency_s"] == 0.5
     assert data["trial_end"]["end_reason"] == "budget"
 

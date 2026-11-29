@@ -67,6 +67,7 @@ os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
 import pygame  # noqa: E402
 
 from harness.core.interfaces import TeamMember  # noqa: E402
+from harness.core.memory import aside_text  # noqa: E402
 from harness.live.protocol import speed_label  # noqa: E402
 from harness.live.state import MemChange, ModelStats, PanelState, ThoughtEntry, TurnLine  # noqa: E402
 
@@ -987,9 +988,18 @@ class Painter:
         goals = state.knowledge["goals"] if state.knowledge is not None else state.goals
         if not goals:
             text = "(none set yet)" if state.knowledge is not None else "(this run keeps no goals)"
-            return [LogLine(text, DIM)] + self._side_goal_lines(state, width)
+            return [LogLine(text, DIM)] + self._side_goal_lines(state, width) + self._set_aside_lines(state, width)
         return [LogLine(l, TEXT) for i, g in enumerate(goals, 1) for l in self.wrap(g, width, f"{i}. ", "   ")] \
-            + self._side_goal_lines(state, width)
+            + self._side_goal_lines(state, width) + self._set_aside_lines(state, width)
+
+    def _set_aside_lines(self, state: PanelState, width: int) -> list[LogLine]:
+        """The goals the model set aside, under the goals and dimmer than them (nothing when there are none)."""
+        aside = (state.knowledge or {}).get("set_aside")
+        if not aside:
+            return []
+        return [LogLine("Set aside:", DIM)] + [
+            LogLine(l, DIM) for a in aside for l in self.wrap(f"{a.get('text', '')} (turn {a.get('turn')})", width, "- ", "  ")
+        ]
 
     def _side_goal_lines(self, state: PanelState, width: int) -> list[LogLine]:
         """The side goals under the goals (nothing when the run keeps none)."""
@@ -1279,7 +1289,7 @@ class Painter:
         return out
 
     def _change_block(self, change: MemChange, width: int) -> list[LogLine]:
-        what = {"goals": "goals", "side_goals": "side goals", "added": f"wrote '{change.name}'", "replaced": f"rewrote '{change.name}'",
+        what = {"goals": "goals", "side_goals": "side goals", "set_aside": "goals set aside", "added": f"wrote '{change.name}'", "replaced": f"rewrote '{change.name}'",
                 "deleted": f"deleted '{change.name}'", "refused": f"refused '{change.name or ''}'"}.get(change.kind, change.kind)
         out = [LogLine(f"t{change.turn}  {what}" + (f" ({change.reason})" if change.kind == "refused" and change.reason else ""), HEAD, True)]
 
@@ -1290,10 +1300,14 @@ class Painter:
                 text = str(value)
             out.extend(LogLine(l, color) for l in self.wrap(text, width, f"  {label}: ", "      "))
 
-        if change.kind in ("goals", "side_goals", "added", "replaced") and change.new is not None:
-            side("now", change.new, TEXT)
-        if change.kind in ("goals", "side_goals", "replaced", "deleted") and change.old is not None:
-            side("was", change.old, DIM)
+        new, old = change.new, change.old
+        if change.kind == "set_aside":
+            new = [aside_text(x) for x in new] if isinstance(new, list) else new
+            old = [aside_text(x) for x in old] if isinstance(old, list) else old
+        if change.kind in ("goals", "side_goals", "set_aside", "added", "replaced") and new is not None:
+            side("now", new, TEXT)
+        if change.kind in ("goals", "side_goals", "set_aside", "replaced", "deleted") and old is not None:
+            side("was", old, DIM)
         return out
 
     def detail_memory_lines(self, state: PanelState, width: int) -> list[LogLine]:
@@ -1317,6 +1331,10 @@ class Painter:
             head("SIDE GOALS")
             for g in side_goals:
                 out.extend(LogLine(l, TEXT) for l in self.wrap(g, width, "- ", "  "))
+        if known is not None and known.get("set_aside"):
+            head("GOALS SET ASIDE")
+            for a in known["set_aside"]:
+                out.extend(LogLine(l, DIM) for l in self.wrap(f"{a.get('text', '')} (turn {a.get('turn')})", width, "- ", "  "))
         head(f"MILESTONES ({len(state.milestones)})" if state.milestones else "MILESTONES")
         out.extend(self.milestone_lines(state, width))
         head("MODEL")

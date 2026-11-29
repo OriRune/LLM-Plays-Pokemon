@@ -129,9 +129,14 @@ def record_changes(r: TurnRecord) -> list[MemChange]:
     return out
 
 
-def apply_change(goals: list[str], entries: dict[str, str], change: MemChange, side_goals: list[str] | None = None) -> None:
-    """Replay one write onto the memory (``goals``, ``entries`` by name, and the ``side_goals``)."""
-    if change.kind == "goals":
+def apply_change(goals: list[str], entries: dict[str, str], change: MemChange, side_goals: list[str] | None = None,
+                 set_aside: list[dict] | None = None) -> None:
+    """Replay one write onto the memory (``goals``, ``entries`` by name, the ``side_goals`` and the
+    ``set_aside`` list of ``{"text", "turn"}``)."""
+    if change.kind == "set_aside":
+        if set_aside is not None:
+            set_aside[:] = [dict(a) for a in (change.new or []) if isinstance(a, dict)]
+    elif change.kind == "goals":
         goals[:] = [str(g) for g in (change.new or [])]
     elif change.kind == "side_goals":
         if side_goals is not None:
@@ -307,16 +312,30 @@ class TrialView:
         self._changes_through: list[int] = []
         self._memory_after: list[tuple[list[str], list[dict[str, str]]]] = []
         self._side_after: list[list[str]] = []
+        self._aside_after: list[list[dict]] = []
         goals, entries, self._carried_notes = self._carried_memory()
         side_goals = self._carried_side_goals()
+        set_aside = self._carried_set_aside()
         self.has_knowledge = self.has_knowledge or bool(goals or entries)
         for r in self.records:
             for change in record_changes(r):
                 self._changes.append(change)
-                apply_change(goals, entries, change, side_goals)
+                apply_change(goals, entries, change, side_goals, set_aside)
             self._side_after.append(list(side_goals))
+            self._aside_after.append([dict(a) for a in set_aside])
             self._changes_through.append(len(self._changes))
             self._memory_after.append((list(goals), [{"name": n, "text": t} for n, t in entries.items()]))
+
+    def _carried_set_aside(self) -> list[dict]:
+        """The goals set aside that a resumed trial started with (empty otherwise)."""
+        carried = (self.resumed_from or {}).get("memory_carried")
+        start = self.dir / str((self.resumed_from or {}).get("start") or "start/checkpoint.state")
+        try:
+            if isinstance(carried, dict) and carried.get("knowledge"):
+                return [a.to_json() for a in KnowledgeBase.load(start.with_name(start.name + ".knowledge.json")).set_aside]
+        except (OSError, ValueError):
+            pass
+        return []
 
     def _carried_side_goals(self) -> list[str]:
         """The side goals a resumed trial started with (empty otherwise)."""
@@ -416,6 +435,8 @@ class TrialView:
         if self.has_knowledge:
             s.knowledge = {"goals": self._memory_after[index][0], "side_goals": list(self._side_after[index]),
                            "entries": [dict(e) for e in self._memory_after[index][1]]}
+            if self._aside_after[index]:
+                s.knowledge["set_aside"] = [dict(a) for a in self._aside_after[index]]
             s.goals, s.side_goals = list(s.knowledge["goals"]), list(self._side_after[index])
             s.memory_changes = self._changes[: self._changes_through[index]][-MAX_MEMORY_LINES * 5:]
             s.memory_title = "Memory changes"

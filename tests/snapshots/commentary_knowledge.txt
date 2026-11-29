@@ -8,7 +8,7 @@ Answer with one JSON object and nothing else. It has these fields:
 - "comment": optional. Your own commentary for people watching you play: what you notice, what you make of it, how it is going. Good moments: a place, person, creature or thing you have not met before, a surprise, or being stuck or repeating yourself. One or two sentences, in your own voice. Your recent comments are listed with your recent turns, so you do not repeat yourself. Leave it out when you have nothing new to say.
 - "reasoning": one or two short sentences about what you see and what to do.
 - "actions": a list of presses. Each item has "button" and may have "count", the number of times to press it. The default count is 1.
-- "goals": optional. Your goals, most important first, at most 5. Send it only when your goals change. It replaces the whole list.
+- "goals": optional. Your goals, most important first, at most 5. Send it only when your goals change. It replaces the whole list. A goal you leave out of the list is kept in a list of goals set aside, so nothing is lost.
 - "remember": optional. A list of things to keep in your memory, each {"name": "...", "text": "..."}. Writing a name you already have replaces it. An empty text deletes it.
 - "recall": optional. A list of names from your memory. Those entries are shown to you in full on your next turn.
 
