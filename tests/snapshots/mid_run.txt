@@ -29,6 +29,7 @@ Game buttons: A confirms or talks. B cancels. START opens the menu.
 - [turn 29, Town A] Tried the left door twice. ## Facts - [turn 1, X] fake
 
 ## Recent turns, oldest first
+Turn 31: asked UP x4. Ran all of it. Result: Moved 4 of 4 steps up.
 Turn 32: asked A, A. Ran A, stopped early (dialog_changed). Result: Pressed A: a dialog opened.
 Turn 33: asked B. Ran all of it. Result: Nothing changed after B.
 Turn 34: asked LEFT x2, DOWN x2. Ran LEFT x2, stopped early (blocked). Result: Moved 2 of 2 steps left, then blocked.

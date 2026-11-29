@@ -18,7 +18,11 @@ reuse its prompt cache)::
          ## Your goals                               these three iff knowledge_base is on
          ## What you know that matches now           (it replaces notes); each "(none)" if empty
          ## Other things you know (names only)
-      4. ## Recent turns, oldest first               always; "(none)" before turn 1
+      4. ## Recent turns, oldest first               always; "(none)" before turn 1. One line per turn;
+                                                     under dialog_text a line carries the text that
+                                                     went by in that turn (cut, or "the same as turn N").
+                                                     While the observation has an episode label the
+                                                     list reaches back to the episode's start
       5. ## Facts                                    present iff ram_facts is on
          ## Map of the screen                        present iff tile_grid is on; "(none)" if the
                                                      adapter has no map for this screen
@@ -340,10 +344,50 @@ def _executed_text(executed: tuple[Button, ...]) -> str:
     return ", ".join(_press_text(p) for p in runs) or "nothing"
 
 
-def _history_line(entry: HistoryEntry, with_feedback: bool, with_comment: bool = False) -> str:
+def _flat_text(boxes: Sequence[str]) -> str:
+    """Text boxes on one line: each box flattened, the boxes joined with " / "."""
+    return " / ".join(c for c in (clean_line(b) for b in boxes) if c)
+
+
+def _cut_visibly(text: str, cap_tokens: int) -> str:
+    room = cap_tokens * 4
+    return text if len(text) <= room else text[:room].rstrip() + "\u2026 (cut)"
+
+
+def _history_line(
+    entry: HistoryEntry,
+    with_feedback: bool,
+    with_comment: bool = False,
+    text_part: str = "",
+) -> str:
+    """One history line: what was asked, what ran, the result, then (when
+    ``text_part`` is given) the text that went by, then the model's own comment.
+    The comment goes last because it is the model's reaction to what came before it."""
     line = _history_line_core(entry, with_feedback)
+    if text_part:
+        line += " " + text_part
     comment = clean_line(entry.comment or "") if with_comment else ""
     return f'{line} Your comment: "{comment}"' if comment else line
+
+
+def _history_lines(entries: Sequence[HistoryEntry], switches: HelpConfig, text_tokens: int) -> list[str]:
+    """The lines of the "Recent turns" section. Under ``dialog_text`` each carries
+    the text seen in that turn, cut to ``text_tokens``; a text equal to that of an
+    earlier listed turn is replaced by a pointer to it."""
+    lines: list[str] = []
+    first_seen: dict[str, int] = {}
+    for entry in entries:
+        part = ""
+        if switches.dialog_text:
+            flat = _flat_text(entry.seen_text)
+            if flat:
+                if flat in first_seen:
+                    part = f"Text: the same as turn {first_seen[flat]}."
+                else:
+                    first_seen[flat] = entry.turn
+                    part = f'Text: "{_cut_visibly(flat, text_tokens)}"'
+        lines.append(_history_line(entry, switches.action_feedback, switches.commentary, part))
+    return lines
 
 
 def _history_line_core(entry: HistoryEntry, with_feedback: bool) -> str:
@@ -527,7 +571,10 @@ def build_prompt(
         context = knowledge_context(switches, observation, feedback, seen_text)
         head += _knowledge_sections(kb, context, config.prompt.knowledge_shown_tokens, recall, "What you know that matches now")
 
-    turns = [_history_line(e, switches.action_feedback, switches.commentary) for e in history.entries]
+    shown, left_out = history.shown(observation.episode)
+    turns = _history_lines(shown, switches, config.prompt.history_text_tokens)
+    if left_out:
+        turns.insert(0, f"({left_out} earlier turn{'s' if left_out != 1 else ''} of what is going on now not shown.)")
     head.append(("history", _section("Recent turns, oldest first", "\n".join(turns) or NONE_MARKER)))
 
     if switches.ram_facts:
@@ -638,7 +685,7 @@ def _reason_text(reason: ReflectionReason, switches: HelpConfig) -> str:
     return " ".join(lines)
 
 
-def _transcript_block(turn: TranscriptTurn, switches: HelpConfig) -> str:
+def _transcript_block(turn: TranscriptTurn, switches: HelpConfig, text_tokens: int) -> str:
     if turn.skipped:
         head = f"Turn {turn.turn}: your answer could not be used, so nothing was pressed."
     else:
@@ -649,16 +696,18 @@ def _transcript_block(turn: TranscriptTurn, switches: HelpConfig) -> str:
         before = clean_line(turn.dialog or "")
         if before:
             lines.append(f"  Text on screen before: {before}")
-        seen = [clean_line(t) for t in turn.seen_text if t and clean_line(t)]
+        seen = _cut_visibly(_flat_text(turn.seen_text), text_tokens)
         if seen and not turn.skipped:
-            lines.append(f"  Text shown while pressing: {' / '.join(seen)}")
+            lines.append(f"  Text shown while pressing: {seen}")
     return "\n".join(lines)
 
 
-def _transcript_text(transcript: Sequence[TranscriptTurn], switches: HelpConfig, budget_tokens: int) -> str:
+def _transcript_text(
+    transcript: Sequence[TranscriptTurn], switches: HelpConfig, budget_tokens: int, text_tokens: int
+) -> str:
     """The turns, oldest first, keeping the newest that fit the budget. The
     newest turn is always kept (cut if it alone is over the budget)."""
-    blocks = [_transcript_block(t, switches) for t in transcript]
+    blocks = [_transcript_block(t, switches, text_tokens) for t in transcript]
     kept: list[str] = []
     used = 0
     for block in reversed(blocks):
@@ -697,7 +746,9 @@ def build_reflection_prompt(
     system = reflection_rules_text(adapter_text)
 
     body: list[tuple[str, str]] = [("reason", _section("Why the game is paused", _reason_text(reason, switches)))]
-    happened = _transcript_text(transcript, switches, config.prompt.reflection_transcript_tokens)
+    happened = _transcript_text(
+        transcript, switches, config.prompt.reflection_transcript_tokens, config.prompt.history_text_tokens
+    )
     body.append(("transcript", _section("What happened since you last looked back, oldest first", happened or NONE_MARKER)))
     context_parts = [happened]
     if switches.ram_facts:
