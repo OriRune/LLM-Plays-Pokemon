@@ -200,7 +200,11 @@ Observer = Callable[[str, dict[str, Any]], None]
 - ``trial_end``: end_reason, turns, error
 
 An observer must not touch the adapter or the emulator. The data is what the
-harness knows, not what the model is shown, so it ignores the help switches."""
+harness knows, not what the model is shown, so it ignores the help switches.
+
+The pieces of a streamed reply do not come through here: the model client hands
+them to its own ``on_delta`` callback while a call is running. A reflection's
+second try sends no event of its own."""
 
 
 def run_trial(
@@ -784,6 +788,7 @@ def _call_info(response: ModelResponse) -> dict[str, Any]:
         "connection_attempts": response.attempts,
         "request_options": response.request_options,
         "model": response.model,
+        "first_token_s": response.first_token_s,
     }
 
 
