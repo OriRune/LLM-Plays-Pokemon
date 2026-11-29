@@ -38,6 +38,8 @@ Kinds and their text:
 - ``hint``: the text for the next prompt.
 - ``goals``, ``side_goals``, ``set_aside``: one goal per line (at most 5; an empty text clears the list). A
   ``goals`` replacement does not move the old goals to the ``set_aside`` list; a ``set_aside`` one edits that list.
+- ``pinned``: one goal per line (at most 5; an empty text clears the list). The goals only the operator can
+  change: the prompt shows them before the model's own goals and nothing the model writes changes them.
 - ``command``: one line for the adapter's ``operator_command``.
 - ``checkpoint_load``: the file name of a checkpoint in the trial's ``checkpoints/``.
 - ``quit``: no text. At the next turn boundary (at once while paused) the loop writes a kept checkpoint
@@ -61,7 +63,7 @@ from typing import Any
 INBOX = "inbox"
 STATUS_FILE = "status.json"
 
-KINDS: tuple[str, ...] = ("pause", "resume", "step", "release", "press", "hint", "goals", "side_goals", "set_aside", "command", "checkpoint_load", "quit")
+KINDS: tuple[str, ...] = ("pause", "resume", "step", "release", "press", "hint", "goals", "side_goals", "set_aside", "pinned", "command", "checkpoint_load", "quit")
 """Every command kind the queue carries."""
 
 PLAIN_FILES: dict[str, str] = {

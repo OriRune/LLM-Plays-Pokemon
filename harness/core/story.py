@@ -194,8 +194,8 @@ def _operator_lines(record: TurnRecord) -> list[str]:
         kind = op.get("kind")
         if kind == "hint":
             out.append("a person gave a hint: " + _cut(str(op.get("text") or ""), 240))
-        elif kind in ("goals", "side_goals") and op.get("changed"):
-            out.append("a person replaced the " + kind.replace("_", " ") + ": " + _cut("; ".join(str(g) for g in op.get("goals") or []), 200))
+        elif kind in ("goals", "side_goals", "pinned") and op.get("changed"):
+            out.append("a person replaced the " + ("pinned goals" if kind == "pinned" else kind.replace("_", " ")) + ": " + _cut("; ".join(str(g) for g in op.get("goals") or []), 200))
         elif kind == "command":
             out.append("a person ran a testing command: " + _cut(str(op.get("text") or ""), 120))
         elif kind == "checkpoint_load":

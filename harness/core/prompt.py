@@ -15,6 +15,7 @@ reuse its prompt cache)::
       2. ## Summary of earlier turns                 only when turn_summary is on and
                                                      a summary exists; otherwise absent
       3. ## Your notes                               present iff notes is on; "(none)" if empty
+         ## Goals set by the person running this game  only while the operator has pinned goals
          ## Your goals                               these three iff knowledge_base is on
          ## Side goals: things to look at when ...   (it replaces notes); each "(none)" if empty;
          ## What you know that matches now           the side goals section only with side_goals on
@@ -108,11 +109,15 @@ them too. With the switch off nothing of this is built, so a prompt is byte for 
 before the switch existed, whatever the knowledge base holds.
 
 Goals set aside (``knowledge_base``, no switch of its own). When the model's own write leaves a goal
-out of its goals, the knowledge base keeps it on a list of at most five. The section "Goals you set
+out of its goals, the knowledge base keeps it on a list of at most eight. The section "Goals you set
 aside" follows the goals (and the side goals) and is built only while the list is not empty: one
 line per goal with the turn it was set aside, then one line saying that putting a goal back in the
 goals takes it up again. The ``goals`` field's description says a goal left out is kept there. The
 reflection shows the same section and may send ``set_aside`` to replace the list.
+
+Pinned goals (``knowledge_base``, no switch of its own). Goals only the operator sets (operator kind
+``pinned``). The section "Goals set by the person running this game" comes before "Your goals" and is
+built only while the list is not empty; no reply of the model changes it. The reflection shows it too.
 
 Area notice. ``build_prompt``'s ``untried`` (``Observation.untried_text`` on a turn where the stuck
 detector's area notice fires) is added to the end of the notice under ``exploration_map``; the
@@ -570,6 +575,15 @@ def select_knowledge(
 SIDE_GOALS_TITLE = "Side goals: things to look at when you are near them"
 SET_ASIDE_TITLE = "Goals you set aside"
 SET_ASIDE_HINT = "Put one of these back in your goals to take it up again."
+PINNED_TITLE = "Goals set by the person running this game"
+PINNED_HINT = "These stay until that person takes them off. Work toward them alongside your own goals."
+
+
+def _pinned_section(knowledge: KnowledgeBase) -> list[tuple[str, str]]:
+    """The operator's pinned goals, numbered; no section while there are none."""
+    if not knowledge.pinned:
+        return []
+    return [("pinned", _section(PINNED_TITLE, "\n".join([*_goal_lines(knowledge.pinned), PINNED_HINT])))]
 
 
 def _set_aside_section(knowledge: KnowledgeBase) -> list[tuple[str, str]]:
@@ -596,6 +610,7 @@ def _knowledge_sections(
         else []
     )
     return [
+        *_pinned_section(knowledge),
         ("goals", _section("Your goals", "\n".join(_goal_lines(knowledge.goals)) or NONE_MARKER)),
         *side,
         *_set_aside_section(knowledge),

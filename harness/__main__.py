@@ -171,10 +171,10 @@ def _parser() -> argparse.ArgumentParser:
 
     operator = sub.add_parser("operator", help="send a command to a running trial (pause, resume, step, press, hint, goals, ...)")
     operator.add_argument("trial_dir", type=Path, help="the running trial's folder, or its run folder (the newest trial)")
-    operator.add_argument("kind", choices=("pause", "resume", "step", "release", "press", "hint", "goals", "side_goals", "set_aside", "command",
+    operator.add_argument("kind", choices=("pause", "resume", "step", "release", "press", "hint", "goals", "side_goals", "set_aside", "pinned", "command",
                                            "load", "save", "quit", "status"))
     operator.add_argument("text", nargs="*", help="buttons for press; the text for hint and command; one goal per argument "
-                                                  "for goals, side_goals and set_aside; a checkpoint file name for load; a save name for save "
+                                                  "for goals, side_goals, set_aside and pinned; a checkpoint file name for load; a save name for save "
                                                   "(quit: save and stop the run after this turn)")
 
     summary = sub.add_parser("summary", help="rebuild summary.json from a run folder and print it")
@@ -787,7 +787,7 @@ def _cmd_operator(args: argparse.Namespace) -> int:
         tmp.replace(path)
     else:
         kind = "checkpoint_load" if args.kind == "load" else args.kind
-        text = "\n".join(args.text) if kind in ("goals", "side_goals", "set_aside") else " ".join(args.text)
+        text = "\n".join(args.text) if kind in ("goals", "side_goals", "set_aside", "pinned") else " ".join(args.text)
         if kind in ("press", "hint", "command", "checkpoint_load") and not text.strip():
             raise ConfigError(f"operator {args.kind} needs text")
         write_command(folder, kind, text)

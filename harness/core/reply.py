@@ -170,6 +170,7 @@ _RECALL_SCHEMA: dict[str, Any] = {"type": "array", "maxItems": MAX_RECALL, "item
 
 _COMMENT_SCHEMA: dict[str, Any] = {"type": ["string", "null"]}
 _SIDE_GOALS_SCHEMA: dict[str, Any] = {"type": "array", "maxItems": MAX_SIDE_GOALS, "items": {"type": "string"}}
+_SET_ASIDE_SCHEMA: dict[str, Any] = {"type": "array", "maxItems": MAX_SET_ASIDE, "items": {"type": "string"}}
 
 _WALK_ITEM_SCHEMA: dict[str, Any] = {
     "type": "object",
@@ -205,7 +206,13 @@ def reply_schema(
 #: Schema of a reflection reply: no actions.
 REFLECTION_SCHEMA: dict[str, Any] = {
     "type": "object",
-    "properties": {"reasoning": {"type": "string"}, "goals": _GOALS_SCHEMA, "remember": _REMEMBER_SCHEMA},
+    "properties": {
+        "reasoning": {"type": "string"},
+        "goals": _GOALS_SCHEMA,
+        "side_goals": _SIDE_GOALS_SCHEMA,
+        "set_aside": _SET_ASIDE_SCHEMA,
+        "remember": _REMEMBER_SCHEMA,
+    },
     "required": ["reasoning"],
     "additionalProperties": False,
 }

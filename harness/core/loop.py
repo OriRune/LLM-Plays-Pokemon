@@ -507,6 +507,7 @@ GOAL_LISTS: dict[str, Callable[[KnowledgeBase, list[str], int], list[Any]]] = {
     "goals": lambda kb, items, turn: kb.apply(items, [], turn, park_old=False),  # a human's removal is meant
     "side_goals": lambda kb, items, turn: kb.apply(None, [], turn, side_goals=items),
     "set_aside": lambda kb, items, turn: kb.apply(None, [], turn, set_aside=items),
+    "pinned": lambda kb, items, turn: kb.apply(None, [], turn, pinned=items),  # the only way to change them
 }
 """Operator command kind -> how it replaces that list of the knowledge base (returns the
 ``Change``s). A further list is one more entry here, plus its kind in
@@ -806,6 +807,7 @@ class _Trial:
                     "goals": list(self.knowledge.goals),
                     "entries": [{"name": e.name, "text": e.text} for e in self.knowledge.entries],
                     **self._side_goals_payload(),
+                    **self._pinned_payload(),
                     **self._set_aside_payload(),
                 }
                 if self.knowledge is not None
@@ -1077,6 +1079,12 @@ class _Trial:
         if self.knowledge is None or not self.knowledge.set_aside:
             return {}
         return {"set_aside": [a.to_json() for a in self.knowledge.set_aside]}
+
+    def _pinned_payload(self) -> dict[str, Any]:
+        """``{"pinned": [...]}`` for the observer's payloads, only when the operator has pinned goals."""
+        if self.knowledge is None or not self.knowledge.pinned:
+            return {}
+        return {"pinned": list(self.knowledge.pinned)}
 
     def _side_goals_payload(self) -> dict[str, Any]:
         """``{"side_goals": [...]}`` for the observer's payloads, only with the ``side_goals`` switch on."""
@@ -1677,6 +1685,7 @@ class _Trial:
             return None
         return {"goals": list(self.knowledge.goals),
                 **self._side_goals_payload(),
+                **self._pinned_payload(),
                 **self._set_aside_payload(),
                 "entries": [{"name": e.name, "text": e.text} for e in self.knowledge.entries]}
 
@@ -1715,7 +1724,7 @@ class _Trial:
                 return self._refuse(turn, kind, text, "this run keeps no knowledge base (the knowledge_base switch is off)")
             if kind == "side_goals" and not self.config.help.side_goals:
                 return self._refuse(turn, kind, text, "this run keeps no side goals (the side_goals switch is off)")
-            what = "goals set aside" if kind == "set_aside" else kind.replace("_", " ")
+            what = {"set_aside": "goals set aside", "pinned": "pinned goals"}.get(kind, kind.replace("_", " "))
             before = self._snapshot()
             changes = GOAL_LISTS[kind](self.knowledge, items[:MAX_GOALS], turn)
             if len(items) > MAX_GOALS:
@@ -1809,6 +1818,7 @@ def _operator_note(kind: str) -> str:
     return {
         "goals": "A human replaced your goals; the list under Your goals is theirs now.",
         "side_goals": "A human replaced your side goals; the list under Side goals is theirs now.",
+        "pinned": "A human changed the goals under Goals set by the person running this game. Those are theirs; you cannot change them.",
         "set_aside": "A human replaced your list of goals set aside; the list under Goals you set aside is theirs now.",
         "command": "A human changed the game with a testing tool.",
     }.get(kind, "A human changed something.")

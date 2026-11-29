@@ -384,8 +384,15 @@ MAX_GOALS = 5
 MAX_SIDE_GOALS = 5
 """The side goals (switch ``side_goals``) are a second short list, apart from the goals."""
 
-MAX_SET_ASIDE = 5
+MAX_SET_ASIDE = 8
 """Goals the harness keeps when the model's own write leaves them out of its goals. The oldest falls off."""
+
+MAX_PINNED = 5
+"""Goals only the operator can set or clear (``pinned``)."""
+
+REWORDING_THRESHOLD = 0.7
+"""Two goal texts are a rewording of each other when at least this share of the words of the
+shorter one is in the other (see ``is_rewording``)."""
 
 KNOWLEDGE_VERSION = 1
 
@@ -411,6 +418,48 @@ def cut_text(text: str, cap_tokens: int) -> tuple[str, bool]:
 
 def _short(text: str, limit: int = 80) -> str:
     return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
+
+
+_ASIDE_SUFFIX = re.compile(r"\s*\(set aside on turn \d+\)\s*$", re.IGNORECASE)
+_GOAL_TOKEN = re.compile(r"[a-z0-9]+")
+
+
+def strip_aside_suffix(text: str) -> str:
+    """``text`` without a trailing ``(set aside on turn N)``: the prompt's own display text, which
+    the model sometimes copies into a goal."""
+    while True:
+        stripped = _ASIDE_SUFFIX.sub("", text)
+        if stripped == text:
+            return text.strip()
+        text = stripped
+
+
+def clean_goal(text: str) -> str:
+    """A goal flattened to one line (``clean_line``) without the display suffix of a set-aside goal."""
+    return strip_aside_suffix(clean_line(text))
+
+
+def _goal_tokens(text: str) -> list[str]:
+    return _GOAL_TOKEN.findall(text.casefold())
+
+
+def is_rewording(a: str, b: str, threshold: float = REWORDING_THRESHOLD) -> bool:
+    """Whether two goal texts say much the same: lower-cased, punctuation removed, words and numbers
+    as tokens (``STOP_WORDS`` left out unless nothing else is left); the share of the shorter
+    text's distinct tokens that the other has must be at least ``threshold``. Pure; the one place
+    to swap for another comparison."""
+    ta, tb = set(_goal_tokens(a)), set(_goal_tokens(b))
+    if not ta or not tb:
+        return False
+    ka, kb = ta - STOP_WORDS or ta, tb - STOP_WORDS or tb
+    return len(ka & kb) / min(len(ka), len(kb)) >= threshold
+
+
+def same_words(a: str, b: str) -> bool:
+    """Whether two goal texts are the same words: the same tokens in the same order, whatever the
+    case and punctuation."""
+    ta = _goal_tokens(a)
+    return bool(ta) and ta == _goal_tokens(b)
 
 
 @dataclass(frozen=True)
@@ -453,7 +502,7 @@ def aside_text(item: object) -> str:
 class Change:
     """One write the model asked for, as it was applied or refused.
 
-    ``kind`` is ``goals``, ``side_goals``, ``set_aside``, ``added``, ``replaced``, ``deleted`` or
+    ``kind`` is ``goals``, ``side_goals``, ``pinned``, ``set_aside``, ``added``, ``replaced``, ``deleted`` or
     ``refused``. For ``set_aside`` ``old`` and ``new`` are the whole list of goals set aside before
     and after, each item ``{"text", "turn"}``. A refusal has ``reason`` ``full`` (the entry cap is reached), ``not_found``
     (an empty text for a name that does not exist) or ``no_name``. ``cut`` is
@@ -484,6 +533,9 @@ class Change:
         if self.kind == "side_goals":
             goals = list(self.new or [])
             return ("side goals: " + "; ".join(_short(g, 60) for g in goals) if goals else "side goals cleared") + tail
+        if self.kind == "pinned":
+            goals = list(self.new or [])
+            return ("pinned goals: " + "; ".join(_short(g, 60) for g in goals) if goals else "pinned goals cleared") + tail
         if self.kind == "set_aside":
             before = [aside_text(x) for x in (self.old or [])]
             after = [aside_text(x) for x in (self.new or [])]
@@ -533,7 +585,9 @@ class KnowledgeBase:
     With side goals (``side_goals`` switch) the file also has ``"side_goals": ["..."]``, written
     only while the list is not empty; a file without the key loads with none. The same goes for
     ``"set_aside": [{"text", "turn"}, ...]``: the goals the model's own writes left out of its goals
-    (at most ``MAX_SET_ASIDE``, newest last), kept so that they are not lost.
+    (at most ``MAX_SET_ASIDE``, newest last), kept so that they are not lost. ``"pinned": ["..."]``
+    (at most ``MAX_PINNED``) is the list only the operator sets: no reply of the model changes it,
+    and a goal of the model's that has the same words is left out of its own list.
     """
 
     def __init__(self, max_entries: int = 200, entry_tokens: int = 60, path: Path | str | None = None):
@@ -545,6 +599,7 @@ class KnowledgeBase:
         self.path = Path(path) if path is not None else None
         self._goals: list[str] = []
         self._side_goals: list[str] = []
+        self._pinned: list[str] = []
         self._set_aside: list[SetAside] = []
         self._entries: dict[str, Entry] = {}
 
@@ -565,6 +620,11 @@ class KnowledgeBase:
     @property
     def side_goals(self) -> tuple[str, ...]:
         return tuple(self._side_goals)
+
+    @property
+    def pinned(self) -> tuple[str, ...]:
+        """The goals the operator set; only the operator changes them."""
+        return tuple(self._pinned)
 
     @property
     def set_aside(self) -> tuple[SetAside, ...]:
@@ -589,8 +649,8 @@ class KnowledgeBase:
         new: list[str] = []
         cut = False
         for goal in goals:
-            flat = clean_line(goal)
-            if flat:
+            flat = clean_goal(goal)
+            if flat and not self._is_pinned(flat):
                 flat, was_cut = _cut(flat, self.entry_tokens)
                 cut = cut or was_cut
                 new.append(flat)
@@ -607,8 +667,8 @@ class KnowledgeBase:
         new: list[str] = []
         cut = False
         for goal in goals:
-            flat = clean_line(goal)
-            if flat:
+            flat = clean_goal(goal)
+            if flat and not self._is_pinned(flat):
                 flat, was_cut = _cut(flat, self.entry_tokens)
                 cut = cut or was_cut
                 new.append(flat)
@@ -619,6 +679,27 @@ class KnowledgeBase:
         old, self._side_goals = list(self._side_goals), new
         notice = "Some of your side goals were too long or too many and were cut short." if cut else None
         return Change("side_goals", turn, old=old, new=list(new), cut=cut, notice=notice)
+
+    def _is_pinned(self, text: str) -> bool:
+        return any(same_words(text, p) for p in self._pinned)
+
+    def set_pinned(self, goals: "list[str] | tuple[str, ...]", turn: int) -> Change | None:
+        """Replace the whole list of pinned goals (the operator's; an empty list clears it). Returns None
+        when nothing changed."""
+        new: list[str] = []
+        cut = False
+        for goal in goals:
+            flat = clean_goal(goal)
+            if flat:
+                flat, was_cut = _cut(flat, self.entry_tokens)
+                cut = cut or was_cut
+                new.append(flat)
+        if len(new) > MAX_PINNED:
+            new, cut = new[:MAX_PINNED], True
+        if new == self._pinned:
+            return None
+        old, self._pinned = list(self._pinned), new
+        return Change("pinned", turn, old=old, new=list(new), cut=cut)
 
     def _aside_change(self, before: list[SetAside], turn: int) -> Change | None:
         if before == self._set_aside:
@@ -632,8 +713,8 @@ class KnowledgeBase:
         old_turns = {name_key(a.text): a.turn for a in before}
         new: list[SetAside] = []
         for goal in goals:
-            flat = clean_line(goal)
-            if not flat:
+            flat = clean_goal(goal)
+            if not flat or self._is_pinned(flat):
                 continue
             flat, _ = _cut(flat, self.entry_tokens)
             key = name_key(flat)
@@ -644,17 +725,18 @@ class KnowledgeBase:
         return self._aside_change(before, turn)
 
     def _update_set_aside(self, old_goals: list[str], turn: int, park_old: bool) -> Change | None:
-        """After the goals changed: take a goal that is set aside out when it is back in the goals, and
-        (``park_old``) put every old goal that is no longer in the goals on the list, newest last."""
+        """After the goals changed: take a goal that is set aside out when it is back in the goals (or a
+        rewording of one is) and, with ``park_old``, put every old goal that is no longer in the goals
+        on the list, newest last. An old goal that a new goal rewords is not set aside, and one that
+        rewords an entry already on the list replaces that entry (with the newer turn)."""
         before = list(self._set_aside)
-        now = {name_key(g) for g in self._goals}
-        kept = [a for a in before if name_key(a.text) not in now]
+        now = list(self._goals)
+        kept = [a for a in before if not any(is_rewording(a.text, g) for g in now)]
         if park_old:
             for goal in old_goals:
-                key = name_key(goal)
-                if key in now:
+                if any(name_key(goal) == name_key(g) or is_rewording(goal, g) for g in now) or self._is_pinned(goal):
                     continue
-                kept = [a for a in kept if name_key(a.text) != key]
+                kept = [a for a in kept if not is_rewording(a.text, goal)]
                 kept.append(SetAside(goal, turn))
         self._set_aside = kept[-MAX_SET_ASIDE:]
         return self._aside_change(before, turn)
@@ -695,6 +777,7 @@ class KnowledgeBase:
         self, goals: "list[str] | tuple[str, ...] | None", writes, turn: int,
         side_goals: "list[str] | tuple[str, ...] | None" = None,
         set_aside: "list[str] | tuple[str, ...] | None" = None, park_old: bool = True,
+        pinned: "list[str] | tuple[str, ...] | None" = None,
     ) -> list[Change]:
         """Apply a reply's ``goals``, ``side_goals`` and ``set_aside`` (None: unchanged) and ``writes``
         (items with ``name`` and ``text``, in order). Saves once if anything changed.
@@ -702,10 +785,26 @@ class KnowledgeBase:
         ``set_aside`` (a reflection's) replaces the list of goals set aside first; then, when the goals
         change, a new goal that is on that list takes its entry off it and, with ``park_old`` (the
         model's own writes; an operator's replacement passes False), each old goal missing from the
-        new goals goes on it."""
+        new goals goes on it.
+
+        ``pinned`` (None: unchanged) is the operator's list only; no reply of the model passes it.
+        Setting it comes first and takes a model goal or side goal with the same words off the model's
+        own list (a change of its own)."""
         if isinstance(turn, bool) or not isinstance(turn, int) or turn < 0:
             raise ValueError(f"turn must be a non-negative integer, got {turn!r}")
         changes: list[Change] = []
+        if pinned is not None:
+            change = self.set_pinned(pinned, turn)
+            if change is not None:
+                changes.append(change)
+                if any(self._is_pinned(g) for g in self._goals):
+                    goals_change = self.set_goals(list(self._goals), turn)
+                    if goals_change is not None:
+                        changes.append(goals_change)
+                if any(self._is_pinned(g) for g in self._side_goals):
+                    side_change = self.set_side_goals(list(self._side_goals), turn)
+                    if side_change is not None:
+                        changes.append(side_change)
         if set_aside is not None:
             change = self.set_set_aside(set_aside, turn)
             if change is not None:
@@ -738,6 +837,8 @@ class KnowledgeBase:
         }
         if self._side_goals:
             data["side_goals"] = list(self._side_goals)
+        if self._pinned:
+            data["pinned"] = list(self._pinned)
         if self._set_aside:
             data["set_aside"] = [a.to_json() for a in self._set_aside]
         return data
@@ -761,14 +862,16 @@ class KnowledgeBase:
         data = json.loads(Path(path).read_text(encoding="utf-8"))
         if not isinstance(data, dict):
             raise ValueError(f"{path}: not a knowledge base")
-        kb._goals = [clean_line(g) for g in data.get("goals", []) if isinstance(g, str) and clean_line(g)]
+        kb._goals = [clean_goal(g) for g in data.get("goals", []) if isinstance(g, str) and clean_goal(g)]
         side = data.get("side_goals", [])           # absent in files from before the side goals
-        kb._side_goals = [clean_line(g) for g in side if isinstance(g, str) and clean_line(g)] if isinstance(side, list) else []
+        kb._side_goals = [clean_goal(g) for g in side if isinstance(g, str) and clean_goal(g)] if isinstance(side, list) else []
+        pinned = data.get("pinned", [])             # absent in files from before the pinned goals
+        kb._pinned = [clean_goal(g) for g in pinned if isinstance(g, str) and clean_goal(g)][:MAX_PINNED] if isinstance(pinned, list) else []
         aside = data.get("set_aside", [])           # absent in files from before the goals set aside
         for item in aside if isinstance(aside, list) else []:
             text, turn = (item.get("text"), item.get("turn", 0)) if isinstance(item, dict) else (None, 0)
-            if isinstance(text, str) and clean_line(text) and isinstance(turn, int) and not isinstance(turn, bool):
-                kb._set_aside.append(SetAside(clean_line(text), turn))
+            if isinstance(text, str) and clean_goal(text) and isinstance(turn, int) and not isinstance(turn, bool):
+                kb._set_aside.append(SetAside(clean_goal(text), turn))
         kb._set_aside = kb._set_aside[-MAX_SET_ASIDE:]
         for item in data.get("entries", []):
             if not isinstance(item, dict):

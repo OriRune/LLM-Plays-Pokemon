@@ -302,7 +302,7 @@ def test_schemas():
     assert list(on["properties"]) == ["reasoning", "actions", "goals", "remember", "recall"]
     assert on["required"] == ["reasoning", "actions"] and on["additionalProperties"] is False
     assert list(REPLY_SCHEMA["properties"]) == ["reasoning", "actions", "note"]  # unchanged
-    assert list(REFLECTION_SCHEMA["properties"]) == ["reasoning", "goals", "remember"]
+    assert list(REFLECTION_SCHEMA["properties"]) == ["reasoning", "goals", "side_goals", "set_aside", "remember"]
     assert REFLECTION_SCHEMA["required"] == ["reasoning"]
     json.dumps(on), json.dumps(REFLECTION_SCHEMA)
 

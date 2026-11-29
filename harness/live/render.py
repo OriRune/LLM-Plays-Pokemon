@@ -153,6 +153,7 @@ HELP_LINES = (
     "  playing:     arrows, Z = A, X = B, Enter = START, Backspace = SELECT",
     "G              edit the model's goals (Ctrl+Enter saves, Esc cancels)",
     "Shift+G        edit the model's side goals (runs with the side_goals switch)",
+    "P              edit the pinned goals: only you can change them (Ctrl+Enter saves, Esc cancels)",
     "H              type a hint for the next prompt (Enter sends)",
     "C              send a command to the game, such as a cheat (Enter sends; 'help' lists them)",
     "I              inspector: the last turn's prompt, reply, stuck status and press details",
@@ -1027,11 +1028,19 @@ class Painter:
 
     def goal_lines(self, state: PanelState, width: int) -> list[LogLine]:
         goals = state.knowledge["goals"] if state.knowledge is not None else state.goals
+        pinned = self._pinned_lines(state, width)
         if not goals:
             text = "(none set yet)" if state.knowledge is not None else "(this run keeps no goals)"
-            return [LogLine(text, DIM)] + self._side_goal_lines(state, width) + self._set_aside_lines(state, width)
-        return [LogLine(l, TEXT) for i, g in enumerate(goals, 1) for l in self.wrap(g, width, f"{i}. ", "   ")] \
+            return pinned + [LogLine(text, DIM)] + self._side_goal_lines(state, width) + self._set_aside_lines(state, width)
+        return pinned + [LogLine(l, TEXT) for i, g in enumerate(goals, 1) for l in self.wrap(g, width, f"{i}. ", "   ")] \
             + self._side_goal_lines(state, width) + self._set_aside_lines(state, width)
+
+    def _pinned_lines(self, state: PanelState, width: int) -> list[LogLine]:
+        """The goals the operator pinned, first and marked (nothing when there are none)."""
+        pinned = (state.knowledge or {}).get("pinned")
+        if not pinned:
+            return []
+        return [LogLine("Pinned by you:", WARN, True)] + [LogLine(l, WARN) for g in pinned for l in self.wrap(g, width, "* ", "  ")]
 
     def _set_aside_lines(self, state: PanelState, width: int) -> list[LogLine]:
         """The goals the model set aside, under the goals and dimmer than them (nothing when there are none)."""
@@ -1370,7 +1379,7 @@ class Painter:
         return out
 
     def _change_block(self, change: MemChange, width: int) -> list[LogLine]:
-        what = {"goals": "goals", "side_goals": "side goals", "set_aside": "goals set aside", "added": f"wrote '{change.name}'", "replaced": f"rewrote '{change.name}'",
+        what = {"goals": "goals", "side_goals": "side goals", "pinned": "pinned goals", "set_aside": "goals set aside", "added": f"wrote '{change.name}'", "replaced": f"rewrote '{change.name}'",
                 "deleted": f"deleted '{change.name}'", "refused": f"refused '{change.name or ''}'"}.get(change.kind, change.kind)
         out = [LogLine(f"t{change.turn}  {what}" + (f" ({change.reason})" if change.kind == "refused" and change.reason else ""), HEAD, True)]
 
@@ -1385,9 +1394,9 @@ class Painter:
         if change.kind == "set_aside":
             new = [aside_text(x) for x in new] if isinstance(new, list) else new
             old = [aside_text(x) for x in old] if isinstance(old, list) else old
-        if change.kind in ("goals", "side_goals", "set_aside", "added", "replaced") and new is not None:
+        if change.kind in ("goals", "side_goals", "pinned", "set_aside", "added", "replaced") and new is not None:
             side("now", new, TEXT)
-        if change.kind in ("goals", "side_goals", "set_aside", "replaced", "deleted") and old is not None:
+        if change.kind in ("goals", "side_goals", "pinned", "set_aside", "replaced", "deleted") and old is not None:
             side("was", old, DIM)
         return out
 
@@ -1401,6 +1410,10 @@ class Painter:
 
         known = state.knowledge
         goals = known["goals"] if known is not None else state.goals
+        if known is not None and known.get("pinned"):
+            head("PINNED GOALS (set by you)")
+            for g in known["pinned"]:
+                out.extend(LogLine(l, WARN) for l in self.wrap(g, width, "* ", "  "))
         head("GOALS")
         if goals:
             for i, g in enumerate(goals, 1):
