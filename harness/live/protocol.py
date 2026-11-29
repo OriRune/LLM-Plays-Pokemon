@@ -20,7 +20,9 @@ Parent to window:
 Window to parent:
 
 - ``ready`` / ``failed`` (str): the window opened, or why it could not
-- ``pause`` bool, ``speed`` float: what the person asked for
+- ``pause`` bool, ``speed`` float: what the person asked for. ``pause`` stops the bridge at its next
+  step; the window no longer sends it (since WP8.7 Space pauses the turn loop through the trial's
+  operator folder, so the game can still be played by hand while paused), but the run still obeys it
 - ``quit``: the window is closing
 - ``seen_end``: the window has drawn the final report (the run may now shut it down)
 """

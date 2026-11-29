@@ -96,7 +96,7 @@ from typing import Any, Callable, Iterable, Mapping, Sequence
 from PIL import Image
 
 from harness.core.config import Config, ConfigError, apply_overrides, parse_config
-from harness.core.interfaces import Adapter, Scenario
+from harness.core.interfaces import Adapter, Button, Press, Scenario
 from harness.core.loop import Model, ResumeFrom, describe_presses, run_trial, start_from_checkpoint
 from harness.core.memory import KnowledgeBase, Notes
 from harness.core.model_client import ModelError
@@ -359,6 +359,7 @@ def run_scenario(
     should_stop: Callable[[], bool] | None = None,
     check_model: bool = True,
     observer: Callable[[str, dict[str, Any]], None] | None = None,
+    start_paused: bool = False,
 ) -> RunOutcome:
     """Run the scenario named in ``config.run.scenario`` for its trials.
 
@@ -429,7 +430,8 @@ def run_scenario(
                 interrupted = True
                 break
             adapter = probe if n == 1 else None
-            outcome = _run_one_trial(config, run, n, scenario, adapter, adapter_factory, model, on_turn, stop, observer)
+            outcome = _run_one_trial(config, run, n, scenario, adapter, adapter_factory, model, on_turn, stop, observer,
+                                     start_paused=start_paused and n == 1)
             outcomes.append(outcome)
             say(_trial_line(outcome, planned, scenario))
             write_summary(run.path)
@@ -479,6 +481,7 @@ def resume_run(
     should_stop: Callable[[], bool] | None = None,
     check_model: bool = True,
     observer: Callable[[str, dict[str, Any]], None] | None = None,
+    start_paused: bool = False,
 ) -> RunOutcome:
     """A new run of one trial that continues from ``source`` (see "Resumed runs" above).
 
@@ -580,6 +583,7 @@ def resume_run(
             interrupted = True
         else:
             outcome = _run_one_trial(config, run, 1, scenario, probe, adapter_factory, model, on_turn, stop, observer,
+                                     start_paused=start_paused,
                                      resume_setup=setup)
             outcomes.append(outcome)
             say(_trial_line(outcome, 1, scenario))
@@ -666,6 +670,7 @@ def _run_one_trial(
     should_stop: Callable[[], bool],
     observer: Callable[[str, dict[str, Any]], None] | None = None,
     resume_setup: Callable[[TrialLog], ResumeFrom] | None = None,
+    start_paused: bool = False,
 ) -> TrialOutcome:
     seed = config.run.base_seed + n
     watch = None
@@ -690,7 +695,7 @@ def _run_one_trial(
         if adapter is None:
             adapter = adapter_factory()
         result = run_trial(config, adapter, model, trial, scenario, seed=seed, idle_frames=idle, should_stop=should_stop,
-                           observer=watch, resume=resume)
+                           observer=watch, resume=resume, start_paused=start_paused)
     except KeyboardInterrupt:
         error = None
         if not trial.trial_json_path.exists():
@@ -880,6 +885,8 @@ class _Metrics:
     def add(self, records: Sequence[TurnRecord]) -> None:
         previous: datetime | None = None
         for r in sorted(records, key=lambda rec: rec.turn):
+            if r.intervention is not None and r.intervention.kind == "manual":
+                continue  # a turn the operator played: no model call, nothing to measure about the model
             self.turns += 1
             received, failed, final = _reply_counts(r)
             self.received += received
@@ -1481,6 +1488,37 @@ def _norm(value: Any) -> Any:
     return json.loads(json.dumps(value, ensure_ascii=False))
 
 
+def _replay_operator(turn: int, ops: list[Any], adapter: Adapter, trial_dir: Path) -> Divergence | None:
+    """Repeat what the operator did to the game before ``turn`` (``extra["operator"]``): checkpoint
+    loads, and adapter commands, whose outcome must be what was logged. Hints, goals, saves and
+    refused entries changed nothing in the game and are skipped."""
+    for op in ops:
+        if not isinstance(op, dict) or ("refused" in op and op.get("kind") != "command"):
+            continue
+        kind = op.get("kind")
+        if kind == "checkpoint_load":
+            name = str(op.get("file") or "")
+            try:
+                adapter.load_checkpoint(trial_dir / "checkpoints" / Path(name).name)
+            except Exception as exc:
+                return Divergence(turn, "checkpoint_load", name, f"{type(exc).__name__}: {exc}")
+        elif kind == "command":
+            line = str(op.get("text") or "")
+            run_command = getattr(adapter, "operator_command", None)
+            if not callable(run_command):
+                return Divergence(turn, "operator command", line, "this adapter has no operator_command, so the trial cannot be replayed")
+            want = ("result", op["result"]) if "result" in op else ("refused", op["refused"]) if "refused" in op else ("failed", op.get("failed"))
+            try:
+                got: tuple[str, Any] = ("result", [ln for ln in str(run_command(line)).splitlines() if ln.strip()] or ["done"])
+            except ValueError as exc:
+                got = ("refused", str(exc))
+            except Exception as exc:
+                got = ("failed", f"{type(exc).__name__}: {exc}")
+            if got != want:
+                return Divergence(turn, f"operator command {line!r}", f"{want[0]}: {want[1]!r}", f"{got[0]}: {got[1]!r}")
+    return None
+
+
 def replay_trial(
     trial_dir: Path | str,
     adapter: Adapter,
@@ -1504,8 +1542,15 @@ def replay_trial(
       line, frames used, text seen while acting, new milestones.
 
     At the end the milestones are compared with ``trial.json`` if it exists.
-    Operator hints change only the prompt and need no action; a logged
-    checkpoint load is repeated from the trial's ``checkpoints/`` folder.
+    Operator hints and goals change only the prompt and need no action; a logged
+    checkpoint load is repeated from the trial's ``checkpoints/`` folder, and an
+    adapter command (``extra["operator"]``, operator console) is run again at the
+    same point, before the turn's observation, and its result must match the log
+    (an adapter without ``operator_command`` cannot replay such a trial: that is
+    reported as a divergence). A turn the operator played (intervention ``manual``)
+    is replayed press by press from ``extra["manual"]``, one ``act`` per press with
+    no auto-advance, each press's executed buttons, stop event, feedback, frames
+    and text compared.
 
     ``act`` is called with the ``auto_advance_text`` value the trial ran with:
     ``help.auto_advance_text`` of the run's saved ``config.toml`` (off for a
@@ -1552,7 +1597,12 @@ def replay_trial(
     for index, rec in enumerate(records):
         if rec.turn != first + index:
             return result(Divergence(rec.turn, "log", f"turn {first + index}", f"turn {rec.turn}", []), index, frames_checked)
-        if rec.intervention is not None and rec.intervention.kind == "checkpoint_load":
+        ops = rec.extra.get("operator")
+        if isinstance(ops, list):  # the operator's commands before this turn, in the order applied
+            div = _replay_operator(rec.turn, ops, adapter, trial_dir)
+            if div is not None:
+                return result(div, index, frames_checked)
+        elif rec.intervention is not None and rec.intervention.kind == "checkpoint_load":
             try:
                 adapter.load_checkpoint(trial_dir / "checkpoints" / Path(rec.intervention.detail).name)
             except Exception as exc:
@@ -1583,7 +1633,22 @@ def replay_trial(
         else:
             frames_missing += 1
 
-        if not rec.skipped:
+        manual = rec.extra.get("manual") if rec.intervention is not None and rec.intervention.kind == "manual" else None
+        if isinstance(manual, list):  # the operator's presses: one act per press, no auto-advance
+            for k, logged in enumerate(manual):
+                act = adapter.act([Press(Button(logged["button"]))], auto_advance_text=False)
+                frame_count += act.frames
+                where = f"manual press {k + 1} ({logged['button']}): "
+                for name, want, got in (
+                    ("executed", logged.get("executed"), [b.value for b in act.executed]),
+                    ("stop_event", logged.get("stop_event"), act.stop_event),
+                    ("feedback", logged.get("feedback"), act.feedback),
+                    ("frames_used", logged.get("frames"), act.frames),
+                    ("seen_text", logged.get("seen_text"), list(act.seen_text)),
+                ):
+                    if want != got:
+                        diffs.append((where + name, want, got))
+        elif not rec.skipped:
             act = adapter.act(list(rec.actions), auto_advance_text=auto_advance_text)
             frame_count += act.frames
             got = [b.value for b in act.executed]

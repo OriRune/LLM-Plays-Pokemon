@@ -1,0 +1,157 @@
+"""The operator's file protocol: how a person (by hand, or through the watch window) tells a
+running trial what to do. The turn loop reads these files; see ``harness.core.loop.Operator``
+for what each command does and when it is applied.
+
+Everything lives in the trial's ``operator/`` folder::
+
+    operator/
+        inbox/                  the queue: one file per command
+            00001764331234567890123-4711-000001-press.txt
+            ...
+        hint.txt                plain files for hand use, one command each (see below)
+        goals.txt, command.txt, press.txt, pause.txt, resume.txt, step.txt, release.txt,
+        load_checkpoint.txt
+        save.txt                a checkpoint request (read at the end of a turn, or at once while paused)
+        status.json             written by the loop: paused or not, the next turn, presses so far
+        NEEDS_HELP              written by the loop when the stuck detector asks for a human
+
+The queue (``inbox/``). A command is one file named ``<time ns>-<pid>-<seq>-<kind>.txt``
+holding the command's text. The writer creates it under a dot name in the same folder and
+renames it into place (``write_command``), so a reader never sees half a file, and the name
+sorts in the order the writer made them (nanosecond clock, then the writer's own counter). The
+loop is the only reader: it lists the finished names in sorted order, reads one, removes it and
+only then applies it. So no command is applied twice, and none is lost unless the process dies
+between reading and applying that one command. Two writers (the window and a shell) may write at
+the same time; each file is whole, and commands from both keep each writer's own order.
+
+Plain files (for a shell). ``<kind>.txt`` in ``operator/`` is one command of that kind
+(``load_checkpoint.txt`` is the kind ``checkpoint_load``). The loop claims such a file by renaming
+it into the queue (a new name, ordered after everything already queued), so a file written again
+later is a new command, never mixed with the old one. Write it in one go (``echo ... > hint.txt``)
+or, to be safe against a half-written read, write it elsewhere and ``mv`` it in.
+``python -m harness operator`` writes the queue properly.
+
+Kinds and their text:
+
+- ``pause``, ``resume``, ``step``, ``release`` (give the controls back): no text.
+- ``press``: one or more button names (``A B UP``, also ``A,B``); each is one press.
+- ``hint``: the text for the next prompt.
+- ``goals``: one goal per line (at most 5; an empty text clears the goals).
+- ``command``: one line for the adapter's ``operator_command``.
+- ``checkpoint_load``: the file name of a checkpoint in the trial's ``checkpoints/``.
+
+``save.txt`` is not part of the queue: a save changes nothing, so its order does not matter (see
+``Operator.take_save`` in the loop).
+"""
+from __future__ import annotations
+
+import itertools
+import json
+import os
+import re
+import time
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+INBOX = "inbox"
+STATUS_FILE = "status.json"
+
+KINDS: tuple[str, ...] = ("pause", "resume", "step", "release", "press", "hint", "goals", "side_goals", "command", "checkpoint_load")
+"""Every command kind the queue carries."""
+
+PLAIN_FILES: dict[str, str] = {
+    "load_checkpoint.txt": "checkpoint_load",
+    **{f"{kind}.txt": kind for kind in KINDS if kind != "checkpoint_load"},
+}
+"""Plain file name in ``operator/`` -> the kind it carries."""
+
+_NAME = re.compile(r"^\d{1,25}-\d+-\d+-([a-z_]+)\.txt$")
+_counter = itertools.count(1)
+
+
+@dataclass(frozen=True)
+class OperatorCommand:
+    """One command read from the operator folder."""
+
+    kind: str
+    text: str
+
+
+def inbox_dir(operator_dir: Path | str) -> Path:
+    return Path(operator_dir) / INBOX
+
+
+def write_command(operator_dir: Path | str, kind: str, text: str = "") -> Path:
+    """Queue one command for the trial whose operator folder is ``operator_dir`` (atomically, see
+    the module docstring). Returns the file written. Raises ValueError for an unknown kind."""
+    if kind not in KINDS:
+        raise ValueError(f"unknown operator command {kind!r}; expected one of {', '.join(KINDS)}")
+    inbox = inbox_dir(operator_dir)
+    inbox.mkdir(parents=True, exist_ok=True)
+    name = f"{time.time_ns():025d}-{os.getpid()}-{next(_counter):06d}-{kind}.txt"
+    tmp = inbox / f".{name}.tmp"
+    with open(tmp, "w", encoding="utf-8") as fh:
+        fh.write(text)
+        fh.flush()
+        os.fsync(fh.fileno())
+    final = inbox / name
+    os.replace(tmp, final)
+    return final
+
+
+def claim_plain_files(operator_dir: Path | str) -> None:
+    """Move every plain ``<kind>.txt`` in ``operator_dir`` into the queue (a rename, so the file
+    is claimed whole and a later write of the same name is a new command)."""
+    operator_dir = Path(operator_dir)
+    inbox = inbox_dir(operator_dir)
+    for plain, kind in PLAIN_FILES.items():
+        path = operator_dir / plain
+        if not path.is_file():
+            continue
+        inbox.mkdir(parents=True, exist_ok=True)
+        target = inbox / f"{time.time_ns():025d}-{os.getpid()}-{next(_counter):06d}-{kind}.txt"
+        try:
+            os.replace(path, target)
+        except FileNotFoundError:
+            continue  # someone else took it
+
+
+def read_commands(operator_dir: Path | str) -> list[OperatorCommand]:
+    """Take every finished command from the queue, oldest first, removing each file as it is read.
+    Plain files are claimed first. A file whose name is not a command is removed and reported as
+    kind ``unknown`` with its name as the text."""
+    claim_plain_files(operator_dir)
+    inbox = inbox_dir(operator_dir)
+    try:
+        names = sorted(n for n in os.listdir(inbox) if not n.startswith("."))
+    except FileNotFoundError:
+        return []
+    out: list[OperatorCommand] = []
+    for name in names:
+        path = inbox / name
+        try:
+            text = path.read_text(encoding="utf-8", errors="replace")
+        except (FileNotFoundError, IsADirectoryError):
+            continue
+        path.unlink(missing_ok=True)
+        match = _NAME.match(name)
+        kind = match.group(1) if match else ""
+        out.append(OperatorCommand(kind, text) if kind in KINDS else OperatorCommand("unknown", name))
+    return out
+
+
+def write_status(operator_dir: Path | str, status: dict[str, Any]) -> None:
+    """``status.json``: what the loop is doing, for a person at a shell (written atomically)."""
+    path = Path(operator_dir) / STATUS_FILE
+    tmp = path.with_name("." + path.name + ".tmp")
+    tmp.write_text(json.dumps(status) + "\n", encoding="utf-8")
+    os.replace(tmp, path)
+
+
+def read_status(operator_dir: Path | str) -> dict[str, Any] | None:
+    try:
+        data = json.loads((Path(operator_dir) / STATUS_FILE).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return data if isinstance(data, dict) else None

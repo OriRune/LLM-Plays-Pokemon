@@ -121,6 +121,8 @@ class HistoryEntry:
     string per box. The prompt shows it in the history only under ``dialog_text``."""
     episode: str | None = None
     """``Observation.episode`` of the observation this turn was decided on."""
+    by_operator: bool = False
+    """A human pressed these buttons (a manual turn of the operator console), not the model."""
 
     @classmethod
     def from_act(

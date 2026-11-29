@@ -4,24 +4,43 @@
 updates, turns key presses and the mouse into requests (pause, speed) and scrolling, and
 draws itself on any surface. ``harness.live.child`` owns the real window and the pipe around it.
 
-F5 asks for a save without going through the pipe: it writes ``save.txt`` into the
-trial's operator folder, which the ``trial_start`` event names (``operator_dir``), and
-the loop's ``checkpoint`` event then turns "save requested" into "saved at turn N".
+The operator console. The window tells the run what to do through the trial's operator folder,
+which the ``trial_start`` event names (``operator_dir``), never through the pipe: the same commands
+work from a shell (see ``harness.core.loop.Operator`` and ``harness.core.operator``).
+
+- Space queues ``pause`` or ``resume``; the loop holds before its next turn and says so with a
+  ``paused`` event, which turns "PAUSING" into "PAUSED". N queues ``step`` (one turn, then paused).
+- F2 takes the controls: it pauses the run (when it was running) and from then on the arrow keys,
+  Z (A), X (B), Enter (START) and Backspace (SELECT) are game buttons, one ``press`` command per
+  key, the mapping of ``tools/play.py``. F2 again gives them back (``release``, and ``resume`` when
+  the run was running before). The game keeps moving in the window: it comes from the run's bridge.
+- G, H and C open a small editor: the goals (prefilled, one per line; Ctrl+Enter or Ctrl+S saves),
+  a hint (one line; Enter sends) and a command for the game (one line; Enter sends; the answer is
+  shown in the editor when it comes back, Esc closes it). While an editor is open every key is text
+  for it, except Esc (cancel) and the submit keys; nothing acts as a window key.
+- I shows the inspector: the last turn written to the trial's ``turns.jsonl`` in full.
+- F5 asks for a save: it writes ``save.txt``, and the loop's ``checkpoint`` event then turns
+  "save requested" into "saved at turn N".
 """
 from __future__ import annotations
 
+import json
+import time
+from pathlib import Path
 from typing import Any, Callable
 
 import pygame
 
+from harness.core.interfaces import Button
 from harness.live import protocol as P
-from harness.live.render import HELP_LINES, LogScroll, Painter, ViewState, frame_surface
+from harness.live.render import HELP_LINES, EditorView, LogScroll, Painter, ViewState, frame_surface
 from harness.live.state import LiveState
 
 BAR_TEXTS = (
-    "Space pause   +/- speed   F5 save   Tab detail view   F11 full screen   wheel scroll   F1 help",
-    "Space pause  +/- speed  F5 save  Tab detail  F11 full  F1 help",
-    "F5 save  Tab detail  F1 help",
+    "Space pause  N step  F2 play  G goals  H hint  C cmd  I inspect  F5 save  Tab detail  F11 full  F1 help",
+    "Space pause  N step  F2 play  G goals  H hint  C cmd  I inspect  F5 save  Tab detail  F1 help",
+    "Space pause  F2 play  G/H/C goals/hint/cmd  I inspect  F5 save  Tab detail  F1 help",
+    "Space pause  F2 play  F5 save  Tab detail  F1 help",
 )
 BAR_TEXT = BAR_TEXTS[0]
 DETAIL_BAR_TEXTS = (
@@ -29,7 +48,56 @@ DETAIL_BAR_TEXTS = (
     "Tab back   wheel scroll   [ ] column   F11 full   Space pause   F5 save   F1 help",
     "Tab back   wheel scroll   F1 help",
 )
+INSPECT_BAR_TEXTS = (
+    "I back   wheel or PgUp/PgDn scroll the column under the pointer   [ ] column   Space pause   N step   F1 help",
+    "I back   wheel scroll   [ ] column   Space pause   F1 help",
+    "I back   F1 help",
+)
+PLAYING_BAR_TEXTS = (
+    "YOU ARE PLAYING: arrows, Z = A, X = B, Enter = START, Backspace = SELECT   F2 give back   Space resume",
+    "arrows  Z=A  X=B  Enter=START  Backspace=SELECT  F2 give back",
+    "F2 give back",
+)
 WHEEL_LINES = 3  # lines a notch of the mouse wheel scrolls
+
+#: Keys that are game buttons while the person has the controls (the mapping of tools/play.py).
+GAME_KEYS: dict[int, Button] = {
+    pygame.K_UP: Button.UP,
+    pygame.K_DOWN: Button.DOWN,
+    pygame.K_LEFT: Button.LEFT,
+    pygame.K_RIGHT: Button.RIGHT,
+    pygame.K_z: Button.A,
+    pygame.K_x: Button.B,
+    pygame.K_RETURN: Button.START,
+    pygame.K_KP_ENTER: Button.START,
+    pygame.K_BACKSPACE: Button.SELECT,
+    pygame.K_RSHIFT: Button.SELECT,
+}
+
+EDITORS = {
+    "goals": ("The model's goals: one per line, at most 5", "Enter new line · Ctrl+Enter or Ctrl+S save · Esc cancel", True),
+    "side_goals": ("The model's side goals: one per line, at most 5", "Enter new line · Ctrl+Enter or Ctrl+S save · Esc cancel", True),
+    "hint": ("A hint for the model's next prompt", "Enter send · Esc cancel", False),
+    "command": ("A command for the game (testing only; 'help' lists them)", "Enter send · Esc close", False),
+}
+EDITOR_MAX_CHARS = 2000
+
+
+class Editor:
+    """A small text editor: typing, Backspace, Enter, Esc. The text is only ever added to or cut
+    at its end (no cursor movement)."""
+
+    def __init__(self, kind: str, text: str = ""):
+        self.kind = kind
+        self.title, self.help, self.multiline = EDITORS[kind]
+        self.text = text
+        self.sent = False  # a command editor stays open to show the answer
+
+    def view(self, result: list[str]) -> EditorView:
+        shown = list(result) if self.kind == "command" and self.sent else []
+        if self.kind == "command" and self.sent and not shown:
+            shown = ["(waiting for the answer: the run reads commands between turns)"]
+        return EditorView(self.title, self.text, self.help, self.multiline, shown)
 
 
 class LiveWindow:
@@ -39,6 +107,10 @@ class LiveWindow:
         self.state = LiveState()
         self.show_help = False
         self.view = ViewState()  # which view is showing, and how far each panel is scrolled
+        self.editor: Editor | None = None
+        self._was_paused = False  # whether the run was paused when the controls were taken
+        self._record: dict | None = None  # the turn the inspector shows
+        self._record_stale = True
         self._frame: tuple[int, int, bytes] | None = None
         self._game: pygame.Surface | None = None
         self.dirty = True
@@ -57,6 +129,10 @@ class LiveWindow:
         elif kind == P.EVENT:
             name, data = payload
             self.state.apply(name, data)
+            if name in ("turn_end", "manual_turn", "reflection", "trial_start"):
+                self._record_stale = True  # a new turn may be in turns.jsonl now
+            if name in ("trial_end", "trial_start") and self.state.control:
+                self.state.control = False
         elif kind == P.DELTA:
             if isinstance(payload, (tuple, list)) and len(payload) == 2:
                 self.state.apply_delta(str(payload[0]), str(payload[1]))
@@ -70,23 +146,40 @@ class LiveWindow:
             self.state.report = str(payload or "")
             if self.state.ended is None:
                 self.state.ended = "the run is over"
-            self.state.paused = self.state.blocked = False
+            self.state.paused = self.state.blocked = self.state.control = self.state.stepping = False
             self.state.held = []
         # anything else is a message from a newer harness: ignore it
 
     # --------------------------------------------------------------- keys
 
-    def handle_key(self, key: int) -> bool:
-        """React to a key. True means the person wants the window closed."""
+    def handle_key(self, key: int, unicode: str = "", mod: int = 0) -> bool:
+        """React to a key (``unicode`` is the text it types, ``mod`` the modifier keys held). True means
+        the person wants the window closed."""
         self.dirty = True
+        if self.editor is not None:
+            self._editor_key(key, unicode, mod)
+            return False
+        if self.state.control and key in GAME_KEYS:
+            self.state.send_operator("press", GAME_KEYS[key].value)
+            return False
         target = self.view.scroll_of(self.view.target)
         if key == pygame.K_ESCAPE:
+            if self.state.control:  # Esc while playing gives the controls back; it does not close the window
+                self._toggle_control()
+                return False
+            if self.view.inspect:
+                self.view.toggle_inspect()
+                return False
             return True
         if key == pygame.K_TAB:
+            self.view.inspect = False
             self.view.detail = not self.view.detail
-        elif key == pygame.K_LEFTBRACKET and self.view.detail:
+        elif key == pygame.K_i:
+            self.view.toggle_inspect()
+            self._record_stale = True
+        elif key == pygame.K_LEFTBRACKET and (self.view.detail or self.view.inspect):
             self.view.cycle_focus(-1)
-        elif key == pygame.K_RIGHTBRACKET and self.view.detail:
+        elif key == pygame.K_RIGHTBRACKET and (self.view.detail or self.view.inspect):
             self.view.cycle_focus(1)
         elif key == pygame.K_PAGEUP:
             target.page(1)
@@ -105,15 +198,107 @@ class LiveWindow:
         elif key == pygame.K_F5:
             self.state.request_save()
         elif key == pygame.K_SPACE and self.state.ended is None:
-            self.state.paused = not self.state.paused
-            if not self.state.paused:
-                self.state.blocked = False
-            self.send(P.PAUSE, self.state.paused)
+            self._pause_or_resume()
+        elif key == pygame.K_n and self.state.ended is None:
+            self._step()
+        elif key == pygame.K_F2 and self.state.ended is None:
+            self._toggle_control()
+        elif key == pygame.K_g and self.state.ended is None:
+            which = "side_goals" if mod & pygame.KMOD_SHIFT else "goals"
+            known = self.state.knowledge
+            items = (known.get(which) or []) if known is not None else getattr(self.state, which)
+            self.editor = Editor(which, "\n".join(items))
+        elif key == pygame.K_h and self.state.ended is None:
+            self.editor = Editor("hint")
+        elif key == pygame.K_c and self.state.ended is None:
+            self.editor = Editor("command")
         elif key in (pygame.K_PLUS, pygame.K_EQUALS, pygame.K_KP_PLUS, pygame.K_MINUS, pygame.K_KP_MINUS):
             direction = 1 if key in (pygame.K_PLUS, pygame.K_EQUALS, pygame.K_KP_PLUS) else -1
             self.state.speed = P.next_speed(self.state.speed if self.state.speed is not None else 2.0, direction)
             self.send(P.SPEED, self.state.speed)
         return False
+
+    def on_close(self) -> None:
+        """The window is closing: the run goes on without it, so a pause or the controls it holds are
+        given back (otherwise the run would wait for a window that is gone)."""
+        s = self.state
+        if s.ended is None and (s.control or s.paused or s.blocked or s.stepping):
+            if s.control:
+                s.send_operator("release")
+            s.send_operator("resume")
+            s.control = s.paused = s.stepping = False
+
+    def _pause_or_resume(self) -> None:
+        s = self.state
+        if s.control:  # Space while playing: give the controls back and let the model go on
+            s.control = False
+            if s.send_operator("release"):
+                s.send_operator("resume")
+                s.paused = s.stepping = False
+            return
+        if s.paused or s.blocked or s.stepping:
+            if s.send_operator("resume"):
+                s.paused = s.stepping = False
+        elif s.send_operator("pause"):
+            s.paused = True
+
+    def _step(self) -> None:
+        s = self.state
+        if not (s.paused or s.blocked):
+            s.save_notice, s.save_notice_at = "N plays one turn of a paused run: pause first (Space)", time.monotonic()
+            return
+        if s.send_operator("step"):
+            s.stepping = True
+
+    def _toggle_control(self) -> None:
+        s = self.state
+        if not s.control:
+            self._was_paused = s.paused or s.blocked
+            if not self._was_paused and not s.send_operator("pause"):
+                return
+            s.control = s.paused = True
+            return
+        s.control = False
+        if s.send_operator("release") and not self._was_paused:
+            s.send_operator("resume")
+            s.paused = s.stepping = False
+
+    def _editor_key(self, key: int, unicode: str, mod: int) -> None:
+        editor = self.editor
+        assert editor is not None
+        ctrl = bool(mod & pygame.KMOD_CTRL)
+        if key == pygame.K_ESCAPE:
+            self.editor = None
+        elif key in (pygame.K_RETURN, pygame.K_KP_ENTER) and editor.multiline and not ctrl:
+            editor.text += "\n"
+        elif key in (pygame.K_RETURN, pygame.K_KP_ENTER) or (ctrl and key == pygame.K_s):
+            self._submit(editor)
+        elif key == pygame.K_BACKSPACE:
+            editor.text = editor.text[:-1]
+            editor.sent = False
+        elif unicode and unicode.isprintable() and not ctrl and len(editor.text) < EDITOR_MAX_CHARS:
+            if editor.sent:  # typing a new command after an answer starts afresh
+                editor.text, editor.sent = "", False
+            editor.text += unicode
+
+    def _submit(self, editor: Editor) -> None:
+        s = self.state
+        text = editor.text.strip("\n") if editor.multiline else " ".join(editor.text.split())
+        if editor.kind in ("goals", "side_goals"):
+            lines = [line.strip() for line in text.split("\n") if line.strip()]
+            if s.send_operator(editor.kind, "\n".join(lines)):
+                s.save_notice, s.save_notice_at = f"{editor.kind.replace('_', ' ')} sent: they apply before the next turn", None
+            self.editor = None
+        elif not text:
+            self.editor = None if editor.kind == "hint" else editor
+        elif editor.kind == "hint":
+            if s.send_operator("hint", text):
+                s.save_notice, s.save_notice_at = "hint sent: it goes into the next prompt", None
+            self.editor = None
+        else:
+            if s.send_operator("command", text):
+                s.command_result = []
+                editor.sent = True
 
     # -------------------------------------------------------------- mouse
 
@@ -123,31 +308,83 @@ class LiveWindow:
         chosen column in the detail view)."""
         self.dirty = True
         name = self.painter.panel_at(pos) if pos is not None else None
-        if name is None or (name in self.view.scrolls and name.startswith("d_") != self.view.detail):
+        if name is None or (name in self.view.scrolls and not self.view.shows(name)):
             name = self.view.target
         self.view.scroll_of(name).scroll(WHEEL_LINES * dy)
 
     def handle_motion(self, pos: tuple[int, int]) -> None:
-        """The pointer moved: in the detail view the column under it is the one PgUp/PgDn scroll."""
+        """The pointer moved: in the detail view (and the inspector) the column under it is the one PgUp/PgDn scroll."""
         name = self.painter.panel_at(pos)
-        if self.view.detail and name in ("d_sees", "d_memory", "d_turns") and name != self.view.focus:
+        if self.view.inspect and name in ("i_prompt", "i_details") and name != self.view.inspect_focus:
+            self.view.inspect_focus = name
+            self.dirty = True
+        elif self.view.detail and not self.view.inspect and name in ("d_sees", "d_memory", "d_turns") and name != self.view.focus:
             self.view.focus = name
             self.dirty = True
 
     # ------------------------------------------------------------ drawing
+
+    def inspected(self) -> dict | None:
+        """The last turn record in the trial's turns.jsonl (read again after each turn), or None."""
+        if self._record_stale and self.state.operator_dir:
+            found = last_record(Path(self.state.operator_dir).parent / "turns.jsonl")
+            if found is not None:
+                self._record = found
+            self._record_stale = False
+        return self._record
 
     def draw(self, surface: pygame.Surface, now: float | None = None) -> None:
         if self._frame is not None:
             self._game = frame_surface(*self._frame)
             self._frame = None
         self.state.tick(now)
+        if self.view.inspect:
+            bar = INSPECT_BAR_TEXTS
+        elif self.view.detail:
+            bar = DETAIL_BAR_TEXTS
+        else:
+            bar = PLAYING_BAR_TEXTS if self.state.control else BAR_TEXTS
         self.painter.draw(
             surface,
             self.state,
             self._game,
             now=now,
-            bar=DETAIL_BAR_TEXTS if self.view.detail else BAR_TEXTS,
+            bar=bar,
             help_lines=HELP_LINES if self.show_help else None,
             view=self.view,
+            editor=self.editor.view(self.state.command_result) if self.editor is not None else None,
+            record=self.inspected() if self.view.inspect else None,
         )
         self.dirty = False
+
+
+def last_record(path: Path, chunk: int = 1 << 16) -> dict | None:
+    """The last complete line of a ``turns.jsonl`` as a dict, read from the end of the file (the
+    file can be many megabytes), or None when there is none yet."""
+    try:
+        with open(path, "rb") as fh:
+            fh.seek(0, 2)
+            size = fh.tell()
+            want = chunk
+            while True:
+                start = max(0, size - want)
+                fh.seek(start)
+                data = fh.read(size - start)
+                end = data.rfind(b"\n")
+                if end < 0:
+                    if start == 0:
+                        return None
+                    want *= 4
+                    continue
+                begin = data.rfind(b"\n", 0, end)
+                if begin < 0 and start > 0:
+                    want *= 4
+                    continue
+                line = data[begin + 1:end]
+                try:
+                    record = json.loads(line.decode("utf-8"))
+                except (UnicodeDecodeError, ValueError):
+                    return None
+                return record if isinstance(record, dict) else None
+    except OSError:
+        return None

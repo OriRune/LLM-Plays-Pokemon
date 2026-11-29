@@ -55,6 +55,12 @@ the reflection marked as skipped; if the operator loads a checkpoint in
 between, the reflection is skipped too, since the game it would describe is
 gone. A failed reflection never changes the turn.
 
+The operator console (``Operator``). Before every turn the loop applies what a person
+asked for through the trial's ``operator/`` folder, in order: pause, resume or step,
+presses of their own (written as a turn with no model call, intervention ``manual``),
+the goals, a hint, an adapter command, a checkpoint load. While paused it waits there,
+sleeping, never stepping the emulator. ``run_trial(start_paused=True)`` starts paused.
+
 Checkpoints. Every ``run.checkpoint_interval`` turns (``turn_<n>.state``), at each
 milestone (``milestone_<name>.state``) and on the operator's request
 (``manual_<n>.state``, see ``Operator``) the loop asks the adapter for a checkpoint and
@@ -77,16 +83,19 @@ not); the history and the stuck detector always start empty.
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import sys
 import time
+from collections import deque
 from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 from typing import Any, Callable, Protocol, Sequence
 
 from harness.core.config import Config
-from harness.core.interfaces import Adapter, Press, Scenario
-from harness.core.memory import History, HistoryEntry, KnowledgeBase, Notes, TranscriptTurn, cut_text
+from harness.core.interfaces import MAX_PRESSES_PER_TURN, ActResult, Adapter, Button, Observation, Press, Scenario
+from harness.core.memory import MAX_GOALS, History, HistoryEntry, KnowledgeBase, Notes, TranscriptTurn, cut_text
+from harness.core.operator import read_commands, write_status
 from harness.core.model_client import ModelError, ModelResponse
 from harness.core.prompt import ReflectionReason, build_prompt, build_reflection_prompt
 from harness.core.reply import (
@@ -120,6 +129,8 @@ HINT_FILE = "hint.txt"
 LOAD_CHECKPOINT_FILE = "load_checkpoint.txt"
 SAVE_REQUEST_FILE = "save.txt"
 NEEDS_HELP_FILE = "NEEDS_HELP"
+PAUSE_POLL_S = 0.1
+"""While paused, the loop looks at the operator folder this often (a wall-clock wait that never steps the emulator)."""
 
 # Reflection calls take seeds call_seed(trial_seed, turn, REFLECTION_SEED_OFFSET + attempt),
 # so they never share a seed with the turn's own calls (attempts 0 and 1).
@@ -140,24 +151,62 @@ class Model(Protocol):
 
 @dataclass(frozen=True)
 class Command:
-    """One operator intervention: a typed hint or a checkpoint to load."""
+    """One operator command (see ``Operator``). ``detail`` is the command's text; for a
+    ``checkpoint_load`` it is the full path of the checkpoint."""
 
-    kind: str  # "hint" or "checkpoint_load"
+    kind: str  # one of harness.core.operator.KINDS, or "unknown"
     detail: str
 
 
 class Operator:
-    """Operator interventions through files in the trial's ``operator/`` folder.
+    """The operator console: commands from a person through files in the trial's ``operator/`` folder.
 
-    - ``hint.txt``: its text is added to the next prompt, labelled as coming
-      from a human, and the file is removed.
-    - ``load_checkpoint.txt``: holds the file name of a checkpoint in the
-      trial's ``checkpoints/`` folder; the loop loads it and removes the file.
-    - ``save.txt``: at the end of the turn being played the loop writes a
-      checkpoint ``manual_<turn>.state``; when the file holds a name, also a
-      named save of it (``harness.core.saves``). The file is removed and the
-      save is logged in ``interventions.jsonl`` as kind ``save``. A save does not
-      help the model, so it does not make the trial assisted.
+    File protocol (details in ``harness.core.operator``). Commands are queued as one file each in
+    ``operator/inbox/``, written under a dot name and renamed into place, named so that they sort in
+    the order they were made. The loop is the only reader: it takes them in name order and removes
+    each file as it reads it, before applying it, so a command is never applied twice and never lost
+    while the run is alive. The watch window and ``python -m harness operator`` write the queue. For
+    a shell, ``operator/<kind>.txt`` is one command too (``hint.txt``, ``goals.txt``, ``command.txt``,
+    ``press.txt``, ``pause.txt``, ``resume.txt``, ``step.txt``, ``release.txt``, and
+    ``load_checkpoint.txt``); the loop claims such a file by renaming it into the queue.
+
+    When commands are applied. The loop reads the queue at every turn boundary (before the next
+    turn's observation) and, while paused, every ``PAUSE_POLL_S`` seconds. Commands are applied in
+    queue order. What each does:
+
+    - ``pause``: hold before the next turn. Waiting never steps the emulator; it still notices a stop
+      request (Ctrl-C) and every other command. Pausing alone does not make a trial assisted.
+    - ``resume``: play on. ``step`` (while paused): play exactly one model turn, then hold again.
+    - ``press`` (text: button names): a manual turn. Each button is one ``adapter.act([Press(b)],
+      auto_advance_text=False)``. A press while the run is not paused pauses it first. The presses
+      of one burst (up to 12, the cap of a model turn) make ONE turn record with no model call:
+      intervention kind ``manual``, ``actions`` the buttons, ``executed``/``stop_event``/``feedback``
+      of the last press, and per press ``extra["manual"]`` (button, executed, stop_event, feedback,
+      frames, seen_text, settle_capped, act_details). A burst ends at 12 presses or at any other
+      command (``release`` ends one and does nothing else); the record takes the next turn number
+      and counts against the budget. The model's next prompt has a history line saying a human
+      pressed the buttons, and the stuck detector is told (``intervene("manual")``).
+    - ``hint`` (text): added, labelled, to the next model prompt (several are joined).
+    - ``goals`` (one goal per line, at most 5): replaces the knowledge base's goals, logged with old
+      and new in ``extra["knowledge"]["changes"]`` (marked ``"by": "operator"``) of the next record;
+      the next prompt says the goals were changed by a human. Without the knowledge base the
+      command is refused (logged in ``extra["operator"]``, not an intervention).
+    - ``command`` (one line): passed to ``adapter.operator_command(text)`` when the adapter has it;
+      the lines it returns, or the ``ValueError`` message of a refusal, are logged. ``replay``
+      calls it again at the same point.
+    - ``checkpoint_load`` (a checkpoint file name in ``checkpoints/``): loads it and clears the
+      history.
+
+    Every command applied is listed, in order, in ``extra["operator"]`` of the next turn record,
+    and ``hint``, ``goals``, ``command``, ``checkpoint_load`` and ``manual`` are logged in
+    ``interventions.jsonl`` and make the trial assisted. ``status.json`` says whether the loop is
+    holding and which turn comes next.
+
+    - ``save.txt``: at the end of the turn being played (or at once while paused) the loop writes
+      a checkpoint ``manual_<turn>.state``; when the file holds a name, also a named save of it
+      (``harness.core.saves``). The file is removed and the save is logged in
+      ``interventions.jsonl`` as kind ``save``. A save does not help the model, so it does not
+      make the trial assisted.
     """
 
     def __init__(self, trial: TrialLog):
@@ -166,33 +215,37 @@ class Operator:
         self._checkpoints = trial.checkpoints_dir
 
     def poll(self) -> list[Command]:
+        """Every command queued since the last poll, oldest first."""
         commands: list[Command] = []
-        load = self._take(LOAD_CHECKPOINT_FILE)
-        if load:
-            commands.append(Command("checkpoint_load", str(self._checkpoints / Path(load).name)))
-        hint = self._take(HINT_FILE)
-        if hint:
-            commands.append(Command("hint", hint))
+        for c in read_commands(self.dir):
+            if c.kind == "checkpoint_load":
+                name = c.text.strip()
+                if name:
+                    commands.append(Command("checkpoint_load", str(self._checkpoints / Path(name).name)))
+            elif c.kind == "hint":
+                if c.text.strip():
+                    commands.append(Command("hint", c.text.strip()))
+            else:
+                commands.append(Command(c.kind, c.text))
         return commands
+
+    def status(self, status: dict[str, Any]) -> None:
+        try:
+            write_status(self.dir, status)
+        except OSError:
+            pass
 
     def take_save(self) -> str | None:
         """None when no save was asked for, else the save name asked for ("" for none)."""
         path = self.dir / SAVE_REQUEST_FILE
+        claimed = self.dir / f".{SAVE_REQUEST_FILE}.claimed"
         try:
-            text = path.read_text(encoding="utf-8")
+            os.replace(path, claimed)  # claimed whole: a request written after this is the next one
+            text = claimed.read_text(encoding="utf-8")
         except FileNotFoundError:
             return None
-        path.unlink(missing_ok=True)
+        claimed.unlink(missing_ok=True)
         return " ".join(text.split())
-
-    def _take(self, name: str) -> str | None:
-        path = self.dir / name
-        try:
-            text = path.read_text(encoding="utf-8").strip()
-        except FileNotFoundError:
-            return None
-        path.unlink(missing_ok=True)
-        return text or None
 
     def ask_for_help(self, turn: int, reason: str) -> None:
         (self.dir / NEEDS_HELP_FILE).write_text(f"turn {turn}: {reason}\n", encoding="utf-8")
@@ -307,6 +360,18 @@ Observer = Callable[[str, dict[str, Any]], None]
   asked for) and error (None, or why the named save could not be made). A manual
   checkpoint is written before the turn's ``turn_end``; the others after it. The rolling
   ``latest.state`` sends no event.
+- ``paused``: paused (True: the loop is holding before ``turn``; False: it goes on to play it),
+  turn, why (``start``, ``request``, ``press``, ``step``, ``step_done``, ``resume``). Pausing
+  is the operator console's (``Operator``); a level 3 wait for help sends nothing.
+- ``operator``: turn (the turn the command comes before), kind (``hint``, ``goals``, ``command``,
+  ``checkpoint_load``, ``unknown``), text, result (plain lines saying what was done), refused
+  (None, or why nothing was done), and for ``goals`` also before / after (the knowledge base as
+  ``{"goals", "entries"}`` just before and after the change; None without one)
+- ``manual_press``: turn, button, executed, stop_event, feedback, frames, seen_text: one press of
+  the operator's, just after it ran
+- ``manual_turn``: turn, buttons, executed, stop_event, feedback, seen_text, milestones_new,
+  milestones, frames, team, opposing: the burst of presses written as turn ``turn`` (sent
+  instead of ``turn_start`` and ``turn_end`` for a turn the operator played)
 - ``trial_end``: end_reason, turns, error
 
 An observer must not touch the adapter or the emulator. The data is what the
@@ -332,6 +397,7 @@ def run_trial(
     observer: Observer | None = None,
     resume: ResumeFrom | None = None,
     rolling_checkpoint: bool = True,
+    start_paused: bool = False,
 ) -> TrialResult:
     """Play one trial and finalise its log. Never raises for model or game trouble;
     an unexpected exception is recorded as end reason ``error`` and re-raised.
@@ -340,10 +406,13 @@ def run_trial(
     ``Observer``). It only watches: nothing it does or raises changes the trial.
     ``resume`` starts the trial from a checkpoint (``idle_frames`` is then ignored and
     should be 0). ``rolling_checkpoint`` False leaves out ``latest.state`` (for tests that
-    show it changes nothing)."""
+    show it changes nothing). ``start_paused`` holds the loop before the first turn, as an
+    operator's ``pause`` would (see ``Operator``); ``sleep`` is the wait between looks at the
+    operator folder while paused."""
     loop = _Trial(config, adapter, model, trial, scenario, seed, idle_frames, operator or Operator(trial), should_stop, sleep, observer)
     loop.resume = resume
     loop.rolling_checkpoint = rolling_checkpoint
+    loop.paused = start_paused
     try:
         loop.run()
     except KeyboardInterrupt:
@@ -365,6 +434,27 @@ class _Pending:
     screenshot: Any
     reason: ReflectionReason
     trigger: str
+
+
+@dataclass
+class _Burst:
+    """The operator's presses since the controls were taken, until they make a turn record."""
+
+    turn: int
+    observation: Observation
+    frame: int
+    time: str
+    buttons: list[Button] = field(default_factory=list)
+    results: list[ActResult] = field(default_factory=list)
+
+
+GOAL_LISTS: dict[str, Callable[[KnowledgeBase, list[str], int], list[Any]]] = {
+    "goals": lambda kb, items, turn: kb.apply(items, [], turn),
+    "side_goals": lambda kb, items, turn: kb.apply(None, [], turn, side_goals=items),
+}
+"""Operator command kind -> how it replaces that list of the knowledge base (returns the
+``Change``s). A second list (side goals) is one more entry here, plus its kind in
+``harness.core.operator.KINDS`` and a line in ``_operator_note``."""
 
 
 class _Trial:
@@ -410,6 +500,20 @@ class _Trial:
         self.resume: ResumeFrom | None = None
         self.rolling_checkpoint = True
         self.prior_milestones: set[str] = set()
+
+        # the operator console (see Operator)
+        self.paused = False  # the operator wants the loop held at turn boundaries
+        self._holding = False  # the loop is holding now (the observer was told)
+        self._inbox: deque[Command] = deque()  # commands read but not yet applied
+        self._burst: _Burst | None = None
+        self._save_waiting: str | None = None  # a save asked for while a burst was open
+        # what the operator did since the last turn record, for the next one
+        self._carry_ops: list[dict[str, Any]] = []
+        self._carry_intervention: Intervention | None = None
+        self._carry_changes: list[dict[str, Any]] = []
+        # and for the next model prompt
+        self._hints: list[str] = []
+        self._operator_notes: list[str] = []
 
     def notify(self, name: str, **data: Any) -> None:
         """Tell the observer, if there is one. A watcher can never break a trial."""
@@ -471,7 +575,13 @@ class _Trial:
             if self.should_stop():
                 self.result.end_reason = "stopped"
                 return
-            self._turn(turn)
+            gate = self._gate(turn)
+            if gate == "stop":
+                self.result.end_reason = "stopped"
+                return
+            if gate == "model":
+                self._turn(turn)
+            # else the operator's presses were written as this turn (see Operator)
             self.result.turns = turn - first + 1
             if self.result.end_reason in ("passed", "error"):
                 return
@@ -483,6 +593,13 @@ class _Trial:
         if self.finished:
             return
         self.finished = True
+        if self._burst is not None:  # presses already made must be in the log, even after Ctrl-C
+            try:
+                turn = self._burst.turn
+                self._end_burst(turn)
+                self.result.turns = turn - self.result.first_turn + 1
+            except Exception:
+                pass
         if self.pending is not None:
             pending, self.pending = self.pending, None
             pending.record.extra.setdefault(
@@ -497,8 +614,7 @@ class _Trial:
     # ----------------------------------------------------------------- turn
 
     def _turn(self, turn: int) -> None:
-        self._loaded_this_turn = False
-        intervention, hint = self._interventions(turn)
+        intervention, hint, operator_note, ops, op_changes = self._take_carry(turn)
 
         observation = self.adapter.observe()
         if self.pending is not None:
@@ -533,6 +649,7 @@ class _Trial:
             knowledge=self.knowledge,
             recall=self.recall,
             knowledge_notice=self.knowledge_notice,
+            operator_note=operator_note,
         )
         self.recall = ()
         self.knowledge_notice = None
@@ -552,6 +669,12 @@ class _Trial:
         record.extra["stuck"] = status.to_dict()
         if area_fired:
             record.extra["untried_text"] = observation.untried_text  # logged whatever the switches say
+        if ops:
+            record.extra["operator"] = ops  # what the operator did before this turn, in order
+        if operator_note:
+            record.extra["operator_note"] = operator_note
+        if op_changes:
+            record.extra["knowledge"] = {"changes": op_changes, "recall": [], "notice": None}
         record.extra["dialog_text"] = observation.dialog_text
         record.extra["location"] = observation.location
         record.extra["episode"] = observation.episode
@@ -819,8 +942,10 @@ class _Trial:
                 known.append(entry.name)
         self.recall = tuple(known)
         self.knowledge_notice = _join_notices(self.knowledge_notice, notices)
+        before = record.extra.get("knowledge")  # the operator's changes come first: they were made first
+        earlier = list(before.get("changes") or []) if isinstance(before, dict) else []
         record.extra["knowledge"] = {
-            "changes": [c.to_json() for c in changes],
+            "changes": earlier + [c.to_json() for c in changes],
             "recall": list(parsed.recall),
             "notice": self.knowledge_notice,
         }
@@ -1051,9 +1176,14 @@ class _Trial:
         self._write_checkpoint(tmp, turn)
         move_checkpoint(tmp, final)
 
-    def _manual_save(self, turn: int, name: str, record: TurnRecord) -> None:
-        """The operator's ``save.txt``: a checkpoint, and a named save when a name was given."""
+    def _manual_save(self, turn: int, name: str, record: TurnRecord | None) -> dict[str, Any]:
+        """The operator's ``save.txt``: a checkpoint, and a named save when a name was given.
+        ``record`` is the turn just played (None while paused between turns)."""
         path = self.trial.manual_checkpoint_path(turn)
+        n = 1
+        while record is None and path.exists():  # saved again while paused after the same turn
+            n += 1
+            path = path.with_name(f"{self.trial.manual_checkpoint_path(turn).stem}-{n}.state")
         self._write_checkpoint(path, turn)
         info: dict[str, Any] = {"file": path.name, "name": name or None, "save": None, "error": None}
         if name:
@@ -1062,46 +1192,373 @@ class _Trial:
             except (SaveError, OSError) as exc:
                 info["error"] = str(exc)
                 print(f"[harness] the save {name!r} was not made: {exc}", file=sys.stderr)
-        record.extra["operator_save"] = info
+        if record is not None:
+            record.extra["operator_save"] = info
         self.trial.log_intervention(turn, "save", name or path.name)
         self.notify("checkpoint", turn=turn, file=path.name, reason="manual", save_name=name or None, error=info["error"])
+        return info
 
-    # -------------------------------------------------------- interventions
+    # ------------------------------------------------- the operator console
 
-    def _interventions(self, turn: int) -> tuple[Intervention | None, str | None]:
-        """Apply any operator commands. Returns the intervention for the turn
-        record (the last one, if several) and the hint text for the prompt."""
-        intervention: Intervention | None = None
-        hint: str | None = None
-        for command in self.operator.poll():
-            if command.kind == "checkpoint_load":
-                self.adapter.load_checkpoint(Path(command.detail))
-                self.history = History.from_config(self.config)
-                self.feedback = None
-                self.seen_text = ()
-                self.last_actions = None
-                self.last_skipped = False
-                self._loaded_this_turn = True
-                detail = Path(command.detail).name
+    def _gate(self, turn: int) -> str:
+        """The turn boundary before ``turn``: apply the operator's commands and hold while paused.
+        Returns ``"model"`` (play ``turn`` with the model), ``"manual"`` (the operator's presses
+        were written as ``turn``) or ``"stop"``. Waiting sleeps; it never steps the emulator."""
+        self._loaded_this_turn = False
+        while True:
+            if self._save_waiting is not None and self._burst is None:
+                name, self._save_waiting = self._save_waiting, None
+                self._paused_save(turn, name)
+            if not self._inbox:
+                self._inbox.extend(self.operator.poll())
+            while self._inbox:
+                command = self._inbox[0]
+                if self._burst is not None and command.kind not in ("press", "pause"):
+                    return self._end_burst(turn)  # any other command ends the burst; it is applied next time
+                self._inbox.popleft()
+                if command.kind == "press":
+                    buttons, bad = _parse_buttons(command.detail)
+                    if bad:
+                        self._refuse(turn, "press", command.detail, f"not a button: {', '.join(bad)}")
+                    if not buttons:
+                        continue
+                    if len(buttons) > 1:  # one press at a time; the rest stays first in the queue
+                        self._inbox.appendleft(Command("press", " ".join(b.value for b in buttons[1:])))
+                    if not self.paused:
+                        self.paused = True  # taking the controls pauses the run
+                        self._hold(turn, "press")
+                    self._press(turn, buttons[0])
+                    if len(self._burst.buttons) >= MAX_PRESSES_PER_TURN:
+                        return self._end_burst(turn)
+                elif command.kind == "pause":
+                    self.paused = True
+                elif command.kind == "resume":
+                    self.paused = False
+                elif command.kind == "step":
+                    if self.paused:
+                        self._release(turn, "step")
+                        return "model"
+                    print("[harness] operator: 'step' is for a paused run; it was ignored", file=sys.stderr)
+                elif command.kind == "release":
+                    pass  # the burst, if any, was ended above
+                else:
+                    self._apply_operator(turn, command)
+            if self.paused:
+                save = self.operator.take_save()
+                if save is not None:
+                    self._save_waiting = save
+                    if self._burst is not None:
+                        return self._end_burst(turn)
+                    continue
+            if not self.paused:
+                if self._burst is not None:
+                    return self._end_burst(turn)
+                self._release(turn, "resume")
+                return "model"
+            if self.should_stop():
+                return self._end_burst(turn) if self._burst is not None else "stop"
+            self._hold(turn, "request")
+            self.sleep(PAUSE_POLL_S)
+
+    def _hold(self, turn: int, why: str) -> None:
+        """The loop is holding before ``turn``: tell the observer, the shell and the terminal once."""
+        if self._holding:
+            return
+        self._holding = True
+        if why == "request" and self.result.turns == 0 and turn == self.result.first_turn:
+            why = "start"
+        if self._stepped:
+            why, self._stepped = "step_done", False
+        self.notify("paused", paused=True, turn=turn, why=why)
+        self.operator.status({"paused": True, "turn": turn, "presses": 0, "time": now_iso()})
+        print(f"[harness] paused before turn {turn} (resume: Space in the watch window, "
+              f"or `python -m harness operator {self.trial.path} resume`)", file=sys.stderr)
+
+    def _release(self, turn: int, why: str) -> None:
+        """The loop goes on to play ``turn`` (``why``: ``resume`` or ``step``)."""
+        self._stepped = why == "step"
+        if not self._holding:
+            return
+        self._holding = False
+        self.notify("paused", paused=False, turn=turn, why=why)
+        self.operator.status({"paused": False, "turn": turn, "stepping": why == "step", "time": now_iso()})
+
+    _stepped = False
+
+    def _press(self, turn: int, button: Button) -> None:
+        """One press of the operator's: one ``act`` call of one press, no auto-advance."""
+        if self._burst is None:
+            observation = self.adapter.observe()  # the turn record's picture and facts, as for a model turn
+            if self.pending is not None:
+                self.pending.record.extra["reflection"] = {
+                    "trigger": self.pending.trigger,
+                    "skipped": ("a checkpoint was loaded before it could run" if self._loaded_this_turn
+                                else "the operator took the controls before it could run"),
+                }
+                pending, self.pending = self.pending, None
+                self.trial.log_turn(pending.record, pending.screenshot)
+            self._burst = _Burst(turn, observation, self.frames, now_iso())
+        result = self.adapter.act([Press(button)], auto_advance_text=False)
+        self.frames += result.frames
+        self._burst.buttons.append(button)
+        self._burst.results.append(result)
+        self.notify("manual_press", turn=turn, button=button.value, executed=[b.value for b in result.executed],
+                    stop_event=result.stop_event, feedback=result.feedback, frames=self.frames,
+                    seen_text=list(result.seen_text))
+        self.operator.status({"paused": True, "turn": turn, "presses": len(self._burst.buttons), "time": now_iso()})
+
+    def _end_burst(self, turn: int) -> str:
+        """Write the open burst of presses as turn ``turn`` (see ``Operator``). Returns ``"manual"``."""
+        burst, self._burst = self._burst, None
+        assert burst is not None and burst.results
+        obs = burst.observation
+        last = burst.results[-1]
+        executed = tuple(b for r in burst.results for b in r.executed)
+        seen = tuple(t for r in burst.results for t in r.seen_text if t)
+        buttons = ", ".join(b.value for b in burst.buttons)
+        ops, changes = self._carry_ops, self._carry_changes
+        self._carry_ops, self._carry_changes, self._carry_intervention = [], [], None
+        record = TurnRecord(
+            turn=turn,
+            time=burst.time,
+            frame=burst.frame,
+            mode=obs.mode,
+            prompt="",
+            reply_raw="",
+            facts=obs.facts,
+            intervention=Intervention("manual", buttons),
+        )
+        record.actions = tuple(Press(b) for b in burst.buttons)
+        record.presses_requested = len(burst.buttons)
+        record.executed = executed
+        record.stop_event = last.stop_event
+        record.feedback = last.feedback
+        record.extra["manual"] = [
+            {
+                "button": b.value,
+                "executed": [x.value for x in r.executed],
+                "stop_event": r.stop_event,
+                "feedback": r.feedback,
+                "frames": r.frames,
+                "seen_text": list(r.seen_text),
+                "settle_capped": r.settle_capped,
+                "act_details": r.details,
+            }
+            for b, r in zip(burst.buttons, burst.results)
+        ]
+        record.extra["model_calls"] = []
+        if ops:
+            record.extra["operator"] = ops
+        if changes:
+            record.extra["knowledge"] = {"changes": changes, "recall": [], "notice": None}
+        record.extra["seen_text"] = list(seen)
+        record.extra["act_frames"] = sum(r.frames for r in burst.results)
+        record.extra["settle_capped"] = any(r.settle_capped for r in burst.results)
+        record.extra["dialog_text"] = obs.dialog_text
+        record.extra["location"] = obs.location
+        record.extra["episode"] = obs.episode
+        record.extra["explored_text"] = obs.explored_text
+        record.extra["team"] = _members(obs.team)
+        record.extra["opposing"] = _members(obs.opposing)
+        self._icons_for(obs.team, obs.opposing)
+        record.milestones_new = self._note_milestones(turn)
+        self.trial.log_turn(record, obs.screenshot)
+
+        self.trial.log_intervention(turn, "manual", buttons)
+        self.detector.intervene("manual")
+        self.operator.clear_help()
+        self.history.add(HistoryEntry(turn, tuple(record.actions), executed, last.stop_event, last.feedback,
+                                      seen_text=seen, episode=obs.episode, by_operator=True))
+        self.feedback = f"A human took the controls and pressed {buttons}. After the last press: {last.feedback}"
+        self.seen_text = seen
+        self.last_actions = None
+        self.last_skipped = False
+
+        end_team, end_opposing = obs.team, obs.opposing
+        team_now = getattr(self.adapter, "team_now", None)
+        if team_now is not None:
+            try:
+                end_team, end_opposing = team_now()
+            except Exception:
+                pass
+        self._icons_for(end_team, end_opposing)
+        self.notify(
+            "manual_turn", turn=turn, buttons=[b.value for b in burst.buttons], executed=[b.value for b in executed],
+            stop_event=last.stop_event, feedback=last.feedback, seen_text=list(seen),
+            milestones_new=list(record.milestones_new), milestones=list(self.result.milestones), frames=self.frames,
+            team=_members(end_team), opposing=_members(end_opposing),
+        )
+        self.operator.status({"paused": self.paused, "turn": turn + 1, "presses": 0, "time": now_iso()})
+        for name in record.milestones_new:
+            self._checkpoint(self.trial.checkpoint_path(milestone=name), turn, "milestone")
+        if self.scenario.pass_milestone and self.scenario.pass_milestone in self.result.milestones:
+            self.result.end_reason = "passed"
+        if self.rolling_checkpoint:
+            self._latest(turn)
+        return "manual"
+
+    def _paused_save(self, turn: int, name: str) -> None:
+        """A save asked for while paused before ``turn``: the game as it is now, after ``turn - 1``."""
+        info = self._manual_save(turn - 1, name, None)
+        self._carry_ops.append({"kind": "save", **info})
+
+    def _take_carry(self, turn: int) -> tuple[Intervention | None, str | None, str | None, list[dict[str, Any]], list[dict[str, Any]]]:
+        """What the operator did since the last record, for a model turn: (intervention for the record,
+        hint text, operator note for the prompt, the ``extra["operator"]`` list, knowledge changes)."""
+        hint = " ".join(self._hints) or None
+        note = " ".join(dict.fromkeys(self._operator_notes)) or None
+        intervention = self._carry_intervention
+        if hint is not None:
+            self.trial.log_intervention(turn, "hint", hint)  # logged when a prompt shows it
+            if intervention is None or intervention.kind == "hint":
+                intervention = Intervention("hint", hint)
+        out = (intervention, hint, note, self._carry_ops, self._carry_changes)
+        self._hints, self._operator_notes = [], []
+        self._carry_ops, self._carry_changes, self._carry_intervention = [], [], None
+        return out
+
+    def _refuse(self, turn: int, kind: str, text: str, why: str) -> None:
+        print(f"[harness] operator {kind} refused: {why}", file=sys.stderr)
+        self._carry_ops.append({"kind": kind, "text": text, "refused": why})
+        self.notify("operator", turn=turn, kind=kind, text=text, result=[], refused=why)
+
+    def _snapshot(self) -> dict[str, Any] | None:
+        if self.knowledge is None:
+            return None
+        return {"goals": list(self.knowledge.goals),
+                **self._side_goals_payload(),
+                "entries": [{"name": e.name, "text": e.text} for e in self.knowledge.entries]}
+
+    def _apply_operator(self, turn: int, command: Command) -> None:
+        """Apply one of ``hint``, ``goals``, ``command``, ``checkpoint_load`` (or refuse an unknown file).
+        Each is listed in the next record's ``extra["operator"]``; the ones that help the model are
+        logged as interventions at ``turn`` (a hint when a prompt shows it)."""
+        kind, text = command.kind, command.detail
+        result: list[str] = []
+        extra: dict[str, Any] = {}
+        if kind == "hint":
+            self._hints.append(" ".join(text.split()))
+            self._carry_ops.append({"kind": "hint", "text": text})
+            self._carry_intervention = Intervention("hint", text)
+            self.detector.intervene("hint")
+            result = ["the hint goes into the next prompt"]
+        elif kind == "checkpoint_load":
+            path = Path(text)
+            if not path.is_file():
+                return self._refuse(turn, kind, path.name, f"no checkpoint {path.name} in this trial")
+            self.adapter.load_checkpoint(path)
+            self.history = History.from_config(self.config)
+            self.feedback = None
+            self.seen_text = ()
+            self.last_actions = None
+            self.last_skipped = False
+            self._loaded_this_turn = True
+            self._carry_ops.append({"kind": "checkpoint_load", "file": path.name})
+            self._carry_intervention = Intervention("checkpoint_load", path.name)
+            self.detector.intervene("checkpoint_load")
+            self.trial.log_intervention(turn, "checkpoint_load", path.name)
+            result, text = [f"loaded {path.name}"], path.name
+        elif kind in GOAL_LISTS:
+            items = [" ".join(line.split()) for line in text.splitlines() if line.strip()]
+            if self.knowledge is None:
+                return self._refuse(turn, kind, text, "this run keeps no knowledge base (the knowledge_base switch is off)")
+            if kind == "side_goals" and not self.config.help.side_goals:
+                return self._refuse(turn, kind, text, "this run keeps no side goals (the side_goals switch is off)")
+            what = kind.replace("_", " ")
+            before = self._snapshot()
+            changes = GOAL_LISTS[kind](self.knowledge, items[:MAX_GOALS], turn)
+            if len(items) > MAX_GOALS:
+                result.append(f"only the first {MAX_GOALS} {what} were kept")
+            if not changes:
+                result.append(f"the {what} were already these; nothing changed")
+                self._carry_ops.append({"kind": kind, "goals": items, "changed": False})
             else:
-                hint = command.detail
-                detail = command.detail
-            self.detector.intervene(command.kind)
-            self.trial.log_intervention(turn, command.kind, detail)
-            self.operator.clear_help()
-            intervention = Intervention(command.kind, detail)
-        return intervention, hint
+                self._carry_changes += [{**c.to_json(), "by": "operator"} for c in changes]
+                self._carry_ops.append({"kind": kind, "goals": list(changes[0].new or []), "changed": True})
+                self._carry_intervention = Intervention(kind, " | ".join(changes[0].new or []) or "(cleared)")
+                self._operator_notes.append(_operator_note(kind))
+                self.detector.intervene("goals")
+                self.trial.log_intervention(turn, kind, self._carry_intervention.detail)
+                result += [f"operator {c.line()}" for c in changes]
+            extra = {"before": before, "after": self._snapshot()}
+        elif kind == "command":
+            line = next((ln.strip() for ln in text.splitlines() if ln.strip()), "")
+            run_command = getattr(self.adapter, "operator_command", None)
+            if not line:
+                return self._refuse(turn, kind, text, "an empty command")
+            if not callable(run_command):
+                return self._refuse(turn, kind, line, "this game's adapter has no operator commands")
+            op: dict[str, Any] = {"kind": "command", "text": line}
+            try:
+                out = run_command(line)
+                result = [ln for ln in str(out).splitlines() if ln.strip()] or ["done"]
+                op["result"] = result
+            except ValueError as exc:
+                op["refused"] = str(exc)
+            except Exception as exc:  # the adapter's own failure: logged, the trial goes on
+                op["failed"] = f"{type(exc).__name__}: {exc}"
+            self._carry_ops.append(op)
+            text = line
+            if "result" in op:
+                self._carry_intervention = Intervention("command", line)
+                self._operator_notes.append(_operator_note("command"))
+                self.detector.intervene("command")
+                self.trial.log_intervention(turn, "command", line)
+            else:
+                why = op.get("refused") or op.get("failed")
+                print(f"[harness] operator command {line!r} not run: {why}", file=sys.stderr)
+                self.notify("operator", turn=turn, kind=kind, text=line, result=[], refused=why)
+                return None
+        else:
+            return self._refuse(turn, kind, text, f"not an operator command: {text}")
+        self.operator.clear_help()
+        self.notify("operator", turn=turn, kind=kind, text=text, result=result, refused=None, **extra)
+        return None
 
     def _ask_for_help(self, turn, turns_since_progress, hint, intervention):
-        """Level 3: checkpoint, flag the trial, tell the operator, and pause if configured."""
+        """Level 3: checkpoint, flag the trial, tell the operator, and pause if configured. The wait
+        ends with a hint (used at once) or any other operator command (applied at the next turn
+        boundary, like every command; the turn goes on without a hint)."""
         self._checkpoint(self.trial.checkpoint_path(turn=turn), turn)
         self.operator.ask_for_help(turn, f"no progress for {turns_since_progress} turns")
         if not self.config.stuck.level3_pauses:
             return hint, intervention
         while hint is None and intervention is None and not self.should_stop():
             self.sleep(1.0)
-            intervention, hint = self._interventions(turn)
+            got = self.operator.poll()
+            hints = [c.detail for c in got if c.kind == "hint"]
+            self._inbox.extend(c for c in got if c.kind != "hint")
+            if hints:
+                hint = " ".join(hints)
+                intervention = Intervention("hint", hint)
+                self.detector.intervene("hint")
+                self.trial.log_intervention(turn, "hint", hint)
+                self.operator.clear_help()
+            elif got:
+                break
         return hint, intervention
+
+
+def _parse_buttons(text: str) -> tuple[list[Button], list[str]]:
+    """Button names from a ``press`` command (spaces or commas between them, any case):
+    (the buttons, the words that are not buttons)."""
+    buttons: list[Button] = []
+    bad: list[str] = []
+    for word in text.replace(",", " ").split():
+        try:
+            buttons.append(Button(word.upper()))
+        except ValueError:
+            bad.append(word)
+    return buttons, bad
+
+
+def _operator_note(kind: str) -> str:
+    """The labelled line the model's next prompt gets for an operator change (besides a hint)."""
+    return {
+        "goals": "A human replaced your goals; the list under Your goals is theirs now.",
+        "side_goals": "A human replaced your side goals; the list under Side goals is theirs now.",
+        "command": "A human changed the game with a testing tool.",
+    }.get(kind, "A human changed something.")
 
 
 def _members(members: Sequence[Any]) -> list[dict[str, Any]]:

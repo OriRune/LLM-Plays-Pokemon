@@ -42,6 +42,8 @@ reuse its prompt cache)::
          ## Notice                                   only when loop_detection is on and a nudge is passed
                                                      (the area notice gets the adapter's "not tried yet"
                                                      text added when exploration_map is on)
+         ## Change made by a human                   only when the operator changed the goals or ran a
+                                                     command since the last prompt (``operator_note``)
          ## Hint from a human                        only when a hint is passed
 
 The rule for an empty section: a section that a switch controls is either
@@ -422,6 +424,10 @@ def _history_lines(entries: Sequence[HistoryEntry], switches: HelpConfig, text_t
 
 
 def _history_line_core(entry: HistoryEntry, with_feedback: bool) -> str:
+    if entry.by_operator:  # a manual turn: a human pressed the buttons, the model chose nothing
+        line = f"Turn {entry.turn}: a human took the controls and pressed {_executed_text(entry.executed)} (not your choice)."
+        feedback = clean_line(entry.feedback) if with_feedback else ""
+        return f"{line} Result: {feedback}" if feedback else line
     if not with_feedback:
         return f"Turn {entry.turn}: {_requested_text(entry)}"
     asked = tuple(b for p in entry.requested for b in [p.button] * p.count)
@@ -576,11 +582,15 @@ def build_prompt(
     recall: Sequence[str] = (),
     knowledge_notice: str | None = None,
     untried: str | None = None,
+    operator_note: str | None = None,
 ) -> Prompt:
     """Assemble one turn's prompt. See the module docstring for the layout.
 
     ``untried`` is ``Observation.untried_text`` on a turn where the area notice fires (None
     otherwise): it is added to the end of the notice, and only when ``exploration_map`` is on.
+
+    ``operator_note`` says what a human changed since the last prompt besides a hint (the
+    goals, the game through a testing command); it is shown, labelled, right before the hint.
 
     ``seen_text`` is ``ActResult.seen_text`` of the previous turn: text that
     went by while acting. It is shown only under ``dialog_text``.
@@ -666,6 +676,9 @@ def build_prompt(
         if untried and untried.strip() and switches.exploration_map:
             notice_text += " " + clean_line(untried)
         tail.append(("nudge", _section("Notice", notice_text)))
+
+    if operator_note and operator_note.strip():
+        tail.append(("operator", _section("Change made by a human", clean_line(operator_note))))
 
     if hint and hint.strip():
         tail.append(("hint", _section("Hint from a human", clean_line(hint))))
