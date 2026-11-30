@@ -1,0 +1,1 @@
+no ROM: pass --rom or set POKEMON_ROM

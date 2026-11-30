@@ -205,3 +205,10 @@ Kept below as work proceeds: time, what ran, the result, what changed.
   ends beside its tile does not say what the tile is; a sign read again gets no "same text as the
   last N times" note, as people do. Not done on purpose: linking "RED's house" to "your house"
   would be a hint. WP7.20 (walks plan around stops and unloaded objects) delegated.
+- Nov 30, 04:48: E4B run 2 (thinking on every call) ended: `left_house` at 12 and nothing more; 215
+  thinking calls, none cut, 11 s a turn, no skipped turn. E4B is below the line with this help;
+  E2B is not run (the rule: only if E4B gets the starter), and the two-games-at-once test is
+  dropped with it. Merged and pushed WP7.20 (walks plan around stops and around people not yet
+  loaded) and WP7.21 (what a walk ended beside; signs read again): 3,040 passed.
+- Nov 30, 04:58: E4B map and vision probes started; after them the server changes to Gemma 4
+  26B-A4B and ladder run 3 starts (`configs/ladder_gemma26b.toml`).
