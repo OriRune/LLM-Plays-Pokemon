@@ -1,3 +1,4 @@
+Name: RED
 Location: Pallet Town
 Position: x=9, y=10, facing down
 Mode: a dialog box is open

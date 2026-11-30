@@ -94,21 +94,26 @@ def test_grid_is_square_labelled_and_small(name):
     tm, _ = _replay(name)
     text = render(tm)
     lines = text.splitlines()
-    assert (tm.width, tm.height) == (15, 11)
+    assert (tm.width, tm.height) == (15, 11)          # the window read; the text shows tm.shown
+    x0, y0, x1, y1 = tm.shown
     xs = [int(v) for v in lines[1].split()]
-    assert xs == list(range(tm.left, tm.left + 15))
-    grid = lines[2:2 + tm.height]
+    assert xs == list(range(x0, x1 + 1))
+    rows = y1 - y0 + 1
+    grid = lines[2:2 + rows]
     assert len({len(line) for line in grid} | {len(lines[1])}) == 1, "columns do not line up"
+    marked = {(t.x, t.y): m for t, m in tmod.marks(tm).items()}
     for j, line in enumerate(grid):
         label, cells = line[:line.index(" ", 1 if line[0] == " " else 0)], line
-        assert int(label) == tm.top + j
-        assert cells.split()[1:] == list(tm.rows[j])
+        assert int(label) == y0 + j
+        assert cells.split()[1:] == [marked.get((x, y0 + j), tm.at(x, y0 + j)) for x in range(x0, x1 + 1)]
     # the player's own tile is @ and sits at the position the header names
     px, py = tm.player
     assert tm.at(px, py) == "@" and f"x={px}, y={py}" in lines[0]
-    # the legend lists exactly the symbols on the grid
-    legend = {line[0] for line in lines[2 + tm.height:] if len(line) > 1 and line[1] == " "}
-    assert legend == set("".join(tm.rows))
+    # the legend lists exactly the symbols on the grid, people and things by their marks
+    legend = {line[0] for line in lines[2 + rows:] if len(line) > 1 and line[1] == " "}
+    shown = {tm.at(x, y) for y in range(y0, y1 + 1) for x in range(x0, x1 + 1)}
+    assert legend == shown - {"P", "O"}
+    assert (tmod.MARKS_NOTE in lines) == bool(marked)
     assert len(text) / 3.5 <= TOKEN_BUDGET, f"{len(text) / 3.5:.0f} tokens"
 
 
@@ -180,7 +185,9 @@ def test_legend_and_people_line():
                    things=(Thing(0, 2, "old man", "person"), Thing(2, 2, "item ball", "thing")))
     text = render(tm)
     assert "X exit mat: stand on it and press DOWN" in text
-    assert "On screen: old man (0,2), item ball (2,2)" in text
+    assert "On screen: 1 old man (0,2), a item ball (2,2)" in text
+    assert "1: a person (blocks the way)\na: an object (blocks the way)\n" + tmod.MARKS_NOTE in text
+    assert "\n2 1  ,  a\n" in text                     # the marks in the grid
     assert "~" not in text and "ledge" not in text
 
 

@@ -9,6 +9,7 @@ The facts text is for models of 2B to 9B parameters: short (about 200 tokens), t
 layout every turn (fixed order, fixed labels, a fixed marker where something is empty), and
 only things that are true in plain words. Layout::
 
+    Name: RED
     Location: Pallet Town
     Position: x=6, y=8, facing down
     Mode: free to move
@@ -22,6 +23,10 @@ only things that are true in plain words. Layout::
     Bag: ITEMS: Potion x3; POKé BALLS: Poké Ball x5   (by pocket; or "Bag: none")
     Has Pokédex: no
     Has a Pokémon: yes
+
+``Name`` is the player's name (``SaveBlock2.playerName``), read on every call, so a renamed player
+shows the new one (WP7.13: a model did not know that it was RED, or that "Player's House" was its
+own). The player's own house is "your house" in every label (``place_label``).
 
 The two battle lines are the only conditional ones, and only while the mode reader says a
 battle is running; they say "not available yet" until the battle structures describe that
@@ -133,7 +138,7 @@ class Facts:
     mode: str
     """``battle``, ``overworld`` or ``other``."""
     location: str
-    """Place name for stamping notes, e.g. ``Pallet Town - Player's House 2F``."""
+    """Place name for stamping notes, e.g. ``Pallet Town - your house 2F`` (``place_label``)."""
     progress: frozenset[str]
     """Opaque tokens for the stuck detector; see ``_progress_tokens``."""
     mode_state: ModeState
@@ -171,7 +176,7 @@ def read_facts(bridge, profile) -> Facts:
     battle = _battle_for(bridge, profile, mode, party)
 
     here = f"{snap.map_group}.{snap.map_num}"
-    location = _place(profile.map_name(snap.map_group, snap.map_num))
+    location = place_label(profile.map_name(snap.map_group, snap.map_num))
     unreadable = [m for m in party if m.state == STATE_BAD_CHECKSUM]
     lag = bool(mode.debug.get("lag"))
     retry = bool(unreadable) or lag
@@ -189,9 +194,19 @@ def read_facts(bridge, profile) -> Facts:
                  switch_chosen=battle is not None and switch_chosen(bridge, profile, battle.player))
 
 
-def _place(map_name: str) -> str:
-    """``Pallet Town: Player's House 2F`` -> ``Pallet Town - Player's House 2F``."""
-    return map_name.replace(": ", " - ", 1)
+OWN_HOUSE = "Player's House"
+"""The words of the map names of the player's own house (``MAP_PALLET_TOWN_PLAYERS_HOUSE_1F`` and
+``_2F``) that the labels replace with ``YOUR_HOUSE`` (WP7.13): the model did not take "Player's House"
+for its own (Gemma 4 12B, Nov 29, 2026, turn 38: "his house or mine")."""
+YOUR_HOUSE = "your house"
+
+
+def place_label(map_name: str) -> str:
+    """The location label of a map name: ``Pallet Town: Player's House 2F`` -> ``Pallet Town - your
+    house 2F``. Also turns a label written before WP7.13 (``Pallet Town - Player's House 2F``, in an
+    old exploration memory) into today's; any other text is returned as it is. The rival's house
+    keeps its name."""
+    return map_name.replace(": ", " - ", 1).replace(OWN_HOUSE, YOUR_HOUSE)
 
 
 def _battle_for(bridge, profile, mode: ModeState, party: tuple[PartyMon, ...]) -> BattleState | None:
@@ -235,7 +250,7 @@ def _battle_for(bridge, profile, mode: ModeState, party: tuple[PartyMon, ...]) -
 
 def _facts_text(snap: Snapshot, mode: ModeState, location: str, party: tuple[PartyMon, ...],
                 battle: BattleState | None, menu_order: tuple[int, ...] | None = None) -> str:
-    lines = [f"Location: {location}"]
+    lines = [f"Name: {snap.player_name or '(none)'}", f"Location: {location}"]
     if mode.detail == "walking" and not mode.idle:
         lines.append(f"Position: x={snap.x}, y={snap.y}, facing {snap.facing} "
                      "(the tile being walked to, the step is not finished)")

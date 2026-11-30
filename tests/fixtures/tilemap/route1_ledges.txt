@@ -1,22 +1,23 @@
 Map of the screen (x across, y down). You are @ at x=6, y=28, facing up.
-  -1  0  1  2  3  4  5  6  7  8  9 10 11 12 13
-23 #  #  #  .  .  .  .  .  .  .  .  .  .  .  .
-24 #  #  #  .  .  .  .  .  .  .  .  .  .  ,  ,
-25 #  #  #  #  #  #  #  #  #  #  #  #  #  ,  ,
-26 #  #  #  #  #  #  #  #  #  #  #  #  #  ,  ,
-27 #  #  #  .  .  .  .  P  .  .  .  .  .  ,  ,
-28 #  #  #  .  .  .  .  @  .  .  .  .  .  ,  ,
-29 #  #  #  .  .  .  .  .  .  .  .  .  .  .  .
-30 #  #  #  .  .  .  .  .  .  .  .  .  .  .  .
-31 #  #  #  v  v  v  v  .  .  .  S  v  v  v  v
-32 #  #  #  .  .  ,  ,  ,  ,  ,  ,  ,  .  .  .
-33 #  #  #  .  .  ,  ,  ,  ,  ,  ,  ,  .  .  .
+   0  1  2  3  4  5  6  7  8  9 10 11 12 13
+23 #  #  .  .  .  .  .  .  .  .  .  .  .  .
+24 #  #  .  .  .  .  .  .  .  .  .  .  ,  ,
+25 #  #  #  #  #  #  #  #  #  #  #  #  ,  ,
+26 #  #  #  #  #  #  #  #  #  #  #  #  ,  ,
+27 #  #  .  .  .  .  1  .  .  .  .  .  ,  ,
+28 #  #  .  .  .  .  @  .  .  .  .  .  ,  ,
+29 #  #  .  .  .  .  .  .  .  .  .  .  .  .
+30 #  #  .  .  .  .  .  .  .  .  .  .  .  .
+31 #  #  v  v  v  v  .  .  .  S  v  v  v  v
+32 #  #  .  .  ,  ,  ,  ,  ,  ,  ,  .  .  .
+33 #  #  .  .  ,  ,  ,  ,  ,  ,  ,  .  .  .
 @ you
 . open ground
 # blocked
 , tall grass
 v ledge: jump down over it from above; blocked from other sides
 S sign: cannot be walked onto; walking into it from below or above reads it, and so does A while facing it
-P person (blocks the way)
-On screen: clerk (6,27), sign (9,31)
-Next to you: up (6,27) clerk, down (6,29) open, left (5,28) open, right (7,28) open
+1: a person (blocks the way)
+The coordinates of everything marked are in the On screen line.
+On screen: 1 clerk (6,27), sign (9,31)
+Next to you: up (6,27) 1 clerk, down (6,29) open, left (5,28) open, right (7,28) open

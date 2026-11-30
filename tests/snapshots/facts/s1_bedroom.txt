@@ -1,4 +1,5 @@
-Location: Pallet Town - Player's House 2F
+Name: RED
+Location: Pallet Town - your house 2F
 Position: x=6, y=6, facing up
 Mode: free to move
 Party: none

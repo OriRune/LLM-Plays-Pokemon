@@ -261,8 +261,8 @@ def test_blocked_and_walking(adapter):
     assert r.stop_event is None and (o.facts["x"], o.facts["y"]) == (10, 2)
     assert r.feedback == "Moved 4 steps right, then 4 steps up."
     r, o = play("LEFT")                    # the stairs
-    assert o.location == "Pallet Town - Player's House 1F"
-    assert r.feedback == "Pressed LEFT: entered Pallet Town - Player's House 1F."
+    assert o.location == "Pallet Town - your house 1F"
+    assert r.feedback == "Pressed LEFT: entered Pallet Town - your house 1F."
     r, o = play("DOWN3 LEFT3 DOWN")
     assert r.stop_event == BLOCKED and r.executed == (DOWN,) * 3 + (LEFT,) * 3
     assert r.feedback == "Moved 3 steps down, then 2 of 3 steps left, then blocked at (8,5)."

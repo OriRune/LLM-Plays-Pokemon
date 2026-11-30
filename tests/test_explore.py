@@ -291,13 +291,13 @@ def test_pallet_town_house_and_the_north_edge(bridge):
     assert "\n     x0  x5 x10\ny0    .   .   .\ny5    .   @   .\ny10   .   .   .\n" in first
 
     o = _walk(adapter, (U, 1))
-    assert o.location == "Pallet Town - Player's House 1F"
+    assert o.location == "Pallet Town - your house 1F"
     assert "- exit mat (4,8), press DOWN: you came in here from Pallet Town" in o.explored_text
     assert o.explored_text.endswith("Other places you have been, latest first, with the exits seen there but not used yet: Pallet Town (none).")
     o = _walk(adapter, (D, 1))
     assert o.location == "Pallet Town" and (o.facts["x"], o.facts["y"]) == (6, 8)
-    assert "- door (6,7): leads to Player's House 1F" in o.explored_text
-    assert "Player's House 1F (none; 1 person not talked to)" in o.explored_text   # Mom
+    assert "- door (6,7): leads to your house 1F" in o.explored_text
+    assert "your house 1F (none; 1 person not talked to)" in o.explored_text   # Mom
 
     _walk(adapter, (L, 3), (U, 2))
     _walk(adapter, (U, 4))
@@ -323,7 +323,7 @@ def test_untried_text_in_the_real_game(bridge):
                               "The sign at (4,7), the sign at (9,11) and 1 more have not been read. "
                               "How far this place goes to the north, south and east has not been seen.")
     o = _walk(adapter, (U, 1))                                       # into the house and back
-    assert o.location == "Pallet Town - Player's House 1F"
+    assert o.location == "Pallet Town - your house 1F"
     assert "has not been talked to." in o.untried_text            # Mom
     o = _walk(adapter, (D, 1))
     assert o.location == "Pallet Town" and "the door at (6,7)" not in o.untried_text

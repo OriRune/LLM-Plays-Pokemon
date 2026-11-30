@@ -11,7 +11,9 @@ taken as one; against each place's full name (``Viridian City - Mart``) and the 
 explored text uses in the current town (``Mart`` anywhere in Viridian City). An exact match
 wins; failing that, a name that holds the text sent as a part (``Center`` in ``Viridian City -
 Pokémon Center 1F``) when exactly one place does; nothing else. Several exact or several part
-matches are ``ambiguous``, none is ``unknown``.
+matches are ``ambiguous``, none is ``unknown``. The player's own house is "your house" since
+WP7.13 (``facts.place_label``); a name sent with the old words ("Player's House 1F") is read as the
+new one, and a memory saved before is renamed when it loads (``explore.MapMemory.from_json``).
 
 Links. A link is an exit of a map whose destination the memory has recorded: one the player
 went through (``leads to X``), or one the player came in by (``you came in here from X``: the
@@ -78,6 +80,18 @@ def fold(text: str) -> str:
     decomposed = unicodedata.normalize("NFKD", text)
     plain = "".join(c for c in decomposed if not unicodedata.combining(c))
     return " ".join(plain.casefold().split())
+
+
+_OLD_NAMES = (("player's house", "your house"), ("players house", "your house"))
+"""Folded words of names before WP7.13 and today's (``facts.place_label``): a go_to written from an
+older memory or goal ("Player's House 1F") still finds the place."""
+
+
+def old_names(folded: str) -> str:
+    """A folded name with the words of older names replaced by today's."""
+    for old, new in _OLD_NAMES:
+        folded = folded.replace(old, new)
+    return folded
 
 
 class PlaceGuide:
@@ -182,7 +196,7 @@ class PlaceGuide:
         """What ``query`` means from map ``here``, and the first exits toward it."""
         names = self.names()
         short = _shortener(names.get(here, ""))
-        q = fold(query)
+        q = old_names(fold(query))
         by_name: dict[str, set[str]] = {}
         for k, n in names.items():
             by_name.setdefault(n, set()).add(k)

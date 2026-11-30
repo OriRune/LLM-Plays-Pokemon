@@ -133,8 +133,36 @@ the twelve area notices of the same run fired inside the lab with an empty list 
 outside had a person and two sides left. ``where_else`` says what the memory holds at a tile of
 another place, for a ``walk_to`` that leaves the current one (``actions.py``, "Walking").
 
-Place names are the map names the facts block uses (``Location:``), without the town's name for
-places in the same town as the player (``Player's House 1F`` anywhere in Pallet Town). With
+On the text map (WP7.13). ``map_notes`` gives what the memory knows of the tiles and people of the
+current map in the words of the text map's memory rendering (``tilemap.render(tm, notes)``, the
+adapter's ``map_memory_text``): each door, stairs or exit mat with where it leads and how often it was
+used ("to your house 1F, used 11 times"), or "not entered yet" / "not used yet" / "tried, did not
+open"; each sign with its text cut near ``MAP_SIGN_CHARS`` characters, or "not read yet"; each person
+or thing with its speaker's label and first box, or whether it was talked to or checked. The plain
+text map holds none of this (it shows the screen only).
+
+The exploration target (WP7.13). ``target`` names the nearest tile, by the planner's walk, of ground
+seen and never walked: a tile on screen once, reachable, in a block of the explored grid marked "."
+(seen) rather than "o" (stood in), or a tile of a map edge that leads on, not used and never stood on
+(added because the block rule alone never led to Pallet Town's way north: the player standing at
+(10,4) marks the block of the north edge walked; with it a walker that follows only the line reaches
+Oak's scene at the north edge in 9 walks from the left-the-house checkpoints of the three Gemma
+runs). A tile where a step started a message by itself (``MapMemory.stops``: Oak's "Hey! Don't go
+away yet!" in the lab) is avoided for ``STOP_ACTS`` acts: no tile is named that a shortest walk
+could reach over it, since ``walk_to`` would take that walk and be turned back again. When the
+current place has none, the nearest other place (by exits over the ways used) with such ground the
+planner once reached there (``MapMemory.reach``) is named instead, with a tile near the exit that
+leads back. The line is ``Target.text``; it is a help of its own (a switch in the core), since one
+coordinate answers "where to go".
+
+A goal's place (WP7.13). ``place_of`` says which place a text such as a goal points at: the places
+where a coordinate in it ("(5,14)" or "5,14") is the tile of a door, stairs, exit mat, sign, person or
+thing the memory holds; the current place when it is one of them, else the only one, else none.
+
+Place names are the map names the facts block uses (``Location:``, ``facts.place_label``: the
+player's own house is "your house" since WP7.13, and a memory saved before is renamed on loading),
+without the town's name for places in the same town as the player (``your house 1F`` anywhere in
+Pallet Town). With
 ``ram_facts`` off the facts block is hidden but this block still names places; the exploration
 map is itself RAM-derived help, like the coordinates of the text map.
 
@@ -148,7 +176,7 @@ Example (Pallet Town after visiting both houses, the lab and Route 1)::
     y15   ?   .   .   .   .
     Exits seen here:
     - north edge at x=12..13: leads to Route 1
-    - door (6,7): leads to Player's House 1F
+    - door (6,7): leads to your house 1F
     - door (15,7): leads to Rival's House
     - door (16,13): you came in here from Professor Oak's Lab
     People seen here (where last seen), nearest first: fat man (12,18) talked to; woman (5,15) not talked to yet.
@@ -190,6 +218,7 @@ import struct
 from dataclasses import dataclass, field
 from typing import Any
 
+from harness.gen3.facts import place_label
 from harness.gen3.pathfind import Distances, Way, read_terrain
 from harness.gen3.tilemap import (
     ANOTHER_LEVEL,
@@ -200,6 +229,8 @@ from harness.gen3.tilemap import (
     PLAYER,
     PRESS_WARP,
     STEP_WARP,
+    MapNotes,
+    PersonNote,
     TileMap,
     object_word,
 )
@@ -385,7 +416,7 @@ class Person:
 
     @property
     def said_pair(self) -> tuple[str | None, str | None] | None:
-        """(speaker, quote) for ``tilemap.said_words``, or None when nothing was heard."""
+        """(speaker, quote), or None when nothing was heard."""
         return (self.speaker, self.quote) if self.quote or self.speaker else None
 
     @property
@@ -429,6 +460,14 @@ class MapMemory:
     sign_tiles: dict[tuple[int, int], int] = field(default_factory=dict)
     """Tiles of this map's signs that some side reads, seen on screen, with the sign's script
     (``TileMap.sign_ids``; 0 for none) (WP7.12; empty in a memory saved before)."""
+    stops: dict[tuple[int, int], int] = field(default_factory=dict)
+    """Tiles where a step started a message by itself (no person, no sign: a script on the tile, such
+    as Oak's "Hey! Don't go away yet!" in the lab), with the act it last happened in (WP7.13). The
+    exploration target does not lead over them for ``STOP_ACTS`` acts after that."""
+    reach: set[tuple[int, int]] = field(default_factory=set)
+    """Tiles the planner found a walk to while the player was on this map (WP7.13; the union over
+    the readings that asked for the exploration target; empty in a memory saved before): which
+    ground not walked can be reached, for the target line of another place."""
 
     def inside(self, x: int, y: int) -> bool:
         return 0 <= x < self.width and 0 <= y < self.height
@@ -470,17 +509,21 @@ class MapMemory:
             "people": [[lid, *p.to_json()] for lid, p in sorted(self.people.items())],
             **({"signs": [[x, y, t] for (x, y), t in sorted(self.signs.items())]} if self.signs else {}),
             **({"sign_tiles": [[x, y, k] for (x, y), k in sorted(self.sign_tiles.items())]} if self.sign_tiles else {}),
+            **({"reach": _pack(self.reach, self.width, self.height)} if self.reach else {}),
+            **({"stops": [[x, y, a] for (x, y), a in sorted(self.stops.items())]} if self.stops else {}),
         }
 
     @classmethod
     def from_json(cls, key: str, data: dict[str, Any]) -> "MapMemory":
         w, h = data["size"]
-        m = cls(key, data["name"], int(w), int(h))
+        m = cls(key, place_label(data["name"]), int(w), int(h))
         m.seen = _unpack(data["seen"], m.width, m.height)
         m.stood = _unpack(data["stood"], m.width, m.height)
         m.edges = set(data["edges"]) & set(SIDES)
         for x, y, *rest in data["exits"]:
-            m.exits[(int(x), int(y))] = Exit.from_json(rest)
+            e = m.exits[(int(x), int(y))] = Exit.from_json(rest)
+            e.leads_to = place_label(e.leads_to) if e.leads_to else e.leads_to     # labels before WP7.13
+            e.came_from = place_label(e.came_from) if e.came_from else e.came_from
         m.visit = int(data["visit"])
         for lid, *rest in data.get("people", ()):     # absent in memories from before WP7.5
             m.people[int(lid)] = Person.from_json(rest)
@@ -488,6 +531,10 @@ class MapMemory:
             m.signs[(int(x), int(y))] = str(text)
         for x, y, k in data.get("sign_tiles", ()):    # absent before WP7.12, and when none was seen
             m.sign_tiles[(int(x), int(y))] = int(k)
+        if data.get("reach"):                          # absent before WP7.13
+            m.reach = _unpack(data["reach"], m.width, m.height)
+        for x, y, act in data.get("stops", ()):         # absent before WP7.13, and when there is none
+            m.stops[(int(x), int(y))] = int(act)
         return m
 
 
@@ -667,6 +714,8 @@ class Explorer:
         """(map, local id, ``Person.same``) of each conversation that ended since ``begin_act``."""
         self._conv: tuple[str, int, list[str]] | None = None
         """The conversation going on: (map, local id, the texts shown so far)."""
+        self._dialog_before = False
+        """A field text box was up at the last reading (for ``MapMemory.stops``)."""
 
     # --- updating ------------------------------------------------------------------
 
@@ -733,6 +782,10 @@ class Explorer:
         if facing in DIRECTIONS and last is not None and last[0] == key and (last[1], last[2]) == (x, y) \
                 and (facing == button or dialog):
             self._bumped(m, x, y, facing)
+        if dialog and not self._dialog_before and last is not None and last[0] == key and (last[1], last[2]) != (x, y) \
+                and sign is None and (people is None or people.talking is None) and m.inside(x, y):
+            m.stops[(x, y)] = self.acts         # a step onto this tile started a message (WP7.13)
+        self._dialog_before = dialog
         self._read_sign(m, sign)
         if people is None or people.key != key:
             return set()
@@ -1092,11 +1145,127 @@ class Explorer:
 
     def said(self, key: str) -> dict[int, tuple[str | None, str | None]]:
         """Local id -> (speaker, quote) of the people and things of map ``key`` the player has
-        heard something from, for the text map's "On screen" line (``tilemap.render``)."""
+        heard something from (the text map uses ``map_notes`` since WP7.13)."""
         m = self.maps.get(key)
         if m is None:
             return {}
         return {lid: p.said_pair for lid, p in m.people.items() if p.said_pair is not None}
+
+    # --- the memory on the text map, the exploration target, a goal's place (WP7.13) ----------
+
+    def map_notes(self, key: str, quotes: bool = True) -> MapNotes:
+        """What the memory knows of map ``key`` in the words of the text map's memory rendering
+        (``tilemap.render(tm, notes)``; module docstring, "On the text map"). ``quotes`` false leaves
+        out every text the game showed (signs' texts, what people said, speakers' labels): a sign
+        read is then "read"."""
+        m = self.maps.get(key)
+        if m is None:
+            return MapNotes()
+        short = _shortener(m.name)
+        exits: dict[tuple[int, int], tuple[str, str]] = {}
+        for g in _groups(m):
+            if g.kind == K_EDGE:
+                continue
+            note = _exit_note(g, short)
+            for t in g.tiles:
+                exits[t] = note
+        signs: dict[tuple[int, int], str] = {}
+        for t in set(m.sign_tiles) | set(m.signs):
+            text = _sign_read(m, t)
+            if text is None:
+                signs[t] = "not read yet"
+            else:
+                signs[t] = f'"{_sign_text(text, MAP_SIGN_CHARS)}"' if quotes else "read"
+        people = {}
+        for lid, p in m.people.items():
+            if p.gone:
+                continue
+            if p.beaten:
+                state = "trainer, already beaten"
+            elif p.category == "thing":
+                state = "checked" if p.talked else "not checked yet"
+            else:
+                state = "talked to" if p.talked else "not talked to yet"
+            people[lid] = PersonNote(p.speaker if quotes else None, p.quote if quotes else None, state)
+        return MapNotes(exits=exits, signs=signs, people=people)
+
+    def target(self, key: str, x: int, y: int, ways: Distances | None) -> "Target | None":
+        """The exploration target (module docstring, "The exploration target"): the nearest
+        reachable tile, by walk, of a block seen and not walked in map ``key`` (the player at (x, y),
+        ``ways`` the planner's walks from there); when there is none, a tile near the ground not
+        walked of the nearest other place that has some. None when neither exists (or ``ways`` is
+        None: a reading between maps). Adds the tiles ``ways`` reaches to the map's ``reach``."""
+        m = self.maps.get(key)
+        if m is None or not m.seen or ways is None:
+            return None
+        m.reach |= {t for t in ways.tiles if m.inside(*t)}
+        # A tile a shortest walk could cross a recent stop on is not offered: ``walk_to`` takes a
+        # shortest walk and knows nothing of the script that turned the player back there.
+        via = []
+        for t, act in sorted(m.stops.items()):
+            if self.acts - act < STOP_ACTS and ways.tiles.get(t):
+                via.append((ways.tiles[t][0][0], Distances(ways.terrain, t, ways.elevation)))
+
+        def clear(tile, steps: int) -> bool:
+            return all(not ds.tiles.get(tile) or d + ds.tiles[tile][0][0] > steps for d, ds in via)
+
+        size = _block_size(m)
+        walked = {(sx // size, sy // size) for sx, sy in m.stood}
+        edges = {t for t, e in m.exits.items() if e.kind == K_EDGE and not (e.used or e.came_from or e.tried)}
+        best: tuple[int, int, int] | None = None
+        for (tx, ty), found in ways.tiles.items():
+            if (tx, ty) not in m.seen or ((tx // size, ty // size) in walked
+                                          and ((tx, ty) not in edges or (tx, ty) in m.stood)):
+                continue
+            cand = (found[0][0], ty, tx)
+            if (best is None or cand < best) and clear((tx, ty), found[0][0]):
+                best = cand
+        if best is not None:
+            steps, ty, tx = best
+            where = _bearing(tx - x, ty - y)
+            return Target(f"Nearest ground you have not walked: ({tx},{ty}), {_steps_words(steps)} ({where} of you).",
+                          key, (tx, ty), steps)
+        return self._target_elsewhere(key)
+
+    def _target_elsewhere(self, key: str) -> "Target | None":
+        """The nearest other place (by exits to go over the ways used, then the latest visited)
+        whose ground seen, reached once and not walked is not empty, with the tile of it nearest
+        (straight) to the exit that leads from there toward the player."""
+        from harness.gen3.places import PlaceGuide       # places.py imports this module
+        guide = PlaceGuide(self)
+        hops = guide.hops_from(key)
+        short = _shortener(self.maps[key].name)
+        rows = sorted((o for o in self.maps.values() if o.key != key and o.key in hops and o.reach),
+                      key=lambda o: (hops[o.key], -o.visit, o.key))
+        for o in rows:
+            size = _block_size(o)
+            walked = {(sx // size, sy // size) for sx, sy in o.stood}
+            edges = {t for t, e in o.exits.items() if e.kind == K_EDGE and not (e.used or e.came_from or e.tried)}
+            tiles = [t for t in o.seen & o.reach
+                     if (t[0] // size, t[1] // size) not in walked or (t in edges and t not in o.stood)]
+            if not tiles:
+                continue
+            back = [link.tiles[0] for link in guide.links_of(o.key) if hops.get(link.dest) == hops[o.key] - 1]
+            ax, ay = back[0] if back else min(o.stood or o.seen, key=lambda t: (t[1], t[0]))
+            tx, ty = min(tiles, key=lambda t: (abs(t[0] - ax) + abs(t[1] - ay), t[1], t[0]))
+            n = hops[o.key]
+            return Target(f"In {short(o.name)} (through {n} {'exit' if n == 1 else 'exits'}): "
+                          f"ground not walked near ({tx},{ty}).", o.key, (tx, ty), None)
+        return None
+
+    def place_of(self, key: str, text: str) -> str | None:
+        """The location label of the place a text points at (module docstring, "A goal's place"):
+        the places the player has been where a coordinate in ``text`` ("(5,14)" or "5,14") is the
+        tile of something the memory holds there (a door, stairs, exit mat, sign, person or thing);
+        the current place ``key`` when it is one of them, else the one place, else None."""
+        coords = {(int(a or c), int(b or d)) for a, b, c, d in _COORDS.findall(text)}
+        if not coords:
+            return None
+        hits = [o for o in sorted(self.maps.values(), key=lambda o: o.key)
+                if any(_holds(o, c) for c in coords)]
+        if any(o.key == key for o in hits):
+            return self.maps[key].name
+        return hits[0].name if len(hits) == 1 else None
 
     # --- what the memory says of a tile or an exit (the executor's notes, WP7.12) -------------
 
@@ -1197,9 +1366,89 @@ class Explorer:
                 m.signs.setdefault(t, text)
             for t, k in saved.sign_tiles.items():
                 m.sign_tiles.setdefault(t, k)
+            m.reach |= saved.reach
+            for t, act in saved.stops.items():
+                m.stops[t] = max(act, m.stops.get(t, act))
             m.visit = max(m.visit, saved.visit)
         self.visits = max(self.visits, int(data["visits"]))
         self.acts = max(self.acts, int(data.get("acts", 0)))      # absent before WP7.12
+
+
+@dataclass(frozen=True)
+class Target:
+    """The exploration target (``Explorer.target``)."""
+    text: str
+    """The line: ``Nearest ground you have not walked: (12,3), 14 steps (north of you).`` or ``In
+    Pallet Town (through 1 exit): ground not walked near (12,3).``"""
+    key: str
+    """The map (``G.N``) the tile is on."""
+    tile: tuple[int, int]
+    steps: int | None
+    """The walk's length when the tile is on the current map, else None."""
+
+
+STOP_ACTS = 30
+"""Acts for which the exploration target avoids a tile where a step started a message by itself
+(``MapMemory.stops``): long enough not to send the player back into it again and again, short
+enough that a script the story has since switched off (Oak stopping the player at the edge of
+Pallet Town) does not close the way for good."""
+MAP_SIGN_CHARS = 32
+"""A sign's text on the text map's memory rendering is cut near this many characters."""
+_COORDS = re.compile(r"\(\s*(\d+)\s*,\s*(\d+)\s*\)|(?<![\d.,])(\d+),(\d+)(?![\d,])")
+"""A coordinate in a goal's text: ``(5,14)``, ``( 5, 14 )`` or ``5,14`` (no space)."""
+
+
+def _used_words(n: int) -> str:
+    return {1: "used once", 2: "used twice"}.get(n, f"used {n} times")
+
+
+def _exit_note(g: "_Group", short) -> tuple[str, str]:
+    """(words in the "On screen" line, words in "Next to you") for an exit group on the text map."""
+    dest = g.leads_to if g.used and g.leads_to else g.came_from
+    if dest:
+        to = f"to {short(dest)}"
+        return (f"{to}, {_used_words(g.uses)}" if g.uses else to), to
+    if g.tried:
+        words = "tried, did not open" if g.kind == K_DOOR else "tried, did not lead anywhere"
+    else:
+        words = "not entered yet" if g.kind in (K_DOOR, K_ENTRANCE) else "not used yet"
+    return words, words
+
+
+def _sign_read(m: MapMemory, t: tuple[int, int]) -> str | None:
+    """The text recorded for the sign on tile ``t``: its own, or that of another tile of the same
+    sign (the same script; for signs with none, a tile beside it)."""
+    if t in m.signs:
+        return m.signs[t]
+    script = m.sign_tiles.get(t)
+    if script:
+        return next((text for c, text in sorted(m.signs.items()) if m.sign_tiles.get(c) == script), None)
+    if script == 0:
+        return next((m.signs[c] for c in ((t[0] - 1, t[1]), (t[0] + 1, t[1]))
+                     if c in m.signs and m.sign_tiles.get(c, 0) == 0), None)
+    return None
+
+
+def _holds(m: MapMemory, tile: tuple[int, int]) -> bool:
+    """The memory of ``m`` holds a door, stairs, exit mat, sign, person or thing at ``tile``."""
+    e = m.exits.get(tile)
+    if e is not None and e.kind != K_EDGE:
+        return True
+    if tile in m.signs or tile in m.sign_tiles:
+        return True
+    return any(not p.gone and (p.x, p.y) == tile for p in m.people.values())
+
+
+def _bearing(dx: int, dy: int) -> str:
+    """``north``, ``south-east``... of a step (dx, dy) on the map (y grows southward). A side is
+    left out when the other is at least twice as far."""
+    ns = "north" if dy < 0 else "south" if dy > 0 else ""
+    ew = "west" if dx < 0 else "east" if dx > 0 else ""
+    if abs(dy) >= 2 * abs(dx):
+        ew = ""
+    elif abs(dx) >= 2 * abs(dy):
+        ns = ""
+    return "-".join(p for p in (ns, ew) if p) or "at"
 
 
 class WayReader:
@@ -1252,7 +1501,7 @@ def _block_size(m: MapMemory) -> int:
 
 def _shortener(here: str):
     """Names of places inside the same town as ``here`` lose the town's name:
-    ``Pallet Town - Player's House 1F`` is ``Player's House 1F`` anywhere in Pallet Town."""
+    ``Pallet Town - your house 1F`` is ``your house 1F`` anywhere in Pallet Town."""
     prefix = here.split(" - ", 1)[0] + " - "
 
     def short(name: str) -> str:

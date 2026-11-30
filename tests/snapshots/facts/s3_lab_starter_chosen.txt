@@ -1,3 +1,4 @@
+Name: RED
 Location: Pallet Town - Professor Oak's Lab
 Position: x=10, y=5, facing up
 Mode: free to move

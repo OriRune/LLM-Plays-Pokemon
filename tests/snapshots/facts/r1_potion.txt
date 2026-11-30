@@ -1,3 +1,4 @@
+Name: RED
 Location: Route 1
 Position: x=6, y=28, facing up
 Mode: free to move
