@@ -461,6 +461,9 @@ def _short(text: str, limit: int = 80) -> str:
 # last form, open and unclosed, is what a reply cut short leaves.
 _TAG_HEAD = (r"(?:set aside on turn \d|written (?:on )?turn \d|written in [^()\[\]]*?,\s*turn \d"
              r"|written (?:\d+ turns? ago|just now)|in [^()\[\];]*;\s*written turn \d)")
+#: The place half of a bracket tag, copied alone ("Talk to the man at (13,17)  [in Pallet Town]"): Gemma 12B
+#: sent side goals this way, and the prompt then showed them with a second, different tag.
+_PLACE_TAG = re.compile(r"\s*\[in [^()\[\];]{1,60}\]\s*$", re.IGNORECASE)
 _GOAL_TAG = re.compile(r"\s*(?:\(" + _TAG_HEAD + r"[^()\[\]]*\)|\[" + _TAG_HEAD + r"[^()\[\]]*\])\s*$", re.IGNORECASE)
 _GOAL_TAG_OPEN = re.compile(r"\s*[(\[](?:set aside on|written (?:on |in )?|in [^()\[\];]*;\s*written)[^()\[\]]*$",
                             re.IGNORECASE)
@@ -474,7 +477,7 @@ def strip_aside_suffix(text: str) -> str:
     tag, and so on: a real run (Nov 29, 2026) grew side goals to the reply's token cap that way."""
     text = _GOAL_TAG_OPEN.sub("", text)
     while True:
-        stripped = _GOAL_TAG.sub("", text)
+        stripped = _PLACE_TAG.sub("", _GOAL_TAG.sub("", text))
         if stripped == text:
             return text.strip()
         text = stripped
