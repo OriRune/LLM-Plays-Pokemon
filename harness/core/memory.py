@@ -780,7 +780,7 @@ class Change:
     (an empty text for a name that does not exist, or a place note number that does not exist), ``no_name``,
     ``restates`` (the text mostly repeats what the model is shown every turn; ``share`` says how much) or
     ``no_place`` (a place note while the place is not known), and for an item of ``done`` ``no_goal`` (it
-    names no goal) or ``pinned`` (it names a goal only the operator takes off). A list change made by
+    names no goal), ``also_listed`` (the same reply lists it as a goal: kept) or ``pinned`` (it names a goal only the operator takes off). A list change made by
     ``done`` has ``reason`` ``done``: the goals it took off are those of ``old`` missing from ``new``.
     A ``goals`` or ``side_goals`` change has ``place``, the location label of the write, when known: a goal
     new to the list was stamped with it and the change's turn. ``cut`` is
@@ -1195,6 +1195,11 @@ class KnowledgeBase:
             return None
         if unshown_numbers(text, shown):
             return None
+        # A copy of the facts carries their numbers (a position, HP, a level, money). A text with no number
+        # is a statement about names the facts also happen to hold: of 20 such refusals in the Gemma runs
+        # of Nov 29 to 30, 2026 none was a status copy, and two were what the Mart clerk had just asked.
+        if not _DIGITS.search(text):
+            return None
         share = restate_share(text, shown)
         return round(share, 2) if share >= self.restate_share else None
 
@@ -1371,6 +1376,19 @@ class KnowledgeBase:
             change = self.set_side_goals(side_goals, turn, place, about)
             if change is not None:
                 changes.append(change)
+        if done:
+            # A goal the same reply both lists and calls done is kept: Gemma 12B sent its one-turn-old
+            # goal "Deliver Oak's Parcel to Professor Oak" in both fields (Nov 30, 2026), the goal was
+            # taken off for good, and it never went back. Keeping a finished goal costs one more "done".
+            listed = [clean_goal(g) for g in [*(goals or ()), *(side_goals or ())]]
+            kept = [d for d in done if clean_goal(d) and any(
+                same_words(clean_goal(d), g) or name_key(clean_goal(d)) == name_key(g) for g in listed)]
+            for d in kept:
+                text = clean_goal(d)
+                changes.append(Change("refused", turn, name=text, reason="also_listed", notice=(
+                    f'"{_short(text, 80)}" was in both your goals and "done" in the same reply, so it was kept. '
+                    'When it is finished, send it in "done" and leave it out of the lists.')))
+            done = [d for d in done if d not in kept]
         if done:
             changes += self.finish(done, turn)
         for item in writes:

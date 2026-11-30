@@ -484,3 +484,21 @@ def test_the_viewer_replays_memory_with_the_new_change_kinds(tmp_path):
     assert shown[0].startswith("refused 'where': repeats what is shown every turn (100%)")
     assert shown[1] == "wrote 'speed' (a guess): RIGHT is quick." and shown[2] == "noted on Corridor: The corridor has no doors."
     assert MemChange(3, "place_dropped", old="x", reason="cap", place="P").line() == "dropped a note on P: x (the oldest, to make room)"
+
+
+def test_a_write_with_no_number_is_never_refused_as_a_restatement():
+    k = KnowledgeBase(restate_share=0.5)
+    assert restate_share("The hero is in the shop.", FACTS + "\nLocation: shop") >= 0.5
+    [c] = k.apply(None, [W("shop", "The hero is in the shop.")], turn=1, shown=FACTS + "\nLocation: shop")
+    assert c.kind == "added"
+
+
+def test_a_goal_listed_and_called_done_in_one_reply_is_kept():
+    k = KnowledgeBase()
+    k.apply(["Carry the parcel to the professor"], [], turn=1)
+    changes = k.apply(["Carry the parcel to the professor"], [], turn=2, done=["Carry the parcel to the professor"])
+    assert k.goals == ("Carry the parcel to the professor",) or list(k.goals) == ["Carry the parcel to the professor"]
+    [c] = [c for c in changes if c.kind == "refused"]
+    assert c.reason == "also_listed" and "was kept" in c.notice
+    k.apply(None, [], turn=3, done=["Carry the parcel to the professor"])
+    assert list(k.goals) == []
