@@ -888,7 +888,7 @@ class _Metrics:
         self.model_errors = 0
         self.skipped = 0
         self.model_error_turns = 0
-        self.nudges = self.areas = self.rethinks = self.helps = self.walk_reminders = 0
+        self.nudges = self.areas = self.rethinks = self.helps = self.walk_reminders = self.escalations = 0
         self.stop_events: Counter[str] = Counter()
         self.latency: list[float] = []
         self.wall: list[float] = []
@@ -925,6 +925,7 @@ class _Metrics:
                 self.areas += e == "area"
                 self.rethinks += e == "rethink"
                 self.helps += e == "help"
+                self.escalations += e == "escalation"
             reminder = r.extra.get("walk_reminder")
             self.walk_reminders += bool(isinstance(reminder, dict) and reminder.get("shown"))
             if r.stop_event:
@@ -949,7 +950,8 @@ class _Metrics:
     def merge(self, other: "_Metrics") -> None:
         self.turns += other.turns
         for attr in ("received", "invalid", "truncated", "model_errors", "skipped", "model_error_turns",
-                     "nudges", "areas", "rethinks", "helps", "walk_reminders", "cap_turns", "unknown_turns"):
+                     "nudges", "areas", "rethinks", "helps", "walk_reminders", "escalations", "cap_turns",
+                     "unknown_turns"):
             setattr(self, attr, getattr(self, attr) + getattr(other, attr))
         self.invalid_by_reason.update(other.invalid_by_reason)
         self.stop_events.update(other.stop_events)
@@ -979,6 +981,7 @@ class _Metrics:
                 "per_100_turns": _round(100 * events / self.turns) if self.turns else None,
                 "nudges": self.nudges,
                 "area_notices": self.areas,
+                "escalations": self.escalations,
                 "rethinks": self.rethinks,
                 "help_requests": self.helps,
                 "walk_reminders": self.walk_reminders,
@@ -1142,6 +1145,9 @@ def summarise(run_dir: Path | str) -> dict[str, Any]:
     * ``stuck.per_100_turns``: stuck events (nudges + area notices + rethinks +
       help requests, counted from each turn's ``extra.stuck.events``) per 100
       turns. ``stuck.area_notices`` counts the area notices on their own;
+      ``stuck.escalations`` the escalations (notices ignored, WP4.9; not stuck events of their own, since
+      the notice on the same turn already counts); ``stuck.rethinks`` the detector's level 2 signal, which
+      the loop logs and acts on in no way (the escalation is the rethink it performs);
       ``stuck.walk_reminders`` the walk reminders shown (not stuck events; ``extra.walk_reminder``).
     * ``latency_s``: the turn's total model time over its calls, for turns where
       the server answered; mean and median per turn.
@@ -1355,7 +1361,8 @@ def format_report(s: Mapping[str, Any]) -> str:
     lines += [
         f"Replies    invalid {r['invalid']} / {r['received']} received ({_pct(r['invalid_rate'])}), truncated {r['truncated']}, "
         f"failed calls {r['model_errors']};  skipped turns {sk['turns']} / {agg['turns']} ({_pct(sk['rate'])})",
-        f"Stuck      {_n(st['per_100_turns'], 2)} events / 100 turns  (nudges {st['nudges']}, area notices {st.get('area_notices', 0)}, rethinks {st['rethinks']}, "
+        f"Stuck      {_n(st['per_100_turns'], 2)} events / 100 turns  (nudges {st['nudges']}, area notices {st.get('area_notices', 0)}, escalations {st.get('escalations', 0)}, "
+        f"level 2 signals {st['rethinks']}, "
         f"help requests {st['help_requests']})",
         f"Time       model {_n(agg['latency_s']['mean'], 2, ' s')} mean / {_n(agg['latency_s']['median'], 2, ' s')} median per turn; "
         f"wall clock {_n(agg['wall_clock_s']['mean'], 2, ' s')} mean / {_n(agg['wall_clock_s']['median'], 2, ' s')} median",

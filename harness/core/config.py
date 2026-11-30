@@ -533,7 +533,8 @@ class StuckConfig:
     level1_count: int = 3
     """...and nudges when the current fingerprint occurs this often."""
     level2_turns: int = 150
-    """Turns without progress before the rethink call."""
+    """Turns without progress before the level 2 ("rethink") signal. A signal for the logs only: the
+    loop makes no call for it; the rethink it performs is the escalation (``escalation_notices``)."""
     level3_turns: int = 500
     """Turns without progress before asking for help."""
     level3_pauses: bool = False
@@ -544,6 +545,13 @@ class StuckConfig:
     area_min_new: int = 2
     """...and fires when fewer than this many of those turns brought anything new
     (a new place stood in, new text, a change in a battle, the party, money or the bag)."""
+    escalation_notices: int = 3
+    """A notice (a level 1 nudge or an area notice) that is the this-many-th within the last
+    ``escalation_turns`` turns is an escalation: the model ignored the earlier ones. The next
+    escalation needs this many fresh notices again."""
+    escalation_turns: int = 30
+    """The window of the escalation rule, in turns; also how many of the latest turns the escalated
+    notice describes."""
 
     def __post_init__(self) -> None:
         _set(self, "level1_window", _int("stuck.level1_window", self.level1_window, 2))
@@ -553,6 +561,13 @@ class StuckConfig:
         _bool("stuck.level3_pauses", self.level3_pauses)
         _set(self, "area_turns", _int("stuck.area_turns", self.area_turns, 1))
         _set(self, "area_min_new", _int("stuck.area_min_new", self.area_min_new, 1))
+        _set(self, "escalation_notices", _int("stuck.escalation_notices", self.escalation_notices, 2))
+        _set(self, "escalation_turns", _int("stuck.escalation_turns", self.escalation_turns, 2))
+        if self.escalation_notices > self.escalation_turns:
+            raise ConfigError(
+                f"stuck.escalation_notices: {self.escalation_notices} is larger than stuck.escalation_turns "
+                f"({self.escalation_turns})"
+            )
         if self.level1_count > self.level1_window:
             raise ConfigError(
                 f"stuck.level1_count: {self.level1_count} is larger than stuck.level1_window ({self.level1_window})"

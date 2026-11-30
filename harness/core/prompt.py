@@ -173,6 +173,20 @@ detector's area notice fires) is added to the end of the notice under ``explorat
 reflection that notice can start gets it in its reason under the same switch (and the whole area
 reason only under ``loop_detection``).
 
+Escalation (``loop_detection``; WP4.9). On a turn where the stuck detector escalates (notices ignored,
+``harness.core.stuck.Escalation``), ``build_prompt``'s ``escalation`` replaces the nudge in the Notice
+section with ``escalation_text``: how many notices in how many turns (and, from the second escalation
+of a series on, which time this is), how many of the last turns ended in the same few situations, the
+places of those turns and how often the place changed (place names only under ``ram_facts``), the
+action lists repeated most, then under ``knowledge_base`` each goal with its age (where it was
+written is in the goals section of the same prompt), "You kept
+the same goals after the last notice." when ``kept_goals``, and one question: which goal is finished
+or wrong (``done``) and what has not been tried. ``untried`` follows under ``exploration_map`` as on an
+area-notice turn; ``AREA_GOALS_LINE`` is not added. The reflection an escalation starts
+(``ReflectionReason.escalation``) leads with the same facts, shows the turns of the stretch with
+repeating runs folded (``_folded_transcript``), lists each goal with its age, and asks in order: which
+goal was followed, is it finished or mistaken (``done``), one thing not tried, the new goals.
+
 Standard library plus Pillow.
 """
 from __future__ import annotations
@@ -204,12 +218,14 @@ from harness.core.memory import (
     name_key,
 )
 from harness.core.reply import MAX_REMEMBER, action_text, skipped_turn_text
+from harness.core.stuck import Escalation
 
 __all__ = [
     "Prompt",
     "ReflectionReason",
     "build_prompt",
     "build_reflection_prompt",
+    "escalation_text",
     "knowledge_context",
     "reflection_rules_text",
     "rules_text",
@@ -380,6 +396,78 @@ GOALS_DONE_LINE = 'If your last action finished one of these, send it in "done".
 
 # Added to the area notice while there are goals (knowledge_base and loop_detection).
 AREA_GOALS_LINE = 'Is a goal you have been following already finished, or does it make no sense? Then send it in "done".'
+
+# The escalated notice (loop_detection; see escalation_text).
+ESCALATION_KEPT_GOALS = "You kept the same goals after the last notice."
+ESCALATION_QUESTION_GOALS = 'Which of these goals is finished or wrong? Send it in "done". What have you not tried yet?'
+ESCALATION_QUESTION = "What have you not tried yet?"
+
+
+def _ordinal(n: int) -> str:
+    suffix = "th" if 10 <= n % 100 <= 20 else {1: "st", 2: "nd", 3: "rd"}.get(n % 10, "th")
+    return f"{n}{suffix}"
+
+
+def _times(n: int) -> str:
+    return "once" if n == 1 else ("twice" if n == 2 else f"{n} times")
+
+
+def _and_list(items: Sequence[str]) -> str:
+    items = list(items)
+    return items[0] if len(items) == 1 else ", ".join(items[:-1]) + " and " + items[-1]
+
+
+def escalation_facts(escalation: Escalation, show_place: bool, kept_goals: bool = False) -> str:
+    """The facts of an escalation in plain words: the notices, the situations, the places (named only
+    with ``show_place``, the ``ram_facts`` switch: the labels are read from RAM), the actions repeated
+    most, and ``ESCALATION_KEPT_GOALS`` when ``kept_goals``. No advice and no question."""
+    e = escalation
+    s = "" if e.notices == 1 else "s"
+    parts = [f"You were given {e.notices} notice{s} in the last {e.span} turns and went on the same way."]
+    if e.number > 1:
+        parts.append(f"This is the {_ordinal(e.number)} time you are told this.")
+    if e.same_turns:
+        where = "the same situation" if e.situations == 1 else f"one of the same {e.situations} situations"
+        parts.append(f"{e.same_turns} of your last {e.turns} turns ended in {where}.")
+    places = [clean_line(p) for p in e.places if clean_line(p)]
+    if len(places) == 1:
+        parts.append(f"All of them were in {places[0]}." if show_place else "All of them were in the same place.")
+    elif 2 <= len(places) <= 3 and e.place_changes >= 2:
+        line = f"You went back and forth between the same {len(places)} places {_times(e.place_changes)}"
+        parts.append(f"{line}: {_and_list(places)}." if show_place else f"{line}.")
+    elif places and e.place_changes:
+        parts.append(f"You were in {len(places)} places and changed place {_times(e.place_changes)}.")
+    if e.actions:
+        parts.append("Actions you repeated most: " + ", ".join(f"{clean_line(a)} ({n} times)" for a, n in e.actions) + ".")
+    if kept_goals:
+        parts.append(ESCALATION_KEPT_GOALS)
+    return " ".join(parts)
+
+
+def escalation_text(
+    config: Config,
+    escalation: Escalation,
+    knowledge: KnowledgeBase | None,
+    turn: int | None = None,
+    kept_goals: bool = False,
+) -> str:
+    """The escalated notice (see the module docstring): ``escalation_facts``, then under
+    ``knowledge_base`` the goals with their ages ("written 25 turns ago", from the ``turn`` of the prompt), then the
+    question. ``kept_goals`` is said only where the goals are shown."""
+    switches = config.help
+    show_goals = switches.knowledge_base and knowledge is not None
+    goals = list(knowledge.goals) if show_goals else []
+    text = escalation_facts(escalation, switches.ram_facts, kept_goals=kept_goals and bool(goals))
+    if not goals:
+        return f"{text} {ESCALATION_QUESTION}"
+    lines = [text, "Your goals:"]
+    for i, g in enumerate(goals, start=1):
+        stamp = knowledge.goal_stamp(g)
+        # the age only: where each was written is in the goals section of the same prompt
+        age = f" (written {_turns_ago(turn - stamp.turn)})" if stamp is not None and turn is not None else ""
+        lines.append(f"{i}. {clean_line(g)}{age}")
+    lines.append(ESCALATION_QUESTION_GOALS)
+    return "\n".join(lines)
 
 _RULES_PRESS_COUNT = "A count of 3 is 3 presses."
 _RULES_PRESS_COUNT_WALK = "A count of 3 is 3 presses, and a walk is 1."
@@ -924,8 +1012,15 @@ def build_prompt(
     turn: int | None = None,
     place_changed: bool = False,
     area_notice: bool = False,
+    escalation: Escalation | None = None,
+    kept_goals: bool = False,
 ) -> Prompt:
     """Assemble one turn's prompt. See the module docstring for the layout.
+
+    ``escalation`` is the stuck detector's ``Escalation`` on a turn where notices were ignored (None
+    otherwise): under ``loop_detection`` the Notice section is ``escalation_text`` in place of ``nudge``
+    (with ``untried`` after it under ``exploration_map``). ``kept_goals``: the goals are the same as at
+    the previous escalation of the series, so the text says so.
 
     ``turn`` is this prompt's turn (for how old each goal is; None: no ages). ``place_changed``: the last
     action took the player to another place (the loop compares ``Observation.location``), so a goal may
@@ -1037,7 +1132,11 @@ def build_prompt(
 
     if switches.loop_detection:
         notices = []
-        if nudge and nudge.strip():
+        if escalation is not None:  # replaces the ordinary nudge of this turn
+            notices.append(escalation_text(config, escalation, knowledge, turn, kept_goals))
+            if untried and untried.strip() and switches.exploration_map:
+                notices.append(clean_line(untried))
+        elif nudge and nudge.strip():
             notices.append(clean_line(nudge))
             if area_notice and switches.knowledge_base and knowledge is not None and (
                 knowledge.goals or (switches.side_goals and knowledge.side_goals)
@@ -1111,15 +1210,28 @@ class ReflectionReason:
     for this many turns (0: it did not)."""
     untried: str | None = None
     """``Observation.untried_text`` at that moment; shown only under ``exploration_map``."""
+    escalation: Escalation | None = None
+    """The stuck detector escalated on the turn this reflection follows (notices ignored). Under
+    ``loop_detection`` the reflection is built for that (see the module docstring); ``area`` is then 0."""
+    kept_goals: bool = False
+    """With ``escalation``: the goals are the same as at the previous escalation of the series."""
 
 
-def _reason_text(reason: ReflectionReason, switches: HelpConfig) -> str:
+def _reason_text(reason: ReflectionReason, switches: HelpConfig, goals: bool = False) -> str:
+    """``goals``: the reflection shows goals (so "You kept the same goals" can be said)."""
+    escalated = reason.escalation is not None and switches.loop_detection
     lines: list[str] = []
+    if escalated:
+        lines.append(escalation_facts(reason.escalation, switches.ram_facts, kept_goals=reason.kept_goals and goals))
+        if reason.untried and switches.exploration_map:
+            lines.append(clean_line(reason.untried))
     label = clean_line(reason.event or "").rstrip(".")
     if label and switches.ram_facts:
         lines.append(f"The game is paused because {label}.")
     if reason.milestone and switches.ram_facts:
         lines.append("You just reached an important point in the game.")
+    if escalated:
+        return " ".join(lines)
     if reason.interval:
         since = "the start" if reason.first else "you last looked back"
         lines.append(f"{reason.turns} turns went by since {since}.")
@@ -1176,6 +1288,95 @@ def _transcript_text(
     return "\n".join(kept)
 
 
+FOLD_PERIODS = (1, 2, 3)
+"""``_folded_transcript`` folds runs that repeat a cycle of this many turns."""
+
+
+def _turn_key(block: str, turn: int) -> str:
+    """A transcript block without its turn number, so that two turns that went the same way compare equal."""
+    prefix = f"Turn {turn}: "
+    return block[len(prefix):] if block.startswith(prefix) else block
+
+
+def _fold_runs(keys: Sequence[str]) -> list[tuple[int, int, int]]:
+    """Cut ``keys`` into pieces ``(start, length, period)``: a piece with a period repeats the cycle of
+    its first ``period`` keys at least twice over (period 1: at least three equal keys); other keys are
+    pieces of their own with period 0. The longest run wins; on a tie the shorter period."""
+    pieces: list[tuple[int, int, int]] = []
+    i, n = 0, len(keys)
+    while i < n:
+        best_len, best_p = 0, 0
+        for p in FOLD_PERIODS:
+            j = i + p
+            while j < n and keys[j] == keys[j - p]:
+                j += 1
+            length = j - i
+            if length >= max(2 * p, 3) and length > best_len:
+                best_len, best_p = length, p
+        if best_p:
+            pieces.append((i, best_len, best_p))
+            i += best_len
+        else:
+            pieces.append((i, 1, 0))
+            i += 1
+    return pieces
+
+
+def _folded_transcript(
+    transcript: Sequence[TranscriptTurn], switches: HelpConfig, budget_tokens: int, text_tokens: int
+) -> str:
+    """The turns, oldest first, with runs that repeat folded into one line and the cycle's turns:
+    "Turns 135 to 156 (22 turns) went round these 2 turns again and again:". The newest pieces that fit
+    the budget are kept and the turns left out are counted."""
+    blocks = [_transcript_block(t, switches, text_tokens) for t in transcript]
+    keys = [_turn_key(b, t.turn) for b, t in zip(blocks, transcript)]
+    pieces: list[tuple[int, str]] = []  # (turns in the piece, text)
+    for start, length, period in _fold_runs(keys):
+        if period == 0:
+            pieces.append((1, blocks[start]))
+            continue
+        first, last = transcript[start].turn, transcript[start + length - 1].turn
+        if period == 1:
+            head = f"Turns {first} to {last} ({length} turns) all went the same way:"
+        else:
+            head = f"Turns {first} to {last} ({length} turns) went round these {period} turns again and again:"
+        cycle = "\n".join("  " + keys[start + k].replace("\n", "\n  ") for k in range(period))
+        pieces.append((length, f"{head}\n{cycle}"))
+    kept: list[str] = []
+    used = 0
+    covered = 0
+    for count, text in reversed(pieces):
+        cost = estimate_tokens(text + "\n")
+        if kept and used + cost > budget_tokens:
+            break
+        if not kept and cost > budget_tokens:
+            text = text[: max(budget_tokens * 4 - 3, 1)].rstrip() + "..."
+            cost = budget_tokens
+        kept.append(text)
+        used += cost
+        covered += count
+    kept.reverse()
+    left_out = len(blocks) - covered
+    if left_out:
+        kept.insert(0, f"({left_out} earlier turn{'s' if left_out != 1 else ''} not shown.)")
+    return "\n".join(kept)
+
+
+_REFLECTION_TASK_ESCALATION = (
+    "Answer these in your reasoning, in this order, one short sentence each. "
+    "1. Which of your goals were you following in these turns? "
+    "2. Is it finished, or was it a mistake? Then send it in \"done\". "
+    "3. What is one thing you have not tried? "
+    "4. Write your new goals in \"goals\", with that thing among them."
+)
+_REFLECTION_TASK_ESCALATION_NO_GOALS = (
+    "Answer these in your reasoning, in this order, one short sentence each. "
+    "1. What were you trying to do in these turns? "
+    "2. Is it finished, or was it a mistake? "
+    "3. What is one thing you have not tried? "
+    "4. Write your goals in \"goals\", with that thing among them."
+)
+
 _REFLECTION_TASK = (
     "What did you learn in these turns that will still be true 100 turns from now? Keep that in your memory, "
     "and update your goals. Write what you saw happen or were told, and give a guess the basis \"guess\". "
@@ -1206,17 +1407,31 @@ def build_reflection_prompt(
 ) -> Prompt:
     """The reflection call's prompt. ``observation`` is the game as it is now
     (after the turn the reflection follows). No image is sent. ``turn`` is the turn the reflection
-    follows: each goal then says how long ago it was written (``goal_stamp_text`` with ``age``)."""
+    follows: each goal then says how long ago it was written (``goal_stamp_text`` with ``age``).
+    ``transcript`` is the turns to recount: since the last reflection, or for an escalation
+    (``reason.escalation`` under ``loop_detection``) the turns of the stretch, shown folded."""
     switches = config.help
     system = reflection_rules_text(
         adapter_text, side_goals=switches.side_goals, facts=switches.ram_facts, place_notes=switches.place_notes
     )
 
-    body: list[tuple[str, str]] = [("reason", _section("Why the game is paused", _reason_text(reason, switches)))]
-    happened = _transcript_text(
-        transcript, switches, config.prompt.reflection_transcript_tokens, config.prompt.history_text_tokens
-    )
-    body.append(("transcript", _section("What happened since you last looked back, oldest first", happened or NONE_MARKER)))
+    escalated = reason.escalation is not None and switches.loop_detection
+    has_goals = bool(knowledge.goals or (switches.side_goals and knowledge.side_goals))
+    body: list[tuple[str, str]] = [
+        ("reason", _section("Why the game is paused", _reason_text(reason, switches, goals=bool(knowledge.goals))))
+    ]
+    if escalated:
+        happened = _folded_transcript(
+            transcript, switches, config.prompt.reflection_transcript_tokens, config.prompt.history_text_tokens
+        )
+        n = len(transcript)
+        title = f"Your last {n} turns, oldest first" if n > 1 else ("Your last turn" if n == 1 else "Your last turns")
+    else:
+        happened = _transcript_text(
+            transcript, switches, config.prompt.reflection_transcript_tokens, config.prompt.history_text_tokens
+        )
+        title = "What happened since you last looked back, oldest first"
+    body.append(("transcript", _section(title, happened or NONE_MARKER)))
     context_parts = [happened]
     if switches.ram_facts:
         facts = observation.facts_text.strip()
@@ -1231,13 +1446,16 @@ def build_reflection_prompt(
                                 stale_turns=config.prompt.goal_stale_turns, ages=True)
     if switches.place_notes:
         body.append(_place_notes_section(knowledge, observation.location))
-    task = _REFLECTION_TASK
-    if knowledge.goals or (switches.side_goals and knowledge.side_goals):
-        task += _REFLECTION_TASK_GOALS
-    if any(name == "guesses" for name, _ in body):
-        task += _REFLECTION_TASK_GUESSES
-    if switches.place_notes:
-        task += _REFLECTION_TASK_PLACE
+    if escalated:  # built for the loop: no generic "what did you learn"
+        task = _REFLECTION_TASK_ESCALATION if knowledge.goals else _REFLECTION_TASK_ESCALATION_NO_GOALS
+    else:
+        task = _REFLECTION_TASK
+        if has_goals:
+            task += _REFLECTION_TASK_GOALS
+        if any(name == "guesses" for name, _ in body):
+            task += _REFLECTION_TASK_GUESSES
+        if switches.place_notes:
+            task += _REFLECTION_TASK_PLACE
     body.append(("task", _section("What to do now", task)))
 
     user_text = "\n\n".join(text for _, text in body)
