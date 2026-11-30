@@ -72,7 +72,7 @@ Opt-in switches, in no preset:
 | `commentary` | An optional comment in each reply, the model's own remarks for people watching |
 | `pathfinder` | A "walk to (x, y)" action and a "go to a place by name" action: the harness finds the way and walks it, stopping for anything new. Go-to only knows places the player has already been and goes through one exit at a time. Needs `ram_facts` or the text map |
 | `walk_around` | When an answer starts with direction presses and one of them is blocked before the last, the harness walks to where those presses would have ended, if that tile can be stood on and the way is short (at most presses × 2 + 4 steps, never through a door or over a ledge the presses would not have jumped). Needs `pathfinder`. Off by default. With `pathfinder`, the lists of things not yet tried also say what cannot be walked to from here and what is a long way off, and a walk that finds no way says why. |
-| `explore_target` | One line naming the nearest ground the player has seen and never walked, or an unused way out of the place, as a tile to walk to. Strong help: a walker that only follows the line gets through the opening of the game. Needs `exploration_map` and `pathfinder`. |
+| `explore_target` | One line naming where there is still something to find, as a tile to walk to: first a way out of the place that was seen and not used, then a side of the place not seen yet, then ground not walked, then the exit toward another place with something left. It keeps one target until it is reached. Strong help: a walker that only follows the line gets through the opening of the game. Needs `exploration_map` and `pathfinder`. |
 | `visit_record` | After going through a door: how many times the place was visited and what the last visit there held, and a line of the last places in order when they keep changing. Never says where to go. Needs `exploration_map`. |
 | `thinking_on_demand` | The model thinks only on a turn that shows a notice or follows an invalid answer; `model.thinking_max_tokens` stops a thinking call that runs on and asks again without thinking. |
 
@@ -246,6 +246,29 @@ To continue: .venv/bin/python -m harness run configs/kb_full_explore_strata.toml
 ```
 
 `--resume` also takes a `.state` file, a trial folder or a run folder (its newest checkpoint). The config may name a different model or different switches than the run that made the save. The model's memory (and, with `--story`, the story so far) comes along by default; `--fresh-memory` starts it empty. Turn numbers continue from the save.
+
+## How the text map is drawn
+
+`[prompt] map_style` picks how the text map of the screen is written. Every style holds the same tiles; they differ in how easily a model reads them.
+
+| Style | What it looks like |
+| --- | --- |
+| `grid` (default) | One character per tile, in rows. |
+| `spans` | One line per row, as runs of the same tile with their x range. |
+| `sparse` | The ground, and one line per rectangle of anything else. The fewest tokens. |
+| `rays` | `spans`, plus what lies along the four straight lines from the player, with step counts. |
+| `cells` | Each tile as its symbol and x. |
+| `compass` | `spans`, with each thing's offset from the player ("door (6,7) [1 up]"). |
+
+`tools/probe_map.py CONFIG --style all --n 8 --json OUT` asks a model questions with known answers about real maps in each style. Gemma 4 12B answered 92% right with `rays`, 85% with `compass`, 84% with `spans`, 80% with `sparse`, 73% with `grid` and 70% with `cells` (423 questions a style), so the ladder configs use `rays`. `tools/probe_vision.py CONFIG --json OUT` asks the same kind of question with the screenshot alone, the text alone, both, and a screenshot that contradicts the text, to see whether a model uses the picture.
+
+## Results
+
+```
+.venv/bin/python -m harness results runs --probes probes --out results.md --html results.html
+```
+
+writes one page from the run folders: how far each model got, every game with its milestones by turn, how the model and harness behaved (skipped turns, notices, thinking, time), and the probe scores. `--since YYYYMMDD` leaves out older runs. The configs named `configs/ladder_*.toml` give every model the same help, so their rows can be compared.
 
 ## Leaving a run alone
 

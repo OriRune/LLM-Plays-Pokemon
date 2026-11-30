@@ -148,3 +148,9 @@ Kept below as work proceeds: time, what ran, the result, what changed.
   example was a belief problem, not a perception one.
 - Nov 29, 22:13: 12B run started with `kb_full_explore_gemma12q4_target.toml` (rays map, target
   v2, entry place stamps, retry of failed calls), no watch window.
+- Nov 29, 23:13: that run ended (`runs/20261129-221331_*`, 57 minutes of model time): `left_house`
+  at 3, `starter_obtained` at 42, `rival_battle_done` at 57, `reached_viridian_city` at 184. No
+  skipped turn (the retry of failed calls worked), 9 nudges, 3 area notices, 3 escalations; 9 of 13
+  reflections still cut at the 2,000 thinking cap. The furthest any Gemma run has got, and the
+  first with the rays map and the rebuilt target. By the ladder rule it is resumed for 300 more
+  turns (`runs/20261129-231317_*`, to turn 500). Audit of the first 200 turns started.
