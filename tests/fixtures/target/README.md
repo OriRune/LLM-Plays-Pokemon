@@ -25,3 +25,18 @@ player, on turns 158 to 180. Both sidecars are from before WP7.18 (targets held 
   45 (the rival's "Wait, RED!") and the town's north edge held as the target since act 32.
 - `route1_turn150.state` and `.adapter.json`: `turn_000150.state`, Route 1 at (17,27), the north side
   held as the target since act 127.
+
+## WP7.22
+
+Copied unchanged from the checkpoints of the Gemma 4 26B-A4B run of Nov 30, 2026, 04:56
+(`runs/20261130-045610_gemma-4-26B-A4B-it-UD-Q4_K_M_open_run_full/trial_1/checkpoints/`), which never
+left Pallet Town: its north side timed out as the target at turn 173 and ground not walked was named
+after it, Oak's lab named Rival's House from turn 121, and UP x4 from (16,17) walked into the lab sign
+at (16,16) on turns 168 to 179.
+
+- `gemma26_turn100.state` and `.adapter.json`: `turn_000100.state`, in Pallet Town at (16,14) before the
+  starter; the town's north side held as the target, the lab's class-4 target is Pallet Town.
+- `gemma26_turn150.state` and `.adapter.json`: `turn_000150.state`, in Oak's lab at (10,12); the
+  town's north side held at (11,4), the lab sign at (16,16) read 3 times.
+
+Used by `tests/test_target_keep.py`.
