@@ -255,3 +255,9 @@ Kept below as work proceeds: time, what ran, the result, what changed.
   in WP7.24 (room sides, "elsewhere" order, held targets), merged, 3,071 passed. Ornith 1.5 9B text
   only, 200 turns in 37 min: starter 92, rival 107, Viridian City 155 (fastest yet). Resumed to 500
   on the new code (`ornith_run2.log`); audit of its first 200 turns with a reader.
+- Nov 30, 13:30: Ornith 9B resumed to 500 (`runs/20261130-114501_*`, 88 min): no new milestone, 300
+  turns in Viridian City, 14 skipped. Audit: the Mart door (36,19) was never on screen; the target
+  named the north side at (29,16)/(32,14)/(33,14), 9 steps east, on 75 lines and none was followed
+  (5 of 295 lines followed in all); goals were local errands (the old man, a house door); 17 of 26
+  reflections cut at the thinking cap. 11 of the 14 skips were whole replies missing the last `}`:
+  reply rescue now closes those (core, merged, 3,077 passed). Qwen3.5 9B text only started.
