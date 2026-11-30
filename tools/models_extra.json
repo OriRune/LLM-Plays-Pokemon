@@ -9,7 +9,41 @@
     "about": "7.0 GB file; all layers on the GPU. The placement is not measured here: the memory figures are estimates",
     "place": {
       "rocm": [
-        {"ctx": 16384, "ngl": 99, "threads": 6, "vram_mib": 8400, "ram_mib": 1500}
+        {
+          "ctx": 16384,
+          "ngl": 99,
+          "threads": 6,
+          "vram_mib": 8400,
+          "ram_mib": 1500
+        }
+      ]
+    }
+  },
+  "gemmae2b": {
+    "name": "Gemma 4 E2B Q4_0",
+    "backend": "server",
+    "file": "/media/orion/WD Elements/Models_archive/Gemma/gemma-4-E2B-it/gemma-4-E2B-it-Q4_0.gguf",
+    "ctx": 32768,
+    "threads": 6,
+    "about": "The smallest Gemma 4, served from the archive drive (read only). The placement is not measured here: the memory figures are estimates",
+    "place": {
+      "rocm": [
+        {
+          "ctx": 16384,
+          "ngl": 99,
+          "threads": 6,
+          "vram_mib": 3000,
+          "ram_mib": 600
+        }
+      ],
+      "vulkan": [
+        {
+          "ctx": 16384,
+          "ngl": 99,
+          "threads": 6,
+          "vram_mib": 3000,
+          "ram_mib": 600
+        }
       ]
     }
   }
