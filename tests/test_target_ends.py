@@ -217,7 +217,7 @@ def test_rom_after_the_rival_battle_the_walker_leaves_pallet_town_north(bridge):
     assert lines[1].startswith("Nothing left here. In Pallet Town (through the exit mat at (6,12), ")
     assert lines[1].endswith(": the north edge at x=12..13 has not been used.")
     assert lines[2] == ("A way out of here you have not used: the north edge at x=12..13, 18 steps from here "
-                        "to (12,0), then UP crosses it.")
+                        "to (12,0) (north of you), then UP crosses it.")
 
 
 @pytest.mark.rom

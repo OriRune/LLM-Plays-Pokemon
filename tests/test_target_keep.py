@@ -180,8 +180,8 @@ def test_turn_124_the_north_is_named_from_two_steps_where_the_tiles_past_the_edg
     m = ex.maps["3.0"]
     del ex.held["3.0"]
     t = ex.target("3.0", 12, 6, _Reach(m.reach, (12, 6)))
-    assert t.text == ("The north side of this place has not been seen: (12,4), 2 steps from here, brings more of "
-                      "it into view.")
+    assert t.text == ("The north side of this place has not been seen: (12,4), 2 steps from here (north of you), "
+                      "brings more of it into view.")
     ex.acts += 1
     t = ex.target("3.0", 12, 5, _Reach(m.reach, (12, 5)))   # beside it: not reached, still to stand on
     assert t.tile == (12, 4) and t.steps == 1
@@ -222,10 +222,12 @@ def test_rom_from_turn_100_the_walker_sees_the_north_edge_from_two_steps_and_mee
     lines, met = _follow(adapter, 8)
     assert met == 3, lines
     assert lines == [
-        "The north side of this place has not been seen: (12,6), 12 steps from here, brings more of it into view.",
-        "The north side of this place has not been seen: (12,4), 2 steps from here, brings more of it into view.",
-        "A way out of here you have not used: the north edge at x=12..13, 4 steps from here to (12,0), then UP "
-        "crosses it.",
+        "The north side of this place has not been seen: (12,6), 12 steps from here (north of you), brings more "
+        "of it into view.",
+        "The north side of this place has not been seen: (12,4), 2 steps from here (north of you), brings more "
+        "of it into view.",
+        "A way out of here you have not used: the north edge at x=12..13, 4 steps from here to (12,0) (north of "
+        "you), then UP crosses it.",
     ]
     assert adapter.observe().location == "Pallet Town - Professor Oak's Lab"
 

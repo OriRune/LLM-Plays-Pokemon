@@ -1,0 +1,685 @@
+{
+ "source": "runs/20261130-070337_Qwen3.6-35B-A3B-Q4_K_M_open_run_full/trial_1/turns.jsonl",
+ "turns": [
+  {
+   "turn": 101,
+   "actions": [
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": null,
+   "feedback": "Pressed A: a message appeared. The text was advanced for you (2 boxes), and now the battle menu is open. Your Bulbasaur HP 4→19/22. Bag lost Potion x1."
+  },
+  {
+   "turn": 102,
+   "actions": [
+    {
+     "button": "LEFT",
+     "count": 1
+    },
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": null,
+   "feedback": "Pressed LEFT, A: cursor is now on FIGHT, then the move list opened, cursor on TACKLE."
+  },
+  {
+   "turn": 103,
+   "actions": [
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": null,
+   "feedback": "Pressed A: chose TACKLE and the turn played out. Your Bulbasaur HP 19→16/22, foe Pidgey HP 75%→50%."
+  },
+  {
+   "turn": 104,
+   "actions": [
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": null,
+   "feedback": "Pressed A: the move list opened, cursor on TACKLE."
+  },
+  {
+   "turn": 105,
+   "actions": [
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": null,
+   "feedback": "Pressed A: chose TACKLE and the turn played out. Your Bulbasaur HP 16→13/22, foe Pidgey HP 50%→25%."
+  },
+  {
+   "turn": 106,
+   "actions": [
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": null,
+   "feedback": "Pressed A: the move list opened, cursor on TACKLE."
+  },
+  {
+   "turn": 107,
+   "actions": [
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": null,
+   "feedback": "Pressed A: chose TACKLE and battle text appeared. The text was advanced for you (3 boxes); along the way the battle ended: you won, and you can move again. Foe Pidgey HP 25%→0% (fainted)."
+  },
+  {
+   "turn": 108,
+   "actions": [
+    {
+     "button": "DOWN",
+     "count": 5
+    }
+   ],
+   "skipped": false,
+   "target_text": "The north side of this place has not been seen: (12,25), 11 steps from here, brings more of it into view.",
+   "feedback": "Moved 1 of 5 steps down, then a battle started (wild Rattata Lv 3). The text was advanced for you (2 boxes), and now the battle menu is open."
+  },
+  {
+   "turn": 109,
+   "actions": [
+    {
+     "button": "A",
+     "count": 1
+    },
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": null,
+   "feedback": "Pressed A x2: the move list opened, cursor on TACKLE, then chose TACKLE and the turn played out. Foe Rattata HP 100%→73%."
+  },
+  {
+   "turn": 110,
+   "actions": [
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": null,
+   "feedback": "Pressed A: the move list opened, cursor on TACKLE."
+  },
+  {
+   "turn": 111,
+   "actions": [
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": null,
+   "feedback": "Pressed A: chose TACKLE and the turn played out. Your Bulbasaur HP 13→8/22, foe Rattata HP 73%→47%."
+  },
+  {
+   "turn": 112,
+   "actions": [
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": null,
+   "feedback": "Pressed A: the move list opened, cursor on TACKLE."
+  },
+  {
+   "turn": 113,
+   "actions": [
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": null,
+   "feedback": "Pressed A: chose TACKLE and the turn played out. Foe Rattata HP 47%→20%."
+  },
+  {
+   "turn": 114,
+   "actions": [
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": null,
+   "feedback": "Pressed A: the move list opened, cursor on TACKLE."
+  },
+  {
+   "turn": 115,
+   "actions": [
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": null,
+   "feedback": "Pressed A: chose TACKLE and battle text appeared. The text was advanced for you (7 boxes); along the way the battle ended: you won, and you can move again. Your Bulbasaur HP 8→10/24, foe Rattata HP 20%→0% (fainted). Bulbasaur grew to Lv 7."
+  },
+  {
+   "turn": 116,
+   "actions": [
+    {
+     "button": "UP",
+     "count": 5
+    }
+   ],
+   "skipped": false,
+   "target_text": "The north side of this place has not been seen: (12,25), 12 steps from here, brings more of it into view.",
+   "feedback": "Moved 5 steps up."
+  },
+  {
+   "turn": 117,
+   "actions": [
+    {
+     "button": "UP",
+     "count": 2
+    },
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": "The north side of this place has not been seen: (12,25), 7 steps from here, brings more of it into view.",
+   "feedback": "Moved 1 of 2 steps up, then blocked at (8,27), then nothing changed."
+  },
+  {
+   "turn": 118,
+   "actions": [
+    {
+     "button": "RIGHT",
+     "count": 3
+    }
+   ],
+   "skipped": false,
+   "target_text": "The north side of this place has not been seen: (12,25), 6 steps from here, brings more of it into view.",
+   "feedback": "Moved 3 steps right."
+  },
+  {
+   "turn": 119,
+   "actions": [
+    {
+     "button": "RIGHT",
+     "count": 6
+    }
+   ],
+   "skipped": false,
+   "target_text": "The north side of this place has not been seen: (12,25), 3 steps from here, brings more of it into view.",
+   "feedback": "Moved 6 steps right."
+  },
+  {
+   "turn": 120,
+   "actions": [
+    {
+     "button": "UP",
+     "count": 5
+    }
+   ],
+   "skipped": false,
+   "target_text": "The north side of this place has not been seen: (12,25), 7 steps from here, brings more of it into view.",
+   "feedback": "Moved 5 steps up."
+  },
+  {
+   "turn": 121,
+   "actions": [
+    {
+     "button": "UP",
+     "count": 5
+    }
+   ],
+   "skipped": false,
+   "target_text": "The north side of this place has not been seen: (12,25), 8 steps from here, brings more of it into view.",
+   "feedback": "Moved 1 of 5 steps up, then blocked at (17,21). You were not walked around it: the way around to (17,17) is 18 steps, too long for these presses (at most 14)."
+  },
+  {
+   "turn": 122,
+   "actions": [
+    {
+     "button": "LEFT",
+     "count": 5
+    }
+   ],
+   "skipped": false,
+   "target_text": "The north side of this place has not been seen: (10,19), 9 steps from here, brings more of it into view.",
+   "feedback": "Moved 5 steps left."
+  },
+  {
+   "turn": 123,
+   "actions": [
+    {
+     "button": "UP",
+     "count": 5
+    }
+   ],
+   "skipped": false,
+   "target_text": "The north side of this place has not been seen: (10,19), 4 steps from here, brings more of it into view.",
+   "feedback": "Turned up but could not move: blocked at (12,21). You were not walked around it: (12,16), where these presses would have ended, cannot be stood on."
+  },
+  {
+   "turn": 124,
+   "actions": [
+    {
+     "button": "DOWN",
+     "count": 5
+    },
+    {
+     "button": "LEFT",
+     "count": 5
+    }
+   ],
+   "skipped": false,
+   "target_text": "The north side of this place has not been seen: (10,19), 4 steps from here, brings more of it into view.",
+   "feedback": "Moved 5 steps down, then turned left but could not move: blocked at (12,26). You were not walked around it: (7,26), where these presses would have ended, cannot be stood on."
+  },
+  {
+   "turn": 125,
+   "actions": [
+    {
+     "walk_to": [
+      12,
+      20
+     ]
+    }
+   ],
+   "skipped": false,
+   "target_text": "The north side of this place has not been seen: (10,19), 9 steps from here, brings more of it into view.",
+   "feedback": "Walked 5 steps to (12,21), next to (12,20), facing up."
+  },
+  {
+   "turn": 126,
+   "actions": [
+    {
+     "button": "DOWN",
+     "count": 5
+    }
+   ],
+   "skipped": false,
+   "target_text": "The north side of this place has not been seen: (10,19), 4 steps from here, brings more of it into view.",
+   "feedback": "Moved 5 steps down."
+  },
+  {
+   "turn": 127,
+   "actions": [
+    {
+     "walk_to": [
+      6,
+      27
+     ]
+    },
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": "The north side of this place has not been seen: (10,19), 9 steps from here, brings more of it into view.",
+   "feedback": "Walked 1 of 6 steps toward (6,27), then a battle started (wild Rattata Lv 2). The text was advanced for you (2 boxes), and now the battle menu is open."
+  },
+  {
+   "turn": 128,
+   "actions": [
+    {
+     "button": "A",
+     "count": 1
+    },
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": null,
+   "feedback": "Pressed A x2: the move list opened, cursor on TACKLE, then chose TACKLE and the turn played out. Foe Rattata HP 100%→54%."
+  },
+  {
+   "turn": 129,
+   "actions": [
+    {
+     "button": "A",
+     "count": 1
+    },
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": null,
+   "feedback": "Pressed A x2: the move list opened, cursor on TACKLE, then chose TACKLE and the turn played out. Your Bulbasaur HP 10→7/24, foe Rattata HP 54%→8%."
+  },
+  {
+   "turn": 130,
+   "actions": [
+    {
+     "button": "A",
+     "count": 1
+    },
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": null,
+   "feedback": "Pressed A x2: the move list opened, cursor on TACKLE, then chose TACKLE and battle text appeared. The text was advanced for you (3 boxes); along the way the battle ended: you won, and you can move again. Foe Rattata HP 8%→0% (fainted)."
+  },
+  {
+   "turn": 131,
+   "actions": [
+    {
+     "button": "UP",
+     "count": 5
+    }
+   ],
+   "skipped": false,
+   "target_text": "The north side of this place has not been seen: (10,19), 10 steps from here, brings more of it into view.",
+   "feedback": "Moved 5 steps up."
+  },
+  {
+   "turn": 132,
+   "actions": [
+    {
+     "button": "UP",
+     "count": 2
+    },
+    {
+     "button": "LEFT",
+     "count": 5
+    }
+   ],
+   "skipped": false,
+   "target_text": "The north side of this place has not been seen: (10,19), 5 steps from here, brings more of it into view.",
+   "feedback": "Moved 1 of 2 steps up, then blocked at (12,21). You were not walked around it: (7,20), where these presses would have ended, cannot be stood on."
+  },
+  {
+   "turn": 133,
+   "actions": [
+    {
+     "button": "RIGHT",
+     "count": 5
+    }
+   ],
+   "skipped": false,
+   "target_text": "The north side of this place has not been seen: (10,19), 4 steps from here, brings more of it into view.",
+   "feedback": "Moved 5 steps right."
+  },
+  {
+   "turn": 134,
+   "actions": [
+    {
+     "walk_to": [
+      19,
+      16
+     ]
+    },
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": "The north side of this place has not been seen: (10,19), 9 steps from here, brings more of it into view.",
+   "feedback": "Walked 21 steps to (19,16), then nothing changed."
+  },
+  {
+   "turn": 135,
+   "actions": [
+    {
+     "walk_to": [
+      18,
+      16
+     ]
+    },
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": "The north side of this place has not been seen: (19,12), 4 steps from here, brings more of it into view.",
+   "feedback": "You are at (19,16), next to (18,16), facing left, then a dialog opened. The text was advanced for you (3 boxes), and you can move again."
+  },
+  {
+   "turn": 136,
+   "actions": [
+    {
+     "button": "DOWN",
+     "count": 5
+    }
+   ],
+   "skipped": false,
+   "target_text": "The north side of this place has not been seen: (19,12), 4 steps from here, brings more of it into view.",
+   "feedback": "Moved 1 of 5 steps down, then a battle started (wild Rattata Lv 3). The text was advanced for you (2 boxes), and now the battle menu is open."
+  },
+  {
+   "turn": 137,
+   "actions": [
+    {
+     "button": "A",
+     "count": 1
+    },
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": null,
+   "feedback": "Pressed A x2: the move list opened, cursor on TACKLE, then chose TACKLE and the turn played out. Foe Rattata HP 100%→67%."
+  },
+  {
+   "turn": 138,
+   "actions": [
+    {
+     "button": "A",
+     "count": 1
+    },
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": null,
+   "feedback": "Pressed A x2: the move list opened, cursor on TACKLE, then chose TACKLE and the turn played out. Foe Rattata HP 67%→33%."
+  },
+  {
+   "turn": 139,
+   "actions": [
+    {
+     "button": "A",
+     "count": 1
+    },
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": null,
+   "feedback": "Pressed A x2: the move list opened, cursor on TACKLE, then chose TACKLE and battle text appeared. The text was advanced for you (3 boxes); along the way the battle ended: you won, and you can move again. Foe Rattata HP 33%→0% (fainted)."
+  },
+  {
+   "turn": 140,
+   "actions": [
+    {
+     "button": "DOWN",
+     "count": 5
+    }
+   ],
+   "skipped": false,
+   "target_text": "The north side of this place has not been seen: (19,12), 5 steps from here, brings more of it into view.",
+   "feedback": "Moved 5 steps down (jumped down a ledge)."
+  },
+  {
+   "turn": 141,
+   "actions": [
+    {
+     "button": "DOWN",
+     "count": 5
+    }
+   ],
+   "skipped": false,
+   "target_text": "The north side of this place has not been seen: (19,12), 29 steps from here, brings more of it into view.",
+   "feedback": "Moved 5 steps down (jumped down a ledge)."
+  },
+  {
+   "turn": 142,
+   "actions": [
+    {
+     "button": "DOWN",
+     "count": 5
+    }
+   ],
+   "skipped": false,
+   "target_text": "The west side of this place has not been seen: (7,21), 20 steps from here, brings more of it into view.",
+   "feedback": "Moved 5 steps down (jumped down a ledge)."
+  },
+  {
+   "turn": 143,
+   "actions": [
+    {
+     "button": "LEFT",
+     "count": 10
+    }
+   ],
+   "skipped": false,
+   "target_text": "The west side of this place has not been seen: (7,21), 34 steps from here, brings more of it into view.",
+   "feedback": "Moved 10 steps left."
+  },
+  {
+   "turn": 144,
+   "actions": [
+    {
+     "button": "UP",
+     "count": 4
+    },
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": "The west side of this place has not been seen: (7,21), 24 steps from here, brings more of it into view.",
+   "feedback": "Moved 3 of 4 steps up, then read the sign at (9,31) by walking into it. The text was advanced for you (1 box), and you can move again."
+  },
+  {
+   "turn": 145,
+   "actions": [
+    {
+     "button": "DOWN",
+     "count": 5
+    }
+   ],
+   "skipped": false,
+   "target_text": "The west side of this place has not been seen: (7,21), 21 steps from here, brings more of it into view.",
+   "feedback": "Moved 3 of 5 steps down, then blocked at (9,35). You were not walked around it: no way to (9,37), where these presses would have ended, was found from here."
+  },
+  {
+   "turn": 146,
+   "actions": [
+    {
+     "button": "RIGHT",
+     "count": 5
+    }
+   ],
+   "skipped": false,
+   "target_text": "The west side of this place has not been seen: (7,21), 24 steps from here, brings more of it into view.",
+   "feedback": "Moved 3 of 5 steps right, then a battle started (wild Rattata Lv 2). The text was advanced for you (2 boxes), and now the battle menu is open."
+  },
+  {
+   "turn": 147,
+   "actions": [
+    {
+     "button": "A",
+     "count": 1
+    },
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": null,
+   "feedback": "Pressed A x2: the move list opened, cursor on TACKLE, then chose TACKLE and the turn played out. Your Bulbasaur HP 7→4/24, foe Rattata HP 100%→54%."
+  },
+  {
+   "turn": 148,
+   "actions": [
+    {
+     "button": "A",
+     "count": 1
+    },
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": null,
+   "feedback": "Pressed A x2: the move list opened, cursor on TACKLE, then chose TACKLE and the turn played out. Your Bulbasaur HP 4→1/24, foe Rattata HP 54%→15%."
+  },
+  {
+   "turn": 149,
+   "actions": [
+    {
+     "button": "A",
+     "count": 1
+    },
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": null,
+   "feedback": "Pressed A x2: the move list opened, cursor on TACKLE, then chose TACKLE and battle text appeared. The text was advanced for you (3 boxes); along the way the battle ended: you won, and you can move again. Foe Rattata HP 15%→0% (fainted)."
+  },
+  {
+   "turn": 150,
+   "actions": [
+    {
+     "button": "DOWN",
+     "count": 5
+    }
+   ],
+   "skipped": false,
+   "target_text": "The west side of this place has not been seen: (7,21), 27 steps from here, brings more of it into view.",
+   "feedback": "Moved 5 steps down, crossing into Pallet Town."
+  }
+ ]
+}

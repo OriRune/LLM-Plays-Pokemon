@@ -40,3 +40,19 @@ at (16,16) on turns 168 to 179.
   town's north side held at (11,4), the lab sign at (16,16) read 3 times.
 
 Used by `tests/test_target_keep.py`.
+
+## WP7.23
+
+Copied unchanged from the checkpoints of the Qwen 3.6 35B-A3B run of Nov 30, 2026, 07:03
+(`runs/20261130-070337_Qwen3.6-35B-A3B-Q4_K_M_open_run_full/trial_1/checkpoints/`), whose target line
+named the north of Route 1 from (12,25) on turns 72 to 121 (on the last with the player north of it)
+and the west side after the model jumped the ledges south (turns 142 to 150).
+
+- `qwen36_turn50.state` and `.adapter.json`: `turn_000050.state`, Pallet Town at (3,7) before the
+  north edge was crossed, with the starter.
+- `qwen36_turn100.state` and `.adapter.json`: `turn_000100.state`, Route 1 at (8,32), in a wild battle
+  with the Pokémon list open (the run's turns 101 to 107 win it).
+- `qwen36_turns_101_150.json`: the run's logged actions, feedback and target line of turns 101 to 150
+  (from `trial_1/turns.jsonl`), replayed by the test.
+
+Used by `tests/test_target_side.py`.

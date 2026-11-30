@@ -234,13 +234,14 @@ def test_nothing_left_here_prefers_a_place_with_a_way_out_not_used():
     cave.exits = {(0, 5): Exit("edge", "left", came_from="Town", came_key="3.0"), (5, 0): Exit("edge", "up")}
     t = _target(ex, "4.1", ROOM, (1, 1))
     assert t.text == ("Nothing left here. In Cave (2 exits away, first through the exit mat at (2,3), 3 steps "
-                      "from here, then press DOWN): the north edge at x=5 has not been used.")
+                      "from here (south of you), then press DOWN): the north edge at x=5 has not been used.")
     cave.exits[(5, 0)].used = True                                  # used: the town's north side is next
     del ex.held["4.1"]
     assert _target(ex, "4.1", ROOM, (1, 1)).text.startswith("Nothing left here. In Town (through the exit mat")
     cave.exits[(9, 5)] = Exit("edge", "right")                       # a new way out seen there beats the held side
     assert _target(ex, "4.1", ROOM, (1, 1)).text.endswith("In Cave (2 exits away, first through the exit mat at "
-                                                          "(2,3), 3 steps from here, then press DOWN): the east edge "
+                                                          "(2,3), 3 steps from here (south of you), then press DOWN): "
+                                                          "the east edge "
                                                           "at y=5 has not been used.")
 
 
