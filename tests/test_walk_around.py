@@ -169,7 +169,8 @@ def test_words_for_a_refused_way_around():
     assert says("no_way") == \
         "You were not walked around it: no way to (21,39), where these presses would have ended, was found from here."
     assert says("cap", way=16, cap=12) == ("You were not walked around it: the way around to (21,39) is 16 steps, too "
-                                           "long for these presses (at most 12).")
+                                           "long for these presses (at most 12); "
+                                           '{"walk_to": [21, 39]} walks it.')
     for quiet in ("last_press", "not_free", "other_map", "already_there", None):
         assert says(quiet) is None
 
@@ -272,7 +273,7 @@ def test_rom_the_cap_holds(adapter, tmp_path):
     off, off_at, on, on_at = both(adapter, [Press(Button.DOWN, 4)])        # 16 steps round; a 4-press run may take 12
     assert off.feedback == "Turned down but could not move: blocked at (28,15)."
     assert refused(off, on, "You were not walked around it: the way around to (28,19) is 16 steps, too long for "
-                            "these presses (at most 12).")
+                            'these presses (at most 12); {"walk_to": [28, 19]} walks it.')
     assert off_at == on_at == ((28, 15), "overworld")
     (d,) = on.details["detours"]
     assert (d["refusal"], d["way"], d["cap"]) == ("cap", 16, 12) and "detours" not in off.details

@@ -337,7 +337,9 @@ one." / "...: these presses would have ended past the edge of this place, and a 
 it." / "...: no way to (x,y), where these presses would have ended, was found from here." / "...: the
 only way to (10,9), where these presses would have ended, jumps a ledge these presses would not have
 jumped." / "...: the
-way around to (28,19) is 16 steps, too long for these presses (at most 12)." Never for
+way around to (28,19) is 16 steps, too long for these presses (at most 12); {"walk_to": [28, 19]}
+walks it." (the walk_to part since WP7.23: a way exists, and walk_to is in the reply format whenever
+``walk_around`` is on). Never for
 ``last_press`` (pressing into something on purpose). Otherwise the way is walked by ``_walk`` under every stop event;
 ``executed`` gets ``WalkTo(end)`` after the blocked press (the harness walked it; the model asked
 for presses), and when it arrives the rest of the model's actions run as if the run had completed.
@@ -2744,7 +2746,11 @@ def _refusal_sentence(d: "DetourRun") -> str | None:
             return head + (f"the only way to {t}, where these presses would have ended, jumps a ledge these presses "
                            f"would not have jumped.")
         return head + f"no way to {t}, where these presses would have ended, was found from here."
-    return head + f"the way around to {t} is {d.way} steps, too long for these presses (at most {d.cap})."
+    # A way was found, only too long to walk for these presses: walk_to (the pathfinder, which
+    # walk_around needs) goes there when sent (WP7.23; in the Qwen 3.6 run of Nov 30, 2026 the model
+    # pressed into the same fence for 8 more turns after this sentence before it sent one).
+    return head + (f"the way around to {t} is {d.way} steps, too long for these presses (at most {d.cap}); "
+                   f'{{"walk_to": [{d.target[0]}, {d.target[1]}]}} walks it.')
 
 
 def _over_stop_sentences(walks: list[WalkRun]) -> list[str]:

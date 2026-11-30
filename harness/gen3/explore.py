@@ -178,8 +178,9 @@ recent stop:
 
 1. A way out not used: an exit group of the current place seen and neither used, arrived through nor
    tried, map edges before doors, stairs and mats, nearest by walk, in the words of the exit list
-   ("A way out of here you have not used: the north edge at x=12..13, 4 steps from here to (12,0),
-   then UP crosses it."). ``Target.tile`` is the tile it is used from, ``Target.press`` the press.
+   ("A way out of here you have not used: the north edge at x=12..13, 4 steps from here to (12,0)
+   (north of you), then UP crosses it."). ``Target.tile`` is the tile it is used from, ``Target.press``
+   the press. (Every line says which way its tile lies, "(north-east of you)", since WP7.23.)
 2. A side not seen: the ground of the map not seen (the map's size is the layout's) beyond the seen
    tiles of its row or column, each tile given to the nearest side, plus the tiles one step past the
    map's edge (``MapMemory.rim``) not yet on screen beside an edge tile the planner reaches (an exit
@@ -187,7 +188,7 @@ recent stop:
    first (ranked otherwise since WP7.18, below); of the seen tiles ``TARGET_MIN_STEPS`` or more away whose screen (15 x 11, as ``tilemap``
    reads) would show at least ``MIN_GAIN`` of it (a rim tile counts ``MIN_GAIN``), those showing at
    least half as much as the best, the nearest ("The north side of this place has not been seen:
-   (10,4), 8 steps from here, brings more of it into view.").
+   (10,4), 8 steps from here (north of you), brings more of it into view.").
 3. Ground seen and never walked: tiles further than ``WALKED_NEAR`` (2) from every tile stood on (the
    old 5 x 5 block, centred on the player's tiles instead of aligned to multiples of 5), in patches of
    ``MIN_PATCH`` (12) or more side by side; in the nearest patch, the nearest tile that covers at least
@@ -197,7 +198,8 @@ recent stop:
 4. Elsewhere: the nearest other place (by exits over the ways used) that still has one of 1 to 3 among
    the tiles the planner once reached there (``MapMemory.reach``), named by the exit of the current
    place to go through, with its tile, steps and press ("Nothing left here. In Pallet Town (through
-   the exit mat at (6,12), 3 steps from here, then press DOWN): the north side has not been seen.").
+   the exit mat at (6,12), 3 steps from here (south of you), then press DOWN): the north side has not
+   been seen.").
 
 A target given is kept (``Explorer.held``, per map, saved under ``exploration["targets"]``) with its
 walk counted again each time, until the player stands on it or beside it (a side or ground), what it
@@ -297,6 +299,26 @@ was given until turn 181. A model that ignores a target does not make it a worse
   2-step sides indoors). Since such a tile can be beside the player, a side target is reached only
   when the player stands on it or its screen has nothing of the side left to show (not merely
   beside it).
+
+A side target that follows the player (WP7.23). Met in the Qwen 3.6 35B-A3B run of Nov 30, 2026, 07:03:
+on Route 1 "The north side of this place has not been seen: (12,25)" was given on turns 72 to 121, on
+the last with the player at (17,22), north of it. What (12,25) still showed was 9 tiles of trees to
+the west (given to the north side because their columns were seen only further down); the rows to the
+north were on no screen it named, and only a tile stood on ended a side (WP7.22). On turns 140 to 142
+the model jumped the ledges south, the walk to the north grew on 3 acts (5, 29, 34 steps), it ended as
+walked away from and was set aside for ``DONE_ACTS``, and the west side (trees, nothing past the map's
+edge) was named until the player left. Now:
+
+- A side target whose tile the player has gone past toward its side (north of it for the north side,
+  and so on) ends without being set aside (``passed``) when that side picked from where the player is
+  now names another tile; the next one is picked from here as usual (``_Finder.passed``). Picked again
+  from (17,22): (10,20), the gap in the ledge row the way north goes through.
+- A side walked away from (``away``) is set aside only when a way out, or another side that ranks as
+  well on the first two keys of ``_sides_by_size`` (edge not crossed, tiles past an edge not seen), is
+  left (``_Finder.as_good_side``); otherwise it is picked again from where the player is. Replayed from
+  turn 142, the north is named on every turn below the ledges (logged: the west).
+- The side, way-out and "Nothing left here" lines say which way their tile lies, as the ground line did
+  ("(north-west of you)", ``_of_you``).
 
 A goal's place (WP7.13). ``place_of`` says which place a text such as a goal points at: the places
 where a coordinate in it ("(5,14)" or "5,14") is the tile of a door, stairs, exit mat, sign, person or
@@ -1864,6 +1886,9 @@ class Explorer:
                 self.targets_done.append(done)
                 if why == "timeout" and not _Finder(self, m, x, y, ways).as_good(held.cls, left):
                     self.targets_done.remove(done)   # nothing as good is left: given again from now (WP7.22)
+                elif why == "away" and held.cls == 2 and not _Finder(self, m, x, y, ways).as_good_side(
+                        held.ident, _side_standing(f.sides(), m, held.ident)):
+                    self.targets_done.remove(done)   # the side that leads on stays: picked again from here (WP7.23)
             f = _Finder(self, m, x, y, ways)
         for c in (1, 2, 3, 4):
             p = f.best(c)
@@ -2065,11 +2090,12 @@ class Explorer:
 class Target:
     """The exploration target (``Explorer.target``)."""
     text: str
-    """The line, one of (WP7.17): ``A way out of here you have not used: the north edge at x=12..13,
-    4 steps from here to (12,0), then UP crosses it.``; ``The north side of this place has not been
-    seen: (10,4), 8 steps from here, brings more of it into view.``; ``Ground you have not walked:
-    (10,10), 6 steps from here (east of you).``; ``Nothing left here. In Pallet Town (through the exit
-    mat at (6,12), 3 steps from here, then press DOWN): the north side has not been seen.``"""
+    """The line, one of (WP7.17; directions on all since WP7.23): ``A way out of here you have not
+    used: the north edge at x=12..13, 4 steps from here to (12,0) (north of you), then UP crosses
+    it.``; ``The north side of this place has not been seen: (10,4), 8 steps from here (north of you),
+    brings more of it into view.``; ``Ground you have not walked: (10,10), 6 steps from here (east of
+    you).``; ``Nothing left here. In Pallet Town (through the exit mat at (6,12), 3 steps from here
+    (south of you), then press DOWN): the north side has not been seen.``"""
     key: str
     """The map (``G.N``) the tile is on: always the current one since WP7.17."""
     tile: tuple[int, int]
@@ -2238,6 +2264,12 @@ def _front(m: MapMemory, side: str) -> int:
     return max(x for x, _ in tiles)
 
 
+def _past(at: tuple[int, int], tile: tuple[int, int], side: str) -> bool:
+    """The player at ``at`` is further toward ``side`` than ``tile`` (WP7.23)."""
+    return {"up": at[1] < tile[1], "down": at[1] > tile[1],
+            "left": at[0] < tile[0], "right": at[0] > tile[0]}[side]
+
+
 def _cheb(a: tuple[int, int], b: tuple[int, int]) -> int:
     return max(abs(a[0] - b[0]), abs(a[1] - b[1]))
 
@@ -2394,11 +2426,16 @@ def _sides_by_size(sides: dict[str, set], m: MapMemory) -> list[str]:
     makes a screen that shows one worth a walk; north, south, west, east on a tie). By size alone, a
     walker two thirds up Route 1 was sent to its west side, 124 tiles of trees no walk reaches, before
     the 51 of the north with the way on."""
-    crossed = {e.direction for e in m.exits.values() if e.kind == K_EDGE and (e.used or e.came_from)}
-
     def rank(s: str):
-        return s in crossed, all(m.inside(*t) for t in sides[s]), -len(sides[s]), SIDES.index(s)
+        return _side_standing(sides, m, s) + (-len(sides[s]), SIDES.index(s))
     return sorted((s for s in SIDES if sides[s]), key=rank)
+
+
+def _side_standing(sides: dict[str, set], m: MapMemory, s: str) -> tuple[bool, bool]:
+    """The first two keys of ``_sides_by_size`` for side ``s``: (its edge was crossed, it has no tile
+    past an edge not seen yet); smaller is better."""
+    crossed = any(e.kind == K_EDGE and (e.used or e.came_from) and e.direction == s for e in m.exits.values())
+    return crossed, all(m.inside(*t) for t in sides[s])
 
 
 class _StopWays:
@@ -2565,6 +2602,15 @@ class _Finder:
             return True
         return cls == 4 and self.elsewhere(max_kind=left or 3) is not None
 
+    def as_good_side(self, side: str, standing: tuple[bool, bool]) -> bool:
+        """A way out, or another side whose standing (``_side_standing``) is ``standing`` (that of
+        ``side`` when it was given) or better, can be given (WP7.23: what lets a side walked away
+        from be set aside; ``targets_done`` already holds it)."""
+        if self.exit() is not None:
+            return True
+        p = self.side()
+        return p is not None and p.ident != side and _side_standing(self.sides(), self.m, p.ident) <= standing
+
     def left_kind(self, key: str) -> int | None:
         """The kind of what place ``key`` has left for a class-4 target (``_left_in``), or None."""
         from harness.gen3.places import PlaceGuide       # places.py imports this module
@@ -2596,19 +2642,20 @@ class _Finder:
         *_, g, way = min(found, key=lambda f: f[:4])
         label = g.label()
         text = (f"A way out of here you have not used: the {label}{'; ' if ', press' in label else ', '}"
-                f"{_exit_mark(g, way)}.")
+                f"{_exit_mark(g, way, self.at)}.")
         press = g.direction if g.kind == K_EDGE else way.press
         return _Pick(1, g.tiles[0], way.stand, _walked(way), text, press)
 
     # --- class 2: a side not seen ----------------------------------------------------------
 
-    def side(self, only: tuple[str, tuple[int, int]] | None = None) -> _Pick | None:
+    def side(self, only: tuple[str, tuple[int, int]] | None = None, of: str | None = None) -> _Pick | None:
         """The first side (``_sides_by_size``) with ground not seen that some tile brings ``MIN_GAIN``
         tiles of on screen; of the tiles that bring at least half as many as the best one, the nearest
         by walk, then the one that brings the most. A tile is ``TARGET_MIN_STEPS`` or more away, or
         nearer (1 step or more) when its screen shows tiles past the map's edge not seen yet, where a
         way on can be (WP7.22); a side with only tiles 2 steps away is still named with one of them
-        (WP7.18). ``only``: (side, tile), that tile while it shows any."""
+        (WP7.18). ``only``: (side, tile), that tile while it shows any. ``of``: that side only, picked
+        from where the player is now (WP7.23: a side target the player has gone past)."""
         if only is not None:
             side, t = only
             steps = self.walk(t)
@@ -2616,7 +2663,7 @@ class _Finder:
                 return None
             return self._side_pick(side, t, steps)
         for side in _sides_by_size(self.sides(), self.m):
-            if self.done(self.m.key, 2, side):
+            if (of is not None and side != of) or self.done(self.m.key, 2, side):
                 continue
             win = self.window(side)
             past = [t for t in self.sides()[side] if not self.m.inside(*t)]
@@ -2643,7 +2690,7 @@ class _Finder:
 
     def _side_pick(self, side: str, t: tuple[int, int], steps: int) -> _Pick:
         text = (f"The {SIDE_WORDS[side]} side of this place has not been seen: ({t[0]},{t[1]}), "
-                f"{_steps_words(steps)} from here, brings more of it into view.")
+                f"{_steps_words(steps)} from here{_of_you(self.at, t)}, brings more of it into view.")
         return _Pick(2, side, t, steps, text, front=_front(self.m, side))
 
     # --- class 3: ground seen and not walked ---------------------------------------------------
@@ -2678,8 +2725,7 @@ class _Finder:
         return self._ground_pick((tx, ty), steps)
 
     def _ground_pick(self, t: tuple[int, int], steps: int) -> _Pick:
-        where = _bearing(t[0] - self.at[0], t[1] - self.at[1])
-        text = f"Ground you have not walked: ({t[0]},{t[1]}), {_steps_words(steps)} from here ({where} of you)."
+        text = f"Ground you have not walked: ({t[0]},{t[1]}), {_steps_words(steps)} from here{_of_you(self.at, t)}."
         return _Pick(3, t, t, steps, text)
 
     # --- class 4: elsewhere ----------------------------------------------------------------
@@ -2736,6 +2782,7 @@ class _Finder:
             walk = f"{_steps_words(walked)} from here"
             if way.stand not in link.tiles or len(link.tiles) > 1:
                 walk += f" to ({way.stand[0]},{way.stand[1]})"
+            walk += _of_you(self.at, way.stand)
         through = f"through {words}, {walk}, {_use_words(link.kind, press)}"
         if n > 1:
             through = f"{n} exits away, first {through}"
@@ -2787,8 +2834,11 @@ class _Finder:
         """The target given before, with its walk as it is now, or None and why it ended:
         ``timeout`` (given in ``TARGET_ACTS`` acts), ``reached`` (the player stands on it or beside it,
         or what it named is no longer there to see, walk or use), ``away`` (a side or ground walked
-        away from: ``_Held.away``), ``stopped`` (only a recent stop closes the walk) or
-        ``unreachable``."""
+        away from: ``_Held.away``), ``stopped`` (only a recent stop closes the walk),
+        ``unreachable`` or ``passed`` (a side whose tile the player has gone past toward the side, and
+        that side picked from here is another tile: WP7.23)."""
+        if self.passed(held):
+            return None, "passed"
         if held.shown >= TARGET_ACTS and held.last != self.ex.acts:
             return None, "timeout"
         p, why = self._again(held)
@@ -2802,6 +2852,19 @@ class _Finder:
         if p is not None and held.cls in (2, 3) and held.away(self.ex.acts, p.steps):
             return None, "away"
         return p, why
+
+    def passed(self, held: _Held) -> bool:
+        """A side target whose tile the player has gone past toward that side (north of it for the
+        north side, and so on), where that side picked from here (``side(of=...)``) is another tile
+        (WP7.23). In the Qwen 3.6 run of Nov 30, 2026 the north of Route 1 was named from (12,25) for
+        50 turns, also with the player at (17,22): what (12,25) still showed was 9 tiles of trees to
+        the west, and the rows to the north were in no screen it named."""
+        if held.cls != 2 or self.at == held.tile or not _past(self.at, held.tile, held.ident):
+            return False
+        if not self.window(held.ident).count(*held.tile):
+            return False                  # nothing of it left there: ended as reached
+        again = self.side(of=held.ident)
+        return again is not None and again.tile != held.tile
 
     def _again(self, held: _Held) -> tuple[_Pick | None, str]:
         """``keep`` without the count of acts: the target as it is now, or None and why."""
@@ -2888,6 +2951,12 @@ def _bearing(dx: int, dy: int) -> str:
     elif abs(dx) >= 2 * abs(dy):
         ns = ""
     return "-".join(p for p in (ns, ew) if p) or "at"
+
+
+def _of_you(at: tuple[int, int], t: tuple[int, int]) -> str:
+    """`` (north-east of you)`` for tile ``t`` seen from ``at``, as the target lines say it (WP7.17,
+    WP7.23); empty for the tile the player stands on."""
+    return "" if t == at else f" ({_bearing(t[0] - at[0], t[1] - at[1])} of you)"
 
 
 class WayReader:
@@ -3241,16 +3310,17 @@ def _steps_words(n: int) -> str:
 _USE_WORDS = {K_DOOR: "walk {} into it", K_ENTRANCE: "step {} onto it", K_EDGE: "{} crosses it"}
 
 
-def _exit_mark(g: _Group, way: Way | None) -> str:
+def _exit_mark(g: _Group, way: Way | None, at: tuple[int, int] | None = None) -> str:
     """The mark of one exit of the current map (WP7.11: every exit, whatever its length): how far
     the tile it is used from is, and for an exit not used yet, the press that uses it. "no way found
     from here" when there is none. A mat or side stairs is used by standing on it (its line says the
-    press); an edge by standing on its nearest reachable tile and pressing on."""
+    press); an edge by standing on its nearest reachable tile and pressing on. ``at``: the player's
+    tile, to say which way that tile lies (the target line, WP7.23)."""
     if way is None:
         return "no way found from here"
     n, (x, y) = _walked(way), way.stand
     if n:
-        text = f"{_steps_words(n)} from here to ({x},{y})"
+        text = f"{_steps_words(n)} from here to ({x},{y}){_of_you(at, (x, y)) if at is not None else ''}"
     else:
         text = "you stand on it" if g.kind in (K_MAT, K_STAIRS) else f"you stand at ({x},{y})"
     if g.untried and g.kind in _USE_WORDS:

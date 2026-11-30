@@ -82,14 +82,14 @@ def test_a_way_out_map_edges_before_doors_in_the_words_of_the_exit_list():
     m.exits = {(3, 1): Exit("door"), (10, 0): Exit("edge", "up"), (11, 0): Exit("edge", "up")}
     t = _target(ex, "1.1", TOWN, (1, 2))
     assert t.text == ("A way out of here you have not used: the north edge at x=10..11, 11 steps from here "
-                      "to (10,0), then UP crosses it.")
+                      "to (10,0) (east of you), then UP crosses it.")
     assert (t.kind, t.tile, t.steps, t.press, t.key) == ("exit", (10, 0), 11, "up", "1.1")
     assert "- north edge at x=10..11: not used yet; 11 steps from here to (10,0), then UP crosses it" in \
         ex.text("1.1", 1, 2, Distances(TOWN, (1, 2), 3))          # the explored text says the same
     m.exits[(10, 0)].used = m.exits[(11, 0)].used = True           # gone through: the door is next
     t = _target(ex, "1.1", TOWN, (1, 2))
-    assert t.text == ("A way out of here you have not used: the door (3,1), 2 steps from here to (3,2), "
-                      "then walk UP into it.")
+    assert t.text == ("A way out of here you have not used: the door (3,1), 2 steps from here to (3,2) "
+                      "(east of you), then walk UP into it.")
     assert (t.tile, t.press) == ((3, 2), "up")
     m.exits[(3, 1)].tried = True                                   # tried and did not open
     assert _target(ex, "1.1", TOWN, (1, 2)).kind == "ground"      # the ground east is next
@@ -125,8 +125,8 @@ def test_sides_not_seen_and_the_tiles_past_an_edge():
 def test_a_side_not_seen_is_named_from_a_tile_that_brings_it_into_view_and_kept():
     ex, m = _field()
     t = _target(ex, "2.2", FIELD, (15, 15))
-    assert t.text == ("The north side of this place has not been seen: (15,10), 5 steps from here, "
-                      "brings more of it into view.")
+    assert t.text == ("The north side of this place has not been seen: (15,10), 5 steps from here "
+                      "(north of you), brings more of it into view.")
     assert (t.kind, t.tile, t.press) == ("side", (15, 10), None)
     ex.acts += 1
     t = _target(ex, "2.2", FIELD, (17, 14))                  # elsewhere now: the same tile, a new walk
@@ -185,8 +185,8 @@ def test_why_5_3_stayed_the_old_target_on_the_real_memory():
     assert (5, 3) in _near_walked(m)
     ways = _Reach(m.reach, (16, 14))
     t = ex.target("3.0", 16, 14, ways)
-    assert t.text == ("The north side of this place has not been seen: (20,5), 13 steps from here, "
-                      "brings more of it into view.")
+    assert t.text == ("The north side of this place has not been seen: (20,5), 13 steps from here "
+                      "(north of you), brings more of it into view.")
     # Pallet Town's north edge (12..13, 0) was never on screen with the tile past it.
     assert (12, -1) not in m.rim and (0, -1) in m.rim and not any(e.kind == "edge" for e in m.exits.values())
 
@@ -224,7 +224,8 @@ def test_no_target_whose_shortest_walk_crosses_a_recent_stop_and_a_better_class_
     m = _place(ex, "1.1", "Room", LOOP)
     m.exits = {(10, 0): Exit("edge", "up")}
     assert _target(ex, "1.1", LOOP, (1, 1)).text == ("A way out of here you have not used: the north edge at "
-                                                      "x=10, 10 steps from here to (10,0), then UP crosses it.")
+                                                      "x=10, 10 steps from here to (10,0) (east of you), "
+                                                      "then UP crosses it.")
     del ex.held["1.1"]
     ex.acts, m.stops = 10, {(3, 1): 9}                         # a step onto (3,1) started a message
     t = _target(ex, "1.1", LOOP, (1, 1))
@@ -252,8 +253,8 @@ def test_nothing_left_here_names_the_exit_toward_the_place_with_something_left()
     town.stood = {(x, y) for x in range(20) for y in range(5, 15)}
     town.rim = {(x, 15) for x in range(20)} | {(x, y) for x in (-1, 20) for y in range(15)}
     t = _target(ex, "4.1", ROOM, (1, 1))
-    assert t.text == ("Nothing left here. In Town (through the exit mat at (2,3), 3 steps from here, then press "
-                      "DOWN): the north side has not been seen.")
+    assert t.text == ("Nothing left here. In Town (through the exit mat at (2,3), 3 steps from here (south of you), "
+                      "then press DOWN): the north side has not been seen.")
     assert (t.kind, t.tile, t.steps, t.press, t.key) == ("elsewhere", (2, 3), 3, "down", "4.1")
     town.seen = town.seen | {(x, y) for x in range(20) for y in range(5)}
     assert _target(ex, "4.1", ROOM, (1, 1)) is None            # seen now: nothing left anywhere
@@ -307,11 +308,13 @@ def test_rom_a_walker_on_the_target_meets_oak_at_the_north_edge(bridge):
     a.resume(FIX / "pallet_turn150.state")
     lines = _walk(a, 10, lambda o, r: any("OAK:" in s for s in r.seen_text))
     assert lines == [
-        "The north side of this place has not been seen: (20,5), 13 steps from here, brings more of it into view.",
+        "The north side of this place has not been seen: (20,5), 13 steps from here (north of you), brings more "
+        "of it into view.",
         # (19,4), 2 steps, shows the tiles past the north edge: no longer passed over for 3 steps (WP7.22)
-        "The north side of this place has not been seen: (19,4), 2 steps from here, brings more of it into view.",
-        "A way out of here you have not used: the north edge at x=12..13, 10 steps from here to (13,0), then UP "
-        "crosses it.",
+        "The north side of this place has not been seen: (19,4), 2 steps from here (north-west of you), brings more "
+        "of it into view.",
+        "A way out of here you have not used: the north edge at x=12..13, 10 steps from here to (13,0) (north-west "
+        "of you), then UP crosses it.",
     ]
     assert a.observe().location == "Pallet Town - Professor Oak's Lab"
 
@@ -324,8 +327,8 @@ def test_rom_after_the_starter_the_walker_leaves_the_lab_for_route_1(bridge):
     bridge.load_state(STATES / "s4_lab_after_rival.state")         # the game after the rival battle
     a.explorer.forget_position()
     lines = _walk(a, 10, lambda o, r: o.location == "Route 1")
-    assert lines[0] == ("Nothing left here. In Pallet Town (through the exit mat at (6,12), 5 steps from here, "
-                        "then press DOWN): the north side has not been seen.")
+    assert lines[0] == ("Nothing left here. In Pallet Town (through the exit mat at (6,12), 5 steps from here "
+                        "(south of you), then press DOWN): the north side has not been seen.")
     assert len(lines) == 4 and lines[-1].startswith("A way out of here you have not used: the north edge")
     assert a.observe().location == "Route 1"
     fresh = Gen3Adapter(bridge)                                    # no memory: every house first
@@ -335,6 +338,6 @@ def test_rom_after_the_starter_the_walker_leaves_the_lab_for_route_1(bridge):
     # shows tiles past the map's edge, and indoors the floor reaches the edges (Rival's House, 2F)
     assert fresh.observe().location == "Route 1" and len(lines) == 27
     assert lines[0] == ("A way out of here you have not used: the exit mat (6,12), press DOWN; 5 steps from here "
-                        "to (6,12).")
+                        "to (6,12) (south of you).")
     assert lines[-1] == ("A way out of here you have not used: the north edge at x=12..13, 6 steps from here to "
-                         "(12,0), then UP crosses it.")
+                         "(12,0) (north-east of you), then UP crosses it.")
