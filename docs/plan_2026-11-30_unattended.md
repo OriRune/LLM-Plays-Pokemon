@@ -43,6 +43,23 @@ replays a run afterwards), `--story`. Plus both probes per model (cheap; they gi
 | 6 | Small text-only models: **Inkling-2-Mini UD-IQ2_XXS** (`/mnt/models`; in place of Ministral, the user's choice), Ornith 1.5 9B, Qwen3.5 9B | `text_only`. Try running two games at once on the 12 GB card when two small servers fit (different ports; check VRAM first) |
 | 7 | **Gemma 4 31B** (`/mnt/models/gemma-4-31B-it-Q4_K_M.gguf`; spills into system RAM) | the slow-model slot. If too slow (say under about 3 tokens a second, or a turn over about 3 minutes), use **Nemotron 3.5 Bolt 74B-A9B** instead (all three parts are on the archive drive; `/mnt/models` has only two) |
 
+Speeds and launch settings already measured by the user (read only: `/home/orion/Documents/agent-harness`,
+`agent_models.linux.json`, `probe/pi_local_models.json`, `probe/PI_LOCAL.md`, `EQ-bench/additions/`).
+Use these before measuring anything again:
+
+| Model | Writes | Notes |
+| --- | --- | --- |
+| Gemma 4 E4B | about 58 tok/s | 3.8 GB VRAM at 32K: two servers fit on the card |
+| Gemma 4 12B QAT Q4_0 | about 37 to 40 tok/s (this project, Vulkan) | 8.6 GB VRAM |
+| Gemma 4 26B-A4B | about 19 tok/s | registry key `gemma`, `ncmoe` 15, 11 GB VRAM + 9 GB RAM |
+| Qwen3.6 35B-A3B | about 28 tok/s | key `qwen`, `ncmoe` 23 |
+| Ornith 1.5 35B | about 26 tok/s | key `ornith35` |
+| Inkling 2 Mini UD-IQ2_XXS | about 25 tok/s, reads about 357 tok/s | **not small: 8.5 GB, a mixture of experts, text only.** Needs Unsloth's build `~/.local/lib/llama-unsloth/b12588-mix-c0c3de8-rocm-gfx103X/llama-server` (ROCm, all experts on the GPU at 32K, `-ub 256`, KV q8_0); thinking through the chat template (`reasoning_effort`, "none" for off). One game at a time. The Q4_K_XL file (17.6 GB) is the fallback if IQ2 is too weak |
+| Gemma 4 31B Q4_K_M | not measured | key `gemma31b`, Vulkan build b11716, 34 layers on the GPU, 16K, registered text only |
+| Nemotron 3.5 Bolt 74B-A9B | not measured here | the 24 GB IQ2 file and the three-part Q4 are on the archive drive (`/mnt/models` lacks part 3); the user's EQ-bench entry runs the 24 GB file on the b11716 Vulkan build with `-ngl 99 -ncmoe 88 -t 6 -tb 12 -ctk q8_0 -ctv q8_0`, `enable_thinking` in the template kwargs, text only |
+
+Two games at once therefore only makes sense for E4B and E2B (and the 9B text models if two fit).
+
 Rules:
 
 - A model that reaches `rival_battle_done` within 200 turns is resumed to 500 turns: does it reach
