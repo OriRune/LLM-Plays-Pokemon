@@ -233,3 +233,12 @@ Kept below as work proceeds: time, what ran, the result, what changed.
   that times out is kept unless something as good is left; the side target may be 1 step away;
   a sign already read is walked around): 3,052 passed. Qwen resumed for 300 more turns on the new
   code; audit of its first 200 started.
+- Nov 30, 08:50: audit of Qwen3.6 35B turns 1 to 200. It had found the way north on Route 1 (turn
+  134) and turned back on purpose for its own goal "Return to Pallet Town to get the Pokédex",
+  then retreated at 1 HP to look for a Pokémon Center in Pallet Town. Confirmed in the log and
+  fixed on the side branch (merge after the run): at turns 155 and 166 `done` named old goals and
+  the rewording match took the reply's own new goals off, leaving no goal for turns 167 to 185;
+  now a goal the same reply wrote is never taken off by its `done`. Being reproduced by WP7.23
+  before fixing: a "north side" viewing tile kept for 50 turns after the player had passed it;
+  a west-side target after the ledge jumps; no direction word on the side line; a detour refused
+  for length does not name `walk_to`. 7 of 10 reflections were cut at the thinking cap.
