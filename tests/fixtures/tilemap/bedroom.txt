@@ -1,4 +1,4 @@
-Map of the screen (x across, y down). You are @ at x=6, y=6, facing up.
+Map of the screen (x across; y grows downward: a smaller y is further up/north). You are @ at x=6, y=6, facing up.
   0  1  2  3  4  5  6  7  8  9 10 11
 1 #  ?  #  ?  ?  ?  #  #  #  #  #  S
 2 #  .  .  .  .  .  .  .  #  #  X  .

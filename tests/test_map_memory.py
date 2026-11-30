@@ -1,9 +1,10 @@
 """WP7.13: who the player is, the memory on the text map, a map that needs no counting, the
-exploration target, a goal's place, and the door named after it was gone through.
+exploration target (now in tests/test_target.py), a goal's place, and the door named after it
+was gone through.
 
 Without the ROM: label renaming, the spans style and marks on made-up maps, the memory's notes and
-``place_of`` on the real sidecar of the Gemma run's turn 50 (tests/fixtures/maplabels/), the target on
-made-up walks, and ``tools/probe_map.py``'s questions and scoring with a fake model.
+``place_of`` on the real sidecar of the Gemma run's turn 50 (tests/fixtures/maplabels/), and
+``tools/probe_map.py``'s questions and scoring with a fake model.
 
 With the ROM (marked ``rom``): each item through ``Gen3Adapter.observe`` / ``act`` on real states,
 with the lines pinned exactly; every pinned map was compared with the frame by eye.
@@ -21,11 +22,10 @@ import pytest
 from harness.core.interfaces import Button, Press, WalkTo
 from harness.core.memory import estimate_tokens
 from harness.gen3 import tilemap as tmod
-from harness.gen3.explore import Exit, Explorer, MapMemory
+from harness.gen3.explore import Explorer
 from harness.gen3.facts import place_label
 from harness.gen3.places import PlaceGuide
 from harness.gen3.tilemap import MapNotes, PersonNote, Thing, TileMap, render
-from tests.test_pathfind import TextTerrain
 from tests.test_tilemap import _replay
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -139,7 +139,8 @@ def test_spans_style():
              things=(Thing(4, 0, "boy", "person"), Thing(5, 1, "item ball", "thing")),
              signs={(6, 2): (tmod.SIGN_WALK_DEFAULT, tmod.ALL_SIDES)})
     lines = render(tm, style="spans").splitlines()
-    assert lines[0] == "Map of the screen, one line per row y, each run of tiles with its x. You are @ at x=1, y=1, facing up."
+    assert lines[0] == ("Map of the screen (x across; y grows downward: a smaller y is further up/north), "
+                        "one line per row y, each run of tiles with its x. You are @ at x=1, y=1, facing up.")
     assert lines[1:4] == ["y0: blocked x0-1; open x2-3; 1 x4; open x5; door x6",
                           "y1: open x0; you x1; open x2; grass x3-4; a x5; open x6",
                           "y2: water x0-1; ledge down x2-3; exit mat x4; open x5; sign x6"]
@@ -154,74 +155,7 @@ def test_spans_style():
         render(tm, style="table")
 
 
-# --- 4. the exploration target --------------------------------------------------------------
-
-class _Ways:
-    """What ``Explorer.target`` reads of ``pathfind.Distances``."""
-
-    def __init__(self, steps: dict, terrain=None, start=(0, 0)):
-        self.tiles = {t: [(n, 3)] for t, n in steps.items()}
-        self.terrain, self.start, self.elevation = terrain, start, 3
-
-
-def test_target_nearest_ground_not_walked_by_walk():
-    ex = Explorer()
-    m = ex.maps["1.1"] = MapMemory("1.1", "Town", 20, 20)
-    m.seen = {(x, y) for x in range(20) for y in range(10)}
-    m.stood = {(1, 1), (6, 1)}                            # blocks (0,0) and (1,0) walked
-    ways = _Ways({(1, 1): 0, (4, 1): 3, (11, 1): 10, (10, 6): 14, (14, 3): 13, (1, 12): 2})
-    t = ex.target("1.1", 1, 1, ways)
-    assert t.text == "Nearest ground you have not walked: (11,1), 10 steps (east of you)."
-    assert t.tile == (11, 1) and t.steps == 10 and m.reach == set(ways.tiles)
-    m.stood.add((11, 1))
-    assert ex.target("1.1", 1, 1, ways).text == ("Nearest ground you have not walked: (10,6), 14 steps "
-                                                 "(south-east of you).")     # (14,3)'s block is walked now
-    m.stood.add((10, 6))
-    assert ex.target("1.1", 1, 1, ways) is None             # (1,12) was never seen; (11,1) is walked
-    m.exits[(11, 0)] = Exit("edge", "up")                   # an edge that leads on, never stood on
-    ways.tiles[(11, 0)] = [(11, 3)]
-    assert ex.target("1.1", 1, 1, ways).text == "Nearest ground you have not walked: (11,0), 11 steps (east of you)."
-    m.exits[(11, 0)].used = True
-    assert ex.target("1.1", 1, 1, ways) is None
-
-
-def test_target_elsewhere_and_bearing_words():
-    ex = _memory()                                         # turn 50: Pallet Town, both houses
-    pallet = ex.maps["3.0"]
-    pallet.reach = {(20, 15), (3, 15), (16, 14)}
-    rival = ex.maps["4.2"]
-    rival.stood = {(x, y) for x in range(rival.width) for y in range(rival.height)}
-    t = ex.target("4.2", 4, 8, _Ways({(4, 8): 0}))
-    assert t.text == "In Pallet Town (through 1 exit): ground not walked near (16,14)." and t.steps is None
-    assert ex.target("4.2", 4, 8, None) is None
-    from harness.gen3.explore import _bearing
-    assert [_bearing(*d) for d in ((0, -5), (3, -3), (-6, 2), (1, 9))] == ["north", "north-east", "west", "south"]
-
-
-def test_target_avoids_a_tile_that_turned_the_player_back():
-    # The player at (1,1). Row 1 is the short way east; (3,1) started a message by itself and the
-    # game walked the player back, so no tile a shortest walk could reach over it is named for
-    # STOP_ACTS acts; the long way round by row 3 is fine.
-    from harness.gen3.explore import STOP_ACTS
-    from harness.gen3.pathfind import Distances
-    terrain = TextTerrain(["############",
-                           "#.........##",
-                           "#.#######..#",
-                           "#.........##",
-                           "############"])
-    ex = Explorer()
-    m = ex.maps["1.1"] = MapMemory("1.1", "Room", 12, 5)
-    m.seen = {(x, y) for x in range(12) for y in range(5)}
-    m.stood = {(1, 1)}
-    ways = Distances(terrain, (1, 1), 3)
-    assert ex.target("1.1", 1, 1, ways).text == "Nearest ground you have not walked: (5,1), 4 steps (east of you)."
-    ex.acts, m.stops = 10, {(3, 1): 9}
-    assert ex.target("1.1", 1, 1, ways).text == "Nearest ground you have not walked: (5,3), 6 steps (east of you)."
-    ex.acts = 9 + STOP_ACTS                                   # long ago: the script may be over
-    assert ex.target("1.1", 1, 1, ways).tile == (5, 1)
-    saved = Explorer()
-    saved.merge_json(json.loads(json.dumps(ex.to_json())))
-    assert saved.maps["1.1"].stops == {(3, 1): 9} and saved.maps["1.1"].reach == m.reach
+# --- 4. the exploration target: tests/test_target.py (WP7.17) -----------------------------
 
 
 def test_place_of_a_goal_on_a_real_sidecar():
@@ -294,7 +228,8 @@ def test_probe_run_with_a_fake_model():
             user = messages[-1]["content"]
             self.calls.append((user, seed))
             q = user.rsplit("Question: ", 1)[1]
-            right = user.startswith("Map of the screen (x across")
+            right = user.startswith("Map of the screen (x across; y grows downward: a smaller y is "
+                                    "further up/north). ")
             answer = self.answers[(user.split("\n", 1)[0], q)] if right else "I do not know"
             return type("R", (), {"text": answer, "prompt_tokens": 400})()
 
@@ -380,35 +315,6 @@ def test_rom_door_note_names_the_door_both_ways(bridge):
         "You have gone through this door 8 times in the last 15 turns; it leads to Pallet Town - your house 1F and back.",
         "You have gone through this door 9 times in the last 16 turns; it leads to Pallet Town and back.",
     ]
-
-
-@pytest.mark.rom
-def test_rom_target_and_a_walker_that_follows_only_it(bridge):
-    a = _adapter(bridge)
-    a.observe()
-    assert a.target_text == "Nearest ground you have not walked: (10,10), 6 steps (east of you)."
-    tiles = []
-    for _ in range(25):
-        a.observe()
-        t = a.last_target
-        if t is None or t.steps is None:
-            break
-        tiles.append(t.tile)
-        assert tiles.count(t.tile) <= 2, f"the target came back to {t.tile}"
-        a.act([WalkTo(*t.tile)], auto_advance_text=True)
-        if a.observe().location != "Pallet Town":
-            break
-    # 12 walks over the town, then the walk to the north edge meets Oak, who takes the player to his lab
-    assert len(tiles) == 12 and tiles[-1] == (13, 0)
-    assert a.observe().location == "Pallet Town - Professor Oak's Lab"
-    for _ in range(10):
-        a.observe()
-        if a.last_target is None:
-            break
-        a.act([WalkTo(*a.last_target.tile)], auto_advance_text=True)
-    lab = a.explorer.maps["4.3"]
-    assert list(lab.stops) == [(7, 8)]                     # "Hey! Don't go away yet!": not offered again
-    assert a.observe() and a.last_target is None
 
 
 @pytest.mark.rom

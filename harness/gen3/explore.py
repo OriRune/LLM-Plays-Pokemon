@@ -141,7 +141,8 @@ open"; each sign with its text cut near ``MAP_SIGN_CHARS`` characters, or "not r
 or thing with its speaker's label and first box, or whether it was talked to or checked. The plain
 text map holds none of this (it shows the screen only).
 
-The exploration target (WP7.13). ``target`` names the nearest tile, by the planner's walk, of ground
+The exploration target (WP7.13; replaced by the second version below, the stop rule kept). ``target``
+named the nearest tile, by the planner's walk, of ground
 seen and never walked: a tile on screen once, reachable, in a block of the explored grid marked "."
 (seen) rather than "o" (stood in), or a tile of a map edge that leads on, not used and never stood on
 (added because the block rule alone never led to Pallet Town's way north: the player standing at
@@ -154,6 +155,50 @@ current place has none, the nearest other place (by exits over the ways used) wi
 planner once reached there (``MapMemory.reach``) is named instead, with a tile near the exit that
 leads back. The line is ``Target.text``; it is a help of its own (a switch in the core), since one
 coordinate answers "where to go".
+
+The exploration target, second version (WP7.17). Met in the 19:27 Gemma 4 12B run of Nov 29, 2026: the
+first line was shown on 159 turns and followed on 9. Its tile changed on 98 of them (43 times it was
+1 or 2 steps away), it named a pocket at (5,3) for 74 turns after the player had stood at (3,3) (the
+5 x 5 blocks were aligned to multiples of 5: (3,3) and (5,3) are in different blocks), it never named
+the way on (Pallet Town's north edge was never on screen with the tile past it, so no exit existed),
+and inside a building it said only "ground not walked near (20,9)" of the town. Once the north edge
+came on screen, its exit line with a tile and steps was followed on the next turn. Now, in this
+order, each only when the planner (``ways``) finds a walk to it and its shortest walk crosses no
+recent stop:
+
+1. A way out not used: an exit group of the current place seen and neither used, arrived through nor
+   tried, map edges before doors, stairs and mats, nearest by walk, in the words of the exit list
+   ("A way out of here you have not used: the north edge at x=12..13, 4 steps from here to (12,0),
+   then UP crosses it."). ``Target.tile`` is the tile it is used from, ``Target.press`` the press.
+2. A side not seen: the ground of the map not seen (the map's size is the layout's) beyond the seen
+   tiles of its row or column, each tile given to the nearest side, plus the tiles one step past the
+   map's edge (``MapMemory.rim``) not yet on screen beside an edge tile the planner reaches (an exit
+   on an edge is known only once the tile past it was seen). The side with the most such tiles
+   first; of the seen tiles ``TARGET_MIN_STEPS`` or more away whose screen (15 x 11, as ``tilemap``
+   reads) would show at least ``MIN_GAIN`` of it (a rim tile counts ``MIN_GAIN``), those showing at
+   least half as much as the best, the nearest ("The north side of this place has not been seen:
+   (10,4), 8 steps from here, brings more of it into view.").
+3. Ground seen and never walked: tiles further than ``WALKED_NEAR`` (2) from every tile stood on (the
+   old 5 x 5 block, centred on the player's tiles instead of aligned to multiples of 5), in patches of
+   ``MIN_PATCH`` (12) or more side by side; in the nearest patch, the nearest tile that covers at least
+   half as much of it as the best tile, ``TARGET_MIN_STEPS`` (3) or more away ("Ground you have not
+   walked: (10,10), 6 steps from here (east of you)."). Twelve because with five the walker spent
+   most of its acts on the corners of small rooms.
+4. Elsewhere: the nearest other place (by exits over the ways used) that still has one of 1 to 3 among
+   the tiles the planner once reached there (``MapMemory.reach``), named by the exit of the current
+   place to go through, with its tile, steps and press ("Nothing left here. In Pallet Town (through
+   the exit mat at (6,12), 3 steps from here, then press DOWN): the north side has not been seen.").
+
+A target given is kept (``Explorer.held``, per map, saved under ``exploration["targets"]``) with its
+walk counted again each time, until the player stands on it or beside it (a side or ground), what it
+named is gone (the exit used or tried, the side seen, the ground walked), there is no walk to it any
+more, a better class appears (1 beats 2 beats 3 beats 4), or ``TARGET_ACTS`` acts have passed since it
+was first given. A target ended by no walk or by the acts is not offered again for ``DONE_ACTS`` acts
+(``targets_done``: the exit, the side, ground within ``DONE_RADIUS`` tiles, or the other place). A
+target reached is not marked: what it named is then walked, seen or used anyway, and marking it would
+stop the next step along the same side. A memory saved before has no ``held``, ``targets_done`` or
+``rim``; the rim is then rebuilt from the sides in ``edges`` (the tiles past each seen edge tile).
+Nothing comes from the story: only the memory, the layout's size and the planner.
 
 A goal's place (WP7.13). ``place_of`` says which place a text such as a goal points at: the places
 where a coordinate in it ("(5,14)" or "5,14") is the tile of a door, stairs, exit mat, sign, person or
@@ -511,6 +556,11 @@ class MapMemory:
     """Tiles the planner found a walk to while the player was on this map (WP7.13; the union over
     the readings that asked for the exploration target; empty in a memory saved before): which
     ground not walked can be reached, for the target line of another place."""
+    rim: set[tuple[int, int]] = field(default_factory=set)
+    """Tiles one step past the map's edge (x = -1 or width, y = -1 or height) that have been on
+    screen (WP7.17): a map edge that leads on is known only once the tile past it was seen, so the
+    exploration target counts the rim as ground to see. A memory saved before has it rebuilt as the
+    tiles past each seen edge tile on the sides in ``edges`` (``from_json``)."""
 
     def inside(self, x: int, y: int) -> bool:
         return 0 <= x < self.width and 0 <= y < self.height
@@ -554,6 +604,8 @@ class MapMemory:
             **({"sign_tiles": [[x, y, k] for (x, y), k in sorted(self.sign_tiles.items())]} if self.sign_tiles else {}),
             **({"reach": _pack(self.reach, self.width, self.height)} if self.reach else {}),
             **({"stops": [[x, y, a] for (x, y), a in sorted(self.stops.items())]} if self.stops else {}),
+            **({"rim": _pack({(x + 1, y + 1) for x, y in self.rim}, self.width + 2, self.height + 2)}
+               if self.rim else {}),
         }
 
     @classmethod
@@ -578,6 +630,10 @@ class MapMemory:
             m.reach = _unpack(data["reach"], m.width, m.height)
         for x, y, act in data.get("stops", ()):         # absent before WP7.13, and when there is none
             m.stops[(int(x), int(y))] = int(act)
+        if "rim" in data:
+            m.rim = {(x - 1, y - 1) for x, y in _unpack(data["rim"], m.width + 2, m.height + 2)}
+        else:                                            # before WP7.17, or none seen: what the edges say
+            m.rim = _rim_from_edges(m)
         return m
 
 
@@ -828,6 +884,11 @@ class Explorer:
         """The visit going on (None before the first reading of a trial)."""
         self._change: _Change | None = None
         """The last map change, for ``visit_note``."""
+        self.held: dict[str, _Held] = {}
+        """By map key: the exploration target given there, kept while it holds (WP7.17)."""
+        self.targets_done: list[tuple[str, int, Any, int]] = []
+        """(map key, class, identity, act) of targets ended without being reached (no way any more,
+        or ``TARGET_ACTS`` acts gone by): not offered again for ``DONE_ACTS`` acts (WP7.17)."""
 
     # --- updating ------------------------------------------------------------------
 
@@ -1126,6 +1187,12 @@ class Explorer:
         for yy in range(y0, y1 + 1):
             for xx in range(x0, x1 + 1):
                 m.seen.add((xx, yy))
+        for yy in (-1, m.height):
+            if top <= yy <= bottom:
+                m.rim.update((xx, yy) for xx in range(x0, x1 + 1))
+        for xx in (-1, m.width):
+            if left <= xx <= right:
+                m.rim.update((xx, yy) for yy in range(y0, y1 + 1))
         for t, (walk, look) in tm.signs.items():
             if (walk or look) and m.inside(*t) and t not in tm.beyond:
                 m.sign_tiles[t] = tm.sign_ids.get(t, 0)
@@ -1443,68 +1510,40 @@ class Explorer:
         return MapNotes(exits=exits, signs=signs, people=people)
 
     def target(self, key: str, x: int, y: int, ways: Distances | None) -> "Target | None":
-        """The exploration target (module docstring, "The exploration target"): the nearest
-        reachable tile, by walk, of a block seen and not walked in map ``key`` (the player at (x, y),
-        ``ways`` the planner's walks from there); when there is none, a tile near the ground not
-        walked of the nearest other place that has some. None when neither exists (or ``ways`` is
-        None: a reading between maps). Adds the tiles ``ways`` reaches to the map's ``reach``."""
+        """The exploration target (module docstring, "The exploration target"): in map ``key`` with
+        the player at (x, y) and ``ways`` the planner's walks from there, a way out not used, else a
+        side of the place not seen, else ground seen and not walked, else the exit toward the nearest
+        other place with one of those; the one given before while it holds. None when there is none
+        (or ``ways`` is None: a reading between maps). Adds the tiles ``ways`` reaches to the map's
+        ``reach``."""
         m = self.maps.get(key)
         if m is None or not m.seen or ways is None:
             return None
         m.reach |= {t for t in ways.tiles if m.inside(*t)}
-        # A tile a shortest walk could cross a recent stop on is not offered: ``walk_to`` takes a
-        # shortest walk and knows nothing of the script that turned the player back there.
-        via = []
-        for t, act in sorted(m.stops.items()):
-            if self.acts - act < STOP_ACTS and ways.tiles.get(t):
-                via.append((ways.tiles[t][0][0], Distances(ways.terrain, t, ways.elevation)))
-
-        def clear(tile, steps: int) -> bool:
-            return all(not ds.tiles.get(tile) or d + ds.tiles[tile][0][0] > steps for d, ds in via)
-
-        size = _block_size(m)
-        walked = {(sx // size, sy // size) for sx, sy in m.stood}
-        edges = {t for t, e in m.exits.items() if e.kind == K_EDGE and not (e.used or e.came_from or e.tried)}
-        best: tuple[int, int, int] | None = None
-        for (tx, ty), found in ways.tiles.items():
-            if (tx, ty) not in m.seen or ((tx // size, ty // size) in walked
-                                          and ((tx, ty) not in edges or (tx, ty) in m.stood)):
-                continue
-            cand = (found[0][0], ty, tx)
-            if (best is None or cand < best) and clear((tx, ty), found[0][0]):
-                best = cand
-        if best is not None:
-            steps, ty, tx = best
-            where = _bearing(tx - x, ty - y)
-            return Target(f"Nearest ground you have not walked: ({tx},{ty}), {_steps_words(steps)} ({where} of you).",
-                          key, (tx, ty), steps)
-        return self._target_elsewhere(key)
-
-    def _target_elsewhere(self, key: str) -> "Target | None":
-        """The nearest other place (by exits to go over the ways used, then the latest visited)
-        whose ground seen, reached once and not walked is not empty, with the tile of it nearest
-        (straight) to the exit that leads from there toward the player."""
-        from harness.gen3.places import PlaceGuide       # places.py imports this module
-        guide = PlaceGuide(self)
-        hops = guide.hops_from(key)
-        short = _shortener(self.maps[key].name)
-        rows = sorted((o for o in self.maps.values() if o.key != key and o.key in hops and o.reach),
-                      key=lambda o: (hops[o.key], -o.visit, o.key))
-        for o in rows:
-            size = _block_size(o)
-            walked = {(sx // size, sy // size) for sx, sy in o.stood}
-            edges = {t for t, e in o.exits.items() if e.kind == K_EDGE and not (e.used or e.came_from or e.tried)}
-            tiles = [t for t in o.seen & o.reach
-                     if (t[0] // size, t[1] // size) not in walked or (t in edges and t not in o.stood)]
-            if not tiles:
-                continue
-            back = [link.tiles[0] for link in guide.links_of(o.key) if hops.get(link.dest) == hops[o.key] - 1]
-            ax, ay = back[0] if back else min(o.stood or o.seen, key=lambda t: (t[1], t[0]))
-            tx, ty = min(tiles, key=lambda t: (abs(t[0] - ax) + abs(t[1] - ay), t[1], t[0]))
-            n = hops[o.key]
-            return Target(f"In {short(o.name)} (through {n} {'exit' if n == 1 else 'exits'}): "
-                          f"ground not walked near ({tx},{ty}).", o.key, (tx, ty), None)
+        self.targets_done = [d for d in self.targets_done if self.acts - d[3] < DONE_ACTS]
+        f = _Finder(self, m, x, y, ways)
+        held = self.held.get(key)
+        if held is not None:
+            better = next((p for c in range(1, held.cls) if (p := f.best(c)) is not None), None)
+            if better is not None:
+                return self._hold(key, better)
+            kept, why = f.keep(held)
+            if kept is not None:
+                return kept.target(key)
+            del self.held[key]
+            if why in ("unreachable", "timeout"):
+                self.targets_done.append((key, held.cls, held.ident, self.acts))
+                f = _Finder(self, m, x, y, ways)
+        for c in (1, 2, 3, 4):
+            p = f.best(c)
+            if p is not None:
+                return self._hold(key, p)
         return None
+
+    def _hold(self, key: str, p: "_Pick") -> "Target":
+        """Give ``p`` from now on (until ``_Finder.keep`` ends it)."""
+        self.held[key] = _Held(p.cls, p.ident, p.tile, self.acts)
+        return p.target(key)
 
     def place_of(self, key: str, text: str) -> str | None:
         """The location label of the place a text points at (module docstring, "A goal's place"):
@@ -1574,6 +1613,7 @@ class Explorer:
             **({"acts": self.acts} if self.acts else {}),
             "maps": {k: m.to_json() for k, m in sorted(self.maps.items())},
             **({"stays": self._visits_json()} if self.stays or self._visit is not None else {}),
+            **({"targets": self._targets_json()} if self.held or self.targets_done else {}),
         }
 
     def _visits_json(self) -> dict[str, Any]:
@@ -1649,25 +1689,53 @@ class Explorer:
             for t, k in saved.sign_tiles.items():
                 m.sign_tiles.setdefault(t, k)
             m.reach |= saved.reach
+            m.rim |= saved.rim
             for t, act in saved.stops.items():
                 m.stops[t] = max(act, m.stops.get(t, act))
             m.visit = max(m.visit, saved.visit)
         self.visits = max(self.visits, int(data["visits"]))
         self.acts = max(self.acts, int(data.get("acts", 0)))      # absent before WP7.12
         self._merge_visits(data.get("stays"))                      # absent before WP7.15
+        self._merge_targets(data.get("targets"))                   # absent before WP7.17
+
+    def _targets_json(self) -> dict[str, Any]:
+        return {
+            "held": {k: h.to_json() for k, h in sorted(self.held.items())},
+            "done": [[k, c, list(i) if isinstance(i, tuple) else i, a] for k, c, i, a in self.targets_done],
+        }
+
+    def _merge_targets(self, data: dict[str, Any] | None) -> None:
+        """The saved targets given (the game is now where the saved memory was, so they replace
+        those of the same map) and the saved ended ones, added to these."""
+        if not data:
+            return
+        for k, raw in data.get("held", {}).items():
+            self.held[str(k)] = _Held.from_json(raw)
+        for k, c, i, a in data.get("done", ()):
+            entry = (str(k), int(c), tuple(i) if isinstance(i, list) else i, int(a))
+            if entry not in self.targets_done:
+                self.targets_done.append(entry)
 
 
 @dataclass(frozen=True)
 class Target:
     """The exploration target (``Explorer.target``)."""
     text: str
-    """The line: ``Nearest ground you have not walked: (12,3), 14 steps (north of you).`` or ``In
-    Pallet Town (through 1 exit): ground not walked near (12,3).``"""
+    """The line, one of (WP7.17): ``A way out of here you have not used: the north edge at x=12..13,
+    4 steps from here to (12,0), then UP crosses it.``; ``The north side of this place has not been
+    seen: (10,4), 8 steps from here, brings more of it into view.``; ``Ground you have not walked:
+    (10,10), 6 steps from here (east of you).``; ``Nothing left here. In Pallet Town (through the exit
+    mat at (6,12), 3 steps from here, then press DOWN): the north side has not been seen.``"""
     key: str
-    """The map (``G.N``) the tile is on."""
+    """The map (``G.N``) the tile is on: always the current one since WP7.17."""
     tile: tuple[int, int]
+    """The tile to walk to (for an exit, the one it is used from)."""
     steps: int | None
-    """The walk's length when the tile is on the current map, else None."""
+    """The walk's length, counted as the feedback counts a walk (WP7.11)."""
+    kind: str = "ground"
+    """``exit``, ``side``, ``ground`` or ``elsewhere`` (classes 1 to 4)."""
+    press: str | None = None
+    """For ``exit`` and ``elsewhere``: the direction to press from ``tile`` (``up``...) to go through."""
 
 
 STOP_ACTS = 30
@@ -1675,6 +1743,487 @@ STOP_ACTS = 30
 (``MapMemory.stops``): long enough not to send the player back into it again and again, short
 enough that a script the story has since switched off (Oak stopping the player at the edge of
 Pallet Town) does not close the way for good."""
+TARGET_ACTS = 25
+"""A target is given at most this many acts in a row (WP7.17); then it is ended as not reached."""
+DONE_ACTS = 30
+"""A target ended without being reached (no way to it any more, or ``TARGET_ACTS`` gone by) is not
+offered again for this many acts (WP7.17)."""
+TARGET_MIN_STEPS = 3
+"""A side to see or ground to walk is named only this many steps away or more (WP7.17): 43 of 159
+lines of the 19:27 Gemma run named a tile 1 or 2 steps away, which the model does on its own."""
+WALKED_NEAR = 2
+"""Ground within this many tiles (across and down, either) of a tile stood on counts as walked
+(WP7.17): the same 5 x 5 as the old blocks, but centred on the player's tiles. The old blocks were
+aligned to multiples of 5, so standing at (3,3) left (5,3), two tiles away, in a block never walked,
+and the line named it for 74 turns."""
+MIN_PATCH = 12
+"""Ground not walked is named only in a patch of at least this many such tiles side by side."""
+DONE_RADIUS = 4
+"""Ground not walked within this many tiles of a ground target ended unreached is not offered."""
+MIN_GAIN = 6
+"""A side to see is named only from a tile that brings at least this many tiles of it on screen."""
+SCREEN_LEFT, SCREEN_RIGHT, SCREEN_UP, SCREEN_DOWN = 7, 7, 5, 5
+"""The window ``tilemap`` reads around the player (its ``VIEW_*``: 15 x 11) and ``_see`` marks."""
+
+
+@dataclass
+class _Held:
+    """A target given: its class, what it is (1: the exit group's first tile; 2: the side; 3: the
+    tile; 4: the other place's key), the tile named and the act it was first given in."""
+    cls: int
+    ident: Any
+    tile: tuple[int, int]
+    given: int
+
+    def to_json(self) -> list[Any]:
+        return [self.cls, list(self.ident) if isinstance(self.ident, tuple) else self.ident,
+                list(self.tile), self.given]
+
+    @classmethod
+    def from_json(cls, data: list[Any]) -> "_Held":
+        c, ident, tile, given = data
+        return cls(int(c), tuple(ident) if isinstance(ident, list) else ident, (int(tile[0]), int(tile[1])),
+                   int(given))
+
+
+@dataclass
+class _Pick:
+    """A candidate target of one class (``_Finder``)."""
+    cls: int
+    ident: Any
+    tile: tuple[int, int]
+    steps: int
+    text: str
+    press: str | None = None
+
+    def target(self, key: str) -> Target:
+        kind = {1: "exit", 2: "side", 3: "ground", 4: "elsewhere"}[self.cls]
+        return Target(self.text, key, self.tile, self.steps, kind, self.press)
+
+
+def _cheb(a: tuple[int, int], b: tuple[int, int]) -> int:
+    return max(abs(a[0] - b[0]), abs(a[1] - b[1]))
+
+
+def _rim_from_edges(m: MapMemory) -> set[tuple[int, int]]:
+    """For a memory saved before WP7.17: the tiles past each seen edge tile, on the sides some
+    window passed (``edges``)."""
+    out = set()
+    for x, y in m.seen:
+        if y == 0 and "up" in m.edges:
+            out.add((x, -1))
+        if y == m.height - 1 and "down" in m.edges:
+            out.add((x, m.height))
+        if x == 0 and "left" in m.edges:
+            out.add((-1, y))
+        if x == m.width - 1 and "right" in m.edges:
+            out.add((m.width, y))
+    return out
+
+
+def _unseen_sides(m: MapMemory, reach: set[tuple[int, int]] | dict) -> dict[str, set[tuple[int, int]]]:
+    """The ground of ``m`` not seen yet, by side: each tile of the map not seen that lies beyond the
+    seen tiles of its column (north or south) or of its row (west or east), given to the side whose
+    seen tiles are nearest (north and south first on a tie), and each tile one step past the map's
+    edge (``rim``) not seen whose edge tile beside it the planner reaches (``reach``): only there can
+    the map lead on, and the way on is known only once the tile past the edge was on screen. A hole
+    between seen tiles belongs to no side. (Past an edge of walls, as indoors, nothing counts.)"""
+    col_min: dict[int, int] = {}
+    col_max: dict[int, int] = {}
+    row_min: dict[int, int] = {}
+    row_max: dict[int, int] = {}
+    for x, y in m.seen:
+        col_min[x] = min(col_min.get(x, y), y)
+        col_max[x] = max(col_max.get(x, y), y)
+        row_min[y] = min(row_min.get(y, x), x)
+        row_max[y] = max(row_max.get(y, x), x)
+    out: dict[str, set[tuple[int, int]]] = {s: set() for s in SIDES}
+    for y in range(m.height):
+        for x in range(m.width):
+            if (x, y) in m.seen:
+                continue
+            gaps = []
+            if x in col_min and y < col_min[x]:
+                gaps.append((col_min[x] - y, 0, "up"))
+            if x in col_max and y > col_max[x]:
+                gaps.append((y - col_max[x], 1, "down"))
+            if y in row_min and x < row_min[y]:
+                gaps.append((row_min[y] - x, 2, "left"))
+            if y in row_max and x > row_max[y]:
+                gaps.append((x - row_max[y], 3, "right"))
+            if gaps:
+                out[min(gaps)[2]].add((x, y))
+    for x in range(m.width):
+        for y, inner, side in ((-1, 0, "up"), (m.height, m.height - 1, "down")):
+            if (x, y) not in m.rim and (x, inner) in reach:
+                out[side].add((x, y))
+    for y in range(m.height):
+        for x, inner, side in ((-1, 0, "left"), (m.width, m.width - 1, "right")):
+            if (x, y) not in m.rim and (inner, y) in reach:
+                out[side].add((x, y))
+    return out
+
+
+class _Window:
+    """How much of a set of ground not seen the screen shows around a tile, a map tile counting 1 and
+    a rim tile ``MIN_GAIN`` (so a screen that shows the tile past an edge the planner reaches is always
+    worth a walk: only then is a way on there known): a table of sums over the map and its rim, so
+    each tile costs four lookups."""
+
+    def __init__(self, m: MapMemory, tiles: set[tuple[int, int]]):
+        self.w, self.h = m.width + 2, m.height + 2          # the rim tile at x = -1 is column 0
+        sums = [[0] * (self.w + 1) for _ in range(self.h + 1)]
+        for x, y in tiles:
+            sums[y + 2][x + 2] = 1 if m.inside(x, y) else MIN_GAIN
+        for j in range(1, self.h + 1):
+            run = 0
+            for i in range(1, self.w + 1):
+                run += sums[j][i]
+                sums[j][i] = run + sums[j - 1][i]
+        self.sums = sums
+
+    def count(self, x: int, y: int) -> int:
+        """Tiles of the set on screen with the player at (x, y)."""
+        x0, x1 = max(x - SCREEN_LEFT + 1, 0), min(x + SCREEN_RIGHT + 1, self.w - 1)
+        y0, y1 = max(y - SCREEN_UP + 1, 0), min(y + SCREEN_DOWN + 1, self.h - 1)
+        if x0 > x1 or y0 > y1:
+            return 0
+        s = self.sums
+        return s[y1 + 1][x1 + 1] - s[y0][x1 + 1] - s[y1 + 1][x0] + s[y0][x0]
+
+
+def _near_walked(m: MapMemory) -> set[tuple[int, int]]:
+    """The tiles within ``WALKED_NEAR`` of a tile stood on."""
+    r = WALKED_NEAR
+    return {(sx + dx, sy + dy) for sx, sy in m.stood for dx in range(-r, r + 1) for dy in range(-r, r + 1)}
+
+
+def _patches(tiles: set[tuple[int, int]]) -> list[set[tuple[int, int]]]:
+    """The groups of side-by-side tiles (up, down, left, right) of ``tiles``, of ``MIN_PATCH`` or more."""
+    out, left = [], set(tiles)
+    while left:
+        todo = [left.pop()]
+        group = set(todo)
+        while todo:
+            cx, cy = todo.pop()
+            for dx, dy in DIRECTIONS.values():
+                n = (cx + dx, cy + dy)
+                if n in left:
+                    left.discard(n)
+                    group.add(n)
+                    todo.append(n)
+        if len(group) >= MIN_PATCH:
+            out.append(group)
+    return out
+
+
+def _cover(t: tuple[int, int], patch: set[tuple[int, int]]) -> int:
+    """Tiles of ``patch`` that standing on ``t`` would count as walked."""
+    r = WALKED_NEAR
+    return sum((t[0] + dx, t[1] + dy) in patch for dx in range(-r, r + 1) for dy in range(-r, r + 1))
+
+
+def _exit_words(g: "_Group") -> str:
+    """An exit as the subject of a sentence: ``the north edge at x=12..13``, ``the door at (6,7)``."""
+    return "the " + g.label() if g.kind == K_EDGE else g.untried_label()
+
+
+def _use_words(kind: str, press: str | None) -> str:
+    """The press that goes through an exit from the tile it is used from."""
+    p = str(press).upper()
+    return {K_DOOR: f"then walk {p} into it", K_ENTRANCE: f"then step {p} onto it",
+            K_EDGE: f"then {p} crosses it"}.get(kind, f"then press {p}")
+
+
+def _exit_reached(g: "_Group", reach: set[tuple[int, int]]) -> bool:
+    """The planner once found a walk to where exit ``g`` is used from (for another place)."""
+    for x, y in g.tiles:
+        if g.kind == K_DOOR:
+            if (x, y + 1) in reach:
+                return True
+        elif g.kind == K_ENTRANCE:
+            if any((x + dx, y + dy) in reach for dx, dy in DIRECTIONS.values()):
+                return True
+        elif (x, y) in reach:
+            return True
+    return False
+
+
+def _sides_by_size(sides: dict[str, set]) -> list[str]:
+    """The sides with ground not seen, the most tiles first (rim tiles count one each here: their
+    weight only makes a screen that shows one worth a walk; north, south, west, east on a tie)."""
+    return sorted((s for s in SIDES if sides[s]), key=lambda s: (-len(sides[s]), SIDES.index(s)))
+
+
+class _Finder:
+    """The candidates of each class of exploration target on the current map (``Explorer.target``),
+    and whether a target given before still holds. Reads the memory and ``ways`` only."""
+
+    def __init__(self, ex: "Explorer", m: MapMemory, x: int, y: int, ways: Distances):
+        self.ex, self.m, self.at, self.ways = ex, m, (x, y), ways
+        self.short = _shortener(m.name)
+        # A tile a shortest walk could cross a recent stop on is not offered: ``walk_to`` takes a
+        # shortest walk and knows nothing of the script that turned the player back there.
+        self.via = []
+        for t, act in sorted(m.stops.items()):
+            if ex.acts - act < STOP_ACTS and ways.tiles.get(t):
+                self.via.append((ways.tiles[t][0][0], Distances(ways.terrain, t, ways.elevation)))
+        self._sides: dict[str, set[tuple[int, int]]] | None = None
+        self._windows: dict[str, _Window] = {}
+        self._near: set[tuple[int, int]] | None = None
+
+    # --- shared ------------------------------------------------------------------------
+
+    def clear(self, tile: tuple[int, int], steps: int) -> bool:
+        return all(not ds.tiles.get(tile) or d + ds.tiles[tile][0][0] > steps for d, ds in self.via)
+
+    def done(self, key: str, cls: int, ident: Any) -> bool:
+        """A target like this one ended unreached within ``DONE_ACTS`` acts (for ground: one within
+        ``DONE_RADIUS`` tiles)."""
+        for k, c, i, _ in self.ex.targets_done:
+            if k == key and c == cls and (i == ident or (cls == 3 and _cheb(i, ident) <= DONE_RADIUS)):
+                return True
+        return False
+
+    def walk(self, tile: tuple[int, int]) -> int | None:
+        found = self.ways.tiles.get(tile)
+        return found[0][0] if found else None
+
+    def standable(self, t: tuple[int, int]) -> bool:
+        """A tile of this map that was seen and is not a door, stairs or mat (stepping onto those
+        can take the player away)."""
+        e = self.m.exits.get(t)
+        return self.m.inside(*t) and t in self.m.seen and (e is None or e.kind == K_EDGE)
+
+    def sides(self) -> dict[str, set[tuple[int, int]]]:
+        if self._sides is None:
+            self._sides = _unseen_sides(self.m, self.ways.tiles)
+        return self._sides
+
+    def window(self, side: str) -> _Window:
+        if side not in self._windows:
+            self._windows[side] = _Window(self.m, self.sides()[side])
+        return self._windows[side]
+
+    def near(self) -> set[tuple[int, int]]:
+        if self._near is None:
+            self._near = _near_walked(self.m)
+        return self._near
+
+    def best(self, cls: int) -> _Pick | None:
+        return (self.exit, self.side, self.ground, self.elsewhere)[cls - 1]()
+
+    # --- class 1: a way out not used -----------------------------------------------------
+
+    def exit(self, only: tuple[int, int] | None = None) -> _Pick | None:
+        """The nearest exit seen, neither used, arrived through nor tried, with a walk to it; map
+        edges before doors, stairs and mats. ``only``: the exit whose first tile that is."""
+        found = []
+        for g in _groups(self.m):
+            ident = g.tiles[0]
+            if not g.untried or (only is not None and ident != only) \
+                    or (only is None and self.done(self.m.key, 1, ident)):
+                continue
+            way = _group_way(g, self.ways)
+            if way is None or not self.clear(way.stand, way.steps):
+                continue
+            found.append((g.kind != K_EDGE, way.steps, ident[1], ident[0], g, way))
+        if not found:
+            return None
+        *_, g, way = min(found, key=lambda f: f[:4])
+        label = g.label()
+        text = (f"A way out of here you have not used: the {label}{'; ' if ', press' in label else ', '}"
+                f"{_exit_mark(g, way)}.")
+        press = g.direction if g.kind == K_EDGE else way.press
+        return _Pick(1, g.tiles[0], way.stand, _walked(way), text, press)
+
+    # --- class 2: a side not seen ----------------------------------------------------------
+
+    def side(self, only: tuple[str, tuple[int, int]] | None = None) -> _Pick | None:
+        """The side with the most ground not seen that some tile ``TARGET_MIN_STEPS`` or more away
+        brings ``MIN_GAIN`` tiles of on screen; of the tiles that bring at least half as many as the
+        best one, the nearest by walk. ``only``: (side, tile), that tile while it shows any."""
+        if only is not None:
+            side, t = only
+            steps = self.walk(t)
+            if steps is None or not self.clear(t, steps) or not self.window(side).count(*t):
+                return None
+            return self._side_pick(side, t, steps)
+        for side in _sides_by_size(self.sides()):
+            if self.done(self.m.key, 2, side):
+                continue
+            win = self.window(side)
+            cands = []
+            for t, found in self.ways.tiles.items():
+                steps = found[0][0]
+                if steps < TARGET_MIN_STEPS or not self.standable(t):
+                    continue
+                gain = win.count(*t)
+                if gain >= MIN_GAIN and self.clear(t, steps):
+                    cands.append((steps, -gain, t[1], t[0]))
+            if not cands:
+                continue
+            need = max(MIN_GAIN, (-min(c[1] for c in cands) + 1) // 2)
+            steps, _, ty, tx = min(c for c in cands if -c[1] >= need)
+            return self._side_pick(side, (tx, ty), steps)
+        return None
+
+    def _side_pick(self, side: str, t: tuple[int, int], steps: int) -> _Pick:
+        text = (f"The {SIDE_WORDS[side]} side of this place has not been seen: ({t[0]},{t[1]}), "
+                f"{_steps_words(steps)} from here, brings more of it into view.")
+        return _Pick(2, side, t, steps, text)
+
+    # --- class 3: ground seen and not walked ---------------------------------------------------
+
+    def ground(self, only: tuple[int, int] | None = None) -> _Pick | None:
+        """In the nearest patch (``MIN_PATCH`` tiles or more) of ground seen, reachable and further
+        than ``WALKED_NEAR`` from every tile stood on, the nearest tile by walk of those that cover at
+        least half as much of the patch (within ``WALKED_NEAR``) as the best one; ``TARGET_MIN_STEPS``
+        or more away. ``only``: that tile while it is still such ground."""
+        near = self.near()
+        if only is not None:
+            steps = self.walk(only)
+            if steps is None or only in near or not self.clear(only, steps):
+                return None
+            return self._ground_pick(only, steps)
+        tiles = {t for t in self.ways.tiles if self.standable(t) and t not in near
+                 and not self.done(self.m.key, 3, t)}
+        best = None
+        for patch in _patches(tiles):
+            cands = [(self.walk(t), t) for t in patch]
+            cands = [(s, t) for s, t in cands if s >= TARGET_MIN_STEPS and self.clear(t, s)]
+            if not cands:
+                continue
+            covers = {t: _cover(t, patch) for _, t in cands}
+            need = (max(covers.values()) + 1) // 2
+            pick = min((s, t[1], t[0]) for s, t in cands if covers[t] >= need)
+            if best is None or pick < best:
+                best = pick
+        if best is None:
+            return None
+        steps, ty, tx = best
+        return self._ground_pick((tx, ty), steps)
+
+    def _ground_pick(self, t: tuple[int, int], steps: int) -> _Pick:
+        where = _bearing(t[0] - self.at[0], t[1] - self.at[1])
+        text = f"Ground you have not walked: ({t[0]},{t[1]}), {_steps_words(steps)} from here ({where} of you)."
+        return _Pick(3, t, t, steps, text)
+
+    # --- class 4: elsewhere ----------------------------------------------------------------
+
+    def elsewhere(self, only: str | None = None) -> _Pick | None:
+        """The nearest other place (by exits over the ways used, then the latest visited) with a way
+        out not used, a side not seen or ground not walked that the planner once reached there
+        (``MapMemory.reach``), and the exit of this place toward it with the walk to it. ``only``:
+        that place."""
+        from harness.gen3.places import PlaceGuide       # places.py imports this module
+        guide = PlaceGuide(self.ex)
+        here = self.m.key
+        hops = guide.hops_from(here)
+        rows = sorted((o for o in self.ex.maps.values() if o.key != here and o.key in hops and o.seen),
+                      key=lambda o: (hops[o.key], -o.visit, o.key))
+        for o in rows:
+            if (only is not None and o.key != only) or (only is None and self.done(here, 4, o.key)):
+                continue
+            left = self._left_in(o, guide, hops)
+            if left is None:
+                continue
+            to = guide.hops_to(frozenset({o.key}))
+            best = None
+            for link in guide.links_of(here):
+                if to.get(link.dest) != to[here] - 1:
+                    continue
+                found = [w for w in (self.ways.way(t) for t in link.tiles) if w is not None]
+                if link.kind == K_EDGE:
+                    found = [w for w in found if w.press is None and w.stand in link.tiles]
+                for w in found:
+                    if self.clear(w.stand, w.steps) and (best is None or w.steps < best[1].steps):
+                        best = (link, w)
+            if best is None:
+                continue
+            link, way = best
+            return self._elsewhere_pick(o, hops[o.key], link, way, left)
+        return None
+
+    def _elsewhere_pick(self, o: MapMemory, n: int, link, way: Way, left: str) -> _Pick:
+        press = link.direction if link.kind == K_EDGE else way.press
+        if link.kind == K_EDGE:
+            words = f"the {link.label}"
+        else:
+            word = {K_DOOR: "door", K_ENTRANCE: "stairs or entrance", K_MAT: "exit mat", K_STAIRS: "stairs"}[link.kind]
+            words = f"the {word} at ({link.tiles[0][0]},{link.tiles[0][1]})"
+        walked = _walked(way)
+        if walked == 0:
+            walk = "where you stand"
+        else:
+            walk = f"{_steps_words(walked)} from here"
+            if way.stand not in link.tiles or len(link.tiles) > 1:
+                walk += f" to ({way.stand[0]},{way.stand[1]})"
+        through = f"through {words}, {walk}, {_use_words(link.kind, press)}"
+        if n > 1:
+            through = f"{n} exits away, first {through}"
+        text = f"Nothing left here. In {self.short(o.name)} ({through}): {left}."
+        return _Pick(4, o.key, way.stand, walked, text, press)
+
+    def _left_in(self, o: MapMemory, guide, hops: dict[str, int]) -> str | None:
+        """What place ``o`` still has for the target, in a few words, judged by what the planner once
+        reached there (``reach``), or None."""
+        reach = o.reach
+        if not reach:
+            return None
+        groups = [g for g in _groups(o) if g.untried and _exit_reached(g, reach) and not self.done(o.key, 1, g.tiles[0])]
+        groups.sort(key=lambda g: g.kind != K_EDGE)
+        if groups:
+            return f"{_exit_words(groups[0])} has not been used"
+        stand = {t for t in reach & o.seen if (e := o.exits.get(t)) is None or e.kind == K_EDGE}
+        sides = _unseen_sides(o, o.reach)
+        for side in _sides_by_size(sides):
+            win = _Window(o, sides[side])
+            if not self.done(o.key, 2, side) and any(win.count(*t) >= MIN_GAIN for t in stand):
+                return f"the {SIDE_WORDS[side]} side has not been seen"
+        near = _near_walked(o)
+        patches = _patches({t for t in stand if t not in near and not self.done(o.key, 3, t)})
+        if not patches:
+            return None
+        back = [link.tiles[0] for link in guide.links_of(o.key) if hops.get(link.dest) == hops[o.key] - 1]
+        ax, ay = back[0] if back else min(o.stood or o.seen, key=lambda t: (t[1], t[0]))
+        tx, ty = min((t for p in patches for t in p), key=lambda t: (abs(t[0] - ax) + abs(t[1] - ay), t[1], t[0]))
+        return f"ground not walked near ({tx},{ty})"
+
+    # --- a target given before -----------------------------------------------------------
+
+    def keep(self, held: _Held) -> tuple[_Pick | None, str]:
+        """The target given before, with its walk as it is now, or None and why it ended:
+        ``timeout`` (``TARGET_ACTS``), ``reached`` (the player stands on it or beside it, or what it
+        named is no longer there to see, walk or use) or ``unreachable``."""
+        if self.ex.acts - held.given >= TARGET_ACTS:
+            return None, "timeout"
+        if held.cls == 1:
+            g = next((g for g in _groups(self.m) if g.tiles[0] == held.ident), None)
+            if g is None or not g.untried:
+                return None, "reached"
+            p = self.exit(only=held.ident)
+        elif held.cls in (2, 3) and _cheb(self.at, held.tile) <= 1:
+            return None, "reached"
+        elif held.cls == 2:
+            if not self.window(held.ident).count(*held.tile):
+                return None, "reached"
+            p = self.side(only=(held.ident, held.tile))
+        elif held.cls == 3:
+            if held.tile in self.near():
+                return None, "reached"
+            p = self.ground(only=held.tile)
+        else:
+            from harness.gen3.places import PlaceGuide       # places.py imports this module
+            o = self.ex.maps.get(held.ident)
+            guide = PlaceGuide(self.ex)
+            hops = guide.hops_from(self.m.key)
+            if o is None or o.key not in hops or self._left_in(o, guide, hops) is None:
+                return None, "reached"
+            p = self.elsewhere(only=held.ident)
+        return (p, "") if p is not None else (None, "unreachable")
+
+
 MAP_SIGN_CHARS = 32
 """A sign's text on the text map's memory rendering is cut near this many characters."""
 _COORDS = re.compile(r"\(\s*(\d+)\s*,\s*(\d+)\s*\)|(?<![\d.,])(\d+),(\d+)(?![\d,])")
