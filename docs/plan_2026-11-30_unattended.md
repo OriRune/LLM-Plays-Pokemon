@@ -56,7 +56,7 @@ Use these before measuring anything again:
 | Ornith 1.5 35B | about 26 tok/s | key `ornith35` |
 | Inkling 2 Mini UD-IQ2_XXS | about 25 tok/s, reads about 357 tok/s | **not small: 8.5 GB, a mixture of experts, text only.** Needs Unsloth's build `~/.local/lib/llama-unsloth/b12588-mix-c0c3de8-rocm-gfx103X/llama-server` (ROCm, all experts on the GPU at 32K, `-ub 256`, KV q8_0); thinking through the chat template (`reasoning_effort`, "none" for off). One game at a time. The Q4_K_XL file (17.6 GB) is the fallback if IQ2 is too weak |
 | Gemma 4 31B Q4_K_M | not measured | key `gemma31b`, Vulkan build b11716, 34 layers on the GPU, 16K, registered text only |
-| Nemotron 3.5 Bolt 74B-A9B | not measured here | the 24 GB IQ2 file and the three-part Q4 are on the archive drive (`/mnt/models` lacks part 3); the user's EQ-bench entry runs the 24 GB file on the b11716 Vulkan build with `-ngl 99 -ncmoe 88 -t 6 -tb 12 -ctk q8_0 -ctv q8_0`, `enable_thinking` in the template kwargs, text only |
+| Nemotron 3.5 Bolt 74B-A9B | not measured here | the 24 GB IQ2 file and the three-part Q4 are on the archive drive (the user was moving part 3 to `/mnt/models` on Nov 29: check all three parts are there, and that part 3 is complete at about 0.7 GB, before serving the Q4 from it); the user's EQ-bench entry runs the 24 GB file on the b11716 Vulkan build with `-ngl 99 -ncmoe 88 -t 6 -tb 12 -ctk q8_0 -ctv q8_0`, `enable_thinking` in the template kwargs, text only |
 
 Two games at once therefore only makes sense for E4B and E2B (and the 9B text models if two fit).
 
