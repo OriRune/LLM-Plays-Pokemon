@@ -66,6 +66,21 @@ fit, the turn plays those (``record.actions``), ``record.presses_requested`` kee
 ``extra["presses_cut"]`` is ``{"asked", "used"}`` and the next feedback line says so; replay compares
 ``used``.
 
+Thinking (WP3.9). Every call in ``extra["model_calls"]`` (and a reflection's) says the thinking level
+asked for (``thinking_level``), why (``thinking_reason``), whether it was cut and how much it thought
+(``thinking_tokens``, ``thinking_tokens_estimated``). A call that asked for thinking and ran out
+before answering (the client's ``thinking_cut`` from ``model.thinking_max_tokens``, or ``max_tokens``
+reached with thinking and no reply text) is not given the "keep the reasoning short" retry: the one
+retry goes with thinking off (``thinking_reason`` ``retry_after_cut``), the same seed the retry always
+has, and ``THINKING_CUT_RETRY`` as its message. The cut attempt is in ``attempts`` with reason
+``thinking_cut`` and its partial thinking, and ``extra["thinking_cut"]`` lists each cut (attempt, by,
+tokens). A call that did not ask for thinking keeps the old wording. With ``thinking_on_demand``
+(help that acts on the model's behalf: it decides how the model is called, never what it is shown)
+play calls ask for thinking off, except on a turn whose prompt shows a stuck notice (``record.nudge``
+under ``loop_detection``) or after a model turn skipped for an invalid reply (not a server failure, not
+a thinking cut); reflections as ``model.thinking_reflections`` says; story calls never. Without it the
+loop passes no level and every call asks for ``model.thinking``, as before.
+
 Operator hints are shown in ``prompt.hint_turns`` of the model's prompts (``_ActiveHint``): the turn a
 hint is given on as it was, later turns with the label "(hint given on turn N)", newest last; a prompt the
 server never answered does not count a show (``extra["hints_uncounted"]``), and each turn's list is in
@@ -231,11 +246,30 @@ _TRANSCRIPT_KEEP = 500
 
 class Model(Protocol):
     """What the loop needs from a model client. ``max_tokens`` replaces the
-    configured output cap for one call (the reflection call has its own)."""
+    configured output cap for one call (the reflection call has its own). ``thinking``
+    replaces ``model.thinking`` for one call; the loop passes it only when it decides the
+    level itself (``thinking_on_demand``, or the retry after a thinking cut), so a model
+    without the keyword works as before when neither happens."""
 
     def complete(
-        self, messages: Sequence[Any], *, seed: int, schema: Any = None, max_tokens: int | None = None
+        self, messages: Sequence[Any], *, seed: int, schema: Any = None, max_tokens: int | None = None,
+        thinking: str | None = None,
     ) -> ModelResponse: ...
+
+
+#: The retry message after a call whose thinking ran too long (stopped by ``model.thinking_max_tokens``,
+#: or run into ``max_tokens`` with no reply text): the retry is made with thinking off.
+THINKING_CUT_RETRY = "Your thinking ran too long and was stopped before you answered. Answer now with only the JSON object."
+
+
+class _NoThinking:
+    """A model whose calls never think: story calls under ``thinking_on_demand``."""
+
+    def __init__(self, model: Model):
+        self.model = model
+
+    def complete(self, messages: Sequence[Any], **kwargs: Any) -> ModelResponse:
+        return self.model.complete(messages, **{**kwargs, "thinking": "off"})
 
 
 @dataclass(frozen=True)
@@ -629,6 +663,7 @@ class _Trial:
         self.last_actions: str | None = None
         self.last_skipped = False
         self.model_errors_in_a_row = 0
+        self._skipped_invalid = False  # the last model turn was skipped for an invalid reply (thinking on demand)
         self.finished = False
 
         # knowledge base and reflection
@@ -1085,20 +1120,23 @@ class _Trial:
             return f"{feedback} {note}"
         return feedback
 
-    def _complete_through_outage(self, turn: int, attempt: int, messages, schema, calls: list[dict[str, Any]]):
+    def _complete_through_outage(self, turn: int, attempt: int, messages, schema, calls: list[dict[str, Any]],
+                                 thinking: str | None = None):
         """One play call. With ``model.outage_wait_s`` above 0, a call the server failed is
         tried again with the same seed (so the turn comes out as it would have) after a wait
         that grows from 10 to 60 seconds, until it answers or that much time has gone by since
         the first failure. Each failed try is listed in ``calls`` with the wait that followed.
         A request the server refuses (HTTP 4xx) and a config error are raised at once. The
-        waiting never steps the emulator and ends when the run is asked to stop."""
+        waiting never steps the emulator and ends when the run is asked to stop. ``thinking``
+        (None: the configured level) is passed to the model only when it is set."""
         limit = self.config.model.outage_wait_s
         seed = call_seed(self.seed, turn, attempt)
         waited, delay = 0.0, OUTAGE_FIRST_WAIT_S
+        extra = {} if thinking is None else {"thinking": thinking}
         while True:
             began = time.monotonic()
             try:
-                return self.model.complete(messages, seed=seed, schema=schema)
+                return self.model.complete(messages, seed=seed, schema=schema, **extra)
             except ModelError as exc:
                 waited += time.monotonic() - began
                 refused = exc.kind == "config" or (exc.kind == "http" and exc.status is not None and 400 <= exc.status < 500)
@@ -1135,11 +1173,12 @@ class _Trial:
         prompt_tokens: int | None = None
         completion_tokens: int | None = None
         parsed: ParsedReply | None = None
+        thinking, why = self._play_thinking(record)
 
         for attempt in range(2):
             self.notify("model_call", turn=turn, attempt=attempt)
             try:
-                response = self._complete_through_outage(turn, attempt, messages, schema, calls)
+                response = self._complete_through_outage(turn, attempt, messages, schema, calls, thinking)
             except ModelError as exc:
                 self.notify("model_error", turn=turn, attempt=attempt, kind=exc.kind, message=exc.message)
                 self.model_errors_in_a_row += 1
@@ -1151,7 +1190,8 @@ class _Trial:
             latency += response.latency_s
             prompt_tokens = _add(prompt_tokens, response.prompt_tokens)
             completion_tokens = _add(completion_tokens, response.completion_tokens)
-            calls.append(_call_info(response))
+            asked = self.config.model.thinking if thinking is None else thinking
+            calls.append(_call_info(response, asked, why))
             record.reply_raw = response.text
             record.thinking = response.thinking or None
             record.truncated = response.truncated
@@ -1168,6 +1208,22 @@ class _Trial:
                 first_token_s=response.first_token_s,
                 truncated=response.truncated,
             )
+            ran_long = _thinking_ran_long(response, asked)
+            if ran_long is not None:
+                # The hidden thinking ran too long, not the reply: retry with thinking off and say so.
+                self.notify("reply", **seen, invalid_reason="thinking_cut")
+                self.result.invalid_replies += 1
+                record.invalid_reason = "thinking_cut"
+                record.extra.setdefault("thinking_cut", []).append(_cut_info(response, ran_long, attempt))
+                if attempt == 0:
+                    record.attempts.append(_attempt(response, "thinking_cut"))
+                    messages = [
+                        *messages,
+                        {"role": "assistant", "content": response.text or "(empty reply)"},
+                        {"role": "user", "content": THINKING_CUT_RETRY},
+                    ]
+                    thinking, why = "off", "retry_after_cut"
+                continue
             try:
                 parsed = parse_reply(
                     response.text, truncated=response.truncated, knowledge=knowledge, commentary=commentary,
@@ -1217,7 +1273,39 @@ class _Trial:
         record.prompt_tokens = prompt_tokens
         record.completion_tokens = completion_tokens
         record.extra["model_calls"] = calls
+        # The next turn thinks on demand after a turn skipped for an invalid reply (not a server failure).
+        reason = record.invalid_reason or ""
+        self._skipped_invalid = parsed is None and not reason.startswith("model_error") and reason != "thinking_cut"
         return parsed
+
+    def _play_thinking(self, record: TurnRecord) -> tuple[str | None, str]:
+        """The thinking level for this turn's play call and why: ``(None, "config")`` (or ``"off"``)
+        without ``thinking_on_demand``, when every call asks for ``model.thinking``. With it, thinking
+        is on (at ``model.thinking``) when the prompt shows a stuck notice (the nudge, an area notice or
+        an escalation, all in ``record.nudge``, shown only under ``loop_detection``) or the last model
+        turn was skipped for an invalid reply; else off. Both are things the model is shown this turn."""
+        cfg = self.config
+        if not cfg.help.thinking_on_demand:
+            return None, "config" if cfg.model.thinking != "off" else "off"
+        why = []
+        if cfg.help.loop_detection and record.nudge:
+            why.append("notice")
+        if self._skipped_invalid:
+            why.append("after_invalid")
+        if why:
+            return cfg.model.thinking, "+".join(why)
+        return "off", "not_needed"
+
+    def _reflection_thinking(self, trigger: str) -> tuple[str | None, str]:
+        """Like ``_play_thinking`` for a reflection: with ``thinking_on_demand``, on as
+        ``model.thinking_reflections`` says (``all``, ``escalation_milestone`` or ``none``)."""
+        cfg = self.config
+        if not cfg.help.thinking_on_demand:
+            return None, "config" if cfg.model.thinking != "off" else "off"
+        which = cfg.model.thinking_reflections
+        if which == "all" or (which == "escalation_milestone" and {"escalation", "milestone"} & set(trigger.split("+"))):
+            return cfg.model.thinking, "reflection"
+        return "off", "not_needed"
 
     # ----------------------------------------------------------- commentary
 
@@ -1457,11 +1545,13 @@ class _Trial:
         prompt_tokens: int | None = None
         completion_tokens: int | None = None
         parsed = None
+        thinking, why = self._reflection_thinking(pending.trigger)
         for attempt in range(2):
             seed = call_seed(self.seed, turn, REFLECTION_SEED_OFFSET + attempt)
             info["seeds"].append(seed)
             try:
-                response = self.model.complete(messages, seed=seed, schema=schema, max_tokens=max_tokens)
+                response = self.model.complete(messages, seed=seed, schema=schema, max_tokens=max_tokens,
+                                               **({} if thinking is None else {"thinking": thinking}))
             except ModelError as exc:
                 info["model_calls"].append({"error": exc.as_record()})
                 info["invalid_reason"] = f"model_error:{exc.kind}"
@@ -1470,10 +1560,24 @@ class _Trial:
             latency += response.latency_s
             prompt_tokens = _add(prompt_tokens, response.prompt_tokens)
             completion_tokens = _add(completion_tokens, response.completion_tokens)
-            info["model_calls"].append(_call_info(response))
+            asked = self.config.model.thinking if thinking is None else thinking
+            info["model_calls"].append(_call_info(response, asked, why))
             info["raw"] = response.text
             info["thinking"] = response.thinking or None
             info["truncated"] = response.truncated
+            ran_long = _thinking_ran_long(response, asked)
+            if ran_long is not None:  # as for a play call: once more with thinking off, saying why
+                info["invalid_reason"] = "thinking_cut"
+                info.setdefault("thinking_cut", []).append(_cut_info(response, ran_long, attempt))
+                if attempt == 0:
+                    info["attempts"].append(_attempt(response, "thinking_cut").to_json())
+                    messages = [
+                        *messages,
+                        {"role": "assistant", "content": response.text or "(empty reply)"},
+                        {"role": "user", "content": THINKING_CUT_RETRY},
+                    ]
+                    thinking, why = "off", "retry_after_cut"
+                continue
             try:
                 parsed = parse_reflection(
                     response.text, truncated=response.truncated, side_goals=self.config.help.side_goals,
@@ -1584,9 +1688,11 @@ class _Trial:
         saved = getattr(self.model, "on_delta", None)
         if saved is not None:
             self.model.on_delta = None  # the story is not the model's thought for this turn: keep it out of the stream
+        # Under thinking on demand a story call never thinks; otherwise it asks for model.thinking as before.
+        model = _NoThinking(self.model) if self.config.help.thinking_on_demand else self.model
         try:
             outcome = write_entry(
-                self.model, self.config.story, stretch, self.story.entries,
+                model, self.config.story, stretch, self.story.entries,
                 seed_for=lambda attempt: call_seed(self.seed, last, STORY_SEED_OFFSET + attempt),
             )
         finally:
@@ -2144,7 +2250,11 @@ def _members(members: Sequence[Any]) -> list[dict[str, Any]]:
     return out
 
 
-def _call_info(response: ModelResponse) -> dict[str, Any]:
+def _call_info(response: ModelResponse, thinking: str | None = None, why: str | None = None) -> dict[str, Any]:
+    """One call for ``extra["model_calls"]``: what the server said, and the thinking level asked for
+    (``thinking_level``), why (``thinking_reason``: ``config`` or ``off`` without thinking on demand;
+    ``notice``, ``after_invalid``, ``reflection``, ``not_needed`` with it; ``retry_after_cut``), whether
+    the cap cut it and how much it thought."""
     return {
         "finish_reason": response.finish_reason,
         "thinking_source": response.thinking_source,
@@ -2154,7 +2264,46 @@ def _call_info(response: ModelResponse) -> dict[str, Any]:
         "request_options": response.request_options,
         "model": response.model,
         "first_token_s": response.first_token_s,
+        "thinking_level": response.thinking_level or thinking,
+        "thinking_reason": why,
+        "thinking_cut": response.thinking_cut,
+        "thinking_tokens": response.thinking_tokens,
+        "thinking_tokens_estimated": response.thinking_tokens_estimated,
     }
+
+
+def _thinking_ran_long(response: ModelResponse, asked: str | None) -> str | None:
+    """How a call that asked for thinking ran out before answering: ``"cap"`` (the harness's
+    ``model.thinking_max_tokens`` stopped it), ``"max_tokens"`` (the server's cap ended it with
+    thinking and no reply text), or None. A call that did not ask for thinking is never counted:
+    its truncation keeps the old wording."""
+    if response.thinking_cut:
+        return "cap"
+    if asked not in (None, "off") and response.truncated and not response.text.strip() and response.thinking:
+        return "max_tokens"
+    return None
+
+
+def _cut_info(response: ModelResponse, by: str, attempt: int) -> dict[str, Any]:
+    return {
+        "attempt": attempt,
+        "by": by,
+        "thinking_tokens": response.thinking_tokens,
+        "thinking_tokens_estimated": response.thinking_tokens_estimated,
+        "latency_s": response.latency_s,
+    }
+
+
+def _attempt(response: ModelResponse, reason: str) -> Attempt:
+    return Attempt(
+        raw=response.text,
+        invalid_reason=reason,
+        thinking=response.thinking or None,
+        truncated=response.truncated,
+        latency_s=response.latency_s,
+        prompt_tokens=response.prompt_tokens,
+        completion_tokens=response.completion_tokens,
+    )
 
 
 def _join_notices(existing: str | None, notices: Sequence[str]) -> str | None:

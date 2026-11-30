@@ -23,6 +23,44 @@ response, never as a silent difference between runs:
 How thinking is requested depends on the runtime and is chosen by
 ``model.thinking_style`` (see ``THINKING_STYLES`` in config.py).
 
+Thinking per call. ``complete(..., thinking=None)`` asks for ``model.thinking``; a level from
+``THINKING_LEVELS`` asks for that level for this one call, in the configured style.
+``reasoning_effort`` sends ``"none"`` for off and the level otherwise; ``chat_template_kwargs``
+sends ``enable_thinking`` false for off and true with ``reasoning_effort`` otherwise (a template
+that reads only ``enable_thinking``, such as Gemma's on llama.cpp, then knows just on and off:
+low, medium and high are the same there). Style ``none`` sends nothing and cannot switch
+thinking: it accepts only ``"off"``, which there means "not asked", and refuses any other level
+with a ``config`` error. ``ModelResponse.thinking_level`` is the level asked for.
+
+The thinking cap (``model.thinking_max_tokens`` above 0). It applies to a call that asks for
+thinking (level not ``off``):
+
+* the request's ``max_tokens`` is the reply's cap (``model.max_tokens``, or the call's own
+  ``max_tokens``) plus the thinking cap, since llama.cpp and others count thinking inside
+  ``max_tokens``; a call without thinking is sent the reply's cap alone;
+* the call is streamed. With ``model.stream`` off the client streams it all the same, but does
+  not pass its pieces to ``on_delta`` (nobody asked to watch), and ``request_options`` shows the
+  ``stream`` fields as they were sent;
+* the thinking received is counted as it arrives. The count is the server's own when it sends
+  one mid-stream before any reply text (``usage.completion_tokens_details.reasoning_tokens``,
+  ``usage.completion_tokens`` or ``timings.predicted_n``) and it is not smaller than the number of
+  pieces received; otherwise it is an estimate, the larger of the pieces received and the
+  characters divided by 3.5 (llama.cpp sends one token per piece, so there the pieces are exact;
+  Gemma's thinking runs about 3 characters a token, so characters alone undercount);
+* once the count passes the cap while no reply text has started, the client stops reading and
+  closes the connection (llama.cpp then stops generating), and returns a response with
+  ``thinking_cut`` true, the partial thinking in ``thinking``, empty ``text``, ``truncated`` false
+  and ``finish_reason`` None. It is not a ``ModelError``: the server is fine. Once reply text has
+  started the call is never cut; ``max_tokens`` still bounds it.
+
+Inline thinking (``<think>`` in the content) is counted while its block is open; a template that
+opens the block in the prompt (only a closing tag arrives) cannot be told from reply text while it
+streams, so the cap cannot cut it. llama.cpp and Strata send thinking in ``reasoning_content``.
+
+Every response says how much it thought: ``thinking_tokens`` (0 with no thinking text) and
+``thinking_tokens_estimated`` (false only when the server reported reasoning tokens, or for a
+mid-stream count as above). A whole body is estimated from its characters / 3.5.
+
 Errors are ``ModelError`` with a ``kind``: ``connection``, ``timeout``,
 ``http``, ``malformed`` or ``config``. Connection-level failures are retried up
 to ``model.connection_retries`` times; timeouts and anything that arrived as an
@@ -56,15 +94,16 @@ from __future__ import annotations
 
 import http.client
 import json
+import math
 import os
 import re
 import time
 import urllib.error
 import urllib.request
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Callable, Mapping, Sequence
 
-from harness.core.config import ModelConfig
+from harness.core.config import THINKING_LEVELS, ModelConfig
 
 __all__ = [
     "ERROR_KINDS",
@@ -72,6 +111,7 @@ __all__ = [
     "ModelError",
     "ModelResponse",
     "SCHEMA_NAME",
+    "estimate_tokens",
     "split_thinking",
 ]
 
@@ -128,6 +168,55 @@ class _Streamed:
     """Every ``data:`` payload, for ``raw``."""
     stray: list[str] = field(default_factory=list)
     """Lines that were not server-sent events, kept in case the server ignored ``stream``."""
+    thinking_pieces: int = 0
+    """Pieces of thinking received (field or inline) before any reply text."""
+    server_thinking: int | None = None
+    """The server's own count of the thinking so far, when it sent one before any reply text."""
+    text_started: bool = False
+    """Reply text (not thinking) has begun to arrive."""
+    thinking_chars: int = 0
+    """Characters of thinking received before any reply text."""
+    cut: bool = False
+    """The thinking cap stopped the stream."""
+    counted: tuple[int, bool] | None = None
+    """``_thinking_count`` at the moment reply text began."""
+
+
+def _thinking_count(st: _Streamed) -> tuple[int, bool]:
+    """``(tokens, estimated)`` for the thinking a stream has received: the server's count when it
+    sent one before any reply text and it is not below the pieces received (a count can never be
+    smaller than the pieces it came in), else the larger of the pieces and characters / 3.5."""
+    if st.server_thinking is not None and st.server_thinking >= st.thinking_pieces:
+        return st.server_thinking, False
+    return max(st.thinking_pieces, math.ceil(st.thinking_chars / CHARS_PER_TOKEN)), True
+
+
+_INLINE_OPEN = re.compile(r"\s*<(?:think|thinking)>")
+
+
+def _inline_open(content: str) -> bool:
+    """The content so far is an inline thinking block that has not been closed."""
+    return bool(_INLINE_OPEN.match(content)) and _CLOSE.search(content) is None
+
+
+def _server_count(event: Mapping[str, Any]) -> int | None:
+    """A token count a stream event carries: reasoning tokens, else completion tokens, else
+    llama.cpp's ``timings.predicted_n``. Used only while no reply text has arrived."""
+    usage = event.get("usage") if isinstance(event.get("usage"), dict) else {}
+    details = usage.get("completion_tokens_details")
+    if isinstance(details, dict) and _int_or_none(details.get("reasoning_tokens")):
+        return _int_or_none(details.get("reasoning_tokens"))
+    if _int_or_none(usage.get("completion_tokens")):
+        return _int_or_none(usage.get("completion_tokens"))
+    timings = event.get("timings")
+    if isinstance(timings, dict) and _int_or_none(timings.get("predicted_n")):
+        return _int_or_none(timings.get("predicted_n"))
+    return None
+
+
+def _reasoning_tokens(usage: Mapping[str, Any]) -> int | None:
+    details = usage.get("completion_tokens_details") if isinstance(usage, Mapping) else None
+    return _int_or_none(details.get("reasoning_tokens")) if isinstance(details, dict) else None
 
 
 @dataclass(frozen=True)
@@ -162,6 +251,26 @@ class ModelResponse:
     """The model name the server says answered, if it says."""
     first_token_s: float | None = None
     """Streaming only: seconds from sending to the first piece of the reply (thinking or text)."""
+    thinking_level: str | None = None
+    """The thinking level this call asked for (one of ``THINKING_LEVELS``)."""
+    thinking_cut: bool = False
+    """The harness's thinking cap stopped the call before any reply text (``text`` is empty and
+    ``thinking`` holds what came). See the module docstring."""
+    thinking_tokens: int | None = None
+    """Thinking tokens this call produced: the server's count, or an estimate (see the next field)."""
+    thinking_tokens_estimated: bool = False
+    """``thinking_tokens`` is an estimate (pieces or characters), not a count from the server."""
+
+
+#: Characters per token assumed when thinking is counted by its characters.
+CHARS_PER_TOKEN = 3.5
+
+
+def estimate_tokens(text: str, pieces: int = 0) -> int:
+    """The larger of ``pieces`` and ``len(text) / CHARS_PER_TOKEN`` rounded up (0 for no text)."""
+    if not text:
+        return pieces
+    return max(pieces, math.ceil(len(text) / CHARS_PER_TOKEN))
 
 
 class ModelError(Exception):
@@ -328,16 +437,35 @@ class ModelClient:
 
     # -- request building --------------------------------------------------
 
-    def thinking_options(self) -> dict[str, Any]:
-        """The request fields that carry ``model.thinking``, for ``model.thinking_style``."""
-        level, style = self.config.thinking, self.config.thinking_style
+    def thinking_level(self, thinking: str | None = None) -> str:
+        """The level a call asks for: ``thinking`` when given, else ``model.thinking``. Raises a
+        ``config`` ``ModelError`` for an unknown level, or for a level other than off with style
+        ``none`` (which has no way to ask)."""
+        level = self.config.thinking if thinking is None else thinking
+        if level not in THINKING_LEVELS:
+            raise ModelError("config", f"thinking must be one of {', '.join(THINKING_LEVELS)}, got {level!r}")
+        if self.config.thinking_style == "none" and level != "off":
+            raise ModelError(
+                "config", f"thinking {level!r} cannot be asked for with model.thinking_style 'none', which sends nothing"
+            )
+        return level
+
+    def thinking_options(self, thinking: str | None = None) -> dict[str, Any]:
+        """The request fields that carry the thinking level (``thinking``, else ``model.thinking``),
+        for ``model.thinking_style``."""
+        level, style = self.thinking_level(thinking), self.config.thinking_style
         if style == "reasoning_effort":
             return {"reasoning_effort": "none" if level == "off" else level}
         if style == "chat_template_kwargs":
             if level == "off":
                 return {"chat_template_kwargs": {"enable_thinking": False}}
             return {"chat_template_kwargs": {"enable_thinking": True, "reasoning_effort": level}}
-        return {}  # "none": the config already requires thinking = "off"
+        return {}  # "none": only "off" gets here, meaning "not asked"
+
+    def thinking_cap(self, thinking: str | None = None) -> int:
+        """The thinking cap for a call at this level: ``model.thinking_max_tokens`` when the call
+        thinks, else 0 (no cap)."""
+        return self.config.thinking_max_tokens if self.thinking_level(thinking) != "off" else 0
 
     def build_request(
         self,
@@ -346,23 +474,28 @@ class ModelClient:
         seed: int,
         schema: Mapping[str, Any] | None = None,
         max_tokens: int | None = None,
+        thinking: str | None = None,
     ) -> dict[str, Any]:
         """The JSON body ``complete`` would send. ``max_tokens`` replaces
-        ``model.max_tokens`` for this one request (the reflection call has its own cap)."""
+        ``model.max_tokens`` for this one request (the reflection call has its own cap);
+        ``thinking`` replaces ``model.thinking``. With a thinking cap, a thinking call's
+        ``max_tokens`` is the reply's cap plus the thinking cap, and the call is streamed."""
         cfg = self.config
         if max_tokens is not None and (isinstance(max_tokens, bool) or not isinstance(max_tokens, int) or max_tokens < 1):
             raise ModelError("config", f"max_tokens must be a positive integer, got {max_tokens!r}")
+        cap = self.thinking_cap(thinking)
+        stream = cfg.stream or cap > 0
         body: dict[str, Any] = {
             "model": cfg.name,
             "messages": list(messages),
             "temperature": cfg.temperature,
-            "max_tokens": cfg.max_tokens if max_tokens is None else max_tokens,
+            "max_tokens": (cfg.max_tokens if max_tokens is None else max_tokens) + cap,
             "seed": seed,
-            "stream": cfg.stream,
+            "stream": stream,
         }
-        if cfg.stream:
+        if stream:
             body["stream_options"] = {"include_usage": True}
-        body.update(self.thinking_options())
+        body.update(self.thinking_options(thinking))
         if cfg.json_schema and schema is not None:
             body["response_format"] = {
                 "type": "json_schema",
@@ -379,17 +512,23 @@ class ModelClient:
         seed: int,
         schema: Mapping[str, Any] | None = None,
         max_tokens: int | None = None,
+        thinking: str | None = None,
     ) -> ModelResponse:
         """Send ``messages`` and return the reply. Raises ``ModelError``.
-        ``max_tokens``, if given, replaces ``model.max_tokens`` for this call."""
+        ``max_tokens``, if given, replaces ``model.max_tokens`` for this call (the reply's cap);
+        ``thinking``, if given, replaces ``model.thinking`` for this call (see the module
+        docstring for the thinking cap)."""
         if not messages:
             raise ModelError("config", "no messages to send")
-        body = self.build_request(messages, seed=seed, schema=schema, max_tokens=max_tokens)
+        body = self.build_request(messages, seed=seed, schema=schema, max_tokens=max_tokens, thinking=thinking)
         options = {k: v for k, v in body.items() if k != "messages"}
+        level, cap = self.thinking_level(thinking), self.thinking_cap(thinking)
         if body["stream"]:
-            return self._complete_stream(body, options)
-        raw, latency, attempts = self._exchange("POST", "/chat/completions", body)
-        return self._parse(raw, latency, attempts, options)
+            response = self._complete_stream(body, options, cap=cap, watched=self.config.stream)
+        else:
+            raw, latency, attempts = self._exchange("POST", "/chat/completions", body)
+            response = self._parse(raw, latency, attempts, options)
+        return replace(response, thinking_level=level)
 
     def list_models(self) -> list[str]:
         """Model ids from ``GET {base_url}/models``. Raises ``ModelError``."""
@@ -586,8 +725,12 @@ class ModelClient:
         raw: str,
         options: dict[str, Any],
         first_token_s: float | None = None,
+        thinking_count: tuple[int, bool] | None = None,
+        thinking_cut: bool = False,
     ) -> ModelResponse:
-        """The one place a ``ModelResponse`` is made, for a whole body and for a stream alike."""
+        """The one place a ``ModelResponse`` is made, for a whole body and for a stream alike.
+        ``thinking_count`` is a stream's ``(tokens, estimated)`` count of its thinking; without
+        it the thinking is estimated from its characters. A server's reasoning-token count wins."""
         stuck = _REPEATED.match(content.strip())
         if stuck is not None:  # a body that came whole; a stream is caught piece by piece
             raise _stuck_server(stuck.group(1), len(stuck.group(0)) // len(stuck.group(1)))
@@ -599,6 +742,15 @@ class ModelClient:
         finish = finish if isinstance(finish, str) else None
         details = usage.get("prompt_tokens_details")
         cached = _int_or_none(details.get("cached_tokens")) if isinstance(details, dict) else None
+        reported = _reasoning_tokens(usage)
+        if reported is not None:
+            tokens, estimated = reported, False
+        elif not thinking:
+            tokens, estimated = 0, False
+        elif thinking_count is not None:
+            tokens, estimated = thinking_count
+        else:
+            tokens, estimated = estimate_tokens(thinking), True
         return ModelResponse(
             text=text,
             thinking=thinking,
@@ -615,6 +767,9 @@ class ModelClient:
             request_options=options,
             model=served_by if isinstance(served_by, str) else None,
             first_token_s=first_token_s,
+            thinking_cut=thinking_cut,
+            thinking_tokens=tokens,
+            thinking_tokens_estimated=estimated,
         )
 
     # -- streaming ---------------------------------------------------------
@@ -628,18 +783,43 @@ class ModelClient:
         except Exception:  # a watcher must never break a call
             pass
 
-    def _complete_stream(self, body: dict[str, Any], options: dict[str, Any]) -> ModelResponse:
-        streamed, latency, attempts = self._exchange("POST", "/chat/completions", body, read=self._read_stream)
+    def _complete_stream(
+        self, body: dict[str, Any], options: dict[str, Any], *, cap: int = 0, watched: bool = True
+    ) -> ModelResponse:
+        """Read a streamed reply. ``cap`` is the thinking cap (0: none); ``watched`` False keeps
+        the pieces from ``on_delta`` (the client streams only because of the cap)."""
+        streamed, latency, attempts = self._exchange(
+            "POST", "/chat/completions", body,
+            read=lambda resp, started: self._read_stream(resp, started, cap=cap, watched=watched),
+        )
         if streamed.events == 0 and streamed.stray:
             # The server answered with one ordinary body and ignored ``stream``: use it, and show it
             # to the watcher in one piece.
             raw = self._scrub("\n".join(streamed.stray))
             response = self._parse(raw, latency, attempts, options)
-            self._emit("thinking", response.thinking)
-            self._emit("text", response.text)
+            if watched:
+                self._emit("thinking", response.thinking)
+                self._emit("text", response.text)
             return response
         if streamed.events == 0:
             raise ModelError("malformed", "the server sent an empty stream", attempts=attempts)
+        if streamed.cut:
+            # The thinking cap stopped it: no finish_reason, and no reply text yet by definition.
+            return self._assemble(
+                content="".join(streamed.content),
+                field_thinking="".join(streamed.thinking).strip(),
+                finish=None,
+                usage=streamed.usage,
+                timings=streamed.timings,
+                served_by=streamed.served_by,
+                latency=latency,
+                attempts=attempts,
+                raw="\n".join(f"data: {line}" for line in streamed.lines),
+                options=options,
+                first_token_s=streamed.first_token_s,
+                thinking_count=_thinking_count(streamed),
+                thinking_cut=True,
+            )
         if streamed.finish is None:
             raise ModelError(
                 "malformed" if streamed.done else "connection",
@@ -667,13 +847,17 @@ class ModelClient:
             raw="\n".join(f"data: {line}" for line in streamed.lines),
             options=options,
             first_token_s=streamed.first_token_s,
+            thinking_count=streamed.counted or _thinking_count(streamed),
         )
 
-    def _read_stream(self, resp: Any, started: float) -> _Streamed:
-        """Read server-sent events from an open response until ``[DONE]`` or the end."""
+    def _read_stream(self, resp: Any, started: float, *, cap: int = 0, watched: bool = True) -> _Streamed:
+        """Read server-sent events from an open response until ``[DONE]``, the end, or (with
+        ``cap`` above 0) the thinking passing the cap before any reply text. ``watched`` False
+        keeps the pieces from ``on_delta``."""
         st = _Streamed()
         pending: list[str] = []
         last_piece, repeats = "", 0
+        emit = self._emit if watched else (lambda kind, text: None)
 
         def dispatch() -> bool:
             """Handle one event; True once the stream is over."""
@@ -728,7 +912,25 @@ class ModelClient:
                         if st.first_token_s is None:
                             st.first_token_s = time.perf_counter() - started
                         store.append(text)
-                        self._emit(kind, text)
+                        emit(kind, text)
+                if not st.text_started:
+                    if thinking:
+                        st.thinking_pieces += 1
+                        st.thinking_chars += len(thinking)
+                    if isinstance(piece, str) and piece:
+                        if _inline_open("".join(st.content)):
+                            st.thinking_pieces += 1  # a piece of an inline <think> block still open
+                            st.thinking_chars += len(piece)
+                        elif "".join(st.content).strip():
+                            st.text_started = True
+                            st.counted = _thinking_count(st)  # what the thinking came to
+            if not st.text_started:
+                count = _server_count(event)
+                if count is not None:
+                    st.server_thinking = count
+                if cap and _thinking_count(st)[0] > cap:
+                    st.cut = True
+                    return True  # stop reading; leaving the response closes the connection
             finish = choice.get("finish_reason")
             if isinstance(finish, str) and finish:
                 st.finish = finish

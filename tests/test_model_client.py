@@ -1057,3 +1057,196 @@ def test_a_whole_body_of_one_piece_repeated_is_a_broken_server_and_ordinary_repe
     assert exc.value.kind == "malformed"
     fine = '{"reasoning": "no no no no no, ha ha ha", "actions": [{"button": "A"}, {"button": "A"}, {"button": "A"}]}'
     assert client_for(serve(Reply(body=chat(fine)))).complete(MESSAGES, seed=1).text == fine
+
+
+# --------------------------------------------------------------------------
+# Thinking per call, the thinking cap and its counting (WP3.9)
+# --------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("config_level", ["off", "high"])
+@pytest.mark.parametrize("level", THINKING_LEVELS)
+def test_a_call_can_ask_for_its_own_thinking_level_in_the_reasoning_effort_style(serve, config_level, level):
+    fake = serve(Reply(body=chat()))
+    resp = client_for(fake, thinking=config_level, thinking_style="reasoning_effort").complete(MESSAGES, seed=1, thinking=level)
+    assert fake.requests[0]["body"]["reasoning_effort"] == ("none" if level == "off" else level)
+    assert resp.thinking_level == level and resp.request_options["reasoning_effort"] == fake.requests[0]["body"]["reasoning_effort"]
+
+
+@pytest.mark.parametrize("config_level", ["off", "high"])
+@pytest.mark.parametrize("level", THINKING_LEVELS)
+def test_a_call_can_ask_for_its_own_thinking_level_in_the_chat_template_kwargs_style(serve, config_level, level):
+    fake = serve(Reply(body=chat()))
+    resp = client_for(fake, thinking=config_level, thinking_style="chat_template_kwargs").complete(MESSAGES, seed=1, thinking=level)
+    sent = fake.requests[0]["body"]["chat_template_kwargs"]
+    assert sent == ({"enable_thinking": False} if level == "off" else {"enable_thinking": True, "reasoning_effort": level})
+    assert "reasoning_effort" not in fake.requests[0]["body"] and resp.thinking_level == level
+
+
+def test_style_none_takes_only_off_per_call_and_refuses_a_level_without_sending(serve):
+    fake = serve(Reply(body=chat()))
+    client = client_for(fake, thinking="off", thinking_style="none")
+    assert client.complete(MESSAGES, seed=1, thinking="off").thinking_level == "off"
+    assert not {"reasoning_effort", "chat_template_kwargs"} & set(fake.requests[0]["body"])
+    for level in ("low", "high", "max"):
+        with pytest.raises(ModelError) as exc:
+            client.complete(MESSAGES, seed=1, thinking=level)
+        assert exc.value.kind == "config"
+    assert len(fake.requests) == 1
+
+
+def test_the_response_says_the_configured_level_when_the_call_names_none(serve):
+    fake = serve(Reply(body=chat()))
+    assert client_for(fake, thinking="medium").complete(MESSAGES, seed=1).thinking_level == "medium"
+
+
+@pytest.mark.parametrize("stream", [False, True])
+@pytest.mark.parametrize("style,level", [("reasoning_effort", "off"), ("reasoning_effort", "high"),
+                                         ("chat_template_kwargs", "off"), ("chat_template_kwargs", "low"),
+                                         ("none", "off")])
+def test_without_a_cap_or_a_per_call_level_the_request_is_what_it_always_was(serve, stream, style, level):
+    events = [ev(chunk(REPLY_JSON, finish="stop")), ev("[DONE]")]
+    fake = serve(Reply(stream=events) if stream else Reply(body=chat()))
+    client = client_for(fake, thinking=level, thinking_style=style, stream=stream, max_tokens=321, temperature=0.2)
+    client.complete(MESSAGES, seed=99)
+    client.complete(MESSAGES, seed=99, thinking=level)  # naming the configured level changes nothing
+    expected: dict[str, Any] = {"model": "test-model", "messages": MESSAGES, "temperature": 0.2, "max_tokens": 321,
+                                "seed": 99, "stream": stream}
+    if stream:
+        expected["stream_options"] = {"include_usage": True}
+    if style == "reasoning_effort":
+        expected["reasoning_effort"] = "none" if level == "off" else level
+    elif style == "chat_template_kwargs":
+        expected["chat_template_kwargs"] = (
+            {"enable_thinking": False} if level == "off" else {"enable_thinking": True, "reasoning_effort": level})
+    for req in fake.requests:
+        assert json.dumps(req["body"]) == json.dumps(expected)  # same fields, same order, same values
+
+
+def test_a_cap_gives_a_thinking_call_its_room_on_top_of_the_reply_and_a_call_without_thinking_none(serve):
+    events = [ev(chunk(REPLY_JSON, finish="stop")), ev("[DONE]")]
+    fake = serve(Reply(stream=events), Reply(stream=events), Reply(body=chat()))
+    client = client_for(fake, thinking="high", thinking_style="chat_template_kwargs", max_tokens=500, thinking_max_tokens=1000)
+    client.complete(MESSAGES, seed=1)
+    client.complete(MESSAGES, seed=1, max_tokens=600)  # a reflection's own reply cap
+    client.complete(MESSAGES, seed=1, thinking="off")
+    thinking, reflection, plain = (r["body"] for r in fake.requests)
+    assert thinking["max_tokens"] == 1500 and thinking["stream"] is True and thinking["stream_options"] == {"include_usage": True}
+    assert reflection["max_tokens"] == 1600
+    assert plain["max_tokens"] == 500 and plain["stream"] is False and "stream_options" not in plain
+
+
+THOUGHTS = [f"Wait, the map says row {i:02d}. " for i in range(40)]  # 27 characters a piece
+
+
+def capped_client(fake: Fake, on_delta=None, **overrides: Any) -> ModelClient:
+    overrides.setdefault("thinking", "high")
+    overrides.setdefault("thinking_max_tokens", 10)
+    client = client_for(fake, **overrides)
+    client.on_delta = on_delta
+    return client
+
+
+def test_the_cap_cuts_a_stream_of_thinking_and_keeps_what_came(serve):
+    events = [ev(chunk(None, thinking=t)) for t in THOUGHTS] + [ev(chunk(REPLY_JSON, finish="stop")), ev("[DONE]")]
+    fake = serve(Reply(stream=events))
+    pieces = Pieces()
+    resp = capped_client(fake, pieces, thinking_max_tokens=60).complete(MESSAGES, seed=1)
+    # 27 characters a piece, counted as characters / 3.5: 54 after 7 pieces, 62 (past 60) after 8
+    assert resp.thinking_cut and resp.text == "" and not resp.truncated and resp.finish_reason is None
+    assert resp.thinking == "".join(THOUGHTS[:8]).strip() and resp.thinking_source == "field"
+    assert (resp.thinking_tokens, resp.thinking_tokens_estimated) == (62, True)
+    assert resp.thinking_level == "high" and resp.request_options["stream"] is True
+    assert pieces.items == []  # streaming was not asked for: nobody watching sees the pieces
+    assert resp.raw.count("data: ") == 8
+
+
+def test_the_cut_does_not_wait_for_the_rest_of_the_stream(serve):
+    events = [ev(chunk(None, thinking=t)) for t in THOUGHTS[:9]] + [3.0] + [ev(chunk(REPLY_JSON, finish="stop")), ev("[DONE]")]
+    began = time.perf_counter()
+    resp = capped_client(serve(Reply(stream=events)), thinking_max_tokens=60).complete(MESSAGES, seed=1)
+    assert resp.thinking_cut and time.perf_counter() - began < 2.0
+
+
+def test_with_streaming_on_the_watcher_sees_the_thinking_up_to_the_cut(serve):
+    events = [ev(chunk(None, thinking=t)) for t in THOUGHTS] + [ev(chunk(REPLY_JSON, finish="stop")), ev("[DONE]")]
+    pieces = Pieces()
+    resp = capped_client(serve(Reply(stream=events)), pieces, stream=True, thinking_max_tokens=60).complete(MESSAGES, seed=1)
+    assert resp.thinking_cut and pieces.joined("thinking") == "".join(THOUGHTS[:8]) and pieces.joined("text") == ""
+
+
+def test_no_cut_once_reply_text_has_started(serve):
+    events = ([ev(chunk(None, thinking=t)) for t in THOUGHTS[:2]] + [ev(chunk(REPLY_JSON[:10]))]
+              + [ev(chunk(None, thinking=t)) for t in THOUGHTS[2:]] + [ev(chunk(REPLY_JSON[10:], finish="stop")), ev("[DONE]")])
+    resp = capped_client(serve(Reply(stream=events)), thinking_max_tokens=20).complete(MESSAGES, seed=1)
+    assert not resp.thinking_cut and resp.text == REPLY_JSON and resp.finish_reason == "stop"
+    assert (resp.thinking_tokens, resp.thinking_tokens_estimated) == (16, True)  # counted when the reply began
+
+
+def test_a_thinking_call_under_the_cap_is_not_cut_and_says_how_much_it_thought(serve):
+    events = [ev(chunk(None, thinking=t)) for t in THOUGHTS[:3]] + [ev(chunk(REPLY_JSON, finish="stop")), ev("[DONE]")]
+    resp = capped_client(serve(Reply(stream=events)), thinking_max_tokens=1000).complete(MESSAGES, seed=1)
+    assert not resp.thinking_cut and resp.text == REPLY_JSON and resp.thinking == "".join(THOUGHTS[:3]).strip()
+    assert (resp.thinking_tokens, resp.thinking_tokens_estimated) == (24, True)
+
+
+def test_short_pieces_are_counted_as_one_token_each(serve):
+    events = [ev(chunk(None, thinking=c)) for c in "abcdefghijklmnop"] + [ev(chunk(REPLY_JSON, finish="stop")), ev("[DONE]")]
+    resp = capped_client(serve(Reply(stream=events)), thinking_max_tokens=10).complete(MESSAGES, seed=1)
+    assert resp.thinking_cut and resp.thinking == "abcdefghijk" and (resp.thinking_tokens, resp.thinking_tokens_estimated) == (11, True)
+
+
+@pytest.mark.parametrize("carrier", ["usage", "reasoning_tokens", "timings"])
+def test_a_count_from_the_server_mid_stream_is_used_and_not_an_estimate(serve, carrier):
+    def counted(text: str, n: int) -> dict:
+        if carrier == "usage":
+            extra: dict[str, Any] = {"usage": {"completion_tokens": n}}
+        elif carrier == "reasoning_tokens":
+            extra = {"usage": {"completion_tokens_details": {"reasoning_tokens": n}}}
+        else:
+            extra = {"timings": {"predicted_n": n}}
+        return chunk(None, thinking=text, **extra)
+    # each piece is 5 tokens by the server's count, 1 by pieces and 2 by characters
+    events = [ev(counted(f"t{i}  ", 5 * (i + 1))) for i in range(10)] + [ev(chunk(REPLY_JSON, finish="stop")), ev("[DONE]")]
+    resp = capped_client(serve(Reply(stream=events)), thinking_max_tokens=12).complete(MESSAGES, seed=1)
+    assert resp.thinking_cut and (resp.thinking_tokens, resp.thinking_tokens_estimated) == (15, False)
+    assert resp.thinking.startswith("t0") and "t2" in resp.thinking and "t3" not in resp.thinking
+
+
+def test_a_server_count_below_the_pieces_received_is_not_trusted(serve):
+    events = [ev(chunk(None, thinking=c, usage={"completion_tokens": 1})) for c in "abcdefgh"] + [ev(chunk(REPLY_JSON, finish="stop")), ev("[DONE]")]
+    resp = capped_client(serve(Reply(stream=events)), thinking_max_tokens=5).complete(MESSAGES, seed=1)
+    assert resp.thinking_cut and (resp.thinking_tokens, resp.thinking_tokens_estimated) == (6, True)
+
+
+def test_an_open_inline_think_block_counts_as_thinking_and_is_cut(serve):
+    events = [ev(chunk("<think>"))] + [ev(chunk(t)) for t in THOUGHTS] + [ev(chunk("</think>" + REPLY_JSON, finish="stop")), ev("[DONE]")]
+    resp = capped_client(serve(Reply(stream=events)), thinking_max_tokens=30).complete(MESSAGES, seed=1)
+    assert resp.thinking_cut and resp.text == "" and resp.thinking_source == "inline" and resp.thinking.startswith("Wait")
+
+
+def test_a_call_without_thinking_is_never_cut(serve):
+    events = [ev(chunk(None, thinking=t)) for t in THOUGHTS] + [ev(chunk(REPLY_JSON, finish="stop")), ev("[DONE]")]
+    fake = serve(Reply(stream=events))
+    resp = capped_client(fake, stream=True, thinking_max_tokens=10).complete(MESSAGES, seed=1, thinking="off")
+    assert not resp.thinking_cut and resp.text == REPLY_JSON and fake.requests[0]["body"]["max_tokens"] == 300
+
+
+def test_a_whole_body_estimates_its_thinking_and_takes_the_servers_reasoning_tokens(serve):
+    thought = "x" * 70
+    resp = client_for(serve(Reply(body=chat(reasoning_content=thought)))).complete(MESSAGES, seed=1)
+    assert (resp.thinking_tokens, resp.thinking_tokens_estimated, resp.thinking_cut) == (20, True, False)
+    usage = {**USAGE, "completion_tokens_details": {"reasoning_tokens": 33}}
+    resp = client_for(serve(Reply(body=chat(reasoning_content=thought, usage=usage)))).complete(MESSAGES, seed=1)
+    assert (resp.thinking_tokens, resp.thinking_tokens_estimated) == (33, False)
+    resp = client_for(serve(Reply(body=chat()))).complete(MESSAGES, seed=1)
+    assert (resp.thinking_tokens, resp.thinking_tokens_estimated) == (0, False)
+
+
+def test_config_takes_the_cap_and_which_reflections_think():
+    from harness.core.config import ConfigError
+    assert ModelConfig().thinking_max_tokens == 0 and ModelConfig().thinking_reflections == "all"
+    assert ModelConfig(thinking_max_tokens=1000, thinking_reflections="escalation_milestone").thinking_max_tokens == 1000
+    for bad in ({"thinking_max_tokens": -1}, {"thinking_max_tokens": 1.5}, {"thinking_reflections": "some"}):
+        with pytest.raises(ConfigError):
+            ModelConfig(**bad)
