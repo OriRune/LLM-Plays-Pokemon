@@ -141,7 +141,7 @@ def test_a_real_run_is_saved_resumed_replayed_and_resumed_again(tmp_path, rom_pa
     d3 = read_trial(newest(runs) / "trial_1")
     assert [r.turn for r in d3.records] == [6, 7]
     p = d3.records[0].prompt
-    assert section(p, "Your goals") == "(none)" and section(p, "Other things you know (names only)") == "(none)"
+    assert section(p, "Your goals").startswith("(none) You have no goal now") and section(p, "Other things you know (names only)") == "(none)"
     assert d3.trial["resumed_from"]["save"] == "upstairs-done" and d3.trial["resumed_from"]["memory"] == "fresh"
     capsys.readouterr()
     assert main(["saves", str(cfg)]) == 0

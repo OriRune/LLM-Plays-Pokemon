@@ -327,7 +327,7 @@ def test_rom_the_map_style_is_a_setting_of_the_adapter(bridge):
     from harness.gen3.adapter import Gen3Adapter
 
     root = Path(__file__).resolve().parent.parent
-    assert load_config(root / "configs/kb_full_explore_gemma12q4_target.toml").prompt.map_style == "spans"
+    assert load_config(root / "configs/kb_full_explore_gemma12q4_target.toml").prompt.map_style == "rays"
     texts = []
     for style in ("grid", "spans"):
         ad = Gen3Adapter(bridge, map_style=style)

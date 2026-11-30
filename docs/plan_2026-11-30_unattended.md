@@ -154,3 +154,13 @@ Kept below as work proceeds: time, what ran, the result, what changed.
   reflections still cut at the 2,000 thinking cap. The furthest any Gemma run has got, and the
   first with the rays map and the rebuilt target. By the ladder rule it is resumed for 300 more
   turns (`runs/20261129-231317_*`, to turn 500). Audit of the first 200 turns started.
+- Nov 29, 23:35: audit of the first 200 turns. The target line carried the model: "north edge, 3
+  steps" at turn 36 was walked at 37 (Oak's scene), and "north edge, 8 steps" at 107 was walked at
+  108 (Route 1). Where the turns went between the rival battle (57) and Viridian (184): about 41
+  in a lab door loop (turns 59 to 98, still looking for "Oak's house next door"), about 34 in
+  battles on Route 1. Reported faults, being checked (WP7.18): the target did not name the unused
+  north edge on turns 59 to 89 although the exits list did; on Route 1 it named "the south side
+  not seen" (back toward Pallet Town) for turns 163 to 180. Core, to fix when no run is live: a
+  copied "[in Pallet Town]" tag is not stripped from goals; with no goals left (the model sent the
+  same text in `goals` and `done`) nothing asks for new ones. Model patterns: one A per battle turn
+  until turn 156, fought at 1 HP with a Potion in the bag, 9 of 13 reflections cut at the cap.

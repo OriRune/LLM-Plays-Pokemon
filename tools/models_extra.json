@@ -46,5 +46,29 @@
         }
       ]
     }
+  },
+  "nemotronbolt": {
+    "name": "Nemotron 3.5 Bolt 74B-A9B 24GB",
+    "backend": "server",
+    "file": "/mnt/models/NVIDIA-Nemotron-3.5-Bolt-74B-A9B-24GB.gguf",
+    "ctx": 16384,
+    "threads": 6,
+    "threads_batch": 12,
+    "ubatch": 512,
+    "runtimes": [
+      "vulkan11716"
+    ],
+    "place": {
+      "vulkan11716": [
+        {
+          "ctx": 16384,
+          "ngl": 99,
+          "threads": 6,
+          "ncmoe": 88
+        }
+      ]
+    },
+    "cache_type": "q8_0",
+    "about": "The 24 GB file, text only. Placement copied from the user's EQ-bench entry (ngl 99, ncmoe 88, KV q8_0 on the b11716 Vulkan build); not measured here"
   }
 }
