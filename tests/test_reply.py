@@ -405,3 +405,27 @@ def test_rescue_in_a_reflection():
     from harness.core.reply import parse_reflection
     parsed = parse_reflection('Let me think.\n```json\n{"reasoning": "r", "goals": ["a"]}\n```', rescue=True)
     assert parsed.rescued is True and parsed.goals == ("a",)
+
+
+def test_rescue_closes_a_reply_missing_only_its_last_brace():
+    text = '{"reasoning": "go up", "actions": [{"button": "UP"}] '
+    with pytest.raises(InvalidReply):
+        parse_reply(text)
+    parsed = parse_reply(text, rescue=True)
+    assert parsed.rescued is True and parsed.reasoning == "go up" and len(parsed.presses) == 1
+
+
+@pytest.mark.parametrize("text", [
+    '{"reasoning": "go up", "actions": [{"button": "UP"}',          # a list left open
+    '{"reasoning": "go up", "actions": [{"button": "UP"}], "next": "then',   # a string left open
+    '{"reasoning": "go up", "actions": [{"button": "UP"}], ',       # ends on a comma
+    'Sure: {"reasoning": "go up", "actions": [{"button": "UP"}]',   # prose first
+])
+def test_rescue_adds_nothing_but_one_last_brace(text):
+    with pytest.raises(InvalidReply):
+        parse_reply(text, rescue=True)
+
+
+def test_a_truncated_reply_is_never_closed():
+    with pytest.raises(InvalidReply):
+        parse_reply('{"reasoning": "go up", "actions": [{"button": "UP"}]', truncated=True, rescue=True)

@@ -14,7 +14,8 @@ Rules, in the order they are checked:
    JSON object (found anywhere in it, between prose or inside a fence) and that object
    has a ``reasoning`` field, the object is taken as the reply and checked by the rules
    below, and the parsed reply says ``rescued`` so the log can count it. The text is
-   still never repaired: a broken object stays ``not_json``.
+   repaired in one case only: an object missing nothing but its final ``}`` gets it
+   (``_closed``). Any other broken object stays ``not_json``.
 3. Top-level fields: ``reasoning`` and ``actions`` required, ``note`` optional,
    nothing else. Each action: ``button`` required, ``count`` optional, nothing else.
 4. Field types: ``reasoning`` string; ``actions`` list of objects; ``note``
@@ -538,9 +539,26 @@ def _load(text: str, truncated: bool, rescue: bool) -> tuple[dict[str, Any], boo
         if not rescue or strict.reason != "not_json":
             raise
         found = objects_in(text)
+        if not any("reasoning" in one for one in found):    # at most pieces of a reply (an action)
+            found = _closed(text) or found
         if len(found) != 1 or "reasoning" not in found[0]:
             raise
         return found[0], True
+
+
+def _closed(text: str) -> list[dict[str, Any]]:
+    """The object of a reply that is whole except for its last ``}``: the text starts with ``{``, holds
+    no complete object, and is one valid object once a single ``}`` is put at its end. Nothing else
+    is ever added (a list or a string left open stays ``not_json``). Seen from a 9B model whose
+    reply stopped by itself right after the last value (Nov 30, 2026, 2 of 5 skipped turns)."""
+    body = text.strip()
+    if not body.startswith("{"):
+        return []
+    try:
+        value, end = _DECODER.raw_decode(body + "}")
+    except ValueError:
+        return []
+    return [value] if end == len(body) + 1 and isinstance(value, dict) else []
 
 
 def _parse_reasoning(data: dict[str, Any]) -> str:
