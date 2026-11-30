@@ -159,6 +159,35 @@ A goal's place (WP7.13). ``place_of`` says which place a text such as a goal poi
 where a coordinate in it ("(5,14)" or "5,14") is the tile of a door, stairs, exit mat, sign, person or
 thing the memory holds; the current place when it is one of them, else the only one, else none.
 
+Visits (WP7.15). Every real change of the player's map (two readings in a row on different maps;
+never a state loaded, never the start of a trial) is an arrival: the place entered gets one more
+visit (``Stay.count``), the visit going on there ends and becomes the place's last visit
+(``Stay.last``), and the change is added to ``crossings`` (the last ``MAX_CROSSINGS``, with the act).
+The place a trial starts in counts as visited once, with no arrival. A visit (``Visit``) keeps the
+acts it began and ended in, the conversations and checks started in it, who was met in it and
+whether each had been talked to (or checked) before that visit, and its last conversation's speaker
+label and quote (``Person.speaker`` / ``quote``: a label only when the game printed one). The rule
+is fixed and knows no goal: the last conversation of the visit. Loading a checkpoint adds no visit
+and no change: the saved counts and changes are merged like the rest of the memory and the saved
+visit going on is taken up (an older memory has none: the visit is begun at the next reading).
+
+``visit_note`` gives, for the act's last map change, the arrival note when the place entered has
+``VISITS_SHOWN_FROM`` visits or more ("Professor Oak's Lab, visit 7. You last left it 2 turns ago.
+On that visit you talked to 2 people, both talked to before; the last, BLUE, said "What, it's
+only RED? Gramps isn't around."", or "...you talked to nobody.") and the departure note when the
+place left has that many and the player arrived on a door, stairs or exit mat that leads back ("The
+door at (16,13) leads back to Professor Oak's Lab, which you have now visited 6 times. On the visit
+you just finished you talked to 1 person you had talked to before."). With both, the departure note
+is its first sentence and the quote is cut shorter, then left out, to stay under ``NOTES_CHARS``.
+``route_text`` is the route line, while the last ``ROUTE_WINDOW`` acts hold ``ROUTE_MIN`` changes or
+more: "Places in order, last 13 turns: (Professor Oak's Lab → Pallet Town) 2 times → your house 1F →
+(Pallet Town → Professor Oak's Lab) 3 times" (a cycle of 2 to 4 places that repeats right after
+itself is folded; "…" where a loaded state jumped). These say what happened, never that nothing has
+changed (people move, and what they say follows the story) and never where to go. Met in a Gemma 4
+12B run (Nov 29, 2026): holding "find the professor", the model went between the lab, the town and
+the two houses for over 100 turns, recognising each building and expecting another search to pay
+off; the ten turns of history never showed the pattern.
+
 Place names are the map names the facts block uses (``Location:``, ``facts.place_label``: the
 player's own house is "your house" since WP7.13, and a memory saved before is renamed on loading),
 without the town's name for places in the same town as the player (``your house 1F`` anywhere in
@@ -278,6 +307,20 @@ SAME_TEXT_TIMES = 3
 row before it gets the same-text sentence (WP7.12)."""
 MAX_ELSEWHERE = 2
 """Other places named in ``untried_text`` when the current place has nothing to name (WP7.12)."""
+VISITS_SHOWN_FROM = 3
+"""The arrival and departure notes are given for a place visited at least this often (WP7.15)."""
+MAX_CROSSINGS = 12
+"""Map changes kept for the route line (WP7.15)."""
+ROUTE_WINDOW = 30
+ROUTE_MIN = 4
+"""The route line is shown while the last ``ROUTE_WINDOW`` acts hold at least ``ROUTE_MIN`` map
+changes (WP7.15)."""
+ROUTE_CHARS = 160
+"""The route line is kept under about this many characters (about 45 tokens at 3.5 a token): the
+oldest map changes are left out until it fits."""
+NOTES_CHARS = 210
+"""The arrival note and the departure note's first sentence together are kept under about this many
+characters (about 60 tokens) when both are given: the quote is cut shorter, then left out."""
 
 MEMORY_VERSION = 1
 """Unchanged by the people memory (WP7.5): a map saved without ``people`` simply has none."""
@@ -538,6 +581,67 @@ class MapMemory:
         return m
 
 
+@dataclass
+class Visit:
+    """One stay in a place, from the act the player arrived in (or the first reading of a trial) to
+    the act the player left in (WP7.15). Built while the player is there; kept as the place's last
+    visit once the player leaves."""
+    key: str
+    began: int
+    """``Explorer.acts`` when the visit began."""
+    ended: int | None = None
+    """``Explorer.acts`` when the player left; None while the visit goes on."""
+    talks: int = 0
+    """Conversations started with people (and Pokémon) in it."""
+    checks: int = 0
+    """Checks started with things in it."""
+    met: dict[int, tuple[str, bool]] = field(default_factory=dict)
+    """Local id -> (category, talked to or checked before this visit) of each one met in it."""
+    last: list[Any] | None = None
+    """The last conversation (or check) of the visit: [local id, category, word, speaker, quote]. The
+    speaker and quote are ``Person.speaker`` / ``quote`` of its first box (None while it showed none)."""
+
+    def to_json(self) -> list[Any]:
+        return [self.key, self.began, self.ended, self.talks, self.checks,
+                [[lid, c, b] for lid, (c, b) in sorted(self.met.items())], self.last]
+
+    @classmethod
+    def from_json(cls, data: list[Any]) -> "Visit":
+        key, began, ended, talks, checks, met, last = data
+        return cls(str(key), int(began), None if ended is None else int(ended), int(talks), int(checks),
+                   {int(lid): (str(c), bool(b)) for lid, c, b in met}, list(last) if last else None)
+
+
+@dataclass
+class Stay:
+    """What the memory keeps of the visits to one place (WP7.15)."""
+    name: str
+    count: int = 0
+    """Visits: one per arrival, and the place a trial starts in counts as visited once."""
+    last: Visit | None = None
+    """The last visit that ended."""
+
+
+@dataclass
+class VisitNote:
+    """The notes of an act's last map change (``Explorer.visit_note``)."""
+    text: str
+    door: tuple[int, int] | None
+    """The tile of the way back the departure note names, when it is given; else None."""
+    arrival: bool
+    departure: bool
+
+
+@dataclass
+class _Change:
+    """The last map change: in which act, from which map to which, and the way back found on
+    arrival (tile, kind), if any."""
+    act: int
+    source: str
+    dest: str
+    door: tuple[tuple[int, int], str] | None = None
+
+
 @dataclass(frozen=True)
 class PeopleReading:
     """What RAM says about the people of the current map at one reading (``read_people``)."""
@@ -716,6 +820,14 @@ class Explorer:
         """The conversation going on: (map, local id, the texts shown so far)."""
         self._dialog_before = False
         """A field text box was up at the last reading (for ``MapMemory.stops``)."""
+        self.stays: dict[str, Stay] = {}
+        """By map key: the visits to each place (WP7.15)."""
+        self.crossings: list[tuple[str, str, int]] = []
+        """The last ``MAX_CROSSINGS`` map changes: (from key, to key, act), oldest first."""
+        self._visit: Visit | None = None
+        """The visit going on (None before the first reading of a trial)."""
+        self._change: _Change | None = None
+        """The last map change, for ``visit_note``."""
 
     # --- updating ------------------------------------------------------------------
 
@@ -736,6 +848,8 @@ class Explorer:
         self._talking = _UNKNOWN
         self._sign = None
         self._conv = None
+        self._change = None
+        self._visit = None        # a loaded memory brings its own (``merge_json``)
 
     def update(self, key: str, name: str, x: int, y: int, tm: TileMap | None,
                size: tuple[int, int] | None, button: str | None,
@@ -758,7 +872,10 @@ class Explorer:
                 self._depart(source, last[1], last[2], direction, name, key)
             self._arrival = (key, x, y, source.name if source is not None else "", direction,
                              source.key if source is not None else None)
-        tiles = tm if tm is not None and tm.map_id == _map_id(key) and size is not None else None
+            self._cross(last[0], key, name)
+        elif self._visit is None or self._visit.key != key:
+            self._begin_visit(key, name)          # the start of a trial, or a state loaded without one
+        tiles =tm if tm is not None and tm.map_id == _map_id(key) and size is not None else None
         talking_before = self._talking
         if people is not None:
             self._talking = people.talking if people.key == key else None
@@ -815,20 +932,152 @@ class Explorer:
             self._conv[2].append(text)
             if len(self._conv[2]) == 1:
                 self._first_box(m, lid, text)
+        prior = m.people.get(lid) if lid is not None else None
+        was = prior is not None and (prior.talked or prior.talks > 0)     # before this conversation
         tokens = self._meet_people(m, tm, people, talking_before)
         if self._conv is None and lid is not None and talking_before is not _UNKNOWN and talking_before != lid \
                 and lid in m.people:
             m.people[lid].talks += 1
             self._conv = (m.key, lid, [text] if text else [])
+            self._visit_talk(m.key, lid, m.people[lid], was)
             if text:
                 self._first_box(m, lid, text)
         return tokens
 
-    @staticmethod
-    def _first_box(m: MapMemory, lid: int, text: str) -> None:
+    def _first_box(self, m: MapMemory, lid: int, text: str) -> None:
         p = m.people.get(lid)
         if p is not None:
             p.heard(text)
+            v = self._visit
+            if v is not None and v.key == m.key and v.last is not None and v.last[0] == lid:
+                v.last[3:] = [p.speaker, p.quote]
+
+    # --- visits (WP7.15) -------------------------------------------------------------
+
+    def _begin_visit(self, key: str, name: str) -> None:
+        """A visit with no arrival: the place a trial starts in (counted once if never counted), or
+        the place a state was loaded in when the saved memory had no visit going on there."""
+        stay = self.stays.setdefault(key, Stay(name))
+        stay.name = name
+        stay.count = max(stay.count, 1)
+        self._visit = Visit(key, self.acts)
+
+    def _cross(self, source: str, dest: str, name: str) -> None:
+        """A real change of map (the player was on ``source`` at the reading before): the visit
+        there ends, one to ``dest`` (named ``name``) begins and is counted."""
+        v = self._visit
+        if v is not None and v.key == source:
+            v.ended = self.acts
+            self.stays.setdefault(source, Stay(self.maps[source].name if source in self.maps else "")).last = v
+        self.crossings = (self.crossings + [(source, dest, self.acts)])[-MAX_CROSSINGS:]
+        stay = self.stays.setdefault(dest, Stay(name))
+        stay.name = name
+        stay.count += 1
+        self._visit = Visit(dest, self.acts)
+        self._change = _Change(self.acts, source, dest)
+
+    def _visit_talk(self, key: str, lid: int, p: Person, was: bool) -> None:
+        """A conversation (or check) with ``p`` started; ``was``: talked to or checked before it."""
+        v = self._visit
+        if v is None or v.key != key:
+            return
+        if p.category == "thing":
+            v.checks += 1
+        else:
+            v.talks += 1
+        v.met.setdefault(lid, (p.category, was))
+        v.last = [lid, p.category, p.word, None, None]
+
+    def visit_note(self) -> VisitNote | None:
+        """The notes for the map change of the act going on (the last one, when it made several),
+        or None (module docstring, "Visits"): the arrival note when the place entered has been
+        visited ``VISITS_SHOWN_FROM`` times or more, and the departure note when the place left has
+        and the way back to it is known (a door, stairs or exit mat, not a map edge)."""
+        ch = self._change
+        if ch is None or ch.act != self.acts:
+            return None
+        here = self.stays.get(ch.dest)
+        short = _shortener(here.name if here is not None else "")
+        arrival = self._arrival_text(ch, short, QUOTE_CHARS)
+        departure = self._departure_text(ch, short)
+        if arrival is None and departure is None:
+            return None
+        door = ch.door[0] if departure is not None else None
+        if arrival is None:
+            return VisitNote(" ".join(departure), door, False, True)
+        if departure is None:
+            return VisitNote(arrival, None, True, False)
+        first = departure[0]
+        for chars, compact in ((QUOTE_CHARS, False), (24, False), (0, False), (0, True)):
+            text = f"{self._arrival_text(ch, short, chars, compact)} {first}"
+            if len(text) <= NOTES_CHARS:
+                break
+        return VisitNote(text, door, True, True)
+
+    def _arrival_text(self, ch: _Change, short, quote_chars: int, compact: bool = False) -> str | None:
+        stay = self.stays.get(ch.dest)
+        if stay is None or stay.count < VISITS_SHOWN_FROM:
+            return None
+        text = f"{short(stay.name)}, visit {stay.count}."
+        prev = stay.last
+        if prev is not None and prev.ended is not None:
+            ago = self.acts - prev.ended
+            text += " You left it earlier in this turn." if ago <= 0 else f" You last left it {_count(ago, 'turn', 'turns')} ago."
+            text += _sentence(f" On that visit you {_met_words(prev, compact)}{_last_words(prev, quote_chars)}")
+        return text
+
+    def _departure_text(self, ch: _Change, short) -> tuple[str, ...] | None:
+        stay = self.stays.get(ch.source)
+        if stay is None or stay.count < VISITS_SHOWN_FROM or ch.door is None:
+            return None
+        (x, y), kind = ch.door
+        word = {K_DOOR: "door", K_ENTRANCE: "stairs or entrance", K_MAT: "exit mat", K_STAIRS: "stairs"}[kind]
+        lead = "lead" if kind in (K_STAIRS, K_ENTRANCE) else "leads"
+        first = (f"The {word} at ({x},{y}) {lead} back to {short(stay.name)}, "
+                 f"which you have now visited {stay.count} times.")
+        v = stay.last
+        if v is None or v.ended != ch.act:
+            return (first,)
+        return first, _sentence(f"On the visit you just finished you {_met_words(v)}")
+
+    def route_text(self, key: str) -> str | None:
+        """The places the player went through, in order, while the last ``ROUTE_WINDOW`` acts hold
+        at least ``ROUTE_MIN`` map changes (module docstring, "Visits"), or None. A cycle repeated
+        right after itself is folded ("(Pallet Town → Professor Oak's Lab) 4 times"); the oldest
+        changes are left out until the line is under about ``ROUTE_CHARS`` characters. ``key`` is
+        the current map, for the short names."""
+        recent = [c for c in self.crossings if self.acts - c[2] < ROUTE_WINDOW]
+        if len(recent) < ROUTE_MIN:
+            return None
+        here = self.stays.get(key) or self.maps.get(key)
+        short = _shortener(here.name if here is not None else "")
+        text = ""
+        for start in range(len(recent) - ROUTE_MIN + 1):
+            text = self._route(recent[start:], short)
+            if len(text) <= ROUTE_CHARS:
+                break
+        return text
+
+    def _route(self, crossings: list[tuple[str, str, int]], short) -> str:
+        keys = [crossings[0][0]]
+        for source, dest, _ in crossings:
+            if source != keys[-1]:
+                keys.append("")              # the game jumped (a state was loaded)
+                keys.append(source)
+            keys.append(dest)
+        parts = []
+        for item, times in _fold(keys):
+            words = " → ".join(self._place_name(k, short) for k in item)
+            parts.append(f"({words}) {times} times" if times > 1 else words)
+        span = self.acts - crossings[0][2] + 1
+        return f"Places in order, last {_count(span, 'turn', 'turns')}: " + " → ".join(parts)
+
+    def _place_name(self, key: str, short) -> str:
+        if not key:
+            return "…"
+        stay = self.stays.get(key)
+        name = stay.name if stay is not None and stay.name else self.maps[key].name if key in self.maps else key
+        return short(name)
 
     def _meet_people(self, m: MapMemory, tm: TileMap | None, people: PeopleReading, talking_before) -> set[str]:
         """Remember who is on screen; mark the one a conversation has just started with."""
@@ -989,6 +1238,10 @@ class Explorer:
                 found = m.exits.setdefault((x, y), Exit(K_EDGE, side))
         if found is not None:
             found.passed(self.acts)
+            ch = self._change
+            if ch is not None and ch.dest == m.key and ch.act == self.acts and found.kind != K_EDGE:
+                tile = next(t for t, e in m.exits.items() if e is found)
+                ch.door = (tile, found.kind)
             if found.came_from is None:
                 found.came_from = came_from
                 found.came_key = came_key
@@ -1320,7 +1573,36 @@ class Explorer:
             "visits": self.visits,
             **({"acts": self.acts} if self.acts else {}),
             "maps": {k: m.to_json() for k, m in sorted(self.maps.items())},
+            **({"stays": self._visits_json()} if self.stays or self._visit is not None else {}),
         }
+
+    def _visits_json(self) -> dict[str, Any]:
+        return {
+            "places": {k: [s.name, s.count, s.last.to_json() if s.last is not None else None]
+                       for k, s in sorted(self.stays.items())},
+            "crossings": [list(c) for c in self.crossings],
+            "current": self._visit.to_json() if self._visit is not None else None,
+        }
+
+    def _merge_visits(self, data: dict[str, Any] | None) -> None:
+        """Add saved visits to these (WP7.15): the higher count and the later last visit of each
+        place, the map changes of both, and the saved visit going on, since the game is now where
+        the saved memory was. No visit is counted and no map change is added by loading. A memory
+        saved before WP7.15 has none: the visit going on is then begun at the next reading, counted
+        only for a place never counted."""
+        if not data:
+            return
+        for key, (name, count, last) in data.get("places", {}).items():
+            stay = self.stays.setdefault(key, Stay(place_label(str(name))))
+            stay.count = max(stay.count, int(count))
+            saved = Visit.from_json(last) if last else None
+            if saved is not None and (stay.last is None or (saved.ended or 0) > (stay.last.ended or 0)):
+                stay.last = saved
+        saved_crossings = [(str(a), str(b), int(t)) for a, b, t in data.get("crossings", ())]
+        merged = [c for c in saved_crossings if c not in self.crossings] + self.crossings
+        self.crossings = sorted(merged, key=lambda c: c[2])[-MAX_CROSSINGS:]     # stable: same-act order kept
+        current = data.get("current")
+        self._visit = Visit.from_json(current) if current else None
 
     def merge_json(self, data: dict[str, Any] | None) -> None:
         """Add a saved memory to this one (a union: what was seen stays seen)."""
@@ -1372,6 +1654,7 @@ class Explorer:
             m.visit = max(m.visit, saved.visit)
         self.visits = max(self.visits, int(data["visits"]))
         self.acts = max(self.acts, int(data.get("acts", 0)))      # absent before WP7.12
+        self._merge_visits(data.get("stays"))                      # absent before WP7.15
 
 
 @dataclass(frozen=True)
@@ -1631,6 +1914,86 @@ class _Sign:
 
 def _count(n: int, one: str, many: str) -> str:
     return f"{n} {one if n == 1 else many}"
+
+
+def _sentence(text: str) -> str:
+    """``text`` ended with a full stop, unless it ends in a quote that already has one."""
+    return text if re.search(r'[.!?…]"$', text) else text + "."
+
+
+def _met_part(n: int, before: int, times: int, verb: str, one: str, many: str, compact: bool = False) -> str:
+    """``n`` people (or things) met in a visit, ``before`` of them talked to (``verb``) before it, in
+    ``times`` conversations: "talked to 1 person you had talked to before", "talked to 1 person 3
+    times, one you had not talked to before", "talked to 2 people, both talked to before", "talked
+    to 3 people (5 times), 1 of them talked to before". ``compact``: "talked to 1 person (met
+    before)", "checked 3 things (none met before)"."""
+    if compact:
+        which = ("met before" if before else "new to you") if n == 1 else \
+            f"{'both' if n == 2 else 'all'} met before" if before == n else \
+            "none met before" if before == 0 else f"{before} met before"
+        return f"{verb} {_count(n, one, many)} ({which})"
+    if n == 1:
+        had = f"you had {verb} before" if before else f"you had not {verb} before"
+        return f"{verb} 1 {one} {times} times, one {had}" if times > 1 else f"{verb} 1 {one} {had}"
+    if before == n:
+        which = "both" if n == 2 else "all"
+    elif before == 0:
+        which = "none"
+    else:
+        which = f"{before} of them"
+    return f"{verb} {n} {many}" + (f" ({times} times)" if times > n else "") + f", {which} {verb} before"
+
+
+def _met_words(v: Visit, compact: bool = False) -> str:
+    """What a visit held, after "you" (``_met_part`` for people, then for things), or "talked to
+    nobody"."""
+    parts = []
+    for things, verb, one, many, times in ((False, "talked to", "person", "people", v.talks),
+                                            (True, "checked", "thing", "things", v.checks)):
+        met = [b for c, b in v.met.values() if (c == "thing") == things]
+        if met:
+            parts.append(_met_part(len(met), sum(met), times, verb, one, many, compact))
+    return (" and " if compact else ", and ").join(parts) if parts else "talked to nobody"
+
+
+def _last_words(v: Visit, chars: int) -> str:
+    """``; the last, BLUE, said "..."`` for the last conversation of a visit that showed a text
+    (the speaker's label only when the game printed one, else the word for the person or thing);
+    empty when it showed none, or ``chars`` is 0."""
+    if v.last is None or not chars:
+        return ""
+    _, category, word, speaker, quote = v.last
+    if not quote:
+        return ""
+    who = speaker or f"the {word}"
+    verb = "showed" if category == "thing" else "said"
+    return f'; the last, {who}, {verb} "{_sign_text(quote, chars)}"'
+
+
+def _fold(keys: list[str]) -> list[tuple[list[str], int]]:
+    """A list of places with each cycle (of 2 to 4 places) that repeats right after itself folded
+    into (cycle, times); the cycle covering the most places wins, earliest first."""
+    out: list[tuple[list[str], int]] = []
+    i = 0
+    while i < len(keys):
+        best = None
+        for p in range(2, 5):
+            unit = keys[i:i + p]
+            if len(unit) < p:
+                break
+            k = 1
+            while keys[i + k * p:i + (k + 1) * p] == unit:
+                k += 1
+            if k >= 2 and (best is None or k * p > best[0] * best[1]):
+                best = (k, p)
+        if best is None:
+            out.append(([keys[i]], 1))
+            i += 1
+        else:
+            k, p = best
+            out.append((keys[i:i + p], k))
+            i += k * p
+    return out
 
 
 def _left_to_try(m: MapMemory) -> list[str]:

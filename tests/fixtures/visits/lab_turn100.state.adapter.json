@@ -1,0 +1,546 @@
+{
+ "version": 1,
+ "milestones_at_start": [],
+ "milestones_reached": [
+  "left_house"
+ ],
+ "settled": true,
+ "settle_how": "idle",
+ "exploration": {
+  "version": 1,
+  "visits": 48,
+  "acts": 100,
+  "maps": {
+   "3.0": {
+    "name": "Pallet Town",
+    "size": [
+     24,
+     20
+    ],
+    "seen": "00000000000000e0fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff8fffff8ffff",
+    "stood": "000000000000000000000000000000000000000000000010e0ff3f30f400101400101400f01f0000140000fc0f00f000001000003000002000000000",
+    "edges": [
+     "down",
+     "left",
+     "right"
+    ],
+    "exits": [
+     [
+      6,
+      7,
+      "door",
+      null,
+      true,
+      "Pallet Town - Player's House 1F",
+      "Pallet Town - Player's House 1F",
+      "4.0",
+      "4.0",
+      false,
+      21,
+      [
+       60,
+       61,
+       68,
+       69,
+       70,
+       71,
+       72,
+       73,
+       74,
+       75,
+       76,
+       77,
+       78,
+       79
+      ]
+     ],
+     [
+      15,
+      7,
+      "door",
+      null,
+      true,
+      "Pallet Town - Rival's House",
+      "Pallet Town - Rival's House",
+      "4.2",
+      "4.2",
+      false,
+      12,
+      [
+       81,
+       83
+      ]
+     ],
+     [
+      16,
+      13,
+      "door",
+      null,
+      true,
+      "Pallet Town - Professor Oak's Lab",
+      "Pallet Town - Professor Oak's Lab",
+      "4.3",
+      "4.3",
+      false,
+      13,
+      [
+       85,
+       88,
+       89,
+       98,
+       99
+      ]
+     ]
+    ],
+    "visit": 47,
+    "people": [
+     [
+      1,
+      "woman",
+      "person",
+      5,
+      15,
+      false,
+      false,
+      false,
+      0,
+      0,
+      null,
+      null,
+      null
+     ],
+     [
+      2,
+      "fat man",
+      "person",
+      13,
+      17,
+      true,
+      false,
+      false,
+      1,
+      1,
+      "4579c2e36b74",
+      "Technology is incredible!",
+      null
+     ]
+    ],
+    "signs": [
+     [
+      13,
+      7,
+      "BLUE's house"
+     ]
+    ],
+    "sign_tiles": [
+     [
+      4,
+      7,
+      135682128
+     ],
+     [
+      5,
+      14,
+      135682155
+     ],
+     [
+      9,
+      11,
+      135682146
+     ],
+     [
+      13,
+      7,
+      135682137
+     ],
+     [
+      16,
+      16,
+      135682104
+     ]
+    ]
+   },
+   "4.0": {
+    "name": "Pallet Town - Player's House 1F",
+    "size": [
+     13,
+     10
+    ],
+    "seen": "fc9ffff3ffffffffffffffffffffffff03",
+    "stood": "00000000100002600004800010f0030000",
+    "edges": [
+     "down",
+     "left",
+     "right",
+     "up"
+    ],
+    "exits": [
+     [
+      4,
+      8,
+      "mat",
+      "down",
+      true,
+      "Pallet Town",
+      "Pallet Town",
+      "3.0",
+      "3.0",
+      false,
+      21,
+      [
+       60,
+       61,
+       68,
+       69,
+       70,
+       71,
+       72,
+       73,
+       74,
+       75,
+       76,
+       77,
+       78,
+       79
+      ]
+     ],
+     [
+      10,
+      2,
+      "stairs",
+      "right",
+      false,
+      null,
+      "Pallet Town - Player's House 2F",
+      null,
+      "4.1",
+      false,
+      1,
+      [
+       1
+      ]
+     ]
+    ],
+    "visit": 40,
+    "people": [
+     [
+      1,
+      "woman",
+      "person",
+      8,
+      4,
+      true,
+      false,
+      false,
+      1,
+      1,
+      "ae82d0a87d6b",
+      "\u2026Right. All boys leave home someday.",
+      "MOM"
+     ]
+    ]
+   },
+   "4.1": {
+    "name": "Pallet Town - Player's House 2F",
+    "size": [
+     12,
+     9
+    ],
+    "seen": "ffffffffffffffffffffffffff0f",
+    "stood": "000000000440800708c000000000",
+    "edges": [
+     "down",
+     "left",
+     "right",
+     "up"
+    ],
+    "exits": [
+     [
+      10,
+      2,
+      "stairs",
+      "left",
+      true,
+      "Pallet Town - Player's House 1F",
+      null,
+      "4.0",
+      null,
+      false,
+      1,
+      [
+       1
+      ]
+     ]
+    ],
+    "visit": 1,
+    "people": [],
+    "sign_tiles": [
+     [
+      11,
+      1,
+      135695579
+     ]
+    ]
+   },
+   "4.2": {
+    "name": "Pallet Town - Rival's House",
+    "size": [
+     13,
+     10
+    ],
+    "seen": "ffffffffffffffffffffffffffffffff01",
+    "stood": "0000000000380001200004800010000000",
+    "edges": [
+     "down",
+     "left",
+     "right",
+     "up"
+    ],
+    "exits": [
+     [
+      4,
+      8,
+      "mat",
+      "down",
+      true,
+      "Pallet Town",
+      "Pallet Town",
+      "3.0",
+      "3.0",
+      false,
+      12,
+      [
+       81,
+       83
+      ]
+     ]
+    ],
+    "visit": 42,
+    "people": [
+     [
+      1,
+      "young woman",
+      "person",
+      5,
+      4,
+      true,
+      false,
+      false,
+      2,
+      2,
+      "12fc31cfd2d5",
+      "Hi, RED!",
+      "DAISY"
+     ],
+     [
+      2,
+      "map",
+      "thing",
+      6,
+      4,
+      true,
+      false,
+      false,
+      1,
+      1,
+      "7ed5b521532b",
+      "It's a big map of the KANTO region. Now this...",
+      null
+     ]
+    ]
+   },
+   "4.3": {
+    "name": "Pallet Town - Professor Oak's Lab",
+    "size": [
+     13,
+     14
+    ],
+    "seen": "ffffffffffffffffffffffffffffffffffffffffffff3f",
+    "stood": "000000000000000c000f2000048000f1e01f78027f0000",
+    "edges": [
+     "down",
+     "left",
+     "right",
+     "up"
+    ],
+    "exits": [
+     [
+      6,
+      12,
+      "mat",
+      "down",
+      true,
+      "Pallet Town",
+      "Pallet Town",
+      "3.0",
+      "3.0",
+      false,
+      13,
+      [
+       85,
+       88,
+       89,
+       98,
+       99
+      ]
+     ]
+    ],
+    "visit": 48,
+    "people": [
+     [
+      1,
+      "scientist",
+      "person",
+      3,
+      11,
+      true,
+      false,
+      false,
+      4,
+      4,
+      "58ecdb30b84f",
+      "I study POK\u00e9MON as PROF. OAK's AIDE.",
+      null
+     ],
+     [
+      2,
+      "worker",
+      "person",
+      2,
+      10,
+      true,
+      false,
+      false,
+      1,
+      1,
+      "cf872519ff30",
+      "PROF. OAK may not look like much, but he's...",
+      null
+     ],
+     [
+      3,
+      "scientist",
+      "person",
+      11,
+      10,
+      true,
+      false,
+      false,
+      5,
+      5,
+      "58ecdb30b84f",
+      "I study POK\u00e9MON as PROF. OAK's AIDE.",
+      null
+     ],
+     [
+      5,
+      "item ball",
+      "thing",
+      8,
+      4,
+      true,
+      false,
+      false,
+      3,
+      3,
+      "637d8a636f0f",
+      "Those are POK\u00e9 BALLS. They contain POK\u00e9MON!",
+      null
+     ],
+     [
+      6,
+      "item ball",
+      "thing",
+      9,
+      4,
+      true,
+      false,
+      false,
+      1,
+      1,
+      "637d8a636f0f",
+      "Those are POK\u00e9 BALLS. They contain POK\u00e9MON!",
+      null
+     ],
+     [
+      7,
+      "item ball",
+      "thing",
+      10,
+      4,
+      true,
+      false,
+      false,
+      1,
+      1,
+      "637d8a636f0f",
+      "Those are POK\u00e9 BALLS. They contain POK\u00e9MON!",
+      null
+     ],
+     [
+      8,
+      "spiky-haired boy",
+      "person",
+      5,
+      4,
+      true,
+      false,
+      false,
+      1,
+      1,
+      "258fe16e2ddf",
+      "What, it's only RED? Gramps isn't around.",
+      "BLUE"
+     ],
+     [
+      9,
+      "small red device",
+      "thing",
+      4,
+      1,
+      false,
+      false,
+      false,
+      0,
+      0,
+      null,
+      null,
+      null
+     ],
+     [
+      10,
+      "small red device",
+      "thing",
+      5,
+      1,
+      false,
+      false,
+      false,
+      0,
+      0,
+      null,
+      null,
+      null
+     ]
+    ],
+    "sign_tiles": [
+     [
+      6,
+      1,
+      135700081
+     ],
+     [
+      7,
+      1,
+      135700090
+     ]
+    ]
+   }
+  }
+ },
+ "battles": {
+  "fought": [],
+  "current": null,
+  "pending": null
+ }
+}

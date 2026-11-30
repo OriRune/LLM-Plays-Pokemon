@@ -261,6 +261,10 @@ class Observation:
     detector's area notice, and only when both ``loop_detection`` and
     ``exploration_map`` are on."""
 
+    # The places the player went through in order, while the last 30 turns hold 4 or more map
+    # changes, with a repeated cycle folded; None otherwise. Shown only under ``visit_record``.
+    route_text: str | None = None
+
     team: tuple[TeamMember, ...] = ()
     """The player's team, in order, for the watch window and the turn log only."""
 
@@ -325,6 +329,16 @@ class ActResult:
     sign, a tile that cannot be walked on, the edge of the place). None when nothing was
     blocked or the adapter cannot tell. The adapter always fills it; the core adds it to
     the feedback only when both ``action_feedback`` and ``tile_grid`` are on."""
+
+    visit_note: str | None = None
+    """For an act that changed the place: what the visits so far say of the place entered (when
+    visited 3 times or more: its visit number, when it was last left and who was talked to then) and
+    of the way back to the place left (when that was visited 3 times or more). None otherwise. Shown
+    only under ``visit_record``."""
+
+    visit_note_replaces: str | None = None
+    """A sentence of ``blocked_note`` that ``visit_note`` says better (both about the same door);
+    when ``visit_note`` is shown, that sentence is left out of the blocked note. None otherwise."""
 
 
 @dataclass(frozen=True)

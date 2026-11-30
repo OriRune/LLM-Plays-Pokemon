@@ -66,6 +66,16 @@ often they were used, signs' texts, what people said). ``target_text`` (``last_t
 ``place_of(text)`` says which place a goal's coordinates point at, and ``label_now(label)`` turns a
 location label written before WP7.13 ("Player's House") into today's ("your house").
 
+WP7.15. The exploration memory also keeps the visits to each place and the last map changes
+(``explore.py``, "Visits"). ``act`` gives ``Explorer.visit_note`` for an act that changed the map
+(kept in ``last_visit_note``; in ``ActResult.visit_note`` when the dataclass has it, and in the act's
+details as ``visit_note``), and ``observe`` gives the route line (``last_route_text``;
+``Observation.route_text`` when it exists; None in a battle). When the departure note names the door
+the WP7.12 repeat count of the same act is about ("You have gone through this door 6 times..."),
+``ActResult.visit_note_replaces`` holds that sentence of ``blocked_note``: the departure note is
+preferred, since it also says what came of the visit behind that door, and the core leaves the
+sentence out when it shows the visit note. ``blocked_note`` itself is unchanged.
+
 Three more methods beyond the ``Adapter`` protocol serve the watch window and read only:
 ``icon(key)`` (a party icon as a PNG, read from the ROM), ``team_now()`` and the ``team`` and
 ``opposing`` of each observation (see ``team.py``).
@@ -128,6 +138,9 @@ _MAP_MEMORY_FIELD = "map_memory_text" in _OBSERVATION_FIELDS
 _TARGET_FIELD = "target_text" in _OBSERVATION_FIELDS
 """Whether ``Observation`` has the fields for the text map with the memory's labels and for the
 exploration target (WP7.13)."""
+_ROUTE_FIELD = "route_text" in _OBSERVATION_FIELDS
+_VISIT_FIELDS = {"visit_note", "visit_note_replaces"} <= {f.name for f in dataclasses.fields(ActResult)}
+"""Whether ``Observation`` has the route line and ``ActResult`` the visit note (WP7.15)."""
 _FIELD_TEXT = frozenset({"dialog", "yes_no", "multichoice"})
 
 
@@ -172,6 +185,11 @@ class Gen3Adapter:
         whether or not ``Observation`` carries it."""
         self.last_target: Target | None = None
         """The exploration target of the last ``observe`` (WP7.13); its ``text`` is ``target_text``."""
+        self.last_route_text: str | None = None
+        """The route line of the last ``observe`` (WP7.15), whether or not ``Observation`` carries it."""
+        self.last_visit_note: tuple[str | None, str | None] = (None, None)
+        """The visit note of the last ``act`` and the blocked-note sentence it replaces (WP7.15),
+        whether or not ``ActResult`` carries them."""
         self._novelty: set[str] = set()
         self._reading: tuple[Facts, TileMap | None] | None = None
         self._team = TeamTracker()
@@ -230,6 +248,7 @@ class Gen3Adapter:
         explored = untried = None
         self.last_reach_texts = (None, None)
         self.last_target = None
+        self.last_route_text = None
         novelty = None      # a battle is not part of the area rule: what it met waits for the next set
         if facts.mode != "battle":
             explored = self.explorer.text(key, s.x, s.y)
@@ -237,6 +256,7 @@ class Gen3Adapter:
             ways = self._ways.read(self.bridge, self.profile, key, (s.x, s.y)) if explored is not None else None
             self.last_reach_texts = (self.explorer.text(key, s.x, s.y, ways), self.explorer.untried_text(key, s.x, s.y, ways))
             self.last_target = self.explorer.target(key, s.x, s.y, ways)
+            self.last_route_text = self.explorer.route_text(key)
             novelty, self._novelty = frozenset(self._novelty), set()
         self.last_map_memory_text = None if tm is None else render(tm, self.explorer.map_notes(key))
         extra: dict[str, Any] = {}
@@ -246,6 +266,8 @@ class Gen3Adapter:
             extra["map_memory_text"] = self.last_map_memory_text
         if _TARGET_FIELD:
             extra["target_text"] = self.last_target.text if self.last_target is not None else None
+        if _ROUTE_FIELD:
+            extra["route_text"] = self.last_route_text
         team, opposing = self._team.update(facts)
         return Observation(
             screenshot=self.bridge.frame(),
@@ -308,7 +330,27 @@ class Gen3Adapter:
         same = self._same_text_note()
         if same:
             note = f"{note} {same}" if note else same
-        return dataclasses.replace(result, reflect=self._battle_watch.take(), blocked_note=note)
+        visit, replaces = self._visit_note(note)
+        self.last_visit_note = (visit, replaces)
+        if visit is not None:
+            self.last_details = details = {**details, "visit_note": visit,
+                                           **({"visit_note_replaces": replaces} if replaces else {})}
+            result = dataclasses.replace(result, details=details)
+        extra = {"visit_note": visit, "visit_note_replaces": replaces} if _VISIT_FIELDS else {}
+        return dataclasses.replace(result, reflect=self._battle_watch.take(), blocked_note=note, **extra)
+
+    def _visit_note(self, blocked_note: str | None) -> tuple[str | None, str | None]:
+        """The visit note of this act (``Explorer.visit_note``), and the sentence of the blocked
+        note it replaces: the way-back repeat count (WP7.12) when the departure note names the same
+        door. The departure note is kept, since it says what came of the visit behind that door."""
+        found = self.explorer.visit_note()
+        if found is None:
+            return None, None
+        repeat = self.executor.repeat_note
+        if found.door is not None and repeat is not None and tuple(repeat[1]) == found.door \
+                and blocked_note and repeat[0] in blocked_note:
+            return found.text, repeat[0]
+        return found.text, None
 
     def _same_text_note(self) -> str | None:
         """For the last conversation that ended in this act, when it showed the same text as at
@@ -361,6 +403,8 @@ class Gen3Adapter:
         self.executor.settled = False
         self.executor.last_settle = None
         self.executor.forget_text_boxes()
+        self.last_route_text = None
+        self.last_visit_note = (None, None)
         facts = self._facts_without_stepping()
         if facts is not None:
             self.tracker.reset(facts.milestones_now)

@@ -401,6 +401,8 @@ three, then the fourth:
   times in the last 9 turns; it leads to Pallet Town - Professor Oak's Lab and back." ("this exit
   mat", "these stairs", "gone this way"); otherwise nothing. A small model followed the old
   sentence literally, in and out of one door about 30 times.
+  The count sentence and its exit's tile are kept in ``Executor.repeat_note`` for the act (WP7.15:
+  the adapter's departure note about the same door replaces it when the core shows that note).
 - The same text again (the adapter adds it, WP7.12): when the last conversation that ended in the
   act showed the same text as at least the 3 before it with the same person or thing: "The item
   ball at (8,4) showed the same text as the last 3 times." / "The fat man at (13,17) said the same
@@ -1013,6 +1015,10 @@ class Executor:
         self._box_on_screen: str | None = None   # the box an act ended on (reported), until the next press
         self._talk_mode: str | None = None       # the coarse mode of the conversation going on; None once free
         self._reported: set[str] | None = None   # boxes reported in the act running now
+        self.repeat_note: tuple[str, tuple[int, int]] | None = None
+        """The repeat count sentence of the last act's way-back note ("You have gone through this
+        door 6 times...") and the tile of that exit, or None when the act gave none (WP7.15: the
+        adapter's departure note names the same door)."""
         self._passed: set[str] = set()           # PASSED_* seen since the last press began
         self._acts = 0                            # acts run, for "the place you just left"
         self._left: dict[tuple[int, int], int] = {}   # map (group, number) -> the act that left it last
@@ -1161,6 +1167,7 @@ class Executor:
         last (marked ``auto``), so that the caller can see every settled reading. With
         ``walk_around`` a blocked leading run of direction presses may be walked around (see
         "Walking around")."""
+        self.repeat_note = None
         buttons: list[tuple[Button | WalkTo | GoTo, int]] = []
         for i, p in enumerate(presses):
             if isinstance(p, WALKS):
@@ -1425,6 +1432,7 @@ class Executor:
     def _way_back(self, records: list[PressRecord], end: Facts) -> str | None:
         """When the act ended just after a map change, with the player where it left them: the
         press that goes straight back (``tilemap.way_back``), or None."""
+        self.repeat_note = None
         last = next((r for r in reversed(records)
                      if (r.before.snapshot.map_group, r.before.snapshot.map_num)
                      != (r.after.snapshot.map_group, r.after.snapshot.map_num)), None)
@@ -1448,8 +1456,10 @@ class Executor:
             words = _passage_words(memory, last, words)
             went = f"gone through {words}"
             span = memory.acts - recent[0] + 1
-            return (f"You have {went} {len(recent)} times in the last {span} turns; "
+            text = (f"You have {went} {len(recent)} times in the last {span} turns; "
                     f"it leads to {last.before.location} and back.")
+            self.repeat_note = (text, tuple(tile))
+            return text
         return text if used.uses <= WAY_BACK_USES else None
 
     @property
