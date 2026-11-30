@@ -72,6 +72,9 @@ Opt-in switches, in no preset:
 | `commentary` | An optional comment in each reply, the model's own remarks for people watching |
 | `pathfinder` | A "walk to (x, y)" action and a "go to a place by name" action: the harness finds the way and walks it, stopping for anything new. Go-to only knows places the player has already been and goes through one exit at a time. Needs `ram_facts` or the text map |
 | `walk_around` | When an answer starts with direction presses and one of them is blocked before the last, the harness walks to where those presses would have ended, if that tile can be stood on and the way is short (at most presses × 2 + 4 steps, never through a door or over a ledge the presses would not have jumped). Needs `pathfinder`. Off by default. With `pathfinder`, the lists of things not yet tried also say what cannot be walked to from here and what is a long way off, and a walk that finds no way says why. |
+| `explore_target` | One line naming the nearest ground the player has seen and never walked, or an unused way out of the place, as a tile to walk to. Strong help: a walker that only follows the line gets through the opening of the game. Needs `exploration_map` and `pathfinder`. |
+| `visit_record` | After going through a door: how many times the place was visited and what the last visit there held, and a line of the last places in order when they keep changing. Never says where to go. Needs `exploration_map`. |
+| `thinking_on_demand` | The model thinks only on a turn that shows a notice or follows an invalid answer; `model.thinking_max_tokens` stops a thinking call that runs on and asks again without thinking. |
 
 ### The model's memory (with `knowledge_base`)
 

@@ -8,8 +8,8 @@
 # calls never think. Evidence: with thinking on for every call (runs/20261129-152546_*), the run was
 # 3.7 times slower for the same outcome, 8 calls looped to the 2,500-token cap, and every reflection
 # ran into its 600-token cap while still thinking.
-# thinking_max_tokens = 1000: a thinking call is stopped past 1,000 thinking tokens and asked again
-# with thinking off. max_tokens = 500 is the reply's own cap; a thinking call is sent 500 + 1000.
+# thinking_max_tokens = 2000: a thinking call is stopped past 2,000 thinking tokens and asked again
+# with thinking off (1,000 in the first run: all 17 reflections and 8 of 24 play calls were cut there).
 # With chat_template_kwargs the client sends enable_thinking plus reasoning_effort = thinking;
 # Gemma's template reads only enable_thinking as far as we know, so low, medium and high all mean
 # "on" here, and the cap is what bounds the thinking.
@@ -21,7 +21,7 @@ temperature = 0.2
 max_tokens = 500
 thinking = "medium"
 thinking_style = "chat_template_kwargs"
-thinking_max_tokens = 1000
+thinking_max_tokens = 2000
 thinking_reflections = "all"
 request_timeout_s = 120.0
 json_schema = false
