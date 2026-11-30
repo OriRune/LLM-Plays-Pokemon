@@ -25,3 +25,4 @@ states/firered/quick.state
 
 # Named saves (python -m harness save)
 saves/
+probes/

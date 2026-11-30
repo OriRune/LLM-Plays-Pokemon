@@ -129,3 +129,12 @@ Kept below as work proceeds: time, what ran, the result, what changed.
   unused exits, then unseen sides, sticky; map header says which way y runs. Not fixed: the
   `<unused49>` runaway also happens on the Vulkan build (5 skipped turns, 4 failed reflections);
   `walk_to` a door tile enters it (the model uses door tiles as "near the house", 12 times).
+- Nov 29, 21:20: merged WP7.17 (the target now names an unused way out, then an unseen side,
+  then unwalked ground, then the exit toward a place with something left; sticky; the map header
+  says which way y runs). A line-only walker meets Oak in 3 acts from the last run's checkpoints.
+- Nov 29, 21:53: six-style map test on Gemma 12B done (423 questions a style; summary in
+  `docs/probe_map_gemma12q4.txt`, every item in `probes/`, git-ignored). Share right:
+  **rays 92%** [89-94], compass 85%, spans 84%, sparse 80%, grid 73%, cells 70%. Rays beats spans
+  on the same questions 38 to 4 (p = 6e-8); it is the only style that answers "how many steps to
+  the nearest blocked tile" (22 of 22; the others 7 to 9 of 22) and it costs about the grid's
+  tokens. The next configs use `map_style = "rays"`. Screenshot test started.

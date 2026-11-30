@@ -1,0 +1,29 @@
+style      what_at     where   is_open     steps  1st_step     clear   nearest      side       all      share [95% CI]  ambig errors              vs spans
+grid         41/80     11/11     62/80      8/22     75/80     50/80     33/39     29/31   309/423       73% [69%-77%]     22      0     +25 -72 p=1.9e-06
+spans        78/80     11/11     72/80      7/22     67/80     61/80     32/39     28/31   356/423       84% [80%-87%]      0      0                     -
+sparse       71/80     11/11     64/80      9/22     72/80     52/80     31/39     29/31   339/423       80% [76%-84%]      0      0       +26 -43 p=0.053
+rays         79/80     11/11     74/80     22/22     69/80     72/80     32/39     31/31   390/423       92% [89%-94%]      0      0      +38 -4 p=5.7e-08
+cells        28/80     11/11     64/80      7/22     70/80     61/80     30/39     27/31   298/423       70% [66%-75%]     17      0     +16 -74 p=4.4e-10
+compass      76/80     11/11     72/80      9/22     66/80     62/80     33/39     30/31   359/423       85% [81%-88%]      0      0        +14 -11 p=0.69
+
+share      what_at     where   is_open     steps  1st_step     clear   nearest      side
+grid           51%      100%       78%       36%       94%       62%       85%       94%
+spans          98%      100%       90%       32%       84%       76%       82%       90%
+sparse         89%      100%       80%       41%       90%       65%       79%       94%
+rays           99%      100%       92%      100%       86%       90%       82%      100%
+cells          35%      100%       80%       32%       88%       76%       77%       87%
+compass        95%      100%       90%       41%       82%       78%       85%       97%
+
+state               grid right     tokens    spans right     tokens   sparse right     tokens     rays right     tokens    cells right     tokens  compass right     tokens
+lab                      41/52  290 (650)          45/52  269 (551)          45/52  238 (475)          50/52  338 (649)          40/52  318 (720)          47/52  324 (645)
+pallet_town              35/45  228 (558)          38/45  239 (487)          33/45  158 (321)          42/45  315 (592)          30/45  250 (615)          36/45  263 (529)
+house                    26/36  167 (384)          33/36  157 (315)          25/36  137 (264)          35/36  224 (403)          29/36  188 (427)          31/36  172 (337)
+route1                   21/38  258 (587)          31/38  251 (500)          25/38  185 (352)          36/38  342 (624)          21/38  289 (666)          32/38  267 (526)
+bedroom                  31/37  220 (481)          29/37  234 (447)          31/37  206 (394)          33/37  301 (537)          29/37  236 (514)          28/37  269 (513)
+viridian_city            33/47  305 (676)          42/47  266 (527)          42/47  223 (405)          44/47  365 (665)          37/47  364 (863)          41/47  294 (577)
+viridian_north           34/50  283 (656)          40/50  293 (600)          40/50  256 (514)          44/50  373 (719)          32/50  343 (843)          41/50  319 (646)
+viridian_mart            39/47  231 (507)          38/47  263 (524)          40/47  233 (470)          41/47  362 (661)          32/47  254 (558)          43/47  317 (622)
+route1_grass             25/34  200 (542)          27/34  184 (433)          25/34  136 (323)          31/34  261 (541)          22/34  239 (664)          27/34  184 (433)
+forest                   24/37  266 (625)          33/37  253 (534)          33/37  202 (416)          34/37  368 (696)          26/37  326 (812)          33/37  268 (556)
+
+tokens: the rendered map, estimated (characters / 4); in brackets the smallest prompt the server counted (map, question and instructions). ambig: replies with several answers or none readable, counted as not right. vs spans: questions right here and wrong there (+), the other way (-), and the sign-test p of that split.
