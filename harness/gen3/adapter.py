@@ -71,10 +71,14 @@ WP7.15. The exploration memory also keeps the visits to each place and the last 
 (kept in ``last_visit_note``; in ``ActResult.visit_note`` when the dataclass has it, and in the act's
 details as ``visit_note``), and ``observe`` gives the route line (``last_route_text``;
 ``Observation.route_text`` when it exists; None in a battle). When the departure note names the door
-the WP7.12 repeat count of the same act is about ("You have gone through this door 6 times..."),
+the WP7.12 repeat count of the same act is about ("You have gone through the door between ..."),
 ``ActResult.visit_note_replaces`` holds that sentence of ``blocked_note``: the departure note is
 preferred, since it also says what came of the visit behind that door, and the core leaves the
 sentence out when it shows the visit note. ``blocked_note`` itself is unchanged.
+
+WP7.19. Each reading also hands the exploration memory the story's progress tokens (flags set, story
+vars, milestones: ``_story``); a change clears the stops it remembers (``explore.py``, "Stops that
+hold").
 
 Three more methods beyond the ``Adapter`` protocol serve the watch window and read only:
 ``icon(key)`` (a party icon as a PNG, read from the ROM), ``team_now()`` and the ``team`` and
@@ -142,6 +146,15 @@ _ROUTE_FIELD = "route_text" in _OBSERVATION_FIELDS
 _VISIT_FIELDS = {"visit_note", "visit_note_replaces"} <= {f.name for f in dataclasses.fields(ActResult)}
 """Whether ``Observation`` has the route line and ``ActResult`` the visit note (WP7.15)."""
 _FIELD_TEXT = frozenset({"dialog", "yes_no", "multichoice"})
+_STORY_TOKENS = ("flags:", "vars:", "milestone:")
+
+
+def _story(facts: Facts) -> frozenset[str] | None:
+    """The story as the exploration memory sees it (WP7.19): the progress tokens of the flags set, the
+    story vars and the milestones, which change when an item ball is taken, a trainer beaten or a
+    scene played; None on a reading without them (a lag frame). A change clears the memory's stops."""
+    story = frozenset(t for t in facts.progress if t.startswith(_STORY_TOKENS))
+    return story or None
 
 
 class _ReadingExecutor(Executor):
@@ -226,7 +239,8 @@ class Gen3Adapter:
         self._novelty |= self.explorer.update(key, facts.location, s.x, s.y, tm, size,
                                               _DIRECTION.get(button) if button is not None else None, people,
                                               read_sign(self.bridge, self.profile, facts), s.facing,
-                                              field_text, facts.dialog_text if field_text else None)
+                                              field_text, facts.dialog_text if field_text else None,
+                                              _story(facts))
         self._novelty |= novelty_tokens(facts, tm, size)
         self._reading = (facts, tm)
         self._battle_watch.see(facts)

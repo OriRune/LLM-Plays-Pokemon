@@ -397,10 +397,14 @@ three, then the fourth:
   into the building just left (the Mart about 12 times). Since WP7.12 it reads the exploration
   memory's count of passes through that exit (``explore.py``, "Doors used again and again"):
   given only while the exit has been used at most twice either way; from the third pass within
-  the last 20 acts it is the count instead, with no advice: "You have gone through this door 6
-  times in the last 9 turns; it leads to Pallet Town - Professor Oak's Lab and back." ("this exit
-  mat", "these stairs", "gone this way"); otherwise nothing. A small model followed the old
-  sentence literally, in and out of one door about 30 times.
+  the last 20 acts it is the count instead, with no advice: "You have gone through the door between
+  Pallet Town and Pallet Town - Professor Oak's Lab 6 times in the last 9 turns." ("the exit mat",
+  "the stairs", "the entrance"; for a door the place with the door, outside, comes first, else the
+  two names in alphabetical order, so the sentence is the same both ways); otherwise nothing. A
+  small model followed the old sentence literally, in and out of one door about 30 times. Until
+  WP7.19 the sentence named one end only ("You have gone through this door 3 times in the last 12
+  turns; it leads to Viridian City and back."), and on entering the Mart it named the city just
+  left, read as where the door leads.
   The count sentence and its exit's tile are kept in ``Executor.repeat_note`` for the act (WP7.15:
   the adapter's departure note about the same door replaces it when the core shows that note).
 - The same text again (the adapter adds it, WP7.12): when the last conversation that ended in the
@@ -1016,8 +1020,8 @@ class Executor:
         self._talk_mode: str | None = None       # the coarse mode of the conversation going on; None once free
         self._reported: set[str] | None = None   # boxes reported in the act running now
         self.repeat_note: tuple[str, tuple[int, int]] | None = None
-        """The repeat count sentence of the last act's way-back note ("You have gone through this
-        door 6 times...") and the tile of that exit, or None when the act gave none (WP7.15: the
+        """The repeat count sentence of the last act's way-back note ("You have gone through the
+        door between X and Y 6 times...") and the tile of that exit, or None when the act gave none (WP7.15: the
         adapter's departure note names the same door)."""
         self._passed: set[str] = set()           # PASSED_* seen since the last press began
         self._acts = 0                            # acts run, for "the place you just left"
@@ -1453,11 +1457,16 @@ class Executor:
             return text
         recent = used.recent(memory.acts)
         if len(recent) >= REPEAT_PASSES:
-            words = _passage_words(memory, last, words)
-            went = f"gone through {words}"
+            passage = _passage_words(memory, last, words)
+            noun = passage.replace("this ", "the ", 1).replace("these ", "the ", 1)
+            here, there = end.location, last.before.location
+            if noun == "the door":           # the place with the door (outside) first, either way
+                ends = (here, there) if words == "this door" else (there, here)
+            else:
+                ends = tuple(sorted((here, there)))
             span = memory.acts - recent[0] + 1
-            text = (f"You have {went} {len(recent)} times in the last {span} turns; "
-                    f"it leads to {last.before.location} and back.")
+            text = (f"You have gone through {noun} between {ends[0]} and {ends[1]} "
+                    f"{len(recent)} times in the last {span} turns.")
             self.repeat_note = (text, tuple(tile))
             return text
         return text if used.uses <= WAY_BACK_USES else None

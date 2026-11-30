@@ -311,9 +311,9 @@ def test_rom_door_note_names_the_door_both_ways(bridge):
     for button in (Button.UP, Button.DOWN, Button.UP):
         notes.append(a.act([Press(button)], auto_advance_text=True).blocked_note)
     assert notes == [
-        "You have gone through this door 7 times in the last 14 turns; it leads to Pallet Town and back.",
-        "You have gone through this door 8 times in the last 15 turns; it leads to Pallet Town - your house 1F and back.",
-        "You have gone through this door 9 times in the last 16 turns; it leads to Pallet Town and back.",
+        "You have gone through the door between Pallet Town and Pallet Town - your house 1F 7 times in the last 14 turns.",
+        "You have gone through the door between Pallet Town and Pallet Town - your house 1F 8 times in the last 15 turns.",
+        "You have gone through the door between Pallet Town and Pallet Town - your house 1F 9 times in the last 16 turns.",
     ]
 
 
