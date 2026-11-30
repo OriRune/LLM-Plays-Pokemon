@@ -1131,14 +1131,17 @@ class KnowledgeBase:
         self._set_aside = kept[-MAX_SET_ASIDE:]
         return self._aside_change(before, turn)
 
-    def finish(self, done: "list[str] | tuple[str, ...]", turn: int) -> list[Change]:
+    def finish(self, done: "list[str] | tuple[str, ...]", turn: int,
+               protect: "list[str] | tuple[str, ...]" = ()) -> list[Change]:
         """Take the goals a reply says are finished (``done``) off for good: each item names one goal, side
         goal or goal set aside (``match_goal``: the same words, else the closest rewording), looked for in
         that order; the goal is removed without being set aside. An item that names a pinned goal, or
         nothing, is refused with a notice. Returns the list changes (kind ``goals``, ``side_goals`` or
         ``set_aside`` with ``reason`` ``done``, so that a replay of the lists stays right) and the
-        refusals. Does not save."""
+        refusals. A goal in ``protect`` (one the same reply has just written) is never taken off: an
+        item that names only such a goal changes nothing and is not refused. Does not save."""
         goals, side, aside = list(self._goals), list(self._side_goals), list(self._set_aside)
+        guarded = set(protect)
         finished: list[str] = []
         refused: list[Change] = []
         for raw in done:
@@ -1150,11 +1153,14 @@ class KnowledgeBase:
                                       notice=f'"{_short(text, 80)}" was set by the person running this game; only they can take it off.'))
                 continue
             for items, get in ((goals, str), (side, str), (aside, lambda a: a.text)):
-                index = match_goal(text, [get(x) for x in items])
+                open_ = [i for i, x in enumerate(items) if get(x) not in guarded]
+                index = match_goal(text, [get(items[i]) for i in open_])
                 if index is not None:
-                    finished.append(get(items.pop(index)))
+                    finished.append(get(items.pop(open_[index])))
                     break
             else:
+                if guarded and match_goal(text, list(guarded)) is not None:
+                    continue
                 if not any(match_goal(text, [f]) is not None for f in finished):
                     refused.append(Change("refused", turn, name=text, reason="no_goal",
                                           notice=f'Nothing taken off for "{_short(text, 80)}": it is not one of your goals.'))
@@ -1348,6 +1354,7 @@ class KnowledgeBase:
         if isinstance(turn, bool) or not isinstance(turn, int) or turn < 0:
             raise ValueError(f"turn must be a non-negative integer, got {turn!r}")
         changes: list[Change] = []
+        goals_before = [*self._goals, *self._side_goals]
         if pinned is not None:
             change = self.set_pinned(pinned, turn)
             if change is not None:
@@ -1390,7 +1397,13 @@ class KnowledgeBase:
                     'When it is finished, send it in "done" and leave it out of the lists.')))
             done = [d for d in done if d not in kept]
         if done:
-            changes += self.finish(done, turn)
+            # "done" speaks of the goals as they were before this reply. A goal the reply has just
+            # written is never taken off by it: Qwen3.6 35B (Nov 30, 2026) sent three new goals with
+            # three old ones in "done", the rewording match took two of the new ones off, and eleven
+            # turns later the same thing left it with no goal for 19 turns.
+            written = [g for g in (*self._goals, *self._side_goals)
+                       if not any(same_words(g, b) for b in goals_before)]
+            changes += self.finish(done, turn, protect=written)
         for item in writes:
             # An entry whose coordinates are those of something the adapter remembers in another place
             # is stamped with that place, not the one the player stands in: a reflection runs after the
