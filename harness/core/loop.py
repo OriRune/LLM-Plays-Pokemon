@@ -1488,6 +1488,8 @@ class _Trial:
             record.extra["knowledge"]["place_note_problem"] = parsed.place_note_problem
         if parsed.done_problem:
             record.extra["knowledge"]["done_problem"] = parsed.done_problem
+        if parsed.writes_cut:
+            record.extra["knowledge"]["writes_cut"] = list(parsed.writes_cut)
         if parsed.next_problem:
             record.extra["knowledge"]["next_problem"] = parsed.next_problem
         if changes:
@@ -1573,8 +1575,12 @@ class _Trial:
             recount = [t for t in self.transcript if t.turn > turn - escalation.turns]
         else:  # since the last reflection that worked
             recount = [t for t in self.transcript if t.turn > self._looked_back_turn]
+        reason = pending.reason
+        was = record.extra.get("location")  # where the player was when the notice was made, before the act
+        if reason.untried and was and was != observation.location:
+            reason = replace(reason, untried_place=was)  # the list names tiles of that place, not of this one
         prompt = build_reflection_prompt(
-            self.config, self.adapter_text, observation, self.knowledge, recount, pending.reason, turn=turn
+            self.config, self.adapter_text, observation, self.knowledge, recount, reason, turn=turn
         )
         place_notes = self.config.help.place_notes
         schema = reflection_schema(place_notes=place_notes) if self.config.model.json_schema else None
@@ -1686,7 +1692,7 @@ class _Trial:
                 info["side_goals_problem"] = parsed.side_goals_problem
             if parsed.set_aside_problem:
                 info["set_aside_problem"] = parsed.set_aside_problem
-            for key in ("place_note_problem", "drop_place_notes_problem", "done_problem", "next_problem"):
+            for key in ("place_note_problem", "drop_place_notes_problem", "done_problem", "next_problem", "writes_cut"):
                 if getattr(parsed, key):
                     info[key] = getattr(parsed, key)
             self.knowledge_notice = _join_notices(self.knowledge_notice, [c.notice for c in changes if c.notice])

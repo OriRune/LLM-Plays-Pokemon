@@ -246,7 +246,6 @@ def test_note_is_refused_with_the_knowledge_base_on_and_kept_with_it_off():
 
 @pytest.mark.parametrize("extra, code", [
     ({"goals": ["a", "b", "c", "d", "e", "f"]}, "too_many_goals"),
-    ({"remember": [{"name": f"n{i}", "text": "t"} for i in range(6)]}, "too_many_writes"),
     ({"recall": [f"n{i}" for i in range(6)]}, "too_many_recalls"),
     ({"remember": [{"name": "  ", "text": "t"}]}, "bad_name"),
     ({"remember": [{"name": "n" * (MAX_NAME_CHARS + 1), "text": "t"}]}, "bad_name"),
@@ -532,7 +531,7 @@ def test_snapshot_reflection():
 
 def test_knowledge_base_and_reflection_are_opt_in_and_in_no_preset():
     assert OPT_IN_SWITCHES == {"knowledge_base", "reflection", "commentary", "side_goals", "pathfinder", "place_notes",
-                               "walk_around", "thinking_on_demand", "explore_target"} and OPT_IN_SWITCHES <= set(HELP_SWITCHES)
+                               "walk_around", "thinking_on_demand", "explore_target", "visit_record"} and OPT_IN_SWITCHES <= set(HELP_SWITCHES)
     for name, values in PRESETS.items():
         assert not values["knowledge_base"] and not values["reflection"], name
     assert PRESETS["baseline"]["notes"] and PRESETS["full"]["notes"]
@@ -611,3 +610,33 @@ def test_model_client_max_tokens_override():
     from harness.core.model_client import ModelError
     with pytest.raises(ModelError):
         client.build_request(messages, seed=1, max_tokens=0)
+
+
+def test_more_memory_writes_than_the_limit_are_cut_and_the_answer_stands():
+    """Until Nov 29, 2026 a sixth ``remember`` item refused the whole answer (``too_many_writes``);
+    three reflections of one Gemma run, one of them an escalation's, lost their goals to it."""
+    from harness.core.prompt import ReflectionReason, _reason_text
+    from harness.core.reply import parse_reflection
+
+    six = [{"name": f"n{i}", "text": "t"} for i in range(6)]
+    parsed = parse_reply(body(remember=six, goals=["a"]), knowledge=True)
+    assert [w.name for w in parsed.remember] == ["n0", "n1", "n2", "n3", "n4"]
+    assert parsed.writes_cut == (6, 5) and parsed.goals == ("a",)
+    assert parse_reply(body(remember=six[:5]), knowledge=True).writes_cut is None
+    looked = parse_reflection(json.dumps({"reasoning": "r", "goals": ["b"], "remember": six}))
+    assert looked.writes_cut == (6, 5) and looked.goals == ("b",) and len(looked.remember) == 5
+
+
+def test_a_notice_carried_into_another_place_says_where_it_was_made():
+    from dataclasses import replace
+    from harness.core.config import HelpConfig
+    from harness.core.prompt import ReflectionReason, _reason_text
+
+    on = HelpConfig(ram_facts=True, loop_detection=True, exploration_map=True)
+    here = ReflectionReason(event=None, milestone=False, interval=False, turns=12, first=False, area=12,
+                            untried="The sign at (7,1) has not been read.")
+    assert _reason_text(here, on).endswith("may be wrong. The sign at (7,1) has not been read.")
+    left = replace(here, untried_place="Town - Lab")
+    assert ("This was noted in Town - Lab, where you were then (you have left it since; the coordinates are of "
+            "Town - Lab): The sign at (7,1) has not been read.") in _reason_text(left, on)
+    assert "Town - Lab" not in _reason_text(left, replace(on, ram_facts=False))

@@ -42,7 +42,9 @@ unchanged, so a run without the feature behaves as before.
 9. ``goals``: a list of strings, at most ``MAX_GOALS`` after blank items are
    dropped (``too_many_goals``). An empty list clears the goals; leaving the
    field out, or null, keeps them.
-10. ``remember``: a list of at most ``MAX_REMEMBER`` objects (``too_many_writes``),
+10. ``remember``: a list of objects; past ``MAX_REMEMBER`` the first ones are kept and
+    ``writes_cut`` says ``(sent, kept)`` (until Nov 29, 2026 such an answer was refused whole as
+    ``too_many_writes``, and three reflections of one run lost their goals to it),
     each with exactly ``name`` (1 to ``MAX_NAME_CHARS`` characters after
     flattening, else ``bad_name``) and ``text`` (a string or null; empty or
     null deletes the entry), and optionally ``basis``: ``saw``, ``told`` or
@@ -341,6 +343,8 @@ class ParsedReply:
     """Why a ``place_note`` that was sent could not be used (it was dropped), or None."""
     rescued: bool = False
     """True when the object was taken out of a text that was not JSON alone (``rescue=True``)."""
+    writes_cut: tuple[int, int] | None = None
+    """``(sent, kept)`` when ``remember`` held more items than ``MAX_REMEMBER``: the first ones were kept."""
     presses_cut: tuple[int, int] | None = None
     """``(asked, used)`` when the actions came to more than ``MAX_PRESSES_PER_TURN`` presses and
     ``presses`` holds only the first whole actions that fit (see rule 7); None otherwise."""
@@ -374,6 +378,8 @@ class ParsedReflection:
     drop_place_notes_problem: str | None = None
     rescued: bool = False
     """True when the object was taken out of a text that was not JSON alone (``rescue=True``)."""
+    writes_cut: tuple[int, int] | None = None
+    """``(sent, kept)`` when ``remember`` held more items than ``MAX_REMEMBER``: the first ones were kept."""
     done: tuple[str, ...] = ()
     """The goals the reflection says are finished or no longer make sense."""
     done_problem: str | None = None
@@ -570,14 +576,21 @@ def _parse_goals(data: dict[str, Any]) -> tuple[str, ...] | None:
     return kept
 
 
+def _writes_cut(data: dict[str, Any]) -> tuple[int, int] | None:
+    """``(sent, kept)`` when ``remember`` held more than ``MAX_REMEMBER`` items, else None."""
+    items = data.get("remember")
+    if isinstance(items, list) and len(items) > MAX_REMEMBER:
+        return len(items), MAX_REMEMBER
+    return None
+
+
 def _parse_remember(data: dict[str, Any]) -> tuple[MemoryWrite, ...]:
     items = data.get("remember")
     if items is None:
         return ()
     if not isinstance(items, list):
         raise InvalidReply("bad_type", f"remember must be a list of objects, not {_kind(items)}")
-    if len(items) > MAX_REMEMBER:
-        raise InvalidReply("too_many_writes", f"remember has {len(items)} items; the limit is {MAX_REMEMBER} per answer")
+    items = items[:MAX_REMEMBER]  # the rest is dropped, never the whole answer: see ``writes_cut``
     writes = []
     for index, item in enumerate(items, start=1):
         where = f"remember item {index}"
@@ -765,6 +778,7 @@ def parse_reply(
             note=None,
             goals=_parse_goals(data),
             remember=_parse_remember(data),
+            writes_cut=_writes_cut(data),
             recall=_parse_recall(data),
             comment=comment,
             comment_problem=comment_problem,
@@ -816,6 +830,7 @@ def parse_reflection(
         side_goals=side, side_goals_problem=side_problem, set_aside=aside, set_aside_problem=aside_problem,
         place_note=place_note, place_note_problem=place_problem, drop_place_notes=drop, drop_place_notes_problem=drop_problem,
         rescued=rescued, done=done or (), done_problem=done_problem, next=plan, next_problem=plan_problem,
+        writes_cut=_writes_cut(data),
     )
 
 

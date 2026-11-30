@@ -1363,6 +1363,11 @@ class ReflectionReason:
     for this many turns (0: it did not)."""
     untried: str | None = None
     """``Observation.untried_text`` at that moment; shown only under ``exploration_map``."""
+    untried_place: str | None = None
+    """The location label ``untried`` was made in, set only when the player has left it since:
+    the list is then introduced with the place (under ``ram_facts``). Until Nov 29, 2026 a list of
+    the lab's tiles was shown beside "Location: Pallet Town", and the model made goals of its
+    coordinates in the wrong place for 80 turns."""
     escalation: Escalation | None = None
     """The stuck detector escalated on the turn this reflection follows (notices ignored). Under
     ``loop_detection`` the reflection is built for that (see the module docstring); ``area`` is then 0."""
@@ -1372,6 +1377,15 @@ class ReflectionReason:
     """With ``escalation``: the model wrote no ``next`` after the previous escalation of the series."""
 
 
+def _untried_of(reason: ReflectionReason, switches: HelpConfig) -> str:
+    text = clean_line(reason.untried or "")
+    if reason.untried_place and switches.ram_facts:
+        place = clean_line(reason.untried_place)
+        return (f"This was noted in {place}, where you were then (you have left it since; the coordinates "
+                f"are of {place}): {text}")
+    return text
+
+
 def _reason_text(reason: ReflectionReason, switches: HelpConfig) -> str:
     escalated = reason.escalation is not None and switches.loop_detection
     lines: list[str] = []
@@ -1379,7 +1393,7 @@ def _reason_text(reason: ReflectionReason, switches: HelpConfig) -> str:
         lines.append(escalation_facts(reason.escalation, switches.ram_facts, results=switches.action_feedback,
                                       plan=reason.plan, plan_missing=reason.plan_missing))
         if reason.untried and switches.exploration_map:
-            lines.append(clean_line(reason.untried))
+            lines.append(_untried_of(reason, switches))
     label = clean_line(reason.event or "").rstrip(".")
     if label and switches.ram_facts:
         lines.append(f"The game is paused because {label}.")
@@ -1396,7 +1410,7 @@ def _reason_text(reason: ReflectionReason, switches: HelpConfig) -> str:
             "The idea behind what you are trying may be wrong."
         )
         if reason.untried and switches.exploration_map:
-            lines.append(clean_line(reason.untried))
+            lines.append(_untried_of(reason, switches))
     if not lines:
         lines.append("This is a pause to look back at what happened.")
     return " ".join(lines)
