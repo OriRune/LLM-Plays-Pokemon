@@ -160,7 +160,10 @@ def test_pallet_town_townspeople_sign_and_mom(bridge, tmp_path):
     assert "fat man (13,17) not talked to yet" in o.explored_text and _talked(o) == []
     o = _act(adapter, (A, 1), auto=False)
     assert o.dialog_text == "Technology is incredible!"
-    assert "fat man (13,17) talked to; woman (5,15) not talked to yet" in o.explored_text
+    # WP7.12: what he said is kept with him, in the explored text and in the text map's "On screen"
+    assert 'fat man (13,17) talked to, said "Technology is incredible!"; woman (5,15) not talked to yet' \
+        in o.explored_text
+    assert 'woman (5,15), fat man (13,17) said "Technology is incredible!", ' in o.map_text
     assert _talked(o) == ["talked:3.0:2"]
     o = _act(adapter, (A, 1))
     o = _act(adapter, (A, 1))                                           # the same man again: nothing new
@@ -187,8 +190,11 @@ def test_pallet_town_townspeople_sign_and_mom(bridge, tmp_path):
     cp = tmp_path / "cp.state"
     adapter.save_checkpoint(cp)
     sidecar = json.loads((tmp_path / "cp.state.adapter.json").read_text())
-    assert sidecar["exploration"]["maps"]["3.0"]["people"] == [
-        [1, "woman", "person", 5, 15, False, False, False], [2, "fat man", "person", fx, fy, True, False, False]]
+    woman, man = sidecar["exploration"]["maps"]["3.0"]["people"]
+    assert woman == [1, "woman", "person", 5, 15, False, False, False, 0, 0, None, None, None]
+    # WP7.12: talks, how many in a row said the same, a digest of it, the first box, no speaker label
+    assert man[:10] == [2, "fat man", "person", fx, fy, True, False, False, 2, 2] and man[11:] == \
+        ["Technology is incredible!", None]
     assert sidecar["exploration"]["maps"]["3.0"]["signs"] == [[16, 16, "OAK POKéMON RESEARCH LAB"]]
     text_now = adapter.observe().explored_text
     fresh = Gen3Adapter(bridge)
@@ -223,7 +229,8 @@ def test_pallet_town_townspeople_sign_and_mom(bridge, tmp_path):
     assert _talked(o) == [] and "woman (8,4) not talked to yet" in o.explored_text
     o = _act(adapter, (A, 1), auto=False)
     assert o.dialog_text.startswith("MOM:") and _talked(o) == ["talked:4.0:1"]
-    assert "woman (8,4) talked to" in o.explored_text
+    # WP7.12: the label the game printed ("MOM:") goes next to the sprite's word; the box's start is kept
+    assert 'woman "MOM" (8,4) talked to, said "…Right. All boys leave home someday."' in o.explored_text
     o = _act(adapter, (A, 1))
     o = _act(adapter, (D, 3), (L, 4), (D, 1))
     assert "Player's House 1F (stairs (10,2), press RIGHT)." in o.explored_text
@@ -267,7 +274,8 @@ def test_oaks_lab_aide_oak_and_the_last_ball(bridge):
     assert o.dialog_text == "That's PROF. OAK's last POKéMON." and _talked(o) == ["talked:4.3:5"]
     o = _act(adapter, (B, 1))
     line = people_line(o.explored_text)
-    assert "item ball (8,4) checked" in line and "professor (6,3) talked to" in line
+    assert 'item ball (8,4) checked, showed "That\'s PROF. OAK\'s last POKéMON."' in line
+    assert 'professor "OAK" (6,3) talked to, said "' in line                      # the label the game printed
     assert "worker (2,9) not talked to yet" in line
 
 
@@ -290,7 +298,9 @@ def test_a_trainer_who_comes_over_counts(bridge):
     assert o.location == "Viridian Forest" and o.mode == "overworld"
     # He walked over; he is beaten now (his trainer flag, WP7.9), and the game agrees: A at him
     # gives his words after the battle and no battle.
-    assert people_line(o.explored_text).endswith("bug catcher (43,45) trainer, already beaten.")
+    assert people_line(o.explored_text).endswith(
+        'bug catcher (43,45) trainer, already beaten, said "Hey! You have POKéMON! Come on!".')   # WP7.12
+    assert 'bug catcher (43,45) said "Hey! You have POKéMON! Come on!"' in o.map_text
     o = _act(adapter, (R, 1))                          # turn to him (he stands in the way)
     assert o.facts["facing"] == "right" and (o.facts["x"], o.facts["y"]) == (42, 45)
     o = _act(adapter, (A, 1), auto=False)

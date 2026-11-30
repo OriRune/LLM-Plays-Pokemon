@@ -35,6 +35,13 @@ running trial, and the saved one in a fresh adapter). Only where the player was 
 forgotten, so the jump is not taken for an exit. Nothing here steps the emulator, and a
 replay, which makes the same calls, rebuilds the same memory.
 
+Each ``act`` advances the memory's act clock (``Explorer.begin_act``), which counts the passes
+through each exit for the explored text and the way-back note (WP7.12). When the last
+conversation that ended in the act showed the same text as at least ``SAME_TEXT_TIMES`` before it
+with the same person or thing, a sentence saying so ("The item ball at (8,4) showed the same text
+as the last 3 times.") is added to ``ActResult.blocked_note``, which the core shows under the same
+switches as the other notes on the map (``action_feedback`` and ``tile_grid``).
+
 ``act`` also takes ``WalkTo`` items (the ``pathfinder`` switch; the core passes them only when
 it is on): the executor finds the way over the whole current map and walks it press by press
 under the same stop events (``actions.py``, "Walking"; ``pathfind.py``), and ``GoTo`` items
@@ -80,7 +87,7 @@ from harness.core.interfaces import ActResult, Action, Button, Observation, Scen
 from harness.gen3.actions import Executor, Settle, frame_fingerprint
 from harness.gen3.battles import BattleWatch
 from harness.gen3.cheats import Cheats
-from harness.gen3.explore import Explorer, WayReader, map_size, novelty_tokens, read_people, read_sign
+from harness.gen3.explore import SAME_TEXT_TIMES, Explorer, WayReader, map_size, novelty_tokens, read_people, read_sign
 from harness.gen3.facts import Facts, read_facts
 from harness.gen3.icons import IconCache
 from harness.gen3.milestones import MilestoneTracker
@@ -175,10 +182,11 @@ class Gen3Adapter:
         s = facts.snapshot
         key = f"{s.map_group}.{s.map_num}"
         people = read_people(self.bridge, self.profile, self._flags, key)
+        field_text = facts.mode_state.detail in _FIELD_TEXT
         self._novelty |= self.explorer.update(key, facts.location, s.x, s.y, tm, size,
                                               _DIRECTION.get(button) if button is not None else None, people,
                                               read_sign(self.bridge, self.profile, facts), s.facing,
-                                              facts.mode_state.detail in _FIELD_TEXT)
+                                              field_text, facts.dialog_text if field_text else None)
         self._novelty |= novelty_tokens(facts, tm, size)
         self._reading = (facts, tm)
         self._battle_watch.see(facts)
@@ -219,7 +227,7 @@ class Gen3Adapter:
             facts=data,
             location=facts.location,
             progress=facts.progress,
-            map_text=None if tm is None else render(tm),
+            map_text=None if tm is None else render(tm, self.explorer.said(key)),
             explored_text=explored,
             novelty=novelty,
             untried_text=untried,
@@ -242,12 +250,32 @@ class Gen3Adapter:
 
     def act(self, presses: Sequence[Action], *, auto_advance_text: bool = False,
             walk_around: WalkAround | None = None) -> ActResult:
+        self.explorer.begin_act()
         result, details, records = self.executor.run(presses, auto_advance_text=auto_advance_text,
                                                      walk_around=walk_around)
         for record in records:      # the model's presses, then any auto-advance presses
             self.tracker.update(record.after.milestones_now)
         self.last_details = details
-        return dataclasses.replace(result, reflect=self._battle_watch.take())
+        note = result.blocked_note
+        same = self._same_text_note()
+        if same:
+            note = f"{note} {same}" if note else same
+        return dataclasses.replace(result, reflect=self._battle_watch.take(), blocked_note=note)
+
+    def _same_text_note(self) -> str | None:
+        """For the last conversation that ended in this act, when it showed the same text as at
+        least ``SAME_TEXT_TIMES`` conversations with the same person or thing before it: the
+        sentence that says so (see "The same text again" in the module docstring)."""
+        for key, lid, same in reversed(self.explorer.talks_done):
+            if same <= SAME_TEXT_TIMES:
+                return None
+            m = self.explorer.maps.get(key)
+            p = m.people.get(lid) if m is not None else None
+            if p is None:
+                return None
+            shown = "showed the same text" if p.category == "thing" else "said the same"
+            return f"The {p.word} at ({p.x},{p.y}) {shown} as the last {same - 1} times."
+        return None
 
     def fingerprint(self) -> str:
         facts, _ = self.executor.facts()

@@ -104,6 +104,7 @@ EVENTS_WARPS = 0x08              # const struct WarpEvent *warps
 EVENTS_BG = 0x10                 # const struct BgEvent *bgEvents
 WARP_EVENT_SIZE = 8              # struct WarpEvent: s16 x, y; u8 elevation, warpId, mapNum, mapGroup
 BG_EVENT_SIZE = 12               # struct BgEvent: u16 x, y; u8 elevation, kind; (pad); union bgUnion
+BG_EVENT_SCRIPT = 0x08           # struct BgEvent: bgUnion.script (const u8 *), after two bytes of padding
 #: BG_EVENT_PLAYER_FACING_* (include/constants/event_bg.h): the side of the tile the player stands
 #: on to read it with A (``GetInteractedBackgroundEventScript``). Kinds 5 to 7 are hidden items,
 #: which are never read here.
@@ -280,6 +281,9 @@ class TileMap:
     """For each ``S`` tile: ``(walk, look)``, the sides of it (``below``, ``above``, ``left``,
     ``right``: where the player stands) from which pressing toward it reads it, and from which A
     while facing it reads it (see ``sign_sides``). A sign missing here is read from nowhere."""
+    sign_ids: dict = field(default_factory=dict)
+    """For each ``S`` tile of the current map, the script of its bg event (``sign_scripts``), 0 when
+    it has none (a Pokémon Center or Mart sign, read by its metatile): which sign it belongs to."""
     beyond: frozenset = frozenset()
     """``S`` tiles past the edge of the current map, in a connected map (WP7.11). The game looks a
     sign's text up in the bg events of the map the player is on (``GetBackgroundEventAtPosition``
@@ -370,6 +374,23 @@ def sign_events(bridge, header: int) -> dict[tuple[int, int], list[tuple[int, in
         x, y, elevation, kind = struct.unpack_from("<HHBB", data, i * BG_EVENT_SIZE)
         if kind in BG_KIND_SIDES:
             out.setdefault((x, y), []).append((elevation, kind))
+    return out
+
+
+def sign_scripts(bridge, header: int) -> dict[tuple[int, int], int]:
+    """(x, y) -> the script pointer of the current map's first bg event there that is read with A
+    (``BG_KIND_SIDES``): which sign a tile belongs to, so that two tiles of one sign (the same
+    script) count as one and two signs side by side (Oak's lab, (6,1) and (7,1)) as two (WP7.12)."""
+    events = bridge.read32(header + HEADER_EVENTS)
+    count = bridge.read8(events + EVENTS_BG_COUNT)
+    if not count:
+        return {}
+    data = bridge.read_range(bridge.read32(events + EVENTS_BG), count * BG_EVENT_SIZE)
+    out: dict[tuple[int, int], int] = {}
+    for i in range(count):
+        x, y, _, kind = struct.unpack_from("<HHBB", data, i * BG_EVENT_SIZE)
+        if kind in BG_KIND_SIDES:
+            out.setdefault((x, y), struct.unpack_from("<I", data, i * BG_EVENT_SIZE + BG_EVENT_SCRIPT)[0])
     return out
 
 
@@ -649,18 +670,22 @@ def read_tilemap(bridge, profile, mode_state=None) -> TileMap | None:
     signs: dict[tuple[int, int], tuple[frozenset, frozenset]] = {}
     sign_tiles = [(left + i, top + j) for j in range(height) for i in range(width) if cells[j][i] == SIGN]
     beyond = set()
+    sign_ids: dict[tuple[int, int], int] = {}
     if sign_tiles:
         bgs = sign_events(bridge, sym("gMapHeader"))
+        scripts = sign_scripts(bridge, sym("gMapHeader"))
         level = read_level(g)
         map_w, map_h = g.xs - 15, g.ys - 14          # VMap.Xsize = width + 15 (see off_map_edge)
         for tile in sign_tiles:
             signs[tile] = sign_sides(mb, g.behavior(*tile), bgs, tile, level)
             if not (0 <= tile[0] < map_w and 0 <= tile[1] < map_h):
                 beyond.add(tile)
+            else:
+                sign_ids[tile] = scripts.get(tile, 0)
     return TileMap(map_id=(group, number), left=left, top=top, rows=tuple("".join(r) for r in cells),
                    player=(px, py), facing=facing, under=under, press=press, things=tuple(things),
                    surfing=g.surfing, stairs=frozenset(stairs), walls=frozenset(walls), signs=signs,
-                   beyond=frozenset(beyond))
+                   sign_ids=sign_ids, beyond=frozenset(beyond))
 
 
 def read_level(g: FieldGrid) -> int:
@@ -771,11 +796,41 @@ def _header(tm: TileMap) -> str:
 _LISTED = (DOOR, STEP_WARP, PRESS_WARP, SIGN)
 
 
-def _on_screen(tm: TileMap) -> str | None:
+MAX_SAID = 6
+"""People and things on screen shown with what they said, at most (WP7.12)."""
+
+
+def said_words(word: str, x: int, y: int, category: str, said: tuple[str | None, str | None] | None,
+               again: bool = False) -> str:
+    """A person or thing with what the exploration memory heard from it (WP7.12): the speaker's
+    label the game printed at the start of its first text box, if any, after the sprite's word, and
+    that box's start: ``spiky-haired boy "BLUE" (5,4) said "What, it's only RED? Gramps isn't
+    around."`` (``showed`` for a thing; "said the same" with ``again``, when the same words were
+    quoted earlier in the list). Without ``said`` just ``word (x,y)``."""
+    speaker, quote = said if said is not None else (None, None)
+    text = f'{word} "{speaker}" ({x},{y})' if speaker else f"{word} ({x},{y})"
+    if quote:
+        text += f' {"showed" if category == "thing" else "said"} ' + ("the same" if again else f'"{quote}"')
+    return text
+
+
+def _on_screen(tm: TileMap, said: dict | None = None) -> str | None:
     """People and things, then doors, stairs and entrances, exit mats and signs, each with its
     tile, so that nobody has to count columns: ``On screen: youngster (33,25), door (26,26), sign
-    (24,26) read from below``. The tile the player stands on is in the header instead."""
-    items = [f"{t.word} ({t.x},{t.y})" for t in tm.things]
+    (24,26) read from below``. The tile the player stands on is in the header instead. ``said``
+    (local id -> (speaker, quote), from the exploration memory) adds what each of the first
+    ``MAX_SAID`` people (not things: their text is in the explored text) it knows said
+    (``said_words``)."""
+    items, shown, quoted = [], 0, set()
+    for t in tm.things:
+        heard = said.get(t.local_id) if said and t.local_id >= 0 and t.category != "thing" \
+            and ANOTHER_LEVEL not in t.word else None
+        if heard is not None and shown < MAX_SAID:
+            shown += 1
+            items.append(said_words(t.word, t.x, t.y, t.category, heard, again=heard in quoted))
+            quoted.add(heard)
+        else:
+            items.append(f"{t.word} ({t.x},{t.y})")
     for symbol in _LISTED:
         for j, row in enumerate(tm.rows):
             for i, cell in enumerate(row):
@@ -843,24 +898,24 @@ def _next_to_you(tm: TileMap) -> str | None:
     return ("Next to you: " + ", ".join(parts)) if parts else None
 
 
-def _tail(tm: TileMap) -> list[str]:
+def _tail(tm: TileMap, said: dict | None = None) -> list[str]:
     """The lines under the grid: legend, walls, what is on screen, the tiles next to the player."""
     lines = _legend(tm) + _walls(tm)
-    for line in (_on_screen(tm), _next_to_you(tm)):
+    for line in (_on_screen(tm, said), _next_to_you(tm)):
         if line:
             lines.append(line)
     return lines
 
 
-def render(tm: TileMap) -> str:
+def render(tm: TileMap, said: dict | None = None) -> str:
     """The text the model reads: header, grid with x and y labels, legend, people, things, doors,
-    exits and signs, and the four tiles next to the player."""
+    exits and signs, and the four tiles next to the player. ``said``: see ``_on_screen``."""
     lines = ["Map of the screen (x across, y down). " + _header(tm)]
     label = max(len(str(tm.top)), len(str(tm.top + tm.height - 1)))
     lines.append(" " * (label - 1) + "".join(f"{tm.left + i:>3}" for i in range(tm.width)))
     for j, row in enumerate(tm.rows):
         lines.append(f"{tm.top + j:>{label}} " + "  ".join(row))
-    lines += _tail(tm)
+    lines += _tail(tm, said)
     return "\n".join(lines)
 
 
@@ -1071,6 +1126,15 @@ def way_back(bridge, profile, previous: tuple[int, int], name: str, mode_state=N
     map just left, as (group, number); ``name`` is its name), when that is a door, stairs or an
     entrance next to the player or the exit mat they stand on. None otherwise. Uses the warp
     events' destinations only to recognise the way back to a place the player has just seen."""
+    found = way_back_exit(bridge, profile, previous, name, mode_state)
+    return found[0] if found is not None else None
+
+
+def way_back_exit(bridge, profile, previous: tuple[int, int], name: str,
+                  mode_state=None) -> tuple[str, tuple[int, int], str] | None:
+    """``way_back``'s sentence with the warp tile it is about (the mat under the player, or the
+    door, stairs or entrance next to them) and the words for it ("this door", "this exit mat",
+    "these stairs", "this way"), for the exploration memory's count of passes (WP7.12)."""
     tm = read_tilemap(bridge, profile, mode_state)
     if tm is None:
         return None
@@ -1082,8 +1146,10 @@ def way_back(bridge, profile, previous: tuple[int, int], name: str, mode_state=N
 
     px, py = tm.player
     if tm.under == PRESS_WARP and (px, py) in tm.press and back((px, py)):
-        kind = "stairs" if (px, py) in tm.stairs else "exit mat"
-        return f"You are on the {kind} back to {name}: {tm.press[(px, py)].upper()} goes back there."
+        stairs = (px, py) in tm.stairs
+        kind = "stairs" if stairs else "exit mat"
+        return (f"You are on the {kind} back to {name}: {tm.press[(px, py)].upper()} goes back there.",
+                (px, py), "these stairs" if stairs else "this exit mat")
     for direction in ("up", "down", "left", "right"):
         dx, dy = DIRECTIONS[direction]
         tile = (px + dx, py + dy)
@@ -1091,6 +1157,6 @@ def way_back(bridge, profile, previous: tuple[int, int], name: str, mode_state=N
         if cell not in (DOOR, STEP_WARP) or not back(tile) or predict_step(tm, direction) != "warp":
             continue
         if cell == DOOR:
-            return f"You are right outside the door of {name}: {direction.upper()} goes back in."
-        return f"The way back to {name} is next to you: {direction.upper()} goes back there."
+            return f"You are right outside the door of {name}: {direction.upper()} goes back in.", tile, "this door"
+        return f"The way back to {name} is next to you: {direction.upper()} goes back there.", tile, "this way"
     return None
