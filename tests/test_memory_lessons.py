@@ -502,3 +502,26 @@ def test_a_goal_listed_and_called_done_in_one_reply_is_kept():
     assert c.reason == "also_listed" and "was kept" in c.notice
     k.apply(None, [], turn=3, done=["Carry the parcel to the professor"])
     assert list(k.goals) == []
+
+
+def test_done_never_takes_off_a_goal_the_same_reply_wrote(tmp_path):
+    """Qwen3.6 35B, Nov 30, 2026 (turns 155 and 166): "done" named the old goals, and the rewording
+    match took the reply's own new goals off instead."""
+    from harness.core.memory import KnowledgeBase
+    kb = KnowledgeBase(path=tmp_path / "k.json")
+    kb.apply(["Continue exploring Route 1 and catch more Pokémon",
+              "Return to Pallet Town to get the Pokédex from Professor Oak"], [], 64)
+    kb.apply(["Heal Bulbasaur at the Pokémon Center", "Get the Pokédex from Professor Oak",
+              "Leave Pallet Town to explore Route 1"], [], 155,
+             done=["Continue exploring Route 1 and catch more Pokémon",
+                   "Return to Pallet Town to get the Pokédex from Professor Oak"])
+    assert list(kb.goals) == ["Heal Bulbasaur at the Pokémon Center", "Get the Pokédex from Professor Oak",
+                              "Leave Pallet Town to explore Route 1"]
+    assert not kb.set_aside
+    changes = kb.apply(["Find the Pokémon Center in Pallet Town to heal Bulbasaur."], [], 166,
+                       done=["Heal Bulbasaur at the Pokémon Center"])
+    assert list(kb.goals) == ["Find the Pokémon Center in Pallet Town to heal Bulbasaur."]
+    assert not [c for c in changes if c.kind == "refused"]
+    # A goal that was there before the reply is still taken off by "done".
+    kb.apply(None, [], 170, done=["Find the Pokémon Center in Pallet Town to heal Bulbasaur."])
+    assert list(kb.goals) == []
