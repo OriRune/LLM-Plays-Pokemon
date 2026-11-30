@@ -215,3 +215,14 @@ Kept below as work proceeds: time, what ran, the result, what changed.
 - Nov 30, 04:56: ladder run 3 started: Gemma 4 26B-A4B (`runs/20261130-045610_*`), about 20 s a
   turn. The E4B probes did not run (my script did not set POKEMON_ROM); they are redone when a
   server change next passes E4B. Text-only ladder configs written (`configs/ladder_text_*.toml`).
+- Nov 30, 07:02: ladder run 3 ended, Gemma 4 26B-A4B (`runs/20261130-045610_*`, about 21 s a call):
+  `left_house` at 4 and nothing more; no skipped turn. Pallet Town 91 turns, Oak's lab 82 (empty
+  before Oak's scene). Audit: lost mainly by the model, which walked to the target on 6 of 131
+  lines and held "Oak is next door" all run (12B got the starter because it walked to (10,2) by
+  itself and saw the edge). Harness faults on top, as read from the log and to be confirmed by
+  WP7.22 before fixing: the "north side not seen" target was dropped at turn 173 for "ground not
+  walked" (a timeout punishing a target the model only ignored), and in the lab the line changed
+  from the town's north to the rival's house; at (12,6) the line named a tile 3 steps away when 1
+  step north would have shown the edge; 12 turns of UP x4 into a sign that walk_around does not
+  handle. Not resumed (no rival battle). WP7.22 delegated.
+- Nov 30, 07:05: ladder run 4 started: Qwen3.6 35B-A3B (`configs/ladder_qwen.toml`).
