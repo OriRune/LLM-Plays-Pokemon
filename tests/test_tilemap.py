@@ -11,6 +11,7 @@ which runs the full one) agrees with the game on every step.
 """
 from __future__ import annotations
 
+import dataclasses
 import gzip
 import json
 import re
@@ -102,16 +103,19 @@ def test_grid_is_square_labelled_and_small(name):
     grid = lines[2:2 + rows]
     assert len({len(line) for line in grid} | {len(lines[1])}) == 1, "columns do not line up"
     marked = {(t.x, t.y): m for t, m in tmod.marks(tm).items()}
+    looks = {t: "?" for t in tm.looks}
     for j, line in enumerate(grid):
         label, cells = line[:line.index(" ", 1 if line[0] == " " else 0)], line
         assert int(label) == y0 + j
-        assert cells.split()[1:] == [marked.get((x, y0 + j), tm.at(x, y0 + j)) for x in range(x0, x1 + 1)]
+        assert cells.split()[1:] == [marked.get((x, y0 + j)) or looks.get((x, y0 + j)) or tm.at(x, y0 + j)
+                                     for x in range(x0, x1 + 1)]
     # the player's own tile is @ and sits at the position the header names
     px, py = tm.player
     assert tm.at(px, py) == "@" and f"x={px}, y={py}" in lines[0]
     # the legend lists exactly the symbols on the grid, people and things by their marks
     legend = {line[0] for line in lines[2 + rows:] if len(line) > 1 and line[1] == " "}
     shown = {tm.at(x, y) for y in range(y0, y1 + 1) for x in range(x0, x1 + 1)}
+    shown |= {"?"} if any(tm.in_view(*t) for t in tm.looks) else set()
     assert legend == shown - {"P", "O"}
     assert (tmod.MARKS_NOTE in lines) == bool(marked)
     assert len(text) / 3.5 <= TOKEN_BUDGET, f"{len(text) / 3.5:.0f} tokens"
@@ -189,6 +193,100 @@ def test_legend_and_people_line():
     assert "1: a person (blocks the way)\na: an object (blocks the way)\n" + tmod.MARKS_NOTE in text
     assert "\n2 1  ,  a\n" in text                     # the marks in the grid
     assert "~" not in text and "ledge" not in text
+
+
+# --- Tiles to look at (WP7.14) -----------------------------------------------------------------
+
+ALL = tmod.ALL_SIDES
+
+
+def _room(looks, *, player=(1, 1), rows=None, **extra) -> TileMap:
+    rows = rows or ["#####", "#@..#", "#...#", "#...#", "#####"]
+    return TileMap(map_id=(0, 0), left=0, top=0, rows=tuple(rows), player=player, facing="up", under=".",
+                   looks=looks, **extra)
+
+
+def test_a_look_tile_has_its_own_mark_and_legend_line():
+    tm = _room({(1, 0): ALL, (3, 0): frozenset({"below"})})
+    text = render(tm)
+    assert "\n0 #  ?  #  ?  #\n" in text
+    assert "? can be looked at: blocked; face it and press A" in text
+    assert "On screen: can be looked at with A: (1,0), (3,0) (from below)" in text
+    assert tm.at(1, 0) == "#"                       # rows keep the wall: pathfinder and memory see a wall
+    assert predict_step(tm, "up") == "blocked"      # the tile above the player (1,0) is a look tile: a wall
+    plain = render(_room({}))
+    assert "?" not in plain and "can be looked at" not in plain and "On screen" not in plain
+
+
+def test_look_tiles_in_the_spans_style():
+    tm = _room({(1, 0): ALL, (2, 0): ALL})
+    text = render(tm, style="spans")
+    assert "y0: blocked x0; look-at x1-2; blocked x3-4" in text
+    assert "look-at: blocked; face it and press A" in text
+    assert "?" not in text.split("On screen")[0].replace("? ", "")        # no ? symbol in this style
+
+
+def test_the_look_list_is_nearest_first_capped_at_eight():
+    rows = ["#" * 12, "." * 12, "." * 12, "." * 4 + "@" + "." * 7]
+    looks = {(x, 0): ALL for x in range(12)}
+    tm = TileMap(map_id=(0, 0), left=0, top=0, rows=tuple(rows), player=(4, 3), facing="up", under=".", looks=looks)
+    line = next(l for l in render(tm).splitlines() if l.startswith("On screen"))
+    assert line == ("On screen: can be looked at with A: (4,0), (3,0), (5,0), (2,0), (6,0), (1,0), (7,0), (0,0), "
+                    "and 4 more")
+    assert "Hidden" not in line and "TV" not in line
+
+
+def test_next_to_you_names_a_look_tile_in_the_legends_words():
+    tm = _room({(1, 0): ALL, (0, 1): frozenset({"below"})})
+    text = render(tm)
+    assert "up (1,0) can be looked at (blocked; A looks at it)" in text
+    assert "left (0,1) can be looked at from below (blocked; not from this side)" in text
+    assert predict_step(tm, "up") == "blocked" and predict_step(tm, "left") == "blocked"
+
+
+def test_facing_a_look_tile_says_so(monkeypatch):
+    tm = _room({(1, 0): ALL, (0, 1): frozenset({"below"})})
+    monkeypatch.setattr(tmod, "read_tilemap", lambda bridge, profile, mode_state=None: tm)
+    assert tmod.facing_note(None, None) == \
+        "Nothing to interact with: the tile in front of you, (1,0), is something that can be looked at (?): press A while facing it."
+    tm = dataclasses.replace(tm, facing="left")
+    monkeypatch.setattr(tmod, "read_tilemap", lambda bridge, profile, mode_state=None: tm)
+    assert "something that can be looked at (?), but not from this side (from below)" in tmod.facing_note(None, None)
+
+
+def test_a_look_tile_outside_the_shown_rows_is_not_listed():
+    tm = _room({(1, 0): ALL}, player=(2, 2), rows=["#####", "#...#", "#.@.#", "#...#", "#####"], view=(0, 1, 4, 4))
+    text = render(tm)
+    assert "can be looked at" not in text and "?" not in text
+
+
+def _bedroom_with_bg(edit=None):
+    memory, mode, _ = _load("bedroom")
+    for start, data in list(memory.regions.items()):
+        if len(data) % 12 == 0 and data[:6] == bytes([6, 0, 5, 0, 3, 0]):      # the bg events: (6,5) is the first
+            raw = bytearray(data)
+            if edit:
+                edit(raw)
+            memory.regions[start] = bytes(raw)
+    tmod._ATTRIBUTE_CACHE.clear()
+    return read_tilemap(memory, PROFILE, mode)
+
+
+def test_the_bedroom_marks_what_the_game_reads():
+    tm = _bedroom_with_bg()
+    assert set(tm.looks) == {(1, 1), (3, 1), (4, 1), (5, 1), (6, 5)}
+    assert (6, 4) not in tm.looks          # the television behind a blocked tile: nobody can face it from below
+
+
+def test_a_hidden_item_gets_no_mark():
+    def hide(raw):                      # bg events: (6,5), (1,1), (11,1); make the one at (1,1) a hidden item
+        assert raw[12:16] == bytes([1, 0, 1, 0]) and raw[17] == 0      # x, y, elevation, kind
+        raw[17] = 7                     # BG_EVENT_HIDDEN_ITEM
+    tm = _bedroom_with_bg(hide)
+    assert (1, 1) not in tm.looks and tm.at(1, 1) == "#"
+    assert (3, 1) in tm.looks           # the rest stay
+    assert "\n1 #  #  #  ?  ?  ?" in render(tm)
+    assert "(1,1)" not in render(tm)
 
 
 # --- With the ROM ----------------------------------------------------------------------------

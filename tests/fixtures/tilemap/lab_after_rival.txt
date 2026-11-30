@@ -1,11 +1,11 @@
 Map of the screen (x across, y down). You are @ at x=7, y=8, facing down.
    0  1  2  3  4  5  6  7  8  9 10 11 12
  3 #  .  .  .  .  .  1  .  .  .  .  .  .
- 4 #  #  #  .  .  .  .  .  a  #  #  .  .
- 5 .  #  #  .  .  .  .  .  .  .  .  .  .
+ 4 #  ?  ?  .  .  .  .  .  a  #  #  .  .
+ 5 .  ?  ?  .  .  .  .  .  .  .  .  .  .
  6 .  .  .  .  .  .  .  .  .  .  .  .  .
  7 .  .  .  .  .  .  .  .  .  .  .  .  .
- 8 #  #  #  #  #  .  .  @  #  #  #  #  #
+ 8 ?  ?  ?  ?  ?  .  .  @  ?  ?  ?  ?  ?
  9 .  .  2  .  .  .  .  .  .  .  .  .  .
 10 .  .  .  .  .  .  .  .  .  .  .  3  .
 11 .  .  .  4  .  .  .  .  .  .  .  .  .
@@ -14,9 +14,10 @@ Map of the screen (x across, y down). You are @ at x=7, y=8, facing down.
 @ you
 . open ground
 # blocked
+? can be looked at: blocked; face it and press A
 X exit mat: stand on it and press DOWN
 1-4: people, one digit each (they block the way)
 a: an object (blocks the way)
 The coordinates of everything marked are in the On screen line.
-On screen: 1 professor (6,3), a item ball (8,4), 2 worker (2,9), 3 scientist (11,10), 4 scientist (3,11), exit mat (6,12)
-Next to you: up (7,7) open, down (7,9) open, left (6,8) open, right (8,8) blocked
+On screen: 1 professor (6,3), a item ball (8,4), 2 worker (2,9), 3 scientist (11,10), 4 scientist (3,11), exit mat (6,12); can be looked at with A: (8,8), (9,8), (4,8), (10,8), (3,8), (11,8), (2,8), (12,8), and 6 more
+Next to you: up (7,7) open, down (7,9) open, left (6,8) open, right (8,8) can be looked at (blocked; A looks at it)

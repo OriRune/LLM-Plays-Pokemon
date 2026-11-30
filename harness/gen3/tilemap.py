@@ -47,6 +47,17 @@ What the map covers (fairness: only what the screen shows):
   City's TRAINER TIPS sign at (23,1) two tiles past its south edge, read once the player is in
   Viridian City) or a sign tile with no bg event ("with nothing to read": A and walking into it do
   nothing). Before WP7.11 both were "cannot be read".
+- Tiles to look at (WP7.14). A blocked tile that is not a sign, door, person or object and that A
+  starts something on (a bg event that is not a hidden item: a notice, a poster; or a metatile
+  script: a bookshelf, a PC, a television, a dresser: ``look_sides``) is drawn ``?`` instead of ``#``
+  (``TileMap.looks``; ``rows`` keeps ``#``, so the pathfinder and the exploration memory see a wall
+  as before). The legend says it is blocked and is looked at by facing it and pressing A; the "On
+  screen" line lists them last, coordinates only ("can be looked at with A: (6,5), (4,1) (from
+  below)": never what they are), the nearest eight and "and N more"; a tile read from some sides
+  only gets "(from below)". A tile nobody can face it from (every side it is read from is a wall,
+  water, past the window...) is not marked. "Next to you", ``facing_note`` and ``blocked_note`` use
+  the same words; ``predict_step`` is unchanged (such a tile is blocked). Hidden items stay out.
+  Never in the exploration memory, the untried lists or the novelty tokens.
 - Under the grid: the legend, walls between tiles, "On screen:" (people and things, then doors,
   stairs and entrances, exit mats and signs, each with its tile) and "Next to you:" (the four
   tiles around the player in the legend's words, saying what a press that way does where the
@@ -171,6 +182,10 @@ OPEN, BLOCKED, GRASS, WATER = ".", "#", ",", "~"
 LEDGE = {"down": "v", "up": "^", "left": "<", "right": ">"}
 DOOR, STEP_WARP, PRESS_WARP, SIGN, COUNTER = "D", "E", "X", "S", "C"
 PERSON, THING, PLAYER = "P", "O", "@"
+LOOK = "?"
+"""A blocked tile that A starts something on (WP7.14): a bg event that is not a hidden item, or a
+metatile script (a bookshelf, a PC, a television, a notice). Drawn by the rendering over a ``#``;
+``TileMap.rows`` keeps ``#`` there, and ``TileMap.looks`` lists these tiles."""
 ANOTHER_LEVEL = " (on another level)"
 """Added to the word of someone on another level (a bridge)."""
 
@@ -305,6 +320,11 @@ class TileMap:
     sign's text up in the bg events of the map the player is on (``GetBackgroundEventAtPosition``
     with ``gMapHeader``), so such a sign is read only from the map it belongs to: when nothing
     reads it from here, the texts say it belongs to the next place instead of "nothing to read"."""
+    looks: dict = field(default_factory=dict)
+    """For each blocked tile on screen that A starts something on (``LOOK``, WP7.14), the sides of it
+    (``below``, ``above``, ``left``, ``right``: where the player stands) from which A while facing
+    it does so (``look_sides``). The tile stays ``#`` in ``rows``; only the rendering marks it.
+    Hidden items (bg kinds 5 to 7) are not in it, nor are signs, doors, people or objects."""
     view: tuple[int, int, int, int] | None = None
     """The tiles the text shows, ``(x0, y0, x1, y1)`` inclusive (WP7.13): the window less the
     outer rows and columns that lie wholly outside the current map where no connected map goes
@@ -324,6 +344,10 @@ class TileMap:
         if 0 <= j < len(self.rows) and 0 <= i < len(self.rows[j]):
             return self.rows[j][i]
         return None
+
+    def looks_at(self, x: int, y: int) -> bool:
+        """True when (x, y) is a ``LOOK`` tile."""
+        return (x, y) in self.looks
 
     @property
     def shown(self) -> tuple[int, int, int, int]:
@@ -701,12 +725,24 @@ def read_tilemap(bridge, profile, mode_state=None) -> TileMap | None:
     things.sort(key=lambda t: (t.y, t.x))
     signs: dict[tuple[int, int], tuple[frozenset, frozenset]] = {}
     sign_tiles = [(left + i, top + j) for j in range(height) for i in range(width) if cells[j][i] == SIGN]
+    blocked_tiles = [(left + i, top + j) for j in range(height) for i in range(width) if cells[j][i] == BLOCKED]
     beyond = set()
     sign_ids: dict[tuple[int, int], int] = {}
-    if sign_tiles:
+    looks: dict[tuple[int, int], frozenset] = {}
+    if sign_tiles or blocked_tiles:
         bgs = sign_events(bridge, sym("gMapHeader"))
-        scripts = sign_scripts(bridge, sym("gMapHeader"))
         level = read_level(g)
+        for tile in blocked_tiles:
+            sides = look_sides(mb, g.behavior(*tile), bgs, tile, level)
+            # the same tiles blocked_note names: on the map, and blocked for a player on any level
+            if not sides or g.off_map_edge(*tile) or g.classify(tile[0], tile[1], 0)[0] != BLOCKED:
+                continue
+            # not a tile nobody can face it from (the TV behind the bedroom's other blocked tile)
+            if any(_standable(cells, left, top, tile[0] + dx, tile[1] + dy) for dx, dy in
+                   (STAND_OFFSET[side] for side in sides)):
+                looks[tile] = sides
+    if sign_tiles:
+        scripts = sign_scripts(bridge, sym("gMapHeader"))
         map_w, map_h = g.xs - 15, g.ys - 14          # VMap.Xsize = width + 15 (see off_map_edge)
         for tile in sign_tiles:
             signs[tile] = sign_sides(mb, g.behavior(*tile), bgs, tile, level)
@@ -717,7 +753,7 @@ def read_tilemap(bridge, profile, mode_state=None) -> TileMap | None:
     return TileMap(map_id=(group, number), left=left, top=top, rows=tuple("".join(r) for r in cells),
                    player=(px, py), facing=facing, under=under, press=press, things=tuple(things),
                    surfing=g.surfing, stairs=frozenset(stairs), walls=frozenset(walls), signs=signs,
-                   sign_ids=sign_ids, beyond=frozenset(beyond), view=_trimmed_view(g, (px, py)))
+                   sign_ids=sign_ids, beyond=frozenset(beyond), looks=looks, view=_trimmed_view(g, (px, py)))
 
 
 def _trimmed_view(g: FieldGrid, player: tuple[int, int]) -> tuple[int, int, int, int] | None:
@@ -743,6 +779,21 @@ def _trimmed_view(g: FieldGrid, player: tuple[int, int]) -> tuple[int, int, int,
     while x1 > player[0] and void_col(x1):
         x1 -= 1
     return None if (x0, y0, x1, y1) == window else (x0, y0, x1, y1)
+
+
+STAND_OFFSET = {"below": (0, 1), "above": (0, -1), "left": (-1, 0), "right": (1, 0)}
+"""Where the player stands, from a tile, for each side name of ``look_sides``."""
+_STANDABLE = frozenset({OPEN, GRASS, PRESS_WARP, PERSON, THING, PLAYER})
+
+
+def _standable(cells, left: int, top: int, x: int, y: int) -> bool:
+    """True for a tile in the window that someone can stand on (open ground, grass, an exit mat; a
+    person or an object may move away). Not a wall, water, a sign, a counter, a ledge, a door, and
+    not a tile past the window (never drawn, so the mark would point at something unreachable)."""
+    j, i = y - top, x - left
+    if not (0 <= j < len(cells) and 0 <= i < len(cells[j])):
+        return False
+    return cells[j][i] in _STANDABLE
 
 
 def read_level(g: FieldGrid) -> int:
@@ -890,6 +941,7 @@ _CLASSES = (
     (STEP_WARP, "stairs or entrance", "stairs or entrance: step onto it"),
     (SIGN, "sign", None),          # the legend adds a note when a sign is read otherwise
     (COUNTER, "counter", "counter: talk across it"),
+    (LOOK, "look-at", "can be looked at: blocked; face it and press A"),
 )
 _SPAN_WORDS = {symbol: word for symbol, word, _ in _CLASSES}
 
@@ -897,7 +949,10 @@ _SPAN_WORDS = {symbol: word for symbol, word, _ in _CLASSES}
 def _used(tm: TileMap) -> set[str]:
     """Tile classes in the rows and columns shown."""
     x0, y0, x1, y1 = tm.shown
-    return {tm.at(x, y) for y in range(y0, y1 + 1) for x in range(x0, x1 + 1)}
+    out = {tm.at(x, y) for y in range(y0, y1 + 1) for x in range(x0, x1 + 1)}
+    if any(tm.in_view(*t) for t in tm.looks):
+        out.add(LOOK)
+    return out
 
 
 def _legend(tm: TileMap, marked: dict[Thing, str] | None = None, style: str = "grid") -> list[str]:
@@ -1012,7 +1067,31 @@ def _on_screen(tm: TileMap, marked: dict[Thing, str], notes: MapNotes | None = N
                     if extra:
                         item += f" {extra}"
                 items.append(item)
-    return ("On screen: " + ", ".join(items)) if items else None
+    text = ", ".join(items)
+    looks = _looks_text(tm)
+    if looks:
+        text = f"{text}; {looks}" if text else looks
+    return ("On screen: " + text) if text else None
+
+
+MAX_LOOKS = 8
+"""Tiles of the ``LOOK`` kind the "On screen" line lists, nearest the player first."""
+
+
+def _looks_text(tm: TileMap) -> str | None:
+    """``can be looked at with A: (3,1), (5,1) (from below), and 2 more``: the ``LOOK`` tiles in view,
+    coordinates only (never what they are), the sides after a tile that A works from on some sides
+    only, at most ``MAX_LOOKS`` nearest the player."""
+    px, py = tm.player
+    tiles = sorted((t for t in tm.looks if tm.in_view(*t)),
+                   key=lambda t: (abs(t[0] - px) + abs(t[1] - py), t[1], t[0]))
+    if not tiles:
+        return None
+    parts = [f"({x},{y})" + ("" if tm.looks[(x, y)] == ALL_SIDES else f" (from {sides_text(tm.looks[(x, y)])})")
+             for x, y in tiles[:MAX_LOOKS]]
+    if len(tiles) > MAX_LOOKS:
+        parts.append(f"and {len(tiles) - MAX_LOOKS} more")
+    return "can be looked at with A: " + ", ".join(parts)
 
 
 def neighbour_word(tm: TileMap, direction: str, notes: MapNotes | None = None) -> str | None:
@@ -1057,6 +1136,10 @@ def neighbour_word(tm: TileMap, direction: str, notes: MapNotes | None = None) -
         return f"{word} (blocked)"
     if cell == PRESS_WARP:
         return ("stairs" if (x, y) in tm.stairs else "exit mat") + exit_words((x, y))
+    if cell == BLOCKED and (x, y) in tm.looks:
+        if SIDE[direction] in tm.looks[(x, y)]:
+            return "can be looked at (blocked; A looks at it)"
+        return f"can be looked at from {sides_text(tm.looks[(x, y)])} (blocked; not from this side)"
     if cell == WATER:
         return "water (you can swim)" if outcome == "move" else "water"
     if cell == STEP_WARP:
@@ -1099,12 +1182,22 @@ def _span_word(tm: TileMap, x: int, y: int) -> str:
         return "side stairs" if (x, y) in tm.stairs else "exit mat"
     if cell in (PERSON, THING):      # someone not marked (cannot happen in view; kept total)
         return "person" if cell == PERSON else "object"
+    if cell == BLOCKED and (x, y) in tm.looks:
+        return _SPAN_WORDS[LOOK]
     return _SPAN_WORDS.get(cell, "blocked")
+
+
+def _marks_at(tm: TileMap, marked: dict[Thing, str]) -> dict[tuple[int, int], str]:
+    """What the grid draws instead of ``rows``: each person's and thing's mark, ``LOOK`` on the tiles
+    of ``TileMap.looks``."""
+    at = {t: LOOK for t in tm.looks}
+    at.update({(t.x, t.y): m for t, m in marked.items()})
+    return at
 
 
 def _grid_lines(tm: TileMap, marked: dict[Thing, str]) -> list[str]:
     x0, y0, x1, y1 = tm.shown
-    at = {(t.x, t.y): m for t, m in marked.items()}
+    at = _marks_at(tm, marked)
     label = max(len(str(y0)), len(str(y1)))
     lines = [" " * (label - 1) + "".join(f"{x:>3}" for x in range(x0, x1 + 1))]
     for y in range(y0, y1 + 1):
@@ -1151,7 +1244,7 @@ def render_compact(tm: TileMap) -> list[str]:
     """A narrower rendering for tools/play.py's side panel (about 35 characters): one space
     between columns and only the last digit of each x in the top line. For people, not models."""
     marked = marks(tm)
-    at = {(t.x, t.y): m for t, m in marked.items()}
+    at = _marks_at(tm, marked)
     x0, y0, x1, y1 = tm.shown
     label = max(len(str(y0)), len(str(y1)))
     lines = [_header(tm),
@@ -1207,11 +1300,9 @@ def predict_step(tm: TileMap, direction: str) -> str:
 _JUMP_FROM = {"down": "above", "up": "below", "left": "the right", "right": "the left"}
 
 
-def _look_clause(bridge, profile, g: FieldGrid, x: int, y: int, side: str) -> str:
-    """'' or a sentence saying that A starts something on the blocked tile (x, y), and from where:
-    a bg event (a notice, a sign) or a metatile script (a bookshelf, a PC, a poster)."""
-    sides = look_sides(g.mb, g.behavior(x, y), sign_events(bridge, profile.symbol("gMapHeader")), (x, y),
-                       read_level(g))
+def _look_clause(sides, side: str) -> str:
+    """'' or a sentence saying that A starts something on a ``LOOK`` tile (``TileMap.looks``: a bg
+    event, a notice, or a metatile script, a bookshelf, a PC, a poster), and from where."""
     if not sides:
         return ""
     if side in sides:
@@ -1278,8 +1369,9 @@ def blocked_note(bridge, profile, direction: str, mode_state=None) -> str | None
         elif g.classify(x, y, 0)[0] != BLOCKED:      # open to a player on any level but this one
             text = f"The tile at ({x},{y}) is on another level: you cannot step onto it from here."
         else:
-            text = (f"The tile at ({x},{y}) is blocked (# on the map): it cannot be walked on."
-                    + _look_clause(bridge, profile, g, x, y, SIDE[direction]))
+            clause = _look_clause(tm.looks.get((x, y)), SIDE[direction])
+            text = (f"The tile at ({x},{y}) is blocked ({LOOK if clause else '#'} on the map): it cannot be walked on."
+                    + clause)
     else:
         return None
     if tm.under == PRESS_WARP and tm.press.get((px, py)) not in (None, direction):
@@ -1335,6 +1427,10 @@ def facing_note(bridge, profile, mode_state=None) -> str | None:
             words = "a sign with nothing to read"
     elif cell == PRESS_WARP:
         words = "stairs" if (x, y) in tm.stairs else "an exit mat"
+    elif cell == BLOCKED and (x, y) in tm.looks:
+        sides = tm.looks[(x, y)]
+        words = ("something that can be looked at (?): press A while facing it" if side in sides
+                 else f"something that can be looked at (?), but not from this side (from {sides_text(sides)})")
     elif cell == BLOCKED:
         g = FieldGrid(bridge, profile, px - 2, py - 2, 5, 5)
         words = "the edge of this place" if g.off_map_edge(x, y) else "a blocked tile (#)"

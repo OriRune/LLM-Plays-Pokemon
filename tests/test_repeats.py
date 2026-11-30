@@ -311,10 +311,12 @@ def test_rom_what_people_in_the_lab_said(bridge):
     assert 'scientist (11,10) talked to, said the same' in line          # quoted once per line
     assert 'spiky-haired boy "BLUE" (5,4) talked to, said "What, it\'s only RED? Gramps isn\'t around."' in line
     on_screen = next(x for x in adapter.last_map_memory_text.splitlines() if x.startswith("On screen:"))
+    on_screen = on_screen.split("; can be looked at")[0]          # the lab's bookshelves (WP7.14)
     assert on_screen == ('On screen: 1 worker (2,9) talked to, 2 scientist (11,10) said "I study POKéMON as '
                          'PROF. OAK\'s AIDE.", 3 scientist (3,11) said the same, exit mat (6,12) to Pallet Town')
     plain = next(x for x in o.map_text.splitlines() if x.startswith("On screen:"))   # WP7.13: the screen only
-    assert plain == "On screen: 1 worker (2,9), 2 scientist (11,10), 3 scientist (3,11), exit mat (6,12)"
+    assert plain.split("; can be looked at")[0] == \
+        "On screen: 1 worker (2,9), 2 scientist (11,10), 3 scientist (3,11), exit mat (6,12)"
     adapter.act([WalkTo(5, 5)], auto_advance_text=True)
     o = adapter.observe()
     on_screen = next(x for x in adapter.last_map_memory_text.splitlines() if x.startswith("On screen:"))

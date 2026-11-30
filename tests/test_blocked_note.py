@@ -31,7 +31,7 @@ STATES = ROOT / "states" / "firered"
 READER = ROOT / "tests" / "fixtures" / "reader"
 
 NOTE = "A ledge is in the way at (34,12): it can only be jumped down from above."
-CONSOLE = ("The tile at (6,5) is blocked (# on the map): it cannot be walked on. "
+CONSOLE = ("The tile at (6,5) is blocked (? on the map): it cannot be walked on. "
            "Something there can be looked at: press A while facing it.")
 
 
@@ -214,7 +214,7 @@ def test_rom_a_sign_and_a_wall(adapter):
     assert tm.at(4, 7) == "S"
     r, tm = bump(adapter, STATES / "s1_bedroom.state", [Press(Button.UP)])
     # the game console on the floor: a bg event the game reads with A from any side
-    assert r.blocked_note == ("The tile at (6,5) is blocked (# on the map): it cannot be walked on. "
+    assert r.blocked_note == ("The tile at (6,5) is blocked (? on the map): it cannot be walked on. "
                               "Something there can be looked at: press A while facing it.")
     assert tm.at(6, 5) == "#"
 
@@ -235,7 +235,7 @@ def test_rom_the_edge_of_the_place(adapter):
     assert r.blocked_note == "The edge of this place is at (-1,2): no other place connects there."
     # an inside wall one tile on is not the edge; that one has a machine A reads (MB_BLINKING_LIGHTS)
     r, _ = bump(adapter, READER / "lab_pokedex.state", [WalkTo(0, 2), Press(Button.UP)])
-    assert r.blocked_note == ("The tile at (0,1) is blocked (# on the map): it cannot be walked on. "
+    assert r.blocked_note == ("The tile at (0,1) is blocked (? on the map): it cannot be walked on. "
                               "Something there can be looked at: press A while facing it.")
     r = adapter.act([Press(Button.A)])
     assert r.feedback == "Pressed A: a dialog opened."

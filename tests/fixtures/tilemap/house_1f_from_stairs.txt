@@ -1,7 +1,7 @@
 Map of the screen (x across, y down). You are @ at x=10, y=2, facing left, on stairs (press RIGHT to use).
   3  4  5  6  7  8  9 10 11 12
 0 #  #  #  #  #  #  #  #  #  #
-1 #  #  #  #  #  #  #  #  #  #
+1 ?  ?  #  ?  #  #  #  #  #  #
 2 .  .  .  .  .  .  .  @  #  #
 3 .  .  .  .  .  .  .  .  .  .
 4 .  .  .  #  #  1  .  .  .  .
@@ -11,7 +11,8 @@ Map of the screen (x across, y down). You are @ at x=10, y=2, facing left, on st
 @ you
 . open ground
 # blocked
+? can be looked at: blocked; face it and press A
 1: a person (blocks the way)
 The coordinates of everything marked are in the On screen line.
-On screen: 1 woman (8,4)
+On screen: 1 woman (8,4); can be looked at with A: (6,1), (4,1), (3,1)
 Next to you: up (10,1) blocked, down (10,3) open, left (9,2) open, right (11,2) way out (from the stairs you stand on)
