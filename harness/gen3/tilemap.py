@@ -334,6 +334,11 @@ class TileMap:
     outer rows and columns that lie wholly outside the current map where no connected map goes
     on (``FieldGrid.off_map_edge`` on every tile). None: the whole window. Only the rendering
     uses it; ``rows``, ``at`` and the exploration memory keep the whole window."""
+    closed: frozenset = frozenset()
+    """The sides (``up``, ``down``, ``left``, ``right``) of the current map where no other map
+    connects (``gMapConnectionFlags``, WP7.24): nothing past that edge can lead on, so the exploration
+    memory knows how far the place goes that way once its last row or column has been on screen. Every
+    side of a room. Empty when not read (a tile map made by hand)."""
 
     @property
     def width(self) -> int:
@@ -757,7 +762,10 @@ def read_tilemap(bridge, profile, mode_state=None) -> TileMap | None:
     return TileMap(map_id=(group, number), left=left, top=top, rows=tuple("".join(r) for r in cells),
                    player=(px, py), facing=facing, under=under, press=press, things=tuple(things),
                    surfing=g.surfing, stairs=frozenset(stairs), walls=frozenset(walls), signs=signs,
-                   sign_ids=sign_ids, beyond=frozenset(beyond), looks=looks, view=_trimmed_view(g, (px, py)))
+                   sign_ids=sign_ids, beyond=frozenset(beyond), looks=looks, view=_trimmed_view(g, (px, py)),
+                   closed=frozenset(side for side, bit in (("up", CONNECTION_NORTH), ("down", CONNECTION_SOUTH),
+                                                           ("left", CONNECTION_WEST), ("right", CONNECTION_EAST))
+                                    if not g.connections & bit))
 
 
 def _trimmed_view(g: FieldGrid, player: tuple[int, int]) -> tuple[int, int, int, int] | None:

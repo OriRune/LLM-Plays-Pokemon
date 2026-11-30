@@ -66,14 +66,26 @@ def test_a_side_that_times_out_with_no_other_side_or_way_out_is_kept():
     assert _target(ex, "2.2", FIELD, (15, 15)).kind == "exit"
 
 
-def test_a_side_that_times_out_is_set_aside_when_another_side_is_left():
+def test_a_side_that_times_out_is_set_aside_when_another_side_as_good_is_left():
+    ex, m = _north_only()
+    m.rim -= {(30, y) for y in range(20)} | {(x, -1) for x in range(30)}    # past east and north: never seen
+    t = _target(ex, "2.2", FIELD, (15, 15))
+    assert t.text.startswith("The north side")     # both may lead on (WP7.18); the north is bigger
+    _time_out(ex, "2.2")
+    t = _target(ex, "2.2", FIELD, (15, 15))
+    assert t.text.startswith("The east side") and [d[:3] for d in ex.targets_done] == [("2.2", 2, "up")]
+
+
+def test_a_side_that_leads_on_and_times_out_is_not_set_aside_for_one_that_does_not():
+    """WP7.24: as for a side walked away from (WP7.23). Before, the east here (only it has tiles past
+    the edge not seen) was set aside for the north."""
     ex, m = _north_only()
     m.rim -= {(30, y) for y in range(20)}           # the tiles past the east edge: never on screen
     t = _target(ex, "2.2", FIELD, (15, 15))
     assert t.text.startswith("The east side")      # the way on can only be past an edge (WP7.18)
     _time_out(ex, "2.2")
     t = _target(ex, "2.2", FIELD, (15, 15))
-    assert t.text.startswith("The north side") and [d[:3] for d in ex.targets_done] == [("2.2", 2, "right")]
+    assert t.text.startswith("The east side") and ex.targets_done == [] and ex.held["2.2"].shown == 1
 
 
 def test_ground_that_times_out_is_kept_when_it_is_the_only_target():

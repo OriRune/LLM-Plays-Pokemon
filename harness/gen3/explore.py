@@ -320,6 +320,28 @@ edge) was named until the player left. Now:
 - The side, way-out and "Nothing left here" lines say which way their tile lies, as the ground line did
   ("(north-west of you)", ``_of_you``).
 
+Rooms, sides that lead nowhere, and places with more left (WP7.24). Met in the third run of the same
+Qwen chain (Nov 30, 2026, 09:37): in the Viridian Pokémon Center, 15 tiles wide and seen from x=7 (the
+window x0..14, the whole width), "The east side of this place has not been seen: (8,8)" and "Not seen
+yet: how far this place goes to the west and east" (turns 476 to 478, one of them the nurse's YES/NO):
+the floor reaches the edges and the tiles past them had never been on screen. From Oak's lab and the
+house the line named ground in Rival's House or upstairs on 23 turns while Route 1's north had not been
+seen; on Route 1 the east (7 tiles, nothing past the edge) was held from the run before over the north.
+Now:
+
+- ``MapMemory.closed`` holds the sides where no other map connects (``TileMap.closed``, from
+  ``gMapConnectionFlags``). Such a side is known (``edges``) once the map's last row or column there was
+  on screen, and the tiles past it are no ground to see (``_unseen_sides``). A room has all four
+  (``MapMemory.indoors``).
+- A held side yields to a side whose first two keys of ``_sides_by_size`` are better (it may lead on and
+  the held one may not), and a side that times out is set aside only when a way out or a side that ranks
+  as well is left, as for one walked away from (WP7.23).
+- Elsewhere: places with a way out not used first (WP7.19), then a side not seen, then ground, then the
+  nearest; a held place yields to one with a better kind of thing left; ground in another room is not
+  offered (its every tile was on screen: walking there shows nothing new).
+- The adapter shows the line only while the player is free to walk; otherwise ``target(count=False)``
+  makes it for the log without counting the act (``_Finder.keep``'s ``TARGET_ACTS``).
+
 A goal's place (WP7.13). ``place_of`` says which place a text such as a goal points at: the places
 where a coordinate in it ("(5,14)" or "5,14") is the tile of a door, stairs, exit mat, sign, person or
 thing the memory holds; the current place when it is one of them, else the only one, else none.
@@ -713,6 +735,15 @@ class MapMemory:
     screen (WP7.17): a map edge that leads on is known only once the tile past it was seen, so the
     exploration target counts the rim as ground to see. A memory saved before has it rebuilt as the
     tiles past each seen edge tile on the sides in ``edges`` (``from_json``)."""
+    closed: set[str] = field(default_factory=set)
+    """Sides where no other map connects (``TileMap.closed``, WP7.24): past them nothing leads on, so
+    the side is known (``edges``) once the map's last row or column there has been on screen, and the
+    tiles past it are no ground to see. Empty in a memory saved before, until the next reading there."""
+
+    @property
+    def indoors(self) -> bool:
+        """No other map connects on any side (a room, a house): known only from a reading since WP7.24."""
+        return self.closed >= set(SIDES)
 
     def inside(self, x: int, y: int) -> bool:
         return 0 <= x < self.width and 0 <= y < self.height
@@ -763,6 +794,7 @@ class MapMemory:
                if any(t in self.stops for t in self.stop_info) else {}),
             **({"rim": _pack({(x + 1, y + 1) for x, y in self.rim}, self.width + 2, self.height + 2)}
                if self.rim else {}),
+            **({"closed": sorted(self.closed)} if self.closed else {}),
         }
 
     @classmethod
@@ -797,6 +829,7 @@ class MapMemory:
             m.rim = {(x - 1, y - 1) for x, y in _unpack(data["rim"], m.width + 2, m.height + 2)}
         else:                                            # before WP7.17, or none seen: what the edges say
             m.rim = _rim_from_edges(m)
+        m.closed = set(data.get("closed", ())) & set(SIDES)   # absent before WP7.24
         return m
 
 
@@ -1394,6 +1427,14 @@ class Explorer:
             m.edges.add("down")
         x0, x1 = max(left, 0), min(right, m.width - 1)
         y0, y1 = max(top, 0), min(bottom, m.height - 1)
+        # Where no map connects, the last row or column on screen is the end of the place (WP7.24): a
+        # Pokémon Center 15 tiles wide seen from its middle column showed both ends and nothing past them.
+        if tm.closed:
+            m.closed = set(tm.closed)
+            for side, at_end in (("left", left <= 0), ("up", top <= 0),
+                                 ("right", right >= m.width - 1), ("down", bottom >= m.height - 1)):
+                if side in m.closed and at_end:
+                    m.edges.add(side)
         for yy in range(y0, y1 + 1):
             for xx in range(x0, x1 + 1):
                 m.seen.add((xx, yy))
@@ -1849,13 +1890,21 @@ class Explorer:
             people[lid] = PersonNote(p.speaker if quotes else None, p.quote if quotes else None, state)
         return MapNotes(exits=exits, signs=signs, people=people)
 
-    def target(self, key: str, x: int, y: int, ways: Distances | None) -> "Target | None":
+    def target(self, key: str, x: int, y: int, ways: Distances | None, count: bool = True) -> "Target | None":
         """The exploration target (module docstring, "The exploration target"): in map ``key`` with
         the player at (x, y) and ``ways`` the planner's walks from there, a way out not used, else a
         side of the place not seen, else ground seen and not walked, else the exit toward the nearest
         other place with one of those; the one given before while it holds. None when there is none
         (or ``ways`` is None: a reading between maps). Adds the tiles ``ways`` reaches to the map's
-        ``reach``."""
+        ``reach``. ``count`` False: the line for the log of a reading where the player is not free to
+        walk (a question, a menu: WP7.24), which the model is not shown; what the target keeps
+        (``held``, ``targets_done``) is left as it was, so the act does not count toward ``TARGET_ACTS``."""
+        if not count:
+            held, done = copy.deepcopy(self.held), list(self.targets_done)
+            try:
+                return self.target(key, x, y, ways)
+            finally:
+                self.held, self.targets_done = held, done
         m = self.maps.get(key)
         if m is None or not m.seen or ways is None:
             return None
@@ -1865,10 +1914,17 @@ class Explorer:
         held = self.held.get(key)
         if held is not None:
             better = next((p for c in range(1, held.cls) if (p := f.best(c)) is not None), None)
-            if better is None and held.cls == 4:     # a place with a way out not used beats one without
-                p = f.best(4)
-                if p is not None and p.way_out and p.ident != held.ident and not f.way_out_in(held.ident):
+            if better is None and held.cls == 2:     # a side that may lead on beats one that does not (WP7.24)
+                p = f.side()
+                if p is not None and p.ident != held.ident and \
+                        _side_standing(f.sides(), m, p.ident) < _side_standing(f.sides(), m, held.ident):
                     better = p
+            if better is None and held.cls == 4:     # a place with more left beats one with less (WP7.19, WP7.24)
+                p = f.best(4)
+                if p is not None and p.ident != held.ident:
+                    kind = f.left_kind(held.ident)
+                    if kind is None or p.left < kind:
+                        better = p
             if better is not None:
                 return self._hold(key, better)
             v = self._visit
@@ -1884,11 +1940,11 @@ class Explorer:
                 left = f.left_kind(held.ident) if held.cls == 4 else None
                 done = (key, held.cls, held.ident, self.acts)
                 self.targets_done.append(done)
-                if why == "timeout" and not _Finder(self, m, x, y, ways).as_good(held.cls, left):
+                if why in ("timeout", "away") and held.cls == 2:
+                    if not _Finder(self, m, x, y, ways).as_good_side(held.ident, _side_standing(f.sides(), m, held.ident)):
+                        self.targets_done.remove(done)   # the side that leads on stays (WP7.23; a timeout too: WP7.24)
+                elif why == "timeout" and not _Finder(self, m, x, y, ways).as_good(held.cls, left):
                     self.targets_done.remove(done)   # nothing as good is left: given again from now (WP7.22)
-                elif why == "away" and held.cls == 2 and not _Finder(self, m, x, y, ways).as_good_side(
-                        held.ident, _side_standing(f.sides(), m, held.ident)):
-                    self.targets_done.remove(done)   # the side that leads on stays: picked again from here (WP7.23)
             f = _Finder(self, m, x, y, ways)
         for c in (1, 2, 3, 4):
             p = f.best(c)
@@ -2050,6 +2106,7 @@ class Explorer:
                 m.sign_tiles.setdefault(t, k)
             m.reach |= saved.reach
             m.rim |= saved.rim
+            m.closed |= saved.closed
             for t, act in saved.stops.items():
                 m.stops[t] = max(act, m.stops.get(t, act))
                 info = saved.stop_info.get(t)
@@ -2296,7 +2353,8 @@ def _unseen_sides(m: MapMemory, reach: set[tuple[int, int]] | dict) -> dict[str,
     seen tiles are nearest (north and south first on a tie), and each tile one step past the map's
     edge (``rim``) not seen whose edge tile beside it the planner reaches (``reach``): only there can
     the map lead on, and the way on is known only once the tile past the edge was on screen. A hole
-    between seen tiles belongs to no side. (Past an edge of walls, as indoors, nothing counts.)"""
+    between seen tiles belongs to no side. (Past an edge of walls, as indoors, nothing counts; nor,
+    since WP7.24, past an edge where no other map connects, ``MapMemory.closed``.)"""
     col_min: dict[int, int] = {}
     col_max: dict[int, int] = {}
     row_min: dict[int, int] = {}
@@ -2324,11 +2382,11 @@ def _unseen_sides(m: MapMemory, reach: set[tuple[int, int]] | dict) -> dict[str,
                 out[min(gaps)[2]].add((x, y))
     for x in range(m.width):
         for y, inner, side in ((-1, 0, "up"), (m.height, m.height - 1, "down")):
-            if (x, y) not in m.rim and (x, inner) in reach:
+            if side not in m.closed and (x, y) not in m.rim and (x, inner) in reach:
                 out[side].add((x, y))
     for y in range(m.height):
         for x, inner, side in ((-1, 0, "left"), (m.width, m.width - 1, "right")):
-            if (x, y) not in m.rim and (inner, y) in reach:
+            if side not in m.closed and (x, y) not in m.rim and (inner, y) in reach:
                 out[side].add((x, y))
     return out
 
@@ -2746,9 +2804,10 @@ class _Finder:
                 continue
             found = self._left_in(o, guide, hops)
             if found is not None and found[0] <= max_kind:
-                rows.append((found[0] != 1, hops[o.key], -o.visit, o.key, o, found))
-        rows.sort(key=lambda r: r[:4])        # a way out not used first (WP7.19), then the nearest
-        for first, *_, o, (kind, left) in rows:
+                rows.append((found[0], hops[o.key], -o.visit, o.key, o, found))
+        # A way out not used first (WP7.19), then a side not seen, then ground (WP7.24), then the nearest.
+        rows.sort(key=lambda r: r[:4])
+        for _, *_, o, (kind, left) in rows:
             to = guide.hops_to(frozenset({o.key}))
             best = None
             for link in guide.links_of(here):
@@ -2764,7 +2823,7 @@ class _Finder:
                 continue
             link, way = best
             pick = self._elsewhere_pick(o, hops[o.key], link, way, left)
-            pick.way_out, pick.left = not first, kind
+            pick.way_out, pick.left = kind == 1, kind
             return pick
         return None
 
@@ -2819,6 +2878,8 @@ class _Finder:
             win = _Window(o, sides[side])
             if not self.done(o.key, 2, side) and any(win.count(*t) >= MIN_GAIN for t in stand):
                 return 2, f"the {SIDE_WORDS[side]} side has not been seen"
+        if o.indoors:
+            return None       # every tile of a room was on screen: walking it shows nothing new (WP7.24)
         near = _near_walked(o)
         patches = _patches({t for t in stand if t not in near and not self.done(o.key, 3, t)})
         if not patches:
