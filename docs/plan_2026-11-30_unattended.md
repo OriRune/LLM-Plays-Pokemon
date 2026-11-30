@@ -177,3 +177,24 @@ Kept below as work proceeds: time, what ran, the result, what changed.
   to Viridian (`configs/ladder_*.toml`); the visit record is left out (untested with a model) and
   becomes a side run on a second seed.
 - Nov 30, 01:18: ladder run 1 started: Gemma 4 E4B (`configs/ladder_gemmae4b.toml`), about 6 s a turn.
+- Nov 30, 01:40: E4B run 1 ended (`runs/20261130-011818_*`, about 5 s a turn): `left_house` at 10 and
+  nothing more. Pallet Town 119 turns, house 1F 60, rival's house 19; 21 nudges, 14 area notices,
+  11 escalations, no skipped turn. The target line was shown on all 200 turns and walked to 3
+  times; `walk_to [4,7]` was sent 34 times and a single RIGHT 35 times. By the ladder rule: one
+  retry, with thinking on every play call.
+- Nov 30, 01:40: audit of 12B turns 201 to 500, each claim checked in the log. Why it stalled after
+  the parcel: (1) its goal "Deliver Oak's Parcel to Professor Oak" was deleted at turn 311 because
+  the reply sent it in both `goals` and `done`; (2) both memory writes of the clerk's request were
+  refused as restatements (20 number-free refusals across the Gemma runs, none a status copy);
+  (3) ground behind the old man was offered as a target and three walks were stopped there;
+  (4) the door-repeat note named only the place just left; (5) 19 turns in PC menus with no text.
+- Nov 30, 01:40 to 03:55: LOST TIME. My wait-for-the-run loop used `pgrep -f "harness run"`, which
+  matched its own command line and never ended; nothing ran for 2 h 15 min until the check-in.
+  Waiters now grep the run's log instead.
+- Nov 30, 04:05: merged and pushed (3,017 passed): a goal sent in both `goals` and `done` is kept
+  and the model told; a write with no number is never a restatement; WP2.16 (the PC's menus are
+  read; boxes are not); WP7.19 (a stop met twice holds until story progress, the target and the
+  untried lists leave out what lies past a stop, the door note names both places, another place
+  with an unused way out is preferred).
+- Nov 30, 04:06: E4B run 2 started (`configs/ladder_gemmae4b_think.toml`, `runs/20261130-040555_*`);
+  audit of run 1 started.
