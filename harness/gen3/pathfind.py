@@ -56,6 +56,25 @@ the way, and ``plan_around`` plans like ``plan`` but jumps a ledge only from the
 would have jumped from. ``why_no_way`` says why ``plan`` found nothing: people in the way, a target
 that cannot be stood on (with the nearest tile that can be reached), or a target closed off.
 
+Ways that avoid what is not on the screen (WP7.20)
+-------------------------------------------------
+
+``plan`` knows the people only through ``gObjectEvents``, which holds just the objects near the
+screen. ``read_unloaded`` reads the others from the map's object templates in the save block
+(``gSaveBlock1Ptr->objectEventTemplates``, the copy the game spawns from and scripts move with
+``setobjectxyperm``; ``gMapHeader.events->objectEventCount`` of them): each template that is not
+hidden (``flagId`` 0 or clear) and has no loaded object (same local id and map) is a ``Body`` at
+its template tile, kept apart in ``Terrain.soft``. Template tiles are map tiles, as the tile map's
+(the game adds ``MAP_OFFSET`` when it spawns one; checked against live positions in Pallet Town,
+Oak's lab and Viridian City). A wandering person may have walked off, so they are a guess:
+``plan_avoiding`` tries, in order, a way that avoids the soft bodies and the given stop tiles (the
+exploration memory's scripted stops: ``explore.py``, "Stops that hold"), one that avoids the soft
+bodies only, one that avoids the stops only, then the plain ``plan``; the first found is the way.
+Neither kind is avoided on the target tile itself, so what a target means (``target_kind``) never
+changes. With nothing to avoid off the way, the way is the plain plan's: an obstacle added off the
+chosen walk changes neither its length nor the order the search meets its tiles in.
+``crossed`` names the stop a way steps on, for the executor to say so.
+
 Not modelled (not reachable in the early game): surfing, bikes, Strength boulders, currents,
 spinning and sliding floors, and moving people beyond where they stand when the plan is made
 (the executor plans again when one gets in the way).
@@ -69,7 +88,7 @@ from dataclasses import dataclass, field
 
 from harness.gen3.tilemap import (
     BLOCKED, COUNTER, DIRECTIONS, DOOR, GRASS, LEDGE, MAP_OFFSET, OBJ_CURRENT, OBJ_ELEVATION,
-    AVATAR_OBJECT_ID, OBJ_FLAGS0, OBJ_FLAGS2, OBJ_PREVIOUS, OBJECT_EVENT_SIZE, OBJECT_EVENTS_COUNT, OPEN, PRESS_WARP,
+    AVATAR_OBJECT_ID, OBJ_FLAGS0, OBJ_FLAGS2, OBJ_LOCAL_ID, OBJ_MAP_GROUP, OBJ_MAP_NUM, OBJ_PREVIOUS, OBJECT_EVENT_SIZE, OBJECT_EVENTS_COUNT, OPEN, PRESS_WARP,
     SIDE, SIGN, STEP_WARP, FieldGrid, sign_events, sign_sides,
 )
 
@@ -89,6 +108,18 @@ _LEDGE_DIR = {v: k for k, v in LEDGE.items()}
 # struct MapLayout (include/global.fieldmap.h): s32 width at 0x00, s32 height at 0x04
 LAYOUT_SIZE = 0x00
 HEADER_LAYOUT = 0x00             # struct MapHeader: const struct MapLayout *mapLayout
+HEADER_EVENTS = 0x04             # struct MapHeader: const struct MapEvents *events
+EVENTS_OBJECT_COUNT = 0x00       # struct MapEvents: u8 objectEventCount
+SB1_LOCATION = 0x04              # struct SaveBlock1: struct WarpData location (s8 mapGroup, s8 mapNum)
+SB1_OBJECT_EVENT_TEMPLATES = 0x08E0   # struct SaveBlock1: struct ObjectEventTemplate objectEventTemplates[64]
+OBJECT_EVENT_TEMPLATES_COUNT = 64     # include/constants/global.h
+# struct ObjectEventTemplate (include/global.fieldmap.h), 0x18 bytes
+TEMPLATE_SIZE = 0x18
+TEMPLATE_LOCAL_ID = 0x00         # u8 localId
+TEMPLATE_X = 0x04                # s16 x (map tiles)
+TEMPLATE_Y = 0x06                # s16 y
+TEMPLATE_ELEVATION = 0x08        # objUnion.normal.elevation (u8)
+TEMPLATE_FLAG = 0x14             # u16 flagId: set means hidden (TrySpawnObjectEvents: !FlagGet(flagId))
 
 
 @dataclass(frozen=True)
@@ -107,6 +138,9 @@ class Terrain:
     width: int
     height: int
     bodies: tuple[Body, ...] = ()
+    soft: tuple[Body, ...] = ()
+    """People the plan should rather not walk through but may (``plan_avoiding``): the objects of
+    the map not loaded now, at their template tiles (``read_unloaded``). ``plan`` ignores them."""
 
     def tile(self, x: int, y: int, elevation: int) -> tuple[str, str | None]:
         """(class, direction to press on an ``X`` tile or None) for a player on ``elevation``."""
@@ -197,6 +231,47 @@ def read_bodies(bridge, profile) -> tuple[tuple[Body, ...], int]:
         out.append(Body((cx - MAP_OFFSET, cy - MAP_OFFSET), (px - MAP_OFFSET, py - MAP_OFFSET),
                         raw[base + OBJ_ELEVATION] & 0x0F))
     return tuple(out), raw[me * OBJECT_EVENT_SIZE + OBJ_ELEVATION] & 0x0F
+
+
+def read_unloaded(bridge, profile) -> tuple[Body, ...]:
+    """The current map's objects that are not loaded now, as ``Body`` at their template tile and
+    level (see "Ways that avoid what is not on the screen"): every template of the save block's
+    copy (``objectEventTemplates``, the first ``gMapHeader.events->objectEventCount``) whose flag
+    is 0 or clear and that no active object event of this map has the local id of. Read through
+    ``gSaveBlock1Ptr`` on every call; never steps the emulator."""
+    from harness.gen3.reader import Reader          # kept here: the planner itself needs no save data
+
+    sb1 = bridge.read32(profile.symbol("gSaveBlock1Ptr"))
+    group, num = struct.unpack("<bb", bridge.read_range(sb1 + SB1_LOCATION, 2))
+    events = bridge.read32(profile.symbol("gMapHeader") + HEADER_EVENTS)
+    count = min(bridge.read8(events + EVENTS_OBJECT_COUNT), OBJECT_EVENT_TEMPLATES_COUNT) if events else 0
+    if not count:
+        return ()
+    objects = bridge.read_range(profile.symbol("gObjectEvents"), OBJECT_EVENT_SIZE * OBJECT_EVENTS_COUNT)
+    loaded = set()
+    for k in range(OBJECT_EVENTS_COUNT):
+        base = k * OBJECT_EVENT_SIZE
+        if objects[base + OBJ_FLAGS0] & 1 and not objects[base + OBJ_FLAGS2] & 1 \
+                and (objects[base + OBJ_MAP_GROUP], objects[base + OBJ_MAP_NUM]) == (group & 0xFF, num & 0xFF):
+            loaded.add(objects[base + OBJ_LOCAL_ID])
+    raw = bridge.read_range(sb1 + SB1_OBJECT_EVENT_TEMPLATES, count * TEMPLATE_SIZE)
+    flags = None
+    out = []
+    for i in range(count):
+        base = i * TEMPLATE_SIZE
+        if raw[base + TEMPLATE_LOCAL_ID] in loaded:
+            continue
+        flag = struct.unpack_from("<H", raw, base + TEMPLATE_FLAG)[0]
+        if flag:
+            flags = flags or Reader(bridge, profile)
+            try:
+                if flags.flag(flag):
+                    continue                   # hidden: the game does not spawn it
+            except ValueError:
+                pass
+        x, y = struct.unpack_from("<hh", raw, base + TEMPLATE_X)
+        out.append(Body((x, y), (x, y), raw[base + TEMPLATE_ELEVATION] & 0x0F))
+    return tuple(out)
 
 
 def map_dimensions(bridge, profile) -> tuple[int, int]:
@@ -312,6 +387,51 @@ def plan_around(terrain: Terrain, start: tuple[int, int], elevation: int, target
     so a detour never takes a one-way step the model did not ask for. Like every plan it never
     leaves the map and never walks into a warp on the way."""
     return _search(terrain, start, elevation, target, limit, frozenset(jumps))
+
+
+#: What ``plan_avoiding`` tried to keep off, in its order of tries (``Planned.avoided``).
+AVOID_TRIES = ("stops+unloaded", "unloaded", "stops", "plain")
+
+
+@dataclass(frozen=True)
+class Planned:
+    """A way from ``plan_avoiding`` and which try found it (``AVOID_TRIES``)."""
+    route: Route | None
+    avoided: str
+
+
+def plan_avoiding(terrain: Terrain, start: tuple[int, int], elevation: int, target: tuple[int, int],
+                  stops=(), *, jumps: frozenset[tuple[int, int]] | None = None) -> Planned:
+    """The way ``plan`` (``jumps`` None) or ``plan_around`` (``jumps`` given) finds, kept off the
+    tiles in ``stops`` and the bodies of ``terrain.soft`` where it can (see "Ways that avoid what is
+    not on the screen"): the first of the four tries of ``AVOID_TRIES`` that finds one. Neither is
+    avoided on ``target`` itself. A try with nothing to add is the plain plan, searched once."""
+    soft = tuple(b for b in terrain.soft if b.current != target)
+    hard = tuple(Body(t, t, 0) for t in dict.fromkeys(stops) if t != target)    # every level
+    bodies = terrain.bodies
+    tries: dict[tuple[Body, ...], str] = {}            # each set of bodies once, named by what it holds
+    for extra, name in zip((hard + soft, soft, hard, ()), AVOID_TRIES):
+        if extra or name == "plain":
+            tries.setdefault(extra, name if hard and soft or name == "plain"
+                             else "stops" if hard and extra == hard else "unloaded")
+    try:
+        for extra, name in tries.items():
+            terrain.bodies = bodies + extra
+            route = plan(terrain, start, elevation, target) if jumps is None \
+                else plan_around(terrain, start, elevation, target, jumps)
+            if route is not None:
+                return Planned(route, name)
+    finally:
+        terrain.bodies = bodies
+    return Planned(None, "plain")
+
+
+def crossed(route: Route | None, stops) -> tuple[int, int] | None:
+    """The first tile of ``stops`` that a step of ``route`` ends on, or None."""
+    if route is None:
+        return None
+    tiles = set(stops)
+    return next((step.to for step in route.steps if step.to in tiles), None)
 
 
 @dataclass(frozen=True)

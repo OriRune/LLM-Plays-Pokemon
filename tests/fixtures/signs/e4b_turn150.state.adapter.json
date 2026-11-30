@@ -1,0 +1,558 @@
+{
+ "version": 1,
+ "milestones_at_start": [],
+ "milestones_reached": [
+  "left_house"
+ ],
+ "settled": true,
+ "settle_how": "idle",
+ "exploration": {
+  "version": 1,
+  "visits": 27,
+  "acts": 150,
+  "maps": {
+   "3.0": {
+    "name": "Pallet Town",
+    "size": [
+     24,
+     20
+    ],
+    "seen": "ff0700ffff03ffff0fffff7fffff7fffff7fffff7fffff7fffff7fffff7fffff7fffff7fffff7fffff7fffff01ffff01000000000000000000000000",
+    "stood": "000000000000000000080000080000080000080400081c00fcff00300200e00300000000000000000000000000000000000000000000000000000000",
+    "edges": [
+     "left",
+     "up"
+    ],
+    "exits": [
+     [
+      6,
+      7,
+      "door",
+      null,
+      true,
+      "Pallet Town - your house 1F",
+      "Pallet Town - your house 1F",
+      "4.0",
+      "4.0",
+      false,
+      17,
+      [
+       99,
+       105
+      ]
+     ],
+     [
+      15,
+      7,
+      "door",
+      null,
+      true,
+      "Pallet Town - Rival's House",
+      "Pallet Town - Rival's House",
+      "4.2",
+      "4.2",
+      false,
+      8,
+      [
+       133,
+       135,
+       136,
+       141
+      ]
+     ],
+     [
+      16,
+      13,
+      "door",
+      null,
+      false,
+      null,
+      null,
+      null,
+      null,
+      false,
+      0,
+      []
+     ]
+    ],
+    "visit": 27,
+    "people": [
+     [
+      1,
+      "woman",
+      "person",
+      5,
+      15,
+      false,
+      false,
+      false,
+      0,
+      0,
+      null,
+      null,
+      null
+     ]
+    ],
+    "signs": [
+     [
+      4,
+      7,
+      "RED's house"
+     ],
+     [
+      9,
+      11,
+      "PALLET TOWN Shades of your journey await!"
+     ],
+     [
+      13,
+      7,
+      "BLUE's house"
+     ]
+    ],
+    "sign_tiles": [
+     [
+      4,
+      7,
+      135682128
+     ],
+     [
+      5,
+      14,
+      135682155
+     ],
+     [
+      9,
+      11,
+      135682146
+     ],
+     [
+      13,
+      7,
+      135682137
+     ]
+    ],
+    "reach": "003000003000fcff3ffcff3f1c3c381c3c381c3c380c1c38fcff3ffcff3ffc1f301c1c30fc1f30fc1f30dcff3ffcff3ffc1f387cf83f7cf83f7cf83f",
+    "rim": "fe0f00040000100000400000000100000400001000004000000001000004000010000040000000010000040000100000400000000100000000000000000000000000000000000000"
+   },
+   "4.0": {
+    "name": "Pallet Town - your house 1F",
+    "size": [
+     13,
+     10
+    ],
+    "seen": "feffffffffffffffffffffffffffffff03",
+    "stood": "0000000018000260000a7c812ff0070000",
+    "edges": [
+     "down",
+     "left",
+     "right",
+     "up"
+    ],
+    "exits": [
+     [
+      4,
+      8,
+      "mat",
+      "down",
+      true,
+      "Pallet Town",
+      "Pallet Town",
+      "3.0",
+      "3.0",
+      false,
+      17,
+      [
+       99,
+       105
+      ]
+     ],
+     [
+      10,
+      2,
+      "stairs",
+      "right",
+      false,
+      null,
+      "Pallet Town - your house 2F",
+      null,
+      "4.1",
+      false,
+      1,
+      [
+       2
+      ]
+     ]
+    ],
+    "visit": 20,
+    "people": [
+     [
+      1,
+      "woman",
+      "person",
+      8,
+      4,
+      true,
+      false,
+      false,
+      5,
+      5,
+      "ae82d0a87d6b",
+      "\u2026Right. All boys leave home someday.",
+      "MOM"
+     ]
+    ],
+    "reach": "000000f81fffefe37dbeffe77ffe1f0000",
+    "rim": "f83f006000300018000c000600038001c0006000d0ff07"
+   },
+   "4.1": {
+    "name": "Pallet Town - your house 2F",
+    "size": [
+     12,
+     9
+    ],
+    "seen": "ffffffffffffffffffffffffff0f",
+    "stood": "000000000440800708c000000000",
+    "edges": [
+     "down",
+     "left",
+     "right",
+     "up"
+    ],
+    "exits": [
+     [
+      10,
+      2,
+      "stairs",
+      "left",
+      true,
+      "Pallet Town - your house 1F",
+      null,
+      "4.0",
+      null,
+      false,
+      1,
+      [
+       2
+      ]
+     ]
+    ],
+    "visit": 1,
+    "people": [],
+    "sign_tiles": [
+     [
+      11,
+      1,
+      135695579
+     ]
+    ],
+    "reach": "000000feeccfbeeffbfaeffffe0f",
+    "rim": "fe1f001800068001600018000680016000e8ff01"
+   },
+   "4.2": {
+    "name": "Pallet Town - Rival's House",
+    "size": [
+     13,
+     10
+    ],
+    "seen": "ffffffffffffffffffffffffffffffff03",
+    "stood": "000000000038f00162403c9805fe000000",
+    "edges": [
+     "down",
+     "left",
+     "right",
+     "up"
+    ],
+    "exits": [
+     [
+      4,
+      8,
+      "mat",
+      "down",
+      true,
+      "Pallet Town",
+      "Pallet Town",
+      "3.0",
+      "3.0",
+      false,
+      8,
+      [
+       133,
+       135,
+       136,
+       141
+      ]
+     ]
+    ],
+    "visit": 26,
+    "people": [
+     [
+      1,
+      "young woman",
+      "person",
+      5,
+      4,
+      true,
+      false,
+      false,
+      7,
+      7,
+      "12fc31cfd2d5",
+      "Hi, RED!",
+      "DAISY"
+     ],
+     [
+      2,
+      "map",
+      "thing",
+      6,
+      4,
+      true,
+      false,
+      false,
+      3,
+      3,
+      "7ed5b521532b",
+      "It's a big map of the KANTO region. Now this...",
+      null
+     ]
+    ],
+    "reach": "000000fcfffffff17ffefffffffe0f0000",
+    "rim": "febf006000300018000c000600038001c0006000d0ff07"
+   }
+  },
+  "stays": {
+   "places": {
+    "3.0": [
+     "Pallet Town",
+     13,
+     [
+      "3.0",
+      135,
+      136,
+      0,
+      0,
+      [],
+      null
+     ]
+    ],
+    "4.0": [
+     "Pallet Town - your house 1F",
+     9,
+     [
+      "4.0",
+      99,
+      105,
+      1,
+      0,
+      [
+       [
+        1,
+        "person",
+        true
+       ]
+      ],
+      [
+       1,
+       "person",
+       "woman",
+       "MOM",
+       "\u2026Right. All boys leave home someday."
+      ]
+     ]
+    ],
+    "4.1": [
+     "Pallet Town - your house 2F",
+     1,
+     [
+      "4.1",
+      0,
+      2,
+      0,
+      0,
+      [],
+      null
+     ]
+    ],
+    "4.2": [
+     "Pallet Town - Rival's House",
+     4,
+     [
+      "4.2",
+      136,
+      141,
+      0,
+      3,
+      [
+       [
+        2,
+        "thing",
+        false
+       ]
+      ],
+      [
+       2,
+       "thing",
+       "map",
+       null,
+       "It's a big map of the KANTO region. Now this..."
+      ]
+     ]
+    ]
+   },
+   "crossings": [
+    [
+     "3.0",
+     "4.2",
+     53
+    ],
+    [
+     "4.2",
+     "3.0",
+     60
+    ],
+    [
+     "3.0",
+     "4.0",
+     67
+    ],
+    [
+     "4.0",
+     "3.0",
+     69
+    ],
+    [
+     "3.0",
+     "4.0",
+     99
+    ],
+    [
+     "4.0",
+     "3.0",
+     105
+    ],
+    [
+     "3.0",
+     "4.2",
+     112
+    ],
+    [
+     "4.2",
+     "3.0",
+     117
+    ],
+    [
+     "3.0",
+     "4.2",
+     133
+    ],
+    [
+     "4.2",
+     "3.0",
+     135
+    ],
+    [
+     "3.0",
+     "4.2",
+     136
+    ],
+    [
+     "4.2",
+     "3.0",
+     141
+    ]
+   ],
+   "current": [
+    "3.0",
+    141,
+    null,
+    0,
+    0,
+    [],
+    null
+   ]
+  },
+  "targets": {
+   "held": {
+    "3.0": [
+     1,
+     [
+      16,
+      13
+     ],
+     [
+      16,
+      14
+     ],
+     123,
+     20,
+     149,
+     13,
+     null,
+     17,
+     0
+    ],
+    "4.0": [
+     3,
+     [
+      5,
+      3
+     ],
+     [
+      5,
+      3
+     ],
+     43,
+     11,
+     104,
+     4,
+     null,
+     5,
+     1
+    ],
+    "4.1": [
+     1,
+     [
+      10,
+      2
+     ],
+     [
+      10,
+      2
+     ],
+     0,
+     2,
+     1,
+     8,
+     null,
+     8,
+     0
+    ],
+    "4.2": [
+     3,
+     [
+      9,
+      3
+     ],
+     [
+      9,
+      3
+     ],
+     116,
+     8,
+     140,
+     3,
+     null,
+     3,
+     0
+    ]
+   },
+   "done": []
+  }
+ },
+ "battles": {
+  "fought": [],
+  "current": null,
+  "pending": null
+ }
+}

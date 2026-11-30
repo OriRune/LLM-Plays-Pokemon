@@ -285,7 +285,8 @@ def test_old_mans_demonstration(bridge):
     # and the model wrote that it had a second Pokémon.
     adapter = adapter_at(bridge, RESULTS / "viridian_before_old_man.state")
     r = run(adapter, WalkTo(36, 10))
-    assert r.feedback == ("Walked 10 of 27 steps toward (36,10), then a dialog opened. The text was advanced for "
+    # 37 since WP7.20: the plain way (27) went through (34,11), where a man not yet loaded stands
+    assert r.feedback == ("Walked 10 of 37 steps toward (36,10), then a dialog opened. The text was advanced for "
                           "you (16 boxes); along the way the old man's catching demonstration played out (his "
                           "battle, not yours: your party did not change), and you can move again. Bag gained "
                           "Teachy TV x1.")

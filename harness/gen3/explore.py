@@ -120,6 +120,16 @@ conversations that ended since ``begin_act``; the adapter adds "The item ball at
 same text as the last 3 times." ("said the same" for a person) when more than ``SAME_TEXT_TIMES``
 in a row did (in the same run the model pressed A at one of Oak's Poké Balls eight turns running).
 
+Signs read again (WP7.21). Each reading of a sign (from its first box on screen to the first reading
+without it) is counted per sign (``MapMemory.sign_reads``, under the tile its text is kept by; the
+other half of a two-tile sign counts with it), and its text over all its boxes is compared with
+the reading before (``SignReads.same``). ``signs_done`` lists the readings that ended since
+``begin_act``, and ``same_sign_note`` gives "The sign at (4,7) showed the same text as the last 2
+times you read it ("RED's house")." when more than ``SAME_SIGN_TIMES`` in a row did. In a Gemma 4
+E4B run (Nov 30, 2026) the model read the sign "RED's house" about 39 times, each time with the
+same feedback, and sent ``walk_to [4,7]`` at it 38 times. A reading still on screen when a state
+is loaded is not counted.
+
 Unread signs and other places (WP7.12). Signs seen on screen that a side reads are kept
 (``MapMemory.sign_tiles``, with the script of each tile's bg event, so that the tiles of one sign
 count once and two signs side by side twice) and ``untried_text`` names
@@ -411,6 +421,9 @@ WAY_BACK_USES = 2
 """The way-back note is given only while the exit arrived through has been used at most this often
 (either way): going in and coming out once each."""
 SAME_TEXT_TIMES = 3
+SAME_SIGN_TIMES = 2
+"""A sign reading that shows the same text as more than this many readings in a row before it gets
+the same-text sentence: from the third reading with the same text (WP7.21, ``same_sign_note``)."""
 """A conversation (or check) that shows the same text as at least this many conversations in a
 row before it gets the same-text sentence (WP7.12)."""
 MAX_ELSEWHERE = 2
@@ -592,6 +605,24 @@ class Person:
 
 
 @dataclass
+class SignReads:
+    """How often one sign was read, and whether its text stayed the same (WP7.21)."""
+    reads: int = 0
+    same: int = 0
+    """How many readings in a row, up to the last one, showed the same text."""
+    said: str | None = None
+    """A digest of the text the last reading showed (all its boxes)."""
+
+    def to_json(self) -> list[Any]:
+        return [self.reads, self.same, self.said]
+
+    @classmethod
+    def from_json(cls, data: list[Any]) -> "SignReads":
+        reads, same, said = (list(data) + [0, 0, None])[:3]
+        return cls(int(reads or 0), int(same or 0), str(said) if said else None)
+
+
+@dataclass
 class MapMemory:
     key: str
     name: str
@@ -608,6 +639,9 @@ class MapMemory:
     """By ``localId``."""
     signs: dict[tuple[int, int], str] = field(default_factory=dict)
     """Signs read (WP7.9): the start of the text, by the sign's tile."""
+    sign_reads: dict[tuple[int, int], SignReads] = field(default_factory=dict)
+    """Readings of each sign, by the tile its text is kept by in ``signs`` (WP7.21; empty in a
+    memory saved before)."""
     sign_tiles: dict[tuple[int, int], int] = field(default_factory=dict)
     """Tiles of this map's signs that some side reads, seen on screen, with the sign's script
     (``TileMap.sign_ids``; 0 for none) (WP7.12; empty in a memory saved before)."""
@@ -671,6 +705,8 @@ class MapMemory:
             "visit": self.visit,
             "people": [[lid, *p.to_json()] for lid, p in sorted(self.people.items())],
             **({"signs": [[x, y, t] for (x, y), t in sorted(self.signs.items())]} if self.signs else {}),
+            **({"sign_reads": [[x, y, *r.to_json()] for (x, y), r in sorted(self.sign_reads.items())]}
+               if self.sign_reads else {}),
             **({"sign_tiles": [[x, y, k] for (x, y), k in sorted(self.sign_tiles.items())]} if self.sign_tiles else {}),
             **({"reach": _pack(self.reach, self.width, self.height)} if self.reach else {}),
             **({"stops": [[x, y, a] for (x, y), a in sorted(self.stops.items())]} if self.stops else {}),
@@ -697,6 +733,8 @@ class MapMemory:
             m.people[int(lid)] = Person.from_json(rest)
         for x, y, text in data.get("signs", ()):      # absent before WP7.9, and when none was read
             m.signs[(int(x), int(y))] = str(text)
+        for x, y, *rest in data.get("sign_reads", ()):   # absent before WP7.21, and when none was read
+            m.sign_reads[(int(x), int(y))] = SignReads.from_json(rest)
         for x, y, k in data.get("sign_tiles", ()):    # absent before WP7.12, and when none was seen
             m.sign_tiles[(int(x), int(y))] = int(k)
         if data.get("reach"):                          # absent before WP7.13
@@ -956,8 +994,14 @@ class Explorer:
         self._talking: Any = _UNKNOWN
         """``PeopleReading.talking`` at the last reading (unknown after a jump)."""
         self._sign: tuple[str, int, int] | None = None
-        """The sign being read at the last reading (map, x, y), if it is being recorded."""
+        """The sign being read at the last reading (map, x, y), if its text is being recorded."""
+        self._reading: tuple[str, int, int, tuple[int, int]] | None = None
+        """The sign being read at the last reading (map, x, y, the tile its reads count under)."""
         self._sign_pages: list[str] = []
+        """The boxes of that reading so far."""
+        self.signs_done: list[tuple[str, tuple[int, int], int]] = []
+        """(map, sign tile, ``SignReads.same``) of each sign reading that ended since ``begin_act``
+        (WP7.21)."""
         self.acts = 0
         """Acts begun in this trial (``begin_act``; the adapter calls it once per ``act``): the clock
         of ``Exit.passes``. Saved with the memory, so a resumed trial goes on counting."""
@@ -997,6 +1041,7 @@ class Explorer:
         forget the conversations ended before it."""
         self.acts += 1
         self.talks_done = []
+        self.signs_done = []
 
     def forget_position(self) -> None:
         """The game jumped (a state was loaded): the next map change is not an exit used, and
@@ -1005,6 +1050,7 @@ class Explorer:
         self._arrival = None
         self._talking = _UNKNOWN
         self._sign = None
+        self._reading, self._sign_pages = None, []
         self._conv = None
         self._change = None
         self._visit = None        # a loaded memory brings its own (``merge_json``)
@@ -1370,23 +1416,62 @@ class Explorer:
 
     def _read_sign(self, m: MapMemory, sign: SignReading | None) -> None:
         """Record a sign the first time it is read, with the start of its text over the boxes
-        it takes (the boxes come one reading after another while it is read)."""
+        it takes (the boxes come one reading after another while it is read), and count each
+        reading when it ends (WP7.21, "Signs read again")."""
         if sign is None or not sign.text or not m.inside(sign.x, sign.y):
-            self._sign = None
+            self._end_sign()
             return
         here = (m.key, sign.x, sign.y)
-        if self._sign == here:
+        if self._reading is not None and self._reading[:3] == here:
             if sign.text not in self._sign_pages:
                 self._sign_pages.append(sign.text)
-                m.signs[(sign.x, sign.y)] = _sign_text(" ".join(self._sign_pages))
+                if self._sign == here:
+                    m.signs[(sign.x, sign.y)] = _sign_text(" ".join(self._sign_pages))
             return
+        self._end_sign()
         start = _sign_text(sign.text).removesuffix("...")
-        twin = any(m.signs.get((sign.x + dx, sign.y + dy), "").startswith(start) for dx, dy in DIRECTIONS.values())
+        twin = next(((sign.x + dx, sign.y + dy) for dx, dy in DIRECTIONS.values()
+                     if m.signs.get((sign.x + dx, sign.y + dy), "").startswith(start)), None)
+        home = (sign.x, sign.y) if (sign.x, sign.y) in m.signs or twin is None else twin
+        self._reading, self._sign_pages = (*here, home), [sign.text]
         if (sign.x, sign.y) in m.signs or twin:   # read before (or its other half: a sign two tiles wide)
-            self._sign = None                     # keep what was recorded then
-            return
-        self._sign, self._sign_pages = here, [sign.text]
+            return                                # keep what was recorded then
+        self._sign = here
         m.signs[(sign.x, sign.y)] = _sign_text(sign.text)
+
+    def _end_sign(self) -> None:
+        """The sign reading going on (if any) has ended: count it, and compare its text with the
+        reading before (``SignReads``)."""
+        reading, pages = self._reading, self._sign_pages
+        self._reading, self._sign, self._sign_pages = None, None, []
+        if reading is None or not pages:
+            return
+        key, _, _, home = reading
+        m = self.maps.get(key)
+        if m is None:
+            return
+        # A box read while still printing is the start of the same box read later: keep the whole one.
+        whole = [p for p in pages if not any(q != p and q.startswith(p) for q in pages)]
+        said = _digest("\n".join(whole))
+        r = m.sign_reads.setdefault(home, SignReads())
+        r.reads += 1
+        r.same = r.same + 1 if said == r.said else 1
+        r.said = said
+        self.signs_done.append((key, home, r.same))
+
+    def same_sign_note(self) -> str | None:
+        """For the last sign reading that ended since ``begin_act``, when it showed the same text as
+        more than ``SAME_SIGN_TIMES`` readings in a row before it: "The sign at (4,7) showed the
+        same text as the last 2 times you read it ("RED's house")." (WP7.21), else None."""
+        if not self.signs_done:
+            return None
+        key, (x, y), same = self.signs_done[-1]
+        if same <= SAME_SIGN_TIMES:
+            return None
+        m = self.maps.get(key)
+        text = m.signs.get((x, y)) if m is not None else None
+        quote = f' ("{_sign_text(text.removesuffix("..."), MAP_SIGN_CHARS)}")' if text else ""
+        return f"The sign at ({x},{y}) showed the same text as the last {same - 1} times you read it{quote}."
 
     def _bumped(self, m: MapMemory, x: int, y: int, direction: str) -> None:
         """The player stands at (x, y) facing ``direction`` on the same tile as at the reading
@@ -1434,6 +1519,15 @@ class Explorer:
         if m is None:
             return []
         return sorted((t for t in m.stops if self._stop_active(m, t)), key=lambda p: (p[1], p[0]))
+
+    def stop_words(self, key: str, stop: tuple[int, int]) -> str:
+        """What stopped the player at ``stop`` of map ``key``, in the words of the explored text
+        (``by "I absolutely forbid you from going through here!" (2 times, last 3 turns ago)``), for
+        the walk that could only cross it (``actions.py``, WP7.20)."""
+        m = self.maps.get(key)
+        if m is None:
+            return "by a message"
+        return _StopSay(self, m).about(stop)
 
     def _stop_ways(self, m: MapMemory, ways: Distances) -> "_StopWays":
         """``ways`` with the stops in force that it reaches closed (kept while ``ways`` and the stops
@@ -1897,6 +1991,9 @@ class Explorer:
                         mine.quote, mine.speaker = p.quote, p.speaker
             for t, text in saved.signs.items():
                 m.signs.setdefault(t, text)
+            for t, r in saved.sign_reads.items():
+                if t not in m.sign_reads or r.reads > m.sign_reads[t].reads:   # the saved count is ahead
+                    m.sign_reads[t] = r
             for t, k in saved.sign_tiles.items():
                 m.sign_tiles.setdefault(t, k)
             m.reach |= saved.reach

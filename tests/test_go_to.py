@@ -409,7 +409,8 @@ def test_rom_to_the_forest_and_back_over_route_2(adapter, tmp_path):
     assert lines == [
         ("Walked 19 steps and entered Route 2. On the way to Viridian Forest: next through Viridian Forest South "
          "Entrance. Send the same go_to again to go on.", "map_changed"),
-        ("Walked 51 steps and entered Route 2 - Viridian Forest South Entrance. Viridian Forest is through the next "
+        # 43 since WP7.20: the plan keeps off people not yet loaded (51 before: it ran into one and planned again)
+        ("Walked 43 steps and entered Route 2 - Viridian Forest South Entrance. Viridian Forest is through the next "
          "exit: send the same go_to again to go on.", "map_changed"),
         ("Walked 8 steps and entered Viridian Forest.", None),
     ]
