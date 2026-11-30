@@ -374,7 +374,7 @@ three, then the fourth:
   door is in the way at (x,y): walk up into it." / "Water is in the way at (x,y): it cannot be
   walked on." / "A wall is in the way between (x,y) and (x,y)." / "The edge of this place is at
   (x,y): no other place connects there." / "The tile at (x,y) is on another level: you cannot step
-  onto it from here." / "The tile at (x,y) is blocked (# on the map): it cannot be walked on."
+  onto it from here." / "The tile at (x,y) is blocked (# on the map; ? when A can look at it): it cannot be walked on."
   with, when A starts something there (a bg event that is not a hidden item, or a metatile script:
   a bookshelf, a PC, a machine), " Something there can be looked at: press A while facing it." (or
   "... with A from below."). Standing on an exit mat or stairs with another way to use them adds
