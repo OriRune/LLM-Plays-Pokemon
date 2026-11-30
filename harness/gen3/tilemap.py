@@ -76,6 +76,8 @@ What the map covers (fairness: only what the screen shows):
   default until ``tools/probe_map.py`` has measured which one a model reads better. WP7.16 adds
   ``sparse``, ``rays``, ``cells`` and ``compass`` (``STYLES``; ``render``'s docstring says what each
   is); every style carries the same lines under the map, which only ``compass`` changes (offsets).
+  Every style's first line says once which way the axes run (``AXES``, WP7.17: "y grows downward:
+  a smaller y is further up/north").
 - The plain text map holds only what the screen shows. ``render(tm, notes)`` with ``MapNotes`` (from
   the exploration memory, ``explore.Explorer.map_notes``) is the memory rendering: the same text with
   where each door, stairs or mat leads and how often it was used, or that it was not entered yet,
@@ -1390,7 +1392,11 @@ def _cell_lines(tm: TileMap, marked: dict[Thing, str]) -> list[str]:
             for y in range(y0, y1 + 1)]
 
 
-_SPANS_HEAD = "Map of the screen, one line per row y, each run of tiles with its x. "
+AXES = "x across; y grows downward: a smaller y is further up/north"
+"""Said once in every style's first line (WP7.17): a model wrote "move north toward (16,16)" for a
+tile to the south and pressed UP into a door; the spans family had lost the grid's "(x across,
+y down)"."""
+_SPANS_HEAD = f"Map of the screen ({AXES}), one line per row y, each run of tiles with its x. "
 
 
 def render(tm: TileMap, notes: MapNotes | None = None, *, style: str = "grid") -> str:
@@ -1418,13 +1424,13 @@ def render(tm: TileMap, notes: MapNotes | None = None, *, style: str = "grid") -
     marked = marks(tm)
     header = _header(tm)
     if style == "grid":
-        lines = ["Map of the screen (x across, y down). " + header] + _grid_lines(tm, marked)
+        lines = [f"Map of the screen ({AXES}). " + header] + _grid_lines(tm, marked)
     elif style == "cells":
         people = "; 1:8 is person 1 at x=8" if any(m.isdigit() for m in marked.values()) else ""
-        lines = ["Map of the screen, one line per row y; each tile is its symbol and then its x "
+        lines = [f"Map of the screen ({AXES}), one line per row y; each tile is its symbol and then its x "
                  f"(S4 is a sign at x=4{people}). " + header] + _cell_lines(tm, marked)
     elif style == "sparse":
-        lines = ["Map of the screen (x across, y down). " + header] + _sparse_lines(tm, marked)
+        lines = [f"Map of the screen ({AXES}). " + header] + _sparse_lines(tm, marked)
     else:
         lines = [_SPANS_HEAD + header] + _span_lines(tm, marked)
         if style == "rays":

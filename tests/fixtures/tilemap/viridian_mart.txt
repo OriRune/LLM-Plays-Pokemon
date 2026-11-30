@@ -1,4 +1,4 @@
-Map of the screen (x across, y down). You are @ at x=4, y=3, facing left.
+Map of the screen (x across; y grows downward: a smaller y is further up/north). You are @ at x=4, y=3, facing left.
   0  1  2  3  4  5  6  7  8  9 10
 0 #  #  #  #  #  #  #  #  #  #  #
 1 #  #  ?  #  ?  ?  ?  ?  ?  ?  #

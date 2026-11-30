@@ -29,7 +29,7 @@ ROOT = Path(__file__).resolve().parent.parent
 FIXTURES = ROOT / "tests" / "fixtures" / "tilemap"
 CASES = sorted(p.name[:-len(".json.gz")] for p in FIXTURES.glob("*.json.gz"))
 NO_MAP = {"wild_battle_menu", "rival_battle_menu", "bag_menu", "party_menu", "door_transition"}
-TOKEN_BUDGET = 350   # characters / 3.5
+TOKEN_BUDGET = 365   # characters / 3.5 (350 until WP7.17 said once which way y runs: about 13 tokens)
 
 
 class Replay:
