@@ -48,7 +48,11 @@ tried from this situation (up to 3, most recent first).
 Level 2, rethink. Fires when ``tsp`` reaches ``level2_turns``, and again each
 further ``level2_turns`` of no progress (150, 300, 450 with the defaults),
 but never at or after ``level3_turns``. ``level`` is 2 from ``level2_turns``
-on, until level 3. The rethink call itself is the loop's business.
+on, until level 3. It is a signal for the logs and nothing more: the loop makes
+no call for it and shows the model nothing. The rethink the loop actually
+performs is the escalation below, which reacts to ignored notices instead of to
+a flat count of turns (a 126-turn loop in a real run never reached 150 turns
+without progress, because stepping through a door counts as progress).
 
 Level 3, ask for help. Fires once when ``tsp`` reaches ``level3_turns``.
 ``level`` is 3 from then until progress. Whether the loop pauses is
@@ -103,12 +107,35 @@ notice text names what novelty stands for (new ground, a person, text) and not
 where the model was, since a model can cross several maps it has already seen
 and still meet nothing new.
 
+Escalation (``escalation``; WP4.9). A *notice* is a turn on which ``nudge`` or
+``area`` fires (one per turn, even when both fire: the model is shown one notice).
+The detector keeps the notices of the current series; a notice that is the
+``escalation_notices``-th within the last ``escalation_turns`` turns (counting
+the turn itself) adds the event ``escalation``: the model went on doing the same
+after the earlier ones, so the loop says it more strongly. The notices counted are
+then forgotten, so the next escalation needs that many fresh notices (it does not
+become wallpaper), but escalations of one series are numbered on (``number`` 2, 3,
+...) so the text can say it is not the first time. The series ends, its notices are
+forgotten and the numbering starts again at 1 when a human intervenes or when the
+model has met new things for a while: ``area_turns`` counting turns in a row on
+which the area window was full and held at least ``area_min_new`` fresh turns
+(the area rule not holding for a full window). ``StuckStatus.escalation`` then
+carries an ``Escalation``: the number, the notices and how many turns they span,
+and plain counts over the last ``escalation_turns`` turns (the *stretch*) that the
+detector keeps for this: how many turns ended in the same few situations
+(fingerprints), the places (the opaque ``place`` label each ``observe`` gets) and how
+often the place changed, and the action lists repeated most. The texts are the prompt
+builder's (``harness.core.prompt.escalation_text``). An escalation is not a stuck
+event of its own (its turn already counts one for the notice); ``summary()`` counts
+them as ``escalations``.
+
 Interventions. ``intervene("hint")`` and ``intervene("checkpoint_load")``
 tell the detector a human stepped in. Either one clears the level 1 window and
 the nudge back-off, ends the skipped streak, and restarts ``tsp`` at 0 as a
 new episode (so levels 2 and 3 can fire again after a further full stretch
 without progress, giving the model a fair chance with the new information),
-and likewise empties the area window and restarts the gap since the last notice.
+and likewise empties the area window and restarts the gap since the last notice,
+and ends the escalation series (its notices and the stretch are forgotten).
 Seen tokens and all counters are kept: after a checkpoint load the game state
 jumps backwards, ground already covered is still "seen" and does not count as
 progress. The next status carries ``intervention`` naming it.
@@ -125,7 +152,9 @@ the first included); 0.0 when none were observed. Counters survive a
 ``state()`` / ``from_state()`` round trip.
 
 Memory. The level 1 window holds ``level1_window`` entries, each a 24
-character hash and an action string cut to 60 characters. The seen-token set
+character hash and an action string cut to 60 characters; the escalation's stretch holds
+``escalation_turns`` entries of the same plus a place label cut to 80 characters (under 8 KB in
+``state()`` at the defaults). The seen-token set
 is the only part that grows. A token such as ``tile:3.0:6,8`` costs about 100
 to 130 bytes in memory and about 20 bytes in ``state()`` JSON. Over 5,000
 turns with at most a few new tiles per turn, expect on the order of 10,000 to
@@ -147,14 +176,16 @@ Deterministic: no clocks, no randomness. Standard library only.
 from __future__ import annotations
 
 import hashlib
-from collections import deque
+from collections import Counter, deque
 from dataclasses import dataclass
 from typing import Any, Iterable, Sequence
 
 from harness.core.config import StuckConfig
 
-STATE_VERSION = 3
-"""Version 3 holds the area window. Version 2 (the "N turns in a row" area count) and version 1
+STATE_VERSION = 4
+"""Version 4 adds the escalation series (its notices, number, the calm count, the stretch and the
+total). Version 3 holds the area window. Versions 1 to 3 still load, with no escalation series
+and an empty stretch. Version 2 (the "N turns in a row" area count) and version 1
 (from before the area notice) still load: the novelty set is kept (empty for version 1) and
 the window starts empty, so the notice needs a full window again. Turns without a novelty set
 (WP4.8) changed nothing that is stored, so the version stayed 3; a saved novelty set from
@@ -165,6 +196,55 @@ NUDGE = "nudge"
 AREA = "area"
 RETHINK = "rethink"
 HELP = "help"
+ESCALATION = "escalation"
+
+MAX_PLACE_CHARS = 80
+"""Each place label is stored cut to this length."""
+
+MAX_SITUATIONS = 3
+"""An escalation counts the turns that ended in at most this many of the most frequent situations."""
+
+MAX_ACTIONS_COUNTED = 2
+"""An escalation names at most this many of the most repeated action lists."""
+
+
+@dataclass(frozen=True)
+class Escalation:
+    """What the detector says when notices are ignored (see the module docstring). Plain counts; the
+    words are the prompt builder's."""
+
+    number: int
+    """1 for the first escalation of a series, then 2, 3... until the series ends."""
+    notices: int
+    """Notices counted for this escalation (``escalation_notices``)."""
+    span: int
+    """Turns from the first of those notices to this turn, both counted."""
+    turns: int
+    """Turns in the stretch the counts below describe (the last ``escalation_turns`` at most)."""
+    same_turns: int
+    """Turns of the stretch whose situation (fingerprint) is one of the ``situations`` most frequent
+    ones; 0 when no situation came back."""
+    situations: int
+    """How many situations ``same_turns`` counts (at most ``MAX_SITUATIONS``, each seen twice or more)."""
+    places: tuple[str, ...]
+    """The distinct place labels of the stretch, most turns first (ties: the one seen first)."""
+    place_changes: int
+    """How many times the place label changed from one turn to the next in the stretch."""
+    actions: tuple[tuple[str, int], ...]
+    """The action lists most repeated in the stretch, with how many turns ended with each (twice or more)."""
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "number": self.number,
+            "notices": self.notices,
+            "span": self.span,
+            "turns": self.turns,
+            "same_turns": self.same_turns,
+            "situations": self.situations,
+            "places": list(self.places),
+            "place_changes": self.place_changes,
+            "actions": [[a, n] for a, n in self.actions],
+        }
 
 HINT = "hint"
 CHECKPOINT_LOAD = "checkpoint_load"
@@ -214,6 +294,10 @@ class StuckStatus:
     """Fresh turns in the area window now (see the area notice)."""
     area_counted: bool = True
     """This turn is part of the area rule (False when the adapter gave no novelty set)."""
+    escalation: Escalation | None = None
+    """Set exactly when ``escalation`` is in events (see the module docstring)."""
+    series_notices: int = 0
+    """Notices of the current escalation series within the last ``escalation_turns`` turns, after this turn."""
 
     def to_dict(self) -> dict[str, Any]:
         """Plain data for the turn log."""
@@ -234,6 +318,8 @@ class StuckStatus:
             "novel": self.novel,
             "recent_new": self.recent_new,
             "area_counted": self.area_counted,
+            "escalation": None if self.escalation is None else self.escalation.to_dict(),
+            "series_notices": self.series_notices,
         }
 
 
@@ -287,6 +373,14 @@ class StuckDetector:
         self._area_window: deque[bool] = deque(maxlen=config.area_turns)   # fresh flags of recent turns
         self._area_since = config.area_turns   # turns since the last area notice (none yet: no wait)
         self._areas = 0
+        # the escalation (see the module docstring)
+        self._notices: deque[int] = deque()   # observation indexes of the series' notices still counted
+        self._series = 0                      # escalations so far in the current series
+        self._calm = 0                        # counting turns in a row on which the area rule did not hold
+        self._last_notice: int | None = None  # observation index of the latest notice
+        self._escalations = 0
+        # the stretch: (fingerprint digest or None for a skipped turn, place, actions) of the latest turns
+        self._stretch: deque[tuple[str | None, str | None, str | None]] = deque(maxlen=config.escalation_turns)
 
     # --- the per-turn call -------------------------------------------------
 
@@ -299,7 +393,10 @@ class StuckDetector:
         skipped: bool = False,
         actions: Sequence[Any] | None = None,
         novelty: Iterable[str] | None = (),
+        place: str | None = None,
     ) -> StuckStatus:
+        """``place`` is an opaque label of where the turn is (the loop passes ``Observation.location``),
+        used only to describe the stretch in an escalation; None when not known."""
         if not isinstance(fingerprint, str):
             raise TypeError("fingerprint must be a str")
         if isinstance(progress_tokens, (str, bytes)):
@@ -344,6 +441,8 @@ class StuckDetector:
         else:
             self._window.append((digest, _actions_text(actions)))
             recurrence = sum(1 for d, _ in self._window if d == digest)
+        label = None if place is None else (" ".join(str(place).split())[:MAX_PLACE_CHARS] or None)
+        self._stretch.append((None, label, None) if skipped else (digest, label, _actions_text(actions)))
 
         events: list[str] = []
         nudge_text: str | None = None
@@ -385,6 +484,29 @@ class StuckDetector:
             area_text = self._area_text(cfg.area_turns)
             nudge_text = area_text if nudge_text is None else f"{nudge_text} {area_text}"
 
+        # The escalation: notices the model went on ignoring (see the module docstring).
+        if armed and counted and not skipped:
+            calm = len(self._area_window) == cfg.area_turns and sum(self._area_window) >= cfg.area_min_new
+            self._calm = self._calm + 1 if calm else 0
+            if self._calm >= cfg.area_turns and (self._notices or self._series):
+                self._notices.clear()   # the model has been meeting new things: the series is over
+                self._series = 0
+        while self._notices and index - self._notices[0] >= cfg.escalation_turns:
+            self._notices.popleft()
+        if self._last_notice is not None and index - self._last_notice >= cfg.escalation_turns:
+            self._series = 0   # no notice for a whole window: whatever the model was stuck in is over
+        escalation: Escalation | None = None
+        if NUDGE in events or AREA in events:
+            self._notices.append(index)
+            self._last_notice = index
+            self._calm = 0
+            if len(self._notices) >= cfg.escalation_notices:
+                self._series += 1
+                self._escalations += 1
+                escalation = self._escalation(len(self._notices), index - self._notices[0] + 1)
+                self._notices.clear()
+                events.append(ESCALATION)
+
         # Levels 2 and 3 count turns without progress.
         if tsp >= cfg.level3_turns:
             level = 3
@@ -418,6 +540,40 @@ class StuckDetector:
             novel=novel,
             recent_new=sum(self._area_window),
             area_counted=counted,
+            escalation=escalation,
+            series_notices=len(self._notices),
+        )
+
+    def _escalation(self, notices: int, span: int) -> Escalation:
+        """The counts over the stretch for an escalation firing now."""
+        entries = list(self._stretch)
+        played = [e for e in entries if e[0] is not None]
+        top = [(d, n) for d, n in Counter(e[0] for e in played).most_common(MAX_SITUATIONS) if n >= 2]
+        counts: Counter[str] = Counter()
+        order: dict[str, int] = {}
+        changes, previous = 0, None
+        for _, place, _ in entries:
+            if place is None:
+                continue
+            counts[place] += 1
+            order.setdefault(place, len(order))
+            if previous is not None and place != previous:
+                changes += 1
+            previous = place
+        places = tuple(sorted(counts, key=lambda p: (-counts[p], order[p])))
+        actions = tuple(
+            (a, n) for a, n in Counter(e[2] for e in played if e[2]).most_common(MAX_ACTIONS_COUNTED) if n >= 2
+        )
+        return Escalation(
+            number=self._series,
+            notices=notices,
+            span=span,
+            turns=len(entries),
+            same_turns=sum(n for _, n in top),
+            situations=len(top),
+            places=places,
+            place_changes=changes,
+            actions=actions,
         )
 
     @staticmethod
@@ -468,6 +624,11 @@ class StuckDetector:
         self._tsn = 0
         self._area_window.clear()
         self._area_since = 0
+        self._notices.clear()
+        self._series = 0
+        self._calm = 0
+        self._last_notice = None
+        self._stretch.clear()
         self._interventions += 1
         self._pending_intervention = kind
 
@@ -496,6 +657,7 @@ class StuckDetector:
             "turns": self._observed,
             "nudges": self._nudges,
             "area_notices": self._areas,
+            "escalations": self._escalations,
             "rethinks": self._rethinks,
             "help_requests": self._helps,
             "stuck_events": self.stuck_events,
@@ -532,17 +694,24 @@ class StuckDetector:
             "areas": self._areas,
             "area_window": [bool(x) for x in self._area_window],
             "area_since": self._area_since,
+            "notices": list(self._notices),
+            "series": self._series,
+            "calm": self._calm,
+            "last_notice": self._last_notice,
+            "escalations": self._escalations,
+            "stretch": [[d, p, a] for d, p, a in self._stretch],
         }
 
     @classmethod
     def from_state(cls, config: StuckConfig, state: dict[str, Any]) -> "StuckDetector":
         """Rebuild a detector. Raises ``ValueError`` on data that is not a
-        state of this version, of version 2 or of version 1 (from before the area
+        state of this version, of version 3, 2 or 1 (from before the area
         notice: it starts with an empty novelty set). Versions 1 and 2 start with an
-        empty area window. A window longer than ``config.level1_window`` (or
-        ``config.area_turns``) keeps only its most recent entries."""
+        empty area window, versions 1 to 3 with no escalation series. A window longer
+        than ``config.level1_window`` (or ``config.area_turns``, ``config.escalation_turns``)
+        keeps only its most recent entries."""
         try:
-            if state["version"] not in (1, 2, STATE_VERSION):
+            if state["version"] not in (1, 2, 3, STATE_VERSION):
                 raise ValueError(f"stuck state version {state['version']!r} is not {STATE_VERSION}")
             det = cls(config)
             det._observed = _nat(state["observed"])
@@ -590,6 +759,18 @@ class StuckDetector:
                     raise ValueError("stuck state: 'area_window' must be a list of booleans")
                 det._area_window.extend(window)
                 det._area_since = _nat(state["area_since"])
+            if state["version"] >= 4:
+                det._notices.extend(_nat(x) for x in state["notices"])
+                det._series = _nat(state["series"])
+                det._calm = _nat(state["calm"])
+                ln = state["last_notice"]
+                det._last_notice = None if ln is None else _nat(ln)
+                det._escalations = _nat(state["escalations"])
+                for entry in state["stretch"]:
+                    d, p, a = entry
+                    if not all(x is None or isinstance(x, str) for x in (d, p, a)):
+                        raise ValueError("stuck state: bad stretch entry")
+                    det._stretch.append((d, p, a))
         except (KeyError, TypeError) as exc:
             raise ValueError(f"stuck state is malformed: {exc!r}") from exc
         return det

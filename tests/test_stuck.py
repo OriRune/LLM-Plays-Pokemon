@@ -7,6 +7,7 @@ import pytest
 from harness.core.config import ConfigError, StuckConfig
 from harness.core.interfaces import Button, Press
 from harness.core.stuck import (
+    ESCALATION,
     HELP,
     MAX_REPORTED_TOKENS,
     NUDGE,
@@ -464,7 +465,9 @@ def test_memory_is_bounded_apart_from_seen_tokens():
     st = det.state()
     assert len(st["window"]) == cfg.level1_window
     assert len(st["seen"]) == 1
-    assert len(json.dumps({k: v for k, v in st.items() if k != "seen"})) < 2000
+    assert len(st["stretch"]) == cfg.escalation_turns
+    # the level 1 window (10 entries) and the escalation's stretch (30) at their longest actions
+    assert len(json.dumps({k: v for k, v in st.items() if k != "seen"})) < 8000
 
 
 def test_config_errors_are_raised_by_config_not_detector():
@@ -603,7 +606,7 @@ def test_area_state_roundtrip_and_old_states_load():
     det = StuckDetector(cfg)
     area_run(det, [PLACE] * 7)
     state = json.loads(json.dumps(det.state()))
-    assert state["version"] == STATE_VERSION == 3 and state["area_window"] and "area_next" not in state
+    assert state["version"] == STATE_VERSION == 4 and state["area_window"] and "area_next" not in state
     twin = StuckDetector.from_state(cfg, state)
     a = area_run(det, [PLACE] * 6, first=7)
     b = area_run(twin, [PLACE] * 6, first=7)
@@ -630,7 +633,7 @@ def test_area_state_roundtrip_and_old_states_load():
     with pytest.raises(ValueError):
         StuckDetector.from_state(cfg, {k: v for k, v in det.state().items() if k != "area_since"})
     with pytest.raises(ValueError):
-        StuckDetector.from_state(cfg, {**det.state(), "version": 4})
+        StuckDetector.from_state(cfg, {**det.state(), "version": 5})
 
 
 def test_area_window_longer_than_the_config_keeps_the_latest_turns():
@@ -712,7 +715,7 @@ def test_area_state_with_uncounted_turns_roundtrips():
     det = StuckDetector(cfg)
     area_run(det, [PLACE] * 3 + [None] * 3)
     state = json.loads(json.dumps(det.state()))
-    assert state["version"] == 3 and state["area_window"] == [False, False]
+    assert state["version"] == 4 and state["area_window"] == [False, False]
     twin = StuckDetector.from_state(cfg, state)
     seq = [None, PLACE, PLACE, None, PLACE, PLACE]
     assert area_run(det, seq, first=6) == area_run(twin, seq, first=6)
@@ -734,3 +737,138 @@ def test_area_config_checks():
         StuckConfig(area_turns=3, area_min_new=4)
     with pytest.raises(ConfigError):
         StuckConfig(area_min_new=0)
+
+
+# --- escalation (WP4.9) -----------------------------------------------------
+
+
+def test_a_burst_of_notices_escalates_once_then_needs_fresh_evidence_and_is_numbered():
+    det = StuckDetector(StuckConfig())               # 3 notices in 30 turns
+    st = run(det, ["A"] * 53)
+    assert fired(st, NUDGE) == [2, 12, 22, 32, 42, 52]
+    assert fired(st, ESCALATION) == [22, 52]          # every third notice, not every notice after the third
+    first, second = st[22].escalation, st[52].escalation
+    assert (first.number, first.notices, first.span) == (1, 3, 21)
+    assert (second.number, second.notices, second.span) == (2, 3, 21)
+    assert st[12].escalation is None and st[22].series_notices == 0 and st[32].series_notices == 1
+    assert st[22].nudge.startswith("You have been in this exact situation")   # the detector's own text is kept
+    assert st[22].to_dict()["escalation"]["number"] == 1 and st[21].to_dict()["escalation"] is None
+    s = det.summary()
+    assert s["escalations"] == 2 and s["stuck_events"] == 6    # an escalation is not a stuck event of its own
+
+
+def test_notices_further_apart_than_the_window_never_escalate():
+    det = StuckDetector(StuckConfig(escalation_notices=3, escalation_turns=15))
+    st = run(det, ["A"] * 60)
+    assert fired(st, NUDGE) == [2, 12, 22, 32, 42, 52] and fired(st, ESCALATION) == []
+
+
+def test_a_nudge_and_an_area_notice_on_one_turn_are_one_notice():
+    det = StuckDetector(StuckConfig(area_turns=2, area_min_new=1, escalation_notices=2))
+    st = area_run(det, [PLACE] * 3, fps=["A"] * 3)       # turn 2 fires both at once
+    assert fired(st, NUDGE) == [2] and fired(st, "area") == [2] and fired(st, ESCALATION) == []
+    assert st[2].series_notices == 1
+    st = area_run(det, [PLACE] * 2, fps=["A"] * 2, first=3)   # turn 4: the area notice again, the 2nd notice
+    assert fired(st, "area") == [4] and fired(st, ESCALATION) == [4]
+
+
+def test_an_intervention_ends_the_series():
+    det = StuckDetector(StuckConfig())
+    st = run(det, ["A"] * 23)
+    assert fired(st, ESCALATION) == [22]
+    det.intervene("hint")
+    st = [det.observe(23 + i, "A", START) for i in range(40)]
+    assert fired(st, NUDGE) == [25, 35, 45, 55]
+    assert fired(st, ESCALATION) == [45] and st[45 - 23].escalation.number == 1   # numbered from 1 again
+    det.observe(63, "A", START)
+    det.intervene("checkpoint_load")
+    assert det.state()["notices"] == [] and det.state()["stretch"] == [] and det.state()["series"] == 0
+
+
+def test_meeting_new_things_for_a_full_window_ends_the_series():
+    cfg = StuckConfig(area_turns=5, area_min_new=2)
+    # control: the pacing goes on, the second escalation is the 2nd
+    det = StuckDetector(cfg)
+    st = area_run(det, [PLACE] * 31)
+    assert fired(st, "area") == [5, 10, 15, 20, 25, 30] and fired(st, ESCALATION) == [15, 30]
+    assert st[30].escalation.number == 2
+    # eight turns that each meet something new in between: the pacing after them starts a new series
+    fresh = [PLACE | {f"stood:1:{i},5"} for i in range(8)]
+    det = StuckDetector(cfg)
+    st = area_run(det, [PLACE] * 16 + fresh + [PLACE] * 20)
+    esc = [s for s in st if s.escalation is not None]
+    assert [s.turn for s in esc] == [15, 37] and [s.escalation.number for s in esc] == [1, 1]
+
+
+def test_a_whole_window_without_a_notice_ends_the_series():
+    det = StuckDetector(StuckConfig())
+    st = run(det, ["A"] * 23)
+    assert fired(st, ESCALATION) == [22]
+    # 35 turns that each make progress (no nudge; no novelty set at all), then the loop again
+    st = [det.observe(23 + i, f"walk{i}", {f"tile:{i}"}) for i in range(35)]
+    st += [det.observe(58 + i, "A", START) for i in range(25)]
+    esc = [s for s in st if s.escalation is not None]
+    assert len(esc) == 1 and esc[0].escalation.number == 1
+
+
+def test_the_escalation_counts_situations_places_and_actions_over_the_stretch():
+    det = StuckDetector(StuckConfig(escalation_notices=2, escalation_turns=12))
+    out = []
+    for i in range(16):   # in and out of a door: two situations, two places, UP and DOWN by turns
+        inside = i % 2 == 1
+        out.append(det.observe(i, "inside" if inside else "outside", START,
+                               actions=None if i == 0 else [Press(Button.UP if inside else Button.DOWN)],
+                               place="  The Lab " if inside else "Town"))
+    [e] = [s.escalation for s in out if s.escalation is not None]
+    assert fired(out, NUDGE) == [4, 14] and fired(out, ESCALATION) == [14]
+    assert (e.turns, e.same_turns, e.situations) == (12, 12, 2)
+    assert e.places == ("The Lab", "Town") and e.place_changes == 11   # a tie: the one seen first (turn 3)
+    assert e.actions == (("UP", 6), ("DOWN", 6))
+    assert e.to_dict() == {"number": 1, "notices": 2, "span": 11, "turns": 12, "same_turns": 12, "situations": 2,
+                           "places": ["The Lab", "Town"], "place_changes": 11, "actions": [["UP", 6], ["DOWN", 6]]}
+
+
+def test_an_escalation_without_places_or_actions_has_empty_counts():
+    det = StuckDetector(StuckConfig(escalation_notices=2, escalation_turns=12))
+    st = run(det, ["A"] * 13)
+    [e] = [s.escalation for s in st if s.escalation is not None]
+    assert st[12].turn == 12 and e.places == () and e.place_changes == 0 and e.actions == ()
+    assert (e.same_turns, e.situations) == (12, 1)
+
+
+def test_escalation_state_round_trip_mid_series():
+    cfg = StuckConfig()
+    det = StuckDetector(cfg)
+    run(det, ["A"] * 15)                             # nudges at 2 and 12: two notices of three
+    state = json.loads(json.dumps(det.state()))
+    assert state["version"] == STATE_VERSION == 4 and state["notices"] == [2, 12] and len(state["stretch"]) == 15
+    twin = StuckDetector.from_state(cfg, state)
+    a = [det.observe(15 + i, "A", START, place="Lab") for i in range(40)]
+    b = [twin.observe(15 + i, "A", START, place="Lab") for i in range(40)]
+    assert a == b and fired(a, ESCALATION) == [22, 52] and a[52 - 15].escalation.number == 2
+    assert twin.summary()["escalations"] == det.summary()["escalations"] == 2
+    with pytest.raises(ValueError):
+        StuckDetector.from_state(cfg, {**state, "stretch": [[1, None, None]]})
+    with pytest.raises(ValueError):
+        StuckDetector.from_state(cfg, {k: v for k, v in state.items() if k != "series"})
+
+
+def test_a_version_3_state_loads_with_no_series():
+    cfg = StuckConfig()
+    det = StuckDetector(cfg)
+    run(det, ["A"] * 15)
+    v3 = {k: v for k, v in det.state().items()
+          if k not in ("notices", "series", "calm", "last_notice", "escalations", "stretch")}
+    v3["version"] = 3
+    old = StuckDetector.from_state(cfg, v3)
+    assert old.summary()["escalations"] == 0 and old.state()["notices"] == []
+    st = [old.observe(15 + i, "A", START) for i in range(40)]
+    assert fired(st, NUDGE) == [22, 32, 42, 52] and fired(st, ESCALATION) == [42]   # three new notices
+
+
+def test_escalation_config_checks():
+    assert (StuckConfig().escalation_notices, StuckConfig().escalation_turns) == (3, 30)
+    with pytest.raises(ConfigError, match="escalation_notices"):
+        StuckConfig(escalation_notices=5, escalation_turns=4)
+    with pytest.raises(ConfigError):
+        StuckConfig(escalation_notices=1)

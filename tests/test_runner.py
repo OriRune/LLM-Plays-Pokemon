@@ -495,7 +495,7 @@ def hand_built(tmp_path):
 
     t1 = run.trial(1, 11, idle_frames_for(11, 600))
     t1.log_turn(_record(1, stamp(0), latency=1.0, prompt=100, completion=10, stop="blocked"))
-    t1.log_turn(_record(2, stamp(3), latency=3.0, prompt=200, completion=30, stop="mode_changed", events=["nudge", "area"],
+    t1.log_turn(_record(2, stamp(3), latency=3.0, prompt=200, completion=30, stop="mode_changed", events=["nudge", "area", "escalation"],
                         attempts=[bad], calls=2))
     t1.log_turn(_record(3, stamp(7), latency=2.0, prompt=150, completion=40, attempts=[cut], calls=2, skipped=True,
                         invalid="truncated", truncated=True))
@@ -531,9 +531,9 @@ def test_metrics_on_a_hand_built_run(hand_built):
     assert agg["replies"] == {"received": 8, "invalid": 3, "invalid_rate": 0.375,
                               "invalid_by_reason": {"not_json": 1, "truncated": 2}, "truncated": 2, "model_errors": 0}
     assert agg["skipped"] == {"turns": 1, "rate": 0.1667, "model_error_turns": 0}
-    # a nudge and an area notice on the same turn count as two events
-    assert agg["stuck"] == {"events": 4, "per_100_turns": 66.667, "nudges": 1, "area_notices": 1, "rethinks": 1,
-                            "help_requests": 1, "walk_reminders": 0}
+    # a nudge and an area notice on the same turn count as two events; the escalation on it is counted apart
+    assert agg["stuck"] == {"events": 4, "per_100_turns": 66.667, "nudges": 1, "area_notices": 1, "escalations": 1,
+                            "rethinks": 1, "help_requests": 1, "walk_reminders": 0}
     assert agg["latency_s"] == {"turns_measured": 6, "mean": 2.167, "median": 2.0}  # 1 3 2 1 2 4
     assert agg["wall_clock_s"] == {"intervals": 4, "mean": 2.5, "median": 2.5}  # gaps 3 4 1 and 2
     assert agg["tokens_per_turn"] == {"server_reported": True, "prompt_mean": 250.0, "prompt_turns_reporting": 5,
