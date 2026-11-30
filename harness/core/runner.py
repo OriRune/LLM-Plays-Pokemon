@@ -364,6 +364,7 @@ def run_scenario(
     check_model: bool = True,
     observer: Callable[[str, dict[str, Any]], None] | None = None,
     start_paused: bool = False,
+    config_file: str | None = None,
 ) -> RunOutcome:
     """Run the scenario named in ``config.run.scenario`` for its trials.
 
@@ -418,6 +419,7 @@ def run_scenario(
             "start_state": Path(scenario.state_path).name,
         },
         "provenance": _plain(provenance),
+        **({"config_file": config_file} if config_file else {}),  # the name only, for the results page
     }
     _atomic_write_text(run.path / RUN_FILE, _json_text(run_info))
     say(f"Run folder: {scrub_home(str(run.path))}")
@@ -486,6 +488,7 @@ def resume_run(
     check_model: bool = True,
     observer: Callable[[str, dict[str, Any]], None] | None = None,
     start_paused: bool = False,
+    config_file: str | None = None,
 ) -> RunOutcome:
     """A new run of one trial that continues from ``source`` (see "Resumed runs" above).
 
@@ -576,6 +579,7 @@ def resume_run(
             },
             "provenance": _plain(provenance),
             "resumed_from": _plain(resumed),
+            **({"config_file": config_file} if config_file else {}),
         }
 
     _atomic_write_text(run.path / RUN_FILE, _json_text(run_info()))

@@ -410,6 +410,7 @@ def _cmd_run(args: argparse.Namespace, adapter_factory: AdapterFactory, model_fa
                 should_stop=stop,
                 observer=observer,
                 start_paused=args.paused,
+                config_file=Path(args.config).name,
             )
             if source is not None:
                 outcome = resume_run(config, make_adapter, model, source, fresh_memory=args.fresh_memory,

@@ -114,3 +114,9 @@ Kept below as work proceeds: time, what ran, the result, what changed.
 - Nov 29, 19:27: 12B target run started (`kb_full_explore_gemma12q4_target.toml`: map labels,
   look-at marks, span map, target line, thinking cap 2,000). At turn 144: `left_house` at 5, no
   starter yet.
+- Nov 29, 20:38: the target run ended: 200 turns, `left_house` at 5 and nothing after (the run
+  before it, without the target, got the starter at 128). The target line was shown on 159 turns
+  and the model walked to that tile on 9: it was ignored, not misleading. 5 skipped turns, 11 area
+  notices, 8 nudges, 4 escalations. Audit started.
+- Nov 29, 20:45: merged WP7.16 (four more map styles, stronger probe) and WP5.3 (results page);
+  `run.json` now records `config_file`. Six-style map test started on Gemma 12B (2,538 questions).
