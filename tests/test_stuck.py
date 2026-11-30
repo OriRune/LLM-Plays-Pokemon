@@ -606,7 +606,7 @@ def test_area_state_roundtrip_and_old_states_load():
     det = StuckDetector(cfg)
     area_run(det, [PLACE] * 7)
     state = json.loads(json.dumps(det.state()))
-    assert state["version"] == STATE_VERSION == 4 and state["area_window"] and "area_next" not in state
+    assert state["version"] == STATE_VERSION == 5 and state["area_window"] and "area_next" not in state
     twin = StuckDetector.from_state(cfg, state)
     a = area_run(det, [PLACE] * 6, first=7)
     b = area_run(twin, [PLACE] * 6, first=7)
@@ -633,7 +633,7 @@ def test_area_state_roundtrip_and_old_states_load():
     with pytest.raises(ValueError):
         StuckDetector.from_state(cfg, {k: v for k, v in det.state().items() if k != "area_since"})
     with pytest.raises(ValueError):
-        StuckDetector.from_state(cfg, {**det.state(), "version": 5})
+        StuckDetector.from_state(cfg, {**det.state(), "version": 6})
 
 
 def test_area_window_longer_than_the_config_keeps_the_latest_turns():
@@ -715,7 +715,7 @@ def test_area_state_with_uncounted_turns_roundtrips():
     det = StuckDetector(cfg)
     area_run(det, [PLACE] * 3 + [None] * 3)
     state = json.loads(json.dumps(det.state()))
-    assert state["version"] == 4 and state["area_window"] == [False, False]
+    assert state["version"] == 5 and state["area_window"] == [False, False]
     twin = StuckDetector.from_state(cfg, state)
     seq = [None, PLACE, PLACE, None, PLACE, PLACE]
     assert area_run(det, seq, first=6) == area_run(twin, seq, first=6)
@@ -824,8 +824,75 @@ def test_the_escalation_counts_situations_places_and_actions_over_the_stretch():
     assert (e.turns, e.same_turns, e.situations) == (12, 12, 2)
     assert e.places == ("The Lab", "Town") and e.place_changes == 11   # a tie: the one seen first (turn 3)
     assert e.actions == (("UP", 6), ("DOWN", 6))
-    assert e.to_dict() == {"number": 1, "notices": 2, "span": 11, "turns": 12, "same_turns": 12, "situations": 2,
-                           "places": ["The Lab", "Town"], "place_changes": 11, "actions": [["UP", 6], ["DOWN", 6]]}
+    d = e.to_dict()
+    assert d.pop("repeats") == [r.to_dict() for r in e.repeats]
+    assert d == {"number": 1, "notices": 2, "span": 11, "turns": 12, "same_turns": 12, "situations": 2,
+                 "places": ["The Lab", "Town"], "place_changes": 11, "actions": [["UP", 6], ["DOWN", 6]]}
+    # no results were given: the mirror still names the pairs, with no result and no novelty verdict
+    assert [(r.actions, len(r.turns), r.result, r.known) for r in e.repeats] == [("DOWN", 6, None, 0), ("UP", 6, None, 0)]  # no novelty seen: no verdict
+
+
+# --- the mirror (WP4.10) -----------------------------------------------------
+
+
+def door_loop(det, turns, *, outside="Pressed UP: entered the House, the place you just left.",
+              inside="Pressed DOWN: entered Town.", novelty=frozenset({"stood:town"})):
+    """In and out of a door with results: from turn 1 the actions that led here and their result line."""
+    out = []
+    for i in range(turns):
+        here_inside = i % 2 == 1
+        out.append(det.observe(
+            i, "inside" if here_inside else "outside", START,
+            actions=None if i == 0 else [Press(Button.UP if here_inside else Button.DOWN)],
+            result=None if i == 0 else (outside if here_inside else inside),
+            novelty=novelty, place="House" if here_inside else "Town",
+        ))
+    return out
+
+
+def test_the_mirror_names_the_pairs_their_result_and_what_they_met():
+    det = StuckDetector(StuckConfig(escalation_notices=2, escalation_turns=12))
+    out = door_loop(det, 16)
+    [e] = [s.escalation for s in out if s.escalation is not None]
+    down, up = e.repeats      # a tie: the one sent last first
+    assert (up.actions, up.result, up.exact, up.met_new, up.known) == (
+        "UP", "Pressed UP: entered the House, the place you just left", True, 0, 6)
+    assert down.result == "Pressed DOWN: entered Town" and len(down.turns) == 6
+    assert up.turns == (0, 2, 4, 6, 8, 10) and down.turns == (1, 3, 5, 7, 9, 11)   # the turns they were sent on
+
+
+def test_results_with_a_note_or_other_numbers_count_as_one_and_the_shortest_is_quoted():
+    entries = [
+        ("d", None, "UP", "out", "Pressed UP: entered House 1F.", False, 1),
+        ("d", None, "UP", "out", "Pressed UP: entered House 1F, the place you just left.", False, 3),
+        ("d", None, "UP", "out", "Pressed UP: entered House 1F. You have gone through this door 3 times.", None, 5),
+        ("d", None, "UP", "out", "Pressed UP: entered House 1F, the place you just left.", True, 7),
+        # another outcome, not a note: kept apart
+        ("d", None, "UP", "out", "Pressed UP: entered House 1F - Kitchen.", False, 9),
+        ("d", None, "RIGHT", "out", "Moved 2 steps right.", False, 2),
+        ("d", None, "RIGHT", "out", "Moved 3 steps right.", False, 4),
+        ("d", None, "RIGHT", "elsewhere", "Moved 3 steps right.", False, 6),   # another situation
+    ]
+    from harness.core.stuck import find_repeats
+    first, second = find_repeats(entries)
+    assert (first.result, first.exact, first.turns, first.met_new, first.known) == (
+        "Pressed UP: entered House 1F", True, (1, 3, 5, 7), 1, 3)
+    assert (second.actions, second.result, second.exact, second.turns) == ("RIGHT", "Moved 3 steps right", False, (2, 4))
+    assert find_repeats(entries, limit=1) == (first,)
+
+
+def test_a_version_4_stretch_loads_and_has_no_repeats():
+    cfg = StuckConfig(escalation_notices=2, escalation_turns=12)
+    det = StuckDetector(cfg)
+    door_loop(det, 5)
+    v5 = json.loads(json.dumps(det.state()))
+    assert len(v5["stretch"][0]) == 7 and v5["last_digest"]
+    v4 = {**{k: v for k, v in v5.items() if k != "last_digest"}, "version": 4,
+          "stretch": [e[:3] for e in v5["stretch"]]}
+    old = StuckDetector.from_state(cfg, v4)
+    assert all(e[3:] == (None, None, None, None) for e in old._stretch)
+    twin = StuckDetector.from_state(cfg, v5)
+    assert twin.state() == v5
 
 
 def test_an_escalation_without_places_or_actions_has_empty_counts():
@@ -841,7 +908,7 @@ def test_escalation_state_round_trip_mid_series():
     det = StuckDetector(cfg)
     run(det, ["A"] * 15)                             # nudges at 2 and 12: two notices of three
     state = json.loads(json.dumps(det.state()))
-    assert state["version"] == STATE_VERSION == 4 and state["notices"] == [2, 12] and len(state["stretch"]) == 15
+    assert state["version"] == STATE_VERSION == 5 and state["notices"] == [2, 12] and len(state["stretch"]) == 15
     twin = StuckDetector.from_state(cfg, state)
     a = [det.observe(15 + i, "A", START, place="Lab") for i in range(40)]
     b = [twin.observe(15 + i, "A", START, place="Lab") for i in range(40)]

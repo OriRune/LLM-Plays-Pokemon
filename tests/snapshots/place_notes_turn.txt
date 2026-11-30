@@ -7,8 +7,9 @@ The buttons are A, B, UP, DOWN, LEFT, RIGHT, START and SELECT.
 Answer with one JSON object and nothing else. It has these fields:
 - "reasoning": one or two short sentences about what you see and what to do.
 - "actions": a list of presses. Each item has "button" and may have "count", the number of times to press it. The default count is 1.
-- "goals": optional. Your goals, most important first, at most 5. Send it only when your goals change. It replaces the whole list. A goal you leave out of the list is kept in a list of goals set aside, so nothing is lost. Put a finished goal in "done" instead.
+- "goals": optional. Your goals, most important first, at most 5. Send it only when your goals change. It replaces the whole list. A goal you leave out of the list is kept in a list of goals set aside, so nothing is lost. Put a finished goal in "done" instead. The part in square brackets after a goal is added for you; do not write it.
 - "done": optional. Goals that are finished or no longer make sense, written as in your list. They are taken off for good, not set aside.
+- "next": optional. When you are asked for it: what you will do differently now, and what you expect to see, in one sentence. It is shown to you on your next turns.
 - "remember": optional. A list of things to keep in your memory, each {"name": "...", "text": "..."}. Writing a name you already have replaces it. An empty text deletes it.
   An item may also have "basis": "saw" when you saw it happen, "told" when a person or a sign said it, or "guess" when it is your own idea that you have not checked. Guesses are shown apart until you write them again as "saw" or "told".
 - "recall": optional. A list of names from your memory. Those entries are shown to you in full on your next turn.

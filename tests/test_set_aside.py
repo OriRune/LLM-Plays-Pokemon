@@ -203,7 +203,7 @@ def test_the_section_follows_the_goals_and_the_side_goals_and_exists_only_with_e
     p = build_kb(kb_config(side_goals=True), None, knowledge=aside_kb())
     names = [n for n, _ in p.sections]
     assert names[1:5] == ["goals", "side_goals", "set_aside", "knowledge"]
-    assert (f"{TITLE}\n- Learn what the people here want (set aside on turn 12)\n{HINT}\n\n## What you know") in p.text
+    assert (f"{TITLE}\n- Learn what the people here want  [set aside on turn 12]\n{HINT}\n\n## What you know") in p.text
     p2 = build_kb(kb_config(), None, knowledge=aside_kb())
     assert [n for n, _ in p2.sections][1:4] == ["goals", "set_aside", "knowledge"]
 
@@ -229,7 +229,7 @@ def test_the_reflection_shows_the_list_and_only_when_there_is_one():
     config = kb_config(reflection=True)
     reason = ReflectionReason(event="a battle ended", turns=3, first=False)
     on = build_reflection_prompt(config, ADAPTER_TEXT, observation(), aside_kb(), transcript(), reason)
-    assert f"{TITLE}\n- Learn what the people here want (set aside on turn 12)\n{HINT}" in on.text
+    assert f"{TITLE}\n- Learn what the people here want  [set aside on turn 12]\n{HINT}" in on.text
     assert [n for n, _ in on.sections].index("set_aside") == [n for n, _ in on.sections].index("goals") + 1
     off = build_reflection_prompt(config, ADAPTER_TEXT, observation(), sample_kb(), transcript(), reason)
     assert TITLE not in off.text
@@ -251,7 +251,7 @@ def test_a_goal_the_model_drops_is_set_aside_logged_shown_and_sent_to_the_observ
     assert changes[1]["old"] == [] and changes[1]["new"] == [{"text": "Deliver the parcel", "turn": 2}]
     assert TITLE not in last_user_text(model.calls[1])
     third = last_user_text(model.calls[2])
-    assert f"{TITLE}\n- Deliver the parcel (set aside on turn 2)\n{HINT}" in third
+    assert f"{TITLE}\n- Deliver the parcel  [set aside on turn 2]\n{HINT}" in third
     assert json.loads(trial.knowledge_path.read_text())["set_aside"] == [{"text": "Deliver the parcel", "turn": 2}]
     knowledge_events = [d for n, d in events if n == "knowledge"]
     assert knowledge_events[1]["changes"] == ["goals: Find the way through the gate; Catch creatures", "set aside: Deliver the parcel"]
@@ -264,7 +264,7 @@ def test_the_model_takes_a_goal_up_again_by_writing_it_back(tmp_path):
     turns = [kb_reply(goals=["A", "B"]), kb_reply(goals=["C"]), kb_reply(goals=["C", "a"]), RIGHT]
     _, _, model, trial = kb_run(tmp_path, turns, reflection=False, budget=4)
     last = last_user_text(model.calls[3])
-    assert "(set aside on turn 2)" in last and "- B (set aside on turn 2)" in last and "- A (set aside" not in last
+    assert "[set aside on turn 2]" in last and "- B  [set aside on turn 2]" in last and "- A  [set aside" not in last
     assert [c["kind"] for c in records(trial)[2].extra["knowledge"]["changes"]] == ["goals", "set_aside"]
 
 
@@ -280,9 +280,9 @@ def test_a_reflection_can_set_goals_aside_and_curate_the_list(tmp_path):
     assert json.loads(trial.knowledge_path.read_text())["set_aside"] == [{"text": "A", "turn": 2}, {"text": "Keep this", "turn": 2}]
     assert [d["changes"] for n, d in events if n == "reflection"][0][0] == "set aside: Keep this · no longer set aside: B"
     refl_prompt = last_user_text(model.of("reflection")[0])
-    assert f"{TITLE}\n- A (set aside on turn 2)\n- B (set aside on turn 2)\n{HINT}" in refl_prompt
+    assert f"{TITLE}\n- A  [set aside on turn 2]\n- B  [set aside on turn 2]\n{HINT}" in refl_prompt
     assert '- "set_aside": optional' in model.of("reflection")[0]["messages"][0]["content"]
-    assert "- Keep this (set aside on turn 2)" in last_user_text(model.of("turn")[2])
+    assert "- Keep this  [set aside on turn 2]" in last_user_text(model.of("turn")[2])
 
 
 def test_a_bad_set_aside_in_a_reflection_is_dropped_and_logged_not_an_invalid_reply(tmp_path):
@@ -314,7 +314,7 @@ def test_a_checkpoint_load_keeps_the_list_and_the_checkpoint_copy_holds_it(tmp_p
     assert KnowledgeBase.load(beside).set_aside[0].text == "first" and len(KnowledgeBase.load(beside).set_aside) == 1
     live = KnowledgeBase.load(trial.knowledge_path)
     assert [a.text for a in live.set_aside] == ["first", "second"]        # what happened after the checkpoint stays
-    assert "- second (set aside on turn 5)" in last_user_text(model.of("turn")[5])
+    assert "- second  [set aside on turn 5]" in last_user_text(model.of("turn")[5])
 
 
 def test_a_resumed_run_starts_with_the_carried_list(tmp_path):
@@ -324,7 +324,7 @@ def test_a_resumed_run_starts_with_the_carried_list(tmp_path):
     config_kb = KnowledgeBase.load(tmp_path / "k.json", 200, 60)
     assert [(a.text, a.turn) for a in config_kb.set_aside] == [("A", 3)]
     p = build_kb(kb_config(), None, knowledge=config_kb)
-    assert "- A (set aside on turn 3)" in p.text
+    assert "- A  [set aside on turn 3]" in p.text
 
 
 # ---- the operator ---------------------------------------------------------------------
@@ -347,7 +347,7 @@ def test_the_operator_edits_the_list_and_the_model_is_told(tmp_path):
     assert record.intervention.kind == "set_aside" and data.trial["assisted"] is True
     assert record.extra["operator"][0]["goals"] == ["Read the sign", "Try the door"]
     prompt = last_user_text(model.calls[1])
-    assert "A human replaced your list of goals set aside" in prompt and "- Try the door (set aside on turn 2)" in prompt
+    assert "A human replaced your list of goals set aside" in prompt and "- Try the door  [set aside on turn 2]" in prompt
     op = next(d for n, d in events if n == "operator" and d["kind"] == "set_aside")
     assert [a["text"] for a in op["after"]["set_aside"]] == ["Read the sign", "Try the door"]
     assert op["after"]["goals"] == ["Old goal"] and "set_aside" not in op["before"]

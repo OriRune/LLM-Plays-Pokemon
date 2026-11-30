@@ -282,7 +282,7 @@ def test_place_notes_in_a_reflection():
     bad = parse_reflection(json.dumps({"reasoning": "r", "drop_place_notes": "2"}), place_notes=True)
     assert bad.drop_place_notes == () and bad.drop_place_notes_problem
     assert reflection_schema() is REFLECTION_SCHEMA
-    assert set(reflection_schema(place_notes=True)["properties"]) == {"reasoning", "goals", "side_goals", "done", "set_aside", "remember", "place_note", "drop_place_notes"}
+    assert set(reflection_schema(place_notes=True)["properties"]) == {"reasoning", "goals", "side_goals", "done", "next", "set_aside", "remember", "place_note", "drop_place_notes"}
 
 
 def place_config(**switches):

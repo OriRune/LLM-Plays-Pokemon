@@ -490,9 +490,21 @@ class PromptConfig:
     hint_turns: int = 3
     """An operator's hint is shown in this many of the model's prompts (counting turns in which the server
     answered), each time labelled with the turn it was given on. 1 shows it once."""
-    goal_stale_turns: int = 60
+    goal_stale_turns: int = 0
     """Knowledge base: a goal (or side goal) written this many turns ago or more says so after it in the
-    prompt and asks whether it is still not done. 0 turns that off."""
+    prompt and asks whether it is still not done. 0 (the default since WP4.10) turns that off: at 60 the
+    tail showed on 55 to 66% of the logged prompts and did not help. The ages stay in the reflection
+    and the escalation."""
+    comments_in_history: bool = False
+    """Commentary: show the model's own comments back in its turn history ("Your comment: ..."). Off by
+    default since WP4.10: a small model quoted its own earlier comment as evidence and kept a false
+    belief alive for 17 turns. The comment is still parsed, logged and sent to the window."""
+    next_turns: int = 5
+    """Knowledge base: a reply's or a reflection's ``next`` (what the model said it would do differently)
+    is shown, labelled, in this many of the following prompts. 0 never shows it (it is still stored,
+    logged and quoted at the next escalation)."""
+    next_tokens: int = 40
+    """Knowledge base: ``next`` is cut past this many tokens (estimated), and the model is told."""
     reply_rescue: bool = True
     """A reply that is not JSON alone but holds exactly one complete JSON object (prose before it, a
     code fence after a sentence) is used, and the turn record says it was rescued. False keeps the
@@ -516,6 +528,7 @@ class PromptConfig:
             "place_notes_max",
             "place_note_tokens",
             "hint_turns",
+            "next_tokens",
         ):
             _set(self, name, _int(f"prompt.{name}", getattr(self, name), 1))
         share = _float("prompt.knowledge_restate_share", self.knowledge_restate_share, lo=0.0)
@@ -523,7 +536,9 @@ class PromptConfig:
             raise ConfigError(f"prompt.knowledge_restate_share: must be at most 1, got {share}")
         _set(self, "knowledge_restate_share", share)
         _set(self, "goal_stale_turns", _int("prompt.goal_stale_turns", self.goal_stale_turns, 0))
+        _set(self, "next_turns", _int("prompt.next_turns", self.next_turns, 0))
         _bool("prompt.reply_rescue", self.reply_rescue)
+        _bool("prompt.comments_in_history", self.comments_in_history)
 
 
 @dataclass(frozen=True)

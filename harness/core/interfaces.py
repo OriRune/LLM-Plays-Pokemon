@@ -414,6 +414,14 @@ class Adapter(Protocol):
     #   def team_now(self) -> tuple[tuple[TeamMember, ...], tuple[TeamMember, ...]]:
     #       """The team and the opposing side as of now (what ``Observation.team`` and
     #       ``.opposing`` hold), for the watch window. Reads only; never steps the emulator."""
+    #
+    #   def place_of(self, text: str) -> str | None:
+    #       """The location label a text points at, when coordinates in it match exactly one thing the
+    #       adapter remembers (a door, a sign, a person) in a place the player has been; None when it
+    #       cannot tell. The core asks it when a goal or side goal is first written and shows the answer
+    #       in the goal's tag ("[in Pallet Town; written turn 30]"), so that a goal written while inside
+    #       a house about a sign outside does not read as being about the house. Reads only; never steps
+    #       the emulator, and must give the same answer for the same memory (replays depend on it)."""
 
     def describe(self) -> dict[str, Any]:
         """Identity for the run config: game code, revision, ROM SHA-1,
