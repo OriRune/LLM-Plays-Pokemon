@@ -53,7 +53,8 @@ walk when it is on). The model needs coordinates to use it, so it needs
 ``ram_facts`` or ``tile_grid`` on.
 
 ``explore_target`` (opt-in, in no preset, needs ``exploration_map`` and ``pathfinder``) shows one line
-naming the nearest ground the player has seen and not walked (``Observation.target_text``). It is its
+naming where to explore next: a way out not used, else a side of the place not seen, else ground not
+walked, else the exit toward a place with something left (``Observation.target_text``). It is its
 own switch because naming one tile answers "where to go", which the explored text alone does not.
 ``visit_record`` (opt-in, in no preset, needs ``exploration_map``) shows what the adapter's memory
 holds of the player's comings and goings: after an act that changed the place, how often the place

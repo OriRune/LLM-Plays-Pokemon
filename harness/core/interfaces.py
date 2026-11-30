@@ -253,7 +253,8 @@ class Observation:
     # (where a door leads, what a sign or a person said). ``map_text`` itself is the screen only; the
     # prompt shows this one in its place only with both ``tile_grid`` and ``exploration_map`` on.
     map_memory_text: str | None = None
-    # One line naming the nearest ground seen and not yet walked; shown only under ``explore_target``.
+    # One line naming where to explore next (an unused way out, an unseen side, unwalked ground, or
+    # the exit toward a place with something left); shown only under ``explore_target``.
     target_text: str | None = None
     """One or two plain sentences naming what the exploration memory holds as not
     tried yet in the current place (exits not used, people not talked to, parts
