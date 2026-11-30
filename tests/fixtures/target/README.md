@@ -56,3 +56,20 @@ and the west side after the model jumped the ledges south (turns 142 to 150).
   (from `trial_1/turns.jsonl`), replayed by the test.
 
 Used by `tests/test_target_side.py`.
+
+## WP7.24
+
+Copied unchanged from the checkpoints of the Qwen 3.6 35B-A3B run of Nov 30, 2026, 09:37
+(`runs/20261130-093757_Qwen3.6-35B-A3B-Q4_K_M_resume_full/trial_1/checkpoints/`, the third run of the
+chain), whose line named the east of the Viridian Pokémon Center on turns 476 to 478, ground in Rival's
+House or upstairs from the lab and the house on 23 turns, and the east of Route 1 on turns 340 to 379.
+Both sidecars are from before WP7.24 (no `closed`).
+
+- `qwen36_turn350.state` and `.adapter.json`: `turn_000350.state`, Route 1 at (12,39); the east side of
+  Route 1 held since act 284, Rival's House held as the lab's class-4 target since act 298.
+- `qwen36_turn466.state` and `.adapter.json`: `milestone_reached_viridian_city.state`, turn 466, at the
+  south edge of Viridian City.
+- `qwen36_turns_351_387_467_478.json`: the run's logged actions, feedback and target line of turns 351
+  to 387 and 467 to 478 (from `trial_1/turns.jsonl`), replayed by the test.
+
+Used by `tests/test_target_rooms.py`.

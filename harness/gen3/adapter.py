@@ -148,6 +148,9 @@ _ROUTE_FIELD = "route_text" in _OBSERVATION_FIELDS
 _VISIT_FIELDS = {"visit_note", "visit_note_replaces"} <= {f.name for f in dataclasses.fields(ActResult)}
 """Whether ``Observation`` has the route line and ``ActResult`` the visit note (WP7.15)."""
 _FIELD_TEXT = frozenset({"dialog", "yes_no", "multichoice"})
+_FREE = frozenset({"free", "walking"})
+"""Mode details of the overworld where the player can walk: the only readings whose target line the
+model is shown (WP7.24; turn 477 of the Nov 30 Qwen run showed it on the nurse's YES/NO)."""
 _STORY_TOKENS = ("flags:", "vars:", "milestone:")
 
 
@@ -202,7 +205,10 @@ class Gen3Adapter:
         """The text map of the last ``observe`` with what the exploration memory knows (WP7.13),
         whether or not ``Observation`` carries it."""
         self.last_target: Target | None = None
-        """The exploration target of the last ``observe`` (WP7.13); its ``text`` is ``target_text``."""
+        """The exploration target of the last ``observe`` (WP7.13); its ``text`` is ``target_text`` when
+        ``target_shown``."""
+        self.target_shown = False
+        """The last ``observe`` found the player free to walk, so its target line is shown (WP7.24)."""
         self.last_route_text: str | None = None
         """The route line of the last ``observe`` (WP7.15), whether or not ``Observation`` carries it."""
         self.last_visit_note: tuple[str | None, str | None] = (None, None)
@@ -267,6 +273,7 @@ class Gen3Adapter:
         explored = untried = None
         self.last_reach_texts = (None, None)
         self.last_target = None
+        self.target_shown = False
         self.last_route_text = None
         novelty = None      # a battle is not part of the area rule: what it met waits for the next set
         if facts.mode != "battle":
@@ -274,7 +281,11 @@ class Gen3Adapter:
             untried = self.explorer.untried_text(key, s.x, s.y)
             ways = self._ways.read(self.bridge, self.profile, key, (s.x, s.y)) if explored is not None else None
             self.last_reach_texts = (self.explorer.text(key, s.x, s.y, ways), self.explorer.untried_text(key, s.x, s.y, ways))
-            self.last_target = self.explorer.target(key, s.x, s.y, ways)
+            free = facts.mode == "overworld" and facts.mode_state.detail in _FREE
+            self.last_target = self.explorer.target(key, s.x, s.y, ways, count=free)
+            self.target_shown = free
+            if not free and self.last_target is not None:
+                data["target_not_shown"] = self.last_target.text   # logged; the model is not free to walk (WP7.24)
             self.last_route_text = self.explorer.route_text(key)
             novelty, self._novelty = frozenset(self._novelty), set()
         self.last_map_memory_text = None if tm is None else render(tm, self.explorer.map_notes(key), style=self.map_style)
@@ -284,7 +295,7 @@ class Gen3Adapter:
         if _MAP_MEMORY_FIELD:
             extra["map_memory_text"] = self.last_map_memory_text
         if _TARGET_FIELD:
-            extra["target_text"] = self.last_target.text if self.last_target is not None else None
+            extra["target_text"] = self.target_text
         if _ROUTE_FIELD:
             extra["route_text"] = self.last_route_text
         team, opposing = self._team.update(facts)
@@ -308,8 +319,10 @@ class Gen3Adapter:
 
     @property
     def target_text(self) -> str | None:
-        """The exploration target's line of the last ``observe`` (``Explorer.target``), or None."""
-        return self.last_target.text if self.last_target is not None else None
+        """The exploration target's line of the last ``observe`` (``Explorer.target``) as the model is
+        shown it, or None: also None while the player is not free to walk (a question, a menu, a text
+        box: WP7.24), when the line is only in the facts data as ``target_not_shown``."""
+        return self.last_target.text if self.last_target is not None and self.target_shown else None
 
     def place_of(self, text: str) -> str | None:
         """The location label a text (a goal) points at, or None (``Explorer.place_of``): the place

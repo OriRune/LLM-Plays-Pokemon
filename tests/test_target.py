@@ -334,9 +334,10 @@ def test_rom_after_the_starter_the_walker_leaves_the_lab_for_route_1(bridge):
     fresh = Gen3Adapter(bridge)                                    # no memory: every house first
     bridge.load_state(STATES / "s4_lab_after_rival.state")
     lines = _walk(fresh, 40, lambda o, r: o.location == "Route 1")
-    # 23 before WP7.18, 22 before WP7.22: a side may now be named 1 or 2 steps away where the screen
-    # shows tiles past the map's edge, and indoors the floor reaches the edges (Rival's House, 2F)
-    assert fresh.observe().location == "Route 1" and len(lines) == 27
+    # 23 before WP7.18, 22 before WP7.22, 27 before WP7.24: a side may be named 1 or 2 steps away where
+    # the screen shows tiles past the map's edge, and indoors the floor reaches the edges (Rival's House,
+    # 2F); since WP7.24 nothing lies past an edge where no map connects, so rooms give no such sides
+    assert fresh.observe().location == "Route 1" and len(lines) == 23
     assert lines[0] == ("A way out of here you have not used: the exit mat (6,12), press DOWN; 5 steps from here "
                         "to (6,12) (south of you).")
     assert lines[-1] == ("A way out of here you have not used: the north edge at x=12..13, 6 steps from here to "

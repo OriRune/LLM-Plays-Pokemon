@@ -1,0 +1,855 @@
+{
+ "source": "runs/20261130-093757_Qwen3.6-35B-A3B-Q4_K_M_resume_full/trial_1/turns.jsonl",
+ "turns": [
+  {
+   "turn": 351,
+   "mode": "overworld",
+   "location": "Route 1",
+   "actions": [
+    {
+     "button": "UP",
+     "count": 5
+    }
+   ],
+   "skipped": false,
+   "feedback": "Moved 5 steps up.",
+   "target_text": "The east side of this place has not been seen: (16,8), 47 steps from here (north of you), brings more of it into view."
+  },
+  {
+   "turn": 352,
+   "mode": "overworld",
+   "location": "Route 1",
+   "actions": [
+    {
+     "button": "UP",
+     "count": 3
+    }
+   ],
+   "skipped": false,
+   "feedback": "Moved 2 of 3 steps up, then blocked at (12,32).",
+   "target_text": "The east side of this place has not been seen: (16,8), 42 steps from here (north of you), brings more of it into view."
+  },
+  {
+   "turn": 353,
+   "mode": "overworld",
+   "location": "Route 1",
+   "actions": [
+    {
+     "button": "DOWN",
+     "count": 10
+    }
+   ],
+   "skipped": false,
+   "feedback": "Moved 5 of 10 steps down, then a battle started (wild Pidgey Lv 3). The text was advanced for you (2 boxes), and now the battle menu is open.",
+   "target_text": "The east side of this place has not been seen: (16,8), 40 steps from here (north of you), brings more of it into view."
+  },
+  {
+   "turn": 354,
+   "mode": "battle",
+   "location": "Route 1",
+   "actions": [
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "feedback": "Pressed A: the move list opened, cursor on TACKLE.",
+   "target_text": null
+  },
+  {
+   "turn": 355,
+   "mode": "battle",
+   "location": "Route 1",
+   "actions": [
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "feedback": "Pressed A: chose TACKLE and the turn played out. Your Bulbasaur HP 27→24/27, foe Pidgey HP 100%→63%.",
+   "target_text": null
+  },
+  {
+   "turn": 356,
+   "mode": "battle",
+   "location": "Route 1",
+   "actions": [
+    {
+     "button": "A",
+     "count": 1
+    },
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "feedback": "Pressed A x2: the move list opened, cursor on TACKLE, then chose TACKLE and the turn played out. Your Bulbasaur HP 24→21/27, foe Pidgey HP 63%→25%.",
+   "target_text": null
+  },
+  {
+   "turn": 357,
+   "mode": "battle",
+   "location": "Route 1",
+   "actions": [
+    {
+     "button": "A",
+     "count": 1
+    },
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "feedback": "Pressed A x2: the move list opened, cursor on TACKLE, then chose TACKLE and the turn played out. Your Bulbasaur HP 21→18/27.",
+   "target_text": null
+  },
+  {
+   "turn": 358,
+   "mode": "battle",
+   "location": "Route 1",
+   "actions": [
+    {
+     "button": "A",
+     "count": 1
+    },
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "feedback": "Pressed A x2: the move list opened, cursor on TACKLE, then chose TACKLE and battle text appeared. The text was advanced for you (4 boxes); along the way the battle ended: you won, and you can move again. Foe Pidgey HP 25%→0% (fainted).",
+   "target_text": null
+  },
+  {
+   "turn": 359,
+   "mode": "overworld",
+   "location": "Route 1",
+   "actions": [
+    {
+     "button": "UP",
+     "count": 5
+    }
+   ],
+   "skipped": false,
+   "feedback": "Moved 5 steps up.",
+   "target_text": "The east side of this place has not been seen: (16,8), 45 steps from here (north of you), brings more of it into view."
+  },
+  {
+   "turn": 360,
+   "mode": "overworld",
+   "location": "Route 1",
+   "actions": [
+    {
+     "button": "RIGHT",
+     "count": 1
+    },
+    {
+     "button": "UP",
+     "count": 2
+    },
+    {
+     "button": "LEFT",
+     "count": 2
+    },
+    {
+     "button": "UP",
+     "count": 5
+    }
+   ],
+   "skipped": false,
+   "feedback": "Moved 1 step right, then turned up but could not move: blocked at (13,32). You were not walked around it: (11,25), where these presses would have ended, cannot be stood on.",
+   "target_text": "The east side of this place has not been seen: (16,8), 40 steps from here (north of you), brings more of it into view."
+  },
+  {
+   "turn": 361,
+   "mode": "overworld",
+   "location": "Route 1",
+   "actions": [
+    {
+     "button": "DOWN",
+     "count": 10
+    }
+   ],
+   "skipped": false,
+   "feedback": "Moved 6 of 10 steps down, then a battle started (wild Rattata Lv 3). The text was advanced for you (2 boxes), and now the battle menu is open.",
+   "target_text": "The east side of this place has not been seen: (16,8), 41 steps from here (north of you), brings more of it into view."
+  },
+  {
+   "turn": 362,
+   "mode": "battle",
+   "location": "Route 1",
+   "actions": [
+    {
+     "button": "A",
+     "count": 1
+    },
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "feedback": "Pressed A x2: the move list opened, cursor on TACKLE, then chose TACKLE and the turn played out. Foe Rattata HP 100%→60%.",
+   "target_text": null
+  },
+  {
+   "turn": 363,
+   "mode": "battle",
+   "location": "Route 1",
+   "actions": [
+    {
+     "button": "A",
+     "count": 1
+    },
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "feedback": "Pressed A x2: the move list opened, cursor on TACKLE, then chose TACKLE and battle text appeared. The text was advanced for you (4 boxes); along the way the battle ended: you won, and you can move again. Foe Rattata HP 60%→0% (fainted).",
+   "target_text": null
+  },
+  {
+   "turn": 364,
+   "mode": "overworld",
+   "location": "Route 1",
+   "actions": [
+    {
+     "button": "UP",
+     "count": 5
+    }
+   ],
+   "skipped": false,
+   "feedback": "Moved 5 steps up.",
+   "target_text": "The east side of this place has not been seen: (16,8), 47 steps from here (north of you), brings more of it into view."
+  },
+  {
+   "turn": 365,
+   "mode": "overworld",
+   "location": "Route 1",
+   "actions": [
+    {
+     "button": "UP",
+     "count": 5
+    }
+   ],
+   "skipped": false,
+   "feedback": "Moved 1 of 5 steps up, then blocked at (13,32), then you were walked around it to (13,28) in 14 steps. The text was advanced for you (2 boxes), and now the battle menu is open.",
+   "target_text": "The east side of this place has not been seen: (16,8), 42 steps from here (north of you), brings more of it into view."
+  },
+  {
+   "turn": 366,
+   "mode": "battle",
+   "location": "Route 1",
+   "actions": [
+    {
+     "button": "A",
+     "count": 1
+    },
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "feedback": "Pressed A x2: the move list opened, cursor on TACKLE, then chose TACKLE and the turn played out. Your Bulbasaur HP 18→15/27, foe Rattata HP 100%→14%.",
+   "target_text": null
+  },
+  {
+   "turn": 367,
+   "mode": "battle",
+   "location": "Route 1",
+   "actions": [
+    {
+     "button": "A",
+     "count": 2
+    }
+   ],
+   "skipped": false,
+   "feedback": "Pressed A x2: the move list opened, cursor on TACKLE, then chose TACKLE and battle text appeared. The text was advanced for you (6 boxes); along the way the battle ended: you won, and you can move again. Your Bulbasaur HP 15→17/29, foe Rattata HP 14%→0% (fainted). Bulbasaur grew to Lv 9.",
+   "target_text": null
+  },
+  {
+   "turn": 368,
+   "mode": "overworld",
+   "location": "Route 1",
+   "actions": [
+    {
+     "button": "UP",
+     "count": 5
+    }
+   ],
+   "skipped": false,
+   "feedback": "Moved 5 steps up.",
+   "target_text": "The east side of this place has not been seen: (16,8), 29 steps from here (north of you), brings more of it into view."
+  },
+  {
+   "turn": 369,
+   "mode": "overworld",
+   "location": "Route 1",
+   "actions": [
+    {
+     "button": "UP",
+     "count": 5
+    }
+   ],
+   "skipped": false,
+   "feedback": "Moved 2 of 5 steps up, then blocked at (13,21), then you were walked around it to (13,18) in 9 steps.",
+   "target_text": "The east side of this place has not been seen: (16,8), 24 steps from here (north of you), brings more of it into view."
+  },
+  {
+   "turn": 370,
+   "mode": "overworld",
+   "location": "Route 1",
+   "actions": [
+    {
+     "button": "LEFT",
+     "count": 5
+    }
+   ],
+   "skipped": false,
+   "feedback": "Moved 5 steps left.",
+   "target_text": "The east side of this place has not been seen: (16,8), 13 steps from here (north of you), brings more of it into view."
+  },
+  {
+   "turn": 371,
+   "mode": "overworld",
+   "location": "Route 1",
+   "actions": [
+    {
+     "button": "UP",
+     "count": 5
+    }
+   ],
+   "skipped": false,
+   "feedback": "Moved 2 of 5 steps up, then blocked at (8,16). You were not walked around it: the way around to (8,13) is 21 steps, too long for these presses (at most 14); {\"walk_to\": [8, 13]} walks it.",
+   "target_text": "The east side of this place has not been seen: (16,8), 18 steps from here (north-east of you), brings more of it into view."
+  },
+  {
+   "turn": 372,
+   "mode": "overworld",
+   "location": "Route 1",
+   "actions": [
+    {
+     "button": "DOWN",
+     "count": 2
+    },
+    {
+     "button": "RIGHT",
+     "count": 1
+    },
+    {
+     "button": "UP",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "feedback": "Moved 2 steps down, then 1 step right, then 1 step up.",
+   "target_text": "The east side of this place has not been seen: (16,8), 18 steps from here (north-east of you), brings more of it into view."
+  },
+  {
+   "turn": 373,
+   "mode": "overworld",
+   "location": "Route 1",
+   "actions": [
+    {
+     "button": "UP",
+     "count": 1
+    },
+    {
+     "button": "LEFT",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "feedback": "Moved 1 step up, then 1 step left.",
+   "target_text": "The east side of this place has not been seen: (16,8), 16 steps from here (north-east of you), brings more of it into view."
+  },
+  {
+   "turn": 374,
+   "mode": "overworld",
+   "location": "Route 1",
+   "actions": [
+    {
+     "button": "RIGHT",
+     "count": 5
+    },
+    {
+     "button": "UP",
+     "count": 5
+    }
+   ],
+   "skipped": false,
+   "feedback": "Moved 1 of 5 steps right, then blocked at (9,16), then you were walked around it to (13,11) in 17 steps.",
+   "target_text": "The east side of this place has not been seen: (16,8), 18 steps from here (north-east of you), brings more of it into view."
+  },
+  {
+   "turn": 375,
+   "mode": "overworld",
+   "location": "Route 1",
+   "actions": [
+    {
+     "button": "DOWN",
+     "count": 10
+    }
+   ],
+   "skipped": false,
+   "feedback": "Moved 3 of 10 steps down, then blocked at (13,14), then you were walked around it toward (13,22): 3 of 13 steps, then a battle started (wild Pidgey Lv 3). The text was advanced for you (2 boxes), and now the battle menu is open.",
+   "target_text": "The east side of this place has not been seen: (16,8), 6 steps from here (north-east of you), brings more of it into view."
+  },
+  {
+   "turn": 376,
+   "mode": "battle",
+   "location": "Route 1",
+   "actions": [
+    {
+     "button": "A",
+     "count": 1
+    },
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "feedback": "Pressed A x2: the move list opened, cursor on TACKLE, then chose TACKLE and the turn played out. Your Bulbasaur HP 17→9/29, foe Pidgey HP 100%→53%.",
+   "target_text": null
+  },
+  {
+   "turn": 377,
+   "mode": "battle",
+   "location": "Route 1",
+   "actions": [
+    {
+     "button": "A",
+     "count": 1
+    },
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "feedback": "Pressed A x2: the move list opened, cursor on TACKLE, then chose TACKLE and the turn played out. Your Bulbasaur HP 9→6/29, foe Pidgey HP 53%→7%.",
+   "target_text": null
+  },
+  {
+   "turn": 378,
+   "mode": "battle",
+   "location": "Route 1",
+   "actions": [
+    {
+     "button": "A",
+     "count": 1
+    },
+    {
+     "button": "DOWN",
+     "count": 1
+    },
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "feedback": "Pressed A, DOWN, A: the move list opened, cursor on TACKLE, then cursor is now on LEECH SEED, then chose LEECH SEED and battle text appeared. The text was advanced for you (6 boxes); along the way the battle ended: you won, and you can move again. Your Bulbasaur HP 6→4/29, foe Pidgey HP 7%→0% (fainted).",
+   "target_text": null
+  },
+  {
+   "turn": 379,
+   "mode": "overworld",
+   "location": "Route 1",
+   "actions": [
+    {
+     "button": "DOWN",
+     "count": 10
+    }
+   ],
+   "skipped": false,
+   "feedback": "Moved 10 steps down (jumped down a ledge).",
+   "target_text": "The east side of this place has not been seen: (16,8), 6 steps from here (north of you), brings more of it into view."
+  },
+  {
+   "turn": 380,
+   "mode": "overworld",
+   "location": "Route 1",
+   "actions": [
+    {
+     "button": "DOWN",
+     "count": 5
+    }
+   ],
+   "skipped": false,
+   "feedback": "Moved 2 of 5 steps down, then a battle started (wild Rattata Lv 2). The text was advanced for you (2 boxes), and now the battle menu is open.",
+   "target_text": "The north side of this place has not been seen: (16,6), 31 steps from here (north of you), brings more of it into view."
+  },
+  {
+   "turn": 381,
+   "mode": "battle",
+   "location": "Route 1",
+   "actions": [
+    {
+     "button": "A",
+     "count": 1
+    },
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "feedback": "Pressed A x2: the move list opened, cursor on TACKLE, then chose TACKLE and battle text appeared. The text was advanced for you (19 boxes); along the way the battle ended: you lost; entered Pallet Town - your house 1F, and you can move again. Your Bulbasaur HP 4→0/29 (fainted), foe Rattata HP 100%→38%. Money 2880→2808.",
+   "target_text": null
+  },
+  {
+   "turn": 382,
+   "mode": "overworld",
+   "location": "Pallet Town - your house 1F",
+   "actions": [
+    {
+     "walk_to": [
+      4,
+      8
+     ]
+    },
+    {
+     "button": "DOWN",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "feedback": "Walked 7 steps to (4,8), then entered Pallet Town.",
+   "target_text": "Nothing left here. In your house 2F (through the stairs at (10,2), 5 steps from here (north-east of you), then press RIGHT): ground not walked near (4,2)."
+  },
+  {
+   "turn": 383,
+   "mode": "overworld",
+   "location": "Pallet Town",
+   "actions": [
+    {
+     "walk_to": [
+      16,
+      13
+     ]
+    }
+   ],
+   "skipped": false,
+   "feedback": "Walked 16 steps to (16,13), then entered Pallet Town - Professor Oak's Lab.",
+   "target_text": "Ground you have not walked: (19,9), 14 steps from here (east of you)."
+  },
+  {
+   "turn": 384,
+   "mode": "overworld",
+   "location": "Pallet Town - Professor Oak's Lab",
+   "actions": [
+    {
+     "walk_to": [
+      6,
+      3
+     ]
+    },
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "feedback": "Walked 8 steps to (6,4), next to (6,3), facing up, then a dialog opened. The text was advanced for you (2 boxes), and you can move again.",
+   "target_text": "Nothing left here. In Rival's House (2 exits away, first through the exit mat at (6,12), where you stand, then press DOWN): ground not walked near (1,8)."
+  },
+  {
+   "turn": 385,
+   "mode": "overworld",
+   "location": "Pallet Town - Professor Oak's Lab",
+   "actions": [
+    {
+     "walk_to": [
+      6,
+      12
+     ]
+    },
+    {
+     "button": "DOWN",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "feedback": "Walked 8 steps to (6,12), then entered Pallet Town, the place you just left.",
+   "target_text": "Nothing left here. In Rival's House (2 exits away, first through the exit mat at (6,12), 8 steps from here (south of you), then press DOWN): ground not walked near (1,8)."
+  },
+  {
+   "turn": 386,
+   "mode": "overworld",
+   "location": "Pallet Town",
+   "actions": [
+    {
+     "walk_to": [
+      16,
+      13
+     ]
+    }
+   ],
+   "skipped": false,
+   "feedback": "Went through (16,13), then entered Pallet Town - Professor Oak's Lab, the place you just left.",
+   "target_text": "Ground you have not walked: (19,9), 10 steps from here (north-east of you)."
+  },
+  {
+   "turn": 387,
+   "mode": "overworld",
+   "location": "Pallet Town - Professor Oak's Lab",
+   "actions": [
+    {
+     "button": "DOWN",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "feedback": "Pressed DOWN: entered Pallet Town, the place you just left.",
+   "target_text": "Nothing left here. In Rival's House (2 exits away, first through the exit mat at (6,12), where you stand, then press DOWN): ground not walked near (1,8)."
+  },
+  {
+   "turn": 467,
+   "mode": "overworld",
+   "location": "Viridian City",
+   "actions": [
+    {
+     "walk_to": [
+      22,
+      30
+     ]
+    }
+   ],
+   "skipped": false,
+   "feedback": "Walked 9 steps to (22,30).",
+   "target_text": "The north side of this place has not been seen: (22,36), 3 steps from here (north of you), brings more of it into view."
+  },
+  {
+   "turn": 468,
+   "mode": "overworld",
+   "location": "Viridian City",
+   "actions": [
+    {
+     "button": "UP",
+     "count": 5
+    },
+    {
+     "button": "LEFT",
+     "count": 3
+    }
+   ],
+   "skipped": false,
+   "feedback": "Moved 5 steps up, then 3 steps left.",
+   "target_text": "A way out of here you have not used: the door (26,26), 7 steps from here to (26,27) (north-east of you), then walk UP into it."
+  },
+  {
+   "turn": 469,
+   "mode": "overworld",
+   "location": "Viridian City",
+   "actions": [
+    {
+     "walk_to": [
+      16,
+      21
+     ]
+    },
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "feedback": "Walked 7 steps to (16,21), then a dialog opened. The text was advanced for you (2 boxes), and you can move again.",
+   "target_text": "A way out of here you have not used: the door (26,26), 9 steps from here to (26,27) (east of you), then walk UP into it."
+  },
+  {
+   "turn": 470,
+   "mode": "overworld",
+   "location": "Viridian City",
+   "actions": [
+    {
+     "button": "RIGHT",
+     "count": 9
+    },
+    {
+     "button": "UP",
+     "count": 3
+    }
+   ],
+   "skipped": false,
+   "feedback": "Moved 9 steps right, then 2 steps up, then entered Viridian City - School.",
+   "target_text": "A way out of here you have not used: the door (26,26), 16 steps from here to (26,27) (south-east of you), then walk UP into it."
+  },
+  {
+   "turn": 471,
+   "mode": "overworld",
+   "location": "Viridian City - School",
+   "actions": [
+    {
+     "button": "UP",
+     "count": 2
+    },
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "feedback": "Moved 1 of 2 steps up, then blocked at (4,6), then a dialog opened. The text was advanced for you (1 box), and you can move again.",
+   "target_text": "The north side of this place has not been seen: (3,5), 3 steps from here (north of you), brings more of it into view."
+  },
+  {
+   "turn": 472,
+   "mode": "overworld",
+   "location": "Viridian City - School",
+   "actions": [
+    {
+     "walk_to": [
+      4,
+      7
+     ]
+    },
+    {
+     "button": "DOWN",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "feedback": "Walked 1 step to (4,7), then entered Viridian City, the place you just left.",
+   "target_text": "The north side of this place has not been seen: (3,5), 2 steps from here (north-west of you), brings more of it into view."
+  },
+  {
+   "turn": 473,
+   "mode": "overworld",
+   "location": "Viridian City",
+   "actions": [
+    {
+     "walk_to": [
+      26,
+      27
+     ]
+    }
+   ],
+   "skipped": false,
+   "feedback": "Walked 13 steps to (26,27).",
+   "target_text": "A way out of here you have not used: the door (26,26), 13 steps from here to (26,27) (south of you), then walk UP into it."
+  },
+  {
+   "turn": 474,
+   "mode": "overworld",
+   "location": "Viridian City",
+   "actions": [
+    {
+     "walk_to": [
+      24,
+      26
+     ]
+    },
+    {
+     "button": "A",
+     "count": 1
+    },
+    {
+     "walk_to": [
+      25,
+      26
+     ]
+    },
+    {
+     "button": "A",
+     "count": 1
+    },
+    {
+     "walk_to": [
+      33,
+      28
+     ]
+    },
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "feedback": "Walked 2 steps to (24,27), next to (24,26), then walked into the sign at (24,26) and read it. The text was advanced for you (1 box), and you can move again.",
+   "target_text": "A way out of here you have not used: the door (26,26), you stand at (26,27), then walk UP into it."
+  },
+  {
+   "turn": 475,
+   "mode": "overworld",
+   "location": "Viridian City",
+   "actions": [
+    {
+     "walk_to": [
+      26,
+      26
+     ]
+    },
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "feedback": "Walked 2 steps to (26,26), then entered Viridian City - Pokémon Center 1F.",
+   "target_text": "A way out of here you have not used: the door (26,26), 2 steps from here to (26,27) (east of you), then walk UP into it."
+  },
+  {
+   "turn": 476,
+   "mode": "overworld",
+   "location": "Viridian City - Pokémon Center 1F",
+   "actions": [
+    {
+     "walk_to": [
+      7,
+      3
+     ]
+    },
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "feedback": "Walked 4 steps to (7,4), next to (7,3), facing up, then a dialog opened. The text was advanced for you (1 box), and now a question is waiting.",
+   "target_text": "The east side of this place has not been seen: (8,8), 1 step from here (east of you), brings more of it into view."
+  },
+  {
+   "turn": 477,
+   "mode": "other",
+   "location": "Viridian City - Pokémon Center 1F",
+   "actions": [
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "feedback": "Pressed A: answered YES. The text was advanced for you (3 boxes), and you can move again. Bulbasaur HP 19→31/31.",
+   "target_text": "The east side of this place has not been seen: (8,8), 5 steps from here (south of you), brings more of it into view."
+  },
+  {
+   "turn": 478,
+   "mode": "overworld",
+   "location": "Viridian City - Pokémon Center 1F",
+   "actions": [
+    {
+     "button": "DOWN",
+     "count": 4
+    },
+    {
+     "button": "DOWN",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "feedback": "Moved 4 steps down, then entered Viridian City.",
+   "target_text": "The east side of this place has not been seen: (8,8), 5 steps from here (south of you), brings more of it into view."
+  }
+ ]
+}
