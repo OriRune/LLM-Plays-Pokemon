@@ -226,3 +226,10 @@ Kept below as work proceeds: time, what ran, the result, what changed.
   step north would have shown the edge; 12 turns of UP x4 into a sign that walk_around does not
   handle. Not resumed (no rival battle). WP7.22 delegated.
 - Nov 30, 07:05: ladder run 4 started: Qwen3.6 35B-A3B (`configs/ladder_qwen.toml`).
+- Nov 30, 08:15: ladder run 4 ended, Qwen3.6 35B-A3B (`runs/20261130-070337_*`, about 18 s a turn):
+  `left_house` at 3, `starter_obtained` at 28, `rival_battle_done` at 39 (12B: 42 and 57), then
+  Route 1 for 97 turns and Pallet Town for 57 without reaching Viridian City. No skipped turn.
+- Nov 30, 08:30: merged and pushed WP7.22 (all three 26B audit claims confirmed by replay: a target
+  that times out is kept unless something as good is left; the side target may be 1 step away;
+  a sign already read is walked around): 3,052 passed. Qwen resumed for 300 more turns on the new
+  code; audit of its first 200 started.
