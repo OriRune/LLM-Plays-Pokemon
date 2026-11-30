@@ -1239,7 +1239,10 @@ def build_prompt(
         head.append(("facts", _section("Facts", observation.facts_text.strip() or NONE_MARKER)))
 
     if switches.tile_grid:
-        head.append(("map", _section("Map of the screen", (observation.map_text or "").strip("\n") or NONE_MARKER)))
+        shown_map = observation.map_text
+        if switches.exploration_map and observation.map_memory_text is not None:
+            shown_map = observation.map_memory_text  # the same map with what the memory knows of the things on it
+        head.append(("map", _section("Map of the screen", (shown_map or "").strip("\n") or NONE_MARKER)))
 
     if switches.exploration_map:
         explored = observation.explored_text
@@ -1248,6 +1251,8 @@ def build_prompt(
         explored = (explored or "").strip("\n")
         if explored and switches.pathfinder:
             explored += "\n" + EXPLORED_WALK_LINE
+        if switches.explore_target and (observation.target_text or "").strip():
+            explored = (explored + "\n" if explored else "") + observation.target_text.strip()  # its own switch
         head.append(("explored", _section("Explored so far", explored or NONE_MARKER)))
 
     if switches.dialog_text:

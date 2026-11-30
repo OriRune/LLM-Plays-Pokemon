@@ -982,6 +982,8 @@ class _Trial:
         record.extra["episode"] = observation.episode
         record.extra["explored_text"] = observation.explored_text  # logged whatever exploration_map says
         record.extra["explored_reach_text"] = observation.explored_reach_text
+        record.extra["map_memory_text"] = observation.map_memory_text  # logged whatever the switches say
+        record.extra["target_text"] = observation.target_text
         team, opposing = _members(observation.team), _members(observation.opposing)
         record.extra["team"] = team  # for the watch window and viewer; never in the prompt
         record.extra["opposing"] = opposing

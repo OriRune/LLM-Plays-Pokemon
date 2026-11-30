@@ -174,7 +174,7 @@ def test_on_screen_lists_doors_exits_and_signs_after_people():
                  things=(Thing(0, 2, "old man", "person"), Thing(2, 2, "small tree", "thing")),
                  signs={(1, 2): (SIGN_WALK_DEFAULT, ALL_SIDES)})
     text = render(tm)
-    assert ("On screen: old man (0,2), small tree (2,2), door (0,0), stairs or entrance (2,0), exit mat (2,1), "
+    assert ("On screen: 1 old man (0,2), a small tree (2,2), door (0,0), stairs or entrance (2,0), exit mat (2,1), "
             "sign (1,2)") in text
     assert text.splitlines()[-1] == \
         "Next to you: up (1,0) open, down (1,2) sign (walking into it reads it), left (0,1) open, right (2,1) exit mat"

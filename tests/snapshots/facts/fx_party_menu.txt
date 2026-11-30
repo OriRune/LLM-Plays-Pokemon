@@ -1,3 +1,4 @@
+Name: RED
 Location: Route 1
 Position: x=12, y=37, facing down
 Mode: the Pokémon menu is open

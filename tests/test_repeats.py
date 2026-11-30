@@ -19,7 +19,7 @@ import pytest
 from harness.core.interfaces import Button, Press, WalkTo
 from harness.core.memory import estimate_tokens
 from harness.gen3.explore import Exit, Explorer, MapMemory, Person, PeopleReading
-from harness.gen3.tilemap import Thing, TileMap, render
+from harness.gen3.tilemap import MapNotes, PersonNote, Thing, TileMap, render
 
 U, D, L, R, A = Button.UP, Button.DOWN, Button.LEFT, Button.RIGHT, Button.A
 FIXTURES = Path(__file__).resolve().parent / "fixtures" / "repeats"
@@ -189,15 +189,17 @@ def test_each_talk_is_counted_and_the_same_text_is_seen():
 
 
 def test_what_people_said_goes_into_on_screen():
-    tm = window((1, 1), [".....", ".....", "....."], (2, 1),
-                things=[Thing(3, 1, "spiky-haired boy", "person", 8), Thing(0, 0, "item ball", "thing", 5),
+    tm = window((1, 1), ["O....", "..@P.", "....P"], (2, 1),
+                things=[Thing(0, 0, "item ball", "thing", 5), Thing(3, 1, "spiky-haired boy", "person", 8),
                         Thing(4, 2, "girl", "person", 9)])
-    said = {8: ("BLUE", "What, it's only RED? Gramps isn't around."), 5: (None, "Those are POKé BALLS.")}
-    assert render(tm, said).splitlines()[-2] == (
-        'On screen: spiky-haired boy "BLUE" (3,1) said "What, it\'s only RED? Gramps isn\'t around.", '
-        'item ball (0,0), girl (4,2)')                              # a thing's text is in the explored text only
-    assert render(tm) == render(tm, {})                            # nothing heard: as before WP7.12
-    assert "said" not in render(tm)
+    notes = MapNotes(people={8: PersonNote("BLUE", "What, it's only RED? Gramps isn't around.", "talked to"),
+                             5: PersonNote(None, "Those are POKé BALLS.", "checked"),
+                             9: PersonNote(None, None, "not talked to yet")})
+    assert render(tm, notes).splitlines()[-2] == (
+        'On screen: a item ball (0,0) checked, 1 spiky-haired boy "BLUE" (3,1) said "What, it\'s only RED? Gramps '
+        'isn\'t around.", 2 girl (4,2) not talked to yet')          # a thing's text is in the explored text only
+    assert render(tm) == render(tm, MapNotes())                    # nothing known: the screen alone
+    assert "said" not in render(tm)                                # WP7.13: the plain map quotes nobody
 
 
 def test_speaker_labels_are_only_what_the_game_printed():
@@ -282,9 +284,9 @@ def test_rom_in_and_out_of_the_lab(bridge):
         notes.append(_act(adapter, Press(U))[0].blocked_note)
     assert notes == [
         "You have gone through this door 3 times in the last 3 turns; it leads to Pallet Town - Professor Oak's Lab and back.",
-        "You have gone through this exit mat 4 times in the last 4 turns; it leads to Pallet Town and back.",
+        "You have gone through this door 4 times in the last 4 turns; it leads to Pallet Town and back.",   # WP7.13: the
         "You have gone through this door 5 times in the last 5 turns; it leads to Pallet Town - Professor Oak's Lab and back.",
-        "You have gone through this exit mat 6 times in the last 6 turns; it leads to Pallet Town and back.",
+        "You have gone through this door 6 times in the last 6 turns; it leads to Pallet Town and back.",   # door gone in by
     ]
     o = adapter.observe()
     assert "- exit mat (6,12), press DOWN: leads to Pallet Town, used 6 times\n" in o.explored_text
@@ -308,14 +310,17 @@ def test_rom_what_people_in_the_lab_said(bridge):
     assert 'scientist (3,11) talked to, said "I study POKéMON as PROF. OAK\'s AIDE."' in line
     assert 'scientist (11,10) talked to, said the same' in line          # quoted once per line
     assert 'spiky-haired boy "BLUE" (5,4) talked to, said "What, it\'s only RED? Gramps isn\'t around."' in line
-    on_screen = next(x for x in o.map_text.splitlines() if x.startswith("On screen:"))
-    assert on_screen == ('On screen: worker (2,9), scientist (11,10) said "I study POKéMON as PROF. OAK\'s AIDE.", '
-                         'scientist (3,11) said the same, exit mat (6,12)')    # Blue is above the window now
+    on_screen = next(x for x in adapter.last_map_memory_text.splitlines() if x.startswith("On screen:"))
+    assert on_screen == ('On screen: 1 worker (2,9) talked to, 2 scientist (11,10) said "I study POKéMON as '
+                         'PROF. OAK\'s AIDE.", 3 scientist (3,11) said the same, exit mat (6,12) to Pallet Town')
+    plain = next(x for x in o.map_text.splitlines() if x.startswith("On screen:"))   # WP7.13: the screen only
+    assert plain == "On screen: 1 worker (2,9), 2 scientist (11,10), 3 scientist (3,11), exit mat (6,12)"
     adapter.act([WalkTo(5, 5)], auto_advance_text=True)
     o = adapter.observe()
-    on_screen = next(x for x in o.map_text.splitlines() if x.startswith("On screen:"))
+    on_screen = next(x for x in adapter.last_map_memory_text.splitlines() if x.startswith("On screen:"))
     assert 'spiky-haired boy "BLUE" (5,4) said "What, it\'s only RED? Gramps isn\'t around."' in on_screen
-    assert "item ball (8,4), " in on_screen                         # things: their text is in the explored text
+    assert "item ball (8,4) checked" in on_screen or "item ball (8,4) not checked yet" in on_screen   # no quote
+    assert "said" not in o.map_text
     o2 = o
     # the cost: what the memory heard, in both texts
     print("lab tokens before/after: map", estimate_tokens(before.map_text), estimate_tokens(o2.map_text),

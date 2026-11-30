@@ -478,7 +478,8 @@ from PIL import Image
 from harness.core.interfaces import MAX_PRESSES_PER_TURN, WALKS, ActResult, Button, GoTo, Press, WalkAround, WalkTo
 from harness.gen3 import mode as gmode
 from harness.gen3 import pathfind
-from harness.gen3.explore import REPEAT_PASSES, WAY_BACK_USES, Explorer, _shortener
+from harness.gen3.explore import (K_DOOR, K_ENTRANCE, K_MAT, K_STAIRS, REPEAT_PASSES, WAY_BACK_USES, Explorer,
+                                  _shortener)
 from harness.gen3.places import PlaceGuide, is_edge
 from harness.gen3.tilemap import blocked_note, facing_note, way_back_exit
 from harness.gen3.facts import Facts, fingerprint, read_facts
@@ -1444,7 +1445,8 @@ class Executor:
             return text
         recent = used.recent(memory.acts)
         if len(recent) >= REPEAT_PASSES:
-            went = "gone this way" if words == "this way" else f"gone through {words}"
+            words = _passage_words(memory, last, words)
+            went = f"gone through {words}"
             span = memory.acts - recent[0] + 1
             return (f"You have {went} {len(recent)} times in the last {span} turns; "
                     f"it leads to {last.before.location} and back.")
@@ -1828,6 +1830,34 @@ class _Seg:
     turned: bool = False
     into: str | None = None      # a move whose last step crossed the map's edge into this place
     entered: bool = False        # a move followed by a press of the same button that entered a place
+
+
+def _passage_words(memory: "Explorer", last: "PressRecord", back_words: str) -> str:
+    """The words for the passage the player just went through, for the count sentence of the
+    way-back note (WP7.13): before, it named the way back ("this exit mat" just after walking in
+    through a door). A door and its mat are one door; side stairs, stairs; an entrance and its mat,
+    an entrance. ``back_words`` are ``tilemap.way_back_exit``'s words for the way back; the exit
+    left through is the memory's on the old map (the mat or stairs underfoot with the press, or the
+    door or entrance ahead)."""
+    b = last.before.snapshot
+    old = f"{b.map_group}.{b.map_num}"
+    left = None
+    if last.button in DIRECTIONS:
+        direction = last.button.value.lower()
+        here = memory.exit_at(old, (b.x, b.y))
+        dx, dy = DIRECTIONS[last.button]
+        ahead = memory.exit_at(old, (b.x + dx, b.y + dy))
+        if here is not None and here.kind in (K_MAT, K_STAIRS) and here.direction == direction:
+            left = here.kind
+        elif ahead is not None and ahead.kind in (K_DOOR, K_ENTRANCE):
+            left = ahead.kind
+    if left == K_DOOR or back_words == "this door":
+        return "this door"
+    if left == K_STAIRS or back_words == "these stairs":
+        return "these stairs"
+    if left == K_ENTRANCE or back_words == "this way":
+        return "this entrance"
+    return "this exit mat" if left == K_MAT or back_words == "this exit mat" else back_words
 
 
 def _facing_tile(facts: Facts) -> tuple[int, int] | None:

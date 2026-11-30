@@ -249,6 +249,12 @@ class Observation:
     # the prompt shows them in place of the plain ones only under the ``pathfinder`` switch.
     explored_reach_text: str | None = None
     untried_reach_text: str | None = None
+    # ``map_text`` with what the adapter's exploration memory has learned about the things on it
+    # (where a door leads, what a sign or a person said). ``map_text`` itself is the screen only; the
+    # prompt shows this one in its place only with both ``tile_grid`` and ``exploration_map`` on.
+    map_memory_text: str | None = None
+    # One line naming the nearest ground seen and not yet walked; shown only under ``explore_target``.
+    target_text: str | None = None
     """One or two plain sentences naming what the exploration memory holds as not
     tried yet in the current place (exits not used, people not talked to, parts
     not seen), or None when there is nothing to name. Added to the stuck

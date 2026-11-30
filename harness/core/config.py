@@ -52,6 +52,9 @@ Its switch is applied where the reply is parsed (the adapter only ever gets a
 walk when it is on). The model needs coordinates to use it, so it needs
 ``ram_facts`` or ``tile_grid`` on.
 
+``explore_target`` (opt-in, in no preset, needs ``exploration_map`` and ``pathfinder``) shows one line
+naming the nearest ground the player has seen and not walked (``Observation.target_text``). It is its
+own switch because naming one tile answers "where to go", which the explored text alone does not.
 ``walk_around`` (opt-in, in no preset, needs ``pathfinder``) is help that acts: when the model's
 actions begin with a run of direction presses that is blocked before its last press, the adapter
 walks the player around what is in the way to the tile the run would have ended on, when that
@@ -142,6 +145,7 @@ HELP_SWITCHES: tuple[str, ...] = (
     "place_notes",
     "walk_around",
     "thinking_on_demand",
+    "explore_target",
 )
 
 # ---- NOT YET IMPLEMENTED ---------------------------------------------------
@@ -160,7 +164,7 @@ NOT_IMPLEMENTED_SWITCHES: frozenset[str] = frozenset(
 #: ``full`` leaves them off (``knowledge_base`` would clash with ``notes``).
 OPT_IN_SWITCHES: frozenset[str] = frozenset(
     {"knowledge_base", "reflection", "commentary", "side_goals", "pathfinder", "place_notes", "walk_around",
-     "thinking_on_demand"}
+     "thinking_on_demand", "explore_target"}
 )
 
 _BASELINE_ON = frozenset(
@@ -427,6 +431,7 @@ class HelpConfig:
     place_notes: bool | None = None
     walk_around: bool | None = None
     thinking_on_demand: bool | None = None
+    explore_target: bool | None = None
 
     def __post_init__(self) -> None:
         _str("help.preset", self.preset)
@@ -462,6 +467,11 @@ class HelpConfig:
             raise ConfigError(
                 "help: help.pathfinder needs help.ram_facts or help.tile_grid on, since a walk_to names a tile "
                 "by coordinates the model sees only there."
+            )
+        if self.explore_target and not (self.pathfinder and self.exploration_map):
+            raise ConfigError(
+                "help: help.explore_target needs help.exploration_map and help.pathfinder on: the target comes from "
+                "the exploration memory and is given as a tile to walk to"
             )
         if self.walk_around and not self.pathfinder:
             raise ConfigError(

@@ -58,6 +58,14 @@ from here": no way found, long ways, how a door is entered) are built at every `
 of the plain ones under the ``pathfinder`` switch. That costs about 0.3 to 0.7 ms when the player
 has not moved, 1 to 5 ms after a move, and 10 to 27 ms on the first reading of a map.
 
+WP7.13. ``map_text`` is the text map of the screen alone; ``map_memory_text`` (kept in
+``last_map_memory_text``, and in ``Observation.map_memory_text`` when the dataclass has it) is the
+same map with what the exploration memory knows (``Explorer.map_notes``: where doors lead and how
+often they were used, signs' texts, what people said). ``target_text`` (``last_target``, and
+``Observation.target_text`` when it exists) is the exploration target's line (``Explorer.target``).
+``place_of(text)`` says which place a goal's coordinates point at, and ``label_now(label)`` turns a
+location label written before WP7.13 ("Player's House") into today's ("your house").
+
 Three more methods beyond the ``Adapter`` protocol serve the watch window and read only:
 ``icon(key)`` (a party icon as a PNG, read from the ROM), ``team_now()`` and the ``team`` and
 ``opposing`` of each observation (see ``team.py``).
@@ -87,8 +95,9 @@ from harness.core.interfaces import ActResult, Action, Button, Observation, Scen
 from harness.gen3.actions import Executor, Settle, frame_fingerprint
 from harness.gen3.battles import BattleWatch
 from harness.gen3.cheats import Cheats
-from harness.gen3.explore import SAME_TEXT_TIMES, Explorer, WayReader, map_size, novelty_tokens, read_people, read_sign
-from harness.gen3.facts import Facts, read_facts
+from harness.gen3.explore import (SAME_TEXT_TIMES, Explorer, Target, WayReader, map_size, novelty_tokens, read_people,
+                                  read_sign)
+from harness.gen3.facts import Facts, place_label, read_facts
 from harness.gen3.icons import IconCache
 from harness.gen3.milestones import MilestoneTracker
 from harness.gen3.places import PlaceGuide
@@ -112,8 +121,13 @@ People often say what to do next, give or sell things, or stand in the way until
 
 
 _DIRECTION = {Button.UP: "up", Button.DOWN: "down", Button.LEFT: "left", Button.RIGHT: "right"}
-_REACH_FIELDS = {"explored_reach_text", "untried_reach_text"} <= {f.name for f in dataclasses.fields(Observation)}
+_OBSERVATION_FIELDS = {f.name for f in dataclasses.fields(Observation)}
+_REACH_FIELDS = {"explored_reach_text", "untried_reach_text"} <= _OBSERVATION_FIELDS
 """Whether ``Observation`` has the fields for the texts with the planner's marks (WP7.9)."""
+_MAP_MEMORY_FIELD = "map_memory_text" in _OBSERVATION_FIELDS
+_TARGET_FIELD = "target_text" in _OBSERVATION_FIELDS
+"""Whether ``Observation`` has the fields for the text map with the memory's labels and for the
+exploration target (WP7.13)."""
 _FIELD_TEXT = frozenset({"dialog", "yes_no", "multichoice"})
 
 
@@ -153,6 +167,11 @@ class Gen3Adapter:
         self.last_reach_texts: tuple[str | None, str | None] = (None, None)
         """``explored_text`` and ``untried_text`` of the last ``observe`` with the planner's marks
         (see the module docstring), whether or not ``Observation`` carries them."""
+        self.last_map_memory_text: str | None = None
+        """The text map of the last ``observe`` with what the exploration memory knows (WP7.13),
+        whether or not ``Observation`` carries it."""
+        self.last_target: Target | None = None
+        """The exploration target of the last ``observe`` (WP7.13); its ``text`` is ``target_text``."""
         self._novelty: set[str] = set()
         self._reading: tuple[Facts, TileMap | None] | None = None
         self._team = TeamTracker()
@@ -210,14 +229,23 @@ class Gen3Adapter:
         key = f"{s.map_group}.{s.map_num}"
         explored = untried = None
         self.last_reach_texts = (None, None)
+        self.last_target = None
         novelty = None      # a battle is not part of the area rule: what it met waits for the next set
         if facts.mode != "battle":
             explored = self.explorer.text(key, s.x, s.y)
             untried = self.explorer.untried_text(key, s.x, s.y)
             ways = self._ways.read(self.bridge, self.profile, key, (s.x, s.y)) if explored is not None else None
             self.last_reach_texts = (self.explorer.text(key, s.x, s.y, ways), self.explorer.untried_text(key, s.x, s.y, ways))
+            self.last_target = self.explorer.target(key, s.x, s.y, ways)
             novelty, self._novelty = frozenset(self._novelty), set()
-        reach = dict(zip(("explored_reach_text", "untried_reach_text"), self.last_reach_texts)) if _REACH_FIELDS else {}
+        self.last_map_memory_text = None if tm is None else render(tm, self.explorer.map_notes(key))
+        extra: dict[str, Any] = {}
+        if _REACH_FIELDS:
+            extra.update(zip(("explored_reach_text", "untried_reach_text"), self.last_reach_texts))
+        if _MAP_MEMORY_FIELD:
+            extra["map_memory_text"] = self.last_map_memory_text
+        if _TARGET_FIELD:
+            extra["target_text"] = self.last_target.text if self.last_target is not None else None
         team, opposing = self._team.update(facts)
         return Observation(
             screenshot=self.bridge.frame(),
@@ -227,15 +255,35 @@ class Gen3Adapter:
             facts=data,
             location=facts.location,
             progress=facts.progress,
-            map_text=None if tm is None else render(tm, self.explorer.said(key)),
+            map_text=None if tm is None else render(tm),
             explored_text=explored,
             novelty=novelty,
             untried_text=untried,
             team=team,
             opposing=opposing,
             episode=self._episode(facts.mode),
-            **reach,
+            **extra,
         )
+
+    @property
+    def target_text(self) -> str | None:
+        """The exploration target's line of the last ``observe`` (``Explorer.target``), or None."""
+        return self.last_target.text if self.last_target is not None else None
+
+    def place_of(self, text: str) -> str | None:
+        """The location label a text (a goal) points at, or None (``Explorer.place_of``): the place
+        where a coordinate in it is the tile of a door, stairs, exit mat, sign, person or thing the
+        exploration memory holds; the current place when it holds one there. Reads RAM only (the
+        player's map); no frame passes."""
+        group, num = self._flags.map_id()
+        return self.explorer.place_of(f"{group}.{num}", text)
+
+    def label_now(self, label: str) -> str:
+        """A location label as this adapter writes it today (``facts.place_label``): a label written
+        before WP7.13 (``Pallet Town - Player's House 1F``) becomes ``Pallet Town - your house 1F``;
+        any other text comes back unchanged. For the core to match place notes and stamps saved
+        under an old label."""
+        return place_label(label)
 
     def _episode(self, mode: str) -> str | None:
         """The label of the battle going on, one per battle; None outside battle.

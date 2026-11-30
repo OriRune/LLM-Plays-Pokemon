@@ -485,6 +485,19 @@ def test_reach_text_replaces_the_explored_text_only_under_pathfinder(tmp_path):
     assert "PLAINMARK" in build(make_config(exploration_map=True, ram_facts=True, pathfinder=True), tmp_path, observation=none).text
 
 
+def test_the_map_with_memory_and_the_target_line_follow_their_switches(tmp_path):
+    obs = observation(map_text="PLAINMAP", map_memory_text="MEMORYMAP", explored_text="EXPLOREDHERE", target_text="TARGETLINE")
+    grid_only = build(make_config(tile_grid=True), tmp_path, observation=obs)
+    assert "PLAINMAP" in grid_only.text and "MEMORYMAP" not in all_text(grid_only) and "TARGETLINE" not in all_text(grid_only)
+    both = build(make_config(tile_grid=True, exploration_map=True, ram_facts=True, pathfinder=True), tmp_path, observation=obs)
+    assert "MEMORYMAP" in both.text and "PLAINMAP" not in all_text(both) and "TARGETLINE" not in all_text(both)
+    target = build(make_config(tile_grid=True, exploration_map=True, ram_facts=True, pathfinder=True, explore_target=True),
+                   tmp_path, observation=obs)
+    assert "TARGETLINE" in section(target, "explored")
+    with pytest.raises(Exception):
+        make_config(explore_target=True)  # needs exploration_map and pathfinder
+
+
 def test_novelty_tokens_never_reach_the_prompt(tmp_path):
     for preset in ("pixels_only", "baseline", "full", "text_only"):
         assert "NOVELMARK" not in all_text(build(make_config(preset), tmp_path))

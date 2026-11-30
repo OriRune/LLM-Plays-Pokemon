@@ -1,21 +1,22 @@
 Map of the screen (x across, y down). You are @ at x=10, y=5, facing up.
-   3  4  5  6  7  8  9 10 11 12 13 14 15 16 17
- 0 #  #  #  #  #  #  #  #  #  #  #  #  #  #  #
- 1 #  O  O  S  S  #  #  #  #  #  #  #  #  #  #
- 2 .  .  .  .  .  .  .  .  .  .  #  #  #  #  #
- 3 .  .  .  P  .  .  .  .  .  .  #  #  #  #  #
- 4 .  .  .  .  .  O  #  #  .  .  #  #  #  #  #
- 5 .  .  .  .  .  .  P  @  .  .  #  #  #  #  #
- 6 .  .  .  .  .  .  .  .  .  .  #  #  #  #  #
- 7 .  .  .  .  .  .  .  .  .  .  #  #  #  #  #
- 8 #  #  .  .  .  #  #  #  #  #  #  #  #  #  #
- 9 .  .  .  .  .  .  .  .  .  .  #  #  #  #  #
-10 .  .  .  .  .  .  .  .  P  .  #  #  #  #  #
+   3  4  5  6  7  8  9 10 11 12
+ 0 #  #  #  #  #  #  #  #  #  #
+ 1 #  a  b  S  S  #  #  #  #  #
+ 2 .  .  .  .  .  .  .  .  .  .
+ 3 .  .  .  1  .  .  .  .  .  .
+ 4 .  .  .  .  .  c  #  #  .  .
+ 5 .  .  .  .  .  .  2  @  .  .
+ 6 .  .  .  .  .  .  .  .  .  .
+ 7 .  .  .  .  .  .  .  .  .  .
+ 8 #  #  .  .  .  #  #  #  #  #
+ 9 .  .  .  .  .  .  .  .  .  .
+10 .  .  .  .  .  .  .  .  3  .
 @ you
 . open ground
 # blocked
 S sign: cannot be walked onto; walking into it from below or above reads it, and so does A while facing it
-P person (blocks the way)
-O object (blocks the way)
-On screen: small red device (4,1), small red device (5,1), professor (6,3), item ball (8,4), spiky-haired boy (9,5), scientist (11,10), sign (6,1), sign (7,1)
-Next to you: up (10,4) blocked, down (10,6) open, left (9,5) spiky-haired boy, right (11,5) open
+1-3: people, one digit each (they block the way)
+a-c: objects, one letter each (they block the way)
+The coordinates of everything marked are in the On screen line.
+On screen: a small red device (4,1), b small red device (5,1), 1 professor (6,3), c item ball (8,4), 2 spiky-haired boy (9,5), 3 scientist (11,10), sign (6,1), sign (7,1)
+Next to you: up (10,4) blocked, down (10,6) open, left (9,5) 2 spiky-haired boy, right (11,5) open

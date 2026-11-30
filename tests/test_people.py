@@ -163,7 +163,9 @@ def test_pallet_town_townspeople_sign_and_mom(bridge, tmp_path):
     # WP7.12: what he said is kept with him, in the explored text and in the text map's "On screen"
     assert 'fat man (13,17) talked to, said "Technology is incredible!"; woman (5,15) not talked to yet' \
         in o.explored_text
-    assert 'woman (5,15), fat man (13,17) said "Technology is incredible!", ' in o.map_text
+    assert '1 woman (5,15) not talked to yet, 2 fat man (13,17) said "Technology is incredible!", ' \
+        in adapter.last_map_memory_text                                 # WP7.13: in the memory's map only
+    assert "said" not in o.map_text and "1 woman (5,15), 2 fat man (13,17), " in o.map_text
     assert _talked(o) == ["talked:3.0:2"]
     o = _act(adapter, (A, 1))
     o = _act(adapter, (A, 1))                                           # the same man again: nothing new
@@ -222,7 +224,7 @@ def test_pallet_town_townspeople_sign_and_mom(bridge, tmp_path):
     o = _act(adapter, (R, 4), (U, 3))
     assert (o.facts["x"], o.facts["y"]) == (8, 5) and people_line(o.explored_text).endswith("woman (8,4) not talked to yet.")
     o = _act(adapter, (D, 3), (L, 4), (D, 1))
-    assert o.location == "Pallet Town" and "Player's House 1F (stairs (10,2), press RIGHT; 1 person not talked to)" in o.explored_text
+    assert o.location == "Pallet Town" and "your house 1F (stairs (10,2), press RIGHT; 1 person not talked to)" in o.explored_text
     _act(adapter, (U, 1))
     o = _act(adapter, (R, 4), (U, 3))
     o = _act(adapter, (U, 1))
@@ -233,7 +235,7 @@ def test_pallet_town_townspeople_sign_and_mom(bridge, tmp_path):
     assert 'woman "MOM" (8,4) talked to, said "…Right. All boys leave home someday."' in o.explored_text
     o = _act(adapter, (A, 1))
     o = _act(adapter, (D, 3), (L, 4), (D, 1))
-    assert "Player's House 1F (stairs (10,2), press RIGHT)." in o.explored_text
+    assert "your house 1F (stairs (10,2), press RIGHT)." in o.explored_text
 
 
 @pytest.mark.rom
@@ -300,7 +302,7 @@ def test_a_trainer_who_comes_over_counts(bridge):
     # gives his words after the battle and no battle.
     assert people_line(o.explored_text).endswith(
         'bug catcher (43,45) trainer, already beaten, said "Hey! You have POKéMON! Come on!".')   # WP7.12
-    assert 'bug catcher (43,45) said "Hey! You have POKéMON! Come on!"' in o.map_text
+    assert '1 bug catcher (43,45) said "Hey! You have POKéMON! Come on!"' in adapter.last_map_memory_text
     o = _act(adapter, (R, 1))                          # turn to him (he stands in the way)
     assert o.facts["facing"] == "right" and (o.facts["x"], o.facts["y"]) == (42, 45)
     o = _act(adapter, (A, 1), auto=False)

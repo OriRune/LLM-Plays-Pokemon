@@ -53,6 +53,22 @@ What the map covers (fairness: only what the screen shows):
   class alone does not, e.g. "ledge (blocked this way)", "door (walk in)", "sign (walking into it
   reads it)": always the same answer as ``predict_step``). Together they add about 45 tokens at
   3.5 characters a token (about 65 counting each digit as a token) to a typical map.
+- A map that needs no counting (WP7.13). Rows and columns at the window's edge that lie wholly
+  outside the current map where no connected map goes on (the void around a room, the border trees
+  past a town's unconnected side) are left out (``TileMap.view``), so the x labels start at the
+  first real column (indoors the window often began at x=-1 with a column of void, and a model
+  counting columns from it got every x wrong). Every person and thing drawn gets its own mark, the
+  same in the map and in the "On screen" line (``marks``: people ``1`` to ``9``, things ``a`` to
+  ``z``, then ``P`` and ``O``), and the legend says once that the coordinates of everything marked
+  are in the "On screen" line. ``render(tm, style="spans")`` writes the map as one line per row of
+  runs of tiles (``y10: blocked x2-3; open x4-10; 1 x11``) instead of the grid; the grid is the
+  default until ``tools/probe_map.py`` has measured which one a model reads better.
+- The plain text map holds only what the screen shows. ``render(tm, notes)`` with ``MapNotes`` (from
+  the exploration memory, ``explore.Explorer.map_notes``) is the memory rendering: the same text with
+  where each door, stairs or mat leads and how often it was used, or that it was not entered yet,
+  what each sign said, and what each person said or whether they were talked to, in the "On screen"
+  and "Next to you" lines. The adapter gives both (``map_text`` and ``map_memory_text``); which one
+  the model sees is the core's switch rule.
 - ``None`` unless the field map is what the screen shows (``MAP_DETAILS``: free, walking, a
   field dialog, a yes/no or multichoice box, the start menu, the save dialog, a cutscene)
   with ``CB2_Overworld`` running: no map in battles, the bag, the party screen, fades, warps.
@@ -289,6 +305,11 @@ class TileMap:
     sign's text up in the bg events of the map the player is on (``GetBackgroundEventAtPosition``
     with ``gMapHeader``), so such a sign is read only from the map it belongs to: when nothing
     reads it from here, the texts say it belongs to the next place instead of "nothing to read"."""
+    view: tuple[int, int, int, int] | None = None
+    """The tiles the text shows, ``(x0, y0, x1, y1)`` inclusive (WP7.13): the window less the
+    outer rows and columns that lie wholly outside the current map where no connected map goes
+    on (``FieldGrid.off_map_edge`` on every tile). None: the whole window. Only the rendering
+    uses it; ``rows``, ``at`` and the exploration memory keep the whole window."""
 
     @property
     def width(self) -> int:
@@ -303,6 +324,17 @@ class TileMap:
         if 0 <= j < len(self.rows) and 0 <= i < len(self.rows[j]):
             return self.rows[j][i]
         return None
+
+    @property
+    def shown(self) -> tuple[int, int, int, int]:
+        """``view``, or the whole window when there is none."""
+        if self.view is not None:
+            return self.view
+        return self.left, self.top, self.left + self.width - 1, self.top + self.height - 1
+
+    def in_view(self, x: int, y: int) -> bool:
+        x0, y0, x1, y1 = self.shown
+        return x0 <= x <= x1 and y0 <= y <= y1
 
 
 # --- Reading ------------------------------------------------------------------------------
@@ -685,7 +717,32 @@ def read_tilemap(bridge, profile, mode_state=None) -> TileMap | None:
     return TileMap(map_id=(group, number), left=left, top=top, rows=tuple("".join(r) for r in cells),
                    player=(px, py), facing=facing, under=under, press=press, things=tuple(things),
                    surfing=g.surfing, stairs=frozenset(stairs), walls=frozenset(walls), signs=signs,
-                   sign_ids=sign_ids, beyond=frozenset(beyond))
+                   sign_ids=sign_ids, beyond=frozenset(beyond), view=_trimmed_view(g, (px, py)))
+
+
+def _trimmed_view(g: FieldGrid, player: tuple[int, int]) -> tuple[int, int, int, int] | None:
+    """The window less its outer rows and columns of which every tile is off the map with no
+    connected map there (``off_map_edge``): the void around a room, the border trees past a town's
+    unconnected side. Never trims the player's row or column. None when nothing is trimmed."""
+    x0, y0 = g.left, g.top
+    x1, y1 = g.left + g.width - 1, g.top + g.height - 1
+    window = (x0, y0, x1, y1)
+
+    def void_row(y: int) -> bool:
+        return all(g.off_map_edge(x, y) for x in range(x0, x1 + 1))
+
+    def void_col(x: int) -> bool:
+        return all(g.off_map_edge(x, y) for y in range(y0, y1 + 1))
+
+    while y0 < player[1] and void_row(y0):
+        y0 += 1
+    while y1 > player[1] and void_row(y1):
+        y1 -= 1
+    while x0 < player[0] and void_col(x0):
+        x0 += 1
+    while x1 > player[0] and void_col(x1):
+        x1 -= 1
+    return None if (x0, y0, x1, y1) == window else (x0, y0, x1, y1)
 
 
 def read_level(g: FieldGrid) -> int:
@@ -694,7 +751,7 @@ def read_level(g: FieldGrid) -> int:
     return g.player_elevation if g.elevation(*g.player) != 0 else 0
 
 
-# --- Rendering ----------------------------------------------------------------------------
+# --- Rendering: signs -----------------------------------------------------------------------
 
 _SIGN_LEGEND = "sign: cannot be walked onto; walking into it from below or above reads it, and so does A while facing it"
 _SIDE_WORDS = {"below": "below", "above": "above", "left": "the left", "right": "the right"}
@@ -737,36 +794,157 @@ def _press_text(tm: TileMap, tiles) -> str:
     return "press " + ", ".join(f"{tm.press[t].upper()} at ({t[0]},{t[1]})" for t in sorted(tiles))
 
 
-def _legend(tm: TileMap) -> list[str]:
-    used = set("".join(tm.rows))
-    shown = [t for t in tm.press if tm.at(*t) == PRESS_WARP]
+# --- Marks: one per person or thing on screen (WP7.13) ---------------------------------------
+
+PEOPLE_MARKS = "123456789"
+THING_MARKS = "abcdefghijklmnopqrstuvwxyz"
+MARKS_NOTE = "The coordinates of everything marked are in the On screen line."
+"""Said once under the legend when anything on the map carries a mark."""
+STYLES = ("grid", "spans")
+"""``render``'s styles: the grid of symbols (the default), or one line per row of runs of tiles."""
+
+
+def marks(tm: TileMap) -> dict[Thing, str]:
+    """The mark of each person and thing drawn on the map, in reading order (``TileMap.things``
+    is sorted by row, then column): people ``1`` to ``9``, things ``a`` to ``z``; past those, ``P``
+    and ``O`` (the legend says so). Someone on another level is not drawn and gets none, nor does
+    anything outside the rows and columns shown. One mark is one entry of the "On screen" line,
+    and the marks of one map are fixed, so a prompt never shows one mark for two people."""
+    out: dict[Thing, str] = {}
+    people = things = 0
+    for t in tm.things:
+        if ANOTHER_LEVEL in t.word or not tm.in_view(t.x, t.y) or tm.at(t.x, t.y) not in (PERSON, THING):
+            continue
+        if t.category == "thing":
+            out[t] = THING_MARKS[things] if things < len(THING_MARKS) else THING
+            things += 1
+        else:
+            out[t] = PEOPLE_MARKS[people] if people < len(PEOPLE_MARKS) else PERSON
+            people += 1
+    return out
+
+
+# --- What the exploration memory adds (the memory rendering, WP7.13) ------------------------
+
+@dataclass(frozen=True)
+class PersonNote:
+    """What the exploration memory holds of one person or thing on screen."""
+    speaker: str | None
+    """The speaker's label the game printed at the start of its first text box ("BLUE"), or None."""
+    quote: str | None
+    """The start of that box, or None."""
+    state: str
+    """"talked to", "not talked to yet", "checked", "not checked yet" or "trainer, already beaten"."""
+
+
+@dataclass(frozen=True)
+class MapNotes:
+    """What the exploration memory knows of the tiles and people on screen, in plain words, for the
+    memory rendering (``render(tm, notes)``). Built by ``explore.Explorer.map_notes``; this module
+    needs nothing of the memory itself. Without notes the map holds only what the screen shows."""
+    exits: dict = field(default_factory=dict)
+    """Door, stairs or exit mat tile -> (words after it in the "On screen" line, words after its
+    kind in "Next to you"): ``("to your house 1F, used 11 times", "to your house 1F")``,
+    ``("not entered yet", "not entered yet")``."""
+    signs: dict = field(default_factory=dict)
+    """Sign tile -> words after it: its text cut short, quoted (``"RED's house"``), or ``not read
+    yet``."""
+    people: dict = field(default_factory=dict)
+    """Local id -> ``PersonNote``."""
+
+
+MAX_SAID = 6
+"""People on screen shown with what they said, at most (WP7.12); the rest get their state."""
+
+
+def _thing_text(t: Thing, mark: str | None, note: PersonNote | None, quote: bool, again: bool) -> str:
+    """``1 spiky-haired boy "BLUE" (5,4) said "What, it's only RED?"`` (memory) or ``1 spiky-haired
+    boy (5,4)`` (plain). ``quote``: this entry may carry its quote; ``again``: the same words were
+    quoted earlier on the line, so they are "the same"."""
+    text = f"{mark} {t.word}" if mark else t.word
+    if note is not None and note.speaker:
+        text += f' "{note.speaker}"'
+    text += f" ({t.x},{t.y})"
+    if note is None:
+        return text
+    if note.quote and quote:
+        verb = "showed" if t.category == "thing" else "said"
+        return text + f" {verb} " + ("the same" if again else f'"{note.quote}"')
+    return text + f" {note.state}"
+
+
+# --- Rendering ------------------------------------------------------------------------------
+
+#: (symbol, word in the spans style, legend text) of each tile class, in legend order.
+_CLASSES = (
+    (PLAYER, "you", "you"),
+    (OPEN, "open", "open ground"),
+    (BLOCKED, "blocked", "blocked"),
+    (GRASS, "grass", "tall grass"),
+    (WATER, "water", None),        # the legend says whether the player swims
+    (LEDGE["down"], "ledge down", "ledge: jump down over it from above; blocked from other sides"),
+    (LEDGE["up"], "ledge up", "ledge: jump up over it from below; blocked from other sides"),
+    (LEDGE["left"], "ledge left", "ledge: jump left over it from the right; blocked from other sides"),
+    (LEDGE["right"], "ledge right", "ledge: jump right over it from the left; blocked from other sides"),
+    (DOOR, "door", "door: walk up into it"),
+    (STEP_WARP, "stairs or entrance", "stairs or entrance: step onto it"),
+    (SIGN, "sign", None),          # the legend adds a note when a sign is read otherwise
+    (COUNTER, "counter", "counter: talk across it"),
+)
+_SPAN_WORDS = {symbol: word for symbol, word, _ in _CLASSES}
+
+
+def _used(tm: TileMap) -> set[str]:
+    """Tile classes in the rows and columns shown."""
+    x0, y0, x1, y1 = tm.shown
+    return {tm.at(x, y) for y in range(y0, y1 + 1) for x in range(x0, x1 + 1)}
+
+
+def _legend(tm: TileMap, marked: dict[Thing, str] | None = None, style: str = "grid") -> list[str]:
+    """The legend: one line per symbol on the map (``style`` grid), or per kind of tile whose
+    word needs a rule (spans: "door: walk up into it"; "open" or "blocked" need none); then the
+    marks of people and things and, when there are any, ``MARKS_NOTE``."""
+    marked = marks(tm) if marked is None else marked
+    used = _used(tm)
+    shown = [t for t in tm.press if tm.at(*t) == PRESS_WARP and tm.in_view(*t)]
     mats = [t for t in shown if t not in tm.stairs]
     stairs = [t for t in shown if t in tm.stairs]
     lines = []
-    for symbol, text in (
-            (PLAYER, "you"),
-            (OPEN, "open ground"),
-            (BLOCKED, "blocked"),
-            (GRASS, "tall grass"),
-            (WATER, "water" if not tm.surfing else "water (you can swim here)"),
-            (LEDGE["down"], "ledge: jump down over it from above; blocked from other sides"),
-            (LEDGE["up"], "ledge: jump up over it from below; blocked from other sides"),
-            (LEDGE["left"], "ledge: jump left over it from the right; blocked from other sides"),
-            (LEDGE["right"], "ledge: jump right over it from the left; blocked from other sides"),
-            (DOOR, "door: walk up into it"),
-            (STEP_WARP, "stairs or entrance: step onto it"),
-            (SIGN, _SIGN_LEGEND + (" (On screen names the sides other signs are read from)"
-                                   if any(_sign_rule(tm, t) for t in tm.signs) else "")),
-            (COUNTER, "counter: talk across it"),
-            (PERSON, "person (blocks the way)"),
-            (THING, "object (blocks the way)")):
-        if symbol in used:
+    for symbol, word, text in _CLASSES:
+        if symbol not in used:
+            continue
+        if symbol == WATER:
+            text = "water" if not tm.surfing else "water (you can swim here)"
+        elif symbol == SIGN:
+            text = _SIGN_LEGEND + (" (On screen names the sides other signs are read from)"
+                                   if any(_sign_rule(tm, t) for t in tm.signs) else "")
+        if style == "grid":
             lines.append(f"{symbol} {text}")
+        elif ": " in text:
+            lines.append(f"{word}: {text.split(': ', 1)[1]}")
+        elif symbol == WATER and tm.surfing:
+            lines.append("water: you can swim here")
     if PRESS_WARP in used:
+        mat_word, stairs_word = ("X exit mat", "X stairs") if style == "grid" else ("exit mat", "side stairs")
         if mats:
-            lines.append(f"{PRESS_WARP} exit mat: stand on it and {_press_text(tm, mats)}")
+            lines.append(f"{mat_word}: stand on it and {_press_text(tm, mats)}")
         if stairs:
-            lines.append(f"{PRESS_WARP} stairs: stand on this tile and {_press_text(tm, stairs)}")
+            lines.append(f"{stairs_word}: stand on this tile and {_press_text(tm, stairs)}")
+    values = list(marked.values())
+    digits = [m for m in values if m in PEOPLE_MARKS]
+    letters = [m for m in values if m in THING_MARKS]
+    if digits:
+        lines.append("1: a person (blocks the way)" if len(digits) == 1
+                     else f"1-{digits[-1]}: people, one digit each (they block the way)")
+    if PERSON in values:
+        lines.append(f"{PERSON}: more people past the ninth (they block the way)")
+    if letters:
+        lines.append("a: an object (blocks the way)" if len(letters) == 1
+                     else f"a-{letters[-1]}: objects, one letter each (they block the way)")
+    if THING in values:
+        lines.append(f"{THING}: more objects past the 26th (they block the way)")
+    if values:
+        lines.append(MARKS_NOTE)
     return lines
 
 
@@ -796,60 +974,52 @@ def _header(tm: TileMap) -> str:
 _LISTED = (DOOR, STEP_WARP, PRESS_WARP, SIGN)
 
 
-MAX_SAID = 6
-"""People and things on screen shown with what they said, at most (WP7.12)."""
-
-
-def said_words(word: str, x: int, y: int, category: str, said: tuple[str | None, str | None] | None,
-               again: bool = False) -> str:
-    """A person or thing with what the exploration memory heard from it (WP7.12): the speaker's
-    label the game printed at the start of its first text box, if any, after the sprite's word, and
-    that box's start: ``spiky-haired boy "BLUE" (5,4) said "What, it's only RED? Gramps isn't
-    around."`` (``showed`` for a thing; "said the same" with ``again``, when the same words were
-    quoted earlier in the list). Without ``said`` just ``word (x,y)``."""
-    speaker, quote = said if said is not None else (None, None)
-    text = f'{word} "{speaker}" ({x},{y})' if speaker else f"{word} ({x},{y})"
-    if quote:
-        text += f' {"showed" if category == "thing" else "said"} ' + ("the same" if again else f'"{quote}"')
-    return text
-
-
-def _on_screen(tm: TileMap, said: dict | None = None) -> str | None:
-    """People and things, then doors, stairs and entrances, exit mats and signs, each with its
-    tile, so that nobody has to count columns: ``On screen: youngster (33,25), door (26,26), sign
-    (24,26) read from below``. The tile the player stands on is in the header instead. ``said``
-    (local id -> (speaker, quote), from the exploration memory) adds what each of the first
-    ``MAX_SAID`` people (not things: their text is in the explored text) it knows said
-    (``said_words``)."""
-    items, shown, quoted = [], 0, set()
+def _on_screen(tm: TileMap, marked: dict[Thing, str], notes: MapNotes | None = None) -> str | None:
+    """People and things, each with its mark, then doors, stairs and entrances, exit mats and
+    signs, each with its tile, so that nobody has to count columns: ``On screen: 1 youngster
+    (33,25), door (26,26), sign (24,26) read from below``. The tile the player stands on is in the
+    header instead. ``notes`` (the memory rendering) adds what the memory knows: a speaker's label
+    and the first box of what each of the first ``MAX_SAID`` people said (else whether they were
+    talked to), where each door, stairs or mat leads and how often it was used, or that it was not
+    entered yet, and what each sign said."""
+    items, said, quoted = [], 0, set()
     for t in tm.things:
-        heard = said.get(t.local_id) if said and t.local_id >= 0 and t.category != "thing" \
+        if not tm.in_view(t.x, t.y):
+            continue
+        note = notes.people.get(t.local_id) if notes is not None and t.local_id >= 0 \
             and ANOTHER_LEVEL not in t.word else None
-        if heard is not None and shown < MAX_SAID:
-            shown += 1
-            items.append(said_words(t.word, t.x, t.y, t.category, heard, again=heard in quoted))
-            quoted.add(heard)
-        else:
-            items.append(f"{t.word} ({t.x},{t.y})")
+        quote = note is not None and bool(note.quote) and t.category != "thing" and said < MAX_SAID
+        if quote:
+            said += 1
+        key = (note.speaker, note.quote) if note is not None else None
+        items.append(_thing_text(t, marked.get(t), note, quote, again=quote and key in quoted))
+        if quote:
+            quoted.add(key)
+    x0, y0, x1, y1 = tm.shown
     for symbol in _LISTED:
-        for j, row in enumerate(tm.rows):
-            for i, cell in enumerate(row):
-                if cell != symbol:
+        for y in range(y0, y1 + 1):
+            for x in range(x0, x1 + 1):
+                if tm.at(x, y) != symbol:
                     continue
-                x, y = tm.left + i, tm.top + j
                 if symbol == PRESS_WARP:
                     word = "stairs" if (x, y) in tm.stairs else "exit mat"
                 else:
                     word = {DOOR: "door", STEP_WARP: "stairs or entrance", SIGN: "sign"}[symbol]
                 rule = _sign_rule(tm, (x, y)) if symbol == SIGN else None
-                items.append(f"{word} ({x},{y})" + (f" {rule}" if rule else ""))
+                item = f"{word} ({x},{y})" + (f" {rule}" if rule else "")
+                if notes is not None:
+                    extra = notes.signs.get((x, y)) if symbol == SIGN else (notes.exits.get((x, y)) or (None,))[0]
+                    if extra:
+                        item += f" {extra}"
+                items.append(item)
     return ("On screen: " + ", ".join(items)) if items else None
 
 
-def neighbour_word(tm: TileMap, direction: str) -> str | None:
+def neighbour_word(tm: TileMap, direction: str, notes: MapNotes | None = None) -> str | None:
     """The tile next to the player in ``direction`` in the legend's words, saying what a press
     that way does where the class alone does not (agrees with ``predict_step``). None when the
-    tile is off the window."""
+    tile is off the window. ``notes`` adds where a door, stairs or mat leads (or that it was not
+    entered yet) and what a sign said."""
     px, py = tm.player
     dx, dy = DIRECTIONS[direction]
     x, y = px + dx, py + dy
@@ -857,8 +1027,13 @@ def neighbour_word(tm: TileMap, direction: str) -> str | None:
     if cell is None:
         return None
     outcome = predict_step(tm, direction)
+
+    def exit_words(tile) -> str:
+        found = notes.exits.get(tile) if notes is not None else None
+        return f" {found[1]}" if found and found[1] else ""
+
     if tm.under == PRESS_WARP and tm.press.get((px, py)) == direction:
-        return "way out (from the " + ("stairs" if (px, py) in tm.stairs else "exit mat") + " you stand on)"
+        return f"way out{exit_words((px, py))} (from the " + ("stairs" if (px, py) in tm.stairs else "exit mat") + " you stand on)"
     edge = tuple(sorted(((px, py), (x, y)), key=lambda t: (t[1], t[0])))
     if edge in tm.walls and cell not in LEDGE.values():
         return "wall"
@@ -868,67 +1043,123 @@ def neighbour_word(tm: TileMap, direction: str) -> str | None:
     if cell in LEDGE.values():
         return "ledge (jump over it)" if outcome == "jump" else "ledge (blocked this way)"
     if cell == DOOR:
-        return "door (walk in)" if outcome == "warp" else "door (blocked this way)"
+        return f"door{exit_words((x, y))} " + ("(walk in)" if outcome == "warp" else "(blocked this way)")
     if cell == SIGN:
+        said = notes.signs.get((x, y)) if notes is not None else None
+        word = f"sign {said}" if said else "sign"
         if outcome == "read":
-            return "sign (walking into it reads it)"
+            return f"{word} (walking into it reads it)"
         walk, look = tm.signs.get((x, y), (frozenset(), frozenset()))
         if SIDE[direction] in look:
-            return "sign (blocked; A reads it)"
+            return f"{word} (blocked; A reads it)"
         if not walk | look:
-            return "sign (blocked; read it from the next place)" if (x, y) in tm.beyond else "sign (blocked; nothing to read)"
-        return "sign (blocked)"
+            return f"{word} (blocked; read it from the next place)" if (x, y) in tm.beyond else f"{word} (blocked; nothing to read)"
+        return f"{word} (blocked)"
     if cell == PRESS_WARP:
-        return "stairs" if (x, y) in tm.stairs else "exit mat"
+        return ("stairs" if (x, y) in tm.stairs else "exit mat") + exit_words((x, y))
     if cell == WATER:
         return "water (you can swim)" if outcome == "move" else "water"
-    return {OPEN: "open", GRASS: "tall grass", BLOCKED: "blocked", STEP_WARP: "stairs or entrance",
-            COUNTER: "counter"}.get(cell, "blocked")
+    if cell == STEP_WARP:
+        return "stairs or entrance" + exit_words((x, y))
+    return {OPEN: "open", GRASS: "tall grass", BLOCKED: "blocked", COUNTER: "counter"}.get(cell, "blocked")
 
 
-def _next_to_you(tm: TileMap) -> str | None:
-    """``Next to you: up (15,61) blocked, down (15,63) open, ...``: the four tiles around the player."""
+def _next_to_you(tm: TileMap, marked: dict[Thing, str] | None = None, notes: MapNotes | None = None) -> str | None:
+    """``Next to you: up (15,61) blocked, down (15,63) open, ...``: the four tiles around the
+    player; a person or thing with its mark (``left (6,8) 1 professor``)."""
+    marked = marks(tm) if marked is None else marked
     px, py = tm.player
     parts = []
     for direction in ("up", "down", "left", "right"):
-        word = neighbour_word(tm, direction)
-        if word is not None:
-            dx, dy = DIRECTIONS[direction]
-            parts.append(f"{direction} ({px + dx},{py + dy}) {word}")
+        word = neighbour_word(tm, direction, notes)
+        if word is None:
+            continue
+        dx, dy = DIRECTIONS[direction]
+        x, y = px + dx, py + dy
+        if tm.at(x, y) in (PERSON, THING):
+            thing = next((t for t in tm.things if (t.x, t.y) == (x, y) and ANOTHER_LEVEL not in t.word), None)
+            if thing is not None and marked.get(thing):
+                word = f"{marked[thing]} {word}"
+        parts.append(f"{direction} ({x},{y}) {word}")
     return ("Next to you: " + ", ".join(parts)) if parts else None
 
 
-def _tail(tm: TileMap, said: dict | None = None) -> list[str]:
-    """The lines under the grid: legend, walls, what is on screen, the tiles next to the player."""
-    lines = _legend(tm) + _walls(tm)
-    for line in (_on_screen(tm, said), _next_to_you(tm)):
+def _tail(tm: TileMap, marked: dict[Thing, str], notes: MapNotes | None = None, style: str = "grid") -> list[str]:
+    """The lines under the map: legend, walls, what is on screen, the tiles next to the player."""
+    lines = _legend(tm, marked, style) + _walls(tm)
+    for line in (_on_screen(tm, marked, notes), _next_to_you(tm, marked, notes)):
         if line:
             lines.append(line)
     return lines
 
 
-def render(tm: TileMap, said: dict | None = None) -> str:
-    """The text the model reads: header, grid with x and y labels, legend, people, things, doors,
-    exits and signs, and the four tiles next to the player. ``said``: see ``_on_screen``."""
-    lines = ["Map of the screen (x across, y down). " + _header(tm)]
-    label = max(len(str(tm.top)), len(str(tm.top + tm.height - 1)))
-    lines.append(" " * (label - 1) + "".join(f"{tm.left + i:>3}" for i in range(tm.width)))
-    for j, row in enumerate(tm.rows):
-        lines.append(f"{tm.top + j:>{label}} " + "  ".join(row))
-    lines += _tail(tm, said)
+def _span_word(tm: TileMap, x: int, y: int) -> str:
+    cell = tm.at(x, y)
+    if cell == PRESS_WARP:
+        return "side stairs" if (x, y) in tm.stairs else "exit mat"
+    if cell in (PERSON, THING):      # someone not marked (cannot happen in view; kept total)
+        return "person" if cell == PERSON else "object"
+    return _SPAN_WORDS.get(cell, "blocked")
+
+
+def _grid_lines(tm: TileMap, marked: dict[Thing, str]) -> list[str]:
+    x0, y0, x1, y1 = tm.shown
+    at = {(t.x, t.y): m for t, m in marked.items()}
+    label = max(len(str(y0)), len(str(y1)))
+    lines = [" " * (label - 1) + "".join(f"{x:>3}" for x in range(x0, x1 + 1))]
+    for y in range(y0, y1 + 1):
+        lines.append(f"{y:>{label}} " + "  ".join(at.get((x, y)) or tm.at(x, y) for x in range(x0, x1 + 1)))
+    return lines
+
+
+def _span_lines(tm: TileMap, marked: dict[Thing, str]) -> list[str]:
+    """One line per row shown: ``y10: blocked x2-3; open x4-10; 1 x11; open x12; blocked x13-16``."""
+    x0, y0, x1, y1 = tm.shown
+    at = {(t.x, t.y): m for t, m in marked.items()}
+    lines = []
+    for y in range(y0, y1 + 1):
+        runs: list[list] = []
+        for x in range(x0, x1 + 1):
+            word = at.get((x, y)) or _span_word(tm, x, y)
+            if runs and runs[-1][0] == word:
+                runs[-1][2] = x
+            else:
+                runs.append([word, x, x])
+        lines.append(f"y{y}: " + "; ".join(f"{w} x{a}" if a == b else f"{w} x{a}-{b}" for w, a, b in runs))
+    return lines
+
+
+def render(tm: TileMap, notes: MapNotes | None = None, *, style: str = "grid") -> str:
+    """The text the model reads: header, the map (``style`` ``grid``: rows of symbols under x and
+    y labels; ``spans``: one line per row with runs of tiles), legend, people and things with their
+    marks, doors, exits and signs, and the four tiles next to the player. Only the rows and columns
+    ``TileMap.view`` keeps. ``notes`` (``MapNotes``) gives the memory rendering; without them the
+    text holds only what the screen shows."""
+    if style not in STYLES:
+        raise ValueError(f"unknown map style {style!r}; expected one of {STYLES}")
+    marked = marks(tm)
+    if style == "grid":
+        lines = ["Map of the screen (x across, y down). " + _header(tm)] + _grid_lines(tm, marked)
+    else:
+        lines = ["Map of the screen, one line per row y, each run of tiles with its x. " + _header(tm)]
+        lines += _span_lines(tm, marked)
+    lines += _tail(tm, marked, notes, style)
     return "\n".join(lines)
 
 
 def render_compact(tm: TileMap) -> list[str]:
     """A narrower rendering for tools/play.py's side panel (about 35 characters): one space
     between columns and only the last digit of each x in the top line. For people, not models."""
-    label = max(len(str(tm.top)), len(str(tm.top + tm.height - 1)))
+    marked = marks(tm)
+    at = {(t.x, t.y): m for t, m in marked.items()}
+    x0, y0, x1, y1 = tm.shown
+    label = max(len(str(y0)), len(str(y1)))
     lines = [_header(tm),
-             f"x {tm.left}..{tm.left + tm.width - 1}",
-             " " * (label + 1) + " ".join(str((tm.left + i) % 10) for i in range(tm.width))]
-    for j, row in enumerate(tm.rows):
-        lines.append(f"{tm.top + j:>{label}} " + " ".join(row))
-    lines += _tail(tm)
+             f"x {x0}..{x1}",
+             " " * (label + 1) + " ".join(str(x % 10) for x in range(x0, x1 + 1))]
+    for y in range(y0, y1 + 1):
+        lines.append(f"{y:>{label}} " + " ".join(at.get((x, y)) or tm.at(x, y) for x in range(x0, x1 + 1)))
+    lines += _tail(tm, marked)
     return lines
 
 

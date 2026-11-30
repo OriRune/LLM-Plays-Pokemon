@@ -217,12 +217,14 @@ def test_every_state_facts_are_consistent(bridge, path):
     before = bridge.frame_count()
     f = facts(bridge)
     assert bridge.frame_count() == before  # read-only
-    assert f.text.splitlines()[0].startswith("Location: ")
+    assert f.text.splitlines()[0] == f"Name: {f.snapshot.player_name}"      # WP7.13: who the player is
+    assert f.text.splitlines()[1].startswith("Location: ")
+    assert "Player's House" not in f.text and "Player's House" not in f.location
     # The layout never jitters: these lines are always there, in this order.
     labels = [line.split(":")[0] for line in f.text.splitlines() if not line[0].isdigit()]
-    fixed = [x for x in labels if x in ("Location", "Position", "Mode", "Party", "Badges", "Money", "Bag",
+    fixed = [x for x in labels if x in ("Name", "Location", "Position", "Mode", "Party", "Badges", "Money", "Bag",
                                         "Has Pokédex", "Has a Pokémon")]
-    assert fixed == ["Location", "Position", "Mode", "Party", "Badges", "Money", "Bag", "Has Pokédex",
+    assert fixed == ["Name", "Location", "Position", "Mode", "Party", "Badges", "Money", "Bag", "Has Pokédex",
                      "Has a Pokémon"]
     # Dialog text is shown under its own switch, so it is never inside the facts text.
     if f.dialog_text:

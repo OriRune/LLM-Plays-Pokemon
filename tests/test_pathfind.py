@@ -400,7 +400,7 @@ def test_rom_into_a_door_a_stairs_tile_and_onto_an_exit_mat(adapter):
     assert f.location == "Pallet Town - Professor Oak's Lab" and r.stop_event == "map_changed"
     assert r.executed == (WalkTo(16, 13),)                   # the A after it is dropped: a new place
     r, f = act(adapter, STATES / "s1_bedroom.state", [WalkTo(10, 2)])
-    assert r.feedback == "Walked 8 steps to (10,2), then entered Pallet Town - Player's House 1F."
+    assert r.feedback == "Walked 8 steps to (10,2), then entered Pallet Town - your house 1F."
     r, f = act(adapter, READER / "lab_pokedex.state", [WalkTo(6, 12)])
     assert r.feedback == "Walked 8 steps to (6,12), then entered Pallet Town."
     assert (f.snapshot.x, f.snapshot.y) == (16, 14)

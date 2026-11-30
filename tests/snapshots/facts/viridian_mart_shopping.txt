@@ -1,3 +1,4 @@
+Name: RED
 Location: Viridian City - Mart
 Position: x=4, y=3, facing left
 Mode: free to move

@@ -1,3 +1,4 @@
+Name: RED
 Location: Viridian City
 Position: x=23, y=39, facing up
 Mode: free to move
