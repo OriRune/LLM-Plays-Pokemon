@@ -212,3 +212,6 @@ Kept below as work proceeds: time, what ran, the result, what changed.
   loaded) and WP7.21 (what a walk ended beside; signs read again): 3,040 passed.
 - Nov 30, 04:58: E4B map and vision probes started; after them the server changes to Gemma 4
   26B-A4B and ladder run 3 starts (`configs/ladder_gemma26b.toml`).
+- Nov 30, 04:56: ladder run 3 started: Gemma 4 26B-A4B (`runs/20261130-045610_*`), about 20 s a
+  turn. The E4B probes did not run (my script did not set POKEMON_ROM); they are redone when a
+  server change next passes E4B. Text-only ladder configs written (`configs/ladder_text_*.toml`).
