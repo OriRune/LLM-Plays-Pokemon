@@ -272,6 +272,32 @@ Elsewhere, second version (WP7.19). Class 4 named the nearest other place first;
 way out not used comes before any place with only a side not seen or ground not walked, and among
 those of one kind the nearest (then the latest visited).
 
+A target kept until something as good replaces it (WP7.22). Met in the Gemma 4 26B-A4B run of Nov 30,
+2026, 04:56, which never left Pallet Town: "The north side of this place has not been seen" was
+given on Pallet Town turns 83 to 172, timed out (25 acts given, not followed) and was set aside, and
+"Ground you have not walked: (20,10)" was given for the rest of the run although the north (and the
+way to Oak's scene) was still not seen; in Oak's lab "Nothing left here. In Pallet Town ...: the north
+side has not been seen." timed out at turn 121 and "In Rival's House ...: ground not walked near (9,8)"
+was given until turn 181. A model that ignores a target does not make it a worse one. Now:
+
+- A target that times out (``TARGET_ACTS``) is set aside only when another target of the same or a
+  better class is left without it (as WP7.18 did for a way out alone); otherwise it stays and is
+  picked again from where the player is, counted anew. For another place (class 4) "as good" means
+  another place with something of the same or a better kind (``_Pick.left``: a way out not used,
+  then a side not seen, then ground not walked). The other ends (reached, gone, no walk, stopped,
+  walked away from) are as before.
+- A side not seen may be named from a tile nearer than ``TARGET_MIN_STEPS`` (1 step or more) when
+  its screen shows tiles past the map's edge not seen yet, the only place a way on can be; other
+  tiles still need ``TARGET_MIN_STEPS``, and of all those that show at least half as much as the
+  best, the nearest is named (then the one showing most). At (12,6) on turn 124 the line named
+  (11,4), 3 steps, because no tile under 3 steps counted; (12,4), 2 steps, shows the tiles past the
+  north edge, and with them the way out at x=12..13 that takes over as class 1. The cost: in houses
+  the floor reaches the map's edges, so the tiles past them count too, and a walker following only
+  the line from the rival battle with no memory takes 27 acts to Route 1 instead of 22 (more 1- and
+  2-step sides indoors). Since such a tile can be beside the player, a side target is reached only
+  when the player stands on it or its screen has nothing of the side left to show (not merely
+  beside it).
+
 A goal's place (WP7.13). ``place_of`` says which place a text such as a goal points at: the places
 where a coordinate in it ("(5,14)" or "5,14") is the tile of a door, stairs, exit mat, sign, person or
 thing the memory holds; the current place when it is one of them, else the only one, else none.
@@ -1833,10 +1859,11 @@ class Explorer:
             del self.held[key]
             seeing = held.cls == 2 and held.front is not None and _front(m, held.ident) != held.front
             if why in ("unreachable", "timeout", "away") and not seeing:
+                left = f.left_kind(held.ident) if held.cls == 4 else None
                 done = (key, held.cls, held.ident, self.acts)
                 self.targets_done.append(done)
-                if why == "timeout" and held.cls == 1 and _Finder(self, m, x, y, ways).best(1) is None:
-                    self.targets_done.remove(done)   # the only way out left: given again from now
+                if why == "timeout" and not _Finder(self, m, x, y, ways).as_good(held.cls, left):
+                    self.targets_done.remove(done)   # nothing as good is left: given again from now (WP7.22)
             f = _Finder(self, m, x, y, ways)
         for c in (1, 2, 3, 4):
             p = f.best(c)
@@ -2070,7 +2097,8 @@ TARGET_ACTS = 25
 """A target is given in at most this many acts (WP7.17); then it is ended as not reached. Since WP7.18
 only the acts it was given in count: acts spent in another place or in a battle do not. In the Nov 29
 22:13 Gemma run Pallet Town's north edge, given in 5 acts before Oak's scene, timed out on the first
-turn back from the lab 21 acts later and was kept out for 30 more."""
+turn back from the lab 21 acts later and was kept out for 30 more. Since WP7.22 one that times out is
+set aside only when something as good is left (``_Finder.as_good``); else it is given again."""
 DONE_ACTS = 30
 """A target ended without being reached (no way to it any more, ``TARGET_ACTS``, or walked away from)
 is not offered again for this many acts (WP7.17). Not for one that only a recent stop closes (the stop
@@ -2087,7 +2115,9 @@ TARGET_MIN_STEPS = 3
 lines of the 19:27 Gemma run named a tile 1 or 2 steps away, which the model does on its own. Since
 WP7.18 a side whose only such tiles are 2 steps away (and 2 tiles across or down) is still named with
 one of them rather than passed over: a walker on Route 1 two steps below the last rows of the north
-side was sent west and then 18 steps back south-east before the north edge came into view."""
+side was sent west and then 18 steps back south-east before the north edge came into view. Since
+WP7.22 a side may be named from a nearer tile (1 step or more) whose screen shows tiles past the map's
+edge not seen yet (``_Finder.side``)."""
 WALKED_NEAR = 2
 """Ground within this many tiles (across and down, either) of a tile stood on counts as walked
 (WP7.17): the same 5 x 5 as the old blocks, but centred on the player's tiles. The old blocks were
@@ -2171,6 +2201,8 @@ class _Pick:
     """For a side: the furthest row or column seen toward it (``_front``)."""
     way_out: bool = False
     """For another place (class 4): what it has left is a way out not used (WP7.19)."""
+    left: int | None = None
+    """For another place (class 4): the kind of what it has left, 1 to 3 as the classes (WP7.22)."""
 
     def target(self, key: str) -> Target:
         kind = {1: "exit", 2: "side", 3: "ground", 4: "elsewhere"}[self.cls]
@@ -2525,6 +2557,25 @@ class _Finder:
     def best(self, cls: int) -> _Pick | None:
         return (self.exit, self.side, self.ground, self.elsewhere)[cls - 1]()
 
+    def as_good(self, cls: int, left: int | None = None) -> bool:
+        """A target of class ``cls`` or better can be given (WP7.22: what lets one that timed out be set
+        aside; ``targets_done`` already holds it). For class 4, ``left`` is the kind of what the place
+        given had left (``_Pick.left``): only a place with that or a better kind counts."""
+        if any(self.best(c) is not None for c in range(1, min(cls, 3) + 1)):
+            return True
+        return cls == 4 and self.elsewhere(max_kind=left or 3) is not None
+
+    def left_kind(self, key: str) -> int | None:
+        """The kind of what place ``key`` has left for a class-4 target (``_left_in``), or None."""
+        from harness.gen3.places import PlaceGuide       # places.py imports this module
+        o = self.ex.maps.get(key)
+        if o is None:
+            return None
+        guide = PlaceGuide(self.ex)
+        hops = guide.hops_from(self.m.key)
+        found = self._left_in(o, guide, hops) if key in hops else None
+        return found[0] if found is not None else None
+
     # --- class 1: a way out not used -----------------------------------------------------
 
     def exit(self, only: tuple[int, int] | None = None) -> _Pick | None:
@@ -2552,9 +2603,12 @@ class _Finder:
     # --- class 2: a side not seen ----------------------------------------------------------
 
     def side(self, only: tuple[str, tuple[int, int]] | None = None) -> _Pick | None:
-        """The side with the most ground not seen that some tile ``TARGET_MIN_STEPS`` or more away
-        brings ``MIN_GAIN`` tiles of on screen; of the tiles that bring at least half as many as the
-        best one, the nearest by walk. ``only``: (side, tile), that tile while it shows any."""
+        """The first side (``_sides_by_size``) with ground not seen that some tile brings ``MIN_GAIN``
+        tiles of on screen; of the tiles that bring at least half as many as the best one, the nearest
+        by walk, then the one that brings the most. A tile is ``TARGET_MIN_STEPS`` or more away, or
+        nearer (1 step or more) when its screen shows tiles past the map's edge not seen yet, where a
+        way on can be (WP7.22); a side with only tiles 2 steps away is still named with one of them
+        (WP7.18). ``only``: (side, tile), that tile while it shows any."""
         if only is not None:
             side, t = only
             steps = self.walk(t)
@@ -2565,15 +2619,20 @@ class _Finder:
             if self.done(self.m.key, 2, side):
                 continue
             win = self.window(side)
+            past = [t for t in self.sides()[side] if not self.m.inside(*t)]
+            edge = _Window(self.m, set(past)) if past else None
             cands, close = [], []
             for t, found in self.ways.tiles.items():
                 steps = found[0][0]
-                near = steps < TARGET_MIN_STEPS
-                if (near and _cheb(t, self.at) < 2) or not self.standable(t):
+                if t == self.at or steps < 1 or not self.standable(t):
                     continue
                 gain = win.count(*t)
-                if gain >= MIN_GAIN and self.clear(t, steps):
-                    (close if near else cands).append((steps, -gain, t[1], t[0]))
+                if gain < MIN_GAIN or not self.clear(t, steps):
+                    continue
+                if steps >= TARGET_MIN_STEPS or (edge is not None and edge.count(*t)):
+                    cands.append((steps, -gain, t[1], t[0]))
+                elif _cheb(t, self.at) >= 2:
+                    close.append((steps, -gain, t[1], t[0]))
             cands = cands or close      # only 2 steps on: still this side, not another one behind you
             if not cands:
                 continue
@@ -2625,11 +2684,11 @@ class _Finder:
 
     # --- class 4: elsewhere ----------------------------------------------------------------
 
-    def elsewhere(self, only: str | None = None) -> _Pick | None:
+    def elsewhere(self, only: str | None = None, max_kind: int = 3) -> _Pick | None:
         """The nearest other place (by exits over the ways used, then the latest visited) with a way
         out not used, a side not seen or ground not walked that the planner once reached there
         (``MapMemory.reach``), and the exit of this place toward it with the walk to it. ``only``:
-        that place."""
+        that place. ``max_kind``: only places whose kind of what is left is this or better."""
         from harness.gen3.places import PlaceGuide       # places.py imports this module
         guide = PlaceGuide(self.ex)
         here = self.m.key
@@ -2640,10 +2699,10 @@ class _Finder:
                     or (only is not None and o.key != only) or (only is None and self.done(here, 4, o.key)):
                 continue
             found = self._left_in(o, guide, hops)
-            if found is not None:
-                rows.append((found[0] != 1, hops[o.key], -o.visit, o.key, o, found[1]))
+            if found is not None and found[0] <= max_kind:
+                rows.append((found[0] != 1, hops[o.key], -o.visit, o.key, o, found))
         rows.sort(key=lambda r: r[:4])        # a way out not used first (WP7.19), then the nearest
-        for first, *_, o, left in rows:
+        for first, *_, o, (kind, left) in rows:
             to = guide.hops_to(frozenset({o.key}))
             best = None
             for link in guide.links_of(here):
@@ -2659,7 +2718,7 @@ class _Finder:
                 continue
             link, way = best
             pick = self._elsewhere_pick(o, hops[o.key], link, way, left)
-            pick.way_out = not first
+            pick.way_out, pick.left = not first, kind
             return pick
         return None
 
@@ -2751,8 +2810,8 @@ class _Finder:
             if g is None or not g.untried:
                 return None, "reached"
             p = self.exit(only=held.ident)
-        elif held.cls in (2, 3) and _cheb(self.at, held.tile) <= 1:
-            return None, "reached"
+        elif (held.cls == 3 and _cheb(self.at, held.tile) <= 1) or (held.cls == 2 and self.at == held.tile):
+            return None, "reached"      # a side: only on it, since it may be named 1 step away (WP7.22)
         elif held.cls == 2:
             if not self.window(held.ident).count(*held.tile):
                 return None, "reached"

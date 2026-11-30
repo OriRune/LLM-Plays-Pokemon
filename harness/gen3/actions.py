@@ -348,6 +348,21 @@ blocked press, where, the end tile, the way's length and the cap, and the walk f
 toward (8,35): 3 of 7 steps, then a battle started (wild Pidgey Lv 2)". ``blocked_note`` keeps the
 note of the press that was blocked; the core adds it to the feedback under its own switches.
 
+A sign read again (WP7.22). In the Gemma 4 26B-A4B run of Nov 30, 2026 the model, at (16,17) in Pallet
+Town, sent UP x4 toward the lab door twelve times (turns 168 to 179), and each time the first press
+walked into the sign at (16,16) and read it, without moving: a dialog, not a block, so no way around
+was considered. Now, with ``walk_around`` and ``auto_advance_text`` both on, a press of the leading
+run (not its last) that walks into a sign without moving is treated as a block when the memory had
+counted a reading of that sign before the act (``MapMemory.sign_reads``; a first reading stays a
+plain reading): the sign's text is closed then and there by the same auto-advance presses that would
+have closed it at the end of the act (they are listed with the act's auto presses), and when the
+player is free the way around is decided and walked as above (``DetourRun.sign``). "Pressed UP:
+walked into the sign at (16,16) and read it, without moving, then its text was closed and you were
+walked around the sign to (16,15) in 4 steps." A refusal is told as for a block ("You were not
+walked around the sign: (16,13), where these presses would have ended, is a door, and a way around
+never goes through one."); the game then does exactly what it did without the switch. With
+auto-advance off the text stays open and nothing changes.
+
 Why no way was found
 --------------------
 
@@ -978,6 +993,7 @@ class DetourRun(WalkRun):
 
     run_presses: int = 0                 # presses in the leading run
     blocked_press: int = 0               # which of them was blocked (0-based)
+    sign: tuple[int, int] | None = None  # the press walked into this sign, read before (WP7.22), instead of being blocked
     blocked_at: tuple[int, int] | None = None   # where the player stood when it was blocked
     refusal: str | None = None           # last_press, not_free, other_map, leaves_map, end_not_standable, no_way, cap
     cap: int = 0
@@ -993,6 +1009,8 @@ class DetourRun(WalkRun):
             "refusal": self.refusal, "cap": self.cap, "way": self.way,
             "jumps": sorted(list(t) for t in self.jumps or ()),
         })
+        if self.sign is not None:
+            out["sign"] = list(self.sign)
         if self.end_class is not None:
             out["end_class"] = self.end_class
         if self.over_ledge:
@@ -1272,6 +1290,9 @@ class Executor:
         origin_map = (before.snapshot.map_group, before.snapshot.map_num)
         origin_free = cleared and before.mode_state.mode == OVERWORLD
         detours: list[DetourRun] = []
+        # Signs of this map read before this act (WP7.22: a run cut short by one is walked around).
+        reads0 = self._sign_reads(origin_map) if walk_around is not None and auto_advance_text else {}
+        early: tuple[dict[str, Any], list[PressRecord], int] | None = None   # auto-advance before a detour
         index = -1
         while index + 1 < len(buttons):
             index += 1
@@ -1337,6 +1358,32 @@ class Executor:
                 note = facing_note(self.bridge, self.profile, after.mode_state) or note
                 note_tile = _facing_tile(after)
             before = after
+            if event is not None and event != BLOCKED and early is None and index < lead - 1 \
+                    and _sign_read_before(records[-1], reads0):
+                # A run cut short by a sign read before (WP7.22): close its text as auto-advance would
+                # at the end of the act, then walk around it as around a block, when the player is free.
+                done_before = len(log.done)
+                before, auto0, auto0_records, cleared = self._auto_advance(before, cleared, log, settles)
+                unreadable += auto0.pop("unresolved")
+                early = (auto0, auto0_records, done_before)
+                if auto0["ended"] == "free":
+                    detour = DetourRun(len(walks) + len(detours), run, None, run_presses=lead, blocked_press=index,
+                                       sign=records[-1].sign)
+                    detours.append(detour)
+                    directions = [_DIR_WORD[b] for b, _ in buttons[:lead]]
+                    before, cleared, event2 = self._detour(detour, index, before, cleared, log, settles, records,
+                                                           origin, origin_map, origin_free, directions, walk_around)
+                    if detour.ended != "refused":
+                        unreadable += detour.unreadable
+                        timeline.append(detour)
+                        ran.append(WalkTo(*detour.target))
+                        if event2 is None:                   # around it: go on as if the run had completed
+                            index = lead - 1
+                            continue
+                        if detour.ended == "blocked":
+                            note = detour.blocked_note
+                        stop = event2
+                        break
             if event == BLOCKED and walk_around is not None and index < lead:
                 detour = DetourRun(len(walks) + len(detours), run, None, run_presses=lead, blocked_press=index)
                 detours.append(detour)
@@ -1380,6 +1427,11 @@ class Executor:
             done_before = len(log.done)
             before, auto, auto_records, cleared = self._auto_advance(before, cleared, log, settles)
             unreadable += auto.pop("unresolved")
+            if early is not None:      # the presses that closed a sign's text before a detour come first
+                auto0, auto0_records, done_before = early
+                auto_records = auto0_records + auto_records
+                auto["presses"] = len(auto_records)
+                auto["on"] = auto0["on"] + auto["on"]
         seen = log.finish(before.mode_state)
         if watching:
             self._report_end(before.mode_state)
@@ -1535,6 +1587,13 @@ class Executor:
     def memory(self) -> "Explorer | None":
         """The exploration memory the place guide reads (the adapter's), or None without one."""
         return self.places.explorer if self.places is not None else None
+
+    def _sign_reads(self, map_id: tuple[int, int]) -> dict[tuple[int, int], int]:
+        """How many times each sign of map ``map_id`` has been read, as the memory counts it
+        (``MapMemory.sign_reads``), or {} without a memory."""
+        mem = self.memory
+        m = mem.maps.get(f"{map_id[0]}.{map_id[1]}") if mem is not None else None
+        return {} if m is None else {t: r.reads for t, r in m.sign_reads.items()}
 
     # -- walking (the pathfinder) ----------------------------------------------------
 
@@ -1835,6 +1894,18 @@ class Executor:
             return refuse("cap")
         d.jumps, d.max_steps = whole.jumps, d.cap
         return self._walk(d, index, before, cleared, log, settles, records)
+
+
+def _sign_read_before(r: PressRecord, reads: dict[tuple[int, int], int]) -> bool:
+    """Press ``r`` walked into a sign without moving, and the memory had counted a reading of that
+    sign (or of the other half of a sign two tiles wide) before the act (``reads``; WP7.22)."""
+    if r.sign is None:
+        return False
+    sb, sa = r.before.snapshot, r.after.snapshot
+    if (sb.x, sb.y) != (sa.x, sa.y):
+        return False
+    x, y = r.sign
+    return any(reads.get(t, 0) >= 1 for t in ((x, y), (x - 1, y), (x + 1, y)))
 
 
 def _steps_in(steps) -> int:
@@ -2627,7 +2698,8 @@ def _detour_phrase(w: "DetourRun") -> str:
     steps = f"{n} step" if n == 1 else f"{n} steps"
     of = steps if n >= w.planned else f"{n} of {w.planned} steps"
     end = f"({w.end[0]},{w.end[1]})" if w.end is not None else t
-    head = "you were walked around it"
+    head = "its text was closed and you were walked around the sign" if w.sign is not None \
+        else "you were walked around it"
     if w.ended == "arrived":
         return f"{head} to {t} in {steps}"
     then = _walk_then(w)
@@ -2656,7 +2728,7 @@ def _refusal_sentence(d: "DetourRun") -> str | None:
     model sent the same overshoot three times (T2040 to 2044)."""
     if d.refusal not in TOLD_REFUSALS:
         return None
-    head = "You were not walked around it: "
+    head = "You were not walked around the sign: " if d.sign is not None else "You were not walked around it: "
     if d.refusal == "leaves_map":
         return head + "these presses would have ended past the edge of this place, and a way around stays in it."
     t = f"({d.target[0]},{d.target[1]})"
