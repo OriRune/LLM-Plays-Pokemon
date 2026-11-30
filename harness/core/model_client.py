@@ -124,9 +124,10 @@ SCHEMA_NAME = "reply"
 _BODY_CAP = 4000
 _REDACTED = "[redacted]"
 
-#: The same piece of text this many times in a row is not a reply: the model server is broken
-#: (seen Nov 29, 2026: a llama.cpp server on ROCm whose every answer was one token repeated to the
-#: token cap, 70 s a call, until it was restarted). The call fails at once as ``malformed``.
+#: The same piece of text this many times in a row is not a reply (seen Nov 29, 2026 with Gemma on
+#: llama.cpp: one token repeated to the token cap, 70 s a call. On the ROCm build the server then did
+#: it for every request until restarted; on the Vulkan build it came at the tail of a reply that had
+#: already run away, and the next call was fine). The call fails at once as ``malformed``.
 REPEAT_LIMIT = 100
 _REPEATED = re.compile(r"(\S.{0,30}?)\1{%d,}" % (REPEAT_LIMIT - 1), re.S)
 
@@ -134,8 +135,8 @@ _REPEATED = re.compile(r"(\S.{0,30}?)\1{%d,}" % (REPEAT_LIMIT - 1), re.S)
 def _stuck_server(piece: str, times: int) -> "ModelError":
     return ModelError(
         "malformed",
-        f"the server sent the same piece {times} times in a row ({piece[:40]!r}): it is not producing text and "
-        "probably has to be restarted",
+        f"the server sent the same piece {times} times in a row ({piece[:40]!r}): it is not producing text "
+        "(if every call does this, restart the model server)",
         body=piece[:200],
     )
 

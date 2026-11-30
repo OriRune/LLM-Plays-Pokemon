@@ -1047,7 +1047,7 @@ def test_a_stream_of_one_piece_repeated_fails_at_once_as_a_broken_server(serve):
     pieces = Pieces()
     with pytest.raises(ModelError) as exc:
         stream_client(serve(Reply(stream=events)), pieces).complete(MESSAGES, seed=1)
-    assert exc.value.kind == "malformed" and "same piece 100 times" in exc.value.message and "restarted" in exc.value.message
+    assert exc.value.kind == "malformed" and "same piece 100 times" in exc.value.message and "restart the model server" in exc.value.message
     assert len(pieces.items) == REPEAT_LIMIT - 1  # stopped reading there, not at the token cap
 
 
