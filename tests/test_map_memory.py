@@ -302,8 +302,7 @@ def test_probe_run_with_a_fake_model():
     answers = {}
     for name, tm in maps.items():
         for q in probe.make_questions(tm, 2, random.Random(f"0:{name}")):
-            answers[(render(tm).split("\n", 1)[0], q.text)] = \
-                q.answer.replace(",", ", ") if q.kind == "where_is" else q.answer
+            answers[(render(tm).split("\n", 1)[0], q.text)] = probe.right_reply(q)
     fake = Fake(answers)
     report = probe.run_probe(fake, maps, ["grid", "spans"], 2)
     grid = [r for r in report.results if r.style == "grid"]
