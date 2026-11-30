@@ -1039,3 +1039,21 @@ def test_a_stream_whose_reasoning_and_content_are_the_same_text_counts_it_once_l
     events = [ev(chunk(None, thinking=REPLY_JSON)), ev(chunk(REPLY_JSON, finish="stop")), ev("[DONE]")]
     resp = stream_client(serve(Reply(stream=events))).complete(MESSAGES, seed=1)
     assert resp.text == REPLY_JSON and resp.thinking == "" and resp.thinking_source == "none"
+
+
+def test_a_stream_of_one_piece_repeated_fails_at_once_as_a_broken_server(serve):
+    from harness.core.model_client import REPEAT_LIMIT
+    events = [ev(chunk("<unused49>")) for _ in range(REPEAT_LIMIT + 50)] + [ev(chunk(None, finish="length")), ev("[DONE]")]
+    pieces = Pieces()
+    with pytest.raises(ModelError) as exc:
+        stream_client(serve(Reply(stream=events)), pieces).complete(MESSAGES, seed=1)
+    assert exc.value.kind == "malformed" and "same piece 100 times" in exc.value.message and "restarted" in exc.value.message
+    assert len(pieces.items) == REPEAT_LIMIT - 1  # stopped reading there, not at the token cap
+
+
+def test_a_whole_body_of_one_piece_repeated_is_a_broken_server_and_ordinary_repeats_are_not(serve):
+    with pytest.raises(ModelError) as exc:
+        client_for(serve(Reply(body=chat("<unused49>" * 300)))).complete(MESSAGES, seed=1)
+    assert exc.value.kind == "malformed"
+    fine = '{"reasoning": "no no no no no, ha ha ha", "actions": [{"button": "A"}, {"button": "A"}, {"button": "A"}]}'
+    assert client_for(serve(Reply(body=chat(fine)))).complete(MESSAGES, seed=1).text == fine

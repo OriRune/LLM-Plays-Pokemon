@@ -306,6 +306,17 @@ def test_wrap_keeps_every_line_inside_the_width_even_for_long_words():
     assert painter.wrap("", width) == [""]
 
 
+def test_wrap_of_one_giant_word_is_quick_and_loses_nothing():
+    import time
+    painter = Painter()
+    width = PANEL_W - 2 * PAD
+    word = "<unused49>" * 2500  # what a broken model server sent as its whole reply (Nov 29, 2026)
+    started = time.perf_counter()
+    lines = painter.wrap(word, width)
+    assert time.perf_counter() - started < 2.0  # measured whole at every step this took minutes
+    assert "".join(lines) == word and all(painter.width(line) <= width for line in lines)
+
+
 def test_the_strip_under_the_game_wraps_everything_and_cuts_nothing():
     painter = Painter()
     s = PanelState(model="m", scenario="s1", preset="baseline", turn=3, budget=10, dialog_text="line\n" * 40, location="Somewhere",

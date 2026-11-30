@@ -84,6 +84,22 @@ SCHEMA_NAME = "reply"
 _BODY_CAP = 4000
 _REDACTED = "[redacted]"
 
+#: The same piece of text this many times in a row is not a reply: the model server is broken
+#: (seen Nov 29, 2026: a llama.cpp server on ROCm whose every answer was one token repeated to the
+#: token cap, 70 s a call, until it was restarted). The call fails at once as ``malformed``.
+REPEAT_LIMIT = 100
+_REPEATED = re.compile(r"(\S.{0,30}?)\1{%d,}" % (REPEAT_LIMIT - 1), re.S)
+
+
+def _stuck_server(piece: str, times: int) -> "ModelError":
+    return ModelError(
+        "malformed",
+        f"the server sent the same piece {times} times in a row ({piece[:40]!r}): it is not producing text and "
+        "probably has to be restarted",
+        body=piece[:200],
+    )
+
+
 #: ``finish_reason`` values that mean the output token cap was hit.
 _LENGTH_REASONS = frozenset({"length", "max_tokens"})
 #: Message fields that may hold thinking text, in order of preference.
@@ -572,6 +588,9 @@ class ModelClient:
         first_token_s: float | None = None,
     ) -> ModelResponse:
         """The one place a ``ModelResponse`` is made, for a whole body and for a stream alike."""
+        stuck = _REPEATED.match(content.strip())
+        if stuck is not None:  # a body that came whole; a stream is caught piece by piece
+            raise _stuck_server(stuck.group(1), len(stuck.group(0)) // len(stuck.group(1)))
         text, inline = split_thinking(content)
         thinking = "\n".join(p for p in (field_thinking, inline) if p)
         source = {(False, False): "none", (True, False): "field", (False, True): "inline", (True, True): "field+inline"}[
@@ -654,6 +673,7 @@ class ModelClient:
         """Read server-sent events from an open response until ``[DONE]`` or the end."""
         st = _Streamed()
         pending: list[str] = []
+        last_piece, repeats = "", 0
 
         def dispatch() -> bool:
             """Handle one event; True once the stream is over."""
@@ -695,6 +715,13 @@ class ModelClient:
             if isinstance(delta, dict):
                 thinking = _first_reasoning(delta, strip=False)
                 piece = delta.get("content")
+                nonlocal last_piece, repeats
+                said = (thinking or "") + (piece if isinstance(piece, str) else "")
+                if said.strip():
+                    repeats = repeats + 1 if said == last_piece else 1
+                    last_piece = said
+                    if repeats >= REPEAT_LIMIT:
+                        raise _stuck_server(said, repeats)
                 for kind, text, store in (("thinking", thinking, st.thinking),
                                           ("text", piece if isinstance(piece, str) else "", st.content)):
                     if text:

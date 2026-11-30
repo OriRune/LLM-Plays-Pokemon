@@ -369,9 +369,9 @@ Switches control only what the model is shown. The harness always reads RAM for 
 | `ram_facts` | On | Location, party, badges and game mode as text | 3 |
 | `dialog_text` | On | The text currently on screen, decoded from RAM | 3 |
 | `action_feedback` | On | What the last action did | 3 |
-| `loop_detection` | On | Nudges when stuck; rethink calls once built | 4 |
+| `loop_detection` | On | Nudges when stuck and area notices; the third notice within `stuck.escalation_turns` (30) is an escalation that states the loop in counts, lists the goals with their ages and asks which is finished or wrong, and with `reflection` starts a reflection on those questions (the rethink) | 4 |
 | `notes` | On | Its own persistent notes | 4 |
-| `knowledge_base` | Off (opt-in, in no preset yet) | Goals and named entries the model writes, corrects and deletes; replaces notes | Built |
+| `knowledge_base` | Off (opt-in, in no preset yet) | Goals and named entries the model writes, corrects and deletes; replaces notes Goals carry the place and turn they were written and a stale mark after `prompt.goal_stale_turns` (60); the reply field `done` removes a finished goal for good. | Built |
 | `reflection` | Off (opt-in, in no preset yet) | Extra calls at pauses that ask the model to update its knowledge base | Built |
 | `commentary` | Off (opt-in, in no preset) | Nothing: it adds an optional `comment` to the reply, the model's own remarks for people watching | Built |
 | `side_goals` | Off (opt-in, in no preset; needs `knowledge_base`) | A second list beside the goals, "things to look at when you are near them", which the model writes with the reply field `side_goals` (at most 5, replaces the whole list) and sees right after its goals | Built |

@@ -487,7 +487,9 @@ class Painter:
                     lines.append(current)
                     current = indent
                 while self.width(current + word) > width and len(word) > 1:  # a word wider than a line is split
-                    take = len(word)
+                    # Start from about two lines' worth, never the whole word: a 23,000-character word (a broken
+                    # server's reply, Nov 29, 2026) measured whole at every step froze the window.
+                    take = min(len(word), max(2, 2 * width // max(1, self.cw)))
                     while take > 1 and self.width(current + word[:take]) > width:
                         take -= 1
                     lines.append(current + word[:take])

@@ -81,6 +81,15 @@ Opt-in switches, in no preset:
 - **Place notes** (switch `place_notes`) are a list per place that is only added to, so a new note cannot wipe out an old one.
 - An entry that only repeats what the Facts already show every turn, such as current HP, is refused, and the model is told (`prompt.knowledge_restate_share`, 0 turns this off).
 
+### Goals that stay true, and what happens when the model goes in circles
+
+Each goal shows where and when it was written, for example `(written in Pallet Town, turn 34)`, and after `prompt.goal_stale_turns` turns (60) unchanged, `still not done?`. A reply may carry `"done": ["..."]` to take a finished goal off for good; a goal merely left out of `goals` is set aside and can be taken up again. The model is asked whether a goal is finished after a turn that showed text or changed place, in every reflection, and in notices.
+
+With `loop_detection`, a nudge fires when the same situation recurs, and an area notice when nothing new has been met for 12 turns. When the third notice comes within 30 turns (`stuck.escalation_notices`, `stuck.escalation_turns`) the notice becomes an escalation: it states how many notices were ignored, how often the last 30 turns went between the same places, the actions repeated most, and the goals with their ages, and asks which goal is finished or wrong. With `reflection` it also starts a reflection built around those questions. The harness never removes a goal itself.
+
+The exploration text counts how often each door has been used ("You have gone through this door 12 times in the last 14 turns; it leads to X and back."), shows the first thing each person said next to them, with the name the game itself printed if there was one (`spiky-haired boy "BLUE"`), and, when nothing is left to try in the current place, names other visited places that still have something untried.
+
+
 ### Menus as they look on screen
 
 Menus that are a grid on screen are shown to the model as a grid, with `>` at the cursor:
