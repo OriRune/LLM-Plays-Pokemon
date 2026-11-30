@@ -118,9 +118,9 @@ Kept below as work proceeds: time, what ran, the result, what changed.
   before it, without the target, got the starter at 128). The target line was shown on 159 turns
   and the model walked to that tile on 9: it was ignored, not misleading. 5 skipped turns, 11 area
   notices, 8 nudges, 4 escalations. Audit started.
-- Nov 29, 20:45: merged WP7.16 (four more map styles, stronger probe) and WP5.3 (results page);
+- Nov 29, 20:40: merged WP7.16 (four more map styles, stronger probe) and WP5.3 (results page);
   `run.json` now records `config_file`. Six-style map test started on Gemma 12B (2,538 questions).
-- Nov 29, 21:10: audit of the target run. It reached the north edge on turn 199 and was at the
+- Nov 29, 20:45: audit of the target run. It reached the north edge on turn 199 and was at the
   starter choice on turn 200: one turn short. The target line was noise (changed on 98 of 159
   turns, often 1 or 2 steps away, 68 turns on a dead-end pocket, never the way out because the
   north edge had not come on screen); when the edge was listed as an exit with steps (turn 198)
