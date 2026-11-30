@@ -93,14 +93,26 @@ to that tile of the current place (``WalkTo``), or ``{"go_to": "name"}``: walk t
 place it knows by name (``GoTo``). With the switch off such an item is rejected
 exactly as before (``missing_field``: it has no ``button``).
 
-13. ``walk_to``: the only field of its item; a list of exactly two integers
+13. ``walk_to``: a list of exactly two integers
     (booleans, floats and strings are ``bad_type``). Any integers are accepted;
     whether the tile is in the place is the adapter's to say. It counts as one
     press toward ``MAX_PRESSES_PER_TURN``.
-14. ``go_to`` (same switch): the only field of its item; a string that is not blank
+14. ``go_to`` (same switch): a string that is not blank
     once flattened to one line (anything else is ``bad_type``), kept flattened (``GoTo``).
     Whether the adapter knows the place is its to say: an unknown name is never an
     invalid reply. It counts as one press.
+15. A walk item may also carry ``button`` (and ``count``): ``{"walk_to": [3, 11], "button": "A"}`` is
+    read as the walk followed by the press, two actions, each counted as usual (so the presses asked for
+    stay honest), and ``ParsedReply.split_items`` lists the numbers of such items so the loop can log
+    them. Any other extra field, or ``walk_to`` with ``go_to``, is still ``extra_field``. (Until Nov 29,
+    2026 such an item was ``extra_field`` and cost a retry; a real run did it on its first turn in a
+    new place.)
+
+With the knowledge base on, a reply (and a reflection) may also carry ``done``: the goals that are
+finished or no longer make sense, as a list of text (at most ``MAX_GOALS + MAX_SIDE_GOALS``). It is
+parsed like ``side_goals``: never a reason to reject the reply; a value that cannot be used is dropped
+whole and ``done_problem`` says why. The knowledge base takes those goals off for good
+(``KnowledgeBase.finish``); goals left out of ``goals`` are set aside instead.
 
 ``action_text`` and ``actions_text`` word actions for the history and logs
 ("UP x3", "walk to (36,20)", 'go to "Mart"'); ``action_json`` and ``action_from_json``
@@ -200,6 +212,9 @@ _PLACE_NOTE_SCHEMA: dict[str, Any] = {"type": ["string", "null"]}
 _DROP_PLACE_NOTES_SCHEMA: dict[str, Any] = {"type": "array", "items": {"type": "integer", "minimum": 1}}
 _SIDE_GOALS_SCHEMA: dict[str, Any] = {"type": "array", "maxItems": MAX_SIDE_GOALS, "items": {"type": "string"}}
 _SET_ASIDE_SCHEMA: dict[str, Any] = {"type": "array", "maxItems": MAX_SET_ASIDE, "items": {"type": "string"}}
+MAX_DONE = MAX_GOALS + MAX_SIDE_GOALS
+"""Goals one ``done`` may name."""
+_DONE_SCHEMA: dict[str, Any] = {"type": "array", "maxItems": MAX_DONE, "items": {"type": "string"}}
 
 _WALK_ITEM_SCHEMA: dict[str, Any] = {
     "type": "object",
@@ -213,6 +228,8 @@ _GO_ITEM_SCHEMA: dict[str, Any] = {
     "required": ["go_to"],
     "additionalProperties": False,
 }
+# A walk item may also carry a press for after it (rule 15). The schema keeps offering the plain forms only.
+_WALK_THEN_PRESS = ("button", "count")
 
 
 def reply_schema(
@@ -233,7 +250,7 @@ def reply_schema(
         properties.update(goals=_GOALS_SCHEMA)
         if side_goals:
             properties.update(side_goals=_SIDE_GOALS_SCHEMA)
-        properties.update(remember=_REMEMBER_SCHEMA, recall=_RECALL_SCHEMA)
+        properties.update(done=_DONE_SCHEMA, remember=_REMEMBER_SCHEMA, recall=_RECALL_SCHEMA)
         if place_notes:
             properties.update(place_note=_PLACE_NOTE_SCHEMA)
     if commentary:
@@ -248,6 +265,7 @@ REFLECTION_SCHEMA: dict[str, Any] = {
         "reasoning": {"type": "string"},
         "goals": _GOALS_SCHEMA,
         "side_goals": _SIDE_GOALS_SCHEMA,
+        "done": _DONE_SCHEMA,
         "set_aside": _SET_ASIDE_SCHEMA,
         "remember": _REMEMBER_SCHEMA,
     },
@@ -318,6 +336,13 @@ class ParsedReply:
     presses_cut: tuple[int, int] | None = None
     """``(asked, used)`` when the actions came to more than ``MAX_PRESSES_PER_TURN`` presses and
     ``presses`` holds only the first whole actions that fit (see rule 7); None otherwise."""
+    done: tuple[str, ...] = ()
+    """The goals the reply says are finished (``done``), flattened; empty when none were sent."""
+    done_problem: str | None = None
+    """Why a ``done`` that was sent could not be used (it was dropped), or None."""
+    split_items: tuple[int, ...] = ()
+    """The numbers (from 1) of the reply's action items that carried a walk and a button, each read as
+    the walk followed by the press (rule 15)."""
 
 
 @dataclass(frozen=True)
@@ -337,6 +362,9 @@ class ParsedReflection:
     drop_place_notes_problem: str | None = None
     rescued: bool = False
     """True when the object was taken out of a text that was not JSON alone (``rescue=True``)."""
+    done: tuple[str, ...] = ()
+    """The goals the reflection says are finished or no longer make sense."""
+    done_problem: str | None = None
 
 
 # A single Markdown fence around the whole reply, with an optional "json" tag.
@@ -410,7 +438,7 @@ def _parse_count(raw: Any, index: int) -> int:
 
 def _parse_walk(item: dict[str, Any], index: int) -> WalkTo:
     where = f"action {index}"
-    _check_keys(item, required=("walk_to",), optional=(), where=where)
+    _check_keys(item, required=("walk_to",), optional=_WALK_THEN_PRESS if "button" in item else (), where=where)
     raw = item["walk_to"]
     if not isinstance(raw, list) or len(raw) != 2 or any(isinstance(v, bool) or not isinstance(v, int) for v in raw):
         raise InvalidReply("bad_type", f"{where} walk_to must be a list of two whole numbers [x, y], not {_describe(raw)}")
@@ -419,7 +447,7 @@ def _parse_walk(item: dict[str, Any], index: int) -> WalkTo:
 
 def _parse_go(item: dict[str, Any], index: int) -> GoTo:
     where = f"action {index}"
-    _check_keys(item, required=("go_to",), optional=(), where=where)
+    _check_keys(item, required=("go_to",), optional=_WALK_THEN_PRESS if "button" in item else (), where=where)
     raw = item["go_to"]
     place = clean_line(raw) if isinstance(raw, str) else ""
     if not place:
@@ -427,18 +455,20 @@ def _parse_go(item: dict[str, Any], index: int) -> GoTo:
     return GoTo(place)
 
 
-def _parse_action(item: Any, index: int, pathfinder: bool = False) -> Action:
+def _parse_item(item: Any, index: int, pathfinder: bool = False) -> tuple[Action, ...]:
+    """One item of ``actions`` as the actions it stands for: one, or a walk and then a press (rule 15)."""
     if not isinstance(item, dict):
         raise InvalidReply("bad_type", f"action {index} must be an object, not {_kind(item)}")
     where = f"action {index}"
-    if pathfinder and "walk_to" in item:
-        return _parse_walk(item, index)
-    if pathfinder and "go_to" in item:
-        return _parse_go(item, index)
+    if pathfinder and ("walk_to" in item or "go_to" in item):
+        walk = _parse_walk(item, index) if "walk_to" in item else _parse_go(item, index)
+        if "button" not in item:
+            return (walk,)
+        return walk, Press(button=_parse_button(item["button"], index), count=_parse_count(item.get("count", 1), index))
     _check_keys(item, required=("button",), optional=("count",), where=where)
     button = _parse_button(item["button"], index)
     count = _parse_count(item.get("count", 1), index)
-    return Press(button=button, count=count)
+    return (Press(button=button, count=count),)
 
 
 def _load_object(text: str, truncated: bool) -> dict[str, Any]:
@@ -630,6 +660,11 @@ def _parse_set_aside(data: dict[str, Any]) -> tuple[tuple[str, ...] | None, str 
     return _parse_goal_list(data, "set_aside", "set-aside goal", "set-aside goals", MAX_SET_ASIDE)
 
 
+def _parse_done(data: dict[str, Any]) -> tuple[tuple[str, ...] | None, str | None]:
+    """``(done, problem)``, as ``_parse_side_goals``."""
+    return _parse_goal_list(data, "done", "finished goal", "finished goals", MAX_DONE)
+
+
 def _within_limit(presses: tuple[Action, ...], asked: int) -> tuple[tuple[Action, ...], tuple[int, int] | None]:
     """The leading whole actions whose running press total stays within ``MAX_PRESSES_PER_TURN`` and
     ``(asked, used)`` when some were dropped (None when all fit). The first action that does not fit
@@ -669,7 +704,7 @@ def parse_reply(
     data, rescued = _load(text, truncated, rescue)
     side_goals = side_goals and knowledge
     place_notes = place_notes and knowledge
-    optional = ("goals", "remember", "recall") if knowledge else ("note",)
+    optional = ("goals", "done", "remember", "recall") if knowledge else ("note",)
     if place_notes:
         optional = (*optional, "place_note")
     if side_goals:
@@ -684,7 +719,9 @@ def parse_reply(
     if not isinstance(actions, list):
         raise InvalidReply("bad_type", f"actions must be a list, not {_kind(actions)}")
 
-    presses = tuple(_parse_action(item, index, pathfinder) for index, item in enumerate(actions, start=1))
+    items = [_parse_item(item, index, pathfinder) for index, item in enumerate(actions, start=1)]
+    presses = tuple(action for parts in items for action in parts)
+    split_items = tuple(index for index, parts in enumerate(items, start=1) if len(parts) > 1)
     if not presses:
         raise InvalidReply("no_actions", "actions is empty; give at least one press")
     asked = sum(press_count(press) for press in presses)
@@ -695,6 +732,7 @@ def parse_reply(
     place_note, place_problem = _parse_place_note(data) if place_notes else (None, None)
 
     if knowledge:
+        done, done_problem = _parse_done(data)
         return ParsedReply(
             reasoning=reasoning,
             presses=presses,
@@ -710,6 +748,9 @@ def parse_reply(
             place_note_problem=place_problem,
             rescued=rescued,
             presses_cut=presses_cut,
+            done=done or (),
+            done_problem=done_problem,
+            split_items=split_items,
         )
 
     note = data.get("note")
@@ -719,7 +760,7 @@ def parse_reply(
         note = None
 
     return ParsedReply(reasoning=reasoning, presses=presses, note=note, comment=comment, comment_problem=comment_problem,
-                       rescued=rescued, presses_cut=presses_cut)
+                       rescued=rescued, presses_cut=presses_cut, split_items=split_items)
 
 
 def parse_reflection(
@@ -731,7 +772,7 @@ def parse_reflection(
     Raises ``InvalidReply``. Bad side goals, set-aside goals, place notes and note numbers are
     dropped, as in ``parse_reply``. ``rescue`` is as in ``parse_reply``."""
     data, rescued = _load(text, truncated, rescue)
-    optional = ("goals", "remember", "side_goals", "set_aside") if side_goals else ("goals", "remember", "set_aside")
+    optional = ("goals", "done", "remember", "side_goals", "set_aside") if side_goals else ("goals", "done", "remember", "set_aside")
     if place_notes:
         optional = (*optional, "place_note", "drop_place_notes")
     _check_keys(data, required=("reasoning",), optional=optional, where="the reply")
@@ -739,11 +780,12 @@ def parse_reflection(
     aside, aside_problem = _parse_set_aside(data)
     place_note, place_problem = _parse_place_note(data) if place_notes else (None, None)
     drop, drop_problem = _parse_drop_place_notes(data) if place_notes else ((), None)
+    done, done_problem = _parse_done(data)
     return ParsedReflection(
         reasoning=_parse_reasoning(data), goals=_parse_goals(data), remember=_parse_remember(data),
         side_goals=side, side_goals_problem=side_problem, set_aside=aside, set_aside_problem=aside_problem,
         place_note=place_note, place_note_problem=place_problem, drop_place_notes=drop, drop_place_notes_problem=drop_problem,
-        rescued=rescued,
+        rescued=rescued, done=done or (), done_problem=done_problem,
     )
 
 

@@ -3,7 +3,8 @@ You are playing a video game through an emulator. The game is paused now and you
 
 Answer with one JSON object and nothing else. It has these fields:
 - "reasoning": one or two short sentences about what you learned.
-- "goals": optional. Your goals, most important first, at most 5. Send it only when your goals change. It replaces the whole list. A goal you leave out of the list is kept in a list of goals set aside, so nothing is lost.
+- "goals": optional. Your goals, most important first, at most 5. Send it only when your goals change. It replaces the whole list. A goal you leave out of the list is kept in a list of goals set aside, so nothing is lost. Put a finished goal in "done" instead.
+- "done": optional. Goals that are finished or no longer make sense, written as in your list. They are taken off for good, not set aside.
 - "set_aside": optional. Goals that an earlier answer left out of your goals are kept, so nothing is lost, and shown under "Goals you set aside". Send "set_aside" to take off the ones that are finished or no longer make sense. At most 8. It replaces the whole list.
 - "remember": optional. A list of things to keep in your memory, each {"name": "...", "text": "..."}. Writing a name you already have replaces it. An empty text deletes it.
   An item may also have "basis": "saw" when you saw it happen, "told" when a person or a sign said it, or "guess" when it is your own idea that you have not checked. Guesses are shown apart until you write them again as "saw" or "told".
@@ -71,4 +72,4 @@ Hello! The shop is closed today.
 2. The house on the left is empty. (turn 15)
 
 ## What to do now
-What did you learn in these turns that will still be true 100 turns from now? Keep that in your memory, and update your goals. Write what you saw happen or were told, and give a guess the basis "guess". Fix or delete any entry that turned out to be wrong. If nothing needs to change, send an empty "remember" list. Look at "Things you guessed, not yet checked": if these turns confirmed a guess, write it again with the basis "saw" or "told"; if they showed it wrong, correct it or delete it. Something lasting about the place you are in goes in "place_note"; send "drop_place_notes" with the numbers of your notes on this place that turned out wrong.
+What did you learn in these turns that will still be true 100 turns from now? Keep that in your memory, and update your goals. Write what you saw happen or were told, and give a guess the basis "guess". Fix or delete any entry that turned out to be wrong. If nothing needs to change, send an empty "remember" list. Then look at each of your goals: is it finished, still wanted, or does it no longer make sense? Send the finished ones and the ones that no longer make sense in "done". Look at "Things you guessed, not yet checked": if these turns confirmed a guess, write it again with the basis "saw" or "told"; if they showed it wrong, correct it or delete it. Something lasting about the place you are in goes in "place_note"; send "drop_place_notes" with the numbers of your notes on this place that turned out wrong.

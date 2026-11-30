@@ -267,7 +267,7 @@ def test_walk_to_is_parsed_only_with_the_switch_on():
     ({"walk_to": ["1", 2]}, "bad_type"),
     ({"walk_to": {"x": 1, "y": 2}}, "bad_type"),
     ({"walk_to": [1, 2], "count": 2}, "extra_field"),
-    ({"walk_to": [1, 2], "button": "A"}, "extra_field"),
+    ({"walk_to": [1, 2], "button": "A", "x": 1}, "extra_field"),  # walk + button alone is the walk then the press (WP8.16)
 ])
 def test_a_bad_walk_to_is_an_invalid_reply(item, reason):
     with pytest.raises(InvalidReply) as err:

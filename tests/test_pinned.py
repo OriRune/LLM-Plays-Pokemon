@@ -117,7 +117,7 @@ def test_no_reply_can_carry_pinned():
 
 def test_the_reflection_schema_lists_side_goals_and_set_aside():
     props = REFLECTION_SCHEMA["properties"]
-    assert list(props) == ["reasoning", "goals", "side_goals", "set_aside", "remember"]
+    assert list(props) == ["reasoning", "goals", "side_goals", "done", "set_aside", "remember"]
     assert props["set_aside"]["maxItems"] == MAX_SET_ASIDE == 8 and props["side_goals"]["maxItems"] == 5
     json.dumps(REFLECTION_SCHEMA)
 

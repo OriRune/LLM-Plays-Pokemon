@@ -48,6 +48,16 @@ stamped with ``Observation.location`` of the turn (an opaque label to the loop),
 beside the entry under ``ram_facts``. A refused rewrite of an entry that exists tells the model that
 the old text is still in its memory and that writing the name with an empty text removes it.
 
+Goal upkeep (WP8.16). Goals are stamped like entries (the knowledge base keeps the stamp of the write
+that first brought a goal in). A reply's or a reflection's ``done`` takes goals off for good (list
+changes with ``reason`` ``done``); a ``done_problem`` is told like the other dropped fields. The loop
+passes ``build_prompt`` the turn (for the goals' ages), ``place_changed`` (``Observation.location``
+differs from the one the previous model turn began in; not after an operator's checkpoint load) and
+``area_notice``; the reflection prompt gets the turn it follows. ``extra["place_changed"]`` and
+``extra["stale_goals"]`` (goals ``prompt.goal_stale_turns`` old or more) are logged whatever the
+switches say. A walk item that also carried a button was played as the walk and then the press;
+``extra["actions_split"]`` lists those items' numbers.
+
 A turn skipped because no reply could be used is worded for its cause (``reply.skipped_turn_text``: a
 server that did not answer, a reply that was not JSON alone, any other reason code) in the feedback,
 and the turn goes into the history and the reflection's account with the same words. A reply of more
@@ -613,6 +623,7 @@ class _Trial:
         self.transcript: list[TranscriptTurn] = []
         self.last_reflection_turn = 0
         self.pending: _Pending | None = None
+        self._last_location: str | None = None  # Observation.location when the last model turn began
         self._loaded_this_turn = False
         self._icon_keys: set[str] = set()  # keys whose icon has been asked for in this trial
 
@@ -825,6 +836,10 @@ class _Trial:
         blocked_turns = self.walk_reminder.check(turn)
         reminder_shown = bool(blocked_turns) and self.config.help.pathfinder and self.config.help.loop_detection
         self.walk_reminders_shown += reminder_shown
+        # The last model turn took the player to another place: a goal may be finished (build_prompt asks).
+        place_changed = (self._last_location is not None and observation.location is not None
+                         and observation.location != self._last_location)
+        self._last_location = observation.location
         self.adapter_text = self.adapter.prompt_text()
         prompt = build_prompt(
             self.config,
@@ -842,6 +857,9 @@ class _Trial:
             knowledge_notice=self.knowledge_notice,
             operator_note=operator_note,
             blocked_turns=blocked_turns,
+            turn=turn,
+            place_changed=place_changed,
+            area_notice=area_fired,
         )
         self.recall = ()
         self.knowledge_notice = None
@@ -872,6 +890,11 @@ class _Trial:
             record.extra["operator_note"] = operator_note
         if op_changes:
             record.extra["knowledge"] = {"changes": op_changes, "recall": [], "notice": None}
+        if place_changed:
+            record.extra["place_changed"] = True  # logged whatever the switches say
+        stale = self._stale_goals(turn)
+        if stale:
+            record.extra["stale_goals"] = stale  # goals at least prompt.goal_stale_turns old, whatever the switches say
         record.extra["dialog_text"] = observation.dialog_text
         record.extra["location"] = observation.location
         record.extra["episode"] = observation.episode
@@ -956,6 +979,8 @@ class _Trial:
             record.presses_requested = result.requested if parsed.presses_cut is None else parsed.presses_cut[0]
             if parsed.presses_cut is not None:
                 record.extra["presses_cut"] = {"asked": parsed.presses_cut[0], "used": parsed.presses_cut[1]}
+            if parsed.split_items:
+                record.extra["actions_split"] = list(parsed.split_items)  # walk + button items, played as two actions
             record.executed = tuple(result.executed)
             record.stop_event = result.stop_event
             record.feedback = result.feedback
@@ -1223,12 +1248,21 @@ class _Trial:
             return {}
         return {"side_goals": list(self.knowledge.side_goals)}
 
+    def _stale_goals(self, turn: int) -> list[str]:
+        """The goals and side goals written ``prompt.goal_stale_turns`` turns ago or more (none when that is 0)."""
+        limit = self.config.prompt.goal_stale_turns
+        if self.knowledge is None or limit <= 0:
+            return []
+        kb = self.knowledge
+        stamped = [(g, kb.goal_stamp(g)) for g in kb.goals] + [(g, kb.side_goal_stamp(g)) for g in kb.side_goals]
+        return [g for g, stamp in stamped if stamp is not None and turn - stamp.turn >= limit]
+
     def _apply_knowledge(self, turn: int, parsed: ParsedReply, record: TurnRecord, observation: Observation) -> None:
-        """Apply a valid reply's goals, remember, place note and recall; log and announce them."""
+        """Apply a valid reply's goals, done, remember, place note and recall; log and announce them."""
         assert self.knowledge is not None
         shown = shown_every_turn(self.config.help, observation)
         changes = self.knowledge.apply(parsed.goals, parsed.remember, turn, side_goals=parsed.side_goals, shown=shown,
-                                       place=observation.location)
+                                       place=observation.location, done=parsed.done)
         if self.config.help.place_notes:
             changes += self.knowledge.apply_place(observation.location, parsed.place_note, turn, shown=shown)
         known: list[str] = []
@@ -1237,6 +1271,8 @@ class _Trial:
             notices.append(parsed.side_goals_problem[0].upper() + parsed.side_goals_problem[1:] + ".")
         if parsed.place_note_problem:
             notices.append(parsed.place_note_problem[0].upper() + parsed.place_note_problem[1:] + ".")
+        if parsed.done_problem:
+            notices.append(parsed.done_problem[0].upper() + parsed.done_problem[1:] + ".")
         for name in parsed.recall:
             entry = self.knowledge.get(name)
             if entry is None:
@@ -1256,6 +1292,8 @@ class _Trial:
             record.extra["knowledge"]["side_goals_problem"] = parsed.side_goals_problem
         if parsed.place_note_problem:
             record.extra["knowledge"]["place_note_problem"] = parsed.place_note_problem
+        if parsed.done_problem:
+            record.extra["knowledge"]["done_problem"] = parsed.done_problem
         if changes:
             self.notify(
                 "knowledge", turn=turn, changes=[c.line() for c in changes],
@@ -1326,7 +1364,7 @@ class _Trial:
         record = pending.record
         turn = record.turn
         prompt = build_reflection_prompt(
-            self.config, self.adapter_text, observation, self.knowledge, self.transcript, pending.reason
+            self.config, self.adapter_text, observation, self.knowledge, self.transcript, pending.reason, turn=turn
         )
         place_notes = self.config.help.place_notes
         schema = reflection_schema(place_notes=place_notes) if self.config.model.json_schema else None
@@ -1408,7 +1446,7 @@ class _Trial:
             shown = shown_every_turn(self.config.help, observation)  # the facts this reflection was shown
             changes = self.knowledge.apply(
                 parsed.goals, parsed.remember, turn, side_goals=parsed.side_goals, set_aside=parsed.set_aside,
-                shown=shown, place=observation.location,
+                shown=shown, place=observation.location, done=parsed.done,
             )
             if place_notes:
                 changes += self.knowledge.apply_place(
@@ -1419,7 +1457,7 @@ class _Trial:
                 info["side_goals_problem"] = parsed.side_goals_problem
             if parsed.set_aside_problem:
                 info["set_aside_problem"] = parsed.set_aside_problem
-            for key in ("place_note_problem", "drop_place_notes_problem"):
+            for key in ("place_note_problem", "drop_place_notes_problem", "done_problem"):
                 if getattr(parsed, key):
                     info[key] = getattr(parsed, key)
             self.knowledge_notice = _join_notices(self.knowledge_notice, [c.notice for c in changes if c.notice])
@@ -1920,6 +1958,7 @@ class _Trial:
             self.seen_text = ()
             self.last_actions = None
             self.last_skipped = False
+            self._last_location = None  # a load is not the model's action taking it somewhere
             self._loaded_this_turn = True
             self._carry_ops.append({"kind": "checkpoint_load", "file": path.name})
             self._carry_intervention = Intervention("checkpoint_load", path.name)
