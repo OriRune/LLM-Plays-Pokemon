@@ -1,0 +1,99 @@
+# Unattended work plan, Nov 29 to 30, 2026
+
+About 20 hours without the user. Agreed with the user on Nov 29, 2026 (evening). The orchestrator
+works from this file and ticks items off in the log at the end.
+
+## Goals, in the user's order
+
+1. Test more models: which ones can actually play the game reliably? Slow models are allowed.
+2. Keep finding and fixing harness bugs.
+3. When bugs are mostly worked out and the models are tested, start on the noted features.
+
+## Step 1: finish what is in flight
+
+- [ ] Let the 12B target run end (`runs/20261129-192715_*`), tally it, audit it (Sonnet reader on
+      `tools/audit_turns.py digest`; verify every "harness wrong" claim before acting).
+- [ ] Merge WP7.16 (commit `ef7d608`, more map styles and the stronger probe) to `main`; fix the
+      `PromptConfig.map_style` docstring and the misplaced `comments_in_history` docstring.
+- [ ] **Map styles first, before any new run** (the user's instruction): on Gemma 12B,
+      `tools/probe_map.py configs/models/gemma12q4.toml --style all --n 8 --json ...` (about 85 min).
+      Pick the style by overall share right and the paired test against spans; weigh tokens.
+- [ ] Screenshot use: `tools/probe_vision.py configs/models/gemma12q4.toml --json ...` (23 min) and
+      `--describe`. If `conflict` follows the text nearly always and `both` is no better than `text`,
+      the ladder config drops the screenshot (`text_only`-style); otherwise it stays.
+- [ ] 12B with the visit record (`kb_full_explore_gemma12q4_visits.toml`, with the chosen map
+      style): the one-change run after the target run.
+- [ ] Fix the **ladder config**: the best map style, screenshot on or off as measured, and
+      whichever of `explore_target` and `visit_record` earned their place. Every later model runs on
+      this one config so the models can be compared. Thinking on demand stays, cap 2,000; if every
+      reflection still hits the cap, turn thinking off for reflections only. The `next` field stays.
+
+## Step 2: the model ladder
+
+Each model: 200 turns from the bedroom, `base_seed` 1000, no watch window (the user agreed; `view`
+replays a run afterwards), `--story`. Plus both probes per model (cheap; they give a reading score).
+
+| Order | Model | Notes |
+| --- | --- | --- |
+| 1 | Gemma 4 E4B (`gemmae4b`) | the next step down |
+| 2 | Gemma 4 E2B (archive drive, Q4_0 + mmproj) | only if E4B gets the starter |
+| 3 | Gemma 4 26B-A4B (`gemma`) | the step up |
+| 4 | Qwen3.6 35B (`qwen`) | the registry's most reliable model |
+| 5 | Qwen3.8 Flash-Next on Strata | the earlier ceiling, re-run on the new harness as the reference |
+| 6 | Small text-only models: **Inkling-2-Mini UD-IQ2_XXS** (`/mnt/models`; in place of Ministral, the user's choice), Ornith 1.5 9B, Qwen3.5 9B | `text_only`. Try running two games at once on the 12 GB card when two small servers fit (different ports; check VRAM first) |
+| 7 | **Gemma 4 31B** (`/mnt/models/gemma-4-31B-it-Q4_K_M.gguf`; spills into system RAM) | the slow-model slot. If too slow (say under about 3 tokens a second, or a turn over about 3 minutes), use **Nemotron 3.5 Bolt 74B-A9B** instead (all three parts are on the archive drive; `/mnt/models` has only two) |
+
+Rules:
+
+- A model that reaches `rival_battle_done` within 200 turns is resumed to 500 turns: does it reach
+  Viridian City, the parcel, the Pokédex? That is what "plays reliably" means here.
+- A model with over 10% skipped turns, or no milestone past `left_house`, gets one retry with a
+  change that fits what the audit shows (thinking on demand, `json_schema`, a smaller prompt), then
+  move on. Do not spend more than two runs on a model that flails.
+- The best two models get a second seed (`base_seed` 2000). Single runs have misled us already.
+- New model entries go in `tools/models_extra.json` (the user's registry is read only). A new model
+  gets `tools/probe_model.py` first: text, image and JSON replies, thinking on and off.
+
+## Step 3: bugs, throughout
+
+- Audit after every run; fix between runs, never under a live one (side branch or wait).
+- Full test suite only while no model is generating.
+- Queued: (a) the malformed JSON behind all 5 skipped turns of the second 12B run
+  (`"goals": ["X", "side_goals": [...`, the list never closed): see whether rescue can repair an
+  unclosed list, or whether the prompt wording invites it; (b) a walk or A at a coordinate that is a
+  thing in another place ("(4,1) here is a wall; in Professor Oak's Lab it is ..."); (c) why the
+  target line did not get 12B to Oak (from the audit).
+- Use Codex (astra, high effort) for adversarial review of any design change and for second
+  opinions on hard findings.
+
+## Step 4: features
+
+1. **Results page** (build first, while a run is going: it reads run folders only): one table of
+   every model and run with milestones by turn, skipped turns, notices, time, tokens, probe scores.
+   A `python -m harness` command that writes it, so it can be regenerated.
+2. The model names itself and the rival (then `Name:` and "your house" follow the save data, which
+   they already do).
+3. Watch-window panels for place notes and the visit record.
+4. Screens still not read: the PC and its storage, the learn-move question during evolution.
+
+## Guardrails
+
+- Push only `main`, never `--all`. Commits use the GitHub noreply address.
+- One model server at a time, except the deliberate two-small-models test. Stop Gemma before
+  Strata and the other way round. Only this project's servers are mine to stop.
+- The user has closed other applications; still check free RAM before a large model
+  (`earlyoom` ended Strata once under memory pressure).
+- Disk: the root drive had 11 GB free at the start (runs are about 7 MB per 200 turns). Check
+  `df` before long runs; never write model files anywhere.
+- No `sudo`. Never touch the ROM, `vendor/`, the user's registry, `/mnt/models` or the archive
+  drive except to read. No cloud model calls from the harness.
+- A run that floods errors is stopped, diagnosed and not retried blindly.
+- Never write into run folders by hand.
+
+## Log
+
+Kept below as work proceeds: time, what ran, the result, what changed.
+
+- Nov 29, 19:27: 12B target run started (`kb_full_explore_gemma12q4_target.toml`: map labels,
+  look-at marks, span map, target line, thinking cap 2,000). At turn 144: `left_house` at 5, no
+  starter yet.
