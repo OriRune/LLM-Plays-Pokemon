@@ -164,3 +164,16 @@ Kept below as work proceeds: time, what ran, the result, what changed.
   copied "[in Pallet Town]" tag is not stripped from goals; with no goals left (the model sent the
   same text in `goals` and `done`) nothing asks for new ones. Model patterns: one A per battle turn
   until turn 156, fought at 1 HP with a Potion in the bag, 9 of 13 reflections cut at the cap.
+- Nov 30, 01:03: the 12B run reached turn 500 (`runs/20261129-231317_*`): `parcel_obtained` at 310,
+  then 190 turns inside Viridian City (city 90 turns, Mart 87, Pokémon Center 78, house 20, school
+  19) without heading back to Pallet Town. 1 skipped turn (the `<unused49>` runaway outlasting the
+  60 s of retries), 17 area notices, 12 nudges, 7 escalations. Audit of turns 201 to 500 started.
+- Nov 30, 01:15: merged WP7.18 (the target's timeout counts only acts where it is shown; a stop is
+  forgotten once its scene has played; sides the player came in by come last: replayed over the
+  run, the line names the north edge on 19 of 19 town turns of 59 to 89, logged 0, and the north
+  side on 12 of 12 Route 1 turns of 163 to 180, logged 0), a copied "[in Place]" tag is stripped
+  from goals, an empty goals list asks for a goal, and the results page matches the map probe to
+  its model. Full suite: 2,982 passed. The ladder decision: every model runs the help that took 12B
+  to Viridian (`configs/ladder_*.toml`); the visit record is left out (untested with a model) and
+  becomes a side run on a second seed.
+- Nov 30, 01:18: ladder run 1 started: Gemma 4 E4B (`configs/ladder_gemmae4b.toml`), about 6 s a turn.
