@@ -198,3 +198,10 @@ Kept below as work proceeds: time, what ran, the result, what changed.
   with an unused way out is preferred).
 - Nov 30, 04:06: E4B run 2 started (`configs/ladder_gemmae4b_think.toml`, `runs/20261130-040555_*`);
   audit of run 1 started.
+- Nov 30, 04:25: audit of E4B run 1: no harness fault found. (4,7) is the sign "RED's house" beside
+  its own door; the model read it about 39 times, took it for another building and wrote "Professor
+  Oak: next door to RED's house". The target named the lab door (16,13) on about 100 prompts and
+  was never walked to. Missing feedback, queued as WP7.21 after WP7.20 (same files): a walk that
+  ends beside its tile does not say what the tile is; a sign read again gets no "same text as the
+  last N times" note, as people do. Not done on purpose: linking "RED's house" to "your house"
+  would be a hint. WP7.20 (walks plan around stops and unloaded objects) delegated.
