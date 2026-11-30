@@ -244,7 +244,8 @@ dropped like a direction, while an A between the two still runs and the walk aft
 
 The phrases (``_walk_phrase``), each starting the feedback line when the walk comes first:
 "Walked 14 steps to (36,20)." / "Walked 9 steps to (33,11), next to (34,11), facing right." /
-"You are at (4,3), across the counter from (2,3), facing left." / "You are already at (6,8)." /
+"You are at (4,3), across the counter from (2,3), facing left." / "You are already at (6,8) in
+Pallet Town." (WP7.21: with the place, the facts' location label) /
 "Walked 17 steps to (16,13), then entered <place>." (a warp) / "Walked 6 of 14 steps toward
 (36,20), then a battle started (wild Pidgey Lv 2)." / "Walked 3 of 9 steps toward (3,4), then
 blocked at (5,6)." / "No way to (36,5) was found from here." / "(60,3) is not in this place,
@@ -385,7 +386,7 @@ Notes on the map (``ActResult.blocked_note``)
 classification (``tilemap.py``, in its legend's words). They are read right after the press they
 are about, whatever the help switches say; the core shows them only with ``action_feedback`` and
 ``tile_grid`` on (and logs them in ``extra["blocked_note"]`` always). At most one of the first
-three, then the fourth:
+four, then the others:
 
 - A blocked move: when a direction press is blocked, or a walk ends ``blocked``, one sentence on
   what stands on the tile the player tried to enter, for the *last* blocked move of the act (None
@@ -411,6 +412,15 @@ three, then the fourth:
   (30,63), is the way out: press DOWN to leave (A is not needed)."; a door, stairs, a ledge or a
   sign that the facing press would use names that press. An A at the tile a block was just
   explained for keeps that explanation.
+- A walk that ended beside its target (WP7.21): when the act's last item is a ``walk_to`` whose
+  target cannot be stood on and the walk ended beside it, facing it (or the player already stood
+  there), the same classification said of the target tile (``tilemap.blocked_note(...,
+  target=True)``: "is" for "is in the way"): "A sign is at (4,7): signs cannot be walked onto.
+  Press A while facing it to read it." / "The tile at (5,7) is blocked (# on the map): it cannot
+  be walked on." / "A person (old man) is at (x,y)." A sign that opened on the last turn is told
+  by the feedback ("then walked into the sign ..."), and gets no note. Until WP7.21 such a walk
+  had no note at all, since no move was blocked: a small model sent ``walk_to [5,7]`` at a wall
+  beside a door and went on calling it a door.
 - The way back: when the act's last map change left the player where it put them (any later
   presses moved nothing) and the player is free, ``tilemap.way_back`` looks at the tile under the
   player and the four around for a warp whose destination is the map just left: "You are right
@@ -433,7 +443,9 @@ three, then the fourth:
 - The same text again (the adapter adds it, WP7.12): when the last conversation that ended in the
   act showed the same text as at least the 3 before it with the same person or thing: "The item
   ball at (8,4) showed the same text as the last 3 times." / "The fat man at (13,17) said the same
-  as the last 4 times."
+  as the last 4 times." Signs too (WP7.21, ``explore.Explorer.same_sign_note``), from the third
+  reading in a row with the same text: "The sign at (4,7) showed the same text as the last 2 times
+  you read it ("RED's house")."
 
 Feedback line
 =============
@@ -934,6 +946,8 @@ class WalkRun:
     over_stop: tuple[int, int] | None = None   # a stop the walk's plan crossed, none avoiding it being found
     over_stop_words: str | None = None    # what stopped the player there, as the memory says it (at plan time)
     plain: bool = False                   # plans avoid nothing (a detour whose avoiding way was over its cap)
+    place: str | None = None              # the location label where the walk began (WP7.21: "already at ... in X")
+    target_note: str | None = None        # a walk_to that ended beside its target: what that tile is (WP7.21)
 
     def to_json(self) -> dict[str, Any]:
         out = {
@@ -1354,6 +1368,12 @@ class Executor:
                         continue
                 stop = event
                 break
+        last_item = timeline[-1] if timeline else None
+        if type(last_item) is WalkRun and last_item.target_note:
+            # The act ended with a walk that stopped beside a tile that cannot be stood on: what that
+            # tile is (an earlier block's note is about an earlier move). A later press that ran
+            # (an A at a sign, say) says what came of it instead.
+            note, note_tile = last_item.target_note, last_item.target
         auto_records: list[PressRecord] = []
         auto: dict[str, Any] | None = None
         if auto_advance_text:
@@ -1591,6 +1611,7 @@ class Executor:
         s = before.snapshot
         walk.start = walk.end = (s.x, s.y)
         walk.facing = s.facing
+        walk.place = before.location
         target = walk.target
         if not cleared or before.mode_state.mode != OVERWORLD:
             walk.ended, walk.reason = "not_free", _busy_reason(before.mode_state, cleared)
@@ -1690,6 +1711,11 @@ class Executor:
                 return before, cleared, WALK_FAILED
         walk.ended = "arrived"
         walk.planned = walk.steps
+        if route.kind == "beside" and type(walk) is WalkRun:
+            # The target cannot be stood on: say what it is, in the words of a blocked move's note
+            # (see "Notes on the map"). Read on the settled frame the walk ended on.
+            toward = _toward(walk.end, target) or before.snapshot.facing
+            walk.target_note = blocked_note(self.bridge, self.profile, toward, before.mode_state, target=True)
         return before, cleared, None
 
     def _go(self, go: GoRun, index: int, before: Facts, cleared: bool, log: TextLog,
@@ -1972,6 +1998,14 @@ def _facing_tile(facts: Facts) -> tuple[int, int] | None:
     s = facts.snapshot
     d = {"up": (0, -1), "down": (0, 1), "left": (-1, 0), "right": (1, 0)}.get(s.facing)
     return None if d is None else (s.x + d[0], s.y + d[1])
+
+
+def _toward(here: tuple[int, int] | None, there: tuple[int, int]) -> str | None:
+    """The direction from ``here`` to the tile ``there`` next to it, or None when it is not next to it."""
+    if here is None:
+        return None
+    step = (there[0] - here[0], there[1] - here[1])
+    return {(0, -1): "up", (0, 1): "down", (-1, 0): "left", (1, 0): "right"}.get(step)
 
 
 def _did_nothing_in_field(r: PressRecord) -> bool:
@@ -2549,7 +2583,7 @@ def _walk_phrase(w: WalkRun) -> str:
         if n == 0:
             if w.kind == "warp" and then:      # the only press went through it: no step was walked
                 return f"went through {t}{then}"
-            return f"you are already at {t}{then}"
+            return f"you are already at {t}{_in_place(w)}{then}"
         return f"walked {steps} to {t}{then}"
     if w.ended == "stopped":
         if n == 0:
@@ -2562,6 +2596,12 @@ def _walk_phrase(w: WalkRun) -> str:
     if w.ended == "cap":
         return f"walked {of} toward {t}; one walk goes at most {pathfind.MAX_WALK_STEPS} steps"
     return f"walked {steps} toward {t} and ended at {end}, facing {w.facing}"     # moved_off
+
+
+def _in_place(w: WalkRun) -> str:
+    """" in <place>" for a walk that began in a known place (WP7.21: a coordinate written in another
+    place is visibly about this one: "You are already at (4,7) in Pallet Town - your house 1F.")."""
+    return f" in {w.place}" if w.place else ""
 
 
 def _why_words(why: "pathfind.NoWay | None", tile: str | None) -> str:

@@ -1521,12 +1521,19 @@ def _sign_clause(tm: TileMap, tile, side: str) -> str:
     return " It has nothing to read."
 
 
-def blocked_note(bridge, profile, direction: str, mode_state=None) -> str | None:
+def blocked_note(bridge, profile, direction: str, mode_state=None, *, target: bool = False) -> str | None:
     """One plain sentence on what stands on the tile the player tried to enter by pressing
     ``direction`` from where they stand now, in the words of the text map's legend; None when
     the map is not on screen or the tile is one the map shows as walkable (a script pushed the
     player back, someone moved: the kind cannot be told). Read-only; call it on the settled
-    frame after a blocked press (or before a press that cannot succeed)."""
+    frame after a blocked press (or before a press that cannot succeed).
+
+    ``target`` (WP7.21): the tile is where a ``walk_to`` was sent and the walk ended beside it,
+    facing it; the same classification and words, said of the tile rather than of a move ("A sign
+    is at (4,7): signs cannot be walked onto. Press A while facing it to read it.", "The tile at
+    (5,7) is blocked (# on the map): it cannot be walked on."). Before, such a walk ended with
+    only "You are at (5,8), next to (5,7), facing up.", and a small model went on taking (5,7)
+    for a door (E4B run, Nov 30, 2026)."""
     tm = read_tilemap(bridge, profile, mode_state)
     if tm is None or direction not in DIRECTIONS:
         return None
@@ -1537,32 +1544,33 @@ def blocked_note(bridge, profile, direction: str, mode_state=None) -> str | None
     if cell is None:
         return None
     g = FieldGrid(bridge, profile, px - 2, py - 2, 5, 5)
+    way = "is" if target else "is in the way"
     if cell in (PERSON, THING):
         thing = next((t for t in tm.things if (t.x, t.y) == (x, y) and ANOTHER_LEVEL not in t.word), None)
         if thing is None:
             return None
         if cell == PERSON:
-            text = f"A person ({thing.word}) is in the way at ({x},{y})."
+            text = f"A person ({thing.word}) {way} at ({x},{y})."
         else:
-            text = f"An object ({thing.word}) is in the way at ({x},{y}): face it and press A to check it."
+            text = f"An object ({thing.word}) {way} at ({x},{y}): face it and press A to check it."
     elif cell in LEDGE.values():
         jump = next(d for d, glyph in LEDGE.items() if glyph == cell)
         if jump == direction:
             return None          # the way it can be jumped: the map cannot say why the jump failed
-        text = f"A ledge is in the way at ({x},{y}): it can only be jumped {jump} from {_JUMP_FROM[jump]}."
+        text = f"A ledge {way} at ({x},{y}): it can only be jumped {jump} from {_JUMP_FROM[jump]}."
     elif g.closed_between((px, py), direction) and cell != BLOCKED:
         a, b = sorted(((px, py), (x, y)), key=lambda t: (t[1], t[0]))
-        text = f"A wall is in the way between ({a[0]},{a[1]}) and ({b[0]},{b[1]})."
+        text = f"A wall {way} between ({a[0]},{a[1]}) and ({b[0]},{b[1]})."
     elif cell == SIGN:
-        text = f"A sign is in the way at ({x},{y}): signs cannot be walked onto." + _sign_clause(tm, (x, y), SIDE[direction])
+        text = f"A sign {way} at ({x},{y}): signs cannot be walked onto." + _sign_clause(tm, (x, y), SIDE[direction])
     elif cell == COUNTER:
-        text = f"A counter is in the way at ({x},{y}): talk across it."
+        text = f"A counter {way} at ({x},{y}): talk across it."
     elif cell == DOOR:
         if direction == "up":
             return None
-        text = f"A door is in the way at ({x},{y}): walk up into it."
+        text = f"A door {way} at ({x},{y}): walk up into it."
     elif cell == WATER:
-        text = f"Water is in the way at ({x},{y}): it cannot be walked on."
+        text = f"Water {way} at ({x},{y}): it cannot be walked on."
     elif cell == BLOCKED:
         if g.off_map_edge(x, y):
             text = f"The edge of this place is at ({x},{y}): no other place connects there."

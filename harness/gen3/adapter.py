@@ -40,7 +40,9 @@ through each exit for the explored text and the way-back note (WP7.12). When the
 conversation that ended in the act showed the same text as at least ``SAME_TEXT_TIMES`` before it
 with the same person or thing, a sentence saying so ("The item ball at (8,4) showed the same text
 as the last 3 times.") is added to ``ActResult.blocked_note``, which the core shows under the same
-switches as the other notes on the map (``action_feedback`` and ``tile_grid``).
+switches as the other notes on the map (``action_feedback`` and ``tile_grid``). So is the sign
+sentence of WP7.21 (``Explorer.same_sign_note``: "The sign at (4,7) showed the same text as the last
+2 times you read it ("RED's house").") for the last sign reading that ended in the act.
 
 ``act`` also takes ``WalkTo`` items (the ``pathfinder`` switch; the core passes them only when
 it is on): the executor finds the way over the whole current map and walks it press by press
@@ -344,9 +346,9 @@ class Gen3Adapter:
             self.tracker.update(record.after.milestones_now)
         self.last_details = details
         note = result.blocked_note
-        same = self._same_text_note()
-        if same:
-            note = f"{note} {same}" if note else same
+        for same in (self._same_text_note(), self.explorer.same_sign_note()):
+            if same:
+                note = f"{note} {same}" if note else same
         visit, replaces = self._visit_note(note)
         self.last_visit_note = (visit, replaces)
         if visit is not None:
