@@ -356,6 +356,28 @@ the people; the tile is named when one of them alone closes it); the tile cannot
 tile within ``pathfind.NEAR_TILES`` that can; or the tile can be stood on but nothing on this map
 connects it to the player. ``details['walks']`` has ``why`` and ``near``.
 
+Stops and people off the screen (WP7.20)
+----------------------------------------
+
+Every plan of a walk_to, a go_to (and its choice of exit) and a way around goes through
+``pathfind.plan_avoiding`` with two things to keep off where it can: the tiles where the exploration
+memory holds a stop in force on this map (``Explorer.active_stops``: a step there started a message
+by itself and the game walked the player back, met twice with the same words or within the last
+acts; ``explore.py``, "Stops that hold"), and the map's objects not loaded now, at their template
+tiles (``pathfind.read_unloaded``; ``gObjectEvents`` holds only the people near the screen, so a
+plain plan walked into the old man of Viridian City once he came into view). A way that keeps off
+both is taken, else one that keeps off the people only, else the stops only, else the plain way:
+a stop can end without anything the memory watches, so a walk whose target lies past one is never
+refused. When the way taken steps on a stop, the feedback says so after the walk phrase: 'The only
+way found crosses (22,11), where you were stopped before by "I absolutely forbid you from going
+through here!" (2 times, last 3 turns ago).' (the memory's words at plan time; once per stop and
+act, only for a walk that pressed something). A go_to prefers an exit whose way crosses no stop
+among those with the fewest exits to go. A way around that keeping off them makes longer than its
+cap is planned plainly instead (``WalkRun.plain``). ``details['walks']`` gives ``avoid`` (the
+stops, the count of objects not loaded, and which try of ``pathfind.AVOID_TRIES`` found the last
+plan) when there was anything to avoid, and ``over_stop``. With nothing of either on the plain way,
+the way is the plain plan's, so walks elsewhere are unchanged.
+
 Notes on the map (``ActResult.blocked_note``)
 =============================================
 
@@ -906,6 +928,12 @@ class WalkRun:
     max_steps: int = pathfind.MAX_WALK_STEPS          # steps before the walk ends ``cap``
     size: tuple[int, int] | None = None   # off_map: the current place's width and height
     elsewhere: str | None = None          # off_map: what the memory holds at the target in other places
+    stops: tuple[tuple[int, int], ...] = ()   # the memory's stops in force on this map (see "Stops and people off the screen")
+    unloaded: int = 0                     # objects of the map not loaded when the walk was first planned
+    avoided: str | None = None            # which try of pathfind.plan_avoiding found the last plan
+    over_stop: tuple[int, int] | None = None   # a stop the walk's plan crossed, none avoiding it being found
+    over_stop_words: str | None = None    # what stopped the player there, as the memory says it (at plan time)
+    plain: bool = False                   # plans avoid nothing (a detour whose avoiding way was over its cap)
 
     def to_json(self) -> dict[str, Any]:
         out = {
@@ -916,6 +944,10 @@ class WalkRun:
             "end": None if self.end is None else list(self.end), "facing": self.facing,
             "presses": len(self.records),
         }
+        if self.stops or self.unloaded:
+            out["avoid"] = {"stops": [list(t) for t in self.stops], "unloaded": self.unloaded, "plan": self.avoided}
+        if self.over_stop is not None:
+            out["over_stop"] = list(self.over_stop)
         if self.why is not None:
             out["why"] = self.why.reason
             out["near"] = None if self.why.near is None else list(self.why.near)
@@ -1367,6 +1399,8 @@ class Executor:
         refused = next((t for t in map(_refusal_sentence, detours) if t), None)
         if refused:                  # only with walk_around on: without it no detour is considered
             feedback += " " + refused
+        for sentence in _over_stop_sentences(walks + [d for d in detours if d.ended != "refused"]):
+            feedback += " " + sentence
         result = ActResult(
             executed=tuple(ran),
             requested=len(buttons),
@@ -1514,6 +1548,35 @@ class Executor:
         walk.blocked_note = self._blocked_note(button, after) if event == BLOCKED else None
         return after, cleared, event
 
+    def _avoid(self, walk: WalkRun, terrain: "pathfind.Terrain", snapshot) -> None:
+        """What the walk's plans keep off where they can (see "Stops and people off the screen"):
+        the memory's stops in force on this map, and the map's objects not loaded now."""
+        memory = self.memory
+        key = f"{snapshot.map_group}.{snapshot.map_num}"
+        walk.stops = tuple(memory.active_stops(key)) if memory is not None else ()
+        terrain.soft = pathfind.read_unloaded(self.bridge, self.profile)
+        walk.unloaded = len(terrain.soft)
+
+    def _plan(self, walk: WalkRun, terrain: "pathfind.Terrain", start: tuple[int, int], level: int,
+              snapshot) -> "pathfind.Route | None":
+        """The plan for a walk (``pathfind.plan_avoiding``): any way for a ``walk_to``; for a detour
+        (``walk.jumps`` set) one that jumps a ledge only where the straight run would have. Notes
+        the first stop a plan of the walk had to cross."""
+        if walk.plain:
+            soft, terrain.soft = terrain.soft, ()
+            planned = pathfind.plan_avoiding(terrain, start, level, walk.target, (), jumps=walk.jumps)
+            terrain.soft = soft
+        else:
+            planned = pathfind.plan_avoiding(terrain, start, level, walk.target, walk.stops, jumps=walk.jumps)
+        walk.avoided = planned.avoided
+        over = pathfind.crossed(planned.route, walk.stops)
+        if over is not None and walk.over_stop is None:
+            walk.over_stop = over
+            memory = self.memory
+            if memory is not None:
+                walk.over_stop_words = memory.stop_words(f"{snapshot.map_group}.{snapshot.map_num}", over)
+        return planned.route
+
     @staticmethod
     def _take(walk: WalkRun, route: "pathfind.Route") -> None:
         walk.kind, walk.stand, walk.face = route.kind, route.stand, route.face
@@ -1540,7 +1603,8 @@ class Executor:
             if memory is not None:
                 walk.elsewhere = memory.where_else(f"{s.map_group}.{s.map_num}", target)
             return before, cleared, WALK_FAILED
-        route = _plan_walk(walk, terrain, (s.x, s.y), terrain.player_elevation)
+        self._avoid(walk, terrain, s)
+        route = self._plan(walk, terrain, (s.x, s.y), terrain.player_elevation, s)
         if route is None:
             walk.ended = "no_way"
             walk.why = pathfind.why_no_way(terrain, (s.x, s.y), terrain.player_elevation, target)
@@ -1556,8 +1620,9 @@ class Executor:
                 walk.ended, walk.event = "blocked", BLOCKED
                 return False
             terrain.bodies, elevation = pathfind.read_bodies(self.bridge, self.profile)
+            terrain.soft = pathfind.read_unloaded(self.bridge, self.profile)
             here = (before.snapshot.x, before.snapshot.y)
-            again = _plan_walk(walk, terrain, here, elevation)
+            again = self._plan(walk, terrain, here, elevation, before.snapshot)
             if again is None:
                 walk.ended = "no_way"
                 return False
@@ -1654,7 +1719,8 @@ class Executor:
         # The first exit: of the links with the fewest exits still to go, the one this map lets the
         # player reach in the fewest steps (an edge is walked onto, then crossed with one press).
         terrain = pathfind.read_terrain(self.bridge, self.profile)
-        best = choose_exit(terrain, (s.x, s.y), terrain.player_elevation, res.options)
+        self._avoid(go, terrain, s)
+        best = choose_exit(terrain, (s.x, s.y), terrain.player_elevation, res.options, go.stops)
         names = self.places.names()
         if best is None:
             link = res.options[0][1]
@@ -1721,15 +1787,25 @@ class Executor:
         if pathfind.target_kind(terrain, whole.end, level) != "arrive":
             d.end_class = "P" if terrain.body_at(*whole.end) else terrain.tile(whole.end[0], whole.end[1], level)[0]
             return refuse("end_not_standable")  # a door, a sign, someone to face, a wall: meant, or not a place
-        route = pathfind.plan_around(terrain, (s.x, s.y), level, whole.end, whole.jumps)
+        self._avoid(d, terrain, s)
+        d.jumps = whole.jumps
+        route = self._plan(d, terrain, (s.x, s.y), level, s)
+        if route is not None and len(route.steps) > d.cap and d.avoided != "plain":
+            # Keeping off a stop or someone off the screen made the way around too long: the plain
+            # way decides, as before WP7.20 (a detour is short, and what it would avoid is a guess).
+            d.plain, d.over_stop, d.over_stop_words = True, None, None
+            route = self._plan(d, terrain, (s.x, s.y), level, s)
         if route is None:
+            d.jumps = None
             # said in the refusal: a walk_to would get there, but only over a ledge this run did not jump
             d.over_ledge = pathfind.plan(terrain, (s.x, s.y), level, whole.end) is not None
             return refuse("no_way")
         d.way = len(route.steps)
         if d.way == 0:
+            d.jumps = None
             return refuse("already_there")
         if d.way > d.cap:
+            d.jumps = None
             return refuse("cap")
         d.jumps, d.max_steps = whole.jumps, d.cap
         return self._walk(d, index, before, cleared, log, settles, records)
@@ -1742,22 +1818,16 @@ def _steps_in(steps) -> int:
     return sum(1 for step in steps if step.kind != "warp")
 
 
-def _plan_walk(walk: WalkRun, terrain: "pathfind.Terrain", start: tuple[int, int], level: int):
-    """The plan for a walk: any way for a ``walk_to``; for a detour (``walk.jumps`` set) one that
-    jumps a ledge only where the straight run would have."""
-    if walk.jumps is None:
-        return pathfind.plan(terrain, start, level, walk.target)
-    return pathfind.plan_around(terrain, start, level, walk.target, walk.jumps)
-
-
 def choose_exit(terrain: "pathfind.Terrain", start: tuple[int, int], level: int,
-                options: list[tuple[int, Any]]) -> tuple[int, int, Any, tuple[int, int]] | None:
+                options: list[tuple[int, Any]], stops=()) -> tuple[int, int, Any, tuple[int, int]] | None:
     """The exit tile a go_to walks to: of ``options`` (``(exits to go, places.Link)``, fewest
     first), among those with the fewest exits to go that have a tile the player can reach, the
-    tile reached in the fewest steps (ties: the first in the order given). An edge tile must be
-    one to stand on, any other exit one to go through. Returns ``(exits to go, steps, link,
-    tile)``, or None when no tile of any option can be reached (a one-way ledge in the way)."""
-    best = None
+    tile whose way (``pathfind.plan_avoiding``, keeping off ``stops`` and ``terrain.soft`` where it
+    can) crosses none of ``stops``, then the one reached in the fewest steps (ties: the first in the
+    order given). An edge tile must be one to stand on, any other exit one to go through. Returns
+    ``(exits to go, steps, link, tile)``, or None when no tile of any option can be reached (a
+    one-way ledge in the way)."""
+    best = rank = None
     for hops, link in options:
         if best is not None and hops > best[0]:
             break
@@ -1765,9 +1835,12 @@ def choose_exit(terrain: "pathfind.Terrain", start: tuple[int, int], level: int,
         for tile in link.tiles:
             if pathfind.target_kind(terrain, tile, level) != want:
                 continue
-            route = pathfind.plan(terrain, start, level, tile)
-            if route is not None and (best is None or len(route.steps) < best[1]):
-                best = (hops, len(route.steps), link, tile)
+            route = pathfind.plan_avoiding(terrain, start, level, tile, stops).route
+            if route is None:
+                continue
+            mine = (pathfind.crossed(route, stops) is not None, len(route.steps))
+            if best is None or mine < rank:
+                best, rank = (hops, len(route.steps), link, tile), mine
     return best
 
 
@@ -2560,6 +2633,20 @@ def _refusal_sentence(d: "DetourRun") -> str | None:
                            f"would not have jumped.")
         return head + f"no way to {t}, where these presses would have ended, was found from here."
     return head + f"the way around to {t} is {d.way} steps, too long for these presses (at most {d.cap})."
+
+
+def _over_stop_sentences(walks: list[WalkRun]) -> list[str]:
+    """One sentence per stop that a walk of the act went over because no way around it was found
+    (see "Stops and people off the screen"); only for walks that pressed something."""
+    out, said = [], set()
+    for w in walks:
+        if w.over_stop is None or not w.records or w.over_stop in said:
+            continue
+        said.add(w.over_stop)
+        x, y = w.over_stop
+        out.append(f"The only way found crosses ({x},{y}), where you were stopped before "
+                   f"{w.over_stop_words or 'by a message'}.")
+    return out
 
 
 def _or(words: list[str]) -> str:

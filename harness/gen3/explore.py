@@ -1435,6 +1435,15 @@ class Explorer:
             return []
         return sorted((t for t in m.stops if self._stop_active(m, t)), key=lambda p: (p[1], p[0]))
 
+    def stop_words(self, key: str, stop: tuple[int, int]) -> str:
+        """What stopped the player at ``stop`` of map ``key``, in the words of the explored text
+        (``by "I absolutely forbid you from going through here!" (2 times, last 3 turns ago)``), for
+        the walk that could only cross it (``actions.py``, WP7.20)."""
+        m = self.maps.get(key)
+        if m is None:
+            return "by a message"
+        return _StopSay(self, m).about(stop)
+
     def _stop_ways(self, m: MapMemory, ways: Distances) -> "_StopWays":
         """``ways`` with the stops in force that it reaches closed (kept while ``ways`` and the stops
         stay the same), and what lies past each such stop added to its ``StopInfo.behind``."""
