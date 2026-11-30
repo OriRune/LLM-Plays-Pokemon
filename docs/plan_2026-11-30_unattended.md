@@ -242,3 +242,8 @@ Kept below as work proceeds: time, what ran, the result, what changed.
   before fixing: a "north side" viewing tile kept for 50 turns after the player had passed it;
   a west-side target after the ledge jumps; no direction word on the side line; a detour refused
   for length does not name `walk_to`. 7 of 10 reflections were cut at the thinking cap.
+- Nov 30, 09:30: the resumed Qwen run was at turn 322 with no new milestone, going between Route 1
+  and Pallet Town on code without the goal fix or WP7.23, so I stopped it with a save
+  (`runs/20261130-082902_*`, operator quit). Merged and pushed both (3,060 passed). WP7.23
+  confirmed by replay: the stale viewing tile and the west-side target were faults (fixed); the
+  lab's "ground not walked" patch is real. Resumed from turn 322 for 178 turns on the fixed code.
