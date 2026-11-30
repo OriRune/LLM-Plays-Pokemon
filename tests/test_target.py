@@ -134,13 +134,18 @@ def test_a_side_not_seen_is_named_from_a_tile_that_brings_it_into_view_and_kept(
     ex.acts += 1
     t = _target(ex, "2.2", FIELD, (15, 11))                  # beside it: done; the next one
     assert t.tile == (15, 8) and t.steps == 3
-    ex.acts += TARGET_ACTS                                    # not followed for 25 acts: ended, not offered
-    t = _target(ex, "2.2", FIELD, (15, 11))
+    for _ in range(TARGET_ACTS):                              # given in 25 acts, not followed: ended, not offered
+        ex.acts += 1
+        t = _target(ex, "2.2", FIELD, (15, 11))
     assert ("2.2", 2, "up", ex.acts) in ex.targets_done and "north" not in t.text
     assert t.text.startswith("The west side of this place has not been seen: ")
-    ex.acts += DONE_ACTS                                      # the north is offered again
-    assert "north side" in _target(ex, "2.2", FIELD, (15, 11)).text
-    assert [d[2] for d in ex.targets_done] == ["left"]         # the west side ran out its 25 acts meanwhile
+    ex.acts += DONE_ACTS + 10                                 # elsewhere (another place, a battle): not counted
+    t = _target(ex, "2.2", FIELD, (15, 11))
+    assert t.text.startswith("The west side") and ex.held["2.2"].shown == 2 and ex.targets_done == []
+    for _ in range(TARGET_ACTS - 1):
+        ex.acts += 1
+        t = _target(ex, "2.2", FIELD, (15, 11))
+    assert "north side" in t.text and [d[2] for d in ex.targets_done] == ["left"]   # the west ran out its acts
 
 
 # --- class 3: ground seen and not walked ------------------------------------------------------
@@ -325,7 +330,7 @@ def test_rom_after_the_starter_the_walker_leaves_the_lab_for_route_1(bridge):
     fresh = Gen3Adapter(bridge)                                    # no memory: every house first
     bridge.load_state(STATES / "s4_lab_after_rival.state")
     lines = _walk(fresh, 40, lambda o, r: o.location == "Route 1")
-    assert fresh.observe().location == "Route 1" and len(lines) == 23
+    assert fresh.observe().location == "Route 1" and len(lines) == 22          # 23 before WP7.18
     assert lines[0] == ("A way out of here you have not used: the exit mat (6,12), press DOWN; 5 steps from here "
                         "to (6,12).")
     assert lines[-1] == ("A way out of here you have not used: the north edge at x=12..13, 6 steps from here to "

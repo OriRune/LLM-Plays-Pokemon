@@ -549,6 +549,9 @@ def _probe_model(data: dict[str, Any], probes_dir: Path, path: Path) -> str:
     named = data.get("model")
     if isinstance(named, str) and named:
         return short_model(named)
+    meta = data.get("meta") if isinstance(data.get("meta"), dict) else {}
+    if isinstance(meta.get("model"), str) and meta["model"]:  # tools/probe_map.py --json
+        return short_model(meta["model"])
     args = data.get("args") if isinstance(data.get("args"), dict) else {}
     config = args.get("config")
     if isinstance(config, str) and config:
@@ -858,7 +861,7 @@ def document(report: ResultsReport) -> tuple[str, list[str], list[Section]]:
     prog.notes.append(
         "Help: the preset when it is not `full`, then switches on (+) or off (-) against that preset, the thinking level "
         "and cap, and the map style when it is not the grid. The config file is the one `run.json` names (`config_file`); "
-        "no run has recorded one yet, so a name with `~` is a file in `configs/` whose settings match the run's saved config, "
+        "runs before Nov 29, 2026 recorded none, so a name with `~` is a file in `configs/` whose settings match the run's saved config, "
         "and `-` means none does."
     )
     sections.append(prog)

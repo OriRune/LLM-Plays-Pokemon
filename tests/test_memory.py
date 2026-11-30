@@ -258,3 +258,11 @@ def test_from_act_keeps_the_seen_text_and_the_episode():
     result = ActResult((Button.A,), 1, None, "ok", 10, seen_text=("one", "", "two"))
     e = HistoryEntry.from_act(3, [Press(Button.A)], result, episode="battle 2")
     assert e.seen_text == ("one", "two") and e.episode == "battle 2"
+
+
+def test_a_copied_place_tag_alone_is_stripped_from_a_goal():
+    from harness.core.memory import strip_goal_tags
+
+    assert strip_goal_tags("Talk to the fat man at (13,17)  [in Pallet Town]") == "Talk to the fat man at (13,17)"
+    assert strip_goal_tags("Read the sign  [in Pallet Town]  [written turn 30, while in Pallet Town]") == "Read the sign"
+    assert strip_goal_tags("Find the item [in the tall grass; near the sign]") == "Find the item [in the tall grass; near the sign]"

@@ -174,7 +174,7 @@ recent stop:
    tiles of its row or column, each tile given to the nearest side, plus the tiles one step past the
    map's edge (``MapMemory.rim``) not yet on screen beside an edge tile the planner reaches (an exit
    on an edge is known only once the tile past it was seen). The side with the most such tiles
-   first; of the seen tiles ``TARGET_MIN_STEPS`` or more away whose screen (15 x 11, as ``tilemap``
+   first (ranked otherwise since WP7.18, below); of the seen tiles ``TARGET_MIN_STEPS`` or more away whose screen (15 x 11, as ``tilemap``
    reads) would show at least ``MIN_GAIN`` of it (a rim tile counts ``MIN_GAIN``), those showing at
    least half as much as the best, the nearest ("The north side of this place has not been seen:
    (10,4), 8 steps from here, brings more of it into view.").
@@ -192,13 +192,43 @@ recent stop:
 A target given is kept (``Explorer.held``, per map, saved under ``exploration["targets"]``) with its
 walk counted again each time, until the player stands on it or beside it (a side or ground), what it
 named is gone (the exit used or tried, the side seen, the ground walked), there is no walk to it any
-more, a better class appears (1 beats 2 beats 3 beats 4), or ``TARGET_ACTS`` acts have passed since it
-was first given. A target ended by no walk or by the acts is not offered again for ``DONE_ACTS`` acts
+more, a better class appears (1 beats 2 beats 3 beats 4), or it has been given in ``TARGET_ACTS`` acts
+(acts gone by until WP7.18). A target ended by no walk or by the acts is not offered again for ``DONE_ACTS`` acts
 (``targets_done``: the exit, the side, ground within ``DONE_RADIUS`` tiles, or the other place). A
 target reached is not marked: what it named is then walked, seen or used anyway, and marking it would
 stop the next step along the same side. A memory saved before has no ``held``, ``targets_done`` or
 ``rim``; the rim is then rebuilt from the sides in ``edges`` (the tiles past each seen edge tile).
 Nothing comes from the story: only the memory, the layout's size and the planner.
+
+When a target ends, third version (WP7.18). Met in the 22:13 Gemma 4 12B run of Nov 29, 2026: on
+turns 59 to 89 the line skipped Pallet Town's north edge, the one way out not used, which the exit
+list of the same prompt gave with its steps; on turns 158 to 180 it named the south side of Route 1,
+behind the player, while the walk to it grew from 17 to 35 steps. Causes, found by replaying the run:
+the edge, given in 5 acts before Oak's scene, timed out on the first turn back from the lab because
+``TARGET_ACTS`` counted every act gone by (21 in the lab) and was then set aside for ``DONE_ACTS``;
+Oak's stop at (13,1) closed it until act 67 although its message had carried the player into the
+lab; and on Route 1 the north side timed out over 20 acts of battles, was set aside although the
+player had been seeing more of it, and the south came next by size. Now:
+
+- Only the acts a target is given in count toward ``TARGET_ACTS`` (``_Held.shown``): not acts in
+  another place, not battles. A way out that times out is set aside only when another way out is
+  left; else it is given again, counted anew.
+- A target that only a recent stop closes ends without being set aside (``stopped``): the stop keeps
+  it out while it lasts. A stop is forgotten when its message ended with the game taking the player
+  to another place (no direction pressed, a text box up at the last reading there:
+  ``_forget_carried``; for a memory saved before, a map change in the stop's act through no exit of
+  the place), or when the player stands on its tile with no text box up (its scene let the player
+  stay: the rival's battle in the lab). A stop that walks the player back ("Don't go away yet!") is
+  recorded again each time and kept.
+- Sides are ranked (``_sides_by_size``): sides whose edge the player has crossed (used or arrived
+  through) last; then sides with tiles past an edge the planner reaches not seen yet (the way on can
+  only be there); then by size. A side with only tiles 2 steps away is still named with one of them.
+- A side or ground target whose walk grew on ``AWAY_ACTS`` acts in a row it was given in, to
+  ``AWAY_STEPS`` past its shortest on this visit, ends as walked away from (``away``). A side that
+  times out or is walked away from is not set aside while the player has seen further toward it
+  since it was first given (``_front``): a new tile of the same side is named from where the player
+  is. Replayed over the 22:13 run, every turn in Pallet Town of 59 to 89 names the north edge and
+  every turn off the battle screen of 158 to 180 names the north of Route 1.
 
 A goal's place (WP7.13). ``place_of`` says which place a text such as a goal points at: the places
 where a coordinate in it ("(5,14)" or "5,14") is the tile of a door, stairs, exit mat, sign, person or
@@ -551,7 +581,8 @@ class MapMemory:
     stops: dict[tuple[int, int], int] = field(default_factory=dict)
     """Tiles where a step started a message by itself (no person, no sign: a script on the tile, such
     as Oak's "Hey! Don't go away yet!" in the lab), with the act it last happened in (WP7.13). The
-    exploration target does not lead over them for ``STOP_ACTS`` acts after that."""
+    exploration target does not lead over them for ``STOP_ACTS`` acts after that. A stop whose message
+    ended with the game taking the player to another place is forgotten (WP7.18, ``_forget_carried``)."""
     reach: set[tuple[int, int]] = field(default_factory=set)
     """Tiles the planner found a walk to while the player was on this map (WP7.13; the union over
     the readings that asked for the exploration target; empty in a memory saved before): which
@@ -931,6 +962,8 @@ class Explorer:
             direction = button if button in DIRECTIONS else None
             if source is not None:
                 self._depart(source, last[1], last[2], direction, name, key)
+                if direction is None and self._dialog_before:
+                    _forget_carried(source, self.acts)
             self._arrival = (key, x, y, source.name if source is not None else "", direction,
                              source.key if source is not None else None)
             self._cross(last[0], key, name)
@@ -963,6 +996,8 @@ class Explorer:
         if dialog and not self._dialog_before and last is not None and last[0] == key and (last[1], last[2]) != (x, y) \
                 and sign is None and (people is None or people.talking is None) and m.inside(x, y):
             m.stops[(x, y)] = self.acts         # a step onto this tile started a message (WP7.13)
+        elif not dialog and (x, y) in m.stops and last is not None and last[0] == key:
+            del m.stops[(x, y)]                 # free on it after its scene: the tile turns nobody back (WP7.18)
         self._dialog_before = dialog
         self._read_sign(m, sign)
         if people is None or people.key != key:
@@ -1527,13 +1562,21 @@ class Explorer:
             better = next((p for c in range(1, held.cls) if (p := f.best(c)) is not None), None)
             if better is not None:
                 return self._hold(key, better)
+            v = self._visit
+            if v is not None and v.key == key and held.last < v.began:
+                held.new_visit()
             kept, why = f.keep(held)
             if kept is not None:
+                held.count(self.acts, kept.steps)
                 return kept.target(key)
             del self.held[key]
-            if why in ("unreachable", "timeout"):
-                self.targets_done.append((key, held.cls, held.ident, self.acts))
-                f = _Finder(self, m, x, y, ways)
+            seeing = held.cls == 2 and held.front is not None and _front(m, held.ident) != held.front
+            if why in ("unreachable", "timeout", "away") and not seeing:
+                done = (key, held.cls, held.ident, self.acts)
+                self.targets_done.append(done)
+                if why == "timeout" and held.cls == 1 and _Finder(self, m, x, y, ways).best(1) is None:
+                    self.targets_done.remove(done)   # the only way out left: given again from now
+            f = _Finder(self, m, x, y, ways)
         for c in (1, 2, 3, 4):
             p = f.best(c)
             if p is not None:
@@ -1542,7 +1585,8 @@ class Explorer:
 
     def _hold(self, key: str, p: "_Pick") -> "Target":
         """Give ``p`` from now on (until ``_Finder.keep`` ends it)."""
-        self.held[key] = _Held(p.cls, p.ident, p.tile, self.acts)
+        self.held[key] = _Held(p.cls, p.ident, p.tile, self.acts, last=self.acts, near=p.steps, front=p.front,
+                               walk=p.steps)
         return p.target(key)
 
     def place_of(self, key: str, text: str) -> str | None:
@@ -1697,6 +1741,12 @@ class Explorer:
         self.acts = max(self.acts, int(data.get("acts", 0)))      # absent before WP7.12
         self._merge_visits(data.get("stays"))                      # absent before WP7.15
         self._merge_targets(data.get("targets"))                   # absent before WP7.17
+        # A memory saved before WP7.18 kept a stop whose message carried the player away: its act
+        # ended with a change of map through no exit of the place (the exits' passes say which).
+        for source, _, act in self.crossings:
+            m = self.maps.get(source)
+            if m is not None and act in m.stops.values() and not any(act in e.passes for e in m.exits.values()):
+                _forget_carried(m, act)
 
     def _targets_json(self) -> dict[str, Any]:
         return {
@@ -1744,13 +1794,27 @@ STOP_ACTS = 30
 enough that a script the story has since switched off (Oak stopping the player at the edge of
 Pallet Town) does not close the way for good."""
 TARGET_ACTS = 25
-"""A target is given at most this many acts in a row (WP7.17); then it is ended as not reached."""
+"""A target is given in at most this many acts (WP7.17); then it is ended as not reached. Since WP7.18
+only the acts it was given in count: acts spent in another place or in a battle do not. In the Nov 29
+22:13 Gemma run Pallet Town's north edge, given in 5 acts before Oak's scene, timed out on the first
+turn back from the lab 21 acts later and was kept out for 30 more."""
 DONE_ACTS = 30
-"""A target ended without being reached (no way to it any more, or ``TARGET_ACTS`` gone by) is not
-offered again for this many acts (WP7.17)."""
+"""A target ended without being reached (no way to it any more, ``TARGET_ACTS``, or walked away from)
+is not offered again for this many acts (WP7.17). Not for one that only a recent stop closes (the stop
+keeps it out while it lasts), and not for a side whose ground the player has been seeing meanwhile."""
+AWAY_ACTS = 3
+AWAY_STEPS = 8
+"""A side or ground target whose walk has grown in ``AWAY_ACTS`` acts in a row it was given in, to this
+many steps or more past the shortest it had on this visit, is ended: the player is walking away from
+it (WP7.18; the 22:13 run named the south of Route 1, behind the player, for 18 turns while the walk
+grew from 17 to 35 steps). One long jump is not enough: going into a house and coming out of another
+door changes the walk at once without saying anything about the target."""
 TARGET_MIN_STEPS = 3
 """A side to see or ground to walk is named only this many steps away or more (WP7.17): 43 of 159
-lines of the 19:27 Gemma run named a tile 1 or 2 steps away, which the model does on its own."""
+lines of the 19:27 Gemma run named a tile 1 or 2 steps away, which the model does on its own. Since
+WP7.18 a side whose only such tiles are 2 steps away (and 2 tiles across or down) is still named with
+one of them rather than passed over: a walker on Route 1 two steps below the last rows of the north
+side was sent west and then 18 steps back south-east before the north edge came into view."""
 WALKED_NEAR = 2
 """Ground within this many tiles (across and down, either) of a tile stood on counts as walked
 (WP7.17): the same 5 x 5 as the old blocks, but centred on the player's tiles. The old blocks were
@@ -1769,21 +1833,56 @@ SCREEN_LEFT, SCREEN_RIGHT, SCREEN_UP, SCREEN_DOWN = 7, 7, 5, 5
 @dataclass
 class _Held:
     """A target given: its class, what it is (1: the exit group's first tile; 2: the side; 3: the
-    tile; 4: the other place's key), the tile named and the act it was first given in."""
+    tile; 4: the other place's key), the tile named and the act it was first given in; since WP7.18
+    also the acts it was given in (``shown``, the last one ``last``), the shortest walk to it given
+    on this visit (``near``), the walk the last act it was given in (``walk``) and in how many of
+    those acts in a row the walk had grown (``grew``), and, for a side, the furthest row or column seen
+    toward it when it was first given (``front``, ``_front``)."""
     cls: int
     ident: Any
     tile: tuple[int, int]
     given: int
+    shown: int = 1
+    last: int = -1
+    near: int | None = None
+    front: int | None = None
+    walk: int | None = None
+    grew: int = 0
+
+    def count(self, act: int, steps: int | None) -> None:
+        """Given again in ``act`` with a walk of ``steps``."""
+        if act != self.last:
+            self.shown += 1
+            self.last = act
+            self.grew = self.grew + 1 if steps is not None and self.walk is not None and steps > self.walk else 0
+            self.walk = steps
+        if steps is not None:
+            self.near = steps if self.near is None else min(self.near, steps)
+
+    def new_visit(self) -> None:
+        """The player left the place and came back since it was last given: walking away from it is
+        judged from here."""
+        self.near, self.walk, self.grew = None, None, 0
+
+    def away(self, act: int, steps: int) -> bool:
+        """A walk of ``steps`` in ``act`` would be the ``AWAY_ACTS``-th act in a row it was given in
+        with a longer walk, and ``AWAY_STEPS`` or more longer than the shortest of this visit."""
+        return act != self.last and self.walk is not None and steps > self.walk and self.grew + 1 >= AWAY_ACTS \
+            and self.near is not None and steps >= self.near + AWAY_STEPS
 
     def to_json(self) -> list[Any]:
         return [self.cls, list(self.ident) if isinstance(self.ident, tuple) else self.ident,
-                list(self.tile), self.given]
+                list(self.tile), self.given, self.shown, self.last, self.near, self.front, self.walk, self.grew]
 
     @classmethod
     def from_json(cls, data: list[Any]) -> "_Held":
-        c, ident, tile, given = data
+        c, ident, tile, given, *rest = data            # four items before WP7.18
+        shown, last, near, front, walk, grew = (list(rest) + [1, int(given), None, None, None, 0][len(rest):])[:6]
+
+        def opt(v):
+            return None if v is None else int(v)
         return cls(int(c), tuple(ident) if isinstance(ident, list) else ident, (int(tile[0]), int(tile[1])),
-                   int(given))
+                   int(given), int(shown), int(last), opt(near), opt(front), opt(walk), int(grew))
 
 
 @dataclass
@@ -1795,10 +1894,36 @@ class _Pick:
     steps: int
     text: str
     press: str | None = None
+    front: int | None = None
+    """For a side: the furthest row or column seen toward it (``_front``)."""
 
     def target(self, key: str) -> Target:
         kind = {1: "exit", 2: "side", 3: "ground", 4: "elsewhere"}[self.cls]
         return Target(self.text, key, self.tile, self.steps, kind, self.press)
+
+
+def _forget_carried(m: MapMemory, act: int) -> None:
+    """The message a step onto a stop of ``m`` started in ``act`` ended with the game taking the player
+    to another place (no direction pressed, a text box up at the last reading there): the scene that
+    stop started has played, and the stop closes nothing any more (WP7.18). Met in the Nov 29 22:13
+    Gemma run: Oak's "Hey! Wait!" at (13,1) of Pallet Town led the player into the lab, and the stop
+    kept the town's north edge out of the target for the first 9 turns back after the starter."""
+    for t in [t for t, a in m.stops.items() if a == act]:
+        del m.stops[t]
+
+
+def _front(m: MapMemory, side: str) -> int:
+    """The furthest row (north, south) or column (west, east) of ``m`` seen toward ``side``, counting
+    the rim: it moves only when the player has seen further that way (WP7.18). A count of the side's
+    tiles not seen would not do: seeing new columns to the east adds tiles to the north side."""
+    tiles = m.seen | m.rim
+    if side == "up":
+        return min(y for _, y in tiles)
+    if side == "down":
+        return max(y for _, y in tiles)
+    if side == "left":
+        return min(x for x, _ in tiles)
+    return max(x for x, _ in tiles)
 
 
 def _cheb(a: tuple[int, int], b: tuple[int, int]) -> int:
@@ -1949,10 +2074,19 @@ def _exit_reached(g: "_Group", reach: set[tuple[int, int]]) -> bool:
     return False
 
 
-def _sides_by_size(sides: dict[str, set]) -> list[str]:
-    """The sides with ground not seen, the most tiles first (rim tiles count one each here: their
-    weight only makes a screen that shows one worth a walk; north, south, west, east on a tie)."""
-    return sorted((s for s in SIDES if sides[s]), key=lambda s: (-len(sides[s]), SIDES.index(s)))
+def _sides_by_size(sides: dict[str, set], m: MapMemory) -> list[str]:
+    """The sides with ground not seen, in this order (WP7.18): first those whose map edge the player
+    has not crossed (an edge used or arrived through is where the player has been, the way back, not
+    the way on), then those with tiles past an edge the planner reaches not seen yet (only there can
+    the place lead on), then the most tiles first (rim tiles count one each here: their weight only
+    makes a screen that shows one worth a walk; north, south, west, east on a tie). By size alone, a
+    walker two thirds up Route 1 was sent to its west side, 124 tiles of trees no walk reaches, before
+    the 51 of the north with the way on."""
+    crossed = {e.direction for e in m.exits.values() if e.kind == K_EDGE and (e.used or e.came_from)}
+
+    def rank(s: str):
+        return s in crossed, all(m.inside(*t) for t in sides[s]), -len(sides[s]), SIDES.index(s)
+    return sorted((s for s in SIDES if sides[s]), key=rank)
 
 
 class _Finder:
@@ -2049,18 +2183,20 @@ class _Finder:
             if steps is None or not self.clear(t, steps) or not self.window(side).count(*t):
                 return None
             return self._side_pick(side, t, steps)
-        for side in _sides_by_size(self.sides()):
+        for side in _sides_by_size(self.sides(), self.m):
             if self.done(self.m.key, 2, side):
                 continue
             win = self.window(side)
-            cands = []
+            cands, close = [], []
             for t, found in self.ways.tiles.items():
                 steps = found[0][0]
-                if steps < TARGET_MIN_STEPS or not self.standable(t):
+                near = steps < TARGET_MIN_STEPS
+                if (near and _cheb(t, self.at) < 2) or not self.standable(t):
                     continue
                 gain = win.count(*t)
                 if gain >= MIN_GAIN and self.clear(t, steps):
-                    cands.append((steps, -gain, t[1], t[0]))
+                    (close if near else cands).append((steps, -gain, t[1], t[0]))
+            cands = cands or close      # only 2 steps on: still this side, not another one behind you
             if not cands:
                 continue
             need = max(MIN_GAIN, (-min(c[1] for c in cands) + 1) // 2)
@@ -2071,7 +2207,7 @@ class _Finder:
     def _side_pick(self, side: str, t: tuple[int, int], steps: int) -> _Pick:
         text = (f"The {SIDE_WORDS[side]} side of this place has not been seen: ({t[0]},{t[1]}), "
                 f"{_steps_words(steps)} from here, brings more of it into view.")
-        return _Pick(2, side, t, steps, text)
+        return _Pick(2, side, t, steps, text, front=_front(self.m, side))
 
     # --- class 3: ground seen and not walked ---------------------------------------------------
 
@@ -2177,7 +2313,7 @@ class _Finder:
             return f"{_exit_words(groups[0])} has not been used"
         stand = {t for t in reach & o.seen if (e := o.exits.get(t)) is None or e.kind == K_EDGE}
         sides = _unseen_sides(o, o.reach)
-        for side in _sides_by_size(sides):
+        for side in _sides_by_size(sides, o):
             win = _Window(o, sides[side])
             if not self.done(o.key, 2, side) and any(win.count(*t) >= MIN_GAIN for t in stand):
                 return f"the {SIDE_WORDS[side]} side has not been seen"
@@ -2194,10 +2330,26 @@ class _Finder:
 
     def keep(self, held: _Held) -> tuple[_Pick | None, str]:
         """The target given before, with its walk as it is now, or None and why it ended:
-        ``timeout`` (``TARGET_ACTS``), ``reached`` (the player stands on it or beside it, or what it
-        named is no longer there to see, walk or use) or ``unreachable``."""
-        if self.ex.acts - held.given >= TARGET_ACTS:
+        ``timeout`` (given in ``TARGET_ACTS`` acts), ``reached`` (the player stands on it or beside it,
+        or what it named is no longer there to see, walk or use), ``away`` (a side or ground walked
+        away from: ``_Held.away``), ``stopped`` (only a recent stop closes the walk) or
+        ``unreachable``."""
+        if held.shown >= TARGET_ACTS and held.last != self.ex.acts:
             return None, "timeout"
+        p, why = self._again(held)
+        if p is None and why == "unreachable" and self.via:
+            via, self.via = self.via, []          # would it be there but for the stops?
+            try:
+                if self._again(held)[0] is not None:
+                    why = "stopped"
+            finally:
+                self.via = via
+        if p is not None and held.cls in (2, 3) and held.away(self.ex.acts, p.steps):
+            return None, "away"
+        return p, why
+
+    def _again(self, held: _Held) -> tuple[_Pick | None, str]:
+        """``keep`` without the count of acts: the target as it is now, or None and why."""
         if held.cls == 1:
             g = next((g for g in _groups(self.m) if g.tiles[0] == held.ident), None)
             if g is None or not g.untried:

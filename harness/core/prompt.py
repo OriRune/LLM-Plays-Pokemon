@@ -260,6 +260,10 @@ __all__ = [
 
 NONE_MARKER = "(none)"
 
+#: The goals section while the model holds no goal (and the operator pinned none): a model that sent its
+#: last goal in "done" was shown a bare "(none)" and went on with no goal (Gemma 12B, Nov 29, 2026).
+NO_GOALS_LINE = '(none) You have no goal now: send "goals" with what you are trying to do next.'
+
 
 # --------------------------------------------------------------------------
 # Rules (part 1)
@@ -1077,7 +1081,8 @@ def _knowledge_sections(
     )
     return [
         *_pinned_section(knowledge),
-        ("goals", _section("Your goals", "\n".join([*(goal_lines or [NONE_MARKER]), *([next_line] if next_line else [])]))),
+        ("goals", _section("Your goals", "\n".join([
+            *(goal_lines or [NONE_MARKER if knowledge.pinned else NO_GOALS_LINE]), *([next_line] if next_line else [])]))),
         *side,
         *_set_aside_section(knowledge),
         ("knowledge", _section(known_title, "\n".join(_entry_line(e, show_place) for e in known) or NONE_MARKER)),

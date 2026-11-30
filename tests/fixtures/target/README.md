@@ -11,3 +11,17 @@ Copied unchanged from the checkpoints of the Gemma 4 12B run of Nov 29, 2026
   shows that older sidecars load.
 
 Used by `tests/test_target.py`.
+
+## WP7.18
+
+Copied unchanged from the checkpoints of the Gemma 4 12B run of Nov 29, 2026, 22:13
+(`runs/20261129-221331_gemma-4-12b-it-qat-q4_0_open_run_full/trial_1/checkpoints/`), whose target
+line skipped Pallet Town's north edge on turns 59 to 89 and named the south of Route 1, behind the
+player, on turns 158 to 180. Both sidecars are from before WP7.18 (targets held in four items).
+
+- `lab_rival_done.state` and `.adapter.json`: `milestone_rival_battle_done.state`, turn 57, in Oak's
+  lab right after the rival battle. The memory holds the stop at Pallet Town (13,1) from act 37
+  (Oak's "Hey! Wait!", which carried the player into the lab), the stop at the lab's (7,8) from act
+  45 (the rival's "Wait, RED!") and the town's north edge held as the target since act 32.
+- `route1_turn150.state` and `.adapter.json`: `turn_000150.state`, Route 1 at (17,27), the north side
+  held as the target since act 127.
