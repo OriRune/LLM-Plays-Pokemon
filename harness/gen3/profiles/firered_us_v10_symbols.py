@@ -81,6 +81,7 @@ SYMBOLS = {
     "CB2_TrainerCard":                                            (0x08089070, 0x16),  # l
     "CB2_BuyMenu":                                                (0x0809ADE4, 0x1A),  # l
     "CB2_PokeStorage":                                            (0x0808CDC4, 0x1E),  # l
+    "CB2_ExitPokeStorage":                                        (0x0808C7B4, 0x2C),  # g
     "CB2_RegionMap":                                              (0x080C08B4, 0x16),  # l
     "CB2_NamingScreen":                                           (0x0809FB70, 0x16),  # l
     "CB2_InitTitleScreen":                                        (0x08078914, 0x220),  # g
@@ -305,4 +306,60 @@ SYMBOLS = {
     "gBattlePartyCurrentOrder":                                   (0x0203B0DC, 0x3),  # g
     "gChosenActionByBattler":                                     (0x02023D7C, 0x4),  # g
     "gText_MoveToWhere":                                          (0x084171F1, 0xF),  # g
+    "EventScript_PCMainMenu":                                     (0x081A6998, None),  # g
+    "EventScript_ChoosePCMenu":                                   (0x081A69A8, None),  # g
+    "Text_AccessWhichPC":                                         (0x081A508A, None),  # g
+    "gText_SomeoneSPc":                                           (0x08417B9F, 0xD),  # g
+    "gText_BillSPc":                                              (0x08417BAC, 0xA),  # g
+    "gText_SPc":                                                  (0x08417BB6, 0x8),  # g
+    "gText_ProfOakSPc":                                           (0x08417BD3, 0xF),  # g
+    "gText_HallOfFame_2":                                         (0x08417BBE, 0xD),  # g
+    "gText_LogOff":                                               (0x08417BCB, 0x8),  # g
+    "Task_TopMenuHandleInput_PlayerPc":                           (0x080EB81C, 0xA0),  # l Task_TopMenuHandleInput
+    "Task_DrawPlayerPcTopMenu":                                   (0x080EB74C, 0xD0),  # l
+    "Task_TopMenu_ItemStorageSubmenu_HandleInput":                (0x080EBAB8, 0xB8),  # l
+    "Task_ReturnToItemStorageSubmenu":                            (0x080EBBDC, 0x30),  # l
+    "Task_WithdrawItem_WaitFadeAndGoToItemStorage":               (0x080EBCD8, 0x40),  # l
+    "Task_DepositItem_WaitFadeAndGoToBag":                        (0x080EBB70, 0x44),  # l
+    "CB2_ReturnFromDepositMenu":                                  (0x080EBC0C, 0x2C),  # l
+    "sMenuActions_TopMenu":                                       (0x084021E8, 0x18),  # l
+    "sMenuActions_ItemPc":                                        (0x08402208, 0x18),  # l
+    "sItemStorageActionDescriptionPtrs":                          (0x084021DC, 0xC),  # l
+    "sItemOrder":                                                 (0x0203AABC, 0x4),  # l
+    "sTopMenuItemCount":                                          (0x0203AAC0, 0x1),  # l
+    "gText_WhatWouldYouLikeToDo":                                 (0x08416262, 0x1B),  # g
+    "ItemPc_MainCB":                                              (0x0810D470, 0x1A),  # l
+    "ItemPc_RunSetup":                                            (0x0810D4A0, 0x1E),  # l
+    "Task_ItemPcMain":                                            (0x0810DEA0, 0x110),  # l
+    "Task_ItemPcMoveItemModeRun":                                 (0x0810E0B4, 0xAC),  # l
+    "Task_ItemPcSubmenuInit":                                     (0x0810E274, 0xE4),  # l
+    "Task_ItemPcSubmenuRun":                                      (0x0810E358, 0x4C),  # l
+    "Task_ItemPcHandleWithdrawMultiple":                          (0x0810E6D8, 0xC4),  # l
+    "Task_ItemPcWaitButtonAndFinishWithdrawMultiple":             (0x0810E4F4, 0x54),  # l
+    "Task_ItemPcWaitButtonWithdrawMultipleFailed":                (0x0810E548, 0x30),  # l
+    "gTask_ItemPcWaitButtonAndExitSubmenu":                       (0x0810E848, 0x58),  # l
+    "Task_ItemPcTurnOff1":                                        (0x0810DC8C, 0x58),  # l
+    "Task_ItemPcTurnOff2":                                        (0x0810DCE4, 0x70),  # l
+    "Task_PCScreenEffect_TurnOn":                                 (0x080A0B0C, 0x16A),  # l
+    "Task_PCScreenEffect_TurnOff":                                (0x080A0C78, 0x15E),  # l
+    "sItemPcSubmenuOptions":                                      (0x08453F74, 0x18),  # l
+    "gText_WithdrawItem":                                         (0x084178A7, 0xE),  # g
+    "gText_WithdrawHowMany":                                      (0x084177AC, 0x19),  # g
+    "gText_WithdrewQuantItem":                                    (0x084177C5, 0x13),  # g
+    "gText_NoMoreRoomInBag":                                      (0x0841778A, 0x22),  # g
+    "Task_ItemContext_Deposit":                                   (0x0810AB40, 0x48),  # l
+    "Task_SelectQuantityToDeposit":                               (0x0810AB88, 0xB6),  # l
+    "gText_DepositHowManyStrVars1":                               (0x0841638F, 0x18),  # g
+    "gText_DepositedStrVar2StrVar1s":                             (0x084163A7, 0x14),  # g
+    "gText_DepositItem":                                          (0x084162E8, 0xD),  # g
+    "Task_PCMainMenu":                                            (0x0808C39C, 0x30C),  # l
+    "sMainMenuTexts":                                             (0x083CDA20, 0x28),  # l
+    "gText_PartyFull":                                            (0x084186B0, 0x1D),  # g
+    "gText_JustOnePkmn":                                          (0x08418690, 0x20),  # g
+    "gStorage":                                                   (0x020397B0, 0x4),  # g
+    "Task_PokeStorageMain":                                       (0x0808D2BC, 0x500),  # l
+    "Task_OnBPressed":                                            (0x0808ECE4, 0x134),  # l
+    "Task_OnCloseBoxPressed":                                     (0x0808EBB0, 0x134),  # l
+    "gText_ContinueBoxOperations":                                (0x08418379, 0x19),  # g
+    "gText_ExitFromBox":                                          (0x08418208, 0x13),  # g
 }

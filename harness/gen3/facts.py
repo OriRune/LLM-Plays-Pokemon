@@ -112,6 +112,12 @@ _MODE_WORDS = {
     "pokedex": "a Pokédex page is open",
     "trainer_approach": "a trainer saw you and is walking over to you",
     "evolution": "a Pokémon is evolving",
+    "pc_menu": "the PC's menu is open",
+    "pc_item_storage": "the PC's item storage menu is open",
+    "pc_items": "the list of items stored in the PC is open",
+    "pc_item_submenu": "a submenu for an item stored in the PC is open",
+    "pc_storage_menu": "the PC's Pokémon storage menu is open",
+    "pc_box": "the PC's Pokémon storage boxes are open (not read by the harness)",
 }
 
 

@@ -71,6 +71,7 @@ CB2_OptionMenu
 CB2_TrainerCard
 CB2_BuyMenu
 CB2_PokeStorage
+CB2_ExitPokeStorage             # pokemon_storage_system_menu.c: one frame, leaving the boxes (WP2.16)
 CB2_RegionMap
 CB2_NamingScreen
 
@@ -337,3 +338,61 @@ Task_EvolutionScene             # evolution_scene.c: the evolution scene's state
 gBattlePartyCurrentOrder        # party_menu.c: u8[3], the field party slot shown at each battle-menu slot, a nibble each (GetPartyIdFromBattleSlot)
 gChosenActionByBattler          # battle_main.c: u8[4], the action each battler chose this turn (B_ACTION_SWITCH 2 for POKéMON in the action menu)
 gText_MoveToWhere               # strings.c: "Move to where?", the party menu's prompt after SWITCH (PARTY_MSG_MOVE_TO_WHERE)
+
+# --- WP2.16: the PC (harness/gen3/mode.py) ---
+EventScript_PCMainMenu          # data/scripts/pc.inc: "Which PC should be accessed?" then special CreatePCMenu, waitstate
+EventScript_ChoosePCMenu        # the label after it: the script pointer sits between the two while the PC menu waits
+Text_AccessWhichPC              # data/text/pc.inc: "Which PC should be accessed?"
+gText_SomeoneSPc                # strings.c: CreatePCMenuWindow's entries
+gText_BillSPc
+gText_SPc                       # "{PLAYER}'s PC"
+gText_ProfOakSPc                # shown once FLAG_SYS_POKEDEX_GET is set
+gText_HallOfFame_2              # shown once FLAG_SYS_GAME_CLEAR is set
+gText_LogOff
+Task_TopMenuHandleInput_PlayerPc = Task_TopMenuHandleInput@0x080EB81C   # player_pc.c: ITEM STORAGE / MAILBOX / TURN OFF
+Task_DrawPlayerPcTopMenu        # player_pc.c: one frame before the top menu takes input
+Task_TopMenu_ItemStorageSubmenu_HandleInput   # player_pc.c: WITHDRAW ITEM / DEPOSIT ITEM / CANCEL
+Task_ReturnToItemStorageSubmenu # player_pc.c: back from the item list or the bag, waits for the field to fade in
+Task_WithdrawItem_WaitFadeAndGoToItemStorage
+Task_DepositItem_WaitFadeAndGoToBag
+CB2_ReturnFromDepositMenu       # player_pc.c: gFieldCallback while the PC's deposit bag is open
+sMenuActions_TopMenu            # player_pc.c: struct MenuAction[3] (text first)
+sMenuActions_ItemPc             # player_pc.c: struct MenuAction[3]
+sItemStorageActionDescriptionPtrs   # player_pc.c: const u8 *[3], the item storage menu's message per cursor
+sItemOrder                      # player_pc.c (EWRAM): const u8 *, top menu entry order
+sTopMenuItemCount               # player_pc.c (EWRAM): u8
+gText_WhatWouldYouLikeToDo      # strings.c: the player's PC's message above its top menu
+ItemPc_MainCB                   # item_pc.c: callback2 of the withdraw screen
+ItemPc_RunSetup                 # item_pc.c: callback2 while the withdraw screen is built
+Task_ItemPcMain                 # item_pc.c: the item list takes keys (not while a fade or the PC effect runs)
+Task_ItemPcMoveItemModeRun      # SELECT: choosing where an item goes
+Task_ItemPcSubmenuInit
+Task_ItemPcSubmenuRun           # WITHDRAW / GIVE / CANCEL
+Task_ItemPcHandleWithdrawMultiple   # the quantity box
+Task_ItemPcWaitButtonAndFinishWithdrawMultiple   # "Withdrew N ITEM(s)." waits for A or B
+Task_ItemPcWaitButtonWithdrawMultipleFailed      # "There is no more room in the BAG." waits for A or B
+gTask_ItemPcWaitButtonAndExitSubmenu             # "There is no POKéMON." waits for A
+Task_ItemPcTurnOff1
+Task_ItemPcTurnOff2
+Task_PCScreenEffect_TurnOn      # pc_screen_effect.c
+Task_PCScreenEffect_TurnOff
+sItemPcSubmenuOptions           # item_pc.c: struct MenuAction[3]
+gText_WithdrawItem              # strings.c: "WITHDRAW\nITEM", the withdraw screen's title
+gText_WithdrawHowMany           # strings.c: "Withdraw how many\n{STR_VAR_1}(s)?"
+gText_WithdrewQuantItem         # strings.c: "Withdrew {STR_VAR_2}\n{STR_VAR_1}(s)."
+gText_NoMoreRoomInBag
+Task_ItemContext_Deposit        # item_menu.c: A on an item in the PC's deposit bag (one frame)
+Task_SelectQuantityToDeposit    # item_menu.c: the deposit quantity box
+gText_DepositHowManyStrVars1    # strings.c: "Deposit how many\n{STR_VAR_1}(s)?"
+gText_DepositedStrVar2StrVar1s  # strings.c: "Deposited {STR_VAR_2}\n{STR_VAR_1}(s)."
+gText_DepositItem               # strings.c: "DEPOSIT ITEM", the deposit bag's title
+Task_PCMainMenu                 # pokemon_storage_system_menu.c: WITHDRAW / DEPOSIT / MOVE POKéMON / MOVE ITEMS / SEE YA!
+sMainMenuTexts                  # pokemon_storage_system_menu.c: {text, desc} pairs, 8 bytes each
+gText_PartyFull                 # strings.c: "Can't take any more POKéMON."
+gText_JustOnePkmn               # strings.c: "Can't deposit the last POKéMON!"
+gStorage                        # struct PokemonStorageSystemData *: u8 state at +0, boxOption at +1
+Task_PokeStorageMain            # the box screen takes keys in state 0
+Task_OnBPressed                 # B: "Continue BOX operations?" YES/NO in state 2
+Task_OnCloseBoxPressed          # the close button: "Exit from the BOX?" YES/NO in state 2
+gText_ContinueBoxOperations
+gText_ExitFromBox

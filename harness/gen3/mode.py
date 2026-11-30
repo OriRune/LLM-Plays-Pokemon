@@ -82,6 +82,7 @@ DETAILS = frozenset({
     "battle_move_switch", "battle_target_menu", "battle_yes_no", "battle_level_up", "battle_message",
     "battle_busy", "battle_party_menu", "battle_bag", "unknown", "party_reorder",
     "forget_move", "naming_screen", "shop_list", "quantity", "pokedex", "trainer_approach", "evolution",
+    "pc_menu", "pc_item_storage", "pc_items", "pc_item_submenu", "pc_storage_menu", "pc_box",
 })
 
 
@@ -160,6 +161,7 @@ MAP_OFFSET = 7                  # include/fieldmap.h: object coordinates include
 # struct ScriptContext (include/script.h)
 SCRIPT_CTX_MODE = 0x01          # u8 mode: 0 stopped, 1 bytecode, 2 native
 SCRIPT_CTX_NATIVE = 0x04        # bool8 (*nativePtr)(void); stale unless mode == 2
+SCRIPT_CTX_SCRIPT_PTR = 0x08    # const u8 *scriptPtr: the next command (read only for the PC's menu)
 SCRIPT_MODE_NATIVE = 2
 # sGlobalScriptContextStatus (src/script.c): 0 running, 1 waiting (ScriptContext_Stop), 2 shut down
 CONTEXT_RUNNING, CONTEXT_WAITING, CONTEXT_SHUTDOWN = range(3)
@@ -273,6 +275,7 @@ CURSOR_OPTION_SIZE = 8
 # struct BagStruct gBagMenuState (include/item_menu.h)
 BAG_STATE_LOCATION = 0x04       # u8 location (ITEMMENULOCATION_*, include/constants/item_menu.h)
 BAG_LOCATION_FIELD = 0          # ITEMMENULOCATION_FIELD
+BAG_LOCATION_ITEM_PC = 3        # ITEMMENULOCATION_ITEMPC: the PC's DEPOSIT ITEM
 BAG_LOCATIONS_NO_SWITCH = (3, 6)    # ITEMMENULOCATION_ITEMPC, ITEMMENULOCATION_OLD_MAN: no pocket switching
 BAG_STATE_POCKET = 0x06         # u16 pocket: 0 ITEMS, 1 KEY ITEMS, 2 POKé BALLS
 BAG_POCKET_NAMES = ("ITEMS", "KEY ITEMS", "POKé BALLS")   # sPocketNames (src/strings.c)
@@ -337,6 +340,36 @@ SUMMARY_FORGET_INPUT = 2        # Task_InputHandler_SelectOrForgetMove: selectMo
 POKEMON_STATS = 0x5A            # u16 attack, defense, speed, spAttack, spDefense
 
 # Start menu entries (enum in src/start_menu.c) and their labels (src/strings.c)
+# --- The PC (WP2.16) ---
+# The "Which PC should be accessed?" menu (CreatePCMenuWindow, src/script_menu.c) is a multichoice
+# with no list (MULTICHOICE_NONE): its entries depend on three flags.
+MULTICHOICE_NONE = 255
+PC_FLAG_NOT_SOMEONES = "FLAG_SYS_NOT_SOMEONES_PC"   # BILL'S PC instead of SOMEONE'S PC
+PC_FLAG_POKEDEX = "FLAG_SYS_POKEDEX_GET"            # PROF. OAK's PC
+PC_FLAG_GAME_CLEAR = "FLAG_SYS_GAME_CLEAR"          # PROF. OAK's PC and HALL OF FAME
+PLAYER_PC_TOP_COUNT_MAX = 4                         # sTopMenuItemCount is 3 in both callers
+PLAYER_PC_MENU_SIZE = 3                             # sMenuActions_ItemPc, sItemPcSubmenuOptions
+# Task_ItemPcMain's data (src/item_pc.c), kept when the task moves to its submenu and quantity steps
+ITEM_PC_SLOT = 1                # data[1]: the PC slot chosen
+ITEM_PC_MAX = 2                 # data[2]: its quantity, the most that can be withdrawn
+ITEM_PC_COUNT = 8               # data[8]: the quantity being withdrawn
+# Task_PCMainMenu (src/pokemon_storage_system_menu.c): tState data[0], tSelectedOption data[1], tInput data[2]
+STORAGE_MENU_STATE, STORAGE_MENU_OPTION, STORAGE_MENU_INPUT = 0, 1, 2
+STORAGE_MENU_LOADING, STORAGE_MENU_FADE_IN, STORAGE_MENU_INPUT_STATE, STORAGE_MENU_ERROR = 0, 1, 2, 3
+STORAGE_OPTIONS = 5             # sMainMenuTexts: WITHDRAW, DEPOSIT, MOVE POKéMON, MOVE ITEMS, SEE YA!
+STORAGE_OPTION_WITHDRAW = 0     # the error for WITHDRAW is "party full", for DEPOSIT "just one Pokémon"
+STORAGE_MENU_TEXT_SIZE = 8      # struct {const u8 *text; const u8 *desc;}
+# struct PokemonStorageSystemData *gStorage (include/pokemon_storage_system_internal.h)
+STORAGE_STATE = 0x00            # u8 state: the running storage task's step
+STORAGE_BOX_OPTION = 0x01       # u8 boxOption: which first-menu entry opened the boxes
+STORAGE_YES_NO_STATE = 2        # Task_OnBPressed / Task_OnCloseBoxPressed: the yes/no box takes keys
+# The box screen is not read (WP2.16): one line says what it is and, while the boxes take keys,
+# how B leaves them, checked in the emulator (Task_OnBPressed: B asks "Continue BOX operations?"
+# with NO under the cursor; NO or B leaves). On its other screens (a Pokémon's or the box's
+# submenu, the wallpapers, ...) B first closes that screen, so the second sentence is left out.
+PC_BOX_TEXT = "POKéMON storage boxes (opened for %s). The harness does not read the boxes."
+PC_BOX_LEAVE = "B asks \"Continue BOX operations?\": NO, or B again, leaves."
+
 START_MENU_LABELS = ("POKéDEX", "POKéMON", "BAG", None, "SAVE", "OPTION", "EXIT", "RETIRE", None)
 START_MENU_PLAYER_ENTRIES = (3, 8)   # STARTMENU_PLAYER, STARTMENU_PLAYER2: the player's name
 MAX_START_MENU_ITEMS = 9
@@ -386,7 +419,7 @@ _TRANSITION_CB2 = (
     "CB2_OptionMenu", "CB2_InitPartyMenu", "CB2_DoChangeMap", "CB2_OpenBagMenu", "CB2_InitTrainerCard",
     "CB2_ShowPokemonSummaryScreen", "CB2_SetUpPSS", "CB2_ReturnToPartyMenuFromSummaryScreen",
     "CB2_InitBuyMenu", "CB2_GoToSellMenu", "CB2_OpenPokedexFromStartMenu", "CB2_ClosePokedex",
-    "CB2_LoadNamingScreen", "ChangePokemonNickname_CB",
+    "CB2_LoadNamingScreen", "ChangePokemonNickname_CB", "ItemPc_RunSetup", "CB2_ExitPokeStorage",
 )
 # Bag tasks that only run for a few frames between two input states (src/item_menu.c).
 _BAG_BUSY_TASKS = (
@@ -395,7 +428,21 @@ _BAG_BUSY_TASKS = (
     "Task_TossItem_No", "Task_SellItem_No", "Task_ConfirmTossItems", "Task_ItemMenuAction_Toss",
     "Task_ItemMenuAction_Cancel", "Task_ReturnToBagFromContextMenu", "Task_RedrawArrowsAndReturnToBagMenuSelect",
     "Task_PrintSaleConfirmationText", "Task_ShowSellYesNoMenu", "Task_InitSaleQuantitySelectInterface",
-    "Task_ItemContext_Sell",
+    "Task_ItemContext_Sell", "Task_ItemContext_Deposit",
+)
+# The PC's tasks and screens (src/player_pc.c, src/item_pc.c, src/pc_screen_effect.c,
+# src/pokemon_storage_system_menu.c, src/pokemon_storage_system_tasks.c).
+_PC_NAMES = (
+    "Task_TopMenuHandleInput_PlayerPc", "Task_DrawPlayerPcTopMenu", "Task_TopMenu_ItemStorageSubmenu_HandleInput",
+    "Task_ReturnToItemStorageSubmenu", "Task_WithdrawItem_WaitFadeAndGoToItemStorage",
+    "Task_DepositItem_WaitFadeAndGoToBag", "CB2_ReturnFromDepositMenu", "ItemPc_MainCB", "Task_ItemPcMain",
+    "Task_ItemPcMoveItemModeRun",
+    "Task_ItemPcSubmenuInit", "Task_ItemPcSubmenuRun", "Task_ItemPcHandleWithdrawMultiple",
+    "Task_ItemPcWaitButtonAndFinishWithdrawMultiple", "Task_ItemPcWaitButtonWithdrawMultipleFailed",
+    "gTask_ItemPcWaitButtonAndExitSubmenu", "Task_ItemPcTurnOff1", "Task_ItemPcTurnOff2",
+    "Task_PCScreenEffect_TurnOn", "Task_PCScreenEffect_TurnOff", "Task_ItemContext_Deposit",
+    "Task_SelectQuantityToDeposit", "Task_PCMainMenu", "CB2_PokeStorage", "Task_PokeStorageMain",
+    "Task_OnBPressed", "Task_OnCloseBoxPressed",
 )
 # Field tasks that run a warp or a return to the field (src/field_fadetransition.c,
 # src/field_screen_effect.c); the player has no control while one runs.
@@ -444,7 +491,7 @@ _DEBUG_NAMES = (
         "Task_DexScreen_CharacteristicOrder", "Task_DexScreen_CategorySubmenu", "Task_DexScreen_ShowMonPage",
         "Task_RunTrainerSeeFuncList", "Task_RevealTrainer_RunTrainerSeeFuncList", "Task_PrintAndWaitForText",
         "Task_EvolutionScene",
-    ) + _BAG_BUSY_TASKS)
+    ) + _PC_NAMES + _BAG_BUSY_TASKS)
 
 
 class _Addr:
@@ -530,6 +577,22 @@ class _Addr:
         self.rom_messages = [(sym(name), profile.symbol_size(name) or 0) for name in ROM_MESSAGES]
         self.battle_type_flags = sym("gBattleTypeFlags")
         self.type_names = sym("gTypeNames")
+        # The PC (WP2.16)
+        self.pc_script = (sym("EventScript_PCMainMenu"), sym("EventScript_ChoosePCMenu"))
+        self.pc_texts = {name: sym(name) for name in (
+            "Text_AccessWhichPC", "gText_SomeoneSPc", "gText_BillSPc", "gText_SPc", "gText_ProfOakSPc",
+            "gText_HallOfFame_2", "gText_LogOff", "gText_WhatWouldYouLikeToDo", "gText_WithdrawItem",
+            "gText_WithdrawHowMany", "gText_WithdrewQuantItem", "gText_NoMoreRoomInBag",
+            "gText_DepositHowManyStrVars1", "gText_DepositedStrVar2StrVar1s", "gText_DepositItem",
+            "gText_PartyFull", "gText_JustOnePkmn", "gText_ContinueBoxOperations", "gText_ExitFromBox")}
+        self.pc_top_actions = sym("sMenuActions_TopMenu")
+        self.pc_item_actions = sym("sMenuActions_ItemPc")
+        self.pc_item_descriptions = sym("sItemStorageActionDescriptionPtrs")
+        self.pc_item_order = sym("sItemOrder")
+        self.pc_top_count = sym("sTopMenuItemCount")
+        self.item_pc_submenu = sym("sItemPcSubmenuOptions")
+        self.storage_menu_texts = sym("sMainMenuTexts")
+        self.storage_ptr = sym("gStorage")
         self.fn ={name: sym(name) | 1 for name in _DEBUG_NAMES}
         self.fn_names = {addr: name for name, addr in self.fn.items()}
 
@@ -1318,7 +1381,7 @@ def _bag(sig: _Signals, mode: str, detail: str) -> ModeState:
     if sig.has_task("Task_FieldItemContextMenuHandleInput"):
         return _state(mode, "bag_submenu", True, MENU, _bag_submenu_text(sig), sig,
                       "Task_FieldItemContextMenuHandleInput")
-    quantity = sig.any_task("Task_SelectQuantityToToss", "Task_SelectQuantityToSell")
+    quantity = sig.any_task("Task_SelectQuantityToToss", "Task_SelectQuantityToSell", "Task_SelectQuantityToDeposit")
     if quantity:
         return _state(mode, "quantity", True, MENU, _bag_quantity_text(sig, quantity), sig, quantity)
     yes_no = sig.task("Task_CallYesOrNoCallback")
@@ -1332,10 +1395,16 @@ def _bag(sig: _Signals, mode: str, detail: str) -> ModeState:
                       sig, "bag yes/no box (Task_CallYesOrNoCallback)")
     tossed = sig.task("Task_WaitAB_RedrawAndReturnToBag")
     if tossed is not None:
-        # "Threw away ..." (Task_TossItem_Yes drew it at once, so no printer keeps it): rebuilt
+        # "Threw away ..." (Task_TossItem_Yes) or, in the PC's deposit bag, "Deposited ..."
+        # (Task_TryDoItemDeposit): drawn at once, so no printer keeps it: rebuilt
         item = sig.profile.item_rom_names.get(sig.bridge.read16(sig.a.item_id_var), "?")
-        text = _string_at(sig, sig.a.text_threw_away,
-                          mapping={"STR_VAR_1": item, "STR_VAR_2": str(tossed[BAG_TASK_COUNT])})
+        mapping = {"STR_VAR_1": item, "STR_VAR_2": str(tossed[BAG_TASK_COUNT])}
+        # The deposit bag is told by gFieldCallback (set to CB2_ReturnFromDepositMenu when the PC
+        # opens it), which every reading reads anyway.
+        if sig.is_(sig.bridge.read32(sig.a.field_callback), "CB2_ReturnFromDepositMenu"):
+            text = _pc_text(sig, "gText_DepositedStrVar2StrVar1s", **mapping)
+        else:
+            text = _string_at(sig, sig.a.text_threw_away, mapping=mapping)
         return _state(mode, "dialog", True, ADVANCE_TEXT, text, sig, "Task_WaitAB_RedrawAndReturnToBag")
     sold = sig.task("Task_WaitPressAB_AfterSell")
     if sold is not None:
@@ -1378,6 +1447,11 @@ def _bag_text(sig: _Signals, moving: bool = False) -> str | None:
     name = _string_at(sig, sig.bridge.read32(sig.a.pocket_names + 4 * pocket)) or "?"
     # The arrows beside the pocket's name point to the pockets on either side.
     head = "Bag pocket: %s%s%s" % ("< " if pocket > 0 else "", name, " >" if pocket < BAG_POCKET_COUNT - 1 else "")
+    if sig.bridge.read8(sig.a.bag_state + BAG_STATE_LOCATION) == BAG_LOCATION_ITEM_PC:
+        # The PC's DEPOSIT ITEM: the title box says so (BagDrawDepositItemTextBox), no pocket name
+        # and no arrows; the bag opens on ITEMS and cannot change pockets (pocketSwitchMode 1).
+        head = "%s: choose an item from your bag (%s pocket) to store in the PC" % (
+            _pc_text(sig, "gText_DepositItem") or "DEPOSIT ITEM", name)
     # ProcessPocketSwitchInput: LEFT and RIGHT switch to the pocket on that side (no wrap), except
     # in the item PC's and the old man's bag (pocketSwitchMode set from the location).
     if sig.bridge.read8(sig.a.bag_state + BAG_STATE_LOCATION) not in BAG_LOCATIONS_NO_SWITCH:
@@ -1399,6 +1473,9 @@ def _bag_quantity_text(sig: _Signals, task: str) -> str | None:
     name = sig.profile.item_rom_names.get(item, "?")
     count = data[BAG_TASK_COUNT]
     controls = _quantity_controls(data[BAG_TASK_MAX])
+    if task == "Task_SelectQuantityToDeposit":
+        message = _pc_text(sig, "gText_DepositHowManyStrVars1", STR_VAR_1=name)
+        return _join(message, "Quantity: x%03d" % count, controls)
     if task == "Task_SelectQuantityToSell":
         message = _string_at(sig, sig.a.text_how_many_sell, mapping={"STR_VAR_1": name})
         return _join(message, "Quantity: x%02d, %s" % (count, _money(_item_price(sig, item) // 2 * count)), controls)
@@ -1621,6 +1698,175 @@ def _naming_text(sig: _Signals, ptr: int) -> str | None:
                       grid(rows, (y, x))])
 
 
+# --- The PC (WP2.16) -------------------------------------------------------------------------
+
+def _pc_text(sig: _Signals, name: str, **mapping) -> str | None:
+    """A PC string from the ROM, its placeholders filled (``STR_VAR_1`` and so on)."""
+    return _string_at(sig, sig.a.pc_texts[name], mapping=mapping or None)
+
+
+def _at_pc_menu(sig: _Signals) -> bool:
+    """The script waits after ``special CreatePCMenu`` (EventScript_PCMainMenu, data/scripts/pc.inc):
+    its pointer sits between that label and the next one."""
+    ptr = sig.bridge.read32(sig.a.ctx + SCRIPT_CTX_SCRIPT_PTR)
+    start, end = sig.a.pc_script
+    return start <= ptr < end
+
+
+def _pc_choice_text(sig: _Signals) -> str | None:
+    """"Which PC should be accessed?" and its entries, built as CreatePCMenuWindow builds them
+    (src/script_menu.c): SOMEONE'S PC (BILL'S PC once FLAG_SYS_NOT_SOMEONES_PC is set), the
+    player's PC, PROF. OAK's PC with the Pokédex, HALL OF FAME after the game is cleared, LOG OFF.
+    None when the count does not match the menu's (sMenu.maxCursorPos + 1)."""
+    from harness.gen3.reader import Reader
+    flag = Reader(sig.bridge, sig.profile).flag
+    names = ["gText_BillSPc" if flag(PC_FLAG_NOT_SOMEONES) else "gText_SomeoneSPc", "gText_SPc"]
+    if flag(PC_FLAG_GAME_CLEAR):
+        names += ["gText_ProfOakSPc", "gText_HallOfFame_2"]
+    elif flag(PC_FLAG_POKEDEX):
+        names.append("gText_ProfOakSPc")
+    names.append("gText_LogOff")
+    raw = sig.bridge.read_range(sig.a.menu, 6)
+    if raw[MENU_MAX_POS] + 1 != len(names):
+        return None
+    labels = [_pc_text(sig, name, PLAYER=_player_name(sig)) for name in names]
+    if None in labels:
+        return None
+    message = _box_message_checked(sig) or _pc_text(sig, "Text_AccessWhichPC")
+    return _join(message, _choices(labels, _menu_cursor(sig)))
+
+
+def _player_pc(sig: _Signals) -> ModeState | None:
+    """The player's PC in the field (src/player_pc.c): the top menu (ITEM STORAGE, MAILBOX, TURN
+    OFF) under "What would you like to do?", and item storage's menu (WITHDRAW ITEM, DEPOSIT ITEM,
+    CANCEL) with the message for the entry under the cursor. None when neither runs."""
+    a, b = sig.a, sig.bridge
+    if sig.has_task("Task_TopMenuHandleInput_PlayerPc") or sig.has_task("Task_DrawPlayerPcTopMenu"):
+        count = b.read8(a.pc_top_count)
+        order_ptr = b.read32(a.pc_item_order)
+        text = None
+        if 0 < count <= PLAYER_PC_TOP_COUNT_MAX and _pointer_ok(order_ptr):
+            labels = _menu_action_labels(sig, a.pc_top_actions, b.read_range(order_ptr, count))
+            if labels is not None:
+                text = _join(_pc_text(sig, "gText_WhatWouldYouLikeToDo"), _choices(labels, _menu_cursor(sig)))
+        ready = sig.has_task("Task_TopMenuHandleInput_PlayerPc") and not sig.printing
+        return _state(OTHER, "pc_menu", ready, MENU, text if ready else None, sig, "player's PC top menu")
+    storage = sig.any_task("Task_TopMenu_ItemStorageSubmenu_HandleInput", "Task_ReturnToItemStorageSubmenu")
+    if storage:
+        cursor = _menu_cursor(sig)
+        labels = _menu_action_labels(sig, a.pc_item_actions, range(PLAYER_PC_MENU_SIZE))
+        text = None
+        if labels is not None and 0 <= cursor < PLAYER_PC_MENU_SIZE:
+            message = _string_at(sig, b.read32(a.pc_item_descriptions + 4 * cursor))
+            text = _join(message, _choices(labels, cursor))
+        # Task_ReturnToItemStorageSubmenu waits for the field to fade back in, then takes keys.
+        ready = storage == "Task_TopMenu_ItemStorageSubmenu_HandleInput" and not sig.printing
+        return _state(OTHER, "pc_item_storage", ready, MENU, text, sig, storage)
+    going = sig.any_task("Task_WithdrawItem_WaitFadeAndGoToItemStorage", "Task_DepositItem_WaitFadeAndGoToBag")
+    if going:
+        return _state(OTHER, "transition", False, None, None, sig, going)
+    return None
+
+
+def _storage_menu(sig: _Signals, data: tuple[int, ...]) -> ModeState:
+    """The Pokémon storage system's first menu (Task_PCMainMenu): its five entries with the cursor
+    and, above them, the description of the entry under it; its two refusals ("Can't deposit the
+    last POKéMON!", "Can't take any more POKéMON."), which A or B closes."""
+    a, b = sig.a, sig.bridge
+    state, option = data[STORAGE_MENU_STATE], data[STORAGE_MENU_OPTION]
+    if state == STORAGE_MENU_ERROR:
+        name = "gText_PartyFull" if data[STORAGE_MENU_INPUT] == STORAGE_OPTION_WITHDRAW else "gText_JustOnePkmn"
+        return _state(OTHER, "dialog", not sig.printing, ADVANCE_TEXT, _pc_text(sig, name), sig,
+                      "storage menu: a refusal waits for A or B")
+    labels = _menu_action_labels(sig, a.storage_menu_texts, range(STORAGE_OPTIONS))
+    text = None
+    if labels is not None and 0 <= option < STORAGE_OPTIONS:
+        desc = _string_at(sig, b.read32(a.storage_menu_texts + STORAGE_MENU_TEXT_SIZE * option + 4))
+        text = _join(desc, _choices(labels, _menu_cursor(sig)))
+    ready = state == STORAGE_MENU_INPUT_STATE and not sig.printing
+    return _state(OTHER, "pc_storage_menu", ready, MENU, text if state >= STORAGE_MENU_FADE_IN else None, sig,
+                  "Task_PCMainMenu state %d" % state)
+
+
+def _item_pc(sig: _Signals) -> ModeState:
+    """The PC's withdraw screen (ItemPc_MainCB, src/item_pc.c): the stored items with their
+    quantities, the WITHDRAW / GIVE / CANCEL box, the quantity box and the messages."""
+    a, b = sig.a, sig.bridge
+    from harness.gen3.reader import Reader
+    stacks = Reader(b, sig.profile).pc_items()
+
+    def item(data) -> str:
+        slot = data[ITEM_PC_SLOT]
+        return sig.profile.item_rom_names.get(stacks[slot].item_id, "?") if 0 <= slot < len(stacks) else "?"
+
+    if sig.has_task("Task_ContinueTaskAfterMessagePrints"):
+        return _state(OTHER, "dialog", False, None, _message_window_text(sig), sig, "item PC: message printing",
+                      printing=bool(sig.printers))
+    waiting = sig.task("gTask_ItemPcWaitButtonAndExitSubmenu")
+    if waiting is not None:     # "There is no POKéMON." printed by DisplayMessageAndContinueTask
+        return _state(OTHER, "dialog", not sig.printing, ADVANCE_TEXT, _message_window_text(sig), sig,
+                      "gTask_ItemPcWaitButtonAndExitSubmenu")
+    busy = sig.any_task("Task_PCScreenEffect_TurnOn", "Task_PCScreenEffect_TurnOff", "Task_ItemPcTurnOff1",
+                        "Task_ItemPcTurnOff2", "Task_ItemPcSubmenuInit")
+    if sig.fade or busy:
+        return _state(OTHER, "pc_items", False, None, None, sig, "item PC: %s" % (busy or "palette fade running"))
+    done = sig.task("Task_ItemPcWaitButtonAndFinishWithdrawMultiple")
+    if done is not None:        # drawn at once (speed 0), so no printer keeps it: rebuilt
+        text = _pc_text(sig, "gText_WithdrewQuantItem", STR_VAR_1=item(done), STR_VAR_2=str(done[ITEM_PC_COUNT]))
+        return _state(OTHER, "dialog", True, ADVANCE_TEXT, text, sig, "Task_ItemPcWaitButtonAndFinishWithdrawMultiple")
+    if sig.has_task("Task_ItemPcWaitButtonWithdrawMultipleFailed"):
+        return _state(OTHER, "dialog", True, ADVANCE_TEXT, _pc_text(sig, "gText_NoMoreRoomInBag"), sig,
+                      "Task_ItemPcWaitButtonWithdrawMultipleFailed")
+    quantity = sig.task("Task_ItemPcHandleWithdrawMultiple")
+    if quantity is not None:
+        message = _pc_text(sig, "gText_WithdrawHowMany", STR_VAR_1=item(quantity))
+        return _state(OTHER, "quantity", True, MENU,
+                      _join(message, "Quantity: x%03d" % quantity[ITEM_PC_COUNT],
+                            _quantity_controls(quantity[ITEM_PC_MAX])), sig, "Task_ItemPcHandleWithdrawMultiple")
+    submenu = sig.task("Task_ItemPcSubmenuRun")
+    if submenu is not None:
+        labels = _menu_action_labels(sig, a.item_pc_submenu, range(PLAYER_PC_MENU_SIZE))
+        text = _join("%s is selected." % item(submenu), _choices(labels, _menu_cursor(sig)) if labels else None)
+        return _state(OTHER, "pc_item_submenu", not sig.printing, MENU, text, sig, "Task_ItemPcSubmenuRun")
+    task = sig.any_task("Task_ItemPcMain", "Task_ItemPcMoveItemModeRun")
+    if task:
+        lst = _list_menu(sig)
+        text = None
+        if lst is not None:
+            labels = [label if label is None or not 0 <= index < len(stacks)
+                      else "%s x%d" % (label, stacks[index].quantity) for label, index in lst["entries"]]
+            head = (_pc_text(sig, "gText_WithdrawItem") or "WITHDRAW ITEM").replace("\n", " ")
+            moving = task == "Task_ItemPcMoveItemModeRun"
+            if moving:
+                data = sig.task(task)
+                head += "\nMoving %s: choose where to put it" % item(data)
+            text = _join(head, _list_text(labels, lst["cursor"], lst["first"], lst["shown"]))
+        return _state(OTHER, "pc_items", not sig.printing, MENU, text, sig, task)
+    return _state(OTHER, "pc_items", False, None, None, sig, "item PC, no input task")
+
+
+def _poke_storage(sig: _Signals) -> ModeState:
+    """The Pokémon storage box screen (CB2_PokeStorage). The boxes are not read; the screen says
+    what it is and how B leaves it. The two yes/no boxes on the way out are read."""
+    a, b = sig.a, sig.bridge
+    ptr = b.read32(a.storage_ptr)
+    if not (_pointer_ok(ptr) and ptr >> 24 == 0x02):
+        return _state(OTHER, "pc_box", False, None, None, sig, "box screen: gStorage not set")
+    state, option = b.read_range(ptr + STORAGE_STATE, 2)
+    for task, name in (("Task_OnBPressed", "gText_ContinueBoxOperations"),
+                       ("Task_OnCloseBoxPressed", "gText_ExitFromBox")):
+        if sig.has_task(task) and state == STORAGE_YES_NO_STATE:
+            ready = not sig.printing and _yes_no_open(sig)
+            return _state(OTHER, "yes_no", ready, MENU, _yes_no_text(sig, _pc_text(sig, name), _menu_cursor(sig)),
+                          sig, "%s yes/no box" % task)
+    labels = _menu_action_labels(sig, a.storage_menu_texts, [option]) if option < STORAGE_OPTIONS else None
+    text = PC_BOX_TEXT % labels[0] if labels else None
+    busy = sig.any_task("Task_PCScreenEffect_TurnOn", "Task_PCScreenEffect_TurnOff")
+    if sig.has_task("Task_PokeStorageMain") and state == 0 and not sig.fade and not busy and not sig.printing:
+        return _state(OTHER, "pc_box", True, MENU, _join(text, PC_BOX_LEAVE), sig, "Task_PokeStorageMain takes keys")
+    return _state(OTHER, "pc_box", False, None, text, sig, "box screen busy (%s, state %d)" % (busy, state))
+
+
 def _field(sig: _Signals) -> ModeState:
     """callback2 is CB2_Overworld: free, a dialog, a field menu, a cutscene or a transition."""
     a = sig.a
@@ -1689,15 +1935,26 @@ def _field(sig: _Signals) -> ModeState:
         message = _box_message_checked(sig)
         mc = multi[MULTICHOICE_ID] & 0xFF
         labels = None
-        if mc < a.multichoice_count:     # MULTICHOICE_NONE (255): the PC's menu, drawn by hand
+        if mc < a.multichoice_count:
             entry = sig.bridge.read_range(a.multichoice_lists + MULTICHOICE_LIST_SIZE * mc, MULTICHOICE_LIST_SIZE)
             table, count = struct.unpack_from("<I", entry, 0)[0], entry[4]
             if _pointer_ok(table) and 0 < count <= 16:
                 labels = _menu_action_labels(sig, table, range(count))
         ready = delay == 0 and not sig.printers
+        if mc == MULTICHOICE_NONE and _at_pc_menu(sig):
+            # "Which PC should be accessed?": a menu drawn by hand (CreatePCMenuWindow)
+            return _state(OTHER, "multichoice", ready, MENU, _pc_choice_text(sig), sig,
+                          "the PC's menu (Task_MultichoiceMenu_HandleInput delay %d)" % delay)
         return _state(OTHER, "multichoice", ready, MENU,
                       _join(message, _choices(labels, _menu_cursor(sig)) if labels else None), sig,
                       "Task_MultichoiceMenu_HandleInput delay %d" % delay)
+
+    pc = _player_pc(sig)
+    if pc is not None:
+        return pc
+    storage = sig.task("Task_PCMainMenu")
+    if storage is not None:
+        return _storage_menu(sig, storage)
 
     if sig.has_task("Task_ShopMenu"):
         # The Mart's BUY / SELL / SEE YA! box (src/shop.c, Menu_ProcessInputNoWrapAround).
@@ -1757,7 +2014,15 @@ def read_mode(bridge, profile) -> ModeState:
     ("FIGHT opens the move list with the cursor on GROWL": ``_fight_cursor_line``), messages the
     party menu prints from ROM ("It won't have any effect.", detail ``dialog``, also in battle),
     the evolution scene's messages (detail ``evolution``), the naming screen (title, name so far, the key or button under the
-    cursor) and the Pokédex (its lists, the species on a page). It is None for the trainer
+    cursor) and the Pokédex (its lists, the species on a page).
+    The PC (WP2.16): "Which PC should be accessed?" with its entries (``multichoice``), the
+    player's PC menu (``pc_menu``), item storage's menu with the message for the entry under
+    the cursor (``pc_item_storage``), the withdraw list with quantities (``pc_items``), its
+    WITHDRAW / GIVE / CANCEL box (``pc_item_submenu``), the withdraw and deposit quantity boxes
+    and messages, the deposit bag (titled DEPOSIT ITEM), the Pokémon storage menu with the
+    description of the entry under the cursor (``pc_storage_menu``) and its refusals, and the
+    two yes/no boxes on the way out of the boxes. The boxes themselves are not read: ``pc_box``
+    says what the screen is and, while it takes keys, how B leaves it. It is None for the trainer
     card, a Pokédex habitat page, the target choice, screens reported as ``unknown``, and on
     lag frames unless a printer is drawing, and for a trainer walking over after seeing the
     player (detail ``trainer_approach``: ``Task_RunTrainerSeeFuncList``, not idle, so a settle
@@ -1832,6 +2097,10 @@ def _read_mode(bridge, profile, a: _Addr) -> ModeState:
         return _pokedex(sig)
     if sig.is_(sig.cb2, "CB2_EvolutionSceneUpdate"):
         return _evolution(sig)
+    if sig.is_(sig.cb2, "ItemPc_MainCB"):
+        return _item_pc(sig)
+    if sig.is_(sig.cb2, "CB2_PokeStorage"):
+        return _poke_storage(sig)
     if sig.is_(sig.cb2, *_TRANSITION_CB2):
         return _state(OTHER, "transition", False, None, None, sig, "map or screen loading")
     # A screen this module does not know (the PC, the town map, ...). A
