@@ -64,6 +64,16 @@ notes per place (``place_note`` in a reply), shown while it is there. It needs
 ``knowledge_base`` (the notes are kept there) and ``ram_facts``: the place
 comes from ``Observation.location``, which is read from RAM, so without the
 facts the notes would tell the model where it is.
+
+``thinking_on_demand`` (opt-in, in no preset) is help that acts on the model's behalf, like
+``auto_advance_text``: it changes how the model is called, not what the prompt says. Ordinary play
+calls are made with thinking off, and thinking (at ``model.thinking``, which must not be ``"off"``)
+is asked for only on a play turn whose prompt shows a stuck notice (a nudge, an area notice or an
+escalation, with ``loop_detection`` on), on the play turn after one skipped for an invalid reply
+(not after a server failure), and on the reflections ``model.thinking_reflections`` names. Story
+calls never think under it. Each trigger is something the model is being shown on that turn, so
+whether it thinks discloses nothing a switch hides. The loop applies the switch where it calls the
+model (``model.thinking_max_tokens``, the thinking cap, applies with or without it).
 """
 from __future__ import annotations
 
@@ -91,6 +101,7 @@ __all__ = [
     "OPT_IN_SWITCHES",
     "PRESETS",
     "THINKING_LEVELS",
+    "THINKING_REFLECTIONS",
     "THINKING_STYLES",
     "apply_overrides",
     "is_private_host",
@@ -130,6 +141,7 @@ HELP_SWITCHES: tuple[str, ...] = (
     "pathfinder",
     "place_notes",
     "walk_around",
+    "thinking_on_demand",
 )
 
 # ---- NOT YET IMPLEMENTED ---------------------------------------------------
@@ -147,7 +159,8 @@ NOT_IMPLEMENTED_SWITCHES: frozenset[str] = frozenset(
 #: Switches that are built but in no preset; a config turns them on by name.
 #: ``full`` leaves them off (``knowledge_base`` would clash with ``notes``).
 OPT_IN_SWITCHES: frozenset[str] = frozenset(
-    {"knowledge_base", "reflection", "commentary", "side_goals", "pathfinder", "place_notes", "walk_around"}
+    {"knowledge_base", "reflection", "commentary", "side_goals", "pathfinder", "place_notes", "walk_around",
+     "thinking_on_demand"}
 )
 
 _BASELINE_ON = frozenset(
@@ -185,6 +198,10 @@ THINKING_LEVELS: tuple[str, ...] = ("off", "low", "medium", "high")
 #: ``none``: nothing is sent, so the runtime's own default applies; only
 #: ``thinking = "off"`` is accepted with it, and it then means "not asked".
 THINKING_STYLES: tuple[str, ...] = ("reasoning_effort", "chat_template_kwargs", "none")
+
+#: Which reflections think under ``thinking_on_demand`` (``model.thinking_reflections``): ``all``,
+#: only those started by an escalation or a milestone (``escalation_milestone``), or ``none``.
+THINKING_REFLECTIONS: tuple[str, ...] = ("all", "escalation_milestone", "none")
 
 _ENV_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*\Z")
 _CGNAT = ipaddress.ip_network("100.64.0.0/10")  # shared address space, used by Tailscale
@@ -307,6 +324,19 @@ class ModelConfig:
     is written. The result is the same as without it; a watcher can see the
     reply grow (``--watch`` turns this on). With streaming, ``request_timeout_s``
     is how long the server may stay silent between two pieces."""
+    thinking_max_tokens: int = 0
+    """The most thinking one call may do before the harness stops it; 0 is no cap. It applies to
+    calls that ask for thinking (``thinking`` not ``"off"``, or a call ``help.thinking_on_demand``
+    makes think), on any server. Such a call is streamed (by the client itself when ``stream`` is
+    off, and then nobody watching sees its pieces) and closed once the thinking received passes the
+    cap before any reply text has started; the loop then asks again with thinking off. A runtime
+    such as llama.cpp counts thinking inside ``max_tokens``, so a thinking call with a cap is sent
+    ``max_tokens`` (the reply's own cap) plus this, while a call without thinking is sent
+    ``max_tokens`` alone."""
+    thinking_reflections: str = "all"
+    """Under ``help.thinking_on_demand``, which reflections think: ``all``, ``escalation_milestone``
+    (only those started by an escalation or a milestone) or ``none``. Unused without the switch,
+    when every call asks for ``thinking``."""
 
     def __post_init__(self) -> None:
         _set(self, "base_url", _str("model.base_url", self.base_url))
@@ -358,6 +388,13 @@ class ModelConfig:
         _set(self, "connection_retries", _int("model.connection_retries", self.connection_retries, 0, 5))
         _set(self, "outage_wait_s", _float("model.outage_wait_s", self.outage_wait_s, lo=0.0))
         _bool("model.stream", self.stream)
+        _set(self, "thinking_max_tokens", _int("model.thinking_max_tokens", self.thinking_max_tokens, 0))
+        _str("model.thinking_reflections", self.thinking_reflections)
+        if self.thinking_reflections not in THINKING_REFLECTIONS:
+            raise ConfigError(
+                f"model.thinking_reflections: must be one of {', '.join(THINKING_REFLECTIONS)}, "
+                f"got {self.thinking_reflections!r}"
+            )
 
 
 @dataclass(frozen=True)
@@ -389,6 +426,7 @@ class HelpConfig:
     pathfinder: bool | None = None
     place_notes: bool | None = None
     walk_around: bool | None = None
+    thinking_on_demand: bool | None = None
 
     def __post_init__(self) -> None:
         _str("help.preset", self.preset)
@@ -680,6 +718,14 @@ class Config:
     story: StoryConfig = field(default_factory=StoryConfig)
     walk: WalkConfig = field(default_factory=WalkConfig)
     run: RunConfig = field(default_factory=RunConfig)
+
+    def __post_init__(self) -> None:
+        # The one check across sections: thinking on demand thinks at model.thinking.
+        if self.help.thinking_on_demand and self.model.thinking == "off":
+            raise ConfigError(
+                "help: help.thinking_on_demand needs model.thinking set to the level used when thinking is on "
+                "(low, medium or high), not \"off\"."
+            )
 
 
 _SECTIONS: dict[str, type] = {

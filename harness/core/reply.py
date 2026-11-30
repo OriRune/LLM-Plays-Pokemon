@@ -848,11 +848,14 @@ def _first_sentence(error: InvalidReply) -> str:
 def skipped_turn_text(reason: str | None, *, history: bool = False) -> str:
     """The sentence that tells the model its turn was skipped (nothing was pressed), worded for the cause:
     a server that did not answer is not the model's fault; a reply that was not JSON alone says what to
-    do; any other reason code is named. ``history`` words it for a line of the turn history ("Your
-    reply" for "Your last reply")."""
+    do; any other reason code is named. ``thinking_cut`` (the loop's code for hidden thinking that ran
+    too long, on the retry without thinking too) says so, since what ran long was not the reply.
+    ``history`` words it for a line of the turn history ("Your reply" for "Your last reply")."""
     reason = reason or "no reply"
     if reason.startswith("model_error"):
         return "The model server did not answer, so nothing was pressed."
+    if reason == "thinking_cut":
+        return "Your thinking ran too long and was stopped before you answered, so nothing was pressed."
     if reason == "not_json":
         text = "Your last reply could not be read: it must be one JSON object and nothing else, so nothing was pressed. Reply with only the JSON object."
     elif reason == "truncated":

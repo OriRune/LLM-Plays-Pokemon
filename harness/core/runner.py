@@ -896,6 +896,27 @@ class _Metrics:
         self.completion_tokens: list[int] = []
         self.cap_turns = 0
         self.unknown_turns = 0
+        # thinking (WP3.9), from the calls' thinking fields; logs from before them count nothing
+        self.thinking_logged = 0
+        self.thinking_calls = 0
+        self.thinking_by_reason: Counter[str] = Counter()
+        self.thinking_cut = 0
+        self.thinking_tokens = 0
+        self.thinking_estimated = 0
+
+    def _add_thinking(self, calls: Any) -> None:
+        for c in calls if isinstance(calls, list) else []:
+            if not isinstance(c, dict) or "thinking_level" not in c:
+                continue
+            self.thinking_logged += 1
+            if c.get("thinking_level") not in (None, "off"):
+                self.thinking_calls += 1
+                self.thinking_by_reason[str(c.get("thinking_reason"))] += 1
+            self.thinking_cut += bool(c.get("thinking_cut"))
+            tokens = c.get("thinking_tokens")
+            if isinstance(tokens, int) and not isinstance(tokens, bool):
+                self.thinking_tokens += tokens
+                self.thinking_estimated += bool(c.get("thinking_tokens_estimated")) and tokens > 0
 
     def add(self, records: Sequence[TurnRecord]) -> None:
         previous: datetime | None = None
@@ -940,6 +961,10 @@ class _Metrics:
                 r.extra.get("settle_capped") or r.extra.get("cap_hit") or "cap" in (r.stop_event or "")
             )
             self.unknown_turns += r.facts.get("mode_detail") == "unknown"
+            self._add_thinking(r.extra.get("model_calls"))
+            reflection = r.extra.get("reflection")
+            if isinstance(reflection, dict):
+                self._add_thinking(reflection.get("model_calls"))
             now = _parse_time(r.time)
             if previous is not None and now is not None:
                 gap = (now - previous).total_seconds()
@@ -951,9 +976,11 @@ class _Metrics:
         self.turns += other.turns
         for attr in ("received", "invalid", "truncated", "model_errors", "skipped", "model_error_turns",
                      "nudges", "areas", "rethinks", "helps", "walk_reminders", "escalations", "cap_turns",
-                     "unknown_turns"):
+                     "unknown_turns", "thinking_logged", "thinking_calls", "thinking_cut", "thinking_tokens",
+                     "thinking_estimated"):
             setattr(self, attr, getattr(self, attr) + getattr(other, attr))
         self.invalid_by_reason.update(other.invalid_by_reason)
+        self.thinking_by_reason.update(other.thinking_by_reason)
         self.stop_events.update(other.stop_events)
         for attr in ("latency", "wall", "prompt_tokens", "completion_tokens"):
             getattr(self, attr).extend(getattr(other, attr))
@@ -1005,6 +1032,14 @@ class _Metrics:
             },
             "stop_events": dict(sorted(self.stop_events.items())),
             "indicators": {"settle_cap_turns": self.cap_turns, "unknown_screen_turns": self.unknown_turns},
+            "thinking": {
+                "calls_logged": self.thinking_logged,
+                "calls": self.thinking_calls,
+                "by_reason": dict(sorted(self.thinking_by_reason.items())),
+                "cut": self.thinking_cut,
+                "tokens": self.thinking_tokens,
+                "calls_estimated": self.thinking_estimated,
+            },
         }
 
 
