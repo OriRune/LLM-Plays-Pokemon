@@ -247,3 +247,11 @@ Kept below as work proceeds: time, what ran, the result, what changed.
   (`runs/20261130-082902_*`, operator quit). Merged and pushed both (3,060 passed). WP7.23
   confirmed by replay: the stale viewing tile and the west-side target were faults (fixed); the
   lab's "ground not walked" patch is real. Resumed from turn 322 for 178 turns on the fixed code.
+- Nov 30, 11:00: Qwen3.6 35B on the fixed code (`runs/20261130-093757_*`, turns 323 to 500, 97 min):
+  `reached_viridian_city` at 466. Audit of those turns given to a reader. Server changed to
+  Ornith 1.5 9B; text-only run started (`configs/ladder_text_ornith9b.toml`,
+  `runs/20261130-105846_*`, 200 turns, seed 1000).
+- Nov 30, 11:50: Qwen audit (323 to 500): goal fix held; five claims, three real target faults fixed
+  in WP7.24 (room sides, "elsewhere" order, held targets), merged, 3,071 passed. Ornith 1.5 9B text
+  only, 200 turns in 37 min: starter 92, rival 107, Viridian City 155 (fastest yet). Resumed to 500
+  on the new code (`ornith_run2.log`); audit of its first 200 turns with a reader.
