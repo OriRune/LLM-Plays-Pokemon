@@ -293,3 +293,29 @@ def test_rom_lab_town_lab_town_house_town_lab(bridge, tmp_path):
     assert o.route_text == ("Places in order, last 11 turns: (Professor Oak's Lab → Pallet Town) 2 times → "
                             "your house 1F → (Pallet Town → Professor Oak's Lab) 2 times")
     assert ad.explorer.stays["4.0"].last.last == [1, "person", "woman", "MOM", "…Right. All boys leave home someday."]
+
+
+# ---- core wiring (the orchestrator's part): the switch decides what is shown -------------------
+
+def test_core_shows_the_visit_note_and_the_route_line_only_under_the_switch():
+    from types import SimpleNamespace
+    from harness.core.config import ConfigError, HelpConfig
+    from harness.core.interfaces import ActResult
+    from harness.core.loop import _Trial
+
+    def shown(visit_record, note):
+        cfg = SimpleNamespace(help=SimpleNamespace(action_feedback=True, tile_grid=True, visit_record=visit_record))
+        r = ActResult(executed=(), requested=1, stop_event=None, feedback="pressed UP.", frames=1, blocked_note=note,
+                      visit_note="Lab, visit 4.", visit_note_replaces="You have gone through this door 6 times.")
+        return _Trial._with_blocked_note(SimpleNamespace(config=cfg), r.feedback, r.blocked_note, r)
+
+    note = "You are outside. You have gone through this door 6 times."
+    assert shown(False, note) == "pressed UP. " + note
+    assert shown(True, note) == "pressed UP. You are outside. Lab, visit 4."
+    assert shown(True, "You have gone through this door 6 times.") == "pressed UP. Lab, visit 4."
+    try:
+        HelpConfig(visit_record=True, exploration_map=False)
+    except ConfigError:
+        pass
+    else:
+        raise AssertionError("visit_record without exploration_map must be refused")

@@ -1,0 +1,48 @@
+# As kb_full_explore_gemma12q4_target.toml plus help.visit_record (arrival and departure notes, the route line).
+# seen and not yet walked.
+# Gemma 4 12B QAT Q4_0 on llama.cpp (tools/serve_model.py start gemma12q4), the help of
+# kb_full_explore_gemma12q4.toml, with thinking on demand (WP3.9).
+# Thinking is off on ordinary turns and on (capped) only where the harness already shows the model
+# something hard: a turn with a stuck notice (nudge, area notice, escalation), the turn after one
+# skipped for an invalid reply, and every reflection (model.thinking_reflections = "all"). Story
+# calls never think. Evidence: with thinking on for every call (runs/20261129-152546_*), the run was
+# 3.7 times slower for the same outcome, 8 calls looped to the 2,500-token cap, and every reflection
+# ran into its 600-token cap while still thinking.
+# thinking_max_tokens = 1000: a thinking call is stopped past 1,000 thinking tokens and asked again
+# with thinking off. max_tokens = 500 is the reply's own cap; a thinking call is sent 500 + 1000.
+# With chat_template_kwargs the client sends enable_thinking plus reasoning_effort = thinking;
+# Gemma's template reads only enable_thinking as far as we know, so low, medium and high all mean
+# "on" here, and the cap is what bounds the thinking.
+
+[model]
+base_url = "http://127.0.0.1:8081/v1"
+name = "gemma-4-12b-it-qat-q4_0"
+temperature = 0.2
+max_tokens = 500
+thinking = "medium"
+thinking_style = "chat_template_kwargs"
+thinking_max_tokens = 1000
+thinking_reflections = "all"
+request_timeout_s = 120.0
+json_schema = false
+
+[help]
+preset = "full"
+notes = false
+commentary = true
+knowledge_base = true
+reflection = true
+side_goals = true
+pathfinder = true
+walk_around = true
+place_notes = true
+thinking_on_demand = true
+explore_target = true
+visit_record = true
+
+[run]
+scenario = "open_run"
+trials = 1
+rom_path = "../Pokemon Fire Red.gba"
+runs_dir = "../runs"
+base_seed = 1000

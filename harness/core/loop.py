@@ -984,6 +984,7 @@ class _Trial:
         record.extra["explored_reach_text"] = observation.explored_reach_text
         record.extra["map_memory_text"] = observation.map_memory_text  # logged whatever the switches say
         record.extra["target_text"] = observation.target_text
+        record.extra["route_text"] = observation.route_text  # logged whatever visit_record says
         team, opposing = _members(observation.team), _members(observation.opposing)
         record.extra["team"] = team  # for the watch window and viewer; never in the prompt
         record.extra["opposing"] = opposing
@@ -1046,7 +1047,7 @@ class _Trial:
             result = self._act(turn, "model", parsed.presses, self.config.help.auto_advance_text,
                                walk_around_for(self.config))
             self.frames += result.frames
-            shown = self._with_blocked_note(result.feedback, result.blocked_note)
+            shown = self._with_blocked_note(result.feedback, result.blocked_note, result)
             if parsed.presses_cut is not None:
                 asked, used = parsed.presses_cut
                 shown = f"{shown} {presses_cut_text(asked, used)}".strip()  # in the history line too
@@ -1076,6 +1077,8 @@ class _Trial:
             record.extra["act_details"] = result.details
             if result.blocked_note is not None:
                 record.extra["blocked_note"] = result.blocked_note  # logged whatever the switches say
+            if result.visit_note is not None:
+                record.extra["visit_note"] = result.visit_note  # logged whatever visit_record says
             if result.reflect:
                 record.extra["reflect"] = result.reflect
                 reflect_label = result.reflect
@@ -1134,12 +1137,20 @@ class _Trial:
 
     # ---------------------------------------------------------------- model
 
-    def _with_blocked_note(self, feedback: str, note: str | None) -> str:
+    def _with_blocked_note(self, feedback: str, note: str | None, result: ActResult | None = None) -> str:
         """The feedback the model sees: the adapter's line, plus what stood in the way of a
         blocked move, only when ``action_feedback`` and ``tile_grid`` are both on (the note
-        names the tile the text map shows; the record keeps the adapter's line as it was)."""
-        if note and self.config.help.action_feedback and self.config.help.tile_grid:
-            return f"{feedback} {note}"
+        names the tile the text map shows; the record keeps the adapter's line as it was).
+        With ``visit_record`` and ``action_feedback`` on, the act's visit note follows, and the
+        sentence of the blocked note it says better (``visit_note_replaces``) is left out."""
+        help_ = self.config.help
+        visit = result.visit_note if result is not None and help_.visit_record and help_.action_feedback else None
+        if visit and note and result.visit_note_replaces:
+            note = " ".join(note.replace(result.visit_note_replaces, " ").split()) or None
+        if note and help_.action_feedback and help_.tile_grid:
+            feedback = f"{feedback} {note}"
+        if visit:
+            feedback = f"{feedback} {visit}".strip()
         return feedback
 
     def _complete_through_outage(self, turn: int, attempt: int, messages, schema, calls: list[dict[str, Any]],
@@ -2063,6 +2074,7 @@ class _Trial:
                 "settle_capped": r.settle_capped,
                 "act_details": r.details,
                 **({"blocked_note": r.blocked_note} if r.blocked_note is not None else {}),
+                **({"visit_note": r.visit_note} if r.visit_note is not None else {}),
             }
             for b, r in zip(burst.buttons, burst.results)
         ]
@@ -2089,7 +2101,7 @@ class _Trial:
         self.trial.log_intervention(turn, "manual", buttons)
         self.detector.intervene("manual")
         self.operator.clear_help()
-        last_feedback = self._with_blocked_note(last.feedback, last.blocked_note)
+        last_feedback = self._with_blocked_note(last.feedback, last.blocked_note, last)
         self.history.add(HistoryEntry(turn, tuple(record.actions), executed, last.stop_event, last_feedback,
                                       seen_text=seen, episode=obs.episode, by_operator=True))
         self.feedback = f"A human took the controls and pressed {buttons}. After the last press: {last_feedback}"

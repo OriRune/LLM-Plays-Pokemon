@@ -1251,6 +1251,8 @@ def build_prompt(
         explored = (explored or "").strip("\n")
         if explored and switches.pathfinder:
             explored += "\n" + EXPLORED_WALK_LINE
+        if switches.visit_record and (observation.route_text or "").strip():
+            explored = (explored + "\n" if explored else "") + observation.route_text.strip()  # its own switch
         if switches.explore_target and (observation.target_text or "").strip():
             explored = (explored + "\n" if explored else "") + observation.target_text.strip()  # its own switch
         head.append(("explored", _section("Explored so far", explored or NONE_MARKER)))
