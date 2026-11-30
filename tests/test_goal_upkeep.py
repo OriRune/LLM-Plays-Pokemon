@@ -3,7 +3,7 @@
 1. a goal (and a side goal) knows where and when it was first written, shown under ``ram_facts``;
 2. the prompt asks whether a goal is finished after a turn that showed text or changed place, the
    reflection asks it of every goal, the area notice asks it once; ``done`` takes a goal off for good;
-3. a goal written ``prompt.goal_stale_turns`` turns ago or more says so and asks;
+3. a goal written ``prompt.goal_stale_turns`` turns ago or more says so and asks (off by default since WP4.10);
 4. a write with a coordinate (or mostly numbers) the facts do not have is never refused as a restatement;
 5. a walk item that also carries a button is the walk followed by the press.
 
@@ -85,9 +85,9 @@ def test_side_goals_are_stamped_and_pinned_goals_never(tmp_path):
     assert k.side_goal_stamp("Try the green door") == GoalStamp(5, "Town A")
     k.apply(None, [], turn=6, pinned=["Catch a bird"])
     assert k.goal_stamp("Catch a bird") is None and k.side_goal_stamp("Catch a bird") is None
-    shown = kb_prompt(k, turn=200, help_={"ram_facts": True, "side_goals": True}).text
+    shown = kb_prompt(k, turn=200, help_={"ram_facts": True, "side_goals": True}, stale=60).text
     assert "1. Catch a bird\n" in shown                                     # never tagged
-    assert "- Try the green door (written in Town A, turn 5: 195 turns ago, still not done?)" in shown
+    assert "- Try the green door  [written turn 5, while in Town A, 195 turns ago, still not done?]" in shown
 
 
 def test_stamps_are_kept_in_knowledge_json_and_older_files_load_without_them(tmp_path):
@@ -113,7 +113,7 @@ def test_the_stamp_is_shown_only_under_ram_facts():
     k = KnowledgeBase()
     k.apply(["Explore the door at (16,13)"], [], turn=34, place="Pallet Town")
     shown = kb_prompt(k, turn=50, help_={"ram_facts": True})
-    assert section(shown, "goals") == "## Your goals\n1. Explore the door at (16,13) (written in Pallet Town, turn 34)"
+    assert section(shown, "goals") == "## Your goals\n1. Explore the door at (16,13)  [written turn 34, while in Pallet Town]"
     hidden = kb_prompt(k, turn=50, help_={"ram_facts": False})
     assert section(hidden, "goals") == "## Your goals\n1. Explore the door at (16,13)"
     assert "Pallet Town" not in hidden.text
@@ -121,16 +121,21 @@ def test_the_stamp_is_shown_only_under_ram_facts():
 
 def test_goal_stamp_text_wordings():
     s = GoalStamp(34, "Pallet Town")
-    assert goal_stamp_text(s, True) == " (written in Pallet Town, turn 34)"
-    assert goal_stamp_text(s, True, now=59, age=True) == " (written in Pallet Town, turn 34: 25 turns ago)"
-    assert goal_stamp_text(s, True, now=35, age=True) == " (written in Pallet Town, turn 34: 1 turn ago)"
-    assert goal_stamp_text(s, True, now=34, age=True) == " (written in Pallet Town, turn 34: just now)"
-    assert goal_stamp_text(s, True, now=150, stale_turns=60) == " (written in Pallet Town, turn 34: 116 turns ago, still not done?)"
-    assert goal_stamp_text(s, True, now=93, stale_turns=60) == " (written in Pallet Town, turn 34)"
-    assert goal_stamp_text(s, False, now=150, stale_turns=60) == " (written on turn 34: 116 turns ago, still not done?)"
+    assert goal_stamp_text(s, True) == "  [written turn 34, while in Pallet Town]"
+    assert goal_stamp_text(s, True, now=59, age=True) == "  [written turn 34, while in Pallet Town, 25 turns ago]"
+    assert goal_stamp_text(s, True, now=35, age=True) == "  [written turn 34, while in Pallet Town, 1 turn ago]"
+    assert goal_stamp_text(s, True, now=34, age=True) == "  [written turn 34, while in Pallet Town, just now]"
+    assert goal_stamp_text(s, True, now=150, stale_turns=60) == "  [written turn 34, while in Pallet Town, 116 turns ago, still not done?]"
+    assert goal_stamp_text(s, True, now=93, stale_turns=60) == "  [written turn 34, while in Pallet Town]"
+    assert goal_stamp_text(s, False, now=150, stale_turns=60) == "  [written turn 34, 116 turns ago, still not done?]"
     assert goal_stamp_text(s, False, now=93, stale_turns=60) == ""
-    assert goal_stamp_text(s, True, now=150, stale_turns=0) == " (written in Pallet Town, turn 34)"
+    assert goal_stamp_text(s, True, now=150, stale_turns=0) == "  [written turn 34, while in Pallet Town]"
     assert goal_stamp_text(None, True, now=150, stale_turns=60) == ""
+    # what the goal's text points at, when the adapter could tell, comes first and stands for the place
+    about = GoalStamp(30, "Pallet Town - Rival's House", "Pallet Town")
+    assert goal_stamp_text(about, True) == "  [in Pallet Town; written turn 30]"
+    assert goal_stamp_text(about, True, now=55, age=True) == "  [in Pallet Town; written turn 30, 25 turns ago]"
+    assert goal_stamp_text(about, False) == ""                               # both labels come from RAM
 
 
 # ---- 2. asking whether a goal is finished; done --------------------------------------
@@ -224,7 +229,7 @@ def test_the_reflection_shows_each_goals_age_and_asks_about_each():
     k.apply(["Explore the door at (16,13)"], [], turn=34, place="Pallet Town", side_goals=["Read the sign"])
     config = make_config(knowledge_base=True, notes=False, reflection=True, ram_facts=True)
     prompt = build_reflection_prompt(config, ADAPTER_TEXT, observation(), k, [], ReflectionReason(turns=40), turn=59)
-    assert "1. Explore the door at (16,13) (written in Pallet Town, turn 34: 25 turns ago)" in prompt.text
+    assert "1. Explore the door at (16,13)  [written turn 34, while in Pallet Town, 25 turns ago]" in prompt.text
     assert prompt.text.rstrip().endswith(
         'Then look at each of your goals: is it finished, still wanted, or does it no longer make sense? '
         'Send the finished ones and the ones that no longer make sense in "done".')
@@ -235,8 +240,8 @@ def test_the_reflection_shows_each_goals_age_and_asks_about_each():
 def test_pixels_only_with_the_knowledge_base_shows_no_place():
     k = KnowledgeBase()
     k.apply(["Explore the door"], [], turn=1, place="LOCMARK_Town")
-    text = kb_prompt(k, turn=500, help_={"preset": "pixels_only"}).text
-    assert "LOCMARK" not in text and "1. Explore the door (written on turn 1: 499 turns ago, still not done?)" in text
+    text = kb_prompt(k, turn=500, help_={"preset": "pixels_only"}, stale=60).text
+    assert "LOCMARK" not in text and "1. Explore the door  [written turn 1, 499 turns ago, still not done?]" in text
 
 
 # ---- the loop: tagged, asked after a change of place, taken off, gone ----------------
@@ -262,8 +267,8 @@ def test_a_goal_is_tagged_asked_about_after_a_change_of_place_and_taken_off_by_d
     ]
     _, _, model, trial = kb_run(tmp_path, turns, reflection=False, budget=4, game=RoomsGame())
     prompts = [last_user_text(c) for c in model.of("turn")]
-    assert "1. Go through the door at (2,0) (written in Corridor, turn 1)\n\n" in prompts[1]   # no line: same place
-    assert ("1. Go through the door at (2,0) (written in Corridor, turn 1)\n" + GOALS_DONE_LINE) in prompts[2]
+    assert "1. Go through the door at (2,0)  [written turn 1, while in Corridor]\n\n" in prompts[1]   # no line: same place
+    assert ("1. Go through the door at (2,0)  [written turn 1, while in Corridor]\n" + GOALS_DONE_LINE) in prompts[2]
     assert "## Your goals\n(none)" in prompts[3] and "Go through the door" not in prompts[3]
     assert "Goals you set aside" not in prompts[3]
     recs = records(trial)
@@ -279,7 +284,7 @@ def test_the_loop_logs_stale_goals_and_the_prompt_asks(tmp_path):
     _, _, model, trial = kb_run(tmp_path, turns, reflection=False, budget=4, prompt={"goal_stale_turns": 2})
     recs = records(trial)
     assert [r.extra.get("stale_goals") for r in recs] == [None, None, ["Reach the end"], ["Reach the end"]]
-    assert "1. Reach the end (written in Corridor, turn 1: 2 turns ago, still not done?)" in last_user_text(model.of("turn")[2])
+    assert "1. Reach the end  [written turn 1, while in Corridor, 2 turns ago, still not done?]" in last_user_text(model.of("turn")[2])
 
 
 def test_a_reflection_can_finish_a_goal(tmp_path):
@@ -288,14 +293,14 @@ def test_a_reflection_can_finish_a_goal(tmp_path):
     _, _, model, trial = kb_run(tmp_path, turns, reflections, budget=4, prompt={"reflection_interval": 2})
     [first] = model.of("reflection")
     text = last_user_text(first)
-    assert "1. Reach the end (written in Corridor, turn 1: 1 turn ago)" in text
+    assert "1. Reach the end  [written turn 1, while in Corridor, 1 turn ago]" in text
     info = next(r.extra["reflection"] for r in records(trial) if "reflection" in r.extra)
     assert [(c["kind"], c["reason"], c["new"]) for c in info["changes"]] == [("goals", "done", [])]
     assert "Reach the end" not in last_user_text(model.of("turn")[-1])
 
 
-def test_goal_stale_turns_is_validated_with_a_default_of_sixty():
-    assert PromptConfig().goal_stale_turns == 60 and PromptConfig(goal_stale_turns=0).goal_stale_turns == 0
+def test_goal_stale_turns_is_validated_with_a_default_of_zero():
+    assert PromptConfig().goal_stale_turns == 0 and PromptConfig(goal_stale_turns=60).goal_stale_turns == 60
     with pytest.raises(ConfigError):
         PromptConfig(goal_stale_turns=-1)
 
@@ -364,3 +369,96 @@ def test_the_loop_logs_the_split_and_replays_it(tmp_path):
     assert recs[0].extra["actions_split"] == [1] and recs[0].invalid_reason is None and not recs[0].attempts
     replayed = replay_trial(trial.turns_path.parent, WalkGame(60), scenario, idle_frames=30)
     assert replayed.reproduced, replayed.describe()
+
+
+# ---- WP4.10: what a goal is about, and tags the model copies back ---------------------
+
+
+class PlacesGame(RoomsGame):
+    """The rooms, with an adapter that knows one sign: "(5,14)" in a text points at the Corridor."""
+
+    def __init__(self):
+        super().__init__()
+        self.asked: list[str] = []
+
+    def place_of(self, text):
+        self.asked.append(text)
+        return "Corridor" if "(5,14)" in text else None
+
+
+class BrokenPlacesGame(RoomsGame):
+    def place_of(self, text):
+        raise RuntimeError("the adapter's memory is not ready")
+
+
+def test_a_goal_about_another_place_is_tagged_with_that_place(tmp_path):
+    turns = [kb_reply(), kb_reply(),                                        # turns 1-2: into the room (x=2)
+             kb_reply(goals=["Read the sign at (5,14)", "Talk to the man"]),  # turn 3: written in the Room
+             kb_reply()]
+    _, game, model, trial = kb_run(tmp_path, turns, reflection=False, budget=4, game=PlacesGame())
+    shown = last_user_text(model.of("turn")[3])
+    assert "1. Read the sign at (5,14)  [in Corridor; written turn 3]\n" in shown
+    assert "2. Talk to the man  [written turn 3, while in Room]" in shown
+    assert game.asked == ["Read the sign at (5,14)", "Talk to the man"]       # asked once, when first written
+    saved = json.loads(trial.knowledge_path.read_text())["goals_written"]
+    assert saved["Read the sign at (5,14)"] == {"turn": 3, "place": "Room", "about": "Corridor"}
+    assert "about" not in saved["Talk to the man"]
+
+
+def test_an_adapter_without_place_of_or_with_a_broken_one_gives_the_written_while_tag(tmp_path):
+    for game in (RoomsGame(), BrokenPlacesGame()):
+        turns = [kb_reply(goals=["Read the sign at (5,14)"]), kb_reply()]
+        _, _, model, _ = kb_run(tmp_path / type(game).__name__, turns, reflection=False, budget=2, game=game)
+        assert "1. Read the sign at (5,14)  [written turn 1, while in Corridor]" in last_user_text(model.of("turn")[1])
+
+
+def test_old_stamps_without_about_load_and_a_rewording_asks_again():
+    k = KnowledgeBase()
+    k.apply(["Read the sign at (5,14) in town"], [], turn=3, place="House", about=lambda t: None)
+    k.apply(["Read the sign at (5,14) in the town"], [], turn=9, place="Town", about=lambda t: "Town")
+    assert k.goal_stamp("Read the sign at (5,14) in the town") == GoalStamp(3, "House", "Town")
+
+
+def test_tags_copied_back_into_goals_are_stripped_and_the_goal_keeps_its_stamp(tmp_path):
+    old_tag = " (written in Pallet Town - Player's House 1F, turn 44)"
+    turns = [
+        kb_reply(goals=["Talk to Oak"], side_goals=["Talk to the woman at (5,15)"]),
+        # turn 2: the goals sent back with every kind of tag, doubled, one of them cut short
+        kb_reply(goals=["Talk to Oak  [written turn 1, while in Corridor]  [written turn 1, while in Corridor]",
+                        "Talk to Oak (written in Corridor, turn 1: 61 turns ago, still not done?)"],
+                 side_goals=["Talk to the woman at (5,15)" + old_tag * 2 + " (written in Pallet To"]),
+        kb_reply(done=["Talk to Oak (written on turn 1: 2 turns ago)"]),
+    ]
+    data = {"run": {"runs_dir": str(tmp_path / "runs"), "checkpoint_interval": 4},
+            "help": {"notes": False, "knowledge_base": True, "side_goals": True}}
+    config = parse_config(data, base_dir=tmp_path)
+    from tests.test_knowledge_loop import RoutingModel
+    model = RoutingModel(turns)
+    trial = RunLog(config).trial(1, seed=11, idle_frames=30)
+    run_trial(config, CorridorGame(20), model, trial, Scenario("c", "walk", tmp_path / "none.state", None, 3),
+              seed=11, idle_frames=30, sleep=lambda s: None)
+    recs = records(trial)
+    assert not [c for c in recs[1].extra["knowledge"]["changes"] if c["kind"] in ("goals", "side_goals")]  # nothing changed
+    third = last_user_text(model.of("turn")[2])
+    assert "1. Talk to Oak  [written turn 1, while in Corridor]\n" in third and "(written" not in third
+    assert "- Talk to the woman at (5,15)  [written turn 1, while in Corridor]" in third
+    saved = json.loads(trial.knowledge_path.read_text())
+    assert saved["goals"] == [] and saved["side_goals"] == ["Talk to the woman at (5,15)"]   # done found the bare goal
+
+
+def test_goals_with_tags_in_an_older_knowledge_json_are_cleaned_on_load(tmp_path):
+    tag = " (written in Pallet Town, turn 3: 94 turns ago, still not done?)"
+    path = tmp_path / "knowledge.json"
+    path.write_text(json.dumps({
+        "v": 1, "goals": ["Talk to Oak" + tag + tag.replace("94", "95"), "Talk to Oak" + tag], "entries": [],
+        "side_goals": ["Read the sign  [set aside on turn 4]"],
+        "goals_written": {"Talk to Oak" + tag + tag.replace("94", "95"): {"turn": 3, "place": "Pallet Town"}},
+    }))
+    k = KnowledgeBase.load(path)
+    assert k.goals == ("Talk to Oak",) and k.side_goals == ("Read the sign",)
+    assert k.goal_stamp("Talk to Oak") == GoalStamp(3, "Pallet Town")
+
+
+def test_the_goals_rule_says_the_bracketed_part_is_added():
+    assert ("The part in square brackets after a goal is added for you; do not write it."
+            in rules_text(False, knowledge=True))

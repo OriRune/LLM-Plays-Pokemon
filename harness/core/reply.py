@@ -114,6 +114,12 @@ parsed like ``side_goals``: never a reason to reject the reply; a value that can
 whole and ``done_problem`` says why. The knowledge base takes those goals off for good
 (``KnowledgeBase.finish``); goals left out of ``goals`` are set aside instead.
 
+With the knowledge base on, a reply (and a reflection) may also carry ``next`` (WP4.10): one sentence
+saying what the model will do differently and what it expects to see, asked for by the escalated
+notice. A string or null, flattened to one line; like ``comment`` it is never a reason to reject the
+reply: one that is not text is dropped and ``next_problem`` says why. The knowledge base keeps it
+(``KnowledgeBase.set_next``), cut to ``prompt.next_tokens``.
+
 ``action_text`` and ``actions_text`` word actions for the history and logs
 ("UP x3", "walk to (36,20)", 'go to "Mart"'); ``action_json`` and ``action_from_json``
 are the turn log's form of an action and of an executed item.
@@ -215,6 +221,7 @@ _SET_ASIDE_SCHEMA: dict[str, Any] = {"type": "array", "maxItems": MAX_SET_ASIDE,
 MAX_DONE = MAX_GOALS + MAX_SIDE_GOALS
 """Goals one ``done`` may name."""
 _DONE_SCHEMA: dict[str, Any] = {"type": "array", "maxItems": MAX_DONE, "items": {"type": "string"}}
+_NEXT_SCHEMA: dict[str, Any] = {"type": ["string", "null"]}
 
 _WALK_ITEM_SCHEMA: dict[str, Any] = {
     "type": "object",
@@ -250,7 +257,7 @@ def reply_schema(
         properties.update(goals=_GOALS_SCHEMA)
         if side_goals:
             properties.update(side_goals=_SIDE_GOALS_SCHEMA)
-        properties.update(done=_DONE_SCHEMA, remember=_REMEMBER_SCHEMA, recall=_RECALL_SCHEMA)
+        properties.update(done=_DONE_SCHEMA, next=_NEXT_SCHEMA, remember=_REMEMBER_SCHEMA, recall=_RECALL_SCHEMA)
         if place_notes:
             properties.update(place_note=_PLACE_NOTE_SCHEMA)
     if commentary:
@@ -266,6 +273,7 @@ REFLECTION_SCHEMA: dict[str, Any] = {
         "goals": _GOALS_SCHEMA,
         "side_goals": _SIDE_GOALS_SCHEMA,
         "done": _DONE_SCHEMA,
+        "next": _NEXT_SCHEMA,
         "set_aside": _SET_ASIDE_SCHEMA,
         "remember": _REMEMBER_SCHEMA,
     },
@@ -343,6 +351,10 @@ class ParsedReply:
     split_items: tuple[int, ...] = ()
     """The numbers (from 1) of the reply's action items that carried a walk and a button, each read as
     the walk followed by the press (rule 15)."""
+    next: str | None = None
+    """What the model says it will do differently (``next``), flattened; None when none was sent."""
+    next_problem: str | None = None
+    """Why a ``next`` that was sent could not be used (it was dropped), or None."""
 
 
 @dataclass(frozen=True)
@@ -365,6 +377,9 @@ class ParsedReflection:
     done: tuple[str, ...] = ()
     """The goals the reflection says are finished or no longer make sense."""
     done_problem: str | None = None
+    next: str | None = None
+    """What the model says it will do differently (``next``), flattened; None when none was sent."""
+    next_problem: str | None = None
 
 
 # A single Markdown fence around the whole reply, with an optional "json" tag.
@@ -631,6 +646,16 @@ def _parse_comment(data: dict[str, Any]) -> tuple[str | None, str | None]:
     return clean_line(raw) or None, None
 
 
+def _parse_next(data: dict[str, Any]) -> tuple[str | None, str | None]:
+    """``(next, problem)``. A ``next`` that is not text is dropped, never an invalid reply."""
+    raw = data.get("next")
+    if raw is None:
+        return None, None
+    if not isinstance(raw, str):
+        return None, f'what you wrote in "next" must be text, not {_kind(raw)}, so it was left out'
+    return clean_line(raw) or None, None
+
+
 def _parse_goal_list(
     data: dict[str, Any], key: str, one: str, many: str, limit: int
 ) -> tuple[tuple[str, ...] | None, str | None]:
@@ -704,7 +729,7 @@ def parse_reply(
     data, rescued = _load(text, truncated, rescue)
     side_goals = side_goals and knowledge
     place_notes = place_notes and knowledge
-    optional = ("goals", "done", "remember", "recall") if knowledge else ("note",)
+    optional = ("goals", "done", "next", "remember", "recall") if knowledge else ("note",)
     if place_notes:
         optional = (*optional, "place_note")
     if side_goals:
@@ -733,6 +758,7 @@ def parse_reply(
 
     if knowledge:
         done, done_problem = _parse_done(data)
+        plan, plan_problem = _parse_next(data)
         return ParsedReply(
             reasoning=reasoning,
             presses=presses,
@@ -751,6 +777,8 @@ def parse_reply(
             done=done or (),
             done_problem=done_problem,
             split_items=split_items,
+            next=plan,
+            next_problem=plan_problem,
         )
 
     note = data.get("note")
@@ -772,7 +800,8 @@ def parse_reflection(
     Raises ``InvalidReply``. Bad side goals, set-aside goals, place notes and note numbers are
     dropped, as in ``parse_reply``. ``rescue`` is as in ``parse_reply``."""
     data, rescued = _load(text, truncated, rescue)
-    optional = ("goals", "done", "remember", "side_goals", "set_aside") if side_goals else ("goals", "done", "remember", "set_aside")
+    optional = (("goals", "done", "next", "remember", "side_goals", "set_aside") if side_goals
+                else ("goals", "done", "next", "remember", "set_aside"))
     if place_notes:
         optional = (*optional, "place_note", "drop_place_notes")
     _check_keys(data, required=("reasoning",), optional=optional, where="the reply")
@@ -781,11 +810,12 @@ def parse_reflection(
     place_note, place_problem = _parse_place_note(data) if place_notes else (None, None)
     drop, drop_problem = _parse_drop_place_notes(data) if place_notes else ((), None)
     done, done_problem = _parse_done(data)
+    plan, plan_problem = _parse_next(data)
     return ParsedReflection(
         reasoning=_parse_reasoning(data), goals=_parse_goals(data), remember=_parse_remember(data),
         side_goals=side, side_goals_problem=side_problem, set_aside=aside, set_aside_problem=aside_problem,
         place_note=place_note, place_note_problem=place_problem, drop_place_notes=drop, drop_place_notes_problem=drop_problem,
-        rescued=rescued, done=done or (), done_problem=done_problem,
+        rescued=rescued, done=done or (), done_problem=done_problem, next=plan, next_problem=plan_problem,
     )
 
 

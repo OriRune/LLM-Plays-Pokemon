@@ -75,8 +75,8 @@ operator's checkpoint load drops them.
 
 Commentary (``commentary``). A valid reply's ``comment`` is the model's own remark
 for people watching. It is cut to ``prompt.comment_tokens`` (the model is told on
-its next turn, as for a cut knowledge entry), kept in the turn's history entry so
-the prompt can show it back, sent to the observer with the ``reply`` event, and
+its next turn, as for a cut knowledge entry), kept in the turn's history entry (the prompt shows it
+back only with ``prompt.comments_in_history``, off by default since WP4.10), sent to the observer with the ``reply`` event, and
 logged in the turn record under ``extra["comment"]`` (``text``, ``cut``, the
 ``original`` when cut, and ``problem`` when a comment that was not text was
 dropped). A comment can never cost a turn its presses: it is only ever cut or
@@ -113,6 +113,18 @@ of the series. The text is ``record.nudge`` (as the nudge is on other turns) and
 area notice's) built for the loop: it recounts the turns of the stretch (``Escalation.turns``), folded, and
 its own seed is the usual ``call_seed(trial_seed, turn, REFLECTION_SEED_OFFSET + attempt)``. The loop
 never changes a goal itself: the model answers with ``done`` and ``goals``.
+
+The mirror and ``next`` (WP4.10). The detector is given each turn's ``result``: the adapter's result line
+of the previous turn's act (``ActResult.feedback``; None after a skipped turn), from which an escalation
+says what the repeated actions produced (``Escalation.repeats``). Under ``knowledge_base`` a reply's
+``next`` (and a reflection's) is kept in the knowledge base (``KnowledgeBase.set_next``, a change of kind
+``next``; a reply's counts from its own turn, a reflection's from the turn after it). At an escalation
+numbered 2 or more the loop passes the prompt the ``next`` written since the previous escalation of the
+series (``plan``), or ``plan_missing`` when none was; both go into ``extra["escalation"]`` (``plan``,
+``plan_missing``) and to the escalation's reflection. ``kept_goals`` is still logged, no longer said.
+
+Goals and side goals new to a list are stamped with ``about``: the adapter's optional ``place_of(text)``
+(found with ``getattr``; a failure or a missing method gives None), the place their text points at.
 
 Story (``[story] enabled``, ``run --story``). For people reading the run afterwards, not for the model:
 every turn record the loop logs is also shown to a ``StoryKeeper`` (``harness.core.story``), which cuts
@@ -169,7 +181,7 @@ from typing import Any, Callable, Protocol, Sequence
 from harness.core.config import Config
 from harness.core.interfaces import MAX_PRESSES_PER_TURN, Action, ActResult, Adapter, Button, Observation, Press, Scenario, WalkAround
 from harness.core.memory import (
-    MAX_GOALS, History, HistoryEntry, KnowledgeBase, Notes, TranscriptTurn, aside_text, cut_text, same_words,
+    MAX_GOALS, History, HistoryEntry, KnowledgeBase, NextPlan, Notes, TranscriptTurn, aside_text, cut_text, same_words,
 )
 from harness.core.operator import read_commands, write_status
 from harness.core.model_client import ModelError, ModelResponse
@@ -627,6 +639,7 @@ class _Trial:
         self.feedback: str | None = None
         self.seen_text: tuple[str, ...] = ()
         self.last_actions: str | None = None
+        self.last_result: str | None = None  # the adapter's result line of the last act (None after a skip)
         self.last_skipped = False
         self.model_errors_in_a_row = 0
         self.finished = False
@@ -639,6 +652,7 @@ class _Trial:
         self._looked_back_turn = 0  # the turn the last reflection with a valid reply followed
         self.last_reflection_turn = 0
         self._escalation_goals: tuple[str, ...] | None = None  # the goals at the previous escalation of a series
+        self._escalation_turn: int | None = None  # the turn of the previous escalation
         self.pending: _Pending | None = None
         self._last_location: str | None = None  # Observation.location when the last model turn began
         self._loaded_this_turn = False
@@ -830,8 +844,9 @@ class _Trial:
             actions=None if self.last_actions is None else [self.last_actions],
             novelty=observation.novelty,
             place=observation.location,
+            result=self.last_result,
         )
-        escalation, kept_goals = self._escalation(status)
+        escalation, kept_goals, plan, plan_missing = self._escalation(status, turn)
         if "help" in status.events:
             hint, intervention = self._ask_for_help(turn, status.turns_since_progress, hint, intervention)
         # The hints the model is shown this turn: the one just given and any earlier one still in its
@@ -880,14 +895,15 @@ class _Trial:
             place_changed=place_changed,
             area_notice=area_fired,
             escalation=escalation,
-            kept_goals=kept_goals,
+            plan=plan,
+            plan_missing=plan_missing,
         )
         self.recall = ()
         self.knowledge_notice = None
         # The notice of this turn as the model is shown it under loop_detection: an escalation replaces the nudge.
         nudge = status.nudge
         if escalation is not None:
-            nudge = escalation_text(self.config, escalation, self.knowledge, turn, kept_goals)
+            nudge = escalation_text(self.config, escalation, self.knowledge, turn, plan, plan_missing)
 
         record = TurnRecord(
             turn=turn,
@@ -906,6 +922,7 @@ class _Trial:
             record.extra["escalation"] = {
                 **escalation.to_dict(), "kept_goals": kept_goals, "text": nudge,
                 "shown": self.config.help.loop_detection,
+                "plan": None if plan is None else plan.to_json(), "plan_missing": plan_missing,
             }
         if area_fired or escalation is not None:
             record.extra["untried_text"] = observation.untried_text  # logged whatever the switches say
@@ -972,6 +989,7 @@ class _Trial:
             self.result.skipped_turns += 1
             self.last_skipped = True
             self.last_actions = None
+            self.last_result = None
             reason = record.invalid_reason or "no reply"
             # A server that did not answer is not the model's fault, and the line says so; a reply that
             # was not JSON alone says what to do. The history shows the turn the same way.
@@ -999,6 +1017,7 @@ class _Trial:
             self.seen_text = tuple(result.seen_text)
             self.last_skipped = False
             self.last_actions = describe_presses(parsed.presses)
+            self.last_result = result.feedback
             self.walk_reminder.played(result.stop_event)
             comment_info = record.extra.get("comment")
             repeat = comment_info.get("same_as_turn") if isinstance(comment_info, dict) and comment_info.get("repeated") else None
@@ -1038,7 +1057,8 @@ class _Trial:
                 area=self.config.stuck.area_turns if area_fired and self.config.help.loop_detection else 0,
                 untried=area_untried,
                 escalation=escalation if self.config.help.loop_detection else None,
-                kept_goals=kept_goals,
+                plan=plan,
+                plan_missing=plan_missing,
             )
         if self.pending is None or self.pending.record is not record:
             self._log(record, observation.screenshot)
@@ -1280,21 +1300,43 @@ class _Trial:
             return {}
         return {"side_goals": list(self.knowledge.side_goals)}
 
-    def _escalation(self, status: StuckStatus) -> tuple[Escalation | None, bool]:
-        """The detector's escalation on this turn, if any, and whether the goals are the same as at the
+    def _escalation(self, status: StuckStatus, turn: int) -> tuple[Escalation | None, bool, NextPlan | None, bool]:
+        """The detector's escalation on this turn, if any; whether the goals are the same as at the
         previous escalation of the series (compared as lists; never true for the first of a series or
-        without a knowledge base). The goals are remembered here for the next one; the loop never
-        changes them."""
+        without a knowledge base; logged only); and, from the second escalation of a series on, with a
+        knowledge base, the ``next`` the model wrote since the previous one (its turn at or after that
+        escalation's) or, when it wrote none, ``plan_missing``. The goals and the turn are remembered
+        here for the next one; the loop never changes a goal."""
         escalation = status.escalation
         if escalation is None:
-            return None, False
+            return None, False, None, False
         goals = tuple(self.knowledge.goals) if self.knowledge is not None else None
         kept = (
             escalation.number > 1 and goals is not None and bool(goals)
             and self._escalation_goals is not None and goals == self._escalation_goals
         )
+        plan, missing = None, False
+        if escalation.number > 1 and self.knowledge is not None and self._escalation_turn is not None:
+            latest = self.knowledge.next_plan
+            if latest is not None and latest.turn >= self._escalation_turn:
+                plan = latest
+            else:
+                missing = True
         self._escalation_goals = goals
-        return escalation, kept
+        self._escalation_turn = turn
+        return escalation, kept, plan, missing
+
+    def _place_of(self, text: str) -> str | None:
+        """The adapter's optional ``place_of`` (see ``Adapter``): the location label a goal's text points
+        at, or None. A missing method or any failure is None; it must read only, never step the game."""
+        place_of = getattr(self.adapter, "place_of", None)
+        if place_of is None:
+            return None
+        try:
+            where = place_of(text)
+        except Exception:
+            return None
+        return where if isinstance(where, str) and where.strip() else None
 
     def _stale_goals(self, turn: int) -> list[str]:
         """The goals and side goals written ``prompt.goal_stale_turns`` turns ago or more (none when that is 0)."""
@@ -1310,7 +1352,8 @@ class _Trial:
         assert self.knowledge is not None
         shown = shown_every_turn(self.config.help, observation)
         changes = self.knowledge.apply(parsed.goals, parsed.remember, turn, side_goals=parsed.side_goals, shown=shown,
-                                       place=observation.location, done=parsed.done)
+                                       place=observation.location, done=parsed.done, about=self._place_of,
+                                       next_text=parsed.next, next_start=turn)
         if self.config.help.place_notes:
             changes += self.knowledge.apply_place(observation.location, parsed.place_note, turn, shown=shown)
         known: list[str] = []
@@ -1321,6 +1364,8 @@ class _Trial:
             notices.append(parsed.place_note_problem[0].upper() + parsed.place_note_problem[1:] + ".")
         if parsed.done_problem:
             notices.append(parsed.done_problem[0].upper() + parsed.done_problem[1:] + ".")
+        if parsed.next_problem:
+            notices.append(parsed.next_problem[0].upper() + parsed.next_problem[1:] + ".")
         for name in parsed.recall:
             entry = self.knowledge.get(name)
             if entry is None:
@@ -1342,6 +1387,8 @@ class _Trial:
             record.extra["knowledge"]["place_note_problem"] = parsed.place_note_problem
         if parsed.done_problem:
             record.extra["knowledge"]["done_problem"] = parsed.done_problem
+        if parsed.next_problem:
+            record.extra["knowledge"]["next_problem"] = parsed.next_problem
         if changes:
             self.notify(
                 "knowledge", turn=turn, changes=[c.line() for c in changes],
@@ -1369,7 +1416,7 @@ class _Trial:
 
     def _maybe_hold_for_reflection(
         self, record: TurnRecord, screenshot: Any, label: str | None, area: int = 0, untried: str | None = None,
-        escalation: Escalation | None = None, kept_goals: bool = False,
+        escalation: Escalation | None = None, plan: NextPlan | None = None, plan_missing: bool = False,
     ) -> None:
         """``area`` is the length of the window of an area notice that fired on this turn (0:
         none, or ``loop_detection`` is off, which hides the notice and so its reflection too).
@@ -1396,7 +1443,8 @@ class _Trial:
             area=area,
             untried=untried if area or escalation is not None else None,
             escalation=escalation,
-            kept_goals=kept_goals,
+            plan=plan if escalation is not None else None,
+            plan_missing=plan_missing and escalation is not None,
         )
         self.pending = _Pending(record, screenshot, reason, "+".join(triggers))
 
@@ -1509,7 +1557,8 @@ class _Trial:
             shown = shown_every_turn(self.config.help, observation)  # the facts this reflection was shown
             changes = self.knowledge.apply(
                 parsed.goals, parsed.remember, turn, side_goals=parsed.side_goals, set_aside=parsed.set_aside,
-                shown=shown, place=observation.location, done=parsed.done,
+                shown=shown, place=observation.location, done=parsed.done, about=self._place_of,
+                next_text=parsed.next, next_start=turn + 1,
             )
             if place_notes:
                 changes += self.knowledge.apply_place(
@@ -1520,7 +1569,7 @@ class _Trial:
                 info["side_goals_problem"] = parsed.side_goals_problem
             if parsed.set_aside_problem:
                 info["set_aside_problem"] = parsed.set_aside_problem
-            for key in ("place_note_problem", "drop_place_notes_problem", "done_problem"):
+            for key in ("place_note_problem", "drop_place_notes_problem", "done_problem", "next_problem"):
                 if getattr(parsed, key):
                     info[key] = getattr(parsed, key)
             self.knowledge_notice = _join_notices(self.knowledge_notice, [c.notice for c in changes if c.notice])

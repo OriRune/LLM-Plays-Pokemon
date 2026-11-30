@@ -40,6 +40,11 @@ also occur in the shown text), ``prompt.knowledge_restate_share`` the threshold.
 a rewording (``is_note_rewording``) replaces the note it rewords, and past ``prompt.place_notes_max``
 the oldest is dropped. Every one of these is a ``Change`` in the log.
 
+A goal's stamp (``GoalStamp``) may also carry ``about``: the location label the goal's own text points
+at, as the adapter's ``place_of`` said when the goal was first written (or reworded), which can differ
+from the place it was written in. The knowledge base also keeps the model's latest ``next``
+(``NextPlan``: what it said it would do differently, with the turn), saved in ``knowledge.json``.
+
 Notes are model-written, so they are untrusted. Every note is flattened to one
 line when it is added (all whitespace and control characters, including line
 and paragraph separators, become single spaces). A note therefore cannot start
@@ -57,7 +62,7 @@ import os
 import re
 from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Callable
 
 from harness.core.interfaces import Action, ActResult, Button, GoTo, Press, WalkTo
 
@@ -72,6 +77,7 @@ __all__ = [
     "HistoryEntry",
     "KnowledgeBase",
     "MAX_GOALS",
+    "NextPlan",
     "Note",
     "Notes",
     "PlaceNote",
@@ -449,22 +455,37 @@ def _short(text: str, limit: int = 80) -> str:
     return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
 
 
-_ASIDE_SUFFIX = re.compile(r"\s*\(set aside on turn \d+\)\s*$", re.IGNORECASE)
+# Every tag the prompt has ever put after a goal line, in round or square brackets: "(set aside on turn
+# N)", "(written in <place>, turn N)", "(written on turn N: ...)", the stale tail ": M turns ago, still not
+# done?", and since WP4.10 "[in <place>; written turn N]" and "[written turn N, while in <place>]". The
+# last form, open and unclosed, is what a reply cut short leaves.
+_TAG_HEAD = (r"(?:set aside on turn \d|written (?:on )?turn \d|written in [^()\[\]]*?,\s*turn \d"
+             r"|written (?:\d+ turns? ago|just now)|in [^()\[\];]*;\s*written turn \d)")
+_GOAL_TAG = re.compile(r"\s*(?:\(" + _TAG_HEAD + r"[^()\[\]]*\)|\[" + _TAG_HEAD + r"[^()\[\]]*\])\s*$", re.IGNORECASE)
+_GOAL_TAG_OPEN = re.compile(r"\s*[(\[](?:set aside on|written (?:on |in )?|in [^()\[\];]*;\s*written)[^()\[\]]*$",
+                            re.IGNORECASE)
 _GOAL_TOKEN = re.compile(r"[a-z0-9]+")
 
 
 def strip_aside_suffix(text: str) -> str:
-    """``text`` without a trailing ``(set aside on turn N)``: the prompt's own display text, which
-    the model sometimes copies into a goal."""
+    """``text`` without the tags the prompt shows after a goal, however many times repeated: a set-aside
+    goal's ``(set aside on turn N)`` and every form of the stamp a goal line has carried (see
+    ``_GOAL_TAG``). Small models copy them into the goals they send back, the copy is shown with another
+    tag, and so on: a real run (Nov 29, 2026) grew side goals to the reply's token cap that way."""
+    text = _GOAL_TAG_OPEN.sub("", text)
     while True:
-        stripped = _ASIDE_SUFFIX.sub("", text)
+        stripped = _GOAL_TAG.sub("", text)
         if stripped == text:
             return text.strip()
         text = stripped
 
 
+strip_goal_tags = strip_aside_suffix
+
+
 def clean_goal(text: str) -> str:
-    """A goal flattened to one line (``clean_line``) without the display suffix of a set-aside goal."""
+    """A goal flattened to one line (``clean_line``) without the tags the prompt adds after a goal
+    (``strip_goal_tags``)."""
     return strip_aside_suffix(clean_line(text))
 
 
@@ -643,25 +664,48 @@ def is_note_rewording(a: str, b: str) -> bool:
 class GoalStamp:
     """Where and when a goal (or side goal) was first written: the turn of the write that brought its
     text in, and the location label of that turn (None when not known, e.g. an operator's goals). A
-    goal re-sent with the same words, or reworded (``is_rewording``), keeps its stamp."""
+    goal re-sent with the same words, or reworded (``is_rewording``), keeps its stamp. ``about`` is the
+    location label the goal's text points at (a coordinate that matches one thing the adapter remembers;
+    ``Adapter.place_of``), None when not known; a rewording asks again."""
 
     turn: int
     place: str | None = None
+    about: str | None = None
 
     def to_json(self) -> dict[str, object]:
         data: dict[str, object] = {"turn": self.turn}
         if self.place is not None:
             data["place"] = self.place
+        if self.about is not None:
+            data["about"] = self.about
         return data
 
 
+AboutFn = Callable[[str], "str | None"]
+"""What the knowledge base asks for a goal's ``about``: the adapter's ``place_of`` (wrapped by the loop so
+that it never raises)."""
+
+
+def _about(about: AboutFn | None, text: str) -> str | None:
+    if about is None:
+        return None
+    try:
+        where = about(text)
+    except Exception:
+        return None
+    return _clean_location(where) if isinstance(where, str) else None
+
+
 def carry_stamps(
-    old: "list[str]", stamps: dict[str, GoalStamp], new: "list[str]", turn: int, place: str | None
+    old: "list[str]", stamps: dict[str, GoalStamp], new: "list[str]", turn: int, place: str | None,
+    about: AboutFn | None = None,
 ) -> dict[str, GoalStamp]:
     """The stamps of a goal list after it changed from ``old`` to ``new``: a goal that was there keeps its
     stamp, then a new goal that rewords an old one (``is_rewording``, the closest first, each old goal
     once) takes that one's stamp, and any other new goal is stamped ``turn`` and ``place``. A goal whose
-    text was there without a stamp (an older file) stays without one. Pure."""
+    text was there without a stamp (an older file) stays without one. ``about`` (the adapter's
+    ``place_of``, or None) gives a new goal's ``about``, and a reworded goal's again when it is given.
+    Pure apart from calling ``about``."""
     out: dict[str, GoalStamp] = {}
     unused = [g for g in old if g not in new]
     fresh = []
@@ -678,10 +722,29 @@ def carry_stamps(
         if index is not None:
             source = unused.pop(index)
             if source in stamps:
-                out[goal] = stamps[source]
+                out[goal] = stamps[source] if about is None else replace(stamps[source], about=_about(about, goal))
             continue
-        out[goal] = GoalStamp(turn, place)
+        out[goal] = GoalStamp(turn, place, _about(about, goal))
     return out
+
+
+@dataclass(frozen=True)
+class NextPlan:
+    """What the model said it would do differently (a reply's or a reflection's ``next``)."""
+
+    text: str
+    turn: int
+    """The turn it was written on (a reflection's: the turn the reflection follows)."""
+    start: int
+    """The first turn whose actions came after it: ``turn`` for a reply (its own actions follow it),
+    ``turn + 1`` for a reflection."""
+    place: str | None = None
+
+    def to_json(self) -> dict[str, object]:
+        data: dict[str, object] = {"text": self.text, "turn": self.turn, "start": self.start}
+        if self.place is not None:
+            data["place"] = self.place
+        return data
 
 
 @dataclass(frozen=True)
@@ -707,7 +770,8 @@ class Change:
     """One write the model asked for, as it was applied or refused.
 
     ``kind`` is ``goals``, ``side_goals``, ``pinned``, ``set_aside``, ``added``, ``replaced``, ``deleted``,
-    ``place_added``, ``place_replaced``, ``place_dropped`` or ``refused``. For ``set_aside`` ``old`` and
+    ``place_added``, ``place_replaced``, ``place_dropped``, ``next`` (``old`` and ``new`` the texts) or
+    ``refused``. For ``set_aside`` ``old`` and
     ``new`` are the whole list of goals set aside before
     and after, each item ``{"text", "turn"}``. A refusal has ``reason`` ``full`` (the entry cap is reached), ``not_found``
     (an empty text for a name that does not exist, or a place note number that does not exist), ``no_name``,
@@ -757,6 +821,8 @@ class Change:
         if self.kind == "side_goals":
             goals = list(self.new or [])
             return ("side goals: " + "; ".join(_short(g, 60) for g in goals) if goals else "side goals cleared") + tail
+        if self.kind == "next":
+            return f"next: {_short(str(self.new))}{tail}"
         if self.kind == "pinned":
             goals = list(self.new or [])
             return ("pinned goals: " + "; ".join(_short(g, 60) for g in goals) if goals else "pinned goals cleared") + tail
@@ -844,9 +910,12 @@ class KnowledgeBase:
     (at most ``MAX_PINNED``) is the list only the operator sets: no reply of the model changes it,
     and a goal of the model's that has the same words is left out of its own list.
 
-    ``"goals_written"`` and ``"side_goals_written"`` (``{"<goal>": {"turn", "place"?}}``, only for the
-    goals that have one, only while not empty) hold each goal's ``GoalStamp``; a file without them loads
+    ``"goals_written"`` and ``"side_goals_written"`` (``{"<goal>": {"turn", "place"?, "about"?}}``, only for
+    the goals that have one, only while not empty) hold each goal's ``GoalStamp``; a file without them loads
     with no stamps, and those goals stay unstamped while they are re-sent unchanged.
+
+    ``"next": {"text", "turn", "start", "place"?}`` is the model's latest ``next`` (``NextPlan``), only
+    while there is one; it is cut past ``next_tokens``.
 
     An entry may carry ``"basis"`` (see ``BASES``) and ``"place"``, the location label of the turn that
     wrote it (absent in files from before; they load without one). Place notes (switch ``place_notes``) are kept
@@ -859,10 +928,11 @@ class KnowledgeBase:
 
     def __init__(
         self, max_entries: int = 200, entry_tokens: int = 60, path: Path | str | None = None, *,
-        restate_share: float = 0.0, place_notes_max: int = 10, place_note_tokens: int = 40,
+        restate_share: float = 0.0, place_notes_max: int = 10, place_note_tokens: int = 40, next_tokens: int = 40,
     ):
         for label, value in (("max_entries", max_entries), ("entry_tokens", entry_tokens),
-                             ("place_notes_max", place_notes_max), ("place_note_tokens", place_note_tokens)):
+                             ("place_notes_max", place_notes_max), ("place_note_tokens", place_note_tokens),
+                             ("next_tokens", next_tokens)):
             if isinstance(value, bool) or not isinstance(value, int) or value < 1:
                 raise ValueError(f"knowledge base {label} must be an integer of at least 1, got {value!r}")
         if isinstance(restate_share, bool) or not isinstance(restate_share, (int, float)) or not 0 <= restate_share <= 1:
@@ -872,6 +942,7 @@ class KnowledgeBase:
         self.restate_share = float(restate_share)
         self.place_notes_max = place_notes_max
         self.place_note_tokens = place_note_tokens
+        self.next_tokens = next_tokens
         self.path = Path(path) if path is not None else None
         self._goals: list[str] = []
         self._side_goals: list[str] = []
@@ -881,13 +952,14 @@ class KnowledgeBase:
         self._set_aside: list[SetAside] = []
         self._entries: dict[str, Entry] = {}
         self._places: dict[str, list[PlaceNote]] = {}
+        self._next: NextPlan | None = None
 
     @classmethod
     def from_config(cls, config: "Config", path: Path | str | None = None) -> "KnowledgeBase":
         """The knowledge base for a trial. Loads ``path`` if it already exists."""
         p = config.prompt
         limits = dict(restate_share=p.knowledge_restate_share, place_notes_max=p.place_notes_max,
-                      place_note_tokens=p.place_note_tokens)
+                      place_note_tokens=p.place_note_tokens, next_tokens=p.next_tokens)
         if path is not None and Path(path).is_file():
             return cls.load(path, p.knowledge_max_entries, p.knowledge_entry_tokens, **limits)
         return cls(p.knowledge_max_entries, p.knowledge_entry_tokens, path, **limits)
@@ -909,6 +981,11 @@ class KnowledgeBase:
     def side_goal_stamp(self, goal: str) -> GoalStamp | None:
         """As ``goal_stamp``, for a side goal."""
         return self._side_stamps.get(goal)
+
+    @property
+    def next_plan(self) -> NextPlan | None:
+        """The model's latest ``next``, or None."""
+        return self._next
 
     @property
     def pinned(self) -> tuple[str, ...]:
@@ -942,9 +1019,12 @@ class KnowledgeBase:
 
     # --- writing ---------------------------------------------------------
 
-    def set_goals(self, goals: "list[str] | tuple[str, ...]", turn: int, place: str | None = None) -> Change | None:
+    def set_goals(
+        self, goals: "list[str] | tuple[str, ...]", turn: int, place: str | None = None, about: AboutFn | None = None,
+    ) -> Change | None:
         """Replace the whole goal list. Returns None when nothing changed. ``place`` is the location label
-        of this turn: a goal new to the list is stamped with it and ``turn`` (``carry_stamps``)."""
+        of this turn: a goal new to the list is stamped with it and ``turn`` (``carry_stamps``), and with
+        what ``about`` says its text points at."""
         new: list[str] = []
         cut = False
         for goal in goals:
@@ -952,18 +1032,21 @@ class KnowledgeBase:
             if flat and not self._is_pinned(flat):
                 flat, was_cut = _cut(flat, self.entry_tokens)
                 cut = cut or was_cut
-                new.append(flat)
+                if flat not in new:   # an echoed tag stripped can make two items one
+                    new.append(flat)
         if len(new) > MAX_GOALS:
             new, cut = new[:MAX_GOALS], True
         if new == self._goals:
             return None
         place = _clean_location(place)
         old, self._goals = list(self._goals), new
-        self._goal_stamps = carry_stamps(old, self._goal_stamps, new, turn, place)
+        self._goal_stamps = carry_stamps(old, self._goal_stamps, new, turn, place, about)
         notice = "Some of your goals were too long or too many and were cut short." if cut else None
         return Change("goals", turn, old=old, new=list(new), cut=cut, notice=notice, place=place)
 
-    def set_side_goals(self, goals: "list[str] | tuple[str, ...]", turn: int, place: str | None = None) -> Change | None:
+    def set_side_goals(
+        self, goals: "list[str] | tuple[str, ...]", turn: int, place: str | None = None, about: AboutFn | None = None,
+    ) -> Change | None:
         """Replace the whole side-goal list, as ``set_goals`` does the goals (stamps included)."""
         new: list[str] = []
         cut = False
@@ -972,14 +1055,15 @@ class KnowledgeBase:
             if flat and not self._is_pinned(flat):
                 flat, was_cut = _cut(flat, self.entry_tokens)
                 cut = cut or was_cut
-                new.append(flat)
+                if flat not in new:
+                    new.append(flat)
         if len(new) > MAX_SIDE_GOALS:
             new, cut = new[:MAX_SIDE_GOALS], True
         if new == self._side_goals:
             return None
         place = _clean_location(place)
         old, self._side_goals = list(self._side_goals), new
-        self._side_stamps = carry_stamps(old, self._side_stamps, new, turn, place)
+        self._side_stamps = carry_stamps(old, self._side_stamps, new, turn, place, about)
         notice = "Some of your side goals were too long or too many and were cut short." if cut else None
         return Change("side_goals", turn, old=old, new=list(new), cut=cut, notice=notice, place=place)
 
@@ -1085,6 +1169,21 @@ class KnowledgeBase:
             changes.append(Change("set_aside", turn, old=[a.to_json() for a in before],
                                   new=[a.to_json() for a in aside], reason="done"))
         return changes + refused
+
+    def set_next(self, text: str | None, turn: int, start: int | None = None, place: str | None = None) -> Change | None:
+        """Keep ``text`` as the model's latest ``next`` (cut past ``next_tokens``; the change's notice says
+        so). ``start`` is the first turn whose actions follow it (default ``turn``). None or blank text
+        changes nothing; the same text again is a change too (its turn is the new one: the model said it
+        again, and the next escalation counts from there). Does not save."""
+        flat = clean_line(text or "")
+        if not flat:
+            return None
+        flat, cut = _cut(flat, self.next_tokens)
+        old = self._next
+        place = _clean_location(place)
+        self._next = NextPlan(flat, turn, turn if start is None else start, place)
+        notice = 'What you wrote in "next" was too long and was cut short. Keep it to one sentence.' if cut else None
+        return Change("next", turn, old=None if old is None else old.text, new=flat, cut=cut, notice=notice, place=place)
 
     def _restates(self, text: str, shown: str) -> float | None:
         """The restated share of ``text`` when the write is to be refused for it, else None. A text with
@@ -1212,6 +1311,9 @@ class KnowledgeBase:
         pinned: "list[str] | tuple[str, ...] | None" = None,
         shown: str = "", place: str | None = None,
         done: "list[str] | tuple[str, ...] | None" = None,
+        about: AboutFn | None = None,
+        next_text: str | None = None,
+        next_start: int | None = None,
     ) -> list[Change]:
         """Apply a reply's ``goals``, ``side_goals`` and ``set_aside`` (None: unchanged) and ``writes``
         (items with ``name``, ``text`` and optionally ``basis``, in order). Saves once if anything changed.
@@ -1230,7 +1332,11 @@ class KnowledgeBase:
 
         ``pinned`` (None: unchanged) is the operator's list only; no reply of the model passes it.
         Setting it comes first and takes a model goal or side goal with the same words off the model's
-        own list (a change of its own)."""
+        own list (a change of its own).
+
+        ``about`` (the adapter's ``place_of``, or None) stamps each goal and side goal new to its list with
+        the place its text points at. ``next_text`` (a reply's ``next``) is kept as the latest ``NextPlan``
+        (``set_next``, first turn after it ``next_start``), applied last."""
         if isinstance(turn, bool) or not isinstance(turn, int) or turn < 0:
             raise ValueError(f"turn must be a non-negative integer, got {turn!r}")
         changes: list[Change] = []
@@ -1252,20 +1358,24 @@ class KnowledgeBase:
                 changes.append(change)
         if goals is not None:
             old_goals = list(self._goals)
-            change = self.set_goals(goals, turn, place)
+            change = self.set_goals(goals, turn, place, about)
             if change is not None:
                 changes.append(change)
                 moved = self._update_set_aside(old_goals, turn, park_old)
                 if moved is not None:
                     changes.append(moved)
         if side_goals is not None:
-            change = self.set_side_goals(side_goals, turn, place)
+            change = self.set_side_goals(side_goals, turn, place, about)
             if change is not None:
                 changes.append(change)
         if done:
             changes += self.finish(done, turn)
         for item in writes:
             change = self.write(item.name, item.text, turn, getattr(item, "basis", None), shown, place)
+            if change is not None:
+                changes.append(change)
+        if next_text:
+            change = self.set_next(next_text, turn, next_start, place)
             if change is not None:
                 changes.append(change)
         if any(c.applied for c in changes):
@@ -1293,6 +1403,8 @@ class KnowledgeBase:
         places = {place: [n.to_json() for n in notes] for place, notes in self._places.items() if notes}
         if places:
             data["places"] = places
+        if self._next is not None:
+            data["next"] = self._next.to_json()
         return data
 
     def save(self, path: Path | str | None = None) -> None:
@@ -1309,18 +1421,21 @@ class KnowledgeBase:
     @classmethod
     def load(
         cls, path: Path | str, max_entries: int = 200, entry_tokens: int = 60, *,
-        restate_share: float = 0.0, place_notes_max: int = 10, place_note_tokens: int = 40,
+        restate_share: float = 0.0, place_notes_max: int = 10, place_note_tokens: int = 40, next_tokens: int = 40,
     ) -> "KnowledgeBase":
         """Read a ``knowledge.json`` back. Entries and place notes are kept as stored, even past
         the caps (a cap only refuses new writes). Malformed items are skipped."""
         kb = cls(max_entries, entry_tokens, path, restate_share=restate_share, place_notes_max=place_notes_max,
-                 place_note_tokens=place_note_tokens)
+                 place_note_tokens=place_note_tokens, next_tokens=next_tokens)
         data = json.loads(Path(path).read_text(encoding="utf-8"))
         if not isinstance(data, dict):
             raise ValueError(f"{path}: not a knowledge base")
-        kb._goals = [clean_goal(g) for g in data.get("goals", []) if isinstance(g, str) and clean_goal(g)]
+        # Goals are cleaned of the prompt's tags (``clean_goal``): files from before WP4.10 can hold goals a
+        # model sent back with their tags, doubled; cleaned, two items can become one.
+        kb._goals = list(dict.fromkeys(clean_goal(g) for g in data.get("goals", []) if isinstance(g, str) and clean_goal(g)))
         side = data.get("side_goals", [])           # absent in files from before the side goals
-        kb._side_goals = [clean_goal(g) for g in side if isinstance(g, str) and clean_goal(g)] if isinstance(side, list) else []
+        kb._side_goals = (list(dict.fromkeys(clean_goal(g) for g in side if isinstance(g, str) and clean_goal(g)))
+                          if isinstance(side, list) else [])
         pinned = data.get("pinned", [])             # absent in files from before the pinned goals
         kb._pinned = [clean_goal(g) for g in pinned if isinstance(g, str) and clean_goal(g)][:MAX_PINNED] if isinstance(pinned, list) else []
         aside = data.get("set_aside", [])           # absent in files from before the goals set aside
@@ -1355,6 +1470,12 @@ class KnowledgeBase:
                     kept.append(PlaceNote(clean_line(text), turn))
             if where and kept:
                 kb._places.setdefault(where, []).extend(kept)
+        plan = data.get("next")                     # absent in files from before ``next`` (WP4.10)
+        if isinstance(plan, dict):
+            text, turn, start, where = plan.get("text"), plan.get("turn"), plan.get("start", plan.get("turn")), plan.get("place")
+            if (isinstance(text, str) and clean_line(text) and all(isinstance(x, int) and not isinstance(x, bool)
+                                                                for x in (turn, start))):
+                kb._next = NextPlan(clean_line(text), turn, start, _clean_location(where) if isinstance(where, str) else None)
         return kb
 
 
@@ -1368,9 +1489,10 @@ def _load_stamps(raw: object, goals: list[str]) -> dict[str, GoalStamp]:
         goal = clean_goal(text) if isinstance(text, str) else ""
         if goal not in goals or not isinstance(item, dict):
             continue
-        turn, where = item.get("turn"), item.get("place")
+        turn, where, about = item.get("turn"), item.get("place"), item.get("about")
         if isinstance(turn, int) and not isinstance(turn, bool) and turn >= 0:
-            out[goal] = GoalStamp(turn, _clean_location(where) if isinstance(where, str) else None)
+            out[goal] = GoalStamp(turn, _clean_location(where) if isinstance(where, str) else None,
+                                  _clean_location(about) if isinstance(about, str) else None)
     return out
 
 

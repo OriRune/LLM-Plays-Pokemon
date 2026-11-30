@@ -112,7 +112,7 @@ def test_a_real_run_is_saved_resumed_replayed_and_resumed_again(tmp_path, rom_pa
     assert rf["milestones_before"] == ["left_house"] and rf["model"] == "source-model" and rf["turn"] == 8
     assert rf["memory"] == "inherited" and rf["switches"]["knowledge_base"] is True
     prompt = data.records[0].prompt
-    assert section(prompt, "Your goals") == "1. Leave the house (written in Pallet Town - Player's House 2F, turn 1)"  # the stamp came along
+    assert section(prompt, "Your goals") == "1. Leave the house  [written turn 1, while in Pallet Town - Player's House 2F]"  # the stamp came along
     assert "stairs" in prompt
     explored = section(prompt, "Explored so far")
     assert explored and explored.startswith("Pallet Town")
@@ -130,7 +130,7 @@ def test_a_real_run_is_saved_resumed_replayed_and_resumed_again(tmp_path, rom_pa
     assert [r.turn for r in d2.records] == [13, 14]
     assert d2.trial["resumed_from"]["checkpoint"] == "turn_000012.state"  # a numbered one on a tie with latest
     assert d2.trial["resumed_from"]["resumed_from"]["run"] == source.name
-    assert section(d2.records[0].prompt, "Your goals") == "1. Leave the house (written in Pallet Town - Player's House 2F, turn 1)"
+    assert section(d2.records[0].prompt, "Your goals") == "1. Leave the house  [written turn 1, while in Pallet Town - Player's House 2F]"
     capsys.readouterr()
     assert main(["replay", str(second / "trial_1")]) == 0
 

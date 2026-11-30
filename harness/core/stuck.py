@@ -129,6 +129,20 @@ builder's (``harness.core.prompt.escalation_text``). An escalation is not a stuc
 event of its own (its turn already counts one for the notice); ``summary()`` counts
 them as ``escalations``.
 
+The mirror (WP4.10). Each ``observe`` may also get ``result``, the adapter's result line of the
+action that led to this turn (the loop passes the previous turn's ``ActResult.feedback``). The stretch
+keeps, per turn, the action list, the situation it was sent *from* (the fingerprint of the turn before,
+skipped or not), the turn it was sent on, the result line and whether the turn it led to met something
+new (None when that turn had no novelty set). ``Escalation.repeats`` names the (action list, situation)
+pairs sent most often in the stretch, with what came of them (``Repeat``): at most ``MAX_REPEATS``,
+each sent twice or more, from the same situation, with the same result. Two results count as the same
+when they are equal once every run of digits is masked, or when one, so masked, is the other followed by
+a note after a comma, a full stop or a semicolon ("entered X" and "entered X, the place you just left";
+a note the adapter adds as a sentence of its own): the shortest such form is quoted, as the latest turn
+that gave it said it, and ``Repeat.exact`` says whether every turn of the group gave the same numbers.
+The comparison is made only within one (action list, situation) pair, where a longer result is a note
+far more often than another outcome. The core reads no word of a result.
+
 Interventions. ``intervene("hint")`` and ``intervene("checkpoint_load")``
 tell the detector a human stepped in. Either one clears the level 1 window and
 the nudge back-off, ends the skipped streak, and restarts ``tsp`` at 0 as a
@@ -176,14 +190,17 @@ Deterministic: no clocks, no randomness. Standard library only.
 from __future__ import annotations
 
 import hashlib
+import re
 from collections import Counter, deque
 from dataclasses import dataclass
 from typing import Any, Iterable, Sequence
 
 from harness.core.config import StuckConfig
 
-STATE_VERSION = 4
-"""Version 4 adds the escalation series (its notices, number, the calm count, the stretch and the
+STATE_VERSION = 5
+"""Version 5 adds to each stretch entry the situation its actions were sent from, the result line, the
+novelty verdict and the turn the actions were sent on, and keeps the last fingerprint seen (WP4.10);
+a version 4 stretch loads with those unknown, so no repeat is found in it. Version 4 adds the escalation series (its notices, number, the calm count, the stretch and the
 total). Version 3 holds the area window. Versions 1 to 3 still load, with no escalation series
 and an empty stretch. Version 2 (the "N turns in a row" area count) and version 1
 (from before the area notice) still load: the novelty set is kept (empty for version 1) and
@@ -206,6 +223,36 @@ MAX_SITUATIONS = 3
 
 MAX_ACTIONS_COUNTED = 2
 """An escalation names at most this many of the most repeated action lists."""
+
+MAX_REPEATS = 2
+"""An escalation's mirror names at most this many (action list, situation) pairs."""
+
+MAX_RESULT_CHARS = 200
+"""Each result line is stored cut to this length."""
+
+
+@dataclass(frozen=True)
+class Repeat:
+    """One (action list, situation) pair the model sent again and again in an escalation's stretch, and
+    what came of it (see the module docstring). Plain data; the words are the prompt builder's."""
+
+    actions: str
+    """The action list as the loop described it, cut to ``MAX_ACTION_CHARS``."""
+    result: str | None
+    """The result line quoted: the shortest form of the group, as the latest turn that gave it said it,
+    without a final full stop. None when the turns had no result line."""
+    exact: bool
+    """Every turn of the group gave the quoted result with the same numbers (notes after it aside)."""
+    turns: tuple[int, ...]
+    """The turns the actions were sent on, oldest first; ``len(turns)`` is the count."""
+    met_new: int
+    """Of the turns those actions led to, how many met something new."""
+    known: int
+    """Of the turns those actions led to, how many had a novelty set (the others say nothing)."""
+
+    def to_dict(self) -> dict[str, Any]:
+        return {"actions": self.actions, "result": self.result, "exact": self.exact, "turns": list(self.turns),
+                "met_new": self.met_new, "known": self.known}
 
 
 @dataclass(frozen=True)
@@ -232,6 +279,9 @@ class Escalation:
     """How many times the place label changed from one turn to the next in the stretch."""
     actions: tuple[tuple[str, int], ...]
     """The action lists most repeated in the stretch, with how many turns ended with each (twice or more)."""
+    repeats: tuple[Repeat, ...] = ()
+    """The mirror: the (action list, situation) pairs sent most often, with what came of them; empty when
+    none was sent twice with the same result (or the stretch predates WP4.10)."""
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -244,6 +294,7 @@ class Escalation:
             "places": list(self.places),
             "place_changes": self.place_changes,
             "actions": [[a, n] for a, n in self.actions],
+            "repeats": [r.to_dict() for r in self.repeats],
         }
 
 HINT = "hint"
@@ -336,6 +387,64 @@ def _press_text(item: Any) -> str:
     return name if count == 1 else f"{name} x{count}"
 
 
+_DIGITS = re.compile(r"\d+")
+_NOTE_START = ",.;"
+
+
+def result_key(text: str) -> str:
+    """A result line as results are compared: one line, digits masked, no final full stop, case folded."""
+    flat = " ".join(str(text).split()).rstrip(" .")
+    return _DIGITS.sub("#", flat).casefold()
+
+
+def _shortest_forms(keys: Iterable[str]) -> dict[str, str]:
+    """Each key mapped to the shortest key it extends by a note (see the module docstring): ``k`` maps to
+    ``c`` when ``k == c`` or ``k`` is ``c`` followed by a comma, a full stop or a semicolon."""
+    out: dict[str, str] = {}
+    forms: list[str] = []
+    for key in sorted(set(keys), key=lambda k: (len(k), k)):
+        for c in forms:
+            if key.startswith(c) and key[len(c)] in _NOTE_START:
+                out[key] = c
+                break
+        else:
+            forms.append(key)
+            out[key] = key
+    return out
+
+
+def find_repeats(entries: Sequence[Sequence[Any]], limit: int = MAX_REPEATS) -> tuple[Repeat, ...]:
+    """The mirror over stretch entries ``(digest, place, actions, from, result, novel, sent)`` (see the
+    module docstring): the (action list, situation) pairs with the same result sent most often, twice or
+    more, at most ``limit``, most first (ties: the one sent last first). Pure."""
+    pairs: dict[tuple[str, str], list[Sequence[Any]]] = {}
+    for e in entries:
+        if e[2] and e[3] is not None and e[6] is not None:
+            pairs.setdefault((e[2], e[3]), []).append(e)
+    found: list[Repeat] = []
+    for (actions, _), group in pairs.items():
+        forms = _shortest_forms(result_key(e[4]) for e in group if e[4] is not None)
+        by_form: dict[str | None, list[Sequence[Any]]] = {}
+        for e in group:
+            by_form.setdefault(None if e[4] is None else forms[result_key(e[4])], []).append(e)
+        for form, members in by_form.items():
+            if len(members) < 2:
+                continue
+            quoted, exact = None, True
+            if form is not None:
+                latest = [e for e in members if result_key(e[4]) == form][-1]
+                quoted = " ".join(latest[4].split()).rstrip(" .")
+                digits = _DIGITS.findall(quoted)
+                exact = all(_DIGITS.findall(" ".join(e[4].split()))[: len(digits)] == digits for e in members)
+            known = [e for e in members if e[5] is not None]
+            found.append(Repeat(
+                actions=actions, result=quoted, exact=exact, turns=tuple(e[6] for e in members),
+                met_new=sum(1 for e in known if e[5]), known=len(known),
+            ))
+    found.sort(key=lambda r: (-len(r.turns), -r.turns[-1]))
+    return tuple(found[:limit])
+
+
 def _actions_text(actions: Iterable[Any] | None) -> str | None:
     if actions is None:
         return None
@@ -379,8 +488,10 @@ class StuckDetector:
         self._calm = 0                        # counting turns in a row on which the area rule did not hold
         self._last_notice: int | None = None  # observation index of the latest notice
         self._escalations = 0
-        # the stretch: (fingerprint digest or None for a skipped turn, place, actions) of the latest turns
-        self._stretch: deque[tuple[str | None, str | None, str | None]] = deque(maxlen=config.escalation_turns)
+        # the stretch: (fingerprint digest or None for a skipped turn, place, actions, the digest the actions
+        # were sent from, the result line, met something new (None: not known), the turn they were sent on)
+        self._stretch: deque[tuple[Any, ...]] = deque(maxlen=config.escalation_turns)
+        self._last_digest: str | None = None   # the fingerprint digest of the latest observed turn, skipped or not
 
     # --- the per-turn call -------------------------------------------------
 
@@ -394,9 +505,11 @@ class StuckDetector:
         actions: Sequence[Any] | None = None,
         novelty: Iterable[str] | None = (),
         place: str | None = None,
+        result: str | None = None,
     ) -> StuckStatus:
         """``place`` is an opaque label of where the turn is (the loop passes ``Observation.location``),
-        used only to describe the stretch in an escalation; None when not known."""
+        used only to describe the stretch in an escalation; None when not known. ``result`` is the
+        adapter's result line of ``actions`` (None when not known), used only for the mirror."""
         if not isinstance(fingerprint, str):
             raise TypeError("fingerprint must be a str")
         if isinstance(progress_tokens, (str, bytes)):
@@ -417,6 +530,7 @@ class StuckDetector:
         cfg = self.config
         index = self._observed
         self._observed += 1
+        sent_on, sent_from = self._last_turn, self._last_digest
         self._last_turn = turn
 
         new = tokens - self._seen
@@ -442,7 +556,7 @@ class StuckDetector:
             self._window.append((digest, _actions_text(actions)))
             recurrence = sum(1 for d, _ in self._window if d == digest)
         label = None if place is None else (" ".join(str(place).split())[:MAX_PLACE_CHARS] or None)
-        self._stretch.append((None, label, None) if skipped else (digest, label, _actions_text(actions)))
+        self._last_digest = digest
 
         events: list[str] = []
         nudge_text: str | None = None
@@ -483,6 +597,15 @@ class StuckDetector:
             self._area_since = 0
             area_text = self._area_text(cfg.area_turns)
             nudge_text = area_text if nudge_text is None else f"{nudge_text} {area_text}"
+
+        # The stretch, for the escalation's counts and its mirror.
+        if skipped:
+            self._stretch.append((None, label, None, sent_from, None, None, None))
+        else:
+            said = None if result is None else (" ".join(str(result).split())[:MAX_RESULT_CHARS] or None)
+            # a verdict only once novelty means something: the turn had a set and the trial has met a token
+            verdict = novel if counted and (armed or novel) else None
+            self._stretch.append((digest, label, _actions_text(actions), sent_from, said, verdict, sent_on))
 
         # The escalation: notices the model went on ignoring (see the module docstring).
         if armed and counted and not skipped:
@@ -552,7 +675,7 @@ class StuckDetector:
         counts: Counter[str] = Counter()
         order: dict[str, int] = {}
         changes, previous = 0, None
-        for _, place, _ in entries:
+        for _, place, *_ in entries:
             if place is None:
                 continue
             counts[place] += 1
@@ -574,6 +697,7 @@ class StuckDetector:
             places=places,
             place_changes=changes,
             actions=actions,
+            repeats=find_repeats(entries),
         )
 
     @staticmethod
@@ -629,6 +753,7 @@ class StuckDetector:
         self._calm = 0
         self._last_notice = None
         self._stretch.clear()
+        self._last_digest = None
         self._interventions += 1
         self._pending_intervention = kind
 
@@ -699,19 +824,20 @@ class StuckDetector:
             "calm": self._calm,
             "last_notice": self._last_notice,
             "escalations": self._escalations,
-            "stretch": [[d, p, a] for d, p, a in self._stretch],
+            "stretch": [list(e) for e in self._stretch],
+            "last_digest": self._last_digest,
         }
 
     @classmethod
     def from_state(cls, config: StuckConfig, state: dict[str, Any]) -> "StuckDetector":
         """Rebuild a detector. Raises ``ValueError`` on data that is not a
-        state of this version, of version 3, 2 or 1 (from before the area
+        state of this version, of version 4, 3, 2 or 1 (from before the area
         notice: it starts with an empty novelty set). Versions 1 and 2 start with an
         empty area window, versions 1 to 3 with no escalation series. A window longer
         than ``config.level1_window`` (or ``config.area_turns``, ``config.escalation_turns``)
         keeps only its most recent entries."""
         try:
-            if state["version"] not in (1, 2, 3, STATE_VERSION):
+            if state["version"] not in (1, 2, 3, 4, STATE_VERSION):
                 raise ValueError(f"stuck state version {state['version']!r} is not {STATE_VERSION}")
             det = cls(config)
             det._observed = _nat(state["observed"])
@@ -767,10 +893,23 @@ class StuckDetector:
                 det._last_notice = None if ln is None else _nat(ln)
                 det._escalations = _nat(state["escalations"])
                 for entry in state["stretch"]:
-                    d, p, a = entry
-                    if not all(x is None or isinstance(x, str) for x in (d, p, a)):
+                    if state["version"] == 4:
+                        d, p, a = entry
+                        f = r = n = sent = None
+                    else:
+                        d, p, a, f, r, n, sent = entry
+                        if n is not None and not isinstance(n, bool):
+                            raise ValueError("stuck state: bad stretch entry")
+                        if sent is not None:
+                            sent = _int(sent)
+                    if not all(x is None or isinstance(x, str) for x in (d, p, a, f, r)):
                         raise ValueError("stuck state: bad stretch entry")
-                    det._stretch.append((d, p, a))
+                    det._stretch.append((d, p, a, f, r, n, sent))
+            if state["version"] >= 5:
+                ld = state["last_digest"]
+                if ld is not None and not isinstance(ld, str):
+                    raise ValueError("stuck state: bad last_digest")
+                det._last_digest = ld
         except (KeyError, TypeError) as exc:
             raise ValueError(f"stuck state is malformed: {exc!r}") from exc
         return det

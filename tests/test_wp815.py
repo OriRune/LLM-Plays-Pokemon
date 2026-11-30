@@ -371,7 +371,7 @@ def test_a_repeated_comment_is_shown_as_a_pointer_logged_and_not_sent_as_new(tmp
     events = []
     config, game, model, trial, scenario = _setup(
         tmp_path, [commented(SAID), commented(SAID.upper() + " "), commented("A new thought."), commented(SAID)], 4,
-        {"help": {"commentary": True}})
+        {"help": {"commentary": True}, "prompt": {"comments_in_history": True}})
     run_trial(config, game, model, trial, scenario, seed=11, idle_frames=30, sleep=lambda s: None,
               observer=lambda name, data: events.append((name, data)))
     recs = read_trial(trial.turns_path.parent).records

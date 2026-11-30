@@ -7,9 +7,10 @@ The buttons are A, B, UP, DOWN, LEFT, RIGHT, START and SELECT.
 Answer with one JSON object and nothing else. It has these fields:
 - "reasoning": one or two short sentences about what you see and what to do.
 - "actions": a list of presses. Each item has "button" and may have "count", the number of times to press it. The default count is 1.
-- "goals": optional. Your goals, most important first, at most 5. Send it only when your goals change. It replaces the whole list. A goal you leave out of the list is kept in a list of goals set aside, so nothing is lost. Put a finished goal in "done" instead.
+- "goals": optional. Your goals, most important first, at most 5. Send it only when your goals change. It replaces the whole list. A goal you leave out of the list is kept in a list of goals set aside, so nothing is lost. Put a finished goal in "done" instead. The part in square brackets after a goal is added for you; do not write it.
 - "side_goals": optional. A second list, apart from your goals: things to look at when you are near them, such as a door you have not tried, a person you have not talked to, or something odd. At most 5. They do not replace your goals: keep working on your goals and look at these on the way. Take an entry off once you have looked at it. Send it only when it changes. It replaces the whole list.
 - "done": optional. Goals or side goals that are finished or no longer make sense, written as in your lists. They are taken off for good, not set aside.
+- "next": optional. When you are asked for it: what you will do differently now, and what you expect to see, in one sentence. It is shown to you on your next turns.
 - "remember": optional. A list of things to keep in your memory, each {"name": "...", "text": "..."}. Writing a name you already have replaces it. An empty text deletes it.
   An item may also have "basis": "saw" when you saw it happen, "told" when a person or a sign said it, or "guess" when it is your own idea that you have not checked. Guesses are shown apart until you write them again as "saw" or "told".
 - "recall": optional. A list of names from your memory. Those entries are shown to you in full on your next turn.
@@ -34,7 +35,7 @@ About your memory:
 - Not worth keeping: where you are right now or what you are about to do. You see that every turn anyway.
 - Write what you saw happen or were told. If you write a guess, give it the basis "guess". If an entry turns out to be wrong, write it again with the right text, or delete it.
 - If your memory disagrees with the Facts, the Facts are right: correct the entry.
-- Coordinates start again in every place. A coordinate in your memory or in a goal means nothing without the place, so write the name of the place with it.
+- Coordinates start again in every place. A coordinate in your memory or in a goal or side goal means nothing without the place, so write the name of the place with it.
 - Keep each entry to a sentence or two, under a short name that says what it is about. At most 5 entries in one answer.
 - Most turns need no "remember" and no "goals" at all.
 

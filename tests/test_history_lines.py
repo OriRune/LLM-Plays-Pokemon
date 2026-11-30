@@ -66,6 +66,7 @@ def test_a_repeated_text_points_to_the_first_turn_that_shows_it(tmp_path):
 
 def test_comment_comes_after_the_text(tmp_path):
     config = make_config("baseline", commentary=True)
+    config = dataclasses.replace(config, prompt=dataclasses.replace(config.prompt, comments_in_history=True))
     h = history_with(config, [texty(1, ["He said hi."], comment="Friendly.")])
     (line,) = history_section(build(config, tmp_path, history=h))
     assert line.endswith('Text: "He said hi." Your comment: "Friendly."')

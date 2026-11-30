@@ -106,8 +106,10 @@ carry a location, which comes from RAM: with ``ram_facts`` off the stamp is show
 cap are unaffected, so the stored notes do not depend on the switch.
 
 Commentary (``commentary``). The reply format gains an optional ``comment``,
-listed first, with one example that shows it; a turn's line in the recent turns
-gains the comment the model made then, so it can avoid repeating itself. The
+listed first, with one example that shows it. The comment is for people watching: since WP4.10 it is
+not shown back to the model (a small model quoted its own comment as evidence and kept a false belief
+alive for 17 turns). With ``prompt.comments_in_history`` (off by default) a turn's line in the recent
+turns gains the comment the model made then, and the field's description says so. The
 wording is generic on purpose: it hints at nothing in any game and does not ask
 the model to forget what it knows. A notice about a comment that was cut or
 dropped rides on the feedback line like the knowledge-base notices.
@@ -142,11 +144,12 @@ Where an entry was written (``knowledge_base``). Each entry carries the location
 wrote it (``Entry.place``); under ``ram_facts`` the entries shown in full, the guesses and the reflection's
 list end with ``(written in <place>, turn N)`` (a guess without a place keeps ``(written on turn N)``), and the
 memory guide says that coordinates start again in every place, so a coordinate written down should carry
-the place's name. With ``ram_facts`` off none of this is shown, as with the location of notes.
+the place's name (a goal's, and with ``side_goals`` a side goal's, too). With ``ram_facts`` off none of
+this is shown, as with the location of notes.
 
 History lines also cover turns in which nothing was pressed because no reply could be used (shown under
-``action_feedback``, worded by ``reply.skipped_turn_text``), and a comment that repeats the previous
-turn's is replaced by "(the same comment as turn N)".
+``action_feedback``, worded by ``reply.skipped_turn_text``), and, with ``prompt.comments_in_history``, a
+comment that repeats the previous turn's is replaced by "(the same comment as turn N)".
 
 Place notes (``place_notes``, needs ``knowledge_base`` and ``ram_facts``). The rules explain the
 ``place_note`` field with an example; "Your notes on this place" lists the notes on
@@ -156,12 +159,17 @@ With the switch off nothing of this is built.
 
 The reflection's task asks what was learned that will still be true 100 turns from now.
 
-Goal upkeep (``knowledge_base``, no switch of its own; WP8.16). Each goal and side goal carries a
-``GoalStamp`` (the turn and place of the write that first brought its text in, kept through rewordings).
-Under ``ram_facts`` a goal line ends with ``(written in <place>, turn N)``; once a goal is
-``prompt.goal_stale_turns`` old or more it reads ``(written in <place>, turn N: M turns ago, still not
-done?)``, and that tail is shown without ``ram_facts`` too, as ``(written on turn N: ...)`` (a turn count
-is not read from RAM; the place is). The rules offer ``done``: goals taken off for good, not set aside.
+Goal upkeep (``knowledge_base``, no switch of its own; WP8.16, WP4.10). Each goal and side goal carries a
+``GoalStamp`` (the turn and place of the write that first brought its text in, kept through rewordings,
+and ``about``, the place its text points at when the adapter could tell). Under ``ram_facts`` a goal line
+ends, after two spaces, with ``[in <about>; written turn N]`` when ``about`` is known, else ``[written turn
+N, while in <place>]``. Until WP4.10 it read ``(written in <place>, turn N)``, right after the goal: a
+small model took it for the place the goal was about, and copied it back into its goals, where it was
+tagged again (``memory.strip_goal_tags`` now takes every such tag off what a reply sends, and the goals
+field says the bracketed part is added). Once a goal is ``prompt.goal_stale_turns`` old or more (0, the
+default, never) the tag adds ``, M turns ago, still not done?``, and that tail is shown without
+``ram_facts`` too, as ``[written turn N, ...]`` (a turn count is not read from RAM; the place is). A goal
+set aside is listed with ``[set aside on turn N]``. The rules offer ``done``: goals taken off for good, not set aside.
 After a turn that showed text or took the player to another place (``build_prompt``'s ``place_changed``)
 the goals end with ``GOALS_DONE_LINE`` (and the side goals with their line). With the area notice
 (``area_notice``) and goals to show, ``AREA_GOALS_LINE`` follows the notice. The reflection shows every
@@ -173,19 +181,32 @@ detector's area notice fires) is added to the end of the notice under ``explorat
 reflection that notice can start gets it in its reason under the same switch (and the whole area
 reason only under ``loop_detection``).
 
-Escalation (``loop_detection``; WP4.9). On a turn where the stuck detector escalates (notices ignored,
-``harness.core.stuck.Escalation``), ``build_prompt``'s ``escalation`` replaces the nudge in the Notice
-section with ``escalation_text``: how many notices in how many turns (and, from the second escalation
-of a series on, which time this is), how many of the last turns ended in the same few situations, the
-places of those turns and how often the place changed (place names only under ``ram_facts``), the
-action lists repeated most, then under ``knowledge_base`` each goal with its age (where it was
-written is in the goals section of the same prompt), "You kept
-the same goals after the last notice." when ``kept_goals``, and one question: which goal is finished
-or wrong (``done``) and what has not been tried. ``untried`` follows under ``exploration_map`` as on an
-area-notice turn; ``AREA_GOALS_LINE`` is not added. The reflection an escalation starts
-(``ReflectionReason.escalation``) leads with the same facts, shows the turns of the stretch with
-repeating runs folded (``_folded_transcript``), lists each goal with its age, and asks in order: which
-goal was followed, is it finished or mistaken (``done``), one thing not tried, the new goals.
+Escalation (``loop_detection``; WP4.9, second version WP4.10). On a turn where the stuck detector
+escalates (notices ignored, ``harness.core.stuck.Escalation``), ``build_prompt``'s ``escalation`` replaces
+the nudge in the Notice section with ``escalation_text``, a mirror and then a question about the action:
+how many notices in how many turns (and, from the second escalation of a series on, which time this
+is); what the model repeated and what it produced (``mirror_text``: the one or two (action list,
+situation) pairs sent most often, how many times, the result line each time under ``action_feedback``,
+and whether those turns met anything new), or, when nothing was sent twice from the same situation with
+the same result, the counts of WP4.9 (turns that ended in the same few situations, the places, under
+``ram_facts`` by name, and the action lists repeated most); from the second escalation of a series on,
+under ``knowledge_base``, the ``next`` the model wrote after the previous one beside what it sent since
+(``plan_text``), or ``ESCALATION_NO_NEXT`` when it wrote none; then under ``knowledge_base`` each goal with
+its age (where it was written is in the goals section of the same prompt) and ``ESCALATION_QUESTION_GOALS``:
+keep a goal that still matters, say in ``next`` what you will do differently and what you expect to see,
+``done`` only for a goal that is finished or mistaken. Until WP4.10 the question was "Which of these
+goals is finished or wrong?", and a model with a goal that was neither kept it and walked back through
+the same door. ``untried`` follows under ``exploration_map`` as on an area-notice turn; ``AREA_GOALS_LINE``
+is not added. The reflection an escalation starts (``ReflectionReason.escalation``) leads with the same
+facts, shows the turns of the stretch with repeating runs folded (``_folded_transcript``), lists each goal
+with its age, and asks in order: what was repeated and what happened each time, is the goal followed
+still worth it (``done`` if not), what will be done differently and what is expected (``next``), goals
+only if they change.
+
+``next`` (``knowledge_base``; WP4.10). The rules offer the field when ``loop_detection`` is on too (the
+notice is what asks for it). The model's latest ``next`` (``KnowledgeBase.next_plan``) is shown at the end
+of the goals section, labelled with its turn (``NEXT_LINE``), in the ``prompt.next_turns`` prompts after
+the turn it was written on. The harness never judges the plan; it only places it beside what was done.
 
 Standard library plus Pillow.
 """
@@ -209,6 +230,7 @@ from harness.core.memory import (
     History,
     HistoryEntry,
     KnowledgeBase,
+    NextPlan,
     Notes,
     TranscriptTurn,
     clean_line,
@@ -218,7 +240,7 @@ from harness.core.memory import (
     name_key,
 )
 from harness.core.reply import MAX_REMEMBER, action_text, skipped_turn_text
-from harness.core.stuck import Escalation
+from harness.core.stuck import Escalation, Repeat
 
 __all__ = [
     "Prompt",
@@ -227,6 +249,7 @@ __all__ = [
     "build_reflection_prompt",
     "escalation_text",
     "knowledge_context",
+    "mirror_text",
     "reflection_rules_text",
     "rules_text",
     "select_knowledge",
@@ -256,6 +279,9 @@ Answer with one JSON object and nothing else. It has these fields:
 _FIELD_COMMENT = """
 - "comment": optional. Your own commentary for people watching you play: what you notice, what you make of it, how it is going. Good moments: a place, person, creature or thing you have not met before, a surprise, or being stuck or repeating yourself. One or two sentences, in your own voice. Your recent comments are listed with your recent turns, so you do not repeat yourself. Leave it out when you have nothing new to say."""
 
+# The sentence of _FIELD_COMMENT that holds only with prompt.comments_in_history.
+_COMMENTS_LISTED = " Your recent comments are listed with your recent turns, so you do not repeat yourself."
+
 _EXAMPLE_COMMENT = '"comment": "A bakery I have not seen before, and the door is open. I wonder what they sell.", '
 
 _RULES_NOTE_FIELD = """
@@ -274,7 +300,7 @@ Example of a valid answer:
 # The goals, remember and recall fields (knowledge_base). The second example
 # is invented and generic on purpose: it must not hint at any real game.
 _FIELD_GOALS = f"""
-- "goals": optional. Your goals, most important first, at most {MAX_GOALS}. Send it only when your goals change. It replaces the whole list. A goal you leave out of the list is kept in a list of goals set aside, so nothing is lost. Put a finished goal in "done" instead."""
+- "goals": optional. Your goals, most important first, at most {MAX_GOALS}. Send it only when your goals change. It replaces the whole list. A goal you leave out of the list is kept in a list of goals set aside, so nothing is lost. Put a finished goal in "done" instead. The part in square brackets after a goal is added for you; do not write it."""
 
 # The done field (knowledge_base): goals taken off for good. Two wordings, with and without side goals.
 _FIELD_DONE = """
@@ -285,6 +311,10 @@ _FIELD_DONE_SIDE = """
 
 _FIELD_SIDE_GOALS = f"""
 - "side_goals": optional. A second list, apart from your goals: things to look at when you are near them, such as a door you have not tried, a person you have not talked to, or something odd. At most {MAX_SIDE_GOALS}. They do not replace your goals: keep working on your goals and look at these on the way. Take an entry off once you have looked at it. Send it only when it changes. It replaces the whole list."""
+
+# The next field (knowledge_base with loop_detection): what the model will do differently.
+_FIELD_NEXT = """
+- "next": optional. When you are asked for it: what you will do differently now, and what you expect to see, in one sentence. It is shown to you on your next turns."""
 
 _FIELD_SET_ASIDE = f"""
 - "set_aside": optional. Goals that an earlier answer left out of your goals are kept, so nothing is lost, and shown under "Goals you set aside". Send "set_aside" to take off the ones that are finished or no longer make sense. At most {MAX_SET_ASIDE}. It replaces the whole list."""
@@ -343,17 +373,19 @@ _GUIDE_PLACE = """
 
 _GUIDE_COORDINATES = """
 - Coordinates start again in every place. A coordinate in your memory or in a goal means nothing without the place, so write the name of the place with it."""
+_GUIDE_COORDINATES_SIDE = _GUIDE_COORDINATES.replace("in a goal", "in a goal or side goal", 1)
 
 _GUIDE_BODY_END = f"""
 - Keep each entry to a sentence or two, under a short name that says what it is about. At most {MAX_REMEMBER} entries in one answer."""
 
 
-def _guide_body(facts: bool, place_notes: bool) -> list[str]:
+def _guide_body(facts: bool, place_notes: bool, side_goals: bool = False) -> list[str]:
     """The memory guide's body: the facts line says what wins over memory (the Facts under
     ``ram_facts``, else the screen); the line that coordinates start again in every place only under
-    ``ram_facts`` too (the position and the place's name are shown there); the place line only with
-    ``place_notes``."""
-    return [_GUIDE_BODY_HEAD, _GUIDE_FACTS if facts else _GUIDE_SCREEN, *([_GUIDE_COORDINATES] if facts else []),
+    ``ram_facts`` too (the position and the place's name are shown there; it names side goals with
+    ``side_goals``); the place line only with ``place_notes``."""
+    coordinates = _GUIDE_COORDINATES_SIDE if side_goals else _GUIDE_COORDINATES
+    return [_GUIDE_BODY_HEAD, _GUIDE_FACTS if facts else _GUIDE_SCREEN, *([coordinates] if facts else []),
             *([_GUIDE_PLACE] if place_notes else []), _GUIDE_BODY_END]
 
 _GUIDE_TURN_END = """
@@ -397,10 +429,15 @@ GOALS_DONE_LINE = 'If your last action finished one of these, send it in "done".
 # Added to the area notice while there are goals (knowledge_base and loop_detection).
 AREA_GOALS_LINE = 'Is a goal you have been following already finished, or does it make no sense? Then send it in "done".'
 
-# The escalated notice (loop_detection; see escalation_text).
-ESCALATION_KEPT_GOALS = "You kept the same goals after the last notice."
-ESCALATION_QUESTION_GOALS = 'Which of these goals is finished or wrong? Send it in "done". What have you not tried yet?'
-ESCALATION_QUESTION = "What have you not tried yet?"
+# The escalated notice (loop_detection; see escalation_text). The question is about the action, not the goal.
+ESCALATION_QUESTION_GOALS = ('Keep a goal that still matters. What will you do differently now, and what do you expect '
+                             'to see? Answer in "next". If a goal is finished or mistaken, send it in "done".')
+ESCALATION_QUESTION_NEXT = 'What will you do differently now, and what do you expect to see? Answer in "next".'
+ESCALATION_QUESTION = "What will you do differently now, and what do you expect to see?"
+ESCALATION_NO_NEXT = 'You did not answer the last notice with "next".'
+
+# The model's latest next, at the end of the goals section (knowledge_base; prompt.next_turns prompts).
+NEXT_LINE = 'What you said you would do differently (turn {turn}): "{text}"'
 
 
 def _ordinal(n: int) -> str:
@@ -417,15 +454,81 @@ def _and_list(items: Sequence[str]) -> str:
     return items[0] if len(items) == 1 else ", ".join(items[:-1]) + " and " + items[-1]
 
 
-def escalation_facts(escalation: Escalation, show_place: bool, kept_goals: bool = False) -> str:
-    """The facts of an escalation in plain words: the notices, the situations, the places (named only
-    with ``show_place``, the ``ram_facts`` switch: the labels are read from RAM), the actions repeated
-    most, and ``ESCALATION_KEPT_GOALS`` when ``kept_goals``. No advice and no question."""
+def _more(n: int) -> str:
+    return "once more" if n == 1 else ("twice more" if n == 2 else f"{n} more times")
+
+
+def _quoted(text: str) -> str:
+    """Text for inside quotes: one line, no final full stop (the sentence around it has one)."""
+    return clean_line(text).rstrip(" .")
+
+
+def mirror_text(escalation: Escalation, results: bool = True) -> str:
+    """What the model repeated and what it produced (``Escalation.repeats``), in plain words; empty when
+    nothing was repeated. ``results`` is the ``action_feedback`` switch: the result line is quoted only
+    where the model is shown result lines. The novelty sentence counts the turns those actions led to
+    that had a novelty set."""
+    reps: Sequence[Repeat] = escalation.repeats
+    if not reps:
+        return ""
+    out: list[str] = []
+    for i, r in enumerate(reps):
+        spot = "another spot" if i and r.actions == reps[0].actions else "the same spot"
+        head = f'You sent "{_quoted(r.actions)}" from {spot} {_times(len(r.turns))}'
+        out.append(head + (f" in the last {escalation.turns} turns." if i == 0 else "."))
+        if results and r.result:
+            lead = ("Each time the result was" if i == 0 else "Each time") + ("" if r.exact else " much the same")
+            out.append(f'{lead}: "{_quoted(r.result)}".')
+    known = sum(r.known for r in reps)
+    met = sum(r.met_new for r in reps)
+    if known:
+        out.append("Those turns met nothing new." if met == 0 else f"{met} of those {known} turns met something new.")
+    return " ".join(out)
+
+
+def plan_text(plan: NextPlan, repeats: Sequence[Repeat]) -> str:
+    """The model's ``next`` from after the previous escalation, quoted beside what it sent since: the pair
+    of ``repeats`` sent most often from ``plan.start`` on (nothing more when none was)."""
+    text = f'After the last notice you said you would: "{_quoted(plan.text)}".'
+    best, since = None, 0
+    for r in repeats:
+        n = sum(1 for t in r.turns if t >= plan.start)
+        if n > since:
+            best, since = r, n
+    if best is not None:
+        text += f' Since then you sent "{_quoted(best.actions)}" from the same spot {_more(since)}.'
+    return text
+
+
+def escalation_facts(
+    escalation: Escalation, show_place: bool, *, results: bool = True, plan: NextPlan | None = None,
+    plan_missing: bool = False,
+) -> str:
+    """The facts of an escalation in plain words: the notices, then the mirror (``mirror_text``; quoting
+    results only with ``results``, the ``action_feedback`` switch) or, when it is empty, the situations,
+    the places (named only with ``show_place``, the ``ram_facts`` switch: the labels are read from RAM)
+    and the actions repeated most; then ``plan`` beside what was done since (``plan_text``) or
+    ``ESCALATION_NO_NEXT`` when ``plan_missing``. No advice and no question."""
     e = escalation
     s = "" if e.notices == 1 else "s"
     parts = [f"You were given {e.notices} notice{s} in the last {e.span} turns and went on the same way."]
     if e.number > 1:
         parts.append(f"This is the {_ordinal(e.number)} time you are told this.")
+    mirror = mirror_text(e, results)
+    if mirror:
+        parts.append(mirror)
+    else:
+        parts += _stretch_counts(e, show_place)
+    if plan is not None:
+        parts.append(plan_text(plan, e.repeats))
+    elif plan_missing:
+        parts.append(ESCALATION_NO_NEXT)
+    return " ".join(parts)
+
+
+def _stretch_counts(e: Escalation, show_place: bool) -> list[str]:
+    """The counts of WP4.9, for an escalation without a mirror."""
+    parts: list[str] = []
     if e.same_turns:
         where = "the same situation" if e.situations == 1 else f"one of the same {e.situations} situations"
         parts.append(f"{e.same_turns} of your last {e.turns} turns ended in {where}.")
@@ -439,9 +542,7 @@ def escalation_facts(escalation: Escalation, show_place: bool, kept_goals: bool 
         parts.append(f"You were in {len(places)} places and changed place {_times(e.place_changes)}.")
     if e.actions:
         parts.append("Actions you repeated most: " + ", ".join(f"{clean_line(a)} ({n} times)" for a, n in e.actions) + ".")
-    if kept_goals:
-        parts.append(ESCALATION_KEPT_GOALS)
-    return " ".join(parts)
+    return parts
 
 
 def escalation_text(
@@ -449,22 +550,27 @@ def escalation_text(
     escalation: Escalation,
     knowledge: KnowledgeBase | None,
     turn: int | None = None,
-    kept_goals: bool = False,
+    plan: NextPlan | None = None,
+    plan_missing: bool = False,
 ) -> str:
     """The escalated notice (see the module docstring): ``escalation_facts``, then under
     ``knowledge_base`` the goals with their ages ("written 25 turns ago", from the ``turn`` of the prompt), then the
-    question. ``kept_goals`` is said only where the goals are shown."""
+    question. ``plan`` (the ``next`` written after the previous escalation of the series) and
+    ``plan_missing`` (none was written) are said only under ``knowledge_base``, where ``next`` exists."""
     switches = config.help
-    show_goals = switches.knowledge_base and knowledge is not None
-    goals = list(knowledge.goals) if show_goals else []
-    text = escalation_facts(escalation, switches.ram_facts, kept_goals=kept_goals and bool(goals))
-    if not goals:
+    kb = switches.knowledge_base and knowledge is not None
+    text = escalation_facts(escalation, switches.ram_facts, results=switches.action_feedback,
+                            plan=plan if kb else None, plan_missing=plan_missing and kb)
+    if not kb:
         return f"{text} {ESCALATION_QUESTION}"
+    goals = list(knowledge.goals)
+    if not goals:
+        return f"{text} {ESCALATION_QUESTION_NEXT}"
     lines = [text, "Your goals:"]
     for i, g in enumerate(goals, start=1):
         stamp = knowledge.goal_stamp(g)
         # the age only: where each was written is in the goals section of the same prompt
-        age = f" (written {_turns_ago(turn - stamp.turn)})" if stamp is not None and turn is not None else ""
+        age = f"  [written {_turns_ago(turn - stamp.turn)}]" if stamp is not None and turn is not None else ""
         lines.append(f"{i}. {clean_line(g)}{age}")
     lines.append(ESCALATION_QUESTION_GOALS)
     return "\n".join(lines)
@@ -506,8 +612,14 @@ def rules_text(
     facts: bool = False,
     place_notes: bool = False,
     walk_around: bool = False,
+    comments_shown: bool = False,
+    next_field: bool = False,
 ) -> str:
     """The system message: the fixed rules, then the adapter's game text.
+
+    ``comments_shown`` (``prompt.comments_in_history``) keeps the sentence of the ``comment`` field that
+    says recent comments are listed with the recent turns. ``next_field`` (``loop_detection``, with
+    ``knowledge``) explains the ``next`` field.
 
     With ``knowledge``, ``facts`` (the ``ram_facts`` switch) decides whether the memory guide says
     the Facts or the screen win over memory, and ``place_notes`` (the ``place_notes`` switch) adds
@@ -530,7 +642,8 @@ def rules_text(
     """
     head = _RULES_HEAD if screenshot else _RULES_HEAD.replace(_RULES_HEAD_PICTURE, _RULES_HEAD_TEXT)
     if commentary:
-        head = head.replace('\n- "reasoning"', _FIELD_COMMENT + '\n- "reasoning"', 1)
+        field = _FIELD_COMMENT if comments_shown else _FIELD_COMMENT.replace(_COMMENTS_LISTED, "", 1)
+        head = head.replace('\n- "reasoning"', field + '\n- "reasoning"', 1)
     parts = [head]
     if pathfinder:
         parts.append(_FIELD_WALK)
@@ -542,7 +655,10 @@ def rules_text(
         parts.append(_FIELD_GOALS)
         if side_goals:
             parts.append(_FIELD_SIDE_GOALS)
-        parts += [_FIELD_DONE_SIDE if side_goals else _FIELD_DONE, _FIELD_REMEMBER, _FIELD_RECALL]
+        parts.append(_FIELD_DONE_SIDE if side_goals else _FIELD_DONE)
+        if next_field:
+            parts.append(_FIELD_NEXT)
+        parts += [_FIELD_REMEMBER, _FIELD_RECALL]
         if place_notes:
             parts.append(_FIELD_PLACE_NOTE)
     example = _RULES_EXAMPLE_WITH_NOTE if notes_enabled else _RULES_EXAMPLE
@@ -563,7 +679,7 @@ def rules_text(
     if auto_advance_text:
         parts.append(_RULES_AUTO_ADVANCE_SHOWN if dialog_text else _RULES_AUTO_ADVANCE)
     if knowledge:
-        parts += [_GUIDE_HEAD, _GUIDE_SHOWN, *_guide_body(facts, place_notes), _GUIDE_TURN_END]
+        parts += [_GUIDE_HEAD, _GUIDE_SHOWN, *_guide_body(facts, place_notes, side_goals), _GUIDE_TURN_END]
     parts.append(_RULES_TAIL_END)
     text = "".join(parts)
     game = adapter_text.strip()
@@ -588,19 +704,24 @@ Example of a valid answer when nothing new happened:
 
 
 def reflection_rules_text(
-    adapter_text: str = "", *, side_goals: bool = False, facts: bool = False, place_notes: bool = False
+    adapter_text: str = "", *, side_goals: bool = False, facts: bool = False, place_notes: bool = False,
+    next_field: bool = False,
 ) -> str:
     """The system message of the reflection call. It depends on no switch but ``side_goals``,
-    ``ram_facts`` (``facts``: what the guide says wins over memory) and ``place_notes`` (the
-    ``place_note`` and ``drop_place_notes`` fields): the reply has no actions and the memory works
+    ``ram_facts`` (``facts``: what the guide says wins over memory), ``place_notes`` (the
+    ``place_note`` and ``drop_place_notes`` fields) and ``loop_detection`` (``next_field``: the ``next``
+    field, which the escalation's reflection asks for): the reply has no actions and the memory works
     the same at any help level."""
     fields = (
-        [_FIELD_GOALS, _FIELD_SIDE_GOALS, _FIELD_DONE_SIDE, _FIELD_SET_ASIDE, _FIELD_REMEMBER] if side_goals
-        else [_FIELD_GOALS, _FIELD_DONE, _FIELD_SET_ASIDE, _FIELD_REMEMBER]
+        [_FIELD_GOALS, _FIELD_SIDE_GOALS, _FIELD_DONE_SIDE] if side_goals else [_FIELD_GOALS, _FIELD_DONE]
     )
+    if next_field:
+        fields.append(_FIELD_NEXT)
+    fields += [_FIELD_SET_ASIDE, _FIELD_REMEMBER]
     if place_notes:
         fields += [_FIELD_PLACE_NOTE, _FIELD_DROP_PLACE_NOTES]
-    parts = [_REFLECTION_HEAD, *fields, _REFLECTION_EXAMPLES, _GUIDE_HEAD, *_guide_body(facts, place_notes), _RULES_TAIL_END]
+    parts = [_REFLECTION_HEAD, *fields, _REFLECTION_EXAMPLES, _GUIDE_HEAD, *_guide_body(facts, place_notes, side_goals),
+             _RULES_TAIL_END]
     text = "".join(parts)
     game = adapter_text.strip()
     if game:
@@ -688,10 +809,13 @@ def _history_line(
     return f'{line} Your comment: "{comment}"' if comment else line
 
 
-def _history_lines(entries: Sequence[HistoryEntry], switches: HelpConfig, text_tokens: int) -> list[str]:
+def _history_lines(
+    entries: Sequence[HistoryEntry], switches: HelpConfig, text_tokens: int, comments: bool = False
+) -> list[str]:
     """The lines of the "Recent turns" section. Under ``dialog_text`` each carries
     the text seen in that turn, cut to ``text_tokens``; a text equal to that of an
-    earlier listed turn is replaced by a pointer to it."""
+    earlier listed turn is replaced by a pointer to it. ``comments`` (``commentary`` with
+    ``prompt.comments_in_history``) adds the model's own comment to its turn's line."""
     lines: list[str] = []
     first_seen: dict[str, int] = {}
     for entry in entries:
@@ -708,7 +832,7 @@ def _history_lines(entries: Sequence[HistoryEntry], switches: HelpConfig, text_t
                 else:
                     first_seen[flat] = entry.turn
                     part = f'Text: "{_cut_visibly(flat, text_tokens)}"'
-        lines.append(_history_line(entry, switches.action_feedback, switches.commentary, part))
+        lines.append(_history_line(entry, switches.action_feedback, comments, part))
     return lines
 
 
@@ -788,23 +912,31 @@ def _turns_ago(n: int) -> str:
 def goal_stamp_text(
     stamp: GoalStamp | None, show_place: bool, now: int | None = None, stale_turns: int = 0, age: bool = False
 ) -> str:
-    """The note after a goal that says where and when it was written, in the style of the entries' stamp:
-    `` (written in Pallet Town, turn 34)``. ``show_place`` is the ``ram_facts`` switch (the place is read
-    from RAM); without it, or without a place, the note is shown only when it has more to say, as
-    `` (written on turn 34: ...)``. ``now`` is the turn of the prompt: with ``age`` (the reflection) the
-    note adds how long ago (`` (written in Pallet Town, turn 34: 25 turns ago)``), and once the goal is
-    ``stale_turns`` old or more (0: never) it adds that and asks
-    (`` (written in Pallet Town, turn 34: 116 turns ago, still not done?)``). Empty without a stamp."""
+    """The tag after a goal that says what it is about and when it was written, in square brackets after
+    two spaces, so that it looks like a column the harness adds and not like goal text (until WP4.10 it
+    was in round brackets right after the goal, and a small model copied it into the goals it sent back,
+    again and again; the rules now say the bracketed part is added). ``show_place`` is the ``ram_facts``
+    switch (the places are read from RAM): with the place the goal's text points at (``GoalStamp.about``)
+    it is ``  [in Pallet Town; written turn 34]``, else with the place it was written in
+    ``  [written turn 34, while in Pallet Town - Rival's House]``, worded so that it does not read as the
+    goal's own place. Without ``show_place``, or without a place, the tag is shown only when it has more
+    to say, as ``  [written turn 34, ...]``. ``now`` is the turn of the prompt: with ``age`` (the
+    reflection) the tag adds how long ago (``  [in Pallet Town; written turn 34, 25 turns ago]``), and
+    once the goal is ``stale_turns`` old or more (0: never) it adds that and asks
+    (``, 116 turns ago, still not done?``). Empty without a stamp. ``memory.strip_goal_tags`` strips every
+    form this has ever had from a goal a reply sends back."""
     if stamp is None:
         return ""
     ago = None if now is None else now - stamp.turn
     stale = stale_turns > 0 and ago is not None and ago >= stale_turns
     tail = ""
     if ago is not None and (age or stale):
-        tail = ": " + _turns_ago(ago) + (", still not done?" if stale else "")
+        tail = ", " + _turns_ago(ago) + (", still not done?" if stale else "")
+    if show_place and stamp.about:
+        return f"  [in {stamp.about}; written turn {stamp.turn}{tail}]"
     if show_place and stamp.place:
-        return f" (written in {stamp.place}, turn {stamp.turn}{tail})"
-    return f" (written on turn {stamp.turn}{tail})" if tail else ""
+        return f"  [written turn {stamp.turn}, while in {stamp.place}{tail}]"
+    return f"  [written turn {stamp.turn}{tail}]" if tail else ""
 
 
 def _stamped_goal_lines(
@@ -896,7 +1028,7 @@ def _set_aside_section(knowledge: KnowledgeBase) -> list[tuple[str, str]]:
     """The goals set aside, one line each; no section while there are none."""
     if not knowledge.set_aside:
         return []
-    lines = [f"- {a.text} (set aside on turn {a.turn})" for a in knowledge.set_aside]
+    lines = [f"- {a.text}  [set aside on turn {a.turn}]" for a in knowledge.set_aside]
     return [("set_aside", _section(SET_ASIDE_TITLE, "\n".join([*lines, SET_ASIDE_HINT])))]
 
 
@@ -913,12 +1045,13 @@ def _knowledge_sections(
     now: int | None = None,
     stale_turns: int = 0,
     ages: bool = False,
+    next_line: str | None = None,
 ) -> list[tuple[str, str]]:
     """``text_seen``: the last action showed text or changed place, so a goal or a side goal may have just
     been done (a line under a list that is not empty says how to take it off). ``show_place``: show where
     each entry and goal was written (``ram_facts``). ``now`` (the prompt's turn), ``stale_turns`` and
     ``ages`` (the reflection: every goal says how old it is) are for the goals' stamps
-    (``goal_stamp_text``)."""
+    (``goal_stamp_text``). ``next_line`` (``NEXT_LINE``) ends the goals section when given."""
     goal_lines = _stamped_goal_lines(knowledge, show_place, now, stale_turns, ages)
     shown, others = select_knowledge(knowledge, context, budget_tokens, recall, unmatched=unmatched, show_place=show_place,
                                      goal_lines=goal_lines)
@@ -944,7 +1077,7 @@ def _knowledge_sections(
     )
     return [
         *_pinned_section(knowledge),
-        ("goals", _section("Your goals", "\n".join(goal_lines) or NONE_MARKER)),
+        ("goals", _section("Your goals", "\n".join([*(goal_lines or [NONE_MARKER]), *([next_line] if next_line else [])]))),
         *side,
         *_set_aside_section(knowledge),
         ("knowledge", _section(known_title, "\n".join(_entry_line(e, show_place) for e in known) or NONE_MARKER)),
@@ -987,6 +1120,14 @@ def _section(title: str, body: str) -> str:
     return f"## {title}\n{body}"
 
 
+def next_line(plan: NextPlan | None, turn: int | None, shown_turns: int) -> str | None:
+    """``NEXT_LINE`` for ``plan`` in the prompt of ``turn``: in the ``shown_turns`` prompts after the turn it
+    was written on (0: never), else None."""
+    if plan is None or turn is None or not 0 < turn - plan.turn <= shown_turns:
+        return None
+    return NEXT_LINE.format(turn=plan.turn, text=_quoted(plan.text))
+
+
 def walk_reminder_text(n: int, of: int) -> str:
     """The reminder that the walk actions exist, after being blocked on ``n`` of the last ``of`` turns."""
     return WALK_REMINDER.format(n=n, of=of)
@@ -1013,14 +1154,15 @@ def build_prompt(
     place_changed: bool = False,
     area_notice: bool = False,
     escalation: Escalation | None = None,
-    kept_goals: bool = False,
+    plan: NextPlan | None = None,
+    plan_missing: bool = False,
 ) -> Prompt:
     """Assemble one turn's prompt. See the module docstring for the layout.
 
     ``escalation`` is the stuck detector's ``Escalation`` on a turn where notices were ignored (None
     otherwise): under ``loop_detection`` the Notice section is ``escalation_text`` in place of ``nudge``
-    (with ``untried`` after it under ``exploration_map``). ``kept_goals``: the goals are the same as at
-    the previous escalation of the series, so the text says so.
+    (with ``untried`` after it under ``exploration_map``). ``plan`` is the ``next`` the model wrote after
+    the previous escalation of the series, ``plan_missing`` that it wrote none (the loop decides both).
 
     ``turn`` is this prompt's turn (for how old each goal is; None: no ages). ``place_changed``: the last
     action took the player to another place (the loop compares ``Observation.location``), so a goal may
@@ -1060,6 +1202,8 @@ def build_prompt(
         walk_around=switches.walk_around,
         facts=switches.ram_facts,
         place_notes=switches.place_notes,
+        comments_shown=config.prompt.comments_in_history,
+        next_field=switches.loop_detection,
     )
 
     # Parts that come before the image.
@@ -1079,12 +1223,14 @@ def build_prompt(
             kb, context, config.prompt.knowledge_shown_tokens, recall, "What you know that matches now",
             side_goals=switches.side_goals, text_seen=place_changed or any(t and t.strip() for t in seen_text),
             show_place=switches.ram_facts, now=turn, stale_turns=config.prompt.goal_stale_turns,
+            next_line=next_line(kb.next_plan, turn, config.prompt.next_turns),
         )
         if switches.place_notes:
             head.append(_place_notes_section(kb, observation.location))
 
     shown, left_out = history.shown(observation.episode)
-    turns = _history_lines(shown, switches, config.prompt.history_text_tokens)
+    turns = _history_lines(shown, switches, config.prompt.history_text_tokens,
+                           comments=switches.commentary and config.prompt.comments_in_history)
     if left_out:
         turns.insert(0, f"({left_out} earlier turn{'s' if left_out != 1 else ''} of what is going on now not shown.)")
     head.append(("history", _section("Recent turns, oldest first", "\n".join(turns) or NONE_MARKER)))
@@ -1133,7 +1279,7 @@ def build_prompt(
     if switches.loop_detection:
         notices = []
         if escalation is not None:  # replaces the ordinary nudge of this turn
-            notices.append(escalation_text(config, escalation, knowledge, turn, kept_goals))
+            notices.append(escalation_text(config, escalation, knowledge, turn, plan, plan_missing))
             if untried and untried.strip() and switches.exploration_map:
                 notices.append(clean_line(untried))
         elif nudge and nudge.strip():
@@ -1213,16 +1359,18 @@ class ReflectionReason:
     escalation: Escalation | None = None
     """The stuck detector escalated on the turn this reflection follows (notices ignored). Under
     ``loop_detection`` the reflection is built for that (see the module docstring); ``area`` is then 0."""
-    kept_goals: bool = False
-    """With ``escalation``: the goals are the same as at the previous escalation of the series."""
+    plan: NextPlan | None = None
+    """With ``escalation``: the ``next`` the model wrote after the previous escalation of the series."""
+    plan_missing: bool = False
+    """With ``escalation``: the model wrote no ``next`` after the previous escalation of the series."""
 
 
-def _reason_text(reason: ReflectionReason, switches: HelpConfig, goals: bool = False) -> str:
-    """``goals``: the reflection shows goals (so "You kept the same goals" can be said)."""
+def _reason_text(reason: ReflectionReason, switches: HelpConfig) -> str:
     escalated = reason.escalation is not None and switches.loop_detection
     lines: list[str] = []
     if escalated:
-        lines.append(escalation_facts(reason.escalation, switches.ram_facts, kept_goals=reason.kept_goals and goals))
+        lines.append(escalation_facts(reason.escalation, switches.ram_facts, results=switches.action_feedback,
+                                      plan=reason.plan, plan_missing=reason.plan_missing))
         if reason.untried and switches.exploration_map:
             lines.append(clean_line(reason.untried))
     label = clean_line(reason.event or "").rstrip(".")
@@ -1364,17 +1512,17 @@ def _folded_transcript(
 
 _REFLECTION_TASK_ESCALATION = (
     "Answer these in your reasoning, in this order, one short sentence each. "
-    "1. Which of your goals were you following in these turns? "
-    "2. Is it finished, or was it a mistake? Then send it in \"done\". "
-    "3. What is one thing you have not tried? "
-    "4. Write your new goals in \"goals\", with that thing among them."
+    "1. What did you repeat, and what happened each time? "
+    "2. Is the goal you were following still worth it? If it is finished or was a mistake, send it in \"done\". "
+    "3. What will you do differently, and what do you expect to see? Write it in \"next\". "
+    "4. Send \"goals\" only if your goals change."
 )
 _REFLECTION_TASK_ESCALATION_NO_GOALS = (
     "Answer these in your reasoning, in this order, one short sentence each. "
-    "1. What were you trying to do in these turns? "
-    "2. Is it finished, or was it a mistake? "
-    "3. What is one thing you have not tried? "
-    "4. Write your goals in \"goals\", with that thing among them."
+    "1. What did you repeat, and what happened each time? "
+    "2. What were you trying to do, and is it still worth it? "
+    "3. What will you do differently, and what do you expect to see? Write it in \"next\". "
+    "4. Write your goals in \"goals\"."
 )
 
 _REFLECTION_TASK = (
@@ -1412,13 +1560,14 @@ def build_reflection_prompt(
     (``reason.escalation`` under ``loop_detection``) the turns of the stretch, shown folded."""
     switches = config.help
     system = reflection_rules_text(
-        adapter_text, side_goals=switches.side_goals, facts=switches.ram_facts, place_notes=switches.place_notes
+        adapter_text, side_goals=switches.side_goals, facts=switches.ram_facts, place_notes=switches.place_notes,
+        next_field=switches.loop_detection,
     )
 
     escalated = reason.escalation is not None and switches.loop_detection
     has_goals = bool(knowledge.goals or (switches.side_goals and knowledge.side_goals))
     body: list[tuple[str, str]] = [
-        ("reason", _section("Why the game is paused", _reason_text(reason, switches, goals=bool(knowledge.goals))))
+        ("reason", _section("Why the game is paused", _reason_text(reason, switches)))
     ]
     if escalated:
         happened = _folded_transcript(
