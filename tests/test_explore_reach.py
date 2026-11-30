@@ -375,7 +375,8 @@ def test_rom_the_marks_on_the_real_memory(adapter, tmp_path):
     assert [line.split(";")[0] for line in marked.splitlines()] == [line.split(";")[0] for line in plain.splitlines()]
     assert adapter.last_reach_texts[1] == (
         "Not tried yet here: the door at (36,10) (37 steps from here). The fat man at (8,26) has not been talked to. "
-        "The small tree at (18,5) and the small tree at (11,24) have not been checked.")
+        "The small tree at (18,5) and the small tree at (11,24) have not been checked. "
+        "The sign at (20,16) and the sign at (32,10) have not been read.")             # WP7.12: signs seen
     assert estimate_tokens(marked) - estimate_tokens(plain) < 70                # 67 here (13 before WP7.11)
     assert plain == adapter.explorer.text("3.1", 25, 15)              # the plain text has no planner in it
     assert getattr(o, "explored_reach_text", marked) == marked         # when the core takes it (see adapter.py)

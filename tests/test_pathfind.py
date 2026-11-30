@@ -464,7 +464,7 @@ def test_rom_unreachable_and_off_the_map(adapter):
                           "connects it to where you are.")
     assert r.stop_event == "walk_failed" and r.executed == (WalkTo(5, 37),) and (f.snapshot.x, f.snapshot.y) == (12, 39)
     r, f = act(adapter, STATES / "s2_pallet_outdoors.state", [WalkTo(60, 3)])
-    assert r.feedback == "(60,3) is not in this place." and r.stop_event is None
+    assert r.feedback == "(60,3) is not in this place, which goes from (0,0) to (23,19)." and r.stop_event is None  # WP7.12
     assert walks(r)[0]["ended"] == "off_map" and (f.snapshot.x, f.snapshot.y) == (6, 8)
 
 
@@ -536,7 +536,7 @@ def test_rom_a_trial_with_walks_replays(tmp_path, rom_path, capsys):
     recs = data.records
     assert [r.actions[0] for r in recs] == [WalkTo(13, 17), WalkTo(60, 3), Press(Button.UP), WalkTo(16, 13), WalkTo(6, 4)]
     assert recs[0].executed == (WalkTo(13, 17), Button.A)
-    assert recs[1].feedback == "(60,3) is not in this place."
+    assert recs[1].feedback == "(60,3) is not in this place, which goes from (0,0) to (23,19)."
     assert recs[3].stop_event == "map_changed" and "then entered Pallet Town - Professor Oak's Lab" in recs[3].feedback
     assert all("walks" in r.extra["act_details"] for r in recs)
     assert '{"walk_to": [x, y]}' in recs[0].prompt

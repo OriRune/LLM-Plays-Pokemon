@@ -97,6 +97,42 @@ where you are"). The adapter builds both versions; the
 core shows the marked one only under the ``pathfinder`` switch (with it off, the texts are the
 ones without ``ways``). Nothing says why there is no way or what would open one.
 
+Doors used again and again (WP7.12). Each exit counts the passes through it, either way
+(``Exit.uses``: each departure through it and each arrival on it), and keeps the acts of those
+within the last ``REPEAT_WINDOW`` acts (``Exit.passes``). The adapter calls ``begin_act`` once
+per ``act``, so the clock is the number of acts played (one per played turn; a skipped turn plays
+nothing). The explored text's exit line ends in ", used N times" from ``TIMES_SHOWN_FROM`` uses, and
+a person's or thing's in "talked to N times" / "checked N times". The executor's way-back note
+(``actions.py``, "Notes on the map") reads the same counts: the note is given while the exit
+arrived through has at most ``WAY_BACK_USES`` uses, and from the ``REPEAT_PASSES``-th pass within
+``REPEAT_WINDOW`` acts it becomes a plain count ("You have gone through this door 6 times in the
+last 9 turns; it leads to X and back."). Met in a Gemma 4 12B run (Nov 29, 2026): the model went in
+and out of Oak's lab about 30 times in 125 turns, each time told "UP goes back in", and followed
+it; replayed, 83 of the run's 92 way-back notes become the count and 2 are dropped. Twenty acts
+because the pattern was a pass every one to four turns, while a visit to a building (in, talk,
+out) is two passes; a third pass within twenty turns is going back and forth, or coming back for
+something, and the count only says what happened.
+
+The same text again (WP7.12). Each conversation (check) with a person or thing counts
+(``Person.talks``), and the field text shown while its script runs is compared with the previous
+conversation's (``Person.same``: how many in a row showed the same). ``talks_done`` lists the
+conversations that ended since ``begin_act``; the adapter adds "The item ball at (8,4) showed the
+same text as the last 3 times." ("said the same" for a person) when more than ``SAME_TEXT_TIMES``
+in a row did (in the same run the model pressed A at one of Oak's Poké Balls eight turns running).
+
+Unread signs and other places (WP7.12). Signs seen on screen that a side reads are kept
+(``MapMemory.sign_tiles``, with the script of each tile's bg event, so that the tiles of one sign
+count once and two signs side by side twice) and ``untried_text`` names
+those not read ("The sign at (9,11) has not been read."). When no exit, person or thing of the
+current place is named there (an unread sign or an unseen side is not enough), it adds the other
+places the player has been that still have something not tried, nearest first by the exits to
+go through over the ways used (``places.PlaceGuide.hops_from``), then the latest visited, at most
+``MAX_ELSEWHERE``: "Elsewhere, nearest first: in Pallet Town (through 1 exit): 1 person not talked
+to, the north and south not seen; in Rival's House (through 2 exits): 1 thing not checked." Five of
+the twelve area notices of the same run fired inside the lab with an empty list while the town
+outside had a person and two sides left. ``where_else`` says what the memory holds at a tile of
+another place, for a ``walk_to`` that leaves the current one (``actions.py``, "Walking").
+
 Place names are the map names the facts block uses (``Location:``), without the town's name for
 places in the same town as the player (``Player's House 1F`` anywhere in Pallet Town). With
 ``ram_facts`` off the facts block is hidden but this block still names places; the exploration
@@ -187,10 +223,30 @@ MAX_SIGNS = 3
 """Signs read listed for the current map at most (nearest first)."""
 SIGN_CHARS = 60
 """A sign's text is kept up to about this many characters (cut at a word)."""
+QUOTE_CHARS = 45
+"""A person's (or thing's) first text box is kept up to about this many characters (WP7.12): it is
+shown for up to six people in the explored text and again in the text map, so shorter than a sign."""
+_SPEAKER = re.compile(r"([A-Z][A-Z0-9.'\- ]{0,15}[A-Z0-9.]):\s*(.*)$", re.S)
+"""A speaker's label the game prints at the start of a text box: capital letters, then a colon."""
 LONG_WAY_RATIO = 2
 LONG_WAY_EXTRA = 10
 """A way is called long, and its length said, when it is at least ``LONG_WAY_RATIO`` times the
 straight distance (across plus down) and at least ``LONG_WAY_EXTRA`` steps more."""
+TIMES_SHOWN_FROM = 3
+"""An exit's line says "used N times", and a person's or thing's "talked to N times" / "checked N
+times", from this many (WP7.12)."""
+REPEAT_WINDOW = 20
+REPEAT_PASSES = 3
+"""Passes through one exit within the last ``REPEAT_WINDOW`` acts from which the way-back note
+becomes the count sentence (WP7.12; see "Doors used again and again")."""
+WAY_BACK_USES = 2
+"""The way-back note is given only while the exit arrived through has been used at most this often
+(either way): going in and coming out once each."""
+SAME_TEXT_TIMES = 3
+"""A conversation (or check) that shows the same text as at least this many conversations in a
+row before it gets the same-text sentence (WP7.12)."""
+MAX_ELSEWHERE = 2
+"""Other places named in ``untried_text`` when the current place has nothing to name (WP7.12)."""
 
 MEMORY_VERSION = 1
 """Unchanged by the people memory (WP7.5): a map saved without ``people`` simply has none."""
@@ -252,17 +308,33 @@ class Exit:
     """The map (``G.N``) the player came from when arriving on it, with ``came_from``."""
     tried: bool = False
     """The player walked into it (or pressed its way on it) and stayed on this map (WP7.9)."""
+    uses: int = 0
+    """Passes through it either way (WP7.12): each time the player left through it and each time
+    the player arrived on it. 0 in a memory saved before WP7.12."""
+    passes: list[int] = field(default_factory=list)
+    """The acts (``Explorer.acts``) of its passes within ``REPEAT_WINDOW`` acts of the latest one,
+    oldest first (older ones are dropped as each pass is recorded)."""
 
     def to_json(self) -> list[Any]:
         return [self.kind, self.direction, self.used, self.leads_to, self.came_from, self.leads_key, self.came_key,
-                self.tried]
+                self.tried, self.uses, list(self.passes)]
 
     @classmethod
     def from_json(cls, data: list[Any]) -> "Exit":
         kind, direction, used, leads_to, came_from, *rest = data     # five items before WP7.8, seven before WP7.9
-        leads_key, came_key, tried = (list(rest) + [None, None, False])[:3]
+        leads_key, came_key, tried, uses, passes = (list(rest) + [None, None, False, 0, []][len(rest):])[:5]
         return cls(kind, direction, bool(used), leads_to, came_from,
-                   str(leads_key) if leads_key else None, str(came_key) if came_key else None, bool(tried))
+                   str(leads_key) if leads_key else None, str(came_key) if came_key else None, bool(tried),
+                   int(uses or 0), [int(a) for a in passes or ()])   # eight items before WP7.12
+
+    def passed(self, act: int) -> None:
+        """The player went through it (either way) in act ``act``."""
+        self.uses += 1
+        self.passes = [a for a in self.passes + [act] if act - a < REPEAT_WINDOW]
+
+    def recent(self, act: int) -> list[int]:
+        """The acts of its passes within the last ``REPEAT_WINDOW`` acts up to ``act``."""
+        return [a for a in self.passes if act - a < REPEAT_WINDOW]
 
 
 @dataclass
@@ -279,28 +351,62 @@ class Person:
     """Its map object's flag is set: the game has removed it (taken, left). Not shown."""
     beaten: bool = False
     """A trainer whose trainer flag is set (WP7.9): beaten already (see ``read_people``)."""
+    talks: int = 0
+    """Conversations (checks) started with it (WP7.12; 0 in a memory saved before)."""
+    same: int = 0
+    """How many conversations in a row, up to the last one, showed the same text (WP7.12)."""
+    said: str | None = None
+    """A digest of the text the last conversation showed (``same`` compares against it)."""
+    quote: str | None = None
+    """The start of the first text box of the latest conversation that showed one, cut at a word
+    near ``QUOTE_CHARS`` characters, without a speaker's label (WP7.12)."""
+    speaker: str | None = None
+    """The speaker's label the game printed at the start of that box ("BLUE" for "BLUE: What,
+    ..."), or None. Text the game showed, never a name worked out any other way."""
 
     def to_json(self) -> list[Any]:
-        return [self.word, self.category, self.x, self.y, self.talked, self.gone, self.beaten]
+        return [self.word, self.category, self.x, self.y, self.talked, self.gone, self.beaten,
+                self.talks, self.same, self.said, self.quote, self.speaker]
 
     @classmethod
     def from_json(cls, data: list[Any]) -> "Person":
-        word, category, x, y, talked, gone, *rest = data          # six items before WP7.9
-        return cls(str(word), str(category), int(x), int(y), bool(talked), bool(gone), bool(rest and rest[0]))
+        word, category, x, y, talked, gone, *rest = data          # six items before WP7.9, seven before WP7.12
+        beaten, talks, same, said, quote, speaker = (list(rest) + [False, 0, 0, None, None, None][len(rest):])[:6]
+        return cls(str(word), str(category), int(x), int(y), bool(talked), bool(gone), bool(beaten),
+                   int(talks or 0), int(same or 0), str(said) if said else None,
+                   str(quote) if quote else None, str(speaker) if speaker else None)
+
+    def heard(self, box: str) -> None:
+        """The first text box of a conversation: keep its start, and its speaker's label."""
+        text = " ".join(box.split())
+        found = _SPEAKER.match(text)
+        self.speaker, text = (found.group(1), found.group(2)) if found else (None, text)
+        self.quote = _sign_text(text, QUOTE_CHARS) or None
+
+    @property
+    def said_pair(self) -> tuple[str | None, str | None] | None:
+        """(speaker, quote) for ``tilemap.said_words``, or None when nothing was heard."""
+        return (self.speaker, self.quote) if self.quote or self.speaker else None
 
     @property
     def waiting(self) -> bool:
         """Not talked to (or checked) yet, and not a trainer already beaten."""
         return not self.talked and not self.beaten
 
-    def label(self) -> str:
+    def label(self, again: bool = False) -> str:
+        """``again``: the same words were quoted earlier on the line, so they are "the same"."""
+        who = f'{self.word} "{self.speaker}" ({self.x},{self.y})' if self.speaker else f"{self.word} ({self.x},{self.y})"
         if self.beaten:
-            return f"{self.word} ({self.x},{self.y}) trainer, already beaten"
-        if self.category == "thing":
+            state = "trainer, already beaten"
+        elif self.category == "thing":
             state = "checked" if self.talked else "not checked yet"
         else:
             state = "talked to" if self.talked else "not talked to yet"
-        return f"{self.word} ({self.x},{self.y}) {state}"
+        if self.talked and not self.beaten and self.talks >= TIMES_SHOWN_FROM:
+            state += f" {self.talks} times"
+        if self.quote:
+            state += f', {"showed" if self.category == "thing" else "said"} ' + ("the same" if again else f'"{self.quote}"')
+        return f"{who} {state}"
 
 
 @dataclass
@@ -320,9 +426,37 @@ class MapMemory:
     """By ``localId``."""
     signs: dict[tuple[int, int], str] = field(default_factory=dict)
     """Signs read (WP7.9): the start of the text, by the sign's tile."""
+    sign_tiles: dict[tuple[int, int], int] = field(default_factory=dict)
+    """Tiles of this map's signs that some side reads, seen on screen, with the sign's script
+    (``TileMap.sign_ids``; 0 for none) (WP7.12; empty in a memory saved before)."""
 
     def inside(self, x: int, y: int) -> bool:
         return 0 <= x < self.width and 0 <= y < self.height
+
+    def unread_signs(self) -> list[tuple[int, int]]:
+        """Signs seen and not read, one tile each (its first in reading order), in reading order.
+        The tiles of one sign are those with the same script; tiles with none (a Pokémon Center or
+        Mart sign) side by side are one sign. A sign is read when any of its tiles was read."""
+        out: list[tuple[int, int]] = []
+        done: set[tuple[int, int]] = set()
+        for t in sorted(self.sign_tiles, key=lambda p: (p[1], p[0])):
+            if t in done:
+                continue
+            script = self.sign_tiles[t]
+            if script:
+                group = [c for c, s in self.sign_tiles.items() if s == script]
+            else:
+                group, todo = [], [t]
+                while todo:
+                    c = todo.pop()
+                    if c in group or self.sign_tiles.get(c, -1) != 0:
+                        continue
+                    group.append(c)
+                    todo += [(c[0] + dx, c[1] + dy) for dx, dy in DIRECTIONS.values()]
+            done.update(group)
+            if not any(c in self.signs for c in group):
+                out.append(min(group, key=lambda p: (p[1], p[0])))
+        return out
 
     def to_json(self) -> dict[str, Any]:
         return {
@@ -335,6 +469,7 @@ class MapMemory:
             "visit": self.visit,
             "people": [[lid, *p.to_json()] for lid, p in sorted(self.people.items())],
             **({"signs": [[x, y, t] for (x, y), t in sorted(self.signs.items())]} if self.signs else {}),
+            **({"sign_tiles": [[x, y, k] for (x, y), k in sorted(self.sign_tiles.items())]} if self.sign_tiles else {}),
         }
 
     @classmethod
@@ -351,6 +486,8 @@ class MapMemory:
             m.people[int(lid)] = Person.from_json(rest)
         for x, y, text in data.get("signs", ()):      # absent before WP7.9, and when none was read
             m.signs[(int(x), int(y))] = str(text)
+        for x, y, k in data.get("sign_tiles", ()):    # absent before WP7.12, and when none was seen
+            m.sign_tiles[(int(x), int(y))] = int(k)
         return m
 
 
@@ -496,15 +633,15 @@ def read_sign(bridge, profile, facts) -> SignReading | None:
     return SignReading(s.x + dx, s.y + dy, " ".join(facts.dialog_text.split()))
 
 
-def _sign_text(text: str) -> str:
-    """The start of a sign's text, cut at a word near ``SIGN_CHARS`` characters."""
+def _sign_text(text: str, limit: int = SIGN_CHARS) -> str:
+    """The start of a sign's text, cut at a word near ``limit`` characters."""
     words = text.split()
     out = ""
     for w in words:
-        if out and len(out) + 1 + len(w) > SIGN_CHARS:
+        if out and len(out) + 1 + len(w) > limit:
             return out + "..."
         out = f"{out} {w}" if out else w
-    return out[:SIGN_CHARS + 20]
+    return out[:limit + 20]
 
 
 class Explorer:
@@ -523,11 +660,24 @@ class Explorer:
         self._sign: tuple[str, int, int] | None = None
         """The sign being read at the last reading (map, x, y), if it is being recorded."""
         self._sign_pages: list[str] = []
+        self.acts = 0
+        """Acts begun in this trial (``begin_act``; the adapter calls it once per ``act``): the clock
+        of ``Exit.passes``. Saved with the memory, so a resumed trial goes on counting."""
+        self.talks_done: list[tuple[str, int, int]] = []
+        """(map, local id, ``Person.same``) of each conversation that ended since ``begin_act``."""
+        self._conv: tuple[str, int, list[str]] | None = None
+        """The conversation going on: (map, local id, the texts shown so far)."""
 
     # --- updating ------------------------------------------------------------------
 
     def reset(self) -> None:
         self.__init__()
+
+    def begin_act(self) -> None:
+        """An act (the model's presses of one turn) begins: advance the clock of exit passes and
+        forget the conversations ended before it."""
+        self.acts += 1
+        self.talks_done = []
 
     def forget_position(self) -> None:
         """The game jumped (a state was loaded): the next map change is not an exit used, and
@@ -536,17 +686,19 @@ class Explorer:
         self._arrival = None
         self._talking = _UNKNOWN
         self._sign = None
+        self._conv = None
 
     def update(self, key: str, name: str, x: int, y: int, tm: TileMap | None,
                size: tuple[int, int] | None, button: str | None,
                people: PeopleReading | None = None, sign: SignReading | None = None,
-               facing: str | None = None, dialog: bool = False) -> set[str]:
+               facing: str | None = None, dialog: bool = False, text: str | None = None) -> set[str]:
         """One settled reading: the map ``key`` (``G.N``) and its ``name``, the player's tile,
         the tile map if the field is on screen (with the map's ``size``), the direction
         pressed since the previous reading (``up``... or None), what RAM says about the
         map's people (``read_people``), the sign being read (``read_sign``) and the way the
-        player faces (else the tile map's, if any), and whether a field text box (a message, a
-        question) is up. Returns the
+        player faces (else the tile map's, if any), whether a field text box (a message, a
+        question) is up and its text (for comparing what a person says from one conversation to
+        the next). Returns the
         novelty tokens of people met for the first time (``talked:G.N:local id``)."""
         last, self._last = self._last, (key, x, y)
         moved = last is not None and last[0] != key
@@ -584,9 +736,48 @@ class Explorer:
         self._read_sign(m, sign)
         if people is None or people.key != key:
             return set()
-        return self._meet(m, tiles, people, talking_before)
+        return self._meet(m, tiles, people, talking_before, text)
 
-    def _meet(self, m: MapMemory, tm: TileMap | None, people: PeopleReading, talking_before) -> set[str]:
+    def _end_talk(self) -> None:
+        """The conversation going on has ended: compare its text with the one before."""
+        key, lid, pages = self._conv
+        self._conv = None
+        m = self.maps.get(key)
+        p = m.people.get(lid) if m is not None else None
+        if p is None or not pages:
+            return              # no text was read in it: nothing to compare
+        said = _digest("\n".join(pages))
+        p.same = p.same + 1 if said == p.said else 1
+        p.said = said
+        self.talks_done.append((key, lid, p.same))
+
+    def _meet(self, m: MapMemory, tm: TileMap | None, people: PeopleReading, talking_before,
+              text: str | None = None) -> set[str]:
+        """Remember who is on screen; mark the one a conversation has just started with, count
+        the conversations with each and compare what each showed with the one before."""
+        lid = people.talking
+        if self._conv is not None and (self._conv[0], self._conv[1]) != (m.key, lid):
+            self._end_talk()
+        if self._conv is not None and text and text not in self._conv[2]:
+            self._conv[2].append(text)
+            if len(self._conv[2]) == 1:
+                self._first_box(m, lid, text)
+        tokens = self._meet_people(m, tm, people, talking_before)
+        if self._conv is None and lid is not None and talking_before is not _UNKNOWN and talking_before != lid \
+                and lid in m.people:
+            m.people[lid].talks += 1
+            self._conv = (m.key, lid, [text] if text else [])
+            if text:
+                self._first_box(m, lid, text)
+        return tokens
+
+    @staticmethod
+    def _first_box(m: MapMemory, lid: int, text: str) -> None:
+        p = m.people.get(lid)
+        if p is not None:
+            p.heard(text)
+
+    def _meet_people(self, m: MapMemory, tm: TileMap | None, people: PeopleReading, talking_before) -> set[str]:
         """Remember who is on screen; mark the one a conversation has just started with."""
         if tm is not None:
             for t in tm.things:
@@ -633,6 +824,9 @@ class Explorer:
         for yy in range(y0, y1 + 1):
             for xx in range(x0, x1 + 1):
                 m.seen.add((xx, yy))
+        for t, (walk, look) in tm.signs.items():
+            if (walk or look) and m.inside(*t) and t not in tm.beyond:
+                m.sign_tiles[t] = tm.sign_ids.get(t, 0)
 
         def cls(xx: int, yy: int) -> str | None:
             c = tm.at(xx, yy)
@@ -687,6 +881,7 @@ class Explorer:
             chosen.used = True
             chosen.leads_to = to
             chosen.leads_key = to_key
+            chosen.passed(self.acts)
 
     def _read_sign(self, m: MapMemory, sign: SignReading | None) -> None:
         """Record a sign the first time it is read, with the start of its text over the boxes
@@ -739,9 +934,11 @@ class Explorer:
             on_edge = {"up": y == 0, "down": y == m.height - 1, "left": x == 0, "right": x == m.width - 1}[side]
             if on_edge and m.inside(x, y):
                 found = m.exits.setdefault((x, y), Exit(K_EDGE, side))
-        if found is not None and found.came_from is None:
-            found.came_from = came_from
-            found.came_key = came_key
+        if found is not None:
+            found.passed(self.acts)
+            if found.came_from is None:
+                found.came_from = came_from
+                found.came_key = came_key
 
     # --- rendering -----------------------------------------------------------------
 
@@ -788,8 +985,10 @@ class Explorer:
         """What the memory holds as not tried yet in map ``key`` (the player at (x, y)), in at
         most three plain sentences: exits seen and neither used nor tried, people and things on
         screen once and not talked to or checked (trainers already beaten left out), and sides of
-        the map the screen has never reached. Nearest first, at most ``MAX_UNTRIED_EXITS`` exits
-        and ``MAX_UNTRIED_PEOPLE`` people named. With ``ways`` (see ``text``) only what the
+        the map the screen has never reached; signs seen and not read (WP7.12); and, when no exit,
+        person or thing of this place is named, other places with something left (``_elsewhere``;
+        module docstring, "Unread signs and other places"). Nearest first, at most
+        ``MAX_UNTRIED_EXITS`` exits and ``MAX_UNTRIED_PEOPLE`` people (signs) of each kind named. With ``ways`` (see ``text``) only what the
         planner finds a way to is named, nearest by the way's length, with the length when it is
         long; the rest is counted as not reachable from here. None when there is nothing to name
         (or nothing of this map was on screen). Built from the same memory as ``text``, so it
@@ -798,6 +997,7 @@ class Explorer:
         if m is None or not m.seen:
             return None
         sentences: list[str] = []
+        named_any = False       # an exit, person or thing of this place is named
         groups = [g for g in _groups(m) if g.untried]
         if ways is None:
             groups.sort(key=lambda g: (_straight(g.tiles, x, y), g.tiles[0][1], g.tiles[0][0]))
@@ -806,6 +1006,7 @@ class Explorer:
                 if len(groups) > len(named):
                     named.append(f"{len(groups) - len(named)} more further away")
                 sentences.append("Not tried yet here: " + _and(named) + ".")
+                named_any = True
         else:
             near, cut_off = _by_way(groups, lambda g: _group_way(g, ways), lambda g: (g.tiles[0][1], g.tiles[0][0]))
             if near:
@@ -816,12 +1017,17 @@ class Explorer:
                 if cut_off:
                     text += f" {cut_off} more cannot be reached from where you are."
                 sentences.append(text)
+                named_any = True
             elif cut_off:
                 sentences.append(f"{cut_off} {'exit' if cut_off == 1 else 'exits'} not tried yet here "
                                  "cannot be reached from where you are.")
         waiting = [p for p in m.people.values() if not p.gone and p.waiting]
-        for category, verb in (("person", "talked to"), ("thing", "checked")):
-            group = [p for p in waiting if (p.category == "thing") == (category == "thing")]
+        signs = [_Sign(*t) for t in m.unread_signs()]
+        for category, verb in (("person", "talked to"), ("thing", "checked"), ("sign", "read")):
+            if category == "sign":
+                group = signs
+            else:
+                group = [p for p in waiting if (p.category == "thing") == (category == "thing")]
             if not group:
                 continue
             cut_off = 0
@@ -838,19 +1044,104 @@ class Explorer:
             if more > 0:
                 named.append(f"{more} more")
             if named:
+                named_any = named_any or category != "sign"
                 subject = _and(named)
                 text = f"{subject[0].upper()}{subject[1:]} {'has' if len(named) == 1 else 'have'} not been {verb}."
                 if cut_off:
                     text += f" {cut_off} more cannot be reached from where you are."
                 sentences.append(text)
             elif cut_off:
-                noun = ("person" if cut_off == 1 else "people") if category == "person" else \
-                    ("thing" if cut_off == 1 else "things")
+                noun = {"person": ("person", "people"), "thing": ("thing", "things"),
+                        "sign": ("sign", "signs")}[category][cut_off != 1]
                 sentences.append(f"{cut_off} {noun} not {verb} yet cannot be reached from where you are.")
         unseen = [SIDE_WORDS[s] for s in SIDES if s not in m.edges]
         if unseen:
             sentences.append(f"How far this place goes to the {_and(unseen)} has not been seen.")
+        if not named_any:
+            elsewhere = self._elsewhere(key)
+            if elsewhere:
+                sentences.append(elsewhere)
         return " ".join(sentences) or None
+
+    def _elsewhere(self, key: str) -> str | None:
+        """The places the player has been, other than ``key``, that still have something not tried
+        (see "Elsewhere" in the module docstring), nearest first by the exits to go through over
+        the ways the player has used (``places.PlaceGuide``), then latest visited; at most
+        ``MAX_ELSEWHERE``. None when there is none."""
+        from harness.gen3.places import PlaceGuide       # places.py imports this module
+        rows = []
+        for o in self.maps.values():
+            if o.key == key or not o.seen:
+                continue
+            left = _left_to_try(o)
+            if left:
+                rows.append((o, left))
+        if not rows:
+            return None
+        hops = PlaceGuide(self).hops_from(key)
+        rows.sort(key=lambda r: (hops.get(r[0].key) is None, hops.get(r[0].key, 0), -r[0].visit, r[0].key))
+        short = _shortener(self.maps[key].name)
+        parts = []
+        for o, left in rows[:MAX_ELSEWHERE]:
+            n = hops.get(o.key)
+            far = "no way there known yet" if n is None else f"through {n} {'exit' if n == 1 else 'exits'}"
+            parts.append(f"in {short(o.name)} ({far}): " + ", ".join(left))
+        more = len(rows) - MAX_ELSEWHERE
+        tail = f"; and {more} more {'place' if more == 1 else 'places'}" if more > 0 else ""
+        return "Elsewhere, nearest first: " + "; ".join(parts) + tail + "."
+
+    def said(self, key: str) -> dict[int, tuple[str | None, str | None]]:
+        """Local id -> (speaker, quote) of the people and things of map ``key`` the player has
+        heard something from, for the text map's "On screen" line (``tilemap.render``)."""
+        m = self.maps.get(key)
+        if m is None:
+            return {}
+        return {lid: p.said_pair for lid, p in m.people.items() if p.said_pair is not None}
+
+    # --- what the memory says of a tile or an exit (the executor's notes, WP7.12) -------------
+
+    def exit_at(self, key: str, tile: tuple[int, int]) -> Exit | None:
+        """The exit remembered at ``tile`` of map ``key``, or None."""
+        m = self.maps.get(key)
+        return m.exits.get(tuple(tile)) if m is not None else None
+
+    def where_else(self, key: str, tile: tuple[int, int]) -> str | None:
+        """What the memory holds at exactly ``tile`` in places other than map ``key``, as one
+        sentence ("In Pallet Town, (16,13) is a door that leads here."), latest visited first, at
+        most ``MAX_ELSEWHERE`` places; None when it holds nothing there. For a ``walk_to`` to a
+        tile outside the current place (WP7.12): the model took the coordinate from another one."""
+        here = self.maps.get(key)
+        short = _shortener(here.name if here is not None else "")
+        x, y = tile
+        found = []
+        for o in sorted(self.maps.values(), key=lambda o: (-o.visit, o.key)):
+            if o.key == key:
+                continue
+            what = None
+            e = o.exits.get((x, y))
+            if e is not None:
+                what = {K_DOOR: "a door", K_ENTRANCE: "stairs or an entrance", K_MAT: "an exit mat",
+                        K_STAIRS: "stairs"}.get(e.kind) or f"on the {SIDE_WORDS[e.direction or 'up']} edge"
+                that = ", which" if e.kind == K_EDGE else " that"
+                dest_key, dest = (e.leads_key, e.leads_to) if e.used and e.leads_to else (e.came_key, e.came_from)
+                if dest_key == key or (dest_key is None and here is not None and dest == here.name):
+                    what += f"{that} leads here"
+                elif dest:
+                    what += f"{that} leads to {short(dest)}"
+            elif (x, y) in o.signs or (x, y) in o.sign_tiles:
+                what = "a sign"
+            else:
+                p = next((p for p in o.people.values() if not p.gone and (p.x, p.y) == (x, y)), None)
+                if p is not None:
+                    what = f"the {p.word}" if p.category == "thing" else f"where you last saw the {p.word}"
+            if what is not None:
+                found.append(f"in {short(o.name)}, ({x},{y}) is {what}")
+            if len(found) == MAX_ELSEWHERE:
+                break
+        if not found:
+            return None
+        text = "; ".join(found)
+        return text[0].upper() + text[1:] + "."
 
     # --- saving --------------------------------------------------------------------
 
@@ -858,6 +1149,7 @@ class Explorer:
         return {
             "version": MEMORY_VERSION,
             "visits": self.visits,
+            **({"acts": self.acts} if self.acts else {}),
             "maps": {k: m.to_json() for k, m in sorted(self.maps.items())},
         }
 
@@ -887,6 +1179,8 @@ class Explorer:
                     mine.leads_key = mine.leads_key or e.leads_key
                     mine.came_key = mine.came_key or e.came_key
                     mine.tried = mine.tried or e.tried
+                    if e.uses > mine.uses:        # the saved count is ahead (a fresh adapter)
+                        mine.uses, mine.passes = e.uses, list(e.passes)
             for lid, p in saved.people.items():
                 mine = m.people.get(lid)
                 if mine is None:
@@ -894,10 +1188,18 @@ class Explorer:
                 else:
                     mine.talked = mine.talked or p.talked
                     mine.beaten = mine.beaten or p.beaten
+                    if p.talks > mine.talks:
+                        mine.talks, mine.same, mine.said = p.talks, p.same, p.said
+                        mine.quote, mine.speaker = p.quote, p.speaker
+                    elif mine.quote is None and p.quote is not None:
+                        mine.quote, mine.speaker = p.quote, p.speaker
             for t, text in saved.signs.items():
                 m.signs.setdefault(t, text)
+            for t, k in saved.sign_tiles.items():
+                m.sign_tiles.setdefault(t, k)
             m.visit = max(m.visit, saved.visit)
         self.visits = max(self.visits, int(data["visits"]))
+        self.acts = max(self.acts, int(data.get("acts", 0)))      # absent before WP7.12
 
 
 class WayReader:
@@ -989,6 +1291,7 @@ class _Group:
     leads_to: str | None
     came_from: str | None
     tried: bool = False
+    uses: int = 0
 
     @property
     def untried(self) -> bool:
@@ -1060,12 +1363,48 @@ def _groups(m: MapMemory) -> list[_Group]:
             leads_to=next((x.leads_to for x in members if x.leads_to), None),
             came_from=next((x.came_from for x in members if x.came_from), None),
             tried=any(x.tried for x in members),
+            uses=sum(x.uses for x in members),
         ))
     return groups
 
 
 def _same(a: Exit, b: Exit) -> bool:
     return a.kind == b.kind and a.direction == b.direction
+
+
+@dataclass(frozen=True)
+class _Sign:
+    """A sign not read yet, named in ``untried_text`` like a person (``word`` at x, y)."""
+    x: int
+    y: int
+    word: str = "sign"
+
+
+def _count(n: int, one: str, many: str) -> str:
+    return f"{n} {one if n == 1 else many}"
+
+
+def _left_to_try(m: MapMemory) -> list[str]:
+    """What another place still has that is not tried, in a few words each ("1 person not talked
+    to", "the north and south not seen"); empty when nothing is left."""
+    out = []
+    exits = sum(1 for g in _groups(m) if g.untried)
+    if exits:
+        out.append(_count(exits, "exit", "exits") + " not tried")
+    waiting = [p for p in m.people.values() if not p.gone and p.waiting]
+    people = sum(1 for p in waiting if p.category != "thing")
+    if people:
+        out.append(_count(people, "person", "people") + " not talked to")
+    things = len(waiting) - people
+    if things:
+        out.append(_count(things, "thing", "things") + " not checked")
+    signs = len(m.unread_signs())
+    if signs:
+        out.append(_count(signs, "sign", "signs") + " not read")
+    unseen = [SIDE_WORDS[s] for s in SIDES if s not in m.edges]
+    if unseen:
+        out.append(f"the {_and(unseen)} not seen")
+    return out
 
 
 def _straight(tiles, x: int, y: int) -> int:
@@ -1161,6 +1500,8 @@ def _exit_lines(m: MapMemory, px: int, py: int, short, ways: Distances | None = 
     lines = ["Exits seen here:"]
     for g in shown:
         line = f"- {g.label()}: {g.status(short)}"
+        if g.uses >= TIMES_SHOWN_FROM:
+            line += f", used {g.uses} times"
         if ways is not None:
             line += "; " + _exit_mark(g, _group_way(g, ways))
         lines.append(line)
@@ -1177,8 +1518,11 @@ def _people_lines(m: MapMemory, px: int, py: int, ways: Distances | None = None)
     shown = people[:MAX_PEOPLE]
     head = "People seen here" if all(p.category != "thing" for p in shown) else "People and things seen here"
     labels = []
+    quoted: set[tuple[str | None, str]] = set()
     for p in shown:
-        label = p.label()
+        label = p.label(again=(p.speaker, p.quote) in quoted)
+        if p.quote:
+            quoted.add((p.speaker, p.quote))
         if ways is not None and p.waiting:
             mark = _way_mark(ways.way((p.x, p.y)), abs(p.x - px) + abs(p.y - py))
             if mark:

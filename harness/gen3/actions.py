@@ -246,7 +246,10 @@ The phrases (``_walk_phrase``), each starting the feedback line when the walk co
 "You are at (4,3), across the counter from (2,3), facing left." / "You are already at (6,8)." /
 "Walked 17 steps to (16,13), then entered <place>." (a warp) / "Walked 6 of 14 steps toward
 (36,20), then a battle started (wild Pidgey Lv 2)." / "Walked 3 of 9 steps toward (3,4), then
-blocked at (5,6)." / "No way to (36,5) was found from here." / "(60,3) is not in this place." /
+blocked at (5,6)." / "No way to (36,5) was found from here." / "(60,3) is not in this place,
+which goes from (0,0) to (39,39)." (WP7.12: with the size of the place, and what the exploration
+memory holds at that tile in another place: "(16,13) is not in this place, which goes from (0,0)
+to (12,13). In Pallet Town, (16,13) is a door that leads here.") /
 "Could not walk to (5,8) because text is on the screen." (or a battle is on, a question is
 waiting for an answer, a menu is open, the game is busy) / "Walked 64 of 80 steps toward
 (30,2); one walk goes at most 64 steps." A walk counts steps as a run of direction presses does
@@ -391,7 +394,17 @@ three, then the fourth:
   outside the door of Viridian City - Mart: UP goes back in." / "You are on the exit mat back to
   Viridian City: DOWN goes back there." / "The way back to X is next to you: LEFT goes back
   there." Added after any other note. Met: about 60 turns of one real run walked straight back
-  into the building just left (the Mart about 12 times).
+  into the building just left (the Mart about 12 times). Since WP7.12 it reads the exploration
+  memory's count of passes through that exit (``explore.py``, "Doors used again and again"):
+  given only while the exit has been used at most twice either way; from the third pass within
+  the last 20 acts it is the count instead, with no advice: "You have gone through this door 6
+  times in the last 9 turns; it leads to Pallet Town - Professor Oak's Lab and back." ("this exit
+  mat", "these stairs", "gone this way"); otherwise nothing. A small model followed the old
+  sentence literally, in and out of one door about 30 times.
+- The same text again (the adapter adds it, WP7.12): when the last conversation that ended in the
+  act showed the same text as at least the 3 before it with the same person or thing: "The item
+  ball at (8,4) showed the same text as the last 3 times." / "The fat man at (13,17) said the same
+  as the last 4 times."
 
 Feedback line
 =============
@@ -465,9 +478,9 @@ from PIL import Image
 from harness.core.interfaces import MAX_PRESSES_PER_TURN, WALKS, ActResult, Button, GoTo, Press, WalkAround, WalkTo
 from harness.gen3 import mode as gmode
 from harness.gen3 import pathfind
-from harness.gen3.explore import _shortener
+from harness.gen3.explore import REPEAT_PASSES, WAY_BACK_USES, Explorer, _shortener
 from harness.gen3.places import PlaceGuide, is_edge
-from harness.gen3.tilemap import blocked_note, facing_note, way_back
+from harness.gen3.tilemap import blocked_note, facing_note, way_back_exit
 from harness.gen3.facts import Facts, fingerprint, read_facts
 from harness.gen3.party import _display_name
 from harness.gen3.mode import ADVANCE_TEXT, BATTLE, OVERWORLD, ModeState, read_mode
@@ -878,6 +891,8 @@ class WalkRun:
     why: Any = None                      # pathfind.NoWay when no way was found from the start
     jumps: frozenset[tuple[int, int]] | None = None   # a detour: the only tiles a ledge may be jumped from
     max_steps: int = pathfind.MAX_WALK_STEPS          # steps before the walk ends ``cap``
+    size: tuple[int, int] | None = None   # off_map: the current place's width and height
+    elsewhere: str | None = None          # off_map: what the memory holds at the target in other places
 
     def to_json(self) -> dict[str, Any]:
         out = {
@@ -891,6 +906,8 @@ class WalkRun:
         if self.why is not None:
             out["why"] = self.why.reason
             out["near"] = None if self.why.near is None else list(self.why.near)
+        if self.size is not None:
+            out["size"] = list(self.size)
         return out
 
 
@@ -1416,7 +1433,27 @@ class Executor:
         if (a.map_group, a.map_num, a.x, a.y) != (e.map_group, e.map_num, e.x, e.y):
             return None
         b = last.before.snapshot
-        return way_back(self.bridge, self.profile, (b.map_group, b.map_num), last.before.location, end.mode_state)
+        found = way_back_exit(self.bridge, self.profile, (b.map_group, b.map_num), last.before.location,
+                              end.mode_state)
+        if found is None:
+            return None
+        text, tile, words = found
+        memory = self.memory
+        used = memory.exit_at(f"{e.map_group}.{e.map_num}", tile) if memory is not None else None
+        if used is None:
+            return text
+        recent = used.recent(memory.acts)
+        if len(recent) >= REPEAT_PASSES:
+            went = "gone this way" if words == "this way" else f"gone through {words}"
+            span = memory.acts - recent[0] + 1
+            return (f"You have {went} {len(recent)} times in the last {span} turns; "
+                    f"it leads to {last.before.location} and back.")
+        return text if used.uses <= WAY_BACK_USES else None
+
+    @property
+    def memory(self) -> "Explorer | None":
+        """The exploration memory the place guide reads (the adapter's), or None without one."""
+        return self.places.explorer if self.places is not None else None
 
     # -- walking (the pathfinder) ----------------------------------------------------
 
@@ -1471,6 +1508,10 @@ class Executor:
         terrain = pathfind.read_terrain(self.bridge, self.profile)
         if pathfind.target_kind(terrain, target, terrain.player_elevation) == "off_map":
             walk.ended = "off_map"
+            walk.size = (terrain.width, terrain.height)
+            memory = self.memory
+            if memory is not None:
+                walk.elsewhere = memory.where_else(f"{s.map_group}.{s.map_num}", target)
             return before, cleared, WALK_FAILED
         route = _plan_walk(walk, terrain, (s.x, s.y), terrain.player_elevation)
         if route is None:
@@ -2350,7 +2391,10 @@ def _walk_phrase(w: WalkRun) -> str:
     if w.ended == "not_free":
         return f"could not walk to {t} because {w.reason}"
     if w.ended == "off_map":
-        return f"{t} is not in this place"
+        if w.size is None:
+            return f"{t} is not in this place"
+        text = f"{t} is not in this place, which goes from (0,0) to ({w.size[0] - 1},{w.size[1] - 1})"
+        return f"{text}. {w.elsewhere.removesuffix('.')}" if w.elsewhere else text
     if w.ended == "no_way":
         if n == 0:
             return f"no way to {t} was found from here" + _why_words(w.why, t)

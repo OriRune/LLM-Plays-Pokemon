@@ -319,7 +319,8 @@ def test_untried_text_in_the_real_game(bridge):
     adapter, _ = _adapter(bridge)
     adapter.start(find_scenario("S2"), 0)
     o = adapter.observe()
-    assert o.untried_text == ("Not tried yet here: the door at (6,7). "
+    assert o.untried_text == ("Not tried yet here: the door at (6,7). "            # WP7.12: and the signs seen
+                              "The sign at (4,7), the sign at (9,11) and 1 more have not been read. "
                               "How far this place goes to the north, south and east has not been seen.")
     o = _walk(adapter, (U, 1))                                       # into the house and back
     assert o.location == "Pallet Town - Player's House 1F"
