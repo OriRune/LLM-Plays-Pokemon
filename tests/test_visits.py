@@ -253,7 +253,8 @@ def test_rom_lab_town_lab_town_house_town_lab(bridge, tmp_path):
         r, o = _act(ad, *items)
         notes.append((r.visit_note, r.visit_note_replaces, o.route_text))
     assert o.location == "Pallet Town" and notes == [(None, None, None)] * 6         # 2 visits each so far
-    assert r.blocked_note.startswith("You have gone through this door 7 times")        # WP7.12, unchanged
+    assert r.blocked_note.startswith("You have gone through the door between Pallet Town and Pallet Town - "
+                                     "Professor Oak's Lab 7 times")                    # WP7.12; WP7.19 both ends
     # a checkpoint saved and loaded here keeps every count and makes no visit
     path = tmp_path / "mid.state"
     before = ad.explorer.to_json()
@@ -278,7 +279,8 @@ def test_rom_lab_town_lab_town_house_town_lab(bridge, tmp_path):
                             "1 person you had talked to before. The exit mat at (6,12) leads back to Pallet Town, "
                             "which you have now visited 3 times.")
     # the WP7.12 count for the same mat is in the blocked note, and named as replaced
-    assert r.visit_note_replaces == "You have gone through this door 6 times in the last 13 turns; it leads to Pallet Town and back."
+    assert r.visit_note_replaces == ("You have gone through the door between Pallet Town and Pallet Town - "
+                                     "Professor Oak's Lab 6 times in the last 13 turns.")
     assert r.visit_note_replaces in r.blocked_note and r.details["visit_note"] == r.visit_note
     assert o.route_text == ("Places in order, last 8 turns: (Professor Oak's Lab → Pallet Town) 2 times → "
                             "your house 1F → Pallet Town → Professor Oak's Lab")

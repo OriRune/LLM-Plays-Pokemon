@@ -283,10 +283,11 @@ def test_rom_in_and_out_of_the_lab(bridge):
         notes.append(_act(adapter, Press(D))[0].blocked_note)
         notes.append(_act(adapter, Press(U))[0].blocked_note)
     assert notes == [
-        "You have gone through this door 3 times in the last 3 turns; it leads to Pallet Town - Professor Oak's Lab and back.",
-        "You have gone through this door 4 times in the last 4 turns; it leads to Pallet Town and back.",   # WP7.13: the
-        "You have gone through this door 5 times in the last 5 turns; it leads to Pallet Town - Professor Oak's Lab and back.",
-        "You have gone through this door 6 times in the last 6 turns; it leads to Pallet Town and back.",   # door gone in by
+        "You have gone through the door between Pallet Town and Pallet Town - Professor Oak's Lab 3 times in the last 3 turns.",
+        "You have gone through the door between Pallet Town and Pallet Town - Professor Oak's Lab 4 times in the last 4 turns.",
+        "You have gone through the door between Pallet Town and Pallet Town - Professor Oak's Lab 5 times in the last 5 turns.",
+        "You have gone through the door between Pallet Town and Pallet Town - Professor Oak's Lab 6 times in the last 6 turns.",
+        # WP7.13: the door gone in by; WP7.19: both ends named, the same sentence both ways
     ]
     o = adapter.observe()
     assert "- exit mat (6,12), press DOWN: leads to Pallet Town, used 6 times\n" in o.explored_text
