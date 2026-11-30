@@ -120,3 +120,12 @@ Kept below as work proceeds: time, what ran, the result, what changed.
   notices, 8 nudges, 4 escalations. Audit started.
 - Nov 29, 20:45: merged WP7.16 (four more map styles, stronger probe) and WP5.3 (results page);
   `run.json` now records `config_file`. Six-style map test started on Gemma 12B (2,538 questions).
+- Nov 29, 21:10: audit of the target run. It reached the north edge on turn 199 and was at the
+  starter choice on turn 200: one turn short. The target line was noise (changed on 98 of 159
+  turns, often 1 or 2 steps away, 68 turns on a dead-end pocket, never the way out because the
+  north edge had not come on screen); when the edge was listed as an exit with steps (turn 198)
+  the model walked there at once. Fixed: memory entries are stamped with the place their
+  coordinates point at (`place_of`), not where the reflection ran. Started WP7.17: target prefers
+  unused exits, then unseen sides, sticky; map header says which way y runs. Not fixed: the
+  `<unused49>` runaway also happens on the Vulkan build (5 skipped turns, 4 failed reflections);
+  `walk_to` a door tile enters it (the model uses door tiles as "near the house", 12 times).

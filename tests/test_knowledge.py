@@ -640,3 +640,14 @@ def test_a_notice_carried_into_another_place_says_where_it_was_made():
     assert ("This was noted in Town - Lab, where you were then (you have left it since; the coordinates are of "
             "Town - Lab): The sign at (7,1) has not been read.") in _reason_text(left, on)
     assert "Town - Lab" not in _reason_text(left, replace(on, ram_facts=False))
+
+
+def test_an_entry_is_stamped_with_the_place_its_coordinates_point_at():
+    """A reflection runs after the act: an entry about the lab's (3,11), written when the player had
+    walked out, was shown as "(written in Pallet Town, ...)" (Nov 29, 2026)."""
+    k = KnowledgeBase()
+    about = lambda text: "Town - Lab" if "(3,11)" in text else None
+    k.apply(None, [MemoryWrite("Aide", "He stands at (3,11)."), MemoryWrite("Mom", "She said to go next door.")],
+            turn=7, place="Town", about=about)
+    places = {e.name: e.place for e in k.entries}
+    assert places == {"Aide": "Town - Lab", "Mom": "Town"}

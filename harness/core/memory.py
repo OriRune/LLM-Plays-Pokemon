@@ -1371,7 +1371,11 @@ class KnowledgeBase:
         if done:
             changes += self.finish(done, turn)
         for item in writes:
-            change = self.write(item.name, item.text, turn, getattr(item, "basis", None), shown, place)
+            # An entry whose coordinates are those of something the adapter remembers in another place
+            # is stamped with that place, not the one the player stands in: a reflection runs after the
+            # act, and in a Nov 29, 2026 run the lab's "(3,11)" was shown as "written in Pallet Town".
+            where = _about(about, f"{item.name} {item.text or ''}") or place
+            change = self.write(item.name, item.text, turn, getattr(item, "basis", None), shown, where)
             if change is not None:
                 changes.append(change)
         if next_text:
