@@ -21,6 +21,7 @@ Commands::
     operator TRIAL_OR_RUN_DIR KIND [TEXT ...]
     story RUN_OR_TRIAL_DIR [--rebuild CONFIG.toml [--out DIR | --write]] [--digest-only [--prompts]]
                            [--interval N] [--partial]
+    results [RUNS_DIR] [--out FILE.md] [--html FILE.html] [--probes DIR] [--since YYYYMMDD]
 
 ``run --story`` turns on the story of the run (``[story]`` in the config): between turns the model
 writes a few plain sentences about each stretch of play into ``trial_N/story.md`` (see
@@ -213,6 +214,13 @@ def _parser() -> argparse.ArgumentParser:
     story.add_argument("--partial", action="store_true",
                        help="also write an entry for the turns after the last whole stretch (done anyway for a finished trial)")
 
+    results = sub.add_parser("results", help="one page with every run side by side: a ladder of the models and a row per chain of runs")
+    results.add_argument("runs_dir", type=Path, nargs="?", default=Path("runs"), help="the folder of run folders (default: runs)")
+    results.add_argument("--out", type=Path, metavar="FILE.md", help="write the markdown here instead of printing it")
+    results.add_argument("--html", type=Path, metavar="FILE.html", help="also write the page as one self-contained HTML file (nothing is printed unless --out is absent and --html is too)")
+    results.add_argument("--probes", type=Path, metavar="DIR", help="read the --json files of tools/probe_map.py and tools/probe_vision.py from here")
+    results.add_argument("--since", metavar="YYYYMMDD", help="leave out chains whose last run is older than this date")
+
     saves = sub.add_parser("saves", help="list the named saves, newest first")
     saves.add_argument("config", type=Path, nargs="?", help="config whose run.saves_dir to list (default: ./saves)")
     return parser
@@ -256,6 +264,8 @@ def main(
             return _cmd_operator(args)
         if args.command == "story":
             return _cmd_story(args, model_factory or ModelClient)
+        if args.command == "results":
+            return _cmd_results(args)
     except SaveError as exc:
         _err(f"error: {exc}")
         return exc.exit_code
@@ -640,6 +650,34 @@ def _cmd_saves(args: argparse.Namespace) -> int:
         _out(f"No saves in {saves_dir}")
         return EXIT_OK
     _out(format_saves(found))
+    return EXIT_OK
+
+
+# --------------------------------------------------------------------------
+# results
+# --------------------------------------------------------------------------
+
+
+def _cmd_results(args: argparse.Namespace) -> int:
+    from harness.core.results import build_report, render_html, render_markdown
+
+    if args.since is not None and not (len(args.since) == 8 and args.since.isdigit()):
+        _err("error: --since takes a date as YYYYMMDD")
+        return EXIT_CONFIG
+    if args.probes is not None:
+        _need_dir(args.probes)
+    report = build_report(_need_dir(args.runs_dir), since=args.since, probes_dir=args.probes)
+    text = render_markdown(report)
+    if args.out is not None:
+        args.out.parent.mkdir(parents=True, exist_ok=True)
+        args.out.write_text(text, encoding="utf-8")
+        _err(f"wrote {args.out}")
+    if args.html is not None:
+        args.html.parent.mkdir(parents=True, exist_ok=True)
+        args.html.write_text(render_html(report), encoding="utf-8")
+        _err(f"wrote {args.html}")
+    if args.out is None and args.html is None:
+        _out(text.rstrip("\n"))
     return EXIT_OK
 
 
