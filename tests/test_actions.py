@@ -19,7 +19,7 @@ from harness.core.interfaces import Button, Press, Scenario
 from harness.gen3.actions import (BLOCKED, DIALOG_CHANGED, FIELD, MAP_CHANGED, MENU_KIND, MODE_CHANGED,
                                   QUESTION, SCREEN, TEXT, TextLog, View, box_text, cursor_label, decide,
                                   kind, message_body)
-from harness.gen3.mode import ModeState
+from harness.gen3.mode import ModeState, read_mode
 
 ROOT = Path(__file__).resolve().parent.parent
 STATES = ROOT / "states" / "firered"
@@ -538,10 +538,15 @@ def test_hunt_full(adapter):
 def test_quiet_points_take_input_and_stay_put(adapter):
     """At a quiet settle a press takes effect, and 600 frames without input change neither the
     control signature nor the mode reading (the rule's validation, on a never-idle screen: the
-    PC's storage menu, which the reader does not know, met twice)."""
+    box menu of the PC's Pokémon storage, which the reader does not read, met twice). The
+    storage menu itself was this screen until WP2.16 read it."""
     import hunt
     begin(adapter, "s5_viridian_pokedex")
     for spec in ("UP2", "UP4", "RIGHT4", "UP2", "UP", "A", "A", "A", "A", "A"):   # the PC, storage menu
+        adapter.act(parse(spec))
+    assert adapter.last_details["settles"][-1][0] == "idle"
+    assert read_mode(adapter.bridge, adapter.profile).detail == "pc_storage_menu"
+    for spec in ("DOWN2", "A", "UP", "A"):      # MOVE POKéMON, then the box's title: its menu
         adapter.act(parse(spec))
     assert adapter.last_details["settles"][-1][0] == "quiet"
     checks = [hunt._quiet_check(adapter, DOWN)]

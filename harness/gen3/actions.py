@@ -15,13 +15,13 @@ Step one frame at a time until the mode reader reports ``idle`` on 2 consecutive
 The game is also settled before the first press of a turn (free when the last act ended
 settled and nothing has stepped since).
 
-Some screens never report idle (the PC's storage menus and boxes, the town map, the
-double-battle target choice: anything the mode reader reports as ``unknown``). For those, and
-only those, a *quiet* rule ends the wait early:
+Some screens never report idle (the submenus of the PC's Pokémon boxes, read as ``pc_box``, the
+town map, the double-battle target choice: anything the mode reader reports as ``unknown``). For
+those, and only those, a *quiet* rule ends the wait early:
 
     the mode reader says not idle, with a detail in ``QUIET_DETAILS`` (or ``cutscene`` with
     the global script stopped and waiting on something else, status 1, which is how the
-    PC's storage menu reads), no lag, no fade, no text printing; and the *control
+    PC's storage menu read before WP2.16), no lag, no fade, no text printing; and the *control
     signature* has been identical for ``QUIET_FRAMES`` (30) consecutive frames.
 
 The control signature is everything a running screen keeps its progress in:
@@ -35,7 +35,8 @@ a screen sitting in its input handler does not. The picture is not part of it: s
 cursors bob on screens that are waiting, so a picture rule would never fire there. Validated
 by probing each kind of quiet point met in scripted play and in the random hunt (WP3.4: the
 Mart, the Pokémon Center's choice box, the naming screen and the Pokédex, all read properly
-since WP2.4b; now the PC's storage menu): a 12-frame press there takes effect, and 600
+since WP2.4b; the PC's storage menu, read since WP2.16; now the box menu of the PC's
+Pokémon boxes): a 12-frame press there takes effect, and 600
 further frames with no input change neither the signature nor the mode reader's answer
 (tests/test_actions.py, tests/fixtures/actions/hunt.py). Where a cosmetic task keeps a timer
 in its data the rule never fires and the cap applies. A cap hit sets
@@ -512,7 +513,7 @@ DIRECTIONS = {Button.UP: (0, -1), Button.DOWN: (0, 1), Button.LEFT: (-1, 0), But
 _DIR_WORD = {Button.UP: "up", Button.DOWN: "down", Button.LEFT: "left", Button.RIGHT: "right"}
 
 # Screens the mode reader never reports idle, where the quiet rule may end a settle.
-QUIET_DETAILS = frozenset({"unknown", "battle_target_menu"})
+QUIET_DETAILS = frozenset({"unknown", "battle_target_menu", "pc_box"})   # pc_box: the PC's boxes, not read
 
 # Scenes a press can pass through without either settled reading showing them (PressRecord.passed)
 PASSED_OLD_MAN = "old_man_demonstration"   # the old man's catching demonstration (a battle he plays)
@@ -523,21 +524,26 @@ PASSED_TRAINER = "trainer_approach"        # a trainer saw the player and walked
 
 FIELD, TEXT, QUESTION, MENU_KIND, SCREEN = "field", "text", "question", "menu", "screen"
 
-QUESTION_DETAILS = frozenset({"yes_no", "multichoice", "battle_yes_no", "save_dialog", "bag_submenu"})
+QUESTION_DETAILS = frozenset({"yes_no", "multichoice", "battle_yes_no", "save_dialog", "bag_submenu",
+                              "pc_item_submenu"})
 # Questions that B only closes, back to the menu they came from (row 12): the bag's item submenu
 # (Task_FieldItemContextMenuHandleInput: B runs the CANCEL action, in and out of battle).
-BACK_OUT_QUESTIONS = frozenset({"bag_submenu"})
+# The PC's WITHDRAW / GIVE / CANCEL box (Task_ItemPcSubmenuRun: B runs its CANCEL) is the same.
+BACK_OUT_QUESTIONS = frozenset({"bag_submenu", "pc_item_submenu"})
 MENU_DETAILS = frozenset({
     "start_menu", "party_menu", "party_submenu", "party_reorder", "bag", "option_menu", "trainer_card",
     "summary", "battle_action_menu", "battle_move_menu", "battle_move_switch", "battle_target_menu",
     "battle_party_menu", "battle_bag", "forget_move", "naming_screen", "shop_list", "quantity", "pokedex",
+    "pc_menu", "pc_item_storage", "pc_items", "pc_storage_menu",
 })
 TEXT_DETAILS = frozenset({"dialog", "battle_message", "battle_level_up", "evolution"})
 # Details whose ``text`` is a list of entries or a screen's description, not a message box.
 _LIST_TEXT_DETAILS = frozenset({"start_menu", "option_menu", "party_menu", "party_reorder", "battle_action_menu",
                                 "battle_move_menu", "battle_move_switch", "battle_party_menu",
                                 "party_submenu", "summary", "bag", "battle_bag", "bag_submenu",
-                                "forget_move", "naming_screen", "shop_list", "quantity", "pokedex"})
+                                "forget_move", "naming_screen", "shop_list", "quantity", "pokedex",
+                                "pc_menu", "pc_item_storage", "pc_items", "pc_item_submenu", "pc_storage_menu",
+                                "pc_box"})
 
 
 def kind(ms: ModeState) -> str:
@@ -1806,6 +1812,12 @@ _OPEN_WORDS = {
     "pokedex": "a Pokédex page opened",
     "trainer_approach": "a trainer saw you and is walking over to you",
     "evolution": "a Pokémon started evolving",
+    "pc_menu": "the PC's menu opened",
+    "pc_item_storage": "the item storage menu opened",
+    "pc_items": "the list of items stored in the PC opened",
+    "pc_item_submenu": "an item submenu opened",
+    "pc_storage_menu": "the Pokémon storage menu opened",
+    "pc_box": "the Pokémon storage boxes opened",
 }
 _PLACE_WORDS = {
     "start_menu": "the start menu", "party_menu": "the Pokémon list", "party_submenu": "the Pokémon submenu",
@@ -1814,6 +1826,9 @@ _PLACE_WORDS = {
     "trainer_card": "the trainer card", "summary": "the summary", "battle_action_menu": "the battle menu",
     "battle_move_menu": "the move list", "battle_move_switch": "the move list", "battle_party_menu": "the Pokémon list",
     "battle_bag": "the bag", "shop_list": "the shop's item list", "naming_screen": "the naming screen",
+    "pc_menu": "the PC's menu", "pc_item_storage": "the item storage menu",
+    "pc_items": "the list of items stored in the PC",
+    "pc_storage_menu": "the Pokémon storage menu",
 }
 _OUTCOME_WORDS = {
     "won": "the battle ended: you won", "lost": "the battle ended: you lost",
@@ -2124,6 +2139,8 @@ def _event_of(r: PressRecord) -> _Seg:
         return _Seg("open", phrase, button=btn)
     if ka == TEXT and kb != TEXT:
         return _Seg("open", "a message appeared", button=btn)
+    if ma.detail == "pc_box" and mb.detail != "pc_box":     # a screen not read, but known
+        return _Seg("open", _OPEN_WORDS["pc_box"], button=btn)
     return _looked(r)
 
 
