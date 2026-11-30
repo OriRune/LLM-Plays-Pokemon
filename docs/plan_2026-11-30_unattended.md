@@ -138,3 +138,13 @@ Kept below as work proceeds: time, what ran, the result, what changed.
   on the same questions 38 to 4 (p = 6e-8); it is the only style that answers "how many steps to
   the nearest blocked tile" (22 of 22; the others 7 to 9 of 22) and it costs about the grid's
   tokens. The next configs use `map_style = "rays"`. Screenshot test started.
+- Nov 29, 22:20: screenshot test on Gemma 12B (93 questions, five conditions; summary in
+  `docs/probe_vision_gemma12q4.txt`). Right: image only 90%, text only 99%, both 98%, text with a
+  black picture 97%. With the screenshot of one state and the text of another, 40% of answers
+  followed the image and 60% the text (indoors or outdoors: 7 image, 5 text; what is on the tile
+  next to you: 0 image, 15 text). So the model can read the picture and does weigh it, but with
+  the text present it adds nothing measurable; it costs 155 tokens. Decision: keep the screenshot
+  for models that take pictures (cheap, and it covers screens the text does not); the user's
+  example was a belief problem, not a perception one.
+- Nov 29, 22:22: 12B run started with `kb_full_explore_gemma12q4_target.toml` (rays map, target
+  v2, entry place stamps, retry of failed calls), no watch window.
