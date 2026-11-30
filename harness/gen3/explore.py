@@ -342,6 +342,14 @@ Now:
 - The adapter shows the line only while the player is free to walk; otherwise ``target(count=False)``
   makes it for the log without counting the act (``_Finder.keep``'s ``TARGET_ACTS``).
 
+An edge gives way only to an edge (WP7.25). Met in the Qwen 3.5 9B run of Nov 30, 2026, 13:24: in
+Pallet Town the north edge was given on turns 13 to 15 and 147 to 168 (on 152 one step away), timed
+out, and was set aside for the Rival's House door (15,7), given on turns 169 to 200, since "another way
+out is left" (WP7.18) counted a door. Within class 1 edges come before doors, so a held map edge that
+times out is set aside only when another unused edge is left (``_Finder.as_good``'s ``edge``); a door,
+stairs or mat gives way to any other way out, and a held one yields at once to an unused edge.
+Replayed from the turn-150 checkpoint, turns 151 to 200 name the north edge on all 50 (logged: 18).
+
 A goal's place (WP7.13). ``place_of`` says which place a text such as a goal points at: the places
 where a coordinate in it ("(5,14)" or "5,14") is the tile of a door, stairs, exit mat, sign, person or
 thing the memory holds; the current place when it is one of them, else the only one, else none.
@@ -1914,6 +1922,10 @@ class Explorer:
         held = self.held.get(key)
         if held is not None:
             better = next((p for c in range(1, held.cls) if (p := f.best(c)) is not None), None)
+            if better is None and held.cls == 1 and not _edge_exit(m, held.ident):
+                p = f.exit(edges_only=True)              # a map edge beats a door, stairs or mat (WP7.25)
+                if p is not None:
+                    better = p
             if better is None and held.cls == 2:     # a side that may lead on beats one that does not (WP7.24)
                 p = f.side()
                 if p is not None and p.ident != held.ident and \
@@ -1943,7 +1955,8 @@ class Explorer:
                 if why in ("timeout", "away") and held.cls == 2:
                     if not _Finder(self, m, x, y, ways).as_good_side(held.ident, _side_standing(f.sides(), m, held.ident)):
                         self.targets_done.remove(done)   # the side that leads on stays (WP7.23; a timeout too: WP7.24)
-                elif why == "timeout" and not _Finder(self, m, x, y, ways).as_good(held.cls, left):
+                elif why == "timeout" and not _Finder(self, m, x, y, ways).as_good(
+                        held.cls, left, edge=held.cls == 1 and _edge_exit(m, held.ident)):
                     self.targets_done.remove(done)   # nothing as good is left: given again from now (WP7.22)
             f = _Finder(self, m, x, y, ways)
         for c in (1, 2, 3, 4):
@@ -2652,10 +2665,14 @@ class _Finder:
     def best(self, cls: int) -> _Pick | None:
         return (self.exit, self.side, self.ground, self.elsewhere)[cls - 1]()
 
-    def as_good(self, cls: int, left: int | None = None) -> bool:
+    def as_good(self, cls: int, left: int | None = None, edge: bool = False) -> bool:
         """A target of class ``cls`` or better can be given (WP7.22: what lets one that timed out be set
         aside; ``targets_done`` already holds it). For class 4, ``left`` is the kind of what the place
-        given had left (``_Pick.left``): only a place with that or a better kind counts."""
+        given had left (``_Pick.left``): only a place with that or a better kind counts. For class 1,
+        ``edge``: the way out given was a map edge, and only another edge counts, since edges come
+        before doors (WP7.25)."""
+        if cls == 1 and edge:
+            return self.exit(edges_only=True) is not None
         if any(self.best(c) is not None for c in range(1, min(cls, 3) + 1)):
             return True
         return cls == 4 and self.elsewhere(max_kind=left or 3) is not None
@@ -2682,13 +2699,15 @@ class _Finder:
 
     # --- class 1: a way out not used -----------------------------------------------------
 
-    def exit(self, only: tuple[int, int] | None = None) -> _Pick | None:
+    def exit(self, only: tuple[int, int] | None = None, edges_only: bool = False) -> _Pick | None:
         """The nearest exit seen, neither used, arrived through nor tried, with a walk to it; map
-        edges before doors, stairs and mats. ``only``: the exit whose first tile that is."""
+        edges before doors, stairs and mats. ``only``: the exit whose first tile that is.
+        ``edges_only``: map edges only (WP7.25)."""
         found = []
         for g in _groups(self.m):
             ident = g.tiles[0]
             if not g.untried or (only is not None and ident != only) \
+                    or (edges_only and g.kind != K_EDGE) \
                     or (only is None and self.done(self.m.key, 1, ident)):
                 continue
             way = _group_way(g, self.ways)
@@ -3153,6 +3172,12 @@ class _Group:
         if self.tried:
             return "tried, did not open" if self.kind == K_DOOR else "tried, did not lead anywhere"
         return "not used yet"
+
+
+def _edge_exit(m: MapMemory, ident: Any) -> bool:
+    """The exit whose first tile is ``ident`` (a class-1 target's ident) is a map edge (WP7.25)."""
+    e = m.exits.get(tuple(ident)) if isinstance(ident, (tuple, list)) else None
+    return e is not None and e.kind == K_EDGE
 
 
 def _groups(m: MapMemory) -> list[_Group]:

@@ -496,6 +496,14 @@ Battle and menu results (WP2.14), each checked in the emulator (tests/test_resul
 - A battle whose end goes into an evolution: "the battle ended: you won, then an evolution
   started"; the changes say "Charmander evolved into Charmeleon." Party names in the changes
   are the party lines' names (``Charmeleon grew to Lv 16.``).
+- The naming screen (WP7.25; until then every letter typed read "the screen changed", and in the
+  Nov 30 Qwen 3.5 9B run the model typed "AAAAAAAAAM" over 13 turns): from the name and keyboard
+  in ``mode``'s text before and after (``_naming_event``): 'typed "AAA"', 'deleted the last
+  letter, "A"' (B, or A on BACK), the name said once after the last change (': the name is now
+  "AA" (2 of 10 letters)'); a full name's last letter replaced by A on a key ('the name was full,
+  so "z" replaced its last letter, "b"'); ", and the cursor moved to the OK button" (the game does
+  it when the name is full); "the keyboard changed to lower, cursor on b" (SELECT or the page
+  button); 'chose OK: the naming screen closed with the name "AAM"' / "... with no name typed".
 
 
 What a direction press did on the way (``_events``, WP2.13). A direction press can move the
@@ -2036,6 +2044,10 @@ class _Seg:
     turned: bool = False
     into: str | None = None      # a move whose last step crossed the map's edge into this place
     entered: bool = False        # a move followed by a press of the same button that entered a place
+    name_op: str | None = None   # the naming screen (WP7.25): "add", "delete" or "replace"
+    chars: str = ""              # the letters added or deleted (in the name's order)
+    cursor_to: str | None = None # the key the game moved the cursor to by itself (to OK when the name is full)
+    tail: str = ""               # ": the name is now ..." (kept only on the last name segment)
 
 
 def _passage_words(memory: "Explorer", last: "PressRecord", back_words: str) -> str:
@@ -2186,6 +2198,10 @@ def _event_of_press(r: PressRecord) -> _Seg:
     then prints "There's no PP left for this move!" and opens the move list again: no move was
     used)."""
     mb = r.before.mode_state
+    if mb.detail == "naming_screen":
+        seg = _naming_event(r)
+        if seg is not None:
+            return seg
     if r.button == Button.A and mb.detail == "battle_move_menu" and r.after.mode_state.mode == BATTLE:
         move = cursor_label(mb.text)
         if move and move != "-":
@@ -2203,6 +2219,99 @@ def _event_of_press(r: PressRecord) -> _Seg:
     if seg.kind == "turn" or seg.kind in ("nothing", "pressed", "screen"):
         return _Seg("switch", switch + (", and the turn played out" if played else ""), button=r.button)
     return _Seg("switch", f"{switch}, then {_phrase(seg, {})}", button=r.button)
+
+
+@dataclass
+class _NameView:
+    """What the naming screen's text says (``mode._naming_text``): the name so far, its length, the
+    most letters it takes, and the keyboard page."""
+
+    name: str
+    length: int
+    most: int
+    keyboard: str | None
+
+
+def _name_view(text: str | None) -> _NameView | None:
+    lines = (text or "").split("\n")
+    for line in lines:
+        if line.startswith(_NAME_HEAD) and line.endswith(" letters)"):
+            name, _, count = line[len(_NAME_HEAD):-len(" letters)")].rpartition(" (")
+            n, _, most = count.partition(" of ")
+            if not (n.isdigit() and most.isdigit()):
+                return None
+            keyboard = next((x[len(_KEYBOARD_HEAD):] for x in lines if x.startswith(_KEYBOARD_HEAD)), None)
+            return _NameView("" if int(n) == 0 else name, int(n), int(most), keyboard)
+    return None
+
+
+_NAME_HEAD = "Name so far: "      # the naming screen's lines (mode._naming_text)
+_KEYBOARD_HEAD = "Keyboard: "
+
+
+def _name_words(v: _NameView) -> str:
+    name = f'"{v.name}"' if v.name else "empty"
+    return f": the name is now {name} ({v.length} of {v.most} letters)"
+
+
+def _naming_event(r: PressRecord) -> _Seg | None:
+    """What a press on the naming screen did, read from the name and keyboard the screen's text
+    gives before and after (WP7.25; until then "the screen changed"): the letters typed or deleted
+    and the name now, the full name's last letter replaced (the game then moves the cursor back to
+    OK), the keyboard page changed, or OK chosen and the screen closed. None when the generic rows
+    say it (a cursor move, nothing changed)."""
+    mb, ma = r.before.mode_state, r.after.mode_state
+    vb = _name_view(mb.text)
+    if vb is None:
+        return None
+    lb, la = cursor_label(mb.text), cursor_label(ma.text)
+    if ma.detail != "naming_screen":
+        if r.button != Button.A or lb != "OK button":
+            return None
+        closed = (f'chose OK: the naming screen closed with the name "{vb.name}"' if vb.name
+                  else "chose OK: the naming screen closed with no name typed")
+        rest = _event_of(r)
+        if rest.kind in ("nothing", "pressed", "screen"):
+            return _Seg("chose", closed, button=r.button)
+        return _Seg("chose", f"{closed}, then {_phrase(rest, {})}", button=r.button)
+    va = _name_view(ma.text)
+    if va is None:
+        return None
+    if va.name != vb.name:
+        seg = _Seg("name", button=r.button, tail=_name_words(va))
+        if va.name.startswith(vb.name):
+            seg.name_op, seg.chars = "add", va.name[len(vb.name):]
+        elif vb.name.startswith(va.name):
+            seg.name_op, seg.chars = "delete", vb.name[len(va.name):]
+        elif len(va.name) == len(vb.name) and va.name[:-1] == vb.name[:-1]:
+            seg.name_op, seg.chars = "replace", vb.name[-1] + va.name[-1]
+        if seg.name_op != "delete" and la is not None and la != lb:
+            seg.cursor_to = la
+        return seg
+    if va.keyboard != vb.keyboard and va.keyboard is not None:
+        phrase = f"the keyboard changed to {va.keyboard}"
+        if la is not None:
+            phrase += f", cursor on {la}"
+        return _Seg("keyboard", phrase, button=r.button)
+    return None
+
+
+def _name_phrase(s: _Seg) -> str:
+    c = s.chars
+    if s.name_op == "add":
+        text = "typed a space" if c == " " else f'typed "{c}"'
+    elif s.name_op == "delete":
+        text = (f'deleted the last letter, "{c}"' if len(c) == 1
+                else f'deleted the last {len(c)} letters, "{c}"')
+    elif s.name_op == "replace":
+        text = f'the name was full, so "{c[1]}" replaced its last letter, "{c[0]}"'
+    else:
+        text = "the name changed"
+    text += s.tail
+    if s.cursor_to:
+        text += f", and the cursor moved to the {s.cursor_to}" if s.cursor_to.endswith(" button") \
+            else f", and the cursor moved to {s.cursor_to}"
+    return text
 
 
 def _switch_words(r: PressRecord) -> str | None:
@@ -2526,10 +2635,19 @@ def _merge(segs: list[_Seg]) -> list[_Seg]:
                 p.count += 1
                 p.buttons += s.buttons
                 continue
-            if s.kind == p.kind == "cursor" or s.kind == p.kind == "pocket" or s.kind == p.kind == "value" and s.phrase.split(" is now")[0] == p.phrase.split(" is now")[0]:
+            if s.kind == p.kind == "cursor" or s.kind == p.kind == "pocket" or s.kind == p.kind == "keyboard" or s.kind == p.kind == "value" and s.phrase.split(" is now")[0] == p.phrase.split(" is now")[0]:
                 out[-1] = s
                 continue
+            if s.kind == p.kind == "name" and s.name_op == p.name_op and s.name_op in ("add", "delete") \
+                    and p.cursor_to is None:
+                p.chars = p.chars + s.chars if s.name_op == "add" else s.chars + p.chars
+                p.tail, p.cursor_to = s.tail, s.cursor_to
+                p.count += 1
+                continue
         out.append(s)
+    names = [s for s in out if s.kind == "name"]
+    for s in names[:-1]:
+        s.tail = ""          # the name as it is now is said once, after the last change to it
     return out
 
 
@@ -2562,6 +2680,8 @@ def _phrase(s: _Seg, requested: dict[int, Press]) -> str:
         return "the screen changed"
     if s.kind == "pressed":
         return f"little visible change after {_press_list(s.buttons)}"
+    if s.kind == "name":
+        return _name_phrase(s)
     return s.phrase
 
 

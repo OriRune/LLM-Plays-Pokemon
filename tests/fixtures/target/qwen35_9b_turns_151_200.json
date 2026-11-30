@@ -1,0 +1,827 @@
+{
+ "source": "runs/20261130-132436_qwen35-9b-heretic-v2-eq-v5.1-Q4_K_M_open_run_text_only/trial_1/turns.jsonl",
+ "turns": [
+  {
+   "turn": 151,
+   "actions": [
+    {
+     "walk_to": [
+      12,
+      2
+     ]
+    },
+    {
+     "button": "UP",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": "A way out of here you have not used: the north edge at x=12..13, 7 steps from here to (12,0) (north of you), then UP crosses it.",
+   "feedback": "Walked 5 steps to (12,2), then moved 1 step up."
+  },
+  {
+   "turn": 152,
+   "actions": [
+    {
+     "walk_to": [
+      10,
+      2
+     ]
+    },
+    {
+     "walk_to": [
+      10,
+      5
+     ]
+    },
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": "A way out of here you have not used: the north edge at x=12..13, 1 step from here to (12,0) (north of you), then UP crosses it.",
+   "feedback": "Walked 3 steps to (10,2), then walked 3 steps to (10,5), then nothing changed."
+  },
+  {
+   "turn": 153,
+   "actions": [
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": "A way out of here you have not used: the north edge at x=12..13, 7 steps from here to (12,0) (north of you), then UP crosses it.",
+   "feedback": "Nothing changed after A."
+  },
+  {
+   "turn": 154,
+   "actions": [
+    {
+     "button": "DOWN",
+     "count": 1
+    },
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": "A way out of here you have not used: the north edge at x=12..13, 7 steps from here to (12,0) (north of you), then UP crosses it.",
+   "feedback": "Moved 1 step down, then nothing changed."
+  },
+  {
+   "turn": 155,
+   "actions": [
+    {
+     "button": "UP",
+     "count": 2
+    },
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": "A way out of here you have not used: the north edge at x=12..13, 8 steps from here to (12,0) (north of you), then UP crosses it.",
+   "feedback": "Moved 2 steps up, then nothing changed."
+  },
+  {
+   "turn": 156,
+   "actions": [
+    {
+     "button": "DOWN",
+     "count": 2
+    },
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": "A way out of here you have not used: the north edge at x=12..13, 6 steps from here to (12,0) (north of you), then UP crosses it.",
+   "feedback": "Moved 2 steps down, then nothing changed."
+  },
+  {
+   "turn": 157,
+   "actions": [
+    {
+     "button": "UP",
+     "count": 2
+    },
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": "A way out of here you have not used: the north edge at x=12..13, 8 steps from here to (12,0) (north of you), then UP crosses it.",
+   "feedback": "Moved 2 steps up, then nothing changed."
+  },
+  {
+   "turn": 158,
+   "actions": [
+    {
+     "button": "DOWN",
+     "count": 2
+    },
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": "A way out of here you have not used: the north edge at x=12..13, 6 steps from here to (12,0) (north of you), then UP crosses it.",
+   "feedback": "Moved 2 steps down, then nothing changed."
+  },
+  {
+   "turn": 159,
+   "actions": [
+    {
+     "walk_to": [
+      10,
+      5
+     ]
+    },
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": "A way out of here you have not used: the north edge at x=12..13, 8 steps from here to (12,0) (north of you), then UP crosses it.",
+   "feedback": "Walked 1 step to (10,5), then nothing changed."
+  },
+  {
+   "turn": 160,
+   "actions": [
+    {
+     "button": "DOWN",
+     "count": 1
+    },
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": "A way out of here you have not used: the north edge at x=12..13, 7 steps from here to (12,0) (north of you), then UP crosses it.",
+   "feedback": "Moved 1 step down, then nothing changed."
+  },
+  {
+   "turn": 161,
+   "actions": [
+    {
+     "button": "UP",
+     "count": 2
+    },
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": "A way out of here you have not used: the north edge at x=12..13, 8 steps from here to (12,0) (north of you), then UP crosses it.",
+   "feedback": "Moved 2 steps up, then nothing changed."
+  },
+  {
+   "turn": 162,
+   "actions": [
+    {
+     "button": "DOWN",
+     "count": 2
+    },
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": "A way out of here you have not used: the north edge at x=12..13, 6 steps from here to (12,0) (north of you), then UP crosses it.",
+   "feedback": "Moved 2 steps down, then nothing changed."
+  },
+  {
+   "turn": 163,
+   "actions": [
+    {
+     "walk_to": [
+      10,
+      5
+     ]
+    },
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": "A way out of here you have not used: the north edge at x=12..13, 8 steps from here to (12,0) (north of you), then UP crosses it.",
+   "feedback": "Walked 1 step to (10,5), then nothing changed."
+  },
+  {
+   "turn": 164,
+   "actions": [
+    {
+     "button": "UP",
+     "count": 1
+    },
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": "A way out of here you have not used: the north edge at x=12..13, 7 steps from here to (12,0) (north of you), then UP crosses it.",
+   "feedback": "Moved 1 step up, then nothing changed."
+  },
+  {
+   "turn": 165,
+   "actions": [
+    {
+     "button": "DOWN",
+     "count": 1
+    },
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": "A way out of here you have not used: the north edge at x=12..13, 6 steps from here to (12,0) (north of you), then UP crosses it.",
+   "feedback": "Moved 1 step down, then nothing changed."
+  },
+  {
+   "turn": 166,
+   "actions": [
+    {
+     "walk_to": [
+      10,
+      5
+     ]
+    },
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": "A way out of here you have not used: the north edge at x=12..13, 7 steps from here to (12,0) (north of you), then UP crosses it.",
+   "feedback": "You are already at (10,5) in Pallet Town, then nothing changed."
+  },
+  {
+   "turn": 167,
+   "actions": [
+    {
+     "walk_to": [
+      10,
+      4
+     ]
+    },
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": "A way out of here you have not used: the north edge at x=12..13, 7 steps from here to (12,0) (north of you), then UP crosses it.",
+   "feedback": "Walked 1 step to (10,4), then nothing changed."
+  },
+  {
+   "turn": 168,
+   "actions": [
+    {
+     "button": "DOWN",
+     "count": 1
+    },
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": "A way out of here you have not used: the north edge at x=12..13, 6 steps from here to (12,0) (north of you), then UP crosses it.",
+   "feedback": "Moved 1 step down, then nothing changed."
+  },
+  {
+   "turn": 169,
+   "actions": [
+    {
+     "walk_to": [
+      10,
+      5
+     ]
+    },
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": "A way out of here you have not used: the door (15,7), 8 steps from here to (15,8) (south-east of you), then walk UP into it.",
+   "feedback": "You are already at (10,5) in Pallet Town, then nothing changed."
+  },
+  {
+   "turn": 170,
+   "actions": [
+    {
+     "button": "DOWN",
+     "count": 1
+    },
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": "A way out of here you have not used: the door (15,7), 8 steps from here to (15,8) (south-east of you), then walk UP into it.",
+   "feedback": "Moved 1 step down, then nothing changed."
+  },
+  {
+   "turn": 171,
+   "actions": [
+    {
+     "walk_to": [
+      10,
+      5
+     ]
+    },
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": "A way out of here you have not used: the door (15,7), 7 steps from here to (15,8) (east of you), then walk UP into it.",
+   "feedback": "Walked 1 step to (10,5), then nothing changed."
+  },
+  {
+   "turn": 172,
+   "actions": [
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": "A way out of here you have not used: the door (15,7), 8 steps from here to (15,8) (south-east of you), then walk UP into it.",
+   "feedback": "Nothing changed after A."
+  },
+  {
+   "turn": 173,
+   "actions": [
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": "A way out of here you have not used: the door (15,7), 8 steps from here to (15,8) (south-east of you), then walk UP into it.",
+   "feedback": "Nothing changed after A."
+  },
+  {
+   "turn": 174,
+   "actions": [
+    {
+     "button": "DOWN",
+     "count": 1
+    },
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": "A way out of here you have not used: the door (15,7), 8 steps from here to (15,8) (south-east of you), then walk UP into it.",
+   "feedback": "Moved 1 step down, then nothing changed."
+  },
+  {
+   "turn": 175,
+   "actions": [
+    {
+     "button": "UP",
+     "count": 2
+    },
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": "A way out of here you have not used: the door (15,7), 7 steps from here to (15,8) (east of you), then walk UP into it.",
+   "feedback": "Moved 2 steps up, then nothing changed."
+  },
+  {
+   "turn": 176,
+   "actions": [
+    {
+     "button": "DOWN",
+     "count": 2
+    },
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": "A way out of here you have not used: the door (15,7), 9 steps from here to (15,8) (south-east of you), then walk UP into it.",
+   "feedback": "Moved 2 steps down, then nothing changed."
+  },
+  {
+   "turn": 177,
+   "actions": [
+    {
+     "button": "UP",
+     "count": 2
+    },
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": "A way out of here you have not used: the door (15,7), 7 steps from here to (15,8) (east of you), then walk UP into it.",
+   "feedback": "Moved 2 steps up, then nothing changed."
+  },
+  {
+   "turn": 178,
+   "actions": [
+    {
+     "walk_to": [
+      10,
+      5
+     ]
+    },
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": "A way out of here you have not used: the door (15,7), 9 steps from here to (15,8) (south-east of you), then walk UP into it.",
+   "feedback": "Walked 1 step to (10,5), then nothing changed."
+  },
+  {
+   "turn": 179,
+   "actions": [
+    {
+     "button": "UP",
+     "count": 1
+    },
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": "A way out of here you have not used: the door (15,7), 8 steps from here to (15,8) (south-east of you), then walk UP into it.",
+   "feedback": "Moved 1 step up, then nothing changed."
+  },
+  {
+   "turn": 180,
+   "actions": [
+    {
+     "walk_to": [
+      10,
+      5
+     ]
+    },
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": "A way out of here you have not used: the door (15,7), 9 steps from here to (15,8) (south-east of you), then walk UP into it.",
+   "feedback": "Walked 1 step to (10,5), then nothing changed."
+  },
+  {
+   "turn": 181,
+   "actions": [
+    {
+     "button": "DOWN",
+     "count": 1
+    },
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": "A way out of here you have not used: the door (15,7), 8 steps from here to (15,8) (south-east of you), then walk UP into it.",
+   "feedback": "Moved 1 step down, then nothing changed."
+  },
+  {
+   "turn": 182,
+   "actions": [
+    {
+     "button": "UP",
+     "count": 2
+    },
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": "A way out of here you have not used: the door (15,7), 7 steps from here to (15,8) (east of you), then walk UP into it.",
+   "feedback": "Moved 2 steps up, then nothing changed."
+  },
+  {
+   "turn": 183,
+   "actions": [
+    {
+     "button": "DOWN",
+     "count": 2
+    },
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": "A way out of here you have not used: the door (15,7), 9 steps from here to (15,8) (south-east of you), then walk UP into it.",
+   "feedback": "Moved 2 steps down, then nothing changed."
+  },
+  {
+   "turn": 184,
+   "actions": [
+    {
+     "walk_to": [
+      10,
+      5
+     ]
+    },
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": "A way out of here you have not used: the door (15,7), 7 steps from here to (15,8) (east of you), then walk UP into it.",
+   "feedback": "Walked 1 step to (10,5), then nothing changed."
+  },
+  {
+   "turn": 185,
+   "actions": [
+    {
+     "button": "UP",
+     "count": 1
+    },
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": "A way out of here you have not used: the door (15,7), 8 steps from here to (15,8) (south-east of you), then walk UP into it.",
+   "feedback": "Moved 1 step up, then nothing changed."
+  },
+  {
+   "turn": 186,
+   "actions": [
+    {
+     "walk_to": [
+      10,
+      5
+     ]
+    },
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": "A way out of here you have not used: the door (15,7), 9 steps from here to (15,8) (south-east of you), then walk UP into it.",
+   "feedback": "Walked 1 step to (10,5), then nothing changed."
+  },
+  {
+   "turn": 187,
+   "actions": [
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": "A way out of here you have not used: the door (15,7), 8 steps from here to (15,8) (south-east of you), then walk UP into it.",
+   "feedback": "Nothing changed after A."
+  },
+  {
+   "turn": 188,
+   "actions": [
+    {
+     "button": "UP",
+     "count": 1
+    },
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": "A way out of here you have not used: the door (15,7), 8 steps from here to (15,8) (south-east of you), then walk UP into it.",
+   "feedback": "Moved 1 step up, then nothing changed."
+  },
+  {
+   "turn": 189,
+   "actions": [
+    {
+     "walk_to": [
+      10,
+      5
+     ]
+    },
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": "A way out of here you have not used: the door (15,7), 9 steps from here to (15,8) (south-east of you), then walk UP into it.",
+   "feedback": "Walked 1 step to (10,5), then nothing changed."
+  },
+  {
+   "turn": 190,
+   "actions": [
+    {
+     "walk_to": [
+      10,
+      6
+     ]
+    },
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": "A way out of here you have not used: the door (15,7), 8 steps from here to (15,8) (south-east of you), then walk UP into it.",
+   "feedback": "Walked 1 step to (10,6), then nothing changed."
+  },
+  {
+   "turn": 191,
+   "actions": [
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": "A way out of here you have not used: the door (15,7), 7 steps from here to (15,8) (east of you), then walk UP into it.",
+   "feedback": "Nothing changed after A."
+  },
+  {
+   "turn": 192,
+   "actions": [
+    {
+     "button": "UP",
+     "count": 1
+    },
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": "A way out of here you have not used: the door (15,7), 7 steps from here to (15,8) (east of you), then walk UP into it.",
+   "feedback": "Moved 1 step up, then nothing changed."
+  },
+  {
+   "turn": 193,
+   "actions": [
+    {
+     "button": "DOWN",
+     "count": 1
+    },
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": "A way out of here you have not used: the door (15,7), 8 steps from here to (15,8) (south-east of you), then walk UP into it.",
+   "feedback": "Moved 1 step down, then nothing changed."
+  },
+  {
+   "turn": 194,
+   "actions": [
+    {
+     "walk_to": [
+      10,
+      5
+     ]
+    },
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": "A way out of here you have not used: the door (15,7), 7 steps from here to (15,8) (east of you), then walk UP into it.",
+   "feedback": "Walked 1 step to (10,5), then nothing changed."
+  },
+  {
+   "turn": 195,
+   "actions": [
+    {
+     "walk_to": [
+      10,
+      6
+     ]
+    },
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": "A way out of here you have not used: the door (15,7), 8 steps from here to (15,8) (south-east of you), then walk UP into it.",
+   "feedback": "Walked 1 step to (10,6), then nothing changed."
+  },
+  {
+   "turn": 196,
+   "actions": [
+    {
+     "walk_to": [
+      10,
+      5
+     ]
+    },
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": "A way out of here you have not used: the door (15,7), 7 steps from here to (15,8) (east of you), then walk UP into it.",
+   "feedback": "Walked 1 step to (10,5), then nothing changed."
+  },
+  {
+   "turn": 197,
+   "actions": [
+    {
+     "button": "RIGHT",
+     "count": 1
+    },
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": "A way out of here you have not used: the door (15,7), 8 steps from here to (15,8) (south-east of you), then walk UP into it.",
+   "feedback": "Moved 1 step right, then nothing changed."
+  },
+  {
+   "turn": 198,
+   "actions": [
+    {
+     "walk_to": [
+      10,
+      5
+     ]
+    },
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": "A way out of here you have not used: the door (15,7), 7 steps from here to (15,8) (south-east of you), then walk UP into it.",
+   "feedback": "Walked 1 step to (10,5), then nothing changed."
+  },
+  {
+   "turn": 199,
+   "actions": [
+    {
+     "button": "RIGHT",
+     "count": 3
+    },
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": "A way out of here you have not used: the door (15,7), 8 steps from here to (15,8) (south-east of you), then walk UP into it.",
+   "feedback": "Moved 3 steps right, then nothing changed."
+  },
+  {
+   "turn": 200,
+   "actions": [
+    {
+     "button": "DOWN",
+     "count": 2
+    },
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": "A way out of here you have not used: the door (15,7), 7 steps from here to (15,8) (south-east of you), then walk UP into it.",
+   "feedback": "Moved 1 of 2 steps down, then read the sign at (13,7) by walking into it. The text was advanced for you (1 box), and you can move again."
+  }
+ ]
+}

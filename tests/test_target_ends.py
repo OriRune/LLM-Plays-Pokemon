@@ -118,11 +118,16 @@ def test_only_the_acts_a_target_is_given_in_count_and_the_only_way_out_is_not_se
         t = _target(ex, "1.1", TOWN, (1, 2))
     # Given in 25 acts and not followed: it is the only way out, so it is given again, counted anew.
     assert t.kind == "exit" and ex.held["1.1"].shown == 1 and ex.targets_done == []
-    m.exits[(3, 1)] = Exit("door")                         # with another way out it is set aside
+    m.exits[(3, 1)] = Exit("door")                         # a door is not as good as an edge (WP7.25)
     for _ in range(TARGET_ACTS):
         ex.acts += 1
         t = _target(ex, "1.1", TOWN, (1, 2))
-    assert t.text.startswith("A way out of here you have not used: the door (3,1)")
+    assert t.text.startswith("A way out of here you have not used: the north edge") and ex.targets_done == []
+    m.exits[(11, 3)] = Exit("edge", "right")               # with another edge it is set aside
+    for _ in range(TARGET_ACTS):
+        ex.acts += 1
+        t = _target(ex, "1.1", TOWN, (1, 2))
+    assert t.text.startswith("A way out of here you have not used: the east edge")
     assert [d[:3] for d in ex.targets_done] == [("1.1", 1, (10, 0))]
 
 

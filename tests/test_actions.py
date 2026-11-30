@@ -334,7 +334,8 @@ def test_queued_a_never_answers_a_question(adapter):
     assert o.facts["mode_detail"] == "naming_screen" and adapter.last_details["settles"][-1][0] == "idle"
     assert o.dialog_text.startswith("CHARMANDER's nickname?\nName so far: (empty)")
     r, o = play("A A A B")                 # letters typed (same screen, so no stop), the last one deleted
-    assert r.stop_event is None and r.feedback == "Pressed A x3, B: the screen changed."
+    assert r.stop_event is None and r.feedback == ('Pressed A x3, B: typed "AAA", then deleted the last letter, '
+                                                   '"A": the name is now "AA" (2 of 10 letters).')   # WP7.25
     assert "Name so far: AA (2 of 10 letters)" in o.dialog_text
 
 
