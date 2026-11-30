@@ -554,6 +554,10 @@ class PromptConfig:
     tail showed on 55 to 66% of the logged prompts and did not help. The ages stay in the reflection
     and the escalation."""
     comments_in_history: bool = False
+    map_style: str = "grid"
+    """How the adapter writes its text map: a name the adapter knows (the Gen 3 adapter: ``grid``,
+    rows of symbols, or ``spans``, one line per row of runs of tiles). Handed to the adapter when it
+    is made; an adapter with one style ignores it."""
     """Commentary: show the model's own comments back in its turn history ("Your comment: ..."). Off by
     default since WP4.10: a small model quoted its own earlier comment as evidence and kept a false
     belief alive for 17 turns. The comment is still parsed, logged and sent to the window."""
@@ -597,6 +601,7 @@ class PromptConfig:
         _set(self, "next_turns", _int("prompt.next_turns", self.next_turns, 0))
         _bool("prompt.reply_rescue", self.reply_rescue)
         _bool("prompt.comments_in_history", self.comments_in_history)
+        _str("prompt.map_style", self.map_style)
 
 
 @dataclass(frozen=True)

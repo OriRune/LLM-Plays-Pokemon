@@ -122,7 +122,7 @@ def gen3_adapter_factory(config: Config, wrap_bridge: Callable[[Any], Any] | Non
     from harness.gen3.adapter import Gen3Adapter
 
     bridge = MgbaBridge(config.run.rom_path)
-    return Gen3Adapter(wrap_bridge(bridge) if wrap_bridge is not None else bridge)
+    return Gen3Adapter(wrap_bridge(bridge) if wrap_bridge is not None else bridge, map_style=config.prompt.map_style)
 
 
 def _err(message: str) -> None:

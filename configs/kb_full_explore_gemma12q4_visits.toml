@@ -46,3 +46,8 @@ trials = 1
 rom_path = "../Pokemon Fire Red.gba"
 runs_dir = "../runs"
 base_seed = 1000
+
+# The row-span map: Gemma 12B answered 36 of 47 questions about real maps right with it, 23 of 47 with
+# the grid (tools/probe_map.py, Nov 29, 2026; "what is at (x,y)": 14 of 16 against 4 of 16).
+[prompt]
+map_style = "spans"

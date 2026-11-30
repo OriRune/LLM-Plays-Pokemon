@@ -115,7 +115,7 @@ from harness.gen3.profiles import profile_for
 from harness.gen3.reader import Reader
 from harness.gen3.scenarios import scenario_table
 from harness.gen3.team import TeamTracker
-from harness.gen3.tilemap import TileMap, read_tilemap, render
+from harness.gen3.tilemap import STYLES as MAP_STYLES, TileMap, read_tilemap, render
 
 SIDECAR_SUFFIX = ".adapter.json"
 SIDECAR_VERSION = 1
@@ -168,7 +168,10 @@ class _ReadingExecutor(Executor):
 class Gen3Adapter:
     """One adapter per trial. See the module docstring."""
 
-    def __init__(self, bridge):
+    def __init__(self, bridge, map_style: str = "grid"):
+        if map_style not in MAP_STYLES:
+            raise ValueError(f"prompt.map_style: unknown map style {map_style!r}; this adapter knows {MAP_STYLES}")
+        self.map_style = map_style
         self.bridge = bridge
         self.profile = profile_for(bridge)
         self.executor = _ReadingExecutor(bridge, self.profile, self._on_reading)
@@ -258,7 +261,7 @@ class Gen3Adapter:
             self.last_target = self.explorer.target(key, s.x, s.y, ways)
             self.last_route_text = self.explorer.route_text(key)
             novelty, self._novelty = frozenset(self._novelty), set()
-        self.last_map_memory_text = None if tm is None else render(tm, self.explorer.map_notes(key))
+        self.last_map_memory_text = None if tm is None else render(tm, self.explorer.map_notes(key), style=self.map_style)
         extra: dict[str, Any] = {}
         if _REACH_FIELDS:
             extra.update(zip(("explored_reach_text", "untried_reach_text"), self.last_reach_texts))
@@ -277,7 +280,7 @@ class Gen3Adapter:
             facts=data,
             location=facts.location,
             progress=facts.progress,
-            map_text=None if tm is None else render(tm),
+            map_text=None if tm is None else render(tm, style=self.map_style),
             explored_text=explored,
             novelty=novelty,
             untried_text=untried,

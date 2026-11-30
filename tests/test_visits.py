@@ -319,3 +319,21 @@ def test_core_shows_the_visit_note_and_the_route_line_only_under_the_switch():
         pass
     else:
         raise AssertionError("visit_record without exploration_map must be refused")
+
+
+@pytest.mark.rom
+def test_rom_the_map_style_is_a_setting_of_the_adapter(bridge):
+    from harness.core.config import load_config
+    from harness.gen3.adapter import Gen3Adapter
+
+    root = Path(__file__).resolve().parent.parent
+    assert load_config(root / "configs/kb_full_explore_gemma12q4_target.toml").prompt.map_style == "spans"
+    texts = []
+    for style in ("grid", "spans"):
+        ad = Gen3Adapter(bridge, map_style=style)
+        ad.load_checkpoint(FIXTURES / "lab_turn100.state")
+        o = ad.observe()
+        texts.append((o.map_text, o.map_memory_text))
+    assert texts[0][0] != texts[1][0] and texts[0][1] != texts[1][1] and "x=" in texts[1][0]
+    with pytest.raises(ValueError):
+        Gen3Adapter(bridge, map_style="hexes")
