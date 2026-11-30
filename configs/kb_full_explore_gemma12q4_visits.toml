@@ -22,6 +22,9 @@ max_tokens = 500
 thinking = "medium"
 thinking_style = "chat_template_kwargs"
 thinking_max_tokens = 2000
+# A call the server fails (its repeated-token runaway is caught as one) is tried again after 10 s:
+# 5 turns of the last run were skipped that way.
+outage_wait_s = 60
 thinking_reflections = "all"
 request_timeout_s = 120.0
 json_schema = false
