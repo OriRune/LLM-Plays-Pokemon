@@ -267,3 +267,5 @@ in `api_key.txt` goes only into `OPENROUTER_API_KEY` for a run's process.
     buttons arm was luckier is not settled by ten seeds (6 vs 4).
   - Qwen3.5 9B (served from the registry as `qwen35-9b-heretic-v2-eq-v5.1`, the same file as the
     ladder's) runs now from `run5`, same 40 trials. A reader is on the Ornith games.
+  - Between the two models more than size differs: the 12B had the screenshot, Ornith is text only.
+    The comparison of arms is within a model; the comparison of models is not clean.
