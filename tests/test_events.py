@@ -9,6 +9,9 @@ that says what the player is asked to do; the starter joining the party; a wild 
 money giving nothing; an operator's item and badge; the sidecar round trip, a checkpoint load that
 goes back in time, and ``resume(keep_memory=False)``. ``tests/fixtures/events/README.md`` says where
 the state comes from.
+
+WP7.28: what a loss says (and a white out from ``mode_low_hp_battle``, the Rattata checked on the
+frame), no left-house event, and which events ``text`` shows and with how many words.
 """
 from __future__ import annotations
 
@@ -69,14 +72,19 @@ class Game:
         self.location = "Pallet Town"
         self.flags = bytearray(8)
         self.vars = bytearray(8)
+        self.hp: dict[int, int] = {}
+        """By personality; 20 when not set."""
+        self.foes: list[tuple[str, int]] = [("Pidgey", 3)]
 
     def facts(self):
         ms = ModeState(self.mode, self.detail, True, None, self.text, False,
                        {"battle_type": DEMONSTRATION_TYPES if self.demo else 0})
         bag = {"Items": tuple(ItemStack(i, n, 1) for i, n in self.items.items())}
-        party = tuple(SimpleNamespace(state="ok", species=s, personality=p) for p, s in self.party.items())
+        party = tuple(SimpleNamespace(state="ok", species=s, personality=p, hp=self.hp.get(p, 20))
+                      for p, s in self.party.items())
         snap = SimpleNamespace(bag=bag, badges=tuple(self.badges), last_battle_outcome=self.outcome)
-        battle = SimpleNamespace(is_trainer=self.trainer) if self.mode == "battle" else None
+        opponents = tuple(SimpleNamespace(absent=False, species=s, level=lv) for s, lv in self.foes)
+        battle = SimpleNamespace(is_trainer=self.trainer, opponents=opponents) if self.mode == "battle" else None
         return SimpleNamespace(mode=self.mode, mode_state=ms, snapshot=snap, party=party, battle=battle,
                                milestones_now=frozenset(self.milestones), location=self.location)
 
@@ -168,7 +176,7 @@ def test_battles_lost_and_won_against_a_trainer_are_events_and_a_wild_battle_won
     assert log.events == []
     _battle(log, game, "won", trainer=True)
     _battle(log, game, "lost")
-    assert [e.facts for e in log.events] == [["you won a battle with a trainer"], ["you lost a battle"]]
+    assert [e.facts for e in log.events] == [["you won a battle with a trainer"], ["you lost a battle against a wild Pidgey Lv 3"]]
 
 
 def test_steps_money_hp_and_quantities_are_never_events():
@@ -248,7 +256,7 @@ def test_the_text_shows_the_last_six_events_oldest_first_within_the_budget():
         _act(log, game, ())
     text = log.text()
     lines = text.split("\n")
-    assert lines[0] == "(2 earlier events are not shown.)"
+    assert lines[0] == "(2 other events are not shown.)"
     assert [ln.split(": ", 1)[1].split(".")[0] for ln in lines[1:]] == [f"the bag gained Item{i}" for i in range(2, 8)]
     assert lines[-1].startswith("- 2 turns ago, Pallet Town: the bag gained Item7. \"")
     assert lines[1].startswith("- 12 turns ago, Pallet Town: the bag gained Item2.")
@@ -271,6 +279,126 @@ def test_the_state_round_trips_and_a_load_adds_the_saved_events_to_the_live_ones
     assert len(log.events) == 2
     log.load_json(None)                        # a sidecar from before WP7.27
     assert len(log.events) == 2
+
+
+# --- WP7.28: what is shown first, and what a loss says ----------------------------------------------
+
+def test_a_lost_battle_names_the_foe_the_fainted_and_where_it_was():
+    log, game = EventLog(), Game()
+    game.party[222] = "Pidgey"
+    game.see(log)
+    game.location = "Route 1"
+
+    def begin():
+        game.mode, game.detail, game.text = "battle", "battle_action_menu", "What will CHARMANDER do?"
+        game.foes = [("Rattata", 3)]
+        game.hp = {111: 1, 222: 1}
+
+    def faint_one():
+        game.hp[111] = 0
+
+    def faint_both():
+        game.hp[222] = 0
+
+    def white_out():
+        game.location = "Viridian City - Pokémon Center 1F"     # where the white out took the player
+        game.mode, game.detail, game.text, game.outcome = "overworld", "free", None, "lost"
+        game.hp = {111: 20, 222: 20}                                 # healed
+    _act(log, game, ("RED is out of\nusable POKéMON!", "RED whited out!"), begin, faint_one, faint_both, white_out)
+    (e,) = log.events
+    assert e.facts == ["you lost a battle against a wild Rattata Lv 3: your Charmander and Pidgey fainted"]
+    assert e.place == "Route 1"
+    log2, game2 = EventLog(), Game()            # a trainer's two Pokémon; a member fainted before is not named
+    game2.party[222] = "Pidgey"
+    game2.hp = {222: 0}
+    game2.see(log2)
+
+    def trainer():
+        game2.mode, game2.detail, game2.trainer, game2.text = "battle", "battle_action_menu", True, "What will?"
+        game2.foes = [("Pidgey", 9)]
+
+    def second():
+        game2.foes = [("Rattata", 8)]
+        game2.hp[111] = 0
+    _act(log2, game2, (), trainer, second, lambda: setattr(game2, "outcome", "lost") or game2.say(None))
+    assert log2.events[0].facts == ["you lost a battle against a trainer's Pidgey Lv 9 and Rattata Lv 8: your Charmander fainted"]
+
+
+def test_leaving_the_house_is_no_event_and_a_saved_one_is_not_shown():
+    log, game = EventLog(), Game()
+    game.milestones = set()
+    game.see(log)
+    _act(log, game, (), lambda: game.milestones.add("left_house"))
+    assert log.events == [] and "left_house" in log.milestones
+    log.load_json({"acts": 5, "events": [{"act": 1, "place": "Pallet Town", "facts": [ev.LEFT_HOUSE],
+                                          "kinds": ["milestone"]}]})
+    assert len(log.events) == 1 and log.text() is None
+    game.see(log)                               # the base after the load
+    _act(log, game, (), lambda: game.items.update({13: "Potion"}))
+    assert log.text() == "- 1 turn ago, Pallet Town: the bag gained Potion."
+
+
+def _history(log, game, n):
+    """``n`` events that ask nothing and leave nothing in the bag: Pokémon joining (with words)."""
+    for i in range(n):
+        _act(log, game, (f"RED received the POKéMON number {i}!", "It looks happy."),
+             lambda i=i: game.party.update({1000 + i: f"Mon{i}"}))
+        _act(log, game, ())
+
+
+def test_a_request_and_an_item_still_held_are_kept_ahead_of_history_and_keep_their_words():
+    log, game = _start()
+    game.location = "Viridian City - Mart"
+    _act(log, game, MART[:3], lambda: game.items.update({349: "Oak's Parcel"}))
+    game.location = "Route 1"
+    _act(log, game, (), lambda: game.items.update({13: "Potion"}))          # held, no words
+    game.location = "Pallet Town"
+    _history(log, game, 7)
+    lines = log.text().split("\n")
+    assert lines[0] == "(3 other events are not shown.)"
+    assert "Can I get you to take it to him?" in lines[1] and lines[1].startswith("- 16 turns ago, Viridian City - Mart")
+    assert lines[2] == "- 15 turns ago, Route 1: the bag gained Potion."
+    assert [ln.split(": ", 1)[1].split(".")[0] for ln in lines[3:]] == ["Mon3 joined your party", "Mon4 joined your party",
+                                                                       "Mon5 joined your party", "Mon6 joined your party"]
+    assert lines[-1].endswith('"RED received the POKéMON number 6! It looks happy."')   # the latest keeps its words
+    assert lines[3].endswith('"... It looks happy."')               # history: about one box
+    _act(log, game, (), lambda: game.items.pop(13))                  # used up: one line, the latest
+    text = log.text()
+    assert "the bag gained Potion" not in text
+    assert text.endswith("- 1 turn ago, Pallet Town: the bag no longer holds Potion (gained 16 turns ago in Route 1).")
+
+
+def test_an_item_gained_and_gone_again_is_one_line():
+    log, game = _start()
+    game.location = "Viridian City - Mart"
+    _act(log, game, MART[:3], lambda: game.items.update({349: "Oak's Parcel"}))
+    game.location = "Pallet Town - Professor Oak's Lab"
+
+    def deliver():
+        game.say(OAK_DEX[4])
+        game.items.pop(349)
+    _act(log, game, OAK_DEX[:4], deliver)
+    _act(log, game, OAK_DEX[5:], lambda: game.say(None))
+    lines = log.text().split("\n")
+    assert len(lines) == 1
+    assert lines[0].startswith("- 2 turns ago, Pallet Town - Professor Oak's Lab: the bag no longer holds Oak's Parcel "
+                               "(gained 3 turns ago in Viridian City - Mart). \"")
+
+
+def test_over_the_budget_history_loses_its_words_then_its_place_before_a_request_loses_its_words():
+    log, game = _start()
+    long_box = "Please take this to the old man in the house north of here and tell him I sent you. " * 2
+    for i in range(3):                               # three requests, each with an item still held
+        game.location = f"Place {i}"
+        _act(log, game, (long_box, f"RED received ITEM {i}!"), lambda i=i: game.items.update({200 + i: f"Item{i}"}))
+    game.location = "Pallet Town"
+    _history(log, game, 4)
+    text = log.text()
+    lines = text.split("\n")
+    assert ev._tokens(text) <= ev.TEXT_TOKENS
+    assert sum("Please take this" in ln for ln in lines) == 3       # every request keeps (short) words
+    assert lines[-1].startswith("- 2 turns ago, Pallet Town: Mon3 joined your party.")
+    assert lines[0].startswith("(")                                  # some history left out
 
 
 # --- the real game -------------------------------------------------------------------------------
@@ -378,3 +506,19 @@ def test_rom_the_sidecar_keeps_the_events_and_a_load_back_in_time_adds_none(adap
     assert adapter.observe().events_text is None and adapter.events.events == []
     adapter.act([Press(Button.DOWN)])          # the parcel in the bag is the base, not a change
     assert adapter.events.events == []
+
+
+@pytest.mark.rom
+def test_rom_a_white_out_names_the_foe_and_the_fainted_where_the_battle_was(adapter):
+    """``mode_low_hp_battle``: Charmander and Pidgey at 1 HP against a wild Rattata Lv 3 (checked on the
+    frame) on Route 1; GROWL until both faint, and the white out takes the player to the Pokémon
+    Center."""
+    from tests.test_battles import MODE_FIXTURES, _low_hp_driver, begin, fight
+    begin(adapter, "mode_low_hp_battle", MODE_FIXTURES)
+    fight(adapter, _low_hp_driver(adapter, heal_and_run=False))
+    o = adapter.observe()
+    assert o.location == "Viridian City - Pokémon Center 1F"
+    (e,) = adapter.events.events
+    assert e.facts == ["you lost a battle against a wild Rattata Lv 3: your Charmander and Pidgey fainted"]
+    assert o.events_text.startswith("- 8 turns ago, Route 1: you lost a battle against a wild Rattata Lv 3: "
+                                    "your Charmander and Pidgey fainted. \"RED is out of usable POKéMON!")
