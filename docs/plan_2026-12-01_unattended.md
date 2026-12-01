@@ -141,7 +141,7 @@ in `api_key.txt` goes only into `OPENROUTER_API_KEY` for a run's process.
   only as the tag of two old side goals. One base game (seed 3) walked to Pallet Town and back
   looking for a "fat man at (13,17)". Three seeds, near copies at temperature 0.2. Two skipped
   turns in 1,200 (both `not_json`). Readers are auditing the six games; their findings follow.
-- Dec 1, 05:10. The audit of the six E1 games (two readers; every claim below checked in the code or
+- Dec 1, 04:55. The audit of the six E1 games (two readers; every claim below checked in the code or
   the logs by me unless it says otherwise). It qualifies the entry above: all six games carry a
   memory from the save, "Prof. Oak: He is next door to my house and is looking for me. (written in
   Pallet Town, turn 3)", shown on every prompt (reader's count), and two games quote it when they
