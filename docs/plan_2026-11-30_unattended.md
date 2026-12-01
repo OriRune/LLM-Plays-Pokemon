@@ -349,3 +349,30 @@ cap, and compare; (2) show the target line with the goals; (3) run the 12B from 
 - 18:55: Haiku 5.5 and Luna started from the `orch` worktree (ladder help with the screenshot,
   seed 1000, 200 turns, `configs/openrouter_*.toml` there), about 2 s a turn, $0.0006 and $0.0004 a
   turn.
+- 19:15: hosted results, ladder help with the screenshot, seed 1000. Claude Haiku 5.5: starter 25,
+  rival 32, Viridian City 52, parcel 107, Pokédex 121, Pewter City 379, Boulder Badge 454 (500
+  turns, no skipped turn in the first 200; `runs/20261130-185513_anthropic-*` and its resume).
+  GPT-6 Luna: starter 30, rival 39, Viridian City 73, parcel 110, Pokédex 121, then nothing more to
+  500 (`runs/20261130-185513_openai-*`). Spent $0.61 of $4.83 in all.
+- The user's point: a larger model may simply know the game. Checked two ways. (1) In the logs,
+  Haiku wrote the goal "head north to Viridian City via Route 1" at turn 25 and "toward Viridian
+  Forest / Pewter City" at turn 52, before the game had named any of them; Luna wrote "toward
+  Viridian City" at turn 47 (first named in a prompt at 74). (2) `tools/probe_knowledge.py` (on
+  `orch`): twelve questions on the first hour, no game state. Luna 11 of 12, Haiku 10, Gemma 4 31B
+  7, local Gemma 4 12B 6, Qwen3.6 35B 5, Gemma 4 26B 5 (answers in `probes/probe_knowledge_*.json`;
+  hosted Inkling gave empty answers, not measured). Every model knows Oak's lab, Route 1, Brock and
+  the Boulder Badge; only Haiku and Luna know the parcel (the others say the clerk gives a free
+  Poké Ball or Potion) and the old man. So the hosted models' lead mixes knowledge with skill, and
+  the parcel is exactly where knowledge runs out for the small ones: the event log is aimed there.
+- Audit of the hosted runs' first 200 turns: no goal kept 50+ turns against evidence, no
+  coordinate carried to another place, 0 skipped; target followed on about 34% of lines (not what
+  sets them apart); the parcel goal written on the turn of the scene. New harness findings past the
+  parcel, not yet verified: the school blackboard menu is unread ("a screen the harness cannot
+  read"); a walk that ends beside its target reports "no way on was found" after arriving; on Route
+  2 a sign past the map edge is drawn in the map rows and Luna walked into Viridian City three
+  times for it; a target "143 steps" away that is 5 tiles off on the map; a reworded goal keeps the
+  stamp of the goal it reworded.
+- WP7.26 (`spot_of`) and WP7.27 (event log) merged into `orch`. Six hosted runs started from
+  `orch` at 19:17, 200 turns each: Qwen3.6 35B and Gemma 4 26B, each with the ladder's help and
+  with `goal_check` + `event_log` + `target_with_goals` added; Haiku 5.5 with `baseline` and with
+  `pixels_only`.
