@@ -549,6 +549,9 @@ class PromptConfig:
     hint_turns: int = 3
     """An operator's hint is shown in this many of the model's prompts (counting turns in which the server
     answered), each time labelled with the turn it was given on. 1 shows it once."""
+    target_with_goals: bool = False
+    """With ``help.explore_target`` and ``help.knowledge_base``: show the exploration target's line as
+    the last line of "Your goals" and not at the end of "Explored so far". The words do not change."""
     goal_stale_turns: int = 0
     """Knowledge base: a goal (or side goal) written this many turns ago or more says so after it in the
     prompt and asks whether it is still not done. 0 (the default since WP4.10) turns that off: at 60 the
@@ -601,6 +604,7 @@ class PromptConfig:
         _set(self, "goal_stale_turns", _int("prompt.goal_stale_turns", self.goal_stale_turns, 0))
         _set(self, "next_turns", _int("prompt.next_turns", self.next_turns, 0))
         _bool("prompt.reply_rescue", self.reply_rescue)
+        _bool("prompt.target_with_goals", self.target_with_goals)
         _bool("prompt.comments_in_history", self.comments_in_history)
         _str("prompt.map_style", self.map_style)
 
