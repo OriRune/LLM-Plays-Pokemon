@@ -191,3 +191,15 @@ in `api_key.txt` goes only into `OPENROUTER_API_KEY` for a run's process.
   3 new of only 5 turns; turns 99 and 133 in the other). "Find Professor Oak" was kept at every
   review read. The 40-turn minimum itself does what it says. The progress test has the burst fault
   too: a stretch of five turns can clear a goal's count. Not fixed.
+- Dec 1, 07:35. CORRECTION to the entries of Nov 30 23:06 and Dec 1 04:44, 04:55 and 07:21: the
+  arms were not one switch apart, which the goals sheet asks for and I reported. From the recorded
+  `config.toml` of the runs: the asked arm is `asked_line` + `event_log` + `goal_check`; the review
+  arms (12B and hosted 26B) are `goal_review` "drop" + `goal_check`. The base arm has none of them.
+  (The configs' own comments say so for the asked and hosted review arms; I did not read them.)
+  - So what E1 showed, the goal "Deliver Oak's Parcel" in two of three games and "parcel" in 140, 146
+    and 8 replies, belongs to the three together. The event log also names the parcel on every
+    prompt; which of them did it is not known. E1's, E4's and the hosted preview's "no gain seen"
+    is about the bundles too.
+  - Not touched: the `menu_choice` arms differ from base by that switch only (and `choice_types`).
+    `choice_types` in a base config is inert.
+  - E2 is the same comparison; its review half has not started and is replaced by a clean arm.
