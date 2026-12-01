@@ -141,3 +141,21 @@ in `api_key.txt` goes only into `OPENROUTER_API_KEY` for a run's process.
   only as the tag of two old side goals. One base game (seed 3) walked to Pallet Town and back
   looking for a "fat man at (13,17)". Three seeds, near copies at temperature 0.2. Two skipped
   turns in 1,200 (both `not_json`). Readers are auditing the six games; their findings follow.
+- Dec 1, 05:10. The audit of the six E1 games (two readers; every claim below checked in the code or
+  the logs by me unless it says otherwise). It qualifies the entry above: all six games carry a
+  memory from the save, "Prof. Oak: He is next door to my house and is looking for me. (written in
+  Pallet Town, turn 3)", shown on every prompt (reader's count), and two games quote it when they
+  search the Viridian house. The place list is cut before it reaches Pallet Town (reader's reading).
+  So E1 tests a model with a misleading memory, and the result cannot be put down to the model not
+  knowing where Oak is. The third asked game did name "the Professor's house in Pallet Town" once,
+  at turn 312 (reader's quote).
+  - Fixed on `orch` (wording only; emulator-free tests pass, not driven in the emulator): "Next to
+    you" called a room's wall "blocked in the next place"; a way around said "to (7,6)" when someone
+    had stepped there and the player stood beside it; "moved there from (33,26)" for a person back on
+    (33,26). Last two confirmed in the logs, the first in the code.
+  - Open, not fixed: exits of another floor that no walk reaches are still listed as untried (Pokémon
+    Center 2F, about 14 failed walks in one game, reader's count); from the stair landing the 2F hall
+    reads as blocked or "no way" because of levels (reader's finding, not driven by me); an item ball
+    clears every stop, so one 41-step walk into the old man had no warning (seen in the log; the rule
+    is WP7.19's and deliberate); UP on a yes/no already on YES says "Nothing changed" (reader);
+    goals from another place are judged against this one.
