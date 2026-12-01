@@ -385,7 +385,7 @@ def test_finalize_rejects_unknown_reason_and_can_repeat(tmp_path):
     t.finalize("error", error="boom")
     t.finalize("stopped")
     assert json.loads(t.trial_json_path.read_text())["end_reason"] == "stopped"
-    assert set(END_REASONS) == {"passed", "budget", "error", "stopped"}
+    assert set(END_REASONS) == {"passed", "failed", "budget", "error", "stopped"}
 
 
 def test_trial_json_write_is_atomic(tmp_path, monkeypatch):

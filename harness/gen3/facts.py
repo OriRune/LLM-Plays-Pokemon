@@ -187,7 +187,7 @@ def read_facts(bridge, profile) -> Facts:
     unreadable = [m for m in party if m.state == STATE_BAD_CHECKSUM]
     lag = bool(mode.debug.get("lag"))
     retry = bool(unreadable) or lag
-    milestones_now = frozenset() if lag else current_milestones(snap, profile)
+    milestones_now = frozenset() if lag else current_milestones(snap, profile, party, mode)
 
     text = _facts_text(snap, mode, location, party, battle, menu_order)
     # On a lag frame the main loop is mid-iteration and the save blocks may be half-copied (seen:

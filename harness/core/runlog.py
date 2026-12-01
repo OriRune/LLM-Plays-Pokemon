@@ -85,7 +85,8 @@ INTERVENTION_KINDS: tuple[str, ...] = ("hint", "checkpoint_load", "save", "manua
 #: Pausing and stepping are not interventions: they change nothing the model sees. ``quit`` (the operator
 #: ended the run after a save) is logged but changes nothing the model sees either.
 ASSISTING_KINDS: tuple[str, ...] = ("hint", "checkpoint_load", "manual", "goals", "side_goals", "set_aside", "pinned", "command")
-END_REASONS: tuple[str, ...] = ("passed", "budget", "error", "stopped")
+END_REASONS: tuple[str, ...] = ("passed", "failed", "budget", "error", "stopped")
+#: ``failed``: a fail milestone of the scenario was reached (a battle lost; ``Scenario.fail_milestones``).
 
 _PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 

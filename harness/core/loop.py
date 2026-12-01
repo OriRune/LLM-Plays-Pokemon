@@ -196,6 +196,11 @@ first turn of 201; the budget counts turns played in this trial). Milestones rea
 before the checkpoint are never reported again. The knowledge base and the notes are
 whatever the trial folder holds when the loop starts (the runner copies them in, or
 not); the history and the stuck detector always start empty.
+
+Pass and fail (WP5.4). After the start or the resume the loop hands the adapter the scenario's
+``watched()`` names (``watch_scenario``: trial conditions such as a battle won, which an adapter
+judges only when asked). At the end of each turn a fail milestone reached (``Scenario.fail_milestones``,
+such as a lost battle) ends the trial as ``failed``, checked before the pass milestone.
 """
 from __future__ import annotations
 
@@ -413,7 +418,7 @@ class Operator:
 @dataclass
 class TrialResult:
     passed: bool
-    end_reason: str  # passed | budget | error | stopped
+    end_reason: str  # passed | failed | budget | error | stopped
     turns: int
     milestones: dict[str, int] = field(default_factory=dict)
     error: str | None = None
@@ -478,6 +483,15 @@ def start_from_checkpoint(adapter: Adapter, path: Path, *, keep_memory: bool = T
         return list(resume(Path(path), keep_memory=keep_memory))
     adapter.load_checkpoint(Path(path))
     return list(adapter.milestones())
+
+
+def watch_scenario(adapter: Adapter, scenario: Scenario) -> None:
+    """Ask the adapter to judge the scenario's trial conditions (``Scenario.watched``), right
+    after ``start`` or a resume; nothing when it has no ``watch_milestones`` or nothing is named."""
+    watch = getattr(adapter, "watch_milestones", None)
+    names = scenario.watched()
+    if callable(watch) and names:
+        watch(list(names))
 
 
 def call_seed(trial_seed: int, turn: int, attempt: int) -> int:
@@ -816,6 +830,7 @@ class _Trial:
                     cp = self.resume.checkpoint
                     self.story.load_carried(cp.with_name(cp.name + STORY_SUFFIX), up_to_turn=self.resume.turn)
         self.result.first_turn = first
+        watch_scenario(self.adapter, self.scenario)
         self._note_milestones(first - 1)
         self.notify(
             "trial_start",
@@ -840,7 +855,7 @@ class _Trial:
                 self._turn(turn)
             # else the operator's presses were written as this turn (see Operator)
             self.result.turns = turn - first + 1
-            if self.result.end_reason in ("passed", "error"):
+            if self.result.end_reason in ("passed", "failed", "error"):
                 return
             self._story_step()
             if turn % self.config.run.checkpoint_interval == 0:
@@ -869,7 +884,7 @@ class _Trial:
                 "reflection", {"trigger": pending.trigger, "skipped": "the trial ended before it could run"}
             )
             self._log(pending.record, pending.screenshot)
-        if self.story is not None and self.result.end_reason in ("passed", "budget"):
+        if self.story is not None and self.result.end_reason in ("passed", "failed", "budget"):
             self._story_step(final=True)
         self.result.passed = self.result.end_reason == "passed"
         self.result.stuck = self.detector.summary()
@@ -1156,9 +1171,7 @@ class _Trial:
 
         for name in record.milestones_new:
             self._checkpoint(self.trial.checkpoint_path(milestone=name), turn, "milestone")
-        if self.scenario.pass_milestone and self.scenario.pass_milestone in self.result.milestones:
-            self.result.end_reason = "passed"
-        elif self.model_errors_in_a_row >= MAX_CONSECUTIVE_MODEL_ERRORS:
+        if not self._judge() and self.model_errors_in_a_row >= MAX_CONSECUTIVE_MODEL_ERRORS:
             self.result.end_reason = "error"
             self.result.error = f"the model server failed on {self.model_errors_in_a_row} turns in a row"
         if self.rolling_checkpoint:
@@ -1991,6 +2004,19 @@ class _Trial:
 
     # ----------------------------------------------- milestones, checkpoints
 
+    def _judge(self) -> bool:
+        """End the trial on the scenario's milestones reached so far: ``failed`` on a fail
+        milestone (checked first, so a turn that reaches both fails), ``passed`` on the pass
+        milestone. True when either ended it."""
+        reached = self.result.milestones
+        if any(name in reached for name in self.scenario.fail_milestones):
+            self.result.end_reason = "failed"
+        elif self.scenario.pass_milestone and self.scenario.pass_milestone in reached:
+            self.result.end_reason = "passed"
+        else:
+            return False
+        return True
+
     def _note_milestones(self, turn: int) -> list[str]:
         new = [
             name for name in self.adapter.milestones()
@@ -2342,8 +2368,7 @@ class _Trial:
         self.operator.status({"paused": self.paused, "turn": turn + 1, "presses": 0, "time": now_iso()})
         for name in record.milestones_new:
             self._checkpoint(self.trial.checkpoint_path(milestone=name), turn, "milestone")
-        if self.scenario.pass_milestone and self.scenario.pass_milestone in self.result.milestones:
-            self.result.end_reason = "passed"
+        self._judge()
         if self.rolling_checkpoint:
             self._latest(turn)
         return "manual"

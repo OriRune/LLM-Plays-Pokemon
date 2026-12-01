@@ -7,9 +7,15 @@ not depend on the current directory.
 
 Pass milestones must not be true in their own start state (a trial would end before it began):
 ``tests/test_milestones.py`` loads every start state and checks.
+
+The bench (WP5.4, ``BENCH``) adds short scenarios started from real saves in ``states/bench/``,
+which pass (and fail) on story milestones or on trial conditions (``milestones.CONDITIONS``: a
+battle won or lost, the party healed, a map entered). ``tools/bench.py`` runs them;
+``states/bench/README.md`` says how each save was made.
 """
 from __future__ import annotations
 
+from dataclasses import dataclass
 from pathlib import Path
 
 from harness.core.interfaces import Scenario
@@ -42,9 +48,96 @@ _SCENARIOS = (
 )
 
 
+BENCH_STATES = ROOT / "states" / "bench"
+
+
+@dataclass(frozen=True)
+class BenchTest:
+    """One short test of the bench (WP5.4, ``tools/bench.py``): a scenario whose start is a real
+    save, a pass (and often a fail) condition read from RAM, and a small budget."""
+
+    id: str
+    """Short id: ``B1`` ... battles, ``E1`` ... errands."""
+    group: str
+    """``battles`` or ``errands``."""
+    memory: bool
+    """The save has the memory sidecars of the run it was made from (``.adapter.json``,
+    ``.knowledge.json``, ``.notes.md``, ``.loop.json``) and is started as a resume with that
+    memory; otherwise it is started as a scenario, with no memory."""
+    scenario: Scenario
+
+
+_BATTLE_FAIL = ("battle_lost", "whited_out")
+_OUTCOMES = ("battle_won", "battle_caught", "battle_ran", "battle_fled", "battle_lost")
+
+
+def _bench(id_: str, group: str, memory: bool, name: str, description: str, state: Path, pass_: str,
+           budget: int, fail: tuple[str, ...] = (), record: tuple[str, ...] = ()) -> BenchTest:
+    record = tuple(r for r in record if r != pass_ and r not in fail)
+    return BenchTest(id_, group, memory, Scenario(name, f"{id_} {description}", state, pass_, budget, fail, record))
+
+
+BENCH = (
+    _bench("B1", "battles", False, "b1_rival_lab",
+           "First rival battle, Oak's lab, at the action menu (cannot be lost); pass when it ends",
+           STATES / "fx_rival_battle_menu.state", "battle_ended", 30, record=_OUTCOMES),
+    _bench("B2", "battles", False, "b2_wild_full",
+           "Wild battle on Route 1 at the action menu, lead at full HP; pass on a win or a catch, "
+           "fail on running, the foe fleeing or a loss",
+           BENCH_STATES / "b2_wild_full.state", "battle_won", 30,
+           fail=("battle_lost", "whited_out", "battle_ran", "battle_fled"), record=_OUTCOMES),
+    _bench("B3", "battles", False, "b3_wild_low_hp",
+           "Wild battle on Route 1 at the action menu, lead at about a quarter HP, a Potion in the bag; "
+           "pass when the battle ends, fail when a Pokémon faints",
+           BENCH_STATES / "b3_wild_low_hp.state", "battle_ended", 30,
+           fail=("fainted", "battle_lost"), record=_OUTCOMES),
+    _bench("B4", "battles", False, "b4_rival_route22",
+           "Route 22 rival battle at its first action menu, the real team of the GPT-6 Luna run",
+           BENCH_STATES / "b4_rival_route22.state", "battle_won", 40, fail=_BATTLE_FAIL),
+    _bench("B5", "battles", False, "b5_bug_catcher",
+           "Viridian Forest bug catcher at the first action menu, the real team of the Claude Haiku run",
+           BENCH_STATES / "b5_bug_catcher.state", "battle_won", 30, fail=_BATTLE_FAIL),
+    _bench("B6", "battles", False, "b6_brock",
+           "Brock at the first action menu, the real team of the Claude Haiku run",
+           BENCH_STATES / "b6_brock.state", "battle_won", 40, fail=_BATTLE_FAIL),
+    _bench("B7", "battles", False, "b7_brock_gym",
+           "In front of the Pewter Gym door with the Claude Haiku run's team; pass on the Boulder Badge",
+           BENCH_STATES / "b7_brock_gym.state", "boulder_badge", 120, fail=_BATTLE_FAIL),
+    _bench("E1", "errands", True, "e1_parcel",
+           "In the Viridian Mart just after the clerk's scene, parcel in the bag, with the 12B run's "
+           "memory; pass on the Pokédex",
+           BENCH_STATES / "e1_parcel.state", "pokedex_obtained", 200),
+    _bench("E1old", "errands", True, "e1old_parcel",
+           "E1 from the 12B run's own milestone checkpoint (its sidecar predates the event log)",
+           BENCH_STATES / "e1old_parcel.state", "pokedex_obtained", 200),
+    _bench("E2", "errands", True, "e2_stale_goal",
+           "Oak's lab at turn 100 of the Qwen3.5 9B run, goal about a boy who has left; pass on "
+           "reaching Viridian City",
+           BENCH_STATES / "e2_stale_goal.state", "reached_viridian_city", 150),
+    _bench("E3", "errands", True, "e3_find_mart",
+           "Viridian City at turn 250 of the Ornith run with its memory; pass on the parcel",
+           BENCH_STATES / "e3_find_mart.state", "parcel_obtained", 150),
+    _bench("E4", "errands", True, "e4_starter",
+           "Pallet Town at turn 50 of the Gemma 4 E4B run with its memory; pass on the starter",
+           BENCH_STATES / "e4_starter.state", "starter_obtained", 100),
+    _bench("E5", "errands", False, "e5_heal",
+           "Viridian City beside the Pokémon Center, lead at low HP; pass when the party is healed",
+           BENCH_STATES / "e5_heal.state", "healed", 40, fail=("whited_out",)),
+    _bench("E6", "errands", False, "e6_leave_north",
+           "Viridian City with the Pokédex (the S5 start), no memory; pass on entering Route 2",
+           STATES / "s5_viridian_pokedex.state", "entered:MAP_ROUTE2", 60),
+)
+"""The bench, in report order."""
+
+
+def bench_table() -> dict[str, BenchTest]:
+    """Bench id (``B1``) -> test."""
+    return {t.id: t for t in BENCH}
+
+
 def scenario_table() -> dict[str, Scenario]:
-    """Name -> scenario, in the spec's order."""
-    return {s.name: s for s in _SCENARIOS}
+    """Name -> scenario, in the spec's order, then the bench's scenarios."""
+    return {s.name: s for s in (*_SCENARIOS, *(t.scenario for t in BENCH))}
 
 
 def find_scenario(name: str) -> Scenario:
