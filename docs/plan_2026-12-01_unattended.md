@@ -218,14 +218,14 @@ in `api_key.txt` goes only into `OPENROUTER_API_KEY` for a run's process.
   - E2: the review half was swapped for `bench_12b_review40only.toml` (`goal_review` alone, 40 turns,
     "drop"; run from `run4`, which is `685ed69`, the code of the base half, plus the config). One
     new trial of the bundled arm may start and be cut within seconds at the swap.
-- Dec 1, 09:36. E2 so far (12B; pass: Viridian City within 150 turns). Base 0/2, clean review arm 1/1
+- Dec 1, 09:34. E2 so far (12B; pass: Viridian City within 150 turns). Base 0/2, clean review arm 1/1
   (118 turns), its seed 2 running. The swap worked: the old review arm's stub played one turn, was
   stopped and is not counted. Checked: `config.toml` of base and clean arm differ by `goal_review`,
   `goal_review_turns` and `goal_review_limit` only (and folders), same start state, code equal but
   for the config file.
   - The pass is not the forced drop's work: no goal reached the limit and no follow-up was asked in
     that game. At the turn-112 review it kept "Talk to the spiky-haired boy"; at 132 it gave three
-    goals "done" (by itself) and wrote "Explore Pallet Town to find the next objective", and reached
+    goals "done" (the verdicts the review asks for, none forced at a limit) and wrote "Explore Pallet Town to find the next objective", and reached
     Route 1 at 169. Base seed 1 replaced the same boy goal at 112 unforced and reached Route 1 at 185,
     then lost to a Pidgey and was sent home; base seed 2 reached it at 173 and turned back for its lab
     goals. So both arms leave the lab at about the same time; the difference came after, and one game
