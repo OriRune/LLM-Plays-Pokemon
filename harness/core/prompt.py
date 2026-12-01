@@ -65,6 +65,12 @@ ends with one line saying that any place named there can be gone to with
 notice carries the walk reminder on a turn the loop passes ``blocked_turns``.
 With the switch off nothing changes.
 
+With ``menu_choice`` on (opt-in, WP7.29) the rules explain the ``{"choose": "NAME"}`` item the
+same way (the menu on screen, the cursor moved and A pressed for the model, chained picks each
+from the menu on screen when they run, B still backs out), add an example that picks from an
+invented shop's menu, and say a choose counts as one press. How a menu is shown is the adapter's
+(its dialog text lists the entries); a history line names a choice as 'choose "NAME"'.
+
 Side goals: on a turn whose last action showed text (``seen_text`` not empty) and
 with the list not empty, the side-goals section ends with one line asking the model
 to send the list again without an entry that action finished.
@@ -416,6 +422,15 @@ Example of an answer that walks up to someone and talks to them:
 Example of an answer that goes back to a place you have been:
 {"reasoning": "I need to rest, and I have been to the inn before, so I go back there.", "actions": [{"go_to": "Inn"}]}"""
 
+# The choose item (menu_choice). Generic: it names no menu of any game.
+_FIELD_CHOOSE = """
+  An item can also be {"choose": "NAME"}: you pick the entry NAME of the menu on the screen, written as the menu lists it. The cursor is moved there and A is pressed for you. Several can follow one another; each picks from the menu on the screen when it runs, so a choose can pick from a menu the one before it opened. If the menu has no such entry, nothing is pressed and you are told the entries there are. B still backs out of a menu, and the buttons still work as before."""
+
+_RULES_CHOOSE_EXAMPLE = """
+
+Example of an answer that picks from a menu:
+{"reasoning": "The shop's menu is open and I need rope, so I pick Buy and then the rope.", "actions": [{"choose": "Buy"}, {"choose": "Rope"}]}"""
+
 # One line after the explored area (pathfinder and exploration_map).
 EXPLORED_WALK_LINE = ('You can walk by yourself to any place named here with {"go_to": "name"}, '
                       'and to any tile of this place with {"walk_to": [x, y]}.')
@@ -581,6 +596,8 @@ def escalation_text(
 
 _RULES_PRESS_COUNT = "A count of 3 is 3 presses."
 _RULES_PRESS_COUNT_WALK = "A count of 3 is 3 presses, and a walk is 1."
+_RULES_PRESS_COUNT_CHOOSE = "A count of 3 is 3 presses, and a choose is 1."
+_RULES_PRESS_COUNT_BOTH = "A count of 3 is 3 presses, and a walk or a choose is 1."
 
 # The walk_around switch: a blocked run of direction presses is walked around.
 _RULES_WALK_AROUND = """
@@ -618,8 +635,12 @@ def rules_text(
     walk_around: bool = False,
     comments_shown: bool = False,
     next_field: bool = False,
+    menu_choice: bool = False,
 ) -> str:
     """The system message: the fixed rules, then the adapter's game text.
+
+    With ``menu_choice`` the actions field explains the ``choose`` item (and that B still backs out
+    of a menu), an example picks from a menu, and the press limit says a choose counts as one.
 
     ``comments_shown`` (``prompt.comments_in_history``) keeps the sentence of the ``comment`` field that
     says recent comments are listed with the recent turns. ``next_field`` (``loop_detection``, with
@@ -651,6 +672,8 @@ def rules_text(
     parts = [head]
     if pathfinder:
         parts.append(_FIELD_WALK)
+    if menu_choice:
+        parts.append(_FIELD_CHOOSE)
     if notes_enabled:
         parts.append(_RULES_NOTE_FIELD)
     side_goals = side_goals and knowledge
@@ -675,11 +698,13 @@ def rules_text(
             parts.append(_RULES_PLACE_NOTE_EXAMPLE)
     if pathfinder:
         parts.append(_RULES_WALK_EXAMPLE)
-        parts.append(_RULES_TAIL_LIST.replace(_RULES_PRESS_COUNT, _RULES_PRESS_COUNT_WALK, 1))
-        if walk_around:
-            parts.append(_RULES_WALK_AROUND)
-    else:
-        parts.append(_RULES_TAIL_LIST)
+    if menu_choice:
+        parts.append(_RULES_CHOOSE_EXAMPLE)
+    count = (_RULES_PRESS_COUNT_BOTH if pathfinder and menu_choice else _RULES_PRESS_COUNT_WALK if pathfinder
+             else _RULES_PRESS_COUNT_CHOOSE if menu_choice else _RULES_PRESS_COUNT)
+    parts.append(_RULES_TAIL_LIST.replace(_RULES_PRESS_COUNT, count, 1))
+    if pathfinder and walk_around:
+        parts.append(_RULES_WALK_AROUND)
     if auto_advance_text:
         parts.append(_RULES_AUTO_ADVANCE_SHOWN if dialog_text else _RULES_AUTO_ADVANCE)
     if knowledge:
@@ -1250,6 +1275,7 @@ def build_prompt(
         place_notes=switches.place_notes,
         comments_shown=config.prompt.comments_in_history,
         next_field=switches.loop_detection,
+        menu_choice=bool(switches.menu_choice),
     )
 
     # Parts that come before the image.

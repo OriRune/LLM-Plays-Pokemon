@@ -1202,9 +1202,10 @@ class _Trial:
         side_goals = self.config.help.side_goals
         pathfinder = self.config.help.pathfinder
         place_notes = self.config.help.place_notes
+        menu_choice = bool(self.config.help.menu_choice)   # help that acts: a choose is parsed only with it on
         schema = (
             reply_schema(knowledge=knowledge, commentary=commentary, side_goals=side_goals, pathfinder=pathfinder,
-                         place_notes=place_notes)
+                         place_notes=place_notes, menu_choice=menu_choice)
             if self.config.model.json_schema else None
         )
         calls: list[dict[str, Any]] = []
@@ -1267,7 +1268,7 @@ class _Trial:
                 parsed = parse_reply(
                     response.text, truncated=response.truncated, knowledge=knowledge, commentary=commentary,
                     side_goals=side_goals, pathfinder=pathfinder, place_notes=place_notes,
-                    rescue=self.config.prompt.reply_rescue,
+                    rescue=self.config.prompt.reply_rescue, menu_choice=menu_choice,
                 )
                 if parsed.rescued:
                     record.extra["reply_rescued"] = True  # the object was taken out of prose or a fence around it
@@ -1305,7 +1306,7 @@ class _Trial:
                         *messages,
                         {"role": "assistant", "content": response.text or "(empty reply)"},
                         {"role": "user", "content": retry_message(invalid, knowledge=knowledge, side_goals=side_goals,
-                                                                  pathfinder=pathfinder)},
+                                                                  pathfinder=pathfinder, menu_choice=menu_choice)},
                     ]
 
         record.latency_s = latency if calls else None
