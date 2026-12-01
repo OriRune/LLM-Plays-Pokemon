@@ -67,3 +67,32 @@ change code under a live run; nothing written into run folders by hand; push onl
 in `api_key.txt` goes only into `OPENROUTER_API_KEY` for a run's process.
 
 ## Log
+
+- Nov 30, 22:05. Built on `orch`, each reviewed and tested there (2,710 emulator-free tests pass):
+  - `model.thinking_loop_cut` (core): a capped thinking call is stopped once 10 of its last 12
+    sentences were written before in the same thinking. Over the 1,488 logged thinking texts it
+    stops a looping one at a median of about 1,200 tokens; 15 of 1,110 that ended by themselves
+    would have been cut, each after such a loop. The 12B's third arm (cap 6,000) had 6 of 7
+    reflections cut at the cap with 62 to 97% of the last 6,000 characters repeated, so there is no
+    cap that helps; the one that finished used about 2,400 tokens.
+  - WP7.30 `asked_line`: "10 turns ago, in Viridian City - Mart: "... His order came in. Can I get
+    you to take it to him?" You were given Oak's Parcel, which is still in your bag." It stands
+    while the item handed over is held, survives a resume from the turn of the scene, and misses
+    Mom's line (no state change).
+  - WP8.17 `goal_review`: every goal gets keep, done or drop in each reflection, with how many
+    reviews it has been kept through; `prompt.goal_review_keeps` 3; `prompt.goal_review_limit`
+    "plan" (keep needs a new plan) or "drop" (keep is refused; unanswered, the harness sets the
+    goal aside and says so; a rewording is refused until there is progress). The real 12B on six
+    rebuilt prompts: in "plan" mode every verdict was keep; in "drop" mode all 7 goals at the limit
+    got done or drop (5 "done" though unfinished) and the new goals were concrete ("Explore the
+    north edge at x=12..13").
+  - WP5.4 the bench: `tools/bench.py list|run|report|build`, 14 tests in `states/bench/` (B1 to B7
+    battles, E1 to E6 errands), pass and fail conditions from RAM (`battle_won`, `battle_lost`,
+    `whited_out`, `healed`, `entered:<MAP>`, ...), a failed trial ends at once.
+  - WP7.29 `menu_choice`: `{"choose": "NAME"}` on every menu the harness reads; the menu shown as
+    a list. 300 random picks landed in a soak.
+- First bench runs, hosted Qwen3.6 35B, battles B1 to B6, three seeds, buttons against
+  `menu_choice`: identical pass rates (B1, B2, B5, B6 3/3 in both; B3 low HP 0/3 in both, the model
+  attacks and faints; B4 Route 22 rival 0/3 in both, perhaps not winnable with that team), 1 to 2
+  fewer turns in two tests. The model used `choose` for nearly every battle action at once, with 2
+  failed picks in about 150. $0.15. OpenRouter: $2.30 spent, $2.53 left.
