@@ -128,3 +128,7 @@ in `api_key.txt` goes only into `OPENROUTER_API_KEY` for a run's process.
   - One game (E2, review, seed 1001) took the prompt's own example, "Come back to the bakery in the
     morning", as its goal after a reflection whose reply was not JSON, and kept it for at least two
     reviews. It is the only run of all in `runs/` whose replies contain it. Not fixed.
+- 23:26. Trimmed: at about 15 s a turn the errand queue was at most about 22 h. Chain steps 3 to 6 were
+  taken off before they started (the parcel step was left running, its parent script stopped; no
+  trial was cut). The new order is in `docs/goals_2026-12-01_night.md`. Not run because of it: the
+  review arm with the old limit, E3, E5 and E6.
