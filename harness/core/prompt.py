@@ -208,12 +208,27 @@ notice is what asks for it). The model's latest ``next`` (``KnowledgeBase.next_p
 of the goals section, labelled with its turn (``NEXT_LINE``), in the ``prompt.next_turns`` prompts after
 the turn it was written on. The harness never judges the plan; it only places it beside what was done.
 
+Goal review (``goal_review``, needs ``reflection``; WP8.17). With a goal or side goal to review, the
+reflection's goals and side goals become one section, "Your goals: give each one a verdict"
+(``REVIEW_TITLE``): under ``loop_detection`` a line saying how long ago something new was met, then per
+goal a block ``Goal 1: <text>  <tag>`` (side goals ``Side goal A: ...``: a number and a letter, so that a
+small model cannot mix the two lists up), the ``goal_check`` note, how many reviews it was kept through and
+since when, the plan written when it was last kept at the limit, and, when it is at the limit (kept through
+``prompt.goal_review_keeps`` reviews in a row with no progress between them), a line saying a keep needs a
+new plan in its item's ``next``; "no milestone" is said under ``ram_facts`` and "little new met" under
+``loop_detection``. The task asks for a verdict on every goal (``_review_task``, naming those at the limit)
+after the usual question about what was learned, or after the escalation's questions. The rules describe
+``review`` and ``goals`` / ``side_goals`` that only add, drop ``done`` and show examples with a review.
+``review_retry_text`` is the follow-up asking for the goals left without a usable verdict. With the switch
+off, or nothing to review, nothing of this is built and the prompt is byte for byte what it was.
+
 Standard library plus Pillow.
 """
 from __future__ import annotations
 
 import base64
 import io
+import json
 from dataclasses import dataclass
 from typing import Any, Mapping, Sequence
 
@@ -222,6 +237,7 @@ from PIL import Image
 from harness.core.config import Config, HelpConfig
 from harness.core.interfaces import MAX_PRESSES_PER_TURN, WALKS, Button, GoTo, Observation, Press, WalkTo
 from harness.core.memory import (
+    GOAL,
     MAX_GOALS,
     MAX_SET_ASIDE,
     MAX_SIDE_GOALS,
@@ -232,6 +248,7 @@ from harness.core.memory import (
     KnowledgeBase,
     NextPlan,
     Notes,
+    SIDE,
     TranscriptTurn,
     clean_line,
     estimate_tokens,
@@ -246,11 +263,13 @@ __all__ = [
     "Prompt",
     "ReflectionReason",
     "build_prompt",
+    "GoalReviewContext",
     "build_reflection_prompt",
     "escalation_text",
     "knowledge_context",
     "mirror_text",
     "reflection_rules_text",
+    "review_retry_text",
     "rules_text",
     "select_knowledge",
     "shown_every_turn",
@@ -707,24 +726,67 @@ Example of a valid answer when nothing new happened:
 {"reasoning": "Nothing happened that I did not know already.", "remember": []}"""
 
 
+# Goal review (goal_review, WP8.17): the reflection answers for every goal. The examples are invented
+# and generic, like the others; they hint at nothing in any game.
+_FIELD_REVIEW = """
+- "review": your verdict on every goal you hold, one item each, like {"goal": 1, "verdict": "keep", "because": "..."}. "goal" is the number shown before the goal. "verdict" is one of:
+  "done": it is finished. It is taken off.
+  "drop": it is wrong, or not worth it now. It goes to "Goals you set aside".
+  "keep": you are still working on it. "because" is then required: one sentence on what you saw that says it is still worth it.
+  A goal marked "At the limit" is kept only if its item also has "next": what you will do differently for it, not the plan you wrote for it last time."""
+
+_FIELD_REVIEW_SIDE = _FIELD_REVIEW.replace(
+    'every goal you hold', 'every goal and side goal you hold', 1).replace(
+    '"goal" is the number shown before the goal.',
+    '"goal" is the label shown before it: the number of a goal ({"goal": 1, ...}), or the letter of a side goal, '
+    'in quotes ({"goal": "A", ...}).', 1)
+
+_FIELD_GOALS_REVIEW = f"""
+- "goals": optional. New goals to add, most important first. Write only goals you do not have yet: the goals you hold stay or go as your "review" says. At most {MAX_GOALS} goals in all. The part in square brackets after a goal is added for you; do not write it."""
+
+_FIELD_SIDE_GOALS_REVIEW = f"""
+- "side_goals": optional. New side goals to add: things to look at when you are near them, apart from your goals. Write only ones you do not have yet: the side goals you hold stay or go as your "review" says. At most {MAX_SIDE_GOALS} in all."""
+
+_REFLECTION_EXAMPLES_REVIEW = """
+
+Example of a valid answer:
+{"reasoning": "The bakery was closed, and the woman in the blue house said it opens in the morning.", "review": [{"goal": 1, "verdict": "keep", "because": "The woman said the bakery opens in the morning, so I can still buy the bread there.", "next": "Wait by the bakery until morning instead of knocking again."}, {"goal": 2, "verdict": "done", "because": "I found the lost key under the bench."}], "goals": ["Bring the key to the guard at the gate"], "remember": [{"name": "bakery", "text": "It was closed when I came. The woman in the blue house said it opens in the morning.", "basis": "told"}]}
+
+Example of a valid answer when nothing new happened:
+{"reasoning": "Nothing happened that I did not know already.", "review": [{"goal": 1, "verdict": "keep", "because": "The door I am heading for is still ahead of me."}], "remember": []}"""
+
+_REFLECTION_EXAMPLES_REVIEW_SIDE = _REFLECTION_EXAMPLES_REVIEW.replace(
+    '{"goal": 2, "verdict": "done", "because": "I found the lost key under the bench."}',
+    '{"goal": 2, "verdict": "done", "because": "I found the lost key under the bench."}, '
+    '{"goal": "A", "verdict": "drop", "because": "The green door is only painted on the wall."}', 1)
+
+
 def reflection_rules_text(
     adapter_text: str = "", *, side_goals: bool = False, facts: bool = False, place_notes: bool = False,
-    next_field: bool = False,
+    next_field: bool = False, review: bool = False,
 ) -> str:
     """The system message of the reflection call. It depends on no switch but ``side_goals``,
     ``ram_facts`` (``facts``: what the guide says wins over memory), ``place_notes`` (the
-    ``place_note`` and ``drop_place_notes`` fields) and ``loop_detection`` (``next_field``: the ``next``
-    field, which the escalation's reflection asks for): the reply has no actions and the memory works
-    the same at any help level."""
-    fields = (
-        [_FIELD_GOALS, _FIELD_SIDE_GOALS, _FIELD_DONE_SIDE] if side_goals else [_FIELD_GOALS, _FIELD_DONE]
-    )
+    ``place_note`` and ``drop_place_notes`` fields), ``loop_detection`` (``next_field``: the ``next``
+    field, which the escalation's reflection asks for) and ``goal_review`` (``review``: the ``review``
+    field, ``goals`` and ``side_goals`` that only add, no ``done``, examples with a review): the reply
+    has no actions and the memory works the same at any help level."""
+    if review:
+        fields = ([_FIELD_REVIEW_SIDE, _FIELD_GOALS_REVIEW, _FIELD_SIDE_GOALS_REVIEW] if side_goals
+                  else [_FIELD_REVIEW, _FIELD_GOALS_REVIEW])
+    else:
+        fields = (
+            [_FIELD_GOALS, _FIELD_SIDE_GOALS, _FIELD_DONE_SIDE] if side_goals else [_FIELD_GOALS, _FIELD_DONE]
+        )
     if next_field:
         fields.append(_FIELD_NEXT)
     fields += [_FIELD_SET_ASIDE, _FIELD_REMEMBER]
     if place_notes:
         fields += [_FIELD_PLACE_NOTE, _FIELD_DROP_PLACE_NOTES]
-    parts = [_REFLECTION_HEAD, *fields, _REFLECTION_EXAMPLES, _GUIDE_HEAD, *_guide_body(facts, place_notes, side_goals),
+    examples = _REFLECTION_EXAMPLES
+    if review:
+        examples = _REFLECTION_EXAMPLES_REVIEW_SIDE if side_goals else _REFLECTION_EXAMPLES_REVIEW
+    parts = [_REFLECTION_HEAD, *fields, examples, _GUIDE_HEAD, *_guide_body(facts, place_notes, side_goals),
              _RULES_TAIL_END]
     text = "".join(parts)
     game = adapter_text.strip()
@@ -1069,6 +1131,7 @@ def _knowledge_sections(
     next_line: str | None = None,
     target_line: str | None = None,
     goal_notes: Mapping[str, str] | None = None,
+    review_lines: Sequence[str] | None = None,
 ) -> list[tuple[str, str]]:
     """``text_seen``: the last action showed text or changed place, so a goal or a side goal may have just
     been done (a line under a list that is not empty says how to take it off). ``show_place``: show where
@@ -1076,7 +1139,18 @@ def _knowledge_sections(
     ``ages`` (the reflection: every goal says how old it is) are for the goals' stamps
     (``goal_stamp_text``). ``next_line`` (``NEXT_LINE``) ends the goals section when given.
     ``goal_notes`` (``help.goal_check``) maps a goal or side goal to the adapter's sentence about its
-    coordinates, shown on a line under it."""
+    coordinates, shown on a line under it. ``review_lines`` (the reflection under ``goal_review``, when there
+    is a goal to review) is the review section's body, which then takes the place of the goals and the
+    side goals."""
+    if review_lines is not None:
+        shown, others = select_knowledge(knowledge, context, budget_tokens, recall, unmatched=unmatched,
+                                         show_place=show_place, goal_lines=review_lines)
+        return [
+            *_pinned_section(knowledge),
+            ("goals", _section(REVIEW_TITLE, "\n".join(review_lines))),
+            *_set_aside_section(knowledge),
+            *_entry_sections(shown, others, known_title, show_place),
+        ]
     goal_lines = _stamped_goal_lines(knowledge, show_place, now, stale_turns, ages, goal_notes)
     shown, others = select_knowledge(knowledge, context, budget_tokens, recall, unmatched=unmatched, show_place=show_place,
                                      goal_lines=goal_lines)
@@ -1093,6 +1167,20 @@ def _knowledge_sections(
         if side_goals
         else []
     )
+    return [
+        *_pinned_section(knowledge),
+        ("goals", _section("Your goals", "\n".join([
+            *(goal_lines or [NONE_MARKER if knowledge.pinned else NO_GOALS_LINE]), *([next_line] if next_line else []),
+            *([target_line] if target_line else [])]))),   # prompt.target_with_goals: the adapter's line, as it is
+        *side,
+        *_set_aside_section(knowledge),
+        *_entry_sections(shown, others, known_title, show_place),
+    ]
+
+
+def _entry_sections(shown: Sequence[Entry], others: Sequence[Entry], known_title: str,
+                    show_place: bool) -> list[tuple[str, str]]:
+    """The entries shown in full (the guesses apart) and the names of the others."""
     known = [e for e in shown if e.basis != "guess"]
     guesses = [e for e in shown if e.basis == "guess"]
     guessed = (
@@ -1101,12 +1189,6 @@ def _knowledge_sections(
         else []
     )
     return [
-        *_pinned_section(knowledge),
-        ("goals", _section("Your goals", "\n".join([
-            *(goal_lines or [NONE_MARKER if knowledge.pinned else NO_GOALS_LINE]), *([next_line] if next_line else []),
-            *([target_line] if target_line else [])]))),   # prompt.target_with_goals: the adapter's line, as it is
-        *side,
-        *_set_aside_section(knowledge),
         ("knowledge", _section(known_title, "\n".join(_entry_line(e, show_place) for e in known) or NONE_MARKER)),
         *guessed,
         ("knowledge_names", _section("Other things you know (names only)", "\n".join(f"- {e.name}" for e in others) or NONE_MARKER)),
@@ -1430,6 +1512,100 @@ class ReflectionReason:
     """With ``escalation``: the model wrote no ``next`` after the previous escalation of the series."""
 
 
+@dataclass(frozen=True)
+class GoalReviewContext:
+    """What the loop knows for a goal review (``goal_review``) beyond the knowledge base itself."""
+
+    limit: int = 3
+    """``prompt.goal_review_keeps``: a goal kept through this many reviews in a row must, at the next,
+    be finished, dropped, or kept with a new plan (0: no limit)."""
+    progressed: bool = False
+    """A milestone was reached, or many new things were met, since the last review: no goal is at the
+    limit in this one (``KnowledgeBase.at_review_limit``)."""
+    since_new: int | None = None
+    """Turns since the model last met something new (the stuck detector's novelty), None when not known.
+    Shown only under ``loop_detection``, which is where novelty is spoken of."""
+
+
+REVIEW_TITLE = "Your goals: give each one a verdict"
+
+
+def _review_label_text(kind: str, label: str) -> str:
+    return f"Goal {label}" if kind == GOAL else f"Side goal {label}"
+
+
+def _review_lines(
+    knowledge: KnowledgeBase, ctx: GoalReviewContext, switches: HelpConfig, now: int | None,
+    stale_turns: int, notes: Mapping[str, str] | None,
+) -> list[str]:
+    """The review section's body: under ``loop_detection`` one line on when something new was last met,
+    then one block per goal (and with ``side_goals`` per side goal): its label and text with its tag, the
+    adapter's note under ``goal_check``, how many reviews it was kept through and the plan written when
+    last kept, and, at the limit, what a keep needs. Facts the core holds; nothing about the game."""
+    show_place = switches.ram_facts
+    lines: list[str] = []
+    if switches.loop_detection and ctx.since_new is not None:
+        lines.append(f"You last met something new (new ground, a person or text) {_turns_ago(ctx.since_new)}.")
+    for kind, label, goal in knowledge.review_targets(switches.side_goals):
+        stamp = knowledge.goal_stamp(goal) if kind == GOAL else knowledge.side_goal_stamp(goal)
+        lines.append(f"{_review_label_text(kind, label)}: {goal}"
+                     f"{goal_stamp_text(stamp, show_place, now, stale_turns, True)}{_goal_note(notes, goal)}")
+        record = knowledge.goal_review(kind, goal)
+        if record is None or record.kept == 0:
+            continue
+        times = "1 review" if record.kept == 1 else f"{record.kept} reviews"
+        line = f"     Kept through {times}"
+        if record.first is not None and now is not None:
+            line += f", the first on turn {record.first} ({_turns_ago(now - record.first)})"
+        line += "."
+        if record.plan:
+            line += f' Your plan when you last kept it (turn {record.plan_turn}): "{record.plan}"'
+        lines.append(line)
+        if knowledge.at_review_limit(kind, goal, ctx.limit, ctx.progressed):
+            between = []
+            if switches.ram_facts:
+                between.append("no milestone")
+            if switches.loop_detection:
+                between.append("little new met")
+            gap = f", with {' and '.join(between)} in between" if between else ""
+            new = "from that plan" if record.plan else "for it"
+            lines.append(f'     At the limit (kept at your last {record.streak} reviews in a row{gap}): '
+                         f'keep it only with "next" in its item, saying what you will do differently {new}.')
+    return lines
+
+
+def review_retry_text(missing: Sequence[tuple[str, str, str, object, str | None]]) -> str:
+    """The follow-up message when a review left goals without a usable verdict. ``missing`` holds
+    ``(kind, label, why, sent, last_plan)`` per goal (``why`` from ``memory.resolve_review``, ``sent``
+    the verdict that was sent when it was not one). Asks for those items only."""
+    parts = []
+    first = None
+    for kind, label, why, sent, plan in missing:
+        name = _review_label_text(kind, label).lower()
+        if why == "bad_verdict":
+            shown = sent if isinstance(sent, str) else json.dumps(sent, ensure_ascii=False, default=str)
+            what = f'"{_short_text(shown)}" is not a verdict: use "keep", "done" or "drop"'
+        elif why == "no_reason":
+            what = '"keep" needs "because": one sentence on why it is still worth it'
+        elif why == "no_new_next":
+            what = ('it is at the limit: "keep" needs "next" with a plan different from your last one for it, '
+                    f'"{plan}"' if plan else 'it is at the limit: "keep" needs "next" with your plan for it')
+        else:
+            what = "no verdict"
+        parts.append(f"{name} ({what})")
+        if first is None:
+            first = label if kind == GOAL else f'"{label}"'
+    example = '{"review": [{"goal": ' + str(first) + ', "verdict": "keep", "because": "..."}]}'
+    return ("Your review left these goals without a usable verdict: " + "; ".join(parts) + ". "
+            f"Reply with only one JSON object like {example}, with one item for each of these goals and "
+            "nothing else. The rest of your answer is kept.")
+
+
+def _short_text(text: str, limit: int = 40) -> str:
+    text = clean_line(text)
+    return text if len(text) <= limit else text[: limit - 3].rstrip() + "..."
+
+
 def _untried_of(reason: ReflectionReason, switches: HelpConfig) -> str:
     text = clean_line(reason.untried or "")
     if reason.untried_place and switches.ram_facts:
@@ -1612,6 +1788,42 @@ _REFLECTION_TASK_GOALS = (
     " Then look at each of your goals: is it finished, still wanted, or does it no longer make sense? "
     "Send the finished ones and the ones that no longer make sense in \"done\"."
 )
+_REFLECTION_TASK_REVIEW_HEAD = (
+    "What did you learn in these turns that will still be true 100 turns from now? Keep that in your memory. "
+    "Write what you saw happen or were told, and give a guess the basis \"guess\". "
+    "Fix or delete any entry that turned out to be wrong. If nothing needs to change, send an empty \"remember\" list."
+)
+_REFLECTION_TASK_ESCALATION_REVIEW = (
+    "Answer these in your reasoning, in this order, one short sentence each. "
+    "1. What did you repeat, and what happened each time? "
+    "2. Is the goal you were following still worth it? "
+    "3. What will you do differently, and what do you expect to see? Write it in \"next\"."
+)
+_REVIEW_TASK = (
+    " Then give {which} above its verdict in \"review\": \"keep\" (with \"because\"), \"done\" or \"drop\". "
+    "Every one needs a verdict; one left without is asked about again. To add a new goal, send it in \"goals\"."
+)
+_REVIEW_TASK_LIMIT = (
+    " {names} {is_are} at the limit: {keep_it} only with \"next\" in {its_their} item, saying what you will do "
+    "differently."
+)
+
+
+def _review_task(knowledge: KnowledgeBase, ctx: GoalReviewContext, side_goals: bool) -> str:
+    targets = knowledge.review_targets(side_goals)
+    has_side = any(kind == SIDE for kind, _, _ in targets)
+    which = "every goal and side goal" if has_side else "every goal"
+    text = _REVIEW_TASK.format(which=which)
+    limited = [_review_label_text(kind, label) for kind, label, goal in targets
+               if knowledge.at_review_limit(kind, goal, ctx.limit, ctx.progressed)]
+    if limited:
+        many = len(limited) > 1
+        text += _REVIEW_TASK_LIMIT.format(names=_and_list(limited), is_are="are" if many else "is",
+                                          keep_it="keep one" if many else "keep it",
+                                          its_their="its")
+    return text
+
+
 _REFLECTION_TASK_PLACE = (
     " Something lasting about the place you are in goes in \"place_note\"; send \"drop_place_notes\" with the "
     "numbers of your notes on this place that turned out wrong."
@@ -1627,17 +1839,27 @@ def build_reflection_prompt(
     reason: ReflectionReason,
     turn: int | None = None,
     goal_notes: Mapping[str, str] | None = None,
+    review: GoalReviewContext | None = None,
 ) -> Prompt:
     """The reflection call's prompt. ``goal_notes`` and ``Observation.events_text`` are shown as in
     ``build_prompt`` (``goal_check``, ``event_log``). ``observation`` is the game as it is now
     (after the turn the reflection follows). No image is sent. ``turn`` is the turn the reflection
     follows: each goal then says how long ago it was written (``goal_stamp_text`` with ``age``).
     ``transcript`` is the turns to recount: since the last reflection, or for an escalation
-    (``reason.escalation`` under ``loop_detection``) the turns of the stretch, shown folded."""
+    (``reason.escalation`` under ``loop_detection``) the turns of the stretch, shown folded.
+
+    Under ``goal_review`` (WP8.17) with a goal or side goal to review, the goals and side goals are one
+    section of labelled blocks (``_review_lines``, with ``review``: the limit, whether there was progress
+    since the last review, when something new was last met) and the task asks for a verdict on each
+    (``_review_task``); the rules describe ``review`` and ``goals`` that only add. Without a goal to
+    review, or with the switch off, the prompt is what it was before the switch."""
     switches = config.help
+    review_on = switches.goal_review and switches.knowledge_base and bool(knowledge.review_targets(switches.side_goals))
+    if review_on and review is None:
+        review = GoalReviewContext(limit=config.prompt.goal_review_keeps)
     system = reflection_rules_text(
         adapter_text, side_goals=switches.side_goals, facts=switches.ram_facts, place_notes=switches.place_notes,
-        next_field=switches.loop_detection,
+        next_field=switches.loop_detection, review=review_on,
     )
 
     escalated = reason.escalation is not None and switches.loop_detection
@@ -1670,13 +1892,23 @@ def build_reflection_prompt(
         body.append(("events", _section(EVENTS_TITLE, observation.events_text.strip("\n"))))
     if switches.asked_line and switches.ram_facts and (observation.asked_text or "").strip():
         body.append(("asked", _section(ASKED_TITLE, observation.asked_text.strip("\n"))))
+    notes = goal_notes if switches.goal_check and switches.ram_facts else None
+    review_lines = (_review_lines(knowledge, review, switches, turn, config.prompt.goal_stale_turns, notes)
+                    if review_on else None)
     body += _knowledge_sections(knowledge, "\n".join(context_parts), config.prompt.reflection_knowledge_tokens, (), "What you know", unmatched=True,
                                 side_goals=switches.side_goals, show_place=switches.ram_facts, now=turn,
                                 stale_turns=config.prompt.goal_stale_turns, ages=True,
-                                goal_notes=goal_notes if switches.goal_check and switches.ram_facts else None)
+                                goal_notes=notes, review_lines=review_lines)
     if switches.place_notes:
         body.append(_place_notes_section(knowledge, observation.location))
-    if escalated:  # built for the loop: no generic "what did you learn"
+    if review_on:
+        task = _REFLECTION_TASK_ESCALATION_REVIEW if escalated else _REFLECTION_TASK_REVIEW_HEAD
+        task += _review_task(knowledge, review, switches.side_goals)
+        if not escalated and any(name == "guesses" for name, _ in body):
+            task += _REFLECTION_TASK_GUESSES
+        if not escalated and switches.place_notes:
+            task += _REFLECTION_TASK_PLACE
+    elif escalated:  # built for the loop: no generic "what did you learn"
         task = _REFLECTION_TASK_ESCALATION if knowledge.goals else _REFLECTION_TASK_ESCALATION_NO_GOALS
     else:
         task = _REFLECTION_TASK

@@ -619,6 +619,15 @@ class PromptConfig:
     logged and quoted at the next escalation)."""
     next_tokens: int = 40
     """Knowledge base: ``next`` is cut past this many tokens (estimated), and the model is told."""
+    goal_review_keeps: int = 3
+    """Goal review (``help.goal_review``): a goal kept through this many reviews in a row, with no
+    progress between them (no milestone, and new things met on fewer than ``goal_review_new_share`` of
+    the turns), is at the limit at the next review: ``keep`` is then taken only with a ``next`` that is not
+    the plan written when it was last kept. 0: no limit."""
+    goal_review_new_share: float = 0.34
+    """Goal review: the stretch since the last review counts as progress when the stuck detector's
+    novelty was new on at least this share of its counted turns. At 1/6 (the area notice's own measure)
+    the goal that held a 9B model for 140 turns would have reached the limit once, after 125 turns."""
     reply_rescue: bool = True
     """A reply that is not JSON alone but holds exactly one complete JSON object (prose before it, a
     code fence after a sentence) is used, and the turn record says it was rescued. False keeps the
@@ -651,6 +660,11 @@ class PromptConfig:
         _set(self, "knowledge_restate_share", share)
         _set(self, "goal_stale_turns", _int("prompt.goal_stale_turns", self.goal_stale_turns, 0))
         _set(self, "next_turns", _int("prompt.next_turns", self.next_turns, 0))
+        _set(self, "goal_review_keeps", _int("prompt.goal_review_keeps", self.goal_review_keeps, 0))
+        new_share = _float("prompt.goal_review_new_share", self.goal_review_new_share, lo=0.0)
+        if new_share > 1:
+            raise ConfigError(f"prompt.goal_review_new_share: must be at most 1, got {new_share}")
+        _set(self, "goal_review_new_share", new_share)
         _bool("prompt.reply_rescue", self.reply_rescue)
         _bool("prompt.target_with_goals", self.target_with_goals)
         _bool("prompt.comments_in_history", self.comments_in_history)
