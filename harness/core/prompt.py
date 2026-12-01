@@ -215,7 +215,7 @@ from __future__ import annotations
 import base64
 import io
 from dataclasses import dataclass
-from typing import Any, Sequence
+from typing import Any, Mapping, Sequence
 
 from PIL import Image
 
@@ -944,13 +944,27 @@ def goal_stamp_text(
 
 
 def _stamped_goal_lines(
-    knowledge: KnowledgeBase, show_place: bool, now: int | None, stale_turns: int, age: bool = False
+    knowledge: KnowledgeBase, show_place: bool, now: int | None, stale_turns: int, age: bool = False,
+    notes: Mapping[str, str] | None = None,
 ) -> list[str]:
-    """The goals, numbered, each with its stamp (``goal_stamp_text``)."""
+    """The goals, numbered, each with its stamp (``goal_stamp_text``) and, with ``notes``
+    (``help.goal_check``), the adapter's sentence about its coordinates on a line of its own."""
     return [
-        f"{i}. {g}{goal_stamp_text(knowledge.goal_stamp(g), show_place, now, stale_turns, age)}"
+        f"{i}. {g}{goal_stamp_text(knowledge.goal_stamp(g), show_place, now, stale_turns, age)}{_goal_note(notes, g)}"
         for i, g in enumerate(knowledge.goals, start=1)
     ]
+
+
+def _goal_note(notes: Mapping[str, str] | None, goal: str) -> str:
+    """The line under a goal that says what is at its coordinates now (``Adapter.spot_of``), indented
+    and in round brackets so that it reads as added by the harness; empty without one."""
+    note = (notes or {}).get(goal)
+    note = " ".join(note.split()) if isinstance(note, str) else ""
+    return f"\n     ({note})" if note else ""
+
+
+EVENTS_TITLE = "What has happened in the game"
+"""The section of ``Observation.events_text`` (``help.event_log``)."""
 
 
 def select_knowledge(
@@ -1051,19 +1065,22 @@ def _knowledge_sections(
     ages: bool = False,
     next_line: str | None = None,
     target_line: str | None = None,
+    goal_notes: Mapping[str, str] | None = None,
 ) -> list[tuple[str, str]]:
     """``text_seen``: the last action showed text or changed place, so a goal or a side goal may have just
     been done (a line under a list that is not empty says how to take it off). ``show_place``: show where
     each entry and goal was written (``ram_facts``). ``now`` (the prompt's turn), ``stale_turns`` and
     ``ages`` (the reflection: every goal says how old it is) are for the goals' stamps
-    (``goal_stamp_text``). ``next_line`` (``NEXT_LINE``) ends the goals section when given."""
-    goal_lines = _stamped_goal_lines(knowledge, show_place, now, stale_turns, ages)
+    (``goal_stamp_text``). ``next_line`` (``NEXT_LINE``) ends the goals section when given.
+    ``goal_notes`` (``help.goal_check``) maps a goal or side goal to the adapter's sentence about its
+    coordinates, shown on a line under it."""
+    goal_lines = _stamped_goal_lines(knowledge, show_place, now, stale_turns, ages, goal_notes)
     shown, others = select_knowledge(knowledge, context, budget_tokens, recall, unmatched=unmatched, show_place=show_place,
                                      goal_lines=goal_lines)
     if goal_lines and text_seen:
         goal_lines.append(GOALS_DONE_LINE)
     side_lines = [
-        f"- {g}{goal_stamp_text(knowledge.side_goal_stamp(g), show_place, now, stale_turns, ages)}"
+        f"- {g}{goal_stamp_text(knowledge.side_goal_stamp(g), show_place, now, stale_turns, ages)}{_goal_note(goal_notes, g)}"
         for g in knowledge.side_goals
     ]
     if side_lines and text_seen:
@@ -1177,8 +1194,13 @@ def build_prompt(
     escalation: Escalation | None = None,
     plan: NextPlan | None = None,
     plan_missing: bool = False,
+    goal_notes: Mapping[str, str] | None = None,
 ) -> Prompt:
     """Assemble one turn's prompt. See the module docstring for the layout.
+
+    ``goal_notes`` maps a goal or side goal to what the adapter says is at its coordinates now
+    (``Adapter.spot_of``; the loop asks on every prompt): shown under the goal only with ``goal_check``.
+    ``Observation.events_text`` is shown before the goals only with ``event_log``.
 
     ``escalation`` is the stuck detector's ``Escalation`` on a turn where notices were ignored (None
     otherwise): under ``loop_detection`` the Notice section is ``escalation_text`` in place of ``nudge``
@@ -1237,6 +1259,9 @@ def build_prompt(
         lines = notes.render(show_location=switches.ram_facts) if notes is not None else []
         head.append(("notes", _section("Your notes", "\n".join(lines) or NONE_MARKER)))
 
+    if switches.event_log and switches.ram_facts and (observation.events_text or "").strip():
+        head.append(("events", _section(EVENTS_TITLE, observation.events_text.strip("\n"))))
+
     if switches.knowledge_base:
         kb = knowledge if knowledge is not None else KnowledgeBase()
         context = knowledge_context(switches, observation, feedback, seen_text)
@@ -1246,6 +1271,7 @@ def build_prompt(
             show_place=switches.ram_facts, now=turn, stale_turns=config.prompt.goal_stale_turns,
             next_line=next_line(kb.next_plan, turn, config.prompt.next_turns),
             target_line=_goals_target(config, observation),
+            goal_notes=goal_notes if switches.goal_check and switches.ram_facts else None,
         )
         if switches.place_notes:
             head.append(_place_notes_section(kb, observation.location))
@@ -1595,8 +1621,10 @@ def build_reflection_prompt(
     transcript: Sequence[TranscriptTurn],
     reason: ReflectionReason,
     turn: int | None = None,
+    goal_notes: Mapping[str, str] | None = None,
 ) -> Prompt:
-    """The reflection call's prompt. ``observation`` is the game as it is now
+    """The reflection call's prompt. ``goal_notes`` and ``Observation.events_text`` are shown as in
+    ``build_prompt`` (``goal_check``, ``event_log``). ``observation`` is the game as it is now
     (after the turn the reflection follows). No image is sent. ``turn`` is the turn the reflection
     follows: each goal then says how long ago it was written (``goal_stamp_text`` with ``age``).
     ``transcript`` is the turns to recount: since the last reflection, or for an escalation
@@ -1633,9 +1661,12 @@ def build_reflection_prompt(
         dialog = _trim_block(observation.dialog_text)
         body.append(("dialog", _section("Dialog", dialog or NONE_MARKER)))
         context_parts.append(dialog)
+    if switches.event_log and switches.ram_facts and (observation.events_text or "").strip():
+        body.append(("events", _section(EVENTS_TITLE, observation.events_text.strip("\n"))))
     body += _knowledge_sections(knowledge, "\n".join(context_parts), config.prompt.reflection_knowledge_tokens, (), "What you know", unmatched=True,
                                 side_goals=switches.side_goals, show_place=switches.ram_facts, now=turn,
-                                stale_turns=config.prompt.goal_stale_turns, ages=True)
+                                stale_turns=config.prompt.goal_stale_turns, ages=True,
+                                goal_notes=goal_notes if switches.goal_check and switches.ram_facts else None)
     if switches.place_notes:
         body.append(_place_notes_section(knowledge, observation.location))
     if escalated:  # built for the loop: no generic "what did you learn"

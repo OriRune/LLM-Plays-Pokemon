@@ -910,6 +910,7 @@ class _Trial:
                          and observation.location != self._last_location)
         self._last_location = observation.location
         self.adapter_text = self.adapter.prompt_text()
+        goal_notes = self._goal_notes()
         prompt = build_prompt(
             self.config,
             self.adapter_text,
@@ -932,6 +933,7 @@ class _Trial:
             escalation=escalation,
             plan=plan,
             plan_missing=plan_missing,
+            goal_notes=goal_notes,
         )
         self.recall = ()
         self.knowledge_notice = None
@@ -985,6 +987,9 @@ class _Trial:
         record.extra["map_memory_text"] = observation.map_memory_text  # logged whatever the switches say
         record.extra["target_text"] = observation.target_text
         record.extra["route_text"] = observation.route_text  # logged whatever visit_record says
+        if goal_notes:
+            record.extra["goal_notes"] = goal_notes  # logged whatever goal_check says
+        record.extra["events_text"] = observation.events_text  # logged whatever event_log says
         team, opposing = _members(observation.team), _members(observation.opposing)
         record.extra["team"] = team  # for the watch window and viewer; never in the prompt
         record.extra["opposing"] = opposing
@@ -1439,6 +1444,25 @@ class _Trial:
             return None
         return where if isinstance(where, str) and where.strip() else None
 
+    def _goal_notes(self) -> dict[str, str]:
+        """What the adapter's optional ``spot_of`` (see ``Adapter``) says is, right now, at the
+        coordinates each goal and side goal names: goal text to one sentence, only for goals it has
+        something to say about. Asked on every prompt whatever the switches say (``build_prompt`` shows
+        it only under ``goal_check``). A missing method or any failure gives nothing; it must read
+        only, never step the game."""
+        spot_of = getattr(self.adapter, "spot_of", None)
+        if spot_of is None or self.knowledge is None:
+            return {}
+        notes: dict[str, str] = {}
+        for goal in (*self.knowledge.goals, *self.knowledge.side_goals):
+            try:
+                note = spot_of(goal)
+            except Exception:
+                continue
+            if isinstance(note, str) and note.strip():
+                notes[goal] = " ".join(note.split())
+        return notes
+
     def _stale_goals(self, turn: int) -> list[str]:
         """The goals and side goals written ``prompt.goal_stale_turns`` turns ago or more (none when that is 0)."""
         limit = self.config.prompt.goal_stale_turns
@@ -1579,8 +1603,10 @@ class _Trial:
         was = record.extra.get("location")  # where the player was when the notice was made, before the act
         if reason.untried and was and was != observation.location:
             reason = replace(reason, untried_place=was)  # the list names tiles of that place, not of this one
+        goal_notes = self._goal_notes()
         prompt = build_reflection_prompt(
-            self.config, self.adapter_text, observation, self.knowledge, recount, reason, turn=turn
+            self.config, self.adapter_text, observation, self.knowledge, recount, reason, turn=turn,
+            goal_notes=goal_notes,
         )
         place_notes = self.config.help.place_notes
         schema = reflection_schema(place_notes=place_notes) if self.config.model.json_schema else None

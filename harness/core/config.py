@@ -56,6 +56,12 @@ walk when it is on). The model needs coordinates to use it, so it needs
 naming where to explore next: a way out not used, else a side of the place not seen, else ground not
 walked, else the exit toward a place with something left (``Observation.target_text``). It is its
 own switch because naming one tile answers "where to go", which the explored text alone does not.
+``goal_check`` (opt-in, in no preset, needs ``knowledge_base`` and ``ram_facts``) adds, under each goal
+or side goal that names coordinates, one line saying what is at them in the place the player is in now
+(the adapter's optional ``spot_of``). ``event_log`` (opt-in, in no preset, needs ``ram_facts``) shows a
+short list of the moments the game's own state changed, each with the text the game showed then
+(``Observation.events_text``). Neither says what to do.
+
 ``visit_record`` (opt-in, in no preset, needs ``exploration_map``) shows what the adapter's memory
 holds of the player's comings and goings: after an act that changed the place, how often the place
 entered or left was visited and what the last visit there held (``ActResult.visit_note``, added to the
@@ -152,6 +158,8 @@ HELP_SWITCHES: tuple[str, ...] = (
     "thinking_on_demand",
     "explore_target",
     "visit_record",
+    "goal_check",
+    "event_log",
 )
 
 # ---- NOT YET IMPLEMENTED ---------------------------------------------------
@@ -170,7 +178,7 @@ NOT_IMPLEMENTED_SWITCHES: frozenset[str] = frozenset(
 #: ``full`` leaves them off (``knowledge_base`` would clash with ``notes``).
 OPT_IN_SWITCHES: frozenset[str] = frozenset(
     {"knowledge_base", "reflection", "commentary", "side_goals", "pathfinder", "place_notes", "walk_around",
-     "thinking_on_demand", "explore_target", "visit_record"}
+     "thinking_on_demand", "explore_target", "visit_record", "goal_check", "event_log"}
 )
 
 _BASELINE_ON = frozenset(
@@ -439,6 +447,8 @@ class HelpConfig:
     thinking_on_demand: bool | None = None
     explore_target: bool | None = None
     visit_record: bool | None = None
+    goal_check: bool | None = None
+    event_log: bool | None = None
 
     def __post_init__(self) -> None:
         _str("help.preset", self.preset)
@@ -483,6 +493,15 @@ class HelpConfig:
         if self.visit_record and not self.exploration_map:
             raise ConfigError(
                 "help: help.visit_record needs help.exploration_map on: the visits are part of the exploration memory"
+            )
+        if self.goal_check and not (self.knowledge_base and self.ram_facts):
+            raise ConfigError(
+                "help: help.goal_check needs help.knowledge_base and help.ram_facts on: it says what the game holds "
+                "at the coordinates a goal names"
+            )
+        if self.event_log and not self.ram_facts:
+            raise ConfigError(
+                "help: help.event_log needs help.ram_facts on: the events are changes read from the game's memory"
             )
         if self.walk_around and not self.pathfinder:
             raise ConfigError(

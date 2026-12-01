@@ -266,6 +266,12 @@ class Observation:
     # changes, with a repeated cycle folded; None otherwise. Shown only under ``visit_record``.
     route_text: str | None = None
 
+    # The moments the game's own state changed (the story moved on, something was received or handed
+    # over, the team grew), newest last, each with the place and the text the game showed then; None
+    # when there is none. The game's words and RAM facts only, never what to do. Shown only under
+    # ``event_log`` (in the prompt and in the reflection).
+    events_text: str | None = None
+
     team: tuple[TeamMember, ...] = ()
     """The player's team, in order, for the watch window and the turn log only."""
 
@@ -443,6 +449,14 @@ class Adapter(Protocol):
     #       in the goal's tag ("[in Pallet Town; written turn 30]"), so that a goal written while inside
     #       a house about a sign outside does not read as being about the house. Reads only; never steps
     #       the emulator, and must give the same answer for the same memory (replays depend on it)."""
+    #
+    #   def spot_of(self, text: str) -> str | None:
+    #       """One short sentence saying what is, right now, at the coordinates a text (a goal) names in
+    #       the place the player is in ("Here, (10,5) is open ground with nobody on it."), or None when
+    #       the text names no coordinates or the adapter cannot tell. A fact about the current map only:
+    #       never where to go and never whether the goal is right. The core asks it for every goal and
+    #       side goal on every prompt and shows the answer under the goal only with ``goal_check`` on.
+    #       Reads only; never steps the emulator."""
 
     def describe(self) -> dict[str, Any]:
         """Identity for the run config: game code, revision, ROM SHA-1,
