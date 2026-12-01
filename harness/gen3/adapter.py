@@ -332,6 +332,21 @@ class Gen3Adapter:
         group, num = self._flags.map_id()
         return self.explorer.place_of(f"{group}.{num}", text)
 
+    def spot_of(self, text: str) -> str | None:
+        """What is, right now, at the coordinates a text (a goal) names, in the place the player is in
+        (``spots.py``, WP7.26), or None (no coordinates, no tile map: a battle, a menu). From the last
+        settled reading and the exploration memory only; reads nothing, no frame passes."""
+        from harness.gen3.spots import Spotter, spot_text
+        reading = self._reading
+        if reading is None or reading[1] is None:
+            return None
+        cached = self.__dict__.get("_spotter")
+        if cached is None or cached[0] is not reading:
+            s = reading[0].snapshot
+            cached = self._spotter = (reading, Spotter(self.explorer, f"{s.map_group}.{s.map_num}", reading[1],
+                                                       self.profile))
+        return spot_text(text, cached[1])
+
     def label_now(self, label: str) -> str:
         """A location label as this adapter writes it today (``facts.place_label``): a label written
         before WP7.13 (``Pallet Town - Player's House 1F``) becomes ``Pallet Town - your house 1F``;
