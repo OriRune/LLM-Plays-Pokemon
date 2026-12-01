@@ -28,7 +28,7 @@ calling it help.
 - [x] 4. Tests that cannot tell the arms apart are repaired or dropped: B4 may be unwinnable with
       its team (0 of 3 in both hosted arms).
 - [x] 5. More seeds on whatever looked promising in goal 1.
-- [ ] 6. Other small local models on the tests that told something: Ornith 1.5 9B, Qwen3.5 9B,
+- [x] 6. Other small local models on the tests that told something: Ornith 1.5 9B, Qwen3.5 9B,
       Gemma E4B, one server at a time.
 - [ ] 7. Two or three 300-turn 12B games with what helped, against the same without it.
 - [ ] 8. By 16:30: bench table, results page, summary for the user (what was found, what was not,

@@ -291,3 +291,14 @@ in `api_key.txt` goes only into `OPENROUTER_API_KEY` for a run's process.
     menu's example (which names the first entry): no sign in the reasoning; not excluded.
   - Scoring: `battle_ran` is a pass in B3, and one button game passed by pressing RUN while meaning
     FIGHT (reader). Two of the six button passes were `ran`; without them 4/10 won in each arm.
+- Dec 1, 11:24. Qwen3.5 9B (text only, ten seeds, one switch apart, `run5` at `1a1b4d9`), passed: B3
+  buttons 4/10, names 4/10; B5 buttons 6/10, names 7/10. No difference shown (B5 Fisher p = 1.0). Both
+  9B models together: B3 10/20 and 8/20, B5 11/20 and 12/20. In B3 with names it only attacked, like
+  Ornith: the ten replies name FIGHT and TACKLE and never BAG.
+  - So the gain of `menu_choice` was seen on the 12B only. One way to read it: a model that
+    already decides well is held back by the keys, and a model that does not is not helped. Three
+    models and two battles do not show it. The battle of the 12B also had the picture.
+- Dec 1, 11:24. Goal 6 done (Gemma E4B not run). Qwen's server stopped, 12B back. Goal 7 runs:
+  `full_games.sh` from `run5` (code `1a1b4d9`), 300-turn games from the bedroom, in order
+  names seed 1001, buttons seed 1001, names 1002, buttons 1002 (names without types: nothing the screen
+  does not show), no new game after 15:00. A reader is on the Qwen games.
