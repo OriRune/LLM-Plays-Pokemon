@@ -316,3 +316,22 @@ Suggested next, for the user to decide: (1) make the reflection finish (thinking
 reflections, or a higher cap) since goal revision is what every stall waits on; (2) show the target
 line where the goals are, or let a goal be tied to it, since models follow goals and not the line;
 (3) the 12B from the parcel.
+
+## Evening of Nov 30: the user's three decisions
+
+The user is back and decided: (1) try reflections with thinking off and with a larger thinking
+cap, and compare; (2) show the target line with the goals; (3) run the 12B from the parcel.
+
+- 18:30: Nemotron 3.5 Bolt stopped by operator quit at turn 60 with a save
+  (`runs/20261130-173657_*`, `manual_000060.state`): `left_house` at 3 and nothing more, no skipped
+  turn, 66 s a turn on average (median 30; reflections and thinking turns take minutes). Stopped to
+  free the one model slot for the decided work; it can be resumed with the line its log gives.
+- `prompt.target_with_goals` (core, off by default, merged, 3,089 passed): the target line becomes
+  the last line of "Your goals", words unchanged.
+- Four arms from the 12B's parcel save (`milestone_parcel_obtained.state`, turn 310, same seed), 190
+  turns each, run one after another by `parcel_chain.sh` in the scratchpad:
+  `configs/parcel_12b_control.toml` (fixes alone), `_reflect_plain.toml` (reflections without
+  thinking), `_cap6000.toml` (cap 6,000), `_goals_target.toml` (target with the goals). Compare:
+  `pokedex_obtained` and the turn, reflections finished vs cut, whether a goal about the parcel is
+  written and kept, target lines followed. One game per arm: a difference between arms can be
+  chance, so read the logs, not only the milestone.
