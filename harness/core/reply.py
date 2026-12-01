@@ -130,6 +130,19 @@ are the turn log's form of an action and of an executed item.
 A reflection reply (``parse_reflection``) has ``reasoning`` and optional
 ``goals`` and ``remember`` only, with the same rules, and no ``actions``.
 
+Goal review (``parse_reflection(..., review=True)``, the ``goal_review`` switch, WP8.17). A reflection
+may also carry ``review``: a list with one item per goal, ``{"goal": 1, "verdict": "keep", "because":
+"...", "next": "..."}``. ``goal`` is the label the prompt showed (a number for a goal, a letter for a side
+goal; ``"goal 2"``, ``"2."`` or ``"Side goal B"`` are read as the label too) or else the goal's text;
+``verdict`` is ``keep``, ``done`` or ``drop`` (any case); ``because`` and ``next`` are text. Like
+``side_goals``, nothing in ``review`` makes the reply invalid: every item is kept as a ``ReviewItem``
+(what could not be read is None) and the loop decides, per goal, whether the answer can be used
+(``memory.resolve_review``) and asks again for the goals left without one. A ``review`` that is not a
+list is dropped whole (``review_problem``). Under the switch ``goals`` only adds goals, so a list of up to
+twice ``MAX_GOALS`` (the old goals sent back with the new ones) is not ``too_many_goals``: the knowledge
+base keeps what fits. ``parse_review_reply`` reads the answer to that follow-up question: one JSON object
+with ``review`` (a bare list is taken as the review), anything else in it ignored but ``next``.
+
 Standard library only, apart from ``harness.core.interfaces`` and
 ``harness.core.memory``.
 """
@@ -225,6 +238,20 @@ MAX_DONE = MAX_GOALS + MAX_SIDE_GOALS
 """Goals one ``done`` may name."""
 _DONE_SCHEMA: dict[str, Any] = {"type": "array", "maxItems": MAX_DONE, "items": {"type": "string"}}
 _NEXT_SCHEMA: dict[str, Any] = {"type": ["string", "null"]}
+_REVIEW_SCHEMA: dict[str, Any] = {
+    "type": "array",
+    "items": {
+        "type": "object",
+        "properties": {
+            "goal": {"type": ["integer", "string"]},
+            "verdict": {"type": "string", "enum": ["keep", "done", "drop"]},
+            "because": {"type": "string"},
+            "next": {"type": "string"},
+        },
+        "required": ["goal", "verdict"],
+        "additionalProperties": False,
+    },
+}
 
 _WALK_ITEM_SCHEMA: dict[str, Any] = {
     "type": "object",
@@ -285,12 +312,19 @@ REFLECTION_SCHEMA: dict[str, Any] = {
 }
 
 
-def reflection_schema(*, place_notes: bool = False) -> dict[str, Any]:
-    """The reflection schema; with ``place_notes`` it also has ``place_note`` and ``drop_place_notes``."""
-    if not place_notes:
+def reflection_schema(*, place_notes: bool = False, review: bool = False) -> dict[str, Any]:
+    """The reflection schema; with ``place_notes`` it also has ``place_note`` and ``drop_place_notes``,
+    with ``review`` (the ``goal_review`` switch) ``review``, right after ``reasoning``, and ``goals``
+    with twice the length limit."""
+    if not place_notes and not review:
         return REFLECTION_SCHEMA
-    properties = {**REFLECTION_SCHEMA["properties"], "place_note": _PLACE_NOTE_SCHEMA,
-                  "drop_place_notes": _DROP_PLACE_NOTES_SCHEMA}
+    properties = dict(REFLECTION_SCHEMA["properties"])
+    if review:
+        reasoning = properties.pop("reasoning")
+        properties = {"reasoning": reasoning, "review": _REVIEW_SCHEMA, **properties,
+                      "goals": {**_GOALS_SCHEMA, "maxItems": 2 * MAX_GOALS}}
+    if place_notes:
+        properties.update(place_note=_PLACE_NOTE_SCHEMA, drop_place_notes=_DROP_PLACE_NOTES_SCHEMA)
     return {**REFLECTION_SCHEMA, "properties": properties}
 
 
@@ -363,6 +397,23 @@ class ParsedReply:
 
 
 @dataclass(frozen=True)
+class ReviewItem:
+    """One item of a reflection's ``review`` as sent. ``label`` is the goal's label read from ``goal``
+    (``"2"``, ``"B"``), else None; ``text`` the goal named by its words when ``goal`` was text and not a
+    label; ``verdict`` ``keep``, ``done`` or ``drop`` (lower case), else None and ``bad_verdict`` holds
+    what was sent; ``because`` and ``next`` flattened, None when absent or not text. ``raw`` is the item
+    as it came, for the log."""
+
+    label: str | None
+    text: str | None
+    verdict: str | None
+    because: str | None = None
+    next: str | None = None
+    bad_verdict: object = None
+    raw: object = None
+
+
+@dataclass(frozen=True)
 class ParsedReflection:
     reasoning: str
     goals: tuple[str, ...] | None = None
@@ -387,6 +438,10 @@ class ParsedReflection:
     next: str | None = None
     """What the model says it will do differently (``next``), flattened; None when none was sent."""
     next_problem: str | None = None
+    review: tuple[ReviewItem, ...] | None = None
+    """The goal review (``review=True``): the items as sent, None when no ``review`` was sent (or it was
+    not a list)."""
+    review_problem: str | None = None
 
 
 # A single Markdown fence around the whole reply, with an optional "json" tag.
@@ -579,7 +634,7 @@ def _parse_name(raw: Any, where: str) -> str:
     return name
 
 
-def _parse_goals(data: dict[str, Any]) -> tuple[str, ...] | None:
+def _parse_goals(data: dict[str, Any], limit: int = MAX_GOALS) -> tuple[str, ...] | None:
     goals = data.get("goals")
     if goals is None:
         return None
@@ -589,8 +644,8 @@ def _parse_goals(data: dict[str, Any]) -> tuple[str, ...] | None:
         if not isinstance(goal, str):
             raise InvalidReply("bad_type", f"goal {index} must be a string, not {_kind(goal)}")
     kept = tuple(clean_line(g) for g in goals if clean_line(g))
-    if len(kept) > MAX_GOALS:
-        raise InvalidReply("too_many_goals", f"there are {len(kept)} goals; the limit is {MAX_GOALS}")
+    if len(kept) > limit:
+        raise InvalidReply("too_many_goals", f"there are {len(kept)} goals; the limit is {limit}")
     return kept
 
 
@@ -721,6 +776,79 @@ def _parse_done(data: dict[str, Any]) -> tuple[tuple[str, ...] | None, str | Non
     return _parse_goal_list(data, "done", "finished goal", "finished goals", MAX_DONE)
 
 
+_LABEL = re.compile(r"\A\s*(?:side[\s_-]*goal|goal)?\s*#?\s*([0-9]{1,2}|[A-Za-z])\s*[.:)]?\s*\Z", re.IGNORECASE)
+
+
+def _review_label(raw: Any) -> tuple[str | None, str | None]:
+    """``(label, text)`` of a review item's ``goal``: a number (an integer, or text such as ``"2"``,
+    ``"goal 2"``, ``"2."``) or a letter (``"B"``, ``"Side goal B"``) is a label; any other text names
+    the goal by its words."""
+    if isinstance(raw, bool):
+        return None, None
+    if isinstance(raw, int):
+        return str(raw), None
+    if isinstance(raw, str):
+        match = _LABEL.match(raw)
+        if match:
+            label = match.group(1)
+            return (str(int(label)) if label.isdigit() else label.upper()), None
+        return None, clean_line(raw) or None
+    return None, None
+
+
+def _text_or_none(raw: Any) -> str | None:
+    return (clean_line(raw) or None) if isinstance(raw, str) else None
+
+
+def _parse_review(data: Any) -> tuple[tuple[ReviewItem, ...] | None, str | None]:
+    """``(items, problem)`` for a ``review`` (``data`` is the reply object, or the list itself). Never an
+    invalid reply: a value that is not a list is dropped whole, an item that is not an object is
+    skipped, and what an item lacks is None."""
+    raw = data.get("review") if isinstance(data, dict) else data
+    if raw is None:
+        return None, None
+    if not isinstance(raw, list):
+        return None, f"your review must be a list, not {_kind(raw)}, so it was left out"
+    items = []
+    for item in raw:
+        if not isinstance(item, dict):
+            continue
+        label, text = _review_label(item.get("goal"))
+        verdict = item.get("verdict")
+        word = verdict.strip().lower() if isinstance(verdict, str) else None
+        ok = word if word in ("keep", "done", "drop") else None
+        items.append(ReviewItem(label, text, ok, _text_or_none(item.get("because")), _text_or_none(item.get("next")),
+                                None if ok else verdict, item))
+    return tuple(items), None
+
+
+def parse_review_reply(
+    text: str, truncated: bool = False, *, rescue: bool = False,
+) -> tuple[tuple[ReviewItem, ...], str | None]:
+    """Read the answer to the goal review's follow-up question: one JSON object with ``review`` (a bare
+    JSON list is taken as the review itself); other fields are ignored but ``next``, returned so that a
+    keep that needs a plan can use it. With ``rescue`` the one object holding ``review`` is taken out of
+    other text. Raises ``InvalidReply`` when the text is not JSON or holds no review list."""
+    if truncated:
+        raise InvalidReply("truncated", "the reply was cut off before it finished")
+    body = _unwrap(text)
+    data: Any
+    try:
+        data = _DECODER.decode(body)
+    except ValueError:
+        found = [o for o in objects_in(text) if "review" in o] if rescue else []
+        if len(found) != 1:
+            raise InvalidReply("not_json", "the reply is not one JSON object") from None
+        data = found[0]
+    if not isinstance(data, (dict, list)):
+        raise InvalidReply("not_object", f"the reply is {_kind(data)}, not a JSON object")
+    items, problem = _parse_review(data)
+    if items is None:
+        raise InvalidReply("missing_field", problem or "the reply has no 'review' list")
+    plan = _text_or_none(data.get("next")) if isinstance(data, dict) else None
+    return items, plan
+
+
 def _within_limit(presses: tuple[Action, ...], asked: int) -> tuple[tuple[Action, ...], tuple[int, int] | None]:
     """The leading whole actions whose running press total stays within ``MAX_PRESSES_PER_TURN`` and
     ``(asked, used)`` when some were dropped (None when all fit). The first action that does not fit
@@ -825,6 +953,7 @@ def parse_reply(
 
 def parse_reflection(
     text: str, truncated: bool = False, *, side_goals: bool = False, place_notes: bool = False, rescue: bool = False,
+    review: bool = False,
 ) -> ParsedReflection:
     """Validate a reflection reply: ``reasoning`` and optional ``goals`` and
     ``remember`` (and ``side_goals`` when that switch is on) and ``set_aside``, nothing else
@@ -836,7 +965,10 @@ def parse_reflection(
                 else ("goals", "done", "next", "remember", "set_aside"))
     if place_notes:
         optional = (*optional, "place_note", "drop_place_notes")
+    if review:
+        optional = ("review", *optional)
     _check_keys(data, required=("reasoning",), optional=optional, where="the reply")
+    items, review_problem = _parse_review(data) if review else (None, None)
     side, side_problem = _parse_side_goals(data) if side_goals else (None, None)
     aside, aside_problem = _parse_set_aside(data)
     place_note, place_problem = _parse_place_note(data) if place_notes else (None, None)
@@ -844,7 +976,8 @@ def parse_reflection(
     done, done_problem = _parse_done(data)
     plan, plan_problem = _parse_next(data)
     return ParsedReflection(
-        reasoning=_parse_reasoning(data), goals=_parse_goals(data), remember=_parse_remember(data),
+        reasoning=_parse_reasoning(data), goals=_parse_goals(data, 2 * MAX_GOALS if review else MAX_GOALS),
+        remember=_parse_remember(data), review=items, review_problem=review_problem,
         side_goals=side, side_goals_problem=side_problem, set_aside=aside, set_aside_problem=aside_problem,
         place_note=place_note, place_note_problem=place_problem, drop_place_notes=drop, drop_place_notes_problem=drop_problem,
         rescued=rescued, done=done or (), done_problem=done_problem, next=plan, next_problem=plan_problem,

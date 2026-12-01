@@ -138,6 +138,22 @@ numbered 2 or more the loop passes the prompt the ``next`` written since the pre
 series (``plan``), or ``plan_missing`` when none was; both go into ``extra["escalation"]`` (``plan``,
 ``plan_missing``) and to the escalation's reflection. ``kept_goals`` is still logged, no longer said.
 
+Goal review (``goal_review``, WP8.17). A reflection with a goal or side goal to review asks for a verdict on
+each (``build_reflection_prompt`` with a ``GoalReviewContext``: ``prompt.goal_review_keeps``, whether the
+stretch since the last reflection with a valid reply had progress, a milestone or new things met on at
+least ``prompt.goal_review_new_share`` of its turns with a novelty set, and the detector's turns since
+something new). ``memory.resolve_review`` matches the reply's ``review`` to the goals; an item of the old
+``done`` that names a goal left without a verdict is its ``done``. When goals are left without a usable
+verdict, the one retry a reflection has becomes a follow-up that asks for those goals only
+(``prompt.review_retry_text``; the first answer is an attempt with ``invalid_reason`` ``review_incomplete``
+and everything else in it is applied); a goal still unanswered is kept as ``unreviewed`` and the model is
+told so on its next turn. The full retry of a whole reflection cost as much as the follow-up's prompt and
+risked losing the goals and writes the first answer carried. Everything is in ``extra["reflection"]
+["review"]`` (``targets``, ``at_limit``, ``progressed``, ``stretch``, ``verdicts``, ``unreviewed``,
+``followup``, ``stray``, ``ignored_goals``, ...), and the list changes have ``reason`` ``review``. The
+harness takes no goal off by itself: at the limit it refuses a ``keep`` without a new plan, which is a
+refused answer, not a changed list.
+
 Goals and side goals new to a list are stamped with ``about``: the adapter's optional ``place_of(text)``
 (found with ``getattr``; a failure or a missing method gives None), the place their text points at.
 
@@ -231,6 +247,10 @@ from harness.core.saves import (
 )
 from harness.core.story import STORY_SEED_OFFSET, STORY_SUFFIX, StoryKeeper, Stretch, write_entry
 from harness.core.stuck import Escalation, StuckDetector, StuckStatus, WalkReminder
+# Goal review (WP8.17), imported apart so that the lists above stay as they were.
+from harness.core.memory import GOAL, Verdict, match_goal, resolve_review
+from harness.core.prompt import GoalReviewContext, review_retry_text
+from harness.core.reply import parse_review_reply
 
 # A trial ends with an error after this many turns in a row where the model
 # server could not be reached or answered with an error.
@@ -685,6 +705,9 @@ class _Trial:
         self.adapter_text = ""
         self.transcript: list[TranscriptTurn] = []  # the latest turns (at most _TRANSCRIPT_KEEP), for reflections
         self._looked_back_turn = 0  # the turn the last reflection with a valid reply followed
+        # goal review: the stretch since the last reflection with a valid reply (turns whose novelty was
+        # new, turns with a novelty set, milestones), which says whether a goal can be at the limit
+        self._stretch = {"turns_new": 0, "turns_counted": 0, "milestones": 0}
         self.last_reflection_turn = 0
         self._escalation_goals: tuple[str, ...] | None = None  # the goals at the previous escalation of a series
         self._escalation_turn: int | None = None  # the turn of the previous escalation
@@ -1549,6 +1572,24 @@ class _Trial:
             )
         )
         del self.transcript[:-_TRANSCRIPT_KEEP]
+        stuck = record.extra.get("stuck")
+        if isinstance(stuck, dict):
+            self._stretch["turns_new"] += bool(stuck.get("novel"))
+            self._stretch["turns_counted"] += bool(stuck.get("area_counted"))
+        self._stretch["milestones"] += len(record.milestones_new)
+
+    def _review_context(self, record: TurnRecord) -> GoalReviewContext:
+        """The goal review's view of the stretch since the last review: progress is a milestone, or new
+        things met on at least ``prompt.goal_review_new_share`` of the turns with a novelty set; when
+        something new was last met is the stuck detector's count, given while it has met anything."""
+        s = self._stretch
+        share = self.config.prompt.goal_review_new_share
+        progressed = s["milestones"] > 0 or (s["turns_counted"] > 0 and s["turns_new"] >= share * s["turns_counted"])
+        stuck = record.extra.get("stuck")
+        since = stuck.get("turns_since_novelty") if isinstance(stuck, dict) else None
+        if not isinstance(since, int) or not self.detector.summary().get("novelty_tokens"):
+            since = None
+        return GoalReviewContext(self.config.prompt.goal_review_keeps, progressed, since)
 
     def _maybe_hold_for_reflection(
         self, record: TurnRecord, screenshot: Any, label: str | None, area: int = 0, untried: str | None = None,
@@ -1613,12 +1654,36 @@ class _Trial:
         if reason.untried and was and was != observation.location:
             reason = replace(reason, untried_place=was)  # the list names tiles of that place, not of this one
         goal_notes = self._goal_notes()
+        # Goal review (goal_review): every goal and side goal gets a verdict; see _apply_review.
+        targets = self.knowledge.review_targets(self.config.help.side_goals) if self.config.help.goal_review else []
+        review_ctx = self._review_context(record) if targets else None
         prompt = build_reflection_prompt(
             self.config, self.adapter_text, observation, self.knowledge, recount, reason, turn=turn,
-            goal_notes=goal_notes,
+            goal_notes=goal_notes, review=review_ctx,
         )
         place_notes = self.config.help.place_notes
-        schema = reflection_schema(place_notes=place_notes) if self.config.model.json_schema else None
+        schema = (reflection_schema(place_notes=place_notes, review=bool(targets))
+                  if self.config.model.json_schema else None)
+        review_info: dict[str, Any] = {}
+        answers: dict[tuple[str, str], Verdict] = {}
+        problems: dict[tuple[str, str], tuple[str, object]] = {}
+        at_limit: set[tuple[str, str]] = set()
+        plans: dict[tuple[str, str], str | None] = {}
+        followup = False
+        if targets:
+            assert review_ctx is not None
+            for kind, _, goal in targets:
+                record_of = self.knowledge.goal_review(kind, goal)
+                plans[(kind, goal)] = record_of.plan if record_of else None
+                if self.knowledge.at_review_limit(kind, goal, review_ctx.limit, review_ctx.progressed):
+                    at_limit.add((kind, goal))
+            review_info = {
+                "limit": review_ctx.limit, "progressed": review_ctx.progressed, "stretch": dict(self._stretch),
+                "since_new": review_ctx.since_new,
+                "at_limit": [label for kind, label, goal in targets if (kind, goal) in at_limit],
+                "targets": [{"kind": kind, "label": label, "goal": goal} for kind, label, goal in targets],
+                "followup": False, "stray": [],
+            }
         max_tokens = self.config.prompt.reflection_max_tokens
         info: dict[str, Any] = {
             "trigger": pending.trigger,
@@ -1681,16 +1746,53 @@ class _Trial:
                     thinking, why = "off", "retry_after_cut"
                 continue
             try:
+                if followup:  # the answer to "these goals have no usable verdict"
+                    items, plan = parse_review_reply(response.text, truncated=response.truncated,
+                                                     rescue=self.config.prompt.reply_rescue)
+                    asked = [t for t in targets if (t[0], t[2]) in problems]
+                    more, still, stray = resolve_review(items, asked, at_limit=at_limit, plans=plans,
+                                                        top_next=plan or (parsed.next if parsed else None), by="retry")
+                    answers.update(more)
+                    problems = {k: v for k, v in problems.items() if k not in more}
+                    for key, why in still.items():
+                        if key in problems and why[0] != "no_verdict":
+                            problems[key] = why   # what was wrong with the second try, when it tried
+                    review_info["stray"] += stray
+                    info["invalid_reason"] = None
+                    break
                 parsed = parse_reflection(
                     response.text, truncated=response.truncated, side_goals=self.config.help.side_goals,
-                    place_notes=place_notes, rescue=self.config.prompt.reply_rescue,
+                    place_notes=place_notes, rescue=self.config.prompt.reply_rescue, review=bool(targets),
                 )
                 if parsed.rescued:
                     info["rescued"] = True
                 info["invalid_reason"] = None
+                if targets:
+                    answers, problems, stray = resolve_review(parsed.review or (), targets, at_limit=at_limit,
+                                                              plans=plans, top_next=parsed.next)
+                    review_info["stray"] += stray
+                    self._done_as_verdicts(parsed.done, targets, answers, problems, review_info)
+                    if problems and attempt == 0:
+                        # One follow-up asking only for the goals left without a usable verdict, in place of
+                        # the one retry an invalid reply gets: the rest of this answer is kept.
+                        info["attempts"].append(_attempt(response, "review_incomplete").to_json())
+                        missing = [(kind, label, problems[(kind, goal)][0], _sent_verdict(problems[(kind, goal)][1]),
+                                    plans.get((kind, goal))) for kind, label, goal in targets if (kind, goal) in problems]
+                        messages = [
+                            *messages,
+                            {"role": "assistant", "content": response.text or "(empty reply)"},
+                            {"role": "user", "content": review_retry_text(missing)},
+                        ]
+                        followup = True
+                        review_info["followup"] = True
+                        continue
                 break
             except InvalidReply as invalid:
                 info["invalid_reason"] = invalid.reason
+                if followup:   # the answer kept from the first reply stands; the goals left stay unreviewed
+                    review_info["followup_invalid"] = invalid.reason
+                    review_info["followup_raw"] = response.text
+                    break
                 if attempt == 0:
                     info["attempts"].append(
                         Attempt(
@@ -1710,14 +1812,22 @@ class _Trial:
                     ]
 
         changes = []
+        if parsed is not None and followup and info["invalid_reason"]:
+            review_info["followup_invalid"] = info["invalid_reason"]   # e.g. the follow-up's thinking ran long
+            info["invalid_reason"] = None
         if parsed is not None:
             info["reasoning"] = parsed.reasoning
             shown = shown_every_turn(self.config.help, observation)  # the facts this reflection was shown
-            changes = self.knowledge.apply(
-                parsed.goals, parsed.remember, turn, side_goals=parsed.side_goals, set_aside=parsed.set_aside,
-                shown=shown, place=observation.location, done=parsed.done, about=self._place_of,
-                next_text=parsed.next, next_start=turn + 1,
-            )
+            if targets:
+                changes, notices = self._apply_review(parsed, targets, answers, problems, review_info, turn,
+                                                      review_ctx, shown, observation)
+            else:
+                notices = []
+                changes = self.knowledge.apply(
+                    parsed.goals, parsed.remember, turn, side_goals=parsed.side_goals, set_aside=parsed.set_aside,
+                    shown=shown, place=observation.location, done=parsed.done, about=self._place_of,
+                    next_text=parsed.next, next_start=turn + 1,
+                )
             if place_notes:
                 changes += self.knowledge.apply_place(
                     observation.location, parsed.place_note, turn, drop=parsed.drop_place_notes, shown=shown
@@ -1730,9 +1840,10 @@ class _Trial:
             for key in ("place_note_problem", "drop_place_notes_problem", "done_problem", "next_problem", "writes_cut"):
                 if getattr(parsed, key):
                     info[key] = getattr(parsed, key)
-            self.knowledge_notice = _join_notices(self.knowledge_notice, [c.notice for c in changes if c.notice])
+            self.knowledge_notice = _join_notices(self.knowledge_notice, [c.notice for c in changes if c.notice] + notices)
             self.result.reflections += 1
             self._looked_back_turn = turn  # the next ordinary reflection recounts the turns after this one
+            self._stretch = {"turns_new": 0, "turns_counted": 0, "milestones": 0}
         else:
             self.result.reflection_failures += 1
         self.last_reflection_turn = turn
@@ -1743,6 +1854,8 @@ class _Trial:
             record.latency_s = latency if record.latency_s is None else record.latency_s + latency
             record.prompt_tokens = _add(record.prompt_tokens, prompt_tokens)
             record.completion_tokens = _add(record.completion_tokens, completion_tokens)
+        if review_info:
+            info["review"] = review_info
         record.extra["reflection"] = info
         self.notify(
             "reflection",
@@ -1753,6 +1866,68 @@ class _Trial:
             invalid_reason=info["invalid_reason"],
             latency_s=info["latency_s"],
         )
+
+    @staticmethod
+    def _done_as_verdicts(done, targets, answers, problems, review_info) -> None:
+        """Under ``goal_review``: an item of the reply's ``done`` that names a goal left without a usable
+        verdict is that goal's verdict ``done`` (the model said it); one that names a goal with a verdict is
+        ignored (the verdict decides). Items naming no goal reviewed are left for ``finish`` (goals set aside)."""
+        texts = [(kind, goal) for kind, _, goal in targets]
+        used, ignored = [], []
+        for item in done or ():
+            index = match_goal(item, [g for _, g in texts])
+            if index is None:
+                continue
+            key = texts[index]
+            if key in answers:
+                ignored.append(item)
+                continue
+            label = next(lb for k, lb, g in targets if (k, g) == key)
+            answers[key] = Verdict(key[0], label, key[1], "done", by="done_field", raw=item)
+            problems.pop(key, None)
+            used.append(item)
+        if used:
+            review_info["done_as_verdict"] = used
+        if ignored:
+            review_info["done_ignored"] = ignored
+
+    def _apply_review(self, parsed, targets, answers, problems, review_info, turn, ctx, shown, observation):
+        """Apply a reflection under ``goal_review``: first what is not about the goals held (``set_aside``,
+        ``done`` for goals set aside, ``remember``, ``next``), as ``KnowledgeBase.apply``, then the review
+        (``KnowledgeBase.apply_review``): every goal with no usable verdict is kept as ``unreviewed``, and the
+        model is told so. ``goals`` and ``side_goals`` only add. Returns the changes and the notices."""
+        texts = [g for _, _, g in targets]
+        done_rest = [d for d in parsed.done if match_goal(d, texts) is None]
+        plan = parsed.next or next((v.plan for v in answers.values() if v.plan), None)
+        changes = self.knowledge.apply(
+            None, parsed.remember, turn, set_aside=parsed.set_aside, shown=shown, place=observation.location,
+            done=done_rest, about=self._place_of, next_text=plan, next_start=turn + 1,
+        )
+        verdicts: list[Verdict] = []
+        notices: list[str] = []
+        for kind, label, goal in targets:
+            v = answers.get((kind, goal))
+            if v is None:
+                why, raw = problems.get((kind, goal), ("no_verdict", None))
+                v = Verdict(kind, label, goal, "unreviewed", why=why, raw=raw)
+                name = f"goal {label}" if kind == GOAL else f"side goal {label}"
+                notices.append(f'Your review gave no usable verdict for {name} ("{_short_goal(goal)}"), so it was kept.')
+            verdicts.append(v)
+        review_changes, ignored = self.knowledge.apply_review(
+            verdicts, turn, progressed=ctx.progressed, add_goals=parsed.goals,
+            add_side=parsed.side_goals if self.config.help.side_goals else None,
+            place=observation.location, about=self._place_of,
+        )
+        for item in ignored:
+            if item["why"] == "full":
+                notices.append(f'"{_short_goal(str(item["goal"]))}" was not added: you hold as many goals as fit.')
+        review_info["verdicts"] = [v.to_json() for v in verdicts]
+        review_info["unreviewed"] = [v.label for v in verdicts if v.verdict == "unreviewed"]
+        if ignored:
+            review_info["ignored_goals"] = ignored
+        if parsed.review_problem:
+            review_info["review_problem"] = parsed.review_problem
+        return changes + review_changes, notices
 
     # ----------------------------------------------------------------- story
 
@@ -2409,6 +2584,15 @@ def _attempt(response: ModelResponse, reason: str) -> Attempt:
         prompt_tokens=response.prompt_tokens,
         completion_tokens=response.completion_tokens,
     )
+
+
+def _short_goal(text: str, limit: int = 60) -> str:
+    return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
+
+
+def _sent_verdict(raw: object) -> object:
+    """The verdict a review item sent, for the follow-up's wording (None when there was no item)."""
+    return raw.get("verdict") if isinstance(raw, dict) else None
 
 
 def _join_notices(existing: str | None, notices: Sequence[str]) -> str | None:

@@ -73,6 +73,7 @@ __all__ = [
     "BASES",
     "Change",
     "Entry",
+    "GoalReview",
     "History",
     "HistoryEntry",
     "KnowledgeBase",
@@ -82,6 +83,8 @@ __all__ = [
     "Notes",
     "PlaceNote",
     "TranscriptTurn",
+    "VERDICTS",
+    "Verdict",
     "clean_line",
     "cut_text",
     "estimate_tokens",
@@ -91,7 +94,9 @@ __all__ = [
     "match_words",
     "name_key",
     "parse_basis",
+    "resolve_review",
     "restate_share",
+    "review_label",
 ]
 
 
@@ -761,6 +766,154 @@ class SetAside:
         return {"text": self.text, "turn": self.turn}
 
 
+VERDICTS = ("keep", "done", "drop")
+"""What a goal review (switch ``goal_review``) may say of a goal: still worked on, finished, or set aside."""
+
+GOAL, SIDE = "goal", "side"
+"""The two kinds of goal a review goes through: goals are labelled 1, 2, ... and side goals A, B, ..."""
+
+
+@dataclass(frozen=True)
+class GoalReview:
+    """What the goal reviews made of one goal (or side goal), kept with the goal through rewordings
+    (as its ``GoalStamp``) and saved in ``knowledge.json``.
+
+    ``kept`` counts the reviews it was kept through (an unanswered one counts: not answering must not
+    reset anything), ``streak`` those of them in a row with nothing between them that counts as
+    progress (the loop says: a milestone, or enough new things met); ``first`` is the turn of the
+    first review it was kept through; ``plan`` the last ``next`` written while keeping it, with its turn."""
+
+    kept: int = 0
+    streak: int = 0
+    first: int | None = None
+    plan: str | None = None
+    plan_turn: int | None = None
+
+    def to_json(self) -> dict[str, object]:
+        data: dict[str, object] = {"kept": self.kept, "streak": self.streak}
+        if self.first is not None:
+            data["first"] = self.first
+        if self.plan is not None:
+            data["plan"] = self.plan
+            data["plan_turn"] = self.plan_turn
+        return data
+
+
+@dataclass(frozen=True)
+class Verdict:
+    """One goal's outcome in a review. ``verdict`` is one of ``VERDICTS``, or ``unreviewed`` when no
+    usable answer came (the goal is then kept, and ``why`` says what was wrong: ``no_verdict``,
+    ``bad_verdict``, ``no_reason``, ``no_new_next``). ``by`` says where the answer came from: ``reply``,
+    ``retry`` (the follow-up that asked for the missing ones) or ``done_field`` (the reply's ``done``)."""
+
+    kind: str
+    label: str
+    goal: str
+    verdict: str
+    because: str | None = None
+    plan: str | None = None
+    why: str | None = None
+    by: str | None = None
+    raw: object = None
+
+    def to_json(self) -> dict[str, object]:
+        data: dict[str, object] = {"kind": self.kind, "label": self.label, "goal": self.goal, "verdict": self.verdict}
+        for key in ("because", "plan", "why", "by", "raw"):
+            if getattr(self, key) is not None:
+                data[key] = getattr(self, key)
+        return data
+
+
+def review_label(kind: str, index: int) -> str:
+    """The label of the ``index``-th (from 0) goal or side goal, as the prompt shows it and the reply
+    sends it back: ``1``, ``2``, ... for goals, ``A``, ``B``, ... for side goals."""
+    return str(index + 1) if kind == GOAL else chr(ord("A") + index)
+
+
+def resolve_review(
+    items, targets: "list[tuple[str, str, str]]", *, at_limit: "set[tuple[str, str]] | frozenset" = frozenset(),
+    plans: "dict[tuple[str, str], str | None] | None" = None, top_next: str | None = None, by: str = "reply",
+) -> tuple[dict[tuple[str, str], Verdict], dict[tuple[str, str], tuple[str, object]], list[dict[str, object]]]:
+    """Match a review's items to the goals they answer.
+
+    ``items`` are the parsed items (each with ``label``, ``text``, ``verdict``, ``because``, ``next``,
+    ``raw``: ``reply.ReviewItem``). ``targets`` are ``(kind, label, text)`` for every goal and side goal
+    reviewed. An item names its goal by label, or else by text (``match_goal``: the same words, else the
+    closest rewording). ``at_limit`` holds the ``(kind, text)`` of goals where ``keep`` needs a ``next``
+    (the item's own, else ``top_next``) that is not a rewording of ``plans[(kind, text)]``.
+
+    Returns ``(answers, problems, stray)``: the usable verdict per ``(kind, text)``; for each goal with
+    no usable verdict, why and the item that came closest (``no_verdict`` when no item named it,
+    ``bad_verdict``, ``no_reason`` for a keep without "because", ``no_new_next``); and the items that
+    named no goal or a goal already answered. Pure."""
+    by_label = {(label.upper() if kind == SIDE else label): (kind, text) for kind, label, text in targets}
+    texts = [(kind, text) for kind, _, text in targets]
+    plans = plans or {}
+    answers: dict[tuple[str, str], Verdict] = {}
+    problems: dict[tuple[str, str], tuple[str, object]] = {}
+    stray: list[dict[str, object]] = []
+    for item in items:
+        key = None
+        label = getattr(item, "label", None)
+        if label is not None:
+            key = by_label.get(label.upper())
+        if key is None and getattr(item, "text", None):
+            index = match_goal(item.text, [t for _, t in texts])
+            key = texts[index] if index is not None else None
+        raw = getattr(item, "raw", None)
+        if key is None:
+            stray.append({"raw": raw, "why": "names no goal"})
+            continue
+        if key in answers:
+            stray.append({"raw": raw, "why": "a second item for the same goal"})
+            continue
+        kind, text = key
+        verdict = getattr(item, "verdict", None)
+        because = getattr(item, "because", None)
+        plan = getattr(item, "next", None) or None
+        why = None
+        if verdict not in VERDICTS:
+            why = "bad_verdict"
+        elif verdict == "keep" and not because:
+            why = "no_reason"
+        elif verdict == "keep" and key in at_limit:
+            plan = plan or top_next
+            last = plans.get(key)
+            if not plan or (last and (same_words(plan, last) or is_rewording(plan, last))):
+                why = "no_new_next"
+        if why is not None:
+            if key not in problems:
+                problems[key] = (why, raw)
+            continue
+        label_of = next(lb for k, lb, t in targets if (k, t) == key)
+        answers[key] = Verdict(kind, label_of, text, verdict, because or None,
+                               plan if verdict == "keep" else None, by=by, raw=raw)
+        problems.pop(key, None)
+    for key in texts:
+        if key not in answers and key not in problems:
+            problems[key] = ("no_verdict", None)
+    return answers, problems, stray
+
+
+def _carry_reviews(old: "list[str]", reviews: dict[str, GoalReview], new: "list[str]") -> dict[str, GoalReview]:
+    """The review records of a goal list after it changed from ``old`` to ``new``, matched as
+    ``carry_stamps`` matches stamps: a goal that stayed keeps its record, a new goal that rewords an old
+    one takes that one's (so rewording a goal does not start its count again), any other has none."""
+    out: dict[str, GoalReview] = {}
+    unused = [g for g in old if g not in new]
+    for goal in new:
+        if goal in old:
+            if goal in reviews:
+                out[goal] = reviews[goal]
+            continue
+        index = match_goal(goal, unused)
+        if index is not None:
+            source = unused.pop(index)
+            if source in reviews:
+                out[goal] = reviews[source]
+    return out
+
+
 def aside_text(item: object) -> str:
     """The text of one set-aside item as the logs carry it (``{"text", "turn"}``; a bare string also works)."""
     if isinstance(item, dict):
@@ -917,6 +1070,10 @@ class KnowledgeBase:
     the goals that have one, only while not empty) hold each goal's ``GoalStamp``; a file without them loads
     with no stamps, and those goals stay unstamped while they are re-sent unchanged.
 
+    ``"goals_reviewed"`` and ``"side_goals_reviewed"`` (``{"<goal>": {"kept", "streak", "first"?, "plan"?,
+    "plan_turn"?}}``, only while not empty) hold what the goal reviews made of each goal (``GoalReview``,
+    switch ``goal_review``), carried through rewordings like the stamps; older files load without them.
+
     ``"next": {"text", "turn", "start", "place"?}`` is the model's latest ``next`` (``NextPlan``), only
     while there is one; it is cut past ``next_tokens``.
 
@@ -956,6 +1113,8 @@ class KnowledgeBase:
         self._entries: dict[str, Entry] = {}
         self._places: dict[str, list[PlaceNote]] = {}
         self._next: NextPlan | None = None
+        self._goal_reviews: dict[str, GoalReview] = {}
+        self._side_reviews: dict[str, GoalReview] = {}
 
     @classmethod
     def from_config(cls, config: "Config", path: Path | str | None = None) -> "KnowledgeBase":
@@ -984,6 +1143,98 @@ class KnowledgeBase:
     def side_goal_stamp(self, goal: str) -> GoalStamp | None:
         """As ``goal_stamp``, for a side goal."""
         return self._side_stamps.get(goal)
+
+    def goal_review(self, kind: str, goal: str) -> GoalReview | None:
+        """What the reviews made of this goal (``kind`` ``GOAL``) or side goal (``SIDE``) so far, or None."""
+        return (self._goal_reviews if kind == GOAL else self._side_reviews).get(goal)
+
+    def review_targets(self, side_goals: bool = False) -> list[tuple[str, str, str]]:
+        """``(kind, label, text)`` of every goal a review goes through: the goals labelled 1, 2, ... and,
+        with ``side_goals``, the side goals labelled A, B, ... Pinned goals are never reviewed."""
+        out = [(GOAL, review_label(GOAL, i), g) for i, g in enumerate(self._goals)]
+        if side_goals:
+            out += [(SIDE, review_label(SIDE, i), g) for i, g in enumerate(self._side_goals)]
+        return out
+
+    def at_review_limit(self, kind: str, goal: str, limit: int, progressed: bool) -> bool:
+        """Whether this review may keep the goal only with a new plan: it was kept through ``limit``
+        reviews in a row (0: no limit) and nothing since the last one counts as progress."""
+        record = self.goal_review(kind, goal)
+        return limit > 0 and not progressed and record is not None and record.streak >= limit
+
+    def apply_review(
+        self, verdicts: "list[Verdict]", turn: int, *, progressed: bool,
+        add_goals: "list[str] | tuple[str, ...] | None" = None, add_side: "list[str] | tuple[str, ...] | None" = None,
+        place: str | None = None, about: AboutFn | None = None,
+    ) -> tuple[list[Change], list[dict[str, object]]]:
+        """Apply a goal review (switch ``goal_review``): each reviewed goal's record counts this review
+        (``kept`` + 1; ``streak`` + 1, or 1 when ``progressed``; a plan given with a keep becomes its
+        ``plan``); ``done`` takes a goal off for good, ``drop`` sets it aside (side goals too), ``keep``
+        and ``unreviewed`` leave it. Then ``add_goals`` / ``add_side`` (the reflection's ``goals`` and
+        ``side_goals``) only add: an item with the words of a goal still held, or a rewording of one
+        (``match_goal``), is ignored, and so is one past the list's cap or one the operator pinned. A new
+        goal that rewords a goal this review took off takes that goal's stamp and record (as any
+        rewording does), so dropping a goal and writing it again does not start its count again.
+
+        Returns the list changes (``reason`` ``review``) and the ignored items (``{"goal", "why", "as"?}``,
+        ``why`` one of ``already_held``, ``full``, ``pinned``). Saves."""
+        by_key = {(v.kind, v.goal): v for v in verdicts}
+        old_goals, old_side = list(self._goals), list(self._side_goals)
+        for kind, goals, reviews in ((GOAL, old_goals, self._goal_reviews), (SIDE, old_side, self._side_reviews)):
+            for goal in goals:
+                v = by_key.get((kind, goal))
+                if v is None:
+                    continue
+                rec = reviews.get(goal) or GoalReview()
+                plan, plan_turn = (_cut(clean_line(v.plan), self.next_tokens)[0], turn) if v.plan else (rec.plan, rec.plan_turn)
+                reviews[goal] = GoalReview(rec.kept + 1, 1 if progressed else rec.streak + 1,
+                                           turn if rec.first is None else rec.first, plan, plan_turn)
+
+        def stays(kind: str, goal: str) -> bool:
+            v = by_key.get((kind, goal))
+            return v is None or v.verdict not in ("done", "drop")
+
+        new_goals = [g for g in old_goals if stays(GOAL, g)]
+        new_side = [g for g in old_side if stays(SIDE, g)]
+        held = [(GOAL, review_label(GOAL, i), g) for i, g in enumerate(old_goals) if stays(GOAL, g)]
+        held += [(SIDE, review_label(SIDE, i), g) for i, g in enumerate(old_side) if stays(SIDE, g)]
+        ignored: list[dict[str, object]] = []
+        for kind, add, target, cap in ((GOAL, add_goals, new_goals, MAX_GOALS), (SIDE, add_side, new_side, MAX_SIDE_GOALS)):
+            for raw in add or ():
+                text = clean_goal(raw)
+                if not text:
+                    continue
+                if self._is_pinned(text):
+                    ignored.append({"goal": text, "why": "pinned"})
+                    continue
+                index = match_goal(text, [g for _, _, g in held])
+                if index is not None:
+                    k, label, _ = held[index]
+                    ignored.append({"goal": text, "why": "already_held", "as": ("goal " if k == GOAL else "side goal ") + label})
+                    continue
+                if any(same_words(text, g) for g in target):
+                    continue
+                if len(target) >= cap:
+                    ignored.append({"goal": text, "why": "full"})
+                    continue
+                target.append(text)
+
+        changes: list[Change] = []
+        change = self.set_goals(new_goals, turn, place, about)
+        if change is not None:
+            changes.append(replace(change, reason="review"))
+        change = self.set_side_goals(new_side, turn, place, about)
+        if change is not None:
+            changes.append(replace(change, reason="review"))
+        dropped = [v.goal for v in verdicts if v.verdict == "drop"]
+        if dropped:
+            moved = self._update_set_aside(dropped, turn, park_old=True)
+        else:
+            moved = self._update_set_aside([], turn, park_old=False)   # a new goal may take one up again
+        if moved is not None:
+            changes.append(replace(moved, reason="review"))
+        self.save()
+        return changes, ignored
 
     @property
     def next_plan(self) -> NextPlan | None:
@@ -1044,6 +1295,7 @@ class KnowledgeBase:
         place = _clean_location(place)
         old, self._goals = list(self._goals), new
         self._goal_stamps = carry_stamps(old, self._goal_stamps, new, turn, place, about)
+        self._goal_reviews = _carry_reviews(old, self._goal_reviews, new)
         notice = "Some of your goals were too long or too many and were cut short." if cut else None
         return Change("goals", turn, old=old, new=list(new), cut=cut, notice=notice, place=place)
 
@@ -1067,6 +1319,7 @@ class KnowledgeBase:
         place = _clean_location(place)
         old, self._side_goals = list(self._side_goals), new
         self._side_stamps = carry_stamps(old, self._side_stamps, new, turn, place, about)
+        self._side_reviews = _carry_reviews(old, self._side_reviews, new)
         notice = "Some of your side goals were too long or too many and were cut short." if cut else None
         return Change("side_goals", turn, old=old, new=list(new), cut=cut, notice=notice, place=place)
 
@@ -1168,10 +1421,12 @@ class KnowledgeBase:
         if goals != self._goals:
             old, self._goals = list(self._goals), goals
             self._goal_stamps = {g: s for g, s in self._goal_stamps.items() if g in goals}
+            self._goal_reviews = {g: r for g, r in self._goal_reviews.items() if g in goals}
             changes.append(Change("goals", turn, old=old, new=list(goals), reason="done"))
         if side != self._side_goals:
             old, self._side_goals = list(self._side_goals), side
             self._side_stamps = {g: s for g, s in self._side_stamps.items() if g in side}
+            self._side_reviews = {g: r for g, r in self._side_reviews.items() if g in side}
             changes.append(Change("side_goals", turn, old=old, new=list(side), reason="done"))
         if aside != self._set_aside:
             before, self._set_aside = list(self._set_aside), aside
@@ -1443,6 +1698,11 @@ class KnowledgeBase:
             data["places"] = places
         if self._next is not None:
             data["next"] = self._next.to_json()
+        for key, reviews, goals in (("goals_reviewed", self._goal_reviews, self._goals),
+                                    ("side_goals_reviewed", self._side_reviews, self._side_goals)):
+            kept = {g: reviews[g].to_json() for g in goals if g in reviews}
+            if kept:
+                data[key] = kept
         return data
 
     def save(self, path: Path | str | None = None) -> None:
@@ -1484,6 +1744,8 @@ class KnowledgeBase:
         kb._set_aside = kb._set_aside[-MAX_SET_ASIDE:]
         kb._goal_stamps = _load_stamps(data.get("goals_written"), kb._goals)        # absent in older files
         kb._side_stamps = _load_stamps(data.get("side_goals_written"), kb._side_goals)
+        kb._goal_reviews = _load_reviews(data.get("goals_reviewed"), kb._goals)    # absent before WP8.17
+        kb._side_reviews = _load_reviews(data.get("side_goals_reviewed"), kb._side_goals)
         for item in data.get("entries", []):
             if not isinstance(item, dict):
                 continue
@@ -1515,6 +1777,30 @@ class KnowledgeBase:
                                                                 for x in (turn, start))):
                 kb._next = NextPlan(clean_line(text), turn, start, _clean_location(where) if isinstance(where, str) else None)
         return kb
+
+
+def _load_reviews(raw: object, goals: list[str]) -> dict[str, GoalReview]:
+    """The review records of a ``knowledge.json`` (``{"<goal>": {"kept", "streak", "first"?, "plan"?,
+    "plan_turn"?}}``) for the goals it lists; anything malformed is skipped (that goal has no record)."""
+    out: dict[str, GoalReview] = {}
+    if not isinstance(raw, dict):
+        return out
+
+    def count(value: object) -> int | None:
+        return value if isinstance(value, int) and not isinstance(value, bool) and value >= 0 else None
+
+    for text, item in raw.items():
+        goal = clean_goal(text) if isinstance(text, str) else ""
+        if goal not in goals or not isinstance(item, dict):
+            continue
+        kept, streak = count(item.get("kept")), count(item.get("streak", 0))
+        if kept is None or streak is None:
+            continue
+        plan = item.get("plan")
+        plan = clean_line(plan) if isinstance(plan, str) and clean_line(plan) else None
+        out[goal] = GoalReview(kept, min(streak, kept), count(item.get("first")), plan,
+                               count(item.get("plan_turn")) if plan else None)
+    return out
 
 
 def _load_stamps(raw: object, goals: list[str]) -> dict[str, GoalStamp]:
