@@ -335,3 +335,17 @@ cap, and compare; (2) show the target line with the goals; (3) run the 12B from 
   `pokedex_obtained` and the turn, reflections finished vs cut, whether a goal about the parcel is
   written and kept, target lines followed. One game per arm: a difference between arms can be
   chance, so read the logs, not only the milestone.
+- 18:50: the user agreed to the next steps (get the next step into the goals; make reflections
+  finish; check goals against the map; keep what the game asked; battle help; repeated trials) and
+  offered $4.83 of OpenRouter credit, for hosted models and for games run beside the local one.
+  Rule 9 in AGENTS.md now carries that exception. Prices read from OpenRouter's model list:
+  Claude Haiku 5.5 and GPT-6 Luna $0.10 / $0.50 per million tokens in / out. Balance confirmed
+  $4.83. Both probed (text, image, JSON, thinking on and off, cost reported per call).
+- Side branch `orch` (not merged while the 12B chain runs on `main`): the core half of two new
+  opt-in switches, `goal_check` (under each goal, what the adapter's `spot_of` says is at its
+  coordinates now) and `event_log` (`Observation.events_text`: the moments the game's state
+  changed, with the game's text), and `cost_usd` in each model call's log. Agents: WP7.26
+  (`spot_of`), WP7.27 (the event log), both based on `orch`.
+- 18:55: Haiku 5.5 and Luna started from the `orch` worktree (ladder help with the screenshot,
+  seed 1000, 200 turns, `configs/openrouter_*.toml` there), about 2 s a turn, $0.0006 and $0.0004 a
+  turn.
