@@ -1447,16 +1447,24 @@ class _Trial:
     def _goal_notes(self) -> dict[str, str]:
         """What the adapter's optional ``spot_of`` (see ``Adapter``) says is, right now, at the
         coordinates each goal and side goal names: goal text to one sentence, only for goals it has
-        something to say about. Asked on every prompt whatever the switches say (``build_prompt`` shows
-        it only under ``goal_check``). A missing method or any failure gives nothing; it must read
+        something to say about. It is given the place the goal's tag names (``GoalStamp.about``, the
+        adapter's own ``place_of`` when the goal was written) so that it can speak of that place
+        first. Asked on every prompt whatever the switches say (``build_prompt`` shows it only under
+        ``goal_check``). A missing method or any failure gives nothing; it must read
         only, never step the game."""
         spot_of = getattr(self.adapter, "spot_of", None)
         if spot_of is None or self.knowledge is None:
             return {}
         notes: dict[str, str] = {}
-        for goal in (*self.knowledge.goals, *self.knowledge.side_goals):
+        stamps = [(g, self.knowledge.goal_stamp(g)) for g in self.knowledge.goals]
+        stamps += [(g, self.knowledge.side_goal_stamp(g)) for g in self.knowledge.side_goals]
+        for goal, stamp in stamps:
+            about = stamp.about if stamp is not None else None   # the place the goal's coordinates are in
             try:
-                note = spot_of(goal)
+                try:
+                    note = spot_of(goal, about=about)
+                except TypeError:        # an adapter whose spot_of takes the text alone
+                    note = spot_of(goal)
             except Exception:
                 continue
             if isinstance(note, str) and note.strip():

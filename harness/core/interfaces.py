@@ -450,12 +450,14 @@ class Adapter(Protocol):
     #       a house about a sign outside does not read as being about the house. Reads only; never steps
     #       the emulator, and must give the same answer for the same memory (replays depend on it)."""
     #
-    #   def spot_of(self, text: str) -> str | None:
+    #   def spot_of(self, text: str, about: str | None = None) -> str | None:
     #       """One short sentence saying what is, right now, at the coordinates a text (a goal) names in
     #       the place the player is in ("Here, (10,5) is open ground with nobody on it."), or None when
     #       the text names no coordinates or the adapter cannot tell. A fact about the current map only:
     #       never where to go and never whether the goal is right. The core asks it for every goal and
     #       side goal on every prompt and shows the answer under the goal only with ``goal_check`` on.
+    #       ``about`` is the place the goal's tag names (this adapter's ``place_of`` answer when the
+    #       goal was written), or None; an adapter may take the text alone.
     #       Reads only; never steps the emulator."""
 
     def describe(self) -> dict[str, Any]:

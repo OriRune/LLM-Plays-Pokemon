@@ -136,3 +136,25 @@ def test_an_adapter_without_spot_of_or_with_a_broken_one_shows_nothing(tmp_path)
         assert "1. Read the sign at (5,14)  [written turn 1, while in Corridor]\n2. Talk to the man" in last_user_text(
             model.of("turn")[2])
         assert all("goal_notes" not in r.extra for r in records)
+
+
+class AboutGame(RoomsGame):
+    """Records the place it is given with each goal."""
+
+    def __init__(self):
+        super().__init__()
+        self.given: list[tuple[str, str | None]] = []
+
+    def place_of(self, text):
+        return "Corridor" if "(5,14)" in text else None
+
+    def spot_of(self, text, about=None):
+        self.given.append((text, about))
+        return f"In {about}, (5,14) is a sign." if about else None
+
+
+def test_the_goals_place_is_passed_to_the_adapter(tmp_path):
+    game = AboutGame()
+    model, records = run(tmp_path, game, TURNS, goal_check=True)
+    assert ("Read the sign at (5,14)", "Corridor") in game.given and ("Talk to the man", None) in game.given
+    assert "\n     (In Corridor, (5,14) is a sign.)" in last_user_text(model.of("turn")[2])
