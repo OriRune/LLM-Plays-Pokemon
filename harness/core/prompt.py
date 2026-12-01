@@ -219,7 +219,11 @@ new plan in its item's ``next``; "no milestone" is said under ``ram_facts`` and 
 ``loop_detection``. The task asks for a verdict on every goal (``_review_task``, naming those at the limit)
 after the usual question about what was learned, or after the escalation's questions. The rules describe
 ``review`` and ``goals`` / ``side_goals`` that only add, drop ``done`` and show examples with a review.
-``review_retry_text`` is the follow-up asking for the goals left without a usable verdict. With the switch
+``review_retry_text`` is the follow-up asking for the goals left without a usable verdict. With
+``prompt.goal_review_limit`` ``drop`` the limit line, the task and the rules say that a goal at the limit
+cannot be kept (``done`` or ``drop``, else it is set aside for the model); ``forced_aside_text`` is the
+sentence of the next turn after the harness set one aside, and the set-aside list marks such a goal
+``[set aside on turn N at the review limit]`` with ``SET_ASIDE_FORCED_HINT``. With the switch
 off, or nothing to review, nothing of this is built and the prompt is byte for byte what it was.
 
 Standard library plus Pillow.
@@ -270,6 +274,7 @@ __all__ = [
     "mirror_text",
     "reflection_rules_text",
     "review_retry_text",
+    "forced_aside_text",
     "rules_text",
     "select_knowledge",
     "shown_every_turn",
@@ -735,6 +740,11 @@ _FIELD_REVIEW = """
   "keep": you are still working on it. "because" is then required: one sentence on what you saw that says it is still worth it.
   A goal marked "At the limit" is kept only if its item also has "next": what you will do differently for it, not the plan you wrote for it last time."""
 
+_LIMIT_RULE_PLAN = ('A goal marked "At the limit" is kept only if its item also has "next": what you will do '
+                    'differently for it, not the plan you wrote for it last time.')
+_LIMIT_RULE_DROP = ('A goal marked "At the limit" cannot be kept: answer "done" or "drop" for it. One that is kept '
+                    'anyway, or gets no verdict, is set aside for you.')
+
 _FIELD_REVIEW_SIDE = _FIELD_REVIEW.replace(
     'every goal you hold', 'every goal and side goal you hold', 1).replace(
     '"goal" is the number shown before the goal.',
@@ -763,7 +773,7 @@ _REFLECTION_EXAMPLES_REVIEW_SIDE = _REFLECTION_EXAMPLES_REVIEW.replace(
 
 def reflection_rules_text(
     adapter_text: str = "", *, side_goals: bool = False, facts: bool = False, place_notes: bool = False,
-    next_field: bool = False, review: bool = False,
+    next_field: bool = False, review: bool = False, limit_mode: str = "plan",
 ) -> str:
     """The system message of the reflection call. It depends on no switch but ``side_goals``,
     ``ram_facts`` (``facts``: what the guide says wins over memory), ``place_notes`` (the
@@ -774,6 +784,8 @@ def reflection_rules_text(
     if review:
         fields = ([_FIELD_REVIEW_SIDE, _FIELD_GOALS_REVIEW, _FIELD_SIDE_GOALS_REVIEW] if side_goals
                   else [_FIELD_REVIEW, _FIELD_GOALS_REVIEW])
+        if limit_mode == "drop":   # prompt.goal_review_limit: at the limit only done or drop
+            fields[0] = fields[0].replace(_LIMIT_RULE_PLAN, _LIMIT_RULE_DROP, 1)
     else:
         fields = (
             [_FIELD_GOALS, _FIELD_SIDE_GOALS, _FIELD_DONE_SIDE] if side_goals else [_FIELD_GOALS, _FIELD_DONE]
@@ -1094,6 +1106,7 @@ def _trim_block(text: str | None) -> str:
 SIDE_GOALS_TITLE = "Side goals: things to look at when you are near them"
 SET_ASIDE_TITLE = "Goals you set aside"
 SET_ASIDE_HINT = "Put one of these back in your goals to take it up again."
+SET_ASIDE_FORCED_HINT = "One set aside at the review limit can be taken up again only after a milestone or more that is new."
 GUESSES_TITLE = "Things you guessed, not yet checked"
 PLACE_NOTES_TITLE = "Your notes on this place"
 PINNED_TITLE = "Goals set by the person running this game"
@@ -1111,8 +1124,13 @@ def _set_aside_section(knowledge: KnowledgeBase) -> list[tuple[str, str]]:
     """The goals set aside, one line each; no section while there are none."""
     if not knowledge.set_aside:
         return []
-    lines = [f"- {a.text}  [set aside on turn {a.turn}]" for a in knowledge.set_aside]
-    return [("set_aside", _section(SET_ASIDE_TITLE, "\n".join([*lines, SET_ASIDE_HINT])))]
+    forced = {f.text for f in knowledge.forced_off}   # goal_review_limit "drop": set aside by the harness
+    lines = [f"- {a.text}  [set aside on turn {a.turn}{' at the review limit' if a.text in forced else ''}]"
+             for a in knowledge.set_aside]
+    hint = [SET_ASIDE_HINT]
+    if any(a.text in forced for a in knowledge.set_aside):
+        hint.append(SET_ASIDE_FORCED_HINT)
+    return [("set_aside", _section(SET_ASIDE_TITLE, "\n".join([*lines, *hint])))]
 
 
 def _knowledge_sections(
@@ -1525,6 +1543,9 @@ class GoalReviewContext:
     since_new: int | None = None
     """Turns since the model last met something new (the stuck detector's novelty), None when not known.
     Shown only under ``loop_detection``, which is where novelty is spoken of."""
+    limit_mode: str = "plan"
+    """``prompt.goal_review_limit``: ``plan`` (a keep at the limit needs a new ``next``) or ``drop`` (no keep
+    at the limit: ``done`` or ``drop``, else the harness sets the goal aside)."""
 
 
 REVIEW_TITLE = "Your goals: give each one a verdict"
@@ -1568,10 +1589,31 @@ def _review_lines(
             if switches.loop_detection:
                 between.append("little new met")
             gap = f", with {' and '.join(between)} in between" if between else ""
+            if ctx.limit_mode == "drop":
+                lines.append(f'     At the limit (kept at your last {record.streak} reviews in a row{gap}): "keep" '
+                             'is not accepted now. Answer "done" or "drop"; if it is kept, it is set aside for you.')
+                continue
             new = "from that plan" if record.plan else "for it"
             lines.append(f'     At the limit (kept at your last {record.streak} reviews in a row{gap}): '
                          f'keep it only with "next" in its item, saying what you will do differently {new}.')
     return lines
+
+
+def _between_words(switches: HelpConfig) -> str:
+    between = []
+    if switches.ram_facts:
+        between.append("no milestone")
+    if switches.loop_detection:
+        between.append("little new met")
+    return f" with {' and '.join(between)} in between" if between else ""
+
+
+def forced_aside_text(kind: str, label: str, goal: str, streak: int, switches: HelpConfig) -> str:
+    """The sentence the model is shown on its next turn when the harness set a goal aside at the review
+    limit (``prompt.goal_review_limit`` ``drop``): what, and why, in the words of the review block."""
+    name = _review_label_text(kind, label)
+    return (f'{name} ("{_short_text(goal, 60)}") was set aside for you at the review limit: you kept it through '
+            f'{streak} review{"" if streak == 1 else "s"} in a row{_between_words(switches)}.')
 
 
 def review_retry_text(missing: Sequence[tuple[str, str, str, object, str | None]]) -> str:
@@ -1587,6 +1629,8 @@ def review_retry_text(missing: Sequence[tuple[str, str, str, object, str | None]
             what = f'"{_short_text(shown)}" is not a verdict: use "keep", "done" or "drop"'
         elif why == "no_reason":
             what = '"keep" needs "because": one sentence on why it is still worth it'
+        elif why == "limit_keep":
+            what = 'it is at the limit: "keep" is not accepted, answer "done" or "drop"'
         elif why == "no_new_next":
             what = ('it is at the limit: "keep" needs "next" with a plan different from your last one for it, '
                     f'"{plan}"' if plan else 'it is at the limit: "keep" needs "next" with your plan for it')
@@ -1803,6 +1847,9 @@ _REVIEW_TASK = (
     " Then give {which} above its verdict in \"review\": \"keep\" (with \"because\"), \"done\" or \"drop\". "
     "Every one needs a verdict; one left without is asked about again. To add a new goal, send it in \"goals\"."
 )
+_REVIEW_TASK_LIMIT_DROP = (
+    " {names} {is_are} at the limit: answer \"done\" or \"drop\" for {it_them}; \"keep\" is not accepted."
+)
 _REVIEW_TASK_LIMIT = (
     " {names} {is_are} at the limit: {keep_it} only with \"next\" in {its_their} item, saying what you will do "
     "differently."
@@ -1816,7 +1863,11 @@ def _review_task(knowledge: KnowledgeBase, ctx: GoalReviewContext, side_goals: b
     text = _REVIEW_TASK.format(which=which)
     limited = [_review_label_text(kind, label) for kind, label, goal in targets
                if knowledge.at_review_limit(kind, goal, ctx.limit, ctx.progressed)]
-    if limited:
+    if limited and ctx.limit_mode == "drop":
+        many = len(limited) > 1
+        text += _REVIEW_TASK_LIMIT_DROP.format(names=_and_list(limited), is_are="are" if many else "is",
+                                               it_them="each" if many else "it")
+    elif limited:
         many = len(limited) > 1
         text += _REVIEW_TASK_LIMIT.format(names=_and_list(limited), is_are="are" if many else "is",
                                           keep_it="keep one" if many else "keep it",
@@ -1856,10 +1907,10 @@ def build_reflection_prompt(
     switches = config.help
     review_on = switches.goal_review and switches.knowledge_base and bool(knowledge.review_targets(switches.side_goals))
     if review_on and review is None:
-        review = GoalReviewContext(limit=config.prompt.goal_review_keeps)
+        review = GoalReviewContext(limit=config.prompt.goal_review_keeps, limit_mode=config.prompt.goal_review_limit)
     system = reflection_rules_text(
         adapter_text, side_goals=switches.side_goals, facts=switches.ram_facts, place_notes=switches.place_notes,
-        next_field=switches.loop_detection, review=review_on,
+        next_field=switches.loop_detection, review=review_on, limit_mode=review.limit_mode if review_on else "plan",
     )
 
     escalated = reason.escalation is not None and switches.loop_detection

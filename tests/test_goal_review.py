@@ -255,13 +255,13 @@ def test_the_follow_up_message_names_each_goal_and_why():
 # ---- the loop ------------------------------------------------------------------------------
 
 
-def review_run(tmp_path, turns, reflections, *, reflect_on=(1,), budget=3, help_=None, prompt=None):
+def review_run(tmp_path, turns, reflections, *, reflect_on=(1,), budget=3, help_=None, prompt=None, length=20):
     switches = {"notes": False, "knowledge_base": True, "reflection": True, "goal_review": True}
     switches.update(help_ or {})
     data = {"run": {"runs_dir": str(tmp_path / "runs"), "checkpoint_interval": 50}, "help": switches,
             "prompt": prompt or {}}
     config = parse_config(data, base_dir=tmp_path)
-    game = ReflectingGame(reflect_on=reflect_on, length=20)
+    game = ReflectingGame(reflect_on=reflect_on, length=length)
     model = RoutingModel(turns, reflections)
     trial = RunLog(config).trial(1, seed=11, idle_frames=30)
     scenario = Scenario("corridor", "walk right", tmp_path / "none.state", None, budget)
@@ -414,3 +414,116 @@ def test_a_resumed_trial_keeps_the_review_counts(tmp_path):
     outcome, _, _, _ = resume(tmp_path, run_dir / "trial_1", script=[RIGHT])
     k = KnowledgeBase.load(outcome.run_dir / "trial_1" / "knowledge.json")
     assert k.goal_review(GOAL, "Reach the end") == GoalReview(3, 2, 1, "Walk on.", 2)
+
+
+# ---- prompt.goal_review_limit "drop": at the limit only done or drop, else the harness sets it aside ----
+
+
+def test_drop_mode_refuses_a_keep_at_the_limit():
+    k = kb()
+    key = (GOAL, "Find the exit")
+    items = parse_reflection(answer([item(1, "keep", "Still there.", next="A new plan.")]), review=True).review
+    _, problems, _ = resolve_review(items, targets(k)[:1], at_limit={key}, limit_mode="drop")
+    assert problems[key][0] == "limit_keep"
+    for verdict in ("done", "drop"):
+        items = parse_reflection(answer([item(1, verdict)]), review=True).review
+        assert resolve_review(items, targets(k)[:1], at_limit={key}, limit_mode="drop")[0][key].verdict == verdict
+    # below the limit a keep is a keep in either mode
+    items = parse_reflection(answer([item(1, "keep", "x")]), review=True).review
+    assert resolve_review(items, targets(k)[:1], limit_mode="drop")[0][key].verdict == "keep"
+    assert 'answer "done" or "drop"' in review_retry_text([(GOAL, "1", "limit_keep", "keep", None)])
+
+
+def test_a_forced_goal_is_set_aside_and_stays_off_until_progress(tmp_path):
+    k = kb(goals=("Find the exit", "Talk to the guard"))
+    k.path = tmp_path / "knowledge.json"
+    changes, ignored = k.apply_review(
+        [v(k, "1", "forced", why="limit_keep", by="harness"), v(k, "2", "keep", because="x")], 10, progressed=False,
+        add_goals=["Find the exit of the town", "Buy some bread"])
+    assert [(c.kind, c.reason) for c in changes] == [("goals", "review_limit"), ("set_aside", "review_limit"),
+                                                     ("goals", "review")]
+    assert k.goals == ("Talk to the guard", "Buy some bread")      # a different new goal is taken in the same reply
+    assert ignored == [{"goal": "Find the exit of the town", "why": "forced_off", "as": "Find the exit"}]
+    assert [a.text for a in k.set_aside] == ["Find the exit"] and [f.text for f in k.forced_off] == ["Find the exit"]
+    # an ordinary turn's goals cannot take it back either, in the same words or others
+    refused = [c for c in k.apply(["Find the exit", "Talk to the guard"], [], turn=11) if c.kind == "refused"]
+    assert [(c.reason, c.name) for c in refused] == [("forced_off", "Find the exit")]
+    assert "set aside at the review limit on turn 10" in refused[0].notice and k.goals == ("Talk to the guard",)
+    assert json.loads(k.path.read_text())["forced_off"] == [{"text": "Find the exit", "turn": 10}]
+    assert [f.text for f in KnowledgeBase.load(k.path).forced_off] == ["Find the exit"]
+    # progress lifts it: a review that follows progress, or clear_forced (the loop calls it on a milestone)
+    k.apply_review([v(k, "1", "keep", because="x")], 20, progressed=True, add_goals=["Find the exit"])
+    assert "Find the exit" in k.goals and not k.forced_off
+    k2 = kb()
+    k2.apply_review([v(k2, "1", "forced")], 5, progressed=False)
+    assert k2.clear_forced() == ["Find the exit"] and not k2.forced_off
+    k2.apply(["Find the exit"], [], turn=6)
+    assert "Find the exit" in k2.goals
+    assert "forced_off" not in kb().to_json()
+
+
+def test_drop_mode_prompt_says_so_beforehand():
+    k = sample_kb()
+    for turn in (20, 30, 40):
+        k.apply_review([v(k, "1", "keep"), v(k, "2", "keep")], turn, progressed=False)
+    config = refl_config(goal_review=True, loop_detection=True)
+    p = reflect(config, knowledge=k, turn=50, review=GoalReviewContext(3, False, 7, "drop"))
+    goals = dict(p.sections)["goals"]
+    assert ('     At the limit (kept at your last 3 reviews in a row, with no milestone and little new met in between): '
+            '"keep" is not accepted now. Answer "done" or "drop"; if it is kept, it is set aside for you.') in goals
+    assert dict(p.sections)["task"].endswith('Goal 1 and Goal 2 are at the limit: answer "done" or "drop" for each; '
+                                             '"keep" is not accepted.')
+    rules = p.messages[0]["content"]
+    assert 'A goal marked "At the limit" cannot be kept: answer "done" or "drop" for it.' in rules
+    assert "is kept only if its item also has" not in rules
+    plan = reflect(config, knowledge=k, turn=50, review=GoalReviewContext(3, False, 7))
+    assert "is kept only if its item also has" in plan.messages[0]["content"]      # "plan" mode as before
+    # the set-aside list marks a goal the harness set aside
+    k.apply_review([v(k, "1", "forced")], 50, progressed=False)
+    shown = reflect(config, knowledge=k, turn=51, review=GoalReviewContext(3, False, 7, "drop")).text
+    assert "- Find the way out of Town A  [set aside on turn 50 at the review limit]" in shown
+    assert "can be taken up again only after a milestone or more that is new." in shown
+
+
+def test_drop_mode_end_to_end(tmp_path):
+    keep = answer([item(1, "keep", "Ahead.", next="Walk right.")])
+    second = answer([item(1, "keep", "Still ahead.", next="Run right.")], goals=["Reach the end of it", "Count the tiles"])
+    turns = [kb_reply(goals=["Reach the end"]), RIGHT, kb_reply(goals=["Reach the end", "Count the tiles"]), RIGHT]
+    model, trial, recs = review_run(tmp_path, turns, [keep, second, second], reflect_on=(1, 2), budget=4,
+                                    prompt={"goal_review_keeps": 1, "goal_review_limit": "drop"})
+    first, forced = recs[0].extra["reflection"]["review"], recs[1].extra["reflection"]["review"]
+    assert first["forced"] == [] and forced["at_limit"] == ["1"] and forced["followup"] is True
+    assert forced["forced"] == ["1"]
+    verdict = dict(forced["verdicts"][0])
+    verdict.pop("raw")
+    assert verdict == {"kind": "goal", "label": "1", "goal": "Reach the end", "verdict": "forced", "why": "limit_keep",
+                       "by": "harness"}
+    assert forced["ignored_goals"] == [{"goal": "Reach the end of it", "why": "forced_off", "as": "Reach the end"}]
+    reasons = [(c["kind"], c["reason"]) for c in recs[1].extra["reflection"]["changes"]]
+    assert ("goals", "review_limit") in reasons and ("set_aside", "review_limit") in reasons
+    asked = model.of("reflection")[1]["messages"]
+    assert '"keep" is not accepted now' in asked[1]["content"][0]["text"]
+    assert '"keep" is not accepted, answer "done" or "drop"' in model.of("reflection")[2]["messages"][-1]["content"]
+    told = last_user_text(model.of("turn")[2])
+    assert ('Goal 1 ("Reach the end") was set aside for you at the review limit: you kept it through 1 review in a row '
+            'with no milestone and little new met in between.') in told
+    saved = json.loads(trial.knowledge_path.read_text())
+    assert saved["goals"] == ["Count the tiles"] and saved["forced_off"][0]["text"] == "Reach the end"
+    # turn 3 sends the goal set aside back in its goals: refused, and the model is told
+    refused = [c for c in recs[2].extra["knowledge"]["changes"] if c["kind"] == "refused"]
+    assert [c["reason"] for c in refused] == ["forced_off"]
+
+
+def test_a_milestone_lifts_the_forced_goals(tmp_path):
+    keep = answer([item(1, "keep", "Ahead.")])
+    turns = [kb_reply(goals=["Reach the end"]), RIGHT]
+    model, trial, recs = review_run(tmp_path, turns, [keep], reflect_on=(1, 2), budget=4, length=4,
+                                    prompt={"goal_review_keeps": 1, "goal_review_limit": "drop"})
+    assert recs[1].extra["reflection"]["review"]["forced"] == ["1"]
+    assert recs[3].extra["review_forced_cleared"] == ["Reach the end"]       # reached_end on turn 4
+    assert "forced_off" not in json.loads(trial.knowledge_path.read_text())
+
+
+def test_goal_review_limit_is_checked():
+    with pytest.raises(ConfigError):
+        parse_config({"prompt": {"goal_review_limit": "delete"}})
