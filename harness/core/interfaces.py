@@ -67,7 +67,20 @@ class GoTo:
     place: str
 
 
-Action = Press | WalkTo | GoTo
+@dataclass(frozen=True)
+class Choose:
+    """One entry of a model reply under the ``menu_choice`` switch: pick the entry of the menu on
+    the screen whose label is ``name`` (as the model wrote it). The adapter moves the cursor there
+    and presses A, under the normal stop events, and says in the feedback what was chosen and what
+    came of it. Which entry a name means is the adapter's business; a name that matches none, or
+    several, presses nothing and is said in the feedback (with the entries there are), never an
+    invalid reply. Each is matched against the menu on screen when it runs. The reply parser
+    accepts this entry only when the switch is on."""
+
+    name: str
+
+
+Action = Press | WalkTo | GoTo | Choose
 """One entry of the ``actions`` list of a reply."""
 
 @dataclass(frozen=True)
@@ -85,9 +98,10 @@ class WalkAround:
         return int(presses * self.steps_per_press) + self.extra_steps
 
 
-WALKS = (WalkTo, GoTo)
-"""The action types that walk by themselves (for ``isinstance``): each counts as one press
-and is listed once, as itself, in ``ActResult.executed``."""
+WALKS = (WalkTo, GoTo, Choose)
+"""The action types the adapter carries out by itself (walks, and a menu choice under
+``menu_choice``), for ``isinstance``: each counts as one press and is listed once, as itself, in
+``ActResult.executed``, never as the presses it made."""
 
 
 # --------------------------------------------------------------------------
@@ -296,18 +310,21 @@ class Observation:
 class ActResult:
     """What happened when the adapter executed a list of presses."""
 
-    executed: "tuple[Button | WalkTo | GoTo, ...]"
+    executed: "tuple[Button | WalkTo | GoTo | Choose, ...]"
     """Presses actually sent, in order. Shorter than requested after a stop event.
     A walk is listed once, as the ``WalkTo`` or ``GoTo`` itself, when it was tried; the
-    direction presses it made are not listed (they are in the adapter's details)."""
+    direction presses it made are not listed (they are in the adapter's details). A ``Choose``
+    likewise, with its cursor moves and A in the details."""
 
     requested: int
     """Total presses the reply asked for, after expanding counts. A walk counts as 1."""
 
     stop_event: str | None
     """Why the sequence ended early (``mode_changed``, ``map_changed``,
-    ``blocked``, ``dialog_changed``, or ``walk_failed`` for a walk that could not
-    start or could not get there), or None if it ran to the end. A ``GoTo`` that did
+    ``blocked``, ``dialog_changed``, ``walk_failed`` for a walk that could not
+    start or could not get there, or ``choice_failed`` for a ``Choose`` that pressed no A:
+    no menu, a name that matches no entry or several, a cursor that would not get there),
+    or None if it ran to the end. A ``GoTo`` that did
     not reach its place (it went through one exit of several, was stopped, or could not
     start) sets the event even when it was the last entry."""
 
@@ -393,6 +410,11 @@ class Adapter(Protocol):
         the entries after it still run. A target that cannot be reached, or a
         ``WalkTo`` when the player is not free to walk, is said in the feedback
         and ends the sequence; it never raises.
+
+        A ``Choose`` entry (only ever passed under the ``menu_choice`` switch) moves
+        the cursor of the menu on screen to the entry it names, checks that it is
+        there, and presses A, all under the same stop events. One that cannot be
+        done presses no A, is said in the feedback and ends the sequence.
 
         With ``auto_advance_text`` the adapter itself then pages through plain
         text that only waits for a button (no choice to make), and stops at the

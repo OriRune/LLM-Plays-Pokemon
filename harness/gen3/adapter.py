@@ -107,6 +107,14 @@ exploration memory does, and ``resume`` with ``keep_memory`` false starts with n
 WP7.30: ``observe`` also gives ``asked_text``, the newest thing the game asked or told the player to
 do that still stands (``EventLog.asked_text``), from the same log and sidecar.
 
+WP7.29. ``Gen3Adapter(bridge, menu_choice=True)`` (the ``menu_choice`` switch, given by the core the
+way ``map_style`` is) changes what the model is shown of a menu: while a menu the executor can choose
+from is on screen (``mode.read_mode(..., menu=True)`` gives its ``Menu``), ``Observation.dialog_text``
+is ``mode.choice_text`` of it: the question, the entries one per line with what each shows, and how
+to pick one, with no cursor and no grid. Everything else (the facts, the fingerprint, the feedback, the
+exploration memory) reads the game as before. ``act`` runs ``Choose`` items whatever the flag says:
+the core passes them only when the switch is on (``actions.py``, "Choosing from a menu").
+
 ``operator_command(text)`` runs one testing command typed by the operator (give an item, set a
 flag, heal the party; ``cheats.py``). It writes RAM between frames and never steps the emulator.
 """
@@ -125,6 +133,7 @@ from harness.gen3.events import EventLog, read_story_bytes
 from harness.gen3.explore import (SAME_TEXT_TIMES, Explorer, Target, WayReader, map_size, novelty_tokens, read_people,
                                   read_sign)
 from harness.gen3.facts import Facts, place_label, read_facts
+from harness.gen3.mode import choice_text
 from harness.gen3.icons import IconCache
 from harness.gen3.milestones import MilestoneTracker
 from harness.gen3.places import PlaceGuide
@@ -201,10 +210,12 @@ class _ReadingExecutor(Executor):
 class Gen3Adapter:
     """One adapter per trial. See the module docstring."""
 
-    def __init__(self, bridge, map_style: str = "grid"):
+    def __init__(self, bridge, map_style: str = "grid", menu_choice: bool = False):
         if map_style not in MAP_STYLES:
             raise ValueError(f"prompt.map_style: unknown map style {map_style!r}; this adapter knows {MAP_STYLES}")
         self.map_style = map_style
+        self.menu_choice = bool(menu_choice)
+        """Show a menu as a list of entries to choose from (the ``menu_choice`` switch; WP7.29)."""
         self.bridge = bridge
         self.profile = profile_for(bridge)
         self.executor = _ReadingExecutor(bridge, self.profile, self._on_reading)
@@ -324,11 +335,16 @@ class Gen3Adapter:
         if _ASKED_FIELD:
             extra["asked_text"] = self.events.asked_text()
         team, opposing = self._team.update(facts)
+        dialog = facts.dialog_text
+        if self.menu_choice and cleared:
+            menu = self.executor.menu_reading().menu     # the same frame as the facts: nothing stepped since
+            if menu is not None:
+                dialog = choice_text(menu)
         return Observation(
             screenshot=self.bridge.frame(),
             mode=facts.mode,
             facts_text=facts.text,
-            dialog_text=facts.dialog_text,
+            dialog_text=dialog,
             facts=data,
             location=facts.location,
             progress=facts.progress,

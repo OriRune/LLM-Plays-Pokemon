@@ -532,6 +532,11 @@ class HelpConfig:
             raise ConfigError(
                 "help: help.event_log needs help.ram_facts on: the events are changes read from the game's memory"
             )
+        if self.menu_choice and not self.dialog_text:
+            raise ConfigError(
+                "help: help.menu_choice needs help.dialog_text on: the menu's entries, which a choose names, "
+                "are listed in the text on screen"
+            )
         if self.walk_around and not self.pathfinder:
             raise ConfigError(
                 "help: help.walk_around needs help.pathfinder on, since the way around is found and walked "

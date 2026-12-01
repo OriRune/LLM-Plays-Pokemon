@@ -106,6 +106,82 @@ class ModeState:
     text_printing: bool = False
     """``text`` is still being printed: it is the part printed so far."""
     debug: dict[str, Any] = field(default_factory=dict, compare=False)
+    menu: "Menu | None" = field(default=None, compare=False)
+    """The menu on screen as entries and a cursor (WP7.29), only from ``read_mode(..., menu=True)``
+    and only for the screens listed under "Menus as choices"; None otherwise."""
+
+
+# --- Menus as choices (WP7.29) ------------------------------------------------------------
+
+COLUMN, GRID = "column", "grid"
+"""How a menu's cursor moves: COLUMN, UP and DOWN go from entry to entry in order (a list that
+scrolls too); GRID, each entry has a (row, column) on screen and all four directions move."""
+
+
+@dataclass(frozen=True)
+class Choice:
+    """One entry of a menu: the ``label`` a ``choose`` names, what the entry shows besides it
+    (``info``: a quantity, a price, a move's PP and type, a Pokémon's level and HP), its place on a
+    grid (``at``), and, for an item of a bag pocket not shown now, that pocket's index (``pocket``)."""
+
+    label: str
+    info: str = ""
+    at: tuple[int, int] | None = None
+    pocket: int | None = None
+
+    @property
+    def line(self) -> str:
+        return f"{self.label} {self.info}" if self.info else self.label
+
+
+@dataclass(frozen=True)
+class Menu:
+    """The menu on screen (WP7.29): its entries, the one under the cursor (an index into
+    ``choices``, None when it cannot be told), the question or message above it, how the cursor
+    moves (``layout``, ``wraps``: UP on the first entry goes to the last). For the bag, the pocket
+    shown (``pocket``, ``pocket_name``), whether LEFT and RIGHT change it (``pockets``: the names of
+    all pockets, empty when they do not), and the items of the other pockets after the pocket's own
+    entries (``Choice.pocket`` set). Every entry shown now comes before those."""
+
+    choices: tuple[Choice, ...]
+    cursor: int | None
+    question: str | None = None
+    layout: str = COLUMN
+    wraps: bool = False
+    pocket: int | None = None
+    pocket_name: str | None = None
+    pockets: tuple[str, ...] = ()
+
+    @property
+    def shown(self) -> tuple[Choice, ...]:
+        return tuple(c for c in self.choices if c.pocket is None)
+
+
+CHOOSE_LINE = 'Send {"choose": "%s"} to pick one.'
+"""The last line of a menu shown as choices (``choice_text``), with the first entry's label."""
+CHOOSE_LINE_POCKETS = 'Send {"choose": "%s"} to pick one; an item in another pocket can be chosen too.'
+
+
+def choice_text(menu: Menu) -> str:
+    """The menu as the ``menu_choice`` switch shows it: the question, the entries one per line
+    with what each shows (no cursor mark, no grid), the other pockets' items for the bag, and one
+    line on how to pick. Nothing about the d-pad."""
+    lines = [menu.question] if menu.question else []
+    if menu.pocket_name is not None:
+        lines.append(f"Bag pocket: {menu.pocket_name}")
+    shown = menu.shown
+    lines += [c.line for c in shown]
+    others = [c for c in menu.choices if c.pocket is not None]
+    if others:
+        groups: dict[int, list[str]] = {}
+        for c in others:
+            groups.setdefault(c.pocket, []).append(c.line)
+        names = menu.pockets
+        lines.append("Other pockets: " + " ".join(
+            f"{names[p] if p < len(names) else '?'}: {', '.join(items)}." for p, items in groups.items()))
+    first = shown[0].label if shown else (menu.choices[0].label if menu.choices else "NAME")
+    lines.append((CHOOSE_LINE_POCKETS if others else CHOOSE_LINE) % first)
+    return "\n".join(lines)
 
 
 # --- Struct layouts (pret include/, pinned commit) --------------------------------
@@ -659,10 +735,12 @@ class _Printer:
 class _Signals:
     """Everything read from RAM for one decision, read once."""
 
-    def __init__(self, bridge, profile, a: _Addr):
+    def __init__(self, bridge, profile, a: _Addr, want_menu: bool = False):
         self.bridge = bridge
         self.profile = profile
         self.extra_debug: dict[str, Any] = {}
+        self.want_menu = want_menu      # build ``Menu`` too (read_mode(..., menu=True))
+        self.menu: Menu | None = None   # the menu a text builder offered, attached by _state
         self.a = a
         cb1, cb2 = struct.unpack("<II", bridge.read_range(a.main, 8))
         self.cb1, self.cb2 = cb1, cb2
@@ -835,6 +913,23 @@ def _choices(labels: list[str], cursor: int) -> str:
     return "\n".join(("> " if i == cursor else "  ") + label for i, label in enumerate(labels))
 
 
+def _offer(sig: "_Signals", choices, cursor: int | None, question: str | None = None, **kw) -> None:
+    """Keep the menu a text builder just read, when a menu was asked for (``read_mode(...,
+    menu=True)``). A cursor outside the entries is None."""
+    if not sig.want_menu:
+        return
+    choices = tuple(c if isinstance(c, Choice) else Choice(c) for c in choices)
+    if cursor is None or not 0 <= cursor < len(choices):
+        cursor = None
+    sig.menu = Menu(choices, cursor, question, **kw)
+
+
+def _column(sig: "_Signals", labels: list[str], cursor: int, question: str | None = None, **kw) -> str:
+    """``_choices``, offering the entries as a COLUMN menu."""
+    _offer(sig, labels, cursor, question, **kw)
+    return _choices(labels, cursor)
+
+
 def grid(rows: list[list[str | None]], cursor: tuple[int, int] | None) -> str:
     """Menu entries laid out as the screen shows them: one line per screen row, the columns
     aligned (two spaces between them), ``> `` before the entry under the cursor (row, column)
@@ -876,7 +971,7 @@ def _yes_no_open(sig: _Signals) -> bool:
 
 
 def _yes_no_text(sig: _Signals, message: str | None, cursor: int) -> str | None:
-    return _join(message, _choices(["YES", "NO"], cursor))
+    return _join(message, _column(sig, ["YES", "NO"], cursor, message))
 
 
 def _player_name(sig: _Signals) -> str:
@@ -897,7 +992,8 @@ def _start_menu_text(sig: _Signals) -> str | None:
             labels.append(START_MENU_LABELS[entry])
         else:
             return None
-    return _choices(labels, b.read8(sig.a.start_cursor))
+    # StartCB_HandleInput: Menu_MoveCursor(-1 / +1), which wraps around.
+    return _column(sig, labels, b.read8(sig.a.start_cursor), wraps=True)
 
 
 def _option_menu_text(sig: _Signals) -> str | None:
@@ -953,29 +1049,36 @@ def _party_menu_text(sig: _Signals) -> str | None:
     count = min(b.read8(sig.a.party_count), 6)
     slot, cursor, action = _party_menu_state(sig)
     labels = []
+    choices = []
     for i in range(count):
         mon = b.read_range(sig.a.party + i * POKEMON_SIZE, POKEMON_SIZE)
         name = gtext.decode(mon[POKEMON_NICKNAME:POKEMON_NICKNAME + POKEMON_NICKNAME_LEN])
         level = mon[POKEMON_LEVEL]
         hp, max_hp = struct.unpack_from("<HH", mon, POKEMON_HP)
         labels.append("%s Lv%d HP %d/%d" % (name, level, hp, max_hp))
+        choices.append(Choice(name, "Lv%d HP %d/%d" % (level, hp, max_hp)))
     labels.append("CANCEL")
+    choices.append(Choice("CANCEL"))
     cursor = count if cursor == PARTY_SLOT_CANCEL else cursor
     if count == 0:
-        return _choices(labels, cursor)
+        return _column(sig, labels, cursor)
     # slot 0 | slot 1, then slots 2.. and CANCEL down the right column (CANCEL has a row of its own)
     rows = [[labels[0], labels[1] if count > 1 else None]] + [[None, label] for label in labels[2:]]
     if count == 1:
         rows.append([None, "CANCEL"])
     where = (0, 0) if cursor == 0 else ((max(cursor - 1, 1) if count == 1 else cursor - 1, 1)
                                         if 0 < cursor <= count else None)
-    head = None
+    head = question = None
     if action == PARTY_ACTION_SWITCH:
         moving = _party_name(sig, slot)
         prompt = _string_at(sig, sig.a.text_move_to_where) or "Move to where?"
         if moving is not None:
             head = (f"{prompt}\nMoving {moving}: A on another Pokémon swaps the two; "
                     f"B, or A on {moving} or CANCEL, cancels.")
+            question = (f"{prompt}\nMoving {moving}: choosing another Pokémon swaps the two; "
+                        f"choosing {moving} or CANCEL cancels.")
+    # UP and DOWN go through the list in order and wrap around (PARTY_MENU_KEYS).
+    _offer(sig, choices, cursor, question, wraps=True)
     return _join(head, grid(rows, where), PARTY_MENU_KEYS if count > 1 else None)
 
 
@@ -1005,7 +1108,7 @@ def _party_submenu_text(sig: _Signals) -> str | None:
         labels.append(label)
     slot = struct.unpack("<b", b.read_range(sig.a.party_menu + PARTY_MENU_SLOT_ID, 1))[0]
     head = _mon_line(sig, sig.a.party + slot * POKEMON_SIZE) if 0 <= slot < 6 else None
-    return _join(head, _choices(labels, _menu_cursor(sig)))
+    return _join(head, _column(sig, labels, _menu_cursor(sig), head))
 
 
 STRING_READ = 96   # bytes read for one menu label or ROM message (longest used: about 60)
@@ -1039,10 +1142,10 @@ def _menu_action_labels(sig: _Signals, table: int, ids) -> list[str] | None:
     return labels
 
 
-def _list_menu(sig: _Signals) -> dict[str, Any] | None:
+def _list_menu(sig: _Signals, all_labels: bool = False) -> dict[str, Any] | None:
     """The active list menu (ListMenuDummyTask): its entries as (label, index), the cursor's
     entry, and the entries shown in the window. Labels are decoded from ``template.items``
-    for the entries in the window only; the others have the label None."""
+    for the entries in the window only (all of them with ``all_labels``); the others have the label None."""
     raw = sig.task_raw.get(sig.a.fn["ListMenuDummyTask"])
     if raw is None:
         return None
@@ -1055,7 +1158,7 @@ def _list_menu(sig: _Signals) -> dict[str, Any] | None:
     entries = []
     for i in range(total):
         label_ptr, index = struct.unpack_from("<Ii", table, LIST_ITEM_SIZE * i)
-        shown_now = scroll <= i < scroll + shown
+        shown_now = all_labels or scroll <= i < scroll + shown
         entries.append(((_string_at(sig, label_ptr) or "?") if shown_now else None, index))
     return {"entries": entries, "cursor": scroll + row, "first": scroll, "shown": shown}
 
@@ -1187,6 +1290,17 @@ def _move_menu_text(sig: _Signals, battler: int, switching: bool = False) -> str
     if switching:
         labels[cursor] = "*" + labels[cursor] if 0 <= cursor < 4 else labels[cursor]
         cursor = sig.bridge.read8(sig.a.multi_cursor)
+    elif sig.want_menu:
+        # Every move with the PP and type the screen shows for the one under the cursor; an empty
+        # slot cannot be chosen (HandleInputChooseMove keeps the cursor off it), so it is left out.
+        choices = []
+        for i, move in enumerate(moves):
+            if move:
+                kind = _move_type_name(sig, move)
+                info = "(PP %d/%d%s)" % (pp[i], max_pp[i], ", " + kind if kind else "")
+                choices.append(Choice(labels[i], info, at=(i >> 1, i & 1)))
+        at = (cursor >> 1, cursor & 1) if 0 <= cursor < 4 else None
+        _offer(sig, choices, next((j for j, c in enumerate(choices) if c.at == at), None), layout=GRID)
     text = _two_by_two(labels, cursor)
     if switching:     # the PP box shows gText_BattleSwitchWhich while reordering
         return text + "\nSwitch which?"
@@ -1283,7 +1397,8 @@ def _state(mode, detail, idle, waiting_for, text, sig, why, printing=False, **ex
             text = None     # RAM is half-updated; only text a printer is drawing is trusted
     debug["why"] = why
     debug.update(extra)
-    return ModeState(mode, detail, idle, waiting_for if idle else None, text, printing, debug)
+    menu = sig.menu if text is not None else None   # a menu offered for the text this state carries
+    return ModeState(mode, detail, idle, waiting_for if idle else None, text, printing, debug, menu)
 
 
 def _text_wait(sig: _Signals, mode: str, detail: str, why_prefix: str) -> ModeState | None:
@@ -1353,6 +1468,8 @@ def _battle(sig: _Signals) -> ModeState:
             cursor = sig.bridge.read8(a.action_cursor + battler)
             safari = sig.is_(func, "HandleInputChooseAction_Safari")
             labels = SAFARI_ACTIONS if safari else BATTLE_ACTIONS
+            _offer(sig, [Choice(label, at=(i >> 1, i & 1)) for i, label in enumerate(labels)], cursor,
+                   _battle_prompt(sig), layout=GRID)
             text = _join(_battle_prompt(sig), _two_by_two(labels, cursor),
                          None if safari else _fight_cursor_line(sig, battler))
             return _state(BATTLE, "battle_action_menu", True, MENU, text, sig,
@@ -1466,19 +1583,39 @@ def _bag_text(sig: _Signals, moving: bool = False) -> str | None:
     """The pocket's name, then the entries in the window with their quantities (from the
     save block's pocket, in the order the list shows) and the cursor."""
     from harness.gen3.reader import POCKETS, Reader
-    lst = _list_menu(sig)
+    lst = _list_menu(sig, all_labels=sig.want_menu and not moving)
     pocket = _bag_pocket(sig)
     if lst is None or pocket >= len(POCKETS):
         return None
-    stacks = Reader(sig.bridge, sig.profile).bag()[POCKETS[pocket][0]]
-    labels = []
-    for label, index in lst["entries"]:
+    bag = Reader(sig.bridge, sig.profile).bag()
+    stacks = bag[POCKETS[pocket][0]]
+
+    def quantity(p: int, stack) -> str:
         # BagListMenuItemPrintFunc: no quantity in the KEY ITEMS pocket or for important items
-        if label is not None and 0 <= index < len(stacks) and pocket != BAG_POCKET_KEY_ITEMS \
-                and not sig.bridge.read8(sig.a.items + ITEM_SIZE * stacks[index].item_id + ITEM_IMPORTANCE):
-            label = "%s x%d" % (label, stacks[index].quantity)
-        labels.append(label)
+        if p == BAG_POCKET_KEY_ITEMS or sig.bridge.read8(sig.a.items + ITEM_SIZE * stack.item_id + ITEM_IMPORTANCE):
+            return ""
+        return "x%d" % stack.quantity
+
+    labels = []
+    choices = []
+    for label, index in lst["entries"]:
+        info = quantity(pocket, stacks[index]) if label is not None and 0 <= index < len(stacks) else ""
+        if label is not None:
+            choices.append(Choice(label, info))
+        labels.append("%s %s" % (label, info) if info else label)
     name = _string_at(sig, sig.bridge.read32(sig.a.pocket_names + 4 * pocket)) or "?"
+    switching = sig.bridge.read8(sig.a.bag_state + BAG_STATE_LOCATION) not in BAG_LOCATIONS_NO_SWITCH
+    if sig.want_menu and not moving and len(choices) == len(labels):
+        names = tuple(_string_at(sig, sig.bridge.read32(sig.a.pocket_names + 4 * p)) or "?"
+                      for p in range(BAG_POCKET_COUNT)) if switching else ()
+        for p in range(len(names)):     # the other pockets' items, which a choose opens the pocket for
+            if p != pocket:
+                choices += [Choice(sig.profile.item_rom_names.get(s.item_id, "?"), quantity(p, s), pocket=p)
+                            for s in bag[POCKETS[p][0]]]
+        deposit = sig.bridge.read8(sig.a.bag_state + BAG_STATE_LOCATION) == BAG_LOCATION_ITEM_PC
+        _offer(sig, choices, lst["cursor"], "%s: choose an item to store in the PC" % (
+               _pc_text(sig, "gText_DepositItem") or "DEPOSIT ITEM") if deposit else None,
+               pocket=pocket, pocket_name=name, pockets=names)
     # The arrows beside the pocket's name point to the pockets on either side.
     head = "Bag pocket: %s%s%s" % ("< " if pocket > 0 else "", name, " >" if pocket < BAG_POCKET_COUNT - 1 else "")
     if sig.bridge.read8(sig.a.bag_state + BAG_STATE_LOCATION) == BAG_LOCATION_ITEM_PC:
@@ -1488,7 +1625,7 @@ def _bag_text(sig: _Signals, moving: bool = False) -> str | None:
             _pc_text(sig, "gText_DepositItem") or "DEPOSIT ITEM", name)
     # ProcessPocketSwitchInput: LEFT and RIGHT switch to the pocket on that side (no wrap), except
     # in the item PC's and the old man's bag (pocketSwitchMode set from the location).
-    if sig.bridge.read8(sig.a.bag_state + BAG_STATE_LOCATION) not in BAG_LOCATIONS_NO_SWITCH:
+    if switching:
         head += "\nLEFT and RIGHT change the pocket."
     if moving:
         ptr = sig.bridge.read32(sig.a.bag_display_ptr)
@@ -1537,7 +1674,8 @@ def _bag_submenu_text(sig: _Signals) -> str | None:
     if labels is None:
         return None
     item = sig.profile.item_rom_names.get(b.read16(sig.a.item_id_var))
-    return _join("%s is selected." % item if item else None, _choices(labels, _menu_cursor(sig)))
+    head = "%s is selected." % item if item else None
+    return _join(head, _column(sig, labels, _menu_cursor(sig), head))
 
 
 def _summary(sig: _Signals) -> ModeState:
@@ -1578,7 +1716,10 @@ def _summary_text(sig: _Signals, ptr: int, *, forget: bool = False, cursor: bool
     names = sig.profile.move_rom_names
     labels = [names.get(m, "?%d" % m) if m else "-" for m in moves[:4]]
     if forget:
-        labels.append("%s (new)" % names.get(moves[4], "?%d" % moves[4]))
+        new = names.get(moves[4], "?%d" % moves[4])
+        labels.append("%s (new)" % new)
+        _offer(sig, [Choice(label) for label in labels[:4]] + [Choice(new, "(new)")],
+               b.read8(sig.a.summary_move_cursor), head + ": choose a move to forget")
         return _join(head + ": choose a move to forget",
                      _choices(labels, b.read8(sig.a.summary_move_cursor)))
     if page >= len(SUMMARY_PAGES):
@@ -1624,12 +1765,14 @@ def _buy_menu(sig: _Signals) -> ModeState:
         return _state(OTHER, "dialog", True, ADVANCE_TEXT, _string_at(sig, a.text_here_you_go), sig,
                       "Task_ReturnToItemListAfterItemPurchase")
     if sig.has_task("Task_BuyMenu"):
-        lst = _list_menu(sig)
+        lst = _list_menu(sig, all_labels=sig.want_menu)
         text = None
         if lst is not None:
             labels = [label if label is None or index == LIST_CANCEL_INDEX
                       else "%s %s" % (label, _money(_item_price(sig, index))) for label, index in lst["entries"]]
             text = _list_text(labels, lst["cursor"], lst["first"], lst["shown"])
+            _offer(sig, [Choice(label) if index == LIST_CANCEL_INDEX else Choice(label, _money(_item_price(sig, index)))
+                         for label, index in lst["entries"]], lst["cursor"])
         return _state(OTHER, "shop_list", True, MENU, text, sig, "Task_BuyMenu")
     return _state(OTHER, "shop_list", False, None, None, sig, "buy menu, no input task")
 
@@ -1777,7 +1920,7 @@ def _pc_choice_text(sig: _Signals) -> str | None:
     if None in labels:
         return None
     message = _box_message_checked(sig) or _pc_text(sig, "Text_AccessWhichPC")
-    return _join(message, _choices(labels, _menu_cursor(sig)))
+    return _join(message, _column(sig, labels, _menu_cursor(sig), message))
 
 
 def _grid_choice_text(sig: _Signals) -> str | None:
@@ -1803,6 +1946,9 @@ def _grid_choice_text(sig: _Signals) -> str | None:
     if labels is None:
         return None
     cursor = _menu_cursor(sig)
+    # The cursor moves without wrapping (WP2.17); the message above it is the caller's.
+    _offer(sig, [Choice(label, at=divmod(i, cols)) for i, label in enumerate(labels)], cursor,
+           _box_message_checked(sig), layout=GRID)
     return grid([labels[r * cols:(r + 1) * cols] for r in range(rows)],
                 divmod(cursor, cols) if 0 <= cursor < cols * rows else None)
 
@@ -1844,7 +1990,8 @@ def _player_pc(sig: _Signals) -> ModeState | None:
         if 0 < count <= PLAYER_PC_TOP_COUNT_MAX and _pointer_ok(order_ptr):
             labels = _menu_action_labels(sig, a.pc_top_actions, b.read_range(order_ptr, count))
             if labels is not None:
-                text = _join(_pc_text(sig, "gText_WhatWouldYouLikeToDo"), _choices(labels, _menu_cursor(sig)))
+                message = _pc_text(sig, "gText_WhatWouldYouLikeToDo")
+                text = _join(message, _column(sig, labels, _menu_cursor(sig), message))
         ready = sig.has_task("Task_TopMenuHandleInput_PlayerPc") and not sig.printing
         return _state(OTHER, "pc_menu", ready, MENU, text if ready else None, sig, "player's PC top menu")
     storage = sig.any_task("Task_TopMenu_ItemStorageSubmenu_HandleInput", "Task_ReturnToItemStorageSubmenu")
@@ -1855,6 +2002,10 @@ def _player_pc(sig: _Signals) -> ModeState | None:
         if labels is not None and 0 <= cursor < PLAYER_PC_MENU_SIZE:
             message = _string_at(sig, b.read32(a.pc_item_descriptions + 4 * cursor))
             text = _join(message, _choices(labels, cursor))
+            if sig.want_menu:   # each entry with its own message, which the screen shows under the cursor
+                infos = [_string_at(sig, b.read32(a.pc_item_descriptions + 4 * i)) for i in range(len(labels))]
+                _offer(sig, [Choice(label, f"({' '.join(info.split())})" if info else "")
+                             for label, info in zip(labels, infos)], cursor)
         # Task_ReturnToItemStorageSubmenu waits for the field to fade back in, then takes keys.
         ready = storage == "Task_TopMenu_ItemStorageSubmenu_HandleInput" and not sig.printing
         return _state(OTHER, "pc_item_storage", ready, MENU, text, sig, storage)
@@ -1879,6 +2030,11 @@ def _storage_menu(sig: _Signals, data: tuple[int, ...]) -> ModeState:
     if labels is not None and 0 <= option < STORAGE_OPTIONS:
         desc = _string_at(sig, b.read32(a.storage_menu_texts + STORAGE_MENU_TEXT_SIZE * option + 4))
         text = _join(desc, _choices(labels, _menu_cursor(sig)))
+        if sig.want_menu:   # each entry with its own description, which the screen shows for the cursor's
+            infos = [_string_at(sig, b.read32(a.storage_menu_texts + STORAGE_MENU_TEXT_SIZE * i + 4))
+                     for i in range(STORAGE_OPTIONS)]
+            _offer(sig, [Choice(label, f"({' '.join(info.split())})" if info else "")
+                         for label, info in zip(labels, infos)], _menu_cursor(sig))
     ready = state == STORAGE_MENU_INPUT_STATE and not sig.printing
     return _state(OTHER, "pc_storage_menu", ready, MENU, text if state >= STORAGE_MENU_FADE_IN else None, sig,
                   "Task_PCMainMenu state %d" % state)
@@ -1922,17 +2078,21 @@ def _item_pc(sig: _Signals) -> ModeState:
     submenu = sig.task("Task_ItemPcSubmenuRun")
     if submenu is not None:
         labels = _menu_action_labels(sig, a.item_pc_submenu, range(PLAYER_PC_MENU_SIZE))
-        text = _join("%s is selected." % item(submenu), _choices(labels, _menu_cursor(sig)) if labels else None)
+        head = "%s is selected." % item(submenu)
+        text = _join(head, _column(sig, labels, _menu_cursor(sig), head) if labels else None)
         return _state(OTHER, "pc_item_submenu", not sig.printing, MENU, text, sig, "Task_ItemPcSubmenuRun")
     task = sig.any_task("Task_ItemPcMain", "Task_ItemPcMoveItemModeRun")
     if task:
-        lst = _list_menu(sig)
+        moving = task == "Task_ItemPcMoveItemModeRun"
+        lst = _list_menu(sig, all_labels=sig.want_menu and not moving)
         text = None
         if lst is not None:
             labels = [label if label is None or not 0 <= index < len(stacks)
                       else "%s x%d" % (label, stacks[index].quantity) for label, index in lst["entries"]]
             head = (_pc_text(sig, "gText_WithdrawItem") or "WITHDRAW ITEM").replace("\n", " ")
-            moving = task == "Task_ItemPcMoveItemModeRun"
+            if not moving:
+                _offer(sig, [Choice(label, "x%d" % stacks[index].quantity if 0 <= index < len(stacks) else "")
+                             for label, index in lst["entries"]], lst["cursor"], head)
             if moving:
                 data = sig.task(task)
                 head += "\nMoving %s: choose where to put it" % item(data)
@@ -2042,7 +2202,7 @@ def _field(sig: _Signals) -> ModeState:
             return _state(OTHER, "multichoice", ready, MENU, _pc_choice_text(sig), sig,
                           "the PC's menu (Task_MultichoiceMenu_HandleInput delay %d)" % delay)
         return _state(OTHER, "multichoice", ready, MENU,
-                      _join(message, _choices(labels, _menu_cursor(sig)) if labels else None), sig,
+                      _join(message, _column(sig, labels, _menu_cursor(sig), message) if labels else None), sig,
                       "Task_MultichoiceMenu_HandleInput delay %d" % delay)
 
     if sig.has_task("Hask_MultichoiceGridMenu_HandleInput"):
@@ -2064,7 +2224,8 @@ def _field(sig: _Signals) -> ModeState:
         message = _box_message_checked(sig)
         labels = _menu_action_labels(sig, a.shop_actions, range(3))
         return _state(OTHER, "multichoice", not sig.printers, MENU,
-                      _join(message, _choices(labels, _menu_cursor(sig)) if labels else None), sig, "Task_ShopMenu")
+                      _join(message, _column(sig, labels, _menu_cursor(sig), message) if labels else None), sig,
+                      "Task_ShopMenu")
 
     found = _text_wait(sig, OTHER, "dialog", "field text")
     if found is not None:
@@ -2095,7 +2256,7 @@ def _field(sig: _Signals) -> ModeState:
     return _state(OTHER, "unknown", False, None, None, sig, "field controls locked, nothing known takes input")
 
 
-def read_mode(bridge, profile) -> ModeState:
+def read_mode(bridge, profile, *, menu: bool = False) -> ModeState:
     """The UI state now, read from RAM. Never steps the emulator.
 
     ``text`` covers: field dialog boxes and signs (the current box only, the part printed
@@ -2141,9 +2302,24 @@ def read_mode(bridge, profile) -> ModeState:
     The party menu adds a line on how UP and DOWN move through it (``PARTY_MENU_KEYS``); after
     SWITCH in the field it is detail ``party_reorder``, with the game's "Move to where?" and the
     Pokémon being moved (``debug['moving']``) above the list.
+
+    Menus as choices (WP7.29). With ``menu=True`` the reading also carries ``ModeState.menu``
+    (``Menu``: every entry with what it shows, the one under the cursor, how the cursor moves), for
+    ``actions.py``'s ``choose`` and for ``choice_text``, the plain list the ``menu_choice`` switch
+    shows. Read for: the battle action menu and the move list (a 2x2 grid; every move with its PP and
+    type, empty slots left out), the move to forget, the party menu in and out of battle (a column that
+    wraps; also while moving a Pokémon) and its submenu, the bag in and out of battle (every entry of
+    the pocket, scrolled or not, and the items of the other pockets where LEFT and RIGHT change it), the
+    bag's item submenu, the start menu (wraps), yes/no boxes (field, bag, Mart, battle, save, the PC's
+    boxes), script multichoice boxes, the PC choice, the Mart's BUY / SELL box and its list (every
+    entry), the blackboard grid, the PC's menus (each entry with its own description) and its withdraw
+    list and submenu. Not read, so pressed by buttons: quantity boxes, the naming screen, the town map,
+    the option menu, the summary's move pages, the move reordering, the Pokédex, the PC's boxes, an item
+    being moved in the bag or the PC. With ``menu`` False (every other caller) nothing of it is read and
+    ``text`` is the same.
     """
     a = _addresses(profile)
-    ms = _read_mode(bridge, profile, a)
+    ms = _read_mode(bridge, profile, a, menu)
     if ms.mode == BATTLE:
         # gBattleTypeFlags is set when a battle is set up and left as it was after it ends, so it
         # describes the battle only while the mode is battle.
@@ -2162,8 +2338,8 @@ def is_old_man_battle(ms: ModeState) -> bool:
     return bool(ms.debug.get("battle_type", 0) & BATTLE_TYPE_OLD_MAN_TUTORIAL)
 
 
-def _read_mode(bridge, profile, a: _Addr) -> ModeState:
-    sig = _Signals(bridge, profile, a)
+def _read_mode(bridge, profile, a: _Addr, menu: bool = False) -> ModeState:
+    sig = _Signals(bridge, profile, a, menu)
     if sig.in_battle or sig.is_(sig.cb2, *_BATTLE_CB2):
         return _battle(sig)
     if sig.has_task("Task_BattleStart") or sig.has_task("Task_BattleTransition"):

@@ -111,6 +111,16 @@ exactly as before (``missing_field``: it has no ``button``).
     2026 such an item was ``extra_field`` and cost a retry; a real run did it on its first turn in a
     new place.)
 
+With menu choice on (``parse_reply(..., menu_choice=True)``, the ``menu_choice`` switch) an action
+may also be ``{"choose": "NAME"}``: pick the entry of the menu on screen named NAME (``Choose``).
+With the switch off such an item is rejected exactly as before (``missing_field``: it has no
+``button``).
+
+16. ``choose``: a string that is not blank once flattened to one line (anything else is
+    ``bad_type``), kept flattened. No other field may go with it (``extra_field``). Whether the menu
+    on screen has such an entry is the adapter's to say: an unknown name is never an invalid reply.
+    It counts as one press.
+
 With the knowledge base on, a reply (and a reflection) may also carry ``done``: the goals that are
 finished or no longer make sense, as a list of text (at most ``MAX_GOALS + MAX_SIDE_GOALS``). It is
 parsed like ``side_goals``: never a reason to reject the reply; a value that cannot be used is dropped
@@ -124,7 +134,7 @@ reply: one that is not text is dropped and ``next_problem`` says why. The knowle
 (``KnowledgeBase.set_next``), cut to ``prompt.next_tokens``.
 
 ``action_text`` and ``actions_text`` word actions for the history and logs
-("UP x3", "walk to (36,20)", 'go to "Mart"'); ``action_json`` and ``action_from_json``
+("UP x3", "walk to (36,20)", 'go to "Mart"', 'choose "FIGHT"'); ``action_json`` and ``action_from_json``
 are the turn log's form of an action and of an executed item.
 
 A reflection reply (``parse_reflection``) has ``reasoning`` and optional
@@ -153,7 +163,7 @@ import re
 from dataclasses import dataclass
 from typing import Any, Iterable
 
-from harness.core.interfaces import MAX_PRESSES_PER_TURN, WALKS, Action, Button, GoTo, Press, WalkTo
+from harness.core.interfaces import MAX_PRESSES_PER_TURN, WALKS, Action, Button, Choose, GoTo, Press, WalkTo
 from harness.core.memory import MAX_GOALS, MAX_SET_ASIDE, MAX_SIDE_GOALS, clean_line, parse_basis
 
 REASON_CODES = (
@@ -267,20 +277,29 @@ _GO_ITEM_SCHEMA: dict[str, Any] = {
 }
 # A walk item may also carry a press for after it (rule 15). The schema keeps offering the plain forms only.
 _WALK_THEN_PRESS = ("button", "count")
+_CHOOSE_ITEM_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {"choose": {"type": "string", "minLength": 1}},
+    "required": ["choose"],
+    "additionalProperties": False,
+}
 
 
 def reply_schema(
     *, knowledge: bool = False, commentary: bool = False, side_goals: bool = False, pathfinder: bool = False,
-    place_notes: bool = False,
+    place_notes: bool = False, menu_choice: bool = False,
 ) -> dict[str, Any]:
-    """The reply schema for the ``knowledge_base``, ``commentary``, ``side_goals``, ``pathfinder`` and
-    ``place_notes`` switches. All off, it is ``REPLY_SCHEMA`` itself. ``comment`` comes first, as it is written first."""
-    if not knowledge and not commentary and not pathfinder:
+    """The reply schema for the ``knowledge_base``, ``commentary``, ``side_goals``, ``pathfinder``,
+    ``place_notes`` and ``menu_choice`` switches. All off, it is ``REPLY_SCHEMA`` itself. ``comment``
+    comes first, as it is written first."""
+    if not knowledge and not commentary and not pathfinder and not menu_choice:
         return REPLY_SCHEMA
     properties = dict(REPLY_SCHEMA["properties"])
-    if pathfinder:
+    if pathfinder or menu_choice:
         actions = dict(properties["actions"])
-        actions["items"] = {"anyOf": [actions["items"], _WALK_ITEM_SCHEMA, _GO_ITEM_SCHEMA]}
+        items = [actions["items"]] + ([_WALK_ITEM_SCHEMA, _GO_ITEM_SCHEMA] if pathfinder else []) \
+            + ([_CHOOSE_ITEM_SCHEMA] if menu_choice else [])
+        actions["items"] = {"anyOf": items}
         properties["actions"] = actions
     if knowledge:
         del properties["note"]
@@ -532,11 +551,23 @@ def _parse_go(item: dict[str, Any], index: int) -> GoTo:
     return GoTo(place)
 
 
-def _parse_item(item: Any, index: int, pathfinder: bool = False) -> tuple[Action, ...]:
+def _parse_choose(item: dict[str, Any], index: int) -> Choose:
+    where = f"action {index}"
+    _check_keys(item, required=("choose",), optional=(), where=where)
+    raw = item["choose"]
+    name = clean_line(raw) if isinstance(raw, str) else ""
+    if not name:
+        raise InvalidReply("bad_type", f"{where} choose must be the name of a menu entry, as text, not {_describe(raw)}")
+    return Choose(name)
+
+
+def _parse_item(item: Any, index: int, pathfinder: bool = False, menu_choice: bool = False) -> tuple[Action, ...]:
     """One item of ``actions`` as the actions it stands for: one, or a walk and then a press (rule 15)."""
     if not isinstance(item, dict):
         raise InvalidReply("bad_type", f"action {index} must be an object, not {_kind(item)}")
     where = f"action {index}"
+    if menu_choice and "choose" in item:
+        return (_parse_choose(item, index),)
     if pathfinder and ("walk_to" in item or "go_to" in item):
         walk = _parse_walk(item, index) if "walk_to" in item else _parse_go(item, index)
         if "button" not in item:
@@ -874,7 +905,7 @@ def _within_limit(presses: tuple[Action, ...], asked: int) -> tuple[tuple[Action
 
 def parse_reply(
     text: str, truncated: bool = False, *, knowledge: bool = False, commentary: bool = False, side_goals: bool = False,
-    pathfinder: bool = False, place_notes: bool = False, rescue: bool = False,
+    pathfinder: bool = False, place_notes: bool = False, rescue: bool = False, menu_choice: bool = False,
 ) -> ParsedReply:
     """Validate a model reply and return its parts, or raise ``InvalidReply``.
 
@@ -884,6 +915,7 @@ def parse_reply(
     ``side_goals`` is the ``side_goals`` switch (with ``knowledge``): on, the reply may carry ``side_goals``.
     ``pathfinder`` is the ``pathfinder`` switch: on, an action may be a ``walk_to`` or a ``go_to``.
     ``place_notes`` is the ``place_notes`` switch (with ``knowledge``): on, the reply may carry ``place_note``.
+    ``menu_choice`` is the ``menu_choice`` switch: on, an action may be a ``choose``.
     ``rescue`` (``prompt.reply_rescue``) accepts one complete object found inside other text; see rule 2."""
     data, rescued = _load(text, truncated, rescue)
     side_goals = side_goals and knowledge
@@ -903,7 +935,7 @@ def parse_reply(
     if not isinstance(actions, list):
         raise InvalidReply("bad_type", f"actions must be a list, not {_kind(actions)}")
 
-    items = [_parse_item(item, index, pathfinder) for index, item in enumerate(actions, start=1)]
+    items = [_parse_item(item, index, pathfinder, menu_choice) for index, item in enumerate(actions, start=1)]
     presses = tuple(action for parts in items for action in parts)
     split_items = tuple(index for index, parts in enumerate(items, start=1) if len(parts) > 1)
     if not presses:
@@ -1037,7 +1069,8 @@ def presses_cut_text(asked: int, used: int) -> str:
             "the rest were dropped.")
 
 
-def retry_message(error: InvalidReply, *, knowledge: bool = False, side_goals: bool = False, pathfinder: bool = False) -> str:
+def retry_message(error: InvalidReply, *, knowledge: bool = False, side_goals: bool = False, pathfinder: bool = False,
+                  menu_choice: bool = False) -> str:
     """Two plain sentences to send back to the model on its single retry.
     With ``knowledge`` the shape names the knowledge-base fields instead of ``note``
     (and ``side_goals`` with that switch); with ``pathfinder`` it names the ``walk_to`` and ``go_to``
@@ -1046,6 +1079,9 @@ def retry_message(error: InvalidReply, *, knowledge: bool = False, side_goals: b
     if knowledge and side_goals:
         shape = shape.replace(', "remember"', _SHAPE_SIDE_GOALS + ', "remember"', 1)
     walk = ', {"walk_to": [x, y]} or {"go_to": "name"} items' if pathfinder else ""
+    if menu_choice:
+        walk = ', {"walk_to": [x, y]}, {"go_to": "name"} or {"choose": "NAME"} items' if pathfinder \
+            else ', {"choose": "NAME"} items'
     return (
         f"{_first_sentence(error)}. Reply again with only one JSON object shaped like {shape}, "
         f"using buttons A, B, UP, DOWN, LEFT, RIGHT, START or SELECT{walk} and at most "
@@ -1072,12 +1108,14 @@ def press_count(action: Action) -> int:
 
 
 def action_text(action: Action | Button) -> str:
-    """``UP``, ``UP x3``, ``walk to (36,20)`` or ``go to "Mart"``; a bare ``Button`` (an executed
-    press) as its name."""
+    """``UP``, ``UP x3``, ``walk to (36,20)``, ``go to "Mart"`` or ``choose "FIGHT"``; a bare
+    ``Button`` (an executed press) as its name."""
     if isinstance(action, WalkTo):
         return f"walk to ({action.x},{action.y})"
     if isinstance(action, GoTo):
         return f'go to "{action.place}"'
+    if isinstance(action, Choose):
+        return f'choose "{action.name}"'
     if isinstance(action, Button):
         return action.value
     button = Button(action.button).value
@@ -1097,6 +1135,8 @@ def action_json(action: Action | Button) -> Any:
         return {"walk_to": [action.x, action.y]}
     if isinstance(action, GoTo):
         return {"go_to": action.place}
+    if isinstance(action, Choose):
+        return {"choose": action.name}
     if isinstance(action, Button):
         return action.value
     return {"button": Button(action.button).value, "count": action.count}
@@ -1113,6 +1153,9 @@ def action_from_json(obj: Any, where: str) -> Action | Button:
     elif isinstance(obj, dict) and set(obj) == {"go_to"}:
         if isinstance(obj["go_to"], str) and obj["go_to"]:
             return GoTo(obj["go_to"])
+    elif isinstance(obj, dict) and set(obj) == {"choose"}:
+        if isinstance(obj["choose"], str) and obj["choose"]:
+            return Choose(obj["choose"])
     elif isinstance(obj, dict) and set(obj) == {"button", "count"}:
         if isinstance(obj["button"], str) and isinstance(obj["count"], int) and not isinstance(obj["count"], bool):
             return Press(Button(obj["button"]), obj["count"])

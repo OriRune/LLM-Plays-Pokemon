@@ -382,7 +382,7 @@ class TurnRecord:
         actions = _field(obj, "actions", (list,), where)
         presses = []
         for i, a in enumerate(actions):
-            if isinstance(a, dict) and ("walk_to" in a or "go_to" in a):   # a walk (pathfinder switch)
+            if isinstance(a, dict) and ("walk_to" in a or "go_to" in a or "choose" in a):   # a walk or a choice
                 presses.append(action_from_json(a, f"{where}.actions[{i}]"))
                 continue
             _check_keys(a, ("button", "count"), f"{where}.actions[{i}]")

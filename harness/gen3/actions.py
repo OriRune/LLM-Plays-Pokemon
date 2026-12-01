@@ -375,6 +375,45 @@ walked around the sign: (16,13), where these presses would have ended, is a door
 never goes through one."); the game then does exactly what it did without the switch. With
 auto-advance off the text stays open and nothing changes.
 
+Choosing from a menu (WP7.29, the ``menu_choice`` switch)
+========================================================
+
+A ``Choose`` item (``{"choose": "NAME"}``; the core passes one only with the switch on) counts as
+one press. ``_choose`` runs it on the settled screen:
+
+- The menu: ``read_mode(..., menu=True)`` at the same frame as the facts gives ``ModeState.menu``
+  (``mode.Menu``: its entries, the one under the cursor, how the cursor moves). There is one only on
+  an idle MENU or QUESTION screen that the reader lists (``mode.py``, "Menus as choices"); otherwise
+  nothing is pressed (``no_menu``: "Could not choose "bag" because no menu is open.").
+- The name (``match_choice``): the line as the menu lists it, else the label, without regard to case,
+  accents or spaces; else a label that starts with it; else one that holds it. Several entries that do
+  not read the same: ``refused``, ambiguous ('"po" could mean POKéDEX or POKéMON; nothing was chosen.
+  Send one of these.'); none: ``refused``, unknown ('"RUN" is not an entry of this menu, so nothing was
+  chosen. The entries are: SCRATCH, GROWL.'). Both press nothing.
+- An item of another bag pocket: LEFT or RIGHT, one pocket at a time, each checked, until the pocket
+  is the item's.
+- The cursor: one press at a time toward the entry (``_cursor_toward``: UP or DOWN in a column, the
+  shorter way round when the menu wraps; the row then the column on a grid such as the battle menus
+  and the blackboard), each pressed, settled and judged by the stop policy like a model press, and the
+  menu read again after it. The cursor is read from the game every time, so the move list's remembered
+  cursor (``gMoveSelectionCursor``) and the start menu's are where the moves start. A press that did
+  not move the cursor (an edge without wrap) is not tried again until it moves; with nothing left to
+  try, or the menu gone or changed under it, ``stuck``, and no A.
+- A is pressed only when the reading right before it has the cursor on the entry (never on a guess),
+  and is judged by the stop policy as any A. The ``Choose`` is listed once in ``executed``; its presses
+  are records (``PressRecord.choose``) and ``details['chooses']`` holds, per choose, the name, how it
+  ended, the menu's detail, the entry, the pocket opened, the stop event and the moves pressed.
+
+What ends the act is the policy table's: a stop event of the A (a submenu opening after a menu, row
+14; a new question, row 6; a mode change) drops the items after it as for presses, while FIGHT then a
+move (row 13), a message after a choice (row 15) and an answer's reply (row 9) go on, and the next
+choose is matched against the menu on screen when it runs. A choose that pressed no A ends the act with
+``choice_failed``, also as the last item. The phrase (``_choose_phrase``) is the A's own result word
+for word where it names the choice ("chose GROWL and the turn played out", "SCRATCH has no PP left, so
+no move was used", "answered YES", "sent out CHARMELEON in place of CATERPIE, ..."), else "chose X:"
+and what the A did, without the cursor ("Chose BUY: the shop's item list opened.", "Chose POKé BALL
+from the POKé BALLS pocket: an item submenu opened.", "Chose CANCEL: went back to the start menu.").
+
 Why no way was found
 --------------------
 
@@ -545,13 +584,16 @@ tiles; 114 such turns in the Nov 28 to 29 logs):
 """
 from __future__ import annotations
 
+import re
 import struct
+import unicodedata
 from dataclasses import dataclass, field
 from typing import Any, Callable, Sequence
 
 from PIL import Image
 
-from harness.core.interfaces import MAX_PRESSES_PER_TURN, WALKS, ActResult, Button, GoTo, Press, WalkAround, WalkTo
+from harness.core.interfaces import (MAX_PRESSES_PER_TURN, WALKS, ActResult, Button, Choose, GoTo, Press, WalkAround,
+                                     WalkTo)
 from harness.gen3 import mode as gmode
 from harness.gen3 import pathfind
 from harness.gen3.explore import (K_DOOR, K_ENTRANCE, K_MAT, K_STAIRS, REPEAT_PASSES, WAY_BACK_USES, Explorer,
@@ -560,7 +602,7 @@ from harness.gen3.places import PlaceGuide, is_edge
 from harness.gen3.tilemap import DOOR, PRESS_WARP, STEP_WARP, blocked_note, facing_note, way_back_exit
 from harness.gen3.facts import Facts, fingerprint, read_facts
 from harness.gen3.party import _display_name
-from harness.gen3.mode import ADVANCE_TEXT, BATTLE, OVERWORLD, ModeState, read_mode
+from harness.gen3.mode import ADVANCE_TEXT, BATTLE, COLUMN, OVERWORLD, Choice, Menu, ModeState, read_mode
 
 # --- Tunables -------------------------------------------------------------------------------
 
@@ -581,6 +623,7 @@ MODE_CHANGED = "mode_changed"
 BLOCKED = "blocked"
 DIALOG_CHANGED = "dialog_changed"
 WALK_FAILED = "walk_failed"     # a walk_to that could not start or was cut by its cap (see "Walking")
+CHOICE_FAILED = "choice_failed" # a choose that pressed no A (see "Choosing from a menu")
 
 DIRECTIONS = {Button.UP: (0, -1), Button.DOWN: (0, 1), Button.LEFT: (-1, 0), Button.RIGHT: (1, 0)}
 _DIR_WORD = {Button.UP: "up", Button.DOWN: "down", Button.LEFT: "left", Button.RIGHT: "right"}
@@ -945,6 +988,7 @@ class PressRecord:
     off_edge: bool = False       # a direction press whose step led over the map's edge (read before it)
     sign: tuple[int, int] | None = None   # the sign this direction press read by walking into it
     back: bool = False           # this press entered a map the player left in this act or the two before
+    choose: int | None = None    # pressed by the choose with this number in the act (see "Choosing from a menu")
 
 
 @dataclass
@@ -1080,6 +1124,69 @@ class GoRun(WalkRun):
         if self.names:
             out["names"] = list(self.names)
         return out
+
+
+@dataclass
+class ChooseRun:
+    """One ``choose`` of an act (see "Choosing from a menu"): what the name meant and how it ended."""
+
+    number: int                  # chooses before it in this act
+    run: int                     # index of the requested item
+    name: str                    # the name as the model sent it
+    ended: str = ""              # see CHOOSE_ENDINGS
+    detail: str | None = None    # the mode detail of the menu it chose from
+    label: str | None = None     # the entry meant
+    line: str | None = None      # ... as the menu lists it (with its quantity, PP, ...)
+    outcome: str | None = None   # refused: "unknown" or "ambiguous"
+    names: list[str] = field(default_factory=list)   # refused: the entries on offer, or those it could mean
+    reason: str | None = None    # no_menu: why no menu could be chosen from
+    pocket: str | None = None    # the bag pocket opened for it, when it was in another one
+    event: str | None = None     # the stop event of the last press
+    moves: list[str] = field(default_factory=list)   # the cursor and pocket moves pressed, in order
+    records: list[PressRecord] = field(default_factory=list)
+    unreadable: int = 0
+
+    def to_json(self) -> dict[str, Any]:
+        out = {"choose": self.name, "ended": self.ended, "detail": self.detail, "label": self.label,
+               "event": self.event, "moves": list(self.moves), "presses": len(self.records)}
+        for key in ("outcome", "reason", "pocket"):
+            if getattr(self, key) is not None:
+                out[key] = getattr(self, key)
+        if self.names:
+            out["names"] = list(self.names)
+        return out
+
+
+#: How a choose can end (``ChooseRun.ended``): ``chosen`` (A was pressed on the entry), ``no_menu``
+#: (no menu to choose from is on screen), ``refused`` (the name matches no entry, or several),
+#: ``stuck`` (the cursor did not get to the entry), ``stopped`` (a stop event while moving to it).
+CHOOSE_ENDINGS = ("chosen", "no_menu", "refused", "stuck", "stopped")
+
+
+def normal_name(text: str) -> str:
+    """A label or a name as ``match_choice`` compares them: no accents, no case, one space."""
+    text = unicodedata.normalize("NFKD", text)
+    return " ".join("".join(c for c in text if not unicodedata.combining(c)).casefold().split())
+
+
+def match_choice(choices: Sequence[Choice], name: str) -> tuple[str, list[int]]:
+    """Which entries ``name`` means: ``("found", [i])``, ``("ambiguous", [i, j, ...])`` or
+    ``("unknown", [])``. In order, the first rule that finds any: the whole line as the menu lists
+    it ("POTION x5"), the label ("tackle", "Poke Ball"), a label that starts with the name, a label
+    that holds it. Several entries that read the same (two stacks of one item) are one."""
+    n = normal_name(name)
+    if not n:
+        return "unknown", []
+    labels = [normal_name(c.label) for c in choices]
+    lines = [normal_name(c.line) for c in choices]
+    for test in (lambda i: lines[i] == n, lambda i: labels[i] == n, lambda i: labels[i].startswith(n),
+                 lambda i: n in labels[i]):
+        found = [i for i in range(len(choices)) if test(i)]
+        if found:
+            if len({lines[i] for i in found}) > 1:
+                return "ambiguous", found
+            return "found", found[:1]
+    return "unknown", []
 
 
 #: How a walk can end (``WalkRun.ended``). A ``GoRun`` also ends ``refused`` (the name could not
@@ -1272,7 +1379,7 @@ class Executor:
 
     # -- a whole act ---------------------------------------------------------------
 
-    def run(self, presses: Sequence[Press | WalkTo | GoTo], *, auto_advance_text: bool = False,
+    def run(self, presses: Sequence[Press | WalkTo | GoTo | Choose], *, auto_advance_text: bool = False,
             walk_around: WalkAround | None = None) -> tuple[ActResult, dict[str, Any], list[PressRecord]]:
         """Run the model's presses and walks, then (with ``auto_advance_text``) page through
         plain text. Returns the result, its details and every press record, auto presses
@@ -1280,7 +1387,7 @@ class Executor:
         ``walk_around`` a blocked leading run of direction presses may be walked around (see
         "Walking around")."""
         self.repeat_note = None
-        buttons: list[tuple[Button | WalkTo | GoTo, int]] = []
+        buttons: list[tuple[Button | WalkTo | GoTo | Choose, int]] = []
         for i, p in enumerate(presses):
             if isinstance(p, WALKS):
                 buttons.append((p, i))      # one press toward the limit
@@ -1311,9 +1418,10 @@ class Executor:
                       on_commit=(lambda text, mode: self._report_box(text, mode, advance=False, gone=True))
                       if watching else None)
         records: list[PressRecord] = []
-        timeline: list[PressRecord | WalkRun] = []   # the model's presses and walks, in order
-        ran: list[Button | WalkTo | GoTo] = []       # ActResult.executed
+        timeline: list[PressRecord | WalkRun | ChooseRun] = []   # the model's presses, walks and choices
+        ran: list[Button | WalkTo | GoTo | Choose] = []       # ActResult.executed
         walks: list[WalkRun] = []
+        chooses: list[ChooseRun] = []
         stop: str | None = None
         skipped: list[int] = []     # repeats of a blocked move that were dropped to reach an A, B, START or SELECT
         note: str | None = None     # ActResult.blocked_note: what stopped the last blocked move (see "Notes on the map")
@@ -1335,6 +1443,17 @@ class Executor:
         while index + 1 < len(buttons):
             index += 1
             button, run = buttons[index]
+            if isinstance(button, Choose):
+                c = ChooseRun(len(chooses), run, button.name)
+                chooses.append(c)
+                timeline.append(c)
+                ran.append(button)
+                before, cleared, event = self._choose(c, index, before, cleared, log, settles, records)
+                unreadable += c.unreadable
+                if event is not None and (index < len(buttons) - 1 or event == CHOICE_FAILED):
+                    stop = event        # as for presses; a choose that pressed no A says so even when last
+                    break
+                continue
             if isinstance(button, GoTo):
                 go = GoRun(len(walks) + len(detours), run, None, place=button.place)
                 walks.append(go)
@@ -1491,6 +1610,7 @@ class Executor:
             "quiet": [r.index for r in records if r.settle.how == "quiet"],
             **({"walks": [w.to_json() for w in walks]} if walks else {}),
             **({"detours": [d.to_json() for d in detours]} if detours else {}),
+            **({"chooses": [c.to_json() for c in chooses]} if chooses else {}),
             "rows": [r.row for r in records],
             "events": [r.stop for r in records],
             "skipped_after_block": skipped,
@@ -1966,6 +2086,164 @@ class Executor:
             return refuse("cap")
         d.jumps, d.max_steps = whole.jumps, d.cap
         return self._walk(d, index, before, cleared, log, settles, records)
+
+    # -- choosing from a menu (see "Choosing from a menu") -------------------------------
+
+    def menu_reading(self) -> ModeState:
+        """The mode reading now with the menu's entries and cursor (``read_mode(..., menu=True)``).
+        Reads only; the frame is the one the last facts were read at."""
+        return read_mode(self.bridge, self.profile, menu=True)
+
+    def _choose_press(self, c: ChooseRun, index: int, button: Button, before: Facts, log: TextLog,
+                      settles: list[Settle], records: list[PressRecord]) -> tuple[Facts, bool, str | None]:
+        """One press of a choose, settled and judged as any press (the stop policy decides)."""
+        boxes = log.boxes
+        structure_before = self._sig.structure()
+        self._before_press(before.mode_state, button, auto=False)
+        self.press(button, log)
+        st = self.settle(log)
+        settles.append(st)
+        after, cleared = self.facts()
+        c.unreadable += 0 if cleared else 1
+        printed = log.boxes > boxes
+        changed = self._sig.structure() != structure_before
+        event, row = decide(View.of(before), View.of(after), button, printed=printed, changed=changed)
+        record = PressRecord(index, button, c.run, before, after, st, printed, changed, "changed", event, row,
+                             choose=c.number, passed=self._take_passed())
+        self._mark(record)
+        records.append(record)
+        c.records.append(record)
+        c.event = event
+        return after, cleared, event
+
+    def _choose(self, c: ChooseRun, index: int, before: Facts, cleared: bool, log: TextLog,
+                settles: list[Settle], records: list[PressRecord]) -> tuple[Facts, bool, str | None]:
+        """Run one ``Choose``: find the entry, move the cursor there (changing the bag's pocket
+        first when the entry is in another one), check that the cursor is on it, press A. Returns
+        the last facts, whether they were readable and the stop event (``CHOICE_FAILED`` when no A
+        was pressed for a reason of its own)."""
+        ms = self.menu_reading() if cleared else before.mode_state
+        if not cleared or ms.menu is None or not ms.idle or kind(ms) not in (MENU_KIND, QUESTION):
+            c.ended, c.reason = "no_menu", _no_menu_reason(ms, cleared)
+            c.detail = ms.detail
+            return before, cleared, CHOICE_FAILED
+        menu, c.detail = ms.menu, ms.detail
+        outcome, found = match_choice(menu.choices, c.name)
+        if outcome != "found":
+            c.ended, c.outcome = "refused", outcome
+            c.names = [menu.choices[i].line for i in found] if found else _offered(menu)
+            return before, cleared, CHOICE_FAILED
+        target = menu.choices[found[0]]
+        c.label, c.line = target.label, target.line
+        if target.pocket is not None:
+            # An item of another pocket: LEFT and RIGHT change the pocket (no wrap), one at a time.
+            for _ in range(len(menu.pockets)):
+                if menu.pocket == target.pocket:
+                    break
+                button = Button.RIGHT if target.pocket > menu.pocket else Button.LEFT
+                was = menu.pocket
+                c.moves.append(button.value)
+                before, cleared, event = self._choose_press(c, index, button, before, log, settles, records)
+                if event is not None:
+                    c.ended = "stopped"
+                    return before, cleared, event
+                ms = self.menu_reading() if cleared else before.mode_state
+                menu = ms.menu
+                if menu is None or ms.detail != c.detail or menu.pocket == was:
+                    c.ended = "stuck"
+                    return before, cleared, CHOICE_FAILED
+            if menu.pocket != target.pocket:
+                c.ended = "stuck"
+                return before, cleared, CHOICE_FAILED
+            c.pocket = menu.pocket_name
+        tried: set[Button] = set()
+        for _ in range(2 * len(menu.choices) + 8):
+            at = _entry_index(menu, target)
+            if at is None or menu.cursor is None:
+                c.ended = "stuck"
+                return before, cleared, CHOICE_FAILED
+            if menu.cursor == at:
+                break
+            button = _cursor_toward(menu, at, tried)
+            if button is None:
+                c.ended = "stuck"
+                return before, cleared, CHOICE_FAILED
+            was = menu.cursor
+            c.moves.append(button.value)
+            before, cleared, event = self._choose_press(c, index, button, before, log, settles, records)
+            if event is not None:
+                c.ended = "stopped"
+                return before, cleared, event
+            ms = self.menu_reading() if cleared else before.mode_state
+            if ms.menu is None or ms.detail != c.detail or not ms.idle:
+                c.ended = "stuck"
+                return before, cleared, CHOICE_FAILED
+            menu = ms.menu
+            if menu.cursor == was:
+                tried.add(button)       # that way does not move it (an edge without wrap): try the other
+            else:
+                tried.clear()
+        else:
+            c.ended = "stuck"
+            return before, cleared, CHOICE_FAILED
+        # Never A on a guess: the reading right before the press has the cursor on the entry.
+        at = _entry_index(menu, target)
+        if at is None or menu.cursor != at or menu.choices[at].label != target.label:
+            c.ended = "stuck"
+            return before, cleared, CHOICE_FAILED
+        before, cleared, event = self._choose_press(c, index, Button.A, before, log, settles, records)
+        c.ended = "chosen"
+        return before, cleared, event
+
+
+def _entry_index(menu: Menu, target: Choice) -> int | None:
+    """Where ``target`` is among the entries on screen now: the same line, else the same label."""
+    shown = menu.shown
+    for same in (lambda c: c.line == target.line, lambda c: c.label == target.label):
+        found = [i for i, c in enumerate(shown) if same(c)]
+        if found:
+            return found[0]
+    return None
+
+
+def _cursor_toward(menu: Menu, at: int, tried: set[Button]) -> Button | None:
+    """The press that takes the cursor a step toward entry ``at``, leaving out the presses in
+    ``tried`` (they did not move it); None when none is left. A COLUMN goes UP or DOWN (the shorter
+    way round when the menu wraps); a GRID goes UP or DOWN to the row, then LEFT or RIGHT."""
+    cursor, n = menu.cursor, len(menu.shown)
+    if menu.layout == COLUMN:
+        down, up = (at - cursor) % n, (cursor - at) % n
+        if not menu.wraps:
+            order = [Button.DOWN, Button.UP] if at > cursor else [Button.UP, Button.DOWN]
+        else:
+            order = [Button.DOWN, Button.UP] if down <= up else [Button.UP, Button.DOWN]
+    else:
+        (r0, c0), (r1, c1) = menu.shown[cursor].at or (0, 0), menu.shown[at].at or (0, 0)
+        rows = [Button.DOWN if r1 > r0 else Button.UP] if r1 != r0 else []
+        cols = [Button.RIGHT if c1 > c0 else Button.LEFT] if c1 != c0 else []
+        order = rows + cols
+    return next((b for b in order if b not in tried), None)
+
+
+def _offered(menu: Menu) -> list[str]:
+    """The entries a refused choose names: the menu's own, then the other pockets' items."""
+    return [c.label for c in menu.choices]
+
+
+def _no_menu_reason(ms: ModeState, cleared: bool) -> str:
+    """Why nothing on screen can be chosen from, in a few plain words."""
+    if not cleared:
+        return "the game is busy"
+    k = kind(ms)
+    if k == FIELD:
+        return "no menu is open"
+    if k == TEXT:
+        return "text is on the screen"
+    if k in (MENU_KIND, QUESTION) and not ms.idle:
+        return "the menu is not ready yet"
+    if k in (MENU_KIND, QUESTION):
+        return "this screen's entries cannot be chosen by name"
+    return "no menu the harness can read is open"
 
 
 def _sign_read_before(r: PressRecord, reads: dict[tuple[int, int], int]) -> bool:
@@ -2967,6 +3245,56 @@ def _or(words: list[str]) -> str:
     return words[0] if len(words) == 1 else ", ".join(words[:-1]) + " or " + words[-1]
 
 
+_CURSOR_WORDS = re.compile(r", cursor (?:is now )?on [^,;]*")
+
+
+def _choose_phrase(c: ChooseRun) -> str:
+    """What one choose did (see "Choosing from a menu"): what was chosen and what came of it, in
+    the words a press of A there gets, without where a cursor went (the menus are shown as lists)."""
+    name = c.name
+    if c.ended == "no_menu":
+        return f'could not choose "{name}" because {c.reason}'
+    if c.ended == "refused":
+        if c.outcome == "ambiguous":
+            return f'"{name}" could mean {_or(c.names)}; nothing was chosen. Send one of these'
+        listed = ", ".join(c.names) if c.names else "none"
+        return f'"{name}" is not an entry of this menu, so nothing was chosen. The entries are: {listed}'
+    if c.ended == "stuck":
+        return f"the cursor could not be moved to {c.label}, so nothing was chosen"
+    last = c.records[-1] if c.records else None
+    if c.ended == "stopped" or last is None or last.button != Button.A:
+        then = _phrase(_event(last), {}) if last is not None else "the screen changed"
+        return f"while the cursor was moved to {c.label}, {_CURSOR_WORDS.sub('', then)}; nothing was chosen"
+    seg = _event(last)
+    phrase = _CURSOR_WORDS.sub("", _phrase(seg, {}))
+    label = c.label + (f" from the {c.pocket} pocket" if c.pocket else "")
+    ma = last.after.mode_state
+    if c.label == "CANCEL" and kind(ma) == MENU_KIND and ma.mode == last.before.mode_state.mode \
+            and ma.detail != c.detail and c.detail != "party_reorder":
+        return f"chose CANCEL: went back to {_PLACE_WORDS.get(ma.detail, 'the previous menu')}"
+    if seg.kind == "answer" and c.label not in ("YES", "NO"):
+        # An item's submenu or a shop's BUY / SELL box is a question to the stop policy, but its
+        # entries are actions: say where the choice led, not "answered USE".
+        ma = last.after.mode_state
+        if kind(ma) == MENU_KIND and c.detail in BACK_OUT_QUESTIONS and ma.detail in ("bag", "battle_bag", "pc_items"):
+            return f"chose {label}: went back to {_PLACE_WORDS[ma.detail]}"
+        if kind(ma) == MENU_KIND:
+            return f"chose {label}: {_OPEN_WORDS.get(ma.detail, 'a menu opened')}"
+        if kind(ma) == TEXT:
+            return f"chose {label}: a message appeared"
+        return f"chose {label}: {phrase.removeprefix(f'answered {c.label}, then ')}"
+    if (seg.kind in ("chose", "no_pp", "answer", "switch") or phrase.startswith(f"chose {c.label}")) \
+            and not c.pocket:
+        return phrase
+    if seg.kind == "turn":
+        return f"chose {label} and the turn played out"
+    if seg.kind == "nothing":
+        return f"chose {label}, but nothing changed"
+    if seg.kind == "pressed":
+        return f"chose {label}, with little visible change"
+    return f"chose {label}: {phrase}"
+
+
 def _go_phrase(w: GoRun) -> str:
     """What one go_to did, in the words of "Going to a place" (module docstring)."""
     q = w.place
@@ -3022,10 +3350,10 @@ def _go_phrase(w: GoRun) -> str:
     return f"walked {steps} toward {t} and ended at {end}"     # moved_off
 
 
-def describe(records: list[PressRecord], buttons: list[tuple[Button | WalkTo | GoTo, int]],
-             presses: Sequence[Press | WalkTo | GoTo], start: Facts, end: Facts, first_settle: Settle,
+def describe(records: list[PressRecord], buttons: list[tuple[Button | WalkTo | GoTo | Choose, int]],
+             presses: Sequence[Press | WalkTo | GoTo | Choose], start: Facts, end: Facts, first_settle: Settle,
              auto_records: list[PressRecord] | None = None, auto: dict[str, Any] | None = None,
-             *, timeline: list[PressRecord | WalkRun] | None = None) -> str:
+             *, timeline: list[PressRecord | WalkRun | ChooseRun] | None = None) -> str:
     """The feedback line (see the module docstring). ``timeline`` is the model's presses
     and walks in order (default: ``records``, with no walks); a walk is told as one phrase
     and its own presses are never listed."""
@@ -3043,7 +3371,8 @@ def describe(records: list[PressRecord], buttons: list[tuple[Button | WalkTo | G
             line += " " + " ".join(extras)
         return line
     segs = _merge([s for t in timeline
-                   for s in ([_Seg("walk", _walk_phrase(t))] if isinstance(t, WalkRun) else _events(t))])
+                   for s in ([_Seg("walk", _walk_phrase(t))] if isinstance(t, WalkRun)
+                             else [_Seg("choose", _choose_phrase(t))] if isinstance(t, ChooseRun) else _events(t))])
     requested = {i: Press(Button(p.button), p.count) for i, p in enumerate(presses) if not isinstance(p, WALKS)}
     executed = [t.button for t in timeline if isinstance(t, PressRecord)]
     if all(s.kind == "nothing" for s in segs):
@@ -3058,7 +3387,7 @@ def describe(records: list[PressRecord], buttons: list[tuple[Button | WalkTo | G
         if len(phrases) > FEEDBACK_SEGMENTS:
             phrases = phrases[:2] + ["..."] + phrases[-(FEEDBACK_SEGMENTS - 3):]
         body = ", then ".join(phrases)
-        if segs[0].kind in ("move", "blocked", "walk"):
+        if segs[0].kind in ("move", "blocked", "walk", "choose"):
             line = body[0].upper() + body[1:] + "."
         else:
             line = f"Pressed {_press_list(executed)}: {body}."
@@ -3067,9 +3396,11 @@ def describe(records: list[PressRecord], buttons: list[tuple[Button | WalkTo | G
     extras = _changes(records + auto_records, start, end)
     if extras:
         line += " " + " ".join(extras)
-    caps = [r for r in records if r.settle.how == "cap" and r.walk is None]
+    caps = [r for r in records if r.settle.how == "cap" and r.walk is None and r.choose is None]
     if caps:
         line += f" The game was still busy after {_press_list([r.button for r in caps])}."
+    if any(r.settle.how == "cap" and r.choose is not None for r in records):
+        line += " The game was still busy during the choice."
     if any(r.settle.how == "cap" and r.walk is not None for r in records):
         line += " The game was still busy during the walk."
     return line
