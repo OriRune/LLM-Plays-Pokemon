@@ -376,3 +376,29 @@ cap, and compare; (2) show the target line with the goals; (3) run the 12B from 
   `orch` at 19:17, 200 turns each: Qwen3.6 35B and Gemma 4 26B, each with the ladder's help and
   with `goal_check` + `event_log` + `target_with_goals` added; Haiku 5.5 with `baseline` and with
   `pixels_only`.
+- 19:28: six hosted runs, 200 turns, seed 1000. Haiku 5.5 by help level: ladder help Pokédex at
+  121; `baseline` left_house 38, starter 98, rival 105; `pixels_only` no milestone (never left the
+  bedroom floor). Qwen3.6 35B hosted, ladder help: starter 27, rival 38 (local: 28, 39), Viridian
+  City 99, parcel 146; with `goal_check` + `event_log` + `target_with_goals`: 33, 45, Viridian City
+  195. Gemma 4 26B hosted: left_house only in both arms, as locally.
+- Audit of the first runs with the new switches: 17 of 17 goal notes checked were true; no
+  reasoning quoted a note or the event log; the target under the goals was followed as often as at
+  the end of the explored text (6 exact walks against 9) and never taken for a goal. The slower
+  Qwen arm was the model's own 91-turn "Use Potion" goal with about 25 wrong presses in the start
+  menu, not the new text. Defects given to WP7.28 (note omits "talked to" off screen; third
+  coordinate dropped; note leads with the wrong place; look-at tiles have no checked state; event
+  log spends its room on history). WP2.17 has the faults the strong models met past the parcel.
+- 19:42: second batch. Qwen3.6 35B hosted by seed, without / with the new switches: seed 1000
+  starter 27 / 33, Viridian City 99 / 195; seed 2000 starter 176 / 149, no Viridian City in
+  either; seed 3000 starter 42 / 20, Viridian City none / 150. The spread between seeds (starter at
+  27 or at 176 with the same help) is far larger than any difference between the arms: the
+  switches are neutral within noise, and one game per arm says nothing. Resumed from the base
+  run's turn-200 save (parcel held, goal "Deliver Oak's Parcel" already written): Pokédex at 218
+  without the event log and at 236 with it. So a hosted Qwen3.6 35B reaches the Pokédex in about
+  220 turns on today's code.
+- 12B control arm from the parcel save (`runs/20261130-183432_*`, 190 turns): no milestone; all 10
+  reflections cut at the 2,000 cap; "parcel" in none of its replies. The save was taken on the
+  turn of the scene and a resume does not carry the text just seen, so no prompt of the arm ever
+  held the clerk's request, only "Oak's Parcel x1" in the bag line. All four arms share that
+  handicap: they compare how reflections end, not whether the parcel is carried back.
+- OpenRouter: $2.16 spent, $2.67 left. No more hosted runs without a reason worth the money.
