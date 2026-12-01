@@ -498,6 +498,23 @@ def test_the_map_with_memory_and_the_target_line_follow_their_switches(tmp_path)
         make_config(explore_target=True)  # needs exploration_map and pathfinder
 
 
+def test_the_target_line_moves_to_the_goals_only_when_asked(tmp_path):
+    obs = observation(explored_text="EXPLOREDHERE", target_text="TARGETLINE")
+    on = dict(tile_grid=True, exploration_map=True, ram_facts=True, pathfinder=True, explore_target=True)
+    config = make_config(**on, knowledge_base=True, notes=False)
+    moved = dataclasses.replace(config, prompt=dataclasses.replace(config.prompt, target_with_goals=True))
+    there = build(moved, tmp_path, observation=obs)
+    assert section(there, "goals").endswith("TARGETLINE") and "TARGETLINE" not in section(there, "explored")
+    assert there.text.count("TARGETLINE") == 1
+    assert "TARGETLINE" in section(build(config, tmp_path, observation=obs), "explored")   # the default place
+    bare = make_config(**on)        # no goals section to hold it: it stays where it was
+    bare = dataclasses.replace(bare, prompt=dataclasses.replace(bare.prompt, target_with_goals=True))
+    assert "TARGETLINE" in section(build(bare, tmp_path, observation=obs), "explored")
+    off = make_config(tile_grid=True, exploration_map=True, ram_facts=True, pathfinder=True, knowledge_base=True, notes=False)
+    off = dataclasses.replace(off, prompt=dataclasses.replace(off.prompt, target_with_goals=True))
+    assert "TARGETLINE" not in all_text(build(off, tmp_path, observation=obs))               # the switch still rules
+
+
 def test_novelty_tokens_never_reach_the_prompt(tmp_path):
     for preset in ("pixels_only", "baseline", "full", "text_only"):
         assert "NOVELMARK" not in all_text(build(make_config(preset), tmp_path))

@@ -1050,6 +1050,7 @@ def _knowledge_sections(
     stale_turns: int = 0,
     ages: bool = False,
     next_line: str | None = None,
+    target_line: str | None = None,
 ) -> list[tuple[str, str]]:
     """``text_seen``: the last action showed text or changed place, so a goal or a side goal may have just
     been done (a line under a list that is not empty says how to take it off). ``show_place``: show where
@@ -1082,7 +1083,8 @@ def _knowledge_sections(
     return [
         *_pinned_section(knowledge),
         ("goals", _section("Your goals", "\n".join([
-            *(goal_lines or [NONE_MARKER if knowledge.pinned else NO_GOALS_LINE]), *([next_line] if next_line else [])]))),
+            *(goal_lines or [NONE_MARKER if knowledge.pinned else NO_GOALS_LINE]), *([next_line] if next_line else []),
+            *([target_line] if target_line else [])]))),   # prompt.target_with_goals: the adapter's line, as it is
         *side,
         *_set_aside_section(knowledge),
         ("knowledge", _section(known_title, "\n".join(_entry_line(e, show_place) for e in known) or NONE_MARKER)),
@@ -1123,6 +1125,20 @@ class Prompt:
 
 def _section(title: str, body: str) -> str:
     return f"## {title}\n{body}"
+
+
+def _goals_target(config, observation) -> str | None:
+    """The exploration target's line when it is shown at the end of "Your goals" and not at the end of
+    "Explored so far": ``prompt.target_with_goals`` with ``explore_target``, ``exploration_map`` and
+    ``knowledge_base`` on and a line to show. The words are the adapter's, unchanged; only the place
+    differs. Over the Nov 30, 2026 ladder runs the line at the end of the explored section was
+    followed on 1 to 25% of the turns it was shown, while every model followed its goals."""
+    switches = config.help
+    text = (observation.target_text or "").strip()
+    if (config.prompt.target_with_goals and switches.explore_target and switches.exploration_map
+            and switches.knowledge_base and text):
+        return text
+    return None
 
 
 def next_line(plan: NextPlan | None, turn: int | None, shown_turns: int) -> str | None:
@@ -1229,6 +1245,7 @@ def build_prompt(
             side_goals=switches.side_goals, text_seen=place_changed or any(t and t.strip() for t in seen_text),
             show_place=switches.ram_facts, now=turn, stale_turns=config.prompt.goal_stale_turns,
             next_line=next_line(kb.next_plan, turn, config.prompt.next_turns),
+            target_line=_goals_target(config, observation),
         )
         if switches.place_notes:
             head.append(_place_notes_section(kb, observation.location))
@@ -1258,7 +1275,7 @@ def build_prompt(
             explored += "\n" + EXPLORED_WALK_LINE
         if switches.visit_record and (observation.route_text or "").strip():
             explored = (explored + "\n" if explored else "") + observation.route_text.strip()  # its own switch
-        if switches.explore_target and (observation.target_text or "").strip():
+        if switches.explore_target and (observation.target_text or "").strip() and not _goals_target(config, observation):
             explored = (explored + "\n" if explored else "") + observation.target_text.strip()  # its own switch
         head.append(("explored", _section("Explored so far", explored or NONE_MARKER)))
 
