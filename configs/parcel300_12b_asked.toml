@@ -2,7 +2,8 @@
 # it walked into the Mart and was given the parcel), so that the model lives through the clerk's
 # scene on today's code. Pass: pokedex_obtained (run with --scenario s4_pokedex). Reflections do not
 # think (Nov 30, 2026: the same result at a 2,000 cap, and 6 of 7 still cut at 6,000).
-# This arm: the ladder's help plus event_log and goal_check.
+# This arm: the ladder's help plus asked_line, event_log and goal_check (what the game asked, what
+# has happened, and what is at a goal's coordinates).
 
 [model]
 base_url = "http://127.0.0.1:8081/v1"
@@ -33,6 +34,7 @@ thinking_on_demand = true
 explore_target = true
 goal_check = true
 event_log = true
+asked_line = true
 
 [run]
 scenario = "open_run"
