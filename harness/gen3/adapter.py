@@ -97,6 +97,14 @@ callable taking one dict and the executor calls it for each text box as the game
 just before A or B advances a finished box (``actions.py``, "Text boxes as they go by"). It never
 changes what the game does; with None it costs nothing.
 
+WP7.27. The event log (``events.py``): every settled reading is also handed to an ``EventLog``, which
+keeps the moments the game's own state changed (a kind of item entering or leaving the bag, the
+party, a badge, a battle lost or won against a trainer, a milestone, a scene that changed a story
+flag or var) with the words the game showed around them. ``observe`` gives its last events as
+``events_text`` (also in battle; None before the first event), kept in ``last_events_text``. Saved
+in the sidecar as ``events``; a checkpoint load adds the saved events to the live ones, as the
+exploration memory does, and ``resume`` with ``keep_memory`` false starts with none.
+
 ``operator_command(text)`` runs one testing command typed by the operator (give an item, set a
 flag, heal the party; ``cheats.py``). It writes RAM between frames and never steps the emulator.
 """
@@ -111,6 +119,7 @@ from harness.core.interfaces import ActResult, Action, Button, Observation, Scen
 from harness.gen3.actions import Executor, Settle, frame_fingerprint
 from harness.gen3.battles import BattleWatch
 from harness.gen3.cheats import Cheats
+from harness.gen3.events import EventLog, read_story_bytes
 from harness.gen3.explore import (SAME_TEXT_TIMES, Explorer, Target, WayReader, map_size, novelty_tokens, read_people,
                                   read_sign)
 from harness.gen3.facts import Facts, place_label, read_facts
@@ -147,6 +156,8 @@ exploration target (WP7.13)."""
 _ROUTE_FIELD = "route_text" in _OBSERVATION_FIELDS
 _VISIT_FIELDS = {"visit_note", "visit_note_replaces"} <= {f.name for f in dataclasses.fields(ActResult)}
 """Whether ``Observation`` has the route line and ``ActResult`` the visit note (WP7.15)."""
+_EVENTS_FIELD = "events_text" in _OBSERVATION_FIELDS
+"""Whether ``Observation`` has the event log's text (WP7.27)."""
 _FIELD_TEXT = frozenset({"dialog", "yes_no", "multichoice"})
 _FREE = frozenset({"free", "walking"})
 """Mode details of the overworld where the player can walk: the only readings whose target line the
@@ -222,6 +233,10 @@ class Gen3Adapter:
         """Battles entered so far in this adapter's life; numbers the episode label."""
         self._in_battle = False
         self._battle_watch = BattleWatch()
+        self.events = EventLog()
+        """The event log (WP7.27; ``events.py``)."""
+        self.last_events_text: str | None = None
+        """The event log's text of the last ``observe``, whether or not ``Observation`` carries it."""
         self._cheats: Cheats | None = None
         self.last_details: dict[str, Any] = {}
         """Diagnostics of the last ``act`` (settle results, cap hits, policy rows), for the log."""
@@ -252,6 +267,7 @@ class Gen3Adapter:
         self._novelty |= novelty_tokens(facts, tm, size)
         self._reading = (facts, tm)
         self._battle_watch.see(facts)
+        self.events.see(facts, *read_story_bytes(self.bridge, self._flags), profile=self.profile)
 
     def _tilemap_for(self, facts: Facts) -> TileMap | None:
         if self._reading is not None and self._reading[0] is facts:
@@ -298,6 +314,9 @@ class Gen3Adapter:
             extra["target_text"] = self.target_text
         if _ROUTE_FIELD:
             extra["route_text"] = self.last_route_text
+        self.last_events_text = self.events.text()
+        if _EVENTS_FIELD:
+            extra["events_text"] = self.last_events_text
         team, opposing = self._team.update(facts)
         return Observation(
             screenshot=self.bridge.frame(),
@@ -368,8 +387,10 @@ class Gen3Adapter:
     def act(self, presses: Sequence[Action], *, auto_advance_text: bool = False,
             walk_around: WalkAround | None = None) -> ActResult:
         self.explorer.begin_act()
+        self.events.begin_act()
         result, details, records = self.executor.run(presses, auto_advance_text=auto_advance_text,
                                                      walk_around=walk_around)
+        self.events.end_act(result.seen_text)
         for record in records:      # the model's presses, then any auto-advance presses
             self.tracker.update(record.after.milestones_now)
         self.last_details = details
@@ -444,6 +465,8 @@ class Gen3Adapter:
         self.explorer.reset()
         self._team.reset()
         self._battle_watch.reset()
+        self.events.reset()
+        self.last_events_text = None
         self._novelty = set()
         self._reading = None
         self._in_battle = False
@@ -479,6 +502,7 @@ class Gen3Adapter:
             "settle_how": last.how if last is not None else None,
             "exploration": self.explorer.to_json(),
             "battles": self._battle_watch.to_json(),
+            "events": self.events.to_json(),
         }
         _sidecar(path).write_text(json.dumps(sidecar, indent=1) + "\n", encoding="utf-8")
 
@@ -491,6 +515,7 @@ class Gen3Adapter:
         self.explorer.forget_position()
         self.explorer.merge_json(data.get("exploration"))   # absent in sidecars from before WP7.4
         self._battle_watch.load_json(data.get("battles"))     # absent in sidecars from before WP2.11
+        self.events.load_json(data.get("events"))            # absent in sidecars from before WP7.27
         self._team.reset()
         self._novelty = set()
         self._reading = None
@@ -498,6 +523,7 @@ class Gen3Adapter:
         self.tracker.reset(data["milestones_at_start"])
         for name in data["milestones_reached"]:   # one at a time keeps the recorded order
             self.tracker.update([name])
+        self.events.milestones |= set(self.tracker.all_true())   # reached before: never "first time" again
         self.executor.settled = False
         self.executor.last_settle = None
         self.executor.forget_text_boxes()
@@ -517,10 +543,13 @@ class Gen3Adapter:
         Returns the milestones already reached, in story order."""
         self.explorer.reset()
         self._battle_watch.fought = set()
+        self.events.reset()
         self.load_checkpoint(path)
         if not keep_memory:
             self.explorer.reset()
             self._battle_watch.fought = set()
+            self.events.reset()
+            self.events.milestones |= set(self.tracker.all_true())
         before = list(self.tracker.all_true())
         self.tracker.reset(before)
         return before
