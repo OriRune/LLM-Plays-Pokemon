@@ -402,3 +402,14 @@ cap, and compare; (2) show the target line with the goals; (3) run the 12B from 
   held the clerk's request, only "Oak's Parcel x1" in the bag line. All four arms share that
   handicap: they compare how reflections end, not whether the parcel is carried back.
 - OpenRouter: $2.16 spent, $2.67 left. No more hosted runs without a reason worth the money.
+- 20:20: on `orch`, merged and tested (588 targeted tests): WP7.28 (goal notes lead with the place
+  the goal is about and carry the talk count and first words of someone off screen, up to four
+  coordinates, a count for look-at tiles; the event log ranks requests and held items over
+  history, creates no "left your house" line, and a lost battle names the foe and who fainted),
+  the loop passing a goal's place to `spot_of`, and WP2.17 (the school blackboard is a grid
+  `multichoice` and the wall town map `town_map`; a walk to a person who steps away follows them
+  and the press after it runs; the map says which rows are the next place; the target line says
+  "141 steps from here (north of you, though only 9 tiles away)"; a walk through a door says
+  "went through it into X"; Cut trees, rocks and boulders off screen block walks; the white-out
+  from poison and Brock's long speech are read). `main` stays as it is until the local chain's
+  third arm ends; the fourth arm is dropped for a 12B run from the turn-300 save, before the Mart.
