@@ -1,0 +1,47 @@
+# Gemma 4 26B-A4B, hosted, the ladder's help plus goal_review with the strict limit and goal_check.
+# Through OpenRouter (see configs/openrouter_haiku55.toml and rule 9 in AGENTS.md); the key is read from
+# OPENROUTER_API_KEY. A hosted open model is served by whichever provider answers, so its
+# quantisation can differ from the local file's.
+
+[model]
+base_url = "https://openrouter.ai/api/v1"
+allow_remote_url = true
+api_key_env = "OPENROUTER_API_KEY"
+name = "google/gemma-4-26b-a4b-it"
+temperature = 0.2
+max_tokens = 500
+thinking = "medium"
+thinking_style = "reasoning_effort"
+thinking_max_tokens = 2000
+outage_wait_s = 120
+thinking_reflections = "all"
+request_timeout_s = 120.0
+json_schema = false
+
+[help]
+preset = "full"
+notes = false
+commentary = true
+knowledge_base = true
+reflection = true
+side_goals = true
+pathfinder = true
+walk_around = true
+place_notes = true
+thinking_on_demand = true
+explore_target = true
+goal_check = true
+goal_review = true
+
+[run]
+scenario = "open_run"
+trials = 1
+rom_path = "../Pokemon Fire Red.gba"
+runs_dir = "../runs"
+base_seed = 1000
+
+# The rays map (row spans plus what lies along the four lines from the player): Gemma 12B answered
+# 92% of 423 questions about real maps right with it, 84% with spans, 73% with the grid (tools/probe_map.py).
+[prompt]
+map_style = "rays"
+goal_review_limit = "drop"
