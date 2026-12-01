@@ -168,7 +168,7 @@ def test_words_for_a_refused_way_around():
     assert says("end_not_standable", end_class="#") == \
         "You were not walked around it: (21,39), where these presses would have ended, cannot be stood on."
     assert says("end_not_standable", end_class="P") == \
-        "You were not walked around it: someone stands on (21,39), where these presses would have ended."
+        "You were not walked around it: someone or something stands on (21,39), where these presses would have ended."
     assert says("end_not_standable", end_class="D") == ("You were not walked around it: (21,39), where these presses "
                                                         "would have ended, is a door, and a way around never goes "
                                                         "through one.")

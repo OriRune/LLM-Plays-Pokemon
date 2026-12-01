@@ -341,7 +341,7 @@ press stays blocked, the blocked note is set). For ``end_not_standable``, ``leav
 and ``cap`` (``TOLD_REFUSALS``) one sentence is added at the end of the feedback (WP7.11; the prompt
 promises a walk around "if you can stand there", and a silent refusal left the model sending the
 same overshoot): "You were not walked around it: (21,39), where these presses would have ended,
-cannot be stood on." / "...: someone stands on (x,y), where these presses would have ended." /
+cannot be stood on." / "...: someone or something stands on (x,y), where these presses would have ended." /
 "...: (x,y), where these presses would have ended, is a door, and a way around never goes through
 one." / "...: these presses would have ended past the edge of this place, and a way around stays in
 it." / "...: no way to (x,y), where these presses would have ended, was found from here." / "...: the
@@ -3213,7 +3213,7 @@ def _refusal_sentence(d: "DetourRun") -> str | None:
     t = f"({d.target[0]},{d.target[1]})"
     if d.refusal == "end_not_standable":
         if d.end_class == "P":
-            return head + f"someone stands on {t}, where these presses would have ended."
+            return head + f"someone or something stands on {t}, where these presses would have ended."
         if d.end_class in _EXIT_WORDS:
             return head + (f"{t}, where these presses would have ended, is {_EXIT_WORDS[d.end_class]}, "
                            f"and a way around never goes through one.")
