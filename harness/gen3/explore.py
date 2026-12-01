@@ -351,7 +351,7 @@ stairs or mat gives way to any other way out, and a held one yields at once to a
 Replayed from the turn-150 checkpoint, turns 151 to 200 name the north edge on all 50 (logged: 18).
 
 A goal's place (WP7.13). ``place_of`` says which place a text such as a goal points at: the places
-where a coordinate in it ("(5,14)" or "5,14") is the tile of a door, stairs, exit mat, sign, person or
+where a coordinate in it (``coords_in``: "(5,14)", "5,14", "[5,14]", "x=5 y=14") is the tile of a door, stairs, exit mat, sign, person or
 thing the memory holds; the current place when it is one of them, else the only one, else none.
 
 Visits (WP7.15). Every real change of the player's map (two readings in a row on different maps;
@@ -1976,7 +1976,7 @@ class Explorer:
         the places the player has been where a coordinate in ``text`` ("(5,14)" or "5,14") is the
         tile of something the memory holds there (a door, stairs, exit mat, sign, person or thing);
         the current place ``key`` when it is one of them, else the one place, else None."""
-        coords = {(int(a or c), int(b or d)) for a, b, c, d in _COORDS.findall(text)}
+        coords = coords_in(text)
         if not coords:
             return None
         hits = [o for o in sorted(self.maps.values(), key=lambda o: o.key)
@@ -1992,11 +1992,12 @@ class Explorer:
         m = self.maps.get(key)
         return m.exits.get(tuple(tile)) if m is not None else None
 
-    def where_else(self, key: str, tile: tuple[int, int]) -> str | None:
+    def where_else(self, key: str, tile: tuple[int, int], limit: int = MAX_ELSEWHERE) -> str | None:
         """What the memory holds at exactly ``tile`` in places other than map ``key``, as one
         sentence ("In Pallet Town, (16,13) is a door that leads here."), latest visited first, at
-        most ``MAX_ELSEWHERE`` places; None when it holds nothing there. For a ``walk_to`` to a
-        tile outside the current place (WP7.12): the model took the coordinate from another one."""
+        most ``limit`` places (``MAX_ELSEWHERE``); None when it holds nothing there. For a ``walk_to``
+        to a tile outside the current place (WP7.12): the model took the coordinate from another one;
+        and for a goal's coordinates (``spots.py``, WP7.26)."""
         here = self.maps.get(key)
         short = _shortener(here.name if here is not None else "")
         x, y = tile
@@ -2023,7 +2024,7 @@ class Explorer:
                     what = f"the {p.word}" if p.category == "thing" else f"where you last saw the {p.word}"
             if what is not None:
                 found.append(f"in {short(o.name)}, ({x},{y}) is {what}")
-            if len(found) == MAX_ELSEWHERE:
+            if len(found) == limit:
                 break
         if not found:
             return None
@@ -2976,8 +2977,25 @@ class _Finder:
 
 MAP_SIGN_CHARS = 32
 """A sign's text on the text map's memory rendering is cut near this many characters."""
-_COORDS = re.compile(r"\(\s*(\d+)\s*,\s*(\d+)\s*\)|(?<![\d.,])(\d+),(\d+)(?![\d,])")
-"""A coordinate in a goal's text: ``(5,14)``, ``( 5, 14 )`` or ``5,14`` (no space)."""
+_COORDS = re.compile(
+    r"[(\[]\s*(\d+)\s*,\s*(\d+)\s*[)\]]"
+    r"|(?<![\d.,])(\d+),(\d+)(?![\d,])"
+    r"|(?<![^\W\d_])x\s*[=:]\s*(\d+)\s*,?\s*(?:and\s+)?y\s*[=:]\s*(\d+)(?!\d)", re.I)
+"""A coordinate in a goal's text: ``(5,14)``, ``( 5, 14 )``, ``[5,14]``, ``5,14`` (no space) or
+``x=5 y=14`` (also ``x=5, y=14``, ``x:5 y:14``). Not ``5, 14`` (``turn 3, 4 times``) nor a range
+(``x=12..13``). ``[5,14]`` and ``x=5 y=14`` since WP7.26."""
+
+
+def coords_in(text: str) -> list[tuple[int, int]]:
+    """The coordinates a text (a goal) names (``_COORDS``), each once, in the order written. The one
+    parser for ``Explorer.place_of`` and ``spots.spot_text``."""
+    out: list[tuple[int, int]] = []
+    for groups in _COORDS.findall(text or ""):
+        x, y = next((a, b) for a, b in zip(groups[::2], groups[1::2]) if a)
+        tile = (int(x), int(y))
+        if tile not in out:
+            out.append(tile)
+    return out
 
 
 def _used_words(n: int) -> str:
