@@ -525,3 +525,25 @@ def test_done_never_takes_off_a_goal_the_same_reply_wrote(tmp_path):
     # A goal that was there before the reply is still taken off by "done".
     kb.apply(None, [], 170, done=["Find the Pokémon Center in Pallet Town to heal Bulbasaur."])
     assert list(kb.goals) == []
+
+
+def test_done_never_takes_off_a_goal_the_same_reply_lists_again():
+    # Gemma 12B, Dec 1, 2026, turns 136 and 195: "south" took off "north", one sign another.
+    k = KnowledgeBase()
+    k.apply(["Explore the north of Route 1"], [], turn=1)
+    changes = k.apply(["Explore the north of Route 1"], [], turn=2, done=["Explore the south of Route 1"])
+    assert list(k.goals) == ["Explore the north of Route 1"] and not changes
+    signs = ["Read the sign at (5,14)", "Read the sign at (13,7)"]
+    k = KnowledgeBase()
+    k.apply(None, [], turn=1, side_goals=signs)
+    k.apply(None, [], turn=2, side_goals=signs, done=["Read the sign at (16,16)"])
+    assert list(k.side_goals) == signs
+
+
+def test_done_does_not_take_a_goal_with_other_coordinates_for_its_own():
+    k = KnowledgeBase()
+    k.apply(["Read the sign at (5,14)"], [], turn=1)
+    [c] = k.apply(None, [], turn=2, done=["Read the sign at (16,16)"])
+    assert (c.kind, c.reason) == ("refused", "no_goal") and list(k.goals) == ["Read the sign at (5,14)"]
+    k.apply(None, [], turn=3, done=["Read sign (5,14)"])
+    assert list(k.goals) == []

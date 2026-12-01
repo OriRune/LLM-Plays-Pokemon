@@ -524,16 +524,25 @@ def is_rewording(a: str, b: str, threshold: float = REWORDING_THRESHOLD) -> bool
 def match_goal(text: str, goals: "list[str] | tuple[str, ...]") -> int | None:
     """The index of the goal in ``goals`` that ``text`` names: one with the same words first (see
     ``same_words``, or the same text ignoring case), else the closest rewording (``is_rewording``; the
-    first of equals), else None. Used for ``done``, where only one goal may be taken off per item."""
+    first of equals; never one with other numbers: the sign at (16,16) is not the one at
+    (5,14)), else None. Used for ``done``, where only one goal may be taken off per item."""
     for i, goal in enumerate(goals):
         if same_words(text, goal) or name_key(text) == name_key(goal):
             return i
     best, best_share = None, 0.0
     for i, goal in enumerate(goals):
+        if _other_numbers(text, goal):
+            continue
         share = rewording_share(text, goal)
         if share >= REWORDING_THRESHOLD and share > best_share:
             best, best_share = i, share
     return best
+
+
+def _other_numbers(a: str, b: str) -> bool:
+    """Whether both texts hold numbers and not all of either's numbers are in the other."""
+    na, nb = ({t for t in _goal_tokens(x) if t.isdigit()} for x in (a, b))
+    return bool(na and nb) and not (na <= nb or nb <= na)
 
 
 def same_words(a: str, b: str) -> bool:
@@ -1739,8 +1748,12 @@ class KnowledgeBase:
             # written is never taken off by it: Qwen3.6 35B (Nov 30, 2026) sent three new goals with
             # three old ones in "done", the rewording match took two of the new ones off, and eleven
             # turns later the same thing left it with no goal for 19 turns.
+            # Nor is one it lists again unchanged: what names it in so many words was refused above, so
+            # only a loose match is left, and Gemma 12B (Dec 1, 2026) sent "Explore the south of Route 1"
+            # as done beside its goal "Explore the north of Route 1", lost the north and had no goal.
             written = [g for g in (*self._goals, *self._side_goals)
-                       if not any(same_words(g, b) for b in goals_before)]
+                       if any(same_words(g, l) for l in listed)
+                       or not any(same_words(g, b) for b in goals_before)]
             changes += self.finish(done, turn, protect=written)
         for item in writes:
             # An entry whose coordinates are those of something the adapter remembers in another place

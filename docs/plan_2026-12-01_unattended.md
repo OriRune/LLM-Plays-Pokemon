@@ -351,3 +351,40 @@ anything but what it named; three battles won with TACKLE.
   "loop" at 62 and "cap" at 229.
 - Not counted as faults: heal after the rival battle not told (the twin of the known lost-battle one);
   escalation's "went on the same way" over a window that began before the goals changed (not checked).
+
+13:58. Full game 2 (`bench_12b_base`, trial seed 1001, 300 turns) ended at 13:47, played to its budget (exit
+code not recorded, see 12:35): `left_house` 4, `starter_obtained` 68, `rival_battle_done` 86, no
+more. No skipped turn, one invalid reply. The recorded configs of pair 1 differ by `menu_choice` only.
+
+| Pair 1, checked in the records | names | buttons |
+| --- | --- | --- |
+| Milestones | 5, 85, 94 | 4, 68, 86 |
+| Rival battle | won, 6 turns | lost, 13 turns |
+| Wild battles | 2 won (4 and 3 turns) | 2 won (8 and 16 turns), 1 lost (4 turns, sent home) |
+| Turns in battle | 13 for 3 battles | 41 for 4 battles |
+| Furthest place | Route 1, south part | Route 1, south part (reader) |
+
+Turns are those whose prompt had the opposing side. The battles are not the same battles, and one pair is
+one pair: it looks like what B3 and B5 showed, and does not show it for whole games. `rival_battle_done`
+is set by a loss too, so the milestones hide the difference. Neither game got past Route 1: what stops
+them is the goal (names: "Go to Professor Oak's house" to the end; buttons: "Find a way to heal
+Bulbasaur" from 143 at 21/21 HP to the end, by its reader), not the menus.
+
+Audit of game 2 (one reader, all 300 turns):
+
+- HARNESS WRONG, checked and reproduced, fixed on `orch`: at 136 the model sent the goal "Explore the
+  north of Route 1" again and "Explore the south of Route 1" in `done`; the loose match took the north
+  goal off and 137 read "You have no goal now". At 195 the sign at (16,16) took off the side goal of the
+  sign at (5,14). Only goals new in a reply were protected. Now every goal the reply lists is, and two
+  texts with different numbers never match. Two tests, both failing on the old code; 2,715
+  emulator-free tests pass. North for south can still happen when the reply leaves `goals` out. Side
+  effect: a goal reworded with other coordinates counts as a new goal, also for the review limit. All
+  runs so far, both arms, had the fault.
+- Checked, not fixed: no repeat note for look-at tiles (23 turns read the "crammed full" bookshelves); a
+  walk-around that ends by opening a sign does not say so (238).
+- From the reader, not checked by me: the lab "has a PC" in memory as `saw`, from a man's talk about
+  PCs elsewhere; "the south side has not been seen" shown outdoors from 146 to 294 (I saw the line on
+  four of those turns, not whether it was false); Route 1 in the notice's untried list on 12 turns and
+  never gone to; two JSON objects in one reply (202) not rescued; 20 `also_listed` refusals.
+- Known ones seen again: a lost battle's result does not say the party was healed, which is where its
+  158-turn healing goal began.
