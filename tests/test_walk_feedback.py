@@ -521,7 +521,7 @@ def test_rom_the_a_note_on_the_forest_exit_mat(adapter):
     r = adapter.act([Press(D)])
     assert r.feedback == "Pressed DOWN: entered Route 2 - Viridian Forest South Entrance."
     r = adapter.act([WalkTo(7, 10)])
-    assert r.feedback == "Walked 8 steps to (7,10), then entered Route 2."
+    assert r.feedback == "Walked 8 steps to the exit at (7,10) and went through it into Route 2."
     assert r.details["walks"][0]["steps"] == 8 and r.details["walks"][0]["presses"] == 9
 
 

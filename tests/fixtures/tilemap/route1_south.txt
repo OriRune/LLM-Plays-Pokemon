@@ -1,4 +1,5 @@
 Map of the screen (x across; y grows downward: a smaller y is further up/north). You are @ at x=12, y=39, facing up, on tall grass.
+Rows y40 to y44 are the next place, not this one: a step from y39 to y40 enters it, and coordinates start again there.
    5  6  7  8  9 10 11 12 13 14 15 16 17 18 19
 34 ,  ,  ,  ,  .  .  .  .  .  .  ,  ,  ,  ,  ,
 35 ,  ,  ,  ,  .  .  .  ,  ,  .  ,  ,  ,  ,  ,
@@ -15,4 +16,4 @@ Map of the screen (x across; y grows downward: a smaller y is further up/north).
 . open ground
 # blocked
 , tall grass
-Next to you: up (12,38) tall grass, down (12,40) open, left (11,39) blocked, right (13,39) tall grass
+Next to you: up (12,38) tall grass, down (12,40) open in the next place, left (11,39) blocked, right (13,39) tall grass

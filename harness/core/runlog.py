@@ -85,7 +85,8 @@ INTERVENTION_KINDS: tuple[str, ...] = ("hint", "checkpoint_load", "save", "manua
 #: Pausing and stepping are not interventions: they change nothing the model sees. ``quit`` (the operator
 #: ended the run after a save) is logged but changes nothing the model sees either.
 ASSISTING_KINDS: tuple[str, ...] = ("hint", "checkpoint_load", "manual", "goals", "side_goals", "set_aside", "pinned", "command")
-END_REASONS: tuple[str, ...] = ("passed", "budget", "error", "stopped")
+END_REASONS: tuple[str, ...] = ("passed", "failed", "budget", "error", "stopped")
+#: ``failed``: a fail milestone of the scenario was reached (a battle lost; ``Scenario.fail_milestones``).
 
 _PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 
@@ -381,7 +382,7 @@ class TurnRecord:
         actions = _field(obj, "actions", (list,), where)
         presses = []
         for i, a in enumerate(actions):
-            if isinstance(a, dict) and ("walk_to" in a or "go_to" in a):   # a walk (pathfinder switch)
+            if isinstance(a, dict) and ("walk_to" in a or "go_to" in a or "choose" in a):   # a walk or a choice
                 presses.append(action_from_json(a, f"{where}.actions[{i}]"))
                 continue
             _check_keys(a, ("button", "count"), f"{where}.actions[{i}]")

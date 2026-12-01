@@ -66,6 +66,8 @@ def actions_text(actions) -> str:
     for x in actions or []:
         if isinstance(x, dict) and "walk_to" in x:
             out.append(f"walk{tuple(x['walk_to'])}")
+        elif isinstance(x, dict) and "choose" in x:
+            out.append(f"choose({x['choose']})")
         elif isinstance(x, dict) and "go_to" in x:
             out.append(f"goto({x['go_to']})")
         elif isinstance(x, dict):

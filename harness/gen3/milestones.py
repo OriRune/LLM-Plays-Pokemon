@@ -34,11 +34,49 @@ boulder_badge          ``FLAG_BADGE01_GET``
 "Or a later step is already true" (Viridian, Pewter) matters only for start states and loaded
 checkpoints: those map tests are about where the player is *now*, and a state that begins later in
 the story has to count the earlier places as visited.
+
+Conditions (WP5.4: the bench's battles and errands)
+---------------------------------------------------
+A story milestone is true of the game; a *condition* is true of a trial: it compares what RAM says
+now with what it said at the start of the trial, so it is never true in a start state. The tracker
+computes conditions only when told which ones a scenario needs (``MilestoneTracker.watch``; the loop
+calls it through the adapter's ``watch_milestones``), so a normal run never reaches one: a milestone
+starts a reflection and writes a checkpoint, and an unasked-for "battle ended" must not. Once
+reached a condition latches like a milestone and is logged, saved and replayed as one.
+
+=====================  ==========================================================================
+battle_ended           a battle that was running at the start, or began after it, has ended
+                       (``gMain.inBattle`` cleared), whatever the outcome
+battle_won             it ended with ``gBattleOutcome`` won (1) or caught (7): the foe was beaten
+                       either way. A catch also gives ``battle_caught``
+battle_caught          it ended with the foe caught (7)
+battle_ran             the player ran (4) or teleported out (5)
+battle_fled            the foe fled or teleported (6, 10): it ended with no winner
+battle_lost            it ended lost (2), drawn (3) or forfeited (9). A fail condition
+whited_out             every Pokémon in the party is at 0 HP, in battle or in the field (fires at
+                       the last faint, before the battle's end). A fail condition
+fainted                more party members are at 0 HP than at the start (any one fainted)
+healed                 every Pokémon in the party is at full HP, and at the start one was not
+left_place             the map is not the start map
+entered:<MAP_CONST>    the map is ``<MAP_CONST>`` (pret constant: ``entered:MAP_ROUTE2``), and the
+                       trial did not start there or has left it since
+item_gone:<ITEM>       the bag holds fewer of ``<ITEM>`` (its name as the game prints it; case,
+                       spaces and underscores ignored: ``item_gone:POTION``) than at the start
+=====================  ==========================================================================
+
+Only the first battle's end is judged: the battle conditions latch at the first end seen, with its
+outcome, so a later battle never adds another outcome. ``gBattleOutcome`` is read on the reading
+where ``inBattle`` clears; the game sets it before that and keeps it until the next battle starts.
+The start ("baseline") is the reading the tracker is reset with when it carries one (a scenario's
+start state), else the first reading after the reset (a trial resumed from a checkpoint: its first
+``observe``). A party slot caught mid-update gives no HP for that reading (``healed`` and
+``whited_out`` wait for the next one).
 """
 from __future__ import annotations
 
 import functools
-from typing import Iterable
+from dataclasses import dataclass, field
+from typing import Iterable, Mapping
 
 MILESTONES = (
     "left_house",
@@ -73,8 +111,104 @@ def _map_sets(profile) -> tuple[frozenset, frozenset, frozenset, frozenset]:
     return frozenset(house), frozenset(profile.maps), frozenset(viridian), frozenset(pewter)
 
 
-def current_milestones(snapshot, profile) -> frozenset[str]:
-    """The milestones whose condition holds in this frame. ``snapshot`` is a reader ``Snapshot``."""
+CONDITIONS = (
+    "battle_ended",
+    "battle_won",
+    "battle_caught",
+    "battle_ran",
+    "battle_fled",
+    "battle_lost",
+    "whited_out",
+    "fainted",
+    "healed",
+    "left_place",
+)
+"""Trial conditions without a parameter, in the order they are reported."""
+
+PARAM_CONDITIONS = ("entered:", "item_gone:")
+"""Prefixes of the conditions that take a parameter."""
+
+_OUTCOME_CONDITIONS = {
+    "won": ("battle_won",),
+    "caught": ("battle_won", "battle_caught"),
+    "ran": ("battle_ran",),
+    "teleported": ("battle_ran",),
+    "mon fled": ("battle_fled",),
+    "mon teleported": ("battle_fled",),
+    "lost": ("battle_lost",),
+    "drew": ("battle_lost",),
+    "forfeited": ("battle_lost",),
+}
+"""``Reader.last_battle_outcome`` names -> the conditions a battle ending so gives besides
+``battle_ended``. An outcome not listed (none, no safari balls) gives only ``battle_ended``."""
+
+_BATTLE_CONDITIONS = frozenset({"battle_ended"} | {c for cs in _OUTCOME_CONDITIONS.values() for c in cs})
+
+
+def is_condition(name: str) -> bool:
+    """A trial condition (see the module docstring), not a story milestone."""
+    return name in CONDITIONS or any(name.startswith(p) and len(name) > len(p) for p in PARAM_CONDITIONS)
+
+
+def _item_key(name: str) -> str:
+    return " ".join(str(name).replace("_", " ").casefold().split())
+
+
+@dataclass(frozen=True)
+class GameNow:
+    """The plain values the conditions compare, read from one frame."""
+
+    map: tuple[int, int]
+    map_constant: str | None
+    in_battle: bool
+    outcome: str
+    hp: tuple[tuple[int, int], ...] | None
+    """(HP, max HP) of each party member; None when a slot could not be read this frame."""
+    items: Mapping[str, int] = field(default_factory=dict)
+    """Bag quantity per item (``_item_key`` of its name), all pockets together."""
+
+
+class Reading(frozenset):
+    """What ``current_milestones`` returns: the milestones true now (a frozenset of names, as
+    before) and, when the caller gave the party and mode, the ``GameNow`` the conditions are judged
+    on, as ``.now``. Everything that treats it as a frozenset of names keeps working."""
+
+    now: GameNow | None
+
+    def __new__(cls, names: Iterable[str] = (), now: GameNow | None = None):
+        self = super().__new__(cls, names)
+        self.now = now
+        return self
+
+
+def game_now(snapshot, profile, party=None, mode=None) -> GameNow | None:
+    """The ``GameNow`` of a snapshot, its party and its mode reading; None without party or mode."""
+    if party is None or mode is None:
+        return None
+    members = [m for m in party if getattr(m, "state", None) != "empty"]
+    hp = None
+    if all(getattr(m, "state", None) == "ok" for m in members):
+        hp = tuple((int(m.hp), int(m.max_hp)) for m in members)
+    items: dict[str, int] = {}
+    for stacks in (getattr(snapshot, "bag", None) or {}).values():
+        for stack in stacks:
+            key = _item_key(stack.name)
+            items[key] = items.get(key, 0) + int(stack.quantity)
+    debug = getattr(mode, "debug", None) or {}
+    return GameNow(
+        map=(snapshot.map_group, snapshot.map_num),
+        map_constant=profile.map_constant(snapshot.map_group, snapshot.map_num),
+        in_battle=bool(debug.get("in_battle", getattr(mode, "mode", None) == "battle")),
+        outcome=str(getattr(snapshot, "last_battle_outcome", "none")),
+        hp=hp,
+        items=items,
+    )
+
+
+def current_milestones(snapshot, profile, party=None, mode=None) -> Reading:
+    """The milestones whose condition holds in this frame. ``snapshot`` is a reader ``Snapshot``.
+    With ``party`` (``PartyMon``s) and ``mode`` (a ``ModeState``) the result also carries the
+    ``GameNow`` the trial conditions are judged on."""
     house, known, viridian, pewter = _map_sets(profile)
     here = (snapshot.map_group, snapshot.map_num)
     story = snapshot.story
@@ -98,30 +232,110 @@ def current_milestones(snapshot, profile) -> frozenset[str]:
         true.add("reached_pewter_city")
     if badge:
         true.add("boulder_badge")
-    return frozenset(true)
+    return Reading(true, game_now(snapshot, profile, party, mode))
+
+
+def _rank(name: str) -> tuple[int, int, str]:
+    if name in _RANK:
+        return (0, _RANK[name], "")
+    if name in CONDITIONS:
+        return (1, CONDITIONS.index(name), "")
+    return (2, 0, name)
 
 
 class MilestoneTracker:
-    """Latching milestones for one trial."""
+    """Latching milestones for one trial, and the trial conditions it was asked to watch."""
 
     def __init__(self) -> None:
         self._at_start: frozenset[str] = frozenset()
         self._reached: list[str] = []
+        self._watch: frozenset[str] = frozenset()
+        self._base: GameNow | None = None
+        self._battle_on = False
+        self._battle_judged = False
+        self._left_once = False
+
+    def watch(self, names: Iterable[str]) -> None:
+        """Judge these conditions from now on (story milestones in ``names`` are ignored: they are
+        always computed). ValueError for a name that is neither. Kept across ``reset``."""
+        names = [str(n) for n in names]
+        unknown = [n for n in names if n not in _RANK and not is_condition(n)]
+        if unknown:
+            raise ValueError(f"unknown milestone or condition {', '.join(map(repr, unknown))}; known: "
+                             f"{', '.join(MILESTONES + CONDITIONS)}, {', '.join(p + '<...>' for p in PARAM_CONDITIONS)}")
+        self._watch = frozenset(n for n in names if is_condition(n))
+
+    @property
+    def watching(self) -> frozenset[str]:
+        return self._watch
 
     def reset(self, current: Iterable[str] = ()) -> None:
         """Start a trial. ``current`` is what is true in the freshly loaded start state; those
-        milestones are ``at_start`` and never reported as reached."""
+        milestones are ``at_start`` and never reported as reached. When it is a ``Reading`` with a
+        ``GameNow``, that is the conditions' start; else the next reading that has one is."""
         self._at_start = frozenset(current)
         self._reached = []
+        self._base = None
+        self._battle_on = False
+        self._battle_judged = False
+        self._left_once = False
+        self._take_base(getattr(current, "now", None))
+
+    def _take_base(self, now: GameNow | None) -> None:
+        if now is not None and self._base is None:
+            self._base = now
+            self._battle_on = now.in_battle
 
     def update(self, current: Iterable[str]) -> list[str]:
         """Latch what is true now. Returns the milestones newly reached by this call, in
         canonical order (several can arrive together, such as the starter and ``left_house``
-        when a trial starts mid-story and later steps are checked first)."""
+        when a trial starts mid-story and later steps are checked first). Watched conditions are
+        judged on ``current.now`` when it is a ``Reading`` that has one."""
+        names = set(current)
+        now = getattr(current, "now", None)
+        if now is not None and self._watch:
+            if self._base is None:
+                self._take_base(now)
+            else:
+                names |= self._conditions(now)
         seen = set(self._reached) | self._at_start
-        new = sorted((m for m in set(current) if m not in seen), key=lambda m: _RANK.get(m, len(_RANK)))
+        new = sorted((m for m in names if m not in seen), key=_rank)
         self._reached.extend(new)
         return new
+
+    def _conditions(self, now: GameNow) -> set[str]:
+        """The watched conditions true at ``now``; latching is ``update``'s job."""
+        base = self._base
+        true: set[str] = set()
+        if now.in_battle:
+            self._battle_on = True
+        elif self._battle_on:
+            self._battle_on = False
+            if not self._battle_judged and not _BATTLE_CONDITIONS & set(self._reached):   # the first end only
+                self._battle_judged = True
+                true.add("battle_ended")
+                true.update(_OUTCOME_CONDITIONS.get(now.outcome, ()))
+        if now.hp:
+            if all(hp == 0 for hp, _ in now.hp):
+                true.add("whited_out")
+            if base.hp is not None and sum(hp == 0 for hp, _ in now.hp) > sum(hp == 0 for hp, _ in base.hp):
+                true.add("fainted")
+            if base.hp is not None and all(hp >= top for hp, top in now.hp) \
+                    and not all(hp >= top for hp, top in base.hp):
+                true.add("healed")
+        if now.map != base.map:
+            true.add("left_place")
+            self._left_once = True
+        for name in self._watch:
+            if name.startswith("entered:"):
+                want = name.split(":", 1)[1]
+                if now.map_constant == want and (base.map_constant != want or self._left_once):
+                    true.add(name)
+            elif name.startswith("item_gone:"):
+                key = _item_key(name.split(":", 1)[1])
+                if now.items.get(key, 0) < base.items.get(key, 0):
+                    true.add(name)
+        return true & self._watch
 
     @property
     def reached(self) -> tuple[str, ...]:
@@ -139,4 +353,4 @@ class MilestoneTracker:
 
     def all_true(self) -> tuple[str, ...]:
         """At start or reached, in canonical order: where the run stands in the story."""
-        return tuple(sorted(self._at_start | set(self._reached), key=lambda m: _RANK.get(m, len(_RANK))))
+        return tuple(sorted(self._at_start | set(self._reached), key=_rank))

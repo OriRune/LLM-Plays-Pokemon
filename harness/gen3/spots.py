@@ -1,0 +1,530 @@
+"""What is, right now, at the coordinates a goal names (WP7.26): ``Gen3Adapter.spot_of``.
+
+Models keep goals whose coordinates belong to another place or to someone who has left: Qwen3.5 9B
+wrote "Talk to the spiky-haired boy at (10,5)" in Oak's lab, kept it 140 turns, and after leaving
+pressed A at (10,5) in Pallet Town (open ground) for 50 turns; earlier it carried "Check the sign at
+(11,1)" from its house into the lab for 47 turns. The goal's tag ("[written turn 59, while in ...
+Oak's Lab]") was shown and ignored. The core shows the sentence this module builds on a line under
+the goal (``goal_check``), on every prompt, so the model reads what its coordinates hold where it is.
+
+``spot_text(text, spotter, about)`` describes the first ``MAX_COORDS`` coordinates the text names
+(parsed by ``explore.coords_in``: "(10,5)", "(10, 5)", "[10,5]", "10,5", "x=10 y=5") and says how
+many more there are; facts only, never advice and never whether the goal is right:
+
+- On screen (the tile map of the last settled reading): the tile in the text map's words. A person
+  or thing with its word, the speaker's label the game printed and whether it was talked to (or
+  checked) and how often; a door, stairs or exit mat with where it leads as the memory knows it;
+  a sign with its text or "not read yet"; a tile that can be looked at, with how often it was and
+  the start of what it showed (WP7.28); the player's own tile ("where you are standing"); open
+  ground, tall grass, water, a ledge, a counter, blocked.
+- In the place but off screen: what the memory holds there (an exit, a sign, a tile looked at, the
+  person last seen there with whether and how often they were talked to and the start of what they
+  said: WP7.28, since a goal lived 35 turns past its conversation while the note said only "you last
+  saw the boy there"), else "off screen now", or "off screen and has not been on screen yet".
+- Outside the place: "(16,13) is not in this place, which goes from (0,0) to (12,13)."
+
+Coordinates of one kind and state share a clause ("(8,4) and (9,4) are item balls, each checked
+twice"; WP7.28: a goal naming three item balls had only two described, and the third was the one not
+checked).
+
+The goal's place (WP7.28). The sentence the model reads first is about the place the goal means,
+when that is another place than the current one:
+
+1. ``about``, the location label the knowledge base stamped on the goal when it was written (the
+   adapter's ``place_of``; the core passes it when it has one), when that place is in the memory and
+   holds something at a coordinate (an exit, sign, person, thing, tile looked at) or the coordinates
+   are all outside the current place;
+2. else a place the goal's text names ("Talk to the boy at (20,16) in Route 1"), on the same terms;
+3. else the one other place that holds something at a coordinate, when the current place holds
+   nothing there (two or more such places: the current place is described, with the latest of them
+   after it, ``Explorer.where_else``).
+
+Then the sentence is "In Route 1, (20,16) is where you last saw the boy, talked to once, said "See
+those ledges along the road?"." followed by what the current place holds at the same coordinates
+only when that is something (a feature, or the player's own tile: "Here in your house 1F, (10,2) is
+where you are standing."), else by "You are in Pallet Town now." In the Nov 30 Qwen3.6 run the note
+under "Talk to the boy at (20,16) in Route 1" opened with "Here in Pallet Town, (20,16) is open
+ground with nobody on it." on the turns it was in Pallet Town, and with "(20,16) is not in this
+place, which goes from (0,0) to (12,13)." for 20 turns in the lab: true, and about nothing the goal
+meant. Both are left out now; that the coordinates are not the current place's follows from "You
+are in ... now".
+
+The place is the memory's location label, without its town when the rest has two words or more
+("Professor Oak's Lab", but "Viridian City - House"). Everything comes from the last settled reading
+(``TileMap``) and the exploration memory; nothing is read from RAM and no frame passes, so the answer
+is the same for the same reading and memory. A ``Spotter`` is built once per reading (the memory's
+notes on the map, about 0.5 ms) and answers any number of goals (20 to 130 µs each). No tile map (a
+battle, a menu, a fade): no sentence. On the Nov 30 Qwen3.5 9B and Ornith logs, replayed, 1,171 of
+1,289 goal-turns with coordinates would have had a sentence (the rest were in battles or menus), about
+24 tokens each.
+"""
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+
+from harness.gen3.explore import K_EDGE, Explorer, MapMemory, Person, _holds, _shortener, coords_in
+from harness.gen3.tilemap import (ANOTHER_LEVEL, BLOCKED, COUNTER, DOOR, GRASS, LEDGE, LOOK, OPEN, PERSON,
+                                  PRESS_WARP, SIGN, STEP_WARP, THING, WATER, TileMap, _field_tables)
+
+MAX_COORDS = 4
+"""Coordinates of one goal described, at most (the first ones written); the rest are counted."""
+
+_SOMEONE = re.compile(r"\b(?:(?:talk|speak|ask|fight|battle|challenge|greet)(?:s|ed)?|apologi[sz]e|person|people|"
+                      r"someone|somebody|oak|mom|mother|rival|npc)\b", re.I)
+"""Words of a goal that name someone (besides the sprites' words). Not "asking" ("the sign about asking
+for help")."""
+
+NEAR = 4
+"""Where the person or thing a goal names is now is said only within this many steps (across plus
+down) of the goal's tile: farther, it may be another one with the same word."""
+
+_GROUND = {OPEN: "open ground", GRASS: "tall grass"}
+_PLAIN = {WATER: "water", COUNTER: "a counter", BLOCKED: f"blocked ({BLOCKED} on the map)"}
+_GROUPED_GROUND = frozenset({"open ground", "tall grass", "water", f"blocked ({BLOCKED} on the map)",
+                             "open ground with nobody on it", "open ground with nothing on it",
+                             "tall grass with nobody on it", "tall grass with nothing on it"})
+"""Plain descriptions that coordinates side by side in a goal may share ("(3,4) and (4,4) are open
+ground")."""
+_EXIT_KIND = {DOOR: "a door", STEP_WARP: "stairs or an entrance"}
+_EXIT_WORDS = {"door": "a door", "entrance": "stairs or an entrance", "mat": "an exit mat", "stairs": "stairs"}
+"""The memory's exit kinds (``explore.K_*``, not edges) in the words of ``Explorer.where_else``."""
+
+
+def _sprite_words(profile) -> tuple[frozenset[str], frozenset[str]]:
+    """The words of the game's sprites (``field.OBJECT_GFX``): (people and Pokémon, things). "sign"
+    is left out of the things: a goal about a sign is answered by the tile's own word."""
+    try:
+        table = _field_tables(profile).OBJECT_GFX
+    except (ValueError, AttributeError):
+        return frozenset(), frozenset()
+    people = frozenset(w.casefold() for _, w, c in table.values() if c != "thing")
+    things = frozenset(w.casefold() for _, w, c in table.values() if c == "thing") - {"sign"}
+    return people, things
+
+
+_WORDS: dict[str | None, tuple[frozenset[str], frozenset[str]]] = {}
+
+
+def _has_word(text: str, word: str) -> bool:
+    return re.search(rf"(?<![^\W\d_]){re.escape(word)}(?![^\W\d_])", text) is not None
+
+
+def _times(n: int) -> str:
+    return {1: "once", 2: "twice"}.get(n, f"{n} times")
+
+
+def _state(p: Person) -> str:
+    """``talked to twice``, ``not checked yet``, ``a trainer already beaten``."""
+    if p.beaten:
+        return "a trainer already beaten"
+    thing = p.category == "thing"
+    if not p.talked:
+        return "not checked yet" if thing else "not talked to yet"
+    done = "checked" if thing else "talked to"
+    return f"{done} {_times(p.talks)}" if p.talks >= 1 else done
+
+
+def _said(p: Person) -> str:
+    """``, said "See those ledges along the road?"`` when the memory holds the start of what a person
+    (or thing) talked to showed (``Person.quote``, cut near 45 characters), else nothing."""
+    if not p.quote or not p.talked:
+        return ""
+    return f', {"showed" if p.category == "thing" else "said"} "{p.quote}"'
+
+
+def _speaker(p: Person | None) -> str:
+    return f' "{p.speaker}"' if p is not None and p.speaker else ""
+
+
+def _plural(word: str) -> str:
+    """The plural of a thing's word (``item ball`` -> ``item balls``); things only."""
+    head, _, last = word.rpartition(" ")
+    if last.endswith("y") and last[-2:-1] not in ("a", "e", "i", "o", "u", ""):
+        last = last[:-1] + "ies"
+    elif last.endswith(("s", "x", "ch", "sh")):
+        last += "es"
+    else:
+        last += "s"
+    return f"{head} {last}" if head else last
+
+
+def _looked(reads, said: bool = True) -> str:
+    """``you have looked at it 15 times, it said "It's crammed full of POKéMON books."``."""
+    text = f"you have looked at it {_times(reads.reads)}"
+    if said and reads.quote:
+        text += f', it said "{reads.quote}"'
+    return text
+
+
+@dataclass
+class _Spot:
+    """What one coordinate of a goal is, in one place."""
+    tile: tuple[int, int]
+    desc: str
+    """The words after "(x,y) is "."""
+    feature: bool = False
+    """Something the screen or the memory names (a person, thing, exit, sign, tile to look at)."""
+    inside: bool = True
+    group: tuple | None = None
+    """Coordinates side by side with the same group share a clause: ("thing", word, state) or
+    ("ground", desc)."""
+
+
+def _coords_words(tiles: list[tuple[int, int]]) -> str:
+    names = [f"({x},{y})" for x, y in tiles]
+    return names[0] if len(names) == 1 else ", ".join(names[:-1]) + f" and {names[-1]}"
+
+
+def _clauses(spots: list[_Spot]) -> str:
+    """The clauses for ``spots`` joined with "; ", side-by-side spots of one group sharing one."""
+    out: list[str] = []
+    i = 0
+    while i < len(spots):
+        s = spots[i]
+        j = i + 1
+        while s.group is not None and j < len(spots) and spots[j].group == s.group:
+            j += 1
+        run = spots[i:j]
+        if len(run) == 1:
+            out.append(f"({s.tile[0]},{s.tile[1]}) is {s.desc}")
+        elif s.group[0] == "thing":
+            _, word, state = s.group
+            each = "each " if state.startswith(("checked", "talked")) else ""
+            out.append(f"{_coords_words([r.tile for r in run])} are {_plural(word)}, {each}{state}")
+        else:
+            out.append(f"{_coords_words([r.tile for r in run])} are {s.group[1]}")
+        i = j
+    return "; ".join(out)
+
+
+class Spotter:
+    """Answers ``spot_text`` for one settled reading: map ``key``, its tile map ``tm`` and the
+    exploration memory ``explorer`` as of that reading (see the module docstring)."""
+
+    def __init__(self, explorer: Explorer, key: str, tm: TileMap, profile=None):
+        self.ex = explorer
+        self.key = key
+        self.tm = tm
+        self.m = explorer.maps.get(key)
+        self.notes = explorer.map_notes(key)
+        self.short = _shortener(self.m.name if self.m is not None else "")
+        self.place = self.m.name if self.m is not None else None
+        short = self.short(self.place) if self.place else None
+        if short and short != self.place and len(short.split()) >= 2:
+            self.place = short      # "Professor Oak's Lab", but "Viridian City - House", not "House"
+        names = {n.casefold() for o in explorer.maps.values() for n in (o.name, o.name.split(" - ")[-1])}
+        self.place_names = sorted(names, key=lambda n: (-len(n), n))
+        code = getattr(profile, "game_code", None)
+        if code not in _WORDS:
+            _WORDS[code] = _sprite_words(profile) if profile is not None else (frozenset(), frozenset())
+        self.people_words, self.thing_words = _WORDS[code]
+        self.things = {(t.x, t.y): t for t in tm.things if ANOTHER_LEVEL not in t.word}
+
+    # --- the parts -----------------------------------------------------------------------
+
+    def _words(self, text: str) -> str:
+        """The goal's text in lower case without the names of places the memory holds ("Professor
+        Oak's Lab" names no professor), for the word rules below."""
+        low = text.casefold()
+        for name in self.place_names:
+            low = low.replace(name, " ")
+        return low
+
+    def _named(self, low: str) -> str | None:
+        """"person" or "thing" when the goal's words name one (a sprite's word, or talk, ask...)."""
+        if _SOMEONE.search(low) or any(_has_word(low, w) for w in self.people_words):
+            return "person"
+        if any(_has_word(low, w) for w in self.thing_words):
+            return "thing"
+        return None
+
+    def _who(self, t) -> tuple[str, tuple | None]:
+        """(``the spiky-haired boy "BLUE", talked to 3 times``, its group) for a person or thing on
+        screen."""
+        p = self.m.people.get(t.local_id) if t.local_id >= 0 else None
+        text = f"the {t.word}{_speaker(p)}"
+        if p is None:
+            return text, None
+        state = _state(p)
+        group = ("thing", t.word, state) if p.category == "thing" and not p.speaker and not p.beaten else None
+        return f"{text}, {state}", group
+
+    def _exit_words(self, tile, kind: str) -> str:
+        """``a door to Professor Oak's Lab, used 3 times``, ``an exit mat, not used yet``."""
+        found = self.notes.exits.get(tile)
+        if not found or not found[0]:
+            return kind
+        return f"{kind} {found[0]}" if found[0].startswith("to ") else f"{kind}, {found[0]}"
+
+    def _sign_words(self, tile, on_screen: bool = True) -> str:
+        said = self.notes.signs.get(tile)
+        if on_screen:
+            walk, look = self.tm.signs.get(tile, (frozenset(), frozenset()))
+            if not walk | look:
+                return "a sign of the next place" if tile in self.tm.beyond else "a sign with nothing to read"
+        if said and said != "not read yet":
+            return f"a sign that says {said}"
+        return "a sign, not read yet"
+
+    def _left(self, tile) -> str | None:
+        """The person or thing the memory last saw on ``tile`` and the game has since removed."""
+        for p in sorted(self.m.people.values(), key=lambda p: (p.word, p.x)):
+            if (p.x, p.y) == tile and p.gone:
+                return f"the {p.word} you saw there " + ("is gone" if p.category == "thing" else "has left")
+        return None
+
+    def _last_seen(self, tile) -> str | None:
+        """``you last saw the boy there, talked to once, said "See those ledges..."`` for someone the
+        memory last saw on ``tile``: what the memory holds of them, since the screen shows nothing."""
+        found = sorted((p for p in self.m.people.values() if (p.x, p.y) == tile and not p.gone),
+                       key=lambda p: p.word)
+        if not found:
+            return None
+        p = found[0]
+        return f"you last saw the {p.word}{_speaker(p)} there, {_state(p)}{_said(p)}"
+
+    def _whereabouts(self, low: str, tile) -> str | None:
+        """Where the person or thing the goal names (the longest sprite word in it that someone of this
+        place has) is now: on screen ("the worker is at (2,9)"), last seen off screen ("you last saw
+        the woman at (4,9)"), or removed by the game ("the spiky-haired boy has left this place").
+        The word is the longest sprite word the goal has ("spiky-haired boy" before "boy"); a position is
+        given only within ``NEAR`` steps of ``tile``. None when no one of this place has that word, when
+        several do and none or several are on screen, or when the one there is farther."""
+        seen = [(t.word, (t.x, t.y)) for t in self.things.values() if self.tm.at(t.x, t.y) in (PERSON, THING)]
+        kept = list(self.m.people.values())
+        words = {w.casefold(): w for w in [w for w, _ in seen] + [p.word for p in kept]}
+        named = sorted(set(words) | self.people_words | self.thing_words, key=lambda w: (-len(w), w))
+        word = words.get(next((w for w in named if _has_word(low, w)), ""))   # "spiky-haired boy", not "boy"
+        if word is None:
+            return None
+
+        def near(t) -> bool:
+            return abs(t[0] - tile[0]) + abs(t[1] - tile[1]) <= NEAR
+
+        here = [t for w, t in seen if w == word]
+        if tile in here:
+            return None
+        if len(here) == 1:
+            return f"the {word} is at ({here[0][0]},{here[0][1]})" if near(here[0]) else None
+        if here:
+            return None
+        known = [p for p in kept if p.word == word]
+        if known and all(p.gone for p in known):
+            return f"the {word} " + ("is gone" if known[0].category == "thing" else "has left this place")
+        away = [p for p in known if not p.gone and (p.x, p.y) != tile and not self.tm.in_view(p.x, p.y)]
+        if len(away) == 1 and len([p for p in known if not p.gone]) == 1 and near((away[0].x, away[0].y)):
+            return f"you last saw the {word} at ({away[0].x},{away[0].y})"
+        return None
+
+    def _on_screen(self, low: str, tile, cell: str) -> _Spot:
+        if cell in (PERSON, THING) and tile != self.tm.player:
+            t = self.things.get(tile)
+            if t is not None:
+                desc, group = self._who(t)
+                return _Spot(tile, desc, True, group=group)
+            return _Spot(tile, "someone" if cell == PERSON else "an object", True)
+        if cell == PRESS_WARP:
+            return _Spot(tile, self._exit_words(tile, "side stairs" if tile in self.tm.stairs else "an exit mat"), True)
+        if cell in (DOOR, STEP_WARP):
+            return _Spot(tile, self._exit_words(tile, _EXIT_KIND[cell]), True)
+        if cell == SIGN:
+            return _Spot(tile, self._sign_words(tile), True)
+        if cell == BLOCKED and tile in self.tm.looks:
+            desc = f"blocked; it can be looked at with A ({LOOK} on the map)"
+            reads = self.m.looks.get(tile)
+            return _Spot(tile, f"{desc}; {_looked(reads)}" if reads is not None else desc, True)
+        named = self._named(low)
+        if tile == self.tm.player:
+            desc = "where you are standing"
+        elif cell in LEDGE.values():
+            desc = "a ledge"
+        else:
+            desc = _GROUND.get(cell) or _PLAIN.get(cell, _PLAIN[BLOCKED])
+            if cell in _GROUND and named:
+                desc += " with nobody on it" if named == "person" else " with nothing on it"
+        extra = (self._whereabouts(low, tile) if named else None) or self._left(tile)
+        if extra:
+            return _Spot(tile, f"{desc}; {extra}")
+        return _Spot(tile, desc, group=("ground", desc) if desc in _GROUPED_GROUND else None)
+
+    def _off_screen(self, low: str, tile) -> _Spot:
+        m = self.m
+        if tile not in m.seen:
+            desc = "off screen and has not been on screen yet"
+        else:
+            e = m.exits.get(tile)
+            said = self.notes.signs.get(tile)
+            seen = self._last_seen(tile)
+            if e is not None and e.kind in _EXIT_WORDS:
+                return _Spot(tile, f"off screen; it is {self._exit_words(tile, _EXIT_WORDS[e.kind])}", True)
+            if said is not None:
+                return _Spot(tile, f"off screen; it is {self._sign_words(tile, on_screen=False)}", True)
+            if seen:
+                return _Spot(tile, f"off screen; {seen}", True)
+            if tile in m.looks:
+                return _Spot(tile, f"off screen; it can be looked at with A, and {_looked(m.looks[tile])}", True)
+            desc = "off screen now"
+        extra = (self._whereabouts(low, tile) if self._named(low) else None) or self._left(tile)
+        return _Spot(tile, f"{desc}; {extra}" if extra else desc)
+
+    def _here(self, low: str, tile) -> _Spot:
+        """What ``tile`` is in the current place."""
+        x, y = tile
+        if not self.m.inside(x, y):
+            return _Spot(tile, f"not in this place, which goes from (0,0) to ({self.m.width - 1},{self.m.height - 1})",
+                         inside=False)
+        cell = self.tm.at(x, y)
+        return self._on_screen(low, tile, cell) if cell is not None else self._off_screen(low, tile)
+
+    # --- another place -----------------------------------------------------------------------
+
+    def _remote(self, o: MapMemory, tile) -> _Spot:
+        """What the memory holds at ``tile`` of another place ``o`` (never on screen)."""
+        x, y = tile
+        if not o.inside(x, y):
+            return _Spot(tile, "outside it", inside=False)
+        e = o.exits.get(tile)
+        if e is not None and e.kind != K_EDGE and e.kind in _EXIT_WORDS:
+            notes = self.ex.map_notes(o.key)
+            kind = _EXIT_WORDS[e.kind]
+            words = (notes.exits.get(tile) or ("", ""))[0]
+            dest_key = e.leads_key if e.used and e.leads_to else e.came_key
+            if dest_key == self.key:            # the door the player came through (or will)
+                lead = "lead" if e.kind in ("stairs", "entrance") else "leads"
+                words = f"that {lead} here" + (f", used {_times(e.uses)}" if e.uses else "")
+                return _Spot(tile, f"{kind} {words}", True)
+            if words:
+                kind = f"{kind} {words}" if words.startswith("to ") else f"{kind}, {words}"
+            return _Spot(tile, kind, True)
+        if tile in o.signs or tile in o.sign_tiles:
+            said = self.ex.map_notes(o.key).signs.get(tile)
+            return _Spot(tile, f"a sign that says {said}" if said and said != "not read yet" else "a sign, not read yet",
+                         True)
+        here = sorted((p for p in o.people.values() if (p.x, p.y) == tile), key=lambda p: (p.gone, p.word))
+        if here and not here[0].gone:
+            p = here[0]
+            if p.category == "thing":
+                group = ("thing", p.word, _state(p)) if not p.speaker and not p.beaten and not _said(p) else None
+                return _Spot(tile, f"the {p.word}{_speaker(p)}, {_state(p)}{_said(p)}", True, group=group)
+            return _Spot(tile, f"where you last saw the {p.word}{_speaker(p)}, {_state(p)}{_said(p)}", True)
+        if tile in o.looks:
+            return _Spot(tile, f"a tile that can be looked at with A; {_looked(o.looks[tile])}", True)
+        if here:
+            p = here[0]
+            return _Spot(tile, f"where you saw the {p.word}, " + ("which is gone" if p.category == "thing" else "who has left"))
+        if tile in o.stood:
+            return _Spot(tile, "ground you have walked on", group=("ground", "ground you have walked on"))
+        if tile in o.seen:
+            return _Spot(tile, "a tile you have seen", group=("ground", "tiles you have seen"))
+        return _Spot(tile, "a tile you have not seen yet", group=("ground", "tiles you have not seen yet"))
+
+    def _leads_to(self, tile, key: str) -> bool:
+        """``tile`` of the current place is an exit to (or from) map ``key``: the other end of the
+        same stairs or door, which the sentence about that place already names."""
+        e = self.m.exits.get(tile)
+        return e is not None and e.kind != K_EDGE and key in (e.leads_key, e.came_key)
+
+    def _named_place(self, text: str) -> MapMemory | None:
+        """The place the goal's text names (its longest name the memory holds, the whole label or its
+        last part; possibly the current place), or None: none named, or a name several places have."""
+        low = text.casefold()
+        best: tuple[int, list[MapMemory]] | None = None
+        for o in self.ex.maps.values():
+            for name in {o.name.casefold(), o.name.split(" - ")[-1].casefold()}:
+                if len(name) < 4 or not _has_word(low, name):
+                    continue
+                if best is None or len(name) > best[0]:
+                    best = (len(name), [o])
+                elif len(name) == best[0] and o not in best[1]:
+                    best[1].append(o)
+        if best is None or len(best[1]) != 1:
+            return None
+        return best[1][0]
+
+    def _goal_place(self, text: str, coords: list[tuple[int, int]], here: list[_Spot],
+                    about: str | None) -> MapMemory | None:
+        """The other place the goal is about (module docstring, "The goal's place"), or None for the
+        current place."""
+        def holds(o: MapMemory) -> bool:
+            return any(o.inside(*t) and (_holds(o, t) or t in o.looks) for t in coords)
+
+        def fits(o: MapMemory | None) -> bool:
+            return o is not None and o.key != self.key and (
+                holds(o) or (not any(s.inside for s in here) and any(o.inside(*t) for t in coords)))
+
+        if about:
+            if about == self.m.name:
+                return None
+            o = next((o for o in self.ex.maps.values() if o.name == about), None)
+            if fits(o):
+                return o
+        o = self._named_place(text)
+        if o is not None and o.key == self.key:
+            return None         # "Talk to the gentleman at (12,5) in Viridian City", in Viridian City
+        if fits(o):
+            return o
+        if any(s.feature for s in here):
+            return None
+        hits = [o for o in self.ex.maps.values() if o.key != self.key and holds(o)]
+        return hits[0] if len(hits) == 1 else None
+
+    # --- the sentence ----------------------------------------------------------------------
+
+    def text(self, text: str, about: str | None = None) -> str | None:
+        """The sentence for a goal's text, or None (no coordinates; the place not in memory).
+        ``about``: the location label the goal was stamped with, if known."""
+        coords = coords_in(text)
+        if not coords or self.m is None:
+            return None
+        shown, more = coords[:MAX_COORDS], len(coords) - MAX_COORDS
+        low = self._words(text)
+        here = [self._here(low, t) for t in shown]
+        other = self._goal_place(text, shown, here, about)
+        if other is not None:
+            sentences = [f"In {self.short(other.name)}, {_clauses([self._remote(other, t) for t in shown])}."]
+            notable = [s for s in here if s.inside and (s.feature or s.tile == self.tm.player)
+                       and (s.tile == self.tm.player or not self._leads_to(s.tile, other.key))]
+            if notable:
+                sentences.append(f"Here in {self.place}, {_clauses(notable)}.")
+            else:
+                sentences.append(f"You are in {self.place} now.")
+        else:
+            sentences = self._current(here)
+        if more > 0:
+            sentences.append(f"{more} more {'coordinate is' if more == 1 else 'coordinates are'} not described.")
+        return " ".join(sentences)
+
+    def _current(self, here: list[_Spot]) -> list[str]:
+        """The sentences for the current place: runs of coordinates inside it as one sentence (the
+        first opened with "Here in <place>, "), each one outside as its own, each followed by what
+        the memory holds at its plain tiles in another place."""
+        sentences: list[str] = []
+        lead = True
+        i = 0
+        while i < len(here):
+            if not here[i].inside:
+                run = [here[i]]
+                sentences.append(f"{_clauses(run)}.")
+                i += 1
+            else:
+                j = i
+                while j < len(here) and here[j].inside:
+                    j += 1
+                run = here[i:j]
+                sentences.append(f"{'Here in ' + self.place + ', ' if lead else ''}{_clauses(run)}.")
+                lead = False
+                i = j
+            for s in run:
+                if not s.feature:
+                    other = self.ex.where_else(self.key, s.tile, limit=1)
+                    if other:
+                        sentences.append(other)
+        return sentences
+
+
+def spot_text(text: str, spotter: Spotter | None, about: str | None = None) -> str | None:
+    """``spotter.text(text, about)``, or None without a spotter (no tile map was read)."""
+    if spotter is None or not isinstance(text, str):
+        return None
+    return spotter.text(text, about)

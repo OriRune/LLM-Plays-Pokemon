@@ -1,0 +1,46 @@
+# GPT-6 Luna through OpenRouter (the user's decision of Nov 30, 2026: a small prepaid credit, to see
+# whether a strong hosted model plays noticeably better, and to run games beside the local one).
+# The ladder's help unchanged (configs/ladder_qwen.toml), with the screenshot. The key is read from
+# the environment variable OPENROUTER_API_KEY and is never written anywhere; each call's cost is
+# logged (extra.model_calls[].cost_usd). Prices on Nov 30, 2026: $0.10 per million input tokens,
+# $0.50 per million output tokens.
+
+[model]
+base_url = "https://openrouter.ai/api/v1"
+allow_remote_url = true
+api_key_env = "OPENROUTER_API_KEY"
+name = "openai/gpt-6-luna"
+temperature = 0.2
+max_tokens = 500
+thinking = "medium"
+thinking_style = "reasoning_effort"
+thinking_max_tokens = 2000
+outage_wait_s = 120
+thinking_reflections = "all"
+request_timeout_s = 120.0
+json_schema = false
+
+[help]
+preset = "full"
+notes = false
+commentary = true
+knowledge_base = true
+reflection = true
+side_goals = true
+pathfinder = true
+walk_around = true
+place_notes = true
+thinking_on_demand = true
+explore_target = true
+
+[run]
+scenario = "open_run"
+trials = 1
+rom_path = "../Pokemon Fire Red.gba"
+runs_dir = "../runs"
+base_seed = 1000
+
+# The rays map (row spans plus what lies along the four lines from the player): Gemma 12B answered
+# 92% of 423 questions about real maps right with it, 84% with spans, 73% with the grid (tools/probe_map.py).
+[prompt]
+map_style = "rays"

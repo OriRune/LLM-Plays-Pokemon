@@ -1,0 +1,699 @@
+"""The bench (WP5.4): short tests from real saves, run for several seeds, reported as pass rates.
+
+    .venv/bin/python tools/bench.py list
+        The tests: id, group, start, memory, pass and fail conditions, budget.
+    .venv/bin/python tools/bench.py run CONFIG.toml [CONFIG2.toml ...] (--tests B3,E1 | --group battles|errands|all)
+            [--seeds 3] [--runs-dir DIR] [--dry-run]
+        Play every (config, test, seed) one after another through the normal runner, each as an
+        ordinary run folder (every turn logged, replayable, auditable) whose run.json carries
+        ``tags``: bench test, config file and digest, seed. Triples already finished in the runs
+        folder (trial.json says passed, failed or budget) are skipped, so a stopped bench is
+        started again with the same command. Ctrl-C finishes the turn and stops the bench.
+        ``--dry-run`` prints the plan: trials, the turn ceiling, and what would be skipped.
+    .venv/bin/python tools/bench.py report RUNS_DIR [--since YYYYMMDD] [--md FILE]
+        One table: a row per test, a column per config (file name and model), each cell
+        ``passed/trials (median turns of the passes)``; then, per battle test, the outcomes
+        (won/lost/ran/caught/fled/fainted), mean presses per battle turn and HP left at the end;
+        and for the errands the first turn the player left the start map.
+    .venv/bin/python tools/bench.py build [--tests B4,E1] [--from-runs DIR] [--out DIR]
+        Rebuild the saves of ``states/bench/`` from the real runs they were made from (see
+        ``states/bench/README.md``). Needs those runs; never writes into them.
+
+How a test starts. A test without memory (``BenchTest.memory`` false) is ``run_scenario`` on its
+scenario: the adapter loads the save and idles the trial's idle offset (``idle_frames_for(seed)``),
+as every scenario does. A test with memory is ``resume_run`` with the scenario's pass condition and
+budget, the knowledge base, notes and exploration memory carried over (when the config uses them).
+A resumed trial adds no idle frames, so the bench first writes a seed's own copy of the save that
+has idled that many frames (``<runs-dir>/.bench_starts/``; load, step with no keys, settle, save
+through the adapter, the loop sidecar's digest and frame count updated) and resumes from it: two
+seeds of a server that samples the same way still meet a different game.
+
+Seeds: bench seed n (1, 2, 3 ...) is trial seed ``run.base_seed + n`` of the config.
+
+The default runs folder is ``bench/`` inside the config's ``run.runs_dir``, so bench runs stay out
+of ``python -m harness results``.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import re
+import shutil
+import statistics
+import sys
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, Iterable
+
+ROOT = Path(__file__).resolve().parent.parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from harness.core.config import Config, apply_overrides, load_config  # noqa: E402
+from harness.core.runner import idle_frames_for  # noqa: E402
+from harness.core.saves import KNOWLEDGE_SUFFIX, LOOP_SUFFIX, NOTES_SUFFIX, file_sha1, read_checkpoint  # noqa: E402
+from harness.gen3.scenarios import BENCH, BENCH_STATES, BenchTest, bench_table  # noqa: E402
+
+FINISHED = ("passed", "failed", "budget")
+"""End reasons of a trial that counts as done; an error or a stop is played again."""
+STARTS_DIR = ".bench_starts"
+CARRIED_SUFFIXES = (KNOWLEDGE_SUFFIX, NOTES_SUFFIX, ".story.json")
+OUTCOME_ORDER = ("battle_caught", "battle_won", "battle_ran", "battle_fled", "battle_lost", "whited_out", "fainted")
+OUTCOME_WORD = {"battle_caught": "caught", "battle_won": "won", "battle_ran": "ran", "battle_fled": "fled",
+                "battle_lost": "lost", "whited_out": "whited out", "fainted": "fainted"}
+
+
+# --------------------------------------------------------------------------------------
+# Choosing tests
+# --------------------------------------------------------------------------------------
+
+
+def pick_tests(tests: str | None, group: str | None) -> list[BenchTest]:
+    """The tests named in ``tests`` (comma-separated ids, any case) or the ``group`` (battles,
+    errands, all), in bench order. ValueError for an unknown id or group, or neither given."""
+    table = {k.casefold(): v for k, v in bench_table().items()}
+    if tests:
+        out = []
+        for key in (t.strip() for t in tests.split(",") if t.strip()):
+            if key.casefold() not in table:
+                raise ValueError(f"unknown bench test {key!r}; known: {', '.join(t.id for t in BENCH)}")
+            out.append(table[key.casefold()])
+        return sorted(set(out), key=BENCH.index)
+    if group in ("battles", "errands"):
+        return [t for t in BENCH if t.group == group]
+    if group == "all":
+        return list(BENCH)
+    raise ValueError("give --tests B1,E2 or --group battles|errands|all")
+
+
+def _conditions(test: BenchTest) -> str:
+    s = test.scenario
+    text = f"pass {s.pass_milestone}"
+    if s.fail_milestones:
+        text += "; fail " + ", ".join(s.fail_milestones)
+    return text
+
+
+def cmd_list(args: argparse.Namespace) -> int:
+    rows = [("id", "group", "scenario", "start", "memory", "budget", "conditions")]
+    for t in BENCH:
+        start = t.scenario.state_path
+        try:
+            where = str(Path(start).relative_to(ROOT))
+        except ValueError:
+            where = str(start)
+        missing = "" if Path(start).is_file() else " (missing)"
+        rows.append((t.id, t.group, t.scenario.name, where + missing, "yes" if t.memory else "no",
+                     str(t.scenario.budget_turns), _conditions(t)))
+    widths = [max(len(r[i]) for r in rows) for i in range(len(rows[0]) - 1)]
+    for r in rows:
+        print("  ".join(c.ljust(w) for c, w in zip(r, widths)) + "  " + r[-1])
+    return 0
+
+
+# --------------------------------------------------------------------------------------
+# Running
+# --------------------------------------------------------------------------------------
+
+
+@dataclass
+class Job:
+    config_path: Path
+    config: Config
+    digest: str
+    test: BenchTest
+    seed_n: int
+
+    @property
+    def trial_seed(self) -> int:
+        return self.config.run.base_seed + self.seed_n
+
+    def tags(self) -> dict[str, Any]:
+        return {"bench": self.test.id, "bench_config": self.config_path.name, "bench_config_sha1": self.digest,
+                "bench_seed": self.seed_n, "trial_seed": self.trial_seed, "model": self.config.model.name}
+
+
+def _digest(path: Path) -> str:
+    return hashlib.sha1(path.read_bytes()).hexdigest()
+
+
+def runs_dir_for(config: Config, given: str | None) -> Path:
+    return Path(given).resolve() if given else Path(config.run.runs_dir) / "bench"
+
+
+def bench_runs(runs_dir: Path) -> list[tuple[Path, dict[str, Any], dict[str, Any] | None]]:
+    """Every run folder in ``runs_dir`` tagged by the bench: (folder, run.json, trial_1/trial.json or None)."""
+    out = []
+    if not runs_dir.is_dir():
+        return out
+    for run in sorted(p for p in runs_dir.iterdir() if p.is_dir() and not p.name.startswith(".")):
+        try:
+            info = json.loads((run / "run.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        tags = info.get("tags") if isinstance(info, dict) else None
+        if not isinstance(tags, dict) or not tags.get("bench"):
+            continue
+        try:
+            trial = json.loads((run / "trial_1" / "trial.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            trial = None
+        out.append((run, info, trial))
+    return out
+
+
+def finished_keys(runs_dir: Path) -> set[tuple[str, str, str, int]]:
+    """(test, config file name, config digest, seed) of every finished bench trial in ``runs_dir``."""
+    done = set()
+    for _, info, trial in bench_runs(runs_dir):
+        if trial and trial.get("end_reason") in FINISHED and "bench_budget" not in info["tags"]:
+            t = info["tags"]
+            done.add((t["bench"], t.get("bench_config"), t.get("bench_config_sha1"), int(t.get("bench_seed", 0))))
+    return done
+
+
+def plan(config_paths: Iterable[str], tests: list[BenchTest], seeds: int) -> list[Job]:
+    jobs = []
+    for raw in config_paths:
+        path = Path(raw).resolve()
+        config = load_config(path)
+        digest = _digest(path)
+        for test in tests:
+            for n in range(1, seeds + 1):
+                jobs.append(Job(path, config, digest, test, n))
+    return jobs
+
+
+def seeded_start(job: Job, runs_dir: Path, adapter_factory) -> Path:
+    """The save of a memory test after the seed's idle frames, written through the adapter with its
+    sidecars (see the module docstring); returns the state path."""
+    src = Path(job.test.scenario.state_path)
+    idle = idle_frames_for(job.trial_seed, job.config.run.max_idle_frames)
+    out_dir = runs_dir / STARTS_DIR
+    out_dir.mkdir(parents=True, exist_ok=True)
+    dst = out_dir / f"{job.test.scenario.name}_seed{job.trial_seed}_idle{idle}.state"
+    adapter = adapter_factory(job.config)
+    try:
+        adapter.load_checkpoint(src)
+        adapter.bridge.set_keys([])
+        adapter.bridge.step(idle)
+        adapter.executor.settle()
+        adapter.save_checkpoint(dst)
+        info = adapter.save_info()
+    finally:
+        getattr(adapter, "close", lambda: None)()
+    for suffix in CARRIED_SUFFIXES:
+        side = src.with_name(src.name + suffix)
+        if side.is_file():
+            shutil.copyfile(side, dst.with_name(dst.name + suffix))
+    loop = json.loads(src.with_name(src.name + LOOP_SUFFIX).read_text(encoding="utf-8"))
+    loop.update(state_sha1=file_sha1(dst), game=info, frames=int(loop.get("frames") or 0) + idle,
+                bench_idle_frames=idle, bench_source=src.name)
+    dst.with_name(dst.name + LOOP_SUFFIX).write_text(json.dumps(loop, indent=1) + "\n", encoding="utf-8")
+    return dst
+
+
+def run_job(job: Job, runs_dir: Path, stop=lambda: False, *, model=None, adapter_factory=None,
+            report=None, budget_turns: int | None = None) -> str:
+    """Play one (config, test, seed) as one run folder in ``runs_dir``; returns the trial's end reason,
+    ``interrupted``, or ``refused: <why>`` when the runner refused before playing (the model server
+    did not answer, the save is unusable). ``model`` and ``adapter_factory(config)`` replace the
+    real ones (tests use a scripted model); ``budget_turns`` replaces the test's budget (a smoke test;
+    such a run is tagged ``bench_budget`` and is not a bench result)."""
+    from harness.__main__ import gen3_adapter_factory
+    from harness.core.model_client import ModelClient
+    from harness.core.runner import RunnerError, resume_run, run_scenario
+
+    make = adapter_factory or gen3_adapter_factory
+    scenario = job.test.scenario
+    config = apply_overrides(job.config, {
+        "run.runs_dir": str(runs_dir),
+        "run.trials": 1,
+        "run.extra_trials_on_split": 0,
+        "run.base_seed": job.trial_seed - 1,       # trial 1's seed is base_seed + 1
+        "run.scenario": scenario.name,
+    })
+    model = model if model is not None else ModelClient(config.model)
+    tags = job.tags() if budget_turns is None else {**job.tags(), "bench_budget": budget_turns}
+    common = dict(report=report or (lambda line: print(f"  {line}")), should_stop=stop,
+                  config_file=job.config_path.name, tags=tags, budget_turns=budget_turns)
+    factory = lambda: make(config)  # noqa: E731
+    try:
+        if job.test.memory:
+            start = seeded_start(job, runs_dir, make)
+            outcome = resume_run(config, factory, model, read_checkpoint(start), scenario_name=scenario.name, **common)
+        else:
+            outcome = run_scenario(config, factory, model, **common)
+    except RunnerError as exc:
+        return f"refused: {exc}"
+    if outcome.interrupted or not outcome.trials:
+        return "interrupted"
+    return outcome.trials[0].end_reason
+
+
+def cmd_run(args: argparse.Namespace) -> int:
+    tests = pick_tests(args.tests, args.group)
+    jobs = plan(args.configs, tests, args.seeds)
+    missing = sorted({str(j.test.scenario.state_path) for j in jobs if not Path(j.test.scenario.state_path).is_file()})
+    if missing:
+        print("error: missing saves (tools/bench.py build makes them):\n  " + "\n  ".join(missing), file=sys.stderr)
+        return 2
+    by_runs: dict[Path, set] = {}
+    todo = []
+    for job in jobs:
+        runs_dir = runs_dir_for(job.config, args.runs_dir)
+        done = by_runs.setdefault(runs_dir, finished_keys(runs_dir))
+        key = (job.test.id, job.config_path.name, job.digest, job.seed_n)
+        todo.append((job, runs_dir, key in done))
+    ceiling = sum(j.test.scenario.budget_turns for j, _, skip in todo if not skip)
+    print(f"{len(todo)} trials planned ({sum(s for *_, s in todo)} already finished, skipped); "
+          f"at most {ceiling} turns to play")
+    if args.dry_run:
+        for job, runs_dir, skip in todo:
+            print(f"  {'skip' if skip else 'run '} {job.test.id:<6} {job.config_path.name:<36} seed {job.seed_n} "
+                  f"(trial seed {job.trial_seed}) budget {job.test.scenario.budget_turns:>4} -> {runs_dir}")
+        return 0
+    from harness.__main__ import _StopFlag
+
+    stop = _StopFlag()
+    with stop:
+        for i, (job, runs_dir, skip) in enumerate(todo, 1):
+            if skip:
+                continue
+            if stop():
+                break
+            print(f"[{i}/{len(todo)}] {job.test.id} {job.config_path.name} seed {job.seed_n}")
+            reason = run_job(job, runs_dir, stop)
+            print(f"  -> {reason}")
+            if reason.startswith("refused"):
+                print("The runner refused to start; the bench stops here.", file=sys.stderr)
+                return 1
+            if reason == "interrupted" or stop():
+                print("Stopped. Run the same command again to go on.", file=sys.stderr)
+                return 130
+    return 0
+
+
+# --------------------------------------------------------------------------------------
+# Report
+# --------------------------------------------------------------------------------------
+
+
+_PARTY = re.compile(r"(\d+)/(\d+)")
+
+
+def hp_left(run: Path) -> float | None:
+    """The party's HP at the end of the trial, as a share of its full HP, from the last
+    checkpoint's ``game`` (``latest.state`` is rewritten after every turn)."""
+    try:
+        loop = json.loads((run / "trial_1" / "checkpoints" / ("latest.state" + LOOP_SUFFIX)).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    party = (loop.get("game") or {}).get("party") or ""
+    pairs = [(int(a), int(b)) for a, b in _PARTY.findall(party)]
+    total = sum(b for _, b in pairs)
+    return sum(a for a, _ in pairs) / total if total else None
+
+
+def _turn_records(run: Path) -> list[dict[str, Any]]:
+    out = []
+    try:
+        with open(run / "trial_1" / "turns.jsonl", encoding="utf-8") as fh:
+            for line in fh:
+                try:
+                    out.append(json.loads(line))
+                except ValueError:
+                    break
+    except OSError:
+        pass
+    return out
+
+
+def battle_presses(records: list[dict[str, Any]]) -> tuple[int, int]:
+    """(presses executed on battle turns, battle turns): turns whose mode was battle when they began."""
+    turns = [r for r in records if r.get("mode") == "battle" and not r.get("skipped")]
+    return sum(len(r.get("executed") or []) for r in turns), len(turns)
+
+
+def left_start_turn(records: list[dict[str, Any]]) -> int | None:
+    """The turn (counted from 1 within the trial) at whose end the player was first on another map."""
+    if not records:
+        return None
+    first = (records[0].get("facts") or {}).get("map")
+    for i, r in enumerate(records[1:], 1):
+        if (r.get("facts") or {}).get("map") not in (None, first):
+            return i
+    return None
+
+
+def outcome_of(milestones: dict[str, Any], end_reason: str) -> str:
+    for name in OUTCOME_ORDER:
+        if name in milestones:
+            return OUTCOME_WORD[name]
+    return "none" if end_reason == "budget" else end_reason
+
+
+def collect(runs_dir: Path, since: str | None = None) -> dict[tuple[str, str], list[dict[str, Any]]]:
+    """(test id, config file) -> one row per seed: the newest finished trial of each seed."""
+    newest: dict[tuple[str, str, int], dict[str, Any]] = {}
+    for run, info, trial in bench_runs(runs_dir):
+        if since and run.name[:8] < since:
+            continue
+        if not trial or trial.get("end_reason") not in FINISHED or "bench_budget" in info["tags"]:
+            continue
+        tags = info["tags"]
+        key = (tags["bench"], tags.get("bench_config") or "?", int(tags.get("bench_seed", 0)))
+        if key in newest and newest[key]["run"].name > run.name:
+            continue
+        records = _turn_records(run)
+        presses, bturns = battle_presses(records)
+        newest[key] = {
+            "run": run, "model": tags.get("model") or "?", "seed": key[2],
+            "passed": bool(trial.get("passed")), "end_reason": trial.get("end_reason"),
+            "turns": int(trial.get("turns_played") or 0), "milestones": trial.get("milestones") or {},
+            "presses": presses, "battle_turns": bturns, "hp_left": hp_left(run), "left_at": left_start_turn(records),
+        }
+    out: dict[tuple[str, str], list[dict[str, Any]]] = {}
+    for (test, cfg, _), row in sorted(newest.items()):
+        out.setdefault((test, cfg), []).append(row)
+    return out
+
+
+def _median(values: list[float]) -> str:
+    return f"{statistics.median(values):g}" if values else "-"
+
+
+def report(runs_dir: Path, since: str | None = None) -> str:
+    cells = collect(runs_dir, since)
+    if not cells:
+        return f"No finished bench trials in {runs_dir}."
+    configs = sorted({cfg for _, cfg in cells})
+    models = {cfg: next(r["model"] for (t, c), rows in cells.items() if c == cfg for r in rows) for cfg in configs}
+    order = {t.id: i for i, t in enumerate(BENCH)}
+    tests = sorted({t for t, _ in cells}, key=lambda t: order.get(t, 99))
+    lines = ["## Pass rate: passed/trials (median turns of the passes)", ""]
+    head = ["test"] + [f"{cfg} ({models[cfg]})" for cfg in configs]
+    lines.append("| " + " | ".join(head) + " |")
+    lines.append("|" + "---|" * len(head))
+    for test in tests:
+        row = [test]
+        for cfg in configs:
+            rs = cells.get((test, cfg))
+            if not rs:
+                row.append("")
+                continue
+            passes = [r["turns"] for r in rs if r["passed"]]
+            row.append(f"{len(passes)}/{len(rs)} ({_median(passes)})")
+        lines.append("| " + " | ".join(row) + " |")
+    table = bench_table()
+    battle = [t for t in tests if t in table and table[t].group == "battles"]
+    if battle:
+        lines += ["", "## Battles: outcomes, presses per battle turn, HP left at the end", ""]
+        lines.append("| test | config | outcomes | presses/battle turn | HP left (mean) |")
+        lines.append("|---|---|---|---|---|")
+        for test in battle:
+            for cfg in configs:
+                rs = cells.get((test, cfg))
+                if not rs:
+                    continue
+                words: dict[str, int] = {}
+                for r in rs:
+                    w = outcome_of(r["milestones"], r["end_reason"])
+                    words[w] = words.get(w, 0) + 1
+                presses = sum(r["presses"] for r in rs)
+                bturns = sum(r["battle_turns"] for r in rs)
+                hps = [r["hp_left"] for r in rs if r["hp_left"] is not None]
+                per = f"{presses / bturns:.1f}" if bturns else "-"
+                hp = f"{100 * statistics.mean(hps):.0f}%" if hps else "-"
+                outcomes = ", ".join(f"{w} {n}" for w, n in words.items())
+                lines.append(f"| {test} | {cfg} | {outcomes} | {per} | {hp} |")
+    errands = [t for t in tests if t in table and table[t].group == "errands"]
+    if errands:
+        lines += ["", "## Errands: turn the start map was first left (per seed; - never)", ""]
+        lines.append("| test | config | left at | end |")
+        lines.append("|---|---|---|---|")
+        for test in errands:
+            for cfg in configs:
+                rs = cells.get((test, cfg))
+                if not rs:
+                    continue
+                left = ", ".join("-" if r["left_at"] is None else str(r["left_at"]) for r in rs)
+                ends = ", ".join(r["end_reason"] for r in rs)
+                lines.append(f"| {test} | {cfg} | {left} | {ends} |")
+    return "\n".join(lines)
+
+
+def cmd_report(args: argparse.Namespace) -> int:
+    text = report(Path(args.runs_dir).resolve(), args.since)
+    print(text)
+    if args.md:
+        Path(args.md).write_text(text + "\n", encoding="utf-8")
+    return 0
+
+
+# --------------------------------------------------------------------------------------
+# Building the saves
+# --------------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Recipe:
+    """How a save of ``states/bench/`` is made from a real run's checkpoint.
+
+    The checkpoint is loaded through the adapter (with its exploration memory), the run's logged
+    actions are replayed turn by turn up to ``to_turn`` (the save is the game at the *start* of
+    that turn; each turn's position, facing, mode and party HP are checked against the log, and a
+    mismatch fails the build), then ``drive`` (actions of our own: a spot the run never stood on, or
+    the way past a stretch of the log that no longer replays) is played.
+    ``memory`` saves keep the sidecars: the adapter's, written by ``save_checkpoint``; the knowledge
+    base, notes, story and loop sidecar copied from ``memory_from`` (default: the checkpoint)."""
+
+    run: str
+    """Glob of the run folder under ``--from-runs``."""
+    checkpoint: str
+    """Path inside ``trial_1/`` (``checkpoints/turn_000150.state`` or ``start/checkpoint.state``)."""
+    to_turn: int | None = None
+    drive: tuple[Any, ...] = ()
+    memory: bool = False
+    memory_from: str | None = None
+    """Another checkpoint of the same trial whose knowledge, notes and loop sidecars to use."""
+    note: str = ""
+
+
+RECIPES: dict[str, Recipe] = {
+    "b2_wild_full": Recipe("20261130-191738_qwen-qwen3.6-35b-a3b_open_run_full", "checkpoints/turn_000150.state", 160,
+                           note="Qwen3.6 35B-A3B hosted run, Rattata on Route 1 with Bulbasaur at 25/25"),
+    "b3_wild_low_hp": Recipe("20261130-191740_qwen-qwen3.6-35b-a3b_open_run_full", "checkpoints/turn_000100.state", 132,
+                             note="Qwen3.6 35B-A3B hosted run, Rattata on Route 1 with Bulbasaur at 6/23"),
+    "b4_rival_route22": Recipe("20261130-185513_openai-gpt-6-luna_open_run_full", "checkpoints/turn_000150.state", 166,
+                               note="GPT-6 Luna run; it lost this battle over turns 166 to 182"),
+    "b5_bug_catcher": Recipe("20261130-190322_anthropic-claude-haiku-5.5_resume_full", "start/checkpoint.state", 203,
+                             note="Claude Haiku 5.5 run (resumed at 200); bug catcher's Weedle"),
+    "b6_brock": Recipe("20261130-190322_anthropic-claude-haiku-5.5_resume_full", "checkpoints/turn_000450.state", 452,
+                       note="Claude Haiku 5.5 run; it won at 454"),
+    "b7_brock_gym": Recipe("20261130-190322_anthropic-claude-haiku-5.5_resume_full", "checkpoints/turn_000400.state", None,
+                           drive=({"walk_to": [15, 18]}, "UP"),
+                           note="Claude Haiku 5.5 run after turn 400 (potions bought), walked to below the gym door"),
+    "e1_parcel": Recipe("20261129-231317_gemma-4-12b-it-qat-q4_0_resume_full", "checkpoints/turn_000300.state", None,
+                        drive=({"walk_to": [36, 20]}, "UP"),
+                        memory=True, memory_from="checkpoints/milestone_parcel_obtained.state",
+                        note="Gemma 4 12B chain after turn 300, walked into the Mart on the current code (the logged "
+                             "turns 301 to 310 diverge at 308 on a walk)"),
+    "e1old_parcel": Recipe("20261129-231317_gemma-4-12b-it-qat-q4_0_resume_full",
+                           "checkpoints/milestone_parcel_obtained.state", memory=True,
+                           note="Gemma 4 12B chain, its own milestone checkpoint (turn 310)"),
+    "e2_stale_goal": Recipe("20261130-132436_qwen35-9b-heretic-v2-eq-v5.1-Q4_K_M_open_run_text_only",
+                            "checkpoints/turn_000100.state", memory=True, note="Qwen3.5 9B run, turn 100"),
+    "e3_find_mart": Recipe("20261130-114501_Ornith-1.5-9B-Q4_K_M_resume_text_only", "checkpoints/turn_000250.state",
+                           memory=True, note="Ornith 1.5 9B run (resumed), turn 250"),
+    "e4_starter": Recipe("20261130-011818_gemma-4-E4B-it-Q4_0_open_run_full", "checkpoints/turn_000050.state",
+                         memory=True, note="Gemma 4 E4B run, turn 50"),
+    "e5_heal": Recipe("20261130-185513_openai-gpt-6-luna_open_run_full", "checkpoints/turn_000050.state", 76,
+                      note="GPT-6 Luna run; Bulbasaur at 3/25 beside the Pokémon Center"),
+}
+
+
+def _same(rec_facts: dict[str, Any], facts: dict[str, Any]) -> list[str]:
+    """What differs between a logged turn's facts and ours, on the game itself: map, position,
+    facing, mode detail, party HP."""
+    diffs = []
+    for key in ("map", "x", "y", "facing", "mode_detail"):
+        if rec_facts.get(key) != facts.get(key):
+            diffs.append(f"{key} {rec_facts.get(key)!r} -> {facts.get(key)!r}")
+    hp = lambda f: [(m.get("species"), m.get("hp")) for m in f.get("party") or [] if isinstance(m, dict)]  # noqa: E731
+    if hp(rec_facts) != hp(facts):
+        diffs.append(f"party {hp(rec_facts)} -> {hp(facts)}")
+    return diffs
+
+
+def _drive_action(item: Any):
+    from harness.core.interfaces import Button, Press, WalkTo
+
+    if isinstance(item, dict) and "walk_to" in item:
+        return WalkTo(*item["walk_to"])
+    return Press(Button[item])
+
+
+def build_one(name: str, recipe: Recipe, from_runs: Path, out_dir: Path) -> list[str]:
+    """Make one save; returns lines saying what was done and checked."""
+    from harness.__main__ import gen3_adapter_factory
+    from harness.core.interfaces import Button
+    from harness.core.loop import walk_around_for
+    from harness.core.runlog import read_trial
+    from harness.core.runner import read_run_config
+
+    runs = sorted(from_runs.glob(recipe.run))
+    if not runs:
+        raise FileNotFoundError(f"{from_runs}/{recipe.run}: no such run")
+    run = runs[-1]
+    trial_dir = run / "trial_1"
+    cp = trial_dir / recipe.checkpoint
+    run_config = read_run_config(run)
+    adapter = gen3_adapter_factory(run_config)
+    lines = [f"{name}: from {run.name}/trial_1/{recipe.checkpoint}"]
+    adapter.resume(cp, keep_memory=True)
+    turn = read_checkpoint(cp).turn
+    frames = read_checkpoint(cp).frames
+    if recipe.to_turn is not None:
+        records = {r.turn: r for r in read_trial(trial_dir).records}
+        auto = run_config.help.auto_advance_text
+        walk = walk_around_for(run_config)
+        kw = {"walk_around": walk} if walk is not None else {}
+        diverged = None
+        for t in range(turn + 1, recipe.to_turn):
+            rec = records[t]
+            obs = adapter.observe()
+            diffs = _same(rec.facts, obs.facts)
+            if diffs:
+                diverged = f"turn {t}: " + "; ".join(diffs)
+                break
+            if not rec.skipped and rec.actions:
+                result = adapter.act(list(rec.actions), auto_advance_text=auto, **kw)
+                frames += result.frames
+        obs = adapter.observe()
+        if diverged is None:
+            diffs = _same(records[recipe.to_turn].facts, obs.facts) if recipe.to_turn in records else ["no log"]
+            if diffs:
+                diverged = f"turn {recipe.to_turn}: " + "; ".join(diffs)
+        if diverged is not None:
+            raise RuntimeError(f"the replay diverged from the log at {diverged}")
+        lines.append(f"  replayed turns {turn + 1}..{recipe.to_turn - 1}: matches the log at the start of turn "
+                     f"{recipe.to_turn}")
+        turn = recipe.to_turn - 1
+    auto = run_config.help.auto_advance_text
+    for item in recipe.drive:
+        if item == "FACE_UP":     # face up without moving: a short press only turns (AGENTS.md, input timing)
+            if adapter.observe().facts.get("facing") != "up":
+                adapter.bridge.set_keys([Button.UP])
+                adapter.bridge.step(4)
+                adapter.bridge.set_keys([])
+                adapter.executor.settle()
+                lines.append("  drove: turned to face UP")
+            continue
+        result = adapter.act([_drive_action(item)], auto_advance_text=auto)
+        frames += result.frames
+        lines.append(f"  drove {item}: {result.feedback}")
+    out_dir.mkdir(parents=True, exist_ok=True)
+    dst = out_dir / f"{name}.state"
+    for old in out_dir.glob(f"{name}.state*"):
+        old.unlink()
+    facts = adapter.observe().facts
+    if recipe.memory:
+        adapter.save_checkpoint(dst)
+        source = trial_dir / (recipe.memory_from or recipe.checkpoint)
+        for suffix in CARRIED_SUFFIXES:
+            side = source.with_name(source.name + suffix)
+            if side.is_file():
+                shutil.copyfile(side, dst.with_name(dst.name + suffix))
+        loop = json.loads(source.with_name(source.name + LOOP_SUFFIX).read_text(encoding="utf-8"))
+        loop.update(state_sha1=file_sha1(dst), game=adapter.save_info(), frames=frames,
+                    bench_source=f"{run.name}/trial_1/{recipe.checkpoint}")
+        if recipe.memory_from is None:
+            loop["turn"] = turn
+        dst.with_name(dst.name + LOOP_SUFFIX).write_text(json.dumps(loop, indent=1) + "\n", encoding="utf-8")
+        lines.append(f"  saved with memory (loop turn {loop['turn']}; knowledge from "
+                     f"{(recipe.memory_from or recipe.checkpoint)})")
+    else:
+        adapter.bridge.save_state(dst)
+    lines.append("  facts: " + describe_facts(facts))
+    return lines
+
+
+def describe_facts(facts: dict[str, Any]) -> str:
+    party = ", ".join(f"{m.get('species')} Lv {m.get('level')} {m.get('hp')}/{m.get('max_hp')}"
+                      for m in facts.get("party") or [] if isinstance(m, dict) and m.get("state") == "ok")
+    bag = []
+    for pocket, stacks in ((facts.get("snapshot") or {}).get("bag") or {}).items():
+        bag += [f"{s['name']} x{s['quantity']}" for s in stacks]
+    foe = ""
+    battle = facts.get("battle") or {}
+    if battle:
+        foe = "; foe " + ", ".join(f"{b['species']} Lv {b['level']} {b['hp']}/{b['max_hp']}"
+                                   for b in battle.get("battlers") or [] if b.get("side") == "opponent")
+        foe += " (trainer)" if battle.get("is_trainer") else " (wild)"
+    return (f"{facts.get('location')} ({facts.get('x')},{facts.get('y')}) facing {facts.get('facing')}, "
+            f"{facts.get('mode')}/{facts.get('mode_detail')}; party {party or 'none'}; bag {', '.join(bag) or 'empty'}; "
+            f"money {facts.get('money')}, badges {facts.get('badges')}{foe}")
+
+
+def cmd_build(args: argparse.Namespace) -> int:
+    names = list(RECIPES)
+    if args.tests:
+        table = bench_table()
+        wanted = [table[t.strip().upper() if t.strip().upper() in table else t.strip()].scenario.name
+                  for t in args.tests.split(",") if t.strip()]
+        names = [n for n in names if n in wanted]
+    from_runs = Path(args.from_runs).resolve()
+    out_dir = Path(args.out).resolve() if args.out else BENCH_STATES
+    status = 0
+    for name in names:
+        try:
+            for line in build_one(name, RECIPES[name], from_runs, out_dir):
+                print(line)
+        except Exception as exc:  # one recipe failing does not stop the others
+            print(f"{name}: FAILED: {type(exc).__name__}: {exc}")
+            status = 1
+    return status
+
+
+# --------------------------------------------------------------------------------------
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="bench.py", description=__doc__.split("\n")[0])
+    sub = parser.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("list", help="list the tests")
+    p = sub.add_parser("run", help="play tests for several seeds and configs")
+    p.add_argument("configs", nargs="+")
+    p.add_argument("--tests")
+    p.add_argument("--group", choices=("battles", "errands", "all"))
+    p.add_argument("--seeds", type=int, default=3)
+    p.add_argument("--runs-dir")
+    p.add_argument("--dry-run", action="store_true")
+    p = sub.add_parser("report", help="one table of the finished bench trials")
+    p.add_argument("runs_dir")
+    p.add_argument("--since")
+    p.add_argument("--md")
+    p = sub.add_parser("build", help="rebuild the saves of states/bench/ from the real runs")
+    p.add_argument("--tests")
+    p.add_argument("--from-runs", default=str(ROOT / "runs"))
+    p.add_argument("--out")
+    args = parser.parse_args(argv)
+    try:
+        if args.cmd == "list":
+            return cmd_list(args)
+        if args.cmd == "run":
+            if args.seeds < 1:
+                raise ValueError("--seeds must be at least 1")
+            return cmd_run(args)
+        if args.cmd == "report":
+            return cmd_report(args)
+        return cmd_build(args)
+    except ValueError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

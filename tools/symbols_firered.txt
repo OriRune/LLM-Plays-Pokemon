@@ -149,6 +149,7 @@ SaveDialogCB_AskOverwriteOrReplacePreviousFileHandleInput
 sMenu_Menu = sMenu@0x0203ADE4   # menu.c struct Menu (cursorPos, min/max) used by yes/no and list menus
 Task_YesNoMenu_HandleInput      # script_menu.c: yesnobox; reads keys once data[2] (tTimer) reaches 5
 Task_MultichoiceMenu_HandleInput
+Hask_MultichoiceGridMenu_HandleInput  # script_menu.c: multichoicegrid (the Viridian school blackboard)
 Task_MapNamePopup
 WaitForAorBPress                # scrcmd.c: native script wait set by waitbuttonpress
 IsFieldMessageBoxHidden         # scrcmd.c: native script wait set by waitmessage
@@ -182,6 +183,11 @@ Task_SafariZoneRanOutOfBalls
 Task_ContinueScript
 Task_BarnDoorWipe
 Task_RushInjuredPokemonToCenter
+Task_EnableScriptAfterMusicFade  # field_screen_effect.c: special Script_FadeOutMapMusic (the field white-out) waits on it
+# The town map on a wall (region_map.c, WP2.17)
+Task_RegionMap                  # its input in mainState 3
+sRegionMap                      # struct RegionMap *: u8 mapName[19] at 0, mainState at 0x47A0
+sMapCursor                      # struct MapCursor *: moveCounter at +0x0C, selectedMapsec at +0x14
 gSpecialVars                    # event_data.c: u16 *const gSpecialVars[]; VarGet reads ids 0x8000+ through it
 gFieldCallback                  # overworld.c: run once when the field fades back in, then cleared
 FieldCB_SafariZoneRanOutOfBalls # battle_setup.c sets it after every wild battle (despite the name)

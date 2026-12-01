@@ -1,4 +1,5 @@
 Map of the screen (x across; y grows downward: a smaller y is further up/north). You are @ at x=12, y=37, facing down, on tall grass.
+Rows y40 to y42 are the next place, not this one: a step from y39 to y40 enters it, and coordinates start again there.
    5  6  7  8  9 10 11 12 13 14 15 16 17 18 19
 32 ,  ,  ,  ,  ,  ,  .  .  .  .  .  .  ,  ,  ,
 33 ,  ,  ,  ,  ,  ,  .  .  .  .  .  .  ,  ,  ,

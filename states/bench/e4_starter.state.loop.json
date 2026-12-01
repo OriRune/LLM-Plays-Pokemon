@@ -1,0 +1,435 @@
+{
+ "turn": 50,
+ "frames": 5410,
+ "stuck": {
+  "version": 5,
+  "observed": 50,
+  "last_turn": 50,
+  "seen": [
+   "bag:48b87e0fe90cfd5a",
+   "exp:0",
+   "flags:112",
+   "flags:113",
+   "flags:114",
+   "map:3.0",
+   "map:4.0",
+   "map:4.1",
+   "milestone:left_house",
+   "money:3000",
+   "party:0",
+   "tile:3.0:2,8",
+   "tile:3.0:3,7",
+   "tile:3.0:4,8",
+   "tile:3.0:5,8",
+   "tile:3.0:6,8",
+   "tile:3.0:7,8",
+   "tile:3.0:8,8",
+   "tile:3.0:9,8",
+   "tile:4.0:10,2",
+   "tile:4.0:10,4",
+   "tile:4.0:4,8",
+   "tile:4.0:5,7",
+   "tile:4.0:5,8",
+   "tile:4.0:8,5",
+   "tile:4.0:9,2",
+   "tile:4.0:9,4",
+   "tile:4.1:6,6",
+   "vars:404283b1eb0d6cef",
+   "vars:7e05563d20ce5a35"
+  ],
+  "window": [
+   [
+    "82d729d5554fe0f3114d9edf",
+    "RIGHT"
+   ],
+   [
+    "cfa65d7e58a81734487850bc",
+    "RIGHT"
+   ],
+   [
+    "9a9af41757f58d78f6a68a52",
+    "UP"
+   ],
+   [
+    "1e41e3819188193dcef286de",
+    "walk to (8,4), A"
+   ],
+   [
+    "1e41e3819188193dcef286de",
+    "UP"
+   ],
+   [
+    "1e41e3819188193dcef286de",
+    "A"
+   ],
+   [
+    "05d9421cdab54fa1ac5e1cf4",
+    "walk to (4,8), DOWN"
+   ],
+   [
+    "8e749423f962ca30c62f1ab6",
+    "walk to (4,7)"
+   ],
+   [
+    "f547b60279ae40787bb4643d",
+    "walk to (3,7)"
+   ],
+   [
+    "bf130a778147bfd0dcf954e9",
+    "walk to (4,8), A"
+   ]
+  ],
+  "tsp": 1,
+  "skipped_streak": 0,
+  "last_nudge": null,
+  "pending_intervention": null,
+  "nudges": 7,
+  "rethinks": 0,
+  "helps": 0,
+  "skipped_total": 0,
+  "interventions": 0,
+  "turns_at_level": [
+   41,
+   9,
+   0,
+   0
+  ],
+  "novel_seen": [
+   "flags:112",
+   "flags:113",
+   "flags:114",
+   "map:3.0",
+   "map:4.0",
+   "map:4.1",
+   "milestone:left_house",
+   "party:0",
+   "stood:3.0:0,1",
+   "stood:3.0:1,1",
+   "stood:4.0:0,1",
+   "stood:4.0:1,0",
+   "stood:4.0:1,1",
+   "stood:4.0:2,0",
+   "stood:4.0:2,1",
+   "stood:4.1:1,0",
+   "stood:4.1:1,1",
+   "stood:4.1:2,0",
+   "talked:4.0:1",
+   "text:3747929d76e4",
+   "text:52b6784a3b67",
+   "text:5aab6a698187",
+   "text:788c508ecb54",
+   "text:7cc9df221834",
+   "text:ca649cf81548",
+   "vars:404283b1eb0d6cef",
+   "vars:7e05563d20ce5a35"
+  ],
+  "tsn": 33,
+  "areas": 3,
+  "area_window": [
+   false,
+   false,
+   false,
+   false,
+   false,
+   false,
+   false,
+   false,
+   false,
+   false,
+   false,
+   false
+  ],
+  "area_since": 2,
+  "notices": [
+   47
+  ],
+  "series": 3,
+  "calm": 0,
+  "last_notice": 47,
+  "escalations": 3,
+  "stretch": [
+   [
+    "9a9af41757f58d78f6a68a52",
+    "Pallet Town - your house 1F",
+    "walk to (6,7)",
+    "82d729d5554fe0f3114d9edf",
+    "Walked 1 step to (6,7), then entered Pallet Town - your house 1F.",
+    false,
+    20
+   ],
+   [
+    "05d9421cdab54fa1ac5e1cf4",
+    "Pallet Town",
+    "DOWN",
+    "9a9af41757f58d78f6a68a52",
+    "Pressed DOWN: entered Pallet Town, the place you just left.",
+    false,
+    21
+   ],
+   [
+    "9a9af41757f58d78f6a68a52",
+    "Pallet Town - your house 1F",
+    "UP",
+    "05d9421cdab54fa1ac5e1cf4",
+    "Pressed UP: entered Pallet Town - your house 1F, the place you just left.",
+    false,
+    22
+   ],
+   [
+    "2d8300904361a33d0183473f",
+    "Pallet Town - your house 1F",
+    "RIGHT",
+    "9a9af41757f58d78f6a68a52",
+    "Moved 1 step right.",
+    false,
+    23
+   ],
+   [
+    "05d9421cdab54fa1ac5e1cf4",
+    "Pallet Town",
+    "walk to (4,8), DOWN",
+    "2d8300904361a33d0183473f",
+    "Walked 1 step to (4,8), then entered Pallet Town, the place you just left.",
+    false,
+    24
+   ],
+   [
+    "9a9af41757f58d78f6a68a52",
+    "Pallet Town - your house 1F",
+    "UP",
+    "05d9421cdab54fa1ac5e1cf4",
+    "Pressed UP: entered Pallet Town - your house 1F, the place you just left.",
+    false,
+    25
+   ],
+   [
+    "2d8300904361a33d0183473f",
+    "Pallet Town - your house 1F",
+    "RIGHT",
+    "9a9af41757f58d78f6a68a52",
+    "Moved 1 step right.",
+    false,
+    26
+   ],
+   [
+    "c384da0832ff596182724e89",
+    "Pallet Town - your house 1F",
+    "DOWN",
+    "2d8300904361a33d0183473f",
+    "Turned down but could not move: blocked at (5,8).",
+    false,
+    27
+   ],
+   [
+    "95cfba56e3504604aef1833e",
+    "Pallet Town - your house 1F",
+    "UP",
+    "c384da0832ff596182724e89",
+    "Moved 1 step up.",
+    false,
+    28
+   ],
+   [
+    "05d9421cdab54fa1ac5e1cf4",
+    "Pallet Town",
+    "walk to (4,8)",
+    "95cfba56e3504604aef1833e",
+    "Walked 2 steps to (4,8), then entered Pallet Town.",
+    false,
+    29
+   ],
+   [
+    "07ba473741f305d07ebac860",
+    "Pallet Town",
+    "RIGHT",
+    "05d9421cdab54fa1ac5e1cf4",
+    "Moved 1 step right.",
+    false,
+    30
+   ],
+   [
+    "fac70a088692abdfbe03a0d6",
+    "Pallet Town",
+    "RIGHT",
+    "07ba473741f305d07ebac860",
+    "Moved 1 step right.",
+    false,
+    31
+   ],
+   [
+    "8e749423f962ca30c62f1ab6",
+    "Pallet Town",
+    "walk to (4,7), A",
+    "fac70a088692abdfbe03a0d6",
+    "Walked 4 steps to (4,8), next to (4,7), then walked into the sign at (4,7) and read it. The text was advanced for you (1 box), and you can move again.",
+    false,
+    32
+   ],
+   [
+    "8e749423f962ca30c62f1ab6",
+    "Pallet Town",
+    "A",
+    "8e749423f962ca30c62f1ab6",
+    "Pressed A: a dialog opened. The text was advanced for you (1 box), and you can move again.",
+    false,
+    33
+   ],
+   [
+    "82d729d5554fe0f3114d9edf",
+    "Pallet Town",
+    "RIGHT",
+    "8e749423f962ca30c62f1ab6",
+    "Moved 1 step right.",
+    false,
+    34
+   ],
+   [
+    "cfa65d7e58a81734487850bc",
+    "Pallet Town",
+    "RIGHT",
+    "82d729d5554fe0f3114d9edf",
+    "Moved 1 step right.",
+    false,
+    35
+   ],
+   [
+    "6dce9dab910726ef228ded2e",
+    "Pallet Town",
+    "LEFT x4",
+    "cfa65d7e58a81734487850bc",
+    "Moved 4 steps left.",
+    false,
+    36
+   ],
+   [
+    "5b8894ea1a7879f7c90c2d41",
+    "Pallet Town",
+    "RIGHT x7",
+    "6dce9dab910726ef228ded2e",
+    "Moved 7 steps right.",
+    false,
+    37
+   ],
+   [
+    "ca6e39908f17dc6685758bf7",
+    "Pallet Town",
+    "LEFT",
+    "5b8894ea1a7879f7c90c2d41",
+    "Moved 1 step left.",
+    false,
+    38
+   ],
+   [
+    "8e749423f962ca30c62f1ab6",
+    "Pallet Town",
+    "walk to (4,7)",
+    "ca6e39908f17dc6685758bf7",
+    "Walked 4 steps to (4,8), next to (4,7), then walked into the sign at (4,7) and read it. The text was advanced for you (1 box), and you can move again.",
+    false,
+    39
+   ],
+   [
+    "82d729d5554fe0f3114d9edf",
+    "Pallet Town",
+    "RIGHT",
+    "8e749423f962ca30c62f1ab6",
+    "Moved 1 step right.",
+    false,
+    40
+   ],
+   [
+    "cfa65d7e58a81734487850bc",
+    "Pallet Town",
+    "RIGHT",
+    "82d729d5554fe0f3114d9edf",
+    "Moved 1 step right.",
+    false,
+    41
+   ],
+   [
+    "9a9af41757f58d78f6a68a52",
+    "Pallet Town - your house 1F",
+    "UP",
+    "cfa65d7e58a81734487850bc",
+    "Pressed UP: entered Pallet Town - your house 1F.",
+    false,
+    42
+   ],
+   [
+    "1e41e3819188193dcef286de",
+    "Pallet Town - your house 1F",
+    "walk to (8,4), A",
+    "9a9af41757f58d78f6a68a52",
+    "Walked 7 steps to (8,5), next to (8,4), facing up, then a dialog opened. The text was advanced for you (2 boxes), and you can move again.",
+    false,
+    43
+   ],
+   [
+    "1e41e3819188193dcef286de",
+    "Pallet Town - your house 1F",
+    "UP",
+    "1e41e3819188193dcef286de",
+    "Could not move up: blocked at (8,5).",
+    false,
+    44
+   ],
+   [
+    "1e41e3819188193dcef286de",
+    "Pallet Town - your house 1F",
+    "A",
+    "1e41e3819188193dcef286de",
+    "Pressed A: a dialog opened. The text was advanced for you (2 boxes), and you can move again.",
+    false,
+    45
+   ],
+   [
+    "05d9421cdab54fa1ac5e1cf4",
+    "Pallet Town",
+    "walk to (4,8), DOWN",
+    "1e41e3819188193dcef286de",
+    "Walked 7 steps to (4,8), then entered Pallet Town.",
+    false,
+    46
+   ],
+   [
+    "8e749423f962ca30c62f1ab6",
+    "Pallet Town",
+    "walk to (4,7)",
+    "05d9421cdab54fa1ac5e1cf4",
+    "Walked 2 steps to (4,8), next to (4,7), then walked into the sign at (4,7) and read it. The text was advanced for you (1 box), and you can move again.",
+    false,
+    47
+   ],
+   [
+    "f547b60279ae40787bb4643d",
+    "Pallet Town",
+    "walk to (3,7)",
+    "8e749423f962ca30c62f1ab6",
+    "Walked 2 steps to (3,7).",
+    false,
+    48
+   ],
+   [
+    "bf130a778147bfd0dcf954e9",
+    "Pallet Town",
+    "walk to (4,8), A",
+    "f547b60279ae40787bb4643d",
+    "Walked 2 steps to (4,8), then nothing changed.",
+    false,
+    49
+   ]
+  ],
+  "last_digest": "bf130a778147bfd0dcf954e9"
+ },
+ "state_sha1": "5f3a041ed42f7b2c059c3123439165d81306caf5",
+ "game": {
+  "location": "Pallet Town",
+  "party": null,
+  "badges": 0,
+  "money": 3000,
+  "milestones": [
+   "left_house"
+  ]
+ },
+ "bench_source": "20261130-011818_gemma-4-E4B-it-Q4_0_open_run_full/trial_1/checkpoints/turn_000050.state"
+}

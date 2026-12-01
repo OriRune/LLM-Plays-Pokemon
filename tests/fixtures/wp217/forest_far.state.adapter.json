@@ -1,0 +1,2593 @@
+{
+ "version": 1,
+ "milestones_at_start": [],
+ "milestones_reached": [
+  "left_house",
+  "starter_obtained",
+  "rival_battle_done",
+  "reached_viridian_city",
+  "parcel_obtained",
+  "pokedex_obtained"
+ ],
+ "settled": true,
+ "settle_how": "idle",
+ "exploration": {
+  "version": 1,
+  "visits": 28,
+  "acts": 194,
+  "maps": {
+   "1.0": {
+    "name": "Viridian Forest",
+    "size": [
+     54,
+     69
+    ],
+    "seen": "0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000e0ff1f00000000f8ff0700000000feff0100000080ff7f00000000e0ffffff010000f8ffff7f000000feffff1f000080ffffff070000e0ffffff010000f8ffff7f000000feffff1f000080ffffff070000e0ffffff010000f0ffff7f000000fcffff1f000000e0ffff07000000f8ffff01000000e0ff1f00000000f8ff0700000000feff0300000080ffff01000000e0ff7f00000000f8ff1f00000000feff0700000080ffff01000000c0ff7f00000000f0ff1f00000000fcff0700000000ffff01000000c0ff7f00000000e0ff1f00000000f0ff0700000000fcff0100000000ff7f000000000000000000",
+    "stood": "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000c000000000000030000000000c000000000000020000000000000f8ff0000000000c02f0000000000f00f000000000040000000000000100000000000000c000000000000030000000000c0000000000000300000000000000c00000000000003000000000080000000000000200000000000000800000000000002000000000080010000000000c000000000000020000000000000080000000000000200000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+    "edges": [],
+    "exits": [
+     [
+      28,
+      62,
+      "mat",
+      "down",
+      false,
+      null,
+      null,
+      null,
+      null,
+      false,
+      0,
+      []
+     ],
+     [
+      29,
+      62,
+      "mat",
+      "down",
+      false,
+      null,
+      "Route 2 - Viridian Forest South Entrance",
+      null,
+      "15.0",
+      false,
+      1,
+      [
+       144
+      ]
+     ],
+     [
+      30,
+      62,
+      "mat",
+      "down",
+      false,
+      null,
+      null,
+      null,
+      null,
+      false,
+      0,
+      []
+     ]
+    ],
+    "visit": 28,
+    "people": [
+     [
+      1,
+      "youngster",
+      "person",
+      29,
+      58,
+      true,
+      false,
+      false,
+      1,
+      1,
+      "c5ee1d0d213c",
+      "I came here with some friends to catch us...",
+      null
+     ],
+     [
+      8,
+      "item ball",
+      "thing",
+      21,
+      34,
+      false,
+      false,
+      false,
+      0,
+      0,
+      null,
+      null,
+      null
+     ]
+    ],
+    "signs": [
+     [
+      28,
+      44,
+      "For poison, use ANTIDOTE! Get it at POK\u00e9MON MARTS!"
+     ]
+    ],
+    "sign_reads": [
+     [
+      28,
+      44,
+      1,
+      1,
+      "8c690b1a117b"
+     ]
+    ],
+    "sign_tiles": [
+     [
+      28,
+      44,
+      135660868
+     ],
+     [
+      31,
+      60,
+      135660895
+     ]
+    ],
+    "reach": "0000000000000000000000000000000000000000000000000000000000000000000000fe3ffeffff0180ff8fffff7f00e0ffe3ffff1f00f8fff800800700fe3f3e00e00187ff8f0f0078c0e1e3e303001e30f8f8f80080073e3e3e3e00e0818f8f8f0f0078e0e3e3e3ffff1ff8f8f8f8ffff073e3e3efeffff818f8f8fffff01e0e3e3e3ff7f00f8f8f8f8811f003e3e3e7ee007808f8f8f1ff801e0e3e3ff077e00f8f8e0ff811f003e3ef87fe0ff818f3f0000787fe0ff0f0000fe1ff8ff030080ff077eff0000e0ff81ff3f0000f878e0ffff03003e1ef8ffff00808f07feff3f00e0e30100c00f00f8780000f003003e1e00000000808f0700000000e0e30100000000f878e0ff0f00003e1ef8ff0300808f07feff0000e0e381ff3f0000f878e0ffffff07fe1f00f0ffef81ff0700fcff7fe0ff01001fc01ff80100c007f0077e0000f001fc811f00007c007fe00700001fc01ff80100c007f0077e0000f001fc811f00007c007fe00700001fc01ff801e0ffff3ffeff1ff8ffff8fffff07feffffe3ffff81fffffffdff7fe0fffffffffd1ff8ffff7fffff07feffffffffff010000801f00000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+    "closed": [
+     "down",
+     "left",
+     "right",
+     "up"
+    ]
+   },
+   "15.0": {
+    "name": "Route 2 - Viridian Forest South Entrance",
+    "size": [
+     15,
+     12
+    ],
+    "seen": "ffffffffffffffffffffffffffffffffffffffffffff0f",
+    "stood": "0000000020001000080004000200018000400020000000",
+    "edges": [
+     "down",
+     "left",
+     "right",
+     "up"
+    ],
+    "exits": [
+     [
+      7,
+      1,
+      "entrance",
+      null,
+      true,
+      "Viridian Forest",
+      null,
+      "1.0",
+      null,
+      false,
+      1,
+      [
+       144
+      ]
+     ],
+     [
+      7,
+      10,
+      "mat",
+      "down",
+      false,
+      null,
+      "Route 2",
+      null,
+      "3.20",
+      false,
+      1,
+      [
+       141
+      ]
+     ]
+    ],
+    "visit": 27,
+    "people": [
+     [
+      1,
+      "woman",
+      "person",
+      10,
+      6,
+      false,
+      false,
+      false,
+      0,
+      0,
+      null,
+      null,
+      null
+     ],
+     [
+      2,
+      "woman",
+      "person",
+      5,
+      8,
+      false,
+      false,
+      false,
+      0,
+      0,
+      null,
+      null,
+      null
+     ]
+    ],
+    "reach": "0000000077c7ffe77fc23ff9effc4ff827ff9fff0f0000",
+    "rim": "feff00000000000000000000000000000000000000000000000000c0ff1f",
+    "closed": [
+     "down",
+     "left",
+     "right",
+     "up"
+    ]
+   },
+   "3.0": {
+    "name": "Pallet Town",
+    "size": [
+     24,
+     20
+    ],
+    "seen": "e0ff0ff8ff0ff8ff0fffff7fffff7fffff7fffff7fffff7fffff7fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+    "stood": "001000001000001000001000001000001000001c00001400c0ff0000f400001400001400c01700401000c0ff0140f000001000001000000000000000",
+    "edges": [
+     "down",
+     "left",
+     "right",
+     "up"
+    ],
+    "exits": [
+     [
+      6,
+      7,
+      "door",
+      null,
+      false,
+      null,
+      "Pallet Town - your house 1F",
+      null,
+      "4.0",
+      false,
+      1,
+      [
+       3
+      ]
+     ],
+     [
+      12,
+      0,
+      "edge",
+      "up",
+      true,
+      "Route 1",
+      "Route 1",
+      "3.19",
+      "3.19",
+      false,
+      3,
+      [
+       119,
+       124
+      ]
+     ],
+     [
+      13,
+      0,
+      "edge",
+      "up",
+      false,
+      null,
+      null,
+      null,
+      null,
+      false,
+      0,
+      []
+     ],
+     [
+      15,
+      7,
+      "door",
+      null,
+      true,
+      "Pallet Town - Rival's House",
+      "Pallet Town - Rival's House",
+      "4.2",
+      "4.2",
+      false,
+      2,
+      [
+       15,
+       18
+      ]
+     ],
+     [
+      16,
+      13,
+      "door",
+      null,
+      true,
+      "Pallet Town - Professor Oak's Lab",
+      "Pallet Town - Professor Oak's Lab",
+      "4.3",
+      "4.3",
+      false,
+      5,
+      [
+       120,
+       123
+      ]
+     ]
+    ],
+    "visit": 23,
+    "people": [
+     [
+      1,
+      "woman",
+      "person",
+      5,
+      15,
+      true,
+      false,
+      false,
+      1,
+      1,
+      "4a83c6081bfb",
+      "Signs are useful, aren't they?",
+      null
+     ],
+     [
+      2,
+      "fat man",
+      "person",
+      14,
+      17,
+      true,
+      false,
+      false,
+      1,
+      1,
+      "4579c2e36b74",
+      "Technology is incredible!",
+      null
+     ]
+    ],
+    "signs": [
+     [
+      5,
+      14,
+      "TRAINER TIPS Press START to open the MENU!"
+     ]
+    ],
+    "sign_reads": [
+     [
+      5,
+      14,
+      1,
+      1,
+      "1394b5512833"
+     ]
+    ],
+    "sign_tiles": [
+     [
+      4,
+      7,
+      135682128
+     ],
+     [
+      5,
+      14,
+      135682155
+     ],
+     [
+      9,
+      11,
+      135682146
+     ],
+     [
+      13,
+      7,
+      135682137
+     ],
+     [
+      16,
+      16,
+      135682104
+     ]
+    ],
+    "reach": "003000003000fcff3ffcff3f1c3c381c3c381c3c380c1c38fcff3ffcff3ffc1f301c1c30fc1f30fc1f30dcff3ffcff3ffc1f387cf83f7cf83f7cf83f",
+    "rim": "c0ff1f0000000000000000000001000004000010000040000000010000040000100000400000000100000400001000004000000001000004000010000040000000010000f8ffff03",
+    "closed": [
+     "left",
+     "right"
+    ]
+   },
+   "3.1": {
+    "name": "Viridian City",
+    "size": [
+     48,
+     40
+    ],
+    "seen": "feffff1f0000feffff1f0000feffff1f0000feffff1f0000feffff1f0000feffff3f0000feffff3f0000feffffff0300feffffffff1ffeffffffff1ffeffffffff1ffeffffffff1ffeffffffff1ffeffffffff1ffeffffffff1ffeffffffff1ffeffffffff1ffeffffffff1ffeffffffff1ffeffffffff0ffeffffffff0ffeffffffff0ffeffffffff0ffeffffffff0ffeffffffff0f00ffffffff0f00ffffffff0f00ffffffff0f0080ffffff0f0080ffffff0f0080ffffff0f0080ffffff0f0080ffffff0f0080ffffff0f0080ffffff0f0080ffffff0f0080ffffff0f0000fcffff0f0000fcffff0f0000fcffff0f",
+    "stood": "00003000000000001000000000001000000000001000000000001000000000ff110000000001100000000001100000000001100000000001300000000001600000000001400000000001e00700000001f0ff3f000001600200000001e003000000016000000000ff7f00000000016000000000ffff0300000000e00010000080ff001c000080ff3f14000000c02014000000c02014000000c02014000000c0e017000000c00710000000400010000000400010000000400000000000c0031000000000021000000000021000000000021000000000fe1f00000000020000000000020000000000020000000000020000",
+    "edges": [
+     "down",
+     "up"
+    ],
+    "exits": [
+     [
+      19,
+      0,
+      "edge",
+      "up",
+      false,
+      null,
+      null,
+      null,
+      null,
+      false,
+      0,
+      []
+     ],
+     [
+      20,
+      0,
+      "edge",
+      "up",
+      false,
+      null,
+      null,
+      null,
+      null,
+      false,
+      0,
+      []
+     ],
+     [
+      21,
+      0,
+      "edge",
+      "up",
+      true,
+      "Route 2",
+      null,
+      "3.20",
+      null,
+      false,
+      1,
+      [
+       135
+      ]
+     ],
+     [
+      22,
+      0,
+      "edge",
+      "up",
+      false,
+      null,
+      null,
+      null,
+      null,
+      false,
+      0,
+      []
+     ],
+     [
+      22,
+      39,
+      "edge",
+      "down",
+      false,
+      null,
+      null,
+      null,
+      null,
+      false,
+      0,
+      []
+     ],
+     [
+      23,
+      0,
+      "edge",
+      "up",
+      false,
+      null,
+      null,
+      null,
+      null,
+      false,
+      0,
+      []
+     ],
+     [
+      23,
+      39,
+      "edge",
+      "down",
+      false,
+      null,
+      null,
+      null,
+      null,
+      false,
+      0,
+      []
+     ],
+     [
+      24,
+      39,
+      "edge",
+      "down",
+      false,
+      null,
+      null,
+      null,
+      null,
+      false,
+      0,
+      []
+     ],
+     [
+      25,
+      11,
+      "door",
+      null,
+      true,
+      "Viridian City - House",
+      "Viridian City - House",
+      "5.0",
+      "5.0",
+      false,
+      2,
+      [
+       64,
+       67
+      ]
+     ],
+     [
+      25,
+      18,
+      "door",
+      null,
+      true,
+      "Viridian City - School",
+      "Viridian City - School",
+      "5.2",
+      "5.2",
+      false,
+      2,
+      [
+       68,
+       72
+      ]
+     ],
+     [
+      25,
+      39,
+      "edge",
+      "down",
+      true,
+      "Route 1",
+      "Route 1",
+      "3.19",
+      "3.19",
+      false,
+      3,
+      [
+       110,
+       129
+      ]
+     ],
+     [
+      26,
+      26,
+      "door",
+      null,
+      true,
+      "Viridian City - Pok\u00e9mon Center 1F",
+      "Viridian City - Pok\u00e9mon Center 1F",
+      "5.4",
+      "5.4",
+      false,
+      2,
+      [
+       56,
+       59
+      ]
+     ],
+     [
+      36,
+      10,
+      "door",
+      null,
+      false,
+      null,
+      null,
+      null,
+      null,
+      false,
+      0,
+      []
+     ],
+     [
+      36,
+      19,
+      "door",
+      null,
+      true,
+      "Viridian City - Mart",
+      "Viridian City - Mart",
+      "5.3",
+      "5.3",
+      false,
+      2,
+      [
+       107,
+       109
+      ]
+     ]
+    ],
+    "visit": 25,
+    "people": [
+     [
+      1,
+      "fat man",
+      "person",
+      8,
+      26,
+      false,
+      false,
+      false,
+      0,
+      0,
+      null,
+      null,
+      null
+     ],
+     [
+      2,
+      "small tree",
+      "thing",
+      11,
+      24,
+      false,
+      false,
+      false,
+      0,
+      0,
+      null,
+      null,
+      null
+     ],
+     [
+      3,
+      "old man",
+      "person",
+      34,
+      11,
+      false,
+      false,
+      false,
+      0,
+      0,
+      null,
+      null,
+      null
+     ],
+     [
+      4,
+      "old man",
+      "person",
+      21,
+      8,
+      true,
+      false,
+      false,
+      4,
+      4,
+      "3f084c78bf84",
+      "I absolutely forbid you from going through...",
+      null
+     ],
+     [
+      5,
+      "woman",
+      "person",
+      20,
+      12,
+      true,
+      false,
+      false,
+      1,
+      1,
+      "c415f4ad490b",
+      "Oh, Grandpa! Don't be so mean!",
+      null
+     ],
+     [
+      6,
+      "youngster",
+      "person",
+      33,
+      24,
+      true,
+      false,
+      false,
+      1,
+      1,
+      "50a1fdf903b4",
+      "You want to know about the two kinds of...",
+      null
+     ],
+     [
+      7,
+      "boy",
+      "person",
+      17,
+      23,
+      true,
+      false,
+      false,
+      1,
+      1,
+      "7492c6cb2046",
+      "Those POK\u00e9 BALLS at your waist! You have...",
+      null
+     ],
+     [
+      8,
+      "small tree",
+      "thing",
+      18,
+      5,
+      false,
+      false,
+      false,
+      0,
+      0,
+      null,
+      null,
+      null
+     ],
+     [
+      9,
+      "item ball",
+      "thing",
+      17,
+      5,
+      false,
+      true,
+      false,
+      0,
+      0,
+      null,
+      null,
+      null
+     ]
+    ],
+    "signs": [
+     [
+      20,
+      16,
+      "VIRIDIAN CITY The Eternally Green Paradise"
+     ]
+    ],
+    "sign_reads": [
+     [
+      20,
+      16,
+      1,
+      1,
+      "03f6848aa7d6"
+     ]
+    ],
+    "sign_tiles": [
+     [
+      20,
+      16,
+      135682452
+     ],
+     [
+      20,
+      31,
+      135682470
+     ],
+     [
+      23,
+      1,
+      135682461
+     ],
+     [
+      24,
+      26,
+      0
+     ],
+     [
+      25,
+      26,
+      0
+     ],
+     [
+      32,
+      10,
+      135682479
+     ],
+     [
+      34,
+      19,
+      0
+     ],
+     [
+      35,
+      19,
+      0
+     ]
+    ],
+    "reach": "0000f80000000000780000000000f80000000000f80000000000f8f0ff0300ffffffff030001f8ffff030001f0ff81030001f8ff8103000170e081030001f8e0c603000170e0ff030001f80700000001f0ffff030001f8ffff03c001f01f0000ff0168e0ff03ffffffe0c303ffff7fe0c303ffffffffc30380ffffffff0380ffffffff0380ffffffff0300f8ffe0ff0300c8ffe0ff0380cfffe0ff038007fee0ff038007feffff038007feffff038007feffff0300007000000080ffefffff0380ffffffff0380ffffffff0300c0ffffff0300c0ffffff030000c00300000000c00300000000c00300000000c0030000",
+    "rim": "00c0ff3f0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000e0ffff7f00",
+    "closed": [
+     "right"
+    ]
+   },
+   "3.19": {
+    "name": "Route 1",
+    "size": [
+     24,
+     40
+    ],
+    "seen": "f8fffff8fffff8fffff8fffff8fffff8fffff8fffff8fffff8fffffcfffffcfffffcfffffcfffffcfffffcfffffcfffffcfffffcfffffcfffffcfffffcfffffcfffffefffffeff0ffeff0ffeff0ffeff0ffeff0ffeff0ffeff0ffeff0ffeff0ffeff0ffeff0ffeff0ffeff0ffeff0ffeff0fe0ff0fe0ff0f",
+    "stood": "00200000200000e001002001003c0100000100040100040100040100040100040100040100040100040100060100000100020100fe01000600000e00000400001c00001800001800001800001000001000001f00001100001100001100000100001f00001000001000001000001000001000001000001000",
+    "edges": [
+     "down",
+     "right",
+     "up"
+    ],
+    "exits": [
+     [
+      10,
+      0,
+      "edge",
+      "up",
+      false,
+      null,
+      null,
+      null,
+      null,
+      false,
+      0,
+      []
+     ],
+     [
+      11,
+      0,
+      "edge",
+      "up",
+      false,
+      null,
+      null,
+      null,
+      null,
+      false,
+      0,
+      []
+     ],
+     [
+      12,
+      0,
+      "edge",
+      "up",
+      false,
+      null,
+      null,
+      null,
+      null,
+      false,
+      0,
+      []
+     ],
+     [
+      12,
+      39,
+      "edge",
+      "down",
+      true,
+      "Pallet Town",
+      "Pallet Town",
+      "3.0",
+      "3.0",
+      false,
+      3,
+      [
+       119,
+       124
+      ]
+     ],
+     [
+      13,
+      0,
+      "edge",
+      "up",
+      true,
+      "Viridian City",
+      "Viridian City",
+      "3.1",
+      "3.1",
+      false,
+      3,
+      [
+       110,
+       129
+      ]
+     ],
+     [
+      13,
+      39,
+      "edge",
+      "down",
+      false,
+      null,
+      null,
+      null,
+      null,
+      false,
+      0,
+      []
+     ]
+    ],
+    "visit": 24,
+    "people": [
+     [
+      1,
+      "clerk",
+      "person",
+      6,
+      28,
+      false,
+      false,
+      false,
+      0,
+      0,
+      null,
+      null,
+      null
+     ],
+     [
+      2,
+      "boy",
+      "person",
+      19,
+      16,
+      false,
+      false,
+      false,
+      0,
+      0,
+      null,
+      null,
+      null
+     ]
+    ],
+    "sign_tiles": [
+     [
+      9,
+      31,
+      135692123
+     ]
+    ],
+    "reach": "003c00003c00fcff3ffcff3ffcfc3f00003ffcfc3ffcfc3ffcfc3ffcfc3f00fc3ffcfc3ffcff3ffcff3ffcff3f00003ff0033ffcff3ffcff3ffcff3f100600fcff3ffcff3ffcff3ffcff3f00f03f00f003fcff3ffcff3ffcff3ffcff3fc00100fcff3ffcff3ffcff3ffcff3f003000003000003000003000",
+    "rim": "f0ffff0100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000ff7f00",
+    "closed": [
+     "left",
+     "right"
+    ]
+   },
+   "3.20": {
+    "name": "Route 2",
+    "size": [
+     24,
+     80
+    ],
+    "seen": "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000ff7f00ffff07ffff07ffff07ffff07ffff07ffff07ffff07ffff07ffff07ffff07ffff07ffff07ffff07ffff07ffff01ffff01ffff01ffff01ffff01ffff01ffff01ffff01ffff01ffff01ffff01fcff01fcff01fcff01fcff01fcff01fcff01fcff01",
+    "stood": "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000c00000800f00000800000800e00f00200000200000200000200000200000200000200000200000200000200000e00300000200000200000200000200000200000200000200000200000200000200000200000200",
+    "edges": [
+     "down",
+     "left"
+    ],
+    "exits": [
+     [
+      5,
+      51,
+      "entrance",
+      null,
+      false,
+      null,
+      null,
+      null,
+      null,
+      false,
+      0,
+      []
+     ],
+     [
+      6,
+      51,
+      "entrance",
+      null,
+      true,
+      "Route 2 - Viridian Forest South Entrance",
+      null,
+      "15.0",
+      null,
+      false,
+      1,
+      [
+       141
+      ]
+     ],
+     [
+      7,
+      79,
+      "edge",
+      "down",
+      false,
+      null,
+      null,
+      null,
+      null,
+      false,
+      0,
+      []
+     ],
+     [
+      8,
+      79,
+      "edge",
+      "down",
+      false,
+      null,
+      null,
+      null,
+      null,
+      false,
+      0,
+      []
+     ],
+     [
+      9,
+      79,
+      "edge",
+      "down",
+      false,
+      null,
+      "Viridian City",
+      null,
+      "3.1",
+      false,
+      1,
+      [
+       135
+      ]
+     ],
+     [
+      10,
+      79,
+      "edge",
+      "down",
+      false,
+      null,
+      null,
+      null,
+      null,
+      false,
+      0,
+      []
+     ],
+     [
+      11,
+      79,
+      "edge",
+      "down",
+      false,
+      null,
+      null,
+      null,
+      null,
+      false,
+      0,
+      []
+     ]
+    ],
+    "visit": 26,
+    "people": [
+     [
+      1,
+      "small tree",
+      "thing",
+      16,
+      62,
+      false,
+      false,
+      false,
+      0,
+      0,
+      null,
+      null,
+      null
+     ],
+     [
+      2,
+      "small tree",
+      "thing",
+      15,
+      69,
+      false,
+      false,
+      false,
+      0,
+      0,
+      null,
+      null,
+      null
+     ],
+     [
+      5,
+      "item ball",
+      "thing",
+      17,
+      54,
+      false,
+      false,
+      false,
+      0,
+      0,
+      null,
+      null,
+      null
+     ]
+    ],
+    "sign_tiles": [
+     [
+      7,
+      73,
+      135692133
+     ]
+    ],
+    "reach": "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001e00003f00003f00003f000008f0003ffc3f3ffc3f3f00383ffc3f3ffc3f04fc3f3ffc3f3ffc3f3ffc3f3ffcff3f3c003f3c003f3c003f3c003ffc3f3ffc3f3ffcff3f00c604fc3f3ff03f3f703f3ff03f3ff03f3ff03f3ff03f3f803f00800f00",
+    "rim": "0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000100000400001000004000000001000004000010000040000000010000040000100000400000000100000400001000004000000001000004000010000040000000010000040000100000400000000100000400000000000000000000000000000000000000000000000000e0ff0f00",
+    "closed": [
+     "left",
+     "right"
+    ]
+   },
+   "4.0": {
+    "name": "Pallet Town - your house 1F",
+    "size": [
+     13,
+     10
+    ],
+    "seen": "fc9ffff3ffffffffffffffffffffffff03",
+    "stood": "00000000100002600004800010f0030000",
+    "edges": [
+     "down",
+     "left",
+     "right",
+     "up"
+    ],
+    "exits": [
+     [
+      4,
+      8,
+      "mat",
+      "down",
+      true,
+      "Pallet Town",
+      null,
+      "3.0",
+      null,
+      false,
+      1,
+      [
+       3
+      ]
+     ],
+     [
+      10,
+      2,
+      "stairs",
+      "right",
+      false,
+      null,
+      "Pallet Town - your house 2F",
+      null,
+      "4.1",
+      false,
+      1,
+      [
+       1
+      ]
+     ]
+    ],
+    "visit": 2,
+    "people": [
+     [
+      1,
+      "woman",
+      "person",
+      8,
+      4,
+      true,
+      false,
+      false,
+      1,
+      1,
+      "ae82d0a87d6b",
+      "\u2026Right. All boys leave home someday.",
+      "MOM"
+     ]
+    ],
+    "reach": "000000f81fffefe37dbeffe77ffe1f0000",
+    "rim": "f83f002000100018000c000600038001c0006000d0ff07",
+    "closed": [
+     "down",
+     "left",
+     "right",
+     "up"
+    ]
+   },
+   "4.1": {
+    "name": "Pallet Town - your house 2F",
+    "size": [
+     12,
+     9
+    ],
+    "seen": "ffffffffffffffffffffffffff0f",
+    "stood": "000000000440800708c000000000",
+    "edges": [
+     "down",
+     "left",
+     "right",
+     "up"
+    ],
+    "exits": [
+     [
+      10,
+      2,
+      "stairs",
+      "left",
+      true,
+      "Pallet Town - your house 1F",
+      null,
+      "4.0",
+      null,
+      false,
+      1,
+      [
+       1
+      ]
+     ]
+    ],
+    "visit": 1,
+    "people": [],
+    "sign_tiles": [
+     [
+      11,
+      1,
+      135695579
+     ]
+    ],
+    "reach": "000000feeccfbeeffbfaeffffe0f",
+    "rim": "fe1f001800068001600018000680016000e8ff01",
+    "closed": [
+     "down",
+     "left",
+     "right",
+     "up"
+    ]
+   },
+   "4.2": {
+    "name": "Pallet Town - Rival's House",
+    "size": [
+     13,
+     10
+    ],
+    "seen": "ffffffffffffffffffffffffffffffff03",
+    "stood": "000000000000000060000c800130000000",
+    "edges": [
+     "down",
+     "left",
+     "right",
+     "up"
+    ],
+    "exits": [
+     [
+      4,
+      8,
+      "mat",
+      "down",
+      true,
+      "Pallet Town",
+      "Pallet Town",
+      "3.0",
+      "3.0",
+      false,
+      2,
+      [
+       15,
+       18
+      ]
+     ]
+    ],
+    "visit": 6,
+    "people": [
+     [
+      1,
+      "young woman",
+      "person",
+      5,
+      4,
+      true,
+      false,
+      false,
+      1,
+      1,
+      "12fc31cfd2d5",
+      "Hi, RED!",
+      "DAISY"
+     ],
+     [
+      2,
+      "map",
+      "thing",
+      6,
+      4,
+      false,
+      false,
+      false,
+      0,
+      0,
+      null,
+      null,
+      null
+     ]
+    ],
+    "reach": "000000fcfffffff17ffefffffffe0f0000",
+    "rim": "0080004000200010000800040002000180004000c0ff07",
+    "closed": [
+     "down",
+     "left",
+     "right",
+     "up"
+    ]
+   },
+   "4.3": {
+    "name": "Pallet Town - Professor Oak's Lab",
+    "size": [
+     13,
+     14
+    ],
+    "seen": "ffffffffffffffffffffffffffffffffffffffffffff3f",
+    "stood": "000000000240000c800fb0001ec000fe410378000c0000",
+    "edges": [
+     "down",
+     "left",
+     "right",
+     "up"
+    ],
+    "exits": [
+     [
+      6,
+      12,
+      "mat",
+      "down",
+      true,
+      "Pallet Town",
+      "Pallet Town",
+      "3.0",
+      "3.0",
+      false,
+      5,
+      [
+       120,
+       123
+      ]
+     ]
+    ],
+    "visit": 22,
+    "people": [
+     [
+      1,
+      "scientist",
+      "person",
+      3,
+      11,
+      true,
+      false,
+      false,
+      1,
+      1,
+      "58ecdb30b84f",
+      "I study POK\u00e9MON as PROF. OAK's AIDE.",
+      null
+     ],
+     [
+      2,
+      "worker",
+      "person",
+      2,
+      9,
+      false,
+      false,
+      false,
+      0,
+      0,
+      null,
+      null,
+      null
+     ],
+     [
+      3,
+      "scientist",
+      "person",
+      11,
+      10,
+      true,
+      false,
+      false,
+      1,
+      1,
+      "58ecdb30b84f",
+      "I study POK\u00e9MON as PROF. OAK's AIDE.",
+      null
+     ],
+     [
+      4,
+      "professor",
+      "person",
+      6,
+      3,
+      true,
+      false,
+      false,
+      2,
+      1,
+      "0a5c9793e637",
+      "Oh, RED! How is my old POK\u00e9MON?",
+      "OAK"
+     ],
+     [
+      5,
+      "item ball",
+      "thing",
+      8,
+      4,
+      true,
+      true,
+      false,
+      1,
+      1,
+      "637d8a636f0f",
+      "Those are POK\u00e9 BALLS. They contain POK\u00e9MON!",
+      null
+     ],
+     [
+      6,
+      "item ball",
+      "thing",
+      9,
+      4,
+      true,
+      true,
+      false,
+      1,
+      1,
+      "f5c42781fd69",
+      "Hm! SQUIRTLE is your choice. It's one worth...",
+      null
+     ],
+     [
+      7,
+      "item ball",
+      "thing",
+      10,
+      4,
+      true,
+      false,
+      false,
+      1,
+      1,
+      "637d8a636f0f",
+      "Those are POK\u00e9 BALLS. They contain POK\u00e9MON!",
+      null
+     ],
+     [
+      8,
+      "spiky-haired boy",
+      "person",
+      5,
+      4,
+      true,
+      true,
+      false,
+      1,
+      1,
+      "258fe16e2ddf",
+      "What, it's only RED? Gramps isn't around.",
+      "BLUE"
+     ],
+     [
+      9,
+      "small red device",
+      "thing",
+      4,
+      1,
+      false,
+      true,
+      false,
+      0,
+      0,
+      null,
+      null,
+      null
+     ],
+     [
+      10,
+      "small red device",
+      "thing",
+      5,
+      1,
+      false,
+      true,
+      false,
+      0,
+      0,
+      null,
+      null,
+      null
+     ]
+    ],
+    "signs": [
+     [
+      7,
+      1,
+      "The SAVE option is on the MENU. Use it regularly."
+     ]
+    ],
+    "sign_reads": [
+     [
+      7,
+      1,
+      1,
+      1,
+      "40d3bc120a62"
+     ]
+    ],
+    "sign_tiles": [
+     [
+      6,
+      1,
+      135700081
+     ],
+     [
+      7,
+      1,
+      135700090
+     ]
+    ],
+    "reach": "000000fc7fff8f8ff3ffffffffe0e0ffffdffbefff0000",
+    "rim": "febf006000300018000c000600038001c0006000300018000c000600fd7f",
+    "closed": [
+     "down",
+     "left",
+     "right",
+     "up"
+    ]
+   },
+   "5.0": {
+    "name": "Viridian City - House",
+    "size": [
+     11,
+     9
+    ],
+    "seen": "ffffffffffffffffffffffff07",
+    "stood": "00000000e00101084000020000",
+    "edges": [
+     "down",
+     "left",
+     "right",
+     "up"
+    ],
+    "exits": [
+     [
+      4,
+      7,
+      "mat",
+      "down",
+      true,
+      "Viridian City",
+      "Viridian City",
+      "3.1",
+      "3.1",
+      false,
+      2,
+      [
+       64,
+       67
+      ]
+     ]
+    ],
+    "visit": 14,
+    "people": [
+     [
+      1,
+      "balding man",
+      "person",
+      7,
+      4,
+      true,
+      false,
+      false,
+      1,
+      1,
+      "868a5f2ad04b",
+      "Coming up with nicknames is fun, but it's not...",
+      null
+     ],
+     [
+      2,
+      "little girl",
+      "person",
+      2,
+      5,
+      false,
+      false,
+      false,
+      0,
+      0,
+      null,
+      null,
+      null
+     ],
+     [
+      3,
+      "Spearow",
+      "pokemon",
+      3,
+      6,
+      false,
+      false,
+      false,
+      0,
+      0,
+      null,
+      null,
+      null
+     ]
+    ],
+    "reach": "0000c0fffffff1cfffdf7f0000",
+    "rim": "fe2f0006c00018000360000c80013000fa3f",
+    "closed": [
+     "down",
+     "left",
+     "right",
+     "up"
+    ]
+   },
+   "5.2": {
+    "name": "Viridian City - School",
+    "size": [
+     10,
+     9
+    ],
+    "seen": "ffffffffffffffffffffff03",
+    "stood": "000080030e08208001060000",
+    "edges": [
+     "down",
+     "left",
+     "right",
+     "up"
+    ],
+    "exits": [
+     [
+      4,
+      7,
+      "mat",
+      "down",
+      true,
+      "Viridian City",
+      "Viridian City",
+      "3.1",
+      "3.1",
+      false,
+      2,
+      [
+       68,
+       72
+      ]
+     ]
+    ],
+    "visit": 16,
+    "people": [
+     [
+      1,
+      "woman",
+      "person",
+      6,
+      2,
+      true,
+      false,
+      false,
+      1,
+      1,
+      "bee4b8a95569",
+      "Okay!",
+      null
+     ],
+     [
+      2,
+      "girl",
+      "person",
+      4,
+      5,
+      true,
+      false,
+      false,
+      1,
+      1,
+      "9cb4b366f7cf",
+      "Whew! I'm trying to memorize all my notes.",
+      null
+     ]
+    ],
+    "reach": "0000f0cbffcfbfffbf7f0000",
+    "rim": "fe1780011880011880011880011880fe07",
+    "closed": [
+     "down",
+     "left",
+     "right",
+     "up"
+    ]
+   },
+   "5.3": {
+    "name": "Viridian City - Mart",
+    "size": [
+     11,
+     9
+    ],
+    "seen": "ffffffffffffffffffffffff07",
+    "stood": "00000000200001084000020000",
+    "edges": [
+     "down",
+     "left",
+     "right",
+     "up"
+    ],
+    "exits": [
+     [
+      4,
+      7,
+      "mat",
+      "down",
+      true,
+      "Viridian City",
+      "Viridian City",
+      "3.1",
+      "3.1",
+      false,
+      2,
+      [
+       107,
+       109
+      ]
+     ]
+    ],
+    "visit": 18,
+    "people": [
+     [
+      1,
+      "clerk",
+      "person",
+      2,
+      3,
+      false,
+      false,
+      false,
+      0,
+      0,
+      null,
+      null,
+      null
+     ],
+     [
+      2,
+      "youngster",
+      "person",
+      7,
+      3,
+      false,
+      false,
+      false,
+      0,
+      0,
+      null,
+      null,
+      null
+     ],
+     [
+      3,
+      "woman",
+      "person",
+      9,
+      6,
+      false,
+      false,
+      false,
+      0,
+      0,
+      null,
+      null,
+      null
+     ]
+    ],
+    "reach": "000000fce00fa73fe5e9ff0000",
+    "rim": "fe2f0006c00018000360000c80013000fa3f",
+    "closed": [
+     "down",
+     "left",
+     "right",
+     "up"
+    ]
+   },
+   "5.4": {
+    "name": "Viridian City - Pok\u00e9mon Center 1F",
+    "size": [
+     15,
+     10
+    ],
+    "seen": "ffffffffffffffffffffffffffffffffffff3f",
+    "stood": "00000000000000000800040002000180000000",
+    "edges": [
+     "down",
+     "left",
+     "right",
+     "up"
+    ],
+    "exits": [
+     [
+      7,
+      8,
+      "mat",
+      "down",
+      true,
+      "Viridian City",
+      "Viridian City",
+      "3.1",
+      "3.1",
+      false,
+      2,
+      [
+       56,
+       59
+      ]
+     ]
+    ],
+    "visit": 12,
+    "people": [
+     [
+      1,
+      "nurse",
+      "person",
+      7,
+      2,
+      true,
+      false,
+      false,
+      1,
+      1,
+      "224c38ba4625",
+      "Welcome to our POK\u00e9MON CENTER!",
+      null
+     ],
+     [
+      2,
+      "gentleman",
+      "person",
+      12,
+      5,
+      false,
+      false,
+      false,
+      0,
+      0,
+      null,
+      null,
+      null
+     ],
+     [
+      3,
+      "boy",
+      "person",
+      4,
+      7,
+      false,
+      false,
+      false,
+      0,
+      0,
+      null,
+      null,
+      null
+     ],
+     [
+      4,
+      "youngster",
+      "person",
+      3,
+      4,
+      false,
+      false,
+      false,
+      0,
+      0,
+      null,
+      null,
+      null
+     ]
+    ],
+    "reach": "000000c003fe01ffffff7ff39fdfcfff7f0000",
+    "rim": "feff000000000000000000000000000000000000000000f0ff07",
+    "closed": [
+     "down",
+     "left",
+     "right",
+     "up"
+    ]
+   }
+  },
+  "stays": {
+   "places": {
+    "1.0": [
+     "Viridian Forest",
+     1,
+     null
+    ],
+    "15.0": [
+     "Route 2 - Viridian Forest South Entrance",
+     1,
+     [
+      "15.0",
+      141,
+      144,
+      0,
+      0,
+      [],
+      null
+     ]
+    ],
+    "3.0": [
+     "Pallet Town",
+     6,
+     [
+      "3.0",
+      123,
+      124,
+      0,
+      0,
+      [],
+      null
+     ]
+    ],
+    "3.1": [
+     "Viridian City",
+     6,
+     [
+      "3.1",
+      129,
+      135,
+      0,
+      0,
+      [],
+      null
+     ]
+    ],
+    "3.19": [
+     "Route 1",
+     3,
+     [
+      "3.19",
+      124,
+      129,
+      0,
+      0,
+      [],
+      null
+     ]
+    ],
+    "3.20": [
+     "Route 2",
+     1,
+     [
+      "3.20",
+      135,
+      141,
+      0,
+      0,
+      [],
+      null
+     ]
+    ],
+    "4.0": [
+     "Pallet Town - your house 1F",
+     1,
+     [
+      "4.0",
+      1,
+      3,
+      1,
+      0,
+      [
+       [
+        1,
+        "person",
+        false
+       ]
+      ],
+      [
+       1,
+       "person",
+       "woman",
+       "MOM",
+       "\u2026Right. All boys leave home someday."
+      ]
+     ]
+    ],
+    "4.1": [
+     "Pallet Town - your house 2F",
+     1,
+     [
+      "4.1",
+      0,
+      1,
+      0,
+      0,
+      [],
+      null
+     ]
+    ],
+    "4.2": [
+     "Pallet Town - Rival's House",
+     1,
+     [
+      "4.2",
+      15,
+      18,
+      1,
+      0,
+      [
+       [
+        1,
+        "person",
+        false
+       ]
+      ],
+      [
+       1,
+       "person",
+       "young woman",
+       "DAISY",
+       "Hi, RED!"
+      ]
+     ]
+    ],
+    "4.3": [
+     "Pallet Town - Professor Oak's Lab",
+     3,
+     [
+      "4.3",
+      120,
+      123,
+      1,
+      0,
+      [
+       [
+        4,
+        "person",
+        true
+       ]
+      ],
+      [
+       4,
+       "person",
+       "professor",
+       "OAK",
+       "Oh, RED! How is my old POK\u00e9MON?"
+      ]
+     ]
+    ],
+    "5.0": [
+     "Viridian City - House",
+     1,
+     [
+      "5.0",
+      64,
+      67,
+      1,
+      0,
+      [
+       [
+        1,
+        "person",
+        false
+       ]
+      ],
+      [
+       1,
+       "person",
+       "balding man",
+       null,
+       "Coming up with nicknames is fun, but it's not..."
+      ]
+     ]
+    ],
+    "5.2": [
+     "Viridian City - School",
+     1,
+     [
+      "5.2",
+      68,
+      72,
+      2,
+      0,
+      [
+       [
+        1,
+        "person",
+        false
+       ],
+       [
+        2,
+        "person",
+        false
+       ]
+      ],
+      [
+       1,
+       "person",
+       "woman",
+       null,
+       "Okay!"
+      ]
+     ]
+    ],
+    "5.3": [
+     "Viridian City - Mart",
+     1,
+     [
+      "5.3",
+      107,
+      109,
+      0,
+      0,
+      [],
+      null
+     ]
+    ],
+    "5.4": [
+     "Viridian City - Pok\u00e9mon Center 1F",
+     1,
+     [
+      "5.4",
+      56,
+      59,
+      1,
+      0,
+      [
+       [
+        1,
+        "person",
+        false
+       ]
+      ],
+      [
+       1,
+       "person",
+       "nurse",
+       null,
+       "Welcome to our POK\u00e9MON CENTER!"
+      ]
+     ]
+    ]
+   },
+   "crossings": [
+    [
+     "5.2",
+     "3.1",
+     72
+    ],
+    [
+     "3.1",
+     "5.3",
+     107
+    ],
+    [
+     "5.3",
+     "3.1",
+     109
+    ],
+    [
+     "3.1",
+     "3.19",
+     110
+    ],
+    [
+     "3.19",
+     "3.0",
+     119
+    ],
+    [
+     "3.0",
+     "4.3",
+     120
+    ],
+    [
+     "4.3",
+     "3.0",
+     123
+    ],
+    [
+     "3.0",
+     "3.19",
+     124
+    ],
+    [
+     "3.19",
+     "3.1",
+     129
+    ],
+    [
+     "3.1",
+     "3.20",
+     135
+    ],
+    [
+     "3.20",
+     "15.0",
+     141
+    ],
+    [
+     "15.0",
+     "1.0",
+     144
+    ]
+   ],
+   "current": [
+    "1.0",
+    144,
+    null,
+    1,
+    0,
+    [
+     [
+      1,
+      "person",
+      false
+     ]
+    ],
+    [
+     1,
+     "person",
+     "youngster",
+     null,
+     "I came here with some friends to catch us..."
+    ]
+   ]
+  },
+  "targets": {
+   "held": {
+    "1.0": [
+     2,
+     "up",
+     [
+      27,
+      48
+     ],
+     147,
+     1,
+     147,
+     3,
+     46,
+     3,
+     0
+    ],
+    "15.0": [
+     1,
+     [
+      7,
+      1
+     ],
+     [
+      7,
+      2
+     ],
+     143,
+     1,
+     143,
+     2,
+     null,
+     2,
+     0
+    ],
+    "3.0": [
+     2,
+     "right",
+     [
+      16,
+      2
+     ],
+     119,
+     2,
+     123,
+     20,
+     23,
+     20,
+     0
+    ],
+    "3.1": [
+     1,
+     [
+      19,
+      0
+     ],
+     [
+      21,
+      0
+     ],
+     134,
+     1,
+     134,
+     0,
+     null,
+     0,
+     0
+    ],
+    "3.19": [
+     2,
+     "left",
+     [
+      9,
+      2
+     ],
+     110,
+     5,
+     128,
+     50,
+     1,
+     50,
+     0
+    ],
+    "3.20": [
+     1,
+     [
+      5,
+      51
+     ],
+     [
+      6,
+      52
+     ],
+     140,
+     1,
+     140,
+     4,
+     null,
+     4,
+     0
+    ],
+    "4.0": [
+     1,
+     [
+      4,
+      8
+     ],
+     [
+      4,
+      8
+     ],
+     2,
+     1,
+     2,
+     9,
+     null,
+     9,
+     0
+    ],
+    "4.1": [
+     1,
+     [
+      10,
+      2
+     ],
+     [
+      10,
+      2
+     ],
+     0,
+     1,
+     0,
+     8,
+     null,
+     8,
+     0
+    ],
+    "4.2": [
+     3,
+     [
+      8,
+      6
+     ],
+     [
+      8,
+      6
+     ],
+     16,
+     2,
+     17,
+     4,
+     null,
+     4,
+     0
+    ],
+    "4.3": [
+     3,
+     [
+      3,
+      3
+     ],
+     [
+      3,
+      3
+     ],
+     10,
+     10,
+     122,
+     4,
+     null,
+     4,
+     0
+    ],
+    "5.0": [
+     4,
+     "3.1",
+     [
+      4,
+      7
+     ],
+     66,
+     1,
+     66,
+     7,
+     null,
+     7,
+     0
+    ],
+    "5.2": [
+     3,
+     [
+      8,
+      3
+     ],
+     [
+      8,
+      3
+     ],
+     71,
+     1,
+     71,
+     4,
+     null,
+     4,
+     0
+    ],
+    "5.3": [
+     4,
+     "3.1",
+     [
+      4,
+      7
+     ],
+     107,
+     2,
+     108,
+     0,
+     null,
+     0,
+     0
+    ],
+    "5.4": [
+     3,
+     [
+      4,
+      4
+     ],
+     [
+      4,
+      4
+     ],
+     58,
+     1,
+     58,
+     3,
+     null,
+     3,
+     0
+    ]
+   },
+   "done": []
+  }
+ },
+ "battles": {
+  "fought": [
+   1,
+   10,
+   11,
+   13,
+   14,
+   16,
+   19
+  ],
+  "current": null,
+  "pending": null
+ },
+ "events": {
+  "acts": 44,
+  "events": [
+   {
+    "act": 25,
+    "place": "Viridian Forest",
+    "facts": [
+     "the bag no longer holds Potion"
+    ],
+    "kinds": [
+     "item_lost"
+    ],
+    "texts": [
+     "SQUIRTLE's HP was restored\nby 20 point(s).",
+     "Wild WEEDLE used\nSTRING SHOT!",
+     "SQUIRTLE's SPEED\nfell!",
+     "Wild WEEDLE used\nSTRING SHOT!",
+     "SQUIRTLE's SPEED\nfell!",
+     "SQUIRTLE used\nTACKLE!",
+     "SQUIRTLE's\nattack missed!",
+     "Wild WEEDLE used\nSTRING SHOT!",
+     "SQUIRTLE's SPEED\nfell!",
+     "SQUIRTLE used\nTACKLE!",
+     "Wild WEEDLE used\nSTRING SHOT!",
+     "SQUIRTLE's SPEED\nfell!",
+     "SQUIRTLE used\nTACKLE!",
+     "Wild WEEDLE\nfainted!",
+     "SQUIRTLE gained\n37 EXP. Points!"
+    ],
+    "anchor": "SQUIRTLE's HP was restored\nby 20 point(s).",
+    "open": false,
+    "after": 6
+   }
+  ],
+  "milestones": [
+   "left_house",
+   "parcel_obtained",
+   "pokedex_obtained",
+   "reached_viridian_city",
+   "rival_battle_done",
+   "starter_obtained"
+  ]
+ }
+}

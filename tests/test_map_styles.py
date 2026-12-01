@@ -53,7 +53,7 @@ def _symbols(tm: TileMap) -> dict:
 
 
 def _read_grid(text: str, tm: TileMap) -> dict:
-    lines = text.splitlines()
+    lines = [line for line in text.splitlines() if line not in tmod._edge_lines(tm)]
     xs = [int(v) for v in lines[1].split()]
     x0, y0, x1, y1 = tm.shown
     label = max(len(str(y0)), len(str(y1)))
@@ -186,7 +186,7 @@ def test_rays_agree_with_the_probes_count(name):
     for line, direction in zip(lines[start + 1:start + 5], ("up", "down", "left", "right")):
         assert line.startswith(direction + ": ")
         steps = probe.steps_to_blocked(tm, direction)
-        last = line.split(": ", 1)[1].rsplit(", then ", 1)[-1]
+        last = re.sub(r" \(the next place from \d+ steps? away\)$", "", line.split(": ", 1)[1].rsplit(", then ", 1)[-1])
         if last.startswith(("blocked ", "look-at ")):
             n = int(re.search(r" (\d+) steps? away", last).group(1))
             assert n == steps, line

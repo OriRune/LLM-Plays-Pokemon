@@ -99,7 +99,9 @@ from PIL import Image
 
 from harness.core.config import Config, ConfigError, apply_overrides, parse_config
 from harness.core.interfaces import Adapter, Button, Press, Scenario
-from harness.core.loop import Model, ResumeFrom, describe_presses, run_trial, start_from_checkpoint, walk_around_for
+from harness.core.loop import (
+    Model, ResumeFrom, describe_presses, run_trial, start_from_checkpoint, walk_around_for, watch_scenario,
+)
 from harness.core.reply import action_json
 from harness.core.memory import KnowledgeBase, Notes
 from harness.core.model_client import ModelError
@@ -365,6 +367,7 @@ def run_scenario(
     observer: Callable[[str, dict[str, Any]], None] | None = None,
     start_paused: bool = False,
     config_file: str | None = None,
+    tags: Mapping[str, Any] | None = None,
 ) -> RunOutcome:
     """Run the scenario named in ``config.run.scenario`` for its trials.
 
@@ -414,12 +417,14 @@ def run_scenario(
             "name": scenario.name,
             "description": scenario.description,
             "pass_milestone": scenario.pass_milestone,
+            **_fail_record(scenario),
             "budget_turns": scenario.budget_turns,
             "budget_overridden": overridden_budget,
             "start_state": Path(scenario.state_path).name,
         },
         "provenance": _plain(provenance),
         **({"config_file": config_file} if config_file else {}),  # the name only, for the results page
+        **({"tags": _plain(tags)} if tags else {}),  # what a caller such as tools/bench.py marks the run with
     }
     _atomic_write_text(run.path / RUN_FILE, _json_text(run_info))
     say(f"Run folder: {scrub_home(str(run.path))}")
@@ -462,6 +467,16 @@ def run_scenario(
     return RunOutcome(run.path, scenario, outcomes, interrupted, summary)
 
 
+def _fail_record(scenario: Scenario) -> dict[str, Any]:
+    """The scenario's fail and recorded milestones for ``run.json``, only when it has any."""
+    out: dict[str, Any] = {}
+    if scenario.fail_milestones:
+        out["fail_milestones"] = list(scenario.fail_milestones)
+    if scenario.record_milestones:
+        out["record_milestones"] = list(scenario.record_milestones)
+    return out
+
+
 def _plain(obj: Any) -> Any:
     """JSON-safe copy of provenance: only str, int, float, bool, None, lists and dicts."""
     if isinstance(obj, Mapping):
@@ -489,6 +504,7 @@ def resume_run(
     observer: Callable[[str, dict[str, Any]], None] | None = None,
     start_paused: bool = False,
     config_file: str | None = None,
+    tags: Mapping[str, Any] | None = None,
 ) -> RunOutcome:
     """A new run of one trial that continues from ``source`` (see "Resumed runs" above).
 
@@ -573,6 +589,7 @@ def resume_run(
                 "name": scenario.name,
                 "description": scenario.description,
                 "pass_milestone": scenario.pass_milestone,
+                **_fail_record(scenario),
                 "budget_turns": scenario.budget_turns,
                 "budget_overridden": overridden_budget,
                 "start_state": f"trial_1/{START_NAME_DIR}/{START_NAME}",
@@ -580,6 +597,7 @@ def resume_run(
             "provenance": _plain(provenance),
             "resumed_from": _plain(resumed),
             **({"config_file": config_file} if config_file else {}),
+            **({"tags": _plain(tags)} if tags else {}),
         }
 
     _atomic_write_text(run.path / RUN_FILE, _json_text(run_info()))
@@ -765,6 +783,9 @@ def _trial_line(o: TrialOutcome, planned: int, scenario: Scenario) -> str:
             if scenario.pass_milestone is None
             else f"did not pass in {o.turns} turns"
         )
+    elif o.end_reason == "failed":
+        hit = [m for m in scenario.fail_milestones if m in o.milestones]
+        what = f"failed after {o.turns} turns ({', '.join(hit) or 'a fail milestone'})"
     elif o.end_reason == "error":
         what = f"ERROR after {o.turns} turns: {o.error}"
     else:
@@ -1660,6 +1681,7 @@ def replay_trial(
         before = set(start_from_checkpoint(adapter, resume.checkpoint, keep_memory=resume.keep_memory))
         frame_count = resume.frames
         first = resume.turn + 1
+    watch_scenario(adapter, scenario)
     known = [m for m in adapter.milestones() if m not in before]
     reached: dict[str, int] = {name: first - 1 for name in known}
     frames_checked = 0

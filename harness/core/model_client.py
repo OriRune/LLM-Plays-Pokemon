@@ -47,6 +47,8 @@ thinking (level not ``off``):
   pieces received; otherwise it is an estimate, the larger of the pieces received and the
   characters divided by 3.5 (llama.cpp sends one token per piece, so there the pieces are exact;
   Gemma's thinking runs about 3 characters a token, so characters alone undercount);
+* with ``model.thinking_loop_cut`` (on by default) the same happens, before the cap, once the
+  thinking repeats itself (``thinking_loops``); ``thinking_cut_by`` then says ``"loop"``, not ``"cap"``;
 * once the count passes the cap while no reply text has started, the client stops reading and
   closes the connection (llama.cpp then stops generating), and returns a response with
   ``thinking_cut`` true, the partial thinking in ``thinking``, empty ``text``, ``truncated`` false
@@ -178,9 +180,33 @@ class _Streamed:
     thinking_chars: int = 0
     """Characters of thinking received before any reply text."""
     cut: bool = False
-    """The thinking cap stopped the stream."""
+    """The thinking cap, or thinking that went round in a loop, stopped the stream."""
+    cut_by: str | None = None
+    """``"cap"`` or ``"loop"`` when ``cut``."""
+    loop_checked: int = 0
+    """Characters of thinking at the last loop check."""
     counted: tuple[int, bool] | None = None
     """``_thinking_count`` at the moment reply text began."""
+
+
+#: The loop rule for thinking (``model.thinking_loop_cut``): of the last ``LOOP_LAST`` whole sentences,
+#: ``LOOP_SEEN`` were written earlier in the same thinking, word for word. Looked at once the thinking
+#: is ``LOOP_FROM`` characters long and then every ``LOOP_EVERY``. Over the 1,488 thinking texts logged
+#: by Nov 30, 2026 it stops a looping one at a median of 4,200 characters (about 1,200 tokens: Gemma 4
+#: 12B goes round "Wait, I should check if I should update the "goals" section. I'll keep them." until
+#: any cap), and would have stopped 15 of 1,110 that ended by themselves, each after such a loop.
+LOOP_LAST, LOOP_SEEN, LOOP_FROM, LOOP_EVERY = 12, 10, 1500, 300
+_SENTENCE_END = re.compile(r"(?<=[.!?:;\n])\s*")
+
+
+def thinking_loops(text: str) -> bool:
+    """True when ``text`` (the thinking so far) has started to repeat itself: see ``LOOP_LAST``."""
+    sentences = [" ".join(part.split()) for part in _SENTENCE_END.split(text) if len(part.strip()) >= 12]
+    if len(sentences) < LOOP_LAST * 2:
+        return False
+    tail = sentences[-LOOP_LAST - 1:-1]  # the very last one may be half written
+    earlier = set(sentences[:-LOOP_LAST - 1])
+    return sum(1 for one in tail if one in earlier) >= LOOP_SEEN
 
 
 def _thinking_count(st: _Streamed) -> tuple[int, bool]:
@@ -213,6 +239,14 @@ def _server_count(event: Mapping[str, Any]) -> int | None:
     if isinstance(timings, dict) and _int_or_none(timings.get("predicted_n")):
         return _int_or_none(timings.get("predicted_n"))
     return None
+
+
+def _cost(usage: Mapping[str, Any]) -> float | None:
+    """``usage.cost`` as a number of dollars, or None when the server gives none."""
+    cost = usage.get("cost") if isinstance(usage, Mapping) else None
+    if isinstance(cost, bool) or not isinstance(cost, (int, float)) or cost < 0:
+        return None
+    return float(cost)
 
 
 def _reasoning_tokens(usage: Mapping[str, Any]) -> int | None:
@@ -255,12 +289,18 @@ class ModelResponse:
     thinking_level: str | None = None
     """The thinking level this call asked for (one of ``THINKING_LEVELS``)."""
     thinking_cut: bool = False
-    """The harness's thinking cap stopped the call before any reply text (``text`` is empty and
-    ``thinking`` holds what came). See the module docstring."""
+    """The harness stopped the call's thinking before any reply text (``text`` is empty and
+    ``thinking`` holds what came): the cap, or a loop. See the module docstring."""
+    thinking_cut_by: str | None = None
+    """``"cap"`` (``model.thinking_max_tokens``) or ``"loop"`` (``model.thinking_loop_cut``) when
+    ``thinking_cut``."""
     thinking_tokens: int | None = None
     """Thinking tokens this call produced: the server's count, or an estimate (see the next field)."""
     thinking_tokens_estimated: bool = False
     """``thinking_tokens`` is an estimate (pieces or characters), not a count from the server."""
+    cost_usd: float | None = None
+    """What the server says this call cost, in US dollars (``usage.cost``, which a paid gateway such
+    as OpenRouter reports); None when it says nothing, as every local server does."""
 
 
 #: Characters per token assumed when thinking is counted by its characters.
@@ -728,6 +768,7 @@ class ModelClient:
         first_token_s: float | None = None,
         thinking_count: tuple[int, bool] | None = None,
         thinking_cut: bool = False,
+        thinking_cut_by: str | None = None,
     ) -> ModelResponse:
         """The one place a ``ModelResponse`` is made, for a whole body and for a stream alike.
         ``thinking_count`` is a stream's ``(tokens, estimated)`` count of its thinking; without
@@ -769,8 +810,10 @@ class ModelClient:
             model=served_by if isinstance(served_by, str) else None,
             first_token_s=first_token_s,
             thinking_cut=thinking_cut,
+            thinking_cut_by=thinking_cut_by if thinking_cut else None,
             thinking_tokens=tokens,
             thinking_tokens_estimated=estimated,
+            cost_usd=_cost(usage),
         )
 
     # -- streaming ---------------------------------------------------------
@@ -820,6 +863,7 @@ class ModelClient:
                 first_token_s=streamed.first_token_s,
                 thinking_count=_thinking_count(streamed),
                 thinking_cut=True,
+                thinking_cut_by=streamed.cut_by or "cap",
             )
         if streamed.finish is None:
             raise ModelError(
@@ -856,6 +900,7 @@ class ModelClient:
         ``cap`` above 0) the thinking passing the cap before any reply text. ``watched`` False
         keeps the pieces from ``on_delta``."""
         st = _Streamed()
+        loop_cut = self.config.thinking_loop_cut
         pending: list[str] = []
         last_piece, repeats = "", 0
         emit = self._emit if watched else (lambda kind, text: None)
@@ -930,8 +975,13 @@ class ModelClient:
                 if count is not None:
                     st.server_thinking = count
                 if cap and _thinking_count(st)[0] > cap:
-                    st.cut = True
+                    st.cut, st.cut_by = True, "cap"
                     return True  # stop reading; leaving the response closes the connection
+                if cap and loop_cut and st.thinking_chars >= max(LOOP_FROM, st.loop_checked + LOOP_EVERY):
+                    st.loop_checked = st.thinking_chars
+                    if thinking_loops("".join(st.thinking) or "".join(st.content)):
+                        st.cut, st.cut_by = True, "loop"
+                        return True
             finish = choice.get("finish_reason")
             if isinstance(finish, str) and finish:
                 st.finish = finish

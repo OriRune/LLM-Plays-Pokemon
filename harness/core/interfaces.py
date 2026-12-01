@@ -67,7 +67,20 @@ class GoTo:
     place: str
 
 
-Action = Press | WalkTo | GoTo
+@dataclass(frozen=True)
+class Choose:
+    """One entry of a model reply under the ``menu_choice`` switch: pick the entry of the menu on
+    the screen whose label is ``name`` (as the model wrote it). The adapter moves the cursor there
+    and presses A, under the normal stop events, and says in the feedback what was chosen and what
+    came of it. Which entry a name means is the adapter's business; a name that matches none, or
+    several, presses nothing and is said in the feedback (with the entries there are), never an
+    invalid reply. Each is matched against the menu on screen when it runs. The reply parser
+    accepts this entry only when the switch is on."""
+
+    name: str
+
+
+Action = Press | WalkTo | GoTo | Choose
 """One entry of the ``actions`` list of a reply."""
 
 @dataclass(frozen=True)
@@ -85,9 +98,10 @@ class WalkAround:
         return int(presses * self.steps_per_press) + self.extra_steps
 
 
-WALKS = (WalkTo, GoTo)
-"""The action types that walk by themselves (for ``isinstance``): each counts as one press
-and is listed once, as itself, in ``ActResult.executed``."""
+WALKS = (WalkTo, GoTo, Choose)
+"""The action types the adapter carries out by itself (walks, and a menu choice under
+``menu_choice``), for ``isinstance``: each counts as one press and is listed once, as itself, in
+``ActResult.executed``, never as the presses it made."""
 
 
 # --------------------------------------------------------------------------
@@ -266,6 +280,18 @@ class Observation:
     # changes, with a repeated cycle folded; None otherwise. Shown only under ``visit_record``.
     route_text: str | None = None
 
+    # The moments the game's own state changed (the story moved on, something was received or handed
+    # over, the team grew), newest last, each with the place and the text the game showed then; None
+    # when there is none. The game's words and RAM facts only, never what to do. Shown only under
+    # ``event_log`` (in the prompt and in the reflection).
+    events_text: str | None = None
+
+    # The newest thing the game asked or told the player to do that still stands (what was handed
+    # over with it is still held, or nothing has ended it), in the game's own words with who said it
+    # and how long ago; None when there is none. Never the harness's advice. Shown right before the
+    # goals only under ``asked_line`` (in the prompt and in the reflection).
+    asked_text: str | None = None
+
     team: tuple[TeamMember, ...] = ()
     """The player's team, in order, for the watch window and the turn log only."""
 
@@ -284,18 +310,21 @@ class Observation:
 class ActResult:
     """What happened when the adapter executed a list of presses."""
 
-    executed: "tuple[Button | WalkTo | GoTo, ...]"
+    executed: "tuple[Button | WalkTo | GoTo | Choose, ...]"
     """Presses actually sent, in order. Shorter than requested after a stop event.
     A walk is listed once, as the ``WalkTo`` or ``GoTo`` itself, when it was tried; the
-    direction presses it made are not listed (they are in the adapter's details)."""
+    direction presses it made are not listed (they are in the adapter's details). A ``Choose``
+    likewise, with its cursor moves and A in the details."""
 
     requested: int
     """Total presses the reply asked for, after expanding counts. A walk counts as 1."""
 
     stop_event: str | None
     """Why the sequence ended early (``mode_changed``, ``map_changed``,
-    ``blocked``, ``dialog_changed``, or ``walk_failed`` for a walk that could not
-    start or could not get there), or None if it ran to the end. A ``GoTo`` that did
+    ``blocked``, ``dialog_changed``, ``walk_failed`` for a walk that could not
+    start or could not get there, or ``choice_failed`` for a ``Choose`` that pressed no A:
+    no menu, a name that matches no entry or several, a cursor that would not get there),
+    or None if it ran to the end. A ``GoTo`` that did
     not reach its place (it went through one exit of several, was stopped, or could not
     start) sets the event even when it was the last entry."""
 
@@ -352,6 +381,15 @@ class Scenario:
     pass_milestone: str | None
     """Milestone that ends the trial as a pass, or None for an open run."""
     budget_turns: int
+    fail_milestones: tuple[str, ...] = ()
+    """Milestones (or trial conditions, such as a lost battle) that end the trial at once as
+    ``failed``. Checked before the pass: a turn that reaches both fails."""
+    record_milestones: tuple[str, ...] = ()
+    """Trial conditions to log when reached, neither pass nor fail (a battle's outcome)."""
+
+    def watched(self) -> tuple[str, ...]:
+        """Every name the adapter is asked to judge (``watch_milestones``): pass, fail, recorded."""
+        return tuple(n for n in (self.pass_milestone, *self.fail_milestones, *self.record_milestones) if n)
 
 
 @runtime_checkable
@@ -372,6 +410,11 @@ class Adapter(Protocol):
         the entries after it still run. A target that cannot be reached, or a
         ``WalkTo`` when the player is not free to walk, is said in the feedback
         and ends the sequence; it never raises.
+
+        A ``Choose`` entry (only ever passed under the ``menu_choice`` switch) moves
+        the cursor of the menu on screen to the entry it names, checks that it is
+        there, and presses A, all under the same stop events. One that cannot be
+        done presses no A, is said in the feedback and ends the sequence.
 
         With ``auto_advance_text`` the adapter itself then pages through plain
         text that only waits for a button (no choice to make), and stops at the
@@ -421,6 +464,13 @@ class Adapter(Protocol):
     #       """A short description of the game right now for a save's label: location, party,
     #       badges, milestones. Reads only; never steps the emulator."""
     #
+    #   def watch_milestones(self, names: Sequence[str]) -> None:
+    #       """Also report these trial conditions through ``milestones()`` when they become true
+    #       (``Scenario.watched()``: names that compare the game with the trial's start, such as a
+    #       battle won or the map left). Called by the loop and by replay right after ``start`` or
+    #       ``resume``. Raises ValueError for a name it does not know. An adapter without it
+    #       reports its story milestones only, so a scenario passing on a condition never passes."""
+    #
     #   def icon(self, icon_key: str) -> bytes | None:
     #       """A small PNG (RGBA, transparent background) for ``TeamMember.icon_key``, or None.
     #       Read from the game's own data at run time; reads only, never steps the emulator."""
@@ -443,6 +493,16 @@ class Adapter(Protocol):
     #       in the goal's tag ("[in Pallet Town; written turn 30]"), so that a goal written while inside
     #       a house about a sign outside does not read as being about the house. Reads only; never steps
     #       the emulator, and must give the same answer for the same memory (replays depend on it)."""
+    #
+    #   def spot_of(self, text: str, about: str | None = None) -> str | None:
+    #       """One short sentence saying what is, right now, at the coordinates a text (a goal) names in
+    #       the place the player is in ("Here, (10,5) is open ground with nobody on it."), or None when
+    #       the text names no coordinates or the adapter cannot tell. A fact about the current map only:
+    #       never where to go and never whether the goal is right. The core asks it for every goal and
+    #       side goal on every prompt and shows the answer under the goal only with ``goal_check`` on.
+    #       ``about`` is the place the goal's tag names (this adapter's ``place_of`` answer when the
+    #       goal was written), or None; an adapter may take the text alone.
+    #       Reads only; never steps the emulator."""
 
     def describe(self) -> dict[str, Any]:
         """Identity for the run config: game code, revision, ROM SHA-1,

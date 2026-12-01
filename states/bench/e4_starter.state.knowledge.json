@@ -1,0 +1,63 @@
+{
+ "v": 1,
+ "goals": [
+  "Find Professor Oak"
+ ],
+ "entries": [
+  {
+   "name": "Professor Oak",
+   "text": "He is next door to RED's house and was looking for me.",
+   "written": 10,
+   "changed": 46,
+   "basis": "told",
+   "place": "Pallet Town"
+  },
+  {
+   "name": "RED's house",
+   "text": "It is located at (4,7) in Pallet Town.",
+   "written": 36,
+   "changed": 36,
+   "basis": "saw",
+   "place": "Pallet Town"
+  }
+ ],
+ "side_goals": [
+  "Check the door at (15,7) in Pallet Town",
+  "Read the sign at (9,11) in Pallet Town",
+  "Read the sign at (13,7) in Pallet Town",
+  "Explore the boundaries of Pallet Town (North, South, East)"
+ ],
+ "goals_written": {
+  "Find Professor Oak": {
+   "turn": 10,
+   "place": "Pallet Town"
+  }
+ },
+ "side_goals_written": {
+  "Check the door at (15,7) in Pallet Town": {
+   "turn": 36,
+   "place": "Pallet Town",
+   "about": "Pallet Town"
+  },
+  "Read the sign at (9,11) in Pallet Town": {
+   "turn": 36,
+   "place": "Pallet Town",
+   "about": "Pallet Town"
+  },
+  "Read the sign at (13,7) in Pallet Town": {
+   "turn": 36,
+   "place": "Pallet Town",
+   "about": "Pallet Town"
+  },
+  "Explore the boundaries of Pallet Town (North, South, East)": {
+   "turn": 36,
+   "place": "Pallet Town"
+  }
+ },
+ "next": {
+  "text": "I will move towards the area where Professor Oak is said to be, expecting to see him or his location.",
+  "turn": 46,
+  "start": 47,
+  "place": "Pallet Town"
+ }
+}

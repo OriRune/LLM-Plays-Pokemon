@@ -56,6 +56,20 @@ walk when it is on). The model needs coordinates to use it, so it needs
 naming where to explore next: a way out not used, else a side of the place not seen, else ground not
 walked, else the exit toward a place with something left (``Observation.target_text``). It is its
 own switch because naming one tile answers "where to go", which the explored text alone does not.
+``goal_check`` (opt-in, in no preset, needs ``knowledge_base`` and ``ram_facts``) adds, under each goal
+or side goal that names coordinates, one line saying what is at them in the place the player is in now
+(the adapter's optional ``spot_of``). ``event_log`` (opt-in, in no preset, needs ``ram_facts``) shows a
+short list of the moments the game's own state changed, each with the text the game showed then
+(``Observation.events_text``). Neither says what to do.
+
+``asked_line`` (opt-in, in no preset, needs ``ram_facts``) shows, right before the goals, the newest
+thing the game asked or told the player to do, in the game's words, while what came with it still
+holds (``Observation.asked_text``). ``goal_review`` (opt-in, needs ``reflection``) makes a reflection
+answer for every goal whether it is kept, done or dropped, in place of rewriting the list freely.
+``menu_choice`` (opt-in) lets a reply pick an entry of the menu on screen by its name
+(``{"choose": "FIGHT"}``), the adapter moving the cursor and pressing A, and shows such a menu as a
+list of its entries.
+
 ``visit_record`` (opt-in, in no preset, needs ``exploration_map``) shows what the adapter's memory
 holds of the player's comings and goings: after an act that changed the place, how often the place
 entered or left was visited and what the last visit there held (``ActResult.visit_note``, added to the
@@ -152,6 +166,11 @@ HELP_SWITCHES: tuple[str, ...] = (
     "thinking_on_demand",
     "explore_target",
     "visit_record",
+    "goal_check",
+    "event_log",
+    "asked_line",
+    "goal_review",
+    "menu_choice",
 )
 
 # ---- NOT YET IMPLEMENTED ---------------------------------------------------
@@ -170,7 +189,8 @@ NOT_IMPLEMENTED_SWITCHES: frozenset[str] = frozenset(
 #: ``full`` leaves them off (``knowledge_base`` would clash with ``notes``).
 OPT_IN_SWITCHES: frozenset[str] = frozenset(
     {"knowledge_base", "reflection", "commentary", "side_goals", "pathfinder", "place_notes", "walk_around",
-     "thinking_on_demand", "explore_target", "visit_record"}
+     "thinking_on_demand", "explore_target", "visit_record", "goal_check", "event_log",
+     "asked_line", "goal_review", "menu_choice"}
 )
 
 _BASELINE_ON = frozenset(
@@ -343,6 +363,10 @@ class ModelConfig:
     such as llama.cpp counts thinking inside ``max_tokens``, so a thinking call with a cap is sent
     ``max_tokens`` (the reply's own cap) plus this, while a call without thinking is sent
     ``max_tokens`` alone."""
+    thinking_loop_cut: bool = True
+    """A call with a thinking cap is also stopped, and asked again with thinking off, once its
+    thinking repeats itself (``model_client.thinking_loops``), without waiting for the cap. Gemma 4
+    12B's reflections went round one list of checks until any cap, 2,000 or 6,000 tokens."""
     thinking_reflections: str = "all"
     """Under ``help.thinking_on_demand``, which reflections think: ``all``, ``escalation_milestone``
     (only those started by an escalation or a milestone) or ``none``. Unused without the switch,
@@ -399,6 +423,7 @@ class ModelConfig:
         _set(self, "outage_wait_s", _float("model.outage_wait_s", self.outage_wait_s, lo=0.0))
         _bool("model.stream", self.stream)
         _set(self, "thinking_max_tokens", _int("model.thinking_max_tokens", self.thinking_max_tokens, 0))
+        _bool("model.thinking_loop_cut", self.thinking_loop_cut)
         _str("model.thinking_reflections", self.thinking_reflections)
         if self.thinking_reflections not in THINKING_REFLECTIONS:
             raise ConfigError(
@@ -439,6 +464,11 @@ class HelpConfig:
     thinking_on_demand: bool | None = None
     explore_target: bool | None = None
     visit_record: bool | None = None
+    goal_check: bool | None = None
+    event_log: bool | None = None
+    asked_line: bool | None = None
+    goal_review: bool | None = None
+    menu_choice: bool | None = None
 
     def __post_init__(self) -> None:
         _str("help.preset", self.preset)
@@ -483,6 +513,29 @@ class HelpConfig:
         if self.visit_record and not self.exploration_map:
             raise ConfigError(
                 "help: help.visit_record needs help.exploration_map on: the visits are part of the exploration memory"
+            )
+        if self.goal_check and not (self.knowledge_base and self.ram_facts):
+            raise ConfigError(
+                "help: help.goal_check needs help.knowledge_base and help.ram_facts on: it says what the game holds "
+                "at the coordinates a goal names"
+            )
+        if self.asked_line and not self.ram_facts:
+            raise ConfigError(
+                "help: help.asked_line needs help.ram_facts on: what the game asked comes with a change read from "
+                "the game's memory"
+            )
+        if self.goal_review and not self.reflection:
+            raise ConfigError(
+                "help: help.goal_review needs help.reflection on: the goals are gone through in the reflection"
+            )
+        if self.event_log and not self.ram_facts:
+            raise ConfigError(
+                "help: help.event_log needs help.ram_facts on: the events are changes read from the game's memory"
+            )
+        if self.menu_choice and not self.dialog_text:
+            raise ConfigError(
+                "help: help.menu_choice needs help.dialog_text on: the menu's entries, which a choose names, "
+                "are listed in the text on screen"
             )
         if self.walk_around and not self.pathfinder:
             raise ConfigError(
@@ -571,6 +624,19 @@ class PromptConfig:
     logged and quoted at the next escalation)."""
     next_tokens: int = 40
     """Knowledge base: ``next`` is cut past this many tokens (estimated), and the model is told."""
+    goal_review_keeps: int = 3
+    """Goal review (``help.goal_review``): a goal kept through this many reviews in a row, with no
+    progress between them (no milestone, and new things met on fewer than ``goal_review_new_share`` of
+    the turns), is at the limit at the next review: ``keep`` is then taken only with a ``next`` that is not
+    the plan written when it was last kept. 0: no limit."""
+    goal_review_new_share: float = 0.34
+    """Goal review: the stretch since the last review counts as progress when the stuck detector's
+    novelty was new on at least this share of its counted turns. At 1/6 (the area notice's own measure)
+    the goal that held a 9B model for 140 turns would have reached the limit once, after 125 turns."""
+    goal_review_limit: str = "plan"
+    """Goal review: what a goal at the limit needs. ``plan``: a ``keep`` with a new ``next``. ``drop``: no
+    ``keep`` at all; the model answers ``done`` or ``drop``, and a goal still kept (or unanswered) after the
+    follow-up is set aside by the harness, and may not come back in other words until there is progress."""
     reply_rescue: bool = True
     """A reply that is not JSON alone but holds exactly one complete JSON object (prose before it, a
     code fence after a sentence) is used, and the turn record says it was rescued. False keeps the
@@ -603,10 +669,17 @@ class PromptConfig:
         _set(self, "knowledge_restate_share", share)
         _set(self, "goal_stale_turns", _int("prompt.goal_stale_turns", self.goal_stale_turns, 0))
         _set(self, "next_turns", _int("prompt.next_turns", self.next_turns, 0))
+        _set(self, "goal_review_keeps", _int("prompt.goal_review_keeps", self.goal_review_keeps, 0))
+        new_share = _float("prompt.goal_review_new_share", self.goal_review_new_share, lo=0.0)
+        if new_share > 1:
+            raise ConfigError(f"prompt.goal_review_new_share: must be at most 1, got {new_share}")
+        _set(self, "goal_review_new_share", new_share)
         _bool("prompt.reply_rescue", self.reply_rescue)
         _bool("prompt.target_with_goals", self.target_with_goals)
         _bool("prompt.comments_in_history", self.comments_in_history)
         _str("prompt.map_style", self.map_style)
+        if self.goal_review_limit not in ("plan", "drop"):
+            raise ConfigError(f'prompt.goal_review_limit: must be "plan" or "drop", got {self.goal_review_limit!r}')
 
 
 @dataclass(frozen=True)

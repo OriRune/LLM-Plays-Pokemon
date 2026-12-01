@@ -374,7 +374,8 @@ def test_rom_the_marks_on_the_real_memory(adapter, tmp_path):
     ]
     assert [line.split(";")[0] for line in marked.splitlines()] == [line.split(";")[0] for line in plain.splitlines()]
     assert adapter.last_reach_texts[1] == (
-        "Not tried yet here: the door at (36,10) (37 steps from here). The fat man at (8,26) has not been talked to. "
+        "Not tried yet here: the door at (36,10) (37 steps from here). "
+        "1 person not talked to yet cannot be reached from where you are. "      # WP2.17: the tree at (11,24)
         "The small tree at (18,5) and the small tree at (11,24) have not been checked. "
         "The sign at (20,16) and the sign at (32,10) have not been read.")             # WP7.12: signs seen
     assert estimate_tokens(marked) - estimate_tokens(plain) < 70                # 67 here (13 before WP7.11)
