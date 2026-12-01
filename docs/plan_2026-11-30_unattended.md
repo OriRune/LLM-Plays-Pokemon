@@ -273,3 +273,46 @@ Kept below as work proceeds: time, what ran, the result, what changed.
   turn): `left_house` 10, `starter_obtained` 181, 28 skipped (26 truncated: it thinks although
   thinking is off in the request, and the thinking uses the 500-token limit). Not a fair run; a
   retry needs `max_tokens` raised. WP7.25 merged (edge before door; naming screen feedback).
+- Nov 30, 17:40: speed checks, text only with the ladder's help. Gemma 4 31B Q4_K_M
+  (`configs/ladder_text_gemma31b.toml`, `runs/20261130-165949_*`): 20 turns, no skipped turn, median
+  53 s a turn (2.8 tokens/s generating), `left_house` at 4; about 3 hours per 200 turns. Nemotron
+  3.5 Bolt (`configs/ladder_text_nemotronbolt.toml`, `runs/20261130-172141_*`): 15 turns, no skipped
+  turn, median 32 s, `left_house` at 3; resumed to turn 200 with the story on
+  (`bolt_run2.log`), live when this was written, due about 20:00. Results page:
+  `docs/results_2026-11-30.md`.
+
+## Where things stand (Nov 30, 17:40)
+
+Same help and seed for every model (`ladder_*.toml`; text-only models get no screenshot).
+
+| model | pictures | furthest | turns played | s/turn |
+| --- | --- | --- | --- | --- |
+| Gemma 4 12B QAT Q4_0 | yes | parcel at 310 | 500 | about 20 |
+| Ornith 1.5 9B | no | Viridian City at 155 | 500 | 7 to 10 |
+| Qwen3.6 35B-A3B | yes | Viridian City at 466 | 500 | 17 |
+| Qwen3.5 9B | no | rival battle at 91 (lost) | 200 | 6 |
+| Inkling-2-Mini IQ2_XXS | no | starter at 181 (unfair: 26 replies cut by its own thinking) | 200 | 40 |
+| Gemma 4 26B-A4B | yes | left house | 200 | 21 |
+| Gemma 4 E4B | yes | left house | 200 x 2 | 5 and 11 |
+| Gemma 4 31B | no | speed check only | 20 | 53 |
+| Nemotron 3.5 Bolt | no | running | 15+ | 32 |
+
+No model plays reliably yet. Every model past the starter stalls on its own goals, not on the
+controls: a goal written early is kept for 50 to 150 turns against the evidence, coordinates are
+carried from one place into another, and the target line is followed on 1 to 25% of the turns it
+is shown (it led every model that did follow it). Reflections are cut at the 2,000-token thinking
+cap more often than not, so the step meant to revise goals rarely finishes.
+
+Merged today after the morning's work: WP7.24 (rooms have no unseen sides; "elsewhere" ordered by
+what a place has left; target line only while free), reply rescue for a missing final brace, WP7.25
+(an edge never gives way to a door; naming screen feedback). Suite: 3,088 passed.
+
+Not done: the 12B re-run from the parcel on the fixed code; seed 2000 for the best two; E4B and
+other models' map and vision probes; a fair Inkling run (`max_tokens` 1500 or more); resuming
+Qwen3.5 9B. Open: `walk_to` onto a door tile enters it; reflections cut at the thinking cap;
+goals that keep coordinates of another place; battle habits (one press a turn, no healing).
+
+Suggested next, for the user to decide: (1) make the reflection finish (thinking off for
+reflections, or a higher cap) since goal revision is what every stall waits on; (2) show the target
+line where the goals are, or let a goal be tied to it, since models follow goals and not the line;
+(3) the 12B from the parcel.
