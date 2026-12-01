@@ -323,3 +323,31 @@ read: pair 1 (seed 1001) stays at 300 turns a side, and pair 2 (seed 1002) is cu
 The comparison over both pairs is of turns 1 to 150 only; only pair 1 says anything after that. The
 runner shell was replaced, the running game was not touched, but its exit code will not be recorded
 (its own log and `summary.json` say how it ended). Being audited.
+
+12:44. Audit of full game 1 (one reader, all 300 turns; the claims below marked "checked" I read in the
+records). No skipped turn. By the reader's count 24 `choose` items, none failed and none picked
+anything but what it named; three battles won with TACKLE.
+
+- Why nothing after 94 (reader): the goal "Go to Professor Oak's house" from turn 5 to 300 except 58 to
+  69, with the lab entered about 30 times; four escalations and none retired it. It turned back from
+  Route 1 at 115 for that goal. The same pattern as the earlier 12B games; `menu_choice` does not touch
+  it. 
+- HARNESS WRONG, checked, not fixed: at turn 126 the player stood on Pallet Town's north edge, which the
+  same prompt says leads to Route 1, and the target read "The north side of this place has not been
+  seen: (15,2)". The memory saved at turn 150 has x3 to x19 of rows 0 to 5 at least as seen, and unseen
+  only tiles in the two top corners. The first sentence is false as written, and a side outranks
+  "elsewhere", so corners hid Route 1. My count: this sentence (five tiles) on 105 prompts after turn
+  125. The opposite of the known fault (a side counted as seen from a partial view). The target was
+  followed rarely (reader: 17 exact walks of 284), so what it cost is not known. In both arms.
+  Proposed: a side whose edge the player has crossed is not "not seen"; say "corners" or rank it below
+  "elsewhere".
+- Checked, design question for the user: at 291 the model sent the Oak goal in `done` and in `goals` in
+  one reply, so it was kept (`also_listed`, a rule made after a game lost its parcel goal the other
+  way). Four errands at 68 likewise. Whether 291 was a real wish to drop it cannot be told.
+- Checked, minor: at 114 the place note "Route 1 has wild Rattata." was refused as a restatement at share
+  0.5, the limit itself.  That it was judged against facts holding the battle's Rattata is the reader's
+  reading. "It repeats what you are shown every turn" is then not true once the battle is over.
+- Reader wrong, checked: "the log cannot tell a loop cut from a cap cut". `extra.thinking_cut` says
+  "loop" at 62 and "cap" at 229.
+- Not counted as faults: heal after the rival battle not told (the twin of the known lost-battle one);
+  escalation's "went on the same way" over a window that began before the goals changed (not checked).
