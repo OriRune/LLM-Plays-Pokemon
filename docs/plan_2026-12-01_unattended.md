@@ -203,3 +203,18 @@ in `api_key.txt` goes only into `OPENROUTER_API_KEY` for a run's process.
   - Not touched: the `menu_choice` arms differ from base by that switch only (and `choice_types`).
     `choice_types` in a base config is inert.
   - E2 is the same comparison; its review half has not started and is replaced by a clean arm.
+- Dec 1, 07:40. E4 audit (one reader; claims 1 and 2 and the "someone" wording checked by me in the
+  logs, the rest is the reader's). None of the four games followed the north target much (reader:
+  3 of 16 lines in the game that passed, which also pressed UP after reading the sign beside the
+  opening; 0 of 25, 25 and 16 in the others).
+  - Fixed on `orch`: an item ball in the way was told as "someone stands on (9,4)".
+  - Open: a side counts as seen from a partial view. In base seed 1 the player stood at (3,2) at turn
+    108 and the north dropped out of "Not seen yet", though the opening at x12-13 had not been on
+    screen. Open: the north line gave way to the south after about 25 shown acts in both seed-1
+    games (a known timeout), once as the player stood at (13,5), next to the opening. Open, reader
+    only: a reflection's untried list is one act old; a goal can stand in both side goals and
+    set-aside (seen by me on turn 79 of the last game); `side_goals` sent in the review's form are
+    dropped without telling the model.
+  - E2: the review half was swapped for `bench_12b_review40only.toml` (`goal_review` alone, 40 turns,
+    "drop"; run from `run4`, which is `685ed69`, the code of the base half, plus the config). One
+    new trial of the bundled arm may start and be cut within seconds at the swap.
