@@ -269,3 +269,25 @@ in `api_key.txt` goes only into `OPENROUTER_API_KEY` for a run's process.
     ladder's) runs now from `run5`, same 40 trials. A reader is on the Ornith games.
   - Between the two models more than size differs: the 12B had the screenshot, Ornith is text only.
     The comparison of arms is within a model; the comparison of models is not clean.
+- Dec 1, 10:58. Ornith audit (one reader, all 40 games but one read through; (v) checked by me).
+  - HARNESS WRONG (v): under `menu_choice` the prompt says "a choose can pick from a menu the one
+    before it opened" and shows Buy then Rope as the example, but a reply's chain goes on only from
+    FIGHT to a move; after BAG the act stops (`dialog_changed`), so BAG, POKé BALL, POKé Ball runs
+    BAG alone (104409 turns 4 and 6). It is in every `menu_choice` arm of the night. It costs turns,
+    not a wrong press. Not fixed yet: the fix (let a `choose` go on when the menu just opened has its
+    entry, or make the sentence true) changes acts or prompts, and the 12B games should run on the
+    code the bench results come from. Recommended next.
+  - What `menu_choice` did on Ornith (reader): the button arm's B5 failures were mostly right
+    intention, wrong keys, as on the 12B; those went to none. All 11 failures with names are wrong
+    intentions: no healing at 6 HP, TAIL WHIP and WITHDRAW used as attacks up to 10 times running,
+    trying to catch a trainer's Weedle. So it fixes the hands, as on the 12B. What is left is the
+    judgement, where the 9B is weaker. Of the user's worry: spamming one move is seen (TAIL WHIP
+    7, 7, 8 and 10 in a row), but the same happens with buttons (8 and 9).
+  - No wrong press in the choice arm, no name that matched the wrong entry (reader); all 19
+    `choice_failed` lines were true, 12 of them a move named while the action menu was up.
+  - MISSING (reader, not fixed): the battle menu's text under `menu_choice` loses "FIGHT opens the
+    move list"; the `bad_button` error does not mention `choose` (v, `reply.py`), and Ornith sent
+    `{"button": "FIGHT"}`; `walk_to` is offered in a battle, where it cannot run. Copying of the
+    menu's example (which names the first entry): no sign in the reasoning; not excluded.
+  - Scoring: `battle_ran` is a pass in B3, and one button game passed by pressing RUN while meaning
+    FIGHT (reader). Two of the six button passes were `ran`; without them 4/10 won in each arm.
