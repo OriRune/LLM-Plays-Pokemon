@@ -413,3 +413,10 @@ cap, and compare; (2) show the target line with the goals; (3) run the 12B from 
   "went through it into X"; Cut trees, rocks and boulders off screen block walks; the white-out
   from poison and Brock's long speech are read). `main` stays as it is until the local chain's
   third arm ends; the fourth arm is dropped for a 12B run from the turn-300 save, before the Mart.
+- 20:30: 12B arm 2, reflections without thinking (`runs/20261130-193903_*`): no milestone, 11
+  reflections, none cut or failed, median 17 s each; 50 min of model time against 63 for the
+  control. Correction to what I wrote earlier: in the control all 10 reflections were cut at the
+  2,000 cap and all 10 still ran, because a cut call is asked again with thinking off; "cut" never
+  meant "no reflection". So at this cap thinking in reflections buys nothing and costs about 75 s
+  each. In both arms the reflections wrote local errands ("Talk to the person at (0,19)",
+  "Explore Viridian City", "Check the small tree at (11,24)"). Arm 3 (cap 6,000) is playing.
