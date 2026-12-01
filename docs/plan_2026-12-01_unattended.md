@@ -132,3 +132,12 @@ in `api_key.txt` goes only into `OPENROUTER_API_KEY` for a run's process.
   taken off before they started (the parcel step was left running, its parent script stopped; no
   trial was cut). The new order is in `docs/goals_2026-12-01_night.md`. Not run because of it: the
   review arm with the old limit, E3, E5 and E6.
+- Dec 1, 04:44. E1 (the parcel), the 12B, three seeds a side, 200 turns: base 0/3, `asked_line` 0/3.
+  No difference in the result. Read from the logs, the line did change what the model was trying to
+  do: with it "parcel" is in 140, 146 and 8 of 200 replies (base: 0 of 600), and two of the three
+  games wrote the goal "Deliver Oak's Parcel to Professor Oak" within two turns and kept it to the
+  end. Those two looked for Oak in Viridian City's houses and School, and no reply in either names
+  Pallet Town. The lab was named on 28 to 118 of the 200 prompts, in the base games' too, almost
+  only as the tag of two old side goals. One base game (seed 3) walked to Pallet Town and back
+  looking for a "fat man at (13,17)". Three seeds, near copies at temperature 0.2. Two skipped
+  turns in 1,200 (both `not_json`). Readers are auditing the six games; their findings follow.
