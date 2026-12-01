@@ -2354,6 +2354,7 @@ def _call_info(response: ModelResponse, thinking: str | None = None, why: str | 
         "finish_reason": response.finish_reason,
         "thinking_source": response.thinking_source,
         "cached_tokens": response.cached_tokens,
+        "cost_usd": getattr(response, "cost_usd", None),
         "server_timings": response.server_timings,
         "connection_attempts": response.attempts,
         "request_options": response.request_options,

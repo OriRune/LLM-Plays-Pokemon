@@ -1250,3 +1250,12 @@ def test_config_takes_the_cap_and_which_reflections_think():
     for bad in ({"thinking_max_tokens": -1}, {"thinking_max_tokens": 1.5}, {"thinking_reflections": "some"}):
         with pytest.raises(ConfigError):
             ModelConfig(**bad)
+
+
+def test_the_cost_a_gateway_reports_is_kept_and_a_local_server_has_none(serve):
+    usage = {"prompt_tokens": 700, "completion_tokens": 40, "cost": 0.00009}
+    assert client_for(serve(Reply(body=chat(usage=usage)))).complete(MESSAGES, seed=1).cost_usd == 0.00009
+    assert client_for(serve(Reply(body=chat()))).complete(MESSAGES, seed=1).cost_usd is None
+    for bad in ("0.1", True, -1, None):
+        body = chat(usage={"prompt_tokens": 7, "completion_tokens": 4, "cost": bad})
+        assert client_for(serve(Reply(body=body))).complete(MESSAGES, seed=1).cost_usd is None

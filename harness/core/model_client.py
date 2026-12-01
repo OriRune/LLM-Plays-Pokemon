@@ -215,6 +215,14 @@ def _server_count(event: Mapping[str, Any]) -> int | None:
     return None
 
 
+def _cost(usage: Mapping[str, Any]) -> float | None:
+    """``usage.cost`` as a number of dollars, or None when the server gives none."""
+    cost = usage.get("cost") if isinstance(usage, Mapping) else None
+    if isinstance(cost, bool) or not isinstance(cost, (int, float)) or cost < 0:
+        return None
+    return float(cost)
+
+
 def _reasoning_tokens(usage: Mapping[str, Any]) -> int | None:
     details = usage.get("completion_tokens_details") if isinstance(usage, Mapping) else None
     return _int_or_none(details.get("reasoning_tokens")) if isinstance(details, dict) else None
@@ -261,6 +269,9 @@ class ModelResponse:
     """Thinking tokens this call produced: the server's count, or an estimate (see the next field)."""
     thinking_tokens_estimated: bool = False
     """``thinking_tokens`` is an estimate (pieces or characters), not a count from the server."""
+    cost_usd: float | None = None
+    """What the server says this call cost, in US dollars (``usage.cost``, which a paid gateway such
+    as OpenRouter reports); None when it says nothing, as every local server does."""
 
 
 #: Characters per token assumed when thinking is counted by its characters.
@@ -771,6 +782,7 @@ class ModelClient:
             thinking_cut=thinking_cut,
             thinking_tokens=tokens,
             thinking_tokens_estimated=estimated,
+            cost_usd=_cost(usage),
         )
 
     # -- streaming ---------------------------------------------------------
