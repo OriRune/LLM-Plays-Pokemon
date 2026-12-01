@@ -159,7 +159,7 @@ in `api_key.txt` goes only into `OPENROUTER_API_KEY` for a run's process.
     clears every stop, so one 41-step walk into the old man had no warning (seen in the log; the rule
     is WP7.19's and deliberate); UP on a yes/no already on YES says "Nothing changed" (reader);
     goals from another place are judged against this one.
-- Dec 1, 05:45. B3 and B5, the 12B, ten seeds a side (seeds 1 to 3 of base and choice are last
+- Dec 1, 05:41. B3 and B5, the 12B, ten seeds a side (seeds 1 to 3 of base and choice are last
   night's). Passed, median turns of the passes:
 
   | Test | buttons | `menu_choice` | `menu_choice` without types |
@@ -184,3 +184,10 @@ in `api_key.txt` goes only into `OPENROUTER_API_KEY` for a run's process.
     not comparable between the arms; pass rates are. Whether it helps a whole game is not tested yet.
   - `prompt.choice_types` becomes false by default on `orch` (the user's condition was that the
     format gives no additional information). `bench_12b_choice.toml` says true, so it means the same.
+- Dec 1, 07:21. E4 (the starter from outside), the 12B, two seeds a side, 100 turns: base 1/2 (69
+  turns), `goal_review` "drop" with the 40-turn minimum 0/2. Two seeds show neither a gain nor a
+  loss. No skipped turn. The limit never fired in either review game, so the forced drop was not
+  tested: at some review in each the stretch counted as progress and restarted the count (turn 118:
+  3 new of only 5 turns; turns 99 and 133 in the other). "Find Professor Oak" was kept at every
+  review read. The 40-turn minimum itself does what it says. The progress test has the burst fault
+  too: a stretch of five turns can clear a goal's count. Not fixed.
