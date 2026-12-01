@@ -3113,7 +3113,7 @@ def _walk_phrase(w: WalkRun) -> str:
             stand = f"({w.stand[0]},{w.stand[1]})"
             g = f"({w.aim[0]},{w.aim[1]})"
             where = f"next to {g}" if w.kind == "beside" else f"across the counter from {g}"
-            if w.moved is not None:     # WP2.17: the person walked to moved, and the walk followed
+            if w.moved is not None and w.moved != w.target:     # WP2.17: the person walked to moved, and the walk followed
                 where += f" (the one you walked to moved there from {t})"
             facing = "" if then else f", facing {w.facing}"
             lost = "" if w.lost is None else \
@@ -3177,6 +3177,9 @@ def _detour_phrase(w: "DetourRun") -> str:
     head = "its text was closed and you were walked around the sign" if w.sign is not None \
         else "you were walked around it"
     if w.ended == "arrived":
+        if w.kind == "beside" and w.stand is not None and w.stand != w.target:
+            # someone stepped onto the tile while walking: the walk ended next to it, not on it
+            return f"{head} to ({w.stand[0]},{w.stand[1]}) in {steps}, next to {t}, where someone or something now stands"
         return f"{head} to {t} in {steps}"
     then = _walk_then(w)
     if w.ended == "stopped":

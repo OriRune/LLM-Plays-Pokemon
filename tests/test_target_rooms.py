@@ -56,6 +56,15 @@ def _room_window(closed=frozenset(SIDES)) -> TileMap:
                    closed=closed)
 
 
+def test_past_the_edge_of_a_closed_side_is_not_the_next_place():
+    """A room's wall column was "blocked in the next place" in "Next to you" until Dec 1, 2026."""
+    import dataclasses
+    for closed, side in ((frozenset(SIDES), False), (frozenset(SIDES) - {"left"}, True)):
+        room = dataclasses.replace(_room_window(closed), size=(15, 10))
+        assert room.past_edge(-1, 8) is side
+        assert room.past_edge(15, 8) is False and room.past_edge(7, 10) is False and room.past_edge(7, 8) is False
+
+
 def test_a_room_seen_from_wall_to_wall_has_no_west_or_east_left():
     ex = Explorer()
     ex.update("1.1", "Center", 7, 8, _room_window(), (15, 10), None)

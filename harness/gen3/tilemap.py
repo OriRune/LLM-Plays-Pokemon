@@ -349,15 +349,17 @@ class TileMap:
     """The current map's width and height in tiles; None for a tile map made by hand."""
 
     def past_edge(self, x: int, y: int) -> bool:
-        """(x, y) lies past the current map's edge, in the map connected there (WP2.17): rows and
-        columns past an edge with no connection are never shown (``view``). The text says such rows
+        """(x, y) lies past the current map's edge, in the map connected there (WP2.17): not past a
+        ``closed`` side, whose rows and columns are never shown (``view``) but which "Next to you"
+        names (a room's wall was "blocked in the next place" until Dec 1, 2026). The text says such rows
         are the next place, which a step across the edge enters: L T153 to T157 pressed DOWN into
         Viridian City three times to read "the sign just below me", which was Viridian City's.
         Never named: the plain map shows only what the screen shows."""
         if self.size is None:
             return False
         w, h = self.size
-        return not (0 <= x < w and 0 <= y < h)
+        past = {side for side, out in (("left", x < 0), ("right", x >= w), ("up", y < 0), ("down", y >= h)) if out}
+        return bool(past - self.closed)
 
     @property
     def width(self) -> int:

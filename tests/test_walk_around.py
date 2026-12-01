@@ -148,6 +148,14 @@ def test_words_for_no_way_and_for_a_detour():
     assert _why_words(pathfind.NoWay("closed_off"), None) == ": nothing on this map connects it to where you are"
     d = DetourRun(0, 0, (28, 19), ended="arrived", steps=16, planned=16)
     assert _detour_phrase(d) == "you were walked around it to (28,19) in 16 steps"
+    # the one walked to moved away and back: no "moved there from (33,26)" (E1 asked seed 1, turn 431)
+    w = WalkRun(0, 0, (33, 26), ended="arrived", steps=9, planned=9, kind="beside", stand=(32, 26), end=(32, 26),
+                facing="right", moved=(33, 26))
+    assert _walk_phrase(w) == "walked 9 steps to (32,26), next to (33,26), facing right"
+    # someone stepped onto the tile on the way: E1 base seed 2, turn 388, told "to (7,6)" beside it
+    d = DetourRun(0, 0, (7, 6), ended="arrived", steps=3, planned=3, kind="beside", stand=(7, 5), end=(7, 5))
+    assert _detour_phrase(d) == ("you were walked around it to (7,5) in 3 steps, next to (7,6), where someone or "
+                                 "something now stands")
     d = DetourRun(0, 0, (28, 19), ended="blocked", steps=3, planned=16, end=(25, 16))
     assert _detour_phrase(d) == "you were walked around it toward (28,19): 3 of 16 steps, then blocked at (25,16)"
 
