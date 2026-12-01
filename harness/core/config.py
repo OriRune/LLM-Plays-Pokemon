@@ -363,6 +363,10 @@ class ModelConfig:
     such as llama.cpp counts thinking inside ``max_tokens``, so a thinking call with a cap is sent
     ``max_tokens`` (the reply's own cap) plus this, while a call without thinking is sent
     ``max_tokens`` alone."""
+    thinking_loop_cut: bool = True
+    """A call with a thinking cap is also stopped, and asked again with thinking off, once its
+    thinking repeats itself (``model_client.thinking_loops``), without waiting for the cap. Gemma 4
+    12B's reflections went round one list of checks until any cap, 2,000 or 6,000 tokens."""
     thinking_reflections: str = "all"
     """Under ``help.thinking_on_demand``, which reflections think: ``all``, ``escalation_milestone``
     (only those started by an escalation or a milestone) or ``none``. Unused without the switch,
@@ -419,6 +423,7 @@ class ModelConfig:
         _set(self, "outage_wait_s", _float("model.outage_wait_s", self.outage_wait_s, lo=0.0))
         _bool("model.stream", self.stream)
         _set(self, "thinking_max_tokens", _int("model.thinking_max_tokens", self.thinking_max_tokens, 0))
+        _bool("model.thinking_loop_cut", self.thinking_loop_cut)
         _str("model.thinking_reflections", self.thinking_reflections)
         if self.thinking_reflections not in THINKING_REFLECTIONS:
             raise ConfigError(

@@ -2379,11 +2379,12 @@ def _call_info(response: ModelResponse, thinking: str | None = None, why: str | 
 
 def _thinking_ran_long(response: ModelResponse, asked: str | None) -> str | None:
     """How a call that asked for thinking ran out before answering: ``"cap"`` (the harness's
-    ``model.thinking_max_tokens`` stopped it), ``"max_tokens"`` (the server's cap ended it with
+    ``model.thinking_max_tokens`` stopped it), ``"loop"`` (its thinking repeated itself and
+    ``model.thinking_loop_cut`` stopped it), ``"max_tokens"`` (the server's cap ended it with
     thinking and no reply text), or None. A call that did not ask for thinking is never counted:
     its truncation keeps the old wording."""
     if response.thinking_cut:
-        return "cap"
+        return getattr(response, "thinking_cut_by", None) or "cap"
     if asked not in (None, "off") and response.truncated and not response.text.strip() and response.thinking:
         return "max_tokens"
     return None

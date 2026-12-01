@@ -1259,3 +1259,39 @@ def test_the_cost_a_gateway_reports_is_kept_and_a_local_server_has_none(serve):
     for bad in ("0.1", True, -1, None):
         body = chat(usage={"prompt_tokens": 7, "completion_tokens": 4, "cost": bad})
         assert client_for(serve(Reply(body=body))).complete(MESSAGES, seed=1).cost_usd is None
+
+
+# --- thinking that goes round in a loop (model.thinking_loop_cut) ---
+
+LOOP = ['Wait, I should check if I should update the "goals" section. ', "I'll keep them as they are now. ",
+        'Wait, I should check if I should update the "side_goals" section. ', "I'll keep those as well for now. ",
+        'Wait, I should check if I should update the "remember" section. ', "I'll add the three new things there. "]
+START = [f"On turn {n} I walked to the door at ({n},{n + 3}) and nothing new was shown there. " for n in range(30)]
+
+
+def test_thinking_loops_tells_a_loop_from_a_long_thought():
+    from harness.core.model_client import thinking_loops
+    assert not thinking_loops("".join(START))                       # long, every sentence its own
+    assert not thinking_loops("".join(START) + "".join(LOOP))        # one round is not a loop yet
+    assert thinking_loops("".join(START) + "".join(LOOP * 4))
+    assert not thinking_loops("".join(LOOP))                         # too short to say
+
+
+def test_a_loop_cuts_the_thinking_long_before_the_cap(serve):
+    thoughts = START + LOOP * 40                                      # about 9,700 characters, 2,800 tokens
+    events = [ev(chunk(None, thinking=t)) for t in thoughts] + [ev(chunk(REPLY_JSON, finish="stop")), ev("[DONE]")]
+    resp = capped_client(serve(Reply(stream=events)), thinking_max_tokens=6000).complete(MESSAGES, seed=1)
+    assert resp.thinking_cut and resp.thinking_cut_by == "loop" and resp.text == ""
+    assert len("".join(START)) < len(resp.thinking) < len("".join(START)) + len("".join(LOOP)) * 6
+    assert resp.thinking_tokens < 1500
+
+
+def test_a_long_thought_that_does_not_repeat_is_left_alone_and_the_setting_turns_the_rule_off(serve):
+    events = [ev(chunk(None, thinking=t)) for t in START * 1] + [ev(chunk(REPLY_JSON, finish="stop")), ev("[DONE]")]
+    resp = capped_client(serve(Reply(stream=events)), thinking_max_tokens=6000).complete(MESSAGES, seed=1)
+    assert not resp.thinking_cut and resp.thinking_cut_by is None and resp.text == REPLY_JSON
+    looping = [ev(chunk(None, thinking=t)) for t in START + LOOP * 40] + [ev(chunk(REPLY_JSON, finish="stop")), ev("[DONE]")]
+    off = capped_client(serve(Reply(stream=looping)), thinking_max_tokens=6000, thinking_loop_cut=False).complete(MESSAGES, seed=1)
+    assert not off.thinking_cut and off.text == REPLY_JSON
+    capped = capped_client(serve(Reply(stream=looping)), thinking_max_tokens=300, thinking_loop_cut=False).complete(MESSAGES, seed=1)
+    assert capped.thinking_cut and capped.thinking_cut_by == "cap"
