@@ -41,3 +41,4 @@ base_seed = 1000
 # 92% of 423 questions about real maps right with it, 84% with spans, 73% with the grid (tools/probe_map.py).
 [prompt]
 map_style = "rays"
+choice_types = true

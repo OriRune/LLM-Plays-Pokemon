@@ -636,7 +636,7 @@ class PromptConfig:
     """Goal review: the stretch since the last review counts as progress when the stuck detector's
     novelty was new on at least this share of its counted turns. At 1/6 (the area notice's own measure)
     the goal that held a 9B model for 140 turns would have reached the limit once, after 125 turns."""
-    choice_types: bool = True
+    choice_types: bool = False
     """Under ``menu_choice``: whether a list of moves names every move's type. The game shows a type
     only for the move under the cursor, so False is the list with nothing the screen does not show."""
     goal_review_limit: str = "plan"

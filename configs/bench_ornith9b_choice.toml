@@ -1,0 +1,37 @@
+# Bench config, text only: bench_ornith9b_base.toml plus menu_choice (menus as a list, picked by name).
+[model]
+base_url = "http://127.0.0.1:8081/v1"
+name = "Ornith-1.5-9B-Q4_K_M"
+temperature = 0.2
+max_tokens = 500
+thinking = "medium"
+thinking_style = "chat_template_kwargs"
+thinking_max_tokens = 2000
+outage_wait_s = 60
+thinking_reflections = "none"
+request_timeout_s = 300.0
+json_schema = false
+
+[help]
+preset = "text_only"
+notes = false
+commentary = true
+knowledge_base = true
+reflection = true
+side_goals = true
+pathfinder = true
+walk_around = true
+place_notes = true
+thinking_on_demand = true
+explore_target = true
+menu_choice = true
+
+[run]
+scenario = "open_run"
+trials = 1
+rom_path = "../Pokemon Fire Red.gba"
+runs_dir = "../runs"
+base_seed = 1000
+
+[prompt]
+map_style = "rays"
