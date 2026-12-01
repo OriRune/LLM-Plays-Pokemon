@@ -113,3 +113,18 @@ in `api_key.txt` goes only into `OPENROUTER_API_KEY` for a run's process.
     Queued after the chain, from a second fixed worktree (`run2` at `ba00c8a`): B3 and B5, ten seeds,
     buttons, `menu_choice`, `menu_choice` without types.
   - `bench.py report --since` takes YYYYMMDD only; a time after the date matches nothing.
+- 23:06. Hosted Gemma 26B, two seeds a side, base against `goal_review` ("drop"): E2 1/2 and 1/2 (111
+  and 106 turns), E4 1/2 (39 turns) and 0/2. No gain seen; two seeds cannot show a loss either. No
+  skipped turn. OpenRouter: $2.73 spent, $2.10 left. Read from the logs:
+  - The limit counts reviews, and notices bring them in bursts: over the 26B bench runs four
+    reflections in a row span a median of 32 turns, and fewer than 25 in 13 of 40 cases (the 12B's
+    Nov 30 runs: median 36, 7 of 25). In one E4 game reviews at turns 73, 83, 85 and 90 forced off
+    "Find Professor Oak" and "Explore the boundaries of Pallet Town (North, South, East)", the goal
+    that leads to Oak, 17 turns after the first review. Whether that cost the game is not shown.
+  - Built on `orch` (`685ed69`): `prompt.goal_review_turns` (default 0: as before), the reviews in a
+    row must also span that many turns. 2,712 emulator-free tests pass; not yet run with a model.
+    `configs/bench_12b_review40.toml` is the review arm with 40. The running chain's review steps
+    (3, 5, 6) use the version without it.
+  - One game (E2, review, seed 1001) took the prompt's own example, "Come back to the bakery in the
+    morning", as its goal after a reflection whose reply was not JSON, and kept it for at least two
+    reviews. It is the only run of all in `runs/` whose replies contain it. Not fixed.
