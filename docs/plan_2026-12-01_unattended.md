@@ -302,3 +302,15 @@ in `api_key.txt` goes only into `OPENROUTER_API_KEY` for a run's process.
   `full_games.sh` from `run5` (code `1a1b4d9`), 300-turn games from the bedroom, in order
   names seed 1001, buttons seed 1001, names 1002, buttons 1002 (names without types: nothing the screen
   does not show), no new game after 15:00. A reader is on the Qwen games.
+- Dec 1, 11:28. Qwen audit (one reader; the seed pairing is checked by me from the trial files, the skipped
+  turn in the log).
+  - B3 was decided by the seed in both Qwen arms: seeds 6, 8, 9 and 10 won and the other six lost, with
+    the same attack-only play. So B3 cannot tell arms apart for a model that never heals; it tells
+    "does it heal", which the 12B did with names. Healing first would win by arithmetic (reader, not run).
+  - B5: the four button time-outs were right intention and wrong keys (DOWN from the action menu
+    opened the party, 20 to 25 turns lost); names: three losses, all TAIL WHIP used as an attack
+    (runs of 5, 6 and 14; in the buttons arm it was used once). So on B5 names removed the key
+    failures and brought the wrong-move ones: with buttons the cursor stays on the last move and A
+    repeats it, which kept it on BUBBLE. Reader's inference, small numbers.
+  - No named entry ran another one; no false feedback in the choice arm (reader).
+  - Open, small: a bad optional `recall` costs the whole turn (111106 turn 4, the only skip in 40).
