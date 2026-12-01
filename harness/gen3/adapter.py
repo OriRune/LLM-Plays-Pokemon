@@ -104,6 +104,8 @@ flag or var) with the words the game showed around them. ``observe`` gives its l
 ``events_text`` (also in battle; None before the first event), kept in ``last_events_text``. Saved
 in the sidecar as ``events``; a checkpoint load adds the saved events to the live ones, as the
 exploration memory does, and ``resume`` with ``keep_memory`` false starts with none.
+WP7.30: ``observe`` also gives ``asked_text``, the newest thing the game asked or told the player to
+do that still stands (``EventLog.asked_text``), from the same log and sidecar.
 
 ``operator_command(text)`` runs one testing command typed by the operator (give an item, set a
 flag, heal the party; ``cheats.py``). It writes RAM between frames and never steps the emulator.
@@ -158,6 +160,8 @@ _VISIT_FIELDS = {"visit_note", "visit_note_replaces"} <= {f.name for f in datacl
 """Whether ``Observation`` has the route line and ``ActResult`` the visit note (WP7.15)."""
 _EVENTS_FIELD = "events_text" in _OBSERVATION_FIELDS
 """Whether ``Observation`` has the event log's text (WP7.27)."""
+_ASKED_FIELD = "asked_text" in _OBSERVATION_FIELDS
+"""Whether ``Observation`` has the line of what the game last asked (WP7.30)."""
 _FIELD_TEXT = frozenset({"dialog", "yes_no", "multichoice"})
 _FREE = frozenset({"free", "walking"})
 """Mode details of the overworld where the player can walk: the only readings whose target line the
@@ -317,6 +321,8 @@ class Gen3Adapter:
         self.last_events_text = self.events.text()
         if _EVENTS_FIELD:
             extra["events_text"] = self.last_events_text
+        if _ASKED_FIELD:
+            extra["asked_text"] = self.events.asked_text()
         team, opposing = self._team.update(facts)
         return Observation(
             screenshot=self.bridge.frame(),

@@ -51,10 +51,17 @@ The clock. The adapter cannot know the core's turn numbers (skipped turns call n
 event's time is the act clock (``begin_act``, one per ``act``) and is shown as "N turns ago": the
 last turn is "1 turn ago". Over a run with skipped turns it undercounts by the skipped turns since.
 
-State for a checkpoint (``to_json`` / ``load_json``): the events, the act clock and the milestones
-already reported. A checkpoint load forgets the previous reading (the jump is not a change) and
-adds the saved events to the live ones (a union by act and facts, like the exploration memory).
-Nothing here steps the emulator.
+What the game last asked (WP7.30, ``asked_text``, for ``Observation.asked_text``): the newest event
+whose words ask or tell the player to do something (``_ASKS``), while it still stands by RAM (an item
+handed over with it still in the bag; otherwise no newer request and no event ``LAPSE_ACTS`` or more
+acts after it). Items paid for in the scene (the money fell) are ``Event.bought`` and hand nothing
+over, so "Please come again!" after a purchase is no request.
+
+State for a checkpoint (``to_json`` / ``load_json``): the events, the act clock, the milestones
+already reported and the boxes since the player was last free. A checkpoint load forgets the previous
+reading (the jump is not a change), adds the saved events to the live ones (a union by act and facts,
+like the exploration memory), and keeps the saved game's last event open if it was (the loaded game is
+in that scene). Nothing here steps the emulator.
 """
 from __future__ import annotations
 
@@ -85,6 +92,13 @@ SHORT_QUOTE_TOKENS = 25
 HISTORY_QUOTE_TOKENS = 12
 """The quote of an event that asks nothing and gained nothing still held, when it is not the latest
 (WP7.28): about one box, the one that says how a battle ended when there is one."""
+ASKED_QUOTE_TOKENS = 35
+"""About how many tokens of the game's words ``asked_text`` keeps: the asking box and those before it."""
+LAPSE_ACTS = 3
+"""A request that handed nothing over lapses at the first event this many acts or more after it
+(``asked_text``). In the replays of three runs Oak's "Here, come with me!" was followed by the starter
+joining the party 3, 5 and 6 acts later and by the rival battle 10 to 15 acts later; at 3 it ends with
+the starter, and an event that is part of the same scene a turn or two later does not end it."""
 
 BADGES = ("BOULDER BADGE", "CASCADE BADGE", "THUNDER BADGE", "RAINBOW BADGE", "SOUL BADGE",
           "MARSH BADGE", "VOLCANO BADGE", "EARTH BADGE")
@@ -117,6 +131,23 @@ _REQUEST = re.compile(r"\b(please|can i get you|can you|will you|would you|i wan
                       r"|take (it|this|these|them)|bring|deliver|come with me|come here|go on|get moving|don't go"
                       r"|go to|visit|you must|you should|you have to|you need|make sure)\b", re.IGNORECASE)
 """Words of a box that asks or tells the player something (``quote``'s first rank)."""
+_ASKS = re.compile(
+    r"\b(can i get you to|could you|would you please|will you please|i want you|i'd like you to|i would like you to"
+    r"|i need you to|i have a request|i'm counting on you|come with me|come see|see me|get moving)\b"
+    r"|(?:^|[.!?…]\s+|^[A-Z][A-Z .'é]*:\s+|\b(?:here|now|so|ok|okay|well|oh|wait|then|please|just),?\s+)"
+    r"(please\b(?!,?\s+(come again|feel free))"
+    r"|take\b[^.!?…]*\bto\b"
+    r"|(go|come|bring|deliver|visit|return|head|hurry|follow|find|show|meet)\b(?!,?\s+(on|again|in|back|care)\b)(?!\s*!))",
+    re.IGNORECASE)
+"""A box that asks or tells the player to do something beyond it (``asked_text``): a request addressed
+to the player ("Can I get you to take it to him?", "So, I want you two to fulfill my dream for me.",
+"Get moving, you two.", "Here, come with me!", "Please, visit us in VIRIDIAN CITY.") or a sentence
+that starts with an imperative of going, bringing or meeting ("take" only with "to": "Take this with
+you." hands something over and asks nothing). Not asks: advice ("you should", "you must", "you
+need"), offers ("Would you like...?", "How many would you like?"), farewells ("Please come again!",
+"Take care!"), a battle's "Go! SQUIRTLE!" and "Come back!", "Go on, choose!". Stricter than
+``_REQUEST`` (which ranks boxes for the event list's quotes). Words of the language, not of a game: no
+scene or person is named."""
 _OUTCOME = re.compile(r"\b(defeated|out of usable|whited out|blacked out)\b", re.IGNORECASE)
 """Words of a box that says how a battle ended and against whom ("Player defeated RIVAL BLUE!")."""
 
@@ -155,17 +186,27 @@ class Event:
     act's words are kept)."""
     debug: dict[str, Any] = field(default_factory=dict)
     """Flags and vars that changed (by name), for the log."""
+    bought: list[str] = field(default_factory=list)
+    """Items of ``the bag gained`` facts that were paid for: the money fell in the same scene (WP7.30).
+    A bought item was not handed over, so it holds up no request (``EventLog.asked``)."""
 
     def to_json(self) -> dict[str, Any]:
         return {"act": self.act, "place": self.place, "facts": list(self.facts), "kinds": list(self.kinds),
                 "texts": list(self.texts), "anchor": self.anchor, "open": self.open, "after": self.after,
-                **({"debug": self.debug} if self.debug else {})}
+                **({"free_seen": True} if self.free_seen else {}),
+                **({"debug": self.debug} if self.debug else {}), **({"bought": list(self.bought)} if self.bought else {})}
 
     @classmethod
     def from_json(cls, d: dict[str, Any]) -> "Event":
         return cls(act=int(d["act"]), place=str(d.get("place") or ""), facts=list(d.get("facts") or ()),
                    kinds=list(d.get("kinds") or ()), texts=list(d.get("texts") or ()), anchor=d.get("anchor"),
-                   open=bool(d.get("open", False)), after=int(d.get("after", 0)), debug=dict(d.get("debug") or {}))
+                   open=bool(d.get("open", False)), after=int(d.get("after", 0)), free_seen=bool(d.get("free_seen", False)),
+                   debug=dict(d.get("debug") or {}), bought=list(d.get("bought") or ()))
+
+    @property
+    def handed(self) -> list[str]:
+        """The items the bag gained in this event that were not paid for, in the facts' names."""
+        return [f[len(_GAINED):] for f in self.facts if f.startswith(_GAINED) and f[len(_GAINED):] not in self.bought]
 
     def key(self) -> tuple:
         return (self.act, tuple(self.facts))
@@ -196,6 +237,7 @@ class _Base:
     badges: tuple[bool, ...]
     flags: bytes
     vars: bytes
+    money: int | None = None
 
 
 def _flat(text: str) -> str:
@@ -218,6 +260,52 @@ def _lost_fact(b: dict[str, Any]) -> str:
     if fainted:
         fact += f": your {_and(fainted[:6])} fainted"
     return fact
+
+
+_BATTLE_ONLY = frozenset({"lost", "trainer"})
+
+
+def _boxes(texts: Iterable[str]) -> list[str]:
+    """The scene's boxes, flattened, with a box repeated at once kept once."""
+    out: list[str] = []
+    for t in texts:
+        f = _flat(t)
+        if f and (not out or out[-1] != f):
+            out.append(f)
+    return out
+
+
+def _asking_box(e: Event) -> int | None:
+    """The index in ``_boxes(e.texts)`` of the latest box that asks or tells the player to do something
+    (``_ASKS``), or None when the event is no request (``EventLog.asked_text``)."""
+    if not e.kinds or set(e.kinds) <= _BATTLE_ONLY or e.facts == [LEFT_HOUSE]:
+        return None
+    if set(e.kinds) == {"item_gained"} and not e.handed:      # only bought
+        return None
+    boxes = _boxes(e.texts)
+    after = next((i for i in range(len(boxes) - 1, -1, -1) if _OUTCOME.search(boxes[i])), -1)
+    # what was said before a battle ("Fine, then! Show me your best!") was answered by the battle
+    return next((i for i in range(len(boxes) - 1, after, -1) if _ASKS.search(boxes[i])), None)
+
+
+def _asked_quote(e: Event, budget: int | None = None) -> str:
+    """The asking box and the boxes just before it, while they fit in ``budget`` tokens (the box alone,
+    cut to its last sentences, when it does not fit by itself)."""
+    budget = ASKED_QUOTE_TOKENS if budget is None else budget
+    boxes = _boxes(e.texts)
+    i = _asking_box(e)
+    if i is None:
+        return ""
+    if _tokens(boxes[i]) > budget:
+        return _tail(boxes[i], budget)
+    taken, used = [boxes[i]], _tokens(boxes[i])
+    for j in range(i - 1, -1, -1):
+        cost = _tokens(boxes[j]) + 1
+        if used + cost > budget:
+            break
+        taken.insert(0, boxes[j])
+        used += cost
+    return " ".join(taken)
 
 
 def quote(texts: Iterable[str], anchor: str | None = None, budget: int = QUOTE_TOKENS) -> str:
@@ -351,7 +439,13 @@ class EventLog:
         """One settled reading. Returns the events this reading opened (a change joining an open
         event returns that event). ``flags`` / ``vars_`` are the save block's raw flag and var bytes
         read at the same frame (``read_story_bytes``)."""
+        was = self._base.money if self._base is not None else None
         out = self._see(facts, flags, vars_, profile)
+        now = self._base.money if self._base is not None else None
+        if was is not None and now is not None and now < was and self.events and self.events[-1].open \
+                and not self.events[-1].free_seen:
+            e = self.events[-1]         # paid for in this scene: what the bag gained was bought
+            e.bought = [f[len(_GAINED):] for f in e.facts if f.startswith(_GAINED)]
         if self._free:
             for e in self.events:
                 if e.open:
@@ -489,7 +583,7 @@ class EventLog:
                    anchor=self._box, debug=dict(dbg))
         ev.texts = [t for _, boxes in self._recent for t in boxes]
         self.events.append(ev)
-        del self.events[:-KEPT]
+        self._trim()
         return ev
 
     def _read(self, facts, flags, vars_) -> _Base:
@@ -507,8 +601,9 @@ class EventLog:
                 party = None
                 break
             party[mon.personality] = mon.species
+        money = getattr(s, "money", None)
         return _Base(items=items, party=party, badges=tuple(s.badges),
-                     flags=flags or b"", vars=vars_ or b"")
+                     flags=flags or b"", vars=vars_ or b"", money=money if isinstance(money, int) else None)
 
     # --- acts -----------------------------------------------------------------------
 
@@ -529,7 +624,7 @@ class EventLog:
                 ev = Event(act=self.acts, place=scene["place"], facts=[FACT_SCENE], kinds=["scene"],
                            anchor=scene["anchor"], debug=scene["debug"])
                 self.events.append(ev)
-                del self.events[:-KEPT]
+                self._trim()
             else:                                    # a trainer's flag, an item ball's, a first visit
                 self.quiet.append({"act": self.acts, "place": scene["place"], **scene["debug"]})
         for ev in self.events:
@@ -640,30 +735,105 @@ class EventLog:
             head.append(f"({hidden} other {'event is' if hidden == 1 else 'events are'} not shown.)")
         return "\n".join(head + [lines[i] for i in shown if i in lines])
 
+    def _trim(self) -> None:
+        """At most ``KEPT`` events: the oldest that asks nothing goes first, so a request that may still
+        stand (``asked``) is not forgotten for the sake of history."""
+        while len(self.events) > KEPT:
+            i = next((i for i, e in enumerate(self.events) if _asking_box(e) is None), 0)
+            del self.events[i]
+
+    # --- what the game last asked (WP7.30) --------------------------------------------
+
+    def asked(self) -> tuple[Event, list[str]] | None:
+        """The newest request that still stands and the items handed over with it that are still in
+        the bag, or None. See ``asked_text`` for the rules."""
+        held = set(self._base.items.values()) if self._base is not None else None
+        events = [e for e in self.events if e.facts != [LEFT_HOUSE]]
+        asking = [i for i, e in enumerate(events) if _asking_box(e) is not None]
+        for n in range(len(asking) - 1, -1, -1):
+            i = asking[n]
+            e, later, newer = events[i], events[i + 1:], [events[j] for j in asking[n + 1:]]
+            handed = e.handed
+            if handed:
+                still = [x for x in handed if (held is None or x in held)
+                         and not any(_LOST_ITEM + x in o.facts for o in later)]
+                if still and not any(o.handed for o in newer):
+                    return e, still
+            elif not newer and not any(o.act >= e.act + LAPSE_ACTS for o in later):
+                return e, []
+        return None
+
+    def asked_text(self) -> str | None:
+        """What the game last asked or told the player to do, while it stands, in one or two lines
+        (about 60 tokens); None when nothing stands. For ``Observation.asked_text``.
+
+        A request is an event (a change in the game's own state, see the module docstring) whose words
+        hold a box that asks or tells the player to do something (``_ASKS``), unless the event is only
+        the end of a battle (what was said before a battle is answered by the battle) or only items
+        bought (``Event.bought``: the money fell in the same scene). Its words are the latest such box
+        of the scene and the boxes before it that fit in ``ASKED_QUOTE_TOKENS``.
+
+        Whether it still stands, from RAM:
+
+        - When the bag gained items with it that were not paid for (the parcel), it stands while one
+          of them is in the bag and no newer request also handed something over; it ends for good when
+          a later event says the item left the bag (delivered, used up, tossed).
+        - When nothing was handed over (Oak's "Here, come with me!"), it stands until a newer request
+          exists, or until any event (an item, the party, a badge, a battle with a trainer, a
+          milestone, a scene) happens ``LAPSE_ACTS`` or more acts after it.
+
+        The newest request that still stands is shown: an item request outlives a newer request with
+        no item once that one has lapsed. ``54 turns ago, in Viridian City - Mart: "...Can I get you
+        to take it to him?" You were given Oak's Parcel, which is still in your bag.`` The game's
+        words, the place, the time and the RAM fact; never advice. Shown in battle too, as the events
+        are."""
+        found = self.asked()
+        if found is None:
+            return None
+        e, still = found
+        when = _ago(self.acts, e.act)
+        line = f'{when[0].upper()}{when[1:]}, in {e.place}: "{_asked_quote(e)}"'
+        if still:
+            line += f" You were given {_and(still)}, which {'is' if len(still) == 1 else 'are'} still in your bag."
+        return line
+
     # --- checkpoints ----------------------------------------------------------------
 
     def to_json(self) -> dict[str, Any]:
+        """The events (an open one with its state, so a scene saved half way goes on after a load), the
+        act clock, the milestones reported, and the boxes of the acts since the player was last free
+        (``recent``, WP7.30), so a request said before the save joins a change that comes after it."""
         return {"acts": self.acts, "events": [e.to_json() for e in self.events],
-                "milestones": sorted(self.milestones)}
+                "milestones": sorted(self.milestones),
+                **({"recent": [[a, list(b)] for a, b in self._recent]} if self._recent else {})}
 
     def load_json(self, data: dict[str, Any] | None) -> None:
         """Take a checkpoint's events: added to the live ones (a union by act and facts, in act
-        order), as the exploration memory is; the clock is the larger of the two. None (a sidecar
-        from before WP7.27) changes nothing."""
+        order), as the exploration memory is; the clock is the larger of the two. The saved game's
+        last event, if it was still open, stays open (the loaded game is in that scene), and the saved
+        ``recent`` boxes are taken. None (a sidecar from before WP7.27) changes nothing."""
         self.forget_reading()
         if not data:
             return
         self.acts = max(self.acts, int(data.get("acts", 0)))
         self.milestones |= set(data.get("milestones") or ())
-        have = {e.key() for e in self.events}
+        have = {e.key(): e for e in self.events}
         for d in data.get("events") or ():
             e = Event.from_json(d)
-            e.open = False
-            if e.key() not in have:
+            live = have.get(e.key())
+            if live is None:
                 self.events.append(e)
-                have.add(e.key())
+                have[e.key()] = e
+            elif e.open:
+                live.open, live.texts, live.after, live.free_seen = True, e.texts, e.after, e.free_seen
         self.events.sort(key=lambda e: e.act)
-        del self.events[:-KEPT]
+        saved = data.get("events") or ()
+        last = Event.from_json(saved[-1]).key() if saved else None
+        for e in self.events:
+            if e.key() != last:
+                e.open = False
+        self._trim()
+        self._recent = [(int(a), list(b)) for a, b in data.get("recent") or ()]
 
 
 # --- raw story bytes -----------------------------------------------------------------------------
