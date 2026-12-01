@@ -261,3 +261,15 @@ Kept below as work proceeds: time, what ran, the result, what changed.
   (5 of 295 lines followed in all); goals were local errands (the old man, a house door); 17 of 26
   reflections cut at the thinking cap. 11 of the 14 skips were whole replies missing the last `}`:
   reply rescue now closes those (core, merged, 3,077 passed). Qwen3.5 9B text only started.
+- Nov 30, 14:40: Qwen3.5 9B text only (`runs/20261130-132436_*`, 200 turns, 6 s a turn): starter at
+  18 (it stepped on the north edge on the way to a sign coordinate carried over from the house),
+  15 turns on the naming screen ("AAAAAAAAAM"), rival battle at 78 to 91 (lost), then the lab and
+  Pallet Town to 200 following goals whose coordinates belonged to another place. Target followed
+  on 1 of 54 town turns. No harness fault confirmed; two things given to an agent (WP7.25): the
+  unused north edge timed out in favour of a house door after 25 shown acts, and the naming screen's
+  feedback is "the screen changed". Not resumed (lost time is better spent on Inkling, which
+  runs at 25 s a turn: `runs/20261130-142004_*`, due about 15:45).
+- Nov 30, 16:50: Inkling text only (`runs/20261130-142004_*`, 200 turns in 2 h 25 min, about 40 s a
+  turn): `left_house` 10, `starter_obtained` 181, 28 skipped (26 truncated: it thinks although
+  thinking is off in the request, and the thinking uses the 500-token limit). Not a fair run; a
+  retry needs `max_tokens` raised. WP7.25 merged (edge before door; naming screen feedback).
