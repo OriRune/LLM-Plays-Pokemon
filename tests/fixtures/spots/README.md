@@ -14,4 +14,16 @@ Copied unchanged (the state and its adapter sidecar) from checkpoints of three r
 - `qwen36_turn200`: `turn_000200.state` of `runs/20261130-070337_Qwen3.6-35B-A3B-Q4_K_M_open_run_full`,
   Oak's lab at (2,10) below the worker.
 
+Added for WP7.28, copied the same way from the first two runs with goal notes and the event log
+(Nov 30, 2026):
+
+- `qwen36b_turn150`: `turn_000150.state` of `runs/20261130-191740_qwen-qwen3.6-35b-a3b_open_run_full`,
+  Pallet Town at (16,14). The boy of Route 1 at (20,16) was talked to once (turn ~130); the model
+  kept "Talk to the boy at (20,16) in Route 1" from turn 113 to 166.
+- `gemma26_turn100`: `turn_000100.state` of `runs/20261130-191744_google-gemma-4-26b-a4b-it_open_run_full`,
+  Oak's lab at (11,3) before the starter, the three item balls at (8,4), (9,4), (10,4) on screen;
+  the bookshelf (10,8) is looked at from (10,9).
+- `gemma26_left_house`: `milestone_left_house.state` of the same Gemma run, Pallet Town at (6,8)
+  below the house door; UP enters the 1F, whose stairs at (10,2) lead to the 2F's at (10,2).
+
 Used by `tests/test_spots.py`.

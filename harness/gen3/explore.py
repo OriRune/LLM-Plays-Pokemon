@@ -130,6 +130,14 @@ E4B run (Nov 30, 2026) the model read the sign "RED's house" about 39 times, eac
 same feedback, and sent ``walk_to [4,7]`` at it 38 times. A reading still on screen when a state
 is loaded is not counted.
 
+Tiles looked at (WP7.28). A tile that can be looked at with A (a bookshelf, a PC, a TV:
+``TileMap.looks``, WP7.14) is counted each time a field text box comes up while the player stands
+still facing it and no sign or person is being read (``MapMemory.looks``: the count and the start
+of the first box, ``LookReads``; in the sidecar as ``looks`` only when not empty; a merge keeps the
+higher count). The goal notes (``spots.py``) say it: "you have looked at it 15 times, it said
+"It's crammed full of POKéMON books."". In the Nov 30 Gemma 4 26B run the model pressed A at one
+of Oak's bookshelves 13 times in 15 turns, with nothing counting it as people and signs are counted.
+
 Unread signs and other places (WP7.12). Signs seen on screen that a side reads are kept
 (``MapMemory.sign_tiles``, with the script of each tile's bg event, so that the tiles of one sign
 count once and two signs side by side twice) and ``untried_text`` names
@@ -701,6 +709,23 @@ class SignReads:
 
 
 @dataclass
+class LookReads:
+    """How often a tile that can be looked at with A (a bookshelf, a PC, a TV: ``TileMap.looks``,
+    WP7.14) was looked at, and the start of the first box it showed (WP7.28)."""
+    reads: int = 0
+    quote: str | None = None
+    """The start of the first text box, cut at a word near ``QUOTE_CHARS`` characters."""
+
+    def to_json(self) -> list[Any]:
+        return [self.reads, self.quote]
+
+    @classmethod
+    def from_json(cls, data: list[Any]) -> "LookReads":
+        reads, quote = (list(data) + [0, None])[:2]
+        return cls(int(reads or 0), str(quote) if quote else None)
+
+
+@dataclass
 class MapMemory:
     key: str
     name: str
@@ -720,6 +745,10 @@ class MapMemory:
     sign_reads: dict[tuple[int, int], SignReads] = field(default_factory=dict)
     """Readings of each sign, by the tile its text is kept by in ``signs`` (WP7.21; empty in a
     memory saved before)."""
+    looks: dict[tuple[int, int], LookReads] = field(default_factory=dict)
+    """Tiles that can be looked at with A and were, with how often and what they showed (WP7.28;
+    empty in a memory saved before). Counted like conversations: one per text box that came up
+    while the player stood still facing the tile, with no person or sign being read."""
     sign_tiles: dict[tuple[int, int], int] = field(default_factory=dict)
     """Tiles of this map's signs that some side reads, seen on screen, with the sign's script
     (``TileMap.sign_ids``; 0 for none) (WP7.12; empty in a memory saved before)."""
@@ -794,6 +823,7 @@ class MapMemory:
             **({"signs": [[x, y, t] for (x, y), t in sorted(self.signs.items())]} if self.signs else {}),
             **({"sign_reads": [[x, y, *r.to_json()] for (x, y), r in sorted(self.sign_reads.items())]}
                if self.sign_reads else {}),
+            **({"looks": [[x, y, *r.to_json()] for (x, y), r in sorted(self.looks.items())]} if self.looks else {}),
             **({"sign_tiles": [[x, y, k] for (x, y), k in sorted(self.sign_tiles.items())]} if self.sign_tiles else {}),
             **({"reach": _pack(self.reach, self.width, self.height)} if self.reach else {}),
             **({"stops": [[x, y, a] for (x, y), a in sorted(self.stops.items())]} if self.stops else {}),
@@ -823,6 +853,8 @@ class MapMemory:
             m.signs[(int(x), int(y))] = str(text)
         for x, y, *rest in data.get("sign_reads", ()):   # absent before WP7.21, and when none was read
             m.sign_reads[(int(x), int(y))] = SignReads.from_json(rest)
+        for x, y, *rest in data.get("looks", ()):       # absent before WP7.28, and when none was looked at
+            m.looks[(int(x), int(y))] = LookReads.from_json(rest)
         for x, y, k in data.get("sign_tiles", ()):    # absent before WP7.12, and when none was seen
             m.sign_tiles[(int(x), int(y))] = int(k)
         if data.get("reach"):                          # absent before WP7.13
@@ -1100,6 +1132,9 @@ class Explorer:
         """The conversation going on: (map, local id, the texts shown so far)."""
         self._dialog_before = False
         """A field text box was up at the last reading (for ``MapMemory.stops``)."""
+        self._look: tuple[str, tuple[int, int], str | None] | None = None
+        """The look at a tile going on (WP7.28): (map, tile, its first box so far, or None once the
+        next box came)."""
         self.stays: dict[str, Stay] = {}
         """By map key: the visits to each place (WP7.15)."""
         self.crossings: list[tuple[str, str, int]] = []
@@ -1141,6 +1176,7 @@ class Explorer:
         self._sign = None
         self._reading, self._sign_pages = None, []
         self._conv = None
+        self._look = None
         self._change = None
         self._visit = None        # a loaded memory brings its own (``merge_json``)
         self._story = None        # the loaded state's story is the loaded memory's
@@ -1214,11 +1250,49 @@ class Explorer:
             for info in m.stop_info.values():
                 if (x, y) in info.behind:       # the player got there: it is not past the stop (WP7.19)
                     info.behind = set()
+        still = last is not None and last[0] == key and (last[1], last[2]) == (x, y)
+        self._look_at(m, tiles, x, y, facing, still, dialog, text, sign,
+                      people.talking if people is not None and people.key == key else None)
         self._dialog_before = dialog
         self._read_sign(m, sign)
         if people is None or people.key != key:
             return set()
         return self._meet(m, tiles, people, talking_before, text)
+
+    def _look_at(self, m: MapMemory, tiles: TileMap | None, x: int, y: int, facing: str | None, still: bool,
+                 dialog: bool, text: str | None, sign: SignReading | None, talking: int | None) -> None:
+        """Count a look at a tile that can be looked at with A (WP7.28): a field text box came up at
+        this reading, the player stood still since the last one, facing a tile the tile map marks
+        as such (``TileMap.looks``), and no sign or person is being read. The first box's start is
+        kept (the box may still have been printing at the first reading: a longer reading of the
+        same box replaces it)."""
+        if not dialog:
+            self._look = None
+            return
+        if self._look is not None:
+            key, tile, first = self._look
+            r = m.looks.get(tile) if key == m.key else None
+            if r is not None and first is not None and text:
+                flat = " ".join(text.split())
+                if flat != first and flat.startswith(first):
+                    r.quote = _sign_text(flat, QUOTE_CHARS) or None
+                    self._look = (key, tile, flat)
+                elif flat != first:
+                    self._look = (key, tile, None)       # the next box: the first one is kept
+            return
+        if self._dialog_before or not still or sign is not None or talking is not None or tiles is None \
+                or facing not in DIRECTIONS:
+            return
+        dx, dy = DIRECTIONS[facing]
+        tile = (x + dx, y + dy)
+        if tile not in tiles.looks or not m.inside(*tile):
+            return
+        r = m.looks.setdefault(tile, LookReads())
+        r.reads += 1
+        flat = " ".join(text.split()) if text else None
+        if flat:
+            r.quote = _sign_text(flat, QUOTE_CHARS) or None
+        self._look = (m.key, tile, flat)
 
     def _end_talk(self) -> None:
         """The conversation going on has ended: compare its text with the one before."""
@@ -2116,6 +2190,9 @@ class Explorer:
             for t, r in saved.sign_reads.items():
                 if t not in m.sign_reads or r.reads > m.sign_reads[t].reads:   # the saved count is ahead
                     m.sign_reads[t] = r
+            for t, r in saved.looks.items():
+                if t not in m.looks or r.reads > m.looks[t].reads:     # the saved count is ahead
+                    m.looks[t] = r
             for t, k in saved.sign_tiles.items():
                 m.sign_tiles.setdefault(t, k)
             m.reach |= saved.reach

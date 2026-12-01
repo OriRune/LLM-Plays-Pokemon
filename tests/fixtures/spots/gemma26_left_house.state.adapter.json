@@ -1,0 +1,331 @@
+{
+ "version": 1,
+ "milestones_at_start": [],
+ "milestones_reached": [
+  "left_house"
+ ],
+ "settled": true,
+ "settle_how": "idle",
+ "exploration": {
+  "version": 1,
+  "visits": 3,
+  "acts": 6,
+  "maps": {
+   "3.0": {
+    "name": "Pallet Town",
+    "size": [
+     24,
+     20
+    ],
+    "seen": "000000000000000000ff3f00ff3f00ff3f00ff3f00ff3f00ff3f00ff3f00ff3f00ff3f00ff3f00ff3f00000000000000000000000000000000000000",
+    "stood": "000000000000000000000000000000000000000000000000400000000000000000000000000000000000000000000000000000000000000000000000",
+    "edges": [
+     "left"
+    ],
+    "exits": [
+     [
+      6,
+      7,
+      "door",
+      null,
+      false,
+      null,
+      "Pallet Town - your house 1F",
+      null,
+      "4.0",
+      false,
+      1,
+      [
+       6
+      ]
+     ]
+    ],
+    "visit": 3,
+    "people": [],
+    "sign_tiles": [
+     [
+      4,
+      7,
+      135682128
+     ],
+     [
+      9,
+      11,
+      135682146
+     ],
+     [
+      13,
+      7,
+      135682137
+     ]
+    ],
+    "rim": "000000000000000000000000000100000400001000004000000001000004000010000040000000010000040000100000000000000000000000000000000000000000000000000000",
+    "closed": [
+     "left",
+     "right"
+    ]
+   },
+   "4.0": {
+    "name": "Pallet Town - your house 1F",
+    "size": [
+     13,
+     10
+    ],
+    "seen": "ffffffffffffffffffffffffffffffff03",
+    "stood": "000000001e700002400008800110000000",
+    "edges": [
+     "down",
+     "left",
+     "right",
+     "up"
+    ],
+    "exits": [
+     [
+      4,
+      8,
+      "mat",
+      "down",
+      true,
+      "Pallet Town",
+      null,
+      "3.0",
+      null,
+      false,
+      1,
+      [
+       6
+      ]
+     ],
+     [
+      10,
+      2,
+      "stairs",
+      "right",
+      false,
+      null,
+      "Pallet Town - your house 2F",
+      null,
+      "4.1",
+      false,
+      1,
+      [
+       1
+      ]
+     ]
+    ],
+    "visit": 2,
+    "people": [
+     [
+      1,
+      "woman",
+      "person",
+      8,
+      4,
+      false,
+      false,
+      false,
+      0,
+      0,
+      null,
+      null,
+      null
+     ]
+    ],
+    "reach": "000000f81fffefe37dbeffe77ffe1f0000",
+    "rim": "febf006000300018000c000600038001c0006000c0ff07",
+    "closed": [
+     "down",
+     "left",
+     "right",
+     "up"
+    ]
+   },
+   "4.1": {
+    "name": "Pallet Town - your house 2F",
+    "size": [
+     12,
+     9
+    ],
+    "seen": "ffffffffffffffffffffffffff0f",
+    "stood": "000000000440800708c000000000",
+    "edges": [
+     "down",
+     "left",
+     "right",
+     "up"
+    ],
+    "exits": [
+     [
+      10,
+      2,
+      "stairs",
+      "left",
+      true,
+      "Pallet Town - your house 1F",
+      null,
+      "4.0",
+      null,
+      false,
+      1,
+      [
+       1
+      ]
+     ]
+    ],
+    "visit": 1,
+    "people": [],
+    "sign_tiles": [
+     [
+      11,
+      1,
+      135695579
+     ]
+    ],
+    "reach": "000000feeccfbeeffbfaeffffe0f",
+    "rim": "fe1f001800068001600018000680016000e8ff01",
+    "closed": [
+     "down",
+     "left",
+     "right",
+     "up"
+    ]
+   }
+  },
+  "stays": {
+   "places": {
+    "3.0": [
+     "Pallet Town",
+     1,
+     null
+    ],
+    "4.0": [
+     "Pallet Town - your house 1F",
+     1,
+     [
+      "4.0",
+      1,
+      6,
+      0,
+      0,
+      [],
+      null
+     ]
+    ],
+    "4.1": [
+     "Pallet Town - your house 2F",
+     1,
+     [
+      "4.1",
+      0,
+      1,
+      0,
+      0,
+      [],
+      null
+     ]
+    ]
+   },
+   "crossings": [
+    [
+     "4.1",
+     "4.0",
+     1
+    ],
+    [
+     "4.0",
+     "3.0",
+     6
+    ]
+   ],
+   "current": [
+    "3.0",
+    6,
+    null,
+    0,
+    0,
+    [],
+    null
+   ]
+  },
+  "targets": {
+   "held": {
+    "4.0": [
+     1,
+     [
+      4,
+      8
+     ],
+     [
+      4,
+      8
+     ],
+     3,
+     3,
+     5,
+     0,
+     null,
+     0,
+     0
+    ],
+    "4.1": [
+     1,
+     [
+      10,
+      2
+     ],
+     [
+      10,
+      2
+     ],
+     0,
+     1,
+     0,
+     8,
+     null,
+     8,
+     0
+    ]
+   },
+   "done": []
+  }
+ },
+ "battles": {
+  "fought": [],
+  "current": null,
+  "pending": null
+ },
+ "events": {
+  "acts": 6,
+  "events": [
+   {
+    "act": 6,
+    "place": "Pallet Town",
+    "facts": [
+     "you left your house for the first time"
+    ],
+    "kinds": [
+     "milestone"
+    ],
+    "texts": [],
+    "anchor": null,
+    "open": false,
+    "after": 0,
+    "debug": {
+     "milestones": [
+      "left_house"
+     ],
+     "flags": [
+      "-FLAG_SYS_QL_DEPARTED",
+      "+FLAG_WORLD_MAP_PALLET_TOWN"
+     ],
+     "vars": [
+      "VAR_QLBAK_MAP_LAYOUT=78"
+     ]
+    }
+   }
+  ],
+  "milestones": [
+   "left_house"
+  ]
+ }
+}

@@ -2,8 +2,9 @@
 
 Models do not keep what the game asked of them. The Viridian Mart clerk's request goes by in one
 turn and the turn history shows ten turns; afterwards nothing says it happened but a key item in
-the bag. ``EventLog`` keeps such moments and ``EventLog.text()`` gives the last ``SHOWN`` of them
-for ``Observation.events_text`` (shown by the core under the ``event_log`` switch, logged always).
+the bag. ``EventLog`` keeps such moments and ``EventLog.text()`` gives at most ``SHOWN`` of them, what
+the player was asked or told and items still held before history (WP7.28, see ``text``), for
+``Observation.events_text`` (shown by the core under the ``event_log`` switch, logged always).
 
 What is an event. Every settled reading of the game (the adapter's reading listener, the same
 readings the exploration memory and the battle watch get) is compared with the previous one, from
@@ -14,11 +15,15 @@ RAM only (rule 7):
 - the party growing ("Charmander joined your party"), a member leaving it, or a member's species
   changing ("your Charmander is now Charmeleon");
 - a badge (``FLAG_BADGE01_GET`` .. ``FLAG_BADGE08_GET``);
-- the end of a battle that was lost ("you lost a battle"), or of a battle with a trainer that was
-  won ("you won a battle with a trainer"); a wild battle won, run from or caught is not an event
-  (a catch is, as the party growing); the old man's demonstration is never one;
-- a milestone that has no fact of its own above, the first time it holds: leaving the house,
-  reaching Viridian City or Pewter City, the Pokédex (``milestones.py``);
+- the end of a battle that was lost, or of a battle with a trainer that was won ("you won a battle
+  with a trainer"); a wild battle won, run from or caught is not an event (a catch is, as the party
+  growing); the old man's demonstration is never one. A loss says, from the battle's readings, what
+  it was against and which of the player's Pokémon fainted in it, and is placed where the battle was,
+  not where the white out took the player (WP7.28): "Route 1: you lost a battle against a wild
+  Rattata Lv 3: your Charmander and Pidgey fainted" (a trainer's: "against a trainer's Pidgey Lv 9
+  and Rattata Lv 8"; up to three foes in the order met);
+- a milestone that has no fact of its own above, the first time it holds: reaching Viridian City or
+  Pewter City, the Pokédex (``milestones.py``); not leaving the house since WP7.28;
 - with none of the above, a story flag or var changing (the progress tokens' flags and vars:
   non-temporary flags, vars that are neither map-local nor step counters; not the quest log's
   bookkeeping, ``_BOOKKEEPING``) at a reading where the player is not free, in a scene that showed
@@ -77,6 +82,9 @@ TEXT_TOKENS = 250
 """About how many tokens ``text`` may take; older events lose their quote first."""
 SHORT_QUOTE_TOKENS = 25
 """The quote of an older event when the whole list would be over ``TEXT_TOKENS``."""
+HISTORY_QUOTE_TOKENS = 12
+"""The quote of an event that asks nothing and gained nothing still held, when it is not the latest
+(WP7.28): about one box, the one that says how a battle ended when there is one."""
 
 BADGES = ("BOULDER BADGE", "CASCADE BADGE", "THUNDER BADGE", "RAINBOW BADGE", "SOUL BADGE",
           "MARSH BADGE", "VOLCANO BADGE", "EARTH BADGE")
@@ -84,7 +92,6 @@ BADGES = ("BOULDER BADGE", "CASCADE BADGE", "THUNDER BADGE", "RAINBOW BADGE", "S
 game names them (data/text: "received the BOULDER BADGE")."""
 
 MILESTONE_FACTS = {
-    "left_house": ("", "you left your house for the first time"),
     "reached_viridian_city": ("Viridian City", "you reached Viridian City for the first time"),
     "reached_pewter_city": ("Pewter City", "you reached Pewter City for the first time"),
     "pokedex_obtained": ("", "you received the POKéDEX"),
@@ -92,9 +99,15 @@ MILESTONE_FACTS = {
 """Milestones with no other fact that says they happened (the starter joins the party, the parcel
 enters the bag, a badge is a badge, the rival battle is a battle with a trainer), each with the
 start of the location label it needs: a place milestone also holds when a later one does (a badge
-makes Pewter City and Viridian City "reached"), and it is told only from inside the place."""
+makes Pewter City and Viridian City "reached"), and it is told only from inside the place. Leaving
+the house is not an event since WP7.28: in the Nov 30 Gemma 4 26B run "you left your house for the
+first time" was the whole event log for 190 turns, and it tells nothing a model can use."""
+
+LEFT_HOUSE = "you left your house for the first time"
+"""The fact of the left-house event before WP7.28: such an event in a saved log is never shown."""
 
 FACT_SCENE = "a scene played"
+_GAINED, _LOST_ITEM = "the bag gained ", "the bag no longer holds "
 
 _FREE = frozenset({"free"})
 _BOOKKEEPING = re.compile(r"^[+-]?(FLAG_SYS_QL_|VAR_QL|VAR_QUEST_LOG_)")
@@ -110,6 +123,11 @@ _OUTCOME = re.compile(r"\b(defeated|out of usable|whited out|blacked out)\b", re
 
 def _tokens(text: str) -> int:
     return -(-len(text) // 4)
+
+
+def _ago(now: int, act: int) -> str:
+    ago = max(1, now - act + 1)
+    return "1 turn ago" if ago == 1 else f"{ago} turns ago"
 
 
 @dataclass
@@ -156,10 +174,11 @@ class Event:
     def quote(self) -> str:
         return quote(self.texts, self.anchor)
 
-    def line(self, now: int, quote_tokens: int | None = QUOTE_TOKENS) -> str:
-        ago = max(1, now - self.act + 1)
-        when = "1 turn ago" if ago == 1 else f"{ago} turns ago"
-        facts = "; ".join(self.facts)
+    def line(self, now: int, quote_tokens: int | None = QUOTE_TOKENS, facts: list[str] | None = None) -> str:
+        """``- 5 turns ago, <place>: <facts>. "<quote>"``; ``facts`` in place of the event's own (a
+        fact with words added, ``EventLog.text``)."""
+        when = _ago(now, self.act)
+        facts = "; ".join(self.facts if facts is None else facts)
         line = f"- {when}, {self.place}: {facts}."
         if quote_tokens:
             q = quote(self.texts, self.anchor, quote_tokens)
@@ -181,6 +200,24 @@ class _Base:
 
 def _flat(text: str) -> str:
     return " ".join(text.split())
+
+
+def _and(words: list[str]) -> str:
+    return words[0] if len(words) == 1 else ", ".join(words[:-1]) + f" and {words[-1]}"
+
+
+def _lost_fact(b: dict[str, Any]) -> str:
+    """``you lost a battle against a wild Pidgey Lv 3: your Charmander fainted`` from what the battle's
+    readings showed (``EventLog._watch_battle``); "you lost a battle" when they showed nothing."""
+    fact = "you lost a battle"
+    foes = b.get("foes") or []
+    if foes:
+        fact += f" against {'a trainer' if b.get('trainer') else 'a wild'}"
+        fact += ("'s " if b.get("trainer") else " ") + _and(foes[:3])
+    fainted = b.get("fainted") or []
+    if fainted:
+        fact += f": your {_and(fainted[:6])} fainted"
+    return fact
 
 
 def quote(texts: Iterable[str], anchor: str | None = None, budget: int = QUOTE_TOKENS) -> str:
@@ -331,19 +368,24 @@ class EventLog:
         found: list[tuple[str, str]] = []
         dbg: dict[str, Any] = {}
         # battles
+        lost_at = None
         if facts.mode == "battle":
             if self._battle is None:
-                self._battle = {"trainer": False, "demo": False}
+                self._battle = {"trainer": False, "demo": False, "place": facts.location, "foes": [], "hp": {},
+                                "fainted": []}
+            b = self._battle
             if is_demonstration(ms):
-                self._battle["demo"] = True
+                b["demo"] = True
             elif facts.battle is not None and facts.battle.is_trainer:
-                self._battle["trainer"] = True
+                b["trainer"] = True
+            self._watch_battle(b, facts)
         elif self._battle is not None:
             b, self._battle = self._battle, None
             outcome = facts.snapshot.last_battle_outcome
             if not b["demo"]:
                 if outcome == "lost":
-                    found.append(("lost", "you lost a battle"))
+                    found.append(("lost", _lost_fact(b)))
+                    lost_at = b.get("place")
                 elif b["trainer"] and outcome == "won":
                     found.append(("trainer", "you won a battle with a trainer"))
         base = self._read(facts, flags, vars_)
@@ -399,14 +441,34 @@ class EventLog:
             else:                              # a door's bookkeeping, a first visit, a step's trigger
                 self.quiet.append({"act": self.acts, "place": facts.location, **dbg})
             return []
-        return [self._add(found, dbg, facts)]
+        return [self._add(found, dbg, facts, lost_at)]
+
+    @staticmethod
+    def _watch_battle(b: dict[str, Any], facts) -> None:
+        """One reading in a battle: the opposing Pokémon on the field (species and level, in the order
+        met) and the player's party members whose HP fell to 0 in it (a member at 0 HP from the start
+        had fainted before), for the fact of a lost battle (WP7.28)."""
+        if facts.battle is not None:
+            for foe in facts.battle.opponents:
+                if not foe.absent and foe.species:
+                    name = f"{foe.species} Lv {foe.level}"
+                    if name not in b["foes"]:
+                        b["foes"].append(name)
+        for mon in facts.party:
+            hp = getattr(mon, "hp", None)
+            if getattr(mon, "state", None) != STATE_OK or mon.species is None or hp is None:
+                continue
+            before = b["hp"].get(mon.personality)
+            b["hp"][mon.personality] = hp
+            if hp == 0 and before and mon.species not in b["fainted"]:
+                b["fainted"].append(mon.species)
 
     def _open(self) -> Event | None:
         """The event a change joins: the last one, while it is open and its scene goes on."""
         e = self.events[-1] if self.events else None
         return e if e is not None and e.open and not e.free_seen else None
 
-    def _add(self, found: list[tuple[str, str]], dbg: dict[str, Any], facts) -> Event:
+    def _add(self, found: list[tuple[str, str]], dbg: dict[str, Any], facts, place: str | None = None) -> Event:
         if self._scene is not None:     # flags that changed earlier in this scene belong to this event
             for k, v in self._scene["debug"].items():
                 dbg.setdefault(k, []).extend(v)
@@ -423,7 +485,7 @@ class EventLog:
             for k, v in dbg.items():
                 open_.debug.setdefault(k, []).extend(v)
             return open_
-        ev = Event(act=self.acts, place=facts.location, facts=[f for _, f in found], kinds=[k for k, _ in found],
+        ev = Event(act=self.acts, place=place or facts.location, facts=[f for _, f in found], kinds=[k for k, _ in found],
                    anchor=self._box, debug=dict(dbg))
         ev.texts = [t for _, boxes in self._recent for t in boxes]
         self.events.append(ev)
@@ -486,30 +548,97 @@ class EventLog:
     # --- the text -------------------------------------------------------------------
 
     def text(self) -> str | None:
-        """The last ``SHOWN`` events, oldest first, within about ``TEXT_TOKENS`` tokens; None when
-        there is none."""
-        if not self.events:
+        """At most ``SHOWN`` events, oldest first, within about ``TEXT_TOKENS`` tokens; None when
+        there is none. Which ones, and which keep their words (WP7.28):
+
+        - An event whose only fact is ``LEFT_HOUSE`` (saved before WP7.28) is never shown.
+        - An item gained and gone again is one line: the event that gained it, when that was all it
+          did, is not shown, and the fact of the event that lost it says when and where it came
+          ("the bag no longer holds Oak's Parcel (gained 40 turns ago in Viridian City - Mart)").
+        - Ranks: 0, an event whose words ask or tell the player something (``_REQUEST``), or that
+          gained an item still in the bag; 1, any other event with words; 2, an event with none (a
+          plain milestone such as "you reached Viridian City for the first time").
+        - The latest event is always shown; the other places go to the best ranks, latest first.
+        - Over ``TEXT_TOKENS``: rank 2 lines lose their words, then rank 1 lines are shortened and
+          lose theirs, then rank 0 lines (not the latest) are shortened, then rank 2 and rank 1
+          events are left out, and only then do rank 0 lines lose their words; oldest first each time.
+
+        Before, the last six were shown and the oldest lost their words first: in the Nov 30 runs the
+        lines that took the room were the party joining, the rival battle won and leaving the house,
+        which the facts block and the team already show."""
+        events = [e for e in self.events if e.facts != [LEFT_HOUSE]]
+        if not events:
             return None
-        shown = self.events[-SHOWN:]
-        hidden = len(self.events) - len(shown)
-        lines = [e.line(self.acts) for e in shown]
-        total = sum(_tokens(x) for x in lines)
-        for i in range(len(shown) - 1):      # the oldest first lose words
-            if total <= TEXT_TOKENS:
-                break
-            short = shown[i].line(self.acts, SHORT_QUOTE_TOKENS)
-            total -= _tokens(lines[i]) - _tokens(short)
-            lines[i] = short
-        for i in range(len(shown) - 1):
-            if total <= TEXT_TOKENS:
-                break
-            bare = shown[i].line(self.acts, None)
-            total -= _tokens(lines[i]) - _tokens(bare)
-            lines[i] = bare
+        held = set(self._base.items.values()) if self._base is not None else None
+        facts: dict[int, list[str]] = {}            # index -> facts with words added
+        folded: set[int] = set()
+        for i, e in enumerate(events):
+            gained = [f[len(_GAINED):] for f in e.facts if f.startswith(_GAINED)]
+            for name in gained:
+                j = next((j for j in range(i + 1, len(events)) if _LOST_ITEM + name in events[j].facts), None)
+                if j is None:
+                    continue
+                if len(gained) == len(e.facts) and all(
+                        any(_LOST_ITEM + n in events[k].facts for k in range(i + 1, len(events))) for n in gained):
+                    later = facts.setdefault(j, list(events[j].facts))
+                    k = later.index(_LOST_ITEM + name)
+                    later[k] += f" (gained {_ago(self.acts, e.act)} in {e.place})"
+                    folded.add(i)
+        rank: dict[int, int] = {}
+        for i, e in enumerate(events):
+            if i in folded:
+                continue
+            still = [f[len(_GAINED):] for f in e.facts if f.startswith(_GAINED)]
+            still = [n for n in still if (held is None or n in held)
+                     and not any(_LOST_ITEM + n in events[k].facts for k in range(i + 1, len(events)))]
+            told = e.kinds != ["lost"] and any(_REQUEST.search(_flat(t)) for t in e.texts) \
+                and not any(o.place == e.place for o in events[i + 1:])
+            if still or told:
+                rank[i] = 0
+            elif e.quote:
+                rank[i] = 1
+            else:
+                rank[i] = 2
+        latest = len(events) - 1
+        order = sorted((i for i in rank if i != latest), key=lambda i: (rank[i], -i))
+        shown = sorted(order[:SHOWN - 1] + ([latest] if latest in rank else []))
+        hidden = len(rank) - len(shown)
+        words = {0: QUOTE_TOKENS, 1: HISTORY_QUOTE_TOKENS, 2: None}
+        lines = {i: events[i].line(self.acts, QUOTE_TOKENS if i == latest else words[rank[i]], facts=facts.get(i))
+                 for i in shown}
+        total = sum(_tokens(x) for x in lines.values())
+
+        def shrink(ranks, quote_tokens) -> None:
+            nonlocal total
+            for i in shown:
+                if total <= TEXT_TOKENS:
+                    return
+                if i == latest or rank[i] not in ranks or i not in lines:
+                    continue
+                new = events[i].line(self.acts, quote_tokens, facts=facts.get(i))
+                if _tokens(new) < _tokens(lines[i]):
+                    total -= _tokens(lines[i]) - _tokens(new)
+                    lines[i] = new
+
+        def drop(ranks) -> None:
+            nonlocal total, hidden
+            for i in shown:
+                if total <= TEXT_TOKENS:
+                    return
+                if i != latest and rank[i] in ranks and i in lines:
+                    total -= _tokens(lines.pop(i))
+                    hidden += 1
+
+        shrink({2}, None)
+        shrink({1}, None)
+        shrink({0}, SHORT_QUOTE_TOKENS)
+        drop({2})
+        drop({1})
+        shrink({0}, None)
         head = []
         if hidden:
-            head.append(f"({hidden} earlier {'event is' if hidden == 1 else 'events are'} not shown.)")
-        return "\n".join(head + lines)
+            head.append(f"({hidden} other {'event is' if hidden == 1 else 'events are'} not shown.)")
+        return "\n".join(head + [lines[i] for i in shown if i in lines])
 
     # --- checkpoints ----------------------------------------------------------------
 
