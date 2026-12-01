@@ -388,3 +388,7 @@ Audit of game 2 (one reader, all 300 turns):
   never gone to; two JSON objects in one reply (202) not rescued; 20 `also_listed` refusals.
 - Known ones seen again: a lost battle's result does not say the party was healed, which is where its
   158-turn healing goal began.
+
+14:27. Full game 3 (`bench_12b_choice_notypes`, trial seed 1002, 150 turns) ended at 14:26: `left_house` 4,
+no more, and no battle, so it says nothing of the menus. Being audited. The last game (base, seed 1002,
+150 turns) is running.
