@@ -26,3 +26,8 @@ states/firered/quick.state
 # Named saves (python -m harness save)
 saves/
 probes/
+
+# API keys: never commit
+api_key.txt
+*.key
+.env
