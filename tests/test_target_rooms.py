@@ -25,6 +25,7 @@ the run's turns 351 to 387 and 467 to 478 replayed through ``act``: the game goe
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -222,8 +223,25 @@ def _replay(a, state: str, first: int, last: int) -> dict[int, tuple]:
             continue
         r = a.act([action_from_json(x, "actions") for x in rec["actions"]], auto_advance_text=True,
                   walk_around=WalkAround(2.0, 4))
-        assert r.feedback == rec["feedback"], rec["turn"]
+        assert old_words(r.feedback) == CHANGED.get(rec["turn"], rec["feedback"]), rec["turn"]
     return out
+
+
+_THROUGH = re.compile(r"to the (?:door|entrance|exit|stairs) at (\(-?\d+,-?\d+\)) and went through it into ")
+_WENT = re.compile(r"Went through the (?:door|entrance|exit|stairs) at (\(-?\d+,-?\d+\)) into ")
+
+
+def old_words(feedback: str) -> str:
+    """A walk through a door as it was said before WP2.17 ("Walked 7 steps to (4,8), then entered X.")."""
+    feedback = _THROUGH.sub(r"to \1, then entered ", feedback)
+    return _WENT.sub(r"Went through \1, then entered ", feedback)
+
+
+#: Feedback that WP2.17 changed beyond that: a walk to someone who stepped off their tile follows them.
+CHANGED = {
+    469: ("Walked 7 steps to (16,21), next to (15,21) (the one you walked to moved there from (16,21)), "
+          "facing left, then a dialog opened. The text was advanced for you (2 boxes), and you can move again."),
+}
 
 
 @pytest.mark.rom

@@ -145,6 +145,7 @@ SYMBOLS = {
     "sMenu_Menu":                                                 (0x0203ADE4, 0xC),  # l sMenu
     "Task_YesNoMenu_HandleInput":                                 (0x0809CE54, 0x74),  # l
     "Task_MultichoiceMenu_HandleInput":                           (0x0809CC98, 0xB0),  # l
+    "Hask_MultichoiceGridMenu_HandleInput":                       (0x0809CFDC, 0x64),  # l
     "Task_MapNamePopup":                                          (0x080981AC, 0x140),  # l
     "WaitForAorBPress":                                           (0x0806B898, 0xA4),  # l
     "IsFieldMessageBoxHidden":                                    (0x0806951C, 0x1A),  # g
@@ -177,6 +178,10 @@ SYMBOLS = {
     "Task_ContinueScript":                                        (0x0807DD04, 0x1E),  # l
     "Task_BarnDoorWipe":                                          (0x0807F204, 0xF6),  # g
     "Task_RushInjuredPokemonToCenter":                            (0x0807F45C, 0x194),  # l
+    "Task_EnableScriptAfterMusicFade":                            (0x0807F0C8, 0x22),  # l
+    "Task_RegionMap":                                             (0x080C04E4, 0x2EC),  # l
+    "sRegionMap":                                                 (0x020399D4, 0x4),  # l
+    "sMapCursor":                                                 (0x020399E4, 0x4),  # l
     "gSpecialVars":                                               (0x0815FD0C, None),  # g
     "gFieldCallback":                                             (0x03005020, 0x4),  # g
     "FieldCB_SafariZoneRanOutOfBalls":                            (0x0807E3EC, 0x20),  # g

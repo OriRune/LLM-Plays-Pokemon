@@ -396,13 +396,13 @@ def test_rom_across_pallet_town(adapter):
 @pytest.mark.rom
 def test_rom_into_a_door_a_stairs_tile_and_onto_an_exit_mat(adapter):
     r, f = act(adapter, STATES / "s2_pallet_outdoors.state", [WalkTo(16, 13), Press(Button.A)])
-    assert r.feedback == "Walked 16 steps to (16,13), then entered Pallet Town - Professor Oak's Lab."
+    assert r.feedback == "Walked 16 steps to the door at (16,13) and went through it into Pallet Town - Professor Oak's Lab."
     assert f.location == "Pallet Town - Professor Oak's Lab" and r.stop_event == "map_changed"
     assert r.executed == (WalkTo(16, 13),)                   # the A after it is dropped: a new place
     r, f = act(adapter, STATES / "s1_bedroom.state", [WalkTo(10, 2)])
-    assert r.feedback == "Walked 8 steps to (10,2), then entered Pallet Town - your house 1F."
+    assert r.feedback == "Walked 8 steps to the stairs at (10,2) and went through it into Pallet Town - your house 1F."
     r, f = act(adapter, READER / "lab_pokedex.state", [WalkTo(6, 12)])
-    assert r.feedback == "Walked 8 steps to (6,12), then entered Pallet Town."
+    assert r.feedback == "Walked 8 steps to the exit at (6,12) and went through it into Pallet Town."
     assert (f.snapshot.x, f.snapshot.y) == (16, 14)
 
 
@@ -537,7 +537,7 @@ def test_rom_a_trial_with_walks_replays(tmp_path, rom_path, capsys):
     assert [r.actions[0] for r in recs] == [WalkTo(13, 17), WalkTo(60, 3), Press(Button.UP), WalkTo(16, 13), WalkTo(6, 4)]
     assert recs[0].executed == (WalkTo(13, 17), Button.A)
     assert recs[1].feedback == "(60,3) is not in this place, which goes from (0,0) to (23,19)."
-    assert recs[3].stop_event == "map_changed" and "then entered Pallet Town - Professor Oak's Lab" in recs[3].feedback
+    assert recs[3].stop_event == "map_changed" and "went through it into Pallet Town - Professor Oak's Lab" in recs[3].feedback
     assert all("walks" in r.extra["act_details"] for r in recs)
     assert '{"walk_to": [x, y]}' in recs[0].prompt
     assert "Turn 1: asked walk to (13,17), A. Ran all of it. Result: Walked" in recs[1].prompt

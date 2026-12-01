@@ -118,6 +118,7 @@ _MODE_WORDS = {
     "pc_item_submenu": "a submenu for an item stored in the PC is open",
     "pc_storage_menu": "the PC's Pokémon storage menu is open",
     "pc_box": "the PC's Pokémon storage boxes are open (not read by the harness)",
+    "town_map": "the town map is open",
 }
 
 

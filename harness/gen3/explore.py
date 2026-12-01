@@ -452,7 +452,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from harness.gen3.facts import place_label
-from harness.gen3.pathfind import Body, Distances, Way, read_terrain
+from harness.gen3.pathfind import Body, Distances, Way, read_terrain, read_unloaded
 from harness.gen3.tilemap import (
     ANOTHER_LEVEL,
     DIRECTIONS,
@@ -2845,7 +2845,7 @@ class _Finder:
 
     def _side_pick(self, side: str, t: tuple[int, int], steps: int) -> _Pick:
         text = (f"The {SIDE_WORDS[side]} side of this place has not been seen: ({t[0]},{t[1]}), "
-                f"{_steps_words(steps)} from here{_of_you(self.at, t)}, brings more of it into view.")
+                f"{_steps_words(steps)} from here{_of_you(self.at, t, steps)}, brings more of it into view.")
         return _Pick(2, side, t, steps, text, front=_front(self.m, side))
 
     # --- class 3: ground seen and not walked ---------------------------------------------------
@@ -2880,7 +2880,7 @@ class _Finder:
         return self._ground_pick((tx, ty), steps)
 
     def _ground_pick(self, t: tuple[int, int], steps: int) -> _Pick:
-        text = f"Ground you have not walked: ({t[0]},{t[1]}), {_steps_words(steps)} from here{_of_you(self.at, t)}."
+        text = f"Ground you have not walked: ({t[0]},{t[1]}), {_steps_words(steps)} from here{_of_you(self.at, t, steps)}."
         return _Pick(3, t, t, steps, text)
 
     # --- class 4: elsewhere ----------------------------------------------------------------
@@ -2938,7 +2938,7 @@ class _Finder:
             walk = f"{_steps_words(walked)} from here"
             if way.stand not in link.tiles or len(link.tiles) > 1:
                 walk += f" to ({way.stand[0]},{way.stand[1]})"
-            walk += _of_you(self.at, way.stand)
+            walk += _of_you(self.at, way.stand, walked)
         through = f"through {words}, {walk}, {_use_words(link.kind, press)}"
         if n > 1:
             through = f"{n} exits away, first {through}"
@@ -3128,10 +3128,18 @@ def _bearing(dx: int, dy: int) -> str:
     return "-".join(p for p in (ns, ew) if p) or "at"
 
 
-def _of_you(at: tuple[int, int], t: tuple[int, int]) -> str:
+def _of_you(at: tuple[int, int], t: tuple[int, int], steps: int | None = None) -> str:
     """`` (north-east of you)`` for tile ``t`` seen from ``at``, as the target lines say it (WP7.17,
-    WP7.23); empty for the tile the player stands on."""
-    return "" if t == at else f" ({_bearing(t[0] - at[0], t[1] - at[1])} of you)"
+    WP7.23); empty for the tile the player stands on. With ``steps``, the walk there: when it is long
+    by the rule of the explored text (``LONG_WAY_RATIO`` times the straight distance and
+    ``LONG_WAY_EXTRA`` steps more), `` (north of you, though only 7 tiles away)`` (WP2.17: in Viridian
+    Forest "(18,34), 143 steps from here (north of you)" named a tile 7 tiles away, and the walk went
+    the long way round with nothing to say the count was not a slip)."""
+    if t == at:
+        return ""
+    straight = abs(t[0] - at[0]) + abs(t[1] - at[1])
+    far = steps is not None and steps >= LONG_WAY_RATIO * straight and steps - straight >= LONG_WAY_EXTRA
+    return f" ({_bearing(t[0] - at[0], t[1] - at[1])} of you" + (f", though only {straight} tiles away)" if far else ")")
 
 
 class WayReader:
@@ -3155,7 +3163,9 @@ class WayReader:
         t = read_terrain(bridge, profile)
         if t.map_id != _map_id(key):
             return None
-        shape = (t.map_id, t.width, t.height, t.surfing, tuple(map(tuple, t.grid.blocks)))
+        # A Cut tree or a rock off the screen closes its tile as one on the screen does (WP2.17).
+        t.bodies = t.bodies + tuple(b for b in read_unloaded(bridge, profile) if b.fixed)
+        shape =(t.map_id, t.width, t.height, t.surfing, tuple(map(tuple, t.grid.blocks)))
         if shape != self._shape:
             self._shape, self._terrain, self._graph, self._last = shape, t, {}, None
         else:
@@ -3501,7 +3511,7 @@ def _exit_mark(g: _Group, way: Way | None, at: tuple[int, int] | None = None) ->
         return "no way found from here"
     n, (x, y) = _walked(way), way.stand
     if n:
-        text = f"{_steps_words(n)} from here to ({x},{y}){_of_you(at, (x, y)) if at is not None else ''}"
+        text = f"{_steps_words(n)} from here to ({x},{y}){_of_you(at, (x, y), n) if at is not None else ''}"
     else:
         text = "you stand on it" if g.kind in (K_MAT, K_STAIRS) else f"you stand at ({x},{y})"
     if g.untried and g.kind in _USE_WORDS:
