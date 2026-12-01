@@ -21,7 +21,7 @@ calling it help.
 
 ## Goals, in order
 
-- [ ] 1. The 12B queue finishes, each step read and logged as it ends. (Changed at 23:26, see below.)
+- [x] 1. The 12B queue finishes, each step read and logged as it ends. (Changed at 23:26, see below.)
 - [x] 2. The hosted Gemma 26B goal-review preview (E2, E4) is read and logged; balance checked.
 - [ ] 3. Every run is audited. Each "harness wrong" claim is verified in code or emulator before a
       fix; fixes go on a branch, are tested, and are merged.

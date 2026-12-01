@@ -230,3 +230,27 @@ in `api_key.txt` goes only into `OPENROUTER_API_KEY` for a run's process.
     then lost to a Pidgey and was sent home; base seed 2 reached it at 173 and turned back for its lab
     goals. So both arms leave the lab at about the same time; the difference came after, and one game
     does not say whether the review made it. Reader audit follows when seed 2 ends.
+- Dec 1, 10:13. E2 done: base 0/2, clean review arm (`goal_review` alone) 1/2, passed at 118 turns. Two
+  games a side cannot tell these apart: no difference shown. The limit fired in none of the 12
+  reviews, so the forced drop is untested in play in every run of the night. Audit by one reader;
+  marked (v) is checked by me in the logs, the rest is the reader's.
+  - The stale boy goal left the goals at turn 113 (r1: the model's own false `done`, "I've already
+    talked to the spiky-haired boy" (v)), 112 (b1), 157 (r2, review "drop"; put back by the model's
+    own reply at 158 as a side goal (v), where it stayed) and 167 (b2, own reply). With and without
+    the review it went early on seed 1 and late on seed 2.
+  - The pass: at turn 217 at the dead end (19,2) the model followed the target's line west to the
+    north edge (v). Base seed 1 went the other way there and lost to a Pidgey at low HP; base seed 2
+    turned back for lab goals; review seed 2 ran out of budget about 4 tiles from that edge (reader).
+  - `goal_check` was off in all four. Its line "the spiky-haired boy has left this place" was logged
+    in 12, 67, 13 and 56 turns and shown in no prompt (v), so E2 tests giving up a goal after empty
+    tiles, not being told. A single-switch `goal_check` arm is the obvious next test of E2; not run.
+  - Base seed 2's 6 skipped turns (v: 128, 140, 142, 144, 145, 209): reader: five are JSON with an
+    unclosed `goals` list and copied `[in X; written turn N]` tags (seen by me at 128), one truncated.
+    Likely harness-made: the tag ends in a bracket. Known skip pattern; now with a cause to test.
+  - Base seed 1 spent its last 25 turns on "Heal Bulbasaur" at full HP. The result line gave
+    "HP 4→0/22 (fainted)" and never that the party was healed at home; the facts and Mom's text do
+    (v). Open, small: say in the result that the party was healed.
+- Dec 1, 10:13. Full suite on `orch`: 3,252 passed, 7 skipped (9:05). `orch` merged into `main` at
+  `1a1b4d9` and pushed (`choice_types`, `goal_review_turns`, wording fixes, docs). 12B server stopped,
+  Ornith 1.5 9B started (Vulkan), goal 6 runs from the new worktree `run5` at `1a1b4d9`: B3 and B5,
+  base against choice, ten seeds, 40 trials, text only.
