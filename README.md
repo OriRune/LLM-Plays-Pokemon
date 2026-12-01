@@ -74,6 +74,11 @@ Opt-in switches, in no preset:
 | `walk_around` | When an answer starts with direction presses and one of them is blocked before the last, the harness walks to where those presses would have ended, if that tile can be stood on and the way is short (at most presses × 2 + 4 steps, never through a door or over a ledge the presses would not have jumped). Needs `pathfinder`. Off by default. With `pathfinder`, the lists of things not yet tried also say what cannot be walked to from here and what is a long way off, and a walk that finds no way says why. |
 | `explore_target` | One line naming where there is still something to find, as a tile to walk to: first a way out of the place that was seen and not used, then a side of the place not seen yet, then ground not walked, then the exit toward another place with something left. It keeps one target until it is reached. Strong help: a walker that only follows the line gets through the opening of the game. Needs `exploration_map` and `pathfinder`. |
 | `visit_record` | After going through a door: how many times the place was visited and what the last visit there held, and a line of the last places in order when they keep changing. Never says where to go. Needs `exploration_map`. |
+| `goal_check` | Under each goal that names coordinates, one line saying what is at them right now in the place the player is in, and in the place the goal is about ("In Route 1, (20,16) is where you last saw the boy, talked to once. You are in Pallet Town now."). Never says whether the goal is right. Needs `knowledge_base` and `ram_facts`. |
+| `event_log` | A short list of the moments the game's own state changed (an item gained or gone, a battle with a trainer, a scene), each with the place, how long ago, and the text the game showed. Needs `ram_facts`. |
+| `asked_line` | The newest thing the game asked or told the player to do, in the game's words, shown right before the goals while what was handed over with it is still held ("... Can I get you to take it to him?" You were given Oak's Parcel, which is still in your bag."). Needs `ram_facts`. |
+| `goal_review` | In each reflection the model must answer keep, done or drop for every goal. A goal kept through 3 reviews with no progress needs a new plan to be kept again, or, with `prompt.goal_review_limit = "drop"`, cannot be kept: if the model still keeps it, the harness sets it aside and says so. Needs `reflection`. |
+| `menu_choice` | The model picks a menu entry by its name, `{"choose": "FIGHT"}`, and the harness moves the cursor and presses A; menus are shown as a plain list. Works in battles, the bag, the party, the start menu, yes/no questions, shops and the PC. Buttons still work. Needs `dialog_text`. |
 | `thinking_on_demand` | The model thinks only on a turn that shows a notice or follows an invalid answer; `model.thinking_max_tokens` stops a thinking call that runs on and asks again without thinking. |
 
 ### The model's memory (with `knowledge_base`)
@@ -269,6 +274,18 @@ To continue: .venv/bin/python -m harness run configs/kb_full_explore_strata.toml
 ```
 
 writes one page from the run folders: how far each model got, every game with its milestones by turn, how the model and harness behaved (skipped turns, notices, thinking, time), and the probe scores. `--since YYYYMMDD` leaves out older runs. The configs named `configs/ladder_*.toml` give every model the same help, so their rows can be compared.
+
+## Short tests from saves (the bench)
+
+A full game from the bedroom takes an hour of a local model and gives one sample, and the same model with the same help can get its starter at turn 27 or at turn 176 depending on the seed. The bench tests one thing at a time from a real save, several seeds each:
+
+```
+.venv/bin/python tools/bench.py list
+.venv/bin/python tools/bench.py run configs/bench_12b_base.toml configs/bench_12b_choice.toml --group battles --seeds 3
+.venv/bin/python tools/bench.py report runs/bench
+```
+
+Battles (B1 to B7: the lab rival, wild battles at full and at low HP, the Route 22 rival, a forest trainer, Brock) pass when the battle is won and fail at once when it is lost. Errands (E1 to E6: carry the parcel back, let go of a goal about someone who left, find the Mart, get the starter, heal, leave the city north) pass on a milestone or a place reached. Runs go to `runs/bench/`; a run stopped halfway picks up where it left off; the report is a table of passed/trials with the median turns.
 
 ## Leaving a run alone
 
