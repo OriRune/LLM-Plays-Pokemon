@@ -1,0 +1,45 @@
+# Gemma 4 12B QAT Q4_0 from its turn-300 save (runs/20261129-231317_*, Viridian City, ten turns before
+# it walked into the Mart and was given the parcel), so that the model lives through the clerk's
+# scene on today's code. Pass: pokedex_obtained (run with --scenario s4_pokedex). Reflections do not
+# think (Nov 30, 2026: the same result at a 2,000 cap, and 6 of 7 still cut at 6,000).
+# This arm: the ladder's help.
+
+[model]
+base_url = "http://127.0.0.1:8081/v1"
+name = "gemma-4-12b-it-qat-q4_0"
+temperature = 0.2
+max_tokens = 500
+thinking = "medium"
+thinking_style = "chat_template_kwargs"
+thinking_max_tokens = 2000
+# A call the server fails (its repeated-token runaway is caught as one) is tried again after 10 s:
+# 5 turns of the last run were skipped that way.
+outage_wait_s = 60
+thinking_reflections = "none"
+request_timeout_s = 120.0
+json_schema = false
+
+[help]
+preset = "full"
+notes = false
+commentary = true
+knowledge_base = true
+reflection = true
+side_goals = true
+pathfinder = true
+walk_around = true
+place_notes = true
+thinking_on_demand = true
+explore_target = true
+
+[run]
+scenario = "open_run"
+trials = 1
+rom_path = "../Pokemon Fire Red.gba"
+runs_dir = "../runs"
+base_seed = 1000
+
+# The rays map (row spans plus what lies along the four lines from the player): Gemma 12B answered
+# 92% of 423 questions about real maps right with it, 84% with spans, 73% with the grid (tools/probe_map.py).
+[prompt]
+map_style = "rays"
