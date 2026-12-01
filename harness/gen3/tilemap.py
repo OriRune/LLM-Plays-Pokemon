@@ -78,6 +78,12 @@ What the map covers (fairness: only what the screen shows):
   is); every style carries the same lines under the map, which only ``compass`` changes (offsets).
   Every style's first line says once which way the axes run (``AXES``, WP7.17: "y grows downward:
   a smaller y is further up/north").
+- Rows and columns past the map's edge (WP2.17). Where a connected map goes on, the window shows its
+  tiles in this map's coordinates (y80 to y84 on Route 2 are Viridian City's). Every style says so
+  right after its first line ("Rows y80 to y84 are the next place, not this one: a step from y79 to
+  y80 enters it, and coordinates start again there."), "Next to you" adds "in the next place" to such
+  a tile, and a ``rays`` line that crosses the edge ends "(the next place from 1 step away)". The
+  place is never named: the screen does not show it until the player crosses.
 - The plain text map holds only what the screen shows. ``render(tm, notes)`` with ``MapNotes`` (from
   the exploration memory, ``explore.Explorer.map_notes``) is the memory rendering: the same text with
   where each door, stairs or mat leads and how often it was used, or that it was not entered yet,
@@ -339,6 +345,19 @@ class TileMap:
     connects (``gMapConnectionFlags``, WP7.24): nothing past that edge can lead on, so the exploration
     memory knows how far the place goes that way once its last row or column has been on screen. Every
     side of a room. Empty when not read (a tile map made by hand)."""
+    size: tuple[int, int] | None = None
+    """The current map's width and height in tiles; None for a tile map made by hand."""
+
+    def past_edge(self, x: int, y: int) -> bool:
+        """(x, y) lies past the current map's edge, in the map connected there (WP2.17): rows and
+        columns past an edge with no connection are never shown (``view``). The text says such rows
+        are the next place, which a step across the edge enters: L T153 to T157 pressed DOWN into
+        Viridian City three times to read "the sign just below me", which was Viridian City's.
+        Never named: the plain map shows only what the screen shows."""
+        if self.size is None:
+            return False
+        w, h = self.size
+        return not (0 <= x < w and 0 <= y < h)
 
     @property
     def width(self) -> int:
@@ -759,13 +778,16 @@ def read_tilemap(bridge, profile, mode_state=None) -> TileMap | None:
                 beyond.add(tile)
             else:
                 sign_ids[tile] = scripts.get(tile, 0)
+    view = _trimmed_view(g, (px, py))
+    size = (g.xs - 15, g.ys - 14)        # VMap.Xsize = width + 15 (see off_map_edge)
     return TileMap(map_id=(group, number), left=left, top=top, rows=tuple("".join(r) for r in cells),
                    player=(px, py), facing=facing, under=under, press=press, things=tuple(things),
                    surfing=g.surfing, stairs=frozenset(stairs), walls=frozenset(walls), signs=signs,
-                   sign_ids=sign_ids, beyond=frozenset(beyond), looks=looks, view=_trimmed_view(g, (px, py)),
+                   sign_ids=sign_ids, beyond=frozenset(beyond), looks=looks, view=view,
                    closed=frozenset(side for side, bit in (("up", CONNECTION_NORTH), ("down", CONNECTION_SOUTH),
                                                            ("left", CONNECTION_WEST), ("right", CONNECTION_EAST))
-                                    if not g.connections & bit))
+                                    if not g.connections & bit),
+                   size=size)
 
 
 def _trimmed_view(g: FieldGrid, player: tuple[int, int]) -> tuple[int, int, int, int] | None:
@@ -1031,6 +1053,27 @@ def _walls(tm: TileMap) -> list[str]:
     return ["Wall between: " + ", ".join(f"({a[0]},{a[1]}) and ({b[0]},{b[1]})" for a, b in sorted(tm.walls))]
 
 
+def _edge_lines(tm: TileMap) -> list[str]:
+    """One line per side whose rows or columns shown lie past the current map's edge
+    (``TileMap.past_edge``, WP2.17): ``Rows y80 to y84 are the next place, not this one: a step from
+    y79 to y80 enters it, and coordinates start again there.`` Under every style, right after the
+    first line; about 30 tokens a side, on screens at a map's connected edge only."""
+    if tm.size is None:
+        return []
+    x0, y0, x1, y1 = tm.shown
+    w, h = tm.size
+    lines = []
+    for axis, first, last, inside, outside in (("y", y0, -1, 0, -1), ("y", h, y1, h - 1, h),
+                                                ("x", x0, -1, 0, -1), ("x", w, x1, w - 1, w)):
+        if first > last:
+            continue
+        word = "Row" if axis == "y" else "Column"
+        what = f"{word} {axis}{first} is" if first == last else f"{word}s {axis}{first} to {axis}{last} are"
+        lines.append(f"{what} the next place, not this one: a step from {axis}{inside} to {axis}{outside} "
+                     "enters it, and coordinates start again there.")
+    return lines
+
+
 def _header(tm: TileMap) -> str:
     px, py = tm.player
     text = f"You are @ at x={px}, y={py}, facing {tm.facing}"
@@ -1201,7 +1244,7 @@ def _next_to_you(tm: TileMap, marked: dict[Thing, str] | None = None, notes: Map
             thing = next((t for t in tm.things if (t.x, t.y) == (x, y) and ANOTHER_LEVEL not in t.word), None)
             if thing is not None and marked.get(thing):
                 word = f"{marked[thing]} {word}"
-        parts.append(f"{direction} ({x},{y}) {word}")
+        parts.append(f"{direction} ({x},{y}) {word}" + (" in the next place" if tm.past_edge(x, y) else ""))
     return ("Next to you: " + ", ".join(parts)) if parts else None
 
 
@@ -1351,12 +1394,15 @@ def _ray_lines(tm: TileMap, marked: dict[Thing, str]) -> list[str]:
         dx, dy = DIRECTIONS[direction]
         runs: list[list] = []          # [word, first step, last step, last tile]
         end = None
+        crossed = None                 # WP2.17: the step that leaves this place, if the line does
         x, y, k = px, py, 0
         while True:
             nx, ny, k = x + dx, y + dy, k + 1
             if not tm.in_view(nx, ny):
                 end = "the edge of the view"
                 break
+            if crossed is None and tm.past_edge(nx, ny):
+                crossed = k
             if tuple(sorted(((x, y), (nx, ny)), key=lambda t: (t[1], t[0]))) in tm.walls:
                 end = f"a wall before ({nx},{ny})"
                 break
@@ -1376,7 +1422,10 @@ def _ray_lines(tm: TileMap, marked: dict[Thing, str]) -> list[str]:
                 parts.append(f"{word} {a} to {b} steps away")
         if end:
             parts.append(end)
-        lines.append(f"{direction}: " + ", then ".join(parts))
+        line = f"{direction}: " + ", then ".join(parts)
+        if crossed is not None:
+            line += f" (the next place from {crossed} step{'s' if crossed > 1 else ''} away)"
+        lines.append(line)
     return lines
 
 
@@ -1443,6 +1492,7 @@ def render(tm: TileMap, notes: MapNotes | None = None, *, style: str = "grid") -
         lines = [_SPANS_HEAD + header] + _span_lines(tm, marked)
         if style == "rays":
             lines += _ray_lines(tm, marked)
+    lines[1:1] = _edge_lines(tm)
     legend = style if style in ("grid", "cells") else "words"
     lines += _tail(tm, marked, notes, legend, offsets=style == "compass")
     return "\n".join(lines)

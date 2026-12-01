@@ -30,6 +30,7 @@ import pytest
 from harness.core.interfaces import Button, Press, WalkAround, WalkTo
 from harness.core.reply import action_from_json
 from harness.gen3.explore import AWAY_STEPS, Explorer, MapMemory
+from tests.test_target_rooms import old_words
 from tests.test_target import FIELD, _place, _Reach, _target
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -139,7 +140,14 @@ def test_rom_turns_101_to_150_the_north_follows_the_player_and_outlasts_the_ledg
         if rec["turn"] == 121:      # the refusal for length now names the walk_to (WP7.23)
             assert want.endswith("too long for these presses (at most 14).")
             want = want[:-1] + '; {"walk_to": [17, 17]} walks it.'
-        assert r.feedback == want, rec["turn"]
+        if rec["turn"] == 134:      # the person walked to stepped off the tile: followed (WP2.17)
+            assert want == "Walked 21 steps to (19,16), then nothing changed."
+            want = ("Walked 21 steps to (19,16), next to (18,16) (the one you walked to moved there from (19,16)), "
+                    "facing left, then a dialog opened. The text was advanced for you (3 boxes), and you can move again.")
+        if rec["turn"] <= 144:      # after it the frames differ (the talk at T134), and with them encounters
+            assert old_words(r.feedback) == want, rec["turn"]
+        else:
+            break
     # 1: at (17,22), north of (12,25), the north is named from the gap at (10,20) the way on goes through.
     assert where[120] == (17, 27) and lines[120].startswith("The north side of this place has not been seen: (12,25)")
     assert where[121] == (17, 22)
@@ -147,7 +155,7 @@ def test_rom_turns_101_to_150_the_north_follows_the_player_and_outlasts_the_ledg
                           "brings more of it into view.")
     # 2: below the ledges, the north again (logged: "The west side ... (7,21)" from turn 142).
     assert where[142] == (19, 29)
-    after = [lines[t] for t in range(142, 151) if lines[t]]
+    after = [lines[t] for t in range(142, 146) if lines[t]]
     assert after and all(line.startswith("The north side of this place has not been seen: (16,13)") for line in after)
 
 

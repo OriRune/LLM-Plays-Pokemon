@@ -68,7 +68,7 @@ START_STATES = [
 ] + [ROOT / "tests" / "fixtures" / "people" / "near_bug_catcher.state"]
 CHAIN = 6
 _NAMES = {Button.UP: "up", Button.DOWN: "down", Button.LEFT: "left", Button.RIGHT: "right"}
-_TO = re.compile(r"[Ww]alked \d+ steps? to \((-?\d+),(-?\d+)\)(?:, (next to|across the counter from) \((-?\d+),(-?\d+)\))?")
+_TO = re.compile(r"[Ww]alked \d+ steps? to (?:the (?:door|entrance|exit) at )?\((-?\d+),(-?\d+)\)(?:, (next to|across the counter from) \((-?\d+),(-?\d+)\))?")
 
 
 class Soak(Executor):
@@ -185,7 +185,7 @@ def _check(ex: Soak, acts, result, details, records, start_map) -> list[str]:
         pos, facing = (s.x, s.y), s.facing
         first_map = (mine[0].before.snapshot.map_group, mine[0].before.snapshot.map_num)
         changed_map = (s.map_group, s.map_num) != first_map
-        tx, ty = w["target"]
+        tx, ty = w.get("moved") or w["target"]      # WP2.17: a walk that followed someone who moved
         if changed_map and not (w["kind"] == "warp" and w["ended"] == "arrived"):
             bad.append(f"walk to {w['target']} changed the map without arriving through a warp ({w['ended']})")
         if w["ended"] != "arrived":

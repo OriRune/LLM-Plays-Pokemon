@@ -89,7 +89,7 @@ from dataclasses import dataclass, field
 from harness.gen3.tilemap import (
     BLOCKED, COUNTER, DIRECTIONS, DOOR, GRASS, LEDGE, MAP_OFFSET, OBJ_CURRENT, OBJ_ELEVATION,
     AVATAR_OBJECT_ID, OBJ_FLAGS0, OBJ_FLAGS2, OBJ_LOCAL_ID, OBJ_MAP_GROUP, OBJ_MAP_NUM, OBJ_PREVIOUS, OBJECT_EVENT_SIZE, OBJECT_EVENTS_COUNT, OPEN, PRESS_WARP,
-    SIDE, SIGN, STEP_WARP, FieldGrid, sign_events, sign_sides,
+    SB1_POS, SIDE, SIGN, STEP_WARP, VIEW_DOWN, VIEW_LEFT, VIEW_RIGHT, VIEW_UP, FieldGrid, sign_events, sign_sides,
 )
 
 MAX_WALK_STEPS = 64
@@ -116,10 +116,14 @@ OBJECT_EVENT_TEMPLATES_COUNT = 64     # include/constants/global.h
 # struct ObjectEventTemplate (include/global.fieldmap.h), 0x18 bytes
 TEMPLATE_SIZE = 0x18
 TEMPLATE_LOCAL_ID = 0x00         # u8 localId
+TEMPLATE_GRAPHICS_ID = 0x01      # u8 graphicsId
 TEMPLATE_X = 0x04                # s16 x (map tiles)
 TEMPLATE_Y = 0x06                # s16 y
 TEMPLATE_ELEVATION = 0x08        # objUnion.normal.elevation (u8)
 TEMPLATE_FLAG = 0x14             # u16 flagId: set means hidden (TrySpawnObjectEvents: !FlagGet(flagId))
+#: OBJ_EVENT_GFX_CUT_TREE, OBJ_EVENT_GFX_ROCK_SMASH_ROCK, OBJ_EVENT_GFX_PUSHABLE_BOULDER
+#: (include/constants/event_objects.h): objects that never walk away (WP2.17, ``Body.fixed``)
+FIXED_GFX = frozenset({95, 96, 97})
 
 
 @dataclass(frozen=True)
@@ -128,6 +132,21 @@ class Body:
     current: tuple[int, int]
     previous: tuple[int, int]
     elevation: int
+    slot: int = field(default=-1, compare=False)
+    """Index in ``gObjectEvents`` (``read_bodies``; -1 for bodies made up by a caller): a walk to
+    someone finds them again by it after they moved (WP2.17)."""
+    fixed: bool = field(default=False, compare=False)
+    """An object of ``Terrain.soft`` that never walks away (a Cut tree, a Rock Smash rock, a boulder,
+    ``FIXED_GFX``) at a template tile off the screen: ``plan_avoiding`` keeps off it in every try, even
+    the plain one (WP2.17: on Route 2 three walks went 16 to 32 steps the way past the tree at (15,69)
+    before it came on screen, and then ended "no way on was found")."""
+
+
+def body_of(bodies, slot: int) -> Body | None:
+    """The body read from object slot ``slot``, or None (gone, or ``slot`` is -1)."""
+    if slot < 0:
+        return None
+    return next((b for b in bodies if b.slot == slot), None)
 
 
 class Terrain:
@@ -229,7 +248,7 @@ def read_bodies(bridge, profile) -> tuple[tuple[Body, ...], int]:
         cx, cy = struct.unpack_from("<hh", raw, base + OBJ_CURRENT)
         px, py = struct.unpack_from("<hh", raw, base + OBJ_PREVIOUS)
         out.append(Body((cx - MAP_OFFSET, cy - MAP_OFFSET), (px - MAP_OFFSET, py - MAP_OFFSET),
-                        raw[base + OBJ_ELEVATION] & 0x0F))
+                        raw[base + OBJ_ELEVATION] & 0x0F, k))
     return tuple(out), raw[me * OBJECT_EVENT_SIZE + OBJ_ELEVATION] & 0x0F
 
 
@@ -243,6 +262,7 @@ def read_unloaded(bridge, profile) -> tuple[Body, ...]:
 
     sb1 = bridge.read32(profile.symbol("gSaveBlock1Ptr"))
     group, num = struct.unpack("<bb", bridge.read_range(sb1 + SB1_LOCATION, 2))
+    px, py = struct.unpack("<hh", bridge.read_range(sb1 + SB1_POS, 4))
     events = bridge.read32(profile.symbol("gMapHeader") + HEADER_EVENTS)
     count = min(bridge.read8(events + EVENTS_OBJECT_COUNT), OBJECT_EVENT_TEMPLATES_COUNT) if events else 0
     if not count:
@@ -270,7 +290,10 @@ def read_unloaded(bridge, profile) -> tuple[Body, ...]:
             except ValueError:
                 pass
         x, y = struct.unpack_from("<hh", raw, base + TEMPLATE_X)
-        out.append(Body((x, y), (x, y), raw[base + TEMPLATE_ELEVATION] & 0x0F))
+        # Off the screen only: a tree on screen that is not loaded has been cut.
+        fixed = raw[base + TEMPLATE_GRAPHICS_ID] in FIXED_GFX \
+            and not (-VIEW_LEFT <= x - px <= VIEW_RIGHT and -VIEW_UP <= y - py <= VIEW_DOWN)
+        out.append(Body((x, y), (x, y), raw[base + TEMPLATE_ELEVATION] & 0x0F, fixed=fixed))
     return tuple(out)
 
 
@@ -406,9 +429,10 @@ def plan_avoiding(terrain: Terrain, start: tuple[int, int], elevation: int, targ
     tiles in ``stops`` and the bodies of ``terrain.soft`` where it can (see "Ways that avoid what is
     not on the screen"): the first of the four tries of ``AVOID_TRIES`` that finds one. Neither is
     avoided on ``target`` itself. A try with nothing to add is the plain plan, searched once."""
-    soft = tuple(b for b in terrain.soft if b.current != target)
+    soft = tuple(b for b in terrain.soft if b.current != target and not b.fixed)
     hard = tuple(Body(t, t, 0) for t in dict.fromkeys(stops) if t != target)    # every level
-    bodies = terrain.bodies
+    original = terrain.bodies
+    bodies = original + fixed_bodies(terrain)          # WP2.17: kept off in every try
     tries: dict[tuple[Body, ...], str] = {}            # each set of bodies once, named by what it holds
     for extra, name in zip((hard + soft, soft, hard, ()), AVOID_TRIES):
         if extra or name == "plain":
@@ -422,8 +446,13 @@ def plan_avoiding(terrain: Terrain, start: tuple[int, int], elevation: int, targ
             if route is not None:
                 return Planned(route, name)
     finally:
-        terrain.bodies = bodies
+        terrain.bodies = original
     return Planned(None, "plain")
+
+
+def fixed_bodies(terrain: Terrain) -> tuple[Body, ...]:
+    """The bodies of ``terrain.soft`` that never walk away (``Body.fixed``)."""
+    return tuple(b for b in terrain.soft if b.fixed)
 
 
 def crossed(route: Route | None, stops) -> tuple[int, int] | None:
@@ -483,8 +512,10 @@ class NoWay:
 
 def why_no_way(terrain: Terrain, start: tuple[int, int], elevation: int, target: tuple[int, int]) -> NoWay:
     """Why there is no walk from ``start`` to ``target`` (on the map; ``plan`` gave None). Only
-    from the planner's own rules: no game knowledge. Never steps the emulator."""
-    bodies = terrain.bodies
+    from the planner's own rules: no game knowledge. Never steps the emulator. A tree or rock off the
+    screen (``fixed_bodies``) counts as someone in the way, as it does once on the screen."""
+    original = terrain.bodies
+    bodies = original + fixed_bodies(terrain)
     terrain.bodies = tuple(b for b in bodies if b.current == target)   # whoever is the target stays
     try:
         if _search(terrain, start, elevation, target, None, None) is not None:
@@ -495,7 +526,7 @@ def why_no_way(terrain: Terrain, start: tuple[int, int], elevation: int, target:
             return NoWay("people")
         free_kind = target_kind(terrain, target, elevation)
     finally:
-        terrain.bodies = bodies
+        terrain.bodies = original
     if free_kind in ("arrive", "warp"):
         return NoWay("closed_off")
     tx, ty = target

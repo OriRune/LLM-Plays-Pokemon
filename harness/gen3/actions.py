@@ -16,7 +16,7 @@ The game is also settled before the first press of a turn (free when the last ac
 settled and nothing has stepped since).
 
 Some screens never report idle (the submenus of the PC's Pokémon boxes, read as ``pc_box``, the
-town map, the double-battle target choice: anything the mode reader reports as ``unknown``). For
+TM case, the double-battle target choice: anything the mode reader reports as ``unknown``). For
 those, and only those, a *quiet* rule ends the wait early:
 
     the mode reader says not idle, with a detail in ``QUIET_DETAILS`` (or ``cutscene`` with
@@ -227,7 +227,16 @@ one press toward the limit. ``_walk`` runs it:
 - ``beside`` and ``across`` walks end with one press toward the target when the player does
   not face it already: a turn (the game counts it as a bump). If the target tile has become
   free by then, the way is planned again and the walk steps onto it. A sign that opens when
-  faced ends the walk with its dialog (``mode_changed``).
+  faced ends the walk with its dialog (``mode_changed``). When the target was someone who has
+  stepped off it (WP2.17; a person in mid-step still holds the tile left, so a plan onto it found
+  no way and the walk ended ``no_way`` on its own stand tile, skipping the A after it: L T21, T79,
+  T106), the walk follows them (``WalkRun.moved``): "Walked 3 steps to (1,4), next to (2,4) (the one
+  you walked to moved there from (2,5)), facing right." Within the replans it cannot follow, it
+  ends ``arrived`` where it is ("; the one you walked to has moved on to (2,3)"); when they are no
+  longer on the map, ``gone`` (``walk_failed``).
+- A replan that finds no way says why, as a walk that found none from the start does ("then no
+  way on was found from (14,69): what stands at (15,69) is in the way"). Cut trees, Rock Smash
+  rocks and boulders off the screen (``pathfind.Body.fixed``) are kept off by every plan.
 - A ``warp`` walk ends with the press into the door, stairs or mat: the map changes.
 
 The walk's presses are records (``PressRecord.walk``) like any other: they feed the milestone
@@ -246,7 +255,8 @@ The phrases (``_walk_phrase``), each starting the feedback line when the walk co
 "Walked 14 steps to (36,20)." / "Walked 9 steps to (33,11), next to (34,11), facing right." /
 "You are at (4,3), across the counter from (2,3), facing left." / "You are already at (6,8) in
 Pallet Town." (WP7.21: with the place, the facts' location label) /
-"Walked 17 steps to (16,13), then entered <place>." (a warp) / "Walked 6 of 14 steps toward
+"Walked 17 steps to the door at (16,13) and went through it into <place>." (a warp: door,
+entrance or exit; WP2.17, before it "..., then entered <place>.", which read as news) / "Walked 6 of 14 steps toward
 (36,20), then a battle started (wild Pidgey Lv 2)." / "Walked 3 of 9 steps toward (3,4), then
 blocked at (5,6)." / "No way to (36,5) was found from here." / "(60,3) is not in this place,
 which goes from (0,0) to (39,39)." (WP7.12: with the size of the place, and what the exploration
@@ -547,7 +557,7 @@ from harness.gen3 import pathfind
 from harness.gen3.explore import (K_DOOR, K_ENTRANCE, K_MAT, K_STAIRS, REPEAT_PASSES, WAY_BACK_USES, Explorer,
                                   _shortener)
 from harness.gen3.places import PlaceGuide, is_edge
-from harness.gen3.tilemap import blocked_note, facing_note, way_back_exit
+from harness.gen3.tilemap import DOOR, PRESS_WARP, STEP_WARP, blocked_note, facing_note, way_back_exit
 from harness.gen3.facts import Facts, fingerprint, read_facts
 from harness.gen3.party import _display_name
 from harness.gen3.mode import ADVANCE_TEXT, BATTLE, OVERWORLD, ModeState, read_mode
@@ -597,7 +607,7 @@ MENU_DETAILS = frozenset({
     "start_menu", "party_menu", "party_submenu", "party_reorder", "bag", "option_menu", "trainer_card",
     "summary", "battle_action_menu", "battle_move_menu", "battle_move_switch", "battle_target_menu",
     "battle_party_menu", "battle_bag", "forget_move", "naming_screen", "shop_list", "quantity", "pokedex",
-    "pc_menu", "pc_item_storage", "pc_items", "pc_storage_menu",
+    "pc_menu", "pc_item_storage", "pc_items", "pc_storage_menu", "town_map",
 })
 TEXT_DETAILS = frozenset({"dialog", "battle_message", "battle_level_up", "evolution"})
 # Details whose ``text`` is a list of entries or a screen's description, not a message box.
@@ -973,6 +983,15 @@ class WalkRun:
     plain: bool = False                   # plans avoid nothing (a detour whose avoiding way was over its cap)
     place: str | None = None              # the location label where the walk began (WP7.21: "already at ... in X")
     target_note: str | None = None        # a walk_to that ended beside its target: what that tile is (WP7.21)
+    moved: tuple[int, int] | None = None  # the person walked to moved off the target: where to (WP2.17)
+    lost: tuple[int, int] | None = None   # ... and moved on to this tile, where no way beside them was found
+    gone: bool = False                    # ... and they are no longer on the map
+    warp: str | None = None               # a warp walk: what the target is ("door", "entrance", "exit"; WP2.17)
+
+    @property
+    def aim(self) -> tuple[int, int]:
+        """The tile the walk heads for: the target, or where the person walked to has moved."""
+        return self.moved if self.moved is not None else self.target
 
     def to_json(self) -> dict[str, Any]:
         out = {
@@ -992,6 +1011,12 @@ class WalkRun:
             out["near"] = None if self.why.near is None else list(self.why.near)
         if self.size is not None:
             out["size"] = list(self.size)
+        if self.moved is not None:
+            out["moved"] = list(self.moved)
+        if self.lost is not None:
+            out["lost"] = list(self.lost)
+        if self.gone:
+            out["gone"] = True
         return out
 
 
@@ -1059,7 +1084,10 @@ class GoRun(WalkRun):
 
 #: How a walk can end (``WalkRun.ended``). A ``GoRun`` also ends ``refused`` (the name could not
 #: be used: see ``GoRun.outcome``).
-WALK_ENDINGS = ("arrived", "stopped", "blocked", "no_way", "off_map", "not_free", "cap", "moved_off", "refused")
+WALK_ENDINGS = ("arrived", "stopped", "blocked", "no_way", "off_map", "not_free", "cap", "moved_off", "refused", "gone")
+
+#: What a warp walk's target is called in its phrase (WP2.17: "and went through it into X").
+_WARP_WORDS = {DOOR: "door", STEP_WARP: "entrance", PRESS_WARP: "exit"}
 
 _BUTTON_OF = {"up": Button.UP, "down": Button.DOWN, "left": Button.LEFT, "right": Button.RIGHT}
 
@@ -1653,10 +1681,10 @@ class Executor:
         the first stop a plan of the walk had to cross."""
         if walk.plain:
             soft, terrain.soft = terrain.soft, ()
-            planned = pathfind.plan_avoiding(terrain, start, level, walk.target, (), jumps=walk.jumps)
+            planned = pathfind.plan_avoiding(terrain, start, level, walk.aim, (), jumps=walk.jumps)
             terrain.soft = soft
         else:
-            planned = pathfind.plan_avoiding(terrain, start, level, walk.target, walk.stops, jumps=walk.jumps)
+            planned = pathfind.plan_avoiding(terrain, start, level, walk.aim, walk.stops, jumps=walk.jumps)
         walk.avoided = planned.avoided
         over = pathfind.crossed(planned.route, walk.stops)
         if over is not None and walk.over_stop is None:
@@ -1695,12 +1723,22 @@ class Executor:
             return before, cleared, WALK_FAILED
         self._avoid(walk, terrain, s)
         route = self._plan(walk, terrain, (s.x, s.y), terrain.player_elevation, s)
+        if route is not None and route.kind == "warp":
+            level = terrain.elevation(*target)
+            cls = terrain.tile(target[0], target[1], level if level not in (0, 15) else terrain.player_elevation)[0]
+            walk.warp = _WARP_WORDS.get(cls)
+            grid = getattr(terrain, "grid", None)
+            if cls == PRESS_WARP and grid is not None and grid.classify(target[0], target[1], terrain.player_elevation)[2]:
+                walk.warp = "stairs"        # side stairs (the bedroom's), not an exit mat
         if route is None:
             walk.ended = "no_way"
             walk.why = pathfind.why_no_way(terrain, (s.x, s.y), terrain.player_elevation, target)
             return before, cleared, WALK_FAILED
         self._take(walk, route)
         queue = list(route.steps)
+        # A walk to someone (WP2.17): if they move off the tile, the walk follows them.
+        person = next((b.slot for b in terrain.bodies if b.current == target), -1) \
+            if type(walk) is WalkRun and route.face is not None else -1
 
         def replan() -> bool:
             """Plan again from here with the people where they stand now. False: give up."""
@@ -1711,10 +1749,16 @@ class Executor:
                 return False
             terrain.bodies, elevation = pathfind.read_bodies(self.bridge, self.profile)
             terrain.soft = pathfind.read_unloaded(self.bridge, self.profile)
+            them = pathfind.body_of(terrain.bodies, person)
+            if them is not None and them.current != walk.aim:
+                walk.moved = them.current      # the one walked to has moved: plan to stand beside them
             here = (before.snapshot.x, before.snapshot.y)
             again = self._plan(walk, terrain, here, elevation, before.snapshot)
             if again is None:
                 walk.ended = "no_way"
+                # WP2.17: said as for a walk that found none from the start ("what stands at (15,69)
+                # is in the way": a Cut tree on Route 2, H T228 to T239)
+                walk.why = pathfind.why_no_way(terrain, here, elevation, walk.aim)
                 return False
             route, queue = again, list(again.steps)
             self._take(walk, again)
@@ -1725,10 +1769,28 @@ class Executor:
                 if route.face is None:
                     break
                 # About to turn toward the target: if whoever stood there has walked off, the
-                # tile is now one to stand on, and the turn would step onto it. Plan again.
+                # tile is now one to stand on, and the turn would step onto it. Plan again: beside
+                # where they went when the target was someone (WP2.17), else onto the tile.
                 terrain.bodies, elevation = pathfind.read_bodies(self.bridge, self.profile)
-                if pathfind.target_kind(terrain, target, elevation) == "beside":
+                goal = walk.aim
+                if pathfind.target_kind(terrain, goal, elevation) == "beside":
                     break
+                if person >= 0:
+                    # The one walked to has moved (a person in mid-step still holds the tile they
+                    # left, so a plan onto it finds no way: L T21, T79, T106). Follow them; when
+                    # that cannot be done, the walk still got where it was planned to.
+                    them = pathfind.body_of(terrain.bodies, person)
+                    if them is None:
+                        walk.ended, walk.gone = "gone", True
+                        return before, cleared, WALK_FAILED
+                    was = walk.moved
+                    walk.moved = them.current
+                    if walk.replans < pathfind.MAX_REPLANS and replan():
+                        continue
+                    walk.moved, walk.lost = was, them.current     # beside where they were, not where they are
+                    walk.ended, walk.event = "arrived", None
+                    walk.planned = walk.steps
+                    return before, cleared, None
                 if not replan():
                     return before, cleared, (BLOCKED if walk.ended == "blocked" else WALK_FAILED)
                 continue
@@ -1783,7 +1845,7 @@ class Executor:
         if route.kind == "beside" and type(walk) is WalkRun:
             # The target cannot be stood on: say what it is, in the words of a blocked move's note
             # (see "Notes on the map"). Read on the settled frame the walk ended on.
-            toward = _toward(walk.end, target) or before.snapshot.facing
+            toward = _toward(walk.end, walk.aim) or before.snapshot.facing
             walk.target_note = blocked_note(self.bridge, self.profile, toward, before.mode_state, target=True)
         return before, cleared, None
 
@@ -2007,6 +2069,7 @@ _OPEN_WORDS = {
     "pc_item_submenu": "an item submenu opened",
     "pc_storage_menu": "the Pokémon storage menu opened",
     "pc_box": "the Pokémon storage boxes opened",
+    "town_map": "the town map opened",
 }
 _PLACE_WORDS = {
     "start_menu": "the start menu", "party_menu": "the Pokémon list", "party_submenu": "the Pokémon submenu",
@@ -2017,7 +2080,7 @@ _PLACE_WORDS = {
     "battle_bag": "the bag", "shop_list": "the shop's item list", "naming_screen": "the naming screen",
     "pc_menu": "the PC's menu", "pc_item_storage": "the item storage menu",
     "pc_items": "the list of items stored in the PC",
-    "pc_storage_menu": "the Pokémon storage menu",
+    "pc_storage_menu": "the Pokémon storage menu", "town_map": "the town map",
 }
 _OUTCOME_WORDS = {
     "won": "the battle ended: you won", "lost": "the battle ended: you lost",
@@ -2764,15 +2827,28 @@ def _walk_phrase(w: WalkRun) -> str:
     if w.ended == "no_way":
         if n == 0:
             return f"no way to {t} was found from here" + _why_words(w.why, t)
-        return f"walked {of} toward {t}, then no way on was found from {end}"
+        return f"walked {of} toward {t}, then no way on was found from {end}" + _why_words(w.why, t)
+    if w.ended == "gone":
+        return f"walked {steps} to {end}, next to {t}, but the one you walked to is no longer there"
     if w.ended == "arrived":
         if w.kind in ("beside", "across"):
             stand = f"({w.stand[0]},{w.stand[1]})"
-            where = f"next to {t}" if w.kind == "beside" else f"across the counter from {t}"
+            g = f"({w.aim[0]},{w.aim[1]})"
+            where = f"next to {g}" if w.kind == "beside" else f"across the counter from {g}"
+            if w.moved is not None:     # WP2.17: the person walked to moved, and the walk followed
+                where += f" (the one you walked to moved there from {t})"
             facing = "" if then else f", facing {w.facing}"
+            lost = "" if w.lost is None else \
+                f"; the one you walked to has moved on to ({w.lost[0]},{w.lost[1]})"
             if n == 0:
-                return f"you are at {stand}, {where}{facing}{then}"
-            return f"walked {steps} to {stand}, {where}{facing}{then}"
+                return f"you are at {stand}, {where}{facing}{lost}{then}"
+            return f"walked {steps} to {stand}, {where}{facing}{lost}{then}"
+        if w.kind == "warp" and w.warp and then.startswith(", then entered "):
+            # WP2.17: a walk_to at a door goes through it, and says so as what it did, not as news
+            into = then.removeprefix(", then entered ")
+            if n == 0:
+                return f"went through the {w.warp} at {t} into {into}"
+            return f"walked {steps} to the {w.warp} at {t} and went through it into {into}"
         if n == 0:
             if w.kind == "warp" and then:      # the only press went through it: no step was walked
                 return f"went through {t}{then}"

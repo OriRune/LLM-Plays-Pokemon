@@ -94,7 +94,7 @@ def test_fixture_renders_pinned_text(name):
 def test_grid_is_square_labelled_and_small(name):
     tm, _ = _replay(name)
     text = render(tm)
-    lines = text.splitlines()
+    lines = [line for line in text.splitlines() if line not in tmod._edge_lines(tm)]   # WP2.17
     assert (tm.width, tm.height) == (15, 11)          # the window read; the text shows tm.shown
     x0, y0, x1, y1 = tm.shown
     xs = [int(v) for v in lines[1].split()]

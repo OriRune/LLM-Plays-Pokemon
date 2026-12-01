@@ -32,7 +32,8 @@ tests/test_mode.py and the WP2.4 report) unless marked "unverified" below:
   looks at the keys (seen for one frame after warping into Oak's lab).
 
 - Menu screens built on the shared menu code: ``sMenu`` (``Menu_ProcessInput*``: yes/no
-  boxes, script multichoice boxes, the party and bag submenus, the Mart's BUY/SELL box) and
+  boxes, script multichoice boxes and grids (``multichoicegrid``: the Viridian school's blackboard,
+  in its three columns, WP2.17), the party and bag submenus, the Mart's BUY/SELL box) and
   list menus (``ListMenu_ProcessInput``: the bag, the Mart's list, the Pokédex lists), whose
   ``struct ListMenu`` lives in the data of a ``ListMenuDummyTask``. Labels are read from the
   game's own tables in ROM (``sMultichoiceLists``, ``sCursorOptions``,
@@ -83,6 +84,7 @@ DETAILS = frozenset({
     "battle_busy", "battle_party_menu", "battle_bag", "unknown", "party_reorder",
     "forget_move", "naming_screen", "shop_list", "quantity", "pokedex", "trainer_approach", "evolution",
     "pc_menu", "pc_item_storage", "pc_items", "pc_item_submenu", "pc_storage_menu", "pc_box",
+    "town_map",
 })
 
 
@@ -171,6 +173,12 @@ MENU_CURSOR_POS = 0x02          # s8 cursorPos
 MENU_MIN_POS = 0x03             # s8 minCursorPos
 MENU_MAX_POS = 0x04             # s8 maxCursorPos
 MENU_WINDOW_ID = 0x05           # u8 windowId
+MENU_COLUMNS = 0x09             # u8 columns (a grid menu: MultichoiceGrid_InitCursor)
+MENU_ROWS = 0x0A                # u8 rows
+# multichoicegrid x, y, multichoiceId, per_row, ignoreBPress (asm/macros/event.inc): opcode 0x71
+# and five bytes; the script stops after it, so scriptPtr is just past them (ScrCmd_multichoicegrid)
+SCR_MULTICHOICE_GRID = 0x71
+SCR_MULTICHOICE_GRID_LEN = 6
 
 # Task data indices
 YES_NO_TIMER = 2                # Task_YesNoMenu_HandleInput: tTimer = data[2]; input once it is 5
@@ -182,6 +190,20 @@ OPTION_VALUES = 0x00            # u16 option[7]
 OPTION_CURSOR = 0x0E            # u16 cursorPos
 OPTION_LOAD_STATE = 0x10        # u8 loadState: 2 = taking input
 OPTION_INPUT_STATE = 2
+
+# struct RegionMap (src/region_map.c): u8 mapName[19] at 0 (the name the screen shows, written when
+# the cursor stops on a named place); mainState at 0x47A0 (after layouts[5][600], three tilemap
+# buffers, type, permissions[4], two region bytes; ALIGNED(4); the struct is 0x47C0 bytes)
+REGION_MAP_NAME = 0x00
+REGION_MAP_NAME_LEN = 19
+REGION_MAP_MAIN_STATE = 0x47A0
+REGION_MAP_INPUT_STATE = 3          # Task_RegionMap reads the keys in state 3
+# struct MapCursor (src/region_map.c): s16 x, y at 0, 2; u16 moveCounter at 0x0C; u16 selectedMapsec at 0x14
+MAP_CURSOR_MOVE_COUNTER = 0x0C
+MAP_CURSOR_MAPSEC = 0x14
+MAPSEC_NONE = 197                   # after the 197 sections of src/data/region_map/region_map_sections.json
+CANCEL_BUTTON = (21, 13)            # CANCEL_BUTTON_X, CANCEL_BUTTON_Y (src/region_map.c)
+TOWN_MAP_KEYS = "The arrows move the cursor; B closes the map."
 
 # struct TrainerCardData (src/trainer_card.c): u8 mainState at +0; the card reads keys in
 # STATE_HANDLE_INPUT_FRONT (10) and STATE_HANDLE_INPUT_BACK (11)
@@ -451,6 +473,10 @@ _WARP_TASKS = (
     "Task_Teleport2Warp", "Task_TeleportWarp", "Task_DoorWarp", "Task_StairWarp", "Task_ExitStairs",
     "Task_WaitFadeAndCreateStartMenuTask", "Task_ContinueScript",
     "Task_BarnDoorWipe", "Task_RushInjuredPokemonToCenter",
+    # The field white-out (EventScript_FieldWhiteOutFade, data/scripts/white_out.inc) waits for the
+    # music to fade before the screen goes dark: about a second in which nothing changes, which the
+    # quiet rule took for a screen waiting for input (H T340, T483: "a screen the harness cannot read").
+    "Task_EnableScriptAfterMusicFade",
 )
 # Main callbacks that only run while a battle starts, runs or ends.
 _BATTLE_CB2 = (
@@ -472,7 +498,7 @@ _DEBUG_NAMES = (
         "HandleInputChooseAction_Pokedude", "HandleInputChooseTarget",
         "Task_BattleStart", "Task_BattleTransition", "Task_StartMenuHandleInput", "task50_startmenu",
         "Task_DrawFieldMessageBox", "Task_YesNoMenu_HandleInput", "Task_MultichoiceMenu_HandleInput",
-        "Task_MapNamePopup", "Task_OptionMenu", "Task_HandleChooseMonInput",
+        "Hask_MultichoiceGridMenu_HandleInput", "Task_MapNamePopup", "Task_OptionMenu", "Task_HandleChooseMonInput",
         "Task_HandleSelectionMenuInput", "Task_BagMenu_HandleInput", "Task_FieldItemContextMenuHandleInput",
         "Task_AnimateWin0v", "Task_SafariZoneRanOutOfBalls", "Task_TrainerCard", "WaitForAorBPress", "IsFieldMessageBoxHidden", "WaitForMovementFinish",
         "StartCB_HandleInput", "StartCB_Save1", "StartCB_Save2", "StartMenuSaveCallback",
@@ -490,7 +516,7 @@ _DEBUG_NAMES = (
         "Task_WaitAB_RedrawAndReturnToBag", "Task_PokedexScreen", "Task_DexScreen_NumericalOrder",
         "Task_DexScreen_CharacteristicOrder", "Task_DexScreen_CategorySubmenu", "Task_DexScreen_ShowMonPage",
         "Task_RunTrainerSeeFuncList", "Task_RevealTrainer_RunTrainerSeeFuncList", "Task_PrintAndWaitForText",
-        "Task_EvolutionScene",
+        "Task_EvolutionScene", "CB2_RegionMap", "Task_RegionMap",
     ) + _PC_NAMES + _BAG_BUSY_TASKS)
 
 
@@ -510,7 +536,13 @@ class _Addr:
         self.avatar = sym("gPlayerAvatar")
         self.objects = sym("gObjectEvents")
         self.string_var4 = (sym("gStringVar4"), profile.symbol_size("gStringVar4"))
-        self.battle_string = (sym("gDisplayedStringBattle"), profile.symbol_size("gDisplayedStringBattle"))
+        # gDisplayedStringBattle is 300 bytes, but a long text runs on past it (over gBattleTextBuff1 to 3
+        # and sFlickerArray) and the printer reads it all: Brock's speech after his battle (6 boxes, 372
+        # bytes) read as "a message the harness cannot read" (WP2.17, H T453). The span reaches
+        # gBattleTypeFlags, the first variable after it whose loss would end the battle.
+        string_battle = sym("gDisplayedStringBattle")
+        self.battle_string = (string_battle, profile.symbol_size("gDisplayedStringBattle"))
+        self.battle_string_span = (string_battle, sym("gBattleTypeFlags") - string_battle)
         self.controllers = sym("gBattlerControllerFuncs")
         self.battlers_count = sym("gBattlersCount")
         self.action_cursor = sym("gActionSelectionCursor")
@@ -538,6 +570,8 @@ class _Addr:
         self.special_vars = sym("gSpecialVars")
         self.field_callback = sym("gFieldCallback")
         self.trainer_card_ptr = sym("sTrainerCardDataPtr")
+        self.region_map_ptr = sym("sRegionMap")
+        self.map_cursor_ptr = sym("sMapCursor")
         self.summary_ptr = sym("sMonSummaryScreen")
         self.summary_move_cursor = sym("sMoveSelectionCursorPos")
         self.message_window = sym("sMessageWindowId")
@@ -765,7 +799,7 @@ def _printer_text(sig: _Signals, current: int, *, finished: bool, waiting: bool)
     ``current`` is the printer's currentChar. A finished printer has stepped past the
     string's terminator.
     """
-    for base, size in (sig.a.string_var4, sig.a.battle_string, *sig.a.rom_messages):
+    for base, size in (sig.a.string_var4, sig.a.battle_string_span, *sig.a.rom_messages):
         if base <= current <= base + size:
             end = current - base - (1 if finished else 0)
             if end <= 0:
@@ -1746,6 +1780,58 @@ def _pc_choice_text(sig: _Signals) -> str | None:
     return _join(message, _choices(labels, _menu_cursor(sig)))
 
 
+def _grid_choice_text(sig: _Signals) -> str | None:
+    """The entries of a script's ``multichoicegrid`` box as the screen lays them out
+    (ScriptMenu_MultichoiceGrid, src/script_menu.c): entry i in row i // columns, column
+    i % columns, the cursor at sMenu.cursorPos. The list is the command's multichoiceId, read
+    from the command the script stopped after. None when that is not a multichoicegrid or the
+    grid does not match the list."""
+    b = sig.bridge
+    ptr = b.read32(sig.a.ctx + SCRIPT_CTX_SCRIPT_PTR)
+    if ptr >> 24 not in (0x08, 0x09):
+        return None
+    cmd = b.read_range(ptr - SCR_MULTICHOICE_GRID_LEN, SCR_MULTICHOICE_GRID_LEN)
+    if cmd[0] != SCR_MULTICHOICE_GRID or cmd[3] >= sig.a.multichoice_count:
+        return None
+    entry = b.read_range(sig.a.multichoice_lists + MULTICHOICE_LIST_SIZE * cmd[3], MULTICHOICE_LIST_SIZE)
+    table, count = struct.unpack_from("<I", entry, 0)[0], entry[4]
+    menu = b.read_range(sig.a.menu, MENU_ROWS + 1)
+    cols, rows = menu[MENU_COLUMNS], menu[MENU_ROWS]
+    if not _pointer_ok(table) or cols != cmd[4] or not 0 < cols * rows <= count <= 16:
+        return None
+    labels = _menu_action_labels(sig, table, range(cols * rows))
+    if labels is None:
+        return None
+    cursor = _menu_cursor(sig)
+    return grid([labels[r * cols:(r + 1) * cols] for r in range(rows)],
+                divmod(cursor, cols) if 0 <= cursor < cols * rows else None)
+
+
+def _town_map(sig: _Signals) -> ModeState:
+    """The town map on a wall (``CB2_RegionMap``, src/region_map.c; WP2.17: the Viridian school and
+    the Pokémon Center have one, and it read as a screen the harness cannot read): the name of the
+    place under the cursor, as the screen's name box shows it, or that there is none. Takes input in
+    ``Task_RegionMap``'s state 3 while the cursor is not moving; B (or A on the cancel button) closes
+    it. The Sevii maps' switch button and the dungeon previews are not offered on the field's map."""
+    b, a = sig.bridge, sig.a
+    region, cursor = b.read32(a.region_map_ptr), b.read32(a.map_cursor_ptr)
+    if region >> 24 != 0x02 or cursor >> 24 != 0x02 or not sig.has_task("Task_RegionMap"):
+        return _state(OTHER, "town_map", False, None, None, sig, "town map loading")
+    state = b.read8(region + REGION_MAP_MAIN_STATE)
+    x, y = struct.unpack("<hh", b.read_range(cursor, 4))
+    moving = struct.unpack("<H", b.read_range(cursor + MAP_CURSOR_MOVE_COUNTER, 2))[0]
+    mapsec = struct.unpack("<H", b.read_range(cursor + MAP_CURSOR_MAPSEC, 2))[0]
+    ready = state == REGION_MAP_INPUT_STATE and not moving and not sig.fade
+    name = gtext.decode(b.read_range(region + REGION_MAP_NAME, REGION_MAP_NAME_LEN)) if mapsec != MAPSEC_NONE else ""
+    if (x, y) == CANCEL_BUTTON:
+        where = "the button that closes the map (A closes it)"
+    else:     # the cursor's square, so that a move over unnamed ground still reads as a move
+        where = f"{name or 'no named place'} (column {x}, row {y})"
+    text = f"TOWN MAP. The cursor is on:\n> {where}\n{TOWN_MAP_KEYS}" if ready else None
+    return _state(OTHER, "town_map", ready, MENU if ready else None, text, sig,
+                  f"town map mainState {state}, cursor ({x},{y}) moving {moving}")
+
+
 def _player_pc(sig: _Signals) -> ModeState | None:
     """The player's PC in the field (src/player_pc.c): the top menu (ITEM STORAGE, MAILBOX, TURN
     OFF) under "What would you like to do?", and item storage's menu (WITHDRAW ITEM, DEPOSIT ITEM,
@@ -1959,6 +2045,13 @@ def _field(sig: _Signals) -> ModeState:
                       _join(message, _choices(labels, _menu_cursor(sig)) if labels else None), sig,
                       "Task_MultichoiceMenu_HandleInput delay %d" % delay)
 
+    if sig.has_task("Hask_MultichoiceGridMenu_HandleInput"):
+        # A script's multichoicegrid (only the Viridian school blackboard in FireRed): entries
+        # in rows of sMenu.columns, the cursor moves without wrapping (WP2.17).
+        return _state(OTHER, "multichoice", not sig.printers, MENU,
+                      _join(_box_message_checked(sig), _grid_choice_text(sig)), sig,
+                      "Hask_MultichoiceGridMenu_HandleInput")
+
     pc = _player_pc(sig)
     if pc is not None:
         return pc
@@ -2111,9 +2204,11 @@ def _read_mode(bridge, profile, a: _Addr) -> ModeState:
         return _item_pc(sig)
     if sig.is_(sig.cb2, "CB2_PokeStorage"):
         return _poke_storage(sig)
+    if sig.is_(sig.cb2, "CB2_RegionMap"):
+        return _town_map(sig)
     if sig.is_(sig.cb2, *_TRANSITION_CB2):
         return _state(OTHER, "transition", False, None, None, sig, "map or screen loading")
-    # A screen this module does not know (the PC, the town map, ...). A
+    # A screen this module does not know (the TM case, the Hall of Fame, ...). A
     # text printer waiting for A/B reads the keys itself, so that much can still be trusted.
     found = _text_wait(sig, OTHER, "unknown", "unknown screen, text")
     if found is not None:
