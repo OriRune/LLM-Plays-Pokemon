@@ -151,7 +151,7 @@ def test_keep_done_drop_and_the_counts(tmp_path):
     assert k.goal_review(GOAL, "Find the exit") == GoalReview(4, 1, 10, "Go west.", 20)
     saved = json.loads(k.path.read_text())
     assert saved["goals_reviewed"] == {"Find the exit": {"kept": 4, "streak": 1, "first": 10, "plan": "Go west.",
-                                                         "plan_turn": 20}}
+                                                         "plan_turn": 20, "since": 40}}
     again = KnowledgeBase.load(k.path)
     assert again.goal_review(GOAL, "Find the exit") == GoalReview(4, 1, 10, "Go west.", 20)
 
@@ -527,3 +527,17 @@ def test_a_milestone_lifts_the_forced_goals(tmp_path):
 def test_goal_review_limit_is_checked():
     with pytest.raises(ConfigError):
         parse_config({"prompt": {"goal_review_limit": "delete"}})
+
+
+def test_the_limit_also_needs_the_reviews_to_span_the_turns(tmp_path):
+    k = kb(goals=("Find the exit",))
+    k.path = tmp_path / "knowledge.json"
+    for turn in (10, 14, 17):
+        k.apply_review([v(k, "1", "keep")], turn, progressed=False)
+    at = lambda k, now, n=40: k.at_review_limit(GOAL, "Find the exit", 3, False, now, n)
+    assert at(k, 20, 0) and not at(k, 20) and not at(k, 49) and at(k, 50)
+    k.apply_review([v(k, "1", "keep")], 60, progressed=True)                # progress: counted from here
+    for turn in (70, 80):
+        k.apply_review([v(k, "1", "keep")], turn, progressed=False)
+    for held in (k, KnowledgeBase.load(k.path)):
+        assert not at(held, 90) and at(held, 100)

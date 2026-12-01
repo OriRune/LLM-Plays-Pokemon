@@ -1612,7 +1612,8 @@ class _Trial:
         if not isinstance(since, int) or not self.detector.summary().get("novelty_tokens"):
             since = None
         return GoalReviewContext(self.config.prompt.goal_review_keeps, progressed, since,
-                                 self.config.prompt.goal_review_limit)
+                                 limit_mode=self.config.prompt.goal_review_limit,
+                                 min_turns=self.config.prompt.goal_review_turns, now=record.turn)
 
     def _maybe_hold_for_reflection(
         self, record: TurnRecord, screenshot: Any, label: str | None, area: int = 0, untried: str | None = None,
@@ -1698,7 +1699,8 @@ class _Trial:
             for kind, _, goal in targets:
                 record_of = self.knowledge.goal_review(kind, goal)
                 plans[(kind, goal)] = record_of.plan if record_of else None
-                if self.knowledge.at_review_limit(kind, goal, review_ctx.limit, review_ctx.progressed):
+                if self.knowledge.at_review_limit(kind, goal, review_ctx.limit, review_ctx.progressed,
+                                                  review_ctx.now, review_ctx.min_turns):
                     at_limit.add((kind, goal))
             review_info = {
                 "limit": review_ctx.limit, "progressed": review_ctx.progressed, "stretch": dict(self._stretch),

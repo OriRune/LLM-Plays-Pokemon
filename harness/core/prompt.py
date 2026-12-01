@@ -1572,6 +1572,10 @@ class GoalReviewContext:
     limit_mode: str = "plan"
     """``prompt.goal_review_limit``: ``plan`` (a keep at the limit needs a new ``next``) or ``drop`` (no keep
     at the limit: ``done`` or ``drop``, else the harness sets the goal aside)."""
+    min_turns: int = 0
+    """``prompt.goal_review_turns``: the reviews in a row must also span this many turns."""
+    now: int | None = None
+    """The turn this review runs after."""
 
 
 REVIEW_TITLE = "Your goals: give each one a verdict"
@@ -1608,7 +1612,7 @@ def _review_lines(
         if record.plan:
             line += f' Your plan when you last kept it (turn {record.plan_turn}): "{record.plan}"'
         lines.append(line)
-        if knowledge.at_review_limit(kind, goal, ctx.limit, ctx.progressed):
+        if knowledge.at_review_limit(kind, goal, ctx.limit, ctx.progressed, ctx.now, ctx.min_turns):
             between = []
             if switches.ram_facts:
                 between.append("no milestone")
@@ -1888,7 +1892,7 @@ def _review_task(knowledge: KnowledgeBase, ctx: GoalReviewContext, side_goals: b
     which = "every goal and side goal" if has_side else "every goal"
     text = _REVIEW_TASK.format(which=which)
     limited = [_review_label_text(kind, label) for kind, label, goal in targets
-               if knowledge.at_review_limit(kind, goal, ctx.limit, ctx.progressed)]
+               if knowledge.at_review_limit(kind, goal, ctx.limit, ctx.progressed, ctx.now, ctx.min_turns)]
     if limited and ctx.limit_mode == "drop":
         many = len(limited) > 1
         text += _REVIEW_TASK_LIMIT_DROP.format(names=_and_list(limited), is_are="are" if many else "is",
@@ -1933,7 +1937,7 @@ def build_reflection_prompt(
     switches = config.help
     review_on = switches.goal_review and switches.knowledge_base and bool(knowledge.review_targets(switches.side_goals))
     if review_on and review is None:
-        review = GoalReviewContext(limit=config.prompt.goal_review_keeps, limit_mode=config.prompt.goal_review_limit)
+        review = GoalReviewContext(limit=config.prompt.goal_review_keeps, min_turns=config.prompt.goal_review_turns, limit_mode=config.prompt.goal_review_limit)
     system = reflection_rules_text(
         adapter_text, side_goals=switches.side_goals, facts=switches.ram_facts, place_notes=switches.place_notes,
         next_field=switches.loop_detection, review=review_on, limit_mode=review.limit_mode if review_on else "plan",

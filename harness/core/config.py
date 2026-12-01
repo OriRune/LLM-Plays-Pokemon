@@ -629,6 +629,9 @@ class PromptConfig:
     progress between them (no milestone, and new things met on fewer than ``goal_review_new_share`` of
     the turns), is at the limit at the next review: ``keep`` is then taken only with a ``next`` that is not
     the plan written when it was last kept. 0: no limit."""
+    goal_review_turns: int = 0
+    """Goal review: the reviews in a row must also span this many turns before the goal is at the limit
+    (0: off). Notices bring reviews in bursts: four were seen within 17 turns."""
     goal_review_new_share: float = 0.34
     """Goal review: the stretch since the last review counts as progress when the stuck detector's
     novelty was new on at least this share of its counted turns. At 1/6 (the area notice's own measure)
@@ -673,6 +676,7 @@ class PromptConfig:
         _set(self, "goal_stale_turns", _int("prompt.goal_stale_turns", self.goal_stale_turns, 0))
         _set(self, "next_turns", _int("prompt.next_turns", self.next_turns, 0))
         _set(self, "goal_review_keeps", _int("prompt.goal_review_keeps", self.goal_review_keeps, 0))
+        _set(self, "goal_review_turns", _int("prompt.goal_review_turns", self.goal_review_turns, 0))
         new_share = _float("prompt.goal_review_new_share", self.goal_review_new_share, lo=0.0)
         if new_share > 1:
             raise ConfigError(f"prompt.goal_review_new_share: must be at most 1, got {new_share}")

@@ -60,7 +60,7 @@ from __future__ import annotations
 import json
 import os
 import re
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Callable
 
@@ -788,9 +788,13 @@ class GoalReview:
     first: int | None = None
     plan: str | None = None
     plan_turn: int | None = None
+    since: int | None = field(default=None, compare=False)
+    """The turn of the review ``streak`` counts from; None: ``first``."""
 
     def to_json(self) -> dict[str, object]:
         data: dict[str, object] = {"kept": self.kept, "streak": self.streak}
+        if self.since is not None and self.since != self.first:
+            data["since"] = self.since
         if self.first is not None:
             data["first"] = self.first
         if self.plan is not None:
@@ -1162,11 +1166,17 @@ class KnowledgeBase:
             out += [(SIDE, review_label(SIDE, i), g) for i, g in enumerate(self._side_goals)]
         return out
 
-    def at_review_limit(self, kind: str, goal: str, limit: int, progressed: bool) -> bool:
+    def at_review_limit(self, kind: str, goal: str, limit: int, progressed: bool,
+                        now: int | None = None, min_turns: int = 0) -> bool:
         """Whether this review may keep the goal only with a new plan: it was kept through ``limit``
-        reviews in a row (0: no limit) and nothing since the last one counts as progress."""
+        reviews in a row (0: no limit) and nothing since the last one counts as progress. With
+        ``min_turns`` (``prompt.goal_review_turns``) those reviews must also reach back that many turns:
+        notices can bring several reviews within a few turns."""
         record = self.goal_review(kind, goal)
-        return limit > 0 and not progressed and record is not None and record.streak >= limit
+        if limit <= 0 or progressed or record is None or record.streak < limit:
+            return False
+        since = record.since if record.since is not None else record.first
+        return not (min_turns and now is not None and since is not None and now - since < min_turns)
 
     def apply_review(
         self, verdicts: "list[Verdict]", turn: int, *, progressed: bool,
@@ -1202,7 +1212,8 @@ class KnowledgeBase:
                 rec = reviews.get(goal) or GoalReview()
                 plan, plan_turn = (_cut(clean_line(v.plan), self.next_tokens)[0], turn) if v.plan else (rec.plan, rec.plan_turn)
                 reviews[goal] = GoalReview(rec.kept + 1, 1 if progressed else rec.streak + 1,
-                                           turn if rec.first is None else rec.first, plan, plan_turn)
+                                           turn if rec.first is None else rec.first, plan, plan_turn,
+                                           turn if progressed or not rec.streak else rec.since)
 
         changes: list[Change] = []
         forced = [v for v in verdicts if v.verdict == "forced"]
@@ -1878,7 +1889,7 @@ def _load_reviews(raw: object, goals: list[str]) -> dict[str, GoalReview]:
         plan = item.get("plan")
         plan = clean_line(plan) if isinstance(plan, str) and clean_line(plan) else None
         out[goal] = GoalReview(kept, min(streak, kept), count(item.get("first")), plan,
-                               count(item.get("plan_turn")) if plan else None)
+                               count(item.get("plan_turn")) if plan else None, count(item.get("since")))
     return out
 
 
