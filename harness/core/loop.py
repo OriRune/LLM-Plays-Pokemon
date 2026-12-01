@@ -150,9 +150,14 @@ and everything else in it is applied); a goal still unanswered is kept as ``unre
 told so on its next turn. The full retry of a whole reflection cost as much as the follow-up's prompt and
 risked losing the goals and writes the first answer carried. Everything is in ``extra["reflection"]
 ["review"]`` (``targets``, ``at_limit``, ``progressed``, ``stretch``, ``verdicts``, ``unreviewed``,
-``followup``, ``stray``, ``ignored_goals``, ...), and the list changes have ``reason`` ``review``. The
-harness takes no goal off by itself: at the limit it refuses a ``keep`` without a new plan, which is a
-refused answer, not a changed list.
+``followup``, ``stray``, ``ignored_goals``, ...), and the list changes have ``reason`` ``review``. With
+``prompt.goal_review_limit`` ``plan`` the harness takes no goal off by itself: at the limit it refuses a
+``keep`` without a new plan, which is a refused answer, not a changed list. With ``drop`` a ``keep`` at the
+limit is no answer; a goal at the limit still without ``done`` or ``drop`` after the follow-up is ``forced``:
+set aside by the harness (list changes with ``reason`` ``review_limit``, ``review["forced"]``), the model is
+told on its next turn (``prompt.forced_aside_text``), and neither it nor a rewording is taken back until
+progress: a milestone (cleared at once, ``extra["review_forced_cleared"]``) or a review whose stretch counts
+as progress (``review["forced_cleared"]``).
 
 Goals and side goals new to a list are stamped with ``about``: the adapter's optional ``place_of(text)``
 (found with ``getattr``; a failure or a missing method gives None), the place their text points at.
@@ -254,7 +259,7 @@ from harness.core.story import STORY_SEED_OFFSET, STORY_SUFFIX, StoryKeeper, Str
 from harness.core.stuck import Escalation, StuckDetector, StuckStatus, WalkReminder
 # Goal review (WP8.17), imported apart so that the lists above stay as they were.
 from harness.core.memory import GOAL, Verdict, match_goal, resolve_review
-from harness.core.prompt import GoalReviewContext, review_retry_text
+from harness.core.prompt import GoalReviewContext, forced_aside_text, review_retry_text
 from harness.core.reply import parse_review_reply
 
 # A trial ends with an error after this many turns in a row where the model
@@ -1591,6 +1596,9 @@ class _Trial:
             self._stretch["turns_new"] += bool(stuck.get("novel"))
             self._stretch["turns_counted"] += bool(stuck.get("area_counted"))
         self._stretch["milestones"] += len(record.milestones_new)
+        if record.milestones_new and self.knowledge is not None and self.knowledge.forced_off:
+            # a milestone is progress: goals set aside at the review limit may be taken up again
+            record.extra["review_forced_cleared"] = self.knowledge.clear_forced()
 
     def _review_context(self, record: TurnRecord) -> GoalReviewContext:
         """The goal review's view of the stretch since the last review: progress is a milestone, or new
@@ -1603,7 +1611,8 @@ class _Trial:
         since = stuck.get("turns_since_novelty") if isinstance(stuck, dict) else None
         if not isinstance(since, int) or not self.detector.summary().get("novelty_tokens"):
             since = None
-        return GoalReviewContext(self.config.prompt.goal_review_keeps, progressed, since)
+        return GoalReviewContext(self.config.prompt.goal_review_keeps, progressed, since,
+                                 self.config.prompt.goal_review_limit)
 
     def _maybe_hold_for_reflection(
         self, record: TurnRecord, screenshot: Any, label: str | None, area: int = 0, untried: str | None = None,
@@ -1765,7 +1774,8 @@ class _Trial:
                                                      rescue=self.config.prompt.reply_rescue)
                     asked = [t for t in targets if (t[0], t[2]) in problems]
                     more, still, stray = resolve_review(items, asked, at_limit=at_limit, plans=plans,
-                                                        top_next=plan or (parsed.next if parsed else None), by="retry")
+                                                        top_next=plan or (parsed.next if parsed else None), by="retry",
+                                                        limit_mode=review_ctx.limit_mode)
                     answers.update(more)
                     problems = {k: v for k, v in problems.items() if k not in more}
                     for key, why in still.items():
@@ -1783,7 +1793,8 @@ class _Trial:
                 info["invalid_reason"] = None
                 if targets:
                     answers, problems, stray = resolve_review(parsed.review or (), targets, at_limit=at_limit,
-                                                              plans=plans, top_next=parsed.next)
+                                                              plans=plans, top_next=parsed.next,
+                                                              limit_mode=review_ctx.limit_mode)
                     review_info["stray"] += stray
                     self._done_as_verdicts(parsed.done, targets, answers, problems, review_info)
                     if problems and attempt == 0:
@@ -1834,7 +1845,7 @@ class _Trial:
             shown = shown_every_turn(self.config.help, observation)  # the facts this reflection was shown
             if targets:
                 changes, notices = self._apply_review(parsed, targets, answers, problems, review_info, turn,
-                                                      review_ctx, shown, observation)
+                                                      review_ctx, shown, observation, at_limit)
             else:
                 notices = []
                 changes = self.knowledge.apply(
@@ -1905,11 +1916,14 @@ class _Trial:
         if ignored:
             review_info["done_ignored"] = ignored
 
-    def _apply_review(self, parsed, targets, answers, problems, review_info, turn, ctx, shown, observation):
+    def _apply_review(self, parsed, targets, answers, problems, review_info, turn, ctx, shown, observation,
+                      at_limit=frozenset()):
         """Apply a reflection under ``goal_review``: first what is not about the goals held (``set_aside``,
         ``done`` for goals set aside, ``remember``, ``next``), as ``KnowledgeBase.apply``, then the review
         (``KnowledgeBase.apply_review``): every goal with no usable verdict is kept as ``unreviewed``, and the
-        model is told so. ``goals`` and ``side_goals`` only add. Returns the changes and the notices."""
+        model is told so; with ``prompt.goal_review_limit`` ``drop`` a goal at the limit with no ``done`` or
+        ``drop`` is ``forced``: the harness sets it aside and the model is told what and why
+        (``forced_aside_text``). ``goals`` and ``side_goals`` only add. Returns the changes and the notices."""
         texts = [g for _, _, g in targets]
         done_rest = [d for d in parsed.done if match_goal(d, texts) is None]
         plan = parsed.next or next((v.plan for v in answers.values() if v.plan), None)
@@ -1919,9 +1933,16 @@ class _Trial:
         )
         verdicts: list[Verdict] = []
         notices: list[str] = []
+        forced_before = [f.text for f in self.knowledge.forced_off]
         for kind, label, goal in targets:
             v = answers.get((kind, goal))
-            if v is None:
+            if v is None and ctx.limit_mode == "drop" and (kind, goal) in at_limit:
+                why, raw = problems.get((kind, goal), ("no_verdict", None))
+                v = Verdict(kind, label, goal, "forced", why=why, by="harness", raw=raw)
+                record_of = self.knowledge.goal_review(kind, goal)
+                notices.append(forced_aside_text(kind, label, goal, record_of.streak if record_of else 0,
+                                                 self.config.help))
+            elif v is None:
                 why, raw = problems.get((kind, goal), ("no_verdict", None))
                 v = Verdict(kind, label, goal, "unreviewed", why=why, raw=raw)
                 name = f"goal {label}" if kind == GOAL else f"side goal {label}"
@@ -1937,6 +1958,10 @@ class _Trial:
                 notices.append(f'"{_short_goal(str(item["goal"]))}" was not added: you hold as many goals as fit.')
         review_info["verdicts"] = [v.to_json() for v in verdicts]
         review_info["unreviewed"] = [v.label for v in verdicts if v.verdict == "unreviewed"]
+        review_info["forced"] = [v.label for v in verdicts if v.verdict == "forced"]
+        cleared = [t for t in forced_before if ctx.progressed]
+        if cleared:
+            review_info["forced_cleared"] = cleared
         if ignored:
             review_info["ignored_goals"] = ignored
         if parsed.review_problem:

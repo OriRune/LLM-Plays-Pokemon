@@ -803,7 +803,8 @@ class GoalReview:
 class Verdict:
     """One goal's outcome in a review. ``verdict`` is one of ``VERDICTS``, or ``unreviewed`` when no
     usable answer came (the goal is then kept, and ``why`` says what was wrong: ``no_verdict``,
-    ``bad_verdict``, ``no_reason``, ``no_new_next``). ``by`` says where the answer came from: ``reply``,
+    ``bad_verdict``, ``no_reason``, ``no_new_next``, ``limit_keep``), or ``forced`` when the harness set it aside
+    at the review limit (``goal_review_limit`` ``drop``). ``by`` says where the answer came from: ``reply``,
     ``retry`` (the follow-up that asked for the missing ones) or ``done_field`` (the reply's ``done``)."""
 
     kind: str
@@ -833,6 +834,7 @@ def review_label(kind: str, index: int) -> str:
 def resolve_review(
     items, targets: "list[tuple[str, str, str]]", *, at_limit: "set[tuple[str, str]] | frozenset" = frozenset(),
     plans: "dict[tuple[str, str], str | None] | None" = None, top_next: str | None = None, by: str = "reply",
+    limit_mode: str = "plan",
 ) -> tuple[dict[tuple[str, str], Verdict], dict[tuple[str, str], tuple[str, object]], list[dict[str, object]]]:
     """Match a review's items to the goals they answer.
 
@@ -840,7 +842,8 @@ def resolve_review(
     ``raw``: ``reply.ReviewItem``). ``targets`` are ``(kind, label, text)`` for every goal and side goal
     reviewed. An item names its goal by label, or else by text (``match_goal``: the same words, else the
     closest rewording). ``at_limit`` holds the ``(kind, text)`` of goals where ``keep`` needs a ``next``
-    (the item's own, else ``top_next``) that is not a rewording of ``plans[(kind, text)]``.
+    (the item's own, else ``top_next``) that is not a rewording of ``plans[(kind, text)]``; with
+    ``limit_mode`` ``drop`` a keep there is no answer at all (``limit_keep``).
 
     Returns ``(answers, problems, stray)``: the usable verdict per ``(kind, text)``; for each goal with
     no usable verdict, why and the item that came closest (``no_verdict`` when no item named it,
@@ -876,6 +879,8 @@ def resolve_review(
             why = "bad_verdict"
         elif verdict == "keep" and not because:
             why = "no_reason"
+        elif verdict == "keep" and key in at_limit and limit_mode == "drop":
+            why = "limit_keep"   # prompt.goal_review_limit "drop": at the limit only done or drop is an answer
         elif verdict == "keep" and key in at_limit:
             plan = plan or top_next
             last = plans.get(key)
@@ -1115,6 +1120,7 @@ class KnowledgeBase:
         self._next: NextPlan | None = None
         self._goal_reviews: dict[str, GoalReview] = {}
         self._side_reviews: dict[str, GoalReview] = {}
+        self._forced: list[SetAside] = []
 
     @classmethod
     def from_config(cls, config: "Config", path: Path | str | None = None) -> "KnowledgeBase":
@@ -1170,17 +1176,25 @@ class KnowledgeBase:
         """Apply a goal review (switch ``goal_review``): each reviewed goal's record counts this review
         (``kept`` + 1; ``streak`` + 1, or 1 when ``progressed``; a plan given with a keep becomes its
         ``plan``); ``done`` takes a goal off for good, ``drop`` sets it aside (side goals too), ``keep``
-        and ``unreviewed`` leave it. Then ``add_goals`` / ``add_side`` (the reflection's ``goals`` and
-        ``side_goals``) only add: an item with the words of a goal still held, or a rewording of one
-        (``match_goal``), is ignored, and so is one past the list's cap or one the operator pinned. A new
-        goal that rewords a goal this review took off takes that goal's stamp and record (as any
-        rewording does), so dropping a goal and writing it again does not start its count again.
+        and ``unreviewed`` leave it. ``forced`` (``prompt.goal_review_limit`` ``drop``: a goal at the limit
+        the model did not finish or drop) is set aside by the harness first, as changes of their own with
+        ``reason`` ``review_limit``, and its text goes on the list of goals forced off (``forced_off``): a
+        goal that is it, or a rewording of it, is not taken back until ``clear_forced`` (progress). With
+        ``progressed`` that list is cleared first.
 
-        Returns the list changes (``reason`` ``review``) and the ignored items (``{"goal", "why", "as"?}``,
-        ``why`` one of ``already_held``, ``full``, ``pinned``). Saves."""
+        Then ``add_goals`` / ``add_side`` (the reflection's ``goals`` and ``side_goals``) only add: an item
+        with the words of a goal still held, or a rewording of one (``match_goal``), is ignored, and so is
+        one past the list's cap, one the operator pinned or one forced off. A new goal that rewords a goal
+        this review took off takes that goal's stamp and record (as any rewording does), so dropping a goal
+        and writing it again does not start its count again.
+
+        Returns the list changes (``reason`` ``review_limit``, then ``review``) and the ignored items
+        (``{"goal", "why", "as"?}``, ``why`` one of ``already_held``, ``full``, ``pinned``, ``forced_off``).
+        Saves."""
+        if progressed:
+            self._forced = []
         by_key = {(v.kind, v.goal): v for v in verdicts}
-        old_goals, old_side = list(self._goals), list(self._side_goals)
-        for kind, goals, reviews in ((GOAL, old_goals, self._goal_reviews), (SIDE, old_side, self._side_reviews)):
+        for kind, goals, reviews in ((GOAL, self._goals, self._goal_reviews), (SIDE, self._side_goals, self._side_reviews)):
             for goal in goals:
                 v = by_key.get((kind, goal))
                 if v is None:
@@ -1190,10 +1204,26 @@ class KnowledgeBase:
                 reviews[goal] = GoalReview(rec.kept + 1, 1 if progressed else rec.streak + 1,
                                            turn if rec.first is None else rec.first, plan, plan_turn)
 
+        changes: list[Change] = []
+        forced = [v for v in verdicts if v.verdict == "forced"]
+        if forced:   # the harness sets these aside before anything the model asked for
+            gone = {(v.kind, v.goal) for v in forced}
+            for kind, setter, goals in ((GOAL, self.set_goals, list(self._goals)), (SIDE, self.set_side_goals, list(self._side_goals))):
+                change = setter([g for g in goals if (kind, g) not in gone], turn, place, about)
+                if change is not None:
+                    changes.append(replace(change, reason="review_limit"))
+            moved = self._update_set_aside([v.goal for v in forced], turn, park_old=True)
+            if moved is not None:
+                changes.append(replace(moved, reason="review_limit"))
+            for v in forced:
+                if not any(same_words(v.goal, f.text) for f in self._forced):
+                    self._forced.append(SetAside(v.goal, turn))
+
         def stays(kind: str, goal: str) -> bool:
             v = by_key.get((kind, goal))
-            return v is None or v.verdict not in ("done", "drop")
+            return v is None or v.verdict not in ("done", "drop", "forced")
 
+        old_goals, old_side = list(self._goals), list(self._side_goals)
         new_goals = [g for g in old_goals if stays(GOAL, g)]
         new_side = [g for g in old_side if stays(SIDE, g)]
         held = [(GOAL, review_label(GOAL, i), g) for i, g in enumerate(old_goals) if stays(GOAL, g)]
@@ -1207,6 +1237,10 @@ class KnowledgeBase:
                 if self._is_pinned(text):
                     ignored.append({"goal": text, "why": "pinned"})
                     continue
+                off = self.forced_match(text)
+                if off is not None:
+                    ignored.append({"goal": text, "why": "forced_off", "as": off.text})
+                    continue
                 index = match_goal(text, [g for _, _, g in held])
                 if index is not None:
                     k, label, _ = held[index]
@@ -1219,7 +1253,6 @@ class KnowledgeBase:
                     continue
                 target.append(text)
 
-        changes: list[Change] = []
         change = self.set_goals(new_goals, turn, place, about)
         if change is not None:
             changes.append(replace(change, reason="review"))
@@ -1235,6 +1268,26 @@ class KnowledgeBase:
             changes.append(replace(moved, reason="review"))
         self.save()
         return changes, ignored
+
+    @property
+    def forced_off(self) -> tuple[SetAside, ...]:
+        """Goals the harness set aside at the review limit (``goal_review_limit`` ``drop``), with the turn:
+        none of them, nor a rewording, is taken back until ``clear_forced``."""
+        return tuple(self._forced)
+
+    def forced_match(self, text: str) -> SetAside | None:
+        """The goal forced off that ``text`` is (the same words) or rewords, or None."""
+        index = match_goal(clean_goal(text), [f.text for f in self._forced])
+        return None if index is None else self._forced[index]
+
+    def clear_forced(self) -> list[str]:
+        """Forget the goals forced off (there was progress): they may be taken up again. Returns their
+        texts; saves when there were any."""
+        texts = [f.text for f in self._forced]
+        if texts:
+            self._forced = []
+            self.save()
+        return texts
 
     @property
     def next_plan(self) -> NextPlan | None:
@@ -1322,6 +1375,21 @@ class KnowledgeBase:
         self._side_reviews = _carry_reviews(old, self._side_reviews, new)
         notice = "Some of your side goals were too long or too many and were cut short." if cut else None
         return Change("side_goals", turn, old=old, new=list(new), cut=cut, notice=notice, place=place)
+
+    def _without_forced(self, goals, turn: int) -> "tuple[list[str] | None, list[Change]]":
+        """``goals`` without the items that are, or reword, a goal forced off, and a refusal for each."""
+        if goals is None:
+            return None, []
+        kept, refused = [], []
+        for goal in goals:
+            hit = self.forced_match(goal) if clean_goal(goal) else None
+            if hit is None:
+                kept.append(goal)
+                continue
+            refused.append(Change("refused", turn, name=clean_goal(goal), reason="forced_off", notice=(
+                f'"{_short(clean_goal(goal), 80)}" was not taken up again: it was set aside at the review limit on '
+                f'turn {hit.turn}, and stays aside until a milestone or more that is new.')))
+        return kept, refused
 
     def _is_pinned(self, text: str) -> bool:
         return any(same_words(text, p) for p in self._pinned)
@@ -1626,6 +1694,10 @@ class KnowledgeBase:
             change = self.set_set_aside(set_aside, turn)
             if change is not None:
                 changes.append(change)
+        if park_old and self._forced:   # the model's own write: a goal forced off at the review limit stays off
+            goals, refused = self._without_forced(goals, turn)
+            side_goals, refused_side = self._without_forced(side_goals, turn)
+            changes += refused + refused_side
         if goals is not None:
             old_goals = list(self._goals)
             change = self.set_goals(goals, turn, place, about)
@@ -1703,6 +1775,8 @@ class KnowledgeBase:
             kept = {g: reviews[g].to_json() for g in goals if g in reviews}
             if kept:
                 data[key] = kept
+        if self._forced:
+            data["forced_off"] = [f.to_json() for f in self._forced]
         return data
 
     def save(self, path: Path | str | None = None) -> None:
@@ -1746,6 +1820,11 @@ class KnowledgeBase:
         kb._side_stamps = _load_stamps(data.get("side_goals_written"), kb._side_goals)
         kb._goal_reviews = _load_reviews(data.get("goals_reviewed"), kb._goals)    # absent before WP8.17
         kb._side_reviews = _load_reviews(data.get("side_goals_reviewed"), kb._side_goals)
+        forced = data.get("forced_off", [])          # absent before goal_review_limit "drop"
+        for item in forced if isinstance(forced, list) else []:
+            text, turn = (item.get("text"), item.get("turn", 0)) if isinstance(item, dict) else (None, 0)
+            if isinstance(text, str) and clean_goal(text) and isinstance(turn, int) and not isinstance(turn, bool):
+                kb._forced.append(SetAside(clean_goal(text), turn))
         for item in data.get("entries", []):
             if not isinstance(item, dict):
                 continue
