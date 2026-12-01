@@ -62,6 +62,14 @@ or side goal that names coordinates, one line saying what is at them in the plac
 short list of the moments the game's own state changed, each with the text the game showed then
 (``Observation.events_text``). Neither says what to do.
 
+``asked_line`` (opt-in, in no preset, needs ``ram_facts``) shows, right before the goals, the newest
+thing the game asked or told the player to do, in the game's words, while what came with it still
+holds (``Observation.asked_text``). ``goal_review`` (opt-in, needs ``reflection``) makes a reflection
+answer for every goal whether it is kept, done or dropped, in place of rewriting the list freely.
+``menu_choice`` (opt-in) lets a reply pick an entry of the menu on screen by its name
+(``{"choose": "FIGHT"}``), the adapter moving the cursor and pressing A, and shows such a menu as a
+list of its entries.
+
 ``visit_record`` (opt-in, in no preset, needs ``exploration_map``) shows what the adapter's memory
 holds of the player's comings and goings: after an act that changed the place, how often the place
 entered or left was visited and what the last visit there held (``ActResult.visit_note``, added to the
@@ -160,6 +168,9 @@ HELP_SWITCHES: tuple[str, ...] = (
     "visit_record",
     "goal_check",
     "event_log",
+    "asked_line",
+    "goal_review",
+    "menu_choice",
 )
 
 # ---- NOT YET IMPLEMENTED ---------------------------------------------------
@@ -178,7 +189,8 @@ NOT_IMPLEMENTED_SWITCHES: frozenset[str] = frozenset(
 #: ``full`` leaves them off (``knowledge_base`` would clash with ``notes``).
 OPT_IN_SWITCHES: frozenset[str] = frozenset(
     {"knowledge_base", "reflection", "commentary", "side_goals", "pathfinder", "place_notes", "walk_around",
-     "thinking_on_demand", "explore_target", "visit_record", "goal_check", "event_log"}
+     "thinking_on_demand", "explore_target", "visit_record", "goal_check", "event_log",
+     "asked_line", "goal_review", "menu_choice"}
 )
 
 _BASELINE_ON = frozenset(
@@ -449,6 +461,9 @@ class HelpConfig:
     visit_record: bool | None = None
     goal_check: bool | None = None
     event_log: bool | None = None
+    asked_line: bool | None = None
+    goal_review: bool | None = None
+    menu_choice: bool | None = None
 
     def __post_init__(self) -> None:
         _str("help.preset", self.preset)
@@ -498,6 +513,15 @@ class HelpConfig:
             raise ConfigError(
                 "help: help.goal_check needs help.knowledge_base and help.ram_facts on: it says what the game holds "
                 "at the coordinates a goal names"
+            )
+        if self.asked_line and not self.ram_facts:
+            raise ConfigError(
+                "help: help.asked_line needs help.ram_facts on: what the game asked comes with a change read from "
+                "the game's memory"
+            )
+        if self.goal_review and not self.reflection:
+            raise ConfigError(
+                "help: help.goal_review needs help.reflection on: the goals are gone through in the reflection"
             )
         if self.event_log and not self.ram_facts:
             raise ConfigError(

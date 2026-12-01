@@ -158,3 +158,23 @@ def test_the_goals_place_is_passed_to_the_adapter(tmp_path):
     model, records = run(tmp_path, game, TURNS, goal_check=True)
     assert ("Read the sign at (5,14)", "Corridor") in game.given and ("Talk to the man", None) in game.given
     assert "\n     (In Corridor, (5,14) is a sign.)" in last_user_text(model.of("turn")[2])
+
+
+ASKED = '54 turns ago, in Viridian City - Mart, the clerk: "Can I get you to take it to him?" (Oak\'s Parcel is still in your bag.)'
+
+
+def test_what_the_game_asked_sits_right_before_the_goals_only_with_the_switch(tmp_path):
+    from harness.core.prompt import ASKED_TITLE
+    obs = observation(asked_text=ASKED, events_text=EVENTS)
+    on = build(make_config(**KB_ON, asked_line=True, event_log=True), tmp_path, knowledge=kb(), observation=obs)
+    names = [name for name, _ in on.sections]
+    assert section(on, "asked") == f"## {ASKED_TITLE}\n{ASKED}"
+    assert names.index("events") < names.index("asked") == names.index("goals") - 1
+    assert "take it to him" not in build(make_config(**KB_ON), tmp_path, knowledge=kb(), observation=obs).text
+    refl = build_reflection_prompt(make_config(**KB_ON, reflection=True, asked_line=True), ADAPTER_TEXT, obs, kb(), [],
+                                   ReflectionReason(turns=4), turn=9)
+    assert ASKED in dict(refl.sections)["asked"]
+    with pytest.raises(ConfigError):
+        HelpConfig(asked_line=True, ram_facts=False)
+    with pytest.raises(ConfigError):
+        HelpConfig(goal_review=True, notes=False, knowledge_base=True)      # needs reflection

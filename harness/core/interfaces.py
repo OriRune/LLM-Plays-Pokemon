@@ -272,6 +272,12 @@ class Observation:
     # ``event_log`` (in the prompt and in the reflection).
     events_text: str | None = None
 
+    # The newest thing the game asked or told the player to do that still stands (what was handed
+    # over with it is still held, or nothing has ended it), in the game's own words with who said it
+    # and how long ago; None when there is none. Never the harness's advice. Shown right before the
+    # goals only under ``asked_line`` (in the prompt and in the reflection).
+    asked_text: str | None = None
+
     team: tuple[TeamMember, ...] = ()
     """The player's team, in order, for the watch window and the turn log only."""
 

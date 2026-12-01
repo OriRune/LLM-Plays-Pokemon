@@ -990,6 +990,7 @@ class _Trial:
         if goal_notes:
             record.extra["goal_notes"] = goal_notes  # logged whatever goal_check says
         record.extra["events_text"] = observation.events_text  # logged whatever event_log says
+        record.extra["asked_text"] = observation.asked_text  # logged whatever asked_line says
         team, opposing = _members(observation.team), _members(observation.opposing)
         record.extra["team"] = team  # for the watch window and viewer; never in the prompt
         record.extra["opposing"] = opposing

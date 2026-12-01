@@ -963,6 +963,9 @@ def _goal_note(notes: Mapping[str, str] | None, goal: str) -> str:
     return f"\n     ({note})" if note else ""
 
 
+ASKED_TITLE = "What the game last asked of you"
+"""The section of ``Observation.asked_text`` (``help.asked_line``), right before the goals."""
+
 EVENTS_TITLE = "What has happened in the game"
 """The section of ``Observation.events_text`` (``help.event_log``)."""
 
@@ -1261,6 +1264,8 @@ def build_prompt(
 
     if switches.event_log and switches.ram_facts and (observation.events_text or "").strip():
         head.append(("events", _section(EVENTS_TITLE, observation.events_text.strip("\n"))))
+    if switches.asked_line and switches.ram_facts and (observation.asked_text or "").strip():
+        head.append(("asked", _section(ASKED_TITLE, observation.asked_text.strip("\n"))))
 
     if switches.knowledge_base:
         kb = knowledge if knowledge is not None else KnowledgeBase()
@@ -1663,6 +1668,8 @@ def build_reflection_prompt(
         context_parts.append(dialog)
     if switches.event_log and switches.ram_facts and (observation.events_text or "").strip():
         body.append(("events", _section(EVENTS_TITLE, observation.events_text.strip("\n"))))
+    if switches.asked_line and switches.ram_facts and (observation.asked_text or "").strip():
+        body.append(("asked", _section(ASKED_TITLE, observation.asked_text.strip("\n"))))
     body += _knowledge_sections(knowledge, "\n".join(context_parts), config.prompt.reflection_knowledge_tokens, (), "What you know", unmatched=True,
                                 side_goals=switches.side_goals, show_place=switches.ram_facts, now=turn,
                                 stale_turns=config.prompt.goal_stale_turns, ages=True,
