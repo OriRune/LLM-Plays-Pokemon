@@ -23,15 +23,16 @@ calling it help.
 
 - [x] 1. The 12B queue finishes, each step read and logged as it ends. (Changed at 23:26, see below.)
 - [x] 2. The hosted Gemma 26B goal-review preview (E2, E4) is read and logged; balance checked.
-- [ ] 3. Every run is audited. Each "harness wrong" claim is verified in code or emulator before a
+- [x] 3. Every run is audited. Each "harness wrong" claim is verified in code or emulator before a
       fix; fixes go on a branch, are tested, and are merged.
 - [x] 4. Tests that cannot tell the arms apart are repaired or dropped: B4 may be unwinnable with
       its team (0 of 3 in both hosted arms).
 - [x] 5. More seeds on whatever looked promising in goal 1.
 - [x] 6. Other small local models on the tests that told something: Ornith 1.5 9B, Qwen3.5 9B,
       Gemma E4B, one server at a time.
-- [ ] 7. Two or three 300-turn 12B games with what helped, against the same without it.
-- [ ] 8. By 16:30: bench table, results page, summary for the user (what was found, what was not,
+- [x] 7. Two or three 300-turn 12B games with what helped, against the same without it.
+      (Done as one pair of 300 turns and one of 150: a game took 72 minutes.)
+- [x] 8. By 16:30: bench table, results page, summary for the user (what was found, what was not,
       what to decide), plan log complete, `main` pushed after the full suite, machine state stated.
 
 If time runs short: cut goal 7 to one game, then goal 6 to one model, then chain steps 6 and 5.

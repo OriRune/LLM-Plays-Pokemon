@@ -406,3 +406,38 @@ followed on none. Checked by me:
 - Not faults or not checked: two reflections 1 and 3 turns apart after an escalation (a cost); "UP goes
   back in" right outside the lab, with 8 of 11 exits gone back in. Whether the line invites it cannot be
   told from the log (the replies give the goal as the reason); testable on E4-like saves.
+
+14:57. Full game 4 (`bench_12b_base`, trial seed 1002, 150 turns) ended at 14:56: `left_house` 7,
+`starter_obtained` 111, `rival_battle_done` 124 (won, 8 turns of battle), in a wild battle at the
+budget (10 turns, Rattata unhurt). The configs of pair 2 differ by `menu_choice` only. The last game.
+
+Both pairs, milestones within the first 150 turns: seed 1001 the same three on both sides; seed 1002
+buttons three, names one (its game never met a menu). No advantage of `menu_choice` in milestones; by
+them the buttons side was ahead on seed 1002, for a reason that came before any menu. In battles: names
+3 won of 3, 13 turns, 4.3 each; buttons 4 finished won 2 and lost 2 in pair 1 (41 turns), and in pair 2 one
+won (8), one unfinished (10). 5 finished battles on one side and 3 on the other, not the same battles:
+it agrees with the bench and shows nothing by itself.
+
+15:02. Audit of game 4 (one reader, all 150 turns), and what it uncovered. Checked by me: at 96 the model
+sent the goal "Talk to Professor Oak" again with "Talk to Professor Oak's Aide" in `done`, and the loose
+match (the fault fixed at 13:57) emptied its goals. Turns 97 to 103 read "You have no goal now"; then it
+wrote new goals and walked north, where Oak's scene starts (starter 111, by the milestone). So the
+fault may have helped the buttons side on seed 1002, the pair where it was ahead: the names game
+(seed 1002) kept its goal and never left. That cannot be told from one game. It says a goal
+taken away can free a model that keeps re-asking for the same one, which is what `goal_review` with
+"drop" is for and has not been tried in play.
+
+I counted the fault over every bench trial since Nov 30 and the four games (a goal or side goal taken off
+as done while the same reply listed it): 11 cases. Base E1 3, asked E1 1, base E4 2 (one of them in
+the trial that passed), review E4 1, hosted Gemma review E4 1, base open run 3. None in any battle test, none in E2, none with `menu_choice` on
+(where the bench has only battles; the two games of it had none either). The battle results stand. E1, E4
+and the games are measured with the fault in; their counts are not to be reused as a clean base.
+
+Reader's other findings on game 4: 2 turns of unintended GROWL (146, 147) and 2 that only opened the list
+(145, 148), intentions quoted; 89 turns on "Talk to Professor Oak" with 7 lab entries. Not checked by
+me: an action after a walk through a door is dropped without saying so (58, 70); refused `done` items in
+a reflection are not told. A goal listed and done removed here was the only harness fault of weight.
+
+15:07. Full suite on `a8be95a` (no game running, the idle server left on): 3,254 passed, 7 skipped, 9:14. The
+documents commit after it changes no code. Merged to `main` and pushed. The night's work is done; the
+summary is `docs/summary_2026-12-01.md`. Goal 7 was done as one pair of 300 turns and one of 150.
