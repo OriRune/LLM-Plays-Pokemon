@@ -58,6 +58,13 @@ def test_matching_by_label_line_prefix_and_part():
     assert match_choice(twins, "PIDGEY Lv5 HP 3/19") == ("found", [1])
 
 
+def test_the_list_text_without_types():
+    menu = Menu((Choice("TACKLE", "(PP 0/35, NORMAL)"), Choice("BUBBLE", "(PP 28/30, WATER)"), Choice("X", "(PP 1/5)")), 0)
+    assert choice_text(menu, types=False).splitlines()[:3] == ["TACKLE (PP 0/35)", "BUBBLE (PP 28/30)", "X (PP 1/5)"]
+    menu = Menu((Choice("POTION", "x5"), Choice("CANCEL")), 0)
+    assert choice_text(menu, types=False) == choice_text(menu)
+
+
 def test_the_list_text_has_no_cursor_and_says_how_to_pick():
     menu = Menu(BAG, 0, pocket=0, pocket_name="ITEMS", pockets=("ITEMS", "KEY ITEMS", "POKé BALLS"))
     assert choice_text(menu) == (

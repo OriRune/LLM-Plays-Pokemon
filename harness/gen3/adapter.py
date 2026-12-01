@@ -210,10 +210,12 @@ class _ReadingExecutor(Executor):
 class Gen3Adapter:
     """One adapter per trial. See the module docstring."""
 
-    def __init__(self, bridge, map_style: str = "grid", menu_choice: bool = False):
+    def __init__(self, bridge, map_style: str = "grid", menu_choice: bool = False,
+                 choice_types: bool = True):
         if map_style not in MAP_STYLES:
             raise ValueError(f"prompt.map_style: unknown map style {map_style!r}; this adapter knows {MAP_STYLES}")
         self.map_style = map_style
+        self.choice_types = bool(choice_types)
         self.menu_choice = bool(menu_choice)
         """Show a menu as a list of entries to choose from (the ``menu_choice`` switch; WP7.29)."""
         self.bridge = bridge
@@ -339,7 +341,7 @@ class Gen3Adapter:
         if self.menu_choice and cleared:
             menu = self.executor.menu_reading().menu     # the same frame as the facts: nothing stepped since
             if menu is not None:
-                dialog = choice_text(menu)
+                dialog = choice_text(menu, types=self.choice_types)
         return Observation(
             screenshot=self.bridge.frame(),
             mode=facts.mode,

@@ -60,6 +60,7 @@ the symbols module) and are written below with the struct and field beside them.
 from __future__ import annotations
 
 import functools
+import re
 import struct
 from dataclasses import dataclass, field
 from typing import Any
@@ -162,15 +163,20 @@ CHOOSE_LINE = 'Send {"choose": "%s"} to pick one.'
 CHOOSE_LINE_POCKETS = 'Send {"choose": "%s"} to pick one; an item in another pocket can be chosen too.'
 
 
-def choice_text(menu: Menu) -> str:
+_MOVE_TYPE = re.compile(r"^(\(PP \d+/\d+), [^)]*\)$")
+"""The type in a move's ``info``: the game shows it only for the move under the cursor."""
+
+
+def choice_text(menu: Menu, types: bool = True) -> str:
     """The menu as the ``menu_choice`` switch shows it: the question, the entries one per line
     with what each shows (no cursor mark, no grid), the other pockets' items for the bag, and one
-    line on how to pick. Nothing about the d-pad."""
+    line on how to pick. Nothing about the d-pad. With ``types`` False a move list gives no types,
+    which the screen shows only for the move under the cursor (``prompt.choice_types``)."""
     lines = [menu.question] if menu.question else []
     if menu.pocket_name is not None:
         lines.append(f"Bag pocket: {menu.pocket_name}")
     shown = menu.shown
-    lines += [c.line for c in shown]
+    lines += [c.line if types else f"{c.label} {_MOVE_TYPE.sub(r'\1)', c.info)}".rstrip() for c in shown]
     others = [c for c in menu.choices if c.pocket is not None]
     if others:
         groups: dict[int, list[str]] = {}
