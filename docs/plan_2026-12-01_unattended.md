@@ -254,3 +254,16 @@ in `api_key.txt` goes only into `OPENROUTER_API_KEY` for a run's process.
   `1a1b4d9` and pushed (`choice_types`, `goal_review_turns`, wording fixes, docs). 12B server stopped,
   Ornith 1.5 9B started (Vulkan), goal 6 runs from the new worktree `run5` at `1a1b4d9`: B3 and B5,
   base against choice, ten seeds, 40 trials, text only.
+- Dec 1, 10:52. Ornith 1.5 9B (text only, ten seeds; arms differ by `menu_choice` only, code `1a1b4d9`),
+  passed: B3 buttons 6/10, names 4/10; B5 buttons 5/10 (4 of the rest ran out of turns), names 5/10
+  (1 out of turns, 4 lost). No gain from `menu_choice` on this model in either battle. So the 12B's
+  gain (5/10 to 10/10 and 2/10 to 10/10) does not carry over to a 9B, though all ten seeds were used.
+  - Why they differ on B3, from the replies: the 12B with names used its Potion in all 20 games
+    (BAG, POTION, USE, BHGGG) and won all; the menu removed its trouble with keys. Ornith with names
+    never opened the bag in the ten B3 games: it sent FIGHT and TACKLE at 6 HP and lost six. The
+    interface carries out a decision; it does not make one.
+  - To look at: the menu's last line shows an example with the first entry's name, `Send {"choose":
+    "FIGHT"} to pick one.` It may steer a weak model to the first entry; not tested. Whether the
+    buttons arm was luckier is not settled by ten seeds (6 vs 4).
+  - Qwen3.5 9B (served from the registry as `qwen35-9b-heretic-v2-eq-v5.1`, the same file as the
+    ladder's) runs now from `run5`, same 40 trials. A reader is on the Ornith games.
