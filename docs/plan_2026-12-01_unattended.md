@@ -191,7 +191,7 @@ in `api_key.txt` goes only into `OPENROUTER_API_KEY` for a run's process.
   3 new of only 5 turns; turns 99 and 133 in the other). "Find Professor Oak" was kept at every
   review read. The 40-turn minimum itself does what it says. The progress test has the burst fault
   too: a stretch of five turns can clear a goal's count. Not fixed.
-- Dec 1, 07:35. CORRECTION to the entries of Nov 30 23:06 and Dec 1 04:44, 04:55 and 07:21: the
+- Dec 1, 07:31. CORRECTION to the entries of Nov 30 23:06 and Dec 1 04:44, 04:55 and 07:21: the
   arms were not one switch apart, which the goals sheet asks for and I reported. From the recorded
   `config.toml` of the runs: the asked arm is `asked_line` + `event_log` + `goal_check`; the review
   arms (12B and hosted 26B) are `goal_review` "drop" + `goal_check`. The base arm has none of them.
@@ -203,7 +203,7 @@ in `api_key.txt` goes only into `OPENROUTER_API_KEY` for a run's process.
   - Not touched: the `menu_choice` arms differ from base by that switch only (and `choice_types`).
     `choice_types` in a base config is inert.
   - E2 is the same comparison; its review half has not started and is replaced by a clean arm.
-- Dec 1, 07:40. E4 audit (one reader; claims 1 and 2 and the "someone" wording checked by me in the
+- Dec 1, 07:33. E4 audit (one reader; claims 1 and 2 and the "someone" wording checked by me in the
   logs, the rest is the reader's). None of the four games followed the north target much (reader:
   3 of 16 lines in the game that passed, which also pressed UP after reading the sign beside the
   opening; 0 of 25, 25 and 16 in the others).
