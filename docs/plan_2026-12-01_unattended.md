@@ -314,3 +314,12 @@ in `api_key.txt` goes only into `OPENROUTER_API_KEY` for a run's process.
     repeats it, which kept it on BUBBLE. Reader's inference, small numbers.
   - No named entry ran another one; no false feedback in the choice arm (reader).
   - Open, small: a bad optional `recall` costs the whole turn (111106 turn 4, the only skip in 40).
+
+12:36. Full game 1 (`bench_12b_choice_notypes`, trial seed 1001, from the bedroom, 300 turns, commit
+`1a1b4d9`) ended at 12:34: `left_house` 5, `starter_obtained` 85, `rival_battle_done` 94, no
+milestone after that. It took 72 minutes, not the 50 to 60 estimated, so two pairs of 300 turns do not
+fit before 16:30. Changed at 12:35, with the base game of pair 1 just started and nothing of it
+read: pair 1 (seed 1001) stays at 300 turns a side, and pair 2 (seed 1002) is cut to 150 turns a side.
+The comparison over both pairs is of turns 1 to 150 only; only pair 1 says anything after that. The
+runner shell was replaced, the running game was not touched, but its exit code will not be recorded
+(its own log and `summary.json` say how it ended). Being audited.
