@@ -392,3 +392,17 @@ Audit of game 2 (one reader, all 300 turns):
 14:27. Full game 3 (`bench_12b_choice_notypes`, trial seed 1002, 150 turns) ended at 14:26: `left_house` 4,
 no more, and no battle, so it says nothing of the menus. Being audited. The last game (base, seed 1002,
 150 turns) is running.
+
+14:29. Audit of game 3 (one reader, all 150 turns). It looked for Oak in his lab from 16 to 150 (9 entries,
+no menu or battle, by the reader); the target named the town's north on 11 turns in town and was
+followed on none. Checked by me:
+
+- HARNESS WRONG, checked, fixed on `orch`: at 3 the refused detour called the side stairs at (10,2) "an
+  exit mat" (tile class X covers both), and the reflection at 4 stored "The house has an exit mat at
+  (10,2) that leads to the outside". Now "an exit mat or side stairs". No test covered the sentence
+  and none is added; the suite must still pass.
+- Checked, not fixed: that place note was filed under Pallet Town, where the player stood when the
+  reflection ran, though the coordinate is the house's. `place_of` stamps entries, not place notes.
+- Not faults or not checked: two reflections 1 and 3 turns apart after an escalation (a cost); "UP goes
+  back in" right outside the lab, with 8 of 11 exits gone back in. Whether the line invites it cannot be
+  told from the log (the replies give the goal as the reason); testable on E4-like saves.

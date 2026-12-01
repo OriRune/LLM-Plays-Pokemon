@@ -3196,7 +3196,7 @@ def _detour_phrase(w: "DetourRun") -> str:
 #: the map, or already stood there.
 TOLD_REFUSALS = ("end_not_standable", "leaves_map", "no_way", "cap")
 
-_EXIT_WORDS = {"D": "a door", "E": "stairs or an entrance", "X": "an exit mat"}
+_EXIT_WORDS = {"D": "a door", "E": "stairs or an entrance", "X": "an exit mat or side stairs"}
 
 
 def _refusal_sentence(d: "DetourRun") -> str | None:
