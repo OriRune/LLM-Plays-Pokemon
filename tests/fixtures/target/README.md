@@ -73,3 +73,17 @@ Both sidecars are from before WP7.24 (no `closed`).
   to 387 and 467 to 478 (from `trial_1/turns.jsonl`), replayed by the test.
 
 Used by `tests/test_target_rooms.py`.
+
+## WP7.25
+
+Copied unchanged from the checkpoints of the Qwen 3.5 9B run of Nov 30, 2026, 13:24
+(`runs/20261130-132436_qwen35-9b-heretic-v2-eq-v5.1-Q4_K_M_open_run_text_only/trial_1/checkpoints/`),
+whose line named Pallet Town's north edge on turns 147 to 168 and, after it timed out, the Rival's House
+door (15,7) on turns 169 to 200.
+
+- `qwen35_9b_turn150.state` and `.adapter.json`: `turn_000150.state`, Pallet Town; the north edge held
+  as the target, given in 7 acts of 25.
+- `qwen35_9b_turns_151_200.json`: the run's logged actions, feedback and target line of turns 151 to 200
+  (from `trial_1/turns.jsonl`), replayed by the test.
+
+Used by `tests/test_target_edges.py`.

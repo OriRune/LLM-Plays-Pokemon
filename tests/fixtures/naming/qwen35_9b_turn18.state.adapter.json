@@ -1,0 +1,609 @@
+{
+ "version": 1,
+ "milestones_at_start": [],
+ "milestones_reached": [
+  "left_house",
+  "starter_obtained"
+ ],
+ "settled": true,
+ "settle_how": "idle",
+ "exploration": {
+  "version": 1,
+  "visits": 6,
+  "acts": 18,
+  "maps": {
+   "3.0": {
+    "name": "Pallet Town",
+    "size": [
+     24,
+     20
+    ],
+    "seen": "f8ff0ff8ff0ff8ff0fffff0fffff0fffff0fffff0fffff0fffff03ffff03ffff03ffff03ffff03ffff03000000000000000000000000000000000000",
+    "stood": "000000001000001c00000400000400000400000400000400c00700000000000000000000000000000000000000000000000000000000000000000000",
+    "edges": [
+     "left",
+     "up"
+    ],
+    "exits": [
+     [
+      6,
+      7,
+      "door",
+      null,
+      false,
+      null,
+      "Pallet Town - your house 1F",
+      null,
+      "4.0",
+      false,
+      1,
+      [
+       11
+      ]
+     ],
+     [
+      12,
+      0,
+      "edge",
+      "up",
+      false,
+      null,
+      null,
+      null,
+      null,
+      false,
+      0,
+      []
+     ],
+     [
+      13,
+      0,
+      "edge",
+      "up",
+      false,
+      null,
+      null,
+      null,
+      null,
+      false,
+      0,
+      []
+     ],
+     [
+      15,
+      7,
+      "door",
+      null,
+      false,
+      null,
+      null,
+      null,
+      null,
+      false,
+      0,
+      []
+     ],
+     [
+      16,
+      13,
+      "door",
+      null,
+      false,
+      null,
+      null,
+      null,
+      null,
+      false,
+      0,
+      []
+     ]
+    ],
+    "visit": 5,
+    "people": [],
+    "sign_tiles": [
+     [
+      4,
+      7,
+      135682128
+     ],
+     [
+      9,
+      11,
+      135682146
+     ],
+     [
+      13,
+      7,
+      135682137
+     ]
+    ],
+    "reach": "003000003000fcff3ffcff3f1c3c381c3c381c3c380c1c38fcff3ffcff3ffc1f301c1c30fc1f30fc1f30dcff3ffcff3ffc1f387cf83f7cf83f7cf83f",
+    "rim": "f0ff1f000000000000000000000100000400001000004000000001000004000010000040000000010000040000100000000000000000000000000000000000000000000000000000",
+    "closed": [
+     "left",
+     "right"
+    ]
+   },
+   "4.0": {
+    "name": "Pallet Town - your house 1F",
+    "size": [
+     13,
+     10
+    ],
+    "seen": "ffffffffffffffffffffffffffffffff03",
+    "stood": "000000001f300362400018000270000000",
+    "edges": [
+     "down",
+     "left",
+     "right",
+     "up"
+    ],
+    "exits": [
+     [
+      4,
+      8,
+      "mat",
+      "down",
+      true,
+      "Pallet Town",
+      null,
+      "3.0",
+      null,
+      false,
+      1,
+      [
+       11
+      ]
+     ],
+     [
+      10,
+      2,
+      "stairs",
+      "right",
+      true,
+      "Pallet Town - your house 2F",
+      "Pallet Town - your house 2F",
+      "4.1",
+      "4.1",
+      false,
+      3,
+      [
+       2,
+       5,
+       6
+      ]
+     ]
+    ],
+    "visit": 4,
+    "people": [
+     [
+      1,
+      "woman",
+      "person",
+      8,
+      4,
+      true,
+      false,
+      false,
+      2,
+      2,
+      "ae82d0a87d6b",
+      "\u2026Right. All boys leave home someday.",
+      "MOM"
+     ]
+    ],
+    "reach": "000000f81fffefe37dbeffe77ffe1f0000",
+    "rim": "febf006000300018000c000600038001c0006000d0ff07",
+    "closed": [
+     "down",
+     "left",
+     "right",
+     "up"
+    ]
+   },
+   "4.1": {
+    "name": "Pallet Town - your house 2F",
+    "size": [
+     12,
+     9
+    ],
+    "seen": "ffffffffffffffffffffffffff0f",
+    "stood": "000000000c40800708c000000000",
+    "edges": [
+     "down",
+     "left",
+     "right",
+     "up"
+    ],
+    "exits": [
+     [
+      10,
+      2,
+      "stairs",
+      "left",
+      true,
+      "Pallet Town - your house 1F",
+      "Pallet Town - your house 1F",
+      "4.0",
+      "4.0",
+      false,
+      3,
+      [
+       2,
+       5,
+       6
+      ]
+     ]
+    ],
+    "visit": 3,
+    "people": [],
+    "signs": [
+     [
+      11,
+      1,
+      "It's a posted notice\u2026 If you're confused, ask for HELP!..."
+     ]
+    ],
+    "sign_reads": [
+     [
+      11,
+      1,
+      1,
+      1,
+      "70c224387abc"
+     ]
+    ],
+    "sign_tiles": [
+     [
+      11,
+      1,
+      135695579
+     ]
+    ],
+    "reach": "000000feeccfbeeffbfaeffffe0f",
+    "rim": "fe1f001800068001600018000680016000e8ff01",
+    "closed": [
+     "down",
+     "left",
+     "right",
+     "up"
+    ]
+   },
+   "4.3": {
+    "name": "Pallet Town - Professor Oak's Lab",
+    "size": [
+     13,
+     14
+    ],
+    "seen": "ffffffffffffffffffffffffffffffff03000000000000",
+    "stood": "000000000000000c000000000000000000000000000000",
+    "edges": [
+     "left",
+     "right",
+     "up"
+    ],
+    "exits": [],
+    "visit": 6,
+    "people": [
+     [
+      4,
+      "professor",
+      "person",
+      6,
+      3,
+      true,
+      false,
+      false,
+      1,
+      1,
+      "42fbf40d1d1c",
+      "Now, RED.",
+      "OAK"
+     ],
+     [
+      5,
+      "item ball",
+      "thing",
+      8,
+      4,
+      true,
+      true,
+      false,
+      1,
+      1,
+      "b515c5f5bdce",
+      "I see! BULBASAUR is your choice. It's very...",
+      null
+     ],
+     [
+      6,
+      "item ball",
+      "thing",
+      9,
+      4,
+      false,
+      false,
+      false,
+      0,
+      0,
+      null,
+      null,
+      null
+     ],
+     [
+      7,
+      "item ball",
+      "thing",
+      10,
+      4,
+      false,
+      false,
+      false,
+      0,
+      0,
+      null,
+      null,
+      null
+     ],
+     [
+      8,
+      "spiky-haired boy",
+      "person",
+      5,
+      4,
+      false,
+      false,
+      false,
+      0,
+      0,
+      null,
+      null,
+      null
+     ],
+     [
+      9,
+      "small red device",
+      "thing",
+      4,
+      1,
+      false,
+      false,
+      false,
+      0,
+      0,
+      null,
+      null,
+      null
+     ],
+     [
+      10,
+      "small red device",
+      "thing",
+      5,
+      1,
+      false,
+      false,
+      false,
+      0,
+      0,
+      null,
+      null,
+      null
+     ]
+    ],
+    "sign_tiles": [
+     [
+      6,
+      1,
+      135700081
+     ],
+     [
+      7,
+      1,
+      135700090
+     ]
+    ],
+    "reach": "000000fc7fdf8f8df3ffffffffe0e0ffefdffbefff0000",
+    "rim": "febf006000300018000c000600038001c000600010000000000000000000",
+    "closed": [
+     "down",
+     "left",
+     "right",
+     "up"
+    ]
+   }
+  },
+  "stays": {
+   "places": {
+    "3.0": [
+     "Pallet Town",
+     1,
+     [
+      "3.0",
+      11,
+      15,
+      0,
+      0,
+      [],
+      null
+     ]
+    ],
+    "4.0": [
+     "Pallet Town - your house 1F",
+     2,
+     [
+      "4.0",
+      6,
+      11,
+      1,
+      0,
+      [
+       [
+        1,
+        "person",
+        true
+       ]
+      ],
+      [
+       1,
+       "person",
+       "woman",
+       "MOM",
+       "\u2026Right. All boys leave home someday."
+      ]
+     ]
+    ],
+    "4.1": [
+     "Pallet Town - your house 2F",
+     2,
+     [
+      "4.1",
+      5,
+      6,
+      0,
+      0,
+      [],
+      null
+     ]
+    ],
+    "4.3": [
+     "Pallet Town - Professor Oak's Lab",
+     1,
+     null
+    ]
+   },
+   "crossings": [
+    [
+     "4.1",
+     "4.0",
+     2
+    ],
+    [
+     "4.0",
+     "4.1",
+     5
+    ],
+    [
+     "4.1",
+     "4.0",
+     6
+    ],
+    [
+     "4.0",
+     "3.0",
+     11
+    ],
+    [
+     "3.0",
+     "4.3",
+     15
+    ]
+   ],
+   "current": [
+    "4.3",
+    15,
+    null,
+    1,
+    1,
+    [
+     [
+      4,
+      "person",
+      false
+     ],
+     [
+      5,
+      "thing",
+      false
+     ]
+    ],
+    [
+     5,
+     "thing",
+     "item ball",
+     null,
+     "I see! BULBASAUR is your choice. It's very..."
+    ]
+   ]
+  },
+  "targets": {
+   "held": {
+    "3.0": [
+     1,
+     [
+      12,
+      0
+     ],
+     [
+      12,
+      0
+     ],
+     12,
+     3,
+     14,
+     2,
+     null,
+     2,
+     0
+    ],
+    "4.0": [
+     1,
+     [
+      4,
+      8
+     ],
+     [
+      4,
+      8
+     ],
+     3,
+     7,
+     10,
+     4,
+     null,
+     4,
+     0
+    ],
+    "4.1": [
+     3,
+     [
+      4,
+      3
+     ],
+     [
+      4,
+      3
+     ],
+     5,
+     1,
+     5,
+     9,
+     null,
+     9,
+     0
+    ],
+    "4.3": [
+     2,
+     "down",
+     [
+      6,
+      7
+     ],
+     15,
+     2,
+     16,
+     3,
+     9,
+     3,
+     0
+    ]
+   },
+   "done": []
+  }
+ },
+ "battles": {
+  "fought": [],
+  "current": null,
+  "pending": null
+ }
+}

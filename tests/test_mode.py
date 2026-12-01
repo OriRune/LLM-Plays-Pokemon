@@ -37,7 +37,7 @@ import pytest
 from harness.core.interfaces import Button
 from harness.gen3 import text as gtext
 from harness.gen3.actions import cursor_label
-from harness.gen3.mode import DETAILS, PARTY_MENU_KEYS, read_mode, visible_box_text
+from harness.gen3.mode import DETAILS, NAMING_LABELS, PARTY_MENU_KEYS, read_mode, visible_box_text
 from harness.gen3.profiles import FIRERED_US_V10 as PROFILE
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -738,7 +738,7 @@ WP24B_STOPS = {
                                   "  A    B    C    D    E    F    space    .      > page button (to lower)\n"
                                   "  G    H    I    J    K    L    space    ,        BACK button\n"
                                   "  M    N    O    P    Q    R    S        space    OK button\n"
-                                  "  T    U    V    W    X    Y    Z        space"),
+                                  "  T    U    V    W    X    Y    Z        space\n" + NAMING_LABELS),
     ],
     "pokemon_center": [
         ("multichoice", "menu", "Would you like me to heal your\nPOKéMON back to perfect health?\n  YES\n> NO"),
@@ -761,7 +761,7 @@ WP24B_STOPS = {
                                   "  A    B    C    D    E    F    space    .        page button (to lower)\n"
                                   "  G    H    I    J    K    L    space    ,        BACK button\n"
                                   "  M    N    O    P    Q    R    S        space  > OK button\n"
-                                  "  T    U    V    W    X    Y    Z        space"),
+                                  "  T    U    V    W    X    Y    Z        space\n" + NAMING_LABELS),
         ("battle_bag", "menu", "Bag pocket: < KEY ITEMS >\nLEFT and RIGHT change the pocket.\n> CANCEL"),
         ("battle_move_menu", "menu", "> SCRATCH    GROWL\n  EMBER      -\nPP 35/35\nTYPE/NORMAL"),
     ],

@@ -1695,7 +1695,17 @@ def _naming_text(sig: _Signals, ptr: int) -> str | None:
     return "\n".join([title or "Naming screen",
                       "Name so far: %s (%d of %d letters)" % (name or "(empty)", len(name), max_chars),
                       "Keyboard: %s" % NAMING_PAGE_NAMES[page],
-                      grid(rows, (y, x))])
+                      grid(rows, (y, x)),
+                      NAMING_LABELS])
+
+
+NAMING_LABELS = ('Labels on the screen: "+MOVE  A OK  B BACK" along the top; SELECT under the page button, '
+                 "B BUTTON under BACK, START under OK.")
+"""The naming screen's control labels, as drawn on every naming screen (WP7.25): the banner is
+``gText_MoveOkBack`` ("{DPAD_ANY}MOVE {A_BUTTON}OK {B_BUTTON}BACK", ``PrintControls`` in
+src/naming_screen.c), the three under the buttons are part of the screen's graphics. Until WP7.25
+the text named the OK button but not that START moves the cursor to it (``HandleKeyboardEvent``),
+which the screen shows."""
 
 
 # --- The PC (WP2.16) -------------------------------------------------------------------------

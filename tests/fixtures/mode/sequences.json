@@ -872,22 +872,22 @@
    [
     "naming_screen",
     "menu",
-    "PIDGEY's nickname?\nName so far: (empty) (0 of 10 letters)\nKeyboard: UPPER\n> A    B    C    D    E    F    space    .        page button (to lower)\n  G    H    I    J    K    L    space    ,        BACK button\n  M    N    O    P    Q    R    S        space    OK button\n  T    U    V    W    X    Y    Z        space"
+    "PIDGEY's nickname?\nName so far: (empty) (0 of 10 letters)\nKeyboard: UPPER\n> A    B    C    D    E    F    space    .        page button (to lower)\n  G    H    I    J    K    L    space    ,        BACK button\n  M    N    O    P    Q    R    S        space    OK button\n  T    U    V    W    X    Y    Z        space\nLabels on the screen: \"+MOVE  A OK  B BACK\" along the top; SELECT under the page button, B BUTTON under BACK, START under OK."
    ],
    [
     "naming_screen",
     "menu",
-    "PIDGEY's nickname?\nName so far: (empty) (0 of 10 letters)\nKeyboard: UPPER\n  A  > B    C    D    E    F    space    .        page button (to lower)\n  G    H    I    J    K    L    space    ,        BACK button\n  M    N    O    P    Q    R    S        space    OK button\n  T    U    V    W    X    Y    Z        space"
+    "PIDGEY's nickname?\nName so far: (empty) (0 of 10 letters)\nKeyboard: UPPER\n  A  > B    C    D    E    F    space    .        page button (to lower)\n  G    H    I    J    K    L    space    ,        BACK button\n  M    N    O    P    Q    R    S        space    OK button\n  T    U    V    W    X    Y    Z        space\nLabels on the screen: \"+MOVE  A OK  B BACK\" along the top; SELECT under the page button, B BUTTON under BACK, START under OK."
    ],
    [
     "naming_screen",
     "menu",
-    "PIDGEY's nickname?\nName so far: B (1 of 10 letters)\nKeyboard: UPPER\n  A  > B    C    D    E    F    space    .        page button (to lower)\n  G    H    I    J    K    L    space    ,        BACK button\n  M    N    O    P    Q    R    S        space    OK button\n  T    U    V    W    X    Y    Z        space"
+    "PIDGEY's nickname?\nName so far: B (1 of 10 letters)\nKeyboard: UPPER\n  A  > B    C    D    E    F    space    .        page button (to lower)\n  G    H    I    J    K    L    space    ,        BACK button\n  M    N    O    P    Q    R    S        space    OK button\n  T    U    V    W    X    Y    Z        space\nLabels on the screen: \"+MOVE  A OK  B BACK\" along the top; SELECT under the page button, B BUTTON under BACK, START under OK."
    ],
    [
     "naming_screen",
     "menu",
-    "PIDGEY's nickname?\nName so far: B (1 of 10 letters)\nKeyboard: UPPER\n  A    B    C    D    E    F    space    .        page button (to lower)\n  G    H    I    J    K    L    space    ,        BACK button\n  M    N    O    P    Q    R    S        space  > OK button\n  T    U    V    W    X    Y    Z        space"
+    "PIDGEY's nickname?\nName so far: B (1 of 10 letters)\nKeyboard: UPPER\n  A    B    C    D    E    F    space    .        page button (to lower)\n  G    H    I    J    K    L    space    ,        BACK button\n  M    N    O    P    Q    R    S        space  > OK button\n  T    U    V    W    X    Y    Z        space\nLabels on the screen: \"+MOVE  A OK  B BACK\" along the top; SELECT under the page button, B BUTTON under BACK, START under OK."
    ]
   ]
  },
@@ -6456,37 +6456,37 @@
    [
     "naming_screen",
     "menu",
-    "CHARMANDER's nickname?\nName so far: (empty) (0 of 10 letters)\nKeyboard: UPPER\n> A    B    C    D    E    F    space    .        page button (to lower)\n  G    H    I    J    K    L    space    ,        BACK button\n  M    N    O    P    Q    R    S        space    OK button\n  T    U    V    W    X    Y    Z        space"
+    "CHARMANDER's nickname?\nName so far: (empty) (0 of 10 letters)\nKeyboard: UPPER\n> A    B    C    D    E    F    space    .        page button (to lower)\n  G    H    I    J    K    L    space    ,        BACK button\n  M    N    O    P    Q    R    S        space    OK button\n  T    U    V    W    X    Y    Z        space\nLabels on the screen: \"+MOVE  A OK  B BACK\" along the top; SELECT under the page button, B BUTTON under BACK, START under OK."
    ],
    [
     "naming_screen",
     "menu",
-    "CHARMANDER's nickname?\nName so far: (empty) (0 of 10 letters)\nKeyboard: UPPER\n  A    B    C    D    E    F    space    .      > page button (to lower)\n  G    H    I    J    K    L    space    ,        BACK button\n  M    N    O    P    Q    R    S        space    OK button\n  T    U    V    W    X    Y    Z        space"
+    "CHARMANDER's nickname?\nName so far: (empty) (0 of 10 letters)\nKeyboard: UPPER\n  A    B    C    D    E    F    space    .      > page button (to lower)\n  G    H    I    J    K    L    space    ,        BACK button\n  M    N    O    P    Q    R    S        space    OK button\n  T    U    V    W    X    Y    Z        space\nLabels on the screen: \"+MOVE  A OK  B BACK\" along the top; SELECT under the page button, B BUTTON under BACK, START under OK."
    ],
    [
     "naming_screen",
     "menu",
-    "CHARMANDER's nickname?\nName so far: (empty) (0 of 10 letters)\nKeyboard: UPPER\n  A    B    C    D    E    F    space    .        page button (to lower)\n  G    H    I    J    K    L    space    ,      > BACK button\n  M    N    O    P    Q    R    S        space    OK button\n  T    U    V    W    X    Y    Z        space"
+    "CHARMANDER's nickname?\nName so far: (empty) (0 of 10 letters)\nKeyboard: UPPER\n  A    B    C    D    E    F    space    .        page button (to lower)\n  G    H    I    J    K    L    space    ,      > BACK button\n  M    N    O    P    Q    R    S        space    OK button\n  T    U    V    W    X    Y    Z        space\nLabels on the screen: \"+MOVE  A OK  B BACK\" along the top; SELECT under the page button, B BUTTON under BACK, START under OK."
    ],
    [
     "naming_screen",
     "menu",
-    "CHARMANDER's nickname?\nName so far: (empty) (0 of 10 letters)\nKeyboard: UPPER\n  A    B    C    D    E    F    space    .        page button (to lower)\n  G    H    I    J    K    L    space    ,      > BACK button\n  M    N    O    P    Q    R    S        space    OK button\n  T    U    V    W    X    Y    Z        space"
+    "CHARMANDER's nickname?\nName so far: (empty) (0 of 10 letters)\nKeyboard: UPPER\n  A    B    C    D    E    F    space    .        page button (to lower)\n  G    H    I    J    K    L    space    ,      > BACK button\n  M    N    O    P    Q    R    S        space    OK button\n  T    U    V    W    X    Y    Z        space\nLabels on the screen: \"+MOVE  A OK  B BACK\" along the top; SELECT under the page button, B BUTTON under BACK, START under OK."
    ],
    [
     "naming_screen",
     "menu",
-    "CHARMANDER's nickname?\nName so far: (empty) (0 of 10 letters)\nKeyboard: UPPER\n  A    B    C    D    E    F    space    .        page button (to lower)\n> G    H    I    J    K    L    space    ,        BACK button\n  M    N    O    P    Q    R    S        space    OK button\n  T    U    V    W    X    Y    Z        space"
+    "CHARMANDER's nickname?\nName so far: (empty) (0 of 10 letters)\nKeyboard: UPPER\n  A    B    C    D    E    F    space    .        page button (to lower)\n> G    H    I    J    K    L    space    ,        BACK button\n  M    N    O    P    Q    R    S        space    OK button\n  T    U    V    W    X    Y    Z        space\nLabels on the screen: \"+MOVE  A OK  B BACK\" along the top; SELECT under the page button, B BUTTON under BACK, START under OK."
    ],
    [
     "naming_screen",
     "menu",
-    "CHARMANDER's nickname?\nName so far: G (1 of 10 letters)\nKeyboard: UPPER\n  A    B    C    D    E    F    space    .        page button (to lower)\n> G    H    I    J    K    L    space    ,        BACK button\n  M    N    O    P    Q    R    S        space    OK button\n  T    U    V    W    X    Y    Z        space"
+    "CHARMANDER's nickname?\nName so far: G (1 of 10 letters)\nKeyboard: UPPER\n  A    B    C    D    E    F    space    .        page button (to lower)\n> G    H    I    J    K    L    space    ,        BACK button\n  M    N    O    P    Q    R    S        space    OK button\n  T    U    V    W    X    Y    Z        space\nLabels on the screen: \"+MOVE  A OK  B BACK\" along the top; SELECT under the page button, B BUTTON under BACK, START under OK."
    ],
    [
     "naming_screen",
     "menu",
-    "CHARMANDER's nickname?\nName so far: G (1 of 10 letters)\nKeyboard: UPPER\n  A    B    C    D    E    F    space    .        page button (to lower)\n  G    H    I    J    K    L    space    ,        BACK button\n  M    N    O    P    Q    R    S        space  > OK button\n  T    U    V    W    X    Y    Z        space"
+    "CHARMANDER's nickname?\nName so far: G (1 of 10 letters)\nKeyboard: UPPER\n  A    B    C    D    E    F    space    .        page button (to lower)\n  G    H    I    J    K    L    space    ,        BACK button\n  M    N    O    P    Q    R    S        space  > OK button\n  T    U    V    W    X    Y    Z        space\nLabels on the screen: \"+MOVE  A OK  B BACK\" along the top; SELECT under the page button, B BUTTON under BACK, START under OK."
    ],
    [
     "dialog",

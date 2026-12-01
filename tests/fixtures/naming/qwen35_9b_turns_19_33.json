@@ -1,0 +1,199 @@
+{
+ "source": "runs/20261130-132436_qwen35-9b-heretic-v2-eq-v5.1-Q4_K_M_open_run_text_only/trial_1/turns.jsonl",
+ "turns": [
+  {
+   "turn": 19,
+   "actions": [
+    {
+     "walk_to": [
+      11,
+      4
+     ]
+    },
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": null,
+   "feedback": "Could not walk to (11,4) because a question is waiting for an answer."
+  },
+  {
+   "turn": 20,
+   "actions": [
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": null,
+   "feedback": "Pressed A: answered YES."
+  },
+  {
+   "turn": 21,
+   "actions": [],
+   "skipped": true,
+   "target_text": null,
+   "feedback": "Your last reply could not be used (bad_button), so nothing was pressed."
+  },
+  {
+   "turn": 22,
+   "actions": [
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": null,
+   "feedback": "Pressed A: the screen changed."
+  },
+  {
+   "turn": 23,
+   "actions": [
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": null,
+   "feedback": "Pressed A: the screen changed."
+  },
+  {
+   "turn": 24,
+   "actions": [
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": null,
+   "feedback": "Pressed A: the screen changed."
+  },
+  {
+   "turn": 25,
+   "actions": [
+    {
+     "walk_to": [
+      10,
+      8
+     ]
+    },
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": null,
+   "feedback": "Could not walk to (10,8) because a menu is open."
+  },
+  {
+   "turn": 26,
+   "actions": [],
+   "skipped": true,
+   "target_text": null,
+   "feedback": "Your last reply was cut off before it finished, so nothing was pressed. Keep the reasoning short."
+  },
+  {
+   "turn": 27,
+   "actions": [
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": null,
+   "feedback": "Pressed A: the screen changed."
+  },
+  {
+   "turn": 28,
+   "actions": [
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": null,
+   "feedback": "Pressed A: the screen changed."
+  },
+  {
+   "turn": 29,
+   "actions": [
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": null,
+   "feedback": "Pressed A: the screen changed."
+  },
+  {
+   "turn": 30,
+   "actions": [
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": null,
+   "feedback": "Pressed A: the screen changed."
+  },
+  {
+   "turn": 31,
+   "actions": [
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": null,
+   "feedback": "Pressed A: the screen changed."
+  },
+  {
+   "turn": 32,
+   "actions": [
+    {
+     "button": "A",
+     "count": 1
+    },
+    {
+     "button": "DOWN",
+     "count": 1
+    },
+    {
+     "button": "DOWN",
+     "count": 1
+    },
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": null,
+   "feedback": "Pressed A, DOWN x2, A: the screen changed, then cursor is now on OK button."
+  },
+  {
+   "turn": 33,
+   "actions": [
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": null,
+   "feedback": "Pressed A: a message appeared. The text was advanced for you (2 boxes), and you can move again."
+  }
+ ]
+}
