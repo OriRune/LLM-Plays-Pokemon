@@ -75,6 +75,7 @@ class Game:
         self.hp: dict[int, int] = {}
         """By personality; 20 when not set."""
         self.foes: list[tuple[str, int]] = [("Pidgey", 3)]
+        self.money = 3000
 
     def facts(self):
         ms = ModeState(self.mode, self.detail, True, None, self.text, False,
@@ -82,7 +83,7 @@ class Game:
         bag = {"Items": tuple(ItemStack(i, n, 1) for i, n in self.items.items())}
         party = tuple(SimpleNamespace(state="ok", species=s, personality=p, hp=self.hp.get(p, 20))
                       for p, s in self.party.items())
-        snap = SimpleNamespace(bag=bag, badges=tuple(self.badges), last_battle_outcome=self.outcome)
+        snap = SimpleNamespace(bag=bag, badges=tuple(self.badges), last_battle_outcome=self.outcome, money=self.money)
         opponents = tuple(SimpleNamespace(absent=False, species=s, level=lv) for s, lv in self.foes)
         battle = SimpleNamespace(is_trainer=self.trainer, opponents=opponents) if self.mode == "battle" else None
         return SimpleNamespace(mode=self.mode, mode_state=ms, snapshot=snap, party=party, battle=battle,
