@@ -21,13 +21,13 @@ calling it help.
 
 ## Goals, in order
 
-- [ ] 1. The 12B chain finishes: steps 1 to 6, each report read and logged when the step ends.
-- [ ] 2. The hosted Gemma 26B goal-review preview (E2, E4) is read and logged; balance checked.
+- [ ] 1. The 12B queue finishes, each step read and logged as it ends. (Changed at 23:26, see below.)
+- [x] 2. The hosted Gemma 26B goal-review preview (E2, E4) is read and logged; balance checked.
 - [ ] 3. Every run is audited. Each "harness wrong" claim is verified in code or emulator before a
       fix; fixes go on a branch, are tested, and are merged.
-- [ ] 4. Tests that cannot tell the arms apart are repaired or dropped: B4 may be unwinnable with
+- [x] 4. Tests that cannot tell the arms apart are repaired or dropped: B4 may be unwinnable with
       its team (0 of 3 in both hosted arms).
-- [ ] 5. More seeds on whatever looked promising in goal 1.
+- [x] 5. More seeds on whatever looked promising in goal 1.
 - [ ] 6. Other small local models on the tests that told something: Ornith 1.5 9B, Qwen3.5 9B,
       Gemma E4B, one server at a time.
 - [ ] 7. Two or three 300-turn 12B games with what helped, against the same without it.
@@ -67,3 +67,16 @@ Goals 2, 3 and 8 are never cut.
   on port 8081, pid 2875335.
 - The hosted preview (pid 3185355) has finished 1 of 8 trials.
 - `main` is at `18f92d1`, pushed, clean.
+
+## Change of plan, Nov 30, 23:26
+
+Errands take about 15 s a turn (the battles about 4), so everything queued was at most about 22
+hours with 17 left. Step 2 (E1, base and asked) runs on to its end. Chain steps 3 to 6 and the two
+follow-up chains are replaced by `queue.sh` (scratchpad; it writes `bench_chain.steps`):
+
+1. B3 and B5, ten seeds, base / choice / choice without types (`run2`), at most about 1.5 h.
+2. E4, then E2, base against `review40`, two seeds (`run3`), at most about 4 h.
+
+Not run: the review arm with the limit as it was (known fault), E3, E5 and E6. After the queue, by
+hand: Ornith 1.5 9B and Qwen3.5 9B on B3 and B5 (buttons against choice), then 12B full games with
+`menu_choice`. Whatever is cut or not reached goes in the summary as not tested.

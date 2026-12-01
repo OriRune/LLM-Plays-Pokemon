@@ -113,3 +113,120 @@ in `api_key.txt` goes only into `OPENROUTER_API_KEY` for a run's process.
     Queued after the chain, from a second fixed worktree (`run2` at `ba00c8a`): B3 and B5, ten seeds,
     buttons, `menu_choice`, `menu_choice` without types.
   - `bench.py report --since` takes YYYYMMDD only; a time after the date matches nothing.
+- 23:06. Hosted Gemma 26B, two seeds a side, base against `goal_review` ("drop"): E2 1/2 and 1/2 (111
+  and 106 turns), E4 1/2 (39 turns) and 0/2. No gain seen; two seeds cannot show a loss either. No
+  skipped turn. OpenRouter: $2.73 spent, $2.10 left. Read from the logs:
+  - The limit counts reviews, and notices bring them in bursts: over the 26B bench runs four
+    reflections in a row span a median of 32 turns, and fewer than 25 in 13 of 40 cases (the 12B's
+    Nov 30 runs: median 36, 7 of 25). In one E4 game reviews at turns 73, 83, 85 and 90 forced off
+    "Find Professor Oak" and "Explore the boundaries of Pallet Town (North, South, East)", the goal
+    that leads to Oak, 17 turns after the first review. Whether that cost the game is not shown.
+  - Built on `orch` (`685ed69`): `prompt.goal_review_turns` (default 0: as before), the reviews in a
+    row must also span that many turns. 2,712 emulator-free tests pass; not yet run with a model.
+    `configs/bench_12b_review40.toml` is the review arm with 40. The running chain's review steps
+    (3, 5, 6) use the version without it.
+  - One game (E2, review, seed 1001) took the prompt's own example, "Come back to the bakery in the
+    morning", as its goal after a reflection whose reply was not JSON, and kept it for at least two
+    reviews. It is the only run of all in `runs/` whose replies contain it. Not fixed.
+- 23:26. Trimmed: at about 15 s a turn the errand queue was at most about 22 h. Chain steps 3 to 6 were
+  taken off before they started (the parcel step was left running, its parent script stopped; no
+  trial was cut). The new order is in `docs/goals_2026-12-01_night.md`. Not run because of it: the
+  review arm with the old limit, E3, E5 and E6.
+- Dec 1, 04:44. E1 (the parcel), the 12B, three seeds a side, 200 turns: base 0/3, `asked_line` 0/3.
+  No difference in the result. Read from the logs, the line did change what the model was trying to
+  do: with it "parcel" is in 140, 146 and 8 of 200 replies (base: 0 of 600), and two of the three
+  games wrote the goal "Deliver Oak's Parcel to Professor Oak" within two turns and kept it to the
+  end. Those two looked for Oak in Viridian City's houses and School, and no reply in either names
+  Pallet Town. The lab was named on 28 to 118 of the 200 prompts, in the base games' too, almost
+  only as the tag of two old side goals. One base game (seed 3) walked to Pallet Town and back
+  looking for a "fat man at (13,17)". Three seeds, near copies at temperature 0.2. Two skipped
+  turns in 1,200 (both `not_json`). Readers are auditing the six games; their findings follow.
+- Dec 1, 04:55. The audit of the six E1 games (two readers; every claim below checked in the code or
+  the logs by me unless it says otherwise). It qualifies the entry above: all six games carry a
+  memory from the save, "Prof. Oak: He is next door to my house and is looking for me. (written in
+  Pallet Town, turn 3)", shown on every prompt (reader's count), and two games quote it when they
+  search the Viridian house. The place list is cut before it reaches Pallet Town (reader's reading).
+  So E1 tests a model with a misleading memory, and the result cannot be put down to the model not
+  knowing where Oak is. The third asked game did name "the Professor's house in Pallet Town" once,
+  at turn 312 (reader's quote).
+  - Fixed on `orch` (wording only; emulator-free tests pass, not driven in the emulator): "Next to
+    you" called a room's wall "blocked in the next place"; a way around said "to (7,6)" when someone
+    had stepped there and the player stood beside it; "moved there from (33,26)" for a person back on
+    (33,26). Last two confirmed in the logs, the first in the code.
+  - Open, not fixed: exits of another floor that no walk reaches are still listed as untried (Pokémon
+    Center 2F, about 14 failed walks in one game, reader's count); from the stair landing the 2F hall
+    reads as blocked or "no way" because of levels (reader's finding, not driven by me); an item ball
+    clears every stop, so one 41-step walk into the old man had no warning (seen in the log; the rule
+    is WP7.19's and deliberate); UP on a yes/no already on YES says "Nothing changed" (reader);
+    goals from another place are judged against this one.
+- Dec 1, 05:41. B3 and B5, the 12B, ten seeds a side (seeds 1 to 3 of base and choice are last
+  night's). Passed, median turns of the passes:
+
+  | Test | buttons | `menu_choice` | `menu_choice` without types |
+  | --- | --- | --- | --- |
+  | B3 low HP | 5/10 (13) | 10/10 (8) | 10/10 (8) |
+  | B5 bug catcher | 2/10 (15.5) | 10/10 (9) | 10/10 (9.5) |
+
+  - Fisher's exact, two-sided, buttons against names: B3 p = 0.03, B5 p = 0.0007. The two tests were
+    picked because seeds 1 to 3 looked good, so the seven new seeds are the fair count: B3 4/7
+    against 7/7 (p = 0.19), B5 2/7 against 7/7 (p = 0.02). So B5 is shown, B3 points the same way and
+    is not shown alone. The p-values treat seeds as independent; they are not quite (B3 choice has
+    the same action list for several seeds; two base losses are the same single turn).
+  - The gain is not the types. The control is real (type text on 10 and 26 prompts of the types arm,
+    0 in the other), and on B3 it gave the same actions on every seed.
+  - Read turn by turn, all eight base losses and time-outs among the new seeds (three B3, five B5):
+    the model writes what it wants and presses the wrong thing. B3: "I should use a Potion", then
+    B, A, RIGHT, A (Growl), or A for the bag. B5: it wants BUBBLE and sends DOWN (or DOWN x2, or
+    RIGHT x2) and A from a cursor it misplaces, which opens the Pokémon list or the bag, or repeats
+    TAIL WHIP. The feedback was true in each. No harness fault found in those eight; the winning
+    games of the choice arms were counted, not read.
+  - Limits: two battles, one model. Names also let FIGHT and the move go in one reply, so turns are
+    not comparable between the arms; pass rates are. Whether it helps a whole game is not tested yet.
+  - `prompt.choice_types` becomes false by default on `orch` (the user's condition was that the
+    format gives no additional information). `bench_12b_choice.toml` says true, so it means the same.
+- Dec 1, 07:21. E4 (the starter from outside), the 12B, two seeds a side, 100 turns: base 1/2 (69
+  turns), `goal_review` "drop" with the 40-turn minimum 0/2. Two seeds show neither a gain nor a
+  loss. No skipped turn. The limit never fired in either review game, so the forced drop was not
+  tested: at some review in each the stretch counted as progress and restarted the count (turn 118:
+  3 new of only 5 turns; turns 99 and 133 in the other). "Find Professor Oak" was kept at every
+  review read. The 40-turn minimum itself does what it says. The progress test has the burst fault
+  too: a stretch of five turns can clear a goal's count. Not fixed.
+- Dec 1, 07:31. CORRECTION to the entries of Nov 30 23:06 and Dec 1 04:44, 04:55 and 07:21: the
+  arms were not one switch apart, which the goals sheet asks for and I reported. From the recorded
+  `config.toml` of the runs: the asked arm is `asked_line` + `event_log` + `goal_check`; the review
+  arms (12B and hosted 26B) are `goal_review` "drop" + `goal_check`. The base arm has none of them.
+  (The configs' own comments say so for the asked and hosted review arms; I did not read them.)
+  - So what E1 showed, the goal "Deliver Oak's Parcel" in two of three games and "parcel" in 140, 146
+    and 8 replies, belongs to the three together. The event log also names the parcel on every
+    prompt; which of them did it is not known. E1's, E4's and the hosted preview's "no gain seen"
+    is about the bundles too.
+  - Not touched: the `menu_choice` arms differ from base by that switch only (and `choice_types`).
+    `choice_types` in a base config is inert.
+  - E2 is the same comparison; its review half has not started and is replaced by a clean arm.
+- Dec 1, 07:33. E4 audit (one reader; claims 1 and 2 and the "someone" wording checked by me in the
+  logs, the rest is the reader's). None of the four games followed the north target much (reader:
+  3 of 16 lines in the game that passed, which also pressed UP after reading the sign beside the
+  opening; 0 of 25, 25 and 16 in the others).
+  - Fixed on `orch`: an item ball in the way was told as "someone stands on (9,4)".
+  - Open: a side counts as seen from a partial view. In base seed 1 the player stood at (3,2) at turn
+    108 and the north dropped out of "Not seen yet", though the opening at x12-13 had not been on
+    screen. Open: the north line gave way to the south after about 25 shown acts in both seed-1
+    games (a known timeout), once as the player stood at (13,5), next to the opening. Open, reader
+    only: a reflection's untried list is one act old; a goal can stand in both side goals and
+    set-aside (seen by me on turn 79 of the last game); `side_goals` sent in the review's form are
+    dropped without telling the model.
+  - E2: the review half was swapped for `bench_12b_review40only.toml` (`goal_review` alone, 40 turns,
+    "drop"; run from `run4`, which is `685ed69`, the code of the base half, plus the config). One
+    new trial of the bundled arm may start and be cut within seconds at the swap.
+- Dec 1, 09:34. E2 so far (12B; pass: Viridian City within 150 turns). Base 0/2, clean review arm 1/1
+  (118 turns), its seed 2 running. The swap worked: the old review arm's stub played one turn, was
+  stopped and is not counted. Checked: `config.toml` of base and clean arm differ by `goal_review`,
+  `goal_review_turns` and `goal_review_limit` only (and folders), same start state, code equal but
+  for the config file.
+  - The pass is not the forced drop's work: no goal reached the limit and no follow-up was asked in
+    that game. At the turn-112 review it kept "Talk to the spiky-haired boy"; at 132 it gave three
+    goals "done" (the verdicts the review asks for, none forced at a limit) and wrote "Explore Pallet Town to find the next objective", and reached
+    Route 1 at 169. Base seed 1 replaced the same boy goal at 112 unforced and reached Route 1 at 185,
+    then lost to a Pidgey and was sent home; base seed 2 reached it at 173 and turned back for its lab
+    goals. So both arms leave the lab at about the same time; the difference came after, and one game
+    does not say whether the review made it. Reader audit follows when seed 2 ends.
