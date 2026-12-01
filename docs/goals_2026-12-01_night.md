@@ -25,9 +25,9 @@ calling it help.
 - [x] 2. The hosted Gemma 26B goal-review preview (E2, E4) is read and logged; balance checked.
 - [ ] 3. Every run is audited. Each "harness wrong" claim is verified in code or emulator before a
       fix; fixes go on a branch, are tested, and are merged.
-- [ ] 4. Tests that cannot tell the arms apart are repaired or dropped: B4 may be unwinnable with
+- [x] 4. Tests that cannot tell the arms apart are repaired or dropped: B4 may be unwinnable with
       its team (0 of 3 in both hosted arms).
-- [ ] 5. More seeds on whatever looked promising in goal 1.
+- [x] 5. More seeds on whatever looked promising in goal 1.
 - [ ] 6. Other small local models on the tests that told something: Ornith 1.5 9B, Qwen3.5 9B,
       Gemma E4B, one server at a time.
 - [ ] 7. Two or three 300-turn 12B games with what helped, against the same without it.

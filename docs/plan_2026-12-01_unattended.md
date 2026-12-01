@@ -159,3 +159,28 @@ in `api_key.txt` goes only into `OPENROUTER_API_KEY` for a run's process.
     clears every stop, so one 41-step walk into the old man had no warning (seen in the log; the rule
     is WP7.19's and deliberate); UP on a yes/no already on YES says "Nothing changed" (reader);
     goals from another place are judged against this one.
+- Dec 1, 05:45. B3 and B5, the 12B, ten seeds a side (seeds 1 to 3 of base and choice are last
+  night's). Passed, median turns of the passes:
+
+  | Test | buttons | `menu_choice` | `menu_choice` without types |
+  | --- | --- | --- | --- |
+  | B3 low HP | 5/10 (13) | 10/10 (8) | 10/10 (8) |
+  | B5 bug catcher | 2/10 (15.5) | 10/10 (9) | 10/10 (9.5) |
+
+  - Fisher's exact, two-sided, buttons against names: B3 p = 0.03, B5 p = 0.0007. The two tests were
+    picked because seeds 1 to 3 looked good, so the seven new seeds are the fair count: B3 4/7
+    against 7/7 (p = 0.19), B5 2/7 against 7/7 (p = 0.02). So B5 is shown, B3 points the same way and
+    is not shown alone. The p-values treat seeds as independent; they are not quite (B3 choice has
+    the same action list for several seeds; two base losses are the same single turn).
+  - The gain is not the types. The control is real (type text on 10 and 26 prompts of the types arm,
+    0 in the other), and on B3 it gave the same actions on every seed.
+  - Read turn by turn, all eight base losses and time-outs among the new seeds (three B3, five B5):
+    the model writes what it wants and presses the wrong thing. B3: "I should use a Potion", then
+    B, A, RIGHT, A (Growl), or A for the bag. B5: it wants BUBBLE and sends DOWN (or DOWN x2, or
+    RIGHT x2) and A from a cursor it misplaces, which opens the Pokémon list or the bag, or repeats
+    TAIL WHIP. The feedback was true in each. No harness fault found in those eight; the winning
+    games of the choice arms were counted, not read.
+  - Limits: two battles, one model. Names also let FIGHT and the move go in one reply, so turns are
+    not comparable between the arms; pass rates are. Whether it helps a whole game is not tested yet.
+  - `prompt.choice_types` becomes false by default on `orch` (the user's condition was that the
+    format gives no additional information). `bench_12b_choice.toml` says true, so it means the same.
