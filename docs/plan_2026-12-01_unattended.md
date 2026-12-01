@@ -96,3 +96,20 @@ in `api_key.txt` goes only into `OPENROUTER_API_KEY` for a run's process.
   attacks and faints; B4 Route 22 rival 0/3 in both, perhaps not winnable with that team), 1 to 2
   fewer turns in two tests. The model used `choose` for nearly every battle action at once, with 2
   failed picks in about 150. $0.15. OpenRouter: $2.30 spent, $2.53 left.
+- 22:58. Chain step 1, the 12B's battles, three seeds, buttons against `menu_choice`: B1 3/3 and 3/3
+  (a loss passes it), B2 3/3 and 3/3, B3 low HP 1/3 and 3/3, B4 0/3 and 0/3, B5 bug catcher 0/3 and
+  3/3 (9 turns each; the base arm ran out its 30 turns twice), B6 3/3 and 3/3. Read turn by turn:
+  - B3 is the interface. In the base losses the model wrote "I should use a Potion" and sent
+    B, A, RIGHT, A, which opens FIGHT and uses Growl. With `choose` it sent BAG, POTION, USE, its
+    Pokémon. No pick in B3 or B5 failed.
+  - B5: the base arm found TACKLE with no PP, used TAIL WHIP over and over, and opened the bag and
+    the Pokémon list without using them; it reached BUBBLE on turn 24, on turn 27 and never.
+  - Caveats. The list shows every move's type, which the screen shows only for the move under the
+    cursor (PP is in the facts in both arms). At temperature 0.2 the three trials of a test are near
+    copies of each other, so 3/3 is weaker than three independent wins. B4 cannot tell the arms
+    apart (level 7 Bulbasaur against a level 9 Pidgey, then Charmander) and is left out from here.
+  - Built for it: `prompt.choice_types` (default true; false leaves the types out; checked on the B5
+    save; on `orch`, 2,711 emulator-free tests pass) and `configs/bench_12b_choice_notypes.toml`.
+    Queued after the chain, from a second fixed worktree (`run2` at `ba00c8a`): B3 and B5, ten seeds,
+    buttons, `menu_choice`, `menu_choice` without types.
+  - `bench.py report --since` takes YYYYMMDD only; a time after the date matches nothing.
