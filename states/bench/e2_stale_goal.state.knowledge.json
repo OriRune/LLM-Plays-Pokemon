@@ -1,0 +1,79 @@
+{
+ "v": 1,
+ "goals": [
+  "Talk to the spiky-haired boy at (10,5) in Professor Oak's Lab"
+ ],
+ "entries": [
+  {
+   "name": "house_sign",
+   "text": "At (11,1) there's a posted notice: 'If you're confused, ask for HELP! Press the L or R Button!'",
+   "written": 11,
+   "changed": 11,
+   "basis": "saw",
+   "place": "Pallet Town - your house 2F"
+  },
+  {
+   "name": "Bulbasaur",
+   "text": "I received Bulbasaur from Prof. Oak. It is energetic. I have not yet given it a nickname.",
+   "written": 18,
+   "changed": 18,
+   "basis": "saw",
+   "place": "Pallet Town - Professor Oak's Lab"
+  },
+  {
+   "name": "oak_lab_block",
+   "text": "There's something blocking at (12,2) and (12,7) in Professor Oak's Lab. At (12,7) I've been talking to something that said 'It's crammed full of POKéMON books'.",
+   "written": 59,
+   "changed": 59,
+   "basis": "saw",
+   "place": "Pallet Town - Professor Oak's Lab"
+  }
+ ],
+ "side_goals": [
+  "Check the small red device at (5,1) in Professor Oak's Lab"
+ ],
+ "goals_written": {
+  "Talk to the spiky-haired boy at (10,5) in Professor Oak's Lab": {
+   "turn": 59,
+   "place": "Pallet Town - Professor Oak's Lab",
+   "about": "Pallet Town - Professor Oak's Lab"
+  }
+ },
+ "side_goals_written": {
+  "Check the small red device at (5,1) in Professor Oak's Lab": {
+   "turn": 74,
+   "place": "Pallet Town - Professor Oak's Lab",
+   "about": "Pallet Town - Professor Oak's Lab"
+  }
+ },
+ "set_aside": [
+  {
+   "text": "Walk to the exit mat at (6,12) and see what happens",
+   "turn": 98
+  }
+ ],
+ "places": {
+  "Pallet Town": [
+   {
+    "text": "Your house has multiple floors (1F and 2F), with MOM on 1F talking about PROF. OAK and a TV showing a movie about four boys on railroad tracks.",
+    "turn": 11
+   }
+  ],
+  "Pallet Town - Professor Oak's Lab": [
+   {
+    "text": "At (12,7) there's something I've been talking to about POKéMON books.",
+    "turn": 59
+   },
+   {
+    "text": "The exit mat at (6,12) is 12 steps from here and hasn't been checked yet.",
+    "turn": 91
+   }
+  ]
+ },
+ "next": {
+  "text": "I will walk to the boy at (10,5) and press A to see what he says, expecting a proper dialog to open.",
+  "turn": 98,
+  "start": 99,
+  "place": "Pallet Town - Professor Oak's Lab"
+ }
+}

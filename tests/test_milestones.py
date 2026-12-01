@@ -26,7 +26,7 @@ from harness.core.interfaces import Scenario
 from harness.gen3.milestones import MILESTONES, MilestoneTracker, current_milestones
 from harness.gen3.profiles import FIRERED_US_V10 as PROFILE
 from harness.gen3.scenarios import ROOT as PROJECT_ROOT
-from harness.gen3.scenarios import find_scenario, scenario_table
+from harness.gen3.scenarios import BENCH, find_scenario, scenario_table
 
 ROOT = Path(__file__).resolve().parent.parent
 STATES = ROOT / "states" / "firered"
@@ -145,7 +145,8 @@ SPEC_TABLE = {
 
 def test_scenario_table_matches_the_spec():
     table = scenario_table()
-    assert list(table) == list(SPEC_TABLE)
+    assert list(table)[:len(SPEC_TABLE)] == list(SPEC_TABLE)
+    assert list(table)[len(SPEC_TABLE):] == [t.scenario.name for t in BENCH]   # the bench (WP5.4) after the spec's
     for name, (state, milestone, budget) in SPEC_TABLE.items():
         s = table[name]
         assert isinstance(s, Scenario) and s.name == name
@@ -154,7 +155,7 @@ def test_scenario_table_matches_the_spec():
         if budget is not None:
             assert s.budget_turns == budget
         assert s.description
-    assert all(s.pass_milestone in MILESTONES for s in table.values() if s.pass_milestone)
+    assert all(table[n].pass_milestone in MILESTONES for n in SPEC_TABLE if table[n].pass_milestone)
 
 
 def test_scenario_paths_do_not_depend_on_the_working_directory(tmp_path, monkeypatch):

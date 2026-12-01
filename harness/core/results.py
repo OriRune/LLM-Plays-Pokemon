@@ -699,6 +699,8 @@ def build_report(
         return cache[key]
 
     for run_dir in sorted(p for p in runs_dir.iterdir() if p.is_dir() and not p.name.startswith(".")):
+        if run_dir.name == "bench" and not (run_dir / "run.json").exists():
+            continue  # tools/bench.py's runs (WP5.4): reported by `bench.py report`, not here
         report.run_folders += 1
         trials = _trial_folders(run_dir)
         if not trials:

@@ -364,6 +364,15 @@ class Scenario:
     pass_milestone: str | None
     """Milestone that ends the trial as a pass, or None for an open run."""
     budget_turns: int
+    fail_milestones: tuple[str, ...] = ()
+    """Milestones (or trial conditions, such as a lost battle) that end the trial at once as
+    ``failed``. Checked before the pass: a turn that reaches both fails."""
+    record_milestones: tuple[str, ...] = ()
+    """Trial conditions to log when reached, neither pass nor fail (a battle's outcome)."""
+
+    def watched(self) -> tuple[str, ...]:
+        """Every name the adapter is asked to judge (``watch_milestones``): pass, fail, recorded."""
+        return tuple(n for n in (self.pass_milestone, *self.fail_milestones, *self.record_milestones) if n)
 
 
 @runtime_checkable
@@ -432,6 +441,13 @@ class Adapter(Protocol):
     #   def save_info(self) -> dict[str, Any]:
     #       """A short description of the game right now for a save's label: location, party,
     #       badges, milestones. Reads only; never steps the emulator."""
+    #
+    #   def watch_milestones(self, names: Sequence[str]) -> None:
+    #       """Also report these trial conditions through ``milestones()`` when they become true
+    #       (``Scenario.watched()``: names that compare the game with the trial's start, such as a
+    #       battle won or the map left). Called by the loop and by replay right after ``start`` or
+    #       ``resume``. Raises ValueError for a name it does not know. An adapter without it
+    #       reports its story milestones only, so a scenario passing on a condition never passes."""
     #
     #   def icon(self, icon_key: str) -> bytes | None:
     #       """A small PNG (RGBA, transparent background) for ``TeamMember.icon_key``, or None.

@@ -1,0 +1,95 @@
+{
+ "v": 1,
+ "goals": [
+  "Head back to Pallet Town and begin the journey [done]"
+ ],
+ "entries": [
+  {
+   "name": "oak",
+   "text": "Professor Oak is not in his lab; BLUE said 'Gramps isn't around.'",
+   "written": 45,
+   "changed": 45,
+   "basis": "told",
+   "place": "Pallet Town - Professor Oak's Lab"
+  },
+  {
+   "name": "first-battle",
+   "text": "I defeated RIVAL BLUE in my first Pokémon battle using TACKLE; Bulbasaur grew to Lv 6. Money is now 3080.",
+   "written": 107,
+   "changed": 107,
+   "basis": "saw",
+   "place": "Pallet Town - Professor Oak's Lab"
+  },
+  {
+   "name": "viridian_gentleman",
+   "text": "A gentleman stands at (12,5) in Viridian City; I have not talked to him yet.",
+   "written": 234,
+   "changed": 234,
+   "basis": "guess",
+   "place": "Viridian City - Pokémon Center 1F"
+  }
+ ],
+ "side_goals": [
+  "Talk to the gentleman at (12,5) in Viridian City",
+  "Talk to the boy at (16,22) in Viridian City",
+  "Read the sign at (24,26) in Viridian City",
+  "Read the sign at (20,16) in Viridian City"
+ ],
+ "goals_written": {
+  "Head back to Pallet Town and begin the journey [done]": {
+   "turn": 96,
+   "place": "Pallet Town - Professor Oak's Lab"
+  }
+ },
+ "side_goals_written": {
+  "Talk to the gentleman at (12,5) in Viridian City": {
+   "turn": 239,
+   "place": "Viridian City",
+   "about": "Viridian City - Pokémon Center 1F"
+  },
+  "Talk to the boy at (16,22) in Viridian City": {
+   "turn": 239,
+   "place": "Viridian City"
+  },
+  "Read the sign at (24,26) in Viridian City": {
+   "turn": 239,
+   "place": "Viridian City",
+   "about": "Viridian City"
+  },
+  "Read the sign at (20,16) in Viridian City": {
+   "turn": 239,
+   "place": "Viridian City",
+   "about": "Viridian City"
+  }
+ },
+ "places": {
+  "Pallet Town": [
+   {
+    "text": "I live in a house in Pallet Town; my mom said Professor Oak next door was looking for me.",
+    "turn": 8
+   }
+  ],
+  "Pallet Town - Professor Oak's Lab": [
+   {
+    "text": "Professor Oak is not around in his lab (at (6,12)); BLUE said 'Gramps isn't around.'",
+    "turn": 45
+   },
+   {
+    "text": "Professor Oak's lab is where the journey begins; Oak is not around, but choosing a starter Pokémon started the adventure.",
+    "turn": 107
+   }
+  ],
+  "Viridian City - Pokémon Center 1F": [
+   {
+    "text": "The Pokémon Center here heals Pokémon; I can talk to Nurse Joy to restore Bulbasaur's HP.",
+    "turn": 219
+   }
+  ]
+ },
+ "next": {
+  "text": "I will walk toward the people and signs in Viridian City, talk to them and read the signs, before heading back to Pallet Town.",
+  "turn": 239,
+  "start": 240,
+  "place": "Viridian City"
+ }
+}

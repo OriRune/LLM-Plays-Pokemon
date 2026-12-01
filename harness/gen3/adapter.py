@@ -444,6 +444,11 @@ class Gen3Adapter:
     def milestones(self) -> list[str]:
         return list(self.tracker.reached)
 
+    def watch_milestones(self, names: Sequence[str]) -> None:
+        """Judge the trial conditions among ``names`` (``milestones.CONDITIONS``) from now on;
+        the loop calls it with a scenario's pass, fail and recorded names after the start."""
+        self.tracker.watch(names)
+
     def team_now(self) -> tuple[tuple[TeamMember, ...], tuple[TeamMember, ...]]:
         """The team and the opposing side as of now, for the watch window. Reads RAM only."""
         return self._team.update(read_facts(self.bridge, self.profile))

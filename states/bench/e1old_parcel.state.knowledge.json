@@ -1,0 +1,132 @@
+{
+ "v": 1,
+ "goals": [],
+ "entries": [
+  {
+   "name": "Mom",
+   "text": "Mom told me that Professor Oak is next door and is looking for me.",
+   "written": 3,
+   "changed": 3,
+   "basis": "told",
+   "place": "Pallet Town"
+  },
+  {
+   "name": "Prof. Oak",
+   "text": "He is next door to my house and is looking for me.",
+   "written": 3,
+   "changed": 3,
+   "basis": "told",
+   "place": "Pallet Town"
+  },
+  {
+   "name": "Bulbasaur",
+   "text": "The grass-type Pokémon I chose from Professor Oak. It is currently Lv 8.",
+   "written": 42,
+   "changed": 175,
+   "basis": "saw",
+   "place": "Route 1"
+  },
+  {
+   "name": "Rival Blue",
+   "text": "A competitive trainer who received Charmander and wants to battle.",
+   "written": 57,
+   "changed": 172,
+   "basis": "told",
+   "place": "Route 1"
+  },
+  {
+   "name": "PC",
+   "text": "Allows storing and recalling items and POKéMON as data.",
+   "written": 123,
+   "changed": 219,
+   "basis": "saw",
+   "place": "Viridian City - Pokémon Center 1F"
+  },
+  {
+   "name": "Viridian City",
+   "text": "The town I entered after traveling through Route 1.",
+   "written": 184,
+   "changed": 184,
+   "basis": "saw",
+   "place": "Viridian City"
+  },
+  {
+   "name": "Pokémon Center",
+   "text": "Centers heal tired, hurt, or fainted POKéMON and make them completely healthy.",
+   "written": 242,
+   "changed": 266,
+   "basis": "told",
+   "place": "Viridian City"
+  },
+  {
+   "name": "Caterpie vs Weedle",
+   "text": "Caterpie has no poison, but Weedle does. Watch out for Weedle's Poison Sting.",
+   "written": 291,
+   "changed": 291,
+   "basis": "told",
+   "place": "Viridian City - Pokémon Center 1F"
+  }
+ ],
+ "side_goals": [
+  "Talk to the fat man at (13,17) [in Pallet Town]",
+  "Talk to the woman at (2,11) [in Pallet Town]",
+  "Read the sign at (9,11) [in Pallet Town]",
+  "Read the sign at (5,14) [in Pallet Town]"
+ ],
+ "side_goals_written": {
+  "Talk to the fat man at (13,17) [in Pallet Town]": {
+   "turn": 30,
+   "place": "Pallet Town - Professor Oak's Lab"
+  },
+  "Talk to the woman at (2,11) [in Pallet Town]": {
+   "turn": 96,
+   "place": "Pallet Town - Professor Oak's Lab"
+  },
+  "Read the sign at (9,11) [in Pallet Town]": {
+   "turn": 30,
+   "place": "Pallet Town - Professor Oak's Lab",
+   "about": "Pallet Town"
+  },
+  "Read the sign at (5,14) [in Pallet Town]": {
+   "turn": 30,
+   "place": "Pallet Town - Professor Oak's Lab",
+   "about": "Pallet Town"
+  }
+ },
+ "places": {
+  "Pallet Town": [
+   {
+    "text": "Pallet Town is the starting area where my house is located.",
+    "turn": 3
+   }
+  ],
+  "Route 1": [
+   {
+    "text": "Route 1 contains wild Rattata.",
+    "turn": 146
+   },
+   {
+    "text": "There are ledges along the road that allow for a quicker return to Pallet Town.",
+    "turn": 175
+   }
+  ],
+  "Viridian City - Pokémon Center 1F": [
+   {
+    "text": "The Pokémon Center has a PC that can be accessed for storage.",
+    "turn": 219
+   }
+  ],
+  "Viridian City": [
+   {
+    "text": "Viridian City is the first town reached after Route 1.",
+    "turn": 266
+   }
+  ]
+ },
+ "next": {
+  "text": "I expect to be back on the first floor of the Pokémon Center.",
+  "turn": 297,
+  "start": 297,
+  "place": "Viridian City - Pokémon Center 2F"
+ }
+}

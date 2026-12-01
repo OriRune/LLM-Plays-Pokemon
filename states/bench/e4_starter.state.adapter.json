@@ -1,0 +1,420 @@
+{
+ "version": 1,
+ "milestones_at_start": [
+  "left_house"
+ ],
+ "milestones_reached": [],
+ "settled": true,
+ "settle_how": "idle",
+ "exploration": {
+  "version": 1,
+  "visits": 15,
+  "acts": 50,
+  "maps": {
+   "3.0": {
+    "name": "Pallet Town",
+    "size": [
+     24,
+     20
+    ],
+    "seen": "000000000000ff0700ffff01ffff01ffff01ffff01ffff01ffff01ffff01ffff01ffff01ffff01ffff01000000000000000000000000000000000000",
+    "stood": "000000000000000000000000000000000000000000080000fc0300000000000000000000000000000000000000000000000000000000000000000000",
+    "edges": [
+     "left"
+    ],
+    "exits": [
+     [
+      6,
+      7,
+      "door",
+      null,
+      true,
+      "Pallet Town - your house 1F",
+      "Pallet Town - your house 1F",
+      "4.0",
+      "4.0",
+      false,
+      13,
+      [
+       29,
+       42,
+       46
+      ]
+     ],
+     [
+      15,
+      7,
+      "door",
+      null,
+      false,
+      null,
+      null,
+      null,
+      null,
+      false,
+      0,
+      []
+     ],
+     [
+      16,
+      13,
+      "door",
+      null,
+      false,
+      null,
+      null,
+      null,
+      null,
+      false,
+      0,
+      []
+     ]
+    ],
+    "visit": 15,
+    "people": [],
+    "signs": [
+     [
+      4,
+      7,
+      "RED's house"
+     ]
+    ],
+    "sign_tiles": [
+     [
+      4,
+      7,
+      135682128
+     ],
+     [
+      9,
+      11,
+      135682146
+     ],
+     [
+      13,
+      7,
+      135682137
+     ]
+    ],
+    "reach": "003000003000fcff3ffcff3f1c3c381c3c381c3c380c1c38fcff3ffcff3ffc1f301c1c30fc1f30fc1f30dcff3fdcff3ffc1f387cf83f7cf83f7cf83f",
+    "rim": "000000000000000000400000000100000400001000004000000001000004000010000040000000010000040000100000000000000000000000000000000000000000000000000000",
+    "closed": [
+     "left",
+     "right"
+    ]
+   },
+   "4.0": {
+    "name": "Pallet Town - your house 1F",
+    "size": [
+     13,
+     10
+    ],
+    "seen": "feffffffffffffffffffffffffffffff03",
+    "stood": "0000000018000260000a7c8129f0070000",
+    "edges": [
+     "down",
+     "left",
+     "right",
+     "up"
+    ],
+    "exits": [
+     [
+      4,
+      8,
+      "mat",
+      "down",
+      true,
+      "Pallet Town",
+      "Pallet Town",
+      "3.0",
+      "3.0",
+      false,
+      13,
+      [
+       29,
+       42,
+       46
+      ]
+     ],
+     [
+      10,
+      2,
+      "stairs",
+      "right",
+      false,
+      null,
+      "Pallet Town - your house 2F",
+      null,
+      "4.1",
+      false,
+      1,
+      [
+       2
+      ]
+     ]
+    ],
+    "visit": 14,
+    "people": [
+     [
+      1,
+      "woman",
+      "person",
+      8,
+      4,
+      true,
+      false,
+      false,
+      3,
+      3,
+      "ae82d0a87d6b",
+      "\u2026Right. All boys leave home someday.",
+      "MOM"
+     ]
+    ],
+    "reach": "000000f81fffefe37dbeffe77ffe1f0000",
+    "rim": "f83f006000300018000c000600038001c0006000d0ff07"
+   },
+   "4.1": {
+    "name": "Pallet Town - your house 2F",
+    "size": [
+     12,
+     9
+    ],
+    "seen": "ffffffffffffffffffffffffff0f",
+    "stood": "000000000440800708c000000000",
+    "edges": [
+     "down",
+     "left",
+     "right",
+     "up"
+    ],
+    "exits": [
+     [
+      10,
+      2,
+      "stairs",
+      "left",
+      true,
+      "Pallet Town - your house 1F",
+      null,
+      "4.0",
+      null,
+      false,
+      1,
+      [
+       2
+      ]
+     ]
+    ],
+    "visit": 1,
+    "people": [],
+    "sign_tiles": [
+     [
+      11,
+      1,
+      135695579
+     ]
+    ],
+    "reach": "000000feeccfbeeffbfaeffffe0f",
+    "rim": "fe1f001800068001600018000680016000e8ff01"
+   }
+  },
+  "stays": {
+   "places": {
+    "3.0": [
+     "Pallet Town",
+     7,
+     [
+      "3.0",
+      29,
+      42,
+      0,
+      0,
+      [],
+      null
+     ]
+    ],
+    "4.0": [
+     "Pallet Town - your house 1F",
+     7,
+     [
+      "4.0",
+      42,
+      46,
+      2,
+      0,
+      [
+       [
+        1,
+        "person",
+        true
+       ]
+      ],
+      [
+       1,
+       "person",
+       "woman",
+       "MOM",
+       "\u2026Right. All boys leave home someday."
+      ]
+     ]
+    ],
+    "4.1": [
+     "Pallet Town - your house 2F",
+     1,
+     [
+      "4.1",
+      0,
+      2,
+      0,
+      0,
+      [],
+      null
+     ]
+    ]
+   },
+   "crossings": [
+    [
+     "3.0",
+     "4.0",
+     11
+    ],
+    [
+     "4.0",
+     "3.0",
+     12
+    ],
+    [
+     "3.0",
+     "4.0",
+     13
+    ],
+    [
+     "4.0",
+     "3.0",
+     14
+    ],
+    [
+     "3.0",
+     "4.0",
+     20
+    ],
+    [
+     "4.0",
+     "3.0",
+     21
+    ],
+    [
+     "3.0",
+     "4.0",
+     22
+    ],
+    [
+     "4.0",
+     "3.0",
+     24
+    ],
+    [
+     "3.0",
+     "4.0",
+     25
+    ],
+    [
+     "4.0",
+     "3.0",
+     29
+    ],
+    [
+     "3.0",
+     "4.0",
+     42
+    ],
+    [
+     "4.0",
+     "3.0",
+     46
+    ]
+   ],
+   "current": [
+    "3.0",
+    46,
+    null,
+    0,
+    0,
+    [],
+    null
+   ]
+  },
+  "targets": {
+   "held": {
+    "3.0": [
+     1,
+     [
+      15,
+      7
+     ],
+     [
+      15,
+      8
+     ],
+     31,
+     16,
+     50,
+     9,
+     null,
+     13,
+     1
+    ],
+    "4.0": [
+     3,
+     [
+      5,
+      3
+     ],
+     [
+      5,
+      3
+     ],
+     43,
+     3,
+     45,
+     7,
+     null,
+     7,
+     0
+    ],
+    "4.1": [
+     1,
+     [
+      10,
+      2
+     ],
+     [
+      10,
+      2
+     ],
+     0,
+     2,
+     1,
+     8,
+     null,
+     8,
+     0
+    ]
+   },
+   "done": []
+  }
+ },
+ "battles": {
+  "fought": [],
+  "current": null,
+  "pending": null
+ },
+ "events": {
+  "acts": 0,
+  "events": [],
+  "milestones": [
+   "left_house"
+  ]
+ }
+}
