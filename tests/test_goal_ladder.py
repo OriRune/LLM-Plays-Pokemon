@@ -177,6 +177,19 @@ def test_not_real_is_not_asked_unless_the_config_says_so():
     assert {"rung": 6, "name": "unreal", "skipped": "not asked (prompt.ladder_unreal is off)"} in out.info["rungs"]
 
 
+def test_a_waiting_goal_listed_and_sent_in_done_goes_on_waiting():
+    k = kb()
+    ladder(k, [ans(0), ans(1)])                                  # "Find the exit" waits (blocked)
+    assert [w.text for w in k.waiting] == ["Find the exit"]
+    changes = k.apply(["Find the exit", "Talk to the guard"], [], turn=41, done=["Find the exit"])
+    assert [(c.kind, c.reason) for c in changes if c.kind in ("refused", "waiting")] == [("refused", "waiting")]
+    assert [w.text for w in k.waiting] == ["Find the exit"] and k.waiting[0].stamp.turn == 1
+    assert k.goals == ("Talk to the guard",)
+    # "done" alone still finishes it for good
+    k.apply(None, [], turn=42, done=["Find the exit"])
+    assert not k.waiting
+
+
 def test_all_no_asks_for_a_plan_and_the_limit_makes_it_wait():
     k = kb()
     no = [ans(0), ans(0), ans("no"), ans("no"), ans("no"), ans("no")]

@@ -2126,6 +2126,12 @@ class KnowledgeBase:
             goals, refused = self._without_waiting(goals, turn)
             side_goals, refused_side = self._without_waiting(side_goals, turn)
             changes += refused + refused_side
+            # A waiting goal the same reply lists and sends in "done" goes on waiting, as the refusal
+            # says: on Dec 2, 2026 the "done" took it off the waiting list on the turn of that notice,
+            # and the next reply wrote it again as a new goal, its age gone.
+            names = [c.name for c in refused + refused_side if c.name]
+            if done and names:
+                done = [d for d in done if not any(_same_goal(clean_goal(d), n) for n in names)]
         elif not park_old and self._waiting:
             taken = self._take_back_waiting(goals, turn)
             if taken is not None:
