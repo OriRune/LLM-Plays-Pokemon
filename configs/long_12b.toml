@@ -1,0 +1,53 @@
+# The long game of Dec 2, 2026 (the user's idea: let the most promising game keep going, to see the later
+# game and to collect saves). Gemma 4 12B QAT Q4_0 (tools/serve_model.py start gemma12q4), resumed from
+# states/bench/e1_parcel.state: its own game at turn 310, in the Viridian Mart with Oak's Parcel.
+# The ladder's help with everything that might help it on: what the game last asked, the event log,
+# what is at a goal's coordinates, and the closed questions about a stalled goal. Not a comparison.
+#   python -m harness run configs/long_12b.toml --resume states/bench/e1_parcel.state --budget 2000
+
+[model]
+base_url = "http://127.0.0.1:8081/v1"
+name = "gemma-4-12b-it-qat-q4_0"
+temperature = 0.2
+max_tokens = 500
+thinking = "medium"
+thinking_style = "chat_template_kwargs"
+thinking_max_tokens = 2000
+# A call the server fails (its repeated-token runaway is caught as one) is tried again after 10 s:
+# 5 turns of the last run were skipped that way.
+outage_wait_s = 60
+thinking_reflections = "none"
+request_timeout_s = 120.0
+json_schema = false
+
+[help]
+preset = "full"
+notes = false
+commentary = true
+knowledge_base = true
+reflection = true
+side_goals = true
+pathfinder = true
+walk_around = true
+place_notes = true
+thinking_on_demand = true
+explore_target = true
+menu_choice = true
+goal_ladder = true
+asked_line = true
+event_log = true
+goal_check = true
+
+[run]
+scenario = "open_run"
+trials = 1
+rom_path = "../Pokemon Fire Red.gba"
+runs_dir = "../runs"
+base_seed = 1000
+checkpoint_interval = 50
+
+# The rays map (row spans plus what lies along the four lines from the player): Gemma 12B answered
+# 92% of 423 questions about real maps right with it, 84% with spans, 73% with the grid (tools/probe_map.py).
+[prompt]
+map_style = "rays"
+choice_types = false
