@@ -188,6 +188,10 @@ def test_all_no_asks_for_a_plan_and_the_limit_makes_it_wait():
     out2, model2 = ladder(k, no, turn=80)
     assert out2.info["outcome"] == "ladder_limit" and len(model2.calls) == 6
     assert k.waiting[0].why == "ladder_limit" and k.waiting[0].ladder.streak == 2
+    # WP7.34 F6: the limit is counted on the story mark, and the ladder's own evidence lists events
+    # since then ("you entered X for the first time"), so the words say the story, not the game
+    assert "nothing new in the game" not in out2.notice and "the game's story did not move on" in out2.notice
+    assert "nothing changed in the game" not in k.waiting[0].reason
     # with another mark between, the count starts again
     k3 = kb()
     ladder(k3, [*no, ans("A.")])

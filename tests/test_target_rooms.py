@@ -242,8 +242,14 @@ _THROUGH = re.compile(r"to the (?:door|entrance|exit|stairs) at (\(-?\d+,-?\d+\)
 _WENT = re.compile(r"Went through the (?:door|entrance|exit|stairs) at (\(-?\d+,-?\d+\)) into ")
 
 
+_WP734 = re.compile(r" (?:You whited out and were taken to [^.]*|Your party's HP is full again: [^.]*"
+                    r"|On the way you jumped [^.]*)\.")
+
+
 def old_words(feedback: str) -> str:
-    """A walk through a door as it was said before WP2.17 ("Walked 7 steps to (4,8), then entered X.")."""
+    """A walk through a door as it was said before WP2.17 ("Walked 7 steps to (4,8), then entered X."), and
+    without the sentences WP7.34 added (a white-out, a party healed, a ledge jumped on a walk)."""
+    feedback = _WP734.sub("", feedback)
     feedback = _THROUGH.sub(r"to \1, then entered ", feedback)
     return _WENT.sub(r"Went through \1, then entered ", feedback)
 

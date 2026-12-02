@@ -853,13 +853,16 @@ def run_ladder(
         streak = knowledge.ladder_end_streak(goal, mark)
         record = knowledge.ladder_reached_end(goal, mark)
         if streak >= p.ladder_limit:
-            skipped(7, "plan", f"reached the last question {streak} times with nothing changed in the game: it waits")
+            # Counted on the story mark (flags, milestones, key items), not on everything that happens:
+            # the ladder's own evidence lists first arrivals and the like, so "nothing new in the game"
+            # contradicted it (WP7.34).
+            skipped(7, "plan", f"reached the last question {streak} times with the same story mark: it waits")
             return finish("ladder_limit",
                           knowledge.ladder_wait(goal, turn, "ladder_limit",
-                                                "nothing changed in the game while you followed it", mark, record),
-                          f"{q} now waits for something in the game to change: you came to the last question about "
-                          f"it {streak} times with nothing new in the game between. It comes back by itself when "
-                          "the game changes.")
+                                                "the game's story did not move on while you followed it", mark, record),
+                          f"{q} now waits for the game's story to move on: you came to the last question about "
+                          f"it {streak} times and the game's story did not move on between. It comes back by itself "
+                          "when it does.")
         answer, _, r = ask(7, goal, ladder_repeats_lines(repeats, repeats_turns))
         if isinstance(answer, str) and answer:
             change = knowledge.set_next(answer, turn, turn + 1, location)

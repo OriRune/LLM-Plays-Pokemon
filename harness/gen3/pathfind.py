@@ -43,9 +43,11 @@ its own level:
 - anything else (a person or object standing there, a sign, a counter, a wall, water, a
   ledge): ``beside``, the nearest reachable tile next to it, turned toward it. When a counter
   lies between, the tile across it counts too (``across``; how a clerk is talked to), only
-  when someone stands on the target. A tile from which pressing toward the target would jump
-  a ledge, or use the exit mat or side stairs the player stands on, is not a place to stand
-  beside it (the turn at the end would leave).
+  when someone stands on the target. A tile from which pressing toward the target would use
+  the exit mat or side stairs the player stands on is not a place to stand beside it (the turn
+  at the end would leave); the tile from which pressing toward a ledge target would jump it is
+  one, with no turn at the end (``Route.face`` None). A way to stand beside a target never jumps a
+  ledge when one without a jump exists (``plan``; WP7.34).
 
 The nearest goal by the walk's length wins; ties go to the first found, in the fixed order of
 directions (up, down, left, right), so a plan is deterministic. A target outside the map is
@@ -340,7 +342,7 @@ class Route:
 class _Goals:
     kind: str
     arrive: tuple[int, int] | None = None
-    beside: dict[tuple[int, int], str] = field(default_factory=dict)   # tile -> facing
+    beside: dict[tuple[int, int], str | None] = field(default_factory=dict)   # tile -> facing (None: no turn)
     across: set[tuple[int, int]] = field(default_factory=set)
 
 
@@ -376,7 +378,11 @@ def _goals(terrain: Terrain, target: tuple[int, int], elevation: int) -> _Goals:
             if not terrain.inside(*spot):
                 continue
             if target_cls in _LEDGE_DIR and _LEDGE_DIR[target_cls] == face:
-                continue     # pressing toward it from there jumps the ledge
+                # Pressing toward it from there jumps the ledge: a place to stand beside it, not turned
+                # toward it (no face). Before WP7.34 it was no place at all, and a walk from above jumped
+                # the ledge to stand below it (Route 1, Dec 1, 2026: the way back was lost).
+                goals.beside.setdefault(spot, None)
+                continue
             spot_cls, spot_press = terrain.tile(*spot, level)
             if spot_cls == PRESS_WARP and spot_press == face:
                 continue     # turning toward it there would use the exit mat (or side stairs)
@@ -399,8 +405,17 @@ def plan(terrain: Terrain, start: tuple[int, int], elevation: int, target: tuple
          *, limit: int | None = None) -> Route | None:
     """The shortest walk from ``start`` (the player on ``elevation``) to ``target``, or None
     when there is none (also when the target is off the map: check ``target_kind`` first).
-    ``limit`` bounds the number of states searched (None: the whole map)."""
-    return _search(terrain, start, elevation, target, limit, None)
+    ``limit`` bounds the number of states searched (None: the whole map).
+
+    A walk to stand beside a target (``beside``, ``across``) never jumps a ledge when a way without a
+    jump to a tile beside it exists, however much longer (WP7.34): a ledge is one way, and a target that
+    cannot be stood on is one to look at, not to go past."""
+    route = _search(terrain, start, elevation, target, limit, None)
+    if route is not None and route.kind in ("beside", "across") and any(s.kind == "jump" for s in route.steps):
+        flat = _search(terrain, start, elevation, target, limit, frozenset())
+        if flat is not None:
+            return flat
+    return route
 
 
 def plan_around(terrain: Terrain, start: tuple[int, int], elevation: int, target: tuple[int, int],
@@ -507,7 +522,11 @@ class NoWay:
     the target cannot be stood on and no tile beside it can be reached. ``closed_off``: the target
     can be stood on (or gone through), but nothing on this map connects it to the player."""
     near: tuple[int, int] | None = None
-    """``not_standable``: the tile nearest the target (within ``NEAR_TILES``) that a walk reaches."""
+    """``not_standable``: the tile nearest the target (within ``NEAR_TILES``) that a walk reaches.
+    ``people``: where the one whose absence alone opens the way stands."""
+    on_target: bool = False
+    """``people``: that one holds the target tile itself, as the tile they are stepping off (the game
+    keeps a walking person's previous tile until the step ends; WP7.34: the lab's worker at T228)."""
 
 
 def why_no_way(terrain: Terrain, start: tuple[int, int], elevation: int, target: tuple[int, int]) -> NoWay:
@@ -522,7 +541,7 @@ def why_no_way(terrain: Terrain, start: tuple[int, int], elevation: int, target:
             for body in bodies:        # the one whose absence alone opens the way, when there is one
                 terrain.bodies = tuple(b for b in bodies if b is not body)
                 if body.current != target and _search(terrain, start, elevation, target, None, None) is not None:
-                    return NoWay("people", body.current)
+                    return NoWay("people", body.current, on_target=body.previous == target)
             return NoWay("people")
         free_kind = target_kind(terrain, target, elevation)
     finally:
@@ -649,7 +668,7 @@ def _route(goals: _Goals, target, back, state, final: Step | None, grass: int) -
 # --- How far everything is (the exploration memory's marks, WP7.9) ----------------------------
 
 def distances(terrain: Terrain, start: tuple[int, int], elevation: int,
-              graph: dict | None = None) -> dict[tuple[int, int, int], int]:
+              graph: dict | None = None, *, jumps: bool = True) -> dict[tuple[int, int, int], int]:
     """The length of the shortest walk from ``start`` (the player on ``elevation``) to every
     state (x, y, level) ``plan`` could stand on, by the same step rules (moves, ledge jumps,
     no warp walked into on the way, nobody's tile entered). One breadth-first search over the
@@ -657,7 +676,8 @@ def distances(terrain: Terrain, start: tuple[int, int], elevation: int,
     keeps for as long as the map's tiles stay the same) remembers the steps out of each state,
     which do not depend on where people stand, so a search on a map searched before costs
     about a millisecond. Added for ``explore.py`` (WP7.9); ``plan`` does not use it, and
-    ``tests/test_explore_reach.py`` checks that the two agree on real maps."""
+    ``tests/test_explore_reach.py`` checks that the two agree on real maps. ``jumps`` False: no ledge
+    is jumped (the walks ``plan`` prefers beside a target, WP7.34)."""
     from collections import deque          # kept here: the imports above belong to the planner
 
     bodies: dict[tuple[int, int], list[int]] = {}           # blocked_by_body, by tile
@@ -676,7 +696,7 @@ def distances(terrain: Terrain, start: tuple[int, int], elevation: int,
             out = graph[state] = _steps_out(terrain, state)
         e = state[2]
         for new, entered in out:
-            if new in dist:
+            if new in dist or not jumps and abs(entered[0] - state[0]) + abs(entered[1] - state[1]) == 2:
                 continue
             levels = bodies.get(entered)
             if levels is not None and (e == 0 or any(v == 0 or v == e for v in levels)):
@@ -727,7 +747,9 @@ class Distances:
 
     def __init__(self, terrain: Terrain, start: tuple[int, int], elevation: int, graph: dict | None = None):
         self.terrain, self.start, self.elevation = terrain, start, elevation
+        self._graph = graph
         self.states = distances(terrain, start, elevation, graph)
+        self._flat: dict[tuple[int, int], int] | None = None   # shortest walk with no ledge jumped, by tile
         self.tiles: dict[tuple[int, int], list[tuple[int, int]]] = {}
         """(steps, level) of each state, by tile, shortest first."""
         for (x, y, e), steps in self.states.items():
@@ -753,6 +775,18 @@ class Distances:
             return Way(found[0][0], target) if found else None
         best: Way | None = None
         if goals.kind == "beside":
+            # as ``plan``: a walk with no ledge jumped to a tile beside it, when there is one
+            if self._flat is None:
+                self._flat = {}
+                for (x, y, _), steps in distances(terrain, self.start, self.elevation, self._graph, jumps=False).items():
+                    if (x, y) not in self._flat or steps < self._flat[(x, y)]:
+                        self._flat[(x, y)] = steps
+            for spot in goals.beside:
+                steps = self._flat.get(spot)
+                if steps is not None and (best is None or steps < best.steps):
+                    best = Way(steps, spot)
+            if best is not None:
+                return best
             for spot in goals.beside:
                 found = at.get(spot)
                 if found and (best is None or found[0][0] < best.steps):

@@ -195,7 +195,8 @@ def test_rom_a_ledge_from_below_on_route_1(adapter):
     r, tm = bump(adapter, READER / "r1_potion.state", [WalkTo(3, 32), Press(Button.UP)])
     assert r.blocked_note == "A ledge is in the way at (3,31): it can only be jumped down from above."
     assert tm.at(3, 31) == "v" and (tm.player, tm.facing) == ((3, 32), "up")     # the map shows that tile as a ledge
-    assert r.feedback.endswith("then turned up but could not move: blocked at (3,32).")
+    assert r.feedback.endswith("then turned up but could not move: blocked at (3,32). On the way you jumped down "
+                               "the ledge at (3,31): it can only be jumped down from above.")   # WP7.34
     assert "ledge: jump down over it from above" in tmod.render(tm)
 
 

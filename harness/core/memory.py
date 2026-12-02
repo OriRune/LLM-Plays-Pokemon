@@ -831,7 +831,7 @@ class LadderRecord:
 
 WAIT_REASONS = ("blocked", "too_early", "ladder_limit")
 """Why a goal waits (``WaitingGoal.why``): the model named what blocks it, said it is too early, or it
-reached the ladder's last question ``prompt.ladder_limit`` times with nothing changed in the game."""
+reached the ladder's last question ``prompt.ladder_limit`` times with the same story mark."""
 
 
 @dataclass(frozen=True)
@@ -1057,7 +1057,8 @@ class Change:
     ``place_added``, ``place_replaced``, ``place_dropped``, ``next`` (``old`` and ``new`` the texts) or
     ``refused``. For ``set_aside`` ``old`` and
     ``new`` are the whole list of goals set aside before
-    and after, each item ``{"text", "turn"}``. A refusal has ``reason`` ``full`` (the entry cap is reached), ``not_found``
+    and after, each item ``{"text", "turn"}``; ``reason`` ``held`` means entries were taken off because
+    they are goals or side goals held (``KnowledgeBase._unlist_held``). A refusal has ``reason`` ``full`` (the entry cap is reached), ``not_found``
     (an empty text for a name that does not exist, or a place note number that does not exist), ``no_name``,
     ``restates`` (the text mostly repeats what the model is shown every turn; ``share`` says how much) or
     ``no_place`` (a place note while the place is not known), and for an item of ``done`` ``no_goal`` (it
@@ -1432,6 +1433,7 @@ class KnowledgeBase:
             moved = self._update_set_aside([], turn, park_old=False)   # a new goal may take one up again
         if moved is not None:
             changes.append(replace(moved, reason="review"))
+        changes += [c for c in (self._unlist_held(turn),) if c is not None]
         self.save()
         return changes, ignored
 
@@ -1553,6 +1555,7 @@ class KnowledgeBase:
         moved = self._update_set_aside(old, turn, park_old=True)
         if moved is not None:
             changes.append(replace(moved, reason="ladder_step"))
+        changes += [c for c in (self._unlist_held(turn),) if c is not None]
         self.save()
         return changes
 
@@ -1575,8 +1578,10 @@ class KnowledgeBase:
         stamp = self._goal_stamps.get(flat)
         if stamp is not None and about is not None:
             self._goal_stamps[flat] = replace(stamp, about=_about(about, flat))
+        changes = [Change("goals", turn, old=old, new=list(self._goals), reason="ladder_reword")]
+        changes += [c for c in (self._unlist_held(turn),) if c is not None]
         self.save()
-        return [Change("goals", turn, old=old, new=list(self._goals), reason="ladder_reword")]
+        return changes
 
     def ladder_unreal(self, goal: str, turn: int) -> list[Change]:
         """The model said ``goal`` did not come from the game: it is set aside and forced off (``why``
@@ -1642,6 +1647,7 @@ class KnowledgeBase:
         waited = self._waiting_change(before, turn, reason="woken")
         if waited is not None:
             changes.append(waited)
+        changes += [c for c in (self._unlist_held(turn),) if c is not None]
         self.save()
         return changes, woken
 
@@ -1833,7 +1839,7 @@ class KnowledgeBase:
         on the list, newest last. An old goal that a new goal rewords is not set aside, and one that
         rewords an entry already on the list replaces that entry (with the newer turn)."""
         before = list(self._set_aside)
-        now = list(self._goals)
+        now = [*self._goals, *self._side_goals]   # a goal moved to the side goals is still held
         kept = [a for a in before if not any(is_rewording(a.text, g) for g in now)]
         if park_old:
             for goal in old_goals:
@@ -1843,6 +1849,18 @@ class KnowledgeBase:
                 kept.append(SetAside(goal, turn))
         self._set_aside = kept[-MAX_SET_ASIDE:]
         return self._aside_change(before, turn)
+
+    def _unlist_held(self, turn: int) -> Change | None:
+        """Take off the list of goals set aside every entry that is a goal or side goal held now
+        (``_same_goal``), so that no goal is shown in both (a change with ``reason`` ``held``, or None).
+        Run after every write to the lists: on Dec 2, 2026 a reflection's ``set_aside`` named a side goal it
+        kept, and the 12B was shown it as both for 28 turns, the set-aside copy outliving a ``done``."""
+        held = (*self._goals, *self._side_goals)
+        kept = [a for a in self._set_aside if not any(_same_goal(a.text, g) for g in held)]
+        if len(kept) == len(self._set_aside):
+            return None
+        before, self._set_aside = list(self._set_aside), kept
+        return replace(self._aside_change(before, turn), reason="held")
 
     def finish(self, done: "list[str] | tuple[str, ...]", turn: int,
                protect: "list[str] | tuple[str, ...]" = ()) -> list[Change]:
@@ -1870,7 +1888,10 @@ class KnowledgeBase:
                 open_ = [i for i, x in enumerate(items) if get(x) not in guarded]
                 index = match_goal(text, [get(items[i]) for i in open_])
                 if index is not None:
-                    finished.append(get(items.pop(open_[index])))
+                    gone = get(items.pop(open_[index]))
+                    finished.append(gone)
+                    if items is not aside:   # finished for good: a copy set aside goes with it
+                        aside[:] = [a for a in aside if not (_same_goal(a.text, gone) or _same_goal(a.text, text))]
                     break
             else:
                 if guarded and match_goal(text, list(guarded)) is not None:
@@ -2113,18 +2134,20 @@ class KnowledgeBase:
         if done and (goals is not None or side_goals is not None):
             goals, side_goals, done, both = self._both(goals, side_goals, done, turn)
             changes += both
+        goals_changed, old_goals = False, list(self._goals)
         if goals is not None:
-            old_goals = list(self._goals)
             change = self.set_goals(goals, turn, place, about, seen)
             if change is not None:
                 changes.append(change)
-                moved = self._update_set_aside(old_goals, turn, park_old)
-                if moved is not None:
-                    changes.append(moved)
+                goals_changed = True
         if side_goals is not None:
             change = self.set_side_goals(side_goals, turn, place, about)
             if change is not None:
                 changes.append(change)
+        if goals_changed:   # after both lists: a goal moved to the side goals is not set aside
+            moved = self._update_set_aside(old_goals, turn, park_old)
+            if moved is not None:
+                changes.append(moved)
         if done:
             listed = [clean_goal(g) for g in [*(goals or ()), *(side_goals or ())]]
             # "done" speaks of the goals as they were before this reply. A goal the reply has just
@@ -2138,6 +2161,9 @@ class KnowledgeBase:
                        if any(same_words(g, l) for l in listed)
                        or not any(same_words(g, b) for b in goals_before)]
             changes += self.finish(done, turn, protect=written)
+        unlisted = self._unlist_held(turn)
+        if unlisted is not None:
+            changes.append(unlisted)
         for item in writes:
             # An entry whose coordinates are those of something the adapter remembers in another place
             # is stamped with that place, not the one the player stands in: a reflection runs after the
@@ -2180,17 +2206,19 @@ class KnowledgeBase:
             if not text or self._is_pinned(text) or not any(_same_goal(text, g) for g in listed):
                 rest.append(d)
                 continue
+            where = " and ".join(name for name, items in (("goals", goals), ("side goals", side_goals))
+                                 if any(_same_goal(text, clean_goal(g)) for g in items or ()))
             was_off = next((a for a in self._done_twice if _same_goal(text, a.text)), None)
             if was_off is not None:
                 out.append(text)
                 changes.append(Change("refused", turn, name=text, reason="done_before", notice=(
-                    f'"{_short(text, 80)}" was taken off on turn {was_off.turn} and is in both your goals and '
+                    f'"{_short(text, 80)}" was taken off on turn {was_off.turn} and is in both your {where} and '
                     '"done" again, so it was not put back.')))
             elif (any(_same_goal(text, a.text) for a in self._done_asked)
                   and any(_same_goal(text, g) for g in (*self._goals, *self._side_goals))):
                 out.append(text)
                 self._done_asked = [a for a in self._done_asked if not _same_goal(text, a.text)]
-                notice = f'"{_short(text, 80)}" was in both your goals and "done" a second time, so it was taken off.'
+                notice = f'"{_short(text, 80)}" was in both your {where} and "done" a second time, so it was taken off.'
                 taken = self.finish([text], turn)
                 if any(c.applied for c in taken):
                     self._done_twice = [*self._done_twice, SetAside(text, turn)][-MAX_SET_ASIDE:]
@@ -2198,7 +2226,7 @@ class KnowledgeBase:
             else:
                 self._done_asked.append(SetAside(text, turn))
                 changes.append(Change("refused", turn, name=text, reason="also_listed", notice=(
-                    f'"{_short(text, 80)}" was in both your goals and "done" in the same reply, so it was kept. '
+                    f'"{_short(text, 80)}" was in both your {where} and "done" in the same reply, so it was kept. '
                     'If it is finished, send it in "done" again: the second time it is taken off.')))
         if out:
             goals, side_goals = ([g for g in items if not any(_same_goal(clean_goal(g), t) for t in out)]
@@ -2283,6 +2311,7 @@ class KnowledgeBase:
             if isinstance(text, str) and clean_goal(text) and isinstance(turn, int) and not isinstance(turn, bool):
                 kb._set_aside.append(SetAside(clean_goal(text), turn))
         kb._set_aside = kb._set_aside[-MAX_SET_ASIDE:]
+        kb._unlist_held(0)                          # files from before Dec 2, 2026 can hold a goal in both
         kb._goal_stamps = _load_stamps(data.get("goals_written"), kb._goals)        # absent in older files
         kb._side_stamps = _load_stamps(data.get("side_goals_written"), kb._side_goals)
         kb._goal_reviews = _load_reviews(data.get("goals_reviewed"), kb._goals)    # absent before WP8.17

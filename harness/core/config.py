@@ -690,8 +690,8 @@ class PromptConfig:
     ladder_gap: int = 30
     """Goal ladder: turns before the same goal is asked about again."""
     ladder_limit: int = 2
-    """Goal ladder: a goal that reaches the last question this many times with nothing changed in the game
-    between (the adapter's story mark) is made to wait by the harness."""
+    """Goal ladder: a goal that reaches the last question this many times with the same story mark
+    (``Observation.story_mark``: the game's story did not move on between) is made to wait by the harness."""
     ladder_max_tokens: int = 150
     """Goal ladder: output token cap of each question's call (thinking is off for them)."""
     explore_turns: int = 2

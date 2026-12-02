@@ -174,19 +174,44 @@ def test_beside_a_person_sign_or_wall_is_the_nearest_tile_turned_toward_it():
     assert target_kind(wall, (1, 1), 3) == "arrive"
 
 
-def test_a_ledge_is_never_a_place_to_stand_beside_from_its_jump_side():
+def test_a_walk_beside_a_ledge_never_jumps_it_when_it_can_stand_on_its_jump_side():
+    """WP7.34 F3 (Dec 1, 2026, Route 1 T189: walk_to the ledge (19,20) from (19,16) jumped it and stood
+    below it, throwing away the way back). Beside a ledge from its jump side the walk stands without
+    turning toward it (the turn would jump it): no face."""
     t = TextTerrain(["@..",
                      "#v#",
                      "#.#"])
-    # beside the ledge from above, turning toward it would jump it: the walk jumps and
-    # stands below it instead, facing up
     r = plan(t, (0, 0), 3, (1, 1))
-    assert (r.kind, r.stand, r.face, [s.kind for s in r.steps]) == ("beside", (1, 2), "up", ["move", "jump"])
+    assert (r.kind, r.stand, r.face, [s.kind for s in r.steps]) == ("beside", (1, 0), None, ["move"])
     lone = TextTerrain(["#@#",
                         "#v#",
                         "#.#"])
     r = plan(lone, (1, 0), 3, (1, 1))
-    assert (r.stand, r.face, [s.kind for s in r.steps]) == ((1, 2), "up", ["jump"])
+    assert (r.stand, r.face, [s.kind for s in r.steps]) == ((1, 0), None, [])
+    # from below, the tile below is the nearest and is faced as before
+    below = TextTerrain(["#.#",
+                         "#v#",
+                         "#.#",
+                         "#@#"])
+    r = plan(below, (1, 3), 3, (1, 1))
+    assert (r.stand, r.face, [s.kind for s in r.steps]) == ((1, 2), "up", ["move"])
+
+
+def test_a_walk_beside_something_takes_no_ledge_when_a_way_without_one_exists():
+    """Of the tiles beside a target that cannot be stood on, one reached without a jump is chosen over
+    a nearer one reached by a jump (a ledge is one way)."""
+    t = TextTerrain(["@...",
+                     "vv.#",
+                     "...S",
+                     "####"])
+    r = plan(t, (0, 0), 3, (3, 2))          # the sign: beside it from (2,2) facing right
+    assert [s.kind for s in r.steps] == ["move"] * 4 and (r.stand, r.face) == ((2, 2), "right")
+    one_way = TextTerrain(["@..#",
+                           "vvv#",
+                           "...S",
+                           "####"])
+    r = plan(one_way, (0, 0), 3, (3, 2))    # only over a ledge: it is jumped
+    assert "jump" in [s.kind for s in r.steps] and (r.stand, r.face) == ((2, 2), "right")
 
 
 def test_never_beside_on_an_exit_mat_facing_its_way_out():
@@ -427,8 +452,9 @@ def test_rom_down_a_ledge_and_not_up_it(adapter):
     adapter.executor.settled, adapter.executor.last_settle = False, None
     result, details, records = adapter.executor.run([WalkTo(3, 32)])
     facts, _ = adapter.executor.facts()
-    assert result.feedback == "Walked 6 steps to (3,32)." and (facts.snapshot.x, facts.snapshot.y) == (3, 32)
-    assert details["walks"][0]["paths"] == ["DDLLLD"]
+    assert result.feedback == ("Walked 6 steps to (3,32). On the way you jumped down the ledge at (3,31): it can "
+                               "only be jumped down from above.") and (facts.snapshot.x, facts.snapshot.y) == (3, 32)
+    assert details["walks"][0]["paths"] == ["DDLLLD"] and details["walks"][0]["ledges"] == [[3, 31, "down"]]
     last = records[-1]           # the last press jumps the ledge at (3,31): two tiles in one press
     assert (last.before.snapshot.y, last.after.snapshot.y) == (30, 32)
     # back up: the ledge is not climbed, the way goes round through the gap at x=6
@@ -446,7 +472,8 @@ def test_rom_around_someone_who_moves_into_the_way(adapter):
     r, f = act(adapter, READER / "r1_potion.state", [WalkTo(3, 32), WalkTo(3, 29)])
     first, second = walks(r)
     assert second["replans"] == 1 and len(second["paths"]) == 2 and second["ended"] == "arrived"
-    assert r.feedback == "Walked 6 steps to (3,32), then walked 9 steps to (3,29)."
+    assert r.feedback == ("Walked 6 steps to (3,32), then walked 9 steps to (3,29). On the way you jumped down the "
+                          "ledge at (3,31): it can only be jumped down from above.")
     assert (f.snapshot.x, f.snapshot.y) == (3, 29)
 
 

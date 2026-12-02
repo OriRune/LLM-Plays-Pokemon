@@ -923,6 +923,13 @@ def test_auto_whiteout_pages_to_the_pokemon_center(adapter):
     assert o.location == "Viridian City - Pokémon Center 1F"
     assert "RED whited out!" in r.seen_text and r.seen_text[-1] == "We hope you excel!"
     assert "along the way the battle ended: you lost; entered Viridian City - Pokémon Center 1F" in r.feedback
+    # WP7.34 F4: what is true now, from RAM (a 12B looked for healing for 12 turns after a white-out)
+    f = adapter.executor.facts()[0]
+    assert all(m.hp == m.max_hp for m in f.party if m.usable)
+    from harness.gen3.party import _display_name
+    full = ", ".join(f"{_display_name(m.species, m.nickname)} {m.hp}/{m.max_hp}" for m in f.party if m.usable)
+    assert r.feedback.endswith("You whited out and were taken to Viridian City - Pokémon Center 1F. "
+                               f"Your party's HP is full again: {full}."), r.feedback
 
 
 def _scripted(adapter, state, walks, goal, flag):

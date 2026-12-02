@@ -661,7 +661,7 @@ from harness.gen3 import pathfind
 from harness.gen3.explore import (K_DOOR, K_ENTRANCE, K_MAT, K_STAIRS, REPEAT_PASSES, WAY_BACK_USES, Explorer,
                                   _shortener)
 from harness.gen3.places import PlaceGuide, is_edge
-from harness.gen3.tilemap import DOOR, PRESS_WARP, STEP_WARP, blocked_note, facing_note, way_back_exit
+from harness.gen3.tilemap import DOOR, PRESS_WARP, STEP_WARP, _JUMP_FROM, blocked_note, facing_note, way_back_exit
 from harness.gen3.facts import Facts, fingerprint, read_facts
 from harness.gen3.party import _display_name
 from harness.gen3.mode import ADVANCE_TEXT, BATTLE, COLUMN, OVERWORLD, Choice, Menu, ModeState, read_mode
@@ -1096,6 +1096,7 @@ class WalkRun:
     lost: tuple[int, int] | None = None   # ... and moved on to this tile, where no way beside them was found
     gone: bool = False                    # ... and they are no longer on the map
     warp: str | None = None               # a warp walk: what the target is ("door", "entrance", "exit"; WP2.17)
+    ledges: list[tuple[int, int, str]] = field(default_factory=list)   # ledges jumped: (x, y, direction) (WP7.34)
 
     @property
     def aim(self) -> tuple[int, int]:
@@ -1118,6 +1119,8 @@ class WalkRun:
         if self.why is not None:
             out["why"] = self.why.reason
             out["near"] = None if self.why.near is None else list(self.why.near)
+            if self.why.on_target:
+                out["on_target"] = True
         if self.size is not None:
             out["size"] = list(self.size)
         if self.moved is not None:
@@ -1126,6 +1129,8 @@ class WalkRun:
             out["lost"] = list(self.lost)
         if self.gone:
             out["gone"] = True
+        if self.ledges:
+            out["ledges"] = [list(t) for t in self.ledges]
         return out
 
 
@@ -1769,6 +1774,8 @@ class Executor:
             feedback += " " + refused
         for sentence in _over_stop_sentences(walks + [d for d in detours if d.ended != "refused"]):
             feedback += " " + sentence
+        for sentence in _ledge_sentences(walks + detours):
+            feedback += " " + sentence
         if chooses and chooses[-1].cut and chooses[-1].ended == "chosen":
             feedback += " " + _cut_sentence(chooses[-1])
         result = ActResult(
@@ -2074,6 +2081,8 @@ class Executor:
             moved = pos != here or event == MAP_CHANGED
             if moved and not (step.kind == "warp" and event == MAP_CHANGED):
                 walk.steps += 1          # the press through a door, stairs or mat is not a step ("Walking")
+            if step.kind == "jump" and moved and pos == step.to:
+                walk.ledges.append(((here[0] + step.to[0]) // 2, (here[1] + step.to[1]) // 2, step.direction))
             if pos == step.to and moved or step.kind == "warp" and event == MAP_CHANGED:
                 queue.pop(0)
             walk.planned = walk.steps + _steps_in(queue)
@@ -3409,6 +3418,8 @@ def _why_words(why: "pathfind.NoWay | None", tile: str | None) -> str:
     if why is None:
         return ""
     if why.reason == "people":
+        if why.near and why.on_target and tile is not None:
+            return f": {tile} itself was not free: someone was stepping off it to ({why.near[0]},{why.near[1]})"
         if why.near:
             return f": what stands at ({why.near[0]},{why.near[1]}) is in the way"
         return ": someone or something standing on the way blocks it"
@@ -3493,6 +3504,18 @@ def _over_stop_sentences(walks: list[WalkRun]) -> list[str]:
         x, y = w.over_stop
         out.append(f"The only way found crosses ({x},{y}), where you were stopped before "
                    f"{w.over_stop_words or 'by a message'}.")
+    return out
+
+
+def _ledge_sentences(walks: list[WalkRun]) -> list[str]:
+    """One sentence per ledge a walk of the act jumped (WP7.34: a walk_to on Route 1 jumped the ledge
+    at (19,20) and said only where it ended; a ledge is one way, so the model is told)."""
+    out = []
+    for w in walks:
+        for x, y, d in w.ledges:
+            over = "down" if d == "down" else f"{d} over"
+            out.append(f"On the way you jumped {over} the ledge at ({x},{y}): it can only be jumped {d} from "
+                       f"{_JUMP_FROM[d]}.")
     return out
 
 
@@ -3717,6 +3740,31 @@ def _changes(records: list[PressRecord], start: Facts, end: Facts) -> list[str]:
         in_battle = start.mode == BATTLE or end.mode == BATTLE or hp
         if m.hp != old.hp and not in_battle:
             out.append(f"{name} HP {old.hp}→{m.hp}/{m.max_hp}.")
+    return out + _after_wipe(records, end)
+
+
+def _after_wipe(records: list[PressRecord], end: Facts) -> list[str]:
+    """What is true after the whole party fainted in this act, from RAM only (WP7.34): when the act
+    ends out of battle on another map, where the player was taken; when every member's HP is full
+    again, that, with the numbers. Empty when no reading of the act had every member fainted. A 12B
+    (Dec 1, 2026) read "Bulbasaur HP 2→0/25 (fainted)" after a white-out that had healed it at home,
+    and looked for healing for 12 turns."""
+    wiped = None
+    for r in records:
+        for f in (r.before, r.after):
+            usable = [m for m in f.party if m.usable]
+            if usable and all(m.hp == 0 for m in usable):
+                wiped = f
+    if wiped is None or end.mode == BATTLE:
+        return []
+    out = []
+    w, e = wiped.snapshot, end.snapshot
+    if (w.map_group, w.map_num) != (e.map_group, e.map_num) and end.location:
+        out.append(f"You whited out and were taken to {end.location}.")
+    party = [m for m in end.party if m.usable]
+    if party and all(m.hp == m.max_hp for m in party):
+        out.append("Your party's HP is full again: "
+                   + ", ".join(f"{_display_name(m.species, m.nickname)} {m.hp}/{m.max_hp}" for m in party) + ".")
     return out
 
 
