@@ -504,6 +504,62 @@ def test_a_goal_listed_and_called_done_in_one_reply_is_kept():
     assert list(k.goals) == []
 
 
+PARCEL, CAVE = "Carry the parcel to the professor", "Find the cave"
+
+
+def test_a_goal_listed_and_called_done_a_second_time_is_taken_off(tmp_path):
+    """The user's decision of Dec 1, 2026: refuse once, obey the second time. In four games the keep
+    rule had refused 18 goals 35 times, two of them on four turns in a row."""
+    k = KnowledgeBase(path=tmp_path / "knowledge.json")
+    k.apply([PARCEL, CAVE], [], turn=1)
+    [first] = k.apply([PARCEL, CAVE], [], turn=5, done=[PARCEL])
+    assert first.reason == "also_listed" and "the second time it is taken off" in first.notice
+    assert list(k.goals) == [PARCEL, CAVE]
+    assert json.loads(k.path.read_text())["done_asked"] == [{"text": PARCEL, "turn": 5}]   # saved though nothing was applied
+    k = KnowledgeBase.load(k.path)                                # a resume keeps what was asked
+    k.apply([PARCEL, CAVE], [], turn=6)                           # listed alone in between: nothing is forgotten
+    changes = k.apply([PARCEL, CAVE], [], turn=40, done=[PARCEL.upper()])
+    [off] = [c for c in changes if c.reason == "done"]
+    assert off.kind == "goals" and off.old == [PARCEL, CAVE] and off.new == [CAVE]
+    assert off.notice == f'"{PARCEL.upper()}" was in both your goals and "done" a second time, so it was taken off.'
+    assert not [c for c in changes if c.kind == "refused"] and list(k.goals) == [CAVE]
+    assert not k.set_aside                                        # finished, not set aside
+    data = json.loads(k.path.read_text())
+    assert "done_asked" not in data and data["done_twice"] == [{"text": PARCEL.upper(), "turn": 40}]
+
+
+def test_a_goal_taken_off_that_way_is_not_put_back_by_the_same_reply_again(tmp_path):
+    """The 12B sent one reply on four turns in a row (goals and "done" both naming two goals): without
+    this the goal would come and go on alternate turns."""
+    k = KnowledgeBase(path=tmp_path / "knowledge.json")
+    k.apply([PARCEL, CAVE], [], turn=1)
+    k.apply([PARCEL, CAVE], [], turn=2, done=[PARCEL])
+    k.apply([PARCEL, CAVE], [], turn=3, done=[PARCEL])
+    for turn in (4, 5):
+        k = KnowledgeBase.load(k.path)
+        [c] = k.apply([PARCEL, CAVE], [], turn=turn, done=[PARCEL])
+        assert (c.kind, c.reason) == ("refused", "done_before") and "taken off on turn 3" in c.notice
+        assert list(k.goals) == [CAVE] and not k.set_aside
+    k.apply([PARCEL, CAVE], [], turn=6)                           # listed without "done": it is wanted again
+    assert list(k.goals) == [PARCEL, CAVE] and "done_twice" not in json.loads(k.path.read_text())
+    [again] = k.apply([PARCEL, CAVE], [], turn=7, done=[PARCEL])  # and the count starts again
+    assert again.reason == "also_listed" and list(k.goals) == [PARCEL, CAVE]
+
+
+def test_the_second_time_counts_per_goal_and_only_while_the_goal_is_held():
+    k = KnowledgeBase()
+    k.apply([PARCEL], [], turn=1, side_goals=[CAVE])
+    k.apply([PARCEL], [], turn=2, side_goals=[CAVE], done=[CAVE])             # a side goal, asked once
+    [c] = k.apply([PARCEL], [], turn=3, side_goals=[CAVE], done=[PARCEL])     # another goal: its own first time
+    assert c.reason == "also_listed" and list(k.goals) == [PARCEL] and list(k.side_goals) == [CAVE]
+    changes = k.apply([PARCEL], [], turn=4, side_goals=[CAVE], done=[CAVE])
+    assert [(c.kind, c.reason) for c in changes] == [("side_goals", "done")] and list(k.side_goals) == []
+    k.apply([], [], turn=5)                                       # the parcel goal is left out: set aside
+    assert [a.text for a in k.set_aside] == [PARCEL]
+    [c] = [c for c in k.apply([PARCEL], [], turn=6, done=[PARCEL]) if c.kind == "refused"]   # taken up again: asked afresh
+    assert c.reason == "also_listed" and list(k.goals) == [PARCEL]
+
+
 def test_done_never_takes_off_a_goal_the_same_reply_wrote(tmp_path):
     """Qwen3.6 35B, Nov 30, 2026 (turns 155 and 166): "done" named the old goals, and the rewording
     match took the reply's own new goals off instead."""

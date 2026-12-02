@@ -545,6 +545,11 @@ def _other_numbers(a: str, b: str) -> bool:
     return bool(na and nb) and not (na <= nb or nb <= na)
 
 
+def _same_goal(a: str, b: str) -> bool:
+    """Whether ``a`` names the goal ``b`` in so many words (``same_words``, or the same ``name_key``)."""
+    return same_words(a, b) or name_key(a) == name_key(b)
+
+
 def same_words(a: str, b: str) -> bool:
     """Whether two goal texts are the same words: the same tokens in the same order, whatever the
     case and punctuation."""
@@ -951,7 +956,7 @@ class Change:
     (an empty text for a name that does not exist, or a place note number that does not exist), ``no_name``,
     ``restates`` (the text mostly repeats what the model is shown every turn; ``share`` says how much) or
     ``no_place`` (a place note while the place is not known), and for an item of ``done`` ``no_goal`` (it
-    names no goal), ``also_listed`` (the same reply lists it as a goal: kept) or ``pinned`` (it names a goal only the operator takes off). A list change made by
+    names no goal), ``also_listed`` (the same reply lists it as a goal: kept the first time, see ``KnowledgeBase._both``), ``done_before`` (a goal taken off that way, in both fields again: not put back) or ``pinned`` (it names a goal only the operator takes off). A list change made by
     ``done`` has ``reason`` ``done``: the goals it took off are those of ``old`` missing from ``new``.
     A ``goals`` or ``side_goals`` change has ``place``, the location label of the write, when known: a goal
     new to the list was stamped with it and the change's turn. ``cut`` is
@@ -1134,6 +1139,8 @@ class KnowledgeBase:
         self._goal_reviews: dict[str, GoalReview] = {}
         self._side_reviews: dict[str, GoalReview] = {}
         self._forced: list[SetAside] = []
+        self._done_asked: list[SetAside] = []    # goals kept once although "done" named them (see ``_both``)
+        self._done_twice: list[SetAside] = []    # goals taken off the second time, newest last
 
     @classmethod
     def from_config(cls, config: "Config", path: Path | str | None = None) -> "KnowledgeBase":
@@ -1718,6 +1725,10 @@ class KnowledgeBase:
             goals, refused = self._without_forced(goals, turn)
             side_goals, refused_side = self._without_forced(side_goals, turn)
             changes += refused + refused_side
+        asked_before = (list(self._done_asked), list(self._done_twice))
+        if done and (goals is not None or side_goals is not None):
+            goals, side_goals, done, both = self._both(goals, side_goals, done, turn)
+            changes += both
         if goals is not None:
             old_goals = list(self._goals)
             change = self.set_goals(goals, turn, place, about)
@@ -1731,25 +1742,13 @@ class KnowledgeBase:
             if change is not None:
                 changes.append(change)
         if done:
-            # A goal the same reply both lists and calls done is kept: Gemma 12B sent its one-turn-old
-            # goal "Deliver Oak's Parcel to Professor Oak" in both fields (Nov 30, 2026), the goal was
-            # taken off for good, and it never went back. Keeping a finished goal costs one more "done".
             listed = [clean_goal(g) for g in [*(goals or ()), *(side_goals or ())]]
-            kept = [d for d in done if clean_goal(d) and any(
-                same_words(clean_goal(d), g) or name_key(clean_goal(d)) == name_key(g) for g in listed)]
-            for d in kept:
-                text = clean_goal(d)
-                changes.append(Change("refused", turn, name=text, reason="also_listed", notice=(
-                    f'"{_short(text, 80)}" was in both your goals and "done" in the same reply, so it was kept. '
-                    'When it is finished, send it in "done" and leave it out of the lists.')))
-            done = [d for d in done if d not in kept]
-        if done:
             # "done" speaks of the goals as they were before this reply. A goal the reply has just
             # written is never taken off by it: Qwen3.6 35B (Nov 30, 2026) sent three new goals with
             # three old ones in "done", the rewording match took two of the new ones off, and eleven
             # turns later the same thing left it with no goal for 19 turns.
-            # Nor is one it lists again unchanged: what names it in so many words was refused above, so
-            # only a loose match is left, and Gemma 12B (Dec 1, 2026) sent "Explore the south of Route 1"
+            # Nor is one it lists again unchanged: what names it in so many words was dealt with above
+            # (``_both``), so only a loose match is left, and Gemma 12B (Dec 1, 2026) sent "Explore the south of Route 1"
             # as done beside its goal "Explore the north of Route 1", lost the north and had no goal.
             written = [g for g in (*self._goals, *self._side_goals)
                        if any(same_words(g, l) for l in listed)
@@ -1767,9 +1766,60 @@ class KnowledgeBase:
             change = self.set_next(next_text, turn, next_start, place)
             if change is not None:
                 changes.append(change)
-        if any(c.applied for c in changes):
+        held = (*self._goals, *self._side_goals)   # a goal that left the lists any other way starts again
+        self._done_asked = [a for a in self._done_asked if any(_same_goal(a.text, g) for g in held)]
+        self._done_twice = [a for a in self._done_twice if not any(_same_goal(a.text, g) for g in held)]
+        if any(c.applied for c in changes) or asked_before != (self._done_asked, self._done_twice):
             self.save()
         return changes
+
+    def _both(self, goals, side_goals, done, turn: int):
+        """The items of ``done`` that the same reply also lists as a goal or side goal. Returns
+        ``(goals, side_goals, done, changes)`` with those items dealt with and taken out of ``done``.
+
+        The first time, the goal is kept (refusal ``also_listed``) and the model is told: Gemma 12B sent
+        its one-turn-old goal "Deliver Oak's Parcel to Professor Oak" in both fields (Nov 30, 2026), the
+        goal was taken off for good, and it never went back. The second time for the same goal, however
+        much later, ``done`` is obeyed (the user's decision of Dec 1, 2026): in four games that rule had
+        refused 18 goals 35 times, the same two goals on four turns in a row, and 8 were still listed at
+        the end, one of them the goal that had stalled a game for 295 turns, on the only turn the model
+        tried to retire it. The goal is taken off the lists as they were and left out of this reply's
+        (a list change with ``reason`` ``done`` and a notice). A goal taken off that way which a later
+        reply puts in both fields again is not put back (refusal ``done_before``); listed without
+        ``done`` it comes back as any goal does."""
+        listed = [clean_goal(g) for g in [*(goals or ()), *(side_goals or ())]]
+        changes: list[Change] = []
+        rest: list[str] = []
+        out: list[str] = []        # goals this reply lists that are not written
+        for d in done:
+            text = clean_goal(d)
+            if not text or self._is_pinned(text) or not any(_same_goal(text, g) for g in listed):
+                rest.append(d)
+                continue
+            was_off = next((a for a in self._done_twice if _same_goal(text, a.text)), None)
+            if was_off is not None:
+                out.append(text)
+                changes.append(Change("refused", turn, name=text, reason="done_before", notice=(
+                    f'"{_short(text, 80)}" was taken off on turn {was_off.turn} and is in both your goals and '
+                    '"done" again, so it was not put back.')))
+            elif (any(_same_goal(text, a.text) for a in self._done_asked)
+                  and any(_same_goal(text, g) for g in (*self._goals, *self._side_goals))):
+                out.append(text)
+                self._done_asked = [a for a in self._done_asked if not _same_goal(text, a.text)]
+                notice = f'"{_short(text, 80)}" was in both your goals and "done" a second time, so it was taken off.'
+                taken = self.finish([text], turn)
+                if any(c.applied for c in taken):
+                    self._done_twice = [*self._done_twice, SetAside(text, turn)][-MAX_SET_ASIDE:]
+                changes += [replace(c, notice=notice) if c.applied else c for c in taken]
+            else:
+                self._done_asked.append(SetAside(text, turn))
+                changes.append(Change("refused", turn, name=text, reason="also_listed", notice=(
+                    f'"{_short(text, 80)}" was in both your goals and "done" in the same reply, so it was kept. '
+                    'If it is finished, send it in "done" again: the second time it is taken off.')))
+        if out:
+            goals, side_goals = ([g for g in items if not any(_same_goal(clean_goal(g), t) for t in out)]
+                                 if items is not None else None for items in (goals, side_goals))
+        return goals, side_goals, rest, changes
 
     # --- files -----------------------------------------------------------
 
@@ -1801,6 +1851,10 @@ class KnowledgeBase:
                 data[key] = kept
         if self._forced:
             data["forced_off"] = [f.to_json() for f in self._forced]
+        if self._done_asked:
+            data["done_asked"] = [a.to_json() for a in self._done_asked]
+        if self._done_twice:
+            data["done_twice"] = [a.to_json() for a in self._done_twice]
         return data
 
     def save(self, path: Path | str | None = None) -> None:
@@ -1849,6 +1903,12 @@ class KnowledgeBase:
             text, turn = (item.get("text"), item.get("turn", 0)) if isinstance(item, dict) else (None, 0)
             if isinstance(text, str) and clean_goal(text) and isinstance(turn, int) and not isinstance(turn, bool):
                 kb._forced.append(SetAside(clean_goal(text), turn))
+        for key, into in (("done_asked", kb._done_asked), ("done_twice", kb._done_twice)):   # absent before Dec 1, 2026
+            items = data.get(key, [])
+            for item in items if isinstance(items, list) else []:
+                text, turn = (item.get("text"), item.get("turn", 0)) if isinstance(item, dict) else (None, 0)
+                if isinstance(text, str) and clean_goal(text) and isinstance(turn, int) and not isinstance(turn, bool):
+                    into.append(SetAside(clean_goal(text), turn))
         for item in data.get("entries", []):
             if not isinstance(item, dict):
                 continue
