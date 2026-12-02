@@ -87,3 +87,20 @@ door (15,7) on turns 169 to 200.
   (from `trial_1/turns.jsonl`), replayed by the test.
 
 Used by `tests/test_target_edges.py`.
+
+## WP7.31
+
+Copied unchanged from the checkpoints of the Gemma 4 12B game of Dec 1, 2026, 11:22
+(`runs/20261201-112234_gemma-4-12b-it-qat-q4_0_open_run_full/trial_1/checkpoints/`, `menu_choice` on),
+whose line called Pallet Town's north "not seen" on 105 town prompts after the player had crossed it
+(turn 106) and stood on it again (turn 126), with only the two top corners left, and named "In Pallet
+Town (...): the north side has not been seen" on 35 more from the houses and the lab.
+
+- `gemma12_names_turn100.state` and `.adapter.json`: `turn_000100.state`, Pallet Town before the north
+  edge was crossed; the edge held as the target.
+- `gemma12_names_turn150.state` and `.adapter.json`: `turn_000150.state`, Pallet Town at (16,14); the
+  north side held as the target at (15,2) since act 125, 17 of the 24 columns seen past the north edge.
+- `gemma12_names_turns_101_150.json`: the run's logged location, actions, feedback and target line of
+  turns 101 to 150 (from `trial_1/turns.jsonl`), replayed by the test.
+
+Used by `tests/test_target_corners.py`.

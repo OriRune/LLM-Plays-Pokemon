@@ -124,6 +124,7 @@ def test_sides_not_seen_and_the_tiles_past_an_edge():
 
 def test_a_side_not_seen_is_named_from_a_tile_that_brings_it_into_view_and_kept():
     ex, m = _field()
+    m.rim -= {(-1, 8), (-1, 9)}      # WP7.31: the west seen past its edge on 10 rows of 20, not most of it
     t = _target(ex, "2.2", FIELD, (15, 15))
     assert t.text == ("The north side of this place has not been seen: (15,10), 5 steps from here "
                       "(north of you), brings more of it into view.")

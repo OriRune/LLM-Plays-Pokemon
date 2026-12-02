@@ -167,12 +167,14 @@ FIELD = TextTerrain(["." * 30] * 20)
 
 def test_a_held_side_that_leads_nowhere_yields_to_one_that_may_lead_on():
     ex = Explorer()
+    # WP7.31: half the north seen past its edge (x 0..14), not most of it (with x 0..24 it is a part of a
+    # side seen, named after every other class: tests/test_target_corners.py).
     m = _place(ex, "2.2", "Field", FIELD, seen={(x, y) for x in range(30) for y in range(8, 20)} |
-               {(x, y) for x in range(25) for y in range(8)})
+               {(x, y) for x in range(15) for y in range(8)})
     m.rim = {(x, 20) for x in range(30)} | {(x, y) for x in (-1, 30) for y in range(20)} | \
-            {(x, -1) for x in range(25)}
+            {(x, -1) for x in range(15)}
     t = _target(ex, "2.2", FIELD, (15, 15))
-    assert t.text.startswith("The north side")           # the tiles past the edge at x 25..29: the way on
+    assert t.text.startswith("The north side")           # the tiles past the edge at x 15..29: the way on
     held = ex.held["2.2"]
     held.ident, held.tile = "right", (22, 4)              # as the run before WP7.23 left it: the east held
     ex.acts += 1

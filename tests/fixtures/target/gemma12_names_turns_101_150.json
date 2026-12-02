@@ -1,0 +1,708 @@
+{
+ "source": "runs/20261201-112234_gemma-4-12b-it-qat-q4_0_open_run_full/trial_1/turns.jsonl",
+ "turns": [
+  {
+   "turn": 101,
+   "location": "Pallet Town",
+   "actions": [
+    {
+     "walk_to": [
+      11,
+      18
+     ]
+    }
+   ],
+   "skipped": false,
+   "target_text": "A way out of here you have not used: the north edge at x=12..13, 17 steps from here to (12,0) (north of you), then UP crosses it.",
+   "feedback": "Walked 3 steps to (12,18), next to (11,18), facing left."
+  },
+  {
+   "turn": 102,
+   "location": "Pallet Town",
+   "actions": [
+    {
+     "button": "UP",
+     "count": 5
+    }
+   ],
+   "skipped": false,
+   "target_text": "A way out of here you have not used: the north edge at x=12..13, 18 steps from here to (12,0) (north of you), then UP crosses it.",
+   "feedback": "Moved 5 steps up."
+  },
+  {
+   "turn": 103,
+   "location": "Pallet Town",
+   "actions": [
+    {
+     "button": "UP",
+     "count": 5
+    }
+   ],
+   "skipped": false,
+   "target_text": "A way out of here you have not used: the north edge at x=12..13, 13 steps from here to (12,0) (north of you), then UP crosses it.",
+   "feedback": "Moved 5 steps up."
+  },
+  {
+   "turn": 104,
+   "location": "Pallet Town",
+   "actions": [
+    {
+     "button": "UP",
+     "count": 5
+    }
+   ],
+   "skipped": false,
+   "target_text": "A way out of here you have not used: the north edge at x=12..13, 8 steps from here to (12,0) (north of you), then UP crosses it.",
+   "feedback": "Moved 5 steps up."
+  },
+  {
+   "turn": 105,
+   "location": "Pallet Town",
+   "actions": [
+    {
+     "button": "UP",
+     "count": 3
+    }
+   ],
+   "skipped": false,
+   "target_text": "A way out of here you have not used: the north edge at x=12..13, 3 steps from here to (12,0) (north of you), then UP crosses it.",
+   "feedback": "Moved 3 steps up."
+  },
+  {
+   "turn": 106,
+   "location": "Pallet Town",
+   "actions": [
+    {
+     "button": "UP",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": "A way out of here you have not used: the north edge at x=12..13, you stand at (12,0), then UP crosses it.",
+   "feedback": "Moved 1 step up, crossing into Route 1."
+  },
+  {
+   "turn": 107,
+   "location": "Route 1",
+   "actions": [
+    {
+     "button": "UP",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": "The north side of this place has not been seen: (12,36), 3 steps from here (north of you), brings more of it into view.",
+   "feedback": "Moved 1 step up."
+  },
+  {
+   "turn": 108,
+   "location": "Route 1",
+   "actions": [
+    {
+     "button": "UP",
+     "count": 3
+    }
+   ],
+   "skipped": false,
+   "target_text": "The north side of this place has not been seen: (12,36), 2 steps from here (north of you), brings more of it into view.",
+   "feedback": "Moved 3 steps up."
+  },
+  {
+   "turn": 109,
+   "location": "Route 1",
+   "actions": [
+    {
+     "button": "UP",
+     "count": 3
+    }
+   ],
+   "skipped": false,
+   "target_text": "The north side of this place has not been seen: (12,32), 3 steps from here (north of you), brings more of it into view.",
+   "feedback": "Moved 3 steps up."
+  },
+  {
+   "turn": 110,
+   "location": "Route 1",
+   "actions": [
+    {
+     "walk_to": [
+      9,
+      31
+     ]
+    }
+   ],
+   "skipped": false,
+   "target_text": "The north side of this place has not been seen: (8,28), 8 steps from here (north-west of you), brings more of it into view.",
+   "feedback": "Walked 3 steps toward (9,31), then a battle started (wild Rattata Lv 3). The text was advanced for you (2 boxes), and now the battle menu is open."
+  },
+  {
+   "turn": 111,
+   "location": "Route 1",
+   "actions": [
+    {
+     "choose": "FIGHT"
+    }
+   ],
+   "skipped": false,
+   "target_text": null,
+   "feedback": "Chose FIGHT: the move list opened."
+  },
+  {
+   "turn": 112,
+   "location": "Route 1",
+   "actions": [
+    {
+     "choose": "TACKLE"
+    }
+   ],
+   "skipped": false,
+   "target_text": null,
+   "feedback": "Chose TACKLE and the turn played out. Foe Rattata HP 100%→60%."
+  },
+  {
+   "turn": 113,
+   "location": "Route 1",
+   "actions": [
+    {
+     "choose": "FIGHT"
+    },
+    {
+     "choose": "TACKLE"
+    }
+   ],
+   "skipped": false,
+   "target_text": null,
+   "feedback": "Chose FIGHT: the move list opened, then chose TACKLE and the turn played out. Your Bulbasaur HP 22→17/22, foe Rattata HP 60%→20%."
+  },
+  {
+   "turn": 114,
+   "location": "Route 1",
+   "actions": [
+    {
+     "choose": "FIGHT"
+    },
+    {
+     "choose": "TACKLE"
+    }
+   ],
+   "skipped": false,
+   "target_text": null,
+   "feedback": "Chose FIGHT: the move list opened, then chose TACKLE and battle text appeared. The text was advanced for you (3 boxes); along the way the battle ended: you won, and you can move again. Foe Rattata HP 20%→0% (fainted)."
+  },
+  {
+   "turn": 115,
+   "location": "Route 1",
+   "actions": [
+    {
+     "button": "DOWN",
+     "count": 3
+    }
+   ],
+   "skipped": false,
+   "target_text": "The north side of this place has not been seen: (8,28), 5 steps from here (north of you), brings more of it into view.",
+   "feedback": "Moved 3 steps down."
+  },
+  {
+   "turn": 116,
+   "location": "Route 1",
+   "actions": [
+    {
+     "button": "UP",
+     "count": 3
+    }
+   ],
+   "skipped": false,
+   "target_text": "The north side of this place has not been seen: (8,28), 8 steps from here (north of you), brings more of it into view.",
+   "feedback": "Moved 3 steps up, then read the sign at (9,31) by walking into it. The text was advanced for you (1 box), and you can move again."
+  },
+  {
+   "turn": 117,
+   "location": "Route 1",
+   "actions": [
+    {
+     "button": "DOWN",
+     "count": 3
+    }
+   ],
+   "skipped": false,
+   "target_text": "The north side of this place has not been seen: (8,28), 5 steps from here (north of you), brings more of it into view.",
+   "feedback": "Moved 3 steps down."
+  },
+  {
+   "turn": 118,
+   "location": "Route 1",
+   "actions": [
+    {
+     "button": "UP",
+     "count": 3
+    }
+   ],
+   "skipped": false,
+   "target_text": "The north side of this place has not been seen: (8,28), 8 steps from here (north of you), brings more of it into view.",
+   "feedback": "Moved 3 steps up, then read the sign at (9,31) by walking into it. The text was advanced for you (1 box), and you can move again."
+  },
+  {
+   "turn": 119,
+   "location": "Route 1",
+   "actions": [
+    {
+     "button": "DOWN",
+     "count": 3
+    }
+   ],
+   "skipped": false,
+   "target_text": "The north side of this place has not been seen: (8,28), 5 steps from here (north of you), brings more of it into view.",
+   "feedback": "Moved 3 steps down."
+  },
+  {
+   "turn": 120,
+   "location": "Route 1",
+   "actions": [
+    {
+     "walk_to": [
+      12,
+      39
+     ]
+    }
+   ],
+   "skipped": false,
+   "target_text": "The north side of this place has not been seen: (8,28), 8 steps from here (north of you), brings more of it into view.",
+   "feedback": "Walked 4 of 7 steps toward (12,39), then a battle started (wild Pidgey Lv 3). The text was advanced for you (2 boxes), and now the battle menu is open."
+  },
+  {
+   "turn": 121,
+   "location": "Route 1",
+   "actions": [
+    {
+     "choose": "FIGHT"
+    },
+    {
+     "choose": "TACKLE"
+    }
+   ],
+   "skipped": false,
+   "target_text": null,
+   "feedback": "Chose FIGHT: the move list opened, then chose TACKLE and the turn played out. Foe Pidgey HP 100%→67%."
+  },
+  {
+   "turn": 122,
+   "location": "Route 1",
+   "actions": [
+    {
+     "choose": "FIGHT"
+    },
+    {
+     "choose": "TACKLE"
+    }
+   ],
+   "skipped": false,
+   "target_text": null,
+   "feedback": "Chose FIGHT: the move list opened, then chose TACKLE and the turn played out. Your Bulbasaur HP 17→14/22, foe Pidgey HP 67%→33%."
+  },
+  {
+   "turn": 123,
+   "location": "Route 1",
+   "actions": [
+    {
+     "choose": "FIGHT"
+    },
+    {
+     "choose": "TACKLE"
+    }
+   ],
+   "skipped": false,
+   "target_text": null,
+   "feedback": "Chose FIGHT: the move list opened, then chose TACKLE and battle text appeared. The text was advanced for you (7 boxes); along the way the battle ended: you won, and you can move again. Your Bulbasaur HP 14→16/24, foe Pidgey HP 33%→0% (fainted). Bulbasaur grew to Lv 7."
+  },
+  {
+   "turn": 124,
+   "location": "Route 1",
+   "actions": [
+    {
+     "button": "DOWN",
+     "count": 3
+    }
+   ],
+   "skipped": false,
+   "target_text": "The north side of this place has not been seen: (8,28), 12 steps from here (north of you), brings more of it into view.",
+   "feedback": "Moved 3 steps down."
+  },
+  {
+   "turn": 125,
+   "location": "Route 1",
+   "actions": [
+    {
+     "button": "DOWN",
+     "count": 5
+    }
+   ],
+   "skipped": false,
+   "target_text": "The north side of this place has not been seen: (8,29), 14 steps from here (north of you), brings more of it into view.",
+   "feedback": "Moved 1 of 5 steps down, crossing into Pallet Town."
+  },
+  {
+   "turn": 126,
+   "location": "Pallet Town",
+   "actions": [
+    {
+     "button": "DOWN",
+     "count": 5
+    }
+   ],
+   "skipped": false,
+   "target_text": "The north side of this place has not been seen: (15,2), 5 steps from here (south-east of you), brings more of it into view.",
+   "feedback": "Moved 5 steps down."
+  },
+  {
+   "turn": 127,
+   "location": "Pallet Town",
+   "actions": [
+    {
+     "button": "DOWN",
+     "count": 5
+    }
+   ],
+   "skipped": false,
+   "target_text": "The north side of this place has not been seen: (15,2), 6 steps from here (north-east of you), brings more of it into view.",
+   "feedback": "Moved 5 steps down."
+  },
+  {
+   "turn": 128,
+   "location": "Pallet Town",
+   "actions": [
+    {
+     "walk_to": [
+      16,
+      13
+     ]
+    }
+   ],
+   "skipped": false,
+   "target_text": "The north side of this place has not been seen: (15,2), 11 steps from here (north of you), brings more of it into view.",
+   "feedback": "Walked 8 steps to the door at (16,13) and went through it into Pallet Town - Professor Oak's Lab."
+  },
+  {
+   "turn": 129,
+   "location": "Pallet Town - Professor Oak's Lab",
+   "actions": [
+    {
+     "button": "DOWN",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": "Ground you have not walked: (3,3), 12 steps from here (north of you).",
+   "feedback": "Pressed DOWN: entered Pallet Town, the place you just left."
+  },
+  {
+   "turn": 130,
+   "location": "Pallet Town",
+   "actions": [
+    {
+     "walk_to": [
+      16,
+      16
+     ]
+    }
+   ],
+   "skipped": false,
+   "target_text": "The north side of this place has not been seen: (15,2), 19 steps from here (north of you), brings more of it into view.",
+   "feedback": "Walked 1 step toward (16,16), then a step left you facing the sign at (16,16), and the game opened it. The text was advanced for you (1 box), and you can move again."
+  },
+  {
+   "turn": 131,
+   "location": "Pallet Town",
+   "actions": [
+    {
+     "walk_to": [
+      16,
+      14
+     ]
+    }
+   ],
+   "skipped": false,
+   "target_text": "The north side of this place has not been seen: (15,2), 20 steps from here (north of you), brings more of it into view.",
+   "feedback": "Walked 1 step to (16,14)."
+  },
+  {
+   "turn": 132,
+   "location": "Pallet Town",
+   "actions": [
+    {
+     "button": "UP",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": "The north side of this place has not been seen: (15,2), 19 steps from here (north of you), brings more of it into view.",
+   "feedback": "Pressed UP: entered Pallet Town - Professor Oak's Lab."
+  },
+  {
+   "turn": 133,
+   "location": "Pallet Town - Professor Oak's Lab",
+   "actions": [
+    {
+     "button": "DOWN",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": "Ground you have not walked: (3,3), 12 steps from here (north of you).",
+   "feedback": "Pressed DOWN: entered Pallet Town, the place you just left."
+  },
+  {
+   "turn": 134,
+   "location": "Pallet Town",
+   "actions": [
+    {
+     "walk_to": [
+      5,
+      14
+     ]
+    }
+   ],
+   "skipped": false,
+   "target_text": "The north side of this place has not been seen: (15,2), 19 steps from here (north of you), brings more of it into view.",
+   "feedback": "Walked 10 steps to (6,14), next to (5,14), facing left."
+  },
+  {
+   "turn": 135,
+   "location": "Pallet Town",
+   "actions": [
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": "The north side of this place has not been seen: (15,2), 21 steps from here (north-east of you), brings more of it into view.",
+   "feedback": "Pressed A: a dialog opened. The text was advanced for you (2 boxes), and you can move again."
+  },
+  {
+   "turn": 136,
+   "location": "Pallet Town",
+   "actions": [
+    {
+     "go_to": "your house 1F"
+    }
+   ],
+   "skipped": false,
+   "target_text": "The north side of this place has not been seen: (15,2), 21 steps from here (north-east of you), brings more of it into view.",
+   "feedback": "Walked 14 steps and entered Pallet Town - your house 1F."
+  },
+  {
+   "turn": 137,
+   "location": "Pallet Town - your house 1F",
+   "actions": [
+    {
+     "button": "DOWN",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": "Nothing left here. In Pallet Town (through the exit mat at (4,8), where you stand, then press DOWN): the north side has not been seen.",
+   "feedback": "Pressed DOWN: entered Pallet Town, the place you just left."
+  },
+  {
+   "turn": 138,
+   "location": "Pallet Town",
+   "actions": [
+    {
+     "walk_to": [
+      13,
+      7
+     ]
+    }
+   ],
+   "skipped": false,
+   "target_text": "The north side of this place has not been seen: (15,2), 15 steps from here (north-east of you), brings more of it into view.",
+   "feedback": "Walked 7 steps to (12,7), next to (13,7), facing right."
+  },
+  {
+   "turn": 139,
+   "location": "Pallet Town",
+   "actions": [
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": "The north side of this place has not been seen: (15,2), 8 steps from here (north-east of you), brings more of it into view.",
+   "feedback": "Pressed A: a dialog opened. The text was advanced for you (1 box), and you can move again."
+  },
+  {
+   "turn": 140,
+   "location": "Pallet Town",
+   "actions": [
+    {
+     "walk_to": [
+      6,
+      7
+     ]
+    },
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": "The north side of this place has not been seen: (15,2), 8 steps from here (north-east of you), brings more of it into view.",
+   "feedback": "Walked 7 steps to the door at (6,7) and went through it into Pallet Town - your house 1F."
+  },
+  {
+   "turn": 141,
+   "location": "Pallet Town - your house 1F",
+   "actions": [
+    {
+     "button": "DOWN",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": "Nothing left here. In Pallet Town (through the exit mat at (4,8), where you stand, then press DOWN): the north side has not been seen.",
+   "feedback": "Pressed DOWN: entered Pallet Town, the place you just left."
+  },
+  {
+   "turn": 142,
+   "location": "Pallet Town",
+   "actions": [
+    {
+     "walk_to": [
+      10,
+      8
+     ]
+    }
+   ],
+   "skipped": false,
+   "target_text": "The north side of this place has not been seen: (15,2), 15 steps from here (north-east of you), brings more of it into view.",
+   "feedback": "Walked 4 steps to (10,8)."
+  },
+  {
+   "turn": 143,
+   "location": "Pallet Town",
+   "actions": [
+    {
+     "walk_to": [
+      16,
+      13
+     ]
+    }
+   ],
+   "skipped": false,
+   "target_text": "The north side of this place has not been seen: (15,2), 11 steps from here (north-east of you), brings more of it into view.",
+   "feedback": "Walked 12 steps to the door at (16,13) and went through it into Pallet Town - Professor Oak's Lab."
+  },
+  {
+   "turn": 144,
+   "location": "Pallet Town - Professor Oak's Lab",
+   "actions": [
+    {
+     "walk_to": [
+      6,
+      3
+     ]
+    }
+   ],
+   "skipped": false,
+   "target_text": "Ground you have not walked: (3,3), 12 steps from here (north of you).",
+   "feedback": "Walked 8 steps to (6,4), next to (6,3), facing up."
+  },
+  {
+   "turn": 145,
+   "location": "Pallet Town - Professor Oak's Lab",
+   "actions": [
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": "Ground you have not walked: (3,3), 4 steps from here (west of you).",
+   "feedback": "Pressed A: a dialog opened. The text was advanced for you (2 boxes), and you can move again."
+  },
+  {
+   "turn": 146,
+   "location": "Pallet Town - Professor Oak's Lab",
+   "actions": [
+    {
+     "walk_to": [
+      9,
+      4
+     ]
+    },
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": "Ground you have not walked: (3,3), 4 steps from here (west of you).",
+   "feedback": "Walked 4 steps to (9,5), next to (9,4), facing up, then a dialog opened. The text was advanced for you (1 box), and you can move again."
+  },
+  {
+   "turn": 147,
+   "location": "Pallet Town - Professor Oak's Lab",
+   "actions": [
+    {
+     "walk_to": [
+      6,
+      12
+     ]
+    },
+    {
+     "button": "DOWN",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": "Ground you have not walked: (3,3), 8 steps from here (west of you).",
+   "feedback": "Walked 10 steps to the exit at (6,12) and went through it into Pallet Town."
+  },
+  {
+   "turn": 148,
+   "location": "Pallet Town",
+   "actions": [
+    {
+     "walk_to": [
+      16,
+      15
+     ]
+    }
+   ],
+   "skipped": false,
+   "target_text": "The north side of this place has not been seen: (15,2), 19 steps from here (north of you), brings more of it into view.",
+   "feedback": "Walked 1 step to (16,15), then a step left you facing the sign at (16,16), and the game opened it. The text was advanced for you (1 box), and you can move again."
+  },
+  {
+   "turn": 149,
+   "location": "Pallet Town",
+   "actions": [
+    {
+     "walk_to": [
+      16,
+      14
+     ]
+    }
+   ],
+   "skipped": false,
+   "target_text": "The north side of this place has not been seen: (15,2), 20 steps from here (north of you), brings more of it into view.",
+   "feedback": "Walked 1 step to (16,14)."
+  },
+  {
+   "turn": 150,
+   "location": "Pallet Town",
+   "actions": [
+    {
+     "walk_to": [
+      16,
+      15
+     ]
+    }
+   ],
+   "skipped": false,
+   "target_text": "The north side of this place has not been seen: (15,2), 19 steps from here (north of you), brings more of it into view.",
+   "feedback": "Walked 1 step to (16,15), then a step left you facing the sign at (16,16), and the game opened it. The text was advanced for you (1 box), and you can move again."
+  }
+ ]
+}

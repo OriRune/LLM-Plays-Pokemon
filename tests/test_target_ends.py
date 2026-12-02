@@ -166,6 +166,7 @@ def test_a_side_walked_away_from_on_successive_acts_is_ended_unless_more_of_it_i
     t = _walk_away(ex, m, [(29, 19)])                                  # one jump of 23 steps: kept
     assert t.tile == (15, 10) and t.steps == 23
     ex, m = _field()
+    m.rim -= {(-1, 8), (-1, 9)}      # WP7.31: the west seen past its edge on 10 rows of 20, not most of it
     _target(ex, "2.2", FIELD, (15, 15))
     t = _walk_away(ex, m, [(17, 16), (20, 17)])                        # 8, 12: growing, kept
     assert t.tile == (15, 10) and t.steps == 12

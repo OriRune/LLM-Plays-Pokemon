@@ -358,6 +358,22 @@ times out is set aside only when another unused edge is left (``_Finder.as_good`
 stairs or mat gives way to any other way out, and a held one yields at once to an unused edge.
 Replayed from the turn-150 checkpoint, turns 151 to 200 name the north edge on all 50 (logged: 18).
 
+A side seen but for a part of it (WP7.31). Met in the two Gemma 4 12B games of Dec 1, 2026 (11:22 and
+12:34, the same seed): after the player had crossed Pallet Town's north edge into Route 1 and come back,
+"The north side of this place has not been seen: (15,2)" was given on 105 town prompts of turns 126 to
+300 of the first (at turn 126 with the player standing on the edge), and "Nothing left here. In Pallet
+Town (...): the north side has not been seen." on 35 more indoors; what was left of the north was 15
+tiles of the two top corners, 17 of the 24 tiles past the edge having been on screen. In the second,
+"The south side ... (10,15)" for the 2 tiles past the bottom edge at x=2..3, with the bottom row seen
+whole. The sentence was false, and a side (class 2) outranks another place (class 4), so the corners
+hid Route 1's north. Now a side whose edge line was mostly on screen (``_edge_seen``: more than half of
+the map's last row or column there seen, each with the tile just past it where another map may
+connect) is not a side not seen: its tiles left are named last, after every other class, as "Part of the north side of this
+place has not been seen: (15,2), ...", and another place with only such a part left has nothing left
+for class 4. Decided from what was on screen only: corners are named when nothing else is left, never
+judged empty. (The "Not seen yet: how far this place goes ..." line of ``text`` is another question,
+answered by any view past the edge, and is unchanged.)
+
 A goal's place (WP7.13). ``place_of`` says which place a text such as a goal points at: the places
 where a coordinate in it (``coords_in``: "(5,14)", "5,14", "[5,14]", "x=5 y=14") is the tile of a door, stairs, exit mat, sign, person or
 thing the memory holds; the current place when it is one of them, else the only one, else none.
@@ -1976,7 +1992,8 @@ class Explorer:
         """The exploration target (module docstring, "The exploration target"): in map ``key`` with
         the player at (x, y) and ``ways`` the planner's walks from there, a way out not used, else a
         side of the place not seen, else ground seen and not walked, else the exit toward the nearest
-        other place with one of those; the one given before while it holds. None when there is none
+        other place with one of those, else the part left of a side seen but for that part (WP7.31);
+        the one given before while it holds. None when there is none
         (or ``ways`` is None: a reading between maps). Adds the tiles ``ways`` reaches to the map's
         ``reach``. ``count`` False: the line for the log of a reading where the player is not free to
         walk (a question, a menu: WP7.24), which the model is not shown; what the target keeps
@@ -2021,7 +2038,7 @@ class Explorer:
                 held.count(self.acts, kept.steps)
                 return kept.target(key)
             del self.held[key]
-            seeing = held.cls == 2 and held.front is not None and _front(m, held.ident) != held.front
+            seeing = held.cls in (2, 5) and held.front is not None and _front(m, held.ident) != held.front
             if why in ("unreachable", "timeout", "away") and not seeing:
                 left = f.left_kind(held.ident) if held.cls == 4 else None
                 done = (key, held.cls, held.ident, self.acts)
@@ -2033,7 +2050,7 @@ class Explorer:
                         held.cls, left, edge=held.cls == 1 and _edge_exit(m, held.ident)):
                     self.targets_done.remove(done)   # nothing as good is left: given again from now (WP7.22)
             f = _Finder(self, m, x, y, ways)
-        for c in (1, 2, 3, 4):
+        for c in (1, 2, 3, 4, 5):
             p = f.best(c)
             if p is not None:
                 return self._hold(key, p)
@@ -2251,7 +2268,8 @@ class Target:
     steps: int | None
     """The walk's length, counted as the feedback counts a walk (WP7.11)."""
     kind: str = "ground"
-    """``exit``, ``side``, ``ground`` or ``elsewhere`` (classes 1 to 4)."""
+    """``exit``, ``side``, ``ground`` or ``elsewhere`` (classes 1 to 4); ``side`` also for class 5, the
+    part left of a side whose edge line was mostly on screen (WP7.31)."""
     press: str | None = None
     """For ``exit`` and ``elsewhere``: the direction to press from ``tile`` (``up``...) to go through."""
 
@@ -2309,7 +2327,7 @@ SCREEN_LEFT, SCREEN_RIGHT, SCREEN_UP, SCREEN_DOWN = 7, 7, 5, 5
 
 @dataclass
 class _Held:
-    """A target given: its class, what it is (1: the exit group's first tile; 2: the side; 3: the
+    """A target given: its class, what it is (1: the exit group's first tile; 2 and 5: the side; 3: the
     tile; 4: the other place's key), the tile named and the act it was first given in; since WP7.18
     also the acts it was given in (``shown``, the last one ``last``), the shortest walk to it given
     on this visit (``near``), the walk the last act it was given in (``walk``) and in how many of
@@ -2379,7 +2397,7 @@ class _Pick:
     """For another place (class 4): the kind of what it has left, 1 to 3 as the classes (WP7.22)."""
 
     def target(self, key: str) -> Target:
-        kind = {1: "exit", 2: "side", 3: "ground", 4: "elsewhere"}[self.cls]
+        kind = {1: "exit", 2: "side", 3: "ground", 4: "elsewhere", 5: "side"}[self.cls]
         return Target(self.text, key, self.tile, self.steps, kind, self.press)
 
 
@@ -2587,6 +2605,24 @@ def _side_standing(sides: dict[str, set], m: MapMemory, s: str) -> tuple[bool, b
     return crossed, all(m.inside(*t) for t in sides[s])
 
 
+def _edge_seen(m: MapMemory, side: str) -> bool:
+    """More than half of the line along ``side``'s edge of ``m`` was on screen (WP7.31): of the map's
+    last row or column there, the tiles seen with, where another map may connect (not ``closed``), the
+    tile just past them (``rim``) seen too. Its ground left is then a part of a side seen, not a side
+    not seen: Pallet Town's north after the player had crossed it, with 17 of its 24 columns seen past
+    the edge and 15 tiles of the two top corners left. From the memory only."""
+    across = side in ("up", "down")
+    n = m.width if across else m.height
+    edge = {"up": 0, "down": m.height - 1, "left": 0, "right": m.width - 1}[side]
+    past = edge + DIRECTIONS[side][1 if across else 0]
+    seen = 0
+    for i in range(n):
+        tile, beyond = ((i, edge), (i, past)) if across else ((edge, i), (past, i))
+        if tile in m.seen and (side in m.closed or beyond in m.rim):
+            seen += 1
+    return 2 * seen > n
+
+
 class _StopWays:
     """The planner's walks from where the player stands for the lists of ``text`` and ``untried_text``
     and for the target (WP7.19), when stops are in force on the map: ``base``, the walks with the tiles
@@ -2741,7 +2777,7 @@ class _Finder:
         return self._near
 
     def best(self, cls: int) -> _Pick | None:
-        return (self.exit, self.side, self.ground, self.elsewhere)[cls - 1]()
+        return (self.exit, self.side, self.ground, self.elsewhere, self.part)[cls - 1]()
 
     def as_good(self, cls: int, left: int | None = None, edge: bool = False) -> bool:
         """A target of class ``cls`` or better can be given (WP7.22: what lets one that timed out be set
@@ -2753,7 +2789,9 @@ class _Finder:
             return self.exit(edges_only=True) is not None
         if any(self.best(c) is not None for c in range(1, min(cls, 3) + 1)):
             return True
-        return cls == 4 and self.elsewhere(max_kind=left or 3) is not None
+        if cls >= 4 and self.elsewhere(max_kind=left or 3) is not None:
+            return True
+        return cls == 5 and self.part() is not None
 
     def as_good_side(self, side: str, standing: tuple[bool, bool]) -> bool:
         """A way out, or another side whose standing (``_side_standing``) is ``standing`` (that of
@@ -2803,22 +2841,26 @@ class _Finder:
 
     # --- class 2: a side not seen ----------------------------------------------------------
 
-    def side(self, only: tuple[str, tuple[int, int]] | None = None, of: str | None = None) -> _Pick | None:
+    def side(self, only: tuple[str, tuple[int, int]] | None = None, of: str | None = None,
+             part: bool = False) -> _Pick | None:
         """The first side (``_sides_by_size``) with ground not seen that some tile brings ``MIN_GAIN``
         tiles of on screen; of the tiles that bring at least half as many as the best one, the nearest
         by walk, then the one that brings the most. A tile is ``TARGET_MIN_STEPS`` or more away, or
         nearer (1 step or more) when its screen shows tiles past the map's edge not seen yet, where a
         way on can be (WP7.22); a side with only tiles 2 steps away is still named with one of them
         (WP7.18). ``only``: (side, tile), that tile while it shows any. ``of``: that side only, picked
-        from where the player is now (WP7.23: a side target the player has gone past)."""
+        from where the player is now (WP7.23: a side target the player has gone past). ``part``: the
+        sides whose edge line was mostly on screen (``_edge_seen``, class 5) instead of the others
+        (WP7.31)."""
         if only is not None:
             side, t = only
             steps = self.walk(t)
             if steps is None or not self.clear(t, steps) or not self.window(side).count(*t):
                 return None
-            return self._side_pick(side, t, steps)
+            return self._side_pick(side, t, steps, part)
         for side in _sides_by_size(self.sides(), self.m):
-            if (of is not None and side != of) or self.done(self.m.key, 2, side):
+            if (of is not None and side != of) or _edge_seen(self.m, side) != part \
+                    or self.done(self.m.key, 5 if part else 2, side):
                 continue
             win = self.window(side)
             past = [t for t in self.sides()[side] if not self.m.inside(*t)]
@@ -2840,13 +2882,21 @@ class _Finder:
                 continue
             need = max(MIN_GAIN, (-min(c[1] for c in cands) + 1) // 2)
             steps, _, ty, tx = min(c for c in cands if -c[1] >= need)
-            return self._side_pick(side, (tx, ty), steps)
+            return self._side_pick(side, (tx, ty), steps, part)
         return None
 
-    def _side_pick(self, side: str, t: tuple[int, int], steps: int) -> _Pick:
-        text = (f"The {SIDE_WORDS[side]} side of this place has not been seen: ({t[0]},{t[1]}), "
-                f"{_steps_words(steps)} from here{_of_you(self.at, t, steps)}, brings more of it into view.")
-        return _Pick(2, side, t, steps, text, front=_front(self.m, side))
+    def _side_pick(self, side: str, t: tuple[int, int], steps: int, part: bool = False) -> _Pick:
+        text = (f"{'Part of the' if part else 'The'} {SIDE_WORDS[side]} side of this place has not been seen: "
+                f"({t[0]},{t[1]}), {_steps_words(steps)} from here{_of_you(self.at, t, steps)}, brings more of "
+                f"it into view.")
+        return _Pick(5 if part else 2, side, t, steps, text, front=_front(self.m, side))
+
+    # --- class 5: the part left of a side seen (WP7.31) -------------------------------------------
+
+    def part(self) -> _Pick | None:
+        """``side`` for the sides whose edge line was mostly on screen: what is left of them comes after
+        every other class."""
+        return self.side(part=True)
 
     # --- class 3: ground seen and not walked ---------------------------------------------------
 
@@ -2972,6 +3022,8 @@ class _Finder:
         stand = {t for t in reach & o.seen if (e := o.exits.get(t)) is None or e.kind == K_EDGE}
         sides = _unseen_sides(o, reach)
         for side in _sides_by_size(sides, o):
+            if _edge_seen(o, side):
+                continue          # only a part of it left: nothing to go there for (WP7.31)
             win = _Window(o, sides[side])
             if not self.done(o.key, 2, side) and any(win.count(*t) >= MIN_GAIN for t in stand):
                 return 2, f"the {SIDE_WORDS[side]} side has not been seen"
@@ -3007,7 +3059,7 @@ class _Finder:
                     why = "stopped"
             finally:
                 self.via = via
-        if p is not None and held.cls in (2, 3) and held.away(self.ex.acts, p.steps):
+        if p is not None and held.cls in (2, 3, 5) and held.away(self.ex.acts, p.steps):
             return None, "away"
         return p, why
 
@@ -3017,11 +3069,11 @@ class _Finder:
         (WP7.23). In the Qwen 3.6 run of Nov 30, 2026 the north of Route 1 was named from (12,25) for
         50 turns, also with the player at (17,22): what (12,25) still showed was 9 tiles of trees to
         the west, and the rows to the north were in no screen it named."""
-        if held.cls != 2 or self.at == held.tile or not _past(self.at, held.tile, held.ident):
+        if held.cls not in (2, 5) or self.at == held.tile or not _past(self.at, held.tile, held.ident):
             return False
         if not self.window(held.ident).count(*held.tile):
             return False                  # nothing of it left there: ended as reached
-        again = self.side(of=held.ident)
+        again = self.side(of=held.ident, part=held.cls == 5)
         return again is not None and again.tile != held.tile
 
     def _again(self, held: _Held) -> tuple[_Pick | None, str]:
@@ -3031,12 +3083,12 @@ class _Finder:
             if g is None or not g.untried:
                 return None, "reached"
             p = self.exit(only=held.ident)
-        elif (held.cls == 3 and _cheb(self.at, held.tile) <= 1) or (held.cls == 2 and self.at == held.tile):
+        elif (held.cls == 3 and _cheb(self.at, held.tile) <= 1) or (held.cls in (2, 5) and self.at == held.tile):
             return None, "reached"      # a side: only on it, since it may be named 1 step away (WP7.22)
-        elif held.cls == 2:
-            if not self.window(held.ident).count(*held.tile):
-                return None, "reached"
-            p = self.side(only=(held.ident, held.tile))
+        elif held.cls in (2, 5):
+            if not self.window(held.ident).count(*held.tile) or _edge_seen(self.m, held.ident) != (held.cls == 5):
+                return None, "reached"  # nothing left there, or its edge line now seen: a part (WP7.31)
+            p = self.side(only=(held.ident, held.tile), part=held.cls == 5)
         elif held.cls == 3:
             if held.tile in self.near():
                 return None, "reached"
