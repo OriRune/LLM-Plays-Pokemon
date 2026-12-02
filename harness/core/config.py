@@ -66,9 +66,11 @@ short list of the moments the game's own state changed, each with the text the g
 thing the game asked or told the player to do, in the game's words, while what came with it still
 holds (``Observation.asked_text``). ``goal_review`` (opt-in, needs ``reflection``) makes a reflection
 answer for every goal whether it is kept, done or dropped, in place of rewriting the list freely.
-``menu_choice`` (opt-in) lets a reply pick an entry of the menu on screen by its name
-(``{"choose": "FIGHT"}``), the adapter moving the cursor and pressing A, and shows such a menu as a
-list of its entries.
+``menu_choice`` (needs ``dialog_text``; on in ``full`` and ``text_only`` since Dec 1, 2026, the user's
+decision after the 12B won 10 of 10 of two battle tests with it and 2 and 5 of 10 without) lets a reply
+pick an entry of the menu on screen by its name (``{"choose": "FIGHT"}``), the adapter moving the cursor
+and pressing A, and shows such a menu as a list of its entries. A preset that brings it leaves it off
+when ``dialog_text`` is turned off; asked for by name without ``dialog_text`` it is an error.
 
 ``visit_record`` (opt-in, in no preset, needs ``exploration_map``) shows what the adapter's memory
 holds of the player's comings and goings: after an act that changed the place, how often the place
@@ -190,7 +192,7 @@ NOT_IMPLEMENTED_SWITCHES: frozenset[str] = frozenset(
 OPT_IN_SWITCHES: frozenset[str] = frozenset(
     {"knowledge_base", "reflection", "commentary", "side_goals", "pathfinder", "place_notes", "walk_around",
      "thinking_on_demand", "explore_target", "visit_record", "goal_check", "event_log",
-     "asked_line", "goal_review", "menu_choice"}
+     "asked_line", "goal_review"}
 )
 
 _BASELINE_ON = frozenset(
@@ -209,7 +211,7 @@ _FULL_ON = frozenset(n for n in HELP_SWITCHES if n not in NOT_IMPLEMENTED_SWITCH
 #: Switch values per preset. ``pixels_only`` is the screenshot alone (history
 #: is not a switch, see the module docstring). ``baseline`` is the version 1
 #: defaults plus ``auto_advance_text``. ``full`` is every implemented switch on
-#: that is not opt-in (today ``baseline`` plus ``tile_grid`` and ``exploration_map``).
+#: that is not opt-in (today ``baseline`` plus ``tile_grid``, ``exploration_map`` and ``menu_choice``).
 #: ``text_only`` is ``full`` without the screenshot: facts, dialog, map and the rest, no picture.
 PRESETS: dict[str, dict[str, bool]] = {
     "pixels_only": {name: name == "screenshot" for name in HELP_SWITCHES},
@@ -475,9 +477,12 @@ class HelpConfig:
         if self.preset not in PRESETS:
             raise ConfigError(f"help.preset: unknown preset {self.preset!r}, expected one of {', '.join(PRESETS)}")
         base = PRESETS[self.preset]
+        choice_from_preset = self.menu_choice is None
         for name in HELP_SWITCHES:
             value = getattr(self, name)
             _set(self, name, base[name] if value is None else _bool(f"help.{name}", value))
+        if choice_from_preset and not self.dialog_text:
+            _set(self, "menu_choice", False)    # the preset's own value never makes a config an error
         unbuilt = [n for n in HELP_SWITCHES if n in NOT_IMPLEMENTED_SWITCHES and getattr(self, n)]
         if unbuilt:
             raise ConfigError(

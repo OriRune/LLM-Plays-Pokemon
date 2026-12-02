@@ -69,7 +69,7 @@ def test_full_preset_is_every_implemented_switch_and_loads(tmp_path):
     on = {k for k, v in cfg.help.switches().items() if v}
     assert on == set(HELP_SWITCHES) - NOT_IMPLEMENTED_SWITCHES - OPT_IN_SWITCHES
     assert on == {"screenshot", "ram_facts", "dialog_text", "action_feedback", "loop_detection", "notes",
-                  "auto_advance_text", "tile_grid", "exploration_map"}
+                  "auto_advance_text", "tile_grid", "exploration_map", "menu_choice"}
     assert cfg.help.overridden == ()
     assert "tile_grid" not in NOT_IMPLEMENTED_SWITCHES and "auto_advance_text" not in NOT_IMPLEMENTED_SWITCHES
     assert "exploration_map" not in NOT_IMPLEMENTED_SWITCHES
@@ -83,8 +83,9 @@ def test_text_only_preset_is_full_without_the_screenshot(tmp_path):
     assert PRESETS["text_only"] == full and cfg.help.overridden == ()
 
 
-def test_baseline_differs_from_full_only_by_the_maps_and_from_text_only_by_screenshot_too():
-    assert {k for k in HELP_SWITCHES if PRESETS["baseline"][k] != PRESETS["full"][k]} == {"tile_grid", "exploration_map"}
+def test_baseline_differs_from_full_by_the_maps_and_the_menu_choice_and_from_text_only_by_screenshot_too():
+    assert {k for k in HELP_SWITCHES if PRESETS["baseline"][k] != PRESETS["full"][k]} == {
+        "tile_grid", "exploration_map", "menu_choice"}
     assert not PRESETS["baseline"]["exploration_map"] and not PRESETS["pixels_only"]["exploration_map"]
     assert {k for k in HELP_SWITCHES if PRESETS["full"][k] != PRESETS["text_only"][k]} == {"screenshot"}
     assert PRESETS["pixels_only"]["auto_advance_text"] is False
@@ -505,3 +506,15 @@ def test_model_stream_defaults_off_loads_overrides_and_round_trips(tmp_path):
     assert off.model.stream is False
     with pytest.raises(ConfigError, match="model.stream"):
         apply_overrides(on, {"model.stream": "yes"})
+
+
+def test_the_presets_menu_choice_follows_dialog_text_and_a_named_one_without_it_is_an_error(tmp_path):
+    """``menu_choice`` is in ``full`` and ``text_only`` since Dec 1, 2026. It needs ``dialog_text``: a
+    preset that brings it must not turn a config with ``dialog_text`` off into an error."""
+    assert PRESETS["full"]["menu_choice"] and PRESETS["text_only"]["menu_choice"]
+    assert not PRESETS["baseline"]["menu_choice"] and not PRESETS["pixels_only"]["menu_choice"]
+    cfg = load_config(write(tmp_path, '[help]\npreset = "full"\ndialog_text = false\n'))
+    assert not cfg.help.menu_choice and not cfg.help.dialog_text
+    assert not load_config(write(tmp_path, '[help]\npreset = "full"\nmenu_choice = false\n')).help.menu_choice
+    with pytest.raises(ConfigError, match="menu_choice needs help.dialog_text"):
+        load_config(write(tmp_path, '[help]\npreset = "full"\ndialog_text = false\nmenu_choice = true\n'))

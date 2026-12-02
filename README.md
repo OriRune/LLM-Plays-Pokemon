@@ -58,8 +58,10 @@ A config picks a preset under `[help]` and may turn single switches on or off by
 | --- | --- |
 | `pixels_only` | The screenshot and nothing read from memory |
 | `baseline` | Screenshot, facts (location, position, party, money), on-screen text, feedback on its last presses, loop notices, notes, and plain text advanced for it |
-| `full` | `baseline` plus a text map of the screen and a memory of where it has been |
+| `full` | `baseline` plus a text map of the screen, a memory of where it has been, and menus picked by name (`menu_choice`, below) |
 | `text_only` | `full` without the screenshot |
+
+`menu_choice`: the model picks a menu entry by its name, `{"choose": "FIGHT"}`, and the harness moves the cursor and presses A; menus are shown as a plain list. Works in battles, the bag, the party, the start menu, yes/no questions, shops and the PC. Buttons still work. Needs `dialog_text`. On in `full` and `text_only` since Dec 1, 2026; `menu_choice = false` gives the buttons alone. `prompt.choice_types` (off) adds each move's type to the list; the screen shows only that of the move under the cursor.
 
 Opt-in switches, in no preset:
 
@@ -78,7 +80,6 @@ Opt-in switches, in no preset:
 | `event_log` | A short list of the moments the game's own state changed (an item gained or gone, a battle with a trainer, a scene), each with the place, how long ago, and the text the game showed. Needs `ram_facts`. |
 | `asked_line` | The newest thing the game asked or told the player to do, in the game's words, shown right before the goals while what was handed over with it is still held ("... Can I get you to take it to him?" You were given Oak's Parcel, which is still in your bag."). Needs `ram_facts`. |
 | `goal_review` | In each reflection the model must answer keep, done or drop for every goal. A goal kept through 3 reviews with no progress needs a new plan to be kept again, or, with `prompt.goal_review_limit = "drop"`, cannot be kept: if the model still keeps it, the harness sets it aside and says so. Needs `reflection`. `prompt.goal_review_turns` (0): the keeps that reach the limit must also span this many turns. |
-| `menu_choice` | The model picks a menu entry by its name, `{"choose": "FIGHT"}`, and the harness moves the cursor and presses A; menus are shown as a plain list. Works in battles, the bag, the party, the start menu, yes/no questions, shops and the PC. Buttons still work. Needs `dialog_text`. `prompt.choice_types` (off) adds each move's type to the list; the screen shows only that of the move under the cursor. |
 | `thinking_on_demand` | The model thinks only on a turn that shows a notice or follows an invalid answer; `model.thinking_max_tokens` stops a thinking call that runs on and asks again without thinking. |
 
 ### The model's memory (with `knowledge_base`)

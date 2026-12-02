@@ -18,6 +18,8 @@ json_schema = false
 
 [help]
 preset = "full"
+# Pinned Dec 1, 2026, when the preset gained menu_choice: this arm was run with buttons and stays so.
+menu_choice = false
 notes = false
 commentary = true
 knowledge_base = true

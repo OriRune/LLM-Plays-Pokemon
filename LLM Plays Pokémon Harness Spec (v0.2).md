@@ -390,7 +390,7 @@ Switches control only what the model is shown. The harness always reads RAM for 
 | `event_log` | Off (opt-in; needs `ram_facts`) | `Observation.events_text`: the moments the game's state changed, with the game's text, in a section before the goals. Logged always (`extra.events_text`) |
 | `asked_line` | Off (opt-in; needs `ram_facts`) | `Observation.asked_text`: the newest thing the game asked of the player that still stands, right before the goals. Logged always (`extra.asked_text`) |
 | `goal_review` | Off (opt-in; needs `reflection`) | A reflection must give every goal keep, done or drop (`review`); `prompt.goal_review_keeps` and `prompt.goal_review_limit` (`plan`: a keep at the limit needs a new plan; `drop`: it is refused, and the harness sets the goal aside if the model still keeps it). The one place the harness changes a goal itself `prompt.goal_review_turns` (0): the keeps that reach the limit must also span this many turns. |
-| `menu_choice` | Off (opt-in; needs `dialog_text`) | Reply item `{"choose": "NAME"}` picks a menu entry by name, the adapter driving the cursor; menus are shown as lists. Help that acts for the model, like the pathfinder `prompt.choice_types` (off) adds each move's type to the list; the screen shows only that of the move under the cursor. |
+| `menu_choice` | On in `full` and `text_only` since Dec 1, 2026 (needs `dialog_text`; a preset leaves it off when `dialog_text` is off) | Reply item `{"choose": "NAME"}` picks a menu entry by name, the adapter driving the cursor; menus are shown as lists. Help that acts for the model, like the pathfinder `prompt.choice_types` (off) adds each move's type to the list; the screen shows only that of the move under the cursor. |
 | `thinking_on_demand` | Off (opt-in, in no preset) | Thinking is on only for a turn that shows a notice or follows an invalid reply; `model.thinking_max_tokens` caps it |
 
 **Map style.** `prompt.map_style` (default `grid`) picks how the adapter writes the text map: `grid`, `spans`, `sparse`, `rays`, `cells` or `compass`. It is a presentation choice, not a help switch: every style holds the same tiles. `tools/probe_map.py` measures how well a model reads each.
@@ -399,7 +399,7 @@ Switches control only what the model is shown. The harness always reads RAM for 
 
 - `pixels_only`: the screenshot, plus the model's own last 6 action lists with no feedback. Without that history the model would have no memory at all, and its own past output is not help from the harness.
 - `baseline`: the version 1 defaults above, plus auto-advancing text.
-- `full`: every built switch on that is not opt-in, which today is `baseline` plus the text map and the exploration map.
+- `full`: every built switch on that is not opt-in, which today is `baseline` plus the text map, the exploration map and `menu_choice` (picking a menu entry by name). `menu_choice` joined on Dec 1, 2026, the user's decision: Gemma 4 12B won 10 of 10 trials of two battle tests with it and 5 and 2 of 10 with buttons, and no model tried did worse with it. Runs before that date under `full` or `text_only` used buttons; each run's `config.toml` records the value.
 - `text_only`: `full` with the screenshot off, for models that cannot read pictures and to measure what the picture adds.
 
 The knowledge base and reflection are in no preset until a real run has checked them. A config must leave the model something to go on: the screenshot, the facts or the text map.
