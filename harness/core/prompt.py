@@ -448,7 +448,7 @@ Example of an answer that goes back to a place you have been:
 
 # The choose item (menu_choice). Generic: it names no menu of any game.
 _FIELD_CHOOSE = """
-  An item can also be {"choose": "NAME"}: you pick the entry NAME of the menu on the screen, written as the menu lists it. The cursor is moved there and A is pressed for you. Several can follow one another; each picks from the menu on the screen when it runs, so a choose can pick from a menu the one before it opened. If the menu has no such entry, nothing is pressed and you are told the entries there are. B still backs out of a menu, and the buttons still work as before."""
+  An item can also be {"choose": "NAME"}: you pick the entry NAME of the menu on the screen, written as the menu lists it. The cursor is moved there and A is pressed for you. Several can follow one another: each picks from the menu on the screen when it runs, so a choose can pick from a menu the one before it opened. A yes/no question is always shown to you first: when a choice brings one up, the actions after it are not run, and you answer it yourself. The same happens when a choice leads to text, to a screen that is not a list of entries, or to another place. If the menu has no such entry, nothing is pressed and you are told the entries there are. B still backs out of a menu, and the buttons still work as before."""
 
 _RULES_CHOOSE_EXAMPLE = """
 

@@ -553,8 +553,9 @@ def test_a_large_bag_in_the_field(bridge):
     for name in LARGE_BAG:
         adapter.operator_command(f"give {name} 3")
     adapter.operator_command("give ULTRA BALL 2")
-    # The facts cut the bag at 16 items in all (facts.MAX_BAG_ITEMS_SHOWN): the balls are not named there.
-    assert adapter.observe().facts_text.split("Bag: ")[1].split("\n")[0].endswith("Soda Pop x3, Lemonade x3; and 16 more")
+    # The facts cut each pocket at 20 items (facts.MAX_BAG_ITEMS_PER_POCKET), so the balls are always named.
+    bag = adapter.observe().facts_text.split("Bag: ")[1].split("\n")[0]
+    assert ", and 10 more; " in bag and bag.endswith("POKé BALLS: Poké Ball x5, Ultra Ball x2")
     run(adapter, START)
     r = run(adapter, "bag", "repel")        # the 30th entry: 29 presses down, the list scrolls
     assert r.feedback == "Chose BAG: the bag opened, then chose REPEL: an item submenu opened."

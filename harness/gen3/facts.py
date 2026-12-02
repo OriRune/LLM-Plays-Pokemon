@@ -72,7 +72,9 @@ from harness.gen3.reader import Reader, Snapshot
 from harness.gen3.tilemap import read_tilemap, render_compact
 
 BADGE_NAMES = ("Boulder", "Cascade", "Thunder", "Rainbow", "Soul", "Marsh", "Volcano", "Earth")
-MAX_BAG_ITEMS_SHOWN = 16
+# Per pocket, so that no pocket is ever left out: until Dec 1, 2026 the cap was 16 items in all, and a bag
+# with 30 kinds in ITEMS named none of its Poké Balls, which a choose (``menu_choice``) picks by name.
+MAX_BAG_ITEMS_PER_POCKET = 20
 
 # What the mode reader's detail means for the player, in words that say what is on screen.
 _MODE_WORDS = {
@@ -350,21 +352,17 @@ POCKET_LABELS = {"Items": "ITEMS", "Key Items": "KEY ITEMS", "Poké Balls": "POK
 
 def _bag_text(snap: Snapshot) -> str:
     """The bag by pocket: ``ITEMS: Potion x3; KEY ITEMS: Teachy TV x1; POKé BALLS: Poké Ball x5``.
-    Pockets with nothing in them are left out; at most ``MAX_BAG_ITEMS_SHOWN`` items in all."""
-    total = sum(len(pocket) for pocket in snap.bag.values())
-    if not total:
-        return "none"
-    groups, shown = [], 0
+    Pockets with nothing in them are left out; at most ``MAX_BAG_ITEMS_PER_POCKET`` items of each
+    pocket, then ``and N more``."""
+    groups = []
     for name, pocket in snap.bag.items():
-        if not pocket or shown >= MAX_BAG_ITEMS_SHOWN:
+        if not pocket:
             continue
-        items = [f"{s.name} x{s.quantity}" for s in pocket[:MAX_BAG_ITEMS_SHOWN - shown]]
-        shown += len(items)
+        items = [f"{s.name} x{s.quantity}" for s in pocket[:MAX_BAG_ITEMS_PER_POCKET]]
+        if len(pocket) > len(items):
+            items.append(f"and {len(pocket) - len(items)} more")
         groups.append(f"{POCKET_LABELS.get(name, name)}: " + ", ".join(items))
-    text = "; ".join(groups)
-    if total > shown:
-        text += f"; and {total - shown} more"
-    return text
+    return "; ".join(groups) or "none"
 
 
 def _yes_no(value: bool) -> str:

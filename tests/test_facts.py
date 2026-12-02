@@ -58,12 +58,12 @@ def test_bag_line_is_compact_and_capped():
     # By pocket, in the game's names for them (WP2.14); empty pockets are left out.
     assert _bag_text(snap) == "ITEMS: Potion x3, Antidote x1; POKé BALLS: Poké Ball x5"
     assert _bag_text(SimpleNamespace(bag={"Items": (), "Key Items": ()})) == "none"
-    many = SimpleNamespace(bag={"Items": tuple(stack(f"Item{i}", 1) for i in range(20))})
+    # The cap is per pocket, so a full pocket never hides another (a choose names an item of any pocket).
+    many = SimpleNamespace(bag={"Items": tuple(stack(f"Item{i}", 1) for i in range(24)),
+                                "Key Items": (stack("Teachy TV", 1), stack("Town Map", 1))})
     line = _bag_text(many)
-    assert line.startswith("ITEMS: Item0 x1") and line.endswith("; and 4 more") and line.count("x1") == 16
-    split = SimpleNamespace(bag={"Items": tuple(stack(f"Item{i}", 1) for i in range(15)),
-                                 "Key Items": (stack("Teachy TV", 1), stack("Town Map", 1))})
-    assert _bag_text(split).endswith("; KEY ITEMS: Teachy TV x1; and 1 more")
+    assert line.startswith("ITEMS: Item0 x1") and line.count("Item") == 20
+    assert line.endswith("Item19 x1, and 4 more; KEY ITEMS: Teachy TV x1, Town Map x1")
 
 
 def _fake_facts(detail="free", mode="overworld", text=None, printing=False, battle=None, xy=(6, 8),
