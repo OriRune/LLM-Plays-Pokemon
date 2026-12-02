@@ -81,6 +81,16 @@ when ``dialog_text`` is turned off; asked for by name without ``dialog_text`` it
 holds of the player's comings and goings: after an act that changed the place, how often the place
 entered or left was visited and what the last visit there held (``ActResult.visit_note``, added to the
 feedback), and a line of the last places in order while they change often (``Observation.route_text``).
+``explore_action`` (opt-in, in no preset, needs ``pathfinder``, ``exploration_map`` and
+``loop_detection``; WP7.33, the user's decision of Dec 1, 2026: strong help, tried only restricted) is
+help that acts: a reply item ``{"explore": true}`` makes the adapter walk, by itself, to what its
+exploration memory names as the next thing to explore. It is offered only in a window: on a turn whose
+prompt shows a stuck notice (a nudge, an area notice or an escalation) and on the next
+``prompt.explore_turns`` turns; one explore that walked closes the window until the next notice. Only
+in the window does the prompt mention it (one sentence in the Notice section); sent outside it, the
+item presses nothing and the feedback says it is offered only after a notice. The loop tells
+``Adapter.act`` whether it is offered (``explore=``) and logs the window in ``extra["explore"]``.
+
 ``walk_around`` (opt-in, in no preset, needs ``pathfinder``) is help that acts: when the model's
 actions begin with a run of direction presses that is blocked before its last press, the adapter
 walks the player around what is in the way to the tile the run would have ended on, when that
@@ -179,6 +189,7 @@ HELP_SWITCHES: tuple[str, ...] = (
     "goal_review",
     "menu_choice",
     "goal_ladder",
+    "explore_action",
 )
 
 # ---- NOT YET IMPLEMENTED ---------------------------------------------------
@@ -198,7 +209,7 @@ NOT_IMPLEMENTED_SWITCHES: frozenset[str] = frozenset(
 OPT_IN_SWITCHES: frozenset[str] = frozenset(
     {"knowledge_base", "reflection", "commentary", "side_goals", "pathfinder", "place_notes", "walk_around",
      "thinking_on_demand", "explore_target", "visit_record", "goal_check", "event_log",
-     "asked_line", "goal_review", "goal_ladder"}
+     "asked_line", "goal_review", "goal_ladder", "explore_action"}
 )
 
 _BASELINE_ON = frozenset(
@@ -478,6 +489,7 @@ class HelpConfig:
     goal_review: bool | None = None
     menu_choice: bool | None = None
     goal_ladder: bool | None = None
+    explore_action: bool | None = None
 
     def __post_init__(self) -> None:
         _str("help.preset", self.preset)
@@ -521,6 +533,12 @@ class HelpConfig:
             raise ConfigError(
                 "help: help.explore_target needs help.exploration_map and help.pathfinder on: the target comes from "
                 "the exploration memory and is given as a tile to walk to"
+            )
+        if self.explore_action and not (self.pathfinder and self.exploration_map and self.loop_detection):
+            raise ConfigError(
+                "help: help.explore_action needs help.pathfinder, help.exploration_map and help.loop_detection on: "
+                "the explore walk is the pathfinder's, its target comes from the exploration memory, and it is "
+                "offered only after a stuck notice"
             )
         if self.visit_record and not self.exploration_map:
             raise ConfigError(
@@ -676,6 +694,9 @@ class PromptConfig:
     between (the adapter's story mark) is made to wait by the harness."""
     ladder_max_tokens: int = 150
     """Goal ladder: output token cap of each question's call (thinking is off for them)."""
+    explore_turns: int = 2
+    """Under ``help.explore_action``: the explore action is offered on a turn that shows a stuck notice
+    and on this many turns after it (0: on the notice's turn only), unless one explore walks first."""
     reply_rescue: bool = True
     """A reply that is not JSON alone but holds exactly one complete JSON object (prose before it, a
     code fence after a sentence) is used, and the turn record says it was rescued. False keeps the
@@ -714,6 +735,7 @@ class PromptConfig:
         if new_share > 1:
             raise ConfigError(f"prompt.goal_review_new_share: must be at most 1, got {new_share}")
         _set(self, "goal_review_new_share", new_share)
+        _set(self, "explore_turns", _int("prompt.explore_turns", self.explore_turns, 0))
         _set(self, "ladder_min_age", _int("prompt.ladder_min_age", self.ladder_min_age, 0))
         _set(self, "ladder_gap", _int("prompt.ladder_gap", self.ladder_gap, 0))
         _set(self, "ladder_limit", _int("prompt.ladder_limit", self.ladder_limit, 1))

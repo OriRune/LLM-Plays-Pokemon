@@ -70,6 +70,8 @@ def actions_text(actions) -> str:
             out.append(f"choose({x['choose']})")
         elif isinstance(x, dict) and "go_to" in x:
             out.append(f"goto({x['go_to']})")
+        elif isinstance(x, dict) and "explore" in x:
+            out.append("explore")
         elif isinstance(x, dict):
             n = x.get("count", 1)
             out.append(f"{x.get('button')}{n if n != 1 else ''}")

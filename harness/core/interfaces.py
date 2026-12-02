@@ -80,7 +80,17 @@ class Choose:
     name: str
 
 
-Action = Press | WalkTo | GoTo | Choose
+@dataclass(frozen=True)
+class Explore:
+    """One entry of a model reply under the ``explore_action`` switch (``{"explore": true}``): the
+    adapter walks, by itself, to what its exploration memory names as the next thing to explore (the
+    same thing ``Observation.target_text`` names), through at most one exit, and says in the feedback
+    where it walked and what the target was. The model names no target. The reply parser accepts this
+    entry only when the switch is on; whether it may run on this turn is the ``explore`` keyword of
+    ``Adapter.act`` (the core offers it only for a few turns after a stuck notice)."""
+
+
+Action = Press | WalkTo | GoTo | Choose | Explore
 """One entry of the ``actions`` list of a reply."""
 
 @dataclass(frozen=True)
@@ -98,9 +108,9 @@ class WalkAround:
         return int(presses * self.steps_per_press) + self.extra_steps
 
 
-WALKS = (WalkTo, GoTo, Choose)
-"""The action types the adapter carries out by itself (walks, and a menu choice under
-``menu_choice``), for ``isinstance``: each counts as one press and is listed once, as itself, in
+WALKS = (WalkTo, GoTo, Choose, Explore)
+"""The action types the adapter carries out by itself (walks, a menu choice under
+``menu_choice``, and an explore under ``explore_action``), for ``isinstance``: each counts as one press and is listed once, as itself, in
 ``ActResult.executed``, never as the presses it made."""
 
 
@@ -316,7 +326,7 @@ class Observation:
 class ActResult:
     """What happened when the adapter executed a list of presses."""
 
-    executed: "tuple[Button | WalkTo | GoTo | Choose, ...]"
+    executed: "tuple[Button | WalkTo | GoTo | Choose | Explore, ...]"
     """Presses actually sent, in order. Shorter than requested after a stop event.
     A walk is listed once, as the ``WalkTo`` or ``GoTo`` itself, when it was tried; the
     direction presses it made are not listed (they are in the adapter's details). A ``Choose``
@@ -330,6 +340,7 @@ class ActResult:
     ``blocked``, ``dialog_changed``, ``walk_failed`` for a walk that could not
     start or could not get there, or ``choice_failed`` for a ``Choose`` that pressed no A:
     no menu, a name that matches no entry or several, a cursor that would not get there),
+    ``explore_unavailable`` for an ``Explore`` on a turn it is not offered (also as the last entry),
     or None if it ran to the end. A ``GoTo`` that did
     not reach its place (it went through one exit of several, was stopped, or could not
     start) sets the event even when it was the last entry."""
@@ -376,6 +387,14 @@ class ActResult:
     """A sentence of ``blocked_note`` that ``visit_note`` says better (both about the same door);
     when ``visit_note`` is shown, that sentence is left out of the blocked note. None otherwise."""
 
+    explore: dict[str, Any] | None = None
+    """For an act whose actions held an ``Explore``: what the first one did, as plain data for the turn
+    log; None otherwise. Keys the core reads: ``used`` (bool: the explore pressed at least one button,
+    which uses up the turns it is offered in), ``outcome`` (a short word: ``unavailable`` when it was
+    sent on a turn it was not offered, ``no_target``, ``not_free``, or how the walk ended), ``target``
+    (the target's line, or None) and ``kind`` (the adapter's class of target, or None). An adapter may
+    add more."""
+
 
 @dataclass(frozen=True)
 class Scenario:
@@ -407,7 +426,7 @@ class Adapter(Protocol):
     def observe(self) -> Observation: ...
 
     def act(self, presses: Sequence[Action], *, auto_advance_text: bool = False,
-            walk_around: WalkAround | None = None) -> ActResult:
+            walk_around: WalkAround | None = None, explore: bool | None = None) -> ActResult:
         """Execute presses one at a time, settling after each and stopping
         early on a stop event. Never raises for a blocked or ignored press.
 
@@ -432,7 +451,15 @@ class Adapter(Protocol):
         core never passes the keyword otherwise, so an adapter without it still works).
         A way around that the adapter walks is listed in ``executed`` as a ``WalkTo`` of
         the tile it led to, after the blocked press, though the model did not ask for
-        one."""
+        one.
+
+        ``explore`` is passed only when the ``explore_action`` switch is on (never otherwise): True
+        on a turn the core offers the ``Explore`` action, False on any other. An ``Explore`` entry
+        with ``explore`` not True presses nothing, ends the sequence with the stop event
+        ``explore_unavailable`` (also as the last entry) and is said in the feedback; the core adds
+        why. Otherwise it is walked as a ``WalkTo`` or ``GoTo`` is, toward the adapter's own
+        exploration target; with no target, nothing is pressed (stop event ``walk_failed``, also as
+        the last entry). ``ActResult.explore`` says what it did."""
 
     def fingerprint(self) -> str:
         """A string that is equal on two turns only if the model is in the

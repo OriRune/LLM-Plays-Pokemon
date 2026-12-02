@@ -65,6 +65,11 @@ ends with one line saying that any place named there can be gone to with
 notice carries the walk reminder on a turn the loop passes ``blocked_turns``.
 With the switch off nothing changes.
 
+With ``explore_action`` on (opt-in, WP7.33) nothing changes in the rules: the action is named only in
+the Notice section, by one sentence (``explore_offer_text``), on the turns the loop offers it
+(``explore_offer``: the turns it is still offered after this one), never otherwise. It describes the
+action only: what it does and for how long it is offered, never where to go.
+
 With ``menu_choice`` on (opt-in, WP7.29) the rules explain the ``{"choose": "NAME"}`` item the
 same way (the menu on screen, the cursor moved and A pressed for the model, chained picks each
 from the menu on screen when they run, B still backs out), add an example that picks from an
@@ -462,6 +467,16 @@ EXPLORED_WALK_LINE = ('You can walk by yourself to any place named here with {"g
 # The reminder after being blocked often (pathfinder, shown under loop_detection).
 WALK_REMINDER = ('You were blocked on {n} of your last {of} turns. A walk finds the way around by itself: '
                  '{{"walk_to": [x, y]}} for a tile, {{"go_to": "name"}} for a place you know.')
+
+# The explore action (explore_action, WP7.33), said only on a turn it is offered, at the end of the
+# Notice section. It says what the action does and for how long it is offered; never where to go.
+EXPLORE_OFFER = ('Offered now: the action {{"explore": true}}. It walks you by yourself toward something '
+                 'you have not explored yet (a way out not used, a part not seen, or ground not walked), '
+                 'through at most one exit, and the result says where it went. You may send it {when}; once '
+                 'it has walked, it is not offered again until another notice.')
+# Added by the loop to the feedback of an explore sent on a turn it was not offered.
+EXPLORE_UNAVAILABLE_TEXT = ("The explore action is offered only for a few turns after a notice about being "
+                            "stuck, so nothing was done for it.")
 
 # The side goals after a turn that showed text or changed place (side_goals).
 SIDE_GOALS_DONE_LINE = 'If your last action finished one of these, send "side_goals" again without it.'
@@ -1315,6 +1330,13 @@ def next_line(plan: NextPlan | None, turn: int | None, shown_turns: int) -> str 
     return NEXT_LINE.format(turn=plan.turn, text=_quoted(plan.text))
 
 
+def explore_offer_text(turns_left: int) -> str:
+    """The sentence that offers the explore action, with ``turns_left`` turns of the offer after this one."""
+    when = ("on this turn only" if turns_left <= 0 else "on this turn or the next one" if turns_left == 1
+            else f"on this turn or one of the next {turns_left}")
+    return EXPLORE_OFFER.format(when=when)
+
+
 def walk_reminder_text(n: int, of: int) -> str:
     """The reminder that the walk actions exist, after being blocked on ``n`` of the last ``of`` turns."""
     return WALK_REMINDER.format(n=n, of=of)
@@ -1344,8 +1366,13 @@ def build_prompt(
     plan: NextPlan | None = None,
     plan_missing: bool = False,
     goal_notes: Mapping[str, str] | None = None,
+    explore_offer: int | None = None,
 ) -> Prompt:
     """Assemble one turn's prompt. See the module docstring for the layout.
+
+    ``explore_offer`` is set (to the turns the explore action is still offered after this one) only on
+    a turn the loop offers it; the Notice section then ends with ``explore_offer_text``, only under
+    ``explore_action`` (which needs ``loop_detection``). None: the action is not mentioned at all.
 
     ``goal_notes`` maps a goal or side goal to what the adapter says is at its coordinates now
     (``Adapter.spot_of``; the loop asks on every prompt): shown under the goal only with ``goal_check``.
@@ -1499,6 +1526,8 @@ def build_prompt(
                 notices.append(clean_line(untried))
         if blocked_turns and switches.pathfinder:
             notices.append(walk_reminder_text(*blocked_turns))
+        if explore_offer is not None and switches.explore_action:
+            notices.append(explore_offer_text(explore_offer))
         if notices:
             tail.append(("nudge", _section("Notice", " ".join(notices))))
 

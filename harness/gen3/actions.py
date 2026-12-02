@@ -317,6 +317,38 @@ Route 1, Route 2 or Route 22; send one of these names' / "You are already in Vir
 "Walked 64 of 80 steps toward ...; one walk goes at most 64 steps, so send the same go_to again to
 go on."
 
+Exploring (WP7.33, the ``explore_action`` switch)
+================================================
+
+An ``Explore`` item (``{"explore": true}``) counts as one press. ``run(..., explore=True)`` means the core
+offers it on this turn; ``_explore`` runs it:
+
+- Not offered (``explore`` not True), or an explore earlier in the same act already walked: nothing is
+  pressed and the act ends with ``explore_unavailable``, also as the last item ("explore pressed nothing:
+  it is not offered on this turn" / "...: it walks only once, and it already did in this action"). The
+  core adds when it is offered; this module knows nothing of notices.
+- The player must be free, as for a walk (``not_free``, ``walk_failed``).
+- ``Executor.explore_target`` (set by the adapter) gives the exploration target as the target line of
+  the last observation names it (``explore.Target``: the same line when the player has not moved since,
+  else the target finder's answer from here). None: "explore found nothing left to explore that can be
+  walked to from here, so nothing was pressed" (``no_target``, ``walk_failed``, also as the last item).
+- The walk to the target's tile is ``_walk`` exactly as for a ``walk_to`` (stop events, replans, the
+  64-step cap, stops and people off the screen avoided). For a way out (``exit``) and the exit toward
+  another place (``elsewhere``) the tile is the one the exit is used from: once there, one press in the
+  target's direction goes through it (an edge is crossed and counted as a step, a door, stairs or mat is
+  gone through), so an explore goes through at most one exit. A walk that went through by itself (onto a
+  warp) is not pressed again.
+- As a ``walk_to``, a walk that arrived lets the next item run; one ended by an event ends the sequence
+  (with the event only when items are left). ``ActResult.explore`` is ``ExploreRun.summary()`` of the
+  first explore of the act: ``used`` is true when it pressed anything, which closes the core's offer.
+
+``executed`` lists the explore once, as the ``Explore``; ``details['walks']`` holds it like a walk with
+``explore``, ``target_text``, ``target_kind``, ``press`` and ``entered``. Phrases (``_explore_phrase``):
+'Explored toward "Ground you have not walked: (10,10), 6 steps from here (east of you)": walked 6 steps to
+(10,10).' / 'Explored toward "A way out of here you have not used: the north edge at x=12..13, 4 steps
+from here to (12,0) (north of you), then UP crosses it": walked 4 steps to (12,0), then crossed into
+Route 1.' / '... : walked 5 steps to (6,12), then went through it into Pallet Town.'
+
 Walking around (WP7.10, the ``walk_around`` switch)
 ==================================================
 
@@ -622,8 +654,8 @@ from typing import Any, Callable, Sequence
 
 from PIL import Image
 
-from harness.core.interfaces import (MAX_PRESSES_PER_TURN, WALKS, ActResult, Button, Choose, GoTo, Press, WalkAround,
-                                     WalkTo)
+from harness.core.interfaces import (MAX_PRESSES_PER_TURN, WALKS, ActResult, Button, Choose, Explore, GoTo, Press,
+                                     WalkAround, WalkTo)
 from harness.gen3 import mode as gmode
 from harness.gen3 import pathfind
 from harness.gen3.explore import (K_DOOR, K_ENTRANCE, K_MAT, K_STAIRS, REPEAT_PASSES, WAY_BACK_USES, Explorer,
@@ -654,6 +686,7 @@ BLOCKED = "blocked"
 DIALOG_CHANGED = "dialog_changed"
 WALK_FAILED = "walk_failed"     # a walk_to that could not start or was cut by its cap (see "Walking")
 CHOICE_FAILED = "choice_failed" # a choose that pressed no A (see "Choosing from a menu")
+EXPLORE_UNAVAILABLE = "explore_unavailable"   # an explore on a turn it is not offered (see "Exploring")
 CHAIN_ROWS = frozenset({6, 10, 14})   # policy rows a choose's A may end on and the next choose still run
 YES_NO_DETAILS = frozenset({"yes_no", "battle_yes_no", "save_dialog"})
 
@@ -1159,6 +1192,37 @@ class GoRun(WalkRun):
 
 
 @dataclass
+class ExploreRun(WalkRun):
+    """One ``explore`` of an act (see "Exploring"). ``target`` is the tile walked to (None until the
+    exploration target is known); ``ended`` is also ``unavailable`` (not offered on this turn, or one
+    explore of the act already walked), ``no_target`` or ``not_free``, each with nothing pressed."""
+
+    again: bool = False                  # unavailable because an explore earlier in the act walked
+    target_text: str | None = None       # the target's line, as the explore_target line says it
+    target_kind: str | None = None       # explore.Target.kind: exit, side, ground, elsewhere
+    press: str | None = None             # exit and elsewhere: the direction pressed from the tile to go through
+    edge: bool = False                   # ... and that press crosses the map's edge
+    through: bool = False                # the press through the exit was made (after a walk that got to its tile)
+    walk_words: str | None = None        # the walk to the tile, said before the press through (None: no step)
+    entered: str | None = None           # the place entered, when the act went through an exit
+
+    def to_json(self) -> dict[str, Any]:
+        out = super().to_json()
+        out.update({"explore": True, "target_text": self.target_text, "target_kind": self.target_kind,
+                    "press": self.press, "entered": self.entered})
+        if self.again:
+            out["again"] = True
+        return out
+
+    def summary(self) -> dict[str, Any]:
+        """``ActResult.explore``: what the core reads (``used``, ``outcome``, ``target``, ``kind``) and more."""
+        return {"used": bool(self.records), "outcome": self.ended, "target": self.target_text,
+                "kind": self.target_kind, "tile": None if self.target is None else list(self.target),
+                "press": self.press, "steps": self.steps, "event": self.event, "entered": self.entered,
+                "end": None if self.end is None else list(self.end), "again": self.again}
+
+
+@dataclass
 class ChooseRun:
     """One ``choose`` of an act (see "Choosing from a menu"): what the name meant and how it ended."""
 
@@ -1268,6 +1332,10 @@ class Executor:
         self.places: "PlaceGuide | None" = None
         """The places known by name, for ``go_to`` (the adapter sets it over its exploration
         memory; see "Going to a place"). None: every go_to is refused."""
+        self.explore_target: "Callable[[Facts], Any] | None" = None
+        """The exploration target for an ``Explore`` (the adapter sets it: given the settled facts the
+        explore starts from, it returns an ``explore.Target`` or None; see "Exploring"). None: every
+        explore finds no target."""
         self._box_on_screen: str | None = None   # the box an act ended on (reported), until the next press
         self._talk_mode: str | None = None       # the coarse mode of the conversation going on; None once free
         self._reported: set[str] | None = None   # boxes reported in the act running now
@@ -1416,13 +1484,15 @@ class Executor:
 
     # -- a whole act ---------------------------------------------------------------
 
-    def run(self, presses: Sequence[Press | WalkTo | GoTo | Choose], *, auto_advance_text: bool = False,
-            walk_around: WalkAround | None = None) -> tuple[ActResult, dict[str, Any], list[PressRecord]]:
+    def run(self, presses: Sequence[Press | WalkTo | GoTo | Choose | Explore], *, auto_advance_text: bool = False,
+            walk_around: WalkAround | None = None,
+            explore: bool | None = None) -> tuple[ActResult, dict[str, Any], list[PressRecord]]:
         """Run the model's presses and walks, then (with ``auto_advance_text``) page through
         plain text. Returns the result, its details and every press record, auto presses
         last (marked ``auto``), so that the caller can see every settled reading. With
         ``walk_around`` a blocked leading run of direction presses may be walked around (see
-        "Walking around")."""
+        "Walking around"). ``explore`` True: an ``Explore`` may walk (once per act; see
+        "Exploring"); anything else: it presses nothing."""
         self.repeat_note = None
         buttons: list[tuple[Button | WalkTo | GoTo | Choose, int]] = []
         for i, p in enumerate(presses):
@@ -1459,6 +1529,8 @@ class Executor:
         ran: list[Button | WalkTo | GoTo | Choose] = []       # ActResult.executed
         walks: list[WalkRun] = []
         chooses: list[ChooseRun] = []
+        explores: list[ExploreRun] = []
+        explore_ok = explore is True     # one explore that walked uses the offer up
         stop: str | None = None
         skipped: list[int] = []     # repeats of a blocked move that were dropped to reach an A, B, START or SELECT
         note: str | None = None     # ActResult.blocked_note: what stopped the last blocked move (see "Notes on the map")
@@ -1500,6 +1572,24 @@ class Executor:
                         c.cut = len({r for _, r in buttons[index + 1:]})
                         if c.held is None and _is_yes_no(self.menu_reading() if cleared else before.mode_state):
                             c.held = "yes_no"
+                    break
+                continue
+            if isinstance(button, Explore):
+                ex = ExploreRun(len(walks) + len(detours), run, None, again=explore is True and not explore_ok)
+                walks.append(ex)
+                explores.append(ex)
+                timeline.append(ex)
+                ran.append(button)
+                before, cleared, event = self._explore(ex, index, before, cleared, log, settles, records, explore_ok)
+                unreadable += ex.unreadable
+                if ex.records:
+                    explore_ok = False
+                if ex.ended == "blocked":
+                    note = ex.blocked_note
+                # As a walk_to, except that an explore that pressed nothing says so with its event even
+                # when nothing was left to run (see "Exploring").
+                if event is not None and (index < len(buttons) - 1 or not ex.records):
+                    stop = event
                     break
                 continue
             if isinstance(button, GoTo):
@@ -1691,6 +1781,7 @@ class Executor:
             seen_text=seen,
             details=details,
             blocked_note=note,
+            explore=explores[0].summary() if explores else None,
             # ``reflect`` is the adapter's to set (adapter.py, "When to ask for a reflection").
         )
         return result, details, all_records
@@ -2018,6 +2109,50 @@ class Executor:
             toward = _toward(walk.end, walk.aim) or before.snapshot.facing
             walk.target_note = blocked_note(self.bridge, self.profile, toward, before.mode_state, target=True)
         return before, cleared, None
+
+    def _explore(self, ex: ExploreRun, index: int, before: Facts, cleared: bool, log: TextLog,
+                 settles: list[Settle], records: list[PressRecord], offered: bool) -> tuple[Facts, bool, str | None]:
+        """Walk to the exploration target (see "Exploring" in the module docstring). Returns the last
+        facts, whether they were readable, and the event that ends the sequence (None when the walk got
+        to a tile to stand on and the next item may run)."""
+        s = before.snapshot
+        ex.start = ex.end = (s.x, s.y)
+        ex.facing = s.facing
+        ex.place = before.location
+        if not offered:
+            ex.ended = "unavailable"
+            return before, cleared, EXPLORE_UNAVAILABLE
+        if not cleared or before.mode_state.mode != OVERWORLD:
+            ex.ended, ex.reason = "not_free", _busy_reason(before.mode_state, cleared)
+            return before, cleared, WALK_FAILED
+        target = self.explore_target(before) if self.explore_target is not None else None
+        if target is None:
+            ex.ended = "no_target"
+            return before, cleared, WALK_FAILED
+        ex.target, ex.target_text, ex.target_kind, ex.press = tuple(target.tile), target.text, target.kind, target.press
+        before, cleared, event = self._walk(ex, index, before, cleared, log, settles, records)
+        if event is None and ex.press is not None:
+            # On the tile an exit is used from: one press through it (an edge is crossed, a door, stairs or
+            # mat is gone through), as a go_to does over an edge.
+            ex.walk_words = _plain_walk_phrase(ex) if ex.steps else None
+            ex.through = True
+            spot = ex.end
+            size = pathfind.map_dimensions(self.bridge, self.profile)
+            dx, dy = DIRECTIONS[_BUTTON_OF[ex.press]]
+            ex.edge = size is not None and not (0 <= spot[0] + dx < size[0] and 0 <= spot[1] + dy < size[1])
+            ex.planned = ex.steps + (1 if ex.edge else 0)
+            before, cleared, event = self._walk_step(ex, index, _BUTTON_OF[ex.press], before, log, settles, records)
+            if ex.edge and (event == MAP_CHANGED or ex.end != spot):
+                ex.steps += 1        # a step over the edge counts; the press through a door does not ("Walking")
+            if event in (MAP_CHANGED, MODE_CHANGED, DIALOG_CHANGED):
+                ex.ended, ex.event = ("arrived" if event == MAP_CHANGED else "stopped"), event
+            elif event == BLOCKED:
+                ex.ended, ex.event = "blocked", BLOCKED
+            else:
+                ex.ended, event = "moved_off", WALK_FAILED
+        if event == MAP_CHANGED:
+            ex.entered = before.location
+        return before, cleared, event
 
     def _go(self, go: GoRun, index: int, before: Facts, cleared: bool, log: TextLog,
             settles: list[Settle], records: list[PressRecord]) -> tuple[Facts, bool, str | None]:
@@ -3168,6 +3303,44 @@ def _walk_phrase(w: WalkRun) -> str:
         return _go_phrase(w)
     if isinstance(w, DetourRun):
         return _detour_phrase(w)
+    if isinstance(w, ExploreRun):
+        return _explore_phrase(w)
+    return _plain_walk_phrase(w)
+
+
+def _explore_phrase(w: ExploreRun) -> str:
+    """What one explore did, in the words of "Exploring" (module docstring): the target in the words of
+    its line, then the walk as a walk_to's phrase says it, and the press through an exit."""
+    if w.ended == "unavailable":
+        if w.again:
+            return "explore pressed nothing: it walks only once, and it already did in this action"
+        return "explore pressed nothing: it is not offered on this turn"
+    if w.ended == "not_free":
+        return f"could not explore because {w.reason}"
+    if w.ended == "no_target":
+        return "explore found nothing left to explore that can be walked to from here, so nothing was pressed"
+    head = f'explored toward "{(w.target_text or "").strip().removesuffix(".")}": '
+    if not w.through:        # no press through an exit was made: the walk says it all
+        return head + _plain_walk_phrase(w)
+    t = f"({w.target[0]},{w.target[1]})"
+    key = w.press.upper()
+    walked = w.walk_words
+    if w.entered is not None:
+        if w.edge:
+            return head + (f"{walked}, then crossed into {w.entered}" if walked else f"crossed into {w.entered} from {t}")
+        return head + (f"{walked}, then went through it into {w.entered}" if walked
+                       else f"went through the exit at {t} into {w.entered}")
+    if w.ended == "stopped":
+        return head + (f"{walked}, then pressed {key}" if walked else f"pressed {key} at {t}") + _walk_then(w)
+    if w.ended == "blocked":
+        return head + (f"{walked}, then {key} did not take you through" if walked
+                       else f"{key} at {t} did not take you through")
+    end = f"({w.end[0]},{w.end[1]})" if w.end is not None else t
+    return head + (f"{walked}, then {key} took you to {end}" if walked else f"{key} at {t} took you to {end}")
+
+
+def _plain_walk_phrase(w: WalkRun) -> str:
+    """What one walk to a tile did (a walk_to, or the walk of an explore)."""
     t = f"({w.target[0]},{w.target[1]})"
     n = w.steps
     steps = f"{n} step" if n == 1 else f"{n} steps"

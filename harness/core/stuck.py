@@ -961,3 +961,50 @@ class WalkReminder:
         self._last = turn
         self.fired += 1
         return n, len(self._recent)
+
+
+class ExploreWindow:
+    """The turns on which the explore action is offered (``help.explore_action``, WP7.33; the user's
+    decision of Dec 1, 2026: strong help, available only after the game has stalled).
+
+    A turn whose prompt shows a stuck notice (a level 1 nudge, an area notice or an escalation) opens
+    the window, or fills it again when it is open: the action is offered on that turn and on the next
+    ``turns_after`` model turns. One explore that walked (``ActResult.explore["used"]``) closes it until
+    the next notice. Call ``begin(notice)`` once per model prompt, before building it, and ``end(used)``
+    once after that turn (also a skipped one, with ``used`` False). Turns the operator played call
+    neither. Like the detector it never looks at a switch; the loop uses it only with the switch on."""
+
+    def __init__(self, turns_after: int = 2):
+        self.turns_after = max(0, int(turns_after))
+        self.left = 0
+        """Model turns the action is still offered on, counting the next prompt (0: closed)."""
+        self.windows = 0
+        """Windows opened so far in this trial (a notice while one is open fills it; it is not counted)."""
+
+    def begin(self, notice: bool) -> tuple[bool, int, bool]:
+        """At a model turn's prompt: ``(offered, turns left after this one, opened by this turn)``."""
+        opened = False
+        if notice:
+            opened = self.left == 0
+            self.windows += opened
+            self.left = self.turns_after + 1
+        offered = self.left > 0
+        return offered, max(self.left - 1, 0), opened
+
+    def end(self, used: bool) -> None:
+        """After a model turn: one explore that walked closes the window; otherwise one turn of it is gone."""
+        self.left = 0 if used else max(self.left - 1, 0)
+
+    def state(self) -> dict[str, Any]:
+        """For a checkpoint's ``.loop.json``."""
+        return {"left": self.left, "windows": self.windows}
+
+    def load(self, data: Any) -> None:
+        """The window a checkpoint saved (``state``); anything unreadable leaves it closed."""
+        if not isinstance(data, dict):
+            return
+        left, windows = data.get("left"), data.get("windows")
+        if isinstance(left, int) and not isinstance(left, bool) and left >= 0:
+            self.left = min(left, self.turns_after + 1)
+        if isinstance(windows, int) and not isinstance(windows, bool) and windows >= 0:
+            self.windows = windows

@@ -934,6 +934,10 @@ class _Metrics:
         self.ladder_calls = 0
         self.ladder_unanswered = 0
         self.waiting_woken = 0
+        # the explore action (WP7.33): turns logged with it, windows opened, turns offered, explores sent
+        # in a window and outside one, and those that walked
+        self.explore_logged = self.explore_windows = self.explore_offered = 0
+        self.explore_sent = self.explore_used = self.explore_unavailable = 0
 
     def _add_thinking(self, calls: Any) -> None:
         for c in calls if isinstance(calls, list) else []:
@@ -1005,6 +1009,15 @@ class _Metrics:
             woken = r.extra.get("waiting_woken")
             if isinstance(woken, dict):
                 self.waiting_woken += len(woken.get("goals") or ())
+            explore = r.extra.get("explore")
+            if isinstance(explore, dict):
+                self.explore_logged += 1
+                self.explore_windows += bool(explore.get("opened"))
+                self.explore_offered += bool(explore.get("offered"))
+                sent = bool(explore.get("sent"))
+                self.explore_sent += sent and bool(explore.get("offered"))
+                self.explore_unavailable += sent and not explore.get("offered")
+                self.explore_used += bool(explore.get("used"))
             now = _parse_time(r.time)
             if previous is not None and now is not None:
                 gap = (now - previous).total_seconds()
@@ -1017,7 +1030,9 @@ class _Metrics:
         for attr in ("received", "invalid", "truncated", "model_errors", "skipped", "model_error_turns",
                      "nudges", "areas", "rethinks", "helps", "walk_reminders", "escalations", "cap_turns",
                      "unknown_turns", "thinking_logged", "thinking_calls", "thinking_cut", "thinking_tokens",
-                     "thinking_estimated", "ladders", "ladder_calls", "ladder_unanswered", "waiting_woken"):
+                     "thinking_estimated", "ladders", "ladder_calls", "ladder_unanswered", "waiting_woken",
+                     "explore_logged", "explore_windows", "explore_offered", "explore_sent", "explore_used",
+                     "explore_unavailable"):
             setattr(self, attr, getattr(self, attr) + getattr(other, attr))
         self.ladder_outcomes.update(other.ladder_outcomes)
         self.invalid_by_reason.update(other.invalid_by_reason)
@@ -1029,7 +1044,7 @@ class _Metrics:
     def result(self) -> dict[str, Any]:
         events = self.nudges + self.areas + self.rethinks + self.helps
         lat, wall = _stats(self.latency), _stats(self.wall)
-        return {
+        out = {
             "turns": self.turns,
             "replies": {
                 "received": self.received,
@@ -1089,6 +1104,17 @@ class _Metrics:
                 "waiting_woken": self.waiting_woken,
             },
         }
+        if self.explore_logged:   # only for runs with the explore action, so other summaries stay as they were
+            out["explore"] = {
+                "turns_logged": self.explore_logged,
+                "windows": self.explore_windows,
+                "per_100_turns": _round(100 * self.explore_windows / self.explore_logged),
+                "turns_offered": self.explore_offered,
+                "sent_offered": self.explore_sent,
+                "used": self.explore_used,
+                "sent_unavailable": self.explore_unavailable,
+            }
+        return out
 
 
 def _trial_row(
@@ -1232,6 +1258,10 @@ def summarise(run_dir: Path | str) -> dict[str, Any]:
       the notice on the same turn already counts); ``stuck.rethinks`` the detector's level 2 signal, which
       the loop logs and acts on in no way (the escalation is the rethink it performs);
       ``stuck.walk_reminders`` the walk reminders shown (not stuck events; ``extra.walk_reminder``).
+    * ``explore`` (only when some turn logged ``extra.explore``, the ``explore_action`` switch, WP7.33):
+      ``windows`` opened by a notice (and ``per_100_turns`` of the turns logged), ``turns_offered``,
+      ``sent_offered`` (explores sent on an offered turn), ``used`` (those that walked) and
+      ``sent_unavailable`` (sent on a turn it was not offered).
     * ``latency_s``: the turn's total model time over its calls, for turns where
       the server answered; mean and median per turn.
     * ``wall_clock_s``: the gap between consecutive turns' start times within a
@@ -1666,7 +1696,8 @@ def replay_trial(
     run saved before the switch existed), unless ``auto_advance_text`` is given.
     The flag changes what the adapter does, so a replay with a different value
     would diverge. ``help.walk_around`` (with the ``[walk]`` numbers) is passed the same way,
-    only when it was on.
+    only when it was on, and so is ``help.explore_action``: each turn's ``explore`` is whether the
+    action was offered on it, as ``extra["explore"]["offered"]`` logged it.
 
     ``resume`` (see ``resume_inputs``) replays a resumed trial: the adapter starts from
     the trial's copy of its checkpoint instead of the scenario (``scenario`` and
@@ -1694,6 +1725,7 @@ def replay_trial(
     if auto_advance_text is None:
         auto_advance_text = run_config.help.auto_advance_text if run_config is not None else False
     walk_kw = {"walk_around": walk_around} if walk_around is not None else {}
+    explore_on = run_config is not None and run_config.help.explore_action
 
     before: set[str] = set()
     if resume is None:
@@ -1765,7 +1797,11 @@ def replay_trial(
                     if want != got:
                         diffs.append((where + name, want, got))
         elif not rec.skipped:
-            act = adapter.act(list(rec.actions), auto_advance_text=auto_advance_text, **walk_kw)
+            act_kw = dict(walk_kw)
+            if explore_on:   # help that acts: offered or not, as the turn ran
+                logged_explore = rec.extra.get("explore")
+                act_kw["explore"] = bool(isinstance(logged_explore, dict) and logged_explore.get("offered"))
+            act = adapter.act(list(rec.actions), auto_advance_text=auto_advance_text, **act_kw)
             frame_count += act.frames
             got = [action_json(b) for b in act.executed]
             want = [action_json(b) for b in rec.executed]

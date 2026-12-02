@@ -52,6 +52,11 @@ recorded (``places.py``; ``actions.py``, "Going to a place"). The memory records
 used the map it led to, so old sidecars, which hold only the name, still load.
 With ``walk_around`` (a ``WalkAround``, passed only when that switch is on) a blocked leading run of
 direction presses may be walked around (``actions.py``, "Walking around").
+WP7.33. ``act(..., explore=True)`` (the ``explore_action`` switch; the core passes True on a turn it offers
+the action, False on others) lets an ``Explore`` item walk to the exploration target (``actions.py``,
+"Exploring"): the executor asks ``_explore_target``, which gives the target of the last ``observe`` while
+the player stands where that observation was read and was free, else ``Explorer.target`` from where the
+player stands now (``count=False``: asking does not change what the memory holds of its targets).
 
 The same two texts with what the planner knows of the current map (WP7.9; ``explore.py``, "Ways
 from here": no way found, long ways, how a door is entered) are built at every ``observe`` with
@@ -235,6 +240,7 @@ class Gen3Adapter:
         self.tracker = MilestoneTracker()
         self.explorer = Explorer()
         self.executor.places = PlaceGuide(self.explorer)   # go_to names places from this memory
+        self.executor.explore_target = self._explore_target   # an explore walks to this memory's target (WP7.33)
         self._flags = Reader(bridge, self.profile)
         self._ways = WayReader()
         self.last_reach_texts: tuple[str | None, str | None] = (None, None)
@@ -248,6 +254,8 @@ class Gen3Adapter:
         ``target_shown``."""
         self.target_shown = False
         """The last ``observe`` found the player free to walk, so its target line is shown (WP7.24)."""
+        self._target_at: tuple[str, int, int] | None = None
+        """Where the player stood (map key, x, y) at the last ``observe`` whose target line was shown."""
         self.last_route_text: str | None = None
         """The route line of the last ``observe`` (WP7.15), whether or not ``Observation`` carries it."""
         self.last_visit_note: tuple[str | None, str | None] = (None, None)
@@ -325,6 +333,7 @@ class Gen3Adapter:
         self.last_reach_texts = (None, None)
         self.last_target = None
         self.target_shown = False
+        self._target_at = None
         self.last_route_text = None
         novelty = None      # a battle is not part of the area rule: what it met waits for the next set
         if facts.mode != "battle":
@@ -335,6 +344,7 @@ class Gen3Adapter:
             free = facts.mode == "overworld" and facts.mode_state.detail in _FREE
             self.last_target = self.explorer.target(key, s.x, s.y, ways, count=free)
             self.target_shown = free
+            self._target_at = (key, s.x, s.y) if free else None
             if not free and self.last_target is not None:
                 data["target_not_shown"] = self.last_target.text   # logged; the model is not free to walk (WP7.24)
             self.last_route_text = self.explorer.route_text(key)
@@ -390,6 +400,18 @@ class Gen3Adapter:
         box: WP7.24), when the line is only in the facts data as ``target_not_shown``."""
         return self.last_target.text if self.last_target is not None and self.target_shown else None
 
+    def _explore_target(self, facts: Facts) -> Target | None:
+        """The target an ``Explore`` walks to, with the player as ``facts`` read them (settled and free):
+        the target line of the last ``observe`` while the player still stands where it was read (so the
+        explore goes where the line the model was shown said), else the target finder's answer from here,
+        asked without counting (``Explorer.target(..., count=False)``). Reads RAM only; no frame passes."""
+        s = facts.snapshot
+        key = f"{s.map_group}.{s.map_num}"
+        if self._target_at == (key, s.x, s.y):
+            return self.last_target
+        ways = self._ways.read(self.bridge, self.profile, key, (s.x, s.y))
+        return self.explorer.target(key, s.x, s.y, ways, count=False)
+
     def place_of(self, text: str) -> str | None:
         """The location label a text (a goal) points at, or None (``Explorer.place_of``): the place
         where a coordinate in it is the tile of a door, stairs, exit mat, sign, person or thing the
@@ -441,11 +463,11 @@ class Gen3Adapter:
         return f"battle {self._battles}"
 
     def act(self, presses: Sequence[Action], *, auto_advance_text: bool = False,
-            walk_around: WalkAround | None = None) -> ActResult:
+            walk_around: WalkAround | None = None, explore: bool | None = None) -> ActResult:
         self.explorer.begin_act()
         self.events.begin_act()
         result, details, records = self.executor.run(presses, auto_advance_text=auto_advance_text,
-                                                     walk_around=walk_around)
+                                                     walk_around=walk_around, explore=explore)
         self.events.end_act(result.seen_text)
         for record in records:      # the model's presses, then any auto-advance presses
             self.tracker.update(record.after.milestones_now)
@@ -536,6 +558,7 @@ class Gen3Adapter:
         self.executor.settled = False
         self.executor.last_settle = None
         self.executor.forget_text_boxes()
+        self._target_at = None
         self.last_route_text = None
         self.last_visit_note = (None, None)
         facts = self._facts_without_stepping()
@@ -588,6 +611,7 @@ class Gen3Adapter:
             self._arrivals.setdefault(key, 0)                # known before the record began
         self.last_story_mark = None
         self._team.reset()
+        self._target_at = None
         self._novelty = set()
         self._reading = None
         self._in_battle = False

@@ -36,7 +36,7 @@ def test_switch_names_match_spec():
         "auto_advance_text", "knowledge_base", "reflection", "commentary", "side_goals",
         "turn_summary", "notes_review", "grid_overlay", "tile_grid", "exploration_map", "pathfinder", "place_notes",
         "walk_around", "thinking_on_demand", "explore_target", "visit_record", "goal_check", "event_log",
-        "asked_line", "goal_review", "menu_choice", "goal_ladder",
+        "asked_line", "goal_review", "menu_choice", "goal_ladder", "explore_action",
     }
     assert NOT_IMPLEMENTED_SWITCHES <= set(HELP_SWITCHES)
 

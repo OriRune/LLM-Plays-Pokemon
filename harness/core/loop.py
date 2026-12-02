@@ -24,6 +24,18 @@ text the loop adds to the feedback itself, in ``_with_blocked_note``: only when
 ``action_feedback`` and ``tile_grid`` are both on, to the feedback shown and to
 the history entry; the record keeps the adapter's line and the note in
 ``extra["blocked_note"]`` whatever the switches say.
+The explore action (``explore_action``, WP7.33): ``harness.core.stuck.ExploreWindow`` decides the turns it
+is offered: a turn whose prompt shows a stuck notice (``status.nudge`` or an escalation) and the next
+``prompt.explore_turns`` model turns; an explore that walked (``ActResult.explore["used"]``) closes the
+window until the next notice. On an offered turn ``build_prompt`` gets ``explore_offer`` (the turns left
+after it; the Notice section then names the action) and the reply schema names the item; the reply is
+parsed with explore items whenever the switch is on, and ``Adapter.act`` gets ``explore=`` True or False.
+An explore sent outside the window is a valid reply: the adapter presses nothing for it (stop event
+``explore_unavailable``) and the feedback shown adds ``EXPLORE_UNAVAILABLE_TEXT`` (the record keeps the
+adapter's line). Each model turn logs ``extra["explore"]``: ``offered``, ``turns_left``, ``opened`` (this
+turn opened a window), ``sent``, ``used``, and from the act ``outcome``, ``target``, ``kind`` and ``walk``
+(``ActResult.explore``). The window is saved in ``.loop.json`` (``explore``) and kept by a resume with
+memory; ``TrialResult.stuck["explore_windows"]`` counts the windows opened.
 The walk reminder (``harness.core.stuck.WalkReminder``: blocked on 3 of the model's last 5
 played turns, at most every 5 turns) is passed to ``build_prompt`` as ``blocked_turns``, which
 shows it only with ``pathfinder`` and ``loop_detection`` on; a firing is logged in
@@ -249,6 +261,7 @@ from typing import Any, Callable, Protocol, Sequence
 
 from harness.core.config import Config
 from harness.core.interfaces import MAX_PRESSES_PER_TURN, Action, ActResult, Adapter, Button, Observation, Press, Scenario, WalkAround
+from harness.core.interfaces import Explore
 from harness.core.memory import (
     MAX_GOALS, History, HistoryEntry, KnowledgeBase, NextPlan, Notes, TranscriptTurn, aside_text, cut_text, same_words,
 )
@@ -257,6 +270,7 @@ from harness.core.model_client import ModelError, ModelResponse
 from harness.core.prompt import (
     ReflectionReason, build_prompt, build_reflection_prompt, escalation_text, shown_every_turn,
 )
+from harness.core.prompt import EXPLORE_UNAVAILABLE_TEXT
 from harness.core.reply import (
     InvalidReply,
     ParsedReply,
@@ -284,7 +298,7 @@ from harness.core.saves import (
     write_save,
 )
 from harness.core.story import STORY_SEED_OFFSET, STORY_SUFFIX, StoryKeeper, Stretch, write_entry
-from harness.core.stuck import Escalation, StuckDetector, StuckStatus, WalkReminder
+from harness.core.stuck import Escalation, ExploreWindow, StuckDetector, StuckStatus, WalkReminder
 # Goal review (WP8.17), imported apart so that the lists above stay as they were.
 from harness.core.memory import GOAL, Verdict, match_goal, resolve_review
 from harness.core.prompt import GoalReviewContext, forced_aside_text, review_retry_text
@@ -1059,6 +1073,9 @@ class _Trial:
         self.detector = StuckDetector(config.stuck)
         self.walk_reminder = WalkReminder()  # the reminder that walks exist, after blocks (harness.core.stuck)
         self.walk_reminders_shown = 0
+        # the turns the explore action is offered (help.explore_action, WP7.33; harness.core.stuck)
+        self.explore_window = ExploreWindow(config.prompt.explore_turns)
+        self._explore_offered = False  # offered on the turn being played
         self.result = TrialResult(passed=False, end_reason="budget", turns=0)
         self.frames = 0
         self.feedback: str | None = None
@@ -1133,15 +1150,18 @@ class _Trial:
                     new=bool(info.get("new")), advance=bool(info.get("advance")), by=by)
 
     def _act(self, turn: int, who: str, presses: Sequence[Action], auto_advance_text: bool,
-             walk_around: WalkAround | None = None) -> ActResult:
+             walk_around: WalkAround | None = None, explore: bool | None = None) -> ActResult:
         """``adapter.act``, with the turn and who pressed known to ``_text_box`` meanwhile.
-        ``walk_around`` is passed only when it is set (the switch is on), so an adapter without
-        the keyword is called exactly as before."""
+        ``walk_around`` and ``explore`` are passed only when set (their switches are on), so an
+        adapter without the keywords is called exactly as before."""
         self._acting = (turn, who)
+        kwargs: dict[str, Any] = {}
+        if walk_around is not None:
+            kwargs["walk_around"] = walk_around
+        if explore is not None:
+            kwargs["explore"] = explore
         try:
-            if walk_around is not None:
-                return self.adapter.act(presses, auto_advance_text=auto_advance_text, walk_around=walk_around)
-            return self.adapter.act(presses, auto_advance_text=auto_advance_text)
+            return self.adapter.act(presses, auto_advance_text=auto_advance_text, **kwargs)
         finally:
             self._acting = None
 
@@ -1184,6 +1204,7 @@ class _Trial:
             if self.resume.keep_memory:
                 self._inherit_stuck(self.resume.checkpoint)
                 self._inherit_hints(self.resume.checkpoint)
+                self._inherit_explore(self.resume.checkpoint)
                 if self.story is not None:
                     cp = self.resume.checkpoint
                     self.story.load_carried(cp.with_name(cp.name + STORY_SUFFIX), up_to_turn=self.resume.turn)
@@ -1247,6 +1268,8 @@ class _Trial:
         self.result.passed = self.result.end_reason == "passed"
         self.result.stuck = self.detector.summary()
         self.result.stuck["walk_reminders"] = self.walk_reminders_shown
+        if self.config.help.explore_action:
+            self.result.stuck["explore_windows"] = self.explore_window.windows
         self.trial.finalize(self.result.end_reason, error=self.result.error, turns_played=self.result.turns)
         saved_turn, saved_file = None, None
         try:  # what is on disk, read back, never assumed
@@ -1308,6 +1331,18 @@ class _Trial:
         self._last_location = observation.location
         self.adapter_text = self.adapter.prompt_text()
         goal_notes = self._goal_notes()
+        # The explore action (help.explore_action): offered on a turn that shows a stuck notice (the
+        # nudge, an area notice or an escalation: all in status.nudge or the escalation) and a few after.
+        explore_on = self.config.help.explore_action
+        explore_info: dict[str, Any] | None = None
+        explore_offer: int | None = None
+        self._explore_offered = False
+        if explore_on:
+            offered, left, opened = self.explore_window.begin(bool(status.nudge) or escalation is not None)
+            self._explore_offered = offered
+            explore_offer = left if offered else None
+            explore_info = {"offered": offered, "turns_left": left if offered else 0, "opened": opened,
+                            "sent": False, "used": False}
         prompt = build_prompt(
             self.config,
             self.adapter_text,
@@ -1331,6 +1366,7 @@ class _Trial:
             plan=plan,
             plan_missing=plan_missing,
             goal_notes=goal_notes,
+            explore_offer=explore_offer,
         )
         self.recall = ()
         self.knowledge_notice = None
@@ -1352,6 +1388,8 @@ class _Trial:
             intervention=intervention,
         )
         record.extra["stuck"] = status.to_dict()
+        if explore_info is not None:
+            record.extra["explore"] = explore_info  # filled in after the act (see _note_explore)
         if self.config.help.goal_ladder:
             record.extra["story_mark"] = self._ladder_mark
             if woken:
@@ -1451,10 +1489,13 @@ class _Trial:
             # The pathfinder acts too, but its switch is applied when the reply is parsed:
             # the adapter gets walk_to items only when it is on.
             # walk_around is help that acts as well, so the adapter is told when it is on.
+            # explore_action is help that acts too: the adapter is told whether it is offered now.
             result = self._act(turn, "model", parsed.presses, self.config.help.auto_advance_text,
-                               walk_around_for(self.config))
+                               walk_around_for(self.config), self._explore_offered if explore_on else None)
             self.frames += result.frames
             shown = self._with_blocked_note(result.feedback, result.blocked_note, result)
+            if explore_info is not None:
+                shown = self._note_explore(explore_info, parsed.presses, result, shown)
             if parsed.presses_cut is not None:
                 asked, used = parsed.presses_cut
                 shown = f"{shown} {presses_cut_text(asked, used)}".strip()  # in the history line too
@@ -1493,6 +1534,8 @@ class _Trial:
                 stored = self.notes.add(parsed.note, turn, observation.location)
                 record.note = None if stored is None else stored.text
 
+        if explore_info is not None:
+            self.explore_window.end(bool(explore_info["used"]))
         record.milestones_new = self._note_milestones(turn)
         save_request = self.operator.take_save()
         if save_request is not None:
@@ -1541,6 +1584,28 @@ class _Trial:
             self._latest(turn)
 
     # ---------------------------------------------------------------- model
+
+    @staticmethod
+    def _note_explore(info: dict[str, Any], presses: Sequence[Action], result: ActResult, shown: str) -> str:
+        """Under ``explore_action``: fill the turn's ``extra["explore"]`` from the act (sent, used, the
+        target's line and class, the walk's outcome) and return the feedback the model is shown: with,
+        for an explore sent on a turn it was not offered, the sentence saying when it is offered (the
+        record keeps the adapter's line)."""
+        info["sent"] = any(isinstance(p, Explore) for p in presses)
+        walk = result.explore if isinstance(result.explore, dict) else None
+        if walk is not None:
+            info["used"] = bool(walk.get("used"))
+            info["outcome"] = walk.get("outcome")
+            info["target"] = walk.get("target")
+            info["kind"] = walk.get("kind")
+            info["walk"] = walk
+        # The first explore of the act was not offered (a second one after an explore that walked is the
+        # adapter's to word); an adapter that says nothing of it is judged by its stop event.
+        unavailable = (walk.get("outcome") == "unavailable" if walk is not None
+                       else result.stop_event == "explore_unavailable")
+        if info["sent"] and unavailable:
+            shown = f"{shown} {EXPLORE_UNAVAILABLE_TEXT}".strip()
+        return shown
 
     def _with_blocked_note(self, feedback: str, note: str | None, result: ActResult | None = None) -> str:
         """The feedback the model sees: the adapter's line, plus what stood in the way of a
@@ -1602,9 +1667,11 @@ class _Trial:
         pathfinder = self.config.help.pathfinder
         place_notes = self.config.help.place_notes
         menu_choice = bool(self.config.help.menu_choice)   # help that acts: a choose is parsed only with it on
+        explore = bool(self.config.help.explore_action)    # parsed whenever the switch is on; offered in the window
         schema = (
             reply_schema(knowledge=knowledge, commentary=commentary, side_goals=side_goals, pathfinder=pathfinder,
-                         place_notes=place_notes, menu_choice=menu_choice)
+                         place_notes=place_notes, menu_choice=menu_choice,
+                         explore=explore and self._explore_offered)   # the schema names it only when offered
             if self.config.model.json_schema else None
         )
         calls: list[dict[str, Any]] = []
@@ -1667,7 +1734,7 @@ class _Trial:
                 parsed = parse_reply(
                     response.text, truncated=response.truncated, knowledge=knowledge, commentary=commentary,
                     side_goals=side_goals, pathfinder=pathfinder, place_notes=place_notes,
-                    rescue=self.config.prompt.reply_rescue, menu_choice=menu_choice,
+                    rescue=self.config.prompt.reply_rescue, menu_choice=menu_choice, explore=explore,
                 )
                 if parsed.rescued:
                     record.extra["reply_rescued"] = True  # the object was taken out of prose or a fence around it
@@ -2519,6 +2586,17 @@ class _Trial:
         except (OSError, ValueError, KeyError, TypeError):
             pass
 
+    def _inherit_explore(self, checkpoint: Path) -> None:
+        """A trial resumed with its memory also keeps the explore action's window as the checkpoint saved it
+        (turns still offered, windows opened). A save without that record, or one that cannot be read,
+        starts with it closed."""
+        try:
+            sidecar = json.loads(checkpoint.with_name(checkpoint.name + LOOP_SUFFIX).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return
+        if isinstance(sidecar, dict):
+            self.explore_window.load(sidecar.get("explore"))
+
     def _hints_state(self, turn: int) -> list[dict[str, Any]]:
         """The hints a checkpoint after ``turn`` keeps: those still being shown, and those given but not
         yet shown (they will be shown on turn ``turn + 1``)."""
@@ -2582,6 +2660,8 @@ class _Trial:
         hints = self._hints_state(turn)
         if hints:
             sidecar["hints"] = hints  # hints still being shown (``prompt.hint_turns``), kept by a resume
+        if self.config.help.explore_action:
+            sidecar["explore"] = self.explore_window.state()  # the explore action's window, kept by a resume
         if path.is_file():
             sidecar["state_sha1"] = file_sha1(path)
         game = self._save_info()
