@@ -813,8 +813,13 @@ def run_ladder(
         else:
             r["outcome"] = "no"
 
-        # 6: not real?
-        answer, _, r = ask(6, goal, ladder_origin_lines(stamp, turn))
+        # 6: not real? Only when the game's text of the goal's turn was recorded: a goal written before
+        # the switch, or by the operator, has no record, and "no text was on screen" would be false.
+        if stamp is None or stamp.seen is None:
+            skipped(6, "unreal", "no record of the game's text on the turn it was written")
+            answer, r = None, {}
+        else:
+            answer, _, r = ask(6, goal, ladder_origin_lines(stamp, turn))
         if answer == "yes":
             r["outcome"] = "set_aside"
             return finish("unreal", knowledge.ladder_unreal(goal, turn),
@@ -2024,11 +2029,12 @@ class _Trial:
 
     def _game_text(self, seen: Sequence[str], dialog: str | None) -> str | None:
         """The game's text a prompt showed (the text that went by in the last act, then the text on screen),
-        flattened and cut to ``prompt.history_text_tokens``, for a goal's stamp (``GoalStamp.seen``)."""
+        flattened and cut to ``prompt.history_text_tokens``, for a goal's stamp (``GoalStamp.seen``); "" when
+        none was shown (recorded as none, unlike None: not recorded)."""
         boxes = [" ".join(t.split()) for t in (*seen, dialog or "") if t and t.strip()]
         boxes = list(dict.fromkeys(boxes))
         if not boxes:
-            return None
+            return ""
         return cut_text(" / ".join(boxes), self.config.prompt.history_text_tokens)[0]
 
     def _progress_mark(self, observation: Observation) -> str:

@@ -34,7 +34,7 @@ def config(**prompt):
     return parse_config({"help": dict(LADDER), "prompt": base})
 
 
-def kb(goals=("Find the exit", "Talk to the guard"), turn=1, seen=None):
+def kb(goals=("Find the exit", "Talk to the guard"), turn=1, seen=""):
     k = KnowledgeBase()
     k.apply(list(goals), [], turn=turn, place="Town A", seen=seen)
     return k
@@ -160,6 +160,13 @@ def test_not_real_sets_it_aside_and_guards_it_until_something_changes():
     k2 = kb()
     out2, model2 = ladder(k2, [ans(0), ans(0), ans("no"), ans("no"), ans("no"), ans("no"), ans("Go west.")])
     assert "No game text was on screen when you wrote it." in model2.calls[5]["messages"][1]["content"]
+    # no record of the text (written before the switch, or by the operator): the question is not asked
+    k3 = kb(seen=None)
+    out3, model3 = ladder(k3, [ans(0), ans(0), ans("no"), ans("no"), ans("no"), ans("Go west.")])
+    assert out3.info["outcome"] == "plan" and len(model3.calls) == 6
+    assert {"rung": 6, "name": "unreal", "skipped": "no record of the game's text on the turn it was written"} in out3.info["rungs"]
+    assert not any("Is it real" in c["messages"][1]["content"] or "No game text" in c["messages"][1]["content"]
+                   for c in model3.calls)
 
 
 def test_all_no_asks_for_a_plan_and_the_limit_makes_it_wait():
@@ -435,7 +442,7 @@ def test_a_goal_written_under_the_switch_keeps_the_games_text_of_that_turn(tmp_p
     second = json.dumps({"reasoning": "go", "actions": [{"button": "LEFT"}], "goals": ["Find the exit", "Read the sign"]})
     _, trial, _, _ = loop_run(tmp_path / "on", [ans(1)], turns=(GOALS, second, LEFT), budget=3)
     saved = json.loads(trial.knowledge_path.read_text())["goals_written"]
-    assert "seen" not in saved["Find the exit"]                 # turn 1: no text had gone by yet
+    assert saved["Find the exit"]["seen"] == ""                 # turn 1: no text had gone by yet (recorded)
     assert saved["Read the sign"]["seen"] == "a sign"           # the text the last act showed
     _, trial, _, _ = loop_run(tmp_path / "off", [], on=False, turns=(GOALS, second, LEFT), budget=3)
     assert "seen" not in json.loads(trial.knowledge_path.read_text())["goals_written"]["Read the sign"]

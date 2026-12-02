@@ -697,8 +697,9 @@ class GoalStamp:
     about: str | None = None
     seen: str | None = None
     """The game's text the model was shown on the turn of that write (the text that went by and the text
-    on screen), cut, kept only under ``goal_ladder`` (WP8.18: the "Not real?" question shows it); None
-    when none was shown or it was not kept. A rewording keeps it."""
+    on screen), cut, kept only under ``goal_ladder`` (WP8.18: the "Not real?" question shows it); "" when
+    none was shown, None when it was not recorded (written before the switch, or by the operator: the
+    question is then not asked). A rewording keeps it."""
 
     def to_json(self) -> dict[str, object]:
         data: dict[str, object] = {"turn": self.turn}
@@ -754,7 +755,7 @@ def carry_stamps(
             if source in stamps:
                 out[goal] = stamps[source] if about is None else replace(stamps[source], about=_about(about, goal))
             continue
-        out[goal] = GoalStamp(turn, place, _about(about, goal), seen or None)
+        out[goal] = GoalStamp(turn, place, _about(about, goal), seen)
     return out
 
 
@@ -2354,7 +2355,7 @@ def _load_stamps(raw: object, goals: list[str]) -> dict[str, GoalStamp]:
         if isinstance(turn, int) and not isinstance(turn, bool) and turn >= 0:
             out[goal] = GoalStamp(turn, _clean_location(where) if isinstance(where, str) else None,
                                   _clean_location(about) if isinstance(about, str) else None,
-                                  seen if isinstance(seen, str) and seen.strip() else None)
+                                  " ".join(seen.split()) if isinstance(seen, str) else None)
     return out
 
 
