@@ -1,0 +1,53 @@
+# Goals for Dec 1, 20:15 to about Dec 2, 20:30
+
+The short sheet to re-read at every wake-up and after every context compaction. The user agreed to
+this queue on Dec 1 (evening); the machine is free for at least 24 hours.
+
+## The questions
+
+1. Do the closed questions about a stalled goal (`goal_ladder`, WP8.18, branch `ladder`) help the
+   12B? Compared with the same config without them (`bench_12b_choice_notypes.toml`).
+2. Do the Dec 1 changes behave with a real model: chained chooses (WP7.32), "done twice", the
+   corner fix (WP7.31)?
+3. What happens further into the game? (The user's idea: let the most promising game keep going.)
+
+## The queue, in order (one local model server; 12B at about 15 s a turn)
+
+- [ ] 1. E2 and E4, ladder on and off, 3 seeds, interleaved by seed. Running from
+      `.claude/worktrees/run2` (detached at `3f05a02`), log `ladder_bench.log` in the scratchpad,
+      background task `bhntlunyv`. At most 6.5 h (to about 02:45).
+- [ ] 2. B3 and B5, 10 seeds, on the new code: are chains sent and completed? Needs a new config
+      file (a copy: the bench skips by file digest). About 0.5 h.
+- [ ] 3. E7 (the Oak-house belief, turn-250 save of the Dec 1 game; on branch `ladder` at
+      `a672e48`), ladder on and off, 3 seeds. At most 4 h.
+- [ ] 4. Whole games from the bedroom, 300 turns, ladder on and off, 2 seeds. About 5 h.
+- [ ] 5. The long game, with whatever time is left (about 8 h, about 1,900 turns): the 12B chain
+      `runs/20261129-231317_*` (turn 500, Viridian City, parcel in the bag) resumed on the current
+      code; the ladder on only if 1 and 3 showed no harm. Numbered checkpoints every 50 turns and
+      at milestones, with memory: each can start a bench test later. If 400 turns bring no
+      milestone, stop it and resume a further save with the 12B instead (the hosted Haiku game
+      past the Boulder Badge, with that game's memory), to see the later game.
+
+## Rules for this night
+
+- **If the questions make it worse in 1, stop and fix before 3 and 4** (agreed with the user).
+  Then 2 and 5 go first.
+- Every run is audited (reading agents; no GPU). Every "harness wrong" claim is verified first.
+- Never edit, check out or merge in a worktree a live run was started from (`run2` now). A new
+  step that needs newer code starts from another free worktree (`run1`, `run3` to `run5`)
+  detached at the commit wanted.
+- The full suite runs only in a gap between steps; merging `ladder` to main waits for one.
+- Reserve: if something looks promising on 3 seeds, more seeds on it come before step 5.
+- All the standing limits hold (no other cloud service, key never printed, push only `main`,
+  noreply address, ROM untouched, nothing written into run folders, nothing deleted; root drive
+  15 GB free at 20:27, a 300-turn game takes 11 MB).
+
+## Building that needs no GPU (agents, in worktrees)
+
+- The restricted `explore` action: own opt-in switch, offered only on a stall-notice turn and the
+  two after, used up by one walk.
+- The design for goals with a harness-checked condition, for the user's review.
+
+## Still to do when the ladder's verdict is in
+
+AGENTS.md and spec text for WP8.18 (the agent's text is in its report), merge `ladder`, push.
