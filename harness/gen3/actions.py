@@ -3508,13 +3508,24 @@ def _over_stop_sentences(walks: list[WalkRun]) -> list[str]:
 
 
 def _ledge_sentences(walks: list[WalkRun]) -> list[str]:
-    """One sentence per ledge a walk of the act jumped (WP7.34: a walk_to on Route 1 jumped the ledge
+    """What the act's walks jumped, one sentence per direction (WP7.34: a walk_to on Route 1 jumped the ledge
     at (19,20) and said only where it ended; a ledge is one way, so the model is told)."""
-    out = []
+    by_dir: dict[str, list[tuple[int, int]]] = {}
     for w in walks:
         for x, y, d in w.ledges:
-            over = "down" if d == "down" else f"{d} over"
+            if (x, y) not in by_dir.setdefault(d, []):
+                by_dir[d].append((x, y))
+    out = []
+    for d, tiles in by_dir.items():          # one sentence per direction, however many ledges
+        over = "down" if d == "down" else f"{d} over"
+        if len(tiles) == 1:
+            x, y = tiles[0]
             out.append(f"On the way you jumped {over} the ledge at ({x},{y}): it can only be jumped {d} from "
+                       f"{_JUMP_FROM[d]}.")
+        else:
+            names = [f"({x},{y})" for x, y in tiles]
+            listed = ", ".join(names[:-1]) + " and " + names[-1]
+            out.append(f"On the way you jumped {over} the ledges at {listed}: a ledge can only be jumped {d} from "
                        f"{_JUMP_FROM[d]}.")
     return out
 
