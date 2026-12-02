@@ -110,7 +110,9 @@ reply was shown in between. Rows are checked in order; the first that matches de
 
 ``dialog_changed`` is the spec's "the dialog text changed", widened to "the screen now
 presents something new to choose from". Stop events are always on: they are harness
-behaviour, not a help switch.
+behaviour, not a help switch. ``decide`` is the same for every press; the one place its stop is not
+final is a choose followed by another choose, which goes on past rows 6, 10 and 14 onto a menu the
+reader lists, never onto a yes/no question (see "A chain of chooses").
 
 Seen text
 =========
@@ -404,11 +406,39 @@ one press. ``_choose`` runs it on the settled screen:
   are records (``PressRecord.choose``) and ``details['chooses']`` holds, per choose, the name, how it
   ended, the menu's detail, the entry, the pocket opened, the stop event and the moves pressed.
 
-What ends the act is the policy table's: a stop event of the A (a submenu opening after a menu, row
-14; a new question, row 6; a mode change) drops the items after it as for presses, while FIGHT then a
-move (row 13), a message after a choice (row 15) and an answer's reply (row 9) go on, and the next
-choose is matched against the menu on screen when it runs. A choose that pressed no A ends the act with
-``choice_failed``, also as the last item. The phrase (``_choose_phrase``) is the A's own result word
+What ends the act is the policy table's, with one exception for a chain of chooses (below): a stop
+event of the A (a submenu opening after a menu, row 14; a new question, row 6; a mode change) drops the
+items after it as for presses, while FIGHT then a move (row 13), a message after a choice (row 15) and
+an answer's reply (row 9) go on, and the next choose is matched against the menu on screen when it
+runs. A choose that pressed no A ends the act with ``choice_failed``, also as the last item.
+
+A chain of chooses (WP7.32). The stop rule is there so that a queued blind A never lands on a menu the
+model has not seen; a choose is not blind (it reads the menu when it runs, matches by name and presses
+nothing when the name is not there). So when a choose's A was stopped by row 14 (a submenu or new list:
+the bag from the battle menu, the party list from the start menu, a Pokémon's submenu, "Move to
+where?"), row 10 (a menu after a question: the party list after the item submenu's USE, the bag after
+the Mart's SELL) or row 6 with no message printed on the way (a question that is not yes/no: the item
+submenu after an item), *and the next item is also a* ``Choose``, *and* the settled screen is idle with
+a menu the reader lists (``ModeState.menu``), the act goes on and that choose picks from the new menu
+(``ChooseRun.went_on`` holds the row; ``details['chooses']`` keeps one entry per choose). Everything
+else stops exactly as before:
+
+- A yes/no question (``_is_yes_no``: the details ``yes_no``, ``battle_yes_no``, ``save_dialog``, or
+  any menu whose entries are just YES and NO) always stops the act, so the model reads what it is
+  asked ("Throw away 1 of this item?", "Would you like to save the game?", the Mart's price) before
+  answering. The entries of a yes/no say nothing by themselves; the question does. The item submenu
+  (USE, GIVE, TOSS) is a question to the policy table, but its entries are named actions, so it chains.
+- A button, a walk or a go_to after a choose that opened a new menu stops as before (row 14 etc.).
+- A screen choose does not read (a quantity box, the naming screen, a summary, an unread screen), a
+  message printed on the way to the new menu (a battle turn, row 8), a map or coarse mode change (row
+  1, 2: a battle starting or ending, control back in the field) all end the act.
+- A choose whose name is not in the new menu presses nothing and ends the act with ``choice_failed``;
+  the feedback still says what the chooses before it did.
+
+When a choose's A ends the act with items left, the feedback adds one sentence: "A yes/no question came
+up after TOSS, so the action you sent after it was not run: answer it yourself." or "The screen changed
+after GROWL, so the 2 actions you sent after it were not run." (``_cut_sentence``; ``ChooseRun.cut``,
+``held``). Replays of trials logged before WP7.32 diverge at the turns whose chains were cut. The phrase (``_choose_phrase``) is the A's own result word
 for word where it names the choice ("chose GROWL and the turn played out", "SCRATCH has no PP left, so
 no move was used", "answered YES", "sent out CHARMELEON in place of CATERPIE, ..."), else "chose X:"
 and what the A did, without the cursor ("Chose BUY: the shop's item list opened.", "Chose POKé BALL
@@ -624,6 +654,8 @@ BLOCKED = "blocked"
 DIALOG_CHANGED = "dialog_changed"
 WALK_FAILED = "walk_failed"     # a walk_to that could not start or was cut by its cap (see "Walking")
 CHOICE_FAILED = "choice_failed" # a choose that pressed no A (see "Choosing from a menu")
+CHAIN_ROWS = frozenset({6, 10, 14})   # policy rows a choose's A may end on and the next choose still run
+YES_NO_DETAILS = frozenset({"yes_no", "battle_yes_no", "save_dialog"})
 
 DIRECTIONS = {Button.UP: (0, -1), Button.DOWN: (0, 1), Button.LEFT: (-1, 0), Button.RIGHT: (1, 0)}
 _DIR_WORD = {Button.UP: "up", Button.DOWN: "down", Button.LEFT: "left", Button.RIGHT: "right"}
@@ -1145,15 +1177,20 @@ class ChooseRun:
     moves: list[str] = field(default_factory=list)   # the cursor and pocket moves pressed, in order
     records: list[PressRecord] = field(default_factory=list)
     unreadable: int = 0
+    went_on: str | None = None   # the A stopped by the policy table, and the next choose ran anyway: its row
+    held: str | None = None      # the next choose did not run because a yes/no question came up ("yes_no")
+    cut: int = 0                 # items of the reply left unrun after this choose's stop event
 
     def to_json(self) -> dict[str, Any]:
         out = {"choose": self.name, "ended": self.ended, "detail": self.detail, "label": self.label,
                "event": self.event, "moves": list(self.moves), "presses": len(self.records)}
-        for key in ("outcome", "reason", "pocket"):
+        for key in ("outcome", "reason", "pocket", "went_on", "held"):
             if getattr(self, key) is not None:
                 out[key] = getattr(self, key)
         if self.names:
             out["names"] = list(self.names)
+        if self.cut:
+            out["cut"] = self.cut
         return out
 
 
@@ -1450,8 +1487,19 @@ class Executor:
                 ran.append(button)
                 before, cleared, event = self._choose(c, index, before, cleared, log, settles, records)
                 unreadable += c.unreadable
+                if event is not None and event != CHOICE_FAILED and index < len(buttons) - 1 \
+                        and isinstance(buttons[index + 1][0], Choose):
+                    # A choose after a choose is matched against the menu the first one opened, when
+                    # that is a menu the reader lists and not a yes/no question (see "A chain of chooses").
+                    c.went_on, c.held = self._chain_goes_on(c, cleared)
+                    if c.went_on:
+                        continue
                 if event is not None and (index < len(buttons) - 1 or event == CHOICE_FAILED):
                     stop = event        # as for presses; a choose that pressed no A says so even when last
+                    if event != CHOICE_FAILED:
+                        c.cut = len({r for _, r in buttons[index + 1:]})
+                        if c.held is None and _is_yes_no(self.menu_reading() if cleared else before.mode_state):
+                            c.held = "yes_no"
                     break
                 continue
             if isinstance(button, GoTo):
@@ -1631,6 +1679,8 @@ class Executor:
             feedback += " " + refused
         for sentence in _over_stop_sentences(walks + [d for d in detours if d.ended != "refused"]):
             feedback += " " + sentence
+        if chooses and chooses[-1].cut and chooses[-1].ended == "chosen":
+            feedback += " " + _cut_sentence(chooses[-1])
         result = ActResult(
             executed=tuple(ran),
             requested=len(buttons),
@@ -2116,6 +2166,25 @@ class Executor:
         c.event = event
         return after, cleared, event
 
+    def _chain_goes_on(self, c: ChooseRun, cleared: bool) -> tuple[str | None, str | None]:
+        """Whether the act goes on to the next choose after ``c`` pressed its A and the policy said
+        stop (see "A chain of chooses"): ``(row, None)`` when it does, the row of the A that opened a
+        menu; ``(None, why)`` or ``(None, None)`` when it does not (``why``: ``"yes_no"``, a yes/no
+        question is waiting). Reads only."""
+        last = c.records[-1] if c.records else None
+        if c.ended != "chosen" or last is None or last.button != Button.A or last.stop != DIALOG_CHANGED:
+            return None, None
+        if not cleared:
+            return None, None
+        ms = self.menu_reading()
+        if _is_yes_no(ms):
+            return None, "yes_no"
+        if last.row not in CHAIN_ROWS or (last.printed and last.row == 6):
+            return None, None
+        if ms.menu is None or not ms.idle or kind(ms) not in (MENU_KIND, QUESTION):
+            return None, None
+        return str(last.row), None
+
     def _choose(self, c: ChooseRun, index: int, before: Facts, cleared: bool, log: TextLog,
                 settles: list[Settle], records: list[PressRecord]) -> tuple[Facts, bool, str | None]:
         """Run one ``Choose``: find the entry, move the cursor there (changing the bag's pocket
@@ -2194,6 +2263,16 @@ class Executor:
         before, cleared, event = self._choose_press(c, index, Button.A, before, log, settles, records)
         c.ended = "chosen"
         return before, cleared, event
+
+
+def _is_yes_no(ms: ModeState) -> bool:
+    """A yes/no question is on screen: a yes/no box of any kind (``YES_NO_DETAILS``), or any other
+    menu whose entries are just YES and NO (a script's multichoice). The entries of a yes/no say
+    nothing by themselves (the question does), unlike a menu of named actions (USE, GIVE, TOSS)."""
+    if ms.detail in YES_NO_DETAILS:
+        return True
+    menu = ms.menu
+    return menu is not None and len(menu.choices) == 2 and {normal_name(c.label) for c in menu.choices} == {"yes", "no"}
 
 
 def _entry_index(menu: Menu, target: Choice) -> int | None:
@@ -3275,12 +3354,18 @@ def _choose_phrase(c: ChooseRun) -> str:
     if c.label == "CANCEL" and kind(ma) == MENU_KIND and ma.mode == last.before.mode_state.mode \
             and ma.detail != c.detail and c.detail != "party_reorder":
         return f"chose CANCEL: went back to {_PLACE_WORDS.get(ma.detail, 'the previous menu')}"
+    if seg.kind == "open" and phrase.startswith(f"answered {c.label}, then ") and c.label not in ("YES", "NO"):
+        # TOSS on the item submenu (a question to the stop policy) and then "Throw away ...?"
+        return f"chose {label}: {phrase.removeprefix(f'answered {c.label}, then ')}"
     if seg.kind == "answer" and c.label not in ("YES", "NO"):
         # An item's submenu or a shop's BUY / SELL box is a question to the stop policy, but its
         # entries are actions: say where the choice led, not "answered USE".
         ma = last.after.mode_state
         if kind(ma) == MENU_KIND and c.detail in BACK_OUT_QUESTIONS and ma.detail in ("bag", "battle_bag", "pc_items"):
             return f"chose {label}: went back to {_PLACE_WORDS[ma.detail]}"
+        if ma.detail == "battle_action_menu" and last.printed and ma.mode == BATTLE:
+            # USE on a ball or an item in battle: the turn went by in messages, back to the action menu
+            return f"chose {label} and the turn played out"
         if kind(ma) == MENU_KIND:
             return f"chose {label}: {_OPEN_WORDS.get(ma.detail, 'a menu opened')}"
         if kind(ma) == TEXT:
@@ -3296,6 +3381,16 @@ def _choose_phrase(c: ChooseRun) -> str:
     if seg.kind == "pressed":
         return f"chose {label}, with little visible change"
     return f"chose {label}: {phrase}"
+
+
+def _cut_sentence(c: ChooseRun) -> str:
+    """The items of a reply left unrun after a choose whose A stopped the act (see "A chain of
+    chooses"): a yes/no question is never answered by what was sent before it was seen."""
+    n = c.cut
+    what = "the action you sent after it was" if n == 1 else f"the {n} actions you sent after it were"
+    if c.held == "yes_no":
+        return f"A yes/no question came up after {c.label}, so {what} not run: answer it yourself."
+    return f"The screen changed after {c.label}, so {what} not run."
 
 
 def _go_phrase(w: GoRun) -> str:

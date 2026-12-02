@@ -203,14 +203,15 @@ def test_a_move_with_no_pp_and_an_item_in_another_pocket(bridge):
     r = run(adapter, "Poke Ball")
     assert r.feedback == "Chose POKé BALL from the POKé BALLS pocket: an item submenu opened."
     assert chosen(r)["pocket"] == "POKé BALLS" and chosen(r)["moves"] == ["RIGHT"]
-    r = run(adapter, "cancel", "potion", "use")
-    # A on the submenu's CANCEL is a new menu after a question (row 10): the rest is dropped, as for presses
-    assert r.feedback == "Chose CANCEL: went back to the bag." and r.stop_event == "dialog_changed"
-    assert r.executed == (Choose("cancel"),) and r.requested == 3
-    r = run(adapter, "potion")
-    assert r.feedback == "Chose POTION from the ITEMS pocket: an item submenu opened." and chosen(r)["moves"] == ["LEFT", "LEFT"]
-    r = run(adapter, "use")
-    assert r.feedback == "Chose USE: the Pokémon list opened."
+    r = run(adapter, "cancel", A)
+    # A on the submenu's CANCEL is a new menu after a question (row 10): a button after it is dropped
+    assert r.feedback == ("Chose CANCEL: went back to the bag. The screen changed after CANCEL, so the action "
+                          "you sent after it was not run.") and r.stop_event == "dialog_changed"
+    assert r.executed == (Choose("cancel"),) and r.requested == 2
+    r = run(adapter, "potion", "use")      # WP7.32: a choose after a choose goes on into the new menu
+    assert r.feedback == ("Chose POTION from the ITEMS pocket: an item submenu opened, then chose USE: the "
+                          "Pokémon list opened.") and chosen(r)["moves"] == ["LEFT", "LEFT"]
+    assert r.stop_event is None and chosen(r)["went_on"] == "6"
     r = run(adapter, "charmeleon")
     assert r.feedback.startswith("Chose CHARMELEON: a message appeared.") and "Bag lost Potion x1." in r.feedback
 
@@ -241,10 +242,9 @@ def test_start_menu_party_and_reorder(bridge):
         "Move to where?\nMoving PIKACHU: choosing another Pokémon swaps the two; choosing PIKACHU or CANCEL cancels.\n")
     r = run(adapter, "weedle")
     assert r.feedback == "Chose WEEDLE: PIKACHU and WEEDLE changed places: PIKACHU is now third and WEEDLE fourth."
-    r = run(adapter, "caterpie", "item")      # a submenu opened (row 14): ITEM is dropped
-    assert r.feedback == "Chose CATERPIE: a Pokémon submenu opened." and r.stop_event == "dialog_changed"
-    r = run(adapter, "item")
-    assert r.feedback == "Chose ITEM: its entries GIVE, TAKE, CANCEL are shown."
+    r = run(adapter, "caterpie", "item")      # a submenu opened (row 14): ITEM picks from it (WP7.32)
+    assert r.feedback == ("Chose CATERPIE: a Pokémon submenu opened, then chose ITEM: its entries GIVE, TAKE, "
+                          "CANCEL are shown.") and r.stop_event is None and chosen(r)["went_on"] == "14"
 
 
 @pytest.mark.rom
@@ -415,3 +415,194 @@ def test_soak(bridge, monkeypatch):
     assert len(checked) >= 300
     assert {"battle_action_menu", "battle_move_menu", "battle_party_menu", "party_submenu", "start_menu",
             "party_menu", "save_dialog"} <= details, details
+
+
+# --- WP7.32: a choose goes on into the menu the one before it opened ---------------------------------
+
+def went_on(r) -> list:
+    return [c.get("went_on") for c in r.details["chooses"]]
+
+
+@pytest.mark.rom
+def test_chain_in_battle_heals_and_throws_in_one_act(bridge):
+    adapter = start(bridge, FIX / "results" / "forest_no_pp_battle.state")
+    r = run(adapter, "bag", "potion", "use", "charmeleon")
+    assert r.feedback.startswith(
+        "Chose BAG: the bag opened, then chose POTION from the ITEMS pocket: an item submenu opened, then chose "
+        "USE: the Pokémon list opened, then chose CHARMELEON: a message appeared. The text was advanced for you")
+    assert "Your Charmeleon HP 41→46/55. Bag lost Potion x1." in r.feedback
+    assert r.stop_event is None and len(r.executed) == 4 and went_on(r) == ["14", "6", "10", None]
+    assert r.seen_text[0] == "CHARMELEON's HP was restored\nby 14 point(s)."
+    assert adapter.observe().dialog_text == ("What will CHARMELEON do?\nFIGHT\nBAG\nPOKéMON\nRUN\n"
+                                             'Send {"choose": "FIGHT"} to pick one.')
+    adapter = start(bridge, FIX / "results" / "forest_no_pp_battle.state")
+    r = run(adapter, "bag", "poke ball", "use")
+    assert r.feedback == ("Chose BAG: the bag opened, then chose POKé BALL from the POKé BALLS pocket: an item submenu "
+                          "opened, then chose USE and the turn played out. Your Charmeleon HP 41→32/55. "
+                          "Bag lost Poké Ball x1.")
+    assert r.seen_text[:2] == ("RED used\nPOKé BALL!", "Aww!\nIt appeared to be caught!")
+
+
+@pytest.mark.rom
+def test_chain_in_the_field(bridge):
+    adapter = start(bridge, FIX / "party_menu" / "turn_002050.state")
+    run(adapter, START)
+    r = run(adapter, "bag", "potion", "use", "pikachu")
+    # The last A opens the game's "POTION was used on PIKACHU." scene (CB2_PSA), which the reader does
+    # not read: it settles by the quiet rule, and the HP shows once B closes it.
+    assert r.feedback == ("Chose BAG: the bag opened, then chose POTION from the ITEMS pocket: an item submenu opened, "
+                          "then chose USE: the Pokémon list opened, then chose PIKACHU: the screen changed.")
+    assert r.stop_event is None and went_on(r) == ["14", "6", "10", None]
+    r = run(adapter, B)
+    assert "Bag lost Potion x1. Pikachu HP 4→18/18." in r.feedback
+    adapter = start(bridge, FIX / "party_menu" / "turn_002050.state")
+    run(adapter, START)
+    r = run(adapter, "pokemon", "pikachu", "switch", "weedle")
+    assert r.feedback == ('Chose POKéMON: the Pokémon list opened, then chose PIKACHU: a Pokémon submenu opened, then '
+                          'chose SWITCH: the game asks "Move to where?": choose where to move PIKACHU, then chose '
+                          'WEEDLE: PIKACHU and WEEDLE changed places: PIKACHU is now third and WEEDLE fourth.')
+    assert r.stop_event is None and went_on(r) == ["14", "14", "14", None]
+    adapter = start(bridge, FIX / "party_menu" / "turn_002050.state")
+    run(adapter, START)
+    r = run(adapter, "pokemon", "pikachu", "summary", "cancel")    # the summary is no menu choose reads
+    assert r.feedback == ("Chose POKéMON: the Pokémon list opened, then chose PIKACHU: a Pokémon submenu opened, then "
+                          "chose SUMMARY: a Pokémon summary opened. The screen changed after SUMMARY, so the action "
+                          "you sent after it was not run.")
+    assert r.stop_event == "dialog_changed" and len(r.executed) == 3 and chosen(r, 2)["cut"] == 1
+
+
+@pytest.mark.rom
+def test_chain_in_the_mart_stops_at_the_quantity_box(bridge):
+    adapter = start(bridge, FIX / "reader" / "viridian_mart_shopping.state", "S5")
+    run(adapter, A)
+    r = run(adapter, "buy", "potion", "yes")
+    assert r.feedback == ("Chose BUY: the shop's item list opened, then chose POTION: a quantity box appeared. The "
+                          "screen changed after POTION, so the action you sent after it was not run.")
+    assert r.stop_event == "dialog_changed" and r.executed == (Choose("buy"), Choose("potion"))
+    assert adapter.observe().dialog_text.startswith("POTION? Certainly.\nHow many would you like?\nQuantity: x01, ¥300")
+
+
+@pytest.mark.rom
+def test_chain_stops_at_a_yes_no_question(bridge):
+    adapter = start(bridge, FIX / "reader" / "viridian_mart_shopping.state", "S5")
+    run(adapter, A)
+    r = run(adapter, "sell", "antidote", "yes")
+    assert r.feedback == ("Chose SELL: the bag opened, then chose ANTIDOTE: a yes/no question appeared. A yes/no "
+                          "question came up after ANTIDOTE, so the action you sent after it was not run: answer it "
+                          "yourself.")
+    assert r.stop_event == "dialog_changed" and chosen(r, 1)["held"] == "yes_no" and "Money" not in r.feedback
+    assert adapter.observe().dialog_text.startswith("I can pay ¥50.\nWould that be okay?\nYES\nNO\n")
+    adapter = start(bridge, STATES / "s5_viridian_pokedex.state", "S5")
+    run(adapter, START)
+    r = run(adapter, "bag", "potion", "toss", "yes")
+    assert r.feedback == ("Chose BAG: the bag opened, then chose POTION: an item submenu opened, then chose TOSS: a "
+                          "yes/no question appeared. A yes/no question came up after TOSS, so the action you sent "
+                          "after it was not run: answer it yourself.")
+    assert "Bag lost" not in r.feedback and went_on(r) == ["14", "6", None]
+    assert adapter.observe().dialog_text.startswith("Throw away 1 of\nthis item?\nYES\nNO\n")
+    adapter = start(bridge, STATES / "fx_start_menu.state")
+    r = run(adapter, "save", "yes")
+    assert r.feedback == ("Chose SAVE: the save screen opened. A yes/no question came up after SAVE, so the action you "
+                          "sent after it was not run: answer it yourself.")
+    adapter = start(bridge, STATES / "fx_start_menu.state")
+    r = run(adapter, "save", A)       # a button after it: the same, nothing answered
+    assert r.executed == (Choose("save"),) and "answer it yourself" in r.feedback
+
+
+def test_what_counts_as_a_yes_no_question():
+    from harness.gen3.mode import ModeState
+
+    def reading(detail, *labels):
+        return ModeState("other", detail, True, "menu", None, menu=Menu(tuple(Choice(x) for x in labels), 0))
+    assert act._is_yes_no(reading("yes_no", "YES", "NO"))
+    assert act._is_yes_no(reading("save_dialog", "YES", "NO"))
+    assert act._is_yes_no(reading("multichoice", "Yes", "No"))          # a script's own YES / NO box
+    assert not act._is_yes_no(reading("bag_submenu", "USE", "GIVE", "TOSS", "CANCEL"))
+    assert not act._is_yes_no(reading("multichoice", "BUY", "SELL", "SEE YA!"))
+    assert not act._is_yes_no(reading("multichoice", "YES", "NO", "INFO"))
+
+
+@pytest.mark.rom
+def test_chain_ends_on_an_unknown_name_a_button_or_a_turn(bridge):
+    adapter = start(bridge, STATES / "fx_wild_battle_menu.state")
+    r = run(adapter, "bag", "rope")
+    assert r.feedback == ('Chose BAG: the bag opened, then "rope" is not an entry of this menu, so nothing was chosen. '
+                          'The entries are: CANCEL.')
+    assert r.stop_event == "choice_failed" and chosen(r, 1)["presses"] == 0 and went_on(r) == ["14", None]
+    adapter = start(bridge, STATES / "fx_wild_battle_menu.state")
+    r = run(adapter, "bag", A)
+    assert r.executed == (Choose("bag"),) and r.stop_event == "dialog_changed"
+    assert r.feedback == "Chose BAG: the bag opened. The screen changed after BAG, so the action you sent after it was not run."
+    adapter = start(bridge, STATES / "fx_wild_battle_menu.state")
+    r = run(adapter, "fight", "growl", "fight", "scratch")     # the turn's messages: row 8, as before
+    assert r.feedback == ("Chose FIGHT: the move list opened, then chose GROWL and the turn played out. The screen "
+                          "changed after GROWL, so the 2 actions you sent after it were not run.")
+    assert r.executed == (Choose("fight"), Choose("growl")) and r.stop_event == "dialog_changed"
+    assert went_on(r) == [None, None]       # FIGHT then a move goes on by row 13, not by the chain rule
+
+
+LARGE_BAG = ("ANTIDOTE", "BURN HEAL", "ICE HEAL", "AWAKENING", "PARLYZ HEAL", "FULL RESTORE", "MAX POTION",
+             "HYPER POTION", "SUPER POTION", "FULL HEAL", "REVIVE", "MAX REVIVE", "FRESH WATER", "SODA POP",
+             "LEMONADE", "MOOMOO MILK", "ENERGYPOWDER", "ENERGY ROOT", "HEAL POWDER", "REVIVAL HERB", "ETHER",
+             "MAX ETHER", "ELIXIR", "MAX ELIXIR", "X ATTACK", "X DEFEND", "X SPEED", "ESCAPE ROPE", "REPEL")
+
+
+@pytest.mark.rom
+def test_a_large_bag_in_the_field(bridge):
+    adapter = start(bridge, STATES / "s5_viridian_pokedex.state", "S5")
+    for name in LARGE_BAG:
+        adapter.operator_command(f"give {name} 3")
+    adapter.operator_command("give ULTRA BALL 2")
+    # The facts cut the bag at 16 items in all (facts.MAX_BAG_ITEMS_SHOWN): the balls are not named there.
+    assert adapter.observe().facts_text.split("Bag: ")[1].split("\n")[0].endswith("Soda Pop x3, Lemonade x3; and 16 more")
+    run(adapter, START)
+    r = run(adapter, "bag", "repel")        # the 30th entry: 29 presses down, the list scrolls
+    assert r.feedback == "Chose BAG: the bag opened, then chose REPEL: an item submenu opened."
+    assert chosen(r, 1)["moves"] == ["DOWN"] * 29
+    assert act.read_mode(bridge, adapter.profile).text.startswith("REPEL is selected.")
+    run(adapter, B)
+    text = adapter.observe().dialog_text
+    assert text.startswith("Bag pocket: ITEMS\nPOTION x1\nANTIDOTE x3\n") and "REPEL x3\nCANCEL\n" in text
+    assert "Other pockets: POKé BALLS: POKé BALL x5, ULTRA BALL x2." in text and len(text.splitlines()) == 34
+    r = run(adapter, "ultra ball", "cancel", "potion")     # another pocket, back, then all the way up
+    assert r.feedback == ("Chose ULTRA BALL from the POKé BALLS pocket: an item submenu opened, then chose CANCEL: "
+                          "went back to the bag, then chose POTION from the ITEMS pocket: an item submenu opened.")
+    assert chosen(r, 0)["moves"] == ["RIGHT", "RIGHT", "DOWN"] and chosen(r, 2)["moves"] == ["LEFT", "LEFT"] + ["UP"] * 29
+
+
+@pytest.mark.rom
+def test_a_large_bag_in_battle(bridge, monkeypatch):
+    from harness.gen3 import cheats
+    # The cheats refuse anything but the free field; the battle bag reads the save block's bag when it
+    # opens, so writing it at the action menu is safe for a test.
+    monkeypatch.setattr(cheats.Cheats, "_require_free", lambda self, what: None)
+    adapter = start(bridge, FIX / "results" / "forest_full_hp_battle.state")
+    for name in LARGE_BAG:
+        adapter.operator_command(f"give {name} 3")
+    adapter.operator_command("give GREAT BALL 2")
+    r = run(adapter, "bag", "great ball", "use")
+    assert r.feedback.startswith("Chose BAG: the bag opened, then chose GREAT BALL from the POKé BALLS pocket: an item "
+                                 "submenu opened, then chose USE and the turn played out.")
+    assert chosen(r, 1)["moves"] == ["RIGHT", "DOWN"] and "Bag lost Great Ball x1." in r.feedback
+    r = run(adapter, "bag")
+    text = adapter.observe().dialog_text
+    assert text.startswith("Bag pocket: POKé BALLS\nPOKé BALL x11\nGREAT BALL x1\nCANCEL\nOther pockets: ")
+    others = text.split("Other pockets: ")[1]
+    assert all(f"{name} x" in others for name in LARGE_BAG) and "KEY ITEMS: TEACHY TV." in others
+    r = run(adapter, "max elixir", "use", "charmeleon")     # the 25th of 31 entries, from another pocket
+    assert chosen(r, 0)["pocket"] == "ITEMS" and chosen(r, 0)["moves"] == ["LEFT", "LEFT"] + ["DOWN"] * 24
+    assert r.feedback.startswith("Chose MAX ELIXIR from the ITEMS pocket: an item submenu opened, then chose USE: the "
+                                 "Pokémon list opened, then chose CHARMELEON: a message appeared.")
+    assert r.seen_text == ("It won't have any effect.",) and went_on(r) == ["6", "10", None]
+
+
+@pytest.mark.rom
+def test_a_chain_twice_gives_the_same_frames(bridge):
+    pictures = []
+    for _ in range(2):
+        adapter = start(bridge, FIX / "results" / "forest_no_pp_battle.state")
+        results = [run(adapter, "bag", "potion", "use", "charmeleon"), run(adapter, "fight", "growl"),
+                   run(adapter, "pokemon", "charmeleon", "summary")]
+        pictures.append((bridge.frame().tobytes(), bridge.frame_count(), [r.feedback for r in results],
+                         [r.details["chooses"] for r in results], [r.seen_text for r in results]))
+    assert pictures[0] == pictures[1]
