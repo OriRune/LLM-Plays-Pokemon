@@ -849,10 +849,15 @@ class WaitingGoal:
     mark: str | None = None
     stamp: GoalStamp | None = None
     ladder: LadderRecord | None = None
+    block: str | None = None
+    """For ``why`` "blocked": the evidence line the model chose, whole. While the record still holds it
+    (``wake_waiting``'s ``holds``) the goal goes on waiting through a change of the story mark."""
 
     def to_json(self) -> dict[str, object]:
         data: dict[str, object] = {"text": self.text, "turn": self.turn, "why": self.why, "reason": self.reason,
                                    "mark": self.mark}
+        if self.block is not None:
+            data["block"] = self.block
         if self.stamp is not None:
             data["stamp"] = self.stamp.to_json()
         if self.ladder is not None:
@@ -870,7 +875,9 @@ class WaitingGoal:
         reason = data.get("reason") if isinstance(data.get("reason"), str) else ""
         mark = data.get("mark") if isinstance(data.get("mark"), str) else None
         stamp = _load_stamps({clean_goal(text): data.get("stamp")}, [clean_goal(text)]).get(clean_goal(text))
-        return cls(clean_goal(text), turn, why, clean_line(reason), mark, stamp, LadderRecord.from_json(data.get("ladder")))
+        block = data.get("block") if isinstance(data.get("block"), str) and data.get("block").strip() else None
+        return cls(clean_goal(text), turn, why, clean_line(reason), mark, stamp, LadderRecord.from_json(data.get("ladder")),
+                   block)
 
 
 MAX_WAITING = 5
@@ -1492,7 +1499,7 @@ class KnowledgeBase:
         return [change] if change is not None else []
 
     def ladder_wait(self, goal: str, turn: int, why: str, reason: str, mark: str | None,
-                    record: LadderRecord | None = None) -> list[Change]:
+                    record: LadderRecord | None = None, block: str | None = None) -> list[Change]:
         """``goal`` leaves the goals to wait for the game to change (``why`` one of ``WAIT_REASONS``, ``reason``
         the sentence shown with it, ``mark`` the story mark now), keeping its stamp and ladder record (or
         ``record``). Past ``MAX_WAITING`` the oldest waiting goal is set aside. Saves."""
@@ -1502,7 +1509,7 @@ class KnowledgeBase:
         change = self._drop_goal(goal, turn, why if why.startswith("ladder") else f"ladder_{why}")
         before = list(self._waiting)
         self._waiting = [w for w in self._waiting if not same_words(w.text, goal)]
-        self._waiting.append(WaitingGoal(goal, turn, why, clean_line(reason), mark, stamp, ladder))
+        self._waiting.append(WaitingGoal(goal, turn, why, clean_line(reason), mark, stamp, ladder, block))
         changes = [c for c in (change,) if c is not None]
         if len(self._waiting) > MAX_WAITING:
             oldest = self._waiting[: len(self._waiting) - MAX_WAITING]
@@ -1586,17 +1593,35 @@ class KnowledgeBase:
         self.save()
         return changes
 
-    def wake_waiting(self, mark: str | None, turn: int) -> tuple[list[Change], list[WaitingGoal]]:
+    def wake_waiting(self, mark: str | None, turn: int,
+                     holds: Callable[[WaitingGoal], bool] | None = None) -> tuple[list[Change], list[WaitingGoal]]:
         """Every waiting goal set to wait under another mark than ``mark`` comes back to the end of the
         goals, with its stamp and ladder record (one that no longer fits, past ``MAX_GOALS``, is set aside).
-        None changes nothing. Returns the changes and the goals woken. Saves when any woke."""
+        A goal that waits for a block (``WaitingGoal.block``) of which ``holds`` says it is still so goes
+        on waiting under the new mark: something else in the game changed, not what stops it (on Dec 2,
+        2026 a Potion handed over on Route 1 brought back the goal about a boy who had left, and the 12B
+        walked back to the lab for it). None changes nothing. Returns the changes and the goals woken.
+        Saves when any woke or was kept."""
         if mark is None or not self._waiting:
             return [], []
-        woken = [w for w in self._waiting if w.mark != mark]
-        if not woken:
+        due = [w for w in self._waiting if w.mark != mark]
+        if not due:
             return [], []
+        kept: list[WaitingGoal] = []
+        if holds is not None:
+            for w in due:
+                try:
+                    still = w.why == "blocked" and w.block is not None and bool(holds(w))
+                except Exception:
+                    still = False
+                if still:
+                    kept.append(w)
+        woken = [w for w in due if w not in kept]
         before = list(self._waiting)
-        self._waiting = [w for w in self._waiting if w.mark == mark]
+        self._waiting = [replace(w, mark=mark) if w in kept else w for w in self._waiting if w.mark == mark or w in kept]
+        if not woken:
+            self.save()
+            return [], []
         old = list(self._goals)
         back = [w for w in woken if not any(same_words(w.text, g) for g in old)]
         room = max(0, MAX_GOALS - len(old))

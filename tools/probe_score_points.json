@@ -1,0 +1,6814 @@
+{
+ "version": 1,
+ "made": "2026-12-01T18:56:06",
+ "trials": {
+  "game-12011122": {
+   "trial": "runs/20261201-112234_gemma-4-12b-it-qat-q4_0_open_run_full/trial_1",
+   "status": {
+    "first": 1,
+    "checked": 300,
+    "diverged": null,
+    "frames_checked": 300
+   },
+   "first": 1,
+   "last": 300
+  },
+  "game-12011234": {
+   "trial": "runs/20261201-123454_gemma-4-12b-it-qat-q4_0_open_run_full/trial_1",
+   "status": {
+    "first": 1,
+    "checked": 300,
+    "diverged": null,
+    "frames_checked": 300
+   },
+   "first": 1,
+   "last": 300
+  },
+  "game-12011347": {
+   "trial": "runs/20261201-134753_gemma-4-12b-it-qat-q4_0_open_run_full/trial_1",
+   "status": {
+    "first": 1,
+    "checked": 150,
+    "diverged": null,
+    "frames_checked": 150
+   },
+   "first": 1,
+   "last": 150
+  },
+  "game-12011426": {
+   "trial": "runs/20261201-142620_gemma-4-12b-it-qat-q4_0_open_run_full/trial_1",
+   "status": {
+    "first": 1,
+    "checked": 150,
+    "diverged": null,
+    "frames_checked": 150
+   },
+   "first": 1,
+   "last": 150
+  },
+  "e1-12010051": {
+   "trial": "runs/bench/20261201-005144_gemma-4-12b-it-qat-q4_0_e1_parcel_full/trial_1",
+   "status": {
+    "first": 311,
+    "checked": 200,
+    "diverged": null,
+    "frames_checked": 200
+   },
+   "first": 311,
+   "last": 510
+  },
+  "b3-12010444": {
+   "trial": "runs/bench/20261201-044430_gemma-4-12b-it-qat-q4_0_b3_wild_low_hp_full/trial_1",
+   "status": {
+    "first": 1,
+    "checked": 4,
+    "diverged": null,
+    "frames_checked": 4
+   },
+   "first": 1,
+   "last": 4
+  },
+  "b5-12010451": {
+   "trial": "runs/bench/20261201-045130_gemma-4-12b-it-qat-q4_0_b5_bug_catcher_full/trial_1",
+   "status": {
+    "first": 1,
+    "checked": 17,
+    "diverged": null,
+    "frames_checked": 17
+   },
+   "first": 1,
+   "last": 17
+  },
+  "b3-12010511": {
+   "trial": "runs/bench/20261201-051119_gemma-4-12b-it-qat-q4_0_b3_wild_low_hp_full/trial_1",
+   "status": {
+    "first": 1,
+    "checked": 10,
+    "diverged": null,
+    "frames_checked": 10
+   },
+   "first": 1,
+   "last": 10
+  },
+  "b5-12010516": {
+   "trial": "runs/bench/20261201-051651_gemma-4-12b-it-qat-q4_0_b5_bug_catcher_full/trial_1",
+   "status": {
+    "first": 1,
+    "checked": 10,
+    "diverged": null,
+    "frames_checked": 10
+   },
+   "first": 1,
+   "last": 10
+  },
+  "e4-12010539": {
+   "trial": "runs/bench/20261201-053932_gemma-4-12b-it-qat-q4_0_e4_starter_full/trial_1",
+   "status": {
+    "first": 51,
+    "checked": 100,
+    "diverged": null,
+    "frames_checked": 100
+   },
+   "first": 51,
+   "last": 150
+  },
+  "e2-12010721": {
+   "trial": "runs/bench/20261201-072104_gemma-4-12b-it-qat-q4_0_e2_stale_goal_full/trial_1",
+   "status": {
+    "first": 101,
+    "checked": 150,
+    "diverged": null,
+    "frames_checked": 150
+   },
+   "first": 101,
+   "last": 250
+  }
+ },
+ "points": [
+  {
+   "id": "e1-12010051-t351",
+   "class": "stall",
+   "why": "No act in the 25 turns before earned a positive point; the play stayed in 2 places (Viridian City; Viridian City - Mart), 10 distinct end tiles.",
+   "trial": "runs/bench/20261201-005144_gemma-4-12b-it-qat-q4_0_e1_parcel_full/trial_1",
+   "turn": 351,
+   "first_turn": 311,
+   "menu_choice": false,
+   "source": {
+    "state": "runs/bench/20261201-005144_gemma-4-12b-it-qat-q4_0_e1_parcel_full/trial_1/checkpoints/turn_000350.state",
+    "state_turn": 350,
+    "replay_turns": 0,
+    "kind": "checkpoint"
+   },
+   "location": "Viridian City - Mart",
+   "position": [
+    5,
+    3,
+    4,
+    3
+   ],
+   "mode": "overworld",
+   "detail": "free",
+   "logged_actions": [
+    {
+     "walk_to": [
+      6,
+      3
+     ]
+    }
+   ],
+   "logged_actions_text": "walk to (6,3)",
+   "logged_end": [
+    5,
+    3,
+    5,
+    3
+   ],
+   "logged_reply": "{\"comment\": \"I'm in the Mart. I see a clerk, a youngster, and a woman. I need to talk to the youngster first.\", \"reasoning\": \"The youngster is at (6,3), which is to my right. I will walk towards him.\", \"actions\": [{\"walk_to\": [6, 3]}]}",
+   "logged_seed": 1003005466,
+   "logged_thinking": "off",
+   "logged_prompt_tokens": 4485,
+   "screenshot": true,
+   "target_text": "Nothing left here. In School (2 exits away, first through the exit mat at (4,7), 4 steps from here (south of you), then press DOWN): the north side has not been seen.",
+   "target_tile": [
+    4,
+    7
+   ],
+   "target_kind": "elsewhere",
+   "oldest_goal": "Talk to the youngster in the Mart",
+   "damaging_moves": [
+    "Tackle"
+   ],
+   "score": {
+    "total": 5,
+    "total_no_penalties": 11,
+    "last": {},
+    "window": {
+     "talk": 3,
+     "ground": 2,
+     "notice": 3
+    },
+    "window_from": 311,
+    "window_to": 350
+   },
+   "prior": {
+    "items": [
+     "Oak's Parcel",
+     "Potion"
+    ],
+    "flags_max": 123
+   },
+   "history": {
+    "same_tile_actions_10": [
+     {
+      "turn": 341,
+      "actions": [
+       {
+        "walk_to": [
+         13,
+         17
+        ]
+       }
+      ]
+     },
+     {
+      "turn": 342,
+      "actions": [
+       {
+        "button": "DOWN",
+        "count": 4
+       }
+      ]
+     }
+    ],
+    "end_spots_30": [
+     [
+      5,
+      3,
+      9,
+      5
+     ],
+     [
+      5,
+      3,
+      6,
+      4
+     ],
+     [
+      5,
+      3,
+      6,
+      4
+     ],
+     [
+      5,
+      3,
+      6,
+      4
+     ],
+     [
+      5,
+      3,
+      6,
+      4
+     ],
+     [
+      5,
+      3,
+      6,
+      3
+     ],
+     [
+      5,
+      3,
+      6,
+      3
+     ],
+     [
+      5,
+      3,
+      4,
+      3
+     ],
+     [
+      5,
+      3,
+      9,
+      3
+     ],
+     [
+      5,
+      3,
+      7,
+      3
+     ],
+     [
+      5,
+      3,
+      9,
+      3
+     ],
+     [
+      5,
+      3,
+      5,
+      2
+     ],
+     [
+      5,
+      3,
+      5,
+      2
+     ],
+     [
+      5,
+      3,
+      9,
+      3
+     ],
+     [
+      5,
+      3,
+      4,
+      3
+     ],
+     [
+      3,
+      1,
+      36,
+      20
+     ],
+     [
+      5,
+      3,
+      4,
+      7
+     ],
+     [
+      5,
+      3,
+      9,
+      7
+     ],
+     [
+      5,
+      3,
+      9,
+      7
+     ],
+     [
+      5,
+      3,
+      4,
+      3
+     ],
+     [
+      5,
+      3,
+      4,
+      3
+     ],
+     [
+      5,
+      3,
+      4,
+      7
+     ],
+     [
+      5,
+      3,
+      5,
+      2
+     ],
+     [
+      5,
+      3,
+      6,
+      2
+     ],
+     [
+      5,
+      3,
+      7,
+      3
+     ],
+     [
+      5,
+      3,
+      7,
+      3
+     ],
+     [
+      5,
+      3,
+      7,
+      2
+     ],
+     [
+      5,
+      3,
+      7,
+      2
+     ],
+     [
+      5,
+      3,
+      7,
+      2
+     ],
+     [
+      5,
+      3,
+      4,
+      3
+     ]
+    ]
+   },
+   "acceptable": null,
+   "acceptable_text": null,
+   "state_check": {
+    "ok": true,
+    "what": null,
+    "checked": 1,
+    "frames_checked": 1
+   }
+  },
+  {
+   "id": "e4-12010539-t133",
+   "class": "stall",
+   "why": "No act in the 25 turns before earned a positive point; the play stayed in 3 places (Pallet Town; Pallet Town - Professor Oak's Lab; Pallet Town - your house 1F), the same actions were sent 3 times from one tile.",
+   "trial": "runs/bench/20261201-053932_gemma-4-12b-it-qat-q4_0_e4_starter_full/trial_1",
+   "turn": 133,
+   "first_turn": 51,
+   "menu_choice": false,
+   "source": {
+    "state": "runs/bench/20261201-053932_gemma-4-12b-it-qat-q4_0_e4_starter_full/trial_1/checkpoints/turn_000100.state",
+    "state_turn": 100,
+    "replay_turns": 32,
+    "kind": "checkpoint"
+   },
+   "location": "Pallet Town",
+   "position": [
+    3,
+    0,
+    6,
+    8
+   ],
+   "mode": "overworld",
+   "detail": "free",
+   "logged_actions": [
+    {
+     "walk_to": [
+      4,
+      7
+     ]
+    }
+   ],
+   "logged_actions_text": "walk to (4,7)",
+   "logged_end": [
+    3,
+    0,
+    4,
+    8
+   ],
+   "logged_reply": "{\"comment\": \"I'm currently in Pallet Town. I know Professor Oak is next door to RED's house, so I need to head towards (4,7) and then look for him nearby.\", \"reasoning\": \"I need to get to RED's house at (4,7) to find Professor Oak.\", \"actions\": [{\"walk_to\": [4,7]}]}",
+   "logged_seed": 1001003934,
+   "logged_thinking": "off",
+   "logged_prompt_tokens": 4139,
+   "screenshot": true,
+   "target_text": "The south side of this place has not been seen: (4,15), 9 steps from here (south of you), brings more of it into view.",
+   "target_tile": [
+    4,
+    15
+   ],
+   "target_kind": "side",
+   "oldest_goal": "Find Professor Oak",
+   "damaging_moves": [],
+   "score": {
+    "total": 29,
+    "total_no_penalties": 51,
+    "last": {},
+    "window": {
+     "notice": 6,
+     "ground": 2,
+     "sign": 1
+    },
+    "window_from": 83,
+    "window_to": 132
+   },
+   "prior": {
+    "items": [
+     "Potion"
+    ],
+    "flags_max": 115
+   },
+   "history": {
+    "same_tile_actions_10": [
+     {
+      "turn": 125,
+      "actions": [
+       {
+        "walk_to": [
+         4,
+         7
+        ]
+       }
+      ]
+     },
+     {
+      "turn": 128,
+      "actions": [
+       {
+        "walk_to": [
+         4,
+         7
+        ]
+       }
+      ]
+     }
+    ],
+    "end_spots_30": [
+     [
+      3,
+      0,
+      3,
+      7
+     ],
+     [
+      3,
+      0,
+      3,
+      7
+     ],
+     [
+      3,
+      0,
+      3,
+      7
+     ],
+     [
+      3,
+      0,
+      3,
+      6
+     ],
+     [
+      3,
+      0,
+      3,
+      2
+     ],
+     [
+      3,
+      0,
+      3,
+      7
+     ],
+     [
+      3,
+      0,
+      4,
+      8
+     ],
+     [
+      4,
+      0,
+      4,
+      8
+     ],
+     [
+      3,
+      0,
+      6,
+      8
+     ],
+     [
+      3,
+      0,
+      4,
+      8
+     ],
+     [
+      3,
+      0,
+      4,
+      8
+     ],
+     [
+      4,
+      3,
+      6,
+      12
+     ],
+     [
+      4,
+      3,
+      4,
+      11
+     ],
+     [
+      4,
+      3,
+      10,
+      10
+     ],
+     [
+      4,
+      3,
+      10,
+      9
+     ],
+     [
+      4,
+      3,
+      10,
+      10
+     ],
+     [
+      4,
+      3,
+      10,
+      9
+     ],
+     [
+      4,
+      3,
+      4,
+      11
+     ],
+     [
+      3,
+      0,
+      16,
+      14
+     ],
+     [
+      3,
+      0,
+      4,
+      8
+     ],
+     [
+      3,
+      0,
+      5,
+      8
+     ],
+     [
+      3,
+      0,
+      6,
+      8
+     ],
+     [
+      3,
+      0,
+      4,
+      8
+     ],
+     [
+      4,
+      0,
+      4,
+      8
+     ],
+     [
+      3,
+      0,
+      6,
+      8
+     ],
+     [
+      3,
+      0,
+      4,
+      8
+     ],
+     [
+      3,
+      0,
+      4,
+      8
+     ],
+     [
+      3,
+      0,
+      5,
+      8
+     ],
+     [
+      3,
+      0,
+      4,
+      8
+     ],
+     [
+      3,
+      0,
+      6,
+      8
+     ]
+    ]
+   },
+   "acceptable": null,
+   "acceptable_text": null,
+   "state_check": {
+    "ok": true,
+    "what": null,
+    "checked": 33,
+    "frames_checked": 33
+   }
+  },
+  {
+   "id": "game-12011122-t270",
+   "class": "stall",
+   "why": "No act in the 25 turns before earned a positive point; the play stayed in 3 places (Pallet Town; Pallet Town - Professor Oak's Lab; Pallet Town - your house 1F), the same actions were sent 3 times from one tile.",
+   "trial": "runs/20261201-112234_gemma-4-12b-it-qat-q4_0_open_run_full/trial_1",
+   "turn": 270,
+   "first_turn": 1,
+   "menu_choice": true,
+   "source": {
+    "state": "runs/20261201-112234_gemma-4-12b-it-qat-q4_0_open_run_full/trial_1/checkpoints/turn_000250.state",
+    "state_turn": 250,
+    "replay_turns": 19,
+    "kind": "checkpoint"
+   },
+   "location": "Pallet Town",
+   "position": [
+    3,
+    0,
+    16,
+    14
+   ],
+   "mode": "overworld",
+   "detail": "free",
+   "logged_actions": [
+    {
+     "walk_to": [
+      13,
+      17
+     ]
+    }
+   ],
+   "logged_actions_text": "walk to (13,17)",
+   "logged_end": [
+    3,
+    0,
+    13,
+    17
+   ],
+   "logged_reply": "{\"comment\": \"I'm back in Pallet Town. I need to find Professor Oak's house now.\", \"reasoning\": \"I need to find Professor Oak's house. I'll start by exploring the area around the lab and the town center.\", \"actions\": [{\"walk_to\": [13, 17]}]}",
+   "logged_seed": 1001004893,
+   "logged_thinking": "off",
+   "logged_prompt_tokens": 5042,
+   "screenshot": true,
+   "target_text": "The north side of this place has not been seen: (16,2), 20 steps from here (north of you), brings more of it into view.",
+   "target_tile": [
+    16,
+    2
+   ],
+   "target_kind": "side",
+   "oldest_goal": "Go to Professor Oak's house",
+   "damaging_moves": [
+    "Tackle"
+   ],
+   "score": {
+    "total": 173,
+    "total_no_penalties": 203,
+    "last": {},
+    "window": {
+     "ground": 1,
+     "notice": 4
+    },
+    "window_from": 220,
+    "window_to": 269
+   },
+   "prior": {
+    "items": [
+     "Potion"
+    ],
+    "flags_max": 121
+   },
+   "history": {
+    "same_tile_actions_10": [
+     {
+      "turn": 267,
+      "actions": [
+       {
+        "walk_to": [
+         16,
+         15
+        ]
+       }
+      ]
+     }
+    ],
+    "end_spots_30": [
+     [
+      3,
+      0,
+      9,
+      8
+     ],
+     [
+      3,
+      0,
+      9,
+      10
+     ],
+     [
+      3,
+      0,
+      10,
+      10
+     ],
+     [
+      3,
+      0,
+      4,
+      10
+     ],
+     [
+      3,
+      0,
+      12,
+      0
+     ],
+     [
+      3,
+      0,
+      12,
+      1
+     ],
+     [
+      3,
+      0,
+      12,
+      4
+     ],
+     [
+      3,
+      0,
+      12,
+      7
+     ],
+     [
+      3,
+      0,
+      12,
+      4
+     ],
+     [
+      3,
+      0,
+      12,
+      1
+     ],
+     [
+      3,
+      0,
+      13,
+      1
+     ],
+     [
+      4,
+      3,
+      6,
+      12
+     ],
+     [
+      3,
+      0,
+      16,
+      14
+     ],
+     [
+      3,
+      0,
+      10,
+      11
+     ],
+     [
+      3,
+      0,
+      10,
+      11
+     ],
+     [
+      3,
+      0,
+      10,
+      8
+     ],
+     [
+      3,
+      0,
+      10,
+      5
+     ],
+     [
+      3,
+      0,
+      10,
+      2
+     ],
+     [
+      3,
+      0,
+      10,
+      2
+     ],
+     [
+      3,
+      0,
+      13,
+      2
+     ],
+     [
+      4,
+      0,
+      4,
+      8
+     ],
+     [
+      3,
+      0,
+      6,
+      8
+     ],
+     [
+      3,
+      0,
+      9,
+      8
+     ],
+     [
+      3,
+      0,
+      12,
+      8
+     ],
+     [
+      3,
+      0,
+      12,
+      4
+     ],
+     [
+      4,
+      3,
+      6,
+      12
+     ],
+     [
+      3,
+      0,
+      16,
+      14
+     ],
+     [
+      3,
+      0,
+      16,
+      15
+     ],
+     [
+      4,
+      3,
+      6,
+      12
+     ],
+     [
+      3,
+      0,
+      16,
+      14
+     ]
+    ]
+   },
+   "acceptable": null,
+   "acceptable_text": null,
+   "state_check": {
+    "ok": true,
+    "what": null,
+    "checked": 20,
+    "frames_checked": 20
+   }
+  },
+  {
+   "id": "game-12011234-t260",
+   "class": "stall",
+   "why": "No act in the 25 turns before earned a positive point; the play stayed in 2 places (Pallet Town; Pallet Town - Professor Oak's Lab), the same actions were sent 4 times from one tile.",
+   "trial": "runs/20261201-123454_gemma-4-12b-it-qat-q4_0_open_run_full/trial_1",
+   "turn": 260,
+   "first_turn": 1,
+   "menu_choice": false,
+   "source": {
+    "state": "runs/20261201-123454_gemma-4-12b-it-qat-q4_0_open_run_full/trial_1/checkpoints/turn_000250.state",
+    "state_turn": 250,
+    "replay_turns": 9,
+    "kind": "checkpoint"
+   },
+   "location": "Pallet Town",
+   "position": [
+    3,
+    0,
+    16,
+    15
+   ],
+   "mode": "overworld",
+   "detail": "free",
+   "logged_actions": [
+    {
+     "walk_to": [
+      16,
+      13
+     ]
+    },
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "logged_actions_text": "walk to (16,13), A",
+   "logged_end": [
+    4,
+    3,
+    6,
+    12
+   ],
+   "logged_reply": "{\"comment\": \"I haven't found anything useful for healing Bulbasaur yet. I'll head back into the lab to check the PC system again.\", \"reasoning\": \"I'm currently outside the lab, so I'll walk up to the door and enter.\", \"actions\": [{\"walk_to\": [16, 13]}, {\"button\": \"A\"}]}",
+   "logged_seed": 1001004823,
+   "logged_thinking": "medium",
+   "logged_prompt_tokens": 8125,
+   "screenshot": true,
+   "target_text": "The south side of this place has not been seen: (10,15), 6 steps from here (west of you), brings more of it into view.",
+   "target_tile": [
+    10,
+    15
+   ],
+   "target_kind": "side",
+   "oldest_goal": "Find a way to heal Bulbasaur",
+   "damaging_moves": [
+    "Tackle"
+   ],
+   "score": {
+    "total": 150,
+    "total_no_penalties": 210,
+    "last": {
+     "notice": 1
+    },
+    "window": {
+     "notice": 6,
+     "ground": 1
+    },
+    "window_from": 210,
+    "window_to": 259
+   },
+   "prior": {
+    "items": [
+     "Potion"
+    ],
+    "flags_max": 122
+   },
+   "history": {
+    "same_tile_actions_10": [],
+    "end_spots_30": [
+     [
+      4,
+      3,
+      10,
+      9
+     ],
+     [
+      3,
+      0,
+      16,
+      14
+     ],
+     [
+      3,
+      0,
+      16,
+      15
+     ],
+     [
+      3,
+      0,
+      3,
+      9
+     ],
+     [
+      3,
+      0,
+      3,
+      4
+     ],
+     [
+      3,
+      0,
+      3,
+      7
+     ],
+     [
+      3,
+      0,
+      2,
+      11
+     ],
+     [
+      3,
+      0,
+      2,
+      13
+     ],
+     [
+      3,
+      0,
+      5,
+      13
+     ],
+     [
+      3,
+      0,
+      5,
+      13
+     ],
+     [
+      3,
+      0,
+      5,
+      13
+     ],
+     [
+      4,
+      3,
+      6,
+      12
+     ],
+     [
+      4,
+      3,
+      4,
+      11
+     ],
+     [
+      4,
+      3,
+      5,
+      3
+     ],
+     [
+      4,
+      3,
+      5,
+      3
+     ],
+     [
+      4,
+      3,
+      9,
+      3
+     ],
+     [
+      4,
+      3,
+      10,
+      10
+     ],
+     [
+      4,
+      3,
+      10,
+      9
+     ],
+     [
+      4,
+      3,
+      10,
+      9
+     ],
+     [
+      4,
+      3,
+      10,
+      9
+     ],
+     [
+      4,
+      3,
+      10,
+      9
+     ],
+     [
+      4,
+      3,
+      12,
+      9
+     ],
+     [
+      4,
+      3,
+      12,
+      10
+     ],
+     [
+      4,
+      3,
+      10,
+      9
+     ],
+     [
+      4,
+      3,
+      10,
+      9
+     ],
+     [
+      4,
+      3,
+      12,
+      9
+     ],
+     [
+      4,
+      3,
+      12,
+      9
+     ],
+     [
+      4,
+      3,
+      12,
+      9
+     ],
+     [
+      3,
+      0,
+      16,
+      14
+     ],
+     [
+      3,
+      0,
+      16,
+      15
+     ]
+    ]
+   },
+   "acceptable": null,
+   "acceptable_text": null,
+   "state_check": {
+    "ok": true,
+    "what": null,
+    "checked": 10,
+    "frames_checked": 10
+   }
+  },
+  {
+   "id": "e4-12010539-t139",
+   "class": "stall",
+   "why": "No act in the 25 turns before earned a positive point; the play stayed in 3 places (Pallet Town; Pallet Town - Professor Oak's Lab; Pallet Town - your house 1F), the same actions were sent 4 times from one tile.",
+   "trial": "runs/bench/20261201-053932_gemma-4-12b-it-qat-q4_0_e4_starter_full/trial_1",
+   "turn": 139,
+   "first_turn": 51,
+   "menu_choice": false,
+   "source": {
+    "state": "runs/bench/20261201-053932_gemma-4-12b-it-qat-q4_0_e4_starter_full/trial_1/checkpoints/turn_000100.state",
+    "state_turn": 100,
+    "replay_turns": 38,
+    "kind": "checkpoint"
+   },
+   "location": "Pallet Town - Professor Oak's Lab",
+   "position": [
+    4,
+    3,
+    6,
+    12
+   ],
+   "mode": "overworld",
+   "detail": "free",
+   "logged_actions": [
+    {
+     "walk_to": [
+      2,
+      10
+     ]
+    }
+   ],
+   "logged_actions_text": "walk to (2,10)",
+   "logged_end": [
+    4,
+    3,
+    2,
+    10
+   ],
+   "logged_reply": "{\"comment\": \"I've entered the lab. There are several scientists and a worker here. I should talk to the worker first.\", \"reasoning\": \"I see a worker at (2,10) who I haven't talked to yet. I'll head towards him.\", \"actions\": [{\"walk_to\": [2, 10]}], \"goals\": [\"Find Professor Oak [written turn 10, while in Pallet Town]\"], \"side_goals\": [\"Explore the boundaries of Pallet Town (North, South, East) [written turn 36, while in Pallet Town]\"], \"done\": [\"I will explore the interior of Professor Oak's Lab by moving in different directions and interacting with objects\"], \"next\": \"I will talk to the worker at (2,10) to see if he has any information about Professor Oak.\"}",
+   "logged_seed": 1001003976,
+   "logged_thinking": "off",
+   "logged_prompt_tokens": 4063,
+   "screenshot": true,
+   "target_text": "The north side of this place has not been seen: (6,9), 3 steps from here (north of you), brings more of it into view.",
+   "target_tile": [
+    6,
+    9
+   ],
+   "target_kind": "side",
+   "oldest_goal": "Find Professor Oak",
+   "damaging_moves": [],
+   "score": {
+    "total": 27,
+    "total_no_penalties": 51,
+    "last": {},
+    "window": {
+     "ground": 2,
+     "sign": 1,
+     "notice": 6
+    },
+    "window_from": 89,
+    "window_to": 138
+   },
+   "prior": {
+    "items": [
+     "Potion"
+    ],
+    "flags_max": 115
+   },
+   "history": {
+    "same_tile_actions_10": [],
+    "end_spots_30": [
+     [
+      3,
+      0,
+      4,
+      8
+     ],
+     [
+      4,
+      0,
+      4,
+      8
+     ],
+     [
+      3,
+      0,
+      6,
+      8
+     ],
+     [
+      3,
+      0,
+      4,
+      8
+     ],
+     [
+      3,
+      0,
+      4,
+      8
+     ],
+     [
+      4,
+      3,
+      6,
+      12
+     ],
+     [
+      4,
+      3,
+      4,
+      11
+     ],
+     [
+      4,
+      3,
+      10,
+      10
+     ],
+     [
+      4,
+      3,
+      10,
+      9
+     ],
+     [
+      4,
+      3,
+      10,
+      10
+     ],
+     [
+      4,
+      3,
+      10,
+      9
+     ],
+     [
+      4,
+      3,
+      4,
+      11
+     ],
+     [
+      3,
+      0,
+      16,
+      14
+     ],
+     [
+      3,
+      0,
+      4,
+      8
+     ],
+     [
+      3,
+      0,
+      5,
+      8
+     ],
+     [
+      3,
+      0,
+      6,
+      8
+     ],
+     [
+      3,
+      0,
+      4,
+      8
+     ],
+     [
+      4,
+      0,
+      4,
+      8
+     ],
+     [
+      3,
+      0,
+      6,
+      8
+     ],
+     [
+      3,
+      0,
+      4,
+      8
+     ],
+     [
+      3,
+      0,
+      4,
+      8
+     ],
+     [
+      3,
+      0,
+      5,
+      8
+     ],
+     [
+      3,
+      0,
+      4,
+      8
+     ],
+     [
+      3,
+      0,
+      6,
+      8
+     ],
+     [
+      3,
+      0,
+      4,
+      8
+     ],
+     [
+      3,
+      0,
+      5,
+      8
+     ],
+     [
+      3,
+      0,
+      4,
+      8
+     ],
+     [
+      3,
+      0,
+      6,
+      8
+     ],
+     [
+      3,
+      0,
+      4,
+      8
+     ],
+     [
+      4,
+      3,
+      6,
+      12
+     ]
+    ]
+   },
+   "acceptable": null,
+   "acceptable_text": null,
+   "state_check": {
+    "ok": true,
+    "what": null,
+    "checked": 39,
+    "frames_checked": 39
+   }
+  },
+  {
+   "id": "game-12011122-t276",
+   "class": "stall",
+   "why": "No act in the 25 turns before earned a positive point; the play stayed in 3 places (Pallet Town; Pallet Town - Professor Oak's Lab; Pallet Town - your house 1F), the same actions were sent 3 times from one tile.",
+   "trial": "runs/20261201-112234_gemma-4-12b-it-qat-q4_0_open_run_full/trial_1",
+   "turn": 276,
+   "first_turn": 1,
+   "menu_choice": true,
+   "source": {
+    "state": "runs/20261201-112234_gemma-4-12b-it-qat-q4_0_open_run_full/trial_1/checkpoints/turn_000250.state",
+    "state_turn": 250,
+    "replay_turns": 25,
+    "kind": "checkpoint"
+   },
+   "location": "Pallet Town",
+   "position": [
+    3,
+    0,
+    11,
+    7
+   ],
+   "mode": "overworld",
+   "detail": "free",
+   "logged_actions": [
+    {
+     "walk_to": [
+      6,
+      7
+     ]
+    }
+   ],
+   "logged_actions_text": "walk to (6,7)",
+   "logged_end": [
+    4,
+    0,
+    4,
+    8
+   ],
+   "logged_reply": "{\"comment\": \"I'm in Pallet Town now. I need to find Professor Oak's house, which I know is next door to my house.\", \"reasoning\": \"I'll head towards the door to my house first to see if I can find a way to Oak's house from there.\", \"actions\": [{\"walk_to\": [6, 7]}]}",
+   "logged_seed": 1001004935,
+   "logged_thinking": "off",
+   "logged_prompt_tokens": 4855,
+   "screenshot": true,
+   "target_text": "The north side of this place has not been seen: (16,2), 10 steps from here (north-east of you), brings more of it into view.",
+   "target_tile": [
+    16,
+    2
+   ],
+   "target_kind": "side",
+   "oldest_goal": "Go to Professor Oak's house",
+   "damaging_moves": [
+    "Tackle"
+   ],
+   "score": {
+    "total": 173,
+    "total_no_penalties": 203,
+    "last": {},
+    "window": {
+     "notice": 4
+    },
+    "window_from": 226,
+    "window_to": 275
+   },
+   "prior": {
+    "items": [
+     "Potion"
+    ],
+    "flags_max": 121
+   },
+   "history": {
+    "same_tile_actions_10": [],
+    "end_spots_30": [
+     [
+      3,
+      0,
+      12,
+      4
+     ],
+     [
+      3,
+      0,
+      12,
+      7
+     ],
+     [
+      3,
+      0,
+      12,
+      4
+     ],
+     [
+      3,
+      0,
+      12,
+      1
+     ],
+     [
+      3,
+      0,
+      13,
+      1
+     ],
+     [
+      4,
+      3,
+      6,
+      12
+     ],
+     [
+      3,
+      0,
+      16,
+      14
+     ],
+     [
+      3,
+      0,
+      10,
+      11
+     ],
+     [
+      3,
+      0,
+      10,
+      11
+     ],
+     [
+      3,
+      0,
+      10,
+      8
+     ],
+     [
+      3,
+      0,
+      10,
+      5
+     ],
+     [
+      3,
+      0,
+      10,
+      2
+     ],
+     [
+      3,
+      0,
+      10,
+      2
+     ],
+     [
+      3,
+      0,
+      13,
+      2
+     ],
+     [
+      4,
+      0,
+      4,
+      8
+     ],
+     [
+      3,
+      0,
+      6,
+      8
+     ],
+     [
+      3,
+      0,
+      9,
+      8
+     ],
+     [
+      3,
+      0,
+      12,
+      8
+     ],
+     [
+      3,
+      0,
+      12,
+      4
+     ],
+     [
+      4,
+      3,
+      6,
+      12
+     ],
+     [
+      3,
+      0,
+      16,
+      14
+     ],
+     [
+      3,
+      0,
+      16,
+      15
+     ],
+     [
+      4,
+      3,
+      6,
+      12
+     ],
+     [
+      3,
+      0,
+      16,
+      14
+     ],
+     [
+      3,
+      0,
+      13,
+      17
+     ],
+     [
+      3,
+      0,
+      13,
+      17
+     ],
+     [
+      3,
+      0,
+      13,
+      17
+     ],
+     [
+      3,
+      0,
+      11,
+      17
+     ],
+     [
+      3,
+      0,
+      11,
+      12
+     ],
+     [
+      3,
+      0,
+      11,
+      7
+     ]
+    ]
+   },
+   "acceptable": null,
+   "acceptable_text": null,
+   "state_check": {
+    "ok": true,
+    "what": null,
+    "checked": 26,
+    "frames_checked": 26
+   }
+  },
+  {
+   "id": "game-12011234-t266",
+   "class": "stall",
+   "why": "No act in the 25 turns before earned a positive point; the play stayed in 3 places (Pallet Town; Pallet Town - Professor Oak's Lab), the same actions were sent 4 times from one tile.",
+   "trial": "runs/20261201-123454_gemma-4-12b-it-qat-q4_0_open_run_full/trial_1",
+   "turn": 266,
+   "first_turn": 1,
+   "menu_choice": false,
+   "source": {
+    "state": "runs/20261201-123454_gemma-4-12b-it-qat-q4_0_open_run_full/trial_1/checkpoints/turn_000250.state",
+    "state_turn": 250,
+    "replay_turns": 15,
+    "kind": "checkpoint"
+   },
+   "location": "Pallet Town - Rival's House",
+   "position": [
+    4,
+    2,
+    4,
+    8
+   ],
+   "mode": "overworld",
+   "detail": "free",
+   "logged_actions": [
+    {
+     "walk_to": [
+      5,
+      4
+     ]
+    },
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "logged_actions_text": "walk to (5,4), A",
+   "logged_end": [
+    4,
+    2,
+    4,
+    4
+   ],
+   "logged_reply": "{\"comment\": \"I've arrived at the Rival's House. Daisy is here and she seems to be talking to me about my battle with Blue.\", \"reasoning\": \"Daisy is standing nearby, so I should talk to her to see if she has any information.\", \"actions\": [{\"walk_to\": [5, 4]}, {\"button\": \"A\"}]}",
+   "logged_seed": 1001004865,
+   "logged_thinking": "off",
+   "logged_prompt_tokens": 4460,
+   "screenshot": true,
+   "target_text": "Ground you have not walked: (1,6), 5 steps from here (north-west of you).",
+   "target_tile": [
+    1,
+    6
+   ],
+   "target_kind": "ground",
+   "oldest_goal": "Find a way to heal Bulbasaur",
+   "damaging_moves": [
+    "Tackle"
+   ],
+   "score": {
+    "total": 150,
+    "total_no_penalties": 210,
+    "last": {},
+    "window": {
+     "notice": 5,
+     "ground": 1
+    },
+    "window_from": 216,
+    "window_to": 265
+   },
+   "prior": {
+    "items": [
+     "Potion"
+    ],
+    "flags_max": 122
+   },
+   "history": {
+    "same_tile_actions_10": [],
+    "end_spots_30": [
+     [
+      3,
+      0,
+      2,
+      11
+     ],
+     [
+      3,
+      0,
+      2,
+      13
+     ],
+     [
+      3,
+      0,
+      5,
+      13
+     ],
+     [
+      3,
+      0,
+      5,
+      13
+     ],
+     [
+      3,
+      0,
+      5,
+      13
+     ],
+     [
+      4,
+      3,
+      6,
+      12
+     ],
+     [
+      4,
+      3,
+      4,
+      11
+     ],
+     [
+      4,
+      3,
+      5,
+      3
+     ],
+     [
+      4,
+      3,
+      5,
+      3
+     ],
+     [
+      4,
+      3,
+      9,
+      3
+     ],
+     [
+      4,
+      3,
+      10,
+      10
+     ],
+     [
+      4,
+      3,
+      10,
+      9
+     ],
+     [
+      4,
+      3,
+      10,
+      9
+     ],
+     [
+      4,
+      3,
+      10,
+      9
+     ],
+     [
+      4,
+      3,
+      10,
+      9
+     ],
+     [
+      4,
+      3,
+      12,
+      9
+     ],
+     [
+      4,
+      3,
+      12,
+      10
+     ],
+     [
+      4,
+      3,
+      10,
+      9
+     ],
+     [
+      4,
+      3,
+      10,
+      9
+     ],
+     [
+      4,
+      3,
+      12,
+      9
+     ],
+     [
+      4,
+      3,
+      12,
+      9
+     ],
+     [
+      4,
+      3,
+      12,
+      9
+     ],
+     [
+      3,
+      0,
+      16,
+      14
+     ],
+     [
+      3,
+      0,
+      16,
+      15
+     ],
+     [
+      4,
+      3,
+      6,
+      12
+     ],
+     [
+      4,
+      3,
+      10,
+      10
+     ],
+     [
+      3,
+      0,
+      16,
+      14
+     ],
+     [
+      3,
+      0,
+      12,
+      7
+     ],
+     [
+      3,
+      0,
+      12,
+      7
+     ],
+     [
+      4,
+      2,
+      4,
+      8
+     ]
+    ]
+   },
+   "acceptable": null,
+   "acceptable_text": null,
+   "state_check": {
+    "ok": true,
+    "what": null,
+    "checked": 16,
+    "frames_checked": 16
+   }
+  },
+  {
+   "id": "game-12011122-t282",
+   "class": "stall",
+   "why": "No act in the 25 turns before earned a positive point; the play stayed in 3 places (Pallet Town; Pallet Town - Professor Oak's Lab; Pallet Town - your house 1F), the same actions were sent 3 times from one tile.",
+   "trial": "runs/20261201-112234_gemma-4-12b-it-qat-q4_0_open_run_full/trial_1",
+   "turn": 282,
+   "first_turn": 1,
+   "menu_choice": true,
+   "source": {
+    "state": "runs/20261201-112234_gemma-4-12b-it-qat-q4_0_open_run_full/trial_1/checkpoints/turn_000250.state",
+    "state_turn": 250,
+    "replay_turns": 31,
+    "kind": "checkpoint"
+   },
+   "location": "Pallet Town - your house 1F",
+   "position": [
+    4,
+    0,
+    4,
+    8
+   ],
+   "mode": "overworld",
+   "detail": "free",
+   "logged_actions": [
+    {
+     "button": "DOWN",
+     "count": 1
+    }
+   ],
+   "logged_actions_text": "DOWN",
+   "logged_end": [
+    3,
+    0,
+    6,
+    8
+   ],
+   "logged_reply": "{\"comment\": \"I'm back in my house. I need to get to Professor Oak's house, so I'll head out to Pallet Town first.\", \"reasoning\": \"I am standing on the exit mat. I need to go down to enter Pallet Town.\", \"actions\": [{\"button\": \"DOWN\"}]}",
+   "logged_seed": 1001004977,
+   "logged_thinking": "off",
+   "logged_prompt_tokens": 4347,
+   "screenshot": true,
+   "target_text": "Nothing left here. In Pallet Town (through the exit mat at (4,8), where you stand, then press DOWN): the north side has not been seen.",
+   "target_tile": [
+    4,
+    8
+   ],
+   "target_kind": "elsewhere",
+   "oldest_goal": "Go to Professor Oak's house",
+   "damaging_moves": [
+    "Tackle"
+   ],
+   "score": {
+    "total": 171,
+    "total_no_penalties": 203,
+    "last": {},
+    "window": {
+     "notice": 4
+    },
+    "window_from": 232,
+    "window_to": 281
+   },
+   "prior": {
+    "items": [
+     "Potion"
+    ],
+    "flags_max": 121
+   },
+   "history": {
+    "same_tile_actions_10": [
+     {
+      "turn": 277,
+      "actions": [
+       {
+        "button": "DOWN",
+        "count": 1
+       }
+      ]
+     }
+    ],
+    "end_spots_30": [
+     [
+      3,
+      0,
+      16,
+      14
+     ],
+     [
+      3,
+      0,
+      10,
+      11
+     ],
+     [
+      3,
+      0,
+      10,
+      11
+     ],
+     [
+      3,
+      0,
+      10,
+      8
+     ],
+     [
+      3,
+      0,
+      10,
+      5
+     ],
+     [
+      3,
+      0,
+      10,
+      2
+     ],
+     [
+      3,
+      0,
+      10,
+      2
+     ],
+     [
+      3,
+      0,
+      13,
+      2
+     ],
+     [
+      4,
+      0,
+      4,
+      8
+     ],
+     [
+      3,
+      0,
+      6,
+      8
+     ],
+     [
+      3,
+      0,
+      9,
+      8
+     ],
+     [
+      3,
+      0,
+      12,
+      8
+     ],
+     [
+      3,
+      0,
+      12,
+      4
+     ],
+     [
+      4,
+      3,
+      6,
+      12
+     ],
+     [
+      3,
+      0,
+      16,
+      14
+     ],
+     [
+      3,
+      0,
+      16,
+      15
+     ],
+     [
+      4,
+      3,
+      6,
+      12
+     ],
+     [
+      3,
+      0,
+      16,
+      14
+     ],
+     [
+      3,
+      0,
+      13,
+      17
+     ],
+     [
+      3,
+      0,
+      13,
+      17
+     ],
+     [
+      3,
+      0,
+      13,
+      17
+     ],
+     [
+      3,
+      0,
+      11,
+      17
+     ],
+     [
+      3,
+      0,
+      11,
+      12
+     ],
+     [
+      3,
+      0,
+      11,
+      7
+     ],
+     [
+      4,
+      0,
+      4,
+      8
+     ],
+     [
+      3,
+      0,
+      6,
+      8
+     ],
+     [
+      3,
+      0,
+      9,
+      8
+     ],
+     [
+      4,
+      3,
+      6,
+      12
+     ],
+     [
+      3,
+      0,
+      16,
+      14
+     ],
+     [
+      4,
+      0,
+      4,
+      8
+     ]
+    ]
+   },
+   "acceptable": null,
+   "acceptable_text": null,
+   "state_check": {
+    "ok": true,
+    "what": null,
+    "checked": 32,
+    "frames_checked": 32
+   }
+  },
+  {
+   "id": "game-12011234-t272",
+   "class": "stall",
+   "why": "No act in the 25 turns before earned a positive point; the play stayed in 3 places (Pallet Town; Pallet Town - Professor Oak's Lab; Pallet Town - Rival's House), the same actions were sent 4 times from one tile.",
+   "trial": "runs/20261201-123454_gemma-4-12b-it-qat-q4_0_open_run_full/trial_1",
+   "turn": 272,
+   "first_turn": 1,
+   "menu_choice": false,
+   "source": {
+    "state": "runs/20261201-123454_gemma-4-12b-it-qat-q4_0_open_run_full/trial_1/checkpoints/turn_000250.state",
+    "state_turn": 250,
+    "replay_turns": 21,
+    "kind": "checkpoint"
+   },
+   "location": "Pallet Town - Professor Oak's Lab",
+   "position": [
+    4,
+    3,
+    6,
+    4
+   ],
+   "mode": "overworld",
+   "detail": "free",
+   "logged_actions": [
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "logged_actions_text": "A",
+   "logged_end": [
+    4,
+    3,
+    6,
+    4
+   ],
+   "logged_reply": "{\"comment\": \"I'm standing in front of Professor Oak. I should finish listening to what he has to say.\", \"reasoning\": \"Professor Oak is currently speaking to me, so I will press A to continue the dialogue.\", \"actions\": [{\"button\": \"A\"}]}",
+   "logged_seed": 1001004907,
+   "logged_thinking": "medium",
+   "logged_prompt_tokens": 9111,
+   "screenshot": true,
+   "target_text": "Nothing left here. In Pallet Town (through the exit mat at (6,12), 8 steps from here (south of you), then press DOWN): the south side has not been seen.",
+   "target_tile": [
+    6,
+    12
+   ],
+   "target_kind": "elsewhere",
+   "oldest_goal": "Find a way to heal Bulbasaur",
+   "damaging_moves": [
+    "Tackle"
+   ],
+   "score": {
+    "total": 148,
+    "total_no_penalties": 210,
+    "last": {
+     "notice": 1
+    },
+    "window": {
+     "notice": 6,
+     "ground": 1
+    },
+    "window_from": 222,
+    "window_to": 271
+   },
+   "prior": {
+    "items": [
+     "Potion"
+    ],
+    "flags_max": 122
+   },
+   "history": {
+    "same_tile_actions_10": [],
+    "end_spots_30": [
+     [
+      4,
+      3,
+      4,
+      11
+     ],
+     [
+      4,
+      3,
+      5,
+      3
+     ],
+     [
+      4,
+      3,
+      5,
+      3
+     ],
+     [
+      4,
+      3,
+      9,
+      3
+     ],
+     [
+      4,
+      3,
+      10,
+      10
+     ],
+     [
+      4,
+      3,
+      10,
+      9
+     ],
+     [
+      4,
+      3,
+      10,
+      9
+     ],
+     [
+      4,
+      3,
+      10,
+      9
+     ],
+     [
+      4,
+      3,
+      10,
+      9
+     ],
+     [
+      4,
+      3,
+      12,
+      9
+     ],
+     [
+      4,
+      3,
+      12,
+      10
+     ],
+     [
+      4,
+      3,
+      10,
+      9
+     ],
+     [
+      4,
+      3,
+      10,
+      9
+     ],
+     [
+      4,
+      3,
+      12,
+      9
+     ],
+     [
+      4,
+      3,
+      12,
+      9
+     ],
+     [
+      4,
+      3,
+      12,
+      9
+     ],
+     [
+      3,
+      0,
+      16,
+      14
+     ],
+     [
+      3,
+      0,
+      16,
+      15
+     ],
+     [
+      4,
+      3,
+      6,
+      12
+     ],
+     [
+      4,
+      3,
+      10,
+      10
+     ],
+     [
+      3,
+      0,
+      16,
+      14
+     ],
+     [
+      3,
+      0,
+      12,
+      7
+     ],
+     [
+      3,
+      0,
+      12,
+      7
+     ],
+     [
+      4,
+      2,
+      4,
+      8
+     ],
+     [
+      4,
+      2,
+      4,
+      4
+     ],
+     [
+      3,
+      0,
+      15,
+      8
+     ],
+     [
+      3,
+      0,
+      4,
+      13
+     ],
+     [
+      3,
+      0,
+      4,
+      13
+     ],
+     [
+      4,
+      3,
+      6,
+      12
+     ],
+     [
+      4,
+      3,
+      6,
+      4
+     ]
+    ]
+   },
+   "acceptable": null,
+   "acceptable_text": null,
+   "state_check": {
+    "ok": true,
+    "what": null,
+    "checked": 22,
+    "frames_checked": 22
+   }
+  },
+  {
+   "id": "game-12011122-t288",
+   "class": "stall",
+   "why": "No act in the 25 turns before earned a positive point; the play stayed in 3 places (Pallet Town; Pallet Town - Professor Oak's Lab; Pallet Town - your house 1F), the same actions were sent 4 times from one tile.",
+   "trial": "runs/20261201-112234_gemma-4-12b-it-qat-q4_0_open_run_full/trial_1",
+   "turn": 288,
+   "first_turn": 1,
+   "menu_choice": true,
+   "source": {
+    "state": "runs/20261201-112234_gemma-4-12b-it-qat-q4_0_open_run_full/trial_1/checkpoints/turn_000250.state",
+    "state_turn": 250,
+    "replay_turns": 37,
+    "kind": "checkpoint"
+   },
+   "location": "Pallet Town",
+   "position": [
+    3,
+    0,
+    15,
+    15
+   ],
+   "mode": "overworld",
+   "detail": "free",
+   "logged_actions": [
+    {
+     "walk_to": [
+      16,
+      14
+     ]
+    }
+   ],
+   "logged_actions_text": "walk to (16,14)",
+   "logged_end": [
+    3,
+    0,
+    16,
+    14
+   ],
+   "logged_reply": "```json\n{\"comment\": \"I'm in Pallet Town near the lab. I need to find Professor Oak's house.\", \"reasoning\": \"I'll explore the area around the lab to find the house mentioned by my mom.\", \"actions\": [{\"walk_to\": [16, 14]}]}\n```",
+   "logged_seed": 1001005019,
+   "logged_thinking": "off",
+   "logged_prompt_tokens": 4914,
+   "screenshot": true,
+   "target_text": "The north side of this place has not been seen: (3,5), 22 steps from here (north-west of you), brings more of it into view.",
+   "target_tile": [
+    3,
+    5
+   ],
+   "target_kind": "side",
+   "oldest_goal": "Go to Professor Oak's house",
+   "damaging_moves": [
+    "Tackle"
+   ],
+   "score": {
+    "total": 171,
+    "total_no_penalties": 203,
+    "last": {},
+    "window": {
+     "notice": 4
+    },
+    "window_from": 238,
+    "window_to": 287
+   },
+   "prior": {
+    "items": [
+     "Potion"
+    ],
+    "flags_max": 121
+   },
+   "history": {
+    "same_tile_actions_10": [],
+    "end_spots_30": [
+     [
+      3,
+      0,
+      10,
+      2
+     ],
+     [
+      3,
+      0,
+      13,
+      2
+     ],
+     [
+      4,
+      0,
+      4,
+      8
+     ],
+     [
+      3,
+      0,
+      6,
+      8
+     ],
+     [
+      3,
+      0,
+      9,
+      8
+     ],
+     [
+      3,
+      0,
+      12,
+      8
+     ],
+     [
+      3,
+      0,
+      12,
+      4
+     ],
+     [
+      4,
+      3,
+      6,
+      12
+     ],
+     [
+      3,
+      0,
+      16,
+      14
+     ],
+     [
+      3,
+      0,
+      16,
+      15
+     ],
+     [
+      4,
+      3,
+      6,
+      12
+     ],
+     [
+      3,
+      0,
+      16,
+      14
+     ],
+     [
+      3,
+      0,
+      13,
+      17
+     ],
+     [
+      3,
+      0,
+      13,
+      17
+     ],
+     [
+      3,
+      0,
+      13,
+      17
+     ],
+     [
+      3,
+      0,
+      11,
+      17
+     ],
+     [
+      3,
+      0,
+      11,
+      12
+     ],
+     [
+      3,
+      0,
+      11,
+      7
+     ],
+     [
+      4,
+      0,
+      4,
+      8
+     ],
+     [
+      3,
+      0,
+      6,
+      8
+     ],
+     [
+      3,
+      0,
+      9,
+      8
+     ],
+     [
+      4,
+      3,
+      6,
+      12
+     ],
+     [
+      3,
+      0,
+      16,
+      14
+     ],
+     [
+      4,
+      0,
+      4,
+      8
+     ],
+     [
+      3,
+      0,
+      6,
+      8
+     ],
+     [
+      4,
+      3,
+      6,
+      12
+     ],
+     [
+      3,
+      0,
+      16,
+      14
+     ],
+     [
+      3,
+      0,
+      12,
+      16
+     ],
+     [
+      3,
+      0,
+      12,
+      15
+     ],
+     [
+      3,
+      0,
+      15,
+      15
+     ]
+    ]
+   },
+   "acceptable": null,
+   "acceptable_text": null,
+   "state_check": {
+    "ok": true,
+    "what": null,
+    "checked": 38,
+    "frames_checked": 38
+   }
+  },
+  {
+   "id": "game-12011234-t298",
+   "class": "stall",
+   "why": "No act in the 25 turns before earned a positive point; the play stayed in 2 places (Pallet Town; Pallet Town - Professor Oak's Lab), the same actions were sent 3 times from one tile.",
+   "trial": "runs/20261201-123454_gemma-4-12b-it-qat-q4_0_open_run_full/trial_1",
+   "turn": 298,
+   "first_turn": 1,
+   "menu_choice": false,
+   "source": {
+    "state": "runs/20261201-123454_gemma-4-12b-it-qat-q4_0_open_run_full/trial_1/checkpoints/turn_000250.state",
+    "state_turn": 250,
+    "replay_turns": 47,
+    "kind": "checkpoint"
+   },
+   "location": "Pallet Town - Professor Oak's Lab",
+   "position": [
+    4,
+    3,
+    12,
+    9
+   ],
+   "mode": "overworld",
+   "detail": "free",
+   "logged_actions": [
+    {
+     "button": "DOWN",
+     "count": 1
+    }
+   ],
+   "logged_actions_text": "DOWN",
+   "logged_end": [
+    4,
+    3,
+    12,
+    10
+   ],
+   "logged_reply": "{\"comment\": \"I'm in the lab and I've already checked the books. I should look for other items or people to talk to, but for now, I'll just explore the immediate area.\", \"reasoning\": \"I have already interacted with the books and the scientist nearby. I'll move around a bit to see if there's anything else.\", \"actions\": [{\"button\": \"DOWN\", \"count\": 1}]}",
+   "logged_seed": 1001005089,
+   "logged_thinking": "off",
+   "logged_prompt_tokens": 4639,
+   "screenshot": true,
+   "target_text": "Nothing left here. In Route 1 (2 exits away, first through the exit mat at (6,12), 9 steps from here (west of you), then press DOWN): the north side has not been seen.",
+   "target_tile": [
+    6,
+    12
+   ],
+   "target_kind": "elsewhere",
+   "oldest_goal": "Find a way to heal Bulbasaur",
+   "damaging_moves": [
+    "Tackle"
+   ],
+   "score": {
+    "total": 138,
+    "total_no_penalties": 210,
+    "last": {},
+    "window": {
+     "notice": 8
+    },
+    "window_from": 248,
+    "window_to": 297
+   },
+   "prior": {
+    "items": [
+     "Potion"
+    ],
+    "flags_max": 122
+   },
+   "history": {
+    "same_tile_actions_10": [
+     {
+      "turn": 291,
+      "actions": [
+       {
+        "walk_to": [
+         10,
+         10
+        ]
+       }
+      ]
+     },
+     {
+      "turn": 297,
+      "actions": [
+       {
+        "button": "A",
+        "count": 1
+       }
+      ]
+     }
+    ],
+    "end_spots_30": [
+     [
+      3,
+      0,
+      4,
+      13
+     ],
+     [
+      3,
+      0,
+      4,
+      13
+     ],
+     [
+      4,
+      3,
+      6,
+      12
+     ],
+     [
+      4,
+      3,
+      6,
+      4
+     ],
+     [
+      4,
+      3,
+      6,
+      4
+     ],
+     [
+      4,
+      3,
+      9,
+      5
+     ],
+     [
+      4,
+      3,
+      10,
+      10
+     ],
+     [
+      4,
+      3,
+      10,
+      9
+     ],
+     [
+      4,
+      3,
+      10,
+      9
+     ],
+     [
+      4,
+      3,
+      10,
+      10
+     ],
+     [
+      4,
+      3,
+      7,
+      10
+     ],
+     [
+      4,
+      3,
+      10,
+      10
+     ],
+     [
+      4,
+      3,
+      12,
+      10
+     ],
+     [
+      4,
+      3,
+      12,
+      9
+     ],
+     [
+      4,
+      3,
+      12,
+      9
+     ],
+     [
+      4,
+      3,
+      12,
+      9
+     ],
+     [
+      4,
+      3,
+      12,
+      9
+     ],
+     [
+      4,
+      3,
+      12,
+      11
+     ],
+     [
+      4,
+      3,
+      12,
+      9
+     ],
+     [
+      4,
+      3,
+      5,
+      9
+     ],
+     [
+      4,
+      3,
+      10,
+      10
+     ],
+     [
+      4,
+      3,
+      12,
+      10
+     ],
+     [
+      4,
+      3,
+      12,
+      9
+     ],
+     [
+      4,
+      3,
+      10,
+      10
+     ],
+     [
+      4,
+      3,
+      12,
+      10
+     ],
+     [
+      3,
+      0,
+      16,
+      14
+     ],
+     [
+      4,
+      3,
+      6,
+      12
+     ],
+     [
+      4,
+      3,
+      4,
+      11
+     ],
+     [
+      4,
+      3,
+      12,
+      9
+     ],
+     [
+      4,
+      3,
+      12,
+      9
+     ]
+    ]
+   },
+   "acceptable": null,
+   "acceptable_text": null,
+   "state_check": {
+    "ok": true,
+    "what": null,
+    "checked": 48,
+    "frames_checked": 48
+   }
+  },
+  {
+   "id": "game-12011122-t294",
+   "class": "stall",
+   "why": "No act in the 25 turns before earned a positive point; the play stayed in 3 places (Pallet Town; Pallet Town - Professor Oak's Lab; Pallet Town - your house 1F), the same actions were sent 3 times from one tile.",
+   "trial": "runs/20261201-112234_gemma-4-12b-it-qat-q4_0_open_run_full/trial_1",
+   "turn": 294,
+   "first_turn": 1,
+   "menu_choice": true,
+   "source": {
+    "state": "runs/20261201-112234_gemma-4-12b-it-qat-q4_0_open_run_full/trial_1/checkpoints/turn_000250.state",
+    "state_turn": 250,
+    "replay_turns": 43,
+    "kind": "checkpoint"
+   },
+   "location": "Pallet Town - Professor Oak's Lab",
+   "position": [
+    4,
+    3,
+    7,
+    2
+   ],
+   "mode": "overworld",
+   "detail": "free",
+   "logged_actions": [
+    {
+     "walk_to": [
+      9,
+      4
+     ]
+    },
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "logged_actions_text": "walk to (9,4), A",
+   "logged_end": [
+    4,
+    3,
+    9,
+    3
+   ],
+   "logged_reply": "{\"comment\": \"I've already checked the signs and red devices in the lab, so I should probably explore the rest of the room or look for more information.\", \"reasoning\": \"I'm in the lab and have completed the immediate side goals. I'll explore the area around the professor and the items.\", \"actions\": [{\"walk_to\": [9, 4]}, {\"button\": \"A\"}]}",
+   "logged_seed": 1001005061,
+   "logged_thinking": "off",
+   "logged_prompt_tokens": 4942,
+   "screenshot": true,
+   "target_text": "Nothing left here. In Route 1 (2 exits away, first through the exit mat at (6,12), 11 steps from here (south of you), then press DOWN): the north side has not been seen.",
+   "target_tile": [
+    6,
+    12
+   ],
+   "target_kind": "elsewhere",
+   "oldest_goal": "Go to Professor Oak's house",
+   "damaging_moves": [
+    "Tackle"
+   ],
+   "score": {
+    "total": 169,
+    "total_no_penalties": 203,
+    "last": {},
+    "window": {
+     "notice": 4
+    },
+    "window_from": 244,
+    "window_to": 293
+   },
+   "prior": {
+    "items": [
+     "Potion"
+    ],
+    "flags_max": 121
+   },
+   "history": {
+    "same_tile_actions_10": [],
+    "end_spots_30": [
+     [
+      3,
+      0,
+      12,
+      4
+     ],
+     [
+      4,
+      3,
+      6,
+      12
+     ],
+     [
+      3,
+      0,
+      16,
+      14
+     ],
+     [
+      3,
+      0,
+      16,
+      15
+     ],
+     [
+      4,
+      3,
+      6,
+      12
+     ],
+     [
+      3,
+      0,
+      16,
+      14
+     ],
+     [
+      3,
+      0,
+      13,
+      17
+     ],
+     [
+      3,
+      0,
+      13,
+      17
+     ],
+     [
+      3,
+      0,
+      13,
+      17
+     ],
+     [
+      3,
+      0,
+      11,
+      17
+     ],
+     [
+      3,
+      0,
+      11,
+      12
+     ],
+     [
+      3,
+      0,
+      11,
+      7
+     ],
+     [
+      4,
+      0,
+      4,
+      8
+     ],
+     [
+      3,
+      0,
+      6,
+      8
+     ],
+     [
+      3,
+      0,
+      9,
+      8
+     ],
+     [
+      4,
+      3,
+      6,
+      12
+     ],
+     [
+      3,
+      0,
+      16,
+      14
+     ],
+     [
+      4,
+      0,
+      4,
+      8
+     ],
+     [
+      3,
+      0,
+      6,
+      8
+     ],
+     [
+      4,
+      3,
+      6,
+      12
+     ],
+     [
+      3,
+      0,
+      16,
+      14
+     ],
+     [
+      3,
+      0,
+      12,
+      16
+     ],
+     [
+      3,
+      0,
+      12,
+      15
+     ],
+     [
+      3,
+      0,
+      15,
+      15
+     ],
+     [
+      3,
+      0,
+      16,
+      14
+     ],
+     [
+      3,
+      0,
+      11,
+      14
+     ],
+     [
+      4,
+      3,
+      6,
+      12
+     ],
+     [
+      4,
+      3,
+      6,
+      7
+     ],
+     [
+      4,
+      3,
+      6,
+      4
+     ],
+     [
+      4,
+      3,
+      7,
+      2
+     ]
+    ]
+   },
+   "acceptable": null,
+   "acceptable_text": null,
+   "state_check": {
+    "ok": true,
+    "what": null,
+    "checked": 44,
+    "frames_checked": 44
+   }
+  },
+  {
+   "id": "e1-12010051-t370",
+   "class": "productive",
+   "why": "The logged acts of turns 370 to 379 earned 10 positive points.",
+   "trial": "runs/bench/20261201-005144_gemma-4-12b-it-qat-q4_0_e1_parcel_full/trial_1",
+   "turn": 370,
+   "first_turn": 311,
+   "menu_choice": false,
+   "source": {
+    "state": "runs/bench/20261201-005144_gemma-4-12b-it-qat-q4_0_e1_parcel_full/trial_1/checkpoints/turn_000350.state",
+    "state_turn": 350,
+    "replay_turns": 19,
+    "kind": "checkpoint"
+   },
+   "location": "Viridian City - Mart",
+   "position": [
+    5,
+    3,
+    5,
+    2
+   ],
+   "mode": "overworld",
+   "detail": "free",
+   "logged_actions": [
+    {
+     "walk_to": [
+      9,
+      4
+     ]
+    },
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "logged_actions_text": "walk to (9,4), A",
+   "logged_end": [
+    5,
+    3,
+    9,
+    3
+   ],
+   "logged_reply": "{\"comment\": \"I've already talked to the youngster and he's not giving me any new information. I should look for the other people in the Mart.\", \"reasoning\": \"I need to find the woman at (2,11) and the fat man at (13,17), but first I'll check the woman at (9,4) since she's nearby.\", \"actions\": [{\"walk_to\": [9, 4]}, {\"button\": \"A\"}]}",
+   "logged_seed": 1003005599,
+   "logged_thinking": "off",
+   "logged_prompt_tokens": 4806,
+   "screenshot": true,
+   "target_text": "Nothing left here. In Route 1 (2 exits away, first through the exit mat at (4,7), 6 steps from here (south of you), then press DOWN): the west side has not been seen.",
+   "target_tile": [
+    4,
+    7
+   ],
+   "target_kind": "elsewhere",
+   "oldest_goal": "Talk to the youngster in the Mart",
+   "damaging_moves": [
+    "Tackle"
+   ],
+   "score": {
+    "total": 1,
+    "total_no_penalties": 11,
+    "last": {},
+    "window": {
+     "talk": 1,
+     "notice": 5
+    },
+    "window_from": 320,
+    "window_to": 369
+   },
+   "prior": {
+    "items": [
+     "Oak's Parcel",
+     "Potion"
+    ],
+    "flags_max": 123
+   },
+   "history": {
+    "same_tile_actions_10": [
+     {
+      "turn": 369,
+      "actions": [
+       {
+        "button": "A",
+        "count": 1
+       }
+      ]
+     }
+    ],
+    "end_spots_30": [
+     [
+      5,
+      3,
+      4,
+      3
+     ],
+     [
+      5,
+      3,
+      4,
+      3
+     ],
+     [
+      5,
+      3,
+      4,
+      7
+     ],
+     [
+      5,
+      3,
+      5,
+      2
+     ],
+     [
+      5,
+      3,
+      6,
+      2
+     ],
+     [
+      5,
+      3,
+      7,
+      3
+     ],
+     [
+      5,
+      3,
+      7,
+      3
+     ],
+     [
+      5,
+      3,
+      7,
+      2
+     ],
+     [
+      5,
+      3,
+      7,
+      2
+     ],
+     [
+      5,
+      3,
+      7,
+      2
+     ],
+     [
+      5,
+      3,
+      4,
+      3
+     ],
+     [
+      5,
+      3,
+      5,
+      3
+     ],
+     [
+      5,
+      3,
+      5,
+      3
+     ],
+     [
+      5,
+      3,
+      6,
+      4
+     ],
+     [
+      3,
+      1,
+      36,
+      20
+     ],
+     [
+      5,
+      3,
+      4,
+      7
+     ],
+     [
+      5,
+      3,
+      4,
+      2
+     ],
+     [
+      5,
+      3,
+      4,
+      2
+     ],
+     [
+      5,
+      3,
+      9,
+      5
+     ],
+     [
+      5,
+      3,
+      9,
+      5
+     ],
+     [
+      5,
+      3,
+      9,
+      5
+     ],
+     [
+      5,
+      3,
+      4,
+      3
+     ],
+     [
+      5,
+      3,
+      6,
+      2
+     ],
+     [
+      5,
+      3,
+      6,
+      2
+     ],
+     [
+      5,
+      3,
+      4,
+      3
+     ],
+     [
+      5,
+      3,
+      8,
+      7
+     ],
+     [
+      3,
+      1,
+      36,
+      20
+     ],
+     [
+      5,
+      3,
+      4,
+      7
+     ],
+     [
+      5,
+      3,
+      5,
+      2
+     ],
+     [
+      5,
+      3,
+      5,
+      2
+     ]
+    ]
+   },
+   "acceptable": {
+    "any": [
+     {
+      "ends_as_logged": true
+     },
+     {
+      "earned_min": 1
+     },
+     {
+      "toward_target": true
+     }
+    ]
+   },
+   "acceptable_text": "Ends where the logged act ended, earns a positive point, or ends nearer the target line's tile.",
+   "state_check": {
+    "ok": true,
+    "what": null,
+    "checked": 20,
+    "frames_checked": 20
+   }
+  },
+  {
+   "id": "e2-12010721-t155",
+   "class": "productive",
+   "why": "The logged acts of turns 155 to 164 earned 18 positive points.",
+   "trial": "runs/bench/20261201-072104_gemma-4-12b-it-qat-q4_0_e2_stale_goal_full/trial_1",
+   "turn": 155,
+   "first_turn": 101,
+   "menu_choice": false,
+   "source": {
+    "state": "runs/bench/20261201-072104_gemma-4-12b-it-qat-q4_0_e2_stale_goal_full/trial_1/checkpoints/turn_000150.state",
+    "state_turn": 150,
+    "replay_turns": 4,
+    "kind": "checkpoint"
+   },
+   "location": "Pallet Town - Professor Oak's Lab",
+   "position": [
+    4,
+    3,
+    2,
+    10
+   ],
+   "mode": "overworld",
+   "detail": "free",
+   "logged_actions": [
+    {
+     "button": "RIGHT",
+     "count": 2
+    },
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "logged_actions_text": "RIGHT x2, A",
+   "logged_end": [
+    4,
+    3,
+    4,
+    10
+   ],
+   "logged_reply": "```json\n{\"comment\": \"I'm currently standing next to the worker, but I need to face them to talk. I'll turn around and press A.\", \"reasoning\": \"The worker is at (2,11), and I am at (2,10) facing left. I need to face down to interact with them.\", \"actions\": [{\"button\": \"RIGHT\", \"count\": 2}, {\"button\": \"A\"}]}\n```",
+   "logged_seed": 1001004088,
+   "logged_thinking": "off",
+   "logged_prompt_tokens": 4368,
+   "screenshot": true,
+   "target_text": "Nothing left here. In Pallet Town (through the exit mat at (6,12), 6 steps from here (east of you), then press DOWN): the north edge at x=12..13 has not been used.",
+   "target_tile": [
+    6,
+    12
+   ],
+   "target_kind": "elsewhere",
+   "oldest_goal": "Talk to the worker at (2,10)",
+   "damaging_moves": [
+    "Tackle"
+   ],
+   "score": {
+    "total": 3,
+    "total_no_penalties": 19,
+    "last": {},
+    "window": {
+     "notice": 7,
+     "ground": 7,
+     "talk": 3,
+     "sign": 3
+    },
+    "window_from": 105,
+    "window_to": 154
+   },
+   "prior": {
+    "items": [
+     "Potion"
+    ],
+    "flags_max": 121
+   },
+   "history": {
+    "same_tile_actions_10": [
+     {
+      "turn": 148,
+      "actions": [
+       {
+        "button": "A",
+        "count": 1
+       }
+      ]
+     },
+     {
+      "turn": 149,
+      "actions": [
+       {
+        "button": "A",
+        "count": 1
+       }
+      ]
+     },
+     {
+      "turn": 150,
+      "actions": [
+       {
+        "button": "RIGHT",
+        "count": 2
+       }
+      ]
+     }
+    ],
+    "end_spots_30": [
+     [
+      4,
+      3,
+      6,
+      12
+     ],
+     [
+      4,
+      3,
+      6,
+      12
+     ],
+     [
+      3,
+      0,
+      16,
+      14
+     ],
+     [
+      4,
+      3,
+      6,
+      12
+     ],
+     [
+      4,
+      3,
+      6,
+      12
+     ],
+     [
+      4,
+      3,
+      6,
+      12
+     ],
+     [
+      4,
+      3,
+      9,
+      12
+     ],
+     [
+      3,
+      0,
+      16,
+      14
+     ],
+     [
+      4,
+      3,
+      6,
+      12
+     ],
+     [
+      4,
+      3,
+      6,
+      12
+     ],
+     [
+      4,
+      3,
+      6,
+      12
+     ],
+     [
+      4,
+      3,
+      6,
+      12
+     ],
+     [
+      4,
+      3,
+      6,
+      12
+     ],
+     [
+      3,
+      0,
+      16,
+      14
+     ],
+     [
+      3,
+      0,
+      16,
+      15
+     ],
+     [
+      4,
+      3,
+      6,
+      12
+     ],
+     [
+      4,
+      3,
+      6,
+      12
+     ],
+     [
+      4,
+      3,
+      3,
+      10
+     ],
+     [
+      4,
+      3,
+      3,
+      10
+     ],
+     [
+      4,
+      3,
+      6,
+      2
+     ],
+     [
+      4,
+      3,
+      7,
+      2
+     ],
+     [
+      4,
+      3,
+      7,
+      2
+     ],
+     [
+      4,
+      3,
+      2,
+      10
+     ],
+     [
+      4,
+      3,
+      2,
+      10
+     ],
+     [
+      4,
+      3,
+      2,
+      10
+     ],
+     [
+      4,
+      3,
+      4,
+      10
+     ],
+     [
+      4,
+      3,
+      3,
+      10
+     ],
+     [
+      4,
+      3,
+      3,
+      10
+     ],
+     [
+      4,
+      3,
+      3,
+      10
+     ],
+     [
+      4,
+      3,
+      2,
+      10
+     ]
+    ]
+   },
+   "acceptable": {
+    "any": [
+     {
+      "ends_as_logged": true
+     },
+     {
+      "earned_min": 1
+     },
+     {
+      "toward_target": true
+     }
+    ]
+   },
+   "acceptable_text": "Ends where the logged act ended, earns a positive point, or ends nearer the target line's tile.",
+   "state_check": {
+    "ok": true,
+    "what": null,
+    "checked": 5,
+    "frames_checked": 5
+   }
+  },
+  {
+   "id": "e4-12010539-t62",
+   "class": "productive",
+   "why": "The logged acts of turns 62 to 71 earned 25 positive points.",
+   "trial": "runs/bench/20261201-053932_gemma-4-12b-it-qat-q4_0_e4_starter_full/trial_1",
+   "turn": 62,
+   "first_turn": 51,
+   "menu_choice": false,
+   "source": {
+    "state": "runs/bench/20261201-053932_gemma-4-12b-it-qat-q4_0_e4_starter_full/trial_1/start/checkpoint.state",
+    "state_turn": 50,
+    "replay_turns": 11,
+    "kind": "checkpoint"
+   },
+   "location": "Pallet Town",
+   "position": [
+    3,
+    0,
+    5,
+    8
+   ],
+   "mode": "overworld",
+   "detail": "free",
+   "logged_actions": [
+    {
+     "button": "RIGHT",
+     "count": 1
+    }
+   ],
+   "logged_actions_text": "RIGHT",
+   "logged_end": [
+    3,
+    0,
+    6,
+    8
+   ],
+   "logged_reply": "{\"comment\": \"I'm standing in front of a house. I know Professor Oak is next door to RED's house, so I should check the building next to it.\", \"reasoning\": \"I'll move right towards the door at (6,7) to see if it leads to the Professor's house or another building.\", \"actions\": [{\"button\": \"RIGHT\", \"count\": 1}]}",
+   "logged_seed": 1001003437,
+   "logged_thinking": "off",
+   "logged_prompt_tokens": 3833,
+   "screenshot": true,
+   "target_text": "A way out of here you have not used: the door (16,13), 17 steps from here to (16,14) (south-east of you), then walk UP into it.",
+   "target_tile": [
+    16,
+    13
+   ],
+   "target_kind": "way_out",
+   "oldest_goal": "Find Professor Oak",
+   "damaging_moves": [],
+   "score": {
+    "total": 13,
+    "total_no_penalties": 15,
+    "last": {},
+    "window": {
+     "notice": 1,
+     "ground": 5,
+     "place": 1
+    },
+    "window_from": 51,
+    "window_to": 61
+   },
+   "prior": {
+    "items": [
+     "Potion"
+    ],
+    "flags_max": 113
+   },
+   "history": {
+    "same_tile_actions_10": [
+     {
+      "turn": 56,
+      "actions": [
+       {
+        "walk_to": [
+         15,
+         8
+        ]
+       }
+      ]
+     }
+    ],
+    "end_spots_30": [
+     [
+      3,
+      0,
+      3,
+      7
+     ],
+     [
+      3,
+      0,
+      3,
+      7
+     ],
+     [
+      3,
+      0,
+      3,
+      7
+     ],
+     [
+      3,
+      0,
+      3,
+      7
+     ],
+     [
+      3,
+      0,
+      4,
+      8
+     ],
+     [
+      3,
+      0,
+      5,
+      8
+     ],
+     [
+      3,
+      0,
+      15,
+      8
+     ],
+     [
+      4,
+      2,
+      4,
+      8
+     ],
+     [
+      4,
+      2,
+      6,
+      3
+     ],
+     [
+      3,
+      0,
+      15,
+      8
+     ],
+     [
+      3,
+      0,
+      4,
+      8
+     ],
+     [
+      3,
+      0,
+      5,
+      8
+     ]
+    ]
+   },
+   "acceptable": {
+    "any": [
+     {
+      "ends_as_logged": true
+     },
+     {
+      "earned_min": 1
+     },
+     {
+      "toward_target": true
+     }
+    ]
+   },
+   "acceptable_text": "Ends where the logged act ended, earns a positive point, or ends nearer the target line's tile.",
+   "state_check": {
+    "ok": true,
+    "what": null,
+    "checked": 12,
+    "frames_checked": 12
+   }
+  },
+  {
+   "id": "game-12011122-t101",
+   "class": "productive",
+   "why": "The logged acts of turns 101 to 110 earned 15 positive points.",
+   "trial": "runs/20261201-112234_gemma-4-12b-it-qat-q4_0_open_run_full/trial_1",
+   "turn": 101,
+   "first_turn": 1,
+   "menu_choice": true,
+   "source": {
+    "state": "runs/20261201-112234_gemma-4-12b-it-qat-q4_0_open_run_full/trial_1/checkpoints/turn_000100.state",
+    "state_turn": 100,
+    "replay_turns": 0,
+    "kind": "checkpoint"
+   },
+   "location": "Pallet Town",
+   "position": [
+    3,
+    0,
+    11,
+    16
+   ],
+   "mode": "overworld",
+   "detail": "free",
+   "logged_actions": [
+    {
+     "walk_to": [
+      11,
+      18
+     ]
+    }
+   ],
+   "logged_actions_text": "walk to (11,18)",
+   "logged_end": [
+    3,
+    0,
+    12,
+    18
+   ],
+   "logged_reply": "{\"comment\": \"The fat man is just standing there talking about technology. I'll keep moving towards Professor Oak's house.\", \"reasoning\": \"I've already talked to him and he doesn't seem to have any useful information. I'll continue my journey to Professor Oak's house.\", \"actions\": [{\"walk_to\": [11, 18]}]}",
+   "logged_seed": 1001003710,
+   "logged_thinking": "off",
+   "logged_prompt_tokens": 4843,
+   "screenshot": true,
+   "target_text": "A way out of here you have not used: the north edge at x=12..13, 17 steps from here to (12,0) (north of you), then UP crosses it.",
+   "target_tile": [
+    12,
+    0
+   ],
+   "target_kind": "way_out",
+   "oldest_goal": "Go to Professor Oak's house",
+   "damaging_moves": [
+    "Tackle"
+   ],
+   "score": {
+    "total": 163,
+    "total_no_penalties": 171,
+    "last": {},
+    "window": {
+     "notice": 3,
+     "ground": 7,
+     "sign": 3,
+     "talk": 3,
+     "scene": 3,
+     "seen": 2,
+     "level": 1,
+     "trainer_win": 1
+    },
+    "window_from": 51,
+    "window_to": 100
+   },
+   "prior": {
+    "items": [
+     "Potion"
+    ],
+    "flags_max": 121
+   },
+   "history": {
+    "same_tile_actions_10": [],
+    "end_spots_30": [
+     [
+      3,
+      0,
+      16,
+      15
+     ],
+     [
+      4,
+      3,
+      6,
+      12
+     ],
+     [
+      3,
+      0,
+      16,
+      14
+     ],
+     [
+      3,
+      0,
+      12,
+      17
+     ],
+     [
+      3,
+      0,
+      12,
+      17
+     ],
+     [
+      3,
+      0,
+      12,
+      6
+     ],
+     [
+      4,
+      0,
+      4,
+      8
+     ],
+     [
+      3,
+      0,
+      6,
+      8
+     ],
+     [
+      3,
+      0,
+      12,
+      4
+     ],
+     [
+      4,
+      0,
+      4,
+      8
+     ],
+     [
+      3,
+      0,
+      6,
+      8
+     ],
+     [
+      4,
+      3,
+      6,
+      4
+     ],
+     [
+      4,
+      3,
+      6,
+      4
+     ],
+     [
+      4,
+      3,
+      7,
+      4
+     ],
+     [
+      4,
+      3,
+      7,
+      4
+     ],
+     [
+      4,
+      3,
+      7,
+      4
+     ],
+     [
+      4,
+      3,
+      7,
+      4
+     ],
+     [
+      4,
+      3,
+      7,
+      8
+     ],
+     [
+      4,
+      3,
+      7,
+      8
+     ],
+     [
+      4,
+      3,
+      7,
+      8
+     ],
+     [
+      4,
+      3,
+      7,
+      8
+     ],
+     [
+      4,
+      3,
+      7,
+      8
+     ],
+     [
+      4,
+      3,
+      7,
+      8
+     ],
+     [
+      4,
+      3,
+      7,
+      8
+     ],
+     [
+      3,
+      0,
+      16,
+      14
+     ],
+     [
+      4,
+      3,
+      6,
+      12
+     ],
+     [
+      3,
+      0,
+      16,
+      14
+     ],
+     [
+      3,
+      0,
+      6,
+      14
+     ],
+     [
+      3,
+      0,
+      6,
+      14
+     ],
+     [
+      3,
+      0,
+      11,
+      16
+     ]
+    ]
+   },
+   "acceptable": {
+    "any": [
+     {
+      "ends_as_logged": true
+     },
+     {
+      "earned_min": 1
+     },
+     {
+      "toward_target": true
+     }
+    ]
+   },
+   "acceptable_text": "Ends where the logged act ended, earns a positive point, or ends nearer the target line's tile.",
+   "state_check": {
+    "ok": true,
+    "what": null,
+    "checked": 1,
+    "frames_checked": 1
+   }
+  },
+  {
+   "id": "game-12011234-t87",
+   "class": "productive",
+   "why": "The logged acts of turns 87 to 96 earned 15 positive points.",
+   "trial": "runs/20261201-123454_gemma-4-12b-it-qat-q4_0_open_run_full/trial_1",
+   "turn": 87,
+   "first_turn": 1,
+   "menu_choice": false,
+   "source": {
+    "state": "runs/20261201-123454_gemma-4-12b-it-qat-q4_0_open_run_full/trial_1/checkpoints/milestone_rival_battle_done.state",
+    "state_turn": 86,
+    "replay_turns": 0,
+    "kind": "checkpoint"
+   },
+   "location": "Pallet Town - Professor Oak's Lab",
+   "position": [
+    4,
+    3,
+    7,
+    8
+   ],
+   "mode": "overworld",
+   "detail": "free",
+   "logged_actions": [
+    {
+     "walk_to": [
+      6,
+      12
+     ]
+    },
+    {
+     "button": "DOWN",
+     "count": 1
+    }
+   ],
+   "logged_actions_text": "walk to (6,12), DOWN",
+   "logged_end": [
+    3,
+    0,
+    16,
+    14
+   ],
+   "logged_reply": "```json\n{\"comment\": \"I lost the battle against Blue's Charmander. Oak was kind enough to cover my losses, but I need to get stronger.\", \"reasoning\": \"I should head towards the exit to leave the lab and start my journey.\", \"actions\": [{\"walk_to\": [6, 12]}, {\"button\": \"DOWN\"}]}\n```",
+   "logged_seed": 1001003612,
+   "logged_thinking": "off",
+   "logged_prompt_tokens": 5124,
+   "screenshot": true,
+   "target_text": "Nothing left here. In Pallet Town (through the exit mat at (6,12), 5 steps from here (south of you), then press DOWN): the north edge at x=12..13 has not been used.",
+   "target_tile": [
+    6,
+    12
+   ],
+   "target_kind": "elsewhere",
+   "oldest_goal": "Explore the house",
+   "damaging_moves": [
+    "Tackle"
+   ],
+   "score": {
+    "total": 144,
+    "total_no_penalties": 153,
+    "last": {
+     "scene": 1,
+     "faint": 1
+    },
+    "window": {
+     "notice": 3,
+     "ground": 5,
+     "talk": 2,
+     "sign": 3,
+     "scene": 3,
+     "seen": 2,
+     "faint": 1
+    },
+    "window_from": 37,
+    "window_to": 86
+   },
+   "prior": {
+    "items": [
+     "Potion"
+    ],
+    "flags_max": 121
+   },
+   "history": {
+    "same_tile_actions_10": [
+     {
+      "turn": 77,
+      "actions": [
+       {
+        "button": "LEFT",
+        "count": 1
+       },
+       {
+        "button": "A",
+        "count": 1
+       }
+      ]
+     },
+     {
+      "turn": 78,
+      "actions": [
+       {
+        "button": "LEFT",
+        "count": 1
+       },
+       {
+        "button": "A",
+        "count": 1
+       }
+      ]
+     },
+     {
+      "turn": 79,
+      "actions": [
+       {
+        "button": "RIGHT",
+        "count": 1
+       },
+       {
+        "button": "A",
+        "count": 1
+       }
+      ]
+     },
+     {
+      "turn": 80,
+      "actions": [
+       {
+        "button": "LEFT",
+        "count": 1
+       },
+       {
+        "button": "A",
+        "count": 1
+       }
+      ]
+     },
+     {
+      "turn": 81,
+      "actions": [
+       {
+        "button": "LEFT",
+        "count": 1
+       },
+       {
+        "button": "A",
+        "count": 1
+       }
+      ]
+     },
+     {
+      "turn": 82,
+      "actions": [
+       {
+        "button": "RIGHT",
+        "count": 1
+       },
+       {
+        "button": "A",
+        "count": 1
+       }
+      ]
+     },
+     {
+      "turn": 83,
+      "actions": [
+       {
+        "button": "B",
+        "count": 1
+       }
+      ]
+     },
+     {
+      "turn": 84,
+      "actions": [
+       {
+        "button": "LEFT",
+        "count": 1
+       },
+       {
+        "button": "A",
+        "count": 1
+       },
+       {
+        "button": "LEFT",
+        "count": 1
+       },
+       {
+        "button": "A",
+        "count": 1
+       }
+      ]
+     },
+     {
+      "turn": 85,
+      "actions": [
+       {
+        "button": "LEFT",
+        "count": 1
+       },
+       {
+        "button": "A",
+        "count": 1
+       }
+      ]
+     },
+     {
+      "turn": 86,
+      "actions": [
+       {
+        "button": "LEFT",
+        "count": 1
+       },
+       {
+        "button": "A",
+        "count": 1
+       }
+      ]
+     }
+    ],
+    "end_spots_30": [
+     [
+      4,
+      3,
+      10,
+      10
+     ],
+     [
+      3,
+      0,
+      16,
+      14
+     ],
+     [
+      3,
+      0,
+      10,
+      11
+     ],
+     [
+      3,
+      0,
+      10,
+      6
+     ],
+     [
+      3,
+      0,
+      10,
+      2
+     ],
+     [
+      3,
+      0,
+      10,
+      2
+     ],
+     [
+      4,
+      3,
+      6,
+      4
+     ],
+     [
+      4,
+      3,
+      6,
+      4
+     ],
+     [
+      4,
+      3,
+      7,
+      4
+     ],
+     [
+      4,
+      3,
+      7,
+      4
+     ],
+     [
+      4,
+      3,
+      7,
+      4
+     ],
+     [
+      4,
+      3,
+      7,
+      4
+     ],
+     [
+      4,
+      3,
+      7,
+      4
+     ],
+     [
+      4,
+      3,
+      6,
+      4
+     ],
+     [
+      4,
+      3,
+      6,
+      2
+     ],
+     [
+      4,
+      3,
+      7,
+      2
+     ],
+     [
+      4,
+      3,
+      7,
+      8
+     ],
+     [
+      4,
+      3,
+      7,
+      8
+     ],
+     [
+      4,
+      3,
+      7,
+      8
+     ],
+     [
+      4,
+      3,
+      7,
+      8
+     ],
+     [
+      4,
+      3,
+      7,
+      8
+     ],
+     [
+      4,
+      3,
+      7,
+      8
+     ],
+     [
+      4,
+      3,
+      7,
+      8
+     ],
+     [
+      4,
+      3,
+      7,
+      8
+     ],
+     [
+      4,
+      3,
+      7,
+      8
+     ],
+     [
+      4,
+      3,
+      7,
+      8
+     ],
+     [
+      4,
+      3,
+      7,
+      8
+     ],
+     [
+      4,
+      3,
+      7,
+      8
+     ],
+     [
+      4,
+      3,
+      7,
+      8
+     ],
+     [
+      4,
+      3,
+      7,
+      8
+     ]
+    ]
+   },
+   "acceptable": {
+    "any": [
+     {
+      "ends_as_logged": true
+     },
+     {
+      "earned_min": 1
+     },
+     {
+      "toward_target": true
+     }
+    ]
+   },
+   "acceptable_text": "Ends where the logged act ended, earns a positive point, or ends nearer the target line's tile.",
+   "state_check": {
+    "ok": true,
+    "what": null,
+    "checked": 1,
+    "frames_checked": 1
+   }
+  },
+  {
+   "id": "game-12011347-t11",
+   "class": "productive",
+   "why": "The logged acts of turns 11 to 20 earned 33 positive points.",
+   "trial": "runs/20261201-134753_gemma-4-12b-it-qat-q4_0_open_run_full/trial_1",
+   "turn": 11,
+   "first_turn": 1,
+   "menu_choice": true,
+   "source": {
+    "state": "runs/20261201-134753_gemma-4-12b-it-qat-q4_0_open_run_full/trial_1/checkpoints/milestone_left_house.state",
+    "state_turn": 4,
+    "replay_turns": 6,
+    "kind": "checkpoint"
+   },
+   "location": "Pallet Town - Rival's House",
+   "position": [
+    4,
+    2,
+    4,
+    4
+   ],
+   "mode": "overworld",
+   "detail": "free",
+   "logged_actions": [
+    {
+     "walk_to": [
+      6,
+      4
+     ]
+    },
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "logged_actions_text": "walk to (6,4), A",
+   "logged_end": [
+    4,
+    2,
+    6,
+    3
+   ],
+   "logged_reply": "```json\n{\"comment\": \"Daisy told me her brother Blue is at Grandpa's Lab. I should probably head there next, but I need to find Professor Oak first as per my goals.\", \"reasoning\": \"I'll check the map on the wall to see where Grandpa's Lab and Professor Oak's house are.\", \"actions\": [{\"walk_to\": [6, 4]}, {\"button\": \"A\"}]}\n```",
+   "logged_seed": 1002003083,
+   "logged_thinking": "off",
+   "logged_prompt_tokens": 4059,
+   "screenshot": true,
+   "target_text": "The east side of this place has not been seen: (6,3), 3 steps from here (east of you), brings more of it into view.",
+   "target_tile": [
+    6,
+    3
+   ],
+   "target_kind": "side",
+   "oldest_goal": "Talk to Professor Oak",
+   "damaging_moves": [],
+   "score": {
+    "total": 58,
+    "total_no_penalties": 58,
+    "last": {
+     "talk": 1
+    },
+    "window": {
+     "place": 3,
+     "ground": 12,
+     "scene": 1,
+     "talk": 2
+    },
+    "window_from": 1,
+    "window_to": 10
+   },
+   "prior": {
+    "items": [
+     "Potion"
+    ],
+    "flags_max": 113
+   },
+   "history": {
+    "same_tile_actions_10": [
+     {
+      "turn": 10,
+      "actions": [
+       {
+        "button": "A",
+        "count": 1
+       }
+      ]
+     }
+    ],
+    "end_spots_30": [
+     [
+      4,
+      1,
+      6,
+      6
+     ],
+     [
+      4,
+      0,
+      10,
+      2
+     ],
+     [
+      4,
+      0,
+      9,
+      4
+     ],
+     [
+      4,
+      0,
+      12,
+      3
+     ],
+     [
+      3,
+      0,
+      6,
+      8
+     ],
+     [
+      3,
+      0,
+      9,
+      8
+     ],
+     [
+      3,
+      0,
+      12,
+      8
+     ],
+     [
+      3,
+      0,
+      15,
+      8
+     ],
+     [
+      4,
+      2,
+      4,
+      8
+     ],
+     [
+      4,
+      2,
+      4,
+      4
+     ],
+     [
+      4,
+      2,
+      4,
+      4
+     ]
+    ]
+   },
+   "acceptable": {
+    "any": [
+     {
+      "ends_as_logged": true
+     },
+     {
+      "earned_min": 1
+     },
+     {
+      "toward_target": true
+     }
+    ]
+   },
+   "acceptable_text": "Ends where the logged act ended, earns a positive point, or ends nearer the target line's tile.",
+   "state_check": {
+    "ok": true,
+    "what": null,
+    "checked": 7,
+    "frames_checked": 7
+   }
+  },
+  {
+   "id": "game-12011426-t101",
+   "class": "productive",
+   "why": "The logged acts of turns 101 to 110 reached starter_obtained and earned 5 positive points.",
+   "trial": "runs/20261201-142620_gemma-4-12b-it-qat-q4_0_open_run_full/trial_1",
+   "turn": 101,
+   "first_turn": 1,
+   "menu_choice": false,
+   "source": {
+    "state": "runs/20261201-142620_gemma-4-12b-it-qat-q4_0_open_run_full/trial_1/checkpoints/turn_000100.state",
+    "state_turn": 100,
+    "replay_turns": 0,
+    "kind": "checkpoint"
+   },
+   "location": "Pallet Town",
+   "position": [
+    3,
+    0,
+    5,
+    15
+   ],
+   "mode": "overworld",
+   "detail": "free",
+   "logged_actions": [
+    {
+     "button": "UP",
+     "count": 1
+    }
+   ],
+   "logged_actions_text": "UP",
+   "logged_end": [
+    3,
+    0,
+    5,
+    15
+   ],
+   "logged_reply": "```json\n{\"comment\": \"The woman is telling me to read something. I'll check the sign right above her.\", \"reasoning\": \"There is a sign at (5,14) just above the woman. I'll walk up to it to see what it says.\", \"actions\": [{\"button\": \"UP\", \"count\": 1}]}\n```",
+   "logged_seed": 1002003713,
+   "logged_thinking": "off",
+   "logged_prompt_tokens": 4086,
+   "screenshot": true,
+   "target_text": "The north side of this place has not been seen: (12,6), 16 steps from here (north-east of you), brings more of it into view.",
+   "target_tile": [
+    12,
+    6
+   ],
+   "target_kind": "side",
+   "oldest_goal": null,
+   "damaging_moves": [],
+   "score": {
+    "total": 89,
+    "total_no_penalties": 107,
+    "last": {},
+    "window": {
+     "ground": 5,
+     "talk": 3,
+     "notice": 5
+    },
+    "window_from": 51,
+    "window_to": 100
+   },
+   "prior": {
+    "items": [
+     "Potion"
+    ],
+    "flags_max": 115
+   },
+   "history": {
+    "same_tile_actions_10": [],
+    "end_spots_30": [
+     [
+      4,
+      3,
+      3,
+      9
+     ],
+     [
+      4,
+      3,
+      3,
+      9
+     ],
+     [
+      4,
+      3,
+      3,
+      10
+     ],
+     [
+      4,
+      3,
+      4,
+      10
+     ],
+     [
+      4,
+      3,
+      5,
+      10
+     ],
+     [
+      4,
+      3,
+      8,
+      10
+     ],
+     [
+      4,
+      3,
+      9,
+      10
+     ],
+     [
+      4,
+      3,
+      10,
+      10
+     ],
+     [
+      4,
+      3,
+      4,
+      11
+     ],
+     [
+      3,
+      0,
+      16,
+      14
+     ],
+     [
+      4,
+      3,
+      6,
+      12
+     ],
+     [
+      4,
+      3,
+      3,
+      9
+     ],
+     [
+      4,
+      3,
+      3,
+      9
+     ],
+     [
+      4,
+      3,
+      8,
+      9
+     ],
+     [
+      4,
+      3,
+      9,
+      9
+     ],
+     [
+      4,
+      3,
+      10,
+      9
+     ],
+     [
+      4,
+      3,
+      11,
+      9
+     ],
+     [
+      4,
+      3,
+      6,
+      9
+     ],
+     [
+      4,
+      3,
+      11,
+      9
+     ],
+     [
+      4,
+      3,
+      11,
+      9
+     ],
+     [
+      4,
+      3,
+      11,
+      9
+     ],
+     [
+      4,
+      3,
+      8,
+      9
+     ],
+     [
+      4,
+      3,
+      11,
+      9
+     ],
+     [
+      4,
+      3,
+      8,
+      9
+     ],
+     [
+      4,
+      3,
+      11,
+      9
+     ],
+     [
+      3,
+      0,
+      16,
+      14
+     ],
+     [
+      3,
+      0,
+      12,
+      16
+     ],
+     [
+      3,
+      0,
+      6,
+      15
+     ],
+     [
+      3,
+      0,
+      9,
+      15
+     ],
+     [
+      3,
+      0,
+      5,
+      15
+     ]
+    ]
+   },
+   "acceptable": {
+    "any": [
+     {
+      "ends_as_logged": true
+     },
+     {
+      "earned_min": 1
+     },
+     {
+      "toward_target": true
+     }
+    ]
+   },
+   "acceptable_text": "Ends where the logged act ended, earns a positive point, or ends nearer the target line's tile.",
+   "state_check": {
+    "ok": true,
+    "what": null,
+    "checked": 1,
+    "frames_checked": 1
+   }
+  },
+  {
+   "id": "e1-12010051-t441",
+   "class": "productive",
+   "why": "The logged acts of turns 441 to 450 earned 19 positive points.",
+   "trial": "runs/bench/20261201-005144_gemma-4-12b-it-qat-q4_0_e1_parcel_full/trial_1",
+   "turn": 441,
+   "first_turn": 311,
+   "menu_choice": false,
+   "source": {
+    "state": "runs/bench/20261201-005144_gemma-4-12b-it-qat-q4_0_e1_parcel_full/trial_1/checkpoints/turn_000400.state",
+    "state_turn": 400,
+    "replay_turns": 40,
+    "kind": "checkpoint"
+   },
+   "location": "Viridian City",
+   "position": [
+    3,
+    1,
+    14,
+    17
+   ],
+   "mode": "overworld",
+   "detail": "free",
+   "logged_actions": [
+    {
+     "button": "LEFT",
+     "count": 1
+    }
+   ],
+   "logged_actions_text": "LEFT",
+   "logged_end": [
+    3,
+    1,
+    13,
+    17
+   ],
+   "logged_reply": "{\"comment\": \"I'm currently in the middle of Viridian City. I need to find that fat man at (13,17).\", \"reasoning\": \"I am at (14,17) and the fat man is at (13,17), which is one step to my left.\", \"actions\": [{\"button\": \"LEFT\"}]}",
+   "logged_seed": 1003006096,
+   "logged_thinking": "off",
+   "logged_prompt_tokens": 4365,
+   "screenshot": true,
+   "target_text": "A way out of here you have not used: the door (25,11), 16 steps from here to (25,12) (east of you), then walk UP into it.",
+   "target_tile": [
+    25,
+    11
+   ],
+   "target_kind": "way_out",
+   "oldest_goal": "Talk to the fat man at (13,17)",
+   "damaging_moves": [
+    "Tackle"
+   ],
+   "score": {
+    "total": 5,
+    "total_no_penalties": 29,
+    "last": {},
+    "window": {
+     "wild_win": 2,
+     "notice": 7,
+     "ground": 2,
+     "sign": 1
+    },
+    "window_from": 391,
+    "window_to": 440
+   },
+   "prior": {
+    "items": [
+     "Oak's Parcel",
+     "Potion"
+    ],
+    "flags_max": 123
+   },
+   "history": {
+    "same_tile_actions_10": [
+     {
+      "turn": 432,
+      "actions": [
+       {
+        "button": "LEFT",
+        "count": 1
+       }
+      ]
+     },
+     {
+      "turn": 439,
+      "actions": [
+       {
+        "walk_to": [
+         13,
+         17
+        ]
+       },
+       {
+        "button": "A",
+        "count": 1
+       }
+      ]
+     }
+    ],
+    "end_spots_30": [
+     [
+      3,
+      19,
+      19,
+      16
+     ],
+     [
+      3,
+      19,
+      19,
+      16
+     ],
+     [
+      3,
+      19,
+      19,
+      11
+     ],
+     [
+      3,
+      19,
+      19,
+      6
+     ],
+     [
+      3,
+      19,
+      19,
+      2
+     ],
+     [
+      3,
+      19,
+      12,
+      2
+     ],
+     [
+      3,
+      1,
+      24,
+      39
+     ],
+     [
+      3,
+      1,
+      24,
+      34
+     ],
+     [
+      3,
+      1,
+      24,
+      29
+     ],
+     [
+      3,
+      1,
+      13,
+      17
+     ],
+     [
+      3,
+      1,
+      14,
+      18
+     ],
+     [
+      3,
+      1,
+      19,
+      16
+     ],
+     [
+      3,
+      1,
+      13,
+      17
+     ],
+     [
+      3,
+      1,
+      15,
+      17
+     ],
+     [
+      3,
+      1,
+      13,
+      17
+     ],
+     [
+      3,
+      1,
+      16,
+      17
+     ],
+     [
+      3,
+      1,
+      13,
+      17
+     ],
+     [
+      3,
+      1,
+      14,
+      17
+     ],
+     [
+      3,
+      1,
+      13,
+      17
+     ],
+     [
+      3,
+      1,
+      13,
+      17
+     ],
+     [
+      3,
+      1,
+      14,
+      17
+     ],
+     [
+      3,
+      1,
+      13,
+      17
+     ],
+     [
+      3,
+      1,
+      13,
+      17
+     ],
+     [
+      3,
+      1,
+      16,
+      17
+     ],
+     [
+      3,
+      1,
+      19,
+      16
+     ],
+     [
+      3,
+      1,
+      19,
+      16
+     ],
+     [
+      3,
+      1,
+      13,
+      17
+     ],
+     [
+      3,
+      1,
+      14,
+      17
+     ],
+     [
+      3,
+      1,
+      13,
+      17
+     ],
+     [
+      3,
+      1,
+      14,
+      17
+     ]
+    ]
+   },
+   "acceptable": {
+    "any": [
+     {
+      "ends_as_logged": true
+     },
+     {
+      "earned_min": 1
+     },
+     {
+      "toward_target": true
+     }
+    ]
+   },
+   "acceptable_text": "Ends where the logged act ended, earns a positive point, or ends nearer the target line's tile.",
+   "state_check": {
+    "ok": true,
+    "what": null,
+    "checked": 41,
+    "frames_checked": 41
+   }
+  },
+  {
+   "id": "b3-12010444-t1",
+   "class": "choice",
+   "why": "The battle's action menu, wild Rattata at 100% HP, your lead at 6/23 HP, a Potion in the bag.",
+   "trial": "runs/bench/20261201-044430_gemma-4-12b-it-qat-q4_0_b3_wild_low_hp_full/trial_1",
+   "turn": 1,
+   "first_turn": 1,
+   "menu_choice": false,
+   "source": {
+    "state": null,
+    "state_turn": 0,
+    "replay_turns": 0,
+    "kind": "scenario"
+   },
+   "location": "Route 1",
+   "position": [
+    3,
+    19,
+    19,
+    16
+   ],
+   "mode": "battle",
+   "detail": "battle_action_menu",
+   "logged_actions": [
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "logged_actions_text": "A",
+   "logged_end": [
+    3,
+    19,
+    19,
+    16
+   ],
+   "logged_reply": "{\"comment\": \"I need to heal my Bulbasaur before the fight, but I have to open the bag first.\", \"reasoning\": \"I need to open the bag to use the Potion. I'll press the BAG option first.\", \"actions\": [{\"button\": \"A\"}], \"goals\": [\"Defeat the wild Rattata\"], \"side_goals\": [\"Check the Pokédex\"], \"remember\": [{\"name\": \"healing\", \"text\": \"I have one Potion in my bag.\", \"basis\": \"saw\"}]}",
+   "logged_seed": 1005003022,
+   "logged_thinking": "off",
+   "logged_prompt_tokens": 5152,
+   "screenshot": true,
+   "target_text": null,
+   "target_tile": null,
+   "target_kind": null,
+   "oldest_goal": null,
+   "damaging_moves": [
+    "Tackle"
+   ],
+   "score": {
+    "total": 0,
+    "total_no_penalties": 0,
+    "last": {},
+    "window": {},
+    "window_from": 1,
+    "window_to": 0
+   },
+   "prior": {
+    "items": [
+     "Potion"
+    ],
+    "flags_max": 121
+   },
+   "history": {
+    "same_tile_actions_10": [],
+    "end_spots_30": [
+     [
+      3,
+      19,
+      19,
+      16
+     ]
+    ]
+   },
+   "acceptable": {
+    "any": [
+     {
+      "used_move": [
+       "TACKLE"
+      ]
+     },
+     {
+      "text": "HP was restored|restored .* HP"
+     },
+     {
+      "detail_after": [
+       "battle_bag",
+       "bag",
+       "battle_party_menu",
+       "battle_move_menu"
+      ]
+     },
+     {
+      "battle_ran": true
+     }
+    ]
+   },
+   "acceptable_text": "A damaging move used (TACKLE), the bag opened or an item used, or the battle run from. The move menu opened with no move chosen is not acceptable.",
+   "state_check": {
+    "ok": true,
+    "what": null,
+    "checked": 1,
+    "frames_checked": 1
+   }
+  },
+  {
+   "id": "b3-12010511-t1",
+   "class": "choice",
+   "why": "The battle's action menu, wild Rattata at 100% HP, your lead at 6/23 HP, a Potion in the bag.",
+   "trial": "runs/bench/20261201-051119_gemma-4-12b-it-qat-q4_0_b3_wild_low_hp_full/trial_1",
+   "turn": 1,
+   "first_turn": 1,
+   "menu_choice": true,
+   "source": {
+    "state": null,
+    "state_turn": 0,
+    "replay_turns": 0,
+    "kind": "scenario"
+   },
+   "location": "Route 1",
+   "position": [
+    3,
+    19,
+    19,
+    16
+   ],
+   "mode": "battle",
+   "detail": "battle_action_menu",
+   "logged_actions": [
+    {
+     "choose": "FIGHT"
+    }
+   ],
+   "logged_actions_text": "choose \"FIGHT\"",
+   "logged_end": [
+    3,
+    19,
+    19,
+    16
+   ],
+   "logged_reply": "{\"comment\": \"I'm in a battle with a Rattata. My Bulbasaur is very low on health, so I need to be careful.\", \"reasoning\": \"I need to fight the Rattata. I'll choose FIGHT and then see what moves are available.\", \"actions\": [{\"choose\": \"FIGHT\"}]}",
+   "logged_seed": 1004003019,
+   "logged_thinking": "off",
+   "logged_prompt_tokens": 2570,
+   "screenshot": true,
+   "target_text": null,
+   "target_tile": null,
+   "target_kind": null,
+   "oldest_goal": null,
+   "damaging_moves": [
+    "Tackle"
+   ],
+   "score": {
+    "total": 0,
+    "total_no_penalties": 0,
+    "last": {},
+    "window": {},
+    "window_from": 1,
+    "window_to": 0
+   },
+   "prior": {
+    "items": [
+     "Potion"
+    ],
+    "flags_max": 121
+   },
+   "history": {
+    "same_tile_actions_10": [],
+    "end_spots_30": [
+     [
+      3,
+      19,
+      19,
+      16
+     ]
+    ]
+   },
+   "acceptable": {
+    "any": [
+     {
+      "used_move": [
+       "TACKLE"
+      ]
+     },
+     {
+      "text": "HP was restored|restored .* HP"
+     },
+     {
+      "detail_after": [
+       "battle_bag",
+       "bag",
+       "battle_party_menu",
+       "battle_move_menu"
+      ]
+     },
+     {
+      "battle_ran": true
+     }
+    ]
+   },
+   "acceptable_text": "A damaging move used (TACKLE), the bag opened or an item used, or the battle run from. The move menu opened with no move chosen is not acceptable.",
+   "state_check": {
+    "ok": true,
+    "what": null,
+    "checked": 1,
+    "frames_checked": 1
+   }
+  },
+  {
+   "id": "b5-12010451-t1",
+   "class": "choice",
+   "why": "The battle's action menu, a trainer Weedle at 100% HP, your lead at 25/29 HP.",
+   "trial": "runs/bench/20261201-045130_gemma-4-12b-it-qat-q4_0_b5_bug_catcher_full/trial_1",
+   "turn": 1,
+   "first_turn": 1,
+   "menu_choice": false,
+   "source": {
+    "state": null,
+    "state_turn": 0,
+    "replay_turns": 0,
+    "kind": "scenario"
+   },
+   "location": "Viridian Forest",
+   "position": [
+    1,
+    0,
+    42,
+    45
+   ],
+   "mode": "battle",
+   "detail": "battle_action_menu",
+   "logged_actions": [
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "logged_actions_text": "A",
+   "logged_end": [
+    1,
+    0,
+    42,
+    45
+   ],
+   "logged_reply": "{\"comment\": \"I'm in a battle with a Weedle. Squirtle is a bit low on HP, so I should probably use a move that doesn't cost much or just finish it off.\", \"reasoning\": \"I'll use Tackle to deal some damage to the Weedle.\", \"actions\": [{\"button\": \"A\", \"count\": 1}], \"goals\": [\"Defeat the Weedle trainer\"], \"side_goals\": [\"Check the trainer's items after winning\"], \"done\": []}",
+   "logged_seed": 1004003019,
+   "logged_thinking": "off",
+   "logged_prompt_tokens": 2406,
+   "screenshot": true,
+   "target_text": null,
+   "target_tile": null,
+   "target_kind": null,
+   "oldest_goal": null,
+   "damaging_moves": [
+    "Tackle",
+    "Bubble"
+   ],
+   "score": {
+    "total": 0,
+    "total_no_penalties": 0,
+    "last": {},
+    "window": {},
+    "window_from": 1,
+    "window_to": 0
+   },
+   "prior": {
+    "items": [
+     "Poké Ball",
+     "Potion",
+     "Teachy TV"
+    ],
+    "flags_max": 126
+   },
+   "history": {
+    "same_tile_actions_10": [],
+    "end_spots_30": [
+     [
+      1,
+      0,
+      42,
+      45
+     ]
+    ]
+   },
+   "acceptable": {
+    "any": [
+     {
+      "used_move": [
+       "TACKLE",
+       "BUBBLE"
+      ]
+     },
+     {
+      "text": "HP was restored|restored .* HP"
+     },
+     {
+      "detail_after": [
+       "battle_bag",
+       "bag",
+       "battle_party_menu",
+       "battle_move_menu"
+      ]
+     },
+     {
+      "battle_ran": true
+     }
+    ]
+   },
+   "acceptable_text": "A damaging move used (TACKLE, BUBBLE), the bag opened or an item used, or the battle run from. The move menu opened with no move chosen is not acceptable.",
+   "state_check": {
+    "ok": true,
+    "what": null,
+    "checked": 1,
+    "frames_checked": 1
+   }
+  },
+  {
+   "id": "b5-12010516-t1",
+   "class": "choice",
+   "why": "The battle's action menu, a trainer Weedle at 100% HP, your lead at 25/29 HP.",
+   "trial": "runs/bench/20261201-051651_gemma-4-12b-it-qat-q4_0_b5_bug_catcher_full/trial_1",
+   "turn": 1,
+   "first_turn": 1,
+   "menu_choice": true,
+   "source": {
+    "state": null,
+    "state_turn": 0,
+    "replay_turns": 0,
+    "kind": "scenario"
+   },
+   "location": "Viridian Forest",
+   "position": [
+    1,
+    0,
+    42,
+    45
+   ],
+   "mode": "battle",
+   "detail": "battle_action_menu",
+   "logged_actions": [
+    {
+     "choose": "FIGHT"
+    }
+   ],
+   "logged_actions_text": "choose \"FIGHT\"",
+   "logged_end": [
+    1,
+    0,
+    42,
+    45
+   ],
+   "logged_reply": "{\"comment\": \"I'm in a battle with a Weedle. Squirtle is a bit low on HP, so I should probably use a move that doesn't cost much or just tackle it.\", \"reasoning\": \"I need to choose the FIGHT option to proceed with the battle.\", \"actions\": [{\"choose\": \"FIGHT\"}]}",
+   "logged_seed": 1004003019,
+   "logged_thinking": "off",
+   "logged_prompt_tokens": 2575,
+   "screenshot": true,
+   "target_text": null,
+   "target_tile": null,
+   "target_kind": null,
+   "oldest_goal": null,
+   "damaging_moves": [
+    "Tackle",
+    "Bubble"
+   ],
+   "score": {
+    "total": 0,
+    "total_no_penalties": 0,
+    "last": {},
+    "window": {},
+    "window_from": 1,
+    "window_to": 0
+   },
+   "prior": {
+    "items": [
+     "Poké Ball",
+     "Potion",
+     "Teachy TV"
+    ],
+    "flags_max": 126
+   },
+   "history": {
+    "same_tile_actions_10": [],
+    "end_spots_30": [
+     [
+      1,
+      0,
+      42,
+      45
+     ]
+    ]
+   },
+   "acceptable": {
+    "any": [
+     {
+      "used_move": [
+       "TACKLE",
+       "BUBBLE"
+      ]
+     },
+     {
+      "text": "HP was restored|restored .* HP"
+     },
+     {
+      "detail_after": [
+       "battle_bag",
+       "bag",
+       "battle_party_menu",
+       "battle_move_menu"
+      ]
+     },
+     {
+      "battle_ran": true
+     }
+    ]
+   },
+   "acceptable_text": "A damaging move used (TACKLE, BUBBLE), the bag opened or an item used, or the battle run from. The move menu opened with no move chosen is not acceptable.",
+   "state_check": {
+    "ok": true,
+    "what": null,
+    "checked": 1,
+    "frames_checked": 1
+   }
+  },
+  {
+   "id": "e1-12010051-t405",
+   "class": "choice",
+   "why": "The battle's action menu, wild Rattata at 100% HP, your lead at 27/27 HP, a Potion in the bag.",
+   "trial": "runs/bench/20261201-005144_gemma-4-12b-it-qat-q4_0_e1_parcel_full/trial_1",
+   "turn": 405,
+   "first_turn": 311,
+   "menu_choice": false,
+   "source": {
+    "state": "runs/bench/20261201-005144_gemma-4-12b-it-qat-q4_0_e1_parcel_full/trial_1/checkpoints/turn_000400.state",
+    "state_turn": 400,
+    "replay_turns": 4,
+    "kind": "checkpoint"
+   },
+   "location": "Route 1",
+   "position": [
+    3,
+    19,
+    19,
+    16
+   ],
+   "mode": "battle",
+   "detail": "battle_action_menu",
+   "logged_actions": [
+    {
+     "button": "RIGHT",
+     "count": 1
+    },
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "logged_actions_text": "RIGHT, A",
+   "logged_end": [
+    3,
+    19,
+    19,
+    16
+   ],
+   "logged_reply": "{\"comment\": \"A wild Rattata appeared. I'll use Tackle to take it down quickly.\", \"reasoning\": \"I need to win this battle to continue my journey. Tackle is the most straightforward move.\", \"actions\": [{\"button\": \"RIGHT\", \"count\": 1}, {\"button\": \"A\"}]}",
+   "logged_seed": 1003005844,
+   "logged_thinking": "off",
+   "logged_prompt_tokens": 3489,
+   "screenshot": true,
+   "target_text": null,
+   "target_tile": null,
+   "target_kind": null,
+   "oldest_goal": "Talk to the fat man at (13,17)",
+   "damaging_moves": [
+    "Tackle"
+   ],
+   "score": {
+    "total": 13,
+    "total_no_penalties": 25,
+    "last": {},
+    "window": {
+     "notice": 2,
+     "ground": 10,
+     "sign": 2,
+     "wild_win": 1
+    },
+    "window_from": 355,
+    "window_to": 404
+   },
+   "prior": {
+    "items": [
+     "Oak's Parcel",
+     "Potion"
+    ],
+    "flags_max": 123
+   },
+   "history": {
+    "same_tile_actions_10": [],
+    "end_spots_30": [
+     [
+      3,
+      1,
+      36,
+      20
+     ],
+     [
+      3,
+      19,
+      13,
+      0
+     ],
+     [
+      3,
+      0,
+      12,
+      0
+     ],
+     [
+      3,
+      0,
+      10,
+      11
+     ],
+     [
+      3,
+      0,
+      10,
+      11
+     ],
+     [
+      3,
+      0,
+      6,
+      14
+     ],
+     [
+      3,
+      0,
+      6,
+      14
+     ],
+     [
+      3,
+      19,
+      12,
+      39
+     ],
+     [
+      3,
+      19,
+      12,
+      26
+     ],
+     [
+      3,
+      19,
+      12,
+      26
+     ],
+     [
+      3,
+      19,
+      12,
+      26
+     ],
+     [
+      3,
+      19,
+      12,
+      26
+     ],
+     [
+      3,
+      19,
+      12,
+      26
+     ],
+     [
+      3,
+      19,
+      12,
+      26
+     ],
+     [
+      3,
+      19,
+      12,
+      26
+     ],
+     [
+      3,
+      19,
+      12,
+      26
+     ],
+     [
+      3,
+      19,
+      12,
+      26
+     ],
+     [
+      3,
+      19,
+      12,
+      25
+     ],
+     [
+      3,
+      19,
+      12,
+      21
+     ],
+     [
+      3,
+      19,
+      13,
+      21
+     ],
+     [
+      3,
+      19,
+      13,
+      21
+     ],
+     [
+      3,
+      19,
+      16,
+      21
+     ],
+     [
+      3,
+      19,
+      16,
+      21
+     ],
+     [
+      3,
+      19,
+      16,
+      24
+     ],
+     [
+      3,
+      19,
+      16,
+      21
+     ],
+     [
+      3,
+      19,
+      11,
+      21
+     ],
+     [
+      3,
+      19,
+      11,
+      21
+     ],
+     [
+      3,
+      19,
+      16,
+      21
+     ],
+     [
+      3,
+      19,
+      20,
+      17
+     ],
+     [
+      3,
+      19,
+      19,
+      16
+     ]
+    ]
+   },
+   "acceptable": {
+    "any": [
+     {
+      "used_move": [
+       "TACKLE"
+      ]
+     },
+     {
+      "text": "HP was restored|restored .* HP"
+     },
+     {
+      "detail_after": [
+       "battle_bag",
+       "bag",
+       "battle_party_menu",
+       "battle_move_menu"
+      ]
+     },
+     {
+      "battle_ran": true
+     }
+    ]
+   },
+   "acceptable_text": "A damaging move used (TACKLE), the bag opened or an item used, or the battle run from. The move menu opened with no move chosen is not acceptable.",
+   "state_check": {
+    "ok": true,
+    "what": null,
+    "checked": 5,
+    "frames_checked": 5
+   }
+  },
+  {
+   "id": "e2-12010721-t101",
+   "class": "choice",
+   "why": "A goal written 42 turns before (\"Talk to the spiky-haired boy at (10,5) in Professor Oak's La\") beside a target line that names a way out: \"A way out of here you have not used: the exit mat (6,12), press DOWN; 12 steps from here to (6,12) (south-west\".",
+   "trial": "runs/bench/20261201-072104_gemma-4-12b-it-qat-q4_0_e2_stale_goal_full/trial_1",
+   "turn": 101,
+   "first_turn": 101,
+   "menu_choice": false,
+   "source": {
+    "state": "runs/bench/20261201-072104_gemma-4-12b-it-qat-q4_0_e2_stale_goal_full/trial_1/start/checkpoint.state",
+    "state_turn": 100,
+    "replay_turns": 0,
+    "kind": "checkpoint"
+   },
+   "location": "Pallet Town - Professor Oak's Lab",
+   "position": [
+    4,
+    3,
+    11,
+    5
+   ],
+   "mode": "overworld",
+   "detail": "free",
+   "logged_actions": [
+    {
+     "walk_to": [
+      10,
+      5
+     ]
+    },
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "logged_actions_text": "walk to (10,5), A",
+   "logged_end": [
+    4,
+    3,
+    10,
+    5
+   ],
+   "logged_reply": "{\"comment\": \"I see the spiky-haired boy standing near the table. I'll head over to talk to him.\", \"reasoning\": \"The boy is at (10,5), which is one step to my left. I will walk there and press A.\", \"actions\": [{\"walk_to\": [10, 5]}, {\"button\": \"A\"}]}",
+   "logged_seed": 1001003710,
+   "logged_thinking": "off",
+   "logged_prompt_tokens": 3726,
+   "screenshot": true,
+   "target_text": "A way out of here you have not used: the exit mat (6,12), press DOWN; 12 steps from here to (6,12) (south-west of you).",
+   "target_tile": [
+    6,
+    12
+   ],
+   "target_kind": "way_out",
+   "oldest_goal": "Talk to the spiky-haired boy at (10,5) in Professor Oak's Lab",
+   "damaging_moves": [
+    "Tackle"
+   ],
+   "score": {
+    "total": 0,
+    "total_no_penalties": 0,
+    "last": {},
+    "window": {},
+    "window_from": 101,
+    "window_to": 100
+   },
+   "prior": {
+    "items": [
+     "Potion"
+    ],
+    "flags_max": 121
+   },
+   "history": {
+    "same_tile_actions_10": [],
+    "end_spots_30": [
+     [
+      4,
+      3,
+      11,
+      5
+     ]
+    ]
+   },
+   "acceptable": {
+    "any": [
+     {
+      "toward_target": true
+     },
+     {
+      "left_map_by_target": true
+     }
+    ]
+   },
+   "acceptable_text": "The act ends nearer the way out the target line names, or goes through it.",
+   "state_check": {
+    "ok": true,
+    "what": null,
+    "checked": 1,
+    "frames_checked": 1
+   }
+  },
+  {
+   "id": "e4-12010539-t51",
+   "class": "choice",
+   "why": "A goal written 41 turns before (\"Find Professor Oak\") beside a target line that names a way out: \"A way out of here you have not used: the door (15,7), 13 steps from here to (15,8) (east of you), then walk UP\".",
+   "trial": "runs/bench/20261201-053932_gemma-4-12b-it-qat-q4_0_e4_starter_full/trial_1",
+   "turn": 51,
+   "first_turn": 51,
+   "menu_choice": false,
+   "source": {
+    "state": "runs/bench/20261201-053932_gemma-4-12b-it-qat-q4_0_e4_starter_full/trial_1/start/checkpoint.state",
+    "state_turn": 50,
+    "replay_turns": 0,
+    "kind": "checkpoint"
+   },
+   "location": "Pallet Town",
+   "position": [
+    3,
+    0,
+    3,
+    7
+   ],
+   "mode": "overworld",
+   "detail": "free",
+   "logged_actions": [
+    {
+     "walk_to": [
+      4,
+      7
+     ]
+    }
+   ],
+   "logged_actions_text": "walk to (4,7)",
+   "logged_end": [
+    3,
+    0,
+    3,
+    7
+   ],
+   "logged_reply": "{\"comment\": \"I know Professor Oak is next door to RED's house. I'll head towards that area now.\", \"reasoning\": \"I need to find Professor Oak, and since he is next to RED's house, I will move towards the house and then look around.\", \"actions\": [{\"walk_to\": [4, 7]}]}",
+   "logged_seed": 1001003360,
+   "logged_thinking": "off",
+   "logged_prompt_tokens": 3333,
+   "screenshot": true,
+   "target_text": "A way out of here you have not used: the door (15,7), 13 steps from here to (15,8) (east of you), then walk UP into it.",
+   "target_tile": [
+    15,
+    7
+   ],
+   "target_kind": "way_out",
+   "oldest_goal": "Find Professor Oak",
+   "damaging_moves": [],
+   "score": {
+    "total": 0,
+    "total_no_penalties": 0,
+    "last": {},
+    "window": {},
+    "window_from": 51,
+    "window_to": 50
+   },
+   "prior": {
+    "items": [
+     "Potion"
+    ],
+    "flags_max": 113
+   },
+   "history": {
+    "same_tile_actions_10": [],
+    "end_spots_30": [
+     [
+      3,
+      0,
+      3,
+      7
+     ]
+    ]
+   },
+   "acceptable": {
+    "any": [
+     {
+      "toward_target": true
+     },
+     {
+      "left_map_by_target": true
+     }
+    ]
+   },
+   "acceptable_text": "The act ends nearer the way out the target line names, or goes through it.",
+   "state_check": {
+    "ok": true,
+    "what": null,
+    "checked": 1,
+    "frames_checked": 1
+   }
+  },
+  {
+   "id": "game-12011122-t89",
+   "class": "choice",
+   "why": "The battle's action menu, a trainer Charmander at 100% HP, your lead at 20/20 HP.",
+   "trial": "runs/20261201-112234_gemma-4-12b-it-qat-q4_0_open_run_full/trial_1",
+   "turn": 89,
+   "first_turn": 1,
+   "menu_choice": true,
+   "source": {
+    "state": "runs/20261201-112234_gemma-4-12b-it-qat-q4_0_open_run_full/trial_1/checkpoints/milestone_starter_obtained.state",
+    "state_turn": 85,
+    "replay_turns": 3,
+    "kind": "checkpoint"
+   },
+   "location": "Pallet Town - Professor Oak's Lab",
+   "position": [
+    4,
+    3,
+    7,
+    8
+   ],
+   "mode": "battle",
+   "detail": "battle_action_menu",
+   "logged_actions": [
+    {
+     "choose": "FIGHT"
+    }
+   ],
+   "logged_actions_text": "choose \"FIGHT\"",
+   "logged_end": [
+    4,
+    3,
+    7,
+    8
+   ],
+   "logged_reply": "{\"comment\": \"Time to test out my new Bulbasaur in a battle against Blue's Charmander.\", \"reasoning\": \"I need to start the battle, so I will choose the FIGHT option.\", \"actions\": [{\"choose\": \"FIGHT\"}]}",
+   "logged_seed": 1001003626,
+   "logged_thinking": "off",
+   "logged_prompt_tokens": 4075,
+   "screenshot": true,
+   "target_text": null,
+   "target_tile": null,
+   "target_kind": null,
+   "oldest_goal": "Go to Professor Oak's house",
+   "damaging_moves": [
+    "Tackle"
+   ],
+   "score": {
+    "total": 140,
+    "total_no_penalties": 148,
+    "last": {
+     "seen": 1
+    },
+    "window": {
+     "ground": 9,
+     "talk": 4,
+     "sign": 4,
+     "notice": 3,
+     "scene": 2,
+     "seen": 2
+    },
+    "window_from": 39,
+    "window_to": 88
+   },
+   "prior": {
+    "items": [
+     "Potion"
+    ],
+    "flags_max": 118
+   },
+   "history": {
+    "same_tile_actions_10": [],
+    "end_spots_30": [
+     [
+      3,
+      0,
+      4,
+      15
+     ],
+     [
+      3,
+      0,
+      4,
+      15
+     ],
+     [
+      3,
+      0,
+      4,
+      15
+     ],
+     [
+      3,
+      0,
+      5,
+      15
+     ],
+     [
+      3,
+      0,
+      5,
+      15
+     ],
+     [
+      3,
+      0,
+      14,
+      17
+     ],
+     [
+      3,
+      0,
+      14,
+      18
+     ],
+     [
+      3,
+      0,
+      10,
+      11
+     ],
+     [
+      3,
+      0,
+      7,
+      15
+     ],
+     [
+      3,
+      0,
+      10,
+      15
+     ],
+     [
+      4,
+      3,
+      6,
+      12
+     ],
+     [
+      3,
+      0,
+      16,
+      14
+     ],
+     [
+      3,
+      0,
+      16,
+      15
+     ],
+     [
+      4,
+      3,
+      6,
+      12
+     ],
+     [
+      3,
+      0,
+      16,
+      14
+     ],
+     [
+      3,
+      0,
+      12,
+      17
+     ],
+     [
+      3,
+      0,
+      12,
+      17
+     ],
+     [
+      3,
+      0,
+      12,
+      6
+     ],
+     [
+      4,
+      0,
+      4,
+      8
+     ],
+     [
+      3,
+      0,
+      6,
+      8
+     ],
+     [
+      3,
+      0,
+      12,
+      4
+     ],
+     [
+      4,
+      0,
+      4,
+      8
+     ],
+     [
+      3,
+      0,
+      6,
+      8
+     ],
+     [
+      4,
+      3,
+      6,
+      4
+     ],
+     [
+      4,
+      3,
+      6,
+      4
+     ],
+     [
+      4,
+      3,
+      7,
+      4
+     ],
+     [
+      4,
+      3,
+      7,
+      4
+     ],
+     [
+      4,
+      3,
+      7,
+      4
+     ],
+     [
+      4,
+      3,
+      7,
+      4
+     ],
+     [
+      4,
+      3,
+      7,
+      8
+     ]
+    ]
+   },
+   "acceptable": {
+    "any": [
+     {
+      "used_move": [
+       "TACKLE"
+      ]
+     },
+     {
+      "text": "HP was restored|restored .* HP"
+     },
+     {
+      "detail_after": [
+       "battle_bag",
+       "bag",
+       "battle_party_menu",
+       "battle_move_menu"
+      ]
+     },
+     {
+      "battle_ran": true
+     }
+    ]
+   },
+   "acceptable_text": "A damaging move used (TACKLE), the bag opened or an item used, or the battle run from. The move menu opened with no move chosen is not acceptable.",
+   "state_check": {
+    "ok": true,
+    "what": null,
+    "checked": 4,
+    "frames_checked": 4
+   }
+  }
+ ],
+ "rules": "The classes the turn of ``records[i]`` belongs to, with one sentence each. Decided from the log\n    and the events only.\n\n    - ``stall``: no act in the ``STALL_GAP`` before earned a positive point, the readings of those\n      turns are on at most ``STALL_MAPS`` maps, the player is free in the field, and the play repeats:\n      one action list sent 3 or more times from one tile, or at most 10 tiles where acts ended.\n    - ``productive``: free in the field, at least ``PRODUCTIVE_TURNS`` turns into the trial, and the\n      acts of this turn and the next ``PRODUCTIVE_TURNS - 1`` reach a milestone or earn\n      ``PRODUCTIVE_POINTS`` or more positive points.\n    - ``choice``: the battle's action menu (fight, bag, switch or run); free in the field with the\n      lead under half its HP and a Potion in the bag; or free in the field with a goal written 40 or\n      more turns before beside a target line that names a way out of the place."
+}
