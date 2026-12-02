@@ -80,6 +80,8 @@ Opt-in switches, in no preset:
 | `event_log` | A short list of the moments the game's own state changed (an item gained or gone, a battle with a trainer, a scene), each with the place, how long ago, and the text the game showed. Needs `ram_facts`. |
 | `asked_line` | The newest thing the game asked or told the player to do, in the game's words, shown right before the goals while what was handed over with it is still held ("... Can I get you to take it to him?" You were given Oak's Parcel, which is still in your bag."). Needs `ram_facts`. |
 | `goal_review` | In each reflection the model must answer keep, done or drop for every goal. A goal kept through 3 reviews with no progress needs a new plan to be kept again, or, with `prompt.goal_review_limit = "drop"`, cannot be kept: if the model still keeps it, the harness sets it aside and says so. Needs `reflection`. `prompt.goal_review_turns` (0): the keeps that reach the limit must also span this many turns. |
+| `goal_ladder` | When the model is stuck, short closed questions about one old goal, with evidence from the game's record: is it done, is it blocked, is a step missing, is it too early, is it worded wrong. The answer changes the goal. Not yet shown to help. |
+| `explore_action` | `{"explore": true}` walks the player to the nearest thing not yet explored. Strong help, so it is offered only for a few turns after a stuck notice, and one walk uses it up. Not yet run with a model. |
 | `thinking_on_demand` | The model thinks only on a turn that shows a notice or follows an invalid answer; `model.thinking_max_tokens` stops a thinking call that runs on and asks again without thinking. |
 
 ### The model's memory (with `knowledge_base`)

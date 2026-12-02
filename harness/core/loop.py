@@ -185,14 +185,16 @@ qualify), 1 done already (the adapter's ``goal_evidence`` events since it was wr
 off for good, ``ladder_done``; skipped with none), 2 blocked (its ``blocks``: a number makes it wait), 3 a
 step missing (yes: the sentence becomes the first goal), 4 too early (yes: it waits), 5 worded wrong (its
 ``names`` and the adapter's ``spot_of``; yes: the sentence replaces the wording, stamp and records kept), 6
-not real (where and when it was written and the game's text then, ``GoalStamp.seen``, kept with every goal
+not real (only with ``prompt.ladder_unreal``, off by default, and only for a goal whose text record
+exists: where and when it was written and the game's text then, ``GoalStamp.seen``, kept with every goal
 written under the switch; yes: set aside and forced off, ``SetAside.why`` ``ladder``), 7 what will you do
 differently (the repeated actions: the escalation's counts, or the turns' own over
 ``stuck.area_turns``; the sentence is the model's ``next``). A goal that comes to rung 7 for the
 ``prompt.ladder_limit``-th time with the same progress mark is made to wait without that question
 (``ladder_limit``). Waiting goals (``KnowledgeBase.waiting``) come back when the progress mark
 (``Observation.story_mark``, else the milestones) changes, at the start of a turn (``extra
-["waiting_woken"]``), and the goals forced off by rung 6 are then cleared too; a reply cannot take a
+["waiting_woken"]``), except a goal waiting for a block the adapter's evidence still lists
+(``WaitingGoal.block``, ``_block_holds``: it goes on waiting under the new mark), and the goals forced off by rung 6 are then cleared too; a reply cannot take a
 waiting goal back. Everything is in the record of the turn the ladder follows, ``extra["ladder"]``
 (``goal``, ``candidates``, ``age``, per rung the evidence, the prompt, the raw replies, the answer, how it
 was checked and what came of it; ``outcome``, ``changes``, ``notice``); the model is told on its next turn

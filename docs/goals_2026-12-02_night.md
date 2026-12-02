@@ -13,10 +13,10 @@ this queue on Dec 1 (evening); the machine is free for at least 24 hours.
 
 ## The queue, in order (one local model server; 12B at about 15 s a turn)
 
-- [ ] 1. E2 and E4, ladder on and off, 3 seeds, interleaved by seed. Running from
+- [x] 1. E2 and E4, ladder on and off, 3 seeds, interleaved by seed. Running from
       `.claude/worktrees/run2` (detached at `3f05a02`), log `ladder_bench.log` in the scratchpad,
       background task `bhntlunyv`. At most 6.5 h (to about 02:45).
-- [ ] 2. B3 and B5, 10 seeds, on the new code: are chains sent and completed? Needs a new config
+- [x] 2. B3 and B5, 10 seeds, on the new code: are chains sent and completed? Needs a new config
       file (a copy: the bench skips by file digest). About 0.5 h.
 - [ ] 3. E7 (the Oak-house belief, turn-250 save of the Dec 1 game; on branch `ladder` at
       `a672e48`), ladder on and off, 3 seeds. At most 4 h.
@@ -51,3 +51,16 @@ this queue on Dec 1 (evening); the machine is free for at least 24 hours.
 ## Still to do when the ladder's verdict is in
 
 AGENTS.md and spec text for WP8.18 (the agent's text is in its report), merge `ladder`, push.
+
+## Log
+
+- 02:15. Step 1 done: E2 0/3 with the ladder against 1/3, E4 2/3 against 2/3. No gain; two faults read
+  in the logs ("not real?" answered yes 7 of 7 and the goals then refused; a parked goal brought back by
+  an unrelated Potion). Stopped and fixed, as agreed: `prompt.ladder_unreal` off by default; a blocked
+  goal waits while its block holds.
+- 02:32. Step 2 done: B3 10/10, B5 10/10, turns as before; the 12B sends bag picks one a turn.
+- The explore action (WP7.33) came back from its agent, was reviewed and merged with the ladder.
+  Full suite on the merged code: 3,341 passed, 7 skipped. Merged to `main`.
+- 02:45. Step 3 started from `run2` (detached at `c4448d9`): E7, three arms (`bench_12b_chain`,
+  `bench_12b_ladder2`, `bench_12b_explore`), 3 seeds, interleaved; log `e7_bench.log`, task
+  `bs9kn0blc`; at most 5.6 h. Then step 4 (decide its arms from step 3), then step 5.
