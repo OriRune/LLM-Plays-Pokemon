@@ -18,7 +18,7 @@ this queue on Dec 1 (evening); the machine is free for at least 24 hours.
       background task `bhntlunyv`. At most 6.5 h (to about 02:45).
 - [x] 2. B3 and B5, 10 seeds, on the new code: are chains sent and completed? Needs a new config
       file (a copy: the bench skips by file digest). About 0.5 h.
-- [ ] 3. E7 (the Oak-house belief, turn-250 save of the Dec 1 game; on branch `ladder` at
+- [x] 3. E7 (the Oak-house belief, turn-250 save of the Dec 1 game; on branch `ladder` at
       `a672e48`), ladder on and off, 3 seeds. At most 4 h.
 - [ ] 4. Whole games from the bedroom, 300 turns, ladder on and off, 2 seeds. About 5 h.
 - [ ] 5. The long game, with whatever time is left (about 8 h, about 1,900 turns): the 12B chain
@@ -64,3 +64,13 @@ AGENTS.md and spec text for WP8.18 (the agent's text is in its report), merge `l
 - 02:45. Step 3 started from `run2` (detached at `c4448d9`): E7, three arms (`bench_12b_chain`,
   `bench_12b_ladder2`, `bench_12b_explore`), 3 seeds, interleaved; log `e7_bench.log`, task
   `bs9kn0blc`; at most 5.6 h. Then step 4 (decide its arms from step 3), then step 5.
+- 03:15. The three audits of step 1 (1,500 turns) came back; six faults verified in the records and
+  fixed by an agent (WP7.34, branch `fix34`), full suite 3,353 passed after two expectation updates.
+- 08:35. Step 3 done: E7 base 0/3, fixed ladder 2/3, explore 1/3. Promising for the ladder, so by the
+  reserve rule: seeds 4 to 6 of E7, base against `bench_12b_ladder2`, from `run2` (still `c4448d9`),
+  started 08:46, log `e7_bench2.log`, task `b8m2i2u6l`, at most 3.75 h.
+- Change of plan, 08:40: step 4 (whole-game pairs) is deferred; after the E7 seeds the long game
+  takes the rest. The long game starts from `states/bench/e1_parcel.state` (the 12B's own game at
+  turn 310, just after the clerk's scene, with the event record) on `main` with WP7.34, with the
+  ladder's help, `asked_line`, `event_log`, `goal_check` and `goal_ladder`; checkpoints every 50
+  turns. Fallback after 400 turns with no milestone: the Haiku game's save past the Boulder Badge.
