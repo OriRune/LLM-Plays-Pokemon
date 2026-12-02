@@ -1,0 +1,96 @@
+{
+ "v": 1,
+ "goals": [
+  "Go to Professor Oak's house"
+ ],
+ "entries": [
+  {
+   "name": "Mom",
+   "text": "She told me that Professor Oak, who lives next door, was looking for me.",
+   "written": 5,
+   "changed": 5,
+   "basis": "told",
+   "place": "Pallet Town"
+  },
+  {
+   "name": "Professor Oak",
+   "text": "He is an authority on POKéMON and is highly regarded by trainers.",
+   "written": 5,
+   "changed": 45,
+   "basis": "told",
+   "place": "Pallet Town - Professor Oak's Lab"
+  },
+  {
+   "name": "Daisy",
+   "text": "Daisy is the sister of Blue.",
+   "written": 45,
+   "changed": 45,
+   "basis": "told",
+   "place": "Pallet Town - Professor Oak's Lab"
+  },
+  {
+   "name": "Blue",
+   "text": "Blue is Daisy's brother and is currently at Grandpa's Lab.",
+   "written": 45,
+   "changed": 45,
+   "basis": "told",
+   "place": "Pallet Town - Professor Oak's Lab"
+  },
+  {
+   "name": "Poké Balls",
+   "text": "They are used to contain POKéMON.",
+   "written": 45,
+   "changed": 45,
+   "basis": "told",
+   "place": "Pallet Town - Professor Oak's Lab"
+  },
+  {
+   "name": "Pallet Town - Professor Oak's Lab",
+   "text": "The place I just left to enter Pallet Town.",
+   "written": 58,
+   "changed": 58,
+   "basis": "saw",
+   "place": "Pallet Town"
+  }
+ ],
+ "side_goals": [
+  "Look at the sign at (5,14)"
+ ],
+ "goals_written": {
+  "Go to Professor Oak's house": {
+   "turn": 69,
+   "place": "Pallet Town"
+  }
+ },
+ "side_goals_written": {
+  "Look at the sign at (5,14)": {
+   "turn": 76,
+   "place": "Pallet Town",
+   "about": "Pallet Town"
+  }
+ },
+ "places": {
+  "Pallet Town": [
+   {
+    "text": "My house is located in Pallet Town.",
+    "turn": 5
+   },
+   {
+    "text": "The sign at (4,7) identifies the location as RED's house.",
+    "turn": 58
+   }
+  ],
+  "Pallet Town - Professor Oak's Lab": [
+   {
+    "text": "Professor Oak's Lab contains a map of the KANTO region and information about Poké Balls.",
+    "turn": 45
+   }
+  ]
+ },
+ "next": {
+  "text": "I will move UP or DOWN to navigate around the wall at (5,15) to see if I can reach the woman or find a path to the fat man.",
+  "turn": 62,
+  "start": 63,
+  "place": "Pallet Town"
+ }
+}

@@ -85,6 +85,8 @@ __all__ = [
     "TranscriptTurn",
     "VERDICTS",
     "Verdict",
+    "LadderRecord",
+    "WaitingGoal",
     "clean_line",
     "cut_text",
     "estimate_tokens",
@@ -693,6 +695,10 @@ class GoalStamp:
     turn: int
     place: str | None = None
     about: str | None = None
+    seen: str | None = None
+    """The game's text the model was shown on the turn of that write (the text that went by and the text
+    on screen), cut, kept only under ``goal_ladder`` (WP8.18: the "Not real?" question shows it); None
+    when none was shown or it was not kept. A rewording keeps it."""
 
     def to_json(self) -> dict[str, object]:
         data: dict[str, object] = {"turn": self.turn}
@@ -700,6 +706,8 @@ class GoalStamp:
             data["place"] = self.place
         if self.about is not None:
             data["about"] = self.about
+        if self.seen is not None:
+            data["seen"] = self.seen
         return data
 
 
@@ -720,7 +728,7 @@ def _about(about: AboutFn | None, text: str) -> str | None:
 
 def carry_stamps(
     old: "list[str]", stamps: dict[str, GoalStamp], new: "list[str]", turn: int, place: str | None,
-    about: AboutFn | None = None,
+    about: AboutFn | None = None, seen: str | None = None,
 ) -> dict[str, GoalStamp]:
     """The stamps of a goal list after it changed from ``old`` to ``new``: a goal that was there keeps its
     stamp, then a new goal that rewords an old one (``is_rewording``, the closest first, each old goal
@@ -746,7 +754,7 @@ def carry_stamps(
             if source in stamps:
                 out[goal] = stamps[source] if about is None else replace(stamps[source], about=_about(about, goal))
             continue
-        out[goal] = GoalStamp(turn, place, _about(about, goal))
+        out[goal] = GoalStamp(turn, place, _about(about, goal), seen or None)
     return out
 
 
@@ -775,9 +783,97 @@ class SetAside:
 
     text: str
     turn: int
+    why: str | None = None
+    """Only on a goal forced off (``KnowledgeBase.forced_off``): ``ladder`` when the goal ladder set it
+    aside (the model said it did not come from the game); None for the review limit."""
 
     def to_json(self) -> dict[str, object]:
-        return {"text": self.text, "turn": self.turn}
+        data: dict[str, object] = {"text": self.text, "turn": self.turn}
+        if self.why is not None:
+            data["why"] = self.why
+        return data
+
+
+@dataclass(frozen=True)
+class LadderRecord:
+    """What the goal ladder (switch ``goal_ladder``, WP8.18) made of one goal, kept with it through
+    rewordings (as its ``GoalStamp``) and saved in ``knowledge.json``. ``ladders`` counts the ladders run on
+    it, ``last`` is the turn of the latest; ``ends`` counts the times it reached the last question ("then
+    what will you do differently?"), ``streak`` those in a row with the same ``mark`` (the progress mark
+    the loop passes: the adapter's story mark), the mark of the latest."""
+
+    ladders: int = 0
+    last: int | None = None
+    ends: int = 0
+    streak: int = 0
+    mark: str | None = None
+
+    def to_json(self) -> dict[str, object]:
+        data: dict[str, object] = {"ladders": self.ladders, "last": self.last}
+        if self.ends:
+            data.update(ends=self.ends, streak=self.streak, mark=self.mark)
+        return data
+
+    @classmethod
+    def from_json(cls, data: object) -> "LadderRecord | None":
+        if not isinstance(data, dict):
+            return None
+
+        def count(value: object) -> int:
+            return value if isinstance(value, int) and not isinstance(value, bool) and value >= 0 else 0
+
+        last = data.get("last")
+        mark = data.get("mark")
+        return cls(count(data.get("ladders")), last if isinstance(last, int) and not isinstance(last, bool) else None,
+                   count(data.get("ends")), count(data.get("streak")), mark if isinstance(mark, str) else None)
+
+
+WAIT_REASONS = ("blocked", "too_early", "ladder_limit")
+"""Why a goal waits (``WaitingGoal.why``): the model named what blocks it, said it is too early, or it
+reached the ladder's last question ``prompt.ladder_limit`` times with nothing changed in the game."""
+
+
+@dataclass(frozen=True)
+class WaitingGoal:
+    """A goal the goal ladder set to wait for something in the game to change (WP8.18). It comes back to
+    the goals when the story mark differs from ``mark`` (``KnowledgeBase.wake_waiting``), with its stamp
+    and its ladder record."""
+
+    text: str
+    turn: int
+    why: str
+    """One of ``WAIT_REASONS``."""
+    reason: str
+    """The sentence shown after it: the evidence line the model chose, or what it said."""
+    mark: str | None = None
+    stamp: GoalStamp | None = None
+    ladder: LadderRecord | None = None
+
+    def to_json(self) -> dict[str, object]:
+        data: dict[str, object] = {"text": self.text, "turn": self.turn, "why": self.why, "reason": self.reason,
+                                   "mark": self.mark}
+        if self.stamp is not None:
+            data["stamp"] = self.stamp.to_json()
+        if self.ladder is not None:
+            data["ladder"] = self.ladder.to_json()
+        return data
+
+    @classmethod
+    def from_json(cls, data: object) -> "WaitingGoal | None":
+        if not isinstance(data, dict):
+            return None
+        text, turn = data.get("text"), data.get("turn")
+        if not (isinstance(text, str) and clean_goal(text) and isinstance(turn, int) and not isinstance(turn, bool)):
+            return None
+        why = data.get("why") if data.get("why") in WAIT_REASONS else "blocked"
+        reason = data.get("reason") if isinstance(data.get("reason"), str) else ""
+        mark = data.get("mark") if isinstance(data.get("mark"), str) else None
+        stamp = _load_stamps({clean_goal(text): data.get("stamp")}, [clean_goal(text)]).get(clean_goal(text))
+        return cls(clean_goal(text), turn, why, clean_line(reason), mark, stamp, LadderRecord.from_json(data.get("ladder")))
+
+
+MAX_WAITING = 5
+"""Goals waiting at most (``KnowledgeBase.waiting``); past it the oldest is set aside."""
 
 
 VERDICTS = ("keep", "done", "drop")
@@ -948,7 +1044,8 @@ def aside_text(item: object) -> str:
 class Change:
     """One write the model asked for, as it was applied or refused.
 
-    ``kind`` is ``goals``, ``side_goals``, ``pinned``, ``set_aside``, ``added``, ``replaced``, ``deleted``,
+    ``kind`` is ``goals``, ``side_goals``, ``pinned``, ``set_aside``, ``waiting`` (the goal ladder's goals
+    waiting for the game to change, ``old`` and ``new`` the whole list, each item ``WaitingGoal.to_json``), ``added``, ``replaced``, ``deleted``,
     ``place_added``, ``place_replaced``, ``place_dropped``, ``next`` (``old`` and ``new`` the texts) or
     ``refused``. For ``set_aside`` ``old`` and
     ``new`` are the whole list of goals set aside before
@@ -994,6 +1091,24 @@ class Change:
             gone = [aside_text(x) for x in (self.old or []) if aside_text(x).casefold() not in after]
             what = {"goals": "goal", "side_goals": "side goal", "set_aside": "goal set aside"}[self.kind]
             return f"finished {what}: " + "; ".join(_short(g, 60) for g in gone)
+        if self.kind == "waiting":
+            before = [aside_text(x) for x in (self.old or [])]
+            after = [aside_text(x) for x in (self.new or [])]
+            put = [g for g in after if g.casefold() not in {b.casefold() for b in before}]
+            gone = [g for g in before if g.casefold() not in {a.casefold() for a in after}]
+            parts = []
+            if put:
+                parts.append("waiting for the game to change: " + "; ".join(_short(g, 60) for g in put))
+            if gone:
+                parts.append("no longer waiting: " + "; ".join(_short(g, 60) for g in gone))
+            return " · ".join(parts) or "goals waiting: " + ("; ".join(_short(g, 60) for g in after) or "none")
+        if self.kind == "goals" and self.reason in ("ladder_done", "ladder_unreal", "ladder_blocked",
+                                                    "ladder_too_early", "ladder_limit"):
+            after = {g.casefold() for g in (self.new or [])}
+            gone = [g for g in (self.old or []) if str(g).casefold() not in after]
+            what = {"ladder_done": "finished goal", "ladder_unreal": "goal set aside as not from the game"}.get(
+                self.reason, "goal now waiting")
+            return f"{what}: " + "; ".join(_short(str(g), 60) for g in gone)
         if self.kind == "goals":
             goals = list(self.new or [])
             return ("goals: " + "; ".join(_short(g, 60) for g in goals) if goals else "goals cleared") + tail
@@ -1141,6 +1256,8 @@ class KnowledgeBase:
         self._forced: list[SetAside] = []
         self._done_asked: list[SetAside] = []    # goals kept once although "done" named them (see ``_both``)
         self._done_twice: list[SetAside] = []    # goals taken off the second time, newest last
+        self._goal_ladders: dict[str, LadderRecord] = {}   # goal_ladder (WP8.18), carried like the reviews
+        self._waiting: list[WaitingGoal] = []
 
     @classmethod
     def from_config(cls, config: "Config", path: Path | str | None = None) -> "KnowledgeBase":
@@ -1173,6 +1290,20 @@ class KnowledgeBase:
     def goal_review(self, kind: str, goal: str) -> GoalReview | None:
         """What the reviews made of this goal (``kind`` ``GOAL``) or side goal (``SIDE``) so far, or None."""
         return (self._goal_reviews if kind == GOAL else self._side_reviews).get(goal)
+
+    def goal_ladder(self, goal: str) -> LadderRecord | None:
+        """What the goal ladder made of this goal so far, or None (WP8.18)."""
+        return self._goal_ladders.get(goal)
+
+    @property
+    def waiting(self) -> tuple[WaitingGoal, ...]:
+        """The goals waiting for something in the game to change, oldest first (WP8.18)."""
+        return tuple(self._waiting)
+
+    def waiting_match(self, text: str) -> WaitingGoal | None:
+        """The waiting goal that ``text`` is (the same words) or rewords, or None."""
+        index = match_goal(clean_goal(text), [w.text for w in self._waiting])
+        return None if index is None else self._waiting[index]
 
     def review_targets(self, side_goals: bool = False) -> list[tuple[str, str, str]]:
         """``(kind, label, text)`` of every goal a review goes through: the goals labelled 1, 2, ... and,
@@ -1316,6 +1447,178 @@ class KnowledgeBase:
             self.save()
         return texts
 
+    # --- the goal ladder (switch goal_ladder, WP8.18) ---------------------------------------
+
+    def ladder_ran(self, goal: str, turn: int) -> LadderRecord:
+        """Count a ladder on ``goal``: ``ladders`` + 1, ``last`` = ``turn``. Returns the new record. Does not save."""
+        rec = self._goal_ladders.get(goal) or LadderRecord()
+        rec = replace(rec, ladders=rec.ladders + 1, last=turn)
+        if goal in self._goals:
+            self._goal_ladders[goal] = rec
+        return rec
+
+    def ladder_end_streak(self, goal: str, mark: str | None) -> int:
+        """How many times in a row ``goal`` will have reached the ladder's last question, counting this one:
+        the record's ``streak`` + 1 when its ``mark`` is ``mark``, else 1."""
+        rec = self._goal_ladders.get(goal)
+        return rec.streak + 1 if rec is not None and rec.ends and rec.mark == mark else 1
+
+    def ladder_reached_end(self, goal: str, mark: str | None) -> LadderRecord:
+        """``goal`` reached the ladder's last question: ``ends`` + 1, ``streak`` as ``ladder_end_streak``,
+        ``mark`` = ``mark``. Returns the new record. Does not save."""
+        rec = self._goal_ladders.get(goal) or LadderRecord()
+        rec = replace(rec, ends=rec.ends + 1, streak=self.ladder_end_streak(goal, mark), mark=mark)
+        if goal in self._goals:
+            self._goal_ladders[goal] = rec
+        return rec
+
+    def _drop_goal(self, goal: str, turn: int, reason: str) -> Change | None:
+        """Take ``goal`` off the goals (no set aside), its stamp and records with it."""
+        if goal not in self._goals:
+            return None
+        old = list(self._goals)
+        self._goals = [g for g in self._goals if g != goal]
+        self._goal_stamps.pop(goal, None)
+        self._goal_reviews.pop(goal, None)
+        self._goal_ladders.pop(goal, None)
+        return Change("goals", turn, old=old, new=list(self._goals), reason=reason)
+
+    def ladder_done(self, goal: str, turn: int) -> list[Change]:
+        """The model chose an event that finished ``goal``: it is taken off for good (``reason``
+        ``ladder_done``), not set aside. Saves."""
+        change = self._drop_goal(goal, turn, "ladder_done")
+        self.save()
+        return [change] if change is not None else []
+
+    def ladder_wait(self, goal: str, turn: int, why: str, reason: str, mark: str | None,
+                    record: LadderRecord | None = None) -> list[Change]:
+        """``goal`` leaves the goals to wait for the game to change (``why`` one of ``WAIT_REASONS``, ``reason``
+        the sentence shown with it, ``mark`` the story mark now), keeping its stamp and ladder record (or
+        ``record``). Past ``MAX_WAITING`` the oldest waiting goal is set aside. Saves."""
+        if goal not in self._goals:
+            return []
+        stamp, ladder = self._goal_stamps.get(goal), record or self._goal_ladders.get(goal)
+        change = self._drop_goal(goal, turn, why if why.startswith("ladder") else f"ladder_{why}")
+        before = list(self._waiting)
+        self._waiting = [w for w in self._waiting if not same_words(w.text, goal)]
+        self._waiting.append(WaitingGoal(goal, turn, why, clean_line(reason), mark, stamp, ladder))
+        changes = [c for c in (change,) if c is not None]
+        if len(self._waiting) > MAX_WAITING:
+            oldest = self._waiting[: len(self._waiting) - MAX_WAITING]
+            self._waiting = self._waiting[len(self._waiting) - MAX_WAITING:]
+            moved = self._update_set_aside([w.text for w in oldest], turn, park_old=True)
+            if moved is not None:
+                changes.append(replace(moved, reason="waiting_full"))
+        waited = self._waiting_change(before, turn, reason=why)
+        if waited is not None:
+            changes.append(waited)
+        self.save()
+        return changes
+
+    def ladder_first(self, goal: str, text: str, turn: int, place: str | None = None, about: AboutFn | None = None,
+                     seen: str | None = None) -> list[Change]:
+        """The model named a step missing before ``goal``: ``text`` becomes the first goal, the others keep
+        their order behind it (a goal already held that it is, or rewords, is moved first instead). Past
+        ``MAX_GOALS`` the last goal other than ``goal`` is set aside. Refused (one ``refused`` change) when the
+        text is ``goal`` itself, a goal waiting, or one forced off. Saves."""
+        flat = clean_goal(text)
+        if not flat:
+            return [Change("refused", turn, name="", reason="no_goal")]
+        held = match_goal(flat, self._goals)
+        if held is not None and self._goals[held] == goal or same_words(flat, goal):
+            return [Change("refused", turn, name=flat, reason="same_goal")]
+        if self.waiting_match(flat) is not None:
+            return [Change("refused", turn, name=flat, reason="waiting")]
+        if self.forced_match(flat) is not None or self._is_pinned(flat):
+            return [Change("refused", turn, name=flat, reason="forced_off" if self.forced_match(flat) else "pinned")]
+        if held is not None:
+            first = self._goals[held]
+            new = [first] + [g for g in self._goals if g != first]
+        else:
+            new = [flat] + list(self._goals)
+            while len(new) > MAX_GOALS:
+                drop = next(g for g in reversed(new) if g not in (goal, flat))
+                new.remove(drop)
+        old = list(self._goals)
+        change = self.set_goals(new, turn, place, about, seen)
+        changes = [replace(change, reason="ladder_step")] if change is not None else []
+        moved = self._update_set_aside(old, turn, park_old=True)
+        if moved is not None:
+            changes.append(replace(moved, reason="ladder_step"))
+        self.save()
+        return changes
+
+    def ladder_reword(self, goal: str, text: str, turn: int, about: AboutFn | None = None) -> list[Change]:
+        """The model said ``goal`` was worded wrong: ``text`` takes its place, in the same position, with its
+        stamp (``about`` asked again), review and ladder records. Refused when the text is empty, the same
+        words, another goal held, a waiting goal or one forced off. Saves."""
+        flat = clean_goal(text)
+        if not flat or same_words(flat, goal) or goal not in self._goals:
+            return [Change("refused", turn, name=flat, reason="same_goal")]
+        if any(same_words(flat, g) for g in self._goals if g != goal) or self.waiting_match(flat) is not None \
+                or self.forced_match(flat) is not None or self._is_pinned(flat):
+            return [Change("refused", turn, name=flat, reason="already_held")]
+        flat, _ = _cut(flat, self.entry_tokens)
+        old = list(self._goals)
+        self._goals = [flat if g == goal else g for g in self._goals]
+        for table in (self._goal_stamps, self._goal_reviews, self._goal_ladders):
+            if goal in table:
+                table[flat] = table.pop(goal)
+        stamp = self._goal_stamps.get(flat)
+        if stamp is not None and about is not None:
+            self._goal_stamps[flat] = replace(stamp, about=_about(about, flat))
+        self.save()
+        return [Change("goals", turn, old=old, new=list(self._goals), reason="ladder_reword")]
+
+    def ladder_unreal(self, goal: str, turn: int) -> list[Change]:
+        """The model said ``goal`` did not come from the game: it is set aside and forced off (``why``
+        ``ladder``): neither it nor a rewording is taken back until ``clear_forced``. Saves."""
+        change = self._drop_goal(goal, turn, "ladder_unreal")
+        if change is None:
+            return []
+        changes = [change]
+        moved = self._update_set_aside([goal], turn, park_old=True)
+        if moved is not None:
+            changes.append(replace(moved, reason="ladder_unreal"))
+        if not any(same_words(goal, f.text) for f in self._forced):
+            self._forced.append(SetAside(goal, turn, "ladder"))
+        self.save()
+        return changes
+
+    def wake_waiting(self, mark: str | None, turn: int) -> tuple[list[Change], list[WaitingGoal]]:
+        """Every waiting goal set to wait under another mark than ``mark`` comes back to the end of the
+        goals, with its stamp and ladder record (one that no longer fits, past ``MAX_GOALS``, is set aside).
+        None changes nothing. Returns the changes and the goals woken. Saves when any woke."""
+        if mark is None or not self._waiting:
+            return [], []
+        woken = [w for w in self._waiting if w.mark != mark]
+        if not woken:
+            return [], []
+        before = list(self._waiting)
+        self._waiting = [w for w in self._waiting if w.mark == mark]
+        old = list(self._goals)
+        back = [w for w in woken if not any(same_words(w.text, g) for g in old)]
+        room = max(0, MAX_GOALS - len(old))
+        fits, rest = back[:room], back[room:]
+        changes: list[Change] = []
+        if fits:
+            self._goals = old + [w.text for w in fits]
+            for w in fits:
+                if w.stamp is not None:
+                    self._goal_stamps[w.text] = w.stamp
+                if w.ladder is not None:
+                    self._goal_ladders[w.text] = w.ladder
+            changes.append(Change("goals", turn, old=old, new=list(self._goals), reason="woken"))
+        if rest:
+            moved = self._update_set_aside([w.text for w in rest], turn, park_old=True)
+            if moved is not None:
+                changes.append(replace(moved, reason="woken"))
+        waited = self._waiting_change(before, turn, reason="woken")
+        if waited is not None:
+            changes.append(waited)
+        self.save()
+        return changes, woken
+
     @property
     def next_plan(self) -> NextPlan | None:
         """The model's latest ``next``, or None."""
@@ -1355,6 +1658,7 @@ class KnowledgeBase:
 
     def set_goals(
         self, goals: "list[str] | tuple[str, ...]", turn: int, place: str | None = None, about: AboutFn | None = None,
+        seen: str | None = None,
     ) -> Change | None:
         """Replace the whole goal list. Returns None when nothing changed. ``place`` is the location label
         of this turn: a goal new to the list is stamped with it and ``turn`` (``carry_stamps``), and with
@@ -1374,8 +1678,9 @@ class KnowledgeBase:
             return None
         place = _clean_location(place)
         old, self._goals = list(self._goals), new
-        self._goal_stamps = carry_stamps(old, self._goal_stamps, new, turn, place, about)
+        self._goal_stamps = carry_stamps(old, self._goal_stamps, new, turn, place, about, seen)
         self._goal_reviews = _carry_reviews(old, self._goal_reviews, new)
+        self._goal_ladders = _carry_reviews(old, self._goal_ladders, new)
         notice = "Some of your goals were too long or too many and were cut short." if cut else None
         return Change("goals", turn, old=old, new=list(new), cut=cut, notice=notice, place=place)
 
@@ -1413,10 +1718,44 @@ class KnowledgeBase:
             if hit is None:
                 kept.append(goal)
                 continue
-            refused.append(Change("refused", turn, name=clean_goal(goal), reason="forced_off", notice=(
-                f'"{_short(clean_goal(goal), 80)}" was not taken up again: it was set aside at the review limit on '
-                f'turn {hit.turn}, and stays aside until a milestone or more that is new.')))
+            if hit.why == "ladder":
+                notice = (f'"{_short(clean_goal(goal), 80)}" was not taken up again: on turn {hit.turn} you said it did '
+                          'not come from the game, and it stays aside until something in the game changes.')
+            else:
+                notice = (f'"{_short(clean_goal(goal), 80)}" was not taken up again: it was set aside at the review limit on '
+                          f'turn {hit.turn}, and stays aside until a milestone or more that is new.')
+            refused.append(Change("refused", turn, name=clean_goal(goal), reason="forced_off", notice=notice))
         return kept, refused
+
+    def _without_waiting(self, goals, turn: int) -> "tuple[list[str] | None, list[Change]]":
+        """``goals`` without the items that are, or reword, a waiting goal, and a refusal for each."""
+        if goals is None:
+            return None, []
+        kept, refused = [], []
+        for goal in goals:
+            hit = self.waiting_match(goal) if clean_goal(goal) else None
+            if hit is None:
+                kept.append(goal)
+                continue
+            refused.append(Change("refused", turn, name=clean_goal(goal), reason="waiting", notice=(
+                f'"{_short(clean_goal(goal), 80)}" is waiting for something in the game to change (since turn '
+                f'{hit.turn}) and was not taken back; it comes back to your goals by itself when that happens.')))
+        return kept, refused
+
+    def _take_back_waiting(self, goals, turn: int) -> Change | None:
+        """An operator's goals: a waiting goal they list is no longer waiting (the list change)."""
+        if not self._waiting or not goals:
+            return None
+        before = list(self._waiting)
+        self._waiting = [w for w in self._waiting if not any(clean_goal(g) and match_goal(clean_goal(g), [w.text]) is not None
+                                                             for g in goals)]
+        return self._waiting_change(before, turn)
+
+    def _waiting_change(self, before: list[WaitingGoal], turn: int, reason: str | None = None) -> Change | None:
+        if before == self._waiting:
+            return None
+        return Change("waiting", turn, old=[w.to_json() for w in before], new=[w.to_json() for w in self._waiting],
+                      reason=reason)
 
     def _is_pinned(self, text: str) -> bool:
         return any(same_words(text, p) for p in self._pinned)
@@ -1489,6 +1828,7 @@ class KnowledgeBase:
         refusals. A goal in ``protect`` (one the same reply has just written) is never taken off: an
         item that names only such a goal changes nothing and is not refused. Does not save."""
         goals, side, aside = list(self._goals), list(self._side_goals), list(self._set_aside)
+        waiting = list(self._waiting)
         guarded = set(protect)
         finished: list[str] = []
         refused: list[Change] = []
@@ -1500,7 +1840,7 @@ class KnowledgeBase:
                 refused.append(Change("refused", turn, name=text, reason="pinned",
                                       notice=f'"{_short(text, 80)}" was set by the person running this game; only they can take it off.'))
                 continue
-            for items, get in ((goals, str), (side, str), (aside, lambda a: a.text)):
+            for items, get in ((goals, str), (side, str), (aside, lambda a: a.text), (waiting, lambda w: w.text)):
                 open_ = [i for i, x in enumerate(items) if get(x) not in guarded]
                 index = match_goal(text, [get(items[i]) for i in open_])
                 if index is not None:
@@ -1517,6 +1857,7 @@ class KnowledgeBase:
             old, self._goals = list(self._goals), goals
             self._goal_stamps = {g: s for g, s in self._goal_stamps.items() if g in goals}
             self._goal_reviews = {g: r for g, r in self._goal_reviews.items() if g in goals}
+            self._goal_ladders = {g: r for g, r in self._goal_ladders.items() if g in goals}
             changes.append(Change("goals", turn, old=old, new=list(goals), reason="done"))
         if side != self._side_goals:
             old, self._side_goals = list(self._side_goals), side
@@ -1527,6 +1868,9 @@ class KnowledgeBase:
             before, self._set_aside = list(self._set_aside), aside
             changes.append(Change("set_aside", turn, old=[a.to_json() for a in before],
                                   new=[a.to_json() for a in aside], reason="done"))
+        if waiting != self._waiting:
+            before_w, self._waiting = list(self._waiting), waiting
+            changes.append(self._waiting_change(before_w, turn, reason="done"))
         return changes + refused
 
     def set_next(self, text: str | None, turn: int, start: int | None = None, place: str | None = None) -> Change | None:
@@ -1678,6 +2022,7 @@ class KnowledgeBase:
         about: AboutFn | None = None,
         next_text: str | None = None,
         next_start: int | None = None,
+        seen: str | None = None,
     ) -> list[Change]:
         """Apply a reply's ``goals``, ``side_goals`` and ``set_aside`` (None: unchanged) and ``writes``
         (items with ``name``, ``text`` and optionally ``basis``, in order). Saves once if anything changed.
@@ -1700,7 +2045,12 @@ class KnowledgeBase:
 
         ``about`` (the adapter's ``place_of``, or None) stamps each goal and side goal new to its list with
         the place its text points at. ``next_text`` (a reply's ``next``) is kept as the latest ``NextPlan``
-        (``set_next``, first turn after it ``next_start``), applied last."""
+        (``set_next``, first turn after it ``next_start``), applied last.
+
+        ``seen`` (the loop passes it only under ``goal_ladder``) is the game's text the reply was shown; a
+        goal new to the list keeps it in its stamp (``GoalStamp.seen``). A goal or side goal that is, or
+        rewords, a goal waiting for the game to change (``waiting``) is refused with a notice when the write
+        is the model's own (``park_old``); an operator's goals take such a goal off the waiting list."""
         if isinstance(turn, bool) or not isinstance(turn, int) or turn < 0:
             raise ValueError(f"turn must be a non-negative integer, got {turn!r}")
         changes: list[Change] = []
@@ -1725,13 +2075,21 @@ class KnowledgeBase:
             goals, refused = self._without_forced(goals, turn)
             side_goals, refused_side = self._without_forced(side_goals, turn)
             changes += refused + refused_side
+        if park_old and self._waiting:  # the model's own write: a waiting goal comes back only by itself
+            goals, refused = self._without_waiting(goals, turn)
+            side_goals, refused_side = self._without_waiting(side_goals, turn)
+            changes += refused + refused_side
+        elif not park_old and self._waiting:
+            taken = self._take_back_waiting(goals, turn)
+            if taken is not None:
+                changes.append(taken)
         asked_before = (list(self._done_asked), list(self._done_twice))
         if done and (goals is not None or side_goals is not None):
             goals, side_goals, done, both = self._both(goals, side_goals, done, turn)
             changes += both
         if goals is not None:
             old_goals = list(self._goals)
-            change = self.set_goals(goals, turn, place, about)
+            change = self.set_goals(goals, turn, place, about, seen)
             if change is not None:
                 changes.append(change)
                 moved = self._update_set_aside(old_goals, turn, park_old)
@@ -1855,6 +2213,11 @@ class KnowledgeBase:
             data["done_asked"] = [a.to_json() for a in self._done_asked]
         if self._done_twice:
             data["done_twice"] = [a.to_json() for a in self._done_twice]
+        ladders = {g: self._goal_ladders[g].to_json() for g in self._goals if g in self._goal_ladders}
+        if ladders:
+            data["goals_laddered"] = ladders
+        if self._waiting:
+            data["waiting"] = [w.to_json() for w in self._waiting]
         return data
 
     def save(self, path: Path | str | None = None) -> None:
@@ -1901,8 +2264,19 @@ class KnowledgeBase:
         forced = data.get("forced_off", [])          # absent before goal_review_limit "drop"
         for item in forced if isinstance(forced, list) else []:
             text, turn = (item.get("text"), item.get("turn", 0)) if isinstance(item, dict) else (None, 0)
+            why = item.get("why") if isinstance(item, dict) and isinstance(item.get("why"), str) else None
             if isinstance(text, str) and clean_goal(text) and isinstance(turn, int) and not isinstance(turn, bool):
-                kb._forced.append(SetAside(clean_goal(text), turn))
+                kb._forced.append(SetAside(clean_goal(text), turn, why))
+        laddered = data.get("goals_laddered")         # absent before WP8.18
+        for text, item in (laddered.items() if isinstance(laddered, dict) else ()):
+            record = LadderRecord.from_json(item)
+            if isinstance(text, str) and clean_goal(text) in kb._goals and record is not None:
+                kb._goal_ladders[clean_goal(text)] = record
+        waiting = data.get("waiting")                # absent before WP8.18, and while none waits
+        for item in waiting if isinstance(waiting, list) else ():
+            w = WaitingGoal.from_json(item)
+            if w is not None:
+                kb._waiting.append(w)
         for key, into in (("done_asked", kb._done_asked), ("done_twice", kb._done_twice)):   # absent before Dec 1, 2026
             items = data.get(key, [])
             for item in items if isinstance(items, list) else []:
@@ -1976,10 +2350,11 @@ def _load_stamps(raw: object, goals: list[str]) -> dict[str, GoalStamp]:
         goal = clean_goal(text) if isinstance(text, str) else ""
         if goal not in goals or not isinstance(item, dict):
             continue
-        turn, where, about = item.get("turn"), item.get("place"), item.get("about")
+        turn, where, about, seen = item.get("turn"), item.get("place"), item.get("about"), item.get("seen")
         if isinstance(turn, int) and not isinstance(turn, bool) and turn >= 0:
             out[goal] = GoalStamp(turn, _clean_location(where) if isinstance(where, str) else None,
-                                  _clean_location(about) if isinstance(about, str) else None)
+                                  _clean_location(about) if isinstance(about, str) else None,
+                                  seen if isinstance(seen, str) and seen.strip() else None)
     return out
 
 

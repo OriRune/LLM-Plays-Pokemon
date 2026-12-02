@@ -159,6 +159,34 @@ told on its next turn (``prompt.forced_aside_text``), and neither it nor a rewor
 progress: a milestone (cleared at once, ``extra["review_forced_cleared"]``) or a review whose stretch counts
 as progress (``review["forced_cleared"]``).
 
+Goal ladder (``goal_ladder``, WP8.18). Where a reflection would be started by an area notice or an
+escalation (its trigger holds ``area`` or ``escalation``) and a goal qualifies (``ladder_candidates``: at
+least ``prompt.ladder_min_age`` turns old by its stamp, not asked about in the last ``prompt.ladder_gap``
+turns; pinned goals are not in the goals), the ladder (``run_ladder``) runs in place of that reflection;
+the other triggers of the same pause (a battle's end, a milestone, the interval) still get their
+reflection, after it. With no goal that qualifies the reflection runs as before. Each rung is one short
+call with thinking off (``prompt.ladder_max_tokens``), its own seed (``call_seed(trial_seed, turn,
+LADDER_SEED_OFFSET + 2 * rung + attempt)``, so no play seed changes) and a small text prompt
+(``prompt.ladder_prompt``); an invalid reply is asked once more, then the rung counts as "no" (0) and is
+logged ``unanswered``. The rungs, stopping at the first that changes something: 0 which goal (two or more
+qualify), 1 done already (the adapter's ``goal_evidence`` events since it was written: a number takes it
+off for good, ``ladder_done``; skipped with none), 2 blocked (its ``blocks``: a number makes it wait), 3 a
+step missing (yes: the sentence becomes the first goal), 4 too early (yes: it waits), 5 worded wrong (its
+``names`` and the adapter's ``spot_of``; yes: the sentence replaces the wording, stamp and records kept), 6
+not real (where and when it was written and the game's text then, ``GoalStamp.seen``, kept with every goal
+written under the switch; yes: set aside and forced off, ``SetAside.why`` ``ladder``), 7 what will you do
+differently (the repeated actions: the escalation's counts, or the turns' own over
+``stuck.area_turns``; the sentence is the model's ``next``). A goal that comes to rung 7 for the
+``prompt.ladder_limit``-th time with the same progress mark is made to wait without that question
+(``ladder_limit``). Waiting goals (``KnowledgeBase.waiting``) come back when the progress mark
+(``Observation.story_mark``, else the milestones) changes, at the start of a turn (``extra
+["waiting_woken"]``), and the goals forced off by rung 6 are then cleared too; a reply cannot take a
+waiting goal back. Everything is in the record of the turn the ladder follows, ``extra["ladder"]``
+(``goal``, ``candidates``, ``age``, per rung the evidence, the prompt, the raw replies, the answer, how it
+was checked and what came of it; ``outcome``, ``changes``, ``notice``); the model is told on its next turn
+(``notice``); the observer gets ``ladder_call`` and ``ladder``. Under the switch each turn's record has
+``extra["story_mark"]``.
+
 Goals and side goals new to a list are stamped with ``about``: the adapter's optional ``place_of(text)``
 (found with ``getattr``; a failure or a missing method gives None), the place their text points at.
 
@@ -261,6 +289,11 @@ from harness.core.stuck import Escalation, StuckDetector, StuckStatus, WalkRemin
 from harness.core.memory import GOAL, Verdict, match_goal, resolve_review
 from harness.core.prompt import GoalReviewContext, forced_aside_text, review_retry_text
 from harness.core.reply import parse_review_reply
+# Goal ladder (WP8.18), likewise.
+from harness.core.memory import Change, KnowledgeBase as _KB
+from harness.core.prompt import (LadderQuestion, ladder_origin_lines, ladder_prompt, ladder_question,
+                                 ladder_repeats_lines, ladder_retry_text)
+from harness.core.reply import parse_ladder_answer
 
 # A trial ends with an error after this many turns in a row where the model
 # server could not be reached or answered with an error.
@@ -281,6 +314,9 @@ PAUSE_POLL_S = 0.1
 # Reflection calls take seeds call_seed(trial_seed, turn, REFLECTION_SEED_OFFSET + attempt),
 # so they never share a seed with the turn's own calls (attempts 0 and 1).
 REFLECTION_SEED_OFFSET = 100
+
+# Goal ladder calls take seeds call_seed(trial_seed, turn, LADDER_SEED_OFFSET + 2 * rung + attempt).
+LADDER_SEED_OFFSET = 300
 
 # Turns kept for the reflection transcript at most; the prompt keeps fewer.
 _TRANSCRIPT_KEEP = 500
@@ -518,6 +554,313 @@ def describe_presses(presses: Sequence[Action]) -> str:
     return actions_text(presses)
 
 
+# ---------------------------------------------------------------------- goal ladder (WP8.18)
+
+
+@dataclass
+class LadderOutcome:
+    """What one run of the goal ladder did (``run_ladder``): the log entry (``info``), the knowledge-base
+    changes, the sentence for the model's next turn, and the calls' totals."""
+
+    info: dict[str, Any]
+    changes: list[Change] = field(default_factory=list)
+    notice: str | None = None
+    latency_s: float = 0.0
+    prompt_tokens: int | None = None
+    completion_tokens: int | None = None
+    calls: int = 0
+
+
+class _LadderStop(Exception):
+    """The model server failed during a ladder: it ends there, changing nothing more."""
+
+
+def ladder_candidates(config: Config, knowledge: _KB, turn: int, *, any_age: bool = False) -> list[str]:
+    """The goals the ladder may ask about after ``turn``: stamped at least ``prompt.ladder_min_age`` turns
+    before it and not asked about in the last ``prompt.ladder_gap`` turns, in the goals' order. With
+    ``any_age`` (the probe) every goal."""
+    out = []
+    for goal in knowledge.goals:
+        stamp = knowledge.goal_stamp(goal)
+        if any_age:
+            out.append(goal)
+            continue
+        if stamp is None or turn - stamp.turn < config.prompt.ladder_min_age:
+            continue
+        rec = knowledge.goal_ladder(goal)
+        if rec is not None and rec.last is not None and turn - rec.last < config.prompt.ladder_gap:
+            continue
+        out.append(goal)
+    return out
+
+
+def oldest_goal(knowledge: _KB, goals: Sequence[str]) -> str:
+    """The goal of ``goals`` written first (an unstamped one counts as oldest); ties: the first listed."""
+    def key(g: str) -> tuple[int, int]:
+        stamp = knowledge.goal_stamp(g)
+        return (-1 if stamp is None else stamp.turn, goals.index(g))
+    return min(goals, key=key)
+
+
+def repeated_actions(turns: Sequence[TranscriptTurn], last: int) -> list[tuple[str, int]]:
+    """The action lists sent twice or more over the last ``last`` turns that were played, most first (ties:
+    the latest first), as ``describe_presses`` writes them."""
+    counts: dict[str, list[int]] = {}
+    recent = [t for t in turns if not t.skipped and t.requested][-last:] if last > 0 else []
+    for t in recent:
+        counts.setdefault(describe_presses(t.requested), []).append(t.turn)
+    ranked = sorted(counts.items(), key=lambda kv: (-len(kv[1]), -kv[1][-1]))
+    return [(a, len(ts)) for a, ts in ranked if len(ts) >= 2][:MAX_LADDER_REPEATS]
+
+
+MAX_LADDER_REPEATS = 3
+"""Action lists named in the last question at most."""
+
+_NOTICE_TOKENS = 30
+"""About how many tokens of an evidence line a notice quotes."""
+
+
+def _ladder_default(question: LadderQuestion) -> int | str | None:
+    """The answer a rung counts as when it was not answered: 0 (none) for a number, "no", nothing for text."""
+    return {"number": 0, "yes_no": "no", "yes_text": "no", "pick": None, "text": None}[question.kind]
+
+
+def run_ladder(
+    config: Config,
+    knowledge: _KB,
+    model: Any,
+    *,
+    seed: int,
+    turn: int,
+    location: str | None,
+    candidates: Sequence[str],
+    goal: str | None = None,
+    evidence: Callable[[str, str | None, int | None], dict[str, Any]] | None = None,
+    spot: Callable[[str], str | None] | None = None,
+    mark: str | None = None,
+    repeats: Sequence[tuple[str, int]] = (),
+    repeats_turns: int = 0,
+    about: Callable[[str], str | None] | None = None,
+    trigger: str | None = None,
+) -> LadderOutcome:
+    """Run the goal ladder once (see the module docstring, "Goal ladder") after ``turn``, on ``goal`` or, when
+    None, on the one of ``candidates`` (rung 0 asks when there are two or more). ``evidence(goal, about,
+    turns_ago)`` is the adapter's ``goal_evidence`` (a dict of lists), ``spot(goal)`` the sentence about the
+    goal's coordinates, ``mark`` the progress mark now, ``repeats`` the action lists sent most over the last
+    ``repeats_turns`` turns. Changes the knowledge base (and saves it); reads nothing from the game itself.
+    Never raises for the model: a server failure ends the ladder (``outcome`` ``error``)."""
+    p = config.prompt
+    out = LadderOutcome(info={
+        "trigger": trigger, "goal": None, "candidates": list(candidates), "age": None, "mark": mark,
+        "rungs": [], "outcome": None, "changes": [], "notice": None,
+    })
+    info = out.info
+    thinking = {"thinking": "off"} if config.model.thinking != "off" else {}
+
+    def ask(rung: int, subject: str, items: Sequence[str] = (), extra: Sequence[str] = ()) -> tuple[Any, str | None, dict]:
+        q = ladder_question(rung, subject, items, extra=extra)
+        messages, text = ladder_prompt(q, location=location, knowledge=knowledge, goal=subject, turn=turn)
+        r: dict[str, Any] = {"rung": rung, "name": q.name, "kind": q.kind, "evidence": list(q.lines), "prompt": text,
+                             "raw": None, "answer": None, "text": None, "attempts": [], "seeds": [],
+                             "check": None, "outcome": None}
+        info["rungs"].append(r)
+        for attempt in range(2):
+            call = call_seed(seed, turn, LADDER_SEED_OFFSET + 2 * rung + attempt)
+            r["seeds"].append(call)
+            try:
+                response = model.complete(messages, seed=call, schema=None, max_tokens=p.ladder_max_tokens, **thinking)
+            except ModelError as exc:
+                r["error"] = exc.as_record()
+                raise _LadderStop from exc
+            out.calls += 1
+            out.latency_s += response.latency_s
+            out.prompt_tokens = _add(out.prompt_tokens, response.prompt_tokens)
+            out.completion_tokens = _add(out.completion_tokens, response.completion_tokens)
+            r["raw"] = response.text
+            try:
+                answer, sentence = parse_ladder_answer(response.text, q.kind, q.choices, truncated=response.truncated,
+                                                       rescue=p.reply_rescue)
+            except InvalidReply as invalid:
+                r["attempts"].append({"raw": response.text, "invalid_reason": invalid.reason, "message": invalid.message})
+                messages = [*messages, {"role": "assistant", "content": response.text or "(empty reply)"},
+                            {"role": "user", "content": ladder_retry_text(q, invalid.message)}]
+                continue
+            r["answer"], r["text"] = answer, sentence
+            return answer, sentence, r
+        r["unanswered"] = True
+        r["answer"] = _ladder_default(q)
+        return r["answer"], None, r
+
+    def skipped(rung: int, name: str, why: str) -> None:
+        info["rungs"].append({"rung": rung, "name": name, "skipped": why})
+
+    def finish(outcome: str, changes: list[Change], notice: str | None) -> LadderOutcome:
+        info["outcome"] = outcome
+        out.changes += changes
+        info["changes"] = [c.to_json() for c in out.changes]
+        out.notice = notice
+        info["notice"] = notice
+        return out
+
+    def short(text: str) -> str:
+        return cut_text(" ".join(text.split()), _NOTICE_TOKENS)[0]
+
+    def applied(changes: list[Change]) -> bool:
+        return any(c.applied for c in changes)
+
+    try:
+        if goal is None:
+            pool = list(candidates)
+            if not pool:
+                return finish("no_goal", [], None)
+            if len(pool) >= 2:
+                lines = [f"{g}{_ladder_tag(knowledge, g, turn)}" for g in pool]
+                answer, _, r = ask(0, pool[0], lines)
+                if answer is None:
+                    goal = oldest_goal(knowledge, pool)
+                    r["check"] = f"no usable answer: the oldest, {pool.index(goal) + 1}"
+                else:
+                    goal = pool[int(answer) - 1]
+                    r["check"] = f"goal {answer} of {len(pool)}"
+                r["outcome"] = "chosen"
+            else:
+                goal = pool[0]
+        info["goal"] = goal
+        stamp = knowledge.goal_stamp(goal)
+        age = None if stamp is None else turn - stamp.turn
+        info["age"] = age
+        knowledge.ladder_ran(goal, turn)
+        found: dict[str, Any] = {}
+        if evidence is not None:
+            try:
+                found = evidence(goal, stamp.about if stamp is not None else None, age) or {}
+            except Exception as exc:          # evidence is help; a failure leaves the rungs without it
+                info["evidence_error"] = f"{type(exc).__name__}: {exc}"
+        info["evidence"] = {k: list(v) for k, v in found.items() if isinstance(v, (list, tuple))}
+        q = _q_goal(goal)
+
+        # 1: done already?
+        events = [str(e) for e in found.get("events") or ()]
+        if events:
+            answer, _, r = ask(1, goal, events)
+            if answer:
+                event = events[int(answer) - 1]
+                r["check"] = f"event {answer} of {len(events)} is in the record"
+                r["outcome"] = "done"
+                info["event"] = event
+                return finish("done", knowledge.ladder_done(goal, turn),
+                              f"You said {q} was finished by this: {short(event)} It was taken off your goals.")
+            r["check"], r["outcome"] = "0: none", "no"
+        else:
+            skipped(1, "done", "nothing happened in the game since it was written")
+
+        # 2: blocked?
+        blocks = [str(b) for b in found.get("blocks") or ()]
+        if blocks:
+            answer, _, r = ask(2, goal, blocks)
+            if answer:
+                block = blocks[int(answer) - 1]
+                r["check"] = f"item {answer} of {len(blocks)} is in the record"
+                r["outcome"] = "wait"
+                info["block"] = block
+                return finish("blocked", knowledge.ladder_wait(goal, turn, "blocked", f"blocked by: {short(block)}", mark),
+                              f"{q} now waits for something in the game to change: you said this blocks it: "
+                              f"{short(block)} It comes back by itself when the game changes.")
+            r["check"], r["outcome"] = "0: none", "no"
+        else:
+            skipped(2, "blocked", "nothing stopped the player or came back the same here or in the goal's place")
+
+        # 3: a step missing before it?
+        answer, sentence, r = ask(3, goal)
+        if answer == "yes" and sentence:
+            changes = knowledge.ladder_first(goal, sentence, turn, place=location, about=about)
+            r["check"] = "a step was named"
+            if applied(changes):
+                r["outcome"] = "step_first"
+                return finish("step", changes, f'You said a step comes before {q}: "{short(sentence)}" is now your '
+                                               "first goal.")
+            r["outcome"] = "refused:" + ",".join(c.reason or "" for c in changes)
+            info.setdefault("refused", []).extend(c.to_json() for c in changes)
+        else:
+            r["outcome"] = "no"
+
+        # 4: too early?
+        answer, _, r = ask(4, goal)
+        if answer == "yes":
+            r["outcome"] = "wait"
+            return finish("too_early", knowledge.ladder_wait(goal, turn, "too_early", "you said it is too early for it", mark),
+                          f"{q} now waits for something in the game to change: you said it is too early for it. "
+                          "It comes back by itself when the game changes.")
+        r["outcome"] = "no"
+
+        # 5: worded wrong?
+        names = [str(n) for n in found.get("names") or ()]
+        here = None
+        if spot is not None:
+            try:
+                here = spot(goal)
+            except Exception:
+                here = None
+        answer, sentence, r = ask(5, goal, names, extra=[f"What is at the goal's coordinates: {here}"] if here else ())
+        if answer == "yes" and sentence:
+            changes = knowledge.ladder_reword(goal, sentence, turn, about=about)
+            r["check"] = "a new wording was given"
+            if applied(changes):
+                r["outcome"] = "reworded"
+                return finish("reworded", changes, f'{q} is now worded "{short(sentence)}".')
+            r["outcome"] = "refused:" + ",".join(c.reason or "" for c in changes)
+            info.setdefault("refused", []).extend(c.to_json() for c in changes)
+        else:
+            r["outcome"] = "no"
+
+        # 6: not real?
+        answer, _, r = ask(6, goal, ladder_origin_lines(stamp, turn))
+        if answer == "yes":
+            r["outcome"] = "set_aside"
+            return finish("unreal", knowledge.ladder_unreal(goal, turn),
+                          f"{q} was set aside: you said nothing in the game asked for it. It stays aside until "
+                          "something in the game changes.")
+        r["outcome"] = "no"
+
+        # 7: then what will you do differently? (or wait, at the limit)
+        streak = knowledge.ladder_end_streak(goal, mark)
+        record = knowledge.ladder_reached_end(goal, mark)
+        if streak >= p.ladder_limit:
+            skipped(7, "plan", f"reached the last question {streak} times with nothing changed in the game: it waits")
+            return finish("ladder_limit",
+                          knowledge.ladder_wait(goal, turn, "ladder_limit",
+                                                "nothing changed in the game while you followed it", mark, record),
+                          f"{q} now waits for something in the game to change: you came to the last question about "
+                          f"it {streak} times with nothing new in the game between. It comes back by itself when "
+                          "the game changes.")
+        answer, _, r = ask(7, goal, ladder_repeats_lines(repeats, repeats_turns))
+        if isinstance(answer, str) and answer:
+            change = knowledge.set_next(answer, turn, turn + 1, location)
+            knowledge.save()
+            r["outcome"] = "next"
+            return finish("plan", [change] if change is not None else [],
+                          f'You kept {q} and said what you will do differently: "{short(answer)}".')
+        knowledge.save()
+        r["outcome"] = "no_plan"
+        return finish("kept", [], None)
+    except _LadderStop:
+        knowledge.save()
+        return finish("error", [], None)
+
+
+def _q_goal(goal: str) -> str:
+    return f'"{goal}"'
+
+
+def _ladder_tag(knowledge: _KB, goal: str, turn: int) -> str:
+    stamp = knowledge.goal_stamp(goal)
+    if stamp is None:
+        return ""
+    where = f", while in {stamp.place}" if stamp.place else ""
+    return f"  [written turn {stamp.turn}{where}, {turn - stamp.turn} turns ago]"
+
+
+
 Observer = Callable[[str, dict[str, Any]], None]
 """A live watcher of a trial, called as ``observer(name, data)``. Events, in order:
 
@@ -532,6 +875,10 @@ Observer = Callable[[str, dict[str, Any]], None]
 - ``reflection``: turn, trigger, reasoning (None if no valid reply), changes
   (one plain line per change), invalid_reason (None, a reply reason code, or
   ``model_error:<kind>``), latency_s
+- ``ladder_call``, ``ladder``: only with ``goal_ladder``, in place of ``reflection_call`` and ``reflection`` for a
+  pause an area notice or an escalation started (module docstring, "Goal ladder"): ``ladder_call`` (turn,
+  trigger) before the first question, ``ladder`` (turn, trigger, goal, outcome, rungs: ``{rung, name, answer,
+  outcome}`` or ``{rung, name, skipped}`` each, changes: one plain line each, notice) after the last.
 - ``story_call``, ``story``, ``story_failed``: only with ``[story] enabled``. Between turns, when a stretch of
   play is closed: ``story_call`` (turn, first_turn, last_turn) just before the model is asked, then ``story``
   (turn, first_turn, last_turn, places, text, written_at, latency_s, entries: how many so far) or
@@ -734,6 +1081,7 @@ class _Trial:
         self._last_location: str | None = None  # Observation.location when the last model turn began
         self._loaded_this_turn = False
         self._icon_keys: set[str] = set()  # keys whose icon has been asked for in this trial
+        self._ladder_mark: str | None = None  # goal_ladder: the progress mark at the last turn's start
 
         # the story of the trial ([story]; see harness.core.story)
         self.story: StoryKeeper | None = StoryKeeper(config.story, trial.path) if config.story.enabled else None
@@ -911,6 +1259,7 @@ class _Trial:
         intervention, hint, operator_note, ops, op_changes = self._take_carry(turn)
 
         observation = self.adapter.observe()
+        woken = self._wake_waiting(turn, observation) if self.config.help.goal_ladder else None
         if self.pending is not None:
             self._finish_pending(observation)
 
@@ -998,6 +1347,10 @@ class _Trial:
             intervention=intervention,
         )
         record.extra["stuck"] = status.to_dict()
+        if self.config.help.goal_ladder:
+            record.extra["story_mark"] = self._ladder_mark
+            if woken:
+                record.extra["waiting_woken"] = woken
         if escalation is not None:  # logged whatever the switches say
             record.extra["escalation"] = {
                 **escalation.to_dict(), "kept_goals": kept_goals, "text": nudge,
@@ -1527,9 +1880,10 @@ class _Trial:
         """Apply a valid reply's goals, done, remember, place note and recall; log and announce them."""
         assert self.knowledge is not None
         shown = shown_every_turn(self.config.help, observation)
+        seen = self._game_text(self.seen_text, observation.dialog_text) if self.config.help.goal_ladder else None
         changes = self.knowledge.apply(parsed.goals, parsed.remember, turn, side_goals=parsed.side_goals, shown=shown,
                                        place=observation.location, done=parsed.done, about=self._place_of,
-                                       next_text=parsed.next, next_start=turn)
+                                       next_text=parsed.next, next_start=turn, seen=seen)
         if self.config.help.place_notes:
             changes += self.knowledge.apply_place(observation.location, parsed.place_note, turn, shown=shown)
         known: list[str] = []
@@ -1660,9 +2014,100 @@ class _Trial:
                 "skipped": "a checkpoint was loaded before it could run",
             }
         else:
-            self._reflect(pending, observation)
+            rest = self._ladder(pending, observation) if self.config.help.goal_ladder else pending
+            if rest is not None:
+                self._reflect(rest, observation)
         self.pending = None
         self._log(pending.record, pending.screenshot)
+
+    # ----------------------------------------------------------- goal ladder
+
+    def _game_text(self, seen: Sequence[str], dialog: str | None) -> str | None:
+        """The game's text a prompt showed (the text that went by in the last act, then the text on screen),
+        flattened and cut to ``prompt.history_text_tokens``, for a goal's stamp (``GoalStamp.seen``)."""
+        boxes = [" ".join(t.split()) for t in (*seen, dialog or "") if t and t.strip()]
+        boxes = list(dict.fromkeys(boxes))
+        if not boxes:
+            return None
+        return cut_text(" / ".join(boxes), self.config.prompt.history_text_tokens)[0]
+
+    def _progress_mark(self, observation: Observation) -> str:
+        """The ladder's progress mark: the adapter's ``story_mark``, else the milestones reached so far."""
+        mark = getattr(observation, "story_mark", None)
+        if isinstance(mark, str) and mark:
+            return mark
+        return "milestones:" + ",".join(sorted(self.prior_milestones | set(self.result.milestones)))
+
+    def _wake_waiting(self, turn: int, observation: Observation) -> dict[str, Any] | None:
+        """Under ``goal_ladder``, at the start of a turn: when the progress mark differs from the last turn's,
+        the goals forced off by the ladder may be taken up again, and every goal waiting under another mark
+        comes back to the goals; the model is told this turn. Returns what to log, or None."""
+        mark = self._progress_mark(observation)
+        before, self._ladder_mark = self._ladder_mark, mark
+        if self.knowledge is None:
+            return None
+        info: dict[str, Any] = {}
+        if before is not None and before != mark and any(f.why == "ladder" for f in self.knowledge.forced_off):
+            info["forced_cleared"] = self.knowledge.clear_forced()
+        changes, woken = self.knowledge.wake_waiting(mark, turn)
+        if woken:
+            info.update(mark_was=[w.mark for w in woken], mark_now=mark, goals=[w.text for w in woken],
+                        changes=[c.to_json() for c in changes])
+            names = "; ".join(f'"{w.text}"' for w in woken)
+            back = "is" if len(woken) == 1 else "are"
+            self.knowledge_notice = _join_notices(self.knowledge_notice, [
+                f"{names} {back} back on your goals: something in the game has changed since "
+                f"{'it was' if len(woken) == 1 else 'they were'} set to wait."])
+            self.notify("knowledge", turn=turn, changes=[c.line() for c in changes])
+        return info or None
+
+    def _ladder(self, pending: _Pending, observation: Observation) -> _Pending | None:
+        """Under ``goal_ladder``: run the ladder in place of a reflection an area notice or an escalation started
+        (module docstring, "Goal ladder"). Returns the pending reflection still to run: the whole one when the
+        ladder did not run, one for the other triggers when it did, or None."""
+        triggers = pending.trigger.split("+")
+        ours = [t for t in triggers if t in ("area", "escalation")]
+        if not ours or self.knowledge is None:
+            return pending
+        record = pending.record
+        turn = record.turn
+        candidates = ladder_candidates(self.config, self.knowledge, turn)
+        if not candidates:
+            record.extra["ladder"] = {"trigger": "+".join(ours), "skipped": "no goal qualifies"}
+            return pending
+        escalation = pending.reason.escalation
+        if escalation is not None:
+            repeats, repeats_turns = list(escalation.actions), escalation.turns
+        else:
+            repeats_turns = self.config.stuck.area_turns
+            repeats = repeated_actions(self.transcript, repeats_turns)
+        notes = self._goal_notes()
+        evidence_fn = getattr(self.adapter, "goal_evidence", None)
+        self.notify("ladder_call", turn=turn, trigger="+".join(ours))
+        outcome = run_ladder(
+            self.config, self.knowledge, self.model, seed=self.seed, turn=turn, location=observation.location,
+            candidates=candidates, evidence=evidence_fn, spot=notes.get, mark=self._progress_mark(observation),
+            repeats=repeats, repeats_turns=repeats_turns, about=self._place_of, trigger="+".join(ours),
+        )
+        info = outcome.info
+        info.update(latency_s=outcome.latency_s, prompt_tokens=outcome.prompt_tokens,
+                    completion_tokens=outcome.completion_tokens, calls=outcome.calls)
+        record.extra["ladder"] = info
+        if outcome.calls:
+            record.latency_s = outcome.latency_s if record.latency_s is None else record.latency_s + outcome.latency_s
+            record.prompt_tokens = _add(record.prompt_tokens, outcome.prompt_tokens)
+            record.completion_tokens = _add(record.completion_tokens, outcome.completion_tokens)
+        notices = [c.notice for c in outcome.changes if c.notice] + ([outcome.notice] if outcome.notice else [])
+        self.knowledge_notice = _join_notices(self.knowledge_notice, notices)
+        self.notify("ladder", turn=turn, trigger="+".join(ours), goal=info.get("goal"), outcome=info.get("outcome"),
+                    rungs=[{k: r.get(k) for k in ("rung", "name", "answer", "outcome", "skipped") if k in r}
+                           for r in info.get("rungs", [])],
+                    changes=[c.line() for c in outcome.changes], notice=outcome.notice)
+        rest = [t for t in triggers if t not in ("area", "escalation")]
+        if not rest:
+            return None
+        reason = replace(pending.reason, area=0, untried=None, escalation=None, plan=None, plan_missing=False)
+        return replace(pending, reason=reason, trigger="+".join(rest))
 
     def _reflect(self, pending: _Pending, observation) -> None:
         assert self.knowledge is not None
@@ -1850,10 +2295,12 @@ class _Trial:
                                                       review_ctx, shown, observation, at_limit)
             else:
                 notices = []
+                seen = (self._game_text(record.extra.get("seen_text") or (), observation.dialog_text)
+                        if self.config.help.goal_ladder else None)
                 changes = self.knowledge.apply(
                     parsed.goals, parsed.remember, turn, side_goals=parsed.side_goals, set_aside=parsed.set_aside,
                     shown=shown, place=observation.location, done=parsed.done, about=self._place_of,
-                    next_text=parsed.next, next_start=turn + 1,
+                    next_text=parsed.next, next_start=turn + 1, seen=seen,
                 )
             if place_notes:
                 changes += self.knowledge.apply_place(

@@ -66,6 +66,11 @@ short list of the moments the game's own state changed, each with the text the g
 thing the game asked or told the player to do, in the game's words, while what came with it still
 holds (``Observation.asked_text``). ``goal_review`` (opt-in, needs ``reflection``) makes a reflection
 answer for every goal whether it is kept, done or dropped, in place of rewriting the list freely.
+``goal_ladder`` (opt-in, needs ``knowledge_base``, ``reflection``, ``ram_facts`` and ``loop_detection``;
+not with ``goal_review``) puts closed questions, one at a time, about a goal held long without getting
+anywhere, in place of the reflection an area notice or an escalation starts (``[prompt] ladder_*``);
+each answer is checked against the record or has a consequence the harness carries out (see
+``harness.core.loop``, "Goal ladder").
 ``menu_choice`` (needs ``dialog_text``; on in ``full`` and ``text_only`` since Dec 1, 2026, the user's
 decision after the 12B won 10 of 10 of two battle tests with it and 2 and 5 of 10 without) lets a reply
 pick an entry of the menu on screen by its name (``{"choose": "FIGHT"}``), the adapter moving the cursor
@@ -173,6 +178,7 @@ HELP_SWITCHES: tuple[str, ...] = (
     "asked_line",
     "goal_review",
     "menu_choice",
+    "goal_ladder",
 )
 
 # ---- NOT YET IMPLEMENTED ---------------------------------------------------
@@ -192,7 +198,7 @@ NOT_IMPLEMENTED_SWITCHES: frozenset[str] = frozenset(
 OPT_IN_SWITCHES: frozenset[str] = frozenset(
     {"knowledge_base", "reflection", "commentary", "side_goals", "pathfinder", "place_notes", "walk_around",
      "thinking_on_demand", "explore_target", "visit_record", "goal_check", "event_log",
-     "asked_line", "goal_review"}
+     "asked_line", "goal_review", "goal_ladder"}
 )
 
 _BASELINE_ON = frozenset(
@@ -471,6 +477,7 @@ class HelpConfig:
     asked_line: bool | None = None
     goal_review: bool | None = None
     menu_choice: bool | None = None
+    goal_ladder: bool | None = None
 
     def __post_init__(self) -> None:
         _str("help.preset", self.preset)
@@ -532,6 +539,17 @@ class HelpConfig:
         if self.goal_review and not self.reflection:
             raise ConfigError(
                 "help: help.goal_review needs help.reflection on: the goals are gone through in the reflection"
+            )
+        if self.goal_ladder and not (self.knowledge_base and self.reflection and self.ram_facts and self.loop_detection):
+            raise ConfigError(
+                "help: help.goal_ladder needs help.knowledge_base, help.reflection, help.ram_facts and "
+                "help.loop_detection on: it asks about the goals in place of the reflection an area notice or an "
+                "escalation starts, and its evidence names places read from the game's memory"
+            )
+        if self.goal_ladder and self.goal_review:
+            raise ConfigError(
+                "help: help.goal_ladder and help.goal_review are both on. Each decides what becomes of a stalled "
+                "goal in its own way; turn one of them off."
             )
         if self.event_log and not self.ram_facts:
             raise ConfigError(
@@ -648,6 +666,16 @@ class PromptConfig:
     """Goal review: what a goal at the limit needs. ``plan``: a ``keep`` with a new ``next``. ``drop``: no
     ``keep`` at all; the model answers ``done`` or ``drop``, and a goal still kept (or unanswered) after the
     follow-up is set aside by the harness, and may not come back in other words until there is progress."""
+    ladder_min_age: int = 30
+    """Goal ladder (``help.goal_ladder``): a goal is asked about only once it is this many turns old (from
+    the turn it was first written, kept through rewordings)."""
+    ladder_gap: int = 30
+    """Goal ladder: turns before the same goal is asked about again."""
+    ladder_limit: int = 2
+    """Goal ladder: a goal that reaches the last question this many times with nothing changed in the game
+    between (the adapter's story mark) is made to wait by the harness."""
+    ladder_max_tokens: int = 150
+    """Goal ladder: output token cap of each question's call (thinking is off for them)."""
     reply_rescue: bool = True
     """A reply that is not JSON alone but holds exactly one complete JSON object (prose before it, a
     code fence after a sentence) is used, and the turn record says it was rescued. False keeps the
@@ -686,6 +714,10 @@ class PromptConfig:
         if new_share > 1:
             raise ConfigError(f"prompt.goal_review_new_share: must be at most 1, got {new_share}")
         _set(self, "goal_review_new_share", new_share)
+        _set(self, "ladder_min_age", _int("prompt.ladder_min_age", self.ladder_min_age, 0))
+        _set(self, "ladder_gap", _int("prompt.ladder_gap", self.ladder_gap, 0))
+        _set(self, "ladder_limit", _int("prompt.ladder_limit", self.ladder_limit, 1))
+        _set(self, "ladder_max_tokens", _int("prompt.ladder_max_tokens", self.ladder_max_tokens, 1))
         _bool("prompt.reply_rescue", self.reply_rescue)
         _bool("prompt.target_with_goals", self.target_with_goals)
         _bool("prompt.comments_in_history", self.comments_in_history)

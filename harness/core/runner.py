@@ -928,6 +928,12 @@ class _Metrics:
         self.thinking_cut = 0
         self.thinking_tokens = 0
         self.thinking_estimated = 0
+        # the goal ladder (WP8.18): ladders run, by outcome, and waiting goals that came back
+        self.ladders = 0
+        self.ladder_outcomes: Counter[str] = Counter()
+        self.ladder_calls = 0
+        self.ladder_unanswered = 0
+        self.waiting_woken = 0
 
     def _add_thinking(self, calls: Any) -> None:
         for c in calls if isinstance(calls, list) else []:
@@ -990,6 +996,15 @@ class _Metrics:
             reflection = r.extra.get("reflection")
             if isinstance(reflection, dict):
                 self._add_thinking(reflection.get("model_calls"))
+            ladder = r.extra.get("ladder")
+            if isinstance(ladder, dict) and ladder.get("outcome"):
+                self.ladders += 1
+                self.ladder_outcomes[str(ladder["outcome"])] += 1
+                self.ladder_calls += int(ladder.get("calls") or 0)
+                self.ladder_unanswered += sum(1 for x in ladder.get("rungs") or () if isinstance(x, dict) and x.get("unanswered"))
+            woken = r.extra.get("waiting_woken")
+            if isinstance(woken, dict):
+                self.waiting_woken += len(woken.get("goals") or ())
             now = _parse_time(r.time)
             if previous is not None and now is not None:
                 gap = (now - previous).total_seconds()
@@ -1002,8 +1017,9 @@ class _Metrics:
         for attr in ("received", "invalid", "truncated", "model_errors", "skipped", "model_error_turns",
                      "nudges", "areas", "rethinks", "helps", "walk_reminders", "escalations", "cap_turns",
                      "unknown_turns", "thinking_logged", "thinking_calls", "thinking_cut", "thinking_tokens",
-                     "thinking_estimated"):
+                     "thinking_estimated", "ladders", "ladder_calls", "ladder_unanswered", "waiting_woken"):
             setattr(self, attr, getattr(self, attr) + getattr(other, attr))
+        self.ladder_outcomes.update(other.ladder_outcomes)
         self.invalid_by_reason.update(other.invalid_by_reason)
         self.thinking_by_reason.update(other.thinking_by_reason)
         self.stop_events.update(other.stop_events)
@@ -1064,6 +1080,13 @@ class _Metrics:
                 "cut": self.thinking_cut,
                 "tokens": self.thinking_tokens,
                 "calls_estimated": self.thinking_estimated,
+            },
+            "ladder": {
+                "runs": self.ladders,
+                "by_outcome": dict(sorted(self.ladder_outcomes.items())),
+                "calls": self.ladder_calls,
+                "unanswered": self.ladder_unanswered,
+                "waiting_woken": self.waiting_woken,
             },
         }
 

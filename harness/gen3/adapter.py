@@ -115,6 +115,14 @@ to pick one, with no cursor and no grid. Everything else (the facts, the fingerp
 exploration memory) reads the game as before. ``act`` runs ``Choose`` items whatever the flag says:
 the core passes them only when the switch is on (``actions.py``, "Choosing from a menu").
 
+WP8.18. ``observe`` gives ``story_mark`` (``evidence.story_mark``: a digest of the story flags, the
+milestones reached and the key items, which walking, wild battles, money and experience do not change),
+and ``goal_evidence(text, about, turns_ago)`` gives the goal ladder its evidence from the event log and
+the exploration memory (``evidence.py``). For "a place entered for the first time" the adapter keeps
+the exploration memory's act clock at the first reading of each map (``_arrivals``), saved in the
+sidecar as ``arrivals``; a map the memory held before that record (an older sidecar) counts as known
+from the start.
+
 ``operator_command(text)`` runs one testing command typed by the operator (give an item, set a
 flag, heal the party; ``cheats.py``). It writes RAM between frames and never steps the emulator.
 """
@@ -130,6 +138,7 @@ from harness.gen3.actions import Executor, Settle, frame_fingerprint
 from harness.gen3.battles import BattleWatch
 from harness.gen3.cheats import Cheats
 from harness.gen3.events import EventLog, read_story_bytes
+from harness.gen3.evidence import goal_evidence, story_mark
 from harness.gen3.explore import (SAME_TEXT_TIMES, Explorer, Target, WayReader, map_size, novelty_tokens, read_people,
                                   read_sign)
 from harness.gen3.facts import Facts, place_label, read_facts
@@ -171,6 +180,8 @@ _EVENTS_FIELD = "events_text" in _OBSERVATION_FIELDS
 """Whether ``Observation`` has the event log's text (WP7.27)."""
 _ASKED_FIELD = "asked_text" in _OBSERVATION_FIELDS
 """Whether ``Observation`` has the line of what the game last asked (WP7.30)."""
+_MARK_FIELD = "story_mark" in _OBSERVATION_FIELDS
+"""Whether ``Observation`` has the story mark (WP8.18)."""
 _FIELD_TEXT = frozenset({"dialog", "yes_no", "multichoice"})
 _FREE = frozenset({"free", "walking"})
 """Mode details of the overworld where the player can walk: the only readings whose target line the
@@ -254,6 +265,11 @@ class Gen3Adapter:
         """The event log (WP7.27; ``events.py``)."""
         self.last_events_text: str | None = None
         """The event log's text of the last ``observe``, whether or not ``Observation`` carries it."""
+        self._arrivals: dict[str, int] = {}
+        """By map key: the exploration memory's act clock at the first reading on that map (WP8.18); 0
+        for the trial's first place and for maps known before the record began."""
+        self.last_story_mark: str | None = None
+        """The story mark of the last ``observe`` (WP8.18), whether or not ``Observation`` carries it."""
         self._cheats: Cheats | None = None
         self.last_details: dict[str, Any] = {}
         """Diagnostics of the last ``act`` (settle results, cap hits, policy rows), for the log."""
@@ -274,6 +290,8 @@ class Gen3Adapter:
         size = map_size(self.bridge, self.profile) if tm is not None else None
         s = facts.snapshot
         key = f"{s.map_group}.{s.map_num}"
+        if key not in self._arrivals:
+            self._arrivals[key] = self.explorer.acts
         people = read_people(self.bridge, self.profile, self._flags, key)
         field_text = facts.mode_state.detail in _FIELD_TEXT
         self._novelty |= self.explorer.update(key, facts.location, s.x, s.y, tm, size,
@@ -336,6 +354,11 @@ class Gen3Adapter:
             extra["events_text"] = self.last_events_text
         if _ASKED_FIELD:
             extra["asked_text"] = self.events.asked_text()
+        if cleared or self.last_story_mark is None:
+            flags, _ = read_story_bytes(self.bridge, self._flags)
+            self.last_story_mark = story_mark(flags, facts, self.tracker.all_true(), self.profile)
+        if _MARK_FIELD:
+            extra["story_mark"] = self.last_story_mark
         team, opposing = self._team.update(facts)
         dialog = facts.dialog_text
         if self.menu_choice and cleared:
@@ -391,6 +414,13 @@ class Gen3Adapter:
             cached = self._spotter = (reading, Spotter(self.explorer, f"{s.map_group}.{s.map_num}", reading[1],
                                                        self.profile))
         return spot_text(text, cached[1], about)
+
+    def goal_evidence(self, text: str, about: str | None = None, turns_ago: int | None = None) -> dict[str, list[str]]:
+        """The goal ladder's evidence about a goal (``evidence.goal_evidence``; WP8.18): what happened in
+        the game in the last ``turns_ago`` turns, what stopped the player or came back the same here and
+        in the goal's place, and the names the memory holds. Reads the memories and the map id only; no
+        frame passes."""
+        return goal_evidence(self, text, about, turns_ago)
 
     def label_now(self, label: str) -> str:
         """A location label as this adapter writes it today (``facts.place_label``): a label written
@@ -498,6 +528,8 @@ class Gen3Adapter:
         self._battle_watch.reset()
         self.events.reset()
         self.last_events_text = None
+        self._arrivals = {}
+        self.last_story_mark = None
         self._novelty = set()
         self._reading = None
         self._in_battle = False
@@ -534,6 +566,7 @@ class Gen3Adapter:
             "exploration": self.explorer.to_json(),
             "battles": self._battle_watch.to_json(),
             "events": self.events.to_json(),
+            "arrivals": dict(sorted(self._arrivals.items())),
         }
         _sidecar(path).write_text(json.dumps(sidecar, indent=1) + "\n", encoding="utf-8")
 
@@ -547,6 +580,13 @@ class Gen3Adapter:
         self.explorer.merge_json(data.get("exploration"))   # absent in sidecars from before WP7.4
         self._battle_watch.load_json(data.get("battles"))     # absent in sidecars from before WP2.11
         self.events.load_json(data.get("events"))            # absent in sidecars from before WP7.27
+        arrivals = data.get("arrivals")                      # absent in sidecars from before WP8.18
+        for key, act in (arrivals.items() if isinstance(arrivals, dict) else ()):
+            if isinstance(act, int) and not isinstance(act, bool):
+                self._arrivals[str(key)] = min(act, self._arrivals.get(str(key), act))
+        for key in self.explorer.maps:
+            self._arrivals.setdefault(key, 0)                # known before the record began
+        self.last_story_mark = None
         self._team.reset()
         self._novelty = set()
         self._reading = None
@@ -575,11 +615,13 @@ class Gen3Adapter:
         self.explorer.reset()
         self._battle_watch.fought = set()
         self.events.reset()
+        self._arrivals = {}
         self.load_checkpoint(path)
         if not keep_memory:
             self.explorer.reset()
             self._battle_watch.fought = set()
             self.events.reset()
+            self._arrivals = {}
             self.events.milestones |= set(self.tracker.all_true())
         before = list(self.tracker.all_true())
         self.tracker.reset(before)

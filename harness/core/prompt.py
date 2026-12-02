@@ -1134,6 +1134,10 @@ SET_ASIDE_HINT = "Put one of these back in your goals to take it up again."
 SET_ASIDE_FORCED_HINT = "One set aside at the review limit can be taken up again only after a milestone or more that is new."
 GUESSES_TITLE = "Things you guessed, not yet checked"
 PLACE_NOTES_TITLE = "Your notes on this place"
+SET_ASIDE_LADDER_HINT = ("One set aside after you said it did not come from the game can be taken up again only "
+                         "after something in the game changes.")
+WAITING_TITLE = "Goals waiting for something in the game to change"
+WAITING_HINT = "These come back to your goals by themselves when something in the game changes."
 PINNED_TITLE = "Goals set by the person running this game"
 PINNED_HINT = "These stay until that person takes them off. Work toward them alongside your own goals."
 
@@ -1149,13 +1153,28 @@ def _set_aside_section(knowledge: KnowledgeBase) -> list[tuple[str, str]]:
     """The goals set aside, one line each; no section while there are none."""
     if not knowledge.set_aside:
         return []
-    forced = {f.text for f in knowledge.forced_off}   # goal_review_limit "drop": set aside by the harness
-    lines = [f"- {a.text}  [set aside on turn {a.turn}{' at the review limit' if a.text in forced else ''}]"
+    # goal_review_limit "drop": set aside by the harness; goal_ladder: the model said it was not from the game
+    forced = {f.text: f.why for f in knowledge.forced_off}
+    tags = {None: " at the review limit", "ladder": " after you said it did not come from the game"}
+    lines = [f"- {a.text}  [set aside on turn {a.turn}{tags.get(forced[a.text], '') if a.text in forced else ''}]"
              for a in knowledge.set_aside]
     hint = [SET_ASIDE_HINT]
-    if any(a.text in forced for a in knowledge.set_aside):
+    whys = {forced[a.text] for a in knowledge.set_aside if a.text in forced}
+    if None in whys:
         hint.append(SET_ASIDE_FORCED_HINT)
+    if "ladder" in whys:
+        hint.append(SET_ASIDE_LADDER_HINT)
     return [("set_aside", _section(SET_ASIDE_TITLE, "\n".join([*lines, *hint])))]
+
+
+def _waiting_section(knowledge: KnowledgeBase) -> list[tuple[str, str]]:
+    """The goals the goal ladder set to wait (WP8.18), one line each with its reason; no section while
+    there are none."""
+    if not knowledge.waiting:
+        return []
+    lines = [f"- {w.text}  [waiting since turn {w.turn}: {w.reason}]" if w.reason
+             else f"- {w.text}  [waiting since turn {w.turn}]" for w in knowledge.waiting]
+    return [("waiting", _section(WAITING_TITLE, "\n".join([*lines, WAITING_HINT])))]
 
 
 def _knowledge_sections(
@@ -1191,6 +1210,7 @@ def _knowledge_sections(
         return [
             *_pinned_section(knowledge),
             ("goals", _section(REVIEW_TITLE, "\n".join(review_lines))),
+            *_waiting_section(knowledge),
             *_set_aside_section(knowledge),
             *_entry_sections(shown, others, known_title, show_place),
         ]
@@ -1216,6 +1236,7 @@ def _knowledge_sections(
             *(goal_lines or [NONE_MARKER if knowledge.pinned else NO_GOALS_LINE]), *([next_line] if next_line else []),
             *([target_line] if target_line else [])]))),   # prompt.target_with_goals: the adapter's line, as it is
         *side,
+        *_waiting_section(knowledge),
         *_set_aside_section(knowledge),
         *_entry_sections(shown, others, known_title, show_place),
     ]
@@ -2008,3 +2029,150 @@ def build_reflection_prompt(
     ]
     text = "=== SYSTEM ===\n" + system + "\n\n=== USER ===\n" + user_text + "\n"
     return Prompt(messages=messages, text=text, image_png=None, sections=(("rules", system), *body))
+
+
+# --------------------------------------------------------------------------
+# The goal ladder (switch goal_ladder, WP8.18)
+# --------------------------------------------------------------------------
+
+LADDER_SYSTEM = (
+    "You are playing a game. It is paused for one short question about one of your goals. Read what is "
+    "shown, answer the question truthfully from it, and reply with one JSON object and nothing else."
+)
+
+LADDER_RUNGS = ("which", "done", "blocked", "step", "too_early", "worded", "unreal", "plan")
+"""The ladder's questions in order (rung 0 to 7)."""
+
+
+@dataclass(frozen=True)
+class LadderQuestion:
+    """One rung's question, as ``ladder_question`` words it."""
+
+    rung: int
+    name: str
+    """One of ``LADDER_RUNGS``."""
+    kind: str
+    """How it is answered (``reply.LADDER_KINDS``)."""
+    choices: int
+    """The numbered items an answer may name (``pick``, ``number``)."""
+    title: str | None
+    """The title of the evidence section, None when there is none."""
+    lines: tuple[str, ...]
+    """The evidence section's lines, as shown (numbered when an answer names one)."""
+    question: str
+    answer: str
+    """The answer's form, exactly as the model is asked to send it."""
+
+
+def _q(goal: str) -> str:
+    return f'"{goal}"'
+
+
+def ladder_question(
+    rung: int, goal: str, evidence: Sequence[str] = (), *, goals: Sequence[str] = (), extra: Sequence[str] = (),
+) -> LadderQuestion:
+    """The question of ``rung`` about ``goal``. ``evidence``: the items shown (rung 0: the goals to choose
+    from; 1: what happened since; 2: what stopped the player or came back the same; 5: names; 6: where the
+    goal came from; 7: what was done most), ``extra`` lines after them (rung 5: what is at the goal's
+    coordinates). Rungs 1 and 2 add "0: ..." for none."""
+    name = LADDER_RUNGS[rung]
+    items = [clean_line(e) for e in evidence if e and clean_line(e)]
+    numbered = [f"{i}: {e}" for i, e in enumerate(items, start=1)]
+    yes_no = '{"answer": "yes"} or {"answer": "no"}'
+    if name == "which":
+        return LadderQuestion(rung, name, "pick", len(items), "Goals you have held a long time", tuple(numbered),
+                              "Which of these goals were you working on in your last turns?",
+                              f'{{"answer": <a number from 1 to {len(items)}>}}')
+    if name == "done":
+        return LadderQuestion(rung, name, "number", len(items), "What happened in the game since you wrote it",
+                              (*numbered, "0: none of these finished it"),
+                              f"Did one of these finish the goal {_q(goal)}? If one did, answer with its number. "
+                              "If none did, answer 0.",
+                              f'{{"answer": <a number from 0 to {len(items)}>}}')
+    if name == "blocked":
+        return LadderQuestion(rung, name, "number", len(items),
+                              "What stopped you or came back the same, here and where the goal is",
+                              (*numbered, "0: none of these"),
+                              f"Is one of these what keeps you from finishing {_q(goal)}? If one is, answer with "
+                              "its number. If none is, answer 0.",
+                              f'{{"answer": <a number from 0 to {len(items)}>}}')
+    if name == "step":
+        return LadderQuestion(rung, name, "yes_text", 0, None, (),
+                              f"Is there something you must do before you can finish {_q(goal)}, that is not one "
+                              "of your goals yet?",
+                              '{"answer": "no"} or {"answer": "yes", "text": "<that step, in one short sentence>"}')
+    if name == "too_early":
+        return LadderQuestion(rung, name, "yes_no", 0, None, (),
+                              f"Is it too early for {_q(goal)}: can it only be done after something else has "
+                              "happened in the game?", yes_no)
+    if name == "worded":
+        return LadderQuestion(rung, name, "yes_text", 0, "Names the game has shown you",
+                              tuple(f"- {e}" for e in [*items, *[clean_line(x) for x in extra if x]]),
+                              f"Is {_q(goal)} worded wrong: does it call a place, a person or a thing by a name the "
+                              "game does not use for it, or put it in the wrong place?",
+                              '{"answer": "no"} or {"answer": "yes", "text": "<the goal in the game\'s own words>"}')
+    if name == "unreal":
+        return LadderQuestion(rung, name, "yes_no", 0, "Where this goal came from", tuple(items),
+                              f"Did you make {_q(goal)} up yourself, with nothing in the game asking or telling you "
+                              "to do it?", yes_no)
+    if name == "plan":
+        return LadderQuestion(rung, name, "text", 0, "What you did most in your last turns" if items else None,
+                              tuple(f"- {e}" for e in items),
+                              f"You said none of these questions applies to {_q(goal)}. Then what will you do "
+                              "differently now?",
+                              '{"answer": "<what you will do differently, in one sentence>"}')
+    raise ValueError(f"unknown ladder rung {rung!r}")
+
+
+def ladder_goal_line(goal: str, stamp: GoalStamp | None, turn: int) -> str:
+    """The goal in question, with when and where it was written: ``"X". You wrote it on turn 69 (181 turns
+    ago), while in Pallet Town.``"""
+    if stamp is None:
+        return f"{_q(goal)}."
+    where = f", while in {stamp.place}" if stamp.place else ""
+    return f"{_q(goal)}. You wrote it on turn {stamp.turn} ({_turns_ago(turn - stamp.turn)}){where}."
+
+
+def ladder_origin_lines(stamp: GoalStamp | None, turn: int) -> list[str]:
+    """The evidence of the "not real?" question: where and when the goal was written and the game's text
+    the model was shown on that turn (``GoalStamp.seen``)."""
+    lines = []
+    if stamp is not None:
+        where = f", while in {stamp.place}" if stamp.place else ""
+        lines.append(f"You wrote it on turn {stamp.turn} ({_turns_ago(turn - stamp.turn)}){where}.")
+    if stamp is not None and stamp.seen:
+        lines.append(f'The game\'s text you were shown on that turn: "{stamp.seen}"')
+    else:
+        lines.append("No game text was on screen when you wrote it.")
+    return lines
+
+
+def ladder_prompt(
+    question: LadderQuestion, *, location: str | None, knowledge: KnowledgeBase, goal: str, turn: int,
+) -> tuple[list[dict[str, Any]], str]:
+    """The messages of one ladder call and the same as plain text for the log. A small prompt, text only:
+    where the player is, the goals (with their tags), the goal in question with its age and where it was
+    written, the evidence, the question and the exact answers allowed."""
+    goal_lines = _stamped_goal_lines(knowledge, True, turn, 0)
+    parts = [_section("Where you are", clean_line(location or "") or NONE_MARKER),
+             _section("Your goals", "\n".join(goal_lines) or NONE_MARKER)]
+    if question.name != "which":
+        parts.append(_section("The goal in question", ladder_goal_line(goal, knowledge.goal_stamp(goal), turn)))
+    if question.title:
+        parts.append(_section(question.title, "\n".join(question.lines) or NONE_MARKER))
+    parts.append(_section("Question", question.question))
+    parts.append(_section("Answer", f"Reply with only this JSON object: {question.answer}"))
+    user = "\n\n".join(parts)
+    messages = [{"role": "system", "content": LADDER_SYSTEM}, {"role": "user", "content": user}]
+    return messages, "=== SYSTEM ===\n" + LADDER_SYSTEM + "\n\n=== USER ===\n" + user + "\n"
+
+
+def ladder_retry_text(question: LadderQuestion, problem: str) -> str:
+    """The one retry of a ladder question: what was wrong, and the answer's form again."""
+    return f"Your answer could not be used: {problem}. Reply with only this JSON object: {question.answer}"
+
+
+def ladder_repeats_lines(actions: Sequence[tuple[str, int]], turns: int) -> list[str]:
+    """``You sent "UP x3" on 7 of the last 30 turns.`` for each action list sent twice or more (the
+    escalation's counts, or the loop's own over the last turns), most first."""
+    return [f'You sent "{a}" on {n} of the last {turns} turns.' for a, n in actions if n >= 2]

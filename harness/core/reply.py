@@ -1160,3 +1160,72 @@ def action_from_json(obj: Any, where: str) -> Action | Button:
         if isinstance(obj["button"], str) and isinstance(obj["count"], int) and not isinstance(obj["count"], bool):
             return Press(Button(obj["button"]), obj["count"])
     raise ValueError(f"{where}: not an action: {obj!r}")
+
+
+# --------------------------------------------------------------------------
+# The goal ladder (switch goal_ladder, WP8.18)
+# --------------------------------------------------------------------------
+
+LADDER_KINDS = ("pick", "number", "yes_no", "yes_text", "text")
+"""How a ladder question is answered: ``pick`` a number from 1, ``number`` a number from 0 (0: none of the
+listed items), ``yes_no``, ``yes_text`` (yes with a sentence in ``text``), ``text`` (a sentence as the answer)."""
+
+_LEADING_NUMBER = re.compile(r"\s*(\d+)\b")
+
+
+def parse_ladder_answer(
+    text: str, kind: str, choices: int = 0, *, truncated: bool = False, rescue: bool = True,
+) -> tuple[int | str, str | None]:
+    """Read the answer to one ladder question: one JSON object with ``answer`` (and ``text`` for a yes of a
+    ``yes_text`` question). Returns ``(answer, text)``: an int for ``pick`` (1 to ``choices``) and ``number``
+    (0 to ``choices``), ``"yes"`` or ``"no"`` for the yes/no kinds, the sentence for ``text``; ``text`` is
+    the sentence of a ``yes_text`` yes, else None. Lenient where nothing is guessed: a number written as
+    text ("2", "2: the door"), true and false for yes and no, ``text`` in place of ``answer`` for a
+    ``text`` question. With ``rescue`` the one object holding ``answer`` is taken out of prose around it.
+    Raises ``InvalidReply`` (``truncated``, ``not_json``, ``not_object``, ``missing_field``, ``bad_type``)."""
+    if kind not in LADDER_KINDS:
+        raise ValueError(f"unknown ladder answer kind {kind!r}")
+    if truncated:
+        raise InvalidReply("truncated", "the reply was cut off before it finished")
+    body = _unwrap(text)
+    try:
+        data = _DECODER.decode(body)
+    except ValueError:
+        found = [o for o in objects_in(text) if isinstance(o, dict) and ("answer" in o or "text" in o)] if rescue else []
+        if len(found) != 1:
+            raise InvalidReply("not_json", "the reply is not one JSON object") from None
+        data = found[0]
+    if not isinstance(data, dict):
+        raise InvalidReply("not_object", f"the reply is {_kind(data)}, not a JSON object")
+    answer = data.get("answer")
+    sentence = data.get("text")
+    sentence = clean_line(sentence) if isinstance(sentence, str) else None
+    if kind == "text":
+        if isinstance(answer, str) and clean_line(answer) and clean_line(answer).casefold() not in ("yes", "no"):
+            return clean_line(answer), None
+        if sentence:
+            return sentence, None
+        raise InvalidReply("missing_field", 'the answer must be one sentence in "answer"')
+    if answer is None:
+        raise InvalidReply("missing_field", 'the reply has no "answer"')
+    if kind in ("pick", "number"):
+        low = 1 if kind == "pick" else 0
+        value: int | None = None
+        if isinstance(answer, int) and not isinstance(answer, bool):
+            value = answer
+        elif isinstance(answer, str) and (m := _LEADING_NUMBER.match(answer)):
+            value = int(m.group(1))
+        if value is None or not low <= value <= choices:
+            raise InvalidReply("bad_type", f'"answer" must be a number from {low} to {choices}, not {json.dumps(answer)}')
+        return value, None
+    if isinstance(answer, bool):
+        said = "yes" if answer else "no"
+    elif isinstance(answer, str) and clean_line(answer).casefold().rstrip(".!").split(" ")[0] in ("yes", "no"):
+        said = clean_line(answer).casefold().rstrip(".!").split(" ")[0]
+    else:
+        raise InvalidReply("bad_type", f'"answer" must be "yes" or "no", not {json.dumps(answer)}')
+    if kind == "yes_text" and said == "yes":
+        if not sentence:
+            raise InvalidReply("missing_field", 'a "yes" needs "text": one sentence')
+        return said, sentence
+    return said, None

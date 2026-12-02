@@ -292,6 +292,12 @@ class Observation:
     # goals only under ``asked_line`` (in the prompt and in the reflection).
     asked_text: str | None = None
 
+    # An opaque string the adapter changes only when the game's story state changes (something given or
+    # taken, a scene, a badge, a trainer beaten), never on walking, wild battles, money or experience;
+    # None when the adapter cannot tell. Under ``goal_ladder`` a goal set to wait comes back when it
+    # changes. The core compares it for equality only and never shows it.
+    story_mark: str | None = None
+
     team: tuple[TeamMember, ...] = ()
     """The player's team, in order, for the watch window and the turn log only."""
 
@@ -503,6 +509,19 @@ class Adapter(Protocol):
     #       ``about`` is the place the goal's tag names (this adapter's ``place_of`` answer when the
     #       goal was written), or None; an adapter may take the text alone.
     #       Reads only; never steps the emulator."""
+    #
+    #   def goal_evidence(self, text: str, about: str | None = None,
+    #                     turns_ago: int | None = None) -> dict[str, list[str]]:
+    #       """What the player's own play holds about a goal, for the goal ladder (``goal_ladder``): a
+    #       dict of lists of plain sentences, each possibly empty. ``events``: what happened in the game
+    #       since the goal was written (``turns_ago`` turns ago; None: all), oldest first, such as an item
+    #       received, the team growing, a place entered for the first time, a scene. ``blocks``: what
+    #       stopped the player or came back the same, in the place the player is in and the place the goal
+    #       points at (``about``, the place its tag names, when known): scripted stops with their message
+    #       and count, exits tried that did not open, the same text shown again and again, doors gone
+    #       through many times. ``names``: the names the record holds (places been to, people's names as
+    #       the game printed them, signs read). Only what was on screen or happened in play; never
+    #       advice, never where to go. Reads only; never steps the emulator."""
 
     def describe(self) -> dict[str, Any]:
         """Identity for the run config: game code, revision, ROM SHA-1,
