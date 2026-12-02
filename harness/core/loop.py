@@ -239,6 +239,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import sys
 import time
@@ -763,9 +764,10 @@ def run_ladder(
                 r["check"] = f"item {answer} of {len(blocks)} is in the record"
                 r["outcome"] = "wait"
                 info["block"] = block
-                return finish("blocked", knowledge.ladder_wait(goal, turn, "blocked", f"blocked by: {short(block)}", mark),
-                              f"{q} now waits for something in the game to change: you said this blocks it: "
-                              f"{short(block)} It comes back by itself when the game changes.")
+                return finish("blocked", knowledge.ladder_wait(goal, turn, "blocked", f"blocked by: {short(block)}", mark,
+                                                               block=block),
+                              f"{q} now waits for that to change: you said this blocks it: "
+                              f"{short(block)} It comes back by itself when that is no longer so.")
             r["check"], r["outcome"] = "0: none", "no"
         else:
             skipped(2, "blocked", "nothing stopped the player or came back the same here or in the goal's place")
@@ -813,9 +815,13 @@ def run_ladder(
         else:
             r["outcome"] = "no"
 
-        # 6: not real? Only when the game's text of the goal's turn was recorded: a goal written before
-        # the switch, or by the operator, has no record, and "no text was on screen" would be false.
-        if stamp is None or stamp.seen is None:
+        # 6: not real? Only with ``prompt.ladder_unreal`` (off by default: the 12B said yes every time), and
+        # only when the game's text of the goal's turn was recorded: a goal written before the switch, or
+        # by the operator, has no record, and "no text was on screen" would be false.
+        if not p.ladder_unreal:
+            skipped(6, "unreal", "not asked (prompt.ladder_unreal is off)")
+            answer, r = None, {}
+        elif stamp is None or stamp.seen is None:
             skipped(6, "unreal", "no record of the game's text on the turn it was written")
             answer, r = None, {}
         else:
@@ -2055,7 +2061,7 @@ class _Trial:
         info: dict[str, Any] = {}
         if before is not None and before != mark and any(f.why == "ladder" for f in self.knowledge.forced_off):
             info["forced_cleared"] = self.knowledge.clear_forced()
-        changes, woken = self.knowledge.wake_waiting(mark, turn)
+        changes, woken = self.knowledge.wake_waiting(mark, turn, holds=self._block_holds)
         if woken:
             info.update(mark_was=[w.mark for w in woken], mark_now=mark, goals=[w.text for w in woken],
                         changes=[c.to_json() for c in changes])
@@ -2066,6 +2072,18 @@ class _Trial:
                 f"{'it was' if len(woken) == 1 else 'they were'} set to wait."])
             self.notify("knowledge", turn=turn, changes=[c.line() for c in changes])
         return info or None
+
+    def _block_holds(self, waiting: Any) -> bool:
+        """Whether the record still holds the block a waiting goal waits for: the adapter's evidence for
+        the goal (``goal_evidence``) lists the same line, numbers aside (its counts and "N turns ago" move).
+        False when the adapter gives no evidence."""
+        evidence_fn = getattr(self.adapter, "goal_evidence", None)
+        if evidence_fn is None or not waiting.block:
+            return False
+        about = waiting.stamp.about if waiting.stamp is not None else None
+        found = evidence_fn(waiting.text, about, None) or {}
+        mask = lambda text: re.sub(r"\d+", "#", " ".join(str(text).split()))
+        return mask(waiting.block) in {mask(b) for b in found.get("blocks") or ()}
 
     def _ladder(self, pending: _Pending, observation: Observation) -> _Pending | None:
         """Under ``goal_ladder``: run the ladder in place of a reflection an area notice or an escalation started

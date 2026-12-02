@@ -676,6 +676,11 @@ class PromptConfig:
     between (the adapter's story mark) is made to wait by the harness."""
     ladder_max_tokens: int = 150
     """Goal ladder: output token cap of each question's call (thinking is off for them)."""
+    ladder_unreal: bool = False
+    """Goal ladder: ask the "not real?" question (did anything in the game ask for this goal; yes sets it
+    aside and refuses it until the game changes). Off by default: in the first bench trials (Dec 2, 2026)
+    the 12B answered yes all 7 times it was asked, of its own exploring goals too, and was then refused
+    when it wrote them again."""
     reply_rescue: bool = True
     """A reply that is not JSON alone but holds exactly one complete JSON object (prose before it, a
     code fence after a sentence) is used, and the turn record says it was rescued. False keeps the
@@ -718,6 +723,7 @@ class PromptConfig:
         _set(self, "ladder_gap", _int("prompt.ladder_gap", self.ladder_gap, 0))
         _set(self, "ladder_limit", _int("prompt.ladder_limit", self.ladder_limit, 1))
         _set(self, "ladder_max_tokens", _int("prompt.ladder_max_tokens", self.ladder_max_tokens, 1))
+        _bool("prompt.ladder_unreal", self.ladder_unreal)
         _bool("prompt.reply_rescue", self.reply_rescue)
         _bool("prompt.target_with_goals", self.target_with_goals)
         _bool("prompt.comments_in_history", self.comments_in_history)

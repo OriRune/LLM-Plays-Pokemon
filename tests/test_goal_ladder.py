@@ -29,7 +29,7 @@ def ans(answer, text=None):
 
 
 def config(**prompt):
-    base = {"ladder_min_age": 2, "ladder_gap": 3}
+    base = {"ladder_min_age": 2, "ladder_gap": 3, "ladder_unreal": True}
     base.update(prompt)
     return parse_config({"help": dict(LADDER), "prompt": base})
 
@@ -104,7 +104,7 @@ def test_blocked_makes_it_wait_with_the_item_as_reason():
     assert (w.text, w.why, w.mark, w.turn) == ("Find the exit", "blocked", "m1", 40)
     assert w.reason.startswith('blocked by: At (3,4) in Town A a step stopped you by "Wait!"')
     assert w.stamp.turn == 1 and w.ladder.ladders == 1 and k.goals == ("Talk to the guard",)
-    assert "now waits for something in the game to change" in out.notice
+    assert "now waits for that to change" in out.notice and k.waiting[0].block.startswith("At (3,4) in Town A")
 
 
 def test_a_missing_step_goes_first_and_the_old_goal_stays_behind():
@@ -167,6 +167,14 @@ def test_not_real_sets_it_aside_and_guards_it_until_something_changes():
     assert {"rung": 6, "name": "unreal", "skipped": "no record of the game's text on the turn it was written"} in out3.info["rungs"]
     assert not any("Is it real" in c["messages"][1]["content"] or "No game text" in c["messages"][1]["content"]
                    for c in model3.calls)
+
+
+def test_not_real_is_not_asked_unless_the_config_says_so():
+    cfg = parse_config({"help": dict(LADDER), "prompt": {"ladder_min_age": 2, "ladder_gap": 3}})
+    out, model = ladder(kb(seen="MOM: Go see the guard."), [ans(0), ans(0), ans("no"), ans("no"), ans("no"), ans("Go west.")],
+                        cfg=cfg)
+    assert out.info["outcome"] == "plan" and len(model.calls) == 6
+    assert {"rung": 6, "name": "unreal", "skipped": "not asked (prompt.ladder_unreal is off)"} in out.info["rungs"]
 
 
 def test_all_no_asks_for_a_plan_and_the_limit_makes_it_wait():
@@ -313,9 +321,11 @@ class LadderGame(CorridorGame):
         return dataclasses.replace(super().observe(), novelty=frozenset({"map:0", f"tile:{self.x}"}),
                                    story_mark=self.mark)
 
+    blocks = ("The door at (0,0) did not open when you tried it 2 times.",)
+
     def goal_evidence(self, text, about=None, turns_ago=None):
         self.evidence_asked.append((text, about, turns_ago))
-        return {"events": [], "blocks": ["The door at (0,0) did not open when you tried it."], "names": []}
+        return {"events": [], "blocks": list(self.blocks), "names": []}
 
 
 class LadderModel:
@@ -364,7 +374,7 @@ def test_the_ladder_replaces_the_area_reflection_and_the_model_is_told(tmp_path)
     assert all(c["seed"] != call_seed(11, area.turn, 100) for c in model.of("reflection"))
     assert game.evidence_asked[0] == ("Find the exit", None, area.turn - 1)
     nxt = [c for c in model.of("turn")][area.turn]          # the play call of the turn after
-    assert "now waits for something in the game to change" in last_user_text(nxt)
+    assert "now waits for that to change" in last_user_text(nxt)
     assert "## Goals waiting for something in the game to change\n- Find the exit" in last_user_text(nxt)
     assert recs[0].extra["story_mark"] == "m1"
     assert [n for n, _ in events if n.startswith("ladder")] == ["ladder_call", "ladder"]
@@ -379,7 +389,10 @@ def test_a_waiting_goal_wakes_when_the_story_mark_changes(tmp_path):
             result = super().act(presses, auto_advance_text=auto_advance_text)
             if self.waiting_since is not None:
                 self.mark = "m2"
+                self.blocks = self.after
             return result
+
+        after = ()                                  # the door's line is gone from the record
 
         waiting_since = None
 
@@ -402,6 +415,22 @@ def test_a_waiting_goal_wakes_when_the_story_mark_changes(tmp_path):
             in last_user_text(model.of("turn")[woke.turn - 1]))
     saved = json.loads(trial.knowledge_path.read_text())
     assert saved["goals"] == ["Find the exit"] and "waiting" not in saved
+
+    # the story mark changes but the record still holds what blocks it (its count moved): it goes on waiting
+    held = Changing()
+    held.after = ("The door at (0,0) did not open when you tried it 3 times.",)
+    original2 = held.goal_evidence
+
+    def evidence2(*a, **kw):
+        held.waiting_since = 1
+        return original2(*a, **kw)
+
+    held.goal_evidence = evidence2
+    _, trial2, recs2, _ = loop_run(tmp_path / "held", [ans(1)], game=held, turns=(GOALS, LEFT), budget=6)
+    assert not any("waiting_woken" in r.extra for r in recs2)
+    saved2 = json.loads(trial2.knowledge_path.read_text())
+    assert [w["text"] for w in saved2["waiting"]] == ["Find the exit"] and saved2["waiting"][0]["mark"] == "m2"
+    assert saved2["waiting"][0]["block"] == "The door at (0,0) did not open when you tried it 2 times."
 
 
 def test_no_qualifying_goal_keeps_the_reflection(tmp_path):
