@@ -166,7 +166,7 @@ def test_without_watch_milestones_nothing_is_asked(tmp_path):
 
 def test_the_bench_table():
     ids = [t.id for t in BENCH]
-    assert len(set(ids)) == len(ids) and {"B1", "B2", "B3", "B4", "B5", "B6", "B7", "E1", "E2", "E3", "E4", "E5", "E6"} <= set(ids)
+    assert len(set(ids)) == len(ids) and {"B1", "B2", "B3", "B4", "B5", "B6", "B7", "E1", "E2", "E3", "E4", "E5", "E6", "E7"} <= set(ids)
     table = scenario_table()
     probe = MilestoneTracker()
     for t in BENCH:

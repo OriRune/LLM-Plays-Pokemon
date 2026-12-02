@@ -1,0 +1,195 @@
+{
+ "v": 1,
+ "goals": [
+  "Go to Professor Oak's house",
+  "Check the signs and red devices in Pallet Town"
+ ],
+ "entries": [
+  {
+   "name": "Mom",
+   "text": "She told me that Professor Oak, who lives next door, was looking for me.",
+   "written": 5,
+   "changed": 5,
+   "basis": "told",
+   "place": "Pallet Town"
+  },
+  {
+   "name": "Professor Oak",
+   "text": "He is an authority on POKéMON and is highly regarded by trainers.",
+   "written": 5,
+   "changed": 45,
+   "basis": "told",
+   "place": "Pallet Town - Professor Oak's Lab"
+  },
+  {
+   "name": "Daisy",
+   "text": "Daisy is Blue's sister. She mentioned hearing about my battle against Blue.",
+   "written": 45,
+   "changed": 229,
+   "basis": "saw",
+   "place": "Pallet Town - Professor Oak's Lab"
+  },
+  {
+   "name": "Blue",
+   "text": "Blue is my rival. He chose Charmander and lost our first battle.",
+   "written": 45,
+   "changed": 94,
+   "basis": "saw",
+   "place": "Pallet Town - Professor Oak's Lab"
+  },
+  {
+   "name": "Poké Balls",
+   "text": "They are used to contain POKéMON.",
+   "written": 45,
+   "changed": 45,
+   "basis": "told",
+   "place": "Pallet Town - Professor Oak's Lab"
+  },
+  {
+   "name": "Pallet Town - Professor Oak's Lab",
+   "text": "The place I just left to enter Pallet Town.",
+   "written": 58,
+   "changed": 58,
+   "basis": "saw",
+   "place": "Pallet Town"
+  },
+  {
+   "name": "Bulbasaur",
+   "text": "The first Pokémon I received from Professor Oak. It is energetic and easy to raise.",
+   "written": 85,
+   "changed": 85,
+   "basis": "saw",
+   "place": "Pallet Town - Professor Oak's Lab"
+  },
+  {
+   "name": "Rattata",
+   "text": "A wild Pokémon found on Route 1. It used Tail Whip and Tackle.",
+   "written": 114,
+   "changed": 114,
+   "basis": "saw",
+   "place": "Route 1"
+  },
+  {
+   "name": "Oak Lab Sign",
+   "text": "The sign at (16,16) says 'OAK POKéMON RESEARCH LAB'.",
+   "written": 132,
+   "changed": 170,
+   "basis": "told",
+   "place": "Pallet Town"
+  },
+  {
+   "name": "PC System",
+   "text": "Technology allows storing and recalling items and POKéMON as data via PC.",
+   "written": 158,
+   "changed": 158,
+   "basis": "told",
+   "place": "Pallet Town"
+  },
+  {
+   "name": "Pallet Town - Rival's House",
+   "text": "The house of my rival, Blue.",
+   "written": 210,
+   "changed": 210,
+   "basis": "told",
+   "place": "Pallet Town - Rival's House"
+  },
+  {
+   "name": "Rival's House exploration",
+   "text": "I am currently exploring Blue's house for items.",
+   "written": 215,
+   "changed": 215,
+   "basis": "guess",
+   "place": "Pallet Town - Rival's House"
+  },
+  {
+   "name": "Pallet Town Sign",
+   "text": "The sign at (9,11) says 'PALLET TOWN Shades of your journey await!'",
+   "written": 241,
+   "changed": 241,
+   "basis": "saw",
+   "place": "Pallet Town"
+  }
+ ],
+ "side_goals": [
+  "Check the small red device at (5,1)",
+  "Check the small red device at (4,1)",
+  "Read the sign at (7,1)"
+ ],
+ "goals_written": {
+  "Go to Professor Oak's house": {
+   "turn": 69,
+   "place": "Pallet Town"
+  },
+  "Check the signs and red devices in Pallet Town": {
+   "turn": 170,
+   "place": "Pallet Town - Professor Oak's Lab"
+  }
+ },
+ "side_goals_written": {
+  "Check the small red device at (5,1)": {
+   "turn": 170,
+   "place": "Pallet Town - Professor Oak's Lab",
+   "about": "Pallet Town - Professor Oak's Lab"
+  },
+  "Check the small red device at (4,1)": {
+   "turn": 170,
+   "place": "Pallet Town - Professor Oak's Lab",
+   "about": "Pallet Town - Professor Oak's Lab"
+  },
+  "Read the sign at (7,1)": {
+   "turn": 170,
+   "place": "Pallet Town - Professor Oak's Lab",
+   "about": "Pallet Town - Professor Oak's Lab"
+  }
+ },
+ "places": {
+  "Pallet Town": [
+   {
+    "text": "My house is located in Pallet Town.",
+    "turn": 5
+   },
+   {
+    "text": "The sign at (4,7) identifies the location as RED's house.",
+    "turn": 58
+   },
+   {
+    "text": "The sign at (16,16) identifies the building as the OAK POKéMON RESEARCH LAB.",
+    "turn": 158
+   },
+   {
+    "text": "There is a sign at (9,11) that says 'PALLET TOWN Shades of your journey await!'.",
+    "turn": 241
+   }
+  ],
+  "Pallet Town - Professor Oak's Lab": [
+   {
+    "text": "Professor Oak's Lab contains a map of the KANTO region and information about Poké Balls.",
+    "turn": 45
+   },
+   {
+    "text": "Professor Oak's Lab is where I received my first Pokémon and met my rival.",
+    "turn": 94
+   },
+   {
+    "text": "Professor Oak's Lab is located next to the main part of Pallet Town.",
+    "turn": 132
+   },
+   {
+    "text": "Professor Oak's Lab has a PC system for storing and recalling items and POKéMON.",
+    "turn": 198
+   }
+  ],
+  "Route 1": [
+   {
+    "text": "Route 1 is a path between Pallet Town and Viridian City.",
+    "turn": 123
+   }
+  ]
+ },
+ "next": {
+  "text": "I will look for Professor Oak's house in Pallet Town.",
+  "turn": 237,
+  "start": 237,
+  "place": "Pallet Town - Professor Oak's Lab"
+ }
+}

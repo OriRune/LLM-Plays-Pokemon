@@ -509,6 +509,8 @@ RECIPES: dict[str, Recipe] = {
                            memory=True, note="Ornith 1.5 9B run (resumed), turn 250"),
     "e4_starter": Recipe("20261130-011818_gemma-4-E4B-it-Q4_0_open_run_full", "checkpoints/turn_000050.state",
                          memory=True, note="Gemma 4 E4B run, turn 50"),
+    "e7_oak_house": Recipe("20261201-112234_gemma-4-12b-it-qat-q4_0_open_run_full", "checkpoints/turn_000250.state",
+                           memory=True, note="Gemma 4 12B game of Dec 1 (names, seed 1001), turn 250"),
     "e5_heal": Recipe("20261130-185513_openai-gpt-6-luna_open_run_full", "checkpoints/turn_000050.state", 76,
                       note="GPT-6 Luna run; Bulbasaur at 3/25 beside the Pokémon Center"),
 }

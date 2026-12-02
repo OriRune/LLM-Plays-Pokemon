@@ -126,6 +126,10 @@ BENCH = (
     _bench("E6", "errands", False, "e6_leave_north",
            "Viridian City with the Pokédex (the S5 start), no memory; pass on entering Route 2",
            STATES / "s5_viridian_pokedex.state", "entered:MAP_ROUTE2", 60),
+    _bench("E7", "errands", True, "e7_oak_house",
+           "Pallet Town at turn 250 of the Dec 1 Gemma 12B game, starter and rival battle done, goal "
+           "\"Go to Professor Oak's house\" held for 180 turns; pass on reaching Viridian City",
+           BENCH_STATES / "e7_oak_house.state", "reached_viridian_city", 150),
 )
 """The bench, in report order."""
 
