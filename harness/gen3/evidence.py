@@ -14,7 +14,7 @@ from the player's own play, never from the ROM beyond what was on screen, and ne
   place the goal points at (its stamp's ``about``, the place its coordinates point at,
   ``Explorer.place_of``, and the places its words name, ``named_places``): scripted stops with their message and count, exits tried that did not open,
   people or things that showed the same text several times in a row (with the count and the start of
-  the text), doors gone through many times, signs read again and again with the same text, tiles looked
+  the text), doors gone through many times to a place the goal names, signs read again and again with the same text, tiles looked
   at again and again. Those about something the goal names (a door to the place it names, a person or a
   sign with its name) and the scripted stops first, then the most repeated; at most ``MAX_BLOCKS``. A
   person or thing the goal names that the player met and the game has since removed (it walked away, it
@@ -225,10 +225,15 @@ def _blocks(adapter, keys: list[str], text: str = "") -> list[str]:
                 pair = frozenset({key, e.leads_key or e.came_key or ""})
                 if pair in pairs:
                     continue
-                pairs.add(pair)
                 other = e.leads_to or e.came_from
+                # A door used again and again is the player's own loop, not something in the way: listed
+                # only when it leads to a place the goal names (on E4 the 12B took its house door, used 13
+                # times, as what blocked "Find Professor Oak", and the goal was parked).
+                if not about(other.split(" - ")[-1] if other else None):
+                    continue
+                pairs.add(pair)
                 tail = f", between {place} and {short(other)}" if other else ""
-                add(about(other.split(" - ")[-1] if other else None), e.uses,
+                add(True, e.uses,
                     f"You went through the {word} at ({x},{y}) in {place} {_times(e.uses)}{tail}.")
         for p in sorted(m.people.values(), key=lambda p: (p.y, p.x)):
             if p.gone and p.talked and about(f"{p.word} {p.speaker or ''}"):

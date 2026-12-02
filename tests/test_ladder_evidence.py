@@ -68,5 +68,6 @@ def test_the_starter_save_before_oak(adapter):
     load(adapter, BENCH / "e4_starter.state")
     ev = adapter.goal_evidence("Find Professor Oak", None, 40)
     assert ev["events"] == []
-    assert ev["blocks"] == ["You went through the door at (6,7) in Pallet Town 13 times, between Pallet Town and your house 1F."]
+    # the house door (13 uses) is the player's own loop and leads nowhere the goal names: not listed
+    assert ev["blocks"] == []
     assert ev["names"][1] == 'Names the game printed for people: "MOM" (the woman in Pallet Town - your house 1F).'
