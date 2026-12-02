@@ -74,3 +74,11 @@ AGENTS.md and spec text for WP8.18 (the agent's text is in its report), merge `l
   turn 310, just after the clerk's scene, with the event record) on `main` with WP7.34, with the
   ladder's help, `asked_line`, `event_log`, `goal_check` and `goal_ladder`; checkpoints every 50
   turns. Fallback after 400 turns with no milestone: the Haiku game's save past the Boulder Badge.
+- 12:52. E7 seeds 4 to 6 done. Six seeds a side: base 0/6, fixed ladder 2/6 (p about 0.45). Turns on
+  Route 1: base 0, 0, 0, 6, 2, 0; ladder 26, 38, 21, 32, 31, 63. The four ladder failures all stalled
+  at rows 25 to 28 of Route 1. Audits of the nine step 3 trials read and verified; one fault fixed (a
+  waiting goal listed and sent in `done`).
+- 13:03. Full suite on `main` (`5d05525`): 3,354 passed, 7 skipped. Step 5 started from `run3`
+  (detached at `5d05525`): `configs/long_12b.toml --resume states/bench/e1_parcel.state --budget 1600`,
+  log `long_game.log`, task `bhaeqlqqn`; about 7 h. Check at about 400 turns: no milestone means stop
+  it (`python -m harness operator RUN_DIR quit`) and resume the Haiku save past the Boulder Badge.
