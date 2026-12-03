@@ -230,7 +230,8 @@ def test_heal_shows_on_the_party_screen(bridge):
     _press(a, "B")
     # poison, written into the plain status field, to see it cleared
     bridge.write_range(a.profile.symbol("gPlayerParty") + 0x50, (1 << 3).to_bytes(4, "little"))
-    assert "Charmander Lv 7, HP 9/24, poison, Scratch 28/35" in a.observe().facts_text
+    text = a.observe().facts_text   # WP2.18: a status carries its age, "poison (since ... ago)"
+    assert "Charmander Lv 7, HP 9/24, poison (since " in text and "ago), Scratch 28/35" in text
     assert a.operator_command("heal") == ("Charmander (slot 1): HP 9/24 → 24/24; status poison → none; "
                                           "PP Scratch 28 → 35.")
     assert "Charmander Lv 7, HP 24/24, Scratch 35/35, Growl 40/40, Ember 25/25" in a.observe().facts_text
