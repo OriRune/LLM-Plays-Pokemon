@@ -428,6 +428,33 @@ Replayed from the run's turn-1650 checkpoint (its 55 logged lines of turns 1651 
 old code first), every line shown names 1F (logged: 18 named Pewter City); the resumed run's turns 1706
 to 1723 name 1F on all 14 lines shown (logged: Pewter City on all 14).
 
+Another place ranked by its exits, a kind down counting as more exits (WP7.38). Met in the same game
+resumed on that code (``runs/20261203-005427_*``): from Mt. Moon B1F (the part with the stairs (43,21)
+and (26,36), both used) and the B2F pocket below it (one ladder, used; 74 presses out of every edge of
+the pocket met a wall), "Nothing left here. In Pewter City (4 exits away, ...): the door at (25,4) has
+not been used." (5 from B2F) was given on 332 of the 465 prompts with a line of turns 1751 to 2400. It
+was true that nothing was left there, but 1F, 1 and 2 exits away, still had its west and south sides
+not seen, and a way out not used came first however far: ``elsewhere`` ranked the kind before the
+exits. Followed from the turn-2350 save, 1F's sides lead to stairs (5,6) not seen before, a part of
+B1F not seen before, and its stairs (22,18) down to the stairs (25,21) of B2F that no walk from the
+pocket reached. Now ``_place_rank``: the exits away plus ``KIND_EXITS`` (2) for each kind down from a
+way out (a side 2, ground 4), then the kind, then the exits; so a side not seen comes first from 3 exits
+nearer, ground from 5. ``left_rank``, ``as_good`` and ``aside_better`` use the same rank. Ranking by
+exits alone was measured and not kept: it breaks the WP7.24 and WP7.31 cases (a nearer room or town
+corner before Route 1's north). Replayed over turns 1751 to 2400 (all 465 logged lines and 650
+feedbacks reproduced on the old code first), no Mt. Moon line names Pewter City (logged 332) and the
+B1F and B2F lines name 1F's sides; the Route 4 Pokémon Center's 6 lines still name Pewter City (3
+exits away, against 1F at 2 with a side). At the 368 checkpoints of every run in ``runs/`` only 8 lines
+change, all of this game, and the 235 lines of the earlier target fixtures' replays do not change.
+
+On the same walk B2F's stairs (5,10) and the ground before them lie past two fossils that close the
+only corridor; off their screen the planner did not know them, and the line sent the walk there 4
+times, each walk ending "what stands at (13,7) is in the way". ``WayReader`` now closes the template
+tile of every object off the screen that never leaves it (``pathfind.Body.still``), as walks already
+avoid them: the line then gives what is left elsewhere. Over turns 1751 to 2400 this changes 16 lines,
+all on 1F and only their step counts (+2, which the walks themselves walked: "Walked 18 of 46 steps"
+under a line that said 44), and at the 368 checkpoints 8 step counts in Viridian City.
+
 A goal's place (WP7.13). ``place_of`` says which place a text such as a goal points at: the places
 where a coordinate in it (``coords_in``: "(5,14)", "5,14", "[5,14]", "x=5 y=14") is the tile of a door, stairs, exit mat, sign, person or
 thing the memory holds; the current place when it is one of them, else the only one, else none.
@@ -2373,6 +2400,15 @@ side aside for another). In the Gemma 4 12B run of Dec 2, 2026 a side of Mt. Moo
 off was still named at 52 to 59 steps on turns 750 to 752, while the same side picked from the
 player's tile was 3 to 7 steps away; small differences do not count, so the line does not change with
 every step."""
+KIND_EXITS = 2
+"""For a class-4 target, what each kind down from a way out not used (a side not seen, then ground not
+walked) costs a place, in exits away (``_place_rank``, WP7.38): a place with a side not seen comes
+before one with a way out not used when it is at least ``KIND_EXITS + 1`` exits nearer, ground before a
+way out at ``2 * KIND_EXITS + 1``. In the Gemma 4 12B run of Dec 3, 2026 an unused door of Pewter City,
+4 and 5 exits away, was named from Mt. Moon B1F and B2F on 332 prompts of turns 1751 to 2400, while
+1F, 1 and 2 exits away, still had sides not seen, and through them a part of B1F not seen before. With
+1 or 2 every target test and replay gives the same lines; 2 keeps closer to the kind first (WP7.24),
+3 would have kept Pewter City from B1F (4 against 1 + 3)."""
 TARGET_MIN_STEPS = 3
 """A side to see or ground to walk is named only this many steps away or more (WP7.17): 43 of 159
 lines of the 19:27 Gemma run named a tile 1 or 2 steps away, which the model does on its own. Since
@@ -2470,6 +2506,15 @@ class _Pick:
     def target(self, key: str) -> Target:
         kind = {1: "exit", 2: "side", 3: "ground", 4: "elsewhere", 5: "side"}[self.cls]
         return Target(self.text, key, self.tile, self.steps, kind, self.press)
+
+
+def _place_rank(kind: int, hops: int) -> tuple[int, int, int]:
+    """How another place ranks for a class-4 target (``_Finder.elsewhere``, ``left_rank``; smaller is
+    better), from the kind of what it has left (``_Finder._left_in``: 1 a way out not used, 2 a side
+    not seen, 3 ground not walked) and the exits from here to it: the exits, with ``KIND_EXITS`` more
+    for each kind down from a way out; then the kind, then the exits (WP7.38; the kind first, then the
+    exits, until then)."""
+    return hops + KIND_EXITS * (kind - 1), kind, hops
 
 
 def _forget_carried(m: MapMemory, act: int) -> None:
@@ -2859,11 +2904,11 @@ class _Finder:
     def best(self, cls: int) -> _Pick | None:
         return (self.exit, self.side, self.ground, self.elsewhere, self.part)[cls - 1]()
 
-    def as_good(self, cls: int, left: tuple[int, int] | None = None, edge: bool = False) -> bool:
+    def as_good(self, cls: int, left: tuple[int, ...] | None = None, edge: bool = False) -> bool:
         """A target of class ``cls`` or better can be given (WP7.22: what lets one that timed out be set
         aside; ``targets_done`` already holds it). For class 4, ``left`` is the rank of the place given
-        (``left_rank``: the kind of what it had left, then exits away): only a place that ranks as well
-        or better counts (WP7.37; the kind alone until then). For class 1, ``edge``: the way out given
+        (``left_rank``, ``_place_rank``): only a place that ranks as well or better counts (WP7.37; the
+        kind alone until then). For class 1, ``edge``: the way out given
         was a map edge, and only another edge counts, since edges come before doors (WP7.25)."""
         if cls == 1 and edge:
             return self.exit(edges_only=True) is not None
@@ -2882,9 +2927,10 @@ class _Finder:
         p = self.side()
         return p is not None and p.ident != side and _side_standing(self.sides(), self.m, p.ident) <= standing
 
-    def left_rank(self, key: str) -> tuple[int, int] | None:
-        """The rank of place ``key`` for a class-4 target, as ``elsewhere`` orders places: (the kind of
-        what it has left, ``_left_in``; the exits from here to it), or None when it has nothing left."""
+    def left_rank(self, key: str) -> tuple[int, int, int] | None:
+        """The rank of place ``key`` for a class-4 target, as ``elsewhere`` orders places (``_place_rank``
+        of the kind of what it has left, ``_left_in``, and the exits from here to it), or None when it
+        has nothing left."""
         from harness.gen3.places import PlaceGuide       # places.py imports this module
         o = self.ex.maps.get(key)
         if o is None:
@@ -2892,9 +2938,9 @@ class _Finder:
         guide = PlaceGuide(self.ex)
         hops = guide.hops_from(self.m.key)
         found = self._left_in(o, guide, hops) if key in hops else None
-        return (found[0], hops[key]) if found is not None else None
+        return _place_rank(found[0], hops[key]) if found is not None else None
 
-    def aside_better(self, rank: tuple[int, int]) -> _Pick | None:
+    def aside_better(self, rank: tuple[int, ...]) -> _Pick | None:
         """The best of the places set aside from this place (``targets_done``) that rank better than
         ``rank`` (``left_rank``) and have a walk toward them now, or None (WP7.37). Since WP7.37 a place is
         set aside only for one that ranks as well; one set aside by the older rule, or that has come to
@@ -3031,12 +3077,13 @@ class _Finder:
 
     # --- class 4: elsewhere ----------------------------------------------------------------
 
-    def elsewhere(self, only: str | None = None, within: tuple[int, int] | None = None) -> _Pick | None:
-        """The nearest other place (by exits over the ways used, then the latest visited) with a way
-        out not used, a side not seen or ground not walked that the planner once reached there
-        (``MapMemory.reach``), and the exit of this place toward it with the walk to it. ``only``:
-        that place. ``within``: only places that rank as well as this (kind of what is left, exits
-        away; ``left_rank``) or better (WP7.37)."""
+    def elsewhere(self, only: str | None = None, within: tuple[int, ...] | None = None) -> _Pick | None:
+        """The other place that ranks first (``_place_rank``: the exits over the ways used, with
+        ``KIND_EXITS`` more per kind down from a way out not used; then the kind, the exits, the latest
+        visited) with a way out not used, a side not seen or ground not walked that the planner once
+        reached there (``MapMemory.reach``), and the exit of this place toward it with the walk to it.
+        ``only``: that place. ``within``: only places that rank as well as this (``left_rank``) or
+        better (WP7.37)."""
         from harness.gen3.places import PlaceGuide       # places.py imports this module
         guide = PlaceGuide(self.ex)
         here = self.m.key
@@ -3047,11 +3094,10 @@ class _Finder:
                     or (only is not None and o.key != only) or (only is None and self.done(here, 4, o.key)):
                 continue
             found = self._left_in(o, guide, hops)
-            if found is not None and (within is None or (found[0], hops[o.key]) <= within):
-                rows.append((found[0], hops[o.key], -o.visit, o.key, o, found))
-        # A way out not used first (WP7.19), then a side not seen, then ground (WP7.24), then the nearest.
-        rows.sort(key=lambda r: r[:4])
-        for _, *_, o, (kind, left) in rows:
+            if found is not None and (within is None or _place_rank(found[0], hops[o.key]) <= within):
+                rows.append((_place_rank(found[0], hops[o.key]), -o.visit, o.key, o, found))
+        rows.sort(key=lambda r: r[:3])      # rank (WP7.19, WP7.24, WP7.38), then the latest visited
+        for _, _, _, o, (kind, left) in rows:
             to = guide.hops_to(frozenset({o.key}))
             best = None
             for link in guide.links_of(here):
@@ -3298,7 +3344,21 @@ class WayReader:
     same (the map, its grid cells and whether the player surfs), and the last search while the
     player, the player's level and everyone's tiles stay the same too: a reading costs about
     0.2 ms when nothing moved, about 1 to 2 ms after a move on a map searched before, and 8 to
-    16 ms on the first reading of a map (Viridian City, Viridian Forest)."""
+    16 ms on the first reading of a map (Viridian City, Viridian Forest).
+
+    The people and things on screen close their tiles, and so, off the screen, do Cut trees, rocks and
+    boulders (``Body.fixed``, WP2.17) and, since WP7.38, every object whose movement type never takes
+    it off its template tile (``Body.still``: it stands, turns or walks in place, and the game spawns
+    it there again): where such an object closes a corridor, the ground past it is no target while it
+    is out of sight either. Met on a walk that followed nothing but the line from the turn-2350 save of
+    the Gemma 4 12B run of Dec 3, 2026: on Mt. Moon B2F two fossils at (13,7) and (14,7) close the only
+    way to the stairs (5,10); from (12,25), off their screen, the line named those stairs, and the walk
+    ended at (13,12) "no way on was found from (13,12): what stands at (13,7) is in the way."; then
+    ground past them, 3 times in 17 acts. Wanderers stay open: they may have walked off. The walks
+    themselves (``walk_to``, ``Executor``) are unchanged: they keep off all such objects where they can
+    (``plan_avoiding``), so a step count the line gives now matches the walk where one stood in the
+    way (Viridian City's door (36,10) in the Qwen runs of Nov 29: 30 and 44 steps said, 40 and 54
+    walked; now 40 and 54)."""
 
     def __init__(self) -> None:
         self._shape: tuple | None = None
@@ -3312,8 +3372,9 @@ class WayReader:
         t = read_terrain(bridge, profile)
         if t.map_id != _map_id(key):
             return None
-        # A Cut tree or a rock off the screen closes its tile as one on the screen does (WP2.17).
-        t.bodies = t.bodies + tuple(b for b in read_unloaded(bridge, profile) if b.fixed)
+        # A Cut tree or a rock off the screen closes its tile as one on the screen does (WP2.17), and so
+        # does anyone off the screen whose movement type never takes them off their tile (WP7.38).
+        t.bodies = t.bodies + tuple(b for b in read_unloaded(bridge, profile) if b.fixed or b.still)
         shape =(t.map_id, t.width, t.height, t.surfing, tuple(map(tuple, t.grid.blocks)))
         if shape != self._shape:
             self._shape, self._terrain, self._graph, self._last = shape, t, {}, None

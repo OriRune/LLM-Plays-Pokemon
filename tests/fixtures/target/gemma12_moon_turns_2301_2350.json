@@ -1,0 +1,673 @@
+{
+ "source": "runs/20261203-005427_gemma-4-12b-it-qat-q4_0_resume_full/trial_1/turns.jsonl",
+ "turns": [
+  {
+   "turn": 2301,
+   "location": "Mt. Moon - B2F",
+   "actions": [
+    {
+     "button": "LEFT",
+     "count": 3
+    }
+   ],
+   "skipped": false,
+   "target_text": "Nothing left here. In Pewter City (5 exits away, first through the stairs or entrance at (17,31), 16 steps from here to (18,31) (west of you), then step LEFT onto it): the door at (25,4) has not been used.",
+   "feedback": "Pressed LEFT: turned left, then a battle started (wild Paras Lv 12). The text was advanced for you (2 boxes), and now the battle menu is open."
+  },
+  {
+   "turn": 2302,
+   "location": "Mt. Moon - B2F",
+   "actions": [
+    {
+     "choose": "FIGHT"
+    },
+    {
+     "choose": "Water Gun"
+    }
+   ],
+   "skipped": false,
+   "target_text": null,
+   "feedback": "Chose FIGHT: the move list opened, then chose WATER GUN and the turn played out. Your Wartortle HP 79\u219276/81, foe Paras HP 100%\u219248%."
+  },
+  {
+   "turn": 2303,
+   "location": "Mt. Moon - B2F",
+   "actions": [
+    {
+     "choose": "FIGHT"
+    },
+    {
+     "choose": "Water Gun"
+    }
+   ],
+   "skipped": false,
+   "target_text": null,
+   "feedback": "Chose FIGHT: the move list opened, then chose WATER GUN and battle text appeared. The text was advanced for you (4 boxes); along the way the battle ended: you won, and you can move again. Foe Paras HP 48%\u21920% (fainted)."
+  },
+  {
+   "turn": 2304,
+   "location": "Mt. Moon - B2F",
+   "actions": [
+    {
+     "walk_to": [
+      17,
+      31
+     ]
+    }
+   ],
+   "skipped": false,
+   "target_text": "Nothing left here. In Pewter City (5 exits away, first through the stairs or entrance at (17,31), 16 steps from here to (18,31) (west of you), then step LEFT onto it): the door at (25,4) has not been used.",
+   "feedback": "Walked 16 steps to the entrance at (17,31) and went through it into Mt. Moon - B1F."
+  },
+  {
+   "turn": 2305,
+   "location": "Mt. Moon - B1F",
+   "actions": [
+    {
+     "button": "RIGHT",
+     "count": 3
+    }
+   ],
+   "skipped": false,
+   "target_text": "Nothing left here. In Pewter City (4 exits away, first through the stairs or entrance at (43,21), 31 steps from here to (43,22) (north-east of you), then step UP onto it): the door at (25,4) has not been used.",
+   "feedback": "Moved 3 steps right."
+  },
+  {
+   "turn": 2306,
+   "location": "Mt. Moon - B1F",
+   "actions": [
+    {
+     "button": "RIGHT",
+     "count": 3
+    }
+   ],
+   "skipped": false,
+   "target_text": "Nothing left here. In Pewter City (4 exits away, first through the stairs or entrance at (43,21), 28 steps from here to (43,22) (north-east of you), then step UP onto it): the door at (25,4) has not been used.",
+   "feedback": "Moved 1 of 3 steps right, then a battle started (wild Paras Lv 5). The text was advanced for you (2 boxes), and now the battle menu is open."
+  },
+  {
+   "turn": 2307,
+   "location": "Mt. Moon - B1F",
+   "actions": [
+    {
+     "choose": "FIGHT"
+    },
+    {
+     "choose": "Water Gun"
+    }
+   ],
+   "skipped": false,
+   "target_text": null,
+   "feedback": "Chose FIGHT: the move list opened, then chose WATER GUN and battle text appeared. The text was advanced for you (7 boxes); along the way the battle ended: you won, and you can move again. Your Wartortle HP 76\u219279/84, foe Paras HP 100%\u21920% (fainted). Wartortle grew to Lv 29."
+  },
+  {
+   "turn": 2308,
+   "location": "Mt. Moon - B1F",
+   "actions": [
+    {
+     "button": "RIGHT",
+     "count": 3
+    }
+   ],
+   "skipped": false,
+   "target_text": "Nothing left here. In Pewter City (4 exits away, first through the stairs or entrance at (43,21), 27 steps from here to (43,22) (north-east of you), then step UP onto it): the door at (25,4) has not been used.",
+   "feedback": "Moved 3 steps right."
+  },
+  {
+   "turn": 2309,
+   "location": "Mt. Moon - B1F",
+   "actions": [
+    {
+     "button": "RIGHT",
+     "count": 3
+    }
+   ],
+   "skipped": false,
+   "target_text": "Nothing left here. In Pewter City (4 exits away, first through the stairs or entrance at (43,21), 24 steps from here to (43,22) (north-east of you), then step UP onto it): the door at (25,4) has not been used.",
+   "feedback": "Moved 3 steps right."
+  },
+  {
+   "turn": 2310,
+   "location": "Mt. Moon - B1F",
+   "actions": [
+    {
+     "button": "RIGHT",
+     "count": 3
+    }
+   ],
+   "skipped": false,
+   "target_text": "Nothing left here. In Pewter City (4 exits away, first through the stairs or entrance at (43,21), 21 steps from here to (43,22) (north of you), then step UP onto it): the door at (25,4) has not been used.",
+   "feedback": "Moved 3 steps right."
+  },
+  {
+   "turn": 2311,
+   "location": "Mt. Moon - B1F",
+   "actions": [
+    {
+     "button": "RIGHT",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": "Nothing left here. In Pewter City (4 exits away, first through the stairs or entrance at (43,21), 18 steps from here to (43,22) (north of you), then step UP onto it): the door at (25,4) has not been used.",
+   "feedback": "Moved 1 step right."
+  },
+  {
+   "turn": 2312,
+   "location": "Mt. Moon - B1F",
+   "actions": [
+    {
+     "button": "RIGHT",
+     "count": 3
+    }
+   ],
+   "skipped": false,
+   "target_text": "Nothing left here. In Pewter City (4 exits away, first through the stairs or entrance at (43,21), 17 steps from here to (43,22) (north of you), then step UP onto it): the door at (25,4) has not been used.",
+   "feedback": "Moved 3 steps right."
+  },
+  {
+   "turn": 2313,
+   "location": "Mt. Moon - B1F",
+   "actions": [
+    {
+     "button": "UP",
+     "count": 3
+    }
+   ],
+   "skipped": false,
+   "target_text": "Nothing left here. In Pewter City (4 exits away, first through the stairs or entrance at (43,21), 14 steps from here to (43,22) (north of you), then step UP onto it): the door at (25,4) has not been used.",
+   "feedback": "Moved 3 steps up."
+  },
+  {
+   "turn": 2314,
+   "location": "Mt. Moon - B1F",
+   "actions": [
+    {
+     "button": "UP",
+     "count": 3
+    }
+   ],
+   "skipped": false,
+   "target_text": "Nothing left here. In Pewter City (4 exits away, first through the stairs or entrance at (43,21), 11 steps from here to (43,22) (north of you), then step UP onto it): the door at (25,4) has not been used.",
+   "feedback": "Moved 3 steps up."
+  },
+  {
+   "turn": 2315,
+   "location": "Mt. Moon - B1F",
+   "actions": [
+    {
+     "button": "UP",
+     "count": 3
+    }
+   ],
+   "skipped": false,
+   "target_text": "Nothing left here. In Pewter City (4 exits away, first through the stairs or entrance at (43,21), 8 steps from here to (43,22) (north of you), then step UP onto it): the door at (25,4) has not been used.",
+   "feedback": "Moved 3 steps up."
+  },
+  {
+   "turn": 2316,
+   "location": "Mt. Moon - B1F",
+   "actions": [
+    {
+     "button": "UP",
+     "count": 3
+    }
+   ],
+   "skipped": false,
+   "target_text": "Nothing left here. In Pewter City (4 exits away, first through the stairs or entrance at (43,21), 5 steps from here to (43,22) (north of you), then step UP onto it): the door at (25,4) has not been used.",
+   "feedback": "Moved 3 steps up."
+  },
+  {
+   "turn": 2317,
+   "location": "Mt. Moon - B1F",
+   "actions": [
+    {
+     "button": "LEFT",
+     "count": 2
+    }
+   ],
+   "skipped": false,
+   "target_text": "Nothing left here. In Pewter City (4 exits away, first through the stairs or entrance at (43,21), 2 steps from here to (43,22) (north of you), then step UP onto it): the door at (25,4) has not been used.",
+   "feedback": "Moved 2 steps left."
+  },
+  {
+   "turn": 2318,
+   "location": "Mt. Moon - B1F",
+   "actions": [
+    {
+     "button": "UP",
+     "count": 3
+    }
+   ],
+   "skipped": false,
+   "target_text": "Nothing left here. In Pewter City (4 exits away, first through the stairs or entrance at (43,21), 4 steps from here to (43,22) (north-east of you), then step UP onto it): the door at (25,4) has not been used.",
+   "feedback": "Moved 3 steps up."
+  },
+  {
+   "turn": 2319,
+   "location": "Mt. Moon - B1F",
+   "actions": [
+    {
+     "button": "DOWN",
+     "count": 3
+    }
+   ],
+   "skipped": false,
+   "target_text": "Nothing left here. In Pewter City (4 exits away, first through the stairs or entrance at (43,21), 1 step from here to (42,21) (east of you), then step RIGHT onto it): the door at (25,4) has not been used.",
+   "feedback": "Moved 3 steps down."
+  },
+  {
+   "turn": 2320,
+   "location": "Mt. Moon - B1F",
+   "actions": [
+    {
+     "button": "DOWN",
+     "count": 3
+    }
+   ],
+   "skipped": false,
+   "target_text": "Nothing left here. In Pewter City (4 exits away, first through the stairs or entrance at (43,21), 4 steps from here to (43,22) (north-east of you), then step UP onto it): the door at (25,4) has not been used.",
+   "feedback": "Moved 3 steps down."
+  },
+  {
+   "turn": 2321,
+   "location": "Mt. Moon - B1F",
+   "actions": [
+    {
+     "button": "DOWN",
+     "count": 3
+    }
+   ],
+   "skipped": false,
+   "target_text": "Nothing left here. In Pewter City (4 exits away, first through the stairs or entrance at (43,21), 7 steps from here to (43,22) (north of you), then step UP onto it): the door at (25,4) has not been used.",
+   "feedback": "Moved 3 steps down."
+  },
+  {
+   "turn": 2322,
+   "location": "Mt. Moon - B1F",
+   "actions": [
+    {
+     "button": "UP",
+     "count": 3
+    },
+    {
+     "button": "LEFT",
+     "count": 3
+    }
+   ],
+   "skipped": false,
+   "target_text": "Nothing left here. In Pewter City (4 exits away, first through the stairs or entrance at (43,21), 10 steps from here to (43,22) (north of you), then step UP onto it): the door at (25,4) has not been used.",
+   "feedback": "Moved 2 of 3 steps up, then a battle started (wild Paras Lv 9). The text was advanced for you (2 boxes), and now the battle menu is open."
+  },
+  {
+   "turn": 2323,
+   "location": "Mt. Moon - B1F",
+   "actions": [
+    {
+     "button": "A",
+     "count": 2
+    }
+   ],
+   "skipped": false,
+   "target_text": null,
+   "feedback": "Pressed A x2: the move list opened, cursor on RAPID SPIN, then chose RAPID SPIN and the turn played out. Your Wartortle HP 79\u219277/84, foe Paras HP 100%\u219237%."
+  },
+  {
+   "turn": 2324,
+   "location": "Mt. Moon - B1F",
+   "actions": [
+    {
+     "choose": "FIGHT"
+    },
+    {
+     "button": "DOWN",
+     "count": 1
+    },
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": null,
+   "feedback": "Chose FIGHT: the move list opened, then cursor is now on BUBBLE, then chose BUBBLE and battle text appeared. The text was advanced for you (4 boxes); along the way the battle ended: you won, and you can move again. Foe Paras HP 37%\u21920% (fainted)."
+  },
+  {
+   "turn": 2325,
+   "location": "Mt. Moon - B1F",
+   "actions": [
+    {
+     "button": "UP",
+     "count": 3
+    }
+   ],
+   "skipped": false,
+   "target_text": "Nothing left here. In Pewter City (4 exits away, first through the stairs or entrance at (43,21), 8 steps from here to (43,22) (north of you), then step UP onto it): the door at (25,4) has not been used.",
+   "feedback": "Moved 3 steps up."
+  },
+  {
+   "turn": 2326,
+   "location": "Mt. Moon - B1F",
+   "actions": [
+    {
+     "button": "UP",
+     "count": 3
+    }
+   ],
+   "skipped": false,
+   "target_text": "Nothing left here. In Pewter City (4 exits away, first through the stairs or entrance at (43,21), 5 steps from here to (43,22) (north-east of you), then step UP onto it): the door at (25,4) has not been used.",
+   "feedback": "Moved 3 steps up."
+  },
+  {
+   "turn": 2327,
+   "location": "Mt. Moon - B1F",
+   "actions": [
+    {
+     "button": "UP",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": "Nothing left here. In Pewter City (4 exits away, first through the stairs or entrance at (43,21), 2 steps from here to (43,22) (east of you), then step UP onto it): the door at (25,4) has not been used.",
+   "feedback": "Moved 1 step up."
+  },
+  {
+   "turn": 2328,
+   "location": "Mt. Moon - B1F",
+   "actions": [
+    {
+     "button": "DOWN",
+     "count": 3
+    }
+   ],
+   "skipped": false,
+   "target_text": "Nothing left here. In Pewter City (4 exits away, first through the stairs or entrance at (43,21), 1 step from here to (42,21) (east of you), then step RIGHT onto it): the door at (25,4) has not been used.",
+   "feedback": "Moved 3 steps down."
+  },
+  {
+   "turn": 2329,
+   "location": "Mt. Moon - B1F",
+   "actions": [
+    {
+     "button": "DOWN",
+     "count": 3
+    }
+   ],
+   "skipped": false,
+   "target_text": "Nothing left here. In Pewter City (4 exits away, first through the stairs or entrance at (43,21), 4 steps from here to (43,22) (north-east of you), then step UP onto it): the door at (25,4) has not been used.",
+   "feedback": "Moved 1 of 3 steps down, then a battle started (wild Paras Lv 9). The text was advanced for you (2 boxes), and now the battle menu is open."
+  },
+  {
+   "turn": 2330,
+   "location": "Mt. Moon - B1F",
+   "actions": [],
+   "skipped": true,
+   "target_text": null,
+   "feedback": "Your last reply could not be read: it must be one JSON object and nothing else, so nothing was pressed. Reply with only the JSON object."
+  },
+  {
+   "turn": 2331,
+   "location": "Mt. Moon - B1F",
+   "actions": [
+    {
+     "choose": "FIGHT"
+    }
+   ],
+   "skipped": false,
+   "target_text": null,
+   "feedback": "Chose FIGHT: the move list opened."
+  },
+  {
+   "turn": 2332,
+   "location": "Mt. Moon - B1F",
+   "actions": [
+    {
+     "choose": "RAPID SPIN"
+    }
+   ],
+   "skipped": false,
+   "target_text": null,
+   "feedback": "Chose RAPID SPIN and the turn played out. Your Wartortle HP 77\u219275/84, foe Paras HP 100%\u219236%."
+  },
+  {
+   "turn": 2333,
+   "location": "Mt. Moon - B1F",
+   "actions": [
+    {
+     "choose": "FIGHT"
+    },
+    {
+     "choose": "BUBBLE"
+    }
+   ],
+   "skipped": false,
+   "target_text": null,
+   "feedback": "Chose FIGHT: the move list opened, then chose BUBBLE and battle text appeared. The text was advanced for you (4 boxes); along the way the battle ended: you won, and you can move again. Foe Paras HP 36%\u21920% (fainted)."
+  },
+  {
+   "turn": 2334,
+   "location": "Mt. Moon - B1F",
+   "actions": [
+    {
+     "button": "DOWN",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": "Nothing left here. In Pewter City (4 exits away, first through the stairs or entrance at (43,21), 5 steps from here to (43,22) (north-east of you), then step UP onto it): the door at (25,4) has not been used.",
+   "feedback": "Moved 1 step down."
+  },
+  {
+   "turn": 2335,
+   "location": "Mt. Moon - B1F",
+   "actions": [
+    {
+     "walk_to": [
+      43,
+      21
+     ]
+    }
+   ],
+   "skipped": false,
+   "target_text": "Nothing left here. In Pewter City (4 exits away, first through the stairs or entrance at (43,21), 6 steps from here to (43,22) (north of you), then step UP onto it): the door at (25,4) has not been used.",
+   "feedback": "Walked 6 steps to the entrance at (43,21) and went through it into Mt. Moon - 1F."
+  },
+  {
+   "turn": 2336,
+   "location": "Mt. Moon - 1F",
+   "actions": [
+    {
+     "walk_to": [
+      31,
+      17
+     ]
+    }
+   ],
+   "skipped": false,
+   "target_text": "The west side of this place has not been seen: (12,15), 44 steps from here (west of you, though only 20 tiles away), brings more of it into view.",
+   "feedback": "Walked 1 step to (31,17)."
+  },
+  {
+   "turn": 2337,
+   "location": "Mt. Moon - 1F",
+   "actions": [
+    {
+     "button": "UP",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": "The west side of this place has not been seen: (12,15), 45 steps from here (west of you, though only 21 tiles away), brings more of it into view.",
+   "feedback": "Pressed UP: entered Mt. Moon - B1F, the place you just left."
+  },
+  {
+   "turn": 2338,
+   "location": "Mt. Moon - B1F",
+   "actions": [
+    {
+     "button": "DOWN",
+     "count": 5
+    }
+   ],
+   "skipped": false,
+   "target_text": "Nothing left here. In Pewter City (4 exits away, first through the stairs or entrance at (43,21), 1 step from here to (43,22) (south of you), then step UP onto it): the door at (25,4) has not been used.",
+   "feedback": "Moved 5 steps down."
+  },
+  {
+   "turn": 2339,
+   "location": "Mt. Moon - B1F",
+   "actions": [
+    {
+     "button": "LEFT",
+     "count": 5
+    }
+   ],
+   "skipped": false,
+   "target_text": "Nothing left here. In Pewter City (4 exits away, first through the stairs or entrance at (43,21), 4 steps from here to (43,22) (north of you), then step UP onto it): the door at (25,4) has not been used.",
+   "feedback": "Moved 2 of 5 steps left, then blocked at (41,26). You were not walked around it: (38,26), where these presses would have ended, cannot be stood on."
+  },
+  {
+   "turn": 2340,
+   "location": "Mt. Moon - B1F",
+   "actions": [
+    {
+     "button": "UP",
+     "count": 3
+    }
+   ],
+   "skipped": false,
+   "target_text": "Nothing left here. In Pewter City (4 exits away, first through the stairs or entrance at (43,21), 6 steps from here to (43,22) (north of you), then step UP onto it): the door at (25,4) has not been used.",
+   "feedback": "Moved 3 steps up."
+  },
+  {
+   "turn": 2341,
+   "location": "Mt. Moon - B1F",
+   "actions": [
+    {
+     "button": "UP",
+     "count": 2
+    }
+   ],
+   "skipped": false,
+   "target_text": "Nothing left here. In Pewter City (4 exits away, first through the stairs or entrance at (43,21), 3 steps from here to (43,22) (east of you), then step UP onto it): the door at (25,4) has not been used.",
+   "feedback": "Moved 2 steps up."
+  },
+  {
+   "turn": 2342,
+   "location": "Mt. Moon - B1F",
+   "actions": [
+    {
+     "button": "RIGHT",
+     "count": 2
+    }
+   ],
+   "skipped": false,
+   "target_text": "Nothing left here. In Pewter City (4 exits away, first through the stairs or entrance at (43,21), 1 step from here to (42,21) (east of you), then step RIGHT onto it): the door at (25,4) has not been used.",
+   "feedback": "Moved 1 step right, then entered Mt. Moon - 1F."
+  },
+  {
+   "turn": 2343,
+   "location": "Mt. Moon - 1F",
+   "actions": [
+    {
+     "button": "DOWN",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": "The west side of this place has not been seen: (12,15), 44 steps from here (west of you, though only 20 tiles away), brings more of it into view.",
+   "feedback": "Moved 1 step down."
+  },
+  {
+   "turn": 2344,
+   "location": "Mt. Moon - 1F",
+   "actions": [
+    {
+     "button": "UP",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": "The west side of this place has not been seen: (12,15), 45 steps from here (west of you, though only 21 tiles away), brings more of it into view.",
+   "feedback": "Pressed UP: entered Mt. Moon - B1F, the place you just left."
+  },
+  {
+   "turn": 2345,
+   "location": "Mt. Moon - B1F",
+   "actions": [
+    {
+     "button": "DOWN",
+     "count": 5
+    }
+   ],
+   "skipped": false,
+   "target_text": "Nothing left here. In Pewter City (4 exits away, first through the stairs or entrance at (43,21), 1 step from here to (43,22) (south of you), then step UP onto it): the door at (25,4) has not been used.",
+   "feedback": "Moved 5 steps down."
+  },
+  {
+   "turn": 2346,
+   "location": "Mt. Moon - B1F",
+   "actions": [
+    {
+     "button": "LEFT",
+     "count": 2
+    }
+   ],
+   "skipped": false,
+   "target_text": "Nothing left here. In Pewter City (4 exits away, first through the stairs or entrance at (43,21), 4 steps from here to (43,22) (north of you), then step UP onto it): the door at (25,4) has not been used.",
+   "feedback": "Moved 2 steps left."
+  },
+  {
+   "turn": 2347,
+   "location": "Mt. Moon - B1F",
+   "actions": [
+    {
+     "button": "UP",
+     "count": 5
+    }
+   ],
+   "skipped": false,
+   "target_text": "Nothing left here. In Pewter City (4 exits away, first through the stairs or entrance at (43,21), 6 steps from here to (43,22) (north of you), then step UP onto it): the door at (25,4) has not been used.",
+   "feedback": "Moved 5 steps up."
+  },
+  {
+   "turn": 2348,
+   "location": "Mt. Moon - B1F",
+   "actions": [
+    {
+     "button": "DOWN",
+     "count": 3
+    }
+   ],
+   "skipped": false,
+   "target_text": "Nothing left here. In Pewter City (4 exits away, first through the stairs or entrance at (43,21), 1 step from here to (42,21) (east of you), then step RIGHT onto it): the door at (25,4) has not been used.",
+   "feedback": "Moved 3 steps down."
+  },
+  {
+   "turn": 2349,
+   "location": "Mt. Moon - B1F",
+   "actions": [
+    {
+     "button": "DOWN",
+     "count": 3
+    }
+   ],
+   "skipped": false,
+   "target_text": "Nothing left here. In Pewter City (4 exits away, first through the stairs or entrance at (43,21), 4 steps from here to (43,22) (north-east of you), then step UP onto it): the door at (25,4) has not been used.",
+   "feedback": "Moved 3 steps down."
+  },
+  {
+   "turn": 2350,
+   "location": "Mt. Moon - B1F",
+   "actions": [
+    {
+     "button": "DOWN",
+     "count": 3
+    }
+   ],
+   "skipped": false,
+   "target_text": "Nothing left here. In Pewter City (4 exits away, first through the stairs or entrance at (43,21), 7 steps from here to (43,22) (north of you), then step UP onto it): the door at (25,4) has not been used.",
+   "feedback": "Moved 3 steps down."
+  }
+ ]
+}
