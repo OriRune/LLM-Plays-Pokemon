@@ -317,7 +317,8 @@ def test_rom_up_x4_toward_the_lab_door_is_refused_and_told(adapter):
     _below_the_lab_sign(adapter)
     off, off_at, on, on_at = _both(adapter, [Press(Button.UP, 4)])
     assert on.feedback == off.feedback + (" You were not walked around the sign: (16,13), where these presses would "
-                                          "have ended, is a door, and a way around never goes through one.")
+                                          "have ended had nothing been in the way, is a door, and a way around never "
+                                          "goes through one.")      # WP7.39: "had nothing been in the way"
     assert _same(off, dataclasses.replace(on, feedback=off.feedback)) and off_at == on_at == ((16, 17), "overworld")
     assert on.details["detours"][0]["refusal"] == "end_not_standable"
 

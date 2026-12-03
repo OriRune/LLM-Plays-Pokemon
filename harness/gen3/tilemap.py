@@ -432,6 +432,28 @@ def _warps(bridge, header: int) -> dict[tuple[int, int], int]:
     return out
 
 
+SB1_LOCATION_WARP_ID = 0x06      # struct SaveBlock1: struct WarpData location (at 0x04): s8 mapGroup, s8 mapNum, s8 warpId
+
+
+def arrival_warp(bridge, profile) -> tuple[int, int] | None:
+    """The tile of the warp event the player came into the current map through: ``gSaveBlock1Ptr->
+    location`` is the warp applied last (``ApplyCurrentWarp``) and ``SetPlayerCoordsFromWarp`` put the
+    player on ``warps[location.warpId]`` when that id is one of the map's warps. A map's edge, a white-out,
+    Fly and Escape Rope set no warp id (-1): None. The id stays until the next warp, so this holds after a
+    scene has walked the player elsewhere (WP7.39: the side stairs of Route 4's Pokémon Center 2F, where
+    the game steps the player off the stairs before the first settled reading and a scene then walks
+    them away, were left "not used yet"). Read-only."""
+    sb1 = bridge.read32(profile.symbol("gSaveBlock1Ptr"))
+    warp_id = struct.unpack("<b", bytes([bridge.read8(sb1 + SB1_LOCATION_WARP_ID)]))[0]
+    if warp_id < 0:
+        return None
+    events = bridge.read32(profile.symbol("gMapHeader") + HEADER_EVENTS)
+    if warp_id >= bridge.read8(events + EVENTS_WARP_COUNT):
+        return None
+    x, y = struct.unpack("<hh", bridge.read_range(bridge.read32(events + EVENTS_WARPS) + warp_id * WARP_EVENT_SIZE, 4))
+    return (x, y)
+
+
 def warp_destinations(bridge, header: int) -> dict[tuple[int, int], tuple[int, int, int]]:
     """(x, y) -> (elevation, map group, map number) of each warp event of the current map (ROM
     data). Only for saying which way leads back to the place just left; never rendered."""
@@ -525,6 +547,37 @@ def object_word(bridge, profile, gfx: int) -> tuple[str, str]:
         gfx = Reader(bridge, profile).var(profile.var_id("VAR_OBJ_GFX_ID_0") + gfx - tables.OBJECT_GFX_VARS) & 0xFF
     _, word, category = tables.OBJECT_GFX.get(gfx, ("", "someone", "person"))
     return word, category
+
+
+def object_at(bridge, profile, x: int, y: int) -> tuple[str, str] | None:
+    """(plain word, category) of the active object other than the player whose current tile is (x, y)
+    (``gObjectEvents``, as ``read_tilemap`` reads them), or None when none stands there. Read-only."""
+    objects = bridge.read_range(profile.symbol("gObjectEvents"), OBJECT_EVENT_SIZE * OBJECT_EVENTS_COUNT)
+    me = bridge.read8(profile.symbol("gPlayerAvatar") + AVATAR_OBJECT_ID)
+    for k in range(OBJECT_EVENTS_COUNT):
+        base = k * OBJECT_EVENT_SIZE
+        if not objects[base + OBJ_FLAGS0] & 1 or objects[base + OBJ_FLAGS2] & 1 or k == me:
+            continue
+        ox, oy = (v - MAP_OFFSET for v in struct.unpack_from("<hh", objects, base + OBJ_CURRENT))
+        if (ox, oy) == (x, y):
+            return object_word(bridge, profile, objects[base + OBJ_GRAPHICS_ID])
+    return None
+
+
+def on_tile_words(found: tuple[str, str] | None, tile: tuple[int, int]) -> str:
+    """What stands on ``tile``, as the clause of a sentence: "an item ball is on (35,5)" / "a person
+    (youngster) stands on (35,5)" / "a Pokémon (Snorlax) stands on (35,5)" for ``object_at``'s answer; "someone or something stands on (35,5)" for None (WP7.39: a 12B
+    took an item ball worded "someone or something" for a person, T3521)."""
+    t = f"({tile[0]},{tile[1]})"
+    if found is None:
+        return f"someone or something stands on {t}"
+    word, category = found
+    if category == "thing":
+        article = "an" if word[:1].lower() in "aeiou" else "a"
+        return f"{article} {word} is on {t}"
+    if category == "pokemon":
+        return f"a Pokémon ({word}) stands on {t}"
+    return f"someone stands on {t}" if word == "someone" else f"a person ({word}) stands on {t}"
 
 
 def map_on_screen(bridge, profile, mode_state=None) -> bool:

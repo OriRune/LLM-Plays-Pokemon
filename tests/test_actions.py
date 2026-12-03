@@ -256,7 +256,7 @@ def test_blocked_and_walking(adapter):
     play = Play(begin(adapter, "s1_bedroom"))
     r, o = play("UP3")                     # the console above the rug
     assert r.executed == (UP,) and r.stop_event == BLOCKED
-    assert r.feedback == "Could not move up: blocked at (6,6)."
+    assert r.feedback == "Could not move up from (6,6) into (6,5)."     # WP7.39: was "blocked at (6,6)"
     r, o = play("RIGHT4 UP4")
     assert r.stop_event is None and (o.facts["x"], o.facts["y"]) == (10, 2)
     assert r.feedback == "Moved 4 steps right, then 4 steps up."
@@ -265,7 +265,7 @@ def test_blocked_and_walking(adapter):
     assert r.feedback == "Pressed LEFT: entered Pallet Town - your house 1F."
     r, o = play("DOWN3 LEFT3 DOWN")
     assert r.stop_event == BLOCKED and r.executed == (DOWN,) * 3 + (LEFT,) * 3
-    assert r.feedback == "Moved 3 steps down, then 2 of 3 steps left, then blocked at (8,5)."
+    assert r.feedback == "Moved 3 steps down, then 2 of 3 steps left, then could not move from (8,5) into (7,5)."
 
 
 @pytest.mark.rom
@@ -281,7 +281,7 @@ def test_a_after_a_blocked_move_still_runs(adapter):
     assert r.executed == (UP, Button.A) and r.requested == 4 and r.stop_event is None
     assert adapter.last_details["skipped_after_block"] == [1, 2]
     assert adapter.last_details["events"] == [BLOCKED, MODE_CHANGED]
-    assert r.feedback == "Could not move up: blocked at (6,4), then a dialog opened."
+    assert r.feedback == "Could not move up from (6,4) into (6,3), then a dialog opened."
     assert adapter.observe().dialog_text.startswith("OAK: RED, raise your young")
 
 
@@ -293,7 +293,7 @@ def test_s1_leave_home_through_act_only(adapter):
     assert r.feedback == "Moved 4 steps left, then entered Pallet Town."
     assert o.location == "Pallet Town" and adapter.milestones() == ["left_house"]
     assert play.results[6].feedback == "Nothing changed after A."
-    assert play.results[5].feedback == "Moved 3 of 4 steps down, then blocked at (8,8)."
+    assert play.results[5].feedback == "Moved 3 of 4 steps down, then could not move from (8,8) into (8,9)."
 
 
 @pytest.mark.rom
@@ -419,7 +419,7 @@ def test_shop_screens_are_read_and_a_stops(adapter):
     play("UP8")
     play("UP")
     r, o = play("UP4 LEFT")
-    assert r.feedback == "Moved 4 steps up, then turned left but could not move: blocked at (4,3)."
+    assert r.feedback == "Moved 4 steps up, then turned left but could not move from (4,3) into (3,3)."
     r, o = play("A")                       # "May I help you?" with BUY / SELL / SEE YA!: a question
     assert o.facts["mode_detail"] == "multichoice" and adapter.last_details["settles"][-1][0] == "idle"
     assert o.dialog_text == "Hi, there!\nMay I help you?\n> BUY\n  SELL\n  SEE YA!"
@@ -839,7 +839,7 @@ def test_auto_item_messages_on_menu_screens(adapter):
     assert (aa["presses"], aa["ended"], aa["detail"]) == (1, "menu", "bag") and aa["on"] == ["dialog"]
     assert r.seen_text == ("It won't have any effect.",)
     assert r.feedback == ("Pressed A: a message appeared. The text was advanced for you (1 box), "
-                          "and now the bag is open.")
+                          "and now the bag is open. Potion was not used: it is still in your bag (x1).")   # WP7.39
     assert o.facts["mode_detail"] == "bag"
     auto(adapter, "A")                                # POTION's submenu
     auto(adapter, "DOWN2")

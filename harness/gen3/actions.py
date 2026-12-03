@@ -181,7 +181,9 @@ again", "now a question is waiting", "now <the menu> is open", "the text is stil
 ...). The number of boxes is the number of texts in ``seen_text`` (``details['auto_advance']
 ['listed']``), so that the count and the list the model is shown agree (the auto presses'
 own count is ``boxes``). Money, bag, party and level changes cover the whole act, auto presses
-included.
+included. When the act showed "It won't have any effect." and the bag holds as many of the item the bag
+worked on (``gSpecialVar_ItemId`` at the act's settles) as before, the line ends "Antidote was not used:
+it is still in your bag (x1)." (WP7.39, ``_no_effect_sentence``).
 
 Text boxes as they go by (WP8.8)
 ===============================
@@ -260,7 +262,8 @@ Pallet Town." (WP7.21: with the place, the facts' location label) /
 "Walked 17 steps to the door at (16,13) and went through it into <place>." (a warp: door,
 entrance or exit; WP2.17, before it "..., then entered <place>.", which read as news) / "Walked 6 of 14 steps toward
 (36,20), then a battle started (wild Pidgey Lv 2)." / "Walked 3 of 9 steps toward (3,4), then
-blocked at (5,6)." / "No way to (36,5) was found from here." / "(60,3) is not in this place,
+the way on from (5,6), where you stopped, was blocked." (WP7.39: before, "then blocked at (5,6)",
+which named the player's tile as if it were the block) / "No way to (36,5) was found from here." / "(60,3) is not in this place,
 which goes from (0,0) to (39,39)." (WP7.12: with the size of the place, and what the exploration
 memory holds at that tile in another place: "(16,13) is not in this place, which goes from (0,0)
 to (12,13). In Pallet Town, (16,13) is a door that leads here.") /
@@ -277,6 +280,14 @@ opened it." (the planner avoids such steps where a walk of the same length does 
 ``pathfind``). ``details['walks']`` holds, per walk, the target,
 start, kind, how it ended, the stop event, steps made and planned, replans, every plan as
 direction letters, where it ended and facing which way: for the log only.
+
+The same answer again (WP7.39). A walk_to or go_to that pressed nothing and failed (``no_way``,
+``off_map``, a refused go_to) is counted on the map it was sent on, by the item as sent
+(``Explorer.walk_answer``, kept in the exploration memory and its sidecar): when its phrase is the one
+the same item got the last time or times there, in a row, the feedback adds "The same answer as the last
+3 times you sent {"walk_to": [25, 21]} here." A walk of that item that pressed something or got there
+forgets the count. In the 12B game of Dec 2 to 3, 2026 "No way to (25,21) was found from here ..." came
+18 times in T2609 to 3028, from tiles across one pocket, with nothing saying it was the same.
 
 Going to a place (WP7.8, the ``pathfinder`` switch)
 ==================================================
@@ -382,13 +393,16 @@ A refused detour changes nothing in the game: the act goes on exactly as without
 press stays blocked, the blocked note is set). For ``end_not_standable``, ``leaves_map``, ``no_way``
 and ``cap`` (``TOLD_REFUSALS``) one sentence is added at the end of the feedback (WP7.11; the prompt
 promises a walk around "if you can stand there", and a silent refusal left the model sending the
-same overshoot): "You were not walked around it: (21,39), where these presses would have ended,
-cannot be stood on." / "...: someone or something stands on (x,y), where these presses would have ended." /
-"...: (x,y), where these presses would have ended, is a door, and a way around never goes through
-one." / "...: these presses would have ended past the edge of this place, and a way around stays in
-it." / "...: no way to (x,y), where these presses would have ended, was found from here." / "...: the
-only way to (10,9), where these presses would have ended, jumps a ledge these presses would not have
-jumped." / "...: the
+same overshoot): "You were not walked around it: (21,39), where these presses would have ended had
+nothing been in the way, cannot be stood on." / "...: an item ball is on (35,5), where these presses
+would have ended had nothing been in the way." (what stands there, ``tilemap.on_tile_words``: an
+object, a person (youngster), a Pokémon; "someone or something" when it cannot be read) /
+"...: (x,y), where ... had nothing been in the way, is a door, and a way around never goes through
+one." / "...: had nothing been in the way, these presses would have ended past the edge of this place,
+and a way around stays in it." / "...: no way to (x,y), where ..., was found from here." / "...: the
+only way to (10,9), where ..., jumps a ledge these presses would not have jumped." (WP7.39: "had
+nothing been in the way" since a 12B read the tile as where its presses had ended when the first was
+blocked, T1358; the object named since it took an item ball for a person, T3521) / "...: the
 way around to (28,19) is 16 steps, too long for these presses (at most 12); {"walk_to": [28, 19]}
 walks it." (the walk_to part since WP7.23: a way exists, and walk_to is in the reply format whenever
 ``walk_around`` is on). Never for
@@ -413,8 +427,8 @@ have closed it at the end of the act (they are listed with the act's auto presse
 player is free the way around is decided and walked as above (``DetourRun.sign``). "Pressed UP:
 walked into the sign at (16,16) and read it, without moving, then its text was closed and you were
 walked around the sign to (16,15) in 4 steps." A refusal is told as for a block ("You were not
-walked around the sign: (16,13), where these presses would have ended, is a door, and a way around
-never goes through one."); the game then does exactly what it did without the switch. With
+walked around the sign: (16,13), where these presses would have ended had nothing been in the way, is
+a door, and a way around never goes through one."); the game then does exactly what it did without the switch. With
 auto-advance off the text stays open and nothing changes.
 
 Choosing from a menu (WP7.29, the ``menu_choice`` switch)
@@ -663,6 +677,7 @@ tiles; 114 such turns in the Nov 28 to 29 logs):
 """
 from __future__ import annotations
 
+import json
 import re
 import struct
 import unicodedata
@@ -679,7 +694,7 @@ from harness.gen3.explore import (K_DOOR, K_ENTRANCE, K_MAT, K_STAIRS, REPEAT_PA
                                   _shortener)
 from harness.gen3.places import PlaceGuide, is_edge
 from harness.gen3.tilemap import (COUNTER, DOOR, PRESS_WARP, STEP_WARP, _JUMP_FROM, blocked_note, facing_note,
-                                  way_back_exit)
+                                  object_at, on_tile_words, way_back_exit)
 from harness.gen3.facts import Facts, fingerprint, read_facts
 from harness.gen3.party import _display_name
 from harness.gen3.mode import ADVANCE_TEXT, BATTLE, COLUMN, OVERWORLD, Choice, Menu, ModeState, read_mode
@@ -1166,6 +1181,7 @@ class DetourRun(WalkRun):
     cap: int = 0
     way: int | None = None               # steps of the way around that was found (also when over the cap)
     end_class: str | None = None         # end_not_standable: the end tile's class (tilemap symbols), "P" for someone
+    end_object: tuple[str, str] | None = None   # what stands on the end tile (tilemap.object_at), when someone or something does
     over_ledge: bool = False             # no_way: a plain plan gets there, over a ledge the run would not jump
 
     def to_json(self) -> dict[str, Any]:
@@ -1180,6 +1196,8 @@ class DetourRun(WalkRun):
             out["sign"] = list(self.sign)
         if self.end_class is not None:
             out["end_class"] = self.end_class
+        if self.end_object is not None:
+            out["end_object"] = list(self.end_object)
         if self.over_ledge:
             out["over_ledge"] = True
         return out
@@ -1376,6 +1394,7 @@ class Executor:
         door between X and Y 6 times...") and the tile of that exit, or None when the act gave none (WP7.15: the
         adapter's departure note names the same door)."""
         self._passed: set[str] = set()           # PASSED_* seen since the last press began
+        self._item_in_use = 0                     # gSpecialVar_ItemId at the last settle of this act it was set at
         self._acts = 0                            # acts run, for "the place you just left"
         self._left: dict[tuple[int, int], int] = {}   # map (group, number) -> the act that left it last
         self._end: tuple[int, int, int, int] | None = None   # (group, number, x, y) where the last act ended
@@ -1463,6 +1482,9 @@ class Executor:
         result = Settle(how, frames, ms)
         self.settled = True
         self.last_settle = result
+        item = self.bridge.read16(self.profile.symbol("gSpecialVar_ItemId"))
+        if item:
+            self._item_in_use = item     # the bag clears it on its return, before the act ends (WP7.39)
         return result
 
     def press(self, button: Button, log: TextLog | None) -> None:
@@ -1539,6 +1561,7 @@ class Executor:
 
         start_frame = self.bridge.frame_count()
         self._acts += 1
+        self._item_in_use = self.bridge.read16(self.profile.symbol("gSpecialVar_ItemId"))
         first = self.settle()
         settles = [first]
         before, cleared = self.facts()
@@ -1560,6 +1583,7 @@ class Executor:
         timeline: list[PressRecord | WalkRun | ChooseRun] = []   # the model's presses, walks and choices
         ran: list[Button | WalkTo | GoTo | Choose] = []       # ActResult.executed
         walks: list[WalkRun] = []
+        sent: list[tuple[WalkRun, WalkTo | GoTo, str]] = []   # each walk_to and go_to, as sent, and the map it was sent on
         chooses: list[ChooseRun] = []
         explores: list[ExploreRun] = []
         explore_ok = explore is True     # one explore that walked uses the offer up
@@ -1640,6 +1664,7 @@ class Executor:
             if isinstance(button, GoTo):
                 go = GoRun(len(walks) + len(detours), run, None, place=button.place)
                 walks.append(go)
+                sent.append((go, button, f"{before.snapshot.map_group}.{before.snapshot.map_num}"))
                 timeline.append(go)
                 ran.append(button)
                 before, cleared, event = self._go(go, index, before, cleared, log, settles, records)
@@ -1655,6 +1680,7 @@ class Executor:
             if isinstance(button, WalkTo):
                 walk = WalkRun(len(walks) + len(detours), run, (button.x, button.y))
                 walks.append(walk)
+                sent.append((walk, button, f"{before.snapshot.map_group}.{before.snapshot.map_num}"))
                 timeline.append(walk)
                 ran.append(button)
                 before, cleared, event = self._walk(walk, index, before, cleared, log, settles, records)
@@ -1816,6 +1842,11 @@ class Executor:
             feedback += " " + sentence
         for sentence in _ledge_sentences(walks + detours):
             feedback += " " + sentence
+        for sentence in self._same_answer_sentences(sent):
+            feedback += " " + sentence
+        unused = _no_effect_sentence(seen, all_records, start_facts, before, self._item_in_use)
+        if unused:
+            feedback += " " + unused
         if chooses and chooses[-1].cut and chooses[-1].ended == "chosen":
             feedback += " " + _cut_sentence(chooses[-1])
         result = ActResult(
@@ -1940,6 +1971,30 @@ class Executor:
         mem = self.memory
         m = mem.maps.get(f"{map_id[0]}.{map_id[1]}") if mem is not None else None
         return {} if m is None else {t: r.reads for t, r in m.sign_reads.items()}
+
+    def _same_answer_sentences(self, sent: list[tuple[WalkRun, WalkTo | GoTo, str]]) -> list[str]:
+        """For each walk_to and go_to of the act that pressed nothing and failed with the answer it had
+        the last time or times it was sent on this map (``Explorer.walk_answer``): "The same answer as the
+        last 3 times you sent {"walk_to": [25, 21]} here." (WP7.39: "No way to (25,21) was found from
+        here ..." came 18 times in T2609 to 3028 with no word that it was the same, while signs, doors
+        and people got one). A walk that pressed something or got there forgets the answer; one sent while
+        the player was not free counts for nothing."""
+        memory = self.memory
+        if memory is None:
+            return []
+        out = []
+        for w, action, key in sent:
+            if w.ended == "not_free":
+                continue
+            failed = not w.records and w.ended in ("no_way", "off_map", "refused")
+            what = (json.dumps({"go_to": action.place}, ensure_ascii=False) if isinstance(action, GoTo)
+                    else json.dumps({"walk_to": [action.x, action.y]}))
+            n = memory.walk_answer(key, what, _walk_phrase(w) if failed else None)
+            if n == 1:
+                out.append(f"The same answer as the last time you sent {what} here.")
+            elif n > 1:
+                out.append(f"The same answer as the last {n} times you sent {what} here.")
+        return out
 
     # -- walking (the pathfinder) ----------------------------------------------------
 
@@ -2301,6 +2356,8 @@ class Executor:
         d.target = whole.end
         if pathfind.target_kind(terrain, whole.end, level) != "arrive":
             d.end_class = "P" if terrain.body_at(*whole.end) else terrain.tile(whole.end[0], whole.end[1], level)[0]
+            if d.end_class == "P":
+                d.end_object = object_at(self.bridge, self.profile, *whole.end)
             return refuse("end_not_standable")  # a door, a sign, someone to face, a wall: meant, or not a place
         self._avoid(d, terrain, s)
         d.jumps = whole.jumps
@@ -2323,7 +2380,10 @@ class Executor:
             d.jumps = None
             return refuse("cap")
         d.jumps, d.max_steps = whole.jumps, d.cap
-        return self._walk(d, index, before, cleared, log, settles, records)
+        out = self._walk(d, index, before, cleared, log, settles, records)
+        if d.ended == "arrived" and d.kind == "beside" and d.stand is not None and d.stand != d.target:
+            d.end_object = object_at(self.bridge, self.profile, *d.target)   # who stepped onto it meanwhile
+        return out
 
     # -- choosing from a menu (see "Choosing from a menu") -------------------------------
 
@@ -3314,6 +3374,14 @@ def _merge(segs: list[_Seg]) -> list[_Seg]:
     return out
 
 
+def _from_into(at: tuple[int, int], button: Button) -> str:
+    """"from (42,36) into (42,37)": the tile a blocked press left the player on and the one it tried to
+    enter. Before WP7.39 the result said "blocked at (42,36)", the player's own tile, and a 12B wrote
+    memory entries naming the tiles it stood on as walls (T1344)."""
+    dx, dy = DIRECTIONS[button]
+    return f"from ({at[0]},{at[1]}) into ({at[0] + dx},{at[1] + dy})"
+
+
 def _phrase(s: _Seg, requested: dict[int, Press]) -> str:
     if s.kind == "move":
         d = _DIR_WORD[s.button]
@@ -3327,14 +3395,13 @@ def _phrase(s: _Seg, requested: dict[int, Press]) -> str:
         if s.into is not None:
             text += f", crossing into {s.into}"
         if s.blocked_at is not None:
-            text += f", then blocked at ({s.blocked_at[0]},{s.blocked_at[1]})"
+            text += ", then could not move " + _from_into(s.blocked_at, s.button)
         return text
     if s.kind == "blocked":
         d = _DIR_WORD[s.button]
-        x, y = s.blocked_at
         if s.turned:
-            return f"turned {d} but could not move: blocked at ({x},{y})"
-        return f"could not move {d}: blocked at ({x},{y})"
+            return f"turned {d} but could not move " + _from_into(s.blocked_at, s.button)
+        return f"could not move {d} " + _from_into(s.blocked_at, s.button)
     if s.kind == "advance":
         return "advanced the text" if s.count == 1 else f"advanced the text {_times(s.count)}"
     if s.kind == "nothing":
@@ -3497,12 +3564,18 @@ def _plain_walk_phrase(w: WalkRun) -> str:
             return f"started to walk toward {t}{then}"
         return f"walked {of} toward {t}{then}"
     if w.ended == "blocked":
-        if n == 0:
-            return f"could not walk toward {t}: blocked at {end}"
-        return f"walked {of} toward {t}, then blocked at {end}"
+        return _walk_blocked(f"toward {t}", n, of, end)
     if w.ended == "cap":
         return f"walked {of} toward {t}; one walk goes at most {pathfind.MAX_WALK_STEPS} steps"
     return f"walked {steps} toward {t} and ended at {end}, facing {w.facing}"     # moved_off
+
+
+def _walk_blocked(toward: str, n: int, of: str, end: str) -> str:
+    """A walk that stopped because the way on stayed blocked: ``end`` is where the player stopped, not
+    what blocked it (WP7.39; before, "blocked at (x,y)" named the player's own tile)."""
+    if n == 0:
+        return f"could not walk {toward}: the way on from {end}, where you are, was blocked"
+    return f"walked {of} {toward}, then the way on from {end}, where you stopped, was blocked"
 
 
 def _in_place(w: WalkRun) -> str:
@@ -3541,13 +3614,17 @@ def _detour_phrase(w: "DetourRun") -> str:
     if w.ended == "arrived":
         if w.kind == "beside" and w.stand is not None and w.stand != w.target:
             # someone stepped onto the tile while walking: the walk ended next to it, not on it
-            return f"{head} to ({w.stand[0]},{w.stand[1]}) in {steps}, next to {t}, where someone or something now stands"
+            found = getattr(w, "end_object", None)
+            what = on_tile_words(found, w.target).removesuffix(f" on {t}")
+            if found is None or found[1] != "thing":
+                what = what.replace(" stands", " now stands")
+            return f"{head} to ({w.stand[0]},{w.stand[1]}) in {steps}, next to {t}, where {what}"
         return f"{head} to {t} in {steps}"
     then = _walk_then(w)
     if w.ended == "stopped":
         return f"{head} toward {t}: {of}{then}"
     if w.ended == "blocked":
-        return f"{head} toward {t}: {of}, then blocked at {end}"
+        return f"{head} toward {t}: {of}, then the way on from {end}, where you stopped, was blocked"
     if w.ended == "cap":
         return f"{head} toward {t}: {of}, then the way round grew longer than {w.max_steps} steps"
     return f"{head} toward {t}: {of}, then no way on was found from {end}"
@@ -3570,21 +3647,25 @@ def _refusal_sentence(d: "DetourRun") -> str | None:
     if d.refusal not in TOLD_REFUSALS:
         return None
     head = "You were not walked around the sign: " if d.sign is not None else "You were not walked around it: "
+    # "had nothing been in the way" (WP7.39): the tile is where the whole run would have ended, which
+    # read as where the presses did end when the first one was blocked (T1358, 35 times in T1330-1772).
+    ended = "where these presses would have ended had nothing been in the way"
     if d.refusal == "leaves_map":
-        return head + "these presses would have ended past the edge of this place, and a way around stays in it."
+        return head + ("had nothing been in the way, these presses would have ended past the edge of this place, "
+                       "and a way around stays in it.")
     t = f"({d.target[0]},{d.target[1]})"
     if d.refusal == "end_not_standable":
         if d.end_class == "P":
-            return head + f"someone or something stands on {t}, where these presses would have ended."
+            return head + f"{on_tile_words(d.end_object, d.target)}, {ended}."
         if d.end_class in _EXIT_WORDS:
-            return head + (f"{t}, where these presses would have ended, is {_EXIT_WORDS[d.end_class]}, "
+            return head + (f"{t}, {ended}, is {_EXIT_WORDS[d.end_class]}, "
                            f"and a way around never goes through one.")
-        return head + f"{t}, where these presses would have ended, cannot be stood on."
+        return head + f"{t}, {ended}, cannot be stood on."
     if d.refusal == "no_way":
         if d.over_ledge:
-            return head + (f"the only way to {t}, where these presses would have ended, jumps a ledge these presses "
+            return head + (f"the only way to {t}, {ended}, jumps a ledge these presses "
                            f"would not have jumped.")
-        return head + f"no way to {t}, where these presses would have ended, was found from here."
+        return head + f"no way to {t}, {ended}, was found from here."
     # A way was found, only too long to walk for these presses: walk_to (the pathfinder, which
     # walk_around needs) goes there when sent (WP7.23; in the Qwen 3.6 run of Nov 30, 2026 the model
     # pressed into the same fence for 8 more turns after this sentence before it sent one).
@@ -3754,9 +3835,7 @@ def _go_phrase(w: GoRun) -> str:
             return f"started toward {t}{then}"
         return f"walked {of} toward {t}{then}"
     if w.ended == "blocked":
-        if n == 0:
-            return f"could not walk toward {t}: blocked at {end}"
-        return f"walked {of} toward {t}, then blocked at {end}"
+        return _walk_blocked(f"toward {t}", n, of, end)
     if w.ended == "cap":
         return (f"walked {of} toward {t}; one walk goes at most {pathfind.MAX_WALK_STEPS} steps, "
                 f"so send the same go_to again to go on")
@@ -3885,6 +3964,29 @@ def _after_wipe(records: list[PressRecord], end: Facts) -> list[str]:
         out.append("Your party's HP is full again: "
                    + ", ".join(f"{_display_name(m.species, m.nickname)} {m.hp}/{m.max_hp}" for m in party) + ".")
     return out
+
+
+NO_EFFECT = "It won't have any effect."
+"""The party menu's message for an item that cannot be used on the Pokémon chosen (``gText_WontHaveEffect``)."""
+
+
+def _no_effect_sentence(seen: Sequence[str], records: list[PressRecord], start: Facts, end: Facts,
+                        item_id: int) -> str | None:
+    """"ANTIDOTE was not used: it is still in your bag (x1)." when the act showed ``NO_EFFECT`` and the
+    bag holds as many of the item the bag worked on (``gSpecialVar_ItemId``) as when the act began, from
+    RAM; else None (WP7.39: after "Chose WARTORTLE: a message appeared." a 12B tried the Antidote on its
+    paralysed Wartortle again and again, T951 to 965 and T1016 to 1026)."""
+    # what this act brought up: a message left on screen by the act before is not said again on the press
+    # that closes it (test_results: A after "It won't have any effect." opens the bag)
+    texts = list(seen) + [r.after.mode_state.text for r in records if r.after.mode_state.text]
+    if not item_id or not any(NO_EFFECT in t for t in texts):
+        return None
+    before = [s for pocket in start.snapshot.bag.values() for s in pocket if s.item_id == item_id]
+    after = [s for pocket in end.snapshot.bag.values() for s in pocket if s.item_id == item_id]
+    have, now = sum(s.quantity for s in before), sum(s.quantity for s in after)
+    if not before or have != now:
+        return None
+    return f"{before[0].name} was not used: it is still in your bag (x{now})."
 
 
 def _bag_counts(snap) -> dict[str, int]:

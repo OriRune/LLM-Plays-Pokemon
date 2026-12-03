@@ -261,7 +261,8 @@ def test_wont_have_any_effect(bridge):
     run(adapter, LEFT, A)
     run(adapter, A)
     r = run(adapter, A, auto=False)
-    assert r.feedback == "Pressed A: a message appeared."
+    # WP7.39: the bag still holds as many Potions, so the line says it was not used
+    assert r.feedback == "Pressed A: a message appeared. Potion was not used: it is still in your bag (x5)."
     o = adapter.observe()
     assert o.dialog_text == "It won't have any effect." and "Mode: in a battle, a message is on screen" in o.facts_text
     r = run(adapter, A)
@@ -275,7 +276,7 @@ def test_wont_have_any_effect(bridge):
     assert r.feedback == "Pressed A: answered USE."
     r = run(adapter, A)
     assert r.feedback == ("Pressed A: a message appeared. The text was advanced for you (1 box), and now the bag "
-                          "is open.")
+                          "is open. Potion was not used: it is still in your bag (x5).")    # WP7.39
     assert r.seen_text == ("It won't have any effect.",)
 
 

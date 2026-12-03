@@ -195,7 +195,7 @@ def test_rom_a_ledge_from_below_on_route_1(adapter):
     r, tm = bump(adapter, READER / "r1_potion.state", [WalkTo(3, 32), Press(Button.UP)])
     assert r.blocked_note == "A ledge is in the way at (3,31): it can only be jumped down from above."
     assert tm.at(3, 31) == "v" and (tm.player, tm.facing) == ((3, 32), "up")     # the map shows that tile as a ledge
-    assert r.feedback.endswith("then turned up but could not move: blocked at (3,32). On the way you jumped down "
+    assert r.feedback.endswith("then turned up but could not move from (3,32) into (3,31). On the way you jumped down "
                                "the ledge at (3,31): it can only be jumped down from above.")   # WP7.34
     assert "ledge: jump down over it from above" in tmod.render(tm)
 
@@ -271,7 +271,7 @@ def test_rom_a_walk_that_ends_blocked(adapter, monkeypatch):
 
     monkeypatch.setattr(pathfind, "plan", into_the_wall)
     r, tm = bump(adapter, STATES / "s1_bedroom.state", [WalkTo(6, 3)])
-    assert r.feedback == "Could not walk toward (6,3): blocked at (6,6)."
+    assert r.feedback == "Could not walk toward (6,3): the way on from (6,6), where you are, was blocked."   # WP7.39
     assert r.details["walks"][0]["ended"] == "blocked"
     assert r.blocked_note == CONSOLE and tm.at(6, 5) == "#"
 

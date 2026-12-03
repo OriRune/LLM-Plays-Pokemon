@@ -152,6 +152,10 @@ class Menu:
     pocket: int | None = None
     pocket_name: str | None = None
     pockets: tuple[str, ...] = ()
+    note: str | None = field(default=None, compare=False)
+    """One true sentence about the menu that its entries do not say, shown after them (WP7.39: the
+    battle action menu's "FIGHT opens the move list with the cursor on X", the move an A after FIGHT
+    uses)."""
 
     @property
     def shown(self) -> tuple[Choice, ...]:
@@ -170,7 +174,7 @@ _MOVE_TYPE = re.compile(r"^(\(PP \d+/\d+), [^)]*\)$")
 def choice_text(menu: Menu, types: bool = True) -> str:
     """The menu as the ``menu_choice`` switch shows it: the question, the entries one per line
     with what each shows (no cursor mark, no grid), the other pockets' items for the bag, and one
-    line on how to pick. Nothing about the d-pad. With ``types`` False a move list gives no types,
+    line on how to pick, with the menu's ``note`` just before that line. Nothing about the d-pad. With ``types`` False a move list gives no types,
     which the screen shows only for the move under the cursor (``prompt.choice_types``)."""
     lines = [menu.question] if menu.question else []
     if menu.pocket_name is not None:
@@ -185,6 +189,8 @@ def choice_text(menu: Menu, types: bool = True) -> str:
         names = menu.pockets
         lines.append("Other pockets: " + " ".join(
             f"{names[p] if p < len(names) else '?'}: {', '.join(items)}." for p, items in groups.items()))
+    if menu.note:
+        lines.append(menu.note)
     first = shown[0].label if shown else (menu.choices[0].label if menu.choices else "NAME")
     lines.append((CHOOSE_LINE_POCKETS if others else CHOOSE_LINE) % first)
     return "\n".join(lines)
@@ -1474,10 +1480,12 @@ def _battle(sig: _Signals) -> ModeState:
             cursor = sig.bridge.read8(a.action_cursor + battler)
             safari = sig.is_(func, "HandleInputChooseAction_Safari")
             labels = SAFARI_ACTIONS if safari else BATTLE_ACTIONS
+            fight = None if safari else _fight_cursor_line(sig, battler)
+            # The move list's cursor stays in the choice text (WP7.39): a model that sends FIGHT and then
+            # A by button uses the move it names (T3148: "then chose PROTECT"; its reasoning said Tackle).
             _offer(sig, [Choice(label, at=(i >> 1, i & 1)) for i, label in enumerate(labels)], cursor,
-                   _battle_prompt(sig), layout=GRID)
-            text = _join(_battle_prompt(sig), _two_by_two(labels, cursor),
-                         None if safari else _fight_cursor_line(sig, battler))
+                   _battle_prompt(sig), layout=GRID, note=fight)
+            text = _join(_battle_prompt(sig), _two_by_two(labels, cursor), fight)
             return _state(BATTLE, "battle_action_menu", True, MENU, text, sig,
                           f"battler {battler} controller is {a.name(func)}")
         if sig.is_(func, *_MOVE_MENU_FUNCS):
@@ -2312,7 +2320,8 @@ def read_mode(bridge, profile, *, menu: bool = False) -> ModeState:
     Menus as choices (WP7.29). With ``menu=True`` the reading also carries ``ModeState.menu``
     (``Menu``: every entry with what it shows, the one under the cursor, how the cursor moves), for
     ``actions.py``'s ``choose`` and for ``choice_text``, the plain list the ``menu_choice`` switch
-    shows. Read for: the battle action menu and the move list (a 2x2 grid; every move with its PP and
+    shows. Read for: the battle action menu (with ``Menu.note``, the line saying which move FIGHT opens
+    the move list on, since an A by button after FIGHT uses it: WP7.39) and the move list (a 2x2 grid; every move with its PP and
     type, empty slots left out), the move to forget, the party menu in and out of battle (a column that
     wraps; also while moving a Pokémon) and its submenu, the bag in and out of battle (every entry of
     the pocket, scrolled or not, and the items of the other pockets where LEFT and RIGHT change it), the

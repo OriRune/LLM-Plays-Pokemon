@@ -562,6 +562,7 @@ from harness.gen3.tilemap import (
     MapNotes,
     PersonNote,
     TileMap,
+    arrival_warp,
     object_word,
 )
 
@@ -573,6 +574,11 @@ MAX_CELLS = 10
 """At most this many blocks across or down; bigger seen areas use bigger blocks."""
 MAX_EXITS = 10
 """Exits listed for the current map at most (nearest first past this many)."""
+ARRIVAL_REACH = 1
+"""Steps from the warp the game put the player on within which the first reading on the new map still
+counts as an arrival through it (``Explorer._arrive``): side stairs step the player off by 1, and only
+that is credited (a state loaded two tiles below the Viridian Pokémon Center door, with the memory still
+in the Center, was credited at 2)."""
 MAX_OTHER_MAPS = 5
 MAX_OTHER_EXITS = 3
 MAX_OTHER_NAMES = 20
@@ -876,6 +882,11 @@ class MapMemory:
     the side is known (``edges``) once the map's last row or column there has been on screen, and the
     tiles past it are no ground to see. Empty in a memory saved before, until the next reading there."""
 
+    walk_answers: dict[str, tuple[str, int]] = field(default_factory=dict)
+    """By a walk_to or go_to as the model sends it (``{"walk_to": [25, 21]}``): the answer it got the last
+    time it was sent here and pressed nothing, and how many times in a row it got that answer (WP7.39,
+    ``Explorer.walk_answer``; empty in a memory saved before)."""
+
     @property
     def indoors(self) -> bool:
         """No other map connects on any side (a room, a house): known only from a reading since WP7.24."""
@@ -932,6 +943,8 @@ class MapMemory:
             **({"rim": _pack({(x + 1, y + 1) for x, y in self.rim}, self.width + 2, self.height + 2)}
                if self.rim else {}),
             **({"closed": sorted(self.closed)} if self.closed else {}),
+            **({"walk_answers": [[k, a, n] for k, (a, n) in sorted(self.walk_answers.items())]}
+               if self.walk_answers else {}),
         }
 
     @classmethod
@@ -969,6 +982,8 @@ class MapMemory:
         else:                                            # before WP7.17, or none seen: what the edges say
             m.rim = _rim_from_edges(m)
         m.closed = set(data.get("closed", ())) & set(SIDES)   # absent before WP7.24
+        for k, a, n in data.get("walk_answers", ()):           # absent before WP7.39
+            m.walk_answers[str(k)] = (str(a), int(n))
         return m
 
 
@@ -1062,6 +1077,10 @@ class PeopleReading:
     """(x, y, word, category) of that object."""
     beaten: frozenset[int] = frozenset()
     """Local ids of the map's trainers whose trainer flag is set (WP7.9)."""
+    arrival: tuple[int, int] | None = None
+    """The tile of the warp the player came into the map through (``tilemap.arrival_warp``; WP7.39), None
+    when the last map change was no warp (a map's edge, a white-out, Fly). Read here, beside the people,
+    since this is the explorer's own reading of the map's events."""
 
 
 def _pack(tiles: set[tuple[int, int]], w: int, h: int) -> str:
@@ -1157,7 +1176,8 @@ def read_people(bridge, profile, reader, key: str) -> PeopleReading:
             talking = last
             x, y = (v - MAP_OFFSET for v in struct.unpack_from("<hh", obj, OBJ_CURRENT))
             talking_at = (x, y, *object_word(bridge, profile, obj[OBJ_GRAPHICS_ID]))
-    return PeopleReading(key, frozenset(scripted), frozenset(removed), talking, talking_at, frozenset(beaten))
+    return PeopleReading(key, frozenset(scripted), frozenset(removed), talking, talking_at, frozenset(beaten),
+                         arrival_warp(bridge, profile))
 
 
 @dataclass(frozen=True)
@@ -1334,7 +1354,7 @@ class Explorer:
             m.stood.add((x, y))
             m.seen.add((x, y))
         if self._arrival is not None and self._arrival[0] == key and tiles is not None:
-            self._arrive(m)
+            self._arrive(m, people.arrival if people is not None and people.key == key else None)
         if facing is None and tiles is not None:
             facing = tiles.facing
         if facing in DIRECTIONS and last is not None and last[0] == key and (last[1], last[2]) == (x, y) \
@@ -1729,6 +1749,23 @@ class Explorer:
         r.said = said
         self.signs_done.append((key, home, r.same))
 
+    def walk_answer(self, key: str, action: str, answer: str | None) -> int:
+        """Count a walk_to or go_to sent on map ``key`` (``action``, as the model sends it) that pressed
+        nothing and failed with ``answer`` (the result's words), or forget it when ``answer`` is None (it
+        pressed something or got there). Returns how many times in a row before this one it got the same
+        answer here (0: a new answer); counted like sign readings, in a row and with no clock (WP7.39).
+        Without a memory of the map: 0, and nothing is kept."""
+        m = self.maps.get(key)
+        if m is None:
+            return 0
+        if answer is None:
+            m.walk_answers.pop(action, None)
+            return 0
+        last, times = m.walk_answers.get(action, (None, 0))
+        same = times if last == answer else 0
+        m.walk_answers[action] = (answer, same + 1)
+        return same
+
     def same_sign_note(self) -> str | None:
         """For the last sign reading that ended since ``begin_act``, when it showed the same text as
         more than ``SAME_SIGN_TIMES`` readings in a row before it: "The sign at (4,7) showed the
@@ -1827,7 +1864,13 @@ class Explorer:
                 behind |= info.behind
         return behind, m.reach - behind
 
-    def _arrive(self, m: MapMemory) -> None:
+    def _arrive(self, m: MapMemory, warp: tuple[int, int] | None = None) -> None:
+        """The first reading on the map arrived in with the field on screen: the exit the player came in
+        by is marked passed. ``warp``: the tile of the warp the game put the player on (``PeopleReading.arrival``),
+        which is that exit when the player is no longer on or just below it but within ``ARRIVAL_REACH``
+        steps of it (WP7.39: the game steps the player off side stairs before the first settled reading;
+        the reach keeps a position the game jumped to, a state loaded without ``forget_position``, from
+        being credited to the last warp)."""
         _, x, y, came_from, direction, came_key = self._arrival
         self._arrival = None
         if not came_from:
@@ -1835,6 +1878,9 @@ class Explorer:
         found = m.exits.get((x, y))
         if found is None and (x, y - 1) in m.exits and m.exits[(x, y - 1)].kind == K_DOOR:
             found = m.exits[(x, y - 1)]       # out of a door the player steps off it, downwards
+        if found is None and warp is not None and warp in m.exits \
+                and abs(warp[0] - x) + abs(warp[1] - y) <= ARRIVAL_REACH:
+            found = m.exits[warp]
         if found is None and direction is not None:
             side = OPPOSITE[direction]
             on_edge = {"up": y == 0, "down": y == m.height - 1, "left": x == 0, "right": x == m.width - 1}[side]
@@ -2304,6 +2350,9 @@ class Explorer:
             m.reach |= saved.reach
             m.rim |= saved.rim
             m.closed |= saved.closed
+            for k, (a, n) in saved.walk_answers.items():
+                if k not in m.walk_answers or n > m.walk_answers[k][1]:   # the saved count is ahead
+                    m.walk_answers[k] = (a, n)
             for t, act in saved.stops.items():
                 m.stops[t] = max(act, m.stops.get(t, act))
                 info = saved.stop_info.get(t)
