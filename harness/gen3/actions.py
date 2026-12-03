@@ -16,7 +16,8 @@ The game is also settled before the first press of a turn (free when the last ac
 settled and nothing has stepped since).
 
 Some screens never report idle (the submenus of the PC's Pokémon boxes, read as ``pc_box``, the
-TM case, the double-battle target choice: anything the mode reader reports as ``unknown``). For
+double-battle target choice: anything the mode reader reports as ``unknown``; the TM Case is read
+since WP2.20). For
 those, and only those, a *quiet* rule ends the wait early:
 
     the mode reader says not idle, with a detail in ``QUIET_DETAILS`` (or ``cutscene`` with
@@ -739,25 +740,25 @@ PASSED_TRAINER = "trainer_approach"        # a trainer saw the player and walked
 FIELD, TEXT, QUESTION, MENU_KIND, SCREEN = "field", "text", "question", "menu", "screen"
 
 QUESTION_DETAILS = frozenset({"yes_no", "multichoice", "battle_yes_no", "save_dialog", "bag_submenu",
-                              "pc_item_submenu"})
+                              "pc_item_submenu", "tm_case_submenu"})
 # Questions that B only closes, back to the menu they came from (row 12): the bag's item submenu
 # (Task_FieldItemContextMenuHandleInput: B runs the CANCEL action, in and out of battle).
 # The PC's WITHDRAW / GIVE / CANCEL box (Task_ItemPcSubmenuRun: B runs its CANCEL) is the same.
-BACK_OUT_QUESTIONS = frozenset({"bag_submenu", "pc_item_submenu"})
+BACK_OUT_QUESTIONS = frozenset({"bag_submenu", "pc_item_submenu", "tm_case_submenu"})   # TM Case: B is EXIT
 MENU_DETAILS = frozenset({
     "start_menu", "party_menu", "party_submenu", "party_reorder", "bag", "option_menu", "trainer_card",
     "summary", "battle_action_menu", "battle_move_menu", "battle_move_switch", "battle_target_menu",
     "battle_party_menu", "battle_bag", "forget_move", "naming_screen", "shop_list", "quantity", "pokedex",
-    "pc_menu", "pc_item_storage", "pc_items", "pc_storage_menu", "town_map",
+    "pc_menu", "pc_item_storage", "pc_items", "pc_storage_menu", "town_map", "tm_case",
 })
-TEXT_DETAILS = frozenset({"dialog", "battle_message", "battle_level_up", "evolution"})
+TEXT_DETAILS = frozenset({"dialog", "battle_message", "battle_level_up", "evolution", "item_scene"})
 # Details whose ``text`` is a list of entries or a screen's description, not a message box.
 _LIST_TEXT_DETAILS = frozenset({"start_menu", "option_menu", "party_menu", "party_reorder", "battle_action_menu",
                                 "battle_move_menu", "battle_move_switch", "battle_party_menu",
                                 "party_submenu", "summary", "bag", "battle_bag", "bag_submenu",
                                 "forget_move", "naming_screen", "shop_list", "quantity", "pokedex",
                                 "pc_menu", "pc_item_storage", "pc_items", "pc_item_submenu", "pc_storage_menu",
-                                "pc_box"})
+                                "pc_box", "tm_case", "tm_case_submenu"})
 
 
 def kind(ms: ModeState) -> str:
@@ -2675,6 +2676,9 @@ _OPEN_WORDS = {
     "pc_storage_menu": "the Pokémon storage menu opened",
     "pc_box": "the Pokémon storage boxes opened",
     "town_map": "the town map opened",
+    "tm_case": "the TM Case opened",
+    "tm_case_submenu": "the TM's USE / GIVE / EXIT box opened",
+    "item_scene": "the item scene started",
 }
 _PLACE_WORDS = {
     "start_menu": "the start menu", "party_menu": "the Pokémon list", "party_submenu": "the Pokémon submenu",
@@ -2685,7 +2689,7 @@ _PLACE_WORDS = {
     "battle_bag": "the bag", "shop_list": "the shop's item list", "naming_screen": "the naming screen",
     "pc_menu": "the PC's menu", "pc_item_storage": "the item storage menu",
     "pc_items": "the list of items stored in the PC",
-    "pc_storage_menu": "the Pokémon storage menu", "town_map": "the town map",
+    "pc_storage_menu": "the Pokémon storage menu", "town_map": "the town map", "tm_case": "the TM Case",
 }
 _OUTCOME_WORDS = {
     "won": "the battle ended: you won", "lost": "the battle ended: you lost",
@@ -3089,7 +3093,7 @@ def _event_of(r: PressRecord) -> _Seg:
         if r.settle.how == "quiet":     # a screen waiting on a task the reader does not know
             phrase = "a screen the harness cannot read opened"
         label = cursor_label(ma.text)
-        if ma.detail == "start_menu" and label:
+        if ma.detail in ("start_menu", "tm_case") and label:     # tm_case: SELECT on a registered TM Case
             phrase += f", cursor on {label}"
         return _Seg("open", phrase, button=btn)
     kb, ka = kind(mb), kind(ma)
@@ -3112,10 +3116,15 @@ def _event_of(r: PressRecord) -> _Seg:
     party = _party_menu_event(r)
     if party is not None:
         return party
+    tm = _tm_case_event(r)          # WP2.20
+    if tm is not None:
+        return tm
     if ka == QUESTION and not (kb == QUESTION and message_body(ma.text) == message_body(mb.text)):
         phrase = _OPEN_WORDS.get(ma.detail, "a question appeared")
         if kb == QUESTION and btn == Button.A and cursor_label(mb.text):
             phrase = f"answered {cursor_label(mb.text)}, then {phrase}"
+        elif kb == QUESTION and btn == Button.B and mb.detail in YES_NO_DETAILS:    # "Stop trying to teach X?"
+            phrase = f"answered NO, then {phrase}"
         return _Seg("open", phrase, button=btn)
     if kb == QUESTION and ka == MENU_KIND and btn == Button.B and mb.detail in BACK_OUT_QUESTIONS:
         phrase = f"went back to {_PLACE_WORDS.get(ma.detail, 'the previous menu')}"
@@ -3209,6 +3218,56 @@ def _party_menu_event(r: PressRecord) -> _Seg | None:
                                 f"{', '.join(_entries(ma.text))} are shown{cursor}", button=r.button)
         return _Seg("open", f"went back to the Pokémon submenu{cursor}", button=r.button)
     return None
+
+
+_TEACHING = re.compile(r"^Teaching (.+)\.$", re.MULTILINE)   # the TM-mode party menu's line (mode._party_menu_text)
+
+
+def _tm_case_event(r: PressRecord) -> _Seg | None:
+    """What A or B did on the way into, through and out of the TM Case (WP2.20), where the generic rows
+    say "answered OPEN" or "a message appeared": the case opened (with the TM under the cursor), a TM
+    chosen and its USE / GIVE / EXIT box, USE and the Pokémon list it opens to teach the TM, the way back
+    to the case, the case closed, the move chosen to forget before the item scene. None otherwise."""
+    mb, ma, btn = r.before.mode_state, r.after.mode_state, r.button
+    lb, la = cursor_label(mb.text), cursor_label(ma.text)
+    cursor = f", cursor on {_short_label(la)}" if la else ""
+    if ma.detail == "tm_case" and ma.text is not None:
+        if mb.detail == "bag_submenu" and btn == Button.A:
+            return _Seg("open", f"chose {lb or 'OPEN'}: the TM Case opened{cursor}", button=btn)
+        if mb.detail == "tm_case_submenu":
+            return _Seg("open", f"went back to the TM Case's list{cursor}", button=btn)
+        if kind(mb) == TEXT and btn in (Button.A, Button.B):
+            return _Seg("open", f"the message closed, back to the TM Case's list{cursor}", button=btn)
+        if (mb.detail == "party_menu" and _TEACHING.search(mb.text or "")
+                and (btn == Button.B or (btn == Button.A and lb == "CANCEL"))):
+            return _Seg("open", f"the Pokémon list closed, back to the TM Case{cursor}", button=btn)
+    if mb.detail == "tm_case" and ma.detail == "tm_case_submenu" and btn == Button.A:
+        entries = ", ".join(_entries(ma.text))
+        return _Seg("open", f"chose {_no_quantity(lb) if lb else 'a TM'}: its box opened ({entries}){cursor}",
+                    button=btn)
+    teaching = _TEACHING.search(mb.text or "") if mb.detail == "party_menu" else None
+    if teaching and btn == Button.A and lb and lb != "CANCEL" and ma.detail != "party_menu":
+        if ma.detail == "item_scene":
+            what = "the TM scene started"
+        elif kind(ma) == TEXT:
+            what = "a message appeared"
+        else:
+            what = _OPEN_WORDS.get(ma.detail, "the screen changed")
+        return _Seg("open", f"chose {_short_label(lb)} to learn {teaching.group(1)}: {what}", button=btn)
+    if mb.detail == "tm_case" and ma.detail in ("bag", "battle_bag") and btn in (Button.A, Button.B):
+        return _Seg("open", f"the TM Case closed, back to the bag{cursor}", button=btn)
+    if mb.detail == "tm_case_submenu" and ma.detail == "party_menu" and btn == Button.A and lb == "USE":
+        teaching = _TEACHING.search(ma.text or "")
+        what = f" to teach {teaching.group(1)}" if teaching else ""
+        return _Seg("open", f"chose USE: the Pokémon list opened{what}{cursor}", button=btn)
+    if mb.detail == "forget_move" and ma.detail == "item_scene" and btn == Button.A and lb:
+        return _Seg("open", f"chose {lb} as the move to forget, and the TM scene started", button=btn)
+    return None
+
+
+def _no_quantity(label: str) -> str:
+    """A list entry without the quantity the list shows after it ("TM39 ROCK TOMB x1")."""
+    return re.sub(r" x\d+$", "", label)
 
 
 def _entries(text: str | None) -> list[str]:
@@ -3935,10 +3994,31 @@ def _changes(records: list[PressRecord], start: Facts, end: Facts) -> list[str]:
             out.append(f"{_display_name(old.species, old.nickname)} evolved into {m.species}.")
         if m.level > old.level:
             out.append(f"{name} grew to Lv {m.level}.")
+        learned = _moves_learned(old, m)
+        if learned:
+            out.append(f"{name} {learned}.")
         in_battle = start.mode == BATTLE or end.mode == BATTLE or hp
         if m.hp != old.hp and not in_battle:
             out.append(f"{name} HP {old.hp}→{m.hp}/{m.max_hp}.")
     return out + _after_wipe(records, end)
+
+
+def _moves_learned(old, new) -> str | None:
+    """"learned Water Pulse, forgetting Water Gun" (a move replaced in its slot), "learned Rock Tomb"
+    (into a free slot), from the party's move ids before and after the act; None when they are the
+    same (WP2.20: a TM taught, also a move learned on a level-up)."""
+    before = [m.id for m in old.moves]
+    after = [m.id for m in new.moves]
+    if before == after:
+        return None
+    gained = [m for m in new.moves if m.id not in before]
+    lost = [m for m in old.moves if m.id not in after]
+    if not gained:
+        return None
+    words = "learned " + " and ".join(m.name for m in gained)
+    if lost:
+        words += ", forgetting " + " and ".join(m.name for m in lost)
+    return words
 
 
 def _after_wipe(records: list[PressRecord], end: Facts) -> list[str]:
