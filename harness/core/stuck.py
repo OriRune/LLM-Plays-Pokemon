@@ -124,7 +124,9 @@ carries an ``Escalation``: the number, the notices and how many turns they span,
 and plain counts over the last ``escalation_turns`` turns (the *stretch*) that the
 detector keeps for this: how many turns ended in the same few situations
 (fingerprints), the places (the opaque ``place`` label each ``observe`` gets) and how
-often the place changed, and the action lists repeated most. The texts are the prompt
+often the place changed, and the action lists repeated most (``repeated_actions``: compared ignoring
+case, and a send that changed the place counts only when it was sent from that same place again,
+WP8.20: a go_to carried on across places as its feedback asks had been named a repeat). The texts are the prompt
 builder's (``harness.core.prompt.escalation_text``). An escalation is not a stuck
 event of its own (its turn already counts one for the notice); ``summary()`` counts
 them as ``escalations``.
@@ -420,9 +422,10 @@ def find_repeats(entries: Sequence[Sequence[Any]], limit: int = MAX_REPEATS) -> 
     pairs: dict[tuple[str, str], list[Sequence[Any]]] = {}
     for e in entries:
         if e[2] and e[3] is not None and e[6] is not None:
-            pairs.setdefault((e[2], e[3]), []).append(e)
+            pairs.setdefault((action_key(e[2]), e[3]), []).append(e)
     found: list[Repeat] = []
-    for (actions, _), group in pairs.items():
+    for _, group in pairs.items():
+        actions = group[-1][2]   # quoted as last sent (the key is case folded)
         forms = _shortest_forms(result_key(e[4]) for e in group if e[4] is not None)
         by_form: dict[str | None, list[Sequence[Any]]] = {}
         for e in group:
@@ -443,6 +446,42 @@ def find_repeats(entries: Sequence[Sequence[Any]], limit: int = MAX_REPEATS) -> 
             ))
     found.sort(key=lambda r: (-len(r.turns), -r.turns[-1]))
     return tuple(found[:limit])
+
+
+def action_key(text: str) -> str:
+    """An action list as repeats are counted: case folded, so that ``choose "Bubble"`` and
+    ``choose "BUBBLE"`` (the same entry: a choose and a go_to match names ignoring case) are one."""
+    return text.casefold()
+
+
+def repeated_actions(entries: Sequence[Sequence[Any]], limit: int = MAX_ACTIONS_COUNTED) -> tuple[tuple[str, int], ...]:
+    """The action lists sent most often over stretch entries (see ``find_repeats`` for their shape), each
+    with its count when that is 2 or more, at most ``limit``, most first (ties: the one sent first).
+    Lists are compared by ``action_key`` and quoted as last sent. A send whose act changed the place
+    (the entry's place label differs from the entry before it) counts only when the same list was sent
+    from that same place again in the stretch: a go_to that crosses several places, sent again on each
+    as its feedback asks, is one journey and not a repeat, while walking through the same door again and
+    again still is. The first entry has no place before it and counts as not moved. Pure."""
+    counts: Counter[str] = Counter()
+    quoted: dict[str, str] = {}
+    sent_from: Counter[tuple[str, Any]] = Counter()   # sends of a list from one place, moved or not
+    moved: Counter[tuple[str, Any]] = Counter()
+    for i, e in enumerate(entries):
+        if e[0] is None or not e[2]:
+            continue
+        key = action_key(e[2])
+        quoted[key] = e[2]
+        before = entries[i - 1][1] if i else None
+        sent_from[(key, before)] += 1
+        if before is not None and e[1] is not None and e[1] != before:
+            moved[(key, before)] += 1
+            counts.setdefault(key, 0)
+        else:
+            counts[key] += 1
+    for (key, place), n in moved.items():
+        if sent_from[(key, place)] >= 2:   # sent from there again: a door walked through again and again
+            counts[key] += n
+    return tuple((quoted[k], n) for k, n in counts.most_common(limit) if n >= 2)
 
 
 def _actions_text(actions: Iterable[Any] | None) -> str | None:
@@ -684,9 +723,7 @@ class StuckDetector:
                 changes += 1
             previous = place
         places = tuple(sorted(counts, key=lambda p: (-counts[p], order[p])))
-        actions = tuple(
-            (a, n) for a, n in Counter(e[2] for e in played if e[2]).most_common(MAX_ACTIONS_COUNTED) if n >= 2
-        )
+        actions = repeated_actions(entries)
         return Escalation(
             number=self._series,
             notices=notices,
@@ -726,7 +763,7 @@ class StuckDetector:
             if entries[i][0] != current:
                 continue
             nxt = next((e for e in entries[i + 1 :] if e[0] is not None), None)
-            if nxt is None or nxt[1] is None or nxt[1] in out:
+            if nxt is None or nxt[1] is None or action_key(nxt[1]) in {action_key(t) for t in out}:
                 continue
             out.append(nxt[1])
             if len(out) == MAX_TRIED_SHOWN:

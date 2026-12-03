@@ -769,24 +769,42 @@ def party_line(mon: PartyMon, *, include_item: bool = False) -> str:
     return ", ".join(parts)
 
 
+STATUS2_CONFUSION = 0x7          # STATUS2_CONFUSION (1 << 0 | 1 << 1 | 1 << 2), include/constants/battle.h:
+"""The bits of ``BattlePokemon.status2`` that count the confusion's turns left: not 0 while the battler is
+confused (WP8.20). On Dec 3, 2026 the 12B's Wartortle was confused by a Zubat's Supersonic (T3445 to
+3449) and the facts said only "paralysis"; the battle text "became confused!" had gone by once."""
+
+
+def is_confused(b: Battler) -> bool:
+    """The battler is confused (``status2 & STATUS2_CONFUSION``). Like every battle field, true only while
+    a battle runs: ``gBattleMons`` keeps the last battle's values after it."""
+    return bool(b.status2 & STATUS2_CONFUSION)
+
+
 def opponent_line(b: Battler) -> str:
     """The opponent's line, with HP as a percent as the game's bar shows it:
-    ``Opponent: Rattata Lv 3, HP 60%``."""
+    ``Opponent: Rattata Lv 3, HP 60%``; ``, confused`` after the status when it is (WP8.20)."""
     parts = [f"{b.species} Lv {b.level}", f"HP {b.hp_percent}%"]
     if b.status_names:
         parts.append(_status_text(b.status_names, b.sleep_turns))
+    if is_confused(b):
+        parts.append("confused")
     return "Opponent: " + ", ".join(parts)
 
 
 def battler_line(b: Battler) -> str:
     """A player-side battler with live exact HP, moves and any stat stages that are not 0:
     ``Charmander Lv 7, HP 9/24, Scratch 34/35, Growl 40/40, Attack -1``; under Encore (WP7.36) it
-    ends ``, Encore: FIGHT uses BUBBLE (3 turns left)`` (``encore_text``)."""
+    ends ``, Encore: FIGHT uses BUBBLE (3 turns left)`` (``encore_text``). Confusion (WP8.20) comes after
+    the moves, with the stat stages, as something only the battle has (the party line has no such field),
+    so the facts can still give the active Pokémon as "(party member 1, below), confused"."""
     parts = [f"{_display_name(b.species, b.nickname)} Lv {b.level}", f"HP {b.hp}/{b.max_hp}"]
     if b.status_names:
         parts.append(_status_text(b.status_names, b.sleep_turns))
     if b.moves:
         parts.append(_moves_text(b.moves))
+    if is_confused(b):
+        parts.append("confused")
     for name, stage in b.stat_stages.items():
         if name != "hp" and stage:
             parts.append(f"{name.replace('_', ' ').title()} {stage:+d}")

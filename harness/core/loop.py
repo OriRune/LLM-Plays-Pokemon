@@ -286,6 +286,7 @@ from harness.core.reply import (
     reply_schema,
     retry_message,
     retry_reflection_message,
+    skip_reason,
     skipped_turn_text,
 )
 from harness.core.runlog import Attempt, Intervention, TrialLog, TurnRecord, now_iso
@@ -1487,10 +1488,12 @@ class _Trial:
             reason = record.invalid_reason or "no reply"
             # A server that did not answer is not the model's fault, and the line says so; a reply that
             # was not JSON alone says what to do. The history shows the turn the same way.
-            self.feedback = skipped_turn_text(reason)
+            # A reply that was one object with a syntax error says where (reply.json_problem).
+            self.feedback = skipped_turn_text(reason, reply=record.reply_raw)
             self.seen_text = ()  # nothing was pressed, so nothing new went by
             record.feedback = self.feedback
-            self.history.add(HistoryEntry.skipped_turn(turn, reason, episode=observation.episode))
+            self.history.add(HistoryEntry.skipped_turn(turn, skip_reason(reason, record.reply_raw),
+                                                       episode=observation.episode))
         else:
             if self.knowledge is not None:
                 self._apply_knowledge(turn, parsed, record, observation)
@@ -1941,17 +1944,25 @@ class _Trial:
         notes: dict[str, str] = {}
         stamps = [(g, self.knowledge.goal_stamp(g)) for g in self.knowledge.goals]
         stamps += [(g, self.knowledge.side_goal_stamp(g)) for g in self.knowledge.side_goals]
+        # ``reach``: the note may carry the planner's marks of the way ("no way found from here"), which
+        # are help of the pathfinder as the explored text's are (WP8.20), so only with that switch on.
+        reach = self.config.help.pathfinder
         for goal, stamp in stamps:
             about = stamp.about if stamp is not None else None   # the place the goal's coordinates are in
             written = stamp.place if stamp is not None else None  # where the player was when it was written
+            # an adapter whose spot_of takes no ``reach``, no ``written`` (or only the text) is asked with less
+            asks = [{"about": about, "written": written}, {"about": about}, {}]
+            if reach:
+                asks.insert(0, {"about": about, "written": written, "reach": True})
+            note = None
             try:
-                try:
-                    note = spot_of(goal, about=about, written=written)
-                except TypeError:        # an adapter whose spot_of takes no ``written`` (or only the text)
+                for i, kwargs in enumerate(asks):
                     try:
-                        note = spot_of(goal, about=about)
+                        note = spot_of(goal, **kwargs)
+                        break
                     except TypeError:
-                        note = spot_of(goal)
+                        if i == len(asks) - 1:
+                            raise
             except Exception:
                 continue
             if isinstance(note, str) and note.strip():
@@ -2032,7 +2043,7 @@ class _Trial:
                 seen_text=tuple(record.extra.get("seen_text", ())),
                 dialog=dialog,
                 skipped=record.skipped,
-                skip_reason=(record.invalid_reason or "no reply") if record.skipped else None,
+                skip_reason=(skip_reason(record.invalid_reason, record.reply_raw) or "no reply") if record.skipped else None,
             )
         )
         del self.transcript[:-_TRANSCRIPT_KEEP]

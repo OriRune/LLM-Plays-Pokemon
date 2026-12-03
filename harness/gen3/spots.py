@@ -74,7 +74,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
-from harness.gen3.explore import K_EDGE, Explorer, MapMemory, Person, _holds, _shortener, coords_in
+from harness.gen3.explore import K_EDGE, Explorer, MapMemory, Person, _holds, _shortener, _way_mark, coords_in
 from harness.gen3.facts import place_label
 from harness.gen3.tilemap import (ANOTHER_LEVEL, BLOCKED, COUNTER, DOOR, GRASS, LEDGE, LOOK, OPEN, PERSON,
                                   PRESS_WARP, SIGN, STEP_WARP, THING, WATER, TileMap, _field_tables)
@@ -214,10 +214,13 @@ class Spotter:
     """Answers ``spot_text`` for one settled reading: map ``key``, its tile map ``tm`` and the
     exploration memory ``explorer`` as of that reading (see the module docstring)."""
 
-    def __init__(self, explorer: Explorer, key: str, tm: TileMap, profile=None):
+    def __init__(self, explorer: Explorer, key: str, tm: TileMap, profile=None, ways=None):
         self.ex = explorer
         self.key = key
         self.tm = tm
+        self.ways = ways
+        """The planner's walks from the player's tile on this map (``pathfind.Distances``, as the
+        explored text's marks use them), or None: then nothing is said of the way (WP8.20)."""
         self.m = explorer.maps.get(key)
         self.notes = explorer.map_notes(key)
         self.short = _shortener(self.m.name if self.m is not None else "")
@@ -387,7 +390,22 @@ class Spotter:
             return _Spot(tile, f"not in this place, which goes from (0,0) to ({self.m.width - 1},{self.m.height - 1})",
                          inside=False)
         cell = self.tm.at(x, y)
-        return self._on_screen(low, tile, cell) if cell is not None else self._off_screen(low, tile)
+        spot = self._on_screen(low, tile, cell) if cell is not None else self._off_screen(low, tile)
+        return self._with_way(spot)
+
+    def _with_way(self, spot: _Spot) -> _Spot:
+        """``spot`` with the explored text's mark of the planner's way to it (``explore._way_mark``):
+        "no way found from here", or "N steps from here" for a walk at least twice the straight
+        distance and 10 steps more; nothing for an ordinary way, the player's own tile, or without
+        ``ways``. On Dec 3, 2026 the note under "Check the item ball at (24,6)" said only "off screen;
+        you last saw the item ball there, not checked yet" while the explored text of the same prompt
+        said "no way found from here", and the 12B sent walk_to (24,6) for about 1,250 turns (WP8.20)."""
+        if self.ways is None or spot.tile == self.tm.player:
+            return spot
+        mark = _way_mark(self.ways.way(spot.tile), abs(spot.tile[0] - self.tm.player[0]) + abs(spot.tile[1] - self.tm.player[1]))
+        if mark is None:
+            return spot
+        return _Spot(spot.tile, f"{spot.desc}; {mark}", spot.feature, spot.inside)
 
     # --- another place -----------------------------------------------------------------------
 

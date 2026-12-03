@@ -331,6 +331,7 @@ class Gen3Adapter:
         key = f"{s.map_group}.{s.map_num}"
         explored = untried = None
         self.last_reach_texts = (None, None)
+        self._last_ways = None
         self.last_target = None
         self.target_shown = False
         self._target_at = None
@@ -340,6 +341,7 @@ class Gen3Adapter:
             explored = self.explorer.text(key, s.x, s.y)
             untried = self.explorer.untried_text(key, s.x, s.y)
             ways = self._ways.read(self.bridge, self.profile, key, (s.x, s.y)) if explored is not None else None
+            self._last_ways = (key, s.x, s.y, ways)      # for spot_of's way marks (WP8.20)
             self.last_reach_texts = (self.explorer.text(key, s.x, s.y, ways), self.explorer.untried_text(key, s.x, s.y, ways))
             free = facts.mode == "overworld" and facts.mode_state.detail in _FREE
             self.last_target = self.explorer.target(key, s.x, s.y, ways, count=free)
@@ -420,25 +422,31 @@ class Gen3Adapter:
         group, num = self._flags.map_id()
         return self.explorer.place_of(f"{group}.{num}", text)
 
-    def spot_of(self, text: str, about: str | None = None, written: str | None = None) -> str | None:
+    def spot_of(self, text: str, about: str | None = None, written: str | None = None,
+                reach: bool = False) -> str | None:
         """What is, right now, at the coordinates a text (a goal) names, in the place the player is in
         (``spots.py``, WP7.26), or None (no coordinates, no tile map: a battle, a menu). ``about``: the
         location label the goal was stamped with (``GoalStamp.about``), when the caller has one; the
         sentence then leads with that place when it is another one (WP7.28). ``written``: the location
         label of the turn the goal was written in (``GoalStamp.place``); when it is another place and
         nothing ties the goal to a place, the sentence says the coordinates were written there instead
-        of describing the current place's plain tiles (WP8.19). From the last settled reading and the
-        exploration memory only; reads nothing, no frame passes."""
+        of describing the current place's plain tiles (WP8.19). ``reach``: the core shows the planner's
+        marks (the ``pathfinder`` switch), so a coordinate of the current place gets the explored text's
+        mark of the way to it, "no way found from here" or "N steps from here" (WP8.20), from the
+        walks the last ``observe`` read. From the last settled reading and the exploration memory only;
+        reads nothing, no frame passes."""
         from harness.gen3.spots import Spotter, spot_text
         reading = self._reading
         if reading is None or reading[1] is None:
             return None
+        s = reading[0].snapshot
+        key = f"{s.map_group}.{s.map_num}"
+        last = getattr(self, "_last_ways", None)
+        ways = last[3] if reach and last is not None and last[:3] == (key, s.x, s.y) else None
         cached = self.__dict__.get("_spotter")
-        if cached is None or cached[0] is not reading:
-            s = reading[0].snapshot
-            cached = self._spotter = (reading, Spotter(self.explorer, f"{s.map_group}.{s.map_num}", reading[1],
-                                                       self.profile))
-        return spot_text(text, cached[1], about, written)
+        if cached is None or cached[0] is not reading or cached[1] is not ways:
+            cached = self._spotter = (reading, ways, Spotter(self.explorer, key, reading[1], self.profile, ways))
+        return spot_text(text, cached[2], about, written)
 
     def goal_evidence(self, text: str, about: str | None = None, turns_ago: int | None = None) -> dict[str, list[str]]:
         """The goal ladder's evidence about a goal (``evidence.goal_evidence``; WP8.18): what happened in
