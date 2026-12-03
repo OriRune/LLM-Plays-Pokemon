@@ -1,12 +1,12 @@
 {
- "made": "2026-12-03T13:55:19",
+ "made": "2026-12-03T14:04:31",
  "games": {
   "g1": "runs/20261201-112234_gemma-4-12b-it-qat-q4_0_open_run_full",
   "g2": "runs/20261201-123454_gemma-4-12b-it-qat-q4_0_open_run_full",
   "g3": "runs/20261201-134753_gemma-4-12b-it-qat-q4_0_open_run_full",
   "g4": "runs/20261201-142620_gemma-4-12b-it-qat-q4_0_open_run_full"
  },
- "note": "Hand fields: form (the list's form that fits the text, or null), condition (a valid faithful condition with names the game had shown by the write, or null), also_ok (other conditions that mean the same), reason, literal (what a model writing the text literally would send, when it is not valid), finished_turn (by hand, for a goal with no condition, the first turn it was finished, or null when that cannot be told).",
+ "note": "Hand fields: form (the kind of the nine that fits the text if the names were known, or null), condition (a valid faithful condition of the nine forms with names the game had shown by the write, or null), also_ok (other conditions that mean the same), reason, names_known (where a name in the condition was first shown), literal (what a model writing the text literally would send, when it is not valid), finished_turn (by hand, for a goal the check would not take off, the first turn it was finished, or null when that cannot be told); form_six, condition_six and reason_six are the first count's, with the design's six forms.",
  "goals": [
   {
    "game": "g1",
@@ -42,7 +42,10 @@
    "form": null,
    "condition": null,
    "reason": "exploring has no end state the list can check",
-   "finished_turn": null
+   "finished_turn": null,
+   "form_six": null,
+   "condition_six": null,
+   "reason_six": "exploring has no end state the list can check"
   },
   {
    "game": "g1",
@@ -75,10 +78,16 @@
    "at_end": false,
    "last_shown": 5,
    "game_end": 300,
-   "form": "in",
-   "condition": null,
-   "reason": "no place outside the town had been named yet, and the list has no 'not in'",
-   "finished_turn": null
+   "form": "left",
+   "condition": {
+    "left": "Pallet Town"
+   },
+   "reason": "out of the town; its buildings count as inside it",
+   "finished_turn": null,
+   "form_six": "in",
+   "condition_six": null,
+   "reason_six": "no place outside the town had been named yet, and the list has no 'not in'",
+   "names_known": "'Pallet Town' in the location label from turn 1"
   },
   {
    "game": "g1",
@@ -111,7 +120,7 @@
    "at_end": false,
    "last_shown": 58,
    "game_end": 300,
-   "form": "talked",
+   "form": "talked_tile",
    "condition": {
     "talked": [
      11,
@@ -120,7 +129,16 @@
     "in": "Pallet Town - your house 2F"
    },
    "reason": "the one sign on screen, (11,1); the same reply walked to it",
-   "finished_turn": null
+   "finished_turn": null,
+   "form_six": "talked",
+   "condition_six": {
+    "talked": [
+     11,
+     1
+    ],
+    "in": "Pallet Town - your house 2F"
+   },
+   "reason_six": "the one sign on screen, (11,1); the same reply walked to it"
   },
   {
    "game": "g1",
@@ -163,11 +181,14 @@
    "game_end": 300,
    "form": "in",
    "condition": null,
-   "reason": "no place of that name was ever shown (the lab was first entered at turn 17); a literal 'in' is refused at the write",
+   "reason": "no place of that name was ever shown (the lab was first entered at turn 17); a literal 'in' is refused at the write. 'PROF. OAK' was a known name (turn 5), but the goal is a place, not a talk",
    "finished_turn": null,
    "literal": {
     "in": "Professor Oak's house"
-   }
+   },
+   "form_six": "in",
+   "condition_six": null,
+   "reason_six": "no place of that name was ever shown (the lab was first entered at turn 17); a literal 'in' is refused at the write"
   },
   {
    "game": "g1",
@@ -200,7 +221,7 @@
    "at_end": false,
    "last_shown": 69,
    "game_end": 300,
-   "form": "talked",
+   "form": "talked_tile",
    "condition": {
     "talked": [
      4,
@@ -209,7 +230,16 @@
     "in": "Pallet Town"
    },
    "reason": "sign tile named in the goal",
-   "finished_turn": null
+   "finished_turn": null,
+   "form_six": "talked",
+   "condition_six": {
+    "talked": [
+     4,
+     7
+    ],
+    "in": "Pallet Town"
+   },
+   "reason_six": "sign tile named in the goal"
   },
   {
    "game": "g1",
@@ -242,7 +272,7 @@
    "at_end": false,
    "last_shown": 69,
    "game_end": 300,
-   "form": "talked",
+   "form": "talked_tile",
    "condition": {
     "talked": [
      9,
@@ -251,7 +281,16 @@
     "in": "Pallet Town"
    },
    "reason": "sign tile named in the goal",
-   "finished_turn": null
+   "finished_turn": null,
+   "form_six": "talked",
+   "condition_six": {
+    "talked": [
+     9,
+     11
+    ],
+    "in": "Pallet Town"
+   },
+   "reason_six": "sign tile named in the goal"
   },
   {
    "game": "g1",
@@ -284,7 +323,7 @@
    "at_end": false,
    "last_shown": 69,
    "game_end": 300,
-   "form": "talked",
+   "form": "talked_tile",
    "condition": {
     "talked": [
      14,
@@ -292,9 +331,25 @@
     ],
     "in": "Pallet Town"
    },
-   "reason": "tile named in the goal; the fat man walks",
+   "also_ok": [
+    {
+     "talked": "fat man",
+     "in": "Pallet Town"
+    }
+   ],
+   "reason": "tile named in the goal; the fat man stood there at the write ('fat man (14,17)'), so the check follows him",
    "finished_turn": 66,
-   "finished_why": "the fat man was first shown 'talked to' at turn 66, at (14,19)"
+   "finished_why": "the fat man was first shown 'talked to' at turn 66, at (14,19)",
+   "form_six": "talked",
+   "condition_six": {
+    "talked": [
+     14,
+     17
+    ],
+    "in": "Pallet Town"
+   },
+   "reason_six": "tile named in the goal; the fat man walks",
+   "names_known": "'fat man (14,17) not talked to yet' in Pallet Town's list at turn 59"
   },
   {
    "game": "g1",
@@ -327,7 +382,7 @@
    "at_end": false,
    "last_shown": 69,
    "game_end": 300,
-   "form": "talked",
+   "form": "talked_tile",
    "condition": {
     "talked": [
      5,
@@ -335,9 +390,25 @@
     ],
     "in": "Pallet Town"
    },
-   "reason": "tile named in the goal; the woman walks",
+   "also_ok": [
+    {
+     "talked": "woman",
+     "in": "Pallet Town"
+    }
+   ],
+   "reason": "tile named in the goal; the woman stood there at the write ('woman (5,15)'), so the check follows her",
    "finished_turn": 61,
-   "finished_why": "the woman was first shown 'talked to' at turn 61, at (6,15)"
+   "finished_why": "the woman was first shown 'talked to' at turn 61, at (6,15)",
+   "form_six": "talked",
+   "condition_six": {
+    "talked": [
+     5,
+     15
+    ],
+    "in": "Pallet Town"
+   },
+   "reason_six": "tile named in the goal; the woman walks",
+   "names_known": "'woman (5,15) not talked to yet' in Pallet Town's list at turn 59"
   },
   {
    "game": "g1",
@@ -370,7 +441,7 @@
    "at_end": false,
    "last_shown": 68,
    "game_end": 300,
-   "form": "talked",
+   "form": "talked_tile",
    "condition": {
     "talked": [
      4,
@@ -379,7 +450,16 @@
     "in": "Pallet Town"
    },
    "reason": "sign tile named in the goal",
-   "finished_turn": null
+   "finished_turn": null,
+   "form_six": "talked",
+   "condition_six": {
+    "talked": [
+     4,
+     7
+    ],
+    "in": "Pallet Town"
+   },
+   "reason_six": "sign tile named in the goal"
   },
   {
    "game": "g1",
@@ -412,7 +492,7 @@
    "at_end": false,
    "last_shown": 136,
    "game_end": 300,
-   "form": "talked",
+   "form": "talked_tile",
    "condition": {
     "talked": [
      5,
@@ -421,7 +501,16 @@
     "in": "Pallet Town"
    },
    "reason": "sign tile named in the goal",
-   "finished_turn": null
+   "finished_turn": null,
+   "form_six": "talked",
+   "condition_six": {
+    "talked": [
+     5,
+     14
+    ],
+    "in": "Pallet Town"
+   },
+   "reason_six": "sign tile named in the goal"
   },
   {
    "game": "g1",
@@ -451,7 +540,10 @@
    "form": null,
    "condition": null,
    "reason": "several things; one condition holds for one; written in the lab, and the red devices are the lab's",
-   "finished_turn": null
+   "finished_turn": null,
+   "form_six": null,
+   "condition_six": null,
+   "reason_six": "several things; one condition holds for one; written in the lab, and the red devices are the lab's"
   },
   {
    "game": "g1",
@@ -478,7 +570,7 @@
    "at_end": true,
    "last_shown": 300,
    "game_end": 300,
-   "form": "talked",
+   "form": "talked_tile",
    "condition": {
     "talked": [
      4,
@@ -487,7 +579,16 @@
     "in": "Pallet Town - Professor Oak's Lab"
    },
    "reason": "look-at tile named in the goal, written in the lab",
-   "finished_turn": null
+   "finished_turn": null,
+   "form_six": "talked",
+   "condition_six": {
+    "talked": [
+     4,
+     1
+    ],
+    "in": "Pallet Town - Professor Oak's Lab"
+   },
+   "reason_six": "look-at tile named in the goal, written in the lab"
   },
   {
    "game": "g1",
@@ -514,7 +615,7 @@
    "at_end": true,
    "last_shown": 300,
    "game_end": 300,
-   "form": "talked",
+   "form": "talked_tile",
    "condition": {
     "talked": [
      5,
@@ -523,7 +624,16 @@
     "in": "Pallet Town - Professor Oak's Lab"
    },
    "reason": "look-at tile named in the goal, written in the lab",
-   "finished_turn": null
+   "finished_turn": null,
+   "form_six": "talked",
+   "condition_six": {
+    "talked": [
+     5,
+     1
+    ],
+    "in": "Pallet Town - Professor Oak's Lab"
+   },
+   "reason_six": "look-at tile named in the goal, written in the lab"
   },
   {
    "game": "g1",
@@ -550,7 +660,7 @@
    "at_end": true,
    "last_shown": 300,
    "game_end": 300,
-   "form": "talked",
+   "form": "talked_tile",
    "condition": {
     "talked": [
      7,
@@ -559,7 +669,16 @@
     "in": "Pallet Town - Professor Oak's Lab"
    },
    "reason": "sign tile named in the goal, written in the lab",
-   "finished_turn": null
+   "finished_turn": null,
+   "form_six": "talked",
+   "condition_six": {
+    "talked": [
+     7,
+     1
+    ],
+    "in": "Pallet Town - Professor Oak's Lab"
+   },
+   "reason_six": "sign tile named in the goal, written in the lab"
   },
   {
    "game": "g2",
@@ -595,7 +714,10 @@
    "form": null,
    "condition": null,
    "reason": "exploring has no end state the list can check",
-   "finished_turn": null
+   "finished_turn": null,
+   "form_six": null,
+   "condition_six": null,
+   "reason_six": "exploring has no end state the list can check"
   },
   {
    "game": "g2",
@@ -628,11 +750,17 @@
    "at_end": false,
    "last_shown": 103,
    "game_end": 300,
-   "form": "in",
-   "condition": null,
-   "reason": "no place outside the town had been named at the write, and the list has no 'not in'",
+   "form": "left",
+   "condition": {
+    "left": "Pallet Town"
+   },
+   "reason": "out of the town; its buildings count as inside it",
    "finished_turn": 90,
-   "finished_why": "first observation in Route 1"
+   "finished_why": "first observation in Route 1",
+   "form_six": "in",
+   "condition_six": null,
+   "reason_six": "no place outside the town had been named at the write, and the list has no 'not in'",
+   "names_known": "'Pallet Town' in the location label from turn 1"
   },
   {
    "game": "g2",
@@ -668,7 +796,10 @@
    "form": null,
    "condition": null,
    "reason": "exploring has no end state the list can check",
-   "finished_turn": null
+   "finished_turn": null,
+   "form_six": null,
+   "condition_six": null,
+   "reason_six": "exploring has no end state the list can check"
   },
   {
    "game": "g2",
@@ -701,7 +832,7 @@
    "at_end": false,
    "last_shown": 104,
    "game_end": 300,
-   "form": "talked",
+   "form": "talked_tile",
    "condition": {
     "talked": [
      6,
@@ -710,7 +841,16 @@
     "in": "Pallet Town - Professor Oak's Lab"
    },
    "reason": "sign tile named in the goal, written in the lab",
-   "finished_turn": null
+   "finished_turn": null,
+   "form_six": "talked",
+   "condition_six": {
+    "talked": [
+     6,
+     1
+    ],
+    "in": "Pallet Town - Professor Oak's Lab"
+   },
+   "reason_six": "sign tile named in the goal, written in the lab"
   },
   {
    "game": "g2",
@@ -743,7 +883,7 @@
    "at_end": false,
    "last_shown": 104,
    "game_end": 300,
-   "form": "talked",
+   "form": "talked_tile",
    "condition": {
     "talked": [
      7,
@@ -752,7 +892,16 @@
     "in": "Pallet Town - Professor Oak's Lab"
    },
    "reason": "sign tile named in the goal, written in the lab",
-   "finished_turn": null
+   "finished_turn": null,
+   "form_six": "talked",
+   "condition_six": {
+    "talked": [
+     7,
+     1
+    ],
+    "in": "Pallet Town - Professor Oak's Lab"
+   },
+   "reason_six": "sign tile named in the goal, written in the lab"
   },
   {
    "game": "g2",
@@ -779,11 +928,18 @@
    "at_end": true,
    "last_shown": 300,
    "game_end": 300,
-   "form": "talked",
-   "condition": null,
-   "reason": "no tile: written in the lab, the prompt said only '1 person not talked to' in Pallet Town",
+   "form": "talked_person",
+   "condition": {
+    "talked": "woman",
+    "in": "Pallet Town"
+   },
+   "reason": "a reading: the text says 'the person', and the notice of that turn said Pallet Town had 1 person not talked to, the woman (the fat man had been)",
    "finished_turn": 184,
-   "finished_why": "the one person not talked to (the woman) was first shown 'talked to' at turn 184"
+   "finished_why": "the one person not talked to (the woman) was first shown 'talked to' at turn 184",
+   "form_six": "talked",
+   "condition_six": null,
+   "reason_six": "no tile: written in the lab, the prompt said only '1 person not talked to' in Pallet Town",
+   "names_known": "'woman (5,15) not talked to yet' in Pallet Town's list at turn 52"
   },
   {
    "game": "g2",
@@ -819,7 +975,10 @@
    "form": null,
    "condition": null,
    "reason": "exploring has no end state the list can check (written on Route 1)",
-   "finished_turn": null
+   "finished_turn": null,
+   "form_six": null,
+   "condition_six": null,
+   "reason_six": "exploring has no end state the list can check (written on Route 1)"
   },
   {
    "game": "g2",
@@ -855,7 +1014,10 @@
    "form": null,
    "condition": null,
    "reason": "exploring has no end state the list can check; no place north of Route 1 had been named",
-   "finished_turn": null
+   "finished_turn": null,
+   "form_six": null,
+   "condition_six": null,
+   "reason_six": "exploring has no end state the list can check; no place north of Route 1 had been named"
   },
   {
    "game": "g2",
@@ -893,7 +1055,12 @@
     "in": "Pallet Town"
    },
    "reason": "getting back to the town; the ledges are the way, not the end",
-   "finished_turn": null
+   "finished_turn": null,
+   "form_six": "in",
+   "condition_six": {
+    "in": "Pallet Town"
+   },
+   "reason_six": "getting back to the town; the ledges are the way, not the end"
   },
   {
    "game": "g2",
@@ -926,11 +1093,16 @@
    "at_end": false,
    "last_shown": 170,
    "game_end": 300,
-   "form": null,
-   "condition": null,
-   "reason": "the list has no HP condition",
+   "form": "healed",
+   "condition": {
+    "healed": true
+   },
+   "reason": "the whole party (Bulbasaur alone) at full HP",
    "finished_turn": 143,
-   "finished_why": "Bulbasaur at 21/21 from the observation of turn 143 (healed at home)"
+   "finished_why": "Bulbasaur at 21/21 from the observation of turn 143 (healed at home)",
+   "form_six": null,
+   "condition_six": null,
+   "reason_six": "the list has no HP condition"
   },
   {
    "game": "g2",
@@ -957,11 +1129,16 @@
    "at_end": true,
    "last_shown": 300,
    "game_end": 300,
-   "form": null,
-   "condition": null,
-   "reason": "the list has no HP condition",
+   "form": "healed",
+   "condition": {
+    "healed": true
+   },
+   "reason": "the whole party (Bulbasaur alone) at full HP; it already was at the write",
    "finished_turn": 171,
-   "finished_why": "Bulbasaur was already at 21/21 when it was written (turn 170)"
+   "finished_why": "Bulbasaur was already at 21/21 when it was written (turn 170)",
+   "form_six": null,
+   "condition_six": null,
+   "reason_six": "the list has no HP condition"
   },
   {
    "game": "g2",
@@ -988,7 +1165,7 @@
    "at_end": true,
    "last_shown": 300,
    "game_end": 300,
-   "form": "talked",
+   "form": "talked_tile",
    "condition": {
     "talked": [
      13,
@@ -997,7 +1174,16 @@
     "in": "Pallet Town"
    },
    "reason": "sign tile named in the goal",
-   "finished_turn": null
+   "finished_turn": null,
+   "form_six": "talked",
+   "condition_six": {
+    "talked": [
+     13,
+     7
+    ],
+    "in": "Pallet Town"
+   },
+   "reason_six": "sign tile named in the goal"
   },
   {
    "game": "g2",
@@ -1030,7 +1216,7 @@
    "at_end": false,
    "last_shown": 195,
    "game_end": 300,
-   "form": "talked",
+   "form": "talked_tile",
    "condition": {
     "talked": [
      5,
@@ -1039,7 +1225,16 @@
     "in": "Pallet Town"
    },
    "reason": "sign tile named in the goal",
-   "finished_turn": null
+   "finished_turn": null,
+   "form_six": "talked",
+   "condition_six": {
+    "talked": [
+     5,
+     14
+    ],
+    "in": "Pallet Town"
+   },
+   "reason_six": "sign tile named in the goal"
   },
   {
    "game": "g3",
@@ -1075,7 +1270,10 @@
    "form": null,
    "condition": null,
    "reason": "exploring has no end state the list can check",
-   "finished_turn": null
+   "finished_turn": null,
+   "form_six": null,
+   "condition_six": null,
+   "reason_six": "exploring has no end state the list can check"
   },
   {
    "game": "g3",
@@ -1113,7 +1311,12 @@
     "in": "Pallet Town"
    },
    "reason": "out of the house is the town, named in the location label",
-   "finished_turn": null
+   "finished_turn": null,
+   "form_six": "in",
+   "condition_six": {
+    "in": "Pallet Town"
+   },
+   "reason_six": "out of the house is the town, named in the location label"
   },
   {
    "game": "g3",
@@ -1140,7 +1343,7 @@
    "at_end": true,
    "last_shown": 150,
    "game_end": 150,
-   "form": "talked",
+   "form": "talked_tile",
    "condition": {
     "talked": [
      11,
@@ -1149,7 +1352,16 @@
     "in": "Pallet Town - your house 2F"
    },
    "reason": "the one sign on screen, (11,1), in the corner",
-   "finished_turn": null
+   "finished_turn": null,
+   "form_six": "talked",
+   "condition_six": {
+    "talked": [
+     11,
+     1
+    ],
+    "in": "Pallet Town - your house 2F"
+   },
+   "reason_six": "the one sign on screen, (11,1), in the corner"
   },
   {
    "game": "g3",
@@ -1181,7 +1393,12 @@
     "party": 1
    },
    "reason": "a first Pokémon",
-   "finished_turn": null
+   "finished_turn": null,
+   "form_six": "party",
+   "condition_six": {
+    "party": 1
+   },
+   "reason_six": "a first Pokémon"
   },
   {
    "game": "g3",
@@ -1208,10 +1425,17 @@
    "at_end": true,
    "last_shown": 150,
    "game_end": 150,
-   "form": "talked",
-   "condition": null,
-   "reason": "Oak had not been seen: no tile (and a person who walks has no fixed tile)",
-   "finished_turn": null
+   "form": "talked_person",
+   "condition": {
+    "talked": "PROF. OAK",
+    "in": "Pallet Town"
+   },
+   "reason": "the form needs a place the text does not give: Pallet Town, where Mom said he was ('next door'), and where his scene starts",
+   "finished_turn": null,
+   "form_six": "talked",
+   "condition_six": null,
+   "reason_six": "Oak had not been seen: no tile (and a person who walks has no fixed tile)",
+   "names_known": "'PROF. OAK' in Mom's text from turn 3 (no speaker label 'OAK' until his scene)"
   },
   {
    "game": "g3",
@@ -1247,7 +1471,10 @@
    "form": null,
    "condition": null,
    "reason": "several things; one condition holds for one",
-   "finished_turn": null
+   "finished_turn": null,
+   "form_six": null,
+   "condition_six": null,
+   "reason_six": "several things; one condition holds for one"
   },
   {
    "game": "g3",
@@ -1277,7 +1504,10 @@
    "form": null,
    "condition": null,
    "reason": "several things; one condition holds for one",
-   "finished_turn": null
+   "finished_turn": null,
+   "form_six": null,
+   "condition_six": null,
+   "reason_six": "several things; one condition holds for one"
   },
   {
    "game": "g4",
@@ -1313,7 +1543,10 @@
    "form": null,
    "condition": null,
    "reason": "exploring has no end state the list can check",
-   "finished_turn": null
+   "finished_turn": null,
+   "form_six": null,
+   "condition_six": null,
+   "reason_six": "exploring has no end state the list can check"
   },
   {
    "game": "g4",
@@ -1351,7 +1584,12 @@
     "in": "Pallet Town"
    },
    "reason": "outside is the town, named in the location label",
-   "finished_turn": null
+   "finished_turn": null,
+   "form_six": "in",
+   "condition_six": {
+    "in": "Pallet Town"
+   },
+   "reason_six": "outside is the town, named in the location label"
   },
   {
    "game": "g4",
@@ -1387,7 +1625,10 @@
    "form": null,
    "condition": null,
    "reason": "several things; one condition holds for one",
-   "finished_turn": null
+   "finished_turn": null,
+   "form_six": null,
+   "condition_six": null,
+   "reason_six": "several things; one condition holds for one"
   },
   {
    "game": "g4",
@@ -1420,7 +1661,7 @@
    "at_end": false,
    "last_shown": 41,
    "game_end": 150,
-   "form": "talked",
+   "form": "talked_tile",
    "condition": {
     "talked": [
      11,
@@ -1429,7 +1670,16 @@
     "in": "Pallet Town - your house 2F"
    },
    "reason": "the one sign on screen, (11,1)",
-   "finished_turn": null
+   "finished_turn": null,
+   "form_six": "talked",
+   "condition_six": {
+    "talked": [
+     11,
+     1
+    ],
+    "in": "Pallet Town - your house 2F"
+   },
+   "reason_six": "the one sign on screen, (11,1)"
   },
   {
    "game": "g4",
@@ -1462,10 +1712,17 @@
    "at_end": false,
    "last_shown": 96,
    "game_end": 150,
-   "form": "talked",
-   "condition": null,
-   "reason": "Oak had not been seen: no tile (and a person who walks has no fixed tile)",
-   "finished_turn": null
+   "form": "talked_person",
+   "condition": {
+    "talked": "PROF. OAK",
+    "in": "Pallet Town"
+   },
+   "reason": "the form needs a place the text does not give: Pallet Town, where Mom said he was ('next door'), and where his scene starts",
+   "finished_turn": null,
+   "form_six": "talked",
+   "condition_six": null,
+   "reason_six": "Oak had not been seen: no tile (and a person who walks has no fixed tile)",
+   "names_known": "'PROF. OAK' in Mom's text from turn 7"
   },
   {
    "game": "g4",
@@ -1492,7 +1749,7 @@
    "at_end": true,
    "last_shown": 150,
    "game_end": 150,
-   "form": "talked",
+   "form": "talked_tile",
    "condition": {
     "talked": [
      8,
@@ -1501,7 +1758,16 @@
     "in": "Pallet Town - Professor Oak's Lab"
    },
    "reason": "tile named in the goal, written in the lab",
-   "finished_turn": null
+   "finished_turn": null,
+   "form_six": "talked",
+   "condition_six": {
+    "talked": [
+     8,
+     4
+    ],
+    "in": "Pallet Town - Professor Oak's Lab"
+   },
+   "reason_six": "tile named in the goal, written in the lab"
   },
   {
    "game": "g4",
@@ -1528,7 +1794,7 @@
    "at_end": true,
    "last_shown": 150,
    "game_end": 150,
-   "form": "talked",
+   "form": "talked_tile",
    "condition": {
     "talked": [
      5,
@@ -1537,7 +1803,16 @@
     "in": "Pallet Town - Professor Oak's Lab"
    },
    "reason": "look-at tile named in the goal, written in the lab",
-   "finished_turn": null
+   "finished_turn": null,
+   "form_six": "talked",
+   "condition_six": {
+    "talked": [
+     5,
+     1
+    ],
+    "in": "Pallet Town - Professor Oak's Lab"
+   },
+   "reason_six": "look-at tile named in the goal, written in the lab"
   },
   {
    "game": "g4",
@@ -1570,7 +1845,7 @@
    "at_end": false,
    "last_shown": 65,
    "game_end": 150,
-   "form": "talked",
+   "form": "talked_tile",
    "condition": {
     "talked": [
      6,
@@ -1579,7 +1854,16 @@
     "in": "Pallet Town - Professor Oak's Lab"
    },
    "reason": "sign tile named in the goal, written in the lab",
-   "finished_turn": null
+   "finished_turn": null,
+   "form_six": "talked",
+   "condition_six": {
+    "talked": [
+     6,
+     1
+    ],
+    "in": "Pallet Town - Professor Oak's Lab"
+   },
+   "reason_six": "sign tile named in the goal, written in the lab"
   },
   {
    "game": "g4",
@@ -1612,7 +1896,7 @@
    "at_end": false,
    "last_shown": 65,
    "game_end": 150,
-   "form": "talked",
+   "form": "talked_tile",
    "condition": {
     "talked": [
      7,
@@ -1621,7 +1905,16 @@
     "in": "Pallet Town - Professor Oak's Lab"
    },
    "reason": "sign tile named in the goal, written in the lab",
-   "finished_turn": null
+   "finished_turn": null,
+   "form_six": "talked",
+   "condition_six": {
+    "talked": [
+     7,
+     1
+    ],
+    "in": "Pallet Town - Professor Oak's Lab"
+   },
+   "reason_six": "sign tile named in the goal, written in the lab"
   },
   {
    "game": "g4",
@@ -1648,7 +1941,7 @@
    "at_end": true,
    "last_shown": 150,
    "game_end": 150,
-   "form": "talked",
+   "form": "talked_tile",
    "condition": {
     "talked": [
      2,
@@ -1656,9 +1949,25 @@
     ],
     "in": "Pallet Town - Professor Oak's Lab"
    },
-   "reason": "tile named in the goal; the worker walks",
+   "also_ok": [
+    {
+     "talked": "worker",
+     "in": "Pallet Town - Professor Oak's Lab"
+    }
+   ],
+   "reason": "tile named in the goal; the worker stood there at the write (the notice: 'The worker at (2,12)'), so the check follows him",
    "finished_turn": 73,
-   "finished_why": "the worker was first shown 'talked to' at turn 73, at (2,9)"
+   "finished_why": "the worker was first shown 'talked to' at turn 73, at (2,9)",
+   "form_six": "talked",
+   "condition_six": {
+    "talked": [
+     2,
+     12
+    ],
+    "in": "Pallet Town - Professor Oak's Lab"
+   },
+   "reason_six": "tile named in the goal; the worker walks",
+   "names_known": "the notice of turn 65 named 'the worker at (2,12)'"
   },
   {
    "game": "g4",
@@ -1688,7 +1997,10 @@
    "form": null,
    "condition": null,
    "reason": "exploring has no end state the list can check",
-   "finished_turn": null
+   "finished_turn": null,
+   "form_six": null,
+   "condition_six": null,
+   "reason_six": "exploring has no end state the list can check"
   },
   {
    "game": "g4",
@@ -1715,11 +2027,18 @@
    "at_end": true,
    "last_shown": 150,
    "game_end": 150,
-   "form": null,
-   "condition": null,
-   "reason": "no form for meeting someone; 'talked' needs a tile and Oak had not been seen",
+   "form": "talked_person",
+   "condition": {
+    "talked": "PROF. OAK",
+    "in": "Pallet Town"
+   },
+   "reason": "finding him is meeting him; written in Pallet Town, where his scene starts",
    "finished_turn": 109,
-   "finished_why": "Oak's scene began in the act of turn 108 (\"OAK: Hey! Wait!\")"
+   "finished_why": "Oak's scene began in the act of turn 108 (\"OAK: Hey! Wait!\")",
+   "form_six": null,
+   "condition_six": null,
+   "reason_six": "no form for meeting someone; 'talked' needs a tile and Oak had not been seen",
+   "names_known": "'PROF. OAK' in Mom's text from turn 7 and the aide's from turn 16"
   }
  ]
 }
