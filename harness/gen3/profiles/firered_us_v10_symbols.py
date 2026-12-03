@@ -249,6 +249,10 @@ SYMBOLS = {
     "Task_ReturnToItemListAfterItemPurchase":                     (0x0809BF68, 0x30),  # l
     "gText_Var1CertainlyHowMany":                                 (0x08416766, 0x28),  # g
     "gText_HereYouGoThankYou":                                    (0x084167E7, 0x19),  # g
+    "gText_QuitShopping":                                         (0x08416757, 0xF),  # g
+    "gText_CloseBag":                                             (0x084162F5, 0xA),  # g
+    "sTMHMMoves":                                                 (0x0845A80C, 0x74),  # l
+    "gText_ReturnToPC":                                           (0x084178BE, 0x12),  # g
     "sNamingScreen":                                              (0x0203998C, 0x4),  # l
     "Task_NamingScreen":                                          (0x0809DD88, 0x96),  # l
     "Task_HandleInput":                                           (0x0809F26C, 0x30),  # l

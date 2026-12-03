@@ -123,12 +123,16 @@ scrolls too); GRID, each entry has a (row, column) on screen and all four direct
 class Choice:
     """One entry of a menu: the ``label`` a ``choose`` names, what the entry shows besides it
     (``info``: a quantity, a price, a move's PP and type, a Pokémon's level and HP), its place on a
-    grid (``at``), and, for an item of a bag pocket not shown now, that pocket's index (``pocket``)."""
+    grid (``at``), and, for an item of a bag pocket not shown now, that pocket's index (``pocket``).
+    ``about`` is the text the screen shows for the entry while the cursor is on it (WP2.19: an
+    item's description in the bag, the Mart's buy list and the PC's withdraw list); it is not part
+    of ``line``, which a choose is matched against."""
 
     label: str
     info: str = ""
     at: tuple[int, int] | None = None
     pocket: int | None = None
+    about: str = ""
 
     @property
     def line(self) -> str:
@@ -175,20 +179,32 @@ def choice_text(menu: Menu, types: bool = True) -> str:
     """The menu as the ``menu_choice`` switch shows it: the question, the entries one per line
     with what each shows (no cursor mark, no grid), the other pockets' items for the bag, and one
     line on how to pick, with the menu's ``note`` just before that line. Nothing about the d-pad. With ``types`` False a move list gives no types,
-    which the screen shows only for the move under the cursor (``prompt.choice_types``)."""
+    which the screen shows only for the move under the cursor (``prompt.choice_types``). An entry
+    with an ``about`` (an item's description, WP2.19) is "LINE: about"; the other pockets' items,
+    when they have one, are listed one per line under a line naming their pocket."""
+    def entry(c: Choice) -> str:
+        line = c.line if types else f"{c.label} {_MOVE_TYPE.sub(r'\1)', c.info)}".rstrip()
+        return f"{line}: {c.about}" if c.about else line
+
     lines = [menu.question] if menu.question else []
     if menu.pocket_name is not None:
         lines.append(f"Bag pocket: {menu.pocket_name}")
     shown = menu.shown
-    lines += [c.line if types else f"{c.label} {_MOVE_TYPE.sub(r'\1)', c.info)}".rstrip() for c in shown]
+    lines += [entry(c) for c in shown]
     others = [c for c in menu.choices if c.pocket is not None]
     if others:
-        groups: dict[int, list[str]] = {}
+        groups: dict[int, list[Choice]] = {}
         for c in others:
-            groups.setdefault(c.pocket, []).append(c.line)
+            groups.setdefault(c.pocket, []).append(c)
         names = menu.pockets
-        lines.append("Other pockets: " + " ".join(
-            f"{names[p] if p < len(names) else '?'}: {', '.join(items)}." for p, items in groups.items()))
+        if any(c.about for c in others):
+            for p, items in groups.items():
+                lines.append(f"In the {names[p] if p < len(names) else '?'} pocket:")
+                lines += [entry(c) for c in items]
+        else:
+            lines.append("Other pockets: " + " ".join(
+                f"{names[p] if p < len(names) else '?'}: {', '.join(c.line for c in items)}."
+                for p, items in groups.items()))
     if menu.note:
         lines.append(menu.note)
     first = shown[0].label if shown else (menu.choices[0].label if menu.choices else "NAME")
@@ -403,7 +419,13 @@ SHOP_ITEM_ID = 5                # shop task: tItemId = data[5]
 # struct Item gItems[] (include/item.h), 44 bytes
 ITEM_SIZE = 44
 ITEM_PRICE = 0x10               # u16 price
+ITEM_DESCRIPTION = 0x14         # const u8 *description (ItemId_GetDescription)
 ITEM_IMPORTANCE = 0x18          # u8 importance: 1 for key items and HMs
+ITEM_POCKET = 0x1A              # u8 pocket: POCKET_* (include/constants/global.h)
+POCKET_TM_CASE = 4              # POCKET_TM_CASE: a TM or HM
+ITEM_TM01 = 289                 # ITEM_TM01_FOCUS_PUNCH (include/constants/items.h): sTMHMMoves[item - ITEM_TM01]
+TMHM_COUNT = 58                 # NUM_TECHNICAL_MACHINES + NUM_HIDDEN_MACHINES (sTMHMMoves is 0x74 bytes)
+DESCRIPTION_READ = 160          # bytes read for an item description (longest in the ROM: 108)
 # struct NamingScreenData (src/naming_screen.c)
 NAMING_TEXT = 0x1800            # u8 textBuffer[0x10]: the name typed so far
 NAMING_STATE = 0x1E10           # u8 state: STATE_HANDLE_INPUT (2) takes keys
@@ -680,6 +702,10 @@ class _Addr:
         self.items = sym("gItems")
         self.text_certainly_how_many = sym("gText_Var1CertainlyHowMany")
         self.text_here_you_go = sym("gText_HereYouGoThankYou")
+        self.text_quit_shopping = sym("gText_QuitShopping")
+        self.text_close_bag = sym("gText_CloseBag")
+        self.text_return_to_pc = sym("gText_ReturnToPC")
+        self.tmhm_moves = sym("sTMHMMoves")
         self.text_how_many_sell = sym("gText_HowManyWouldYouLikeToSell")
         self.text_turned_over = sym("gText_TurnedOverItemsWorthYen")
         self.text_toss_how_many = sym("gText_TossOutHowManyStrVar1s")
@@ -1194,6 +1220,29 @@ def _item_price(sig: _Signals, item: int) -> int:
     return sig.bridge.read16(sig.a.items + ITEM_SIZE * item + ITEM_PRICE)
 
 
+def _one_line(text: str | None) -> str:
+    return " ".join(text.split()) if text else ""
+
+
+def _item_description(sig: _Signals, item: int, *, tm_move: bool = False) -> str:
+    """The description the game shows for ``item`` (``gItems[item].description``) on one line, ""
+    when it cannot be read. With ``tm_move``, a TM or HM gives the name of its move instead, as the
+    PC's withdraw list shows it (ItemPc_MoveCursorFunc)."""
+    if item not in sig.profile.item_rom_names:
+        return ""
+    entry = sig.a.items + ITEM_SIZE * item
+    if tm_move and sig.bridge.read8(entry + ITEM_POCKET) == POCKET_TM_CASE and 0 <= item - ITEM_TM01 < TMHM_COUNT:
+        move = sig.bridge.read16(sig.a.tmhm_moves + 2 * (item - ITEM_TM01))
+        return sig.profile.move_rom_names.get(move, "")
+    return _one_line(_string_at(sig, sig.bridge.read32(entry + ITEM_DESCRIPTION), limit=DESCRIPTION_READ))
+
+
+def _described(label: str | None, about: str) -> str | None:
+    """The line a list's text ends with: the entry under the cursor and the text the screen shows
+    for it, in the box below the list (WP2.19)."""
+    return f"{label}: {about}" if label and about else None
+
+
 def _message_window_text(sig: _Signals) -> str | None:
     """A menu screen's message box (DisplayMessageAndContinueTask's window sMessageWindowId,
     or a bag window), printed from gStringVar4. While its printer runs, the part printed so
@@ -1610,12 +1659,18 @@ def _bag_text(sig: _Signals, moving: bool = False) -> str | None:
             return ""
         return "x%d" % stack.quantity
 
+    def about(index: int) -> str:
+        # PrintItemDescriptionOnMessageWindow: the item's description, "CLOSE BAG" on the last entry
+        if 0 <= index < len(stacks):
+            return _item_description(sig, stacks[index].item_id)
+        return _one_line(_string_at(sig, sig.a.text_close_bag))
+
     labels = []
     choices = []
     for label, index in lst["entries"]:
         info = quantity(pocket, stacks[index]) if label is not None and 0 <= index < len(stacks) else ""
         if label is not None:
-            choices.append(Choice(label, info))
+            choices.append(Choice(label, info, about=about(index) if sig.want_menu else ""))
         labels.append("%s %s" % (label, info) if info else label)
     name = _string_at(sig, sig.bridge.read32(sig.a.pocket_names + 4 * pocket)) or "?"
     switching = sig.bridge.read8(sig.a.bag_state + BAG_STATE_LOCATION) not in BAG_LOCATIONS_NO_SWITCH
@@ -1624,7 +1679,8 @@ def _bag_text(sig: _Signals, moving: bool = False) -> str | None:
                       for p in range(BAG_POCKET_COUNT)) if switching else ()
         for p in range(len(names)):     # the other pockets' items, which a choose opens the pocket for
             if p != pocket:
-                choices += [Choice(sig.profile.item_rom_names.get(s.item_id, "?"), quantity(p, s), pocket=p)
+                choices += [Choice(sig.profile.item_rom_names.get(s.item_id, "?"), quantity(p, s), pocket=p,
+                                   about=_item_description(sig, s.item_id))
                             for s in bag[POCKETS[p][0]]]
         deposit = sig.bridge.read8(sig.a.bag_state + BAG_STATE_LOCATION) == BAG_LOCATION_ITEM_PC
         _offer(sig, choices, lst["cursor"], "%s: choose an item to store in the PC" % (
@@ -1647,7 +1703,14 @@ def _bag_text(sig: _Signals, moving: bool = False) -> str | None:
         if origin < len(stacks):
             name = sig.profile.item_rom_names.get(stacks[origin].item_id, "?")
             head += "\nMoving %s: choose where to put it" % name
-    return _join(head, _list_text(labels, lst["cursor"], lst["first"], lst["shown"]))
+        return _join(head, _list_text(labels, lst["cursor"], lst["first"], lst["shown"]))
+    # The box under the list shows the description of the entry under the cursor (WP2.19).
+    cursor = lst["cursor"]
+    shown = None
+    if 0 <= cursor < len(lst["entries"]):
+        label, index = lst["entries"][cursor]
+        shown = _described(label, about(index))
+    return _join(head, _list_text(labels, cursor, lst["first"], lst["shown"]), shown)
 
 
 def _bag_quantity_text(sig: _Signals, task: str) -> str | None:
@@ -1782,11 +1845,22 @@ def _buy_menu(sig: _Signals) -> ModeState:
         lst = _list_menu(sig, all_labels=sig.want_menu)
         text = None
         if lst is not None:
+            def about(index: int) -> str:
+                # BuyMenuPrintItemDescriptionAndShowItemIcon: the description, "Quit shopping." on CANCEL
+                if index == LIST_CANCEL_INDEX:
+                    return _one_line(_string_at(sig, a.text_quit_shopping))
+                return _item_description(sig, index)
+
             labels = [label if label is None or index == LIST_CANCEL_INDEX
                       else "%s %s" % (label, _money(_item_price(sig, index))) for label, index in lst["entries"]]
-            text = _list_text(labels, lst["cursor"], lst["first"], lst["shown"])
-            _offer(sig, [Choice(label) if index == LIST_CANCEL_INDEX else Choice(label, _money(_item_price(sig, index)))
-                         for label, index in lst["entries"]], lst["cursor"])
+            cursor = lst["cursor"]
+            shown = None
+            if 0 <= cursor < len(lst["entries"]):
+                shown = _described(lst["entries"][cursor][0], about(lst["entries"][cursor][1]))
+            text = _join(_list_text(labels, cursor, lst["first"], lst["shown"]), shown)
+            if sig.want_menu:
+                _offer(sig, [Choice(label, "" if index == LIST_CANCEL_INDEX else _money(_item_price(sig, index)),
+                                    about=about(index)) for label, index in lst["entries"]], cursor)
         return _state(OTHER, "shop_list", True, MENU, text, sig, "Task_BuyMenu")
     return _state(OTHER, "shop_list", False, None, None, sig, "buy menu, no input task")
 
@@ -2101,16 +2175,27 @@ def _item_pc(sig: _Signals) -> ModeState:
         lst = _list_menu(sig, all_labels=sig.want_menu and not moving)
         text = None
         if lst is not None:
+            def about(index: int) -> str:
+                # ItemPc_MoveCursorFunc: the description (a TM's move name), "Return to the PC." on CANCEL
+                if 0 <= index < len(stacks):
+                    return _item_description(sig, stacks[index].item_id, tm_move=True)
+                return _one_line(_string_at(sig, a.text_return_to_pc))
+
             labels = [label if label is None or not 0 <= index < len(stacks)
                       else "%s x%d" % (label, stacks[index].quantity) for label, index in lst["entries"]]
             head = (_pc_text(sig, "gText_WithdrawItem") or "WITHDRAW ITEM").replace("\n", " ")
+            cursor = lst["cursor"]
+            shown = None
             if not moving:
-                _offer(sig, [Choice(label, "x%d" % stacks[index].quantity if 0 <= index < len(stacks) else "")
-                             for label, index in lst["entries"]], lst["cursor"], head)
+                if sig.want_menu:
+                    _offer(sig, [Choice(label, "x%d" % stacks[index].quantity if 0 <= index < len(stacks) else "",
+                                        about=about(index)) for label, index in lst["entries"]], cursor, head)
+                if 0 <= cursor < len(lst["entries"]):
+                    shown = _described(lst["entries"][cursor][0], about(lst["entries"][cursor][1]))
             if moving:
                 data = sig.task(task)
                 head += "\nMoving %s: choose where to put it" % item(data)
-            text = _join(head, _list_text(labels, lst["cursor"], lst["first"], lst["shown"]))
+            text = _join(head, _list_text(labels, cursor, lst["first"], lst["shown"]), shown)
         return _state(OTHER, "pc_items", not sig.printing, MENU, text, sig, task)
     return _state(OTHER, "pc_items", False, None, None, sig, "item PC, no input task")
 
@@ -2293,6 +2378,10 @@ def read_mode(bridge, profile, *, menu: bool = False) -> ModeState:
     party menu prints from ROM ("It won't have any effect.", detail ``dialog``, also in battle),
     the evolution scene's messages (detail ``evolution``), the naming screen (title, name so far, the key or button under the
     cursor) and the Pokédex (its lists, the species on a page).
+    Item descriptions (WP2.19): the bag (in and out of battle, selling, DEPOSIT ITEM), the Mart's
+    buy list and the PC's withdraw list end with the line the box under the list shows for the
+    entry under the cursor, "LABEL: description" ("CANCEL: CLOSE BAG", "CANCEL: Quit shopping.",
+    "CANCEL: Return to the PC."; a TM in the PC shows its move's name); not while an item is moved.
     The PC (WP2.16): "Which PC should be accessed?" with its entries (``multichoice``), the
     player's PC menu (``pc_menu``), item storage's menu with the message for the entry under
     the cursor (``pc_item_storage``), the withdraw list with quantities (``pc_items``), its
@@ -2328,7 +2417,8 @@ def read_mode(bridge, profile, *, menu: bool = False) -> ModeState:
     bag's item submenu, the start menu (wraps), yes/no boxes (field, bag, Mart, battle, save, the PC's
     boxes), script multichoice boxes, the PC choice, the Mart's BUY / SELL box and its list (every
     entry), the blackboard grid, the PC's menus (each entry with its own description) and its withdraw
-    list and submenu. Not read, so pressed by buttons: quantity boxes, the naming screen, the town map,
+    list and submenu. The entries of the bag (all pockets), the buy list and the withdraw list each carry
+    the description the screen shows for them (``Choice.about``, WP2.19). Not read, so pressed by buttons: quantity boxes, the naming screen, the town map,
     the option menu, the summary's move pages, the move reordering, the Pokédex, the PC's boxes, an item
     being moved in the bag or the PC. With ``menu`` False (every other caller) nothing of it is read and
     ``text`` is the same.

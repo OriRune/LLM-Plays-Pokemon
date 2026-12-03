@@ -36,6 +36,9 @@ WHICH_PC_ENTRIES = ["SOMEONE'S PC", "RED's PC", "PROF. OAK's PC", "LOG OFF"]
 TOP = "What would you like to do?"
 TOP_ENTRIES = ["ITEM STORAGE", "MAILBOX", "TURN OFF"]
 ITEM_STORAGE_ENTRIES = ["WITHDRAW ITEM", "DEPOSIT ITEM", "CANCEL"]
+# The box under a list of items shows the description of the one under the cursor (WP2.19)
+POTION_ABOUT = "POTION: A spray-type wound medicine. It restores the HP of one POKéMON by 20 points."
+PC_CANCEL_ABOUT = "CANCEL: Return to the PC."
 ITEM_STORAGE_MESSAGES = ["Take out items from the PC.", "Store items in the PC.", "Go back to the\nprevious menu."]
 STORAGE_ENTRIES = ["WITHDRAW POKéMON", "DEPOSIT POKéMON", "MOVE POKéMON", "MOVE ITEMS", "SEE YA!"]
 STORAGE_MESSAGES = ["You can withdraw a POKéMON if you\nhave any in a BOX.",
@@ -259,9 +262,9 @@ def test_bedroom_pc_withdraws_the_potion(bridge):
     d.walk_menu("item_storage", "pc_item_storage", ITEM_STORAGE_MESSAGES, ITEM_STORAGE_ENTRIES)
     r = d.choose("WITHDRAW ITEM")
     assert r.feedback == "Pressed A: the list of items stored in the PC opened, cursor on POTION x1."
-    d.check("withdraw_list", "pc_items", "WITHDRAW ITEM\n> POTION x1\n  CANCEL")
+    d.check("withdraw_list", "pc_items", "WITHDRAW ITEM\n> POTION x1\n  CANCEL\n" + POTION_ABOUT)
     assert d.run(DOWN).feedback == "Pressed DOWN: cursor is now on CANCEL."
-    d.check("withdraw_list_cancel", "pc_items", "WITHDRAW ITEM\n  POTION x1\n> CANCEL")
+    d.check("withdraw_list_cancel", "pc_items", "WITHDRAW ITEM\n  POTION x1\n> CANCEL\n" + PC_CANCEL_ABOUT)
     r = d.run(UP, A, DOWN)          # a new question stops what follows
     assert r.feedback == "Pressed UP, A: cursor is now on POTION x1, then an item submenu opened."
     assert r.stop_event == "dialog_changed" and r.executed == (UP, A)
@@ -272,7 +275,7 @@ def test_bedroom_pc_withdraws_the_potion(bridge):
     assert r.seen_text == ("Withdrew 1\nPOTION(s).",)
     assert r.feedback == ("Pressed A: answered WITHDRAW. The text was advanced for you (1 box), and now the list "
                           "of items stored in the PC is open. Bag gained Potion x1.")
-    d.check("withdrawn", "pc_items", "WITHDRAW ITEM\n> CANCEL")
+    d.check("withdrawn", "pc_items", "WITHDRAW ITEM\n> CANCEL\n" + PC_CANCEL_ABOUT)
     assert "Bag: ITEMS: Potion x1" in d.adapter.observe().facts_text
     assert d.run(B).feedback == "Pressed B: went back to the item storage menu, cursor on WITHDRAW ITEM."
     r = d.choose("WITHDRAW ITEM")
@@ -293,7 +296,7 @@ def test_bedroom_pc_quantities_and_deposit(bridge):
     r = d.choose("DEPOSIT ITEM")
     assert r.feedback == "Pressed DOWN, A: cursor is now on DEPOSIT ITEM, then the bag opened, cursor on POTION x3."
     d.check("deposit_bag", "bag", "DEPOSIT ITEM: choose an item from your bag (ITEMS pocket) to store in the PC\n"
-                                  "> POTION x3\n  CANCEL")
+                                  "> POTION x3\n  CANCEL\n" + POTION_ABOUT)
     r = d.run(A)
     assert r.feedback == "Pressed A: a quantity box appeared."
     controls = "UP and DOWN change the amount by 1, RIGHT and LEFT by 10 (from 1 to 3). A chooses it, B cancels."
@@ -305,11 +308,11 @@ def test_bedroom_pc_quantities_and_deposit(bridge):
     r = d.run(A)
     assert r.feedback == "Pressed A: the bag opened, cursor on POTION x1. Bag lost Potion x2."
     d.check("deposited", "bag", "DEPOSIT ITEM: choose an item from your bag (ITEMS pocket) to store in the PC\n"
-                                "> POTION x1\n  CANCEL")
+                                "> POTION x1\n  CANCEL\n" + POTION_ABOUT)
     d.choose("CANCEL")
     d.check("back_from_deposit", "pc_item_storage", menu(ITEM_STORAGE_MESSAGES[1], ITEM_STORAGE_ENTRIES, 1))
     d.choose("WITHDRAW ITEM")
-    d.check("pc_list_3", "pc_items", "WITHDRAW ITEM\n> POTION x3\n  CANCEL")
+    d.check("pc_list_3", "pc_items", "WITHDRAW ITEM\n> POTION x3\n  CANCEL\n" + POTION_ABOUT)
     d.choose("POTION x3")
     r = d.choose("WITHDRAW")
     assert r.feedback == "Pressed A: answered WITHDRAW."
@@ -324,7 +327,7 @@ def test_bedroom_pc_quantities_and_deposit(bridge):
     assert r.feedback == "Pressed A: a message appeared. Bag gained Potion x1."
     d.check("withdrew_message", "dialog", "Withdrew 1\nPOTION(s).")
     r = d.run(A)
-    d.check("withdrew_one", "pc_items", "WITHDRAW ITEM\n> POTION x2\n  CANCEL")
+    d.check("withdrew_one", "pc_items", "WITHDRAW ITEM\n> POTION x2\n  CANCEL\n" + POTION_ABOUT)
     assert "Bag: ITEMS: Potion x2" in d.adapter.observe().facts_text
 
 

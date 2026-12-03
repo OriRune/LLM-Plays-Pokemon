@@ -166,11 +166,15 @@ def test_give_and_take_show_on_the_bag_screen(bridge):
     _press(a, "START")
     _cursor_to(a, "BAG")
     _press(a, "A")
-    assert _screen(a).text == "Bag pocket: ITEMS >\nLEFT and RIGHT change the pocket.\n> POTION x4\n  ANTIDOTE x2\n  CANCEL"
+    assert _screen(a).text == ("Bag pocket: ITEMS >\nLEFT and RIGHT change the pocket.\n> POTION x4\n  ANTIDOTE x2\n  CANCEL\n"
+                               "POTION: A spray-type wound medicine. It restores the HP of one POKéMON by 20 points.")
     _press(a, "RIGHT")
-    assert _screen(a).text == "Bag pocket: < KEY ITEMS >\nLEFT and RIGHT change the pocket.\n> TM CASE\n  BERRY POUCH\n  OAK'S PARCEL\n  CANCEL"
+    assert _screen(a).text == ("Bag pocket: < KEY ITEMS >\nLEFT and RIGHT change the pocket.\n> TM CASE\n  BERRY POUCH\n"
+                               "  OAK'S PARCEL\n  CANCEL\nTM CASE: A case that holds TMs and HMs. It is attached to the "
+                               "BAG's compartment for important items.")
     _press(a, "RIGHT")
-    assert _screen(a).text == "Bag pocket: < POKé BALLS\nLEFT and RIGHT change the pocket.\n> POKé BALL x7\n  CANCEL"
+    assert _screen(a).text == ("Bag pocket: < POKé BALLS\nLEFT and RIGHT change the pocket.\n> POKé BALL x7\n  CANCEL\n"
+                               "POKé BALL: A BALL thrown to catch a wild POKéMON. It is designed in a capsule style.")
 
 
 @pytest.mark.rom

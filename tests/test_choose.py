@@ -30,6 +30,11 @@ from harness.gen3.mode import COLUMN, GRID, Choice, Menu, choice_text
 ROOT = Path(__file__).resolve().parent
 STATES = ROOT.parent / "states" / "firered"
 FIX = ROOT / "fixtures"
+# What the box under a list of items shows, which every entry of a choice list carries (WP2.19)
+POTION_ABOUT = "A spray-type wound medicine. It restores the HP of one POKéMON by 20 points."
+ANTIDOTE_ABOUT = "A spray-type medicine. It heals one POKéMON from a poisoning."
+BALL_ABOUT = "A BALL thrown to catch a wild POKéMON. It is designed in a capsule style."
+TV_ABOUT = "A television set that is tuned to a program with useful tips for novice TRAINERS."
 A, B, UP, DOWN, LEFT, RIGHT, START = Button.A, Button.B, Button.UP, Button.DOWN, Button.LEFT, Button.RIGHT, Button.START
 
 
@@ -200,8 +205,9 @@ def test_a_move_with_no_pp_and_an_item_in_another_pocket(bridge):
     assert r.feedback.startswith("Chose FIGHT: the move list opened, then SCRATCH has no PP left, so no move was used.")
     r = run(adapter, B, "bag")
     assert adapter.observe().dialog_text == (
-        "Bag pocket: KEY ITEMS\nTEACHY TV\nCANCEL\n"
-        "Other pockets: ITEMS: POTION x5, ANTIDOTE x1. POKé BALLS: POKé BALL x11.\n"
+        f"Bag pocket: KEY ITEMS\nTEACHY TV: {TV_ABOUT}\nCANCEL: CLOSE BAG\n"
+        f"In the ITEMS pocket:\nPOTION x5: {POTION_ABOUT}\nANTIDOTE x1: {ANTIDOTE_ABOUT}\n"
+        f"In the POKé BALLS pocket:\nPOKé BALL x11: {BALL_ABOUT}\n"
         'Send {"choose": "TEACHY TV"} to pick one; an item in another pocket can be chosen too.')
     r = run(adapter, "Poke Ball")
     assert r.feedback == "Chose POKé BALL from the POKé BALLS pocket: an item submenu opened."
@@ -287,7 +293,10 @@ def test_the_mart(bridge):
     assert adapter.observe().dialog_text == ("Hi, there!\nMay I help you?\nBUY\nSELL\nSEE YA!\n"
                                              'Send {"choose": "BUY"} to pick one.')
     assert run(adapter, "buy").feedback == "Chose BUY: the shop's item list opened."
-    assert adapter.observe().dialog_text == ("POKé BALL ¥200\nPOTION ¥300\nANTIDOTE ¥100\nPARLYZ HEAL ¥200\nCANCEL\n"
+    assert adapter.observe().dialog_text == (f"POKé BALL ¥200: {BALL_ABOUT}\nPOTION ¥300: {POTION_ABOUT}\n"
+                                             f"ANTIDOTE ¥100: {ANTIDOTE_ABOUT}\n"
+                                             "PARLYZ HEAL ¥200: A spray-type medicine. It heals one POKéMON from "
+                                             "paralysis.\nCANCEL: Quit shopping.\n"
                                              'Send {"choose": "POKé BALL"} to pick one.')
     assert run(adapter, "parlyz heal").feedback == "Chose PARLYZ HEAL: a quantity box appeared."
     assert run(adapter, B, "cancel").feedback.endswith("then chose CANCEL: a choice menu appeared.")
@@ -304,7 +313,7 @@ def test_a_list_that_scrolls(bridge):
     run(adapter, START)
     run(adapter, "bag")
     text = adapter.observe().dialog_text
-    assert "ETHER x2\nCANCEL" in text and "(more below)" not in text   # every entry, not only the window
+    assert "\nETHER x2: " in text and "\nCANCEL: CLOSE BAG\n" in text and "(more below)" not in text   # every entry
     r = run(adapter, "ether")
     assert chosen(r)["moves"] == ["DOWN"] * 10 and r.feedback == "Chose ETHER: an item submenu opened."
     assert "(more above)" in act.read_mode(bridge, adapter.profile).text or True
@@ -323,7 +332,8 @@ def test_the_pc(bridge):
         "WITHDRAW ITEM (Take out items from the PC.)\nDEPOSIT ITEM (Store items in the PC.)\n"
         'CANCEL (Go back to the previous menu.)\nSend {"choose": "WITHDRAW ITEM"} to pick one.')
     assert run(adapter, "withdraw").feedback == "Chose WITHDRAW ITEM: the list of items stored in the PC opened."
-    assert adapter.observe().dialog_text == 'WITHDRAW ITEM\nPOTION x1\nCANCEL\nSend {"choose": "POTION"} to pick one.'
+    assert adapter.observe().dialog_text == (f'WITHDRAW ITEM\nPOTION x1: {POTION_ABOUT}\nCANCEL: Return to the PC.\n'
+                                             'Send {"choose": "POTION"} to pick one.')
     assert run(adapter, "potion").feedback == "Chose POTION: an item submenu opened."
     assert run(adapter, "cancel").feedback == "Chose CANCEL: went back to the list of items stored in the PC."
     assert run(adapter, "cancel").feedback == "Chose CANCEL: went back to the item storage menu."
@@ -565,8 +575,9 @@ def test_a_large_bag_in_the_field(bridge):
     assert act.read_mode(bridge, adapter.profile).text.startswith("REPEL is selected.")
     run(adapter, B)
     text = adapter.observe().dialog_text
-    assert text.startswith("Bag pocket: ITEMS\nPOTION x1\nANTIDOTE x3\n") and "REPEL x3\nCANCEL\n" in text
-    assert "Other pockets: POKé BALLS: POKé BALL x5, ULTRA BALL x2." in text and len(text.splitlines()) == 34
+    assert text.startswith(f"Bag pocket: ITEMS\nPOTION x1: {POTION_ABOUT}\nANTIDOTE x3: {ANTIDOTE_ABOUT}\n")
+    assert "\nREPEL x3: " in text and "\nCANCEL: CLOSE BAG\nIn the POKé BALLS pocket:\n" in text
+    assert f"\nPOKé BALL x5: {BALL_ABOUT}\nULTRA BALL x2: " in text and len(text.splitlines()) == 36
     r = run(adapter, "ultra ball", "cancel", "potion")     # another pocket, back, then all the way up
     assert r.feedback == ("Chose ULTRA BALL from the POKé BALLS pocket: an item submenu opened, then chose CANCEL: "
                           "went back to the bag, then chose POTION from the ITEMS pocket: an item submenu opened.")
@@ -589,9 +600,10 @@ def test_a_large_bag_in_battle(bridge, monkeypatch):
     assert chosen(r, 1)["moves"] == ["RIGHT", "DOWN"] and "Bag lost Great Ball x1." in r.feedback
     r = run(adapter, "bag")
     text = adapter.observe().dialog_text
-    assert text.startswith("Bag pocket: POKé BALLS\nPOKé BALL x11\nGREAT BALL x1\nCANCEL\nOther pockets: ")
-    others = text.split("Other pockets: ")[1]
-    assert all(f"{name} x" in others for name in LARGE_BAG) and "KEY ITEMS: TEACHY TV." in others
+    assert text.startswith(f"Bag pocket: POKé BALLS\nPOKé BALL x11: {BALL_ABOUT}\nGREAT BALL x1: ")
+    assert "\nCANCEL: CLOSE BAG\nIn the ITEMS pocket:\n" in text
+    others = text.split("In the ITEMS pocket:\n")[1]
+    assert all(f"\n{name} x3: " in others for name in LARGE_BAG[1:]) and f"In the KEY ITEMS pocket:\nTEACHY TV: {TV_ABOUT}" in others
     r = run(adapter, "max elixir", "use", "charmeleon")     # the 25th of 31 entries, from another pocket
     assert chosen(r, 0)["pocket"] == "ITEMS" and chosen(r, 0)["moves"] == ["LEFT", "LEFT"] + ["DOWN"] * 24
     assert r.feedback.startswith("Chose MAX ELIXIR from the ITEMS pocket: an item submenu opened, then chose USE: the "

@@ -813,16 +813,18 @@ def test_bag_pocket_changes_are_named(adapter):
             break
         play("DOWN")
     r, o = play("A")
-    assert o.dialog_text == "Bag pocket: ITEMS >\nLEFT and RIGHT change the pocket.\n> POTION x1\n  CANCEL"
+    assert o.dialog_text == ("Bag pocket: ITEMS >\nLEFT and RIGHT change the pocket.\n> POTION x1\n  CANCEL\n"
+                             "POTION: A spray-type wound medicine. It restores the HP of one POKéMON by 20 points.")
     r, o = play("RIGHT2")
     assert r.feedback == "Pressed RIGHT x2: the pocket changed to POKé BALLS, cursor on POKé BALL x5."
-    assert o.dialog_text == "Bag pocket: < POKé BALLS\nLEFT and RIGHT change the pocket.\n> POKé BALL x5\n  CANCEL"
+    assert o.dialog_text == ("Bag pocket: < POKé BALLS\nLEFT and RIGHT change the pocket.\n> POKé BALL x5\n  CANCEL\n"
+                             "POKé BALL: A BALL thrown to catch a wild POKéMON. It is designed in a capsule style.")
     r, o = play("RIGHT")                              # the last pocket: no arrow to the right
     assert r.feedback == "Nothing changed after RIGHT."
     r, o = play("DOWN LEFT")
     assert r.feedback == ("Pressed DOWN, LEFT: cursor is now on CANCEL, then the pocket changed to KEY ITEMS, "
                           "cursor on CANCEL.")
-    assert o.dialog_text == "Bag pocket: < KEY ITEMS >\nLEFT and RIGHT change the pocket.\n> CANCEL"
+    assert o.dialog_text == "Bag pocket: < KEY ITEMS >\nLEFT and RIGHT change the pocket.\n> CANCEL\nCANCEL: CLOSE BAG"
     r, o = play("LEFT")
     assert r.feedback == "Pressed LEFT: the pocket changed to ITEMS, cursor on POTION x1."
 
