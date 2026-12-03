@@ -1,0 +1,261 @@
+{
+ "v": 1,
+ "goals": [
+  "OAK POKÉMON RESEARCH LAB"
+ ],
+ "entries": [
+  {
+   "name": "Mom",
+   "text": "Mom told me that Professor Oak is next door and is looking for me.",
+   "written": 3,
+   "changed": 3,
+   "basis": "told",
+   "place": "Pallet Town"
+  },
+  {
+   "name": "Prof. Oak",
+   "text": "He is next door to my house and is looking for me.",
+   "written": 3,
+   "changed": 3,
+   "basis": "told",
+   "place": "Pallet Town"
+  },
+  {
+   "name": "Bulbasaur",
+   "text": "The grass-type Pokémon I chose from Professor Oak. It is currently Lv 8.",
+   "written": 42,
+   "changed": 175,
+   "basis": "saw",
+   "place": "Route 1"
+  },
+  {
+   "name": "Rival Blue",
+   "text": "A competitive trainer who received Charmander and wants to battle.",
+   "written": 57,
+   "changed": 172,
+   "basis": "told",
+   "place": "Route 1"
+  },
+  {
+   "name": "PC",
+   "text": "Allows storing and recalling items and POKéMON as data.",
+   "written": 123,
+   "changed": 219,
+   "basis": "saw",
+   "place": "Viridian City - Pokémon Center 1F"
+  },
+  {
+   "name": "Viridian City",
+   "text": "The town I entered after traveling through Route 1.",
+   "written": 184,
+   "changed": 184,
+   "basis": "saw",
+   "place": "Viridian City"
+  },
+  {
+   "name": "Pokémon Center",
+   "text": "Centers heal tired, hurt, or fainted POKéMON and make them completely healthy.",
+   "written": 242,
+   "changed": 266,
+   "basis": "told",
+   "place": "Viridian City"
+  },
+  {
+   "name": "Caterpie vs Weedle",
+   "text": "Caterpie has no poison, but Weedle does. Watch out for Weedle's Poison Sting.",
+   "written": 291,
+   "changed": 291,
+   "basis": "told",
+   "place": "Viridian City - Pokémon Center 1F"
+  },
+  {
+   "name": "Viridian City - Mart",
+   "text": "The Mart is a place in Viridian City where I received Oak's Parcel.",
+   "written": 336,
+   "changed": 336,
+   "basis": "saw",
+   "place": "Viridian City"
+  },
+  {
+   "name": "Speary",
+   "text": "A Spearow-like Pokémon (Speary) was at (6,6) and made a 'Tetweet!' sound.",
+   "written": 389,
+   "changed": 389,
+   "basis": "saw",
+   "place": "Viridian City - House"
+  },
+  {
+   "name": "Viridian City - House",
+   "text": "The house at (25,11) seems to be a dead end for my current objective.",
+   "written": 401,
+   "changed": 619,
+   "basis": "saw",
+   "place": "Viridian City"
+  },
+  {
+   "name": "gate_block",
+   "text": "An old man at (21,11) forbids entry to the area beyond him.",
+   "written": 426,
+   "changed": 426,
+   "basis": "saw",
+   "place": "Viridian City"
+  },
+  {
+   "name": "Viridian City - School",
+   "text": "The location where I am currently.",
+   "written": 590,
+   "changed": 590,
+   "basis": "saw",
+   "place": "Viridian City - School"
+  },
+  {
+   "name": "Route 22",
+   "text": "Route 22 is located west of Viridian City and contains a gate that requires the BOULDERBADGE to pass.",
+   "written": 644,
+   "changed": 770,
+   "basis": "told",
+   "place": "Route 22"
+  },
+  {
+   "name": "BOULDERBADGE",
+   "text": "A badge required to pass through a gate in Route 22.",
+   "written": 723,
+   "changed": 723,
+   "basis": "told",
+   "place": "Route 22"
+  },
+  {
+   "name": "POKéMON LEAGUE Front Gate",
+   "text": "A sign at (7,12) in Route 22.",
+   "written": 723,
+   "changed": 723,
+   "basis": "saw",
+   "place": "Route 22"
+  },
+  {
+   "name": "Viridian City - Pokémon Center 1F",
+   "text": "The entrance to the 2F is accessible from here.",
+   "written": 838,
+   "changed": 838,
+   "basis": "guess",
+   "place": "Viridian City"
+  },
+  {
+   "name": "Pokémon Wireless Club",
+   "text": "The club is undergoing adjustments and is currently unavailable.",
+   "written": 845,
+   "changed": 845,
+   "basis": "told",
+   "place": "Viridian City - Pokémon Center 2F"
+  }
+ ],
+ "side_goals": [
+  "Check the small tree at (11,24)"
+ ],
+ "goals_written": {
+  "OAK POKÉMON RESEARCH LAB": {
+   "turn": 797,
+   "place": "Viridian City",
+   "seen": ""
+  }
+ },
+ "side_goals_written": {
+  "Check the small tree at (11,24)": {
+   "turn": 578,
+   "place": "Viridian City",
+   "about": "Viridian City"
+  }
+ },
+ "places": {
+  "Pallet Town": [
+   {
+    "text": "Pallet Town is the starting area where my house is located.",
+    "turn": 3
+   }
+  ],
+  "Route 1": [
+   {
+    "text": "Route 1 contains wild Rattata.",
+    "turn": 146
+   },
+   {
+    "text": "There are ledges along the road that allow for a quicker return to Pallet Town.",
+    "turn": 175
+   }
+  ],
+  "Viridian City - Pokémon Center 1F": [
+   {
+    "text": "The Pokémon Center has a PC that can be accessed for storage.",
+    "turn": 219
+   }
+  ],
+  "Viridian City": [
+   {
+    "text": "Viridian City is the first town reached after Route 1.",
+    "turn": 266
+   },
+   {
+    "text": "There is a gatekeeper at (21,11) who prevents passage to the north/east area.",
+    "turn": 437
+   },
+   {
+    "text": "Viridian City has a school and a Pokémon Center.",
+    "turn": 490
+   },
+   {
+    "text": "The house at (25,11) is a dead end.",
+    "turn": 619
+   },
+   {
+    "text": "Viridian City - Pokémon Center 1F has an upstairs area.",
+    "turn": 838
+   }
+  ],
+  "Viridian City - House": [
+   {
+    "text": "The house is a small building in Viridian City.",
+    "turn": 389
+   }
+  ],
+  "Viridian City - School": [
+   {
+    "text": "The School is a building in Viridian City.",
+    "turn": 590
+   }
+  ],
+  "Viridian City - Mart": [
+   {
+    "text": "The Mart clerk mentions they sell antidotes.",
+    "turn": 630
+   }
+  ],
+  "Route 22": [
+   {
+    "text": "Route 22 is located west of Viridian City.",
+    "turn": 644
+   },
+   {
+    "text": "Route 22 contains a gate that requires the BOULDERBADGE to pass.",
+    "turn": 723
+   }
+  ],
+  "Viridian City - Pokémon Center 2F": [
+   {
+    "text": "The receptionist at (10,2) manages the Pokémon Wireless Club.",
+    "turn": 845
+   }
+  ]
+ },
+ "next": {
+  "text": "I will continue exploring the right side of the 2F to find any doors or stairs.",
+  "turn": 843,
+  "start": 843,
+  "place": "Viridian City - Pokémon Center 2F"
+ },
+ "goals_laddered": {
+  "OAK POKÉMON RESEARCH LAB": {
+   "ladders": 1,
+   "last": 833
+  }
+ }
+}

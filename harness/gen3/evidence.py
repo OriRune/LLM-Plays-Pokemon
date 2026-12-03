@@ -12,13 +12,23 @@ from the player's own play, never from the ROM beyond what was on screen, and ne
   skipped turns the window reaches back a little before the goal was written).
 - ``blocks``: what stopped the player or came back the same, in the place the player is in and in the
   place the goal points at (its stamp's ``about``, the place its coordinates point at,
-  ``Explorer.place_of``, and the places its words name, ``named_places``): scripted stops with their message and count, exits tried that did not open,
-  people or things that showed the same text several times in a row (with the count and the start of
-  the text), doors gone through many times to a place the goal names, signs read again and again with the same text, tiles looked
-  at again and again. Those about something the goal names (a door to the place it names, a person or a
-  sign with its name) and the scripted stops first, then the most repeated; at most ``MAX_BLOCKS``. A
-  person or thing the goal names that the player met and the game has since removed (it walked away, it
-  was taken) is listed too ("no longer there").
+  ``Explorer.place_of``, and the places its words name, ``named_places``): scripted stops with their
+  message and count, exits tried that did not open, people or things that showed the same text several
+  times in a row (with the count and the start of the text), signs read again and again with the same
+  text, tiles looked at again and again. Those about something the goal names (a person or a sign with
+  its name) and the scripted stops first, then the most repeated; at most ``MAX_BLOCKS``. A person or
+  thing the goal names that the player met and the game has since removed (it walked away, it was
+  taken) is listed too ("no longer there").
+
+  Two things are not listed (WP8.19, from a 1,006-turn 12B game of Dec 2, 2026, in which both parked the
+  goal that mattered). An exit gone through again and again: it is the player's own loop, not something
+  in the way, and "You went through the door at (16,13) in Pallet Town 37 times, between Pallet Town and
+  Pallet Town - Professor Oak's Lab." was taken as what blocked "Find Professor Oak's Lab in Pallet
+  Town". And a scripted stop away from the goal: a stop is listed only when its map is one of the goal's
+  places (``_goal_keys``: the stamp's ``about``, the place its coordinates point at, the places its words
+  name), or when an exit the memory knows the destination of, found only past the stop, leads to one of
+  them (``_stop_leads_to``). The old man's stop in Viridian City had been taken as what blocked "Deliver
+  Oak's Parcel to Professor Oak"; "Explore the north of Viridian City" still gets it.
 - ``names``: the names the record holds: places been to, the labels the game printed for people
   ("BLUE"), and the start of the signs read.
 
@@ -40,7 +50,7 @@ import re
 from typing import Any, Iterable
 
 from harness.gen3.events import _BOOKKEEPING, _FLAG_START, LEFT_HOUSE, _profile_names
-from harness.gen3.explore import K_DOOR, K_EDGE, K_ENTRANCE, K_MAT, K_STAIRS, SIDE_WORDS, _StopSay, _shortener
+from harness.gen3.explore import K_DOOR, K_ENTRANCE, K_MAT, K_STAIRS, SIDE_WORDS, _StopSay, _shortener
 from harness.gen3.milestones import MILESTONES
 
 MAX_BLOCKS = 8
@@ -51,8 +61,6 @@ EVENT_QUOTE_TOKENS = 25
 """About how many tokens of the game's words each event keeps."""
 SAME_TIMES = 2
 """A person, thing or sign is listed once it showed the same text this many times in a row."""
-DOOR_USES = 4
-"""An exit is listed once it was gone through this many times (either way)."""
 LOOK_TIMES = 3
 """A tile looked at with A is listed once it was looked at this many times."""
 MAX_NAMES = 12
@@ -163,13 +171,10 @@ def named_places(adapter, text: str) -> list[str]:
     return out
 
 
-def _places(adapter, text: str, about: str | None) -> list[str]:
-    """The map keys evidence is gathered from: the current map, then the goal's place (``about``, the
-    place its coordinates point at, and the places its words name: ``named_places``), each once."""
+def _goal_keys(adapter, here: str, text: str, about: str | None) -> list[str]:
+    """The map keys of the goal's own places: ``about``, the place its coordinates point at
+    (``Explorer.place_of``) and the places its words name (``named_places``), each once."""
     ex = adapter.explorer
-    group, num = adapter._flags.map_id()
-    here = f"{group}.{num}"
-    keys = [here] if here in ex.maps else []
     names = [about] if about else []
     try:
         pointed = ex.place_of(here, text)
@@ -177,6 +182,7 @@ def _places(adapter, text: str, about: str | None) -> list[str]:
         pointed = None
     if pointed:
         names.append(pointed)
+    keys: list[str] = []
     for name in names:
         for key, m in sorted(ex.maps.items()):
             if m.name == name and key not in keys:
@@ -187,10 +193,39 @@ def _places(adapter, text: str, about: str | None) -> list[str]:
     return keys
 
 
-def _blocks(adapter, keys: list[str], text: str = "") -> list[str]:
-    """What stopped the player or came back the same on the maps ``keys``: those whose subject (the place a
-    door leads to, a person's name and word, a sign's text) shares a name with the goal's text first, and
-    scripted stops, then the most repeated; at most ``MAX_BLOCKS``."""
+def _places(adapter, text: str, about: str | None) -> tuple[list[str], set[str]]:
+    """The map keys evidence is gathered from: the current map, then the goal's places (``_goal_keys``),
+    each once; and the goal's places as a set (a scripted stop is offered only about those)."""
+    group, num = adapter._flags.map_id()
+    here = f"{group}.{num}"
+    goal = _goal_keys(adapter, here, text, about)
+    keys = [here] if here in adapter.explorer.maps else []
+    keys += [k for k in goal if k not in keys]
+    return keys, set(goal)
+
+
+def _stop_leads_to(ex, m, info, goal: set[str]) -> bool:
+    """A scripted stop of map ``m`` (its ``StopInfo`` ``info``) stands before a place of ``goal``: an
+    exit the memory knows a destination of is among the tiles found only past the stop (a door: the tile
+    below it, from which it is entered)."""
+    if info is None or not info.behind:
+        return False
+    for (x, y), e in m.exits.items():
+        if (x, y) not in info.behind and not (e.kind == K_DOOR and (x, y + 1) in info.behind):
+            continue
+        for key, name in ((e.leads_key, e.leads_to), (e.came_key, e.came_from)):
+            if key in goal or (key is None and name and any(ex.maps[k].name == name for k in goal if k in ex.maps)):
+                return True
+    return False
+
+
+def _blocks(adapter, keys: list[str], text: str = "", goal: set[str] | None = None) -> list[str]:
+    """What stopped the player or came back the same on the maps ``keys``: those whose subject (a person's
+    name and word, a sign's text) shares a name with the goal's text first, and scripted stops, then the
+    most repeated; at most ``MAX_BLOCKS``. A scripted stop is listed only when its map is one of the goal's
+    places ``goal`` (``_goal_keys``) or it stands before one (``_stop_leads_to``). Exits gone through, however
+    often, are never listed (WP8.19)."""
+    goal = set() if goal is None else goal
     ex = adapter.explorer
     here = ex.maps.get(keys[0]) if keys else None
     short = _shortener(here.name if here is not None else "")
@@ -205,7 +240,6 @@ def _blocks(adapter, keys: list[str], text: str = "") -> list[str]:
     def add(relevant: bool, count: int, sentence: str) -> None:
         found.append((relevant, count, len(found), sentence))
 
-    pairs: set[frozenset[str]] = set()
     for key in keys:
         m = ex.maps.get(key)
         if m is None:
@@ -214,6 +248,11 @@ def _blocks(adapter, keys: list[str], text: str = "") -> list[str]:
         say = _StopSay(ex, m)
         for (x, y) in sorted(m.stops, key=lambda t: (t[1], t[0])):
             info = m.stop_info.get((x, y))
+            # A stop is in the way of the goal only where the goal is: on Dec 2, 2026 the old man's stop
+            # in Viridian City was offered for "Deliver Oak's Parcel to Professor Oak", the 12B took it,
+            # and the true goal waited for hundreds of turns.
+            if key not in goal and not _stop_leads_to(ex, m, info, goal):
+                continue
             times = info.times if info is not None else 1
             add(True, times, f"At ({x},{y}) in {place} a step stopped you {say.about((x, y))}.")
         for (x, y), e in sorted(m.exits.items()):
@@ -221,20 +260,11 @@ def _blocks(adapter, keys: list[str], text: str = "") -> list[str]:
             if e.tried and not e.used:
                 what = f"The {word} at ({x},{y})" if word else f"The {SIDE_WORDS.get(e.direction or 'up', 'north')} edge"
                 add(True, 2, f"{what} of {place} did not take you anywhere when you tried it.")
-            if e.used and e.uses >= DOOR_USES and e.kind != K_EDGE:
-                pair = frozenset({key, e.leads_key or e.came_key or ""})
-                if pair in pairs:
-                    continue
-                other = e.leads_to or e.came_from
-                # A door used again and again is the player's own loop, not something in the way: listed
-                # only when it leads to a place the goal names (on E4 the 12B took its house door, used 13
-                # times, as what blocked "Find Professor Oak", and the goal was parked).
-                if not about(other.split(" - ")[-1] if other else None):
-                    continue
-                pairs.add(pair)
-                tail = f", between {place} and {short(other)}" if other else ""
-                add(True, e.uses,
-                    f"You went through the {word} at ({x},{y}) in {place} {_times(e.uses)}{tail}.")
+            # An exit gone through again and again is the player's own loop, never something in the way
+            # (WP8.19): on E4 the 12B took its house door, used 13 times, as what blocked "Find Professor
+            # Oak", and on Dec 2, 2026 the lab door, used 37 times, as what blocked "Find Professor Oak's
+            # Lab in Pallet Town" (listed then because it led to the place the goal names); both goals
+            # were parked.
         for p in sorted(m.people.values(), key=lambda p: (p.y, p.x)):
             if p.gone and p.talked and about(f"{p.word} {p.speaker or ''}"):
                 who = f'{p.word} "{p.speaker}"' if p.speaker else p.word
@@ -292,10 +322,10 @@ def goal_evidence(adapter, text: str, about: str | None = None, turns_ago: int |
     """The evidence for the goal ladder (module docstring): ``{"events", "blocks", "names"}``, each a list
     of plain sentences, possibly empty. Reads the adapter's memories and the player's map id; no frame
     passes."""
-    keys = _places(adapter, text or "", about)
+    keys, goal = _places(adapter, text or "", about)
     return {
         "events": [s for _, s in _events(adapter, turns_ago)],
-        "blocks": _blocks(adapter, keys, text or ""),
+        "blocks": _blocks(adapter, keys, text or "", goal),
         "names": _names(adapter, keys),
     }
 

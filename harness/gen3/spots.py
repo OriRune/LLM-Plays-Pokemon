@@ -35,9 +35,20 @@ when that is another place than the current one:
    holds something at a coordinate (an exit, sign, person, thing, tile looked at) or the coordinates
    are all outside the current place;
 2. else a place the goal's text names ("Talk to the boy at (20,16) in Route 1"), on the same terms;
-3. else the one other place that holds something at a coordinate, when the current place holds
+3. else ``written``, the location label of the turn the goal was written in (``GoalStamp.place``; the
+   core passes it since WP8.19), when that place holds something at a coordinate;
+4. else the one other place that holds something at a coordinate, when the current place holds
    nothing there (two or more such places: the current place is described, with the latest of them
    after it, ``Explorer.where_else``).
+
+When none of these gives a place, the goal was written in another place than the current one, and
+neither ``about`` nor the goal's words name the current place, the coordinates mean nothing known here:
+"(13,17) was written while you were in Pallet Town - Professor Oak's Lab; you are in Viridian City
+now.", with what the current place holds at them only when that is something ("Here in Viridian City,
+(13,17) is a door to School."). Before WP8.19 the current place's tile was described as if it were the
+goal's: on Dec 2, 2026 the 12B's side goal "Talk to the fat man at (13,17)", written in Oak's lab
+(about Pallet Town; the fat man had moved, so ``place_of`` found nothing), read "Here in Viridian City,
+(13,17) is off screen now."; the model rewrote it as a Viridian City goal and walked there.
 
 Then the sentence is "In Route 1, (20,16) is where you last saw the boy, talked to once, said "See
 those ledges along the road?"." followed by what the current place holds at the same coordinates
@@ -64,6 +75,7 @@ import re
 from dataclasses import dataclass
 
 from harness.gen3.explore import K_EDGE, Explorer, MapMemory, Person, _holds, _shortener, coords_in
+from harness.gen3.facts import place_label
 from harness.gen3.tilemap import (ANOTHER_LEVEL, BLOCKED, COUNTER, DOOR, GRASS, LEDGE, LOOK, OPEN, PERSON,
                                   PRESS_WARP, SIGN, STEP_WARP, THING, WATER, TileMap, _field_tables)
 
@@ -443,9 +455,10 @@ class Spotter:
         return best[1][0]
 
     def _goal_place(self, text: str, coords: list[tuple[int, int]], here: list[_Spot],
-                    about: str | None) -> MapMemory | None:
+                    about: str | None, written: str | None = None) -> tuple[MapMemory | None, bool]:
         """The other place the goal is about (module docstring, "The goal's place"), or None for the
-        current place."""
+        current place; and whether the current place is the goal's for sure (its tag or its words name
+        it), so that the written place is not to be named instead."""
         def holds(o: MapMemory) -> bool:
             return any(o.inside(*t) and (_holds(o, t) or t in o.looks) for t in coords)
 
@@ -455,32 +468,40 @@ class Spotter:
 
         if about:
             if about == self.m.name:
-                return None
+                return None, True
             o = next((o for o in self.ex.maps.values() if o.name == about), None)
             if fits(o):
-                return o
+                return o, False
         o = self._named_place(text)
         if o is not None and o.key == self.key:
-            return None         # "Talk to the gentleman at (12,5) in Viridian City", in Viridian City
+            return None, True   # "Talk to the gentleman at (12,5) in Viridian City", in Viridian City
         if fits(o):
-            return o
+            return o, False
+        if written:
+            o = next((o for o in self.ex.maps.values() if o.name == written), None)
+            if o is not None and o.key != self.key and holds(o):
+                return o, False
         if any(s.feature for s in here):
-            return None
+            return None, False
         hits = [o for o in self.ex.maps.values() if o.key != self.key and holds(o)]
-        return hits[0] if len(hits) == 1 else None
+        return (hits[0] if len(hits) == 1 else None), False
 
     # --- the sentence ----------------------------------------------------------------------
 
-    def text(self, text: str, about: str | None = None) -> str | None:
+    def text(self, text: str, about: str | None = None, written: str | None = None) -> str | None:
         """The sentence for a goal's text, or None (no coordinates; the place not in memory).
-        ``about``: the location label the goal was stamped with, if known."""
+        ``about``: the location label the goal was stamped with, if known; ``written``: the location
+        label of the turn it was written in (``GoalStamp.place``), if known."""
         coords = coords_in(text)
         if not coords or self.m is None:
             return None
+        written = place_label(written) if isinstance(written, str) and written.strip() else None
+        if written == self.m.name:
+            written = None
         shown, more = coords[:MAX_COORDS], len(coords) - MAX_COORDS
         low = self._words(text)
         here = [self._here(low, t) for t in shown]
-        other = self._goal_place(text, shown, here, about)
+        other, sure = self._goal_place(text, shown, here, about, written)
         if other is not None:
             sentences = [f"In {self.short(other.name)}, {_clauses([self._remote(other, t) for t in shown])}."]
             notable = [s for s in here if s.inside and (s.feature or s.tile == self.tm.player)
@@ -489,11 +510,26 @@ class Spotter:
                 sentences.append(f"Here in {self.place}, {_clauses(notable)}.")
             else:
                 sentences.append(f"You are in {self.place} now.")
+        elif written is not None and not sure:
+            sentences = self._written_elsewhere(shown, here, written)
         else:
             sentences = self._current(here)
         if more > 0:
             sentences.append(f"{more} more {'coordinate is' if more == 1 else 'coordinates are'} not described.")
         return " ".join(sentences)
+
+    def _written_elsewhere(self, shown: list[tuple[int, int]], here: list[_Spot], written: str) -> list[str]:
+        """The sentences for a goal written in another place (``written``) that neither its tag, its words
+        nor the memory tie to a place: the coordinates were written there, and the current place is
+        described only where it holds something (a feature, or the player's own tile)."""
+        name = self.short(written)
+        short = name if name != written and len(name.split()) >= 2 else written
+        verb = "was" if len(shown) == 1 else "were"
+        notable = [s for s in here if s.inside and (s.feature or s.tile == self.tm.player)]
+        first = f"{_coords_words(shown)} {verb} written while you were in {short}"
+        if notable:
+            return [f"{first}.", f"Here in {self.place}, {_clauses(notable)}."]
+        return [f"{first}; you are in {self.place} now."]
 
     def _current(self, here: list[_Spot]) -> list[str]:
         """The sentences for the current place: runs of coordinates inside it as one sentence (the
@@ -523,8 +559,9 @@ class Spotter:
         return sentences
 
 
-def spot_text(text: str, spotter: Spotter | None, about: str | None = None) -> str | None:
-    """``spotter.text(text, about)``, or None without a spotter (no tile map was read)."""
+def spot_text(text: str, spotter: Spotter | None, about: str | None = None,
+              written: str | None = None) -> str | None:
+    """``spotter.text(text, about, written)``, or None without a spotter (no tile map was read)."""
     if spotter is None or not isinstance(text, str):
         return None
-    return spotter.text(text, about)
+    return spotter.text(text, about, written)

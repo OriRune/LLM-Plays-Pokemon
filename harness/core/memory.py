@@ -838,7 +838,8 @@ reached the ladder's last question ``prompt.ladder_limit`` times with the same s
 class WaitingGoal:
     """A goal the goal ladder set to wait for something in the game to change (WP8.18). It comes back to
     the goals when the story mark differs from ``mark`` (``KnowledgeBase.wake_waiting``), with its stamp
-    and its ladder record."""
+    and its ladder record, or when the model sends it again on a later turn than the one its first send
+    was refused on (``refused``; ``KnowledgeBase.apply``, WP8.19)."""
 
     text: str
     turn: int
@@ -852,12 +853,17 @@ class WaitingGoal:
     block: str | None = None
     """For ``why`` "blocked": the evidence line the model chose, whole. While the record still holds it
     (``wake_waiting``'s ``holds``) the goal goes on waiting through a change of the story mark."""
+    refused: int | None = None
+    """The turn a write of the model's own first listed it as a goal or side goal and was refused, or None
+    (WP8.19). Listed again on a later turn, it comes back (``KnowledgeBase.apply``)."""
 
     def to_json(self) -> dict[str, object]:
         data: dict[str, object] = {"text": self.text, "turn": self.turn, "why": self.why, "reason": self.reason,
                                    "mark": self.mark}
         if self.block is not None:
             data["block"] = self.block
+        if self.refused is not None:
+            data["refused"] = self.refused
         if self.stamp is not None:
             data["stamp"] = self.stamp.to_json()
         if self.ladder is not None:
@@ -876,8 +882,10 @@ class WaitingGoal:
         mark = data.get("mark") if isinstance(data.get("mark"), str) else None
         stamp = _load_stamps({clean_goal(text): data.get("stamp")}, [clean_goal(text)]).get(clean_goal(text))
         block = data.get("block") if isinstance(data.get("block"), str) and data.get("block").strip() else None
+        refused = data.get("refused")
+        refused = refused if isinstance(refused, int) and not isinstance(refused, bool) else None
         return cls(clean_goal(text), turn, why, clean_line(reason), mark, stamp, LadderRecord.from_json(data.get("ladder")),
-                   block)
+                   block, refused)
 
 
 MAX_WAITING = 5
@@ -1759,8 +1767,12 @@ class KnowledgeBase:
             refused.append(Change("refused", turn, name=clean_goal(goal), reason="forced_off", notice=notice))
         return kept, refused
 
-    def _without_waiting(self, goals, turn: int) -> "tuple[list[str] | None, list[Change]]":
-        """``goals`` without the items that are, or reword, a waiting goal, and a refusal for each."""
+    def _without_waiting(self, goals, turn: int,
+                         back: list[WaitingGoal] | None = None) -> "tuple[list[str] | None, list[Change]]":
+        """``goals`` without the items that are, or reword, a waiting goal, and a refusal for each; the
+        first refusal of a waiting goal is noted on it (``WaitingGoal.refused``). An item that is a waiting
+        goal refused on an earlier turn stays in the list and its waiting goal is added to ``back``: the
+        model sent it again, so it comes back (``apply``; WP8.19)."""
         if goals is None:
             return None, []
         kept, refused = [], []
@@ -1769,10 +1781,47 @@ class KnowledgeBase:
             if hit is None:
                 kept.append(goal)
                 continue
+            if back is not None and hit.refused is not None and turn > hit.refused:
+                kept.append(goal)
+                if hit not in back:
+                    back.append(hit)
+                continue
+            if hit.refused is None:
+                self._waiting = [replace(w, refused=turn) if w is hit else w for w in self._waiting]
             refused.append(Change("refused", turn, name=clean_goal(goal), reason="waiting", notice=(
                 f'"{_short(clean_goal(goal), 80)}" is waiting for something in the game to change (since turn '
-                f'{hit.turn}) and was not taken back; it comes back to your goals by itself when that happens.')))
+                f'{hit.turn}) and was not taken back; it comes back to your goals by itself when that happens. '
+                'If you want it back now, send it again on a later turn: the second time it comes back.')))
         return kept, refused
+
+    def _taken_back(self, back: list[WaitingGoal], turn: int) -> list[Change]:
+        """The waiting goals in ``back`` (``_without_waiting``) leave the waiting list: a ``waiting`` change
+        with reason ``sent_again`` and one notice per goal."""
+        if not back:
+            return []
+        before = list(self._waiting)
+        self._waiting = [w for w in self._waiting if w not in back]
+        change = self._waiting_change(before, turn, reason="sent_again")
+        if change is None:
+            return []
+        notice = " ".join(f'"{_short(w.text, 80)}" was waiting since turn {w.turn}; you sent it again, so it is '
+                          'one of your goals again.' for w in back)
+        return [replace(change, notice=notice)]
+
+    def _restore_taken_back(self, back: list[WaitingGoal], turn: int) -> None:
+        """A goal taken back from waiting keeps the stamp it had (its turn and place written) and its
+        ladder record, the latest ladder counted from ``turn`` so that ``prompt.ladder_gap`` turns pass
+        before the ladder asks about it again."""
+        for w in back:
+            for held, stamps in ((self._goals, self._goal_stamps), (self._side_goals, self._side_stamps)):
+                index = match_goal(w.text, list(held))
+                if index is None:
+                    continue
+                text = held[index]
+                if w.stamp is not None:
+                    stamps[text] = w.stamp
+                if held is self._goals and w.ladder is not None:
+                    self._goal_ladders[text] = replace(w.ladder, last=turn)
 
     def _take_back_waiting(self, goals, turn: int) -> Change | None:
         """An operator's goals: a waiting goal they list is no longer waiting (the list change)."""
@@ -2096,8 +2145,14 @@ class KnowledgeBase:
 
         ``seen`` (the loop passes it only under ``goal_ladder``) is the game's text the reply was shown; a
         goal new to the list keeps it in its stamp (``GoalStamp.seen``). A goal or side goal that is, or
-        rewords, a goal waiting for the game to change (``waiting``) is refused with a notice when the write
-        is the model's own (``park_old``); an operator's goals take such a goal off the waiting list."""
+        rewords, a goal waiting for the game to change (``waiting``) is refused with a notice the first time a
+        write of the model's own (``park_old``) lists it, and the turn is noted on it (``WaitingGoal.refused``).
+        Listed again by the model on a later turn it comes back, like a goal sent in "done" twice: it leaves
+        the waiting list (a ``waiting`` change with reason ``sent_again`` and a one-sentence notice) and is a
+        goal again with the stamp it had and its ladder record, the ladder's last run counted from this turn
+        (WP8.19: on Dec 2, 2026 the 12B sent the waiting goal "Deliver Oak's Parcel to Professor Oak" 39
+        times, each refused, and played 153 turns with no goal at all). An operator's goals take such a goal
+        off the waiting list at once."""
         if isinstance(turn, bool) or not isinstance(turn, int) or turn < 0:
             raise ValueError(f"turn must be a non-negative integer, got {turn!r}")
         changes: list[Change] = []
@@ -2122,10 +2177,13 @@ class KnowledgeBase:
             goals, refused = self._without_forced(goals, turn)
             side_goals, refused_side = self._without_forced(side_goals, turn)
             changes += refused + refused_side
-        if park_old and self._waiting:  # the model's own write: a waiting goal comes back only by itself
-            goals, refused = self._without_waiting(goals, turn)
-            side_goals, refused_side = self._without_waiting(side_goals, turn)
+        back: list[WaitingGoal] = []
+        waiting_before = list(self._waiting)
+        if park_old and self._waiting:  # the model's own write: refused once, a waiting goal sent again comes back
+            goals, refused = self._without_waiting(goals, turn, back)
+            side_goals, refused_side = self._without_waiting(side_goals, turn, back)
             changes += refused + refused_side
+            changes += self._taken_back(back, turn)
             # A waiting goal the same reply lists and sends in "done" goes on waiting, as the refusal
             # says: on Dec 2, 2026 the "done" took it off the waiting list on the turn of that notice,
             # and the next reply wrote it again as a new goal, its age gone.
@@ -2154,6 +2212,7 @@ class KnowledgeBase:
             moved = self._update_set_aside(old_goals, turn, park_old)
             if moved is not None:
                 changes.append(moved)
+        self._restore_taken_back(back, turn)
         if done:
             listed = [clean_goal(g) for g in [*(goals or ()), *(side_goals or ())]]
             # "done" speaks of the goals as they were before this reply. A goal the reply has just
@@ -2185,7 +2244,8 @@ class KnowledgeBase:
         held = (*self._goals, *self._side_goals)   # a goal that left the lists any other way starts again
         self._done_asked = [a for a in self._done_asked if any(_same_goal(a.text, g) for g in held)]
         self._done_twice = [a for a in self._done_twice if not any(_same_goal(a.text, g) for g in held)]
-        if any(c.applied for c in changes) or asked_before != (self._done_asked, self._done_twice):
+        if any(c.applied for c in changes) or asked_before != (self._done_asked, self._done_twice) \
+                or waiting_before != self._waiting:
             self.save()
         return changes
 

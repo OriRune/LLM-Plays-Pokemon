@@ -1928,7 +1928,11 @@ class _Trial:
         coordinates each goal and side goal names: goal text to one sentence, only for goals it has
         something to say about. It is given the place the goal's tag names (``GoalStamp.about``, the
         adapter's own ``place_of`` when the goal was written) so that it can speak of that place
-        first. Asked on every prompt whatever the switches say (``build_prompt`` shows it only under
+        first, and the location label of the turn the goal was written in (``GoalStamp.place``,
+        ``written``; WP8.19: a side goal written in Oak's lab about "(13,17)" was told as "Here in
+        Viridian City, (13,17) is off screen now." and rewritten as a Viridian goal). Both are opaque
+        labels to the core. An adapter whose ``spot_of`` takes no ``written`` (or no ``about``) is asked
+        without it. Asked on every prompt whatever the switches say (``build_prompt`` shows it only under
         ``goal_check``). A missing method or any failure gives nothing; it must read
         only, never step the game."""
         spot_of = getattr(self.adapter, "spot_of", None)
@@ -1939,11 +1943,15 @@ class _Trial:
         stamps += [(g, self.knowledge.side_goal_stamp(g)) for g in self.knowledge.side_goals]
         for goal, stamp in stamps:
             about = stamp.about if stamp is not None else None   # the place the goal's coordinates are in
+            written = stamp.place if stamp is not None else None  # where the player was when it was written
             try:
                 try:
-                    note = spot_of(goal, about=about)
-                except TypeError:        # an adapter whose spot_of takes the text alone
-                    note = spot_of(goal)
+                    note = spot_of(goal, about=about, written=written)
+                except TypeError:        # an adapter whose spot_of takes no ``written`` (or only the text)
+                    try:
+                        note = spot_of(goal, about=about)
+                    except TypeError:
+                        note = spot_of(goal)
             except Exception:
                 continue
             if isinstance(note, str) and note.strip():

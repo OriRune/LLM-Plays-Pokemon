@@ -437,8 +437,10 @@ def test_rom_names_that_cannot_be_used_press_nothing(adapter, tmp_path):
     from_run(adapter, tmp_path)
     before = adapter.bridge.state_bytes()
     r = adapter.act([GoTo("Cerulean City"), Press(Button.A)])
+    # up to 20 names since WP8.19 (8 before, which left out Pallet Town and the lab)
     assert r.feedback == ('"Cerulean City" is not a place you have been to; places you can go to: Route 2, Pokémon Center 1F, '
-                          'House, School, Mart, Route 1, Route 22, Route 2 - Viridian Forest South Entrance.')
+                          'House, School, Mart, Route 1, Route 22, Route 2 - Viridian Forest South Entrance, Pallet Town, '
+                          "Viridian Forest, Pallet Town - Professor Oak's Lab, Pallet Town - Rival's House.")
     assert r.stop_event == "walk_failed" and r.executed == (GoTo("Cerulean City"),)
     r = adapter.act([GoTo("Route")])
     assert r.feedback == '"Route" could mean Route 1, Route 2, Route 2 - Viridian Forest South Entrance or Route 22; send one of these names.'

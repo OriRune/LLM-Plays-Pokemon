@@ -102,7 +102,8 @@ def test_text_is_bounded_on_a_large_map():
         ex.maps[other.key] = other
     text = ex.text("9.9", 60, 60)
     assert "one mark per 15x15 tiles" in text      # 120 tiles across: bigger blocks, 8 per row
-    assert "- and 20 more further away" in text and "and 3 more." in text
+    # the places past the first five are named, names only (WP8.19)
+    assert "- and 20 more further away" in text and "; and 3 more: Place 2, Place 1, Place 0." in text
     assert estimate_tokens(text) < 450
 
 
