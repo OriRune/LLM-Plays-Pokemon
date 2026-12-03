@@ -104,3 +104,20 @@ Town (...): the north side has not been seen" on 35 more from the houses and the
   turns 101 to 150 (from `trial_1/turns.jsonl`), replayed by the test.
 
 Used by `tests/test_target_corners.py`.
+
+## WP7.36
+
+Copied unchanged from the checkpoints of the Gemma 4 12B run of Dec 2, 2026, 18:09
+(`runs/20261202-180958_gemma-4-12b-it-qat-q4_0_resume_full/trial_1/checkpoints/`, turns 455 to 854, the
+local 12B's first game past the Boulder Badge), whose line named the trees of Route 3's north-west
+corner ("(11,5)", up to 74 steps west) on 82 prompts of turns 553 to 715, and sides of a closed pocket
+of Mt. Moon B2F on every shown prompt of turns 801 to 854.
+
+- `gemma12_later_turn700.state` and `.adapter.json`: `turn_000700.state`, Route 3 at (55,5); the north
+  side held at (11,5).
+- `gemma12_later_turn800.state` and `.adapter.json`: `turn_000800.state`, Mt. Moon B2F at (29,26), in
+  the pocket below the ladder at (17,31).
+- `gemma12_later_turns_701_722.json`, `gemma12_later_turns_801_854.json`: the run's logged location,
+  actions, feedback and target line of those turns (from `trial_1/turns.jsonl`), replayed by the test.
+
+Used by `tests/test_target_reach.py`.

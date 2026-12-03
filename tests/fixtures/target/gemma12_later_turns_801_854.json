@@ -1,0 +1,808 @@
+{
+ "source": "runs/20261202-180958_gemma-4-12b-it-qat-q4_0_resume_full/trial_1/turns.jsonl",
+ "turns": [
+  {
+   "turn": 801,
+   "location": "Mt. Moon - B2F",
+   "actions": [
+    {
+     "button": "RIGHT",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": "The north side of this place has not been seen: (28,26), 1 step from here (west of you), brings more of it into view.",
+   "feedback": "Moved 1 step right."
+  },
+  {
+   "turn": 802,
+   "location": "Mt. Moon - B2F",
+   "actions": [
+    {
+     "walk_to": [
+      37,
+      21
+     ]
+    }
+   ],
+   "skipped": false,
+   "target_text": "The north side of this place has not been seen: (28,26), 2 steps from here (west of you), brings more of it into view.",
+   "feedback": "No way to (37,21) was found from here: that tile cannot be stood on, and no tile next to it can be reached from here."
+  },
+  {
+   "turn": 803,
+   "location": "Mt. Moon - B2F",
+   "actions": [
+    {
+     "button": "LEFT",
+     "count": 2
+    },
+    {
+     "button": "UP",
+     "count": 2
+    }
+   ],
+   "skipped": false,
+   "target_text": "The north side of this place has not been seen: (28,26), 2 steps from here (west of you), brings more of it into view.",
+   "feedback": "Moved 2 steps left, then turned up but could not move: blocked at (28,26). You were not walked around it: (28,24), where these presses would have ended, cannot be stood on."
+  },
+  {
+   "turn": 804,
+   "location": "Mt. Moon - B2F",
+   "actions": [
+    {
+     "button": "DOWN",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": "The east side of this place has not been seen: (32,29), 7 steps from here (south-east of you), brings more of it into view.",
+   "feedback": "Moved 1 step down."
+  },
+  {
+   "turn": 805,
+   "location": "Mt. Moon - B2F",
+   "actions": [
+    {
+     "button": "RIGHT",
+     "count": 3
+    }
+   ],
+   "skipped": false,
+   "target_text": "The east side of this place has not been seen: (32,29), 6 steps from here (east of you), brings more of it into view.",
+   "feedback": "Moved 3 steps right."
+  },
+  {
+   "turn": 806,
+   "location": "Mt. Moon - B2F",
+   "actions": [
+    {
+     "button": "UP",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": "The east side of this place has not been seen: (32,29), 5 steps from here (south of you), brings more of it into view.",
+   "feedback": "Moved 1 step up."
+  },
+  {
+   "turn": 807,
+   "location": "Mt. Moon - B2F",
+   "actions": [
+    {
+     "walk_to": [
+      25,
+      21
+     ]
+    }
+   ],
+   "skipped": false,
+   "target_text": "The east side of this place has not been seen: (32,29), 6 steps from here (south of you), brings more of it into view.",
+   "feedback": "No way to (25,21) was found from here: that tile can be stood on, but nothing on this map connects it to where you are."
+  },
+  {
+   "turn": 808,
+   "location": "Mt. Moon - B2F",
+   "actions": [
+    {
+     "button": "DOWN",
+     "count": 1
+    },
+    {
+     "button": "LEFT",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": "The east side of this place has not been seen: (32,29), 6 steps from here (south of you), brings more of it into view.",
+   "feedback": "Pressed DOWN: turned down, then a battle started (wild Clefairy Lv 10). The text was advanced for you (2 boxes), and now the battle menu is open."
+  },
+  {
+   "turn": 809,
+   "location": "Mt. Moon - B2F",
+   "actions": [
+    {
+     "button": "A",
+     "count": 2
+    }
+   ],
+   "skipped": false,
+   "target_text": null,
+   "feedback": "Pressed A x2: the move list opened, cursor on BITE, then chose BITE and the turn played out. Foe Clefairy HP 100%→37%."
+  },
+  {
+   "turn": 810,
+   "location": "Mt. Moon - B2F",
+   "actions": [
+    {
+     "choose": "FIGHT"
+    },
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": null,
+   "feedback": "Chose FIGHT: the move list opened, then chose BITE and battle text appeared. The text was advanced for you (6 boxes); along the way the battle ended: you won, and you can move again. Your Wartortle HP 48→51/63, foe Clefairy HP 37%→0% (fainted). Wartortle grew to Lv 21."
+  },
+  {
+   "turn": 811,
+   "location": "Mt. Moon - B2F",
+   "actions": [
+    {
+     "button": "LEFT",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": "The east side of this place has not been seen: (32,29), 6 steps from here (south of you), brings more of it into view.",
+   "feedback": "Moved 1 step left."
+  },
+  {
+   "turn": 812,
+   "location": "Mt. Moon - B2F",
+   "actions": [
+    {
+     "button": "UP",
+     "count": 5
+    },
+    {
+     "button": "LEFT",
+     "count": 5
+    }
+   ],
+   "skipped": false,
+   "target_text": "The east side of this place has not been seen: (32,29), 5 steps from here (south-east of you), brings more of it into view.",
+   "feedback": "Turned up but could not move: blocked at (30,26). You were not walked around it: (25,21), where these presses would have ended, is stairs or an entrance, and a way around never goes through one."
+  },
+  {
+   "turn": 813,
+   "location": "Mt. Moon - B2F",
+   "actions": [
+    {
+     "walk_to": [
+      25,
+      21
+     ]
+    }
+   ],
+   "skipped": false,
+   "target_text": "The east side of this place has not been seen: (32,29), 5 steps from here (south-east of you), brings more of it into view.",
+   "feedback": "No way to (25,21) was found from here: that tile can be stood on, but nothing on this map connects it to where you are."
+  },
+  {
+   "turn": 814,
+   "location": "Mt. Moon - B2F",
+   "actions": [
+    {
+     "button": "DOWN",
+     "count": 1
+    },
+    {
+     "button": "RIGHT",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": "The east side of this place has not been seen: (32,29), 5 steps from here (south-east of you), brings more of it into view.",
+   "feedback": "Moved 1 step down, then 1 step right."
+  },
+  {
+   "turn": 815,
+   "location": "Mt. Moon - B2F",
+   "actions": [
+    {
+     "button": "LEFT",
+     "count": 3
+    },
+    {
+     "button": "UP",
+     "count": 3
+    }
+   ],
+   "skipped": false,
+   "target_text": "The east side of this place has not been seen: (32,29), 5 steps from here (south of you), brings more of it into view.",
+   "feedback": "Moved 3 steps left, then 1 of 3 steps up, then blocked at (28,26). You were not walked around it: (28,24), where these presses would have ended, cannot be stood on."
+  },
+  {
+   "turn": 816,
+   "location": "Mt. Moon - B2F",
+   "actions": [
+    {
+     "button": "RIGHT",
+     "count": 3
+    },
+    {
+     "button": "DOWN",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": "The east side of this place has not been seen: (32,29), 7 steps from here (south-east of you), brings more of it into view.",
+   "feedback": "Moved 1 of 3 steps right, then a battle started (wild Geodude Lv 10). The text was advanced for you (2 boxes), and now the battle menu is open."
+  },
+  {
+   "turn": 817,
+   "location": "Mt. Moon - B2F",
+   "actions": [
+    {
+     "choose": "FIGHT"
+    },
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": null,
+   "feedback": "Chose FIGHT: the move list opened, then chose BITE and battle text appeared. The text was advanced for you (3 boxes); along the way the battle ended: you won, and you can move again. Foe Geodude HP 100%→0% (fainted)."
+  },
+  {
+   "turn": 818,
+   "location": "Mt. Moon - B2F",
+   "actions": [
+    {
+     "button": "DOWN",
+     "count": 2
+    },
+    {
+     "button": "LEFT",
+     "count": 2
+    }
+   ],
+   "skipped": false,
+   "target_text": "The east side of this place has not been seen: (32,29), 6 steps from here (south-east of you), brings more of it into view.",
+   "feedback": "Moved 2 steps down, then turned left but could not move: blocked at (29,28). You were not walked around it: (27,28), where these presses would have ended, cannot be stood on."
+  },
+  {
+   "turn": 819,
+   "location": "Mt. Moon - B2F",
+   "actions": [
+    {
+     "button": "RIGHT",
+     "count": 1
+    },
+    {
+     "button": "UP",
+     "count": 2
+    }
+   ],
+   "skipped": false,
+   "target_text": "The east side of this place has not been seen: (32,29), 4 steps from here (east of you), brings more of it into view.",
+   "feedback": "Moved 1 step right, then 2 steps up."
+  },
+  {
+   "turn": 820,
+   "location": "Mt. Moon - B2F",
+   "actions": [
+    {
+     "button": "RIGHT",
+     "count": 1
+    },
+    {
+     "button": "DOWN",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": "The east side of this place has not been seen: (32,29), 5 steps from here (south-east of you), brings more of it into view.",
+   "feedback": "Moved 1 step right, then 1 step down."
+  },
+  {
+   "turn": 821,
+   "location": "Mt. Moon - B2F",
+   "actions": [
+    {
+     "button": "LEFT",
+     "count": 3
+    }
+   ],
+   "skipped": false,
+   "target_text": "The east side of this place has not been seen: (32,29), 5 steps from here (south of you), brings more of it into view.",
+   "feedback": "Moved 3 steps left."
+  },
+  {
+   "turn": 822,
+   "location": "Mt. Moon - B2F",
+   "actions": [
+    {
+     "button": "RIGHT",
+     "count": 3
+    }
+   ],
+   "skipped": false,
+   "target_text": "The east side of this place has not been seen: (32,29), 6 steps from here (east of you), brings more of it into view.",
+   "feedback": "Moved 3 steps right."
+  },
+  {
+   "turn": 823,
+   "location": "Mt. Moon - B2F",
+   "actions": [
+    {
+     "button": "UP",
+     "count": 1
+    },
+    {
+     "button": "LEFT",
+     "count": 3
+    }
+   ],
+   "skipped": false,
+   "target_text": "The east side of this place has not been seen: (32,29), 5 steps from here (south of you), brings more of it into view.",
+   "feedback": "Moved 1 step up, then 3 steps left."
+  },
+  {
+   "turn": 824,
+   "location": "Mt. Moon - B2F",
+   "actions": [
+    {
+     "button": "RIGHT",
+     "count": 3
+    },
+    {
+     "button": "DOWN",
+     "count": 2
+    }
+   ],
+   "skipped": false,
+   "target_text": "The east side of this place has not been seen: (32,29), 7 steps from here (south-east of you), brings more of it into view.",
+   "feedback": "Moved 3 steps right, then 1 of 2 steps down, then blocked at (31,27)."
+  },
+  {
+   "turn": 825,
+   "location": "Mt. Moon - B2F",
+   "actions": [
+    {
+     "button": "LEFT",
+     "count": 3
+    }
+   ],
+   "skipped": false,
+   "target_text": "The east side of this place has not been seen: (32,29), 5 steps from here (south of you), brings more of it into view.",
+   "feedback": "Moved 3 steps left."
+  },
+  {
+   "turn": 826,
+   "location": "Mt. Moon - B2F",
+   "actions": [
+    {
+     "button": "RIGHT",
+     "count": 3
+    }
+   ],
+   "skipped": false,
+   "target_text": "The east side of this place has not been seen: (32,29), 6 steps from here (east of you), brings more of it into view.",
+   "feedback": "Moved 3 steps right."
+  },
+  {
+   "turn": 827,
+   "location": "Mt. Moon - B2F",
+   "actions": [
+    {
+     "button": "LEFT",
+     "count": 3
+    }
+   ],
+   "skipped": false,
+   "target_text": "The east side of this place has not been seen: (32,29), 5 steps from here (south of you), brings more of it into view.",
+   "feedback": "Moved 3 steps left."
+  },
+  {
+   "turn": 828,
+   "location": "Mt. Moon - B2F",
+   "actions": [
+    {
+     "button": "RIGHT",
+     "count": 3
+    }
+   ],
+   "skipped": false,
+   "target_text": "The east side of this place has not been seen: (32,29), 6 steps from here (east of you), brings more of it into view.",
+   "feedback": "Moved 3 steps right."
+  },
+  {
+   "turn": 829,
+   "location": "Mt. Moon - B2F",
+   "actions": [
+    {
+     "button": "UP",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": "The east side of this place has not been seen: (32,29), 5 steps from here (south of you), brings more of it into view.",
+   "feedback": "Pressed UP: turned up, then a battle started (wild Geodude Lv 9). The text was advanced for you (2 boxes), and now the battle menu is open."
+  },
+  {
+   "turn": 830,
+   "location": "Mt. Moon - B2F",
+   "actions": [
+    {
+     "choose": "FIGHT"
+    },
+    {
+     "button": "DOWN",
+     "count": 1
+    },
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": null,
+   "feedback": "Chose FIGHT: the move list opened, then cursor is now on BUBBLE, then chose BUBBLE and battle text appeared. The text was advanced for you (4 boxes); along the way the battle ended: you won, and you can move again. Foe Geodude HP 100%→0% (fainted)."
+  },
+  {
+   "turn": 831,
+   "location": "Mt. Moon - B2F",
+   "actions": [
+    {
+     "button": "LEFT",
+     "count": 3
+    }
+   ],
+   "skipped": false,
+   "target_text": "The east side of this place has not been seen: (32,29), 5 steps from here (south of you), brings more of it into view.",
+   "feedback": "Moved 3 steps left."
+  },
+  {
+   "turn": 832,
+   "location": "Mt. Moon - B2F",
+   "actions": [
+    {
+     "button": "UP",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": "The east side of this place has not been seen: (32,29), 6 steps from here (east of you), brings more of it into view.",
+   "feedback": "Moved 1 step up."
+  },
+  {
+   "turn": 833,
+   "location": "Mt. Moon - B2F",
+   "actions": [
+    {
+     "button": "RIGHT",
+     "count": 3
+    }
+   ],
+   "skipped": false,
+   "target_text": "The west side of this place has not been seen: (16,29), 17 steps from here (west of you), brings more of it into view.",
+   "feedback": "Moved 3 steps right."
+  },
+  {
+   "turn": 834,
+   "location": "Mt. Moon - B2F",
+   "actions": [
+    {
+     "button": "DOWN",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": "The west side of this place has not been seen: (16,29), 18 steps from here (west of you), brings more of it into view.",
+   "feedback": "Moved 1 step down."
+  },
+  {
+   "turn": 835,
+   "location": "Mt. Moon - B2F",
+   "actions": [
+    {
+     "button": "LEFT",
+     "count": 3
+    }
+   ],
+   "skipped": false,
+   "target_text": "The west side of this place has not been seen: (16,29), 17 steps from here (west of you), brings more of it into view.",
+   "feedback": "Pressed LEFT: turned left, then a battle started (wild Zubat Lv 10). The text was advanced for you (2 boxes), and now the battle menu is open."
+  },
+  {
+   "turn": 836,
+   "location": "Mt. Moon - B2F",
+   "actions": [
+    {
+     "choose": "FIGHT"
+    },
+    {
+     "button": "DOWN",
+     "count": 1
+    },
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": null,
+   "feedback": "Chose FIGHT: the move list opened, then cursor is now on BUBBLE, then chose BUBBLE and the turn played out. Your Wartortle HP 51→48/63, foe Zubat HP 100%→46%."
+  },
+  {
+   "turn": 837,
+   "location": "Mt. Moon - B2F",
+   "actions": [
+    {
+     "choose": "FIGHT"
+    },
+    {
+     "button": "DOWN",
+     "count": 1
+    },
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": null,
+   "feedback": "Chose FIGHT: the move list opened, then nothing changed, then chose BUBBLE and battle text appeared. The text was advanced for you (3 boxes); along the way the battle ended: you won, and you can move again. Foe Zubat HP 46%→0% (fainted)."
+  },
+  {
+   "turn": 838,
+   "location": "Mt. Moon - B2F",
+   "actions": [
+    {
+     "button": "LEFT",
+     "count": 3
+    }
+   ],
+   "skipped": false,
+   "target_text": "The west side of this place has not been seen: (16,29), 17 steps from here (west of you), brings more of it into view.",
+   "feedback": "Moved 3 steps left."
+  },
+  {
+   "turn": 839,
+   "location": "Mt. Moon - B2F",
+   "actions": [
+    {
+     "button": "LEFT",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": "The west side of this place has not been seen: (16,29), 16 steps from here (west of you), brings more of it into view.",
+   "feedback": "Could not move left: blocked at (28,27)."
+  },
+  {
+   "turn": 840,
+   "location": "Mt. Moon - B2F",
+   "actions": [
+    {
+     "button": "RIGHT",
+     "count": 3
+    }
+   ],
+   "skipped": false,
+   "target_text": "The west side of this place has not been seen: (16,29), 16 steps from here (west of you), brings more of it into view.",
+   "feedback": "Moved 3 steps right."
+  },
+  {
+   "turn": 841,
+   "location": "Mt. Moon - B2F",
+   "actions": [
+    {
+     "button": "UP",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": "The west side of this place has not been seen: (16,29), 17 steps from here (west of you), brings more of it into view.",
+   "feedback": "Moved 1 step up."
+  },
+  {
+   "turn": 842,
+   "location": "Mt. Moon - B2F",
+   "actions": [
+    {
+     "walk_to": [
+      37,
+      21
+     ]
+    },
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": "The west side of this place has not been seen: (16,29), 18 steps from here (west of you), brings more of it into view.",
+   "feedback": "No way to (37,21) was found from here: that tile cannot be stood on, and no tile next to it can be reached from here."
+  },
+  {
+   "turn": 843,
+   "location": "Mt. Moon - B2F",
+   "actions": [
+    {
+     "button": "LEFT",
+     "count": 3
+    }
+   ],
+   "skipped": false,
+   "target_text": "The west side of this place has not been seen: (16,29), 18 steps from here (west of you), brings more of it into view.",
+   "feedback": "Moved 3 steps left."
+  },
+  {
+   "turn": 844,
+   "location": "Mt. Moon - B2F",
+   "actions": [
+    {
+     "button": "RIGHT",
+     "count": 3
+    }
+   ],
+   "skipped": false,
+   "target_text": "The west side of this place has not been seen: (16,29), 17 steps from here (west of you), brings more of it into view.",
+   "feedback": "Moved 3 steps right."
+  },
+  {
+   "turn": 845,
+   "location": "Mt. Moon - B2F",
+   "actions": [
+    {
+     "button": "DOWN",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": "The west side of this place has not been seen: (16,29), 18 steps from here (west of you), brings more of it into view.",
+   "feedback": "Moved 1 step down."
+  },
+  {
+   "turn": 846,
+   "location": "Mt. Moon - B2F",
+   "actions": [
+    {
+     "button": "LEFT",
+     "count": 3
+    }
+   ],
+   "skipped": false,
+   "target_text": "The west side of this place has not been seen: (16,29), 17 steps from here (west of you), brings more of it into view.",
+   "feedback": "Moved 3 steps left."
+  },
+  {
+   "turn": 847,
+   "location": "Mt. Moon - B2F",
+   "actions": [
+    {
+     "button": "RIGHT",
+     "count": 3
+    }
+   ],
+   "skipped": false,
+   "target_text": "The west side of this place has not been seen: (16,29), 16 steps from here (west of you), brings more of it into view.",
+   "feedback": "Moved 3 steps right."
+  },
+  {
+   "turn": 848,
+   "location": "Mt. Moon - B2F",
+   "actions": [
+    {
+     "button": "UP",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": "The west side of this place has not been seen: (16,29), 17 steps from here (west of you), brings more of it into view.",
+   "feedback": "Moved 1 step up."
+  },
+  {
+   "turn": 849,
+   "location": "Mt. Moon - B2F",
+   "actions": [
+    {
+     "button": "LEFT",
+     "count": 3
+    }
+   ],
+   "skipped": false,
+   "target_text": "The west side of this place has not been seen: (16,29), 18 steps from here (west of you), brings more of it into view.",
+   "feedback": "Moved 3 steps left."
+  },
+  {
+   "turn": 850,
+   "location": "Mt. Moon - B2F",
+   "actions": [
+    {
+     "button": "DOWN",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": "The west side of this place has not been seen: (16,29), 17 steps from here (west of you), brings more of it into view.",
+   "feedback": "Moved 1 step down, then a battle started (wild Zubat Lv 8). The text was advanced for you (2 boxes), and now the battle menu is open."
+  },
+  {
+   "turn": 851,
+   "location": "Mt. Moon - B2F",
+   "actions": [
+    {
+     "choose": "FIGHT"
+    },
+    {
+     "button": "DOWN",
+     "count": 1
+    },
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": null,
+   "feedback": "Chose FIGHT: the move list opened, then cursor is now on BUBBLE, then chose BUBBLE and the turn played out. Your Wartortle HP 48→45/63, foe Zubat HP 100%→19%."
+  },
+  {
+   "turn": 852,
+   "location": "Mt. Moon - B2F",
+   "actions": [
+    {
+     "choose": "FIGHT"
+    },
+    {
+     "button": "DOWN",
+     "count": 1
+    },
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": null,
+   "feedback": "Chose FIGHT: the move list opened, then nothing changed, then chose BUBBLE and battle text appeared. The text was advanced for you (3 boxes); along the way the battle ended: you won, and you can move again. Foe Zubat HP 19%→0% (fainted)."
+  },
+  {
+   "turn": 853,
+   "location": "Mt. Moon - B2F",
+   "actions": [
+    {
+     "button": "RIGHT",
+     "count": 3
+    }
+   ],
+   "skipped": false,
+   "target_text": "The west side of this place has not been seen: (16,29), 16 steps from here (west of you), brings more of it into view.",
+   "feedback": "Moved 3 steps right."
+  },
+  {
+   "turn": 854,
+   "location": "Mt. Moon - B2F",
+   "actions": [
+    {
+     "button": "LEFT",
+     "count": 3
+    },
+    {
+     "button": "UP",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": "The west side of this place has not been seen: (16,29), 17 steps from here (west of you), brings more of it into view.",
+   "feedback": "Moved 3 steps left, then 1 step up."
+  }
+ ]
+}

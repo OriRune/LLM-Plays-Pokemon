@@ -84,6 +84,8 @@ def fake_for(name: str) -> FakeBridge:
         P._sym(PROFILE, "gBattlerPartyIndexes"): bytes.fromhex(st["party_indexes"]),
         P._sym(PROFILE, "gBattlerPositions"): bytes.fromhex(st["positions"]),
         P._sym(PROFILE, "gAbsentBattlerFlags"): bytes([st["absent"]]),
+        # Captured before WP7.36 read Encore from it; none of these battles has one.
+        P._sym(PROFILE, "gDisableStructs"): bytes.fromhex(st.get("disable_structs", "00" * 0x70)),
     }
     for move, blob in FIXTURE_STATES["rom"]["moves"].items():
         regions[P._sym(PROFILE, "gBattleMoves") + int(move) * 12] = bytes.fromhex(blob)

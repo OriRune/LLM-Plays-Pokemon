@@ -328,8 +328,7 @@ def test_rom_the_target_in_another_place_goes_through_one_exit(adapter):
 @pytest.mark.rom
 def test_rom_a_scripted_stop_on_the_way_is_told(adapter):
     adapter.resume(FIX / "pallet_turn150.state")
-    for _ in range(2):                                               # the north side, seen in two walks
-        _explore(adapter)
+    _explore(adapter)               # the north side, seen in one walk (two before WP7.36: the trees of (20,5) first)
     line, target, r = _explore(adapter)
     assert line.startswith("A way out of here you have not used: the north edge")
     assert r.explore["outcome"] == "stopped" and r.explore["event"] == "mode_changed" and r.explore["used"]

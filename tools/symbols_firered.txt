@@ -228,6 +228,7 @@ gBattleMoves                    # struct BattleMove[355], 12 bytes each in the R
 gBattlerPartyIndexes            # u16[4]
 gBattlerPositions               # u8[4]
 gAbsentBattlerFlags             # u8
+gDisableStructs                 # battle_main.c: struct DisableStruct[4], 0x1C each; encoredMove u16 +0x06, encoredMovePos u8 +0x0C, encoreTimer low nibble of +0x0E
 gExperienceTables               # u32[8][101]: experience needed per growth rate and level
 
 # --- WP2.4b: screens the mode reader learned (harness/gen3/mode.py) ---

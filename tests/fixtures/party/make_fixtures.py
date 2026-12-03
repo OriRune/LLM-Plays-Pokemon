@@ -46,7 +46,8 @@ def capture(name):
         battle_mons=b.read_range(p.symbol("gBattleMons"), 0x160).hex(),
         party_indexes=b.read_range(P._sym(p, "gBattlerPartyIndexes"), 8).hex(),
         positions=b.read_range(P._sym(p, "gBattlerPositions"), 4).hex(),
-        absent=b.read8(P._sym(p, "gAbsentBattlerFlags")))
+        absent=b.read8(P._sym(p, "gAbsentBattlerFlags")),
+        disable_structs=b.read_range(P._sym(p, "gDisableStructs"), 0x70).hex())     # since WP7.36
 
 
 states = {n: capture(n) for n in STATES}

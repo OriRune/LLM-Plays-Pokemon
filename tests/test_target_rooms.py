@@ -118,7 +118,8 @@ def _lab(route_side: bool = True, yard_indoors: bool = False) -> Explorer:
     town.exits = {(5, 0): Exit("edge", "up", True, "Route", None, "3.19")}
     town.visit = 1
     route = ex.maps["3.19"] = MapMemory("3.19", "Route", 20, 40)
-    route.seen = route.reach = {(x, y) for x in range(20) for y in range(10 if route_side else 0, 40)}
+    route.seen = {(x, y) for x in range(20) for y in range(10 if route_side else 0, 40)}
+    route.reach = {(x, y) for x in range(20) for y in range(40)}     # the planner's walks reach the north too
     route.stood = set(route.seen)
     route.rim = {(x, y) for x in (-1, 20) for y in range(40)} | {(x, 40) for x in range(20)}
     if not route_side:
@@ -196,7 +197,7 @@ def test_turn_351_route_1_names_its_north_not_the_east_held_since_act_284():
     m = ex.maps["3.19"]
     ex.acts += 1
     t = ex.target("3.19", 12, 39, _Reach(m.reach, (12, 39)))
-    assert t.text.startswith("The north side of this place has not been seen: (16,6), 49 steps from here")
+    assert t.text.startswith("The north side of this place has not been seen: (16,5), 50 steps from here")
 
 
 def test_the_lab_and_the_house_name_route_1_not_ground_in_rivals_house_or_upstairs():
@@ -281,8 +282,8 @@ def test_rom_turns_351_to_387_route_1_names_its_north_and_the_lab_names_route_1(
     seen = _replay(adapter, "qwen36_turn350.state", 351, 387)
     lines = {t: v[1] for t, v in seen.items() if v[1]}
     route = [line for t, line in lines.items() if seen[t][0] == "Route 1"]
-    assert len(route) == 18 and all(line.startswith("The north side of this place has not been seen: (16,6)")
-                                    for line in route)                    # logged: 17 east, 1 north
+    assert len(route) == 18 and all(line.startswith("The north side of this place has not been seen: (16,5)")
+                                    for line in route)                    # logged: 17 east, 1 north; (16,6) before WP7.36
     indoors = [t for t in lines if seen[t][0] in ("Pallet Town - Professor Oak's Lab", "Pallet Town - your house 1F")]
     assert indoors == [382, 384, 385, 387]
     assert all(lines[t].startswith("Nothing left here. In Route 1 (2 exits away") and
