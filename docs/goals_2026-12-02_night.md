@@ -161,3 +161,43 @@ AGENTS.md and spec text for WP8.18 (the agent's text is in its report), merge `l
   (17,31) used 48 times) and the B1F part above it; whited out at 3124. Wartortle Lv 32, Magikarp Lv 5,
   1 badge; no skipped turn, no server error, no unread screen. The exits list says "no way found from
   here" for B2F's other two stairs, which is true. A model pattern.
+- 11:40. Alive at turn 3530. After the white-out at ~3500 a `go_to "Mt. Moon - B2F"` went 1F, B1F
+  (17,5) and down the stairs (31,11) into B2F's north part, the first time since ~1797; it took TM46
+  Thief there. Stopped by the user's request at 3537 (`manual_003537.state`) for a full audit.
+
+## Full audit of the 12B's later game (Dec 3, turns 455 to 3537)
+
+Seven readers (one per ~440 turns, digests in the scratchpad's `audit_full/`) and one behaviour analyst
+over the raw records. Claims marked verified were checked by me in the logs or the code.
+
+What the model does (counts from the records): 298 battles (285 wild, 13 trainer); every one fought to
+the end except one RUN with Magikarp (2786); 0 Poké Balls thrown though 5 were held all game; no
+reply mentions catching. Wartortle was paralysed on 1,973 of 3,083 turns (64%, verified), in 8
+stretches each ended only by a white-out (8 white-outs: 1230, 1768, 2028, 2272, 2523, 2827, 3124, 3502;
+¥3,616 lost); it believes paralysis means "can't move" and stalls with Withdraw (111 uses, 45 already
+boosted) and Protect, and believes the Antidote cures it. 28 tries of 0-PP moves. It walked out to heal
+by itself once (731). Magikarp bought at 2035 on impulse, never trained, used only as a faint
+replacement (Splash). TMs (Rock Tomb, Bullet Seed, Thief) and the Escape Rope (from 2079) never used.
+Goals: no aim beyond the cave after 564; "Check the item ball at (24,6)" (no way from the pocket) held
+~1,250 turns. The target line was followed on 3% of the turns it was shown; direction buttons on 84%
+of field turns. Stale memory ("A, DOWN, A for Bubble", "Tackle" after Tackle was forgotten) shown as
+matching in every battle.
+
+Harness faults and gaps found (to fix: WP7.39 game side, WP8.20 core and status):
+- Verified: under `menu_choice` the action menu drops "FIGHT opens the move list with the cursor on
+  X" (`mode.choice_text`); the model sends FIGHT then raw A or DOWN A and gets the remembered move
+  (Protect to 0 PP at 3148-3434, Withdraw 2093-2095); ~120 turns across the game.
+- Verified: "could not move: blocked at (41,36)" names the player's own tile, not the wall (41,37)
+  (T1342/1344); the model wrote its own tiles into memory as walls.
+- Verified: Route 4 Pokémon Center 2F stairs (1,6) "not used yet" after arriving by them (Teala's
+  scene moved the player before the arrival was recorded, T2041); `go_to` Mt. Moon refused at 2052.
+- To check: the skipped-turn text says "one JSON object and nothing else" for a single object with a
+  syntax error (`{"DOWN"}`, `{"DOWN", "count": 2}`): 9 skips and ~15 retries; the goal note says only
+  "off screen" for (24,6) where the explored text says "no way found from here"; no repeat note for an
+  identical failed walk (25,21) x11; escalation repeats are case-sensitive and count go_to re-sends the
+  feedback asked for; an item ball is "someone or something"; the walk-around refusal names a
+  hypothetical end tile; "It won't have any effect" does not say the item was kept; confusion is not
+  in the battle facts.
+- Open, not assigned: B2F is one place for two parts with no walk between them, and `go_to` does not
+  say which part it brings the player to; the TM Case screen is still unread, so a TM cannot be taught;
+  item descriptions are not shown; a resume's first turn has no history (the 12B re-healed at 2541).
