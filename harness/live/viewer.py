@@ -232,6 +232,30 @@ def _reflection_entry(r: TurnRecord) -> ThoughtEntry | None:
     return e
 
 
+def _character_entries(r: TurnRecord) -> tuple[list[ThoughtEntry], list[ThoughtEntry]]:
+    """The thought-log entries for a character sheet (``help.character``): one written before this turn
+    (``extra["character_sheet"]``), to go before the turn's entry, and one a look back after it rewrote, to go
+    after the look back's entry."""
+    before: list[ThoughtEntry] = []
+    info = r.extra.get("character_sheet")
+    if isinstance(info, dict) and info.get("written") and isinstance(info.get("text"), str):
+        e = ThoughtEntry(r.turn, kind="character", trigger="start", pending=False, sheet=info["text"])
+        e.latency_s = info.get("latency_s") if isinstance(info.get("latency_s"), (int, float)) else None
+        if info.get("cut"):
+            e.problems.append("the sheet was longer than the cap and was cut")
+        before.append(e)
+    elif isinstance(info, dict):
+        e = ThoughtEntry(r.turn, kind="character", trigger="start", pending=False)
+        e.problems.append(f"no character sheet: {info.get('failure') or 'no reply'}")
+        before.append(e)
+    after: list[ThoughtEntry] = []
+    reflection = r.extra.get("reflection")
+    for c in (reflection.get("changes") or []) if isinstance(reflection, dict) else []:
+        if isinstance(c, dict) and c.get("kind") == "character" and isinstance(c.get("new"), str):
+            after.append(ThoughtEntry(r.turn, kind="character", trigger="reflection", pending=False, sheet=c["new"]))
+    return before, after
+
+
 def record_calls(r: TurnRecord) -> list[dict[str, Any] | None]:
     """The model calls a turn made, as ``ModelStats.add_call`` keywords (None for a call that failed).
 
@@ -349,10 +373,13 @@ class TrialView:
         self._entries: list[ThoughtEntry] = []
         self._entries_through: list[int] = []  # how many entries are in the log at each turn
         for r in self.records:
+            sheet_before, sheet_after = _character_entries(r)
+            self._entries += sheet_before
             self._entries.append(_turn_entry(r))
             reflection = _reflection_entry(r)
             if reflection is not None:
                 self._entries.append(reflection)
+            self._entries += sheet_after
             self._entries_through.append(len(self._entries))
         # the text: each turn's conversation, and the record of text up to each turn
         self._dialogue: list[list[str]] = []
@@ -380,6 +407,8 @@ class TrialView:
         self._side_after: list[list[str]] = []
         self._aside_after: list[list[dict]] = []
         self._pinned_after: list[list[str]] = []
+        self._character_after: list[str | None] = []   # help.character: the sheet as it stood after each turn
+        character = self._carried_character()
         goals, entries, self._carried_notes = self._carried_memory()
         side_goals = self._carried_side_goals()
         set_aside = self._carried_set_aside()
@@ -389,11 +418,26 @@ class TrialView:
             for change in record_changes(r):
                 self._changes.append(change)
                 apply_change(goals, entries, change, side_goals, set_aside, pinned)
+                if change.kind == "character" and isinstance(change.new, str):
+                    character = change.new
+            self._character_after.append(character)
             self._pinned_after.append(list(pinned))
             self._side_after.append(list(side_goals))
             self._aside_after.append([dict(a) for a in set_aside])
             self._changes_through.append(len(self._changes))
             self._memory_after.append((list(goals), [{"name": n, "text": t} for n, t in entries.items()]))
+
+    def _carried_character(self) -> str | None:
+        """The character sheet a resumed trial started with (None otherwise)."""
+        carried = (self.resumed_from or {}).get("memory_carried")
+        start = self.dir / str((self.resumed_from or {}).get("start") or "start/checkpoint.state")
+        try:
+            if isinstance(carried, dict) and carried.get("knowledge"):
+                sheet = KnowledgeBase.load(start.with_name(start.name + ".knowledge.json")).character
+                return sheet.text if sheet is not None else None
+        except (OSError, ValueError):
+            pass
+        return None
 
     def _carried_set_aside(self) -> list[dict]:
         """The goals set aside that a resumed trial started with (empty otherwise)."""
@@ -526,6 +570,8 @@ class TrialView:
                 s.knowledge["pinned"] = list(self._pinned_after[index])
             if self._aside_after[index]:
                 s.knowledge["set_aside"] = [dict(a) for a in self._aside_after[index]]
+            if self._character_after[index]:
+                s.knowledge["character"] = self._character_after[index]
             s.goals, s.side_goals = list(s.knowledge["goals"]), list(self._side_after[index])
             s.memory_changes = self._changes[: self._changes_through[index]][-MAX_MEMORY_LINES * 5:]
             s.memory_title = "Memory changes"

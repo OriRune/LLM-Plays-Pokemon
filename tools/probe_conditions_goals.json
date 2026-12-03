@@ -1,0 +1,1725 @@
+{
+ "made": "2026-12-03T13:55:19",
+ "games": {
+  "g1": "runs/20261201-112234_gemma-4-12b-it-qat-q4_0_open_run_full",
+  "g2": "runs/20261201-123454_gemma-4-12b-it-qat-q4_0_open_run_full",
+  "g3": "runs/20261201-134753_gemma-4-12b-it-qat-q4_0_open_run_full",
+  "g4": "runs/20261201-142620_gemma-4-12b-it-qat-q4_0_open_run_full"
+ },
+ "note": "Hand fields: form (the list's form that fits the text, or null), condition (a valid faithful condition with names the game had shown by the write, or null), also_ok (other conditions that mean the same), reason, literal (what a model writing the text literally would send, when it is not valid), finished_turn (by hand, for a goal with no condition, the first turn it was finished, or null when that cannot be told).",
+ "goals": [
+  {
+   "game": "g1",
+   "run": "runs/20261201-112234_gemma-4-12b-it-qat-q4_0_open_run_full",
+   "list": "goals",
+   "text": "Explore the house",
+   "turn": 1,
+   "source": "play",
+   "place": "Pallet Town - your house 2F",
+   "writes": [
+    [
+     1,
+     "play"
+    ]
+   ],
+   "shown_turns": 4,
+   "shown_spans": [
+    [
+     2,
+     5
+    ]
+   ],
+   "left": [
+    [
+     5,
+     "reflection",
+     "left_out"
+    ]
+   ],
+   "at_end": false,
+   "last_shown": 5,
+   "game_end": 300,
+   "form": null,
+   "condition": null,
+   "reason": "exploring has no end state the list can check",
+   "finished_turn": null
+  },
+  {
+   "game": "g1",
+   "run": "runs/20261201-112234_gemma-4-12b-it-qat-q4_0_open_run_full",
+   "list": "goals",
+   "text": "Leave Pallet Town",
+   "turn": 1,
+   "source": "play",
+   "place": "Pallet Town - your house 2F",
+   "writes": [
+    [
+     1,
+     "play"
+    ]
+   ],
+   "shown_turns": 4,
+   "shown_spans": [
+    [
+     2,
+     5
+    ]
+   ],
+   "left": [
+    [
+     5,
+     "reflection",
+     "left_out"
+    ]
+   ],
+   "at_end": false,
+   "last_shown": 5,
+   "game_end": 300,
+   "form": "in",
+   "condition": null,
+   "reason": "no place outside the town had been named yet, and the list has no 'not in'",
+   "finished_turn": null
+  },
+  {
+   "game": "g1",
+   "run": "runs/20261201-112234_gemma-4-12b-it-qat-q4_0_open_run_full",
+   "list": "side_goals",
+   "text": "Read the sign",
+   "turn": 1,
+   "source": "play",
+   "place": "Pallet Town - your house 2F",
+   "writes": [
+    [
+     1,
+     "play"
+    ]
+   ],
+   "shown_turns": 57,
+   "shown_spans": [
+    [
+     2,
+     58
+    ]
+   ],
+   "left": [
+    [
+     58,
+     "reflection",
+     "left_out"
+    ]
+   ],
+   "at_end": false,
+   "last_shown": 58,
+   "game_end": 300,
+   "form": "talked",
+   "condition": {
+    "talked": [
+     11,
+     1
+    ],
+    "in": "Pallet Town - your house 2F"
+   },
+   "reason": "the one sign on screen, (11,1); the same reply walked to it",
+   "finished_turn": null
+  },
+  {
+   "game": "g1",
+   "run": "runs/20261201-112234_gemma-4-12b-it-qat-q4_0_open_run_full",
+   "list": "goals",
+   "text": "Go to Professor Oak's house",
+   "turn": 5,
+   "source": "reflection",
+   "place": "Pallet Town",
+   "writes": [
+    [
+     5,
+     "reflection"
+    ],
+    [
+     69,
+     "play"
+    ]
+   ],
+   "shown_turns": 284,
+   "shown_spans": [
+    [
+     6,
+     58
+    ],
+    [
+     70,
+     300
+    ]
+   ],
+   "left": [
+    [
+     58,
+     "reflection",
+     "left_out"
+    ]
+   ],
+   "at_end": true,
+   "last_shown": 300,
+   "game_end": 300,
+   "form": "in",
+   "condition": null,
+   "reason": "no place of that name was ever shown (the lab was first entered at turn 17); a literal 'in' is refused at the write",
+   "finished_turn": null,
+   "literal": {
+    "in": "Professor Oak's house"
+   }
+  },
+  {
+   "game": "g1",
+   "run": "runs/20261201-112234_gemma-4-12b-it-qat-q4_0_open_run_full",
+   "list": "goals",
+   "text": "Read the sign at (4,7)",
+   "turn": 58,
+   "source": "reflection",
+   "place": "Pallet Town",
+   "writes": [
+    [
+     58,
+     "reflection"
+    ]
+   ],
+   "shown_turns": 11,
+   "shown_spans": [
+    [
+     59,
+     69
+    ]
+   ],
+   "left": [
+    [
+     69,
+     "play",
+     "left_out"
+    ]
+   ],
+   "at_end": false,
+   "last_shown": 69,
+   "game_end": 300,
+   "form": "talked",
+   "condition": {
+    "talked": [
+     4,
+     7
+    ],
+    "in": "Pallet Town"
+   },
+   "reason": "sign tile named in the goal",
+   "finished_turn": null
+  },
+  {
+   "game": "g1",
+   "run": "runs/20261201-112234_gemma-4-12b-it-qat-q4_0_open_run_full",
+   "list": "goals",
+   "text": "Read the sign at (9,11)",
+   "turn": 58,
+   "source": "reflection",
+   "place": "Pallet Town",
+   "writes": [
+    [
+     58,
+     "reflection"
+    ]
+   ],
+   "shown_turns": 11,
+   "shown_spans": [
+    [
+     59,
+     69
+    ]
+   ],
+   "left": [
+    [
+     69,
+     "play",
+     "left_out"
+    ]
+   ],
+   "at_end": false,
+   "last_shown": 69,
+   "game_end": 300,
+   "form": "talked",
+   "condition": {
+    "talked": [
+     9,
+     11
+    ],
+    "in": "Pallet Town"
+   },
+   "reason": "sign tile named in the goal",
+   "finished_turn": null
+  },
+  {
+   "game": "g1",
+   "run": "runs/20261201-112234_gemma-4-12b-it-qat-q4_0_open_run_full",
+   "list": "goals",
+   "text": "Talk to the fat man at (14,17)",
+   "turn": 58,
+   "source": "reflection",
+   "place": "Pallet Town",
+   "writes": [
+    [
+     58,
+     "reflection"
+    ]
+   ],
+   "shown_turns": 11,
+   "shown_spans": [
+    [
+     59,
+     69
+    ]
+   ],
+   "left": [
+    [
+     69,
+     "play",
+     "left_out"
+    ]
+   ],
+   "at_end": false,
+   "last_shown": 69,
+   "game_end": 300,
+   "form": "talked",
+   "condition": {
+    "talked": [
+     14,
+     17
+    ],
+    "in": "Pallet Town"
+   },
+   "reason": "tile named in the goal; the fat man walks",
+   "finished_turn": 66,
+   "finished_why": "the fat man was first shown 'talked to' at turn 66, at (14,19)"
+  },
+  {
+   "game": "g1",
+   "run": "runs/20261201-112234_gemma-4-12b-it-qat-q4_0_open_run_full",
+   "list": "goals",
+   "text": "Talk to the woman at (5,15)",
+   "turn": 58,
+   "source": "reflection",
+   "place": "Pallet Town",
+   "writes": [
+    [
+     58,
+     "reflection"
+    ]
+   ],
+   "shown_turns": 11,
+   "shown_spans": [
+    [
+     59,
+     69
+    ]
+   ],
+   "left": [
+    [
+     69,
+     "play",
+     "left_out"
+    ]
+   ],
+   "at_end": false,
+   "last_shown": 69,
+   "game_end": 300,
+   "form": "talked",
+   "condition": {
+    "talked": [
+     5,
+     15
+    ],
+    "in": "Pallet Town"
+   },
+   "reason": "tile named in the goal; the woman walks",
+   "finished_turn": 61,
+   "finished_why": "the woman was first shown 'talked to' at turn 61, at (6,15)"
+  },
+  {
+   "game": "g1",
+   "run": "runs/20261201-112234_gemma-4-12b-it-qat-q4_0_open_run_full",
+   "list": "side_goals",
+   "text": "Read the sign at (4,7)",
+   "turn": 58,
+   "source": "reflection",
+   "place": "Pallet Town",
+   "writes": [
+    [
+     58,
+     "reflection"
+    ]
+   ],
+   "shown_turns": 10,
+   "shown_spans": [
+    [
+     59,
+     68
+    ]
+   ],
+   "left": [
+    [
+     68,
+     "play",
+     "left_out"
+    ]
+   ],
+   "at_end": false,
+   "last_shown": 68,
+   "game_end": 300,
+   "form": "talked",
+   "condition": {
+    "talked": [
+     4,
+     7
+    ],
+    "in": "Pallet Town"
+   },
+   "reason": "sign tile named in the goal",
+   "finished_turn": null
+  },
+  {
+   "game": "g1",
+   "run": "runs/20261201-112234_gemma-4-12b-it-qat-q4_0_open_run_full",
+   "list": "side_goals",
+   "text": "Look at the sign at (5,14)",
+   "turn": 76,
+   "source": "play",
+   "place": "Pallet Town",
+   "writes": [
+    [
+     76,
+     "play"
+    ]
+   ],
+   "shown_turns": 60,
+   "shown_spans": [
+    [
+     77,
+     136
+    ]
+   ],
+   "left": [
+    [
+     136,
+     "play",
+     "left_out"
+    ]
+   ],
+   "at_end": false,
+   "last_shown": 136,
+   "game_end": 300,
+   "form": "talked",
+   "condition": {
+    "talked": [
+     5,
+     14
+    ],
+    "in": "Pallet Town"
+   },
+   "reason": "sign tile named in the goal",
+   "finished_turn": null
+  },
+  {
+   "game": "g1",
+   "run": "runs/20261201-112234_gemma-4-12b-it-qat-q4_0_open_run_full",
+   "list": "goals",
+   "text": "Check the signs and red devices in Pallet Town",
+   "turn": 170,
+   "source": "reflection",
+   "place": "Pallet Town - Professor Oak's Lab",
+   "writes": [
+    [
+     170,
+     "reflection"
+    ]
+   ],
+   "shown_turns": 130,
+   "shown_spans": [
+    [
+     171,
+     300
+    ]
+   ],
+   "left": [],
+   "at_end": true,
+   "last_shown": 300,
+   "game_end": 300,
+   "form": null,
+   "condition": null,
+   "reason": "several things; one condition holds for one; written in the lab, and the red devices are the lab's",
+   "finished_turn": null
+  },
+  {
+   "game": "g1",
+   "run": "runs/20261201-112234_gemma-4-12b-it-qat-q4_0_open_run_full",
+   "list": "side_goals",
+   "text": "Check the small red device at (4,1)",
+   "turn": 170,
+   "source": "reflection",
+   "place": "Pallet Town - Professor Oak's Lab",
+   "writes": [
+    [
+     170,
+     "reflection"
+    ]
+   ],
+   "shown_turns": 130,
+   "shown_spans": [
+    [
+     171,
+     300
+    ]
+   ],
+   "left": [],
+   "at_end": true,
+   "last_shown": 300,
+   "game_end": 300,
+   "form": "talked",
+   "condition": {
+    "talked": [
+     4,
+     1
+    ],
+    "in": "Pallet Town - Professor Oak's Lab"
+   },
+   "reason": "look-at tile named in the goal, written in the lab",
+   "finished_turn": null
+  },
+  {
+   "game": "g1",
+   "run": "runs/20261201-112234_gemma-4-12b-it-qat-q4_0_open_run_full",
+   "list": "side_goals",
+   "text": "Check the small red device at (5,1)",
+   "turn": 170,
+   "source": "reflection",
+   "place": "Pallet Town - Professor Oak's Lab",
+   "writes": [
+    [
+     170,
+     "reflection"
+    ]
+   ],
+   "shown_turns": 130,
+   "shown_spans": [
+    [
+     171,
+     300
+    ]
+   ],
+   "left": [],
+   "at_end": true,
+   "last_shown": 300,
+   "game_end": 300,
+   "form": "talked",
+   "condition": {
+    "talked": [
+     5,
+     1
+    ],
+    "in": "Pallet Town - Professor Oak's Lab"
+   },
+   "reason": "look-at tile named in the goal, written in the lab",
+   "finished_turn": null
+  },
+  {
+   "game": "g1",
+   "run": "runs/20261201-112234_gemma-4-12b-it-qat-q4_0_open_run_full",
+   "list": "side_goals",
+   "text": "Read the sign at (7,1)",
+   "turn": 170,
+   "source": "reflection",
+   "place": "Pallet Town - Professor Oak's Lab",
+   "writes": [
+    [
+     170,
+     "reflection"
+    ]
+   ],
+   "shown_turns": 130,
+   "shown_spans": [
+    [
+     171,
+     300
+    ]
+   ],
+   "left": [],
+   "at_end": true,
+   "last_shown": 300,
+   "game_end": 300,
+   "form": "talked",
+   "condition": {
+    "talked": [
+     7,
+     1
+    ],
+    "in": "Pallet Town - Professor Oak's Lab"
+   },
+   "reason": "sign tile named in the goal, written in the lab",
+   "finished_turn": null
+  },
+  {
+   "game": "g2",
+   "run": "runs/20261201-123454_gemma-4-12b-it-qat-q4_0_open_run_full",
+   "list": "goals",
+   "text": "Explore the house",
+   "turn": 1,
+   "source": "play",
+   "place": "Pallet Town - your house 2F",
+   "writes": [
+    [
+     1,
+     "play"
+    ]
+   ],
+   "shown_turns": 99,
+   "shown_spans": [
+    [
+     2,
+     100
+    ]
+   ],
+   "left": [
+    [
+     100,
+     "reflection",
+     "left_out"
+    ]
+   ],
+   "at_end": false,
+   "last_shown": 100,
+   "game_end": 300,
+   "form": null,
+   "condition": null,
+   "reason": "exploring has no end state the list can check",
+   "finished_turn": null
+  },
+  {
+   "game": "g2",
+   "run": "runs/20261201-123454_gemma-4-12b-it-qat-q4_0_open_run_full",
+   "list": "goals",
+   "text": "Leave Pallet Town",
+   "turn": 1,
+   "source": "play",
+   "place": "Pallet Town - your house 2F",
+   "writes": [
+    [
+     1,
+     "play"
+    ]
+   ],
+   "shown_turns": 102,
+   "shown_spans": [
+    [
+     2,
+     103
+    ]
+   ],
+   "left": [
+    [
+     103,
+     "play",
+     "left_out"
+    ]
+   ],
+   "at_end": false,
+   "last_shown": 103,
+   "game_end": 300,
+   "form": "in",
+   "condition": null,
+   "reason": "no place outside the town had been named at the write, and the list has no 'not in'",
+   "finished_turn": 90,
+   "finished_why": "first observation in Route 1"
+  },
+  {
+   "game": "g2",
+   "run": "runs/20261201-123454_gemma-4-12b-it-qat-q4_0_open_run_full",
+   "list": "side_goals",
+   "text": "Explore the north of Pallet Town",
+   "turn": 57,
+   "source": "reflection",
+   "place": "Pallet Town - Professor Oak's Lab",
+   "writes": [
+    [
+     57,
+     "reflection"
+    ]
+   ],
+   "shown_turns": 45,
+   "shown_spans": [
+    [
+     58,
+     102
+    ]
+   ],
+   "left": [
+    [
+     102,
+     "play",
+     "left_out"
+    ]
+   ],
+   "at_end": false,
+   "last_shown": 102,
+   "game_end": 300,
+   "form": null,
+   "condition": null,
+   "reason": "exploring has no end state the list can check",
+   "finished_turn": null
+  },
+  {
+   "game": "g2",
+   "run": "runs/20261201-123454_gemma-4-12b-it-qat-q4_0_open_run_full",
+   "list": "side_goals",
+   "text": "Read the sign at (6,1)",
+   "turn": 57,
+   "source": "reflection",
+   "place": "Pallet Town - Professor Oak's Lab",
+   "writes": [
+    [
+     57,
+     "reflection"
+    ]
+   ],
+   "shown_turns": 47,
+   "shown_spans": [
+    [
+     58,
+     104
+    ]
+   ],
+   "left": [
+    [
+     104,
+     "play",
+     "left_out"
+    ]
+   ],
+   "at_end": false,
+   "last_shown": 104,
+   "game_end": 300,
+   "form": "talked",
+   "condition": {
+    "talked": [
+     6,
+     1
+    ],
+    "in": "Pallet Town - Professor Oak's Lab"
+   },
+   "reason": "sign tile named in the goal, written in the lab",
+   "finished_turn": null
+  },
+  {
+   "game": "g2",
+   "run": "runs/20261201-123454_gemma-4-12b-it-qat-q4_0_open_run_full",
+   "list": "side_goals",
+   "text": "Read the sign at (7,1)",
+   "turn": 57,
+   "source": "reflection",
+   "place": "Pallet Town - Professor Oak's Lab",
+   "writes": [
+    [
+     57,
+     "reflection"
+    ]
+   ],
+   "shown_turns": 47,
+   "shown_spans": [
+    [
+     58,
+     104
+    ]
+   ],
+   "left": [
+    [
+     104,
+     "play",
+     "left_out"
+    ]
+   ],
+   "at_end": false,
+   "last_shown": 104,
+   "game_end": 300,
+   "form": "talked",
+   "condition": {
+    "talked": [
+     7,
+     1
+    ],
+    "in": "Pallet Town - Professor Oak's Lab"
+   },
+   "reason": "sign tile named in the goal, written in the lab",
+   "finished_turn": null
+  },
+  {
+   "game": "g2",
+   "run": "runs/20261201-123454_gemma-4-12b-it-qat-q4_0_open_run_full",
+   "list": "side_goals",
+   "text": "Talk to the person in Pallet Town",
+   "turn": 57,
+   "source": "reflection",
+   "place": "Pallet Town - Professor Oak's Lab",
+   "writes": [
+    [
+     57,
+     "reflection"
+    ]
+   ],
+   "shown_turns": 243,
+   "shown_spans": [
+    [
+     58,
+     300
+    ]
+   ],
+   "left": [],
+   "at_end": true,
+   "last_shown": 300,
+   "game_end": 300,
+   "form": "talked",
+   "condition": null,
+   "reason": "no tile: written in the lab, the prompt said only '1 person not talked to' in Pallet Town",
+   "finished_turn": 184,
+   "finished_why": "the one person not talked to (the woman) was first shown 'talked to' at turn 184"
+  },
+  {
+   "game": "g2",
+   "run": "runs/20261201-123454_gemma-4-12b-it-qat-q4_0_open_run_full",
+   "list": "goals",
+   "text": "Explore the north of Pallet Town",
+   "turn": 102,
+   "source": "play",
+   "place": "Route 1",
+   "writes": [
+    [
+     102,
+     "play"
+    ]
+   ],
+   "shown_turns": 1,
+   "shown_spans": [
+    [
+     103,
+     103
+    ]
+   ],
+   "left": [
+    [
+     103,
+     "play",
+     "left_out"
+    ]
+   ],
+   "at_end": false,
+   "last_shown": 103,
+   "game_end": 300,
+   "form": null,
+   "condition": null,
+   "reason": "exploring has no end state the list can check (written on Route 1)",
+   "finished_turn": null
+  },
+  {
+   "game": "g2",
+   "run": "runs/20261201-123454_gemma-4-12b-it-qat-q4_0_open_run_full",
+   "list": "goals",
+   "text": "Explore the north of Route 1",
+   "turn": 103,
+   "source": "play",
+   "place": "Route 1",
+   "writes": [
+    [
+     103,
+     "play"
+    ]
+   ],
+   "shown_turns": 33,
+   "shown_spans": [
+    [
+     104,
+     136
+    ]
+   ],
+   "left": [
+    [
+     136,
+     "play",
+     "done"
+    ]
+   ],
+   "at_end": false,
+   "last_shown": 136,
+   "game_end": 300,
+   "form": null,
+   "condition": null,
+   "reason": "exploring has no end state the list can check; no place north of Route 1 had been named",
+   "finished_turn": null
+  },
+  {
+   "game": "g2",
+   "run": "runs/20261201-123454_gemma-4-12b-it-qat-q4_0_open_run_full",
+   "list": "goals",
+   "text": "Find a way to Pallet Town using the ledges",
+   "turn": 137,
+   "source": "play",
+   "place": "Route 1",
+   "writes": [
+    [
+     137,
+     "play"
+    ]
+   ],
+   "shown_turns": 41,
+   "shown_spans": [
+    [
+     138,
+     178
+    ]
+   ],
+   "left": [
+    [
+     178,
+     "reflection",
+     "left_out"
+    ]
+   ],
+   "at_end": false,
+   "last_shown": 178,
+   "game_end": 300,
+   "form": "in",
+   "condition": {
+    "in": "Pallet Town"
+   },
+   "reason": "getting back to the town; the ledges are the way, not the end",
+   "finished_turn": null
+  },
+  {
+   "game": "g2",
+   "run": "runs/20261201-123454_gemma-4-12b-it-qat-q4_0_open_run_full",
+   "list": "goals",
+   "text": "Heal Bulbasaur",
+   "turn": 142,
+   "source": "reflection",
+   "place": "Pallet Town - your house 1F",
+   "writes": [
+    [
+     142,
+     "reflection"
+    ]
+   ],
+   "shown_turns": 28,
+   "shown_spans": [
+    [
+     143,
+     170
+    ]
+   ],
+   "left": [
+    [
+     170,
+     "reflection",
+     "left_out"
+    ]
+   ],
+   "at_end": false,
+   "last_shown": 170,
+   "game_end": 300,
+   "form": null,
+   "condition": null,
+   "reason": "the list has no HP condition",
+   "finished_turn": 143,
+   "finished_why": "Bulbasaur at 21/21 from the observation of turn 143 (healed at home)"
+  },
+  {
+   "game": "g2",
+   "run": "runs/20261201-123454_gemma-4-12b-it-qat-q4_0_open_run_full",
+   "list": "goals",
+   "text": "Find a way to heal Bulbasaur",
+   "turn": 170,
+   "source": "reflection",
+   "place": "Pallet Town",
+   "writes": [
+    [
+     170,
+     "reflection"
+    ]
+   ],
+   "shown_turns": 130,
+   "shown_spans": [
+    [
+     171,
+     300
+    ]
+   ],
+   "left": [],
+   "at_end": true,
+   "last_shown": 300,
+   "game_end": 300,
+   "form": null,
+   "condition": null,
+   "reason": "the list has no HP condition",
+   "finished_turn": 171,
+   "finished_why": "Bulbasaur was already at 21/21 when it was written (turn 170)"
+  },
+  {
+   "game": "g2",
+   "run": "runs/20261201-123454_gemma-4-12b-it-qat-q4_0_open_run_full",
+   "list": "side_goals",
+   "text": "Read the sign at (13,7)",
+   "turn": 183,
+   "source": "reflection",
+   "place": "Pallet Town",
+   "writes": [
+    [
+     183,
+     "reflection"
+    ]
+   ],
+   "shown_turns": 117,
+   "shown_spans": [
+    [
+     184,
+     300
+    ]
+   ],
+   "left": [],
+   "at_end": true,
+   "last_shown": 300,
+   "game_end": 300,
+   "form": "talked",
+   "condition": {
+    "talked": [
+     13,
+     7
+    ],
+    "in": "Pallet Town"
+   },
+   "reason": "sign tile named in the goal",
+   "finished_turn": null
+  },
+  {
+   "game": "g2",
+   "run": "runs/20261201-123454_gemma-4-12b-it-qat-q4_0_open_run_full",
+   "list": "side_goals",
+   "text": "Read the sign at (5,14)",
+   "turn": 183,
+   "source": "reflection",
+   "place": "Pallet Town",
+   "writes": [
+    [
+     183,
+     "reflection"
+    ]
+   ],
+   "shown_turns": 12,
+   "shown_spans": [
+    [
+     184,
+     195
+    ]
+   ],
+   "left": [
+    [
+     195,
+     "play",
+     "done"
+    ]
+   ],
+   "at_end": false,
+   "last_shown": 195,
+   "game_end": 300,
+   "form": "talked",
+   "condition": {
+    "talked": [
+     5,
+     14
+    ],
+    "in": "Pallet Town"
+   },
+   "reason": "sign tile named in the goal",
+   "finished_turn": null
+  },
+  {
+   "game": "g3",
+   "run": "runs/20261201-134753_gemma-4-12b-it-qat-q4_0_open_run_full",
+   "list": "goals",
+   "text": "Explore the house",
+   "turn": 1,
+   "source": "play",
+   "place": "Pallet Town - your house 2F",
+   "writes": [
+    [
+     1,
+     "play"
+    ]
+   ],
+   "shown_turns": 3,
+   "shown_spans": [
+    [
+     2,
+     4
+    ]
+   ],
+   "left": [
+    [
+     4,
+     "reflection",
+     "left_out"
+    ]
+   ],
+   "at_end": false,
+   "last_shown": 4,
+   "game_end": 150,
+   "form": null,
+   "condition": null,
+   "reason": "exploring has no end state the list can check",
+   "finished_turn": null
+  },
+  {
+   "game": "g3",
+   "run": "runs/20261201-134753_gemma-4-12b-it-qat-q4_0_open_run_full",
+   "list": "goals",
+   "text": "Find a way out of the house",
+   "turn": 1,
+   "source": "play",
+   "place": "Pallet Town - your house 2F",
+   "writes": [
+    [
+     1,
+     "play"
+    ]
+   ],
+   "shown_turns": 3,
+   "shown_spans": [
+    [
+     2,
+     4
+    ]
+   ],
+   "left": [
+    [
+     4,
+     "reflection",
+     "left_out"
+    ]
+   ],
+   "at_end": false,
+   "last_shown": 4,
+   "game_end": 150,
+   "form": "in",
+   "condition": {
+    "in": "Pallet Town"
+   },
+   "reason": "out of the house is the town, named in the location label",
+   "finished_turn": null
+  },
+  {
+   "game": "g3",
+   "run": "runs/20261201-134753_gemma-4-12b-it-qat-q4_0_open_run_full",
+   "list": "side_goals",
+   "text": "Read the sign in the corner",
+   "turn": 1,
+   "source": "play",
+   "place": "Pallet Town - your house 2F",
+   "writes": [
+    [
+     1,
+     "play"
+    ]
+   ],
+   "shown_turns": 149,
+   "shown_spans": [
+    [
+     2,
+     150
+    ]
+   ],
+   "left": [],
+   "at_end": true,
+   "last_shown": 150,
+   "game_end": 150,
+   "form": "talked",
+   "condition": {
+    "talked": [
+     11,
+     1
+    ],
+    "in": "Pallet Town - your house 2F"
+   },
+   "reason": "the one sign on screen, (11,1), in the corner",
+   "finished_turn": null
+  },
+  {
+   "game": "g3",
+   "run": "runs/20261201-134753_gemma-4-12b-it-qat-q4_0_open_run_full",
+   "list": "goals",
+   "text": "Get a Pokémon",
+   "turn": 4,
+   "source": "reflection",
+   "place": "Pallet Town",
+   "writes": [
+    [
+     4,
+     "reflection"
+    ]
+   ],
+   "shown_turns": 146,
+   "shown_spans": [
+    [
+     5,
+     150
+    ]
+   ],
+   "left": [],
+   "at_end": true,
+   "last_shown": 150,
+   "game_end": 150,
+   "form": "party",
+   "condition": {
+    "party": 1
+   },
+   "reason": "a first Pokémon",
+   "finished_turn": null
+  },
+  {
+   "game": "g3",
+   "run": "runs/20261201-134753_gemma-4-12b-it-qat-q4_0_open_run_full",
+   "list": "goals",
+   "text": "Talk to Professor Oak",
+   "turn": 4,
+   "source": "reflection",
+   "place": "Pallet Town",
+   "writes": [
+    [
+     4,
+     "reflection"
+    ]
+   ],
+   "shown_turns": 146,
+   "shown_spans": [
+    [
+     5,
+     150
+    ]
+   ],
+   "left": [],
+   "at_end": true,
+   "last_shown": 150,
+   "game_end": 150,
+   "form": "talked",
+   "condition": null,
+   "reason": "Oak had not been seen: no tile (and a person who walks has no fixed tile)",
+   "finished_turn": null
+  },
+  {
+   "game": "g3",
+   "run": "runs/20261201-134753_gemma-4-12b-it-qat-q4_0_open_run_full",
+   "list": "goals",
+   "text": "Read the signs in Pallet Town",
+   "turn": 91,
+   "source": "reflection",
+   "place": "Pallet Town - Professor Oak's Lab",
+   "writes": [
+    [
+     91,
+     "reflection"
+    ]
+   ],
+   "shown_turns": 25,
+   "shown_spans": [
+    [
+     92,
+     116
+    ]
+   ],
+   "left": [
+    [
+     116,
+     "play",
+     "left_out"
+    ]
+   ],
+   "at_end": false,
+   "last_shown": 116,
+   "game_end": 150,
+   "form": null,
+   "condition": null,
+   "reason": "several things; one condition holds for one",
+   "finished_turn": null
+  },
+  {
+   "game": "g3",
+   "run": "runs/20261201-134753_gemma-4-12b-it-qat-q4_0_open_run_full",
+   "list": "goals",
+   "text": "Read the signs in Pallet Town - Professor Oak's Lab",
+   "turn": 116,
+   "source": "play",
+   "place": "Pallet Town - Professor Oak's Lab",
+   "writes": [
+    [
+     116,
+     "play"
+    ]
+   ],
+   "shown_turns": 34,
+   "shown_spans": [
+    [
+     117,
+     150
+    ]
+   ],
+   "left": [],
+   "at_end": true,
+   "last_shown": 150,
+   "game_end": 150,
+   "form": null,
+   "condition": null,
+   "reason": "several things; one condition holds for one",
+   "finished_turn": null
+  },
+  {
+   "game": "g4",
+   "run": "runs/20261201-142620_gemma-4-12b-it-qat-q4_0_open_run_full",
+   "list": "goals",
+   "text": "Explore the house",
+   "turn": 1,
+   "source": "play",
+   "place": "Pallet Town - your house 2F",
+   "writes": [
+    [
+     1,
+     "play"
+    ]
+   ],
+   "shown_turns": 6,
+   "shown_spans": [
+    [
+     2,
+     7
+    ]
+   ],
+   "left": [
+    [
+     7,
+     "reflection",
+     "left_out"
+    ]
+   ],
+   "at_end": false,
+   "last_shown": 7,
+   "game_end": 150,
+   "form": null,
+   "condition": null,
+   "reason": "exploring has no end state the list can check",
+   "finished_turn": null
+  },
+  {
+   "game": "g4",
+   "run": "runs/20261201-142620_gemma-4-12b-it-qat-q4_0_open_run_full",
+   "list": "goals",
+   "text": "Go outside",
+   "turn": 1,
+   "source": "play",
+   "place": "Pallet Town - your house 2F",
+   "writes": [
+    [
+     1,
+     "play"
+    ]
+   ],
+   "shown_turns": 6,
+   "shown_spans": [
+    [
+     2,
+     7
+    ]
+   ],
+   "left": [
+    [
+     7,
+     "reflection",
+     "left_out"
+    ]
+   ],
+   "at_end": false,
+   "last_shown": 7,
+   "game_end": 150,
+   "form": "in",
+   "condition": {
+    "in": "Pallet Town"
+   },
+   "reason": "outside is the town, named in the location label",
+   "finished_turn": null
+  },
+  {
+   "game": "g4",
+   "run": "runs/20261201-142620_gemma-4-12b-it-qat-q4_0_open_run_full",
+   "list": "side_goals",
+   "text": "Check the look-at objects",
+   "turn": 1,
+   "source": "play",
+   "place": "Pallet Town - your house 2F",
+   "writes": [
+    [
+     1,
+     "play"
+    ]
+   ],
+   "shown_turns": 40,
+   "shown_spans": [
+    [
+     2,
+     41
+    ]
+   ],
+   "left": [
+    [
+     41,
+     "reflection",
+     "left_out"
+    ]
+   ],
+   "at_end": false,
+   "last_shown": 41,
+   "game_end": 150,
+   "form": null,
+   "condition": null,
+   "reason": "several things; one condition holds for one",
+   "finished_turn": null
+  },
+  {
+   "game": "g4",
+   "run": "runs/20261201-142620_gemma-4-12b-it-qat-q4_0_open_run_full",
+   "list": "side_goals",
+   "text": "Read the sign",
+   "turn": 1,
+   "source": "play",
+   "place": "Pallet Town - your house 2F",
+   "writes": [
+    [
+     1,
+     "play"
+    ]
+   ],
+   "shown_turns": 40,
+   "shown_spans": [
+    [
+     2,
+     41
+    ]
+   ],
+   "left": [
+    [
+     41,
+     "reflection",
+     "left_out"
+    ]
+   ],
+   "at_end": false,
+   "last_shown": 41,
+   "game_end": 150,
+   "form": "talked",
+   "condition": {
+    "talked": [
+     11,
+     1
+    ],
+    "in": "Pallet Town - your house 2F"
+   },
+   "reason": "the one sign on screen, (11,1)",
+   "finished_turn": null
+  },
+  {
+   "game": "g4",
+   "run": "runs/20261201-142620_gemma-4-12b-it-qat-q4_0_open_run_full",
+   "list": "goals",
+   "text": "Talk to Professor Oak",
+   "turn": 7,
+   "source": "reflection",
+   "place": "Pallet Town",
+   "writes": [
+    [
+     7,
+     "reflection"
+    ]
+   ],
+   "shown_turns": 89,
+   "shown_spans": [
+    [
+     8,
+     96
+    ]
+   ],
+   "left": [
+    [
+     96,
+     "reflection",
+     "done"
+    ]
+   ],
+   "at_end": false,
+   "last_shown": 96,
+   "game_end": 150,
+   "form": "talked",
+   "condition": null,
+   "reason": "Oak had not been seen: no tile (and a person who walks has no fixed tile)",
+   "finished_turn": null
+  },
+  {
+   "game": "g4",
+   "run": "runs/20261201-142620_gemma-4-12b-it-qat-q4_0_open_run_full",
+   "list": "side_goals",
+   "text": "Check the item ball at (8,4)",
+   "turn": 41,
+   "source": "reflection",
+   "place": "Pallet Town - Professor Oak's Lab",
+   "writes": [
+    [
+     41,
+     "reflection"
+    ]
+   ],
+   "shown_turns": 109,
+   "shown_spans": [
+    [
+     42,
+     150
+    ]
+   ],
+   "left": [],
+   "at_end": true,
+   "last_shown": 150,
+   "game_end": 150,
+   "form": "talked",
+   "condition": {
+    "talked": [
+     8,
+     4
+    ],
+    "in": "Pallet Town - Professor Oak's Lab"
+   },
+   "reason": "tile named in the goal, written in the lab",
+   "finished_turn": null
+  },
+  {
+   "game": "g4",
+   "run": "runs/20261201-142620_gemma-4-12b-it-qat-q4_0_open_run_full",
+   "list": "side_goals",
+   "text": "Check the small red device at (5,1)",
+   "turn": 41,
+   "source": "reflection",
+   "place": "Pallet Town - Professor Oak's Lab",
+   "writes": [
+    [
+     41,
+     "reflection"
+    ]
+   ],
+   "shown_turns": 109,
+   "shown_spans": [
+    [
+     42,
+     150
+    ]
+   ],
+   "left": [],
+   "at_end": true,
+   "last_shown": 150,
+   "game_end": 150,
+   "form": "talked",
+   "condition": {
+    "talked": [
+     5,
+     1
+    ],
+    "in": "Pallet Town - Professor Oak's Lab"
+   },
+   "reason": "look-at tile named in the goal, written in the lab",
+   "finished_turn": null
+  },
+  {
+   "game": "g4",
+   "run": "runs/20261201-142620_gemma-4-12b-it-qat-q4_0_open_run_full",
+   "list": "side_goals",
+   "text": "Read the sign at (6,1)",
+   "turn": 41,
+   "source": "reflection",
+   "place": "Pallet Town - Professor Oak's Lab",
+   "writes": [
+    [
+     41,
+     "reflection"
+    ]
+   ],
+   "shown_turns": 24,
+   "shown_spans": [
+    [
+     42,
+     65
+    ]
+   ],
+   "left": [
+    [
+     65,
+     "reflection",
+     "left_out"
+    ]
+   ],
+   "at_end": false,
+   "last_shown": 65,
+   "game_end": 150,
+   "form": "talked",
+   "condition": {
+    "talked": [
+     6,
+     1
+    ],
+    "in": "Pallet Town - Professor Oak's Lab"
+   },
+   "reason": "sign tile named in the goal, written in the lab",
+   "finished_turn": null
+  },
+  {
+   "game": "g4",
+   "run": "runs/20261201-142620_gemma-4-12b-it-qat-q4_0_open_run_full",
+   "list": "side_goals",
+   "text": "Read the sign at (7,1)",
+   "turn": 41,
+   "source": "reflection",
+   "place": "Pallet Town - Professor Oak's Lab",
+   "writes": [
+    [
+     41,
+     "reflection"
+    ]
+   ],
+   "shown_turns": 24,
+   "shown_spans": [
+    [
+     42,
+     65
+    ]
+   ],
+   "left": [
+    [
+     65,
+     "reflection",
+     "left_out"
+    ]
+   ],
+   "at_end": false,
+   "last_shown": 65,
+   "game_end": 150,
+   "form": "talked",
+   "condition": {
+    "talked": [
+     7,
+     1
+    ],
+    "in": "Pallet Town - Professor Oak's Lab"
+   },
+   "reason": "sign tile named in the goal, written in the lab",
+   "finished_turn": null
+  },
+  {
+   "game": "g4",
+   "run": "runs/20261201-142620_gemma-4-12b-it-qat-q4_0_open_run_full",
+   "list": "side_goals",
+   "text": "Talk to the worker at (2,12)",
+   "turn": 65,
+   "source": "reflection",
+   "place": "Pallet Town - Professor Oak's Lab",
+   "writes": [
+    [
+     65,
+     "reflection"
+    ]
+   ],
+   "shown_turns": 85,
+   "shown_spans": [
+    [
+     66,
+     150
+    ]
+   ],
+   "left": [],
+   "at_end": true,
+   "last_shown": 150,
+   "game_end": 150,
+   "form": "talked",
+   "condition": {
+    "talked": [
+     2,
+     12
+    ],
+    "in": "Pallet Town - Professor Oak's Lab"
+   },
+   "reason": "tile named in the goal; the worker walks",
+   "finished_turn": 73,
+   "finished_why": "the worker was first shown 'talked to' at turn 73, at (2,9)"
+  },
+  {
+   "game": "g4",
+   "run": "runs/20261201-142620_gemma-4-12b-it-qat-q4_0_open_run_full",
+   "list": "goals",
+   "text": "Explore Pallet Town",
+   "turn": 103,
+   "source": "play",
+   "place": "Pallet Town",
+   "writes": [
+    [
+     103,
+     "play"
+    ]
+   ],
+   "shown_turns": 47,
+   "shown_spans": [
+    [
+     104,
+     150
+    ]
+   ],
+   "left": [],
+   "at_end": true,
+   "last_shown": 150,
+   "game_end": 150,
+   "form": null,
+   "condition": null,
+   "reason": "exploring has no end state the list can check",
+   "finished_turn": null
+  },
+  {
+   "game": "g4",
+   "run": "runs/20261201-142620_gemma-4-12b-it-qat-q4_0_open_run_full",
+   "list": "goals",
+   "text": "Find Professor Oak",
+   "turn": 103,
+   "source": "play",
+   "place": "Pallet Town",
+   "writes": [
+    [
+     103,
+     "play"
+    ]
+   ],
+   "shown_turns": 47,
+   "shown_spans": [
+    [
+     104,
+     150
+    ]
+   ],
+   "left": [],
+   "at_end": true,
+   "last_shown": 150,
+   "game_end": 150,
+   "form": null,
+   "condition": null,
+   "reason": "no form for meeting someone; 'talked' needs a tile and Oak had not been seen",
+   "finished_turn": 109,
+   "finished_why": "Oak's scene began in the act of turn 108 (\"OAK: Hey! Wait!\")"
+  }
+ ]
+}

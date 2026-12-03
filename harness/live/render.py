@@ -881,7 +881,10 @@ class Painter:
 
     def _build_entry(self, e: ThoughtEntry, width: int) -> list[LogLine]:
         wrap = lambda text, prefix="", indent="": self.wrap(text, width, prefix, indent)  # noqa: E731
-        if e.kind == "reflection":
+        if e.kind == "character":
+            title = ("Character sheet" if e.trigger != "reflection"
+                     else f"Character sheet rewritten after turn {e.turn}")
+        elif e.kind == "reflection":
             title = f"Looking back after turn {e.turn}" + (f"  ({e.trigger})" if e.trigger else "")
         elif e.kind == "manual":
             title = f"Turn {e.turn}  ·  played by a human"
@@ -895,6 +898,10 @@ class Painter:
             out += [LogLine(l, BAD) for l in wrap(problem)]
         if e.problems and e.invalid_raw:
             out += [LogLine(l, DIM) for l in wrap(e.invalid_raw, "got: ", "     ")[:3]]
+        if e.kind == "character":  # the sheet, line by line, in the colour of the voice it gives the comments
+            for line in e.sheet.splitlines():
+                out += [LogLine(l, COMMENT) for l in wrap(line, "", "  ")]
+            return out
 
         if e.stream is not None:
             view = e.stream.view()
@@ -1043,9 +1050,17 @@ class Painter:
             lines.append(current)
         return [LogLine(w, color) for line in lines for w in self.wrap(line, width, "", "  ")]
 
+    def character_line(self, state: PanelState, width: int) -> list[LogLine]:
+        """The short form of the character sheet (``help.character``): its first line, cut to one row; nothing
+        when the run has none. The whole sheet is in the detail view's memory column."""
+        sheet = str((state.knowledge or {}).get("character") or "").strip()
+        if not sheet:
+            return []
+        return [LogLine(self.fit("Playing as: " + sheet.splitlines()[0], width), COMMENT)]
+
     def goal_lines(self, state: PanelState, width: int) -> list[LogLine]:
         goals = state.knowledge["goals"] if state.knowledge is not None else state.goals
-        pinned = self._pinned_lines(state, width)
+        pinned = self.character_line(state, width) + self._pinned_lines(state, width)
         if not goals:
             text = "(none set yet)" if state.knowledge is not None else "(this run keeps no goals)"
             return pinned + [LogLine(text, DIM)] + self._side_goal_lines(state, width) + self._set_aside_lines(state, width)
@@ -1396,7 +1411,9 @@ class Painter:
         return out
 
     def _change_block(self, change: MemChange, width: int) -> list[LogLine]:
-        what = {"goals": "goals", "side_goals": "side goals", "pinned": "pinned goals", "set_aside": "goals set aside", "added": f"wrote '{change.name}'", "replaced": f"rewrote '{change.name}'",
+        what = {"goals": "goals", "side_goals": "side goals", "pinned": "pinned goals", "set_aside": "goals set aside",
+                "character": "character sheet" if change.old is None else "character sheet rewritten",
+                "added": f"wrote '{change.name}'", "replaced": f"rewrote '{change.name}'",
                 "deleted": f"deleted '{change.name}'", "refused": f"refused '{change.name or ''}'",
                 "place_added": f"noted on {change.place}", "place_replaced": f"renoted on {change.place}",
                 "place_dropped": f"dropped a note on {change.place}"}.get(change.kind, change.kind)
@@ -1417,6 +1434,12 @@ class Painter:
             side("now", new, TEXT)
         if change.kind in ("goals", "side_goals", "pinned", "set_aside", "replaced", "deleted", "place_replaced", "place_dropped") and old is not None:
             side("was", old, DIM)
+        if change.kind == "character":  # the whole sheet, line by line, then what it replaced
+            for label, value, color in (("now", new, COMMENT), ("was", old, DIM)):
+                if value:
+                    out.append(LogLine(f"  {label}:", color))
+                    for line in str(value).splitlines():
+                        out.extend(LogLine(l, color) for l in self.wrap(line, width, "    ", "      "))
         return out
 
     def detail_memory_lines(self, state: PanelState, width: int) -> list[LogLine]:
@@ -1429,6 +1452,10 @@ class Painter:
 
         known = state.knowledge
         goals = known["goals"] if known is not None else state.goals
+        if known is not None and str(known.get("character") or "").strip():   # help.character
+            head("CHARACTER (the model's own sheet)")
+            for line in str(known["character"]).splitlines():
+                out.extend(LogLine(l, COMMENT) for l in self.wrap(line, width, "", "  "))
         if known is not None and known.get("pinned"):
             head("PINNED GOALS (set by you)")
             for g in known["pinned"]:

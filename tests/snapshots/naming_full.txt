@@ -23,7 +23,7 @@ Rules for the actions:
 - The sequence stops early when something changes. For example, you walk into a wall, a battle starts, a new area loads or the text on the screen changes.
 - When you are not sure, send fewer presses.
 - Text that only waits for a button is continued automatically and shown to you on your next turn, so you never need to press A just to read on.
-- When the game asks for a name (yours, your rival's, or a nickname for a Pokémon), the name is yours to choose: send {"type": "NAME"} on the naming screen.
+- When the game asks you to name something (yourself, a rival, a creature), the name is yours to choose: send {"type": "NAME"} on the naming screen.
 
 Your memory of this game may be wrong. Trust what you observe.
 

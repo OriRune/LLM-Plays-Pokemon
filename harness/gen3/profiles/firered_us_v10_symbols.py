@@ -372,6 +372,56 @@ SYMBOLS = {
     "Task_OnCloseBoxPressed":                                     (0x0808EBB0, 0x134),  # l
     "gText_ContinueBoxOperations":                                (0x08418379, 0x19),  # g
     "gText_ExitFromBox":                                          (0x08418208, 0x13),  # g
+    "CB2_TMCaseIdle":                                             (0x08131864, 0x1A),  # l CB2_Idle
+    "CB2_SetUpTMCaseUI_Blocking":                                 (0x08131894, 0x2A),  # l
+    "Task_TMCase_HandleListInput":                                (0x081322D4, 0x110),  # l Task_HandleListInput
+    "Task_SelectedTMHM_Field":                                    (0x08132414, 0x154),  # l
+    "Task_TMCase_ContextMenu":                                    (0x08132568, 0x88),  # l Task_ContextMenu_HandleInput
+    "Task_FadeOutAndCloseTMCase":                                 (0x0813226C, 0x66),  # l
+    "Task_TMCase_WaitButtonAfterError":                           (0x08132758, 0x28),  # l Task_WaitButtonAfterErrorPrint
+    "sTMCaseStaticResources":                                     (0x0203B10C, 0xC),  # l
+    "sTMCaseDynamicResources":                                    (0x0203B118, 0x4),  # l
+    "sTMHMLearnsets":                                             (0x08252BC8, 0xCE0),  # l
+    "gOtherText_Use":                                             (0x084161A0, 0x4),  # g
+    "gOtherText_Give":                                            (0x084161B2, 0x5),  # g
+    "gOtherText_Exit":                                            (0x084161C8, 0x5),  # g
+    "sTMCaseMenuActions":                                         (0x08463150, 0x18),  # l sMenuActions
+    "gText_TMCase":                                               (0x084166D3, 0x8),  # g
+    "gText_Close":                                                (0x084166DB, 0x6),  # g
+    "gText_TMCaseWillBePutAway":                                  (0x084166E1, 0x1E),  # g
+    "gText_Var1IsSelected":                                       (0x084162FF, 0x10),  # g
+    "gText_ThreeHyphens":                                         (0x08416213, 0x4),  # g
+    "gText_TeachWhichPokemon":                                    (0x08417200, 0x15),  # g
+    "gText_Able3":                                                (0x0841743F, 0x6),  # g
+    "gText_NotAble2":                                             (0x08417445, 0xA),  # g
+    "gText_Learned":                                              (0x0841744F, 0x8),  # g
+    "gText_WhichMoveToForget":                                    (0x08416EA4, 0x22),  # g
+    "Task_HandleReplaceMoveYesNoInput":                           (0x08125DBC, 0x5E),  # l
+    "Task_HandleStopLearningMoveYesNoInput":                      (0x08126170, 0x11C),  # l
+    "CB2_ShowPartyMenuForItemUse":                                (0x08124C8C, 0x104),  # g
+    "CB2_ReturnToTMCaseMenu":                                     (0x08124DA0, 0x10),  # l
+    "CB2_UseTMHMAfterForgettingMove":                             (0x08124EFC, 0xCC),  # l
+    "CB2_UseItem":                                                (0x08124E48, 0xB4),  # l
+    "CB2_ReturnToPartyMenuWhileLearningMove":                     (0x08125E84, 0x90),  # l
+    "CB2_DoUseItemAnim":                                          (0x08124DE0, 0x68),  # l
+    "CB2_PSA":                                                    (0x0811C6FC, 0x1A),  # l
+    "sPSATaskId":                                                 (0x0203B094, 0x1),  # l
+    "Task_UseItem_Normal":                                        (0x0811C834, 0x1EA),  # l
+    "Task_ForgetMove":                                            (0x0811CA20, 0x1C4),  # l
+    "Task_UseTM_NoForget":                                        (0x0811CD68, 0xE4),  # l
+    "Task_MachineSet":                                            (0x0811CE4C, 0x13C),  # l
+    "Task_EvoStone_CantEvolve":                                   (0x0811CBE4, 0x184),  # l
+    "Task_PSA_CleanUp":                                           (0x0811CF88, 0x90),  # l Task_CleanUp
+    "gText_Counting_1":                                           (0x0841B2ED, 0x4),  # g
+    "gText_Counting_2And":                                        (0x0841B2F1, 0xE),  # g
+    "gText_Poof":                                                 (0x0841B2FF, 0x7),  # g
+    "Task_SetSacredAshCB":                                        (0x08124FC8, 0x50),  # l
+    "Task_DoLearnedMoveFanfareAfterText":                         (0x08125CF4, 0x38),  # l
+    "Task_LearnNextMoveOrClosePartyMenu":                         (0x08125D2C, 0x5C),  # l
+    "Task_Fanfare":                                               (0x08071CBC, 0x30),  # l
+    "sMessageNextTask":                                           (0x020399CC, 0x4),  # l
+    "Task_TMCase_QuantitySelect":                                 (0x08132BC8, 0xE4),  # l Task_QuantitySelect_HandleInput
+    "Task_AfterSale_ReturnToList":                                (0x08132E0C, 0x58),  # l
     "sOakSpeechResources":                                        (0x0203B108, 0x4),  # l
     "Task_ControlsGuide_HandleInput":                             (0x0812F0B0, 0xD0),  # l
     "Task_PikachuIntro_HandleInput":                              (0x0812F4A8, 0x284),  # l

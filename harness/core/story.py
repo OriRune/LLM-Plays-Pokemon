@@ -707,11 +707,20 @@ The player left the house and crossed the square to the shop. Spent 34 turns wal
 Talked to two people and learned that the road north is shut. Gave up on the guard after 40 turns of trying to reach him."""
 
 
+STORY_CHARACTER = ("The player plays a character it made up for itself (help.character). The entry may let that "
+                   "character's ways and tastes show, in the same plain past tense; never invent what it did.")
+"""Said in the story prompt, with the sheet, when the trial has a character (WP8.21)."""
+
+
 def build_story_prompt(
-    stretch: Stretch, digest: Digest, previous: Sequence[StoryEntry], *, recent: int = 3
+    stretch: Stretch, digest: Digest, previous: Sequence[StoryEntry], *, recent: int = 3,
+    character: str | None = None,
 ) -> list[dict[str, Any]]:
-    """The two chat messages for one stretch: the rules, and the earlier entries plus the digest."""
+    """The two chat messages for one stretch: the rules, and the earlier entries plus the digest. With
+    ``character`` (the sheet of ``help.character``) the user message begins with it and ``STORY_CHARACTER``."""
     parts: list[str] = []
+    if character and character.strip():
+        parts += ["## The player's character", character.strip(), STORY_CHARACTER, ""]
     shown = list(previous)[-recent:] if recent > 0 else []
     if shown:
         parts.append("## The latest entries already written (oldest first; do not repeat them)")
@@ -790,12 +799,13 @@ def write_entry(
     *,
     seed_for: Callable[[int], int],
     digest: Digest | None = None,
+    character: str | None = None,
 ) -> StoryOutcome:
     """Ask ``model`` for the entry about ``stretch``. A reply that cannot be used (empty, JSON, a few
     words) is tried once more with the reason; a server error is not retried. Never raises: the
     outcome holds the entry or the reason it failed. ``seed_for(attempt)`` gives each call's seed."""
     digest = digest or build_digest(stretch, cfg.digest_tokens)
-    messages = build_story_prompt(stretch, digest, previous, recent=cfg.recent_entries)
+    messages = build_story_prompt(stretch, digest, previous, recent=cfg.recent_entries, character=character)
     info: dict[str, Any] = {
         "prompt": prompt_text(messages),
         "digest_tokens": digest.tokens,

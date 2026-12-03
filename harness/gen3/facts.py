@@ -126,6 +126,9 @@ _MODE_WORDS = {
     "pc_storage_menu": "the PC's Pokémon storage menu is open",
     "pc_box": "the PC's Pokémon storage boxes are open (not read by the harness)",
     "town_map": "the town map is open",
+    "tm_case": "the TM Case is open",                                   # WP2.20
+    "tm_case_submenu": "a TM's USE / GIVE / EXIT box is open",
+    "item_scene": "an item is being used on a Pokémon (or a TM taught)",
 }
 
 

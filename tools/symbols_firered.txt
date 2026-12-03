@@ -408,6 +408,58 @@ Task_OnCloseBoxPressed          # the close button: "Exit from the BOX?" YES/NO 
 gText_ContinueBoxOperations
 gText_ExitFromBox
 
+# --- The TM Case and teaching a TM (WP2.20) ---
+CB2_TMCaseIdle = CB2_Idle@0x08131864                # tm_case.c: the TM Case's main callback while it runs
+CB2_SetUpTMCaseUI_Blocking      # tm_case.c: builds the TM Case screen
+Task_TMCase_HandleListInput = Task_HandleListInput@0x081322D4        # tm_case.c: the TM list
+Task_SelectedTMHM_Field         # tm_case.c: A on a TM in the field (one frame, opens the USE / GIVE / EXIT box)
+Task_TMCase_ContextMenu = Task_ContextMenu_HandleInput@0x08132568    # tm_case.c: USE / GIVE / EXIT
+Task_FadeOutAndCloseTMCase      # tm_case.c: closing (to the bag, the field or the party menu)
+Task_TMCase_WaitButtonAfterError = Task_WaitButtonAfterErrorPrint@0x08132758   # tm_case.c: "There is no POKéMON." waits for A
+sTMCaseStaticResources          # tm_case.c: exitCallback, menuType, allowSelectClose, selectedRow, scrollOffset
+sTMCaseDynamicResources         # tm_case.c: pointer; numTMs, menuActionIndices, numMenuActions
+sTMHMLearnsets                  # pokemon.c: u32[2] per species, bit n = TM/HM n can be learned
+gOtherText_Use                  # strings.c: "USE", "GIVE", "EXIT" (the TM Case's sMenuActions)
+gOtherText_Give
+gOtherText_Exit
+sTMCaseMenuActions = sMenuActions@0x08463150         # tm_case.c: struct MenuAction[3]: USE, GIVE, EXIT
+gText_TMCase                    # strings.c: "TM CASE", the screen's title
+gText_Close                     # strings.c: "CLOSE", the list's last entry
+gText_TMCaseWillBePutAway       # strings.c: the description of CLOSE
+gText_Var1IsSelected            # strings.c: "{STR_VAR_1} is\nselected."
+gText_ThreeHyphens              # strings.c: "---" for a power or accuracy the move has none of
+gText_TeachWhichPokemon         # strings.c: "Teach which POKéMON?" (the party menu in TM mode)
+gText_Able3                     # strings.c: "ABLE!", "NOT ABLE!", "LEARNED" in a party box (TM mode)
+gText_NotAble2
+gText_Learned
+gText_WhichMoveToForget         # strings.c: "Which move should be forgotten?" (party menu, printed from ROM)
+Task_HandleReplaceMoveYesNoInput        # party_menu.c: "Should a move be deleted and replaced with X?" YES / NO
+Task_HandleStopLearningMoveYesNoInput   # party_menu.c: "Stop trying to teach X?" YES / NO
+CB2_ShowPartyMenuForItemUse     # party_menu.c: the party menu for an item (here a TM) being built
+CB2_ReturnToTMCaseMenu          # party_menu.c: back from the party menu to the TM Case
+CB2_UseTMHMAfterForgettingMove  # party_menu.c: after the item scene that replaced a move (one frame)
+CB2_UseItem                     # party_menu.c: after the item scene (one frame)
+CB2_ReturnToPartyMenuWhileLearningMove  # party_menu.c: back from the summary's move to forget (one frame)
+CB2_DoUseItemAnim               # party_menu.c: starts the item scene
+CB2_PSA                         # pokemon_special_anim.c: the item scene (a TM taught, an item used on a Pokémon)
+sPSATaskId                      # pokemon_special_anim.c: u8, the scene's task; its data[0..1] hold the scene's work
+Task_UseItem_Normal             # pokemon_special_anim.c: an item used on a Pokémon
+Task_ForgetMove                 # pokemon_special_anim.c: "1, 2, and ... Poof!", "X forgot Y.", "And..."
+Task_UseTM_NoForget             # pokemon_special_anim.c: a TM taught into a free move slot
+Task_MachineSet                 # pokemon_special_anim.c: "Machine set!", then "X learned Y!"
+Task_EvoStone_CantEvolve        # pokemon_special_anim.c: "Huh?"
+Task_PSA_CleanUp = Task_CleanUp@0x0811CF88       # pokemon_special_anim.c: the scene closing
+gText_Counting_1                # strings.c: "1, " and "2, and ‥ ‥ ‥ ", drawn before "Poof!"
+gText_Counting_2And
+gText_Poof
+Task_SetSacredAshCB             # party_menu.c: back in the party menu after B cut the item scene short
+Task_DoLearnedMoveFanfareAfterText      # party_menu.c: "X learned Y!" printing in the party menu
+Task_LearnNextMoveOrClosePartyMenu      # party_menu.c: then A or B once the fanfare is over
+Task_Fanfare                    # sound.c: a fanfare playing (IsFanfareTaskInactive)
+sMessageNextTask                # menu_helpers.c: the function DisplayMessageAndContinueTask calls each frame once its message is printed
+Task_TMCase_QuantitySelect = Task_QuantitySelect_HandleInput@0x08132BC8   # tm_case.c: selling, the quantity box
+Task_AfterSale_ReturnToList     # tm_case.c: "Turned over the TM09 worth ¥1500." waits for A or B
+
 # --- The new-game intro (WP7.40; src/oak_speech.c) ---
 sOakSpeechResources             # struct OakSpeechResources *: hasPlayerBeenNamed u16 at +0x10, currentPage u16 at +0x12
 Task_ControlsGuide_HandleInput  # the CONTROLS pages: A next, B back (not on page 1)

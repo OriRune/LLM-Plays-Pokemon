@@ -27,8 +27,8 @@ ROOT = Path(__file__).resolve().parent.parent
 STATES = ROOT / "states" / "firered"
 WP219 = ROOT / "tests" / "fixtures" / "wp219"
 
-SENTENCE = ('When the game asks for a name (yours, your rival\'s, or a nickname for a Pokémon), the name is yours '
-            'to choose: send {"type": "NAME"} on the naming screen.')
+SENTENCE = ('When the game asks you to name something (yourself, a rival, a creature), the name is yours to '
+            'choose: send {"type": "NAME"} on the naming screen.')
 
 # The three keyboards as the game holds them (sKeyboardChars, read by mode.naming_state): lower, UPPER, others.
 KEYS = (
@@ -86,6 +86,7 @@ def test_the_switch_is_opt_in_and_needs_the_text_on_screen():
 
 
 def test_the_rules_say_the_sentence_and_the_item_only_with_the_switch():
+    """Rule 1: the core's words name no game's things (the user's first sentence named Pokémon and the rival)."""
     on = rules_text(False, naming=True, auto_advance_text=True)
     off = rules_text(False, auto_advance_text=True)
     assert "\n- " + SENTENCE + "\n" in on and SENTENCE not in off

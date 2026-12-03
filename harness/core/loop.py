@@ -112,6 +112,24 @@ previous turn's (``memory.same_words``) stays in the log, flagged (``extra["comm
 ``same_as_turn``); the history shows "(the same comment as turn N)" in its place and the observer's
 ``reply`` event carries ``comment`` None and ``comment_repeat`` instead.
 
+Character (``character``, needs ``commentary`` and ``knowledge_base``; WP8.21). Before the first model turn of a
+trial whose knowledge base holds no character sheet (a fresh game, or a resume whose memory has none), right after
+that turn's ``observe`` and before its prompt is built, the loop asks the model once to write one
+(``harness.core.character.write_sheet``): its own seed (``call_seed(trial_seed, turn, CHARACTER_SEED_OFFSET +
+attempt)``), its own token cap (``[character] max_tokens``), the picture of that observation under ``screenshot``,
+thinking off under ``thinking_on_demand``, no streaming callback, one retry, never ending the trial. The sheet is
+kept in the knowledge base, so checkpoints and resumes carry it. The call is logged in full in the trial's
+``character.jsonl`` and in that turn's ``extra["character_sheet"]``, the sheet as a ``character`` change in its
+``extra["knowledge"]``, and the observer is told (``character_call``, then ``character`` or ``character_failed``).
+It reads nothing more from the adapter and presses nothing: a model whose replies do not depend on the prompt
+plays the same presses with the same seeds with the switch on or off. Under the switch the comment is cut to
+``[character] comment_tokens`` in place of ``prompt.comment_tokens``, a reply without one is told so on its next
+turn (``COMMENT_MISSING``; ``extra["comment_missing"]``), and a ``character`` in a turn's reply is left out with a
+notice. A reflection may send ``character``, the whole new sheet: it is applied as a ``character`` change (old
+and new text) in the reflection's changes, written to ``character.jsonl``, and the observer gets ``character``
+with ``by`` ``reflection``. ``turn_start``'s ``knowledge`` carries the sheet as ``character``. With the story on,
+the story prompt names the sheet's voice (``write_entry(..., character=...)``).
+
 Reflection (``reflection``). After a turn in which the adapter set
 ``ActResult.reflect``, a milestone was reached, ``prompt.reflection_interval``
 turns passed without a reflection, or the stuck detector's area notice fired on it (only with
@@ -302,6 +320,9 @@ from harness.core.saves import (
     write_save,
 )
 from harness.core.story import STORY_SEED_OFFSET, STORY_SUFFIX, StoryKeeper, Stretch, write_entry
+# The character sheet (WP8.21), likewise.
+from harness.core.character import CHARACTER_SEED_OFFSET, append_log as _character_log, write_sheet
+from harness.core.prompt import upscale_png as _upscale_png
 from harness.core.stuck import Escalation, ExploreWindow, StuckDetector, StuckStatus, WalkReminder
 # Goal review (WP8.17), imported apart so that the lists above stay as they were.
 from harness.core.memory import GOAL, Verdict, match_goal, resolve_review
@@ -335,6 +356,9 @@ REFLECTION_SEED_OFFSET = 100
 
 # Goal ladder calls take seeds call_seed(trial_seed, turn, LADDER_SEED_OFFSET + 2 * rung + attempt).
 LADDER_SEED_OFFSET = 300
+
+# With help.character: the notice after a valid reply that sent no comment.
+COMMENT_MISSING = 'You sent no "comment": write one every turn, in your character\'s voice.'
 
 # Turns kept for the reflection transcript at most; the prompt keeps fewer.
 _TRANSCRIPT_KEEP = 500
@@ -915,6 +939,11 @@ Observer = Callable[[str, dict[str, Any]], None]
   (turn, first_turn, last_turn, places, text, written_at, latency_s, entries: how many so far) or
   ``story_failed`` (turn, first_turn, last_turn, reason). The story is for people reading the run: the model
   that plays never sees it, and a story call never changes a turn.
+- ``character_call``, ``character``, ``character_failed``: only with ``character``. ``character_call`` (turn) just
+  before the call that writes the character sheet, before the first ``turn_start`` of a trial that has none;
+  then ``character`` (turn, text, old: None, by: ``start``, cut, latency_s) or ``character_failed`` (turn,
+  reason). ``character`` is also sent, with ``by`` ``reflection`` and the old text, after a ``reflection`` that
+  rewrote the sheet.
 - ``turn_start``: turn, mode, location, facts_text, dialog_text, map_text, explored_text
   (``Observation.explored_text``: what has been seen of the current place, whatever the
   ``exploration_map`` switch says), stuck_level, nudge (the level 1 nudge and the area
@@ -1142,6 +1171,7 @@ class _Trial:
         self._operator_notes: list[str] = []
         self._active_hints: list[_ActiveHint] = []  # hints being shown for ``prompt.hint_turns`` turns
         self._last_comment: tuple[int, str] | None = None  # (turn, text) of the previous turn's comment
+        self._character_tried = False  # help.character: the sheet call was made (or not needed) in this trial
 
     def notify(self, name: str, **data: Any) -> None:
         """Tell the observer, if there is one. A watcher can never break a trial."""
@@ -1355,6 +1385,7 @@ class _Trial:
             explore_offer = left if offered else None
             explore_info = {"offered": offered, "turns_left": left if offered else 0, "opened": opened,
                             "sent": False, "used": False}
+        sheet_info = self._character_step(turn, observation)   # help.character: before the first prompt only
         prompt = build_prompt(
             self.config,
             self.adapter_text,
@@ -1425,6 +1456,11 @@ class _Trial:
             record.extra["operator_note"] = operator_note
         if op_changes:
             record.extra["knowledge"] = {"changes": op_changes, "recall": [], "notice": None}
+        if sheet_info is not None:
+            record.extra["character_sheet"] = sheet_info  # the whole call: prompt, reply, seeds, tokens
+            if sheet_info.get("change"):  # the sheet as a memory change, first among this turn's
+                known = record.extra.setdefault("knowledge", {"changes": [], "recall": [], "notice": None})
+                known["changes"] = [sheet_info["change"], *known.get("changes", [])]
         if place_changed:
             record.extra["place_changed"] = True  # logged whatever the switches say
         stale = self._stale_goals(turn)
@@ -1468,6 +1504,7 @@ class _Trial:
                     **self._side_goals_payload(),
                     **self._pinned_payload(),
                     **self._set_aside_payload(),
+                    **self._character_payload(),
                 }
                 if self.knowledge is not None
                 else None
@@ -1682,10 +1719,13 @@ class _Trial:
         place_notes = self.config.help.place_notes
         menu_choice = bool(self.config.help.menu_choice)   # help that acts: a choose is parsed only with it on
         explore = bool(self.config.help.explore_action)    # parsed whenever the switch is on; offered in the window
+        character = bool(getattr(self.config.help, "character", False))
+        naming = bool(self.config.help.naming)              # help that acts: a type is parsed only with it on
         schema = (
             reply_schema(knowledge=knowledge, commentary=commentary, side_goals=side_goals, pathfinder=pathfinder,
                          place_notes=place_notes, menu_choice=menu_choice,
-                         explore=explore and self._explore_offered)   # the schema names it only when offered
+                         explore=explore and self._explore_offered,   # the schema names it only when offered
+                         character=character, naming=naming)
             if self.config.model.json_schema else None
         )
         calls: list[dict[str, Any]] = []
@@ -1749,6 +1789,7 @@ class _Trial:
                     response.text, truncated=response.truncated, knowledge=knowledge, commentary=commentary,
                     side_goals=side_goals, pathfinder=pathfinder, place_notes=place_notes,
                     rescue=self.config.prompt.reply_rescue, menu_choice=menu_choice, explore=explore,
+                    character=character, naming=naming,
                 )
                 if parsed.rescued:
                     record.extra["reply_rescued"] = True  # the object was taken out of prose or a fence around it
@@ -1786,7 +1827,8 @@ class _Trial:
                         *messages,
                         {"role": "assistant", "content": response.text or "(empty reply)"},
                         {"role": "user", "content": retry_message(invalid, knowledge=knowledge, side_goals=side_goals,
-                                                                  pathfinder=pathfinder, menu_choice=menu_choice)},
+                                                                  pathfinder=pathfinder, menu_choice=menu_choice,
+                                                                  naming=naming)},
                     ]
 
         record.latency_s = latency if calls else None
@@ -1839,7 +1881,9 @@ class _Trial:
             info = {"text": None, "problem": parsed.comment_problem}
             notices.append(parsed.comment_problem[0].upper() + parsed.comment_problem[1:] + ".")
         elif original:
-            kept, was_cut = cut_text(original, self.config.prompt.comment_tokens)
+            cap = (self.config.character.comment_tokens if getattr(self.config.help, "character", False)
+                   else self.config.prompt.comment_tokens)
+            kept, was_cut = cut_text(original, cap)
             info = {"text": kept, "cut": was_cut}
             if was_cut:
                 info["original"] = original
@@ -1860,6 +1904,14 @@ class _Trial:
             record.extra["comment"] = info
         else:
             record.extra.pop("comment", None)
+        if getattr(self.config.help, "character", False):   # the comment is asked for every turn (WP8.21)
+            record.extra.pop("comment_missing", None)
+            if not parsed.comment and not parsed.comment_problem:
+                record.extra["comment_missing"] = True
+                notices.append(COMMENT_MISSING)
+            if parsed.character_problem:
+                record.extra["character_problem"] = parsed.character_problem
+                notices.append(parsed.character_problem[0].upper() + parsed.character_problem[1:] + ".")
         self.knowledge_notice = _join_notices(self.knowledge_notice, notices)
         return parsed
 
@@ -2246,7 +2298,8 @@ class _Trial:
             goal_notes=goal_notes, review=review_ctx,
         )
         place_notes = self.config.help.place_notes
-        schema = (reflection_schema(place_notes=place_notes, review=bool(targets))
+        character = bool(getattr(self.config.help, "character", False))
+        schema = (reflection_schema(place_notes=place_notes, review=bool(targets), character=character)
                   if self.config.model.json_schema else None)
         review_info: dict[str, Any] = {}
         answers: dict[tuple[str, str], Verdict] = {}
@@ -2349,6 +2402,7 @@ class _Trial:
                 parsed = parse_reflection(
                     response.text, truncated=response.truncated, side_goals=self.config.help.side_goals,
                     place_notes=place_notes, rescue=self.config.prompt.reply_rescue, review=bool(targets),
+                    character=character,
                 )
                 if parsed.rescued:
                     info["rescued"] = True
@@ -2421,6 +2475,8 @@ class _Trial:
                 changes += self.knowledge.apply_place(
                     observation.location, parsed.place_note, turn, drop=parsed.drop_place_notes, shown=shown
                 )
+            if character:
+                changes += self._reflect_character(parsed, turn, observation, info)
             info["changes"] = [c.to_json() for c in changes]
             if parsed.side_goals_problem:
                 info["side_goals_problem"] = parsed.side_goals_problem
@@ -2455,6 +2511,74 @@ class _Trial:
             invalid_reason=info["invalid_reason"],
             latency_s=info["latency_s"],
         )
+        for c in changes:
+            if c.kind == "character":   # after the reflection event, so a watcher shows it under that look back
+                self.notify("character", turn=turn, text=c.new, old=c.old, by="reflection", cut=c.cut, latency_s=None)
+
+    # ------------------------------------------------------------ character
+
+    def _character_step(self, turn: int, observation: Observation) -> dict[str, Any] | None:
+        """``help.character``: before the first model turn of a trial whose knowledge base holds no character
+        sheet, ask the model to write one (``harness.core.character.write_sheet``). Once per trial; it never
+        ends the trial and presses nothing. Returns the call's record for the turn's extra, None when no call
+        was made."""
+        if not getattr(self.config.help, "character", False) or self.knowledge is None or self._character_tried:
+            return None
+        self._character_tried = True
+        if self.knowledge.character is not None:  # a resume whose memory holds one
+            return None
+        cfg = self.config.character
+        png = None
+        if self.config.help.screenshot and observation.screenshot is not None:
+            try:
+                png = _upscale_png(observation.screenshot, self.config.prompt.upscale)
+            except Exception:
+                png = None
+        self.notify("character_call", turn=turn)
+        saved = getattr(self.model, "on_delta", None)
+        if saved is not None:
+            self.model.on_delta = None  # not the model's thought for this turn: keep it out of the stream
+        model = _NoThinking(self.model) if self.config.help.thinking_on_demand else self.model
+        try:
+            outcome = write_sheet(model, cfg, screenshot_png=png,
+                                  seed_for=lambda attempt: call_seed(self.seed, turn, CHARACTER_SEED_OFFSET + attempt))
+        finally:
+            if saved is not None:
+                self.model.on_delta = saved
+        info: dict[str, Any] = {"turn": turn, "written": False, "failure": outcome.failure, **outcome.info}
+        change = None
+        if outcome.sheet is not None:
+            change = self.knowledge.set_character(outcome.sheet, turn, cfg.sheet_tokens, by="start",
+                                                  place=observation.location)
+        if change is not None:
+            info.update(written=True, text=change.new, cut=change.cut, change=change.to_json())
+            self.notify("character", turn=turn, text=change.new, old=None, by="start", cut=change.cut,
+                        latency_s=info.get("latency_s"))
+        else:
+            self.notify("character_failed", turn=turn, reason=outcome.failure or "no sheet")
+        _character_log(self.trial.path, {"kind": "sheet", **info})
+        return info
+
+    def _reflect_character(self, parsed: Any, turn: int, observation: Observation, info: dict[str, Any]) -> list[Change]:
+        """A reflection's ``character``: the whole new sheet, applied (cut to ``[character] sheet_tokens``) and
+        written to ``character.jsonl``. A sheet that could not be used is noted in the reflection's record."""
+        assert self.knowledge is not None
+        if parsed.character_problem:
+            info["character_problem"] = parsed.character_problem
+        if parsed.character is None:
+            return []
+        change = self.knowledge.set_character(parsed.character, turn, self.config.character.sheet_tokens,
+                                              by="reflection", place=observation.location)
+        if change is None:
+            return []
+        _character_log(self.trial.path, {"kind": "rewritten", "turn": turn, "old": change.old, "text": change.new,
+                                         "cut": change.cut, "trigger": info.get("trigger")})
+        return [change]
+
+    def _character_payload(self) -> dict[str, Any]:
+        """The character sheet for ``turn_start``'s knowledge, only while there is one (``help.character``)."""
+        sheet = self.knowledge.character if self.knowledge is not None else None
+        return {"character": sheet.text} if sheet is not None else {}
 
     @staticmethod
     def _done_as_verdicts(done, targets, answers, problems, review_info) -> None:
@@ -2575,6 +2699,9 @@ class _Trial:
             outcome = write_entry(
                 model, self.config.story, stretch, self.story.entries,
                 seed_for=lambda attempt: call_seed(self.seed, last, STORY_SEED_OFFSET + attempt),
+                **({"character": self.knowledge.character.text}
+                   if getattr(self.config.help, "character", False) and self.knowledge is not None
+                   and self.knowledge.character is not None else {}),
             )
         finally:
             if saved is not None:

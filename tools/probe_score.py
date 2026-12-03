@@ -1444,7 +1444,8 @@ def parse_with_switches(text: str, truncated: bool, config):
     try:
         return parse_reply(text, truncated=truncated, knowledge=h.knowledge_base, commentary=h.commentary,
                            side_goals=h.side_goals, pathfinder=h.pathfinder, place_notes=h.place_notes,
-                           rescue=config.prompt.reply_rescue, menu_choice=bool(h.menu_choice)), None
+                           rescue=config.prompt.reply_rescue, menu_choice=bool(h.menu_choice),
+                           naming=bool(h.naming)), None
     except InvalidReply as exc:
         return None, f"{exc.reason}: {exc}" if hasattr(exc, "reason") else str(exc)
 

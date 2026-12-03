@@ -1,6 +1,6 @@
 # Design for review: goals with a condition the harness checks
 
-Status: a proposal for the user (Dec 2, 2026). Nothing is built. The user called this "a good
+Status: the user's decisions are in (Dec 3, 2026, below); the probe comes first. Nothing is built. The user called this "a good
 direction to move toward" on Dec 1.
 
 ## The problem it answers
@@ -98,3 +98,12 @@ could have one, and the replay removes at least half the turns spent under finis
 2. Should an unknown place refuse the whole goal, or only the condition (the goal stays as free text
    with a note)? The proposal is the second: softer, and it still tells the model the name is unknown.
 3. Run the probe?
+
+## The user's decisions (Dec 3, 2026)
+
+1. The list above is the first set, all six conditions; it can change with data.
+2. An unknown place refuses only the condition: the goal stays as free text with a note naming the
+   known places.
+3. The probe runs after the skills bench of Dec 3 (the GPU is busy until then). The probe's tooling
+   and its no-model parts (step 1, and step 3 with hand-written conditions as an upper bound) can be
+   built before.

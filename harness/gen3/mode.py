@@ -85,7 +85,7 @@ DETAILS = frozenset({
     "battle_busy", "battle_party_menu", "battle_bag", "unknown", "party_reorder",
     "forget_move", "naming_screen", "shop_list", "quantity", "pokedex", "trainer_approach", "evolution",
     "pc_menu", "pc_item_storage", "pc_items", "pc_item_submenu", "pc_storage_menu", "pc_box",
-    "town_map",
+    "town_map", "tm_case", "tm_case_submenu", "item_scene",
 })
 
 
@@ -325,6 +325,7 @@ PARTY_MENU_SLOT_ID = 0x09       # s8 slotId: 0..5, 6 confirm, 7 cancel
 PARTY_MENU_SLOT_ID2 = 0x0A      # s8 slotId2: the cursor while two Pokémon are chosen (GetCurrentPartySlotPtr)
 PARTY_MENU_ACTION = 0x0B        # u8 action: PARTY_ACTION_* (include/constants/party_menu.h)
 PARTY_SLOT_CONFIRM, PARTY_SLOT_CANCEL = 6, 7
+PARTY_ACTION_USE_ITEM = 3       # an item used on a Pokémon from the bag (a TM: WP2.20)
 PARTY_ACTION_SWITCH = 8         # SWITCH chosen: "Move to where?", slotId is the Pokémon being moved
 PARTY_ACTION_SOFTBOILED = 10    # a field move on another Pokémon: the cursor is slotId2 as well
 
@@ -538,7 +539,8 @@ BATTLE_MOVE_COUNT = 355
 TYPE_NAME_SIZE = 7              # gTypeNames[NUMBER_OF_MON_TYPES][TYPE_NAME_LENGTH + 1]
 
 # Constant messages the party menu prints from ROM (src/party_menu.c, DisplayPartyMenuMessage).
-ROM_MESSAGES = ("gText_WontHaveEffect", "gText_CantBeUsedOnPkmn", "gText_CantUseUntilNewBadge")
+ROM_MESSAGES = ("gText_WontHaveEffect", "gText_CantBeUsedOnPkmn", "gText_CantUseUntilNewBadge",
+                "gText_WhichMoveToForget")
 # How UP and DOWN move in the party menu (UpdatePartySelectionSingleLayout, src/party_menu.c):
 # slot by slot (the first Pokémon is on the left, the others down the right column), then
 # CANCEL, and from CANCEL back to the first. Said once under the list: it is not visible.
@@ -579,6 +581,21 @@ _PC_NAMES = (
     "Task_PCScreenEffect_TurnOn", "Task_PCScreenEffect_TurnOff", "Task_ItemContext_Deposit",
     "Task_SelectQuantityToDeposit", "Task_PCMainMenu", "CB2_PokeStorage", "Task_PokeStorageMain",
     "Task_OnBPressed", "Task_OnCloseBoxPressed",
+)
+# The TM Case, the party menu's move-teaching questions and the item scene (WP2.20)
+_TM_NAMES = (
+    "CB2_TMCaseIdle", "CB2_SetUpTMCaseUI_Blocking", "Task_TMCase_HandleListInput", "Task_SelectedTMHM_Field",
+    "Task_TMCase_ContextMenu", "Task_FadeOutAndCloseTMCase", "Task_TMCase_WaitButtonAfterError",
+    "Task_HandleReplaceMoveYesNoInput", "Task_HandleStopLearningMoveYesNoInput",
+    "CB2_PSA", "Task_UseItem_Normal", "Task_ForgetMove", "Task_UseTM_NoForget", "Task_MachineSet",
+    "Task_EvoStone_CantEvolve", "Task_PSA_CleanUp", "Task_SetSacredAshCB", "Task_DoLearnedMoveFanfareAfterText",
+    "Task_LearnNextMoveOrClosePartyMenu", "Task_Fanfare", "Task_TMCase_QuantitySelect", "Task_AfterSale_ReturnToList",
+)
+# Callbacks that run for a frame or two between the party menu, the summary, the item scene and
+# the TM Case while a TM is taught (src/party_menu.c): the screen is changing.
+_ITEM_USE_CB2 = (
+    "CB2_ShowPartyMenuForItemUse", "CB2_ReturnToTMCaseMenu", "CB2_UseTMHMAfterForgettingMove", "CB2_UseItem",
+    "CB2_ReturnToPartyMenuWhileLearningMove", "CB2_DoUseItemAnim",
 )
 # Field tasks that run a warp or a return to the field (src/field_fadetransition.c,
 # src/field_screen_effect.c); the player has no control while one runs.
@@ -637,7 +654,7 @@ _DEBUG_NAMES = (
         "Task_DexScreen_CharacteristicOrder", "Task_DexScreen_CategorySubmenu", "Task_DexScreen_ShowMonPage",
         "Task_RunTrainerSeeFuncList", "Task_RevealTrainer_RunTrainerSeeFuncList", "Task_PrintAndWaitForText",
         "Task_EvolutionScene", "CB2_RegionMap", "Task_RegionMap",
-    ) + _INTRO_NAMES + _PC_NAMES + _BAG_BUSY_TASKS)
+    ) + _INTRO_NAMES + _PC_NAMES + _BAG_BUSY_TASKS + _TM_NAMES + _ITEM_USE_CB2)
 
 
 class _Addr:
@@ -751,6 +768,17 @@ class _Addr:
         self.item_pc_submenu = sym("sItemPcSubmenuOptions")
         self.storage_menu_texts = sym("sMainMenuTexts")
         self.storage_ptr = sym("gStorage")
+        # The TM Case and the item scene (WP2.20)
+        self.tm_static = sym("sTMCaseStaticResources")
+        self.tm_dynamic_ptr = sym("sTMCaseDynamicResources")
+        self.tm_actions = sym("sTMCaseMenuActions")
+        self.tmhm_learnsets = sym("sTMHMLearnsets")
+        self.tm_texts = {name: sym(name) for name in (
+            "gText_TMCase", "gText_Close", "gText_TMCaseWillBePutAway", "gText_Var1IsSelected", "gText_ThreeHyphens",
+            "gText_TeachWhichPokemon", "gText_Able3", "gText_NotAble2", "gText_Learned",
+            "gText_Counting_1", "gText_Counting_2And", "gText_Poof")}
+        self.psa_task_id = sym("sPSATaskId")
+        self.message_next_task = sym("sMessageNextTask")
         # The new-game intro (WP7.40)
         self.oak_ptr = sym("sOakSpeechResources")
         self.intro_texts = {name: sym(name) for name in (
@@ -1104,13 +1132,16 @@ def _party_menu_text(sig: _Signals) -> str | None:
     slot, cursor, action = _party_menu_state(sig)
     labels = []
     choices = []
+    tm = tm_being_taught(sig)                       # WP2.20: each box says ABLE!, NOT ABLE! or LEARNED
+    words = tm_party_words(sig, tm) if tm is not None else None
     for i in range(count):
         mon = b.read_range(sig.a.party + i * POKEMON_SIZE, POKEMON_SIZE)
         name = gtext.decode(mon[POKEMON_NICKNAME:POKEMON_NICKNAME + POKEMON_NICKNAME_LEN])
         level = mon[POKEMON_LEVEL]
         hp, max_hp = struct.unpack_from("<HH", mon, POKEMON_HP)
-        labels.append("%s Lv%d HP %d/%d" % (name, level, hp, max_hp))
-        choices.append(Choice(name, "Lv%d HP %d/%d" % (level, hp, max_hp)))
+        shows = words[i] if words and i < len(words) else "HP %d/%d" % (hp, max_hp)
+        labels.append("%s Lv%d %s" % (name, level, shows))
+        choices.append(Choice(name, "Lv%d %s" % (level, shows)))
     labels.append("CANCEL")
     choices.append(Choice("CANCEL"))
     cursor = count if cursor == PARTY_SLOT_CANCEL else cursor
@@ -1131,6 +1162,9 @@ def _party_menu_text(sig: _Signals) -> str | None:
                     f"B, or A on {moving} or CANCEL, cancels.")
             question = (f"{prompt}\nMoving {moving}: choosing another Pokémon swaps the two; "
                         f"choosing {moving} or CANCEL cancels.")
+    elif tm is not None:
+        head = question = _join(_string_at(sig, sig.a.tm_texts["gText_TeachWhichPokemon"]),
+                                f"Teaching {_tm_label(sig, tm)}.")
     # UP and DOWN go through the list in order and wrap around (PARTY_MENU_KEYS).
     _offer(sig, choices, cursor, question, wraps=True)
     return _join(head, grid(rows, where), PARTY_MENU_KEYS if count > 1 else None)
@@ -1461,6 +1495,282 @@ def _level_up_text(sig: _Signals, state: int) -> str | None:
     return "\n".join("%s %d" % (label, now[i]) for i, label in LVLUP_BOX_ORDER)
 
 
+# --- The TM Case, teaching a TM and the item scene (WP2.20) -------------------------------------
+
+# sTMCaseStaticResources (src/tm_case.c): kept while the case is closed for the party menu
+TMCASE_MENU_TYPE = 0x04             # u8 menuType: TMCASE_FIELD 0, GIVE_PARTY 1, SELL 2, GIVE_PC 3, POKEDUDE 4
+# *sTMCaseDynamicResources (src/tm_case.c)
+TMCASE_ACTION_INDICES = 0x0C        # const u8 *menuActionIndices: the USE / GIVE / EXIT box's entries
+TMCASE_NUM_ACTIONS = 0x10           # u8 numMenuActions
+ITEM_HM01 = 339                     # ITEM_HM01 (include/constants/items.h): the TMs come before it
+# struct BattleMove (include/pokemon.h), as PrintMoveInfo reads it
+BATTLE_MOVE_POWER = 0x01
+BATTLE_MOVE_ACCURACY = 0x03
+BATTLE_MOVE_PP = 0x04
+TMHM_LEARNSET_SIZE = 8              # sTMHMLearnsets[species]: u32[2], bit n is TM/HM n (CanMonLearnTMHM)
+# struct PokemonSpecialAnim (include/pokemon_special_anim_internal.h), the item scene's work, whose
+# address the scene's task keeps in data[0] and data[1] (SetWordTaskArg)
+PSA_STATE = 0x92                    # u16 state: the step of the task's switch
+PSA_TEXT_BUF = 0xA8 + 0x14          # sceneResources.textBuf[0x900]: the message the scene prints
+PSA_TEXT_BUF_SIZE = 0x900
+PSA_WAIT_STATES = {"Task_UseItem_Normal": 12, "Task_EvoStone_CantEvolve": 8}   # waiting for A or B, no printer
+
+
+def tm_move(bridge, a: "_Addr", item: int) -> int | None:
+    """The move a TM or HM teaches (ItemIdToBattleMoveId: sTMHMMoves[item - ITEM_TM01])."""
+    if not 0 <= item - ITEM_TM01 < TMHM_COUNT:
+        return None
+    return bridge.read16(a.tmhm_moves + 2 * (item - ITEM_TM01))
+
+
+def _tm_label(sig: _Signals, item: int) -> str:
+    """A TM or HM as the TM Case lists it, its number and its move: "TM39 ROCK TOMB". The screen
+    draws the number after a "No." sign (GetTMNumberAndMoveString); the bag, the PC and the facts
+    call the item TM39, so the label uses that name."""
+    name = sig.profile.item_rom_names.get(item, "?")
+    move = tm_move(sig.bridge, sig.a, item)
+    return f"{name} {sig.profile.move_rom_names.get(move, '?')}" if move else name
+
+
+def _is_hm(sig: _Signals, item: int) -> bool:
+    """IS_HM (src/tm_case.c): an item in the TM Case with a nonzero importance."""
+    return bool(sig.bridge.read8(sig.a.items + ITEM_SIZE * item + ITEM_IMPORTANCE))
+
+
+def _tm_move_info(sig: _Signals, move: int) -> str:
+    """The four values the TM Case shows under its list for a move (PrintMoveInfo): its type,
+    power and accuracy ("---" for a power under 2 or an accuracy of 0) and PP."""
+    entry = sig.a.battle_moves + BATTLE_MOVE_SIZE * move
+    raw = sig.bridge.read_range(entry, BATTLE_MOVE_PP + 1)
+    dashes = _string_at(sig, sig.a.tm_texts["gText_ThreeHyphens"]) or "---"
+    power = str(raw[BATTLE_MOVE_POWER]) if raw[BATTLE_MOVE_POWER] >= 2 else dashes
+    accuracy = str(raw[BATTLE_MOVE_ACCURACY]) if raw[BATTLE_MOVE_ACCURACY] else dashes
+    kind = _move_type_name(sig, move) or "?"
+    return f"TYPE {kind}, POWER {power}, ACCURACY {accuracy}, PP {raw[BATTLE_MOVE_PP]}"
+
+
+def _tm_about(sig: _Signals, item: int | None) -> str:
+    """What the TM Case shows below its list for an entry (List_MoveCursorFunc): the move's
+    values and the item's description; for CLOSE (``item`` None) "The TM CASE will be put away."
+    and no values (the screen shows dashes)."""
+    if item is None:
+        return _one_line(_string_at(sig, sig.a.tm_texts["gText_TMCaseWillBePutAway"]))
+    move = tm_move(sig.bridge, sig.a, item)
+    info = _tm_move_info(sig, move) if move else ""
+    return _join(f"{info}." if info else None, _item_description(sig, item)).replace("\n", " ")
+
+
+def _tm_pocket(sig: _Signals) -> list:
+    from harness.gen3.reader import POCKETS, Reader
+    return [s for s in Reader(sig.bridge, sig.profile).bag()[POCKETS[POCKET_TM_CASE - 1][0]] if s.item_id]
+
+
+def _tm_case_list_text(sig: _Signals) -> str | None:
+    """The TM Case's list (Task_HandleListInput over a list menu): its title, the entries in the
+    window ("TM39 ROCK TOMB x1"; an HM has no quantity, CLOSE closes the case), the cursor, and
+    the line the boxes under the list show for the entry under the cursor (``_tm_about``). The
+    entries' order is the pocket's, which the case sorts when it opens (HMs first)."""
+    lst = _list_menu(sig, all_labels=sig.want_menu)
+    if lst is None:
+        return None
+    stacks = _tm_pocket(sig)
+    title = _string_at(sig, sig.a.tm_texts["gText_TMCase"]) or "TM CASE"
+    close = _string_at(sig, sig.a.tm_texts["gText_Close"]) or "CLOSE"
+
+    def entry(index: int) -> tuple[str, str, int | None]:
+        if 0 <= index < len(stacks):
+            s = stacks[index]
+            return _tm_label(sig, s.item_id), "" if _is_hm(sig, s.item_id) else "x%d" % s.quantity, s.item_id
+        return close, "", None
+
+    labels, choices = [], []
+    for _, index in lst["entries"]:
+        label, info, item = entry(index)
+        labels.append(f"{label} {info}" if info else label)
+        if sig.want_menu:
+            choices.append(Choice(label, info, about=_tm_about(sig, item)))
+    cursor = lst["cursor"]
+    shown = None
+    if 0 <= cursor < len(lst["entries"]):
+        label, _, item = entry(lst["entries"][cursor][1])
+        shown = _described(label, _tm_about(sig, item))
+    _offer(sig, choices, cursor, title)
+    return _join(title, _list_text(labels, cursor, lst["first"], lst["shown"]), shown)
+
+
+def _tm_case_submenu_text(sig: _Signals) -> str | None:
+    """"TM39 ROCK TOMB is selected." and the box beside it (Task_SelectedTMHM_Field: USE, GIVE,
+    EXIT; GIVE and EXIT in the Union Room), its cursor from sMenu (Menu_InitCursor)."""
+    b = sig.bridge
+    ptr = b.read32(sig.a.tm_dynamic_ptr)
+    if not _pointer_ok(ptr):
+        return None
+    count = b.read8(ptr + TMCASE_NUM_ACTIONS)
+    ids_ptr = b.read32(ptr + TMCASE_ACTION_INDICES)
+    if not 0 < count <= 3 or not _pointer_ok(ids_ptr):
+        return None
+    labels = _menu_action_labels(sig, sig.a.tm_actions, b.read_range(ids_ptr, count))
+    if labels is None:
+        return None
+    item = b.read16(sig.a.item_id_var)
+    head = _string_at(sig, sig.a.tm_texts["gText_Var1IsSelected"], mapping={"STR_VAR_1": _tm_label(sig, item)})
+    head = _one_line(head) or None
+    return _join(head, _column(sig, labels, _menu_cursor(sig), head))
+
+
+def _tm_case(sig: _Signals) -> ModeState:
+    """The TM Case (src/tm_case.c), opened with OPEN on the TM CASE in the bag's KEY ITEMS (or
+    with SELECT once registered; from the Mart's SELL and GIVE it opens in another mode): the list
+    (``tm_case``), A on a TM opens USE / GIVE / EXIT (``tm_case_submenu``, B is EXIT), USE fades to
+    the party menu in TM mode, CLOSE or B fades back to the bag or the field. Its messages ("There
+    is no POKéMON.", "HM01 can't be held.") print through DisplayMessageAndContinueTask and wait
+    for A."""
+    if sig.is_(sig.cb2, "CB2_SetUpTMCaseUI_Blocking"):
+        return _state(OTHER, "tm_case", False, None, None, sig, "TM Case: building the screen")
+    message = sig.any_task("Task_ContinueTaskAfterMessagePrints", "Task_TMCase_WaitButtonAfterError")
+    if message:
+        # The message prints, then Task_ContinueTaskAfterMessagePrints calls sMessageNextTask every
+        # frame without becoming it: Task_WaitButtonAfterErrorPrint waits for A only (B does nothing)
+        # and goes back to the list.
+        then = sig.bridge.read32(sig.a.message_next_task)
+        waits = message == "Task_TMCase_WaitButtonAfterError" or sig.is_(then, "Task_TMCase_WaitButtonAfterError")
+        waiting = bool(sig.waiting_printers) or (waits and not sig.printers)
+        printing = bool(sig.printing)
+        return _state(OTHER, "dialog", waiting and not printing, ADVANCE_TEXT, _message_window_text(sig), sig,
+                      f"TM Case message ({message})" + (": printing" if printing else ""), printing=printing)
+    if sig.fade or sig.has_task("Task_FadeOutAndCloseTMCase"):
+        return _state(OTHER, "tm_case", False, None, None, sig, "TM Case: fade running")
+    # Selling at a Mart (TMCASE_SELL): the quantity box, "I can pay ¥X. Would that be okay?" and the sale
+    quantity = sig.task("Task_TMCase_QuantitySelect")
+    if quantity is not None:
+        item = sig.bridge.read16(sig.a.item_id_var)
+        name = sig.profile.item_rom_names.get(item, "?")
+        count = quantity[BAG_TASK_COUNT]      # tQuantitySelected = data[8], tQuantityOwned = data[2]
+        text = _join(_string_at(sig, sig.a.text_how_many_sell, mapping={"STR_VAR_1": name}),
+                     "Quantity: x%02d, %s" % (count, _money(_item_price(sig, item) // 2 * count)),
+                     _quantity_controls(min(quantity[BAG_TASK_MAX], 99)))
+        return _state(OTHER, "quantity", True, MENU, text, sig, "Task_QuantitySelect_HandleInput (TM Case)")
+    if sig.has_task("Task_CallYesOrNoCallback"):
+        ready = not sig.printers and _yes_no_open(sig)
+        return _state(OTHER, "yes_no", ready, MENU, _yes_no_text(sig, _message_window_text(sig), _menu_cursor(sig)),
+                      sig, "TM Case yes/no box (Task_CallYesOrNoCallback)")
+    sold = sig.task("Task_AfterSale_ReturnToList")
+    if sold is not None:
+        text = _message_window_text(sig)
+        if text is None:    # the money box reused gStringVar4: rebuild the message
+            item = sig.bridge.read16(sig.a.item_id_var)
+            text = _string_at(sig, sig.a.text_turned_over, mapping={
+                "STR_VAR_1": sig.profile.item_rom_names.get(item, "?"),
+                "STR_VAR_3": str(_item_price(sig, item) // 2 * sold[BAG_TASK_COUNT])})
+        return _state(OTHER, "dialog", True, ADVANCE_TEXT, text, sig, "Task_AfterSale_ReturnToList")
+    if sig.has_task("Task_TMCase_ContextMenu"):
+        return _state(OTHER, "tm_case_submenu", True, MENU, _tm_case_submenu_text(sig), sig,
+                      "Task_ContextMenu_HandleInput (TM Case)")
+    if sig.has_task("Task_TMCase_HandleListInput") and sig.has_task("ListMenuDummyTask"):
+        return _state(OTHER, "tm_case", True, MENU, _tm_case_list_text(sig), sig, "Task_HandleListInput (TM Case)")
+    return _state(OTHER, "tm_case", False, None, None, sig, "TM Case: no known input task")
+
+
+def tm_party_words(sig: _Signals, item: int) -> list[str] | None:
+    """What each party box shows in place of the HP while a TM or HM is being taught
+    (DisplayPartyPokemonDataToTeachMove): "ABLE!", "NOT ABLE!" (the species cannot learn it, or an
+    egg) or "LEARNED" (it knows the move already), from sTMHMLearnsets and the party's moves.
+    None when a party slot cannot be decoded."""
+    from harness.gen3.party import read_party
+    move = tm_move(sig.bridge, sig.a, item)
+    if move is None:
+        return None
+    t = sig.a.tm_texts
+    able, not_able, learned = (_string_at(sig, t[n]) for n in ("gText_Able3", "gText_NotAble2", "gText_Learned"))
+    words = []
+    tm = item - ITEM_TM01
+    for mon in read_party(sig.bridge, sig.profile):
+        if not mon.usable or mon.species_id is None:
+            return None
+        bits = sig.bridge.read_range(sig.a.tmhm_learnsets + TMHM_LEARNSET_SIZE * mon.species_id, TMHM_LEARNSET_SIZE)
+        mask = struct.unpack("<Q", bits)[0]
+        if mon.is_egg or not mask >> tm & 1:
+            words.append(not_able or "NOT ABLE!")
+        elif any(m.id == move for m in mon.moves):
+            words.append(learned or "LEARNED")
+        else:
+            words.append(able or "ABLE!")
+    return words
+
+
+def tm_being_taught(sig: _Signals) -> int | None:
+    """The TM or HM the party menu is teaching (PARTY_ACTION_USE_ITEM with gSpecialVar_ItemId in
+    the TM Case's range), or None."""
+    _, _, action = _party_menu_state(sig)
+    if action != PARTY_ACTION_USE_ITEM:
+        return None
+    item = sig.bridge.read16(sig.a.item_id_var)
+    return item if 0 <= item - ITEM_TM01 < TMHM_COUNT else None
+
+
+def _item_scene_text(sig: _Signals, task: str | None, buf: int | None) -> tuple[str | None, bool, bool]:
+    """(text, printing, waiting) of the item scene's message box: printer 0 over the scene's
+    textBuf (PSA_PrintMessage). "1, ", "2, and ‥ ‥ ‥ " and "Poof!" are printed one after another
+    into the same line, each from the start of the buffer, so the earlier parts are put back in
+    front. With no printer the buffer's whole text, only in the states that wait for a press."""
+    if buf is None:
+        return None, False, False
+    b = sig.bridge
+    whole = b.read_range(buf, PSA_TEXT_BUF_SIZE)
+    stop = whole.find(bytes([gtext.EOS]))
+    if stop <= 0:
+        return None, False, False
+    # the parts drawn before this one on the same line ("1, " then "2, and ‥ ‥ ‥ " then "Poof!")
+    parts = []
+    for name in ("gText_Counting_1", "gText_Counting_2And", "gText_Poof"):
+        ptr = sig.a.tm_texts[name]
+        raw = b.read_range(ptr, STRING_READ)
+        parts.append(raw[:raw.find(bytes([gtext.EOS]))] if gtext.EOS in raw else b"")
+    before = b""
+    if whole[:stop] == parts[1]:
+        before = parts[0]
+    elif whole[:stop] == parts[2]:
+        before = parts[0] + parts[1]
+    p = sig.printers.get(0)
+    if p is not None:
+        end = p.current - buf
+        if not 0 < end <= PSA_TEXT_BUF_SIZE:
+            return None, not p.waiting, p.waiting
+        text = visible_box_text(before + whole[:end], waiting=p.waiting) or None
+        return text, not p.waiting, p.waiting
+    return visible_box_text(before + whole[:stop]) or None, False, False
+
+
+def _item_scene(sig: _Signals, mode: str = OTHER) -> ModeState:
+    """The item scene (CB2_PSA, src/pokemon_special_anim.c): the Pokémon on a blue field after an
+    item was used on it from the bag or a TM was taught. A TM: "Machine set!" and "X learned Y!"
+    (Task_MachineSet), after "1, 2, and ‥ ‥ ‥ Poof!", "X forgot Y." and "And‥" when a move was
+    replaced (Task_ForgetMove); the boxes with a page mark wait for A or B. B on "Machine set!"
+    only cuts the scene short: the party menu then says "X learned Y!" (Task_SetSacredAshCB runs
+    the item callback, which teaches the move all the same). An item: "POTION was used on X." waits for A or B
+    (state 12). Between the boxes the animation takes no input (detail ``item_scene``)."""
+    b = sig.bridge
+    task_id = b.read8(sig.a.psa_task_id)
+    func = data = None
+    if task_id < NUM_TASKS:
+        raw = b.read_range(sig.a.tasks + task_id * TASK_SIZE, TASK_SIZE)
+        if raw[TASK_IS_ACTIVE]:
+            func = struct.unpack_from("<I", raw, TASK_FUNC)[0]
+            data = struct.unpack_from("<I", raw, TASK_DATA)[0]
+    task = next((n for n in ("Task_UseItem_Normal", "Task_ForgetMove", "Task_UseTM_NoForget", "Task_MachineSet",
+                             "Task_EvoStone_CantEvolve", "Task_PSA_CleanUp") if func == sig.a.fn[n]), None)
+    buf = data + PSA_TEXT_BUF if task is not None and _pointer_ok(data) else None
+    text, printing, waiting = _item_scene_text(sig, task, buf)
+    if printing:
+        return _state(mode, "item_scene", False, None, text, sig, "item scene: message printing", printing=True)
+    if waiting:
+        return _state(mode, "item_scene", True, ADVANCE_TEXT, text, sig, f"item scene ({task}): printer 0 waits for A/B")
+    state = b.read16(data + PSA_STATE) if buf is not None else None
+    if task in PSA_WAIT_STATES and state == PSA_WAIT_STATES[task] and not sig.fade:
+        return _state(mode, "item_scene", True, ADVANCE_TEXT, text, sig, f"item scene ({task}): state {state} waits for A/B")
+    return _state(mode, "item_scene", False, None, None, sig, f"item scene ({task}, state {state}): animation")
+
+
 # --- The decision ----------------------------------------------------------------------------
 
 def _state(mode, detail, idle, waiting_for, text, sig, why, printing=False, **extra) -> ModeState:
@@ -1586,6 +1896,17 @@ def _party_menu(sig: _Signals, mode: str, detail: str) -> ModeState:
     if sig.has_task("Task_HandleSelectionMenuInput"):
         return _state(mode, "party_submenu", True, MENU, _party_submenu_text(sig), sig,
                       "Task_HandleSelectionMenuInput")
+    yes_no = sig.any_task("Task_HandleReplaceMoveYesNoInput", "Task_HandleStopLearningMoveYesNoInput")
+    if yes_no:      # WP2.20: "Should a move be deleted and replaced with X?", "Stop trying to teach X?"
+        return _state(mode, "yes_no", _yes_no_open(sig), MENU,
+                      _yes_no_text(sig, _message_window_text(sig), _menu_cursor(sig)), sig, yes_no)
+    if sig.has_task("Task_LearnNextMoveOrClosePartyMenu"):
+        # "X learned Y!" (Task_LearnedMove), then A or B once the fanfare is over
+        ready = not sig.has_task("Task_Fanfare")
+        return _state(mode, "dialog", ready, ADVANCE_TEXT, _message_window_text(sig), sig,
+                      "Task_LearnNextMoveOrClosePartyMenu" + ("" if ready else ": fanfare playing"))
+    if sig.any_task("Task_SetSacredAshCB", "Task_DoLearnedMoveFanfareAfterText"):
+        return _state(mode, "dialog", False, None, None, sig, "party menu: a move being learned")
     if sig.has_task("Task_ClosePartyMenuAndSetCB2"):
         return _state(mode, detail, False, None, None, sig, "party menu closing")
     return _state(mode, detail if mode == BATTLE else "unknown", False, None, None, sig,
@@ -2623,6 +2944,13 @@ def read_mode(bridge, profile, *, menu: bool = False) -> ModeState:
     buy list and the PC's withdraw list end with the line the box under the list shows for the
     entry under the cursor, "LABEL: description" ("CANCEL: CLOSE BAG", "CANCEL: Quit shopping.",
     "CANCEL: Return to the PC."; a TM in the PC shows its move's name); not while an item is moved.
+    The TM Case (WP2.20): its list (``tm_case``: "TM CASE", the entries "TM39 ROCK TOMB x1" with HMs
+    first and no quantity, CLOSE, and for the entry under the cursor "LABEL: TYPE ROCK, POWER 50,
+    ACCURACY 80, PP 10. description"), the box A opens ("TM39 ROCK TOMB is selected.", USE / GIVE /
+    EXIT: ``tm_case_submenu``), its messages, selling from the Mart's SELL (quantity, yes/no, the sale),
+    the party menu in TM mode ("Teach which POKéMON?", each Pokémon with ABLE!, NOT ABLE! or LEARNED in
+    place of its HP), the party menu's yes/no boxes of a move to replace and "X learned Y!", and the
+    item scene (``item_scene``, CB2_PSA: "Machine set!", "X forgot Y.", "POTION was used on X.").
     The new-game intro (WP7.40, ``_new_game``): the CONTROLS and Pikachu pages and Oak's speech
     (``dialog``), BOY / GIRL and the rival's list of names (``multichoice``), "So your name is X."
     and "...Er, was it X?" (``yes_no``), the rest of its scenes (``cutscene``).
@@ -2661,8 +2989,9 @@ def read_mode(bridge, profile, *, menu: bool = False) -> ModeState:
     bag's item submenu, the start menu (wraps), yes/no boxes (field, bag, Mart, battle, save, the PC's
     boxes), script multichoice boxes, the PC choice, the Mart's BUY / SELL box and its list (every
     entry), the blackboard grid, the PC's menus (each entry with its own description) and its withdraw
-    list and submenu. The entries of the bag (all pockets), the buy list and the withdraw list each carry
-    the description the screen shows for them (``Choice.about``, WP2.19). Not read, so pressed by buttons: quantity boxes, the naming screen, the town map,
+    list and submenu, the TM Case's list and its USE / GIVE / EXIT box (WP2.20). The entries of the bag (all
+    pockets), the buy list, the withdraw list and the TM Case each carry the description the screen shows
+    for them (``Choice.about``, WP2.19; a TM's with its move's type, power, accuracy and PP). Not read, so pressed by buttons: quantity boxes, the naming screen, the town map,
     the option menu, the summary's move pages, the move reordering, the Pokédex, the PC's boxes, an item
     being moved in the bag or the PC. With ``menu`` False (every other caller) nothing of it is read and
     ``text`` is the same.
@@ -2733,9 +3062,15 @@ def _read_mode(bridge, profile, a: _Addr, menu: bool = False) -> ModeState:
         return _poke_storage(sig)
     if sig.is_(sig.cb2, "CB2_RegionMap"):
         return _town_map(sig)
+    if sig.is_(sig.cb2, "CB2_TMCaseIdle", "CB2_SetUpTMCaseUI_Blocking"):   # WP2.20
+        return _tm_case(sig)
+    if sig.is_(sig.cb2, "CB2_PSA"):
+        return _item_scene(sig)
+    if sig.is_(sig.cb2, *_ITEM_USE_CB2):
+        return _state(OTHER, "transition", False, None, None, sig, "between the party menu and the item scene")
     if sig.is_(sig.cb2, *_TRANSITION_CB2):
         return _state(OTHER, "transition", False, None, None, sig, "map or screen loading")
-    # A screen this module does not know (the TM case, the Hall of Fame, ...). A
+    # A screen this module does not know (the Hall of Fame, the Teachy TV, ...). A
     # text printer waiting for A/B reads the keys itself, so that much can still be trusted.
     found = _text_wait(sig, OTHER, "unknown", "unknown screen, text")
     if found is not None:
