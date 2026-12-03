@@ -99,3 +99,12 @@ AGENTS.md and spec text for WP8.18 (the agent's text is in its report), merge `l
   "Explore Mt. Moon", "Find the exit from Mt. Moon". The harness tracks no milestone past the Boulder
   Badge. Resumed at once from `run3` (still `2e1a44a`) with budget 3000, log `later_game2.log`, task
   `bd7unbiqm`. Four reading agents audit it (455 to 854) and the long game (311 to 1319).
+- 20:45. Audits back. Long game: the places list ("and 6 more") and the go_to suggestions (cut at 8)
+  never named Pallet Town; the ladder parked the parcel goal on the old man's stop and the lab goal on
+  the lab door; 39 re-sends of the waiting parcel goal were refused (about 150 turns with no goal); a
+  side goal's lab coordinates were read as Viridian's. Later game: no unread screen, ladders walked
+  right, 8 trainer battles fine; Route 3 lost about 180 turns to a north-side target 40 to 67 steps
+  west while the exit was 10 steps away; Encore told as a failed choose; since T800 the 12B paces a
+  closed pocket of Mt. Moon B2F (still at 876). Fix packages: WP8.19 (`fix35`: places, go_to names,
+  goal notes, ladder blocks, waiting goals) and WP7.36 (`fix36`: Route 3 target, Encore, the pocket).
+  The live run is left alone.
