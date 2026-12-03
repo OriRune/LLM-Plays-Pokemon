@@ -1,0 +1,57 @@
+# Hosted arm of the tips experiment (WP5.5), Dec 3, 2026: configs/bench_12b_tip_swap.toml with only the
+# [model] block changed to qwen/qwen3.8-flash on OpenRouter (rule 9's exception), with the thinking settings of
+# the earlier hosted configs. Key only in OPENROUTER_API_KEY.
+# Tips experiment (WP5.5): configs/bench_12b_later_base.toml plus one tip, the one for bench test H4 (swap_train).
+# One switch away from the base: help.tips and its prompt.tips, nothing else.
+#   .venv/bin/python tools/bench.py run configs/bench_12b_later_base.toml configs/bench_12b_tip_*.toml \
+#     --tests H1,H2,H3,H4 --seeds 3
+
+[model]
+base_url = "https://openrouter.ai/api/v1"
+allow_remote_url = true
+api_key_env = "OPENROUTER_API_KEY"
+name = "qwen/qwen3.8-flash"
+temperature = 0.2
+max_tokens = 500
+thinking = "medium"
+thinking_style = "reasoning_effort"
+thinking_max_tokens = 2000
+outage_wait_s = 120
+thinking_reflections = "all"
+request_timeout_s = 120.0
+json_schema = false
+
+[help]
+preset = "full"
+notes = false
+commentary = true
+knowledge_base = true
+reflection = true
+side_goals = true
+pathfinder = true
+walk_around = true
+place_notes = true
+thinking_on_demand = true
+explore_target = true
+menu_choice = true
+asked_line = true
+event_log = true
+goal_check = true
+tips = true
+
+[run]
+scenario = "open_run"
+trials = 1
+rom_path = "../Pokemon Fire Red.gba"
+runs_dir = "../runs"
+base_seed = 1000
+checkpoint_interval = 50
+
+# The rays map (row spans plus what lies along the four lines from the player): Gemma 12B answered
+# 92% of 423 questions about real maps right with it, 84% with spans, 73% with the grid (tools/probe_map.py).
+[prompt]
+map_style = "rays"
+choice_types = false
+tips = [
+  "To train a weak Pokémon safely: put it first in your party so it starts the battle, then on the first turn choose POKéMON and switch to a strong one, which wins the battle. Both share the experience.",
+]
