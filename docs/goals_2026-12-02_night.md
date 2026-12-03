@@ -125,3 +125,8 @@ AGENTS.md and spec text for WP8.18 (the agent's text is in its report), merge `l
   `runs/20261203-004056_*`. Turn 1706: the places line now names 1F's unused stairs (19,14), but the
   target still says "Nothing left here. In Pewter City (4 exits away) ...: the door at (25,4)"; WP7.37
   (agent) checks why 1F's stairs are not named.
+- 00:55. WP7.37 merged (the 1F line had timed out and been set aside behind Pewter City; "as good" now
+  ranks by kind, then exits away; checked in the emulator that 1F's (19,14) leads to new ground).
+  Emulator-free 2,809 passed, target/explore ROM tests 190 passed (no full suite since 39e24ec). The game
+  was stopped at 1749 (still B1F) and resumed from `run3` pinned at `919a047`, log `later_game4.log`,
+  task `bj7u8n2eo`.
