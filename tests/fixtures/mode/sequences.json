@@ -767,17 +767,17 @@
    [
     "battle_bag",
     "menu",
-    "Bag pocket: ITEMS >\nLEFT and RIGHT change the pocket.\n> POTION x1\n  CANCEL"
+    "Bag pocket: ITEMS >\nLEFT and RIGHT change the pocket.\n> POTION x1\n  CANCEL\nPOTION: A spray-type wound medicine. It restores the HP of one POKéMON by 20 points."
    ],
    [
     "battle_bag",
     "menu",
-    "Bag pocket: < KEY ITEMS >\nLEFT and RIGHT change the pocket.\n> CANCEL"
+    "Bag pocket: < KEY ITEMS >\nLEFT and RIGHT change the pocket.\n> CANCEL\nCANCEL: CLOSE BAG"
    ],
    [
     "battle_bag",
     "menu",
-    "Bag pocket: < POKé BALLS\nLEFT and RIGHT change the pocket.\n> POKé BALL x5\n  CANCEL"
+    "Bag pocket: < POKé BALLS\nLEFT and RIGHT change the pocket.\n> POKé BALL x5\n  CANCEL\nPOKé BALL: A BALL thrown to catch a wild POKéMON. It is designed in a capsule style."
    ],
    [
     "bag_submenu",
@@ -797,7 +797,7 @@
    [
     "battle_bag",
     "menu",
-    "Bag pocket: < POKé BALLS\nLEFT and RIGHT change the pocket.\n> POKé BALL x5\n  CANCEL"
+    "Bag pocket: < POKé BALLS\nLEFT and RIGHT change the pocket.\n> POKé BALL x5\n  CANCEL\nPOKé BALL: A BALL thrown to catch a wild POKéMON. It is designed in a capsule style."
    ],
    [
     "battle_action_menu",
@@ -827,7 +827,7 @@
    [
     "battle_bag",
     "menu",
-    "Bag pocket: < POKé BALLS\nLEFT and RIGHT change the pocket.\n> POKé BALL x5\n  CANCEL"
+    "Bag pocket: < POKé BALLS\nLEFT and RIGHT change the pocket.\n> POKé BALL x5\n  CANCEL\nPOKé BALL: A BALL thrown to catch a wild POKéMON. It is designed in a capsule style."
    ],
    [
     "bag_submenu",
@@ -842,7 +842,7 @@
    [
     "battle_bag",
     "menu",
-    "Bag pocket: < POKé BALLS\nLEFT and RIGHT change the pocket.\n> POKé BALL x4\n  CANCEL"
+    "Bag pocket: < POKé BALLS\nLEFT and RIGHT change the pocket.\n> POKé BALL x4\n  CANCEL\nPOKé BALL: A BALL thrown to catch a wild POKéMON. It is designed in a capsule style."
    ],
    [
     "bag_submenu",
@@ -2295,7 +2295,7 @@
    [
     "bag",
     "menu",
-    "Bag pocket: ITEMS >\nLEFT and RIGHT change the pocket.\n> POTION x1\n  CANCEL"
+    "Bag pocket: ITEMS >\nLEFT and RIGHT change the pocket.\n> POTION x1\n  CANCEL\nPOTION: A spray-type wound medicine. It restores the HP of one POKéMON by 20 points."
    ],
    [
     "bag",
@@ -2310,7 +2310,7 @@
    [
     "bag",
     "menu",
-    "Bag pocket: ITEMS >\nLEFT and RIGHT change the pocket.\n> POTION x1\n  CANCEL"
+    "Bag pocket: ITEMS >\nLEFT and RIGHT change the pocket.\n> POTION x1\n  CANCEL\nPOTION: A spray-type wound medicine. It restores the HP of one POKéMON by 20 points."
    ],
    [
     "bag_submenu",
@@ -2335,7 +2335,7 @@
    [
     "bag",
     "menu",
-    "Bag pocket: ITEMS >\nLEFT and RIGHT change the pocket.\n> POTION x1\n  CANCEL"
+    "Bag pocket: ITEMS >\nLEFT and RIGHT change the pocket.\n> POTION x1\n  CANCEL\nPOTION: A spray-type wound medicine. It restores the HP of one POKéMON by 20 points."
    ],
    [
     "bag_submenu",
@@ -2365,17 +2365,17 @@
    [
     "bag",
     "menu",
-    "Bag pocket: ITEMS >\nLEFT and RIGHT change the pocket.\n> CANCEL"
+    "Bag pocket: ITEMS >\nLEFT and RIGHT change the pocket.\n> CANCEL\nCANCEL: CLOSE BAG"
    ],
    [
     "bag",
     "menu",
-    "Bag pocket: < KEY ITEMS >\nLEFT and RIGHT change the pocket.\n> CANCEL"
+    "Bag pocket: < KEY ITEMS >\nLEFT and RIGHT change the pocket.\n> CANCEL\nCANCEL: CLOSE BAG"
    ],
    [
     "bag",
     "menu",
-    "Bag pocket: < POKé BALLS\nLEFT and RIGHT change the pocket.\n> POKé BALL x5\n  CANCEL"
+    "Bag pocket: < POKé BALLS\nLEFT and RIGHT change the pocket.\n> POKé BALL x5\n  CANCEL\nPOKé BALL: A BALL thrown to catch a wild POKéMON. It is designed in a capsule style."
    ],
    [
     "bag_submenu",
@@ -2385,7 +2385,7 @@
    [
     "bag",
     "menu",
-    "Bag pocket: < POKé BALLS\nLEFT and RIGHT change the pocket.\n> POKé BALL x5\n  CANCEL"
+    "Bag pocket: < POKé BALLS\nLEFT and RIGHT change the pocket.\n> POKé BALL x5\n  CANCEL\nPOKé BALL: A BALL thrown to catch a wild POKéMON. It is designed in a capsule style."
    ],
    [
     "start_menu",
@@ -3608,12 +3608,12 @@
    [
     "shop_list",
     "menu",
-    "> POKé BALL ¥200\n  POTION ¥300\n  ANTIDOTE ¥100\n  PARLYZ HEAL ¥200\n  CANCEL"
+    "> POKé BALL ¥200\n  POTION ¥300\n  ANTIDOTE ¥100\n  PARLYZ HEAL ¥200\n  CANCEL\nPOKé BALL: A BALL thrown to catch a wild POKéMON. It is designed in a capsule style."
    ],
    [
     "shop_list",
     "menu",
-    "  POKé BALL ¥200\n> POTION ¥300\n  ANTIDOTE ¥100\n  PARLYZ HEAL ¥200\n  CANCEL"
+    "  POKé BALL ¥200\n> POTION ¥300\n  ANTIDOTE ¥100\n  PARLYZ HEAL ¥200\n  CANCEL\nPOTION: A spray-type wound medicine. It restores the HP of one POKéMON by 20 points."
    ],
    [
     "quantity",
@@ -3638,7 +3638,7 @@
    [
     "shop_list",
     "menu",
-    "  POKé BALL ¥200\n> POTION ¥300\n  ANTIDOTE ¥100\n  PARLYZ HEAL ¥200\n  CANCEL"
+    "  POKé BALL ¥200\n> POTION ¥300\n  ANTIDOTE ¥100\n  PARLYZ HEAL ¥200\n  CANCEL\nPOTION: A spray-type wound medicine. It restores the HP of one POKéMON by 20 points."
    ],
    [
     "multichoice",
@@ -3653,7 +3653,7 @@
    [
     "bag",
     "menu",
-    "Bag pocket: ITEMS >\nLEFT and RIGHT change the pocket.\n> POTION x3\n  CANCEL"
+    "Bag pocket: ITEMS >\nLEFT and RIGHT change the pocket.\n> POTION x3\n  CANCEL\nPOTION: A spray-type wound medicine. It restores the HP of one POKéMON by 20 points."
    ],
    [
     "quantity",
@@ -3678,7 +3678,7 @@
    [
     "bag",
     "menu",
-    "Bag pocket: ITEMS >\nLEFT and RIGHT change the pocket.\n> POTION x1\n  CANCEL"
+    "Bag pocket: ITEMS >\nLEFT and RIGHT change the pocket.\n> POTION x1\n  CANCEL\nPOTION: A spray-type wound medicine. It restores the HP of one POKéMON by 20 points."
    ],
    [
     "multichoice",
@@ -4144,7 +4144,7 @@
    [
     "bag",
     "menu",
-    "Bag pocket: ITEMS >\nLEFT and RIGHT change the pocket.\n> CANCEL"
+    "Bag pocket: ITEMS >\nLEFT and RIGHT change the pocket.\n> CANCEL\nCANCEL: CLOSE BAG"
    ],
    [
     "start_menu",

@@ -73,7 +73,7 @@ STATE_EXPECT = {
                       "  POKéMON\n  BAG\n  RED\n> SAVE\n  OPTION\n  EXIT", False),
     "fx_party_menu": ("other", "party_menu", True, "menu",
                       "> CHARMANDER Lv7 HP 9/24\n                            CANCEL", False),
-    "fx_bag_menu": ("other", "bag", True, "menu", "Bag pocket: ITEMS >\nLEFT and RIGHT change the pocket.\n> CANCEL", False),
+    "fx_bag_menu": ("other", "bag", True, "menu", "Bag pocket: ITEMS >\nLEFT and RIGHT change the pocket.\n> CANCEL\nCANCEL: CLOSE BAG", False),
     "fx_rival_battle_menu": ("battle", "battle_action_menu", True, "menu", CHOOSE_ACTION, False),
     "fx_wild_battle_menu": ("battle", "battle_action_menu", True, "menu", CHOOSE_ACTION, False),
     "fx_battle_move_menu": ("battle", "battle_move_menu", True, "menu",
@@ -714,7 +714,8 @@ def test_rival_battle_level_up_box(bridge):
 WP24B_STOPS = {
     "mart": [
         ("multichoice", "menu", "Hi, there!\nMay I help you?\n> BUY\n  SELL\n  SEE YA!"),
-        ("shop_list", "menu", "  POKé BALL ¥200\n> POTION ¥300\n  ANTIDOTE ¥100\n  PARLYZ HEAL ¥200\n  CANCEL"),
+        ("shop_list", "menu", "  POKé BALL ¥200\n> POTION ¥300\n  ANTIDOTE ¥100\n  PARLYZ HEAL ¥200\n  CANCEL"
+         "\nPOTION: A spray-type wound medicine. It restores the HP of one POKéMON by 20 points."),
         ("quantity", "menu", "POTION? Certainly.\nHow many would you like?\nQuantity: x02, ¥600"
          "\nUP and DOWN change the amount by 1, RIGHT and LEFT by 10 (from 1 to 10). A chooses it, B cancels."),
         ("yes_no", "menu", "POTION, and you want 2.\nThat will be ¥600. Okay?\n> YES\n  NO"),
@@ -748,8 +749,9 @@ WP24B_STOPS = {
         ("bag_submenu", "menu", "POTION is selected.\n  USE\n  GIVE\n> TOSS\n  CANCEL"),
         ("yes_no", "menu", "Throw away 1 of\nthis item?\n> YES\n  NO"),
         ("dialog", "advance_text", "Threw away 1\nPOTION(s)."),
-        ("bag", "menu", "Bag pocket: < KEY ITEMS >\nLEFT and RIGHT change the pocket.\n> CANCEL"),
-        ("bag", "menu", "Bag pocket: < POKé BALLS\nLEFT and RIGHT change the pocket.\n> POKé BALL x5\n  CANCEL"),
+        ("bag", "menu", "Bag pocket: < KEY ITEMS >\nLEFT and RIGHT change the pocket.\n> CANCEL\nCANCEL: CLOSE BAG"),
+        ("bag", "menu", "Bag pocket: < POKé BALLS\nLEFT and RIGHT change the pocket.\n> POKé BALL x5\n  CANCEL"
+                "\nPOKé BALL: A BALL thrown to catch a wild POKéMON. It is designed in a capsule style."),
     ],
     "catch_and_name": [
         ("party_submenu", "menu", "CHARMANDER Lv8 HP 26/26\n> SUMMARY\n  CANCEL"),
@@ -762,7 +764,7 @@ WP24B_STOPS = {
                                   "  G    H    I    J    K    L    space    ,        BACK button\n"
                                   "  M    N    O    P    Q    R    S        space  > OK button\n"
                                   "  T    U    V    W    X    Y    Z        space\n" + NAMING_LABELS),
-        ("battle_bag", "menu", "Bag pocket: < KEY ITEMS >\nLEFT and RIGHT change the pocket.\n> CANCEL"),
+        ("battle_bag", "menu", "Bag pocket: < KEY ITEMS >\nLEFT and RIGHT change the pocket.\n> CANCEL\nCANCEL: CLOSE BAG"),
         ("battle_move_menu", "menu", "> SCRATCH    GROWL\n  EMBER      -\nPP 35/35\nTYPE/NORMAL"),
     ],
     "faint_and_whiteout": [

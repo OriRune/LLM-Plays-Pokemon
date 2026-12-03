@@ -244,7 +244,9 @@ def test_bag_submenu_back_out_and_pockets(bridge):
     assert "Bag: ITEMS: Potion x5, Antidote x1; KEY ITEMS: Teachy TV x1; POKé BALLS: Poké Ball x11" \
         in adapter.observe().facts_text
     run(adapter, RIGHT, A)
-    assert mode_now(adapter).text == "Bag pocket: < KEY ITEMS >\nLEFT and RIGHT change the pocket.\n> TEACHY TV\n  CANCEL"
+    assert mode_now(adapter).text == ("Bag pocket: < KEY ITEMS >\nLEFT and RIGHT change the pocket.\n> TEACHY TV\n  CANCEL\n"
+                                      "TEACHY TV: A television set that is tuned to a program with useful tips for "
+                                      "novice TRAINERS.")
     run(adapter, A)
     r = run(adapter, B, LEFT, A)
     assert r.stop_event is None

@@ -264,6 +264,10 @@ Task_BuyHowManyDialogueHandleInput  # shop.c: the quantity box
 Task_ReturnToItemListAfterItemPurchase  # shop.c: "Here you are! Thank you!" waits for A or B
 gText_Var1CertainlyHowMany      # strings.c: "{STR_VAR_1}? Certainly.\nHow many would you like?"
 gText_HereYouGoThankYou
+gText_QuitShopping              # strings.c: "Quit shopping.", the buy list's description box on CANCEL (WP2.19)
+gText_CloseBag                  # strings.c: "CLOSE BAG", the bag's description box on its last entry (WP2.19)
+sTMHMMoves                      # party_menu.c: u16[58], the move of TM01..HM08; the withdraw list shows a TM's move name (WP2.19)
+gText_ReturnToPC                # strings.c: "Return to the PC.", the withdraw list's description box on CANCEL (WP2.19)
 # Naming screen
 sNamingScreen                   # naming_screen.c: struct NamingScreenData *
 Task_NamingScreen               # naming_screen.c: main state machine; state u8 at +0x1E10
