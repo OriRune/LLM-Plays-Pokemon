@@ -121,3 +121,18 @@ of Mt. Moon B2F on every shown prompt of turns 801 to 854.
   actions, feedback and target line of those turns (from `trial_1/turns.jsonl`), replayed by the test.
 
 Used by `tests/test_target_reach.py`.
+
+## WP7.37
+
+Copied unchanged from the Gemma 4 12B run of Dec 2, 2026, 20:10
+(`runs/20261202-201027_gemma-4-12b-it-qat-q4_0_resume_full/trial_1/checkpoints/`), whose line named
+an unused door of Pewter City, 4 exits away, on 139 prompts of turns 1200 to 1710 in Mt. Moon B1F,
+each time 1F's unused stairs (19,14), 1 exit away, had timed out.
+
+- `gemma12_moon_turn1705.state` and `.adapter.json`: `manual_001705.state`, Mt. Moon B1F at (37,36);
+  Pewter City held as the class-4 target since act 1695, 1F set aside at that act.
+- `gemma12_moon_turns_1706_1723.json`: the logged location, actions, feedback and target line of turns
+  1706 to 1723 of the run resumed from that save (`runs/20261203-004056_*/trial_1/turns.jsonl`, the code
+  before WP7.37), replayed by the test.
+
+Used by `tests/test_target_rank.py`.

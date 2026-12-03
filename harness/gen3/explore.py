@@ -299,8 +299,8 @@ was given until turn 181. A model that ignores a target does not make it a worse
   better class is left without it (as WP7.18 did for a way out alone); otherwise it stays and is
   picked again from where the player is, counted anew. For another place (class 4) "as good" means
   another place with something of the same or a better kind (``_Pick.left``: a way out not used,
-  then a side not seen, then ground not walked). The other ends (reached, gone, no walk, stopped,
-  walked away from) are as before.
+  then a side not seen, then ground not walked); since WP7.37, with the same kind, no more exits away.
+  The other ends (reached, gone, no walk, stopped, walked away from) are as before.
 - A side not seen may be named from a tile nearer than ``TARGET_MIN_STEPS`` (1 step or more) when
   its screen shows tiles past the map's edge not seen yet, the only place a way on can be; other
   tiles still need ``TARGET_MIN_STEPS``, and of all those that show at least half as much as the
@@ -350,8 +350,9 @@ Now:
   the held one may not), and a side that times out is set aside only when a way out or a side that ranks
   as well is left, as for one walked away from (WP7.23).
 - Elsewhere: places with a way out not used first (WP7.19), then a side not seen, then ground, then the
-  nearest; a held place yields to one with a better kind of thing left; ground in another room is not
-  offered (its every tile was on screen: walking there shows nothing new).
+  nearest; a held place yields to one with a better kind of thing left (since WP7.37 also to one with
+  the same kind fewer exits away); ground in another room is not offered (its every tile was on screen:
+  walking there shows nothing new).
 - The adapter shows the line only while the player is free to walk; otherwise ``target(count=False)``
   makes it for the log without counting the act (``_Finder.keep``'s ``TARGET_ACTS``).
 
@@ -403,6 +404,29 @@ the old code first), the Route 3 lines of turns 519 to 722 have a median walk of
 and none names (11,5) (logged 82); after turn 800 no line in B2F names a side (logged 46 of 46 shown). The walkers of the
 earlier packages' tests reach their places in as many acts or one fewer (the fresh walker from the
 lab after the rival battle needs 24 acts to Route 1, one more).
+
+Another place ranked as ``elsewhere`` ranks it (WP7.37). Met in the Gemma 4 12B run of Dec 2, 2026,
+20:10 (``runs/20261202-201027_*``), in the part of Mt. Moon B1F whose two exits were both used (the
+stairs (43,21) to 1F, and (26,36) to the closed pocket of B2F, whose own unused stairs no walk reached):
+"Nothing left here. In 1F (...): the stairs or entrance at (19,14) has not been used." was given for 25
+acts, timed out, and was set aside for 30 behind "In Pewter City (4 exits away, first through the stairs
+or entrance at (43,21), ...): the door at (25,4) has not been used.", a way back that passes 1F's unused
+stairs, on 139 prompts of turns 1200 to 1710: "as good" (WP7.22) compared only the kind of what each
+place had left, while ``elsewhere`` orders places by kind, then exits away. From where those stairs
+arrive on 1F the planner walks 31 steps to (19,14), and a part of B1F not seen before lies through it.
+Now:
+
+- A place that times out is set aside only for another that ranks as well by ``elsewhere``'s first two
+  keys (``_Finder.left_rank``: the kind of what it has left, the exits from here to it): of the same
+  kind, no more exits away, or of a better kind (``_Finder.as_good``'s ``left``).
+- A held place yields to one that ranks better by those keys, not only by kind, and a place set aside
+  (``targets_done``) that ranks better than the held one and has a walk toward it is given again at
+  once (``_Finder.aside_better``): one set aside by the older rule, or that has come to rank better
+  since, would otherwise stay out for ``DONE_ACTS`` behind a worse one.
+
+Replayed from the run's turn-1650 checkpoint (its 55 logged lines of turns 1651 to 1705 reproduced on the
+old code first), every line shown names 1F (logged: 18 named Pewter City); the resumed run's turns 1706
+to 1723 name 1F on all 14 lines shown (logged: Pewter City on all 14).
 
 A goal's place (WP7.13). ``place_of`` says which place a text such as a goal points at: the places
 where a coordinate in it (``coords_in``: "(5,14)", "5,14", "[5,14]", "x=5 y=14") is the tile of a door, stairs, exit mat, sign, person or
@@ -2058,12 +2082,14 @@ class Explorer:
                 if p is not None and p.tile != held.tile and now is not None and now <= (held.walk or now) \
                         and p.steps * 2 <= now and now - p.steps >= NEARER_STEPS:
                     better = p
-            if better is None and held.cls == 4:     # a place with more left beats one with less (WP7.19, WP7.24)
+            if better is None and held.cls == 4:     # a place that ranks better beats it (WP7.19, WP7.24, WP7.37)
+                rank = f.left_rank(held.ident)
                 p = f.best(4)
-                if p is not None and p.ident != held.ident:
-                    kind = f.left_kind(held.ident)
-                    if kind is None or p.left < kind:
-                        better = p
+                if p is not None and p.ident != held.ident and (rank is None or (f.left_rank(p.ident) or rank) < rank):
+                    better = p
+                elif rank is not None and (p := f.aside_better(rank)) is not None:
+                    self.targets_done = [d for d in self.targets_done if d[:3] != (key, 4, p.ident)]
+                    better = p
             if better is not None:
                 return self._hold(key, better)
             v = self._visit
@@ -2076,7 +2102,7 @@ class Explorer:
             del self.held[key]
             seeing = held.cls in (2, 5) and held.front is not None and _front(m, held.ident) != held.front
             if why in ("unreachable", "timeout", "away") and not seeing:
-                left = f.left_kind(held.ident) if held.cls == 4 else None
+                left = f.left_rank(held.ident) if held.cls == 4 else None
                 done = (key, held.cls, held.ident, self.acts)
                 self.targets_done.append(done)
                 if why in ("timeout", "away") and held.cls == 2:
@@ -2833,17 +2859,17 @@ class _Finder:
     def best(self, cls: int) -> _Pick | None:
         return (self.exit, self.side, self.ground, self.elsewhere, self.part)[cls - 1]()
 
-    def as_good(self, cls: int, left: int | None = None, edge: bool = False) -> bool:
+    def as_good(self, cls: int, left: tuple[int, int] | None = None, edge: bool = False) -> bool:
         """A target of class ``cls`` or better can be given (WP7.22: what lets one that timed out be set
-        aside; ``targets_done`` already holds it). For class 4, ``left`` is the kind of what the place
-        given had left (``_Pick.left``): only a place with that or a better kind counts. For class 1,
-        ``edge``: the way out given was a map edge, and only another edge counts, since edges come
-        before doors (WP7.25)."""
+        aside; ``targets_done`` already holds it). For class 4, ``left`` is the rank of the place given
+        (``left_rank``: the kind of what it had left, then exits away): only a place that ranks as well
+        or better counts (WP7.37; the kind alone until then). For class 1, ``edge``: the way out given
+        was a map edge, and only another edge counts, since edges come before doors (WP7.25)."""
         if cls == 1 and edge:
             return self.exit(edges_only=True) is not None
         if any(self.best(c) is not None for c in range(1, min(cls, 3) + 1)):
             return True
-        if cls >= 4 and self.elsewhere(max_kind=left or 3) is not None:
+        if cls >= 4 and self.elsewhere(within=left) is not None:
             return True
         return cls == 5 and self.part() is not None
 
@@ -2856,8 +2882,9 @@ class _Finder:
         p = self.side()
         return p is not None and p.ident != side and _side_standing(self.sides(), self.m, p.ident) <= standing
 
-    def left_kind(self, key: str) -> int | None:
-        """The kind of what place ``key`` has left for a class-4 target (``_left_in``), or None."""
+    def left_rank(self, key: str) -> tuple[int, int] | None:
+        """The rank of place ``key`` for a class-4 target, as ``elsewhere`` orders places: (the kind of
+        what it has left, ``_left_in``; the exits from here to it), or None when it has nothing left."""
         from harness.gen3.places import PlaceGuide       # places.py imports this module
         o = self.ex.maps.get(key)
         if o is None:
@@ -2865,7 +2892,22 @@ class _Finder:
         guide = PlaceGuide(self.ex)
         hops = guide.hops_from(self.m.key)
         found = self._left_in(o, guide, hops) if key in hops else None
-        return found[0] if found is not None else None
+        return (found[0], hops[key]) if found is not None else None
+
+    def aside_better(self, rank: tuple[int, int]) -> _Pick | None:
+        """The best of the places set aside from this place (``targets_done``) that rank better than
+        ``rank`` (``left_rank``) and have a walk toward them now, or None (WP7.37). Since WP7.37 a place is
+        set aside only for one that ranks as well; one set aside by the older rule, or that has come to
+        rank better since, would otherwise stay out for ``DONE_ACTS`` behind a worse one."""
+        found = []
+        for k, c, ident, _ in self.ex.targets_done:
+            if k == self.m.key and c == 4 and (r := self.left_rank(ident)) is not None and r < rank:
+                found.append((r, ident))
+        for _, ident in sorted(found):
+            p = self.elsewhere(only=ident)
+            if p is not None:
+                return p
+        return None
 
     # --- class 1: a way out not used -----------------------------------------------------
 
@@ -2989,11 +3031,12 @@ class _Finder:
 
     # --- class 4: elsewhere ----------------------------------------------------------------
 
-    def elsewhere(self, only: str | None = None, max_kind: int = 3) -> _Pick | None:
+    def elsewhere(self, only: str | None = None, within: tuple[int, int] | None = None) -> _Pick | None:
         """The nearest other place (by exits over the ways used, then the latest visited) with a way
         out not used, a side not seen or ground not walked that the planner once reached there
         (``MapMemory.reach``), and the exit of this place toward it with the walk to it. ``only``:
-        that place. ``max_kind``: only places whose kind of what is left is this or better."""
+        that place. ``within``: only places that rank as well as this (kind of what is left, exits
+        away; ``left_rank``) or better (WP7.37)."""
         from harness.gen3.places import PlaceGuide       # places.py imports this module
         guide = PlaceGuide(self.ex)
         here = self.m.key
@@ -3004,7 +3047,7 @@ class _Finder:
                     or (only is not None and o.key != only) or (only is None and self.done(here, 4, o.key)):
                 continue
             found = self._left_in(o, guide, hops)
-            if found is not None and found[0] <= max_kind:
+            if found is not None and (within is None or (found[0], hops[o.key]) <= within):
                 rows.append((found[0], hops[o.key], -o.visit, o.key, o, found))
         # A way out not used first (WP7.19), then a side not seen, then ground (WP7.24), then the nearest.
         rows.sort(key=lambda r: r[:4])
