@@ -283,7 +283,10 @@ def test_rom_the_mart_door_count_names_both_ends_either_way(bridge):
 def test_rom_the_old_man_stops_two_walks_north_and_nothing_past_him_is_offered(bridge):
     a, m = _viridian(bridge)
     o = a.observe()
-    assert "The old man at (34,11) (41 steps from here)" in o.untried_reach_text      # turn 451 as logged
+    # Logged at turn 451 as 41 steps (the count to his tile). Since WP7.38 his tile is closed (a still
+    # object), so the count is to the tile beside him: 40. A walk_to (34,11) plans 41, going around
+    # a person not yet loaded, which the counts do not do.
+    assert "The old man at (34,11) (40 steps from here)" in o.untried_reach_text
     for _ in range(2):
         r = a.act([WalkTo(32, 10)], auto_advance_text=True)
         assert r.seen_text == ("I absolutely forbid you from\ngoing through here!", "This is private property!")
