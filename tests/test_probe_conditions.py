@@ -20,11 +20,16 @@ PLACES = [H2, "Pallet Town - your house 1F", "Pallet Town", "Pallet Town - Rival
 
 
 def rec(turn, location="Pallet Town", x=5, y=5, facing="up", party=0, bag=(), changes=(), refl=(), seen=(),
-        feedback="", prompt="", reply="", detail="free"):
+        feedback="", prompt="", reply="", detail="free", hp=None, people=None, untried=""):
+    members = [{"hp": h, "max_hp": m} for h, m in hp] if hp is not None else [{}] * party
     facts = {"location": location, "x": x, "y": y, "facing": facing, "mode_detail": detail,
-             "party": [{}] * party,
-             "snapshot": {"party_count": party, "bag": {"Items": [{"name": b, "quantity": 1} for b in bag]}}}
+             "party": members,
+             "snapshot": {"party_count": len(members), "bag": {"Items": [{"name": b, "quantity": 1} for b in bag]}}}
     extra = {"location": location, "knowledge": {"changes": list(changes)}, "seen_text": list(seen)}
+    if people is not None:
+        extra["explored_text"] = f"{location}, one mark per 5x5 tiles\nPeople seen here (where last seen), nearest first: {people}.\n"
+    if untried:
+        extra["untried_text"] = untried
     if refl:
         extra["reflection"] = {"changes": list(refl), "prompt": "", "raw": ""}
     return {"turn": turn, "facts": facts, "extra": extra, "feedback": feedback, "prompt": prompt, "reply_raw": reply}
@@ -96,6 +101,107 @@ def test_holds_on_facts():
     assert pc.holds({"gone": "Potion"}, f, PLACES) is False
     assert pc.holds({"party": 1}, f, PLACES) is True and pc.holds({"party": 2}, f, PLACES) is False
     assert pc.holds({"in": "Pallet Town"}, {}, PLACES) is None
+
+
+# --- the three forms added after the first count ---------------------------------------------------------------
+
+def test_new_forms_check_condition():
+    k = pc.Known(PLACES, [], ["woman", "OAK", "PROF. OAK", "fat man"])
+    assert pc.check_condition({"talked": "Prof. Oak", "in": "Pallet Town"}, k) == (True, "ok")
+    assert pc.check_condition({"talked": "Oak", "in": LAB}, k) == (True, "ok")
+    assert pc.check_condition({"talked": "BLUE", "in": "Pallet Town"}, k) == (False, "unknown_person")
+    assert pc.check_condition({"talked": "woman", "in": "Viridian City"}, k) == (False, "unknown_place")
+    assert pc.check_condition({"healed": True}, k) == (True, "ok")
+    assert pc.check_condition({"healed": "yes"}, k) == (False, "bad_value")
+    assert pc.check_condition({"left": "Pallet Town"}, k) == (True, "ok")
+    assert pc.check_condition({"left": "Viridian City"}, k) == (False, "unknown_place")
+    assert pc.kind_of({"talked": "OAK", "in": LAB}) == "talked_person"
+    assert pc.kind_of({"talked": [1, 2], "in": LAB}) == "talked_tile"
+    assert pc.same_condition({"talked": "OAK", "in": "Pallet Town"}, {"talked": "PROF. OAK", "in": "Pallet Town"}, PLACES)
+    assert not pc.same_condition({"talked": "OAK", "in": "Pallet Town"}, {"talked": [3, 3], "in": "Pallet Town"}, PLACES)
+    assert pc.same_condition({"left": "Pallet Town"}, {"left": "pallet town"}, PLACES)
+
+
+def test_holds_left_and_healed():
+    left = {"left": "Pallet Town"}
+    assert pc.holds(left, rec(1, "Route 1")["facts"], PLACES) is True
+    assert pc.holds(left, rec(1, LAB)["facts"], PLACES) is False          # a building of the town is inside it
+    assert pc.holds(left, rec(1, "Pallet Town")["facts"], PLACES) is False
+    healed = {"healed": True}
+    assert pc.holds(healed, rec(1, hp=[(21, 21)])["facts"], PLACES) is True
+    assert pc.holds(healed, rec(1, hp=[(20, 21)])["facts"], PLACES) is False
+    assert pc.holds(healed, rec(1, hp=[(21, 21), (0, 12)])["facts"], PLACES) is False   # fainted is not healed
+    assert pc.holds(healed, rec(1, hp=[])["facts"], PLACES) is False
+    assert pc.holds(healed, {"location": "Route 1"}, PLACES) is None
+
+
+def test_people_of_and_name_matches():
+    r = rec(1, people='fat man (13,18) talked to 3 times, said "Hi; there"; woman (4,11) not talked to yet; '
+                     'professor "OAK" (6,3) talked to; item ball (8,4) checked 2 times, showed the same; and 2 more further away')
+    place, es = pc.people_of(r)
+    assert place == "Pallet Town"
+    assert [(e["label"], e["quoted"], e["tile"], e["count"]) for e in es] == [
+        ("fat man", None, (13, 18), 3), ("woman", None, (4, 11), 0), ("professor", "OAK", (6, 3), 1),
+        ("item ball", None, (8, 4), 2)]
+    assert pc.name_matches("PROF. OAK", "OAK") and pc.name_matches("oak", "PROF. OAK")
+    assert pc.name_matches("Fat Man", "fat man") and not pc.name_matches("woman", "man")
+    assert not pc.name_matches("OAK", None)
+
+
+def test_known_names_persons():
+    recs = [rec(1, "Pallet Town - your house 1F", seen=["MOM: …Right.", "Oh, yes. PROF. OAK, next door, was\nlooking for you."]),
+            rec(2, "Pallet Town", people='woman (5,15) not talked to yet; professor "OAK" (6,3) not talked to yet')]
+    k = pc.known_names(recs, 2)
+    for n in ("MOM", "PROF. OAK", "woman", "professor", "OAK"):
+        assert n in k.persons, n
+    assert "woman" not in pc.known_names(recs, 1).persons
+
+
+def walker():
+    """A woman at (5,15) when a goal names her tile (turn 1, play); she walks; she is talked to in turn 3's act
+    while facing away from (5,15), so no reading happens at that tile."""
+    return [
+        rec(1, people="woman (5,15) not talked to yet"),
+        rec(2, people="woman (6,15) not talked to yet"),
+        rec(3, x=7, y=16, facing="left", people="woman (6,16) not talked to yet", seen=["Hello."]),
+        rec(4, x=7, y=16, facing="left", people="woman (6,16) talked to"),
+        rec(5, people="woman (6,16) talked to"),
+    ]
+
+
+def test_tile_condition_follows_the_person_who_stood_there():
+    recs = walker()
+    e = {"turn": 1, "source": "play"}
+    cond = {"talked": [5, 15], "in": "Pallet Town"}
+    assert pc.first_hold(e, recs, cond=cond) == 4
+    assert pc.first_hold(e, recs, cond=cond, follow=False) is None       # the first count's literal tile
+    assert pc.first_hold(e, recs, cond={"talked": "woman", "in": "Pallet Town"}) == 4
+    assert pc.first_hold(e, recs, cond={"talked": "woman", "in": LAB}) is None
+
+
+def test_tile_label_when_the_nearest_list_leaves_the_person_out():
+    recs = [
+        rec(1, LAB, people="worker (2,10) not talked to yet"),
+        rec(2, LAB, people="scientist (11,10) talked to", untried="The worker at (2,12) has not been talked to."),
+        rec(3, LAB, people="scientist (11,10) talked to"),
+        rec(4, LAB, people="worker (2,9) talked to; scientist (11,10) talked to"),
+    ]
+    assert pc.tile_label(recs, 2, (2, 12)) == "worker"
+    assert pc.first_hold({"turn": 2, "source": "play"}, recs, cond={"talked": [2, 12], "in": LAB}) == 4
+
+
+def test_person_condition_by_speaker_label():
+    recs = [
+        rec(1, "Pallet Town", seen=["OAK: Hey! Wait!"]),          # before the write: does not count
+        rec(2, "Pallet Town"),
+        rec(3, "Pallet Town", seen=["OAK: Hey! Wait!\nDon't go out!", "OAK: It's unsafe!"]),
+        rec(4, LAB),
+        rec(5, LAB),
+    ]
+    cond = {"talked": "PROF. OAK", "in": "Pallet Town"}
+    assert pc.first_hold({"turn": 2, "source": "play"}, recs, cond=cond) == 4
+    assert pc.first_hold({"turn": 2, "source": "play"}, recs, cond={"talked": "OAK", "in": LAB}) == 4   # the act ended there
+    assert pc.first_hold({"turn": 3, "source": "reflection"}, recs, cond=cond) is None    # written after it
 
 
 # --- goal lists over a log ----------------------------------------------------------------------------------
@@ -201,6 +307,10 @@ def test_goal_shares():
     assert s["all"] == {"n": 3, "condition": 1, "form": 2, "shown": 45, "shown_condition": 10}
     assert s["goals"]["n"] == 2 and s["side_goals"]["condition"] == 0
     assert s["why_none"] == {"exploring": 1, "no tile": 1}
+    for e in es:
+        e["condition_six"], e["form_six"], e["reason_six"] = None, e["form"], e["reason"]
+    six = pc.goal_shares(es, "condition_six")
+    assert six["all"]["condition"] == 0 and six["all"]["form"] == 2 and six["forms"] == {}
 
 
 # --- step 2: prompts and replies ---------------------------------------------------------------------------
@@ -219,7 +329,10 @@ def test_add_rules_goes_after_the_side_goals_field():
 
 
 def test_rules_text_is_generic_and_short():
-    assert pc.estimate_tokens(pc.RULES_TEXT) <= 120
+    assert pc.estimate_tokens(pc.RULES_TEXT) <= 160
+    assert pc.estimate_tokens(pc.RULES_TEXT_SIX) <= 120
+    for form in ("in", "at", "talked", "have", "gone", "party"):
+        assert f'"{form}"' in pc.RULES_TEXT_SIX
     for word in ("Pallet", "Oak", "Route", "Viridian", "Parcel", "Potion"):
         assert word not in pc.RULES_TEXT          # rule 8: no game knowledge
     for form in pc.FORMS:
@@ -287,5 +400,20 @@ def test_real_logs_goal_file_covers_every_goal_and_hand_conditions_are_valid():
     for g in pc.GAMES:
         for e in pc.goal_entries(g, pc.game_records(g)):
             assert (g, e["list"], e["text"]) in have
-    assert all("condition" in e and e.get("reason") for e in data)
+    assert all("condition" in e and "condition_six" in e and e.get("reason") for e in data)
     assert pc.check_hand(data) == []
+
+
+@pytest.mark.skipif(not _have_logs(), reason="the Dec 1 game logs are not under runs/")
+def test_real_logs_replay_numbers_of_the_report():
+    data = json.loads(pc.GOALS_FILE.read_text(encoding="utf-8"))["goals"]
+    first = pc.replay_all(data, key="condition_six", follow=False)["summary"]     # the first count, as reported
+    assert (first["shown_finished"], first["shown_finished_with_check"], first["first_goal_finished_with_check"]) == (1313, 413, 161)
+    res = pc.replay_all(data)
+    nine = res["summary"]
+    assert (nine["shown_finished"], nine["shown_finished_with_check"]) == (1313, 0)
+    # every hand finish turn agrees with the turn the nine-form check finds
+    for g in res["games"]:
+        for r in g["rows"]:
+            if r["hand_finished"] is not None:
+                assert r["first_hold"] == r["hand_finished"], r["text"]
