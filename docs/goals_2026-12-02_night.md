@@ -137,3 +137,9 @@ AGENTS.md and spec text for WP8.18 (the agent's text is in its report), merge `l
   server errors, no unread screen. Open, not a fault by the documented order: from about 1798 the
   "elsewhere" line names Pewter City's unused door (kind 1, 4 exits away) on 127 Mt. Moon prompts,
   ahead of unseen sides of the Mt. Moon floors (kind 2), since kind ranks before distance (WP7.24).
+- 04:30 check. Alive at turn 2381, all in Mt. Moon and the Route 4 Pokémon Center; it beat a Team Rocket
+  grunt at 1796 (Zubat, Ekans) and met the fossil excavator; whited out at 2272; Wartortle Lv 29, Magikarp
+  Lv 5; 1 badge; skipped 2330 only; no server errors, no unread screen. 212 of the last 337 turns on
+  B2F (x 20-39, y 20-29), where the line said "Nothing left here. In Pewter City ..." on 142 prompts.
+  WP7.38 (agent) checks whether that is true and measures ranking a nearer unseen side over a far unused
+  door.
