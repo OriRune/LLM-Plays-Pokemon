@@ -136,3 +136,24 @@ each time 1F's unused stairs (19,14), 1 exit away, had timed out.
   before WP7.37), replayed by the test.
 
 Used by `tests/test_target_rank.py`.
+
+## WP7.38
+
+Copied unchanged from the checkpoints of the Gemma 4 12B run of Dec 3, 2026, 00:54
+(`runs/20261203-005427_gemma-4-12b-it-qat-q4_0_resume_full/trial_1/checkpoints/`), whose line named an
+unused door of Pewter City, 4 and 5 exits away, from Mt. Moon B1F and B2F on 332 prompts of turns 1751
+to 2400, while 1F, 1 and 2 exits away, had sides not seen.
+
+- `gemma12_moon_turn2300.state` and `.adapter.json`: `turn_002300.state`, Mt. Moon B2F at (32,29), in the
+  pocket below the ladder (17,31).
+- `gemma12_moon_turn2350.state` and `.adapter.json`: `turn_002350.state`, Mt. Moon B1F at (41,30); Pewter
+  City held as the class-4 target since act 2318.
+- `gemma12_moon_turns_2301_2350.json`: the logged location, actions, feedback and target line of turns
+  2301 to 2350 (from `trial_1/turns.jsonl`), replayed by the test.
+- `gemma12_moon_walk_fossils.state` and `.adapter.json`: not a checkpoint of the run but a save made on a
+  walk that followed only the target line from `gemma12_moon_turn2350.state` (139 acts, running from
+  wild battles): Mt. Moon B2F at (12,25), reached through 1F's stairs (5,6), B1F's west part and its
+  stairs (22,18); the fossils at (13,7) and (14,7) that close the way to B2F's stairs (5,10) are off
+  the screen.
+
+Used by `tests/test_target_kinds.py`.

@@ -75,7 +75,9 @@ bodies only, one that avoids the stops only, then the plain ``plan``; the first 
 Neither kind is avoided on the target tile itself, so what a target means (``target_kind``) never
 changes. With nothing to avoid off the way, the way is the plain plan's: an obstacle added off the
 chosen walk changes neither its length nor the order the search meets its tiles in.
-``crossed`` names the stop a way steps on, for the executor to say so.
+``crossed`` names the stop a way steps on, for the executor to say so. Each such body also says
+whether its movement type ever takes it off its tile (``Body.still``, ``MOVING_TYPES``, WP7.38); the
+walks do not use that, the exploration memory's readings close the tiles of the still ones.
 
 Not modelled (not reachable in the early game): surfing, bikes, Strength boulders, currents,
 spinning and sliding floors, and moving people beyond where they stand when the plan is made
@@ -121,11 +123,18 @@ TEMPLATE_LOCAL_ID = 0x00         # u8 localId
 TEMPLATE_GRAPHICS_ID = 0x01      # u8 graphicsId
 TEMPLATE_X = 0x04                # s16 x (map tiles)
 TEMPLATE_Y = 0x06                # s16 y
+TEMPLATE_KIND = 0x02             # u8 kind: OBJ_KIND_NORMAL 0 (objUnion.normal), OBJ_KIND_CLONE 1
 TEMPLATE_ELEVATION = 0x08        # objUnion.normal.elevation (u8)
+TEMPLATE_MOVEMENT_TYPE = 0x09    # objUnion.normal.movementType (u8)
 TEMPLATE_FLAG = 0x14             # u16 flagId: set means hidden (TrySpawnObjectEvents: !FlagGet(flagId))
 #: OBJ_EVENT_GFX_CUT_TREE, OBJ_EVENT_GFX_ROCK_SMASH_ROCK, OBJ_EVENT_GFX_PUSHABLE_BOULDER
 #: (include/constants/event_objects.h): objects that never walk away (WP2.17, ``Body.fixed``)
 FIXED_GFX = frozenset({95, 96, 97})
+#: The movement types that take an object off its tile (include/constants/event_object_movement.h):
+#: MOVEMENT_TYPE_WANDER_AROUND to _WANDER_RIGHT_AND_LEFT (0x02..0x06), _WALK_UP_AND_DOWN to
+#: _WALK_SEQUENCE_RIGHT_DOWN_LEFT_UP (0x19..0x34), _COPY_PLAYER* (0x35..0x38, 0x3B..0x3E) and
+#: _WANDER_AROUND_SLOWER (0x50). Every other type turns, looks or walks in place (``Body.still``).
+MOVING_TYPES = frozenset(range(0x02, 0x07)) | frozenset(range(0x19, 0x39)) | frozenset(range(0x3B, 0x3F)) | {0x50}
 
 
 @dataclass(frozen=True)
@@ -142,6 +151,12 @@ class Body:
     ``FIXED_GFX``) at a template tile off the screen: ``plan_avoiding`` keeps off it in every try, even
     the plain one (WP2.17: on Route 2 three walks went 16 to 32 steps the way past the tree at (15,69)
     before it came on screen, and then ended "no way on was found")."""
+    still: bool = field(default=False, compare=False)
+    """An object of ``Terrain.soft`` at a template tile off the screen whose movement type never takes it
+    off that tile (not one of ``MOVING_TYPES``): the game spawns it there again when it comes near the
+    screen (one on the screen that is not loaded has been cut or smashed, as for ``fixed``). The planner's
+    walks leave it soft; the exploration memory's readings close its tile (``explore.WayReader``,
+    WP7.38)."""
 
 
 def body_of(bodies, slot: int) -> Body | None:
@@ -293,9 +308,10 @@ def read_unloaded(bridge, profile) -> tuple[Body, ...]:
                 pass
         x, y = struct.unpack_from("<hh", raw, base + TEMPLATE_X)
         # Off the screen only: a tree on screen that is not loaded has been cut.
-        fixed = raw[base + TEMPLATE_GRAPHICS_ID] in FIXED_GFX \
-            and not (-VIEW_LEFT <= x - px <= VIEW_RIGHT and -VIEW_UP <= y - py <= VIEW_DOWN)
-        out.append(Body((x, y), (x, y), raw[base + TEMPLATE_ELEVATION] & 0x0F, fixed=fixed))
+        off = not (-VIEW_LEFT <= x - px <= VIEW_RIGHT and -VIEW_UP <= y - py <= VIEW_DOWN)
+        fixed = raw[base + TEMPLATE_GRAPHICS_ID] in FIXED_GFX and off
+        still = off and raw[base + TEMPLATE_KIND] == 0 and raw[base + TEMPLATE_MOVEMENT_TYPE] not in MOVING_TYPES
+        out.append(Body((x, y), (x, y), raw[base + TEMPLATE_ELEVATION] & 0x0F, fixed=fixed, still=still))
     return tuple(out)
 
 
