@@ -130,3 +130,10 @@ AGENTS.md and spec text for WP8.18 (the agent's text is in its report), merge `l
   Emulator-free 2,809 passed, target/explore ROM tests 190 passed (no full suite since 39e24ec). The game
   was stopped at 1749 (still B1F) and resumed from `run3` pinned at `919a047`, log `later_game4.log`,
   task `bj7u8n2eo`.
+- 02:30 check. Alive at turn 2044 (294 turns on WP7.37). The 1F line was shown 11 times and the 12B
+  went on to parts of B1F, B2F and 1F not walked before; whited out again at 2028 (Wartortle at low HP
+  into a wild Paras), healed at the Route 4 Pokémon Center and bought the Magikarp there (2035, YES; the
+  nickname question then NO), now Wartortle Lv 27 full, Magikarp Lv 5; 1 badge; skipped 1824, 1958; no
+  server errors, no unread screen. Open, not a fault by the documented order: from about 1798 the
+  "elsewhere" line names Pewter City's unused door (kind 1, 4 exits away) on 127 Mt. Moon prompts,
+  ahead of unseen sides of the Mt. Moon floors (kind 2), since kind ranks before distance (WP7.24).
