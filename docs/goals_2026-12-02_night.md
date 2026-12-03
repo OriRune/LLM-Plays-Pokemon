@@ -143,3 +143,9 @@ AGENTS.md and spec text for WP8.18 (the agent's text is in its report), merge `l
   B2F (x 20-39, y 20-29), where the line said "Nothing left here. In Pewter City ..." on 142 prompts.
   WP7.38 (agent) checks whether that is true and measures ranking a nearer unseen side over a far unused
   door.
+- 05:40. WP7.38 merged: "Nothing left here" on the B1F and B2F parts was true (both closed), but the
+  line named Pewter City's unused door over 1F's unseen sides; places now rank by exits away + 2 per
+  kind step. A line-only walker from the 2350 save got through 1F, a new part of B1F and B2F's large
+  region to two fossils that close the corridor to B2F's ladder (5,10). Full suite on `ad9266a`: 3,392
+  passed, 7 skipped. The game was stopped at 2540 (Route 4 Pokémon Center) and resumed from `run3`
+  pinned at `ad9266a`, log `later_game5.log`.
