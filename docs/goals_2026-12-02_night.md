@@ -118,3 +118,10 @@ AGENTS.md and spec text for WP8.18 (the agent's text is in its report), merge `l
   B1F/B2F/1F; whited out at 1230 (Wartortle used WITHDRAW at 3 and 1 HP) and was taken to the Route 4
   Pokémon Center, walked straight back into Mt. Moon; now on B1F. Wartortle Lv 24, 51/71, 1 badge.
   Skipped turns 888 and 1210 only, no server errors. The white-out feedback (WP7.34) read right.
+- 00:30 check. Turn 1703: 460 turns on one part of Mt. Moon B1F (ladders (43,21) to 1F and (26,36) to
+  the B2F pocket), Wartortle Lv 26, skipped 888, 1210, 1366, 1469, no server errors, no unread screen.
+  Stopped with a save at 1705; full suite on `39e24ec`: 3,375 passed, 7 skipped. Resumed on the new code
+  from `run3` (pinned `39e24ec`), budget 3000, log `later_game3.log`, task `bwmnyzqbw`, run
+  `runs/20261203-004056_*`. Turn 1706: the places line now names 1F's unused stairs (19,14), but the
+  target still says "Nothing left here. In Pewter City (4 exits away) ...: the door at (25,4)"; WP7.37
+  (agent) checks why 1F's stairs are not named.
