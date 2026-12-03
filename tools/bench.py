@@ -224,12 +224,13 @@ def seeded_start(job: Job, runs_dir: Path, adapter_factory) -> Path:
 
 
 def run_job(job: Job, runs_dir: Path, stop=lambda: False, *, model=None, adapter_factory=None,
-            report=None, budget_turns: int | None = None) -> str:
+            report=None, budget_turns: int | None = None, watch=None) -> str:
     """Play one (config, test, seed) as one run folder in ``runs_dir``; returns the trial's end reason,
     ``interrupted``, or ``refused: <why>`` when the runner refused before playing (the model server
     did not answer, the save is unusable). ``model`` and ``adapter_factory(config)`` replace the
     real ones (tests use a scripted model); ``budget_turns`` replaces the test's budget (a smoke test;
-    such a run is tagged ``bench_budget`` and is not a bench result)."""
+    such a run is tagged ``bench_budget`` and is not a bench result). ``watch``: the open watch window
+    (``_Watch``), which then shows the trial; it changes nothing in the game (``WatchedBridge``)."""
     from harness.__main__ import gen3_adapter_factory
     from harness.core.model_client import ModelClient
     from harness.core.runner import RunnerError, resume_run, run_scenario
@@ -242,12 +243,18 @@ def run_job(job: Job, runs_dir: Path, stop=lambda: False, *, model=None, adapter
         "run.extra_trials_on_split": 0,
         "run.base_seed": job.trial_seed - 1,       # trial 1's seed is base_seed + 1
         "run.scenario": scenario.name,
+        **({"model.stream": True} if watch is not None else {}),
     })
     model = model if model is not None else ModelClient(config.model)
+    if watch is not None and hasattr(model, "on_delta"):
+        model.on_delta = watch.session.on_delta
     tags = job.tags() if budget_turns is None else {**job.tags(), "bench_budget": budget_turns}
     common = dict(report=report or (lambda line: print(f"  {line}")), should_stop=stop,
-                  config_file=job.config_path.name, tags=tags, budget_turns=budget_turns)
+                  config_file=job.config_path.name, tags=tags, budget_turns=budget_turns,
+                  observer=watch.observer if watch is not None else None)
     factory = lambda: make(config)  # noqa: E731
+    if watch is not None and adapter_factory is None:
+        factory = lambda: make(config, lambda bridge: watch.wrap(bridge, stop))  # noqa: E731
     try:
         if job.test.memory:
             start = seeded_start(job, runs_dir, make)
@@ -286,6 +293,47 @@ def cmd_run(args: argparse.Namespace) -> int:
     from harness.__main__ import _StopFlag
 
     stop = _StopFlag()
+    watch = _Watch.open(args, todo) if args.watch else None
+    try:
+        return _run_todo(todo, stop, watch)
+    finally:
+        if watch is not None:
+            watch.session.finish("The bench is over.", wait=False)
+
+
+class _Watch:
+    """The watch window for a whole bench run (``--watch``): one window, every trial shown in turn,
+    at ``--watch-speed`` (default 4x) with no reading pauses unless ``--watch-read-speed`` says so.
+    Watching paces the picture only; the game, and so every result, is the same as without it."""
+
+    def __init__(self, session, read_speed: float):
+        self.session = session
+        self.read_speed = read_speed
+        self.bridge = None
+
+    @classmethod
+    def open(cls, args, todo):
+        from harness.__main__ import open_watch_session
+        first = next((j for j, _, skip in todo if not skip), None)
+        if first is None:
+            return None
+        shown = apply_overrides(first.config, {"run.trials": sum(1 for *_, skip in todo if not skip)})
+        session = open_watch_session(shown, 4.0 if args.watch_speed is None else args.watch_speed, stream=True)
+        return cls(session, 0.0 if args.watch_read_speed is None else args.watch_read_speed) if session else None
+
+    def wrap(self, bridge, stop):
+        from harness.emu.watched import WatchedBridge
+        self.bridge = WatchedBridge(bridge, self.session.sink, self.session.speed, read_speed=self.read_speed,
+                                    should_stop=stop)
+        return self.bridge
+
+    def observer(self, name, data):
+        self.session.observer(name, data)
+        if name == "text_box" and self.bridge is not None and self.read_speed > 0:
+            self.bridge.text_box(data)
+
+
+def _run_todo(todo, stop, watch) -> int:
     with stop:
         for i, (job, runs_dir, skip) in enumerate(todo, 1):
             if skip:
@@ -293,7 +341,7 @@ def cmd_run(args: argparse.Namespace) -> int:
             if stop():
                 break
             print(f"[{i}/{len(todo)}] {job.test.id} {job.config_path.name} seed {job.seed_n}")
-            reason = run_job(job, runs_dir, stop)
+            reason = run_job(job, runs_dir, stop, watch=watch)
             print(f"  -> {reason}")
             if reason.startswith("refused"):
                 print("The runner refused to start; the bench stops here.", file=sys.stderr)
@@ -725,6 +773,9 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--seeds", type=int, default=3)
     p.add_argument("--runs-dir")
     p.add_argument("--dry-run", action="store_true")
+    p.add_argument("--watch", action="store_true", help="show the trials in the watch window (one window for the run)")
+    p.add_argument("--watch-speed", type=float, help="game speed in the window (default 4; 0 as fast as possible)")
+    p.add_argument("--watch-read-speed", type=float, help="reading pauses, characters a second (default 0: none)")
     p = sub.add_parser("report", help="one table of the finished bench trials")
     p.add_argument("runs_dir")
     p.add_argument("--since")
