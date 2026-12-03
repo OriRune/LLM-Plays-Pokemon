@@ -224,7 +224,8 @@ def test_nothing_left_here_prefers_a_place_with_a_way_out_not_used():
     room.stood = {(x, y) for x in range(1, 5) for y in range(1, 4)}
     room.exits = {(2, 3): Exit("mat", "down", True, "Town", None, "3.0")}
     town = ex.maps["3.0"] = MapMemory("3.0", "Town", 20, 15)
-    town.seen = town.reach = {(x, y) for x in range(20) for y in range(5, 15)}
+    town.seen = {(x, y) for x in range(20) for y in range(5, 15)}
+    town.reach = {(x, y) for x in range(20) for y in range(15)}      # the planner's walks reach the north too
     town.stood = set(town.seen)
     town.rim = {(x, 15) for x in range(20)} | {(x, y) for x in (-1, 20) for y in range(15)}
     town.exits = {(19, 10): Exit("edge", "right", True, "Cave", None, "5.5")}

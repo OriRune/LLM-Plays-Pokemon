@@ -379,6 +379,31 @@ for class 4. Decided from what was on screen only: corners are named when nothin
 judged empty. (The "Not seen yet: how far this place goes ..." line of ``text`` is another question,
 answered by any view past the edge, and is unchanged.)
 
+Only ground a walk reaches, and a held side nearer from here (WP7.36). Met in the Gemma 4 12B run of
+Dec 2, 2026 (``runs/20261202-180958_*``, the local 12B's first game past the Boulder Badge). On Route 3
+"The north side of this place has not been seen: (11,5)" was given on 82 prompts of turns 553 to 715,
+up to 74 steps west: what its screen still showed of the north was the trees of the north-west corner,
+while the north's ground the planner reaches, the way to Route 4 at x=68..75, was about 10 steps from
+the player at turn 712 (the model found it by itself at 721). In Mt. Moon B2F, in a pocket whose only
+way out is the ladder it came down, the line named the east and then the west side on turns 804 to 854
+while none of the 1,034 tiles of the four sides could be walked to. Now:
+
+- A map tile not seen counts for a side only when the planner reaches it (``_unseen_sides``; the
+  planner reads the whole map, seen or not, as the "no way found from here" marks do). The tiles past
+  an edge counted only where the edge tile is reached already. A place whose unseen ground no walk
+  reaches has no side to see, and the line goes on to ground not walked, then elsewhere: in the pocket,
+  "Nothing left here. In 1F (2 exits away, first through the stairs or entrance at (17,31), ...".
+- A held side (classes 2 and 5) gives way to the same side picked from where the player is
+  (``_Finder.side(of=...)``) when that walk is at most half the walk to the held tile and
+  ``NEARER_STEPS`` shorter, while the walk to the held tile has not grown since the last act it was
+  given in (walking away from it is ``AWAY_ACTS``'s business).
+
+Replayed over turns 501 to 854 (the 350 logged lines and feedbacks of turns 501 to 850 reproduced on
+the old code first), the Route 3 lines of turns 519 to 722 have a median walk of 8 steps (logged 40)
+and none names (11,5) (logged 82); after turn 800 no line in B2F names a side (logged 46 of 46 shown). The walkers of the
+earlier packages' tests reach their places in as many acts or one fewer (the fresh walker from the
+lab after the rival battle needs 24 acts to Route 1, one more).
+
 A goal's place (WP7.13). ``place_of`` says which place a text such as a goal points at: the places
 where a coordinate in it (``coords_in``: "(5,14)", "5,14", "[5,14]", "x=5 y=14") is the tile of a door, stairs, exit mat, sign, person or
 thing the memory holds; the current place when it is one of them, else the only one, else none.
@@ -2027,6 +2052,12 @@ class Explorer:
                 if p is not None and p.ident != held.ident and \
                         _side_standing(f.sides(), m, p.ident) < _side_standing(f.sides(), m, held.ident):
                     better = p
+            if better is None and held.cls in (2, 5):    # the same side, much nearer from here (WP7.36)
+                p = f.side(of=held.ident, part=held.cls == 5)
+                now = f.walk(held.tile)
+                if p is not None and p.tile != held.tile and now is not None and now <= (held.walk or now) \
+                        and p.steps * 2 <= now and now - p.steps >= NEARER_STEPS:
+                    better = p
             if better is None and held.cls == 4:     # a place with more left beats one with less (WP7.19, WP7.24)
                 p = f.best(4)
                 if p is not None and p.ident != held.ident:
@@ -2307,6 +2338,15 @@ many steps or more past the shortest it had on this visit, is ended: the player 
 it (WP7.18; the 22:13 run named the south of Route 1, behind the player, for 18 turns while the walk
 grew from 17 to 35 steps). One long jump is not enough: going into a house and coming out of another
 door changes the walk at once without saying anything about the target."""
+NEARER_STEPS = 8
+"""A held side target gives way to a tile of the same side picked from where the player is now
+(``_Finder.side(of=...)``) whose walk is at most half as long as the walk to the held tile, and at
+least this many steps shorter (WP7.36), while the walk to the held tile has not grown since the last
+act it was given in (a player walking away from it is the business of ``AWAY_ACTS``, which may set the
+side aside for another). In the Gemma 4 12B run of Dec 2, 2026 a side of Mt. Moon 1F picked 67 steps
+off was still named at 52 to 59 steps on turns 750 to 752, while the same side picked from the
+player's tile was 3 to 7 steps away; small differences do not count, so the line does not change with
+every step."""
 TARGET_MIN_STEPS = 3
 """A side to see or ground to walk is named only this many steps away or more (WP7.17): 43 of 159
 lines of the 19:27 Gemma run named a tile 1 or 2 steps away, which the model does on its own. Since
@@ -2468,7 +2508,16 @@ def _unseen_sides(m: MapMemory, reach: set[tuple[int, int]] | dict) -> dict[str,
     edge (``rim``) not seen whose edge tile beside it the planner reaches (``reach``): only there can
     the map lead on, and the way on is known only once the tile past the edge was on screen. A hole
     between seen tiles belongs to no side. (Past an edge of walls, as indoors, nothing counts; nor,
-    since WP7.24, past an edge where no other map connects, ``MapMemory.closed``.)"""
+    since WP7.24, past an edge where no other map connects, ``MapMemory.closed``.)
+
+    Since WP7.36 a tile of the map counts only when ``reach`` holds it too (the planner plans over the
+    whole map, seen or not): ground no walk from here leads to is no side to go and see. Met in the
+    Gemma 4 12B run of Dec 2, 2026 (``runs/20261202-180958_*``): in a pocket of Mt. Moon B2F whose only
+    way out is the ladder it came down, "The east side of this place has not been seen: (32,29)" and
+    then "The west side ... (16,29)" were given on turns 804 to 854 while none of the 1,034 tiles of
+    the four sides could be walked to; on Route 3 the trees of the north-west corner kept "The north
+    side ... (11,5)", up to 74 steps away, on turns 553 to 715, while the way north to Route 4 was
+    in the same side's unseen ground 10 steps from the player."""
     col_min: dict[int, int] = {}
     col_max: dict[int, int] = {}
     row_min: dict[int, int] = {}
@@ -2481,7 +2530,7 @@ def _unseen_sides(m: MapMemory, reach: set[tuple[int, int]] | dict) -> dict[str,
     out: dict[str, set[tuple[int, int]]] = {s: set() for s in SIDES}
     for y in range(m.height):
         for x in range(m.width):
-            if (x, y) in m.seen:
+            if (x, y) in m.seen or (x, y) not in reach:
                 continue
             gaps = []
             if x in col_min and y < col_min[x]:

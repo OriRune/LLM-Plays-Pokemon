@@ -67,7 +67,8 @@ def _field_and_route(route_north: bool) -> Explorer:
     m.exits = {(0, 15): Exit("edge", "left", True, "Route", None, "3.19")}
     m.visit = 1
     route = ex.maps["3.19"] = MapMemory("3.19", "Route", 20, 40)
-    route.seen = route.reach = route.stood = {(x, y) for x in range(20) for y in range(10 if route_north else 0, 40)}
+    route.seen = route.stood = {(x, y) for x in range(20) for y in range(10 if route_north else 0, 40)}
+    route.reach = {(x, y) for x in range(20) for y in range(40)}     # the planner's walks reach the north too
     route.rim = {(x, y) for x in (-1, 20) for y in range(40)} | {(x, 40) for x in range(20)}
     if not route_north:
         route.rim |= {(x, -1) for x in range(20)}
@@ -97,7 +98,8 @@ def test_another_place_with_only_a_part_left_has_nothing_left():
     ex = _field_and_route(route_north=False)
     ex.maps["2.2"].stood |= {(x, y) for x in range(30) for y in range(20)}
     route = ex.maps["3.19"]
-    route.seen = route.reach = route.stood = {(x, y) for x in range(20) for y in range(40)} - {(0, 0), (1, 0)}
+    route.seen = route.stood = {(x, y) for x in range(20) for y in range(40)} - {(0, 0), (1, 0)}
+    route.reach = {(x, y) for x in range(20) for y in range(40)}
     route.rim -= {(0, -1), (1, -1)}                     # the route's north: a corner left
     f = _Finder(ex, ex.maps["2.2"], 15, 15, _Reach({(x, y) for x in range(30) for y in range(20)}, (15, 15)))
     assert _edge_seen(route, "up") and f.elsewhere() is None and f.part() is not None
@@ -150,12 +152,16 @@ def test_on_the_north_edge_the_line_no_longer_calls_the_north_not_seen():
     t = ex.target("3.0", 12, 0, _Reach(m.reach, (12, 0)))
     assert t.text == ("Nothing left here. In Route 1 (through the north edge at x=12..13, where you stand, then "
                       "UP crosses it): the north side has not been seen.")
-    # With Route 1 seen too, the corners at last, in true words.
+    # With Route 1 seen too: the corners are trees no walk reaches, so nothing is left (WP7.36; before,
+    # "Part of the north side of this place has not been seen: ...").
     del ex.maps["3.19"]
     del ex.held["3.0"]
     ex.acts += 1
     t = ex.target("3.0", 12, 0, _Reach(m.reach, (12, 0)))
-    assert t.text.startswith("Part of the north side of this place has not been seen: ") and t.kind == "side"
+    assert t is None
+    unseen = {(x, y) for x in range(m.width) for y in range(m.height)} - m.seen
+    assert sorted(unseen & m.reach) == [(2, 2), (20, 2), (21, 2)]      # of 21: too few for any screen
+    assert ex.maps["3.0"].indoors is False
 
 
 def test_the_lab_and_the_house_name_route_1_not_the_north_of_pallet_town():
@@ -195,7 +201,8 @@ def test_rom_turns_101_to_150_no_line_calls_the_north_of_pallet_town_not_seen(ad
                         walk_around=WalkAround(2.0, 4))
         assert r.feedback == rec["feedback"], rec["turn"]
     logged = {rec["turn"]: rec["target_text"] for rec in log}
-    assert all(seen[t][1] == logged[t] for t in range(101, 126))          # up to the return: as logged
+    assert all(seen[t][1] == logged[t] for t in range(101, 125))          # up to the return: as logged,
+    assert seen[125][1].startswith("The north side of this place has not been seen: (8,28), 15 steps")  # (8,29) before WP7.36
     assert seen[126] == ("Pallet Town", "Ground you have not walked: (16,2), 6 steps from here (east of you).")
     town = [t for t in range(126, 151) if seen[t][0] == "Pallet Town"]
     assert len(town) == 17 and all(logged[t].startswith("The north side of this place has not been seen")

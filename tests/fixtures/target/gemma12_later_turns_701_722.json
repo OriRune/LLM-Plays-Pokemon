@@ -1,0 +1,307 @@
+{
+ "source": "runs/20261202-180958_gemma-4-12b-it-qat-q4_0_resume_full/trial_1/turns.jsonl",
+ "turns": [
+  {
+   "turn": 701,
+   "location": "Route 3",
+   "actions": [
+    {
+     "button": "DOWN",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": "The north side of this place has not been seen: (11,5), 51 steps from here (west of you), brings more of it into view.",
+   "feedback": "Moved 1 step down."
+  },
+  {
+   "turn": 702,
+   "location": "Route 3",
+   "actions": [
+    {
+     "button": "DOWN",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": "The north side of this place has not been seen: (11,5), 50 steps from here (west of you), brings more of it into view.",
+   "feedback": "Moved 1 step down."
+  },
+  {
+   "turn": 703,
+   "location": "Route 3",
+   "actions": [
+    {
+     "button": "DOWN",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": "The north side of this place has not been seen: (11,5), 49 steps from here (west of you), brings more of it into view.",
+   "feedback": "Moved 1 step down (jumped down a ledge)."
+  },
+  {
+   "turn": 704,
+   "location": "Route 3",
+   "actions": [
+    {
+     "button": "DOWN",
+     "count": 3
+    }
+   ],
+   "skipped": false,
+   "target_text": "The north side of this place has not been seen: (11,5), 61 steps from here (west of you), brings more of it into view.",
+   "feedback": "Moved 3 steps down."
+  },
+  {
+   "turn": 705,
+   "location": "Route 3",
+   "actions": [
+    {
+     "button": "DOWN",
+     "count": 2
+    }
+   ],
+   "skipped": false,
+   "target_text": "The north side of this place has not been seen: (11,5), 64 steps from here (west of you), brings more of it into view.",
+   "feedback": "Moved 2 steps down."
+  },
+  {
+   "turn": 706,
+   "location": "Route 3",
+   "actions": [
+    {
+     "button": "RIGHT",
+     "count": 3
+    }
+   ],
+   "skipped": false,
+   "target_text": "The north side of this place has not been seen: (11,5), 66 steps from here (west of you), brings more of it into view.",
+   "feedback": "Moved 3 steps right."
+  },
+  {
+   "turn": 707,
+   "location": "Route 3",
+   "actions": [
+    {
+     "button": "RIGHT",
+     "count": 3
+    }
+   ],
+   "skipped": false,
+   "target_text": "The north side of this place has not been seen: (11,5), 63 steps from here (west of you), brings more of it into view.",
+   "feedback": "Moved 3 steps right."
+  },
+  {
+   "turn": 708,
+   "location": "Route 3",
+   "actions": [
+    {
+     "button": "RIGHT",
+     "count": 3
+    }
+   ],
+   "skipped": false,
+   "target_text": "The north side of this place has not been seen: (11,5), 62 steps from here (west of you), brings more of it into view.",
+   "feedback": "Moved 3 steps right."
+  },
+  {
+   "turn": 709,
+   "location": "Route 3",
+   "actions": [
+    {
+     "walk_to": [
+      70,
+      13
+     ]
+    },
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": "The north side of this place has not been seen: (11,5), 65 steps from here (west of you), brings more of it into view.",
+   "feedback": "Walked 6 steps to (69,13), next to (70,13), facing right, then a dialog opened. The text was advanced for you (2 boxes), and you can move again."
+  },
+  {
+   "turn": 710,
+   "location": "Route 3",
+   "actions": [
+    {
+     "button": "RIGHT",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": "The north side of this place has not been seen: (11,5), 69 steps from here (west of you), brings more of it into view.",
+   "feedback": "Could not move right: blocked at (69,13)."
+  },
+  {
+   "turn": 711,
+   "location": "Route 3",
+   "actions": [
+    {
+     "button": "UP",
+     "count": 2
+    },
+    {
+     "button": "RIGHT",
+     "count": 2
+    }
+   ],
+   "skipped": false,
+   "target_text": "The north side of this place has not been seen: (11,5), 69 steps from here (west of you), brings more of it into view.",
+   "feedback": "Moved 2 steps up, then turned right but could not move: blocked at (69,11). You were not walked around it: (71,11), where these presses would have ended, cannot be stood on."
+  },
+  {
+   "turn": 712,
+   "location": "Route 3",
+   "actions": [
+    {
+     "button": "LEFT",
+     "count": 1
+    },
+    {
+     "button": "UP",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": "The north side of this place has not been seen: (11,5), 67 steps from here (west of you), brings more of it into view.",
+   "feedback": "Moved 1 step left, then 1 step up."
+  },
+  {
+   "turn": 713,
+   "location": "Route 3",
+   "actions": [
+    {
+     "walk_to": [
+      72,
+      11
+     ]
+    }
+   ],
+   "skipped": false,
+   "target_text": "The north side of this place has not been seen: (11,5), 67 steps from here (west of you), brings more of it into view.",
+   "feedback": "Walked 4 steps to (72,10), next to (72,11), then walked into the sign at (72,11) and read it. The text was advanced for you (1 box), and you can move again."
+  },
+  {
+   "turn": 714,
+   "location": "Route 3",
+   "actions": [
+    {
+     "button": "RIGHT",
+     "count": 3
+    }
+   ],
+   "skipped": false,
+   "target_text": "The north side of this place has not been seen: (11,5), 71 steps from here (west of you), brings more of it into view.",
+   "feedback": "Moved 3 steps right."
+  },
+  {
+   "turn": 715,
+   "location": "Route 3",
+   "actions": [
+    {
+     "button": "RIGHT",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": "The north side of this place has not been seen: (11,5), 74 steps from here (west of you), brings more of it into view.",
+   "feedback": "Moved 1 step right."
+  },
+  {
+   "turn": 716,
+   "location": "Route 3",
+   "actions": [
+    {
+     "button": "LEFT",
+     "count": 3
+    }
+   ],
+   "skipped": false,
+   "target_text": "The north side of this place has not been seen: (72,7), 7 steps from here (north-west of you), brings more of it into view.",
+   "feedback": "Moved 3 steps left."
+  },
+  {
+   "turn": 717,
+   "location": "Route 3",
+   "actions": [
+    {
+     "button": "LEFT",
+     "count": 3
+    }
+   ],
+   "skipped": false,
+   "target_text": "The north side of this place has not been seen: (72,7), 4 steps from here (north of you), brings more of it into view.",
+   "feedback": "Moved 3 steps left."
+  },
+  {
+   "turn": 718,
+   "location": "Route 3",
+   "actions": [
+    {
+     "button": "RIGHT",
+     "count": 2
+    }
+   ],
+   "skipped": false,
+   "target_text": "The north side of this place has not been seen: (72,7), 5 steps from here (north-east of you), brings more of it into view.",
+   "feedback": "Moved 2 steps right."
+  },
+  {
+   "turn": 719,
+   "location": "Route 3",
+   "actions": [
+    {
+     "button": "UP",
+     "count": 3
+    }
+   ],
+   "skipped": false,
+   "target_text": "The north side of this place has not been seen: (72,7), 3 steps from here (north of you), brings more of it into view.",
+   "feedback": "Moved 3 steps up."
+  },
+  {
+   "turn": 720,
+   "location": "Route 3",
+   "actions": [
+    {
+     "button": "UP",
+     "count": 3
+    }
+   ],
+   "skipped": false,
+   "target_text": "The north side of this place has not been seen: (72,4), 3 steps from here (north of you), brings more of it into view.",
+   "feedback": "Moved 3 steps up."
+  },
+  {
+   "turn": 721,
+   "location": "Route 3",
+   "actions": [
+    {
+     "button": "UP",
+     "count": 4
+    }
+   ],
+   "skipped": false,
+   "target_text": "A way out of here you have not used: the north edge at x=68..75, 4 steps from here to (72,0) (north of you), then UP crosses it.",
+   "feedback": "Moved 4 steps up."
+  },
+  {
+   "turn": 722,
+   "location": "Route 3",
+   "actions": [
+    {
+     "button": "UP",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "target_text": "A way out of here you have not used: the north edge at x=68..75, you stand at (72,0), then UP crosses it.",
+   "feedback": "Moved 1 step up, crossing into Route 4."
+  }
+ ]
+}

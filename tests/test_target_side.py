@@ -76,7 +76,8 @@ def test_a_side_target_gone_past_is_kept_when_picking_again_from_here_names_noth
     shown = ex.held["2.2"].shown
     ex.acts += 1
     m.stood.add((16, 9))
-    t = ex.target("2.2", 16, 9, _Reach({(16, 9), (16, 10), (15, 10)}, (16, 9)))   # only (15,10) to walk to
+    north = {(x, y) for x in range(30) for y in range(8)} | {(16, 8)}    # ground not seen, reached (WP7.36)
+    t = ex.target("2.2", 16, 9, _Reach({(16, 9), (16, 10), (15, 10)} | north, (16, 9)))   # only (15,10) to walk to
     assert t.tile == first.tile and ex.held["2.2"].shown == shown + 1 and ex.targets_done == []
 
 
@@ -151,8 +152,8 @@ def test_rom_turns_101_to_150_the_north_follows_the_player_and_outlasts_the_ledg
     # 1: at (17,22), north of (12,25), the north is named from the gap at (10,20) the way on goes through.
     assert where[120] == (17, 27) and lines[120].startswith("The north side of this place has not been seen: (12,25)")
     assert where[121] == (17, 22)
-    assert lines[121] == ("The north side of this place has not been seen: (10,20), 9 steps from here (west of you), "
-                          "brings more of it into view.")
+    assert lines[121] == ("The north side of this place has not been seen: (10,19), 10 steps from here (west of you), "
+                          "brings more of it into view.")             # (10,20), 9 steps, before WP7.36
     # 2: below the ledges, the north again (logged: "The west side ... (7,21)" from turn 142).
     assert where[142] == (19, 29)
     after = [lines[t] for t in range(142, 146) if lines[t]]
@@ -185,7 +186,7 @@ def test_rom_a_walker_on_the_line_reaches_viridian_city_from_turn_50(adapter):
     adapter.resume(FIX / "qwen36_turn50.state")
     lines, _ = _walk(adapter, 60)
     assert adapter.observe().location == "Viridian City"
-    assert len(lines) == 15, lines                 # 15 before WP7.23 too: the walker never goes past its tile
+    assert len(lines) == 14, lines                 # 15 before WP7.36 (and before WP7.23): the walker never goes past its tile
     assert lines[0] == ("A way out of here you have not used: the north edge at x=12..13, 16 steps from here to "
                         "(12,0) (north-east of you), then UP crosses it.")
     assert all(line.startswith("The north side") for line in lines[1:-1])
@@ -198,6 +199,6 @@ def test_rom_a_walker_on_the_line_reaches_viridian_city_from_turn_100(adapter):
         adapter.act([Press(Button[k]) for k in keys], auto_advance_text=True)  # win the battle it is in
     lines, _ = _walk(adapter, 60)
     assert adapter.observe().location == "Viridian City"
-    assert len(lines) == 10, lines                 # 10 before WP7.23 too
+    assert len(lines) == 9, lines                  # 10 before WP7.36 (and before WP7.23)
     assert all(line.startswith("The north side") for line in lines[:-1])
     assert lines[-1].startswith("A way out of here you have not used: the north edge at x=10..13")

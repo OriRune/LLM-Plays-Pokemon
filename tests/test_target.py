@@ -114,8 +114,8 @@ def test_sides_not_seen_and_the_tiles_past_an_edge():
     sides = _unseen_sides(m, Distances(FIELD, (15, 15), 3).tiles)
     assert len(sides["up"]) == 30 * 8 + 30                  # rows 0 to 7 and the tile past each edge tile
     assert sides["left"] == {(-1, y) for y in range(8)} and sides["down"] == set()
-    walls = TextTerrain(["#" * 30] + ["." * 30] * 19)        # an edge of walls: nothing past it counts
-    assert len(_unseen_sides(m, Distances(walls, (15, 15), 3).tiles)["up"]) == 30 * 8
+    walls = TextTerrain(["#" * 30] + ["." * 30] * 19)        # an edge of walls: nothing past it counts,
+    assert len(_unseen_sides(m, Distances(walls, (15, 15), 3).tiles)["up"]) == 30 * 7   # nor the walls (WP7.36)
     # A memory saved before WP7.17 has no rim: the sides some window passed give it.
     data = {**m.to_json(), "edges": ["down"]}
     del data["rim"]
@@ -186,7 +186,9 @@ def test_why_5_3_stayed_the_old_target_on_the_real_memory():
     assert (5, 3) in _near_walked(m)
     ways = _Reach(m.reach, (16, 14))
     t = ex.target("3.0", 16, 14, ways)
-    assert t.text == ("The north side of this place has not been seen: (20,5), 13 steps from here "
+    # Since WP7.36 only ground a walk reaches counts: of the north, the way out at x=12..13 and the tiles
+    # past it, not the trees of (20,5)'s screen.
+    assert t.text == ("The north side of this place has not been seen: (12,4), 14 steps from here "
                       "(north of you), brings more of it into view.")
     # Pallet Town's north edge (12..13, 0) was never on screen with the tile past it.
     assert (12, -1) not in m.rim and (0, -1) in m.rim and not any(e.kind == "edge" for e in m.exits.values())
@@ -250,7 +252,8 @@ def test_nothing_left_here_names_the_exit_toward_the_place_with_something_left()
     room.stood = {(x, y) for x in range(1, 5) for y in range(1, 4)}
     room.exits = {(2, 3): Exit("mat", "down", True, "Town", None, "3.0")}
     town = ex.maps["3.0"] = MapMemory("3.0", "Town", 20, 15)
-    town.seen = town.reach = {(x, y) for x in range(20) for y in range(5, 15)}
+    town.seen = {(x, y) for x in range(20) for y in range(5, 15)}
+    town.reach = {(x, y) for x in range(20) for y in range(15)}      # the planner's walks reach the north too
     town.stood = {(x, y) for x in range(20) for y in range(5, 15)}
     town.rim = {(x, 15) for x in range(20)} | {(x, y) for x in (-1, 20) for y in range(15)}
     t = _target(ex, "4.1", ROOM, (1, 1))
@@ -258,6 +261,8 @@ def test_nothing_left_here_names_the_exit_toward_the_place_with_something_left()
                       "then press DOWN): the north side has not been seen.")
     assert (t.kind, t.tile, t.steps, t.press, t.key) == ("elsewhere", (2, 3), 3, "down", "4.1")
     town.seen = town.seen | {(x, y) for x in range(20) for y in range(5)}
+    town.stood = town.stood | {(x, y) for x in range(20) for y in range(5)}
+    town.rim |= {(x, -1) for x in range(20)}
     assert _target(ex, "4.1", ROOM, (1, 1)) is None            # seen now: nothing left anywhere
 
 
@@ -309,13 +314,12 @@ def test_rom_a_walker_on_the_target_meets_oak_at_the_north_edge(bridge):
     a.resume(FIX / "pallet_turn150.state")
     lines = _walk(a, 10, lambda o, r: any("OAK:" in s for s in r.seen_text))
     assert lines == [
-        "The north side of this place has not been seen: (20,5), 13 steps from here (north of you), brings more "
+        # Since WP7.36 only ground a walk reaches is a side to see: the way north, not the trees of (20,5)
+        # (then (19,4), 2 steps, then the edge 10 steps back west: WP7.22).
+        "The north side of this place has not been seen: (12,4), 14 steps from here (north of you), brings more "
         "of it into view.",
-        # (19,4), 2 steps, shows the tiles past the north edge: no longer passed over for 3 steps (WP7.22)
-        "The north side of this place has not been seen: (19,4), 2 steps from here (north-west of you), brings more "
-        "of it into view.",
-        "A way out of here you have not used: the north edge at x=12..13, 10 steps from here to (13,0) (north-west "
-        "of you), then UP crosses it.",
+        "A way out of here you have not used: the north edge at x=12..13, 4 steps from here to (12,0) (north of "
+        "you), then UP crosses it.",
     ]
     assert a.observe().location == "Pallet Town - Professor Oak's Lab"
 
@@ -330,16 +334,17 @@ def test_rom_after_the_starter_the_walker_leaves_the_lab_for_route_1(bridge):
     lines = _walk(a, 10, lambda o, r: o.location == "Route 1")
     assert lines[0] == ("Nothing left here. In Pallet Town (through the exit mat at (6,12), 5 steps from here "
                         "(south of you), then press DOWN): the north side has not been seen.")
-    assert len(lines) == 4 and lines[-1].startswith("A way out of here you have not used: the north edge")
+    assert len(lines) == 3 and lines[-1].startswith("A way out of here you have not used: the north edge")  # 4 before WP7.36
     assert a.observe().location == "Route 1"
     fresh = Gen3Adapter(bridge)                                    # no memory: every house first
     bridge.load_state(STATES / "s4_lab_after_rival.state")
     lines = _walk(fresh, 40, lambda o, r: o.location == "Route 1")
     # 23 before WP7.18, 22 before WP7.22, 27 before WP7.24: a side may be named 1 or 2 steps away where
     # the screen shows tiles past the map's edge, and indoors the floor reaches the edges (Rival's House,
-    # 2F); since WP7.24 nothing lies past an edge where no map connects, so rooms give no such sides
-    assert fresh.observe().location == "Route 1" and len(lines) == 23
+    # 2F); since WP7.24 nothing lies past an edge where no map connects, so rooms give no such sides;
+    # 24 since WP7.36 (only ground a walk reaches is a side to see)
+    assert fresh.observe().location == "Route 1" and len(lines) == 24
     assert lines[0] == ("A way out of here you have not used: the exit mat (6,12), press DOWN; 5 steps from here "
                         "to (6,12) (south of you).")
     assert lines[-1] == ("A way out of here you have not used: the north edge at x=12..13, 6 steps from here to "
-                         "(12,0) (north-east of you), then UP crosses it.")
+                         "(12,0) (north of you), then UP crosses it.")

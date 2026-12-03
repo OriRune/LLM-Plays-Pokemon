@@ -220,6 +220,7 @@ SYMBOLS = {
     "gBattlerPartyIndexes":                                       (0x02023BCE, 0x8),  # g
     "gBattlerPositions":                                          (0x02023BD6, 0x4),  # g
     "gAbsentBattlerFlags":                                        (0x02023D70, 0x1),  # g
+    "gDisableStructs":                                            (0x02023E0C, 0x70),  # g
     "gExperienceTables":                                          (0x08253AE4, 0xCA0),  # g
     "ListMenuDummyTask":                                          (0x08106ECC, 0x2),  # l
     "sMessageWindowId":                                           (0x020399D0, 0x1),  # l

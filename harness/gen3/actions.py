@@ -364,6 +364,10 @@ only:
 - The blocked press is the run's last: no detour (``last_press``). Pressing into a door, a sign, a
   person or a counter at the end of a run is how the model uses them, so that stays as it was.
 - The player is not free, or on another map than where the act began: no detour.
+- The blocked press faced a counter (``counter``, WP7.36): facing one is how the model talks across
+  it, so no detour and nothing said (the blocked note says "talk across it"). In the Gemma 4 12B run
+  of Dec 2, 2026 (turn 729) UP x3 then A at a Pokémon Center's counter talked to the nurse, and the
+  feedback added "You were not walked around it: someone or something stands on (7,2), ...".
 - Where the whole run would have ended had nothing been in the way (``pathfind.straight_run`` from
   the tile the act began on: one tile a press, two over a ledge that faces the press). Off the map
   (``leaves_map``), or a tile that cannot be stood on (``end_not_standable``: a wall, water, a sign,
@@ -595,6 +599,15 @@ Battle and menu results (WP2.14), each checked in the emulator (tests/test_resul
 - A on the move list names the move: "chose EMBER and the turn played out". When the move under
   the cursor has no PP (its ``PP 0/25`` line) the game prints "There's no PP left for this move!"
   and opens the list again: "EMBER has no PP left, so no move was used".
+- A on FIGHT while the player's battler is under Encore (``party.Battler.encored_move``, from
+  ``gDisableStructs``): the game opens no move list and uses the encored move at once, so the result
+  is "chose FIGHT: WARTORTLE is under Encore, so FIGHT used BUBBLE at once, with no move list" (",
+  and the turn played out" when it did). A choose naming a move right after such a FIGHT is not run
+  and is no failure (``ChooseRun.ended`` ``encore``); when it named another move the feedback adds
+  '"BITE" was not used: under Encore only BUBBLE can be' (WP7.36). Before, in the Gemma 4 12B run of
+  Dec 2, 2026 (turns 749 and 784), the act read 'Chose FIGHT: battle text appeared, then could not
+  choose "Bubble" because text is on the screen' and ended ``choice_failed``, though the turn had
+  played. The facts line of the active Pokémon ends "Encore: FIGHT uses BUBBLE (3 turns left)".
 - A quantity box (the Mart's, the bag's toss and sell): "the amount is now 6 (¥1800)" (the
   amount line of ``mode``'s text, with the price where there is one).
 - B on the bag's item submenu: "went back to the bag, cursor on POTION x5" (row 12).
@@ -665,7 +678,8 @@ from harness.gen3 import pathfind
 from harness.gen3.explore import (K_DOOR, K_ENTRANCE, K_MAT, K_STAIRS, REPEAT_PASSES, WAY_BACK_USES, Explorer,
                                   _shortener)
 from harness.gen3.places import PlaceGuide, is_edge
-from harness.gen3.tilemap import DOOR, PRESS_WARP, STEP_WARP, _JUMP_FROM, blocked_note, facing_note, way_back_exit
+from harness.gen3.tilemap import (COUNTER, DOOR, PRESS_WARP, STEP_WARP, _JUMP_FROM, blocked_note, facing_note,
+                                  way_back_exit)
 from harness.gen3.facts import Facts, fingerprint, read_facts
 from harness.gen3.party import _display_name
 from harness.gen3.mode import ADVANCE_TEXT, BATTLE, COLUMN, OVERWORLD, Choice, Menu, ModeState, read_mode
@@ -1148,7 +1162,7 @@ class DetourRun(WalkRun):
     blocked_press: int = 0               # which of them was blocked (0-based)
     sign: tuple[int, int] | None = None  # the press walked into this sign, read before (WP7.22), instead of being blocked
     blocked_at: tuple[int, int] | None = None   # where the player stood when it was blocked
-    refusal: str | None = None           # last_press, not_free, other_map, leaves_map, end_not_standable, no_way, cap
+    refusal: str | None = None           # last_press, not_free, other_map, counter, leaves_map, end_not_standable, no_way, cap
     cap: int = 0
     way: int | None = None               # steps of the way around that was found (also when over the cap)
     end_class: str | None = None         # end_not_standable: the end tile's class (tilemap symbols), "P" for someone
@@ -1259,11 +1273,12 @@ class ChooseRun:
     went_on: str | None = None   # the A stopped by the policy table, and the next choose ran anyway: its row
     held: str | None = None      # the next choose did not run because a yes/no question came up ("yes_no")
     cut: int = 0                 # items of the reply left unrun after this choose's stop event
+    encore: str | None = None    # FIGHT under Encore: the move it used at once; a move choose it took: that move
 
     def to_json(self) -> dict[str, Any]:
         out = {"choose": self.name, "ended": self.ended, "detail": self.detail, "label": self.label,
                "event": self.event, "moves": list(self.moves), "presses": len(self.records)}
-        for key in ("outcome", "reason", "pocket", "went_on", "held"):
+        for key in ("outcome", "reason", "pocket", "went_on", "held", "encore"):
             if getattr(self, key) is not None:
                 out[key] = getattr(self, key)
         if self.names:
@@ -1275,8 +1290,10 @@ class ChooseRun:
 
 #: How a choose can end (``ChooseRun.ended``): ``chosen`` (A was pressed on the entry), ``no_menu``
 #: (no menu to choose from is on screen), ``refused`` (the name matches no entry, or several),
-#: ``stuck`` (the cursor did not get to the entry), ``stopped`` (a stop event while moving to it).
-CHOOSE_ENDINGS = ("chosen", "no_menu", "refused", "stuck", "stopped")
+#: ``stuck`` (the cursor did not get to the entry), ``stopped`` (a stop event while moving to it),
+#: ``encore`` (a move named right after FIGHT, which under Encore used its move at once: nothing to
+#: press, WP7.36).
+CHOOSE_ENDINGS = ("chosen", "no_menu", "refused", "stuck", "stopped", "encore")
 
 
 def normal_name(text: str) -> str:
@@ -1574,6 +1591,19 @@ class Executor:
                 ran.append(button)
                 before, cleared, event = self._choose(c, index, before, cleared, log, settles, records)
                 unreadable += c.unreadable
+                encored = fight_under_encore(c.records[-1]) if c.ended == "chosen" and c.records else None
+                if encored is not None:
+                    # FIGHT under Encore used the move at once: a move named next was that choice (WP7.36).
+                    c.encore = encored.encored_move
+                    if index < len(buttons) - 1 and isinstance(buttons[index + 1][0], Choose) \
+                            and _move_named(encored, buttons[index + 1][0].name) is not None:
+                        index += 1
+                        m = ChooseRun(len(chooses), buttons[index][1], buttons[index][0].name, ended="encore",
+                                      detail=c.detail, label=c.encore, encore=c.encore)
+                        chooses.append(m)
+                        ran.append(buttons[index][0])
+                        if _move_named(encored, m.name) != encored.encored_move_id:
+                            timeline.append(m)          # another move: say it was not used
                 if event is not None and event != CHOICE_FAILED and index < len(buttons) - 1 \
                         and isinstance(buttons[index + 1][0], Choose):
                     # A choose after a choose is matched against the menu the first one opened, when
@@ -2262,6 +2292,9 @@ class Executor:
             return refuse("other_map")
         terrain = pathfind.read_terrain(self.bridge, self.profile)
         level = terrain.player_elevation
+        dx, dy = DIRECTIONS[Button[directions[d.blocked_press].upper()]]
+        if terrain.tile(s.x + dx, s.y + dy, level)[0] == COUNTER:
+            return refuse("counter")            # facing a counter is how one talks across it (WP7.36)
         whole = pathfind.straight_run(terrain, origin, level, directions)
         if whole is None:
             return refuse("leaves_map")
@@ -2777,6 +2810,9 @@ def _event_of_press(r: PressRecord) -> _Seg:
         seg = _naming_event(r)
         if seg is not None:
             return seg
+    encore = _encore_words(r)
+    if encore is not None:
+        return encore
     if r.button == Button.A and mb.detail == "battle_move_menu" and r.after.mode_state.mode == BATTLE:
         move = cursor_label(mb.text)
         if move and move != "-":
@@ -2794,6 +2830,58 @@ def _event_of_press(r: PressRecord) -> _Seg:
     if seg.kind == "turn" or seg.kind in ("nothing", "pressed", "screen"):
         return _Seg("switch", switch + (", and the turn played out" if played else ""), button=r.button)
     return _Seg("switch", f"{switch}, then {_phrase(seg, {})}", button=r.button)
+
+
+def encored_battler(facts: Facts):
+    """The player's battler on the field under Encore (``party.Battler.encored_move``) in ``facts``,
+    or None (WP7.36)."""
+    battle = facts.battle
+    if battle is None:
+        return None
+    return next((b for b in battle.player if not b.absent and b.encored_move), None)
+
+
+def fight_under_encore(r: PressRecord):
+    """The battler whose Encore made press ``r`` (A on FIGHT in the battle menu) use its move at once,
+    or None. Under Encore the game skips the move list (``HandleTurnActionSelectionState``: FIGHT with
+    ``gDisableStructs[battler].encoredMove`` set chooses that move), so the reading after the press is
+    anything but the move list (WP7.36)."""
+    mb = r.before.mode_state
+    if r.button != Button.A or mb.detail != "battle_action_menu" or cursor_label(mb.text) != "FIGHT":
+        return None
+    if r.after.mode_state.detail == "battle_move_menu":
+        return None
+    return encored_battler(r.before)
+
+
+def _move_named(b, name: str) -> int | None:
+    """The id of battler ``b``'s move that ``name`` means, as ``match_choice`` reads a name (the whole
+    name, else a name it starts, else one it is in; only one move may match), or None."""
+    n = normal_name(name)
+    if not n:
+        return None
+    names = [(m.id, normal_name(m.name)) for m in b.moves if m.id]
+    for test in (lambda s: s == n, lambda s: s.startswith(n), lambda s: n in s):
+        found = {i for i, s in names if test(s)}
+        if found:
+            return found.pop() if len(found) == 1 else None
+    return None
+
+
+def _encore_words(r: PressRecord) -> _Seg | None:
+    """A on FIGHT under Encore: "chose FIGHT: WARTORTLE is under Encore, so FIGHT used BUBBLE at once,
+    with no move list" and what came of it (WP7.36). Before, the same press read "battle text
+    appeared", and a move chosen after it "could not choose "Bubble" because text is on the screen"."""
+    b = fight_under_encore(r)
+    if b is None:
+        return None
+    text = f"chose FIGHT: {b.nickname} is under Encore, so FIGHT used {b.encored_move} at once, with no move list"
+    seg = _event_of(r)
+    if seg.kind == "turn":
+        text += ", and the turn played out"
+    elif seg.kind not in ("nothing", "pressed") and not (seg.kind == "open" and seg.phrase == "battle text appeared"):
+        text += f", then {_phrase(seg, {})}"
+    return _Seg("chose", text, button=r.button)
 
 
 @dataclass
@@ -3554,6 +3642,8 @@ def _choose_phrase(c: ChooseRun) -> str:
     name = c.name
     if c.ended == "no_menu":
         return f'could not choose "{name}" because {c.reason}'
+    if c.ended == "encore":           # only when it named another move than the one Encore forced (WP7.36)
+        return f'"{name}" was not used: under Encore only {c.encore} can be'
     if c.ended == "refused":
         if c.outcome == "ambiguous":
             return f'"{name}" could mean {_or(c.names)}; nothing was chosen. Send one of these'

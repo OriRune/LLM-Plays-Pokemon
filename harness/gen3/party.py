@@ -333,6 +333,14 @@ class Battler:
     personality: int
     ot_id: int
     is_egg: bool
+    encored_move_id: int = 0
+    """``gDisableStructs[battler].encoredMove`` (WP7.36): while not 0 the battler is under Encore, and
+    FIGHT uses this move at once, with no move list (``HandleTurnActionSelectionState``)."""
+    encored_move: str | None = None
+    """The game's name of ``encored_move_id`` (``BUBBLE``), None when not under Encore."""
+    encore_turns: int = 0
+    """``encoreTimer``: the end-of-turn countdown; the move is forced on this many more turns (the game
+    shows no count, as for sleep)."""
 
     def to_json(self) -> dict[str, Any]:
         return _jsonable(asdict(self))
@@ -635,9 +643,15 @@ def hp_percent(hp: int, max_hp: int) -> int:
     return max(1, min(99, (hp * 100 + max_hp // 2) // max_hp))
 
 
+DISABLE_STRUCT_SIZE = 0x1C        # sizeof(struct DisableStruct), include/battle.h
+DS_ENCORED_MOVE = 0x06            # u16 encoredMove
+DS_ENCORE_TIMER = 0x0E            # u8: encoreTimer (low nibble), encoreTimerStartValue (high nibble)
+
+
 def decode_battler(raw: bytes, battler: int, position: int, party_slot: int, absent: bool,
-                   profile: Profile, tables: Tables) -> Battler:
-    """Decode one 0x58-byte ``struct BattlePokemon``."""
+                   profile: Profile, tables: Tables, disable: bytes | None = None) -> Battler:
+    """Decode one 0x58-byte ``struct BattlePokemon``; ``disable``, its 0x1C-byte ``struct
+    DisableStruct`` (``gDisableStructs[battler]``), adds Encore (WP7.36)."""
     if len(raw) != BATTLE_MON_SIZE:
         raise ValueError(f"a BattlePokemon is {BATTLE_MON_SIZE} bytes, got {len(raw)}")
     species, atk, dfn, spe, spa, spd = struct.unpack_from("<6H", raw, BM_SPECIES)
@@ -652,7 +666,15 @@ def decode_battler(raw: bytes, battler: int, position: int, party_slot: int, abs
     pp_bonuses = raw[BM_PP_BONUSES]
     experience, personality, status1, status2, ot_id = struct.unpack_from("<5I", raw, BM_EXPERIENCE)
     side = "opponent" if position & 1 else "player"
+    encored, timer = 0, 0
+    if disable is not None and len(disable) >= DISABLE_STRUCT_SIZE:
+        encored = struct.unpack_from("<H", disable, DS_ENCORED_MOVE)[0]
+        timer = disable[DS_ENCORE_TIMER] & 0x0F
+    encored_name = None
+    if encored:
+        encored_name = profile.move_rom_names.get(encored) or profile.move_name(encored).upper()
     return Battler(
+        encored_move_id=encored, encored_move=encored_name, encore_turns=timer if encored else 0,
         battler=battler, position=position, side=side, party_slot=party_slot, absent=absent,
         species_id=species, species=profile.species_name(species),
         nickname=_text(raw[BM_NICKNAME:BM_NICKNAME + 11]),
@@ -691,13 +713,15 @@ def read_battlers(bridge, profile: Profile, *, tables: Tables | None = None) -> 
     indexes = struct.unpack("<4H", bridge.read_range(_sym(profile, "gBattlerPartyIndexes"), 8))
     positions = bridge.read_range(_sym(profile, "gBattlerPositions"), 4)
     absent_flags = bridge.read8(_sym(profile, "gAbsentBattlerFlags"))
+    disable = bridge.read_range(_sym(profile, "gDisableStructs"), count * DISABLE_STRUCT_SIZE)
     battlers = []
     for i in range(count):
         chunk = raw[i * BATTLE_MON_SIZE:(i + 1) * BATTLE_MON_SIZE]
         if struct.unpack_from("<H", chunk, BM_SPECIES)[0] == 0:
             continue
         battlers.append(decode_battler(chunk, i, positions[i], indexes[i],
-                                       bool(absent_flags >> i & 1), profile, tables))
+                                       bool(absent_flags >> i & 1), profile, tables,
+                                       disable[i * DISABLE_STRUCT_SIZE:(i + 1) * DISABLE_STRUCT_SIZE]))
     return BattleState(count, type_flags, bool(type_flags & BATTLE_TYPE_TRAINER),
                        bool(type_flags & BATTLE_TYPE_DOUBLE), tuple(battlers))
 
@@ -756,7 +780,8 @@ def opponent_line(b: Battler) -> str:
 
 def battler_line(b: Battler) -> str:
     """A player-side battler with live exact HP, moves and any stat stages that are not 0:
-    ``Charmander Lv 7, HP 9/24, Scratch 34/35, Growl 40/40, Attack -1``."""
+    ``Charmander Lv 7, HP 9/24, Scratch 34/35, Growl 40/40, Attack -1``; under Encore (WP7.36) it
+    ends ``, Encore: FIGHT uses BUBBLE (3 turns left)`` (``encore_text``)."""
     parts = [f"{_display_name(b.species, b.nickname)} Lv {b.level}", f"HP {b.hp}/{b.max_hp}"]
     if b.status_names:
         parts.append(_status_text(b.status_names, b.sleep_turns))
@@ -765,4 +790,12 @@ def battler_line(b: Battler) -> str:
     for name, stage in b.stat_stages.items():
         if name != "hp" and stage:
             parts.append(f"{name.replace('_', ' ').title()} {stage:+d}")
+    if b.encored_move:
+        parts.append(encore_text(b))
     return ", ".join(parts)
+
+
+def encore_text(b: Battler) -> str:
+    """``Encore: FIGHT uses BUBBLE (3 turns left)`` for a battler under Encore (WP7.36)."""
+    left = f" ({b.encore_turns} turn{'s' if b.encore_turns != 1 else ''} left)" if b.encore_turns else ""
+    return f"Encore: FIGHT uses {b.encored_move}{left}"

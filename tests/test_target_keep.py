@@ -126,7 +126,8 @@ def _two_places(yard_side: bool) -> Explorer:
     room.exits = {(2, 3): Exit("mat", "down", True, "Town", None, "3.0"),
                   (4, 3): Exit("mat", "down", True, "Yard", None, "5.0")}
     town = ex.maps["3.0"] = MapMemory("3.0", "Town", 20, 15)
-    town.seen = town.reach = town.stood = {(x, y) for x in range(20) for y in range(5, 15)}
+    town.seen = town.stood = {(x, y) for x in range(20) for y in range(5, 15)}
+    town.reach = {(x, y) for x in range(20) for y in range(15)}      # the planner's walks reach the north too
     town.rim = {(x, 15) for x in range(20)} | {(x, y) for x in (-1, 20) for y in range(15)}
     town.visit = 2
     yard = ex.maps["5.0"] = MapMemory("5.0", "Yard", 20, 15)
