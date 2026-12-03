@@ -108,3 +108,6 @@ AGENTS.md and spec text for WP8.18 (the agent's text is in its report), merge `l
   closed pocket of Mt. Moon B2F (still at 876). Fix packages: WP8.19 (`fix35`: places, go_to names,
   goal notes, ladder blocks, waiting goals) and WP7.36 (`fix36`: Route 3 target, Encore, the pocket).
   The live run is left alone.
+- 20:30 check. Alive at turn 910, all 56 resumed turns in Mt. Moon B2F (the closed pocket), Wartortle
+  Lv 22 paralysed 39/66, 1 badge; 1 skipped turn (888, not_json), no server errors. At 910 it was at
+  (19,31), two tiles from the ladder back up. Nothing new to verify.
