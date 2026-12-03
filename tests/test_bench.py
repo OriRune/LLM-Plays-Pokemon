@@ -87,6 +87,29 @@ def test_party_conditions():
     assert full.update(now(hp=((20, 20),))) == []
 
 
+def test_level_up_cured_and_caught_any_battle():
+    def at(levels=(("wartortle", 29), ("magikarp", 5)), statused=False, hp=((80, 84), (17, 17)), **kw):
+        r = now(hp=hp, **kw)
+        return Reading((), GameNow(*[getattr(r.now, f) for f in ("map", "map_constant", "in_battle", "outcome", "hp", "items")],
+                                   levels=levels, statused=statused))
+    t = tracker("level_up:MAGIKARP", start=at())
+    assert t.update(at(levels=(("wartortle", 30), ("magikarp", 5)))) == []          # another species
+    assert t.update(at(levels=(("magikarp", 6), ("wartortle", 30)))) == ["level_up:MAGIKARP"]   # order does not matter
+    new = tracker("level_up:PIKACHU", start=at())                                        # not in the party at the start
+    assert new.update(at(levels=(("wartortle", 29), ("magikarp", 5), ("pikachu", 9)))) == []
+    cure = tracker("cured", start=at(statused=True))
+    assert cure.update(at(statused=None, hp=None)) == []                                 # a torn slot: no reading
+    assert cure.update(at(statused=False, hp=((0, 84), (17, 17)))) == []                 # fainting cleared it: no cure
+    assert cure.update(at(statused=False)) == ["cured"]
+    assert tracker("cured", start=at(statused=False)).update(at(statused=False)) == []   # nothing to cure
+    caught = tracker("caught", "battle_won")
+    caught.update(at(battle=True))
+    assert caught.update(at(outcome="won")) == ["battle_won"]                            # the first battle: won
+    caught.update(at(battle=True))
+    assert caught.update(at(outcome="caught")) == ["caught"]                             # a later one: still counts
+    assert is_condition("level_up:MAGIKARP") and is_condition("cured") and is_condition("caught")
+
+
 def test_place_item_and_map_conditions():
     t = tracker("left_place", "entered:MAP_ROUTE2", "item_gone:POTION",
                 start=now(items={"potion": 2}))
@@ -199,6 +222,18 @@ def test_dry_run_prints_the_plan_and_the_ceiling(tmp_path, capsys):
     ceiling = 3 * sum(t.scenario.budget_turns for t in BENCH)
     assert f"{3 * len(BENCH)} trials planned (0 already finished, skipped); at most {ceiling} turns to play" in out
     assert out.count(" run  ") == 3 * len(BENCH) and str(tmp_path / "runs" / "bench") in out
+
+
+def test_a_config_can_be_held_to_some_tests(tmp_path, capsys):
+    base = _config(tmp_path / "a")
+    arm = _config(tmp_path / "b")
+    jobs = bench.plan([str(base), f"{arm}@H2,h4"], bench.pick_tests(None, "skills"), 3)
+    assert [(j.config_path, j.test.id) for j in jobs][::3] == [
+        (base, "H1"), (base, "H2"), (base, "H3"), (base, "H4"), (arm, "H2"), (arm, "H4")]
+    assert bench.main(["run", str(base), f"{arm}@H1", "--tests", "H1,H2", "--seeds", "2", "--dry-run"]) == 0
+    assert "6 trials planned" in capsys.readouterr().out
+    with pytest.raises(ValueError, match="unknown bench test"):
+        bench.plan([f"{arm}@H9"], bench.pick_tests(None, "skills"), 1)
 
 
 def _fake_run(runs, name, test, seed, end, milestones, turns=3, cfg="bench_cfg.toml", digest="d", records=(), hp="3/25"):

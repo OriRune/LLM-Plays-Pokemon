@@ -1386,7 +1386,7 @@ def summarise(run_dir: Path | str) -> dict[str, Any]:
             "seeds": [r["seed"] for r in rows],
             "checkpoint_interval": config.run.checkpoint_interval,
         },
-        "prompt": asdict(config.prompt),
+        "prompt": _plain(asdict(config.prompt)),   # tuples (prompt.tips) as JSON lists, as read back
         "stuck": asdict(config.stuck),
         "provenance": info.get("provenance", {}),
         "resumed_from": run_resumed,
