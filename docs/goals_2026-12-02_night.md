@@ -94,3 +94,8 @@ AGENTS.md and spec text for WP8.18 (the agent's text is in its report), merge `l
   Lv 17), budget 400, log `later_game.log`, task `bd5l43bpu`. The user (18:20): it may keep going past
   the planned time until they ask for the GPU back; resume it with a larger budget when it ends.
   A recurring timed check runs every 2 hours at :17 (cron job 3981cf08, session only).
+- 20:10. The later game's 400 turns ended (turn 854, no skipped turn): Pewter City → Route 3 (204
+  turns) → Route 4 and its Pokémon Center → Mt. Moon 1F, B1F, B2F; Wartortle Lv 16 → 21, goals
+  "Explore Mt. Moon", "Find the exit from Mt. Moon". The harness tracks no milestone past the Boulder
+  Badge. Resumed at once from `run3` (still `2e1a44a`) with budget 3000, log `later_game2.log`, task
+  `bd7unbiqm`. Four reading agents audit it (455 to 854) and the long game (311 to 1319).
