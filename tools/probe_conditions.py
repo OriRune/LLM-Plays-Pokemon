@@ -3,12 +3,17 @@
     .venv/bin/python tools/probe_conditions.py goals [--out tools/probe_conditions_goals.json] [--print]
     .venv/bin/python tools/probe_conditions.py build [--dry-run] [--out DIR]
     .venv/bin/python tools/probe_conditions.py sample CONFIG.toml [--n 5] [--out DIR] [--only ID,ID]
-    .venv/bin/python tools/probe_conditions.py replay [--goals FILE] [--json OUT]
+    .venv/bin/python tools/probe_conditions.py replay [--goals FILE] [--json OUT] [--six] [--tiles-only]
     .venv/bin/python tools/probe_conditions.py report RESULTS.json
 
 The design lets a goal carry one condition from a fixed list, checked from RAM every turn:
 ``{"in": PLACE}``, ``{"at": [x, y], "in": PLACE}``, ``{"talked": [x, y], "in": PLACE}``, ``{"have": ITEM}``,
-``{"gone": ITEM}``, ``{"party": N}``. Its "Test before building" has three steps; this tool serves all three.
+``{"gone": ITEM}``, ``{"party": N}``; after the first count the user added (Dec 3, 2026)
+``{"talked": "PERSON", "in": PLACE}`` (a person the game showed by that name, followed wherever they walk; a
+``talked`` at a tile also follows the person who stood there at the write), ``{"healed": true}`` (every party
+member at full HP) and ``{"left": PLACE}`` (anywhere but that place and the places inside it). The goals file
+keeps the first count's six-form annotation as ``condition_six``; ``replay --six --tiles-only`` gives the first
+count's replay. Its "Test before building" has three steps; this tool serves all three.
 
 1. **goals**: every goal and side goal the local 12B wrote in the four whole games of Dec 1, 2026
    (``GAMES``), from the list changes of each turn (``extra.knowledge.changes``) and of each reflection
@@ -65,13 +70,26 @@ GAMES: dict[str, str] = {
 }
 
 LISTS = ("goals", "side_goals")
-FORMS = ("in", "at", "talked", "have", "gone", "party")
+FORMS = ("in", "left", "at", "talked", "have", "gone", "party", "healed")
+KINDS = ("in", "left", "at", "talked_tile", "talked_person", "have", "gone", "party", "healed")
+"""The nine forms (the user's decision of Dec 3, 2026, after the first count): the design's six, ``talked`` also
+with a person's name, ``left`` and ``healed``. ``kind_of`` tells the two ``talked`` apart."""
 
-RULES_TEXT = (
+RULES_TEXT_SIX = (
     '  A goal or side goal may be {"text": "...", "until": C}: it comes off by itself once C holds. C is one of '
     '{"in": "PLACE"}, {"at": [x, y], "in": "PLACE"} (on or next to that tile), {"talked": [x, y], "in": "PLACE"} '
     '(talked to or checked what is there), {"have": "ITEM"}, {"gone": "ITEM"} (no longer in your bag), '
     '{"party": N} (N or more in your party). Use only names the game has shown you. Leave "until" out when none fits.'
+)
+"""The first rules line (six forms), kept for comparison."""
+
+RULES_TEXT = (
+    '  A goal or side goal may be {"text": "...", "until": C}: it comes off by itself once C holds. C is one of '
+    '{"in": "PLACE"}, {"left": "PLACE"} (you are out of it), {"at": [x, y], "in": "PLACE"} (on or next to that '
+    'tile), {"talked": [x, y], "in": "PLACE"} (talked to or checked what is there), {"talked": "PERSON", "in": '
+    '"PLACE"} (talked to them, wherever they walk), {"have": "ITEM"}, {"gone": "ITEM"} (no longer in your bag), '
+    '{"party": N} (N or more in your party), {"healed": true} (your whole party at full HP). Use only names the '
+    'game has shown you. Leave "until" out when none fits.'
 )
 """The rules the design implies, added to the system part right after the "side_goals" field (after "goals"
 when a prompt has no side goals). Generic words only, as the other examples (rule 8)."""
@@ -128,6 +146,10 @@ class Known:
     exit leads), items (held, or named in text shown)."""
     places: list[str] = field(default_factory=list)
     items: list[str] = field(default_factory=list)
+    persons: list[str] = field(default_factory=list)
+    """Names a person was shown by: the exploration memory's labels ("fat man") and the names it quotes
+    ("OAK" in 'professor "OAK"'), speaker labels ("MOM:"), and names in capitals in text shown ("PROF. OAK");
+    the last is lax (it also takes "PALLET TOWN"), which only matters for judging a model's names."""
 
 
 LEADS_TO = re.compile(r"(?m)^- [^\n:]*: leads to ([^;,\n]+)")
@@ -172,7 +194,71 @@ def known_names(records: Sequence[dict[str, Any]], turn: int, vocabulary: Iterab
     for v in vocabulary:
         if v not in items and fold(v) and re.search(r"(?<![a-z])" + re.escape(fold(v)) + r"(?:e?s)?(?![a-z])", blob):
             items.append(v)
-    return Known(labels, items)
+    persons: list[str] = []
+
+    def add(n: str) -> None:
+        n = " ".join(n.split())
+        if n and n not in persons:
+            persons.append(n)
+
+    for r in records:
+        if r["turn"] > turn:
+            break
+        _place, entries = people_of(r)
+        for e in entries:
+            add(e["label"])
+            if e["quoted"]:
+                add(e["quoted"])
+    for t in shown_text:
+        for box in t.split("\n\n"):
+            m = SPEAKER.match(box)
+            if m:
+                add(m.group(1))
+        for m in CAPS_NAME.finditer(t):
+            add(m.group(0))
+    return Known(labels, items, persons)
+
+
+SPEAKER = re.compile(r"^([A-Z][A-Z0-9 .'é-]{0,18}):")
+"""A box that starts with a speaker label: "OAK: Hey! Wait!", "MOM: ...Right."."""
+
+CAPS_NAME = re.compile(r"(?:PROF\. )?[A-Z][A-Z'é]+(?: [A-Z][A-Z'é]+)*")
+"""A run of words in capitals in the game's text ("PROF. OAK", "BLUE", "TRAINER TIPS")."""
+
+PEOPLE_LINE = re.compile(r"^People (?:and things )?seen here[^:]*: (.*)$", re.M)
+PEOPLE_ENTRY = re.compile(r'^(?P<label>[^"(]+?)(?: "(?P<quoted>[^"]+)")? \((?P<x>\d+),(?P<y>\d+)\)(?: (?P<status>.*))?$')
+
+
+def people_of(rec: dict[str, Any]) -> tuple[str | None, list[dict[str, Any]]]:
+    """The people and things the explored text of a turn lists for the place the player is in: label, quoted
+    name, last-seen tile, and how many times talked to or checked (0 when "not ... yet")."""
+    ex = rec.get("extra") or {}
+    m = PEOPLE_LINE.search(ex.get("explored_text") or "")
+    if not m:
+        return ex.get("location"), []
+    body = re.sub(r', (?:said|showed) (?:"[^"]*"|the same)', "", m.group(1).rstrip("."))
+    out = []
+    for part in body.split("; "):
+        e = PEOPLE_ENTRY.match(part.strip())
+        if not e:
+            continue
+        status = e.group("status") or ""
+        n = re.match(r"(?:talked to|checked)(?: (\d+) times)?", status)
+        count = 0 if status.startswith("not ") or not n else int(n.group(1) or 1)
+        if "already beaten" in status:
+            count = max(count, 1)
+        out.append({"label": e.group("label").strip(), "quoted": e.group("quoted"),
+                    "tile": (int(e.group("x")), int(e.group("y"))), "count": count})
+    return ex.get("location"), out
+
+
+def name_matches(name: str, other: str | None) -> bool:
+    """A person's name as written against a name the game showed: the same after folding, or one is the
+    other's last words ("PROF. OAK" and "OAK"; "fat man" and "man")."""
+    if not isinstance(name, str) or not other:
+        return False
+    a, b = fold(name), fold(other)
+    return a == b or a.endswith(" " + b) or b.endswith(" " + a)
 
 
 def bag_items(facts: dict[str, Any] | None) -> list[str]:
@@ -204,13 +290,21 @@ def _xy(v: Any) -> tuple[int, int] | None:
 
 
 def check_condition(cond: Any, known: Known) -> tuple[bool, str]:
-    """Is ``cond`` one of the six forms, with names the game had shown? ``(ok, why)``; ``why`` names the
-    first fault (``not_an_object``, ``unknown_form``, ``bad_tile``, ``unknown_place``, ``ambiguous``,
-    ``unknown_item``, ``bad_number``)."""
+    """Is ``cond`` one of the nine forms, with names the game had shown? ``(ok, why)``; ``why`` names the
+    first fault (``not_an_object``, ``unknown_form``, ``bad_tile``, ``unknown_person``, ``unknown_place``,
+    ``ambiguous``, ``unknown_item``, ``bad_number``, ``bad_value``)."""
     if not isinstance(cond, dict) or not cond:
         return False, "not_an_object"
     keys = set(cond)
     if keys == {"in"}:
+        return _place_ok(cond["in"], known)
+    if keys == {"left"}:
+        return _place_ok(cond["left"], known)
+    if keys == {"healed"}:
+        return (True, "ok") if cond["healed"] is True else (False, "bad_value")
+    if keys == {"talked", "in"} and isinstance(cond["talked"], str):
+        if not any(name_matches(cond["talked"], p) for p in known.persons):
+            return False, "unknown_person"
         return _place_ok(cond["in"], known)
     if keys in ({"at", "in"}, {"talked", "in"}):
         tile = _xy(cond.get("at", cond.get("talked")))
@@ -234,23 +328,37 @@ def _place_ok(name: Any, known: Known) -> tuple[bool, str]:
 def form_of(cond: Any) -> str | None:
     if not isinstance(cond, dict):
         return None
-    for f in ("at", "talked", "in", "have", "gone", "party"):
+    for f in ("at", "talked", "left", "in", "have", "gone", "party", "healed"):
         if f in cond:
             return f
     return None
 
 
+def kind_of(cond: Any) -> str | None:
+    """``form_of`` with ``talked`` split into ``talked_tile`` and ``talked_person``."""
+    f = form_of(cond)
+    if f == "talked":
+        return "talked_person" if isinstance(cond["talked"], str) else "talked_tile"
+    return f
+
+
 def same_condition(a: Any, b: Any, places: Sequence[str]) -> bool:
     """Two conditions mean the same: the same form, the same place (resolved among ``places``), the same tile
-    (an ``at`` within one tile), the same item (folded), the same number."""
-    fa, fb = form_of(a), form_of(b)
+    (an ``at`` within one tile), the same person (``name_matches``), the same item (folded), the same number."""
+    fa, fb = kind_of(a), kind_of(b)
     if fa is None or fa != fb or set(a) != set(b):
         return False
-    if "in" in a:
-        pa, pb = resolve_place(a["in"], places)[0], resolve_place(b["in"], places)[0]
-        if pa is None or pa != pb:
-            return False
-    if fa in ("at", "talked"):
+    for key in ("in", "left"):
+        if key in a:
+            pa, pb = resolve_place(a[key], places)[0], resolve_place(b[key], places)[0]
+            if pa is None or pa != pb:
+                return False
+    if fa == "talked_person":
+        return name_matches(a["talked"], b["talked"])
+    if fa == "healed":
+        return a["healed"] is True and b["healed"] is True
+    if fa in ("at", "talked_tile"):
+        fa = "at" if fa == "at" else "talked"
         ta, tb = _xy(a[fa]), _xy(b[fa])
         if ta is None or tb is None:
             return False
@@ -325,6 +433,21 @@ def holds(cond: dict[str, Any], facts: dict[str, Any] | None, places: Sequence[s
     if form == "party":
         n = party_size(f)
         return None if n is None else n >= cond["party"]
+    if form == "left":
+        loc = f.get("location")
+        if not loc:
+            return None
+        want = resolve_place(cond["left"], places)[0]
+        if want is None:
+            return False
+        return loc != want and not loc.startswith(want + " - ")    # a town's buildings are inside it
+    if form == "healed":
+        party = f.get("party")
+        if not isinstance(party, list) or not party:
+            return None if party is None else False
+        if not all(isinstance(m, dict) and isinstance(m.get("hp"), int) and isinstance(m.get("max_hp"), int) for m in party):
+            return None
+        return all(0 < m["hp"] == m["max_hp"] for m in party)
     return None
 
 
@@ -464,7 +587,8 @@ def spans(turns: Sequence[int]) -> list[list[int]]:
     return out
 
 
-ANNOTATION_KEYS = ("form", "condition", "also_ok", "reason", "finished_turn", "finished_why", "literal")
+ANNOTATION_KEYS = ("form", "condition", "also_ok", "reason", "finished_turn", "finished_why", "literal",
+                   "form_six", "condition_six", "reason_six", "names_known")
 
 
 def merge_annotations(entries: list[dict[str, Any]], old: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -492,28 +616,146 @@ def annotation_for(text: str, game: str | None, annotated: Sequence[dict[str, An
 
 # --- step 3: replay ----------------------------------------------------------------------------------------
 
+def track_people(records: Sequence[dict[str, Any]], place: str, base_turn: int, pick_base, pick_new=None) -> int | None:
+    """The first turn U > ``base_turn`` whose explored text, in ``place``, shows a tracked person or thing talked to
+    (or checked) more times than when tracking began. Tracked: the entries of the last listing of ``place`` at or
+    before ``base_turn`` that ``pick_base`` takes, and any later entry ``pick_new`` takes; each is followed from
+    listing to listing by its label and the nearest tile (people walk). A later entry starts from the count the
+    same label nearest to its tile had in any listing before ``base_turn`` (0 if none)."""
+    listings = []
+    for r in records:
+        loc, entries = people_of(r)
+        if loc == place and entries:
+            listings.append((r["turn"], entries))
+    before = [(u, es) for u, es in listings if u <= base_turn]
+    tracked = [dict(label=e["label"], tile=e["tile"], base=e["count"]) for e in (before[-1][1] if before else []) if pick_base(e)]
+
+    def history_count(e: dict[str, Any]) -> int:
+        best = None
+        for _u, es in before:
+            for o in es:
+                if o["label"] == e["label"]:
+                    d = abs(o["tile"][0] - e["tile"][0]) + abs(o["tile"][1] - e["tile"][1])
+                    if best is None or d <= best[0]:
+                        best = (d, o["count"])
+        return best[1] if best else 0
+
+    for u, es in listings:
+        if u <= base_turn:
+            continue
+        used: set[int] = set()
+        for t in tracked:
+            cands = sorted((abs(e["tile"][0] - t["tile"][0]) + abs(e["tile"][1] - t["tile"][1]), i)
+                           for i, e in enumerate(es) if e["label"] == t["label"] and i not in used)
+            if not cands:
+                continue
+            i = cands[0][1]
+            used.add(i)
+            t["tile"] = es[i]["tile"]
+            if es[i]["count"] > t["base"]:
+                return u
+        if pick_new is not None:
+            for i, e in enumerate(es):
+                if i in used or not pick_new(e):
+                    continue
+                t = dict(label=e["label"], tile=e["tile"], base=history_count(e))
+                tracked.append(t)
+                used.add(i)
+                if e["count"] > t["base"]:
+                    return u
+    return None
+
+
+def speakers_of(records: Sequence[dict[str, Any]]) -> dict[int, tuple[set[str], list[str]]]:
+    """For each act with a box that starts with a speaker label: the places it began and ended in, and the
+    labels ("OAK: Hey! Wait!" in Pallet Town, the act ending in the lab)."""
+    out: dict[int, tuple[set[str], list[str]]] = {}
+    for i, r in enumerate(records):
+        labels = []
+        for box in (r.get("extra") or {}).get("seen_text") or []:
+            m = SPEAKER.match(box) if isinstance(box, str) else None
+            if m and m.group(1) not in labels:
+                labels.append(m.group(1))
+        if labels:
+            places = {(r.get("extra") or {}).get("location")}
+            if i + 1 < len(records):
+                places.add((records[i + 1].get("extra") or {}).get("location"))
+            out[r["turn"]] = ({p for p in places if p}, labels)
+    return out
+
+
+def at_tile(entry: dict[str, Any], tile: tuple[int, int]) -> bool:
+    return entry["tile"] == tile
+
+
+def tile_label(records: Sequence[dict[str, Any]], view: int, tile: tuple[int, int]) -> str | None:
+    """The label of the person or thing the texts of turn ``view`` place at ``tile`` when the explored list
+    (only the nearest few) leaves it out: "The worker at (2,12) has not been talked to." in an untried list."""
+    rec = next((r for r in records if r["turn"] == view), None)
+    if rec is None:
+        return None
+    ex = rec.get("extra") or {}
+    texts = [ex.get(k) or "" for k in ("explored_text", "untried_text", "untried_reach_text", "map_memory_text")]
+    texts.append(rec.get("prompt") or "")
+    pat = re.compile(r"(?:[Tt]he |\d )?([a-z][a-z -]*?) (?:at )?\(" + str(tile[0]) + "," + str(tile[1]) + r"\)")
+    labels = {e["label"] for r in records for e in people_of(r)[1]}
+    for t in texts:
+        for m in pat.finditer(t):
+            words = m.group(1).split()
+            for k in range(len(words)):     # the longest tail of the words that is a known label
+                cand = " ".join(words[k:])
+                if cand in labels:
+                    return cand
+    return None
+
+
 def first_hold(entry: dict[str, Any], records: Sequence[dict[str, Any]], talks: dict[int, list] | None = None,
-               known_places: Sequence[str] | None = None) -> int | None:
-    """The first observation turn U > the first write at which the hand condition holds (the goal would
-    come off before prompt U), or None."""
-    cond = entry.get("condition")
+               known_places: Sequence[str] | None = None, cond: Any = "from_entry", follow: bool = True) -> int | None:
+    """The first observation turn U after the write at which the hand condition (``entry["condition"]``, or
+    ``cond``) holds: the goal would come off before prompt U. None if it never does.
+
+    A ``talked`` at a tile holds on a reading there (``talks_of``) and, when a person or thing stood on that tile
+    when the goal was written (the explored text's list at ``write_view``), on that one being talked to or
+    checked again wherever it walked. A ``talked`` with a name holds on any person whose label or quoted name
+    matches being talked to (``track_people``), or on a box spoken under that speaker label in that place.
+    ``follow=False`` is the first count's literal tile: only a reading at the tile itself."""
+    cond = entry.get("condition") if cond == "from_entry" else cond
     if not isinstance(cond, dict):
         return None
     t0 = entry["turn"]
+    view = write_view(entry)
     places = list(known_places) if known_places is not None else all_places(records)
-    if form_of(cond) == "talked":
-        talks = talks_of(records) if talks is None else talks
+    kind = kind_of(cond)
+    if kind in ("talked_tile", "talked_person"):
         want_place = resolve_place(cond["in"], places)[0]
-        tile = _xy(cond["talked"])
-        first_turn = t0 if entry.get("source") == "play" else t0 + 1
-        for r in records:
-            u = r["turn"]
-            if u < first_turn:
-                continue
-            for place, t in talks.get(u, []):
-                if place == want_place and t == tile:
-                    return u + 1
-        return None
+        found: list[int] = []
+        if kind == "talked_tile":
+            talks = talks_of(records) if talks is None else talks
+            tile = _xy(cond["talked"])
+            for r in records:
+                u = r["turn"]
+                if u >= view and any(place == want_place and t == tile for place, t in talks.get(u, [])):
+                    found.append(u + 1)
+                    break
+            if want_place and follow:
+                h = track_people(records, want_place, view, lambda e: at_tile(e, tile))
+                label = None if h is not None else tile_label(records, view, tile)
+                if label:    # the list of the nearest few left it out: follow that label from where it was
+                    h = track_people(records, want_place, view, lambda e: False, lambda e: e["label"] == label)
+                if h is not None:
+                    found.append(h)
+        else:
+            name = cond["talked"]
+            pick = lambda e: name_matches(name, e["label"]) or name_matches(name, e["quoted"])  # noqa: E731
+            if want_place:
+                h = track_people(records, want_place, view, pick, pick)
+                if h is not None:
+                    found.append(h)
+            for a, (where, labels) in sorted(speakers_of(records).items()):
+                if a >= view and want_place in where and any(name_matches(name, lab) for lab in labels):
+                    found.append(a + 1)
+                    break
+        return min(found) if found else None
     for r in records:
         if r["turn"] <= t0:
             continue
@@ -538,7 +780,9 @@ def all_places(records: Sequence[dict[str, Any]]) -> list[str]:
     return out
 
 
-def replay_game(game: str, entries: Sequence[dict[str, Any]], records: Sequence[dict[str, Any]]) -> dict[str, Any]:
+def replay_game(game: str, entries: Sequence[dict[str, Any]], records: Sequence[dict[str, Any]],
+                key: str = "condition", follow: bool = True) -> dict[str, Any]:
+    """The replay of one game with the hand conditions under ``key`` ("condition": nine forms; "condition_six")."""
     shown, _w, _r = timeline(records)
     talks = talks_of(records)
     places = all_places(records)
@@ -547,7 +791,8 @@ def replay_game(game: str, entries: Sequence[dict[str, Any]], records: Sequence[
         if e["game"] != game:
             continue
         shown_turns = [u for u, ls in shown.items() if e["text"] in ls[e["list"]]]
-        u = first_hold(e, records, talks, places)
+        cond = e.get(key)
+        u = first_hold(e, records, talks, places, cond=cond, follow=follow)
         hand = e.get("finished_turn") if isinstance(e.get("finished_turn"), int) else None
         ends = [t for t in (u, hand) if t is not None]
         finished_at = min(ends) if ends else None
@@ -557,7 +802,7 @@ def replay_game(game: str, entries: Sequence[dict[str, Any]], records: Sequence[
         removed_at = e["left"][-1][0] if e.get("left") and not e.get("at_end") else None
         rows.append({
             "text": e["text"], "list": e["list"], "turn": e["turn"], "source": e.get("source"),
-            "condition": e.get("condition"), "form": e.get("form"), "first_hold": u,
+            "condition": cond, "form": kind_of(cond), "first_hold": u,
             "held_at_once": u is not None and u == e["turn"] + 1, "hand_finished": hand, "finished_at": finished_at,
             "removed_at": removed_at, "at_end": e.get("at_end"), "shown_turns": len(shown_turns),
             "shown_finished": len(under),
@@ -571,8 +816,10 @@ def replay_game(game: str, entries: Sequence[dict[str, Any]], records: Sequence[
     return {"game": game, "turns": len(records), "rows": rows}
 
 
-def replay_all(entries: Sequence[dict[str, Any]], records_of=game_records) -> dict[str, Any]:
-    games = [replay_game(g, entries, records_of(g)) for g in GAMES]
+def replay_all(entries: Sequence[dict[str, Any]], records_of=game_records, key: str = "condition",
+               follow: bool = True) -> dict[str, Any]:
+    cache: dict[str, list] = {}
+    games = [replay_game(g, entries, cache.setdefault(g, records_of(g)), key, follow) for g in GAMES]
     rows = [r for g in games for r in g["rows"]]
 
     def tot(key: str, pred=lambda r: True) -> int:
@@ -592,7 +839,9 @@ def replay_all(entries: Sequence[dict[str, Any]], records_of=game_records) -> di
         "first_goal_finished": tot("first_goal_finished"),
         "first_goal_finished_with_check": tot("first_goal_finished_with_check"),
         "by_list": {k: {"shown_finished": tot("shown_finished", lambda r, k=k: r["list"] == k),
-                        "shown_finished_with_check": tot("shown_finished_with_check", lambda r, k=k: r["list"] == k)}
+                        "shown_finished_with_check": tot("shown_finished_with_check", lambda r, k=k: r["list"] == k),
+                        "shown": tot("shown_turns", lambda r, k=k: r["list"] == k),
+                        "shown_no_condition": tot("shown_turns", lambda r, k=k: r["list"] == k and not isinstance(r["condition"], dict))}
                     for k in LISTS},
         "held_at_once": sum(1 for r in rows if r["held_at_once"]),
         "refused_at_write": [{"text": r["text"], "turn": r["turn"], "shown_turns": r["shown_turns"],
@@ -622,7 +871,8 @@ def format_replay(res: dict[str, Any]) -> str:
     lines.append(f"prompts whose first goal was finished: {s['first_goal_finished']} without, "
                  f"{s['first_goal_finished_with_check']} with")
     for k, v in s["by_list"].items():
-        lines.append(f"  {k}: {v['shown_finished']} goal-turns finished without the check, {v['shown_finished_with_check']} with")
+        lines.append(f"  {k}: {v['shown_finished']} goal-turns finished without the check, {v['shown_finished_with_check']} with; "
+                     f"{v['shown_no_condition']} of its {v['shown']} goal-turns are under entries with no condition (never counted as finished)")
     lines.append(f"conditions that held on the first observation after the write: {s['held_at_once']}")
     lines.append(f"refused at the write (the literal condition names an unknown place): {len(s['refused_at_write'])}")
     for r in s["refused_at_write"]:
@@ -969,11 +1219,13 @@ def cmd_goals(args) -> int:
         entries += goal_entries(g, recs)
     entries = merge_annotations(entries, old)
     data = {"made": datetime.now().isoformat(timespec="seconds"), "games": GAMES,
-            "note": "Hand fields: form (the list's form that fits the text, or null), condition (a valid faithful "
-                    "condition with names the game had shown by the write, or null), also_ok (other conditions "
-                    "that mean the same), reason, literal (what a model writing the text literally would send, when "
-                    "it is not valid), finished_turn (by hand, for a goal with no condition, the first turn it was "
-                    "finished, or null when that cannot be told).",
+            "note": "Hand fields: form (the kind of the nine that fits the text if the names were known, or null), "
+                    "condition (a valid faithful condition of the nine forms with names the game had shown by the "
+                    "write, or null), also_ok (other conditions that mean the same), reason, names_known (where a "
+                    "name in the condition was first shown), literal (what a model writing the text literally would "
+                    "send, when it is not valid), finished_turn (by hand, for a goal the check would not take off, "
+                    "the first turn it was finished, or null when that cannot be told); form_six, condition_six and "
+                    "reason_six are the first count's, with the design's six forms.",
             "goals": entries}
     if not args.dry_run:
         out.write_text(json.dumps(data, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
@@ -983,14 +1235,17 @@ def cmd_goals(args) -> int:
     return 0
 
 
-def goal_shares(entries: Sequence[dict[str, Any]]) -> dict[str, Any]:
-    """Step 1's counts over the annotated entries: how many have a valid faithful condition, how many a form of
-    the list would fit with the right names, split by list, and weighted by the prompts each was shown in."""
-    ann = [e for e in entries if "condition" in e]
+def goal_shares(entries: Sequence[dict[str, Any]], key: str = "condition") -> dict[str, Any]:
+    """Step 1's counts over the annotated entries: how many have a valid faithful condition (under ``key``:
+    "condition", nine forms, or "condition_six"), how many a form of the list would fit with the right names,
+    split by list, and weighted by the prompts each was shown in."""
+    fkey = "form" if key == "condition" else "form_six"
+    rkey = "reason" if key == "condition" else "reason_six"
+    ann = [e for e in entries if key in e]
 
     def part(es: Sequence[dict[str, Any]]) -> dict[str, Any]:
-        c = [e for e in es if isinstance(e.get("condition"), dict)]
-        f = [e for e in es if e.get("form")]
+        c = [e for e in es if isinstance(e.get(key), dict)]
+        f = [e for e in es if e.get(fkey)]
         return {"n": len(es), "condition": len(c), "form": len(f),
                 "shown": sum(e.get("shown_turns", 0) for e in es),
                 "shown_condition": sum(e.get("shown_turns", 0) for e in c)}
@@ -998,45 +1253,56 @@ def goal_shares(entries: Sequence[dict[str, Any]]) -> dict[str, Any]:
     return {"all": part(ann), "goals": part([e for e in ann if e["list"] == "goals"]),
             "side_goals": part([e for e in ann if e["list"] == "side_goals"]),
             "distinct_texts": len({fold(e["text"]) for e in ann}),
-            "forms": dict(collections.Counter(form_of(e["condition"]) for e in ann if isinstance(e.get("condition"), dict))),
-            "why_none": dict(collections.Counter(e.get("reason", "").split(";")[0].split(" (")[0]
-                                                 for e in ann if not isinstance(e.get("condition"), dict)))}
+            "forms": dict(collections.Counter(kind_of(e[key]) for e in ann if isinstance(e.get(key), dict))),
+            "why_none": dict(collections.Counter((e.get(rkey) or e.get("reason") or "").split(";")[0].split(" (")[0]
+                                                 for e in ann if not isinstance(e.get(key), dict)))}
+
+
+def format_shares(entries: Sequence[dict[str, Any]], key: str = "condition") -> list[str]:
+    sh = goal_shares(entries, key)
+    lines = []
+    for part in ("all", "goals", "side_goals"):
+        p = sh[part]
+        if not p["n"]:
+            continue
+        lines.append(f"{part}: {p['n']} entries; a valid faithful condition {p['condition']} "
+                     f"({100 * p['condition'] / p['n']:.0f}%), a form of the list fits {p['form']} "
+                     f"({100 * p['form'] / p['n']:.0f}%); weighted by prompts shown "
+                     f"{p['shown_condition']}/{p['shown']} ({100 * p['shown_condition'] / max(1, p['shown']):.0f}%)")
+    lines.append(f"distinct texts {sh['distinct_texts']}; forms used {sh['forms']}")
+    lines.append(f"no condition, by first reason: {sh['why_none']}")
+    return lines
 
 
 def format_goals(entries: Sequence[dict[str, Any]], invalid: Sequence[str] = ()) -> str:
     lines = []
     for e in entries:
-        cond = e.get("condition")
-        lines.append(f"{e['game']} T{e['turn']:>3} {e['source'][:4]} {e['list'][:4]} shown {e['shown_turns']:>3} "
-                     f"{e['text']!r} -> {json.dumps(cond, ensure_ascii=False) if cond else ('none' if 'condition' in e else '?')}")
-    sh = goal_shares(entries)
-    if sh["all"]["n"]:
-        lines.append("")
-        for key in ("all", "goals", "side_goals"):
-            p = sh[key]
-            if not p["n"]:
-                continue
-            lines.append(f"{key}: {p['n']} entries; a valid faithful condition {p['condition']} "
-                         f"({100 * p['condition'] / p['n']:.0f}%), a form of the list fits {p['form']} "
-                         f"({100 * p['form'] / p['n']:.0f}%); weighted by prompts shown "
-                         f"{p['shown_condition']}/{p['shown']} ({100 * p['shown_condition'] / max(1, p['shown']):.0f}%)")
-        lines.append(f"distinct texts {sh['distinct_texts']}; forms used {sh['forms']}")
-        lines.append(f"no condition, by first reason: {sh['why_none']}")
+        cond, six = e.get("condition"), e.get("condition_six")
+        line = (f"{e['game']} T{e['turn']:>3} {e['source'][:4]} {e['list'][:4]} shown {e['shown_turns']:>3} "
+                f"{e['text']!r} -> {json.dumps(cond, ensure_ascii=False) if cond else ('none' if 'condition' in e else '?')}")
+        if "condition_six" in e and six != cond:
+            line += f"  (six forms: {json.dumps(six, ensure_ascii=False) if six else 'none'})"
+        lines.append(line)
+    if any("condition" in e for e in entries):
+        lines += ["", "NINE FORMS"] + format_shares(entries, "condition")
+    if any("condition_six" in e for e in entries):
+        lines += ["", "SIX FORMS (the first count)"] + format_shares(entries, "condition_six")
     for msg in invalid:
         lines.append("HAND CONDITION NOT VALID AT ITS WRITE: " + msg)
     return "\n".join(lines)
 
 
 def check_hand(entries: Sequence[dict[str, Any]], records_of=game_records) -> list[str]:
-    """Each hand condition checked against the names known at its write (they must all pass)."""
+    """Each hand condition (nine and six forms) checked against the names known at its write (all must pass)."""
     bad = []
     cache: dict[str, list] = {}
     for e in entries:
-        if isinstance(e.get("condition"), dict):
-            recs = cache.setdefault(e["game"], records_of(e["game"]))
-            ok, why = check_condition(e["condition"], known_names(recs, write_view(e)))
-            if not ok:
-                bad.append(f"{e['game']} T{e['turn']} {e['text']!r}: {why}")
+        for key in ("condition", "condition_six"):
+            if isinstance(e.get(key), dict):
+                recs = cache.setdefault(e["game"], records_of(e["game"]))
+                ok, why = check_condition(e[key], known_names(recs, write_view(e)))
+                if not ok:
+                    bad.append(f"{e['game']} T{e['turn']} {e['text']!r} ({key}): {why}")
     return bad
 
 
@@ -1092,15 +1358,17 @@ def cmd_sample(args) -> int:
 
     res = run_sample(points, args.n, client, annotated, upscale=config.prompt.upscale, save=save)
     save(res)
-    print(format_sample(res, annotated))
+    print(format_sample(dict(res, **meta), annotated))
     print(f"wrote {out / 'results.json'}")
     return 0
 
 
 def cmd_replay(args) -> int:
     entries = json.loads(Path(args.goals).read_text(encoding="utf-8"))["goals"]
-    res = replay_all(entries)
-    print(format_replay(res))
+    key = "condition_six" if args.six else "condition"
+    res = replay_all(entries, key=key, follow=not args.tiles_only)
+    head = ("SIX FORMS (the first count)" if args.six else "NINE FORMS") + (", literal tiles" if args.tiles_only else "")
+    print(head + "\n" + format_replay(res))
     if args.json:
         Path(args.json).parent.mkdir(parents=True, exist_ok=True)
         Path(args.json).write_text(json.dumps(res, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
@@ -1132,6 +1400,8 @@ def main(argv: list[str] | None = None, *, client=None) -> int:
     r = sub.add_parser("replay", help="step 3: the hand conditions over the four games")
     r.add_argument("--goals", default=str(GOALS_FILE))
     r.add_argument("--json", default=None)
+    r.add_argument("--six", action="store_true", help="the first count's six-form conditions")
+    r.add_argument("--tiles-only", action="store_true", help="a talked tile is the tile only (the first count's replay)")
     q = sub.add_parser("report", help="the summary of a sample results file")
     q.add_argument("results")
     q.add_argument("--goals", default=str(GOALS_FILE))
