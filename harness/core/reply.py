@@ -15,7 +15,9 @@ Rules, in the order they are checked:
    has a ``reasoning`` field, the object is taken as the reply and checked by the rules
    below, and the parsed reply says ``rescued`` so the log can count it. The text is
    repaired in one case only: an object missing nothing but its final ``}`` gets it
-   (``_closed``). Any other broken object stays ``not_json``.
+   (``_closed``). Any other broken object stays ``not_json``, and its message (shown on the retry,
+   and in the next turn's feedback when the turn is skipped) says what is wrong with it rather than
+   "one JSON object and nothing else" (``json_problem``, WP8.20).
 3. Top-level fields: ``reasoning`` and ``actions`` required, ``note`` optional,
    nothing else. Each action: ``button`` required, ``count`` optional, nothing else.
 4. Field types: ``reasoning`` string; ``actions`` list of objects; ``note``
@@ -618,7 +620,8 @@ def _load_object(text: str, truncated: bool) -> dict[str, Any]:
             parse_constant=_reject_constant,
         )
     except ValueError as exc:
-        raise InvalidReply("not_json", f"the reply is not one valid JSON object ({exc})") from None
+        problem = json_problem(text)
+        raise InvalidReply("not_json", problem or f"the reply is not one valid JSON object ({exc})") from None
 
     if not isinstance(data, dict):
         raise InvalidReply("not_object", f"the top level is {_kind(data)}, not an object")
@@ -672,6 +675,155 @@ def _closed(text: str) -> list[dict[str, Any]]:
     except ValueError:
         return []
     return [value] if end == len(body) + 1 and isinstance(value, dict) else []
+
+
+# --------------------------------------------------------------------------
+# What is wrong with a reply that is one JSON object with a syntax error
+# --------------------------------------------------------------------------
+#
+# The 12B's 3,083-turn game (Dec 2 to 3, 2026) had 37 not_json calls in 28 turns. None was prose
+# around JSON: 21 were one object with a syntax error (``{"DOWN", "count": 1}`` in the actions, a
+# goals list not closed before ``"done":``, a stray character before the last ``}``) and 16 were two
+# objects one after the other (the reply, then ``{"goals": ...}``). Both were told "it must be one
+# JSON object and nothing else", which names a cause that was not there, and the 12B made the same
+# error on the retry in all 9 turns that were skipped. ``json_problem`` says what is wrong instead.
+
+# The parser's messages (``json.JSONDecodeError.msg``) in plain words.
+_JSON_ERRORS = (
+    ("Expecting ':' delimiter", "a text inside an object must be a field name followed by : and a value"),
+    ("Expecting property name enclosed in double quotes", "a field name in double quotes was expected (or a comma before } is too many)"),
+    ("Expecting value", "a value is missing there, or is not written as JSON"),
+    ("Unterminated string", "a text is not closed with a double quote"),
+    ("Invalid control character", "a text holds a line break; write it as \\n or leave it out"),
+    ("Invalid \\escape", "a backslash in a text is not a valid escape"),
+)
+_ACTION_HINT = 'each action is an object such as {"button": "DOWN", "count": 2}'
+_EXCERPT_CHARS = 60
+
+
+def _containers(text: str, end: int) -> list[tuple[str, int]]:
+    """The brackets (``{`` or ``[`` with their positions) still open at ``end``, outermost first,
+    skipping brackets inside strings."""
+    stack: list[tuple[str, int]] = []
+    in_string = escaped = False
+    for at in range(min(end, len(text))):
+        ch = text[at]
+        if in_string:
+            if escaped:
+                escaped = False
+            elif ch == "\\":
+                escaped = True
+            elif ch == '"':
+                in_string = False
+        elif ch == '"':
+            in_string = True
+        elif ch in "{[":
+            stack.append((ch, at))
+        elif ch in "}]" and stack:
+            stack.pop()
+    return stack
+
+
+def _closing(text: str, start: int) -> int | None:
+    """The position just past the bracket that closes the one at ``start`` (strings skipped), or None."""
+    depth = 0
+    in_string = escaped = False
+    for at in range(start, len(text)):
+        ch = text[at]
+        if in_string:
+            if escaped:
+                escaped = False
+            elif ch == "\\":
+                escaped = True
+            elif ch == '"':
+                in_string = False
+        elif ch == '"':
+            in_string = True
+        elif ch in "{[":
+            depth += 1
+        elif ch in "}]":
+            depth -= 1
+            if depth == 0:
+                return at + 1
+    return None
+
+
+def _excerpt(text: str, pos: int, stack: list[tuple[str, int]]) -> str:
+    """The innermost object or list the error is in, when it is short; else about ``_EXCERPT_CHARS``
+    characters around ``pos``, with ``...`` where it was cut."""
+    if stack:
+        start = stack[-1][1]
+        end = _closing(text, start)
+        if end is not None and end - start <= _EXCERPT_CHARS and start <= pos < end:
+            return " ".join(text[start:end].split())
+    left = max(stack[-1][1] if stack else 0, pos - 40)
+    right = min(len(text), pos + 20)
+    space = text.find(" ", left, max(left, pos - 25))     # start and end at a space, not inside a word
+    left = space + 1 if left > 0 and space >= 0 else left
+    space = text.rfind(" ", pos + 8, right)
+    right = space if right < len(text) and space >= 0 else right
+    piece = " ".join(text[left:right].split())
+    return ("..." if left > 0 else "") + piece + ("..." if right < len(text) else "")
+
+
+def json_problem(text: str) -> str | None:
+    """What is wrong with a reply whose text is meant as one JSON object but does not parse, in a
+    few plain words with a short excerpt; None when the text is not an object (prose before it, or
+    nothing) or parses, so that the caller keeps its "one JSON object and nothing else" sentence.
+
+    Two cases are named: objects one after the other (``"you sent 2 JSON objects one after the
+    other: ..."``), and an object with a syntax error (``the JSON is broken near {"DOWN", "count":
+    1}: ...``, with how an action is written when the error is inside ``actions``)."""
+    body = _unwrap(text)
+    if not body.startswith("{"):
+        return None
+    try:
+        _, end = _DECODER.raw_decode(body)
+    except json.JSONDecodeError as exc:
+        return _broken(body, exc)
+    except ValueError as exc:                     # a duplicate key or NaN: the object is whole
+        return f"the JSON object is not valid: {exc}"
+    rest = body[end:].strip()
+    if not rest.startswith("{"):
+        return None                               # prose after a whole object
+    found = 1 + len(objects_in(rest))
+    if found < 2:
+        return None
+    return (f"you sent {found} JSON objects one after the other; every field (reasoning, actions, goals "
+            "and the rest) goes in one object")
+
+
+def _broken(body: str, exc: json.JSONDecodeError) -> str:
+    pos = exc.pos
+    stack = _containers(body, pos)
+    if pos >= len(body.rstrip()):
+        return "the JSON ends before the object is closed"
+    why = next((words for start, words in _JSON_ERRORS if exc.msg.startswith(start)), None)
+    if exc.msg.startswith("Expecting ',' delimiter"):
+        after = body[pos:].lstrip()
+        ch = body[pos]
+        if stack and stack[-1][0] == "[" and after.startswith(":"):
+            why = "a list was not closed with ] before the next field"
+        elif ch not in '"{[]},:-0123456789tfn \t\r\n':
+            why = f"the character {ch!r} does not belong there"
+        else:
+            why = "a comma or a closing bracket is missing"
+    why = why or exc.msg[0].lower() + exc.msg[1:]
+    in_actions = any(kind == "[" and re.search(r'"actions"\s*:\s*$', body[:at]) for kind, at in stack)
+    hint = f"; {_ACTION_HINT}" if in_actions else ""
+    return f"the JSON is broken near {_excerpt(body, pos, stack)}: {why}{hint}"
+
+
+def skip_reason(reason: str | None, reply: str | None) -> str | None:
+    """The reason a skipped turn is worded by in the turn history and the reflection's account:
+    ``not_json:broken`` for one object with a syntax error, ``not_json:several`` for objects one after
+    the other, else ``reason`` as it is. The turn record keeps the plain code ``not_json``."""
+    if reason != "not_json" or not reply:
+        return reason
+    problem = json_problem(reply)
+    if problem is None:
+        return reason
+    return "not_json:several" if problem.startswith("you sent ") else "not_json:broken"
 
 
 def _parse_reasoning(data: dict[str, Any]) -> str:
@@ -1072,18 +1224,32 @@ def _first_sentence(error: InvalidReply) -> str:
     return f"Your last reply was not valid: {error.message}"
 
 
-def skipped_turn_text(reason: str | None, *, history: bool = False) -> str:
+def skipped_turn_text(reason: str | None, *, history: bool = False, reply: str | None = None) -> str:
     """The sentence that tells the model its turn was skipped (nothing was pressed), worded for the cause:
     a server that did not answer is not the model's fault; a reply that was not JSON alone says what to
     do; any other reason code is named. ``thinking_cut`` (the loop's code for hidden thinking that ran
     too long, on the retry without thinking too) says so, since what ran long was not the reply.
-    ``history`` words it for a line of the turn history ("Your reply" for "Your last reply")."""
+    ``history`` words it for a line of the turn history ("Your reply" for "Your last reply").
+
+    For ``not_json``, ``reply`` (the text of the last call) lets it say what was wrong: one object with
+    a syntax error, or objects one after the other (``json_problem``); prose around the JSON keeps the
+    sentence "it must be one JSON object and nothing else". Without the text, the codes
+    ``not_json:broken`` and ``not_json:several`` from ``skip_reason`` say the kind in fewer words."""
     reason = reason or "no reply"
     if reason.startswith("model_error"):
         return "The model server did not answer, so nothing was pressed."
     if reason == "thinking_cut":
         return "Your thinking ran too long and was stopped before you answered, so nothing was pressed."
-    if reason == "not_json":
+    problem = json_problem(reply) if reason == "not_json" and reply else None
+    if problem is not None:
+        text = (f"Your last reply could not be read: {problem}. Nothing was pressed; "
+                "send the whole reply again as one valid JSON object.")
+    elif reason == "not_json:broken":
+        text = "Your last reply could not be read: its JSON had a syntax error, so nothing was pressed."
+    elif reason == "not_json:several":
+        text = ("Your last reply could not be read: it held several JSON objects one after the other, so nothing "
+                "was pressed. Every field goes in one object.")
+    elif reason.startswith("not_json"):
         text = "Your last reply could not be read: it must be one JSON object and nothing else, so nothing was pressed. Reply with only the JSON object."
     elif reason == "truncated":
         text = "Your last reply was cut off before it finished, so nothing was pressed. Keep the reasoning short."
