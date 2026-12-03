@@ -498,6 +498,40 @@ no move was used", "answered YES", "sent out CHARMELEON in place of CATERPIE, ..
 and what the A did, without the cursor ("Chose BUY: the shop's item list opened.", "Chose POKé BALL
 from the POKé BALLS pocket: an item submenu opened.", "Chose CANCEL: went back to the start menu.").
 
+Typing a name (WP7.40, the ``naming`` switch)
+============================================
+
+A ``TypeName`` item (``{"type": "SPARKY"}``; the core passes one only with the switch on) counts as one
+press. ``_type`` runs it on the settled screen, reading the naming screen from RAM before and after every
+press (``mode.naming_state``: the name typed so far, the template's ``maxChars``, the keyboard shown and
+its key glyphs, the cursor, the template and its destination):
+
+- No naming screen taking keys: nothing is pressed (``no_screen``: 'could not type "Ada" because no
+  naming screen is open'). A text longer than ``maxChars`` (7 for the player and the rival, 10 for a
+  Pokémon) or with a character no keyboard has: nothing is pressed (``refused``), and the feedback says
+  what the screen takes: '"BARTHOLOMEW" has 11 letters, but YOUR NAME? takes at most 7, so nothing was
+  typed'; 'the keyboard of this screen has no "é", so nothing was typed. It has A to Z, a to z, 0 to 9,
+  space, . , ! ? ♂ ♀ / - … “ ” ‘ ', and the name takes at most 10 letters'. Both end the act with
+  ``name_failed``, also as the last item.
+- Then: B until the name is empty (what was typed before, by buttons, goes); for each letter SELECT until
+  the keyboard that has it is shown (the one shown first when it has it: a space is on both letter
+  keyboards), the cursor moved one press at a time (off the button column with LEFT, rows the shorter way
+  round, columns without crossing the button column), A; each press checked (the name grew by that letter,
+  the cursor moved, the keyboard changed). Anything else ends it as ``stuck`` with no OK pressed.
+- START puts the cursor on OK (unless the game already did when the name filled up) and A presses it.
+  The stop policy judges that A as any press: the screen closing is a mode change, so the items after
+  the type do not run blind. An empty text presses only START and A: the name the game gives with
+  nothing typed stays (the player's random default, the rival's first preset, a Pokémon's species name).
+- The name the game holds is then read from RAM, not from the screen (``_name_held``): the player's
+  (``SaveBlock2.playerName``), the rival's (``SaveBlock1.rivalName``), a Pokémon's nickname (the party
+  member with the screen's personality), else the screen's destination buffer. The feedback is 'typed
+  "SPARKY": the naming screen closed with the name "SPARKY"', or 'confirmed with nothing typed: the naming
+  screen closed, and the name is "MOMO"'.
+
+The ``TypeName`` is listed once in ``executed``; its presses are records (``PressRecord.typing``) and
+``details['types']`` holds, per type, the text, how it ended, the screen's title and limit, what was
+typed and deleted, the name on the screen at OK, the name read after it and every press.
+
 Why no way was found
 --------------------
 
@@ -687,7 +721,7 @@ from typing import Any, Callable, Sequence
 from PIL import Image
 
 from harness.core.interfaces import (MAX_PRESSES_PER_TURN, WALKS, ActResult, Button, Choose, Explore, GoTo, Press,
-                                     WalkAround, WalkTo)
+                                     TypeName, WalkAround, WalkTo)
 from harness.gen3 import mode as gmode
 from harness.gen3 import pathfind
 from harness.gen3.explore import (K_DOOR, K_ENTRANCE, K_MAT, K_STAIRS, REPEAT_PASSES, WAY_BACK_USES, Explorer,
@@ -708,6 +742,7 @@ QUIET_FRAMES = 30          # consecutive frames of unchanged control signature o
 FACTS_RETRIES = 8          # frames to step when facts advise a re-read (lag frame, torn party slot)
 MAX_SEEN_TEXTS = 16
 MAX_SEEN_CHARS = 200       # per text
+MAX_INTRO_SEEN_CHARS = 400 # per text, in an act that starts in the new-game intro (its pages are long; WP7.40)
 FEEDBACK_SEGMENTS = 6      # merged events kept in the feedback line before eliding the middle
 AUTO_CAP = 80              # auto-advance presses per act (see "Auto-advancing text")
 AUTO_MAX_SEEN_TEXTS = 96   # seen texts kept when auto-advance is on: paged text must not be lost
@@ -720,6 +755,7 @@ DIALOG_CHANGED = "dialog_changed"
 WALK_FAILED = "walk_failed"     # a walk_to that could not start or was cut by its cap (see "Walking")
 CHOICE_FAILED = "choice_failed" # a choose that pressed no A (see "Choosing from a menu")
 EXPLORE_UNAVAILABLE = "explore_unavailable"   # an explore on a turn it is not offered (see "Exploring")
+NAME_FAILED = "name_failed"     # a type that confirmed no name (see "Typing a name")
 CHAIN_ROWS = frozenset({6, 10, 14})   # policy rows a choose's A may end on and the next choose still run
 YES_NO_DETAILS = frozenset({"yes_no", "battle_yes_no", "save_dialog"})
 
@@ -958,8 +994,12 @@ class TextLog:
     """Collects completed message boxes seen frame by frame (see the module docstring)."""
 
     def __init__(self, initial: ModeState | None = None, *, limit: int = MAX_SEEN_TEXTS,
-                 menu_messages: bool = False, on_commit: Callable[[str, str], None] | None = None):
+                 menu_messages: bool = False, on_commit: Callable[[str, str], None] | None = None,
+                 chars: int = MAX_SEEN_CHARS):
         self.limit = limit
+        self.chars = chars
+        """Characters kept of one text (``MAX_SEEN_CHARS``; ``MAX_INTRO_SEEN_CHARS`` in the new-game intro,
+        whose pages of text run to 260)."""
         self.on_commit = on_commit
         """Called with (text, coarse mode) for each box completed (see "Text boxes as they go by")."""
         self.menu_messages = menu_messages
@@ -996,7 +1036,7 @@ class TextLog:
                 self.shown = t
                 return
             tail = _scrolled(self.shown, t)
-            if tail is not None and len(self.last) + len(t) - len(tail) <= MAX_SEEN_CHARS:
+            if tail is not None and len(self.last) + len(t) - len(tail) <= self.chars:
                 # The box scrolled up a line (0xFA) and goes on: the same box, not a new one.
                 self.last += t[len(tail):]
                 self.shown = t
@@ -1019,7 +1059,7 @@ class TextLog:
     def _commit(self, t: str) -> None:
         if not t or t in self.skip or t in self.done:
             return
-        self.done.append(t[:MAX_SEEN_CHARS])
+        self.done.append(t[:self.chars])
         if self.on_commit is not None:
             self.on_commit(t, self.last_mode)
 
@@ -1087,6 +1127,7 @@ class PressRecord:
     sign: tuple[int, int] | None = None   # the sign this direction press read by walking into it
     back: bool = False           # this press entered a map the player left in this act or the two before
     choose: int | None = None    # pressed by the choose with this number in the act (see "Choosing from a menu")
+    typing: int | None = None    # pressed by the type with this number in the act (see "Typing a name")
 
 
 @dataclass
@@ -1304,6 +1345,50 @@ class ChooseRun:
         if self.cut:
             out["cut"] = self.cut
         return out
+
+
+@dataclass
+class TypeRun:
+    """One ``type`` of an act (see "Typing a name"): what was typed and the name the game then held."""
+
+    number: int                  # types before it in this act
+    run: int                     # index of the requested item
+    text: str                    # the name as the model sent it (flattened)
+    ended: str = ""              # see TYPE_ENDINGS
+    reason: str | None = None    # no_screen: why; refused: "too_long" or "letters"; stuck: what did not happen
+    title: str | None = None     # the screen's title (YOUR NAME?, RIVAL's NAME?, PIDGEY's nickname?)
+    most: int | None = None      # the most letters the screen takes
+    missing: list[str] = field(default_factory=list)   # refused: the letters its keyboard lacks
+    allowed: str | None = None   # refused: the letters it has, in words
+    cleared: str = ""            # what was typed before and deleted first
+    typed: str = ""              # what was typed
+    name: str | None = None      # the name on the screen when OK was pressed
+    result: str | None = None    # the name the game held after the screen closed, read from RAM
+    template: int | None = None  # NAMING_SCREEN_*
+    event: str | None = None
+    moves: list[str] = field(default_factory=list)   # every press, in order
+    records: list[PressRecord] = field(default_factory=list)
+    unreadable: int = 0
+
+    def to_json(self) -> dict[str, Any]:
+        out = {"type": self.text, "ended": self.ended, "title": self.title, "most": self.most, "typed": self.typed,
+               "name": self.name, "result": self.result, "template": self.template, "event": self.event,
+               "moves": list(self.moves), "presses": len(self.records)}
+        for key in ("reason", "allowed"):
+            if getattr(self, key) is not None:
+                out[key] = getattr(self, key)
+        if self.cleared:
+            out["cleared"] = self.cleared
+        if self.missing:
+            out["missing"] = list(self.missing)
+        return out
+
+
+#: How a type can end (``TypeRun.ended``): ``typed`` (OK was pressed on the name), ``no_screen`` (no
+#: naming screen ready), ``refused`` (the screen cannot take the text: nothing pressed), ``stuck`` (the
+#: keyboard did not do what a press should have done: nothing was confirmed), ``stopped`` (the screen
+#: went away while typing).
+TYPE_ENDINGS = ("typed", "no_screen", "refused", "stuck", "stopped")
 
 
 #: How a choose can end (``ChooseRun.ended``): ``chosen`` (A was pressed on the entry), ``no_menu``
@@ -1578,13 +1663,15 @@ class Executor:
         log = TextLog(before.mode_state, limit=AUTO_MAX_SEEN_TEXTS if auto_advance_text else MAX_SEEN_TEXTS,
                       menu_messages=auto_advance_text,
                       on_commit=(lambda text, mode: self._report_box(text, mode, advance=False, gone=True))
-                      if watching else None)
+                      if watching else None,
+                      chars=MAX_INTRO_SEEN_CHARS if before.data.get("intro") else MAX_SEEN_CHARS)
         records: list[PressRecord] = []
         timeline: list[PressRecord | WalkRun | ChooseRun] = []   # the model's presses, walks and choices
         ran: list[Button | WalkTo | GoTo | Choose] = []       # ActResult.executed
         walks: list[WalkRun] = []
         sent: list[tuple[WalkRun, WalkTo | GoTo, str]] = []   # each walk_to and go_to, as sent, and the map it was sent on
         chooses: list[ChooseRun] = []
+        types: list[TypeRun] = []
         explores: list[ExploreRun] = []
         explore_ok = explore is True     # one explore that walked uses the offer up
         stop: str | None = None
@@ -1608,6 +1695,19 @@ class Executor:
         while index + 1 < len(buttons):
             index += 1
             button, run = buttons[index]
+            if isinstance(button, TypeName):
+                t = TypeRun(len(types), run, button.text)
+                types.append(t)
+                timeline.append(t)
+                ran.append(button)
+                before, cleared, event = self._type(t, index, before, cleared, log, settles, records)
+                unreadable += t.unreadable
+                # As a choose: the OK's own stop event ends the act when items are left; a type that
+                # confirmed nothing says so with its event even when it was the last item.
+                if event is not None and (index < len(buttons) - 1 or event == NAME_FAILED):
+                    stop = event
+                    break
+                continue
             if isinstance(button, Choose):
                 c = ChooseRun(len(chooses), run, button.name)
                 chooses.append(c)
@@ -1820,6 +1920,7 @@ class Executor:
             **({"walks": [w.to_json() for w in walks]} if walks else {}),
             **({"detours": [d.to_json() for d in detours]} if detours else {}),
             **({"chooses": [c.to_json() for c in chooses]} if chooses else {}),
+            **({"types": [t.to_json() for t in types]} if types else {}),
             "rows": [r.row for r in records],
             "events": [r.stop for r in records],
             "skipped_after_block": skipped,
@@ -2511,6 +2612,131 @@ class Executor:
         before, cleared, event = self._choose_press(c, index, Button.A, before, log, settles, records)
         c.ended = "chosen"
         return before, cleared, event
+
+    # --- Typing a name (WP7.40) -----------------------------------------------------------------
+
+    def _type_press(self, t: TypeRun, index: int, button: Button, before: Facts, log: TextLog,
+                    settles: list[Settle], records: list[PressRecord]
+                    ) -> tuple[Facts, bool, str | None, "gmode.NamingState | None"]:
+        """One press of a type, settled and judged as any press; with the naming screen after it (None
+        when it is gone or not taking keys)."""
+        boxes = log.boxes
+        structure_before = self._sig.structure()
+        self._before_press(before.mode_state, button, auto=False)
+        self.press(button, log)
+        st = self.settle(log)
+        settles.append(st)
+        after, cleared = self.facts()
+        t.unreadable += 0 if cleared else 1
+        printed = log.boxes > boxes
+        changed = self._sig.structure() != structure_before
+        event, row = decide(View.of(before), View.of(after), button, printed=printed, changed=changed)
+        record = PressRecord(index, button, t.run, before, after, st, printed, changed, "changed", event, row,
+                             typing=t.number, passed=self._take_passed())
+        self._mark(record)
+        records.append(record)
+        t.records.append(record)
+        t.moves.append(button.value)
+        t.event = event
+        ns = gmode.naming_state(self.bridge, self.profile) if after.mode_state.detail == "naming_screen" else None
+        return after, cleared, event, (ns if ns is not None and ns.ready else None)
+
+    def _type(self, t: TypeRun, index: int, before: Facts, cleared: bool, log: TextLog,
+              settles: list[Settle], records: list[PressRecord]) -> tuple[Facts, bool, str | None]:
+        """Run one ``TypeName`` (see "Typing a name"): check the text against the screen, delete what was
+        typed, type each letter (page, cursor, A, each checked), move to OK with START and press it, then
+        read the name the game holds. Returns the last facts, whether they were readable and the stop
+        event (``NAME_FAILED`` when no OK was pressed)."""
+        ns = gmode.naming_state(self.bridge, self.profile) if cleared else None
+        if ns is None or not ns.ready or before.mode_state.detail != "naming_screen":
+            t.ended = "no_screen"
+            t.reason = ("the game is busy" if not cleared else "no naming screen is open"
+                        if before.mode_state.detail != "naming_screen" else "the naming screen is not ready yet")
+            return before, cleared, NAME_FAILED
+        t.title, t.most, t.template = ns.title, ns.max_chars, ns.template
+        text = t.text
+        missing = sorted({c for c in text if _key_for(ns, c) is None}, key=text.index)
+        if missing or len(text) > ns.max_chars:
+            t.ended, t.reason = "refused", "letters" if missing else "too_long"
+            t.missing, t.allowed = missing, _keyboard_words(ns.keys)
+            return before, cleared, NAME_FAILED
+
+        def stuck(why: str):
+            t.ended, t.reason = ("stopped" if ns is None else "stuck"), why
+            t.name = ns.name if ns is not None else None
+            return before, cleared, NAME_FAILED
+
+        t.cleared = ns.name
+        for _ in range(ns.max_chars + 1):          # B deletes the last letter (DeleteTextCharacter)
+            if not ns.name:
+                break
+            was = ns.name
+            before, cleared, _, ns = self._type_press(t, index, Button.B, before, log, settles, records)
+            if ns is None or ns.name != was[:-1]:
+                return stuck("B did not delete a letter")
+        for ch in text:
+            kb, row, col = _key_for(ns, ch)
+            for _ in range(len(ns.keys)):          # SELECT swaps to the next keyboard
+                if ns.keyboard == kb:
+                    break
+                was = ns.keyboard
+                before, cleared, _, ns = self._type_press(t, index, Button.SELECT, before, log, settles, records)
+                if ns is None or ns.keyboard == was:
+                    return stuck("SELECT did not change the keyboard")
+            if ns.keyboard != kb:
+                return stuck("the keyboard with that letter did not come up")
+            for _ in range(2 * gmode.NAMING_KEYBOARD_COLUMNS + gmode.NAMING_KEYBOARD_ROWS):
+                x, y = ns.cursor
+                if (x, y) == (col, row):
+                    break
+                if x >= ns.columns:                # the button column: LEFT goes back onto the keys
+                    button = Button.LEFT
+                elif y != row:                     # rows wrap (HandleDpadMovement)
+                    rows = gmode.NAMING_KEYBOARD_ROWS
+                    button = Button.DOWN if (row - y) % rows <= (y - row) % rows else Button.UP
+                else:                              # never across the button column
+                    button = Button.RIGHT if col > x else Button.LEFT
+                before, cleared, _, ns = self._type_press(t, index, button, before, log, settles, records)
+                if ns is None or ns.cursor == (x, y):
+                    return stuck(f"{button.value} did not move the cursor")
+            if ns.cursor != (col, row):
+                return stuck("the cursor did not get to the letter")
+            was = ns.name
+            before, cleared, _, ns = self._type_press(t, index, Button.A, before, log, settles, records)
+            if ns is None or ns.name != was + ch:
+                return stuck(f'A did not type "{ch}"')
+            t.typed += ch
+        if not ns.on_ok:
+            before, cleared, _, ns = self._type_press(t, index, Button.START, before, log, settles, records)
+            if ns is None or not ns.on_ok:
+                return stuck("START did not move the cursor to OK")
+        t.name = ns.name
+        dest, personality = ns.dest, ns.personality
+        before, cleared, event, after_ns = self._type_press(t, index, Button.A, before, log, settles, records)
+        if after_ns is not None and after_ns.name == t.name and before.mode_state.detail == "naming_screen":
+            ns = after_ns
+            return stuck("A on OK did not close the naming screen")
+        t.ended = "typed"
+        t.result = self._name_held(t.template, dest, personality, before)
+        return before, cleared, event
+
+    def _name_held(self, template: int | None, dest: int, personality: int, after: Facts) -> str | None:
+        """The name the game holds once a naming screen closed, read from RAM: the player's
+        (``SaveBlock2.playerName``), the rival's (``SaveBlock1.rivalName``), a Pokémon's nickname (the
+        party member with the screen's personality), else the screen's destination buffer."""
+        s = after.snapshot
+        if template == gmode.NAMING_PLAYER:
+            return s.player_name
+        if template == gmode.NAMING_RIVAL:
+            return s.rival_name
+        for m in after.party:
+            if template in gmode.NAMING_MON_TEMPLATES and m.usable and m.personality == personality:
+                return m.nickname
+        if dest >> 24 in (0x02, 0x03):
+            raw = self.bridge.read_range(dest, 11)
+            end = raw.find(b"\xff")
+            return gmode.gtext.decode(raw[:end + 1] if end >= 0 else raw) or None
+        return None
 
 
 def _is_yes_no(ms: ModeState) -> bool:
@@ -3772,6 +3998,60 @@ def _choose_phrase(c: ChooseRun) -> str:
     return f"chose {label}: {phrase}"
 
 
+def _key_for(ns: "gmode.NamingState", ch: str) -> tuple[int, int, int] | None:
+    """(keyboard, row, column) of the key that types ``ch``: on the keyboard shown when it has one
+    (a space or a full stop is on both letter keyboards), else on the first that has it; None when no
+    keyboard has it."""
+    order = [ns.keyboard] + [k for k in range(len(ns.keys)) if k != ns.keyboard]
+    for kb in order:
+        for r, row in enumerate(ns.keys[kb]):
+            if ch in row:
+                return kb, r, row.index(ch)
+    return None
+
+
+def _keyboard_words(keys) -> str:
+    """The characters of the naming keyboards in words: "A to Z, a to z, 0 to 9, space, . , ! ? ..."."""
+    glyphs: list[str] = []
+    for kb in (1, 0, 2):            # as the screen first shows them: UPPER, lower, others
+        for row in keys[kb] if kb < len(keys) else ():
+            glyphs += [g for g in row if g not in glyphs]
+    words = []
+    for first, last in (("A", "Z"), ("a", "z"), ("0", "9")):
+        run = [chr(c) for c in range(ord(first), ord(last) + 1)]
+        if all(c in glyphs for c in run):
+            words.append(f"{first} to {last}")
+            glyphs = [g for g in glyphs if g not in run]
+    if " " in glyphs:
+        words.append("space")
+        glyphs.remove(" ")
+    return ", ".join(words + [" ".join(glyphs)] if glyphs else words)
+
+
+def _type_phrase(t: TypeRun) -> str:
+    """What one type did (see "Typing a name"): the name the game holds after it, or why nothing was
+    confirmed and what the screen takes."""
+    text = t.text
+    if t.ended == "no_screen":
+        return f'could not type "{text}" because {t.reason}'
+    if t.ended == "refused":
+        if t.reason == "too_long":
+            return (f'"{text}" has {len(text)} letters, but {t.title or "this name"} takes at most {t.most}, '
+                    "so nothing was typed")
+        lacks = " ".join(f'"{c}"' for c in t.missing)
+        return (f"the keyboard of this screen has no {lacks}, so nothing was typed. It has {t.allowed}, "
+                f"and the name takes at most {t.most} letters")
+    if t.ended in ("stuck", "stopped"):
+        so_far = f'; the name on the screen is "{t.name}"' if t.name else ""
+        return f'while typing "{text}", {t.reason}, so no name was confirmed{so_far}'
+    held = f'"{t.result}"' if t.result else "unknown"
+    if not text:
+        return f"confirmed with nothing typed: the naming screen closed, and the name is {held}"
+    if t.result is not None and t.result != t.name:
+        return f'typed "{text}": the naming screen closed, but the name the game holds is {held}'
+    return f'typed "{text}": the naming screen closed with the name {held}'
+
+
 def _cut_sentence(c: ChooseRun) -> str:
     """The items of a reply left unrun after a choose whose A stopped the act (see "A chain of
     chooses"): a yes/no question is never answered by what was sent before it was seen."""
@@ -3864,7 +4144,8 @@ def describe(records: list[PressRecord], buttons: list[tuple[Button | WalkTo | G
         return line
     segs = _merge([s for t in timeline
                    for s in ([_Seg("walk", _walk_phrase(t))] if isinstance(t, WalkRun)
-                             else [_Seg("choose", _choose_phrase(t))] if isinstance(t, ChooseRun) else _events(t))])
+                             else [_Seg("choose", _choose_phrase(t))] if isinstance(t, ChooseRun)
+                             else [_Seg("type", _type_phrase(t))] if isinstance(t, TypeRun) else _events(t))])
     requested = {i: Press(Button(p.button), p.count) for i, p in enumerate(presses) if not isinstance(p, WALKS)}
     executed = [t.button for t in timeline if isinstance(t, PressRecord)]
     if all(s.kind == "nothing" for s in segs):
@@ -3879,7 +4160,7 @@ def describe(records: list[PressRecord], buttons: list[tuple[Button | WalkTo | G
         if len(phrases) > FEEDBACK_SEGMENTS:
             phrases = phrases[:2] + ["..."] + phrases[-(FEEDBACK_SEGMENTS - 3):]
         body = ", then ".join(phrases)
-        if segs[0].kind in ("move", "blocked", "walk", "choose"):
+        if segs[0].kind in ("move", "blocked", "walk", "choose", "type"):
             line = body[0].upper() + body[1:] + "."
         else:
             line = f"Pressed {_press_list(executed)}: {body}."
@@ -3888,7 +4169,7 @@ def describe(records: list[PressRecord], buttons: list[tuple[Button | WalkTo | G
     extras = _changes(records + auto_records, start, end)
     if extras:
         line += " " + " ".join(extras)
-    caps = [r for r in records if r.settle.how == "cap" and r.walk is None and r.choose is None]
+    caps = [r for r in records if r.settle.how == "cap" and r.walk is None and r.choose is None and r.typing is None]
     if caps:
         line += f" The game was still busy after {_press_list([r.button for r in caps])}."
     if any(r.settle.how == "cap" and r.choose is not None for r in records):
@@ -3899,7 +4180,11 @@ def describe(records: list[PressRecord], buttons: list[tuple[Button | WalkTo | G
 
 
 def _changes(records: list[PressRecord], start: Facts, end: Facts) -> list[str]:
-    """Money, bag, party, level and HP changes over the whole act, as short sentences."""
+    """Money, bag, party, level and HP changes over the whole act, as short sentences. None for an act
+    that began in the new-game intro (WP7.40): the save blocks held nothing yet, and the money the new
+    game starts with is not something that happened."""
+    if (getattr(start, "data", None) or {}).get("intro"):
+        return []
     out = []
     s0, s1 = start.snapshot, end.snapshot
     battle_first = next((r.before for r in records if r.before.battle is not None), None)

@@ -90,7 +90,21 @@ class Explore:
     ``Adapter.act`` (the core offers it only for a few turns after a stuck notice)."""
 
 
-Action = Press | WalkTo | GoTo | Choose | Explore
+@dataclass(frozen=True)
+class TypeName:
+    """One entry of a model reply under the ``naming`` switch (``{"type": "SPARKY"}``): on a screen
+    where a name is typed, type ``text`` and confirm it. The adapter drives the keyboard itself
+    (clears what was typed before, changes pages, moves the cursor, presses OK), checks the name the
+    game then holds and says it in the feedback. An empty ``text`` confirms with nothing typed, which
+    keeps the name the game gives when none is typed. A text the screen cannot take (a character its
+    keyboard lacks, more letters than it allows), or no such screen, presses nothing, is said in the
+    feedback with what the screen allows, and ends the sequence with ``name_failed``; never an invalid
+    reply. The reply parser accepts this entry only when the switch is on."""
+
+    text: str
+
+
+Action = Press | WalkTo | GoTo | Choose | Explore | TypeName
 """One entry of the ``actions`` list of a reply."""
 
 @dataclass(frozen=True)
@@ -108,9 +122,10 @@ class WalkAround:
         return int(presses * self.steps_per_press) + self.extra_steps
 
 
-WALKS = (WalkTo, GoTo, Choose, Explore)
+WALKS = (WalkTo, GoTo, Choose, Explore, TypeName)
 """The action types the adapter carries out by itself (walks, a menu choice under
-``menu_choice``, and an explore under ``explore_action``), for ``isinstance``: each counts as one press and is listed once, as itself, in
+``menu_choice``, an explore under ``explore_action`` and a typed name under ``naming``), for
+``isinstance``: each counts as one press and is listed once, as itself, in
 ``ActResult.executed``, never as the presses it made."""
 
 
@@ -326,11 +341,11 @@ class Observation:
 class ActResult:
     """What happened when the adapter executed a list of presses."""
 
-    executed: "tuple[Button | WalkTo | GoTo | Choose | Explore, ...]"
+    executed: "tuple[Button | WalkTo | GoTo | Choose | Explore | TypeName, ...]"
     """Presses actually sent, in order. Shorter than requested after a stop event.
     A walk is listed once, as the ``WalkTo`` or ``GoTo`` itself, when it was tried; the
     direction presses it made are not listed (they are in the adapter's details). A ``Choose``
-    likewise, with its cursor moves and A in the details."""
+    likewise, with its cursor moves and A in the details, and a ``TypeName`` with its keyboard presses."""
 
     requested: int
     """Total presses the reply asked for, after expanding counts. A walk counts as 1."""
@@ -341,6 +356,8 @@ class ActResult:
     start or could not get there, or ``choice_failed`` for a ``Choose`` that pressed no A:
     no menu, a name that matches no entry or several, a cursor that would not get there),
     ``explore_unavailable`` for an ``Explore`` on a turn it is not offered (also as the last entry),
+    ``name_failed`` for a ``TypeName`` that confirmed no name (no naming screen, a text the screen
+    cannot take, a keyboard that did not do what was pressed; also as the last entry),
     or None if it ran to the end. A ``GoTo`` that did
     not reach its place (it went through one exit of several, was stopped, or could not
     start) sets the event even when it was the last entry."""
@@ -440,6 +457,10 @@ class Adapter(Protocol):
         the cursor of the menu on screen to the entry it names, checks that it is
         there, and presses A, all under the same stop events. One that cannot be
         done presses no A, is said in the feedback and ends the sequence.
+
+        A ``TypeName`` entry (only ever passed under the ``naming`` switch) types its text
+        on the naming screen and confirms it, then says the name the game holds. One that
+        cannot be done is said in the feedback and ends the sequence (``name_failed``).
 
         With ``auto_advance_text`` the adapter itself then pages through plain
         text that only waits for a button (no choice to make), and stops at the

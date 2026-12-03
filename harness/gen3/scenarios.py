@@ -5,6 +5,9 @@ Each scenario is a start state in ``states/firered/``, a pass milestone from
 first runs. State paths are absolute, resolved from this file's place in the project, so they do
 not depend on the current directory.
 
+``s0_new_game`` (WP7.40) is not in the spec's table and comes after it: the new-game intro, whose pass is
+a trial condition (entering the bedroom), since no story milestone marks the end of the intro.
+
 Pass milestones must not be true in their own start state (a trial would end before it began):
 ``tests/test_milestones.py`` loads every start state and checks.
 
@@ -45,6 +48,14 @@ _SCENARIOS = (
     Scenario("open_run", "Open run: start in the bedroom after the intro and play until the budget "
              "ends; there is no pass milestone",
              STATES / "s1_bedroom.state", None, OPEN_RUN_DEFAULT_BUDGET),
+    # Not in the spec (WP7.40, Dec 3, 2026): the new-game intro from its first page (the CONTROLS
+    # guide) to the bedroom: the player's gender and name and the rival's name are chosen on the
+    # way. The pass is the trial condition of entering
+    # the bedroom (map 4.1), which the intro's closing scene warps to; no map is loaded before it, and
+    # an act settles only once the player stands free there.
+    Scenario("s0_new_game", "S0 New game: start at the first page of the new-game intro; pass when "
+             "the player stands in the bedroom, the intro done",
+             STATES / "s0_new_game.state", "entered:MAP_PALLET_TOWN_PLAYERS_HOUSE_2F", 120),
 )
 
 

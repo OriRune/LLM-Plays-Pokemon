@@ -12,13 +12,16 @@ deterministic, so a rebuild gives the same game memory and frames (compare
 - ROM SHA-1 `41cb23d8dccc8ebd7c649cd8fbb58eeace6e2fdc`, mGBA 0.10.5 (26b7884-dirty).
 - Script: 752 presses (12 frames held, 12 released), 20742 frames in all.
 - Player RED (boy), rival BLUE, both typed on the naming screen.
-- Options set before S1: text speed FAST, battle scene OFF. Every state has them.
+- Options set before S1: text speed FAST, battle scene OFF. Every state but `s0_new_game` has them.
 - Starter Charmander, no nickname. The rival battle (Squirtle Lv5) is won with
   SCRATCH every turn; the game heals the party afterwards.
 - `s5_viridian_pokedex` is not made by this sequence: `tools/build_state_s5.py` makes it from
   a candidate state in `tests/fixtures/reader/` and adds its own manifest entry (marked
   `"builder"`) and row below. A rebuild here keeps both; run that script again if the
   states it depends on change.
+- `s0_new_game` is made by `tools/build_state_s0.py` from power-on, with its own manifest
+  entry and row in the same way. It is the start of the new-game intro, before any name is
+  chosen, so it has the game's own options (text MID, battle scene ON) and no map.
 - States are mGBA PNG states (screenshot, core state and flash). Opening one as
   an image shows its screenshot. Load them with `MgbaBridge.load_state`.
 
@@ -46,3 +49,4 @@ Positions are `SaveBlock1.pos` (map tile coordinates) and maps are
 | `fx_party_menu` | 3.19 Route 1 | (12,37) | Charmander Lv7 9/24 HP | party menu from the start menu: Charmander alone, with reduced HP, 'Choose POKEMON or CANCEL.' |
 | `fx_bag_menu` | 3.19 Route 1 | (12,37) | Charmander Lv7 9/24 HP | bag from the start menu: ITEMS pocket, empty apart from CANCEL |
 | `s5_viridian_pokedex` | 3.1 Viridian City | (26,28) | Charmander Lv8 26/26 HP | S5 start: Viridian City, standing free a step outside the Pokemon Center door, facing down, with the Pokedex; Charmander Lv8 healed to full by the nurse; bag Potion x1 and Poke Ball x5 |
+| `s0_new_game` | 0.0 none (no map is loaded before the intro ends) | (0,0) | none | S0 start: a new game, power-on to the first frame of the intro that takes keys: the CONTROLS guide's page 1 ("The various buttons will be explained in the order of their importance.", A next); no name, gender or rival chosen; options the game's own (text MID, battle scene ON) |

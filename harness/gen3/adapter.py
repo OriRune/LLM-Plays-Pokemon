@@ -138,6 +138,13 @@ none, as the event log's clock starts again.
 
 ``operator_command(text)`` runs one testing command typed by the operator (give an item, set a
 flag, heal the party; ``cheats.py``). It writes RAM between frames and never steps the emulator.
+
+WP7.40. In the new-game intro no map is loaded yet (``mode.before_world``; the facts carry
+``data["intro"]``, their location is ``facts.INTRO_LOCATION`` and no milestone is true). Its readings go
+to no memory: nothing is explored, nobody met, no event logged, no novelty counted (``novelty`` is None,
+as in a battle), and ``explored_text``, ``untried_text`` and the target are None. The memories start with
+the first reading in the bedroom. A ``TypeName`` (the ``naming`` switch) is run by the executor
+(``actions.py``, "Typing a name") on any naming screen, the intro's and a nickname's alike.
 """
 from __future__ import annotations
 
@@ -305,6 +312,11 @@ class Gen3Adapter:
     # --- exploration memory ---------------------------------------------------------
 
     def _on_reading(self, facts: Facts, button: Button | None) -> None:
+        if facts.data.get("intro"):
+            # The new-game intro (WP7.40): no map is loaded, so there is nothing to explore, nobody to
+            # meet and no story yet; the memories start with the first reading in the game world.
+            self._reading = (facts, None)
+            return
         tm = read_tilemap(self.bridge, self.profile, facts.mode_state)
         size = map_size(self.bridge, self.profile) if tm is not None else None
         s = facts.snapshot
@@ -351,7 +363,8 @@ class Gen3Adapter:
         self._target_at = None
         self.last_route_text = None
         novelty = None      # a battle is not part of the area rule: what it met waits for the next set
-        if facts.mode != "battle":
+        intro = bool(facts.data.get("intro"))    # nor is the new-game intro, before any map (WP7.40)
+        if facts.mode != "battle" and not intro:
             explored = self.explorer.text(key, s.x, s.y)
             untried = self.explorer.untried_text(key, s.x, s.y)
             ways = self._ways.read(self.bridge, self.profile, key, (s.x, s.y)) if explored is not None else None

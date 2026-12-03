@@ -91,6 +91,12 @@ in the window does the prompt mention it (one sentence in the Notice section); s
 item presses nothing and the feedback says it is offered only after a notice. The loop tells
 ``Adapter.act`` whether it is offered (``explore=``) and logs the window in ``extra["explore"]``.
 
+``naming`` (opt-in, in no preset, needs ``dialog_text``; WP7.40, the user's request of Dec 3, 2026: the model
+names things itself) is help that acts: a reply item ``{"type": "NAME"}`` makes the adapter type NAME on
+the game's naming screen and confirm it, driving the keyboard itself, and the rules say in one sentence
+that a name the game asks for is the model's to choose. The naming screen and what was typed are read in
+the text on screen, which a type needs; asked for without ``dialog_text`` it is an error.
+
 ``tips`` (opt-in, in no preset; WP5.5, the user's decision of Dec 3, 2026: game knowledge is allowed only as
 its own measured help level, never in the defaults) shows the sentences of ``prompt.tips``, as written, in a
 section of every prompt and reflection ("Tips from the person running this game"). They belong to the
@@ -198,6 +204,7 @@ HELP_SWITCHES: tuple[str, ...] = (
     "goal_ladder",
     "explore_action",
     "tips",
+    "naming",
 )
 
 # ---- NOT YET IMPLEMENTED ---------------------------------------------------
@@ -217,7 +224,7 @@ NOT_IMPLEMENTED_SWITCHES: frozenset[str] = frozenset(
 OPT_IN_SWITCHES: frozenset[str] = frozenset(
     {"knowledge_base", "reflection", "commentary", "side_goals", "pathfinder", "place_notes", "walk_around",
      "thinking_on_demand", "explore_target", "visit_record", "goal_check", "event_log",
-     "asked_line", "goal_review", "goal_ladder", "explore_action", "tips"}
+     "asked_line", "goal_review", "goal_ladder", "explore_action", "tips", "naming"}
 )
 
 _BASELINE_ON = frozenset(
@@ -512,6 +519,7 @@ class HelpConfig:
     goal_ladder: bool | None = None
     explore_action: bool | None = None
     tips: bool | None = None
+    naming: bool | None = None
 
     def __post_init__(self) -> None:
         _str("help.preset", self.preset)
@@ -590,6 +598,11 @@ class HelpConfig:
             raise ConfigError(
                 "help: help.goal_ladder and help.goal_review are both on. Each decides what becomes of a stalled "
                 "goal in its own way; turn one of them off."
+            )
+        if self.naming and not self.dialog_text:
+            raise ConfigError(
+                "help: help.naming needs help.dialog_text on: the naming screen, and the name typed so far, "
+                "are shown in the text on screen"
             )
         if self.event_log and not self.ram_facts:
             raise ConfigError(

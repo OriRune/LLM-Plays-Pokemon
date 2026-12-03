@@ -71,6 +71,10 @@ the Notice section, by one sentence (``explore_offer_text``), on the turns the l
 (``explore_offer``: the turns it is still offered after this one), never otherwise. It describes the
 action only: what it does and for how long it is offered, never where to go.
 
+With ``naming`` on (opt-in, WP7.40) the actions field explains the ``{"type": "NAME"}`` item (typed on
+the naming screen and confirmed for the model; an empty name keeps the game's own) and one rule, in the
+user's words, says that a name the game asks for is the model's to choose. Nothing else changes.
+
 With ``menu_choice`` on (opt-in, WP7.29) the rules explain the ``{"choose": "NAME"}`` item the
 same way (the menu on screen, the cursor moved and A pressed for the model, chained picks each
 from the menu on screen when they run, B still backs out), add an example that picks from an
@@ -456,6 +460,10 @@ Example of an answer that goes back to a place you have been:
 _FIELD_CHOOSE = """
   An item can also be {"choose": "NAME"}: you pick the entry NAME of the menu on the screen, written as the menu lists it. The cursor is moved there and A is pressed for you. Several can follow one another: each picks from the menu on the screen when it runs, so a choose can pick from a menu the one before it opened. A yes/no question is always shown to you first: when a choice brings one up, the actions after it are not run, and you answer it yourself. The same happens when a choice leads to text, to a screen that is not a list of entries, or to another place. If the menu has no such entry, nothing is pressed and you are told the entries there are. B still backs out of a menu, and the buttons still work as before."""
 
+# The type item (naming, WP7.40). It says what the item does, never which name to give.
+_FIELD_TYPE = """
+  An item can also be {"type": "NAME"}: on a screen where a name is typed, NAME is typed for you and confirmed, and you are told the name that was given. {"type": ""} confirms with nothing typed, which keeps the name the game gives then. If the screen cannot take NAME (a letter its keyboard does not have, or more letters than it allows), nothing is pressed and you are told what it allows. It counts as one press."""
+
 _RULES_CHOOSE_EXAMPLE = """
 
 Example of an answer that picks from a menu:
@@ -649,6 +657,10 @@ _RULES_AUTO_ADVANCE = """
 _RULES_AUTO_ADVANCE_SHOWN = """
 - Text that only waits for a button is continued automatically and shown to you on your next turn, so you never need to press A just to read on."""
 
+# The naming switch (WP7.40): the sentence the user asked for, word for word, as one rule.
+_RULES_NAMING = """
+- When the game asks for a name (yours, your rival's, or a nickname for a Pokémon), the name is yours to choose: send {"type": "NAME"} on the naming screen."""
+
 _RULES_TAIL_END = """
 
 Your memory of this game may be wrong. Trust what you observe."""
@@ -676,11 +688,15 @@ def rules_text(
     comments_shown: bool = False,
     next_field: bool = False,
     menu_choice: bool = False,
+    naming: bool = False,
 ) -> str:
     """The system message: the fixed rules, then the adapter's game text.
 
     With ``menu_choice`` the actions field explains the ``choose`` item (and that B still backs out
     of a menu), an example picks from a menu, and the press limit says a choose counts as one.
+
+    With ``naming`` (WP7.40) the actions field explains the ``type`` item and one rule, worded as the
+    user gave it, says that a name the game asks for is the model's to choose.
 
     ``comments_shown`` (``prompt.comments_in_history``) keeps the sentence of the ``comment`` field that
     says recent comments are listed with the recent turns. ``next_field`` (``loop_detection``, with
@@ -714,6 +730,8 @@ def rules_text(
         parts.append(_FIELD_WALK)
     if menu_choice:
         parts.append(_FIELD_CHOOSE)
+    if naming:
+        parts.append(_FIELD_TYPE)
     if notes_enabled:
         parts.append(_RULES_NOTE_FIELD)
     side_goals = side_goals and knowledge
@@ -747,6 +765,8 @@ def rules_text(
         parts.append(_RULES_WALK_AROUND)
     if auto_advance_text:
         parts.append(_RULES_AUTO_ADVANCE_SHOWN if dialog_text else _RULES_AUTO_ADVANCE)
+    if naming:
+        parts.append(_RULES_NAMING)
     if knowledge:
         parts += [_GUIDE_HEAD, _GUIDE_SHOWN, *_guide_body(facts, place_notes, side_goals), _GUIDE_TURN_END]
     parts.append(_RULES_TAIL_END)
@@ -1439,6 +1459,7 @@ def build_prompt(
         comments_shown=config.prompt.comments_in_history,
         next_field=switches.loop_detection,
         menu_choice=bool(switches.menu_choice),
+        naming=bool(switches.naming),
     )
 
     # Parts that come before the image.

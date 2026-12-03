@@ -356,6 +356,22 @@
    "ram_sha256": "5102649b83c28533af022f58e1c86d477c645440317ff5774563c3e9bd58bc10",
    "after_sha256": "86bc7a345262630ff39b88b46b0083039e048f7a6b488a40eb8b0c6c6d5b076e",
    "builder": "tools/build_state_s5.py"
+  },
+  "s0_new_game": {
+   "map": [
+    0,
+    0
+   ],
+   "pos": [
+    0,
+    0
+   ],
+   "party": [],
+   "shows": "S0 start: a new game, power-on to the first frame of the intro that takes keys: the CONTROLS guide's page 1 (\"The various buttons will be explained in the order of their importance.\", A next); no name, gender or rival chosen; options the game's own (text MID, battle scene ON)",
+   "frame_sha256": "5c564637b2feb01c19cab28bc3dd2932ab86fe6526e1c070b4ba526f244d8a50",
+   "ram_sha256": "48117c1538ccbab4fcd948c960a7bb226d435d6c27f58c4716347739fefbe07a",
+   "after_sha256": "c00bf234f9739bed9f21cec49945a0ff0f5fdf3f0e5bd629bcd7cc2f3e36e05c",
+   "builder": "tools/build_state_s0.py"
   }
  }
 }

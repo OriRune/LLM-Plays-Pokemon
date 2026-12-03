@@ -351,6 +351,7 @@ SB1_VARS = 0x1000               # struct SaveBlock1: u16 vars[VARS_COUNT] at 0x1
 
 # struct SaveBlock2 (include/global.h)
 SB2_PLAYER_NAME = 0x00          # u8 playerName[8]
+SB2_PLAYER_GENDER = 0x08        # u8 playerGender: MALE (0), FEMALE (1)
 
 # Battle: gBattleBufferA is u8[4][0x200]; a CHOOSEMOVE command keeps struct ChooseMoveStruct
 # (include/battle_controllers.h) at [battler][4]: u16 moves[4], u8 currentPp[4], u8 maxPp[4]
@@ -434,6 +435,8 @@ NAMING_CURSOR_SPRITE = 0x1E23   # u8 cursorSpriteId: gSprites[id].data[0], data[
 NAMING_TEMPLATE = 0x1E28        # const struct NamingScreenTemplate *template
 NAMING_TEMPLATE_NUM = 0x1E2C    # u8 templateNum: NAMING_SCREEN_* (include/naming_screen.h)
 NAMING_MON_TEMPLATES = (2, 3)   # NAMING_SCREEN_CAUGHT_MON, NAMING_SCREEN_NICKNAME: title follows the species name
+NAMING_PLAYER = 0               # NAMING_SCREEN_PLAYER (include/naming_screen.h)
+NAMING_RIVAL = 4                # NAMING_SCREEN_RIVAL
 NAMING_SPECIES = 0x1E34         # u16 monSpecies
 NAMING_STATE_HANDLE_INPUT = 2
 NAMING_INPUT_ENABLED = 1        # Task_HandleInput: tState = data[0], INPUT_STATE_ENABLED
@@ -552,6 +555,7 @@ _TRANSITION_CB2 = (
     "CB2_ShowPokemonSummaryScreen", "CB2_SetUpPSS", "CB2_ReturnToPartyMenuFromSummaryScreen",
     "CB2_InitBuyMenu", "CB2_GoToSellMenu", "CB2_OpenPokedexFromStartMenu", "CB2_ClosePokedex",
     "CB2_LoadNamingScreen", "ChangePokemonNickname_CB", "ItemPc_RunSetup", "CB2_ExitPokeStorage",
+    "CB2_ReturnFromNamingScreen",
 )
 # Bag tasks that only run for a few frames between two input states (src/item_menu.c).
 _BAG_BUSY_TASKS = (
@@ -599,6 +603,12 @@ _ACTION_MENU_FUNCS = ("HandleInputChooseAction_Player", "HandleInputChooseAction
 # HandleInputChooseAction_Pokedude is a stub: the Pokedude's battle is played by the game.
 _MOVE_MENU_FUNCS = ("HandleInputChooseMove", "OakOldManHandleInputChooseMove")
 
+# The new-game intro (WP7.40; src/oak_speech.c): its main callback and the tasks that read keys.
+_INTRO_NAMES = (
+    "CB2_NewGameScene", "Task_ControlsGuide_HandleInput", "Task_PikachuIntro_HandleInput",
+    "Task_OakSpeech_HandleGenderInput", "Task_OakSpeech_HandleRivalNameInput", "Task_OakSpeech_HandleConfirmNameInput",
+)
+
 # Names worth showing in debug when they appear as a task, callback or controller.
 _DEBUG_NAMES = (
     _TRANSITION_CB2 + _BATTLE_CB2 + _ACTION_MENU_FUNCS + _MOVE_MENU_FUNCS + _WARP_TASKS + ("HandleMoveSwitching",) + (
@@ -627,7 +637,7 @@ _DEBUG_NAMES = (
         "Task_DexScreen_CharacteristicOrder", "Task_DexScreen_CategorySubmenu", "Task_DexScreen_ShowMonPage",
         "Task_RunTrainerSeeFuncList", "Task_RevealTrainer_RunTrainerSeeFuncList", "Task_PrintAndWaitForText",
         "Task_EvolutionScene", "CB2_RegionMap", "Task_RegionMap",
-    ) + _PC_NAMES + _BAG_BUSY_TASKS)
+    ) + _INTRO_NAMES + _PC_NAMES + _BAG_BUSY_TASKS)
 
 
 class _Addr:
@@ -741,6 +751,12 @@ class _Addr:
         self.item_pc_submenu = sym("sItemPcSubmenuOptions")
         self.storage_menu_texts = sym("sMainMenuTexts")
         self.storage_ptr = sym("gStorage")
+        # The new-game intro (WP7.40)
+        self.oak_ptr = sym("sOakSpeechResources")
+        self.intro_texts = {name: sym(name) for name in (
+            "gControlsGuide_Text_Intro", "sControlsGuide_Pages2And3_Strings", "sPikachuIntro_Strings",
+            "sMaleNameChoices", "sFemaleNameChoices", "sRivalNameChoices", "gOtherText_NewName", "gText_Boy",
+            "gText_Girl", "gText_Controls", "gText_ABUTTONNext", "gText_ABUTTONNext_BBUTTONBack")}
         self.fn ={name: sym(name) | 1 for name in _DEBUG_NAMES}
         self.fn_names = {addr: name for name, addr in self.fn.items()}
 
@@ -1964,6 +1980,72 @@ def _naming_text(sig: _Signals, ptr: int) -> str | None:
                       NAMING_LABELS])
 
 
+NAMING_DEST = 0x1E30            # u8 *destBuffer: where OK saves the name (SaveInputText)
+NAMING_PERSONALITY = 0x1E38     # u32 monPersonality
+NAMING_BUTTON_ROWS = ("page", "BACK", "OK")   # the button column's rows (cursor y when x == columns)
+
+
+@dataclass(frozen=True)
+class NamingState:
+    """The naming screen as the ``type`` action drives it (WP7.40), read from ``sNamingScreen``."""
+
+    title: str | None
+    name: str                   # the name typed so far (textBuffer)
+    max_chars: int              # the template's maxChars: 7 for the player and the rival, 10 for a Pokémon
+    keyboard: int               # KEYBOARD_* shown: 0 lower, 1 UPPER, 2 others (NAMING_PAGE_KEYBOARD)
+    columns: int                # key columns of that keyboard; the cursor's x == columns is the button column
+    cursor: tuple[int, int]     # (x, y) of the cursor sprite
+    keys: tuple[tuple[tuple[str, ...], ...], ...]   # per keyboard, its rows of key glyphs (" " for the space key)
+    template: int               # NAMING_SCREEN_*: 0 player, 1 box, 2 caught Pokémon, 3 nickname, 4 rival
+    dest: int                   # destBuffer
+    species: int
+    personality: int
+    ready: bool                 # STATE_HANDLE_INPUT with input enabled and no fade: keys are read
+
+    @property
+    def on_ok(self) -> bool:
+        return self.cursor == (self.columns, NAMING_BUTTON_ROWS.index("OK"))
+
+
+def naming_state(bridge, profile) -> NamingState | None:
+    """The naming screen now, or None when it is not open (or not readable). Reads RAM only."""
+    a = _addresses(profile)
+    sig = _Signals(bridge, profile, a)
+    if not sig.is_(sig.cb2, "CB2_NamingScreen"):
+        return None
+    ptr = bridge.read32(a.naming_ptr)
+    keys_task = sig.task("Task_HandleInput")
+    if ptr >> 24 != 0x02 or not sig.has_task("Task_NamingScreen") or keys_task is None:
+        return None
+    template = bridge.read32(ptr + NAMING_TEMPLATE)
+    page = bridge.read8(ptr + NAMING_PAGE)
+    if not _pointer_ok(template) or page >= len(NAMING_PAGE_KEYBOARD):
+        return None
+    title = _string_at(sig, bridge.read32(template + NAMING_TEMPLATE_TITLE))
+    template_num = bridge.read8(ptr + NAMING_TEMPLATE_NUM)
+    species = bridge.read16(ptr + NAMING_SPECIES)
+    if title is not None and template_num in NAMING_MON_TEMPLATES:
+        title = profile.species_rom_names.get(species, "?") + title
+    raw = bridge.read_range(ptr + NAMING_TEXT, 16)
+    end = raw.find(bytes([gtext.EOS]))
+    name = gtext.decode(raw[:end + 1]) if end >= 0 else gtext.decode(raw)
+    sprite = a.sprites + SPRITE_SIZE * bridge.read8(ptr + NAMING_CURSOR_SPRITE)
+    x, y = struct.unpack("<hh", bridge.read_range(sprite + SPRITE_DATA, 4))
+    keyboard = NAMING_PAGE_KEYBOARD[page]
+    chars = bridge.read_range(a.keyboard_chars, len(NAMING_PAGE_KEYBOARD) * NAMING_KEYBOARD_ROWS * NAMING_KEYBOARD_COLUMNS)
+    keys = []
+    for kb in range(len(NAMING_PAGE_KEYBOARD)):
+        cols = bridge.read8(a.page_columns + kb)
+        base = kb * NAMING_KEYBOARD_ROWS * NAMING_KEYBOARD_COLUMNS
+        keys.append(tuple(tuple(gtext.decode(bytes([chars[base + r * NAMING_KEYBOARD_COLUMNS + c], gtext.EOS]))
+                                for c in range(cols)) for r in range(NAMING_KEYBOARD_ROWS)))
+    ready = (bridge.read8(ptr + NAMING_STATE) == NAMING_STATE_HANDLE_INPUT and keys_task[0] == NAMING_INPUT_ENABLED
+             and not sig.fade and not sig.lagging)
+    return NamingState(title, name, bridge.read8(template + NAMING_TEMPLATE_MAX_CHARS), keyboard,
+                       bridge.read8(a.page_columns + keyboard), (x, y), tuple(keys), template_num,
+                       bridge.read32(ptr + NAMING_DEST), species, bridge.read32(ptr + NAMING_PERSONALITY), ready)
+
+
 NAMING_LABELS = ('Labels on the screen: "+MOVE  A OK  B BACK" along the top; SELECT under the page button, '
                  "B BUTTON under BACK, START under OK.")
 """The naming screen's control labels, as drawn on every naming screen (WP7.25): the banner is
@@ -1971,6 +2053,165 @@ NAMING_LABELS = ('Labels on the screen: "+MOVE  A OK  B BACK" along the top; SEL
 src/naming_screen.c), the three under the buttons are part of the screen's graphics. Until WP7.25
 the text named the OK button but not that START moves the cursor to it (``HandleKeyboardEvent``),
 which the screen shows."""
+
+
+# --- The new-game intro (WP7.40) ----------------------------------------------------------------
+
+# struct OakSpeechResources (src/oak_speech.c): four pointers, then these.
+OAK_NAMED = 0x10                # u16 hasPlayerBeenNamed: TRUE from the rival's question on
+OAK_PAGE = 0x12                 # u16 currentPage: the CONTROLS page or the Pikachu page shown (0, 1, 2)
+MAIN_STATE = 0x438              # u8 gMain.state (include/main.h): the Pikachu pages keep their own state in it
+PIKACHU_INPUT_STATE = 1         # PIKACHU_INTRO_HANDLE_INPUT
+CONTROLS_PAGES = 3              # NUM_CONTROLS_GUIDE_PAGES
+CONTROLS_STRINGS_PER_PAGE = 3   # CONTROLS_GUIDE_STRINGS_PER_PAGE: pages 2 and 3, each string beside a button picture
+CONTROLS_PICTURES = (("+Control Pad", "A Button", "B Button"),
+                     ("START Button", "SELECT Button", "L Button and R Button"))
+"""The button pictures beside the strings of CONTROLS pages 2 and 3 (sControlsGuide_Tilemap_Page2
+and _Page3, graphics/oak_speech/controls_guide_page_*.bin), in the strings' order. Read from the
+frames, not from RAM: the pictures are part of the page's background."""
+PIKACHU_PAGES = 3               # NUM_PIKACHU_INTRO_PAGES
+NAME_CHOICES = 4                # ARRAY_COUNT(sRivalNameChoices): PrintNameChoiceOptions lists NEW NAME and these
+
+
+def _intro_string(sig: _Signals, name: str, index: int | None = None) -> str | None:
+    """A string of the intro: the one at ``name``, or entry ``index`` of the pointer table there."""
+    ptr = sig.a.intro_texts[name]
+    if index is not None:
+        ptr = sig.bridge.read32(ptr + 4 * index)
+    return _string_at(sig, ptr, limit=320)
+
+
+def _new_game(sig: _Signals) -> ModeState:
+    """The new-game intro (``CB2_NewGameScene``, src/oak_speech.c), from the CONTROLS pages to the
+    closing scene (WP7.40). Its screens:
+
+    - The CONTROLS guide (three pages, ``Task_ControlsGuide_HandleInput``: A next, B back from page 2)
+      and the three pages of text over Pikachu (``Task_PikachuIntro_HandleInput`` in gMain.state 1):
+      detail ``dialog``, idle once no fade runs, waiting for A like a text box. The text is the page's
+      strings from the ROM, with the top bar's "CONTROLS" and "[A]NEXT" / "[A]NEXT [B]BACK".
+    - Oak's text: a printer, read as any text box (``_text_wait``, detail ``dialog``).
+    - "Are you a boy? Or are you a girl?" (``Task_OakSpeech_HandleGenderInput``): BOY / GIRL,
+      detail ``multichoice``, no wrap.
+    - The rival's name list (``Task_OakSpeech_HandleRivalNameInput``): NEW NAME and the four preset
+      names, detail ``multichoice``; Menu_ProcessInput wraps. In FireRed the player gets no list: "What
+      is it?" goes straight to the naming screen.
+    - "Right... So your name is X." and "...Er, was it X?" with YES / NO
+      (``Task_OakSpeech_HandleConfirmNameInput``): detail ``yes_no``.
+    - Anything else (Nidoran's ball, the pictures sliding and fading, the closing shrink): ``cutscene``,
+      never idle.
+
+    The box under the menus is Oak's last message (``_intro_message``).
+    ``debug['player_named']``: the player's name is chosen (``hasPlayerBeenNamed``, set when Oak turns
+    to the rival); before that the save block holds no name, or the random default the naming screen
+    starts from."""
+    b = sig.bridge
+    res = b.read32(sig.a.oak_ptr)
+    ok = res >> 24 == 0x02
+    named = bool(b.read16(res + OAK_NAMED)) if ok else False
+    page = b.read16(res + OAK_PAGE) if ok else None
+    extra = {"player_named": named}
+    if sig.has_task("Task_ControlsGuide_HandleInput"):
+        text = _controls_text(sig, page) if page is not None else None
+        return _state(OTHER, "dialog", not sig.fade and text is not None, ADVANCE_TEXT, text, sig,
+                      "the CONTROLS guide, page %s" % page, intro_page=True, **extra)
+    if sig.has_task("Task_PikachuIntro_HandleInput"):
+        state = b.read8(sig.a.main + MAIN_STATE)
+        ready = state == PIKACHU_INPUT_STATE and not sig.fade
+        text = _pikachu_text(sig, page) if ready and page is not None else None
+        return _state(OTHER, "dialog", ready and text is not None, ADVANCE_TEXT, text, sig,
+                      "the Pikachu pages, page %s, state %d" % (page, state), intro_page=True, **extra)
+    if sig.has_task("Task_OakSpeech_HandleGenderInput"):
+        message = _intro_message(sig)
+        labels = [_intro_string(sig, "gText_Boy"), _intro_string(sig, "gText_Girl")]
+        text = _join(message, _column(sig, labels, _menu_cursor(sig), message)) if None not in labels else None
+        return _state(OTHER, "multichoice", not sig.printers and not sig.fade, MENU, text, sig,
+                      "the intro's BOY / GIRL question", **extra)
+    if sig.has_task("Task_OakSpeech_HandleRivalNameInput"):
+        message = _intro_message(sig)
+        labels = _name_choices(sig, named)
+        text = _join(message, _column(sig, labels, _menu_cursor(sig), message, wraps=True)) if labels else None
+        return _state(OTHER, "multichoice", not sig.printers and not sig.fade, MENU, text, sig,
+                      "the intro's list of names", **extra)
+    if sig.has_task("Task_OakSpeech_HandleConfirmNameInput"):
+        message = _intro_message(sig)
+        ready = not sig.printers and not sig.fade and _yes_no_open(sig)
+        return _state(OTHER, "yes_no", ready, MENU, _yes_no_text(sig, message, _menu_cursor(sig)), sig,
+                      "the intro's name check", **extra)
+    found = _text_wait(sig, OTHER, "dialog", "the new-game intro, text")
+    if found is not None:
+        found.debug.update(extra)
+        return found
+    return _state(OTHER, "cutscene", False, None, None, sig, "the new-game intro, a scene playing", **extra)
+
+
+MAP_HEADER_LAYOUT = 0x00        # struct MapHeader: const struct MapLayout *mapLayout
+
+
+def before_world(bridge, profile) -> tuple[bool, bool]:
+    """``(intro, named)``: ``intro`` is True while no map has been loaded since power-on
+    (``gMapHeader.mapLayout`` is NULL until the first map loads: the new-game intro, its naming
+    screens and the title before it), when the save blocks hold no place, party or bag yet and the
+    map number reads 0.0 (MAP_BATTLE_COLOSSEUM_2P). ``named``: the intro's player name is chosen
+    (``sOakSpeechResources->hasPlayerBeenNamed``); False outside the intro. Reads RAM only."""
+    a = _addresses(profile)
+    if _pointer_ok(bridge.read32(a.map_header + MAP_HEADER_LAYOUT)):
+        return False, False
+    res = bridge.read32(a.oak_ptr)
+    return True, res >> 24 == 0x02 and bool(bridge.read16(res + OAK_NAMED))
+
+
+def _intro_message(sig: _Signals) -> str | None:
+    """Oak's box in the intro: what printer 0 is drawing, else the last box of gStringVar4.
+    OakSpeechPrintMessage expands every message of the intro into gStringVar4 before it prints it
+    (nothing else of the intro writes the buffer), and "Your rival's name, what was it now?" prints at
+    speed 0, through sTempTextPrinter, so no printer's position says where it ended
+    (``_box_message_checked`` finds nothing there)."""
+    p = sig.printers.get(0)
+    if p is not None:
+        return _printer_text(sig, p.current, finished=False, waiting=p.waiting)
+    base, size = sig.a.string_var4
+    raw = sig.bridge.read_range(base, size)
+    end = raw.find(bytes([gtext.EOS]))
+    return visible_box_text(raw[:end]) or None if end > 0 else None
+
+
+def _controls_text(sig: _Signals, page: int) -> str | None:
+    """A CONTROLS page as drawn: the top bar (page 1: "CONTROLS" and "[A]NEXT"; pages 2 and 3:
+    "[A]NEXT [B]BACK" alone, TopBarWindowPrintString), then page 1's text, or the three strings of
+    page 2 or 3, each after the button its picture shows (``CONTROLS_PICTURES``)."""
+    if not 0 <= page < CONTROLS_PAGES:
+        return None
+    if page == 0:
+        title, hint = _intro_string(sig, "gText_Controls"), _intro_string(sig, "gText_ABUTTONNext")
+        lines = ["%s    %s" % (title, hint) if title and hint else None,
+                 _intro_string(sig, "gControlsGuide_Text_Intro")]
+    else:
+        lines = [_intro_string(sig, "gText_ABUTTONNext_BBUTTONBack")]
+        for i, picture in enumerate(CONTROLS_PICTURES[page - 1]):
+            body = _intro_string(sig, "sControlsGuide_Pages2And3_Strings", (page - 1) * CONTROLS_STRINGS_PER_PAGE + i)
+            lines.append("%s: %s" % (picture, _one_line(body)) if body is not None else None)
+    return None if None in lines else "\n".join(lines)
+
+
+def _pikachu_text(sig: _Signals, page: int) -> str | None:
+    """A page of the text over Pikachu, after the top bar's "[A]NEXT" (page 1) or "[A]NEXT [B]BACK"."""
+    if not 0 <= page < PIKACHU_PAGES:
+        return None
+    hint = _intro_string(sig, "gText_ABUTTONNext" if page == 0 else "gText_ABUTTONNext_BBUTTONBack")
+    body = _intro_string(sig, "sPikachuIntro_Strings", page)
+    return None if hint is None or body is None else "%s\n%s" % (hint, body)
+
+
+def _name_choices(sig: _Signals, named: bool) -> list[str] | None:
+    """NEW NAME and the preset names PrintNameChoiceOptions lists: the rival's once the player is
+    named, else the first four of the player's gender's list (a path FireRed's intro never takes)."""
+    if named:
+        table = "sRivalNameChoices"
+    else:
+        gender = sig.bridge.read8(sig.bridge.read32(sig.a.save_block2_ptr) + SB2_PLAYER_GENDER)
+        table = "sFemaleNameChoices" if gender else "sMaleNameChoices"
+    labels = [_intro_string(sig, "gOtherText_NewName"), *(_intro_string(sig, table, i) for i in range(NAME_CHOICES))]
+    return None if None in labels else labels
 
 
 # --- The PC (WP2.16) -------------------------------------------------------------------------
@@ -2382,6 +2623,9 @@ def read_mode(bridge, profile, *, menu: bool = False) -> ModeState:
     buy list and the PC's withdraw list end with the line the box under the list shows for the
     entry under the cursor, "LABEL: description" ("CANCEL: CLOSE BAG", "CANCEL: Quit shopping.",
     "CANCEL: Return to the PC."; a TM in the PC shows its move's name); not while an item is moved.
+    The new-game intro (WP7.40, ``_new_game``): the CONTROLS and Pikachu pages and Oak's speech
+    (``dialog``), BOY / GIRL and the rival's list of names (``multichoice``), "So your name is X."
+    and "...Er, was it X?" (``yes_no``), the rest of its scenes (``cutscene``).
     The PC (WP2.16): "Which PC should be accessed?" with its entries (``multichoice``), the
     player's PC menu (``pc_menu``), item storage's menu with the message for the entry under
     the cursor (``pc_item_storage``), the withdraw list with quantities (``pc_items``), its
@@ -2477,6 +2721,8 @@ def _read_mode(bridge, profile, a: _Addr, menu: bool = False) -> ModeState:
         return _buy_menu(sig)
     if sig.is_(sig.cb2, "CB2_NamingScreen"):
         return _naming_screen(sig)
+    if sig.is_(sig.cb2, "CB2_NewGameScene"):
+        return _new_game(sig)
     if sig.is_(sig.cb2, "CB2_PokedexScreen"):
         return _pokedex(sig)
     if sig.is_(sig.cb2, "CB2_EvolutionSceneUpdate"):

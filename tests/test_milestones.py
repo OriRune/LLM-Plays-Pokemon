@@ -146,7 +146,7 @@ SPEC_TABLE = {
 def test_scenario_table_matches_the_spec():
     table = scenario_table()
     assert list(table)[:len(SPEC_TABLE)] == list(SPEC_TABLE)
-    assert list(table)[len(SPEC_TABLE):] == [t.scenario.name for t in BENCH]   # the bench (WP5.4) after the spec's
+    assert list(table)[len(SPEC_TABLE):] == ["s0_new_game"] + [t.scenario.name for t in BENCH]   # S0 (WP7.40), the bench (WP5.4)
     for name, (state, milestone, budget) in SPEC_TABLE.items():
         s = table[name]
         assert isinstance(s, Scenario) and s.name == name

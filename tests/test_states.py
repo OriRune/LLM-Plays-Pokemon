@@ -7,7 +7,9 @@ it: the frame right after the load (the state's screenshot), the game's memory
 after a fixed number of idle frames. The scenario starts must also be
 playable: the player can walk and open the start menu. The fifth, s5_viridian_pokedex,
 is not made by build_states.py but by tools/build_state_s5.py; the manifest entry it adds
-carries a "builder" key, which build_states.py preserves on a rebuild.
+carries a "builder" key, which build_states.py preserves on a rebuild. So does s0_new_game
+(WP7.40, tools/build_state_s0.py): the first page of the new-game intro, which has the game's own
+options (text MID, battle scene ON) and no map, and is checked in tests/test_new_game.py.
 
 The full rebuild from power-on takes about 15 seconds, so it only runs with
 BUILD_STATES_FULL=1 in the environment. It rebuilds every state into a temporary
@@ -30,6 +32,7 @@ STATES = ROOT / "states" / "firered"
 
 SCENARIOS = ["s1_bedroom", "s2_pallet_outdoors", "s3_lab_starter_chosen", "s4_lab_after_rival",
              "s5_viridian_pokedex"]
+NEW_GAME = "s0_new_game"    # WP7.40: the intro, before the options can be changed
 FIXTURES = [
     "fx_dialog_open", "fx_dialog_printing", "fx_start_menu", "fx_rival_battle_menu",
     "fx_wild_battle_menu", "fx_wild_battle_message", "fx_route1_overworld", "fx_mid_step",
@@ -37,7 +40,7 @@ FIXTURES = [
     # extras beyond the brief's list
     "fx_yes_no", "fx_battle_move_menu", "fx_cutscene_escort",
 ]
-ALL = SCENARIOS + FIXTURES
+ALL = SCENARIOS + FIXTURES + [NEW_GAME]
 
 
 def _load_tool():
@@ -84,7 +87,10 @@ def test_state_loads_and_matches_its_digests(rom_path, tool, manifest, name):
     x, y, group, num = game.pos()
     assert [group, num] == entry["map"] and [x, y] == entry["pos"]
     assert [list(p) for p in game.party()] == entry["party"]
-    assert game.options() == (tool.TEXT_SPEED_FAST, True), "text FAST and battle scene OFF"
+    if name == NEW_GAME:
+        assert game.options() == (1, False), "a new game's own options: text MID and battle scene ON"
+    else:
+        assert game.options() == (tool.TEXT_SPEED_FAST, True), "text FAST and battle scene OFF"
     bridge.step(manifest["after_frames"])
     assert tool.frame_digest(bridge) == entry["after_sha256"]
 
@@ -138,6 +144,7 @@ def test_build_states_keeps_other_builders_entries(tmp_path, tool, manifest):
     (tmp_path / "manifest.json").write_text((STATES / "manifest.json").read_text())
     (tmp_path / "README.md").write_text((STATES / "README.md").read_text())
     states, rows = tool.carried_over(tmp_path)
-    assert set(states) == {"s5_viridian_pokedex"}
-    assert len(rows) == 1 and rows[0].startswith("| `s5_viridian_pokedex` |")
+    assert set(states) == {"s5_viridian_pokedex", NEW_GAME}
+    assert len(rows) == 2 and rows[0].startswith("| `s5_viridian_pokedex` |") and rows[1].startswith(f"| `{NEW_GAME}` |")
     assert rows[0] == tool.readme_row("s5_viridian_pokedex", states["s5_viridian_pokedex"])
+    assert rows[1] == tool.readme_row(NEW_GAME, states[NEW_GAME])

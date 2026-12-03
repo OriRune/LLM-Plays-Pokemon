@@ -337,7 +337,10 @@ def test_every_state_reads_without_error(bridge):
         from harness.gen3.mode import read_mode
         mode = read_mode(bridge, PROFILE)
         tm = read_tilemap(bridge, PROFILE, mode)
-        assert (tm is not None) == (mode.mode != "battle" and mode.detail in tmod.MAP_DETAILS), path.name
+        # The field's details, with the field's main callback (the new-game intro's text is a
+        # "dialog" over no map at all: WP7.40)
+        assert (tm is not None) == (mode.mode != "battle" and mode.detail in tmod.MAP_DETAILS
+                                    and mode.debug["callback2"] == "CB2_Overworld"), path.name
         if tm is not None:
             assert len(render(tm)) / 3.5 <= TOKEN_BUDGET, path.name
 

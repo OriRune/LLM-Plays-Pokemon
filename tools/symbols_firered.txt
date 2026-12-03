@@ -407,3 +407,24 @@ Task_OnBPressed                 # B: "Continue BOX operations?" YES/NO in state 
 Task_OnCloseBoxPressed          # the close button: "Exit from the BOX?" YES/NO in state 2
 gText_ContinueBoxOperations
 gText_ExitFromBox
+
+# --- The new-game intro (WP7.40; src/oak_speech.c) ---
+sOakSpeechResources             # struct OakSpeechResources *: hasPlayerBeenNamed u16 at +0x10, currentPage u16 at +0x12
+Task_ControlsGuide_HandleInput  # the CONTROLS pages: A next, B back (not on page 1)
+Task_PikachuIntro_HandleInput   # the three pages of text over Pikachu: input in gMain.state 1
+Task_OakSpeech_HandleGenderInput        # BOY / GIRL (Menu_ProcessInputNoWrapAround)
+Task_OakSpeech_HandleRivalNameInput     # NEW NAME and four preset names (Menu_ProcessInput, wraps)
+Task_OakSpeech_HandleConfirmNameInput   # YES / NO after "So your name is X." / "...Er, was it X?"
+CB2_ReturnFromNamingScreen      # oak_speech.c: rebuilds the scene after a naming screen
+gControlsGuide_Text_Intro       # the CONTROLS page 1 text
+sControlsGuide_Pages2And3_Strings   # const u8 *[6]: pages 2 and 3, three each
+sPikachuIntro_Strings           # const u8 *[3]
+sMaleNameChoices                # const u8 *[19]
+sFemaleNameChoices              # const u8 *[19]
+sRivalNameChoices               # const u8 *[4]
+gOtherText_NewName              # "NEW NAME"
+gText_Boy                       # "BOY"
+gText_Girl                      # "GIRL"
+gText_Controls                  # "CONTROLS", the guide's top bar
+gText_ABUTTONNext               # "{A_BUTTON}NEXT"
+gText_ABUTTONNext_BBUTTONBack   # "{A_BUTTON}NEXT {B_BUTTON}BACK"

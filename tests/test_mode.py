@@ -53,6 +53,9 @@ UP, DOWN, LEFT, RIGHT = Button.UP, Button.DOWN, Button.LEFT, Button.RIGHT
 # The action and move menus are two rows of two on screen, and the text keeps that layout.
 CHOOSE_ACTION = "What will CHARMANDER do?\n> FIGHT      BAG\n  POKéMON    RUN\nFIGHT opens the move list with the cursor on SCRATCH"
 STATE_EXPECT = {
+    # WP7.40: the new-game intro's first page (the CONTROLS guide), a page of text waiting for A
+    "s0_new_game": ("other", "dialog", True, "advance_text",
+                    "CONTROLS    [A]NEXT\nThe various buttons will be explained in\nthe order of their importance.", False),
     "s1_bedroom": ("overworld", "free", True, "movement", None, False),
     "s2_pallet_outdoors": ("overworld", "free", True, "movement", None, False),
     "s3_lab_starter_chosen": ("overworld", "free", True, "movement", None, False),

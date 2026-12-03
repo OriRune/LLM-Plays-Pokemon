@@ -76,6 +76,8 @@ EXPECTED = {
     "fx_wild_battle_menu": E((3, 19), (12, 37), "up", 3080, 1, (3, 1), (), "110000", 4, 0, "none", (0, 2, 53)),
     "fx_wild_battle_message": E((3, 19), (12, 37), "up", 3080, 1, (3, 1), (), "110000", 4, 0, "none", (0, 2, 50)),
     "fx_yes_no": E((4, 3), (10, 5), "up", 3000, 0, (0, 0), (), "000000", 2, 0, "none", (0, 1, 2)),
+    # WP7.40: the new-game intro's first page, before any map: the save blocks are still empty
+    "s0_new_game": E((0, 0), (0, 0), "unknown 0", 0, 0, (0, 0), (), "000000", 0, 0, "none", (0, 0, 0)),
     # README says "facing down"; the screenshot shows the player's back, facing the TV.
     "s1_bedroom": E((4, 1), (6, 6), "up", 3000, 0, (0, 0), (), "000000", 0, 0, "none", (0, 0, 5)),
     "s2_pallet_outdoors": E((3, 0), (6, 8), "down", 3000, 0, (0, 0), (), "000000", 0, 0, "none", (0, 0, 16)),
@@ -102,6 +104,8 @@ EXPECTED = {
 
 DEFAULT_OPTIONS = dict(text_speed="fast", battle_scene=False, battle_style="shift", sound="mono",
                        button_mode="help", frame=1)
+NEW_GAME_OPTIONS = dict(text_speed="mid", battle_scene=True, battle_style="shift", sound="mono",
+                        button_mode="help", frame=1)
 CHANGED_OPTIONS = dict(text_speed="mid", battle_scene=True, battle_style="set", sound="stereo",
                        button_mode="lr", frame=3)
 
@@ -127,12 +131,17 @@ def check(snap: Snapshot, name: str) -> None:
     assert (st.lab_scene, st.mart_scene) == (e.lab, e.mart)
     assert snap.last_battle_outcome == e.outcome
     assert (snap.play_time.hours, snap.play_time.minutes, snap.play_time.seconds) == e.play_time
-    # the same in every state
-    assert (snap.player_name, snap.rival_name, snap.gender) == ("RED", "BLUE", "boy")
-    assert (snap.trainer_id, snap.coins) == (41700, 0)
+    # the same in every state but the intro's (WP7.40: nothing chosen yet, the game's own options)
+    if name == "s0_new_game":
+        assert (snap.player_name.strip(), snap.rival_name.strip(), snap.gender) == ("", "", "boy")
+        assert (snap.trainer_id, snap.coins, snap.pc_items) == (0, 0, ())
+    else:
+        assert (snap.player_name, snap.rival_name, snap.gender) == ("RED", "BLUE", "boy")
+        assert (snap.trainer_id, snap.coins) == (41700, 0)
+        assert [(s.item_id, s.name, s.quantity) for s in snap.pc_items] == [(POTION, "Potion", 1)]
     assert snap.badges == (False,) * 8 and snap.badge_count == 0
-    assert [(s.item_id, s.name, s.quantity) for s in snap.pc_items] == [(POTION, "Potion", 1)]
-    options = CHANGED_OPTIONS if name == "bedroom_options_changed" else DEFAULT_OPTIONS
+    options = CHANGED_OPTIONS if name == "bedroom_options_changed" else NEW_GAME_OPTIONS if name == "s0_new_game" \
+        else DEFAULT_OPTIONS
     assert snap.options.__dict__ == options
     for pocket in snap.bag.values():
         for s in pocket:

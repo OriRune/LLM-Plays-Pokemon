@@ -67,8 +67,8 @@ from typing import Any, Mapping
 
 from PIL import Image
 
-from harness.gen3.milestones import MILESTONES, current_milestones
-from harness.gen3.mode import BATTLE, OVERWORLD, ModeState, read_mode
+from harness.gen3.milestones import MILESTONES, Reading, current_milestones
+from harness.gen3.mode import BATTLE, OVERWORLD, ModeState, before_world, read_mode
 from harness.gen3.profiles import profile_for
 from harness.gen3.party import (BattleState, PartyMon, STATE_BAD_CHECKSUM, STATE_OK, POKEMON_SIZE,
                                 PARTY_SIZE, battler_line, opponent_line, party_line,
@@ -190,22 +190,45 @@ def read_facts(bridge, profile) -> Facts:
     battle = _battle_for(bridge, profile, mode, party)
 
     here = f"{snap.map_group}.{snap.map_num}"
-    location = place_label(profile.map_name(snap.map_group, snap.map_num))
+    intro, named = before_world(bridge, profile)
+    location = INTRO_LOCATION if intro else place_label(profile.map_name(snap.map_group, snap.map_num))
     unreadable = [m for m in party if m.state == STATE_BAD_CHECKSUM]
     lag = bool(mode.debug.get("lag"))
     retry = bool(unreadable) or lag
     milestones_now = frozenset() if lag else current_milestones(snap, profile, party, mode)
+    if intro and not lag:   # no story yet; the GameNow stays, so a trial condition can take its start here
+        milestones_now = Reading((), milestones_now.now)
 
-    text = _facts_text(snap, mode, location, party, battle, menu_order)
+    text = _intro_text(snap, mode, named) if intro else _facts_text(snap, mode, location, party, battle, menu_order)
     # On a lag frame the main loop is mid-iteration and the save blocks may be half-copied (seen:
     # one frame at battle start where the flag count, bag and var hashes all flickered), so no
     # token is trusted. The caller settles on non-lag frames, so this does not hide real progress.
     progress = frozenset() if lag else _progress_tokens(snap, here, party, milestones_now)
     data = _facts_data(snap, mode, location, party, battle, milestones_now, retry, progress, menu_order)
+    if intro:
+        data["intro"] = True
     return Facts(text=text, dialog_text=mode.text, mode=mode.mode, location=location, progress=progress,
                  mode_state=mode, milestones_now=milestones_now, retry_advised=retry,
                  snapshot=snap, party=party, battle=battle, data=data, menu_order=menu_order,
                  switch_chosen=battle is not None and switch_chosen(bridge, profile, battle.player))
+
+
+INTRO_LOCATION = "the new game's introduction"
+"""The location label while no map is loaded yet (``mode.before_world``: the new-game intro, WP7.40).
+Until then the save block's map reads 0.0, which is the Battle Colosseum's number, and the house was
+not yet "left", so the label, the milestones and the facts block say neither."""
+
+
+def _intro_text(snap: Snapshot, mode: ModeState, named: bool) -> str:
+    """The facts block before the game world exists (the new-game intro, WP7.40): the name once it is
+    chosen (until then the save block holds none, or the random default the naming screen starts from),
+    that there is no place yet, and the mode (the CONTROLS and Pikachu pages are pages of text, not a
+    dialog box). No position, party, bag or money: there are none yet."""
+    name = snap.player_name if named and snap.player_name else "(not chosen yet)"
+    words = "a page of text is shown" if mode.debug.get("intro_page") else mode_words(mode)
+    return "\n".join([f"Name: {name}",
+                      "Location: none yet: this is the new game's introduction, before the game world",
+                      f"Mode: {words}"])
 
 
 OWN_HOUSE = "Player's House"
@@ -268,7 +291,7 @@ def facts_text(facts: Facts, status_ages: Mapping[tuple[int, int], str] | None =
     shows it: ``2. Wartortle Lv 21, HP 40/63, paralysis (since 312 turns ago), BUBBLE 20/30, ...``, and the
     same words in the active Pokémon's battle line when it is shown whole. ``facts.text`` itself has no
     ages (``read_facts`` has no clock). Only the age: never what the condition does or how it ends."""
-    if not status_ages:
+    if not status_ages or facts.data.get("intro"):
         return facts.text
     return _facts_text(facts.snapshot, facts.mode_state, facts.location, facts.party, facts.battle,
                        facts.menu_order, status_ages)

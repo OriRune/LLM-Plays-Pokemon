@@ -372,4 +372,23 @@ SYMBOLS = {
     "Task_OnCloseBoxPressed":                                     (0x0808EBB0, 0x134),  # l
     "gText_ContinueBoxOperations":                                (0x08418379, 0x19),  # g
     "gText_ExitFromBox":                                          (0x08418208, 0x13),  # g
+    "sOakSpeechResources":                                        (0x0203B108, 0x4),  # l
+    "Task_ControlsGuide_HandleInput":                             (0x0812F0B0, 0xD0),  # l
+    "Task_PikachuIntro_HandleInput":                              (0x0812F4A8, 0x284),  # l
+    "Task_OakSpeech_HandleGenderInput":                           (0x0812FFA4, 0x4C),  # l
+    "Task_OakSpeech_HandleRivalNameInput":                        (0x08130324, 0x90),  # l
+    "Task_OakSpeech_HandleConfirmNameInput":                      (0x08130554, 0xFC),  # l
+    "CB2_ReturnFromNamingScreen":                                 (0x08130C64, 0x2C8),  # l
+    "gControlsGuide_Text_Intro":                                  (0x081C582D, None),  # g
+    "sControlsGuide_Pages2And3_Strings":                          (0x08463074, 0x18),  # l
+    "sPikachuIntro_Strings":                                      (0x08462EF0, 0xC),  # l
+    "sMaleNameChoices":                                           (0x0846308C, 0x4C),  # l
+    "sFemaleNameChoices":                                         (0x084630D8, 0x4C),  # l
+    "sRivalNameChoices":                                          (0x08463124, 0x10),  # l
+    "gOtherText_NewName":                                         (0x081C574F, None),  # g
+    "gText_Boy":                                                  (0x08415D93, 0x4),  # g
+    "gText_Girl":                                                 (0x08415D97, 0x5),  # g
+    "gText_Controls":                                             (0x08415D2C, 0x9),  # g
+    "gText_ABUTTONNext":                                          (0x08415D48, 0x7),  # g
+    "gText_ABUTTONNext_BBUTTONBack":                              (0x08415D50, 0xE),  # g
 }

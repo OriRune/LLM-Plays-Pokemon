@@ -217,6 +217,13 @@ def test_every_state_facts_are_consistent(bridge, path):
     before = bridge.frame_count()
     f = facts(bridge)
     assert bridge.frame_count() == before  # read-only
+    if f.data.get("intro"):
+        # WP7.40: before any map is loaded (the new-game intro) there is no place, party or bag yet, and no
+        # name until the player chooses one: three lines, the same labels first.
+        assert [line.split(":")[0] for line in f.text.splitlines()] == ["Name", "Location", "Mode"]
+        assert f.text.startswith("Name: (not chosen yet)\nLocation: none yet") and not f.milestones_now
+        assert f"map:{f.snapshot.map_group}.{f.snapshot.map_num}" in f.progress and not f.retry_advised
+        return
     assert f.text.splitlines()[0] == f"Name: {f.snapshot.player_name}"      # WP7.13: who the player is
     assert f.text.splitlines()[1].startswith("Location: ")
     assert "Player's House" not in f.text and "Player's House" not in f.location
