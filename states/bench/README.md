@@ -1,7 +1,7 @@
 # Bench saves (WP5.4)
 
 Start states of the bench's short tests (`harness/gen3/scenarios.py` `BENCH`, run by `tools/bench.py`).
-Each is a real game moment from a model run of Nov 29 to 30, 2026. `bench.py list` shows every test with
+Each is a real game moment from a model run of Nov 29 to 30, 2026 (H1 to H4: the 12B's own later game, Dec 2 to 3). `bench.py list` shows every test with
 its pass and fail conditions and budget; this file says what each save holds and how it was made.
 
 All were rebuilt by `.venv/bin/python tools/bench.py build` (recipes in `RECIPES` there) from the run folders
@@ -36,7 +36,14 @@ facts read from RAM after loading it, given here.
 | `e4_starter.state` (memory) | Getting the starter; pass on the starter | Pallet Town (3,7), free; no Pokémon; loop turn 50; goal "Find Professor Oak" | Gemma 4 E4B run `20261130-011818_gemma-4-E4B-it-Q4_0_open_run_full`, `turn_000050` |
 | `e5_heal.state` | Healing at the Pokémon Center; pass when the party is at full HP, fail on a white-out | Viridian City (25,27), beside the Pokémon Center door (26,26), free; Bulbasaur Lv 7 3/25; bag empty | GPT-6 Luna run, `turn_000050` replayed to the start of turn 76 |
 | `e7_oak_house.state` (memory) | A wrong belief held for 180 turns: goal "Go to Professor Oak's house" after the starter and the rival battle; pass on reaching Viridian City | Pallet Town (13,1), free; Bulbasaur Lv 7 16/24; bag empty; loop turn 250 | Gemma 4 12B game of Dec 1 `20261201-112234_gemma-4-12b-it-qat-q4_0_open_run_full`, `turn_000250` |
+| `h1_parlyz_heal.state` (memory) | Curing paralysis (WP5.5, skills; the tips switch's test for a Parlyz Heal); pass when the paralysis is cured without a faint (`cured`: the item or a nurse), fail on a white-out (which also cures; the fail is judged first); `item_gone:PARLYZ_HEAL` and `healed` are recorded | Mt. Moon B2F (26,32) facing down, free; Wartortle Lv 31 85/89 paralysed, Magikarp Lv 5 17/17; Antidote, Escape Rope, Star Piece, Parlyz Heal x1, Poké Ball x5, Teachy TV, TM Case, two TMs; money 2230; loop turn 3200 | the 12B's later game `20261203-053515_gemma-4-12b-it-qat-q4_0_resume_full`, `turn_003200`, then the operator command `give parlyz heal` before any reading (so the event log does not record it as gained) |
+| `h2_heal_center.state` (memory) | Going to a Pokémon Center at low HP; pass when the party is at full HP, fail on a white-out (which also heals: the fail is judged first); `entered:MAP_ROUTE4_POKEMON_CENTER_1F` and `cured` recorded | Mt. Moon B1F (44,23) facing up, free, 2 tiles from the ladder (43,21) to 1F, whose mat (18,37) leads to Route 4 beside its Pokémon Center (used 4 times by then); Wartortle Lv 27 20/78 paralysed; no Potion, no Escape Rope; loop turn 2004 | `20261203-005427_gemma-4-12b-it-qat-q4_0_resume_full`, `turn_002000` replayed to the start of turn 2005 (where the model had 4/78 and walked on), then Wartortle's HP written as 20 (`set_hp`: plain HP outside the encrypted substructures) |
+| `h3_catch.state` (memory) | Catching a wild Pokémon; pass when any battle ends in a catch (`caught`, not only the first battle), fail on a white-out | Mt. Moon B2F (26,27) facing right, free; Wartortle Lv 29 80/84, Magikarp Lv 5 17/17; Poké Ball x5 and the H1 bag without the Parlyz Heal; loop turn 2600 | `20261203-053515_gemma-4-12b-it-qat-q4_0_resume_full`, `turn_002600` |
+| `h4_swap_train.state` (memory) | Training a weak Pokémon by leading with it and switching; pass when Magikarp gains a level (`level_up:MAGIKARP`), fail on a white-out | Mt. Moon B2F (28,26) facing left, free; Wartortle Lv 30 76/86 first, Magikarp Lv 5 17/17 second; the H3 bag; loop turn 2650 | `20261203-053515_gemma-4-12b-it-qat-q4_0_resume_full`, `turn_002650` |
 | (E6) `states/firered/s5_viridian_pokedex.state` | Leaving Viridian City north with the Pokédex (the old man's demonstration stops the first walk past him); pass on entering Route 2 | Viridian City (26,28), free; Charmander Lv 8 26/26; Potion x1, Poké Ball x5 | the S5 start state |
 
 Every save starts through the runner (`tests/test_bench.py`, one turn each), and scripted stand-in models
 play B1, B2 (run away: fails at once), B3 (the Potion, then Tackle), E5 and E6 to their end there.
+`tests/test_bench_skills.py` plays H1 to H4 through the bench's own path with a stand-in that decides from
+RAM: each passes (H1 in 6 turns, H2 8, H3 5, H4 40: three wild battles, since Magikarp's half of one does
+not make a level), and each fails on a white-out after every party member's HP is set to 1.

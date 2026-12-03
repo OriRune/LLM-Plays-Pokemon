@@ -1,0 +1,53 @@
+# Bench base for the tips experiment (WP5.5; the user's decision of Dec 3, 2026: game knowledge only as its
+# own measured help level). Gemma 4 12B QAT Q4_0 (tools/serve_model.py start gemma12q4) with exactly the
+# help of configs/long_12b_later.toml, the config its later game (Mt. Moon, turns 854 to 3537) was played
+# with; the skills tests H1 to H4 start from that game with its memory.
+#   .venv/bin/python tools/bench.py run configs/bench_12b_later_base.toml configs/bench_12b_tip_*.toml \
+#     --tests H1,H2,H3,H4 --seeds 3
+# This arm: no tips.
+
+[model]
+base_url = "http://127.0.0.1:8081/v1"
+name = "gemma-4-12b-it-qat-q4_0"
+temperature = 0.2
+max_tokens = 500
+thinking = "medium"
+thinking_style = "chat_template_kwargs"
+thinking_max_tokens = 2000
+# A call the server fails (its repeated-token runaway is caught as one) is tried again after 10 s:
+# 5 turns of the last run were skipped that way.
+outage_wait_s = 60
+thinking_reflections = "none"
+request_timeout_s = 120.0
+json_schema = false
+
+[help]
+preset = "full"
+notes = false
+commentary = true
+knowledge_base = true
+reflection = true
+side_goals = true
+pathfinder = true
+walk_around = true
+place_notes = true
+thinking_on_demand = true
+explore_target = true
+menu_choice = true
+asked_line = true
+event_log = true
+goal_check = true
+
+[run]
+scenario = "open_run"
+trials = 1
+rom_path = "../Pokemon Fire Red.gba"
+runs_dir = "../runs"
+base_seed = 1000
+checkpoint_interval = 50
+
+# The rays map (row spans plus what lies along the four lines from the player): Gemma 12B answered
+# 92% of 423 questions about real maps right with it, 84% with spans, 73% with the grid (tools/probe_map.py).
+[prompt]
+map_style = "rays"
+choice_types = false

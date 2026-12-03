@@ -12,7 +12,8 @@ reuse its prompt cache)::
       1. Rules, then the adapter's game text         always; the "note" field
                                                      is offered only if notes is on
     user message
-      2. ## Summary of earlier turns                 only when turn_summary is on and
+      2. ## Tips from the person running this game  present iff tips is on: prompt.tips, one per line
+         ## Summary of earlier turns                 only when turn_summary is on and
                                                      a summary exists; otherwise absent
       3. ## Your notes                               present iff notes is on; "(none)" if empty
          ## Goals set by the person running this game  only while the operator has pinned goals
@@ -1077,6 +1078,20 @@ def _goal_note(notes: Mapping[str, str] | None, goal: str) -> str:
     return f"\n     ({note})" if note else ""
 
 
+TIPS_TITLE = "Tips from the person running this game"
+"""The section of ``prompt.tips`` (``help.tips``, WP5.5): first in the user message, since it never changes
+(a runtime's prompt cache keeps it), and just before the pinned goals, events and goals it may bear on.
+In the reflection it comes right before the events and the goals."""
+
+
+def tips_section(config) -> list[tuple[str, str]]:
+    """``[("tips", section)]`` under ``help.tips`` with tips to show, else ``[]``. The tips are the config's
+    own sentences, each on its own line as written; nothing is cut."""
+    if not (config.help.tips and config.prompt.tips):
+        return []
+    return [("tips", _section(TIPS_TITLE, "\n".join(f"- {t}" for t in config.prompt.tips)))]
+
+
 ASKED_TITLE = "What the game last asked of you"
 """The section of ``Observation.asked_text`` (``help.asked_line``), right before the goals."""
 
@@ -1427,7 +1442,7 @@ def build_prompt(
     )
 
     # Parts that come before the image.
-    head: list[tuple[str, str]] = []
+    head: list[tuple[str, str]] = tips_section(config)
 
     if switches.turn_summary and summary and summary.strip():
         head.append(("summary", _section("Summary of earlier turns", summary.strip())))
@@ -2019,6 +2034,7 @@ def build_reflection_prompt(
         dialog = _trim_block(observation.dialog_text)
         body.append(("dialog", _section("Dialog", dialog or NONE_MARKER)))
         context_parts.append(dialog)
+    body += tips_section(config)
     if switches.event_log and switches.ram_facts and (observation.events_text or "").strip():
         body.append(("events", _section(EVENTS_TITLE, observation.events_text.strip("\n"))))
     if switches.asked_line and switches.ram_facts and (observation.asked_text or "").strip():

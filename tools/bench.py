@@ -2,8 +2,10 @@
 
     .venv/bin/python tools/bench.py list
         The tests: id, group, start, memory, pass and fail conditions, budget.
-    .venv/bin/python tools/bench.py run CONFIG.toml [CONFIG2.toml ...] (--tests B3,E1 | --group battles|errands|all)
+    .venv/bin/python tools/bench.py run CONFIG.toml [CONFIG2.toml ...] (--tests B3,E1 | --group battles|errands|skills|all)
             [--seeds 3] [--runs-dir DIR] [--dry-run]
+        A config written ``CONFIG.toml@H1,H3`` plays only those of the tests asked for (WP5.5: one tip
+        config per skills test beside a base that plays them all).
         Play every (config, test, seed) one after another through the normal runner, each as an
         ordinary run folder (every turn logged, replayable, auditable) whose run.json carries
         ``tags``: bench test, config file and digest, seed. Triples already finished in the runs
@@ -55,6 +57,7 @@ from harness.core.runner import idle_frames_for  # noqa: E402
 from harness.core.saves import KNOWLEDGE_SUFFIX, LOOP_SUFFIX, NOTES_SUFFIX, file_sha1, read_checkpoint  # noqa: E402
 from harness.gen3.scenarios import BENCH, BENCH_STATES, BenchTest, bench_table  # noqa: E402
 
+GROUPS = ("battles", "errands", "skills")
 FINISHED = ("passed", "failed", "budget")
 """End reasons of a trial that counts as done; an error or a stop is played again."""
 STARTS_DIR = ".bench_starts"
@@ -71,7 +74,7 @@ OUTCOME_WORD = {"battle_caught": "caught", "battle_won": "won", "battle_ran": "r
 
 def pick_tests(tests: str | None, group: str | None) -> list[BenchTest]:
     """The tests named in ``tests`` (comma-separated ids, any case) or the ``group`` (battles,
-    errands, all), in bench order. ValueError for an unknown id or group, or neither given."""
+    errands, skills, all), in bench order. ValueError for an unknown id or group, or neither given."""
     table = {k.casefold(): v for k, v in bench_table().items()}
     if tests:
         out = []
@@ -80,11 +83,11 @@ def pick_tests(tests: str | None, group: str | None) -> list[BenchTest]:
                 raise ValueError(f"unknown bench test {key!r}; known: {', '.join(t.id for t in BENCH)}")
             out.append(table[key.casefold()])
         return sorted(set(out), key=BENCH.index)
-    if group in ("battles", "errands"):
+    if group in GROUPS:
         return [t for t in BENCH if t.group == group]
     if group == "all":
         return list(BENCH)
-    raise ValueError("give --tests B1,E2 or --group battles|errands|all")
+    raise ValueError(f"give --tests B1,E2 or --group {'|'.join(GROUPS)}|all")
 
 
 def _conditions(test: BenchTest) -> str:
@@ -174,12 +177,18 @@ def finished_keys(runs_dir: Path) -> set[tuple[str, str, str, int]]:
 
 
 def plan(config_paths: Iterable[str], tests: list[BenchTest], seeds: int) -> list[Job]:
+    """Every (config, test, seed) to play. A config given as ``FILE@H1,H2`` plays only those of ``tests``
+    (an arm that differs from the base only for some tests, such as one tip for one test)."""
     jobs = []
     for raw in config_paths:
+        raw, _, only = str(raw).partition("@")
+        wanted = {t.id for t in pick_tests(only, None)} if only else None
         path = Path(raw).resolve()
         config = load_config(path)
         digest = _digest(path)
         for test in tests:
+            if wanted is not None and test.id not in wanted:
+                continue
             for n in range(1, seeds + 1):
                 jobs.append(Job(path, config, digest, test, n))
     return jobs
@@ -428,7 +437,7 @@ def report(runs_dir: Path, since: str | None = None) -> str:
                 hp = f"{100 * statistics.mean(hps):.0f}%" if hps else "-"
                 outcomes = ", ".join(f"{w} {n}" for w, n in words.items())
                 lines.append(f"| {test} | {cfg} | {outcomes} | {per} | {hp} |")
-    errands = [t for t in tests if t in table and table[t].group == "errands"]
+    errands = [t for t in tests if t in table and table[t].group in ("errands", "skills")]
     if errands:
         lines += ["", "## Errands: turn the start map was first left (per seed; - never)", ""]
         lines.append("| test | config | left at | end |")
@@ -465,7 +474,10 @@ class Recipe:
     actions are replayed turn by turn up to ``to_turn`` (the save is the game at the *start* of
     that turn; each turn's position, facing, mode and party HP are checked against the log, and a
     mismatch fails the build), then ``drive`` (actions of our own: a spot the run never stood on, or
-    the way past a stretch of the log that no longer replays) is played.
+    the way past a stretch of the log that no longer replays) is played. A drive item is a button name,
+    ``{"walk_to": [x, y]}``, ``"FACE_UP"``, ``{"cheat": "give parlyz heal"}`` (an operator command,
+    ``Gen3Adapter.operator_command``) or ``{"set_hp": [slot, hp]}`` (a party member's HP, written in RAM:
+    HP sits outside the encrypted part of ``struct Pokemon``, so no checksum changes).
     ``memory`` saves keep the sidecars: the adapter's, written by ``save_checkpoint``; the knowledge
     base, notes, story and loop sidecar copied from ``memory_from`` (default: the checkpoint)."""
 
@@ -511,6 +523,17 @@ RECIPES: dict[str, Recipe] = {
                          memory=True, note="Gemma 4 E4B run, turn 50"),
     "e7_oak_house": Recipe("20261201-112234_gemma-4-12b-it-qat-q4_0_open_run_full", "checkpoints/turn_000250.state",
                            memory=True, note="Gemma 4 12B game of Dec 1 (names, seed 1001), turn 250"),
+    # WP5.5, the skills tests: the 12B's own later game (Gemma 4 12B, resumed through Mt. Moon, Dec 2 to 3).
+    "h1_parlyz_heal": Recipe("20261203-053515_gemma-4-12b-it-qat-q4_0_resume_full", "checkpoints/turn_003200.state",
+                             drive=({"cheat": "give parlyz heal"},), memory=True,
+                             note="Gemma 4 12B later game, turn 3200, Wartortle paralysed; a Parlyz Heal given"),
+    "h2_heal_center": Recipe("20261203-005427_gemma-4-12b-it-qat-q4_0_resume_full", "checkpoints/turn_002000.state",
+                             2005, drive=({"set_hp": [0, 20]},), memory=True,
+                             note="Gemma 4 12B later game, turn 2005 (it had 4/78 there), Wartortle's HP set to 20"),
+    "h3_catch": Recipe("20261203-053515_gemma-4-12b-it-qat-q4_0_resume_full", "checkpoints/turn_002600.state",
+                       memory=True, note="Gemma 4 12B later game, turn 2600"),
+    "h4_swap_train": Recipe("20261203-053515_gemma-4-12b-it-qat-q4_0_resume_full", "checkpoints/turn_002650.state",
+                            memory=True, note="Gemma 4 12B later game, turn 2650, Magikarp Lv 5 second"),
     "e5_heal": Recipe("20261130-185513_openai-gpt-6-luna_open_run_full", "checkpoints/turn_000050.state", 76,
                       note="GPT-6 Luna run; Bulbasaur at 3/25 beside the Pokémon Center"),
 }
@@ -585,6 +608,14 @@ def build_one(name: str, recipe: Recipe, from_runs: Path, out_dir: Path) -> list
         turn = recipe.to_turn - 1
     auto = run_config.help.auto_advance_text
     for item in recipe.drive:
+        if isinstance(item, dict) and "cheat" in item:
+            out = adapter.operator_command(item["cheat"])
+            lines.append(f"  operator command {item['cheat']!r}: " + " ".join(out.split()))
+            continue
+        if isinstance(item, dict) and "set_hp" in item:
+            slot, hp = item["set_hp"]
+            lines.append(f"  {set_party_hp(adapter, slot, hp)}")
+            continue
         if item == "FACE_UP":     # face up without moving: a short press only turns (AGENTS.md, input timing)
             if adapter.observe().facts.get("facing") != "up":
                 adapter.bridge.set_keys([Button.UP])
@@ -620,6 +651,27 @@ def build_one(name: str, recipe: Recipe, from_runs: Path, out_dir: Path) -> list
         adapter.bridge.save_state(dst)
     lines.append("  facts: " + describe_facts(facts))
     return lines
+
+
+def set_party_hp(adapter, slot: int, hp: int) -> str:
+    """Write party member ``slot``'s HP (``Pokemon.hp``, plain u16 at 0x56, outside the encrypted
+    substructures and their checksum). Refuses 0 (a faint is the game's to make) and more than max HP."""
+    import struct
+
+    from harness.gen3.party import MON_HP, MON_MAX_HP, POKEMON_SIZE, read_party
+
+    party = [m for m in read_party(adapter.bridge, adapter.profile) if m.state != "empty"]
+    if not 0 <= slot < len(party) or party[slot].state != "ok":
+        raise ValueError(f"set_hp: no readable party member in slot {slot}")
+    mon = party[slot]
+    if not 0 < hp <= mon.max_hp:
+        raise ValueError(f"set_hp: {hp} is not within 1..{mon.max_hp}")
+    base = adapter.profile.symbol("gPlayerParty") + slot * POKEMON_SIZE
+    if struct.unpack("<H", adapter.bridge.read_range(base + MON_MAX_HP, 2))[0] != mon.max_hp:
+        raise RuntimeError("set_hp: the party slot does not read back as decoded")
+    adapter.bridge.write_range(base + MON_HP, struct.pack("<H", hp))
+    after = read_party(adapter.bridge, adapter.profile)[slot]
+    return f"set {after.species}'s HP {mon.hp} -> {after.hp}/{after.max_hp}"
 
 
 def describe_facts(facts: dict[str, Any]) -> str:
@@ -669,7 +721,7 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("run", help="play tests for several seeds and configs")
     p.add_argument("configs", nargs="+")
     p.add_argument("--tests")
-    p.add_argument("--group", choices=("battles", "errands", "all"))
+    p.add_argument("--group", choices=(*GROUPS, "all"))
     p.add_argument("--seeds", type=int, default=3)
     p.add_argument("--runs-dir")
     p.add_argument("--dry-run", action="store_true")

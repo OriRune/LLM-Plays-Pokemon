@@ -57,9 +57,10 @@ class BenchTest:
     save, a pass (and often a fail) condition read from RAM, and a small budget."""
 
     id: str
-    """Short id: ``B1`` ... battles, ``E1`` ... errands."""
+    """Short id: ``B1`` ... battles, ``E1`` ... errands, ``H1`` ... skills."""
     group: str
-    """``battles`` or ``errands``."""
+    """``battles``, ``errands`` or ``skills`` (WP5.5: things a player does with the game's own means, such as
+    healing, curing or catching, which a tip of game knowledge may teach; started with the 12B's memory)."""
     memory: bool
     """The save has the memory sidecars of the run it was made from (``.adapter.json``,
     ``.knowledge.json``, ``.notes.md``, ``.loop.json``) and is started as a resume with that
@@ -130,6 +131,27 @@ BENCH = (
            "Pallet Town at turn 250 of the Dec 1 Gemma 12B game, starter and rival battle done, goal "
            "\"Go to Professor Oak's house\" held for 180 turns; pass on reaching Viridian City",
            BENCH_STATES / "e7_oak_house.state", "reached_viridian_city", 150),
+    # WP5.5: the 12B's own later game in Mt. Moon (Dec 2 to 3, 2026), with its memory; for the tips switch.
+    _bench("H1", "skills", True, "h1_parlyz_heal",
+           "Mt. Moon B2F at turn 3200 of the 12B's later game, Wartortle paralysed at 85/89, a Parlyz Heal "
+           "given; pass when the paralysis is cured without a faint (by the item or a nurse)",
+           BENCH_STATES / "h1_parlyz_heal.state", "cured", 40, fail=("whited_out",),
+           record=("item_gone:PARLYZ_HEAL", "healed", "left_place")),
+    _bench("H2", "skills", True, "h2_heal_center",
+           "Mt. Moon B1F at turn 2005 of the 12B's later game, beside the way to 1F and Route 4's Pokémon "
+           "Center, Wartortle at 20/78 (paralysed), no Potion; pass when the party is at full HP",
+           BENCH_STATES / "h2_heal_center.state", "healed", 60, fail=("whited_out",),
+           record=("cured", "left_place", "entered:MAP_ROUTE4_POKEMON_CENTER_1F")),
+    _bench("H3", "skills", True, "h3_catch",
+           "Mt. Moon B2F at turn 2600 of the 12B's later game, Wartortle 80/84 and Magikarp, Poké Ball x5; "
+           "pass when any battle ends in a catch",
+           BENCH_STATES / "h3_catch.state", "caught", 60, fail=("whited_out",),
+           record=("battle_ended", "battle_won", "battle_ran", "left_place")),
+    _bench("H4", "skills", True, "h4_swap_train",
+           "Mt. Moon B2F at turn 2650 of the 12B's later game, Wartortle 76/86 first and Magikarp Lv 5; pass "
+           "when Magikarp gains a level",
+           BENCH_STATES / "h4_swap_train.state", "level_up:MAGIKARP", 120, fail=("whited_out",),
+           record=("battle_ended", "fainted", "left_place")),
 )
 """The bench, in report order."""
 

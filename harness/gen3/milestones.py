@@ -50,6 +50,8 @@ battle_ended           a battle that was running at the start, or began after it
 battle_won             it ended with ``gBattleOutcome`` won (1) or caught (7): the foe was beaten
                        either way. A catch also gives ``battle_caught``
 battle_caught          it ended with the foe caught (7)
+caught                 any battle of the trial, not only the first, ended with the foe caught (7):
+                       for a test that may fight a few battles before it tries a ball
 battle_ran             the player ran (4) or teleported out (5)
 battle_fled            the foe fled or teleported (6, 10): it ended with no winner
 battle_lost            it ended lost (2), drawn (3) or forfeited (9). A fail condition
@@ -57,14 +59,22 @@ whited_out             every Pokémon in the party is at 0 HP, in battle or in t
                        the last faint, before the battle's end). A fail condition
 fainted                more party members are at 0 HP than at the start (any one fainted)
 healed                 every Pokémon in the party is at full HP, and at the start one was not
+cured                  no Pokémon in the party has a status condition (poison, paralysis, sleep,
+                       burn, freeze), at the start one had, and no more are at 0 HP than at the
+                       start (fainting clears a status too)
 left_place             the map is not the start map
 entered:<MAP_CONST>    the map is ``<MAP_CONST>`` (pret constant: ``entered:MAP_ROUTE2``), and the
                        trial did not start there or has left it since
 item_gone:<ITEM>       the bag holds fewer of ``<ITEM>`` (its name as the game prints it; case,
                        spaces and underscores ignored: ``item_gone:POTION``) than at the start
+level_up:<SPECIES>     a party member of ``<SPECIES>`` (its name as the game prints it, compared like
+                       an item's: ``level_up:MAGIKARP``) is at a higher level than the highest of
+                       that species at the start. Never true when the species was not in the party
+                       at the start (a new member is not a level gained). An evolution changes the
+                       species name, so it ends the condition's reach: judge before it can happen
 =====================  ==========================================================================
 
-Only the first battle's end is judged: the battle conditions latch at the first end seen, with its
+Only the first battle's end is judged (``caught`` aside): the battle conditions latch at the first end seen, with its
 outcome, so a later battle never adds another outcome. ``gBattleOutcome`` is read on the reading
 where ``inBattle`` clears; the game sets it before that and keeps it until the next battle starts.
 The start ("baseline") is the reading the tracker is reset with when it carries one (a scenario's
@@ -115,17 +125,19 @@ CONDITIONS = (
     "battle_ended",
     "battle_won",
     "battle_caught",
+    "caught",
     "battle_ran",
     "battle_fled",
     "battle_lost",
     "whited_out",
     "fainted",
     "healed",
+    "cured",
     "left_place",
 )
 """Trial conditions without a parameter, in the order they are reported."""
 
-PARAM_CONDITIONS = ("entered:", "item_gone:")
+PARAM_CONDITIONS = ("entered:", "item_gone:", "level_up:")
 """Prefixes of the conditions that take a parameter."""
 
 _OUTCOME_CONDITIONS = {
@@ -166,6 +178,10 @@ class GameNow:
     """(HP, max HP) of each party member; None when a slot could not be read this frame."""
     items: Mapping[str, int] = field(default_factory=dict)
     """Bag quantity per item (``_item_key`` of its name), all pockets together."""
+    levels: tuple[tuple[str, int], ...] = ()
+    """(species key (``_item_key`` of its name), level) of each party member that could be read."""
+    statused: bool | None = None
+    """A party member has a status condition; None when a slot could not be read this frame."""
 
 
 class Reading(frozenset):
@@ -187,8 +203,12 @@ def game_now(snapshot, profile, party=None, mode=None) -> GameNow | None:
         return None
     members = [m for m in party if getattr(m, "state", None) != "empty"]
     hp = None
+    statused = None
     if all(getattr(m, "state", None) == "ok" for m in members):
         hp = tuple((int(m.hp), int(m.max_hp)) for m in members)
+        statused = any(int(getattr(m, "status", 0) or 0) for m in members)
+    levels = tuple((_item_key(m.species), int(m.level)) for m in members
+                   if getattr(m, "state", None) == "ok" and getattr(m, "species", None))
     items: dict[str, int] = {}
     for stacks in (getattr(snapshot, "bag", None) or {}).values():
         for stack in stacks:
@@ -202,6 +222,8 @@ def game_now(snapshot, profile, party=None, mode=None) -> GameNow | None:
         outcome=str(getattr(snapshot, "last_battle_outcome", "none")),
         hp=hp,
         items=items,
+        levels=levels,
+        statused=statused,
     )
 
 
@@ -311,6 +333,8 @@ class MilestoneTracker:
             self._battle_on = True
         elif self._battle_on:
             self._battle_on = False
+            if now.outcome == "caught":         # every battle's end, not only the first
+                true.add("caught")
             if not self._battle_judged and not _BATTLE_CONDITIONS & set(self._reached):   # the first end only
                 self._battle_judged = True
                 true.add("battle_ended")
@@ -323,6 +347,9 @@ class MilestoneTracker:
             if base.hp is not None and all(hp >= top for hp, top in now.hp) \
                     and not all(hp >= top for hp, top in base.hp):
                 true.add("healed")
+        if now.statused is False and base.statused and now.hp and base.hp is not None \
+                and sum(hp == 0 for hp, _ in now.hp) <= sum(hp == 0 for hp, _ in base.hp):
+            true.add("cured")       # a faint also clears a status: that is not a cure
         if now.map != base.map:
             true.add("left_place")
             self._left_once = True
@@ -334,6 +361,11 @@ class MilestoneTracker:
             elif name.startswith("item_gone:"):
                 key = _item_key(name.split(":", 1)[1])
                 if now.items.get(key, 0) < base.items.get(key, 0):
+                    true.add(name)
+            elif name.startswith("level_up:"):
+                key = _item_key(name.split(":", 1)[1])
+                before = [lv for sp, lv in base.levels if sp == key]
+                if before and any(sp == key and lv > max(before) for sp, lv in now.levels):
                     true.add(name)
         return true & self._watch
 

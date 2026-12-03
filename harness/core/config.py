@@ -91,6 +91,13 @@ in the window does the prompt mention it (one sentence in the Notice section); s
 item presses nothing and the feedback says it is offered only after a notice. The loop tells
 ``Adapter.act`` whether it is offered (``explore=``) and logs the window in ``extra["explore"]``.
 
+``tips`` (opt-in, in no preset; WP5.5, the user's decision of Dec 3, 2026: game knowledge is allowed only as
+its own measured help level, never in the defaults) shows the sentences of ``prompt.tips``, as written, in a
+section of every prompt and reflection ("Tips from the person running this game"). They belong to the
+config (recorded in the run's ``config.toml``), not to the operator: a trial with tips is not assisted and
+the tips are not cut after ``prompt.hint_turns``. The switch on with no tips, or tips with the switch off,
+is an error.
+
 ``walk_around`` (opt-in, in no preset, needs ``pathfinder``) is help that acts: when the model's
 actions begin with a run of direction presses that is blocked before its last press, the adapter
 walks the player around what is in the way to the tile the run would have ended on, when that
@@ -190,6 +197,7 @@ HELP_SWITCHES: tuple[str, ...] = (
     "menu_choice",
     "goal_ladder",
     "explore_action",
+    "tips",
 )
 
 # ---- NOT YET IMPLEMENTED ---------------------------------------------------
@@ -209,7 +217,7 @@ NOT_IMPLEMENTED_SWITCHES: frozenset[str] = frozenset(
 OPT_IN_SWITCHES: frozenset[str] = frozenset(
     {"knowledge_base", "reflection", "commentary", "side_goals", "pathfinder", "place_notes", "walk_around",
      "thinking_on_demand", "explore_target", "visit_record", "goal_check", "event_log",
-     "asked_line", "goal_review", "goal_ladder", "explore_action"}
+     "asked_line", "goal_review", "goal_ladder", "explore_action", "tips"}
 )
 
 _BASELINE_ON = frozenset(
@@ -295,6 +303,19 @@ def _str(label: str, v: Any) -> str:
     if not v.strip():
         raise ConfigError(f"{label}: must not be empty")
     return v
+
+
+def _tips(label: str, v: Any) -> tuple[str, ...]:
+    """A list of tips: each a string that is not empty and holds no line break (one tip, one line)."""
+    if not isinstance(v, (list, tuple)):
+        raise ConfigError(f"{label}: expected a list of strings, got {v!r}")
+    out = []
+    for i, tip in enumerate(v):
+        tip = _str(f"{label}[{i}]", tip).strip()
+        if "\n" in tip or "\r" in tip:
+            raise ConfigError(f"{label}[{i}]: one tip is one line; split it into several tips")
+        out.append(tip)
+    return tuple(out)
 
 
 def _path(label: str, v: Any) -> Path:
@@ -490,6 +511,7 @@ class HelpConfig:
     menu_choice: bool | None = None
     goal_ladder: bool | None = None
     explore_action: bool | None = None
+    tips: bool | None = None
 
     def __post_init__(self) -> None:
         _str("help.preset", self.preset)
@@ -702,6 +724,11 @@ class PromptConfig:
     aside and refuses it until the game changes). Off by default: in the first bench trials (Dec 2, 2026)
     the 12B answered yes all 7 times it was asked, of its own exploring goals too, and was then refused
     when it wrote them again."""
+    tips: tuple[str, ...] = ()
+    """Under ``help.tips``: sentences of game knowledge from the person running the game, shown as they are,
+    one line each, in every prompt ("Tips from the person running this game"). Part of the config, so a run's
+    ``config.toml`` records them; never cut and never counted as an operator's hint. A list that is not
+    empty needs the switch on, and the switch needs a list that is not empty."""
     reply_rescue: bool = True
     """A reply that is not JSON alone but holds exactly one complete JSON object (prose before it, a
     code fence after a sentence) is used, and the turn record says it was rescued. False keeps the
@@ -750,6 +777,7 @@ class PromptConfig:
         _bool("prompt.target_with_goals", self.target_with_goals)
         _bool("prompt.comments_in_history", self.comments_in_history)
         _str("prompt.map_style", self.map_style)
+        _set(self, "tips", _tips("prompt.tips", self.tips))
         if self.goal_review_limit not in ("plan", "drop"):
             raise ConfigError(f'prompt.goal_review_limit: must be "plan" or "drop", got {self.goal_review_limit!r}')
 
@@ -895,11 +923,21 @@ class Config:
     run: RunConfig = field(default_factory=RunConfig)
 
     def __post_init__(self) -> None:
-        # The one check across sections: thinking on demand thinks at model.thinking.
+        # The checks across sections: thinking on demand thinks at model.thinking; the tips switch shows
+        # prompt.tips.
         if self.help.thinking_on_demand and self.model.thinking == "off":
             raise ConfigError(
                 "help: help.thinking_on_demand needs model.thinking set to the level used when thinking is on "
                 "(low, medium or high), not \"off\"."
+            )
+        if self.help.tips and not self.prompt.tips:
+            raise ConfigError(
+                "help: help.tips is on but prompt.tips is empty: give the tips as prompt.tips = [\"...\", ...]"
+            )
+        if self.prompt.tips and not self.help.tips:
+            raise ConfigError(
+                f"prompt.tips: {len(self.prompt.tips)} tip(s) given but help.tips is off (preset "
+                f"{self.help.preset!r}); turn help.tips on to show them, or remove prompt.tips"
             )
 
 
@@ -1031,6 +1069,8 @@ def _toml_str(s: str) -> str:
 
 
 def _toml_value(v: Any) -> str:
+    if isinstance(v, (tuple, list)):
+        return "[" + ", ".join(_toml_value(x) for x in v) + "]"
     if isinstance(v, bool):
         return "true" if v else "false"
     if isinstance(v, int):
