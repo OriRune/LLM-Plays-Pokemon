@@ -153,3 +153,7 @@ AGENTS.md and spec text for WP8.18 (the agent's text is in its report), merge `l
   where the line now says "Nothing left here. In 1F ..." (86 prompts); 1F's south and west sides named
   9 times while there. Wartortle Lv 30, Magikarp Lv 5, 1 badge; no skipped turn, no loss, no server
   error, no unread screen. Nothing new to verify.
+- 08:30 check. Alive at turn 3031. 331 of the last 343 turns in the B2F pocket; whited out at 2827,
+  healed, walked straight back down to the pocket (2840). The line names 1F on 177 of its prompts (the
+  rest are battles or menus); the 12B does not follow it. Wartortle Lv 31 24/89, Magikarp Lv 5, 1 badge;
+  skipped 2739, 2955; no server error, no unread screen. A model pattern, no harness fault found.
