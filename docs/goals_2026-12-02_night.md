@@ -157,3 +157,7 @@ AGENTS.md and spec text for WP8.18 (the agent's text is in its report), merge `l
   healed, walked straight back down to the pocket (2840). The line names 1F on 177 of its prompts (the
   rest are battles or menus); the 12B does not follow it. Wartortle Lv 31 24/89, Magikarp Lv 5, 1 badge;
   skipped 2739, 2955; no server error, no unread screen. A model pattern, no harness fault found.
+- 10:30 check. Alive at turn 3342. Still the same B2F pocket (234 of 311 turns, y 26-28, its ladder
+  (17,31) used 48 times) and the B1F part above it; whited out at 3124. Wartortle Lv 32, Magikarp Lv 5,
+  1 badge; no skipped turn, no server error, no unread screen. The exits list says "no way found from
+  here" for B2F's other two stairs, which is true. A model pattern.
