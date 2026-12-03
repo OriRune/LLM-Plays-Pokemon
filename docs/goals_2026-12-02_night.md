@@ -149,3 +149,7 @@ AGENTS.md and spec text for WP8.18 (the agent's text is in its report), merge `l
   region to two fossils that close the corridor to B2F's ladder (5,10). Full suite on `ad9266a`: 3,392
   passed, 7 skipped. The game was stopped at 2540 (Route 4 Pokémon Center) and resumed from `run3`
   pinned at `ad9266a`, log `later_game5.log`.
+- 06:30 check. Alive at turn 2688 (148 turns on WP7.38). Mostly back in the B2F pocket (110 turns),
+  where the line now says "Nothing left here. In 1F ..." (86 prompts); 1F's south and west sides named
+  9 times while there. Wartortle Lv 30, Magikarp Lv 5, 1 badge; no skipped turn, no loss, no server
+  error, no unread screen. Nothing new to verify.
