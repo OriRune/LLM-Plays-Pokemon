@@ -1,0 +1,27 @@
+{
+ "version": 1,
+ "milestones_at_start": [
+  "boulder_badge",
+  "left_house",
+  "parcel_obtained",
+  "pokedex_obtained",
+  "reached_pewter_city",
+  "reached_viridian_city",
+  "rival_battle_done",
+  "starter_obtained"
+ ],
+ "milestones_reached": [],
+ "settled": true,
+ "settle_how": "idle",
+ "status_ages": {
+  "d6ecc110:eb83a2e4": {
+   "kind": "paralysis",
+   "act": 2658,
+   "known": true
+  }
+ },
+ "events": {
+  "acts": 2658,
+  "events": []
+ }
+}

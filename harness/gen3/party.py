@@ -735,11 +735,16 @@ def _moves_text(moves: tuple[MoveSlot, ...]) -> str:
     return ", ".join(f"{m.name} {m.pp}/{m.max_pp if m.max_pp is not None else '?'}" for m in moves)
 
 
-def _status_text(names: tuple[str, ...], sleep_turns: int | None) -> str:
+def _status_text(names: tuple[str, ...], sleep_turns: int | None, age: str | None = None) -> str:
+    """``paralysis``, ``sleep (2 turns left)``; with ``age`` (WP2.18, ``conditions.py``) the age is in the
+    parentheses: ``paralysis (since 312 turns ago)``, ``sleep (2 turns left, since 1 turn ago)``."""
     out = []
     for name in names:
         out.append(f"sleep ({sleep_turns} turns left)" if name == "sleep" and sleep_turns else name)
-    return ", ".join(out)
+    text = ", ".join(out)
+    if age:
+        text = text[:-1] + f", {age})" if text.endswith(")") else f"{text} ({age})"
+    return text
 
 
 def _display_name(species: str, nickname: str | None) -> str:
@@ -748,8 +753,9 @@ def _display_name(species: str, nickname: str | None) -> str:
     return species
 
 
-def party_line(mon: PartyMon, *, include_item: bool = False) -> str:
-    """One party line, e.g. ``Charmander Lv 7, HP 9/24, Scratch 35/35, Growl 40/40``."""
+def party_line(mon: PartyMon, *, include_item: bool = False, status_age: str | None = None) -> str:
+    """One party line, e.g. ``Charmander Lv 7, HP 9/24, Scratch 35/35, Growl 40/40``. ``status_age``
+    (WP2.18): how long the status has been seen, put after it (``_status_text``)."""
     if mon.state == STATE_EMPTY:
         return f"Slot {mon.slot + 1}: empty"
     if mon.state != STATE_OK:
@@ -761,7 +767,7 @@ def party_line(mon: PartyMon, *, include_item: bool = False) -> str:
     parts = [f"{_display_name(mon.species, mon.nickname)} Lv {mon.level}",
              f"HP {mon.hp}/{mon.max_hp}"]
     if mon.status_names:
-        parts.append(_status_text(mon.status_names, mon.sleep_turns))
+        parts.append(_status_text(mon.status_names, mon.sleep_turns, status_age))
     if mon.moves:
         parts.append(_moves_text(mon.moves))
     if include_item and mon.held_item:
@@ -792,15 +798,16 @@ def opponent_line(b: Battler) -> str:
     return "Opponent: " + ", ".join(parts)
 
 
-def battler_line(b: Battler) -> str:
+def battler_line(b: Battler, status_age: str | None = None) -> str:
     """A player-side battler with live exact HP, moves and any stat stages that are not 0:
     ``Charmander Lv 7, HP 9/24, Scratch 34/35, Growl 40/40, Attack -1``; under Encore (WP7.36) it
     ends ``, Encore: FIGHT uses BUBBLE (3 turns left)`` (``encore_text``). Confusion (WP8.20) comes after
     the moves, with the stat stages, as something only the battle has (the party line has no such field),
-    so the facts can still give the active Pokémon as "(party member 1, below), confused"."""
+    so the facts can still give the active Pokémon as "(party member 1, below), confused". ``status_age``:
+    as for ``party_line`` (WP2.18), the same text as the party member's so the two lines still agree."""
     parts = [f"{_display_name(b.species, b.nickname)} Lv {b.level}", f"HP {b.hp}/{b.max_hp}"]
     if b.status_names:
-        parts.append(_status_text(b.status_names, b.sleep_turns))
+        parts.append(_status_text(b.status_names, b.sleep_turns, status_age))
     if b.moves:
         parts.append(_moves_text(b.moves))
     if is_confused(b):

@@ -24,6 +24,11 @@ only things that are true in plain words. Layout::
     Has Pokédex: no
     Has a Pokémon: yes
 
+A party member with a status condition has its age in the condition's parentheses, as the adapter shows
+the block (WP2.18; ``facts_text`` with ``conditions.StatusClock``): ``2. Wartortle Lv 30, HP 84/86, paralysis
+(since 5 turns ago), ...``, ``since at least N turns ago`` when the start was not seen. Only the age: never
+what the condition does or how it ends. ``Facts.text`` from ``read_facts`` has no ages (no clock here).
+
 ``Name`` is the player's name (``SaveBlock2.playerName``), read on every call, so a renamed player
 shows the new one (WP7.13: a model did not know that it was RED, or that "Player's House" was its
 own). The player's own house is "your house" in every label (``place_label``).
@@ -58,7 +63,7 @@ import json
 import struct
 import textwrap
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Mapping
 
 from PIL import Image
 
@@ -257,8 +262,21 @@ def _battle_for(bridge, profile, mode: ModeState, party: tuple[PartyMon, ...]) -
 # --------------------------------------------------------------------------------------
 
 
+def facts_text(facts: Facts, status_ages: Mapping[tuple[int, int], str] | None = None) -> str:
+    """The facts block of ``facts`` with the age of each party member's status condition (WP2.18;
+    ``conditions.StatusClock.ages``: ``since 312 turns ago`` by (personality, OT id)), as the adapter
+    shows it: ``2. Wartortle Lv 21, HP 40/63, paralysis (since 312 turns ago), BUBBLE 20/30, ...``, and the
+    same words in the active Pokémon's battle line when it is shown whole. ``facts.text`` itself has no
+    ages (``read_facts`` has no clock). Only the age: never what the condition does or how it ends."""
+    if not status_ages:
+        return facts.text
+    return _facts_text(facts.snapshot, facts.mode_state, facts.location, facts.party, facts.battle,
+                       facts.menu_order, status_ages)
+
+
 def _facts_text(snap: Snapshot, mode: ModeState, location: str, party: tuple[PartyMon, ...],
-                battle: BattleState | None, menu_order: tuple[int, ...] | None = None) -> str:
+                battle: BattleState | None, menu_order: tuple[int, ...] | None = None,
+                ages: Mapping[tuple[int, int], str] | None = None) -> str:
     lines = [f"Name: {snap.player_name or '(none)'}", f"Location: {location}"]
     if mode.detail == "walking" and not mode.idle:
         lines.append(f"Position: x={snap.x}, y={snap.y}, facing {snap.facing} "
@@ -276,13 +294,13 @@ def _facts_text(snap: Snapshot, mode: ModeState, location: str, party: tuple[Par
         if not foes:
             lines.append("Opponent: not available yet")
         for b in ours:
-            lines.append("Your active Pokémon: " + _active_text(b, party))
+            lines.append("Your active Pokémon: " + _active_text(b, party, ages))
         if not ours:
             lines.append("Your active Pokémon: not available yet")
 
     if party:
         lines.append("Party:")
-        lines.extend(f"{m.slot + 1}. {_party_text(m)}" for m in party)
+        lines.extend(f"{m.slot + 1}. {_party_text(m, ages)}" for m in party)
         order_line = _menu_order_text(party, menu_order, battle)
         if order_line:
             lines.append(order_line)
@@ -297,13 +315,14 @@ def _facts_text(snap: Snapshot, mode: ModeState, location: str, party: tuple[Par
     return "\n".join(lines)
 
 
-def _active_text(b, party: tuple[PartyMon, ...]) -> str:
+def _active_text(b, party: tuple[PartyMon, ...], ages: Mapping[tuple[int, int], str] | None = None) -> str:
     """The active Pokémon's line. When the party line below says the same (it is the same Pokémon,
     and HP, status and PP agree, as they do once the game has copied them), only the name and its
-    place in the party are given, then what the battle adds (stat stages): every fact once."""
-    line = battler_line(b)
+    place in the party are given, then what the battle adds (stat stages): every fact once. The status
+    age (WP2.18) is the party member's: the battler is matched to it by personality and OT id."""
+    line = battler_line(b, (ages or {}).get((b.personality, b.ot_id)))
     if b.party_slot < len(party) and party[b.party_slot].usable:
-        base = _party_text(party[b.party_slot])
+        base = _party_text(party[b.party_slot], ages)
         if line == base or line.startswith(base + ", "):
             name = base.split(" Lv ")[0]
             return f"{name} (party member {b.party_slot + 1}, below){line[len(base):]}"
@@ -328,10 +347,10 @@ def _menu_order_text(party: tuple[PartyMon, ...], menu_order: tuple[int, ...] | 
     return "The Pokémon menu on screen lists them in another order: " + ", ".join(names) + "."
 
 
-def _party_text(mon: PartyMon) -> str:
+def _party_text(mon: PartyMon, ages: Mapping[tuple[int, int], str] | None = None) -> str:
     if mon.state == STATE_BAD_CHECKSUM:
         return "unreadable just now"
-    line = party_line(mon)
+    line = party_line(mon, status_age=(ages or {}).get((mon.personality, mon.ot_id)) if mon.status_names else None)
     if mon.state == STATE_OK and mon.hp == 0:
         line = line.replace(f"HP {mon.hp}/{mon.max_hp}", f"HP 0/{mon.max_hp}, fainted", 1)
     return line

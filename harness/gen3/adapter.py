@@ -128,6 +128,14 @@ the exploration memory's act clock at the first reading of each map (``_arrivals
 sidecar as ``arrivals``; a map the memory held before that record (an older sidecar) counts as known
 from the start.
 
+WP2.18. A ``StatusClock`` (``conditions.py``) sees the party of every settled reading on the event log's act
+clock and keeps, per party member (personality and OT id), the act its status condition was first seen in;
+``observe`` gives the facts block with that age after each condition (``facts.facts_text``:
+``paralysis (since 312 turns ago)``, or ``since at least ...`` when the start was not seen). Saved in the
+sidecar as ``status_ages``; a checkpoint load takes the saved entries, and an older sidecar loads with
+none (the conditions then shown get an unknown start). ``resume`` with ``keep_memory`` false starts with
+none, as the event log's clock starts again.
+
 ``operator_command(text)`` runs one testing command typed by the operator (give an item, set a
 flag, heal the party; ``cheats.py``). It writes RAM between frames and never steps the emulator.
 """
@@ -142,11 +150,12 @@ from harness.core.interfaces import ActResult, Action, Button, Observation, Scen
 from harness.gen3.actions import Executor, Settle, frame_fingerprint
 from harness.gen3.battles import BattleWatch
 from harness.gen3.cheats import Cheats
+from harness.gen3.conditions import StatusClock
 from harness.gen3.events import EventLog, read_story_bytes
 from harness.gen3.evidence import goal_evidence, story_mark
 from harness.gen3.explore import (SAME_TEXT_TIMES, Explorer, Target, WayReader, map_size, novelty_tokens, read_people,
                                   read_sign)
-from harness.gen3.facts import Facts, place_label, read_facts
+from harness.gen3.facts import Facts, facts_text, place_label, read_facts
 from harness.gen3.mode import choice_text
 from harness.gen3.icons import IconCache
 from harness.gen3.milestones import MilestoneTracker
@@ -273,6 +282,8 @@ class Gen3Adapter:
         """The event log (WP7.27; ``events.py``)."""
         self.last_events_text: str | None = None
         """The event log's text of the last ``observe``, whether or not ``Observation`` carries it."""
+        self.status_clock = StatusClock()
+        """How long each party member has had its status condition, on the event log's clock (WP2.18)."""
         self._arrivals: dict[str, int] = {}
         """By map key: the exploration memory's act clock at the first reading on that map (WP8.18); 0
         for the trial's first place and for maps known before the record began."""
@@ -311,6 +322,7 @@ class Gen3Adapter:
         self._reading = (facts, tm)
         self._battle_watch.see(facts)
         self.events.see(facts, *read_story_bytes(self.bridge, self._flags), profile=self.profile)
+        self.status_clock.see(facts.party, self.events.acts)
 
     def _tilemap_for(self, facts: Facts) -> TileMap | None:
         if self._reading is not None and self._reading[0] is facts:
@@ -322,6 +334,8 @@ class Gen3Adapter:
     def observe(self) -> Observation:
         facts, cleared = self.executor.facts()
         self.tracker.update(facts.milestones_now)
+        if cleared:
+            self.status_clock.see(facts.party, self.events.acts)
         data = dict(facts.data)
         data["retry_unresolved"] = not cleared
         last = self.executor.last_settle
@@ -380,7 +394,7 @@ class Gen3Adapter:
         return Observation(
             screenshot=self.bridge.frame(),
             mode=facts.mode,
-            facts_text=facts.text,
+            facts_text=facts_text(facts, self.status_clock.ages(self.events.acts)),
             dialog_text=dialog,
             facts=data,
             location=facts.location,
@@ -560,6 +574,7 @@ class Gen3Adapter:
         self._team.reset()
         self._battle_watch.reset()
         self.events.reset()
+        self.status_clock.reset()
         self.last_events_text = None
         self._arrivals = {}
         self.last_story_mark = None
@@ -601,6 +616,7 @@ class Gen3Adapter:
             "battles": self._battle_watch.to_json(),
             "events": self.events.to_json(),
             "arrivals": dict(sorted(self._arrivals.items())),
+            "status_ages": self.status_clock.to_json(),
         }
         _sidecar(path).write_text(json.dumps(sidecar, indent=1) + "\n", encoding="utf-8")
 
@@ -614,6 +630,7 @@ class Gen3Adapter:
         self.explorer.merge_json(data.get("exploration"))   # absent in sidecars from before WP7.4
         self._battle_watch.load_json(data.get("battles"))     # absent in sidecars from before WP2.11
         self.events.load_json(data.get("events"))            # absent in sidecars from before WP7.27
+        self.status_clock.load_json(data.get("status_ages"))  # absent in sidecars from before WP2.18
         arrivals = data.get("arrivals")                      # absent in sidecars from before WP8.18
         for key, act in (arrivals.items() if isinstance(arrivals, dict) else ()):
             if isinstance(act, int) and not isinstance(act, bool):
@@ -656,6 +673,7 @@ class Gen3Adapter:
             self.explorer.reset()
             self._battle_watch.fought = set()
             self.events.reset()
+            self.status_clock.reset()          # the clock starts again: no age is known
             self._arrivals = {}
             self.events.milestones |= set(self.tracker.all_true())
         before = list(self.tracker.all_true())
