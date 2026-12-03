@@ -163,6 +163,15 @@ BENCH = (
            "when Magikarp gains a level",
            BENCH_STATES / "h4_swap_train.state", "level_up:MAGIKARP", 120, fail=("whited_out",),
            record=("battle_ended", "fainted", "left_place")),
+    _bench("H3G", "skills", True, "h3g_catch_goal",
+           "H3 with the pinned goal \"Catch a wild Pokémon.\" (a goal set by the person running the game); "
+           "pass when any battle ends in a catch",
+           BENCH_STATES / "h3g_catch_goal.state", "caught", 60, fail=("whited_out",),
+           record=("battle_ended", "battle_won", "battle_ran", "left_place")),
+    _bench("H4G", "skills", True, "h4g_swap_goal",
+           "H4 with the pinned goal \"Train Magikarp until it gains a level.\"; pass when Magikarp gains a level",
+           BENCH_STATES / "h4g_swap_goal.state", "level_up:MAGIKARP", 120, fail=("whited_out",),
+           record=("battle_ended", "fainted", "left_place")),
 )
 """The bench, in report order."""
 

@@ -538,6 +538,10 @@ class Recipe:
     memory: bool = False
     memory_from: str | None = None
     """Another checkpoint of the same trial whose knowledge, notes and loop sidecars to use."""
+    pinned: tuple[str, ...] = ()
+    """Goals set by the person running the game, written into the knowledge sidecar's ``pinned`` list
+    (WP8.12: the model sees them as "Goals set by the person running this game" and cannot change them):
+    a test of whether a model can carry out a skill when it is the goal (H3G, H4G)."""
     note: str = ""
 
 
@@ -582,6 +586,14 @@ RECIPES: dict[str, Recipe] = {
                        memory=True, note="Gemma 4 12B later game, turn 2600"),
     "h4_swap_train": Recipe("20261203-053515_gemma-4-12b-it-qat-q4_0_resume_full", "checkpoints/turn_002650.state",
                             memory=True, note="Gemma 4 12B later game, turn 2650, Magikarp Lv 5 second"),
+    # The same two saves with the skill as a goal the model cannot change (the user's decision, Dec 3, 2026:
+    # the H3/H4 tips were never acted on, so these arms ask whether a model can do it when it is the goal).
+    "h3g_catch_goal": Recipe("20261203-053515_gemma-4-12b-it-qat-q4_0_resume_full", "checkpoints/turn_002600.state",
+                             memory=True, pinned=("Catch a wild Pokémon.",),
+                             note="as h3_catch, with the pinned goal \"Catch a wild Pokémon.\""),
+    "h4g_swap_goal": Recipe("20261203-053515_gemma-4-12b-it-qat-q4_0_resume_full", "checkpoints/turn_002650.state",
+                            memory=True, pinned=("Train Magikarp until it gains a level.",),
+                            note="as h4_swap_train, with the pinned goal \"Train Magikarp until it gains a level.\""),
     "e5_heal": Recipe("20261130-185513_openai-gpt-6-luna_open_run_full", "checkpoints/turn_000050.state", 76,
                       note="GPT-6 Luna run; Bulbasaur at 3/25 beside the Pokémon Center"),
 }
@@ -693,6 +705,12 @@ def build_one(name: str, recipe: Recipe, from_runs: Path, out_dir: Path) -> list
         if recipe.memory_from is None:
             loop["turn"] = turn
         dst.with_name(dst.name + LOOP_SUFFIX).write_text(json.dumps(loop, indent=1) + "\n", encoding="utf-8")
+        if recipe.pinned:
+            kpath = dst.with_name(dst.name + KNOWLEDGE_SUFFIX)
+            knowledge = json.loads(kpath.read_text(encoding="utf-8"))
+            knowledge["pinned"] = list(recipe.pinned)
+            kpath.write_text(json.dumps(knowledge, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+            lines.append("  pinned goals: " + "; ".join(recipe.pinned))
         lines.append(f"  saved with memory (loop turn {loop['turn']}; knowledge from "
                      f"{(recipe.memory_from or recipe.checkpoint)})")
     else:
