@@ -1,0 +1,63 @@
+# A game to watch (WP8.21, the user's wish of Dec 3, 2026): Gemma 4 12B QAT Q4_0 (tools/serve_model.py start
+# gemma12q4) with the ladder's help and a character it makes up for itself before its first turn: traits as
+# leanings, likes and dislikes, a little backstory and a voice, shown every turn; it comments on every turn in
+# that voice, and a reflection may rewrite the sheet. No voice and no presets: the model invents itself.
+# A run with a character plays differently, so it is its own condition: never compare it with a run without.
+#   python -m harness run configs/character_12b.toml --watch
+#
+# To set the voice yourself, or to offer outlines it may take, add a [character] section such as:
+#   [character]
+#   voice = "A cheerful old sailor who calls every creature 'matey' and every town a port."
+#   presets = [
+#     "A cautious naturalist who would rather watch a creature than fight it.",
+#     "A loud, reckless show-off who loves big, fiery moves.",
+#     "A shy collector who talks to everyone once and keeps a list of all of it.",
+#   ]
+#   backstory = true
+#   sheet_tokens = 150
+
+[model]
+base_url = "http://127.0.0.1:8081/v1"
+name = "gemma-4-12b-it-qat-q4_0"
+temperature = 0.2
+max_tokens = 500
+thinking = "medium"
+thinking_style = "chat_template_kwargs"
+thinking_max_tokens = 2000
+outage_wait_s = 60
+thinking_reflections = "none"
+request_timeout_s = 120.0
+json_schema = false
+
+[help]
+preset = "full"
+notes = false
+commentary = true
+knowledge_base = true
+reflection = true
+side_goals = true
+pathfinder = true
+walk_around = true
+place_notes = true
+thinking_on_demand = true
+explore_target = true
+character = true
+
+[run]
+scenario = "open_run"
+trials = 1
+rom_path = "../Pokemon Fire Red.gba"
+runs_dir = "../runs"
+base_seed = 1000
+checkpoint_interval = 50
+
+# The rays map (row spans plus what lies along the four lines from the player): Gemma 12B answered
+# 92% of 423 questions about real maps right with it, 84% with spans, 73% with the grid (tools/probe_map.py).
+[prompt]
+map_style = "rays"
+choice_types = false
+
+[character]
+sheet_tokens = 150
+backstory = true
+comment_tokens = 80

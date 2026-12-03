@@ -165,6 +165,13 @@ twice ``MAX_GOALS`` (the old goals sent back with the new ones) is not ``too_man
 base keeps what fits. ``parse_review_reply`` reads the answer to that follow-up question: one JSON object
 with ``review`` (a bare list is taken as the review), anything else in it ignored but ``next``.
 
+Character (``parse_reply(..., character=True)`` and ``parse_reflection(..., character=True)``, the
+``character`` switch, WP8.21). A turn's reply may not change the character sheet: a ``character`` field in it
+is dropped, never an invalid reply, and ``character_problem`` says so. A reflection may carry ``character``:
+the whole new sheet as text (an object of parts or a list of lines is read too, ``memory.sheet_from_value``);
+one that cannot be used is dropped (``character_problem``). With the switch the reply schema makes
+``comment`` required, since the comment is asked for every turn; a reply without one is still valid.
+
 Standard library only, apart from ``harness.core.interfaces`` and
 ``harness.core.memory``.
 """
@@ -176,7 +183,7 @@ from dataclasses import dataclass
 from typing import Any, Iterable
 
 from harness.core.interfaces import MAX_PRESSES_PER_TURN, WALKS, Action, Button, Choose, Explore, GoTo, Press, WalkTo
-from harness.core.memory import MAX_GOALS, MAX_SET_ASIDE, MAX_SIDE_GOALS, clean_line, parse_basis
+from harness.core.memory import MAX_GOALS, MAX_SET_ASIDE, MAX_SIDE_GOALS, clean_line, parse_basis, sheet_from_value
 
 REASON_CODES = (
     "truncated",
@@ -305,7 +312,7 @@ _EXPLORE_ITEM_SCHEMA: dict[str, Any] = {
 
 def reply_schema(
     *, knowledge: bool = False, commentary: bool = False, side_goals: bool = False, pathfinder: bool = False,
-    place_notes: bool = False, menu_choice: bool = False, explore: bool = False,
+    place_notes: bool = False, menu_choice: bool = False, explore: bool = False, character: bool = False,
 ) -> dict[str, Any]:
     """The reply schema for the ``knowledge_base``, ``commentary``, ``side_goals``, ``pathfinder``,
     ``place_notes`` and ``menu_choice`` switches. All off, it is ``REPLY_SCHEMA`` itself. ``comment``
@@ -330,6 +337,9 @@ def reply_schema(
             properties.update(place_note=_PLACE_NOTE_SCHEMA)
     if commentary:
         properties = {"comment": _COMMENT_SCHEMA, **properties}
+        if character:   # the comment is asked for every turn (WP8.21)
+            return {**REPLY_SCHEMA, "properties": {**properties, "comment": {"type": "string"}},
+                    "required": ["comment", *REPLY_SCHEMA["required"]]}
     return {**REPLY_SCHEMA, "properties": properties}
 
 
@@ -350,10 +360,13 @@ REFLECTION_SCHEMA: dict[str, Any] = {
 }
 
 
-def reflection_schema(*, place_notes: bool = False, review: bool = False) -> dict[str, Any]:
+def reflection_schema(*, place_notes: bool = False, review: bool = False, character: bool = False) -> dict[str, Any]:
     """The reflection schema; with ``place_notes`` it also has ``place_note`` and ``drop_place_notes``,
     with ``review`` (the ``goal_review`` switch) ``review``, right after ``reasoning``, and ``goals``
-    with twice the length limit."""
+    with twice the length limit; with ``character`` (the ``character`` switch) ``character``, a text."""
+    if character:
+        base = reflection_schema(place_notes=place_notes, review=review)
+        return {**base, "properties": {**base["properties"], "character": {"type": ["string", "null"]}}}
     if not place_notes and not review:
         return REFLECTION_SCHEMA
     properties = dict(REFLECTION_SCHEMA["properties"])
@@ -432,6 +445,8 @@ class ParsedReply:
     """What the model says it will do differently (``next``), flattened; None when none was sent."""
     next_problem: str | None = None
     """Why a ``next`` that was sent could not be used (it was dropped), or None."""
+    character_problem: str | None = None
+    """With the ``character`` switch: why a ``character`` sent in a turn's reply was left out, or None."""
 
 
 @dataclass(frozen=True)
@@ -480,6 +495,9 @@ class ParsedReflection:
     """The goal review (``review=True``): the items as sent, None when no ``review`` was sent (or it was
     not a list)."""
     review_problem: str | None = None
+    character: str | None = None
+    """The new character sheet (``character=True``), cleaned, or None when none was sent (or it was dropped)."""
+    character_problem: str | None = None
 
 
 # A single Markdown fence around the whole reply, with an optional "json" tag.
@@ -942,6 +960,22 @@ def _parse_comment(data: dict[str, Any]) -> tuple[str | None, str | None]:
     return clean_line(raw) or None, None
 
 
+CHARACTER_IN_TURN = ("your character sheet can be changed only while the game is paused for you to look back, "
+                     'not in a turn\'s answer, so the "character" you sent was left out')
+"""``character_problem`` of a turn's reply that carried ``character`` (switch ``character``)."""
+
+
+def _parse_character(data: dict[str, Any]) -> tuple[str | None, str | None]:
+    """``(sheet, problem)`` for a reflection's optional ``character``: never an invalid reply."""
+    raw = data.get("character")
+    if raw is None:
+        return None, None
+    sheet = sheet_from_value(raw)
+    if sheet is None:
+        return None, f"the character sheet you sent could not be used ({_kind(raw)} with no text), so it was left out"
+    return sheet, None
+
+
 def _parse_next(data: dict[str, Any]) -> tuple[str | None, str | None]:
     """``(next, problem)``. A ``next`` that is not text is dropped, never an invalid reply."""
     raw = data.get("next")
@@ -1085,7 +1119,7 @@ def _within_limit(presses: tuple[Action, ...], asked: int) -> tuple[tuple[Action
 def parse_reply(
     text: str, truncated: bool = False, *, knowledge: bool = False, commentary: bool = False, side_goals: bool = False,
     pathfinder: bool = False, place_notes: bool = False, rescue: bool = False, menu_choice: bool = False,
-    explore: bool = False,
+    explore: bool = False, character: bool = False,
 ) -> ParsedReply:
     """Validate a model reply and return its parts, or raise ``InvalidReply``.
 
@@ -1097,8 +1131,14 @@ def parse_reply(
     ``place_notes`` is the ``place_notes`` switch (with ``knowledge``): on, the reply may carry ``place_note``.
     ``menu_choice`` is the ``menu_choice`` switch: on, an action may be a ``choose``.
     ``explore`` is the ``explore_action`` switch: on, an action may be an ``explore`` (rule 17).
-    ``rescue`` (``prompt.reply_rescue``) accepts one complete object found inside other text; see rule 2."""
+    ``rescue`` (``prompt.reply_rescue``) accepts one complete object found inside other text; see rule 2.
+    ``character`` is the ``character`` switch: a ``character`` field is then dropped, not refused, and
+    ``character_problem`` says so (only a reflection changes the sheet)."""
     data, rescued = _load(text, truncated, rescue)
+    character_problem = None
+    if character and "character" in data:
+        data = {k: v for k, v in data.items() if k != "character"}
+        character_problem = CHARACTER_IN_TURN
     side_goals = side_goals and knowledge
     place_notes = place_notes and knowledge
     optional = ("goals", "done", "next", "remember", "recall") if knowledge else ("note",)
@@ -1152,6 +1192,7 @@ def parse_reply(
             split_items=split_items,
             next=plan,
             next_problem=plan_problem,
+            character_problem=character_problem,
         )
 
     note = data.get("note")
@@ -1161,12 +1202,13 @@ def parse_reply(
         note = None
 
     return ParsedReply(reasoning=reasoning, presses=presses, note=note, comment=comment, comment_problem=comment_problem,
-                       rescued=rescued, presses_cut=presses_cut, split_items=split_items)
+                       rescued=rescued, presses_cut=presses_cut, split_items=split_items,
+                       character_problem=character_problem)
 
 
 def parse_reflection(
     text: str, truncated: bool = False, *, side_goals: bool = False, place_notes: bool = False, rescue: bool = False,
-    review: bool = False,
+    review: bool = False, character: bool = False,
 ) -> ParsedReflection:
     """Validate a reflection reply: ``reasoning`` and optional ``goals`` and
     ``remember`` (and ``side_goals`` when that switch is on) and ``set_aside``, nothing else
@@ -1180,7 +1222,10 @@ def parse_reflection(
         optional = (*optional, "place_note", "drop_place_notes")
     if review:
         optional = ("review", *optional)
+    if character:
+        optional = (*optional, "character")
     _check_keys(data, required=("reasoning",), optional=optional, where="the reply")
+    sheet, sheet_problem = _parse_character(data) if character else (None, None)
     items, review_problem = _parse_review(data) if review else (None, None)
     side, side_problem = _parse_side_goals(data) if side_goals else (None, None)
     aside, aside_problem = _parse_set_aside(data)
@@ -1194,7 +1239,7 @@ def parse_reflection(
         side_goals=side, side_goals_problem=side_problem, set_aside=aside, set_aside_problem=aside_problem,
         place_note=place_note, place_note_problem=place_problem, drop_place_notes=drop, drop_place_notes_problem=drop_problem,
         rescued=rescued, done=done or (), done_problem=done_problem, next=plan, next_problem=plan_problem,
-        writes_cut=_writes_cut(data),
+        writes_cut=_writes_cut(data), character=sheet, character_problem=sheet_problem,
     )
 
 

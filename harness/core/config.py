@@ -98,6 +98,13 @@ config (recorded in the run's ``config.toml``), not to the operator: a trial wit
 the tips are not cut after ``prompt.hint_turns``. The switch on with no tips, or tips with the switch off,
 is an error.
 
+``character`` (opt-in, in no preset, needs ``commentary`` and ``knowledge_base``; WP8.21, the user's wish of
+Dec 3, 2026 that a run be entertaining to watch) gives the model a character sheet it writes itself before its
+first turn (traits as leanings, tastes, a few lines of backstory, how it speaks; ``[character]``), shows it
+every turn as "Your character", asks for the ``comment`` on every turn in that voice, and lets a reflection
+rewrite the sheet. A run with a character plays differently: it is its own condition and stays out of
+measured comparisons. ``[character]`` with a ``voice`` or ``presets`` and the switch off is an error.
+
 ``walk_around`` (opt-in, in no preset, needs ``pathfinder``) is help that acts: when the model's
 actions begin with a run of direction presses that is blocked before its last press, the adapter
 walks the player around what is in the way to the tile the run would have ended on, when that
@@ -135,6 +142,7 @@ from typing import Any, Mapping
 from urllib.parse import urlsplit
 
 __all__ = [
+    "CharacterConfig",
     "Config",
     "ConfigError",
     "HelpConfig",
@@ -198,6 +206,7 @@ HELP_SWITCHES: tuple[str, ...] = (
     "goal_ladder",
     "explore_action",
     "tips",
+    "character",
 )
 
 # ---- NOT YET IMPLEMENTED ---------------------------------------------------
@@ -217,7 +226,7 @@ NOT_IMPLEMENTED_SWITCHES: frozenset[str] = frozenset(
 OPT_IN_SWITCHES: frozenset[str] = frozenset(
     {"knowledge_base", "reflection", "commentary", "side_goals", "pathfinder", "place_notes", "walk_around",
      "thinking_on_demand", "explore_target", "visit_record", "goal_check", "event_log",
-     "asked_line", "goal_review", "goal_ladder", "explore_action", "tips"}
+     "asked_line", "goal_review", "goal_ladder", "explore_action", "tips", "character"}
 )
 
 _BASELINE_ON = frozenset(
@@ -512,6 +521,7 @@ class HelpConfig:
     goal_ladder: bool | None = None
     explore_action: bool | None = None
     tips: bool | None = None
+    character: bool | None = None
 
     def __post_init__(self) -> None:
         _str("help.preset", self.preset)
@@ -599,6 +609,11 @@ class HelpConfig:
             raise ConfigError(
                 "help: help.menu_choice needs help.dialog_text on: the menu's entries, which a choose names, "
                 "are listed in the text on screen"
+            )
+        if self.character and not (self.commentary and self.knowledge_base):
+            raise ConfigError(
+                "help: help.character needs help.commentary and help.knowledge_base on: the character speaks in "
+                "the comment, and its sheet is kept in the knowledge base"
             )
         if self.walk_around and not self.pathfinder:
             raise ConfigError(
@@ -863,6 +878,52 @@ class StoryConfig:
         _set(self, "recent_entries", _int("story.recent_entries", self.recent_entries, 0))
 
 
+def _lines(label: str, v: Any, cap_tokens: int, most: int) -> tuple[str, ...]:
+    """A list of short texts (``character.presets``): each one line, not empty, about ``cap_tokens`` at most."""
+    items = _tips(label, v)
+    if len(items) > most:
+        raise ConfigError(f"{label}: at most {most} items, got {len(items)}")
+    for i, item in enumerate(items):
+        if len(item) > cap_tokens * 4:
+            raise ConfigError(f"{label}[{i}]: too long ({len(item)} characters); keep it to about {cap_tokens * 4}")
+    return items
+
+
+@dataclass(frozen=True)
+class CharacterConfig:
+    """The ``character`` help switch (WP8.21): a character sheet the model writes itself and plays in its
+    comments. See ``harness.core.character``. Only read with the switch on."""
+
+    sheet_tokens: int = 150
+    """The sheet is cut past this many tokens (estimated), at a line where it can be: it is shown every turn."""
+    voice: str = ""
+    """A voice chosen by the person running the game (one line), or empty: the model then invents its own.
+    With a voice the model writes the rest of the sheet around it."""
+    presets: tuple[str, ...] = ()
+    """Short character outlines (one line each, at most 8) the model may take, mix or ignore."""
+    backstory: bool = True
+    """Ask for a few lines of backstory in the sheet."""
+    comment_tokens: int = 80
+    """Replaces ``prompt.comment_tokens`` with the switch on: a comment in a voice runs longer than a plain one."""
+    max_tokens: int = 500
+    """Output token cap of the call that writes the sheet (replaces model.max_tokens)."""
+
+    def __post_init__(self) -> None:
+        _set(self, "sheet_tokens", _int("character.sheet_tokens", self.sheet_tokens, 30, 600))
+        if not isinstance(self.voice, str):
+            raise ConfigError(f"character.voice: expected a string, got {self.voice!r}")
+        voice = self.voice.strip()
+        if "\n" in voice or "\r" in voice:
+            raise ConfigError("character.voice: one line; describe the voice in a sentence or two")
+        if len(voice) > 400:
+            raise ConfigError(f"character.voice: too long ({len(voice)} characters); keep it to about 400")
+        _set(self, "voice", voice)
+        _set(self, "presets", _lines("character.presets", self.presets, 60, 8))
+        _bool("character.backstory", self.backstory)
+        _set(self, "comment_tokens", _int("character.comment_tokens", self.comment_tokens, 1))
+        _set(self, "max_tokens", _int("character.max_tokens", self.max_tokens, 50))
+
+
 @dataclass(frozen=True)
 class WalkConfig:
     """Numbers for the ``walk_around`` help switch."""
@@ -919,6 +980,7 @@ class Config:
     prompt: PromptConfig = field(default_factory=PromptConfig)
     stuck: StuckConfig = field(default_factory=StuckConfig)
     story: StoryConfig = field(default_factory=StoryConfig)
+    character: CharacterConfig = field(default_factory=CharacterConfig)
     walk: WalkConfig = field(default_factory=WalkConfig)
     run: RunConfig = field(default_factory=RunConfig)
 
@@ -939,6 +1001,11 @@ class Config:
                 f"prompt.tips: {len(self.prompt.tips)} tip(s) given but help.tips is off (preset "
                 f"{self.help.preset!r}); turn help.tips on to show them, or remove prompt.tips"
             )
+        if (self.character.voice or self.character.presets) and not self.help.character:
+            raise ConfigError(
+                "character: a voice or presets are given but help.character is off; turn help.character on to use "
+                "them, or remove them"
+            )
 
 
 _SECTIONS: dict[str, type] = {
@@ -947,6 +1014,7 @@ _SECTIONS: dict[str, type] = {
     "prompt": PromptConfig,
     "stuck": StuckConfig,
     "story": StoryConfig,
+    "character": CharacterConfig,
     "walk": WalkConfig,
     "run": RunConfig,
 }

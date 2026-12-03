@@ -13,6 +13,8 @@ reuse its prompt cache)::
                                                      is offered only if notes is on
     user message
       2. ## Tips from the person running this game  present iff tips is on: prompt.tips, one per line
+         ## Your character                          present iff character is on: the sheet the model
+                                                     wrote, then CHARACTER_LINE; "(none) ..." without one
          ## Summary of earlier turns                 only when turn_summary is on and
                                                      a summary exists; otherwise absent
       3. ## Your notes                               present iff notes is on; "(none)" if empty
@@ -125,6 +127,19 @@ turns gains the comment the model made then, and the field's description says so
 wording is generic on purpose: it hints at nothing in any game and does not ask
 the model to forget what it knows. A notice about a comment that was cut or
 dropped rides on the feedback line like the knowledge-base notices.
+
+Character (``character``, needs ``commentary`` and ``knowledge_base``; WP8.21). The section "Your character"
+(``character_section``) comes right after the tips, before everything else in the user message: it changes
+only when a reflection rewrites it, so it belongs to the part a runtime's prompt cache keeps, and it is the
+frame the rest of the prompt is read in. It holds the sheet as the model wrote it (``KnowledgeBase.character``)
+and ``CHARACTER_LINE``: traits and tastes are leanings that may tip a choice and never rule one out; the voice
+belongs in the comment and the reasoning stays plain. With no sheet (the call before the first turn failed)
+it reads ``CHARACTER_NONE``. The rules describe ``comment`` as required on every turn and in the character's
+voice (``_FIELD_COMMENT_CHARACTER``), naming what it may be about: the screen, the team, who is met, what is
+said, opinions and choices. The reflection shows the same section, its rules offer ``character`` (the whole
+new sheet) and its task ends with one line asking whether what happened changes the character
+(``REFLECTION_TASK_CHARACTER``, or ``REFLECTION_TASK_NO_CHARACTER`` while there is none). With the switch off
+nothing of this is built.
 
 Side goals (``side_goals``, needs ``knowledge_base``). A second short list the model keeps apart
 from its goals: things to look at when it is near them. The rules describe the ``side_goals``
@@ -272,6 +287,7 @@ from harness.core.memory import (
     match_words,
     name_key,
 )
+from harness.core.character import CHARACTER_TITLE
 from harness.core.reply import MAX_REMEMBER, action_text, skipped_turn_text
 from harness.core.stuck import Escalation, Repeat
 
@@ -279,6 +295,7 @@ __all__ = [
     "Prompt",
     "ReflectionReason",
     "build_prompt",
+    "character_section",
     "GoalReviewContext",
     "build_reflection_prompt",
     "escalation_text",
@@ -318,6 +335,10 @@ Answer with one JSON object and nothing else. It has these fields:
 # The comment field (commentary). Listed before "reasoning", so the model writes it first.
 _FIELD_COMMENT = """
 - "comment": optional. Your own commentary for people watching you play: what you notice, what you make of it, how it is going. Good moments: a place, person, creature or thing you have not met before, a surprise, or being stuck or repeating yourself. One or two sentences, in your own voice. Your recent comments are listed with your recent turns, so you do not repeat yourself. Leave it out when you have nothing new to say."""
+
+# The comment field under the character switch (WP8.21): asked for every turn, in the character's voice.
+_FIELD_COMMENT_CHARACTER = """
+- "comment": required, every turn. One or two sentences in your character's voice, for the people watching: what you see on the screen, how your team is doing, the creatures and people you meet and what they say, and what you think of it all or why you choose what you do. Say something new each time. Your recent comments are listed with your recent turns, so you do not repeat yourself."""
 
 # The sentence of _FIELD_COMMENT that holds only with prompt.comments_in_history.
 _COMMENTS_LISTED = " Your recent comments are listed with your recent turns, so you do not repeat yourself."
@@ -676,8 +697,12 @@ def rules_text(
     comments_shown: bool = False,
     next_field: bool = False,
     menu_choice: bool = False,
+    character: bool = False,
 ) -> str:
     """The system message: the fixed rules, then the adapter's game text.
+
+    With ``character`` (and ``commentary``) the ``comment`` field is the required one, in the character's
+    voice (``_FIELD_COMMENT_CHARACTER``).
 
     With ``menu_choice`` the actions field explains the ``choose`` item (and that B still backs out
     of a menu), an example picks from a menu, and the press limit says a choose counts as one.
@@ -707,7 +732,8 @@ def rules_text(
     """
     head = _RULES_HEAD if screenshot else _RULES_HEAD.replace(_RULES_HEAD_PICTURE, _RULES_HEAD_TEXT)
     if commentary:
-        field = _FIELD_COMMENT if comments_shown else _FIELD_COMMENT.replace(_COMMENTS_LISTED, "", 1)
+        field = _FIELD_COMMENT_CHARACTER if character else _FIELD_COMMENT
+        field = field if comments_shown else field.replace(_COMMENTS_LISTED, "", 1)
         head = head.replace('\n- "reasoning"', field + '\n- "reasoning"', 1)
     parts = [head]
     if pathfinder:
@@ -751,10 +777,16 @@ def rules_text(
         parts += [_GUIDE_HEAD, _GUIDE_SHOWN, *_guide_body(facts, place_notes, side_goals), _GUIDE_TURN_END]
     parts.append(_RULES_TAIL_END)
     text = "".join(parts)
+    if commentary and character:   # the comment is required, so every example carries one
+        text = text.replace('\n{"reasoning"', '\n{' + _EXAMPLE_COMMENT_LATER + '"reasoning"')
     game = adapter_text.strip()
     if game:
         text += "\n\n" + game
     return text
+
+
+# Under the character switch: the comment of the examples after the first, which must not lack one.
+_EXAMPLE_COMMENT_LATER = '"comment": "I like this place more and more.", '
 
 
 _REFLECTION_HEAD = """\
@@ -814,7 +846,7 @@ _REFLECTION_EXAMPLES_REVIEW_SIDE = _REFLECTION_EXAMPLES_REVIEW.replace(
 
 def reflection_rules_text(
     adapter_text: str = "", *, side_goals: bool = False, facts: bool = False, place_notes: bool = False,
-    next_field: bool = False, review: bool = False, limit_mode: str = "plan",
+    next_field: bool = False, review: bool = False, limit_mode: str = "plan", character: bool = False,
 ) -> str:
     """The system message of the reflection call. It depends on no switch but ``side_goals``,
     ``ram_facts`` (``facts``: what the guide says wins over memory), ``place_notes`` (the
@@ -836,6 +868,8 @@ def reflection_rules_text(
     fields += [_FIELD_SET_ASIDE, _FIELD_REMEMBER]
     if place_notes:
         fields += [_FIELD_PLACE_NOTE, _FIELD_DROP_PLACE_NOTES]
+    if character:   # help.character (WP8.21): the one place the sheet can be rewritten
+        fields.append(_FIELD_CHARACTER)
     examples = _REFLECTION_EXAMPLES
     if review:
         examples = _REFLECTION_EXAMPLES_REVIEW_SIDE if side_goals else _REFLECTION_EXAMPLES_REVIEW
@@ -1097,6 +1131,32 @@ ASKED_TITLE = "What the game last asked of you"
 
 EVENTS_TITLE = "What has happened in the game"
 """The section of ``Observation.events_text`` (``help.event_log``)."""
+
+CHARACTER_LINE = ('This is you while you play. Your traits and tastes are leanings: they may tip a choice between '
+                  'options that are otherwise close, and never rule one out. Speak as this character in "comment"; '
+                  'keep "reasoning" plain.')
+"""The sentence under the sheet in "Your character" (``help.character``)."""
+
+CHARACTER_NONE = '(none) You have no character sheet yet: speak in your own voice in "comment".'
+""""Your character" while the model has no sheet (the call before the first turn did not give one)."""
+
+_FIELD_CHARACTER = """
+- "character": optional. Your whole character sheet, rewritten, when what happened gives your character a reason to change: a loss that made you more careful, a new friend in your team, a place or a person you came to like or dislike. Keep its parts, one a line, and about its length. Leave it out when nothing changes it."""
+
+REFLECTION_TASK_CHARACTER = ('\nYour character: did anything that happened change who you are? If it did, send the whole '
+                             'new sheet in "character"; most of the time, leave it out.')
+REFLECTION_TASK_NO_CHARACTER = ('\nYou have no character sheet yet: send one in "character", a few short lines '
+                                '(Traits, Likes, Dislikes, Backstory, Voice).')
+
+
+def character_section(config, knowledge: KnowledgeBase | None) -> list[tuple[str, str]]:
+    """``[("character", section)]`` under ``help.character`` (with ``knowledge_base``), else ``[]``: the sheet
+    the model wrote, then ``CHARACTER_LINE``; ``CHARACTER_NONE`` while there is none."""
+    if not (getattr(config.help, "character", False) and config.help.knowledge_base):
+        return []
+    sheet = knowledge.character if knowledge is not None else None
+    body = f"{sheet.text}\n{CHARACTER_LINE}" if sheet is not None else CHARACTER_NONE
+    return [("character", _section(CHARACTER_TITLE, body))]
 
 
 def select_knowledge(
@@ -1439,10 +1499,11 @@ def build_prompt(
         comments_shown=config.prompt.comments_in_history,
         next_field=switches.loop_detection,
         menu_choice=bool(switches.menu_choice),
+        character=bool(getattr(switches, "character", False)),
     )
 
-    # Parts that come before the image.
-    head: list[tuple[str, str]] = tips_section(config)
+    # Parts that come before the image. The character comes right after the tips: it changes as rarely.
+    head: list[tuple[str, str]] = tips_section(config) + character_section(config, knowledge)
 
     if switches.turn_summary and summary and summary.strip():
         head.append(("summary", _section("Summary of earlier turns", summary.strip())))
@@ -2006,6 +2067,7 @@ def build_reflection_prompt(
     system = reflection_rules_text(
         adapter_text, side_goals=switches.side_goals, facts=switches.ram_facts, place_notes=switches.place_notes,
         next_field=switches.loop_detection, review=review_on, limit_mode=review.limit_mode if review_on else "plan",
+        character=bool(character_section(config, knowledge)),
     )
 
     escalated = reason.escalation is not None and switches.loop_detection
@@ -2035,6 +2097,7 @@ def build_reflection_prompt(
         body.append(("dialog", _section("Dialog", dialog or NONE_MARKER)))
         context_parts.append(dialog)
     body += tips_section(config)
+    body += character_section(config, knowledge)
     if switches.event_log and switches.ram_facts and (observation.events_text or "").strip():
         body.append(("events", _section(EVENTS_TITLE, observation.events_text.strip("\n"))))
     if switches.asked_line and switches.ram_facts and (observation.asked_text or "").strip():
@@ -2065,6 +2128,8 @@ def build_reflection_prompt(
             task += _REFLECTION_TASK_GUESSES
         if switches.place_notes:
             task += _REFLECTION_TASK_PLACE
+    if character_section(config, knowledge):   # help.character: one line, last
+        task += REFLECTION_TASK_CHARACTER if knowledge.character is not None else REFLECTION_TASK_NO_CHARACTER
     body.append(("task", _section("What to do now", task)))
 
     user_text = "\n\n".join(text for _, text in body)

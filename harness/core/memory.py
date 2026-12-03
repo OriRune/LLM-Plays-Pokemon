@@ -72,6 +72,10 @@ if TYPE_CHECKING:
 __all__ = [
     "BASES",
     "Change",
+    "CharacterSheet",
+    "clean_sheet",
+    "cut_sheet",
+    "sheet_from_value",
     "Entry",
     "GoalReview",
     "History",
@@ -778,6 +782,111 @@ class NextPlan:
         return data
 
 
+# --------------------------------------------------------------------------
+# The character sheet (switch ``character``, WP8.21)
+# --------------------------------------------------------------------------
+
+MAX_SHEET_LINES = 12
+"""A character sheet keeps at most this many lines."""
+
+
+@dataclass(frozen=True)
+class CharacterSheet:
+    """The character the model plays (``help.character``): a short block it wrote itself, line by line
+    (traits, likes, dislikes, backstory, voice), shown every turn. ``turn`` is the turn it was written for
+    (the first turn of the trial, or the turn a reflection rewrote it after); ``by`` is ``start`` (the call
+    before the first turn) or ``reflection``; ``place`` the location label then, when known."""
+
+    text: str
+    turn: int
+    by: str = "start"
+    place: str | None = None
+
+    def to_json(self) -> dict[str, object]:
+        data: dict[str, object] = {"text": self.text, "turn": self.turn, "by": self.by}
+        if self.place:
+            data["place"] = self.place
+        return data
+
+    @classmethod
+    def from_json(cls, data: object) -> "CharacterSheet | None":
+        if not isinstance(data, dict):
+            return None
+        text, turn, by = data.get("text"), data.get("turn", 0), data.get("by", "start")
+        if not isinstance(text, str) or not clean_sheet(text) or isinstance(turn, bool) or not isinstance(turn, int):
+            return None
+        where = data.get("place")
+        return cls(clean_sheet(text), turn, by if isinstance(by, str) else "start",
+                   _clean_location(where) if isinstance(where, str) else None)
+
+
+_SHEET_MARK = re.compile(r"\A(?:[-*\u2022]\s+|#+\s*)")
+
+
+def clean_sheet(text: str) -> str:
+    """A sheet as it is kept: each line flattened (``clean_line``) with a leading list mark or heading mark
+    and Markdown emphasis taken off, empty lines dropped, at most ``MAX_SHEET_LINES`` lines. Model-written,
+    so no line can hold a line break or a control character."""
+    lines = []
+    for raw in str(text).splitlines():
+        line = clean_line(raw.replace("**", "").replace("__", ""))
+        line = _SHEET_MARK.sub("", line).strip()
+        if line:
+            lines.append(line)
+    return "\n".join(lines[:MAX_SHEET_LINES])
+
+
+_SHEET_LINE_FLOOR = 48
+"""``cut_sheet`` shortens no line below this many characters before it drops whole lines."""
+
+
+def cut_sheet(text: str, cap_tokens: int) -> tuple[str, bool]:
+    """``text`` (cleaned) held to about ``cap_tokens`` tokens (``estimate_tokens``, 4 characters a token).
+    Every part is kept while it can be: the longest line is cut (``...``) first, never below
+    ``_SHEET_LINE_FLOOR`` characters, and only then are lines dropped from the end. Returns the sheet and
+    whether anything was cut or dropped."""
+    clean = clean_sheet(text)
+    lines = clean.split("\n") if clean else []
+    room = cap_tokens * 4
+    cut = False
+    while lines and len("\n".join(lines)) > room:
+        cut = True
+        longest = max(range(len(lines)), key=lambda i: len(lines[i]))
+        excess = len("\n".join(lines)) - room
+        if len(lines[longest]) > _SHEET_LINE_FLOOR:
+            keep = max(_SHEET_LINE_FLOOR, len(lines[longest]) - excess)
+            lines[longest] = lines[longest][: max(keep - 3, 1)].rstrip() + "..."
+        elif len(lines) > 1:
+            lines.pop()
+        else:
+            lines[0] = _cut(lines[0], cap_tokens)[0]
+            break
+    return "\n".join(lines), cut
+
+
+def sheet_from_value(value: object) -> str | None:
+    """A sheet from what a model sent: a text, or (a common slip) an object of parts or a list of lines,
+    which become ``Part: text`` lines. None when nothing usable is left."""
+    if isinstance(value, str):
+        return clean_sheet(value) or None
+    if isinstance(value, list):
+        lines = [clean_line(x) for x in value if isinstance(x, str) and clean_line(x)]
+        return clean_sheet("\n".join(lines)) or None
+    if isinstance(value, dict):
+        lines = []
+        for key, part in value.items():
+            if isinstance(part, list):
+                part = ", ".join(clean_line(x) for x in part if isinstance(x, str) and clean_line(x))
+            if isinstance(part, str) and clean_line(part):
+                name = clean_line(str(key)).replace("_", " ")
+                lines.append(f"{name[:1].upper()}{name[1:]}: {clean_line(part)}")
+        return clean_sheet("\n".join(lines)) or None
+    return None
+
+
+SHEET_CUT_NOTICE = "Your character sheet was too long and was cut short. Keep it to a few short lines."
+
+
 @dataclass(frozen=True)
 class SetAside:
     """A goal that was left out of the goals list, and the turn it was set aside."""
@@ -1062,8 +1171,9 @@ class Change:
 
     ``kind`` is ``goals``, ``side_goals``, ``pinned``, ``set_aside``, ``waiting`` (the goal ladder's goals
     waiting for the game to change, ``old`` and ``new`` the whole list, each item ``WaitingGoal.to_json``), ``added``, ``replaced``, ``deleted``,
-    ``place_added``, ``place_replaced``, ``place_dropped``, ``next`` (``old`` and ``new`` the texts) or
-    ``refused``. For ``set_aside`` ``old`` and
+    ``place_added``, ``place_replaced``, ``place_dropped``, ``next`` (``old`` and ``new`` the texts),
+    ``character`` (the character sheet, ``old`` and ``new`` the whole texts, ``reason`` ``start`` or
+    ``reflection``; switch ``character``) or ``refused``. For ``set_aside`` ``old`` and
     ``new`` are the whole list of goals set aside before
     and after, each item ``{"text", "turn"}``; ``reason`` ``held`` means entries were taken off because
     they are goals or side goals held (``KnowledgeBase._unlist_held``). A refusal has ``reason`` ``full`` (the entry cap is reached), ``not_found``
@@ -1134,6 +1244,9 @@ class Change:
             return ("side goals: " + "; ".join(_short(g, 60) for g in goals) if goals else "side goals cleared") + tail
         if self.kind == "next":
             return f"next: {_short(str(self.new))}{tail}"
+        if self.kind == "character":
+            verb = "character sheet written" if self.old is None else "character sheet rewritten"
+            return f"{verb}: {_short(clean_line(str(self.new or '')), 120)}{tail}"
         if self.kind == "pinned":
             goals = list(self.new or [])
             return ("pinned goals: " + "; ".join(_short(g, 60) for g in goals) if goals else "pinned goals cleared") + tail
@@ -1236,6 +1349,9 @@ class KnowledgeBase:
     wrote it (absent in files from before; they load without one). Place notes (switch ``place_notes``) are kept
     under ``"places": {"<place>": [{"text", "turn"}, ...]}``, oldest first, only while there are any.
 
+    ``"character": {"text", "turn", "by", "place"?}`` is the character sheet the model plays (``help.character``,
+    ``CharacterSheet``), only while there is one; older files load without it.
+
     A write whose text mostly restates what the model is shown every turn (``shown``, the loop
     passes the facts block, see ``restate_share``) is refused when its share is at or above
     ``restate_share`` (0 turns that off).
@@ -1275,6 +1391,7 @@ class KnowledgeBase:
         self._done_twice: list[SetAside] = []    # goals taken off the second time, newest last
         self._goal_ladders: dict[str, LadderRecord] = {}   # goal_ladder (WP8.18), carried like the reviews
         self._waiting: list[WaitingGoal] = []
+        self._character: CharacterSheet | None = None   # help.character (WP8.21)
 
     @classmethod
     def from_config(cls, config: "Config", path: Path | str | None = None) -> "KnowledgeBase":
@@ -1663,6 +1780,30 @@ class KnowledgeBase:
     def next_plan(self) -> NextPlan | None:
         """The model's latest ``next``, or None."""
         return self._next
+
+    @property
+    def character(self) -> CharacterSheet | None:
+        """The character sheet the model plays (``help.character``), or None while it has none."""
+        return self._character
+
+    def set_character(self, text: object, turn: int, cap_tokens: int, by: str = "start",
+                      place: str | None = None) -> Change | None:
+        """Keep ``text`` (a text, or an object or list ``sheet_from_value`` reads) as the character sheet, cut
+        to ``cap_tokens`` (``cut_sheet``). ``by`` is ``start`` or ``reflection``. Nothing usable, or the same
+        sheet again, changes nothing (None). A sheet a reflection sent that was cut carries
+        ``SHEET_CUT_NOTICE``. Saves."""
+        sheet = sheet_from_value(text)
+        if not sheet:
+            return None
+        kept, cut = cut_sheet(sheet, cap_tokens)
+        old = self._character
+        if old is not None and old.text == kept:
+            return None
+        where = _clean_location(place)
+        self._character = CharacterSheet(kept, turn, by, where)
+        self.save()
+        return Change("character", turn, old=None if old is None else old.text, new=kept, reason=by, cut=cut,
+                      notice=SHEET_CUT_NOTICE if cut and by != "start" else None, place=where)
 
     @property
     def pinned(self) -> tuple[str, ...]:
@@ -2338,6 +2479,8 @@ class KnowledgeBase:
             data["goals_laddered"] = ladders
         if self._waiting:
             data["waiting"] = [w.to_json() for w in self._waiting]
+        if self._character is not None:
+            data["character"] = self._character.to_json()
         return data
 
     def save(self, path: Path | str | None = None) -> None:
@@ -2428,6 +2571,7 @@ class KnowledgeBase:
                     kept.append(PlaceNote(clean_line(text), turn))
             if where and kept:
                 kb._places.setdefault(where, []).extend(kept)
+        kb._character = CharacterSheet.from_json(data.get("character"))   # absent before WP8.21 and without a sheet
         plan = data.get("next")                     # absent in files from before ``next`` (WP4.10)
         if isinstance(plan, dict):
             text, turn, start, where = plan.get("text"), plan.get("turn"), plan.get("start", plan.get("turn")), plan.get("place")
