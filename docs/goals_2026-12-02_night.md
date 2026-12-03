@@ -114,3 +114,7 @@ AGENTS.md and spec text for WP8.18 (the agent's text is in its report), merge `l
 - 21:40. WP8.19 and WP7.36 reviewed and merged (agents' own worktrees; `fix35`/`fix36` unused).
   Emulator-free 2,805 passed; touched ROM tests 178 passed. Full suite still owed in a gap. The live
   run keeps its pinned code (`run3`, `2e1a44a`).
+- 22:30 check. Alive at turn 1331. Mt. Moon throughout: out of the B2F pocket at about 919, then
+  B1F/B2F/1F; whited out at 1230 (Wartortle used WITHDRAW at 3 and 1 HP) and was taken to the Route 4
+  Pokémon Center, walked straight back into Mt. Moon; now on B1F. Wartortle Lv 24, 51/71, 1 badge.
+  Skipped turns 888 and 1210 only, no server errors. The white-out feedback (WP7.34) read right.
