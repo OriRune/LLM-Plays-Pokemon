@@ -111,3 +111,6 @@ AGENTS.md and spec text for WP8.18 (the agent's text is in its report), merge `l
 - 20:30 check. Alive at turn 910, all 56 resumed turns in Mt. Moon B2F (the closed pocket), Wartortle
   Lv 22 paralysed 39/66, 1 badge; 1 skipped turn (888, not_json), no server errors. At 910 it was at
   (19,31), two tiles from the ladder back up. Nothing new to verify.
+- 21:40. WP8.19 and WP7.36 reviewed and merged (agents' own worktrees; `fix35`/`fix36` unused).
+  Emulator-free 2,805 passed; touched ROM tests 178 passed. Full suite still owed in a gap. The live
+  run keeps its pinned code (`run3`, `2e1a44a`).
