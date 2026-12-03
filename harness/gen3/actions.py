@@ -287,8 +287,9 @@ A ``GoTo`` item (``{"go_to": "name"}``) counts as one press too. ``_go`` runs it
   the name means (``places.py``: an exact name, else a unique part of one, without regard to
   case or accents) and which exits of the current map lead toward it over exits the player has
   been through. Nothing is pressed when the player is not free (``not_free``, as a walk), when
-  the name is not a place the player has been (``unknown``: the feedback lists up to eight names
-  that would work, nearest first), could mean several (``ambiguous``: it lists them), or no way
+  the name is not a place the player has been (``unknown``: the feedback lists up to twenty names
+  that would work, nearest first, then how many more, and the signs read whose text holds the name,
+  with their place and tile; WP8.19), could mean several (``ambiguous``: it lists them), or no way
   to it is known (``no_route``); these end ``refused`` with ``walk_failed``. Already there: no
   press, no stop event, the next item runs.
 - Otherwise the whole map is read once and, among the links with the fewest exits still to go,
@@ -307,12 +308,15 @@ A ``GoTo`` item (``{"go_to": "name"}``) counts as one press too. ``_go`` runs it
 
 ``executed`` lists the go_to once, as the ``GoTo``. ``details['walks']`` holds it like a walk,
 with ``go_to``, ``outcome``, ``goal``, ``exit``, ``toward``, ``entered``, ``reached``, ``next``
-and, for a refusal, ``names``. Phrases (``_go_phrase``): "Walked 9 steps and entered Viridian
+and, for a refusal, ``names`` (with ``more`` and ``signs`` when there are any). Phrases
+(``_go_phrase``): "Walked 9 steps and entered Viridian
 City - Pokémon Center 1F." / "Walked 23 steps and entered Route 2. On the way to Viridian City -
 Pokémon Center 1F: next through Viridian City. Send the same go_to again to go on." / "Walked 6 of
 40 steps toward Route 2 on the way to Viridian Forest, then a battle started (wild Pidgey Lv 3)." /
 "No way was found from here to the south edge at x=7..10, toward Viridian City." / '"Cerulean"
-is not a place you have been to; places you can go to: Mart, School, ...' / '"Route" could mean
+is not a place you have been to; places you can go to: Mart, School, ..., and 3 more.' / '"OAK
+POKÉMON RESEARCH LAB" is not a place you have been to; places you can go to: Mart, ..., Professor
+Oak's Lab. A sign you read in Pallet Town, at (16,16), says "OAK POKéMON RESEARCH LAB".' / '"Route" could mean
 Route 1, Route 2 or Route 22; send one of these names' / "You are already in Viridian City." /
 "Walked 64 of 80 steps toward ...; one walk goes at most 64 steps, so send the same go_to again to
 go on."
@@ -1176,6 +1180,8 @@ class GoRun(WalkRun):
     outcome: str | None = None           # places.Resolution.outcome, or "no_places"
     goal: str | None = None              # the full name of the place meant
     names: list[str] = field(default_factory=list)       # suggestions or candidates for a refusal
+    more: int = 0                        # names left out of ``names`` (places.Resolution.more)
+    signs: list[tuple[str, int, int, str]] = field(default_factory=list)   # unknown: signs read with the name
     link: Any = None                     # the places.Link taken (or the first one tried)
     toward: str | None = None            # the full name of the map the link leads to
     short: Any = None                    # names as the explored text of the start place shows them
@@ -1193,6 +1199,10 @@ class GoRun(WalkRun):
         })
         if self.names:
             out["names"] = list(self.names)
+        if self.more:
+            out["more"] = self.more
+        if self.signs:
+            out["signs"] = [list(s) for s in self.signs]
         return out
 
 
@@ -2180,6 +2190,7 @@ class Executor:
         here = f"{s.map_group}.{s.map_num}"
         res = self.places.resolve(go.place, here)
         go.outcome, go.goal, go.names = res.outcome, res.goal, list(res.names)
+        go.more, go.signs = res.more, list(res.signs)
         go.short = self.places.short(here)
         if res.outcome == "here":
             go.ended, go.reached = "arrived", True
@@ -3607,11 +3618,18 @@ def _go_phrase(w: GoRun) -> str:
         return f'could not go to "{q}" because {w.reason}'
     if w.outcome == "no_places":
         return f'could not go to "{q}": no places are known here'
+    more = f", and {w.more} more" if w.more else ""
     if w.outcome == "unknown":
         if w.names:
-            return f'"{q}" is not a place you have been to; places you can go to: {", ".join(w.names)}'
-        return f'"{q}" is not a place you have been to, and no way to another place is known from here yet'
+            line = f'"{q}" is not a place you have been to; places you can go to: {", ".join(w.names)}{more}'
+        else:
+            line = f'"{q}" is not a place you have been to, and no way to another place is known from here yet'
+        for place, x, y, text in w.signs:
+            line += f'. A sign you read in {place}, at ({x},{y}), says "{text}"'
+        return line
     if w.outcome == "ambiguous":
+        if w.more:
+            return f'"{q}" could mean {", ".join(w.names)}{more}; send one of these names'
         return f'"{q}" could mean {_or(w.names)}; send one of these names'
     short = w.short or (lambda name: name)
     goal = short(w.goal)

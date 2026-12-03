@@ -31,11 +31,12 @@ def test_the_oak_goal_at_turn_250(adapter):
         "a scene played", "Bulbasaur joined your party", "you won a battle with a trainer"]
     assert ev["events"][0].startswith("169 turns ago, Pallet Town - Professor Oak's Lab:")
     blocks = ev["blocks"]
-    assert blocks[0] == ("You went through the door at (16,13) in Pallet Town 47 times, between Pallet Town and "
-                         "Professor Oak's Lab.")
-    assert blocks[1] == ('You read the sign at (16,16) in Pallet Town 5 times, the same text the last 5 times: '
+    # the lab door, gone through 47 times, was blocks[0] until WP8.19: an exit used again and again is the
+    # player's own loop, never listed
+    assert not any("went through" in b for b in blocks)
+    assert blocks[0] == ('You read the sign at (16,16) in Pallet Town 5 times, the same text the last 5 times: '
                          '"OAK POKéMON RESEARCH LAB".')
-    assert blocks[2].startswith('The professor "OAK" at (6,3) in Professor Oak\'s Lab said the same the last 2 times')
+    assert blocks[1].startswith('The professor "OAK" at (6,3) in Professor Oak\'s Lab said the same the last 2 times')
     assert len(blocks) == 8
     assert ev["names"][0].startswith("Places you have been: Pallet Town; Pallet Town - your house 1F; "
                                      "Pallet Town - Professor Oak's Lab;")

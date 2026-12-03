@@ -420,12 +420,15 @@ class Gen3Adapter:
         group, num = self._flags.map_id()
         return self.explorer.place_of(f"{group}.{num}", text)
 
-    def spot_of(self, text: str, about: str | None = None) -> str | None:
+    def spot_of(self, text: str, about: str | None = None, written: str | None = None) -> str | None:
         """What is, right now, at the coordinates a text (a goal) names, in the place the player is in
         (``spots.py``, WP7.26), or None (no coordinates, no tile map: a battle, a menu). ``about``: the
         location label the goal was stamped with (``GoalStamp.about``), when the caller has one; the
-        sentence then leads with that place when it is another one (WP7.28). From the last settled
-        reading and the exploration memory only; reads nothing, no frame passes."""
+        sentence then leads with that place when it is another one (WP7.28). ``written``: the location
+        label of the turn the goal was written in (``GoalStamp.place``); when it is another place and
+        nothing ties the goal to a place, the sentence says the coordinates were written there instead
+        of describing the current place's plain tiles (WP8.19). From the last settled reading and the
+        exploration memory only; reads nothing, no frame passes."""
         from harness.gen3.spots import Spotter, spot_text
         reading = self._reading
         if reading is None or reading[1] is None:
@@ -435,7 +438,7 @@ class Gen3Adapter:
             s = reading[0].snapshot
             cached = self._spotter = (reading, Spotter(self.explorer, f"{s.map_group}.{s.map_num}", reading[1],
                                                        self.profile))
-        return spot_text(text, cached[1], about)
+        return spot_text(text, cached[1], about, written)
 
     def goal_evidence(self, text: str, about: str | None = None, turns_ago: int | None = None) -> dict[str, list[str]]:
         """The goal ladder's evidence about a goal (``evidence.goal_evidence``; WP8.18): what happened in

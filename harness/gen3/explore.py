@@ -12,7 +12,7 @@ It also remembers the people seen on each map and whether the player has talked 
 ``text(key, x, y)`` turns the memory of the current map into a compact block for the prompt
 (about 80 to 165 estimated tokens in Pallet Town, Oak's lab, Route 1 and Viridian City without
 the people line, which adds about 25 to 60 there and under 100 anywhere; bounded for any map
-by ``MAX_CELLS``, ``MAX_EXITS``, ``MAX_PEOPLE`` and ``MAX_OTHER_MAPS``). Nothing here reads
+by ``MAX_CELLS``, ``MAX_EXITS``, ``MAX_PEOPLE``, ``MAX_OTHER_MAPS`` and ``MAX_OTHER_NAMES``). Nothing here reads
 RAM except ``map_size``, ``read_people``, ``read_sign`` and ``WayReader``, and nothing steps the
 emulator.
 
@@ -44,7 +44,12 @@ What is shown (fairness: only what has been on screen):
 - "Other places you have been", most recent first, each with its exits seen but neither used
   nor arrived through, or "(none)" (``MAX_OTHER_MAPS`` places, ``MAX_OTHER_EXITS`` exits each).
   So the model can recall that the lab had only the one door. Each place also gets a count of
-  the people seen there but not talked to ("2 people not talked to"), if any.
+  the people seen there but not talked to ("2 people not talked to"), if any. The places past
+  those are named after them, names only, latest first ("; and 8 more: Route 22, Route 1, Pallet
+  Town, ...", at most ``MAX_OTHER_NAMES``, then "and N more"; WP8.19): until Dec 2, 2026 they
+  were only counted ("and 8 more"), and in a 1,006-turn 12B game Pallet Town and Route 1 were
+  named on none of about 1,000 prompts, while the next line offers go_to for "any place named
+  here".
 - "People seen here" (WP7.5): every person, Pokémon or object with a script that has been on
   screen on this map (the ones the text map lists under "On screen:" and that the map's object
   templates give a script), by its ``localId``, so someone who walks around stays one person.
@@ -494,6 +499,8 @@ MAX_EXITS = 10
 """Exits listed for the current map at most (nearest first past this many)."""
 MAX_OTHER_MAPS = 5
 MAX_OTHER_EXITS = 3
+MAX_OTHER_NAMES = 20
+"""Places past ``MAX_OTHER_MAPS`` named (name only) on the "Other places" line; the rest are counted."""
 MAX_PEOPLE = 6
 """People listed for the current map at most (nearest first)."""
 MAX_UNTRIED_EXITS = 3
@@ -1806,10 +1813,8 @@ class Explorer:
                 if waiting:
                     shown += f"; {waiting} {'person' if waiting == 1 else 'people'} not talked to"
                 parts.append(f"{short(o.name)} ({shown})")
-            more = len(others) - MAX_OTHER_MAPS
-            tail = f"; and {more} more" if more > 0 else ""
             lines.append("Other places you have been, latest first, with the exits seen there but not used yet: "
-                         + "; ".join(parts) + tail + ".")
+                         + "; ".join(parts) + _other_names(others[MAX_OTHER_MAPS:], short) + ".")
         return "\n".join(lines)
 
     def untried_text(self, key: str, x: int, y: int, ways: Distances | None = None) -> str | None:
@@ -3242,6 +3247,17 @@ def _block_size(m: MapMemory) -> int:
     ys = [y for _, y in m.seen]
     extent = max(max(xs) - min(xs) + 1, max(ys) - min(ys) + 1)
     return max(BLOCK, BLOCK * math.ceil(extent / (BLOCK * MAX_CELLS)))
+
+
+def _other_names(rest: list[MapMemory], short) -> str:
+    """The tail of the "Other places" line for the places past ``MAX_OTHER_MAPS``, already in order (latest
+    first): their names alone, ``MAX_OTHER_NAMES`` at most, then a count ("; and 8 more: Route 1, Pallet
+    Town, ..., and 3 more"). Empty when there are none."""
+    if not rest:
+        return ""
+    names = [short(o.name) for o in rest[:MAX_OTHER_NAMES]]
+    left = len(rest) - len(names)
+    return f"; and {len(rest)} more: " + ", ".join(names) + (f", and {left} more" if left > 0 else "")
 
 
 def _shortener(here: str):

@@ -11,7 +11,10 @@ taken as one; against each place's full name (``Viridian City - Mart``) and the 
 explored text uses in the current town (``Mart`` anywhere in Viridian City). An exact match
 wins; failing that, a name that holds the text sent as a part (``Center`` in ``Viridian City -
 Pokémon Center 1F``) when exactly one place does; nothing else. Several exact or several part
-matches are ``ambiguous``, none is ``unknown``. The player's own house is "your house" since
+matches are ``ambiguous``, none is ``unknown``. An unknown name gets the places a way is known to,
+nearest first, ``MAX_SUGGESTIONS`` of them and how many more (``Resolution.more``), and the signs
+read whose text holds it (``Resolution.signs``: "OAK POKéMON RESEARCH LAB" is a sign in Pallet Town,
+not a place of its own; WP8.19). The player's own house is "your house" since
 WP7.13 (``facts.place_label``); a name sent with the old words ("Player's House 1F") is read as the
 new one, and a memory saved before is renamed when it loads (``explore.MapMemory.from_json``).
 
@@ -42,8 +45,15 @@ from dataclasses import dataclass, field
 
 from harness.gen3.explore import K_EDGE, Explorer, MapMemory, _groups, _shortener
 
-MAX_SUGGESTIONS = 8
-"""Names listed when a name is not known (nearest first)."""
+MAX_SUGGESTIONS = 20
+"""Names listed when a name is not known (nearest first) or could mean several; the rest are counted
+(``Resolution.more``). Was 8 with no count until WP8.19: at turn 864 of a Dec 2, 2026 12B game
+``go_to "OAK POKÉMON RESEARCH LAB"`` listed 8 places of Viridian City and Route 22, neither Pallet Town
+nor the lab among them, and the model took it that the lab was not a place it knew."""
+MIN_SIGN_QUERY = 4
+"""Letters a name needs before it is looked for in the signs read (``Resolution.signs``)."""
+MAX_SIGNS = 2
+"""Signs named at most for a name that is not a place."""
 
 
 @dataclass(frozen=True)
@@ -72,7 +82,13 @@ class Resolution:
     each one included (so 1 means the link enters the place), fewest first."""
     names: list[str] = field(default_factory=list)
     """``unknown``: names that would work, nearest first; ``ambiguous``: the names it could mean.
-    Short forms, as the explored text of the current place shows them."""
+    Short forms, as the explored text of the current place shows them. At most ``MAX_SUGGESTIONS``."""
+    more: int = 0
+    """How many names were left out of ``names`` past ``MAX_SUGGESTIONS``."""
+    signs: list[tuple[str, int, int, str]] = field(default_factory=list)
+    """``unknown``: the signs read whose text holds the name sent (or that the name holds), as (place,
+    x, y, text) with the place's short form, at most ``MAX_SIGNS``: a name read on a sign is often
+    the name the model uses for the building beside it ("OAK POKéMON RESEARCH LAB")."""
 
 
 def fold(text: str) -> str:
@@ -205,12 +221,15 @@ class PlaceGuide:
         found = exact or part
         if len(found) != 1:
             if found:
-                return Resolution(query, here, "ambiguous", names=[short(n) for n in found][:MAX_SUGGESTIONS])
+                listed = [short(n) for n in found]
+                return Resolution(query, here, "ambiguous", names=listed[:MAX_SUGGESTIONS],
+                                  more=max(0, len(listed) - MAX_SUGGESTIONS))
             reach = self.hops_from(here)
             visits = {k: m.visit for k, m in self.explorer.maps.items()}
             order = sorted((k for k in reach if k != here), key=lambda k: (reach[k], -visits.get(k, 0), names.get(k, k)))
             shown = list(dict.fromkeys(short(names[k]) for k in order if k in names))
-            return Resolution(query, here, "unknown", names=shown[:MAX_SUGGESTIONS])
+            return Resolution(query, here, "unknown", names=shown[:MAX_SUGGESTIONS],
+                              more=max(0, len(shown) - MAX_SUGGESTIONS), signs=self._signs(q, short))
         goal = found[0]
         goals = frozenset(by_name[goal])
         if here in goals:
@@ -226,6 +245,21 @@ class PlaceGuide:
         if not options:
             return Resolution(query, here, "no_route", goal=goal, goal_keys=goals)
         return Resolution(query, here, "go", goal=goal, goal_keys=goals, options=options)
+
+    def _signs(self, q: str, short) -> list[tuple[str, int, int, str]]:
+        """The signs read (``MapMemory.signs``) whose folded text holds the folded name ``q``, or whose
+        text ``q`` holds, as (place's short name, x, y, text): the places visited last first, at most
+        ``MAX_SIGNS``. None for a name under ``MIN_SIGN_QUERY`` letters."""
+        if len(q.replace(" ", "")) < MIN_SIGN_QUERY:
+            return []
+        found = []
+        for m in self.explorer.maps.values():
+            for (x, y), text in m.signs.items():
+                t = old_names(fold(text))
+                if q in t or (len(t.replace(" ", "")) >= MIN_SIGN_QUERY and t in q):
+                    found.append((-m.visit, y, x, short(m.name), text))
+        found.sort()
+        return [(place, x, y, text) for _, y, x, place, text in found[:MAX_SIGNS]]
 
     def next_place(self, here: str, goals: frozenset[str]) -> tuple[int, str] | None:
         """From map ``here`` (not one of ``goals``): (exits still to go, the full name of the next
