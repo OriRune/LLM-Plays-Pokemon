@@ -460,13 +460,14 @@ def test_chain_in_the_field(bridge):
     adapter = start(bridge, FIX / "party_menu" / "turn_002050.state")
     run(adapter, START)
     r = run(adapter, "bag", "potion", "use", "pikachu")
-    # The last A opens the game's "POTION was used on PIKACHU." scene (CB2_PSA), which the reader does
-    # not read: it settles by the quiet rule, and the HP shows once B closes it.
+    # The last A opens the game's "POTION was used on PIKACHU." scene (CB2_PSA), read since WP2.20 (detail
+    # item_scene): its box and the party menu's "PIKACHU's HP was restored" are paged by auto-advance and
+    # the HP shows at once (until then the scene settled by the quiet rule and the HP showed after a B).
     assert r.feedback == ("Chose BAG: the bag opened, then chose POTION from the ITEMS pocket: an item submenu opened, "
-                          "then chose USE: the Pokémon list opened, then chose PIKACHU: the screen changed.")
+                          "then chose USE: the Pokémon list opened, then chose PIKACHU: a message appeared. The text "
+                          "was advanced for you (2 boxes), and now the bag is open. Bag lost Potion x1. "
+                          "Pikachu HP 4→18/18.")
     assert r.stop_event is None and went_on(r) == ["14", "6", "10", None]
-    r = run(adapter, B)
-    assert "Bag lost Potion x1. Pikachu HP 4→18/18." in r.feedback
     adapter = start(bridge, FIX / "party_menu" / "turn_002050.state")
     run(adapter, START)
     r = run(adapter, "pokemon", "pikachu", "switch", "weedle")
