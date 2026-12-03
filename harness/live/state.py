@@ -250,6 +250,9 @@ class MemChange:
         if self.kind == "pinned":
             pinned = [str(g) for g in (self.new or [])]
             return "pinned goals: " + "; ".join(pinned) if pinned else "pinned goals cleared"
+        if self.kind == "character":
+            verb = "character sheet written" if self.old is None else "character sheet rewritten"
+            return f"{verb}: " + " / ".join(str(self.new or "").splitlines())
         if self.kind == "set_aside":
             before = [aside_text(x) for x in (self.old or [])]
             after = [aside_text(x) for x in (self.new or [])]
@@ -287,6 +290,8 @@ def diff_knowledge(turn: int, old: dict[str, Any], new: dict[str, Any]) -> list[
     old_aside, new_aside = list(old.get("set_aside") or []), list(new.get("set_aside") or [])
     if old_aside != new_aside:
         out.append(MemChange(turn, "set_aside", None, old_aside, new_aside))
+    if new.get("character") and old.get("character") != new.get("character"):   # help.character
+        out.append(MemChange(turn, "character", None, old.get("character"), new.get("character")))
     before = {str(e.get("name")): str(e.get("text", "")) for e in old.get("entries") or [] if isinstance(e, dict)}
     after = {str(e.get("name")): str(e.get("text", "")) for e in new.get("entries") or [] if isinstance(e, dict)}
     for name, text in after.items():
@@ -319,8 +324,9 @@ class ThoughtEntry:
     what it pressed, what came of it. It fills in as the run goes on."""
 
     turn: int
-    kind: str = "turn"  # "turn", or "reflection" for a look back after ``turn``
-    trigger: str = ""  # why a reflection was made
+    kind: str = "turn"  # "turn", "reflection" for a look back after ``turn``, "character" for a character sheet
+    trigger: str = ""  # why a reflection was made (a "character" entry: "start" or "reflection")
+    sheet: str = ""  # a "character" entry: the sheet as written (help.character)
     thinking: str = ""
     comment: str = ""  # the model's own remark for the people watching (commentary switch)
     reasoning: str = ""
@@ -803,8 +809,11 @@ class LiveState(PanelState):
             if isinstance(d.get("before"), dict):
                 self._take_knowledge(d["before"])
             old = list((self.knowledge or {}).get(kind) or [])
+            sheet = (self.knowledge or {}).get("character")   # help.character: an operator's edit never touches it
             self.knowledge = {"goals": [str(g) for g in after.get("goals") or []],
                               "entries": [dict(e) for e in after.get("entries") or [] if isinstance(e, dict)]}
+            if sheet:
+                self.knowledge["character"] = sheet
             if "side_goals" in after:
                 self.knowledge["side_goals"] = [str(g) for g in after.get("side_goals") or []]
                 self.side_goals = list(self.knowledge["side_goals"])
@@ -921,6 +930,44 @@ class LiveState(PanelState):
                 self._remember(f"t{turn}: {line}", turn)
         self._set_status("looked back over what happened", "idle", now)
 
+    # the character sheet (help.character)
+
+    def _on_character_call(self, d: dict[str, Any], now: float) -> None:
+        self._set_status("making up a character", "thinking", now)
+
+    def _on_character(self, d: dict[str, Any], now: float) -> None:
+        """A character sheet written before the first turn, or rewritten in a look back: into the memory now,
+        into the log as an entry of its own, and into the changes (the whole old and new text)."""
+        text = str(d.get("text") or "").strip()
+        if not text:
+            return
+        turn = d.get("turn") if isinstance(d.get("turn"), int) else self.turn
+        old = d.get("old") if isinstance(d.get("old"), str) else None
+        if self.knowledge is None:
+            self.knowledge = {"goals": list(self.goals), "entries": []}
+        self.knowledge["character"] = text
+        if self._knowledge_seen is not None:
+            self._knowledge_seen = {**self._knowledge_seen, "character": text}  # not found again as a change
+        by = str(d.get("by") or "start")
+        entry = ThoughtEntry(int(turn), kind="character", trigger=by, pending=False, sheet=text)
+        latency = d.get("latency_s")
+        entry.latency_s = latency if isinstance(latency, (int, float)) else None
+        if d.get("cut"):
+            entry.problems.append("the sheet was longer than the cap and was cut")
+        if by == "start":
+            self._new_entry(entry)
+        else:  # after the look back it came from, which stays the entry being filled in
+            self.log.append(entry)
+        change = MemChange(int(turn), "character", None, old, text, by)
+        self.memory_changes.append(change)
+        del self.memory_changes[:-MAX_MEMORY_CHANGES]
+        self._remember(f"t{turn}: {change.line()}")
+        self._set_status("wrote a character sheet" if old is None else "rewrote the character sheet", "idle", now)
+
+    def _on_character_failed(self, d: dict[str, Any], now: float) -> None:
+        self._remember(f"t{d.get('turn', '?')}: no character sheet: {d.get('reason')}")
+        self._set_status(f"no character sheet: {d.get('reason')}", "idle", now)
+
     # the story of the run (sent between turns when ``[story] enabled``)
 
     def _read_story(self) -> list[StoryEntry]:
@@ -988,6 +1035,8 @@ class LiveState(PanelState):
             self.knowledge["pinned"] = [str(g) for g in snapshot["pinned"]]
         if aside:                              # present only while the model has goals set aside
             self.knowledge["set_aside"] = aside
+        if isinstance(snapshot.get("character"), str) and snapshot["character"].strip():   # help.character
+            self.knowledge["character"] = snapshot["character"]
         self.goals, self.side_goals = goals, side
         previous, written_turn = self._knowledge_seen, self._knowledge_turn
         self._knowledge_seen, self._knowledge_turn = self.knowledge, self.turn

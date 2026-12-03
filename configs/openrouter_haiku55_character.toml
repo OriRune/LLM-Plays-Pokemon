@@ -1,0 +1,62 @@
+# A game to watch (WP8.21, the user's wish of Dec 3, 2026): Claude Haiku 5.5 through OpenRouter, the help of
+# configs/openrouter_haiku55.toml (the ladder's help, with the screenshot) plus a character it makes up for
+# itself before its first turn: traits as leanings, likes and dislikes, a little backstory and a voice, shown
+# every turn; it comments on every turn in that voice, and a reflection may rewrite the sheet. No voice and no
+# presets: the model invents itself. A run with a character plays differently, so it is its own condition.
+# The key is read from the environment variable OPENROUTER_API_KEY and never written anywhere; each call's
+# cost is logged (extra.model_calls[].cost_usd; the sheet call's in character.jsonl). Check the balance first.
+#   python -m harness run configs/openrouter_haiku55_character.toml --watch
+#
+# To set the voice yourself, or to offer outlines it may take, add to [character]:
+#   voice = "A cheerful old sailor who calls every creature 'matey' and every town a port."
+#   presets = [
+#     "A cautious naturalist who would rather watch a creature than fight it.",
+#     "A loud, reckless show-off who loves big, fiery moves.",
+#     "A shy collector who talks to everyone once and keeps a list of all of it.",
+#   ]
+
+[model]
+base_url = "https://openrouter.ai/api/v1"
+allow_remote_url = true
+api_key_env = "OPENROUTER_API_KEY"
+name = "anthropic/claude-haiku-5.5"
+temperature = 0.2
+max_tokens = 500
+thinking = "medium"
+thinking_style = "reasoning_effort"
+thinking_max_tokens = 2000
+outage_wait_s = 120
+thinking_reflections = "all"
+request_timeout_s = 120.0
+json_schema = false
+
+[help]
+preset = "full"
+notes = false
+commentary = true
+knowledge_base = true
+reflection = true
+side_goals = true
+pathfinder = true
+walk_around = true
+place_notes = true
+thinking_on_demand = true
+explore_target = true
+character = true
+
+[run]
+scenario = "open_run"
+trials = 1
+rom_path = "../Pokemon Fire Red.gba"
+runs_dir = "../runs"
+base_seed = 1000
+
+# The rays map (row spans plus what lies along the four lines from the player): Gemma 12B answered
+# 92% of 423 questions about real maps right with it, 84% with spans, 73% with the grid (tools/probe_map.py).
+[prompt]
+map_style = "rays"
+
+[character]
+sheet_tokens = 150
+backstory = true
+comment_tokens = 80
