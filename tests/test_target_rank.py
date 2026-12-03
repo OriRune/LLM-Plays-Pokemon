@@ -35,6 +35,7 @@ from harness.gen3.explore import Exit, Explorer, MapMemory, _exit_reached, _grou
 from tests.test_pathfind import TextTerrain
 from tests.test_target import _place, _target
 from tests.test_target_keep import _time_out
+from tests.test_wp739 import wp739_old_words
 
 ROOT = Path(__file__).resolve().parent.parent
 FIX = ROOT / "tests" / "fixtures" / "target"
@@ -164,7 +165,7 @@ def test_rom_turns_1706_to_1723_name_1f_where_pewter_city_was_logged(adapter):
             continue
         r = adapter.act([action_from_json(x, "actions") for x in rec["actions"]], auto_advance_text=True,
                         walk_around=WalkAround(2.0, 4))
-        assert r.feedback == rec["feedback"], rec["turn"]
+        assert wp739_old_words(r.feedback) == rec["feedback"], rec["turn"]   # WP7.39 words
     logged = {r["turn"]: r["target_text"] for r in turns}
     shown = [t for t in lines if logged[t]]
     assert len(shown) == 14 and all("In Pewter City (4 exits away" in logged[t] for t in shown)

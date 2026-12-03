@@ -28,6 +28,7 @@ from harness.core.interfaces import WalkAround
 from harness.core.reply import action_from_json
 from harness.gen3.explore import SIDES, Exit, Explorer, MapMemory, _edge_seen, _Finder
 from tests.test_target import FIELD, _place, _Reach, _target
+from tests.test_wp739 import wp739_old_words
 
 ROOT = Path(__file__).resolve().parent.parent
 FIX = ROOT / "tests" / "fixtures" / "target"
@@ -199,7 +200,7 @@ def test_rom_turns_101_to_150_no_line_calls_the_north_of_pallet_town_not_seen(ad
             continue
         r = adapter.act([action_from_json(x, "actions") for x in rec["actions"]], auto_advance_text=True,
                         walk_around=WalkAround(2.0, 4))
-        assert r.feedback == rec["feedback"], rec["turn"]
+        assert wp739_old_words(r.feedback) == rec["feedback"], rec["turn"]   # WP7.39 words
     logged = {rec["turn"]: rec["target_text"] for rec in log}
     assert all(seen[t][1] == logged[t] for t in range(101, 125))          # up to the return: as logged,
     assert seen[125][1].startswith("The north side of this place has not been seen: (8,28), 15 steps")  # (8,29) before WP7.36

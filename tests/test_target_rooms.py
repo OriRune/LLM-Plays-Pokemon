@@ -37,6 +37,7 @@ from harness.gen3.pathfind import Distances
 from harness.gen3.tilemap import TileMap
 from tests.test_pathfind import TextTerrain
 from tests.test_target import _place, _Reach, _target
+from tests.test_wp739 import wp739_old_words
 
 ROOT = Path(__file__).resolve().parent.parent
 FIX = ROOT / "tests" / "fixtures" / "target"
@@ -249,8 +250,9 @@ _WP734 = re.compile(r" (?:You whited out and were taken to [^.]*|Your party's HP
 
 def old_words(feedback: str) -> str:
     """A walk through a door as it was said before WP2.17 ("Walked 7 steps to (4,8), then entered X."), and
-    without the sentences WP7.34 added (a white-out, a party healed, a ledge jumped on a walk)."""
-    feedback = _WP734.sub("", feedback)
+    without the sentences WP7.34 added (a white-out, a party healed, a ledge jumped on a walk), in the words
+    from before WP7.39 (``wp739_old_words``)."""
+    feedback = _WP734.sub("", wp739_old_words(feedback))
     feedback = _THROUGH.sub(r"to \1, then entered ", feedback)
     return _WENT.sub(r"Went through \1, then entered ", feedback)
 

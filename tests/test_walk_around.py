@@ -157,7 +157,8 @@ def test_words_for_no_way_and_for_a_detour():
     assert _detour_phrase(d) == ("you were walked around it to (7,5) in 3 steps, next to (7,6), where someone or "
                                  "something now stands")
     d = DetourRun(0, 0, (28, 19), ended="blocked", steps=3, planned=16, end=(25, 16))
-    assert _detour_phrase(d) == "you were walked around it toward (28,19): 3 of 16 steps, then blocked at (25,16)"
+    assert _detour_phrase(d) == ("you were walked around it toward (28,19): 3 of 16 steps, then the way on from "
+                                 "(25,16), where you stopped, was blocked")   # WP7.39: was "then blocked at (25,16)"
 
 
 def test_words_for_a_refused_way_around():
@@ -165,17 +166,23 @@ def test_words_for_a_refused_way_around():
     run, not being free, another map or already standing there get none."""
     def says(refusal, target=(21, 39), **kw):
         return _refusal_sentence(DetourRun(0, 0, target, ended="refused", refusal=refusal, **kw))
-    assert says("end_not_standable", end_class="#") == \
-        "You were not walked around it: (21,39), where these presses would have ended, cannot be stood on."
-    assert says("end_not_standable", end_class="P") == \
-        "You were not walked around it: someone or something stands on (21,39), where these presses would have ended."
+    # WP7.39: "had nothing been in the way", and what stands there named when it is read
+    assert says("end_not_standable", end_class="#") == ("You were not walked around it: (21,39), where these presses "
+                                                        "would have ended had nothing been in the way, cannot be "
+                                                        "stood on.")
+    assert says("end_not_standable", end_class="P") == ("You were not walked around it: someone or something stands "
+                                                        "on (21,39), where these presses would have ended had nothing "
+                                                        "been in the way.")
+    assert says("end_not_standable", end_class="P", end_object=("item ball", "thing")) == (
+        "You were not walked around it: an item ball is on (21,39), where these presses would have ended had nothing "
+        "been in the way.")
     assert says("end_not_standable", end_class="D") == ("You were not walked around it: (21,39), where these presses "
-                                                        "would have ended, is a door, and a way around never goes "
-                                                        "through one.")
-    assert says("leaves_map", None) == ("You were not walked around it: these presses would have ended past the edge "
-                                        "of this place, and a way around stays in it.")
-    assert says("no_way") == \
-        "You were not walked around it: no way to (21,39), where these presses would have ended, was found from here."
+                                                        "would have ended had nothing been in the way, is a door, and "
+                                                        "a way around never goes through one.")
+    assert says("leaves_map", None) == ("You were not walked around it: had nothing been in the way, these presses "
+                                        "would have ended past the edge of this place, and a way around stays in it.")
+    assert says("no_way") == ("You were not walked around it: no way to (21,39), where these presses would have ended "
+                              "had nothing been in the way, was found from here.")
     assert says("cap", way=16, cap=12) == ("You were not walked around it: the way around to (21,39) is 16 steps, too "
                                            "long for these presses (at most 12); "
                                            '{"walk_to": [21, 39]} walks it.')
@@ -255,9 +262,9 @@ def refused(off: ActResult, on: ActResult, sentence: str) -> bool:
 def test_rom_around_the_fence_row_in_viridian_city(adapter, tmp_path):
     at(adapter, PLACES / "viridian_run.state", tmp_path)              # (25,15), the fence row below
     off, off_at, on, on_at = both(adapter, [Press(Button.RIGHT, 3), Press(Button.DOWN, 4)])
-    assert off.feedback == "Moved 3 steps right, then turned down but could not move: blocked at (28,15)."
+    assert off.feedback == "Moved 3 steps right, then turned down but could not move from (28,15) into (28,16)."
     assert off.stop_event == "blocked" and off_at == ((28, 15), "overworld")
-    assert on.feedback == ("Moved 3 steps right, then turned down but could not move: blocked at (28,15), then you "
+    assert on.feedback == ("Moved 3 steps right, then turned down but could not move from (28,15) into (28,16), then you "
                            "were walked around it to (28,19) in 16 steps.")
     assert on.blocked_note == "The tile at (28,16) is blocked (# on the map): it cannot be walked on."
     assert on.stop_event is None and on_at == ((28, 19), "overworld") and on.requested == 7
@@ -268,8 +275,8 @@ def test_rom_around_the_fence_row_in_viridian_city(adapter, tmp_path):
     # the rest of the answer runs after the way around
     at(adapter, PLACES / "viridian_run.state", tmp_path)
     off, _, on, on_at = both(adapter, [Press(Button.DOWN, 4), Press(Button.A)])
-    assert off.feedback == "Could not move down: blocked at (25,15), then nothing changed."
-    assert on.feedback == ("Could not move down: blocked at (25,15), then you were walked around it to (25,19) in 10 "
+    assert off.feedback == "Could not move down from (25,15) into (25,16), then nothing changed."
+    assert on.feedback == ("Could not move down from (25,15) into (25,16), then you were walked around it to (25,19) in 10 "
                            "steps, then nothing changed.")         # the A after the run ran too
     assert on.executed == (Button.DOWN, WalkTo(25, 19), Button.A) and on_at == ((25, 19), "overworld")
 
@@ -279,7 +286,7 @@ def test_rom_the_cap_holds(adapter, tmp_path):
     at(adapter, PLACES / "viridian_run.state", tmp_path)
     adapter.act([Press(Button.RIGHT, 3)])                                 # (28,15)
     off, off_at, on, on_at = both(adapter, [Press(Button.DOWN, 4)])        # 16 steps round; a 4-press run may take 12
-    assert off.feedback == "Turned down but could not move: blocked at (28,15)."
+    assert off.feedback == "Turned down but could not move from (28,15) into (28,16)."
     assert refused(off, on, "You were not walked around it: the way around to (28,19) is 16 steps, too long for "
                             'these presses (at most 12); {"walk_to": [28, 19]} walks it.')
     assert off_at == on_at == ((28, 15), "overworld")
@@ -319,18 +326,18 @@ def test_rom_a_refused_way_around_is_told(adapter, tmp_path):
         if off_at[1] != "battle":
             break
         run_away(adapter)
-    assert off.feedback == "Moved 3 of 7 steps right, then blocked at (17,39)."
-    assert refused(off, on, "You were not walked around it: (21,39), where these presses would have ended, cannot "
-                            "be stood on.")
+    assert off.feedback == "Moved 3 of 7 steps right, then could not move from (17,39) into (18,39)."
+    assert refused(off, on, "You were not walked around it: (21,39), where these presses would have ended had nothing "
+                            "been in the way, cannot be stood on.")
     assert off_at == on_at == ((17, 39), "overworld") and "detours" not in off.details
     (d,) = on.details["detours"]
     assert (d["refusal"], d["target"], d["end_class"]) == ("end_not_standable", [21, 39], "#")
     at(adapter, PLACES / "viridian_run.state", tmp_path)
     walk(adapter, 2, 16)
     off, off_at, on, on_at = both(adapter, [Press(Button.UP), Press(Button.LEFT, 3)])
-    assert off.feedback == "Turned up but could not move: blocked at (2,16)."
-    assert refused(off, on, "You were not walked around it: these presses would have ended past the edge of this "
-                            "place, and a way around stays in it.")
+    assert off.feedback == "Turned up but could not move from (2,16) into (2,15)."
+    assert refused(off, on, "You were not walked around it: had nothing been in the way, these presses would have "
+                            "ended past the edge of this place, and a way around stays in it.")
 
 
 @pytest.mark.rom
@@ -340,7 +347,7 @@ def test_rom_a_detour_never_jumps_a_ledge_the_run_did_not(adapter):
     off, _, on, on_at = both(adapter, [Press(Button.RIGHT, 3)])             # (10,9) only over a ledge from here
     assert on.details["detours"][0]["refusal"] == "no_way" and on_at == ((7, 9), "overworld")
     assert refused(off, on, "You were not walked around it: the only way to (10,9), where these presses would have "
-                            "ended, jumps a ledge these presses would not have jumped.")
+                            "ended had nothing been in the way, jumps a ledge these presses would not have jumped.")
     # (7,14) RIGHT x5, DOWN x3: blocked on the way; over a ledge the way round would be 8 steps, the
     # detour takes the 11 without one (tall grass: a battle may cut it, then it is sent again)
     at(adapter, STATES / "fx_route1_overworld.state")
@@ -364,7 +371,7 @@ def test_rom_a_battle_stops_a_detour(adapter):
     at(adapter, STATES / "fx_route1_overworld.state")
     adapter.act([Press(Button.UP)])                                       # (12,38)
     r = adapter.act([Press(Button.LEFT, 4), Press(Button.UP, 3), Press(Button.A)], walk_around=WalkAround())
-    assert r.feedback == ("Turned left but could not move: blocked at (12,38), then you were walked around it toward "
+    assert r.feedback == ("Turned left but could not move from (12,38) into (11,38), then you were walked around it toward "
                           "(8,35): 3 of 7 steps, then a battle started (wild Pidgey Lv 2).")
     assert r.stop_event == "mode_changed" and r.executed == (Button.LEFT, WalkTo(8, 35)) and where(adapter)[1] == "battle"
 

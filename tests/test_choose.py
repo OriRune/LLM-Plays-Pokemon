@@ -155,19 +155,22 @@ def chosen(r, n: int = 0) -> dict:
     return r.details["chooses"][n]
 
 
-ACTION_MENU = ('What will CHARMANDER do?\nFIGHT\nBAG\nPOKéMON\nRUN\nSend {"choose": "FIGHT"} to pick one.')
+def action_menu(move: str, who: str = "CHARMANDER") -> str:
+    """The action menu's choice text; since WP7.39 it keeps the line on where FIGHT opens the move list."""
+    return (f"What will {who} do?\nFIGHT\nBAG\nPOKéMON\nRUN\nFIGHT opens the move list with the cursor on {move}\n"
+            'Send {"choose": "FIGHT"} to pick one.')
 
 
 @pytest.mark.rom
 def test_battle_action_menu_then_a_move_in_one_reply(bridge):
     adapter = start(bridge, STATES / "fx_wild_battle_menu.state")
     o = adapter.observe()
-    assert o.dialog_text == ACTION_MENU
+    assert o.dialog_text == action_menu("SCRATCH")
     r = run(adapter, "fight", "growl")
     assert r.feedback == "Chose FIGHT: the move list opened, then chose GROWL and the turn played out."
     assert r.executed == (Choose("fight"), Choose("growl")) and r.requested == 2 and r.stop_event is None
     assert (chosen(r, 0)["moves"], chosen(r, 1)["moves"]) == ([], ["RIGHT"])
-    assert adapter.observe().dialog_text == ACTION_MENU
+    assert adapter.observe().dialog_text == action_menu("GROWL")      # the move list's cursor stays on GROWL
     r = run(adapter, "fight")
     assert adapter.observe().dialog_text == ("SCRATCH (PP 35/35, NORMAL)\nGROWL (PP 39/40, NORMAL)\n"
                                              'Send {"choose": "SCRATCH"} to pick one.')
@@ -433,8 +436,7 @@ def test_chain_in_battle_heals_and_throws_in_one_act(bridge):
     assert "Your Charmeleon HP 41→46/55. Bag lost Potion x1." in r.feedback
     assert r.stop_event is None and len(r.executed) == 4 and went_on(r) == ["14", "6", "10", None]
     assert r.seen_text[0] == "CHARMELEON's HP was restored\nby 14 point(s)."
-    assert adapter.observe().dialog_text == ("What will CHARMELEON do?\nFIGHT\nBAG\nPOKéMON\nRUN\n"
-                                             'Send {"choose": "FIGHT"} to pick one.')
+    assert adapter.observe().dialog_text == action_menu("SCRATCH", "CHARMELEON")
     adapter = start(bridge, FIX / "results" / "forest_no_pp_battle.state")
     r = run(adapter, "bag", "poke ball", "use")
     assert r.feedback == ("Chose BAG: the bag opened, then chose POKé BALL from the POKé BALLS pocket: an item submenu "

@@ -23,6 +23,7 @@ from harness.core.interfaces import Button, Press, Scenario, WalkAround
 from harness.core.reply import action_from_json
 from harness.gen3 import actions as act
 from harness.gen3.mode import NAMING_LABELS
+from tests.test_wp739 import wp739_old_words
 
 ROOT = Path(__file__).resolve().parent.parent
 FIX = ROOT / "tests" / "fixtures" / "naming"
@@ -90,7 +91,7 @@ def test_rom_turns_19_to_33_say_what_each_press_typed(adapter):
                         walk_around=WalkAround(2.0, 4))
         now[rec["turn"]] = r.feedback
         if rec["feedback"] != "Pressed A: the screen changed." and rec["turn"] not in (32, 33):
-            assert r.feedback == rec["feedback"], rec["turn"]
+            assert wp739_old_words(r.feedback) == rec["feedback"], rec["turn"]   # WP7.39 words
     assert now[22] == 'Pressed A: typed "A": the name is now "A" (1 of 10 letters).'
     assert now[31] == 'Pressed A: typed "A": the name is now "AAAAAAAA" (8 of 10 letters).'
     assert now[32] == ('Pressed A, DOWN x2, A: typed "A", then cursor is now on M, then typed "M": the name is now '

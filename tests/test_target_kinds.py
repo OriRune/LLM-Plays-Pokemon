@@ -41,6 +41,7 @@ from harness.core.reply import action_from_json
 from harness.gen3.explore import KIND_EXITS, Exit, Explorer, MapMemory, SIDES, _Finder, _Held, _place_rank
 from tests.test_target import _place, _Reach, _target
 from tests.test_target_rank import ROOM, _place_with_door
+from tests.test_wp739 import wp739_old_words
 
 ROOT = Path(__file__).resolve().parent.parent
 FIX = ROOT / "tests" / "fixtures" / "target"
@@ -179,7 +180,7 @@ def test_rom_turns_2301_to_2350_name_1f_where_pewter_city_was_logged(adapter):
             continue
         r = adapter.act([action_from_json(x, "actions") for x in rec["actions"]], auto_advance_text=True,
                         walk_around=WalkAround(2.0, 4))
-        assert r.feedback == rec["feedback"], rec["turn"]
+        assert wp739_old_words(r.feedback) == rec["feedback"], rec["turn"]   # WP7.39 words
     logged = {r["turn"]: r["target_text"] for r in turns}
     assert [t for t in lines if lines[t]] == [t for t in logged if logged[t]]
     pewter = [t for t in logged if logged[t] and "In Pewter City (" in logged[t]]

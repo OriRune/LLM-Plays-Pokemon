@@ -24,6 +24,7 @@ from harness.core.interfaces import WalkAround
 from harness.core.reply import action_from_json
 from harness.gen3.explore import TARGET_ACTS, Exit, Explorer
 from tests.test_target import TOWN, _place, _target
+from tests.test_wp739 import wp739_old_words
 
 ROOT = Path(__file__).resolve().parent.parent
 FIX = ROOT / "tests" / "fixtures" / "target"
@@ -113,7 +114,7 @@ def test_rom_turns_151_to_200_the_north_edge_is_never_replaced_by_the_rivals_doo
         lines[rec["turn"]] = adapter.target_text
         r = adapter.act([action_from_json(x, "actions") for x in rec["actions"]], auto_advance_text=True,
                         walk_around=WalkAround(2.0, 4))
-        assert r.feedback == rec["feedback"], rec["turn"]
+        assert wp739_old_words(r.feedback) == rec["feedback"], rec["turn"]   # WP7.39 words
     logged = {rec["turn"]: rec["target_text"] for rec in log}
     assert all(lines[t] == logged[t] for t in range(151, 169))
     assert all(logged[t].startswith("A way out of here you have not used: the door (15,7)") for t in range(169, 201))
