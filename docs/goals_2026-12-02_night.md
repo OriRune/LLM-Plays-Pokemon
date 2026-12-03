@@ -82,3 +82,15 @@ AGENTS.md and spec text for WP8.18 (the agent's text is in its report), merge `l
   (detached at `5d05525`): `configs/long_12b.toml --resume states/bench/e1_parcel.state --budget 1600`,
   log `long_game.log`, task `bhaeqlqqn`; about 7 h. Check at about 400 turns: no milestone means stop
   it (`python -m harness operator RUN_DIR quit`) and resume the Haiku save past the Boulder Badge.
+- 18:09. The long game was stopped with a save at turn 1319 (`runs/20261202-130225_*`,
+  `manual_001319.state`, 21 checkpoints): 1,006 turns, no milestone, all in Viridian City and Route 22.
+  The 400-turn check was missed: nothing woke the session during the quiet run. Read in its record: the
+  ladder parked the right goal ("Deliver Oak's Parcel to Professor Oak") at 348 as blocked by the old
+  man's "I absolutely forbid you", parked "Find Professor Oak's Lab in Pallet Town" at 671 as blocked
+  by the lab door used 37 times, and made the parcel goal wait three more times at `ladder_limit`.
+  The ladder is not for whole games as it is.
+- 18:10. Fallback started from `run3` (detached at main): `configs/long_12b_later.toml` (no ladder)
+  resumed from the Haiku game's `milestone_boulder_badge.state` (turn 454, Pewter Gym, Wartortle
+  Lv 17), budget 400, log `later_game.log`, task `bd5l43bpu`. The user (18:20): it may keep going past
+  the planned time until they ask for the GPU back; resume it with a larger budget when it ends.
+  A recurring timed check runs every 2 hours at :17 (cron job 3981cf08, session only).
