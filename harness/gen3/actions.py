@@ -699,6 +699,13 @@ Battle and menu results (WP2.14), each checked in the emulator (tests/test_resul
   a fully paralysed WARTORTLE read "chose BUBBLE and the turn played out" with the game's "WARTORTLE
   is paralyzed! It can't move!" only in the text seen. Other reasons a chosen move is not used
   (Disable, Taunt, Imprison, Truant, disobedience) are not told, nor anything in a double battle.
+- RUN that did not end the battle (WP2.22, ``_run_words``): "chose RUN, but could not get away"
+  (``gBattleStruct->runTries`` went up with ``gBattleOutcome`` still 0, read on every battle frame of the
+  press by ``Executor._probe_run``), "chose RUN, but there is no running from a trainer battle, so no turn
+  was used", and "chose RUN, but JIGGLYPUFF could not escape, so no turn was used" (a trapped Pokémon).
+- B or CANCEL on the Pokémon list the game opened after "Will RED change POKéMON?" YES (WP2.22,
+  ``_kept_in_words``): "kept WARTORTLE in; the foe's Voltorb Lv 11 came out in place of Magnemite, which
+  had fainted"; no turn is claimed, as none is for a Pokémon sent out there (WP2.15).
 - A quantity box (the Mart's, the bag's toss and sell): "the amount is now 6 (¥1800)" (the
   amount line of ``mode``'s text, with the price where there is one).
 - B on the bag's item submenu: "went back to the bag, cursor on POTION x5" (row 12).
@@ -814,6 +821,18 @@ PASSED_OLD_MAN = "old_man_demonstration"   # the old man's catching demonstratio
 PASSED_DEMO = "demonstration"              # another battle the game plays by itself (a Pokédude battle)
 PASSED_TRAINER = "trainer_approach"        # a trainer saw the player and walked over (mode detail)
 PASSED_NOT_USED = "move_not_used:"         # + a NOT_USED_WORDS key: the player's chosen move was not used
+PASSED_RUN_FAILED = "run_failed"           # the game tried to run away and failed (WP2.22)
+PASSED_RAN_AWAY = "ran_away"               # gBattleOutcome became B_OUTCOME_RAN: the player got away (WP2.22)
+
+# gBattleStruct (a pointer to an EWRAM block while a battle runs, NULL after; include/battle.h struct
+# BattleStruct): runTries, u8 at 0x6C (after battlerPartyOrders[4][3] at 0x60; field_78 follows
+# caughtMonNick[11] at 0x6D). TryRunFromBattle raises it on every escape tried by speed, got away or not,
+# and sets gBattleOutcome to B_OUTCOME_RAN in the same call when it got away (a Smoke Ball, Run Away or a
+# ghost battle get away without raising it). It is 0 from the battle's start; an escape the game refuses at
+# selection (a trainer battle, a trapped Pokémon) never reaches it.
+BATTLE_STRUCT_RUN_TRIES = 0x6C
+B_OUTCOME_RAN = 4                          # include/constants/battle.h
+EWRAM_RANGE = (0x02000000, 0x02040000)
 
 # A chosen move the game did not use (WP2.21). gProtectStructs[0] (include/battle.h
 # struct ProtectStruct, 16 bytes each): (byte, bit) of the flags AtkCanceller_UnableToUseMove sets.
@@ -1572,6 +1591,7 @@ class Executor:
         adapter's departure note names the same door)."""
         self._passed: set[str] = set()           # PASSED_* seen since the last press began
         self._turn_at_press: int | None = None    # gBattleResults.battleTurnCounter when the last press began
+        self._run_tries_at_press: int | None = None   # gBattleStruct->runTries then, None outside battle (WP2.22)
         self._item_in_use = 0                     # gSpecialVar_ItemId at the last settle of this act it was set at
         self._acts = 0                            # acts run, for "the place you just left"
         self._left: dict[tuple[int, int], int] = {}   # map (group, number) -> the act that left it last
@@ -1620,7 +1640,27 @@ class Executor:
             self._passed.add(PASSED_TRAINER)
         if ms.mode == BATTLE and self._turn_at_press is not None:
             self._probe_not_used()
+        if ms.mode == BATTLE and self._run_tries_at_press is not None:
+            self._probe_run()
         return ms
+
+    def _probe_run(self) -> None:
+        """Whether the press tried to run from the battle and failed, or got away (WP2.22): two bytes
+        and a pointer, read on battle frames of a press that began in a battle."""
+        if self.bridge.read_range(self.profile.symbol("gBattleOutcome"), 1)[0] == B_OUTCOME_RAN:
+            self._passed.add(PASSED_RAN_AWAY)
+            self._passed.discard(PASSED_RUN_FAILED)
+            return
+        tries = self._run_tries()
+        if tries is not None and tries > self._run_tries_at_press and PASSED_RAN_AWAY not in self._passed:
+            self._passed.add(PASSED_RUN_FAILED)
+
+    def _run_tries(self) -> int | None:
+        """``gBattleStruct->runTries`` now, or None when no battle structure is allocated (WP2.22)."""
+        ptr = self.bridge.read32(self.profile.symbol("gBattleStruct"))
+        if not EWRAM_RANGE[0] <= ptr < EWRAM_RANGE[1] - BATTLE_STRUCT_RUN_TRIES:
+            return None
+        return self.bridge.read_range(ptr + BATTLE_STRUCT_RUN_TRIES, 1)[0]
 
     def _probe_not_used(self) -> None:
         """Whether the player's battler 0 is being kept from using its move in the turn the press began
@@ -1689,6 +1729,7 @@ class Executor:
         self._passed = set()
         self._turn_at_press = self.bridge.read_range(
             self.profile.symbol("gBattleResults") + BATTLE_RESULTS_TURN_COUNTER, 1)[0]
+        self._run_tries_at_press = self._run_tries() if self.mode().mode == BATTLE else None
         for _ in range(self.profile.press_hold_frames):
             self._step([button], log)
         for _ in range(self.profile.press_release_frames):
@@ -3317,10 +3358,14 @@ def _event_of_press(r: PressRecord) -> _Seg:
                     return _Seg("chose", f"chose {move}, but {why}, and {_phrase(seg, {})}", button=r.button)
                 return _Seg("chose", f"chose {move} and {_phrase(seg, {})}", button=r.button)
             return seg
+    run = _run_words(r)
+    if run is not None:
+        return run
     seg = _event_of(r)
     switch = _switch_words(r)
     if switch is None:
-        return seg
+        kept = _kept_in_words(r, seg)
+        return kept if kept is not None else seg
     played = r.before.switch_chosen
     if seg.kind == "turn" or seg.kind in ("nothing", "pressed", "screen"):
         return _Seg("switch", switch + (", and the turn played out" if played else ""), button=r.button)
@@ -3511,12 +3556,98 @@ def _switch_words(r: PressRecord) -> str | None:
         break
     if words is None:
         return None
-    foes = {x.battler: x for x in b.battle.opponents if not x.absent}
-    for y in a.battle.opponents:
+    foe = _foe_change_words(r)
+    return f"{words}; {foe}" if foe else words
+
+
+def _foe_change_words(r: PressRecord, *, fainted: bool = False) -> str | None:
+    """"the foe's Voltorb Lv 11 came out in place of Magnemite" when press ``r`` changed the foe's
+    Pokémon on the field (both readings describe the battle), with ", which had fainted" when
+    ``fainted`` and it had; else None."""
+    b, a = r.before.battle, r.after.battle
+    if b is None or a is None:
+        return None
+    foes = {x.battler: x for x in b.opponents if not x.absent}
+    words = []
+    for y in a.opponents:
         x = foes.get(y.battler)
         if x is not None and not y.absent and x.personality != y.personality:
-            words += f"; the foe's {y.species} Lv {y.level} came out in place of {x.species}"
-    return words
+            words.append(f"the foe's {y.species} Lv {y.level} came out in place of {x.species}"
+                         + (", which had fainted" if fainted and x.hp == 0 else ""))
+    return "; ".join(words) or None
+
+
+def _kept_in_words(r: PressRecord, seg: _Seg) -> _Seg | None:
+    """B (or A on CANCEL) on the battle's Pokémon list that the game opened itself, after "Will RED change
+    POKéMON?" YES when the trainer's Pokémon fainted: the player's Pokémon stays in, the trainer sends out
+    the next one, and no turn is played (WP2.22). "kept WARTORTLE in; the foe's Voltorb Lv 11 came out
+    in place of Magnemite, which had fainted". Before, the generic menu-to-menu row read "the turn played
+    out" because the trainer's message printed (Qwen3.8 bench trial of Dec 4, 2026, turn 2688). The list
+    opened from POKéMON in the action menu prints nothing on its way back and keeps "went back to the
+    battle menu"; a Pokémon sent out is ``_switch_words``. None for anything else."""
+    mb, ma = r.before.mode_state, r.after.mode_state
+    if mb.detail != "battle_party_menu" or mb.mode != BATTLE or ma.mode != BATTLE or not r.printed:
+        return None
+    if not (r.button == Button.B or (r.button == Button.A and cursor_label(mb.text) == "CANCEL")):
+        return None
+    b, a = r.before.battle, r.after.battle
+    if b is None or a is None:
+        return None
+    ours_b = [x for x in b.player if not x.absent]
+    ours_a = [x for x in a.player if not x.absent]
+    if len(ours_b) != 1 or len(ours_a) != 1 or ours_b[0].personality != ours_a[0].personality:
+        return None             # a double battle (not modelled), or the Pokémon changed after all
+    words = f"kept {ours_a[0].nickname} in"
+    foe = _foe_change_words(r, fainted=True)
+    if foe:
+        words += f"; {foe}"
+    if seg.kind not in ("turn", "nothing", "pressed", "screen"):
+        words += f", then {_phrase(seg, {})}"
+    return _Seg("kept", words, button=r.button)
+
+
+def _run_words(r: PressRecord) -> _Seg | None:
+    """A on RUN in the battle's action menu that did not end the battle (WP2.22), told from RAM: "chose
+    RUN, but could not get away" when the game tried to escape and failed (``PASSED_RUN_TRIED``:
+    ``gBattleStruct->runTries`` went up; the foe then has its turn), "chose RUN, but there is no running
+    from a trainer battle, so no turn was used" in a trainer battle (``gBattleTypeFlags``), and "chose
+    RUN, but WARTORTLE could not escape, so no turn was used" when the game refused at selection in a
+    wild battle (a trapped Pokémon: Mean Look, Wrap, Ingrain, Shadow Tag, Arena Trap, Magnet Pull; the
+    game's message says which). An escape that worked (``PASSED_RAN_AWAY``: ``gBattleOutcome`` became
+    ``B_OUTCOME_RAN``) keeps the generic words, also when the press stopped on "Got away safely!" with the
+    battle still open ("battle text appeared", then "you got away from the battle"). Before, a failed
+    escape read "chose RUN: battle text appeared" and then the foe's attack, as if the run had been
+    something else (Qwen3.8 bench trial of Dec 4, 2026, turn 2755: "Can't escape!"). None when the
+    battle ended (the generic words say "you got away from the battle") or nothing came of the press."""
+    mb, ma = r.before.mode_state, r.after.mode_state
+    if r.button != Button.A or mb.detail != "battle_action_menu" or cursor_label(mb.text) != "RUN":
+        return None
+    if mb.mode != BATTLE or ma.mode != BATTLE or gmode.is_demonstration(mb):
+        return None
+    seg = _event_of(r)
+    quiet = seg.kind in ("nothing", "pressed", "screen") or (
+        seg.kind == "open" and seg.phrase == "battle text appeared")
+    if PASSED_RAN_AWAY in r.passed:     # stopped on "Got away safely!", the battle still open: the rows say it
+        return None
+    if PASSED_RUN_FAILED in r.passed:
+        text = "chose RUN, but could not get away"
+        if seg.kind == "turn":
+            return _Seg("chose", text + ", and the turn played out", button=r.button)
+    else:
+        if not r.printed and kind(ma) != TEXT:
+            return None         # the press was not taken: nothing to tell but what the rows say
+        battle = r.before.battle
+        if battle is not None and battle.is_trainer:
+            text = "chose RUN, but there is no running from a trainer battle, so no turn was used"
+        else:
+            ours = [x for x in battle.player if not x.absent] if battle is not None else []
+            who = ours[0].nickname if len(ours) == 1 else "your Pokémon"
+            text = f"chose RUN, but {who} could not escape, so no turn was used"
+        if seg.kind == "turn":
+            return _Seg("chose", text, button=r.button)
+    if not quiet:
+        text += f", then {_phrase(seg, {})}"
+    return _Seg("chose", text, button=r.button)
 
 
 def _event_of(r: PressRecord) -> _Seg:
@@ -4311,6 +4442,8 @@ def _choose_phrase(c: ChooseRun) -> str:
     phrase = _CURSOR_WORDS.sub("", _phrase(seg, {}))
     label = c.label + (f" from the {c.pocket} pocket" if c.pocket else "")
     ma = last.after.mode_state
+    if seg.kind == "kept":          # CANCEL on the Pokémon list the game opened after a foe fainted (WP2.22)
+        return f"chose {label}: {phrase}"
     if c.label == "CANCEL" and kind(ma) == MENU_KIND and ma.mode == last.before.mode_state.mode \
             and ma.detail != c.detail and c.detail != "party_reorder":
         return f"chose CANCEL: went back to {_PLACE_WORDS.get(ma.detail, 'the previous menu')}"
