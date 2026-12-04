@@ -1,0 +1,46 @@
+# Local Qwen3.8 Flash-Next on Strata (strata launch --preset "Qwen Q4 128K RX6700XT" --no-tui), thinking only on demand
+# (notices, retries) as in the 12B arms; otherwise exactly configs/bench_12b_chain.toml (overnight plan of Dec 3-4, 2026).
+# Bench config for Gemma 4 12B QAT Q4_0 (tools/bench.py; tools/serve_model.py start gemma12q4): the
+# ladder's help, reflections without thinking. The same switches as bench_12b_choice_notypes.toml, as a new
+# file so the bench plays it again on the code of Dec 1 (WP7.32: a chain of chooses goes on).
+# This arm: menu_choice without the types in a move list.
+
+[model]
+base_url = "http://127.0.0.1:8080/v1"
+name = "qwen3.8-flash-next-unsloth-ud-q4_k_xl"
+temperature = 0.2
+max_tokens = 500
+thinking = "medium"
+thinking_style = "reasoning_effort"
+thinking_max_tokens = 2000
+thinking_reflections = "none"
+# Strata can be ended by earlyoom and restarts in one to three minutes (AGENTS.md, outage wait).
+outage_wait_s = 300
+request_timeout_s = 180.0
+json_schema = false
+[help]
+preset = "full"
+notes = false
+commentary = true
+knowledge_base = true
+reflection = true
+side_goals = true
+pathfinder = true
+walk_around = true
+place_notes = true
+thinking_on_demand = true
+explore_target = true
+menu_choice = true
+
+[run]
+scenario = "open_run"
+trials = 1
+rom_path = "../Pokemon Fire Red.gba"
+runs_dir = "../runs"
+base_seed = 1000
+
+# The rays map (row spans plus what lies along the four lines from the player): Gemma 12B answered
+# 92% of 423 questions about real maps right with it, 84% with spans, 73% with the grid (tools/probe_map.py).
+[prompt]
+map_style = "rays"
+choice_types = false
