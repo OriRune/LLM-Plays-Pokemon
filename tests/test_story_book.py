@@ -27,11 +27,11 @@ sb = _load()
 
 def record(turn, place="Town", x=0, y=0, *, mode="overworld", actions=None, feedback="Moved.", seen=None,
            comment=None, reasoning="I walk.", milestones=None, notices=None, changes=None, level=5, opposing=None,
-           trainer=False, money=1000, bag=None, prompt=""):
+           trainer=False, money=1000, bag=None, prompt="", hp=20, status=()):
     facts = {
         "location": place, "x": x, "y": y, "mode": mode, "money": money,
         "party": [{"state": "ok", "personality": 1, "ot_id": 2, "species": "Squirtle", "nickname": "SQUIRTLE",
-                   "level": level, "hp": 20, "max_hp": 20, "status_names": [], "ot_name": "RED"}],
+                   "level": level, "hp": hp, "max_hp": 20, "status_names": list(status), "ot_name": "RED"}],
         "snapshot": {"bag": {"Items": [{"name": k, "quantity": v} for k, v in (bag or {"Potion": 1}).items()]}},
         "battle": {"is_trainer": trainer} if mode == "battle" else None,
     }
@@ -175,7 +175,7 @@ def test_goals_from_first_prompt_and_rewording_events():
 def test_whiteout_from_the_game_text_in_older_logs():
     recs = [record(1, "Forest", seen=["RED whited out!"]), record(2, "Center")]
     events, _ = sb.find_events(turns_of(recs), [])
-    assert [e.text for e in events if e.kind == "whiteout"] == ["whited out and was taken to Center"]
+    assert [e.text for e in events if e.kind == "whiteout"] == ["whited out and woke in Center"]
 
 
 # --- chapters and digests ---------------------------------------------------------------------
@@ -283,3 +283,123 @@ def test_brief_story_so_far_and_assemble(tmp_path):
     sb.main(["assemble", str(book), "--out", str(tmp_path / "b.md"), "--title", "A Book"])
     md = (tmp_path / "b.md").read_text(encoding="utf-8")
     assert md.startswith("# A Book") and "## 1. Next Door" in md and "*Turns 1 to 150*" in md
+
+
+# --- WP8.25: what the first two books showed ----------------------------------------------------
+
+
+def _events(recs):
+    turns = turns_of(recs)
+    return turns, sb.find_events(turns, sb.find_battles(turns))[0]
+
+
+def _ended(recs):
+    _, events = _events(recs)
+    return [e.text for e in events if e.kind == "status" and "ended" in e.text]
+
+
+def test_whiteout_names_the_place_the_player_woke_in_not_where_it_fainted():
+    # the label of a turn is where the player stood when its prompt was made: the turn after the
+    # white-out still reads "Route 2", the Center shows two turns later
+    recs = [record(1, "Route 2"), record(2, "Route 2", seen=["RED is out of usable POKéMON!", "RED whited out!"]),
+            record(3, "Route 2", mode="other"), record(4, "Center 1F"), record(5, "Center 1F")]
+    _, events = _events(recs)
+    assert [e.text for e in events if e.kind == "whiteout"] == ["whited out and woke in Center 1F"]
+    # the game's own message is used when no later turn shows the place
+    _, events = _events([record(1, "Route 2", feedback="You whited out and were taken to Center 1F.")])
+    assert [e.text for e in events if e.kind == "whiteout"] == ["whited out and woke in Center 1F"]
+
+
+def test_a_status_cleared_by_a_faint_or_a_whiteout_is_not_a_cure():
+    faint = _ended([record(1, "Cave", status=["poison"]), record(2, "Cave", status=["poison"]),
+                    record(3, "Cave", hp=0, mode="other")])
+    assert "the Pokémon fainted" in faint[0] and "cured" not in faint[0]
+    # the act of turn 2 ended in a white-out; turn 3's facts show the fainted Pokémon, turn 4 the Center
+    white = _ended([record(1, "Cave", status=["poison"]), record(2, "Cave", status=["poison"], seen=["RED whited out!"]),
+                    record(3, "Cave", hp=0, mode="other"), record(4, "Center")])
+    assert "fainted, and the party whited out" in white[0]
+    # the game heals the party on the way: the facts already show full HP
+    healed = _ended([record(1, "Cave", status=["poison"], hp=3), record(2, "Cave", status=["poison"], hp=3, seen=["RED whited out!"]),
+                     record(3, "Center", hp=20)])
+    assert "the party whited out and was healed" in healed[0]
+
+
+def test_a_status_cured_by_an_item_or_a_center_says_so_and_otherwise_just_ended():
+    item = _ended([record(1, "Cave", status=["poison"], bag={"Antidote": 1}), record(2, "Cave", bag={"Antidote": 0})])
+    assert "ended after Antidote was used" in item[0]
+    center = _ended([record(1, "Cave", status=["poison"], hp=5),
+                     record(2, "Pokémon Center", hp=5, status=["poison"], seen=["Your POKéMON have been healed to perfect health."]),
+                     record(3, "Pokémon Center", hp=20)])
+    assert "healed at a Pokémon Center" in center[0]
+    plain = _ended([record(1, "Cave", status=["sleep"]), record(2, "Cave", status=["sleep"]), record(3, "Cave")])
+    assert plain[0].startswith("SQUIRTLE's sleep ended, ") and "cured" not in plain[0] and "fainted" not in plain[0]
+
+
+def test_a_trainer_battle_is_given_as_a_span_in_the_summary_and_the_events():
+    recs = [record(1, seen=["BUG CATCHER RICK would like to battle!"]),
+            record(2, mode="battle", trainer=True, opposing=[{"name": "Weedle", "level": 6}]),
+            record(3, mode="battle", trainer=True, opposing=[{"name": "Weedle", "level": 6}]),
+            record(4, mode="battle", trainer=True, opposing=[{"name": "Weedle", "level": 6}],
+                   seen=["Player defeated BUG CATCHER RICK!"],
+                   feedback="along the way the battle ended: you won, and you can move again."),
+            record(5)]
+    turns = turns_of(recs)
+    battles = sb.find_battles(turns)
+    assert battles[0].span() == "turns 1–4"
+    assert any("(turns 1–4): won" in e.text for e in sb.find_events(turns, battles)[0] if e.kind == "battle")
+    assert "turns 1–4: BUG CATCHER RICK" in sb._battle_summary(battles)[0]
+    assert sb.Battle(7, 7, None, [], False).span() == "turn 7"
+
+
+def test_chapter_end_team_and_money_are_read_after_the_last_act():
+    # the last turn's facts are read before its act: a white-out on that turn shows only in the next turn
+    recs = [record(t, x=t, hp=20, money=900) for t in range(1, 5)]
+    recs.append(record(5, hp=1, status=["paralysis"], money=900, seen=["RED whited out!"]))
+    recs += [record(6, "Center", hp=20, money=700), record(7, "Center", hp=20, money=700)]
+    turns = turns_of(recs)
+    events, _ = sb.find_events(turns, [])
+    ch = sb.Chapter(1, 1, 5, "start", turns[:5], [e for e in events if e.turn <= 5], [], [], [], [], None,
+                    after=[t for t in turns if t.turn > 5])
+    sb.build_digest(ch, meta={"player": "RED", "model": "m"})
+    assert "At the end: SQUIRTLE Lv 5 20/20 HP." in ch.digest and "¥700 at the end." in ch.digest
+    # nothing after the last turn: say the numbers are from before that turn's act
+    last = sb.Chapter(2, 6, 7, "start", turns[5:], [], [], [], [], [], None)
+    sb.build_digest(last, meta={})
+    assert "as of the start of the last turn" in last.digest
+    assert "¥700 at the end (as of the start of the last turn)" in last.digest
+
+
+def test_goals_the_model_sends_in_done_are_its_claim_not_an_event_of_the_game():
+    recs = [record(1, changes=[{"kind": "goals", "old": [], "new": ["Deliver the parcel"], "turn": 1}]),
+            record(2, changes=[{"kind": "goals", "old": ["Deliver the parcel"], "new": [], "reason": "done"}])]
+    turns, events = _events(recs)
+    done = next(e for e in events if e.kind == "goal_done")
+    assert done.text.startswith("the model marked goal finished") and "its own claim" in done.text
+    ch = sb.Chapter(1, 1, 2, "start", turns, events, [], [], [], [], None)
+    sb.build_digest(ch, meta={})
+    assert "1 marked finished by the model" in ch.digest and "1 finished," not in ch.digest
+
+
+def test_changes_the_facts_show_are_dated_at_the_act_that_made_them():
+    # the parcel: the act of turn 3 enters the Mart and is handed the parcel (milestone and text on that
+    # record); the facts (place, bag) of turn 4's prompt show it. The digest lists it all at turn 3, so the
+    # goal the model marks finished at turn 4 comes after the parcel and not before it.
+    recs = [record(1, "Town", bag={"Potion": 1}), record(2, "Town", bag={"Potion": 1}),
+            record(3, "Town", bag={"Potion": 1}, milestones=["parcel_obtained"], seen=["RED received OAK'S PARCEL."]),
+            record(4, "Mart", bag={"Potion": 1, "Oak's Parcel": 1},
+                   changes=[{"kind": "goals", "old": ["Deliver"], "new": [], "reason": "done"}])]
+    _, events = _events(recs)
+    where = {e.kind: e.turn for e in events if e.kind in ("milestone", "item_gained", "new_area", "goal_done")}
+    assert where == {"milestone": 3, "item_gained": 3, "new_area": 3, "goal_done": 4}
+
+
+def test_a_level_gained_is_dated_when_the_game_text_says_so():
+    # the model reads "grew to LV. 22" in turn 3's text; the party facts show Lv 22 from turn 4's prompt
+    recs = [record(1, level=21), record(2, level=21), record(3, level=21, seen=["WARTORTLE grew to LV. 22!"]),
+            record(4, level=22)]
+    turns, events = _events(recs)
+    levels = [e for e in events if e.kind == "level"]
+    assert [(e.turn, e.data["level"]) for e in levels] == [(3, 22)]
+    ch = sb.Chapter(1, 1, 4, "start", turns, events, [], [], [], [], None)
+    sb.build_digest(ch, meta={})
+    assert "Lv 22 at turn 3" in ch.digest

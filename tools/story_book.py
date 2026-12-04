@@ -65,6 +65,8 @@ LOOP_NOTICES = 3
 LOOP_LEAD = 12
 """A loop starts this many turns before its first notice (an area notice looks back 12 turns)."""
 
+AFTER_TURNS = 4
+"""How far past a chapter's last turn to look for its end state (a turn without usable facts is skipped)."""
 LEVEL_TURNS = (150, 300)
 """A chapter of at most 150 turns is quoted at full length (level 0), at most 300 shorter (1), longer shorter still (2)."""
 CHAPTER_COST = 2.0
@@ -111,6 +113,11 @@ WOULD_BATTLE = re.compile(r"^(.+?) would like to battle!$")
 DEFEATED = re.compile(r"^Player defeated (.+?)!")
 BATTLE_INTRO = re.compile(r"^(Wild .+ appeared!|.+ would like to battle!|Go! .+!)$")
 TAG = re.compile(r"\s*\[[^\]]*\]\s*$")
+CURE_ITEMS = {"antidote", "parlyz heal", "awakening", "burn heal", "ice heal", "full heal", "full restore",
+              "lava cookie", "old gateau", "heal powder", "rage candy bar"}
+"""Items that end a status condition (lower case)."""
+WOKE_LOOKAHEAD = 6
+"""A white-out's destination is the place of the first turn within this many turns that is not the place it happened in."""
 
 
 def flat(text: Any) -> str:
@@ -452,6 +459,10 @@ class Battle:
     team_before: str = ""
     team_after: str = ""
 
+    def span(self) -> str:
+        """The turns the battle took: "turns 202–209" ("turn 202" for one turn)."""
+        return f"turn {self.first}" if self.first == self.last else f"turns {self.first}–{self.last}"
+
     def foe_text(self) -> str:
         return ", ".join(f"{n} Lv {lv}" if lv is not None else n for n, lv in self.foes) or "an unknown foe"
 
@@ -516,8 +527,52 @@ def find_battles(turns: Sequence[Turn]) -> list[Battle]:
     return battles
 
 
+def _whiteout_turns(turns: Sequence[Turn]) -> set[int]:
+    """The turns whose act ended in a white-out."""
+    return {t.turn for t in turns if WHITEOUT.search(t.feedback) or any(WHITEOUT_TEXT.search(s) for s in t.seen)}
+
+
+def _woke_in(turns: Sequence[Turn], i: int) -> str | None:
+    """Where the player woke after the white-out of turn index ``i``: the place of the first turn after it
+    that is not the place it happened in (the place label of a turn is where the player stood when its prompt
+    was made, so the turn of the white-out and the one that clicks through the text still name the old place).
+    The game's own message ("taken to X", newer logs) is used when no later turn shows it."""
+    here = turns[i].place
+    for t in turns[i + 1 : i + 1 + WOKE_LOOKAHEAD]:
+        if t.place and t.place != here:
+            return t.place
+    m = WHITEOUT.search(turns[i].feedback)
+    return m.group(1) if m else None
+
+
+def _status_end(old: Member, mem: Member, lost: dict[str, int], before: Turn | None, white: set[int],
+                at: int) -> str:
+    """How a status condition ended, from the record only: a faint (the game clears the condition), a
+    white-out, a cure item that left the bag, a Pokémon Center heal; "ended" when none of those shows."""
+    if (mem.hp or 0) == 0:
+        if any(abs(at - w) <= 2 for w in white):
+            return "ended: fainted, and the party whited out"
+        return "ended: the Pokémon fainted"
+    if at in white:  # the white-out heals the party on the way to the Center
+        return "ended: the party whited out and was healed at a Pokémon Center"
+    cures = sorted(k for k in lost if k.lower() in CURE_ITEMS)
+    if cures:
+        return f"ended after {cures[0]} was used"
+    healed = (mem.hp or 0) == (mem.max_hp or -1) and (old.hp or 0) < (old.max_hp or 0)
+    if before is not None and (any("healed to perfect health" in s for s in before.seen)
+                               or (healed and "Pokémon Center" in (before.place or ""))):
+        return "ended: healed at a Pokémon Center"
+    return "ended"
+
+
 def find_events(turns: Sequence[Turn], battles: Sequence[Battle]) -> tuple[list[Event], dict[int, list[str]]]:
-    """Everything that happened, as scored events, and the goals as they stood at each turn."""
+    """Everything that happened, as scored events, and the goals as they stood at each turn.
+
+    A turn record's facts (place, party, bag, money) are read when its prompt is made, before its act; the
+    act's own results (the text seen, the feedback, the milestones) are in the same record. So a change of the
+    facts seen at turn N was made by the act of turn N-1, and its event is dated N-1: it then falls in the
+    same turn as the text and the milestone that came with it (the parcel handed over, the level gained)."""
+    white = _whiteout_turns(turns)
     events: list[Event] = []
     places: set[str] = set()
     areas: set[str] = set()
@@ -532,11 +587,13 @@ def find_events(turns: Sequence[Turn], battles: Sequence[Battle]) -> tuple[list[
     last_plan = ""
     for i, t in enumerate(turns):
         first_turn = i == 0
+        at = turns[i - 1].turn if i else t.turn  # the act that made what this turn's facts show
+        before = turns[i - 1] if i else None
         # places
         if t.place and t.place not in places:
             if not first_turn:
                 new_area = area_of(t.place) not in areas
-                events.append(Event(t.turn, "new_area" if new_area else "new_place",
+                events.append(Event(at, "new_area" if new_area else "new_place",
                                     f"first time in {t.place}", 40 if new_area else 18, t.place))
             places.add(t.place)
             areas.add(area_of(t.place) or "")
@@ -545,50 +602,50 @@ def find_events(turns: Sequence[Turn], battles: Sequence[Battle]) -> tuple[list[
         prev_place = t.place or prev_place
         for m in t.milestones:
             events.append(Event(t.turn, "milestone", f"MILESTONE: {MILESTONE_WORDS.get(m, m)} ({m})", 100, t.place, {"name": m}))
-        m = WHITEOUT.search(t.feedback)
-        if m:
-            events.append(Event(t.turn, "whiteout", f"whited out and was taken to {m.group(1)}", 60, t.place))
-        elif any(WHITEOUT_TEXT.search(s) for s in t.seen):  # logs from before the feedback said so
-            nxt = turns[i + 1].place if i + 1 < len(turns) else None
-            events.append(Event(t.turn, "whiteout", "whited out" + (f" and was taken to {nxt}" if nxt else ""), 60, t.place))
+        if t.turn in white:
+            woke = _woke_in(turns, i)
+            events.append(Event(t.turn, "whiteout", "whited out" + (f" and woke in {woke}" if woke else ""), 60, t.place))
+        lost_now: dict[str, int] = {}
+        if t.bag is not None and bag is not None:
+            lost_now = {k: bag[k] - t.bag.get(k, 0) for k in bag if bag[k] > t.bag.get(k, 0)}
         # party
         if t.party:
             for mem in t.party:
                 old = known.get(mem.key)
                 if old is None:
                     if not first_turn and known:
-                        events.append(Event(t.turn, "joined", f"{mem.name} ({mem.species}, Lv {mem.level}) joined the team", 55, t.place))
+                        events.append(Event(at, "joined", f"{mem.name} ({mem.species}, Lv {mem.level}) joined the team", 55, t.place))
                     known[mem.key] = mem
                     if mem.status:
-                        status_since[mem.key] = (mem.status[0], t.turn)
+                        status_since[mem.key] = (mem.status[0], at)
                     continue
                 if old.species != mem.species:
-                    events.append(Event(t.turn, "evolved", f"{old.species} evolved into {mem.species}", 70, t.place))
+                    events.append(Event(at, "evolved", f"{old.species} evolved into {mem.species}", 70, t.place))
                 if old.level is not None and mem.level is not None and mem.level > old.level:
-                    events.append(Event(t.turn, "level", f"{mem.name} grew to Lv {mem.level}", 14, t.place, {"name": mem.name, "level": mem.level}))
+                    events.append(Event(at, "level", f"{mem.name} grew to Lv {mem.level}", 14, t.place, {"name": mem.name, "level": mem.level}))
                 if mem.status != old.status:
                     if mem.status and not old.status:
-                        events.append(Event(t.turn, "status", f"{mem.name} got {mem.status[0]}", 16, t.place))
-                        status_since[mem.key] = (mem.status[0], t.turn)
+                        events.append(Event(at, "status", f"{mem.name} got {mem.status[0]}", 16, t.place))
+                        status_since[mem.key] = (mem.status[0], at)
                     elif not mem.status and old.status:
                         kind, since = status_since.pop(mem.key, (old.status[0], None))
-                        how = "fainted and was healed" if (mem.hp or 0) == (mem.max_hp or -1) else "was cured"
-                        events.append(Event(t.turn, "status", f"{mem.name}'s {kind} ended ({how})" + (f", {t.turn - since} turns after it began" if since else ""), 16, t.place))
+                        how = _status_end(old, mem, lost_now, before, white, at)
+                        events.append(Event(at, "status", f"{mem.name}'s {kind} {how}" + (f", {at - since} turns after it began" if since else ""), 16, t.place))
                 known[mem.key] = mem
         # items and money
         if t.bag is not None:
             if bag is not None:
                 gained = {k: v - bag.get(k, 0) for k, v in t.bag.items() if v > bag.get(k, 0)}
-                lost = {k: bag[k] - t.bag.get(k, 0) for k in bag if bag[k] > t.bag.get(k, 0)}
+                lost = lost_now
                 spent = (money - t.money) if (money is not None and t.money is not None) else 0
                 if gained:
                     how = "bought" if spent > 0 and not lost else ("got" if not lost else "got")
                     text = f"{how} " + ", ".join(f"{k} x{v}" if v != 1 else k for k, v in gained.items()) + (f" for ¥{spent}" if how == "bought" else "")
-                    events.append(Event(t.turn, "item_gained", text, 30, t.place, {"items": gained, "how": how}))
+                    events.append(Event(at, "item_gained", text, 30, t.place, {"items": gained, "how": how}))
                 if lost:
                     sold = spent < 0
                     text = ("sold " if sold else "used or gave ") + ", ".join(f"{k} x{v}" if v != 1 else k for k, v in lost.items())
-                    events.append(Event(t.turn, "item_used", text, 14, t.place, {"items": lost}))
+                    events.append(Event(at, "item_used", text, 14, t.place, {"items": lost}))
             bag = t.bag
         if t.money is not None:
             money = t.money
@@ -632,9 +689,14 @@ def find_events(turns: Sequence[Turn], battles: Sequence[Battle]) -> tuple[list[
                 if added:
                     events.append(Event(t.turn, "goal_new", "wrote goal" + ("s" if len(added) > 1 else "") + who + ": " + "; ".join(f'"{cut(g, 90)}"' for g in added), 24, t.place))
                 if removed:
-                    word = {"done": "finished", "ladder_blocked": "set to wait (blocked)", "review_limit": "set aside by the harness"}.get(reason or "", "dropped")
-                    events.append(Event(t.turn, "goal_done" if reason == "done" else "goal_dropped",
-                                        f"{word} goal{'s' if len(removed) > 1 else ''}{who}: " + "; ".join(f'"{cut(g, 90)}"' for g in removed), 22, t.place))
+                    plural_s = "s" if len(removed) > 1 else ""
+                    listed = "; ".join(f'"{cut(g, 90)}"' for g in removed)
+                    if reason == "done":  # the model's own claim: the game does not say a goal is done
+                        text = f"the model marked goal{plural_s} finished{who} (its own claim, not checked against the game): {listed}"
+                    else:
+                        word = {"ladder_blocked": "set to wait (blocked)", "review_limit": "set aside by the harness"}.get(reason or "", "dropped")
+                        text = f"{word} goal{plural_s}{who}: {listed}"
+                    events.append(Event(t.turn, "goal_done" if reason == "done" else "goal_dropped", text, 22, t.place))
                 goals = new
             elif kind == "refused" and c.get("reason") in ("also_listed",) and c.get("name"):
                 events.append(Event(t.turn, "goal_held", f'tried to finish goal "{cut(c["name"], 80)}" while still listing it; it was kept', 6, t.place))
@@ -664,7 +726,7 @@ def find_events(turns: Sequence[Turn], battles: Sequence[Battle]) -> tuple[list[
     for b in battles:
         if b.trainer or b.outcome in ("lost", "caught"):
             out = {"won": "won", "lost": "lost", "caught": "caught it", "ran": "ran away"}.get(b.outcome or "", b.outcome or "not settled")
-            text = f"battle with {b.label()}: {out}"
+            text = f"battle with {b.label()} ({b.span()}): {out}"
             if b.quote:
                 text += f' ("{cut(b.quote, 100)}")'
             score = 45 if b.trainer else (50 if b.outcome == "caught" else 40)
@@ -1144,6 +1206,8 @@ class Chapter:
     tokens: int = 0
     level: int = 0
     gist: str = ""
+    after: list[Turn] = field(default_factory=list)
+    """The turns just after the chapter (at most ``AFTER_TURNS``): their facts show how the chapter's last act ended."""
 
 
 def _places_line(turns: Sequence[Turn]) -> str:
@@ -1182,15 +1246,31 @@ def _battle_summary(battles: Sequence[Battle]) -> list[str]:
         lines.append(f"Wild battles: {len(wild)} (" + ", ".join(f"{s} x{n}" for s, n in species.most_common(6))
                      + (", …" if len(species) > 6 else "") + "); outcomes: " + ", ".join(f"{o} {n}" for o, n in outcomes.most_common()) + ".")
     if trainers:
-        lines.append("Trainer battles: " + "; ".join(f"turn {b.first}: {b.label()}, {b.outcome or 'not settled'}" for b in trainers[:8])
+        lines.append("Trainer battles: " + "; ".join(f"{b.span()}: {b.label()}, {b.outcome or 'not settled'}" for b in trainers[:8])
                      + (f"; and {len(trainers) - 8} more" if len(trainers) > 8 else "") + ".")
     return lines
 
 
-def _team_line(turns: Sequence[Turn], which: str) -> str:
-    seq = turns if which == "start" else list(reversed(turns))
-    party = next((t.party for t in seq if t.party), None)
-    return _team_short(party) or "unknown"
+def _team_line(turns: Sequence[Turn], which: str, after: Sequence[Turn] = ()) -> str:
+    """The party at the start (the first turn's facts) or the end of the chapter. A turn's facts are read
+    before its act, so the end is read from the first turn after the chapter (after a white-out, a heal, a
+    level gained on the last turn); when the game ends with the chapter, the last turn's facts are the
+    latest there are and the line says they were read before that turn's act."""
+    if which == "start":
+        return _team_short(next((t.party for t in turns if t.party), None)) or "unknown"
+    party = next((t.party for t in after if t.party), None)
+    if party:
+        return _team_short(party)
+    party = next((t.party for t in reversed(turns) if t.party), None)
+    return (_team_short(party) + " (as of the start of the last turn; nothing is recorded after it)") if party else "unknown"
+
+
+def _money_at_end(ch: "Chapter") -> tuple[int | None, bool]:
+    """Money after the chapter's last act (from the next turn's facts), and whether it is the exact end."""
+    money = next((t.money for t in ch.after if t.money is not None), None)
+    if money is not None:
+        return money, True
+    return ch.turns[-1].money, False
 
 
 def _items_line(events: Sequence[Event]) -> str | None:
@@ -1217,7 +1297,7 @@ def _goals_lines(ch: Chapter) -> list[str]:
     if ch.goals_held:
         lines.append("Held through the chapter (listed on at least 90% of its turns): " + "; ".join(f'"{g}"' for g in ch.goals_held) + ".")
     if kinds:
-        lines.append(f"Goal changes: {kinds.get('goal_new', 0)} writes of new goals, {kinds.get('goal_done', 0)} finished, {kinds.get('goal_dropped', 0)} dropped.")
+        lines.append(f"Goal changes: {kinds.get('goal_new', 0)} writes of new goals, {kinds.get('goal_done', 0)} marked finished by the model (its own claim), {kinds.get('goal_dropped', 0)} dropped.")
     lines.append("Goals at the end: " + ("; ".join(f'"{g}"' for g in ch.goals_end) if ch.goals_end else "(none)") + ".")
     return lines
 
@@ -1323,7 +1403,7 @@ def build_digest(ch: Chapter, max_tokens: int = 4000, target_words: int = 400, m
         "- Time spent: " + _places_line(ch.turns) + ".",
         "- New places: " + (", ".join(f"{e.place} (turn {e.turn})" for e in ch.events if e.kind in ("new_area", "new_place")) or "none") + ".",
         "- Milestones: " + (", ".join(f"{MILESTONE_WORDS.get(e.text.split('(')[-1].rstrip(')'), e.text)} (turn {e.turn})" for e in milestones) or "none") + ".",
-        f"- Team at the start: {_team_line(ch.turns, 'start')}. At the end: {_team_line(ch.turns, 'end')}.",
+        f"- Team at the start: {_team_line(ch.turns, 'start')}. At the end: {_team_line(ch.turns, 'end', ch.after)}.",
     ]
     team_events = [e for e in ch.events if e.kind in ("joined", "evolved", "learned")]
     if team_events:
@@ -1340,8 +1420,10 @@ def build_digest(ch: Chapter, max_tokens: int = 4000, target_words: int = 400, m
     items = _items_line(ch.events)
     if items:
         head.append("- " + items)
-    if ch.turns[0].money is not None and ch.turns[-1].money is not None:
-        head.append(f"- Money: ¥{ch.turns[0].money} at the start, ¥{ch.turns[-1].money} at the end.")
+    end_money, exact = _money_at_end(ch)
+    if ch.turns[0].money is not None and end_money is not None:
+        head.append(f"- Money: ¥{ch.turns[0].money} at the start, ¥{end_money} at the end"
+                    + ("" if exact else " (as of the start of the last turn)") + ".")
     head += ["- " + x for x in _goals_lines(ch)]
     head.append(f"- Harness notices: {notices.get('nudge', 0)} loop nudges, {notices.get('area', 0)} area notices "
                 f"(little new for a while), {notices.get('escalation', 0)} escalations; {reflections} reflections.")
@@ -1457,6 +1539,7 @@ def make_chapters(turns: Sequence[Turn], *, min_turns: int = 80, max_turns: int 
             since_milestone=(a - before[-1][0]) if before else None,
             last_milestone=before[-1] if before else None,
             goals_held=held_goals([goals_at.get(t.turn, []) for t in part]),
+            after=[t for t in turns if b < t.turn <= b + AFTER_TURNS],
         )
         build_digest(ch, max_tokens=max_tokens, target_words=target_words, meta=meta)
         ch.gist = gist(ch)
