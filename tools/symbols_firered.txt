@@ -481,3 +481,8 @@ gText_Girl                      # "GIRL"
 gText_Controls                  # "CONTROLS", the guide's top bar
 gText_ABUTTONNext               # "{A_BUTTON}NEXT"
 gText_ABUTTONNext_BBUTTONBack   # "{A_BUTTON}NEXT {B_BUTTON}BACK"
+
+# --- WP7.44: trainers named as the game names them in battle (harness/gen3/trainers.py) ---
+gTrainers                       # const struct Trainer[743] (include/battle.h), 0x28 bytes each
+gTrainerClassNames              # const u8[][13] (src/data/text/trainer_class_names.h)
+gTrainerBattleOpponent_A        # u16: the trainer id of the trainer battle set up or running (battle_setup.c)

@@ -442,4 +442,7 @@ SYMBOLS = {
     "gText_Controls":                                             (0x08415D2C, 0x9),  # g
     "gText_ABUTTONNext":                                          (0x08415D48, 0x7),  # g
     "gText_ABUTTONNext_BBUTTONBack":                              (0x08415D50, 0xE),  # g
+    "gTrainers":                                                  (0x0823EAC8, 0x7418),  # g
+    "gTrainerClassNames":                                         (0x0823E558, 0x56F),  # g
+    "gTrainerBattleOpponent_A":                                   (0x020386AE, 0x2),  # g
 }

@@ -84,6 +84,22 @@ it, and the trainer is beaten when ``TRAINER_FLAGS_START`` + id is set (``read_p
 trainer is shown as "trainer, already beaten" instead of "talked to" and is never offered as not
 talked to. Nothing is said of a trainer not yet beaten.
 
+Trainers named (WP7.44). A trainer is now an object whose script battles on its main path within its
+first commands (``trainers.script_trainer``: a gym leader's ``famechecker``, a ``lock`` and
+``faceplayer``, checks and a ``call`` come first), so Brock, Misty, the Cerulean and Route 24 Rocket
+grunts and Mt. Moon's Miguel are trainers too. Once a trainer has been battled (a reading in a trainer
+battle against its trainer id, ``gTrainerBattleOpponent_A``) or is beaten (its flag), it carries the
+name the battle text gives it (``Person.name``: "LEADER BROCK", ``trainers.trainer_name``) and is
+shown as ``LEADER BROCK (young man) (6,5) trainer, already beaten, said "..."`` (``Person.who``); a
+trainer battled and not beaten is "trainer, not beaten yet". A trainer not battled yet is shown as
+anyone else ("not talked to yet", "talked to") and stays in the untried list: nothing calls it a
+trainer. The user's decision of Dec 3, 2026: a trainer is called a trainer and named only once a battle
+with them has started, which is when the game first prints the name ("LEADER BROCK would like to
+battle!"), and a trainer already beaten counts as battled; the model is never told what it has not yet
+discovered in the game. Accepted exception: a gym's trainers beaten by the leader's script
+(``set_gym_trainers``, CAMPER LIAM in Pewter Gym) are named and "already beaten" although the player
+never fought them: their flags say beaten, which is what the game's own state holds.
+
 Ways from here (WP7.9). ``text`` and ``untried_text`` take ``ways``, the planner's walks from the
 player's tile over the whole current map (``WayReader.read``, ``pathfind.Distances``: the same
 rules as ``walk_to``, which know tiles never on screen). With it, and only for the current map,
@@ -555,6 +571,7 @@ from typing import Any
 
 from harness.gen3 import parts as _parts
 from harness.gen3.facts import place_label
+from harness.gen3.trainers import script_trainer, trainer_name
 from harness.gen3.pathfind import Body, Distances, Way, read_terrain, read_unloaded
 from harness.gen3.tilemap import (
     ANOTHER_LEVEL,
@@ -659,10 +676,6 @@ TEMPLATE_LOCAL_ID = 0x00
 TEMPLATE_TRAINER_TYPE = 0x0C
 TEMPLATE_SCRIPT = 0x10
 TEMPLATE_FLAG = 0x14
-# asm/macros/event.inc: trainerbattle is command 0x5c, then u8 type, u16 trainer id
-# (GetTrainerFlagFromScriptPointer, src/battle_setup.c, reads the id at script + 2)
-SCRIPT_TRAINERBATTLE = 0x5C
-SCRIPT_TRAINER_ID = 2
 # struct ObjectEvent (include/global.fieldmap.h), OBJECT_EVENTS_COUNT 16
 OBJECT_EVENT_SIZE = 0x24
 OBJECT_EVENTS_COUNT = 16
@@ -755,18 +768,47 @@ class Person:
     speaker: str | None = None
     """The speaker's label the game printed at the start of that box ("BLUE" for "BLUE: What,
     ..."), or None. Text the game showed, never a name worked out any other way."""
+    trainer: bool = False
+    """Its script battles (``PeopleReading.trainers``, WP7.44)."""
+    name: str | None = None
+    """The name the battle text gives it ("LEADER BROCK"), once it was battled or is beaten (WP7.44);
+    kept from then on. None for anyone else."""
 
     def to_json(self) -> list[Any]:
         return [self.word, self.category, self.x, self.y, self.talked, self.gone, self.beaten,
-                self.talks, self.same, self.said, self.quote, self.speaker]
+                self.talks, self.same, self.said, self.quote, self.speaker, self.trainer, self.name]
 
     @classmethod
     def from_json(cls, data: list[Any]) -> "Person":
         word, category, x, y, talked, gone, *rest = data          # six items before WP7.9, seven before WP7.12
-        beaten, talks, same, said, quote, speaker = (list(rest) + [False, 0, 0, None, None, None][len(rest):])[:6]
+        beaten, talks, same, said, quote, speaker, trainer, name = \
+            (list(rest) + [False, 0, 0, None, None, None, False, None][len(rest):])[:8]   # twelve before WP7.44
         return cls(str(word), str(category), int(x), int(y), bool(talked), bool(gone), bool(beaten),
                    int(talks or 0), int(same or 0), str(said) if said else None,
-                   str(quote) if quote else None, str(speaker) if speaker else None)
+                   str(quote) if quote else None, str(speaker) if speaker else None, bool(trainer),
+                   str(name) if name else None)
+
+    @property
+    def who(self) -> str:
+        """``LEADER BROCK (young man)`` for a trainer with a name (WP7.44), else the word for it."""
+        return f"{self.name} ({self.word})" if self.name else self.word
+
+    @property
+    def the(self) -> str:
+        """``LEADER BROCK (young man)`` or ``the young man``: ``who`` after a verb or preposition."""
+        return self.who if self.name else f"the {self.word}"
+
+    @property
+    def state(self) -> str:
+        """``trainer, already beaten``, ``trainer, not beaten yet`` (battled, WP7.44), ``talked to``, ``not
+        talked to yet``, ``checked`` or ``not checked yet``. A trainer not battled yet is not called one."""
+        if self.beaten:
+            return "trainer, already beaten"
+        if self.trainer and self.name:
+            return "trainer, not beaten yet"
+        if self.category == "thing":
+            return "checked" if self.talked else "not checked yet"
+        return "talked to" if self.talked else "not talked to yet"
 
     def heard(self, box: str) -> None:
         """The first text box of a conversation: keep its start, and its speaker's label."""
@@ -787,14 +829,9 @@ class Person:
 
     def label(self, again: bool = False) -> str:
         """``again``: the same words were quoted earlier on the line, so they are "the same"."""
-        who = f'{self.word} "{self.speaker}" ({self.x},{self.y})' if self.speaker else f"{self.word} ({self.x},{self.y})"
-        if self.beaten:
-            state = "trainer, already beaten"
-        elif self.category == "thing":
-            state = "checked" if self.talked else "not checked yet"
-        else:
-            state = "talked to" if self.talked else "not talked to yet"
-        if self.talked and not self.beaten and self.talks >= TIMES_SHOWN_FROM:
+        who = f'{self.who} "{self.speaker}" ({self.x},{self.y})' if self.speaker else f"{self.who} ({self.x},{self.y})"
+        state = self.state
+        if self.talked and not self.beaten and not self.name and self.talks >= TIMES_SHOWN_FROM:
             state += f" {self.talks} times"
         if self.quote:
             state += f', {"showed" if self.category == "thing" else "said"} ' + ("the same" if again else f'"{self.quote}"')
@@ -1049,8 +1086,9 @@ class Visit:
     met: dict[int, tuple[str, bool]] = field(default_factory=dict)
     """Local id -> (category, talked to or checked before this visit) of each one met in it."""
     last: list[Any] | None = None
-    """The last conversation (or check) of the visit: [local id, category, word, speaker, quote]. The
-    speaker and quote are ``Person.speaker`` / ``quote`` of its first box (None while it showed none)."""
+    """The last conversation (or check) of the visit: [local id, category, word, speaker, quote], and the
+    trainer's name (``Person.name``, WP7.44) as a sixth item once known. The speaker and quote are
+    ``Person.speaker`` / ``quote`` of its first box (None while it showed none)."""
 
     def to_json(self) -> list[Any]:
         return [self.key, self.began, self.ended, self.talks, self.checks,
@@ -1112,6 +1150,11 @@ class PeopleReading:
     """The tile of the warp the player came into the map through (``tilemap.arrival_warp``; WP7.39), None
     when the last map change was no warp (a map's edge, a white-out, Fly). Read here, beside the people,
     since this is the explorer's own reading of the map's events."""
+    trainers: frozenset[int] = frozenset()
+    """Local ids of the map's objects whose script battles (``trainers.script_trainer``; WP7.44)."""
+    names: tuple[tuple[int, str], ...] = ()
+    """(local id, the name the battle text gives it) of each trainer beaten, or being battled at this
+    reading (WP7.44)."""
 
 
 def _pack(tiles: set[tuple[int, int]], w: int, h: int) -> str:
@@ -1143,10 +1186,10 @@ _TEMPLATE_CACHE: dict[int, tuple[tuple[int, bool, int, int | None], ...]] = {}
 
 def _templates(bridge, events: int) -> tuple[tuple[int, bool, int, int | None], ...]:
     """(localId, has a script, flagId, trainer id or None) of each object template of a map
-    (ROM data, cached by the address of the map's events). The trainer id is read the way the
-    game reads it when a trainer looks for the player (``CheckTrainer`` in src/trainer_see.c
-    calls ``GetTrainerFlagFromScriptPointer`` on the object's script): a script that starts with
-    the ``trainerbattle`` command carries the trainer id two bytes in."""
+    (ROM data, cached by the address of the map's events). The trainer id is the one the object's
+    script battles on its main path within its first commands (``trainers.script_trainer``, WP7.44;
+    until then only a script that starts with ``trainerbattle``, as ``CheckTrainer`` in
+    src/trainer_see.c reads it for a trainer who looks for the player)."""
     cached = _TEMPLATE_CACHE.get(events)
     if cached is None:
         count = bridge.read8(events + EVENTS_OBJECT_COUNT)
@@ -1154,11 +1197,7 @@ def _templates(bridge, events: int) -> tuple[tuple[int, bool, int, int | None], 
         rows = []
         for i in range(count):
             script = struct.unpack_from("<I", data, i * TEMPLATE_SIZE + TEMPLATE_SCRIPT)[0]
-            trainer = None
-            if script:
-                head = bridge.read_range(script, SCRIPT_TRAINER_ID + 2)
-                if head[0] == SCRIPT_TRAINERBATTLE:
-                    trainer = struct.unpack_from("<H", head, SCRIPT_TRAINER_ID)[0]
+            trainer = script_trainer(bridge, script) if script else None
             rows.append((data[i * TEMPLATE_SIZE + TEMPLATE_LOCAL_ID], script != 0,
                          struct.unpack_from("<H", data, i * TEMPLATE_SIZE + TEMPLATE_FLAG)[0], trainer))
         cached = _TEMPLATE_CACHE[events] = tuple(rows)
@@ -1171,9 +1210,11 @@ def trainer_flags_start(profile) -> int:
     return profile.flag_id("FLAG_0x4FF") + 1
 
 
-def read_people(bridge, profile, reader, key: str) -> PeopleReading:
+def read_people(bridge, profile, reader, key: str, trainer_battle: bool = False) -> PeopleReading:
     """The people part of one reading of map ``key`` (``G.N``, the player's map). ``reader``
-    is a ``harness.gen3.reader.Reader`` (for flags). Reads RAM only.
+    is a ``harness.gen3.reader.Reader`` (for flags). ``trainer_battle``: this reading is in a battle
+    with a trainer, so the map's trainer whose id is ``gTrainerBattleOpponent_A`` is being battled and
+    is named (WP7.44). Reads RAM only.
 
     The interaction signal (pret src/field_control_avatar.c, src/battle_setup.c): every frame
     the player has control, ``ProcessPlayerFieldInput`` sets ``gSelectedObjectEvent`` to 0
@@ -1185,18 +1226,27 @@ def read_people(bridge, profile, reader, key: str) -> PeopleReading:
     for it is running. Signs and other background events never set them."""
     sym = profile.symbol
     events = bridge.read32(sym("gMapHeader") + HEADER_EVENTS)
-    scripted, removed, beaten = set(), set(), set()
-    first_trainer_flag = None
+    scripted, removed, beaten, trainers, names = set(), set(), set(), set(), []
+    first_trainer_flag = opponent = rival = None
     for lid, has_script, flag, trainer in _templates(bridge, events):
         if has_script:
             scripted.add(lid)
         if flag and reader.flag(flag):
             removed.add(lid)
         if trainer is not None:
+            trainers.add(lid)
             if first_trainer_flag is None:
                 first_trainer_flag = trainer_flags_start(profile)
+                opponent = bridge.read16(sym("gTrainerBattleOpponent_A")) if trainer_battle else None
             if reader.flag(first_trainer_flag + trainer):
                 beaten.add(lid)
+            elif trainer != opponent:
+                continue
+            if rival is None:
+                rival = reader.rival_name()
+            name = trainer_name(bridge, profile, trainer, rival)
+            if name:
+                names.append((lid, name))
     selected = bridge.read8(sym("gSelectedObjectEvent"))
     talking = talking_at = None
     if 0 < selected < OBJECT_EVENTS_COUNT:
@@ -1208,7 +1258,7 @@ def read_people(bridge, profile, reader, key: str) -> PeopleReading:
             x, y = (v - MAP_OFFSET for v in struct.unpack_from("<hh", obj, OBJ_CURRENT))
             talking_at = (x, y, *object_word(bridge, profile, obj[OBJ_GRAPHICS_ID]))
     return PeopleReading(key, frozenset(scripted), frozenset(removed), talking, talking_at, frozenset(beaten),
-                         arrival_warp(bridge, profile))
+                         arrival_warp(bridge, profile), frozenset(trainers), tuple(names))
 
 
 @dataclass(frozen=True)
@@ -1278,6 +1328,9 @@ class Explorer:
         of ``Exit.passes``. Saved with the memory, so a resumed trial goes on counting."""
         self.talks_done: list[tuple[str, int, int]] = []
         """(map, local id, ``Person.same``) of each conversation that ended since ``begin_act``."""
+        self.talks_begun: list[tuple[str, int]] = []
+        """(map, local id) of each conversation that began since ``begin_act`` (WP7.44: the feedback
+        names who spoke)."""
         self._conv: tuple[str, int, list[str]] | None = None
         """The conversation going on: (map, local id, the texts shown so far)."""
         self._dialog_before = False
@@ -1320,6 +1373,7 @@ class Explorer:
         forget the conversations ended before it."""
         self.acts += 1
         self.talks_done = []
+        self.talks_begun = []
         self.signs_done = []
 
     def forget_position(self) -> None:
@@ -1479,6 +1533,7 @@ class Explorer:
         if self._conv is None and lid is not None and talking_before is not _UNKNOWN and talking_before != lid \
                 and lid in m.people:
             m.people[lid].talks += 1
+            self.talks_begun.append((m.key, lid))
             self._conv = (m.key, lid, [text] if text else [])
             self._visit_talk(m.key, lid, m.people[lid], was)
             if text:
@@ -1491,7 +1546,7 @@ class Explorer:
             p.heard(text)
             v = self._visit
             if v is not None and v.key == m.key and v.last is not None and v.last[0] == lid:
-                v.last[3:] = [p.speaker, p.quote]
+                v.last[3:5] = [p.speaker, p.quote]
 
     # --- visits (WP7.15) -------------------------------------------------------------
 
@@ -1527,7 +1582,7 @@ class Explorer:
         else:
             v.talks += 1
         v.met.setdefault(lid, (p.category, was))
-        v.last = [lid, p.category, p.word, None, None]
+        v.last = [lid, p.category, p.word, None, None] + ([p.name] if p.name else [])
 
     def visit_note(self) -> VisitNote | None:
         """The notes for the map change of the act going on (the last one, when it made several),
@@ -1632,9 +1687,16 @@ class Explorer:
                     m.people[t.local_id] = Person(word, t.category, t.x, t.y)
                 else:
                     p.word, p.category, p.x, p.y = word, t.category, t.x, t.y
+        names = dict(people.names)
         for lid, p in m.people.items():
             p.gone = lid in people.removed
             p.beaten = lid in people.beaten
+            p.trainer = lid in people.trainers
+            if lid in names and p.name != names[lid]:
+                p.name = names[lid]                 # battled or beaten: named from now on (WP7.44)
+                v = self._visit
+                if v is not None and v.key == m.key and v.last is not None and v.last[0] == lid:
+                    v.last[5:] = [p.name]
         lid = people.talking
         # Only the start of a conversation counts (the reading before showed none, or another
         # one), and never one already running when a state was loaded.
@@ -2064,11 +2126,11 @@ class Explorer:
             cut_off = 0
             if ways is None:
                 group.sort(key=lambda p: (abs(p.x - x) + abs(p.y - y), p.y, p.x))
-                named = [f"the {p.word} at ({p.x},{p.y})" for p in group[:MAX_UNTRIED_PEOPLE]]
+                named = [f"{p.the} at ({p.x},{p.y})" for p in group[:MAX_UNTRIED_PEOPLE]]
                 more = len(group) - len(named)
             else:
                 near, cut_off = by_way(group, lambda p, d: d.way((p.x, p.y)), lambda p: (p.y, p.x), category)
-                named = [f"the {p.word} at ({p.x},{p.y})"
+                named = [f"{p.the} at ({p.x},{p.y})"
                          + _long_note(w, abs(p.x - x) + abs(p.y - y), " ({} steps from here)")
                          for p, w in near[:MAX_UNTRIED_PEOPLE]]
                 more = len(near) - len(named)
@@ -2130,6 +2192,25 @@ class Explorer:
         tail = f"; and {more} more {'place' if more == 1 else 'places'}" if more > 0 else ""
         return "Elsewhere, nearest first: " + "; ".join(parts) + tail + "."
 
+    def names(self, key: str | None = None) -> dict[int, str]:
+        """Local id -> ``Person.name`` of the people of map ``key`` (the map of the last reading when
+        None) that have one (WP7.44): for the executor's notes on the map."""
+        key = key if key is not None else self._last[0] if self._last is not None else None
+        m = self.maps.get(key) if key is not None else None
+        return {lid: p.name for lid, p in m.people.items() if p.name} if m is not None else {}
+
+    def speaker_of(self, key: str, lid: int) -> str | None:
+        """``LEADER BROCK (young man)`` or ``the spiky-haired boy "BLUE"``: who a person of map ``key``
+        is when the memory knows a name for them (a trainer's name, or a speaker's label the game
+        printed), else None (WP7.44). Never for a thing."""
+        m = self.maps.get(key)
+        p = m.people.get(lid) if m is not None else None
+        if p is None or p.category == "thing":
+            return None
+        if p.name:
+            return p.who
+        return f'the {p.word} "{p.speaker}"' if p.speaker else None
+
     def said(self, key: str) -> dict[int, tuple[str | None, str | None]]:
         """Local id -> (speaker, quote) of the people and things of map ``key`` the player has
         heard something from (the text map uses ``map_notes`` since WP7.13)."""
@@ -2167,13 +2248,8 @@ class Explorer:
         for lid, p in m.people.items():
             if p.gone:
                 continue
-            if p.beaten:
-                state = "trainer, already beaten"
-            elif p.category == "thing":
-                state = "checked" if p.talked else "not checked yet"
-            else:
-                state = "talked to" if p.talked else "not talked to yet"
-            people[lid] = PersonNote(p.speaker if quotes else None, p.quote if quotes else None, state)
+            people[lid] = PersonNote(p.speaker if quotes else None, p.quote if quotes else None, p.state,
+                                     name=p.name, trainer=p.beaten or bool(p.name))
         return MapNotes(exits=exits, signs=signs, people=people)
 
     def target(self, key: str, x: int, y: int, ways: Distances | None, count: bool = True) -> "Target | None":
@@ -2327,7 +2403,7 @@ class Explorer:
             else:
                 p = next((p for p in o.people.values() if not p.gone and (p.x, p.y) == (x, y)), None)
                 if p is not None:
-                    what = f"the {p.word}" if p.category == "thing" else f"where you last saw the {p.word}"
+                    what = p.the if p.category == "thing" else f"where you last saw {p.the}"
             if what is not None:
                 found.append(f"in {short(o.name)}, ({x},{y}) is {what}")
             if len(found) == limit:
@@ -2412,6 +2488,8 @@ class Explorer:
                 else:
                     mine.talked = mine.talked or p.talked
                     mine.beaten = mine.beaten or p.beaten
+                    mine.trainer = mine.trainer or p.trainer
+                    mine.name = mine.name or p.name
                     if p.talks > mine.talks:
                         mine.talks, mine.same, mine.said = p.talks, p.same, p.said
                         mine.quote, mine.speaker = p.quote, p.speaker
@@ -3756,6 +3834,10 @@ class _Sign:
     y: int
     word: str = "sign"
 
+    @property
+    def the(self) -> str:
+        return f"the {self.word}"
+
 
 def _count(n: int, one: str, many: str) -> str:
     return f"{n} {one if n == 1 else many}"
@@ -3807,10 +3889,11 @@ def _last_words(v: Visit, chars: int) -> str:
     empty when it showed none, or ``chars`` is 0."""
     if v.last is None or not chars:
         return ""
-    _, category, word, speaker, quote = v.last
+    _, category, word, speaker, quote, *rest = v.last
     if not quote:
         return ""
-    who = speaker or f"the {word}"
+    name = rest[0] if rest else None            # the trainer's name (WP7.44; absent in a memory saved before)
+    who = f"{name} ({word})" if name else speaker or f"the {word}"
     verb = "showed" if category == "thing" else "said"
     return f'; the last, {who}, {verb} "{_sign_text(quote, chars)}"'
 

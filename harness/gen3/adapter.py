@@ -177,6 +177,10 @@ from harness.gen3.tilemap import STYLES as MAP_STYLES, TileMap, read_tilemap, re
 SIDECAR_SUFFIX = ".adapter.json"
 SIDECAR_VERSION = 1
 
+DIALOG_OPENED = "a dialog opened"
+"""The executor's words for a field text box that came up (``actions.py``); after a conversation with a
+person the memory has a name for, the adapter adds who it was with (``_talk_feedback``, WP7.44)."""
+
 PROMPT_TEXT = """\
 Buttons in this game:
 - A: talk to the person you face, check the thing in front of you, choose the highlighted menu entry, and show the next text.
@@ -274,6 +278,7 @@ class Gen3Adapter:
         self.executor.places = PlaceGuide(self.explorer)   # go_to names places from this memory
         self.executor.part_of = self._set_part
         self.executor.explore_target = self._explore_target   # an explore walks to this memory's target (WP7.33)
+        self.executor.person_names = self.explorer.names      # trainers by name in the notes on the map (WP7.44)
         self._flags = Reader(bridge, self.profile)
         self._ways = WayReader()
         self.last_reach_texts: tuple[str | None, str | None] = (None, None)
@@ -340,7 +345,9 @@ class Gen3Adapter:
         key = f"{s.map_group}.{s.map_num}"
         if key not in self._arrivals:
             self._arrivals[key] = self.explorer.acts
-        people = read_people(self.bridge, self.profile, self._flags, key)
+        battle = facts.battle if facts.mode == "battle" else None
+        people = read_people(self.bridge, self.profile, self._flags, key,
+                             trainer_battle=battle is not None and bool(battle.is_trainer))
         field_text = facts.mode_state.detail in _FIELD_TEXT
         self._novelty |= self.explorer.update(key, facts.location, s.x, s.y, tm, size,
                                               _DIRECTION.get(button) if button is not None else None, people,
@@ -544,6 +551,9 @@ class Gen3Adapter:
         for same in (self._same_text_note(), self.explorer.same_sign_note()):
             if same:
                 note = f"{note} {same}" if note else same
+        talk = self._talk_feedback(result.feedback)
+        if talk != result.feedback:
+            result = dataclasses.replace(result, feedback=talk)
         visit, replaces = self._visit_note(note)
         self.last_visit_note = (visit, replaces)
         if visit is not None:
@@ -598,6 +608,22 @@ class Gen3Adapter:
             return found.text, repeat[0]
         return found.text, None
 
+    def _talk_feedback(self, feedback: str) -> str:
+        """``feedback`` with "a dialog opened" naming who spoke, when the act began a conversation with a
+        person the memory has a name for (``Explorer.speaker_of``: a trainer's name from its battle, or a
+        speaker's label the game printed): "then a dialog opened with LEADER BROCK (young man) at (6,5)"
+        (WP7.44). The first such conversation of the act, at the first "a dialog opened"; any other
+        feedback comes back unchanged."""
+        words = DIALOG_OPENED if DIALOG_OPENED in feedback else DIALOG_OPENED.capitalize()
+        if words not in feedback:
+            return feedback
+        for key, lid in self.explorer.talks_begun:
+            who = self.explorer.speaker_of(key, lid)
+            if who:
+                p = self.explorer.maps[key].people[lid]
+                return feedback.replace(words, f"{words} with {who} at ({p.x},{p.y})", 1)
+        return feedback
+
     def _same_text_note(self) -> str | None:
         """For the last conversation that ended in this act, when it showed the same text as at
         least ``SAME_TEXT_TIMES`` conversations with the same person or thing before it: the
@@ -610,7 +636,8 @@ class Gen3Adapter:
             if p is None:
                 return None
             shown = "showed the same text" if p.category == "thing" else "said the same"
-            return f"The {p.word} at ({p.x},{p.y}) {shown} as the last {same - 1} times."
+            who = p.who if p.name else f"The {p.word}"          # a trainer's name (WP7.44)
+            return f"{who} at ({p.x},{p.y}) {shown} as the last {same - 1} times."
         return None
 
     def fingerprint(self) -> str:

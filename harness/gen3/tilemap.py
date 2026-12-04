@@ -977,7 +977,16 @@ class PersonNote:
     quote: str | None
     """The start of that box, or None."""
     state: str
-    """"talked to", "not talked to yet", "checked", "not checked yet" or "trainer, already beaten"."""
+    """"talked to", "not talked to yet", "checked", "not checked yet", "trainer, already beaten",
+    or "trainer, not beaten yet" (``explore.Person.state``)."""
+    name: str | None = None
+    """The name the battle text gives a trainer battled or beaten ("LEADER BROCK"; WP7.44), or None."""
+    trainer: bool = False
+    """A trainer battled or beaten: its state is given beside what it said (WP7.44)."""
+
+    def who(self, word: str) -> str:
+        """``LEADER BROCK (young man)`` for a named trainer, else ``word``."""
+        return f"{self.name} ({word})" if self.name else word
 
 
 @dataclass(frozen=True)
@@ -1006,7 +1015,8 @@ def _thing_text(t: Thing, mark: str | None, note: PersonNote | None, quote: bool
     boy (5,4)`` (plain). ``quote``: this entry may carry its quote; ``again``: the same words were
     quoted earlier on the line, so they are "the same". ``offset`` (the ``compass`` style) goes
     right after the coordinates."""
-    text = f"{mark} {t.word}" if mark else t.word
+    who = note.who(t.word) if note is not None else t.word
+    text = f"{mark} {who}" if mark else who
     if note is not None and note.speaker:
         text += f' "{note.speaker}"'
     text += f" ({t.x},{t.y})" + offset
@@ -1014,7 +1024,8 @@ def _thing_text(t: Thing, mark: str | None, note: PersonNote | None, quote: bool
         return text
     if note.quote and quote:
         verb = "showed" if t.category == "thing" else "said"
-        return text + f" {verb} " + ("the same" if again else f'"{note.quote}"')
+        state = f" {note.state}," if note.trainer else ""      # a trainer's state stays (WP7.44)
+        return text + f"{state} {verb} " + ("the same" if again else f'"{note.quote}"')
     return text + f" {note.state}"
 
 
@@ -1254,7 +1265,10 @@ def neighbour_word(tm: TileMap, direction: str, notes: MapNotes | None = None) -
         return "wall"
     if cell in (PERSON, THING):
         thing = next((t for t in tm.things if (t.x, t.y) == (x, y) and ANOTHER_LEVEL not in t.word), None)
-        return thing.word if thing is not None else ("person" if cell == PERSON else "object")
+        if thing is None:
+            return "person" if cell == PERSON else "object"
+        note = notes.people.get(thing.local_id) if notes is not None and thing.local_id >= 0 else None
+        return note.who(thing.word) if note is not None else thing.word
     if cell in LEDGE.values():
         return "ledge (jump over it)" if outcome == "jump" else "ledge (blocked this way)"
     if cell == DOOR:
@@ -1437,12 +1451,18 @@ def _sparse_lines(tm: TileMap, marked: dict[Thing, str]) -> list[str]:
 _RAY_STOPS = frozenset({"blocked", "look-at"})
 
 
-def _ray_lines(tm: TileMap, marked: dict[Thing, str]) -> list[str]:
+def _ray_lines(tm: TileMap, marked: dict[Thing, str], notes: MapNotes | None = None) -> list[str]:
     """What lies along each of the four straight lines from the player, in order, with the steps to
     each run, up to the first blocked tile (``#`` or ``?``), a wall between two tiles or the edge of
-    the view: ``left: open 1 to 4 steps away, then blocked 5 steps away (1,8)``."""
+    the view: ``left: open 1 to 4 steps away, then blocked 5 steps away (1,8)``. ``notes``: a named
+    trainer is called by its name (WP7.44)."""
     words = tile_words(tm, marked)
-    names = {(t.x, t.y): f"{m} {t.word}" for t, m in marked.items()}
+
+    def who(t: Thing) -> str:
+        note = notes.people.get(t.local_id) if notes is not None and t.local_id >= 0 else None
+        return note.who(t.word) if note is not None else t.word
+
+    names = {(t.x, t.y): f"{m} {who(t)}" for t, m in marked.items()}
     px, py = tm.player
     lines = ["Straight lines from you (1 step away is the tile next to you):"]
     for direction in ("up", "down", "left", "right"):
@@ -1546,7 +1566,7 @@ def render(tm: TileMap, notes: MapNotes | None = None, *, style: str = "grid") -
     else:
         lines = [_SPANS_HEAD + header] + _span_lines(tm, marked)
         if style == "rays":
-            lines += _ray_lines(tm, marked)
+            lines += _ray_lines(tm, marked, notes)
     lines[1:1] = _edge_lines(tm)
     legend = style if style in ("grid", "cells") else "words"
     lines += _tail(tm, marked, notes, legend, offsets=style == "compass")
@@ -1634,7 +1654,15 @@ def _sign_clause(tm: TileMap, tile, side: str) -> str:
     return " It has nothing to read."
 
 
-def blocked_note(bridge, profile, direction: str, mode_state=None, *, target: bool = False) -> str | None:
+def _person_words(thing: Thing, names: dict | None, article: str) -> str:
+    """``A person (young man)`` (``article`` "A"), or ``LEADER BROCK (young man)`` for a trainer the memory
+    has a name for (WP7.44)."""
+    name = names.get(thing.local_id) if names and thing.local_id >= 0 else None
+    return f"{name} ({thing.word})" if name else f"{article} person ({thing.word})"
+
+
+def blocked_note(bridge, profile, direction: str, mode_state=None, *, target: bool = False,
+                 names: dict | None = None) -> str | None:
     """One plain sentence on what stands on the tile the player tried to enter by pressing
     ``direction`` from where they stand now, in the words of the text map's legend; None when
     the map is not on screen or the tile is one the map shows as walkable (a script pushed the
@@ -1646,7 +1674,10 @@ def blocked_note(bridge, profile, direction: str, mode_state=None, *, target: bo
     is at (4,7): signs cannot be walked onto. Press A while facing it to read it.", "The tile at
     (5,7) is blocked (# on the map): it cannot be walked on."). Before, such a walk ended with
     only "You are at (5,8), next to (5,7), facing up.", and a small model went on taking (5,7)
-    for a door (E4B run, Nov 30, 2026)."""
+    for a door (E4B run, Nov 30, 2026).
+
+    ``names``: local id -> a trainer's name (``Explorer.names``, WP7.44), for "LEADER BROCK (young man)
+    is in the way at (6,5)."."""
     tm = read_tilemap(bridge, profile, mode_state)
     if tm is None or direction not in DIRECTIONS:
         return None
@@ -1663,7 +1694,7 @@ def blocked_note(bridge, profile, direction: str, mode_state=None, *, target: bo
         if thing is None:
             return None
         if cell == PERSON:
-            text = f"A person ({thing.word}) {way} at ({x},{y})."
+            text = f"{_person_words(thing, names, 'A')} {way} at ({x},{y})."
         else:
             text = f"An object ({thing.word}) {way} at ({x},{y}): face it and press A to check it."
     elif cell in LEDGE.values():
@@ -1701,7 +1732,7 @@ def blocked_note(bridge, profile, direction: str, mode_state=None, *, target: bo
     return text
 
 
-def facing_note(bridge, profile, mode_state=None) -> str | None:
+def facing_note(bridge, profile, mode_state=None, *, names: dict | None = None) -> str | None:
     """After an A in the field that started nothing: what the tile the player faces is, in the
     legend's words ("Nothing to interact with: the tile in front of you, (34,12), is a ledge.").
     It agrees with the "Next to you" line (``neighbour_word``, ``predict_step``) for that tile:
@@ -1733,7 +1764,7 @@ def facing_note(bridge, profile, mode_state=None) -> str | None:
         thing = next((t for t in tm.things if (t.x, t.y) == (x, y) and ANOTHER_LEVEL not in t.word), None)
         if thing is None:
             return None
-        words = f"a person ({thing.word})" if cell == PERSON else f"an object ({thing.word})"
+        words = _person_words(thing, names, "a") if cell == PERSON else f"an object ({thing.word})"
     elif cell in LEDGE.values():
         words = "a ledge" + (f": press {press} to jump over it" if outcome == "jump" else "")
     elif cell == SIGN:

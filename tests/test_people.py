@@ -193,10 +193,10 @@ def test_pallet_town_townspeople_sign_and_mom(bridge, tmp_path):
     adapter.save_checkpoint(cp)
     sidecar = json.loads((tmp_path / "cp.state.adapter.json").read_text())
     woman, man = sidecar["exploration"]["maps"]["3.0"]["people"]
-    assert woman == [1, "woman", "person", 5, 15, False, False, False, 0, 0, None, None, None]
+    assert woman == [1, "woman", "person", 5, 15, False, False, False, 0, 0, None, None, None, False, None]
     # WP7.12: talks, how many in a row said the same, a digest of it, the first box, no speaker label
     assert man[:10] == [2, "fat man", "person", fx, fy, True, False, False, 2, 2] and man[11:] == \
-        ["Technology is incredible!", None]
+        ["Technology is incredible!", None, False, None]       # WP7.44: not a trainer, no name
     assert sidecar["exploration"]["maps"]["3.0"]["signs"] == [[16, 16, "OAK POKéMON RESEARCH LAB"]]
     text_now = adapter.observe().explored_text
     fresh = Gen3Adapter(bridge)
@@ -289,10 +289,12 @@ def test_a_trainer_who_comes_over_counts(bridge):
     adapter.start(dataclasses.replace(find_scenario("S5"), state_path=FIXTURES / "near_bug_catcher.state"), 0)
     o = adapter.observe()
     assert o.location == "Viridian Forest" and (o.facts["x"], o.facts["y"]) == (42, 46)
+    # WP7.44: a trainer not battled yet is not called one
     assert people_line(o.explored_text).endswith("bug catcher (47,45) not talked to yet.")
     o = _act(adapter, (U, 1), auto=False)              # into his sight: he sees the player and walks over
     # (WP2.14: the press now settles at his speech, after the walk, not part way by the quiet rule)
-    assert _talked(o) == ["talked:1.0:3"] and "bug catcher (43,45) talked to" in o.explored_text
+    assert _talked(o) == ["talked:1.0:3"]
+    assert 'bug catcher (43,45) talked to, said "Hey! You have POKéMON! Come on!"' in o.explored_text  # no battle yet
     for _ in range(60):                                # his words, the battle, his words after it
         if o.mode == "overworld" and o.dialog_text is None:
             break
@@ -300,9 +302,11 @@ def test_a_trainer_who_comes_over_counts(bridge):
     assert o.location == "Viridian Forest" and o.mode == "overworld"
     # He walked over; he is beaten now (his trainer flag, WP7.9), and the game agrees: A at him
     # gives his words after the battle and no battle.
+    # WP7.12 the quote; WP7.44 the name the battle gave him, and his state beside the quote on the map
     assert people_line(o.explored_text).endswith(
-        'bug catcher (43,45) trainer, already beaten, said "Hey! You have POKéMON! Come on!".')   # WP7.12
-    assert '1 bug catcher (43,45) said "Hey! You have POKéMON! Come on!"' in adapter.last_map_memory_text
+        'BUG CATCHER RICK (bug catcher) (43,45) trainer, already beaten, said "Hey! You have POKéMON! Come on!".')
+    assert ('1 BUG CATCHER RICK (bug catcher) (43,45) trainer, already beaten, said "Hey! You have POKéMON! Come on!"'
+            in adapter.last_map_memory_text)
     o = _act(adapter, (R, 1))                          # turn to him (he stands in the way)
     assert o.facts["facing"] == "right" and (o.facts["x"], o.facts["y"]) == (42, 45)
     o = _act(adapter, (A, 1), auto=False)

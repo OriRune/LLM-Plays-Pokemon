@@ -266,17 +266,17 @@ def _blocks(adapter, keys: list[str], text: str = "", goal: set[str] | None = No
             # Lab in Pallet Town" (listed then because it led to the place the goal names); both goals
             # were parked.
         for p in sorted(m.people.values(), key=lambda p: (p.y, p.x)):
-            if p.gone and p.talked and about(f"{p.word} {p.speaker or ''}"):
-                who = f'{p.word} "{p.speaker}"' if p.speaker else p.word
-                add(True, 1, f"The {who} you met in {place} is no longer there.")
+            if p.gone and p.talked and about(f"{p.word} {p.name or ''} {p.speaker or ''}"):
+                who = f'{p.who} "{p.speaker}"' if p.speaker else p.who
+                add(True, 1, f"{'' if p.name else 'The '}{who} you met in {place} is no longer there.")
                 continue
             if p.gone or p.talks < SAME_TIMES or p.same < SAME_TIMES:
                 continue
-            who = f'{p.word} "{p.speaker}"' if p.speaker else p.word
+            who = f'{p.who} "{p.speaker}"' if p.speaker else p.who
             verb, did = ("showed", "checked it") if p.category == "thing" else ("said", "talked to them")
             quote = f': "{p.quote}"' if p.quote else ""
-            add(about(f"{p.word} {p.speaker or ''}"), p.same,
-                f"The {who} at ({p.x},{p.y}) in {place} {verb} the same the last {p.same} times you {did}{quote}.")
+            add(about(f"{p.word} {p.name or ''} {p.speaker or ''}"), p.same,
+                f"{'' if p.name else 'The '}{who} at ({p.x},{p.y}) in {place} {verb} the same the last {p.same} times you {did}{quote}.")
         for (x, y), r in sorted(m.sign_reads.items()):
             if r.reads < SAME_TIMES or r.same < SAME_TIMES:
                 continue
@@ -305,6 +305,8 @@ def _names(adapter, keys: list[str]) -> list[str]:
     people = []
     for m in order:
         for p in sorted(m.people.values(), key=lambda p: (p.y, p.x)):
+            if p.name and not p.gone:          # a trainer's name from its battle (WP7.44)
+                people.append(f'"{p.name}" (the {p.word} in {m.name})')
             if p.speaker and not p.gone:
                 people.append(f'"{p.speaker}" (the {p.word} in {m.name})')
     if people:

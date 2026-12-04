@@ -60,7 +60,16 @@ _OLD_FORMS = [      # new words -> the words logged before WP7.39, in this order
     (re.compile(r" The walk was cut short by a battle: once it is over, send the same (?:walk_to|go_to) again to go on\."), ""),
     (re.compile(r"then a step (?:up|down|left|right) brought you face to face with the sign at"),
      "then a step left you facing the sign at"),
+    # WP7.44: who a dialog was with, when the memory has a name for them
+    (re.compile(r"([Aa] dialog opened) with .*? at " + _XY), r"\1"),
 ]
+_WP744 = _OLD_FORMS[-1][0]
+
+
+def wp744_old_words(feedback: str) -> str:
+    """A feedback line without WP7.44's "with LEADER BROCK (young man) at (6,5)" after "a dialog opened", for
+    the tests that replay logs made after WP7.39 and before WP7.44."""
+    return _WP744.sub(r"\1", feedback)
 
 
 def wp739_old_words(feedback: str) -> str:

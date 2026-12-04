@@ -127,9 +127,12 @@ def _times(n: int) -> str:
 
 
 def _state(p: Person) -> str:
-    """``talked to twice``, ``not checked yet``, ``a trainer already beaten``."""
+    """``talked to twice``, ``not checked yet``, ``a trainer already beaten``, ``a trainer not beaten
+    yet`` (battled, WP7.44; one not battled yet is not called a trainer)."""
     if p.beaten:
         return "a trainer already beaten"
+    if p.trainer and p.name:
+        return "a trainer not beaten yet"
     thing = p.category == "thing"
     if not p.talked:
         return "not checked yet" if thing else "not talked to yet"
@@ -146,7 +149,11 @@ def _said(p: Person) -> str:
 
 
 def _speaker(p: Person | None) -> str:
-    return f' "{p.speaker}"' if p is not None and p.speaker else ""
+    """`` "BLUE"`` (a speaker's label), `` (LEADER BROCK)`` (a trainer's name, WP7.44), or nothing."""
+    if p is None:
+        return ""
+    name = f" ({p.name})" if p.name else ""
+    return name + (f' "{p.speaker}"' if p.speaker else "")
 
 
 def _plural(word: str) -> str:

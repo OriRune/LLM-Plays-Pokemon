@@ -1499,6 +1499,9 @@ class Executor:
         self.places: "PlaceGuide | None" = None
         """The places known by name, for ``go_to`` (the adapter sets it over its exploration
         memory; see "Going to a place"). None: every go_to is refused."""
+        self.person_names: "Callable[[], dict[int, str]] | None" = None
+        """Local id -> a trainer's name for the people of the player's map (the adapter sets it over its
+        exploration memory, ``Explorer.names``; WP7.44), for the notes on the map. None: no names."""
         self.explore_target: "Callable[[Facts], Any] | None" = None
         """The exploration target for an ``Explore`` (the adapter sets it: given the settled facts the
         explore starts from, it returns an ``explore.Target`` or None; see "Exploring"). None: every
@@ -1853,7 +1856,7 @@ class Executor:
             elif button == Button.A and _did_nothing_in_field(records[-1]) and \
                     (note is None or note_tile != _facing_tile(after)):
                 # An A at the tile a block was just explained for keeps that explanation.
-                note = facing_note(self.bridge, self.profile, after.mode_state) or note
+                note = facing_note(self.bridge, self.profile, after.mode_state, names=self._names()) or note
                 note_tile = _facing_tile(after)
             before = after
             if event is not None and event != BLOCKED and early is None and index < lead - 1 \
@@ -2170,7 +2173,11 @@ class Executor:
 
     def _blocked_note(self, button: Button, facts: Facts) -> str | None:
         """What is in the way of ``button`` from where the player stands (``tilemap.blocked_note``)."""
-        return blocked_note(self.bridge, self.profile, button.value.lower(), facts.mode_state)
+        return blocked_note(self.bridge, self.profile, button.value.lower(), facts.mode_state, names=self._names())
+
+    def _names(self) -> dict[int, str] | None:
+        """``person_names()``, or None when nobody set it."""
+        return self.person_names() if self.person_names is not None else None
 
     def walk_press(self, button: Button, log: TextLog) -> None:
         """One press of a walk. A separate method so that a test can check each step."""
@@ -2381,7 +2388,8 @@ class Executor:
             # The target cannot be stood on: say what it is, in the words of a blocked move's note
             # (see "Notes on the map"). Read on the settled frame the walk ended on.
             toward = _toward(walk.end, walk.aim) or before.snapshot.facing
-            walk.target_note = blocked_note(self.bridge, self.profile, toward, before.mode_state, target=True)
+            walk.target_note = blocked_note(self.bridge, self.profile, toward, before.mode_state, target=True,
+                                            names=self._names())
         return before, cleared, None
 
     def _explore(self, ex: ExploreRun, index: int, before: Facts, cleared: bool, log: TextLog,
