@@ -76,6 +76,10 @@ Signs (WP7.9). "Signs read here": each sign whose text the player has read on th
 sign's tile, with the start of its text over the boxes it took (about ``SIGN_CHARS`` characters),
 nearest first, at most ``MAX_SIGNS`` (``read_sign``: the game's signpost mark and the tile the
 player faces). A sign is recorded the first time it is read; reading it again changes nothing.
+A box that scrolled up a line (0xFA, every Gym sign) shows the line before it again; its boxes are
+joined line by line with that line once (``_sign_boxes``, WP7.46: the Pewter Gym sign had been kept as
+"PEWTER CITY POKéMON GYM LEADER: BROCK LEADER: BROCK The..."), and such a text kept before is repaired on
+load (``_undoubled``).
 Signs are never offered as not tried.
 
 Trainers (WP7.9). A person whose script starts with the ``trainerbattle`` command is a trainer;
@@ -1029,7 +1033,7 @@ class MapMemory:
         for lid, *rest in data.get("people", ()):     # absent in memories from before WP7.5
             m.people[int(lid)] = Person.from_json(rest)
         for x, y, text in data.get("signs", ()):      # absent before WP7.9, and when none was read
-            m.signs[(int(x), int(y))] = str(text)
+            m.signs[(int(x), int(y))] = _undoubled(str(text))
         for x, y, *rest in data.get("sign_reads", ()):   # absent before WP7.21, and when none was read
             m.sign_reads[(int(x), int(y))] = SignReads.from_json(rest)
         for x, y, *rest in data.get("looks", ()):       # absent before WP7.28, and when none was looked at
@@ -1268,6 +1272,9 @@ class SignReading:
     y: int
     text: str
     """The text box on screen now, on one line (a sign's text can take several boxes)."""
+    lines: tuple[str, ...] = ()
+    """The same box line by line (empty: not known, ``text`` is one line). A box that scrolled up a
+    line (0xFA) still shows the line before it as its first, and the lines tell that apart (WP7.46)."""
 
 
 def read_sign(bridge, profile, facts) -> SignReading | None:
@@ -1287,7 +1294,39 @@ def read_sign(bridge, profile, facts) -> SignReading | None:
     if s.facing not in DIRECTIONS:
         return None
     dx, dy = DIRECTIONS[s.facing]
-    return SignReading(s.x + dx, s.y + dy, " ".join(facts.dialog_text.split()))
+    lines = tuple(" ".join(line.split()) for line in facts.dialog_text.splitlines() if line.strip())
+    return SignReading(s.x + dx, s.y + dy, " ".join(facts.dialog_text.split()), lines)
+
+
+def _sign_boxes(boxes: list[tuple[str, ...]]) -> str:
+    """The text of a sign read over ``boxes`` (each a box's lines, in the order they came), on one
+    line, each line once (WP7.46): a box that goes on from the one before by printing on is the same
+    box, and a box that scrolled up (0xFA) starts with the last lines of the one before, which are
+    left out the second time ("PEWTER CITY POKéMON GYM / LEADER: BROCK", then "LEADER: BROCK / The
+    Rock-Solid POKéMON TRAINER!" had been kept as "... GYM LEADER: BROCK LEADER: BROCK The...")."""
+    out: list[str] = []
+    last: tuple[str, ...] = ()
+    for box in boxes:
+        if last and len(box) >= len(last) and box[:len(last) - 1] == last[:-1] \
+                and box[len(last) - 1].startswith(last[-1]):
+            out[len(out) - len(last):] = box               # the same box, printing on
+        else:
+            keep = next((k for k in range(1, len(last)) if box[:len(last) - k] == last[k:]), None)
+            out.extend(box[len(last) - keep:] if keep is not None else box)
+        last = box
+    return " ".join(out)
+
+
+def _undoubled(text: str) -> str:
+    """A sign's text kept before WP7.46 without the line a scrolled box repeated: the first run of two
+    or more words given twice in a row is given once ("... GYM LEADER: BROCK LEADER: BROCK The..."). No
+    sign read in any kept memory has such a run otherwise."""
+    words = text.split()
+    for n in range(2, len(words) // 2 + 1):
+        for i in range(len(words) - 2 * n + 1):
+            if words[i:i + n] == words[i + n:i + 2 * n]:
+                return " ".join(words[:i + n] + words[i + 2 * n:])
+    return text
 
 
 def _sign_text(text: str, limit: int = SIGN_CHARS) -> str:
@@ -1320,6 +1359,8 @@ class Explorer:
         """The sign being read at the last reading (map, x, y, the tile its reads count under)."""
         self._sign_pages: list[str] = []
         """The boxes of that reading so far."""
+        self._sign_boxes: list[tuple[str, ...]] = []
+        """The same boxes line by line, for the text kept (``_sign_boxes``, WP7.46)."""
         self.signs_done: list[tuple[str, tuple[int, int], int, tuple[int, int]]] = []
         """(map, sign tile, ``SignReads.same``) of each sign reading that ended since ``begin_act``
         (WP7.21)."""
@@ -1383,7 +1424,7 @@ class Explorer:
         self._arrival = None
         self._talking = _UNKNOWN
         self._sign = None
-        self._reading, self._sign_pages = None, []
+        self._reading, self._sign_pages, self._sign_boxes = None, [], []
         self._conv = None
         self._look = None
         self._change = None
@@ -1813,15 +1854,16 @@ class Explorer:
         if self._reading is not None and self._reading[:3] == here:
             if sign.text not in self._sign_pages:
                 self._sign_pages.append(sign.text)
+                self._sign_boxes.append(sign.lines or (sign.text,))
                 if self._sign == here:
-                    m.signs[(sign.x, sign.y)] = _sign_text(" ".join(self._sign_pages))
+                    m.signs[(sign.x, sign.y)] = _sign_text(_sign_boxes(self._sign_boxes))
             return
         self._end_sign()
         start = _sign_text(sign.text).removesuffix("...")
         twin = next(((sign.x + dx, sign.y + dy) for dx, dy in DIRECTIONS.values()
                      if m.signs.get((sign.x + dx, sign.y + dy), "").startswith(start)), None)
         home = (sign.x, sign.y) if (sign.x, sign.y) in m.signs or twin is None else twin
-        self._reading, self._sign_pages = (*here, home), [sign.text]
+        self._reading, self._sign_pages, self._sign_boxes = (*here, home), [sign.text], [sign.lines or (sign.text,)]
         if (sign.x, sign.y) in m.signs or twin:   # read before (or its other half: a sign two tiles wide)
             return                                # keep what was recorded then
         self._sign = here
@@ -1831,7 +1873,7 @@ class Explorer:
         """The sign reading going on (if any) has ended: count it, and compare its text with the
         reading before (``SignReads``)."""
         reading, pages = self._reading, self._sign_pages
-        self._reading, self._sign, self._sign_pages = None, None, []
+        self._reading, self._sign, self._sign_pages, self._sign_boxes = None, None, [], []
         if reading is None or not pages:
             return
         key, _, _, home = reading
