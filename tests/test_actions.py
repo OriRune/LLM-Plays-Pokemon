@@ -281,7 +281,7 @@ def test_a_after_a_blocked_move_still_runs(adapter):
     assert r.executed == (UP, Button.A) and r.requested == 4 and r.stop_event is None
     assert adapter.last_details["skipped_after_block"] == [1, 2]
     assert adapter.last_details["events"] == [BLOCKED, MODE_CHANGED]
-    assert r.feedback == "Could not move up from (6,4) into (6,3), then a dialog opened."
+    assert r.feedback == 'Could not move up from (6,4) into (6,3), then a dialog opened with the professor "OAK" at (6,3).'
     assert adapter.observe().dialog_text.startswith("OAK: RED, raise your young")
 
 
@@ -642,7 +642,8 @@ def test_auto_npc_last_box_closes_and_no_second_conversation(adapter):
     assert (aa["presses"], aa["ended"], aa["on"]) == (3, "free", ["dialog"] * 3)
     assert r.seen_text == ("MOM: …Right.\nAll boys leave home someday.\nIt said so on TV.",   # one box, scrolled
                            "Oh, yes. PROF. OAK, next door, was\nlooking for you.")
-    assert r.feedback == "Pressed A: a dialog opened. The text was advanced for you (2 boxes), and you can move again."
+    assert r.feedback == ('Pressed A: a dialog opened with the woman "MOM" at (8,4). The text was advanced for you '
+                          "(2 boxes), and you can move again.")
     assert o.mode == "overworld" and o.dialog_text is None
     on, frames_on = game_digest(adapter.bridge), r.frames
     # The same by hand, flag off: A opens, the policy stops the queued As when the dialog closes.

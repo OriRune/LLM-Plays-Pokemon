@@ -343,7 +343,8 @@ def test_trainer_who_sees_the_player(bridge):
     assert adapter.observe().dialog_text == "Hey! You have POKéMON!\nCome on!"
     adapter = adapter_at(bridge, ROOT / "fixtures" / "people" / "near_bug_catcher.state")
     r = run(adapter, UP)
-    assert r.feedback == ("Moved 1 step up, then a trainer saw you and walked over to you, then a dialog opened. The text was "
+    assert r.feedback == ("Moved 1 step up, then a trainer saw you and walked over to you, then a dialog opened with "
+                          "BUG CATCHER RICK (bug catcher) at (43,45). The text was "
                           "advanced for you (4 boxes); along the way a battle started (trainer's Weedle Lv 6), and "
                           "now the battle menu is open.")
     assert r.seen_text[0] == "Hey! You have POKéMON!\nCome on!\nLet's battle 'em!"
