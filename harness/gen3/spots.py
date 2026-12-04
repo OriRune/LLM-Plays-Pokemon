@@ -76,6 +76,7 @@ from dataclasses import dataclass
 
 from harness.gen3.explore import K_EDGE, Explorer, MapMemory, Person, _holds, _shortener, _way_mark, coords_in
 from harness.gen3.facts import place_label
+from harness.gen3.parts import other_part_words
 from harness.gen3.tilemap import (ANOTHER_LEVEL, BLOCKED, COUNTER, DOOR, GRASS, LEDGE, LOOK, OPEN, PERSON,
                                   PRESS_WARP, SIGN, STEP_WARP, THING, WATER, TileMap, _field_tables)
 
@@ -406,12 +407,20 @@ class Spotter:
         distance and 10 steps more; nothing for an ordinary way, the player's own tile, or without
         ``ways``. On Dec 3, 2026 the note under "Check the item ball at (24,6)" said only "off screen;
         you last saw the item ball there, not checked yet" while the explored text of the same prompt
-        said "no way found from here", and the 12B sent walk_to (24,6) for about 1,250 turns (WP8.20)."""
+        said "no way found from here", and the 12B sent walk_to (24,6) for about 1,250 turns (WP8.20).
+        With no way, a tile in another part of a place of several parts adds that part and how the ways
+        used reach it, as the walk_to's answer does (``parts.other_part_words``, WP7.47): "no way found
+        from here; it is in the middle part of this place: no way you have used reaches the middle part"."""
         if self.ways is None or spot.tile == self.tm.player:
             return spot
-        mark = _way_mark(self.ways.way(spot.tile), abs(spot.tile[0] - self.tm.player[0]) + abs(spot.tile[1] - self.tm.player[1]))
+        way = self.ways.way(spot.tile)
+        mark = _way_mark(way, abs(spot.tile[0] - self.tm.player[0]) + abs(spot.tile[1] - self.tm.player[1]))
         if mark is None:
             return spot
+        if way is None:      # WP7.47: in another part of the place, as the walk_to's answer says it
+            part = other_part_words(self.ex, self.key, spot.tile, self.tm.player)
+            if part:
+                mark = f"{mark}; it is {part}"
         return _Spot(spot.tile, f"{spot.desc}; {mark}", spot.feature, spot.inside)
 
     # --- another place -----------------------------------------------------------------------

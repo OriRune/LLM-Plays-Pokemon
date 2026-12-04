@@ -556,6 +556,18 @@ the people; the tile is named when one of them alone closes it); the tile cannot
 tile within ``pathfind.NEAR_TILES`` that can; or the tile can be stood on but nothing on this map
 connects it to the player. ``details['walks']`` has ``why`` and ``near``.
 
+Two sentences more, from the exploration memory only (WP7.47). When the tile lies in another part of a
+place of several parts (``parts.other_part``: its own part, else the one part its neighbours share, and
+seen), the walk says which part and how the ways used reach it, in the explored text's words: "(24,6) is
+in the middle part of this place: no way you have used reaches the middle part." (in the Gemma 12B game
+of Dec 4, 2026 the model sent walk_to (24,6) on Mt. Moon B2F ten times from the north-east and south parts
+over 180 turns, told each time only that the tile could not be stood on). When the tile cannot be stood
+on, the memory holds nothing named there in this place (an exit, a sign, a person, a tile looked at), and
+exactly one other place holds something named at the same coordinates, that place's tile is named as for
+a tile off the map (``Explorer.where_else``): "In B2F, (31,11) is stairs or an entrance that leads here."
+(walk_to (31,11), B2F's stairs, sent three times from B1F). Two or more such places: nothing is added.
+``details['walks']`` has ``part`` and ``elsewhere``.
+
 Stops and people off the screen (WP7.20)
 ----------------------------------------
 
@@ -754,6 +766,7 @@ from PIL import Image
 from harness.core.interfaces import (MAX_PRESSES_PER_TURN, WALKS, ActResult, Button, Choose, Explore, GoTo, Press,
                                      TypeName, WalkAround, WalkTo)
 from harness.gen3 import mode as gmode
+from harness.gen3 import parts as _parts
 from harness.gen3 import pathfind
 from harness.gen3.explore import (K_DOOR, K_EDGE, K_ENTRANCE, K_MAT, K_STAIRS, REPEAT_PASSES, WAY_BACK_USES, Explorer,
                                   _shortener)
@@ -1222,6 +1235,7 @@ class WalkRun:
     gone: bool = False                    # ... and they are no longer on the map
     warp: str | None = None               # a warp walk: what the target is ("door", "entrance", "exit"; WP2.17)
     ledges: list[tuple[int, int, str]] = field(default_factory=list)   # ledges jumped: (x, y, direction) (WP7.34)
+    part: str | None = None               # no_way: the target's part of this place and how it is reached (WP7.47)
 
     @property
     def aim(self) -> tuple[int, int]:
@@ -1256,6 +1270,10 @@ class WalkRun:
             out["gone"] = True
         if self.ledges:
             out["ledges"] = [list(t) for t in self.ledges]
+        if self.part is not None:
+            out["part"] = self.part
+        if self.elsewhere is not None and self.ended == "no_way":
+            out["elsewhere"] = self.elsewhere
         return out
 
 
@@ -2297,6 +2315,19 @@ class Executor:
                 walk.over_stop_words = memory.stop_words(f"{snapshot.map_group}.{snapshot.map_num}", over)
         return planned.route
 
+    def _no_way_notes(self, walk: WalkRun, key: str, here: tuple[int, int]) -> None:
+        """What the memory adds to a walk_to that found no way from the start (see "Why no way was
+        found"): the target's part of this place, and the one other place that holds something named at
+        those coordinates when this place holds nothing there and the tile cannot be stood on."""
+        memory = self.memory
+        if memory is None or type(walk) is not WalkRun:
+            return
+        walk.part = _parts.other_part_words(memory, key, walk.target, here)
+        if walk.why is not None and walk.why.reason == "not_standable" and not memory.holds_named(key, walk.target):
+            found = memory.elsewhere_list(key, walk.target, limit=2)
+            if len(found) == 1:
+                walk.elsewhere = found[0][0].upper() + found[0][1:] + "."
+
     @staticmethod
     def _take(walk: WalkRun, route: "pathfind.Route") -> None:
         walk.kind, walk.stand, walk.face = route.kind, route.stand, route.face
@@ -2336,6 +2367,7 @@ class Executor:
         if route is None:
             walk.ended = "no_way"
             walk.why = pathfind.why_no_way(terrain, (s.x, s.y), terrain.player_elevation, target)
+            self._no_way_notes(walk, f"{s.map_group}.{s.map_num}", (s.x, s.y))
             return before, cleared, WALK_FAILED
         self._take(walk, route)
         queue = list(route.steps)
@@ -4063,7 +4095,10 @@ def _plain_walk_phrase(w: WalkRun) -> str:
         return f"{text}. {w.elsewhere.removesuffix('.')}" if w.elsewhere else text
     if w.ended == "no_way":
         if n == 0:
-            return f"no way to {t} was found from here" + _why_words(w.why, t)
+            text = f"no way to {t} was found from here" + _why_words(w.why, t)
+            if w.part:
+                text += f". {t} is {w.part}"
+            return f"{text}. {w.elsewhere.removesuffix('.')}" if w.elsewhere else text
         return f"walked {of} toward {t}, then no way on was found from {end}" + _why_words(w.why, t)
     if w.ended == "gone":
         return f"walked {steps} to {end}, next to {t}, but the one you walked to is no longer there"

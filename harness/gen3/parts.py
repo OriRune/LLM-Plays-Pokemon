@@ -647,14 +647,57 @@ def place_lines(ex, key: str, x: int, y: int) -> list[str]:
     for p in known:
         if p == here:
             continue
-        n = found.get(p)
-        if n is None:
-            words.append(f"no way you have used reaches the {mp.parts[p].word}")
-        elif n == 0:
-            words.append(f"a walk from here leads into the {mp.parts[p].word}")
-        else:
-            words.append(f"the {mp.parts[p].word} is {n} {'exit' if n == 1 else 'exits'} away by ways you have used")
+        words.append(reach_words(mp.parts[p].word, found.get(p)))
     return ["; ".join(words) + "."] + one_way(mp, known)
+
+
+def reach_words(word: str, n: int | None) -> str:
+    """How another part of the current map is reached, in the words of the explored text's parts line:
+    ``no way you have used reaches the middle part``, ``the south part is 4 exits away by ways you have
+    used``, ``a walk from here leads into the east part``."""
+    if n is None:
+        return f"no way you have used reaches the {word}"
+    if n == 0:
+        return f"a walk from here leads into the {word}"
+    return f"the {word} is {n} {'exit' if n == 1 else 'exits'} away by ways you have used"
+
+
+def other_part(ex, key: str, tile, here) -> tuple[str, int | None] | None:
+    """When ``tile`` of map ``key`` lies in another known part than the one of ``here`` (the player's
+    tile), that part's name and how many exits away the ways used put it (None: no way used reaches it),
+    as the explored text's parts line says them; else None: the map is one place to the texts, the two
+    tiles are in the same part, or the tile's part has not been seen (WP7.47). Reads the memory and the
+    ROM's parts only."""
+    book = getattr(ex, "parts", None)
+    m = ex.maps.get(key)
+    mp = book.shown(m, key) if book is not None and m is not None else None
+    if mp is None:
+        return None
+    there = mp.part_of(tuple(tile))
+    if there is None:               # a wall, stairs, a person: the part of its neighbours, when they agree
+        x, y = tile
+        beside = {mp.part_of((x + dx, y + dy)) for dx, dy in _NEIGHBOURS} - {None}
+        there = beside.pop() if len(beside) == 1 else None
+    if there is None or there not in book.known(m, key):
+        return None
+    mine = mp.near(tuple(here))
+    if mine is None or mine == there:
+        return None
+    guide = _guide(ex)
+    if guide.node(key) == (key, mine):
+        found = guide.reached_parts(key).get(key, {})
+    else:                       # the memory's last reading was elsewhere: count from the player's part
+        found = {p: n for (k, p), n in guide.node_hops_from((key, mine)).items() if k == key}
+    return mp.parts[there].word, found.get(there)
+
+
+def other_part_words(ex, key: str, tile, here) -> str | None:
+    """``in the middle part of this place: no way you have used reaches the middle part`` (``other_part``),
+    or None."""
+    found = other_part(ex, key, tile, here)
+    if found is None:
+        return None
+    return f"in the {found[0]} of this place: {reach_words(*found)}"
 
 
 def part_name(name: str, word: str | None) -> str:

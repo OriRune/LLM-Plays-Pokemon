@@ -2422,6 +2422,25 @@ class Explorer:
         most ``limit`` places (``MAX_ELSEWHERE``); None when it holds nothing there. For a ``walk_to``
         to a tile outside the current place (WP7.12): the model took the coordinate from another one;
         and for a goal's coordinates (``spots.py``, WP7.26)."""
+        found = self.elsewhere_list(key, tile, limit)
+        if not found:
+            return None
+        text = "; ".join(found)
+        return text[0].upper() + text[1:] + "."
+
+    def holds_named(self, key: str, tile: tuple[int, int]) -> bool:
+        """The memory holds something named at ``tile`` of map ``key``: an exit, a sign, someone or
+        something seen there (not gone), or a tile looked at (WP7.47)."""
+        o = self.maps.get(key)
+        if o is None:
+            return False
+        t = tuple(tile)
+        return (t in o.exits or t in o.signs or t in o.sign_tiles or t in o.looks
+                or any(not p.gone and (p.x, p.y) == t for p in o.people.values()))
+
+    def elsewhere_list(self, key: str, tile: tuple[int, int], limit: int = MAX_ELSEWHERE) -> list[str]:
+        """``where_else``'s clauses, one per place ("in Pallet Town, (16,13) is a door that leads here"),
+        latest visited first, at most ``limit``."""
         here = self.maps.get(key)
         short = _shortener(here.name if here is not None else "")
         x, y = tile
@@ -2450,10 +2469,7 @@ class Explorer:
                 found.append(f"in {short(o.name)}, ({x},{y}) is {what}")
             if len(found) == limit:
                 break
-        if not found:
-            return None
-        text = "; ".join(found)
-        return text[0].upper() + text[1:] + "."
+        return found
 
     # --- saving --------------------------------------------------------------------
 

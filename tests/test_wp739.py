@@ -60,6 +60,10 @@ _OLD_FORMS = [      # new words -> the words logged before WP7.39, in this order
     (re.compile(r" The walk was cut short by a battle: once it is over, send the same (?:walk_to|go_to) again to go on\."), ""),
     (re.compile(r"then a step (?:up|down|left|right) brought you face to face with the sign at"),
      "then a step left you facing the sign at"),
+    # WP7.47: a walk_to with no way names the target's part, and the one other place with something there
+    (re.compile(r" " + _XY + r" is in the (?:[a-z-]+ part|part around " + _XY + r") of this place: [^.]*\."), ""),
+    (re.compile(r"(no tile next to it can be reached from here[^.]*\.) In .+?, " + _XY + r" is .+?\.(?= The |$)"),
+     r"\1"),
     # WP7.44: who a dialog was with, when the memory has a name for them
     (re.compile(r"([Aa] dialog opened) with .*? at " + _XY), r"\1"),
 ]
@@ -295,8 +299,10 @@ def test_rom_side_stairs_count_as_used_after_a_scene_and_go_to_follows_them_t204
 @pytest.mark.rom
 def test_rom_the_same_failed_walk_says_so_and_the_count_is_saved_t2609(adapter, tmp_path):
     adapter.resume(FIX / "b2f_turn2609.state")
+    # WP7.47: the pocket is one part of B2F, and (25,21) lies in another
     no_way = ("No way to (25,21) was found from here: that tile can be stood on, but nothing on this map connects "
-              "it to where you are.")
+              "it to where you are. (25,21) is in the middle part of this place: no way you have used reaches the "
+              "middle part.")
     feedback = []
     for _ in range(2):
         adapter.observe()

@@ -216,12 +216,15 @@ def test_the_goal_note_says_there_is_no_way(adapter):
     # turn 2650 as logged, and with the way when the core shows the planner's marks
     assert adapter.spot_of(goal) == (
         "Here in Mt. Moon - B2F, (24,6) is off screen; you last saw the item ball there, not checked yet.")
+    # (WP7.47: and the part of B2F it lies in, as the explored text's parts line says it)
+    part = "; it is in the middle part of this place: no way you have used reaches the middle part."
     assert adapter.spot_of(goal, reach=True) == (
         "Here in Mt. Moon - B2F, (24,6) is off screen; you last saw the item ball there, not checked yet; "
-        "no way found from here.")
+        "no way found from here" + part)
     assert "item ball (24,6) not checked yet, no way found from here" in obs.explored_reach_text   # the same fact
+    assert "no way you have used reaches the middle part" in obs.explored_reach_text
     assert adapter.spot_of("Go to the stairs at (25,21)", reach=True).endswith(
-        "(25,21) is stairs or an entrance, not entered yet; no way found from here.")
+        "(25,21) is stairs or an entrance, not entered yet; no way found from here" + part)
     # a tile with an ordinary way, and the player's own tile, say nothing more
     assert adapter.spot_of("Go to (25,28)", reach=True) == "Here in Mt. Moon - B2F, (25,28) is open ground."
     assert adapter.spot_of("Stay at (28,26)", reach=True) == "Here in Mt. Moon - B2F, (28,26) is where you are standing."
