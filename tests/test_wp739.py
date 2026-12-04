@@ -51,6 +51,11 @@ _OLD_FORMS = [      # new words -> the words logged before WP7.39, in this order
                 r"stands|someone stands) on \("), r"\1someone or something stands on ("),
     (re.compile(r" The same answer as the last (?:time|\d+ times) you sent .*? here\."), ""),
     (re.compile(r" [^.]* was not used: it is still in your bag \(x\d+\)\."), ""),
+    # sentences added after WP7.39 that logs made before it never carry (WP2.20 move learned; WP7.41)
+    (re.compile(r" [^ .]+ learned [^.]+\."), ""),
+    (re.compile(r" [^ .]+'s (?:paralysis|poison|bad poison|burn) was cured\.| [^ .]+ (?:woke up|thawed out)\."), ""),
+    (re.compile(r" The wild [\w.' -]+ broke free\."), ""),
+    (re.compile(r' The game said: "[^"]*"'), ""),
 ]
 
 
