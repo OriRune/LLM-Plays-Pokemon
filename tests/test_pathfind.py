@@ -480,7 +480,8 @@ def test_rom_around_someone_who_moves_into_the_way(adapter):
 @pytest.mark.rom
 def test_rom_through_grass_until_a_battle(adapter):
     r, f = act(adapter, STATES / "fx_route1_overworld.state", [WalkTo(12, 30), Press(Button.A)])
-    assert r.feedback == "Walked 10 of 17 steps toward (12,30), then a battle started (wild Pidgey Lv 2)."
+    assert r.feedback == ("Walked 10 of 17 steps toward (12,30), then a battle started (wild Pidgey Lv 2). "
+                          "The walk was cut short by a battle: once it is over, send the same walk_to again to go on.")  # WP7.42
     assert r.stop_event == "mode_changed" and f.mode == "battle" and r.executed == (WalkTo(12, 30),)
 
 
