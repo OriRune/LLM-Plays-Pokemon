@@ -863,10 +863,43 @@ def _broken(body: str, exc: json.JSONDecodeError) -> str:
     return f"the JSON is broken near {_excerpt(body, pos, stack)}: {why}{hint}"
 
 
+def field_problem(reply: str | None) -> str | None:
+    """For a reply refused as ``extra_field``: which field was not allowed and where, with the action
+    item as it was sent when the field was in one (WP7.42: the Qwen3.8 Flash game's turn 549 sent
+    ``{"count": 3, "walk_to": [10, 53]}`` and was told only "(extra_field)"): "action 1, {"count": 3,
+    "walk_to": [10, 53]}, has fields that are not allowed: 'count'". The reply is parsed with every
+    switch on, so a field that only a switch that is off refuses is not found: None then, and for any
+    reply that is not such a refusal."""
+    if not reply:
+        return None
+    try:
+        parse_reply(reply, knowledge=True, commentary=True, side_goals=True, pathfinder=True, place_notes=True,
+                    rescue=True, menu_choice=True, explore=True, naming=True, character=True)
+    except InvalidReply as error:
+        if error.reason != "extra_field":
+            return None
+        found = re.match(r"action (\d+) (has fields that are not allowed: .*)$", error.message)
+        if found is None:
+            return error.message
+        try:
+            item = _load(reply, False, True)[0]["actions"][int(found.group(1)) - 1]
+            shown = json.dumps(item, ensure_ascii=False)
+        except (InvalidReply, LookupError, TypeError, ValueError):
+            return error.message
+        if len(shown) > 80:
+            shown = shown[:77] + "..."
+        return f"action {found.group(1)}, {shown}, {found.group(2)}"
+    return None
+
+
 def skip_reason(reason: str | None, reply: str | None) -> str | None:
     """The reason a skipped turn is worded by in the turn history and the reflection's account:
     ``not_json:broken`` for one object with a syntax error, ``not_json:several`` for objects one after
-    the other, else ``reason`` as it is. The turn record keeps the plain code ``not_json``."""
+    the other, ``extra_field:<what>`` with ``field_problem``'s words (WP7.42), else ``reason`` as it is.
+    The turn record keeps the plain code."""
+    if reason == "extra_field" and reply:
+        problem = field_problem(reply)
+        return f"extra_field:{problem}" if problem else reason
     if reason != "not_json" or not reply:
         return reason
     problem = json_problem(reply)
@@ -1309,6 +1342,9 @@ def skipped_turn_text(reason: str | None, *, history: bool = False, reply: str |
     too long, on the retry without thinking too) says so, since what ran long was not the reply.
     ``history`` words it for a line of the turn history ("Your reply" for "Your last reply").
 
+    For ``extra_field`` (or ``extra_field:<what>`` from ``skip_reason``) it names the field and where
+    (``field_problem``, WP7.42).
+
     For ``not_json``, ``reply`` (the text of the last call) lets it say what was wrong: one object with
     a syntax error, or objects one after the other (``json_problem``); prose around the JSON keeps the
     sentence "it must be one JSON object and nothing else". Without the text, the codes
@@ -1331,6 +1367,8 @@ def skipped_turn_text(reason: str | None, *, history: bool = False, reply: str |
         text = "Your last reply could not be read: it must be one JSON object and nothing else, so nothing was pressed. Reply with only the JSON object."
     elif reason == "truncated":
         text = "Your last reply was cut off before it finished, so nothing was pressed. Keep the reasoning short."
+    elif reason.startswith("extra_field") and (problem := (reason.partition(":")[2] or field_problem(reply))):
+        text = f"Your last reply could not be used: {problem}, so nothing was pressed."
     else:
         text = f"Your last reply could not be used ({reason}), so nothing was pressed."
     return text.replace("Your last reply", "Your reply", 1) if history else text

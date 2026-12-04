@@ -282,9 +282,13 @@ press through a door, stairs or an exit mat, which is used rather than walked ("
 (7,10), then entered Route 2." for eight tiles and the mat; before WP7.11 it said 9; "Went through
 (7,10), then entered Route 2." when that press was the only one). A step that leaves the player
 facing a sign the game opens (north or south of it) is told as such, not as walking into it:
-"Walked 46 of 59 steps toward X, then a step left you facing the sign at (39,59), and the game
-opened it." (the planner avoids such steps where a walk of the same length does not need them:
-``pathfind``). ``details['walks']`` holds, per walk, the target,
+"Walked 46 of 59 steps toward X, then a step down brought you face to face with the sign at (39,59),
+and the game opened it." (before WP7.42 "a step left you facing the sign", which read as a step to
+the left; the planner avoids such steps where a walk of the same length does not need them:
+``pathfind``). A walk_to, or a go_to inside one place, stopped on the way by a battle or by a trainer
+who saw the player ends with "The walk was cut short by a battle: once it is over, send the same
+walk_to again to go on." (WP7.42; never after a place's own message, which would stop it again).
+``details['walks']`` holds, per walk, the target,
 start, kind, how it ended, the stop event, steps made and planned, replans, every plan as
 direction letters, where it ended and facing which way: for the log only.
 
@@ -735,7 +739,7 @@ from harness.core.interfaces import (MAX_PRESSES_PER_TURN, WALKS, ActResult, But
                                      TypeName, WalkAround, WalkTo)
 from harness.gen3 import mode as gmode
 from harness.gen3 import pathfind
-from harness.gen3.explore import (K_DOOR, K_ENTRANCE, K_MAT, K_STAIRS, REPEAT_PASSES, WAY_BACK_USES, Explorer,
+from harness.gen3.explore import (K_DOOR, K_EDGE, K_ENTRANCE, K_MAT, K_STAIRS, REPEAT_PASSES, WAY_BACK_USES, Explorer,
                                   _shortener)
 from harness.gen3.places import PlaceGuide, is_edge
 from harness.gen3.tilemap import (COUNTER, DOOR, PRESS_WARP, STEP_WARP, _JUMP_FROM, blocked_note, facing_note,
@@ -1973,6 +1977,9 @@ class Executor:
             feedback += " " + sentence
         for sentence in self._same_answer_sentences(sent):
             feedback += " " + sentence
+        again = _cut_short_sentence(walks, auto_records, before)
+        if again:
+            feedback += " " + again
         unused = _no_effect_sentence(seen, all_records, start_facts, before, self._item_in_use)
         if unused:
             feedback += " " + unused
@@ -2070,7 +2077,7 @@ class Executor:
         found = way_back_exit(self.bridge, self.profile, (b.map_group, b.map_num), last.before.location,
                               end.mode_state)
         if found is None:
-            return None
+            return self._edge_repeats(last, end)
         text, tile, words = found
         memory = self.memory
         used = memory.exit_at(f"{e.map_group}.{e.map_num}", tile) if memory is not None else None
@@ -2091,6 +2098,37 @@ class Executor:
             self.repeat_note = (text, tuple(tile))
             return text
         return text if used.uses <= WAY_BACK_USES else None
+
+    def _edge_repeats(self, last: PressRecord, end: Facts) -> str | None:
+        """After a map change over a map's edge (no warp leads back): from the third crossing between the
+        two places within the last ``REPEAT_WINDOW`` acts, the count, in the words of the door's ("You
+        have crossed the edge between Route 3 and Route 4 6 times in the last 9 turns."), else None
+        (WP7.42: the Route 3 and Route 4 edge was crossed about 35 times in the Qwen3.8 Flash game of
+        Dec 3, 2026 with no word of it, while doors had the count). The crossings are the passes the
+        memory holds on the edge tiles of the place entered that lead to, or came from, the place left;
+        the names come in alphabetical order, so the sentence is the same both ways."""
+        memory = self.memory
+        if memory is None:
+            return None
+        b, e = last.before.snapshot, end.snapshot
+        old, new = f"{b.map_group}.{b.map_num}", f"{e.map_group}.{e.map_num}"
+        m = memory.maps.get(new)
+        if m is None:
+            return None
+        edges = [(t, x) for t, x in m.exits.items() if x.kind == K_EDGE
+                 and old in (x.leads_key if x.used else None, x.came_key)]
+        here = memory.exit_at(new, (e.x, e.y))
+        if here is None or here.kind != K_EDGE or all(t != (e.x, e.y) for t, _ in edges):
+            return None              # not standing where the edge brought the player in
+        recent = sorted({a for _, x in edges for a in x.recent(memory.acts)})
+        if len(recent) < REPEAT_PASSES:
+            return None
+        ends = sorted((end.location, last.before.location))
+        span = memory.acts - recent[0] + 1
+        text = (f"You have crossed the edge between {ends[0]} and {ends[1]} "
+                f"{len(recent)} times in the last {span} turns.")
+        self.repeat_note = (text, (e.x, e.y))
+        return text
 
     @property
     def memory(self) -> "Explorer | None":
@@ -3826,6 +3864,13 @@ def _auto_sentence(auto_records: list[PressRecord], auto: dict[str, Any]) -> str
     return f"{text}, and {ending}."
 
 
+def _step_word(dx: int, dy: int) -> str:
+    """The direction of a step (dx, dy) on the map: up, down, left or right (y grows downward)."""
+    if abs(dy) >= abs(dx):
+        return "up" if dy < 0 else "down"
+    return "left" if dx < 0 else "right"
+
+
 def _walk_then(w: WalkRun) -> str:
     """", then <what ended the walk>" for a walk ended by an event, else ''. A step of the walk that
     left the player facing a sign the game opens at the end of a step (``TrySetUpWalkIntoSignpostScript``,
@@ -3836,8 +3881,34 @@ def _walk_then(w: WalkRun) -> str:
     r = w.records[-1]
     sb, sa = r.before.snapshot, r.after.snapshot
     if r.sign is not None and (sb.x, sb.y) != (sa.x, sa.y):
-        return f", then a step left you facing the sign at ({r.sign[0]},{r.sign[1]}), and the game opened it"
+        # "a step left you facing" read as a step to the left (WP7.42, T626: it was a step up)
+        way = _step_word(sa.x - sb.x, sa.y - sb.y)
+        return (f", then a step {way} brought you face to face with the sign at ({r.sign[0]},{r.sign[1]}), "
+                "and the game opened it")
     return ", then " + (_event(r).phrase or "the screen changed")
+
+
+def _cut_short_sentence(walks: list[WalkRun], auto_records: list[PressRecord], end: Facts) -> str | None:
+    """For an act whose last walk (a ``walk_to`` or a go_to inside one place) was stopped on the way by
+    a battle, or by a trainer who saw the player: that the same item sent again goes on (WP7.42). In the
+    Qwen3.8 Flash game of Dec 3, 2026, 21 walks in turns 779 to 1167 were cut by wild battles, and the
+    walks to the unused stairs (19,14) of Mt. Moon 1F were sent again 1 time in 5 and never finished;
+    a go_to's feedback said "send the same go_to again" only after an exit. A walk stopped by a message
+    of the map's own (a scripted stop) gets no such sentence: sent again it would stop there again."""
+    w = walks[-1] if walks else None
+    if w is None or type(w) not in (WalkRun, GoRun) or w.ended != "stopped" or not w.records \
+            or w.event not in (MODE_CHANGED, DIALOG_CHANGED):
+        return None
+    if isinstance(w, GoRun) and w.entered is not None:
+        return None
+    last = w.records[-1]
+    battle = (last.after.mode == BATTLE or end.mode == BATTLE or PASSED_TRAINER in last.passed
+              or last.after.mode_state.detail == "trainer_approach"
+              or any(r.after.mode == BATTLE for r in auto_records))
+    if not battle:
+        return None
+    item = "go_to" if isinstance(w, GoRun) else "walk_to"
+    return f"The walk was cut short by a battle: once it is over, send the same {item} again to go on."
 
 
 def _walk_phrase(w: WalkRun) -> str:

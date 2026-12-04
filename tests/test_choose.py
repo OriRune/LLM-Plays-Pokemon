@@ -178,6 +178,7 @@ def test_battle_action_menu_then_a_move_in_one_reply(bridge):
     assert adapter.observe().dialog_text == action_menu("GROWL")      # the move list's cursor stays on GROWL
     r = run(adapter, "fight")
     assert adapter.observe().dialog_text == ("SCRATCH (PP 35/35, NORMAL)\nGROWL (PP 39/40, NORMAL)\n"
+                                             "On screen: SCRATCH | GROWL / - | -, cursor on GROWL.\n"   # WP7.42
                                              'Send {"choose": "SCRATCH"} to pick one.')
     r = run(adapter, "RUN")         # from the move list: not an entry here
     assert r.feedback == ('"RUN" is not an entry of this menu, so nothing was chosen. The entries are: SCRATCH, '

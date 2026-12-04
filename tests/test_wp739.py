@@ -56,6 +56,10 @@ _OLD_FORMS = [      # new words -> the words logged before WP7.39, in this order
     (re.compile(r" [^ .]+'s (?:paralysis|poison|bad poison|burn) was cured\.| [^ .]+ (?:woke up|thawed out)\."), ""),
     (re.compile(r" The wild [\w.' -]+ broke free\."), ""),
     (re.compile(r' The game said: "[^"]*"'), ""),
+    # WP7.42: a walk cut short by a battle; the step that opened a sign
+    (re.compile(r" The walk was cut short by a battle: once it is over, send the same (?:walk_to|go_to) again to go on\."), ""),
+    (re.compile(r"then a step (?:up|down|left|right) brought you face to face with the sign at"),
+     "then a step left you facing the sign at"),
 ]
 
 
@@ -223,7 +227,8 @@ def test_rom_the_action_menu_says_where_fight_opens_the_move_list_t3148(adapter)
     r = _act(adapter, [{"choose": "FIGHT"}])
     assert r.feedback == "Chose FIGHT: the move list opened."
     o = adapter.observe()
-    assert "cursor" not in o.dialog_text                     # no cursor mark on the move list
+    assert not any(line.startswith("> ") for line in o.dialog_text.splitlines())   # no cursor mark on the list
+    assert "cursor on PROTECT." in o.dialog_text            # WP7.42: the note says where the cursor is
     r = _act(adapter, [{"button": "A", "count": 1}])
     assert "PROTECT" in r.feedback                          # the move the line named is the one an A uses
 

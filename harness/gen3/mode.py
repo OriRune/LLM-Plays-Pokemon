@@ -1411,7 +1411,8 @@ def _move_menu_text(sig: _Signals, battler: int, switching: bool = False) -> str
                 info = "(PP %d/%d%s)" % (pp[i], max_pp[i], ", " + kind if kind else "")
                 choices.append(Choice(labels[i], info, at=(i >> 1, i & 1)))
         at = (cursor >> 1, cursor & 1) if 0 <= cursor < 4 else None
-        _offer(sig, choices, next((j for j, c in enumerate(choices) if c.at == at), None), layout=GRID)
+        _offer(sig, choices, next((j for j, c in enumerate(choices) if c.at == at), None), layout=GRID,
+               note=move_grid_note(labels, cursor))
     text = _two_by_two(labels, cursor)
     if switching:     # the PP box shows gText_BattleSwitchWhich while reordering
         return text + "\nSwitch which?"
@@ -1421,6 +1422,16 @@ def _move_menu_text(sig: _Signals, battler: int, switching: bool = False) -> str
         if kind:
             text += "\nTYPE/" + kind
     return text
+
+
+def move_grid_note(labels: list[str], cursor: int) -> str:
+    """The move list's ``Menu.note`` (WP7.42): the two rows of two as the screen draws them, and the
+    move under the cursor, which the game keeps through the battle. The choice text lists the moves one
+    per line, and in the Qwen3.8 Flash game of Dec 3, 2026 models sent FIGHT then DOWN as if the list
+    were a column, and got the wrong move 20 times (BUBBLE at 0 PP among them)."""
+    rows = " / ".join(f"{labels[i]} | {labels[i + 1]}" for i in (0, 2))
+    on = f", cursor on {labels[cursor]}" if 0 <= cursor < 4 and labels[cursor] != "-" else ""
+    return f"On screen: {rows}{on}."
 
 
 def _fight_cursor_line(sig: _Signals, battler: int) -> str | None:

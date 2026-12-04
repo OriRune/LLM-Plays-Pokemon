@@ -456,8 +456,8 @@ def test_a_walk_that_passed_a_sign_says_so():
     # T2150: heading left past the sign at (39,59), the step down to (39,58) left the player facing it
     r = rec(0, D, 0, facts(39, 57, "down"), facts(39, 58, "down", DIALOG), sign=(39, 59))
     w = _walk((30, 62), [r], ended="stopped", event="mode_changed", steps=46, planned=59, kind="warp")
-    assert act_mod._walk_phrase(w) == ("walked 46 of 59 steps toward (30,62), then a step left you facing the sign "
-                                       "at (39,59), and the game opened it")
+    assert act_mod._walk_phrase(w) == ("walked 46 of 59 steps toward (30,62), then a step down brought you face to face "
+                                       "with the sign at (39,59), and the game opened it")
     # the turn toward a sign at the end of a walk to it reads it without a step: as before
     r = rec(0, U, 0, facts(9, 12, "left"), facts(9, 12, "up", DIALOG), sign=(9, 11))
     w = _walk((9, 11), [r], ended="arrived", event="mode_changed", steps=3, planned=3, kind="beside", stand=(9, 12))
@@ -541,12 +541,13 @@ def test_rom_a_walk_past_the_pallet_sign(adapter, monkeypatch):
     assert r.feedback == "Walked 3 steps to (8,12)." and r.details["walks"][0]["paths"] == ["ULU"]
     from_below()
     r = adapter.act([WalkTo(9, 12)])                          # to the tile below it: unavoidable
-    assert r.feedback == "Walked 2 steps to (9,12), then a step left you facing the sign at (9,11), and the game opened it."
+    assert r.feedback == ("Walked 2 steps to (9,12), then a step up brought you face to face with the sign at (9,11), "
+                          "and the game opened it.")
     from_below()
     monkeypatch.setattr(pathfind.GridTerrain, "walk_in_sign", lambda self, tile, side, level: False)
     r = adapter.act([WalkTo(8, 12)])
     assert r.details["walks"][0]["paths"] == ["UUL"]
-    assert r.feedback == ("Walked 2 of 3 steps toward (8,12), then a step left you facing the sign at (9,11), "
+    assert r.feedback == ("Walked 2 of 3 steps toward (8,12), then a step up brought you face to face with the sign at (9,11), "
                           "and the game opened it.")
 
 

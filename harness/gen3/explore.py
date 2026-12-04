@@ -98,7 +98,9 @@ or thing not talked to or checked keeps the WP7.9 rule: "no way found from here"
 from here" when the walk is long (``LONG_WAY_RATIO`` times the straight distance and
 ``LONG_WAY_EXTRA`` steps more). ``untried_text`` then names only what has a walk to it, nearest by
 the walk's length, every exit with its steps, and counts the rest ("1 more cannot be reached from
-where you are"). The adapter builds both versions; the
+where you are"). Since WP7.42 a side whose end no walk from here brings on screen (``_sides_in_view``)
+is "Not seen yet: how far this place goes to the north and west, and to the east (no way found from
+here)." in ``text`` and is left out of ``untried_text``'s sides sentence. The adapter builds both versions; the
 core shows the marked one only under the ``pathfinder`` switch (with it off, the texts are the
 ones without ``ways``). Nothing says why there is no way or what would open one.
 
@@ -130,7 +132,10 @@ without it) is counted per sign (``MapMemory.sign_reads``, under the tile its te
 other half of a two-tile sign counts with it), and its text over all its boxes is compared with
 the reading before (``SignReads.same``). ``signs_done`` lists the readings that ended since
 ``begin_act``, and ``same_sign_note`` gives "The sign at (4,7) showed the same text as the last 2
-times you read it ("RED's house")." when more than ``SAME_SIGN_TIMES`` in a row did. In a Gemma 4
+times you read it ("RED's house")." when more than ``SAME_SIGN_TIMES`` in a row did (naming the
+tile read, since WP7.42; it named the tile the text is kept by, and on Route 4 a reading at (11,5) of the
+Pokémon Center's two-tile sign was told "The sign at (10,5) ..."; "Signs read here" lists such a sign
+with both tiles, "(10..11,5)"). In a Gemma 4
 E4B run (Nov 30, 2026) the model read the sign "RED's house" about 39 times, each time with the
 same feedback, and sent ``walk_to [4,7]`` at it 38 times. A reading still on screen when a state
 is loaded is not counted.
@@ -871,7 +876,15 @@ class MapMemory:
     reach: set[tuple[int, int]] = field(default_factory=set)
     """Tiles the planner found a walk to while the player was on this map (WP7.13; the union over
     the readings that asked for the exploration target; empty in a memory saved before): which
-    ground not walked can be reached, for the target line of another place."""
+    ground not walked can be reached, for the target line of another place. Since WP7.42 the union
+    over the readings of the latest visit only (``reach_visit``): a union over all readings kept a
+    tile reached once reached for good, and in the Qwen3.8 Flash game of Dec 3, 2026 Route 2 was told
+    "Nothing left here. In Pewter City (...): the door at (25,4) has not been used." on turns 468 to
+    474 and 623 to 624 while Pewter City's own explored text said "no way found from here" (a Cut
+    tree at (30,5) closes it; an earlier game's reading had not counted the tree)."""
+    reach_visit: int = 0
+    """The visit (``visit``) whose readings ``reach`` holds; 0 for a memory saved before WP7.42, whose
+    ``reach`` is replaced on the next visit."""
     rim: set[tuple[int, int]] = field(default_factory=set)
     """Tiles one step past the map's edge (x = -1 or width, y = -1 or height) that have been on
     screen (WP7.17): a map edge that leads on is known only once the tile past it was seen, so the
@@ -894,6 +907,21 @@ class MapMemory:
 
     def inside(self, x: int, y: int) -> bool:
         return 0 <= x < self.width and 0 <= y < self.height
+
+    def sign_group(self, t: tuple[int, int]) -> list[tuple[int, int]]:
+        """The tiles seen of the sign on tile ``t`` (``t`` itself included), as ``unread_signs`` groups
+        them: those with the same script, or, for a sign with none, the tiles with none side by side."""
+        script = self.sign_tiles.get(t)
+        if script:
+            return sorted({t} | {c for c, k in self.sign_tiles.items() if k == script}, key=lambda p: (p[1], p[0]))
+        group, todo = [], [t]
+        while todo:
+            c = todo.pop()
+            if c in group or (c != t and self.sign_tiles.get(c, -1) != 0):
+                continue
+            group.append(c)
+            todo += [(c[0] + dx, c[1] + dy) for dx, dy in DIRECTIONS.values()]
+        return sorted(group, key=lambda p: (p[1], p[0]))
 
     def unread_signs(self) -> list[tuple[int, int]]:
         """Signs seen and not read, one tile each (its first in reading order), in reading order.
@@ -936,6 +964,7 @@ class MapMemory:
             **({"looks": [[x, y, *r.to_json()] for (x, y), r in sorted(self.looks.items())]} if self.looks else {}),
             **({"sign_tiles": [[x, y, k] for (x, y), k in sorted(self.sign_tiles.items())]} if self.sign_tiles else {}),
             **({"reach": _pack(self.reach, self.width, self.height)} if self.reach else {}),
+            **({"reach_visit": self.reach_visit} if self.reach and self.reach_visit else {}),
             **({"stops": [[x, y, a] for (x, y), a in sorted(self.stops.items())]} if self.stops else {}),
             **({"stop_info": [[x, y, i.times, i.text, _pack(i.behind, self.width, self.height)]
                               for (x, y), i in sorted(self.stop_info.items()) if (x, y) in self.stops]}
@@ -971,6 +1000,7 @@ class MapMemory:
             m.sign_tiles[(int(x), int(y))] = int(k)
         if data.get("reach"):                          # absent before WP7.13
             m.reach = _unpack(data["reach"], m.width, m.height)
+            m.reach_visit = int(data.get("reach_visit", 0))   # absent before WP7.42
         for x, y, act in data.get("stops", ()):         # absent before WP7.13, and when there is none
             m.stops[(int(x), int(y))] = int(act)
         for x, y, times, text, behind in data.get("stop_info", ()):    # absent before WP7.19
@@ -1239,7 +1269,7 @@ class Explorer:
         """The sign being read at the last reading (map, x, y, the tile its reads count under)."""
         self._sign_pages: list[str] = []
         """The boxes of that reading so far."""
-        self.signs_done: list[tuple[str, tuple[int, int], int]] = []
+        self.signs_done: list[tuple[str, tuple[int, int], int, tuple[int, int]]] = []
         """(map, sign tile, ``SignReads.same``) of each sign reading that ended since ``begin_act``
         (WP7.21)."""
         self.acts = 0
@@ -1747,7 +1777,7 @@ class Explorer:
         r.reads += 1
         r.same = r.same + 1 if said == r.said else 1
         r.said = said
-        self.signs_done.append((key, home, r.same))
+        self.signs_done.append((key, home, r.same, tuple(reading[1:3])))
 
     def walk_answer(self, key: str, action: str, answer: str | None) -> int:
         """Count a walk_to or go_to sent on map ``key`` (``action``, as the model sends it) that pressed
@@ -1772,11 +1802,13 @@ class Explorer:
         same text as the last 2 times you read it ("RED's house")." (WP7.21), else None."""
         if not self.signs_done:
             return None
-        key, (x, y), same = self.signs_done[-1]
+        key, home, same, (x, y) = self.signs_done[-1]
         if same <= SAME_SIGN_TIMES:
             return None
         m = self.maps.get(key)
-        text = m.signs.get((x, y)) if m is not None else None
+        # The tile read, not the tile its text is kept by: a sign two tiles wide is one sign (WP7.42, T1087:
+        # read at (11,5), told "The sign at (10,5) showed the same text").
+        text = m.signs.get(home) if m is not None else None
         quote = f' ("{_sign_text(text.removesuffix("..."), MAP_SIGN_CHARS)}")' if text else ""
         return f"The sign at ({x},{y}) showed the same text as the last {same - 1} times you read it{quote}."
 
@@ -1915,9 +1947,17 @@ class Explorer:
         lines += _exit_lines(m, x, y, short, sw, say)
         lines += _people_lines(m, x, y, sw, say)
         lines += _sign_lines(m, x, y)
-        unseen = [SIDE_WORDS[s] for s in ("up", "down", "left", "right") if s not in m.edges]
+        unseen = [s for s in ("up", "down", "left", "right") if s not in m.edges]
         if unseen:
-            lines.append(f"Not seen yet: how far this place goes to the {_and(unseen)}.")
+            # With the planner's walks, a side whose end no walk from here brings on screen says so
+            # (WP7.42): Route 4 west of its rocks was told "how far this place goes to the east" on
+            # every prompt of the Qwen3.8 Flash game while no walk led there.
+            far = [s for s in unseen if ways is not None and s not in _sides_in_view(m, ways.tiles)]
+            near = [SIDE_WORDS[s] for s in unseen if s not in far]
+            words = f"to the {_and(near)}" if near else ""
+            if far:
+                words += (", and " if near else "") + f"to the {_and([SIDE_WORDS[s] for s in far])} (no way found from here)"
+            lines.append(f"Not seen yet: how far this place goes {words}.")
         others = sorted((o for o in self.maps.values() if o.key != key), key=lambda o: -o.visit)
         if others:
             parts = []
@@ -2033,7 +2073,8 @@ class Explorer:
             counts = [_count(kinds.count(k), *_KIND_NOUNS[k]) for k in ("exit", "person", "thing", "sign") if k in kinds]
             sentences.append(f"The way to {_and(counts)} not tried yet was stopped at ({stop[0]},{stop[1]}) "
                              f"{say.about(stop)}.")
-        unseen = [SIDE_WORDS[s] for s in SIDES if s not in m.edges]
+        unseen = [SIDE_WORDS[s] for s in SIDES if s not in m.edges
+                  and (ways is None or s in _sides_in_view(m, ways.tiles))]   # none no walk shows (WP7.42)
         if unseen:
             sentences.append(f"How far this place goes to the {_and(unseen)} has not been seen.")
         if not named_any:
@@ -2134,7 +2175,11 @@ class Explorer:
         m = self.maps.get(key)
         if m is None or not m.seen or ways is None:
             return None
-        m.reach |= {t for t in ways.tiles if m.inside(*t)}
+        fresh = {t for t in ways.tiles if m.inside(*t)}
+        if m.reach_visit == m.visit:
+            m.reach |= fresh
+        else:                       # the first reading of a visit replaces what earlier visits found (WP7.42)
+            m.reach, m.reach_visit = fresh, m.visit
         self.targets_done = [d for d in self.targets_done if self.acts - d[3] < DONE_ACTS]
         f = _Finder(self, m, x, y, ways)
         held = self.held.get(key)
@@ -2201,14 +2246,29 @@ class Explorer:
         """The location label of the place a text points at (module docstring, "A goal's place"):
         the places the player has been where a coordinate in ``text`` ("(5,14)" or "5,14") is the
         tile of something the memory holds there (a door, stairs, exit mat, sign, person or thing);
-        the current place ``key`` when it is one of them, else the one place, else None."""
+        the current place ``key`` when it is one of them, else the one place, else None.
+
+        Since WP7.42, before that: a place the text names by its label (``_named_in``; of several, the
+        one that holds one of the coordinates, else the first named); and after the current place's
+        own tiles, the current place when every coordinate lies inside it and no other place holds as
+        many as half of them. In the Qwen3.8 Flash game of Dec 3, 2026 "In Route 4, ... cannot move up
+        from (21,10) to (21,9), ..." (seven coordinates, written on Route 4) was stamped "Pewter City -
+        Museum 1F", where (21,9) is a person."""
         coords = coords_in(text)
         if not coords:
             return None
         hits = [o for o in sorted(self.maps.values(), key=lambda o: o.key)
                 if any(_holds(o, c) for c in coords)]
+        named = _named_in(text, self.maps.values())
+        if named:
+            holding = [o for o in named if o.key in {h.key for h in hits}]
+            return (holding[0] if len(holding) == 1 else named[0]).name
         if any(o.key == key for o in hits):
             return self.maps[key].name
+        here = self.maps.get(key)
+        if here is not None and hits and all(here.inside(*c) for c in coords) \
+                and max(sum(_holds(o, c) for c in coords) for o in hits) * 2 < len(coords):
+            return here.name
         return hits[0].name if len(hits) == 1 else None
 
     # --- what the memory says of a tile or an exit (the executor's notes, WP7.12) -------------
@@ -2347,7 +2407,10 @@ class Explorer:
                     m.looks[t] = r
             for t, k in saved.sign_tiles.items():
                 m.sign_tiles.setdefault(t, k)
-            m.reach |= saved.reach
+            if saved.reach_visit > m.reach_visit or not m.reach:      # the newer visit's readings (WP7.42)
+                m.reach, m.reach_visit = set(saved.reach), saved.reach_visit
+            elif saved.reach_visit == m.reach_visit:
+                m.reach |= saved.reach
             m.rim |= saved.rim
             m.closed |= saved.closed
             for k, (a, n) in saved.walk_answers.items():
@@ -2618,6 +2681,29 @@ def _rim_from_edges(m: MapMemory) -> set[tuple[int, int]]:
             out.add((-1, y))
         if x == m.width - 1 and "right" in m.edges:
             out.add((m.width, y))
+    return out
+
+
+def _sides_in_view(m: MapMemory, reach) -> set[str]:
+    """The sides of ``m`` whose end the screen shows from some tile of ``reach`` (the planner's walks
+    from where the player stands): past the edge (``_see`` adds the side to ``edges`` then), or its last
+    row or column where no map connects (``closed``). A side not in it is one no walk from here brings
+    into view (WP7.42)."""
+    out: set[str] = set()
+    w, h = m.width, m.height
+    for x, y in reach:
+        if not m.inside(x, y):
+            continue
+        if y - SCREEN_UP <= (0 if "up" in m.closed else -1):
+            out.add("up")
+        if y + SCREEN_DOWN >= (h - 1 if "down" in m.closed else h):
+            out.add("down")
+        if x - SCREEN_LEFT <= (0 if "left" in m.closed else -1):
+            out.add("left")
+        if x + SCREEN_RIGHT >= (w - 1 if "right" in m.closed else w):
+            out.add("right")
+        if len(out) == 4:
+            break
     return out
 
 
@@ -3336,6 +3422,18 @@ def _exit_note(g: "_Group", short) -> tuple[str, str]:
     return words, words
 
 
+def _tiles_label(tiles: list[tuple[int, int]]) -> str:
+    """"(10..11,5)" for tiles side by side in one row, "(4,6..7)" in one column, else the first tile
+    (WP7.42: a sign two tiles wide is listed with both)."""
+    xs, ys = sorted({x for x, _ in tiles}), sorted({y for _, y in tiles})
+    if len(tiles) > 1 and len(ys) == 1 and xs == list(range(xs[0], xs[-1] + 1)):
+        return f"({xs[0]}..{xs[-1]},{ys[0]})"
+    if len(tiles) > 1 and len(xs) == 1 and ys == list(range(ys[0], ys[-1] + 1)):
+        return f"({xs[0]},{ys[0]}..{ys[-1]})"
+    x, y = tiles[0]
+    return f"({x},{y})"
+
+
 def _sign_read(m: MapMemory, t: tuple[int, int]) -> str | None:
     """The text recorded for the sign on tile ``t``: its own, or that of another tile of the same
     sign (the same script; for signs with none, a tile beside it)."""
@@ -3348,6 +3446,44 @@ def _sign_read(m: MapMemory, t: tuple[int, int]) -> str | None:
         return next((m.signs[c] for c in ((t[0] - 1, t[1]), (t[0] + 1, t[1]))
                      if c in m.signs and m.sign_tiles.get(c, 0) == 0), None)
     return None
+
+
+def _folded(text: str) -> str:
+    """``text`` in lower case without accents ("Pokémon" is "pokemon")."""
+    import unicodedata
+    return "".join(c for c in unicodedata.normalize("NFKD", text.lower()) if not unicodedata.combining(c))
+
+
+def _named_in(text: str, maps) -> list[MapMemory]:
+    """The places of ``maps`` whose whole label the text writes (case and accents aside), in the order
+    the text names them; where a label is part of a longer one named at the same spot ("Pewter City"
+    in "Pewter City - Museum 1F"), only the longer. A place's own name after its town ("Museum 1F")
+    counts too when it has two words or more and no other place has that name (WP7.42)."""
+    folded = _folded(text)
+    maps = list(maps)
+    own: dict[str, list[MapMemory]] = {}
+    for m in maps:
+        if " - " in m.name:
+            own.setdefault(_folded(m.name.split(" - ", 1)[1]), []).append(m)
+    found: list[tuple[int, int, MapMemory]] = []       # (start, end, place)
+    for m in maps:
+        names = [_folded(m.name)]
+        mine = _folded(m.name.split(" - ", 1)[1]) if " - " in m.name else ""
+        if len(mine.split()) >= 2 and len(own[mine]) == 1:      # "Museum 1F", never "1F" or "Gym"
+            names.append(mine)
+        for name in names:
+            for hit in re.finditer(r"(?<![\w])" + re.escape(name) + r"(?![\w])", folded):
+                found.append((hit.start(), hit.end(), m))
+    kept: list[tuple[int, int, MapMemory]] = []
+    for start, end, m in sorted(found, key=lambda f: (f[0], -(f[1] - f[0]))):
+        if any(s <= start and end <= e for s, e, _ in kept):
+            continue                    # inside a longer label named there
+        kept.append((start, end, m))
+    out: list[MapMemory] = []
+    for _, _, m in kept:
+        if all(o.key != m.key for o in out):
+            out.append(m)
+    return out
 
 
 def _holds(m: MapMemory, tile: tuple[int, int]) -> bool:
@@ -3866,7 +4002,7 @@ def _sign_lines(m: MapMemory, px: int, py: int) -> list[str]:
     if not m.signs:
         return []
     signs = sorted(m.signs.items(), key=lambda kv: (abs(kv[0][0] - px) + abs(kv[0][1] - py), kv[0][1], kv[0][0]))
-    shown = [f'({x},{y}) "{text}"' for (x, y), text in signs[:MAX_SIGNS]]
+    shown = [f'{_tiles_label(m.sign_group(t))} "{text}"' for t, text in signs[:MAX_SIGNS]]
     more = f"; and {len(signs) - MAX_SIGNS} more further away" if len(signs) > MAX_SIGNS else ""
     return ["Signs read here, nearest first: " + "; ".join(shown) + more + "."]
 

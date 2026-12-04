@@ -175,7 +175,7 @@ def test_rom_a_walk_to_a_wall_or_a_sign_says_what_it_is(bridge):
     _act(adapter, WalkTo(4, 9))
     r, _, at = _act(adapter, WalkTo(4, 7))
     assert at == (4, 8, "up") and r.seen_text == ("RED's house",) and r.blocked_note is None
-    assert r.feedback.startswith("Walked 1 step toward (4,7), then a step left you facing the sign at (4,7), "
+    assert r.feedback.startswith("Walked 1 step toward (4,7), then a step up brought you face to face with the sign at (4,7), "
                                  "and the game opened it.")
     # a person and water
     r, _, _ = _act(adapter, WalkTo(5, 15))
