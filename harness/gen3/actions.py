@@ -671,6 +671,22 @@ Battle and menu results (WP2.14), each checked in the emulator (tests/test_resul
   Dec 2, 2026 (turns 749 and 784), the act read 'Chose FIGHT: battle text appeared, then could not
   choose "Bubble" because text is on the screen' and ended ``choice_failed``, though the turn had
   played. The facts line of the active Pokémon ends "Encore: FIGHT uses BUBBLE (3 turns left)".
+- A move chosen and then not used (WP2.21): "chose BUBBLE, but WARTORTLE was fully
+  paralysed and did not move, and the turn played out"; likewise "was asleep", "was frozen",
+  "flinched", "hurt itself in its confusion" and "was immobilised by love". Told from RAM, never
+  from the text: every battle frame of a press (``Executor._probe_not_used``) reads the player's
+  battler 0 in ``gProtectStructs`` (``prlzImmobility``, ``confusionSelfDmg``, ``loveImmobility``,
+  ``flinchImmobility``, set by ``AtkCanceller_UnableToUseMove``) and, while ``gBattlerAttacker`` is 0,
+  whether ``gBattlescriptCurrInstr`` is inside ``BattleScript_MoveUsedIsAsleep`` or
+  ``BattleScript_MoveUsedIsFrozen`` (sleep and freeze set no flag). The flags live only until
+  ``TurnValuesCleanUp`` at the turn's end, before the next action menu, so the settled readings
+  never show them; and only frames of the turn the press began count
+  (``gBattleResults.battleTurnCounter`` unchanged), so a locked move's next turn is not mixed in.
+  The cause is kept in ``PressRecord.passed`` (``PASSED_NOT_USED`` + cause) and in
+  ``details['not_used']``. Before, in the Gemma 4 12B game of Dec 3, 2026 (turns 2654 to 2659),
+  a fully paralysed WARTORTLE read "chose BUBBLE and the turn played out" with the game's "WARTORTLE
+  is paralyzed! It can't move!" only in the text seen. Other reasons a chosen move is not used
+  (Disable, Taunt, Imprison, Truant, disobedience) are not told, nor anything in a double battle.
 - A quantity box (the Mart's, the bag's toss and sell): "the amount is now 6 (¥1800)" (the
   amount line of ``mode``'s text, with the price where there is one).
 - B on the bag's item submenu: "went back to the bag, cursor on POTION x5" (row 12).
@@ -784,6 +800,26 @@ QUIET_DETAILS = frozenset({"unknown", "battle_target_menu", "pc_box"})   # pc_bo
 PASSED_OLD_MAN = "old_man_demonstration"   # the old man's catching demonstration (a battle he plays)
 PASSED_DEMO = "demonstration"              # another battle the game plays by itself (a Pokédude battle)
 PASSED_TRAINER = "trainer_approach"        # a trainer saw the player and walked over (mode detail)
+PASSED_NOT_USED = "move_not_used:"         # + a NOT_USED_WORDS key: the player's chosen move was not used
+
+# A chosen move the game did not use (WP2.21). gProtectStructs[0] (include/battle.h
+# struct ProtectStruct, 16 bytes each): (byte, bit) of the flags AtkCanceller_UnableToUseMove sets.
+PROTECT_STRUCT_FLAGS = ((0, 7, "paralysis"),     # prlzImmobility
+                        (1, 0, "confusion"),     # confusionSelfDmg
+                        (1, 6, "love"),          # loveImmobility
+                        (2, 2, "flinch"))        # flinchImmobility
+# Battle scripts run only when the move is not used and that set no flag: (first label, the label after it).
+NOT_USED_SCRIPTS = (("BattleScript_MoveUsedIsAsleep", "BattleScript_MoveUsedWokeUp", "sleep"),
+                    ("BattleScript_MoveUsedIsFrozen", "BattleScript_MoveUsedUnfroze", "freeze"))
+BATTLE_RESULTS_TURN_COUNTER = 0x13         # gBattleResults.battleTurnCounter (struct BattleResults), u8
+NOT_USED_WORDS = {
+    "paralysis": "was fully paralysed and did not move",
+    "sleep": "was asleep and did not move",
+    "freeze": "was frozen and did not move",
+    "flinch": "flinched and did not move",
+    "confusion": "hurt itself in its confusion instead",
+    "love": "was immobilised by love and did not move",
+}
 
 # --- Kinds of screen ------------------------------------------------------------------------
 
@@ -1517,6 +1553,7 @@ class Executor:
         door between X and Y 6 times...") and the tile of that exit, or None when the act gave none (WP7.15: the
         adapter's departure note names the same door)."""
         self._passed: set[str] = set()           # PASSED_* seen since the last press began
+        self._turn_at_press: int | None = None    # gBattleResults.battleTurnCounter when the last press began
         self._item_in_use = 0                     # gSpecialVar_ItemId at the last settle of this act it was set at
         self._acts = 0                            # acts run, for "the place you just left"
         self._left: dict[tuple[int, int], int] = {}   # map (group, number) -> the act that left it last
@@ -1563,7 +1600,25 @@ class Executor:
             self._passed.add(PASSED_OLD_MAN if gmode.is_old_man_battle(ms) else PASSED_DEMO)
         elif ms.detail == "trainer_approach":
             self._passed.add(PASSED_TRAINER)
+        if ms.mode == BATTLE and self._turn_at_press is not None:
+            self._probe_not_used()
         return ms
+
+    def _probe_not_used(self) -> None:
+        """Whether the player's battler 0 is being kept from using its move in the turn the press began
+        (see "a move not used" in the module docstring): a few bytes, read on battle frames only."""
+        p, br = self.profile, self.bridge
+        if br.read_range(p.symbol("gBattleResults") + BATTLE_RESULTS_TURN_COUNTER, 1)[0] != self._turn_at_press:
+            return              # a later turn (a locked move goes on without a menu): not this press's choice
+        flags = br.read_range(p.symbol("gProtectStructs"), 3)
+        for byte, bit, cause in PROTECT_STRUCT_FLAGS:
+            if flags[byte] >> bit & 1:
+                self._passed.add(PASSED_NOT_USED + cause)
+        if br.read_range(p.symbol("gBattlerAttacker"), 1)[0] == 0:
+            at = br.read32(p.symbol("gBattlescriptCurrInstr"))
+            for first, after, cause in NOT_USED_SCRIPTS:
+                if p.symbol(first) <= at < p.symbol(after):
+                    self._passed.add(PASSED_NOT_USED + cause)
 
     def _take_passed(self) -> frozenset[str]:
         passed, self._passed = frozenset(self._passed), set()
@@ -1614,6 +1669,8 @@ class Executor:
         self.settled = False
         self._box_on_screen = None
         self._passed = set()
+        self._turn_at_press = self.bridge.read_range(
+            self.profile.symbol("gBattleResults") + BATTLE_RESULTS_TURN_COUNTER, 1)[0]
         for _ in range(self.profile.press_hold_frames):
             self._step([button], log)
         for _ in range(self.profile.press_release_frames):
@@ -1959,6 +2016,9 @@ class Executor:
             **({"detours": [d.to_json() for d in detours]} if detours else {}),
             **({"chooses": [c.to_json() for c in chooses]} if chooses else {}),
             **({"types": [t.to_json() for t in types]} if types else {}),
+            **({"not_used": [{"press": r.index, "auto": r.auto, "why": not_used_cause(r)}
+                             for r in all_records if not_used_cause(r)]}
+               if any(not_used_cause(r) for r in all_records) else {}),
             "rows": [r.row for r in records],
             "events": [r.stop for r in records],
             "skipped_after_block": skipped,
@@ -3220,6 +3280,9 @@ def _event_of_press(r: PressRecord) -> _Seg:
                 return _Seg("no_pp", f"{move} has no PP left, so no move was used", button=r.button)
             seg = _event_of(r)
             if seg.kind not in ("nothing", "pressed"):
+                why = _not_used_words(r)
+                if why:
+                    return _Seg("chose", f"chose {move}, but {why}, and {_phrase(seg, {})}", button=r.button)
                 return _Seg("chose", f"chose {move} and {_phrase(seg, {})}", button=r.button)
             return seg
     seg = _event_of(r)
@@ -3230,6 +3293,22 @@ def _event_of_press(r: PressRecord) -> _Seg:
     if seg.kind == "turn" or seg.kind in ("nothing", "pressed", "screen"):
         return _Seg("switch", switch + (", and the turn played out" if played else ""), button=r.button)
     return _Seg("switch", f"{switch}, then {_phrase(seg, {})}", button=r.button)
+
+
+def not_used_cause(r: PressRecord) -> str | None:
+    """Why the player's battler 0 did not use the move press ``r`` chose (a ``NOT_USED_WORDS`` key), or
+    None (see "a move not used")."""
+    return next((c for c in NOT_USED_WORDS if PASSED_NOT_USED + c in r.passed), None)
+
+
+def _not_used_words(r: PressRecord) -> str | None:
+    """"WARTORTLE was fully paralysed and did not move", or None when the chosen move was used."""
+    cause = not_used_cause(r)
+    battle = r.before.battle
+    if cause is None or battle is None or len(battle.player) != 1:
+        return None         # a double battle (not modelled): the press may have chosen battler 2's move
+    b = battle.player[0]
+    return f"{b.nickname} {NOT_USED_WORDS[cause]}" if b.battler == 0 else None
 
 
 def encored_battler(facts: Facts):
@@ -3276,6 +3355,10 @@ def _encore_words(r: PressRecord) -> _Seg | None:
     if b is None:
         return None
     text = f"chose FIGHT: {b.nickname} is under Encore, so FIGHT used {b.encored_move} at once, with no move list"
+    why = _not_used_words(r)
+    if why:
+        text = f"chose FIGHT: {b.nickname} is under Encore, so FIGHT chose {b.encored_move} at once, with no " \
+               f"move list, but {why}"
     seg = _event_of(r)
     if seg.kind == "turn":
         text += ", and the turn played out"

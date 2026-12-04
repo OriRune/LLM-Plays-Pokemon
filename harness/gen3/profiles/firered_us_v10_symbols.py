@@ -445,4 +445,10 @@ SYMBOLS = {
     "gTrainers":                                                  (0x0823EAC8, 0x7418),  # g
     "gTrainerClassNames":                                         (0x0823E558, 0x56F),  # g
     "gTrainerBattleOpponent_A":                                   (0x020386AE, 0x2),  # g
+    "gBattlerAttacker":                                           (0x02023D6B, 0x1),  # g
+    "gProtectStructs":                                            (0x02023E8C, 0x40),  # g
+    "BattleScript_MoveUsedIsAsleep":                              (0x081D9029, None),  # g
+    "BattleScript_MoveUsedWokeUp":                                (0x081D9036, None),  # g
+    "BattleScript_MoveUsedIsFrozen":                              (0x081D9080, None),  # g
+    "BattleScript_MoveUsedUnfroze":                               (0x081D908D, None),  # g
 }
