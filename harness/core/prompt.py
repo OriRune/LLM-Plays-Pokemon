@@ -140,11 +140,17 @@ and ``CHARACTER_LINE``: traits and tastes are leanings that may tip a choice and
 belongs in the comment and the reasoning stays plain, and the Voice line's example is a manner, not a line to
 say again (WP8.22: Haiku pasted its example back word for word). With no sheet (the call before the first turn
 failed) it reads ``CHARACTER_NONE``. The rules describe ``comment`` in the character's voice
-(``_FIELD_COMMENT_CHARACTER``): until WP8.22 required on every turn, now optional, naming the moments worth one
-(something or someone new, a place to go into or a thing to look at, a surprise, a battle won or lost, a
-change of plan, being stuck) and asking for none while just walking. The later examples carry comments of
-their own (``_EXAMPLE_COMMENTS_LATER``), or none. The model's own comments are shown in its recent turns
-(``config.comments_in_history``: ``[character] comments_in_history``, true by default), and "What you said here
+(``_FIELD_COMMENT_CHARACTER``): until WP8.22 required on every turn; since WP8.23 a rule, not a permission (the
+user's persona guide: a small model ignores "may" and follows "does X when Y"): a comment only on a turn when
+one of the listed moments just happened (someone or something new, a place to go into or a thing to look at,
+a conversation ended, a battle turn, a battle won or lost, a change of plan, being stuck) or the result line
+asks for one, and on every other turn none; and never a copy of an earlier one. Only the examples that show
+such a moment carry a comment (``_EXAMPLE_COMMENTS_LATER``: the talk in the blue house and walking up to the
+man by the fence); the first example, plain walking, carries none under the switch: with a comment in nearly
+every example, Haiku and Gemma 26B commented on 50 of 50 turns. The model's own comments are shown in its
+recent turns as 'You said: "..."' (``config.comments_in_history``: ``[character] comments_in_history``, true
+by default; 'Your comment' before WP8.23, after which Haiku sent its previous comment again word for word 5
+times in 50 turns), and "What you said here
 before" (``said_here_section``), right after "Your character" and only under ``ram_facts``, lists up to
 ``[character] said_here`` earlier comments made in the current place (``Observation.location``) that the
 recent turns do not show, newest first, with how long ago. The reflection shows the same section, its rules offer ``character`` (the whole
@@ -351,12 +357,17 @@ _FIELD_COMMENT = """
 - "comment": optional. Your own commentary for people watching you play: what you notice, what you make of it, how it is going. Good moments: a place, person, creature or thing you have not met before, a surprise, or being stuck or repeating yourself. One or two sentences, in your own voice. Your recent comments are listed with your recent turns, so you do not repeat yourself. Leave it out when you have nothing new to say."""
 
 # The comment field under the character switch (WP8.21), in the character's voice. Optional since WP8.22 (the
-# user's wish of Dec 3, 2026: a line after every step was too much): it names the moments worth a comment.
+# user's wish of Dec 3, 2026: a line after every step was too much). WP8.23: "optional ... when something is worth
+# it" was a permission, and Haiku and Gemma 26B both commented on 50 of 50 turns; by the user's persona guide a
+# model follows "does X when Y", so the field is a rule: the moments, the result line's ask, and none otherwise.
+# Generic: it names no game's things.
 _FIELD_COMMENT_CHARACTER = """
-- "comment": optional. One or two sentences in your character's voice, for the people watching, when something is worth it: something or someone new, a place you want to go into or a thing you want to look at, a surprise, a battle won or lost, a change of plan and why, or being stuck. Leave it out while you are just walking along with nothing new to say. Say something new each time. Your recent comments are listed with your recent turns, so you do not repeat yourself."""
+- "comment": one or two sentences in your character's voice, for the people watching. Write a comment only on a turn when one of these has just happened: you met someone or found something new; you came to a place you want to go into or a thing you want to look at; a conversation ended (say what you make of what was said); a battle turn played out; a battle was won or lost; you changed your plan (say why); you are stuck. Write one too when the result of your last action asks for a comment. On every other turn leave "comment" out: walking on, moving through a menu or reading on is no reason for one. A comment is never a copy of an earlier one: say something you have not said before. Your earlier comments are shown in your recent turns after "You said"."""
 
 # The sentence of _FIELD_COMMENT that holds only with prompt.comments_in_history.
 _COMMENTS_LISTED = " Your recent comments are listed with your recent turns, so you do not repeat yourself."
+# ...and of _FIELD_COMMENT_CHARACTER.
+_COMMENTS_LISTED_CHARACTER = ' Your earlier comments are shown in your recent turns after "You said".'
 
 _EXAMPLE_COMMENT = '"comment": "A bakery I have not seen before, and the door is open. I wonder what they sell.", '
 
@@ -761,7 +772,8 @@ def rules_text(
     head = _RULES_HEAD if screenshot else _RULES_HEAD.replace(_RULES_HEAD_PICTURE, _RULES_HEAD_TEXT)
     if commentary:
         field = _FIELD_COMMENT_CHARACTER if character else _FIELD_COMMENT
-        field = field if comments_shown else field.replace(_COMMENTS_LISTED, "", 1)
+        listed = _COMMENTS_LISTED_CHARACTER if character else _COMMENTS_LISTED
+        field = field if comments_shown else field.replace(listed, "", 1)
         head = head.replace('\n- "reasoning"', field + '\n- "reasoning"', 1)
     parts = [head]
     if pathfinder:
@@ -785,7 +797,7 @@ def rules_text(
         if place_notes:
             parts.append(_FIELD_PLACE_NOTE)
     example = _RULES_EXAMPLE_WITH_NOTE if notes_enabled else _RULES_EXAMPLE
-    if commentary:
+    if commentary and not character:   # under character plain walking is no moment for a comment (WP8.23)
         example = example.replace('{"reasoning"', "{" + _EXAMPLE_COMMENT + '"reasoning"', 1)
     parts.append(example)
     if knowledge:
@@ -819,14 +831,15 @@ def rules_text(
     return text
 
 
-# Under the character switch: the comments of the examples after the first, by the start of each example's
-# reasoning, each fitting what that example does. Until WP8.22 every later example carried the same "I like this
-# place more and more.", which taught repeating. The walk to the inn and the menu pick carry none: walking
-# somewhere known, or picking from a menu, is not a moment worth a comment. Invented and generic, like the
-# examples: no game is named.
+# Under the character switch: the comments of the examples, by the start of each example's reasoning, each fitting
+# what that example does. Until WP8.22 every later example carried the same "I like this place more and more.",
+# which taught repeating; until WP8.23 every example but two carried one, which taught "always" (Haiku and Gemma 26B
+# commented on 50 of 50 turns). Now only the examples that show a moment the comment field lists carry one: a
+# conversation that ended (the woman in the blue house) and someone new (the man by the fence). The first example
+# (walking up and pressing A), the stairs, the walk to the inn and the menu pick carry none. Invented and generic,
+# like the examples: no game is named.
 _EXAMPLE_COMMENTS_LATER: tuple[tuple[str, str], ...] = (
     ("The woman in the blue house", "Closed! The smell from that bakery was the best thing in town, so I will be back at dawn."),
-    ("The stairs at the back", "All those stairs for one locked door. Somebody up there does not want visitors."),
     ("The man by the fence", "That man has been leaning on the same fence post all day. He must know this place."),
 )
 
@@ -986,22 +999,33 @@ def _cut_visibly(text: str, cap_tokens: int) -> str:
     return text if len(text) <= room else text[:room].rstrip() + "\u2026 (cut)"
 
 
+COMMENT_LABEL = "Your comment"
+"""How a turn's comment is introduced in the recent turns (``prompt.comments_in_history``)."""
+
+SAID_LABEL = "You said"
+"""...under ``help.character`` (WP8.23): a comment is something already said, not a field to fill again. As
+"Your comment: ..." at the end of the last line, Haiku sent the previous turn's comment again word for word on
+5 of 50 turns (Dec 3, 2026)."""
+
+
 def _history_line(
     entry: HistoryEntry,
     with_feedback: bool,
     with_comment: bool = False,
     text_part: str = "",
+    label: str = COMMENT_LABEL,
 ) -> str:
     """One history line: what was asked, what ran, the result, then (when
-    ``text_part`` is given) the text that went by, then the model's own comment.
+    ``text_part`` is given) the text that went by, then the model's own comment after ``label``.
     The comment goes last because it is the model's reaction to what came before it."""
     line = _history_line_core(entry, with_feedback)
     if text_part:
         line += " " + text_part
     comment = clean_line(entry.comment or "") if with_comment else ""
     if comment and entry.comment_repeat is not None:
-        return f"{line} Your comment: (the same comment as turn {entry.comment_repeat})"
-    return f'{line} Your comment: "{comment}"' if comment else line
+        same = "the same comment" if label == COMMENT_LABEL else "the same"
+        return f"{line} {label}: ({same} as turn {entry.comment_repeat})"
+    return f'{line} {label}: "{comment}"' if comment else line
 
 
 def _history_lines(
@@ -1010,7 +1034,9 @@ def _history_lines(
     """The lines of the "Recent turns" section. Under ``dialog_text`` each carries
     the text seen in that turn, cut to ``text_tokens``; a text equal to that of an
     earlier listed turn is replaced by a pointer to it. ``comments`` (``commentary`` with
-    ``config.comments_in_history``) adds the model's own comment to its turn's line."""
+    ``config.comments_in_history``) adds the model's own comment to its turn's line, after
+    ``SAID_LABEL`` under ``help.character``, else ``COMMENT_LABEL``."""
+    label = SAID_LABEL if getattr(switches, "character", False) else COMMENT_LABEL
     lines: list[str] = []
     first_seen: dict[str, int] = {}
     for entry in entries:
@@ -1027,7 +1053,7 @@ def _history_lines(
                 else:
                     first_seen[flat] = entry.turn
                     part = f'Text: "{_cut_visibly(flat, text_tokens)}"'
-        lines.append(_history_line(entry, switches.action_feedback, comments, part))
+        lines.append(_history_line(entry, switches.action_feedback, comments, part, label))
     return lines
 
 

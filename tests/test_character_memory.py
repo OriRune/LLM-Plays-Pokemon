@@ -64,10 +64,11 @@ def test_under_character_the_comments_are_in_the_recent_turns_by_default(tmp_pat
     assert not comments_in_history(plain)   # no change without the switch
     model = CharacterModel(turns=said_turns())
     play(tmp_path, model, budget=3)
-    assert f'Your comment: "{SAID[0]}"' in user_text(model.of("turn")[1])
+    assert f'You said: "{SAID[0]}"' in user_text(model.of("turn")[1])   # 'Your comment' before WP8.23
     model_off = CharacterModel(turns=said_turns())
     play(tmp_path / "off", model_off, budget=3, on=False)
     assert "Your comment:" not in user_text(model_off.of("turn")[1])
+    assert "You said:" not in user_text(model_off.of("turn")[1])
 
 
 def test_character_comments_in_history_false_hides_them(tmp_path):
@@ -120,7 +121,8 @@ def test_said_here_0_shows_none(tmp_path):
 def resume_config(tmp_path, runs="runs", history=2):
     help_ = {**HELP_ON, "reflection": False}
     values = {"runs_dir": str(tmp_path / runs), "scenario": "c1_walk", "trials": 1, "base_seed": 100, "checkpoint_interval": 2}
-    return parse_config({"run": values, "help": help_, "prompt": {"history_length": history}}, base_dir=tmp_path)
+    return parse_config({"run": values, "help": help_, "prompt": {"history_length": history},
+                         "character": {"min_gap": 0}}, base_dir=tmp_path)
 
 
 def test_checkpoints_and_resumes_carry_what_was_said(tmp_path):
@@ -165,20 +167,31 @@ def test_the_store_keeps_places_apart_skips_a_repeat_and_loads_old_files(tmp_pat
 def test_each_example_has_its_own_comment_or_none():
     text = rules_text(False, ADAPTER_TEXT, knowledge=True, commentary=True, side_goals=True, pathfinder=True,
                       facts=True, place_notes=True, menu_choice=True, character=True, comments_shown=True)
-    examples = [line for line in text.splitlines() if line.startswith('{"')]
-    comments = [json.loads(e).get("comment") for e in examples]
+    examples = [json.loads(line) for line in text.splitlines() if line.startswith('{"')]
     assert len(examples) == 6
-    said = [c for c in comments if c]
-    assert len(said) == 4 and len(set(said)) == 4 and "I like this place more and more." not in said
-    go_to = next(json.loads(e) for e in examples if "go_to" in e)
-    assert "comment" not in go_to   # walking somewhere known is not a moment worth a comment
+    said = [e["comment"] for e in examples if e.get("comment")]
+    # WP8.23: only the examples that show a moment the field lists (a conversation that ended, someone new)
+    assert len(said) == 2 and len(set(said)) == 2 and "I like this place more and more." not in said
+    commented = [e["reasoning"] for e in examples if e.get("comment")]
+    assert commented[0].startswith("The woman in the blue house") and commented[1].startswith("The man by the fence")
+    plain = [e for e in examples if not e.get("comment")]
+    assert plain[0]["reasoning"].startswith("The way ahead is open")   # plain walking carries none
+    assert any("go_to" in json.dumps(e) for e in plain) and any("choose" in json.dumps(e) for e in plain)
     assert "more and more" not in rules_text(False, ADAPTER_TEXT, knowledge=True, commentary=True)
+    # without the switch the first example keeps its comment, as before
+    plain_text = rules_text(False, ADAPTER_TEXT, knowledge=True, commentary=True)
+    assert json.loads(next(line for line in plain_text.splitlines() if line.startswith('{"')))["comment"]
 
 
-def test_the_field_is_optional_and_names_the_moments():
+def test_the_field_is_a_rule_that_names_the_moments():
     text = rules_text(False, ADAPTER_TEXT, knowledge=True, commentary=True, character=True)
-    assert '"comment": optional.' in text and "Leave it out while you are just walking" in text
-    assert "required" not in text
+    # WP8.23: an obligation, not a permission (the user's persona guide)
+    assert '"comment": optional.' not in text and "Write a comment only on a turn when" in text
+    assert 'On every other turn leave "comment" out' in text and "never a copy of an earlier one" in text
+    assert "a conversation ended" in text and "the result of your last action asks for a comment" in text
+    assert "required" not in text and "You said" not in text   # the comments are not shown back here
+    shown = rules_text(False, ADAPTER_TEXT, knowledge=True, commentary=True, character=True, comments_shown=True)
+    assert shown.count('after "You said"') == 1
 
 
 # --------------------------------------------------------------------------

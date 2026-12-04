@@ -124,7 +124,10 @@ HELP_ON = {"notes": False, "knowledge_base": True, "commentary": True, "characte
 
 def config(tmp_path, *, on=True, reflection=False, extra_help=None, **sections):
     help_ = {**HELP_ON, "character": on, "reflection": reflection, **(extra_help or {})}
-    data = {"run": {"runs_dir": str(tmp_path / "runs"), "checkpoint_interval": 4}, "help": help_, **sections}
+    # Most tests send a comment every turn to test other things: [character] min_gap (WP8.23) is off for them and
+    # tested on its own in tests/test_comment_moments.py.
+    sections["character"] = {"min_gap": 0, **sections.get("character", {})}
+    data ={"run": {"runs_dir": str(tmp_path / "runs"), "checkpoint_interval": 4}, "help": help_, **sections}
     return parse_config(data, base_dir=tmp_path)
 
 
@@ -283,8 +286,9 @@ def test_snapshot_a_turn_with_a_character(tmp_path):
     section = dict(prompt.sections)["character"]
     assert section == f"## Your character\n{SHEET}\n{CHARACTER_LINE}"
     system = prompt.messages[0]["content"]
-    assert '"comment": optional. One or two sentences in your character\'s voice' in system   # WP8.22
-    assert "Your recent comments are listed with your recent turns" in system   # [character] comments_in_history
+    assert '"comment": one or two sentences in your character\'s voice' in system   # WP8.23: a rule
+    assert "Write a comment only on a turn when" in system and 'On every other turn leave "comment" out' in system
+    assert 'shown in your recent turns after "You said"' in system   # [character] comments_in_history
     check_snapshot("character_turn", prompt.text)
 
 

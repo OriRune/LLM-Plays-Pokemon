@@ -18,7 +18,8 @@ reflection, which may rewrite it; a turn's reply may not.
 
 ``write_sheet`` makes the call: its own seed (``CHARACTER_SEED_OFFSET``, never one of a play call's), its
 own token cap (``[character] max_tokens``), one retry with the reason when the reply cannot be used (empty,
-JSON that holds no sheet, a few words), no retry after a server error, and it never raises: a trial
+JSON that holds no sheet, a few words) or is over the cap (since WP8.23: how many words it had, and the limit),
+no retry after a server error, and it never raises: a trial
 without a sheet plays on, and a reflection may write one. Everything about the call (prompt, raw reply,
 thinking, seeds, tokens, time) is returned for the log: the loop writes it to ``character.jsonl`` in the
 trial folder and to the first turn's ``extra["character_sheet"]``.
@@ -35,7 +36,7 @@ from pathlib import Path
 from typing import Any, Callable, Sequence
 
 from harness.core.config import CharacterConfig
-from harness.core.memory import clean_line, sheet_from_value
+from harness.core.memory import clean_line, drop_name_lines, sheet_from_value, sheet_over_cap, sheet_words
 from harness.core.model_client import ModelError
 
 __all__ = [
@@ -49,6 +50,7 @@ __all__ = [
     "clean_sheet_reply",
     "sheet_rules",
     "sheet_prompt_text",
+    "sheet_word_limit",
     "write_sheet",
 ]
 
@@ -93,12 +95,21 @@ SHEET_PARTS = ("Who", "Disposition", "Moves", "Pressure", "Limits", "Voice")
 """The parts the sheet call asks for, in order (``Limits`` optional)."""
 
 
+def sheet_word_limit(cfg: CharacterConfig) -> int:
+    """The words the sheet call asks for at most. Half a word a token: a sheet runs near 6 characters (1.5
+    tokens) a word, so the 100 words asked for at 150 tokens before WP8.22 came to about 160 tokens and were
+    cut (Haiku's sheet of Dec 3, 2026)."""
+    return max(20, cfg.sheet_tokens // 2)
+
+
 def sheet_rules(cfg: CharacterConfig) -> str:
     """The system message of the sheet call."""
-    # Half a word a token: a sheet runs near 6 characters (1.5 tokens) a word, so the 100 words asked for at 150
-    # tokens before WP8.22 came to about 160 tokens and were cut (Haiku's sheet of Dec 3, 2026).
-    words = max(20, cfg.sheet_tokens // 2)
-    return _SHEET_RULES.format(backstory=_BACKSTORY if cfg.backstory else "", words=words)
+    return _SHEET_RULES.format(backstory=_BACKSTORY if cfg.backstory else "", words=sheet_word_limit(cfg))
+
+
+# The request after a sheet over the cap (WP8.23). Haiku's sheet of Dec 3, 2026 was 218 words against "under 100".
+_TOO_LONG = ("That sheet is {n} words long, too long to show you every turn. Write it again, shorter: under {words} "
+             "words in all, each part one or two short sentences. Reply with only the sheet.")
 
 
 def _user_text(cfg: CharacterConfig, with_picture: bool) -> tuple[str, str]:
@@ -193,6 +204,11 @@ def _add(a: int | None, b: int | None) -> int | None:
     return b if a is None else a if b is None else a + b
 
 
+def _too_long(sheet: str, cfg: CharacterConfig) -> bool:
+    """Whether the sheet (without the name line ``set_character`` drops) is over ``[character] sheet_tokens``."""
+    return sheet_over_cap(drop_name_lines(sheet)[0], cfg.sheet_tokens)
+
+
 def write_sheet(
     model: Any,
     cfg: CharacterConfig,
@@ -201,7 +217,14 @@ def write_sheet(
     screenshot_png: bytes | None = None,
 ) -> SheetOutcome:
     """Ask ``model`` for the character sheet. A reply that cannot be used is tried once more with the reason;
-    a server error is not retried. Never raises. ``seed_for(attempt)`` gives each call's seed."""
+    a server error is not retried. Never raises. ``seed_for(attempt)`` gives each call's seed.
+
+    A sheet over ``[character] sheet_tokens`` (WP8.23) is asked for once more in the same conversation, saying
+    how many words it had and the limit (``_TOO_LONG``); the shorter of the two usable sheets is kept, and
+    ``set_character`` cuts it fairly if it is still over (``memory.cut_sheet``). Logged as ``length_retry``
+    (``words``, ``limit``, then ``retry_words`` or ``retry_failed``, and ``kept``: ``first`` or ``retry``) and
+    as an ``attempts`` entry with ``invalid_reason`` ``too_long``. At most two calls in all: a sheet that came
+    on the retry for an unusable first reply is not asked for again."""
     messages = build_sheet_prompt(cfg, screenshot_png)
     info: dict[str, Any] = {
         "prompt": sheet_prompt_text(messages), "raw": None, "thinking": None, "truncated": False,
@@ -209,6 +232,7 @@ def write_sheet(
         "prompt_tokens": None, "completion_tokens": None,
     }
     latency, answered, failure, sheet = 0.0, False, None, None
+    long_sheet: str | None = None   # a first sheet over the cap, kept while the retry is asked for
     for attempt in range(2):
         seed = seed_for(attempt)
         info["seeds"].append(seed)
@@ -234,6 +258,29 @@ def write_sheet(
         info["raw"], info["thinking"], info["truncated"] = response.text, response.thinking or None, response.truncated
         sheet, reason = clean_sheet_reply(response.text, response.truncated)
         info["invalid_reason"] = reason
+        if long_sheet is not None:   # the answer to _TOO_LONG
+            retry = info["length_retry"]
+            if sheet is None:
+                retry["retry_failed"] = reason
+            else:
+                retry["retry_words"] = sheet_words(sheet)
+            if sheet is None or len(sheet) > len(long_sheet):
+                sheet, reason = long_sheet, None
+                info["invalid_reason"] = None
+            retry["kept"] = "first" if sheet is long_sheet else "retry"
+            failure = None
+            break
+        if sheet is not None and attempt == 0 and _too_long(sheet, cfg):
+            long_sheet, words, sheet = sheet, sheet_words(sheet), None
+            info["length_retry"] = {"words": words, "limit": sheet_word_limit(cfg)}
+            info["attempts"].append({"raw": response.text, "invalid_reason": "too_long", "words": words,
+                                     "truncated": response.truncated})
+            messages = [
+                *messages,
+                {"role": "assistant", "content": response.text},
+                {"role": "user", "content": _TOO_LONG.format(n=words, words=sheet_word_limit(cfg))},
+            ]
+            continue
         if sheet is not None:
             failure = None
             break
@@ -246,6 +293,9 @@ def write_sheet(
                 {"role": "user", "content": f"That could not be used ({reason}). Reply with only the sheet: "
                                             "a few short lines, each starting with its part's name."},
             ]
+    if sheet is None and long_sheet is not None:   # the retry met a server error: the first sheet stands
+        info["length_retry"].update(retry_failed=failure, kept="first")
+        sheet, failure = long_sheet, None
     if answered:
         info["latency_s"] = latency
     return SheetOutcome(sheet, None if sheet is not None else (failure or "no reply"), info)

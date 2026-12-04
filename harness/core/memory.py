@@ -75,6 +75,8 @@ __all__ = [
     "CharacterSheet",
     "clean_sheet",
     "cut_sheet",
+    "sheet_over_cap",
+    "sheet_words",
     "drop_name_lines",
     "sheet_from_value",
     "Entry",
@@ -842,20 +844,38 @@ def clean_sheet(text: str) -> str:
 
 
 _SHEET_LINE_FLOOR = 48
-"""``cut_sheet`` shortens no line below this many characters before it drops whole lines."""
+"""``cut_sheet`` cuts no first sentence below this many characters."""
 
 
 _SENTENCE_END = re.compile(r"[.!?][\"')\u201d]?(?=\s)")
 _CLAUSE_END = re.compile(r"[,;:](?=\s)")
+_ABBREVIATION = re.compile(r"(?:\b(?:e\.g|i\.e|etc|vs|Mr|Mrs|Ms|Dr|St)|\b[A-Z])\.[\"')\u201d]?\Z")
+"""A full stop that ends an abbreviation or an initial, not a sentence ("e.g.", "Dr.", "J.")."""
+
+
+def _part_head(line: str) -> int:
+    """Where a sheet line's text starts: after its part's name ("Who: "), or 0 when it has none."""
+    colon = line.find(": ")
+    return colon + 2 if 0 < colon < 30 else 0
+
+
+def _sentence_ends(line: str) -> list[int]:
+    """The end of each sentence of ``line`` after its part's name, the last always ``len(line)``: a trailing
+    text with no full stop is a sentence too. Abbreviations and initials end none."""
+    head = _part_head(line)
+    ends = [m.end() for m in _SENTENCE_END.finditer(line + " ")
+            if head < m.end() and not _ABBREVIATION.search(line[: m.end()])]
+    ends = [e for e in ends if e < len(line.rstrip())]
+    return ends + [len(line)]
 
 
 def _shorten_line(line: str, keep: int) -> str:
-    """``line`` held to about ``keep`` characters at a whole sentence (WP8.22: Haiku's backstory had been
-    shown every turn as "...against strange..."): the last sentence that ends within ``keep``; failing
+    """``line`` held to about ``keep`` characters: the last sentence that ends within ``keep``; failing
     that, the last clause (a comma, semicolon or colon) with ``...``; failing that, the last whole word
-    with ``...``. Never shorter than the part's name and one word."""
-    head = line.find(": ") + 2 if 0 < line.find(": ") < 30 else 0
-    ends = [m.end() for m in _SENTENCE_END.finditer(line + " ") if head < m.end() <= keep]
+    with ``...``. Never shorter than the part's name and one word. ``cut_sheet`` uses it only on a first
+    sentence that is alone over the cap."""
+    head = _part_head(line)
+    ends = [e for e in _sentence_ends(line)[:-1] if e <= keep]
     if ends:
         return line[: ends[-1]].rstrip()
     clauses = [m.start() for m in _CLAUSE_END.finditer(line) if head < m.start() <= keep - 3]
@@ -881,24 +901,51 @@ def drop_name_lines(text: str) -> tuple[str, list[str]]:
     return "\n".join(kept), dropped
 
 
+def sheet_over_cap(text: str, cap_tokens: int) -> bool:
+    """Whether ``text`` (cleaned) is longer than ``cut_sheet`` keeps."""
+    return len(clean_sheet(text)) > cap_tokens * 4
+
+
+def sheet_words(text: str) -> int:
+    """The words of a sheet, as the sheet call counts them for the model."""
+    return len(clean_line(text or "").split())
+
+
 def cut_sheet(text: str, cap_tokens: int) -> tuple[str, bool]:
-    """``text`` (cleaned) held to about ``cap_tokens`` tokens (``estimate_tokens``, 4 characters a token).
-    Every part is kept while it can be: the longest line is shortened first (``_shorten_line``: at its last
-    whole sentence that fits, else its last clause or word with ``...``), never below
-    ``_SHEET_LINE_FLOOR`` characters, and only then are lines dropped from the end. Returns the sheet and
-    whether anything was cut or dropped."""
+    """``text`` (cleaned) held to about ``cap_tokens`` tokens (``estimate_tokens``, 4 characters a token),
+    fairly across its parts (WP8.23). Until then the longest lines were cut first, mid-clause, so Haiku's sheet
+    of Dec 3, 2026 was shown every turn as "Who: I grew up in a mining town where the..." and "Moves: When a
+    new person stands in my way...", the two parts that make the character, while the shorter parts stayed
+    whole. Now every part's first sentence is kept whole, and whole later sentences are dropped, the last
+    sentence of the longest part that has more than one first, until the sheet fits. Only when the first
+    sentences alone are still too long: a first sentence that is alone over the cap is cut inside it (at a
+    clause, else a word, with ``...``, never below ``_SHEET_LINE_FLOOR`` characters), and then whole parts
+    are dropped from the end. Returns the sheet and whether anything was cut or dropped."""
     clean = clean_sheet(text)
     lines = clean.split("\n") if clean else []
     room = cap_tokens * 4
-    cut = False
-    while lines and len("\n".join(lines)) > room:
-        cut = True
+
+    def size() -> int:
+        return len("\n".join(lines))
+
+    if size() <= room:
+        return clean, False
+    ends = [_sentence_ends(line) for line in lines]
+    count = [len(e) for e in ends]   # sentences kept per line
+    while size() > room:
+        many = [i for i in range(len(lines)) if count[i] > 1]
+        if not many:
+            break
+        longest = max(many, key=lambda i: len(lines[i]))   # the first such line on a tie
+        count[longest] -= 1
+        lines[longest] = lines[longest][: ends[longest][count[longest] - 1]].rstrip()
+    while size() > room:   # the first sentences alone are too long
         longest = max(range(len(lines)), key=lambda i: len(lines[i]))
-        excess = len("\n".join(lines)) - room
-        if len(lines[longest]) > _SHEET_LINE_FLOOR:
+        excess = size() - room
+        if len(lines[longest]) > room and len(lines[longest]) > _SHEET_LINE_FLOOR:
             keep = max(_SHEET_LINE_FLOOR, len(lines[longest]) - excess)
             shorter = _shorten_line(lines[longest], keep)
-            if len(shorter) >= len(lines[longest]):   # nothing to cut at: the old cut
+            if len(shorter) >= len(lines[longest]):   # nothing to cut at
                 shorter = lines[longest][: max(keep - 3, 1)].rstrip() + "..."
             lines[longest] = shorter
         elif len(lines) > 1:
@@ -906,7 +953,7 @@ def cut_sheet(text: str, cap_tokens: int) -> tuple[str, bool]:
         else:
             lines[0] = _cut(lines[0], cap_tokens)[0]
             break
-    return "\n".join(lines), cut
+    return "\n".join(lines), True
 
 
 def sheet_from_value(value: object) -> str | None:

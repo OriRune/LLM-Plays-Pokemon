@@ -108,7 +108,9 @@ is an error.
 Dec 3, 2026 that a run be entertaining to watch) gives the model a character sheet it writes itself before its
 first turn (traits as leanings, tastes, a few lines of backstory, how it speaks; ``[character]``), shows it
 every turn as "Your character", asks for a ``comment`` in that voice at the moments worth one (since WP8.22
-optional, with an invitation after ``[character] quiet_turns`` quiet turns), shows the model its own comments
+optional, with an invitation after ``[character] quiet_turns`` quiet turns; since WP8.23 a rule naming the
+moments, and a comment within ``[character] min_gap`` turns of the last one shown, outside a moment, is held
+back), shows the model its own comments
 (``comments_in_history``, and "What you said here before") and lets a reflection rewrite the sheet. A run with a character plays differently: it is its own condition and stays out of
 measured comparisons. ``[character]`` with a ``voice`` or ``presets`` and the switch off is an error.
 
@@ -935,12 +937,18 @@ class CharacterConfig:
     """With the switch on the comment is optional (the user's wish of Dec 3, 2026: a line after every step was
     too much). After this many answered turns in a row with no comment, the next prompt invites one, once; the
     count then starts again. 0 never invites."""
+    min_gap: int = 3
+    """With the switch on (WP8.23): a comment fewer than this many turns after the last one shown, on a turn that
+    is no moment the loop can see (a moment the prompt asked about, a stuck notice, a new place, a change of
+    goals), is held: logged, but not shown to the people watching nor back to the model. Haiku and Gemma 26B
+    commented on 50 of 50 turns under a field that asked for comments at moments only. 0 holds none."""
 
     def __post_init__(self) -> None:
         _set(self, "sheet_tokens", _int("character.sheet_tokens", self.sheet_tokens, 30, 600))
         _bool("character.comments_in_history", self.comments_in_history)
         _set(self, "said_here", _int("character.said_here", self.said_here, 0, 10))
         _set(self, "quiet_turns", _int("character.quiet_turns", self.quiet_turns, 0))
+        _set(self, "min_gap", _int("character.min_gap", self.min_gap, 0, 50))
         if not isinstance(self.voice, str):
             raise ConfigError(f"character.voice: expected a string, got {self.voice!r}")
         voice = self.voice.strip()

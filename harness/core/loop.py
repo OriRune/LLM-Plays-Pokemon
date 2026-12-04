@@ -137,7 +137,12 @@ switches say) asks for a comment on the next turn (``MOMENT_ASK`` on its result 
 and a reply on that turn without one is told so the turn after (``MOMENT_MISSED``; ``extra["moment_missed"]``). Each kept
 comment is stored by the place it was made in (``KnowledgeBase.note_said``, ``Observation.location`` of its
 turn), so checkpoints and resumes carry them; "What you said here before" (``prompt.said_here``) shows some, and
-those shown are logged as ``extra["said_here"]``. A sheet's ``Name:`` line is dropped (the game names the
+those shown are logged as ``extra["said_here"]``. With ``[character] min_gap`` (WP8.23; Haiku and Gemma 26B had
+commented on 50 of 50 turns although the field asked for comments at moments only) a comment fewer than that
+many turns after the last one shown, on a turn that is no moment the loop can see (``_comment_held_by_gap``), is
+held: logged in ``extra["comment"]`` with ``held`` (the turn of the last one shown), but not sent to the observer
+as a comment, not shown back in the recent turns, not kept by place and not checked for rewording; the model is
+not told. A sheet's ``Name:`` line is dropped (the game names the
 player): logged as ``name_dropped`` in ``extra["character_sheet"]`` and ``character.jsonl``. A reflection may send ``character``, the whole new sheet: it is applied as a ``character`` change (old
 and new text) in the reflection's changes, written to ``character.jsonl``, and the observer gets ``character``
 with ``by`` ``reflection``. ``turn_start``'s ``knowledge`` carries the sheet as ``character``. With the story on,
@@ -1213,6 +1218,7 @@ class _Trial:
         # help.character (WP8.22): the last few comments (turn, text), and answered turns since the last one
         self._recent_comments: deque[tuple[int, str]] = deque(maxlen=REWORDED_WINDOW)
         self._quiet_turns = 0
+        self._last_shown_comment: int | None = None   # the turn of the last comment not held by min_gap (WP8.23)
         self._pending_moment: str | None = None   # the last act's moment, asked about in the next prompt
         self._moment_asked: str | None = None     # the moment this turn's prompt asked a comment on
         self._character_tried = False  # help.character: the sheet call was made (or not needed) in this trial
@@ -1565,7 +1571,8 @@ class _Trial:
         self._count_hint_shows(record, hints_shown)
         if parsed is not None and self.knowledge is not None and getattr(self.config.help, "character", False):
             said = record.extra.get("comment")
-            if isinstance(said, dict) and isinstance(said.get("text"), str) and said["text"]:
+            if (isinstance(said, dict) and isinstance(said.get("text"), str) and said["text"]
+                    and said.get("held") is None):
                 self.knowledge.note_said(turn, observation.location, said["text"])  # kept by checkpoints (WP8.22)
 
         reflect_label: str | None = None
@@ -1618,7 +1625,8 @@ class _Trial:
             comment_info = record.extra.get("comment")
             repeat = comment_info.get("same_as_turn") if isinstance(comment_info, dict) and comment_info.get("repeated") else None
             self.history.add(HistoryEntry.from_act(turn, parsed.presses, replace(result, feedback=shown),
-                                                   comment=parsed.comment, episode=observation.episode,
+                                                   comment=None if self._comment_held(record) else parsed.comment,
+                                                   episode=observation.episode,
                                                    comment_repeat=repeat))
             record.actions = tuple(parsed.presses)  # the actions that were played: a reply over the limit is cut
             record.presses_requested = result.requested if parsed.presses_cut is None else parsed.presses_cut[0]
@@ -1863,7 +1871,7 @@ class _Trial:
                     reasoning=parsed.reasoning,
                     actions=describe_presses(parsed.presses),
                     note=parsed.note,
-                    comment=None if self._comment_repeated(record) else parsed.comment,
+                    comment=None if self._comment_repeated(record) or self._comment_held(record) else parsed.comment,
                     **({"comment_repeat": record.extra["comment"]["same_as_turn"]} if self._comment_repeated(record) else {}),
                 )
                 break
@@ -1975,17 +1983,23 @@ class _Trial:
             record.extra.pop("moment_missed", None)
             if isinstance(shown_text, str) and shown_text:
                 self._quiet_turns = 0
-                reworded = next((t for t, text in reversed(self._recent_comments)
-                                 if t < record.turn and is_rewording(shown_text, text)), None)
-                if reworded is not None:
-                    info["reworded"] = reworded
-                    notices.append(COMMENT_REWORDED.format(turn=reworded))
-                opener = opening_word(shown_text)
-                if (reworded is None and self._recent_comments and opener and opener not in OPENER_ARTICLES
-                        and opener == opening_word(self._recent_comments[-1][1])):
-                    info["same_opener"] = opener
-                    notices.append(SAME_OPENER.format(word=opener))
-                self._recent_comments.append((record.turn, shown_text))
+                held = self._comment_held_by_gap(parsed, record)
+                if held is not None:   # WP8.23: logged, but neither watched, remembered nor checked
+                    info["held"] = held
+                    self._last_comment = None   # the same words next turn would be new to the watchers
+                else:
+                    self._last_shown_comment = record.turn
+                    reworded = next((t for t, text in reversed(self._recent_comments)
+                                     if t < record.turn and is_rewording(shown_text, text)), None)
+                    if reworded is not None:
+                        info["reworded"] = reworded
+                        notices.append(COMMENT_REWORDED.format(turn=reworded))
+                    opener = opening_word(shown_text)
+                    if (reworded is None and self._recent_comments and opener and opener not in OPENER_ARTICLES
+                            and opener == opening_word(self._recent_comments[-1][1])):
+                        info["same_opener"] = opener
+                        notices.append(SAME_OPENER.format(word=opener))
+                    self._recent_comments.append((record.turn, shown_text))
             elif not parsed.comment_problem:
                 record.extra["comment_missing"] = True
                 if self._moment_asked:
@@ -2007,6 +2021,28 @@ class _Trial:
     def _comment_repeated(record: TurnRecord) -> bool:
         info = record.extra.get("comment")
         return isinstance(info, dict) and bool(info.get("repeated"))
+
+    @staticmethod
+    def _comment_held(record: TurnRecord) -> bool:
+        """The turn's comment was held back by ``[character] min_gap`` (WP8.23)."""
+        info = record.extra.get("comment")
+        return isinstance(info, dict) and info.get("held") is not None
+
+    def _comment_held_by_gap(self, parsed: ParsedReply, record: TurnRecord) -> int | None:
+        """``help.character`` with ``[character] min_gap`` (WP8.23): the turn of the last comment shown when this
+        turn's comment comes fewer than ``min_gap`` turns after it, on a turn that is no moment; else None (shown).
+        A moment here is what the loop can see of the moments the comment field lists: the prompt asked for a
+        comment (``MOMENT_ASK``) or showed a stuck notice (under ``loop_detection``), the last action took the
+        player to another place, or the reply changes the goals (``goals`` or ``done``)."""
+        gap = self.config.character.min_gap
+        last = self._last_shown_comment
+        if not gap or last is None or record.turn - last >= gap:
+            return None
+        if self._moment_asked or (record.nudge and self.config.help.loop_detection):
+            return None
+        if record.extra.get("place_changed") or parsed.goals is not None or parsed.done:
+            return None
+        return last
 
     # ------------------------------------------------------- knowledge base
 
