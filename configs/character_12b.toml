@@ -14,7 +14,7 @@
 #     "A shy collector who talks to everyone once and keeps a list of all of it.",
 #   ]
 #   backstory = true
-#   sheet_tokens = 150
+#   sheet_tokens = 200
 
 [model]
 base_url = "http://127.0.0.1:8081/v1"
@@ -58,6 +58,5 @@ map_style = "rays"
 choice_types = false
 
 [character]
-sheet_tokens = 150
 backstory = true
 comment_tokens = 80

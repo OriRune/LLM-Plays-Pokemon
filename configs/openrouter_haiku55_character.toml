@@ -57,6 +57,5 @@ base_seed = 1000
 map_style = "rays"
 
 [character]
-sheet_tokens = 150
 backstory = true
 comment_tokens = 80
