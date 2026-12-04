@@ -36,9 +36,22 @@ links toward a map with one hop fewer (a shortest chain; never a detour, which t
 would walk back out of); ``options`` lists them in reading order of their first tile, and the
 executor walks to the one it can reach on this map in the fewest steps. A go_to goes through one exit per act; ``next_place`` names what comes
 after the map just entered.
+
+Parts (WP7.43). A map that is several parts with no walk between them (``parts.py``; the memory's
+``Explorer.parts``) is several places for the way: the search runs over (map, part) nodes, a link goes
+from the part its exit is used from to the part its exit leads into (the ROM's warp destination or the
+tile across the edge, ``PartsBook.lead_part``), and a part leads into the parts a walk from it reaches
+over a ledge (no exit counted). The player's node is the part of the tile the memory last read
+(``Explorer._last``). A map of one part has the one node (map, None), as before; a link whose part of
+the destination is not known leads to (map, None), from which no link goes on. Names: a map spoken of
+as parts (two or more known, ``PartsBook.shown``) also gives each known part a name, ``Mt. Moon - B2F
+(south part)``; ``go_to`` the map's own name is then ``ambiguous`` and lists its parts, each with where
+you are, how many exits away it is, or "no way you have used reaches it"; a name sent back with those
+words still finds the part.
 """
 from __future__ import annotations
 
+import re
 import unicodedata
 from collections import deque
 from dataclasses import dataclass, field
@@ -50,6 +63,15 @@ MAX_SUGGESTIONS = 20
 (``Resolution.more``). Was 8 with no count until WP8.19: at turn 864 of a Dec 2, 2026 12B game
 ``go_to "OAK POKÉMON RESEARCH LAB"`` listed 8 places of Viridian City and Route 22, neither Pallet Town
 nor the lab among them, and the model took it that the lab was not a place it knew."""
+_PART_NOTE = re.compile(r"(part(?: around \(\d+,\d+\))?)\s*[:;,][^()]*\)\s*$")
+"""The words an ambiguous go_to adds after a part's name (``: 3 exits away``), dropped from a name sent
+back with them (WP7.43)."""
+
+
+def _order(node: tuple[str, int | None]) -> tuple[str, int]:
+    return (node[0], -1 if node[1] is None else node[1])
+
+
 MIN_SIGN_QUERY = 4
 """Letters a name needs before it is looked for in the signs read (``Resolution.signs``)."""
 MAX_SIGNS = 2
@@ -65,6 +87,16 @@ class Link:
     direction: str | None               # the side for an edge; the press for a mat or stairs
     tiles: tuple[tuple[int, int], ...]  # where to walk to (an edge: then press ``direction``)
     label: str                          # the exit as the explored text names it: "door (26,26)"
+    part: int | None = None             # the part of ``source`` it is used from (None: one place; WP7.43)
+    dest_part: int | None = None        # the part of ``dest`` it leads into (None: one place, or not known)
+
+    @property
+    def node(self) -> tuple[str, int | None]:
+        return (self.source, self.part)
+
+    @property
+    def dest_node(self) -> tuple[str, int | None]:
+        return (self.dest, self.dest_part)
 
 
 @dataclass
@@ -77,6 +109,8 @@ class Resolution:
     goal: str | None = None
     """The full name of the place meant (``go``, ``here``, ``no_route``)."""
     goal_keys: frozenset[str] = frozenset()
+    goal_nodes: frozenset[tuple[str, int | None]] = frozenset()
+    """The (map, part) nodes of the place meant (WP7.43; a map of one place: (map, None) and its parts)."""
     options: list[tuple[int, Link]] = field(default_factory=list)
     """``go``: the links of the current map toward the place, with the exits to go after taking
     each one included (so 1 means the link enters the place), fewest first."""
@@ -160,51 +194,180 @@ class PlaceGuide:
         return None
 
     def links_of(self, key: str) -> list[Link]:
-        """The links of map ``key``, in reading order of their exit groups."""
+        """The links of map ``key``, in reading order of their exit groups (a group whose tiles are used
+        from two parts gives a link per part, WP7.43)."""
         m = self.explorer.maps.get(key)
         if m is None:
             return []
+        book = self._book()
+        mp = book.of(key) if book is not None else None
         out: list[Link] = []
         for g in _groups(m):
             dests = {t: self._dest(m, t) for t in g.tiles}
             known = sorted({d for d in dests.values() if d is not None and d != key})
             for dest in known:
                 tiles = tuple(t for t in g.tiles if dests[t] == dest or (dests[t] is None and len(known) == 1))
-                out.append(Link(key, dest, g.kind, g.direction, tiles, g.label()))
+                parts = [mp.exit_part(g.kind, t) for t in tiles] if mp is not None else [None] * len(tiles)
+                for p in dict.fromkeys(parts):
+                    mine = tuple(t for t, q in zip(tiles, parts) if q == p)
+                    there = book.lead_part(key, mine, g.kind, g.direction, dest) if book is not None else None
+                    out.append(Link(key, dest, g.kind, g.direction, mine, g.label(), p, there))
         return out
 
     def links(self) -> list[Link]:
         return [link for key in sorted(self.explorer.maps) for link in self.links_of(key)]
 
-    def hops_to(self, goals: frozenset[str]) -> dict[str, int]:
-        """Exits to go from each map that has a known way to one of ``goals`` (0 for the goals)."""
-        back: dict[str, list[str]] = {}
+    # --- parts (WP7.43) ----------------------------------------------------------------
+
+    def _book(self):
+        return getattr(self.explorer, "parts", None)
+
+    def node(self, key: str) -> tuple[str, int | None]:
+        """The node the player is on in map ``key``: (key, the part of the tile the memory last read
+        there), or (key, None) for a map of one place (or when the player is not on it)."""
+        book = self._book()
+        mp = book.of(key) if book is not None else None
+        if mp is None:
+            return (key, None)
+        last = getattr(self.explorer, "_last", None)
+        if last is not None and last[0] == key:
+            return (key, mp.near((last[1], last[2])))     # on stairs just arrived on: the tile beside
+        return (key, None)
+
+    def nodes_of(self, key: str) -> frozenset[tuple[str, int | None]]:
+        """Every node of map ``key``: (key, None) and one per part."""
+        book = self._book()
+        mp = book.of(key) if book is not None else None
+        return frozenset({(key, None)} | ({(key, p.index) for p in mp.parts} if mp is not None else set()))
+
+    def _sig(self) -> tuple:
+        """What the links depend on, cheaply: kept results are used while it stays the same."""
+        maps = self.explorer.maps
+        known = sum(1 for m in maps.values() for e in m.exits.values() if e.used or e.came_from)
+        return (id(maps), len(maps), known, getattr(self.explorer, "visits", 0), getattr(self.explorer, "acts", 0),
+                id(self._book()))
+
+    def _edges(self) -> dict[tuple[str, int | None], list[tuple[tuple[str, int | None], int]]]:
+        """Node -> (node, exits) of each link (1) and each walk over a ledge into another part (0)."""
+        sig = self._sig()
+        memo = getattr(self.explorer, "_edge_memo", None)      # kept on the memory: every guide shares it
+        if memo is not None and memo[0] == sig:
+            return memo[1]
+        out: dict[tuple[str, int | None], list[tuple[tuple[str, int | None], int]]] = {}
         for link in self.links():
-            back.setdefault(link.dest, []).append(link.source)
-        hops = {g: 0 for g in goals}
-        queue = deque(sorted(goals))
+            out.setdefault(link.node, []).append((link.dest_node, 1))
+        book = self._book()
+        if book is not None:
+            for key in sorted(self.explorer.maps):
+                mp = book.of(key)
+                for p in mp.parts if mp is not None else ():
+                    for q in sorted(p.reach):
+                        out.setdefault((key, p.index), []).append(((key, q), 0))
+        self.explorer._edge_memo = (sig, out)
+        return out
+
+    @staticmethod
+    def _search(start: set, edges: dict) -> dict:
+        """Fewest exits from any of ``start`` to each node over ``edges`` (0-1 breadth-first)."""
+        hops = {n: 0 for n in start}
+        queue = deque(sorted(start, key=_order))
         while queue:
             k = queue.popleft()
-            for source in back.get(k, ()):
-                if source not in hops:
-                    hops[source] = hops[k] + 1
-                    queue.append(source)
+            for n, cost in edges.get(k, ()):
+                h = hops[k] + cost
+                if n not in hops or h < hops[n]:
+                    hops[n] = h
+                    if cost:
+                        queue.append(n)
+                    else:
+                        queue.appendleft(n)
         return hops
 
+    def node_hops_from(self, start: tuple[str, int | None]) -> dict[tuple[str, int | None], int]:
+        """Exits to go from node ``start`` to each node a known way leads to."""
+        return self._search({start}, self._edges())
+
+    def node_hops_to(self, goals) -> dict[tuple[str, int | None], int]:
+        """Exits to go from each node that has a known way to one of the nodes ``goals`` (0 for those)."""
+        back: dict = {}
+        for n, outs in self._edges().items():
+            for m, cost in outs:
+                back.setdefault(m, []).append((n, cost))
+        return self._search(set(goals), back)
+
+    def reached_parts(self, here: str) -> dict[str, dict[int | None, int]]:
+        """By map: the exits to go from the player's node (``node(here)``) to each of its nodes reached."""
+        start = self.node(here)
+        memo = getattr(self.explorer, "_from_memo", None)
+        sig = (self._sig(), start)
+        if memo is not None and memo[0] == sig:
+            return memo[1]
+        out: dict[str, dict[int | None, int]] = {}
+        for (key, part), n in self.node_hops_from(start).items():
+            out.setdefault(key, {})[part] = n
+        self.explorer._from_memo = (sig, out)
+        return out
+
+    def reached_tiles(self, here: str, key: str, tiles: set[tuple[int, int]]) -> set[tuple[int, int]]:
+        """``tiles`` of map ``key`` that lie in a part a known way from the player reaches (all of them for a
+        map of one place, or when a way into it with no known part is known)."""
+        book = self._book()
+        mp = book.of(key) if book is not None else None
+        if mp is None:
+            return tiles
+        parts = self.reached_parts(here).get(key, {})
+        if None in parts:
+            return tiles
+        return {t for t in tiles if mp.part_of(t) in parts}
+
+    def toward(self, here: str, goals) -> list[tuple[int, Link]]:
+        """The links the player can take from where they stand on map ``here`` (their part, and the parts a
+        walk from it leads into) that are a first step of a shortest known way to one of ``goals`` (map
+        keys, or (map, part) nodes), as (exits to go after it, link), fewest first, then reading order."""
+        nodes = set()
+        for g in goals:
+            nodes |= set(self.nodes_of(g)) if isinstance(g, str) else {tuple(g)}
+        hops = self.node_hops_to(nodes)
+        start = self.node(here)
+        walk = self._search({start}, {n: [e for e in outs if e[1] == 0] for n, outs in self._edges().items()})
+        if start not in hops:
+            return []
+        options = [(hops[link.dest_node] + 1, link) for link in self.links_of(here)
+                   if link.node in walk and link.dest_node in hops and hops[link.dest_node] + 1 == hops[start]]
+        options.sort(key=lambda o: (o[0], o[1].tiles[0][1], o[1].tiles[0][0]))
+        return options
+
+    def hops_to(self, goals: frozenset[str]) -> dict[str, int]:
+        """Exits to go from each map that has a known way to one of ``goals`` (0 for the goals); for a map
+        of several parts, the fewest over its parts."""
+        nodes = set()
+        for g in goals:
+            nodes |= self.nodes_of(g)
+        out: dict[str, int] = {}
+        for (key, _), n in self.node_hops_to(nodes).items():
+            out[key] = min(n, out.get(key, n))
+        return out
+
     def hops_from(self, here: str) -> dict[str, int]:
-        """Exits to go from ``here`` to each map with a known way from it."""
-        out: dict[str, list[str]] = {}
-        for link in self.links():
-            out.setdefault(link.source, []).append(link.dest)
-        hops = {here: 0}
-        queue = deque([here])
-        while queue:
-            k = queue.popleft()
-            for dest in out.get(k, ()):
-                if dest not in hops:
-                    hops[dest] = hops[k] + 1
-                    queue.append(dest)
-        return hops
+        """Exits to go from where the player stands on map ``here`` to each map with a known way from it;
+        for a map of several parts, the fewest over the parts reached (``reached_parts`` says which)."""
+        return {key: min(parts.values()) for key, parts in self.reached_parts(here).items()}
+
+    def part_word(self, key: str, part: int | None) -> str | None:
+        """``south part`` when map ``key`` is spoken of as parts and ``part`` is one of those known."""
+        book = self._book()
+        m = self.explorer.maps.get(key)
+        mp = book.shown(m, key) if book is not None and m is not None else None
+        if mp is None or part is None or part not in book.known(m, key):
+            return None
+        return mp.parts[part].word
+
+    def node_name(self, node: tuple[str, int | None]) -> str:
+        """The full name of a node: the map's, with the part's word when it is spoken of as parts."""
+        key, part = node
+        name = self.names().get(key, key)
+        word = self.part_word(key, part)
+        return f"{name} ({word})" if word else name
 
     # --- names ---------------------------------------------------------------------
 
@@ -212,13 +375,25 @@ class PlaceGuide:
         """What ``query`` means from map ``here``, and the first exits toward it."""
         names = self.names()
         short = _shortener(names.get(here, ""))
-        q = old_names(fold(query))
+        q = old_names(fold(_PART_NOTE.sub(r"\1)", query)))
         by_name: dict[str, set[str]] = {}
         for k, n in names.items():
             by_name.setdefault(n, set()).add(k)
+        nodes_by_name: dict[str, set[tuple[str, int | None]]] = {}    # a place spoken of as parts (WP7.43)
+        split: dict[str, list[str]] = {}                              # a map's name -> its parts' names
+        for k, n in names.items():
+            nodes_by_name.setdefault(n, set()).update(self.nodes_of(k))
+            for p in self._known(k):
+                pn = f"{n} ({self.part_word(k, p)})"
+                by_name.setdefault(pn, set()).add(k)
+                nodes_by_name.setdefault(pn, set()).add((k, p))
+                split.setdefault(n, []).append(pn)
         exact = sorted(n for n in by_name if q and q in (fold(n), fold(short(n))))
         part = [] if exact else sorted(n for n in by_name if q and q in fold(n))
         found = exact or part
+        if len(found) == 1 and found[0] in split:
+            return Resolution(query, here, "ambiguous", names=[self._part_note(pn, nodes_by_name[pn], short, here)
+                                                               for pn in split[found[0]]])
         if len(found) != 1:
             if found:
                 listed = [short(n) for n in found]
@@ -232,19 +407,47 @@ class PlaceGuide:
                               more=max(0, len(shown) - MAX_SUGGESTIONS), signs=self._signs(q, short))
         goal = found[0]
         goals = frozenset(by_name[goal])
-        if here in goals:
-            return Resolution(query, here, "here", goal=goal, goal_keys=goals)
-        hops = self.hops_to(goals)
-        if here not in hops:
-            return Resolution(query, here, "no_route", goal=goal, goal_keys=goals)
+        nodes = frozenset(nodes_by_name[goal])
+        if self.node(here) in nodes:
+            return Resolution(query, here, "here", goal=goal, goal_keys=goals, goal_nodes=nodes)
         # Only links that bring the place closer (a shortest chain): a detour through a side room
         # would come back to the same exit on the next go_to.
-        options = [(hops[link.dest] + 1, link) for link in self.links_of(here)
-                   if link.dest in hops and hops[link.dest] < hops[here]]
-        options.sort(key=lambda o: (o[0], o[1].tiles[0][1], o[1].tiles[0][0]))
+        options = self.toward(here, nodes)
         if not options:
-            return Resolution(query, here, "no_route", goal=goal, goal_keys=goals)
-        return Resolution(query, here, "go", goal=goal, goal_keys=goals, options=options)
+            return Resolution(query, here, "no_route", goal=goal, goal_keys=goals, goal_nodes=nodes)
+        return Resolution(query, here, "go", goal=goal, goal_keys=goals, goal_nodes=nodes, options=options)
+
+    def _known(self, key: str) -> list[int]:
+        """The known parts of map ``key`` when it is spoken of as parts (``PartsBook.shown``), else []."""
+        book = self._book()
+        m = self.explorer.maps.get(key)
+        if book is None or m is None or book.shown(m, key) is None:
+            return []
+        return book.known(m, key)
+
+    def _part_note(self, name: str, nodes, short, here: str) -> str:
+        """A part's name for an ambiguous go_to, with where it is from here (WP7.43):
+        ``B2F (south part: you are in it)``, ``... (north-east part: 3 exits away)``, ``... (middle part: no
+        way you have used reaches it)``."""
+        start = self.node(here)
+        hops = self.node_hops_from(start)
+        found = [hops[n] for n in nodes if n in hops]
+        if start in nodes:
+            note = "you are in it"
+        elif not found:
+            note = "no way you have used reaches it"
+        elif min(found) == 0:
+            note = "a walk from here leads into it"
+        else:
+            n = min(found)
+            note = f"{n} {'exit' if n == 1 else 'exits'} away"
+        return short(name)[:-1] + f": {note})"
+
+    def arrived(self, here: str, res: Resolution) -> bool:
+        """The player, on map ``here``, is in the place ``res`` means (its part, for a part)."""
+        if res.goal_nodes:
+            return self.node(here) in res.goal_nodes
+        return here in res.goal_keys
 
     def _signs(self, q: str, short) -> list[tuple[str, int, int, str]]:
         """The signs read (``MapMemory.signs``) whose folded text holds the folded name ``q``, or whose
@@ -261,17 +464,14 @@ class PlaceGuide:
         found.sort()
         return [(place, x, y, text) for _, y, x, place, text in found[:MAX_SIGNS]]
 
-    def next_place(self, here: str, goals: frozenset[str]) -> tuple[int, str] | None:
-        """From map ``here`` (not one of ``goals``): (exits still to go, the full name of the next
-        map on the way), or None when no way on is known."""
-        hops = self.hops_to(goals)
-        if here not in hops:
-            return None
-        names = self.names()
-        steps = [link for link in self.links_of(here) if hops.get(link.dest) == hops[here] - 1]
+    def next_place(self, here: str, goals) -> tuple[int, str] | None:
+        """From map ``here`` (not one of ``goals``: map keys, or the (map, part) nodes of
+        ``Resolution.goal_nodes``): (exits still to go, the full name of the next place on the way, with
+        its part when that map is spoken of as parts), or None when no way on is known."""
+        steps = self.toward(here, goals)
         if not steps:
             return None
-        return hops[here], names.get(steps[0].dest, steps[0].dest)
+        return steps[0][0], self.node_name(steps[0][1].dest_node)
 
     def short(self, here: str):
         """The shortener for names as the explored text of map ``here`` shows them."""

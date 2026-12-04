@@ -1,0 +1,675 @@
+"""Places that are several parts with no walk between them (WP7.43).
+
+The exploration memory (``explore.py``) and ``go_to`` (``places.py``) took one map for one place. Some
+maps are two or more pieces of ground that no walk joins: Mt. Moon B2F is a pocket under B1F's ladder
+(26,36), a north-east part under B1F's stairs (17,5) and a large west part with the stairs (25,21) and
+(5,10); Route 2 is a north part and a south part joined only through Viridian Forest; Route 4's west
+(the Pokémon Center, Mt. Moon's mouth) and its middle (Mt. Moon's exit) share no ground, and the middle
+jumps down into the east by ledges with no way back. In the Gemma 4 12B game of Dec 3, 2026
+(``runs/20261203-053515_*`` and the runs it resumed from) the model went back to the B2F pocket for about
+2,500 turns: ``go_to "Mt. Moon - B2F"`` led there, the "Other places" line listed "Mt. Moon - B2F (stairs
+or entrance (25,21); ...)" as if it could be walked to, and nothing said the stairs lay in ground no way
+used so far reaches. In the hosted Qwen3.8 Flash game (``runs/20261203-160900_*``, T543 to 595) the model
+pressed against the trees at the north edge of Route 2's south part for about 50 turns.
+
+Parts
+-----
+
+``MapParts`` (``compute_parts``) splits one map into parts by the planner's step rules (``pathfind``:
+moves, ledges jumped only their way, no warp walked into, walls along a side), over the whole map, on the
+ground alone: no object closes a tile. A Cut tree, a rock, a fossil or a guard can go later (the scan of
+``tools/scan_map_parts.py``, ``docs/map_parts_firered.md``, calls such a split class d: Route 2's east
+strip behind its Cut trees, the fat man's garden in Viridian City, the ladder (5,10) of Mt. Moon B2F past
+the fossils), so ground they alone close off is never called a place no walk reaches; a walk that meets
+one already says what stands in the way. A ledge is one-way, so ground is split by mutual reachability (the
+strongly connected components of the step graph over (x, y, level)). A component is a part when a way
+out is used from it: a door entered from below, stairs or a cave mouth stepped onto, an exit mat or
+side stairs stood on, or a map edge where another map connects. A component with no way out that a part
+leads into (a strip between two rows of ledges) belongs to the first part its walks lead into; one no
+part leads into (ground behind a fence that nobody can stand on) belongs to none. A part's ``reach`` is
+the parts a walk from it leads into (over a ledge), never back.
+
+The grid is read from the ROM (``gMapGroups``, the map's layout and tilesets, its warp events and
+connections) for every map, the current one too, so a map's parts are the same wherever the player is
+and a memory saved before this package has parts for every map it holds. They do not depend on the
+story; the RAM copy of the current map differs from the ROM only where a script changed a metatile,
+which the early game does not do on any map met so far. Computed once per map per process (about 10
+to 20 ms on a cave floor or a route) and kept in ``_CACHE``.
+
+Names
+-----
+
+From the geometry only: each part's middle (the mean of its tiles) seen from the middle of all the
+parts, as a compass word (``_bearing``: "north part", "south-west part"; with two parts, the axis on
+which they lie further apart: "north part" and "south part"). When two parts would get the same word,
+they are named by their middle tile ("part around (24,20)"). The names never change with what was seen.
+
+What the model is told (``PartsBook``; ``known``): a part is named only once one of its tiles has been
+on screen (``MapMemory.seen``), and a map is spoken of as parts only while two or more of its parts are
+known. Until then everything reads as before.
+
+Where a way out leads
+---------------------
+
+An exit the memory has used, or arrived through, leads to a map; which part of it is read from the ROM:
+a warp event's destination warp (its tile in the destination map), or for a map edge the connection's
+offset (the tile across the edge). A dynamic warp (``MAP_DYNAMIC``) or a destination the memory does not
+agree with leaves the part unknown (``places.py`` then treats the link as leading to that map with no
+part, as before this package). Nothing here makes an exit known that the memory does not hold.
+
+Reads the ROM only (no RAM, no flags: the parts do not follow the story); never steps the emulator.
+"""
+from __future__ import annotations
+
+import struct
+from collections import deque
+from dataclasses import dataclass, field
+from typing import Callable
+
+from harness.gen3.pathfind import GridTerrain, Terrain, _STAND, _steps_out
+from harness.gen3.tilemap import (
+    DIRECTIONS, DOOR, MAPGRID_UNDEFINED, PRESS_WARP, STEP_WARP, CONNECTION_EAST, CONNECTION_NORTH,
+    CONNECTION_SOUTH, CONNECTION_WEST, EVENTS_WARP_COUNT, EVENTS_WARPS, FieldGrid, HEADER_EVENTS,
+    HEADER_LAYOUT, WARP_EVENT_SIZE, _attributes, _behaviors, _field_tables, _warps,
+)
+
+# struct MapHeader (include/global.fieldmap.h): const struct MapConnections *connections at 0x0C
+HEADER_CONNECTIONS = 0x0C
+# struct MapLayout: s32 width 0x00, s32 height 0x04, const u16 *map 0x0C
+LAYOUT_SIZE = 0x00
+LAYOUT_MAP = 0x0C
+# struct MapConnections: s32 count 0x00, const struct MapConnection *connections 0x04
+CONNECTIONS_COUNT = 0x00
+CONNECTIONS_LIST = 0x04
+# struct MapConnection: u8 direction 0x00, u32 offset 0x04, u8 mapGroup 0x08, u8 mapNum 0x09 (12 bytes)
+CONNECTION_SIZE = 12
+#: CONNECTION_SOUTH .. CONNECTION_EAST (include/constants/global.h) as the side of the map
+CONNECTION_SIDES = {1: "down", 2: "up", 3: "left", 4: "right"}
+_SIDE_FLAGS = {"down": CONNECTION_SOUTH, "up": CONNECTION_NORTH, "left": CONNECTION_WEST, "right": CONNECTION_EAST}
+#: MAP_DYNAMIC (include/constants/maps.h): mapNum and mapGroup 0x7F, a warp to the map left last
+DYNAMIC = 0x7F
+
+_NEIGHBOURS = ((0, 1), (0, -1), (-1, 0), (1, 0))      # below first: a door is used from below
+MIN_PART_TILES = 12
+"""Ground of fewer tiles is no part of its own, way out or not: it goes with the part it leads into, or
+with none. Every Pokémon Center 2F has two rooms of 3 and 4 tiles behind the counter whose warps only a
+link-cable script walks the player to; Route 22 has two corners of 7 and 10 tiles past the edge; Cerulean
+City a 3-tile stretch of its north edge that walks into the town. The smallest part the scan lists before
+the second badge that this keeps is Route 24's 18 tiles at the east edge to Route 25."""
+
+
+@dataclass(frozen=True)
+class Part:
+    """One part of a map (see the module docstring)."""
+    index: int
+    tiles: frozenset[tuple[int, int]]
+    """The standable tiles that belong to it (with the strips without a way out it leads into)."""
+    word: str
+    """Its name inside the map: ``north part``, ``part around (24,20)``."""
+    reach: frozenset[int] = frozenset()
+    """The other parts a walk from it leads into (over a ledge); none of them leads back."""
+
+
+@dataclass
+class MapParts:
+    """The parts of one map, with where its warps and edges lead (ROM data)."""
+    key: str
+    width: int
+    height: int
+    parts: tuple[Part, ...] = ()
+    tile_part: dict[tuple[int, int], int] = field(default_factory=dict)
+    warps: dict[tuple[int, int], tuple[str, int] | None] = field(default_factory=dict)
+    """Each warp event's tile -> (destination map ``G.N``, destination warp id), None for a dynamic one."""
+    connections: dict[str, tuple[str, int]] = field(default_factory=dict)
+    """Side (``up``...) -> (the map connected there, the connection's offset)."""
+
+    @property
+    def many(self) -> bool:
+        """Two or more parts: no walk joins all of this map."""
+        return len(self.parts) >= 2
+
+    def part_of(self, tile: tuple[int, int]) -> int | None:
+        return self.tile_part.get(tuple(tile))
+
+    def near(self, tile: tuple[int, int]) -> int | None:
+        """The part of ``tile``, else of the first of its neighbours (below, above, left, right) that has
+        one: for a door, stairs, a sign or a person, whose own tile is not ground to stand on."""
+        p = self.part_of(tile)
+        if p is not None:
+            return p
+        x, y = tile
+        for dx, dy in _NEIGHBOURS:
+            p = self.part_of((x + dx, y + dy))
+            if p is not None:
+                return p
+        return None
+
+    def exit_part(self, kind: str, tile: tuple[int, int]) -> int | None:
+        """The part a way out at ``tile`` is used from: the tile below a door, the tile itself for a mat,
+        side stairs or a map edge, a tile beside stairs or a cave mouth."""
+        x, y = tile
+        if kind == "door":
+            return self.part_of((x, y + 1))
+        return self.near(tile)
+
+    def across(self, side: str, tile: tuple[int, int], dest: "MapParts") -> tuple[int, int] | None:
+        """The tile of ``dest`` past this map's edge ``side`` at ``tile`` (the connection's offset)."""
+        conn = self.connections.get(side)
+        if conn is None:
+            return None
+        offset = conn[1]
+        x, y = tile
+        return {"up": (x - offset, dest.height - 1), "down": (x - offset, 0),
+                "left": (dest.width - 1, y - offset), "right": (0, y - offset)}[side]
+
+
+# --- computing --------------------------------------------------------------------------------
+
+def compute_parts(key: str, terrain: Terrain, fixed: frozenset[tuple[int, int]] = frozenset(),
+                  connected: frozenset[str] = frozenset()) -> MapParts:
+    """The parts of a map (module docstring) from ``terrain`` (the whole map; people in ``terrain.bodies``
+    are left out), with the tiles in ``fixed`` closed and the sides in ``connected`` leading on."""
+    w, h = terrain.width, terrain.height
+    graph: dict[tuple[int, int, int], list[tuple[int, int, int]]] = {}
+    seeds = []
+    for y in range(h):
+        for x in range(w):
+            e = terrain.elevation(x, y)
+            if e == 15 or (x, y) in fixed:
+                continue
+            if terrain.tile(x, y, e)[0] in _STAND:
+                seeds.append((x, y, e))
+    states = set(seeds)
+    todo = deque(seeds)
+    while todo:
+        s = todo.popleft()
+        out = [n for n, entered in _steps_out(terrain, s) if entered not in fixed and (n[0], n[1]) not in fixed]
+        graph[s] = out
+        for n in out:
+            if n not in states:
+                states.add(n)
+                todo.append(n)
+    comp = _components(graph)
+    count = max(comp.values(), default=-1) + 1
+    outs: list[set[int]] = [set() for _ in range(count)]
+    members: list[list[tuple[int, int, int]]] = [[] for _ in range(count)]
+    for s, out in graph.items():
+        c = comp[s]
+        members[c].append(s)
+        for n in out:
+            if comp[n] != c:
+                outs[c].add(comp[n])
+    sizes = [len({(x, y) for x, y, _ in members[c]}) for c in range(count)]
+    way_out = [sizes[c] >= MIN_PART_TILES and any(_way_out(terrain, s, connected) for s in members[c])
+               for c in range(count)]
+    # Parts: the components with a way out (and ``MIN_PART_TILES``); every other one goes with the first
+    # part its walks lead into (nearest over the components), and one that leads into none belongs to none.
+    owner: dict[int, int] = {c: c for c in range(count) if way_out[c]}
+    for c in range(count):
+        if c not in owner:
+            found = _first_downstream(c, outs, way_out)
+            if found is not None:
+                owner[c] = found
+    order = sorted({owner[c] for c in owner}, key=lambda c: min((s[1], s[0]) for s in members[c]))
+    index = {c: i for i, c in enumerate(order)}
+    tiles: list[set[tuple[int, int]]] = [set() for _ in order]
+    tile_part: dict[tuple[int, int], int] = {}
+    for c, o in owner.items():
+        i = index[o]
+        for x, y, _ in members[c]:
+            tiles[i].add((x, y))
+            tile_part.setdefault((x, y), i)
+    reach = []
+    for o in order:                        # from the part's own component, as a player standing there
+        seen, todo = {o}, deque([o])
+        while todo:
+            c = todo.popleft()
+            for n in outs[c]:
+                if n not in seen:
+                    seen.add(n)
+                    todo.append(n)
+        reach.append(frozenset(index[owner[c]] for c in seen if c in owner) - {index[o]})
+    words = _words([frozenset(t) for t in tiles])
+    parts = tuple(Part(i, frozenset(t), words[i], reach[i]) for i, t in enumerate(tiles))
+    return MapParts(key, w, h, parts, tile_part)
+
+
+def _components(graph: dict) -> dict:
+    """Strongly connected components (iterative Tarjan): state -> component number."""
+    index: dict = {}
+    low: dict = {}
+    stack: list = []
+    on: set = set()
+    comp: dict = {}
+    n = c = 0
+    for root in graph:
+        if root in index:
+            continue
+        index[root] = low[root] = n
+        n += 1
+        stack.append(root)
+        on.add(root)
+        work = [(root, iter(graph[root]))]
+        while work:
+            v, it = work[-1]
+            pushed = False
+            for w in it:
+                if w not in index:
+                    index[w] = low[w] = n
+                    n += 1
+                    stack.append(w)
+                    on.add(w)
+                    work.append((w, iter(graph[w])))
+                    pushed = True
+                    break
+                if w in on:
+                    low[v] = min(low[v], index[w])
+            if pushed:
+                continue
+            work.pop()
+            if work:
+                u = work[-1][0]
+                low[u] = min(low[u], low[v])
+            if low[v] == index[v]:
+                while True:
+                    w = stack.pop()
+                    on.discard(w)
+                    comp[w] = c
+                    if w == v:
+                        break
+                c += 1
+    return comp
+
+
+def _way_out(terrain: Terrain, s: tuple[int, int, int], connected: frozenset[str]) -> bool:
+    """A way out of the map is used from state ``s``: an exit mat or side stairs underfoot, a door above,
+    stairs or a cave mouth beside, or a map edge where another map connects."""
+    x, y, e = s
+    if terrain.tile(x, y, e)[0] == PRESS_WARP:
+        return True
+    for d, (dx, dy) in DIRECTIONS.items():
+        n = (x + dx, y + dy)
+        if not terrain.inside(*n):
+            if d in connected:
+                return True
+            continue
+        cls = terrain.tile(n[0], n[1], e)[0]
+        if (cls == STEP_WARP or (cls == DOOR and d == "up")) and not terrain.closed((x, y), d):
+            return True
+    return False
+
+
+def _first_downstream(c: int, outs: list[set[int]], way_out: list[bool]) -> int | None:
+    seen, todo = {c}, deque([c])
+    while todo:
+        k = todo.popleft()
+        for n in sorted(outs[k]):
+            if n in seen:
+                continue
+            if way_out[n]:
+                return n
+            seen.add(n)
+            todo.append(n)
+    return None
+
+
+_ROWS = ("north", "", "south")
+_COLUMNS = ("west", "", "east")
+
+
+def _words(tiles: list[frozenset[tuple[int, int]]]) -> list[str]:
+    """Each part's name from where its middle (the mean of its tiles) lies (module docstring, "Names"):
+    with two parts, on the axis they lie further apart on ("north part", "south part"); with more, in
+    which third of the parts' bounding box, across and down ("north-east part", "middle part"). Parts
+    that would share a word are named by the tile of theirs nearest their middle ("part around (19,62)")."""
+    if len(tiles) < 2:
+        return ["part"] * len(tiles)
+    mids = [(sum(x for x, _ in t) / len(t), sum(y for _, y in t) / len(t)) for t in tiles]
+    if len(tiles) == 2:
+        (ax, ay), (bx, by) = mids
+        if abs(by - ay) >= abs(bx - ax):
+            words = ["north", "south"] if ay < by else ["south", "north"]
+        else:
+            words = ["west", "east"] if ax < bx else ["east", "west"]
+    else:
+        every = [t for p in tiles for t in p]
+        x0, x1 = min(x for x, _ in every), max(x for x, _ in every)
+        y0, y1 = min(y for _, y in every), max(y for _, y in every)
+
+        def third(v: float, lo: int, hi: int) -> int:
+            span = (hi - lo + 1) / 3
+            return min(2, max(0, int((v - lo + 0.5) // span))) if span > 0 else 1
+        words = []
+        for mx, my in mids:
+            row, col = _ROWS[third(my, y0, y1)], _COLUMNS[third(mx, x0, x1)]
+            words.append("-".join(w for w in (row, col) if w) or "middle")
+    out = []
+    for i, word in enumerate(words):
+        if words.count(word) > 1:
+            mx, my = mids[i]
+            tx, ty = min(tiles[i], key=lambda t: ((t[0] - mx) ** 2 + (t[1] - my) ** 2, t[1], t[0]))
+            out.append(f"part around ({tx},{ty})")
+        else:
+            out.append(f"{word} part")
+    return out
+
+
+# --- the ROM ----------------------------------------------------------------------------------
+
+class RomGrid(FieldGrid):
+    """A map's grid as the ROM holds it (its layout's blocks, tilesets, warp events and connections), with
+    ``FieldGrid``'s step rules: for the parts of a map the player need not be on. No player, no objects."""
+
+    def __init__(self, bridge, profile, header: int):     # noqa: D107 - FieldGrid reads RAM; this the ROM
+        self.mb = _behaviors(_field_tables(profile))
+        self.layout = bridge.read32(header + HEADER_LAYOUT)
+        width, height = struct.unpack("<ii", bridge.read_range(self.layout + LAYOUT_SIZE, 8))
+        self.attrs = _attributes(bridge, self.layout)
+        self.connections = 0
+        for side, _ in read_connections(bridge, header).items():
+            self.connections |= _SIDE_FLAGS[side]
+        self.xs, self.ys = width + 15, height + 14
+        self.camera_x = self.camera_y = 0
+        self.group = self.number = -1
+        self.surfing = False
+        self.objects = b""
+        self.me = 0
+        self.player_elevation = 0
+        self.player = (-1, -1)
+        self.facing = "unknown"
+        self.warps = _warps(bridge, header)
+        self.left, self.top, self.width, self.height = 0, 0, width, height
+        data = bridge.read_range(bridge.read32(self.layout + LAYOUT_MAP), 2 * width * height)
+        flat = struct.unpack(f"<{width * height}H", data)
+        self.blocks = [list(flat[j * width:(j + 1) * width]) for j in range(height)]
+
+    def block(self, x: int, y: int) -> int:
+        if 0 <= y < self.height and 0 <= x < self.width:
+            return self.blocks[y][x]
+        return MAPGRID_UNDEFINED
+
+
+def header_of(bridge, profile, key: str) -> int:
+    """The ROM address of map ``key``'s header (``gMapGroups[group][num]``, ``Overworld_GetMapHeaderByGroupAndId``)."""
+    group, num = (int(v) for v in key.split("."))
+    table = bridge.read32(profile.symbol("gMapGroups") + 4 * group)
+    return bridge.read32(table + 4 * num)
+
+
+def read_connections(bridge, header: int) -> dict[str, tuple[str, int]]:
+    """Side -> (the map connected there as ``G.N``, offset) of a map header's connections (not dive)."""
+    ptr = bridge.read32(header + HEADER_CONNECTIONS)
+    if not ptr:
+        return {}
+    count, lst = struct.unpack("<iI", bridge.read_range(ptr + CONNECTIONS_COUNT, 8))
+    if count <= 0 or not lst:
+        return {}
+    data = bridge.read_range(lst, count * CONNECTION_SIZE)
+    out: dict[str, tuple[str, int]] = {}
+    for i in range(min(count, 16)):
+        direction, offset, group, num = struct.unpack_from("<BxxxiBB", data, i * CONNECTION_SIZE)
+        side = CONNECTION_SIDES.get(direction)
+        if side is not None:
+            out.setdefault(side, (f"{group}.{num}", offset))
+    return out
+
+
+def read_warps(bridge, header: int) -> list[tuple[tuple[int, int], tuple[str, int] | None]]:
+    """Each warp event of a map header in order: (tile, (destination ``G.N``, warp id) or None if dynamic)."""
+    events = bridge.read32(header + HEADER_EVENTS)
+    count = bridge.read8(events + EVENTS_WARP_COUNT)
+    if not count:
+        return []
+    data = bridge.read_range(bridge.read32(events + EVENTS_WARPS), count * WARP_EVENT_SIZE)
+    out = []
+    for i in range(count):
+        x, y, _, warp_id, num, group = struct.unpack_from("<hhBBBB", data, i * WARP_EVENT_SIZE)
+        dest = None if (group, num) == (DYNAMIC, DYNAMIC) else (f"{group}.{num}", warp_id)
+        out.append(((x, y), dest))
+    return out
+
+
+_CACHE: dict[tuple[str, str], MapParts | None] = {}
+_WARPS: dict[tuple[str, str], list] = {}
+
+
+def rom_parts(bridge, profile, key: str) -> MapParts | None:
+    """The parts of map ``key`` from the ROM (cached for the process), or None when it cannot be read."""
+    ck = (profile.game_code, key)
+    if ck in _CACHE:
+        return _CACHE[ck]
+    try:
+        header = header_of(bridge, profile, key)
+        grid = RomGrid(bridge, profile, header)
+        terrain = GridTerrain(grid, grid.width, grid.height, ())
+        conns = read_connections(bridge, header)
+        mp = compute_parts(key, terrain, connected=frozenset(conns))
+        warps = read_warps(bridge, header)
+        _WARPS[ck] = warps
+        mp.warps = {tile: dest for tile, dest in warps}
+        mp.connections = conns
+    except Exception:          # an address out of the ROM, a map that does not exist
+        mp = None
+    _CACHE[ck] = mp
+    return mp
+
+
+def warp_tile(bridge, profile, key: str, warp_id: int) -> tuple[int, int] | None:
+    """The tile of warp ``warp_id`` of map ``key`` (ROM)."""
+    ck = (profile.game_code, key)
+    if ck not in _WARPS:
+        try:
+            _WARPS[ck] = read_warps(bridge, header_of(bridge, profile, key))
+        except Exception:
+            _WARPS[ck] = []
+    warps = _WARPS[ck]
+    return warps[warp_id][0] if 0 <= warp_id < len(warps) else None
+
+
+# --- the book the exploration memory and go_to read -------------------------------------------
+
+class PartsBook:
+    """The parts of every map (``source(key)``: the ROM's, or made up in tests) and where a way out leads,
+    for the exploration memory and ``go_to``. ``Explorer.parts`` holds one; None (the default) leaves every
+    map one place, as before WP7.43."""
+
+    def __init__(self, source: Callable[[str], MapParts | None],
+                 lead: Callable[[str, tuple[int, int], str | None], tuple[str, tuple[int, int]] | None] | None = None):
+        self._source = source
+        self._lead = lead
+
+    @classmethod
+    def from_rom(cls, bridge, profile) -> "PartsBook":
+        def source(key: str) -> MapParts | None:
+            return rom_parts(bridge, profile, key)
+
+        def lead(key: str, tile: tuple[int, int], side: str | None) -> tuple[str, tuple[int, int]] | None:
+            mp = source(key)
+            if mp is None:
+                return None
+            if side is not None:
+                conn = mp.connections.get(side)
+                dest = source(conn[0]) if conn is not None else None
+                there = mp.across(side, tile, dest) if dest is not None else None
+                return (conn[0], there) if there is not None else None
+            found = mp.warps.get(tuple(tile))
+            if found is None:
+                return None
+            dest_key, warp_id = found
+            there = warp_tile(bridge, profile, dest_key, warp_id)
+            return (dest_key, there) if there is not None else None
+        return cls(source, lead)
+
+    @classmethod
+    def from_maps(cls, maps: dict[str, MapParts],
+                  leads: dict[tuple[str, tuple[int, int]], tuple[str, tuple[int, int]]] | None = None) -> "PartsBook":
+        """Made-up parts (tests): ``leads`` maps (map, exit tile) to (map, tile arrived on)."""
+        leads = leads or {}
+        return cls(maps.get, lambda key, tile, side: leads.get((key, tuple(tile))))
+
+    def of(self, key: str) -> MapParts | None:
+        """The map's parts when it has two or more (no walk joins all of it), else None."""
+        mp = self._source(key)
+        return mp if mp is not None and mp.many else None
+
+    def lead_part(self, key: str, tiles, kind: str, direction: str | None, dest: str) -> int | None:
+        """The part of map ``dest`` that the way out at ``tiles`` of map ``key`` leads into (a warp's
+        destination, the tile across an edge), or None when ``dest`` is one place or it is not known."""
+        there = self.of(dest)
+        if there is None or self._lead is None:
+            return None
+        for t in tiles:
+            found = self._lead(key, tuple(t), direction if kind == "edge" else None)
+            if found is not None and found[0] == dest:
+                p = there.near(found[1])
+                if p is not None:
+                    return p
+        return None
+
+    # -- what the model is told --------------------------------------------------------------
+
+    def known(self, memory, key: str) -> list[int]:
+        """The parts of map ``key`` with a tile the memory has seen (``MapMemory``), in order; [] when the
+        map is one place."""
+        mp = self.of(key)
+        if mp is None or memory is None:
+            return []
+        return [p.index for p in mp.parts if not p.tiles.isdisjoint(memory.seen)]
+
+    def shown(self, memory, key: str) -> MapParts | None:
+        """The map's parts when two or more of them are known (the texts speak of parts), else None."""
+        mp = self.of(key)
+        return mp if mp is not None and len(self.known(memory, key)) >= 2 else None
+
+    def word(self, memory, key: str, tile, kind: str | None = None) -> str | None:
+        """``south part`` for the part of ``tile`` (a way out of ``kind``: the tile it is used from), when
+        the texts speak of parts on this map and that part is known; else None."""
+        mp = self.shown(memory, key)
+        if mp is None:
+            return None
+        p = mp.exit_part(kind, tuple(tile)) if kind else mp.near(tuple(tile))
+        return mp.parts[p].word if p is not None and p in self.known(memory, key) else None
+
+
+# --- the words of the exploration memory's texts (``explore.py``) --------------------------------
+
+def _guide(ex):
+    """One ``PlaceGuide`` per memory, kept (its results are kept while the memory's links stay the same)."""
+    from harness.gen3.places import PlaceGuide      # places.py imports explore.py, which imports this
+    g = getattr(ex, "_parts_guide", None)
+    if g is None or g.explorer is not ex:
+        g = PlaceGuide(ex)
+        ex._parts_guide = g
+    return g
+
+
+def units(ex, o) -> list[int | None]:
+    """The places map memory ``o`` is spoken of as: [None] (one place), or its known parts."""
+    book = getattr(ex, "parts", None)
+    if book is None or book.shown(o, o.key) is None:
+        return [None]
+    return book.known(o, o.key)
+
+
+def inside(ex, o, part: int | None):
+    """None for a whole map, else a test ``(kind, tile) -> bool``: a way out of ``kind`` at ``tile`` is used
+    from ``part`` (kind None: a person, thing or sign at ``tile``, by its own tile or a neighbour's)."""
+    if part is None:
+        return None
+    mp = ex.parts.of(o.key)
+
+    def test(kind: str | None, tile) -> bool:
+        return (mp.exit_part(kind, tuple(tile)) if kind else mp.near(tuple(tile))) == part
+    return test
+
+
+def here_part(ex, key: str) -> int | None:
+    """The part of map ``key`` the player stands in (the memory's last reading), or None."""
+    return _guide(ex).node(key)[1]
+
+
+def unit_name(ex, o, part: int | None, short=lambda n: n) -> str:
+    """``B2F (south part)`` (with ``short``) or the map's name."""
+    if part is None:
+        return short(o.name)
+    return f"{short(o.name)} ({ex.parts.of(o.key).parts[part].word})"
+
+
+def unit_hops(ex, here: str, o, part: int | None) -> int | None:
+    """Exits from where the player stands (map ``here``) to ``part`` of ``o`` (any part when None) over the
+    ways used, or None when none reaches it."""
+    found = _guide(ex).reached_parts(here).get(o.key)
+    if not found:
+        return None
+    if part is None:
+        return min(found.values())
+    return found.get(part)
+
+
+def far_words(n: int | None) -> str:
+    """How a part of a place is reached: ``through 2 exits``, ``a walk from here leads into it``, ``not
+    reached by any way you have used``."""
+    if n is None:
+        return "not reached by any way you have used"
+    if n == 0:
+        return "a walk from here leads into it"
+    return f"through {n} {'exit' if n == 1 else 'exits'}"
+
+
+def exit_where(ex, key: str):
+    """For the exit lines of map ``key`` when it is spoken of as parts: group -> ``, in the west part``."""
+    book = getattr(ex, "parts", None)
+    m = ex.maps.get(key)
+    if book is None or m is None or book.shown(m, key) is None:
+        return None
+
+    def where(g) -> str:
+        w = book.word(m, key, g.tiles[0], g.kind)
+        return f", in the {w}" if w else ""
+    return where
+
+
+def place_lines(ex, key: str, x: int, y: int) -> list[str]:
+    """The explored text's line for a map spoken of as parts (module docstring): how many, which one the
+    player is in, how each other one is reached over the ways used, and the walks over a ledge with none
+    back. Empty for a map of one place."""
+    book = getattr(ex, "parts", None)
+    m = ex.maps.get(key)
+    mp = book.shown(m, key) if book is not None and m is not None else None
+    if mp is None:
+        return []
+    known = book.known(m, key)
+    here = mp.near((x, y))
+    words = [f"This place is {len(known)} parts with no walk between them, each named by where it lies"]
+    if here in known:
+        words[0] += f"; you are in the {mp.parts[here].word}"
+    found = _guide(ex).reached_parts(key).get(key, {})
+    for p in known:
+        if p == here:
+            continue
+        n = found.get(p)
+        if n is None:
+            words.append(f"no way you have used reaches the {mp.parts[p].word}")
+        elif n == 0:
+            words.append(f"a walk from here leads into the {mp.parts[p].word}")
+        else:
+            words.append(f"the {mp.parts[p].word} is {n} {'exit' if n == 1 else 'exits'} away by ways you have used")
+    return ["; ".join(words) + "."] + one_way(mp, known)
+
+
+def part_name(name: str, word: str | None) -> str:
+    """``Mt. Moon - B2F (south part)``."""
+    return f"{name} ({word})" if word else name
+
+
+def one_way(mp: MapParts, known: list[int], words=lambda w: f"the {w}") -> list[str]:
+    """The sentences for the known parts a walk leads into with none back: "From the middle part a walk
+    leads into the east part over a ledge, and none leads back." (one per part with any)."""
+    out = []
+    for i in known:
+        into = [j for j in sorted(mp.parts[i].reach) if j in known]
+        if into:
+            names = [words(mp.parts[j].word) for j in into]
+            joined = names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
+            out.append(f"From {words(mp.parts[i].word)} a walk leads into {joined} over a ledge, and none leads back.")
+    return out

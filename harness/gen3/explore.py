@@ -553,6 +553,7 @@ import struct
 from dataclasses import dataclass, field
 from typing import Any
 
+from harness.gen3 import parts as _parts
 from harness.gen3.facts import place_label
 from harness.gen3.pathfind import Body, Distances, Way, read_terrain, read_unloaded
 from harness.gen3.tilemap import (
@@ -1303,11 +1304,16 @@ class Explorer:
         """(walks, active stops, ``_StopWays``) of the last ``_stop_ways`` call."""
         self._graph: tuple[Any, dict] | None = None
         """(terrain, step graph) for the walks with the stops closed (``pathfind.distances``)."""
+        self.parts: Any = None
+        """The maps' parts (``parts.PartsBook``, WP7.43; the adapter sets the ROM's), or None: every map one
+        place, as before. Kept by ``reset``: it is the ROM's, not the trial's."""
 
     # --- updating ------------------------------------------------------------------
 
     def reset(self) -> None:
+        parts = self.parts
         self.__init__()
+        self.parts = parts
 
     def begin_act(self) -> None:
         """An act (the model's presses of one turn) begins: advance the clock of exit passes and
@@ -1942,9 +1948,10 @@ class Explorer:
         size, grid = _grid(m, x, y)
         lines = [f"{m.name}, one mark per {size}x{size} tiles (@ you are here, o walked, . seen, ? not seen yet):"]
         lines += grid
+        lines += _parts.place_lines(self, key, x, y)          # a place of several parts (WP7.43)
         sw = self._stop_ways(m, ways) if ways is not None else None
         say = _StopSay(self, m)
-        lines += _exit_lines(m, x, y, short, sw, say)
+        lines += _exit_lines(m, x, y, short, sw, say, _parts.exit_where(self, key))
         lines += _people_lines(m, x, y, sw, say)
         lines += _sign_lines(m, x, y)
         unseen = [s for s in ("up", "down", "left", "right") if s not in m.edges]
@@ -1961,9 +1968,12 @@ class Explorer:
         others = sorted((o for o in self.maps.values() if o.key != key), key=lambda o: -o.visit)
         if others:
             parts = []
-            for o in others[:MAX_OTHER_MAPS]:
+            every = [(o, p) for o in others for p in _parts.units(self, o)]     # each part of one (WP7.43)
+            for o, part in every[:MAX_OTHER_MAPS]:
+                inside = _parts.inside(self, o, part)
                 past = _Past(*self._past_stops(o))
-                unused = [g for g in _groups(o) if g.untried and not past.exit(g)]
+                unused = [g for g in _groups(o) if g.untried and not past.exit(g)
+                          and (inside is None or inside(g.kind, g.tiles[0]))]
                 if unused:
                     shown = ", ".join(g.label() for g in unused[:MAX_OTHER_EXITS])
                     more = f" and {len(unused) - MAX_OTHER_EXITS} more" if len(unused) > MAX_OTHER_EXITS else ""
@@ -1971,12 +1981,19 @@ class Explorer:
                 else:
                     shown = "none"
                 waiting = sum(1 for p in o.people.values()
-                              if not p.gone and p.waiting and p.category != "thing" and not past.tile((p.x, p.y)))
+                              if not p.gone and p.waiting and p.category != "thing" and not past.tile((p.x, p.y))
+                              and (inside is None or inside(None, (p.x, p.y))))
                 if waiting:
                     shown += f"; {waiting} {'person' if waiting == 1 else 'people'} not talked to"
-                parts.append(f"{short(o.name)} ({shown})")
+                if part is None:
+                    parts.append(f"{short(o.name)} ({shown})")
+                else:
+                    reached = _parts.unit_hops(self, key, o, part)
+                    far = "" if reached is not None else "; not reached by any way you have used"
+                    parts.append(f"{_parts.unit_name(self, o, part, short)[:-1]}: {shown}{far})")
+            rest = [_parts.unit_name(self, o, p, short) for o, p in every[MAX_OTHER_MAPS:]]
             lines.append("Other places you have been, latest first, with the exits seen there but not used yet: "
-                         + "; ".join(parts) + _other_names(others[MAX_OTHER_MAPS:], short) + ".")
+                         + "; ".join(parts) + _other_names(rest, short) + ".")
         return "\n".join(lines)
 
     def untried_text(self, key: str, x: int, y: int, ways: Distances | None = None) -> str | None:
@@ -2088,24 +2105,27 @@ class Explorer:
         (see "Elsewhere" in the module docstring), nearest first by the exits to go through over
         the ways the player has used (``places.PlaceGuide``), then latest visited; at most
         ``MAX_ELSEWHERE``. None when there is none."""
-        from harness.gen3.places import PlaceGuide       # places.py imports this module
         rows = []
         for o in self.maps.values():
-            if o.key == key or not o.seen:
+            if not o.seen:
                 continue
-            left = _left_to_try(o, _Past(*self._past_stops(o)))
-            if left:
-                rows.append((o, left))
+            for part in _parts.units(self, o):             # a place of several parts: each part (WP7.43)
+                if o.key == key and (part is None or _parts.here_part(self, key) == part):
+                    continue
+                left = _left_to_try(o, _Past(*self._past_stops(o)), _parts.inside(self, o, part))
+                if left:
+                    rows.append((o, part, left, _parts.unit_hops(self, key, o, part)))
         if not rows:
             return None
-        hops = PlaceGuide(self).hops_from(key)
-        rows.sort(key=lambda r: (hops.get(r[0].key) is None, hops.get(r[0].key, 0), -r[0].visit, r[0].key))
+        rows.sort(key=lambda r: (r[3] is None, r[3] or 0, -r[0].visit, r[0].key, -1 if r[1] is None else r[1]))
         short = _shortener(self.maps[key].name)
         parts = []
-        for o, left in rows[:MAX_ELSEWHERE]:
-            n = hops.get(o.key)
-            far = "no way there known yet" if n is None else f"through {n} {'exit' if n == 1 else 'exits'}"
-            parts.append(f"in {short(o.name)} ({far}): " + ", ".join(left))
+        for o, part, left, n in rows[:MAX_ELSEWHERE]:
+            if part is None:
+                far = "no way there known yet" if n is None else f"through {n} {'exit' if n == 1 else 'exits'}"
+            else:
+                far = _parts.far_words(n)
+            parts.append(f"in {_parts.unit_name(self, o, part, short)} ({far}): " + ", ".join(left))
         more = len(rows) - MAX_ELSEWHERE
         tail = f"; and {more} more {'place' if more == 1 else 'places'}" if more > 0 else ""
         return "Elsewhere, nearest first: " + "; ".join(parts) + tail + "."
@@ -3228,16 +3248,16 @@ class _Finder:
             if o.key == here or o.key not in hops or not o.seen \
                     or (only is not None and o.key != only) or (only is None and self.done(here, 4, o.key)):
                 continue
-            found = self._left_in(o, guide, hops)
-            if found is not None and (within is None or _place_rank(found[0], hops[o.key]) <= within):
-                rows.append((_place_rank(found[0], hops[o.key]), -o.visit, o.key, o, found))
-        rows.sort(key=lambda r: r[:3])      # rank (WP7.19, WP7.24, WP7.38), then the latest visited
-        for _, _, _, o, (kind, left) in rows:
-            to = guide.hops_to(frozenset({o.key}))
+            for part in _parts.units(self.ex, o):        # of a place of several parts, each part reached (WP7.43)
+                n = hops[o.key] if part is None else _parts.unit_hops(self.ex, here, o, part)
+                found = self._left_in(o, guide, hops, part) if n is not None else None
+                if found is not None and (within is None or _place_rank(found[0], n) <= within):
+                    rows.append((_place_rank(found[0], n), -o.visit, o.key, -1 if part is None else part, o, found, n))
+        rows.sort(key=lambda r: r[:4])      # rank (WP7.19, WP7.24, WP7.38), then the latest visited
+        for _, _, _, part, o, (kind, left), n in rows:
             best = None
-            for link in guide.links_of(here):
-                if to.get(link.dest) != to[here] - 1:
-                    continue
+            goal = {o.key} if part < 0 else {(o.key, part)}
+            for _, link in guide.toward(here, goal):
                 found = [w for w in (self.ways.way(t) for t in link.tiles) if w is not None]
                 if link.kind == K_EDGE:
                     found = [w for w in found if w.press is None and w.stand in link.tiles]
@@ -3247,12 +3267,12 @@ class _Finder:
             if best is None:
                 continue
             link, way = best
-            pick = self._elsewhere_pick(o, hops[o.key], link, way, left)
+            pick = self._elsewhere_pick(o, n, link, way, left, None if part < 0 else part)
             pick.way_out, pick.left = kind == 1, kind
             return pick
         return None
 
-    def _elsewhere_pick(self, o: MapMemory, n: int, link, way: Way, left: str) -> _Pick:
+    def _elsewhere_pick(self, o: MapMemory, n: int, link, way: Way, left: str, part: int | None = None) -> _Pick:
         press = link.direction if link.kind == K_EDGE else way.press
         if link.kind == K_EDGE:
             words = f"the {link.label}"
@@ -3270,7 +3290,7 @@ class _Finder:
         through = f"through {words}, {walk}, {_use_words(link.kind, press)}"
         if n > 1:
             through = f"{n} exits away, first {through}"
-        text = f"Nothing left here. In {self.short(o.name)} ({through}): {left}."
+        text = f"Nothing left here. In {_parts.unit_name(self.ex, o, part, self.short)} ({through}): {left}."
         return _Pick(4, o.key, way.stand, walked, text, press)
 
     def way_out_in(self, key: str) -> bool:
@@ -3286,11 +3306,14 @@ class _Finder:
         found = self._left_in(o, guide, hops)
         return found is not None and found[0] == 1
 
-    def _left_in(self, o: MapMemory, guide, hops: dict[str, int]) -> tuple[int, str] | None:
+    def _left_in(self, o: MapMemory, guide, hops: dict[str, int], part: int | None = None) -> tuple[int, str] | None:
         """What place ``o`` still has for the target, as (its class, 1 to 3, and a few words), judged
         by what the planner once reached there (``reach``) without crossing a stop in force (WP7.19),
-        or None."""
-        reach = self.ex._past_stops(o)[1]
+        or None. Of a place of several parts, only the parts the ways used reach (``part``: that one)
+        count (WP7.43)."""
+        reach = guide.reached_tiles(self.m.key, o.key, self.ex._past_stops(o)[1])
+        if part is not None:
+            reach = {t for t in reach if self.ex.parts.of(o.key).part_of(t) == part}
         if not reach:
             return None
         groups = [g for g in _groups(o) if g.untried and _exit_reached(g, reach) and not self.done(o.key, 1, g.tiles[0])]
@@ -3593,7 +3616,7 @@ def _other_names(rest: list[MapMemory], short) -> str:
     Town, ..., and 3 more"). Empty when there are none."""
     if not rest:
         return ""
-    names = [short(o.name) for o in rest[:MAX_OTHER_NAMES]]
+    names = [o if isinstance(o, str) else short(o.name) for o in rest[:MAX_OTHER_NAMES]]   # names (WP7.43)
     left = len(rest) - len(names)
     return f"; and {len(rest)} more: " + ", ".join(names) + (f", and {left} more" if left > 0 else "")
 
@@ -3855,27 +3878,30 @@ class _Past:
         return self._past(spots)
 
 
-def _left_to_try(m: MapMemory, past: "_Past | None" = None) -> list[str]:
+def _left_to_try(m: MapMemory, past: "_Past | None" = None, inside=None) -> list[str]:
     """What another place still has that is not tried, in a few words each ("1 person not talked
     to", "the north and south not seen"); empty when nothing is left. ``past``: what lies past a stop
-    in force there is left out (WP7.19)."""
+    in force there is left out (WP7.19). ``inside``: one part of a place of several (``parts.inside``,
+    WP7.43): only what is in it, and nothing of the sides (they are the map's)."""
     past = past or _Past(set(), set())
+    keep = inside or (lambda kind, tile: True)
     out = []
-    exits = sum(1 for g in _groups(m) if g.untried and not past.exit(g))
+    exits = sum(1 for g in _groups(m) if g.untried and not past.exit(g) and keep(g.kind, g.tiles[0]))
     if exits:
         out.append(_count(exits, "exit", "exits") + " not tried")
-    waiting = [p for p in m.people.values() if not p.gone and p.waiting and not past.tile((p.x, p.y))]
+    waiting = [p for p in m.people.values() if not p.gone and p.waiting and not past.tile((p.x, p.y))
+               and keep(None, (p.x, p.y))]
     people = sum(1 for p in waiting if p.category != "thing")
     if people:
         out.append(_count(people, "person", "people") + " not talked to")
     things = len(waiting) - people
     if things:
         out.append(_count(things, "thing", "things") + " not checked")
-    signs = len([t for t in m.unread_signs() if not past.tile(t)])
+    signs = len([t for t in m.unread_signs() if not past.tile(t) and keep(None, t)])
     if signs:
         out.append(_count(signs, "sign", "signs") + " not read")
     unseen = [SIDE_WORDS[s] for s in SIDES if s not in m.edges]
-    if unseen:
+    if unseen and inside is None:
         out.append(f"the {_and(unseen)} not seen")
     return out
 
@@ -3950,7 +3976,8 @@ def _way_mark(way: Way | None, straight: int) -> str | None:
 
 
 def _exit_lines(m: MapMemory, px: int, py: int, short, sw: "_StopWays | None" = None,
-                say: "_StopSay | None" = None) -> list[str]:
+                say: "_StopSay | None" = None, where=None) -> list[str]:
+    """``where``: for a place of several parts, group -> ``, in the west part`` (WP7.43)."""
     groups = _groups(m)
     if not groups:
         return ["Exits seen here: none yet."]
@@ -3960,7 +3987,7 @@ def _exit_lines(m: MapMemory, px: int, py: int, short, sw: "_StopWays | None" = 
         shown = [g for g in groups if g in near]
     lines = ["Exits seen here:"]
     for g in shown:
-        line = f"- {g.label()}: {g.status(short)}"
+        line = f"- {g.label()}{where(g) if where is not None else ''}: {g.status(short)}"
         if g.uses >= TIMES_SHOWN_FROM:
             line += f", used {g.uses} times"
         if sw is not None:

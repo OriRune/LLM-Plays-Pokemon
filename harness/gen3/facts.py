@@ -177,6 +177,15 @@ class Facts:
     switch_chosen: bool = field(repr=False, default=False)
     """While ``battle`` is set: the player chose POKéMON in the action menu this turn, so a switch
     made now uses the turn (``party.switch_chosen``). False otherwise."""
+    part: str | None = field(repr=False, default=None)
+    """The part of a place of several parts the player stands in (``south part``; ``parts.py``, WP7.43), set
+    by the adapter after reading (``read_facts`` knows no memory); None for a place of one part. The
+    facts block's Location line and the feedback's "entered X" say it (``place``)."""
+
+    @property
+    def place(self) -> str:
+        """``location`` with the part: ``Mt. Moon - B2F (south part)``."""
+        return f"{self.location} ({self.part})" if self.part else self.location
 
 
 # --------------------------------------------------------------------------------------
@@ -294,9 +303,11 @@ def facts_text(facts: Facts, status_ages: Mapping[tuple[int, int], str] | None =
     shows it: ``2. Wartortle Lv 21, HP 40/63, paralysis (since 312 turns ago), BUBBLE 20/30, ...``, and the
     same words in the active Pokémon's battle line when it is shown whole. ``facts.text`` itself has no
     ages (``read_facts`` has no clock). Only the age: never what the condition does or how it ends."""
-    if not status_ages or facts.data.get("intro"):
+    if facts.data.get("intro"):
         return facts.text
-    return _facts_text(facts.snapshot, facts.mode_state, facts.location, facts.party, facts.battle,
+    if not status_ages and not facts.part:
+        return facts.text
+    return _facts_text(facts.snapshot, facts.mode_state, facts.place, facts.party, facts.battle,
                        facts.menu_order, status_ages)
 
 

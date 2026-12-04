@@ -41,6 +41,7 @@ from harness.core.reply import action_from_json
 from harness.gen3.explore import KIND_EXITS, Exit, Explorer, MapMemory, SIDES, _Finder, _Held, _place_rank
 from tests.test_target import _place, _Reach, _target
 from tests.test_target_rank import ROOM, _place_with_door
+from tests.test_parts import wp743_old_words
 from tests.test_wp739 import wp739_old_words
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -180,7 +181,7 @@ def test_rom_turns_2301_to_2350_name_1f_where_pewter_city_was_logged(adapter):
             continue
         r = adapter.act([action_from_json(x, "actions") for x in rec["actions"]], auto_advance_text=True,
                         walk_around=WalkAround(2.0, 4))
-        assert wp739_old_words(r.feedback) == rec["feedback"], rec["turn"]   # WP7.39 words
+        assert wp739_old_words(wp743_old_words(r.feedback)) == rec["feedback"], rec["turn"]   # WP7.39, 7.43 words
     logged = {r["turn"]: r["target_text"] for r in turns}
     assert [t for t in lines if lines[t]] == [t for t in logged if logged[t]]
     pewter = [t for t in logged if logged[t] and "In Pewter City (" in logged[t]]
@@ -235,7 +236,9 @@ def test_rom_on_b2f_the_line_names_nothing_past_the_fossils(adapter):
     # Before: "A way out of here you have not used: the stairs or entrance (5,10), 33 steps from here to
     # (4,10) (north-west of you), then step RIGHT onto it."
     assert adapter.target_text == FOSSILS
-    assert "stairs or entrance (5,10): not used yet; no way found from here" in o.explored_reach_text
+    # Since WP7.43 B2F is spoken of as parts; the fossils close no part off (class d), so (5,10) is in the
+    # middle part with the player, and no way is found to it past them.
+    assert "stairs or entrance (5,10), in the middle part: not used yet; no way found from here" in o.explored_reach_text
     r = adapter.act([action_from_json({"walk_to": [4, 10]}, "actions")], auto_advance_text=True)
     assert r.feedback == ("Walked 14 of 33 steps toward (4,10), then no way on was found from (13,12): what "
                           "stands at (13,7) is in the way.")
