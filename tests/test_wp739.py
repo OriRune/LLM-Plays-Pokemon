@@ -278,14 +278,18 @@ def test_rom_side_stairs_count_as_used_after_a_scene_and_go_to_follows_them_t204
     assert "- stairs or entrance (1,6): you came in here from Pokémon Center 1F" in o.explored_text  # was "not used yet"
     assert "(1,6)" not in (o.untried_text or "")
     r = _act(adapter, [{"go_to": "Mt. Moon - B1F"}])
-    # Since WP7.43 B1F is spoken of as parts (two of its four known): its own name lists them.
-    assert r.feedback.startswith('"Mt. Moon - B1F" could mean Mt. Moon - B1F (north part: 4 exits away) or Mt. Moon '
-                                 '- B1F (south-east part: 4 exits away); send one of these names.')
+    # Since WP7.43 B1F is spoken of as parts (two of its four known); until WP7.45 its own name listed them
+    # ('"Mt. Moon - B1F" could mean ... (north part: 4 exits away) or ... (south-east part: 4 exits away)').
+    # Now both are 4 exits away, so the part with more tiles is gone to and the other is named.
+    assert r.feedback.startswith("Walked 2 steps and entered Route 4 - Pokémon Center 1F. On the way to Mt. Moon - "
+                                 "B1F (south-east part): next through Route 4. Send the same go_to again to go on. "
+                                 "Mt. Moon - B1F has another part: the north part (4 exits away).")
     adapter.observe()
     r = _act(adapter, [{"go_to": "Mt. Moon - B1F (north part: 4 exits away)"}])
     # logged (T2052): "No way to Mt. Moon - B1F is known from here: go_to only follows ways you have already used."
-    assert r.feedback.endswith("entered Route 4 - Pokémon Center 1F. On the way to Mt. Moon - B1F (north part): next "
-                               "through Route 4. Send the same go_to again to go on.")
+    # (WP7.45: the plain name above already walked to Pokémon Center 1F, so this goes on from there)
+    assert r.feedback.endswith("entered Route 4. On the way to Mt. Moon - B1F (north part): next through "
+                               "Mt. Moon - 1F. Send the same go_to again to go on.")
 
 
 @pytest.mark.rom

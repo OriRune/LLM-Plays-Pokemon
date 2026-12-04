@@ -134,10 +134,19 @@ def test_links_go_from_part_to_part_and_the_way_counts_the_walk_over_the_ledge()
 def test_go_to_the_map_lists_its_parts_and_a_part_is_gone_to_through_the_ways_used():
     ex = _memory()
     g = PlaceGuide(ex)
+    # WP7.45: the plain name from inside the map is the part the player is in (it was ambiguous: the model
+    # was handed a listing with parts no way reaches); the listing stays when no part is reached
     res = g.resolve("Cave - B2F", "1.3")
+    assert res.outcome == "here" and res.goal == "Cave - B2F (middle part)"
+    ex._last = ("1.2", 3, 2)
+    del ex.maps["1.2"].exits[(1, 1)], ex.maps["1.2"].exits[(4, 1)]
+    res = g.resolve("Cave - B2F", "1.2")
     assert res.outcome == "ambiguous"
-    assert res.names == ["B2F (north part: 2 exits away)", "B2F (middle part: you are in it)",
+    assert res.names == ["B2F (north part: no way you have used reaches it)",
+                         "B2F (middle part: no way you have used reaches it)",
                          "B2F (south part: no way you have used reaches it)"]
+    ex = _memory()
+    g = PlaceGuide(ex)
     res = g.resolve("B2F (north part: 2 exits away)", "1.3")          # sent back with the words
     assert res.outcome == "go" and res.goal == "Cave - B2F (north part)"
     assert [(n, link.tiles) for n, link in res.options] == [(2, ((12, 7),))]
@@ -254,8 +263,11 @@ def test_rom_the_pocket_of_b2f_says_no_way_used_reaches_the_stairs_25_21(bridge)
             "have used.") in explored
     assert "- stairs or entrance (25,21), in the middle part: not used yet; no way found from here" in explored
     r = a.act([GoTo("Mt. Moon - B2F")], auto_advance_text=True)
-    assert r.feedback.startswith('"Mt. Moon - B2F" could mean B2F (middle part: no way you have used reaches it), '
-                                 'B2F (north-east part: 4 exits away) or B2F (south part: you are in it)')
+    # WP7.45: the plain name of the map the player is in is the part they stand in (it was the listing
+    # 'could mean B2F (middle part: no way you have used reaches it), B2F (north-east part: 4 exits away) or
+    # B2F (south part: you are in it)')
+    assert r.feedback.startswith('You are already in B2F (south part). B2F has other parts: the middle part '
+                                 '(no way you have used reaches it), the north-east part (4 exits away)')
     r = a.act([GoTo("B2F (middle part)")], auto_advance_text=True)
     assert "No way to B2F (middle part) is known from here" in r.feedback
 

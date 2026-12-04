@@ -1269,6 +1269,7 @@ class GoRun(WalkRun):
     goal: str | None = None              # the full name of the place meant
     names: list[str] = field(default_factory=list)       # suggestions or candidates for a refusal
     more: int = 0                        # names left out of ``names`` (places.Resolution.more)
+    note: str = ""                       # places.Resolution.note: the other parts of a map sent by its plain name
     signs: list[tuple[str, int, int, str]] = field(default_factory=list)   # unknown: signs read with the name
     link: Any = None                     # the places.Link taken (or the first one tried)
     toward: str | None = None            # the full name of the map the link leads to
@@ -1289,6 +1290,8 @@ class GoRun(WalkRun):
             out["names"] = list(self.names)
         if self.more:
             out["more"] = self.more
+        if self.note:
+            out["note"] = self.note
         if self.signs:
             out["signs"] = [list(s) for s in self.signs]
         return out
@@ -2453,7 +2456,7 @@ class Executor:
         here = f"{s.map_group}.{s.map_num}"
         res = self.places.resolve(go.place, here)
         go.outcome, go.goal, go.names = res.outcome, res.goal, list(res.names)
-        go.more, go.signs = res.more, list(res.signs)
+        go.more, go.signs, go.note = res.more, list(res.signs), res.note
         go.short = self.places.short(here)
         if res.outcome == "here":
             go.ended, go.reached = "arrived", True
@@ -4287,7 +4290,13 @@ def _cut_sentence(c: ChooseRun) -> str:
 
 
 def _go_phrase(w: GoRun) -> str:
-    """What one go_to did, in the words of "Going to a place" (module docstring)."""
+    """What one go_to did, in the words of "Going to a place" (module docstring), then the sentence on the
+    other parts of a place sent by its plain name (WP7.45)."""
+    line = _go_phrase_core(w)
+    return f"{line}. {w.note}" if w.note else line
+
+
+def _go_phrase_core(w: GoRun) -> str:
     q = w.place
     if w.ended == "not_free":
         return f'could not go to "{q}" because {w.reason}'

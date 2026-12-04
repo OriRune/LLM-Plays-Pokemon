@@ -1,0 +1,1375 @@
+{
+ "version": 1,
+ "milestones_at_start": [
+  "boulder_badge",
+  "left_house",
+  "parcel_obtained",
+  "pokedex_obtained",
+  "reached_pewter_city",
+  "reached_viridian_city",
+  "rival_battle_done",
+  "starter_obtained"
+ ],
+ "milestones_reached": [],
+ "settled": true,
+ "settle_how": "idle",
+ "exploration": {
+  "version": 1,
+  "visits": 11,
+  "acts": 46,
+  "maps": {
+   "3.2": {
+    "name": "Pewter City",
+    "size": [
+     48,
+     40
+    ],
+    "seen": "00000000000000000000000000fcff03000000fcffff0f0000fcffff0f0000fcffff0f0000fcffff0f00feffffffff01feffffffff01feffffffff01feffffffff01feffffffff01feffffffff01feffffffff01feffffffff01feffffffff01feffffffff01feffffffff01feffffff0f00feffffff0f00feffffff0f00feffffff0f00feffffff0f0000fcffff0f0000fcffff0f0000fcffff0f0000fcffff0f0000fcffff0f0000fcffff010000fcffff010000fcffff010000fcffff010000fcff0f000000fcff0f000000fcff010000000000000000000000000000000000000000000000000000000000000000",
+    "stood": "0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000060000000000fe1f000000001010000000007010000000004010000000ff7ff0030000014000000000014000000000014000000000014000000000ff5f0000000000400000000000c01f00000000401000000000401000000000401e00000000400200000000400200000000400200000000fe03000000001200000000001e000000000002000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+    "edges": [],
+    "exits": [
+     [
+      15,
+      16,
+      "door",
+      null,
+      false,
+      null,
+      "Pewter City - Gym",
+      null,
+      "6.2",
+      false,
+      1,
+      [
+       2
+      ]
+     ],
+     [
+      17,
+      6,
+      "entrance",
+      null,
+      true,
+      "Pewter City - Museum 1F",
+      "Pewter City - Museum 1F",
+      "6.0",
+      "6.0",
+      false,
+      2,
+      [
+       23,
+       41
+      ]
+     ],
+     [
+      17,
+      25,
+      "door",
+      null,
+      true,
+      "Pewter City - Pok\u00e9mon Center 1F",
+      "Pewter City - Pok\u00e9mon Center 1F",
+      "6.5",
+      "6.5",
+      false,
+      2,
+      [
+       16,
+       19
+      ]
+     ],
+     [
+      25,
+      4,
+      "door",
+      null,
+      false,
+      null,
+      null,
+      null,
+      null,
+      false,
+      0,
+      []
+     ],
+     [
+      28,
+      18,
+      "door",
+      null,
+      true,
+      "Pewter City - Mart",
+      "Pewter City - Mart",
+      "6.3",
+      "6.3",
+      false,
+      2,
+      [
+       6,
+       15
+      ]
+     ],
+     [
+      33,
+      11,
+      "door",
+      null,
+      true,
+      "Pewter City - House 1",
+      null,
+      "6.4",
+      null,
+      false,
+      1,
+      [
+       43
+      ]
+     ]
+    ],
+    "visit": 10,
+    "people": [
+     [
+      1,
+      "girl",
+      "person",
+      6,
+      15,
+      false,
+      false,
+      false,
+      0,
+      0,
+      null,
+      null,
+      null,
+      false,
+      null
+     ],
+     [
+      2,
+      "man",
+      "person",
+      33,
+      17,
+      false,
+      false,
+      false,
+      0,
+      0,
+      null,
+      null,
+      null,
+      false,
+      null
+     ],
+     [
+      3,
+      "fat man",
+      "person",
+      21,
+      28,
+      true,
+      false,
+      false,
+      1,
+      1,
+      "2510f837e85d",
+      "There aren't many serious POK\u00e9MON TRAINERS...",
+      null,
+      false,
+      null
+     ],
+     [
+      4,
+      "bug catcher",
+      "person",
+      33,
+      27,
+      false,
+      false,
+      false,
+      0,
+      0,
+      null,
+      null,
+      null,
+      false,
+      null
+     ],
+     [
+      6,
+      "small tree",
+      "thing",
+      30,
+      5,
+      false,
+      false,
+      false,
+      0,
+      0,
+      null,
+      null,
+      null,
+      false,
+      null
+     ]
+    ],
+    "sign_tiles": [
+     [
+      11,
+      16,
+      135684744
+     ],
+     [
+      15,
+      25,
+      0
+     ],
+     [
+      16,
+      25,
+      0
+     ],
+     [
+      19,
+      7,
+      135684735
+     ],
+     [
+      20,
+      30,
+      135684717
+     ],
+     [
+      26,
+      18,
+      0
+     ],
+     [
+      27,
+      18,
+      0
+     ],
+     [
+      31,
+      25,
+      135684768
+     ]
+    ],
+    "reach": "000000000000000000000000f00f00e03f00f00f00e03f00f00f00003f00f00f00803f00800f0000ff0080010700e000f0ffffffff00f0ffffffe000c0ffffffe000c0ffffffe000c0ffffffff00c009c8ffff00c001c0ffff008001c8ffff00c031cec3ff00c0ffdf03fd00c0ffdf03ff00c0ffdfff7f000000c0ffffbfc0ffffffffffc01fc0ffffffc01fc003f0ffc01fc003f000c01fc003e000c0fffffbef00c0fffffbef00c0e0dffbef00c0e0fffbef00c0e0ef83e000c0ffffffff00c0ffffffff00c0ffffffff00c0ffffffff00c0ffffffff000000f00000000000f00000000000f00000000000f0000000",
+    "reach_visit": 10,
+    "closed": [
+     "left",
+     "up"
+    ]
+   },
+   "6.0": {
+    "name": "Pewter City - Museum 1F",
+    "size": [
+     28,
+     11
+    ],
+    "seen": "ffff3ff0ffff03ffff3ff0ffff03ffff3ff0ffff03ffff3ff0ffff03ffff3ff0ffff03ffff3f00",
+    "stood": "0000000000000000000000000000807f00c04f050004570040100500fc51000000070000000000",
+    "edges": [
+     "down",
+     "left",
+     "up"
+    ],
+    "exits": [
+     [
+      8,
+      8,
+      "stairs",
+      "right",
+      true,
+      "Pewter City - Museum 2F",
+      "Pewter City - Museum 2F",
+      "6.1",
+      "6.1",
+      false,
+      2,
+      [
+       30,
+       38
+      ]
+     ],
+     [
+      14,
+      9,
+      "mat",
+      "down",
+      true,
+      "Pewter City",
+      "Pewter City",
+      "3.2",
+      "3.2",
+      false,
+      2,
+      [
+       23,
+       41
+      ]
+     ],
+     [
+      21,
+      9,
+      "mat",
+      "down",
+      false,
+      null,
+      null,
+      null,
+      null,
+      false,
+      0,
+      []
+     ]
+    ],
+    "visit": 9,
+    "people": [
+     [
+      1,
+      "worker",
+      "person",
+      16,
+      5,
+      true,
+      false,
+      false,
+      1,
+      1,
+      "1b895b57e08c",
+      "Please enjoy yourself.",
+      null,
+      false,
+      null
+     ],
+     [
+      2,
+      "old man",
+      "person",
+      2,
+      4,
+      true,
+      false,
+      false,
+      1,
+      1,
+      "9c0c522f1f1e",
+      "I should be grateful for my long life.",
+      null,
+      false,
+      null
+     ],
+     [
+      3,
+      "scientist",
+      "person",
+      21,
+      3,
+      false,
+      false,
+      false,
+      0,
+      0,
+      null,
+      null,
+      null,
+      false,
+      null
+     ]
+    ],
+    "reach": "00000000000000ff7f00f0ff0700837f00f07f0700ff770070180700fff101e01f0f0000000000",
+    "reach_visit": 9,
+    "rim": "feff7f400000001000000004000000010000400000001000000004000000010000400000001000000004000000feff7f00",
+    "closed": [
+     "down",
+     "left",
+     "right",
+     "up"
+    ],
+    "walk_answers": [
+     [
+      "{\"walk_to\": [16, 6]}",
+      "no way to (16,6) was found from here: that tile can be stood on, but nothing on this map connects it to where you are",
+      1
+     ],
+     [
+      "{\"walk_to\": [21, 4]}",
+      "no way to (21,4) was found from here: that tile can be stood on, but nothing on this map connects it to where you are",
+      1
+     ]
+    ]
+   },
+   "6.1": {
+    "name": "Pewter City - Museum 2F",
+    "size": [
+     19,
+     10
+    ],
+    "seen": "fffff9ffffffffffffffffffffffffffffffffffffffff3f",
+    "stood": "000000000000000000e03f004101083ac01701e008000100",
+    "edges": [
+     "down",
+     "left",
+     "right",
+     "up"
+    ],
+    "exits": [
+     [
+      11,
+      8,
+      "stairs",
+      "left",
+      true,
+      "Pewter City - Museum 1F",
+      "Pewter City - Museum 1F",
+      "6.0",
+      "6.0",
+      false,
+      2,
+      [
+       30,
+       38
+      ]
+     ]
+    ],
+    "visit": 8,
+    "people": [
+     [
+      1,
+      "scientist",
+      "person",
+      10,
+      5,
+      true,
+      false,
+      false,
+      1,
+      1,
+      "6d5a024294ff",
+      "This month, we're running a space exhibit.",
+      null,
+      false,
+      null
+     ],
+     [
+      2,
+      "man",
+      "person",
+      3,
+      9,
+      true,
+      false,
+      false,
+      1,
+      1,
+      "811579d1c8e5",
+      "MOON STONE, huh?",
+      null,
+      false,
+      null
+     ],
+     [
+      3,
+      "old man",
+      "person",
+      0,
+      6,
+      true,
+      false,
+      false,
+      1,
+      1,
+      "14a528bef7f7",
+      "July 20, 1969!",
+      null,
+      false,
+      null
+     ],
+     [
+      4,
+      "little girl",
+      "person",
+      15,
+      8,
+      false,
+      false,
+      false,
+      0,
+      0,
+      null,
+      null,
+      null,
+      false,
+      null
+     ],
+     [
+      5,
+      "balding man",
+      "person",
+      16,
+      8,
+      false,
+      false,
+      false,
+      0,
+      0,
+      null,
+      null,
+      null,
+      false,
+      null
+     ]
+    ],
+    "reach": "00000000c0ffffffffffffe3611d0bfbff1fffff78e6c70f",
+    "reach_visit": 8,
+    "rim": "feff230000040080000010000002004000000800000100200000040000ffff07",
+    "closed": [
+     "down",
+     "left",
+     "right",
+     "up"
+    ],
+    "walk_answers": [
+     [
+      "{\"go_to\": \"Museum 1F\"}",
+      "\"Museum 1F\" could mean Museum 1F (west part: 1 exit away) or Museum 1F (east part: no way you have used reaches it); send one of these names",
+      1
+     ]
+    ]
+   },
+   "6.2": {
+    "name": "Pewter City - Gym",
+    "size": [
+     13,
+     16
+    ],
+    "seen": "00e0ffffffffffffffffffffffffffffffffffffffffffffffff",
+    "stood": "0000000000000000000010000240000800012000048000100000",
+    "edges": [
+     "down",
+     "left",
+     "right"
+    ],
+    "exits": [
+     [
+      6,
+      14,
+      "mat",
+      "down",
+      true,
+      "Pewter City",
+      null,
+      "3.2",
+      null,
+      false,
+      1,
+      [
+       2
+      ]
+     ]
+    ],
+    "visit": 1,
+    "people": [
+     [
+      1,
+      "young man",
+      "person",
+      6,
+      5,
+      false,
+      false,
+      true,
+      0,
+      0,
+      null,
+      null,
+      null,
+      true,
+      "LEADER BROCK"
+     ],
+     [
+      2,
+      "camper",
+      "person",
+      5,
+      8,
+      false,
+      false,
+      true,
+      0,
+      0,
+      null,
+      null,
+      null,
+      true,
+      "CAMPER LIAM"
+     ],
+     [
+      3,
+      "man",
+      "person",
+      7,
+      12,
+      false,
+      false,
+      false,
+      0,
+      0,
+      null,
+      null,
+      null,
+      false,
+      null
+     ]
+    ],
+    "sign_tiles": [
+     [
+      4,
+      12,
+      135702191
+     ],
+     [
+      8,
+      12,
+      135702191
+     ]
+    ],
+    "reach": "0000000000afe7ff5c9dffb36adcc7ddf11fffe7e6fc9fff0300",
+    "reach_visit": 1,
+    "rim": "0000004000300018000c000600038001c0006000300018000c00060003800140ff1f",
+    "closed": [
+     "down",
+     "left",
+     "right",
+     "up"
+    ]
+   },
+   "6.3": {
+    "name": "Pewter City - Mart",
+    "size": [
+     11,
+     9
+    ],
+    "seen": "ffffffffffffffffffffffff07",
+    "stood": "00000000600003084000020000",
+    "edges": [
+     "down",
+     "left",
+     "right",
+     "up"
+    ],
+    "exits": [
+     [
+      4,
+      7,
+      "mat",
+      "down",
+      true,
+      "Pewter City",
+      "Pewter City",
+      "3.2",
+      "3.2",
+      false,
+      2,
+      [
+       6,
+       15
+      ]
+     ]
+    ],
+    "visit": 3,
+    "people": [
+     [
+      1,
+      "youngster",
+      "person",
+      8,
+      2,
+      false,
+      false,
+      false,
+      0,
+      0,
+      null,
+      null,
+      null,
+      false,
+      null
+     ],
+     [
+      2,
+      "boy",
+      "person",
+      6,
+      4,
+      true,
+      false,
+      false,
+      1,
+      1,
+      "58be678ab120",
+      "Good things can happen if you raise POK\u00e9MON...",
+      null,
+      false,
+      null
+     ],
+     [
+      3,
+      "clerk",
+      "person",
+      2,
+      3,
+      true,
+      false,
+      false,
+      1,
+      1,
+      "f05a2b4bb5ee",
+      "Hi, there! May I help you? > BUY SELL SEE YA!",
+      null,
+      false,
+      null
+     ]
+    ],
+    "reach": "000000bce00fa33fe5e9ff0000",
+    "reach_visit": 3,
+    "rim": "fe2f0006c00018000360000c80013000fa3f",
+    "closed": [
+     "down",
+     "left",
+     "right",
+     "up"
+    ]
+   },
+   "6.4": {
+    "name": "Pewter City - House 1",
+    "size": [
+     11,
+     9
+    ],
+    "seen": "ffffffffffffffffffffffff07",
+    "stood": "0000000f200001084000020000",
+    "edges": [
+     "down",
+     "left",
+     "right",
+     "up"
+    ],
+    "exits": [
+     [
+      4,
+      7,
+      "mat",
+      "down",
+      false,
+      null,
+      "Pewter City",
+      null,
+      "3.2",
+      false,
+      1,
+      [
+       43
+      ]
+     ]
+    ],
+    "visit": 11,
+    "people": [
+     [
+      1,
+      "balding man",
+      "person",
+      1,
+      2,
+      true,
+      false,
+      false,
+      1,
+      1,
+      "c45604cbbd6a",
+      "Our POK\u00e9MON's an outsider, so it's finicky...",
+      null,
+      false,
+      null
+     ],
+     [
+      2,
+      "little boy",
+      "person",
+      5,
+      3,
+      true,
+      false,
+      false,
+      1,
+      1,
+      "cabddc033fc8",
+      "NIDORAN, sit!",
+      null,
+      false,
+      null
+     ],
+     [
+      3,
+      "Nidoran\u2642",
+      "pokemon",
+      6,
+      3,
+      false,
+      false,
+      false,
+      0,
+      0,
+      null,
+      null,
+      null,
+      false,
+      null
+     ]
+    ],
+    "reach": "000040ff3ffff9cfffdf7f0000",
+    "reach_visit": 11,
+    "rim": "fe2f0006c00018000360000c80013000fa3f",
+    "closed": [
+     "down",
+     "left",
+     "right",
+     "up"
+    ]
+   },
+   "6.5": {
+    "name": "Pewter City - Pok\u00e9mon Center 1F",
+    "size": [
+     15,
+     10
+    ],
+    "seen": "ff9fffcfffe7ffffffffffffffffffffffff3f",
+    "stood": "000000000000000002000180004000e0000000",
+    "edges": [
+     "down",
+     "left",
+     "right",
+     "up"
+    ],
+    "exits": [
+     [
+      7,
+      8,
+      "mat",
+      "down",
+      true,
+      "Pewter City",
+      "Pewter City",
+      "3.2",
+      "3.2",
+      false,
+      2,
+      [
+       16,
+       19
+      ]
+     ]
+    ],
+    "visit": 5,
+    "people": [
+     [
+      1,
+      "Jigglypuff",
+      "pokemon",
+      2,
+      2,
+      false,
+      false,
+      false,
+      0,
+      0,
+      null,
+      null,
+      null,
+      false,
+      null
+     ],
+     [
+      2,
+      "gentleman",
+      "person",
+      4,
+      8,
+      true,
+      false,
+      false,
+      1,
+      1,
+      "54fd93612565",
+      "What!?",
+      null,
+      false,
+      null
+     ],
+     [
+      3,
+      "nurse",
+      "person",
+      7,
+      2,
+      false,
+      false,
+      false,
+      0,
+      0,
+      null,
+      null,
+      null,
+      false,
+      null
+     ],
+     [
+      4,
+      "youngster",
+      "person",
+      1,
+      2,
+      false,
+      false,
+      false,
+      0,
+      0,
+      null,
+      null,
+      null,
+      false,
+      null
+     ],
+     [
+      6,
+      "boy with a game",
+      "person",
+      10,
+      7,
+      false,
+      false,
+      false,
+      0,
+      0,
+      null,
+      null,
+      null,
+      false,
+      null
+     ],
+     [
+      7,
+      "boy with a game",
+      "person",
+      14,
+      6,
+      false,
+      false,
+      false,
+      0,
+      0,
+      null,
+      null,
+      null,
+      false,
+      null
+     ]
+    ],
+    "reach": "0000004002f601fffffffff39ffec7ef7f0000",
+    "reach_visit": 5,
+    "rim": "fe3f020004000800100020004000800000010002000400f0ff07",
+    "closed": [
+     "down",
+     "left",
+     "right",
+     "up"
+    ]
+   }
+  },
+  "stays": {
+   "places": {
+    "3.2": [
+     "Pewter City",
+     4,
+     [
+      "3.2",
+      41,
+      43,
+      0,
+      0,
+      [],
+      null
+     ]
+    ],
+    "6.0": [
+     "Pewter City - Museum 1F",
+     2,
+     [
+      "6.0",
+      38,
+      41,
+      1,
+      0,
+      [
+       [
+        2,
+        "person",
+        false
+       ]
+      ],
+      [
+       2,
+       "person",
+       "old man",
+       null,
+       "I should be grateful for my long life."
+      ]
+     ]
+    ],
+    "6.1": [
+     "Pewter City - Museum 2F",
+     1,
+     [
+      "6.1",
+      30,
+      38,
+      3,
+      0,
+      [
+       [
+        1,
+        "person",
+        false
+       ],
+       [
+        2,
+        "person",
+        false
+       ],
+       [
+        3,
+        "person",
+        false
+       ]
+      ],
+      [
+       3,
+       "person",
+       "old man",
+       null,
+       "July 20, 1969!"
+      ]
+     ]
+    ],
+    "6.2": [
+     "Pewter City - Gym",
+     1,
+     [
+      "6.2",
+      0,
+      2,
+      0,
+      0,
+      [],
+      null
+     ]
+    ],
+    "6.3": [
+     "Pewter City - Mart",
+     1,
+     [
+      "6.3",
+      6,
+      15,
+      2,
+      0,
+      [
+       [
+        2,
+        "person",
+        false
+       ],
+       [
+        3,
+        "person",
+        false
+       ]
+      ],
+      [
+       3,
+       "person",
+       "clerk",
+       null,
+       "Hi, there! May I help you? > BUY SELL SEE YA!"
+      ]
+     ]
+    ],
+    "6.4": [
+     "Pewter City - House 1",
+     1,
+     null
+    ],
+    "6.5": [
+     "Pewter City - Pok\u00e9mon Center 1F",
+     1,
+     [
+      "6.5",
+      16,
+      19,
+      1,
+      0,
+      [
+       [
+        2,
+        "person",
+        false
+       ]
+      ],
+      [
+       2,
+       "person",
+       "gentleman",
+       null,
+       "What!?"
+      ]
+     ]
+    ]
+   },
+   "crossings": [
+    [
+     "6.2",
+     "3.2",
+     2
+    ],
+    [
+     "3.2",
+     "6.3",
+     6
+    ],
+    [
+     "6.3",
+     "3.2",
+     15
+    ],
+    [
+     "3.2",
+     "6.5",
+     16
+    ],
+    [
+     "6.5",
+     "3.2",
+     19
+    ],
+    [
+     "3.2",
+     "6.0",
+     23
+    ],
+    [
+     "6.0",
+     "6.1",
+     30
+    ],
+    [
+     "6.1",
+     "6.0",
+     38
+    ],
+    [
+     "6.0",
+     "3.2",
+     41
+    ],
+    [
+     "3.2",
+     "6.4",
+     43
+    ]
+   ],
+   "current": [
+    "6.4",
+    43,
+    null,
+    2,
+    0,
+    [
+     [
+      1,
+      "person",
+      false
+     ],
+     [
+      2,
+      "person",
+      false
+     ]
+    ],
+    [
+     1,
+     "person",
+     "balding man",
+     null,
+     "Our POK\u00e9MON's an outsider, so it's finicky..."
+    ]
+   ]
+  },
+  "targets": {
+   "held": {
+    "3.2": [
+     1,
+     [
+      33,
+      11
+     ],
+     [
+      33,
+      12
+     ],
+     42,
+     1,
+     42,
+     9,
+     null,
+     9,
+     0
+    ],
+    "6.0": [
+     4,
+     "3.2",
+     [
+      14,
+      9
+     ],
+     40,
+     1,
+     40,
+     18,
+     null,
+     18,
+     0
+    ],
+    "6.1": [
+     3,
+     [
+      14,
+      3
+     ],
+     [
+      14,
+      3
+     ],
+     35,
+     3,
+     37,
+     16,
+     null,
+     16,
+     0
+    ],
+    "6.2": [
+     1,
+     [
+      6,
+      14
+     ],
+     [
+      6,
+      14
+     ],
+     1,
+     1,
+     1,
+     5,
+     null,
+     5,
+     0
+    ],
+    "6.3": [
+     4,
+     "3.2",
+     [
+      4,
+      7
+     ],
+     7,
+     2,
+     14,
+     4,
+     null,
+     4,
+     0
+    ],
+    "6.4": [
+     3,
+     [
+      8,
+      2
+     ],
+     [
+      8,
+      2
+     ],
+     44,
+     2,
+     45,
+     5,
+     null,
+     6,
+     1
+    ],
+    "6.5": [
+     3,
+     [
+      2,
+      4
+     ],
+     [
+      2,
+      4
+     ],
+     18,
+     1,
+     18,
+     3,
+     null,
+     3,
+     0
+    ]
+   },
+   "done": []
+  }
+ },
+ "battles": {
+  "fought": [],
+  "current": null,
+  "pending": null
+ },
+ "events": {
+  "acts": 46,
+  "events": [],
+  "milestones": [
+   "boulder_badge",
+   "left_house",
+   "parcel_obtained",
+   "pokedex_obtained",
+   "reached_pewter_city",
+   "reached_viridian_city",
+   "rival_battle_done",
+   "starter_obtained"
+  ]
+ },
+ "arrivals": {
+  "3.2": 2,
+  "6.0": 23,
+  "6.1": 30,
+  "6.2": 0,
+  "6.3": 6,
+  "6.4": 43,
+  "6.5": 16
+ },
+ "status_ages": {}
+}

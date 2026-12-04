@@ -119,6 +119,9 @@ class Resolution:
     Short forms, as the explored text of the current place shows them. At most ``MAX_SUGGESTIONS``."""
     more: int = 0
     """How many names were left out of ``names`` past ``MAX_SUGGESTIONS``."""
+    note: str = ""
+    """``go``, ``here``, ``no_route`` of a map's plain name that has several parts (WP7.45): one sentence, with no
+    final full stop, on the other parts (which one was meant, how far the others are); "" otherwise."""
     signs: list[tuple[str, int, int, str]] = field(default_factory=list)
     """``unknown``: the signs read whose text holds the name sent (or that the name holds), as (place,
     x, y, text) with the place's short form, at most ``MAX_SIGNS``: a name read on a sign is often
@@ -391,9 +394,13 @@ class PlaceGuide:
         exact = sorted(n for n in by_name if q and q in (fold(n), fold(short(n))))
         part = [] if exact else sorted(n for n in by_name if q and q in fold(n))
         found = exact or part
+        note = ""
         if len(found) == 1 and found[0] in split:
-            return Resolution(query, here, "ambiguous", names=[self._part_note(pn, nodes_by_name[pn], short, here)
-                                                               for pn in split[found[0]]])
+            chosen = self._choose_part(found[0], split[found[0]], nodes_by_name, short, here)
+            if chosen is None:          # no part is reachable by the ways used: list them all
+                return Resolution(query, here, "ambiguous", names=[self._part_note(pn, nodes_by_name[pn], short, here)
+                                                                   for pn in split[found[0]]])
+            found, note = [chosen[0]], chosen[1]
         if len(found) != 1:
             if found:
                 listed = [short(n) for n in found]
@@ -409,13 +416,50 @@ class PlaceGuide:
         goals = frozenset(by_name[goal])
         nodes = frozenset(nodes_by_name[goal])
         if self.node(here) in nodes:
-            return Resolution(query, here, "here", goal=goal, goal_keys=goals, goal_nodes=nodes)
+            return Resolution(query, here, "here", goal=goal, goal_keys=goals, goal_nodes=nodes, note=note)
         # Only links that bring the place closer (a shortest chain): a detour through a side room
         # would come back to the same exit on the next go_to.
         options = self.toward(here, nodes)
         if not options:
-            return Resolution(query, here, "no_route", goal=goal, goal_keys=goals, goal_nodes=nodes)
-        return Resolution(query, here, "go", goal=goal, goal_keys=goals, goal_nodes=nodes, options=options)
+            return Resolution(query, here, "no_route", goal=goal, goal_keys=goals, goal_nodes=nodes, note=note)
+        return Resolution(query, here, "go", goal=goal, goal_keys=goals, goal_nodes=nodes, options=options,
+                          note=note)
+
+    def _choose_part(self, plain: str, parts: list[str], nodes_by_name, short, here: str) -> tuple[str, str] | None:
+        """A map's plain name sent as a go_to (WP7.45): the one of its ``parts`` (full names) to go to, with a
+        sentence on the others, or None when no part is reachable by the ways used. The part the player stands
+        in; else the nearest by exits (a walk over a ledge counts 0), ties to the part with more tiles, then to
+        the name. Before WP7.45 the name was always ambiguous, and listed parts that no way reaches."""
+        start = self.node(here)
+        hops = self.node_hops_from(start)
+        book = self._book()
+
+        def node_of(pn: str) -> tuple[str, int | None]:
+            return next(iter(nodes_by_name[pn]))
+
+        def reach(pn: str) -> int | None:
+            return 0 if node_of(pn) == start else hops.get(node_of(pn))
+
+        def size(pn: str) -> int:
+            k, p = node_of(pn)
+            mp = book.of(k) if book is not None else None
+            return len(mp.parts[p].tiles) if mp is not None else 0
+
+        reachable = [pn for pn in parts if reach(pn) is not None]
+        if not reachable:
+            return None
+        best = min(reachable, key=lambda pn: (reach(pn), node_of(pn) != start, -size(pn), pn))
+        others = [(pn[pn.rindex("(") + 1:-1], reach(pn)) for pn in parts if pn != best]
+        name = short(plain)
+        if len(others) == 1 and others[0][1] is None:
+            return best, f"{name} has another part, the {others[0][0]}, that no way you have used reaches"
+        bits = [f"the {w} ({'no way you have used reaches it' if n is None else self._exits_words(n)})"
+                for w, n in others]
+        return best, f"{name} has {'another part' if len(bits) == 1 else 'other parts'}: " + ", ".join(bits)
+
+    @staticmethod
+    def _exits_words(n: int) -> str:
+        return "a walk from here leads into it" if n == 0 else f"{n} {'exit' if n == 1 else 'exits'} away"
 
     def _known(self, key: str) -> list[int]:
         """The known parts of map ``key`` when it is spoken of as parts (``PartsBook.shown``), else []."""
