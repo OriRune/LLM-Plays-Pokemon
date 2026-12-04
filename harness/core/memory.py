@@ -75,6 +75,7 @@ __all__ = [
     "CharacterSheet",
     "clean_sheet",
     "cut_sheet",
+    "drop_name_lines",
     "sheet_from_value",
     "Entry",
     "GoalReview",
@@ -103,6 +104,7 @@ __all__ = [
     "resolve_review",
     "restate_share",
     "review_label",
+    "SaidComment",
 ]
 
 
@@ -816,7 +818,10 @@ class CharacterSheet:
         if not isinstance(text, str) or not clean_sheet(text) or isinstance(turn, bool) or not isinstance(turn, int):
             return None
         where = data.get("place")
-        return cls(clean_sheet(text), turn, by if isinstance(by, str) else "start",
+        kept = drop_name_lines(clean_sheet(text))[0]   # a sheet kept before WP8.22 may hold a Name line
+        if not kept:
+            return None
+        return cls(kept, turn, by if isinstance(by, str) else "start",
                    _clean_location(where) if isinstance(where, str) else None)
 
 
@@ -840,9 +845,46 @@ _SHEET_LINE_FLOOR = 48
 """``cut_sheet`` shortens no line below this many characters before it drops whole lines."""
 
 
+_SENTENCE_END = re.compile(r"[.!?][\"')\u201d]?(?=\s)")
+_CLAUSE_END = re.compile(r"[,;:](?=\s)")
+
+
+def _shorten_line(line: str, keep: int) -> str:
+    """``line`` held to about ``keep`` characters at a whole sentence (WP8.22: Haiku's backstory had been
+    shown every turn as "...against strange..."): the last sentence that ends within ``keep``; failing
+    that, the last clause (a comma, semicolon or colon) with ``...``; failing that, the last whole word
+    with ``...``. Never shorter than the part's name and one word."""
+    head = line.find(": ") + 2 if 0 < line.find(": ") < 30 else 0
+    ends = [m.end() for m in _SENTENCE_END.finditer(line + " ") if head < m.end() <= keep]
+    if ends:
+        return line[: ends[-1]].rstrip()
+    clauses = [m.start() for m in _CLAUSE_END.finditer(line) if head < m.start() <= keep - 3]
+    if clauses:
+        return line[: clauses[-1]].rstrip() + "..."
+    room = line[: max(keep - 3, head + 1)]
+    space = room.rfind(" ")
+    if space > head:
+        room = room[:space]
+    return room.rstrip(" ,;:") + "..."
+
+
+_NAME_LINE = re.compile(r"\A(?:(?:character|player|full|my|your)\s+)?(?:name|nickname|alias)\s*:", re.I)
+
+
+def drop_name_lines(text: str) -> tuple[str, list[str]]:
+    """``text`` (a sheet) without its lines that give the character a name (``Name: Jax``), and those
+    lines. The game gives the player a name, which the facts show; a second one beside it was taken for
+    another person (Gemma 4 26B, Dec 3, 2026: "Red is right in front of me"). WP8.22."""
+    kept, dropped = [], []
+    for line in text.split("\n") if text else []:
+        (dropped if _NAME_LINE.match(line.strip()) else kept).append(line)
+    return "\n".join(kept), dropped
+
+
 def cut_sheet(text: str, cap_tokens: int) -> tuple[str, bool]:
     """``text`` (cleaned) held to about ``cap_tokens`` tokens (``estimate_tokens``, 4 characters a token).
-    Every part is kept while it can be: the longest line is cut (``...``) first, never below
+    Every part is kept while it can be: the longest line is shortened first (``_shorten_line``: at its last
+    whole sentence that fits, else its last clause or word with ``...``), never below
     ``_SHEET_LINE_FLOOR`` characters, and only then are lines dropped from the end. Returns the sheet and
     whether anything was cut or dropped."""
     clean = clean_sheet(text)
@@ -855,7 +897,10 @@ def cut_sheet(text: str, cap_tokens: int) -> tuple[str, bool]:
         excess = len("\n".join(lines)) - room
         if len(lines[longest]) > _SHEET_LINE_FLOOR:
             keep = max(_SHEET_LINE_FLOOR, len(lines[longest]) - excess)
-            lines[longest] = lines[longest][: max(keep - 3, 1)].rstrip() + "..."
+            shorter = _shorten_line(lines[longest], keep)
+            if len(shorter) >= len(lines[longest]):   # nothing to cut at: the old cut
+                shorter = lines[longest][: max(keep - 3, 1)].rstrip() + "..."
+            lines[longest] = shorter
         elif len(lines) > 1:
             lines.pop()
         else:
@@ -885,6 +930,26 @@ def sheet_from_value(value: object) -> str | None:
 
 
 SHEET_CUT_NOTICE = "Your character sheet was too long and was cut short. Keep it to a few short lines."
+
+
+MAX_SAID_PER_PLACE = 24
+"""``KnowledgeBase.note_said`` keeps at most this many comments per place: enough that, with every turn of
+the longest recent-turns list (``prompt.episode_history_length``, 20) made in the same place, a few older
+ones are still left to show."""
+
+MAX_SAID_PLACES = 30
+"""...in at most this many places; the place commented in least recently is forgotten first."""
+
+
+@dataclass(frozen=True)
+class SaidComment:
+    """A comment the model made (``help.character``): its turn and text, as kept (after the cut)."""
+
+    turn: int
+    text: str
+
+    def to_json(self) -> dict[str, object]:
+        return {"turn": self.turn, "text": self.text}
 
 
 @dataclass(frozen=True)
@@ -1205,6 +1270,9 @@ class Change:
     basis: str | None = None
     share: float | None = None
     place: str | None = None
+    dropped: tuple[str, ...] = ()
+    """``character``: lines taken off the sheet as written (a ``Name:`` line; ``drop_name_lines``, WP8.22).
+    In ``to_json`` only when not empty."""
 
     @property
     def applied(self) -> bool:
@@ -1297,6 +1365,8 @@ class Change:
         for key in ("basis", "share", "place"):
             if getattr(self, key) is not None:
                 data[key] = getattr(self, key)
+        if self.dropped:
+            data["dropped"] = list(self.dropped)
         return data
 
 
@@ -1350,7 +1420,9 @@ class KnowledgeBase:
     under ``"places": {"<place>": [{"text", "turn"}, ...]}``, oldest first, only while there are any.
 
     ``"character": {"text", "turn", "by", "place"?}`` is the character sheet the model plays (``help.character``,
-    ``CharacterSheet``), only while there is one; older files load without it.
+    ``CharacterSheet``), only while there is one; older files load without it. ``"said": {"<place>": [{"turn",
+    "text"}, ...]}`` holds the model's own comments by the place it made them (``note_said``, ``help.character``,
+    WP8.22), oldest first, only while there are any; older files load without it.
 
     A write whose text mostly restates what the model is shown every turn (``shown``, the loop
     passes the facts block, see ``restate_share``) is refused when its share is at or above
@@ -1392,6 +1464,7 @@ class KnowledgeBase:
         self._goal_ladders: dict[str, LadderRecord] = {}   # goal_ladder (WP8.18), carried like the reviews
         self._waiting: list[WaitingGoal] = []
         self._character: CharacterSheet | None = None   # help.character (WP8.21)
+        self._said: dict[str, list[SaidComment]] = {}   # help.character (WP8.22): comments by place
 
     @classmethod
     def from_config(cls, config: "Config", path: Path | str | None = None) -> "KnowledgeBase":
@@ -1795,6 +1868,9 @@ class KnowledgeBase:
         sheet = sheet_from_value(text)
         if not sheet:
             return None
+        sheet, dropped = drop_name_lines(sheet)   # the game names the player (WP8.22)
+        if not sheet:
+            return None
         kept, cut = cut_sheet(sheet, cap_tokens)
         old = self._character
         if old is not None and old.text == kept:
@@ -1803,7 +1879,31 @@ class KnowledgeBase:
         self._character = CharacterSheet(kept, turn, by, where)
         self.save()
         return Change("character", turn, old=None if old is None else old.text, new=kept, reason=by, cut=cut,
-                      notice=SHEET_CUT_NOTICE if cut and by != "start" else None, place=where)
+                      notice=SHEET_CUT_NOTICE if cut and by != "start" else None, place=where,
+                      dropped=tuple(dropped))
+
+    def note_said(self, turn: int, place: str | None, text: str) -> bool:
+        """Keep a comment the model made on ``turn`` in ``place`` (``help.character``). A comment with the same
+        words as the place's newest is not kept again. Saves when something was kept; returns whether it was."""
+        where = _clean_location(place)
+        words = clean_line(text or "")
+        if not where or not words:
+            return False
+        said = self._said.pop(where, [])
+        self._said[where] = said   # the place commented in last goes last
+        if said and same_words(said[-1].text, words):
+            return False
+        said.append(SaidComment(turn, words))
+        del said[:-MAX_SAID_PER_PLACE]
+        while len(self._said) > MAX_SAID_PLACES:
+            del self._said[next(iter(self._said))]
+        self.save()
+        return True
+
+    def said_in(self, place: str | None) -> tuple[SaidComment, ...]:
+        """The comments kept for ``place``, oldest first (``note_said``)."""
+        where = _clean_location(place)
+        return tuple(self._said.get(where, ())) if where else ()
 
     @property
     def pinned(self) -> tuple[str, ...]:
@@ -2481,6 +2581,9 @@ class KnowledgeBase:
             data["waiting"] = [w.to_json() for w in self._waiting]
         if self._character is not None:
             data["character"] = self._character.to_json()
+        said = {place: [c.to_json() for c in items] for place, items in self._said.items() if items}
+        if said:
+            data["said"] = said
         return data
 
     def save(self, path: Path | str | None = None) -> None:
@@ -2572,6 +2675,16 @@ class KnowledgeBase:
             if where and kept:
                 kb._places.setdefault(where, []).extend(kept)
         kb._character = CharacterSheet.from_json(data.get("character"))   # absent before WP8.21 and without a sheet
+        said = data.get("said", {})                 # absent before WP8.22 and without help.character
+        for place, items in said.items() if isinstance(said, dict) else ():
+            where = _clean_location(place) if isinstance(place, str) else None
+            kept = []
+            for item in items if isinstance(items, list) else []:
+                text, turn = (item.get("text"), item.get("turn")) if isinstance(item, dict) else (None, None)
+                if isinstance(text, str) and clean_line(text) and isinstance(turn, int) and not isinstance(turn, bool):
+                    kept.append(SaidComment(turn, clean_line(text)))
+            if where and kept:
+                kb._said[where] = kept[-MAX_SAID_PER_PLACE:]
         plan = data.get("next")                     # absent in files from before ``next`` (WP4.10)
         if isinstance(plan, dict):
             text, turn, start, where = plan.get("text"), plan.get("turn"), plan.get("start", plan.get("turn")), plan.get("place")

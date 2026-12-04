@@ -163,7 +163,7 @@ from harness.gen3.evidence import goal_evidence, story_mark
 from harness.gen3.explore import (SAME_TEXT_TIMES, Explorer, Target, WayReader, map_size, novelty_tokens, read_people,
                                   read_sign)
 from harness.gen3.facts import Facts, facts_text, place_label, read_facts
-from harness.gen3.mode import choice_text
+from harness.gen3.mode import choice_text, is_demonstration
 from harness.gen3.parts import PartsBook
 from harness.gen3.icons import IconCache
 from harness.gen3.milestones import MilestoneTracker
@@ -197,6 +197,16 @@ _TARGET_FIELD = "target_text" in _OBSERVATION_FIELDS
 exploration target (WP7.13)."""
 _ROUTE_FIELD = "route_text" in _OBSERVATION_FIELDS
 _VISIT_FIELDS = {"visit_note", "visit_note_replaces"} <= {f.name for f in dataclasses.fields(ActResult)}
+_MOMENT_FIELD = "moment" in {f.name for f in dataclasses.fields(ActResult)}
+
+# The moments an act can end on (``ActResult.moment``, WP8.22): read only under the core's ``character`` switch.
+MOMENT_TALK = "a conversation just ended"
+MOMENT_BATTLE_TURN = "a battle turn just played out"
+MOMENT_BATTLE_END = "a battle just ended"
+
+BATTLE_TURN_COUNTER = 0x13
+"""``gBattleResults.battleTurnCounter`` (u8; ``struct BattleResults``, include/battle.h): set to 0 when a battle
+starts and raised by one at the end of every turn that does not end the battle (battle_main.c)."""
 """Whether ``Observation`` has the route line and ``ActResult`` the visit note (WP7.15)."""
 _EVENTS_FIELD = "events_text" in _OBSERVATION_FIELDS
 """Whether ``Observation`` has the event log's text (WP7.27)."""
@@ -523,6 +533,7 @@ class Gen3Adapter:
             walk_around: WalkAround | None = None, explore: bool | None = None) -> ActResult:
         self.explorer.begin_act()
         self.events.begin_act()
+        turns_before = self._battle_turns()
         result, details, records = self.executor.run(presses, auto_advance_text=auto_advance_text,
                                                      walk_around=walk_around, explore=explore)
         self.events.end_act(result.seen_text)
@@ -540,7 +551,39 @@ class Gen3Adapter:
                                            **({"visit_note_replaces": replaces} if replaces else {})}
             result = dataclasses.replace(result, details=details)
         extra = {"visit_note": visit, "visit_note_replaces": replaces} if _VISIT_FIELDS else {}
+        if _MOMENT_FIELD:
+            extra["moment"] = self._moment(records, turns_before)
         return dataclasses.replace(result, reflect=self._battle_watch.take(), blocked_note=note, **extra)
+
+    def _battle_turns(self) -> int:
+        """``gBattleResults.battleTurnCounter`` now. Stale outside battle (kept from the last one)."""
+        return self.bridge.read_range(self.profile.symbol("gBattleResults") + BATTLE_TURN_COUNTER, 1)[0]
+
+    def _moment(self, records: Sequence[Any], turns_before: int) -> str | None:
+        """The moment this act ended on (``ActResult.moment``, WP8.22), from its settled readings and RAM: a
+        battle turn that played out (the turn counter rose, or a battle that started in the act has a turn
+        behind it), a battle that ended, or a conversation with a person (not a thing) that ended with the
+        player free again and did not show the same text as the last one with that person. None for anything else, for an act that pressed nothing, and around a battle the
+        game plays by itself (the old man's, a Pokedude's)."""
+        if not records:
+            return None
+        before, after = records[0].before, records[-1].after
+        battle = [r for r in records if "battle" in (r.before.mode, r.after.mode)]
+        if any(is_demonstration(f.mode_state) for r in battle for f in (r.before, r.after) if f.mode == "battle"):
+            return None
+        if after.mode == "battle":
+            now = self._battle_turns()
+            played = now > turns_before if before.mode == "battle" else now > 0
+            return MOMENT_BATTLE_TURN if played else None
+        if battle:
+            return MOMENT_BATTLE_END
+        if after.mode == "overworld" and after.mode_state.detail == "free":
+            for key, lid, same in self.explorer.talks_done:
+                m = self.explorer.maps.get(key)
+                p = m.people.get(lid) if m is not None else None
+                if p is not None and p.category != "thing" and same <= 1:   # the same words again are no moment
+                    return MOMENT_TALK
+        return None
 
     def _visit_note(self, blocked_note: str | None) -> tuple[str | None, str | None]:
         """The visit note of this act (``Explorer.visit_note``), and the sentence of the blocked

@@ -104,7 +104,8 @@ operator's checkpoint load drops them.
 Commentary (``commentary``). A valid reply's ``comment`` is the model's own remark
 for people watching. It is cut to ``prompt.comment_tokens`` (the model is told on
 its next turn, as for a cut knowledge entry), kept in the turn's history entry (the prompt shows it
-back only with ``prompt.comments_in_history``, off by default since WP4.10), sent to the observer with the ``reply`` event, and
+back only with ``prompt.comments_in_history``, off by default since WP4.10, or under ``character``; see
+``config.comments_in_history``), sent to the observer with the ``reply`` event, and
 logged in the turn record under ``extra["comment"]`` (``text``, ``cut``, the
 ``original`` when cut, and ``problem`` when a comment that was not text was
 dropped). A comment can never cost a turn its presses: it is only ever cut or
@@ -124,9 +125,20 @@ kept in the knowledge base, so checkpoints and resumes carry it. The call is log
 ``extra["knowledge"]``, and the observer is told (``character_call``, then ``character`` or ``character_failed``).
 It reads nothing more from the adapter and presses nothing: a model whose replies do not depend on the prompt
 plays the same presses with the same seeds with the switch on or off. Under the switch the comment is cut to
-``[character] comment_tokens`` in place of ``prompt.comment_tokens``, a reply without one is told so on its next
-turn (``COMMENT_MISSING``; ``extra["comment_missing"]``), and a ``character`` in a turn's reply is left out with a
-notice. A reflection may send ``character``, the whole new sheet: it is applied as a ``character`` change (old
+``[character] comment_tokens`` in place of ``prompt.comment_tokens``, and a ``character`` in a turn's reply is
+left out with a notice. Since WP8.22 the comment is optional (``extra["comment_missing"]`` still marks a reply
+without one): after ``[character] quiet_turns`` answered turns in a row with none, the next turn's result line
+ends with ``COMMENT_INVITE`` (``extra["comment_invite"]``, the count), once, and the count starts again. A comment
+that rewords one of the ``REWORDED_WINDOW`` before it (``memory.is_rewording``, an exact repeat included) is
+flagged ``extra["comment"]["reworded"]`` (that turn) and the next turn says so (``COMMENT_REWORDED``); one that
+opens with the same word as the last (``opening_word``) is flagged ``same_opener`` and told (``SAME_OPENER``). An
+act that ended on a moment (``ActResult.moment``, an adapter's phrase; logged as ``extra["moment"]`` whatever the
+switches say) asks for a comment on the next turn (``MOMENT_ASK`` on its result line; ``extra["moment_asked"]``),
+and a reply on that turn without one is told so the turn after (``MOMENT_MISSED``; ``extra["moment_missed"]``). Each kept
+comment is stored by the place it was made in (``KnowledgeBase.note_said``, ``Observation.location`` of its
+turn), so checkpoints and resumes carry them; "What you said here before" (``prompt.said_here``) shows some, and
+those shown are logged as ``extra["said_here"]``. A sheet's ``Name:`` line is dropped (the game names the
+player): logged as ``name_dropped`` in ``extra["character_sheet"]`` and ``character.jsonl``. A reflection may send ``character``, the whole new sheet: it is applied as a ``character`` change (old
 and new text) in the reflection's changes, written to ``character.jsonl``, and the observer gets ``character``
 with ``by`` ``reflection``. ``turn_start``'s ``knowledge`` carries the sheet as ``character``. With the story on,
 the story prompt names the sheet's voice (``write_entry(..., character=...)``).
@@ -285,7 +297,8 @@ from harness.core.config import Config
 from harness.core.interfaces import MAX_PRESSES_PER_TURN, Action, ActResult, Adapter, Button, Observation, Press, Scenario, WalkAround
 from harness.core.interfaces import Explore
 from harness.core.memory import (
-    MAX_GOALS, History, HistoryEntry, KnowledgeBase, NextPlan, Notes, TranscriptTurn, aside_text, cut_text, same_words,
+    MAX_GOALS, History, HistoryEntry, KnowledgeBase, NextPlan, Notes, TranscriptTurn, aside_text, cut_text,
+    is_rewording, same_words,
 )
 from harness.core.operator import read_commands, write_status
 from harness.core.model_client import ModelError, ModelResponse
@@ -358,8 +371,33 @@ REFLECTION_SEED_OFFSET = 100
 # Goal ladder calls take seeds call_seed(trial_seed, turn, LADDER_SEED_OFFSET + 2 * rung + attempt).
 LADDER_SEED_OFFSET = 300
 
-# With help.character: the notice after a valid reply that sent no comment.
+# With help.character: the notice after a valid reply that sent no comment. Not used since WP8.22, when the
+# comment became optional (the user's wish of Dec 3, 2026); kept for older tests and logs.
 COMMENT_MISSING = 'You sent no "comment": write one every turn, in your character\'s voice.'
+
+# With help.character (WP8.22): the invitation after [character] quiet_turns answered turns with no comment.
+COMMENT_INVITE = ('You have not made a comment for {n} turns. If something caught your eye, or your plans changed, '
+                  'the people watching would like to hear it in "comment".')
+
+# With help.character (WP8.22): a comment that says much the same as one of the last few.
+COMMENT_REWORDED = ('Your comment said much the same as your comment of turn {turn}. Say something new, or say '
+                    'nothing until there is something new.')
+
+REWORDED_WINDOW = 3
+"""Under help.character a comment is compared with this many comments before it (``memory.is_rewording``)."""
+
+# With help.character (WP8.22): the act ended on a moment worth a comment (``ActResult.moment``, the adapter's phrase).
+MOMENT_ASK = ('A moment worth a comment: {moment}. Say in "comment", in your own voice, what you make of it: what '
+              'was said or what just happened, how it is going, or what you will do.')
+
+# ...and the next turn's reply had no comment.
+MOMENT_MISSED = 'You made no comment after {moment}. At such a moment, say something in "comment".'
+
+# With help.character (WP8.22, the bot_chat persona findings): a comment that opens with the same word as the last.
+SAME_OPENER = ('Your comment opened with "{word}", like your last one. Open each comment in a different way.')
+
+OPENER_ARTICLES = frozenset({"a", "an", "the"})
+"""Opening words ``SAME_OPENER`` never flags: on the Dec 3, 2026 logs 4 of Haiku's 10 pairs were these."""
 
 # Turns kept for the reflection transcript at most; the prompt keeps fewer.
 _TRANSCRIPT_KEEP = 500
@@ -1172,6 +1210,11 @@ class _Trial:
         self._operator_notes: list[str] = []
         self._active_hints: list[_ActiveHint] = []  # hints being shown for ``prompt.hint_turns`` turns
         self._last_comment: tuple[int, str] | None = None  # (turn, text) of the previous turn's comment
+        # help.character (WP8.22): the last few comments (turn, text), and answered turns since the last one
+        self._recent_comments: deque[tuple[int, str]] = deque(maxlen=REWORDED_WINDOW)
+        self._quiet_turns = 0
+        self._pending_moment: str | None = None   # the last act's moment, asked about in the next prompt
+        self._moment_asked: str | None = None     # the moment this turn's prompt asked a comment on
         self._character_tried = False  # help.character: the sheet call was made (or not needed) in this trial
 
     def notify(self, name: str, **data: Any) -> None:
@@ -1387,6 +1430,7 @@ class _Trial:
             explore_info = {"offered": offered, "turns_left": left if offered else 0, "opened": opened,
                             "sent": False, "used": False}
         sheet_info = self._character_step(turn, observation)   # help.character: before the first prompt only
+        self._moment_asked, self._pending_moment = self._pending_moment, None   # asked in knowledge_notice
         prompt = build_prompt(
             self.config,
             self.adapter_text,
@@ -1513,8 +1557,16 @@ class _Trial:
             **self._side_goals_payload(),
         )
 
+        if prompt.said_here:
+            record.extra["said_here"] = [c.to_json() for c in prompt.said_here]  # "What you said here before"
+        if self._moment_asked:
+            record.extra["moment_asked"] = self._moment_asked
         parsed = self._ask_model(turn, prompt.messages, record)
         self._count_hint_shows(record, hints_shown)
+        if parsed is not None and self.knowledge is not None and getattr(self.config.help, "character", False):
+            said = record.extra.get("comment")
+            if isinstance(said, dict) and isinstance(said.get("text"), str) and said["text"]:
+                self.knowledge.note_said(turn, observation.location, said["text"])  # kept by checkpoints (WP8.22)
 
         reflect_label: str | None = None
         if parsed is None:
@@ -1557,6 +1609,12 @@ class _Trial:
             self.last_actions = describe_presses(parsed.presses)
             self.last_result = result.feedback
             self.walk_reminder.played(result.stop_event)
+            moment = getattr(result, "moment", None)
+            if moment:
+                record.extra["moment"] = moment   # logged whatever the switches say
+                if getattr(self.config.help, "character", False):
+                    self._pending_moment = moment
+                    self.knowledge_notice = _join_notices(self.knowledge_notice, [MOMENT_ASK.format(moment=moment)])
             comment_info = record.extra.get("comment")
             repeat = comment_info.get("same_as_turn") if isinstance(comment_info, dict) and comment_info.get("repeated") else None
             self.history.add(HistoryEntry.from_act(turn, parsed.presses, replace(result, feedback=shown),
@@ -1911,11 +1969,34 @@ class _Trial:
             record.extra["comment"] = info
         else:
             record.extra.pop("comment", None)
-        if getattr(self.config.help, "character", False):   # the comment is asked for every turn (WP8.21)
+        if getattr(self.config.help, "character", False):   # WP8.21; the comment is optional since WP8.22
             record.extra.pop("comment_missing", None)
-            if not parsed.comment and not parsed.comment_problem:
+            record.extra.pop("comment_invite", None)
+            record.extra.pop("moment_missed", None)
+            if isinstance(shown_text, str) and shown_text:
+                self._quiet_turns = 0
+                reworded = next((t for t, text in reversed(self._recent_comments)
+                                 if t < record.turn and is_rewording(shown_text, text)), None)
+                if reworded is not None:
+                    info["reworded"] = reworded
+                    notices.append(COMMENT_REWORDED.format(turn=reworded))
+                opener = opening_word(shown_text)
+                if (reworded is None and self._recent_comments and opener and opener not in OPENER_ARTICLES
+                        and opener == opening_word(self._recent_comments[-1][1])):
+                    info["same_opener"] = opener
+                    notices.append(SAME_OPENER.format(word=opener))
+                self._recent_comments.append((record.turn, shown_text))
+            elif not parsed.comment_problem:
                 record.extra["comment_missing"] = True
-                notices.append(COMMENT_MISSING)
+                if self._moment_asked:
+                    record.extra["moment_missed"] = self._moment_asked
+                    notices.append(MOMENT_MISSED.format(moment=self._moment_asked))
+                self._quiet_turns += 1
+                quiet = self.config.character.quiet_turns
+                if quiet and self._quiet_turns >= quiet:
+                    record.extra["comment_invite"] = self._quiet_turns
+                    notices.append(COMMENT_INVITE.format(n=self._quiet_turns))
+                    self._quiet_turns = 0
             if parsed.character_problem:
                 record.extra["character_problem"] = parsed.character_problem
                 notices.append(parsed.character_problem[0].upper() + parsed.character_problem[1:] + ".")
@@ -2559,6 +2640,8 @@ class _Trial:
                                                   place=observation.location)
         if change is not None:
             info.update(written=True, text=change.new, cut=change.cut, change=change.to_json())
+            if change.dropped:
+                info["name_dropped"] = list(change.dropped)  # the game names the player (WP8.22)
             self.notify("character", turn=turn, text=change.new, old=None, by="start", cut=change.cut,
                         latency_s=info.get("latency_s"))
         else:
@@ -2579,7 +2662,8 @@ class _Trial:
         if change is None:
             return []
         _character_log(self.trial.path, {"kind": "rewritten", "turn": turn, "old": change.old, "text": change.new,
-                                         "cut": change.cut, "trigger": info.get("trigger")})
+                                         "cut": change.cut, "trigger": info.get("trigger"),
+                                         **({"name_dropped": list(change.dropped)} if change.dropped else {})})
         return [change]
 
     def _character_payload(self) -> dict[str, Any]:
@@ -3374,6 +3458,17 @@ def _short_goal(text: str, limit: int = 60) -> str:
 def _sent_verdict(raw: object) -> object:
     """The verdict a review item sent, for the follow-up's wording (None when there was no item)."""
     return raw.get("verdict") if isinstance(raw, dict) else None
+
+
+def opening_word(text: str) -> str:
+    """The first word of a comment, case-folded, without punctuation ("Right," gives "right"); "" when none.
+    Two comments in a row that open with the same word are flagged under ``character`` (WP8.22: the opening
+    slot is where a small model's tic settles, "Right," for Haiku and "This guy" for Gemma)."""
+    for word in text.split():
+        bare = "".join(ch for ch in word if ch.isalnum() or ch in "'’").strip("'’")
+        if bare:
+            return bare.casefold()
+    return ""
 
 
 def _join_notices(existing: str | None, notices: Sequence[str]) -> str | None:

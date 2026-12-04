@@ -158,7 +158,7 @@ def test_the_switch_is_opt_in_in_no_preset_and_needs_commentary_and_the_knowledg
 
 def test_the_character_section_has_defaults_and_is_validated(tmp_path):
     c = CharacterConfig()
-    assert (c.sheet_tokens, c.voice, c.presets, c.backstory, c.comment_tokens, c.max_tokens) == (150, "", (), True, 80, 500)
+    assert (c.sheet_tokens, c.voice, c.presets, c.backstory, c.comment_tokens, c.max_tokens) == (200, "", (), True, 80, 500)
     with pytest.raises(ConfigError, match="character.voice"):
         CharacterConfig(voice="two\nlines")
     with pytest.raises(ConfigError, match="character.presets"):
@@ -283,7 +283,8 @@ def test_snapshot_a_turn_with_a_character(tmp_path):
     section = dict(prompt.sections)["character"]
     assert section == f"## Your character\n{SHEET}\n{CHARACTER_LINE}"
     system = prompt.messages[0]["content"]
-    assert '"comment": required, every turn. One or two sentences in your character\'s voice' in system
+    assert '"comment": optional. One or two sentences in your character\'s voice' in system   # WP8.22
+    assert "Your recent comments are listed with your recent turns" in system   # [character] comments_in_history
     check_snapshot("character_turn", prompt.text)
 
 
@@ -457,14 +458,16 @@ def test_a_turn_reply_cannot_change_the_sheet_and_is_told_so(tmp_path):
     assert "can be changed only while the game is paused" in user_text(model.of("turn")[1])
 
 
-def test_the_comment_is_asked_for_every_turn_and_a_missing_one_costs_nothing(tmp_path):
+def test_a_missing_comment_costs_nothing_and_is_not_told_every_turn(tmp_path):
+    """Optional since WP8.22: a reply without a comment is marked in the log but not told so (the quiet
+    turns' invitation is tested in test_character_memory.py)."""
     long_comment = "Ha! " + "What a long corridor this is, and I love it! " * 12
     model = CharacterModel(turns=[body(comment=None), body(comment=long_comment), None])
     _, game, trial = play(tmp_path, model, budget=3)
     assert game.x == 3
     recs = records(trial)
     assert recs[0].extra["comment_missing"] is True and "comment_missing" not in recs[1].extra
-    assert COMMENT_MISSING in user_text(model.of("turn")[1])
+    assert COMMENT_MISSING not in user_text(model.of("turn")[1])
     assert COMMENT_MISSING not in user_text(model.of("turn")[2])
     kept = recs[1].extra["comment"]["text"]
     assert recs[1].extra["comment"]["cut"] and 70 * 4 < len(kept) <= 80 * 4  # character.comment_tokens, not 60

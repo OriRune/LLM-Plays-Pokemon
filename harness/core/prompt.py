@@ -137,10 +137,17 @@ Character (``character``, needs ``commentary`` and ``knowledge_base``; WP8.21). 
 only when a reflection rewrites it, so it belongs to the part a runtime's prompt cache keeps, and it is the
 frame the rest of the prompt is read in. It holds the sheet as the model wrote it (``KnowledgeBase.character``)
 and ``CHARACTER_LINE``: traits and tastes are leanings that may tip a choice and never rule one out; the voice
-belongs in the comment and the reasoning stays plain. With no sheet (the call before the first turn failed)
-it reads ``CHARACTER_NONE``. The rules describe ``comment`` as required on every turn and in the character's
-voice (``_FIELD_COMMENT_CHARACTER``), naming what it may be about: the screen, the team, who is met, what is
-said, opinions and choices. The reflection shows the same section, its rules offer ``character`` (the whole
+belongs in the comment and the reasoning stays plain, and the Voice line's example is a manner, not a line to
+say again (WP8.22: Haiku pasted its example back word for word). With no sheet (the call before the first turn
+failed) it reads ``CHARACTER_NONE``. The rules describe ``comment`` in the character's voice
+(``_FIELD_COMMENT_CHARACTER``): until WP8.22 required on every turn, now optional, naming the moments worth one
+(something or someone new, a place to go into or a thing to look at, a surprise, a battle won or lost, a
+change of plan, being stuck) and asking for none while just walking. The later examples carry comments of
+their own (``_EXAMPLE_COMMENTS_LATER``), or none. The model's own comments are shown in its recent turns
+(``config.comments_in_history``: ``[character] comments_in_history``, true by default), and "What you said here
+before" (``said_here_section``), right after "Your character" and only under ``ram_facts``, lists up to
+``[character] said_here`` earlier comments made in the current place (``Observation.location``) that the
+recent turns do not show, newest first, with how long ago. The reflection shows the same section, its rules offer ``character`` (the whole
 new sheet) and its task ends with one line asking whether what happened changes the character
 (``REFLECTION_TASK_CHARACTER``, or ``REFLECTION_TASK_NO_CHARACTER`` while there is none). With the switch off
 nothing of this is built.
@@ -269,7 +276,7 @@ from typing import Any, Mapping, Sequence
 
 from PIL import Image
 
-from harness.core.config import Config, HelpConfig
+from harness.core.config import Config, HelpConfig, comments_in_history
 from harness.core.interfaces import MAX_PRESSES_PER_TURN, WALKS, Button, GoTo, Observation, Press, WalkTo
 from harness.core.memory import (
     GOAL,
@@ -284,12 +291,15 @@ from harness.core.memory import (
     NextPlan,
     Notes,
     SIDE,
+    SaidComment,
     TranscriptTurn,
     clean_line,
+    cut_text,
     estimate_tokens,
     match_entries,
     match_words,
     name_key,
+    same_words,
 )
 from harness.core.character import CHARACTER_TITLE
 from harness.core.reply import MAX_REMEMBER, action_text, skipped_turn_text
@@ -340,9 +350,10 @@ Answer with one JSON object and nothing else. It has these fields:
 _FIELD_COMMENT = """
 - "comment": optional. Your own commentary for people watching you play: what you notice, what you make of it, how it is going. Good moments: a place, person, creature or thing you have not met before, a surprise, or being stuck or repeating yourself. One or two sentences, in your own voice. Your recent comments are listed with your recent turns, so you do not repeat yourself. Leave it out when you have nothing new to say."""
 
-# The comment field under the character switch (WP8.21): asked for every turn, in the character's voice.
+# The comment field under the character switch (WP8.21), in the character's voice. Optional since WP8.22 (the
+# user's wish of Dec 3, 2026: a line after every step was too much): it names the moments worth a comment.
 _FIELD_COMMENT_CHARACTER = """
-- "comment": required, every turn. One or two sentences in your character's voice, for the people watching: what you see on the screen, how your team is doing, the creatures and people you meet and what they say, and what you think of it all or why you choose what you do. Say something new each time. Your recent comments are listed with your recent turns, so you do not repeat yourself."""
+- "comment": optional. One or two sentences in your character's voice, for the people watching, when something is worth it: something or someone new, a place you want to go into or a thing you want to look at, a surprise, a battle won or lost, a change of plan and why, or being stuck. Leave it out while you are just walking along with nothing new to say. Say something new each time. Your recent comments are listed with your recent turns, so you do not repeat yourself."""
 
 # The sentence of _FIELD_COMMENT that holds only with prompt.comments_in_history.
 _COMMENTS_LISTED = " Your recent comments are listed with your recent turns, so you do not repeat yourself."
@@ -715,8 +726,8 @@ def rules_text(
 ) -> str:
     """The system message: the fixed rules, then the adapter's game text.
 
-    With ``character`` (and ``commentary``) the ``comment`` field is the required one, in the character's
-    voice (``_FIELD_COMMENT_CHARACTER``).
+    With ``character`` (and ``commentary``) the ``comment`` field is the character's, in its voice, at the
+    moments worth one (``_FIELD_COMMENT_CHARACTER``), and the later examples carry their own comments.
 
     With ``menu_choice`` the actions field explains the ``choose`` item (and that B still backs out
     of a menu), an example picks from a menu, and the press limit says a choose counts as one.
@@ -798,16 +809,26 @@ def rules_text(
         parts += [_GUIDE_HEAD, _GUIDE_SHOWN, *_guide_body(facts, place_notes, side_goals), _GUIDE_TURN_END]
     parts.append(_RULES_TAIL_END)
     text = "".join(parts)
-    if commentary and character:   # the comment is required, so every example carries one
-        text = text.replace('\n{"reasoning"', '\n{' + _EXAMPLE_COMMENT_LATER + '"reasoning"')
+    if commentary and character:   # the later examples carry comments of their own (WP8.22)
+        for start, comment in _EXAMPLE_COMMENTS_LATER:
+            text = text.replace('\n{"reasoning": "' + start,
+                                '\n{"comment": "' + comment + '", "reasoning": "' + start, 1)
     game = adapter_text.strip()
     if game:
         text += "\n\n" + game
     return text
 
 
-# Under the character switch: the comment of the examples after the first, which must not lack one.
-_EXAMPLE_COMMENT_LATER = '"comment": "I like this place more and more.", '
+# Under the character switch: the comments of the examples after the first, by the start of each example's
+# reasoning, each fitting what that example does. Until WP8.22 every later example carried the same "I like this
+# place more and more.", which taught repeating. The walk to the inn and the menu pick carry none: walking
+# somewhere known, or picking from a menu, is not a moment worth a comment. Invented and generic, like the
+# examples: no game is named.
+_EXAMPLE_COMMENTS_LATER: tuple[tuple[str, str], ...] = (
+    ("The woman in the blue house", "Closed! The smell from that bakery was the best thing in town, so I will be back at dawn."),
+    ("The stairs at the back", "All those stairs for one locked door. Somebody up there does not want visitors."),
+    ("The man by the fence", "That man has been leaning on the same fence post all day. He must know this place."),
+)
 
 
 _REFLECTION_HEAD = """\
@@ -989,7 +1010,7 @@ def _history_lines(
     """The lines of the "Recent turns" section. Under ``dialog_text`` each carries
     the text seen in that turn, cut to ``text_tokens``; a text equal to that of an
     earlier listed turn is replaced by a pointer to it. ``comments`` (``commentary`` with
-    ``prompt.comments_in_history``) adds the model's own comment to its turn's line."""
+    ``config.comments_in_history``) adds the model's own comment to its turn's line."""
     lines: list[str] = []
     first_seen: dict[str, int] = {}
     for entry in entries:
@@ -1153,9 +1174,11 @@ ASKED_TITLE = "What the game last asked of you"
 EVENTS_TITLE = "What has happened in the game"
 """The section of ``Observation.events_text`` (``help.event_log``)."""
 
-CHARACTER_LINE = ('This is you while you play. Your traits and tastes are leanings: they may tip a choice between '
-                  'options that are otherwise close, and never rule one out. Speak as this character in "comment"; '
-                  'keep "reasoning" plain.')
+CHARACTER_LINE = ('This is you while you play. When something your sheet names happens, your comment does what the '
+                  'sheet says you do. Your traits tip a choice only between options that are otherwise close, and '
+                  'never rule one out. Speak as this character in "comment"; keep "reasoning" plain. Your Voice line '
+                  'shows how you speak: its example is not a line to say again, so put your comments in words of your '
+                  'own, and never open two comments in a row with the same word.')
 """The sentence under the sheet in "Your character" (``help.character``)."""
 
 CHARACTER_NONE = '(none) You have no character sheet yet: speak in your own voice in "comment".'
@@ -1167,7 +1190,54 @@ _FIELD_CHARACTER = """
 REFLECTION_TASK_CHARACTER = ('\nYour character: did anything that happened change who you are? If it did, send the whole '
                              'new sheet in "character"; most of the time, leave it out.')
 REFLECTION_TASK_NO_CHARACTER = ('\nYou have no character sheet yet: send one in "character", a few short lines '
-                                '(Traits, Likes, Dislikes, Backstory, Voice).')
+                                '(Who, Disposition, Moves, Pressure, Voice).')
+
+
+SAID_HERE_TITLE = "What you said here before"
+"""The section of the model's earlier comments in the current place (``help.character``, WP8.22)."""
+
+SAID_HERE_LINE = ("These are your own words from earlier times in this place, newest first. Stay consistent with "
+                  "them, or if you see it differently now, say what changed your mind.")
+"""The sentence that opens "What you said here before"."""
+
+
+def said_here(config, knowledge: KnowledgeBase | None, location: str | None, turn: int | None,
+              listed: set[int] | frozenset[int] = frozenset()) -> list[SaidComment]:
+    """The comments "What you said here before" shows: under ``help.character`` (with ``knowledge_base``) and
+    ``ram_facts`` (the place is read from the game's memory, so without the facts the section would tell the
+    model where it is), those the model made in ``location`` (``KnowledgeBase.note_said``), before ``turn``
+    and not on a turn in ``listed`` (the turns whose comment the recent turns already show), newest first, a
+    comment with the same words as a newer one left out, at most ``[character] said_here``, each cut to
+    ``[character] comment_tokens``. Empty when there is none to show."""
+    switches = config.help
+    limit = config.character.said_here
+    if not (getattr(switches, "character", False) and switches.knowledge_base and switches.ram_facts
+            and knowledge is not None and location and limit > 0):
+        return []
+    out: list[SaidComment] = []
+    for item in reversed(knowledge.said_in(location)):
+        if (turn is not None and item.turn >= turn) or item.turn in listed:
+            continue
+        if any(same_words(item.text, o.text) for o in out):
+            continue
+        out.append(SaidComment(item.turn, cut_text(item.text, config.character.comment_tokens)[0]))
+        if len(out) >= limit:
+            break
+    return out
+
+
+def said_here_section(items: Sequence[SaidComment], turn: int | None) -> str:
+    """"What you said here before": ``SAID_HERE_LINE``, then one line per comment with how long ago it was
+    said (``on turn N`` when this prompt's turn is not known)."""
+    lines = [SAID_HERE_LINE]
+    for item in items:
+        if turn is None:
+            when = f"On turn {item.turn}"
+        else:
+            ago = turn - item.turn
+            when = f"{ago} turn{'s' if ago != 1 else ''} ago"
+        lines.append(f'- {when}: "{item.text}"')
+    return _section(SAID_HERE_TITLE, "\n".join(lines))
 
 
 def character_section(config, knowledge: KnowledgeBase | None) -> list[tuple[str, str]]:
@@ -1398,6 +1468,9 @@ class Prompt:
     """The PNG that was sent (after upscaling), or None when there was no image."""
     sections: tuple[tuple[str, str], ...]
     """``(name, text)`` for each part in order, rules first. For size accounting."""
+    said_here: tuple[SaidComment, ...] = ()
+    """The model's earlier comments "What you said here before" showed (``help.character``), newest first;
+    empty when the section was not built. For the turn log."""
 
 
 def _section(title: str, body: str) -> str:
@@ -1517,7 +1590,7 @@ def build_prompt(
         walk_around=switches.walk_around,
         facts=switches.ram_facts,
         place_notes=switches.place_notes,
-        comments_shown=config.prompt.comments_in_history,
+        comments_shown=comments_in_history(config),
         next_field=switches.loop_detection,
         menu_choice=bool(switches.menu_choice),
         character=bool(getattr(switches, "character", False)),
@@ -1526,6 +1599,12 @@ def build_prompt(
 
     # Parts that come before the image. The character comes right after the tips: it changes as rarely.
     head: list[tuple[str, str]] = tips_section(config) + character_section(config, knowledge)
+    shown, left_out = history.shown(observation.episode)
+    comments_shown = comments_in_history(config)
+    said = said_here(config, knowledge, observation.location, turn,
+                     {e.turn for e in shown if e.comment} if comments_shown else set())
+    if said:
+        head.append(("said_here", said_here_section(said, turn)))
 
     if switches.turn_summary and summary and summary.strip():
         head.append(("summary", _section("Summary of earlier turns", summary.strip())))
@@ -1553,9 +1632,7 @@ def build_prompt(
         if switches.place_notes:
             head.append(_place_notes_section(kb, observation.location))
 
-    shown, left_out = history.shown(observation.episode)
-    turns = _history_lines(shown, switches, config.prompt.history_text_tokens,
-                           comments=switches.commentary and config.prompt.comments_in_history)
+    turns = _history_lines(shown, switches, config.prompt.history_text_tokens, comments=comments_shown)
     if left_out:
         turns.insert(0, f"({left_out} earlier turn{'s' if left_out != 1 else ''} of what is going on now not shown.)")
     head.append(("history", _section("Recent turns, oldest first", "\n".join(turns) or NONE_MARKER)))
@@ -1663,7 +1740,7 @@ def build_prompt(
     text = "=== SYSTEM ===\n" + system + "\n\n=== USER ===\n" + "\n\n".join(user_pieces) + "\n"
 
     sections = (("rules", system), *head, *tail)
-    return Prompt(messages=messages, text=text, image_png=image_png, sections=sections)
+    return Prompt(messages=messages, text=text, image_png=image_png, sections=sections, said_here=tuple(said))
 
 
 # --------------------------------------------------------------------------
