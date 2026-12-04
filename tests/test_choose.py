@@ -451,7 +451,7 @@ def test_chain_in_battle_heals_and_throws_in_one_act(bridge):
     r = run(adapter, "bag", "poke ball", "use")
     assert r.feedback == ("Chose BAG: the bag opened, then chose POKé BALL from the POKé BALLS pocket: an item submenu "
                           "opened, then chose USE and the turn played out. Your Charmeleon HP 41→32/55. "
-                          "Bag lost Poké Ball x1.")
+                          "Bag lost Poké Ball x1. The wild Weedle broke free.")   # WP7.41
     assert r.seen_text[:2] == ("RED used\nPOKé BALL!", "Aww!\nIt appeared to be caught!")
 
 

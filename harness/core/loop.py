@@ -82,7 +82,8 @@ Thinking (WP3.9). Every call in ``extra["model_calls"]`` (and a reflection's) sa
 asked for (``thinking_level``), why (``thinking_reason``), whether it was cut and how much it thought
 (``thinking_tokens``, ``thinking_tokens_estimated``). A call that asked for thinking and ran out
 before answering (the client's ``thinking_cut`` from ``model.thinking_max_tokens``, or ``max_tokens``
-reached with thinking and no reply text) is not given the "keep the reasoning short" retry: the one
+reached with thinking and no reply text, or with thinking that came to the cap or left the reply less
+than its own cap: ``_thinking_ran_long``) is not given the "keep the reasoning short" retry: the one
 retry goes with thinking off (``thinking_reason`` ``retry_after_cut``), the same seed the retry always
 has, and ``THINKING_CUT_RETRY`` as its message. The cut attempt is in ``attempts`` with reason
 ``thinking_cut`` and its partial thinking, and ``extra["thinking_cut"]`` lists each cut (attempt, by,
@@ -1768,7 +1769,8 @@ class _Trial:
                 first_token_s=response.first_token_s,
                 truncated=response.truncated,
             )
-            ran_long = _thinking_ran_long(response, asked)
+            ran_long = _thinking_ran_long(response, asked, cap=self._thinking_cap(asked),
+                                          reply_cap=self.config.model.max_tokens)
             if ran_long is not None:
                 # The hidden thinking ran too long, not the reply: retry with thinking off and say so.
                 self.notify("reply", **seen, invalid_reason="thinking_cut")
@@ -1839,6 +1841,11 @@ class _Trial:
         reason = record.invalid_reason or ""
         self._skipped_invalid = parsed is None and not reason.startswith("model_error") and reason != "thinking_cut"
         return parsed
+
+    def _thinking_cap(self, asked: str | None) -> int:
+        """The thinking cap of a call that asked for ``asked`` (``model.thinking_max_tokens``; 0 for a
+        call without thinking), as the client applies it."""
+        return self.config.model.thinking_max_tokens if asked not in (None, "off") else 0
 
     def _play_thinking(self, record: TurnRecord) -> tuple[str | None, str]:
         """The thinking level for this turn's play call and why: ``(None, "config")`` (or ``"off"``)
@@ -2370,7 +2377,7 @@ class _Trial:
             info["raw"] = response.text
             info["thinking"] = response.thinking or None
             info["truncated"] = response.truncated
-            ran_long = _thinking_ran_long(response, asked)
+            ran_long = _thinking_ran_long(response, asked, cap=self._thinking_cap(asked), reply_cap=max_tokens)
             if ran_long is not None:  # as for a play call: once more with thinking off, saying why
                 info["invalid_reason"] = "thinking_cut"
                 info.setdefault("thinking_cut", []).append(_cut_info(response, ran_long, attempt))
@@ -3307,15 +3314,33 @@ def _call_info(response: ModelResponse, thinking: str | None = None, why: str | 
     }
 
 
-def _thinking_ran_long(response: ModelResponse, asked: str | None) -> str | None:
+def _thinking_ran_long(response: ModelResponse, asked: str | None, *, cap: int = 0,
+                       reply_cap: int | None = None) -> str | None:
     """How a call that asked for thinking ran out before answering: ``"cap"`` (the harness's
     ``model.thinking_max_tokens`` stopped it), ``"loop"`` (its thinking repeated itself and
     ``model.thinking_loop_cut`` stopped it), ``"max_tokens"`` (the server's cap ended it with
-    thinking and no reply text), or None. A call that did not ask for thinking is never counted:
-    its truncation keeps the old wording."""
+    thinking and too little reply text), or None. A call that did not ask for thinking is never
+    counted: its truncation keeps the old wording.
+
+    A truncated thinking call counts as ``"max_tokens"`` when it has no reply text, when its thinking
+    came to the thinking cap ``cap`` or more, or when the server's counts say the reply itself got
+    fewer than ``reply_cap`` tokens (completion minus reasoning tokens). The client cuts at the cap only
+    while it can count the thinking as it streams; a hosted server (OpenRouter) sends no count until
+    the end, and its thinking runs about 2.4 characters a token for Gemma 4 26B and 1.3 for Haiku 5.5
+    (the Dec 3 bench), so the estimate of characters / 3.5 fell short of the cap: Gemma T2720 thought
+    2,468 tokens under a cap of 2,000, left 32 for the reply, and was retried with thinking on."""
     if response.thinking_cut:
         return getattr(response, "thinking_cut_by", None) or "cap"
-    if asked not in (None, "off") and response.truncated and not response.text.strip() and response.thinking:
+    if asked in (None, "off") or not response.truncated or not response.thinking:
+        return None
+    if not response.text.strip():
+        return "max_tokens"
+    thought = getattr(response, "thinking_tokens", None) or 0
+    if cap and thought >= cap:
+        return "max_tokens"
+    done = response.completion_tokens
+    if reply_cap and done is not None and thought and not getattr(response, "thinking_tokens_estimated", True) \
+            and done - thought < reply_cap:
         return "max_tokens"
     return None
 

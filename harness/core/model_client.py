@@ -54,6 +54,12 @@ thinking (level not ``off``):
   ``thinking_cut`` true, the partial thinking in ``thinking``, empty ``text``, ``truncated`` false
   and ``finish_reason`` None. It is not a ``ModelError``: the server is fine. Once reply text has
   started the call is never cut; ``max_tokens`` still bounds it.
+* a hosted server (OpenRouter) sends no count until the stream ends, and its thinking is denser than
+  the estimate assumes (about 2.4 characters a token for Gemma 4 26B, 1.3 for Claude Haiku 5.5 on the
+  Dec 3, 2026 bench), so there the cap can be passed unseen: the thinking then ends by itself, the
+  reply starts with the few tokens ``max_tokens`` has left and comes back ``truncated``, with the
+  server's final ``thinking_tokens`` above the cap. The turn loop treats such a call as one whose
+  thinking ran long and retries it with thinking off (``loop._thinking_ran_long``, WP7.41).
 
 Inline thinking (``<think>`` in the content) is counted while its block is open; a template that
 opens the block in the prompt (only a closing tag arrives) cannot be told from reply text while it

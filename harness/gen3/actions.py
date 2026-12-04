@@ -184,7 +184,13 @@ again", "now a question is waiting", "now <the menu> is open", "the text is stil
 own count is ``boxes``). Money, bag, party and level changes cover the whole act, auto presses
 included. When the act showed "It won't have any effect." and the bag holds as many of the item the bag
 worked on (``gSpecialVar_ItemId`` at the act's settles) as before, the line ends "Antidote was not used:
-it is still in your bag (x1)." (WP7.39, ``_no_effect_sentence``).
+it is still in your bag (x1)." (WP7.39, ``_no_effect_sentence``). From WP7.41: a status condition a
+party member had at the start and not at the end is told from RAM ("Wartortle's paralysis was cured.",
+"Wartortle woke up.", ``_status_sentences``); in a switch the Pokémon sent out (and the one called back)
+get their HP change from their party entries ("Your Magikarp HP 17→10/17.", ``_switched_hp``); a message
+the battle's Pokémon list printed and auto-advance closed back to the list is quoted ('The game said:
+"WARTORTLE is already in battle!"', ``_menu_message_sentence``); a ball that did not hold ends "The wild
+Zubat broke free." (``_ball_sentence``, from the game's four texts for it in ``seen_text``).
 
 Text boxes as they go by (WP8.8)
 ===============================
@@ -449,6 +455,10 @@ one press. ``_choose`` runs it on the settled screen:
   chosen. The entries are: SCRATCH, GROWL.'). Both press nothing.
 - An item of another bag pocket: LEFT or RIGHT, one pocket at a time, each checked, until the pocket
   is the item's.
+- A bag pocket's name (``pocket_named``: "POKé BALLS", "key items pocket", ignoring case and accents,
+  never a name that is also an entry's whole label or line): the same LEFT and RIGHT and no A; ends
+  ``pocket``, "The pocket changed to POKé BALLS." ("The bag already shows the KEY ITEMS pocket, so
+  nothing was pressed." when it did), and the act goes on (WP7.41).
 - The cursor: one press at a time toward the entry (``_cursor_toward``: UP or DOWN in a column, the
   shorter way round when the menu wraps; the row then the column on a grid such as the battle menus
   and the blackboard), each pressed, settled and judged by the stop policy like a model press, and the
@@ -1396,14 +1406,31 @@ TYPE_ENDINGS = ("typed", "no_screen", "refused", "stuck", "stopped")
 #: (no menu to choose from is on screen), ``refused`` (the name matches no entry, or several),
 #: ``stuck`` (the cursor did not get to the entry), ``stopped`` (a stop event while moving to it),
 #: ``encore`` (a move named right after FIGHT, which under Encore used its move at once: nothing to
-#: press, WP7.36).
-CHOOSE_ENDINGS = ("chosen", "no_menu", "refused", "stuck", "stopped", "encore")
+#: press, WP7.36), ``pocket`` (the name was a bag pocket's, and the bag now shows it: no A, WP7.41).
+CHOOSE_ENDINGS = ("chosen", "no_menu", "refused", "stuck", "stopped", "encore", "pocket")
 
 
 def normal_name(text: str) -> str:
     """A label or a name as ``match_choice`` compares them: no accents, no case, one space."""
     text = unicodedata.normalize("NFKD", text)
     return " ".join("".join(c for c in text if not unicodedata.combining(c)).casefold().split())
+
+
+def pocket_named(menu: Menu, name: str) -> int | None:
+    """The bag pocket ``name`` names, as an index into ``menu.pockets``, or None: the pocket's name as
+    the bag shows it, ignoring case and accents, with or without a trailing "pocket" ("POKé BALLS",
+    "poke balls pocket", "Key Items"). Never when the name is also an entry's whole label or line, which
+    a choose keeps meaning; "POKé BALL" stays the item. Only a bag whose LEFT and RIGHT change the
+    pocket has ``pockets``."""
+    if not menu.pockets:
+        return None
+    n = normal_name(name)
+    if n.endswith(" pocket"):
+        n = n[:-len(" pocket")].rstrip()
+    if not n or any(normal_name(c.label) == n or normal_name(c.line) == n for c in menu.choices):
+        return None
+    found = [i for i, p in enumerate(menu.pockets) if normal_name(p) == n]
+    return found[0] if len(found) == 1 else None
 
 
 def match_choice(choices: Sequence[Choice], name: str) -> tuple[str, list[int]]:
@@ -1949,6 +1976,9 @@ class Executor:
         unused = _no_effect_sentence(seen, all_records, start_facts, before, self._item_in_use)
         if unused:
             feedback += " " + unused
+        for sentence in (_menu_message_sentence(auto_records), _ball_sentence(seen, all_records, start_facts)):
+            if sentence:
+                feedback += " " + sentence
         if chooses and chooses[-1].cut and chooses[-1].ended == "chosen":
             feedback += " " + _cut_sentence(chooses[-1])
         result = ActResult(
@@ -2547,6 +2577,9 @@ class Executor:
             c.detail = ms.detail
             return before, cleared, CHOICE_FAILED
         menu, c.detail = ms.menu, ms.detail
+        pocket = pocket_named(menu, c.name)
+        if pocket is not None:
+            return self._choose_pocket(c, index, pocket, menu, before, cleared, log, settles, records)
         outcome, found = match_choice(menu.choices, c.name)
         if outcome != "found":
             c.ended, c.outcome = "refused", outcome
@@ -2614,7 +2647,36 @@ class Executor:
         c.ended = "chosen"
         return before, cleared, event
 
-    # --- Typing a name (WP7.40) -----------------------------------------------------------------
+    def _choose_pocket(self, c: ChooseRun, index: int, pocket: int, menu: Menu, before: Facts, cleared: bool,
+                       log: TextLog, settles: list[Settle], records: list[PressRecord]
+                       ) -> tuple[Facts, bool, str | None]:
+        """A choose that names a bag pocket (``pocket_named``): LEFT or RIGHT, one pocket at a time and
+        each checked, until the bag shows it; no A. Ends ``pocket`` (also when the bag already showed
+        it: nothing pressed), ``stopped`` or ``stuck`` (WP7.41: models sent "POKé BALLS" and "KEY
+        ITEMS" 15 times on the Dec 3 bench, each refused as no entry)."""
+        c.label = c.line = c.pocket = menu.pockets[pocket]
+        for _ in range(len(menu.pockets)):
+            if menu.pocket == pocket:
+                break
+            button = Button.RIGHT if pocket > menu.pocket else Button.LEFT
+            was = menu.pocket
+            c.moves.append(button.value)
+            before, cleared, event = self._choose_press(c, index, button, before, log, settles, records)
+            if event is not None:
+                c.ended = "stopped"
+                return before, cleared, event
+            ms = self.menu_reading() if cleared else before.mode_state
+            menu = ms.menu
+            if menu is None or ms.detail != c.detail or menu.pocket == was:
+                c.ended = "stuck"
+                return before, cleared, CHOICE_FAILED
+        if menu.pocket != pocket:
+            c.ended = "stuck"
+            return before, cleared, CHOICE_FAILED
+        c.ended = "pocket"
+        return before, cleared, None
+
+    # --- Typing a name (WP7.40)-----------------------------------------------------------------
 
     def _type_press(self, t: TypeRun, index: int, button: Button, before: Facts, log: TextLog,
                     settles: list[Settle], records: list[PressRecord]
@@ -3601,20 +3663,41 @@ def _short_label(label: str) -> str:
 
 
 def _battle_changes(first: Facts | None, last: Facts | None) -> str | None:
-    """HP changes on both sides between two battle readings of the same battle."""
+    """HP changes on both sides between two battle readings of the same battle. When the player's
+    Pokémon in a battler slot changed (a switch), the one sent out is compared with its party entry
+    in ``first`` and the one called back with its party entry in ``last`` (WP7.41: Magikarp sent out
+    took a Scratch, 17→14, and the switch's result did not say so; Qwen T2654, T2668)."""
     if first is None or last is None or first.battle is None or last.battle is None:
         return None
     parts = []
     by_key = {(x.side, x.battler): x for x in first.battle.battlers}
     for y in last.battle.battlers:
         x = by_key.get((y.side, y.battler))
-        if x is None or x.absent or y.absent or x.personality != y.personality:
+        if x is None or x.absent or y.absent:
+            continue
+        if x.personality != y.personality:
+            if y.side == "player":
+                parts += _switched_hp(first, last, x, y)
             continue
         if y.side == "player" and x.hp != y.hp:
             parts.append(f"your {y.species} HP {x.hp}→{y.hp}/{y.max_hp}" + (" (fainted)" if y.hp == 0 else ""))
         elif y.side == "opponent" and x.hp_percent != y.hp_percent:
             parts.append(f"foe {y.species} HP {x.hp_percent}%→{y.hp_percent}%" + (" (fainted)" if y.hp == 0 else ""))
     return ", ".join(parts) if parts else None
+
+
+def _switched_hp(first: Facts, last: Facts, out, came) -> list[str]:
+    """HP phrases for a switch in one battler slot: the Pokémon called back (``out``, its battle HP in
+    ``first`` against its party HP in ``last``) and the one sent out (``came``, its party HP in
+    ``first`` against its battle HP in ``last``), each only when it changed."""
+    parts = []
+    gone = next((m for m in last.party if m.usable and m.personality == out.personality), None)
+    if gone is not None and gone.hp != out.hp:
+        parts.append(f"your {out.species} HP {out.hp}→{gone.hp}/{gone.max_hp}" + (" (fainted)" if gone.hp == 0 else ""))
+    was = next((m for m in first.party if m.usable and m.personality == came.personality), None)
+    if was is not None and was.hp != came.hp:
+        parts.append(f"your {came.species} HP {was.hp}→{came.hp}/{came.max_hp}" + (" (fainted)" if came.hp == 0 else ""))
+    return parts
 
 
 def _merge(segs: list[_Seg]) -> list[_Seg]:
@@ -4015,6 +4098,10 @@ def _choose_phrase(c: ChooseRun) -> str:
             return f'"{name}" could mean {_or(c.names)}; nothing was chosen. Send one of these'
         listed = ", ".join(c.names) if c.names else "none"
         return f'"{name}" is not an entry of this menu, so nothing was chosen. The entries are: {listed}'
+    if c.ended == "pocket":
+        if not c.records:
+            return f"the bag already shows the {c.label} pocket, so nothing was pressed"
+        return f"the pocket changed to {c.label}"
     if c.ended == "stuck":
         return f"the cursor could not be moved to {c.label}, so nothing was chosen"
     last = c.records[-1] if c.records else None
@@ -4285,6 +4372,7 @@ def _changes(records: list[PressRecord], start: Facts, end: Facts) -> list[str]:
         in_battle = start.mode == BATTLE or end.mode == BATTLE or hp
         if m.hp != old.hp and not in_battle:
             out.append(f"{name} HP {old.hp}→{m.hp}/{m.max_hp}.")
+        out += _status_sentences(old, m)
     return out + _after_wipe(records, end)
 
 
@@ -4352,6 +4440,64 @@ def _no_effect_sentence(seen: Sequence[str], records: list[PressRecord], start: 
     if not before or have != now:
         return None
     return f"{before[0].name} was not used: it is still in your bag (x{now})."
+
+
+_MENU_MESSAGE_DETAILS = ("battle_party_menu", "party_submenu")
+"""The battle's Pokémon list and its submenu: a message the game prints there and closes back to the
+list is a refusal ("WARTORTLE is already\\nin battle!")."""
+
+
+def _menu_message_sentence(auto_records: list[PressRecord]) -> str | None:
+    """'The game said: "WARTORTLE is already in battle!"' when auto-advance closed a message on the
+    battle's Pokémon list that went back to the list (SHIFT on the Pokémon already out, one with no
+    HP left, one that cannot be switched out); else None. The message is the game's own, as it was on
+    screen (WP7.41: the result said only "a message appeared ... and now the Pokémon list is open",
+    and a 26B chose the Pokémon in battle again, Gemma T2721 and T2725)."""
+    said = []
+    for r in auto_records:
+        mb, ma = r.before.mode_state, r.after.mode_state
+        if mb.mode == BATTLE and ma.mode == BATTLE and kind(mb) == TEXT and mb.text \
+                and ma.detail in _MENU_MESSAGE_DETAILS:
+            said.append(" ".join(mb.text.split()))
+    if not said:
+        return None
+    return "The game said: " + " ".join(f'"{s}"' for s in said)
+
+
+BALL_ESCAPES = ("Oh, no! The POKéMON broke free!", "Aww! It appeared to be caught!", "Aargh! Almost had it!",
+                "Shoot! It was so close, too!")
+"""What the game prints when a thrown ball does not hold (``sText_PkmnBrokeFree`` and the three after
+it in battle_message.c, after 0 to 3 shakes), each on one line."""
+
+
+def _ball_sentence(seen: Sequence[str], records: list[PressRecord], start: Facts) -> str | None:
+    """"The wild Zubat broke free." when the act showed one of ``BALL_ESCAPES``, with the foe's
+    species from the battle readings of the act; else None (WP7.41: a throw that failed read only
+    "Chose USE and the turn played out. Bag lost Poké Ball x1.", Qwen T2617)."""
+    if not any(" ".join(t.split()) in BALL_ESCAPES for t in seen):
+        return None
+    foe = None
+    for f in [start] + [r.before for r in records]:
+        battle = getattr(f, "battle", None)
+        if battle is not None:
+            foe = next((b for b in battle.opponents if not b.absent), foe)
+            if foe is not None:
+                break
+    return f"The wild {foe.species} broke free." if foe is not None else "The Pokémon broke free."
+
+
+_STATUS_CURED = {"sleep": "{name} woke up.", "freeze": "{name} thawed out."}
+"""How a status condition that ended is told (``_status_sentences``); any other is "X's <status> was
+cured." (paralysis, poison, burn, bad poison)."""
+
+
+def _status_sentences(old, new) -> list[str]:
+    """"Wartortle's paralysis was cured." for each status condition the party member ``old`` had and
+    ``new`` (the same member later) has not, from the party's status field (WP7.41: a Parlyz Heal used
+    from the bag was told only in the text the game printed)."""
+    name = _display_name(new.species, new.nickname)
+    return [_STATUS_CURED.get(s, "{name}'s %s was cured." % s).format(name=name)
+            for s in old.status_names if s not in new.status_names]
 
 
 def _bag_counts(snap) -> dict[str, int]:
