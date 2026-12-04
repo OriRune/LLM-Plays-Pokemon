@@ -40,6 +40,7 @@ from harness.core.reply import action_from_json, field_problem, retry_message, s
 from harness.gen3.actions import PASSED_TRAINER, GoRun, WalkRun, _cut_short_sentence, _step_word
 from harness.gen3.explore import Explorer, MapMemory, _sides_in_view, _tiles_label
 from harness.gen3.mode import GRID, Choice, Menu, choice_text, move_grid_note
+from tests.test_parts import wp743_old_words
 from tests.test_wp739 import wp739_old_words
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -242,7 +243,7 @@ def test_rom_another_places_exits_are_judged_by_its_latest_visit_t468(adapter):
     for t in range(455, 468):
         adapter.observe()
         r = _act(adapter, turns[t]["actions"])
-        assert r.feedback == turns[t]["feedback"].rstrip(), t     # logged after WP7.39: its words
+        assert wp743_old_words(r.feedback) == turns[t]["feedback"].rstrip(), t   # logged after WP7.39: its words
     o = adapter.observe()
     assert o.location == "Route 2"
     assert (25, 5) not in pewter.reach and pewter.reach_visit == pewter.visit

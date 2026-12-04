@@ -2425,7 +2425,7 @@ class Executor:
             else:
                 ex.ended, event = "moved_off", WALK_FAILED
         if event == MAP_CHANGED:
-            ex.entered = before.location
+            ex.entered = getattr(before, "place", before.location)
         return before, cleared, event
 
     def _go(self, go: GoRun, index: int, before: Facts, cleared: bool, log: TextLog,
@@ -2458,14 +2458,13 @@ class Executor:
         terrain = pathfind.read_terrain(self.bridge, self.profile)
         self._avoid(go, terrain, s)
         best = choose_exit(terrain, (s.x, s.y), terrain.player_elevation, res.options, go.stops)
-        names = self.places.names()
         if best is None:
             link = res.options[0][1]
-            go.link, go.toward, go.ended = link, names.get(link.dest, link.dest), "no_way"
+            go.link, go.toward, go.ended = link, self.places.node_name(link.dest_node), "no_way"
             go.why = pathfind.why_no_way(terrain, (s.x, s.y), terrain.player_elevation, link.tiles[0])
             return before, cleared, WALK_FAILED
         _, _, link, tile = best
-        go.link, go.toward, go.target = link, names.get(link.dest, link.dest), tile
+        go.link, go.toward, go.target = link, self.places.node_name(link.dest_node), tile
         before, cleared, event = self._walk(go, index, before, cleared, log, settles, records)
         if event is None and is_edge(link):
             # On the edge tile: one press across it.
@@ -2484,10 +2483,10 @@ class Executor:
         if event == MAP_CHANGED:
             after = before.snapshot
             now = f"{after.map_group}.{after.map_num}"
-            go.entered = before.location
-            go.reached = now in res.goal_keys
+            go.entered = getattr(before, "place", before.location)
+            go.reached = self.places.arrived(now, res)
             if not go.reached:
-                go.next_up = self.places.next_place(now, res.goal_keys)
+                go.next_up = self.places.next_place(now, res.goal_nodes or res.goal_keys)
         elif event is None:      # a warp walk that ended without the map changing (should not happen)
             go.ended, event = "moved_off", WALK_FAILED
         return before, cleared, event
@@ -3399,7 +3398,7 @@ def _event_of(r: PressRecord) -> _Seg:
     mb, ma = b.mode_state, a.mode_state
     sb, sa = b.snapshot, a.snapshot
     if (sb.map_group, sb.map_num) != (sa.map_group, sa.map_num):
-        where = a.location + (", the place you just left" if r.back else "")
+        where = getattr(a, "place", a.location) + (", the place you just left" if r.back else "")
         return _Seg("map", f"entered {where}", button=btn, runs={r.run})
     if r.sign is not None:
         return _Seg("sign", f"walked into the sign at ({r.sign[0]},{r.sign[1]}) and read it", button=btn)
@@ -3850,7 +3849,7 @@ def _auto_sentence(auto_records: list[PressRecord], auto: dict[str, Any]) -> str
         if b.mode == BATTLE and a.mode != BATTLE:
             events.append(_battle_end_words(b, a))
         if (b.snapshot.map_group, b.snapshot.map_num) != (a.snapshot.map_group, a.snapshot.map_num):
-            events.append(f"entered {a.location}")
+            events.append(f"entered {getattr(a, 'place', a.location)}")
         passed = _passed_words(r)
         if passed:
             events.append(passed)

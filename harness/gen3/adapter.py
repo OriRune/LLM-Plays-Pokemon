@@ -164,6 +164,7 @@ from harness.gen3.explore import (SAME_TEXT_TIMES, Explorer, Target, WayReader, 
                                   read_sign)
 from harness.gen3.facts import Facts, facts_text, place_label, read_facts
 from harness.gen3.mode import choice_text
+from harness.gen3.parts import PartsBook
 from harness.gen3.icons import IconCache
 from harness.gen3.milestones import MilestoneTracker
 from harness.gen3.places import PlaceGuide
@@ -226,6 +227,8 @@ class _ReadingExecutor(Executor):
         super().__init__(bridge, profile)
         self._listener = listener
         self._button: Button | None = None
+        self.part_of = None
+        """Called with every facts read (after ``listener``): sets ``Facts.part`` (WP7.43)."""
 
     def press(self, button, log) -> None:
         self._button = button
@@ -236,6 +239,8 @@ class _ReadingExecutor(Executor):
         button, self._button = self._button, None
         if cleared:
             self._listener(facts, button)
+        if self.part_of is not None:
+            self.part_of(facts)
         return facts, cleared
 
 
@@ -255,7 +260,9 @@ class Gen3Adapter:
         self.executor = _ReadingExecutor(bridge, self.profile, self._on_reading)
         self.tracker = MilestoneTracker()
         self.explorer = Explorer()
+        self.explorer.parts = PartsBook.from_rom(bridge, self.profile)   # places of several parts (WP7.43)
         self.executor.places = PlaceGuide(self.explorer)   # go_to names places from this memory
+        self.executor.part_of = self._set_part
         self.executor.explore_target = self._explore_target   # an explore walks to this memory's target (WP7.33)
         self._flags = Reader(bridge, self.profile)
         self._ways = WayReader()
@@ -335,6 +342,18 @@ class Gen3Adapter:
         self._battle_watch.see(facts)
         self.events.see(facts, *read_story_bytes(self.bridge, self._flags), profile=self.profile)
         self.status_clock.see(facts.party, self.events.acts)
+
+    def _set_part(self, facts: Facts) -> None:
+        """``Facts.part`` for a reading on a place of several parts (WP7.43): the part of the player's tile
+        when two or more parts of the map are known to the memory (``PartsBook.word``), else left None."""
+        if facts.data.get("intro") or self.explorer.parts is None:
+            return
+        s = facts.snapshot
+        key = f"{s.map_group}.{s.map_num}"
+        word = self.explorer.parts.word(self.explorer.maps.get(key), key, (s.x, s.y))
+        if word:
+            object.__setattr__(facts, "part", word)
+            facts.data["part"] = word
 
     def _tilemap_for(self, facts: Facts) -> TileMap | None:
         if self._reading is not None and self._reading[0] is facts:
