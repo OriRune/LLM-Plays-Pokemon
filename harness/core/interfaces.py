@@ -412,6 +412,11 @@ class ActResult:
     (the target's line, or None) and ``kind`` (the adapter's class of target, or None). An adapter may
     add more."""
 
+    moment: str | None = None
+    """A moment worth a comment that this act ended on, as a short plain phrase the core can put in a
+    sentence ("a conversation just ended", "a battle turn just played out"), or None. Only the
+    ``character`` switch reads it (WP8.22): the next prompt asks for a comment on it."""
+
 
 @dataclass(frozen=True)
 class Scenario:

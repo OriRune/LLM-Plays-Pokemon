@@ -107,8 +107,9 @@ is an error.
 ``character`` (opt-in, in no preset, needs ``commentary`` and ``knowledge_base``; WP8.21, the user's wish of
 Dec 3, 2026 that a run be entertaining to watch) gives the model a character sheet it writes itself before its
 first turn (traits as leanings, tastes, a few lines of backstory, how it speaks; ``[character]``), shows it
-every turn as "Your character", asks for the ``comment`` on every turn in that voice, and lets a reflection
-rewrite the sheet. A run with a character plays differently: it is its own condition and stays out of
+every turn as "Your character", asks for a ``comment`` in that voice at the moments worth one (since WP8.22
+optional, with an invitation after ``[character] quiet_turns`` quiet turns), shows the model its own comments
+(``comments_in_history``, and "What you said here before") and lets a reflection rewrite the sheet. A run with a character plays differently: it is its own condition and stays out of
 measured comparisons. ``[character]`` with a ``voice`` or ``presets`` and the switch off is an error.
 
 ``walk_around`` (opt-in, in no preset, needs ``pathfinder``) is help that acts: when the model's
@@ -164,6 +165,7 @@ __all__ = [
     "THINKING_REFLECTIONS",
     "THINKING_STYLES",
     "apply_overrides",
+    "comments_in_history",
     "is_private_host",
     "load_config",
     "parse_config",
@@ -907,22 +909,38 @@ class CharacterConfig:
     """The ``character`` help switch (WP8.21): a character sheet the model writes itself and plays in its
     comments. See ``harness.core.character``. Only read with the switch on."""
 
-    sheet_tokens: int = 150
-    """The sheet is cut past this many tokens (estimated), at a line where it can be: it is shown every turn."""
+    sheet_tokens: int = 200
+    """The sheet is cut past this many tokens (estimated), at a whole sentence where it can be: it is shown every
+    turn. The sheet call asks for half as many words. 150 before WP8.22, whose sheet has six parts."""
     voice: str = ""
     """A voice chosen by the person running the game (one line), or empty: the model then invents its own.
     With a voice the model writes the rest of the sheet around it."""
     presets: tuple[str, ...] = ()
     """Short character outlines (one line each, at most 8) the model may take, mix or ignore."""
     backstory: bool = True
-    """Ask for a few lines of backstory in the sheet."""
+    """Ask, in the sheet's Who part, for a sentence on why the character plays."""
     comment_tokens: int = 80
     """Replaces ``prompt.comment_tokens`` with the switch on: a comment in a voice runs longer than a plain one."""
     max_tokens: int = 500
     """Output token cap of the call that writes the sheet (replaces model.max_tokens)."""
+    comments_in_history: bool = True
+    """Replaces ``prompt.comments_in_history`` with the switch on (WP8.22): the model's own comments are
+    shown in its recent turns, so a character remembers what it said. False shows them only when
+    ``prompt.comments_in_history`` is true. See ``comments_in_history``."""
+    said_here: int = 3
+    """With the switch on and ``help.ram_facts``: "What you said here before" lists at most this many of the
+    model's earlier comments made in the current place (older than the turns shown in its recent turns),
+    newest first. 0 never shows it (the comments are still kept)."""
+    quiet_turns: int = 15
+    """With the switch on the comment is optional (the user's wish of Dec 3, 2026: a line after every step was
+    too much). After this many answered turns in a row with no comment, the next prompt invites one, once; the
+    count then starts again. 0 never invites."""
 
     def __post_init__(self) -> None:
         _set(self, "sheet_tokens", _int("character.sheet_tokens", self.sheet_tokens, 30, 600))
+        _bool("character.comments_in_history", self.comments_in_history)
+        _set(self, "said_here", _int("character.said_here", self.said_here, 0, 10))
+        _set(self, "quiet_turns", _int("character.quiet_turns", self.quiet_turns, 0))
         if not isinstance(self.voice, str):
             raise ConfigError(f"character.voice: expected a string, got {self.voice!r}")
         voice = self.voice.strip()
@@ -1019,6 +1037,17 @@ class Config:
                 "character: a voice or presets are given but help.character is off; turn help.character on to use "
                 "them, or remove them"
             )
+
+
+def comments_in_history(config: Config) -> bool:
+    """Whether the model's own comments are shown in its recent turns: ``prompt.comments_in_history``, or,
+    with ``help.character`` on, ``character.comments_in_history`` (true by default: a character has to
+    remember what it said; WP8.22). Only with ``help.commentary``."""
+    if not config.help.commentary:
+        return False
+    if config.help.character:
+        return config.prompt.comments_in_history or config.character.comments_in_history
+    return config.prompt.comments_in_history
 
 
 _SECTIONS: dict[str, type] = {

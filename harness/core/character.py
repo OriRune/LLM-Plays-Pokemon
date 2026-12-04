@@ -3,8 +3,10 @@
 The user's wish of Dec 3, 2026: a run should be entertaining to watch, with a model that has a personality
 and says what it thinks in its comments. Before its first turn, when the trial's memory holds no sheet (a
 fresh game, or a resume whose memory has none), the model is asked once to make up the character it will
-be: traits as leanings, likes and dislikes, a few lines of backstory (``[character] backstory``) and how it
-speaks. ``[character] voice`` is a voice the person running the game chose (the model then writes the rest
+be (since WP8.22, after the user's persona findings): who it is with a concrete anchor or two (and why it plays,
+``[character] backstory``), its disposition with a flaw, its moves ("when ..., I ..."), what it does under
+pressure, an optional concrete limit, and how it speaks, described as a manner. Until WP8.22 the parts were
+traits, likes, dislikes, backstory and voice: lists of likes that the model then dragged everything back to. ``[character] voice`` is a voice the person running the game chose (the model then writes the rest
 of the sheet around it); ``[character] presets`` are short outlines it may take, mix or ignore. With the
 ``screenshot`` switch on the call also shows the game as it looks now, which the first turn would show
 anyway, so the tastes can be about what the game has.
@@ -40,6 +42,7 @@ __all__ = [
     "CHARACTER_FILE",
     "CHARACTER_SEED_OFFSET",
     "CHARACTER_TITLE",
+    "SHEET_PARTS",
     "SheetOutcome",
     "append_log",
     "build_sheet_prompt",
@@ -62,25 +65,39 @@ CHARACTER_TITLE = "Your character"
 MIN_WORDS = 12
 """A reply with fewer words than this is not a sheet."""
 
+# The sheet's parts follow the user's multi-persona chat project (PERSONA_GUIDE.md, WP8.22): characters
+# written as what they do when something happens stayed alive, while lists of likes ("fiery creatures, mountain
+# paths") made the model drag everything back to its own nouns; "when X, I do Y" fires where "may" does not;
+# one or two concrete anchors beat trait lists; a stated reaction under pressure; a limit only when concrete;
+# and a voice described as a manner, never as a list of words, which a small model reads as a checklist.
+# Generic: no game, creature, place or rule of any game is named.
 _SHEET_RULES = """\
-You are about to play a video game through an emulator, and people will watch you play. Before you start, make up the character you will be while you play: a player with leanings, tastes and a way of speaking of their own. While you play you will write a short comment every turn in this character's voice; your reasoning and your button presses stay plain.
+You are about to play a video game through an emulator, and people will watch you play. Before you start, make up the character you will be while you play: a player with their own ways of reacting and their own way of speaking. While you play you will comment in this character's voice when something is worth it; your reasoning and your button presses stay plain.
 
 Write your character sheet in these parts, each on its own line and starting with its name:
-Traits: three or four leanings, such as bold or careful, loves to explore or keeps to the path, outgoing or shy, keeps fighting or plays it safe when things go badly.
-Likes: what you are drawn to among what a game can show you: kinds of creatures or characters, looks and designs, colours, places, kinds of powers.
-Dislikes: one or two things you are less fond of.{backstory}
-Voice: how you speak in your comments, with one short example line.
+Who: one sentence about who you are, with one or two concrete anchors, such as a place you come from, something you carry or a person you think of.{backstory}
+Disposition: two or three traits, at least one of them a flaw that gets you into trouble.
+Moves: what you do when things happen, written as "when ..., I ...": your main way of reacting and a second one, such as what you do when you meet someone and when you find something new.
+Pressure: what you do when things go badly: when you lose, when you are stuck, when someone on your side is hurt.
+Limits: optional. One concrete thing you never talk about or never do.
+Voice: how you speak, described as a manner (short or long sentences, plain or grand words, what you joke about), with one short example line. Do not list words or phrases to use.
 
-These are leanings, not rules: they may tip a choice between options that are otherwise close, and they never rule one out. A careful player still fights when it must, and something you dislike may still be the best thing to have.
-Keep the whole sheet under {words} words. Do not plan the game or guess what is in it.
+Write what you do, not lists of things you like. Your traits tip a choice only between options that are otherwise close, and never rule one out: a careful player still fights when it must.
+The game gives the player a name of its own, which you will see while you play: that name is yours, so give yourself no other name and write no Name line.
+Keep the whole sheet under {words} words, each part a sentence or two. Do not plan the game or guess what is in it.
 Answer with the sheet only, as plain text: no JSON, no title, no Markdown."""
 
-_BACKSTORY = "\nBackstory: two or three sentences about who you are and why you play."
+_BACKSTORY = " Add in a second sentence why you play."
+
+SHEET_PARTS = ("Who", "Disposition", "Moves", "Pressure", "Limits", "Voice")
+"""The parts the sheet call asks for, in order (``Limits`` optional)."""
 
 
 def sheet_rules(cfg: CharacterConfig) -> str:
     """The system message of the sheet call."""
-    words = max(20, cfg.sheet_tokens * 2 // 3)   # about 100 words for 150 tokens, with room before the cut
+    # Half a word a token: a sheet runs near 6 characters (1.5 tokens) a word, so the 100 words asked for at 150
+    # tokens before WP8.22 came to about 160 tokens and were cut (Haiku's sheet of Dec 3, 2026).
+    words = max(20, cfg.sheet_tokens // 2)
     return _SHEET_RULES.format(backstory=_BACKSTORY if cfg.backstory else "", words=words)
 
 

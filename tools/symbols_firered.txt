@@ -24,6 +24,7 @@ gBattleMons
 gBattlersCount
 gActiveBattler
 gBattleOutcome
+gBattleResults                  # struct BattleResults (include/battle.h); battleTurnCounter (u8) at +0x13
 gBattleMainFunc
 gBattleControllerExecFlags
 gDisplayedStringBattle

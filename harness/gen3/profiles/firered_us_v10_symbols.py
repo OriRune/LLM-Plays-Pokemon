@@ -42,6 +42,7 @@ SYMBOLS = {
     "gBattlersCount":                                             (0x02023BCC, 0x1),  # g
     "gActiveBattler":                                             (0x02023BC4, 0x1),  # g
     "gBattleOutcome":                                             (0x02023E8A, 0x1),  # g
+    "gBattleResults":                                             (0x03004F90, 0x44),  # g
     "gBattleMainFunc":                                            (0x03004F84, 0x4),  # g
     "gBattleControllerExecFlags":                                 (0x02023BC8, 0x4),  # g
     "gDisplayedStringBattle":                                     (0x0202298C, 0x12C),  # g
