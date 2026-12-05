@@ -91,10 +91,16 @@ def test_a_model_goal_with_the_same_words_is_left_out_of_its_own_list_and_never_
     assert aside(k) == [("Something else", 4)]
     # a pinned goal that the model already had as its own comes off the model's lists, with changes logged
     k2 = KnowledgeBase()
-    k2.apply(["Alpha beta", "Gamma"], [], turn=1, side_goals=["alpha  BETA"])
+    # (since WP8.26 a side goal equal to a main goal is taken off at once, so the two lists are tested apart)
+    k2.apply(["Alpha beta", "Gamma"], [], turn=1)
     changes = k2.apply(None, [], turn=2, pinned=["Alpha beta"])
-    assert [c.kind for c in changes] == ["pinned", "goals", "side_goals"]
-    assert k2.goals == ("Gamma",) and k2.side_goals == () and k2.set_aside == ()
+    assert [c.kind for c in changes] == ["pinned", "goals"]
+    assert k2.goals == ("Gamma",) and k2.set_aside == ()
+    k3 = KnowledgeBase()
+    k3.apply(["Gamma"], [], turn=1, side_goals=["alpha  BETA", "Delta"])
+    changes = k3.apply(None, [], turn=2, pinned=["Alpha beta"])
+    assert [c.kind for c in changes] == ["pinned", "side_goals"]
+    assert k3.goals == ("Gamma",) and k3.side_goals == ("Delta",) and k3.set_aside == ()
 
 
 def test_same_words_means_the_same_tokens_in_order():
