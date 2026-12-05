@@ -1,0 +1,51 @@
+# The hosted Qwen3.8 Flash long game (configs/long_qwen38flash_later.toml, turns 455 to 1553) continued on the
+# local Qwen4-35B-A3B (UD-Q4_K_M) on Strata with vision (`strata runtime start --profile qwen4-ud-q4-k-m`):
+# configs/long_strata_qwen_from_hosted.toml with the model name of configs/bench_strata_qwen4_later_base.toml,
+# nothing else. A new model on the hosted game's memory, so a chain of its own (the user's decision of Dec 4, 2026).
+#   .venv/bin/python -m harness run configs/long_strata_qwen4_from_hosted.toml \
+#     --resume runs/20261203-160900_qwen-qwen3.8-flash_resume_full --budget 2000
+
+[model]
+base_url = "http://127.0.0.1:8080/v1"
+name = "Qwen4-35B-A3B-UD-Q4_K_M"
+temperature = 0.2
+max_tokens = 500
+thinking = "medium"
+thinking_style = "reasoning_effort"
+thinking_max_tokens = 2000
+thinking_reflections = "none"
+# Strata can be ended by earlyoom and restarts in one to three minutes (AGENTS.md, outage wait).
+outage_wait_s = 300
+request_timeout_s = 180.0
+json_schema = false
+
+[help]
+preset = "full"
+notes = false
+commentary = true
+knowledge_base = true
+reflection = true
+side_goals = true
+pathfinder = true
+walk_around = true
+place_notes = true
+thinking_on_demand = true
+explore_target = true
+menu_choice = true
+asked_line = true
+event_log = true
+goal_check = true
+
+[run]
+scenario = "open_run"
+trials = 1
+rom_path = "../Pokemon Fire Red.gba"
+runs_dir = "../runs"
+base_seed = 1000
+checkpoint_interval = 50
+
+# The rays map (row spans plus what lies along the four lines from the player): Gemma 12B answered
+# 92% of 423 questions about real maps right with it, 84% with spans, 73% with the grid (tools/probe_map.py).
+[prompt]
+map_style = "rays"
+choice_types = false
