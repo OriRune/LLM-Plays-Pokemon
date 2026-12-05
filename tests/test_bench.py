@@ -229,7 +229,8 @@ def test_a_config_can_be_held_to_some_tests(tmp_path, capsys):
     arm = _config(tmp_path / "b")
     jobs = bench.plan([str(base), f"{arm}@H2,h4"], bench.pick_tests(None, "skills"), 3)
     assert [(j.config_path, j.test.id) for j in jobs][::3] == [
-        (base, "H1"), (base, "H2"), (base, "H3"), (base, "H4"), (base, "H3G"), (base, "H4G"), (arm, "H2"), (arm, "H4")]
+        (base, "H1"), (base, "H2"), (base, "H3"), (base, "H4"), (base, "H3G"), (base, "H4G"), (base, "H3C"), (base, "H3GC"),
+        (arm, "H2"), (arm, "H4")]
     assert bench.main(["run", str(base), f"{arm}@H1", "--tests", "H1,H2", "--seeds", "2", "--dry-run"]) == 0
     assert "6 trials planned" in capsys.readouterr().out
     with pytest.raises(ValueError, match="unknown bench test"):

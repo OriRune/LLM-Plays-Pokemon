@@ -542,6 +542,10 @@ class Recipe:
     """Goals set by the person running the game, written into the knowledge sidecar's ``pinned`` list
     (WP8.12: the model sees them as "Goals set by the person running this game" and cannot change them):
     a test of whether a model can carry out a skill when it is the goal (H3G, H4G)."""
+    drop_goals: tuple[str, ...] = ()
+    """Goals taken out of the knowledge sidecar entirely (``drop_goals``: the goals, side goals and everything
+    kept per goal for them), the rest of the memory as it was: a test of the same save without a goal that
+    pulls the model off the task (H3C, H3GC, WP8.26)."""
     note: str = ""
 
 
@@ -594,6 +598,15 @@ RECIPES: dict[str, Recipe] = {
     "h4g_swap_goal": Recipe("20261203-053515_gemma-4-12b-it-qat-q4_0_resume_full", "checkpoints/turn_002650.state",
                             memory=True, pinned=("Train Magikarp until it gains a level.",),
                             note="as h4_swap_train, with the pinned goal \"Train Magikarp until it gains a level.\""),
+    # WP8.26: H3 and H3G without the inherited goal about the unreachable item ball (held as a goal and as a
+    # side goal in that save), which pulled every model off the task in the Dec 3, 2026 skills bench.
+    "h3c_catch_clean": Recipe("20261203-053515_gemma-4-12b-it-qat-q4_0_resume_full", "checkpoints/turn_002600.state",
+                              memory=True, drop_goals=("Check the item ball at (24,6)",),
+                              note="as h3_catch, without the goal \"Check the item ball at (24,6)\""),
+    "h3gc_catch_goal_clean": Recipe("20261203-053515_gemma-4-12b-it-qat-q4_0_resume_full",
+                                    "checkpoints/turn_002600.state", memory=True, pinned=("Catch a wild Pokémon.",),
+                                    drop_goals=("Check the item ball at (24,6)",),
+                                    note="as h3g_catch_goal, without the goal \"Check the item ball at (24,6)\""),
     "e5_heal": Recipe("20261130-185513_openai-gpt-6-luna_open_run_full", "checkpoints/turn_000050.state", 76,
                       note="GPT-6 Luna run; Bulbasaur at 3/25 beside the Pokémon Center"),
 }
@@ -711,12 +724,48 @@ def build_one(name: str, recipe: Recipe, from_runs: Path, out_dir: Path) -> list
             knowledge["pinned"] = list(recipe.pinned)
             kpath.write_text(json.dumps(knowledge, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
             lines.append("  pinned goals: " + "; ".join(recipe.pinned))
+        if recipe.drop_goals:
+            kpath = dst.with_name(dst.name + KNOWLEDGE_SUFFIX)
+            knowledge, dropped = drop_goals(json.loads(kpath.read_text(encoding="utf-8")), recipe.drop_goals)
+            kpath.write_text(json.dumps(knowledge, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+            lines.append("  goals taken out: " + "; ".join(dropped))
         lines.append(f"  saved with memory (loop turn {loop['turn']}; knowledge from "
                      f"{(recipe.memory_from or recipe.checkpoint)})")
     else:
         adapter.bridge.save_state(dst)
     lines.append("  facts: " + describe_facts(facts))
     return lines
+
+
+GOAL_KEYED = ("goals_written", "side_goals_written", "goals_reviewed", "side_goals_reviewed", "goals_laddered")
+"""Knowledge-sidecar maps keyed by a goal's text (``KnowledgeBase.to_json``)."""
+
+
+def drop_goals(knowledge: dict[str, Any], goals: Iterable[str]) -> tuple[dict[str, Any], list[str]]:
+    """A copy of a knowledge sidecar's JSON without ``goals`` (exact texts): out of ``goals`` and
+    ``side_goals``, the maps keyed by goal (``GOAL_KEYED``) and ``done_asked`` (kept only while its goal is
+    held). Keys left empty are removed, as ``to_json`` leaves them out. Nothing else changes: entries,
+    place notes and ``done_twice`` (goals already taken off) stay. Returns the copy and the texts found;
+    ValueError when a goal is in neither list (the recipe no longer fits its save)."""
+    goals = tuple(goals)
+    out = json.loads(json.dumps(knowledge))
+    gone = set(goals)
+    found = [g for g in goals if g in out.get("goals", []) or g in out.get("side_goals", [])]
+    missing = [g for g in goals if g not in found]
+    if missing:
+        raise ValueError(f"drop_goals: not a goal or side goal of this save: {missing}")
+    for key in ("goals", "side_goals"):
+        if key in out:
+            out[key] = [g for g in out[key] if g not in gone]
+    for key in GOAL_KEYED:
+        if isinstance(out.get(key), dict):
+            out[key] = {g: v for g, v in out[key].items() if g not in gone}
+    if isinstance(out.get("done_asked"), list):
+        out["done_asked"] = [a for a in out["done_asked"] if not (isinstance(a, dict) and a.get("text") in gone)]
+    for key in ("side_goals", *GOAL_KEYED, "done_asked"):
+        if key in out and not out[key]:
+            del out[key]
+    return out, found
 
 
 def set_party_hp(adapter, slot: int, hp: int) -> str:

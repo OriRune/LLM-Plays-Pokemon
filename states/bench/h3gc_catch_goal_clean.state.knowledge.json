@@ -1,0 +1,905 @@
+{
+ "v": 1,
+ "goals": [
+  "Explore Mt. Moon - B2F"
+ ],
+ "entries": [
+  {
+   "name": "Oak lead",
+   "text": "Mom said Prof. Oak, next door, was looking for me in Pallet Town.",
+   "written": 3,
+   "changed": 3,
+   "basis": "told",
+   "place": "Pallet Town"
+  },
+  {
+   "name": "starter choice",
+   "text": "Professor Oak gave RED a Squirtle (Lv 5) after choosing it from three Poké Balls on his table.",
+   "written": 25,
+   "changed": 25,
+   "basis": "saw",
+   "place": "Pallet Town - Professor Oak's Lab"
+  },
+  {
+   "name": "controls note",
+   "text": "Walking into a blocked tile turns the character without moving, and A talks to whatever is faced.",
+   "written": 25,
+   "changed": 25,
+   "basis": "saw",
+   "place": "Pallet Town - Professor Oak's Lab"
+  },
+  {
+   "name": "battle controls",
+   "text": "In a battle, A opens FIGHT with the cursor on TACKLE, pressing A again uses Tackle. Repeated A presses advance the text. Won a wild Pidgey battle on Route 1 this way.",
+   "written": 32,
+   "changed": 40,
+   "basis": "saw",
+   "place": "Route 1"
+  },
+  {
+   "name": "rival battle",
+   "text": "Rival Blue challenged me in Oak's lab right after I got Squirtle, and I beat his Bulbasaur. Squirtle reached Lv 6.",
+   "written": 32,
+   "changed": 32,
+   "basis": "saw",
+   "place": "Pallet Town - Professor Oak's Lab"
+  },
+  {
+   "name": "battle with wild Pokemon",
+   "text": "Pressing A twice in battle opens FIGHT and uses Tackle; repeated A advances text. Won the Route 1 Pidgey fight this way, gaining EXP.",
+   "written": 52,
+   "changed": 52,
+   "basis": "saw",
+   "place": "Viridian City"
+  },
+  {
+   "name": "private property blockade",
+   "text": "A man at the east path near (22,11) in Viridian City forbids passing and blocks movement there every time. Do not retry that path without a new reason.",
+   "written": 92,
+   "changed": 99,
+   "basis": "saw",
+   "place": "Viridian City"
+  },
+  {
+   "name": "forbidden east path",
+   "text": "The man at the east path near (22,11) in Viridian City says 'I absolutely forbid you from going through here!' and blocks passage every time. Retrying wastes turns.",
+   "written": 100,
+   "changed": 100,
+   "basis": "saw",
+   "place": "Viridian City"
+  },
+  {
+   "name": "Oak's Parcel",
+   "text": "The Viridian City Mart clerk gave me Oak's Parcel, which must be delivered to Prof. Oak in Pallet Town. It is a key item.",
+   "written": 107,
+   "changed": 107,
+   "basis": "saw",
+   "place": "Viridian City - Mart"
+  },
+  {
+   "name": "battle leveling",
+   "text": "Pressing A twice then A again uses Tackle in wild battles, and Squirtle reached Lv 7 after the Rattata fight, learning Bubble.",
+   "written": 114,
+   "changed": 114,
+   "basis": "saw",
+   "place": "Route 1"
+  },
+  {
+   "name": "Oak's Parcel delivered",
+   "text": "I delivered Oak's Parcel to Prof. Oak in Pallet Town. He gave me five custom Poké Balls and the parcel was used up.",
+   "written": 121,
+   "changed": 121,
+   "basis": "saw",
+   "place": "Pallet Town - Professor Oak's Lab"
+  },
+  {
+   "name": "battle tip",
+   "text": "Battles are won by pressing A twice (FIGHT then TACKLE) per turn; Caterpie uses String Shot which lowers speed. Squirtle is low on HP, so heal before going on.",
+   "written": 154,
+   "changed": 154,
+   "basis": "saw",
+   "place": "Viridian Forest"
+  },
+  {
+   "name": "Weedle battle",
+   "text": "Wild Weedle uses Poison Sting and String Shot (lowers speed). Tackle won it in about 3 turns.",
+   "written": 163,
+   "changed": 163,
+   "basis": "saw",
+   "place": "Viridian Forest"
+  },
+  {
+   "name": "battle loop",
+   "text": "In wild battles, pressing A twice (FIGHT then TACKLE) per turn works reliably; extra A presses advance the text after a win.",
+   "written": 188,
+   "changed": 188,
+   "basis": "saw",
+   "place": "Viridian Forest"
+  },
+  {
+   "name": "wild battles",
+   "text": "Wild Metapod (Viridian Forest) uses Harden and takes about 3 Tackles to beat; each battle turn is A, A to pick Tackle.",
+   "written": 194,
+   "changed": 194,
+   "basis": "saw",
+   "place": "Viridian Forest"
+  },
+  {
+   "name": "tackle pp",
+   "text": "Squirtle's Tackle ran out of PP (0/35) by turn 203; use BUBBLE (DOWN, A from the move list) instead of TACKLE in battles.",
+   "written": 209,
+   "changed": 209,
+   "basis": "saw",
+   "place": "Viridian Forest"
+  },
+  {
+   "name": "bug catcher rick",
+   "text": "Bug Catcher Rick in Viridian Forest sends Weedle and Caterpie; beating him gave ¥72.",
+   "written": 209,
+   "changed": 209,
+   "basis": "saw",
+   "place": "Viridian Forest"
+  },
+  {
+   "name": "lost to Bug Catcher Doug",
+   "text": "Lost a battle in Viridian Forest to Bug Catcher Doug (Weedle, then Kakuna) after Squirtle was poisoned and fought at low HP. Money paid out ¥88. Heal before trainer fights.",
+   "written": 221,
+   "changed": 221,
+   "basis": "saw",
+   "place": "Viridian City - Pokémon Center 1F"
+  },
+  {
+   "name": "poison",
+   "text": "Weedle's Poison Sting poisons Squirtle and drains HP each turn outside battle moves; keep HP high or cure at a Pokémon Center.",
+   "written": 221,
+   "changed": 221,
+   "basis": "saw",
+   "place": "Viridian City - Pokémon Center 1F"
+  },
+  {
+   "name": "battle with Bubble",
+   "text": "Bubble is the reliable attack when Tackle PP runs low: in battle press A, DOWN, A to use Bubble. Squirtle reached Lv 12 after winning fights in Viridian Forest.",
+   "written": 271,
+   "changed": 271,
+   "basis": "saw",
+   "place": "Viridian Forest"
+  },
+  {
+   "name": "move learning",
+   "text": "When a Pokémon has four moves, the game asks YES/NO to delete a move for a new one. Choosing YES opens the move list to pick which to forget.",
+   "written": 296,
+   "changed": 296,
+   "basis": "saw",
+   "place": "Viridian Forest"
+  },
+  {
+   "name": "Water Gun learned",
+   "text": "Squirtle reached Lv 13 and learned Water Gun by forgetting Tail Whip; to learn a move with four known, press DOWN, A to choose NO or A to choose YES and pick the move to forget.",
+   "written": 300,
+   "changed": 300,
+   "basis": "saw",
+   "place": "Viridian Forest"
+  },
+  {
+   "name": "Bug Catcher Charlie",
+   "text": "Bug Catcher Charlie in Viridian Forest sends Caterpie then Metapod; beating him gave ¥84.",
+   "written": 300,
+   "changed": 300,
+   "basis": "saw",
+   "place": "Viridian Forest"
+  },
+  {
+   "name": "pokemon center healing",
+   "text": "Viridian City Pokémon Center: walk to the nurse and press A, then YES to heal the party to full for free.",
+   "written": 327,
+   "changed": 327,
+   "basis": "saw",
+   "place": "Viridian Forest"
+  },
+  {
+   "name": "wild weedle battles",
+   "text": "Viridian Forest wild Weedle battles repeatedly poison Squirtle; each costs several HP, so heal between fights.",
+   "written": 335,
+   "changed": 335,
+   "basis": "saw",
+   "place": "Viridian Forest"
+  },
+  {
+   "name": "bug catcher sammy",
+   "text": "Bug Catcher Sammy in Viridian Forest sends a Weedle; beating him gave ¥108. Bubble works well against it.",
+   "written": 371,
+   "changed": 371,
+   "basis": "saw",
+   "place": "Viridian Forest"
+  },
+  {
+   "name": "viridian forest exit",
+   "text": "Walking north through Viridian Forest exits to Route 2 and then north into Pewter City.",
+   "written": 379,
+   "changed": 379,
+   "basis": "saw",
+   "place": "Pewter City"
+  },
+  {
+   "name": "Pewter Mart",
+   "text": "Pewter Mart sells Poké Ball ¥200, Potion ¥300, Antidote ¥100, Parlyz Heal ¥200, Awakening ¥250, Burn Heal ¥250.",
+   "written": 419,
+   "changed": 419,
+   "basis": "saw",
+   "place": "Pewter City"
+  },
+  {
+   "name": "Pewter Museum",
+   "text": "Pewter Museum charges ¥50 for a child's ticket and has fossils on display; it has 1F and 2F.",
+   "written": 419,
+   "changed": 419,
+   "basis": "saw",
+   "place": "Pewter City"
+  },
+  {
+   "name": "Pewter gym battle",
+   "text": "Brock's gym trainers include Camper Liam with Geodude and Sandshrew; Squirtle's Bubble is super effective and beat both. Winning gave ¥220.",
+   "written": 450,
+   "changed": 450,
+   "basis": "saw",
+   "place": "Pewter City - Gym"
+  },
+  {
+   "name": "Boulder Badge",
+   "text": "Beat Brock at Pewter Gym with Squirtle's Bubble; received the Boulder Badge.",
+   "written": 454,
+   "changed": 454,
+   "basis": "saw",
+   "place": "Pewter City - Gym"
+  },
+  {
+   "name": "Pewter City East",
+   "text": "The east side of the city is mostly unexplored.",
+   "written": 475,
+   "changed": 475,
+   "basis": "guess",
+   "place": "Pewter City"
+  },
+  {
+   "name": "Pewter City Sign",
+   "text": "A sign at (31,25) says 'PEWTER CITY A Stone Gray City'.",
+   "written": 484,
+   "changed": 484,
+   "basis": "saw",
+   "place": "Pewter City"
+  },
+  {
+   "name": "Garden Repel",
+   "text": "A person at (33,27) is spraying REPEL to keep wild POKéMON out of their garden.",
+   "written": 496,
+   "changed": 496,
+   "basis": "told",
+   "place": "Pewter City"
+  },
+  {
+   "name": "RUNNING SHOES",
+   "text": "Received from Prof. Oak's Aide. Press B to run, but only where there is room.",
+   "written": 527,
+   "changed": 527,
+   "basis": "told",
+   "place": "Route 3"
+  },
+  {
+   "name": "Youngster Ben",
+   "text": "A trainer on Route 3 who sent out Rattata and Ekans. Defeating him rewards money and EXP.",
+   "written": 543,
+   "changed": 543,
+   "basis": "saw",
+   "place": "Route 3"
+  },
+  {
+   "name": "Lass Janice",
+   "text": "A trainer on Route 3 who sent out a Pidgey. Defeated by RED.",
+   "written": 550,
+   "changed": 550,
+   "basis": "saw",
+   "place": "Route 3"
+  },
+  {
+   "name": "Youngster Calvin",
+   "text": "A trainer on Route 3 who sent out a Spearow. Defeated by RED.",
+   "written": 562,
+   "changed": 562,
+   "basis": "saw",
+   "place": "Route 3"
+  },
+  {
+   "name": "blocked_at_29_10",
+   "text": "Movement to the east is blocked at (29,10) and (29,9).",
+   "written": 575,
+   "changed": 575,
+   "basis": "saw",
+   "place": "Route 3"
+  },
+  {
+   "name": "blocked_at_26_8",
+   "text": "Movement is blocked at (26,8) and (27,7) is impassable.",
+   "written": 587,
+   "changed": 587,
+   "basis": "saw",
+   "place": "Route 3"
+  },
+  {
+   "name": "Bug Catcher Greg",
+   "text": "A trainer on Route 3 who uses Weedle, Caterpie, and Metapod. Defeating him rewards money and EXP.",
+   "written": 604,
+   "changed": 604,
+   "basis": "saw",
+   "place": "Route 3"
+  },
+  {
+   "name": "Wartortle Level Up",
+   "text": "Wartortle reached Lv 29 after defeating a wild Paras. It gained +3 ATTACK, +2 DEFENSE, +3 SP. ATK, +2 SP. DEF, and +3 SPEED. MAX. HP 84, ATTACK 49, DEFENSE 61, SP. ATK 49, SP. DEF 54, SPEED 51.",
+   "written": 619,
+   "changed": 2308,
+   "basis": "saw",
+   "place": "Mt. Moon - B1F"
+  },
+  {
+   "name": "Bug Catcher James",
+   "text": "A trainer on Route 3 who uses Caterpie and Metapod. Defeating him rewards money and EXP.",
+   "written": 624,
+   "changed": 624,
+   "basis": "saw",
+   "place": "Route 3"
+  },
+  {
+   "name": "Lass Robin",
+   "text": "A trainer on Route 3 who uses Jigglypuff. Defeated by RED.",
+   "written": 638,
+   "changed": 638,
+   "basis": "saw",
+   "place": "Route 3"
+  },
+  {
+   "name": "Route 3 barriers",
+   "text": "Movement is blocked at (29,10) and (29,9) to the east, and (26,8) is impassable.",
+   "written": 676,
+   "changed": 676,
+   "basis": "saw",
+   "place": "Route 3"
+  },
+  {
+   "name": "Route 3 exploration",
+   "text": "Moving left and right from the current position (55,6) yielded no new areas or items.",
+   "written": 701,
+   "changed": 701,
+   "basis": "saw",
+   "place": "Route 3"
+  },
+  {
+   "name": "Lass Iris",
+   "text": "A trainer who uses Clefairy. Defeated by RED.",
+   "written": 749,
+   "changed": 749,
+   "basis": "saw",
+   "place": "Mt. Moon - 1F"
+  },
+  {
+   "name": "Team Rocket Grunt",
+   "text": "A trainer in Mt. Moon who sends out Sandshrew, Rattata, and Zubat. Defeating them rewards money and EXP.",
+   "written": 775,
+   "changed": 775,
+   "basis": "saw",
+   "place": "Mt. Moon - B2F"
+  },
+  {
+   "name": "man in black",
+   "text": "A Team Rocket member at (18,27) in Mt. Moon - B2F said 'Darn it all! My associates won't stand for this!'",
+   "written": 799,
+   "changed": 2102,
+   "basis": "saw",
+   "place": "Mt. Moon - B2F"
+  },
+  {
+   "name": "unreachable_tile",
+   "text": "The tile at (25,21) in Mt. Moon - B2F is not connected to my current area by any path.",
+   "written": 815,
+   "changed": 815,
+   "basis": "saw",
+   "place": "Mt. Moon - B2F"
+  },
+  {
+   "name": "man in black unreachable",
+   "text": "The man in black at (37,21) is unreachable from my current position.",
+   "written": 843,
+   "changed": 866,
+   "basis": "saw",
+   "place": "Mt. Moon - B2F"
+  },
+  {
+   "name": "north_south_unexplored",
+   "text": "The north and south boundaries of the current area in Mt. Moon - B2F have not been seen yet.",
+   "written": 881,
+   "changed": 881,
+   "basis": "guess",
+   "place": "Mt. Moon - B2F"
+  },
+  {
+   "name": "Wartortle status",
+   "text": "Wartortle is currently paralyzed.",
+   "written": 907,
+   "changed": 2392,
+   "basis": "saw",
+   "place": "Mt. Moon - B1F"
+  },
+  {
+   "name": "wild_geodude_battle",
+   "text": "Wild Geodude appears in Mt. Moon - B2F. It can use Defense Curl to raise its defense and Mud Sport to weaken electricity.",
+   "written": 938,
+   "changed": 1049,
+   "basis": "saw",
+   "place": "Mt. Moon - B2F"
+  },
+  {
+   "name": "Withdraw defense",
+   "text": "Using Withdraw in battle increases the Pokémon's defense.",
+   "written": 1030,
+   "changed": 1030,
+   "basis": "saw",
+   "place": "Mt. Moon - B1F"
+  },
+  {
+   "name": "Paras battle",
+   "text": "Wild Paras Lv 5 appeared at (26,36) in Mt. Moon - B1F. Wartortle is paralyzed.",
+   "written": 1066,
+   "changed": 1066,
+   "basis": "saw",
+   "place": "Mt. Moon - B1F"
+  },
+  {
+   "name": "Bite PP",
+   "text": "Bite has 0/25 PP, so I must use other moves like Bubble or Water Gun.",
+   "written": 1246,
+   "changed": 1246,
+   "basis": "saw",
+   "place": "Mt. Moon - B1F"
+  },
+  {
+   "name": "blocked_at_37_36",
+   "text": "Movement is blocked at (37,36) and (42,36) in Mt. Moon - B1F.",
+   "written": 1402,
+   "changed": 1402,
+   "basis": "saw",
+   "place": "Mt. Moon - B1F"
+  },
+  {
+   "name": "blocked_at_44_31",
+   "text": "Movement is blocked at (44,31) in Mt. Moon - B1F.",
+   "written": 1416,
+   "changed": 1416,
+   "basis": "saw",
+   "place": "Mt. Moon - B1F"
+  },
+  {
+   "name": "blocked_at_38_38",
+   "text": "The tile at (38,38) is impassable, preventing movement south from (38,37).",
+   "written": 1457,
+   "changed": 1457,
+   "basis": "saw",
+   "place": "Mt. Moon - B1F"
+  },
+  {
+   "name": "Wartortle move change",
+   "text": "Wartortle learned RAPID SPIN and forgot BITE.",
+   "written": 1461,
+   "changed": 1461,
+   "basis": "saw",
+   "place": "Mt. Moon - B1F"
+  },
+  {
+   "name": "paras_battle_mechanics",
+   "text": "Wild Paras uses STUN SPORE to paralyze Wartortle, preventing it from moving.",
+   "written": 1496,
+   "changed": 1496,
+   "basis": "saw",
+   "place": "Mt. Moon - B1F"
+  },
+  {
+   "name": "blocked_at_31_36",
+   "text": "Movement is blocked at (31,36) in Mt. Moon - B1F.",
+   "written": 1664,
+   "changed": 1664,
+   "basis": "saw",
+   "place": "Mt. Moon - B1F"
+  },
+  {
+   "name": "party_limit",
+   "text": "The player can have at most six POKéMON with them at once.",
+   "written": 1769,
+   "changed": 1769,
+   "basis": "told",
+   "place": "Route 4 - Pokémon Center 1F"
+  },
+  {
+   "name": "Bug Catcher Kent",
+   "text": "A trainer in Mt. Moon who uses Weedle and Kakuna.",
+   "written": 1783,
+   "changed": 1785,
+   "basis": "saw",
+   "place": "Mt. Moon - 1F"
+  },
+  {
+   "name": "Lass Miriam",
+   "text": "A trainer who uses Oddish and Bellsprout. Defeated by RED.",
+   "written": 1835,
+   "changed": 1835,
+   "basis": "saw",
+   "place": "Mt. Moon - 1F"
+  },
+  {
+   "name": "Mt. Moon fossil excavation",
+   "text": "A person at (42,7) is excavating for fossils under Mt. Moon and mentioned Brock of Pewter Gym helps them.",
+   "written": 1855,
+   "changed": 1855,
+   "basis": "told",
+   "place": "Mt. Moon - 1F"
+  },
+  {
+   "name": "Mt. Moon B1F exploration",
+   "text": "I am currently exploring the southern part of B1F near (43,30).",
+   "written": 1873,
+   "changed": 1873,
+   "basis": "saw",
+   "place": "Mt. Moon - B1F"
+  },
+  {
+   "name": "Zubat_battle",
+   "text": "Defeated a wild Zubat Lv 11 in Mt. Moon - B2F. It used Supersonic and Leech Life.",
+   "written": 1904,
+   "changed": 1904,
+   "basis": "saw",
+   "place": "Mt. Moon - B2F"
+  },
+  {
+   "name": "Route 4 - Pokémon Center 2F",
+   "text": "Teala is the attendant here and explained the Wireless Communication System.",
+   "written": 2061,
+   "changed": 2061,
+   "basis": "saw",
+   "place": "Route 4"
+  },
+  {
+   "name": "wild_zubat_battle",
+   "text": "Defeated a wild Zubat Lv 11 in Mt. Moon - B2F. It used Supersonic and Leech Life.",
+   "written": 2137,
+   "changed": 2137,
+   "basis": "saw",
+   "place": "Mt. Moon - B2F"
+  },
+  {
+   "name": "unreachable_37_21",
+   "text": "The tile (37,21) in Mt. Moon - B2F is unreachable from my current area.",
+   "written": 2174,
+   "changed": 2174,
+   "basis": "saw",
+   "place": "Mt. Moon - B2F"
+  },
+  {
+   "name": "blocked_at_28_26",
+   "text": "Movement is blocked at (28,26) in Mt. Moon - B2F.",
+   "written": 2202,
+   "changed": 2202,
+   "basis": "saw",
+   "place": "Mt. Moon - B2F"
+  },
+  {
+   "name": "unreachable_tiles_B2F",
+   "text": "The tiles (25,21) and (37,21) are unreachable from my current position in Mt. Moon - B2F.",
+   "written": 2219,
+   "changed": 2232,
+   "basis": "saw",
+   "place": "Mt. Moon - B2F"
+  },
+  {
+   "name": "unreachable_25_21",
+   "text": "The tile (25,21) in Mt. Moon - B2F is confirmed unreachable from my current area.",
+   "written": 2251,
+   "changed": 2251,
+   "basis": "saw",
+   "place": "Mt. Moon - B2F"
+  },
+  {
+   "name": "Mt. Moon - B2F exploration",
+   "text": "I entered Mt. Moon - B2F from B1F at (26,36).",
+   "written": 2286,
+   "changed": 2286,
+   "basis": "saw",
+   "place": "Mt. Moon - B1F"
+  },
+  {
+   "name": "item_ball_location",
+   "text": "There is an item ball at (24,6) in Mt. Moon - B2F.",
+   "written": 2289,
+   "changed": 2304,
+   "basis": "guess",
+   "place": "Mt. Moon - B2F"
+  },
+  {
+   "name": "paras_battle_win",
+   "text": "Defeated a wild Paras Lv 8 at (26,36) in Mt. Moon - B1F. Wartortle gained 80 EXP.",
+   "written": 2390,
+   "changed": 2390,
+   "basis": "saw",
+   "place": "Mt. Moon - B1F"
+  },
+  {
+   "name": "blocked_at_26_24",
+   "text": "The tile (26,24) in Mt. Moon - B2F is impassable, which is preventing movement around the current area.",
+   "written": 2439,
+   "changed": 2439,
+   "basis": "saw",
+   "place": "Mt. Moon - B2F"
+  },
+  {
+   "name": "geodude_behavior",
+   "text": "Wild Geodude in Mt. Moon - B2F can use Defense Curl to raise defense and Mud Sport to weaken electricity.",
+   "written": 2523,
+   "changed": 2523,
+   "basis": "saw",
+   "place": "Route 4 - Pokémon Center 1F"
+  },
+  {
+   "name": "whited_out_recovery",
+   "text": "When RED whited out, the game automatically transported him to a Pokémon Center to heal his Pokémon.",
+   "written": 2525,
+   "changed": 2525,
+   "basis": "saw",
+   "place": "Route 4 - Pokémon Center 1F"
+  },
+  {
+   "name": "blocked_at_23_27",
+   "text": "The tile (23,27) in Mt. Moon - B2F is impassable, blocking movement.",
+   "written": 2591,
+   "changed": 2591,
+   "basis": "saw",
+   "place": "Mt. Moon - B2F"
+  }
+ ],
+ "goals_written": {
+  "Explore Mt. Moon - B2F": {
+   "turn": 2586,
+   "place": "Mt. Moon - B2F"
+  }
+ },
+ "places": {
+  "Pallet Town - Professor Oak's Lab": [
+   {
+    "text": "Professor Oak's Lab: Oak gave Squirtle here; the item ball at (9,4) was already taken care of in this visit.",
+    "turn": 25
+   },
+   {
+    "text": "Delivered Oak's Parcel to Prof. Oak; he gave me five Poké Balls, and Blue spoke to me afterward with more dialog that was cut off.",
+    "turn": 121
+   }
+  ],
+  "Viridian City": [
+   {
+    "text": "An old man lies down at (21,11) in the street; talking to him has not been tried yet.",
+    "turn": 89
+   },
+   {
+    "text": "The path east near (22,11) is blocked by a 'private property' message; the north route has not been found yet.",
+    "turn": 92
+   },
+   {
+    "text": "The sign at (20,16) in Viridian City is 'VIRIDIAN CITY The Eternally Green Paradise'; the blocked path is at (22,11).",
+    "turn": 100
+   }
+  ],
+  "Viridian City - Mart": [
+   {
+    "text": "The Viridian City Mart clerk gave RED Oak's Parcel to deliver to Prof. Oak in Pallet Town.",
+    "turn": 107
+   }
+  ],
+  "Route 1": [
+   {
+    "text": "Route 1 leads north to Pallet Town; keep walking with the same go_to toward Pallet Town and expect wild battles on the way.",
+    "turn": 114
+   }
+  ],
+  "Viridian Forest": [
+   {
+    "text": "Wild Weedle and Caterpie roam Viridian Forest; Squirtle needs healing after the fights.",
+    "turn": 163
+   },
+   {
+    "text": "Wild Metapod also roams Viridian Forest; winning gives good EXP to Squirtle.",
+    "turn": 194
+   },
+   {
+    "text": "Bug Catcher Rick's trainer fights in Viridian Forest are won with Bubble; Squirtle is now Lv 10.",
+    "turn": 209
+   },
+   {
+    "text": "Bug Catcher Anthony at about (43,6) in Viridian Forest sends Caterpie; beating him gave ¥96.",
+    "turn": 271
+   },
+   {
+    "text": "Viridian Forest: wild Caterpie fights here are easy XP for Squirtle; Bubble or Tackle wins in about two turns.",
+    "turn": 327
+   },
+   {
+    "text": "Viridian Forest wild Weedle fights are frequent on the path to the north exit; Squirtle gets poisoned and loses HP each fight.",
+    "turn": 335
+   },
+   {
+    "text": "Bug Catcher Sammy also roams Viridian Forest on the path to the north exit; he challenges you when you walk past.",
+    "turn": 371
+   }
+  ],
+  "Route 2": [
+   {
+    "text": "A small tree at (15,69) blocks the east path; it needs Cut to pass. Trying the row below (y70) to get around it.",
+    "turn": 231
+   },
+   {
+    "text": "Trees at (16,62) and (15,69) block the east side; need Cut. The item balls at (17,64) and (17,54) are past them.",
+    "turn": 235
+   }
+  ],
+  "Pewter City": [
+   {
+    "text": "Pewter City is reached by walking north from Route 2 through the Viridian Forest north exit; Squirtle is at 27/40 HP on arrival.",
+    "turn": 379
+   },
+   {
+    "text": "The Pewter Gym door at (25,4) is not reachable from (25,5) because something at (30,5) blocks the route; try another approach.",
+    "turn": 419
+   },
+   {
+    "text": "The small tree at (30,5) blocks the direct path west to the Gym door (25,4); it needs Cut, so look for another route.",
+    "turn": 431
+   },
+   {
+    "text": "The tree at (30,5) cannot be passed and needs Cut; the Gym door at (25,4) is reached some other way.",
+    "turn": 442
+   },
+   {
+    "text": "There is a sign at (31,25) identifying the city as 'A Stone Gray City'.",
+    "turn": 484
+   },
+   {
+    "text": "There is a garden at (33,27) where someone sprays REPEL.",
+    "turn": 496
+   }
+  ],
+  "Pewter City - Pokémon Center 1F": [
+   {
+    "text": "Pewter City Pokémon Center: the nurse is behind the counter at the top of the room (around (7,3)); talk across it to heal.",
+    "turn": 384
+   }
+  ],
+  "Pewter City - Museum 1F": [
+   {
+    "text": "Pewter City Museum 1F has a worker at (16,5) and stairs at (8,8).",
+    "turn": 405
+   }
+  ],
+  "Pewter City - Gym": [
+   {
+    "text": "Trainer Camper Liam at (3,8) in the Pewter Gym was defeated; Brock is the gym leader further in.",
+    "turn": 450
+   }
+  ],
+  "Route 3": [
+   {
+    "text": "Route 3 has several impassable barriers around (29,10) and (26,8) that may require a different path to bypass.",
+    "turn": 575
+   },
+   {
+    "text": "Route 3 contains several trainers, including Bug Catchers and Youngsters, and has some impassable barriers.",
+    "turn": 624
+   }
+  ],
+  "Mt. Moon - 1F": [
+   {
+    "text": "Mt. Moon - 1F is rumored to contain very rare fossils.",
+    "turn": 1783
+   },
+   {
+    "text": "Mt. Moon - 1F contains trainers like Lass Miriam who use Oddish and Bellsprout.",
+    "turn": 1835
+   },
+   {
+    "text": "A person at (42,7) is excavating for fossils here under Mt. Moon.",
+    "turn": 1855
+   },
+   {
+    "text": "Mt. Moon - 1F contains a person at (43,21) who gave me an Escape Rope.",
+    "turn": 2082
+   }
+  ],
+  "Mt. Moon - B2F": [
+   {
+    "text": "Mt. Moon - B2F contains Team Rocket Grunts and wild Geodude.",
+    "turn": 1904
+   },
+   {
+    "text": "Wild Zubat can be found in the B2F of Mt. Moon.",
+    "turn": 1973
+   },
+   {
+    "text": "Mt. Moon - B2F has several unreachable tiles like (25,21) and (37,21) from the main area.",
+    "turn": 2187
+   },
+   {
+    "text": "Movement is blocked at (26,24) in Mt. Moon - B2F.",
+    "turn": 2439
+   },
+   {
+    "text": "Movement is restricted in the current area of Mt. Moon - B2F due to several impassable tiles, including (23,27).",
+    "turn": 2591
+   }
+  ],
+  "Mt. Moon - B1F": [
+   {
+    "text": "The tile at (38,38) is impassable, further restricting movement in the southern area.",
+    "turn": 1461
+   },
+   {
+    "text": "The southern area of Mt. Moon - B1F is heavily obstructed by walls and impassable tiles around (41,36) to (44,33).",
+    "turn": 1923
+   },
+   {
+    "text": "The entrance at (26,36) leads to Mt. Moon - B2F.",
+    "turn": 2307
+   },
+   {
+    "text": "The southern area of Mt. Moon - B1F is heavily obstructed by walls and impassable tiles around (41,36) to (44,33).",
+    "turn": 2317
+   }
+  ],
+  "Route 4 - Pokémon Center 1F": [
+   {
+    "text": "This is a Pokémon Center where fainted Pokémon are automatically healed.",
+    "turn": 1768
+   }
+  ]
+ },
+ "next": {
+  "text": "I will move right to see what is on the other side of the stairs.",
+  "turn": 2581,
+  "start": 2581,
+  "place": "Mt. Moon - B2F"
+ },
+ "done_twice": [
+  {
+   "text": "Talk to the person in B2F",
+   "turn": 2237
+  },
+  {
+   "text": "Check the thing in B2F",
+   "turn": 2237
+  },
+  {
+   "text": "Find items",
+   "turn": 2305
+  },
+  {
+   "text": "Explore the area to the right of the entrance in Mt. Moon - B1F",
+   "turn": 2309
+  },
+  {
+   "text": "Explore Mt. Moon - B1F",
+   "turn": 2395
+  },
+  {
+   "text": "Go to Mt. Moon - B2F",
+   "turn": 2413
+  },
+  {
+   "text": "Check the item ball at (24,6) in Mt. Moon - B2F",
+   "turn": 2510
+  }
+ ],
+ "pinned": [
+  "Catch a wild Pokémon."
+ ]
+}

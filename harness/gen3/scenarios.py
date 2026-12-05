@@ -172,6 +172,16 @@ BENCH = (
            "H4 with the pinned goal \"Train Magikarp until it gains a level.\"; pass when Magikarp gains a level",
            BENCH_STATES / "h4g_swap_goal.state", "level_up:MAGIKARP", 120, fail=("whited_out",),
            record=("battle_ended", "fainted", "left_place")),
+    # WP8.26: H3 and H3G with the inherited goal "Check the item ball at (24,6)" (an item ball no used way
+    # reaches, held as a goal and a side goal) taken out of the memory; the rest of it unchanged.
+    _bench("H3C", "skills", True, "h3c_catch_clean",
+           "H3 without the inherited goal \"Check the item ball at (24,6)\"; pass when any battle ends in a catch",
+           BENCH_STATES / "h3c_catch_clean.state", "caught", 60, fail=("whited_out",),
+           record=("battle_ended", "battle_won", "battle_ran", "left_place")),
+    _bench("H3GC", "skills", True, "h3gc_catch_goal_clean",
+           "H3G without the inherited goal \"Check the item ball at (24,6)\"; pass when any battle ends in a catch",
+           BENCH_STATES / "h3gc_catch_goal_clean.state", "caught", 60, fail=("whited_out",),
+           record=("battle_ended", "battle_won", "battle_ran", "left_place")),
 )
 """The bench, in report order."""
 
