@@ -83,7 +83,7 @@ def test_a_tile_on_screen_off_screen_and_outside_the_place():
     assert s.text("Go to (25,3)") == "(25,3) is not in this place, which goes from (0,0) to (19,19)."
     # the room's boy was last seen at (2,1), which here holds nothing: the room is the goal's place (WP7.28)
     assert s.text("Talk to the spiky-haired boy at (2,1)") == \
-        "In Lab, (2,1) is where you last saw the spiky-haired boy, not talked to yet. You are in Town now."
+        "In Town - Lab, (2,1) is where you last saw the spiky-haired boy, not talked to yet. You are in Town now."
     assert s.text("Explore the town") is None
 
 
@@ -113,9 +113,9 @@ def test_place_names_name_nobody_and_someone_who_left_is_said():
     lab = TileMap(map_id=(4, 4), left=0, top=0, rows=room.rows, player=(2, 2), facing="up", under=".")
     ex.update("4.4", "Town - Professor Oak's Lab", 2, 2, lab, (5, 4), None)
     assert Spotter(ex, "4.4", lab).text("Walk to (1,1) in Professor Oak's Lab") == \
-        "Here in Professor Oak's Lab, (1,1) is open ground."
+        "Here in Town - Professor Oak's Lab, (1,1) is open ground."
     assert Spotter(ex, "4.4", lab).text("Talk to the professor at (1,1)") == \
-        "Here in Professor Oak's Lab, (1,1) is open ground with nobody on it."
+        "Here in Town - Professor Oak's Lab, (1,1) is open ground with nobody on it."
     assert spot_text("Go to (2,1)", None) is None
 
 
@@ -132,7 +132,7 @@ def test_off_screen_and_in_another_place_a_person_carries_the_conversations_the_
     _talked(ex, "4.3", 8, 2, "See those ledges along the road?")
     s = Spotter(ex, "3.0", town)
     assert s.text("Talk to the spiky-haired boy at (2,1)") == \
-        'In Lab, (2,1) is where you last saw the spiky-haired boy, talked to twice, said "See those ledges along the road?". ' \
+        'In Town - Lab, (2,1) is where you last saw the spiky-haired boy, talked to twice, said "See those ledges along the road?". ' \
         "You are in Town now."
     _talked(ex, "3.0", 1, 1, "Technology is incredible!")
     far = TileMap(map_id=(3, 0), left=3, top=11, rows=tuple("." * 15 for _ in range(9)), player=(10, 16), facing="up",
@@ -147,16 +147,16 @@ def test_the_goals_place_leads_by_its_stamp_or_its_words_and_the_current_place_i
     s = Spotter(ex, "3.0", town)
     # the stamp (about) says Lab, where (2,1) holds the boy; here (2,1) is off screen
     assert s.text("Find (2,1)", about="Town - Lab") == \
-        "In Lab, (2,1) is where you last saw the spiky-haired boy, not talked to yet. You are in Town now."
+        "In Town - Lab, (2,1) is where you last saw the spiky-haired boy, not talked to yet. You are in Town now."
     assert s.text("Find (2,1)", about="Town") == "Here in Town, (2,1) is off screen and has not been on screen yet. " \
-        "In Lab, (2,1) is where you last saw the spiky-haired boy."
+        "In Town - Lab, (2,1) is where you last saw the spiky-haired boy."
     # what is here at the coordinates is kept when it is something (the fat man), after the goal's place
     assert s.text("Talk to the boy at (2,1) and (12,9) in Town - Lab") == \
-        "In Lab, (2,1) is where you last saw the spiky-haired boy, not talked to yet; (12,9) is outside it. " \
+        "In Town - Lab, (2,1) is where you last saw the spiky-haired boy, not talked to yet; (12,9) is outside it. " \
         "Here in Town, (12,9) is the fat man, not talked to yet."
     # a goal that names the current place stays here, with the other place after it
     assert s.text("Talk to the boy at (2,1) in Town") == "Here in Town, (2,1) is off screen and has not been on screen yet. " \
-        "In Lab, (2,1) is where you last saw the spiky-haired boy."
+        "In Town - Lab, (2,1) is where you last saw the spiky-haired boy."
     # a place named with coordinates that hold nothing there and are in this place: this place
     assert s.text("Go to the Lab by (12,10)") == "Here in Town, (12,10) is open ground."
 
@@ -206,7 +206,7 @@ def _adapter(bridge, name: str):
     return adapter
 
 
-LAB = "Here in Professor Oak's Lab, "
+LAB = "Here in Pallet Town - Professor Oak's Lab, "     # WP7.49: full labels
 
 
 @pytest.mark.rom
@@ -217,7 +217,7 @@ def test_rom_the_boy_at_10_5_in_the_lab_then_gone_then_from_pallet_town(bridge):
         LAB + "(11,1) is blocked; it can be looked at with A (? on the map)."    # a bookshelf, not the house's notice
     assert a.spot_of("Read the sign at (7,1)") == LAB + "(7,1) is a sign, not read yet."
     assert a.spot_of("Go to [16,13]") == \
-        "In Pallet Town, (16,13) is a door, not entered yet. You are in Professor Oak's Lab now."
+        "In Pallet Town, (16,13) is a door, not entered yet. You are in Pallet Town - Professor Oak's Lab now."
     assert a.spot_of("Explore the lab") is None
 
     a = _adapter(bridge, "qwen35_turn100")         # after the battle: he talked 7 times and left
@@ -231,7 +231,7 @@ def test_rom_the_boy_at_10_5_in_the_lab_then_gone_then_from_pallet_town(bridge):
     assert a.spot_of("Talk to the spiky-haired boy at (10,5) - he still has something to say") == \
         "Here in Pallet Town, (10,5) is open ground with nobody on it."
     assert a.spot_of("Read the sign at (7,1) - I've been near it but not read it") == \
-        "In Professor Oak's Lab, (7,1) is a sign that says \"The SAVE option is on the MENU....\". You are in Pallet Town now."
+        "In Pallet Town - Professor Oak's Lab, (7,1) is a sign that says \"The SAVE option is on the MENU....\". You are in Pallet Town now."
     assert a.spot_of("Read the sign at (13,7)") == "Here in Pallet Town, (13,7) is a sign that says \"BLUE's house\"."
     assert a.spot_of("Check the door at (15,7) - 7 steps from here") == "Here in Pallet Town, (15,7) is a door, not entered yet."
     assert a.spot_of("Talk to the fat man at (14,17) - never spoken to him") == \
@@ -246,14 +246,14 @@ def test_rom_the_boy_at_10_5_in_the_lab_then_gone_then_from_pallet_town(bridge):
 def test_rom_viridian_city_signs_doors_people_and_another_place(bridge):
     a = _adapter(bridge, "ornith_turn400")
     assert a.spot_of("Read the sign at (20,16) then the door at (25,11)") == \
-        'Here in Viridian City, (20,16) is a sign that says "VIRIDIAN CITY The Eternally..."; (25,11) is a door to House, used 38 times.'
+        'Here in Viridian City, (20,16) is a sign that says "VIRIDIAN CITY The Eternally..."; (25,11) is a door to Viridian City - House, used 38 times.'
     assert a.spot_of("Talk to the old man at (21,11) to get him to let me through") == \
         "Here in Viridian City, (21,11) is the old man lying down, talked to 7 times."
     assert a.spot_of("Talk to the woman at (20,13)") == \
         "Here in Viridian City, (20,13) is open ground with nobody on it; the woman is at (20,12)."
     assert a.spot_of("Talk to the gentleman at (12,5) in Viridian City") == \
         "Here in Viridian City, (12,5) is off screen and has not been on screen yet. " \
-        "In Pokémon Center 1F, (12,5) is where you last saw the gentleman."
+        "In Viridian City - Pokémon Center 1F, (12,5) is where you last saw the gentleman."
     a = _adapter(bridge, "qwen36_turn200")
     assert a.spot_of("Talk to the worker at (2,10)") == LAB + "(2,10) is where you are standing; the worker is at (2,9)."
     assert a.spot_of("Talk to the scientist at (3,11)") == LAB + "(3,11) is the scientist, talked to once."
@@ -291,7 +291,7 @@ def test_rom_the_boy_of_route_1_from_pallet_town_route_1_and_the_lab(bridge):
     a = _adapter(bridge, "qwen36b_turn150")
     a.act([GoTo("Professor Oak's Lab")])
     a.observe()
-    assert a.spot_of(goal) == f"In Route 1, (20,16) is {BOY}. You are in Professor Oak's Lab now."
+    assert a.spot_of(goal) == f"In Route 1, (20,16) is {BOY}. You are in Pallet Town - Professor Oak's Lab now."
 
 
 @pytest.mark.rom
@@ -331,9 +331,10 @@ def test_rom_the_stairs_of_the_floor_the_goal_was_written_on(bridge):
     goal = "Reach the stairs at (10,2) and go down"
     a = _adapter(bridge, "gemma26_left_house")           # Pallet Town at (6,8), below the house door
     assert a.spot_of(goal, "Pallet Town - your house 2F") == \
-        "In your house 2F, (10,2) is stairs to your house 1F, used once. You are in Pallet Town now."
+        "In Pallet Town - your house 2F, (10,2) is stairs to Pallet Town - your house 1F, used once. You are in Pallet Town now."
     a.act([Press(Button.UP)])                             # into the 1F, at (4,8)
     a.observe()
-    assert a.spot_of(goal) == "Here in your house 1F, (10,2) is off screen; it is stairs to your house 2F, used once."
+    assert a.spot_of(goal) == "Here in Pallet Town - your house 1F, (10,2) is off screen; it is stairs to Pallet Town - your house 2F, used once."
     assert a.spot_of(goal, "Pallet Town - your house 2F") == \
-        "In your house 2F, (10,2) is stairs that lead here, used once. You are in your house 1F now."
+        ("In Pallet Town - your house 2F, (10,2) is stairs that lead here, used once. You are in Pallet Town - "
+         "your house 1F now.")                                       # WP7.49: full labels

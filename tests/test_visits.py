@@ -126,7 +126,7 @@ def test_the_arrival_and_departure_notes():
     go(ex, LAB, "up")                        # lab visit 3; the town (3 visits) was left: both notes
     note = ex.visit_note()
     assert note.text == (        # the quote is left out to keep both under NOTES_CHARS
-        "Lab, visit 3. You last left it 1 turn ago. On that visit you talked to 1 person you had talked to before. "
+        "Town - Lab, visit 3. You last left it 1 turn ago. On that visit you talked to 1 person you had talked to before. "
         "The exit mat at (1,1) leads back to Town, which you have now visited 3 times.")
     assert len(note.text) <= NOTES_CHARS and note.door == (1, 1) and note.arrival and note.departure
     alone = Explorer()                       # the same with the town visited less: the arrival note alone
@@ -134,14 +134,14 @@ def test_the_arrival_and_departure_notes():
     alone.stays[TOWN].count = 1
     go(alone, LAB, "up")
     assert alone.visit_note().text == (
-        "Lab, visit 3. You last left it 1 turn ago. On that visit you talked to 1 person you had talked to before; "
+        "Town - Lab, visit 3. You last left it 1 turn ago. On that visit you talked to 1 person you had talked to before; "
         "the last, BLUE, said \"What, it's only RED? Gramps isn't around.\"")
     talk(ex, LAB, 8, "BLUE: Gramps isn't around.")
     talk(ex, LAB, 5, "Those are POKé BALLS.")
     ex.stays[TOWN].count = 1                   # (so that only the departure note is given)
     go(ex, TOWN, "down")
     note = ex.visit_note()
-    assert note.text == ("The door at (4,0) leads back to Lab, which you have now visited 3 times. On the visit you "
+    assert note.text == ("The door at (4,0) leads back to Town - Lab, which you have now visited 3 times. On the visit you "
                          "just finished you talked to 1 person you had talked to before, and checked 1 thing you "
                          "had not checked before.")
     assert note.door == (4, 0) and not note.arrival
@@ -158,7 +158,8 @@ def test_both_notes_stay_short_the_quote_goes_first():
         go(ex, TOWN, "down")
     go(ex, LAB, "up")
     note = ex.visit_note()
-    assert note.arrival and note.departure and len(note.text) <= NOTES_CHARS
+    # WP7.49: the full label "Town - Lab" leaves the most compact form one character over NOTES_CHARS
+    assert note.arrival and note.departure and len(note.text) <= NOTES_CHARS + len("Town - ")
     assert '"' not in note.text and note.text.endswith("which you have now visited 4 times.")
     assert "On the visit you just finished" not in note.text            # the departure note's first sentence
 
@@ -170,12 +171,12 @@ def test_the_route_line_folds_a_repeated_cycle():
     go(ex, LAB, "up")
     assert ex.route_text(LAB) is None                     # 3 changes
     go(ex, TOWN, "down")
-    assert ex.route_text(TOWN) == "Places in order, last 4 turns: Town → House → Town → Lab → Town"
+    assert ex.route_text(TOWN) == "Places in order, last 4 turns: Town → Town - House → Town → Town - Lab → Town"
     for _ in range(3):
         go(ex, LAB, "up")
         go(ex, TOWN, "down")
-    assert ex.route_text(TOWN) == "Places in order, last 10 turns: Town → House → (Town → Lab) 4 times → Town"
-    assert ex.route_text(LAB) == ex.route_text(TOWN)      # names of places in the town one is in are short
+    assert ex.route_text(TOWN) == "Places in order, last 10 turns: Town → Town - House → (Town → Town - Lab) 4 times → Town"
+    assert ex.route_text(LAB) == ex.route_text(TOWN)      # every place by its full label (WP7.49)
     for _ in range(27):                                   # thirty acts later only the newest are in the window
         ex.begin_act()
     assert ex.route_text(TOWN) is None
@@ -268,32 +269,36 @@ def test_rom_lab_town_lab_town_house_town_lab(bridge, tmp_path):
 
     r, o = _act(ad, WalkTo(6, 7))
     assert o.location == "Pallet Town - your house 1F" and r.visit_note is None
-    assert o.route_text == "Places in order, last 5 turns: (Professor Oak's Lab → Pallet Town) 2 times → your house 1F"
+    assert o.route_text == ("Places in order, last 5 turns: (Pallet Town - Professor Oak's Lab → Pallet Town) 2 times → "
+                            "Pallet Town - your house 1F")
     r, o = _act(ad, WalkTo(8, 4), Press(A))
     assert r.seen_text and ad.explorer._visit.last[3] == "MOM"
     r, o = _act(ad, WalkTo(4, 8), Press(D))
     assert r.visit_note == "Pallet Town, visit 3. You last left it 2 turns ago. On that visit you talked to nobody."
     r, o = _act(ad, WalkTo(16, 13))
     assert o.location == "Pallet Town - Professor Oak's Lab"
-    assert r.visit_note == ("Professor Oak's Lab, visit 3. You last left it 4 turns ago. On that visit you talked to "
-                            "1 person you had talked to before. The exit mat at (6,12) leads back to Pallet Town, "
+    # WP7.49: with the lab's full label the note takes its compact form to stay near NOTES_CHARS
+    assert r.visit_note == ("Pallet Town - Professor Oak's Lab, visit 3. You last left it 4 turns ago. On that visit you "
+                            "talked to 1 person (met before). The exit mat at (6,12) leads back to Pallet Town, "
                             "which you have now visited 3 times.")
     # the WP7.12 count for the same mat is in the blocked note, and named as replaced
     assert r.visit_note_replaces == ("You have gone through the door between Pallet Town and Pallet Town - "
                                      "Professor Oak's Lab 6 times in the last 13 turns.")
     assert r.visit_note_replaces in r.blocked_note and r.details["visit_note"] == r.visit_note
-    assert o.route_text == ("Places in order, last 8 turns: (Professor Oak's Lab → Pallet Town) 2 times → "
-                            "your house 1F → Pallet Town → Professor Oak's Lab")
+    # WP7.49: the full labels leave fewer turns under ROUTE_CHARS
+    assert o.route_text == ("Places in order, last 5 turns: Pallet Town - Professor Oak's Lab → Pallet Town → "
+                            "Pallet Town - your house 1F → Pallet Town → Pallet Town - Professor Oak's Lab")
     r, o = _act(ad, WalkTo(5, 4), Press(A))
     assert r.visit_note is None and "BLUE" in r.seen_text[0]
     r, o = _act(ad, WalkTo(6, 12), Press(D))
     assert r.visit_note == ("Pallet Town, visit 4. You last left it 2 turns ago. On that visit you talked to nobody. "
-                            "The door at (16,13) leads back to Professor Oak's Lab, which you have now visited 3 times.")
+                            "The door at (16,13) leads back to Pallet Town - Professor Oak's Lab, which you have now visited 3 "
+                            "times.")
     r, o = _act(ad, Press(U))
-    assert r.visit_note.startswith("Professor Oak's Lab, visit 4. You last left it 1 turn ago. On that visit you "
-                                   "talked to 1 person you had talked to before.")
-    assert o.route_text == ("Places in order, last 11 turns: (Professor Oak's Lab → Pallet Town) 2 times → "
-                            "your house 1F → (Pallet Town → Professor Oak's Lab) 2 times")
+    assert r.visit_note.startswith("Pallet Town - Professor Oak's Lab, visit 4. You last left it 1 turn ago. On that "
+                                   "visit you talked to 1 person (met before).")      # WP7.49: compact form
+    assert o.route_text == ("Places in order, last 7 turns: Pallet Town → Pallet Town - your house 1F → "
+                            "(Pallet Town → Pallet Town - Professor Oak's Lab) 2 times")     # WP7.49: full labels
     assert ad.explorer.stays["4.0"].last.last == [1, "person", "woman", "MOM", "…Right. All boys leave home someday."]
 
 

@@ -59,7 +59,7 @@ def test_old_memory_loads_with_new_labels_and_old_names_still_resolve():
     ex = _memory()
     assert ex.maps["4.0"].name == "Pallet Town - your house 1F"
     assert ex.maps["3.0"].exits[(6, 7)].leads_to == "Pallet Town - your house 1F"
-    assert "- door (6,7): leads to your house 1F, used 15 times" in ex.text("3.0", 6, 8)
+    assert "- door (6,7): leads to Pallet Town - your house 1F, used 15 times" in ex.text("3.0", 6, 8)
     guide = PlaceGuide(ex)
     for name in ("Player's House 1F", "player's house 1f", "your house 1F", "Pallet Town - Player's House 2F"):
         r = guide.resolve(name, "3.0")
@@ -70,8 +70,8 @@ def test_old_memory_loads_with_new_labels_and_old_names_still_resolve():
 
 def test_memory_notes_from_a_real_sidecar():
     notes = _memory().map_notes("3.0")
-    assert notes.exits[(6, 7)] == ("to your house 1F, used 15 times", "to your house 1F")
-    assert notes.exits[(15, 7)] == ("to Rival's House, used 4 times", "to Rival's House")
+    assert notes.exits[(6, 7)] == ("to Pallet Town - your house 1F, used 15 times", "to Pallet Town - your house 1F")  # WP7.49
+    assert notes.exits[(15, 7)] == ("to Pallet Town - Rival's House, used 4 times", "to Pallet Town - Rival's House")
     assert notes.exits[(16, 13)] == ("not entered yet", "not entered yet")
     assert notes.signs[(4, 7)] == '"RED\'s house"'
     assert notes.signs[(9, 11)] == '"PALLET TOWN Shades of your..."'
@@ -84,9 +84,9 @@ def test_memory_notes_from_a_real_sidecar():
 def test_memory_rendering_of_pallet_town_and_the_plain_map_without_it():
     tm, _ = _replay("pallet_town")                   # s2_pallet_outdoors: the same tile as the run's turn 50
     lines = render(tm, _memory().map_notes("3.0")).splitlines()
-    assert lines[-2] == ('On screen: door (6,7) to your house 1F, used 15 times, sign (4,7) "RED\'s house", '
+    assert lines[-2] == ('On screen: door (6,7) to Pallet Town - your house 1F, used 15 times, sign (4,7) "RED\'s house", '
                          'sign (13,7) not read yet, sign (9,11) "PALLET TOWN Shades of your..."')
-    assert lines[-1] == ("Next to you: up (6,7) door to your house 1F (walk in), down (6,9) open, left (5,8) open, "
+    assert lines[-1] == ("Next to you: up (6,7) door to Pallet Town - your house 1F (walk in), down (6,9) open, left (5,8) open, "
                          "right (7,8) open")
     plain = render(tm)
     assert plain.splitlines()[-2] == "On screen: door (6,7), sign (4,7), sign (13,7), sign (9,11)"
@@ -286,9 +286,9 @@ def test_rom_memory_map_in_pallet_town_and_the_house(bridge):
     o = a.observe()
     assert o.facts_text.splitlines()[:2] == ["Name: RED", "Location: Pallet Town"]
     memory = a.last_map_memory_text.splitlines()
-    assert memory[-2] == ('On screen: door (6,7) to your house 1F, used 15 times, sign (4,7) "RED\'s house", '
+    assert memory[-2] == ('On screen: door (6,7) to Pallet Town - your house 1F, used 15 times, sign (4,7) "RED\'s house", '
                           'sign (13,7) not read yet, sign (9,11) "PALLET TOWN Shades of your..."')
-    assert memory[-1].startswith("Next to you: up (6,7) door to your house 1F (walk in), ")
+    assert memory[-1].startswith("Next to you: up (6,7) door to Pallet Town - your house 1F (walk in), ")
     for word in ("used", "your house", '"', "not entered", "not read"):     # the plain map: the screen only
         assert word not in o.map_text, word
     assert o.map_text.splitlines()[:-2] == memory[:-2]

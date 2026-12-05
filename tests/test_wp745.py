@@ -38,7 +38,7 @@ def test_rule1_one_part_is_reached_so_the_plain_name_goes_there():
     res = g.resolve("Cave - B2F", "1.2")
     assert res.outcome == "go" and res.goal == "Cave - B2F (middle part)"
     assert [(n, link.tiles) for n, link in res.options] == [(1, ((4, 1),))]
-    assert res.note == ("B2F has other parts: the north part (no way you have used reaches it), "
+    assert res.note == ("Cave - B2F has other parts: the north part (no way you have used reaches it), "
                         "the south part (no way you have used reaches it)")
 
 
@@ -75,9 +75,9 @@ def test_rule3_no_part_reached_keeps_the_listing():
     g = _guide_from_b1f()
     res = g.resolve("Cave - B2F", "1.2")
     assert res.outcome == "ambiguous" and res.note == ""
-    assert res.names == ["B2F (north part: no way you have used reaches it)",
-                         "B2F (middle part: no way you have used reaches it)",
-                         "B2F (south part: no way you have used reaches it)"]
+    assert res.names == ["Cave - B2F (north part: no way you have used reaches it)",      # WP7.49: full labels
+                         "Cave - B2F (middle part: no way you have used reaches it)",
+                         "Cave - B2F (south part: no way you have used reaches it)"]
 
 
 def test_rule4_a_name_with_the_part_is_as_before():
@@ -93,7 +93,7 @@ def test_rule5_the_plain_name_of_the_map_the_player_is_in_says_the_part_and_the_
     g = PlaceGuide(_memory())
     res = g.resolve("Cave - B2F", "1.3")
     assert res.outcome == "here" and res.goal == "Cave - B2F (middle part)"
-    assert res.note == ("B2F has other parts: the north part (2 exits away), "
+    assert res.note == ("Cave - B2F has other parts: the north part (2 exits away), "
                         "the south part (no way you have used reaches it)")
 
 
@@ -129,8 +129,8 @@ def test_rom_museum_2f_go_to_museum_1f_walks_to_the_west_part(bridge):
     assert _location(a) == "Location: Pewter City - House 1"
     a.act([GoTo("Pewter City")], auto_advance_text=True)
     r = a.act([GoTo("Museum 1F")], auto_advance_text=True)
-    assert r.feedback == ("Walked 21 steps and entered Pewter City - Museum 1F (west part). Museum 1F has another "
-                          "part, the east part, that no way you have used reaches.")
+    assert r.feedback == ("Walked 21 steps and entered Pewter City - Museum 1F (west part). Pewter City - Museum 1F "
+                          "has another part, the east part, that no way you have used reaches.")    # WP7.49
     r = a.act([GoTo("Museum 2F")], auto_advance_text=True)             # the entrance fee question
     assert "a question is waiting" in r.feedback
     a.act([Choose("YES")], auto_advance_text=True)
@@ -138,10 +138,11 @@ def test_rom_museum_2f_go_to_museum_1f_walks_to_the_west_part(bridge):
     assert _location(a) == "Location: Pewter City - Museum 2F"
     r = a.act([GoTo("Museum 1F")], auto_advance_text=True)
     assert r.stop_event != "walk_failed"
-    assert r.feedback == ("Entered Pewter City - Museum 1F (west part). Museum 1F has another part, the east part, "
-                          "that no way you have used reaches.")
+    assert r.feedback == ("Entered Pewter City - Museum 1F (west part). Pewter City - Museum 1F has another part, "
+                          "the east part, that no way you have used reaches.")       # WP7.49: full labels
     assert _location(a) == "Location: Pewter City - Museum 1F (west part)"
     r = a.act([GoTo("Museum 1F")], auto_advance_text=True)              # rule 5
-    assert r.feedback.startswith("You are already in Museum 1F (west part). Museum 1F has another part")
+    assert r.feedback.startswith("You are already in Pewter City - Museum 1F (west part). Pewter City - Museum 1F has "
+                                 "another part")
     r = a.act([GoTo("Museum 1F (east part)")], auto_advance_text=True)  # rule 4: as before
-    assert "No way to Museum 1F (east part) is known from here" in r.feedback
+    assert "No way to Pewter City - Museum 1F (east part) is known from here" in r.feedback

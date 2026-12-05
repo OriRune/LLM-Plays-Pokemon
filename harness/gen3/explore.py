@@ -515,8 +515,10 @@ off; the ten turns of history never showed the pattern.
 
 Place names are the map names the facts block uses (``Location:``, ``facts.place_label``: the
 player's own house is "your house" since WP7.13, and a memory saved before is renamed on loading),
-without the town's name for places in the same town as the player (``your house 1F`` anywhere in
-Pallet Town). With
+in full (since WP7.49; before, places in the same town as the player lost the town's name, ``your house
+1F`` anywhere in Pallet Town, and every town's "Pokémon Center 1F" read alike). An exit used or arrived
+through names the part of the place it leads into when that place is spoken of as parts and the part is
+known (``parts.dest_name``: "leads to Mt. Moon - B1F (north part)"). With
 ``ram_facts`` off the facts block is hidden but this block still names places; the exploration
 map is itself RAM-derived help, like the coordinates of the text map.
 
@@ -2055,7 +2057,7 @@ class Explorer:
         lines += _parts.place_lines(self, key, x, y)          # a place of several parts (WP7.43)
         sw = self._stop_ways(m, ways) if ways is not None else None
         say = _StopSay(self, m)
-        lines += _exit_lines(m, x, y, short, sw, say, _parts.exit_where(self, key))
+        lines += _exit_lines(m, x, y, short, sw, say, _parts.exit_where(self, key), _parts.exit_dest(self, key))
         lines += _people_lines(m, x, y, sw, say)
         lines += _sign_lines(m, x, y)
         unseen = [s for s in ("up", "down", "left", "right") if s not in m.edges]
@@ -2273,10 +2275,11 @@ class Explorer:
             return MapNotes()
         short = _shortener(m.name)
         exits: dict[tuple[int, int], tuple[str, str]] = {}
+        named = _parts.exit_dest(self, key)
         for g in _groups(m):
             if g.kind == K_EDGE:
                 continue
-            note = _exit_note(g, short)
+            note = _exit_note(g, short, named)
             for t in g.tiles:
                 exits[t] = note
         signs: dict[tuple[int, int], str] = {}
@@ -2458,6 +2461,7 @@ class Explorer:
                 if dest_key == key or (dest_key is None and here is not None and dest == here.name):
                     what += f"{that} leads here"
                 elif dest:
+                    dest = _parts.dest_name(self, o.key, [(x, y)], e.kind, e.direction, dest_key, dest)
                     what += f"{that} leads to {short(dest)}"
             elif (x, y) in o.signs or (x, y) in o.sign_tiles:
                 what = "a sign"
@@ -3568,9 +3572,10 @@ def _used_words(n: int) -> str:
     return {1: "used once", 2: "used twice"}.get(n, f"used {n} times")
 
 
-def _exit_note(g: "_Group", short) -> tuple[str, str]:
-    """(words in the "On screen" line, words in "Next to you") for an exit group on the text map."""
-    dest = g.leads_to if g.used and g.leads_to else g.came_from
+def _exit_note(g: "_Group", short, named=None) -> tuple[str, str]:
+    """(words in the "On screen" line, words in "Next to you") for an exit group on the text map. ``named``:
+    group -> where it leads, with the part (``parts.exit_dest``, WP7.49)."""
+    dest = (named(g) if named is not None else None) or (g.leads_to if g.used and g.leads_to else g.came_from)
     if dest:
         to = f"to {short(dest)}"
         return (f"{to}, {_used_words(g.uses)}" if g.uses else to), to
@@ -3758,8 +3763,23 @@ def _other_names(rest: list[MapMemory], short) -> str:
 
 
 def _shortener(here: str):
-    """Names of places inside the same town as ``here`` lose the town's name:
-    ``Pallet Town - your house 1F`` is ``your house 1F`` anywhere in Pallet Town."""
+    """How a place is named in the texts shown from ``here``: by its full label, always (WP7.49). Until
+    then names of places inside the same town as ``here`` lost the town's name ("Pallet Town - your house
+    1F" was "your house 1F" anywhere in Pallet Town), and Qwen 4 35B's game of Dec 5, 2026 was told "Nothing
+    left here. In Pokémon Center 1F (...)" and "Elsewhere: in Pokémon Center 2F" on Route 4 and wrote goals
+    about a "Pokémon Center 2F" that every town has. ``here`` is kept for the callers; a name the model sends
+    is still matched in its short form too (``_town_shortener``)."""
+    return _full_name
+
+
+def _full_name(name: str) -> str:
+    return name
+
+
+def _town_shortener(here: str):
+    """Names of places inside the same town as ``here`` without the town's name, for matching a name the
+    model sends in that form (``PlaceGuide.resolve``): ``Pallet Town - your house 1F`` is ``your house 1F``
+    anywhere in Pallet Town. The texts name places in full (``_shortener``)."""
     prefix = here.split(" - ", 1)[0] + " - "
 
     def short(name: str) -> str:
@@ -3799,6 +3819,8 @@ class _Group:
     came_from: str | None
     tried: bool = False
     uses: int = 0
+    leads_key: str | None = None
+    came_key: str | None = None
 
     @property
     def untried(self) -> bool:
@@ -3834,11 +3856,14 @@ class _Group:
         word = {K_DOOR: "door", K_ENTRANCE: "stairs or entrance", K_MAT: "exit mat", K_STAIRS: "stairs"}[self.kind]
         return f"the {word} at ({x},{y})"
 
-    def status(self, short=lambda name: name) -> str:
+    def status(self, short=lambda name: name, dest=None) -> str:
+        """``dest``: group -> the name of where it leads with the part it leads into (``parts.exit_dest``,
+        WP7.49), or None for the name the memory recorded."""
+        name = (dest(self) if dest is not None else None) or self.leads_to or self.came_from
         if self.used and self.leads_to:
-            return f"leads to {short(self.leads_to)}"
+            return f"leads to {short(name)}"
         if self.came_from:
-            return f"you came in here from {short(self.came_from)}"
+            return f"you came in here from {short(name)}"
         if self.tried:
             return "tried, did not open" if self.kind == K_DOOR else "tried, did not lead anywhere"
         return "not used yet"
@@ -3877,6 +3902,8 @@ def _groups(m: MapMemory) -> list[_Group]:
             came_from=next((x.came_from for x in members if x.came_from), None),
             tried=any(x.tried for x in members),
             uses=sum(x.uses for x in members),
+            leads_key=next((x.leads_key for x in members if x.leads_to), None),
+            came_key=next((x.came_key for x in members if x.came_from), None),
         ))
     return groups
 
@@ -4117,8 +4144,9 @@ def _way_mark(way: Way | None, straight: int) -> str | None:
 
 
 def _exit_lines(m: MapMemory, px: int, py: int, short, sw: "_StopWays | None" = None,
-                say: "_StopSay | None" = None, where=None) -> list[str]:
-    """``where``: for a place of several parts, group -> ``, in the west part`` (WP7.43)."""
+                say: "_StopSay | None" = None, where=None, dest=None) -> list[str]:
+    """``where``: for a place of several parts, group -> ``, in the west part`` (WP7.43); ``dest``: group ->
+    where it leads, with the part (``parts.exit_dest``, WP7.49)."""
     groups = _groups(m)
     if not groups:
         return ["Exits seen here: none yet."]
@@ -4128,7 +4156,7 @@ def _exit_lines(m: MapMemory, px: int, py: int, short, sw: "_StopWays | None" = 
         shown = [g for g in groups if g in near]
     lines = ["Exits seen here:"]
     for g in shown:
-        line = f"- {g.label()}{where(g) if where is not None else ''}: {g.status(short)}"
+        line = f"- {g.label()}{where(g) if where is not None else ''}: {g.status(short, dest)}"
         if g.uses >= TIMES_SHOWN_FROM:
             line += f", used {g.uses} times"
         if sw is not None:

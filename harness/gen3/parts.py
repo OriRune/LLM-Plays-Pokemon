@@ -629,6 +629,35 @@ def exit_where(ex, key: str):
     return where
 
 
+def dest_name(ex, key: str, tiles, kind: str, direction: str | None, dest_key: str | None,
+              name: str | None) -> str | None:
+    """The name of the place a way out of map ``key`` (at ``tiles``, of ``kind``) leads to: ``name`` (the
+    memory's, recorded when the exit was used or arrived through), with the part it leads into when that
+    place is spoken of as parts and the part is known (``part_name``: "Mt. Moon - B1F (south-east part)").
+    The part is the ROM's (``PartsBook.lead_part``: the warp's destination tile, the tile across an edge), so
+    it holds for a way the player arrived through as for one used. WP7.49: on Mt. Moon 1F all three stairs
+    read "leads to B1F", B1F being 3 parts, and Qwen 4 35B always took the nearest, into a closed pocket."""
+    if not name:
+        return name
+    book = getattr(ex, "parts", None)
+    there = ex.maps.get(dest_key) if dest_key is not None else None
+    if book is None or there is None or book.shown(there, dest_key) is None:
+        return name
+    p = book.lead_part(key, tiles, kind, direction, dest_key)
+    if p is None or p not in book.known(there, dest_key):
+        return name
+    return part_name(name, book.of(dest_key).parts[p].word)
+
+
+def exit_dest(ex, key: str):
+    """For the exit lines of map ``key``: group -> the name of where it leads, with the part (``dest_name``)."""
+    def dest(g) -> str | None:
+        used = g.used and g.leads_to
+        return dest_name(ex, key, g.tiles, g.kind, g.direction, g.leads_key if used else g.came_key,
+                         g.leads_to if used else g.came_from)
+    return dest
+
+
 def place_lines(ex, key: str, x: int, y: int) -> list[str]:
     """The explored text's line for a map spoken of as parts (module docstring): how many, which one the
     player is in, how each other one is reached over the ways used, and the walks over a ledge with none

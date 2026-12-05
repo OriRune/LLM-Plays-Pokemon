@@ -77,22 +77,22 @@ def _cave(side_place: bool = False) -> Explorer:
 def test_a_place_one_exit_away_is_not_set_aside_for_one_further_away_with_the_same_kind_left():
     ex = _cave()
     t = _target(ex, "1.2", ROOM, (1, 1))
-    assert t.text.startswith("Nothing left here. In 1F (through the exit mat at (2,3)")
+    assert t.text.startswith("Nothing left here. In Cave - 1F (through the exit mat at (2,3)")
     assert t.text.endswith("the door at (5,5) has not been used.")
     _time_out(ex, "1.2")
     t = _target(ex, "1.2", ROOM, (1, 1))
     # Before WP7.37: "Nothing left here. In Town (2 exits away, ...)", and 1F set aside for DONE_ACTS.
-    assert t.text.startswith("Nothing left here. In 1F (") and ex.targets_done == []
+    assert t.text.startswith("Nothing left here. In Cave - 1F (") and ex.targets_done == []
     assert ex.held["1.2"].ident == "1.1" and ex.held["1.2"].shown == 1
 
 
 def test_a_place_that_ranks_as_well_still_takes_over_on_a_timeout():
     ex = _cave(side_place=True)
     t = _target(ex, "1.2", ROOM, (1, 1))
-    assert t.text.startswith("Nothing left here. In 1F (")          # visited later than B2F
+    assert t.text.startswith("Nothing left here. In Cave - 1F (")          # visited later than B2F
     _time_out(ex, "1.2")
     t = _target(ex, "1.2", ROOM, (1, 1))
-    assert t.text.startswith("Nothing left here. In B2F (through the exit mat at (4,3)")
+    assert t.text.startswith("Nothing left here. In Cave - B2F (through the exit mat at (4,3)")
     assert [d[:3] for d in ex.targets_done] == [("1.2", 4, "1.1")]
 
 
@@ -103,12 +103,12 @@ def test_a_place_set_aside_behind_one_that_ranks_worse_is_given_again():
     assert t.text.startswith("Nothing left here. In Town (2 exits away")   # a fresh pick skips it, as before
     ex.acts += 1
     t = _target(ex, "1.2", ROOM, (1, 1))                    # the held one ranks worse: 1F comes back
-    assert t.text.startswith("Nothing left here. In 1F (") and ex.targets_done == []
+    assert t.text.startswith("Nothing left here. In Cave - 1F (") and ex.targets_done == []
     ex = _cave(side_place=True)                             # one that ranks only as well stays aside
     ex.targets_done.append(("1.2", 4, "1.1", ex.acts))
-    assert _target(ex, "1.2", ROOM, (1, 1)).text.startswith("Nothing left here. In B2F (")
+    assert _target(ex, "1.2", ROOM, (1, 1)).text.startswith("Nothing left here. In Cave - B2F (")
     ex.acts += 1
-    assert _target(ex, "1.2", ROOM, (1, 1)).text.startswith("Nothing left here. In B2F (")
+    assert _target(ex, "1.2", ROOM, (1, 1)).text.startswith("Nothing left here. In Cave - B2F (")
     assert [d[:3] for d in ex.targets_done] == [("1.2", 4, "1.1")]
 
 
@@ -133,7 +133,7 @@ def test_the_real_memory_reached_1f_s_unused_stairs_and_not_b2f_s():
 
 # --- the real game ------------------------------------------------------------------------------------
 
-ONE_F = ("Nothing left here. In 1F (through the stairs or entrance at (43,21), 20 steps from here to (43,22) "
+ONE_F = ("Nothing left here. In Mt. Moon - 1F (through the stairs or entrance at (43,21), 20 steps from here to (43,22) "
          "(north of you), then step UP onto it): the stairs or entrance at (19,14) has not been used.")
 
 
@@ -169,7 +169,7 @@ def test_rom_turns_1706_to_1723_name_1f_where_pewter_city_was_logged(adapter):
     logged = {r["turn"]: r["target_text"] for r in turns}
     shown = [t for t in lines if logged[t]]
     assert len(shown) == 14 and all("In Pewter City (4 exits away" in logged[t] for t in shown)
-    assert all(lines[t].startswith("Nothing left here. In 1F (through the stairs or entrance at (43,21)")
+    assert all(lines[t].startswith("Nothing left here. In Mt. Moon - 1F (through the stairs or entrance at (43,21)")
                for t in shown)
 
 

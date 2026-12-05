@@ -50,8 +50,10 @@ def test_the_other_places_line_names_every_place():
     assert line.endswith("House (none); and 8 more: Route 22, Route 22 - North Entrance, Route 1, Pallet Town, "
                          "Pallet Town - your house 1F, Pallet Town - Professor Oak's Lab, Pallet Town - Rival's House, "
                          "Pallet Town - your house 2F.")
-    # from inside Pallet Town the town's own places lose the town's name, as in the rest of the text
-    assert "Route 1, Pallet Town, your house 1F, Rival's House, your house 2F." in explorer("000850").text("4.3", 6, 6)
+    # from inside Pallet Town too every place has its full label (WP7.49; until then the town's own places lost
+    # the town's name)
+    assert ("Route 1, Pallet Town, Pallet Town - your house 1F, Pallet Town - Rival's House, Pallet Town - your "
+            "house 2F.") in explorer("000850").text("4.3", 6, 6)
 
 
 def test_a_long_places_line_is_cut_with_a_count():
@@ -219,7 +221,7 @@ def test_coordinates_written_in_another_place_are_not_this_place(adapter):
     # something here at the coordinates is still said
     assert adapter.spot_of("Go to the door at (36,19)", about=None, written=lab) == (
         "(36,19) was written while you were in Pallet Town - Professor Oak's Lab. Here in Viridian City, (36,19) "
-        "is off screen; it is a door to Mart, used 34 times.")
+        "is off screen; it is a door to Viridian City - Mart, used 34 times.")
     # the goal names this place, or was written here: as before
     boy = "Talk to the boy at (17,22) in Viridian City"
     assert adapter.spot_of(boy, about=None, written=lab) == adapter.spot_of(boy)

@@ -365,11 +365,11 @@ def test_rom_the_marks_on_the_real_memory(adapter, tmp_path):
     assert exits == [                                                   # WP7.11: every exit, edges included
         "- north edge at x=19..23: leads to Route 2; 18 steps from here to (22,0)",
         "- door (36,10): not used yet; 37 steps from here to (36,11), then walk UP into it",     # 16 straight
-        "- door (25,11): leads to House; 3 steps from here to (25,12)",
+        "- door (25,11): leads to Viridian City - House; 3 steps from here to (25,12)",     # WP7.49: full labels
         "- west edge at y=16..19: leads to Route 22; 27 steps from here to (0,17)",
-        "- door (25,18): leads to School; 10 steps from here to (25,19)",
-        "- door (36,19): leads to Mart; 22 steps from here to (36,20)",
-        "- door (26,26): leads to Pokémon Center 1F; 19 steps from here to (26,27)",
+        "- door (25,18): leads to Viridian City - School; 10 steps from here to (25,19)",
+        "- door (36,19): leads to Viridian City - Mart; 22 steps from here to (36,20)",
+        "- door (26,26): leads to Viridian City - Pokémon Center 1F; 19 steps from here to (26,27)",
         "- south edge at x=22..25: leads to Route 1; 27 steps from here to (22,39)",
     ]
     assert [line.split(";")[0] for line in marked.splitlines()] == [line.split(";")[0] for line in plain.splitlines()]

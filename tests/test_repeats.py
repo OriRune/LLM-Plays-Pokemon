@@ -49,10 +49,10 @@ def test_exit_uses_are_counted_both_ways_and_shown_from_three():
     _in_and_out(ex, 1)
     door = ex.exit_at("1.1", (2, 0))
     assert (door.uses, door.passes) == (2, [2, 3])                       # in (act 2) and out (act 3)
-    assert "- door (2,0): leads to House\n" in ex.text("1.1", 2, 1) + "\n"
+    assert "- door (2,0): leads to Town - House\n" in ex.text("1.1", 2, 1) + "\n"     # WP7.49: full labels
     _in_and_out(ex, 1)
     assert ex.exit_at("1.1", (2, 0)).uses == 4 and ex.exit_at("2.1", (1, 1)).uses == 4
-    assert "- door (2,0): leads to House, used 4 times\n" in ex.text("1.1", 2, 1) + "\n"
+    assert "- door (2,0): leads to Town - House, used 4 times\n" in ex.text("1.1", 2, 1) + "\n"
     assert "- exit mat (1,1), press DOWN: leads to Town, used 4 times\n" in ex.text("2.1", 1, 1) + "\n"
     # passes older than the window are dropped as new ones come; the count of uses stays
     for _ in range(25):
@@ -117,7 +117,8 @@ def test_unread_signs_are_named_and_a_place_with_nothing_left_points_elsewhere()
     assert ex.untried_text("4.3", 6, 12) == (
         "The sign at (6,1) has not been read. "
         "Elsewhere, nearest first: in Pallet Town (through 1 exit): 1 exit not tried, 1 person not talked to, "
-        "1 sign not read, the north and south not seen; in House (no way there known yet): 1 person not talked to.")
+        "1 sign not read, the north and south not seen; in Pallet Town - House (no way there known yet): 1 person "
+        "not talked to.")                                                        # WP7.49: full labels
     lab.signs[(6, 1)] = "PROF. OAK's notes"
     assert ex.untried_text("4.3", 6, 12).startswith("Elsewhere, nearest first: in Pallet Town (through 1 exit)")
     # one sign over two tiles (the same script), or a Center sign (no script) two tiles wide, is one
@@ -138,7 +139,7 @@ def test_the_real_memory_of_turn_150_points_out_of_the_lab():
     ex.merge_json(data)
     text = ex.untried_text("4.3", 6, 12)
     assert text == ("Elsewhere, nearest first: in Pallet Town (through 1 exit): 1 person not talked to, "
-                    "the north and south not seen; in Rival's House (through 2 exits): 1 person not talked to, "
+                    "the north and south not seen; in Pallet Town - Rival's House (through 2 exits): 1 person not talked to, "
                     "1 thing not checked, the north and east not seen.")
     assert estimate_tokens(text) < 60
     # in the town itself there is someone to talk to: no "Elsewhere"
@@ -154,9 +155,9 @@ def test_where_else_names_what_the_memory_holds_at_that_tile():
     assert ex.where_else("4.3", (6, 7)) == "In Pallet Town, (6,7) is a door."
     assert ex.where_else("4.3", (9, 11)) == "In Pallet Town, (9,11) is a sign."
     assert ex.where_else("4.3", (13, 17)) == "In Pallet Town, (13,17) is where you last saw the fat man."
-    assert ex.where_else("3.0", (8, 4)) == ("In Lab, (8,4) is the item ball; "        # latest visited first
-                                            "in House, (8,4) is where you last saw the woman.")
-    assert ex.where_else("3.0", (6, 12)) == "In Lab, (6,12) is an exit mat that leads here."
+    assert ex.where_else("3.0", (8, 4)) == ("In Pallet Town - Lab, (8,4) is the item ball; "   # latest visited first
+                                            "in Pallet Town - House, (8,4) is where you last saw the woman.")
+    assert ex.where_else("3.0", (6, 12)) == "In Pallet Town - Lab, (6,12) is an exit mat that leads here."
     assert ex.where_else("4.3", (40, 40)) is None
 
 
@@ -264,7 +265,7 @@ def test_rom_the_same_ball_again_and_the_lab_points_elsewhere(bridge):
     # checked: off the untried list, which now names the places with something left
     assert o.untried_text == (
         "The sign at (6,1) has not been read. Elsewhere, nearest first: in Pallet Town (through 1 exit): "
-        "1 person not talked to, the north and south not seen; in Rival's House (through 2 exits): "
+        "1 person not talked to, the north and south not seen; in Pallet Town - Rival's House (through 2 exits): "
         "1 person not talked to, 1 thing not checked, the north and east not seen.")
     assert 'item ball (10,4) checked 5 times, showed "Those are POKé BALLS. They contain POKéMON!"' in o.explored_text
     assert "item ball (10,4)," in o.map_text and "showed" not in o.map_text

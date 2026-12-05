@@ -83,9 +83,10 @@ the WP7.12 repeat count of the same act is about ("You have gone through the doo
 preferred, since it also says what came of the visit behind that door, and the core leaves the
 sentence out when it shows the visit note. ``blocked_note`` itself is unchanged.
 
-WP7.19. Each reading also hands the exploration memory the story's progress tokens (flags set, story
-vars, milestones: ``_story``); a change clears the stops it remembers (``explore.py``, "Stops that
-hold").
+WP7.19. Each reading also hands the exploration memory the story (flags set, story vars, milestones:
+``_story``); a change clears the stops it remembers (``explore.py``, "Stops that hold"). Since WP7.49 it
+is ``evidence.stop_story``, which leaves out the quest log's bookkeeping: the progress tokens' flag count
+went up and down at every door (``FLAG_SYS_QL_DEPARTED``), so a stop never outlived a trip through one.
 
 Three more methods beyond the ``Adapter`` protocol serve the watch window and read only:
 ``icon(key)`` (a party icon as a PNG, read from the ROM), ``team_now()`` and the ``team`` and
@@ -159,7 +160,7 @@ from harness.gen3.battles import BattleWatch
 from harness.gen3.cheats import Cheats
 from harness.gen3.conditions import StatusClock
 from harness.gen3.events import EventLog, read_story_bytes
-from harness.gen3.evidence import goal_evidence, story_mark
+from harness.gen3.evidence import goal_evidence, stop_story, story_mark
 from harness.gen3.explore import (SAME_TEXT_TIMES, Explorer, Target, WayReader, map_size, novelty_tokens, read_people,
                                   read_sign)
 from harness.gen3.facts import Facts, facts_text, place_label, read_facts
@@ -222,15 +223,15 @@ _FIELD_TEXT = frozenset({"dialog", "yes_no", "multichoice"})
 _FREE = frozenset({"free", "walking"})
 """Mode details of the overworld where the player can walk: the only readings whose target line the
 model is shown (WP7.24; turn 477 of the Nov 30 Qwen run showed it on the nurse's YES/NO)."""
-_STORY_TOKENS = ("flags:", "vars:", "milestone:")
-
-
-def _story(facts: Facts) -> frozenset[str] | None:
-    """The story as the exploration memory sees it (WP7.19): the progress tokens of the flags set, the
-    story vars and the milestones, which change when an item ball is taken, a trainer beaten or a
-    scene played; None on a reading without them (a lag frame). A change clears the memory's stops."""
-    story = frozenset(t for t in facts.progress if t.startswith(_STORY_TOKENS))
-    return story or None
+def _story(facts: Facts, story_bytes: tuple[bytes, bytes], reached, profile) -> str | None:
+    """The story as the exploration memory sees it (WP7.19, WP7.49: ``evidence.stop_story``): the flags set
+    and the story vars less the quest log's bookkeeping, and the milestones reached (latched, ``reached``,
+    with those that hold now: ``reached_viridian_city`` and ``left_house`` come and go with the map), which
+    change when an item ball is taken, a trainer beaten or a scene played; None on a reading without
+    progress (a lag frame). A change clears the memory's stops."""
+    if not facts.progress:
+        return None
+    return stop_story(*story_bytes, set(reached) | set(facts.milestones_now), profile)
 
 
 class _ReadingExecutor(Executor):
@@ -349,15 +350,16 @@ class Gen3Adapter:
         people = read_people(self.bridge, self.profile, self._flags, key,
                              trainer_battle=battle is not None and bool(battle.is_trainer))
         field_text = facts.mode_state.detail in _FIELD_TEXT
+        story_bytes = read_story_bytes(self.bridge, self._flags)
         self._novelty |= self.explorer.update(key, facts.location, s.x, s.y, tm, size,
                                               _DIRECTION.get(button) if button is not None else None, people,
                                               read_sign(self.bridge, self.profile, facts), s.facing,
                                               field_text, facts.dialog_text if field_text else None,
-                                              _story(facts))
+                                              _story(facts, story_bytes, self.tracker.all_true(), self.profile))
         self._novelty |= novelty_tokens(facts, tm, size)
         self._reading = (facts, tm)
         self._battle_watch.see(facts)
-        self.events.see(facts, *read_story_bytes(self.bridge, self._flags), profile=self.profile)
+        self.events.see(facts, *story_bytes, profile=self.profile)
         self.status_clock.see(facts.party, self.events.acts)
 
     def _set_part(self, facts: Facts) -> None:

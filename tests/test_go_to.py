@@ -168,7 +168,7 @@ def test_names_match_exactly_else_by_a_unique_part():
     assert (r.outcome, r.goal, [(h, link.dest) for h, link in r.options]) == ("go", "Cave", [(2, "1.1")])
     assert g.resolve("Pokemon", "1.0").goal == "Far Town - Pokémon Center"       # accents do not matter
     assert g.resolve("o", "1.0").outcome == "ambiguous"
-    assert g.resolve("o", "1.0").names == ["Far Town - Pokémon Center", "Road", "Town", "Shop"]
+    assert g.resolve("o", "1.0").names == ["Far Town - Pokémon Center", "Road", "Town", "Town - Shop"]   # WP7.49
     assert g.resolve("Town", "1.0").outcome == "here"
     assert fold("  Pokémon   CENTER ") == "pokemon center"
 
@@ -178,7 +178,7 @@ def test_unknown_names_list_the_places_that_would_work_nearest_first():
     r = g.resolve("Lighthouse", "2.0")
     assert r.outcome == "unknown" and r.names == ["Town", "Road", "Cave"]       # Far Town: no known way
     r = g.resolve("Lighthouse", "1.0")
-    assert r.names == ["Shop", "Road", "Cave"]           # one exit each, the latest visited first
+    assert r.names == ["Town - Shop", "Road", "Cave"]     # one exit each, the latest visited first (WP7.49: full)
 
 
 def test_no_known_way_and_the_chain_of_exits():
@@ -408,8 +408,8 @@ def test_rom_to_the_forest_and_back_over_route_2(adapter, tmp_path):
         r = adapter.act([GoTo("Viridian Forest")], auto_advance_text=True)
         lines.append((r.feedback, r.stop_event))
     assert lines == [
-        ("Walked 19 steps and entered Route 2. On the way to Viridian Forest: next through Viridian Forest South "
-         "Entrance. Send the same go_to again to go on.", "map_changed"),
+        ("Walked 19 steps and entered Route 2. On the way to Viridian Forest: next through Route 2 - Viridian Forest "
+         "South Entrance. Send the same go_to again to go on.", "map_changed"),          # WP7.49: the full label
         # 43 since WP7.20: the plan keeps off people not yet loaded (51 before: it ran into one and planned again)
         ("Walked 43 steps and entered Route 2 - Viridian Forest South Entrance. Viridian Forest is through the next "
          "exit: send the same go_to again to go on.", "map_changed"),
@@ -426,7 +426,8 @@ def test_rom_to_the_forest_and_back_over_route_2(adapter, tmp_path):
         ("Walked 8 steps and entered Route 2. On the way to Viridian City - Pokémon Center 1F: next through Viridian "
          "City. Send the same go_to again to go on.", "map_changed"),
         # WP7.34: a walk says which ledges it jumped (Route 2's, going south)
-        ("Walked 28 steps and entered Viridian City. Pokémon Center 1F is through the next exit: send the same go_to "
+        ("Walked 28 steps and entered Viridian City. Viridian City - Pokémon Center 1F is through the next exit: send "
+         "the same go_to "
          "again to go on. On the way you jumped down the ledges at (5,55) and (5,70): a ledge can only be jumped "
          "down from above.", "map_changed"),
         ("Walked 34 steps and entered Viridian City - Pokémon Center 1F.", None),
@@ -439,10 +440,11 @@ def test_rom_names_that_cannot_be_used_press_nothing(adapter, tmp_path):
     before = adapter.bridge.state_bytes()
     r = adapter.act([GoTo("Cerulean City"), Press(Button.A)])
     # up to 20 names since WP8.19 (8 before, which left out Pallet Town and the lab)
-    assert r.feedback == ('"Cerulean City" is not a place you have been to; places you can go to: Route 2, Pokémon Center 1F, '
-                          'House, School, Mart, Route 1, Route 22, Route 2 - Viridian Forest South Entrance, Pallet Town, '
+    assert r.feedback == ('"Cerulean City" is not a place you have been to; places you can go to: Route 2, Viridian City - '
+                          'Pokémon Center 1F, Viridian City - House, Viridian City - School, Viridian City - Mart, Route 1, '
+                          'Route 22, Route 2 - Viridian Forest South Entrance, Pallet Town, '
                           "Viridian Forest, Pallet Town - Professor Oak's Lab, Pallet Town - Rival's House. "
-                          "The action you sent after it was not run either.")   # WP7.48
+                          "The action you sent after it was not run either.")   # WP7.48; WP7.49: full labels
     assert r.stop_event == "walk_failed" and r.executed == (GoTo("Cerulean City"),)
     r = adapter.act([GoTo("Route")])
     assert r.feedback == '"Route" could mean Route 1, Route 2, Route 2 - Viridian Forest South Entrance or Route 22; send one of these names.'

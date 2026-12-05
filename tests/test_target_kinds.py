@@ -95,7 +95,7 @@ def test_a_floor_one_exit_away_with_a_side_comes_before_a_door_four_exits_away()
     ex = _cave(town_exits=4)
     t = _target(ex, "1.2", ROOM, (1, 1))
     # Before WP7.38: "Nothing left here. In Town (4 exits away, ...): the door at (5,5) has not been used."
-    assert t.text.startswith("Nothing left here. In 1F (through the exit mat at (2,3)")
+    assert t.text.startswith("Nothing left here. In Cave - 1F (through the exit mat at (2,3)")
     assert t.text.endswith("the east side has not been seen.")
 
 
@@ -110,7 +110,7 @@ def test_a_held_place_yields_at_once_to_one_that_now_ranks_better():
     ex.held["1.2"] = _Held(4, "3.2", (2, 3), ex.acts, last=ex.acts, near=2, walk=2)   # held by the old rule
     ex.acts += 1
     t = _target(ex, "1.2", ROOM, (1, 1))
-    assert t.text.startswith("Nothing left here. In 1F (") and ex.held["1.2"].ident == "1.1"
+    assert t.text.startswith("Nothing left here. In Cave - 1F (") and ex.held["1.2"].ident == "1.1"
 
 
 # --- the real memory -------------------------------------------------------------------------------
@@ -145,9 +145,9 @@ def _guide(ex: Explorer, here: str):
 
 # --- the real game ------------------------------------------------------------------------------------
 
-B2F = ("Nothing left here. In 1F (2 exits away, first through the stairs or entrance at (17,31), 16 steps from "
+B2F = ("Nothing left here. In Mt. Moon - 1F (2 exits away, first through the stairs or entrance at (17,31), 16 steps from "
        "here to (18,31) (west of you), then step LEFT onto it): the west side has not been seen.")
-B1F = ("Nothing left here. In 1F (through the stairs or entrance at (43,21), 10 steps from here to (43,22) "
+B1F = ("Nothing left here. In Mt. Moon - 1F (through the stairs or entrance at (43,21), 10 steps from here to (43,22) "
        "(north of you), then step UP onto it): the west side has not been seen.")
 
 
@@ -186,7 +186,7 @@ def test_rom_turns_2301_to_2350_name_1f_where_pewter_city_was_logged(adapter):
     assert [t for t in lines if lines[t]] == [t for t in logged if logged[t]]
     pewter = [t for t in logged if logged[t] and "In Pewter City (" in logged[t]]
     assert len(pewter) == 37
-    assert all(lines[t].startswith("Nothing left here. In 1F (") and
+    assert all(lines[t].startswith("Nothing left here. In Mt. Moon - 1F (") and
                lines[t].endswith("the west side has not been seen.") for t in pewter)
     # 1F's own lines are as logged but for their steps: 2 more since the still objects (WP7.38).
     rest = [t for t in logged if logged[t] and t not in pewter]
@@ -214,7 +214,7 @@ def test_rom_from_b1f_the_walk_the_line_names_reaches_1f_and_its_west_side(adapt
 
 # --- objects that never leave their tile (WP7.38, ``pathfind.Body.still``) -----------------------------
 
-FOSSILS = ("Nothing left here. In 1F (2 exits away, first through the stairs or entrance at (25,21), 88 steps from "
+FOSSILS = ("Nothing left here. In Mt. Moon - 1F (2 exits away, first through the stairs or entrance at (25,21), 88 steps from "
            "here to (26,21) (east of you, though only 18 tiles away), then step LEFT onto it): the south side has "
            "not been seen.")
 
@@ -243,4 +243,4 @@ def test_rom_on_b2f_the_line_names_nothing_past_the_fossils(adapter):
     assert r.feedback == ("Walked 14 of 33 steps toward (4,10), then no way on was found from (13,12): what "
                           "stands at (13,7) is in the way.")
     adapter.observe()
-    assert adapter.target_text.startswith("Nothing left here. In 1F (2 exits away")
+    assert adapter.target_text.startswith("Nothing left here. In Mt. Moon - 1F (2 exits away")

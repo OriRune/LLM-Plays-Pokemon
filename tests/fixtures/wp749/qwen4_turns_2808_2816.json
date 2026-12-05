@@ -1,0 +1,194 @@
+{
+ "source": "runs/20261205-023304_Qwen4-35B-A3B-UD-Q4_K_M_resume_full/trial_1/turns.jsonl",
+ "turns": [
+  {
+   "turn": 2808,
+   "location": "Route 23",
+   "actions": [
+    {
+     "walk_to": [
+      14,
+      149
+     ]
+    },
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "feedback": "Walked 9 of 10 steps toward (14,149), then a dialog opened. The text was advanced for you (3 boxes), and you can move again. A message appeared after the walk_to, so the action you sent after it was not run.",
+   "seen_text": [
+    "You can pass here only if you have\nthe CASCADEBADGE.",
+    "You don't have the CASCADEBADGE\nyet.",
+    "You have to have it to get to\nthe POKéMON LEAGUE."
+   ],
+   "target_text": "The north side of this place has not been seen: (13,146), 12 steps from here (north-east of you), brings more of it into view."
+  },
+  {
+   "turn": 2809,
+   "location": "Route 23",
+   "actions": [
+    {
+     "walk_to": [
+      19,
+      150
+     ]
+    },
+    {
+     "button": "UP",
+     "count": 2
+    }
+   ],
+   "skipped": false,
+   "feedback": "Walked 6 steps to (19,150), then walked into the sign at (19,149) and read it, without moving. The text was advanced for you (2 boxes), and you can move again.",
+   "seen_text": [
+    "INDIGO PLATEAU",
+    "The ultimate goal of TRAINERS!\nPOKéMON LEAGUE HQ"
+   ],
+   "target_text": "Ground you have not walked: (16,150), 3 steps from here (east of you)."
+  },
+  {
+   "turn": 2810,
+   "location": "Route 23",
+   "actions": [
+    {
+     "button": "LEFT",
+     "count": 7
+    }
+   ],
+   "skipped": false,
+   "feedback": "Moved 7 steps left.",
+   "seen_text": [],
+   "target_text": "The north side of this place has not been seen: (14,146), 9 steps from here (north-west of you), brings more of it into view."
+  },
+  {
+   "turn": 2811,
+   "location": "Route 23",
+   "actions": [
+    {
+     "walk_to": [
+      14,
+      149
+     ]
+    },
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "feedback": "Walked 3 steps to (14,149), then a dialog opened. The text was advanced for you (3 boxes), and you can move again. A message appeared after the walk_to, so the action you sent after it was not run.",
+   "seen_text": [
+    "You can pass here only if you have\nthe CASCADEBADGE.",
+    "You don't have the CASCADEBADGE\nyet.",
+    "You have to have it to get to\nthe POKéMON LEAGUE."
+   ],
+   "target_text": "Nothing left here. In Viridian City (3 exits away, first through the exit mat at (8,153), 7 steps from here (south-west of you), then press DOWN): the door at (36,10) has not been used."
+  },
+  {
+   "turn": 2812,
+   "location": "Route 23",
+   "actions": [
+    {
+     "walk_to": [
+      8,
+      153
+     ]
+    },
+    {
+     "button": "DOWN",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "feedback": "Walked 9 steps to the exit at (8,153) and went through it into Route 22 - North Entrance. The place changed after the walk_to, so the action you sent after it was not run.",
+   "seen_text": [],
+   "target_text": "Nothing left here. In Viridian City (3 exits away, first through the exit mat at (8,153), 9 steps from here (west of you), then press DOWN): the door at (36,10) has not been used."
+  },
+  {
+   "turn": 2813,
+   "location": "Route 22 - North Entrance",
+   "actions": [
+    {
+     "walk_to": [
+      7,
+      1
+     ]
+    },
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "feedback": "Went through the entrance at (7,1) into Route 23, the place you just left. The place changed after the walk_to, so the action you sent after it was not run.",
+   "seen_text": [],
+   "target_text": "Ground you have not walked: (2,2), 5 steps from here (west of you)."
+  },
+  {
+   "turn": 2814,
+   "location": "Route 23",
+   "actions": [
+    {
+     "walk_to": [
+      15,
+      148
+     ]
+    },
+    {
+     "button": "A",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "feedback": "Walked 9 of 12 steps toward (15,148), then a dialog opened. The text was advanced for you (3 boxes), and you can move again. A message appeared after the walk_to, so the action you sent after it was not run.",
+   "seen_text": [
+    "You can pass here only if you have\nthe CASCADEBADGE.",
+    "You don't have the CASCADEBADGE\nyet.",
+    "You have to have it to get to\nthe POKéMON LEAGUE."
+   ],
+   "target_text": "The north side of this place has not been seen: (13,146), 12 steps from here (north-east of you), brings more of it into view."
+  },
+  {
+   "turn": 2815,
+   "location": "Route 23",
+   "actions": [
+    {
+     "walk_to": [
+      8,
+      153
+     ]
+    },
+    {
+     "button": "DOWN",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "feedback": "Walked 8 steps to the exit at (8,153) and went through it into Route 22 - North Entrance, the place you just left. The place changed after the walk_to, so the action you sent after it was not run.",
+   "seen_text": [],
+   "target_text": "Nothing left here. In Viridian City (3 exits away, first through the exit mat at (8,153), 8 steps from here (south-west of you), then press DOWN): the door at (36,10) has not been used."
+  },
+  {
+   "turn": 2816,
+   "location": "Route 22 - North Entrance",
+   "actions": [
+    {
+     "walk_to": [
+      7,
+      10
+     ]
+    },
+    {
+     "button": "DOWN",
+     "count": 1
+    }
+   ],
+   "skipped": false,
+   "feedback": "Walked 8 steps to the exit at (7,10) and went through it into Route 22. The place changed after the walk_to, so the action you sent after it was not run.",
+   "seen_text": [],
+   "target_text": "Ground you have not walked: (2,2), 5 steps from here (west of you)."
+  }
+ ]
+}

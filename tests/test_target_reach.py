@@ -141,4 +141,4 @@ def test_rom_mt_moon_b2f_pocket_names_no_side_and_falls_through_to_the_ladder(ad
     ex.acts += 1
     t = ex.target(key, x, y, ways)
     assert t.kind == "elsewhere" and t.text.startswith(
-        "Nothing left here. In 1F (2 exits away, first through the stairs or entrance at (17,31), ")
+        "Nothing left here. In Mt. Moon - 1F (2 exits away, first through the stairs or entrance at (17,31), ")

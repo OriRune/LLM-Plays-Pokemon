@@ -293,7 +293,8 @@ def test_rom_side_stairs_count_as_used_after_a_scene_and_go_to_follows_them_t204
                           "after the walk_to, so the action you sent after it was not run.")   # WP7.48
     o = adapter.observe()
     assert o.location == "Route 4 - Pokémon Center 2F"
-    assert "- stairs or entrance (1,6): you came in here from Pokémon Center 1F" in o.explored_text  # was "not used yet"
+    assert ("- stairs or entrance (1,6): you came in here from Route 4 - Pokémon Center 1F"   # was "not used yet"
+            in o.explored_text)                                                   # WP7.49: the full label
     assert "(1,6)" not in (o.untried_text or "")
     r = _act(adapter, [{"go_to": "Mt. Moon - B1F"}])
     # Since WP7.43 B1F is spoken of as parts (two of its four known); until WP7.45 its own name listed them

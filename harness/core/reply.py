@@ -870,17 +870,39 @@ def field_problem(reply: str | None) -> str | None:
     "walk_to": [10, 53]}, has fields that are not allowed: 'count'". The reply is parsed with every
     switch on, so a field that only a switch that is off refuses is not found: None then, and for any
     reply that is not such a refusal."""
+    return reply_problem(reply, "extra_field")
+
+
+#: The refusals whose skipped turn names what was wrong (``reply_problem``).
+NAMED_PROBLEMS = ("extra_field", "missing_field", "no_actions")
+
+#: The fields of a turn's reply (``parse_reply``) other than ``actions``: one of them sent as an action
+#: item is named as such (``reply_problem``).
+_REPLY_FIELDS = ("reasoning", "goals", "done", "next", "remember", "recall", "note", "place_note", "side_goals",
+                 "comment")
+
+
+def reply_problem(reply: str | None, reason: str) -> str | None:
+    """For a reply refused for ``reason`` (one of ``NAMED_PROBLEMS``): what was wrong, with the action item
+    as it was sent when the fault was in one: "action 1, {"recall": ["mt_moon"]}, is missing 'button'"
+    (WP7.42 for ``extra_field``; WP7.49 for ``missing_field`` and ``no_actions``: Qwen 4 35B's game of Dec 5,
+    2026 was told only "(missing_field)" on 9 turns, 8 of them a ``recall`` sent as an action). An item
+    whose one field is a field of the reply says so, which is the reply's format and nothing more. The
+    reply is parsed with every switch on, so a fault that only a switch that is off makes is not found:
+    None then, and for any reply refused for another reason."""
     if not reply:
         return None
     try:
         parse_reply(reply, knowledge=True, commentary=True, side_goals=True, pathfinder=True, place_notes=True,
                     rescue=True, menu_choice=True, explore=True, naming=True, character=True)
     except InvalidReply as error:
-        if error.reason != "extra_field":
+        if error.reason != reason:
             return None
-        found = re.match(r"action (\d+) (has fields that are not allowed: .*)$", error.message)
+        if reason == "no_actions":
+            return 'the "actions" list is empty: send at least one action'
+        found = re.match(r"action (\d+) ((?:has fields that are not allowed|is missing)\b.*)$", error.message)
         if found is None:
-            return error.message
+            return error.message.replace("the reply is missing", "the reply has no", 1)
         try:
             item = _load(reply, False, True)[0]["actions"][int(found.group(1)) - 1]
             shown = json.dumps(item, ensure_ascii=False)
@@ -888,18 +910,22 @@ def field_problem(reply: str | None) -> str | None:
             return error.message
         if len(shown) > 80:
             shown = shown[:77] + "..."
-        return f"action {found.group(1)}, {shown}, {found.group(2)}"
+        words = f"action {found.group(1)}, {shown}, {found.group(2)}"
+        if isinstance(item, dict) and len(item) == 1 and next(iter(item)) in _REPLY_FIELDS:
+            words += f' ("{next(iter(item))}" is a field of the reply, not an action)'
+        return words
     return None
 
 
 def skip_reason(reason: str | None, reply: str | None) -> str | None:
     """The reason a skipped turn is worded by in the turn history and the reflection's account:
     ``not_json:broken`` for one object with a syntax error, ``not_json:several`` for objects one after
-    the other, ``extra_field:<what>`` with ``field_problem``'s words (WP7.42), else ``reason`` as it is.
-    The turn record keeps the plain code."""
-    if reason == "extra_field" and reply:
-        problem = field_problem(reply)
-        return f"extra_field:{problem}" if problem else reason
+    the other, ``extra_field:<what>`` with ``field_problem``'s words (WP7.42) and likewise
+    ``missing_field:<what>`` and ``no_actions:<what>`` (``reply_problem``, WP7.49), else ``reason`` as it
+    is. The turn record keeps the plain code."""
+    if reason in NAMED_PROBLEMS and reply:
+        problem = reply_problem(reply, reason)
+        return f"{reason}:{problem}" if problem else reason
     if reason != "not_json" or not reply:
         return reason
     problem = json_problem(reply)
@@ -1342,8 +1368,8 @@ def skipped_turn_text(reason: str | None, *, history: bool = False, reply: str |
     too long, on the retry without thinking too) says so, since what ran long was not the reply.
     ``history`` words it for a line of the turn history ("Your reply" for "Your last reply").
 
-    For ``extra_field`` (or ``extra_field:<what>`` from ``skip_reason``) it names the field and where
-    (``field_problem``, WP7.42).
+    For ``extra_field``, ``missing_field`` and ``no_actions`` (or ``<code>:<what>`` from ``skip_reason``)
+    it names the field and where (``reply_problem``; WP7.42, WP7.49).
 
     For ``not_json``, ``reply`` (the text of the last call) lets it say what was wrong: one object with
     a syntax error, or objects one after the other (``json_problem``); prose around the JSON keeps the
@@ -1367,7 +1393,8 @@ def skipped_turn_text(reason: str | None, *, history: bool = False, reply: str |
         text = "Your last reply could not be read: it must be one JSON object and nothing else, so nothing was pressed. Reply with only the JSON object."
     elif reason == "truncated":
         text = "Your last reply was cut off before it finished, so nothing was pressed. Keep the reasoning short."
-    elif reason.startswith("extra_field") and (problem := (reason.partition(":")[2] or field_problem(reply))):
+    elif reason.partition(":")[0] in NAMED_PROBLEMS and \
+            (problem := (reason.partition(":")[2] or reply_problem(reply, reason.partition(":")[0]))):
         text = f"Your last reply could not be used: {problem}, so nothing was pressed."
     else:
         text = f"Your last reply could not be used ({reason}), so nothing was pressed."

@@ -142,9 +142,9 @@ def test_go_to_the_map_lists_its_parts_and_a_part_is_gone_to_through_the_ways_us
     del ex.maps["1.2"].exits[(1, 1)], ex.maps["1.2"].exits[(4, 1)]
     res = g.resolve("Cave - B2F", "1.2")
     assert res.outcome == "ambiguous"
-    assert res.names == ["B2F (north part: no way you have used reaches it)",
-                         "B2F (middle part: no way you have used reaches it)",
-                         "B2F (south part: no way you have used reaches it)"]
+    assert res.names == ["Cave - B2F (north part: no way you have used reaches it)",      # WP7.49: full labels
+                         "Cave - B2F (middle part: no way you have used reaches it)",
+                         "Cave - B2F (south part: no way you have used reaches it)"]
     ex = _memory()
     g = PlaceGuide(ex)
     res = g.resolve("B2F (north part: 2 exits away)", "1.3")          # sent back with the words
@@ -176,12 +176,13 @@ def test_the_explored_text_says_the_parts_and_where_each_exit_is():
             "middle part; the north part is 2 exits away by ways you have used; no way you have used reaches "
             "the south part.") in text
     assert "From the north part a walk leads into the middle part over a ledge, and none leads back." in text
-    assert "- stairs or entrance (1,1), in the north part: leads to B1F" in text
+    assert "- stairs or entrance (1,1), in the north part: leads to Cave - B1F" in text     # WP7.49: full
     assert "- stairs or entrance (1,9), in the south part: not used yet" in text
     # From B1F, B2F is two entries of the other places, each with its part.
     ex._last = ("1.2", 3, 2)
     up = ex.text("1.2", 3, 2)
-    assert ("B2F (north part: none); B2F (middle part: none); B2F (south part: stairs or entrance (1,9); "
+    assert ("Cave - B2F (north part: none); Cave - B2F (middle part: none); Cave - B2F (south part: stairs or "
+            "entrance (1,9); "
             "not reached by any way you have used)") in up
 
 
@@ -190,7 +191,7 @@ def test_the_untried_text_names_a_part_no_way_used_reaches():
     ways = Distances(CAVE, (6, 6), 3)
     text = ex.untried_text("1.3", 6, 6, ways)
     assert "1 exit not tried yet here cannot be reached from where you are." in text
-    assert "in B2F (south part) (not reached by any way you have used): 1 exit not tried" in text
+    assert "in Cave - B2F (south part) (not reached by any way you have used): 1 exit not tried" in text
 
 
 def test_nothing_of_the_parts_is_saved_and_an_older_memory_loads():
@@ -266,10 +267,11 @@ def test_rom_the_pocket_of_b2f_says_no_way_used_reaches_the_stairs_25_21(bridge)
     # WP7.45: the plain name of the map the player is in is the part they stand in (it was the listing
     # 'could mean B2F (middle part: no way you have used reaches it), B2F (north-east part: 4 exits away) or
     # B2F (south part: you are in it)')
-    assert r.feedback.startswith('You are already in B2F (south part). B2F has other parts: the middle part '
+    assert r.feedback.startswith('You are already in Mt. Moon - B2F (south part). Mt. Moon - B2F has other parts: '
+                                 'the middle part '
                                  '(no way you have used reaches it), the north-east part (4 exits away)')
     r = a.act([GoTo("B2F (middle part)")], auto_advance_text=True)
-    assert "No way to B2F (middle part) is known from here" in r.feedback
+    assert "No way to Mt. Moon - B2F (middle part) is known from here" in r.feedback
 
 
 @pytest.mark.rom

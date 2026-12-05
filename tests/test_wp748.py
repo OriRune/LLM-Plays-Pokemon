@@ -184,9 +184,11 @@ def P(button):
     return Press(Button(button), 1)
 
 
-B2F_BACK = ("You are standing on stairs or an entrance that leads back to Mt. Moon - B2F: step off it, then walk "
+B2F_BACK = ("You are standing on stairs or an entrance that leads back to Mt. Moon - B2F (south part): step off "
+            "it, then walk "
             "onto it again to go back (for example LEFT, then RIGHT).")
-B1F_BACK = ("You are standing on stairs or an entrance that leads back to Mt. Moon - B1F: step off it, then walk "
+B1F_BACK = ("You are standing on stairs or an entrance that leads back to Mt. Moon - B1F (south-east part): step "
+            "off it, then walk "
             "onto it again to go back (for example RIGHT, then LEFT).")
 
 

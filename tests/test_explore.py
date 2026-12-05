@@ -75,7 +75,7 @@ def test_door_mat_and_merge():
     assert "exit mat (1,1), press DOWN: you came in here from Town" in ex.text("2.1", 1, 1)
     ex.update("1.1", "Town", 2, 1, out, (20, 20), "down")
     text = ex.text("1.1", 2, 1)
-    assert "door (2,0): leads to House" in text           # same town: the town's name is dropped
+    assert "door (2,0): leads to Town - House" in text    # WP7.49: the full label, also in the same town
     assert "House (none)" in text
     saved = json.loads(json.dumps(ex.to_json()))
     fresh = Explorer()
@@ -297,7 +297,7 @@ def test_pallet_town_house_and_the_north_edge(bridge):
     assert o.explored_text.endswith("Other places you have been, latest first, with the exits seen there but not used yet: Pallet Town (none).")
     o = _walk(adapter, (D, 1))
     assert o.location == "Pallet Town" and (o.facts["x"], o.facts["y"]) == (6, 8)
-    assert "- door (6,7): leads to your house 1F" in o.explored_text
+    assert "- door (6,7): leads to Pallet Town - your house 1F" in o.explored_text     # WP7.49: full labels
     assert "your house 1F (none; 1 person not talked to)" in o.explored_text   # Mom
 
     _walk(adapter, (L, 3), (U, 2))
@@ -353,7 +353,7 @@ def test_oaks_lab_to_route_1_and_back(bridge, tmp_path):
     o = _walk(adapter, (D, 4), (L, 1))
     o = _walk(adapter, (D, 1))
     assert o.location == "Pallet Town" and (o.facts["x"], o.facts["y"]) == (16, 14)
-    assert "- door (16,13): you came in here from Professor Oak's Lab" in o.explored_text
+    assert "- door (16,13): you came in here from Pallet Town - Professor Oak's Lab" in o.explored_text  # WP7.49
     assert "Professor Oak's Lab (none; 4 people not talked to)" in o.explored_text
 
     _walk(adapter, (L, 4), (U, 8))

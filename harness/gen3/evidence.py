@@ -50,6 +50,7 @@ import re
 from typing import Any, Iterable
 
 from harness.gen3.events import _BOOKKEEPING, _FLAG_START, LEFT_HOUSE, _profile_names
+from harness.gen3.reader import VARS_START
 from harness.gen3.explore import K_DOOR, K_ENTRANCE, K_MAT, K_STAIRS, SIDE_WORDS, _StopSay, _shortener
 from harness.gen3.milestones import MILESTONES
 
@@ -93,6 +94,40 @@ def story_mark(flags: bytes | None, facts, milestones: Iterable[str], profile) -
     done = sorted(m for m in milestones if m in _MILESTONE_SET)
     body = ",".join(map(str, ids)) + "|" + ",".join(done) + "|" + ",".join(keys)
     return f"story-{len(ids)}-{len(done)}-{len(keys)}-" + hashlib.sha1(body.encode("utf-8")).hexdigest()[:10]
+
+
+def stop_story(flags: bytes | None, var_data: bytes | None, milestones: Iterable[str], profile) -> str | None:
+    """What clears the exploration memory's stops when it changes (WP7.19, ``Explorer.update``'s
+    ``story``): the non-temporary flags set and the story vars (``events.read_story_bytes``), less the quest
+    log's bookkeeping (``_BOOKKEEPING``), and the milestones that hold now. WP7.49: it was the progress
+    tokens, whose ``flags:N`` counts ``FLAG_SYS_QL_DEPARTED``, set and cleared at every door; Route 23's
+    badge guard stopped Qwen 4 35B 7 times (Dec 5, 2026, turns 2777 to 3029) and each stop was forgotten
+    at the gatehouse door, so the people line kept "policeman (15,149) not talked to yet" and the target
+    named the ground past him. Unlike ``story_mark`` it keeps the vars: a scene that sets only a var (a
+    map scene var) still clears the stops. None without the bytes (a lag frame)."""
+    if not flags or var_data is None:
+        return None
+    excluded = _excluded_flags(profile)
+    ids = [(_FLAG_START + i) * 8 + bit for i, byte in enumerate(flags) for bit in range(8) if byte >> bit & 1]
+    ids = [i for i in ids if i not in excluded]
+    kept = bytearray(var_data)
+    for i in _excluded_var_offsets(profile, len(kept)):
+        kept[i:i + 2] = b"\0\0"
+    body = ",".join(map(str, ids)) + "|" + bytes(kept).hex() + "|" + ",".join(sorted(milestones))
+    return hashlib.sha1(body.encode("utf-8")).hexdigest()[:16]
+
+
+_EXCLUDED_VARS: dict[int, tuple[int, ...]] = {}
+
+
+def _excluded_var_offsets(profile, size: int) -> tuple[int, ...]:
+    """Byte offsets, in the var bytes of ``events.read_story_bytes``, of the quest log's vars."""
+    key = id(profile)
+    if key not in _EXCLUDED_VARS:
+        names = _profile_names(profile)[1]
+        _EXCLUDED_VARS[key] = tuple((v - VARS_START) * 2 for v, n in names.items()
+                                    if _BOOKKEEPING.search(n) and 0 <= (v - VARS_START) * 2 < size)
+    return _EXCLUDED_VARS[key]
 
 
 def _ago(n: int) -> str:

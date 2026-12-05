@@ -8,7 +8,8 @@ Names. The places are the maps the memory names: every map it holds (each place 
 has been), and the destination of each exit the player has been through. A name is matched
 without regard to case or accents (``Pokemon`` finds ``Pokémon``) and with runs of spaces
 taken as one; against each place's full name (``Viridian City - Mart``) and the short form the
-explored text uses in the current town (``Mart`` anywhere in Viridian City). An exact match
+explored text used in the current town until WP7.49 (``Mart`` anywhere in Viridian City; the texts now
+name every place in full). An exact match
 wins; failing that, a name that holds the text sent as a part (``Center`` in ``Viridian City -
 Pokémon Center 1F``) when exactly one place does; nothing else. Several exact or several part
 matches are ``ambiguous``, none is ``unknown``. An unknown name gets the places a way is known to,
@@ -56,7 +57,7 @@ import unicodedata
 from collections import deque
 from dataclasses import dataclass, field
 
-from harness.gen3.explore import K_EDGE, Explorer, MapMemory, _groups, _shortener
+from harness.gen3.explore import K_EDGE, Explorer, MapMemory, _groups, _shortener, _town_shortener
 
 MAX_SUGGESTIONS = 20
 """Names listed when a name is not known (nearest first) or could mean several; the rest are counted
@@ -391,7 +392,8 @@ class PlaceGuide:
                 by_name.setdefault(pn, set()).add(k)
                 nodes_by_name.setdefault(pn, set()).add((k, p))
                 split.setdefault(n, []).append(pn)
-        exact = sorted(n for n in by_name if q and q in (fold(n), fold(short(n))))
+        town = _town_shortener(names.get(here, ""))      # the short form a name may be sent in (WP7.49)
+        exact = sorted(n for n in by_name if q and q in (fold(n), fold(town(n))))
         part = [] if exact else sorted(n for n in by_name if q and q in fold(n))
         found = exact or part
         note = ""

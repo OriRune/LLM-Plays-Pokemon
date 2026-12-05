@@ -176,6 +176,21 @@ and ``details['cap_hits']`` (marked ``auto``) include them, and the adapter feed
 auto press's reading to the milestone tracker. With the flag off nothing of this runs and
 ``details`` has no ``auto_advance`` key.
 
+Text paged before an item (WP7.49). With the flag on, when the next item of the act is a walk_to,
+go_to, explore, choose or type and the settled screen is plain text (``auto_stop`` None), that text is
+paged first, by the same presses auto-advance makes at the end, and the item then runs on the screen it
+leads to: a won battle's messages before a walk (Qwen 4 35B, Dec 5, 2026, T2047: "could not walk to
+(18,37) because a battle is on", then "along the way the battle ended: you won"; 23 such turns),
+"Please come again!" after SEE YA!, "WARTORTLE is already in battle!" after SHIFT before the next choose.
+The item still fails when the paging stops somewhere it cannot run (a question, a menu, the battle going
+on). The paging is a ``PagedRun`` in the timeline, told where it happened: "..., then chose TACKLE and
+battle text appeared, then the text was advanced for you (4 boxes) and the battle ended: you won, then
+walked 17 of 46 steps toward (18,37)" (and "and now a question is waiting" when it stopped at one). Its
+box count is the texts of ``seen_text`` listed by then, and the end-of-act sentence counts only those
+after it; its presses are in ``details['paged_before']`` (``item``, ``presses``, ``boxes``, ``ended``,
+``detail``, ``on``), its readings count for the act's changes, the battle Pokémon list's message and the
+way back. Buttons never page: A, B and the rest do what they did before.
+
 The feedback line gets one more sentence, e.g. "The text was advanced for you (3 boxes);
 along the way the battle ended: you won, and you can move again." (endings: "you can move
 again", "now a question is waiting", "now <the menu> is open", "the text is still going",
@@ -1160,6 +1175,20 @@ class TextLog:
         if self.on_commit is not None:
             self.on_commit(t, self.last_mode)
 
+    def flush(self, ms: ModeState) -> None:
+        """Commit the box being collected when the screen ``ms`` no longer shows it (the player is free, a
+        menu is up), so that ``done`` holds every text seen so far; ``see`` would commit it only when the
+        next box came. The texts and their order are the same either way (WP7.49: texts paged before an item
+        are counted where they were paged). A box still on screen stays, as ``finish`` leaves it out."""
+        if self.last is None:
+            return
+        end = self._text(ms) or message_body(ms.text)
+        if end is not None and end.startswith(self.shown):
+            return
+        self._commit(self._new_part())
+        self.last = self.shown = None
+        self.known = 0
+
     def finish(self, final: ModeState) -> tuple[str, ...]:
         """The seen texts, without the box still on screen at the end (a box that scrolled and is
         still on screen gives only the lines that scrolled out of sight)."""
@@ -1489,6 +1518,23 @@ class TypeRun:
         return out
 
 
+@dataclass
+class PagedRun:
+    """Plain text auto-advance paged in the middle of an act, before an item that cannot run while text is
+    up (see "Text paged before an item"; WP7.49)."""
+
+    item: int                    # index (in the act's presses) of the item it was paged for
+    at: int                      # how many of the act's own press records came before it
+    records: list[PressRecord] = field(default_factory=list)
+    ended: str = ""              # auto_stop's reason it stopped (``free``, ``menu``, ``question``, ...)
+    detail: str | None = None    # the mode detail of the screen it stopped at
+    boxes: int = 0               # texts of ``seen_text`` it counts (those listed since the last count)
+
+    def to_json(self) -> dict[str, Any]:
+        return {"item": self.item, "presses": len(self.records), "boxes": self.boxes, "ended": self.ended,
+                "detail": self.detail, "on": [r.before.mode_state.detail for r in self.records]}
+
+
 #: How a type can end (``TypeRun.ended``): ``typed`` (OK was pressed on the name), ``no_screen`` (no
 #: naming screen ready), ``refused`` (the screen cannot take the text: nothing pressed), ``stuck`` (the
 #: keyboard did not do what a press should have done: nothing was confirmed), ``stopped`` (the screen
@@ -1550,6 +1596,9 @@ def match_choice(choices: Sequence[Choice], name: str) -> tuple[str, list[int]]:
 #: How a walk can end (``WalkRun.ended``). A ``GoRun`` also ends ``refused`` (the name could not
 #: be used: see ``GoRun.outcome``).
 WALK_ENDINGS = ("arrived", "stopped", "blocked", "no_way", "off_map", "not_free", "cap", "moved_off", "refused", "gone")
+
+#: The items that cannot run while plain text is up, so that auto-advance pages it before them (WP7.49).
+_PAGED_FOR = (WalkTo, GoTo, Explore, Choose, TypeName)
 
 #: What a warp walk's target is called in its phrase (WP2.17: "and went through it into X").
 _WARP_WORDS = {DOOR: "door", STEP_WARP: "entrance", PRESS_WARP: "exit"}
@@ -1862,10 +1911,26 @@ class Executor:
         went_on: list[int] = []     # START presses that opened the start menu with a choose after them (WP7.48)
         cut_from: int | None = None   # with ``stop``: the first entry of ``buttons`` past the item that ended the act
         item_start = before           # the facts before the item that ran last
+        pagings: list[PagedRun] = []  # plain text paged before an item that cannot run while it is up (WP7.49)
+        counted = 0                   # texts of the log a paging has counted
         index = -1
         while index + 1 < len(buttons):
             index += 1
             button, run = buttons[index]
+            if auto_advance_text and isinstance(button, _PAGED_FOR) and self.last_settle is not None \
+                    and auto_stop(before.mode_state, self.last_settle.how, cleared) is None:
+                # The walk, go_to, explore, choose or type would fail only because plain text is up (a won
+                # battle's messages after the move that won it, "Please come again!" after SEE YA!): page
+                # it as auto-advance would at the end of the act, then run the item (see "Text paged
+                # before an item").
+                p = PagedRun(index, len(records))
+                before, auto_p, p.records, cleared = self._auto_advance(before, cleared, log, settles)
+                unreadable += auto_p["unresolved"]
+                p.ended, p.detail = auto_p["ended"], auto_p["detail"]
+                log.flush(before.mode_state)
+                p.boxes, counted = len(log.done) - counted, len(log.done)
+                pagings.append(p)
+                timeline.append(p)
             item_start = before
             if isinstance(button, TypeName):
                 t = TypeRun(len(types), run, button.text)
@@ -2090,9 +2155,12 @@ class Executor:
             self._reported = None
         if auto is not None:      # texts the auto presses paged past (the box open when they began, too)
             auto["boxes"] = len(log.done) - done_before if auto_records else 0
-            auto["listed"] = len(seen)   # the texts the model is shown; the feedback counts these
+            # the texts the model is shown; the feedback counts these (less those a paging before an item counted)
+            auto["listed"] = max(0, len(seen) - counted)
         frames = self.bridge.frame_count() - start_frame
-        all_records = records + auto_records
+        paged_records = [r for p in pagings for r in p.records]
+        ordered = _in_order(records, pagings)       # the act's presses and the text paged between them, in order
+        all_records = ordered + auto_records
         details = {
             "settles": [[s.how, s.frames] for s in settles],
             "cap_hits": [{"press": r.index, "button": r.button.value, "detail": r.settle.mode.detail,
@@ -2101,7 +2169,7 @@ class Executor:
                              "why": first.mode.debug.get("why")}] if first.how == "cap" else [])
                         + [{"press": None, "button": r.button.value, "detail": r.settle.mode.detail,
                             "why": r.settle.mode.debug.get("why"), "auto": r.index}
-                           for r in auto_records if r.settle.how == "cap"],
+                           for r in paged_records + auto_records if r.settle.how == "cap"],
             "quiet": [r.index for r in records if r.settle.how == "quiet"],
             **({"walks": [w.to_json() for w in walks]} if walks else {}),
             **({"detours": [d.to_json() for d in detours]} if detours else {}),
@@ -2115,6 +2183,7 @@ class Executor:
             "skipped_after_block": skipped,
             **({"not_run": not_run} if not_run else {}),
             **({"went_on": went_on} if went_on else {}),
+            **({"paged_before": [p.to_json() for p in pagings]} if pagings else {}),
             "facts_unresolved": unreadable,
             "seen_text_dropped": log.dropped,
         }
@@ -2122,7 +2191,7 @@ class Executor:
             details["auto_advance"] = auto
         e = before.snapshot
         self._end = (e.map_group, e.map_num, e.x, e.y)
-        back = self._way_back(records + auto_records, before)
+        back = self._way_back(all_records, before)
         if back:
             note = f"{note} {back}" if note else back
         feedback = describe(records, buttons, presses, start_facts, before, first, auto_records, auto,
@@ -2142,7 +2211,8 @@ class Executor:
         unused = _no_effect_sentence(seen, all_records, start_facts, before, self._item_in_use)
         if unused:
             feedback += " " + unused
-        for sentence in (_menu_message_sentence(auto_records), _ball_sentence(seen, all_records, start_facts)):
+        for sentence in (_menu_message_sentence(paged_records + auto_records),
+                         _ball_sentence(seen, all_records, start_facts)):
             if sentence:
                 feedback += " " + sentence
         if chooses and chooses[-1].cut and chooses[-1].ended == "chosen":
@@ -2239,8 +2309,9 @@ class Executor:
         if (a.map_group, a.map_num, a.x, a.y) != (e.map_group, e.map_num, e.x, e.y):
             return None
         b = last.before.snapshot
-        found = way_back_exit(self.bridge, self.profile, (b.map_group, b.map_num), last.before.location,
-                              end.mode_state)
+        # the place left with its part, as the Location line named it there (WP7.49)
+        found = way_back_exit(self.bridge, self.profile, (b.map_group, b.map_num),
+                              getattr(last.before, "place", last.before.location), end.mode_state)
         if found is None:
             return self._edge_repeats(last, end)
         text, tile, words = found
@@ -4150,8 +4221,21 @@ def _auto_sentence(auto_records: list[PressRecord], auto: dict[str, Any]) -> str
     # presses had opened are in the list too.
     n = auto.get("listed", len(auto_records))
     text = "The text was advanced for you" + (f" ({n} {'box' if n == 1 else 'boxes'})" if n else "")
+    events = _auto_events(auto_records)
+    if events:
+        text += "; along the way " + "; ".join(events)
+    ended = auto["ended"]
+    if ended == "menu":
+        ending = f"now {_PLACE_WORDS.get(auto['detail'], 'a menu')} is open"
+    else:
+        ending = _AUTO_ENDINGS.get(ended, "then it stopped")
+    return f"{text}, and {ending}."
+
+
+def _auto_events(auto_records: list[PressRecord]) -> list[str]:
+    """Battles starting or ending, places entered and scenes passed during auto presses, in order."""
     events = []
-    for r in auto_records:        # battles starting or ending and places entered, in order
+    for r in auto_records:
         b, a = r.before, r.after
         if a.mode == BATTLE and b.mode != BATTLE:
             events.append(_battle_start_words(a))
@@ -4162,14 +4246,21 @@ def _auto_sentence(auto_records: list[PressRecord], auto: dict[str, Any]) -> str
         passed = _passed_words(r)
         if passed:
             events.append(passed)
-    if events:
-        text += "; along the way " + "; ".join(events)
-    ended = auto["ended"]
-    if ended == "menu":
-        ending = f"now {_PLACE_WORDS.get(auto['detail'], 'a menu')} is open"
-    else:
-        ending = _AUTO_ENDINGS.get(ended, "then it stopped")
-    return f"{text}, and {ending}."
+    return events
+
+
+def _paged_phrase(p: PagedRun) -> str:
+    """What text paged before an item did, as one phrase of the feedback line (WP7.49): "the text was
+    advanced for you (4 boxes) and the battle ended: you won", then the screen it stopped at unless the
+    player is free (the item after it says what came of that): "and now a question is waiting"."""
+    n = p.boxes
+    text = "the text was advanced for you" + (f" ({n} {'box' if n == 1 else 'boxes'})" if n else "")
+    events = _auto_events(p.records)
+    if p.ended == "menu":
+        events.append(f"now {_PLACE_WORDS.get(p.detail, 'a menu')} is open")
+    elif p.ended != "free":
+        events.append(_AUTO_ENDINGS.get(p.ended, "then it stopped"))
+    return text + (" and " + " and ".join(events) if events else "")
 
 
 def _step_word(dx: int, dy: int) -> str:
@@ -4646,7 +4737,9 @@ def _not_run_sentence(event: str | None, item, start: Facts, at_stop: Facts, end
             head = f"The start menu opened after {label}"
         else:
             head = f"You were back in the start menu after {label}"
-        if e.detail == a.detail and e.idle:
+        # a walk cannot be sent to a menu (WP7.49: T2044 sent FIGHT, A and a walk_to; the turn played out
+        # and the action menu opened, and "send it again now that the menu is open" was said of the walk)
+        if e.detail == a.detail and e.idle and (first is None or isinstance(first, (Button, Choose))):
             tail = "now that the menu is open"
     elif ka == QUESTION:
         head = f"A question came up after {label}"
@@ -4748,7 +4841,10 @@ def describe(records: list[PressRecord], buttons: list[tuple[Button | WalkTo | G
     segs = _merge([s for t in timeline
                    for s in ([_Seg("walk", _walk_phrase(t))] if isinstance(t, WalkRun)
                              else [_Seg("choose", _choose_phrase(t))] if isinstance(t, ChooseRun)
+                             else [_Seg("paged", _paged_phrase(t))] if isinstance(t, PagedRun)
                              else [_Seg("type", _type_phrase(t))] if isinstance(t, TypeRun) else _events(t))])
+    # text paged before an item (WP7.49) is told where it happened; its readings count for the changes
+    records = _in_order(records, [t for t in timeline if isinstance(t, PagedRun)])
     requested = {i: Press(Button(p.button), p.count) for i, p in enumerate(presses) if not isinstance(p, WALKS)}
     executed = [t.button for t in timeline if isinstance(t, PressRecord)]
     if all(s.kind == "nothing" for s in segs):
@@ -4763,7 +4859,7 @@ def describe(records: list[PressRecord], buttons: list[tuple[Button | WalkTo | G
         if len(phrases) > FEEDBACK_SEGMENTS:
             phrases = phrases[:2] + ["..."] + phrases[-(FEEDBACK_SEGMENTS - 3):]
         body = ", then ".join(phrases)
-        if segs[0].kind in ("move", "blocked", "walk", "choose", "type"):
+        if segs[0].kind in ("move", "blocked", "walk", "choose", "type", "paged"):
             line = body[0].upper() + body[1:] + "."
         else:
             line = f"Pressed {_press_list(executed)}: {body}."
@@ -4772,7 +4868,8 @@ def describe(records: list[PressRecord], buttons: list[tuple[Button | WalkTo | G
     extras = _changes(records + auto_records, start, end)
     if extras:
         line += " " + " ".join(extras)
-    caps = [r for r in records if r.settle.how == "cap" and r.walk is None and r.choose is None and r.typing is None]
+    caps = [r for r in records if r.settle.how == "cap" and r.walk is None and r.choose is None and r.typing is None
+            and not r.auto]
     if caps:
         line += f" The game was still busy after {_press_list([r.button for r in caps])}."
     if any(r.settle.how == "cap" and r.choose is not None for r in records):
@@ -4780,6 +4877,18 @@ def describe(records: list[PressRecord], buttons: list[tuple[Button | WalkTo | G
     if any(r.settle.how == "cap" and r.walk is not None for r in records):
         line += " The game was still busy during the walk."
     return line
+
+
+def _in_order(records: list[PressRecord], pagings: list[PagedRun]) -> list[PressRecord]:
+    """The act's own press records with the auto presses of text paged before an item (WP7.49) where
+    they were made."""
+    out: list[PressRecord] = []
+    i = 0
+    for p in pagings:
+        out += records[i:p.at]
+        out += p.records
+        i = p.at
+    return out + records[i:]
 
 
 def _changes(records: list[PressRecord], start: Facts, end: Facts) -> list[str]:

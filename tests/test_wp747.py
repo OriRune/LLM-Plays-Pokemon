@@ -80,11 +80,11 @@ def test_the_walk_answer_adds_the_part_and_the_other_place():
         "no way to (24,6) was found from here: that tile cannot be stood on, and no tile next to it can be "
         "reached from here. (24,6) is in the middle part of this place: no way you have used reaches the middle part")
     w = WalkRun(0, 0, (31, 11), ended="no_way", why=NoWay("not_standable"),
-                elsewhere="In B2F, (31,11) is stairs or an entrance that leads here.")
+                elsewhere="In Mt. Moon - B2F, (31,11) is stairs or an entrance that leads here.")
     assert _plain_walk_phrase(w) == (
         "no way to (31,11) was found from here: that tile cannot be stood on, and no tile next to it can be "
-        "reached from here. In B2F, (31,11) is stairs or an entrance that leads here")
-    assert w.to_json()["elsewhere"] == "In B2F, (31,11) is stairs or an entrance that leads here."
+        "reached from here. In Mt. Moon - B2F, (31,11) is stairs or an entrance that leads here")
+    assert w.to_json()["elsewhere"] == "In Mt. Moon - B2F, (31,11) is stairs or an entrance that leads here."
     w = WalkRun(0, 0, (24, 6), ended="no_way", why=NoWay("not_standable"))
     assert _plain_walk_phrase(w) == ("no way to (24,6) was found from here: that tile cannot be stood on, and "
                                      "no tile next to it can be reached from here")
@@ -100,7 +100,7 @@ def _notes(ex, target, here=(3, 2), reason="not_standable") -> WalkRun:
 def test_another_place_is_named_only_when_it_is_the_one_and_nothing_is_here():
     ex = _memory()
     # B1F (the room above) holds nothing at (12,7); B2F holds the stairs that lead here.
-    assert _notes(ex, (12, 7)).elsewhere == "In B2F, (12,7) is stairs or an entrance that leads here."
+    assert _notes(ex, (12, 7)).elsewhere == "In Cave - B2F, (12,7) is stairs or an entrance that leads here."
     # A tile that can be stood on, but is closed off: not this rule.
     assert _notes(ex, (12, 7), reason="closed_off").elsewhere is None
     # Something named here: the walk says nothing of other places.
@@ -127,8 +127,9 @@ def test_holds_named_and_the_list_behind_where_else():
     ex = _memory()
     assert ex.holds_named("1.3", (1, 9)) and not ex.holds_named("1.3", (5, 5))
     assert ex.holds_named("9.9", (1, 1)) is False
-    assert ex.elsewhere_list("1.2", (12, 7)) == ["in B2F, (12,7) is stairs or an entrance that leads here"]
-    assert ex.where_else("1.2", (12, 7)) == "In B2F, (12,7) is stairs or an entrance that leads here."
+    assert ex.elsewhere_list("1.2", (12, 7)) == ["in Cave - B2F, (12,7) is stairs or an entrance "
+                                                       "that leads here"]        # WP7.49: full labels
+    assert ex.where_else("1.2", (12, 7)) == "In Cave - B2F, (12,7) is stairs or an entrance that leads here."
     assert ex.where_else("1.2", (5, 5)) is None
 
 
@@ -204,6 +205,6 @@ def test_rom_b1f_walk_to_the_b2f_stairs(bridge):
     assert _line(a, "Location") == "Location: Mt. Moon - B1F (south-east part)"
     r = a.act([WalkTo(31, 11)], auto_advance_text=True)
     assert r.feedback.startswith("No way to (31,11) was found from here: that tile cannot be stood on, and no "
-                                 "tile next to it can be reached from here. In B2F, (31,11) is stairs or an "
+                                 "tile next to it can be reached from here. In Mt. Moon - B2F, (31,11) is stairs or an "
                                  "entrance that leads here.")
-    assert r.details["walks"][0]["elsewhere"] == "In B2F, (31,11) is stairs or an entrance that leads here."
+    assert r.details["walks"][0]["elsewhere"] == "In Mt. Moon - B2F, (31,11) is stairs or an entrance that leads here."

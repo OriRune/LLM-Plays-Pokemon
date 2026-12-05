@@ -36,7 +36,8 @@ def test_the_oak_goal_at_turn_250(adapter):
     assert not any("went through" in b for b in blocks)
     assert blocks[0] == ('You read the sign at (16,16) in Pallet Town 5 times, the same text the last 5 times: '
                          '"OAK POKéMON RESEARCH LAB".')
-    assert blocks[1].startswith('The professor "OAK" at (6,3) in Professor Oak\'s Lab said the same the last 2 times')
+    assert blocks[1].startswith('The professor "OAK" at (6,3) in Pallet Town - Professor Oak\'s Lab said the same the '
+                                'last 2 times')                                     # WP7.49: the full label
     assert len(blocks) == 8
     assert ev["names"][0].startswith("Places you have been: Pallet Town; Pallet Town - your house 1F; "
                                      "Pallet Town - Professor Oak's Lab;")
@@ -59,7 +60,8 @@ def test_a_goal_about_someone_who_left(adapter):
     ev = adapter.goal_evidence("Talk to the spiky-haired boy at (10,5) in Professor Oak's Lab",
                                "Pallet Town - Professor Oak's Lab", 41)
     assert ev["events"] == []          # the save's event log is from before WP7.27
-    assert ev["blocks"][0] == 'The spiky-haired boy "BLUE" you met in Professor Oak\'s Lab is no longer there.'
+    assert ev["blocks"][0] == ('The spiky-haired boy "BLUE" you met in Pallet Town - Professor Oak\'s Lab is no '
+                                'longer there.')                                   # WP7.49: the full label
     spot = adapter.spot_of("Talk to the spiky-haired boy at (10,5) in Professor Oak's Lab",
                            about="Pallet Town - Professor Oak's Lab")
     assert "the spiky-haired boy has left this place" in spot
