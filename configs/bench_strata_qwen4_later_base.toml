@@ -1,0 +1,54 @@
+# Qwen 4 35B-A3B (UD-Q4_K_M) on Strata, with vision: exactly configs/bench_strata_qwen_later_base.toml with only the model name changed (Dec 4, 2026, the user's first look at the new model).
+# Local Qwen3.8 Flash-Next on Strata (strata launch --preset "Qwen Q4 128K RX6700XT" --no-tui), thinking only on demand
+# (notices, retries) as in the 12B arms; otherwise exactly configs/bench_12b_later_base.toml (overnight plan of Dec 3-4, 2026).
+# Bench base for the tips experiment (WP5.5; the user's decision of Dec 3, 2026: game knowledge only as its
+# own measured help level). Gemma 4 12B QAT Q4_0 (tools/serve_model.py start gemma12q4) with exactly the
+# help of configs/long_12b_later.toml, the config its later game (Mt. Moon, turns 854 to 3537) was played
+# with; the skills tests H1 to H4 start from that game with its memory.
+#   .venv/bin/python tools/bench.py run configs/bench_12b_later_base.toml configs/bench_12b_tip_*.toml \
+#     --tests H1,H2,H3,H4 --seeds 3
+# This arm: no tips.
+
+[model]
+base_url = "http://127.0.0.1:8080/v1"
+name = "Qwen4-35B-A3B-UD-Q4_K_M"
+temperature = 0.2
+max_tokens = 500
+thinking = "medium"
+thinking_style = "reasoning_effort"
+thinking_max_tokens = 2000
+thinking_reflections = "none"
+# Strata can be ended by earlyoom and restarts in one to three minutes (AGENTS.md, outage wait).
+outage_wait_s = 300
+request_timeout_s = 180.0
+json_schema = false
+[help]
+preset = "full"
+notes = false
+commentary = true
+knowledge_base = true
+reflection = true
+side_goals = true
+pathfinder = true
+walk_around = true
+place_notes = true
+thinking_on_demand = true
+explore_target = true
+menu_choice = true
+asked_line = true
+event_log = true
+goal_check = true
+
+[run]
+scenario = "open_run"
+trials = 1
+rom_path = "../Pokemon Fire Red.gba"
+runs_dir = "../runs"
+base_seed = 1000
+checkpoint_interval = 50
+
+# The rays map (row spans plus what lies along the four lines from the player): Gemma 12B answered
+# 92% of 423 questions about real maps right with it, 84% with spans, 73% with the grid (tools/probe_map.py).
+[prompt]
+map_style = "rays"
+choice_types = false
