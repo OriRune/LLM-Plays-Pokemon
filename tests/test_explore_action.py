@@ -340,7 +340,8 @@ def test_rom_no_target_presses_nothing(adapter):
     adapter.resume(FIX / "lab_rival_done.state")                      # in the lab, right after the rival battle
     line, target, r = _explore(adapter, [Explore(), Press(Button.UP)])
     assert line is None and target is None
-    assert r.feedback == "Explore found nothing left to explore that can be walked to from here, so nothing was pressed."
+    assert r.feedback == ("Explore found nothing left to explore that can be walked to from here, so nothing was "
+                          "pressed. The action you sent after it was not run either.")   # WP7.48
     assert r.stop_event == "walk_failed" and r.executed == (Explore(),) and r.frames == 0
     assert r.explore["outcome"] == "no_target" and not r.explore["used"]
     # the next reading (after an act) names ground in the lab, and an explore walks there
@@ -356,7 +357,8 @@ def test_rom_not_offered_or_twice_in_one_act_presses_nothing(adapter):
     for offered in (False, None):
         r = adapter.act([Press(Button.LEFT), Explore(), Press(Button.UP)], auto_advance_text=True, explore=offered)
         assert r.executed == (Button.LEFT, Explore()) and r.stop_event == "explore_unavailable"
-        assert r.feedback.endswith("explore pressed nothing: it is not offered on this turn.")
+        assert r.feedback.endswith("explore pressed nothing: it is not offered on this turn. The action you sent "
+                                   "after it was not run either.")   # WP7.48
         assert r.explore["outcome"] == "unavailable" and not r.explore["used"]
     at = _where(adapter)[1]
     r = adapter.act([Explore()], auto_advance_text=True, explore=False)       # also as the last item

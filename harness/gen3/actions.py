@@ -504,10 +504,24 @@ else stops exactly as before:
 - A choose whose name is not in the new menu presses nothing and ends the act with ``choice_failed``;
   the feedback still says what the chooses before it did.
 
+START pressed free in the field that opens the start menu, idle and listed, with a ``Choose`` next goes
+on the same way (WP7.48, ``Executor._start_goes_on``; ``details['went_on']`` lists such presses): START
+then {"choose": "BAG"} opens the bag in one act. START then a button still stops.
+
 When a choose's A ends the act with items left, the feedback adds one sentence: "A yes/no question came
 up after TOSS, so the action you sent after it was not run: answer it yourself." or "The screen changed
 after GROWL, so the 2 actions you sent after it were not run." (``_cut_sentence``; ``ChooseRun.cut``,
-``held``). Replays of trials logged before WP7.32 diverge at the turns whose chains were cut. The phrase (``_choose_phrase``) is the A's own result word
+``held``). Replays of trials logged before WP7.32 diverge at the turns whose chains were cut.
+
+Any other act a stop event ended with actions of the reply left says so too, in the same form
+(``_not_run_sentence``, ``details['not_run']``; WP7.48: Qwen 4 35B sent START then a choose and was told
+only that the start menu opened, and sent the same chain again): "The start menu opened after START, so
+the action you sent after it was not run: send it again now that the menu is open.", "The menu closed
+after B, so the 2 actions you sent after it were not run: send them again now that you can move.", "The
+place changed after LEFT, so ...", "UP was blocked, so ...", "A battle started after the walk_to, so
+...". After an item that could not be done (a choose, type, walk or explore that failed): "The action
+you sent after it was not run either." The count is of the actions as sent, past the one that stopped (the
+rest of a press with a count is told by its own phrase, "moved 1 of 3 steps"). The phrase (``_choose_phrase``) is the A's own result word
 for word where it names the choice ("chose GROWL and the turn played out", "SCRATCH has no PP left, so
 no move was used", "answered YES", "sent out CHARMELEON in place of CATERPIE, ..."), else "chose X:"
 and what the A did, without the cursor ("Chose BUY: the shop's item list opened.", "Chose POKé BALL
@@ -779,7 +793,7 @@ from harness.gen3.explore import (K_DOOR, K_EDGE, K_ENTRANCE, K_MAT, K_STAIRS, R
                                   _shortener)
 from harness.gen3.places import PlaceGuide, is_edge
 from harness.gen3.tilemap import (COUNTER, DOOR, PRESS_WARP, STEP_WARP, _JUMP_FROM, blocked_note, facing_note,
-                                  object_at, on_tile_words, way_back_exit)
+                                  object_at, on_tile_words, way_back_exit, STAND_ON_WORDS)
 from harness.gen3.facts import Facts, fingerprint, read_facts
 from harness.gen3.party import _display_name
 from harness.gen3.mode import ADVANCE_TEXT, BATTLE, COLUMN, OVERWORLD, Choice, Menu, ModeState, read_mode
@@ -1845,10 +1859,14 @@ class Executor:
         # Signs of this map read before this act (WP7.22: a run cut short by one is walked around).
         reads0 = self._sign_reads(origin_map) if walk_around is not None and auto_advance_text else {}
         early: tuple[dict[str, Any], list[PressRecord], int] | None = None   # auto-advance before a detour
+        went_on: list[int] = []     # START presses that opened the start menu with a choose after them (WP7.48)
+        cut_from: int | None = None   # with ``stop``: the first entry of ``buttons`` past the item that ended the act
+        item_start = before           # the facts before the item that ran last
         index = -1
         while index + 1 < len(buttons):
             index += 1
             button, run = buttons[index]
+            item_start = before
             if isinstance(button, TypeName):
                 t = TypeRun(len(types), run, button.text)
                 types.append(t)
@@ -2002,7 +2020,7 @@ class Executor:
                             continue
                         if detour.ended == "blocked":
                             note = detour.blocked_note
-                        stop = event2
+                        stop, cut_from = event2, lead        # the detour stood for the whole leading run
                         break
             if event == BLOCKED and walk_around is not None and index < lead:
                 detour = DetourRun(len(walks) + len(detours), run, None, run_presses=lead, blocked_press=index)
@@ -2019,9 +2037,16 @@ class Executor:
                         continue
                     if detour.ended == "blocked":
                         note = detour.blocked_note
-                    stop = event                             # the run did not complete
+                    stop, cut_from = event, lead             # the run did not complete
                     break
                 event = BLOCKED                              # refused: exactly as without the switch
+            if event == MODE_CHANGED and button == Button.START and index < len(buttons) - 1 \
+                    and isinstance(buttons[index + 1][0], Choose) and self._start_goes_on(records[-1], cleared):
+                # START opened the start menu and a choose comes next: the choose reads the menu when it
+                # runs and presses nothing on a name that is not there, so it is not blind (see "A chain
+                # of chooses"; WP7.48: Qwen 4 35B sent START then a choose on 9 turns of the Dec 4 bench).
+                went_on.append(index)
+                continue
             if event is not None and index < len(buttons) - 1:
                 if event == BLOCKED:
                     # Walking into something and then pressing A is how a player talks to a person or
@@ -2035,6 +2060,13 @@ class Executor:
                         continue
                 stop = event
                 break
+        not_run = 0                  # the model's actions an act's stop left unrun (WP7.48)
+        stopper = None
+        if stop is not None:
+            if cut_from is None:
+                cut_from = index + 1
+            not_run = len({r for _, r in buttons[cut_from:]} - {r for _, r in buttons[:cut_from]})
+            stopper = (timeline[-1] if timeline else None, item_start, before)
         last_item = timeline[-1] if timeline else None
         if type(last_item) is WalkRun and last_item.target_note:
             # The act ended with a walk that stopped beside a tile that cannot be stood on: what that
@@ -2081,6 +2113,8 @@ class Executor:
             "rows": [r.row for r in records],
             "events": [r.stop for r in records],
             "skipped_after_block": skipped,
+            **({"not_run": not_run} if not_run else {}),
+            **({"went_on": went_on} if went_on else {}),
             "facts_unresolved": unreadable,
             "seen_text_dropped": log.dropped,
         }
@@ -2113,6 +2147,12 @@ class Executor:
                 feedback += " " + sentence
         if chooses and chooses[-1].cut and chooses[-1].ended == "chosen":
             feedback += " " + _cut_sentence(chooses[-1])
+        elif not_run and stopper is not None:
+            done_runs = {r for _, r in buttons[:cut_from]}
+            first = next(b for b, r in buttons[cut_from:] if r not in done_runs)
+            left = _not_run_sentence(stop, *stopper, before, not_run, first)
+            if left:
+                feedback += " " + left
         result = ActResult(
             executed=tuple(ran),
             requested=len(buttons),
@@ -2222,7 +2262,10 @@ class Executor:
                     f"{len(recent)} times in the last {span} turns.")
             self.repeat_note = (text, tuple(tile))
             return text
-        return text if used.uses <= WAY_BACK_USES else None
+        # Standing on stairs or an entrance that warps when walked onto, the way back (a step off and
+        # back on) is not on the map however often it was used: kept (WP7.48; the memory may be another
+        # model's, inherited with a save).
+        return text if used.uses <= WAY_BACK_USES or words == STAND_ON_WORDS else None
 
     def _edge_repeats(self, last: PressRecord, end: Facts) -> str | None:
         """After a map change over a map's edge (no warp leads back): from the third crossing between the
@@ -2727,6 +2770,15 @@ class Executor:
         c.event = event
         return after, cleared, event
 
+    def _start_goes_on(self, r: PressRecord, cleared: bool) -> bool:
+        """Whether the act goes on to the choose after a START press (WP7.48): pressed free in the field,
+        no message printed on the way, and the settled screen is the start menu, idle, with the entries
+        the reader lists. Reads only."""
+        if not cleared or r.printed or r.button != Button.START or kind(r.before.mode_state) != FIELD:
+            return False
+        ms = self.menu_reading()
+        return ms.detail == "start_menu" and ms.menu is not None and ms.idle and kind(ms) == MENU_KIND
+
     def _chain_goes_on(self, c: ChooseRun, cleared: bool) -> tuple[str | None, str | None]:
         """Whether the act goes on to the next choose after ``c`` pressed its A and the policy said
         stop (see "A chain of chooses"): ``(row, None)`` when it does, the row of the A that opened a
@@ -3214,7 +3266,7 @@ def _passage_words(memory: "Explorer", last: "PressRecord", back_words: str) -> 
         return "this door"
     if left == K_STAIRS or back_words == "these stairs":
         return "these stairs"
-    if left == K_ENTRANCE or back_words == "this way":
+    if left == K_ENTRANCE or back_words in ("this way", STAND_ON_WORDS):
         return "this entrance"
     return "this exit mat" if left == K_MAT or back_words == "this exit mat" else back_words
 
@@ -4538,6 +4590,73 @@ def _cut_sentence(c: ChooseRun) -> str:
     if c.held == "yes_no":
         return f"A yes/no question came up after {c.label}, so {what} not run: answer it yourself."
     return f"The screen changed after {c.label}, so {what} not run."
+
+
+def _not_run_sentence(event: str | None, item, start: Facts, at_stop: Facts, end: Facts, n: int,
+                      first=None) -> str | None:
+    """The sentence for the actions of a reply an act's stop event left unrun (WP7.48), in the words of
+    ``_cut_sentence``: "The start menu opened after START, so the action you sent after it was not run:
+    send it again now that the menu is open." ``item`` is what ran last (a press record, a walk, a
+    choose or a type), ``start`` and ``at_stop`` the facts before it and when the act stopped, ``end``
+    the facts at the end of the act (after any auto-advance), ``n`` the actions not run, ``first`` the
+    first of them as sent (a ``Button`` or a walk; "now that you can move" is said only for a move). None for a
+    choose that chose something (``_cut_sentence`` speaks for it) or when nothing was left."""
+    if n < 1 or item is None:
+        return None
+    if isinstance(item, ChooseRun) and event != CHOICE_FAILED:
+        return None
+    if isinstance(item, PressRecord):
+        label = item.button.value
+    elif isinstance(item, DetourRun):
+        label = "the walk around the block"
+    elif isinstance(item, ExploreRun):
+        label = "the explore"
+    elif isinstance(item, GoRun):
+        label = "the go_to"
+    elif isinstance(item, WalkRun):
+        label = "the walk_to"
+    elif isinstance(item, TypeRun):
+        label = "the name you typed"
+    else:
+        label = "it"
+    cap = label[0].upper() + label[1:]
+    b, a, e = start.mode_state, at_stop.mode_state, end.mode_state
+    kb, ka = kind(b), kind(a)
+    tail = ""
+    what = "the action you sent after it was" if n == 1 else f"the {n} actions you sent after it were"
+    if event in (WALK_FAILED, CHOICE_FAILED, NAME_FAILED, EXPLORE_UNAVAILABLE):
+        # the item's own phrase has just said it could not be done
+        return f"{what[0].upper()}{what[1:]} not run either."
+    if event == BLOCKED:
+        head = f"{cap} was blocked"
+    elif event == MAP_CHANGED:
+        head = f"The place changed after {label}"
+    elif a.mode == BATTLE and b.mode != BATTLE:
+        head = f"A battle started after {label}"
+    elif b.mode == BATTLE and a.mode != BATTLE:
+        head = f"The battle ended after {label}"
+    elif ka == FIELD and kb != FIELD:
+        head = f"{'The text' if kb == TEXT else 'The menu'} closed after {label}"
+        if kind(e) == FIELD and (first in DIRECTIONS or isinstance(first, WALKS)):
+            tail = "now that you can move"
+    elif a.detail == "start_menu" or ka == MENU_KIND:
+        if a.detail != "start_menu":
+            head = f"A menu opened after {label}"
+        elif kb == FIELD:
+            head = f"The start menu opened after {label}"
+        else:
+            head = f"You were back in the start menu after {label}"
+        if e.detail == a.detail and e.idle:
+            tail = "now that the menu is open"
+    elif ka == QUESTION:
+        head = f"A question came up after {label}"
+    elif ka == TEXT:
+        head = f"A message appeared after {label}"
+    else:
+        head = f"A new screen opened after {label}"
+    if tail:
+        return f"{head}, so {what} not run: send {'it' if n == 1 else 'them'} again {tail}."
+    return f"{head}, so {what} not run."
 
 
 def _go_phrase(w: GoRun) -> str:

@@ -64,10 +64,22 @@ _OLD_FORMS = [      # new words -> the words logged before WP7.39, in this order
     (re.compile(r" " + _XY + r" is in the (?:[a-z-]+ part|part around " + _XY + r") of this place: [^.]*\."), ""),
     (re.compile(r"(no tile next to it can be reached from here[^.]*\.) In .+?, " + _XY + r" is .+?\.(?= The |$)"),
      r"\1"),
+    # WP7.48: the actions an act's stop left unrun (WP7.32's own sentences for a choose stay)
+    (re.compile(r'(?<=[.!?"]) (?!The screen changed after |A yes/no question came up after )[A-Z][^.!?"]*?, so '
+                r"(?:the action you sent after it was|the \d+ actions you sent after it were) not run(?:: send "
+                r"(?:it|them) again now that [^.]*)?\.| The (?:action you sent after it was|\d+ actions you sent "
+                r"after it were) not run either\."), ""),
     # WP7.44: who a dialog was with, when the memory has a name for them
     (re.compile(r"([Aa] dialog opened) with .*? at " + _XY), r"\1"),
 ]
 _WP744 = _OLD_FORMS[-1][0]
+_WP748 = _OLD_FORMS[-2][0]
+
+
+def wp748_old_words(feedback: str) -> str:
+    """A feedback line without WP7.48's sentence on the actions an act's stop left unrun, for the tests that
+    replay logs made before it."""
+    return _WP748.sub("", feedback)
 
 
 def wp744_old_words(feedback: str) -> str:
@@ -254,7 +266,8 @@ def test_rom_blocked_presses_and_a_refused_way_around_t1358(adapter):
     # logged: "Turned down but could not move: blocked at (35,36). You were not walked around it: (38,37),
     # where these presses would have ended, cannot be stood on."
     assert r.feedback == ("Turned down but could not move from (35,36) into (35,37). You were not walked around it: "
-                          "(38,37), where these presses would have ended had nothing been in the way, cannot be stood on.")
+                          "(38,37), where these presses would have ended had nothing been in the way, cannot be stood on. "
+                          "DOWN was blocked, so the action you sent after it was not run.")   # WP7.48
     assert r.blocked_note == "The tile at (35,37) is blocked (# on the map): it cannot be walked on."
 
 
@@ -267,7 +280,7 @@ def test_rom_an_item_ball_on_the_end_tile_is_named_t3521(adapter):
     # something stands on (35,5), where these presses would have ended."
     assert r.feedback == ("Moved 2 of 5 steps up, then could not move from (33,8) into (33,7). You were not walked "
                           "around it: an item ball is on (35,5), where these presses would have ended had nothing "
-                          "been in the way.")
+                          "been in the way. UP was blocked, so the action you sent after it was not run.")   # WP7.48
 
 
 @pytest.mark.rom
@@ -276,7 +289,8 @@ def test_rom_side_stairs_count_as_used_after_a_scene_and_go_to_follows_them_t204
     adapter.observe()
     r = _act(adapter, [{"walk_to": [1, 6]}, {"button": "A", "count": 1}])
     assert r.feedback == ("Walked 7 steps to the entrance at (1,6) and went through it into Route 4 - Pokémon Center "
-                          "2F. The text was advanced for you (14 boxes), and you can move again.")
+                          "2F. The text was advanced for you (14 boxes), and you can move again. The place changed "
+                          "after the walk_to, so the action you sent after it was not run.")   # WP7.48
     o = adapter.observe()
     assert o.location == "Route 4 - Pokémon Center 2F"
     assert "- stairs or entrance (1,6): you came in here from Pokémon Center 1F" in o.explored_text  # was "not used yet"

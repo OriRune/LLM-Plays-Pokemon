@@ -1809,6 +1809,26 @@ def way_back(bridge, profile, previous: tuple[int, int], name: str, mode_state=N
     return found[0] if found is not None else None
 
 
+OPPOSITE = {"up": "down", "down": "up", "left": "right", "right": "left"}
+STAND_ON_WORDS = "this entrance"     # way_back_exit's words for stairs or an entrance the player stands on
+
+
+def step_off(tm: TileMap) -> str | None:
+    """A direction that steps the player off the tile they stand on onto plain ground (open ground
+    before tall grass, the way they face first) from which the opposite press walks straight back
+    onto it, by the text map's own rules (``predict_step``; a wall between two tiles blocks both
+    ways). None when no such neighbour is on the map."""
+    px, py = tm.player
+    order = [tm.facing] if tm.facing in DIRECTIONS else []
+    order += [d for d in ("up", "down", "left", "right") if d not in order]
+    for ground in (OPEN, GRASS):
+        for d in order:
+            dx, dy = DIRECTIONS[d]
+            if tm.at(px + dx, py + dy) == ground and predict_step(tm, d) == "move":
+                return d
+    return None
+
+
 def way_back_exit(bridge, profile, previous: tuple[int, int], name: str,
                   mode_state=None) -> tuple[str, tuple[int, int], str] | None:
     """``way_back``'s sentence with the warp tile it is about (the mat under the player, or the
@@ -1829,6 +1849,16 @@ def way_back_exit(bridge, profile, previous: tuple[int, int], name: str,
         kind = "stairs" if stairs else "exit mat"
         return (f"You are on the {kind} back to {name}: {tm.press[(px, py)].upper()} goes back there.",
                 (px, py), "these stairs" if stairs else "this exit mat")
+    if tm.under == STEP_WARP and back((px, py)):
+        # Arrived on stairs, a ladder or an entrance that warps when walked onto (WP7.48: Qwen 4 35B on Mt.
+        # Moon, Dec 4, 2026, pressed A, A and a blocked DOWN for 5 turns on B1F's (26,36) before UP, DOWN
+        # took it back): standing on it does nothing, so name a step off and the step back on.
+        off = step_off(tm)
+        if off is not None:
+            again = OPPOSITE[off]
+            return (f"You are standing on stairs or an entrance that leads back to {name}: step off it, then "
+                    f"walk onto it again to go back (for example {off.upper()}, then {again.upper()}).",
+                    (px, py), STAND_ON_WORDS)
     for direction in ("up", "down", "left", "right"):
         dx, dy = DIRECTIONS[direction]
         tile = (px + dx, py + dy)

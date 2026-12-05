@@ -230,7 +230,12 @@ def test_a_move_with_no_pp_and_an_item_in_another_pocket(bridge):
 def test_start_menu_party_and_reorder(bridge):
     adapter = start(bridge, FIX / "party_menu" / "turn_002050.state")
     r = run(adapter, START, "bag")
-    assert r.stop_event == "mode_changed" and r.executed == (START,)   # the menu opened: the rest is dropped
+    # WP7.48: START that opens the start menu goes on to a choose sent after it
+    assert r.stop_event is None and r.executed == (START, Choose("bag")) and r.details["went_on"] == [0]
+    assert r.feedback.endswith("then chose BAG: the bag opened.")
+    adapter = start(bridge, FIX / "party_menu" / "turn_002050.state")
+    r = run(adapter, START)
+    assert r.stop_event is None and r.executed == (START,)
     assert adapter.observe().dialog_text == ('POKéDEX\nPOKéMON\nBAG\nRED\nSAVE\nOPTION\nEXIT\n'
                                              'Send {"choose": "POKéDEX"} to pick one.')
     r = run(adapter, "po")

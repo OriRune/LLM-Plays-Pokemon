@@ -390,7 +390,8 @@ def test_rom_to_the_center_and_the_mart(adapter, tmp_path):
     (w,) = r.details["walks"]
     assert (w["exit"], w["reached"], w["steps"], w["presses"]) == ("door (26,26)", True, 19, 20)   # the door press is no step
     r = adapter.act([GoTo("Viridian City"), Press(Button.UP)])
-    assert r.feedback == "Entered Viridian City." and r.stop_event == "map_changed"
+    assert r.feedback == ("Entered Viridian City. The place changed after the go_to, so the action you sent after it "
+                          "was not run.") and r.stop_event == "map_changed"   # WP7.48
     assert r.executed == (GoTo("Viridian City"),)            # a new place: the UP after it is not run
     r = adapter.act([GoTo("mart")])
     assert r.feedback == "Walked 17 steps and entered Viridian City - Mart."
@@ -440,7 +441,8 @@ def test_rom_names_that_cannot_be_used_press_nothing(adapter, tmp_path):
     # up to 20 names since WP8.19 (8 before, which left out Pallet Town and the lab)
     assert r.feedback == ('"Cerulean City" is not a place you have been to; places you can go to: Route 2, Pokémon Center 1F, '
                           'House, School, Mart, Route 1, Route 22, Route 2 - Viridian Forest South Entrance, Pallet Town, '
-                          "Viridian Forest, Pallet Town - Professor Oak's Lab, Pallet Town - Rival's House.")
+                          "Viridian Forest, Pallet Town - Professor Oak's Lab, Pallet Town - Rival's House. "
+                          "The action you sent after it was not run either.")   # WP7.48
     assert r.stop_event == "walk_failed" and r.executed == (GoTo("Cerulean City"),)
     r = adapter.act([GoTo("Route")])
     assert r.feedback == '"Route" could mean Route 1, Route 2, Route 2 - Viridian Forest South Entrance or Route 22; send one of these names.'

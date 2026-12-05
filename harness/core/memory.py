@@ -2229,14 +2229,17 @@ class KnowledgeBase:
         return [c for c in (self._unlist_side_held(turn), self._unlist_held(turn)) if c is not None]
 
     def finish(self, done: "list[str] | tuple[str, ...]", turn: int,
-               protect: "list[str] | tuple[str, ...]" = ()) -> list[Change]:
+               protect: "list[str] | tuple[str, ...]" = (),
+               left_out: "list[str] | tuple[str, ...]" = ()) -> list[Change]:
         """Take the goals a reply says are finished (``done``) off for good: each item names one goal, side
         goal or goal set aside (``match_goal``: the same words, else the closest rewording), looked for in
         that order; the goal is removed without being set aside. An item that names a pinned goal, or
         nothing, is refused with a notice. Returns the list changes (kind ``goals``, ``side_goals`` or
         ``set_aside`` with ``reason`` ``done``, so that a replay of the lists stays right) and the
         refusals. A goal in ``protect`` (one the same reply has just written) is never taken off: an
-        item that names only such a goal changes nothing and is not refused. Does not save."""
+        item that names only such a goal changes nothing and is not refused. Nor is an item that names a
+        goal in ``left_out`` (one the same reply's own lists just took off, so it is already gone; WP7.48).
+        Does not save."""
         goals, side, aside = list(self._goals), list(self._side_goals), list(self._set_aside)
         waiting = list(self._waiting)
         guarded = set(protect)
@@ -2261,6 +2264,8 @@ class KnowledgeBase:
                     break
             else:
                 if guarded and match_goal(text, list(guarded)) is not None:
+                    continue
+                if left_out and match_goal(text, list(left_out)) is not None:
                     continue
                 if not any(match_goal(text, [f]) is not None for f in finished):
                     refused.append(Change("refused", turn, name=text, reason="no_goal",
@@ -2542,7 +2547,13 @@ class KnowledgeBase:
             written = [g for g in (*self._goals, *self._side_goals)
                        if any(same_words(g, l) for l in listed)
                        or not any(same_words(g, b) for b in goals_before)]
-            changes += self.finish(done, turn, protect=written)
+            # A goal or side goal this reply's own lists just left out, and that went nowhere (a side goal
+            # is not set aside), was one of the goals: its "done" is no refusal (WP7.48: Qwen 4 35B, Dec 4,
+            # 2026, sent "side_goals": [] with the three side goals in "done" and was told each was "not
+            # one of your goals", against the prompt that had listed them).
+            held = [*self._goals, *self._side_goals, *(a.text for a in self._set_aside)]
+            left_out = [g for g in goals_before if g not in held]
+            changes += self.finish(done, turn, protect=written, left_out=left_out)
         changes += self._unlist_doubles(turn)
         for item in writes:
             # An entry whose coordinates are those of something the adapter remembers in another place

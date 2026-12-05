@@ -265,7 +265,8 @@ def test_blocked_and_walking(adapter):
     assert r.feedback == "Pressed LEFT: entered Pallet Town - your house 1F."
     r, o = play("DOWN3 LEFT3 DOWN")
     assert r.stop_event == BLOCKED and r.executed == (DOWN,) * 3 + (LEFT,) * 3
-    assert r.feedback == "Moved 3 steps down, then 2 of 3 steps left, then could not move from (8,5) into (7,5)."
+    assert r.feedback == ("Moved 3 steps down, then 2 of 3 steps left, then could not move from (8,5) into (7,5). "
+                          "LEFT was blocked, so the action you sent after it was not run.")   # WP7.48
 
 
 @pytest.mark.rom
@@ -310,11 +311,13 @@ def test_sign_walked_into_stops_with_mode_changed(adapter):
     r, o = play("RIGHT3 DOWN2 LEFT")
     assert r.stop_event == MODE_CHANGED and r.executed == (RIGHT,) * 3 + (DOWN,) * 2
     # the second DOWN steps to (9,10), facing the sign at (9,11), which opens: the step counts (WP2.13)
-    assert r.feedback == "Moved 3 steps right, then 2 steps down, then read the sign at (9,11) by walking into it."
+    assert r.feedback == ("Moved 3 steps right, then 2 steps down, then read the sign at (9,11) by walking into it. "
+                          "A message appeared after DOWN, so the action you sent after it was not run.")   # WP7.48
     assert o.dialog_text == "PALLET TOWN\nShades of your journey await!"
     r, o = play("A A")                     # the next A would read the sign again
     assert r.stop_event == MODE_CHANGED and r.executed == (A,)
-    assert r.feedback == "Pressed A: the dialog closed and you can move."
+    assert r.feedback == ("Pressed A: the dialog closed and you can move. The text closed after A, so the action you "
+                          "sent after it was not run.")   # WP7.48: no advice to send an A again
 
 
 @pytest.mark.rom
@@ -346,7 +349,8 @@ def test_wild_battle_interrupts_a_walk_then_fight_and_flee(adapter):
     assert r.stop_event == MODE_CHANGED and len(r.executed) == 5 and o.mode == "battle"
     # the fifth press only turned the player in the grass, and the turn started the encounter (WP2.13)
     assert r.feedback == ("Moved 2 steps up, then 2 steps down, then turned up, then a battle started "
-                          "(wild Rattata Lv 2).")
+                          "(wild Rattata Lv 2). A battle started after UP, so the 3 actions you sent after it "
+                          "were not run.")   # WP7.48
     r, o = play("A A")                     # "Wild RATTATA appeared!" -> action menu: stop before choosing
     assert r.stop_event == DIALOG_CHANGED and r.executed == (A,) and r.seen_text == ("Go! CHARMANDER!",)
     assert o.facts["mode_detail"] == "battle_action_menu"
@@ -375,12 +379,15 @@ def test_start_menu_and_submenus(adapter):
     play = Play(begin(adapter, "fx_route1_overworld"))
     r, o = play("START DOWN DOWN A")       # the menu remembers its cursor: stop when it opens
     assert r.executed == (START,) and r.stop_event == MODE_CHANGED
-    assert r.feedback == "Pressed START: the start menu opened, cursor on SAVE."
+    assert r.feedback == ("Pressed START: the start menu opened, cursor on SAVE. The start menu opened after "
+                          "START, so the 3 actions you sent after it were not run: send them again now that the "
+                          "menu is open.")   # WP7.48
     r, o = play("UP3 A DOWN")              # POKéMON: a new list opens, stop there
     assert r.executed == (UP, UP, UP, A) and r.stop_event == DIALOG_CHANGED
     assert o.facts["mode_detail"] == "party_menu"
     assert r.feedback == ("Pressed UP x3, A: cursor is now on POKéMON, then the Pokémon list opened, "
-                          "cursor on CHARMANDER.")
+                          "cursor on CHARMANDER. A menu opened after A, so the action you sent after it was not "
+                          "run: send it again now that the menu is open.")   # WP7.48
     r, o = play("B DOWN4 A")               # back (continues), down to OPTION, open it
     assert r.stop_event is None and o.facts["mode_detail"] == "option_menu"
     r, o = play("RIGHT")
@@ -391,7 +398,9 @@ def test_start_menu_and_submenus(adapter):
     assert o.facts["mode_detail"] == "save_dialog" and o.dialog_text.startswith("Would you like to save")
     r, o = play("DOWN A A")                # NO: back in the start menu, so the last A is not sent
     assert r.executed == (DOWN, A) and r.stop_event == DIALOG_CHANGED
-    assert r.feedback == "Pressed DOWN, A: cursor is now on NO, then answered NO."
+    assert r.feedback == ("Pressed DOWN, A: cursor is now on NO, then answered NO. You were back in the start menu "
+                          "after A, so the action you sent after it was not run: send it again now that the menu is "
+                          "open.")   # WP7.48
     assert o.facts["mode_detail"] == "start_menu"
 
 
@@ -623,7 +632,8 @@ def test_auto_sign_walked_into(adapter):
     assert aa == {"presses": 1, "boxes": 1, "ended": "free", "detail": "free", "on": ["dialog"], "listed": 1}
     assert r.seen_text == ("PALLET TOWN\nShades of your journey await!",)   # never shown otherwise
     assert r.feedback == ("Moved 3 steps right, then 2 steps down, then read the sign at (9,11) by walking into it. "
-                          "The text was advanced for you (1 box), and you can move again.")
+                          "The text was advanced for you (1 box), and you can move again. A message appeared after "
+                          "DOWN, so the action you sent after it was not run.")   # WP7.48
     assert o.mode == "overworld" and (o.facts["x"], o.facts["y"]) == (9, 10)
 
 

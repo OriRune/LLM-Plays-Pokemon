@@ -28,6 +28,7 @@ from harness.core.runlog import RunLog, read_trial
 from harness.gen3 import pathfind
 from harness.gen3.actions import DetourRun, WalkRun, _detour_phrase, _refusal_sentence, _walk_phrase, _why_words
 from tests.test_loop import CorridorGame, ScriptedModel, reply
+from tests.test_wp739 import wp748_old_words
 from tests.test_pathfind import TextTerrain
 from tests.test_prompt import ADAPTER_TEXT, build, check_snapshot, make_config
 
@@ -254,8 +255,10 @@ def same(a: ActResult, b: ActResult) -> bool:
 
 def refused(off: ActResult, on: ActResult, sentence: str) -> bool:
     """``on`` is ``off`` with one sentence saying why the run was not walked around (WP7.11): the
-    game did exactly the same."""
-    return on.feedback == f"{off.feedback} {sentence}" and same(off, dataclasses.replace(on, feedback=off.feedback))
+    game did exactly the same. WP7.48's sentence on the actions not run stays last."""
+    base = wp748_old_words(off.feedback)
+    rest = off.feedback[len(base):]
+    return on.feedback == f"{base} {sentence}{rest}" and same(off, dataclasses.replace(on, feedback=off.feedback))
 
 
 @pytest.mark.rom
@@ -335,7 +338,8 @@ def test_rom_a_refused_way_around_is_told(adapter, tmp_path):
     at(adapter, PLACES / "viridian_run.state", tmp_path)
     walk(adapter, 2, 16)
     off, off_at, on, on_at = both(adapter, [Press(Button.UP), Press(Button.LEFT, 3)])
-    assert off.feedback == "Turned up but could not move from (2,16) into (2,15)."
+    assert off.feedback == ("Turned up but could not move from (2,16) into (2,15). UP was blocked, so the action "
+                            "you sent after it was not run.")   # WP7.48
     assert refused(off, on, "You were not walked around it: had nothing been in the way, these presses would have "
                             "ended past the edge of this place, and a way around stays in it.")
 
@@ -372,7 +376,8 @@ def test_rom_a_battle_stops_a_detour(adapter):
     adapter.act([Press(Button.UP)])                                       # (12,38)
     r = adapter.act([Press(Button.LEFT, 4), Press(Button.UP, 3), Press(Button.A)], walk_around=WalkAround())
     assert r.feedback == ("Turned left but could not move from (12,38) into (11,38), then you were walked around it toward "
-                          "(8,35): 3 of 7 steps, then a battle started (wild Pidgey Lv 2).")
+                          "(8,35): 3 of 7 steps, then a battle started (wild Pidgey Lv 2). A battle started after "
+                          "the walk around the block, so the action you sent after it was not run.")   # WP7.48
     assert r.stop_event == "mode_changed" and r.executed == (Button.LEFT, WalkTo(8, 35)) and where(adapter)[1] == "battle"
 
 

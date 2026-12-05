@@ -196,7 +196,8 @@ def test_rom_what_the_screen_cannot_take_presses_nothing(adapter):
     _starter_naming_screen(adapter)
     frame = adapter.bridge.frame_count()
     r = adapter.act([TypeName("Bartholomew1"), Press(Button.A)])
-    assert r.feedback == '"Bartholomew1" has 12 letters, but CHARMANDER\'s nickname? takes at most 10, so nothing was typed.'
+    assert r.feedback == ('"Bartholomew1" has 12 letters, but CHARMANDER\'s nickname? takes at most 10, so nothing was '
+                          'typed. The action you sent after it was not run either.')   # WP7.48
     assert r.stop_event == "name_failed" and r.executed == (TypeName("Bartholomew1"),)
     r = adapter.act([TypeName("Zoë")])
     assert r.feedback == ('The keyboard of this screen has no "ë", so nothing was typed. It has A to Z, a to z, 0 to 9, '
@@ -231,7 +232,8 @@ def test_rom_an_empty_name_keeps_the_games_own(adapter):
 def test_rom_a_type_with_no_naming_screen_presses_nothing(adapter):
     adapter.start(Scenario("s1", "s1", STATES / "s1_bedroom.state", None, 1), 0)
     r = adapter.act([TypeName("Ada"), Press(Button.UP)])
-    assert r.feedback == 'Could not type "Ada" because no naming screen is open.'
+    assert r.feedback == ('Could not type "Ada" because no naming screen is open. The action you sent after it was '
+                          'not run either.')   # WP7.48
     assert r.stop_event == "name_failed" and r.executed == (TypeName("Ada"),)
 
 
