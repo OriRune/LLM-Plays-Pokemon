@@ -266,7 +266,8 @@ def test_bedroom_pc_withdraws_the_potion(bridge):
     assert d.run(DOWN).feedback == "Pressed DOWN: cursor is now on CANCEL."
     d.check("withdraw_list_cancel", "pc_items", "WITHDRAW ITEM\n  POTION x1\n> CANCEL\n" + PC_CANCEL_ABOUT)
     r = d.run(UP, A, DOWN)          # a new question stops what follows
-    assert r.feedback == "Pressed UP, A: cursor is now on POTION x1, then an item submenu opened."
+    assert r.feedback == ("Pressed UP, A: cursor is now on POTION x1, then an item submenu opened. A question came "
+                          "up after A, so the action you sent after it was not run.")   # WP7.48
     assert r.stop_event == "dialog_changed" and r.executed == (UP, A)
     d.walk_menu("item_submenu", "pc_item_submenu", "POTION is selected.", ["WITHDRAW", "GIVE", "CANCEL"])
     assert d.run(B).feedback == "Pressed B: went back to the list of items stored in the PC, cursor on POTION x1."

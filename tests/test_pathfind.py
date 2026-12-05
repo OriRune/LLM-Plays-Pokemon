@@ -421,7 +421,9 @@ def test_rom_across_pallet_town(adapter):
 @pytest.mark.rom
 def test_rom_into_a_door_a_stairs_tile_and_onto_an_exit_mat(adapter):
     r, f = act(adapter, STATES / "s2_pallet_outdoors.state", [WalkTo(16, 13), Press(Button.A)])
-    assert r.feedback == "Walked 16 steps to the door at (16,13) and went through it into Pallet Town - Professor Oak's Lab."
+    assert r.feedback == ("Walked 16 steps to the door at (16,13) and went through it into Pallet Town - Professor "
+                          "Oak's Lab. The place changed after the walk_to, so the action you sent after it was not "
+                          "run.")                                                   # WP7.48
     assert f.location == "Pallet Town - Professor Oak's Lab" and r.stop_event == "map_changed"
     assert r.executed == (WalkTo(16, 13),)                   # the A after it is dropped: a new place
     r, f = act(adapter, STATES / "s1_bedroom.state", [WalkTo(10, 2)])
@@ -481,7 +483,8 @@ def test_rom_around_someone_who_moves_into_the_way(adapter):
 def test_rom_through_grass_until_a_battle(adapter):
     r, f = act(adapter, STATES / "fx_route1_overworld.state", [WalkTo(12, 30), Press(Button.A)])
     assert r.feedback == ("Walked 10 of 17 steps toward (12,30), then a battle started (wild Pidgey Lv 2). "
-                          "The walk was cut short by a battle: once it is over, send the same walk_to again to go on.")  # WP7.42
+                          "The walk was cut short by a battle: once it is over, send the same walk_to again to go on. "  # WP7.42
+                          "A battle started after the walk_to, so the action you sent after it was not run.")  # WP7.48
     assert r.stop_event == "mode_changed" and f.mode == "battle" and r.executed == (WalkTo(12, 30),)
 
 
@@ -489,7 +492,7 @@ def test_rom_through_grass_until_a_battle(adapter):
 def test_rom_unreachable_and_off_the_map(adapter):
     r, f = act(adapter, STATES / "fx_route1_overworld.state", [WalkTo(5, 37), Press(Button.A)])
     assert r.feedback == ("No way to (5,37) was found from here: that tile can be stood on, but nothing on this map "
-                          "connects it to where you are.")
+                          "connects it to where you are. The action you sent after it was not run either.")  # WP7.48
     assert r.stop_event == "walk_failed" and r.executed == (WalkTo(5, 37),) and (f.snapshot.x, f.snapshot.y) == (12, 39)
     r, f = act(adapter, STATES / "s2_pallet_outdoors.state", [WalkTo(60, 3)])
     assert r.feedback == "(60,3) is not in this place, which goes from (0,0) to (23,19)." and r.stop_event is None  # WP7.12
@@ -499,7 +502,8 @@ def test_rom_unreachable_and_off_the_map(adapter):
 @pytest.mark.rom
 def test_rom_not_free_to_walk(adapter):
     r, f = act(adapter, STATES / "fx_dialog_open.state", [WalkTo(5, 8), Press(Button.A)])
-    assert r.feedback == "Could not walk to (5,8) because text is on the screen."
+    assert r.feedback == ("Could not walk to (5,8) because text is on the screen. The action you sent after it "
+                          "was not run either.")                                    # WP7.48
     assert r.stop_event == "walk_failed" and r.executed == (WalkTo(5, 8),) and f.mode_state.detail == "dialog"
     r, f = act(adapter, STATES / "fx_wild_battle_menu.state", [WalkTo(5, 7)])
     assert r.feedback == "Could not walk to (5,7) because a battle is on." and f.mode == "battle"
