@@ -3,7 +3,7 @@
     .venv/bin/python tools/bench.py list
         The tests: id, group, start, memory, pass and fail conditions, budget.
     .venv/bin/python tools/bench.py run CONFIG.toml [CONFIG2.toml ...] (--tests B3,E1 | --group battles|errands|skills|all)
-            [--seeds 3] [--runs-dir DIR] [--dry-run]
+            [--seeds 3 | --seed-list 1,2] [--budget N] [--runs-dir DIR] [--dry-run]
         A config written ``CONFIG.toml@H1,H3`` plays only those of the tests asked for (WP5.5: one tip
         config per skills test beside a base that plays them all).
         Play every (config, test, seed) one after another through the normal runner, each as an
@@ -12,6 +12,11 @@
         folder (trial.json says passed, failed or budget) are skipped, so a stopped bench is
         started again with the same command. Ctrl-C finishes the turn and stops the bench.
         ``--dry-run`` prints the plan: trials, the turn ceiling, and what would be skipped.
+        ``--seed-list 1,2`` plays only those bench seeds (seed n is trial seed ``base_seed + n``), so two
+        bench processes can each take one seed. ``--budget N`` replaces every test's turn budget for this
+        invocation (a speed or smoke test; the trial's scenario records the budget and the run is tagged
+        ``bench_budget``): such trials are never reported or skipped as the full test, only a later
+        ``--budget N`` run with the same N skips them, and a full-budget run never counts them.
     .venv/bin/python tools/bench.py report RUNS_DIR [--since YYYYMMDD] [--md FILE]
         One table: a row per test, a column per config (file name and model), each cell
         ``passed/trials (median turns of the passes)``; then, per battle test, the outcomes
@@ -166,19 +171,23 @@ def bench_runs(runs_dir: Path) -> list[tuple[Path, dict[str, Any], dict[str, Any
     return out
 
 
-def finished_keys(runs_dir: Path) -> set[tuple[str, str, str, int]]:
-    """(test, config file name, config digest, seed) of every finished bench trial in ``runs_dir``."""
+def finished_keys(runs_dir: Path, budget: int | None = None) -> set[tuple[str, str, str, int]]:
+    """(test, config file name, config digest, seed) of every finished bench trial in ``runs_dir``.
+    ``budget`` None: the trials played with the test's own budget. ``budget`` N: only those played with
+    ``--budget N``, so a shortened trial is never taken for the full test, nor one length for another."""
     done = set()
     for _, info, trial in bench_runs(runs_dir):
-        if trial and trial.get("end_reason") in FINISHED and "bench_budget" not in info["tags"]:
+        if trial and trial.get("end_reason") in FINISHED and info["tags"].get("bench_budget") == budget:
             t = info["tags"]
             done.add((t["bench"], t.get("bench_config"), t.get("bench_config_sha1"), int(t.get("bench_seed", 0))))
     return done
 
 
-def plan(config_paths: Iterable[str], tests: list[BenchTest], seeds: int) -> list[Job]:
+def plan(config_paths: Iterable[str], tests: list[BenchTest], seeds: int | Iterable[int]) -> list[Job]:
     """Every (config, test, seed) to play. A config given as ``FILE@H1,H2`` plays only those of ``tests``
-    (an arm that differs from the base only for some tests, such as one tip for one test)."""
+    (an arm that differs from the base only for some tests, such as one tip for one test). ``seeds`` is
+    a count (seeds 1 to N) or the bench seed numbers to play."""
+    seed_numbers = list(range(1, seeds + 1)) if isinstance(seeds, int) else list(seeds)
     jobs = []
     for raw in config_paths:
         raw, _, only = str(raw).partition("@")
@@ -189,7 +198,7 @@ def plan(config_paths: Iterable[str], tests: list[BenchTest], seeds: int) -> lis
         for test in tests:
             if wanted is not None and test.id not in wanted:
                 continue
-            for n in range(1, seeds + 1):
+            for n in seed_numbers:
                 jobs.append(Job(path, config, digest, test, n))
     return jobs
 
@@ -270,7 +279,9 @@ def run_job(job: Job, runs_dir: Path, stop=lambda: False, *, model=None, adapter
 
 def cmd_run(args: argparse.Namespace) -> int:
     tests = pick_tests(args.tests, args.group)
-    jobs = plan(args.configs, tests, args.seeds)
+    seeds = args.seed_list if args.seed_list is not None else args.seeds
+    budget = args.budget
+    jobs = plan(args.configs, tests, seeds)
     missing = sorted({str(j.test.scenario.state_path) for j in jobs if not Path(j.test.scenario.state_path).is_file()})
     if missing:
         print("error: missing saves (tools/bench.py build makes them):\n  " + "\n  ".join(missing), file=sys.stderr)
@@ -279,23 +290,26 @@ def cmd_run(args: argparse.Namespace) -> int:
     todo = []
     for job in jobs:
         runs_dir = runs_dir_for(job.config, args.runs_dir)
-        done = by_runs.setdefault(runs_dir, finished_keys(runs_dir))
+        done = by_runs.setdefault(runs_dir, finished_keys(runs_dir, budget))
         key = (job.test.id, job.config_path.name, job.digest, job.seed_n)
         todo.append((job, runs_dir, key in done))
-    ceiling = sum(j.test.scenario.budget_turns for j, _, skip in todo if not skip)
+    def turns_of(job: Job) -> int:
+        return job.test.scenario.budget_turns if budget is None else budget
+
+    ceiling = sum(turns_of(j) for j, _, skip in todo if not skip)
     print(f"{len(todo)} trials planned ({sum(s for *_, s in todo)} already finished, skipped); "
           f"at most {ceiling} turns to play")
     if args.dry_run:
         for job, runs_dir, skip in todo:
             print(f"  {'skip' if skip else 'run '} {job.test.id:<6} {job.config_path.name:<36} seed {job.seed_n} "
-                  f"(trial seed {job.trial_seed}) budget {job.test.scenario.budget_turns:>4} -> {runs_dir}")
+                  f"(trial seed {job.trial_seed}) budget {turns_of(job):>4}{'*' if budget is not None else ' '}-> {runs_dir}")
         return 0
     from harness.__main__ import _StopFlag
 
     stop = _StopFlag()
     watch = _Watch.open(args, todo) if args.watch else None
     try:
-        return _run_todo(todo, stop, watch)
+        return _run_todo(todo, stop, watch, budget)
     finally:
         if watch is not None:
             watch.session.finish("The bench is over.", wait=False)
@@ -333,7 +347,7 @@ class _Watch:
             self.bridge.text_box(data)
 
 
-def _run_todo(todo, stop, watch) -> int:
+def _run_todo(todo, stop, watch, budget: int | None = None) -> int:
     with stop:
         for i, (job, runs_dir, skip) in enumerate(todo, 1):
             if skip:
@@ -341,7 +355,7 @@ def _run_todo(todo, stop, watch) -> int:
             if stop():
                 break
             print(f"[{i}/{len(todo)}] {job.test.id} {job.config_path.name} seed {job.seed_n}")
-            reason = run_job(job, runs_dir, stop, watch=watch)
+            reason = run_job(job, runs_dir, stop, watch=watch, budget_turns=budget)
             print(f"  -> {reason}")
             if reason.startswith("refused"):
                 print("The runner refused to start; the bench stops here.", file=sys.stderr)
@@ -829,6 +843,16 @@ def cmd_build(args: argparse.Namespace) -> int:
 # --------------------------------------------------------------------------------------
 
 
+def _seed_list(text: str) -> list[int]:
+    try:
+        seeds = [int(x) for x in text.split(",") if x.strip()]
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"not a list of seed numbers: {text!r}") from None
+    if not seeds or any(n < 1 for n in seeds) or len(set(seeds)) != len(seeds):
+        raise argparse.ArgumentTypeError(f"seed numbers must be distinct and at least 1: {text!r}")
+    return seeds
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="bench.py", description=__doc__.split("\n")[0])
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -838,6 +862,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--tests")
     p.add_argument("--group", choices=(*GROUPS, "all"))
     p.add_argument("--seeds", type=int, default=3)
+    p.add_argument("--seed-list", type=_seed_list, help="bench seed numbers to play, e.g. 1,2 (instead of --seeds)")
+    p.add_argument("--budget", type=int, help="turn budget for every test in this invocation (not a bench result)")
     p.add_argument("--runs-dir")
     p.add_argument("--dry-run", action="store_true")
     p.add_argument("--watch", action="store_true", help="show the trials in the watch window (one window for the run)")
@@ -858,6 +884,8 @@ def main(argv: list[str] | None = None) -> int:
         if args.cmd == "run":
             if args.seeds < 1:
                 raise ValueError("--seeds must be at least 1")
+            if args.budget is not None and args.budget < 1:
+                raise ValueError("--budget must be at least 1")
             return cmd_run(args)
         if args.cmd == "report":
             return cmd_report(args)

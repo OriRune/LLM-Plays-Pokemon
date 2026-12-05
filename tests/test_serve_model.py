@@ -543,3 +543,66 @@ def test_write_config_through_main(world, tmp_path, monkeypatch, capsys):
 
 def test_sizes():
     assert sm.human_size(None) == "-" and sm.human_size(5_500_000_000) == "5.5 GB" and sm.human_size(2_000_000) == "2 MB"
+
+
+# ---- parallel slots (WP6.4) -----------------------------------------------------------------------
+
+
+def test_one_slot_is_unchanged(world):
+    p = plan_for(world, "small", mmproj="none")
+    assert flag(p.argv, "-c") == "16384" and flag(p.argv, "-np") == "1" and "--kv-unified" not in p.argv
+    assert p.server_ctx == 16384 and p.parallel == 1
+    assert not any("slots" in w for w in p.warnings)
+    assert "slots" not in sm.describe(p)
+
+
+def test_parallel_scales_c_and_keeps_ctx_per_run(world):
+    p = plan_for(world, "small", mmproj="none", parallel=2)
+    assert flag(p.argv, "-c") == "32768" and flag(p.argv, "-np") == "2"
+    assert "--kv-unified" not in p.argv
+    assert p.ctx == 16384 and p.server_ctx == 32768
+    # the placement row is still the one for one run's ctx, so -ngl stays
+    assert flag(p.argv, "-ngl") == "99" and p.place["ctx"] == 16384
+
+
+def test_parallel_says_no_placement_covers_it(world):
+    p = plan_for(world, "small", mmproj="none", parallel=2)
+    assert any("2 slots" in w and "no measured placement covers" in w and "assume one slot" in w for w in p.warnings)
+    out = sm.describe(p)
+    assert "2 slots (-np 2), -c 32768 (16384 each)" in out and "WARNING: 2 slots" in out
+
+
+def test_kv_unified_keeps_c_as_given(world):
+    p = plan_for(world, "small", mmproj="none", parallel=2, kv_unified=True, ctx=24576)
+    assert flag(p.argv, "-c") == "24576" and flag(p.argv, "-np") == "2" and "--kv-unified" in p.argv
+    assert p.server_ctx == 24576
+    assert "share one KV pool of 24576" in " ".join(p.warnings)
+    assert "--kv-unified" in sm.describe(p)
+
+
+def test_parallel_checks_are_not_refusals(world):
+    p = plan_for(world, "small", mmproj="none", parallel=4)
+    assert p.problems == [] and flag(p.argv, "-c") == str(4 * 16384)
+
+
+def test_parallel_bad_values(world):
+    with pytest.raises(sm.ServeError, match="1 or more"):
+        plan_for(world, "small", parallel=0)
+    with pytest.raises(sm.ServeError, match="needs --parallel 2"):
+        plan_for(world, "small", kv_unified=True)
+
+
+def test_max_ctx_applies_per_run_not_to_the_total(world):
+    # "small" allows 32768 context; two slots of 32768 are fine (c = 65536), one slot of 40000 is not
+    assert flag(plan_for(world, "small", mmproj="none", ctx=32768, parallel=2).argv, "-c") == "65536"
+    with pytest.raises(sm.ServeError):
+        plan_for(world, "small", ctx=40000, parallel=2)
+
+
+def test_parallel_through_main(world, monkeypatch, capsys):
+    monkeypatch.setattr(sm, "run_server", lambda plan: pytest.fail("show must not start a server"))
+    monkeypatch.setattr(sm, "MMPROJ_ROOTS", world["roots"])
+    assert run_main(world, "show", "small", "--ctx", "16k", "--parallel", "2") == 0
+    out = capsys.readouterr().out
+    assert "-c 32768" in out and "-np 2" in out
+    assert run_main(world, "show", "small", "--kv-unified") == 2   # needs --parallel

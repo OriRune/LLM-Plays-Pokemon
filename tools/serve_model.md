@@ -23,6 +23,11 @@ Options: `--ctx N` (default 16384; the harness prompts are 1,000 to 3,000 tokens
 `--registry PATH` (or the `MOE_REGISTRY` environment variable; default
 `/home/orion/Documents/agent-harness/agent_models.linux.json`), `--mmproj-dir DIR` (search another folder).
 
+`--parallel N` (WP6.4, for two runs on one server) writes `-np N` and `-c` = `--ctx` x N, so `--ctx` stays the context
+of one run; the placement row is still picked for one run's ctx (so `-ngl` stays), the summary warns that no measured
+placement covers N slots, and the memory checks assume one slot. `--kv-unified` (needs `--parallel 2` or more) adds
+llama-server's `--kv-unified` and keeps `-c` as given: one KV pool shared by the slots.
+
 ## How the command is built
 
 It mirrors `moe/backends.py` (`runtimes`, `pick_place`, `server_argv`, `server_env`, `check_ram`, `check_vram`):

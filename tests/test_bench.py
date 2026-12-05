@@ -268,6 +268,63 @@ def test_report_and_skip_on_made_up_runs(tmp_path):
     assert "| E2 | bench_cfg.toml | 2 | budget |" in text
 
 
+def _tag_budget(run, n):
+    info = json.loads((run / "run.json").read_text())
+    info["tags"]["bench_budget"] = n
+    (run / "run.json").write_text(json.dumps(info))
+
+
+def test_a_budget_override_is_part_of_the_key(tmp_path, capsys):
+    runs = tmp_path / "runs"
+    _fake_run(runs, "20261204-000001_a", "H3", 1, "failed", {}, turns=40)                   # the full test
+    _fake_run(runs, "20261204-000002_a", "H3", 2, "budget", {}, turns=30)                   # --budget 30
+    _tag_budget(runs / "20261204-000002_a", 30)
+    _fake_run(runs, "20261204-000003_a", "H3", 1, "budget", {}, turns=10)                   # --budget 10
+    _tag_budget(runs / "20261204-000003_a", 10)
+    assert bench.finished_keys(runs) == {("H3", "bench_cfg.toml", "d", 1)}
+    assert bench.finished_keys(runs, 30) == {("H3", "bench_cfg.toml", "d", 2)}
+    assert bench.finished_keys(runs, 10) == {("H3", "bench_cfg.toml", "d", 1)}
+    assert bench.finished_keys(runs, 5) == set()
+    # a shortened trial is no result of the bench
+    assert "H3 | 0/1" in bench.report(runs) and "H3 | 0/3" not in bench.report(runs)
+
+
+def test_dry_run_with_budget_and_seed_list(tmp_path, capsys):
+    cfg = _config(tmp_path)
+    runs = tmp_path / "runs" / "bench"
+    assert bench.main(["run", str(cfg), "--tests", "H3", "--seed-list", "1,2", "--budget", "30", "--dry-run"]) == 0
+    out = capsys.readouterr().out
+    assert "2 trials planned (0 already finished, skipped); at most 60 turns to play" in out
+    assert "seed 1 " in out and "seed 2 " in out and "seed 3 " not in out and "budget   30*->" in out
+    assert bench.main(["run", str(cfg), "--tests", "H3", "--seed-list", "2", "--dry-run"]) == 0
+    out = capsys.readouterr().out
+    assert "1 trials planned" in out and "seed 2 " in out and "seed 1 " not in out and "30*" not in out
+    # a finished 30-turn trial is skipped for --budget 30 and counts for nothing in a plain run
+    _fake_run(runs, "20261204-000001_a", "H3", 1, "budget", {}, turns=30, cfg=cfg.name, digest=bench._digest(cfg))
+    _tag_budget(runs / "20261204-000001_a", 30)
+    bench.main(["run", str(cfg), "--tests", "H3", "--seeds", "2", "--budget", "30", "--dry-run"])
+    assert "(1 already finished, skipped); at most 30 turns" in capsys.readouterr().out
+    bench.main(["run", str(cfg), "--tests", "H3", "--seeds", "2", "--dry-run"])
+    assert "(0 already finished, skipped)" in capsys.readouterr().out
+    bench.main(["run", str(cfg), "--tests", "H3", "--seeds", "2", "--budget", "31", "--dry-run"])
+    assert "(0 already finished, skipped)" in capsys.readouterr().out
+
+
+def test_bad_budget_and_seed_list(tmp_path, capsys):
+    cfg = _config(tmp_path)
+    assert bench.main(["run", str(cfg), "--tests", "H3", "--budget", "0", "--dry-run"]) == 2
+    with pytest.raises(SystemExit):
+        bench.main(["run", str(cfg), "--tests", "H3", "--seed-list", "1,1", "--dry-run"])
+    with pytest.raises(SystemExit):
+        bench.main(["run", str(cfg), "--tests", "H3", "--seed-list", "0", "--dry-run"])
+
+
+def test_plan_takes_seed_numbers(tmp_path):
+    cfg = _config(tmp_path)
+    jobs = bench.plan([str(cfg)], bench.pick_tests("H3", None), [2, 5])
+    assert [j.seed_n for j in jobs] == [2, 5] and [j.trial_seed for j in jobs] == [2, 5]   # base_seed 0
+
+
 # --------------------------------------------------------------------------------------
 # With the ROM
 # --------------------------------------------------------------------------------------

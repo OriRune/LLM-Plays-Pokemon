@@ -3,11 +3,14 @@
 
     .venv/bin/python tools/serve_model.py list
     .venv/bin/python tools/serve_model.py show KEY [--ctx N] [--mmproj PATH|auto|none] [--port 8081]
+                                           [--parallel N [--kv-unified]]
     .venv/bin/python tools/serve_model.py start KEY [same options] [--write-config]
 
 ``list`` prints the registry's models. ``show`` prints the exact ``llama-server`` command
 and environment, which runtime and placement row were chosen and why, and whether the
-memory it needs is free right now; it starts nothing. ``start`` does the same checks and then
+memory it needs is free right now; it starts nothing. ``--parallel N`` gives the server N slots
+(``-np N``) and makes ``-c`` N times ``--ctx``, so ``--ctx`` stays the context of one run; with
+``--kv-unified`` the slots share one KV pool and ``-c`` is ``--ctx`` as given (WP6.4). ``start`` does the same checks and then
 runs the server in the foreground until Ctrl-C. ``--write-config`` (on ``show`` or ``start``)
 writes ``configs/models/KEY.toml``, a complete harness config for the server.
 
@@ -395,8 +398,10 @@ CONFIG_HINTS: dict[str, dict[str, Any]] = {
 class Plan:
     key: str
     model: dict[str, Any]
-    ctx: int
+    ctx: int                    # context of one run (one slot)
     port: int
+    parallel: int = 1           # server slots (-np)
+    kv_unified: bool = False    # one KV pool shared by the slots: -c is then ctx as given
     runtime: str | None = None
     runtime_label: str = ""
     exe: Path | None = None
@@ -415,15 +420,24 @@ class Plan:
     env: dict[str, str] = field(default_factory=dict)   # the full environment for `start`
 
     @property
+    def server_ctx(self) -> int:
+        """The value of -c: llama-server splits it evenly between the slots, unless the KV is unified."""
+        return self.ctx if self.kv_unified else self.ctx * self.parallel
+
+    @property
     def can_read_pictures(self) -> bool:
         return self.mmproj.found and self.mmproj.path is not None
 
 
 def server_argv(exe: Path, m: Mapping[str, Any], ctx: int, port: int, place: Mapping[str, Any] | None,
-                mmproj: Path | None, mmproj_on_gpu: bool, template_kwargs: Mapping[str, Any]) -> list[str]:
+                mmproj: Path | None, mmproj_on_gpu: bool, template_kwargs: Mapping[str, Any],
+                parallel: int = 1, kv_unified: bool = False) -> list[str]:
     """llama-server's command line, in moe's order (moe/backends.py ``server_argv``) with the
-    picture reader and chat-template defaults at the end."""
-    a = [str(exe), "-m", os.path.expanduser(m["file"]), "-c", str(ctx), "-np", "1", "--cache-ram", "0",
+    picture reader and chat-template defaults at the end. ``ctx`` is the context of one run: ``-c`` is
+    ``ctx * parallel`` (llama-server splits it between the slots), or ``ctx`` itself with ``kv_unified``,
+    which adds ``--kv-unified`` so the slots share one pool."""
+    total = ctx if kv_unified else ctx * parallel
+    a = [str(exe), "-m", os.path.expanduser(m["file"]), "-c", str(total), "-np", str(parallel), "--cache-ram", "0",
          "--host", "127.0.0.1", "--port", str(port), "--reasoning", "auto", "--temp", "0", "--seed", "42",
          "-fa", m.get("flash_attn", "on"), "-b", str(m.get("batch", 2048)), "-ub", str(m.get("ubatch", 512))]
     p = place or {}
@@ -438,6 +452,8 @@ def server_argv(exe: Path, m: Mapping[str, Any], ctx: int, port: int, place: Map
         a += ["-lm", load_mode]
     if m.get("cache_type"):
         a += ["-ctk", m["cache_type"], "-ctv", m["cache_type"]]
+    if kv_unified:
+        a.append("--kv-unified")
     a += list(m.get("extra_args", ()))
     if mmproj is not None:
         a += ["--mmproj", str(mmproj)]
@@ -482,7 +498,11 @@ def chat_template_defaults(m: Mapping[str, Any], thinking: str) -> dict[str, Any
 def build_plan(reg: Mapping[str, Any], key: str, *, ctx: int = DEFAULT_CTX, port: int = DEFAULT_PORT,
                runtime: str | None = None, mmproj: str = "auto", mmproj_on_gpu: bool = False,
                thinking: str = "auto", roots: Sequence[Path] = MMPROJ_ROOTS,
-               environ: Mapping[str, str] | None = None) -> Plan:
+               environ: Mapping[str, str] | None = None, parallel: int = 1, kv_unified: bool = False) -> Plan:
+    if parallel < 1:
+        raise ServeError("--parallel must be 1 or more")
+    if kv_unified and parallel < 2:
+        raise ServeError("--kv-unified shares one KV pool between slots, so it needs --parallel 2 or more")
     keys = model_keys(reg)
     if key not in keys:
         raise ServeError(f"unknown model {key!r}; choose from: {', '.join(keys)}")
@@ -494,7 +514,7 @@ def build_plan(reg: Mapping[str, Any], key: str, *, ctx: int = DEFAULT_CTX, port
         )
     if m.get("max_ctx") and ctx > m["max_ctx"]:
         raise ServeError(f"{m['name']} is configured for at most {m['max_ctx']:,} context tokens; use --ctx {m['max_ctx']}")
-    plan = Plan(key, dict(m), ctx, port)
+    plan = Plan(key, dict(m), ctx, port, parallel=parallel, kv_unified=kv_unified)
 
     # Runtime: the first usable one in the model's own list, else the registry order (moe _planned).
     order = m.get("runtimes")
@@ -535,7 +555,16 @@ def build_plan(reg: Mapping[str, Any], key: str, *, ctx: int = DEFAULT_CTX, port
 
     env, added, removed = server_env(rt, os.environ if environ is None else environ)
     plan.env_add, plan.env_removed = added, removed
-    plan.argv = server_argv(plan.exe, m, ctx, port, plan.place, plan.mmproj.path, mmproj_on_gpu, plan.template_kwargs)
+    plan.argv = server_argv(plan.exe, m, ctx, port, plan.place, plan.mmproj.path, mmproj_on_gpu, plan.template_kwargs,
+                            parallel=parallel, kv_unified=kv_unified)
+    if parallel > 1:
+        # Placement rows are measured with one slot at their own ctx. The row is picked for one run's ctx, so
+        # -ngl stays, but its memory figures say nothing about the KV of the other slots.
+        kv = (f"the slots share one KV pool of {ctx} tokens" if kv_unified
+              else f"the KV cache holds {plan.server_ctx} tokens, {parallel} times one run's {ctx}")
+        plan.warnings.append(
+            f"{parallel} slots: no measured placement covers this setting (placement rows are measured with one slot); "
+            f"{kv}, and the memory checks below assume one slot of {ctx} tokens")
     plan.env = env
     check_resources(plan, reg)
     return plan
@@ -641,7 +670,10 @@ def describe(plan: Plan) -> str:
     out = [
         f"Model:    {plan.key}  {m['name']}",
         f"File:     {m['file']}",
-        f"Context:  {plan.ctx} tokens",
+        f"Context:  {plan.ctx} tokens" + (
+            "" if plan.parallel == 1 else
+            f" per run; {plan.parallel} slots (-np {plan.parallel}), -c {plan.server_ctx}"
+            + (" in one shared KV pool (--kv-unified)" if plan.kv_unified else f" ({plan.ctx} each)")),
         f"Runtime:  {plan.why_runtime}",
         f"Place:    {plan.why_place}",
         f"Pictures: {picture_line(plan)}",
@@ -733,7 +765,8 @@ def config_toml(plan: Plan) -> str:
         "# rewrite it with --write-config rather than editing the generated values by hand.",
         f"# Start the server:  .venv/bin/python tools/serve_model.py start {plan.key} --port {plan.port}",
         f"# Check it:          .venv/bin/python tools/probe_model.py configs/models/{plan.key}.toml",
-        f"# Runtime: {plan.runtime_label}.  Context {plan.ctx}.",
+        f"# Runtime: {plan.runtime_label}.  Context {plan.ctx}"
+        + ("." if plan.parallel == 1 else f" per run, {plan.parallel} slots."),
         "# Picture reader: " + (str(plan.mmproj.path) if plan.can_read_pictures else "none found, so this model gets text only (preset text_only)."),
         "# Every omitted key takes its default (see example.toml).",
         "",
@@ -847,6 +880,10 @@ def build_parser() -> argparse.ArgumentParser:
         s.add_argument("--mmproj", default="auto", help="PATH, auto (search the model folders) or none")
         s.add_argument("--mmproj-gpu", action="store_true", help="run the picture reader on the GPU (default: CPU, as moe)")
         s.add_argument("--port", type=int, default=DEFAULT_PORT, help=f"default {DEFAULT_PORT}")
+        s.add_argument("--parallel", type=int, default=1, metavar="N",
+                       help="server slots (-np N); -c becomes ctx x N so --ctx stays per run (default 1)")
+        s.add_argument("--kv-unified", action="store_true",
+                       help="with --parallel: one KV pool shared by the slots, -c = --ctx as given")
         s.add_argument("--runtime", help="force one registry runtime (moe's `only`)")
         s.add_argument("--thinking", choices=("auto", "off", "low", "medium", "high"), default="auto",
                        help="thinking level the written config asks for (default: off, or low if the model cannot turn it off)")
@@ -868,6 +905,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         plan = build_plan(
             reg, args.key, ctx=parse_ctx(args.ctx), port=args.port, runtime=args.runtime, mmproj=args.mmproj,
             mmproj_on_gpu=args.mmproj_gpu, thinking=args.thinking, roots=(*MMPROJ_ROOTS, *args.mmproj_dir),
+            parallel=args.parallel, kv_unified=args.kv_unified,
         )
         print(describe(plan))
         if args.write_config:
