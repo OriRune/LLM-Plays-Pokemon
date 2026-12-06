@@ -285,7 +285,8 @@ def test_rom_past_the_old_man_with_no_other_way_the_walk_still_goes_and_says_so(
     assert w["avoid"]["stops"] == [[22, 11]] and w["over_stop"] == [22, 11]
     assert r.seen_text == ("I absolutely forbid you from\ngoing through here!", "This is private property!")
     assert r.feedback == ("Walked 1 of 15 steps toward (32,10), then a dialog opened. The text was advanced for "
-                          "you (2 boxes), and you can move again. The only way found crosses (22,11), where you "
+                          "you (2 boxes), and you can move again. The game moved you to (22,12). "   # WP7.50
+                          "The only way found crosses (22,11), where you "
                           f'were stopped before by "{FORBID}" (2 turns ago).')
     a.observe()
     assert m.stop_info[(22, 11)].times == 2                            # firm now: still walked, not refused

@@ -180,6 +180,15 @@ to, the north and south not seen; in Rival's House (through 2 exits): 1 thing no
 the twelve area notices of the same run fired inside the lab with an empty list while the town
 outside had a person and two sides left. ``where_else`` says what the memory holds at a tile of
 another place, for a ``walk_to`` that leaves the current one (``actions.py``, "Walking").
+Since WP7.50 that list and the "Other places you have been" line leave out what no walk of the
+latest visit there reached (``_reach_of``: ``MapMemory.reach``, and of a place of several parts
+``reach_earlier``): an exit none of whose tiles it is used from was reached, a person or thing with
+no reached tile beside it or two away in a straight line (across a counter), a sign with none beside
+it, and a side no reached tile brings into view; a place, or a part, with no reach known is counted
+as before. In Qwen 4 35B's game of Dec 5, 2026 "in Route 2 (north part) (through 2 exits): 1 exit
+not tried, 1 sign not read" (Diglett's Cave and its sign, behind a Cut tree) and "Route 2 (south
+part): 2 things not checked" (item balls behind trees) sent the model back for them for about 90
+turns while Route 2's own text said "no way found from here".
 
 On the text map (WP7.13). ``map_notes`` gives what the memory knows of the tiles and people of the
 current map in the words of the text map's memory rendering (``tilemap.render(tm, notes)``, the
@@ -930,6 +939,12 @@ class MapMemory:
     reach_visit: int = 0
     """The visit (``visit``) whose readings ``reach`` holds; 0 for a memory saved before WP7.42, whose
     ``reach`` is replaced on the next visit."""
+    reach_earlier: set[tuple[int, int]] = field(default_factory=set)
+    """Of a place of several parts (WP7.43), the tiles ``reach`` held in the parts the latest visit's
+    readings have not touched, from the latest visit that did (WP7.50): Route 2's south part keeps what
+    was reached there while the player was last in its north part. Only the texts of other places use it
+    (``Explorer._reach_of``); the target keeps to ``reach``. Empty for a place of one part, and in a memory
+    saved before."""
     rim: set[tuple[int, int]] = field(default_factory=set)
     """Tiles one step past the map's edge (x = -1 or width, y = -1 or height) that have been on
     screen (WP7.17): a map edge that leads on is known only once the tile past it was seen, so the
@@ -1010,6 +1025,7 @@ class MapMemory:
             **({"sign_tiles": [[x, y, k] for (x, y), k in sorted(self.sign_tiles.items())]} if self.sign_tiles else {}),
             **({"reach": _pack(self.reach, self.width, self.height)} if self.reach else {}),
             **({"reach_visit": self.reach_visit} if self.reach and self.reach_visit else {}),
+            **({"reach_earlier": _pack(self.reach_earlier, self.width, self.height)} if self.reach_earlier else {}),
             **({"stops": [[x, y, a] for (x, y), a in sorted(self.stops.items())]} if self.stops else {}),
             **({"stop_info": [[x, y, i.times, i.text, _pack(i.behind, self.width, self.height)]
                               for (x, y), i in sorted(self.stop_info.items()) if (x, y) in self.stops]}
@@ -1046,6 +1062,8 @@ class MapMemory:
         if data.get("reach"):                          # absent before WP7.13
             m.reach = _unpack(data["reach"], m.width, m.height)
             m.reach_visit = int(data.get("reach_visit", 0))   # absent before WP7.42
+        if data.get("reach_earlier"):                  # absent before WP7.50
+            m.reach_earlier = _unpack(data["reach_earlier"], m.width, m.height)
         for x, y, act in data.get("stops", ()):         # absent before WP7.13, and when there is none
             m.stops[(int(x), int(y))] = int(act)
         for x, y, times, text, behind in data.get("stop_info", ()):    # absent before WP7.19
@@ -2009,6 +2027,30 @@ class Explorer:
                 behind |= info.behind
         return behind, m.reach - behind
 
+    def _keep_other_parts(self, m: MapMemory, fresh: set[tuple[int, int]]) -> None:
+        """Before ``reach`` takes in the reading ``fresh``: of a place of several parts, keep in
+        ``reach_earlier`` what was reached in the parts ``fresh`` does not touch (WP7.50)."""
+        mp = self.parts.of(m.key) if self.parts is not None else None
+        if mp is None or not mp.many:
+            return
+        touched = {mp.near(t) for t in fresh}
+        old = m.reach_earlier if m.reach_visit == m.visit else m.reach | m.reach_earlier
+        m.reach_earlier = {t for t in old if (p := mp.near(t)) is not None and p not in touched}
+
+    def _reach_of(self, o: MapMemory, part: int | None) -> set[tuple[int, int]] | None:
+        """The tiles the planner reached in place ``o`` on the latest visit there (``reach``, and of a place
+        of several parts ``reach_earlier``), for the texts of other places (WP7.50); None when nothing is
+        known of it (a memory saved before WP7.13, or ``part`` not reached on any visit since WP7.50): then
+        nothing is left out for want of a walk."""
+        tiles = o.reach | o.reach_earlier
+        if not tiles:
+            return None
+        if part is not None:
+            mp = self.parts.of(o.key)
+            if not any(mp.near(t) == part for t in tiles):
+                return None
+        return tiles
+
     def _arrive(self, m: MapMemory, warp: tuple[int, int] | None = None) -> None:
         """The first reading on the map arrived in with the field on screen: the exit the player came in
         by is marked passed. ``warp``: the tile of the warp the game put the player on (``PeopleReading.arrival``),
@@ -2078,7 +2120,7 @@ class Explorer:
             every = [(o, p) for o in others for p in _parts.units(self, o)]     # each part of one (WP7.43)
             for o, part in every[:MAX_OTHER_MAPS]:
                 inside = _parts.inside(self, o, part)
-                past = _Past(*self._past_stops(o))
+                past = _Past(*self._past_stops(o), self._reach_of(o, part))
                 unused = [g for g in _groups(o) if g.untried and not past.exit(g)
                           and (inside is None or inside(g.kind, g.tiles[0]))]
                 if unused:
@@ -2219,7 +2261,8 @@ class Explorer:
             for part in _parts.units(self, o):             # a place of several parts: each part (WP7.43)
                 if o.key == key and (part is None or _parts.here_part(self, key) == part):
                     continue
-                left = _left_to_try(o, _Past(*self._past_stops(o)), _parts.inside(self, o, part))
+                left = _left_to_try(o, _Past(*self._past_stops(o), self._reach_of(o, part)),
+                                    _parts.inside(self, o, part))
                 if left:
                     rows.append((o, part, left, _parts.unit_hops(self, key, o, part)))
         if not rows:
@@ -2318,6 +2361,7 @@ class Explorer:
         if m is None or not m.seen or ways is None:
             return None
         fresh = {t for t in ways.tiles if m.inside(*t)}
+        self._keep_other_parts(m, fresh)
         if m.reach_visit == m.visit:
             m.reach |= fresh
         else:                       # the first reading of a visit replaces what earlier visits found (WP7.42)
@@ -2570,8 +2614,10 @@ class Explorer:
                 m.sign_tiles.setdefault(t, k)
             if saved.reach_visit > m.reach_visit or not m.reach:      # the newer visit's readings (WP7.42)
                 m.reach, m.reach_visit = set(saved.reach), saved.reach_visit
+                m.reach_earlier = set(saved.reach_earlier)
             elif saved.reach_visit == m.reach_visit:
                 m.reach |= saved.reach
+                m.reach_earlier |= saved.reach_earlier
             m.rim |= saved.rim
             m.closed |= saved.closed
             for k, (a, n) in saved.walk_answers.items():
@@ -4020,25 +4066,34 @@ _KIND_NOUNS = {"exit": ("exit", "exits"), "person": ("person", "people"), "thing
 @dataclass(frozen=True)
 class _Past:
     """What lies past a stop in force in a place the player is not in (``Explorer._past_stops``): the
-    tiles reached only past one, and the other tiles reached (WP7.19)."""
+    tiles reached only past one, and the other tiles reached (WP7.19). With ``reach`` (``Explorer._reach_of``:
+    the tiles the planner reached there on the latest visit, WP7.50) also what no such walk reached: the
+    texts of other places leave both out."""
     behind: set[tuple[int, int]]
     free: set[tuple[int, int]]
+    reach: set[tuple[int, int]] | None = None
 
-    def _past(self, spots) -> bool:
+    def _past(self, spots, more=()) -> bool:
         spots = list(spots)
+        if self.reach is not None and not any(t in self.reach for t in (*spots, *more)):
+            return True             # no walk of the latest visit came there (WP7.50)
+        if not self.behind:
+            return False
         return any(t in self.behind for t in spots) and not any(t in self.free for t in spots)
 
-    def tile(self, t: tuple[int, int]) -> bool:
+    def tile(self, t: tuple[int, int], across: bool = True) -> bool:
         """A person, thing or sign at ``t``: every tile beside it the planner reached is past a stop
-        (its own tile does not count: a person far off the screen is no body to the planner)."""
-        if not self.behind:
-            return False
-        return self._past([(t[0] + dx, t[1] + dy) for dx, dy in DIRECTIONS.values()])
+        (its own tile does not count: a person far off the screen is no body to the planner), or no tile
+        beside it was reached. ``across``: for the second test a tile two away in a straight line counts as
+        beside it too (the planner talks to someone across a counter, ``pathfind._goals``; a sign is read
+        only from beside it)."""
+        spots = [(t[0] + dx, t[1] + dy) for dx, dy in DIRECTIONS.values()]
+        more = [(t[0] + 2 * dx, t[1] + 2 * dy) for dx, dy in DIRECTIONS.values()] if across else []
+        return self._past(spots, more)
 
     def exit(self, g: "_Group") -> bool:
-        """Exit ``g``: every tile it is used from that the planner reached is past a stop."""
-        if not self.behind:
-            return False
+        """Exit ``g``: every tile it is used from that the planner reached is past a stop, or none was
+        reached."""
         spots = []
         for x, y in g.tiles:
             if g.kind == K_DOOR:
@@ -4048,6 +4103,10 @@ class _Past:
             else:
                 spots.append((x, y))
         return self._past(spots)
+
+    def side(self, m: "MapMemory", side: str) -> bool:
+        """Side ``side`` of ``m``: no tile reached there shows its end on screen (``_sides_in_view``)."""
+        return self.reach is not None and side not in _sides_in_view(m, self.reach)
 
 
 def _left_to_try(m: MapMemory, past: "_Past | None" = None, inside=None) -> list[str]:
@@ -4069,10 +4128,10 @@ def _left_to_try(m: MapMemory, past: "_Past | None" = None, inside=None) -> list
     things = len(waiting) - people
     if things:
         out.append(_count(things, "thing", "things") + " not checked")
-    signs = len([t for t in m.unread_signs() if not past.tile(t) and keep(None, t)])
+    signs = len([t for t in m.unread_signs() if not past.tile(t, across=False) and keep(None, t)])
     if signs:
         out.append(_count(signs, "sign", "signs") + " not read")
-    unseen = [SIDE_WORDS[s] for s in SIDES if s not in m.edges]
+    unseen = [SIDE_WORDS[s] for s in SIDES if s not in m.edges and not past.side(m, s)]
     if unseen and inside is None:
         out.append(f"the {_and(unseen)} not seen")
     return out

@@ -142,5 +142,7 @@ def test_rom_a_walker_on_the_line_alone_reaches_route_3(bridge):
         walks += 1
         t = a.last_target
         a.act([WalkTo(*t.tile)] + ([Press(Button[t.press.upper()])] if t.press else []), auto_advance_text=True)
-    assert o.location == "Route 3" and walks == 17
+    # 17 until WP7.50: the Pokémon Center's stairs, on another level than its floor, were drawn blocked from it
+    # and never known as a way out; now the walker goes up to 2F and back first (5 walks there, 1 fewer on 1F)
+    assert o.location == "Route 3" and walks == 21
     assert re.search(r"east edge at y=20\.\.22", a.explorer.text("3.2", 0, 0) or "")

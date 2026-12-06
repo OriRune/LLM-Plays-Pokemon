@@ -3,15 +3,16 @@ Map of the screen (x across; y grows downward: a smaller y is further up/north).
 3 .  .  1  .  #  C  C  C  C  C  #  .  .  .  .
 4 .  .  .  .  .  .  .  .  .  .  .  .  .  .  .
 5 .  .  .  .  .  .  .  .  .  .  .  .  2  .  .
-6 #  #  #  .  .  .  .  .  .  .  .  #  #  .  .
+6 #  E  .  .  .  .  .  .  .  .  .  #  #  .  .
 7 .  .  .  .  3  .  .  .  .  .  .  #  #  .  .
 8 .  .  .  .  .  .  .  @  .  .  .  .  .  .  .
 9 #  #  #  #  #  #  #  #  #  #  #  #  #  #  #
 @ you
 . open ground
 # blocked
+E stairs or entrance: step onto it
 C counter: talk across it
 1-3: people, one digit each (they block the way)
 The coordinates of everything marked are in the On screen line.
-On screen: 1 youngster (2,3), 2 gentleman (12,5), 3 boy (4,7)
+On screen: 1 youngster (2,3), 2 gentleman (12,5), 3 boy (4,7), stairs or entrance (1,6)
 Next to you: up (7,7) open, down (7,9) way out (from the exit mat you stand on), left (6,8) open, right (8,8) open

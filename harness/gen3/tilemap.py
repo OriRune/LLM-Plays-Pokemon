@@ -99,9 +99,12 @@ triggers, anything off screen.
 
 Known limits (the walk test in tests/fixtures/tilemap/walk_check.py measures the rest):
 
-- Elevation is judged from the level the player is on now, as the game does for the next step
-  (the stairs up in the Pokémon Center show as blocked from the floor and open once the player
-  stands on the in-between tiles). A tile two steps away may change once the player's level does.
+- Elevation is judged from the level the player is on now, as the game does for the next step, for
+  the player's four neighbours. A tile further away that is blocked only by its level is drawn as it
+  is for the level a walk over the tiles on screen brings the player onto it at (WP7.50,
+  ``_levels_reached``): arriving up the Pokémon Center's stairs on level 4, the floor of level 3 is
+  open, since one step onto the elevation-0 tiles beside the stairs puts the player on level 0. A
+  level split no walk on the screen crosses (a bridge) is drawn as before.
 - A person who is mid-step blocks both tiles in the game; the map shows them only on the tile
   they are walking to. A wandering person can also move between the read and the press.
 - Bikes, surfing, Strength boulders, currents, spinning and sliding tiles are not modelled
@@ -759,6 +762,7 @@ def read_tilemap(bridge, profile, mode_state=None) -> TileMap | None:
         return cls
 
     cells = [[classify(left + i, top + j) for i in range(width)] for j in range(height)]
+    reached = _levels_reached(g, cells, press, stairs)
 
     # Walls along one side of a tile (the edge between two otherwise open tiles). The game
     # checks the side of the tile left (gOppositeDirectionBlockedMetatileFuncs) and the facing
@@ -784,6 +788,8 @@ def read_tilemap(bridge, profile, mode_state=None) -> TileMap | None:
         # AreElevationsCompatible: on different levels (a bridge) neither blocks the other
         other_level = bool(player_elevation and elevation and elevation != player_elevation)
         ox, oy = (v - MAP_OFFSET for v in struct.unpack_from("<hh", objects, base + OBJ_CURRENT))
+        if other_level and _level_met(reached, (ox, oy), elevation):
+            other_level = False      # a level the player can walk onto here meets them (WP7.50)
         i, j = ox - left, oy - top
         if not (0 <= i < width and 0 <= j < height):
             continue
@@ -843,6 +849,70 @@ def read_tilemap(bridge, profile, mode_state=None) -> TileMap | None:
                                                            ("left", CONNECTION_WEST), ("right", CONNECTION_EAST))
                                     if not g.connections & bit),
                    size=size)
+
+
+def _levels_reached(g: FieldGrid, cells: list[list[str]], press: dict, stairs: set) -> dict | None:
+    """Tiles drawn blocked only because they are on another level than the player's (``classify`` at the
+    player's elevation mismatches), redrawn as they are for the level a walk on the screen brings the
+    player onto them at (WP7.50). The game's rule (``ObjectEventUpdateElevation``,
+    ``IsElevationMismatchAt``): a step onto a tile of elevation 0 puts the player on level 0, where nothing
+    mismatches, and a step onto any other tile but 15 puts the player on that tile's level. Arriving up the
+    stairs of Viridian City's Pokémon Center 2F, the player is on level 4 and the floor on level 3: every
+    floor tile was drawn blocked although one step onto the elevation-0 tiles beside the stairs opens it
+    all, and the model called the room a dead end four times. The walks are the planner's
+    (``pathfind.distances``, people aside) over the tiles read, so a level split no walk on the screen
+    crosses (a bridge over a path) stays as it is. The player's own four neighbours are never redrawn:
+    they say what the next press does. Changes ``cells``, ``press`` and ``stairs`` in place; returns the
+    walks' states ((x, y, level) -> steps) for ``_level_met``, or None when no tile was blocked by its
+    level alone."""
+    left, top = g.left, g.top
+    if not g.player_elevation:
+        return None
+    mismatched = [(left + i, top + j) for j, row in enumerate(cells) for i, c in enumerate(row)
+                  if c == BLOCKED and g.classify(left + i, top + j, 0)[0] != BLOCKED]
+    if not mismatched:
+        return None
+    from harness.gen3.pathfind import GridTerrain, distances    # pathfind imports this module
+    terrain = GridTerrain(g, g.xs - 15, g.ys - 14, ())             # VMap.Xsize = width + 15 (see off_map_edge)
+    states = distances(terrain, g.player, g.player_elevation)
+    by_tile: dict[tuple[int, int], list[tuple[int, int]]] = {}
+    for (x, y, e), steps in states.items():
+        by_tile.setdefault((x, y), []).append((steps, e))
+    px, py = g.player
+    for x, y in mismatched:
+        if abs(x - px) + abs(y - py) <= 1:
+            continue
+        found = None
+        for steps, e in sorted(by_tile.get((x, y), ())):              # stood on at that level
+            cls, direction, is_stairs = g.classify(x, y, e)
+            if cls != BLOCKED:
+                found = (steps, cls, direction, is_stairs)
+                break
+        for d, (dx, dy) in DIRECTIONS.items():                          # a door or stairs stepped into
+            for steps, e in by_tile.get((x - dx, y - dy), ()):
+                cls, direction, is_stairs = g.classify(x, y, e)
+                if (cls == STEP_WARP or (cls == DOOR and d == "up")) and (found is None or steps < found[0]):
+                    found = (steps, cls, direction, is_stairs)
+        if found is None:
+            continue
+        _, cls, direction, is_stairs = found
+        cells[y - top][x - left] = cls
+        if direction is not None:
+            press[(x, y)] = direction
+            if is_stairs:
+                stairs.add((x, y))
+    return states
+
+
+def _level_met(states: dict | None, tile: tuple[int, int], elevation: int) -> bool:
+    """Someone on ``elevation`` at ``tile`` stands where a walk on the screen (``_levels_reached``) brings
+    the player beside them, or across a counter from them, on a level that meets theirs
+    (``AreElevationsCompatible``: 0, or the same)."""
+    if not states:
+        return False
+    x, y = tile
+    near = {(x + dx * k, y + dy * k) for dx, dy in DIRECTIONS.values() for k in (1, 2)}
+    return any((sx, sy) in near and (e == 0 or e == elevation) for sx, sy, e in states)
 
 
 def _trimmed_view(g: FieldGrid, player: tuple[int, int]) -> tuple[int, int, int, int] | None:

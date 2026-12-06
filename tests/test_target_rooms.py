@@ -269,13 +269,16 @@ def test_rom_turns_467_to_478_the_pokemon_center_has_no_west_or_east_and_the_yes
     seen = _replay(adapter, "qwen36_turn466.state", 467, 478)
     loc, line, facts, explored = seen[476]
     assert loc == "Viridian City - Pokémon Center 1F"
-    assert line == ("The north side of this place has not been seen: (7,5), 3 steps from here (north of you), "
-                    "brings more of it into view.")                       # logged: "The east side ... (8,8)"
+    # logged: "The east side ... (8,8)"; until WP7.50 "The north side of this place has not been seen: (7,5), ...":
+    # the stairs to 2F, on another level than the floor, were drawn blocked from it and never known as a way out
+    assert line == ("A way out of here you have not used: the stairs or entrance (1,6), 7 steps from here to (2,6) "
+                    "(west of you), then step LEFT onto it.")
     assert "Not seen yet: how far this place goes to the north." in explored
     loc, line, facts, explored = seen[477]                                 # the nurse's YES/NO
-    assert line is None and facts["target_not_shown"].startswith("Ground you have not walked: (4,4)")
+    stairs = "A way out of here you have not used: the stairs or entrance (1,6)"     # "Ground ... (4,4)" until WP7.50
+    assert line is None and facts["target_not_shown"].startswith(stairs)
     loc, line, facts, explored = seen[478]
-    assert "Not seen yet" not in explored and line == "Ground you have not walked: (4,4), 3 steps from here (west of you)."
+    assert "Not seen yet" not in explored and line.startswith(stairs)
     assert all(seen[t][1] is not None and "target_not_shown" not in seen[t][2] for t in range(467, 477))
 
 

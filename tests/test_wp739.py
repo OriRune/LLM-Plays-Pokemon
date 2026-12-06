@@ -64,6 +64,9 @@ _OLD_FORMS = [      # new words -> the words logged before WP7.39, in this order
     (re.compile(r" " + _XY + r" is in the (?:[a-z-]+ part|part around " + _XY + r") of this place: [^.]*\."), ""),
     (re.compile(r"(no tile next to it can be reached from here[^.]*\.) In .+?, " + _XY + r" is .+?\.(?= The |$)"),
      r"\1"),
+    # WP7.50: the game moving the player after their last move, and a party fully healed
+    (re.compile(r" The game moved you to " + _XY + r"\."), ""),
+    (re.compile(r" Your party is fully healed: HP and PP are full and no status conditions are left\."), ""),
     # WP7.48: the actions an act's stop left unrun (WP7.32's own sentences for a choose stay)
     (re.compile(r'(?<=[.!?"]) (?!The screen changed after |A yes/no question came up after )[A-Z][^.!?"]*?, so '
                 r"(?:the action you sent after it was|the \d+ actions you sent after it were) not run(?:: send "
@@ -74,6 +77,15 @@ _OLD_FORMS = [      # new words -> the words logged before WP7.39, in this order
 ]
 _WP744 = _OLD_FORMS[-1][0]
 _WP748 = _OLD_FORMS[-2][0]
+_WP750 = [p for p, _ in _OLD_FORMS[-4:-2]]
+
+
+def wp750_old_words(feedback: str) -> str:
+    """A feedback line without WP7.50's "The game moved you to (x,y)." and the fully-healed sentence, for the
+    tests that replay logs made before it."""
+    for pattern in _WP750:
+        feedback = pattern.sub("", feedback)
+    return feedback
 
 
 def wp748_old_words(feedback: str) -> str:
@@ -289,8 +301,9 @@ def test_rom_side_stairs_count_as_used_after_a_scene_and_go_to_follows_them_t204
     adapter.observe()
     r = _act(adapter, [{"walk_to": [1, 6]}, {"button": "A", "count": 1}])
     assert r.feedback == ("Walked 7 steps to the entrance at (1,6) and went through it into Route 4 - Pokémon Center "
-                          "2F. The text was advanced for you (14 boxes), and you can move again. The place changed "
-                          "after the walk_to, so the action you sent after it was not run.")   # WP7.48
+                          "2F. The text was advanced for you (14 boxes), and you can move again. The game moved you "
+                          "to (2,4). The place changed after the walk_to, so the action you sent after it was not "
+                          "run.")   # WP7.48; WP7.50: the receptionist's scene walks the player to (2,4)
     o = adapter.observe()
     assert o.location == "Route 4 - Pokémon Center 2F"
     assert ("- stairs or entrance (1,6): you came in here from Route 4 - Pokémon Center 1F"   # was "not used yet"

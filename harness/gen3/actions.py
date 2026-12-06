@@ -2196,6 +2196,9 @@ class Executor:
             note = f"{note} {back}" if note else back
         feedback = describe(records, buttons, presses, start_facts, before, first, auto_records, auto,
                             timeline=timeline)
+        moved = _script_moved_sentence(all_records, before)
+        if moved:
+            feedback += " " + moved
         refused = next((t for t in map(_refusal_sentence, detours) if t), None)
         if refused:                  # only with walk_around on: without it no detour is considered
             feedback += " " + refused
@@ -4939,7 +4942,74 @@ def _changes(records: list[PressRecord], start: Facts, end: Facts) -> list[str]:
         if m.hp != old.hp and not in_battle:
             out.append(f"{name} HP {old.hp}→{m.hp}/{m.max_hp}.")
         out += _status_sentences(old, m)
-    return out + _after_wipe(records, end)
+    healed = _healed_sentence(records, start, end)
+    return out + _after_wipe(records, end) + ([healed] if healed else [])
+
+
+def _script_moved_sentence(records: list[PressRecord], end: Facts) -> str | None:
+    """"The game moved you to (36,13)." when, after the last press of the act that moved the player (a
+    direction press, or a walk's), a press that is not a move (A, B, START or SELECT, the model's or
+    auto-advance's) was followed by the player standing on another tile of the same map, and the act ended
+    out of battle on that map and not where that press began; else None (WP7.50). From the positions RAM
+    gave at the settled readings only. Qwen 4 35B's game of Dec 5, 2026: at the locked Viridian Gym door,
+    "Walked 50 steps to (36,11), then a dialog opened. The text was advanced for you (1 box), and you can
+    move again." while the door's script walked the player back to (36,13) (T4315, and 8 more times)."""
+    if end.mode == BATTLE:
+        return None
+    since: tuple[int, int, int, int] | None = None     # where the player stood before the game moved them
+    for r in records:
+        b, a = r.before.snapshot, r.after.snapshot
+        if r.button in DIRECTIONS:
+            since = None              # the player's own move: the feedback tells it
+            continue
+        here, there = (b.map_group, b.map_num, b.x, b.y), (a.map_group, a.map_num, a.x, a.y)
+        if here[:2] != there[:2]:
+            since = None              # another map: the feedback says where
+        elif here != there and since is None:
+            since = here
+    e = end.snapshot
+    if since is None or since[:2] != (e.map_group, e.map_num) or since[2:] == (e.x, e.y):
+        return None
+    return f"The game moved you to ({e.x},{e.y})."
+
+
+def _full(m) -> bool | None:
+    """Party member ``m`` has full HP, every move at full PP and no status condition; None when a move's
+    full PP is not known."""
+    if any(s.max_pp is None for s in m.moves):
+        return None
+    return m.hp == m.max_hp and not m.status and all(s.pp >= s.max_pp for s in m.moves)
+
+
+HEALED = "Your party is fully healed: HP and PP are full and no status conditions are left."
+"""Said after an act that left the party fully healed when it began otherwise (``_healed_sentence``)."""
+
+
+def _healed_sentence(records: list[PressRecord], start: Facts, end: Facts) -> str | None:
+    """``HEALED`` when the act began with some party member below full HP or PP or with a status
+    condition, and ended out of battle with every member at full HP, every move at full PP and no status,
+    the same members as at the start, from RAM; else None (WP7.50). Not after an act in which the whole
+    party fainted (``_after_wipe`` speaks of that). A Pokémon Center's nurse and Mom heal this way, and so
+    does an item that tops up the only thing that was missing (a Potion on the one hurt member with every
+    PP full): that party is fully healed too. Qwen 4 35B's game of Dec 5, 2026: "Answered YES. The text was
+    advanced for you (3 boxes), and you can move again." at the Viridian City nurse (T4460), after which the
+    model held that healing does not restore PP and fought with Water Gun at 0/25 PP for about 90 turns."""
+    if end.mode == BATTLE:
+        return None
+    before = [m for m in start.party if m.usable]
+    after = [m for m in end.party if m.usable]
+    if not after or sorted(m.personality for m in before) != sorted(m.personality for m in after):
+        return None
+    for r in records:
+        for f in (r.before, r.after):
+            usable = [m for m in f.party if m.usable]
+            if usable and all(m.hp == 0 for m in usable):
+                return None
+    was = [_full(m) for m in before]
+    now = [_full(m) for m in after]
+    if None in was or None in now or all(was) or not all(now):
+        return None
+    return HEALED
 
 
 def _moves_learned(old, new) -> str | None:
