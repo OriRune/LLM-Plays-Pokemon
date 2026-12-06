@@ -52,7 +52,7 @@ def test_a_side_not_seen_comes_first_when_enough_exits_nearer():
     assert KIND_EXITS == 2
     way_out = _place_rank(1, 4)
     assert _place_rank(2, 1) < way_out             # 3 exits nearer: B1F's 1F against Pewter City
-    assert _place_rank(2, 2) > way_out             # 2 nearer: the kind decides, as before
+    assert _place_rank(2, 2) < way_out             # 2 nearer: a tie, the nearer place wins (Dec 5, 2026)
     assert _place_rank(1, 4) < _place_rank(2, 4)   # the same exits: the kind first, as before
     assert _place_rank(3, 1) > way_out and _place_rank(3, 1) < _place_rank(1, 6)   # ground: 5 nearer
 
@@ -99,10 +99,11 @@ def test_a_floor_one_exit_away_with_a_side_comes_before_a_door_four_exits_away()
     assert t.text.endswith("the east side has not been seen.")
 
 
-def test_a_door_only_two_exits_further_still_comes_first():
+def test_a_door_only_two_exits_further_loses_the_tie():
+    # Until Dec 5, 2026 the kind broke a tie and the door came first; now the nearer place does.
     ex = _cave(town_exits=3)
     t = _target(ex, "1.2", ROOM, (1, 1))
-    assert t.text.startswith("Nothing left here. In Town (3 exits away, first through the exit mat at (2,3)")
+    assert t.text.startswith("Nothing left here. In Cave - 1F (")
 
 
 def test_a_held_place_yields_at_once_to_one_that_now_ranks_better():
@@ -126,13 +127,13 @@ def test_the_real_memory_ranks_1f_before_pewter_city_from_both_floors():
     b2f = ex.maps["1.3"]
     f = _Finder(ex, b2f, 32, 29, _Reach(b2f.reach, (32, 29)))
     assert f._left_in(ex.maps["1.1"], *_guide(ex, "1.3"))[1] == "the west side has not been seen"
-    assert f.left_rank("1.1") == (2 + KIND_EXITS, 2, 2)       # side, 2 exits away
-    assert f.left_rank("3.2") == (5, 1, 5)                    # Pewter City's door, 5 exits away
+    assert f.left_rank("1.1") == (2 + KIND_EXITS, 2, 2)       # side, 2 exits away (score, exits, kind)
+    assert f.left_rank("3.2") == (5, 5, 1)                    # Pewter City's door, 5 exits away
     assert f.left_rank("1.2") is None and f.left_rank("1.3") is None    # B1F has nothing a walk reached
     ex = _memory(2350)
     b1f = ex.maps["1.2"]
     f = _Finder(ex, b1f, 41, 30, _Reach(b1f.reach, (41, 30)))
-    assert f.left_rank("1.1") < f.left_rank("3.2") == (4, 1, 4)
+    assert f.left_rank("1.1") < f.left_rank("3.2") == (4, 4, 1)
     # Pewter City had been held from B1F since act 2318 by the old rule.
     assert ex.held["1.2"].cls == 4 and ex.held["1.2"].ident == "3.2"
 

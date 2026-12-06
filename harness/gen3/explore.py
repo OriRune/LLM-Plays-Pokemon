@@ -463,8 +463,9 @@ not seen, and a way out not used came first however far: ``elsewhere`` ranked th
 exits. Followed from the turn-2350 save, 1F's sides lead to stairs (5,6) not seen before, a part of
 B1F not seen before, and its stairs (22,18) down to the stairs (25,21) of B2F that no walk from the
 pocket reached. Now ``_place_rank``: the exits away plus ``KIND_EXITS`` (2) for each kind down from a
-way out (a side 2, ground 4), then the kind, then the exits; so a side not seen comes first from 3 exits
-nearer, ground from 5. ``left_rank``, ``as_good`` and ``aside_better`` use the same rank. Ranking by
+way out (a side 2, ground 4), then the exits, then the kind; so a side not seen comes first from 2 exits
+nearer, ground from 4 (since Dec 5, 2026, the user's decision: a tie goes to the nearer place; until
+then the kind broke it, so 3 and 5). ``left_rank``, ``as_good`` and ``aside_better`` use the same rank. Ranking by
 exits alone was measured and not kept: it breaks the WP7.24 and WP7.31 cases (a nearer room or town
 corner before Route 1's north). Replayed over turns 1751 to 2400 (all 465 logged lines and 650
 feedbacks reproduced on the old code first), no Mt. Moon line names Pewter City (logged 332) and the
@@ -2675,8 +2676,8 @@ every step."""
 KIND_EXITS = 2
 """For a class-4 target, what each kind down from a way out not used (a side not seen, then ground not
 walked) costs a place, in exits away (``_place_rank``, WP7.38): a place with a side not seen comes
-before one with a way out not used when it is at least ``KIND_EXITS + 1`` exits nearer, ground before a
-way out at ``2 * KIND_EXITS + 1``. In the Gemma 4 12B run of Dec 3, 2026 an unused door of Pewter City,
+before one with a way out not used when it is at least ``KIND_EXITS`` exits nearer, ground before a
+way out at ``2 * KIND_EXITS`` (a tie goes to the nearer place since Dec 5, 2026; one more each before). In the Gemma 4 12B run of Dec 3, 2026 an unused door of Pewter City,
 4 and 5 exits away, was named from Mt. Moon B1F and B2F on 332 prompts of turns 1751 to 2400, while
 1F, 1 and 2 exits away, still had sides not seen, and through them a part of B1F not seen before. With
 1 or 2 every target test and replay gives the same lines; 2 keeps closer to the kind first (WP7.24),
@@ -2784,9 +2785,12 @@ def _place_rank(kind: int, hops: int) -> tuple[int, int, int]:
     """How another place ranks for a class-4 target (``_Finder.elsewhere``, ``left_rank``; smaller is
     better), from the kind of what it has left (``_Finder._left_in``: 1 a way out not used, 2 a side
     not seen, 3 ground not walked) and the exits from here to it: the exits, with ``KIND_EXITS`` more
-    for each kind down from a way out; then the kind, then the exits (WP7.38; the kind first, then the
-    exits, until then)."""
-    return hops + KIND_EXITS * (kind - 1), kind, hops
+    for each kind down from a way out; then the exits, then the kind (WP7.38; the kind first, then the
+    exits, until then). On a tie the nearer place wins (the user's decision of Dec 5, 2026): in the
+    Qwen 4 game of Dec 5, from Mt. Moon B1F, B2F's middle part (1 exit, a side not seen: 3) tied with
+    the Route 4 Pokémon Center's stairs to 2F (3 exits, a way out: 3), and the kind gave it to the
+    stairs, a link room, over the one part that led on."""
+    return hops + KIND_EXITS * (kind - 1), hops, kind
 
 
 def _forget_carried(m: MapMemory, act: int) -> None:
