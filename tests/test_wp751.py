@@ -92,3 +92,40 @@ def test_a_guard_that_stopped_the_player_once_holds_his_whole_row(adapter):
     assert sorted(m.stops) == [(10, 148), (11, 148), (12, 148), (13, 149), (14, 149)]
     r, o = act({"walk_to": [11, 140]})
     assert "where you were stopped before by \"You can pass here only if you have the CASCADEBADGE.\"" in r.feedback
+
+
+@pytest.mark.rom
+def test_a_door_turned_back_in_front_of_is_tried_after_its_stop_lapsed(adapter):
+    """WP7.53 (the Dec 6, 2026 audit of the hosted goal-menu bench): a stop met once lapses after STOP_ACTS
+    acts, and the Gym door (36,10), never pressed into (the game walks the player back from (36,11)), came
+    back as "the door at (36,10) has not been used" in the target line, and so in the goal menu's candidates.
+    A door whose tile below holds a stop the memory keeps is tried, in force or lapsed."""
+    from harness.gen3.explore import STOP_ACTS, _groups
+    adapter.resume(FIX / "m1_turn4950.state")
+    o = adapter.observe()
+    ex = adapter.explorer
+    m = ex.maps["3.1"]
+    door = next(g for g in _groups(m) if g.tiles[0] == (36, 10))
+    assert door.tried and not door.untried
+    assert "tried, did not open" in door.status()
+    m.stop_info[(36, 11)].times = 1                 # met once, and long ago: the stop lapsed
+    m.stops[(36, 11)] = ex.acts - STOP_ACTS - 5
+    assert ex.active_stops("3.1") == []
+    door = next(g for g in _groups(m) if g.tiles[0] == (36, 10))
+    assert door.tried
+    for _ in range(6):
+        adapter.act([action_from_json({"go_to": "Route 2"}, "actions")], auto_advance_text=True)
+        o = adapter.observe()
+        for _ in range(30):
+            if o.mode != "battle":
+                break
+            adapter.act([action_from_json({"button": "A", "count": 1}, "actions")], auto_advance_text=True)
+            o = adapter.observe()
+        if o.location.startswith("Route 2"):
+            break
+    assert o.location.startswith("Route 2")
+    assert "(36,10)" not in (o.target_text or "")
+    assert "(36,10)" not in (o.untried_reach_text or o.untried_text or "")
+    del m.stops[(36, 11)]                           # the stop forgotten (the story moved on): the door is not tried
+    door = next(g for g in _groups(m) if g.tiles[0] == (36, 10))
+    assert door.untried

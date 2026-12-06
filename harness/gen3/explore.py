@@ -3958,12 +3958,23 @@ def _groups(m: MapMemory) -> list[_Group]:
             used=any(x.used for x in members),
             leads_to=next((x.leads_to for x in members if x.leads_to), None),
             came_from=next((x.came_from for x in members if x.came_from), None),
-            tried=any(x.tried for x in members),
+            tried=any(x.tried for x in members) or _turned_back_below(m, e.kind, tiles),
             uses=sum(x.uses for x in members),
             leads_key=next((x.leads_key for x in members if x.leads_to), None),
             came_key=next((x.came_key for x in members if x.came_from), None),
         ))
     return groups
+
+
+def _turned_back_below(m: MapMemory, kind: str, tiles: list[tuple[int, int]]) -> bool:
+    """A door whose tile below (where UP enters it) holds a stop the memory keeps, in force or lapsed
+    (WP7.53): the game turned the player back in front of it, so it was tried and did not open. The
+    locked Viridian Gym door (36,10) walks the player back from (36,11) before the door is pressed into,
+    so ``_bumped`` never marks it; once its stop (met once) lapsed after ``STOP_ACTS``, "the door at
+    (36,10) has not been used" came back to the target and the goal menu's candidates (35 of 65 target
+    candidates over the hosted menu bench, picked 8 times, from Route 3, Route 4 and Mt. Moon). A stop
+    is forgotten when the player stands free on its tile or the story moves on, and so is this."""
+    return kind == K_DOOR and any((x, y + 1) in m.stops for x, y in tiles)
 
 
 def _same(a: Exit, b: Exit) -> bool:
