@@ -1295,6 +1295,8 @@ class Change:
     ``no_place`` (a place note while the place is not known), and for an item of ``done`` ``no_goal`` (it
     names no goal), ``also_listed`` (the same reply lists it as a goal: kept the first time, see ``KnowledgeBase._both``), ``done_before`` (a goal taken off that way, in both fields again: not put back) or ``pinned`` (it names a goal only the operator takes off). A list change made by
     ``done`` has ``reason`` ``done``: the goals it took off are those of ``old`` missing from ``new``.
+    A ``goals`` or ``set_aside`` change with ``reason`` ``menu`` was made by a pick in the goal menu
+    (``KnowledgeBase.menu_replace``, switch ``goal_menu``).
     A ``goals`` or ``side_goals`` change has ``place``, the location label of the write, when known: a goal
     new to the list was stamped with it and the change's turn. ``cut`` is
     true when the stored text is shorter than what was written. ``notice`` is
@@ -1841,6 +1843,44 @@ class KnowledgeBase:
             changes.append(replace(moved, reason="ladder_unreal"))
         if not any(same_words(goal, f.text) for f in self._forced):
             self._forced.append(SetAside(goal, turn, "ladder"))
+        self.save()
+        return changes
+
+    # --- the goal menu (switch goal_menu, WP8.28) -------------------------------------------
+
+    def menu_replace(self, goal: str, text: str, turn: int, place: str | None = None,
+                     about: AboutFn | None = None) -> list[Change]:
+        """The model picked ``text`` in the goal menu in place of ``goal``: ``text`` becomes the first goal
+        (stamped with ``turn`` and ``place``; a goal already held that it is, or rewords, is moved first
+        instead), ``goal`` leaves the goals and is set aside, so that writing it again takes it back. The
+        changes have ``reason`` ``menu``. Refused (one ``refused`` change, nothing changed) when ``goal`` is
+        not a goal, or the text is empty, ``goal`` itself, a goal waiting, one forced off or a pinned goal.
+        Saves."""
+        flat = clean_goal(text)
+        if goal not in self._goals:
+            return [Change("refused", turn, name=flat, reason="not_a_goal")]
+        if not flat:
+            return [Change("refused", turn, name="", reason="no_goal")]
+        held = match_goal(flat, self._goals)
+        if held is not None and self._goals[held] == goal or same_words(flat, goal):
+            return [Change("refused", turn, name=flat, reason="same_goal")]
+        if self.waiting_match(flat) is not None:
+            return [Change("refused", turn, name=flat, reason="waiting")]
+        if self.forced_match(flat) is not None or self._is_pinned(flat):
+            return [Change("refused", turn, name=flat, reason="forced_off" if self.forced_match(flat) else "pinned")]
+        rest = [g for g in self._goals if g != goal]
+        if held is not None:
+            first = self._goals[held]
+            new = [first] + [g for g in rest if g != first]
+        else:
+            new = [flat] + rest
+        old = list(self._goals)
+        change = self.set_goals(new, turn, place, about)
+        changes = [replace(change, reason="menu")] if change is not None else []
+        moved = self._update_set_aside(old, turn, park_old=True)
+        if moved is not None:
+            changes.append(replace(moved, reason="menu"))
+        changes += self._unlist_doubles(turn)
         self.save()
         return changes
 

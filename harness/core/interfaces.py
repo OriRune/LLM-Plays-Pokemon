@@ -578,6 +578,20 @@ class Adapter(Protocol):
     #       through many times. ``names``: the names the record holds (places been to, people's names as
     #       the game printed them, signs read). Only what was on screen or happened in play; never
     #       advice, never where to go. Reads only; never steps the emulator."""
+    #
+    #   def goal_candidates(self, *, target: str | None, asked: str | None, untried: str | None,
+    #                       location: str | None, prompt_text: str, reach_text: bool) -> list[dict[str, Any]]:
+    #       """Goal sentences for the goal menu (``goal_menu``), made only from texts a prompt showed: the
+    #       exploration target line (``Observation.target_text``), the asked line (``asked_text``) and the
+    #       untried list (``untried_text``, or ``untried_reach_text`` when ``reach_text``); None for a text
+    #       that prompt did not show. ``location`` is the location label of that prompt's turn and
+    #       ``prompt_text`` the whole prompt. Each item is a dict with ``text`` (the goal sentence) and
+    #       ``source`` (the exact string of the prompt it was made from; the core drops an item whose source
+    #       is not in the prompt), and may have ``kind``, ``origin``, ``place``, ``coord`` (``"(x,y)"``),
+    #       ``reachable`` (True, False, or None: unknown), ``covers`` (names that make it the same as a goal
+    #       naming one) and ``goes_to`` (it goes to a place as a whole). In the order to offer them, not yet
+    #       de-duplicated against the goals (the core does that). Never says anything the texts do not;
+    #       reads only those texts, never the game."""
 
     def describe(self) -> dict[str, Any]:
         """Identity for the run config: game code, revision, ROM SHA-1,

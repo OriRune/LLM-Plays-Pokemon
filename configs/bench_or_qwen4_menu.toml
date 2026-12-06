@@ -1,0 +1,56 @@
+# The goal menu (help.goal_menu, WP8.28) against its base: configs/bench_or_qwen4_later_base.toml with only
+# goal_menu = true added under [help] (one switch away from base). At a stall (an area notice or an escalation,
+# with a goal at least prompt.menu_min_age turns old) the model is offered a closed choice of its next goal,
+# made only from texts its prompt already showed.
+#
+# Hosted Qwen 4 35B-A3B on OpenRouter (rule 9's exception; the user's decision of Dec 5, 2026), pinned to one
+# provider, Featherless (bf16), with no fallback: configs/bench_strata_qwen4_later_base.toml with only the [model]
+# block's server changed. Not the local UD-Q4_K_M quant: a different model for comparisons, never 1:1 with local runs.
+# Key only in OPENROUTER_API_KEY.
+
+[model]
+base_url = "https://openrouter.ai/api/v1"
+allow_remote_url = true
+api_key_env = "OPENROUTER_API_KEY"
+name = "qwen/qwen4-35b-a3b"
+provider = ["featherless"]
+temperature = 0.2
+max_tokens = 500
+thinking = "medium"
+thinking_style = "reasoning_effort"
+thinking_max_tokens = 2000
+thinking_reflections = "none"
+outage_wait_s = 120
+request_timeout_s = 120.0
+json_schema = false
+[help]
+preset = "full"
+notes = false
+commentary = true
+knowledge_base = true
+reflection = true
+side_goals = true
+pathfinder = true
+walk_around = true
+place_notes = true
+thinking_on_demand = true
+explore_target = true
+menu_choice = true
+asked_line = true
+event_log = true
+goal_check = true
+goal_menu = true
+
+[run]
+scenario = "open_run"
+trials = 1
+rom_path = "../Pokemon Fire Red.gba"
+runs_dir = "../runs"
+base_seed = 1000
+checkpoint_interval = 50
+
+# The rays map (row spans plus what lies along the four lines from the player): Gemma 12B answered
+# 92% of 423 questions about real maps right with it, 84% with spans, 73% with the grid (tools/probe_map.py).
+[prompt]
+map_style = "rays"
+choice_types = false

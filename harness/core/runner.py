@@ -938,6 +938,11 @@ class _Metrics:
         # in a window and outside one, and those that walked
         self.explore_logged = self.explore_windows = self.explore_offered = 0
         self.explore_sent = self.explore_used = self.explore_unavailable = 0
+        # the goal menu (WP8.28): triggers seen, menus asked, picks by kind (keep, candidate, own, invalid),
+        # picks that changed the goals, and why no menu was asked
+        self.menu_triggers = self.menu_offered = self.menu_applied = 0
+        self.menu_picks: Counter[str] = Counter()
+        self.menu_not_offered: Counter[str] = Counter()
 
     def _add_thinking(self, calls: Any) -> None:
         for c in calls if isinstance(calls, list) else []:
@@ -1009,6 +1014,18 @@ class _Metrics:
             woken = r.extra.get("waiting_woken")
             if isinstance(woken, dict):
                 self.waiting_woken += len(woken.get("goals") or ())
+            menu = r.extra.get("goal_menu")
+            if isinstance(menu, dict):
+                self.menu_triggers += 1
+                if menu.get("offered"):
+                    self.menu_offered += 1
+                    picked = menu.get("picked")
+                    kind = ("error" if menu.get("error") else "invalid" if picked is None
+                            else picked if picked in ("keep", "own") else "candidate")
+                    self.menu_picks[kind] += 1
+                    self.menu_applied += bool(menu.get("reflection_skipped"))
+                else:
+                    self.menu_not_offered[str(menu.get("why_not"))] += 1
             explore = r.extra.get("explore")
             if isinstance(explore, dict):
                 self.explore_logged += 1
@@ -1032,9 +1049,11 @@ class _Metrics:
                      "unknown_turns", "thinking_logged", "thinking_calls", "thinking_cut", "thinking_tokens",
                      "thinking_estimated", "ladders", "ladder_calls", "ladder_unanswered", "waiting_woken",
                      "explore_logged", "explore_windows", "explore_offered", "explore_sent", "explore_used",
-                     "explore_unavailable"):
+                     "explore_unavailable", "menu_triggers", "menu_offered", "menu_applied"):
             setattr(self, attr, getattr(self, attr) + getattr(other, attr))
         self.ladder_outcomes.update(other.ladder_outcomes)
+        self.menu_picks.update(other.menu_picks)
+        self.menu_not_offered.update(other.menu_not_offered)
         self.invalid_by_reason.update(other.invalid_by_reason)
         self.thinking_by_reason.update(other.thinking_by_reason)
         self.stop_events.update(other.stop_events)
@@ -1113,6 +1132,14 @@ class _Metrics:
                 "sent_offered": self.explore_sent,
                 "used": self.explore_used,
                 "sent_unavailable": self.explore_unavailable,
+            }
+        if self.menu_triggers:   # only for runs with the goal menu, so other summaries stay as they were
+            out["goal_menu"] = {
+                "triggers": self.menu_triggers,
+                "offered": self.menu_offered,
+                "picks": {k: self.menu_picks.get(k, 0) for k in ("keep", "candidate", "own", "invalid", "error")},
+                "goal_changed": self.menu_applied,
+                "not_offered": dict(sorted(self.menu_not_offered.items())),
             }
         return out
 

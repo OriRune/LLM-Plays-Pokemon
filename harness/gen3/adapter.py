@@ -164,6 +164,7 @@ from harness.gen3.evidence import goal_evidence, stop_story, story_mark
 from harness.gen3.explore import (SAME_TEXT_TIMES, Explorer, Target, WayReader, map_size, novelty_tokens, read_people,
                                   read_sign)
 from harness.gen3.facts import Facts, facts_text, place_label, read_facts
+from harness.gen3.goal_menu import goal_candidates
 from harness.gen3.mode import choice_text, is_demonstration
 from harness.gen3.parts import PartsBook
 from harness.gen3.icons import IconCache
@@ -519,6 +520,14 @@ class Gen3Adapter:
         in the goal's place, and the names the memory holds. Reads the memories and the map id only; no
         frame passes."""
         return goal_evidence(self, text, about, turns_ago)
+
+    def goal_candidates(self, *, target: str | None, asked: str | None, untried: str | None,
+                        location: str | None, prompt_text: str, reach_text: bool) -> list[dict[str, Any]]:
+        """The goal menu's candidates (``goal_menu.goal_candidates``; WP8.28): goal sentences made from the
+        target line, the asked line and the untried list a prompt showed, each with the exact string it was
+        made from. Reads only those texts: nothing from the game, no frame passes."""
+        return goal_candidates(target=target, asked=asked, untried=untried, location=location,
+                               prompt_text=prompt_text, reach_text=reach_text)
 
     def label_now(self, label: str) -> str:
         """A location label as this adapter writes it today (``facts.place_label``): a label written

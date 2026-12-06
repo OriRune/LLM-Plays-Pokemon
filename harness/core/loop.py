@@ -237,6 +237,31 @@ was checked and what came of it; ``outcome``, ``changes``, ``notice``); the mode
 (``notice``); the observer gets ``ladder_call`` and ``ladder``. Under the switch each turn's record has
 ``extra["story_mark"]``.
 
+Goal menu (``goal_menu``, WP8.28; the user's decision of Dec 4, 2026, after the probe
+``tools/probe_goal_menu.py``). Where the ladder would run (a reflection an area notice or an escalation
+starts; the switches exclude each other), the oldest goal stamped at least ``prompt.menu_min_age`` turns
+before (``oldest_goal``; pinned goals are not in the goals) gets one closed question first, when no menu
+was asked in the last ``prompt.menu_gap`` turns (``_menu_turn``, kept in ``.loop.json`` as
+``goal_menu.last`` so a resume keeps the gap). The options are (a) keep it, up to ``prompt.menu_candidates``
+goals made only from texts the prompt of the turn the notice was shown on held (the adapter's optional
+``goal_candidates`` over that turn's target line, asked line and untried list, each candidate keeping the
+exact string it was made from; ``harness.core.goal_menu.choose_candidates`` drops one whose string is not
+in that prompt, one with no way, and one a goal, side goal, pinned goal or earlier candidate already
+says), then write your own. The stall sentence (``goal_menu.stall_sentence``) comes from the goal's stamp
+and the turns this trial has logged (``_menu_log``: each turn's goal notes and ``extra.stuck.novel``). One
+call, text only, thinking off, ``prompt.menu_max_tokens``, its own seed (``call_seed(trial_seed, turn,
+GOAL_MENU_SEED_OFFSET)``, so no play seed changes); the reply is read leniently (``goal_menu.parse_pick``)
+and is not asked again. A pick of a candidate or one's own text makes it the first goal and sets the old
+goal aside (``KnowledgeBase.menu_replace``, changes with ``reason`` ``menu``); the model is told on its next
+turn (``goal_menu.chosen_text``) and the reflection of the area notice or escalation is not run (the other
+triggers of the same pause still get theirs). Keep, an unusable reply, a server failure, a refused pick, no
+goal old enough, the gap or no candidate: the reflection runs as without the switch, and nothing is said.
+Everything is in the record of the turn the menu follows, ``extra["goal_menu"]`` (``offered``, ``trigger``,
+``goal``, ``stall``, ``candidates`` with their sources, ``dropped``, ``menu``, ``prompt``, ``raw``, ``pick``,
+``picked``, ``text``, ``changes``, ``notice``, ``reflection_skipped``; ``why_not`` when no menu was asked:
+``too_young``, ``gap``, ``no_candidates``; ``invalid_reason`` for an unusable reply, ``error`` for a server
+failure, ``refused`` for a pick the knowledge base refused); the observer gets ``menu_call`` and ``menu``.
+
 Goals and side goals new to a list are stamped with ``about``: the adapter's optional ``place_of(text)``
 (found with ``getattr``; a failure or a missing method gives None), the place their text points at.
 
@@ -352,6 +377,9 @@ from harness.core.memory import Change, KnowledgeBase as _KB
 from harness.core.prompt import (LadderQuestion, ladder_origin_lines, ladder_prompt, ladder_question,
                                  ladder_repeats_lines, ladder_retry_text)
 from harness.core.reply import parse_ladder_answer
+# Goal menu (WP8.28), likewise.
+from harness.core.goal_menu import (GOAL_MENU_SEED_OFFSET, BadPick, Candidate, choose_candidates, chosen_text,
+                                    held_goals, menu_letters, menu_option, menu_prompt, parse_pick, stall_sentence)
 
 # A trial ends with an error after this many turns in a row where the model
 # server could not be reached or answered with an error.
@@ -375,6 +403,11 @@ REFLECTION_SEED_OFFSET = 100
 
 # Goal ladder calls take seeds call_seed(trial_seed, turn, LADDER_SEED_OFFSET + 2 * rung + attempt).
 LADDER_SEED_OFFSET = 300
+
+# The goal menu's call takes the seed call_seed(trial_seed, turn, GOAL_MENU_SEED_OFFSET) (500; harness.core.goal_menu).
+
+MENU_LOG_TURNS = 1000
+"""Under ``goal_menu``: turns whose goal notes and novelty the loop keeps for the stall sentence."""
 
 # With help.character: the notice after a valid reply that sent no comment. Not used since WP8.22, when the
 # comment became optional (the user's wish of Dec 3, 2026); kept for older tests and logs.
@@ -978,6 +1011,10 @@ Observer = Callable[[str, dict[str, Any]], None]
   pause an area notice or an escalation started (module docstring, "Goal ladder"): ``ladder_call`` (turn,
   trigger) before the first question, ``ladder`` (turn, trigger, goal, outcome, rungs: ``{rung, name, answer,
   outcome}`` or ``{rung, name, skipped}`` each, changes: one plain line each, notice) after the last.
+- ``menu_call``, ``menu``: only with ``goal_menu``, before the reflection an area notice or an escalation started
+  (module docstring, "Goal menu"), when a menu is asked: ``menu_call`` (turn, trigger, goal) before the call,
+  ``menu`` (turn, trigger, goal, pick, picked: ``keep``, a candidate's kind, ``own`` or None for an unusable
+  reply, text, changes: one plain line each, notice, reflection_skipped) after it.
 - ``story_call``, ``story``, ``story_failed``: only with ``[story] enabled``. Between turns, when a stretch of
   play is closed: ``story_call`` (turn, first_turn, last_turn) just before the model is asked, then ``story``
   (turn, first_turn, last_turn, places, text, written_at, latency_s, entries: how many so far) or
@@ -1189,6 +1226,8 @@ class _Trial:
         self._loaded_this_turn = False
         self._icon_keys: set[str] = set()  # keys whose icon has been asked for in this trial
         self._ladder_mark: str | None = None  # goal_ladder: the progress mark at the last turn's start
+        self._menu_turn: int | None = None  # goal_menu: the turn the last menu followed (asked)
+        self._menu_log: deque[dict[str, Any]] = deque(maxlen=MENU_LOG_TURNS)  # goal_menu: per turn, notes and novelty
 
         # the story of the trial ([story]; see harness.core.story)
         self.story: StoryKeeper | None = StoryKeeper(config.story, trial.path) if config.story.enabled else None
@@ -1297,6 +1336,7 @@ class _Trial:
                 self._inherit_stuck(self.resume.checkpoint)
                 self._inherit_hints(self.resume.checkpoint)
                 self._inherit_explore(self.resume.checkpoint)
+                self._inherit_menu(self.resume.checkpoint)
                 if self.story is not None:
                     cp = self.resume.checkpoint
                     self.story.load_carried(cp.with_name(cp.name + STORY_SUFFIX), up_to_turn=self.resume.turn)
@@ -2228,6 +2268,11 @@ class _Trial:
             self._stretch["turns_new"] += bool(stuck.get("novel"))
             self._stretch["turns_counted"] += bool(stuck.get("area_counted"))
         self._stretch["milestones"] += len(record.milestones_new)
+        if self.config.help.goal_menu:  # what the stall sentence counts (harness.core.goal_menu.stall_sentence)
+            notes = record.extra.get("goal_notes")
+            novel = stuck.get("novel") if isinstance(stuck, dict) else None
+            self._menu_log.append({"turn": record.turn, "notes": dict(notes) if isinstance(notes, dict) else {},
+                                   "novel": novel if isinstance(novel, bool) else None})
         if record.milestones_new and self.knowledge is not None and self.knowledge.forced_off:
             # a milestone is progress: goals set aside at the review limit may be taken up again
             record.extra["review_forced_cleared"] = self.knowledge.clear_forced()
@@ -2292,7 +2337,12 @@ class _Trial:
                 "skipped": "a checkpoint was loaded before it could run",
             }
         else:
-            rest = self._ladder(pending, observation) if self.config.help.goal_ladder else pending
+            if self.config.help.goal_ladder:
+                rest = self._ladder(pending, observation)
+            elif self.config.help.goal_menu:
+                rest = self._goal_menu(pending, observation)
+            else:
+                rest = pending
             if rest is not None:
                 self._reflect(rest, observation)
         self.pending = None
@@ -2394,6 +2444,115 @@ class _Trial:
                     rungs=[{k: r.get(k) for k in ("rung", "name", "answer", "outcome", "skipped") if k in r}
                            for r in info.get("rungs", [])],
                     changes=[c.line() for c in outcome.changes], notice=outcome.notice)
+        rest = [t for t in triggers if t not in ("area", "escalation")]
+        if not rest:
+            return None
+        reason = replace(pending.reason, area=0, untried=None, escalation=None, plan=None, plan_missing=False)
+        return replace(pending, reason=reason, trigger="+".join(rest))
+
+    # ----------------------------------------------------------- goal menu
+
+    def _goal_menu(self, pending: _Pending, observation: Observation) -> _Pending | None:
+        """Under ``goal_menu``: before the reflection an area notice or an escalation started, offer a closed
+        choice of the next goal in place of the oldest goal held long enough (module docstring, "Goal
+        menu"). Returns the pending reflection still to run: the whole one when nothing changed, one for
+        the other triggers when a pick changed the goals, or None."""
+        triggers = pending.trigger.split("+")
+        ours = [t for t in triggers if t in ("area", "escalation")]
+        if not ours or self.knowledge is None:
+            return pending
+        record = pending.record
+        turn = record.turn
+        p = self.config.prompt
+        trigger = "+".join(ours)
+        info: dict[str, Any] = {"offered": False, "trigger": trigger}
+        record.extra["goal_menu"] = info
+        kb = self.knowledge
+        old_enough = [g for g in kb.goals if (st := kb.goal_stamp(g)) is not None and turn - st.turn >= p.menu_min_age]
+        if not old_enough:
+            info["why_not"] = "too_young"
+            return pending
+        if self._menu_turn is not None and turn - self._menu_turn < p.menu_gap:
+            info.update(why_not="gap", last_menu=self._menu_turn)
+            return pending
+        goal = oldest_goal(kb, old_enough)
+        stamp = kb.goal_stamp(goal)
+        info["goal"] = goal
+        # The texts of the prompt of the turn the notice was shown on: the candidates are made only from them.
+        switches = self.config.help
+        prompt_text = record.prompt or ""
+        items: list[Any] = []
+        make = getattr(self.adapter, "goal_candidates", None)
+        if callable(make):
+            try:
+                items = list(make(
+                    target=record.extra.get("target_text") if switches.explore_target else None,
+                    asked=record.extra.get("asked_text") if switches.asked_line else None,
+                    untried=pending.reason.untried, location=record.extra.get("location"), prompt_text=prompt_text,
+                    reach_text=bool(switches.pathfinder and record.extra.get("untried_reach_text") is not None),
+                ) or [])
+            except Exception as exc:  # candidates are help; a failure means none
+                info["candidates_error"] = f"{type(exc).__name__}: {exc}"
+                items = []
+        pool = [c for c in (Candidate.from_json(i) for i in items if isinstance(i, dict)) if c is not None]
+        candidates, dropped = choose_candidates(pool, prompt_text, held_goals(kb), p.menu_candidates)
+        info["dropped"] = dropped
+        if not candidates:
+            info["why_not"] = "no_candidates"
+            return pending
+        records = [{"turn": r["turn"], "note": r["notes"].get(goal), "novel": r["novel"], "held": True}
+                   for r in self._menu_log]
+        stall, stall_facts = stall_sentence(goal, stamp.turn if stamp is not None else None, turn, records)
+        notes = self._goal_notes() if switches.goal_check else None
+        messages, text = menu_prompt(location=observation.location, goal=goal, stall=stall, candidates=candidates,
+                                     knowledge=kb, turn=turn, notes=notes)
+        letters = menu_letters(candidates)
+        seed = call_seed(self.seed, turn, GOAL_MENU_SEED_OFFSET)
+        info.update(offered=True, age=None if stamp is None else turn - stamp.turn, stall=stall,
+                    stall_facts=stall_facts, candidates=[asdict(c) for c in candidates],
+                    menu={letters[0]: "keep", **{letters[i + 1]: c.text for i, c in enumerate(candidates)},
+                          letters[-1]: "own"},
+                    prompt=text, seed=seed, raw=None, pick=None, picked=None, text=None, changes=[], notice=None,
+                    reflection_skipped=False)
+        self._menu_turn = turn
+        self.notify("menu_call", turn=turn, trigger=trigger, goal=goal)
+        thinking = {"thinking": "off"} if self.config.model.thinking != "off" else {}
+        changes: list[Change] = []
+        try:
+            response = self.model.complete(messages, seed=seed, schema=None, max_tokens=p.menu_max_tokens, **thinking)
+        except ModelError as exc:
+            info["error"] = exc.as_record()
+            response = None
+        if response is not None:
+            info.update(raw=response.text, truncated=response.truncated, latency_s=response.latency_s,
+                        prompt_tokens=response.prompt_tokens, completion_tokens=response.completion_tokens)
+            record.latency_s = response.latency_s if record.latency_s is None else record.latency_s + response.latency_s
+            record.prompt_tokens = _add(record.prompt_tokens, response.prompt_tokens)
+            record.completion_tokens = _add(record.completion_tokens, response.completion_tokens)
+            try:
+                letter, own = parse_pick(response.text, letters, truncated=response.truncated)
+            except BadPick as bad:
+                info.update(invalid_reason=bad.reason, message=bad.message)
+            else:
+                kind, chosen, cand = menu_option(letter, goal, candidates)
+                if kind == "own":
+                    chosen = own
+                info.update(pick=letter, picked=kind, text=chosen, source=cand.source if cand is not None else None)
+                if kind != "keep" and chosen:
+                    changes = kb.menu_replace(goal, chosen, turn, place=observation.location, about=self._place_of)
+                    info["changes"] = [c.to_json() for c in changes]
+                    if any(c.applied for c in changes):
+                        info["notice"] = chosen_text(kb.goals[0] if kb.goals else chosen, goal)
+                        info["reflection_skipped"] = True
+                    else:
+                        info["refused"] = [c.reason for c in changes]
+        if info["notice"]:
+            self.knowledge_notice = _join_notices(self.knowledge_notice, [info["notice"]])
+        self.notify("menu", turn=turn, trigger=trigger, goal=goal, pick=info.get("pick"), picked=info.get("picked"),
+                    text=info.get("text"), changes=[c.line() for c in changes], notice=info["notice"],
+                    reflection_skipped=info["reflection_skipped"])
+        if not info["reflection_skipped"]:
+            return pending
         rest = [t for t in triggers if t not in ("area", "escalation")]
         if not rest:
             return None
@@ -2893,6 +3052,17 @@ class _Trial:
         if isinstance(sidecar, dict):
             self.explore_window.load(sidecar.get("explore"))
 
+    def _inherit_menu(self, checkpoint: Path) -> None:
+        """A trial resumed with its memory also keeps the turn of the last goal menu (``goal_menu``), so the
+        gap (``prompt.menu_gap``) holds across the resume. A save without it has had no menu."""
+        try:
+            sidecar = json.loads(checkpoint.with_name(checkpoint.name + LOOP_SUFFIX).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return
+        last = (sidecar.get("goal_menu") or {}).get("last") if isinstance(sidecar, dict) else None
+        if isinstance(last, int) and not isinstance(last, bool):
+            self._menu_turn = last
+
     def _hints_state(self, turn: int) -> list[dict[str, Any]]:
         """The hints a checkpoint after ``turn`` keeps: those still being shown, and those given but not
         yet shown (they will be shown on turn ``turn + 1``)."""
@@ -2958,6 +3128,8 @@ class _Trial:
             sidecar["hints"] = hints  # hints still being shown (``prompt.hint_turns``), kept by a resume
         if self.config.help.explore_action:
             sidecar["explore"] = self.explore_window.state()  # the explore action's window, kept by a resume
+        if self.config.help.goal_menu:
+            sidecar["goal_menu"] = {"last": self._menu_turn}  # the goal menu's gap, kept by a resume
         if path.is_file():
             sidecar["state_sha1"] = file_sha1(path)
         game = self._save_info()

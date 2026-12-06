@@ -71,6 +71,11 @@ not with ``goal_review``) puts closed questions, one at a time, about a goal hel
 anywhere, in place of the reflection an area notice or an escalation starts (``[prompt] ladder_*``);
 each answer is checked against the record or has a consequence the harness carries out (see
 ``harness.core.loop``, "Goal ladder").
+``goal_menu`` (opt-in, needs ``knowledge_base``, ``reflection``, ``ram_facts`` and ``loop_detection``; not
+with ``goal_ladder``; WP8.28, the user's decision of Dec 4, 2026) asks, where the ladder would, one closed
+question about the oldest goal held long without getting anywhere: keep it, take one of a few goals made
+only from texts that turn's prompt showed (the exploration target line, the asked line, the untried list),
+or write one's own (``[prompt] menu_*``; see ``harness.core.loop``, "Goal menu").
 ``menu_choice`` (needs ``dialog_text``; on in ``full`` and ``text_only`` since Dec 1, 2026, the user's
 decision after the 12B won 10 of 10 of two battle tests with it and 2 and 5 of 10 without) lets a reply
 pick an entry of the menu on screen by its name (``{"choose": "FIGHT"}``), the adapter moving the cursor
@@ -218,6 +223,7 @@ HELP_SWITCHES: tuple[str, ...] = (
     "tips",
     "character",
     "naming",
+    "goal_menu",
 )
 
 # ---- NOT YET IMPLEMENTED ---------------------------------------------------
@@ -237,7 +243,7 @@ NOT_IMPLEMENTED_SWITCHES: frozenset[str] = frozenset(
 OPT_IN_SWITCHES: frozenset[str] = frozenset(
     {"knowledge_base", "reflection", "commentary", "side_goals", "pathfinder", "place_notes", "walk_around",
      "thinking_on_demand", "explore_target", "visit_record", "goal_check", "event_log",
-     "asked_line", "goal_review", "goal_ladder", "explore_action", "tips", "character", "naming"}
+     "asked_line", "goal_review", "goal_ladder", "explore_action", "tips", "character", "naming", "goal_menu"}
 )
 
 _BASELINE_ON = frozenset(
@@ -544,6 +550,7 @@ class HelpConfig:
     tips: bool | None = None
     character: bool | None = None
     naming: bool | None = None
+    goal_menu: bool | None = None
 
     def __post_init__(self) -> None:
         _str("help.preset", self.preset)
@@ -621,6 +628,17 @@ class HelpConfig:
         if self.goal_ladder and self.goal_review:
             raise ConfigError(
                 "help: help.goal_ladder and help.goal_review are both on. Each decides what becomes of a stalled "
+                "goal in its own way; turn one of them off."
+            )
+        if self.goal_menu and not (self.knowledge_base and self.reflection and self.ram_facts and self.loop_detection):
+            raise ConfigError(
+                "help: help.goal_menu needs help.knowledge_base, help.reflection, help.ram_facts and "
+                "help.loop_detection on: it asks about a goal in place of the reflection an area notice or an "
+                "escalation starts, and its choices are made from texts read from the game's memory"
+            )
+        if self.goal_menu and self.goal_ladder:
+            raise ConfigError(
+                "help: help.goal_menu and help.goal_ladder are both on. Each decides what becomes of a stalled "
                 "goal in its own way; turn one of them off."
             )
         if self.naming and not self.dialog_text:
@@ -766,6 +784,15 @@ class PromptConfig:
     aside and refuses it until the game changes). Off by default: in the first bench trials (Dec 2, 2026)
     the 12B answered yes all 7 times it was asked, of its own exploring goals too, and was then refused
     when it wrote them again."""
+    menu_min_age: int = 30
+    """Goal menu (``help.goal_menu``): the goal asked about must be at least this many turns old (from the turn
+    it was first written, kept through rewordings)."""
+    menu_gap: int = 30
+    """Goal menu: turns after a menu before another is asked."""
+    menu_max_tokens: int = 150
+    """Goal menu: output token cap of the menu's call (thinking is off for it)."""
+    menu_candidates: int = 3
+    """Goal menu: goals offered at most besides "keep it" and "write your own" (at most 6)."""
     tips: tuple[str, ...] = ()
     """Under ``help.tips``: sentences of game knowledge from the person running the game, shown as they are,
     one line each, in every prompt ("Tips from the person running this game"). Part of the config, so a run's
@@ -815,6 +842,10 @@ class PromptConfig:
         _set(self, "ladder_limit", _int("prompt.ladder_limit", self.ladder_limit, 1))
         _set(self, "ladder_max_tokens", _int("prompt.ladder_max_tokens", self.ladder_max_tokens, 1))
         _bool("prompt.ladder_unreal", self.ladder_unreal)
+        _set(self, "menu_min_age", _int("prompt.menu_min_age", self.menu_min_age, 0))
+        _set(self, "menu_gap", _int("prompt.menu_gap", self.menu_gap, 0))
+        _set(self, "menu_max_tokens", _int("prompt.menu_max_tokens", self.menu_max_tokens, 1))
+        _set(self, "menu_candidates", _int("prompt.menu_candidates", self.menu_candidates, 1, 6))
         _bool("prompt.reply_rescue", self.reply_rescue)
         _bool("prompt.target_with_goals", self.target_with_goals)
         _bool("prompt.comments_in_history", self.comments_in_history)
