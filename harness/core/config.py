@@ -431,6 +431,11 @@ class ModelConfig:
     """Under ``help.thinking_on_demand``, which reflections think: ``all``, ``escalation_milestone``
     (only those started by an escalation or a milestone) or ``none``. Unused without the switch,
     when every call asks for ``thinking``."""
+    provider: tuple[str, ...] = ()
+    """OpenRouter only: the providers that may serve the model, in order, with no fallback to others
+    (sent as ``"provider": {"order": [...], "allow_fallbacks": false}``). Empty sends nothing and lets
+    OpenRouter route each call, which can mix quantizations within one trial (the user's decision of
+    Dec 5, 2026: a hosted test pins one provider)."""
 
     def __post_init__(self) -> None:
         _set(self, "base_url", _str("model.base_url", self.base_url))
@@ -490,6 +495,11 @@ class ModelConfig:
                 f"model.thinking_reflections: must be one of {', '.join(THINKING_REFLECTIONS)}, "
                 f"got {self.thinking_reflections!r}"
             )
+        if isinstance(self.provider, str) or not isinstance(self.provider, (list, tuple)):
+            raise ConfigError(f"model.provider: expected a list of provider names, got {self.provider!r}")
+        _set(self, "provider", tuple(_str(f"model.provider[{i}]", p).strip() for i, p in enumerate(self.provider)))
+        if any(not p for p in self.provider):
+            raise ConfigError("model.provider: a provider name is empty")
 
 
 @dataclass(frozen=True)

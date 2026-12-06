@@ -1295,3 +1295,19 @@ def test_a_long_thought_that_does_not_repeat_is_left_alone_and_the_setting_turns
     assert not off.thinking_cut and off.text == REPLY_JSON
     capped = capped_client(serve(Reply(stream=looping)), thinking_max_tokens=300, thinking_loop_cut=False).complete(MESSAGES, seed=1)
     assert capped.thinking_cut and capped.thinking_cut_by == "cap"
+
+
+def test_provider_pin_is_sent_only_when_set(serve):
+    """``model.provider`` (Dec 5, 2026): OpenRouter's provider order with no fallback, nothing when empty."""
+    fake = serve(Reply(body=chat()), Reply(body=chat()))
+    client_for(fake).complete(MESSAGES, seed=1)
+    client_for(fake, provider=("featherless",)).complete(MESSAGES, seed=1)
+    assert "provider" not in fake.requests[0]["body"]
+    assert fake.requests[1]["body"]["provider"] == {"order": ["featherless"], "allow_fallbacks": False}
+
+
+@pytest.mark.parametrize("bad", ["featherless", [""], [3]])
+def test_provider_must_be_a_list_of_names(bad):
+    from harness.core.config import ConfigError, ModelConfig
+    with pytest.raises(ConfigError, match="model.provider"):
+        ModelConfig(provider=bad)

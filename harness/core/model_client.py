@@ -543,6 +543,8 @@ class ModelClient:
         if stream:
             body["stream_options"] = {"include_usage": True}
         body.update(self.thinking_options(thinking))
+        if cfg.provider:
+            body["provider"] = {"order": list(cfg.provider), "allow_fallbacks": False}
         if cfg.json_schema and schema is not None:
             body["response_format"] = {
                 "type": "json_schema",
