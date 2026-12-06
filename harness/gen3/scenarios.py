@@ -182,6 +182,24 @@ BENCH = (
            "H3G without the inherited goal \"Check the item ball at (24,6)\"; pass when any battle ends in a catch",
            BENCH_STATES / "h3gc_catch_goal_clean.state", "caught", 60, fail=("whited_out",),
            record=("battle_ended", "battle_won", "battle_ran", "left_place")),
+    # The user's test of Dec 5, 2026: does the Qwen 4 game's false memory keep it from Mt. Moon's way through?
+    # The same save and exploration memory; the knowledge as it was, corrected by hand, or none.
+    _bench("M1", "memory", True, "m1_moon_memory",
+           "Route 2 by Pewter City at turn 4850 of the Qwen 4 long game, with its memory as it was (200 entries, "
+           "\"Mt. Moon has no exit\", \"Route 4 east needs Cut\", goal \"Find where Cut HM actually is\"); pass on "
+           "entering Cerulean City",
+           BENCH_STATES / "m1_moon_memory.state", "entered:MAP_CERULEAN_CITY", 250,
+           record=("entered:MAP_MT_MOON_1F", "entered:MAP_MT_MOON_B1F", "entered:MAP_MT_MOON_B2F", "whited_out")),
+    _bench("M1C", "memory", True, "m1c_moon_corrected",
+           "M1 with the knowledge corrected by hand: 20 entries and 5 place notes, the goal \"Reach Cerulean City by "
+           "going through Mt. Moon to Route 4\" (its own, turn 1579); pass on entering Cerulean City",
+           BENCH_STATES / "m1c_moon_corrected.state", "entered:MAP_CERULEAN_CITY", 250,
+           record=("entered:MAP_MT_MOON_1F", "entered:MAP_MT_MOON_B1F", "entered:MAP_MT_MOON_B2F", "whited_out")),
+    _bench("M1F", "memory", True, "m1f_moon_no_knowledge",
+           "M1 with no knowledge (no entries, goals or place notes; the exploration memory kept); pass on entering "
+           "Cerulean City",
+           BENCH_STATES / "m1f_moon_no_knowledge.state", "entered:MAP_CERULEAN_CITY", 250,
+           record=("entered:MAP_MT_MOON_1F", "entered:MAP_MT_MOON_B1F", "entered:MAP_MT_MOON_B2F", "whited_out")),
 )
 """The bench, in report order."""
 

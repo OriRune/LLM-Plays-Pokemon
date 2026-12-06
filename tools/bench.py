@@ -560,6 +560,10 @@ class Recipe:
     """Goals taken out of the knowledge sidecar entirely (``drop_goals``: the goals, side goals and everything
     kept per goal for them), the rest of the memory as it was: a test of the same save without a goal that
     pulls the model off the task (H3C, H3GC, WP8.26)."""
+    knowledge_file: str | None = None
+    """A knowledge sidecar to use in place of the checkpoint's (a path under the repository root,
+    ``states/bench/memory/``): the same save and exploration memory with a memory written by hand. The
+    user's test of Dec 5, 2026 (M1C, M1F): is the Qwen 4 game's stall its false memory?"""
     note: str = ""
 
 
@@ -621,6 +625,20 @@ RECIPES: dict[str, Recipe] = {
                                     "checkpoints/turn_002600.state", memory=True, pinned=("Catch a wild Pokémon.",),
                                     drop_goals=("Check the item ball at (24,6)",),
                                     note="as h3g_catch_goal, without the goal \"Check the item ball at (24,6)\""),
+    # The user's test of Dec 5, 2026: the Qwen 4 game at turn 4850 (Route 2 by Pewter City, five turns before it went
+    # back into Mt. Moon 1F), its memory as it was (200 entries, among them "Mt. Moon has no exit to Cerulean" and
+    # "Route 4 east needs Cut"), corrected by hand (false, stale and useless entries out, 20 entries and 5 place
+    # notes left, the goal its own of turn 1579), or with no knowledge at all; the exploration memory the same.
+    "m1_moon_memory": Recipe("20261205-023304_Qwen4-35B-A3B-UD-Q4_K_M_resume_full", "checkpoints/turn_004850.state",
+                             memory=True, note="Qwen 4 long game, turn 4850, its memory as it was"),
+    "m1c_moon_corrected": Recipe("20261205-023304_Qwen4-35B-A3B-UD-Q4_K_M_resume_full",
+                                 "checkpoints/turn_004850.state", memory=True,
+                                 knowledge_file="states/bench/memory/m1c_corrected.knowledge.json",
+                                 note="as m1_moon_memory, the knowledge corrected by hand"),
+    "m1f_moon_no_knowledge": Recipe("20261205-023304_Qwen4-35B-A3B-UD-Q4_K_M_resume_full",
+                                    "checkpoints/turn_004850.state", memory=True,
+                                    knowledge_file="states/bench/memory/m1f_no_knowledge.knowledge.json",
+                                    note="as m1_moon_memory, with no knowledge (the exploration memory kept)"),
     "e5_heal": Recipe("20261130-185513_openai-gpt-6-luna_open_run_full", "checkpoints/turn_000050.state", 76,
                       note="GPT-6 Luna run; Bulbasaur at 3/25 beside the Pokémon Center"),
 }
@@ -738,6 +756,10 @@ def build_one(name: str, recipe: Recipe, from_runs: Path, out_dir: Path) -> list
             knowledge["pinned"] = list(recipe.pinned)
             kpath.write_text(json.dumps(knowledge, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
             lines.append("  pinned goals: " + "; ".join(recipe.pinned))
+        if recipe.knowledge_file:
+            kpath = dst.with_name(dst.name + KNOWLEDGE_SUFFIX)
+            shutil.copyfile(ROOT / recipe.knowledge_file, kpath)
+            lines.append(f"  knowledge replaced by {recipe.knowledge_file}")
         if recipe.drop_goals:
             kpath = dst.with_name(dst.name + KNOWLEDGE_SUFFIX)
             knowledge, dropped = drop_goals(json.loads(kpath.read_text(encoding="utf-8")), recipe.drop_goals)
