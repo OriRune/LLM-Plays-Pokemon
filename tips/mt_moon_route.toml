@@ -1,6 +1,7 @@
 # The Mt. Moon route tip of configs/bench_or_qwen4_tip_moon.toml (bench M1, Dec 5, 2026: hosted Qwen 4
 # went from 1/9 to 8/9 with it). The route was checked through act() from the M1C save. Shown only in
-# Mt. Moon's floors and on Route 4, where it bears.
+# Mt. Moon's floors, on Route 4's west part (before the cave; also its bare label "Route 4", before another part
+# of Route 4 has been seen) and in the Route 4 Pokémon Center 1F. Not past the cave: a 12B seed walked back in from there.
 name = "Mt. Moon route"
-places = ["Mt. Moon", "Route 4"]
+places = ["Mt. Moon", "Route 4 (west part)", "Route 4 - Pokémon Center 1F"]
 text = "Mt. Moon, the way through to Cerulean City: in Mt. Moon - 1F take the entrance at (5,6) down to B1F. In B1F walk to the entrance at (22,18) down to B2F. In B2F a scientist guards two fossils at (13,7) and (14,7): beat him, then face a fossil, press A and answer YES to take it, which opens the way west to the ladder at (5,10). That ladder leads up to a small part of B1F whose exit at (45,4) leads out to Route 4, and Route 4 goes east to Cerulean City."

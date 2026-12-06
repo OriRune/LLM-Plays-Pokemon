@@ -46,13 +46,29 @@ def place_matches(place: str, location: str | None) -> bool:
     """Whether a tip's ``place`` covers the location label ``location``: equal, or the label starts with
     the place followed by " - " (a part of the place: "Mt. Moon" covers "Mt. Moon - B1F") or " (" (a part
     of the map: "Route 4" covers "Route 4 (middle part)"). Case and accents are ignored. "Route 2" never
-    covers "Route 22"."""
+    covers "Route 22".
+
+    A place that names a part ("Route 4 (west part)") also covers the place's bare label ("Route 4"): an
+    adapter may name a part only once another part of the place has been seen (the Gen 3 adapter does), so
+    on a first visit the label has no part. It does not cover the place's sub-places ("Route 4 - Pokémon
+    Center 1F") or its other parts."""
     if not location:
         return False
     p, loc = _fold(place), _fold(location)
     if not p:
         return False
-    return loc == p or loc.startswith(p + " - ") or loc.startswith(p + " (")
+    if loc == p or loc.startswith(p + " - ") or loc.startswith(p + " ("):
+        return True
+    bare = _bare(p)
+    return bare is not None and loc == bare
+
+
+def _bare(place: str) -> str | None:
+    """A folded place that ends in a part, "route 4 (west part)", without it: "route 4"; else None."""
+    if not place.endswith(")") or " (" not in place:
+        return None
+    bare = place[:place.rindex(" (")].strip()
+    return bare or None
 
 
 @dataclass(frozen=True)

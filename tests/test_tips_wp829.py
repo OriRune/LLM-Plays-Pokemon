@@ -54,6 +54,11 @@ CATCH = "Throw a Poké Ball when the foe's HP is low."
     ("Mt.  Moon", "Mt. Moon - 1F", True),                            # white space folded
     ("Mt. Moon", None, False),
     ("Mt. Moon", "", False),
+    ("Route 4 (west part)", "Route 4 (west part)", True),
+    ("Route 4 (west part)", "Route 4", True),                        # no part named yet: may be it
+    ("Route 4 (west part)", "Route 4 (middle part)", False),         # another part
+    ("Route 4 (west part)", "Route 4 - Pokémon Center 1F", False),   # a sub-place, not the part
+    ("Route 4 (west part)", "Route 44", False),
 ])
 def test_place_matches(place, location, expected):
     assert place_matches(place, location) is expected
@@ -481,7 +486,7 @@ def test_the_seeded_library_holds_the_bench_tips_as_written(tmp_path):
                "swap_training.toml": "bench_strata_qwen4_tip_swap.toml"}
     for name, config in sources.items():
         assert load_config(ROOT / "configs" / config).prompt.tips == (by_file[name].tip.text,)
-    assert by_file["mt_moon_route.toml"].tip.places == ("Mt. Moon", "Route 4")
+    assert by_file["mt_moon_route.toml"].tip.places == ("Mt. Moon", "Route 4 (west part)", "Route 4 - Pokémon Center 1F")
     assert by_file["catch.toml"].tip.places == () and by_file["swap_training.toml"].tip.places == ()
     assert all(t.tip.source == "operator" and t.tip.turns is None for t in lib)
 
