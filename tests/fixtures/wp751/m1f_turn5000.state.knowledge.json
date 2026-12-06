@@ -1,0 +1,125 @@
+{
+ "v": 1,
+ "goals": [
+  "Explore all unexplored areas and exits from Viridian City",
+  "Find a way to reach Vermilion City to get HM01 Cut"
+ ],
+ "entries": [
+  {
+   "name": "route2_south_obstacle",
+   "text": "There's a tree at (16,62) blocking the path to (17,54). It needs Cut. Leader Brock NPC is at (6,5) in this area.",
+   "written": 4883,
+   "changed": 4939,
+   "basis": "saw",
+   "place": "Route 2"
+  },
+  {
+   "name": "viridian_gym_locked",
+   "text": "Viridian Gym doors are locked even with 1 badge (Boulder). The old man says it's always closed. Likely needs more badges or story progression.",
+   "written": 4907,
+   "changed": 4981,
+   "basis": "told",
+   "place": "Viridian City"
+  },
+  {
+   "name": "viridian_city_exits",
+   "text": "Viridian City has exits: north to Route 2, south to Route 1, west exit to Route 22 at left edge. There is a door at (36,10) not yet entered.",
+   "written": 4954,
+   "changed": 4979,
+   "basis": "saw",
+   "place": "Viridian City"
+  },
+  {
+   "name": "wartortle_level",
+   "text": "Wartortle is Lv 33 with full HP. It's strong enough to handle most early-game content.",
+   "written": 4954,
+   "changed": 4954,
+   "basis": "saw",
+   "place": "Viridian City - School"
+  },
+  {
+   "name": "route22_terrain",
+   "text": "Route 22 has terrain that blocks direct navigation from the Viridian City west exit heading west/southwest. Need to find the correct path through it.",
+   "written": 4966,
+   "changed": 4979,
+   "basis": "saw",
+   "place": "Viridian City"
+  }
+ ],
+ "goals_written": {
+  "Explore all unexplored areas and exits from Viridian City": {
+   "turn": 4939,
+   "place": "Route 2"
+  },
+  "Find a way to reach Vermilion City to get HM01 Cut": {
+   "turn": 4939,
+   "place": "Route 2"
+  }
+ },
+ "set_aside": [
+  {
+   "text": "Find a way past the obstacle at (16,62) blocking access to (17,54)",
+   "turn": 4903
+  },
+  {
+   "text": "Find TM01 Cut or another way to bypass the tree blocking the east side of Route 2 south",
+   "turn": 4903
+  },
+  {
+   "text": "Explore Route 2 south part and find unexplored areas",
+   "turn": 4939
+  },
+  {
+   "text": "Explore unexplored parts of Route 22",
+   "turn": 4979
+  }
+ ],
+ "places": {
+  "Route 2": [
+   {
+    "text": "Route 2 south part has a tree at (16,62) blocking the path north. Leader Brock NPC is at (6,5). The route connects to Viridian City to the south and seems bl...",
+    "turn": 4939
+   }
+  ],
+  "Pallet Town": [
+   {
+    "text": "I'm back in Pallet Town after shopping at Viridian City Mart and traveling through Route 1. The gym is still locked.",
+    "turn": 4907
+   }
+  ],
+  "Viridian City - School": [
+   {
+    "text": "Viridian City School has a notebook at (4,4) that explains game mechanics - currently reading through its pages.",
+    "turn": 4954
+   }
+  ],
+  "Viridian City": [
+   {
+    "text": "Viridian City has a west exit leading to Route 22. There is also a door at (36,10) not yet entered.",
+    "turn": 4966
+   },
+   {
+    "text": "The door at (36,10) is the Viridian Gym entrance - it is locked and cannot be entered.",
+    "turn": 4981
+   }
+  ],
+  "Route 22": [
+   {
+    "text": "Route 22 connects to Viridian City on the east edge (y=6..9) and has a north entrance at (8,5). There's a sign at (7,12) mentioning 'POKéMON LEAGUE Front Gat...",
+    "turn": 4971
+   }
+  ]
+ },
+ "next": {
+  "text": "I should explore the exits I haven't tried yet from Viridian City - specifically check if there are other paths or areas I've missed.",
+  "turn": 4997,
+  "start": 4998,
+  "place": "Viridian City"
+ },
+ "done_twice": [
+  {
+   "text": "Get the second badge from Gym Leader Brock in Pewter City",
+   "turn": 4865
+  }
+ ]
+}

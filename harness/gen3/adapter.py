@@ -174,7 +174,7 @@ from harness.gen3.profiles import profile_for
 from harness.gen3.reader import Reader
 from harness.gen3.scenarios import scenario_table
 from harness.gen3.team import TeamTracker
-from harness.gen3.tilemap import STYLES as MAP_STYLES, TileMap, read_tilemap, render
+from harness.gen3.tilemap import STYLES as MAP_STYLES, TileMap, coord_row, read_tilemap, render
 
 SIDECAR_SUFFIX = ".adapter.json"
 SIDECAR_VERSION = 1
@@ -356,7 +356,8 @@ class Gen3Adapter:
                                               _DIRECTION.get(button) if button is not None else None, people,
                                               read_sign(self.bridge, self.profile, facts), s.facing,
                                               field_text, facts.dialog_text if field_text else None,
-                                              _story(facts, story_bytes, self.tracker.all_true(), self.profile))
+                                              _story(facts, story_bytes, self.tracker.all_true(), self.profile),
+                                              lambda t: coord_row(self.bridge, self.profile, t))
         self._novelty |= novelty_tokens(facts, tm, size)
         self._reading = (facts, tm)
         self._battle_watch.see(facts)

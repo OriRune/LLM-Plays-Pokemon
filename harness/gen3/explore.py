@@ -583,7 +583,7 @@ import math
 import re
 import struct
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Callable, Iterable
 
 from harness.gen3 import parts as _parts
 from harness.gen3.facts import place_label
@@ -1457,7 +1457,7 @@ class Explorer:
                size: tuple[int, int] | None, button: str | None,
                people: PeopleReading | None = None, sign: SignReading | None = None,
                facing: str | None = None, dialog: bool = False, text: str | None = None,
-               story: Any = None) -> set[str]:
+               story: Any = None, row: Callable[[tuple[int, int]], Iterable[tuple[int, int]]] | None = None) -> set[str]:
         """One settled reading: the map ``key`` (``G.N``) and its ``name``, the player's tile,
         the tile map if the field is on screen (with the map's ``size``), the direction
         pressed since the previous reading (``up``... or None), what RAM says about the
@@ -1466,7 +1466,9 @@ class Explorer:
         question) is up and its text (for comparing what a person says from one conversation to
         the next), and ``story``: any value that changes when the story moves on (the adapter's
         set of flags, story vars and milestones; None when it cannot tell, as on a lag frame), which
-        clears the stops (WP7.19, "Stops that hold"). Returns the
+        clears the stops (WP7.19, "Stops that hold"), and ``row``: given a tile a step stopped the player on,
+        the tiles of the coord events that run the same scene (``tilemap.coord_row``), stopped with it (WP7.52).
+        Returns the
         novelty tokens of people met for the first time (``talked:G.N:local id``)."""
         if story is not None:
             if self._story is not None and story != self._story:
@@ -1515,6 +1517,9 @@ class Explorer:
         if dialog and not self._dialog_before and last is not None and last[0] == key and (last[1], last[2]) != (x, y) \
                 and sign is None and (people is None or people.talking is None) and m.inside(x, y):
             self._stopped(m, (x, y), text)      # a step onto this tile started a message (WP7.13)
+            for t in sorted(row((x, y)) if row is not None else ()):    # and the rest of its row (WP7.52)
+                if t != (x, y) and m.inside(*t):
+                    self._stopped(m, t, text)
         elif not dialog and (x, y) in m.stops and last is not None and last[0] == key:
             _drop_stop(m, (x, y))               # free on it after its scene: the tile turns nobody back (WP7.18)
         if not dialog:

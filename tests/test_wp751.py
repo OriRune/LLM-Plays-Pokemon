@@ -62,3 +62,33 @@ def test_a_door_used_from_a_firm_stop_is_not_named_from_another_place(adapter):
     untried = o.untried_reach_text or o.untried_text or ""
     assert "in Viridian City (through 1 exit): 1 exit not tried" not in untried
     assert "Elsewhere" in untried
+
+
+@pytest.mark.rom
+def test_a_guard_that_stopped_the_player_once_holds_his_whole_row(adapter):
+    """WP7.52 (the user's decision of Dec 5, 2026): Route 23's Cascade Badge guard runs from five coord events,
+    (10..12,148) and (13..14,149). Stopped on one, the memory kept only that tile, and the next walk north went
+    round it through the next column and was stopped again with nothing said. Now the row is one stop."""
+    adapter.resume(FIX / "m1f_turn5000.state")
+
+    def act(item):
+        r = adapter.act([action_from_json(item, "actions")], auto_advance_text=True)
+        o = adapter.observe()
+        for _ in range(30):
+            if o.mode != "battle":
+                break
+            r = adapter.act([action_from_json({"button": "A", "count": 1}, "actions")], auto_advance_text=True)
+            o = adapter.observe()
+        return r, o
+
+    for _ in range(6):
+        r, o = act({"go_to": "Route 23"})
+        if o.location.startswith("Route 23"):
+            break
+    assert o.location.startswith("Route 23")
+    r, o = act({"walk_to": [11, 140]})
+    assert "The game moved you to" in r.feedback
+    m = adapter.explorer.maps["3.42"]
+    assert sorted(m.stops) == [(10, 148), (11, 148), (12, 148), (13, 149), (14, 149)]
+    r, o = act({"walk_to": [11, 140]})
+    assert "where you were stopped before by \"You can pass here only if you have the CASCADEBADGE.\"" in r.feedback

@@ -141,6 +141,12 @@ TILESET_ATTRIBUTES = 0x14        # const u32 *metatileAttributes
 EVENTS_WARP_COUNT = 0x01
 EVENTS_BG_COUNT = 0x03
 EVENTS_WARPS = 0x08              # const struct WarpEvent *warps
+EVENTS_COORD_COUNT = 0x02
+EVENTS_COORDS = 0x0C             # const struct CoordEvent *coordEvents
+COORD_EVENT_SIZE = 16            # struct CoordEvent: u16 x, y; u8 elevation; (pad) u16 trigger, index; (pad) const u8 *script
+COORD_EVENT_VAR = 0x06           # u16 trigger (the var the script waits on)
+COORD_EVENT_VALUE = 0x08         # u16 index (the var's value it runs at)
+COORD_EVENT_SCRIPT = 0x0C
 EVENTS_BG = 0x10                 # const struct BgEvent *bgEvents
 WARP_EVENT_SIZE = 8              # struct WarpEvent: s16 x, y; u8 elevation, warpId, mapNum, mapGroup
 BG_EVENT_SIZE = 12               # struct BgEvent: u16 x, y; u8 elevation, kind; (pad); union bgUnion
@@ -433,6 +439,29 @@ def _warps(bridge, header: int) -> dict[tuple[int, int], int]:
         x, y, elevation = struct.unpack_from("<hhB", data, i * WARP_EVENT_SIZE)
         out.setdefault((x, y), elevation)
     return out
+
+
+def coord_row(bridge, profile, tile: tuple[int, int]) -> frozenset:
+    """The tiles of every coord event of the current map (a tile whose step runs a script by itself, ROM data)
+    that runs the same script on the same var and value as the one at ``tile``: one guard's row (Route 23's
+    Cascade Badge guard runs from (10..12,148) and (13..14,149)). Empty when ``tile`` holds none (or only a
+    weather event, which has no script). The exploration memory asks only once one of them stopped the player
+    (WP7.52, the user's decision of Dec 5, 2026: a row that turned the player back once is known uncrossable,
+    as a person playing sees it)."""
+    events = bridge.read32(profile.symbol("gMapHeader") + HEADER_EVENTS)
+    count = bridge.read8(events + EVENTS_COORD_COUNT)
+    if not count:
+        return frozenset()
+    data = bridge.read_range(bridge.read32(events + EVENTS_COORDS), count * COORD_EVENT_SIZE)
+    groups: dict[tuple[int, int, int], set[tuple[int, int]]] = {}
+    for i in range(count):
+        base = i * COORD_EVENT_SIZE
+        x, y = struct.unpack_from("<HH", data, base)
+        var, value = struct.unpack_from("<HH", data, base + COORD_EVENT_VAR)
+        script = struct.unpack_from("<I", data, base + COORD_EVENT_SCRIPT)[0]
+        if script:
+            groups.setdefault((script, var, value), set()).add((x, y))
+    return next((frozenset(g) for g in groups.values() if tile in g), frozenset())
 
 
 SB1_LOCATION_WARP_ID = 0x06      # struct SaveBlock1: struct WarpData location (at 0x04): s8 mapGroup, s8 mapNum, s8 warpId
