@@ -2020,11 +2020,14 @@ class Explorer:
 
     def _past_stops(self, m: MapMemory) -> tuple[set[tuple[int, int]], set[tuple[int, int]]]:
         """For a place the player is not in: (the tiles the planner reached there only past a stop in
-        force, the rest of the tiles it reached), from the last readings there."""
+        force, with the stop's own tile, the rest of the tiles it reached), from the last readings there."""
         behind: set[tuple[int, int]] = set()
         for t, info in m.stop_info.items():
             if self._stop_active(m, t):
-                behind |= info.behind
+                # the stop's own tile too: nobody stands there free while the stop holds, and a door used from
+                # it (the Viridian Gym's (36,10), used from the stop (36,11)) had stayed "not used" in the texts
+                # of other places for hundreds of turns (Dec 5, 2026, bench M1)
+                behind |= info.behind | {t}
         return behind, m.reach - behind
 
     def _keep_other_parts(self, m: MapMemory, fresh: set[tuple[int, int]]) -> None:

@@ -104,7 +104,8 @@ def stop_story(flags: bytes | None, var_data: bytes | None, milestones: Iterable
     badge guard stopped Qwen 4 35B 7 times (Dec 5, 2026, turns 2777 to 3029) and each stop was forgotten
     at the gatehouse door, so the people line kept "policeman (15,149) not talked to yet" and the target
     named the ground past him. Unlike ``story_mark`` it keeps the vars: a scene that sets only a var (a
-    map scene var) still clears the stops. None without the bytes (a lag frame)."""
+    map scene var) still clears the stops. Of ``milestones`` only the story's (``MILESTONES``) count. None without
+    the bytes (a lag frame)."""
     if not flags or var_data is None:
         return None
     excluded = _excluded_flags(profile)
@@ -113,7 +114,11 @@ def stop_story(flags: bytes | None, var_data: bytes | None, milestones: Iterable
     kept = bytearray(var_data)
     for i in _excluded_var_offsets(profile, len(kept)):
         kept[i:i + 2] = b"\0\0"
-    body = ",".join(map(str, ids)) + "|" + bytes(kept).hex() + "|" + ",".join(sorted(milestones))
+    # Only the story's milestones: a bench trial's conditions (``entered:<MAP>``, ``battle_ended``, ``healed``, ...)
+    # are latched by the same tracker, and entering Mt. Moon had cleared the Viridian Gym door's firm stop
+    # (Dec 5, 2026, bench M1, turn 4996), so the target named that locked door again from other places.
+    done = sorted(m for m in milestones if m in _MILESTONE_SET)
+    body = ",".join(map(str, ids)) + "|" + bytes(kept).hex() + "|" + ",".join(done)
     return hashlib.sha1(body.encode("utf-8")).hexdigest()[:16]
 
 
