@@ -94,6 +94,14 @@ RULES_TEXT = (
 """The rules the design implies, added to the system part right after the "side_goals" field (after "goals"
 when a prompt has no side goals). Generic words only, as the other examples (rule 8)."""
 
+EXAMPLE_TEXT = (
+    ' For example: "goals": [{"text": "Buy a Potion at the shop", "until": {"have": "Potion"}}, '
+    '{"text": "Leave this town by its north road", "until": {"left": "PLACE"}}, "Look for a way forward"] '
+    '(PLACE is the name of the town you are in; the last goal has no condition).'
+)
+"""``sample --example`` (Dec 5, 2026): one worked example after the rules line, the arm the Dec 3 result left
+untried (the 12B sent the bare word "gone" or "left" in 42 of 67 conditions)."""
+
 
 # --- names ---------------------------------------------------------------------------------------------
 
@@ -1331,6 +1339,9 @@ def cmd_sample(args) -> int:
     from harness.core.model_client import ModelClient
     from harness.core.runner import read_run_config
     config = load_config(args.config)
+    global RULES_TEXT
+    if args.example:
+        RULES_TEXT = RULES_TEXT + EXAMPLE_TEXT
     if not chosen_ok():
         print("the rule no longer gives the frozen CHOSEN list; not sampling", file=sys.stderr)
         return 2
@@ -1397,6 +1408,7 @@ def main(argv: list[str] | None = None, *, client=None) -> int:
     s.add_argument("--only", default=None)
     s.add_argument("--goals", default=str(GOALS_FILE))
     s.add_argument("--out", default=None)
+    s.add_argument("--example", action="store_true", help="add one worked example after the rules line")
     r = sub.add_parser("replay", help="step 3: the hand conditions over the four games")
     r.add_argument("--goals", default=str(GOALS_FILE))
     r.add_argument("--json", default=None)
