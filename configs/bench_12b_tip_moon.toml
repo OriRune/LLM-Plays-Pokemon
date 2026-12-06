@@ -1,0 +1,54 @@
+# Mt. Moon tip on Gemma 4 12B (the user's quick test, Dec 5-6, 2026): configs/bench_12b_later_base.toml plus the
+# Mt. Moon route tip of configs/bench_or_qwen4_tip_moon.toml, scoped to Mt. Moon and Route 4 (WP8.29), and
+# request_timeout_s 300 (two runs may share a two-slot server, as configs/bench_12b_twoslot_b.toml). For bench M1C.
+#   .venv/bin/python tools/bench.py run configs/bench_12b_tip_moon.toml --tests M1C --seed-list 1,2,3
+
+[model]
+base_url = "http://127.0.0.1:8081/v1"
+name = "gemma-4-12b-it-qat-q4_0"
+temperature = 0.2
+max_tokens = 500
+thinking = "medium"
+thinking_style = "chat_template_kwargs"
+thinking_max_tokens = 2000
+# A call the server fails (its repeated-token runaway is caught as one) is tried again after 10 s:
+# 5 turns of the last run were skipped that way.
+outage_wait_s = 60
+thinking_reflections = "none"
+request_timeout_s = 300.0
+json_schema = false
+
+[help]
+tips = true
+preset = "full"
+notes = false
+commentary = true
+knowledge_base = true
+reflection = true
+side_goals = true
+pathfinder = true
+walk_around = true
+place_notes = true
+thinking_on_demand = true
+explore_target = true
+menu_choice = true
+asked_line = true
+event_log = true
+goal_check = true
+
+[run]
+scenario = "open_run"
+trials = 1
+rom_path = "../Pokemon Fire Red.gba"
+runs_dir = "../runs"
+base_seed = 1000
+checkpoint_interval = 50
+
+# The rays map (row spans plus what lies along the four lines from the player): Gemma 12B answered
+# 92% of 423 questions about real maps right with it, 84% with spans, 73% with the grid (tools/probe_map.py).
+[prompt]
+tips = [
+  { text = "Mt. Moon, the way through to Cerulean City: in Mt. Moon - 1F take the entrance at (5,6) down to B1F. In B1F walk to the entrance at (22,18) down to B2F. In B2F a scientist guards two fossils at (13,7) and (14,7): beat him, then face a fossil, press A and answer YES to take it, which opens the way west to the ladder at (5,10). That ladder leads up to a small part of B1F whose exit at (45,4) leads out to Route 4, and Route 4 goes east to Cerulean City.", places = ["Mt. Moon", "Route 4"] },
+]
+map_style = "rays"
+choice_types = false
