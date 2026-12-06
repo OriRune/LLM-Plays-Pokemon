@@ -1362,6 +1362,12 @@ def summarise(run_dir: Path | str) -> dict[str, Any]:
     }
 
     model = asdict(config.model)
+    # model.provider (Dec 5, 2026): a list as JSON has it, and left out when empty, so summaries of runs without
+    # it are as before
+    if model.get("provider"):
+        model["provider"] = list(model["provider"])
+    else:
+        model.pop("provider", None)
     identity = {
         "model": model,
         "help": {
