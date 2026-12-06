@@ -1,0 +1,54 @@
+# Mt. Moon tip (the user's decision of Dec 5, 2026: game knowledge, tried as its own level): configs/bench_or_qwen4_later_base.toml
+# plus one tip, the way through Mt. Moon to Cerulean City, for the M1 tests (M1, M1C, M1F). One switch away from that base:
+# help.tips and its prompt.tips, nothing else. The route was checked through act() from the M1C save (walks, the
+# scientist's battle, the fossil's YES, the ladder, Route 4 east to its edge) before use. Hosted Qwen 4 on Featherless.
+
+[model]
+base_url = "https://openrouter.ai/api/v1"
+allow_remote_url = true
+api_key_env = "OPENROUTER_API_KEY"
+name = "qwen/qwen4-35b-a3b"
+provider = ["featherless"]
+temperature = 0.2
+max_tokens = 500
+thinking = "medium"
+thinking_style = "reasoning_effort"
+thinking_max_tokens = 2000
+thinking_reflections = "none"
+outage_wait_s = 120
+request_timeout_s = 120.0
+json_schema = false
+[help]
+preset = "full"
+notes = false
+commentary = true
+knowledge_base = true
+reflection = true
+side_goals = true
+pathfinder = true
+tips = true
+walk_around = true
+place_notes = true
+thinking_on_demand = true
+explore_target = true
+menu_choice = true
+asked_line = true
+event_log = true
+goal_check = true
+
+[run]
+scenario = "open_run"
+trials = 1
+rom_path = "../Pokemon Fire Red.gba"
+runs_dir = "../runs"
+base_seed = 1000
+checkpoint_interval = 50
+
+# The rays map (row spans plus what lies along the four lines from the player): Gemma 12B answered
+# 92% of 423 questions about real maps right with it, 84% with spans, 73% with the grid (tools/probe_map.py).
+[prompt]
+tips = [
+  "Mt. Moon, the way through to Cerulean City: in Mt. Moon - 1F take the entrance at (5,6) down to B1F. In B1F walk to the entrance at (22,18) down to B2F. In B2F a scientist guards two fossils at (13,7) and (14,7): beat him, then face a fossil, press A and answer YES to take it, which opens the way west to the ladder at (5,10). That ladder leads up to a small part of B1F whose exit at (45,4) leads out to Route 4, and Route 4 goes east to Cerulean City.",
+]
+map_style = "rays"
+choice_types = false
