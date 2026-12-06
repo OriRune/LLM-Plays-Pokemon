@@ -77,14 +77,17 @@ __all__ = [
 
 SCHEMA_VERSION = 1
 
-INTERVENTION_KINDS: tuple[str, ...] = ("hint", "checkpoint_load", "save", "manual", "goals", "side_goals", "set_aside", "pinned", "command", "quit")
+INTERVENTION_KINDS: tuple[str, ...] = ("hint", "checkpoint_load", "save", "manual", "goals", "side_goals", "set_aside", "pinned", "command", "quit",
+                                       "tip", "tip_edit", "tip_on", "tip_off", "tip_remove", "tip_ended")
 #: The kinds that help the model, so a trial with one of them is assisted. A ``save``
 #: (a checkpoint made on the operator's request) changes nothing in the game or the prompt.
 #: ``manual``: the operator pressed buttons (a turn with no model call); ``goals``: the operator
 #: replaced the model's goals; ``command``: the operator ran an adapter command (a cheat).
 #: Pausing and stepping are not interventions: they change nothing the model sees. ``quit`` (the operator
-#: ended the run after a save) is logged but changes nothing the model sees either.
-ASSISTING_KINDS: tuple[str, ...] = ("hint", "checkpoint_load", "manual", "goals", "side_goals", "set_aside", "pinned", "command")
+#: ended the run after a save) is logged but changes nothing the model sees either. The ``tip*`` kinds
+#: (WP8.29) change the trial's tips, so they help; ``tip_ended`` (a tip's turns ran out) is logged only.
+ASSISTING_KINDS: tuple[str, ...] = ("hint", "checkpoint_load", "manual", "goals", "side_goals", "set_aside", "pinned", "command",
+                                    "tip", "tip_edit", "tip_on", "tip_off", "tip_remove")
 END_REASONS: tuple[str, ...] = ("passed", "failed", "budget", "error", "stopped")
 #: ``failed``: a fail milestone of the scenario was reached (a battle lost; ``Scenario.fail_milestones``).
 

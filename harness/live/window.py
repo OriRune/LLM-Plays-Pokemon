@@ -21,6 +21,14 @@ work from a shell (see ``harness.core.loop.Operator`` and ``harness.core.operato
   caret: Left/Right, Up/Down (by line), Home/End, Ctrl+Home/End (the ends of the text), Ctrl+Left/Right
   and Ctrl+Backspace/Delete (words), Delete, Ctrl+V (the clipboard, when pygame can read it), a click
   to place it; held keys repeat (the window process turns repeat on only while an editor is open).
+- T opens the tips panel (WP8.29): every tip of the trial, the config's and the operator's, with its number,
+  on or off, where it is shown, the turns it has left and whether this turn's prompt showed it. Up/Down
+  choose; A adds one (an editor: the text on the first line, then ``places:`` and ``turns:`` lines, empty for
+  everywhere and until removed); E or Enter edits the chosen one; Space turns it off or on; Delete removes it;
+  L lists the tip library (``tips/*.toml``, ``harness.core.tips.load_library``), where Enter adds the chosen
+  tip and E opens it in the editor first; Esc goes back, T or Esc closes. Each action is one operator
+  command (``tip``, ``tip_edit``, ``tip_on``, ``tip_off``, ``tip_remove``), applied before the next turn; the
+  list follows the loop's ``tips`` data, so a change shows once the loop has made it.
 - S shows the story: the model's short account of each stretch of play (``harness.core.story``), newest
   at the bottom; a one-line notice in the status line says when a new entry arrives.
 - I shows the inspector: the last turn written to the trial's ``turns.jsonl`` in full.
@@ -42,7 +50,8 @@ import pygame
 
 from harness.core.interfaces import Button
 from harness.live import protocol as P
-from harness.live.render import HELP_LINES, EditorView, LogScroll, Painter, ViewState, frame_surface
+from harness.core.tips import LIBRARY_DIR, LibraryTip, load_library, operator_tip, plain_form, tip_payload
+from harness.live.render import DIM, GOOD, HELP_LINES, TEXT, EditorView, LogScroll, Painter, TipsPanelView, ViewState, frame_surface
 from harness.live.state import LiveState
 from harness.live.textedit import TextBuffer
 
@@ -97,7 +106,54 @@ EDITORS = {
     "pinned": ("Pinned goals, only you can change them: one per line, at most 5; saving nothing clears them", "Enter new line · Ctrl+Enter or Ctrl+S save · Esc cancel", True),
     "hint": ("A hint for the model's next prompt", "Enter send · Esc cancel", False),
     "command": ("A command for the game (testing only; 'help' lists them)", "Enter send · Esc close", False),
+    "tip": ("A new tip: text first; places (a, b) and turns may stay empty",
+            "Enter new line · Ctrl+Enter or Ctrl+S add · Esc cancel", True),
+    "tip_edit": ("Edit the tip: text first; places (a, b) and turns may stay empty",
+                 "Enter new line · Ctrl+Enter or Ctrl+S save · Esc cancel", True),
 }
+
+TIPS_DIR = Path(__file__).resolve().parents[2] / LIBRARY_DIR
+"""The tip library the window offers (the project's ``tips/`` folder)."""
+
+TIPS_HELP = "Up/Down choose · A add · E or Enter edit · Space on/off · Del remove · L library · T or Esc close"
+LIBRARY_HELP = "Up/Down choose · Enter add this tip · E edit it first · Esc back to the tips"
+
+
+class TipsPanel:
+    """The open tips panel: which tip is chosen, and the library while it is listed."""
+
+    def __init__(self) -> None:
+        self.selected = 0
+        self.library: list[LibraryTip] | None = None  # listed (library mode) when not None
+        self.lib_selected = 0
+        self.problems: list[str] = []
+
+
+def tip_head(tip: dict) -> str:
+    """The first line of a tip in the panel: number, on/off, shown now, source, places, turns left."""
+    on = bool(tip.get("on", True))
+    bits = [f"#{tip.get('id')}", "ON" if on else "OFF"]
+    if on:
+        bits.append("shown now" if tip.get("shown_now") else "not shown here")
+    source = str(tip.get("source") or "")
+    bits.append(source + (" (edited)" if tip.get("edited") is not None and source == "config" else ""))
+    places = [str(x) for x in tip.get("places") or []]
+    bits.append("places: " + ", ".join(places) if places else "everywhere")
+    turns = tip.get("turns")
+    if isinstance(turns, int):
+        left = tip.get("turns_left")
+        bits.append(f"{left if isinstance(left, int) else turns} of {turns} turns left")
+    else:
+        bits.append("until removed")
+    return " · ".join(bits)
+
+
+def library_head(item: LibraryTip) -> str:
+    bits = [item.name, f"({item.file})"]
+    bits.append("places: " + ", ".join(item.tip.places) if item.tip.places else "everywhere")
+    if item.tip.turns is not None:
+        bits.append(f"for {item.tip.turns} turns")
+    return " · ".join(bits)
 EDITOR_MAX_CHARS = 2000
 
 
@@ -130,6 +186,8 @@ class Editor:
         self.title, self.help, self.multiline = EDITORS[kind]
         self.buffer = TextBuffer(text, max_chars=EDITOR_MAX_CHARS)
         self.sent = False  # a command editor stays open to show the answer
+        self.target: int | None = None  # tip_edit: the tip's number
+        self.error: list[str] = []  # a tip the window could not read, shown under the text
 
     @property
     def text(self) -> str:
@@ -144,7 +202,7 @@ class Editor:
         return self.buffer.caret
 
     def view(self, result: list[str]) -> EditorView:
-        shown = list(result) if self.kind == "command" and self.sent else []
+        shown = list(result) if self.kind == "command" and self.sent else list(self.error)
         if self.kind == "command" and self.sent and not shown:
             shown = ["(waiting for the answer: the run reads commands between turns)"]
         return EditorView(self.title, self.text, self.help, self.multiline, shown, caret=self.caret)
@@ -158,6 +216,8 @@ class LiveWindow:
         self.show_help = False
         self.view = ViewState()  # which view is showing, and how far each panel is scrolled
         self.editor: Editor | None = None
+        self.tips_panel: TipsPanel | None = None  # the tips panel (T), under any editor it opens
+        self.tips_dir = TIPS_DIR
         self._was_paused = False  # whether the run was paused when the controls were taken
         self._record: dict | None = None  # the turn the inspector shows
         self._record_stale = True
@@ -208,6 +268,9 @@ class LiveWindow:
         self.dirty = True
         if self.editor is not None:
             self._editor_key(key, unicode, mod)
+            return False
+        if self.tips_panel is not None:
+            self._tips_key(key, mod)
             return False
         if key == pygame.K_q and mod & pygame.KMOD_CTRL:  # save and stop the run (see LiveState.request_quit)
             if self.state.ended is not None:  # nothing left to stop: Ctrl+Q closes the window
@@ -275,6 +338,8 @@ class LiveWindow:
             self.editor = Editor("hint")
         elif key == pygame.K_c and self.state.ended is None:
             self.editor = Editor("command")
+        elif key == pygame.K_t and self.state.ended is None:
+            self.tips_panel = TipsPanel()
         elif key in (pygame.K_PLUS, pygame.K_EQUALS, pygame.K_KP_PLUS, pygame.K_MINUS, pygame.K_KP_MINUS):
             direction = 1 if key in (pygame.K_PLUS, pygame.K_EQUALS, pygame.K_KP_PLUS) else -1
             self.state.speed = P.next_speed(self.state.speed if self.state.speed is not None else 2.0, direction)
@@ -382,8 +447,109 @@ class LiveWindow:
             self.editor.buffer.set_caret(index)
             self.dirty = True
 
+    # ------------------------------------------------------------------ tips
+
+    def _tips_key(self, key: int, mod: int) -> None:
+        """A key while the tips panel is open (and no editor over it)."""
+        panel = self.tips_panel
+        assert panel is not None
+        if panel.library is not None:
+            items = panel.library
+            if key == pygame.K_ESCAPE:
+                panel.library = None
+            elif key == pygame.K_UP:
+                panel.lib_selected = max(0, panel.lib_selected - 1)
+            elif key == pygame.K_DOWN:
+                panel.lib_selected = min(max(0, len(items) - 1), panel.lib_selected + 1)
+            elif key in (pygame.K_RETURN, pygame.K_KP_ENTER) and items:
+                item = items[panel.lib_selected]
+                if self.state.send_operator("tip", tip_payload(item.tip.text, item.tip.places, item.tip.turns)):
+                    self._tip_notice(f"tip \"{item.name}\" sent: it is added before the next turn")
+                panel.library = None
+            elif key == pygame.K_e and items:
+                self.editor = Editor("tip", plain_form(items[panel.lib_selected].tip))
+                self.editor.buffer.set_caret(0)
+                panel.library = None
+            return
+        tips = self.state.tips
+        if key in (pygame.K_ESCAPE, pygame.K_t):
+            self.tips_panel = None
+        elif key == pygame.K_UP:
+            panel.selected = max(0, panel.selected - 1)
+        elif key == pygame.K_DOWN:
+            panel.selected = min(max(0, len(tips) - 1), panel.selected + 1)
+        elif key in (pygame.K_a, pygame.K_INSERT):
+            self.editor = Editor("tip", plain_form())
+            self.editor.buffer.set_caret(0)
+        elif key == pygame.K_l:
+            panel.library, panel.problems = load_library(self.tips_dir)
+            panel.lib_selected = 0
+        elif not tips:
+            return
+        else:
+            panel.selected = min(panel.selected, len(tips) - 1)
+            tip = tips[panel.selected]
+            ident = tip.get("id")
+            if key in (pygame.K_e, pygame.K_RETURN, pygame.K_KP_ENTER):
+                self.editor = Editor("tip_edit", plain_form_of(tip))
+                self.editor.target = ident if isinstance(ident, int) else None
+                self.editor.title = f"Edit tip #{ident}: text first; places (a, b) and turns may stay empty"
+                self.editor.buffer.set_caret(0)
+            elif key == pygame.K_SPACE:
+                kind = "tip_off" if tip.get("on", True) else "tip_on"
+                if self.state.send_operator(kind, str(ident)):
+                    self._tip_notice(f"tip #{ident} turned {'off' if kind == 'tip_off' else 'on'}: it applies before the next turn")
+            elif key == pygame.K_DELETE:
+                if self.state.send_operator("tip_remove", str(ident)):
+                    self._tip_notice(f"tip #{ident} removed: it applies before the next turn")
+
+    def _tip_notice(self, text: str) -> None:
+        self.state.save_notice, self.state.save_notice_at = text, None
+
+    def _tips_view(self) -> TipsPanelView | None:
+        panel = self.tips_panel
+        if panel is None:
+            return None
+        notice = self.state.current_save_notice()
+        notes = [notice] if notice and notice.startswith(("tip", "tip_")) else []
+        if panel.library is not None:
+            rows = [(library_head(item), item.tip.text, TEXT) for item in panel.library]
+            return TipsPanelView(f"Tip library ({self.tips_dir.name}/): {len(rows)} ready tips", LIBRARY_HELP, rows,
+                                 panel.lib_selected if rows else None,
+                                 f"(no tips in {self.tips_dir}: add TOML files with name, text, places, turns)",
+                                 [f"not read: {p}" for p in panel.problems] + notes)
+        tips = self.state.tips
+        rows = [(tip_head(t), str(t.get("text") or ""),
+                 (GOOD if t.get("shown_now") else TEXT) if t.get("on", True) else DIM) for t in tips]
+        shown = sum(1 for t in tips if t.get("on", True) and t.get("shown_now"))
+        title = f"Tips: {len(tips)}, {shown} shown in this turn's prompt" if tips else "Tips"
+        selected = min(panel.selected, len(rows) - 1) if rows else None
+        return TipsPanelView(title, TIPS_HELP, rows, selected,
+                             "(no tips: A adds one, L picks one from the library)", notes)
+
+    def _submit_tip(self, editor: Editor) -> None:
+        """A tip editor's Ctrl+Enter: read the tip here first (a tip the loop would refuse stays in the
+        editor, with the reason under it), then send it as JSON."""
+        try:
+            tip = operator_tip(editor.text, 0)
+        except ValueError as exc:
+            editor.error = [f"not sent: {exc}"]
+            return
+        payload = tip_payload(tip.text, tip.places, tip.turns)
+        if editor.kind == "tip_edit":
+            if editor.target is None:
+                editor.error = ["not sent: this tip has no number"]
+                return
+            if self.state.send_operator("tip_edit", f"{editor.target}\n{payload}"):
+                self._tip_notice(f"tip #{editor.target} edited: it applies before the next turn")
+        elif self.state.send_operator("tip", payload):
+            self._tip_notice("tip sent: it is added before the next turn")
+        self.editor = None
+
     def _submit(self, editor: Editor) -> None:
         s = self.state
+        if editor.kind in ("tip", "tip_edit"):
+            return self._submit_tip(editor)
         text = editor.text.strip("\n") if editor.multiline else " ".join(editor.text.split())
         if editor.kind in ("goals", "side_goals", "pinned"):
             lines = [line.strip() for line in text.split("\n") if line.strip()]
@@ -456,9 +622,21 @@ class LiveWindow:
             help_lines=HELP_LINES if self.show_help else None,
             view=self.view,
             editor=self.editor.view(self.state.command_result) if self.editor is not None else None,
+            tips_panel=self._tips_view(),
             record=self.inspected() if self.view.inspect else None,
         )
         self.dirty = False
+
+
+def plain_form_of(tip: dict) -> str:
+    """A tip of the loop's listing (``TipEntry.view``) as the editor's plain form. ``turns:`` holds the turns
+    it has left, since an edit counts its turns again from then."""
+    lines = [str(tip.get("text") or "")]
+    places = [str(x) for x in tip.get("places") or []]
+    lines.append("places: " + ", ".join(places))
+    turns = tip.get("turns_left") if isinstance(tip.get("turns_left"), int) else tip.get("turns")
+    lines.append("turns: " + (str(turns) if isinstance(turns, int) and turns > 0 else ""))
+    return "\n".join(lines)
 
 
 def last_record(path: Path, chunk: int = 1 << 16) -> dict | None:

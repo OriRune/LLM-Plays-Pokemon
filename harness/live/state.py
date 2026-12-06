@@ -435,6 +435,7 @@ class PanelState:
     save_notice: str | None = None  # "save requested", then "saved at turn N"
     save_notice_at: float | None = None  # monotonic time a finished save was reported, to let it fade
     command_result: list[str] = field(default_factory=list)  # what the last operator command gave back
+    tips: list[dict[str, Any]] = field(default_factory=list)  # the trial's tips (``TipEntry.view``, WP8.29)
 
     # the story of the run (``[story]``; key S): entries oldest first, and a one-line notice for a new one
     story: list[StoryEntry] = field(default_factory=list)
@@ -557,6 +558,7 @@ class LiveState(PanelState):
         self.report = None
         self.blocked = self.stepping = False
         self.command_result = []
+        self.tips = []
         self.feedback = self.stop_event = None
         self.reasoning = self.actions = self.comment = ""
         self.note = self.thinking = None
@@ -575,6 +577,8 @@ class LiveState(PanelState):
         self.stuck_level = int(d.get("stuck_level") or 0)
         self.nudge = d.get("nudge") or None
         self.hint = d.get("hint") or None
+        if "tips" in d:
+            self._take_tips(d.get("tips"))
         if "goals" in d:
             self.goals = [str(g) for g in (d.get("goals") or [])]
         if "side_goals" in d:
@@ -793,8 +797,20 @@ class LiveState(PanelState):
         else:
             self.paused = self.blocked = self.stepping = False
 
+    def _take_tips(self, tips: Any) -> None:
+        if isinstance(tips, list):
+            self.tips = [dict(t) for t in tips if isinstance(t, dict)]
+
+    def _on_tips(self, d: dict[str, Any], now: float) -> None:
+        """The loop's tip book changed by itself (a tip's turns ran out)."""
+        self._take_tips(d.get("tips"))
+        if d.get("note"):
+            self.save_notice, self.save_notice_at = str(d["note"]), now
+
     def _on_operator(self, d: dict[str, Any], now: float) -> None:
         kind, turn = str(d.get("kind") or ""), d.get("turn")
+        if "tips" in d and not d.get("refused"):
+            self._take_tips(d.get("tips"))
         refused = d.get("refused")
         lines = [str(x) for x in d.get("result") or []]
         if kind == "command":

@@ -156,6 +156,8 @@ HELP_LINES = (
     "Shift+G        edit the model's side goals (runs with the side_goals switch)",
     "P              edit the pinned goals: only you can change them (Ctrl+Enter saves, Esc cancels)",
     "H              type a hint for the next prompt (Enter sends)",
+    "T              tips: list them (on/off, where, turns left, shown now); A add, E edit, Space on/off, Del remove,",
+    "                 L the tip library (tips/); every change applies before the next turn and marks the trial assisted",
     "C              send a command to the game, such as a cheat (Enter sends; 'help' lists them)",
     "I              inspector: the last turn's prompt, reply, stuck status and press details",
     "S              story: the model's short account of each stretch of play (runs with [story] enabled)",
@@ -390,6 +392,19 @@ class EditorView:
     caret: int | None = None  # index into text where typing goes; None means the end
 
 
+@dataclass
+class TipsPanelView:
+    """The tips panel of the watch window (WP8.29), as the painter draws it: a title, a help line, rows of
+    (head, text, colour), the row under the cursor, and notes under the list (library problems, a notice)."""
+
+    title: str
+    help: str
+    rows: list[tuple[str, str, Color]] = field(default_factory=list)
+    selected: int | None = None
+    empty: str = ""
+    notes: list[str] = field(default_factory=list)
+
+
 class EditorRow(NamedTuple):
     """One drawn row of an editor's text: a slice of one line of the text, wrapped to the box."""
 
@@ -426,6 +441,7 @@ class Painter:
         self.layout = compute_layout(WINDOW_SIZE)
         self.regions: dict[str, pygame.Rect] = {}  # the scrollable panels as last drawn, for the mouse
         self._editor_top = 0  # first editor row drawn (the editor scrolls to keep its caret in view)
+        self._tips_top = 0  # first tips-panel line drawn (scrolled to keep the selected tip in view)
         self._editor_hit: tuple[pygame.Rect, int, list[EditorRow]] | None = None  # field, text x, drawn rows
 
     # --------------------------------------------------------------- text
@@ -521,6 +537,7 @@ class Painter:
         view: ViewState | None = None,
         editor: EditorView | None = None,
         record: dict | None = None,
+        tips_panel: TipsPanelView | None = None,
     ) -> None:
         """Draw the window on ``surface`` (its size decides the layout). ``game`` is the game's own
         picture at any size; it is scaled here. ``bar`` is the hint line, or several of different
@@ -545,6 +562,8 @@ class Painter:
             self._draw_panel(surface, state, now, selected_turn, view)
             self._draw_bottom(surface, state, selected_turn, now, view)
         self._editor_hit = None
+        if tips_panel is not None:
+            self._draw_tips(surface, tips_panel)
         if editor is not None:
             self._draw_editor(surface, editor)
         if help_lines:
@@ -1671,6 +1690,57 @@ class Painter:
         rel = pos[0] - x - self.width(row.prefix)
         best = min(range(len(text) + 1), key=lambda k: abs(self.width(text[:k]) - rel))
         return row.start + best
+
+    def tips_lines(self, panel: TipsPanelView, width: int) -> tuple[list[LogLine], list[int]]:
+        """The tips panel's list, wrapped to ``width`` pixels: each row's head (with "> " on the selected
+        one) and its text indented under it; and the index of each row's first line."""
+        lines: list[LogLine] = []
+        starts: list[int] = []
+        if not panel.rows:
+            lines += [LogLine(l, DIM) for l in self.wrap(panel.empty, width)]
+        for i, (head, text, color) in enumerate(panel.rows):
+            starts.append(len(lines))
+            mark = "> " if i == panel.selected else "  "
+            lines += [LogLine(l, color, i == panel.selected) for l in self.wrap(head, width, mark, "    ")]
+            lines += [LogLine(l, color if color != GOOD else TEXT) for l in self.wrap(text, width, "    ", "    ")]
+        for note in panel.notes:
+            lines += [LogLine(l, WARN) for l in self.wrap(note, width, "", "  ")]
+        return lines, starts
+
+    def _draw_tips(self, surface: pygame.Surface, panel: TipsPanelView) -> None:
+        W, H = surface.get_size()
+        width = max(min(W - 2 * PAD, 260), min(W - 2 * PAD, max(720, int(W * 0.7))))
+        inner = width - 2 * PAD
+        lines, starts = self.tips_lines(panel, inner)
+        helps = self.wrap(panel.help, inner)
+        fixed = (1 + len(helps)) * self.lh + self.lh // 2 + 2 * PAD
+        visible = max(1, min(len(lines), (H - 2 * PAD - fixed) // self.lh))
+        height = min(H - 2 * PAD, fixed + visible * self.lh)
+        box = pygame.Rect((W - width) // 2, max(PAD, (H - height) // 2), width, height)
+        top = self._tips_top
+        if panel.selected is not None and 0 <= panel.selected < len(starts):
+            first = starts[panel.selected]
+            last = (starts[panel.selected + 1] if panel.selected + 1 < len(starts) else len(lines)) - 1
+            if first < top:
+                top = first
+            elif last >= top + visible:
+                top = max(first, last - visible + 1) if last - first < visible else first
+        top = self._tips_top = max(0, min(top, len(lines) - visible))
+        outer = surface.get_clip()
+        surface.set_clip(box)
+        surface.fill(BG_BAR, box)
+        pygame.draw.rect(surface, HEAD, box, 2)
+        x, y = box.x + PAD, box.y + PAD
+        surface.blit(self.text_surface(self.fit(panel.title, inner), HEAD, True), (x, y))
+        y += self.lh
+        for line in helps:
+            surface.blit(self.text_surface(line, DIM), (x, y))
+            y += self.lh
+        y += self.lh // 2
+        for line in lines[top:top + visible]:
+            surface.blit(self.text_surface(line.text, line.color, line.bold), (x, y))
+            y += self.lh
+        surface.set_clip(outer)
 
     def _draw_editor(self, surface: pygame.Surface, editor: EditorView) -> None:
         W, H = surface.get_size()

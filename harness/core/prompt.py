@@ -12,7 +12,9 @@ reuse its prompt cache)::
       1. Rules, then the adapter's game text         always; the "note" field
                                                      is offered only if notes is on
     user message
-      2. ## Tips from the person running this game  present iff tips is on: prompt.tips, one per line
+      2. ## Tips from the person running this game  present iff a tip is shown: prompt.tips (help.tips) and
+                                                     the operator's, one per line, each only in its places;
+                                                     the title follows prompt.tips_voice (WP8.29)
          ## Your character                          present iff character is on: the sheet the model
                                                      wrote, then CHARACTER_LINE; "(none) ..." without one
          ## Summary of earlier turns                 only when turn_summary is on and
@@ -310,6 +312,7 @@ from harness.core.memory import (
 from harness.core.character import CHARACTER_TITLE
 from harness.core.reply import MAX_REMEMBER, action_text, skipped_turn_text
 from harness.core.stuck import Escalation, Repeat
+from harness.core.tips import Tip, tips_shown, tips_title
 
 __all__ = [
     "Prompt",
@@ -1180,18 +1183,24 @@ def _goal_note(notes: Mapping[str, str] | None, goal: str) -> str:
     return f"\n     ({note})" if note else ""
 
 
-TIPS_TITLE = "Tips from the person running this game"
-"""The section of ``prompt.tips`` (``help.tips``, WP5.5): first in the user message, since it never changes
-(a runtime's prompt cache keeps it), and just before the pinned goals, events and goals it may bear on.
-In the reflection it comes right before the events and the goals."""
+TIPS_TITLE = tips_title()
+"""The section of ``prompt.tips`` (``help.tips``, WP5.5) and the operator's tips (WP8.29): first in the user
+message, since it seldom changes (a runtime's prompt cache keeps it), and just before the pinned goals, events
+and goals it may bear on. In the reflection it comes right before the events and the goals. This is the title
+of the default voice; ``prompt.tips_voice`` chooses another (``harness.core.tips.tips_title``)."""
 
 
-def tips_section(config) -> list[tuple[str, str]]:
-    """``[("tips", section)]`` under ``help.tips`` with tips to show, else ``[]``. The tips are the config's
-    own sentences, each on its own line as written; nothing is cut."""
-    if not (config.help.tips and config.prompt.tips):
+def tips_section(config, tips: Sequence[Tip] | None = None, location: str | None = None) -> list[tuple[str, str]]:
+    """``[("tips", section)]`` with tips to show, else ``[]``. ``tips`` is the list to show (the loop's tip
+    book: config and operator tips, already chosen for the place); None means the config's own tips under
+    ``help.tips``, those scoped to places only where ``location`` is one of them. Each tip is on its own
+    line as written; nothing is cut."""
+    if tips is None:
+        tips = tips_shown(config.prompt.tips, (), location, bool(config.help.tips))
+    if not tips:
         return []
-    return [("tips", _section(TIPS_TITLE, "\n".join(f"- {t}" for t in config.prompt.tips)))]
+    title = tips_title(config.prompt.tips_voice)
+    return [("tips", _section(title, "\n".join(f"- {t.text}" for t in tips)))]
 
 
 ASKED_TITLE = "What the game last asked of you"
@@ -1562,8 +1571,12 @@ def build_prompt(
     plan_missing: bool = False,
     goal_notes: Mapping[str, str] | None = None,
     explore_offer: int | None = None,
+    tips: Sequence[Tip] | None = None,
 ) -> Prompt:
     """Assemble one turn's prompt. See the module docstring for the layout.
+
+    ``tips`` are the tips this prompt shows (the loop's tip book, WP8.29); None: the config's own
+    (``tips_section``) for ``observation.location``.
 
     ``explore_offer`` is set (to the turns the explore action is still offered after this one) only on
     a turn the loop offers it; the Notice section then ends with ``explore_offer_text``, only under
@@ -1624,7 +1637,7 @@ def build_prompt(
     )
 
     # Parts that come before the image. The character comes right after the tips: it changes as rarely.
-    head: list[tuple[str, str]] = tips_section(config) + character_section(config, knowledge)
+    head: list[tuple[str, str]] = tips_section(config, tips, observation.location) + character_section(config, knowledge)
     shown, left_out = history.shown(observation.episode)
     comments_shown = comments_in_history(config)
     said = said_here(config, knowledge, observation.location, turn,
@@ -2172,6 +2185,7 @@ def build_reflection_prompt(
     turn: int | None = None,
     goal_notes: Mapping[str, str] | None = None,
     review: GoalReviewContext | None = None,
+    tips: Sequence[Tip] | None = None,
 ) -> Prompt:
     """The reflection call's prompt. ``goal_notes`` and ``Observation.events_text`` are shown as in
     ``build_prompt`` (``goal_check``, ``event_log``). ``observation`` is the game as it is now
@@ -2221,7 +2235,7 @@ def build_reflection_prompt(
         dialog = _trim_block(observation.dialog_text)
         body.append(("dialog", _section("Dialog", dialog or NONE_MARKER)))
         context_parts.append(dialog)
-    body += tips_section(config)
+    body += tips_section(config, tips, observation.location)
     body += character_section(config, knowledge)
     if switches.event_log and switches.ram_facts and (observation.events_text or "").strip():
         body.append(("events", _section(EVENTS_TITLE, observation.events_text.strip("\n"))))

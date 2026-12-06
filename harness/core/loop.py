@@ -94,6 +94,17 @@ under ``loop_detection``) or after a model turn skipped for an invalid reply (no
 a thinking cut); reflections as ``model.thinking_reflections`` says; story calls never. Without it the
 loop passes no level and every call asks for ``model.thinking``, as before.
 
+Tips (WP8.29): the loop keeps a ``TipBook`` of the config's tips (under ``help.tips``) and the operator's
+(operator kinds ``tip``, ``tip_edit``, ``tip_on``, ``tip_off``, ``tip_remove``; ``TIP_KINDS``). Each prompt shows
+the tips that are on and whose places hold the player (``Observation.location``), the operator's whatever
+``help.tips`` says; reflections show them too. An operator tip with ``turns`` counts the model turns that showed
+it (not a prompt the server never answered) and ends after that many (interventions.jsonl ``tip_ended``,
+``extra["tips_ended"]``). Each turn record has ``extra["tips_shown"]`` while the book holds any tip. Every
+operator change makes the trial assisted; the book is kept in each checkpoint's ``.loop.json`` (``tips``) once
+the operator has changed it, carried by a resume with memory (logged again, so that trial is assisted too),
+and set back to the config's tips by a ``checkpoint_load``. The observer's ``tips`` event (and ``turn_start``'s
+``tips``) carries the book for the watch window.
+
 Operator hints are shown in ``prompt.hint_turns`` of the model's prompts (``_ActiveHint``): the turn a
 hint is given on as it was, later turns with the label "(hint given on turn N)", newest last; a prompt the
 server never answered does not count a show (``extra["hints_uncounted"]``), and each turn's list is in
@@ -378,6 +389,7 @@ from harness.core.prompt import (LadderQuestion, ladder_origin_lines, ladder_pro
                                  ladder_repeats_lines, ladder_retry_text)
 from harness.core.reply import parse_ladder_answer
 # Goal menu (WP8.28), likewise.
+from harness.core.tips import TipBook, TipEntry, operator_tip, split_ref, tip_ref
 from harness.core.goal_menu import (GOAL_MENU_SEED_OFFSET, BadPick, Candidate, choose_candidates, chosen_text,
                                     held_goals, menu_letters, menu_option, menu_prompt, parse_pick, stall_sentence)
 
@@ -1000,6 +1012,9 @@ Observer = Callable[[str, dict[str, Any]], None]
   (1, or the turn after the checkpoint a resumed trial starts from; the last turn is
   ``first_turn + budget_turns - 1``), resumed_from (None, or ``{"turn", "checkpoint"}``),
   operator_dir (the trial's ``operator/`` folder, where a watcher may write ``save.txt``)
+- ``tips``: turn, tips (``TipEntry.view`` each: id, text, source, on, places, turns, turns_left, shown,
+  shown_now), note. Right after ``trial_start`` when the trial has tips, and when a tip's turns ran out;
+  ``turn_start`` and an ``operator`` event that changed the tips carry ``tips`` too (WP8.29).
 - ``reflection_call``: turn, trigger. Only with the ``reflection`` switch: just
   before the reflection call that follows ``turn``. It comes after that turn's
   ``turn_end`` and before the next ``turn_start``. ``trigger`` is ``event``,
@@ -1172,6 +1187,12 @@ GOAL_LISTS: dict[str, Callable[[KnowledgeBase, list[str], int], list[Any]]] = {
 ``ASSISTING_KINDS``), in the CLI's choices and a line in ``_operator_note``. An operator's goals
 replacement does not set the old goals aside (``park_old=False``)."""
 
+TIP_KINDS: tuple[str, ...] = ("tip", "tip_edit", "tip_on", "tip_off", "tip_remove")
+"""Operator command kinds that change the trial's tips (``harness.core.tips.TipBook``, WP8.29):
+``tip`` (a tip: JSON ``{"text", "places", "turns"}`` or plain text with ``places:`` / ``turns:`` lines),
+``tip_edit`` (``N`` then such a tip: replaces tip N's text, places and turns), ``tip_on`` / ``tip_off``
+(``N``) and ``tip_remove`` (``N`` or ``all``). Each makes the trial assisted."""
+
 
 class _Trial:
     def __init__(self, config, adapter, model, trial, scenario, seed, idle_frames, operator, should_stop, sleep, observer=None):
@@ -1253,6 +1274,8 @@ class _Trial:
         self._hints: list[str] = []
         self._operator_notes: list[str] = []
         self._active_hints: list[_ActiveHint] = []  # hints being shown for ``prompt.hint_turns`` turns
+        # the tips: the config's (help.tips) and the operator's (WP8.29)
+        self.tips = TipBook(config.prompt.tips, bool(config.help.tips))
         self._last_comment: tuple[int, str] | None = None  # (turn, text) of the previous turn's comment
         # help.character (WP8.22): the last few comments (turn, text), and answered turns since the last one
         self._recent_comments: deque[tuple[int, str]] = deque(maxlen=REWORDED_WINDOW)
@@ -1335,6 +1358,7 @@ class _Trial:
             if self.resume.keep_memory:
                 self._inherit_stuck(self.resume.checkpoint)
                 self._inherit_hints(self.resume.checkpoint)
+                self._inherit_tips(self.resume.checkpoint, self.resume.turn + 1)
                 self._inherit_explore(self.resume.checkpoint)
                 self._inherit_menu(self.resume.checkpoint)
                 if self.story is not None:
@@ -1354,6 +1378,8 @@ class _Trial:
             resumed_from=None if self.resume is None else {"turn": self.resume.turn, "checkpoint": str(self.resume.checkpoint)},
             operator_dir=str(self.operator.dir),
         )
+        if self.tips.entries:  # the watch window lists the tips before the first turn
+            self.notify("tips", turn=first - 1, tips=self.tips.listing(None))
         for turn in range(first, first + self.scenario.budget_turns):
             if self.should_stop():
                 self.result.end_reason = "stopped"
@@ -1476,6 +1502,7 @@ class _Trial:
             explore_info = {"offered": offered, "turns_left": left if offered else 0, "opened": opened,
                             "sent": False, "used": False}
         sheet_info = self._character_step(turn, observation)   # help.character: before the first prompt only
+        tips_now = self.tips.shown_at(observation.location)   # config and operator tips for this place (WP8.29)
         self._moment_asked, self._pending_moment = self._pending_moment, None   # asked in knowledge_notice
         prompt = build_prompt(
             self.config,
@@ -1501,6 +1528,7 @@ class _Trial:
             plan_missing=plan_missing,
             goal_notes=goal_notes,
             explore_offer=explore_offer,
+            tips=[e.tip for e in tips_now],
         )
         self.recall = ()
         self.knowledge_notice = None
@@ -1541,6 +1569,8 @@ class _Trial:
             record.extra["walk_reminder"] = {"blocked": blocked_turns[0], "of": blocked_turns[1], "shown": reminder_shown}
         if hints_shown:
             record.extra["hints_shown"] = hints_shown  # logged whatever the switches say
+        if self.tips.entries:  # only while there is a tip: records of runs without tips are as before
+            record.extra["tips_shown"] = [_tip_shown(e) for e in tips_now]
         if ops:
             record.extra["operator"] = ops  # what the operator did before this turn, in order
         if operator_note:
@@ -1587,6 +1617,7 @@ class _Trial:
             stuck_level=status.level,
             nudge=nudge,
             hint=hint,
+            **self._tips_payload(observation.location),
             goals=list(self.knowledge.goals) if self.knowledge is not None else [],
             knowledge=(
                 {
@@ -1609,6 +1640,7 @@ class _Trial:
             record.extra["moment_asked"] = self._moment_asked
         parsed = self._ask_model(turn, prompt.messages, record)
         self._count_hint_shows(record, hints_shown)
+        self._count_tip_shows(turn, record, tips_now, observation.location)
         if parsed is not None and self.knowledge is not None and getattr(self.config.help, "character", False):
             said = record.extra.get("comment")
             if (isinstance(said, dict) and isinstance(said.get("text"), str) and said["text"]
@@ -2578,7 +2610,7 @@ class _Trial:
         review_ctx = self._review_context(record) if targets else None
         prompt = build_reflection_prompt(
             self.config, self.adapter_text, observation, self.knowledge, recount, reason, turn=turn,
-            goal_notes=goal_notes, review=review_ctx,
+            goal_notes=goal_notes, review=review_ctx, tips=[e.tip for e in self.tips.shown_at(observation.location)],
         )
         place_notes = self.config.help.place_notes
         character = bool(getattr(self.config.help, "character", False))
@@ -3114,6 +3146,82 @@ class _Trial:
                 h.shown += 1
         self._active_hints = [h for h in self._active_hints if h.shown < self.config.prompt.hint_turns]
 
+    def _op_status(self, status: dict[str, Any]) -> None:
+        """``status.json`` for a person at a shell, with the tips as ``operator DIR status`` lists them."""
+        if self.tips.entries:
+            status = {**status, "tips": [e.line() for e in self.tips.entries]}
+        self.operator.status(status)
+
+    def _tips_payload(self, location: str | None) -> dict[str, Any]:
+        """``{"tips": [...]}`` for the observer while the book holds a tip (``TipEntry.view``)."""
+        return {"tips": self.tips.listing(location)} if self.tips.entries or self.tips.changed else {}
+
+    def _count_tip_shows(self, turn: int, record: TurnRecord, shown: list[TipEntry], location: str | None) -> None:
+        """After the model call: the tips with ``turns`` shown in that prompt count one more show, unless the
+        server never answered; those used up end, logged as ``tip_ended`` (not an intervention that helps)."""
+        if not shown or ((record.invalid_reason or "").startswith("model_error") and not record.reply_raw):
+            return
+        ended = self.tips.count(shown)
+        if not ended:
+            return
+        record.extra["tips_ended"] = [_tip_shown(e) for e in ended]
+        for e in ended:
+            self.trial.log_intervention(turn, "tip_ended", f"#{e.id} {e.tip.text}")
+        self.notify("tips", turn=turn, tips=self.tips.listing(location),
+                    note=f"tip{'s' if len(ended) > 1 else ''} ended: " + ", ".join(f"#{e.id}" for e in ended))
+
+    def _inherit_tips(self, checkpoint: Path, turn: int) -> None:
+        """A trial resumed with its memory keeps the tips the checkpoint's book held once the operator had
+        changed them; each tip that differs from the config's own is logged as given again at ``turn`` (so the
+        trial is assisted, as with a carried hint)."""
+        try:
+            sidecar = json.loads(checkpoint.with_name(checkpoint.name + LOOP_SUFFIX).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return
+        if not isinstance(sidecar, dict) or "tips" not in sidecar:
+            return
+        for e in self.tips.restore(sidecar["tips"]):
+            kind = "tip" if e.tip.source == "operator" else ("tip_off" if not e.on else "tip_edit")
+            self.trial.log_intervention(turn, kind, f"carried from {checkpoint.name}: {e.line()}")
+
+    def _apply_tip(self, turn: int, kind: str, text: str) -> list[str] | None:
+        """One of ``TIP_KINDS``: change the tip book. Returns the result lines, or None when refused (the
+        refusal is logged and told, nothing changes)."""
+        try:
+            if kind == "tip":
+                entry = self.tips.add(operator_tip(text, turn))
+                result, detail, op = [f"added {entry.line()}"], entry.line(), {"tip": entry.to_json()}
+            elif kind == "tip_edit":
+                ref, rest = split_ref(text)
+                ident = int(tip_ref(ref))
+                before, after = self.tips.edit(ident, operator_tip(rest, turn), turn)
+                result, detail = [f"edited {after.line()}"], after.line()
+                op = {"before": before.to_json(), "tip": after.to_json()}
+            elif kind in ("tip_on", "tip_off"):
+                entry, changed = self.tips.set_on(int(tip_ref(text)), kind == "tip_on")
+                word = "on" if kind == "tip_on" else "off"
+                if not changed:
+                    return self._refuse_tip(turn, kind, text, f"tip #{entry.id} is already {word}")
+                result, detail, op = [f"turned {word} {entry.line()}"], entry.line(), {"tip": entry.to_json()}
+            else:  # tip_remove
+                gone = self.tips.remove(tip_ref(text, allow_all=True))
+                if not gone:
+                    return self._refuse_tip(turn, kind, text, "there are no tips to remove")
+                result = [f"removed {e.line()}" for e in gone]
+                detail, op = " | ".join(e.line() for e in gone), {"removed": [e.to_json() for e in gone]}
+        except ValueError as exc:
+            return self._refuse_tip(turn, kind, text, str(exc))
+        self._carry_ops.append({"kind": kind, "text": text, **op})
+        self._carry_intervention = Intervention(kind, detail)
+        if kind in ("tip", "tip_edit"):
+            self.detector.intervene("hint")  # new words from a human, as a hint is; turning one on or off is not
+        self.trial.log_intervention(turn, kind, detail)
+        return result
+
+    def _refuse_tip(self, turn: int, kind: str, text: str, why: str) -> None:
+        self._refuse(turn, kind, text, why)
+        return None
+
     def _checkpoint(self, path: Path, turn: int, reason: str | None = None) -> None:
         self._write_checkpoint(path, turn)
         if reason is not None:
@@ -3126,6 +3234,8 @@ class _Trial:
         hints = self._hints_state(turn)
         if hints:
             sidecar["hints"] = hints  # hints still being shown (``prompt.hint_turns``), kept by a resume
+        if self.tips.changed:
+            sidecar["tips"] = self.tips.state()  # the tips once the operator changed them (WP8.29), kept by a resume
         if self.config.help.explore_action:
             sidecar["explore"] = self.explore_window.state()  # the explore action's window, kept by a resume
         if self.config.help.goal_menu:
@@ -3271,7 +3381,7 @@ class _Trial:
         if self._stepped:
             why, self._stepped = "step_done", False
         self.notify("paused", paused=True, turn=turn, why=why)
-        self.operator.status({"paused": True, "turn": turn, "presses": 0, "time": now_iso()})
+        self._op_status({"paused": True, "turn": turn, "presses": 0, "time": now_iso()})
         print(f"[harness] paused before turn {turn} (resume: Space in the watch window, "
               f"or `python -m harness operator {self.trial.path} resume`)", file=sys.stderr)
 
@@ -3282,7 +3392,7 @@ class _Trial:
             return
         self._holding = False
         self.notify("paused", paused=False, turn=turn, why=why)
-        self.operator.status({"paused": False, "turn": turn, "stepping": why == "step", "time": now_iso()})
+        self._op_status({"paused": False, "turn": turn, "stepping": why == "step", "time": now_iso()})
 
     _stepped = False
 
@@ -3306,7 +3416,7 @@ class _Trial:
         self.notify("manual_press", turn=turn, button=button.value, executed=[b.value for b in result.executed],
                     stop_event=result.stop_event, feedback=result.feedback, frames=self.frames,
                     seen_text=list(result.seen_text))
-        self.operator.status({"paused": True, "turn": turn, "presses": len(self._burst.buttons), "time": now_iso()})
+        self._op_status({"paused": True, "turn": turn, "presses": len(self._burst.buttons), "time": now_iso()})
 
     def _end_burst(self, turn: int) -> str:
         """Write the open burst of presses as turn ``turn`` (see ``Operator``). Returns ``"manual"``."""
@@ -3394,7 +3504,7 @@ class _Trial:
             milestones_new=list(record.milestones_new), milestones=list(self.result.milestones), frames=self.frames,
             team=_members(end_team), opposing=_members(end_opposing),
         )
-        self.operator.status({"paused": self.paused, "turn": turn + 1, "presses": 0, "time": now_iso()})
+        self._op_status({"paused": self.paused, "turn": turn + 1, "presses": 0, "time": now_iso()})
         for name in record.milestones_new:
             self._checkpoint(self.trial.checkpoint_path(milestone=name), turn, "milestone")
         self._judge()
@@ -3456,17 +3566,27 @@ class _Trial:
             self.adapter.load_checkpoint(path)
             self.history = History.from_config(self.config)
             self._active_hints = []  # hints given before the load were about a game that is gone
+            tips_dropped = len(self.tips.entries) if self.tips.changed else 0
+            self.tips.reset()  # so are the operator's tips and changes: back to the config's own (WP8.29)
+            extra["tips"] = self.tips.listing(None)
             self.feedback = None
             self.seen_text = ()
             self.last_actions = None
             self.last_skipped = False
             self._last_location = None  # a load is not the model's action taking it somewhere
             self._loaded_this_turn = True
-            self._carry_ops.append({"kind": "checkpoint_load", "file": path.name})
+            self._carry_ops.append({"kind": "checkpoint_load", "file": path.name,
+                                    **({"tips_reset": tips_dropped} if tips_dropped else {})})
             self._carry_intervention = Intervention("checkpoint_load", path.name)
             self.detector.intervene("checkpoint_load")
             self.trial.log_intervention(turn, "checkpoint_load", path.name)
             result, text = [f"loaded {path.name}"], path.name
+        elif kind in TIP_KINDS:
+            got = self._apply_tip(turn, kind, text)
+            if got is None:
+                return None
+            result = got
+            extra["tips"] = self.tips.listing(self._last_location)
         elif kind in GOAL_LISTS:
             items = [" ".join(line.split()) for line in text.splitlines() if line.strip()]
             if self.knowledge is None:
@@ -3571,6 +3691,16 @@ def _operator_note(kind: str) -> str:
         "set_aside": "A human replaced your list of goals set aside; the list under Goals you set aside is theirs now.",
         "command": "A human changed the game with a testing tool.",
     }.get(kind, "A human changed something.")
+
+
+def _tip_shown(entry: TipEntry) -> dict[str, Any]:
+    """One tip as ``extra["tips_shown"]`` and ``extra["tips_ended"]`` list it."""
+    out: dict[str, Any] = {"id": entry.id, "text": entry.tip.text, "source": entry.tip.source}
+    if entry.tip.places:
+        out["places"] = list(entry.tip.places)
+    if entry.tip.turns is not None:
+        out["turns_left"] = entry.turns_left
+    return out
 
 
 def _members(members: Sequence[Any]) -> list[dict[str, Any]]:

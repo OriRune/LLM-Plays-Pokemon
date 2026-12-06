@@ -34,6 +34,8 @@ there is kept aside). ``--digest-only`` prints what the model would be shown and
 command to a running trial through its ``operator/`` folder (see ``harness.core.loop.Operator``):
 ``pause``, ``resume``, ``step``, ``release``, ``press A B UP``, ``hint TEXT``, ``goals "one" "two"``
 (one goal per argument; none clears them), ``command TEXT``, ``load CHECKPOINT``, ``save [NAME]``,
+``tip TEXT [--places "Mt. Moon,Route 4"] [--turns N]``, ``tip_edit N TEXT [--places ...] [--turns N]``,
+``tip_on N``, ``tip_off N``, ``tip_remove N|all`` (WP8.29; the numbers ``status`` lists),
 or ``status``. Given a run folder, it uses the newest trial in it.
 
 ``run --resume SOURCE`` starts a new run folder with one trial that continues from a
@@ -174,10 +176,15 @@ def _parser() -> argparse.ArgumentParser:
     operator = sub.add_parser("operator", help="send a command to a running trial (pause, resume, step, press, hint, goals, ...)")
     operator.add_argument("trial_dir", type=Path, help="the running trial's folder, or its run folder (the newest trial)")
     operator.add_argument("kind", choices=("pause", "resume", "step", "release", "press", "hint", "goals", "side_goals", "set_aside", "pinned", "command",
-                                           "load", "save", "quit", "status"))
+                                           "load", "save", "quit", "status", "tip", "tip_edit", "tip_on", "tip_off", "tip_remove"))
     operator.add_argument("text", nargs="*", help="buttons for press; the text for hint and command; one goal per argument "
                                                   "for goals, side_goals, set_aside and pinned; a checkpoint file name for load; a save name for save "
-                                                  "(quit: save and stop the run after this turn)")
+                                                  "(quit: save and stop the run after this turn); the tip's text for tip; a tip's number "
+                                                  "then its new text for tip_edit; a tip's number for tip_on, tip_off and tip_remove (or all)")
+    operator.add_argument("--places", default=None,
+                          help="tip, tip_edit: show the tip only in these places, comma-separated (\"Mt. Moon,Route 4\")")
+    operator.add_argument("--turns", type=int, default=None,
+                          help="tip, tip_edit: the tip ends after it was shown on this many model turns")
 
     summary = sub.add_parser("summary", help="rebuild summary.json from a run folder and print it")
     summary.add_argument("run_dir", type=Path)
@@ -815,6 +822,8 @@ def _cmd_operator(args: argparse.Namespace) -> int:
         else:
             state = "paused" if status.get("paused") else "running"
             _out(f"{trial}: {state} before turn {status.get('turn')}" + (f", {status['presses']} presses in this burst" if status.get("presses") else ""))
+            for line in status.get("tips") or []:
+                _out(f"  tip {line}")
         return EXIT_OK
     if not trial.joinpath("trial.json").exists():
         folder.mkdir(exist_ok=True)
@@ -825,8 +834,36 @@ def _cmd_operator(args: argparse.Namespace) -> int:
         tmp = folder / ".save.txt.tmp"
         tmp.write_text(" ".join(args.text), encoding="utf-8")
         tmp.replace(path)
+    elif args.kind in ("tip", "tip_edit"):
+        from harness.core.tips import tip_payload, tip_places, tip_ref, tip_turns
+
+        words = list(args.text)
+        ref = ""
+        if args.kind == "tip_edit":
+            if not words:
+                raise ConfigError("operator tip_edit needs the tip's number, then its text")
+            try:
+                ref = f"{tip_ref(words.pop(0))}\n"
+            except ValueError as exc:
+                raise ConfigError(f"operator tip_edit: {exc}") from None
+        text = " ".join(" ".join(words).split())
+        if not text:
+            raise ConfigError(f"operator {args.kind} needs the tip's text")
+        try:
+            places = tip_places("--places", [p for p in args.places.split(",") if p.strip()] or [""]) if args.places is not None else ()
+            turns = tip_turns("--turns", args.turns)
+        except ValueError as exc:
+            raise ConfigError(f"operator {args.kind}: {exc}") from None
+        write_command(folder, args.kind, ref + tip_payload(text, places, turns))
     else:
         kind = "checkpoint_load" if args.kind == "load" else args.kind
+        if kind in ("tip_on", "tip_off", "tip_remove"):
+            from harness.core.tips import tip_ref
+
+            try:
+                tip_ref(" ".join(args.text), allow_all=kind == "tip_remove")
+            except ValueError as exc:
+                raise ConfigError(f"operator {args.kind}: {exc}") from None
         text = "\n".join(args.text) if kind in ("goals", "side_goals", "set_aside", "pinned") else " ".join(args.text)
         if kind in ("press", "hint", "command", "checkpoint_load") and not text.strip():
             raise ConfigError(f"operator {args.kind} needs text")

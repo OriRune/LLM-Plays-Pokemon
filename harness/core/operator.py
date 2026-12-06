@@ -41,6 +41,12 @@ Kinds and their text:
 - ``pinned``: one goal per line (at most 5; an empty text clears the list). The goals only the operator can
   change: the prompt shows them before the model's own goals and nothing the model writes changes them.
 - ``command``: one line for the adapter's ``operator_command``.
+- ``tip``: a tip to show from the next prompt on (WP8.29): JSON ``{"text": "...", "places": ["Mt. Moon"],
+  "turns": 50}`` (places and turns optional), or plain text where lines ``places: Mt. Moon, Route 4`` and
+  ``turns: 50`` set those and the other lines are the tip (``harness.core.tips.operator_tip``).
+- ``tip_edit``: a tip's number, then a tip as for ``tip``: replaces that tip's text, places and turns.
+- ``tip_on``, ``tip_off``: a tip's number (a tip that is off is kept but not shown). ``tip_remove``: a
+  tip's number, or ``all``. Numbers are as the window and ``status.json`` list them (config tips 1, 2, ...).
 - ``checkpoint_load``: the file name of a checkpoint in the trial's ``checkpoints/``.
 - ``quit``: no text. At the next turn boundary (at once while paused) the loop writes a kept checkpoint
   (``manual_<turn>.state``, as ``save.txt`` does), ends the trial as ``stopped`` and the run there. It does
@@ -63,7 +69,8 @@ from typing import Any
 INBOX = "inbox"
 STATUS_FILE = "status.json"
 
-KINDS: tuple[str, ...] = ("pause", "resume", "step", "release", "press", "hint", "goals", "side_goals", "set_aside", "pinned", "command", "checkpoint_load", "quit")
+KINDS: tuple[str, ...] = ("pause", "resume", "step", "release", "press", "hint", "goals", "side_goals", "set_aside", "pinned", "command", "checkpoint_load", "quit",
+                         "tip", "tip_edit", "tip_on", "tip_off", "tip_remove")
 """Every command kind the queue carries."""
 
 PLAIN_FILES: dict[str, str] = {

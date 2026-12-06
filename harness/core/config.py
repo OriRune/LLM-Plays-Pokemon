@@ -107,7 +107,11 @@ its own measured help level, never in the defaults) shows the sentences of ``pro
 section of every prompt and reflection ("Tips from the person running this game"). They belong to the
 config (recorded in the run's ``config.toml``), not to the operator: a trial with tips is not assisted and
 the tips are not cut after ``prompt.hint_turns``. The switch on with no tips, or tips with the switch off,
-is an error.
+is an error. Since WP8.29 a tip may also be a table ``{ text = "...", places = ["Mt. Moon", "Route 4"] }``,
+shown only on turns whose location is one of those places (``harness.core.tips.place_matches``), and
+``prompt.tips_voice`` names the section's title. Tips the operator gives or changes during a run (operator
+kinds ``tip``, ``tip_edit``, ``tip_on``, ``tip_off``, ``tip_remove``) are shown whatever this switch says
+and make the trial assisted.
 
 ``character`` (opt-in, in no preset, needs ``commentary`` and ``knowledge_base``; WP8.21, the user's wish of
 Dec 3, 2026 that a run be entertaining to watch) gives the model a character sheet it writes itself before its
@@ -154,6 +158,8 @@ from dataclasses import dataclass, field, fields, replace
 from pathlib import Path
 from typing import Any, Mapping
 from urllib.parse import urlsplit
+
+from harness.core.tips import DEFAULT_VOICE, Tip, tip_places, tip_text
 
 __all__ = [
     "CharacterConfig",
@@ -341,6 +347,38 @@ def _tips(label: str, v: Any) -> tuple[str, ...]:
         if "\n" in tip or "\r" in tip:
             raise ConfigError(f"{label}[{i}]: one tip is one line; split it into several tips")
         out.append(tip)
+    return tuple(out)
+
+
+def _config_tips(label: str, v: Any) -> tuple[str | Tip, ...]:
+    """``prompt.tips``: each a one-line string (shown everywhere), or a table ``{ text = "...", places =
+    [...] }`` shown only in those places (WP8.29). A table without places is the plain string."""
+    if not isinstance(v, (list, tuple)):
+        raise ConfigError(f"{label}: expected a list of strings or tables, got {v!r}")
+    out: list[str | Tip] = []
+    for i, tip in enumerate(v):
+        item = f"{label}[{i}]"
+        try:
+            if isinstance(tip, Tip):
+                if tip.source != "config" or tip.turns is not None or tip.added is not None:
+                    raise ConfigError(f"{item}: a config tip has only text and places")
+                tip = {"text": tip.text, "places": list(tip.places)} if tip.places else tip.text
+            if isinstance(tip, Mapping):
+                unknown = sorted(set(tip) - {"text", "places"})
+                if unknown:
+                    raise ConfigError(f"{item}: unknown key {unknown[0]!r} in a tip table; a config tip has text and "
+                                      "places (turns is for the operator's tips only)")
+                if "text" not in tip:
+                    raise ConfigError(f'{item}: a tip table needs text = "..."')
+                text = tip_text(f"{item}.text", tip["text"])
+                places = tip_places(f"{item}.places", tip["places"]) if "places" in tip else ()
+                out.append(Tip(text, places) if places else text)
+            elif isinstance(tip, str):
+                out.append(tip_text(item, tip))
+            else:
+                raise ConfigError(f'{item}: expected a string or a table {{ text = "...", places = [...] }}, got {tip!r}')
+        except ValueError as exc:
+            raise ConfigError(str(exc)) from None
     return tuple(out)
 
 
@@ -793,11 +831,17 @@ class PromptConfig:
     """Goal menu: output token cap of the menu's call (thinking is off for it)."""
     menu_candidates: int = 3
     """Goal menu: goals offered at most besides "keep it" and "write your own" (at most 6)."""
-    tips: tuple[str, ...] = ()
+    tips: tuple[str | Tip, ...] = ()
     """Under ``help.tips``: sentences of game knowledge from the person running the game, shown as they are,
     one line each, in every prompt ("Tips from the person running this game"). Part of the config, so a run's
     ``config.toml`` records them; never cut and never counted as an operator's hint. A list that is not
-    empty needs the switch on, and the switch needs a list that is not empty."""
+    empty needs the switch on, and the switch needs a list that is not empty. An item is a string, or a
+    table ``{ text = "...", places = ["Mt. Moon"] }`` shown only on turns in those places (WP8.29)."""
+    tips_voice: str = DEFAULT_VOICE
+    """The title of the tips section (config and operator tips): ``"operator"`` ("Tips from the person running
+    this game"), ``"thought"`` ("A thought comes to you"), ``"voice"`` ("A voice from the deep tells you"),
+    ``"memory"`` ("Something your grandma told you comes back to you"), or any other text, used as the title
+    as written (``harness.core.tips.tips_title``)."""
     reply_rescue: bool = True
     """A reply that is not JSON alone but holds exactly one complete JSON object (prose before it, a
     code fence after a sentence) is used, and the turn record says it was rescued. False keeps the
@@ -850,7 +894,11 @@ class PromptConfig:
         _bool("prompt.target_with_goals", self.target_with_goals)
         _bool("prompt.comments_in_history", self.comments_in_history)
         _str("prompt.map_style", self.map_style)
-        _set(self, "tips", _tips("prompt.tips", self.tips))
+        _set(self, "tips", _config_tips("prompt.tips", self.tips))
+        voice = _str("prompt.tips_voice", self.tips_voice)
+        if "\n" in voice or "\r" in voice:
+            raise ConfigError("prompt.tips_voice: one line")
+        _set(self, "tips_voice", " ".join(voice.split()))
         if self.goal_review_limit not in ("plan", "drop"):
             raise ConfigError(f'prompt.goal_review_limit: must be "plan" or "drop", got {self.goal_review_limit!r}')
 
@@ -1240,6 +1288,8 @@ def _toml_value(v: Any) -> str:
         return _toml_str(str(v))
     if isinstance(v, str):
         return _toml_str(v)
+    if isinstance(v, Tip):  # a config tip with places (WP8.29), as the inline table it was read from
+        return "{ " + f"text = {_toml_str(v.text)}, places = {_toml_value(v.places)}" + " }"
     raise TypeError(f"cannot write {v!r} as TOML")
 
 

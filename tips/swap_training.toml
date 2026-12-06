@@ -1,0 +1,4 @@
+# The swap-training tip of the *_tip_swap.toml configs (skills test H4, WP5.5). Shown everywhere.
+# A library file holds one tip (name, text, and optional places and turns), or several as [[tip]] tables.
+name = "Swap training"
+text = "To train a weak Pokémon safely: put it first in your party so it starts the battle, then on the first turn choose POKéMON and switch to a strong one, which wins the battle. Both share the experience."

@@ -1,0 +1,3 @@
+# The catch tip of configs/bench_strata_qwen4_tip_catch.toml (skills test H3, WP5.5). Shown everywhere.
+name = "Catch a wild Pokémon"
+text = "You can catch a wild Pokémon: in a wild battle choose BAG, then a Poké Ball, then USE. It works best when the wild Pokémon's HP is low. A caught Pokémon joins your party (up to 6) and can fight for you."

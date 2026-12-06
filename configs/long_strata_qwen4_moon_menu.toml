@@ -1,0 +1,55 @@
+# The long Qwen 4 game (configs/long_strata_qwen4_from_hosted.toml, run 20261205-023304_*, paused by the user at turn
+# 5167 in Viridian City and saved) continued overnight Dec 5-6, 2026 by the user's choice: its own memory as it was,
+# on the code after WP7.50-WP7.52, plus two helps: the Mt. Moon route tip (shown only in Mt. Moon and Route 4) and
+# the goal menu (WP8.28). Exactly that config otherwise. The tip is in the config, so a help level (WP8.29), not an operator tip.
+#   .venv/bin/python -m harness run configs/long_strata_qwen4_moon_menu.toml --resume <the saved run> --budget 3500
+
+[model]
+base_url = "http://127.0.0.1:8080/v1"
+name = "Qwen4-35B-A3B-UD-Q4_K_M"
+temperature = 0.2
+max_tokens = 500
+thinking = "medium"
+thinking_style = "reasoning_effort"
+thinking_max_tokens = 2000
+thinking_reflections = "none"
+# Strata can be ended by earlyoom and restarts in one to three minutes (AGENTS.md, outage wait).
+outage_wait_s = 300
+request_timeout_s = 180.0
+json_schema = false
+
+[help]
+tips = true
+goal_menu = true
+preset = "full"
+notes = false
+commentary = true
+knowledge_base = true
+reflection = true
+side_goals = true
+pathfinder = true
+walk_around = true
+place_notes = true
+thinking_on_demand = true
+explore_target = true
+menu_choice = true
+asked_line = true
+event_log = true
+goal_check = true
+
+[run]
+scenario = "open_run"
+trials = 1
+rom_path = "../Pokemon Fire Red.gba"
+runs_dir = "../runs"
+base_seed = 1000
+checkpoint_interval = 50
+
+# The rays map (row spans plus what lies along the four lines from the player): Gemma 12B answered
+# 92% of 423 questions about real maps right with it, 84% with spans, 73% with the grid (tools/probe_map.py).
+[prompt]
+tips = [
+  { text = "Mt. Moon, the way through to Cerulean City: in Mt. Moon - 1F take the entrance at (5,6) down to B1F. In B1F walk to the entrance at (22,18) down to B2F. In B2F a scientist guards two fossils at (13,7) and (14,7): beat him, then face a fossil, press A and answer YES to take it, which opens the way west to the ladder at (5,10). That ladder leads up to a small part of B1F whose exit at (45,4) leads out to Route 4, and Route 4 goes east to Cerulean City.", places = ["Mt. Moon", "Route 4"] },
+]
+map_style = "rays"
+choice_types = false
