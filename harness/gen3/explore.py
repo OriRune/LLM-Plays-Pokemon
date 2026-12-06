@@ -2447,18 +2447,24 @@ class Explorer:
         own tiles, the current place when every coordinate lies inside it and no other place holds as
         many as half of them. In the Qwen3.8 Flash game of Dec 3, 2026 "In Route 4, ... cannot move up
         from (21,10) to (21,9), ..." (seven coordinates, written on Route 4) was stamped "Pewter City -
-        Museum 1F", where (21,9) is a person."""
+        Museum 1F", where (21,9) is a person.
+
+        Since Dec 6, 2026: a named place that holds none of the coordinates gives way to the current
+        place when the current place holds one: "Navigate to the ladder at (5,10) to reach the exit to
+        Route 4", written in Mt. Moon - B2F where (5,10) is the ladder, was stamped "Route 4"."""
         coords = coords_in(text)
         if not coords:
             return None
         hits = [o for o in sorted(self.maps.values(), key=lambda o: o.key)
                 if any(_holds(o, c) for c in coords)]
         named = _named_in(text, self.maps.values())
-        if named:
-            holding = [o for o in named if o.key in {h.key for h in hits}]
+        holding = [o for o in named if o.key in {h.key for h in hits}]
+        if holding:
             return (holding[0] if len(holding) == 1 else named[0]).name
         if any(o.key == key for o in hits):
             return self.maps[key].name
+        if named:
+            return named[0].name
         here = self.maps.get(key)
         if here is not None and hits and all(here.inside(*c) for c in coords) \
                 and max(sum(_holds(o, c) for c in coords) for o in hits) * 2 < len(coords):

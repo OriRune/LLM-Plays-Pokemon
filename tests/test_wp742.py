@@ -92,6 +92,10 @@ def test_a_text_written_on_route_4_about_route_4_is_stamped_route_4():
     assert ex.place_of("3.22", "In Pewter City - Museum 1F, look at (2,2)") == "Pewter City - Museum 1F"
     assert ex.place_of("3.22", "Go to Pewter City and look at (2,2)") == "Pewter City"
     assert ex.place_of("3.22", "Explore Route 4") is None                    # no coordinate: as before
+    # a place named only as where the goal leads, while the coordinate is a thing of the current place
+    # (Dec 6, 2026: the B2F ladder goal "... to reach the exit to Route 4" was stamped "Route 4")
+    assert ex.place_of("6.0", "Talk to the man at (21,9) to learn about Route 4") == "Pewter City - Museum 1F"
+    assert ex.place_of("3.22", "Talk to the man at (21,9) to learn about Route 4") == "Route 4"  # not here: named
 
 
 # --- 4. a walk cut short -------------------------------------------------------------------------
