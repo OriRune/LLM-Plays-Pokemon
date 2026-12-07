@@ -49,9 +49,16 @@ examined in its place that used exits reach, as a closed question at the end of 
 ``{"test": 1}``). Never that the claim is false. What a test showed is added to that claim's line for
 ``prompt.claim_test_cooldown`` turns (``ClaimChecker.verdicts``: "Tested on turn N: you reached the west side of
 Mt. Moon - B2F (middle part) and saw new ground there."); the harness never edits the claim.
+
+Since WP8.49: only claims the prompt can show are offered (side goals under ``side_goals``, notes under
+``place_notes``); an offer, its cooldown and what a test showed are kept under the claim's identity
+(``claim_identity``: where it is, its key, its words, its place), so a rewritten entry or a claim no longer shown
+ends the open offer and never inherits a result; and ``strip_claim_lines`` takes off only a line as the
+harness writes it (a lead with its colon, "Tested on turn N:"), not words that merely look like one.
 """
 from __future__ import annotations
 
+import json
 import re
 from dataclasses import dataclass, field
 from typing import Any, Callable
@@ -95,10 +102,14 @@ AS_ABOVE = "{place}: as above."
 TESTED_LEAD = "Tested on turn"
 """The start of what a claim's test showed (``claim_test``, WP8.43), added to the claim's line."""
 
-_COPIED = re.compile(r"\s*\((?:" + "|".join(re.escape(lead) for lead in (*(lead for _, lead in LEADS), *OLD_LEADS,
-                                                                        TESTED_LEAD))
-                     + r"|"
-                     + re.escape(SAME_AS.split("{")[0][1:]) + r").*$", re.S | re.I)
+_COPIED = re.compile(r"\s*\((?:(?:" + "|".join(re.escape(lead) for lead in (*(lead for _, lead in LEADS), *OLD_LEADS))
+                     + r"):\s"
+                     + r"|" + re.escape(TESTED_LEAD) + r" \d+:\s"
+                     + r"|" + re.escape(SAME_AS.split("{")[0][1:]) + r".*?\babove\.\)"
+                     + r").*$", re.S | re.I)
+"""A claim line as the harness writes it: a lead with its colon ("Tested on turn N:"), or the whole pointer
+back. A text that merely holds the words ("Route 4 (Tested on turn 7) check the east door") is not one
+(WP8.49: the looser match had cut such a goal to "Route 4" in every write and load)."""
 
 
 def strip_claim_lines(text: str) -> str:
@@ -189,6 +200,11 @@ class Claim:
     hidden: bool = False
     """Left out of "What you know that matches now" by ``prompt.claim_expiry_turns``."""
 
+    @property
+    def identity(self) -> str:
+        """What a claim's test is kept under (``claim_identity``)."""
+        return claim_identity(self.where, self.key, self.text, self.written)
+
     def to_json(self) -> dict[str, Any]:
         data: dict[str, Any] = {"in": self.where, "key": self.key, "cue": self.cue}
         if self.written:
@@ -217,8 +233,9 @@ class ClaimChecker:
     _shown_lines: dict[str, str] = field(default_factory=dict)
     _said: set[str] = field(default_factory=set)
     verdicts: dict[str, str] = field(default_factory=dict)
-    """``claim_test`` (WP8.43): claim key (``Claim.key``) -> "Tested on turn N: ...", added to that claim's
-    line while it is shown. Empty without the switch."""
+    """``claim_test`` (WP8.43): the claim's identity (``Claim.identity``: where it is, its key, its words and
+    its place, WP8.49) -> "Tested on turn N: ...", added to that claim's line while it is shown. Empty
+    without the switch."""
 
     def evidence(self, text: str, written: str | None, about: str | None) -> Evidence | None:
         key = (text, written, about)
@@ -261,7 +278,7 @@ class ClaimChecker:
         the adapter knows nothing of its places)."""
         if claim is None or not self.show:
             return ""
-        tested = self.verdicts.get(claim.key)
+        tested = self.verdicts.get(claim.identity)
         if claim.evidence is None:
             if not tested:
                 return ""
@@ -338,19 +355,39 @@ class ClaimCandidate:
     written: str | None = None
     about: str | None = None
 
+    @property
+    def identity(self) -> str:
+        """What its offer, its cooldown and its test's result are kept under (``claim_identity``)."""
+        return claim_identity(self.where, self.key, self.text, self.written)
 
-def candidates_for_test(knowledge: Any, place: str | None) -> list[ClaimCandidate]:
+
+def claim_identity(where: str | None, key: str | None, text: str | None, written: str | None) -> str:
+    """One claim as a string (WP8.49): where it is (goal, side goal, place note, entry), its key (an entry's
+    name), its words and the place it was written in. An offer, its cooldown and what a test showed are bound
+    to it, so an entry rewritten under the same name with another claim, or a note on another place with the
+    same words, is a claim of its own: the old result is never shown under the new words."""
+    return json.dumps([where or "", key or "", " ".join(str(text or "").split()), written or None],
+                      ensure_ascii=False)
+
+
+def candidates_for_test(knowledge: Any, place: str | None, *, side_goals: bool = True,
+                        place_notes: bool = True) -> list[ClaimCandidate]:
     """The texts of the knowledge base that hold a negative route claim, in the order a test is offered for
-    them: the goals, the side goals, the notes on ``place``, then the memory entries, last written first."""
+    them: the goals, the side goals, the notes on ``place``, then the memory entries, last written first.
+    Only from what the prompt can show (WP8.49): the side goals only with ``side_goals`` (the switch), the
+    notes only with ``place_notes``; a memory saved while a switch was on keeps them, unseen."""
     out: list[ClaimCandidate] = []
-    for where, goals, stamp_of in (("goal", getattr(knowledge, "goals", ()), knowledge.goal_stamp),
-                                   ("side_goal", getattr(knowledge, "side_goals", ()), knowledge.side_goal_stamp)):
+    lists = [("goal", getattr(knowledge, "goals", ()), knowledge.goal_stamp)]
+    if side_goals:
+        lists.append(("side_goal", getattr(knowledge, "side_goals", ()), knowledge.side_goal_stamp))
+    for where, goals, stamp_of in lists:
         for g in goals:
             if negative_cue(g):
                 stamp = stamp_of(g)
                 out.append(ClaimCandidate(where, g, g, g, stamp.place if stamp else None,
                                          stamp.about if stamp else None))
-    notes = knowledge.place_notes(place) if place is not None and hasattr(knowledge, "place_notes") else ()
+    notes = knowledge.place_notes(place) if place_notes and place is not None and hasattr(knowledge, "place_notes") \
+        else ()
     for n in notes:
         if negative_cue(n.text):
             out.append(ClaimCandidate("place_note", n.text, n.text, n.text, place, place))

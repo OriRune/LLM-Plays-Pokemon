@@ -1132,9 +1132,9 @@ class ClaimTestWindow:
         self.windows = 0
         self.offers = 0
         self.last_offered: dict[str, int] = {}
-        """Claim key -> the turn it was last offered."""
+        """Claim identity (``open``'s ``ident``) -> the turn it was last offered."""
         self.tests: dict[str, dict[str, Any]] = {}
-        """Claim key -> ``{"turn", "text"}``: what its last test showed."""
+        """Claim identity -> ``{"turn", "text"}``: what its last test showed."""
 
     def begin(self, notice: bool, turn: int | None = None) -> tuple[bool, bool]:
         """At a model turn's prompt: ``(an offer may be opened now, a window was opened by this turn)``. An
@@ -1157,12 +1157,16 @@ class ClaimTestWindow:
         last = self.last_offered.get(key)
         return last is None or turn - last >= self.cooldown
 
-    def open(self, offer: dict[str, Any], key: str, turn: int) -> None:
-        self.offer = {**offer, "key": key, "turn": turn}
+    def open(self, offer: dict[str, Any], key: str, turn: int, ident: str | None = None) -> None:
+        """Open an offer for the claim ``key`` (as logged); ``ident``, the claim's identity (where it is, its
+        words, its place: ``claims.claim_identity``, WP8.49), is what the cooldown and the test's result are
+        kept under (``key`` when not given)."""
+        ident = key if ident is None else ident
+        self.offer = {**offer, "key": key, "id": ident, "turn": turn}
         self.left = self.turns_after + 1
         self.offered_in_window = True
         self.offers += 1
-        self.last_offered[key] = turn
+        self.last_offered[ident] = turn
 
     @property
     def open_now(self) -> bool:
@@ -1187,7 +1191,7 @@ class ClaimTestWindow:
         self.tests[key] = {"turn": turn, "text": text}
 
     def verdicts(self, turn: int) -> dict[str, str]:
-        """Claim key -> "Tested on turn N: ..." for the tests of the last ``cooldown`` turns."""
+        """Claim identity -> "Tested on turn N: ..." for the tests of the last ``cooldown`` turns."""
         return {k: f"Tested on turn {v['turn']}: {v['text']}" for k, v in self.tests.items()
                 if turn - v["turn"] < self.cooldown}
 

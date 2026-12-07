@@ -20,7 +20,9 @@ has both:
   used way reaches is never offered, though the game may have shown it.
 - (b) something there not examined that the planner's walks reach: an exit seen and never used, arrived
   through or tried (edges first), else a side of the place never on screen that some tile reached would
-  bring into view. In the player's place and part the walks are those from where the player stands
+  bring into view; never a side whose edge line was mostly on screen (``explore._edge_seen``, WP7.31: only a
+  part of it is left, and the player may have crossed that edge; WP8.49 made the player's own place follow
+  this rule too). In the player's place and part the walks are those from where the player stands
   (``ways``); elsewhere, what the planner reached on the latest visits (``MapMemory.reach``, less what lies
   past a stop in force), as the "elsewhere" lists take it.
 
@@ -136,6 +138,10 @@ def _local(ex: Explorer, m: MapMemory, at: tuple[int, int], ways) -> tuple[str, 
         g = min(found, key=lambda r: r[:4])[-1]
         return "exit", list(g.tiles[0]), _exit_words(g)
     for side in _sides_by_size(f.sides(), m):
+        # a side whose edge line was mostly on screen (WP7.31) is a part of a side seen, not a side "never
+        # on screen": the player may have crossed that edge (WP8.49, as ``_elsewhere``)
+        if _edge_seen(m, side):
+            continue
         if _side_tile(f, side) is not None:
             return "side", side, SIDE_WORDS[side]
     return None

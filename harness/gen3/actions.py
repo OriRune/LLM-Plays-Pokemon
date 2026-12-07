@@ -404,7 +404,8 @@ an offer open, and TARGET is the adapter's own data for it (``claimtest.offer``)
   links of this map start the shortest way the player has used toward the target's place (``hop``: the exit
   tile is chosen as a go_to chooses it, walked to, and gone through, an edge crossed with one press), or the
   tile to walk to in that place (``final``: for an exit, the tile it is used from; the test never goes
-  through it), or that it is already examined (``seen``) or out of reach (``no_way``). At most
+  through it: for an exit mat or side stairs, whose tile is the one it is used from, the plan's last press,
+  the one that warps, is left out, WP8.49), or that it is already examined (``seen``) or out of reach (``no_way``). At most
   ``MAX_TEST_EXITS`` exits. Each leg is a ``_TestLeg`` walk under the usual stop events (a battle, a dialog,
   a scripted stop, a new screen), listed in ``details['walks']``; an exit that leads into a scene stops it.
 - ``ActResult.claim_test`` is ``ClaimTestRun.summary()``: ``used``, ``outcome``, and ``verdict``, what the
@@ -1505,6 +1506,8 @@ class _TestLeg(WalkRun):
 
     exit_label: str | None = None        # the exit it goes through ("door (26,26)"), None for the final walk
     entered: str | None = None           # the place it entered
+    approach: bool = False               # the final walk to an exit: to the tile it is used from, never through
+                                         # it (an exit mat's or side stairs' plan ends with the press that warps)
 
 
 @dataclass
@@ -2653,6 +2656,12 @@ class Executor:
         else:
             planned = pathfind.plan_avoiding(terrain, start, level, walk.aim, walk.stops, jumps=walk.jumps)
         walk.avoided = planned.avoided
+        route = planned.route
+        if route is not None and route.kind == "warp" and getattr(walk, "approach", False) and route.steps:
+            # A claim's test stands where an exit is used from and does not use it (WP8.49): a walk onto an
+            # exit mat or side stairs ends with the press that warps, which is left out.
+            route = pathfind.Route("arrive", route.stand, route.stand, route.steps[:-1], grass=route.grass)
+            planned = pathfind.Planned(route, planned.avoided)
         over = pathfind.crossed(planned.route, walk.stops)
         if over is not None and walk.over_stop is None:
             walk.over_stop = over
@@ -2921,6 +2930,7 @@ class Executor:
             ct.legs.append(leg)
             if what == "final":
                 leg.target = tuple(data)
+                leg.approach = spec.get("kind") == "exit"
                 before, cleared, event = self._walk(leg, index, before, cleared, log, settles, records)
                 ct.ended = "arrived" if event is None else leg.ended
                 break

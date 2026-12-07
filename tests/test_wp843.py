@@ -21,7 +21,7 @@ from pathlib import Path
 import pytest
 
 from harness.core.claims import (EVIDENCE_OPEN, TEST_AGAIN_TEXT, TEST_UNAVAILABLE_TEXT, ClaimChecker,
-                                 candidates_for_test, claim_test_offer_text, strip_claim_lines)
+                                 candidates_for_test, claim_identity, claim_test_offer_text, strip_claim_lines)
 from harness.core.config import PRESETS, ConfigError, HelpConfig, parse_config
 from harness.core.interfaces import ActResult, Button, ClaimTest, Observation, Press, Scenario
 from harness.core.loop import ResumeFrom, run_trial
@@ -145,7 +145,8 @@ def test_a_tested_claim_carries_its_result_on_its_line_and_a_copy_is_taken_off()
             return {"places": ["Corridor"], "clauses": [{"kind": "open", "place": "Corridor",
                                                          "text": "In Corridor, its east end was never seen."}]}
 
-    chk = ClaimChecker(Ask(), show=True, verdicts={CLAIM: "Tested on turn 7: you reached the east end."})
+    chk = ClaimChecker(Ask(), show=True, verdicts={claim_identity("goal", CLAIM, CLAIM, None):
+                                                   "Tested on turn 7: you reached the east end."})
     line = chk.line_for(chk.check("goal", CLAIM, CLAIM), "goal 1")
     assert line == (f"({EVIDENCE_OPEN}: In Corridor, its east end was never seen. "
                     "Tested on turn 7: you reached the east end.)")
@@ -251,6 +252,11 @@ def _run(tmp_path, script, *, budget=8, help_=None, prompt=None, game=None, resu
     game = game or TestingCorridor()
     model = RoutingModel(script)
     trial = RunLog(config).trial(trial_no, seed=trial_no, idle_frames=0)
+    if resume is not None and resume.keep_memory:
+        # as the runner's ``_carry_memory``: the checkpoint's knowledge base goes with a resume that keeps memory
+        kb = resume.checkpoint.with_name(resume.checkpoint.name + ".knowledge.json")
+        if kb.is_file():
+            trial.knowledge_path.write_bytes(kb.read_bytes())
     scenario = Scenario("c", "c", tmp_path / "none.state", None, budget)
     result = run_trial(config, game, model, trial, scenario, seed=trial_no, idle_frames=0, sleep=lambda s: None,
                        resume=resume)

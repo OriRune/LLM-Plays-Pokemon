@@ -418,6 +418,7 @@ from harness.core.recap import RECAP_SUFFIX, Recap, RecapKeeper, allowed_views, 
 from harness.core.claims import ClaimChecker
 # The claim's test (WP8.43), imported apart so that the lists above stay as they were.
 from harness.core.claims import TEST_AGAIN_TEXT, TEST_UNAVAILABLE_TEXT, candidates_for_test, claim_test_offer_text
+from harness.core.claims import claim_identity  # WP8.49
 from harness.core.interfaces import ClaimTest
 from harness.core.stuck import ClaimTestWindow
 from harness.core.story import STORY_SEED_OFFSET, STORY_SUFFIX, StoryEntry, StoryKeeper, Stretch, write_entry
@@ -767,6 +768,12 @@ def _usable_offer(found: Any) -> bool:
     """An answer of the adapter's ``claim_test_offer`` the loop can use (``claim_test``, WP8.43)."""
     return isinstance(found, dict) and isinstance(found.get("what"), str) and isinstance(found.get("reached"), str) \
         and isinstance(found.get("target"), dict)
+
+
+def _offer_identity(offer: dict[str, Any]) -> str:
+    """The identity of the claim an open offer is about (``claims.claim_identity``, WP8.49), from the offer's
+    own fields: also for an offer saved before the identity was kept."""
+    return claim_identity(offer.get("where"), offer.get("key"), offer.get("text"), offer.get("written"))
 
 
 def describe_presses(presses: Sequence[Action]) -> str:
@@ -2134,6 +2141,10 @@ class _Trial:
         o = w.offer
         info.update(claim={"in": o.get("where"), "key": o.get("key"), "text": o.get("claim")},
                     target=o.get("target"), offer_turn=o.get("turn"))
+        if not made and not self._claim_still_held(o, observation):
+            w.offer, w.left = None, 0       # rewritten, taken off, or no longer shown under these switches (WP8.49)
+            info["closed"] = "claim_changed"
+            return info, None
         if not free:
             return info, None
         if not made and not self._refresh_claim_test(o):
@@ -2152,8 +2163,8 @@ class _Trial:
         ask = getattr(self.adapter, "claim_test_offer", None)
         if ask is None:
             return False
-        for c in candidates_for_test(self.knowledge, observation.location):
-            if not self.claim_tests.may_offer(c.key, turn):
+        for c in self._claim_candidates(observation):
+            if not self.claim_tests.may_offer(c.identity, turn):
                 continue
             try:
                 found = ask(c.text, written=c.written, about=c.about)
@@ -2162,9 +2173,24 @@ class _Trial:
             if _usable_offer(found):
                 self.claim_tests.open({"where": c.where, "claim": c.claim, "text": c.text, "written": c.written,
                                        "about": c.about, "what": found["what"], "reached": found["reached"],
-                                       "target": found["target"]}, c.key, turn)
+                                       "target": found["target"]}, c.key, turn, c.identity)
                 return True
         return False
+
+    def _claim_candidates(self, observation: Observation) -> list:
+        """The claims a test may be offered for: only from what this run's switches show (WP8.49)."""
+        help_ = self.config.help
+        return candidates_for_test(self.knowledge, observation.location, side_goals=bool(help_.side_goals),
+                                   place_notes=bool(help_.place_notes))
+
+    def _claim_still_held(self, offer: dict[str, Any], observation: Observation) -> bool:
+        """The open offer's claim is still one the knowledge base holds and the prompt shows, in the same words
+        and place (WP8.49): an entry rewritten under the same name, a goal taken off, a note on a place left or
+        a list whose switch is now off ends the offer (also one restored from ``.loop.json``)."""
+        if self.knowledge is None:
+            return False
+        ident = _offer_identity(offer)
+        return any(c.identity == ident for c in self._claim_candidates(observation))
 
     def _refresh_claim_test(self, offer: dict[str, Any]) -> bool:
         """An offer shown again on a later turn says what the game shows from where the player is now: the adapter
@@ -2203,7 +2229,7 @@ class _Trial:
             info["walk"] = walk
             offer = self.claim_tests.offer
             if info.get("offered") and offer is not None and isinstance(walk.get("verdict"), str) and walk["verdict"]:
-                self.claim_tests.note_verdict(str(offer.get("key")), turn, walk["verdict"])
+                self.claim_tests.note_verdict(_offer_identity(offer), turn, walk["verdict"])
         unavailable = (walk.get("outcome") in ("unavailable", "again") if walk is not None
                        else result.stop_event == "test_unavailable")
         if info["sent"] and unavailable and not info.get("offered"):
