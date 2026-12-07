@@ -76,6 +76,9 @@ with ``goal_ladder``; WP8.28, the user's decision of Dec 4, 2026) asks, where th
 question about the oldest goal held long without getting anywhere: keep it, take one of a few goals made
 only from texts that turn's prompt showed (the exploration target line, the asked line, the untried list),
 or write one's own (``[prompt] menu_*``; see ``harness.core.loop``, "Goal menu").
+``recap`` (opt-in, in no preset, needs ``knowledge_base``; WP8.34) shows, after the goals, "What you did
+earlier": short recaps of the last few stretches of play older than the turn history (``[prompt] recap_*``;
+``harness.core.recap``). The harness's recaps are built and logged in every run; the switch only shows them.
 ``menu_choice`` (needs ``dialog_text``; on in ``full`` and ``text_only`` since Dec 1, 2026, the user's
 decision after the 12B won 10 of 10 of two battle tests with it and 2 and 5 of 10 without) lets a reply
 pick an entry of the menu on screen by its name (``{"choose": "FIGHT"}``), the adapter moving the cursor
@@ -230,6 +233,7 @@ HELP_SWITCHES: tuple[str, ...] = (
     "character",
     "naming",
     "goal_menu",
+    "recap",
 )
 
 # ---- NOT YET IMPLEMENTED ---------------------------------------------------
@@ -249,7 +253,8 @@ NOT_IMPLEMENTED_SWITCHES: frozenset[str] = frozenset(
 OPT_IN_SWITCHES: frozenset[str] = frozenset(
     {"knowledge_base", "reflection", "commentary", "side_goals", "pathfinder", "place_notes", "walk_around",
      "thinking_on_demand", "explore_target", "visit_record", "goal_check", "event_log",
-     "asked_line", "goal_review", "goal_ladder", "explore_action", "tips", "character", "naming", "goal_menu"}
+     "asked_line", "goal_review", "goal_ladder", "explore_action", "tips", "character", "naming", "goal_menu",
+     "recap"}
 )
 
 _BASELINE_ON = frozenset(
@@ -589,6 +594,7 @@ class HelpConfig:
     character: bool | None = None
     naming: bool | None = None
     goal_menu: bool | None = None
+    recap: bool | None = None
 
     def __post_init__(self) -> None:
         _str("help.preset", self.preset)
@@ -678,6 +684,10 @@ class HelpConfig:
             raise ConfigError(
                 "help: help.goal_menu and help.goal_ladder are both on. Each decides what becomes of a stalled "
                 "goal in its own way; turn one of them off."
+            )
+        if self.recap and not self.knowledge_base:
+            raise ConfigError(
+                "help: help.recap needs help.knowledge_base on: the recaps of earlier play are shown after the goals"
             )
         if self.naming and not self.dialog_text:
             raise ConfigError(
@@ -849,6 +859,18 @@ class PromptConfig:
     this game"), ``"thought"`` ("A thought comes to you"), ``"voice"`` ("A voice from the deep tells you"),
     ``"memory"`` ("Something your grandma told you comes back to you"), or any other text, used as the title
     as written (``harness.core.tips.tips_title``)."""
+    recap_entries: int = 4
+    """Recaps (``help.recap``, WP8.34): how many recaps of earlier stretches "What you did earlier" shows,
+    oldest first, the newest last."""
+    recap_turns: int = 50
+    """Recaps: a stretch closes after this many turns (and at a milestone), as the story's do."""
+    recap_source: str = "harness"
+    """Recaps: ``harness`` (built from the turn records, no model call) or ``model`` (the story call in its
+    recap style; a failed call shows the harness's recap of that stretch)."""
+    recap_tokens: int = 90
+    """Recaps: a harness recap is held to about this many tokens (estimated); its least important parts go first."""
+    recap_max_tokens: int = 200
+    """Recaps: output token cap of the model's recap call (``recap_source = "model"``)."""
     reply_rescue: bool = True
     """A reply that is not JSON alone but holds exactly one complete JSON object (prose before it, a
     code fence after a sentence) is used, and the turn record says it was rescued. False keeps the
@@ -899,6 +921,12 @@ class PromptConfig:
         _set(self, "menu_gap", _int("prompt.menu_gap", self.menu_gap, 0))
         _set(self, "menu_max_tokens", _int("prompt.menu_max_tokens", self.menu_max_tokens, 1))
         _set(self, "menu_candidates", _int("prompt.menu_candidates", self.menu_candidates, 1, 6))
+        _set(self, "recap_entries", _int("prompt.recap_entries", self.recap_entries, 1, 20))
+        _set(self, "recap_turns", _int("prompt.recap_turns", self.recap_turns, 2))
+        _set(self, "recap_tokens", _int("prompt.recap_tokens", self.recap_tokens, 20))
+        _set(self, "recap_max_tokens", _int("prompt.recap_max_tokens", self.recap_max_tokens, 16))
+        if self.recap_source not in ("harness", "model"):
+            raise ConfigError(f'prompt.recap_source: must be "harness" or "model", got {self.recap_source!r}')
         _bool("prompt.reply_rescue", self.reply_rescue)
         _bool("prompt.target_with_goals", self.target_with_goals)
         _bool("prompt.comments_in_history", self.comments_in_history)

@@ -160,6 +160,7 @@ from harness.gen3.battles import BattleWatch
 from harness.gen3.cheats import Cheats
 from harness.gen3.conditions import StatusClock
 from harness.gen3.events import EventLog, read_story_bytes
+from harness.gen3.recap import recap_points as _recap_points
 from harness.gen3.evidence import goal_evidence, stop_story, story_mark
 from harness.gen3.explore import (SAME_TEXT_TIMES, Explorer, Target, WayReader, map_size, novelty_tokens, read_people,
                                   read_sign)
@@ -502,6 +503,12 @@ class Gen3Adapter:
             return self.last_target
         ways = self._ways.read(self.bridge, self.profile, key, (s.x, s.y))
         return self.explorer.target(key, s.x, s.y, ways, count=False)
+
+    def recap_points(self, record: dict, state=None) -> tuple[list, dict]:
+        """What the game says happened by one logged turn record, for the core's recaps of earlier play
+        (WP8.34): ``harness.gen3.recap.recap_points``, a pure function of the record and the state it
+        returned for the record before. Reads no RAM, so a recap built from a log afterwards agrees."""
+        return _recap_points(record, state)
 
     def place_of(self, text: str) -> str | None:
         """The location label a text (a goal) points at, or None (``Explorer.place_of``): the place

@@ -105,6 +105,7 @@ from harness.core.loop import (
 from harness.core.reply import action_json
 from harness.core.memory import KnowledgeBase, Notes
 from harness.core.model_client import ModelError
+from harness.core.recap import RECAP_SUFFIX
 from harness.core.story import STORY_SUFFIX
 from harness.core.runlog import ASSISTING_KINDS, RunLog, TrialData, TrialLog, TurnRecord, read_trial, scrub_home
 from harness.core.saves import (
@@ -667,6 +668,14 @@ def _carry_memory(
             carried["story"] = True
         else:
             lines.append("the save holds no story: it starts empty")
+    if getattr(config.help, "recap", False):
+        recap = start.with_name(start.name + RECAP_SUFFIX)
+        try:
+            count = len(json.loads(recap.read_text(encoding="utf-8")).get("recaps") or [])
+        except (OSError, ValueError, AttributeError):
+            count = 0
+        lines.append(f"the recaps of earlier play are carried over ({count})" if count
+                     else "the save holds no recaps of earlier play: they start empty")
     lines.append("the game adapter's own memory (what has been explored) is carried over")
     return carried, [line for line in lines if line]
 

@@ -708,6 +708,23 @@ The player left the house and crossed the square to the shop. Spent 34 turns wal
 Talked to two people and learned that the road north is shut. Gave up on the guard after 40 turns of trying to reach him."""
 
 
+RECAP_RULES = """You are writing a short recap for an AI player of a stretch of its own earlier play, so that later, when it no longer remembers those turns, it knows what it already tried and what came of it.
+
+You are given a digest of the stretch: the places it was in, the turns where something happened, what text came up, how many turns were lost to blocked moves, notices or skipped turns, and what the player said it was doing.
+
+Write the recap.
+- One to three plain sentences, at most 60 words, past tense, speaking to the player as "you". Nothing else: no heading, no list, no JSON.
+- Start with where you were. Then what you tried and what came of it: what failed again and again (with counts and the tiles or places the digest names), what worked, battles won or lost, items gained or used, people who said something useful.
+- Write only what the digest shows. Do not invent names, places, numbers or outcomes, do not give advice and do not guess what to do next.
+
+Example of the form (about a different game):
+In the harbour and on the east road you tried three times to reach the tower's west side; each walk was blocked by the gate at (19,24). You won two fights on the road and bought two ropes in the shop."""
+
+
+RECAP_FINAL = "Write the recap now: one to three sentences, at most 60 words, to the player as \"you\", only what the digest shows."
+RECAP_RETRY = "That could not be used ({reason}). Reply with only the recap: one to three plain sentences, to the player as \"you\"."
+
+
 STORY_CHARACTER = ("The player plays a character it made up for itself (help.character). The entry may let that "
                    "character's ways and tastes show, in the same plain past tense; never invent what it did.")
 """Said in the story prompt, with the sheet, when the trial has a character (WP8.21)."""
@@ -715,10 +732,23 @@ STORY_CHARACTER = ("The player plays a character it made up for itself (help.cha
 
 def build_story_prompt(
     stretch: Stretch, digest: Digest, previous: Sequence[StoryEntry], *, recent: int = 3,
-    character: str | None = None,
+    character: str | None = None, style: str = "story",
 ) -> list[dict[str, Any]]:
     """The two chat messages for one stretch: the rules, and the earlier entries plus the digest. With
-    ``character`` (the sheet of ``help.character``) the user message begins with it and ``STORY_CHARACTER``."""
+    ``character`` (the sheet of ``help.character``) the user message begins with it and ``STORY_CHARACTER``.
+    ``style="recap"`` (WP8.34, ``harness.core.recap``) asks for a recap the player itself is shown later:
+    second person, what was tried and what came of it (``RECAP_RULES``); the earlier recaps are listed the
+    same way, and no character is named."""
+    if style == "recap":
+        parts = []
+        shown = list(previous)[-recent:] if recent > 0 else []
+        if shown:
+            parts.append("## The latest recaps already written (oldest first; do not repeat them)")
+            parts += [f"- {e.heading()}: {e.text}" for e in shown]
+            parts.append("")
+        parts.append(f"## The stretch to recap: {_turns_label(stretch.first_turn, stretch.last_turn)}")
+        parts += [digest.text, "", RECAP_FINAL]
+        return [{"role": "system", "content": RECAP_RULES}, {"role": "user", "content": "\n".join(parts)}]
     parts: list[str] = []
     if character and character.strip():
         parts += ["## The player's character", character.strip(), STORY_CHARACTER, ""]
@@ -801,12 +831,13 @@ def write_entry(
     seed_for: Callable[[int], int],
     digest: Digest | None = None,
     character: str | None = None,
+    style: str = "story",
 ) -> StoryOutcome:
     """Ask ``model`` for the entry about ``stretch``. A reply that cannot be used (empty, JSON, a few
     words) is tried once more with the reason; a server error is not retried. Never raises: the
     outcome holds the entry or the reason it failed. ``seed_for(attempt)`` gives each call's seed."""
     digest = digest or build_digest(stretch, cfg.digest_tokens)
-    messages = build_story_prompt(stretch, digest, previous, recent=cfg.recent_entries, character=character)
+    messages = build_story_prompt(stretch, digest, previous, recent=cfg.recent_entries, character=character, style=style)
     info: dict[str, Any] = {
         "prompt": prompt_text(messages),
         "digest_tokens": digest.tokens,
@@ -856,7 +887,8 @@ def write_entry(
             messages = [
                 *messages,
                 {"role": "assistant", "content": response.text or "(empty reply)"},
-                {"role": "user", "content": f"That could not be used ({reason}). Reply with only the entry: one to four plain sentences about this stretch."},
+                {"role": "user", "content": RECAP_RETRY.format(reason=reason) if style == "recap" else
+                 f"That could not be used ({reason}). Reply with only the entry: one to four plain sentences about this stretch."},
             ]
     if answered:
         info["latency_s"] = latency

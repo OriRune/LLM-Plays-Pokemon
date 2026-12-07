@@ -291,6 +291,18 @@ was not stopped or errored the turns still open get a last entry when there are 
 ``harness.core.story.MIN_FINAL_TURNS`` (5) of them. Each checkpoint has a ``.story.json`` sidecar (the entries so far and the
 turns not yet in an entry) that a resumed run with its memory starts from.
 
+Recaps of earlier play (WP8.34, ``harness.core.recap``). Every record ``_log`` writes is also fed to a
+``RecapKeeper``, in every run: it cuts stretches as the story does (``prompt.recap_turns``, and at a
+milestone) and builds the harness's recap of each when its last record is logged, from the records and the
+adapter's optional pure ``recap_points(record, state)``. The recaps built since the last record go into the
+next turn record's ``extra["recap"]`` (``built``, ``shown``, ``source``), whatever the switches say. Under
+``help.recap`` the prompt shows the last ``prompt.recap_entries`` after the goals ("What you did earlier");
+with ``prompt.recap_source`` model the recap shown is the model's (``_recap_step``, between turns: the story
+call in its recap style, the story's seeds, thinking off under thinking on demand), the harness's when that
+call fails. A checkpoint load forgets the adapter's previous reading (``RecapKeeper.reset_points``) and keeps
+the recaps. Each checkpoint has a ``.recap.json`` sidecar (recaps, open turns, the points state) that a
+resumed run with its memory starts from; with ``--fresh-memory`` they start empty.
+
 The operator console (``Operator``). Before every turn the loop applies what a person
 asked for through the trial's ``operator/`` folder, in order: pause, resume or step,
 presses of their own (written as a turn with no model call, intervention ``manual``),
@@ -334,7 +346,7 @@ from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 from typing import Any, Callable, Protocol, Sequence
 
-from harness.core.config import Config
+from harness.core.config import Config, StoryConfig
 from harness.core.interfaces import MAX_PRESSES_PER_TURN, Action, ActResult, Adapter, Button, Observation, Press, Scenario, WalkAround
 from harness.core.interfaces import Explore
 from harness.core.memory import (
@@ -374,7 +386,8 @@ from harness.core.saves import (
     read_checkpoint,
     write_save,
 )
-from harness.core.story import STORY_SEED_OFFSET, STORY_SUFFIX, StoryKeeper, Stretch, write_entry
+from harness.core.recap import RECAP_SUFFIX, Recap, RecapKeeper, recap_section_lines
+from harness.core.story import STORY_SEED_OFFSET, STORY_SUFFIX, StoryEntry, StoryKeeper, Stretch, write_entry
 # The character sheet (WP8.21), likewise.
 from harness.core.character import CHARACTER_SEED_OFFSET, append_log as _character_log, write_sheet
 from harness.core.prompt import upscale_png as _upscale_png
@@ -1287,6 +1300,12 @@ class _Trial:
 
         # the story of the trial ([story]; see harness.core.story)
         self.story: StoryKeeper | None = StoryKeeper(config.story, trial.path) if config.story.enabled else None
+        # recaps of earlier play (WP8.34; harness.core.recap): the harness's are built in every run, shown
+        # only under help.recap; the model's (prompt.recap_source "model") only with the switch on
+        self._recap_model = bool(getattr(config.help, "recap", False)) and config.prompt.recap_source == "model"
+        points = getattr(adapter, "recap_points", None)
+        self.recap = RecapKeeper(config.prompt.recap_turns, config.prompt.recap_tokens,
+                                 points if callable(points) else None, model_source=self._recap_model)
 
         # resuming and checkpoints
         self.resume: ResumeFrom | None = None
@@ -1411,6 +1430,8 @@ class _Trial:
                 if self.story is not None:
                     cp = self.resume.checkpoint
                     self.story.load_carried(cp.with_name(cp.name + STORY_SUFFIX), up_to_turn=self.resume.turn)
+                cp = self.resume.checkpoint
+                self.recap.load_carried(cp.with_name(cp.name + RECAP_SUFFIX), up_to_turn=self.resume.turn)
         self.result.first_turn = first
         watch_scenario(self.adapter, self.scenario)
         self._note_milestones(first - 1)
@@ -1442,6 +1463,7 @@ class _Trial:
             if self.result.end_reason in ("passed", "failed", "error"):
                 return
             self._story_step()
+            self._recap_step()
             if turn % self.config.run.checkpoint_interval == 0:
                 self._checkpoint(self.trial.checkpoint_path(turn=turn), turn, "interval")
         self.result.end_reason = "budget"
@@ -1577,6 +1599,8 @@ class _Trial:
             goal_notes=goal_notes,
             explore_offer=explore_offer,
             tips=[e.tip for e in tips_now],
+            recaps=recap_section_lines(self.recap.recaps, self.config.prompt.recap_source,
+                                       self.config.prompt.recap_entries),
         )
         self.recall = ()
         self.knowledge_notice = None
@@ -1598,6 +1622,10 @@ class _Trial:
             intervention=intervention,
         )
         record.extra["stuck"] = status.to_dict()
+        built = self.recap.take_unlogged()
+        if built:  # the recaps built since the last record, logged whatever the switches say (WP8.34)
+            record.extra["recap"] = {"built": built, "shown": bool(getattr(self.config.help, "recap", False)),
+                                     "source": self.config.prompt.recap_source}
         if explore_info is not None:
             record.extra["explore"] = explore_info  # filled in after the act (see _note_explore)
         if self.config.help.goal_ladder:
@@ -3040,6 +3068,41 @@ class _Trial:
         self.trial.log_turn(record, frame)
         if self.story is not None:
             self.story.add_record(record)
+        self.recap.add_record(record)   # never raises; the harness's recap of a stretch it closes is built here
+
+    def _recap_step(self) -> None:
+        """Between turns, with ``prompt.recap_source`` model under ``help.recap``: ask the model for the recap
+        of each stretch that has closed (the story call in its recap style). A failure keeps the harness's
+        recap for that stretch. Reads and writes no game state."""
+        while self._recap_model and not self.should_stop():
+            due = self.recap.next_due()
+            if due is None:
+                return
+            stretch, recap = due
+            try:
+                self._recap_write(stretch, recap)
+            except Exception as exc:  # a recap never ends a trial
+                self.recap.model_done(recap, None, f"error:{type(exc).__name__}", None)
+                print(f"[harness] the recap could not be written: {type(exc).__name__}: {exc}", file=sys.stderr)
+
+    def _recap_write(self, stretch: Stretch, recap: Recap) -> None:
+        last = stretch.last_turn
+        cfg = StoryConfig(interval_turns=self.config.prompt.recap_turns, max_tokens=self.config.prompt.recap_max_tokens,
+                          digest_tokens=self.config.story.digest_tokens, recent_entries=2)
+        earlier = [StoryEntry(r.first_turn, r.last_turn, r.places, r.model, "") for r in self.recap.recaps
+                   if r.model and r.last_turn < stretch.first_turn]
+        saved = getattr(self.model, "on_delta", None)
+        if saved is not None:
+            self.model.on_delta = None  # not the model's thought for this turn: keep it out of the stream
+        model = _NoThinking(self.model) if self.config.help.thinking_on_demand else self.model
+        try:
+            outcome = write_entry(model, cfg, stretch, earlier, style="recap",
+                                  seed_for=lambda attempt: call_seed(self.seed, last, STORY_SEED_OFFSET + attempt))
+        finally:
+            if saved is not None:
+                self.model.on_delta = saved
+        text = outcome.entry.text if outcome.entry is not None else None
+        self.recap.model_done(recap, text, None if text else (outcome.failure or "no reply"), outcome.info)
 
     def _story_step(self, *, final: bool = False) -> None:
         """Between turns: write the entries for the stretches that have closed (and, at the end of a
@@ -3327,6 +3390,10 @@ class _Trial:
             shutil.copyfile(self.notes.path, path.with_name(path.name + NOTES_SUFFIX))
         if self.story is not None:
             self.story.save_state(path.with_name(path.name + STORY_SUFFIX))
+        try:
+            self.recap.save_state(path.with_name(path.name + RECAP_SUFFIX))
+        except Exception:  # a recap never ends a trial
+            pass
 
     def _save_info(self) -> dict[str, Any]:
         """What the adapter says about the game now, for a save's listing (``save_info``, optional).
@@ -3656,6 +3723,7 @@ class _Trial:
             self.last_skipped = False
             self._last_location = None  # a load is not the model's action taking it somewhere
             self._loaded_this_turn = True
+            self.recap.reset_points()  # the game jumped: no bag or party change is counted across the load
             self._carry_ops.append({"kind": "checkpoint_load", "file": path.name,
                                     **({"tips_reset": tips_dropped} if tips_dropped else {})})
             self._carry_intervention = Intervention("checkpoint_load", path.name)

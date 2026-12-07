@@ -23,6 +23,8 @@ reuse its prompt cache)::
          ## Goals set by the person running this game  only while the operator has pinned goals
          ## Your goals                               these three iff knowledge_base is on
          ## Side goals: things to look at when ...   (it replaces notes); each "(none)" if empty;
+         ## What you did earlier                     only with recap on and a recap built (WP8.34): after the
+                                                     goals and their lists, before the entries
          ## What you know that matches now           the side goals section only with side_goals on
          ## Things you guessed, not yet checked      only while a shown entry has basis "guess"
          ## Other things you know (names only)
@@ -310,6 +312,7 @@ from harness.core.memory import (
     same_words,
 )
 from harness.core.character import CHARACTER_TITLE
+from harness.core.recap import RECAP_TITLE
 from harness.core.reply import MAX_REMEMBER, action_text, skipped_turn_text
 from harness.core.stuck import Escalation, Repeat
 from harness.core.tips import Tip, tips_shown, tips_title
@@ -1476,6 +1479,15 @@ def _knowledge_sections(
     ]
 
 
+_GOAL_KEYS = ("pinned", "goals", "side_goals", "waiting", "set_aside")
+
+
+def _insert_after_goals(head: list[tuple[str, str]], section: tuple[str, str]) -> None:
+    """Put ``section`` right after the last of the goal sections in ``head`` (at the end without any)."""
+    at = max((i for i, (key, _) in enumerate(head) if key in _GOAL_KEYS), default=len(head) - 1)
+    head.insert(at + 1, section)
+
+
 def _entry_sections(shown: Sequence[Entry], others: Sequence[Entry], known_title: str,
                     show_place: bool) -> list[tuple[str, str]]:
     """The entries shown in full (the guesses apart) and the names of the others."""
@@ -1635,8 +1647,13 @@ def build_prompt(
     goal_notes: Mapping[str, str] | None = None,
     explore_offer: int | None = None,
     tips: Sequence[Tip] | None = None,
+    recaps: Sequence[str] = (),
 ) -> Prompt:
     """Assemble one turn's prompt. See the module docstring for the layout.
+
+    ``recaps`` are the lines of "What you did earlier" (``recap.recap_section_lines``, the loop's
+    ``RecapKeeper``), shown only under ``recap`` (which needs ``knowledge_base``), after the goals and the
+    goal lists and before the entries; nothing at all when empty or with the switch off.
 
     ``tips`` are the tips this prompt shows (the loop's tip book, WP8.29); None: the config's own
     (``tips_section``) for ``observation.location``.
@@ -1731,6 +1748,8 @@ def build_prompt(
             target_line=_goals_target(config, observation),
             goal_notes=goal_notes if switches.goal_check and switches.ram_facts else None,
         )
+        if getattr(switches, "recap", False) and recaps:
+            _insert_after_goals(head, ("recap", _section(RECAP_TITLE, "\n".join(recaps))))
         if switches.place_notes:
             head.append(_place_notes_section(kb, observation.location))
 

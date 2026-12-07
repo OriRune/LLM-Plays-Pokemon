@@ -241,7 +241,7 @@ def test_save_txt_with_a_name_makes_a_named_save(tmp_path):
     folder = Path(saves[0]["path"])
     assert sorted(p.name for p in folder.iterdir()) == [
         "checkpoint.state", "checkpoint.state.adapter.json", "checkpoint.state.knowledge.json",
-        "checkpoint.state.loop.json", "save.json"]
+        "checkpoint.state.loop.json", "checkpoint.state.recap.json", "save.json"]
 
 
 # --------------------------------------------------------------------------
@@ -263,7 +263,7 @@ def test_resume_continues_the_turn_numbers_with_the_memory_of_the_source(tmp_pat
     assert "visited: [0, 1, 2]" in data.records[0].extra["explored_text"]  # the adapter's own memory came along
     assert sorted(p.name for p in (trial / "start").iterdir()) == [
         "checkpoint.state", "checkpoint.state.adapter.json", "checkpoint.state.knowledge.json",
-        "checkpoint.state.loop.json", "source.json"]
+        "checkpoint.state.loop.json", "checkpoint.state.recap.json", "source.json"]
     info = json.loads((outcome.run_dir / "run.json").read_text())
     rf = info["resumed_from"]
     assert rf["turn"] == 4 and rf["run"] == run_dir.name and rf["trial"] == "trial_1" and rf["memory"] == "inherited"

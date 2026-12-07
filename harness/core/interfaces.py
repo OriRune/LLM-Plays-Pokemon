@@ -576,6 +576,13 @@ class Adapter(Protocol):
     #       turn's presses (WP8.32). Its badges' ``icon_key`` go through ``icon`` like the team's.
     #       Reads only; never steps the emulator."""
     #
+    #   def recap_points(self, record: dict, state) -> tuple[list[dict], object]:
+    #       """The game's points of one logged turn record for the recaps of earlier play (WP8.34),
+    #       and the state to pass with the next record. Pure over the record's logged fields (turn,
+    #       facts, extra, feedback, stop_event, skipped): never reads the game, so recaps rebuilt from
+    #       a log equal the live ones. Each point is ``{"cat", "text", "n", "rank", "key", "place",
+    #       "tally"}`` (``harness/core/recap.py``)."""
+    #
     #   def place_of(self, text: str) -> str | None:
     #       """The location label a text points at, when coordinates in it match exactly one thing the
     #       adapter remembers (a door, a sign, a person) in a place the player has been; None when it

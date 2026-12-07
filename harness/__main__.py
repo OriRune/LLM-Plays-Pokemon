@@ -250,6 +250,19 @@ def _parser() -> argparse.ArgumentParser:
     story.add_argument("--partial", action="store_true",
                        help="also write an entry for the turns after the last whole stretch (done anyway for a finished trial)")
 
+    recap = sub.add_parser("recap", help="the harness's recaps of earlier play a run would have built (WP8.34); calls no model")
+    recap.add_argument("trial_dir", type=Path, help="a trial folder, or a run folder (every trial in it)")
+    recap.add_argument("--out", type=Path, metavar="FILE",
+                       help="write here instead of printing (FILE.jsonl: one recap per line as JSON)")
+    recap.add_argument("--turns", type=int, metavar="N", help="turns per stretch (default: prompt.recap_turns, 50)")
+    recap.add_argument("--tokens", type=int, metavar="N", help="about this many tokens per recap (default: prompt.recap_tokens, 80)")
+    recap.add_argument("--partial", action="store_true", help="also recap the turns after the last whole stretch")
+    recap.add_argument("--model", type=Path, metavar="CONFIG",
+                       help="also ask the model in this config for its recap of each stretch (the story call in its "
+                            "recap style, the story's seeds); prints both")
+    recap.add_argument("--all", action="store_true",
+                       help="also the recaps of the runs this one was resumed from (default: only those ending in this run)")
+
     results = sub.add_parser("results", help="one page with every run side by side: a ladder of the models and a row per chain of runs")
     results.add_argument("runs_dir", type=Path, nargs="?", default=Path("runs"), help="the folder of run folders (default: runs)")
     results.add_argument("--out", type=Path, metavar="FILE.md", help="write the markdown here instead of printing it")
@@ -311,6 +324,8 @@ def main(
             return _cmd_story(args, model_factory or ModelClient)
         if args.command == "results":
             return _cmd_results(args)
+        if args.command == "recap":
+            return _cmd_recap(args, model_factory or ModelClient)
     except SaveError as exc:
         _err(f"error: {exc}")
         return exc.exit_code
@@ -793,6 +808,70 @@ def _story_trials(path: Path) -> list[Path]:
     if not trials:
         raise ConfigError(f"{path}: not a trial folder and holds no trial_N folders")
     return trials
+
+
+def _cmd_recap(args: argparse.Namespace, model_factory: ModelFactory) -> int:
+    """``recap``: the harness's recaps of a run from its log, as a live run with ``help.recap`` would have
+    built them (stretches counted over the whole chain of resumed runs; the game's points from the Gen 3
+    adapter's pure ``recap_points``, which reads only the records)."""
+    import json as _json
+
+    from harness.core.config import PromptConfig
+    from harness.core.memory import estimate_tokens
+    from harness.core.recap import recaps_from_log
+    from harness.core.runlog import read_trial
+    from harness.gen3.recap import recap_points
+
+    defaults = PromptConfig()
+    turns = defaults.recap_turns if args.turns is None else args.turns
+    tokens = defaults.recap_tokens if args.tokens is None else args.tokens
+    if turns < 1 or tokens < 1:
+        raise ConfigError("--turns and --tokens must be at least 1")
+    config = load_config(args.model) if args.model else None
+    model = model_factory(config.model) if config is not None else None
+    lines: list[str] = []
+    rows: list[dict] = []
+    for trial in _story_trials(_need_dir(args.trial_dir)):
+        data = read_trial(trial)
+        records = data.records
+        first = None if args.all or not records else records[0].turn
+        writer = None
+        if model is not None and config is not None:
+            from harness.core.config import StoryConfig
+            from harness.core.loop import STORY_SEED_OFFSET, call_seed
+            from harness.core.story import StoryEntry, write_entry
+
+            seed = int((data.trial or {}).get("seed") or 0) if isinstance(data.trial, dict) else 0
+            cfg = StoryConfig(interval_turns=turns, max_tokens=config.prompt.recap_max_tokens,
+                              digest_tokens=config.story.digest_tokens, recent_entries=2)
+
+            def writer(stretch, earlier, *, _seed=seed, _cfg=cfg):
+                shown = [StoryEntry(r.first_turn, r.last_turn, r.places, r.model, "") for r in earlier if r.model]
+                last = stretch.last_turn
+                outcome = write_entry(model, _cfg, stretch, shown, style="recap",
+                                      seed_for=lambda attempt: call_seed(_seed, last, STORY_SEED_OFFSET + attempt))
+                return (outcome.entry.text, None) if outcome.entry is not None else (None, outcome.failure or "no reply")
+        recaps, notes = recaps_from_log(trial, interval=turns, budget_tokens=tokens, points_fn=recap_points,
+                                        first_turn=first, include_open=args.partial, write_model=writer)
+        lines.append(f"=== {trial.parent.name}/{trial.name}: {len(recaps)} recaps ===")
+        lines += [f"({n})" for n in notes]
+        for r in recaps:
+            lines += [r.harness, f"  [~{estimate_tokens(r.harness)} tokens]"]
+            if writer is not None:
+                lines += [f"model: {r.model}" if r.model else f"model: (failed: {r.model_failure})",
+                          f"  [~{estimate_tokens(r.model or '')} tokens]"]
+            lines.append("")
+            rows.append({"trial": f"{trial.parent.name}/{trial.name}", **r.to_json(),
+                         "tokens": estimate_tokens(r.harness)})
+    if args.out is None:
+        _out("\n".join(lines).rstrip())
+    elif args.out.suffix == ".jsonl":
+        args.out.write_text("".join(_json.dumps(row, ensure_ascii=False) + "\n" for row in rows), encoding="utf-8")
+        _err(f"wrote {len(rows)} recaps to {args.out}")
+    else:
+        args.out.write_text("\n".join(lines).rstrip() + "\n", encoding="utf-8")
+        _err(f"wrote {len(rows)} recaps to {args.out}")
+    return EXIT_OK
 
 
 def _cmd_story(args: argparse.Namespace, model_factory: ModelFactory) -> int:

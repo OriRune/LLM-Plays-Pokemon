@@ -66,7 +66,7 @@ GROUPS = ("battles", "errands", "skills", "memory")
 FINISHED = ("passed", "failed", "budget")
 """End reasons of a trial that counts as done; an error or a stop is played again."""
 STARTS_DIR = ".bench_starts"
-CARRIED_SUFFIXES = (KNOWLEDGE_SUFFIX, NOTES_SUFFIX, ".story.json")
+CARRIED_SUFFIXES = (KNOWLEDGE_SUFFIX, NOTES_SUFFIX, ".story.json", ".recap.json")
 OUTCOME_ORDER = ("battle_caught", "battle_won", "battle_ran", "battle_fled", "battle_lost", "whited_out", "fainted")
 OUTCOME_WORD = {"battle_caught": "caught", "battle_won": "won", "battle_ran": "ran", "battle_fled": "fled",
                 "battle_lost": "lost", "whited_out": "whited out", "fainted": "fainted"}

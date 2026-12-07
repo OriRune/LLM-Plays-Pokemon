@@ -1,0 +1,529 @@
+"""Recaps of earlier play (WP8.34): a few lines the model is shown about stretches older than its history.
+
+The model sees its goals, its memory and its last ``prompt.history_length`` turns; nothing says what it
+did between ten turns ago and the oldest goal. In long games (Qwen 4 around Cerulean City for about 1,300
+turns) it went back to the same places and tried the same doors with no record of having done so. A recap
+is one short paragraph per stretch of play (``prompt.recap_turns`` turns, and at a milestone, cut by
+``story.StoryTracker`` exactly as the story cuts them): the places and the turns spent in each, the
+crossings between them, what the adapter says happened (battles, items, people, and the failures it
+counts: blocked tiles, walks with no way, scripted stops), milestones and the goals written or finished.
+
+Two sources (``prompt.recap_source``):
+
+``harness``  built here from the turn records, no model call, deterministic (``build_recap``). The game's
+             own happenings come from the adapter's optional ``recap_points(record, state)``, a pure function
+             over a logged record (``record_view``) and a small JSON state of its own, so the same recap is
+             built from a run folder afterwards (``recaps_from_log``, ``python -m harness recap``).
+``model``    the story call in its ``recap`` style (``story.write_entry(..., style="recap")``): the stretch's
+             digest, the model asked for one to three second-person sentences. Its seeds are the story's
+             (``call_seed(trial_seed, last_turn, STORY_SEED_OFFSET + attempt)``), so no play call's seed changes.
+             A failed call shows the harness recap of that stretch (``Recap.model_failure`` says why).
+
+The harness recap is built in every run, whatever the switches say, and logged in the record of the
+next turn (``extra["recap"]``, with the model's when there is one); the section "What you did earlier"
+(the last ``prompt.recap_entries`` recaps, oldest first) is shown only under ``help.recap``. The recaps
+and the turns not yet in one go into each checkpoint's ``.recap.json`` and come along when a run is
+resumed with its memory, so a long chain keeps them.
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+from collections import Counter
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, Callable, Iterable, Sequence
+
+from harness.core.memory import estimate_tokens
+from harness.core.runlog import TurnRecord, read_trial
+from harness.core.story import Beat, Stretch, StoryTracker, beat_from_record, follow_chain, stretch_places
+
+__all__ = [
+    "RECAP_SUFFIX",
+    "RECAP_TITLE",
+    "Recap",
+    "RecapBeat",
+    "RecapKeeper",
+    "build_recap",
+    "recap_beat",
+    "recap_section_lines",
+    "recaps_from_log",
+    "record_view",
+]
+
+RECAP_SUFFIX = ".recap.json"
+"""Beside each checkpoint: the recaps so far, the turns not yet in one and the adapter's points state."""
+RECAP_TITLE = "What you did earlier"
+SCHEMA_VERSION = 1
+KEPT = 200
+"""Recaps kept in the sidecar (the newest); a prompt shows only ``prompt.recap_entries`` of them."""
+GOAL_WORDS = 10
+"""A goal quoted in a recap is cut to this many words."""
+MAX_ITEMS = 4
+"""Items listed per kind of happening (the most frequent first); the rest are counted."""
+HEAD_PLACES = 3
+"""Places named in a recap's first sentence (the most turns first); the rest are counted."""
+
+
+# --------------------------------------------------------------------------
+# One turn
+# --------------------------------------------------------------------------
+
+
+@dataclass
+class RecapBeat(Beat):
+    """A story ``Beat`` plus what a recap needs that a story does not."""
+
+    points: list[dict[str, Any]] = field(default_factory=list)
+    """What the adapter says happened by this record (``recap_points``): ``{"cat", "text", "n", "rank",
+    "key", "place", "tally"}``, all but ``cat`` and ``text`` optional. ``cat`` is the heading the recap lists
+    the point under, ``rank`` orders the headings (lower first, cut last; the core's own parts are milestones
+    at 1, back-and-forth crossings at 7, goals finished at 25, goals written at 45), ``n`` is added up over
+    identical points, ``key`` makes a later point replace an earlier one. ``tally`` marks a failure that
+    counts when it comes back: the heading gets the total, only what came back is listed (with its
+    ``place`` when the items lie in several places), and a heading with nothing repeated is one short
+    sentence ranked 40 lower."""
+    new_goals: list[str] = field(default_factory=list)
+    done_goals: list[str] = field(default_factory=list)
+
+
+def record_view(record: TurnRecord | dict[str, Any]) -> dict[str, Any]:
+    """The plain fields of a turn record the adapter's ``recap_points`` reads (the same live and from a
+    log): turn, facts, extra, feedback, stop_event, skipped. No copy is made."""
+    if isinstance(record, dict):
+        get = record.get
+        return {"turn": get("turn"), "facts": get("facts") or {}, "extra": get("extra") or {},
+                "feedback": get("feedback") or "", "stop_event": get("stop_event"), "skipped": bool(get("skipped"))}
+    return {"turn": record.turn, "facts": record.facts if isinstance(record.facts, dict) else {},
+            "extra": record.extra if isinstance(record.extra, dict) else {}, "feedback": record.feedback or "",
+            "stop_event": record.stop_event, "skipped": bool(record.skipped)}
+
+
+def _goal_key(goal: str) -> str:
+    """A goal compared without case and punctuation ("Catch a new pokemon." is "catch a new pokemon")."""
+    return " ".join(re.sub(r"[^\w]+", " ", goal).casefold().split())
+
+
+def _goal_changes(record: TurnRecord) -> tuple[list[str], list[str]]:
+    """Goals written (in a list change, not there before) and goals finished (taken off with ``done``),
+    compared without case and punctuation."""
+    extra = record.extra if isinstance(record.extra, dict) else {}
+    new: list[str] = []
+    done: list[str] = []
+    for source in (extra.get("knowledge"), extra.get("reflection")):
+        if not isinstance(source, dict):
+            continue
+        for c in source.get("changes") or []:
+            if not isinstance(c, dict) or c.get("kind") != "goals":
+                continue
+            old = [str(g) for g in c.get("old") or [] if isinstance(g, str)]
+            now = [str(g) for g in c.get("new") or [] if isinstance(g, str)]
+            old_keys, now_keys = {_goal_key(g) for g in old}, {_goal_key(g) for g in now}
+            new += [g for g in now if _goal_key(g) not in old_keys and g not in new]
+            if c.get("reason") == "done":
+                done += [g for g in old if _goal_key(g) not in now_keys and g not in done]
+    return new, done
+
+
+def _clean_points(points: Any) -> list[dict[str, Any]]:
+    out = []
+    for p in points or []:
+        if isinstance(p, dict) and isinstance(p.get("cat"), str) and isinstance(p.get("text"), str):
+            out.append({k: p[k] for k in ("cat", "text", "n", "rank", "key", "place", "tally") if p.get(k) is not None})
+    return out
+
+
+def recap_beat(record: TurnRecord, points: Any = ()) -> RecapBeat:
+    """The recap's beat for a record: the story's beat, the adapter's points, the goals' changes."""
+    beat = beat_from_record(record)
+    new, done = _goal_changes(record)
+    return RecapBeat(**beat.to_json(), points=_clean_points(points), new_goals=new, done_goals=done)
+
+
+# --------------------------------------------------------------------------
+# The harness-written recap
+# --------------------------------------------------------------------------
+
+
+def _words(text: str, n: int) -> str:
+    parts = " ".join(str(text).split()).split(" ")
+    return " ".join(parts[:n]) + ("…" if len(parts) > n else "")
+
+
+def _range(first: int, last: int) -> str:
+    return f"Turn {first}" if first == last else f"Turns {first}-{last}"
+
+
+def _place_counts(beats: Sequence[Beat]) -> list[tuple[str, int]]:
+    counts: Counter[str] = Counter(b.place for b in beats if b.place)
+    order = stretch_places(beats)
+    return sorted(((p, counts[p]) for p in order), key=lambda pc: (-pc[1], order.index(pc[0])))
+
+
+def _crossings(beats: Sequence[Beat]) -> list[tuple[str, int]]:
+    """Changes of place between consecutive turns, as undirected pairs with counts, most first."""
+    pairs: Counter[tuple[str, str]] = Counter()
+    first: dict[tuple[str, str], int] = {}
+    prev = None
+    for i, b in enumerate(beats):
+        if b.place and prev and b.place != prev:
+            pair = tuple(sorted((prev, b.place)))
+            pairs[pair] += 1  # type: ignore[index]
+            first.setdefault(pair, i)  # type: ignore[arg-type]
+        prev = b.place or prev
+    ranked = sorted(pairs.items(), key=lambda kv: (-kv[1], first[kv[0]]))
+    return [(f"{a} and {b}", n) for (a, b), n in ranked]
+
+
+@dataclass
+class _Part:
+    rank: int
+    text: str
+    items: list[str] = field(default_factory=list)
+    """For a list part: the items, most important first; trimmed from the end to fit."""
+    more: int = 0
+
+    def render(self, keep: int | None = None) -> str:
+        if not self.items:
+            return self.text
+        items = self.items if keep is None else self.items[:keep]
+        more = self.more + len(self.items) - len(items)
+        tail = f"; and {more} other{'s' if more != 1 else ''}" if more else ""
+        return f"{self.text}: {'; '.join(items)}{tail}."
+
+
+def _times(n: int) -> str:
+    return "" if n <= 1 else f" x{n}"
+
+
+def _point_parts(beats: Sequence[RecapBeat], several_places: bool = False) -> list[_Part]:
+    """The adapter's points summed per kind: identical texts in the same place add their counts; a point
+    with a ``key`` replaces an earlier one with that key (a level reached, kept as the last). A tally's
+    items name their place when the stretch was in ``several_places``."""
+    cats: dict[str, dict[str, Any]] = {}
+    for b in beats:
+        for p in b.points:
+            cat = cats.setdefault(p["cat"], {"rank": int(p.get("rank", 50)), "items": {}, "order": len(cats),
+                                             "tally": bool(p.get("tally")), "total": 0})
+            cat["total"] += int(p.get("n", 1))
+            place = p.get("place") or ""
+            ident = ("key", p["key"]) if p.get("key") else ("text", p["text"], place)
+            item = cat["items"].get(ident)
+            if item is None or p.get("key"):
+                n = int(p.get("n", 1))
+                cat["items"][ident] = {"text": p["text"], "n": n, "place": place,
+                                       "at": len(cat["items"]) if item is None else item["at"]}
+            else:
+                item["n"] += int(p.get("n", 1))
+    parts = []
+    for name, cat in sorted(cats.items(), key=lambda kv: (kv[1]["rank"], kv[1]["order"])):
+        items = sorted(cat["items"].values(), key=lambda it: (-it["n"], it["at"]))
+        rank = cat["rank"]
+        if cat["tally"]:
+            # A count of failures: what came back again is listed; ones that happened once are only counted,
+            # and a heading with nothing repeated says so in a few words and ranks with the least important.
+            singles = sum(1 for it in items if it["n"] == 1)
+            items = [it for it in items if it["n"] > 1]
+            if not items:
+                tail = "" if cat["total"] == 1 else ", never twice the same"
+                parts.append(_Part(rank + 40, f"{name}: {_count(cat['total'])}{tail}."))
+                continue
+            named = several_places   # a tile means something only with its place
+        else:
+            singles, named = 0, False
+        shown = [(f"{it['place']} " if named and it["place"] else "") + f"{it['text']}{_times(it['n'])}"
+                 for it in items]
+        title = f"{name} ({_count(cat['total'])})" if cat["tally"] else name
+        parts.append(_Part(rank, title, shown[:MAX_ITEMS], max(0, len(shown) - MAX_ITEMS) + singles))
+    return parts
+
+
+def _count(n: int) -> str:
+    return "once" if n == 1 else f"{n} times"
+
+
+def build_recap(stretch: Stretch, budget_tokens: int = 90) -> str:
+    """The harness's recap of ``stretch``: one paragraph, within about ``budget_tokens`` (estimated).
+
+    The first sentence names the turns and the places with the turns spent in each; the rest, most
+    important first, are the adapter's points (failures counted, battles, items, people), the crossings,
+    milestones and goals. When over budget, the least important parts lose items, then go."""
+    beats = stretch.beats
+    first, last = beats[0].turn, beats[-1].turn
+    places = _place_counts(beats)
+    if len(places) == 1:
+        head = f"{_range(first, last)}: all in {places[0][0]}."
+    elif places:
+        shown = [f"{p} ({n} turn{'s' if n != 1 else ''})" if i == 0 else f"{p} ({n})"
+                 for i, (p, n) in enumerate(places[:HEAD_PLACES])]
+        rest = len(places) - HEAD_PLACES
+        head = (f"{_range(first, last)}: {', '.join(shown)}"
+                + (f", +{rest} place{'s' if rest != 1 else ''}" if rest > 0 else "") + ".")
+    else:
+        head = f"{_range(first, last)}."
+    parts: list[_Part] = []
+    reached = [m for b in beats for m in b.milestones]
+    if reached:
+        parts.append(_Part(1, "Milestones reached", list(dict.fromkeys(reached))))
+    parts += _point_parts(beats, len(places) > 1)  # type: ignore[arg-type]
+    crossings = [(pair, n) for pair, n in _crossings(beats) if n >= 2]   # back and forth, not a single trip
+    if crossings:
+        items = [f"{pair} x{n}" for pair, n in crossings]
+        parts.append(_Part(7, "Back and forth between", items[:MAX_ITEMS], max(0, len(items) - MAX_ITEMS)))
+    done = list({_goal_key(g): g for b in beats for g in getattr(b, "done_goals", [])}.values())
+    if done:
+        parts.append(_Part(25, "Goals you finished", [f'"{_words(g, GOAL_WORDS)}"' for g in done]))
+    done_keys = {_goal_key(g) for g in done}
+    new = [g for k, g in {_goal_key(g): g for b in beats for g in getattr(b, "new_goals", [])}.items() if k not in done_keys]
+    if new:
+        parts.append(_Part(45, "Goals you wrote", [f'"{_words(g, GOAL_WORDS)}"' for g in new]))
+    skipped = sum(1 for b in beats if b.skipped)
+    if skipped:
+        parts.append(_Part(60, f"{skipped} turn{'s' if skipped != 1 else ''} had no usable reply."))
+    parts.sort(key=lambda p: p.rank)
+    keeps: list[int | None] = [None] * len(parts)
+
+    def text_now() -> str:
+        return " ".join([head] + [p.render(k) for p, k in zip(parts, keeps) if k is None or k > 0])
+
+    text = text_now()
+    # Over budget: trim the least important list part by one item at a time (never below one item), then
+    # drop whole parts from the least important, until it fits or only the head is left.
+    while estimate_tokens(text) > budget_tokens:
+        for i in range(len(parts) - 1, -1, -1):
+            k = keeps[i] if keeps[i] is not None else len(parts[i].items)
+            if parts[i].items and k > 1:
+                keeps[i] = k - 1
+                break
+        else:
+            alive = [i for i, k in enumerate(keeps) if k is None or k > 0]
+            if not alive:
+                break
+            keeps[alive[-1]] = 0
+        text = text_now()
+    return text
+
+
+# --------------------------------------------------------------------------
+# Recaps and their keeping
+# --------------------------------------------------------------------------
+
+
+@dataclass
+class Recap:
+    """One stretch's recap: the harness's text always, the model's when ``recap_source`` is ``model``."""
+
+    first_turn: int
+    last_turn: int
+    places: list[str]
+    harness: str
+    model: str | None = None
+    model_failure: str | None = None
+    carried: bool = False
+
+    def text(self, source: str) -> str:
+        return self.model if source == "model" and self.model else self.harness
+
+    def to_json(self) -> dict[str, Any]:
+        out: dict[str, Any] = {"first_turn": self.first_turn, "last_turn": self.last_turn,
+                               "places": list(self.places), "harness": self.harness}
+        if self.model is not None:
+            out["model"] = self.model
+        if self.model_failure is not None:
+            out["model_failure"] = self.model_failure
+        return out
+
+    @classmethod
+    def from_json(cls, data: Any) -> "Recap | None":
+        if not isinstance(data, dict):
+            return None
+        try:
+            return cls(int(data["first_turn"]), int(data["last_turn"]), [str(p) for p in data.get("places") or []],
+                       str(data["harness"]), data.get("model") if isinstance(data.get("model"), str) else None,
+                       data.get("model_failure") if isinstance(data.get("model_failure"), str) else None)
+        except (KeyError, TypeError, ValueError):
+            return None
+
+
+def recap_section_lines(recaps: Sequence[Recap], source: str, count: int) -> list[str]:
+    """The section's lines: the last ``count`` recaps, oldest first."""
+    shown = list(recaps)[-count:] if count > 0 else []
+    return [f"- {r.text(source)}" for r in shown]
+
+
+PointsFn = Callable[[dict[str, Any], Any], tuple[Any, Any]]
+
+
+class RecapKeeper:
+    """The recaps of one trial while it runs. The loop shows it every record it logs (``add_record``),
+    asks it for the stretches waiting for a model call (``next_due``, only with ``recap_source`` model),
+    takes ``unlogged`` for the next turn record, and saves ``state`` beside each checkpoint."""
+
+    def __init__(self, interval: int, budget_tokens: int, points_fn: PointsFn | None = None, *,
+                 model_source: bool = False):
+        self.tracker = StoryTracker(interval)
+        self.budget = budget_tokens
+        self.points_fn = points_fn
+        self.model_source = model_source
+        self.recaps: list[Recap] = []
+        self.points_state: Any = None
+        self.due: list[tuple[Stretch, Recap]] = []
+        self.unlogged: list[dict[str, Any]] = []
+        self.errors = 0
+
+    def points(self, record: TurnRecord) -> list[dict[str, Any]]:
+        if self.points_fn is None:
+            return []
+        try:
+            points, self.points_state = self.points_fn(record_view(record), self.points_state)
+        except Exception:  # a recap is never worth a trial: an odd record gives no points
+            self.errors += 1
+            return []
+        return _clean_points(points)
+
+    def reset_points(self) -> None:
+        """Forget the adapter's previous reading (after a checkpoint load the game jumped)."""
+        self.points_state = None
+
+    def add_record(self, record: TurnRecord) -> Recap | None:
+        """Feed one logged record; the recap of a stretch it closed (also queued for the log), else None."""
+        try:
+            stretch = self.tracker.add(recap_beat(record, self.points(record)))
+        except Exception:
+            self.errors += 1
+            return None
+        if stretch is None:
+            return None
+        recap = Recap(stretch.first_turn, stretch.last_turn, stretch_places(stretch.beats), build_recap(stretch, self.budget))
+        self.recaps.append(recap)
+        del self.recaps[:-KEPT]
+        if self.model_source:
+            self.due.append((stretch, recap))
+        else:
+            self.unlogged.append(self._log_entry(recap))
+        return recap
+
+    def next_due(self) -> tuple[Stretch, Recap] | None:
+        return self.due.pop(0) if self.due else None
+
+    def model_done(self, recap: Recap, text: str | None, failure: str | None, info: dict[str, Any] | None) -> None:
+        recap.model, recap.model_failure = text, failure
+        self.unlogged.append(self._log_entry(recap, info))
+
+    def _log_entry(self, recap: Recap, info: dict[str, Any] | None = None) -> dict[str, Any]:
+        out: dict[str, Any] = {**recap.to_json(), "harness_tokens": estimate_tokens(recap.harness)}
+        if recap.model is not None:
+            out["model_tokens"] = estimate_tokens(recap.model)
+        if info is not None:
+            out["call"] = info
+        return out
+
+    def take_unlogged(self) -> list[dict[str, Any]]:
+        out, self.unlogged = self.unlogged, []
+        return out
+
+    # --- carrying it across a resume -------------------------------------
+
+    def state(self) -> dict[str, Any]:
+        # A stretch still waiting for its model call is saved with the harness's text only (a resume shows that).
+        return {
+            "v": SCHEMA_VERSION,
+            "recaps": [r.to_json() for r in self.recaps],
+            "open": [b.to_json() for b in self.tracker.beats],
+            "goals_start": self.tracker.goals_start,
+            "team_start": self.tracker.team_start,
+            "points_state": self.points_state,
+        }
+
+    def save_state(self, path: Path) -> None:
+        tmp = path.with_name("." + path.name + ".tmp")
+        tmp.write_text(json.dumps(self.state(), ensure_ascii=False), encoding="utf-8")
+        os.replace(tmp, path)
+
+    def load_carried(self, path: Path, *, up_to_turn: int | None = None) -> int:
+        """Start from the recaps saved beside a checkpoint; returns how many were carried."""
+        try:
+            data = json.loads(Path(path).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return 0
+        if not isinstance(data, dict):
+            return 0
+        recaps = [r for r in (Recap.from_json(x) for x in data.get("recaps") or []) if r is not None]
+        if up_to_turn is not None:
+            recaps = [r for r in recaps if r.last_turn <= up_to_turn]
+        for r in recaps:
+            r.carried = True
+        self.recaps = recaps
+        beats = [b for b in (RecapBeat.from_json(x) for x in data.get("open") or []) if b is not None]
+        goals = data.get("goals_start") if isinstance(data.get("goals_start"), list) else None
+        team = data.get("team_start") if isinstance(data.get("team_start"), list) else None
+        self.tracker.reset_to(beats, goals, team)
+        self.points_state = data.get("points_state")
+        return len(recaps)
+
+
+# --------------------------------------------------------------------------
+# From the log
+# --------------------------------------------------------------------------
+
+
+def _records(trial_dir: Path) -> tuple[list[TurnRecord], list[str]]:
+    """The records of a trial and of the runs it was resumed from (``story.follow_chain``), in order."""
+    chain, notes = follow_chain(trial_dir)
+    out: list[TurnRecord] = []
+    for path, limit in chain:
+        data = read_trial(path)
+        if data.torn_tail:
+            notes.append(f"{path.parent.name}/{path.name}: the last line of turns.jsonl is torn and was left out")
+        last = out[-1].turn if out else 0
+        out += [r for r in data.records if r.turn > last and (limit is None or r.turn <= limit)]
+    return out, notes
+
+
+def recaps_from_log(
+    trial_dir: Path | str,
+    *,
+    interval: int = 50,
+    budget_tokens: int = 90,
+    points_fn: PointsFn | None = None,
+    first_turn: int | None = None,
+    include_open: bool = False,
+    write_model: Callable[[Stretch, list[Recap]], tuple[str | None, str | None]] | None = None,
+) -> tuple[list[Recap], list[str]]:
+    """The harness recaps a run would have built: its records (and those of the runs it was resumed
+    from, so the stretches fall as in a long chain) fed through a ``RecapKeeper``. ``first_turn`` keeps
+    only recaps that end at or after it. ``include_open`` adds the last partial stretch.
+
+    ``write_model(stretch, earlier)`` (``harness recap --model``) is asked for the model's recap of each
+    kept stretch, oldest first, ``earlier`` being the recaps before it; it returns ``(text, failure)``."""
+    records, notes = _records(Path(trial_dir))
+    keeper = RecapKeeper(interval, budget_tokens, points_fn, model_source=write_model is not None)
+    for r in records:
+        keeper.add_record(r)
+    pairs = list(keeper.due) if write_model is not None else [(None, r) for r in keeper.recaps]
+    if include_open and keeper.tracker.beats:
+        stretch = keeper.tracker.take_open()
+        if stretch is not None:
+            pairs.append((stretch, Recap(stretch.first_turn, stretch.last_turn, stretch_places(stretch.beats),
+                                         build_recap(stretch, budget_tokens))))
+    if first_turn is not None:
+        pairs = [(s, r) for s, r in pairs if r.last_turn >= first_turn]
+    if write_model is not None:
+        done: list[Recap] = []
+        for stretch, recap in pairs:
+            recap.model, recap.model_failure = write_model(stretch, done)  # type: ignore[arg-type]
+            done.append(recap)
+    recaps = [r for _, r in pairs]
+    if keeper.errors:
+        notes.append(f"{keeper.errors} records could not be read for the recap")
+    return recaps, notes
+
+
+def format_recaps(recaps: Iterable[Recap], source: str = "harness") -> str:
+    """The recaps as plain text, one per paragraph, with their token estimates."""
+    out = []
+    for r in recaps:
+        text = r.text(source)
+        out.append(f"{text}\n  [~{estimate_tokens(text)} tokens]")
+    return "\n\n".join(out)
