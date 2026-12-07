@@ -1,0 +1,40 @@
+# WP8.37: exactly configs/bench_strata_qwen4_chain.toml with one switch more, help.intent (the model's current
+# step, kept through battles, menus, text and hints). For E7 as the regression test for over-persistence; the
+# base on the same commit is bench_strata_qwen4_chain.toml.
+[model]
+base_url = "http://127.0.0.1:8080/v1"
+name = "Qwen4-35B-A3B-UD-Q4_K_M"
+temperature = 0.2
+max_tokens = 500
+thinking = "medium"
+thinking_style = "reasoning_effort"
+thinking_max_tokens = 2000
+thinking_reflections = "none"
+outage_wait_s = 300
+request_timeout_s = 180.0
+json_schema = false
+[help]
+preset = "full"
+notes = false
+commentary = true
+knowledge_base = true
+reflection = true
+side_goals = true
+pathfinder = true
+walk_around = true
+place_notes = true
+thinking_on_demand = true
+explore_target = true
+menu_choice = true
+intent = true
+
+[run]
+scenario = "open_run"
+trials = 1
+rom_path = "../Pokemon Fire Red.gba"
+runs_dir = "../runs"
+base_seed = 1000
+
+[prompt]
+map_style = "rays"
+choice_types = false

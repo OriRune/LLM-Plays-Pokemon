@@ -544,7 +544,7 @@ def tab_turn(index: TrialIndex, i: int, record: TurnRecord, live: dict[str, Any]
         blocks.append(pre("Raw reply", record.reply_raw or "(none)"))
         for n, a in enumerate(record.attempts, 1):
             blocks.append(pre(f"Earlier reply {n}, not used: {a.invalid_reason}", a.raw or "(none)"))
-        extras = {k: parsed[k] for k in ("goals", "side_goals", "done", "remember", "recall", "next", "place_note") if k in parsed}
+        extras = {k: parsed[k] for k in ("goals", "side_goals", "done", "remember", "recall", "next", "step", "place_note") if k in parsed}
         if extras:
             blocks.append(jsonb("Memory fields in the reply", extras))
     else:

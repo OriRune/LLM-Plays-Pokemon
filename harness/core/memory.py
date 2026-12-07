@@ -1470,6 +1470,9 @@ class KnowledgeBase:
     ``"next": {"text", "turn", "start", "place"?}`` is the model's latest ``next`` (``NextPlan``), only
     while there is one; it is cut past ``next_tokens``.
 
+    ``"step"`` is the state of the model's current step (``help.intent``, WP8.37; ``intent.StepKeeper``), only
+    while there is any; older files load without it.
+
     An entry may carry ``"basis"`` (see ``BASES``) and ``"place"``, the location label of the turn that
     wrote it (absent in files from before; they load without one). Place notes (switch ``place_notes``) are kept
     under ``"places": {"<place>": [{"text", "turn"}, ...]}``, oldest first, only while there are any.
@@ -1520,6 +1523,7 @@ class KnowledgeBase:
         self._waiting: list[WaitingGoal] = []
         self._character: CharacterSheet | None = None   # help.character (WP8.21)
         self._said: dict[str, list[SaidComment]] = {}   # help.character (WP8.22): comments by place
+        self._step_state: dict[str, object] | None = None   # help.intent (WP8.37): ``intent.StepKeeper``'s state
 
     @classmethod
     def from_config(cls, config: "Config", path: Path | str | None = None) -> "KnowledgeBase":
@@ -1945,6 +1949,16 @@ class KnowledgeBase:
     def next_plan(self) -> NextPlan | None:
         """The model's latest ``next``, or None."""
         return self._next
+
+    @property
+    def step_state(self) -> dict[str, object] | None:
+        """The state of the model's current step (``help.intent``, WP8.37), as ``intent.StepKeeper`` keeps it
+        (opaque here), or None. Saved as ``"step"`` in ``knowledge.json``, so checkpoints and resumes carry it."""
+        return self._step_state
+
+    @step_state.setter
+    def step_state(self, value: dict[str, object] | None) -> None:
+        self._step_state = dict(value) if isinstance(value, dict) else None
 
     @property
     def character(self) -> CharacterSheet | None:
@@ -2726,6 +2740,8 @@ class KnowledgeBase:
         said = {place: [c.to_json() for c in items] for place, items in self._said.items() if items}
         if said:
             data["said"] = said
+        if self._step_state is not None:
+            data["step"] = self._step_state
         return data
 
     def save(self, path: Path | str | None = None) -> None:
@@ -2828,6 +2844,8 @@ class KnowledgeBase:
                     kept.append(SaidComment(turn, clean_line(text)))
             if where and kept:
                 kb._said[where] = kept[-MAX_SAID_PER_PLACE:]
+        step = data.get("step")                     # absent before WP8.37 and without help.intent
+        kb._step_state = dict(step) if isinstance(step, dict) else None
         plan = data.get("next")                     # absent in files from before ``next`` (WP4.10)
         if isinstance(plan, dict):
             text, turn, start, where = plan.get("text"), plan.get("turn"), plan.get("start", plan.get("turn")), plan.get("place")

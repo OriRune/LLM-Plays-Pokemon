@@ -85,6 +85,10 @@ people said, how each move fared against each foe by the game's own words, what 
 were got, badges and where), ranked by the battle going on, the place and the words of the goals
 (the adapter's optional ``game_knowledge``; ``prompt.game_knowledge_tokens`` long at most). Never game
 knowledge from outside play; logged on every turn as ``extra["game_knowledge"]`` whatever the switch says.
+``intent`` (opt-in, in no preset, needs ``knowledge_base``; WP8.37) lets a reply carry ``step``: one concrete
+step for one goal, with what will show it is done, shown after the goals on every turn until the model says
+it is done, blocked or dropped; a battle, a menu, text or a hint ending does not end it, and the next prompt
+after one says "Back to your step" (``[prompt] step_turns``; ``harness.core.intent``).
 ``menu_choice`` (needs ``dialog_text``; on in ``full`` and ``text_only`` since Dec 1, 2026, the user's
 decision after the 12B won 10 of 10 of two battle tests with it and 2 and 5 of 10 without) lets a reply
 pick an entry of the menu on screen by its name (``{"choose": "FIGHT"}``), the adapter moving the cursor
@@ -241,6 +245,7 @@ HELP_SWITCHES: tuple[str, ...] = (
     "goal_menu",
     "recap",
     "game_knowledge",
+    "intent",
 )
 
 # ---- NOT YET IMPLEMENTED ---------------------------------------------------
@@ -261,7 +266,7 @@ OPT_IN_SWITCHES: frozenset[str] = frozenset(
     {"knowledge_base", "reflection", "commentary", "side_goals", "pathfinder", "place_notes", "walk_around",
      "thinking_on_demand", "explore_target", "visit_record", "goal_check", "event_log",
      "asked_line", "goal_review", "goal_ladder", "explore_action", "tips", "character", "naming", "goal_menu",
-     "recap", "game_knowledge"}
+     "recap", "game_knowledge", "intent"}
 )
 
 _BASELINE_ON = frozenset(
@@ -603,6 +608,7 @@ class HelpConfig:
     goal_menu: bool | None = None
     recap: bool | None = None
     game_knowledge: bool | None = None
+    intent: bool | None = None
 
     def __post_init__(self) -> None:
         _str("help.preset", self.preset)
@@ -696,6 +702,11 @@ class HelpConfig:
         if self.recap and not self.knowledge_base:
             raise ConfigError(
                 "help: help.recap needs help.knowledge_base on: the recaps of earlier play are shown after the goals"
+            )
+        if self.intent and not self.knowledge_base:
+            raise ConfigError(
+                "help: help.intent needs help.knowledge_base on: the step serves one of the goals and is kept "
+                "with them"
             )
         if self.naming and not self.dialog_text:
             raise ConfigError(
@@ -887,6 +898,10 @@ class PromptConfig:
     """Recaps: a harness recap is held to about this many tokens (estimated); its least important parts go first."""
     recap_max_tokens: int = 200
     """Recaps: output token cap of the model's recap call (``recap_source = "model"``)."""
+    step_turns: int = 30
+    """Intent (``help.intent``, WP8.37): the model's current step ends after it has been shown on this many free
+    turns (no battle or other episode, no text on screen) with no new step, and the next prompt says so once.
+    0: it never runs out."""
     reply_rescue: bool = True
     """A reply that is not JSON alone but holds exactly one complete JSON object (prose before it, a
     code fence after a sentence) is used, and the turn record says it was rescued. False keeps the
@@ -942,6 +957,7 @@ class PromptConfig:
         _set(self, "recap_turns", _int("prompt.recap_turns", self.recap_turns, 2))
         _set(self, "recap_tokens", _int("prompt.recap_tokens", self.recap_tokens, 20))
         _set(self, "recap_max_tokens", _int("prompt.recap_max_tokens", self.recap_max_tokens, 16))
+        _set(self, "step_turns", _int("prompt.step_turns", self.step_turns, 0))
         if self.recap_source not in ("harness", "model"):
             raise ConfigError(f'prompt.recap_source: must be "harness" or "model", got {self.recap_source!r}')
         _bool("prompt.reply_rescue", self.reply_rescue)

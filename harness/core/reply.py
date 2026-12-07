@@ -149,6 +149,11 @@ parsed like ``side_goals``: never a reason to reject the reply; a value that can
 whole and ``done_problem`` says why. The knowledge base takes those goals off for good
 (``KnowledgeBase.finish``); goals left out of ``goals`` are set aside instead.
 
+With the ``intent`` switch (WP8.37, with the knowledge base) a reply (and a reflection, ``intent=True``)
+may also carry ``step``: ``{"goal", "do", "until", "status"}`` or a plain string, read by
+``intent.parse_step``. Like ``next`` it is never a reason to reject the reply; what cannot be used is left
+out and ``step_problem`` says why.
+
 With the knowledge base on, a reply (and a reflection) may also carry ``next`` (WP4.10): one sentence
 saying what the model will do differently and what it expects to see, asked for by the escalated
 notice. A string or null, flattened to one line; like ``comment`` it is never a reason to reject the
@@ -194,6 +199,7 @@ from typing import Any, Iterable
 
 from harness.core.interfaces import (MAX_PRESSES_PER_TURN, WALKS, Action, Button, Choose, Explore, GoTo, Press,
                                      TypeName, WalkTo)
+from harness.core.intent import STATUSES, StepInput, parse_step
 from harness.core.memory import MAX_GOALS, MAX_SET_ASIDE, MAX_SIDE_GOALS, clean_line, parse_basis, sheet_from_value
 
 REASON_CODES = (
@@ -278,6 +284,16 @@ MAX_DONE = MAX_GOALS + MAX_SIDE_GOALS
 """Goals one ``done`` may name."""
 _DONE_SCHEMA: dict[str, Any] = {"type": "array", "maxItems": MAX_DONE, "items": {"type": "string"}}
 _NEXT_SCHEMA: dict[str, Any] = {"type": ["string", "null"]}
+_STEP_SCHEMA: dict[str, Any] = {
+    "type": ["object", "string", "null"],
+    "properties": {
+        "goal": {"type": ["integer", "string"]},
+        "do": {"type": "string"},
+        "until": {"type": "string"},
+        "status": {"type": "string", "enum": list(STATUSES)},
+    },
+    "additionalProperties": False,
+}
 _REVIEW_SCHEMA: dict[str, Any] = {
     "type": "array",
     "items": {
@@ -330,13 +346,13 @@ _EXPLORE_ITEM_SCHEMA: dict[str, Any] = {
 def reply_schema(
     *, knowledge: bool = False, commentary: bool = False, side_goals: bool = False, pathfinder: bool = False,
     place_notes: bool = False, menu_choice: bool = False, explore: bool = False, character: bool = False,
-    naming: bool = False,
+    naming: bool = False, intent: bool = False,
 ) -> dict[str, Any]:
     """The reply schema for the ``knowledge_base``, ``commentary``, ``side_goals``, ``pathfinder``,
     ``place_notes`` and ``menu_choice`` switches. All off, it is ``REPLY_SCHEMA`` itself. ``comment``
     comes first, as it is written first. ``explore`` adds the explore item: the loop passes it only on a
     turn the explore action is offered (WP7.33), so the schema never names it otherwise. ``naming`` adds the
-    type item (WP7.40)."""
+    type item (WP7.40). ``intent`` (with ``knowledge``) adds ``step`` after ``next`` (WP8.37)."""
     if not knowledge and not commentary and not pathfinder and not menu_choice and not explore and not naming:
         return REPLY_SCHEMA
     properties = dict(REPLY_SCHEMA["properties"])
@@ -352,7 +368,10 @@ def reply_schema(
         properties.update(goals=_GOALS_SCHEMA)
         if side_goals:
             properties.update(side_goals=_SIDE_GOALS_SCHEMA)
-        properties.update(done=_DONE_SCHEMA, next=_NEXT_SCHEMA, remember=_REMEMBER_SCHEMA, recall=_RECALL_SCHEMA)
+        properties.update(done=_DONE_SCHEMA, next=_NEXT_SCHEMA)
+        if intent:
+            properties.update(step=_STEP_SCHEMA)
+        properties.update(remember=_REMEMBER_SCHEMA, recall=_RECALL_SCHEMA)
         if place_notes:
             properties.update(place_note=_PLACE_NOTE_SCHEMA)
     if commentary:
@@ -380,10 +399,15 @@ REFLECTION_SCHEMA: dict[str, Any] = {
 }
 
 
-def reflection_schema(*, place_notes: bool = False, review: bool = False, character: bool = False) -> dict[str, Any]:
+def reflection_schema(*, place_notes: bool = False, review: bool = False, character: bool = False,
+                      intent: bool = False) -> dict[str, Any]:
     """The reflection schema; with ``place_notes`` it also has ``place_note`` and ``drop_place_notes``,
     with ``review`` (the ``goal_review`` switch) ``review``, right after ``reasoning``, and ``goals``
-    with twice the length limit; with ``character`` (the ``character`` switch) ``character``, a text."""
+    with twice the length limit; with ``character`` (the ``character`` switch) ``character``, a text; with
+    ``intent`` (WP8.37) ``step``."""
+    if intent:
+        base = reflection_schema(place_notes=place_notes, review=review, character=character)
+        return {**base, "properties": {**base["properties"], "step": _STEP_SCHEMA}}
     if character:
         base = reflection_schema(place_notes=place_notes, review=review)
         return {**base, "properties": {**base["properties"], "character": {"type": ["string", "null"]}}}
@@ -467,6 +491,10 @@ class ParsedReply:
     """Why a ``next`` that was sent could not be used (it was dropped), or None."""
     character_problem: str | None = None
     """With the ``character`` switch: why a ``character`` sent in a turn's reply was left out, or None."""
+    step: StepInput | None = None
+    """With the ``intent`` switch: the ``step`` as sent (``intent.parse_step``), or None when none was sent."""
+    step_problem: str | None = None
+    """Why a ``step`` that was sent could not be used whole (it, or its status, was left out), or None."""
 
 
 @dataclass(frozen=True)
@@ -518,6 +546,9 @@ class ParsedReflection:
     character: str | None = None
     """The new character sheet (``character=True``), cleaned, or None when none was sent (or it was dropped)."""
     character_problem: str | None = None
+    step: StepInput | None = None
+    """The ``step`` (``intent=True``), as in ``ParsedReply``."""
+    step_problem: str | None = None
 
 
 # A single Markdown fence around the whole reply, with an optional "json" tag.
@@ -879,7 +910,7 @@ NAMED_PROBLEMS = ("extra_field", "missing_field", "no_actions")
 #: The fields of a turn's reply (``parse_reply``) other than ``actions``: one of them sent as an action
 #: item is named as such (``reply_problem``).
 _REPLY_FIELDS = ("reasoning", "goals", "done", "next", "remember", "recall", "note", "place_note", "side_goals",
-                 "comment")
+                 "comment", "step")
 
 
 def reply_problem(reply: str | None, reason: str) -> str | None:
@@ -894,7 +925,7 @@ def reply_problem(reply: str | None, reason: str) -> str | None:
         return None
     try:
         parse_reply(reply, knowledge=True, commentary=True, side_goals=True, pathfinder=True, place_notes=True,
-                    rescue=True, menu_choice=True, explore=True, naming=True, character=True)
+                    rescue=True, menu_choice=True, explore=True, naming=True, character=True, intent=True)
     except InvalidReply as error:
         if error.reason != reason:
             return None
@@ -1209,7 +1240,7 @@ def _within_limit(presses: tuple[Action, ...], asked: int) -> tuple[tuple[Action
 def parse_reply(
     text: str, truncated: bool = False, *, knowledge: bool = False, commentary: bool = False, side_goals: bool = False,
     pathfinder: bool = False, place_notes: bool = False, rescue: bool = False, menu_choice: bool = False,
-    explore: bool = False, character: bool = False, naming: bool = False,
+    explore: bool = False, character: bool = False, naming: bool = False, intent: bool = False,
 ) -> ParsedReply:
     """Validate a model reply and return its parts, or raise ``InvalidReply``.
 
@@ -1224,7 +1255,9 @@ def parse_reply(
     ``naming`` is the ``naming`` switch: on, an action may be a ``type`` (rule 18).
     ``rescue`` (``prompt.reply_rescue``) accepts one complete object found inside other text; see rule 2.
     ``character`` is the ``character`` switch: a ``character`` field is then dropped, not refused, and
-    ``character_problem`` says so (only a reflection changes the sheet)."""
+    ``character_problem`` says so (only a reflection changes the sheet).
+    ``intent`` is the ``intent`` switch (with ``knowledge``): on, the reply may carry ``step``, read leniently
+    (``intent.parse_step``: never a reason to reject the reply)."""
     data, rescued = _load(text, truncated, rescue)
     character_problem = None
     if character and "character" in data:
@@ -1232,7 +1265,10 @@ def parse_reply(
         character_problem = CHARACTER_IN_TURN
     side_goals = side_goals and knowledge
     place_notes = place_notes and knowledge
+    intent = intent and knowledge
     optional = ("goals", "done", "next", "remember", "recall") if knowledge else ("note",)
+    if intent:
+        optional = (*optional, "step")
     if place_notes:
         optional = (*optional, "place_note")
     if side_goals:
@@ -1263,6 +1299,7 @@ def parse_reply(
     if knowledge:
         done, done_problem = _parse_done(data)
         plan, plan_problem = _parse_next(data)
+        step, step_problem = parse_step(data.get("step")) if intent else (None, None)
         return ParsedReply(
             reasoning=reasoning,
             presses=presses,
@@ -1285,6 +1322,8 @@ def parse_reply(
             next=plan,
             next_problem=plan_problem,
             character_problem=character_problem,
+            step=step,
+            step_problem=step_problem,
         )
 
     note = data.get("note")
@@ -1300,7 +1339,7 @@ def parse_reply(
 
 def parse_reflection(
     text: str, truncated: bool = False, *, side_goals: bool = False, place_notes: bool = False, rescue: bool = False,
-    review: bool = False, character: bool = False,
+    review: bool = False, character: bool = False, intent: bool = False,
 ) -> ParsedReflection:
     """Validate a reflection reply: ``reasoning`` and optional ``goals`` and
     ``remember`` (and ``side_goals`` when that switch is on) and ``set_aside``, nothing else
@@ -1316,8 +1355,11 @@ def parse_reflection(
         optional = ("review", *optional)
     if character:
         optional = (*optional, "character")
+    if intent:
+        optional = (*optional, "step")
     _check_keys(data, required=("reasoning",), optional=optional, where="the reply")
     sheet, sheet_problem = _parse_character(data) if character else (None, None)
+    step, step_problem = parse_step(data.get("step")) if intent else (None, None)
     items, review_problem = _parse_review(data) if review else (None, None)
     side, side_problem = _parse_side_goals(data) if side_goals else (None, None)
     aside, aside_problem = _parse_set_aside(data)
@@ -1332,6 +1374,7 @@ def parse_reflection(
         place_note=place_note, place_note_problem=place_problem, drop_place_notes=drop, drop_place_notes_problem=drop_problem,
         rescued=rescued, done=done or (), done_problem=done_problem, next=plan, next_problem=plan_problem,
         writes_cut=_writes_cut(data), character=sheet, character_problem=sheet_problem,
+        step=step, step_problem=step_problem,
     )
 
 

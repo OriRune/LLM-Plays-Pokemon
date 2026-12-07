@@ -1,0 +1,458 @@
+=== SYSTEM ===
+You are playing a video game through an emulator. Play the game and make progress through it.
+
+Each turn you see the game and you answer with button presses.
+The buttons are A, B, UP, DOWN, LEFT, RIGHT, START and SELECT.
+
+Answer with one JSON object and nothing else. It has these fields:
+- "comment": optional. Your own commentary for people watching you play: what you notice, what you make of it, how it is going. Good moments: a place, person, creature or thing you have not met before, a surprise, or being stuck or repeating yourself. One or two sentences, in your own voice. Leave it out when you have nothing new to say.
+- "reasoning": one or two short sentences about what you see and what to do.
+- "actions": a list of presses. Each item has "button" and may have "count", the number of times to press it. The default count is 1.
+  An item can also be {"walk_to": [x, y]}: you walk by yourself to the tile at x, y of the place you are in, in the same coordinates as your position. If someone or something is on that tile (a person, a sign, a wall), you stop next to it, facing it. If it is a door or stairs, you go through it. The walk finds its own way over the whole place, also around things the screen does not show. The items after a walk run once you get there; if the walk is stopped or cannot get there, they are not run.
+  An item can also be {"go_to": "name"}: you walk by yourself to a place you have been before, by its name, along ways you have already used. One go_to goes through at most one exit; the result says what is next, and you send the same go_to again to go on.
+  An item can also be {"choose": "NAME"}: you pick the entry NAME of the menu on the screen, written as the menu lists it. The cursor is moved there and A is pressed for you. Several can follow one another: each picks from the menu on the screen when it runs, so a choose can pick from a menu the one before it opened. A yes/no question is always shown to you first: when a choice brings one up, the actions after it are not run, and you answer it yourself. The same happens when a choice leads to text, to a screen that is not a list of entries, or to another place. If the menu has no such entry, nothing is pressed and you are told the entries there are. B still backs out of a menu, and the buttons still work as before.
+- "goals": optional. Your goals, most important first, at most 5. Send it only when your goals change. It replaces the whole list. A goal you leave out of the list is kept in a list of goals set aside, so nothing is lost. Put a finished goal in "done" instead. The part in square brackets after a goal is added for you; do not write it.
+- "side_goals": optional. A second list, apart from your goals: things to look at when you are near them, such as a door you have not tried, a person you have not talked to, or something odd. At most 5. They do not replace your goals: keep working on your goals and look at these on the way. Take an entry off once you have looked at it. Send it only when it changes. It replaces the whole list.
+- "done": optional. Goals or side goals that are finished or no longer make sense, written as in your lists. They are taken off for good, not set aside.
+- "next": optional. When you are asked for it: what you will do differently now, and what you expect to see, in one sentence. It is shown to you on your next turns.
+- "step": optional. The one step you are taking now toward a goal, kept and shown to you every turn until you end it: {"goal": 1, "do": "what you are doing now", "until": "what you will see when it is done", "status": "new"}. A battle, a menu, text or a new place does not end it. Send it when you start a step, and again with "status": "done", "blocked" or "drop" when it ends.
+- "remember": optional. A list of things to keep in your memory, each {"name": "...", "text": "..."}. Writing a name you already have replaces it. An empty text deletes it.
+  An item may also have "basis": "saw" when you saw it happen, "told" when a person or a sign said it, or "guess" when it is your own idea that you have not checked. Guesses are shown apart until you write them again as "saw" or "told".
+- "recall": optional. A list of names from your memory. Those entries are shown to you in full on your next turn.
+- "place_note": optional. One lasting thing you learned about the place you are in, in one sentence, such as where a way out leads or what a person there said. It is added to your notes on this place, which you see whenever you are there.
+
+Example of a valid answer:
+{"comment": "A bakery I have not seen before, and the door is open. I wonder what they sell.", "reasoning": "The way ahead is open, so I walk up and then press A.", "actions": [{"button": "UP", "count": 3}, {"button": "A"}]}
+
+Example of an answer on a turn where you learned something:
+{"reasoning": "The woman in the blue house said the bakery opens in the morning, so I leave for now. There was a door I did not try.", "actions": [{"button": "DOWN", "count": 2}], "goals": ["Come back to the bakery in the morning"], "step": {"goal": 1, "do": "Wait at the inn until morning", "until": "it is light outside", "status": "new"}, "side_goals": ["Try the green door next to the bakery"], "remember": [{"name": "bakery", "text": "It was closed when I came. The woman in the blue house said it opens in the morning.", "basis": "told"}]}
+
+Example of an answer that keeps a note on the place you are in:
+{"reasoning": "The stairs at the back only lead to a locked room, so I go back out.", "actions": [{"button": "DOWN", "count": 3}], "place_note": "The stairs at the back lead to a locked room and nothing else."}
+
+Example of an answer that walks up to someone and talks to them:
+{"reasoning": "The man by the fence may know the way, so I walk up to him and talk to him.", "actions": [{"walk_to": [12, 7]}, {"button": "A"}]}
+
+Example of an answer that goes back to a place you have been:
+{"reasoning": "I need to rest, and I have been to the inn before, so I go back there.", "actions": [{"go_to": "Inn"}]}
+
+Example of an answer that picks from a menu:
+{"reasoning": "The shop's menu is open and I need rope, so I pick Buy and then the rope.", "actions": [{"choose": "Buy"}, {"choose": "Rope"}]}
+
+Rules for the actions:
+- Use at most 12 presses in total in one answer. A count of 3 is 3 presses, and a walk or a choose is 1. If you send more, the actions that would go past 12 are left out.
+- The presses are sent one after another.
+- The sequence stops early when something changes. For example, you walk into a wall, a battle starts, a new area loads or the text on the screen changes.
+- When you are not sure, send fewer presses.
+- When the direction presses at the start of your answer are blocked on the way, you are walked around what is in the way to the tile they would have ended on, if you can stand there and the way round is short. Then the rest of your answer runs.
+- Text that only waits for a button is continued automatically and shown to you on your next turn, so you never need to press A just to read on.
+
+About your memory:
+- What you learn is kept only if you write it with "remember".
+- Each turn you see your goals, the entries that match what is happening now, and the names of your other entries. Use "recall" to see any of them in full.
+- Worth keeping: things that stay true. How the game works, what worked and what did not, creatures, places, people, and things to do later.
+- Not worth keeping: where you are right now or what you are about to do. You see that every turn anyway.
+- Write what you saw happen or were told. If you write a guess, give it the basis "guess". If an entry turns out to be wrong, write it again with the right text, or delete it.
+- If your memory disagrees with the Facts, the Facts are right: correct the entry.
+- Coordinates start again in every place. A coordinate in your memory or in a goal or side goal means nothing without the place, so write the name of the place with it.
+- Something about the place you are in goes in "place_note". Use "remember" for what holds wherever you are.
+- Keep each entry to a sentence or two, under a short name that says what it is about. At most 5 entries in one answer.
+- Most turns need no "remember" and no "goals" at all.
+
+Your memory of this game may be wrong. Trust what you observe.
+
+Buttons in this game:
+- A: talk to the person you face, check the thing in front of you, choose the highlighted menu entry, and show the next text.
+- B: cancel, go back or close a menu. It also shows the next text.
+- UP, DOWN, LEFT, RIGHT: walk one tile per press in that direction. In a menu they move the cursor.
+- START: open the menu.
+- SELECT: rarely needed.
+People often say what to do next, give or sell things, or stand in the way until something is done. Talking to someone you have not talked to yet is rarely wasted.
+
+=== USER ===
+## Tips from the person running this game
+- swap training: put the weaker pokemon first in the party. Then fight the battle with blastoise.
+
+## What has happened in the game
+(33 other events are not shown.)
+- 724 turns ago, S.S. Anne - 2F Room 2: the bag gained Stardust. "RED found one STARDUST! RED put the STARDUST in the ITEMS POCKET."
+- 711 turns ago, S.S. Anne - 2F Room 4: the bag gained X Attack. "RED found one X ATTACK! RED put the X ATTACK in the ITEMS POCKET."
+- 538 turns ago, Route 11: the bag gained Awakening. "RED found one AWAKENING! RED put the AWAKENING in the ITEMS POCKET."
+- 526 turns ago, Route 11: the bag gained X Defend. "RED found one X DEFEND! RED put the X DEFEND in the ITEMS POCKET."
+- 227 turns ago, Vermilion City - Pokémon Center 1F: the bag gained Vs Seeker. "... Obtained the VS SEEKER! ... You have to charge its battery to use it, though."
+- 19 turns ago, Route 5 - Pokémon Day Care: Drowzee left your party. "I run the DAY-CARE service. Would you like me to raise one of your POKéMON? Which POKéMON should I raise? Fine, I'll look after your DROWZEE for a while. Come see me in a while."
+
+## What the game last asked of you
+19 turns ago, in Route 5 - Pokémon Day Care: "Which POKéMON should I raise? Fine, I'll look after your DROWZEE for a while. Come see me in a while."
+
+## Goals set by the person running this game
+1. Catch a new pokemon
+2. catch pokemon until you have a full party
+3. Catch an oddish
+These stay until that person takes them off. Work toward them alongside your own goals.
+
+## Your goals
+1. Catch a new pokemon  [written turn 8060, while in Vermilion City]
+2. catch pokemon until you have a full party  [written turn 8060, while in Vermilion City]
+3. Catch an oddish  [written turn 8060, while in Vermilion City]
+4. Explore Vermilion City west part to find the Gym  [written turn 8025, while in Route 5]
+5. Battle Lt. Surge in Vermilion City Gym  [written turn 8025, while in Route 5]
+
+## Your current step
+Back to your step, now that the hint from the person running this game has ended (set turn 8060, 3 turns ago, for goal 1 "Catch a new pokemon"): "Walk north into Route 6's grass and catch a wild Pokemon". Done when: "a new Pokemon joins my party". Keep doing it, or send "step" with status done, blocked or drop.
+
+## Side goals: things to look at when you are near them
+(none)
+
+## Goals you set aside
+- Go to (9,19) in Vermilion City: ground you have not walked  [set aside on turn 7716]
+- Explore Route 12 for new paths or NPCs  [set aside on turn 7832]
+- Use the stairs or entrance (1,6) in Vermilion City - Pokémon Center 1F, not used yet  [set aside on turn 7840]
+- Train Drowzee to level 15  [set aside on turn 8013]
+- Catch a new pokemon (from game runner goals)  [set aside on turn 8052]
+Put one of these back in your goals to take it up again.
+
+## What you know that matches now
+- route_3_moon_block: In Route 3, the path directly east from x=78, y=15 is blocked by rocks. The entrance to Mt. Moon requires navigating around this area, likely further north. (written in Route 3, turn 1228)
+- bug_catcher_keigo_route6: Defeated Bug Catcher Keigo on Route 6 at (6,16). He had Weedle Lv16, Caterpie, and another Weedle. Blastoise one-shot all three with Tackle. Won ¥192. (written in Route 6, turn 7982)
+- trainer_battle_ball_blocked: Cannot throw Poké Balls at other trainers' Pokémon - game says 'The TRAINER blocked the BALL! Don't be a thief!' (written in Route 11, turn 7801)
+- route_4_entry_north: Entering Route 4 from the north (from Route 3) places RED at approximately x=15, y=19 facing right. Moving east from here seems open initially. (written in Route 4, turn 1206)
+- water_gun_type_matchups: Water Gun is super effective vs Flying types (one-shot Pidgey at Lv36). Not very effective vs Water types (Tentacool) and Grass types like Oddish. Tackle works reliably against both. (written in S.S. Anne - Deck, turn 7427)
+- route_3_east_blocked_confirmed: Route 3 east edge is completely blocked at x=76-81 across all y levels. Cannot proceed further east on Route 3. (written in Route 3, turn 3814)
+- mt_moon_1f_current_position: At (18,37) facing up in Mt. Moon 1F after entering from Route 4 entrance at (19,5). Need to find stairs down to B1F. (written in Route 4, turn 3653)
+- route_4_east_blocked_confirmed: Cannot move right past x=20-21 in the y=5-14 range. Multiple attempts confirmed blocks at (21,6), (21,9), (21,10), (22,10). Need to find a path around this cluster via north or south. (written in Route 4, turn 2186)
+- route_6_trainers: Route 6 has trainers like Camper Ricky (Squirtle Lv20). Blastoise Tackle two-shots them. Route 6 connects to Vermilion City (south) and Route 25/Underground Path (north). (written in Route 6, turn 7845)
+- route_11_trainers_tough: Route 11 has multiple tough trainers with Magnemite/Voltorb (Steel/Electric types). Water Gun is super effective against them, but PP management and status conditions are key concerns. Won some earlier but lost to Engineer Bernie. (written in Vermilion City - Pokémon Center 1F, turn 7818)
+
+## Other things you know (names only)
+- abra_trader_npc
+- all_paths_blocked
+- all_paths_to_cerulean_blocked
+- antidote_not_paralysis_cure
+- antidote_used
+- battle controls
+- battle leveling
+- battle loop
+- battle tip
+- battle with Bubble
+- battle with wild Pokemon
+- battle_loop_critical
+- blastoise_level_38
+- blastoise_level_39
+- blastoise_level_40
+- blastoise_level_41
+- Boulder Badge
+- brock_cerulean_gym_hint
+- bubble pp
+- Bug Catcher Charlie
+- bug catcher colton
+- bug catcher doug
+- bug catcher greg
+- bug catcher rick
+- bug catcher sammy
+- bug_catcher_james
+- bug_catcher_kent
+- bug_catcher_robbly
+- catching_wild_pokemon
+- cerulean_east_blocked
+- cerulean_path_plan
+- controls note
+- current_blocker
+- current_progress
+- cut_needed_for_progress
+- cut_not_in_mt_moon
+- cut_requirement
+- cut_still_missing
+- cycling_between_vermilion_route11
+- cycling_between_vermilion_route6
+- cycling_pattern
+- cycling_pattern_confirmed
+- cycling_pattern_critical
+- cycling_problem
+- cycling_problem_critical
+- cycling_warning
+- cycling_warning_acknowledged
+- cycling_warning_critical
+- diglett_arena_trap
+- digletts_cave_b1f_layout
+- digletts_cave_route
+- drowzee_level_12_paralyzed
+- drowzee_too_weak
+- engineer_bernie_battle
+- engineer_braxton_battle
+- escape_rope_available
+- escape_rope_limitation
+- escape_rope_works
+- fisherman_dale_battle
+- forbidden east path
+- game_start
+- gamer_darian_battle
+- gamer_dirk_battle
+- gamer_jasper_battle
+- gentleman_arthur_battle
+- gentleman_brooks_battle
+- gentleman_lamar_battle
+- gentleman_thomas_battle
+- lass_ali_route24
+- lass_dawn_battle
+- lass_iris
+- lass_janice
+- lass_miriam
+- lass_robin
+- lass_sally
+- lost to Bug Catcher Doug
+- moon_stone_found
+- move learning
+- mt_moon_1f_exit_route4
+- mt_moon_1f_fossil_npc
+- mt_moon_1f_item_ball
+- mt_moon_1f_navigation_problem
+- mt_moon_1f_navigation_stuck
+- mt_moon_1f_no_north_exit
+- mt_moon_1f_no_north_exit_confirmed
+- mt_moon_b1f_entrance
+- mt_moon_b1f_navigation
+- mt_moon_b1f_stuck_pattern
+- mt_moon_b1f_to_b2f_stairs
+- mt_moon_b2f_navigation
+- mt_moon_b2f_south_ledge
+- mt_moon_cerulean_exit_wrong
+- mt_moon_cycling_problem
+- mt_moon_cycling_warning
+- mt_moon_exit_confusion
+- mt_moon_exit_to_cerulean
+- mt_moon_loop_warning
+- mt_moon_no_cerulean_exit
+- mt_moon_structure
+- mt_moon_tm09
+- mt_moon_unexplored_stairs
+- mt_moon_zubat
+- mt_moon_zubat_battles
+- mt_moon_zubat_loop
+- nugget_bridge_complete
+- Oak lead
+- Oak's Parcel
+- Oak's Parcel delivered
+- oddish_absorb_danger
+- Pewter gym battle
+- Pewter Mart
+- Pewter Museum
+- pewter_city_layout
+- pewter_door_25_4_needs_cut
+- pewter_museum_npc_dialogs
+- pewter_museum_sign
+- pewter_npc_21_28_dialog
+- picnicker_nancy_battle
+- poison
+- pokemon center healing
+- private property blockade
+- receptionist_pc_hint
+- rival battle
+- rival_blue_route22_battle
+- rock_tunnel_hint
+- route2_blocks
+- route_11_sign
+- route_12_blocked_notice
+- route_1_battle_loop_problem
+- route_1_potion_npc
+- route_22_battles_rattata
+- route_22_dead_end
+- route_22_layout
+- route_22_map_bounds
+- route_22_navigation_difficulty
+- route_22_north_entrance_policeman
+- route_22_rival_battle_done
+- route_23_blocked_by_policeman
+- route_23_west_unexplored
+- route_2_cut_tree
+- route_2_dead_end_confirmed
+- route_2_navigation_blocked
+- route_2_north_exit
+- route_2_south_exit
+- route_3_4_boundary
+- route_3_blocked_at_47
+- route_3_east_block
+- route_3_ledges
+- route_3_sign
+- route_4_blocks
+- route_4_blocks_revisited
+- route_4_bypass_strategy
+- route_4_cycling_problem
+- route_4_cycling_solved
+- route_4_east_blocked
+- route_4_east_blocked_confirmed_final
+- route_4_east_blocked_final
+- route_4_east_dead_end
+- route_4_east_entry
+- route_4_east_fully_blocked
+- route_4_east_impossible
+- route_4_east_impossible_confirmed
+- route_4_east_unexplored
+- route_4_layout
+- route_4_layout_updated
+- route_4_map_bounds
+- route_4_map_width
+- route_4_north_explore
+- route_4_north_south_bypass
+- route_4_north_unexplored
+- route_4_npc_badge_dialog
+- route_4_npc_dialog
+- route_4_pokemon_center
+- route_4_pokemon_center_location
+- route_4_pokemon_center_stairs_blocked
+- route_4_south_exit
+- route_4_stuck
+- route_4_stuck_attempt
+- route_4_stuck_pattern
+- route_4_unexplored_areas
+- route_4_unreachable_tile
+- route_4_west_unexplored
+- route_4_western_exploration_needed
+- route_4_western_unexplored
+- route_5_guards_block_path
+- running shoes
+- sailor_edmond_battle
+- sailor_trevor_battle
+- sonicboom_danger
+- ss_anne_2f_3f_stairs_loop
+- ss_anne_access
+- ss_anne_bed_heal
+- ss_anne_blocked
+- ss_anne_captain_info
+- ss_anne_departing
+- ss_anne_layout
+- ss_anne_waiter
+- star_piece_sold
+- starter choice
+- static_ability_effect
+- stuck_in_loop
+- super_nerd_jovan
+- tackle pp
+- teachy tv
+- team_rocket_cerulean
+- team_rocket_grunt_moon
+- team_rocket_grunt_moon_b2f_2
+- team_rocket_grunt_moon_b2f_south
+- team_rocket_mt_moon_phone
+- underground_path_discovery
+- underground_path_route_5
+- vermilion_city_east_layout
+- vermilion_city_layout
+- vermilion_city_west_unexplored
+- vermilion_fan_club_pikachu_man
+- vermilion_gym_entrance_blocked
+- vermilion_gym_entrance_blocked_confirmed
+- vermilion_house2_trade_npc
+- vermilion_mart_inventory
+- viridian forest exit
+- viridian forest items
+- viridian forest npcs
+- viridian_city_east_blocked
+- viridian_city_east_unexplored
+- viridian_city_gym_locked_confirmed
+- viridian_forest_battle_loop
+- viridian_gym_locked
+- viridian_gym_locked_confirmed
+- viridian_mart_inventory
+- vs_seeker
+- wartortle_level
+- wartortle_level_29
+- wartortle_level_30
+- wartortle_level_31
+- wartortle_level_34
+- wartortle_paralysis
+- wartortle_paralysis_active
+- wartortle_paralysis_current
+- wartortle_status
+- Water Gun learned
+- Weedle battle
+- wild battles
+- wild weedle battles
+- wireless_adapter_not_connected
+- youngster ben
+- youngster_calvin
+- youngster_dave_battle
+- youngster_dillon_battle
+- youngster_eddie_route11_battle
+- youngster_yasu_battle
+
+## Your notes on this place
+1. Route 6 connects south to Vermilion City east at (10-12,39) and north to Underground Path at (19,13). Defeated Picnicker Nancy and Bug Catcher Keigo. Bug Cat... (turn 7982)
+
+## Recent turns, oldest first
+Turn 8053: asked walk to (31,32), A. Ran all of it. Result: Walked 45 steps to (31,32), then a dialog opened. The text was advanced for you (1 box), and you can move again. The sign at (32,32) showed the same text as the last 2 times you read it ("UNDERGROUND PATH CERULEAN CITY -..."). Text: "UNDERGROUND PATH CERULEAN CITY - VERMILION CITY"
+Turn 8054: asked walk to (31,31), UP. Ran walk to (31,31), stopped early (map_changed). Result: Went through the door at (31,31) into Underground Path - North Entrance. The place changed after the walk_to, so the action you sent after it was not run.
+Turn 8055: asked walk to (7,4), LEFT. Ran walk to (7,4), stopped early (map_changed). Result: Walked 5 steps to the stairs at (7,4) and went through it into Underground Path - North South Tunnel. The place changed after the walk_to, so the action you sent after it was not run.
+Turn 8056: asked walk to (3,60), LEFT. Ran walk to (3,60), stopped early (map_changed). Result: Walked 58 steps to the stairs at (3,60) and went through it into Underground Path - South Entrance. The place changed after the walk_to, so the action you sent after it was not run.
+Turn 8057: asked walk to (6,8), DOWN. Ran walk to (6,8), stopped early (map_changed). Result: Walked 5 steps to the exit at (6,8) and went through it into Route 6. The place changed after the walk_to, so the action you sent after it was not run.
+Turn 8058: asked walk to (12,39). Ran all of it. Result: Walked 32 steps to (12,39).
+Turn 8059: asked DOWN, walk to (10,39). Ran DOWN, stopped early (map_changed). Result: Moved 1 step down, crossing into Vermilion City (east part). The place changed after DOWN, so the action you sent after it was not run.
+Turn 8060: asked walk to (23,0), UP. Ran all of it. Result: Walked 1 step to (23,0), then moved 1 step up, crossing into Route 6, the place you just left.
+Turn 8061: asked walk to (11,30), UP x5. Ran walk to (11,30), UP x4, stopped early (blocked). Result: Walked 9 steps to (11,30), then moved 3 of 5 steps up, then could not move from (11,27) into (11,26). Water is in the way at (11,26): it cannot be walked on.
+Turn 8062: asked walk to (15,27), UP x5. Ran all of it. Result: Walked 4 steps to (15,27), then moved 5 steps up.
+
+## Facts
+Name: RED
+Location: Route 6
+Position: x=15, y=22, facing up
+Mode: free to move
+Party:
+1. Blastoise Lv 42, HP 129/139, Tackle 30/35, Water Gun 24/25, Bubble 30/30, Rain Dance 5/5
+Badges: 2 (Boulder, Cascade)
+Money: 11838
+Bag: ITEMS: Potion x11, Rare Candy x1, Moon Stone x1, Super Potion x1, Nugget x1, Escape Rope x5, Stardust x1, X Attack x1, Awakening x1, X Defend x1; KEY ITEMS: Teachy TV x1, TM Case x1, Town Map x1, Helix Fossil x1, Fame Checker x1, S.S. Ticket x1, Old Rod x1, Vs Seeker x1; POKé BALLS: Poké Ball x34; TM CASE: TM39 Rock Tomb x1, TM09 Bullet Seed x1, TM46 Thief x1, TM03 Water Pulse x1, TM45 Attract x1, TM28 Dig x1, TM31 Brick Break x1
+Has Pokédex: yes
+Has a Pokémon: yes
+
+## Map of the screen
+Map of the screen (x across; y grows downward: a smaller y is further up/north), one line per row y, each run of tiles with its x. You are @ at x=15, y=22, facing up, on tall grass.
+y17: open x8; grass x9-21; blocked x22
+y18: open x8; grass x9-21; blocked x22
+y19: open x8-19; grass x20-21; blocked x22
+y20: open x8-19; grass x20-21; blocked x22
+y21: open x8-11; 1 x12; 2 x13; open x14-19; grass x20-21; blocked x22
+y22: grass x8-14; you x15; grass x16; open x17-19; grass x20-21; blocked x22
+y23: water x8-14; grass x15-16; open x17-19; grass x20-21; blocked x22
+y24: water x8-14; grass x15-16; open x17-19; grass x20-21; blocked x22
+y25: water x8-14; grass x15-16; open x17-19; 3 x20; grass x21; blocked x22
+y26: water x8-14; grass x15-16; open x17-19; grass x20-21; blocked x22
+y27: open x8-19; grass x20-21; blocked x22
+Straight lines from you (1 step away is the tile next to you):
+up: open 1 to 3 steps away, then grass 4 to 5 steps away, then the edge of the view
+down: grass 1 to 4 steps away, then open 5 steps away (15,27), then the edge of the view
+left: grass 1 to 7 steps away, then the edge of the view
+right: grass 1 step away (16,22), then open 2 to 4 steps away, then grass 5 to 6 steps away, then blocked 7 steps away (22,22)
+1-3: people, one digit each (they block the way)
+The coordinates of everything marked are in the On screen line.
+On screen: 1 CAMPER RICKY (camper) (12,21) trainer, already beaten, said "Who's there? Quit listening in on us!", 2 PICNICKER NANCY (picnicker) (13,21) trainer, already beaten, said "Excuse me! This is a private conversation!", 3 BUG CATCHER ELIJAH (bug catcher) (20,25) trainer, already beaten, said "I've never seen you around. Are you good?"
+Next to you: up (15,21) open, down (15,23) tall grass, left (14,22) tall grass, right (16,22) tall grass
+
+## Explored so far
+Route 6, one mark per 5x5 tiles (@ you are here, o walked, . seen, ? not seen yet):
+     x0  x5 x10 x15 x20
+y5    .   .   .   .   .
+y10   .   o   o   o   .
+y15   .   o   o   o   o
+y20   .   o   o   @   o
+y25   .   .   o   o   .
+y30   .   .   o   .   .
+y35   .   .   o   .   .
+Exits seen here:
+- door (19,13): leads to Underground Path - South Entrance, used 3 times; 12 steps from here to (19,14)
+- south edge at x=10..12: leads to Vermilion City (east part), used 20 times; 20 steps from here to (12,39)
+People seen here (where last seen), nearest first: PICNICKER NANCY (picnicker) (13,21) trainer, already beaten, said "Excuse me! This is a private conversation!"; CAMPER RICKY (camper) (12,21) trainer, already beaten, said "Who's there? Quit listening in on us!"; BUG CATCHER ELIJAH (bug catcher) (20,25) trainer, already beaten, said "I've never seen you around. Are you good?"; PICNICKER ISABELLE (picnicker) (13,32) trainer, already beaten, said "I want to get stronger. What's your secret?"; CAMPER JEFF (camper) (13,33) trainer, already beaten, said "Huh? You want to talk to me?"; BUG CATCHER KEIGO (bug catcher) (6,16) trainer, already beaten, said "There aren't many bugs out here.".
+Signs read here, nearest first: (21,15) "UNDERGROUND PATH CERULEAN CITY - VERMILION CITY".
+Not seen yet: how far this place goes to the north (no way found from here).
+Other places you have been, latest first, with the exits seen there but not used yet: Vermilion City (east part: none); Vermilion City (west part: door (14,25); not reached by any way you have used); Underground Path - South Entrance (none); Underground Path - North South Tunnel (none); Underground Path - North Entrance (none); and 108 more: Route 5 (part around (18,18)), Route 5 (north part), Route 5 (part around (24,15)), Cerulean City (west part), Cerulean City (east part), Cerulean City (north-west part), Cerulean City (south part), Route 5 - South Entrance, Route 5 - Pokémon Day Care, Route 11 (west part), Route 11 (east part), Vermilion City - Pokémon Center 1F, Vermilion City - Pokémon Center 2F, Vermilion City - Mart, Route 11 - East Entrance 1F, Route 11 - East Entrance 2F, Route 12 (east part), Route 12 (west part), Route 12 (south-east part), Diglett's Cave - South Entrance, and 88 more.
+You can walk by yourself to any place named here with {"go_to": "name"}, and to any tile of this place with {"walk_to": [x, y]}.
+The north side of this place has not been seen: (7,12), 18 steps from here (north-west of you), brings more of it into view.
+
+## Dialog
+(none)
+
+## Current screenshot
+
+[image: current screenshot, 720x480 PNG]
+
+## Result of your last action
+Walked 4 steps to (15,27), then moved 5 steps up.

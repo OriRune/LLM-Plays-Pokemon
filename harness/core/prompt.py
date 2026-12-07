@@ -26,6 +26,8 @@ reuse its prompt cache)::
                                                      not empty (WP8.33)
          ## Goals set by the person running this game  only while the operator has pinned goals
          ## Your goals                               these three iff knowledge_base is on
+         ## Your current step                        only with intent on (WP8.37) and a step to show, or the
+                                                     one line that it ran out; right after the goals
          ## Side goals: things to look at when ...   (it replaces notes); each "(none)" if empty;
          ## What you did earlier                     only with recap on and a recap built (WP8.34): after the
                                                      goals and their lists, before the entries
@@ -316,6 +318,7 @@ from harness.core.memory import (
     same_words,
 )
 from harness.core.character import CHARACTER_TITLE
+from harness.core.intent import STEP_TITLE
 from harness.core.recap import RECAP_TITLE
 from harness.core.reply import MAX_REMEMBER, action_text, skipped_turn_text
 from harness.core.stuck import Escalation, Repeat
@@ -412,6 +415,14 @@ _FIELD_SIDE_GOALS = f"""
 # The next field (knowledge_base with loop_detection): what the model will do differently.
 _FIELD_NEXT = """
 - "next": optional. When you are asked for it: what you will do differently now, and what you expect to see, in one sentence. It is shown to you on your next turns."""
+
+# The step field (intent, WP8.37). Generic: it names no game's things.
+_FIELD_STEP = """
+- "step": optional. The one step you are taking now toward a goal, kept and shown to you every turn until you end it: {"goal": 1, "do": "what you are doing now", "until": "what you will see when it is done", "status": "new"}. A battle, a menu, text or a new place does not end it. Send it when you start a step, and again with "status": "done", "blocked" or "drop" when it ends."""
+
+# The step in the learning example (intent): right after its goals.
+_EXAMPLE_GOALS = '"goals": ["Come back to the bakery in the morning"], '
+_EXAMPLE_STEP = '"step": {"goal": 1, "do": "Wait at the inn until morning", "until": "it is light outside", "status": "new"}, '
 
 _FIELD_SET_ASIDE = f"""
 - "set_aside": optional. Goals that an earlier answer left out of your goals are kept, so nothing is lost, and shown under "Goals you set aside". Send "set_aside" to take off the ones that are finished or no longer make sense. At most {MAX_SET_ASIDE}. It replaces the whole list."""
@@ -744,8 +755,12 @@ def rules_text(
     menu_choice: bool = False,
     character: bool = False,
     naming: bool = False,
+    intent: bool = False,
 ) -> str:
     """The system message: the fixed rules, then the adapter's game text.
+
+    With ``intent`` (and ``knowledge``; WP8.37) the ``step`` field is explained after ``next`` and the
+    learning example sets a step.
 
     With ``character`` (and ``commentary``) the ``comment`` field is the character's, in its voice, at the
     moments worth one (``_FIELD_COMMENT_CHARACTER``), and the later examples carry their own comments.
@@ -803,6 +818,8 @@ def rules_text(
         parts.append(_FIELD_DONE_SIDE if side_goals else _FIELD_DONE)
         if next_field:
             parts.append(_FIELD_NEXT)
+        if intent:
+            parts.append(_FIELD_STEP)
         parts += [_FIELD_REMEMBER, _FIELD_RECALL]
         if place_notes:
             parts.append(_FIELD_PLACE_NOTE)
@@ -810,8 +827,12 @@ def rules_text(
     if commentary and not character:   # under character plain walking is no moment for a comment (WP8.23)
         example = example.replace('{"reasoning"', "{" + _EXAMPLE_COMMENT + '"reasoning"', 1)
     parts.append(example)
+    intent = intent and knowledge
     if knowledge:
-        parts.append(_RULES_KNOWLEDGE_EXAMPLE_SIDE if side_goals else _RULES_KNOWLEDGE_EXAMPLE)
+        learned = _RULES_KNOWLEDGE_EXAMPLE_SIDE if side_goals else _RULES_KNOWLEDGE_EXAMPLE
+        if intent:
+            learned = learned.replace(_EXAMPLE_GOALS, _EXAMPLE_GOALS + _EXAMPLE_STEP, 1)
+        parts.append(learned)
         if place_notes:
             parts.append(_RULES_PLACE_NOTE_EXAMPLE)
     if pathfinder:
@@ -912,6 +933,7 @@ _REFLECTION_EXAMPLES_REVIEW_SIDE = _REFLECTION_EXAMPLES_REVIEW.replace(
 def reflection_rules_text(
     adapter_text: str = "", *, side_goals: bool = False, facts: bool = False, place_notes: bool = False,
     next_field: bool = False, review: bool = False, limit_mode: str = "plan", character: bool = False,
+    intent: bool = False,
 ) -> str:
     """The system message of the reflection call. It depends on no switch but ``side_goals``,
     ``ram_facts`` (``facts``: what the guide says wins over memory), ``place_notes`` (the
@@ -930,6 +952,8 @@ def reflection_rules_text(
         )
     if next_field:
         fields.append(_FIELD_NEXT)
+    if intent:   # WP8.37: a reflection may set or end the step too
+        fields.append(_FIELD_STEP)
     fields += [_FIELD_SET_ASIDE, _FIELD_REMEMBER]
     if place_notes:
         fields += [_FIELD_PLACE_NOTE, _FIELD_DROP_PLACE_NOTES]
@@ -1496,7 +1520,16 @@ def _knowledge_sections(
     ]
 
 
-_GOAL_KEYS = ("pinned", "goals", "side_goals", "waiting", "set_aside")
+_GOAL_KEYS = ("pinned", "goals", "step", "side_goals", "waiting", "set_aside")
+
+
+def _insert_after(head: list[tuple[str, str]], key: str, section: tuple[str, str]) -> None:
+    """Put ``section`` right after the section ``key`` in ``head`` (after the goal sections without one)."""
+    at = next((i for i, (name, _) in enumerate(head) if name == key), None)
+    if at is None:
+        _insert_after_goals(head, section)
+    else:
+        head.insert(at + 1, section)
 
 
 def _insert_after_goals(head: list[tuple[str, str]], section: tuple[str, str]) -> None:
@@ -1561,7 +1594,8 @@ class Prompt:
 SECTION_SWITCHES: dict[str, str | None] = {
     "rules": None, "tips": "tips", "character": "character", "said_here": "character", "summary": "turn_summary",
     "notes": "notes", "events": "event_log", "asked": "asked_line", "pinned": "knowledge_base",
-    "goals": "knowledge_base", "side_goals": "side_goals", "set_aside": "knowledge_base", "waiting": "goal_ladder",
+    "goals": "knowledge_base", "step": "intent", "side_goals": "side_goals", "set_aside": "knowledge_base",
+    "waiting": "goal_ladder",
     "guesses": "knowledge_base", "knowledge": "knowledge_base", "knowledge_names": "knowledge_base",
     "place_notes": "place_notes", "history": None, "facts": "ram_facts", "map": "tile_grid",
     "explored": "exploration_map", "seen_text": "dialog_text", "dialog": "dialog_text", "screenshot": "screenshot",
@@ -1666,8 +1700,13 @@ def build_prompt(
     tips: Sequence[Tip] | None = None,
     recaps: Sequence[str] = (),
     game_knowledge: str | None = None,
+    step_text: str | None = None,
 ) -> Prompt:
     """Assemble one turn's prompt. See the module docstring for the layout.
+
+    ``step_text`` is the body of "Your current step" (``intent.StepKeeper.prompt_text``: the model's step, the
+    "Back to your step" form after an interruption, or the one line that it ran out), shown right after "Your
+    goals" only under ``intent`` (which needs ``knowledge_base``); nothing when None or with the switch off.
 
     ``recaps`` are the lines of "What you did earlier" (``recap.recap_section_lines``, the loop's
     ``RecapKeeper``), shown only under ``recap`` (which needs ``knowledge_base``), after the goals and the
@@ -1735,6 +1774,7 @@ def build_prompt(
         menu_choice=bool(switches.menu_choice),
         character=bool(getattr(switches, "character", False)),
         naming=bool(switches.naming),
+        intent=bool(getattr(switches, "intent", False)),
     )
 
     # Parts that come before the image. The character comes right after the tips: it changes as rarely.
@@ -1770,6 +1810,8 @@ def build_prompt(
             target_line=_goals_target(config, observation),
             goal_notes=goal_notes if switches.goal_check and switches.ram_facts else None,
         )
+        if getattr(switches, "intent", False) and step_text and step_text.strip():
+            _insert_after(head, "goals", ("step", _section(STEP_TITLE, clean_line(step_text))))
         if getattr(switches, "recap", False) and recaps:
             _insert_after_goals(head, ("recap", _section(RECAP_TITLE, "\n".join(recaps))))
         if switches.place_notes:
@@ -2294,8 +2336,11 @@ def build_reflection_prompt(
     review: GoalReviewContext | None = None,
     tips: Sequence[Tip] | None = None,
     game_knowledge: str | None = None,
+    step_text: str | None = None,
 ) -> Prompt:
-    """The reflection call's prompt. ``game_knowledge`` is shown as in ``build_prompt`` (WP8.33). ``goal_notes`` and ``Observation.events_text`` are shown as in
+    """The reflection call's prompt. ``game_knowledge`` is shown as in ``build_prompt`` (WP8.33). ``step_text``
+    (``intent.StepKeeper.reflection_text``) is shown after the goals only under ``intent``, as in ``build_prompt``.
+    ``goal_notes`` and ``Observation.events_text`` are shown as in
     ``build_prompt`` (``goal_check``, ``event_log``). ``observation`` is the game as it is now
     (after the turn the reflection follows). No image is sent. ``turn`` is the turn the reflection
     follows: each goal then says how long ago it was written (``goal_stamp_text`` with ``age``).
@@ -2315,6 +2360,7 @@ def build_reflection_prompt(
         adapter_text, side_goals=switches.side_goals, facts=switches.ram_facts, place_notes=switches.place_notes,
         next_field=switches.loop_detection, review=review_on, limit_mode=review.limit_mode if review_on else "plan",
         character=bool(character_section(config, knowledge)),
+        intent=bool(getattr(switches, "intent", False)) and switches.knowledge_base,
     )
 
     escalated = reason.escalation is not None and switches.loop_detection
@@ -2357,6 +2403,8 @@ def build_reflection_prompt(
                                 side_goals=switches.side_goals, show_place=switches.ram_facts, now=turn,
                                 stale_turns=config.prompt.goal_stale_turns, ages=True,
                                 goal_notes=notes, review_lines=review_lines)
+    if getattr(switches, "intent", False) and switches.knowledge_base and step_text and step_text.strip():
+        _insert_after(body, "goals", ("step", _section(STEP_TITLE, clean_line(step_text))))
     if switches.place_notes:
         body.append(_place_notes_section(knowledge, observation.location))
     if review_on:

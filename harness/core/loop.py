@@ -386,6 +386,7 @@ from harness.core.saves import (
     read_checkpoint,
     write_save,
 )
+from harness.core.intent import StepKeeper
 from harness.core.recap import RECAP_SUFFIX, Recap, RecapKeeper, recap_section_lines
 from harness.core.story import STORY_SEED_OFFSET, STORY_SUFFIX, StoryEntry, StoryKeeper, Stretch, write_entry
 # The character sheet (WP8.21), likewise.
@@ -1075,6 +1076,8 @@ Observer = Callable[[str, dict[str, Any]], None]
   (module docstring, "Goal menu"), when a menu is asked: ``menu_call`` (turn, trigger, goal) before the call,
   ``menu`` (turn, trigger, goal, pick, picked: ``keep``, a candidate's kind, ``own`` or None for an unusable
   reply, text, changes: one plain line each, notice, reflection_skipped) after it.
+- ``step``: only with ``intent`` (WP8.37), when the model's current step changed (turn, changes: the dicts of
+  ``extra["step"]["changes"]``, step: the active step after them or None).
 - ``story_call``, ``story``, ``story_failed``: only with ``[story] enabled``. Between turns, when a stretch of
   play is closed: ``story_call`` (turn, first_turn, last_turn) just before the model is asked, then ``story``
   (turn, first_turn, last_turn, places, text, written_at, latency_s, entries: how many so far) or
@@ -1306,6 +1309,11 @@ class _Trial:
         points = getattr(adapter, "recap_points", None)
         self.recap = RecapKeeper(config.prompt.recap_turns, config.prompt.recap_tokens,
                                  points if callable(points) else None, model_source=self._recap_model)
+        # the model's current step (help.intent, WP8.37; harness.core.intent), kept in the knowledge base
+        self.steps: StepKeeper | None = (
+            StepKeeper.from_kb(self.knowledge, config.prompt.step_turns)
+            if getattr(config.help, "intent", False) and self.knowledge is not None else None
+        )
 
         # resuming and checkpoints
         self.resume: ResumeFrom | None = None
@@ -1541,6 +1549,7 @@ class _Trial:
             self.trial.log_intervention(turn, "hint", text)
             if intervention is None:
                 intervention = Intervention("hint", text)
+        step_info, step_text = self._step_before_prompt(turn, observation, hints_shown)
 
         # What the model has not tried here goes with the area notice only (build_prompt checks the switches).
         area_fired = "area" in status.events
@@ -1603,6 +1612,7 @@ class _Trial:
             recaps=recap_section_lines(self.recap.recaps, self.config.prompt.recap_source,
                                        self.config.prompt.recap_entries),
             game_knowledge=game_knowledge,
+            step_text=step_text,
         )
         self.recall = ()
         self.knowledge_notice = None
@@ -1624,6 +1634,8 @@ class _Trial:
             intervention=intervention,
         )
         record.extra["stuck"] = status.to_dict()
+        if step_info is not None:
+            record.extra["step"] = step_info  # help.intent: the step, its age, what was shown; changes added later
         built = self.recap.take_unlogged()
         if built:  # the recaps built since the last record, logged whatever the switches say (WP8.34)
             record.extra["recap"] = {"built": built, "shown": bool(getattr(self.config.help, "recap", False)),
@@ -1949,11 +1961,12 @@ class _Trial:
         explore = bool(self.config.help.explore_action)    # parsed whenever the switch is on; offered in the window
         character = bool(getattr(self.config.help, "character", False))
         naming = bool(self.config.help.naming)              # help that acts: a type is parsed only with it on
+        intent = self.steps is not None                     # help.intent: a step is parsed only with it on
         schema = (
             reply_schema(knowledge=knowledge, commentary=commentary, side_goals=side_goals, pathfinder=pathfinder,
                          place_notes=place_notes, menu_choice=menu_choice,
                          explore=explore and self._explore_offered,   # the schema names it only when offered
-                         character=character, naming=naming)
+                         character=character, naming=naming, intent=intent)
             if self.config.model.json_schema else None
         )
         calls: list[dict[str, Any]] = []
@@ -2019,7 +2032,7 @@ class _Trial:
                     response.text, truncated=response.truncated, knowledge=knowledge, commentary=commentary,
                     side_goals=side_goals, pathfinder=pathfinder, place_notes=place_notes,
                     rescue=self.config.prompt.reply_rescue, menu_choice=menu_choice, explore=explore,
-                    character=character, naming=naming,
+                    character=character, naming=naming, intent=intent,
                 )
                 if parsed.rescued:
                     record.extra["reply_rescued"] = True  # the object was taken out of prose or a fence around it
@@ -2334,6 +2347,41 @@ class _Trial:
         stamped = [(g, kb.goal_stamp(g)) for g in kb.goals] + [(g, kb.side_goal_stamp(g)) for g in kb.side_goals]
         return [g for g, stamp in stamped if stamp is not None and turn - stamp.turn >= limit]
 
+    def _step_before_prompt(self, turn: int, observation: Observation,
+                            hints_shown: list[dict[str, Any]]) -> tuple[dict[str, Any] | None, str | None]:
+        """``help.intent`` (WP8.37): before this turn's prompt, follow the step's goal through what changed the
+        goals since the last turn (a reflection, the operator, the ladder, the goal menu), note what took the
+        screen against the last turn (the adapter's episode, the dialog, the hints shown in this prompt), and
+        build the step's line. Notices (a step whose goal is gone) join this turn's knowledge notice. Returns
+        ``(extra["step"], the section's body)``; ``(None, None)`` without the switch."""
+        if self.steps is None:
+            return None, None
+        changes, notices = self.steps.reconcile(turn)
+        changes += self.steps.observe(turn, episode=observation.episode, dialog=observation.dialog_text,
+                                      hints=[f"{h['turn']}:{h['text']}" for h in hints_shown])
+        text = self.steps.prompt_text(turn)
+        info = self.steps.log(turn, text)
+        info["changes"] = changes
+        if notices:
+            self.knowledge_notice = _join_notices(self.knowledge_notice, notices)
+        if changes:
+            self.notify("step", turn=turn, changes=changes, step=info["active"])
+        return info, text
+
+    def _apply_step(self, sent: Any, problem: str | None, turn: int, place: str | None,
+                    by: str = "reply") -> tuple[list[dict[str, Any]], list[str]]:
+        """``help.intent``: apply what a reply or a reflection sent in ``step``; ``(changes, notices)``."""
+        if self.steps is None:
+            return [], []
+        changes, notices = self.steps.apply(sent, turn, place, by=by)
+        if problem:
+            notices = [problem[0].upper() + problem[1:] + ".", *notices]
+            changes = [{"kind": "problem", "turn": turn, "problem": problem}, *changes]
+        if changes:
+            self.notify("step", turn=turn, changes=changes,
+                        step=None if self.steps.step is None else self.steps.step.to_json())
+        return changes, notices
+
     def _apply_knowledge(self, turn: int, parsed: ParsedReply, record: TurnRecord, observation: Observation) -> None:
         """Apply a valid reply's goals, done, remember, place note and recall; log and announce them."""
         assert self.knowledge is not None
@@ -2354,6 +2402,12 @@ class _Trial:
             notices.append(parsed.done_problem[0].upper() + parsed.done_problem[1:] + ".")
         if parsed.next_problem:
             notices.append(parsed.next_problem[0].upper() + parsed.next_problem[1:] + ".")
+        if self.steps is not None:   # help.intent: after the goals, so a step for a goal just taken off ends
+            step_changes, step_notices = self._apply_step(parsed.step, parsed.step_problem, turn, observation.location)
+            notices += step_notices
+            info = record.extra.setdefault("step", self.steps.log(turn))
+            info["changes"] = list(info.get("changes") or []) + step_changes
+            info["after"] = None if self.steps.step is None else self.steps.step.to_json()
         for name in parsed.recall:
             entry = self.knowledge.get(name)
             if entry is None:
@@ -2721,10 +2775,12 @@ class _Trial:
             self.config, self.adapter_text, observation, self.knowledge, recount, reason, turn=turn,
             goal_notes=goal_notes, review=review_ctx, tips=[e.tip for e in self.tips.shown_at(observation.location)],
             game_knowledge=self._game_knowledge() if self.config.help.game_knowledge else None,
+            step_text=None if self.steps is None else self.steps.reflection_text(turn),
         )
         place_notes = self.config.help.place_notes
         character = bool(getattr(self.config.help, "character", False))
-        schema = (reflection_schema(place_notes=place_notes, review=bool(targets), character=character)
+        intent = self.steps is not None
+        schema = (reflection_schema(place_notes=place_notes, review=bool(targets), character=character, intent=intent)
                   if self.config.model.json_schema else None)
         review_info: dict[str, Any] = {}
         answers: dict[tuple[str, str], Verdict] = {}
@@ -2827,7 +2883,7 @@ class _Trial:
                 parsed = parse_reflection(
                     response.text, truncated=response.truncated, side_goals=self.config.help.side_goals,
                     place_notes=place_notes, rescue=self.config.prompt.reply_rescue, review=bool(targets),
-                    character=character,
+                    character=character, intent=intent,
                 )
                 if parsed.rescued:
                     info["rescued"] = True
@@ -2902,6 +2958,12 @@ class _Trial:
                 )
             if character:
                 changes += self._reflect_character(parsed, turn, observation, info)
+            if intent:   # help.intent: after the goals, as for a reply
+                step_changes, step_notices = self._apply_step(parsed.step, parsed.step_problem, turn,
+                                                              observation.location, by="reflection")
+                notices = [*notices, *step_notices]
+                if step_changes:
+                    info["step"] = step_changes
             info["changes"] = [c.to_json() for c in changes]
             if parsed.side_goals_problem:
                 info["side_goals_problem"] = parsed.side_goals_problem
