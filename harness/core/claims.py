@@ -40,6 +40,15 @@ with the same evidence as one shown before it in the same prompt gets a short li
 (``SAME_AS``), to keep the cost down. ``prompt.claim_expiry_turns`` (0: off) hides from "What you know that
 matches now" an entry with an open line whose text was last written that many turns ago or more; it stays in
 memory and is listed by name.
+
+A claim's test (switch ``claim_test``, WP8.43): text under a claim did not change what Qwen 4 did, an action does.
+In a stall window only, the loop offers one claim (``candidates_for_test``: goals, side goals, notes on this
+place, entries last written first) for which the adapter's optional ``claim_test_offer`` names something not
+examined in its place that used exits reach, as a closed question at the end of the Notice section
+(``claim_test_offer_text``: the claim quoted, what the game has not shown, how the place was reached, and
+``{"test": 1}``). Never that the claim is false. What a test showed is added to that claim's line for
+``prompt.claim_test_cooldown`` turns (``ClaimChecker.verdicts``: "Tested on turn N: you reached the west side of
+Mt. Moon - B2F (middle part) and saw new ground there."); the harness never edits the claim.
 """
 from __future__ import annotations
 
@@ -83,7 +92,11 @@ AS_ABOVE = "{place}: as above."
 """A clause about a place that a line above in the same prompt already gave in full."""
 
 
-_COPIED = re.compile(r"\s*\((?:" + "|".join(re.escape(lead) for lead in (*(lead for _, lead in LEADS), *OLD_LEADS))
+TESTED_LEAD = "Tested on turn"
+"""The start of what a claim's test showed (``claim_test``, WP8.43), added to the claim's line."""
+
+_COPIED = re.compile(r"\s*\((?:" + "|".join(re.escape(lead) for lead in (*(lead for _, lead in LEADS), *OLD_LEADS,
+                                                                        TESTED_LEAD))
                      + r"|"
                      + re.escape(SAME_AS.split("{")[0][1:]) + r").*$", re.S | re.I)
 
@@ -203,6 +216,9 @@ class ClaimChecker:
     _answers: dict[tuple, Evidence | None] = field(default_factory=dict)
     _shown_lines: dict[str, str] = field(default_factory=dict)
     _said: set[str] = field(default_factory=set)
+    verdicts: dict[str, str] = field(default_factory=dict)
+    """``claim_test`` (WP8.43): claim key (``Claim.key``) -> "Tested on turn N: ...", added to that claim's
+    line while it is shown. Empty without the switch."""
 
     def evidence(self, text: str, written: str | None, about: str | None) -> Evidence | None:
         key = (text, written, about)
@@ -243,17 +259,104 @@ class ClaimChecker:
         full on a line above in this prompt as ``AS_ABOVE``, or ``SAME_AS`` (pointing at ``ref`` of that line)
         when a line above gave the very same evidence. Empty when nothing is shown (``show`` off, no claim, or
         the adapter knows nothing of its places)."""
-        if claim is None or not self.show or claim.evidence is None:
+        if claim is None or not self.show:
             return ""
+        tested = self.verdicts.get(claim.key)
+        if claim.evidence is None:
+            if not tested:
+                return ""
+            claim.line = f"({tested})"      # the test of a claim whose places the memory no longer names
+            return claim.line
         full = evidence_line(claim.evidence)
         earlier = self._shown_lines.get(full)
-        if earlier is not None:
+        if earlier is not None and not tested:
             claim.line = SAME_AS.format(ref=earlier)
             return claim.line
-        claim.line = evidence_line(claim.evidence, self._said)
-        self._shown_lines[full] = ref
+        claim.line = _with_test(evidence_line(claim.evidence, self._said), tested)
+        self._shown_lines.setdefault(full, ref)
         self._said.update(c.text for c in claim.evidence.clauses)
         return claim.line
 
     def to_json(self) -> list[dict[str, Any]]:
         return [c.to_json() for c in self.found]
+
+
+def _with_test(line: str, tested: str | None) -> str:
+    """A claim's line with what its test showed (``claim_test``) as its last sentence."""
+    if not tested:
+        return line
+    return f"{line[:-1]} {tested}" + ("" if tested.endswith(".") else ".") + ")"
+
+
+# --- the claim's test (help.claim_test, WP8.43) ----------------------------------------------------------
+
+TEST_WHERE = {"goal": "goal", "side_goal": "side goal", "place_note": "note on this place", "entry": "memory entry"}
+"""How the offer names the text a claim is in."""
+TEST_QUOTE_CHARS = 120
+"""A claim is quoted in the offer up to about this many characters."""
+TEST_OFFER = ('{whose} says "{quote}". The game has not shown that: {what}, and {reached}. Send {{"test": 1}} '
+              '{when} to be walked toward it now, or send your own actions.')
+"""The closed question a claim's test is offered with, at the end of the Notice section. It quotes the claim,
+says what the game showed there and has not shown, and offers the action; it never says the claim is false and
+never where an exit not used leads."""
+TEST_UNAVAILABLE_TEXT = ('The test action is offered only for a few turns after a notice about being stuck names '
+                         'one of your claims, so nothing was done for it.')
+"""Added by the loop to the feedback of a test sent with no offer open."""
+TEST_AGAIN_TEXT = 'The test is still offered: once you can move again, send {"test": 1} to go on with it.'
+"""Added by the loop to the feedback of a test that walked and was stopped on the way (a battle, a message)."""
+
+
+def claim_test_offer_text(where: str, key: str, text: str, what: str, reached: str, turns_left: int) -> str:
+    """The sentence of an open offer (``TEST_OFFER``): ``where`` is the claim's kind (``Claim.where``), ``key``
+    an entry's name, ``text`` what the claim says; ``what`` and ``reached`` the adapter's clauses."""
+    quote = _cut(" ".join(text.split()), TEST_QUOTE_CHARS)
+    whose = f'Your {TEST_WHERE.get(where, "note")}' + (f' "{key}"' if where == "entry" else "")
+    when = ("on this turn" if turns_left <= 0 else "on this turn or the next one" if turns_left == 1
+            else f"on this turn or one of the next {turns_left}")
+    return TEST_OFFER.format(whose=whose, quote=quote, what=what.rstrip(". "), reached=reached.rstrip(". "),
+                             when=when)
+
+
+def _cut(text: str, chars: int) -> str:
+    if len(text) <= chars:
+        return text
+    cut = text[:chars].rsplit(" ", 1)[0]
+    return cut.rstrip(",;:") + "..."
+
+
+@dataclass(frozen=True)
+class ClaimCandidate:
+    """A negative route claim the knowledge base holds, as the claim's test may offer it."""
+    where: str
+    """``goal``, ``side_goal``, ``place_note`` or ``entry`` (as ``Claim.where``)."""
+    key: str
+    """The goal's text, the entry's name, the note's text: what a test's result is kept under."""
+    text: str
+    """What is asked about (an entry: its name and text)."""
+    claim: str
+    """What the offer quotes (an entry: its text)."""
+    written: str | None = None
+    about: str | None = None
+
+
+def candidates_for_test(knowledge: Any, place: str | None) -> list[ClaimCandidate]:
+    """The texts of the knowledge base that hold a negative route claim, in the order a test is offered for
+    them: the goals, the side goals, the notes on ``place``, then the memory entries, last written first."""
+    out: list[ClaimCandidate] = []
+    for where, goals, stamp_of in (("goal", getattr(knowledge, "goals", ()), knowledge.goal_stamp),
+                                   ("side_goal", getattr(knowledge, "side_goals", ()), knowledge.side_goal_stamp)):
+        for g in goals:
+            if negative_cue(g):
+                stamp = stamp_of(g)
+                out.append(ClaimCandidate(where, g, g, g, stamp.place if stamp else None,
+                                         stamp.about if stamp else None))
+    notes = knowledge.place_notes(place) if place is not None and hasattr(knowledge, "place_notes") else ()
+    for n in notes:
+        if negative_cue(n.text):
+            out.append(ClaimCandidate("place_note", n.text, n.text, n.text, place, place))
+    entries = sorted(getattr(knowledge, "entries", ()), key=lambda e: -(e.changed or 0))
+    for e in entries:
+        text = f"{e.name}: {e.text}"
+        if negative_cue(text):
+            out.append(ClaimCandidate("entry", e.name, text, e.text, e.place, None))
+    return out

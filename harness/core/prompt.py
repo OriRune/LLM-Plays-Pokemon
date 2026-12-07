@@ -1781,8 +1781,13 @@ def build_prompt(
     game_knowledge: str | None = None,
     step_text: str | None = None,
     claims: ClaimChecker | None = None,
+    claim_test_offer: str | None = None,
 ) -> Prompt:
     """Assemble one turn's prompt. See the module docstring for the layout.
+
+    ``claim_test_offer`` (WP8.43) is the sentence of a claim's test the loop has open on this turn
+    (``claims.claim_test_offer_text``); the Notice section ends with it, only under ``claim_test`` (which needs
+    ``loop_detection``). None: the test is not mentioned at all.
 
     ``step_text`` is the body of "Your current step" (``intent.StepKeeper.prompt_text``: the model's step, the
     "Back to your step" form after an interruption, or the one line that it ran out), shown right after "Your
@@ -1980,6 +1985,8 @@ def build_prompt(
             notices.append(walk_reminder_text(*blocked_turns))
         if explore_offer is not None and switches.explore_action:
             notices.append(explore_offer_text(explore_offer))
+        if claim_test_offer and getattr(switches, "claim_test", False):
+            notices.append(clean_line(claim_test_offer))
         if notices:
             tail.append(("nudge", _section("Notice", " ".join(notices))))
 

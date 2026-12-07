@@ -390,6 +390,32 @@ offers it on this turn; ``_explore`` runs it:
 from here to (12,0) (north of you), then UP crosses it": walked 4 steps to (12,0), then crossed into
 Route 1.' / '... : walked 5 steps to (6,12), then went through it into Pallet Town.'
 
+Testing a claim (WP8.43, the ``claim_test`` switch)
+==================================================
+
+A ``ClaimTest`` item (``{"test": 1}``) counts as one press. ``run(..., claim_test=TARGET)`` means the core has
+an offer open, and TARGET is the adapter's own data for it (``claimtest.offer``). ``_claim_test`` runs it:
+
+- No offer open (``claim_test`` false), or a test earlier in the same act already walked: nothing is pressed
+  and the act ends with ``test_unavailable``, also as the last item ("test pressed nothing: no test is
+  offered on this turn"). The core adds why.
+- The player must be free, as for a walk (``not_free``, ``walk_failed``).
+- Then, leg by leg: ``Executor.claim_test_step`` (set by the adapter: ``claimtest.step``) says either which
+  links of this map start the shortest way the player has used toward the target's place (``hop``: the exit
+  tile is chosen as a go_to chooses it, walked to, and gone through, an edge crossed with one press), or the
+  tile to walk to in that place (``final``: for an exit, the tile it is used from; the test never goes
+  through it), or that it is already examined (``seen``) or out of reach (``no_way``). At most
+  ``MAX_TEST_EXITS`` exits. Each leg is a ``_TestLeg`` walk under the usual stop events (a battle, a dialog,
+  a scripted stop, a new screen), listed in ``details['walks']``; an exit that leads into a scene stops it.
+- ``ActResult.claim_test`` is ``ClaimTestRun.summary()``: ``used``, ``outcome``, and ``verdict``, what the
+  walk showed in words the core puts after "Tested on turn N: " ("you reached the west side of Mt. Moon - 1F and
+  saw new ground there.", "the walk was stopped by a battle before reaching it.", "...; nothing new was on
+  screen there."), judged by the tiles of the target's map the memory has seen before and after. As a
+  go_to, a test that did not get there ends the sequence with its event even when it was the last item.
+
+Phrase: 'Walked toward the west side of Mt. Moon - 1F to test your claim: walked 9 steps and went through the
+door (18,5) into Mt. Moon - 1F, then walked 14 steps to (4,20).'
+
 Walking around (WP7.10, the ``walk_around`` switch)
 ==================================================
 
@@ -799,8 +825,8 @@ from typing import Any, Callable, Sequence
 
 from PIL import Image
 
-from harness.core.interfaces import (MAX_PRESSES_PER_TURN, WALKS, ActResult, Button, Choose, Explore, GoTo, Press,
-                                     TypeName, WalkAround, WalkTo)
+from harness.core.interfaces import (MAX_PRESSES_PER_TURN, WALKS, ActResult, Button, Choose, ClaimTest, Explore, GoTo,
+                                     Press, TypeName, WalkAround, WalkTo)
 from harness.gen3 import mode as gmode
 from harness.gen3 import parts as _parts
 from harness.gen3 import pathfind
@@ -835,6 +861,9 @@ DIALOG_CHANGED = "dialog_changed"
 WALK_FAILED = "walk_failed"     # a walk_to that could not start or was cut by its cap (see "Walking")
 CHOICE_FAILED = "choice_failed" # a choose that pressed no A (see "Choosing from a menu")
 EXPLORE_UNAVAILABLE = "explore_unavailable"   # an explore on a turn it is not offered (see "Exploring")
+TEST_UNAVAILABLE = "test_unavailable"         # a claim's test with no offer open (see "Testing a claim")
+MAX_TEST_EXITS = 6                            # exits one test goes through at most (harness.gen3.claimtest)
+TEST_LEG_STEPS = 160                           # steps one leg of a test walks at most (a walk_to: 64)
 NAME_FAILED = "name_failed"     # a type that confirmed no name (see "Typing a name")
 CHAIN_ROWS = frozenset({6, 10, 14})   # policy rows a choose's A may end on and the next choose still run
 YES_NO_DETAILS = frozenset({"yes_no", "battle_yes_no", "save_dialog"})
@@ -1462,6 +1491,99 @@ class ExploreRun(WalkRun):
 
 
 @dataclass
+class _TestLeg(WalkRun):
+    """One walk of a claim's test (see "Testing a claim"): to the tile of an exit it goes through, or to the
+    final tile in the place it tests. Its own type so that what a plain ``walk_to`` alone does (following a
+    person who moves, the note on a tile that cannot be stood on) is left out."""
+
+    exit_label: str | None = None        # the exit it goes through ("door (26,26)"), None for the final walk
+    entered: str | None = None           # the place it entered
+
+
+@dataclass
+class ClaimTestRun:
+    """One ``test`` of an act (see "Testing a claim"): its legs and how it ended."""
+
+    run: int                             # index of the requested item
+    spec: dict[str, Any] | None = None   # the open offer's target (the adapter's data), None: none open
+    legs: list[_TestLeg] = field(default_factory=list)
+    ended: str = ""                      # unavailable, again, not_free, arrived, seen, stopped, blocked, no_way, cap,
+                                         # moved_off
+    event: str | None = None
+    reason: str | None = None            # not_free: why
+    start: tuple[int, int] | None = None
+    place: str | None = None             # where it began
+    seen_before: int | None = None       # tiles of the target's map the memory had seen when it began
+    seen_after: int | None = None
+    battle: bool = False                 # it was stopped by a battle
+
+    @property
+    def used(self) -> bool:
+        return any(leg.records for leg in self.legs)
+
+    @property
+    def steps(self) -> int:
+        return sum(leg.steps for leg in self.legs)
+
+    def thing(self) -> str:
+        """What it walked toward, in the offer's words: "the west side of Mt. Moon - 1F", "the door at (6,7) in X"."""
+        s = self.spec or {}
+        if s.get("kind") == "side":
+            return f"the {s.get('words')} side of {s.get('place')}"
+        return f"{s.get('words')} in {s.get('place')}"
+
+    @property
+    def baseline(self) -> int:
+        """Tiles of the target's map seen when the offer was made (``spec["seen"]``), else when this test began:
+        new ground is judged against it, over every test of the same offer."""
+        seen = (self.spec or {}).get("seen")
+        return seen if isinstance(seen, int) and not isinstance(seen, bool) else (self.seen_before or 0)
+
+    def verdict(self) -> str | None:
+        """What the walk showed, as words the core puts after "Tested on turn N: ", or None (nothing was
+        tried: not offered, not free)."""
+        if self.ended in ("unavailable", "again", "not_free", ""):
+            return None
+        new = (self.seen_after or 0) > self.baseline
+        if self.ended == "seen" and not self.used:
+            if new:     # an earlier test of the same offer, stopped on the way, brought it into view
+                return f"you reached {self.thing()} and saw new ground there."
+            return f"{self.thing()} had already been examined when the test began, so nothing was walked."
+        if self.ended in ("arrived", "seen"):
+            return (f"you reached {self.thing()} and saw new ground there." if new
+                    else f"you reached {self.thing()}; nothing new was on screen there.")
+        if self.ended == "stopped":
+            what = "a battle" if self.battle else "a message"
+            tail = f"the walk was stopped by {what} before reaching it"
+        elif self.ended == "blocked":
+            tail = "the walk was blocked before reaching it"
+        elif self.ended in ("cap", "exits"):
+            tail = "the walk ended before reaching it: it was too long for one turn"
+        else:
+            tail = "no way to it was found" + (" from where the walk had got to" if self.used else "")
+        return tail + (" (new ground came on screen on the way)." if new else ".")
+
+    @property
+    def done(self) -> bool:
+        """It got as far as a test can (it arrived, found it examined, found no way, was blocked): the offer is
+        closed. A test stopped on the way (a battle, a message) or cut by its length is not."""
+        return self.ended in ("arrived", "seen", "no_way", "blocked", "moved_off")
+
+    def summary(self) -> dict[str, Any]:
+        """``ActResult.claim_test``: what the core reads (``used``, ``done``, ``outcome``, ``verdict``) and more."""
+        return {"used": self.used, "done": self.done, "outcome": self.ended, "verdict": self.verdict(),
+                "event": self.event,
+                "target": None if self.spec is None else dict(self.spec), "steps": self.steps,
+                "entered": [leg.entered for leg in self.legs if leg.entered],
+                "seen_before": self.seen_before, "seen_after": self.seen_after,
+                "end": None if not self.legs or self.legs[-1].end is None else list(self.legs[-1].end)}
+
+    def to_json(self) -> dict[str, Any]:
+        return {**self.summary(), "legs": [{**leg.to_json(), "exit": leg.exit_label, "entered": leg.entered}
+                                           for leg in self.legs]}
+
+
+@dataclass
 class ChooseRun:
     """One ``choose`` of an act (see "Choosing from a menu"): what the name meant and how it ended."""
 
@@ -1615,7 +1737,7 @@ def match_choice(choices: Sequence[Choice], name: str) -> tuple[str, list[int]]:
 WALK_ENDINGS = ("arrived", "stopped", "blocked", "no_way", "off_map", "not_free", "cap", "moved_off", "refused", "gone")
 
 #: The items that cannot run while plain text is up, so that auto-advance pages it before them (WP7.49).
-_PAGED_FOR = (WalkTo, GoTo, Explore, Choose, TypeName)
+_PAGED_FOR = (WalkTo, GoTo, Explore, Choose, TypeName, ClaimTest)
 
 #: What a warp walk's target is called in its phrase (WP2.17: "and went through it into X").
 _WARP_WORDS = {DOOR: "door", STEP_WARP: "entrance", PRESS_WARP: "exit"}
@@ -1662,6 +1784,9 @@ class Executor:
         """The exploration target for an ``Explore`` (the adapter sets it: given the settled facts the
         explore starts from, it returns an ``explore.Target`` or None; see "Exploring"). None: every
         explore finds no target."""
+        self.claim_test_step: "Callable[[Facts, dict], tuple[str, Any]] | None" = None
+        """The next leg of a claim's test (the adapter sets it: given the settled facts and the offer's
+        target, ``claimtest.step``'s answer; see "Testing a claim"). None: every test finds no way."""
         self._box_on_screen: str | None = None   # the box an act ended on (reported), until the next press
         self._talk_mode: str | None = None       # the coarse mode of the conversation going on; None once free
         self._reported: set[str] | None = None   # boxes reported in the act running now
@@ -1864,14 +1989,16 @@ class Executor:
     # -- a whole act ---------------------------------------------------------------
 
     def run(self, presses: Sequence[Press | WalkTo | GoTo | Choose | Explore], *, auto_advance_text: bool = False,
-            walk_around: WalkAround | None = None,
-            explore: bool | None = None) -> tuple[ActResult, dict[str, Any], list[PressRecord]]:
+            walk_around: WalkAround | None = None, explore: bool | None = None,
+            claim_test: Any = None) -> tuple[ActResult, dict[str, Any], list[PressRecord]]:
         """Run the model's presses and walks, then (with ``auto_advance_text``) page through
         plain text. Returns the result, its details and every press record, auto presses
         last (marked ``auto``), so that the caller can see every settled reading. With
         ``walk_around`` a blocked leading run of direction presses may be walked around (see
         "Walking around"). ``explore`` True: an ``Explore`` may walk (once per act; see
-        "Exploring"); anything else: it presses nothing."""
+        "Exploring"); anything else: it presses nothing. ``claim_test``: the open offer's target
+        (a dict), which a ``ClaimTest`` walks toward once per act (see "Testing a claim"); anything
+        false: it presses nothing."""
         self.repeat_note = None
         self.last_text_modes = {}
         self.last_final_box = None
@@ -1916,6 +2043,8 @@ class Executor:
         types: list[TypeRun] = []
         explores: list[ExploreRun] = []
         explore_ok = explore is True     # one explore that walked uses the offer up
+        tests: list[ClaimTestRun] = []
+        test_spec = claim_test if isinstance(claim_test, dict) and claim_test else None   # once per act
         stop: str | None = None
         skipped: list[int] = []     # repeats of a blocked move that were dropped to reach an A, B, START or SELECT
         note: str | None = None     # ActResult.blocked_note: what stopped the last blocked move (see "Notes on the map")
@@ -2003,6 +2132,25 @@ class Executor:
                         c.cut = len({r for _, r in buttons[index + 1:]})
                         if c.held is None and _is_yes_no(self.menu_reading() if cleared else before.mode_state):
                             c.held = "yes_no"
+                    break
+                continue
+            if isinstance(button, ClaimTest):
+                ct = ClaimTestRun(run)
+                tests.append(ct)
+                timeline.append(ct)
+                ran.append(button)
+                again = len(tests) > 1 and any(t.used for t in tests[:-1])
+                before, cleared, event = self._claim_test(ct, index, before, cleared, log, settles, records, walks,
+                                                          None if again else test_spec)
+                if again:
+                    ct.ended = "again"
+                for leg in ct.legs:
+                    unreadable += leg.unreadable
+                if ct.ended == "blocked" and ct.legs:
+                    note = ct.legs[-1].blocked_note
+                # As a go_to: a test that did not get there says so with its event even when it was last.
+                if event is not None:
+                    stop = event
                     break
                 continue
             if isinstance(button, Explore):
@@ -2175,6 +2323,9 @@ class Executor:
                 auto["presses"] = len(auto_records)
                 auto["on"] = auto0["on"] + auto["on"]
         seen = log.finish(before.mode_state)
+        for t in tests:       # a test stopped by a trainer's speech: the text paged after it led into the battle
+            if t.ended == "stopped" and before.mode == BATTLE:
+                t.battle = True
         self.last_text_modes = dict(log.modes)
         self.last_final_box = final_box(before.mode_state)
         if watching:
@@ -2202,6 +2353,7 @@ class Executor:
             **({"detours": [d.to_json() for d in detours]} if detours else {}),
             **({"chooses": [c.to_json() for c in chooses]} if chooses else {}),
             **({"types": [t.to_json() for t in types]} if types else {}),
+            **({"tests": [t.to_json() for t in tests]} if tests else {}),
             **({"not_used": [{"press": r.index, "auto": r.auto, "why": not_used_cause(r)}
                              for r in all_records if not_used_cause(r)]}
                if any(not_used_cause(r) for r in all_records) else {}),
@@ -2264,6 +2416,7 @@ class Executor:
             details=details,
             blocked_note=note,
             explore=explores[0].summary() if explores else None,
+            claim_test=tests[0].summary() if tests else None,
             # ``reflect`` is the adapter's to set (adapter.py, "When to ask for a reflection").
         )
         return result, details, all_records
@@ -2714,6 +2867,96 @@ class Executor:
                 ex.ended, event = "moved_off", WALK_FAILED
         if event == MAP_CHANGED:
             ex.entered = getattr(before, "place", before.location)
+        return before, cleared, event
+
+    def _claim_test(self, ct: ClaimTestRun, index: int, before: Facts, cleared: bool, log: TextLog,
+                    settles: list[Settle], records: list[PressRecord], walks: list[WalkRun],
+                    spec: dict[str, Any] | None) -> tuple[Facts, bool, str | None]:
+        """Walk toward the open offer's target (see "Testing a claim" in the module docstring): through the
+        used exits ``claim_test_step`` names, one leg each, then to the final tile. Returns the last facts,
+        whether they were readable and the event that ends the sequence (None only when it got there)."""
+        s = before.snapshot
+        ct.start, ct.place = (s.x, s.y), before.location
+        if not spec:
+            ct.ended = "unavailable"
+            return before, cleared, TEST_UNAVAILABLE
+        ct.spec = dict(spec)
+        if not cleared or before.mode_state.mode != OVERWORLD:
+            ct.ended, ct.reason = "not_free", _busy_reason(before.mode_state, cleared)
+            return before, cleared, WALK_FAILED
+        memory = self.memory
+        key = spec.get("key")
+
+        def seen() -> int:
+            m = memory.maps.get(key) if memory is not None else None
+            return len(m.seen) if m is not None else 0
+
+        ct.seen_before = seen()
+        event: str | None = None
+        while True:
+            if not cleared or before.mode_state.mode != OVERWORLD:
+                # an exit gone through led into a scene, a message or a battle: the test stops there
+                ct.ended, ct.event = "stopped", event or MODE_CHANGED
+                event = ct.event
+                break
+            what, data = self.claim_test_step(before, spec) if self.claim_test_step is not None else ("no_way", None)
+            if what == "seen":
+                ct.ended = "seen"
+                event = None
+                break
+            if what == "no_way" or (what == "hop" and len([g for g in ct.legs if g.entered]) >= MAX_TEST_EXITS):
+                ct.ended = "no_way" if what == "no_way" else "exits"
+                event = WALK_FAILED
+                break
+            leg = _TestLeg(len(walks), ct.run, None, max_steps=TEST_LEG_STEPS)
+            walks.append(leg)
+            ct.legs.append(leg)
+            if what == "final":
+                leg.target = tuple(data)
+                before, cleared, event = self._walk(leg, index, before, cleared, log, settles, records)
+                ct.ended = "arrived" if event is None else leg.ended
+                break
+            snap = before.snapshot
+            terrain = pathfind.read_terrain(self.bridge, self.profile)
+            self._avoid(leg, terrain, snap)
+            best = choose_exit(terrain, (snap.x, snap.y), terrain.player_elevation, list(data), leg.stops)
+            if best is None:
+                ct.legs.pop()
+                walks.pop()
+                ct.ended, event = "no_way", WALK_FAILED
+                break
+            _, _, link, tile = best
+            leg.target, leg.exit_label = tile, link.label
+            before, cleared, event = self._walk(leg, index, before, cleared, log, settles, records)
+            if event is None and is_edge(link):
+                leg.planned = leg.steps + 1
+                spot = leg.end
+                before, cleared, event = self._walk_step(leg, index, _BUTTON_OF[link.direction], before, log,
+                                                         settles, records)
+                if event == MAP_CHANGED or leg.end != spot:
+                    leg.steps += 1
+                if event in (MODE_CHANGED, DIALOG_CHANGED):
+                    leg.ended, leg.event = "stopped", event
+                elif event == BLOCKED:
+                    leg.ended, leg.event = "blocked", BLOCKED
+                elif event != MAP_CHANGED:
+                    leg.ended, event = "moved_off", WALK_FAILED
+            if event == MAP_CHANGED:
+                leg.ended = "arrived"
+                leg.entered = getattr(before, "place", before.location)
+                continue
+            if event is None:          # a warp walk that ended without the map changing (should not happen)
+                leg.ended, event = "moved_off", WALK_FAILED
+            ct.ended = leg.ended
+            break
+        if ct.ended == "stopped" or (ct.legs and ct.legs[-1].ended == "stopped"):
+            ct.ended = "stopped"
+            last = ct.legs[-1].records[-1] if ct.legs and ct.legs[-1].records else None
+            ct.battle = before.mode == BATTLE or (last is not None and (
+                last.after.mode == BATTLE or PASSED_TRAINER in last.passed
+                or last.after.mode_state.detail == "trainer_approach"))
+        ct.event = event
+        ct.seen_after = seen()
         return before, cleared, event
 
     def _go(self, go: GoRun, index: int, before: Facts, cleared: bool, log: TextLog,
@@ -4351,6 +4594,43 @@ def _walk_phrase(w: WalkRun) -> str:
     return _plain_walk_phrase(w)
 
 
+def _test_phrase(ct: ClaimTestRun) -> str:
+    """What one claim's test did (see "Testing a claim"): each exit gone through, then the last walk."""
+    if ct.ended == "unavailable":
+        return "test pressed nothing: no test is offered on this turn"
+    if ct.ended == "again":
+        return "test pressed nothing: it walks only once, and it already did in this action"
+    if ct.ended == "not_free":
+        return f"could not test because {ct.reason}"
+    head = f"walked toward {ct.thing()} to test your claim: "
+    parts = []
+    for leg in ct.legs:
+        n = leg.steps
+        walked = f"walked {n} step{'s' if n != 1 else ''} and " if n else ""
+        if leg.exit_label is not None and leg.entered is not None:
+            parts.append(f"{walked}went through the {leg.exit_label.split(', press')[0]} into {leg.entered}")
+        elif leg.exit_label is not None:
+            of = f"{n} of {leg.planned} steps" if leg.planned > n else f"{n} step{'s' if n != 1 else ''}"
+            parts.append(f"walked {of} toward the {leg.exit_label.split(', press')[0]}" + _walk_then(leg)
+                         if leg.ended in ("stopped", "blocked", "moved_off") and n else _plain_walk_phrase(leg))
+        else:
+            parts.append(_plain_walk_phrase(leg))
+    if ct.ended == "seen":
+        new = (ct.seen_after or 0) > ct.baseline
+        parts.append("it is on screen from here" if parts
+                     else "it came on screen during an earlier walk of this test, so nothing was walked" if new
+                     else "it had already been examined, so nothing was walked")
+    elif ct.ended == "no_way" and not ct.legs:
+        parts.append("no way to it was found from here, so nothing was pressed")
+    elif ct.ended == "no_way" and ct.legs and ct.legs[-1].entered:
+        parts.append("no way on was found from there")
+    elif ct.ended == "exits":
+        parts.append(f"a test goes through at most {MAX_TEST_EXITS} exits")
+    elif ct.ended == "stopped" and ct.legs and ct.legs[-1].entered:
+        parts.append("the game took over there")
+    return head + ", then ".join(parts)
+
+
 def _explore_phrase(w: ExploreRun) -> str:
     """What one explore did, in the words of "Exploring" (module docstring): the target in the words of
     its line, then the walk as a walk_to's phrase says it, and the press through an exit."""
@@ -4437,7 +4717,7 @@ def _plain_walk_phrase(w: WalkRun) -> str:
     if w.ended == "blocked":
         return _walk_blocked(f"toward {t}", n, of, end)
     if w.ended == "cap":
-        return f"walked {of} toward {t}; one walk goes at most {pathfind.MAX_WALK_STEPS} steps"
+        return f"walked {of} toward {t}; one walk goes at most {w.max_steps} steps"
     return f"walked {steps} toward {t} and ended at {end}, facing {w.facing}"     # moved_off
 
 
@@ -4732,6 +5012,8 @@ def _not_run_sentence(event: str | None, item, start: Facts, at_stop: Facts, end
         label = "the walk around the block"
     elif isinstance(item, ExploreRun):
         label = "the explore"
+    elif isinstance(item, ClaimTestRun):
+        label = "the test"
     elif isinstance(item, GoRun):
         label = "the go_to"
     elif isinstance(item, WalkRun):
@@ -4745,7 +5027,7 @@ def _not_run_sentence(event: str | None, item, start: Facts, at_stop: Facts, end
     kb, ka = kind(b), kind(a)
     tail = ""
     what = "the action you sent after it was" if n == 1 else f"the {n} actions you sent after it were"
-    if event in (WALK_FAILED, CHOICE_FAILED, NAME_FAILED, EXPLORE_UNAVAILABLE):
+    if event in (WALK_FAILED, CHOICE_FAILED, NAME_FAILED, EXPLORE_UNAVAILABLE, TEST_UNAVAILABLE):
         # the item's own phrase has just said it could not be done
         return f"{what[0].upper()}{what[1:]} not run either."
     if event == BLOCKED:
@@ -4870,6 +5152,7 @@ def describe(records: list[PressRecord], buttons: list[tuple[Button | WalkTo | G
         return line
     segs = _merge([s for t in timeline
                    for s in ([_Seg("walk", _walk_phrase(t))] if isinstance(t, WalkRun)
+                             else [_Seg("walk", _test_phrase(t))] if isinstance(t, ClaimTestRun)
                              else [_Seg("choose", _choose_phrase(t))] if isinstance(t, ChooseRun)
                              else [_Seg("paged", _paged_phrase(t))] if isinstance(t, PagedRun)
                              else [_Seg("type", _type_phrase(t))] if isinstance(t, TypeRun) else _events(t))])

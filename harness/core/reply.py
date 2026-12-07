@@ -143,6 +143,14 @@ such an item is rejected exactly as before (``missing_field``).
     length) is the adapter's to say: a name it cannot type is never an invalid reply. It counts as one
     press.
 
+With the claim test on (``parse_reply(..., claim_test=True)``, the ``claim_test`` switch, WP8.43) an action
+may also be ``{"test": 1}``: be walked toward what the open offer names (``ClaimTest``). With the switch off
+such an item is rejected exactly as before (``missing_field``).
+
+19. ``test``: the value must be ``1`` (``true`` is read as 1 too; anything else is ``bad_type``). No other
+    field may go with it (``extra_field``). Whether an offer is open is not the parser's to say: a test sent
+    with no offer open is a valid reply (the adapter presses nothing and says so). It counts as one press.
+
 With the knowledge base on, a reply (and a reflection) may also carry ``done``: the goals that are
 finished or no longer make sense, as a list of text (at most ``MAX_GOALS + MAX_SIDE_GOALS``). It is
 parsed like ``side_goals``: never a reason to reject the reply; a value that cannot be used is dropped
@@ -197,8 +205,8 @@ import re
 from dataclasses import dataclass
 from typing import Any, Iterable
 
-from harness.core.interfaces import (MAX_PRESSES_PER_TURN, WALKS, Action, Button, Choose, Explore, GoTo, Press,
-                                     TypeName, WalkTo)
+from harness.core.interfaces import (MAX_PRESSES_PER_TURN, WALKS, Action, Button, Choose, ClaimTest, Explore, GoTo,
+                                     Press, TypeName, WalkTo)
 from harness.core.intent import STATUSES, StepInput, parse_step
 from harness.core.memory import MAX_GOALS, MAX_SET_ASIDE, MAX_SIDE_GOALS, clean_line, parse_basis, sheet_from_value
 
@@ -341,26 +349,34 @@ _EXPLORE_ITEM_SCHEMA: dict[str, Any] = {
     "required": ["explore"],
     "additionalProperties": False,
 }
+_TEST_ITEM_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {"test": {"type": "integer", "enum": [1]}},
+    "required": ["test"],
+    "additionalProperties": False,
+}
 
 
 def reply_schema(
     *, knowledge: bool = False, commentary: bool = False, side_goals: bool = False, pathfinder: bool = False,
     place_notes: bool = False, menu_choice: bool = False, explore: bool = False, character: bool = False,
-    naming: bool = False, intent: bool = False,
+    naming: bool = False, intent: bool = False, claim_test: bool = False,
 ) -> dict[str, Any]:
     """The reply schema for the ``knowledge_base``, ``commentary``, ``side_goals``, ``pathfinder``,
     ``place_notes`` and ``menu_choice`` switches. All off, it is ``REPLY_SCHEMA`` itself. ``comment``
     comes first, as it is written first. ``explore`` adds the explore item: the loop passes it only on a
     turn the explore action is offered (WP7.33), so the schema never names it otherwise. ``naming`` adds the
-    type item (WP7.40). ``intent`` (with ``knowledge``) adds ``step`` after ``next`` (WP8.37)."""
-    if not knowledge and not commentary and not pathfinder and not menu_choice and not explore and not naming:
+    type item (WP7.40). ``intent`` (with ``knowledge``) adds ``step`` after ``next`` (WP8.37). ``claim_test``
+    adds the test item: the loop passes it only while a claim's test is offered (WP8.43)."""
+    if not knowledge and not commentary and not pathfinder and not menu_choice and not explore and not naming \
+            and not claim_test:
         return REPLY_SCHEMA
     properties = dict(REPLY_SCHEMA["properties"])
-    if pathfinder or menu_choice or explore or naming:
+    if pathfinder or menu_choice or explore or naming or claim_test:
         actions = dict(properties["actions"])
         items = [actions["items"]] + ([_WALK_ITEM_SCHEMA, _GO_ITEM_SCHEMA] if pathfinder else []) \
             + ([_CHOOSE_ITEM_SCHEMA] if menu_choice else []) + ([_TYPE_ITEM_SCHEMA] if naming else []) \
-            + ([_EXPLORE_ITEM_SCHEMA] if explore else [])
+            + ([_EXPLORE_ITEM_SCHEMA] if explore else []) + ([_TEST_ITEM_SCHEMA] if claim_test else [])
         actions["items"] = {"anyOf": items}
         properties["actions"] = actions
     if knowledge:
@@ -666,12 +682,23 @@ def _parse_explore(item: dict[str, Any], index: int) -> Explore:
     return Explore()
 
 
+def _parse_test(item: dict[str, Any], index: int) -> ClaimTest:
+    where = f"action {index}"
+    _check_keys(item, required=("test",), optional=(), where=where)
+    value = item["test"]
+    if value is not True and not (isinstance(value, int) and not isinstance(value, bool) and value == 1):
+        raise InvalidReply("bad_type", f"{where} test must be 1, not {_describe(value)}")
+    return ClaimTest()
+
+
 def _parse_item(item: Any, index: int, pathfinder: bool = False, menu_choice: bool = False,
-                explore: bool = False, naming: bool = False) -> tuple[Action, ...]:
+                explore: bool = False, naming: bool = False, claim_test: bool = False) -> tuple[Action, ...]:
     """One item of ``actions`` as the actions it stands for: one, or a walk and then a press (rule 15)."""
     if not isinstance(item, dict):
         raise InvalidReply("bad_type", f"action {index} must be an object, not {_kind(item)}")
     where = f"action {index}"
+    if claim_test and "test" in item:
+        return (_parse_test(item, index),)
     if menu_choice and "choose" in item:
         return (_parse_choose(item, index),)
     if naming and "type" in item:
@@ -1241,6 +1268,7 @@ def parse_reply(
     text: str, truncated: bool = False, *, knowledge: bool = False, commentary: bool = False, side_goals: bool = False,
     pathfinder: bool = False, place_notes: bool = False, rescue: bool = False, menu_choice: bool = False,
     explore: bool = False, character: bool = False, naming: bool = False, intent: bool = False,
+    claim_test: bool = False,
 ) -> ParsedReply:
     """Validate a model reply and return its parts, or raise ``InvalidReply``.
 
@@ -1253,6 +1281,7 @@ def parse_reply(
     ``menu_choice`` is the ``menu_choice`` switch: on, an action may be a ``choose``.
     ``explore`` is the ``explore_action`` switch: on, an action may be an ``explore`` (rule 17).
     ``naming`` is the ``naming`` switch: on, an action may be a ``type`` (rule 18).
+    ``claim_test`` is the ``claim_test`` switch: on, an action may be a ``test`` (rule 19).
     ``rescue`` (``prompt.reply_rescue``) accepts one complete object found inside other text; see rule 2.
     ``character`` is the ``character`` switch: a ``character`` field is then dropped, not refused, and
     ``character_problem`` says so (only a reflection changes the sheet).
@@ -1283,7 +1312,7 @@ def parse_reply(
     if not isinstance(actions, list):
         raise InvalidReply("bad_type", f"actions must be a list, not {_kind(actions)}")
 
-    items = [_parse_item(item, index, pathfinder, menu_choice, explore, naming)
+    items = [_parse_item(item, index, pathfinder, menu_choice, explore, naming, claim_test)
              for index, item in enumerate(actions, start=1)]
     presses = tuple(action for parts in items for action in parts)
     split_items = tuple(index for index, parts in enumerate(items, start=1) if len(parts) > 1)
@@ -1492,9 +1521,11 @@ def press_count(action: Action) -> int:
 
 def action_text(action: Action | Button) -> str:
     """``UP``, ``UP x3``, ``walk to (36,20)``, ``go to "Mart"``, ``choose "FIGHT"``, ``type "SPARKY"`` or
-    ``explore``; a bare ``Button`` (an executed press) as its name."""
+    ``explore`` (``test`` for a claim's test); a bare ``Button`` (an executed press) as its name."""
     if isinstance(action, Explore):
         return "explore"
+    if isinstance(action, ClaimTest):
+        return "test"
     if isinstance(action, TypeName):
         return f'type "{action.text}"'
     if isinstance(action, WalkTo):
@@ -1517,9 +1548,11 @@ def actions_text(actions: Iterable[Action]) -> str:
 def action_json(action: Action | Button) -> Any:
     """The turn log's form: ``{"button", "count"}``, ``{"walk_to": [x, y]}`` or ``{"go_to": "name"}``
     for a requested action, and ``"UP"``, ``{"walk_to": [x, y]}`` or ``{"go_to": "name"}`` for an
-    executed item; ``{"explore": true}`` for an explore either way."""
+    executed item; ``{"explore": true}`` for an explore either way, ``{"test": 1}`` for a claim's test."""
     if isinstance(action, Explore):
         return {"explore": True}
+    if isinstance(action, ClaimTest):
+        return {"test": 1}
     if isinstance(action, WalkTo):
         return {"walk_to": [action.x, action.y]}
     if isinstance(action, GoTo):
@@ -1550,6 +1583,9 @@ def action_from_json(obj: Any, where: str) -> Action | Button:
     elif isinstance(obj, dict) and set(obj) == {"explore"}:
         if obj["explore"] is True:
             return Explore()
+    elif isinstance(obj, dict) and set(obj) == {"test"}:
+        if obj["test"] == 1:
+            return ClaimTest()
     elif isinstance(obj, dict) and set(obj) == {"type"}:
         if isinstance(obj["type"], str):
             return TypeName(obj["type"])

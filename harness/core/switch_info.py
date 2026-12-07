@@ -114,6 +114,9 @@ SWITCH_INFO: dict[str, SwitchInfo] = {
                               needs=("knowledge_base", "ram_facts")),
     "clues": SwitchInfo("memory", "At something blocking the way, up to two earlier texts the player saw that "
                                   "share its rare words in capitals.", needs=("dialog_text", "action_feedback")),
+    "claim_test": SwitchInfo("acts", "After a stuck notice only: a 'blocked' claim becomes a closed choice whose "
+                                     "reply item test walks to what the game has not shown there yet.",
+                             needs=("claim_check", "pathfinder", "exploration_map", "loop_detection"), strong=True),
 }
 
 

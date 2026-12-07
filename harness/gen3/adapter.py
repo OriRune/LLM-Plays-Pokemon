@@ -194,6 +194,8 @@ from harness.gen3.conditions import StatusClock
 from harness.gen3.events import EventLog, read_story_bytes
 from harness.gen3.recap import recap_points as _recap_points
 from harness.gen3.claims import claim_evidence as _claim_evidence
+from harness.gen3.claimtest import offer as _claim_test_offer
+from harness.gen3.claimtest import step as _claim_test_step
 from harness.gen3.evidence import goal_evidence, stop_story, story_mark
 from harness.gen3.explore import (SAME_TEXT_TIMES, Explorer, Target, WayReader, map_size, novelty_tokens, read_people,
                                   read_sign)
@@ -338,6 +340,7 @@ class Gen3Adapter:
         self.executor.places = PlaceGuide(self.explorer)   # go_to names places from this memory
         self.executor.part_of = self._set_part
         self.executor.explore_target = self._explore_target   # an explore walks to this memory's target (WP7.33)
+        self.executor.claim_test_step = self._claim_test_step  # a claim's test walks over this memory's ways (WP8.43)
         self.executor.person_names = self.explorer.names      # trainers by name in the notes on the map (WP7.44)
         self._flags = Reader(bridge, self.profile)
         self._ways = WayReader()
@@ -681,14 +684,38 @@ class Gen3Adapter:
             self._battles += 1
         return f"battle {self._battles}"
 
+    def claim_test_offer(self, text: str, written: str | None = None, about: str | None = None) -> dict[str, Any] | None:
+        """What the negative claim ``text`` could be tested by (``claimtest.offer``; WP8.43): ``{"what",
+        "reached", "target"}``, or None. Only while the player is free to walk (the walks are those the last
+        ``observe`` read from where the player stands). Reads the memory only; no frame passes."""
+        reading = self._reading
+        if reading is None or reading[0].data.get("intro") or self._target_at is None:
+            return None
+        s = reading[0].snapshot
+        key = f"{s.map_group}.{s.map_num}"
+        last = getattr(self, "_last_ways", None)
+        if last is None or last[:3] != (key, s.x, s.y) or last[3] is None or self._target_at != (key, s.x, s.y):
+            return None
+        return _claim_test_offer(self.explorer, key, (s.x, s.y), last[3], text, written, about)
+
+    def _claim_test_step(self, facts: Facts, target: dict[str, Any]) -> tuple[str, Any]:
+        """The next leg of a claim's test from where ``facts`` (settled, free) put the player
+        (``claimtest.step``). Reads RAM only; no frame passes."""
+        s = facts.snapshot
+        key = f"{s.map_group}.{s.map_num}"
+        ways = self._ways.read(self.bridge, self.profile, key, (s.x, s.y))
+        return _claim_test_step(self.explorer, key, (s.x, s.y), ways, target)
+
     def act(self, presses: Sequence[Action], *, auto_advance_text: bool = False,
-            walk_around: WalkAround | None = None, explore: bool | None = None) -> ActResult:
+            walk_around: WalkAround | None = None, explore: bool | None = None,
+            claim_test: Any = None) -> ActResult:
         self.explorer.begin_act()
         self.events.begin_act()
         self.learned.begin_act()
         turns_before = self._battle_turns()
         result, details, records = self.executor.run(presses, auto_advance_text=auto_advance_text,
-                                                     walk_around=walk_around, explore=explore)
+                                                     walk_around=walk_around, explore=explore,
+                                                     claim_test=claim_test)
         self.events.end_act(result.seen_text)
         self.learned.end_act(result.seen_text, result.feedback, self.events.acts)
         self.learned.take_events(self.events.events)
