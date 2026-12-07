@@ -556,7 +556,8 @@ class BusSink:
             watch_dir = run_dir.relative_to(Path.cwd())
         except ValueError:
             pass
-        self._say(f"Live bus: watch with: .venv/bin/python -m harness watch {watch_dir}")
+        self._say(f"Live bus: watch with: .venv/bin/python -m harness watch {watch_dir}"
+                  f" (or in a browser: .venv/bin/python -m harness ui {watch_dir})")
 
     def _info(self, ended: str | None = None) -> dict[str, Any]:
         return {

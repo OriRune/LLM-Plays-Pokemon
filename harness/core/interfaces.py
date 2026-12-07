@@ -230,6 +230,27 @@ class TeamMember:
 
 
 @dataclass(frozen=True)
+class HudBadge:
+    """One badge (or any token of progress a game shows as a row of pictures) for the watchers' place
+    panel: its name, whether the player has it, and an ``icon_key`` for ``Adapter.icon`` (or None)."""
+
+    name: str
+    have: bool
+    icon_key: str | None = None
+
+
+@dataclass(frozen=True)
+class Hud:
+    """What a viewer's place panel shows (WP8.32): the place's label, the badges, and a few counters as
+    ``(label, text)`` pairs ready to show (money, party size, play time ...). Only for people watching:
+    never part of the prompt, whatever the switches say. The core never interprets it."""
+
+    place: str
+    badges: tuple[HudBadge, ...] = ()
+    counters: tuple[tuple[str, str], ...] = ()
+
+
+@dataclass(frozen=True)
 class Observation:
     """What the adapter knows about the game right now.
 
@@ -328,6 +349,10 @@ class Observation:
 
     opposing: tuple[TeamMember, ...] = ()
     """The side being fought, only while a fight is really on; empty otherwise."""
+
+    hud: Hud | None = None
+    """The place panel of the web viewer (WP8.32), for watchers and the turn log only; None when the
+    adapter does not say."""
 
     episode: str | None = None
     """An opaque label the adapter sets while something that should be remembered
@@ -531,7 +556,8 @@ class Adapter(Protocol):
     #       reports its story milestones only, so a scenario passing on a condition never passes."""
     #
     #   def icon(self, icon_key: str) -> bytes | None:
-    #       """A small PNG (RGBA, transparent background) for ``TeamMember.icon_key``, or None.
+    #       """A small PNG (RGBA, transparent background) for ``TeamMember.icon_key`` (or
+    #       ``HudBadge.icon_key``), or None.
     #       Read from the game's own data at run time; reads only, never steps the emulator."""
     #
     #   def operator_command(self, text: str) -> str:
@@ -544,6 +570,11 @@ class Adapter(Protocol):
     #   def team_now(self) -> tuple[tuple[TeamMember, ...], tuple[TeamMember, ...]]:
     #       """The team and the opposing side as of now (what ``Observation.team`` and
     #       ``.opposing`` hold), for the watch window. Reads only; never steps the emulator."""
+    #
+    #   def hud_now(self) -> Hud | None:
+    #       """The place panel as of now (what ``Observation.hud`` holds), for the watchers after a
+    #       turn's presses (WP8.32). Its badges' ``icon_key`` go through ``icon`` like the team's.
+    #       Reads only; never steps the emulator."""
     #
     #   def place_of(self, text: str) -> str | None:
     #       """The location label a text points at, when coordinates in it match exactly one thing the

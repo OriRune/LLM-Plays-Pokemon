@@ -154,7 +154,7 @@ import json
 from pathlib import Path
 from typing import Any, Sequence
 
-from harness.core.interfaces import ActResult, Action, Button, Observation, Scenario, TeamMember, WalkAround
+from harness.core.interfaces import ActResult, Action, Button, Hud, Observation, Scenario, TeamMember, WalkAround
 from harness.gen3.actions import Executor, Settle, frame_fingerprint
 from harness.gen3.battles import BattleWatch
 from harness.gen3.cheats import Cheats
@@ -174,7 +174,7 @@ from harness.gen3.profiles import profile_for
 from harness.gen3.reader import Reader
 from harness.gen3.scenarios import scenario_table
 from harness.gen3.stopwatch import Values as StopValues, stop_watch
-from harness.gen3.team import TeamTracker
+from harness.gen3.team import TeamTracker, hud_of
 from harness.gen3.tilemap import STYLES as MAP_STYLES, TileMap, coord_row, read_tilemap, render
 
 SIDECAR_SUFFIX = ".adapter.json"
@@ -479,6 +479,7 @@ class Gen3Adapter:
             untried_text=untried,
             team=team,
             opposing=opposing,
+            hud=self._hud_of(facts),
             episode=self._episode(facts.mode),
             **extra,
         )
@@ -689,8 +690,28 @@ class Gen3Adapter:
         """The team and the opposing side as of now, for the watch window. Reads RAM only."""
         return self._team.update(read_facts(self.bridge, self.profile))
 
+    @staticmethod
+    def _hud_of(facts: Facts) -> Hud | None:
+        """``team.hud_of``, or None should it fail: the place panel is for watchers and must never cost a turn."""
+        try:
+            return hud_of(facts)
+        except Exception:  # noqa: BLE001
+            return None
+
+    def hud_now(self) -> Hud | None:
+        """The web viewer's place panel as of now (WP8.32). Reads RAM only. The part of the place is the
+        last reading's (the executor sets it on every reading) while the player is still on that map."""
+        facts = read_facts(self.bridge, self.profile)
+        last = self._reading[0] if self._reading is not None else None
+        if last is not None and last.part and (last.snapshot.map_group, last.snapshot.map_num) == (
+                facts.snapshot.map_group, facts.snapshot.map_num) and (last.snapshot.x, last.snapshot.y) == (
+                facts.snapshot.x, facts.snapshot.y):
+            object.__setattr__(facts, "part", last.part)
+        return self._hud_of(facts)
+
     def icon(self, icon_key: str) -> bytes | None:
-        """A party icon as RGBA PNG bytes, read from the ROM (cached); None when there is none."""
+        """A party icon or a badge (``badge:N``) as RGBA PNG bytes, read from the ROM (cached); None when
+        there is none."""
         return self._icons.get(icon_key)
 
     def prompt_text(self) -> str:

@@ -12,6 +12,7 @@ Commands::
                     [--watch] [--serve] [--watch-speed X] [--watch-read-speed CPS] [--no-stream] [--story]
                     [--resume SOURCE [--fresh-memory]] [--paused]
     watch RUN_OR_TRIAL_DIR
+    ui [RUN_OR_RUNS_DIR] [--port N]
     summary RUN_DIR
     scenarios [CONFIG.toml]
     replay TRIAL_DIR
@@ -63,6 +64,11 @@ run folder and ``live.json`` beside it, with no window. It paces the game and st
 newest live one) opens the watch window on such a run: it shows the last 200 turns first, then the live
 game; closing it leaves the run going, and it can be opened again. Its keys write the trial's operator
 queue as the ``--watch`` window's do. ``--watch --serve`` gives both: the window as before, and the bus.
+
+``ui [RUN_OR_RUNS_DIR]`` (default ``runs``) serves the web viewer (``harness.web``) on 127.0.0.1: it prints
+an address with a token to open in a browser on this computer, attaches to the live run (a run started with
+``--serve``; in a folder of runs, the newest live one), shows the end when the run ends and attaches to a run
+started later. Ctrl-C stops the viewer; the run goes on. ``--port`` picks the port (default: a free one).
 
 Exit codes: 0 done; 1 a replay diverged; 2 configuration or usage error;
 3 unknown scenario; 4 the adapter refused (a ROM it does not know, a missing
@@ -215,6 +221,11 @@ def _parser() -> argparse.ArgumentParser:
     watch.add_argument("run_dir", type=Path,
                        help="the run folder (or a trial folder in it, or a folder of runs: the newest live one)")
 
+    ui = sub.add_parser("ui", help="serve the web viewer of a live run (started with --serve) on 127.0.0.1")
+    ui.add_argument("run_dir", type=Path, nargs="?", default=Path("runs"),
+                    help="a run folder, a trial folder, or a folder of runs (the newest live one; default: runs)")
+    ui.add_argument("--port", type=int, default=0, help="the port to listen on (default: a free one)")
+
     view = sub.add_parser("view", help="open a window on a finished trial, one turn at a time")
     view.add_argument("trial_dir", type=Path, help="a trial folder (runs/<run>/trial_1), or a run folder with one trial")
 
@@ -283,6 +294,13 @@ def main(
             return _cmd_view(args)
         if args.command == "watch":
             return _cmd_watch(args)
+        if args.command == "ui":
+            from harness.web.server import serve
+
+            if not 0 <= args.port <= 65535:
+                _err("error: --port must be from 0 to 65535")
+                return EXIT_CONFIG
+            return serve(args.run_dir, port=args.port, say=_err, out=_out)
         if args.command == "save":
             return _cmd_save(args, adapter_factory)
         if args.command == "saves":
@@ -554,9 +572,16 @@ def open_watch_session(config: Config, speed: float, stream: bool | None = None,
 
 
 def watch_hello(config: Config, stream: bool | None = None, context_window: int | None = None) -> dict[str, Any]:
-    """What a watch window is told first about the run (``protocol``'s ``hello``)."""
+    """What a watch window is told first about the run (``protocol``'s ``hello``). ``where`` is ``local`` for a
+    model server on this computer or the home network, else ``hosted`` (the web viewer's top bar, WP8.32)."""
+    from urllib.parse import urlsplit
+
+    from harness.core.config import is_private_host
+
+    host = urlsplit(config.model.base_url).hostname or ""
     return {
         "model": config.model.name,
+        "where": "local" if is_private_host(host) else "hosted",
         "preset": config.help.preset,
         "scenario": config.run.scenario,
         "trials": config.run.trials,

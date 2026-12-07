@@ -1075,18 +1075,21 @@ Observer = Callable[[str, dict[str, Any]], None]
 - ``turn_start``: turn, mode, location, facts_text, dialog_text, map_text, explored_text
   (``Observation.explored_text``: what has been seen of the current place, whatever the
   ``exploration_map`` switch says), stuck_level, nudge (the level 1 nudge and the area
-  notice, joined when both fire), hint, goals (the knowledge base's goals; empty without it),
+  notice, joined when both fire), hint, hints (each hint in this prompt: turn, text, nth, of: shown in
+  its nth of ``of`` prompts), goals (the knowledge base's goals; empty without it),
   side_goals (the knowledge base's side goals; present only with the ``side_goals`` switch),
   knowledge (None without the knowledge base, else ``{"goals": [...], "entries": [{"name", "text"}, ...]}``, plus
   ``"side_goals": [...]`` with the switch: the whole memory as the turn starts), team and opposing (lists of ``TeamMember`` as dicts:
   ``name, level, hp, hp_max, status (list), fainted, icon_key``; the player's team, and the side
-  being fought while a fight is on; empty for an adapter that does not say)
-- ``icon``: key, png (bytes). A picture for a ``icon_key``, sent once per trial, before the first
-  ``turn_start`` or ``turn_end`` that mentions the key. Only when the adapter has ``icon()`` and
-  knows the key. The same file is kept in the trial folder's ``icons/``.
+  being fought while a fight is on; empty for an adapter that does not say), hud (None, or the web
+  viewer's place panel, WP8.32: ``{"place", "badges": [{"name", "have", "icon_key"}], "counters":
+  [{"label", "text"}]}``; also in the record as ``extra["hud"]``; never in the prompt)
+- ``icon``: key, png (bytes). A picture for a ``icon_key`` (a team member's or a hud badge's), sent
+  once per trial, before the first ``turn_start`` or ``turn_end`` that mentions the key. Only when the
+  adapter has ``icon()`` and knows the key. The same file is kept in the trial folder's ``icons/``.
 - ``model_call``: turn, attempt (0 or 1), just before the model is asked
 - ``reply``: turn, attempt, raw, thinking, latency_s, invalid_reason, prompt_tokens,
-  completion_tokens, cached_tokens, server_timings, first_token_s (this call's numbers; None
+  completion_tokens, cached_tokens, server_timings, first_token_s, cost_usd (this call's numbers; None
   where the server did not say), truncated, and for a valid
   reply reasoning, actions (as text), note and comment (the comment as kept, after any
   cut; None when none was made or the ``commentary`` switch is off). Sent before any
@@ -1111,7 +1114,7 @@ Observer = Callable[[str, dict[str, Any]], None]
   ``on_text_box``; the loop sets it for the trial and clears it at the end. Nothing changes in
   the game: the adapter calls it between frames.
 - ``turn_end``: turn, skipped, feedback, stop_event, executed, seen_text,
-  milestones_new, milestones, frames, team, opposing (as of the end of the turn)
+  milestones_new, milestones, frames, team, opposing, hud (as of the end of the turn)
 - ``checkpoint``: turn, file (the checkpoint's file name), reason (``interval``,
   ``milestone`` or ``manual``), and for ``manual`` also save_name (None when none was
   asked for) and error (None, or why the named save could not be made). A manual
@@ -1127,7 +1130,7 @@ Observer = Callable[[str, dict[str, Any]], None]
 - ``manual_press``: turn, button, executed, stop_event, feedback, frames, seen_text: one press of
   the operator's, just after it ran
 - ``manual_turn``: turn, buttons, executed, stop_event, feedback, seen_text, milestones_new,
-  milestones, frames, team, opposing: the burst of presses written as turn ``turn`` (sent
+  milestones, frames, team, opposing, hud: the burst of presses written as turn ``turn`` (sent
   instead of ``turn_start`` and ``turn_end`` for a turn the operator played)
 - ``trial_end``: end_reason, turns, error; also ``last_turn`` (the last turn played), ``saved_turn`` and
   ``saved_file`` (the newest checkpoint on disk, read back from the trial folder: None when there is
@@ -1372,6 +1375,16 @@ class _Trial:
                         self.notify("icon", key=key, png=png)
                 except Exception:
                     pass
+
+    def _hud_now(self, fallback: Any) -> Any:
+        """The adapter's place panel after the presses (``hud_now``, RAM reads only), else ``fallback``."""
+        hud_now = getattr(self.adapter, "hud_now", None)
+        if hud_now is None:
+            return fallback
+        try:
+            return hud_now()
+        except Exception:
+            return fallback
 
     # ------------------------------------------------------------------ run
 
@@ -1637,7 +1650,10 @@ class _Trial:
         team, opposing = _members(observation.team), _members(observation.opposing)
         record.extra["team"] = team  # for the watch window and viewer; never in the prompt
         record.extra["opposing"] = opposing
-        self._icons_for(observation.team, observation.opposing)
+        hud = _hud(getattr(observation, "hud", None))
+        if hud is not None:
+            record.extra["hud"] = hud  # the web viewer's place panel (WP8.32); never in the prompt
+        self._icons_for(observation.team, observation.opposing, _hud_badges(getattr(observation, "hud", None)))
         self.notify(
             "turn_start",
             turn=turn,
@@ -1649,9 +1665,11 @@ class _Trial:
             explored_text=observation.explored_text,
             team=team,
             opposing=opposing,
+            hud=hud,
             stuck_level=status.level,
             nudge=nudge,
             hint=hint,
+            hints=self._hints_payload(hints_shown),
             **self._tips_payload(observation.location),
             goals=list(self.knowledge.goals) if self.knowledge is not None else [],
             knowledge=(
@@ -1784,7 +1802,8 @@ class _Trial:
                 end_team, end_opposing = team_now()  # RAM reads only: what the window shows after the presses
             except Exception:
                 pass
-        self._icons_for(end_team, end_opposing)
+        end_hud = self._hud_now(getattr(observation, "hud", None))
+        self._icons_for(end_team, end_opposing, _hud_badges(end_hud))
         self.notify(
             "turn_end",
             turn=turn,
@@ -1798,6 +1817,7 @@ class _Trial:
             frames=self.frames,
             team=_members(end_team),
             opposing=_members(end_opposing),
+            hud=_hud(end_hud),
         )
 
         for name in record.milestones_new:
@@ -1941,6 +1961,7 @@ class _Trial:
                 server_timings=response.server_timings,
                 first_token_s=response.first_token_s,
                 truncated=response.truncated,
+                cost_usd=getattr(response, "cost_usd", None),
             )
             ran_long = _thinking_ran_long(response, asked, cap=self._thinking_cap(asked),
                                           reply_cap=self.config.model.max_tokens)
@@ -3175,6 +3196,13 @@ class _Trial:
             h.inherited = False
         return (" ".join(parts) or None), shown, inherited
 
+    def _hints_payload(self, shown: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """For the watchers' ``turn_start`` (WP8.32): each hint shown in this prompt with ``nth`` (this is
+        its nth prompt) and ``of`` (how many prompts it is shown in)."""
+        limit = self.config.prompt.hint_turns
+        limits = {(h.turn, h.text): h.limit(limit) for h in self._active_hints}
+        return [{**h, "of": limits.get((h["turn"], h["text"]), limit)} for h in shown]
+
     def _count_hint_shows(self, record: TurnRecord, shown: list[dict[str, Any]]) -> None:
         """After the model call: the hints shown in that prompt each count one more show, unless the server
         never answered (then the model has not seen them: ``extra["hints_uncounted"]``), and those shown
@@ -3519,7 +3547,9 @@ class _Trial:
         record.extra["explored_text"] = obs.explored_text
         record.extra["team"] = _members(obs.team)
         record.extra["opposing"] = _members(obs.opposing)
-        self._icons_for(obs.team, obs.opposing)
+        if getattr(obs, "hud", None) is not None:
+            record.extra["hud"] = _hud(obs.hud)
+        self._icons_for(obs.team, obs.opposing, _hud_badges(getattr(obs, "hud", None)))
         record.milestones_new = self._note_milestones(turn)
         self._log(record, obs.screenshot)
 
@@ -3541,12 +3571,13 @@ class _Trial:
                 end_team, end_opposing = team_now()
             except Exception:
                 pass
-        self._icons_for(end_team, end_opposing)
+        end_hud = self._hud_now(getattr(obs, "hud", None))
+        self._icons_for(end_team, end_opposing, _hud_badges(end_hud))
         self.notify(
             "manual_turn", turn=turn, buttons=[b.value for b in burst.buttons], executed=[b.value for b in executed],
             stop_event=last.stop_event, feedback=last.feedback, seen_text=list(seen),
             milestones_new=list(record.milestones_new), milestones=list(self.result.milestones), frames=self.frames,
-            team=_members(end_team), opposing=_members(end_opposing),
+            team=_members(end_team), opposing=_members(end_opposing), hud=_hud(end_hud),
         )
         self._op_status({"paused": self.paused, "turn": turn + 1, "presses": 0, "time": now_iso()})
         for name in record.milestones_new:
@@ -3749,6 +3780,26 @@ def _tip_shown(entry: TipEntry) -> dict[str, Any]:
     if entry.tip.turns is not None:
         out["turns_left"] = entry.turns_left
     return out
+
+
+def _hud(hud: Any) -> dict[str, Any] | None:
+    """The adapter's ``Hud`` as plain data for the turn log and the observer: ``{"place", "badges": [{"name",
+    "have", "icon_key"}], "counters": [{"label", "text"}]}``; None for none."""
+    if hud is None:
+        return None
+    try:
+        return {
+            "place": str(hud.place),
+            "badges": [{"name": str(b.name), "have": bool(b.have), "icon_key": b.icon_key} for b in hud.badges],
+            "counters": [{"label": str(label), "text": str(text)} for label, text in hud.counters],
+        }
+    except (AttributeError, TypeError, ValueError):
+        return None
+
+
+def _hud_badges(hud: Any) -> tuple[Any, ...]:
+    """The hud's badges, for ``_icons_for`` (each has an ``icon_key``)."""
+    return tuple(getattr(hud, "badges", None) or ())
 
 
 def _members(members: Sequence[Any]) -> list[dict[str, Any]]:

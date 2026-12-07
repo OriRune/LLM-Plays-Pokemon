@@ -12,6 +12,12 @@ PNG when asked and the caller keeps it under ``runs/``. Reads only; never steps 
 
 The icon is chosen as ``GetIconSpecies`` does: an egg shows the egg, Unown shows its letter
 (from the personality value), and anything past the last real species the question mark.
+
+Badge pictures (WP8.32, for the web viewer's place panel) come from the trainer card's own data
+(pret ``src/trainer_card.c``): ``sKantoTrainerCardBadges_Gfx`` is LZ77-compressed 4bpp tiles, 16 tiles
+wide and 2 high, badge ``i`` drawn from tiles ``2i``, ``2i + 1``, ``2i + 16`` and ``2i + 17``
+(``DrawStarsAndBadgesOnCard``), with ``sKantoTrainerCardBadges_Pal``. Keys ``badge:0`` to ``badge:7``;
+like the party icons, never stored in the repository.
 """
 from __future__ import annotations
 
@@ -93,15 +99,113 @@ def read_icon(bridge, profile: Profile, index: int) -> bytes | None:
     return out.getvalue()
 
 
+BADGE_COUNT = 8
+BADGE_SIZE = 16
+BADGE_SHEET_TILES = 16             # tiles per row of the decompressed sheet
+BADGE_PREFIX = "badge:"
+
+
+def badge_key(index: int) -> str:
+    """The icon key of badge ``index`` (0 is the first badge)."""
+    return f"{BADGE_PREFIX}{index}"
+
+
+def lz77_decompress(data: bytes, limit: int = 1 << 20) -> bytes:
+    """The GBA BIOS's LZ77 (``LZ77UnCompWram``, type 0x10): a 4-byte header (type, then the size in its
+    top 24 bits), then groups of a flag byte and 8 items, high bit first: 0 a literal byte, 1 a copy of
+    ``(b0 >> 4) + 3`` bytes from ``((b0 & 15) << 8 | b1) + 1`` back."""
+    if len(data) < 4 or data[0] != 0x10:
+        raise ValueError("not LZ77 data")
+    size = int.from_bytes(data[1:4], "little")
+    if size > limit:
+        raise ValueError(f"LZ77 data of {size} bytes is more than expected")
+    out = bytearray()
+    at = 4
+    while len(out) < size:
+        if at >= len(data):
+            raise ValueError("LZ77 data ends early")
+        flags = data[at]
+        at += 1
+        for bit in range(7, -1, -1):
+            if len(out) >= size:
+                break
+            if flags >> bit & 1:
+                if at + 1 >= len(data):
+                    raise ValueError("LZ77 data ends early")
+                b0, b1 = data[at], data[at + 1]
+                at += 2
+                back = ((b0 & 15) << 8 | b1) + 1
+                if back > len(out):
+                    raise ValueError("LZ77 copy from before the start")
+                for _ in range((b0 >> 4) + 3):
+                    out.append(out[-back])
+            else:
+                if at >= len(data):
+                    raise ValueError("LZ77 data ends early")
+                out.append(data[at])
+                at += 1
+    return bytes(out[:size])
+
+
+def badge_indices(sheet: bytes, index: int) -> list[list[int]]:
+    """Badge ``index``'s 16 by 16 palette indices from the decompressed badge sheet."""
+    rows = [[0] * BADGE_SIZE for _ in range(BADGE_SIZE)]
+    for k, tile in enumerate((2 * index, 2 * index + 1, 2 * index + BADGE_SHEET_TILES, 2 * index + BADGE_SHEET_TILES + 1)):
+        tx, ty = (k % 2) * 8, (k // 2) * 8
+        base = tile * 32
+        for row in range(8):
+            for pair in range(4):
+                byte = sheet[base + row * 4 + pair]
+                rows[ty + row][tx + pair * 2] = byte & 15
+                rows[ty + row][tx + pair * 2 + 1] = byte >> 4
+    return rows
+
+
+def read_badges(bridge, profile: Profile) -> list[bytes]:
+    """The 8 badge pictures as 16 by 16 RGBA PNG bytes (colour 0 transparent), read from the ROM."""
+    address = profile.symbol("sKantoTrainerCardBadges_Gfx")
+    sheet = lz77_decompress(bridge.read_range(address, profile.symbol_size("sKantoTrainerCardBadges_Gfx") or 0x2A0))
+    if len(sheet) < 32 * BADGE_SHEET_TILES * 2:
+        raise ValueError("the badge sheet is too small")
+    palette = struct.unpack("<16H", bridge.read_range(profile.symbol("sKantoTrainerCardBadges_Pal"), 32))
+    colors = [color_rgb(c) + (255,) for c in palette]
+    colors[0] = (0, 0, 0, 0)
+    out: list[bytes] = []
+    for index in range(BADGE_COUNT):
+        image = Image.new("RGBA", (BADGE_SIZE, BADGE_SIZE))
+        image.putdata([colors[i] for row in badge_indices(sheet, index) for i in row])
+        buf = io.BytesIO()
+        image.save(buf, format="PNG", optimize=True)
+        out.append(buf.getvalue())
+    return out
+
+
 class IconCache:
-    """``read_icon`` remembered per index, for one adapter (the ROM does not change)."""
+    """``read_icon`` remembered per index, for one adapter (the ROM does not change); badge keys
+    (``badge:N``) from ``read_badges``."""
 
     def __init__(self, bridge, profile: Profile):
         self._bridge, self._profile = bridge, profile
         self._cache: dict[int, bytes | None] = {}
+        self._badges: list[bytes] | None = None
+
+    def badge(self, index: int) -> bytes | None:
+        if not 0 <= index < BADGE_COUNT:
+            return None
+        if self._badges is None:
+            try:
+                self._badges = read_badges(self._bridge, self._profile)
+            except (ValueError, KeyError, struct.error):
+                self._badges = []
+        return self._badges[index] if index < len(self._badges) else None
 
     def get(self, key: str) -> bytes | None:
-        """The picture for an icon key (the table index as text), or None for anything unknown."""
+        """The picture for an icon key (the table index as text, or ``badge:N``), or None for anything unknown."""
+        if isinstance(key, str) and key.startswith(BADGE_PREFIX):
+            try:
+                return self.badge(int(key[len(BADGE_PREFIX):]))
+            except ValueError:
+                return None
         try:
             index = int(key)
         except (TypeError, ValueError):

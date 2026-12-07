@@ -8,9 +8,9 @@ only; nothing here goes into the prompt.
 """
 from __future__ import annotations
 
-from harness.core.interfaces import TeamMember
-from harness.gen3.facts import Facts
-from harness.gen3.icons import icon_index
+from harness.core.interfaces import Hud, HudBadge, TeamMember
+from harness.gen3.facts import BADGE_NAMES, Facts
+from harness.gen3.icons import badge_key, icon_index
 from harness.gen3.party import Battler, PartyMon, STATE_BAD_CHECKSUM, STATE_EMPTY, STATE_OK
 
 
@@ -80,3 +80,24 @@ class TeamTracker:
         if facts.battle is not None:
             opposing = tuple(opponent_of(b) for b in facts.battle.opponents if not b.absent)
         return tuple(team), opposing
+
+
+def hud_of(facts: Facts) -> Hud:
+    """The web viewer's place panel (WP8.32) from a facts reading: the place with its part, the eight
+    badges (each with its picture's key, ``icons.read_badges``), and counters: money, badges, party
+    size, the Pokédex once the player has it, and the game's own play clock. Nothing in the new-game
+    intro but its label. For the people watching only."""
+    if facts.data.get("intro"):
+        return Hud(place=facts.location)
+    s = facts.snapshot
+    badges = tuple(HudBadge(f"{name} Badge", bool(have), badge_key(i))
+                   for i, (name, have) in enumerate(zip(BADGE_NAMES, s.badges)))
+    counters: list[tuple[str, str]] = [
+        ("money", f"¥{s.money:,}"),
+        ("badges", f"{s.badge_count} / {len(BADGE_NAMES)}"),
+        ("party", f"{s.party_count} / 6"),
+    ]
+    if s.story.has_pokedex:
+        counters.append(("Pokédex", f"{s.dex_owned} caught, {s.dex_seen} seen"))
+    counters.append(("game clock", f"{s.play_time.hours}:{s.play_time.minutes:02d}"))
+    return Hud(place=facts.place, badges=badges, counters=tuple(counters))

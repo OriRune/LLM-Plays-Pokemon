@@ -327,6 +327,10 @@ gMonIconTable                   # const u8 *[]: pointer to each species' 32x64 4
 gMonIconPaletteIndices          # const u8[]: which of gMonIconPalettes a species uses
 gMonIconPalettes                # const u16[3][16]: the icon palettes
 
+# --- WP8.32: badge pictures for the web viewer (harness/gen3/icons.py), trainer_card.c ---
+sKantoTrainerCardBadges_Gfx     # const u32[]: the 8 badges, LZ77-compressed 4bpp tiles, 16 by 2 tiles
+sKantoTrainerCardBadges_Pal     # const u16[16]: their palette
+
 # --- WP7.5: people met (harness/gen3/explore.py) ---
 gSpecialVar_LastTalked          # event_data.c: VAR_LAST_TALKED (0x800F), u16: localId of the object last interacted with
 gSelectedObjectEvent            # scrcmd.c: u8, index into gObjectEvents of that object (field_control_avatar.c, battle_setup.c)

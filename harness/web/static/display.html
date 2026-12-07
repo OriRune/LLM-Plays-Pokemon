@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="llmplays-token" content="{{TOKEN}}">
+<meta name="referrer" content="no-referrer">
+<title>LLM Plays</title>
+<link rel="stylesheet" href="/static/display.css">
+</head>
+<body>
+<div class="wrap">
+  <header class="frame top">
+    <div class="brand">LLM PLAYS</div>
+    <div class="meta" id="meta">
+      <span><b id="model">-</b> <span id="where"></span></span>
+      <span>turn <b id="turnNo">-</b></span>
+      <span id="endsWrap" hidden>ends <b id="ends"></b></span>
+      <span id="clockWrap" hidden>running <b id="clock"></b></span>
+      <span id="costWrap" hidden>cost <b id="cost"></b></span>
+      <span class="live-dot off" id="liveDot" title="Connection to the viewer">●</span>
+    </div>
+    <div class="controls">
+      <button id="pauseBtn" type="button" title="Space">❚❚ Pause</button>
+      <select id="speed" aria-label="Speed" title="Game speed (pacing only; the model is not affected)">
+        <option value="0.5">x0.5</option><option value="1">x1</option><option value="2">x2</option>
+        <option value="4">x4</option><option value="8">x8</option><option value="0">max</option>
+      </select>
+      <button id="hintBtn" type="button">Hint</button>
+      <button id="goalsBtn" type="button">Goals</button>
+      <button id="takeBtn" class="go" type="button">Take control</button>
+      <div class="menuwrap">
+        <button id="menuBtn" type="button" aria-haspopup="true" aria-expanded="false" title="More">≡</button>
+        <div id="menu" class="menu frame" hidden>
+          <button type="button" data-act="story">The story so far</button>
+          <button type="button" data-act="stream">Stream layout (no controls)</button>
+          <button type="button" data-act="keys">Keys</button>
+          <button type="button" data-act="console" disabled title="Coming in a later phase">Console (coming later)</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <section class="stage">
+    <div class="frame screen" id="screen">
+      <img id="game" width="240" height="160" alt="The game picture" hidden>
+      <div class="nogame" id="nogame"><div><h2 id="nogameHead">LOOKING FOR A LIVE RUN</h2><p id="nogameText"></p></div></div>
+      <div id="band" class="band" hidden></div>
+      <div id="endband" class="endband" hidden><b id="endHead"></b><span id="endText"></span></div>
+      <div class="caption" id="scaleCap"></div>
+      <div class="pad" id="pad" aria-label="Buttons for playing by hand">
+        <span></span><button type="button" data-btn="UP" aria-label="Up">▲</button><span></span>
+        <button type="button" data-btn="LEFT" aria-label="Left">◀</button><button type="button" data-btn="B">B</button><button type="button" data-btn="RIGHT" aria-label="Right">▶</button>
+        <span></span><button type="button" data-btn="DOWN" aria-label="Down">▼</button><button type="button" data-btn="A">A</button>
+        <div class="wide"><button type="button" data-btn="SELECT">Select</button><button type="button" data-btn="START">Start</button><button type="button" id="giveBack">Give back</button></div>
+      </div>
+    </div>
+
+    <div class="side">
+      <div class="frame place">
+        <div class="label">Place</div>
+        <h1 id="place">-</h1>
+        <div class="part" id="part"></div>
+        <div class="badges" id="badges"></div>
+        <div class="counters" id="counters"></div>
+      </div>
+
+      <div class="frame goals">
+        <div class="label">Goals</div>
+        <ul id="goalList"></ul>
+      </div>
+
+      <div class="frame now" aria-live="polite">
+        <div class="head"><div class="label">Now</div><div class="turn" id="nowTurn"></div></div>
+        <div class="bubble empty" id="bubble"></div>
+        <div class="ticker" id="ticker"></div>
+        <div class="thinks"><b>THINKS</b><span id="thinks"></span></div>
+        <div class="does"><b>DOES</b><code id="does"></code></div>
+        <div class="result"><b>RESULT</b><span id="result"></span></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="frame">
+    <div class="label" style="margin-bottom:8px">Party</div>
+    <div class="party nofoe" id="party"><div class="team" id="team"></div><div class="foes" id="foes"></div></div>
+  </section>
+
+  <section class="frame story nostory" id="story" tabindex="0" role="button" aria-label="Open the story so far">
+    <div class="label">Story</div>
+    <p id="storyLine">No story yet: it is written every few dozen turns when the run has [story] on.</p>
+    <span class="label">open ›</span>
+  </section>
+</div>
+
+<div id="toast" class="toast" role="status"></div>
+<div id="notice" class="notice" role="status" hidden></div>
+<div id="scrim" class="scrim" hidden></div>
+<script src="/static/display.js"></script>
+</body>
+</html>

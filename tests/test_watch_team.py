@@ -86,7 +86,9 @@ def test_a_real_run_logs_the_team_writes_each_icon_once_and_shows_the_party_row(
             team = r.extra["team"]
             assert len(team) == 1 and team[0]["name"] == "Charmander" and team[0]["hp"] == team[0]["hp_max"] > 0 and team[0]["status"] == []
             assert team[0]["icon_key"] == "4" and r.extra["opposing"] == []
-        assert sorted(p.name for p in (run.path / "icons").iterdir()) == ["4.png"]        # once per trial, not once per turn
+        names = sorted(p.name for p in (run.path / "icons").iterdir())                  # once per trial, not once per turn
+        assert [n for n in names if not n.startswith("badge")] == ["4.png"]
+        assert [n for n in names if n.startswith("badge")] == [f"badge-{i}.png" for i in range(8)]   # the hud's badges (WP8.32)
     a, b = plain.records, watched.records
     assert [(r.reply_raw, r.executed, r.feedback, r.frame, r.prompt, r.extra["team"]) for r in a] == \
            [(r.reply_raw, r.executed, r.feedback, r.frame, r.prompt, r.extra["team"]) for r in b]

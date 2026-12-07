@@ -303,6 +303,8 @@ SYMBOLS = {
     "gMonIconTable":                                              (0x083D37A0, 0x6E0),  # g
     "gMonIconPaletteIndices":                                     (0x083D3E80, 0x1B8),  # g
     "gMonIconPalettes":                                           (0x083D3740, 0x60),  # g
+    "sKantoTrainerCardBadges_Gfx":                                (0x083CD5E8, 0x2A0),  # l
+    "sKantoTrainerCardBadges_Pal":                                (0x083CD2E0, 0x20),  # l
     "gSpecialVar_LastTalked":                                     (0x020370D2, 0x2),  # g
     "gSelectedObjectEvent":                                       (0x03005074, 0x1),  # g
     "gQuestLogState":                                             (0x0203ADFA, 0x1),  # g
