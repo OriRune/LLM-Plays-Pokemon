@@ -275,6 +275,42 @@
       if ((b.result || []).length) d.appendChild(el("div", "result", b.result.join("\n")));
       return d;
     },
+    look(b) {
+      const [d] = box(b);
+      const looking = b.active || b.wanted;
+      d.appendChild(el("div", "note", "Open the bag, the party or a summary page in a copy of the game while paused. When you press Done the game is put back exactly (RAM, picture and the adapter's memories are checked), so this does not count as help; if the check fails, the trial counts as assisted. The model never sees any of it."));
+      const row = el("div", "rowbtns");
+      const add = (label, cls, fn, on) => { const x = el("button", cls, label); x.type = "button"; x.disabled = !b.can_send || on === false; x.addEventListener("click", fn); row.appendChild(x); return x; };
+      if (!looking) add("Look around", "go", () => post("inspect", { mode: "start" }));
+      else add(b.active ? "Done (put the game back)" : "Cancel (not started yet)", "go", () => post("inspect", { mode: "end" }));
+      add("Refresh the cards", "", () => post("cards"));
+      d.appendChild(row);
+      if (looking) {
+        d.appendChild(el("div", "note", b.active ? `LOOKING AROUND · ${b.count || 0} press${b.count === 1 ? "" : "es"} so far · put back exactly after` : "Asked for: it starts at the end of this turn."));
+        const pad = el("div", "rowbtns");
+        for (const k of ["UP", "DOWN", "LEFT", "RIGHT", "A", "B", "START", "SELECT"]) { const x = el("button", "sm", k); x.type = "button"; x.disabled = !b.can_send; x.addEventListener("click", () => post("press", { button: k })); pad.appendChild(x); }
+        d.appendChild(pad);
+        if (b.feedback) d.appendChild(el("div", "result", b.feedback));
+        if (b.screen) d.appendChild(el("pre", null, b.screen));
+        if ((b.presses || []).length) {
+          const l = el("ol", "l"); for (const p of b.presses) l.appendChild(el("li", "txt", `${p.button}: ${p.feedback || ""}`)); d.appendChild(l);
+        }
+      } else if (b.result) {
+        const r = b.result;
+        const checks = Object.entries(r.checks || {}).map(([k, v]) => `${k} ${v ? "same" : "DIFFERENT"}`).join(", ");
+        d.appendChild(el("div", "result" + (r.restored ? "" : " bad"), (r.restored ? "Put back exactly" : "NOT put back exactly: this trial now counts as assisted") +
+          ` (before turn ${r.turn}, ${(r.presses || []).length} presses, ${r.why || ""})${checks ? ": " + checks : ""}${r.error ? " · " + r.error : ""}`));
+      }
+      return d;
+    },
+    cards(b) {
+      const [d] = box(b);
+      const c = b.cards;
+      if (!c) { d.appendChild(el("div", "empty", "No cards yet: press Refresh the cards (they come at the end of this turn, or at once while paused).")); return d; }
+      d.appendChild(el("div", "note", `As of the boundary before turn ${c.turn}${c.sandbox ? ", in the look-around's game" : ""}${c.error ? " · " + c.error : ""}`));
+      d.appendChild(cardsNode(c.cards || []));
+      return d;
+    },
     checkpoints(b) {
       const [d] = box(b);
       if (!b.items.length) { d.appendChild(el("div", "empty", "(none yet)")); return d; }
@@ -289,6 +325,22 @@
       t.appendChild(tb); const wrap = el("div", "tscroll"); wrap.appendChild(t); d.appendChild(wrap); return d;
     },
   };
+
+  function cardsNode(cards) {
+    const wrap = el("div", "cards");
+    for (const card of cards) {
+      const det = el("details", "card"); det.dataset.key = `card:${card.key}`; det.open = card.key !== "place";
+      det.appendChild(el("summary", null, card.title || card.key));
+      for (const g of card.groups || []) {
+        const gd = el("div", "cgroup");
+        if (g.title) gd.appendChild(el("b", null, g.title));
+        const ul = el("ul", "l"); for (const line of g.lines || []) ul.appendChild(el("li", "txt", line)); gd.appendChild(ul);
+        det.appendChild(gd);
+      }
+      wrap.appendChild(det);
+    }
+    return wrap;
+  }
 
   /* ------------------------------------------------------------------ sheets */
 
@@ -361,7 +413,7 @@
   async function poll() {
     try {
       const live = await get("/api/console/live");
-      const sig = JSON.stringify([live.tips, live.command_result, live.paused, live.stepping, live.quit_requested, live.notice, live.hints, live.can_send]);
+      const sig = JSON.stringify([live.tips, live.command_result, live.paused, live.stepping, live.quit_requested, live.notice, live.hints, live.can_send, live.cards, live.inspect]);
       const changed = st.liveSig !== undefined && sig !== st.liveSig;
       st.liveSig = sig; st.live = live; renderLive();
       if (st.trial === "live" || st.isLive) {
@@ -375,7 +427,8 @@
     const l = st.live || {}, show = (st.trial === "live" || st.isLive) && l.link && l.link.state === "attached";
     $("#nowLine").hidden = !show;
     if (show) {
-      $("#nowStatus").textContent = `${l.paused ? (l.held ? "PAUSED · " : "pausing · ") : ""}turn ${fmt(l.turn)}: ${l.status || ""}`;
+      const look = (l.inspect || {}).active ? "LOOKING AROUND · " : "";
+      $("#nowStatus").textContent = `${look}${l.paused ? (l.held ? "PAUSED · " : "pausing · ") : ""}turn ${fmt(l.turn)}: ${l.status || ""}`;
       $("#nowNotice").textContent = l.notice || "";
     }
     const w = l.writing, box = $("#writing");

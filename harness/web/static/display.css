@@ -93,6 +93,20 @@ button.go:hover { background: #c04860; }
 }
 .band.play { background: var(--rose); }
 .band.step { background: var(--teal); }
+.band.look { background: var(--hp-good); }
+/* looking around (WP8.36): what the game shows after each press, and the result of putting it back */
+.look { margin-top: 10px; font-family: var(--num); font-size: 18px; line-height: 1.15; color: var(--cream); }
+.look .said { color: var(--dim); }
+.look pre { font-family: var(--num); font-size: 18px; margin: 6px 0 0; white-space: pre-wrap; background: var(--panel-2);
+  border: 2px solid var(--ink); padding: 6px 8px; max-height: 220px; overflow: auto; }
+.look .done { color: var(--hp-good); }
+.look .bad { color: var(--hp-low); }
+.cards { display: grid; gap: 10px; }
+.cards details { background: var(--panel-2); border: 2px solid var(--ink); padding: 6px 10px; }
+.cards summary { font-family: var(--display); font-size: 10px; letter-spacing: .08em; color: var(--teal); cursor: pointer; line-height: 1.7; }
+.cards .cgroup { margin: 8px 0 0; }
+.cards .cgroup b { font-family: var(--body); color: var(--amber); }
+.cards ul { margin: 2px 0 0; padding-left: 18px; font-family: var(--num); font-size: 18px; line-height: 1.15; }
 .endband {
   position: absolute; left: 50%; bottom: 46px; transform: translateX(-50%); width: min(560px, calc(100% - 40px));
   padding: 12px 14px; border: 3px solid var(--ink); background: var(--hp-good); color: var(--ink); text-align: center;
@@ -220,7 +234,7 @@ textarea { min-height: 6em; resize: vertical; }
 .menuwrap { position: relative; }
 
 /* Stream layout: no controls, for capture software */
-body.stream .controls, body.stream .pad, body.stream .notice { display: none !important; }
+body.stream .controls, body.stream .pad, body.stream .notice, body.stream .look { display: none !important; }
 
 @media (max-width: 1100px) {
   .stage { grid-template-columns: minmax(0, 1fr); }

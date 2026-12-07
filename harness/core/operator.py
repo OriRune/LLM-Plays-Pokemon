@@ -51,6 +51,15 @@ Kinds and their text:
 - ``quit``: no text. At the next turn boundary (at once while paused) the loop writes a kept checkpoint
   (``manual_<turn>.state``, as ``save.txt`` does), ends the trial as ``stopped`` and the run there. It does
   not make the trial assisted; ``interventions.jsonl`` gets a ``quit`` entry.
+- ``cards`` (WP8.36): no text. The loop asks the adapter for its info cards (``inspect_cards``: the party in
+  full, the bag, badges, money, the place) and sends them to the observer as a ``cards`` event, at the next
+  turn boundary or at once while paused. Reads only; nothing is pressed, nothing is logged as an intervention.
+- ``inspect_start``, ``inspect_press`` (button names, as for ``press``), ``inspect_end`` (WP8.36, "look around"):
+  ``inspect_start`` pauses the run and snapshots the game (``adapter.snapshot()``); each ``inspect_press`` is one
+  press into that game, written as no turn and shown to no model; ``inspect_end`` (or any command that is not one
+  of these, ``cards`` or ``pause``) puts the game back (``adapter.restore``) and checks it. ``interventions.jsonl``
+  gets one ``inspect`` entry (not an assisting kind) when the game was put back exactly, else one
+  ``inspect_unrestored`` entry (assisting).
 
 ``save.txt`` is not part of the queue: a save changes nothing, so its order does not matter (see
 ``Operator.take_save`` in the loop).
@@ -70,7 +79,8 @@ INBOX = "inbox"
 STATUS_FILE = "status.json"
 
 KINDS: tuple[str, ...] = ("pause", "resume", "step", "release", "press", "hint", "goals", "side_goals", "set_aside", "pinned", "command", "checkpoint_load", "quit",
-                         "tip", "tip_edit", "tip_on", "tip_off", "tip_remove")
+                         "tip", "tip_edit", "tip_on", "tip_off", "tip_remove",
+                         "cards", "inspect_start", "inspect_press", "inspect_end")
 """Every command kind the queue carries."""
 
 PLAIN_FILES: dict[str, str] = {

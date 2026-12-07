@@ -194,7 +194,8 @@ def _parser() -> argparse.ArgumentParser:
     operator = sub.add_parser("operator", help="send a command to a running trial (pause, resume, step, press, hint, goals, ...)")
     operator.add_argument("trial_dir", type=Path, help="the running trial's folder, or its run folder (the newest trial)")
     operator.add_argument("kind", choices=("pause", "resume", "step", "release", "press", "hint", "goals", "side_goals", "set_aside", "pinned", "command",
-                                           "load", "save", "quit", "status", "tip", "tip_edit", "tip_on", "tip_off", "tip_remove"))
+                                           "load", "save", "quit", "status", "tip", "tip_edit", "tip_on", "tip_off", "tip_remove",
+                                           "cards", "inspect_start", "inspect_press", "inspect_end"))
     operator.add_argument("text", nargs="*", help="buttons for press; the text for hint and command; one goal per argument "
                                                   "for goals, side_goals, set_aside and pinned; a checkpoint file name for load; a save name for save "
                                                   "(quit: save and stop the run after this turn); the tip's text for tip; a tip's number "
@@ -1034,7 +1035,7 @@ def _cmd_operator(args: argparse.Namespace) -> int:
             except ValueError as exc:
                 raise ConfigError(f"operator {args.kind}: {exc}") from None
         text = "\n".join(args.text) if kind in ("goals", "side_goals", "set_aside", "pinned") else " ".join(args.text)
-        if kind in ("press", "hint", "command", "checkpoint_load") and not text.strip():
+        if kind in ("press", "hint", "command", "checkpoint_load", "inspect_press") and not text.strip():
             raise ConfigError(f"operator {args.kind} needs text")
         if kind == "hint" and args.turns is not None:
             if args.turns < 1:

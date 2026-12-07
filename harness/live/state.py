@@ -724,8 +724,8 @@ class LiveState(PanelState):
         """A box the game shows (see ``text_box`` in ``harness.core.loop.Observer``): into the
         conversation on screen (a new one replaces it) and into the trial's record of text."""
         text = d.get("text")
-        if not isinstance(text, str) or not text.strip():
-            return
+        if not isinstance(text, str) or not text.strip() or d.get("inspect"):
+            return  # a look-around's box (WP8.36) is in no turn and is thrown away with its game
         turn = d.get("turn") if isinstance(d.get("turn"), int) else None
         new = bool(d.get("new")) or not self.dialogue
         if new:

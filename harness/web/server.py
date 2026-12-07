@@ -28,6 +28,14 @@ Endpoints: ``GET /display`` (``?layout=stream`` for no controls), ``/static/<fil
 ``tip`` (``{"text", "places", "turns"}``), ``tip_edit`` (the same with ``"id"``), ``tip_on``, ``tip_off``,
 ``tip_remove`` (``{"id"}``; remove also ``"all"``), ``checkpoint_load`` (``{"file", "confirm": true}``).
 
+Looking around (WP8.36): ``POST /api/cards`` asks the run for its info cards (operator kind ``cards``; they come as
+the ``cards`` section of the view, at the next turn boundary or at once while paused). ``POST /api/inspect``
+(``{"mode": "start" | "end"}``; also ``control`` with ``{"mode": "look"}``, and ``release`` while looking) starts a
+look-around (``inspect_start``: the run holds and snapshots the game) or ends it (``inspect_end``: the game is put back
+and checked; when the run was playing when it was asked for, ``resume`` follows). While looking, ``press`` sends
+``inspect_press`` instead of ``press``. The view's ``control.looking`` and the ``inspect`` section say how it goes; the
+server never touches the emulator for any of it.
+
 The console (WP8.35): ``GET /console`` (``?trial=PATH`` for any trial folder under the folder the server was
 given; none: the live trial), ``/api/console/trials``, ``/api/console/index?trial=&since=N`` (the turn list from
 the N-th turn on), ``/api/console/tab?trial=&tab=&turn=`` (one tab's view model, ``harness.web.console``),
@@ -183,6 +191,7 @@ class UiServer:
         self._stop = threading.Event()
         self._threads: list[threading.Thread] = []
         self._was_paused = False  # whether the run was paused when a person took the controls
+        self._was_paused_look = True  # whether it was paused when a look-around was asked for (else Done resumes it)
         self.book = console.IndexBook()  # the trials the console has open (WP8.35)
         self.tips_dir = TIPS_DIR
         handler = type("Handler", (_Handler,), {"ui": self})
@@ -395,14 +404,53 @@ class UiServer:
         if action == "resume":
             with self.lock:
                 playing = v.control
+                looking = bool(v.look.get("active") or v.look_wanted)
             if playing:
                 self.operator("release")
                 with self.lock:
                     v.control = False
+            if looking:  # the run puts the game back before it plays on (the loop's rule); said here too
+                self.operator("inspect_end")
+                with self.lock:
+                    v.look_done_asked()
             self.operator("resume")
             with self.lock:
                 v.live.paused = v.live.stepping = False
-            return {"ok": True, "said": "Resumed: the model plays on."}
+            return {"ok": True, "said": "Resumed: the model plays on." + (" The game was put back first." if looking else "")}
+        if action == "cards":
+            self.operator("cards")
+            with self.lock:
+                held = bool(v.live.blocked)
+            return {"ok": True, "said": "Cards asked for: they come " + ("now." if held else "at the end of this turn.")}
+        if action == "inspect":
+            mode = body.get("mode")
+            if mode == "start":
+                with self.lock:
+                    if v.control:
+                        raise ValueError("give the controls back first: looking around and playing by hand do not mix")
+                    was = bool(v.live.paused or v.live.blocked or v.live.stepping)
+                    already = bool(v.look.get("active") or v.look_wanted)
+                if not already:
+                    self.operator("inspect_start")
+                    self._was_paused_look = was
+                    with self.lock:
+                        v.look_asked()
+                return {"ok": True, "said": ("Looking around " + ("now" if was else "after this turn") +
+                                             ": open the bag, the party or a summary. The game is put back exactly when you "
+                                             "press Done, so this does not count as help.")}
+            if mode == "end":
+                with self.lock:
+                    looking = bool(v.look.get("active") or v.look_wanted)
+                    v.look_done_asked()
+                if not looking:
+                    return {"ok": True, "said": "Not looking around."}
+                self.operator("inspect_end")
+                if not self._was_paused_look:
+                    self.operator("resume")
+                    with self.lock:
+                        v.live.paused = v.live.stepping = False
+                return {"ok": True, "said": "Putting the game back" + (", then the model plays on." if not self._was_paused_look else "; still paused.")}
+            raise ValueError("mode must be start or end")
         if action == "step":
             self.operator("step")
             with self.lock:
@@ -441,8 +489,12 @@ class UiServer:
             mode = body.get("mode")
             if mode == "pause":
                 return self.control("pause", {})
+            if mode == "look":
+                return self.control("inspect", {"mode": "start"})
             if mode == "play":
                 with self.lock:
+                    if v.look.get("active") or v.look_wanted:
+                        raise ValueError("press Done first: looking around and playing by hand do not mix")
                     was = bool(v.live.paused or v.live.blocked or v.live.stepping)
                     playing = v.control
                 if not playing:
@@ -455,6 +507,10 @@ class UiServer:
                 return {"ok": True, "said": "You have the controls: arrows, Z (A), X (B), Enter (START), Backspace (SELECT). Your presses count as help."}
             if mode == "release":
                 with self.lock:
+                    looking = bool(v.look.get("active") or v.look_wanted)
+                if looking:
+                    return self.control("inspect", {"mode": "end"})
+                with self.lock:
                     playing = v.control
                     v.control = False
                 if playing:
@@ -464,15 +520,19 @@ class UiServer:
                         with self.lock:
                             v.live.paused = v.live.stepping = False
                 return {"ok": True, "said": "The controls are the model's again." if not self._was_paused else "Controls given back; still paused."}
-            raise ValueError("mode must be pause, play or release")
+            raise ValueError("mode must be pause, look, play or release")
         if action == "press":
             button = str(body.get("button") or "").upper()
             if button not in BUTTONS:
                 raise ValueError(f"button must be one of {', '.join(BUTTONS)}")
             with self.lock:
                 playing = v.control
+                looking = bool(v.look.get("active") or v.look_wanted)
+            if looking:
+                self.operator("inspect_press", button)  # into the look-around's game, put back afterwards
+                return {"ok": True}
             if not playing:
-                raise ValueError("take the controls first (Take control, Play by hand)")
+                raise ValueError("take the controls first (Take control: Look around, or Play by hand)")
             self.operator("press", button)
             return {"ok": True}
         if action == "save":

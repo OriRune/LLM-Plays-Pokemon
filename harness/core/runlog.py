@@ -78,7 +78,8 @@ __all__ = [
 SCHEMA_VERSION = 1
 
 INTERVENTION_KINDS: tuple[str, ...] = ("hint", "checkpoint_load", "save", "manual", "goals", "side_goals", "set_aside", "pinned", "command", "quit",
-                                       "tip", "tip_edit", "tip_on", "tip_off", "tip_remove", "tip_ended")
+                                       "tip", "tip_edit", "tip_on", "tip_off", "tip_remove", "tip_ended",
+                                       "inspect", "inspect_unrestored")
 #: The kinds that help the model, so a trial with one of them is assisted. A ``save``
 #: (a checkpoint made on the operator's request) changes nothing in the game or the prompt.
 #: ``manual``: the operator pressed buttons (a turn with no model call); ``goals``: the operator
@@ -86,8 +87,11 @@ INTERVENTION_KINDS: tuple[str, ...] = ("hint", "checkpoint_load", "save", "manua
 #: Pausing and stepping are not interventions: they change nothing the model sees. ``quit`` (the operator
 #: ended the run after a save) is logged but changes nothing the model sees either. The ``tip*`` kinds
 #: (WP8.29) change the trial's tips, so they help; ``tip_ended`` (a tip's turns ran out) is logged only.
+#: ``inspect`` (WP8.36): a person looked around in a snapshot of the game while paused and the game was put back
+#: exactly (memory, picture and the adapter's memories checked), so the model's game is untouched (the user's
+#: decision of Dec 6, 2026); ``inspect_unrestored``: that check failed, so the trial counts as assisted.
 ASSISTING_KINDS: tuple[str, ...] = ("hint", "checkpoint_load", "manual", "goals", "side_goals", "set_aside", "pinned", "command",
-                                    "tip", "tip_edit", "tip_on", "tip_off", "tip_remove")
+                                    "tip", "tip_edit", "tip_on", "tip_off", "tip_remove", "inspect_unrestored")
 END_REASONS: tuple[str, ...] = ("passed", "failed", "budget", "error", "stopped")
 #: ``failed``: a fail milestone of the scenario was reached (a battle lost; ``Scenario.fail_milestones``).
 
@@ -714,14 +718,18 @@ class TrialLog:
         """Note that ``name`` was first reached at ``turn`` (later calls are ignored)."""
         self._milestones.setdefault(name, turn)
 
-    def log_intervention(self, turn: int, kind: str, detail: str | Path = "") -> None:
-        """Append to interventions.jsonl. The same (turn, kind, detail) is stored once."""
+    def log_intervention(self, turn: int, kind: str, detail: str | Path = "", info: dict[str, Any] | None = None) -> None:
+        """Append to interventions.jsonl. The same (turn, kind, detail) is stored once. ``info`` (JSON data, such as
+        a look-around's presses and checks, WP8.36) is kept in the entry under ``info``."""
         iv = Intervention(kind, detail)
         key = (turn, iv.kind, iv.detail)
         if key in self._logged_keys:
             return
         self._logged_keys.add(key)
-        entry = {"turn": turn, "time": now_iso(), "kind": iv.kind, "detail": iv.detail}
+        entry: dict[str, Any] = {"turn": turn, "time": now_iso(), "kind": iv.kind, "detail": iv.detail}
+        if info is not None:
+            _dumps(info)  # fail on non-JSON data before anything is written
+            entry["info"] = info
         _append_line(self.interventions_path, entry)
         self._interventions.append(entry)
 

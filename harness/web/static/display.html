@@ -34,6 +34,7 @@
         <button id="menuBtn" type="button" aria-haspopup="true" aria-expanded="false" title="More">≡</button>
         <div id="menu" class="menu frame" hidden>
           <button type="button" data-act="story">The story so far</button>
+          <button type="button" data-act="cards" class="needs-run">Info cards (party, bag, badges)</button>
           <button type="button" data-act="save" class="needs-run">Save now</button>
           <button type="button" data-act="quit" class="needs-run">Save and stop…</button>
           <button type="button" data-act="stream">Stream layout (no controls)</button>
@@ -55,8 +56,9 @@
         <span></span><button type="button" data-btn="UP" aria-label="Up">▲</button><span></span>
         <button type="button" data-btn="LEFT" aria-label="Left">◀</button><button type="button" data-btn="B">B</button><button type="button" data-btn="RIGHT" aria-label="Right">▶</button>
         <span></span><button type="button" data-btn="DOWN" aria-label="Down">▼</button><button type="button" data-btn="A">A</button>
-        <div class="wide"><button type="button" data-btn="SELECT">Select</button><button type="button" data-btn="START">Start</button><button type="button" id="giveBack">Give back</button></div>
+        <div class="wide"><button type="button" data-btn="SELECT">Select</button><button type="button" data-btn="START">Start</button><button type="button" id="cardsBtn">Cards</button><button type="button" id="giveBack">Give back</button></div>
       </div>
+      <div class="look" id="look" aria-live="polite" hidden></div>
     </div>
 
     <div class="side">

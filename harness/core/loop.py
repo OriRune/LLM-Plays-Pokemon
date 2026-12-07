@@ -542,6 +542,16 @@ class Operator:
       calls it again at the same point.
     - ``checkpoint_load`` (a checkpoint file name in ``checkpoints/``): loads it and clears the
       history.
+    - ``cards`` (WP8.36): the adapter's info cards (``inspect_cards``) go to the observer as ``cards``; reads
+      only. Cards are also sent, unasked, each time the loop starts holding and after a look-around.
+    - ``inspect_start``, ``inspect_press`` (buttons), ``inspect_end`` (WP8.36, looking around): the run holds
+      and the adapter takes a ``snapshot()``; each press is one ``act`` into that game (no auto-advance), with
+      no turn record, no frames counted, no history line and nothing in any prompt; ``inspect_end``, or any
+      command but these, ``cards`` and ``pause`` (also a save, a resume, a step, Ctrl-C and the trial's end),
+      calls ``adapter.restore`` first, which loads the snapshot and checks it. Logged in
+      ``interventions.jsonl`` as ``inspect`` (presses, why it ended, the checks) when every check matched,
+      which does not make the trial assisted (the user's decision), else as ``inspect_unrestored``, which does;
+      listed in the next record's ``extra["operator"]``. ``replay`` skips it: the trial's game is unchanged.
 
     Every command applied is listed, in order, in ``extra["operator"]`` of the next turn record,
     and ``hint``, ``goals``, ``command``, ``checkpoint_load`` and ``manual`` are logged in
@@ -1137,7 +1147,7 @@ Observer = Callable[[str, dict[str, Any]], None]
   checkpoint is written before the turn's ``turn_end``; the others after it. The rolling
   ``latest.state`` sends no event.
 - ``paused``: paused (True: the loop is holding before ``turn``; False: it goes on to play it),
-  turn, why (``start``, ``request``, ``press``, ``step``, ``step_done``, ``resume``). Pausing
+  turn, why (``start``, ``request``, ``press``, ``inspect``, ``step``, ``step_done``, ``resume``). Pausing
   is the operator console's (``Operator``); a level 3 wait for help sends nothing.
 - ``operator``: turn (the turn the command comes before), kind (``hint``, ``goals``, ``command``,
   ``checkpoint_load``, ``unknown``), text, result (plain lines saying what was done), refused
@@ -1145,6 +1155,15 @@ Observer = Callable[[str, dict[str, Any]], None]
   ``{"goals", "entries"}`` just before and after the change; None without one)
 - ``manual_press``: turn, button, executed, stop_event, feedback, frames, seen_text: one press of
   the operator's, just after it ran
+- ``cards`` (WP8.36): turn, cards (the adapter's ``inspect_cards``: ``[{"key", "title", "groups": [{"title",
+  "lines"}]}]``; empty when it has none), sandbox (True: read from a look-around's game), time, error (None, or
+  why there are none). On the operator's ``cards``, when the loop starts holding, and after a look-around.
+- ``inspect_start``: turn, time. A look-around began before ``turn`` (the game was snapshot).
+- ``inspect_press``: turn, n (presses so far), button, executed, stop_event, feedback, frames (this press's),
+  seen_text, screen (the adapter's ``dialog_text`` after it: the menu or text on screen), mode, location.
+  ``text_box`` events sent while it runs carry ``inspect: True``.
+- ``inspect_end``: turn, restored (every check matched), presses (the buttons), why, check (``adapter.restore``'s
+  dict). Followed by ``cards`` of the model's game.
 - ``manual_turn``: turn, buttons, executed, stop_event, feedback, seen_text, milestones_new,
   milestones, frames, team, opposing, hud: the burst of presses written as turn ``turn`` (sent
   instead of ``turn_start`` and ``turn_end`` for a turn the operator played)
@@ -1212,6 +1231,22 @@ class _Pending:
     screenshot: Any
     reason: ReflectionReason
     trigger: str
+
+
+@dataclass
+class _Inspect:
+    """A look-around in progress (WP8.36): the adapter's snapshot, and the presses made since."""
+
+    turn: int
+    snapshot: Any
+    started: str
+    presses: list[dict[str, Any]] = field(default_factory=list)
+
+
+INSPECT_KEEPS: tuple[str, ...] = ("inspect_start", "inspect_press", "inspect_end", "cards", "pause")
+"""Operator kinds a look-around goes on through; any other command puts the game back first (WP8.36)."""
+INSPECT_MAX_PRESSES = 500
+"""Presses one look-around takes; more are refused (Done, then look around again)."""
 
 
 @dataclass
@@ -1325,6 +1360,7 @@ class _Trial:
         self._holding = False  # the loop is holding now (the observer was told)
         self._inbox: deque[Command] = deque()  # commands read but not yet applied
         self._burst: _Burst | None = None
+        self._inspect: _Inspect | None = None  # a look-around in progress (WP8.36)
         self._save_waiting: str | None = None  # a save asked for while a burst was open
         self._quit = False  # the operator's ``quit`` ended the trial
         self._acting: tuple[int, str] | None = None  # (turn, "model" or "operator") while act runs, for text_box
@@ -1363,9 +1399,10 @@ class _Trial:
         turn, who = self._acting or (None, None)
         by = None
         if info.get("advance"):
-            by = "operator" if who == "operator" else ("auto" if info.get("auto") else "model")
+            by = "operator" if who in ("operator", "inspect") else ("auto" if info.get("auto") else "model")
+        extra = {"inspect": True} if who == "inspect" else {}  # a look-around's box (WP8.36): no turn's text
         self.notify("text_box", turn=turn, text=str(info.get("text") or ""), mode=info.get("mode"),
-                    new=bool(info.get("new")), advance=bool(info.get("advance")), by=by)
+                    new=bool(info.get("new")), advance=bool(info.get("advance")), by=by, **extra)
 
     def _act(self, turn: int, who: str, presses: Sequence[Action], auto_advance_text: bool,
              walk_around: WalkAround | None = None, explore: bool | None = None) -> ActResult:
@@ -1480,6 +1517,11 @@ class _Trial:
         if self.finished:
             return
         self.finished = True
+        if self._inspect is not None:  # a look-around is never left in the game (WP8.36)
+            try:
+                self._end_inspect(self._inspect.turn, "the trial ended")
+            except Exception:
+                pass
         if self.observer is not None and getattr(self.adapter, "on_text_box", None) == self._text_box:
             try:
                 self.adapter.on_text_box = None
@@ -3537,10 +3579,30 @@ class _Trial:
                 self._inbox.extend(self.operator.poll())
             while self._inbox:
                 command = self._inbox[0]
-                if self._burst is not None and command.kind not in ("press", "pause"):
+                if self._burst is not None and command.kind not in ("press", "pause", "cards"):
                     return self._end_burst(turn)  # any other command ends the burst; it is applied next time
+                if self._inspect is not None and command.kind not in INSPECT_KEEPS:
+                    self._end_inspect(turn, f"put back before {command.kind}")  # the game first, then the command
                 self._inbox.popleft()
-                if command.kind == "press":
+                if command.kind == "cards":
+                    self._send_cards(turn, asked=True)
+                elif command.kind == "inspect_start":
+                    self._start_inspect(turn)
+                elif command.kind == "inspect_press":
+                    buttons, bad = _parse_buttons(command.detail)
+                    if bad:
+                        self._refuse(turn, "inspect_press", command.detail, f"not a button: {', '.join(bad)}")
+                    if not buttons:
+                        continue
+                    if len(buttons) > 1:  # one press at a time; the rest stays first in the queue
+                        self._inbox.appendleft(Command("inspect_press", " ".join(b.value for b in buttons[1:])))
+                    self._inspect_press(turn, buttons[0])
+                elif command.kind == "inspect_end":
+                    if self._inspect is None:
+                        self._refuse(turn, "inspect_end", "", "nobody is looking around")
+                    else:
+                        self._end_inspect(turn, "done")
+                elif command.kind == "press":
                     buttons, bad = _parse_buttons(command.detail)
                     if bad:
                         self._refuse(turn, "press", command.detail, f"not a button: {', '.join(bad)}")
@@ -3573,16 +3635,22 @@ class _Trial:
             if self.paused:
                 save = self.operator.take_save()
                 if save is not None:
+                    if self._inspect is not None:
+                        self._end_inspect(turn, "put back before a save")  # the save is of the model's game
                     self._save_waiting = save
                     if self._burst is not None:
                         return self._end_burst(turn)
                     continue
             if not self.paused:
+                if self._inspect is not None:
+                    self._end_inspect(turn, "put back before the model plays")
                 if self._burst is not None:
                     return self._end_burst(turn)
                 self._release(turn, "resume")
                 return "model"
             if self.should_stop():
+                if self._inspect is not None:
+                    self._end_inspect(turn, "put back as the run stops")
                 return self._end_burst(turn) if self._burst is not None else "stop"
             self._hold(turn, "request")
             self.sleep(PAUSE_POLL_S)
@@ -3610,6 +3678,110 @@ class _Trial:
         self._op_status({"paused": True, "turn": turn, "presses": 0, "time": now_iso()})
         print(f"[harness] paused before turn {turn} (resume: Space in the watch window, "
               f"or `python -m harness operator {self.trial.path} resume`)", file=sys.stderr)
+        if self.observer is not None:
+            self._send_cards(turn)  # what a person pausing most often wants to look at (WP8.36)
+
+    # ------------------------------------------- looking around (WP8.36)
+
+    def _send_cards(self, turn: int, asked: bool = False) -> None:
+        """The adapter's info cards (``inspect_cards``, optional) to the observer as ``cards``. Reads only.
+        ``asked``: the operator's ``cards`` command (listed in the next record's ``extra["operator"]``)."""
+        if asked:
+            self._carry_ops.append({"kind": "cards"})
+        if self.observer is None:
+            return
+        fn = getattr(self.adapter, "inspect_cards", None)
+        if not callable(fn):
+            self.notify("cards", turn=turn, cards=[], sandbox=False, time=now_iso(),
+                        error="this game's adapter has no info cards")
+            return
+        try:
+            cards = fn()
+            json.dumps(cards)
+            error = None
+        except Exception as exc:  # a card never costs a turn
+            cards, error = [], f"{type(exc).__name__}: {exc}"
+        self.notify("cards", turn=turn, cards=cards, sandbox=self._inspect is not None, time=now_iso(), error=error)
+
+    def _start_inspect(self, turn: int) -> None:
+        """``inspect_start``: hold, and take the adapter's snapshot; presses go into a game that is put back."""
+        if self._inspect is not None:
+            return self._refuse(turn, "inspect_start", "", "already looking around")
+        take, put = getattr(self.adapter, "snapshot", None), getattr(self.adapter, "restore", None)
+        if not callable(take) or not callable(put):
+            return self._refuse(turn, "inspect_start", "", "this game's adapter cannot put the game back, so looking around is not offered")
+        if not self.paused:
+            self.paused = True  # looking around pauses the run, as taking the controls does
+        self._hold(turn, "inspect")
+        try:
+            snap = take()
+        except Exception as exc:
+            return self._refuse(turn, "inspect_start", "", f"the game could not be snapshot: {type(exc).__name__}: {exc}")
+        self._inspect = _Inspect(turn, snap, now_iso())
+        self.notify("inspect_start", turn=turn, time=self._inspect.started)
+        self._op_status({"paused": True, "turn": turn, "presses": 0, "inspecting": True, "time": now_iso()})
+        print(f"[harness] looking around before turn {turn}: the game is put back exactly when it ends", file=sys.stderr)
+        return None
+
+    def _inspect_press(self, turn: int, button: Button) -> None:
+        """``inspect_press``: one press into the look-around's game. No turn record, no frames counted, nothing
+        the model sees; the screen text after it goes to the observer (``inspect_press``)."""
+        ins = self._inspect
+        if ins is None:
+            return self._refuse(turn, "inspect_press", button.value, "look around first (inspect_start)")
+        if len(ins.presses) >= INSPECT_MAX_PRESSES:
+            return self._refuse(turn, "inspect_press", button.value,
+                                f"a look-around takes at most {INSPECT_MAX_PRESSES} presses: press Done, then look around again")
+        try:
+            result = self._act(turn, "inspect", [Press(button)], False)
+        except Exception as exc:  # the game is put back whatever happened in it
+            self._refuse(turn, "inspect_press", button.value, f"{type(exc).__name__}: {exc}")
+            self._end_inspect(turn, "put back after a press failed")
+            return None
+        screen = mode = location = None
+        try:
+            obs = self.adapter.observe()  # into the look-around's game only; the restore throws it away
+            screen, mode, location = obs.dialog_text, obs.mode, obs.location
+        except Exception:
+            pass
+        entry = {"button": button.value, "executed": [b.value for b in result.executed], "stop_event": result.stop_event,
+                 "feedback": result.feedback, "frames": result.frames, "seen_text": list(result.seen_text),
+                 "screen": screen, "mode": mode, "location": location}
+        ins.presses.append(entry)
+        self.notify("inspect_press", turn=turn, n=len(ins.presses), **entry)
+        self._op_status({"paused": True, "turn": turn, "presses": 0, "inspecting": True,
+                         "inspect_presses": len(ins.presses), "time": now_iso()})
+        return None
+
+    def _end_inspect(self, turn: int, why: str) -> None:
+        """Put the game back (``adapter.restore``) and log the look-around: one ``inspect`` entry in
+        ``interventions.jsonl`` when every check matched (not assisting), else ``inspect_unrestored`` (assisting,
+        also on the next record), with the presses and the checks; listed in the next record's ``extra["operator"]``."""
+        ins, self._inspect = self._inspect, None
+        if ins is None:
+            return
+        try:
+            check = self.adapter.restore(ins.snapshot)
+            check = json.loads(json.dumps(check, default=str))
+        except Exception as exc:
+            check = {"restored": False, "error": f"{type(exc).__name__}: {exc}"}
+        ok = bool(isinstance(check, dict) and check.get("restored"))
+        buttons = [p["button"] for p in ins.presses]
+        kind = "inspect" if ok else "inspect_unrestored"
+        n = len(buttons)
+        detail = (f"{n} press{'es' if n != 1 else ''}" + (f": {' '.join(buttons)}" if buttons else "")
+                  + ("; put back exactly" if ok else "; NOT put back exactly"))
+        info = {"started": ins.started, "ended": now_iso(), "why": why, "presses": ins.presses, "check": check}
+        self.trial.log_intervention(turn, kind, detail, info=info)
+        self._carry_ops.append({"kind": kind, "presses": buttons, "why": why, "restored": ok, "check": check})
+        if not ok:
+            self._carry_intervention = Intervention("inspect_unrestored", detail)
+            print(f"[harness] the look-around before turn {turn} could not be put back exactly: the trial now counts "
+                  f"as assisted ({check})", file=sys.stderr)
+        self.notify("inspect_end", turn=turn, restored=ok, presses=buttons, why=why, check=check)
+        self._op_status({"paused": self.paused, "turn": turn, "presses": 0, "time": now_iso()})
+        if self.observer is not None:
+            self._send_cards(turn)  # the model's game again
 
     def _release(self, turn: int, why: str) -> None:
         """The loop goes on to play ``turn`` (``why``: ``resume`` or ``step``)."""

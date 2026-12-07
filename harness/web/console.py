@@ -904,6 +904,19 @@ def checkpoints(trial_dir: Path) -> list[dict[str, Any]]:
     return out
 
 
+def look_row(entry: dict[str, Any]) -> list[Any]:
+    """One row of the look-arounds table from an ``inspect`` / ``inspect_unrestored`` intervention (WP8.36)."""
+    info = entry.get("info") if isinstance(entry.get("info"), dict) else {}
+    presses = [p.get("button") for p in info.get("presses") or [] if isinstance(p, dict)]
+    check = info.get("check") if isinstance(info.get("check"), dict) else {}
+    checks = check.get("checks") if isinstance(check.get("checks"), dict) else {}
+    marks = ", ".join(f"{k} {'same' if (v or {}).get('same') else 'DIFFERENT'}" for k, v in checks.items() if isinstance(v, dict))
+    if check.get("error"):
+        marks = (marks + "; " if marks else "") + str(check["error"])
+    return [entry.get("turn"), " ".join(str(p) for p in presses) or "(none)", info.get("why") or "",
+            "yes" if entry.get("kind") == "inspect" else "NO (counts as help)", marks]
+
+
 def tab_operator(index: TrialIndex, i: int, record: TurnRecord, live: dict[str, Any] | None = None) -> dict[str, Any]:
     blocks: list[dict[str, Any]] = []
     can_send = bool(live and live.get("can_send"))
@@ -920,6 +933,12 @@ def tab_operator(index: TrialIndex, i: int, record: TurnRecord, live: dict[str, 
                        "library": live.get("library") or []})
         blocks.append({"kind": "command", "title": "Testing command", "result": live.get("command_result") or [],
                        "can_send": can_send})
+        look = live.get("inspect") or {}
+        blocks.append({"kind": "look", "title": "Look around", "can_send": can_send, "paused": bool(live.get("paused")),
+                       "active": bool(look.get("active")), "wanted": bool(look.get("wanted")),
+                       "presses": look.get("presses") or [], "count": look.get("count"), "screen": look.get("screen"),
+                       "feedback": look.get("feedback"), "result": look.get("result")})
+        blocks.append({"kind": "cards", "title": "Info cards", "can_send": can_send, "cards": live.get("cards")})
     else:
         shown = record.extra.get("tips_shown")
         if isinstance(shown, list) and shown:
@@ -928,9 +947,16 @@ def tab_operator(index: TrialIndex, i: int, record: TurnRecord, live: dict[str, 
     ops = [(t.turn, o) for t in index.infos[: i + 1] for o in (t.extra.get("operator") or []) if isinstance(o, dict)]
     if ops:
         blocks.append(table("What the operator did before each turn", ["turn", "kind", "text"],
-                            [[turn, o.get("kind"), o.get("text") or o.get("detail") or ""] for turn, o in reversed(ops[-200:])],
+                            [[turn, o.get("kind"), o.get("text") or o.get("detail") or " ".join(str(p) for p in o.get("presses") or [])]
+                             for turn, o in reversed(ops[-200:])],
                             turns=[turn for turn, _ in reversed(ops[-200:])]))
     ivs = _interventions(index)
+    looks = [v for v in ivs if v.get("kind") in ("inspect", "inspect_unrestored")]
+    if looks:
+        blocks.append(table(f"Look-arounds ({len(looks)}; put back exactly: {sum(1 for v in looks if v.get('kind') == 'inspect')})",
+                            ["before turn", "presses", "ended", "put back", "checks"],
+                            [look_row(v) for v in reversed(looks)], turns=[v.get("turn") for v in reversed(looks)],
+                            note="A look-around put back exactly does not count as help; one that was not does."))
     blocks.append(table(f"Interventions ({len(ivs)})", ["turn", "time", "kind", "detail"],
                         [[v.get("turn"), v.get("time"), v.get("kind"), v.get("detail")] for v in reversed(ivs)],
                         turns=[v.get("turn") for v in reversed(ivs)]))
@@ -1052,4 +1078,6 @@ def live_extras(view: Any, tips_dir: Path | None = None, now: float | None = Non
                                                  "comment": stream.comment, "writing": stream.writing},
         "hints": hints, "tips": [dict(t) for t in live.tips], "library": library,
         "command_result": list(live.command_result), "dialogue": list(live.dialogue), "dialogue_note": live.dialogue_note,
+        "cards": dict(view.cards) if getattr(view, "cards", None) is not None else None,
+        "inspect": {**getattr(view, "look", {}), "wanted": bool(getattr(view, "look_wanted", False))},
     }

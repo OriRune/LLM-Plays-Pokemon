@@ -155,10 +155,24 @@ to no memory: nothing is explored, nobody met, no event logged, no novelty count
 as in a battle), and ``explored_text``, ``untried_text`` and the target are None. The memories start with
 the first reading in the bedroom. A ``TypeName`` (the ``naming`` switch) is run by the executor
 (``actions.py``, "Typing a name") on any naming screen, the intro's and a nickname's alike.
+
+WP8.36, looking around. ``inspect_cards()`` gives the info cards a person may open while watching
+(``cards.py``: the party in full, the bag with descriptions, the trainer, the place); it builds them on a
+throwaway copy of the adapter's own attributes, so even a cache filled while reading stays out of the
+trial. ``snapshot()`` keeps the emulator's state (``Bridge.state_bytes``) and the adapter's attributes as
+they are, and swaps a deep copy in (sharing only the bridge, the profile, the icon cache and the loop's
+text-box callback): the presses of a look-around run through the normal ``act`` on that copy.
+``restore(snapshot)`` loads the state, swaps the untouched originals back, and checks the RAM (EWRAM and
+IWRAM), the video memory (palette, VRAM, OAM), the picture and a digest of the adapter's memories (the
+sidecar's fields) against the values taken at the snapshot, loading once more if one differs. A load
+leaves a few audio bookkeeping bytes of the state different from a run that never loaded (see AGENTS.md),
+so the state bytes themselves are not compared.
 """
 from __future__ import annotations
 
+import copy
 import dataclasses
+import hashlib
 import json
 from pathlib import Path
 from typing import Any, Sequence
@@ -166,6 +180,7 @@ from typing import Any, Sequence
 from harness.core.interfaces import ActResult, Action, Button, Hud, Observation, Scenario, TeamMember, WalkAround
 from harness.gen3.actions import Executor, Settle, box_text, frame_fingerprint
 from harness.gen3.battles import BattleWatch
+from harness.gen3.cards import build_cards
 from harness.gen3.cheats import Cheats
 from harness.gen3.conditions import StatusClock
 from harness.gen3.events import EventLog, read_story_bytes
@@ -190,6 +205,25 @@ from harness.gen3.tilemap import STYLES as MAP_STYLES, TileMap, coord_row, read_
 
 SIDECAR_SUFFIX = ".adapter.json"
 SIDECAR_VERSION = 1
+
+INSPECT_CHECKS = (
+    # (check name, ((address, size), ...)): the GBA memory map's regions, as the bridge maps them
+    ("ram", ((0x02000000, 0x40000), (0x03000000, 0x8000))),                       # EWRAM, IWRAM
+    ("video", ((0x05000000, 0x400), (0x06000000, 0x18000), (0x07000000, 0x400))),  # palette RAM, VRAM, OAM
+)
+"""What ``restore`` compares after a look-around besides the picture and the adapter's memories (WP8.36)."""
+INSPECT_TRIES = 2
+"""Loads ``restore`` makes before it says the game could not be put back."""
+
+
+@dataclasses.dataclass
+class InspectSnapshot:
+    """What ``Gen3Adapter.snapshot`` keeps (WP8.36): the emulator state, the adapter's own attributes as they
+    were (never touched while the look-around runs on a copy), and the digests ``restore`` checks against."""
+
+    state: bytes
+    saved: dict[str, Any]
+    digests: dict[str, str]
 
 DIALOG_OPENED = "a dialog opened"
 """The executor's words for a field text box that came up (``actions.py``); after a conversation with a
@@ -913,6 +947,82 @@ class Gen3Adapter:
             "money": data.get("money"),
             "milestones": list(self.tracker.all_true()),
         }
+
+    # --- looking around (WP8.36) ---------------------------------------------------------
+
+    def _shared(self) -> dict[int, Any]:
+        """The deep-copy memo of a look-around: what a copy of the adapter's attributes shares with the
+        original instead of copying (the emulator behind the bridge, the profile's tables, the icon cache, the
+        loop's text-box callback, and the adapter itself, so bound methods stay bound to it)."""
+        shared: list[Any] = [self, self.bridge, self.profile, self._icons, self.executor.on_text_box]
+        if self._cheats is not None:
+            shared.append(self._cheats)
+        return {id(x): x for x in shared if x is not None}
+
+    def _memory_digest(self) -> str:
+        """A digest of the adapter's memories as a checkpoint's sidecar keeps them, plus the battle count."""
+        data = {
+            "milestones_at_start": sorted(self.tracker.at_start),
+            "milestones_reached": list(self.tracker.reached),
+            "exploration": self.explorer.to_json(),
+            "battles": self._battle_watch.to_json(),
+            "events": self.events.to_json(),
+            "arrivals": dict(sorted(self._arrivals.items())),
+            "status_ages": self.status_clock.to_json(),
+            "battle_count": self._battles,
+        }
+        return hashlib.sha1(json.dumps(data, sort_keys=True, default=str).encode("utf-8")).hexdigest()
+
+    def _inspect_digests(self) -> dict[str, str]:
+        out: dict[str, str] = {}
+        for name, regions in INSPECT_CHECKS:
+            h = hashlib.sha1()
+            for base, size in regions:
+                h.update(self.bridge.read_range(base, size))
+            out[name] = h.hexdigest()
+        out["frame"] = hashlib.sha1(self.bridge.frame().convert("RGB").tobytes()).hexdigest()
+        out["memory"] = self._memory_digest()
+        return out
+
+    def snapshot(self) -> InspectSnapshot:
+        """Keep the game and this adapter as they are, and go on with a deep copy of the adapter's attributes
+        (see the module docstring, WP8.36). No frame passes."""
+        state = self.bridge.state_bytes()
+        digests = self._inspect_digests()
+        saved = self.__dict__
+        self.__dict__ = copy.deepcopy(saved, self._shared())
+        return InspectSnapshot(state, saved, digests)
+
+    def restore(self, snapshot: InspectSnapshot) -> dict[str, Any]:
+        """Put back what ``snapshot`` kept and check it (module docstring). Returns ``{"restored", "checks",
+        "tries"}``; ``checks`` maps each check to ``{"before", "after", "same"}`` (digests cut to 16 characters)."""
+        self.__dict__ = snapshot.saved
+        after: dict[str, str] = {}
+        tries = 0
+        for tries in range(1, INSPECT_TRIES + 1):
+            self.bridge.load_state_bytes(snapshot.state)
+            after = self._inspect_digests()
+            if after == snapshot.digests:
+                break
+        checks = {name: {"before": snapshot.digests[name][:16], "after": after.get(name, "")[:16],
+                         "same": after.get(name) == snapshot.digests[name]} for name in snapshot.digests}
+        return {"restored": all(c["same"] for c in checks.values()), "checks": checks, "tries": tries}
+
+    def inspect_cards(self) -> list[dict[str, Any]]:
+        """The info cards (``cards.py``) for the game as it is now, built on a throwaway copy of the adapter's
+        attributes so that nothing the reading fills in stays (WP8.36). Reads only; no frame passes."""
+        saved = self.__dict__
+        self.__dict__ = copy.deepcopy(saved, self._shared())
+        try:
+            facts = read_facts(self.bridge, self.profile)
+            explored = None
+            if not facts.data.get("intro"):
+                self._set_part(facts)
+                s = facts.snapshot
+                explored = self.explorer.text(f"{s.map_group}.{s.map_num}", s.x, s.y)
+            return build_cards(self.bridge, self.profile, facts, explored)
+        finally:
+            self.__dict__ = saved
 
     def close(self) -> None:
         """Nothing to release: the bridge belongs to whoever built it. Kept for the runner."""

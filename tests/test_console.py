@@ -30,7 +30,7 @@ FIXTURE = Path(__file__).resolve().parent / "fixtures" / "console"
 TRIAL = FIXTURE / "qwen4_run" / "trial_1"
 TURNS = [8144, 8145, 8146, 8147, 8148]
 BLOCK_KINDS = {"heading", "kv", "text", "pre", "json", "section", "table", "list", "changes", "image", "actions", "tips",
-               "command", "checkpoints"}
+               "command", "checkpoints", "look", "cards"}
 
 
 @pytest.fixture

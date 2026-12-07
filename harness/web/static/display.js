@@ -41,7 +41,8 @@
   /* ------------------------------------------------------------------ render */
 
   const renderers = { link: renderLink, top: renderTop, control: renderControl, place: renderPlace, goals: renderGoals,
-    now: renderNow, party: renderParty, story: renderStory, toast: renderToast, end: renderEnd };
+    now: renderNow, party: renderParty, story: renderStory, toast: renderToast, end: renderEnd, cards: renderCards,
+    inspect: renderLook };
   function render(k) { const f = renderers[k]; if (f) f(); }
   function renderAll() { for (const k of Object.keys(renderers)) render(k); fitGame(); }
 
@@ -90,13 +91,16 @@
 
   function renderControl() {
     const c = state.control || {}, b = $("#band"), ended = !!state.end;
-    if (c.playing) { b.hidden = false; b.className = "band play"; b.textContent = "YOU ARE PLAYING · arrows, Z, X, Enter"; }
+    if (c.looking && !ended) { b.hidden = false; b.className = "band look"; b.textContent = c.look_live ? "LOOKING AROUND · put back exactly after" : "LOOKING AROUND AFTER THIS TURN"; }
+    else if (c.playing) { b.hidden = false; b.className = "band play"; b.textContent = "YOU ARE PLAYING · arrows, Z, X, Enter"; }
     else if (c.stepping) { b.hidden = false; b.className = "band step"; b.textContent = "ONE TURN, THEN PAUSED"; }
     else if (c.paused && !ended) { b.hidden = false; b.className = "band"; b.textContent = c.held ? "PAUSED" : "PAUSING AFTER THIS TURN"; }
     else b.hidden = true;
-    $("#pauseBtn").textContent = c.paused || c.playing ? "▶ Resume" : "❚❚ Pause";
-    $("#takeBtn").textContent = c.playing ? "Back to the AI" : "Take control";
-    $("#pad").classList.toggle("on", !!c.playing);
+    $("#pauseBtn").textContent = c.paused || c.playing || c.looking ? "▶ Resume" : "❚❚ Pause";
+    $("#takeBtn").textContent = c.looking ? "Done looking" : c.playing ? "Back to the AI" : "Take control";
+    $("#pad").classList.toggle("on", !!(c.playing || c.looking));
+    $("#giveBack").textContent = c.looking ? "Done" : "Give back";
+    $("#cardsBtn").hidden = !c.looking;
     $("#stepBtn").hidden = !(c.paused && !c.playing && c.can_send);
     $("#stepBtn").disabled = !!c.stepping;
     for (const id of ["#pauseBtn", "#hintBtn", "#goalsBtn", "#takeBtn"]) $(id).disabled = !c.can_send;
@@ -229,6 +233,65 @@
     renderControl(); tickClock();
   }
 
+  /* ---------------------------------------------------- looking around (WP8.36) */
+
+  let lookResultShown = null, lookT;
+  function renderLook() {
+    const l = state.inspect || {}, box = $("#look");
+    box.textContent = "";
+    if (l.active) {
+      box.hidden = false;
+      box.appendChild(el("div", "said", `${l.count || 0} press${l.count === 1 ? "" : "es"} in a copy of the game · Done puts it back`));
+      if (l.feedback) box.appendChild(el("div", null, l.feedback));
+      if (l.screen) box.appendChild(el("pre", null, l.screen));
+      return;
+    }
+    if (l.wanted) { box.hidden = false; box.appendChild(el("div", "said", "Looking around starts when this turn ends.")); return; }
+    const r = l.result, key = r ? JSON.stringify(r) : null;
+    if (!r || key === lookResultShown) { if (!r) box.hidden = true; return; }
+    lookResultShown = key; box.hidden = false;
+    const n = (r.presses || []).length;
+    box.appendChild(el("div", r.restored ? "done" : "bad", r.restored
+      ? `Put back exactly after ${n} press${n === 1 ? "" : "es"}: memory, picture and the run's memories match. Not counted as help.`
+      : `The game could NOT be put back exactly (${Object.entries(r.checks || {}).filter(([, v]) => !v).map(([k]) => k).join(", ") || r.error || "unknown"}): this game now counts as assisted.`));
+    clearTimeout(lookT); lookT = setTimeout(() => { if (!(state.inspect || {}).active && !(state.inspect || {}).wanted) $("#look").hidden = true; }, r.restored ? 8000 : 30000);
+  }
+
+  let cardsOpen = false;
+  function cardsBody(s) {
+    const c = state.cards;
+    s.appendChild(el("h2", null, "Info cards"));
+    const p = el("p");
+    p.textContent = !c ? "Asking the run for them: they come at the end of this turn, or at once while paused."
+      : `As of the boundary before turn ${fmt(c.turn)}${c.sandbox ? ", in the copy of the game you are looking around in" : ""}. Looking at cards changes nothing in the game.${c.error ? " " + c.error : ""}`;
+    s.appendChild(p);
+    const wrap = el("div", "cards");
+    for (const card of (c && c.cards) || []) {
+      const det = el("details"); det.open = card.key !== "place";
+      det.appendChild(el("summary", null, card.title || card.key));
+      for (const g of card.groups || []) {
+        const gd = el("div", "cgroup"); if (g.title) gd.appendChild(el("b", null, g.title));
+        const ul = el("ul"); for (const line of g.lines || []) ul.appendChild(el("li", null, line)); gd.appendChild(ul); det.appendChild(gd);
+      }
+      wrap.appendChild(det);
+    }
+    s.appendChild(wrap);
+    const row = el("div", "row"); row.append(button("Refresh", "go", () => post("cards")), button("Close", null, () => { cardsOpen = false; close(); })); s.appendChild(row);
+  }
+  function openCards() {
+    sheet((s) => cardsBody(s), true);
+    cardsOpen = true;  // after sheet(), which says no other sheet is the cards
+    post("cards");
+  }
+  function renderCards() {
+    if (!cardsOpen || scrim.hidden) { cardsOpen = false; return; }
+    const s = scrim.querySelector(".sheet"); if (!s) return;
+    const open = [...s.querySelectorAll("details")].map((d) => d.open), y = s.scrollTop;
+    s.textContent = ""; cardsBody(s);
+    [...s.querySelectorAll("details")].forEach((d, i) => { if (i < open.length) d.open = open[i]; });
+    s.scrollTop = y;
+  }
+
   /* --------------------------------------------------------------- the frame */
 
   function fitGame() {
@@ -246,6 +309,7 @@
 
   const scrim = $("#scrim");
   function sheet(build, side) {
+    cardsOpen = false;
     scrim.textContent = ""; scrim.className = "scrim" + (side ? " side" : "");
     const s = el("div", "frame sheet"); s.setAttribute("role", "dialog"); s.setAttribute("aria-modal", "true");
     build(s); scrim.appendChild(s); scrim.hidden = false;
@@ -308,6 +372,7 @@
   }));
 
   $("#takeBtn").addEventListener("click", () => {
+    if ((state.control || {}).looking) { post("inspect", { mode: "end" }); return; }
     if ((state.control || {}).playing) { post("control", { mode: "release" }); return; }
     sheet((s) => {
       s.appendChild(el("h2", null, "Take control"));
@@ -318,12 +383,13 @@
         if (act) b.addEventListener("click", act); ch.appendChild(b);
       };
       choice("Just pause", "The model stops after this turn. Nothing in the game changes.", "Not counted as help", false, async () => { if (await post("control", { mode: "pause" })) close(); });
-      choice("Look around", "Open the bag, the party or a summary page, with the game put back exactly afterwards.", "Coming later (phase D)", false, null, true);
+      choice("Look around", "Open the bag, the party or a summary page in a copy of the game: same keys as playing by hand. Done puts the game back exactly (checked), and the model never sees it. The info cards (≡ menu) need no presses at all.", "Not counted as help if put back exactly", false, async () => { if (await post("inspect", { mode: "start" })) close(); });
       choice("Play by hand", "Your presses go into the game and are logged as yours, until you give the controls back. Keys: arrows, Z (A), X (B), Enter (START), Backspace (SELECT); Esc gives them back.", "Counts as help", true, async () => { if (await post("control", { mode: "play" })) close(); });
       s.appendChild(ch); const row = el("div", "row"); row.append(button("Cancel")); s.appendChild(row);
     });
   });
-  $("#giveBack").addEventListener("click", () => post("control", { mode: "release" }));
+  $("#giveBack").addEventListener("click", () => { if ((state.control || {}).looking) post("inspect", { mode: "end" }); else post("control", { mode: "release" }); });
+  $("#cardsBtn").addEventListener("click", openCards);
   $("#pad").addEventListener("click", (e) => { const b = e.target.closest("[data-btn]"); if (b) post("press", { button: b.dataset.btn }); });
 
   function openStory() {
@@ -352,7 +418,7 @@
     sheet((s) => {
       s.appendChild(el("h2", null, "Keys"));
       const k = el("div", "keys");
-      for (const [a, b] of [["Space", "pause or resume"], ["N", "while paused: play one turn, then hold again"], ["Arrows, Z, X, Enter, Backspace", "the game's buttons, while you play by hand"], ["Esc", "give the controls back, or close a sheet"], ["S", "in the stream layout: bring the controls back"]]) { k.append(el("b", null, a), el("span", null, b)); }
+      for (const [a, b] of [["Space", "pause or resume"], ["N", "while paused: play one turn, then hold again"], ["Arrows, Z, X, Enter, Backspace", "the game's buttons, while you play by hand or look around"], ["Esc", "give the controls back, end a look-around (the game is put back), or close a sheet"], ["S", "in the stream layout: bring the controls back"]]) { k.append(el("b", null, a), el("span", null, b)); }
       s.appendChild(k); const row = el("div", "row"); row.append(button("Close")); s.appendChild(row);
     });
   }
@@ -361,6 +427,7 @@
   $("#menu").addEventListener("click", (e) => {
     const a = e.target.dataset.act; if (!a) return; $("#menu").hidden = true;
     if (a === "story") openStory();
+    if (a === "cards") openCards();
     if (a === "keys") keysSheet();
     if (a === "save") post("save");
     if (a === "quit") quitSheet();
@@ -373,9 +440,10 @@
     if (e.key === "Escape" && !scrim.hidden) { close(); return; }
     if (!scrim.hidden || (e.target.closest && e.target.closest("textarea, input, select"))) return;
     const c = state.control || {};
-    if (c.playing && GAME_KEYS[e.key] && !e.ctrlKey && !e.altKey && !e.metaKey) {
+    if ((c.playing || c.looking) && GAME_KEYS[e.key] && !e.ctrlKey && !e.altKey && !e.metaKey) {
       e.preventDefault(); if (!e.repeat) post("press", { button: GAME_KEYS[e.key] }); return;
     }
+    if (c.looking && e.key === "Escape") { post("inspect", { mode: "end" }); return; }
     if (c.playing && e.key === "Escape") { post("control", { mode: "release" }); return; }
     if (document.body.classList.contains("stream")) { if (e.key === "s" || e.key === "S") { document.body.classList.remove("stream"); notice("Controls shown"); } return; }
     if (e.key === " " && !(e.target.closest && e.target.closest("button"))) { e.preventDefault(); if (c.can_send) togglePause(); }

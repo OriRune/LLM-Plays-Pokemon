@@ -77,7 +77,7 @@ QUEUE_MAX_BYTES = REPLAY_MAX_BYTES + (32 << 20)
 MAX_MESSAGE = 64 << 20  # the largest message either side accepts
 MAX_INCOMING = 64 << 10  # a subscriber has no business sending more than this in one message
 ACCEPTS = ("speed", "read_speed")
-STICKY_EVENTS = ("trial_start", "tips", "character")  # the latest of each is kept however old
+STICKY_EVENTS = ("trial_start", "tips", "character", "cards")  # the latest of each is kept however old (cards: WP8.36)
 CALL_EVENTS = ("model_call", "reflection_call", "ladder_call", "menu_call", "story_call", "character_call", "reply", "turn_end")
 _SHORT_PATH = 100  # sun_path holds 108 bytes on Linux; longer paths go through /proc/self/fd
 

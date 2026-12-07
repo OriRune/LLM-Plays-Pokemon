@@ -16,6 +16,12 @@ older unseen one is skipped, never queued behind). Without comments (no ``charac
 switch, so no comment in this trial yet and no character sheet) the bubble shows the first sentence of
 the reasoning instead, under the same dwell. While the bus replays what a late subscriber missed, the
 bubble takes the newest at once and no toast is raised for old milestones.
+
+Looking around (WP8.36): the ``cards`` section is the newest ``cards`` event (the run's info cards, with the turn
+they were read before and whether they come from a look-around's copy of the game); the ``inspect`` section follows
+``inspect_start`` / ``inspect_press`` / ``inspect_end`` (the presses so far, the screen text after the last one, and
+the result of putting the game back, with which checks matched). ``control.looking`` is set from the moment the page
+asks (``look_asked``) until the run says the look-around ended.
 """
 from __future__ import annotations
 
@@ -40,7 +46,9 @@ REASONING_CHARS = 600
 """The reasoning sent to the page (it shows two lines of it)."""
 GONE_TEXT = "The run went away: its process ended or closed the bus without a report."
 
-SECTIONS = ("link", "top", "control", "place", "goals", "now", "party", "story", "toast", "end")
+SECTIONS = ("link", "top", "control", "place", "goals", "now", "party", "story", "toast", "end", "cards", "inspect")
+INSPECT_KEEP = 40
+"""Presses of the current look-around kept in the view (WP8.36); the log has all of them."""
 
 _SENTENCE = re.compile(r"(.+?[.!?])(\s|$)", re.S)
 
@@ -128,6 +136,11 @@ class ViewState:
         self.ticker = ""
         self.control = False  # a person is playing by hand (the display's "Take control: play")
         self.trial_started_at: float | None = None
+        # looking around (WP8.36): the newest info cards, and the look-around in progress or just ended
+        self.cards: dict[str, Any] | None = None
+        self.look_wanted = False  # asked for (the run starts it at the next turn boundary)
+        self.look: dict[str, Any] = {"active": False, "turn": None, "presses": [], "screen": None, "feedback": None,
+                                     "result": None}
 
     # ------------------------------------------------------------------ attachment
 
@@ -148,6 +161,8 @@ class ViewState:
             self.live.report = message
         self.link = {"state": "gone" if gone else "ended", "message": message, "run": self.link.get("run")}
         self.control = False
+        self.look_wanted = False
+        self.look = {**self.look, "active": False}
         self.replaying = False
 
     def waiting(self, message: str) -> None:
@@ -267,10 +282,50 @@ class ViewState:
 
     def _on_trial_end(self, d: dict[str, Any], now: float) -> None:
         self.control = False
+        self.look_wanted = False
+        self.look = {**self.look, "active": False}
 
     def _on_paused(self, d: dict[str, Any], now: float) -> None:
         if not d.get("paused") and d.get("why") == "resume":
             self.control = False
+
+    # --------------------------------------------------------------- looking around
+
+    def _on_cards(self, d: dict[str, Any], now: float) -> None:
+        cards = d.get("cards")
+        self.cards = {"turn": d.get("turn"), "time": d.get("time"), "sandbox": bool(d.get("sandbox")),
+                      "error": d.get("error"), "cards": [c for c in cards if isinstance(c, dict)] if isinstance(cards, list) else []}
+
+    def _on_inspect_start(self, d: dict[str, Any], now: float) -> None:
+        self.look_wanted = False
+        self.control = False
+        self.look = {"active": True, "turn": d.get("turn"), "presses": [], "screen": None, "feedback": None, "result": None}
+
+    def _on_inspect_press(self, d: dict[str, Any], now: float) -> None:
+        if not self.look.get("active"):
+            self._on_inspect_start(d, now)  # joined mid-way (a late subscriber whose buffer starts after the start)
+        presses = self.look["presses"] + [{"n": d.get("n"), "button": d.get("button"), "feedback": d.get("feedback")}]
+        self.look = {**self.look, "presses": presses[-INSPECT_KEEP:], "count": d.get("n"),
+                     "screen": d.get("screen"), "feedback": d.get("feedback"), "mode": d.get("mode"),
+                     "location": d.get("location")}
+
+    def _on_inspect_end(self, d: dict[str, Any], now: float) -> None:
+        self.look_wanted = False
+        check = d.get("check") if isinstance(d.get("check"), dict) else {}
+        checks = check.get("checks") if isinstance(check.get("checks"), dict) else {}
+        self.look = {**self.look, "active": False,
+                     "result": {"restored": bool(d.get("restored")), "why": d.get("why"),
+                                "presses": list(d.get("presses") or []), "turn": d.get("turn"),
+                                "checks": {k: bool(v.get("same")) for k, v in checks.items() if isinstance(v, dict)},
+                                "error": check.get("error")}}
+
+    def look_asked(self) -> None:
+        """The page asked to look around (the run starts it at the next turn boundary)."""
+        self.look_wanted = True
+        self.control = False
+
+    def look_done_asked(self) -> None:
+        self.look_wanted = False
 
     def _toasts(self, d: dict[str, Any], now: float) -> None:
         if self.replaying:
@@ -345,6 +400,7 @@ class ViewState:
                 "paused": bool(live.paused or live.blocked), "held": bool(live.blocked), "stepping": bool(live.stepping),
                 "playing": bool(self.control), "can_send": bool(live.operator_dir) and live.ended is None,
                 "notice": live.current_save_notice(now) or "",
+                "looking": bool(self.look.get("active") or self.look_wanted), "look_live": bool(self.look.get("active")),
             },
             "place": {
                 "place": str(hud.get("place") or live.location or ""),
@@ -385,6 +441,8 @@ class ViewState:
             },
             "toast": list(self.toasts),
             "end": end,
+            "cards": dict(self.cards) if self.cards is not None else None,
+            "inspect": {**self.look, "wanted": self.look_wanted},
         }
         return clean(out)
 

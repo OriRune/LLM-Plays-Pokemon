@@ -93,6 +93,14 @@ ul.l.warn li { color: var(--amber); }
 .cmd { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; }
 .cmd input, .sheet input[type=text] { width: 100%; font-family: var(--mono); font-size: 14px; color: var(--cream); background: #101830; border: 2px solid var(--ink); padding: 6px 8px; }
 .result { font-family: var(--mono); font-size: 13px; white-space: pre-wrap; color: var(--cream); margin-top: 6px; }
+.result.bad { color: #f87890; }
+/* info cards (WP8.36) */
+.cards { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); align-items: start; }
+.cards details.card { background: #101830; border: 2px solid var(--ink); padding: 6px 8px; }
+.cards summary { font-family: var(--display); font-size: 9px; letter-spacing: .08em; color: var(--teal); cursor: pointer; line-height: 1.7; }
+.cards .cgroup { margin-top: 6px; }
+.cards .cgroup b { color: var(--amber); }
+.cards ul.l { margin: 2px 0 0; }
 .writing { background: #2a2040; border: 2px solid var(--ink); padding: 8px 10px; margin-bottom: 10px; }
 .writing .wthink { font-family: var(--mono); font-size: 12px; color: var(--dim); white-space: pre-wrap; max-height: 8em; overflow: auto; }
 .writing .wtext { white-space: pre-wrap; color: var(--amber); }

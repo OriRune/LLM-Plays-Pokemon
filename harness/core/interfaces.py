@@ -640,6 +640,24 @@ class Adapter(Protocol):
     #       comes first, as does what bears on the battle going on and the place the player is in. At most
     #       about ``tokens`` tokens; what does not fit is counted. The loop asks on every prompt and logs it
     #       as ``extra["game_knowledge"]``. Reads only; never steps the emulator."""
+    #
+    #   def inspect_cards(self) -> list[dict[str, Any]]:
+    #       """Info cards for a person looking at the game (WP8.36), never for the model: plain data,
+    #       each ``{"key", "title", "groups": [{"title", "lines": [str, ...]}]}`` (the party in full, the
+    #       bag, the trainer's badges and money, the place). Reads only and changes no memory of the
+    #       adapter: a trial asked for cards every turn plays exactly as one never asked."""
+    #
+    #   def snapshot(self) -> object:
+    #       """Everything a press can change (the emulator's state and the adapter's own memories), taken
+    #       at a turn boundary before a person looks around (WP8.36). Presses made after it, through
+    #       ``act``, go into a game ``restore`` throws away. No frame passes."""
+    #
+    #   def restore(self, snapshot: object) -> dict[str, Any]:
+    #       """Put the game and the adapter back as ``snapshot`` holds them, and check it: a JSON dict with
+    #       ``restored`` (True only when every check matched), ``checks`` (name -> {"before", "after",
+    #       "same"}) and ``tries``. The checks are the adapter's to choose (Gen 3: the RAM regions, the
+    #       picture and the adapter's memories). After a True, the trial's next turn plays exactly as it
+    #       would have with no look-around."""
 
     def describe(self) -> dict[str, Any]:
         """Identity for the run config: game code, revision, ROM SHA-1,
