@@ -494,3 +494,7 @@ BattleScript_MoveUsedIsAsleep   # data/battle_scripts_1.s: the asleep message; r
 BattleScript_MoveUsedWokeUp
 BattleScript_MoveUsedIsFrozen   # the frozen message; runs to BattleScript_MoveUsedUnfroze
 BattleScript_MoveUsedUnfroze
+
+# --- WP7.54: what decides a stop (harness/gen3/stopwatch.py) ---
+gSpecials                       # data/specials.inc: the special functions the script command special calls by index
+GetQuestLogState                # src/quest_log.c: the special goto_if_questlog calls (a quest log replay, never the player at a stop)

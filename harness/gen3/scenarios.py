@@ -200,6 +200,22 @@ BENCH = (
            "Cerulean City",
            BENCH_STATES / "m1f_moon_no_knowledge.state", "entered:MAP_CERULEAN_CITY", 250,
            record=("entered:MAP_MT_MOON_1F", "entered:MAP_MT_MOON_B1F", "entered:MAP_MT_MOON_B2F", "whited_out")),
+    # WP7.54, the user's decision of Dec 6, 2026: the M1 saves with the locked Viridian Gym door's stop (met twice)
+    # in the exploration memory, so the door reads "tried, did not open" and is no target from afar. New tests, so
+    # the bench's finished M1 trials stay as they were.
+    _bench("M2", "memory", True, "m2_moon_memory",
+           "M1 with the locked Viridian Gym door's stop in the exploration memory (met twice); pass on entering "
+           "Cerulean City",
+           BENCH_STATES / "m2_moon_memory.state", "entered:MAP_CERULEAN_CITY", 250,
+           record=("entered:MAP_MT_MOON_1F", "entered:MAP_MT_MOON_B1F", "entered:MAP_MT_MOON_B2F", "whited_out")),
+    _bench("M2C", "memory", True, "m2c_moon_corrected",
+           "M1C with the locked Viridian Gym door's stop in the exploration memory; pass on entering Cerulean City",
+           BENCH_STATES / "m2c_moon_corrected.state", "entered:MAP_CERULEAN_CITY", 250,
+           record=("entered:MAP_MT_MOON_1F", "entered:MAP_MT_MOON_B1F", "entered:MAP_MT_MOON_B2F", "whited_out")),
+    _bench("M2F", "memory", True, "m2f_moon_no_knowledge",
+           "M1F with the locked Viridian Gym door's stop in the exploration memory; pass on entering Cerulean City",
+           BENCH_STATES / "m2f_moon_no_knowledge.state", "entered:MAP_CERULEAN_CITY", 250,
+           record=("entered:MAP_MT_MOON_1F", "entered:MAP_MT_MOON_B1F", "entered:MAP_MT_MOON_B2F", "whited_out")),
 )
 """The bench, in report order."""
 

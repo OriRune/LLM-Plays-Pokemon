@@ -299,10 +299,11 @@ each stopped; 30 acts after the last one the north came back as the target. Now:
 - Each stop keeps (``MapMemory.stop_info``, ``StopInfo``) the start of the message it showed, how many
   times in a row the tile showed that message, and what lies past it. A stop met ``FIRM_STOP_TIMES``
   times with the same message does not lapse; like any stop it is forgotten when the player stands free
-  on its tile or its scene carried the player away (WP7.18), and every stop is forgotten when the story
-  moves on: the adapter hands ``update`` the progress tokens of the flags set, the story vars and the
-  milestones, and a change (an item taken, a trainer beaten, a scene played) clears them all, since the
-  scripts that stopped the player may differ now. Nothing here knows which flag opens which way.
+  on its tile or its scene carried the player away (WP7.18), and every stop was forgotten when the story
+  moved on: the adapter hands ``update`` the progress tokens of the flags set, the story vars and the
+  milestones, and a change (an item taken, a trainer beaten, a scene played) cleared them all, since the
+  scripts that stopped the player may differ then. Since WP7.54 only a stop nothing readable decides is
+  forgotten so; the others go when their own flags and vars change (the second version, below).
 - With the stops in force on the current map closed (``_StopWays``; also closed: the tiles where the
   memory last saw a person or thing, since the planner knows only the people near the screen, and from
   further away it walked through the old man lying at (21,11) beside his stop), the lists of ``text``
@@ -316,6 +317,21 @@ each stopped; 30 acts after the last one the north came back as the target. Now:
 - The target offers no tile past a stop in force, nor one whose shortest walk could cross one (as
   before), and for another place (class 4, and the "Elsewhere" of the untried text, and the counts of
   "Other places") the tiles found past a stop there are left out of what the planner reached.
+
+Stops that hold, second version (WP7.54). "Every stop is forgotten when the story moves on" forgot too
+much: in the Qwen 4 35B game of Dec 6, 2026, Daisy handing over the Town Map in Pallet Town at turn 5240
+erased Route 23's Cascade Badge guard row and the locked Viridian Gym door's stop, and both came back as
+targets (and as a goal-menu candidate the model took at turn 5301). The user's decision: a stop is
+forgotten only when a flag or var that decides it changes. The adapter hands ``update`` a ``watch``
+(``stopwatch``): for a stop's tile, the values of its coord events' trigger vars and of every flag and
+var their scripts read, and whether one of those events fires now. ``MapMemory.stop_watch`` keeps the
+values, taken when the stop is met and again at each reading of the act it was met in (its own scene may
+set them: the guard who recognises the badge sets his scene var after his message); from the next act
+on, a stop whose values differ, or whose event no longer fires, is forgotten. A stop no coord event at
+its tile fires for when met, or whose script decides on something else (the bag, the money, a temporary
+var a map script set; ``stopwatch`` says which), is forgotten on any story change, as before (its entry
+is None). A memory saved before has no values: they are taken at the first reading, so its stops are kept
+from then on unless what decides them changes. Without ``watch`` (no reader) the old rule holds for all.
 
 Elsewhere, second version (WP7.19). Class 4 named the nearest other place first; now a place with a
 way out not used comes before any place with only a side not seen or ground not walked, and among
@@ -927,6 +943,12 @@ class MapMemory:
     """By the tile of a stop in ``stops``: its message, how often it stopped the player, and what lies
     past it (WP7.19). A stop without an entry (a memory saved before) counts as met once, message
     unknown."""
+    stop_watch: dict[tuple[int, int], dict[int, int] | None] = field(default_factory=dict)
+    """By the tile of a stop in ``stops``: the values of the flags and vars that decide it, as last taken
+    (WP7.54, ``stopwatch.stop_watch``; flag ids below 0x4000, var ids from 0x4000), or None when nothing
+    readable decides it: such a stop is forgotten when the story changes, as every stop was before. A stop
+    with no entry (just met without a reader, or from a memory saved before) gets one at the next reading
+    that can read them ("Stops that hold, second version" in the module docstring)."""
     reach: set[tuple[int, int]] = field(default_factory=set)
     """Tiles the planner found a walk to while the player was on this map (WP7.13; the union over
     the readings that asked for the exploration target; empty in a memory saved before): which
@@ -1030,6 +1052,9 @@ class MapMemory:
             **({"stop_info": [[x, y, i.times, i.text, _pack(i.behind, self.width, self.height)]
                               for (x, y), i in sorted(self.stop_info.items()) if (x, y) in self.stops]}
                if any(t in self.stops for t in self.stop_info) else {}),
+            **({"stop_watch": [[x, y, None if v is None else [[i, n] for i, n in sorted(v.items())]]
+                               for (x, y), v in sorted(self.stop_watch.items()) if (x, y) in self.stops]}
+               if any(t in self.stops for t in self.stop_watch) else {}),
             **({"rim": _pack({(x + 1, y + 1) for x, y in self.rim}, self.width + 2, self.height + 2)}
                if self.rim else {}),
             **({"closed": sorted(self.closed)} if self.closed else {}),
@@ -1070,6 +1095,9 @@ class MapMemory:
             if (int(x), int(y)) in m.stops:
                 m.stop_info[(int(x), int(y))] = StopInfo(str(text) if text else None, int(times),
                                                          _unpack(behind, m.width, m.height))
+        for x, y, values in data.get("stop_watch", ()):     # absent before WP7.54: taken at the next reading
+            if (int(x), int(y)) in m.stops:
+                m.stop_watch[(int(x), int(y))] = None if values is None else {int(i): int(n) for i, n in values}
         if "rim" in data:
             m.rim = {(x - 1, y - 1) for x, y in _unpack(data["rim"], m.width + 2, m.height + 2)}
         else:                                            # before WP7.17, or none seen: what the edges say
@@ -1415,6 +1443,8 @@ class Explorer:
         or ``TARGET_ACTS`` acts gone by): not offered again for ``DONE_ACTS`` acts (WP7.17)."""
         self._story: Any = None
         """The adapter's story value at the last reading that had one (``update``)."""
+        self._watch: Callable[[str, tuple[int, int]], tuple[dict[int, int], bool] | None] | None = None
+        """The ``watch`` of the reading going on (``update``, WP7.54)."""
         self._stop_cache: tuple | None = None
         """(walks, active stops, ``_StopWays``) of the last ``_stop_ways`` call."""
         self._graph: tuple[Any, dict] | None = None
@@ -1457,7 +1487,8 @@ class Explorer:
                size: tuple[int, int] | None, button: str | None,
                people: PeopleReading | None = None, sign: SignReading | None = None,
                facing: str | None = None, dialog: bool = False, text: str | None = None,
-               story: Any = None, row: Callable[[tuple[int, int]], Iterable[tuple[int, int]]] | None = None) -> set[str]:
+               story: Any = None, row: Callable[[tuple[int, int]], Iterable[tuple[int, int]]] | None = None,
+               watch: Callable[[str, tuple[int, int]], tuple[dict[int, int], bool] | None] | None = None) -> set[str]:
         """One settled reading: the map ``key`` (``G.N``) and its ``name``, the player's tile,
         the tile map if the field is on screen (with the map's ``size``), the direction
         pressed since the previous reading (``up``... or None), what RAM says about the
@@ -1466,16 +1497,19 @@ class Explorer:
         question) is up and its text (for comparing what a person says from one conversation to
         the next), and ``story``: any value that changes when the story moves on (the adapter's
         set of flags, story vars and milestones; None when it cannot tell, as on a lag frame), which
-        clears the stops (WP7.19, "Stops that hold"), and ``row``: given a tile a step stopped the player on,
-        the tiles of the coord events that run the same scene (``tilemap.coord_row``), stopped with it (WP7.52).
-        Returns the
+        clears the stops nothing readable decides (WP7.19, "Stops that hold"; WP7.54), ``row``: given a tile a
+        step stopped the player on, the tiles of the coord events that run the same scene (``tilemap.coord_row``),
+        stopped with it (WP7.52), and ``watch``: given a map key and a stop's tile, the values of the flags and
+        vars that decide that stop and whether a coord event there still fires (``stopwatch``), or None when
+        nothing readable decides it (WP7.54; without ``watch`` every stop goes when ``story`` changes, as
+        before). Returns the
         novelty tokens of people met for the first time (``talked:G.N:local id``)."""
+        story_moved = False
         if story is not None:
-            if self._story is not None and story != self._story:
-                for o in self.maps.values():       # the scripts that stopped the player may differ now
-                    o.stops.clear()
-                    o.stop_info.clear()
+            story_moved = self._story is not None and story != self._story
             self._story = story
+        self._watch = watch
+        self._check_stops(story_moved)
         last, self._last = self._last, (key, x, y)
         moved = last is not None and last[0] != key
         if moved:
@@ -1978,6 +2012,64 @@ class Explorer:
         else:
             m.stop_info[t] = StopInfo(words, 1)
         m.stops[t] = self.acts
+        if self._watch is not None:
+            self._take_watch(m, t, first=True)
+
+    def record_stop(self, key: str, tile: tuple[int, int], text: str, times: int,
+                    behind: Iterable[tuple[int, int]] = (),
+                    watch: Callable[[str, tuple[int, int]], tuple[dict[int, int], bool] | None] | None = None) -> None:
+        """Put a stop into the memory of map ``key`` as meeting it ``times`` times in a row in the act going on
+        would have (``_stopped``): its message ``text`` as the box showed it, the tiles found past it, and with
+        ``watch`` what decides it, read now (WP7.54; for a bench save made by hand, ``tools/bench.py``
+        ``Recipe.stops``). The map must be in the memory already."""
+        m = self.maps[key]
+        t = (int(tile[0]), int(tile[1]))
+        m.stop_info[t] = StopInfo(_sign_text(" ".join(text.split())), int(times), {(int(x), int(y)) for x, y in behind})
+        m.stops[t] = self.acts
+        if watch is not None:
+            saved, self._watch = self._watch, watch
+            try:
+                self._take_watch(m, t, first=True)
+            finally:
+                self._watch = saved
+
+    def _take_watch(self, m: MapMemory, t: tuple[int, int], first: bool) -> tuple[dict[int, int], bool] | None:
+        """Read what decides the stop at ``t`` of ``m`` now and keep it in ``m.stop_watch`` (WP7.54); returns
+        the reading. On the ``first`` reading, a stop no coord event at its tile fires for now is not that
+        event's: nothing readable decides it (None, the story rule)."""
+        now = self._watch(m.key, t)
+        if now is None or (first and not now[1]):
+            m.stop_watch[t] = None
+        else:
+            m.stop_watch[t] = dict(now[0])
+        return now
+
+    def _check_stops(self, story_moved: bool) -> None:
+        """Forget the stops whose deciding flags and vars changed (WP7.54, "Stops that hold, second version"),
+        and those nothing readable decides when the story moved on. A stop met in the act going on has its
+        values taken again instead: its own scene may still be setting them."""
+        watch = self._watch
+        for o in self.maps.values():
+            for t in list(o.stops):
+                if watch is None or (t in o.stop_watch and o.stop_watch[t] is None):
+                    if story_moved:
+                        _drop_stop(o, t)
+                    continue
+                if t not in o.stop_watch:          # met without a reader, or a memory saved before WP7.54
+                    if self._take_watch(o, t, first=True) is None or o.stop_watch[t] is None:
+                        if story_moved:
+                            _drop_stop(o, t)
+                    continue
+                if o.stops[t] == self.acts:
+                    self._take_watch(o, t, first=False)
+                    continue
+                now = watch(o.key, t)
+                if now is None:                    # cannot happen for a ROM's coord event; the story rule then
+                    o.stop_watch[t] = None
+                    if story_moved:
+                        _drop_stop(o, t)
+                elif now[0] != o.stop_watch[t] or not now[1]:
+                    _drop_stop(o, t)               # what decides it changed, or its event no longer fires
 
     def _stop_active(self, m: MapMemory, t: tuple[int, int]) -> bool:
         """The stop at ``t`` is in force: met ``FIRM_STOP_TIMES`` times with the same message (it
@@ -2642,6 +2734,8 @@ class Explorer:
                 info = saved.stop_info.get(t)
                 if info is not None and (t not in m.stop_info or info.times > m.stop_info[t].times):
                     m.stop_info[t] = info
+                if t in saved.stop_watch and t not in m.stop_watch:
+                    m.stop_watch[t] = saved.stop_watch[t]
             m.visit = max(m.visit, saved.visit)
         self.visits = max(self.visits, int(data["visits"]))
         self.acts = max(self.acts, int(data.get("acts", 0)))      # absent before WP7.12
@@ -2866,6 +2960,7 @@ def _forget_carried(m: MapMemory, act: int) -> None:
 def _drop_stop(m: MapMemory, t: tuple[int, int]) -> None:
     m.stops.pop(t, None)
     m.stop_info.pop(t, None)
+    m.stop_watch.pop(t, None)
 
 
 def _front(m: MapMemory, side: str) -> int:
@@ -3124,6 +3219,7 @@ class _StopWays:
         planner finds around it now may cross people it cannot see from here: ``Explorer._stop_ways``)."""
         self.base = self.free = ways
         self._from: dict[tuple[int, int], Distances] = {}
+        self._behind: dict[frozenset, set[tuple[int, int]]] = {}
         if not stops:
             return
         here = ways.start
@@ -3140,9 +3236,24 @@ class _StopWays:
         return Distances(terrain, self.ways.start, self.ways.elevation, self._graph)
 
     def behind(self, stop: tuple[int, int]) -> set[tuple[int, int]]:
-        """The tiles the walks reach only over ``stop``."""
-        free = self.free if len(self.stops) == 1 else self._closed([stop])
-        return {t for t in self.base.tiles if t not in free.tiles and t != stop and self.m.inside(*t)}
+        """The tiles the walks reach only over ``stop`` or the stops in force beside it in its row: those
+        that showed the same message (WP7.54). Closed one at a time, the five tiles of Route 23's Cascade
+        Badge guard row (WP7.52) each had nothing behind them, since the walk went round through the next
+        one, so the route north of the guard stayed in what the planner reached there and "In Route 23 ...:
+        the north side has not been seen" was the target from Viridian City while the row held."""
+        row = self._row(stop)
+        if row not in self._behind:
+            free = self.free if len(row) == len(self.stops) else self._closed(sorted(row))
+            self._behind[row] = {t for t in self.base.tiles
+                                 if t not in free.tiles and t not in row and self.m.inside(*t)}
+        return self._behind[row]
+
+    def _row(self, stop: tuple[int, int]) -> frozenset[tuple[int, int]]:
+        info = self.m.stop_info.get(stop)
+        if info is None or info.text is None:
+            return frozenset({stop})
+        return frozenset(s for s in self.stops if s == stop or ((i := self.m.stop_info.get(s)) is not None
+                                                                and i.text == info.text))
 
     def from_stop(self, stop: tuple[int, int]) -> Distances:
         """The walks from the stop's tile, people as in ``base`` (any shortest walk through it is as

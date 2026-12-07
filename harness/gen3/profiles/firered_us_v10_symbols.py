@@ -451,4 +451,6 @@ SYMBOLS = {
     "BattleScript_MoveUsedWokeUp":                                (0x081D9036, None),  # g
     "BattleScript_MoveUsedIsFrozen":                              (0x081D9080, None),  # g
     "BattleScript_MoveUsedUnfroze":                               (0x081D908D, None),  # g
+    "gSpecials":                                                  (0x0815FD60, None),  # g
+    "GetQuestLogState":                                           (0x08110AB4, 0x14),  # g
 }
