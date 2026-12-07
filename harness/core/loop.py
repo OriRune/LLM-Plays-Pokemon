@@ -1687,6 +1687,8 @@ class _Trial:
             **self._side_goals_payload(),
         )
 
+        if prompt.spans:
+            record.extra["prompt_sections"] = [dict(s) for s in prompt.spans]  # where each part lies (WP8.35, the console)
         if prompt.said_here:
             record.extra["said_here"] = [c.to_json() for c in prompt.said_here]  # "What you said here before"
         if self._moment_asked:

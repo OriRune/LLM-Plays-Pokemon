@@ -23,7 +23,18 @@ Endpoints: ``GET /display`` (``?layout=stream`` for no controls), ``/static/<fil
 ``/api/view`` (the whole view as JSON), ``/api/frame.png``, ``/icon/<key>``, ``/api/story``; ``POST
 /api/pause``, ``resume``, ``step``, ``speed`` (``{"speed": x}``, 0 as fast as possible), ``hint``
 (``{"text", "turns"}``), ``goals``, ``side_goals``, ``pinned`` (``{"goals": [...]}``), ``control``
-(``{"mode": "pause" | "play" | "release"}``), ``press`` (``{"button": "UP"}``, only while playing).
+(``{"mode": "pause" | "play" | "release"}``), ``press`` (``{"button": "UP"}``, only while playing), ``save``,
+``quit`` (``{"confirm": true}``: save and stop), ``command`` (``{"text"}``, the adapter's testing command),
+``tip`` (``{"text", "places", "turns"}``), ``tip_edit`` (the same with ``"id"``), ``tip_on``, ``tip_off``,
+``tip_remove`` (``{"id"}``; remove also ``"all"``), ``checkpoint_load`` (``{"file", "confirm": true}``).
+
+The console (WP8.35): ``GET /console`` (``?trial=PATH`` for any trial folder under the folder the server was
+given; none: the live trial), ``/api/console/trials``, ``/api/console/index?trial=&since=N`` (the turn list from
+the N-th turn on), ``/api/console/tab?trial=&tab=&turn=`` (one tab's view model, ``harness.web.console``),
+``/api/console/frame?trial=&turn=`` (the picture the model was given), ``/api/console/live`` (what only the live
+trial has: the turn in progress, the tip book, the last command's answer). ``trial=live`` is the trial the server
+is attached to. A trial is read from disk (``turns.jsonl``), so a finished one opens the same way; a path outside
+the server's folder is refused (403).
 """
 from __future__ import annotations
 
@@ -47,10 +58,13 @@ from urllib.parse import parse_qs, unquote, urlsplit
 
 from harness.core.operator import write_command
 from harness.core.story import read_story_chain
+from harness.core.tips import LIBRARY_DIR, operator_tip, tip_payload, tip_ref
 from harness.live.bus import BusClient, NoLiveRun, find_live, read_live_info
+from harness.web import console
 from harness.web.view import GONE_TEXT, SECTIONS, ViewState, clean
 
 STATIC = Path(__file__).resolve().parent / "static"
+TIPS_DIR = Path(__file__).resolve().parents[2] / LIBRARY_DIR
 COOKIE = "llmplays_token"
 FRAME_RATE = 30
 PATCH_RATE = 10
@@ -58,6 +72,8 @@ POLL_S = 1.0
 MAX_BODY = 64 << 10
 MAX_GOALS = 5
 MAX_HINT_TURNS = 500
+MAX_COMMAND = 400
+MAX_TIP = 2000
 MAX_SPEED = 64.0
 BUTTONS = ("UP", "DOWN", "LEFT", "RIGHT", "A", "B", "START", "SELECT")
 CLIENT_MAX_PATCHES = 400
@@ -167,6 +183,8 @@ class UiServer:
         self._stop = threading.Event()
         self._threads: list[threading.Thread] = []
         self._was_paused = False  # whether the run was paused when a person took the controls
+        self.book = console.IndexBook()  # the trials the console has open (WP8.35)
+        self.tips_dir = TIPS_DIR
         handler = type("Handler", (_Handler,), {"ui": self})
         self.httpd = ThreadingHTTPServer(("127.0.0.1", port), handler)
         self.httpd.daemon_threads = True
@@ -177,6 +195,10 @@ class UiServer:
     @property
     def url(self) -> str:
         return f"http://127.0.0.1:{self.port}/display?token={self.token}"
+
+    @property
+    def console_url(self) -> str:
+        return f"http://127.0.0.1:{self.port}/console?token={self.token}"
 
     def start(self) -> "UiServer":
         for target, name in ((self.httpd.serve_forever, "ui-http"), (self._watch, "ui-bus"), (self._publish, "ui-publish")):
@@ -453,7 +475,113 @@ class UiServer:
                 raise ValueError("take the controls first (Take control, Play by hand)")
             self.operator("press", button)
             return {"ok": True}
+        if action == "save":
+            with self.lock:
+                folder = self.view.operator_dir
+            if not folder:
+                raise LookupError("no trial is running")
+            (Path(folder) / "save.txt").write_text("", encoding="utf-8")
+            with self.lock:
+                v.live.save_notice, v.live.save_notice_at = "save requested", None
+            return {"ok": True, "said": "Save requested: a checkpoint is written at the end of this turn (at once while paused)."}
+        if action == "quit":
+            if body.get("confirm") is not True:
+                raise ValueError('save and stop needs {"confirm": true}')
+            self.operator("quit")
+            with self.lock:
+                v.live.quit_requested = True
+                v.live.save_notice, v.live.save_notice_at = ("Saving and stopping now…" if v.live.blocked else
+                                                             "Saving and stopping after this turn…"), None
+            return {"ok": True, "said": "Saving and stopping: a kept checkpoint, then the trial ends as stopped."}
+        if action == "command":
+            line = " ".join(str(body.get("text") or "").split())
+            if not line:
+                raise ValueError("a command needs some text (try: help)")
+            if len(line) > MAX_COMMAND:
+                raise ValueError(f"a command is at most {MAX_COMMAND} characters")
+            self.operator("command", line)
+            with self.lock:
+                v.live.command_result = []
+            return {"ok": True, "said": "Command sent: it runs before the next turn. Commands count as help."}
+        if action in ("tip", "tip_edit"):
+            payload = self._tip_payload(body)
+            if action == "tip_edit":
+                payload = f"{self._tip_id(body)}\n{payload}"
+            self.operator(action, payload)
+            return {"ok": True, "said": "Tip sent: it applies before the next turn. A tip from you counts as help."}
+        if action in ("tip_on", "tip_off", "tip_remove"):
+            self.operator(action, str(self._tip_id(body, allow_all=action == "tip_remove")))
+            said = {"tip_on": "Tip turned on.", "tip_off": "Tip turned off (kept, not shown).", "tip_remove": "Tip removed."}
+            return {"ok": True, "said": said[action] + " It applies before the next turn."}
+        if action == "checkpoint_load":
+            if body.get("confirm") is not True:
+                raise ValueError('loading a checkpoint needs {"confirm": true}')
+            name = str(body.get("file") or "")
+            with self.lock:
+                folder = self.view.operator_dir
+            if not folder:
+                raise LookupError("no trial is running")
+            if (not name or "/" in name or "\\" in name or name.startswith(".") or not name.endswith(".state")
+                    or not (Path(folder).parent / "checkpoints" / name).is_file()):
+                raise ValueError("name a checkpoint of this trial (a .state file in its checkpoints folder)")
+            self.operator("checkpoint_load", name)
+            return {"ok": True, "said": f"Loading {name} before the next turn. Loading a checkpoint counts as help."}
         raise KeyError(action)
+
+    @staticmethod
+    def _tip_payload(body: dict[str, Any]) -> str:
+        """A tip from the page in the queue's JSON form, read here first as the window does, so a tip the loop
+        would refuse is refused now, with its reason."""
+        text = " ".join(str(body.get("text") or "").split())
+        if len(text) > MAX_TIP:
+            raise ValueError(f"a tip is at most {MAX_TIP} characters")
+        places = body.get("places") or []
+        if isinstance(places, str):
+            places = places.split(",")
+        if not isinstance(places, list) or not all(isinstance(p, str) for p in places):
+            raise ValueError("places must be a list of place names")
+        turns = body.get("turns")
+        if turns in ("", None):
+            turns = None
+        elif isinstance(turns, bool) or not isinstance(turns, int) or turns < 1:
+            raise ValueError("turns must be a whole number of 1 or more, or empty")
+        tip = operator_tip(tip_payload(text, [p.strip() for p in places if p.strip()], turns), 0)
+        return tip_payload(tip.text, tip.places, tip.turns)
+
+    @staticmethod
+    def _tip_id(body: dict[str, Any], allow_all: bool = False) -> int | str:
+        ident = body.get("id")
+        return tip_ref("" if ident is None else str(ident), allow_all=allow_all)
+
+    # ----------------------------------------------------------------- the console
+
+    def live_trial(self) -> Path | None:
+        """The folder of the trial the server is attached to (None: none)."""
+        with self.lock:
+            folder = self.view.live.operator_dir
+        return Path(folder).parent if folder else None
+
+    def console_trial(self, given: str | None) -> tuple[Path, bool]:
+        """The trial a console request names, and whether it is the live one. ``live`` or nothing: the attached
+        trial; anything else must lie under the server's folder (``console.resolve_trial``)."""
+        live = self.live_trial()
+        if not given or given == "live":
+            if live is None:
+                raise console.ConsoleError(404, "no live trial: open one from the list")
+            if not (live / "turns.jsonl").exists():
+                raise console.ConsoleError(404, "the live trial has no turns yet")
+            return live, True
+        trial = console.resolve_trial(self.path, given)
+        return trial, live is not None and console.inside(live, trial) and console.inside(trial, live)
+
+    def console_live(self) -> dict[str, Any]:
+        """``console.live_extras`` for the trial on show, with its name as the console's list gives it."""
+        with self.lock:
+            self.view.tick()
+            out = console.live_extras(self.view, self.tips_dir)
+        live = self.live_trial()
+        out["trial"] = console.relative_name(self.path, live) if live is not None else None
+        return out
 
     def story(self) -> list[dict[str, Any]]:
         with self.lock:
@@ -553,12 +681,52 @@ class _Handler(BaseHTTPRequestHandler):
             return self._send(HTTPStatus.OK, png, "image/png", {"Cache-Control": "private, max-age=3600"})
         if route == "/api/story":
             return self._json(HTTPStatus.OK, {"entries": self.ui.story()})
+        if route == "/console":
+            return self._page("console.html")
+        if route.startswith("/api/console/"):
+            return self._console(route[len("/api/console/"):], parse_qs(url.query))
         return self._refuse(HTTPStatus.NOT_FOUND, "not found")
+
+    def _console(self, what: str, query: dict[str, list[str]]) -> None:
+        q = {k: v[-1] for k, v in query.items() if v}
+        ui = self.ui
+        try:
+            if what == "trials":
+                live = ui.live_trial()
+                return self._json(HTTPStatus.OK, {"root": ui.path.name, "trials": console.list_trials(ui.path),
+                                                  "live": console.relative_name(ui.path, live) if live is not None else None})
+            if what == "live":
+                return self._json(HTTPStatus.OK, ui.console_live())
+            if what not in ("index", "tab", "frame"):
+                return self._refuse(HTTPStatus.NOT_FOUND, "not found")
+            trial, is_live = ui.console_trial(q.get("trial"))
+            index = ui.book.get(trial)
+            if what == "index":
+                since = max(0, _int(q.get("since"), 0) or 0)
+                return self._json(HTTPStatus.OK, {"header": index.header(), "live": is_live, "since": since,
+                                                  "path": console.relative_name(ui.path, trial), "rows": index.turn_rows(since)})
+            turn = _int(q.get("turn"), None)
+            if what == "tab":
+                live = ui.console_live() if is_live else None
+                with index.lock:
+                    out = console.build_tab(index, str(q.get("tab") or "turn"), turn, live)
+                out["live"] = is_live
+                return self._json(HTTPStatus.OK, out)
+            if turn is None:
+                raise console.ConsoleError(404, "name a turn")
+            path = index.dir / "frames" / f"{turn:06d}.png"
+            if not path.is_file():
+                raise console.ConsoleError(404, "no picture for that turn")
+            return self._send(HTTPStatus.OK, path.read_bytes(), "image/png", {"Cache-Control": "private, max-age=3600"})
+        except console.ConsoleError as exc:
+            return self._json(HTTPStatus(exc.status), {"ok": False, "error": str(exc)})
+        except (OSError, ValueError) as exc:
+            return self._json(HTTPStatus.INTERNAL_SERVER_ERROR, {"ok": False, "error": f"could not read the trial: {exc}"})
 
     do_HEAD = do_GET
 
-    def _page(self) -> None:
-        html = (STATIC / "display.html").read_text(encoding="utf-8")
+    def _page(self, name: str = "display.html") -> None:
+        html = (STATIC / name).read_text(encoding="utf-8")
         html = html.replace("{{TOKEN}}", self.ui.token)
         cookie = f"{COOKIE}={self.ui.token}; Path=/; HttpOnly; SameSite=Strict"
         self._send(HTTPStatus.OK, html.encode(), _TYPES[".html"], {"Set-Cookie": cookie})
@@ -626,6 +794,13 @@ class _Handler(BaseHTTPRequestHandler):
         self._json(HTTPStatus.OK, result)
 
 
+def _int(text: str | None, default: int | None) -> int | None:
+    try:
+        return int(str(text)) if text not in (None, "") else default
+    except ValueError:
+        raise console.ConsoleError(400, f"not a whole number: {text!r}") from None
+
+
 def serve(path: Path | str, *, port: int = 0, say: Callable[[str], None] | None = None,
           out: Callable[[str], None] | None = None) -> int:
     """``python -m harness ui``: run the server until Ctrl-C. Returns the exit code."""
@@ -639,6 +814,7 @@ def serve(path: Path | str, *, port: int = 0, say: Callable[[str], None] | None 
     ui.start()
     out(f"LLM Plays viewer: {ui.url}")
     out(f"Stream layout (no controls): {ui.url}&layout=stream")
+    out(f"Console: {ui.console_url}")
     say("Open the address in a browser on this computer. Ctrl-C stops the viewer; the run goes on.")
     try:
         while True:

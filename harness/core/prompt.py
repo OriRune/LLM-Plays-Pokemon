@@ -1524,6 +1524,51 @@ class Prompt:
     said_here: tuple[SaidComment, ...] = ()
     """The model's earlier comments "What you said here before" showed (``help.character``), newest first;
     empty when the section was not built. For the turn log."""
+    spans: tuple[dict[str, Any], ...] = ()
+    """Where each part lies in ``text`` (``section_spans``): logged as ``extra["prompt_sections"]`` so the web
+    console can split a recorded prompt and say what each part cost (WP8.35). Never part of the prompt."""
+
+
+SECTION_SWITCHES: dict[str, str | None] = {
+    "rules": None, "tips": "tips", "character": "character", "said_here": "character", "summary": "turn_summary",
+    "notes": "notes", "events": "event_log", "asked": "asked_line", "pinned": "knowledge_base",
+    "goals": "knowledge_base", "side_goals": "side_goals", "set_aside": "knowledge_base", "waiting": "goal_ladder",
+    "guesses": "knowledge_base", "knowledge": "knowledge_base", "knowledge_names": "knowledge_base",
+    "place_notes": "place_notes", "history": None, "facts": "ram_facts", "map": "tile_grid",
+    "explored": "exploration_map", "seen_text": "dialog_text", "dialog": "dialog_text", "screenshot": "screenshot",
+    "feedback": "action_feedback", "knowledge_notice": "knowledge_base", "nudge": "loop_detection",
+    "operator": None, "hint": None,
+}
+"""The help switch that adds each part of a turn's prompt (None: always there, or added by the operator). The
+tips section is also shown, without the switch, while the operator has tips."""
+
+
+def section_spans(system: str, head: Sequence[tuple[str, str]], tail: Sequence[tuple[str, str]],
+                  placeholder: str) -> tuple[dict[str, Any], ...]:
+    """Each part of a prompt's ``text`` as ``{"name", "title", "switch", "start", "end", "chars", "tokens"}``,
+    in order. The ranges tile the text exactly (each part's range takes the glue after it: the blank line, the
+    "=== USER ===" line after the rules, the image placeholder after the screenshot heading), so their
+    ``chars`` add up to ``len(text)``; ``tokens`` is ``estimate_tokens`` of the part's own text (without glue).
+    Built from the same pieces as ``text`` in ``build_prompt``; changes nothing in it."""
+    pieces: list[tuple[str, str, str]] = []  # (name, own text, glue after it)
+    head_glue = "\n\n=== USER ===\n"
+    pieces.append(("rules", system, head_glue))
+    for i, (name, text) in enumerate(head):
+        last = i == len(head) - 1
+        glue = "\n\n" if not last else ("\n\n" + placeholder if placeholder else "") + ("\n\n" if tail else "\n")
+        pieces.append((name, text, glue))
+    for i, (name, text) in enumerate(tail):
+        pieces.append((name, text, "\n\n" if i < len(tail) - 1 else "\n"))
+    out: list[dict[str, Any]] = []
+    start = len("=== SYSTEM ===\n")
+    for n, (name, text, glue) in enumerate(pieces):
+        begin = 0 if n == 0 else start
+        end = start + len(text) + len(glue)
+        title = text[3:].split("\n", 1)[0] if text.startswith("## ") else name
+        out.append({"name": name, "title": title, "switch": SECTION_SWITCHES.get(name), "start": begin, "end": end,
+                    "chars": end - begin, "tokens": estimate_tokens(text)})
+        start = end
+    return tuple(out)
 
 
 def _section(title: str, body: str) -> str:
@@ -1799,7 +1844,8 @@ def build_prompt(
     text = "=== SYSTEM ===\n" + system + "\n\n=== USER ===\n" + "\n\n".join(user_pieces) + "\n"
 
     sections = (("rules", system), *head, *tail)
-    return Prompt(messages=messages, text=text, image_png=image_png, sections=sections, said_here=tuple(said))
+    return Prompt(messages=messages, text=text, image_png=image_png, sections=sections, said_here=tuple(said),
+                  spans=section_spans(system, head, tail, placeholder))
 
 
 # --------------------------------------------------------------------------

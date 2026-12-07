@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="llmplays-token" content="{{TOKEN}}">
+<meta name="referrer" content="no-referrer">
+<title>LLM Plays Console</title>
+<link rel="stylesheet" href="/static/display.css">
+<link rel="stylesheet" href="/static/console.css">
+</head>
+<body class="console">
+<div class="cwrap">
+  <header class="frame ctop">
+    <div class="brand">LLM PLAYS · CONSOLE</div>
+    <label class="trialpick"><span class="label">Trial</span>
+      <select id="trialSel" aria-label="Which trial to show"></select>
+    </label>
+    <div class="meta" id="meta">
+      <span><b id="model">-</b></span>
+      <span id="trialName"></span>
+      <span>turn <b id="turnNo">-</b> <span id="turnOf"></span></span>
+      <span class="live-dot off" id="liveDot" title="Live trial">●</span>
+    </div>
+    <div class="controls">
+      <a class="btn" id="displayLink" href="/display" target="_blank" rel="noopener">Display</a>
+    </div>
+    <div class="nowline" id="nowLine" hidden><b id="nowStatus"></b><span id="nowNotice"></span></div>
+  </header>
+
+  <div class="cmain">
+    <aside class="frame picker" aria-label="Turns">
+      <div class="pickrow">
+        <button type="button" id="firstBtn" title="First turn (Home)">|◀</button>
+        <button type="button" id="prevBtn" title="Previous turn (Left)">◀</button>
+        <input id="turnInput" type="number" inputmode="numeric" aria-label="Go to turn" placeholder="turn">
+        <button type="button" id="nextBtn" title="Next turn (Right)">▶</button>
+        <button type="button" id="lastBtn" title="Newest turn (End)">▶|</button>
+      </div>
+      <label class="follow"><input type="checkbox" id="followBox" checked> follow the newest turn (F)</label>
+      <div class="filterrow"><input id="filterBox" type="search" placeholder="filter: notice, memory, walk…" aria-label="Filter the turns"></div>
+      <ol class="turnlist" id="turnList"></ol>
+      <div class="muted small" id="listNote"></div>
+    </aside>
+
+    <section class="frame content" aria-live="polite">
+      <nav class="tabs" id="tabs" role="tablist">
+        <button type="button" role="tab" data-tab="turn">Turn</button>
+        <button type="button" role="tab" data-tab="game">Game</button>
+        <button type="button" role="tab" data-tab="memory">Memory</button>
+        <button type="button" role="tab" data-tab="model">Model calls</button>
+        <button type="button" role="tab" data-tab="stuck">Stuck</button>
+        <button type="button" role="tab" data-tab="text">Text</button>
+        <button type="button" role="tab" data-tab="operator">Operator</button>
+        <button type="button" role="tab" data-tab="run">Run</button>
+        <button type="button" role="tab" data-tab="story">Story</button>
+      </nav>
+      <div class="writing" id="writing" hidden>
+        <div class="label">Being written now</div>
+        <div class="wthink" id="wThink"></div>
+        <div class="wtext" id="wText"></div>
+      </div>
+      <div class="tabbody" id="tabBody"><p class="muted">Loading…</p></div>
+    </section>
+  </div>
+</div>
+
+<div id="notice" class="notice" role="status" hidden></div>
+<div id="scrim" class="scrim" hidden></div>
+<script src="/static/console.js"></script>
+</body>
+</html>

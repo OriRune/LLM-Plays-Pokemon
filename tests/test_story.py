@@ -400,7 +400,8 @@ def test_the_story_changes_nothing_in_play(tmp_path):
     assert (on[4].model_calls, on[4].invalid_replies, on[4].skipped_turns) == (off[4].model_calls, off[4].invalid_replies, off[4].skipped_turns)
     # the per-turn numbers hold the turn's own calls only; the story's tokens and time are in story.jsonl
     assert {r["prompt_tokens"] for r in on[0]} == {100} and {r["latency_s"] for r in on[0]} == {0.5}
-    assert not any("story" in json.dumps(r["extra"]) for r in on[0])
+    # (``prompt_sections`` names the prompt's parts, among them "history", which holds the letters "story")
+    assert not any("story" in json.dumps({k: v for k, v in r["extra"].items() if k != "prompt_sections"}) for r in on[0])
 
 
 def test_the_story_is_never_in_what_the_playing_model_sees(tmp_path):

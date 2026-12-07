@@ -97,7 +97,10 @@
     $("#pauseBtn").textContent = c.paused || c.playing ? "▶ Resume" : "❚❚ Pause";
     $("#takeBtn").textContent = c.playing ? "Back to the AI" : "Take control";
     $("#pad").classList.toggle("on", !!c.playing);
+    $("#stepBtn").hidden = !(c.paused && !c.playing && c.can_send);
+    $("#stepBtn").disabled = !!c.stepping;
     for (const id of ["#pauseBtn", "#hintBtn", "#goalsBtn", "#takeBtn"]) $(id).disabled = !c.can_send;
+    for (const b of document.querySelectorAll("#menu .needs-run")) b.disabled = !c.can_send;
   }
 
   function splitPlace(text) {
@@ -257,6 +260,16 @@
     if (c.playing || c.paused) post("resume"); else post("pause");
   }
   $("#pauseBtn").addEventListener("click", togglePause);
+  $("#stepBtn").addEventListener("click", () => post("step"));
+  function quitSheet() {
+    sheet((s) => {
+      s.appendChild(el("h2", null, "Save and stop the run?"));
+      s.appendChild(el("p", null, "A kept checkpoint is written at the next turn boundary (at once while paused), then the trial ends as stopped and the run with it. The run prints the command to continue it. This does not count as help."));
+      const row = el("div", "row");
+      row.append(button("Save and stop", "go", async () => { if (await post("quit", { confirm: true })) close(); }), button("Cancel"));
+      s.appendChild(row);
+    });
+  }
   $("#speed").addEventListener("change", (e) => post("speed", { speed: parseFloat(e.target.value) }));
 
   $("#hintBtn").addEventListener("click", () => sheet((s) => {
@@ -339,7 +352,7 @@
     sheet((s) => {
       s.appendChild(el("h2", null, "Keys"));
       const k = el("div", "keys");
-      for (const [a, b] of [["Space", "pause or resume"], ["Arrows, Z, X, Enter, Backspace", "the game's buttons, while you play by hand"], ["Esc", "give the controls back, or close a sheet"], ["S", "in the stream layout: bring the controls back"]]) { k.append(el("b", null, a), el("span", null, b)); }
+      for (const [a, b] of [["Space", "pause or resume"], ["N", "while paused: play one turn, then hold again"], ["Arrows, Z, X, Enter, Backspace", "the game's buttons, while you play by hand"], ["Esc", "give the controls back, or close a sheet"], ["S", "in the stream layout: bring the controls back"]]) { k.append(el("b", null, a), el("span", null, b)); }
       s.appendChild(k); const row = el("div", "row"); row.append(button("Close")); s.appendChild(row);
     });
   }
@@ -349,6 +362,9 @@
     const a = e.target.dataset.act; if (!a) return; $("#menu").hidden = true;
     if (a === "story") openStory();
     if (a === "keys") keysSheet();
+    if (a === "save") post("save");
+    if (a === "quit") quitSheet();
+    if (a === "console") window.open("/console", "_blank", "noopener");
     if (a === "stream") { document.body.classList.toggle("stream"); notice(document.body.classList.contains("stream") ? "Stream layout: press S to bring the controls back" : "Controls shown"); }
   });
 
@@ -363,6 +379,7 @@
     if (c.playing && e.key === "Escape") { post("control", { mode: "release" }); return; }
     if (document.body.classList.contains("stream")) { if (e.key === "s" || e.key === "S") { document.body.classList.remove("stream"); notice("Controls shown"); } return; }
     if (e.key === " " && !(e.target.closest && e.target.closest("button"))) { e.preventDefault(); if (c.can_send) togglePause(); }
+    if ((e.key === "n" || e.key === "N") && c.can_send && c.paused && !c.playing && !c.stepping) post("step");
   });
 
   let toastT, noticeT;

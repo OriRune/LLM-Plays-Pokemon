@@ -22,6 +22,7 @@
     </div>
     <div class="controls">
       <button id="pauseBtn" type="button" title="Space">❚❚ Pause</button>
+      <button id="stepBtn" type="button" title="N: play one turn, then hold again" hidden>Step</button>
       <select id="speed" aria-label="Speed" title="Game speed (pacing only; the model is not affected)">
         <option value="0.5">x0.5</option><option value="1">x1</option><option value="2">x2</option>
         <option value="4">x4</option><option value="8">x8</option><option value="0">max</option>
@@ -33,9 +34,11 @@
         <button id="menuBtn" type="button" aria-haspopup="true" aria-expanded="false" title="More">≡</button>
         <div id="menu" class="menu frame" hidden>
           <button type="button" data-act="story">The story so far</button>
+          <button type="button" data-act="save" class="needs-run">Save now</button>
+          <button type="button" data-act="quit" class="needs-run">Save and stop…</button>
           <button type="button" data-act="stream">Stream layout (no controls)</button>
           <button type="button" data-act="keys">Keys</button>
-          <button type="button" data-act="console" disabled title="Coming in a later phase">Console (coming later)</button>
+          <button type="button" data-act="console">Console (opens a new tab)</button>
         </div>
       </div>
     </div>

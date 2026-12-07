@@ -1,0 +1,157 @@
+# Resolved config for this run. Every help switch is listed with its final value.
+# game_code: BPRE
+# revision: 0
+# rom_sha1: 41cb23d8dccc8ebd7c649cd8fbb58eeace6e2fdc
+# core_version: mGBA 0.10.5 (26b7884-dirty)
+# profile: Pokemon FireRed (US) v1.0
+# profile_core_version: mGBA 0.10.5
+# harness_git_commit: c3af63f2cbe4e22638947b2697edfa03cd2a1d62
+# harness_git_dirty: True
+# budget_turns: 552
+# resumed_from: 20261206-190256_Qwen4-35B-A3B-UD-Q4_K_M_resume_full/trial_1, turn 8117, model Qwen4-35B-A3B-UD-Q4_K_M
+# memory: inherited
+
+[model]
+base_url = "http://127.0.0.1:8080/v1"
+name = "Qwen4-35B-A3B-UD-Q4_K_M"
+temperature = 0.2
+max_tokens = 500
+thinking = "medium"
+request_timeout_s = 180.0
+json_schema = false
+thinking_style = "reasoning_effort"
+api_key_env = ""
+allow_remote_url = false
+connection_retries = 2
+outage_wait_s = 300.0
+stream = true
+thinking_max_tokens = 2000
+thinking_loop_cut = true
+thinking_reflections = "none"
+provider = []
+
+[help]
+preset = "full"
+screenshot = true
+ram_facts = true
+dialog_text = true
+action_feedback = true
+loop_detection = true
+notes = false  # differs from preset 'full'
+auto_advance_text = true
+knowledge_base = true  # differs from preset 'full'
+reflection = true  # differs from preset 'full'
+commentary = true  # differs from preset 'full'
+side_goals = true  # differs from preset 'full'
+turn_summary = false
+notes_review = false
+grid_overlay = false
+tile_grid = true
+exploration_map = true
+pathfinder = true  # differs from preset 'full'
+place_notes = true  # differs from preset 'full'
+walk_around = true  # differs from preset 'full'
+thinking_on_demand = true  # differs from preset 'full'
+explore_target = true  # differs from preset 'full'
+visit_record = false
+goal_check = true  # differs from preset 'full'
+event_log = true  # differs from preset 'full'
+asked_line = true  # differs from preset 'full'
+goal_review = false
+menu_choice = true
+goal_ladder = false
+explore_action = false
+tips = true  # differs from preset 'full'
+character = false
+naming = false
+goal_menu = true  # differs from preset 'full'
+
+[prompt]
+upscale = 3
+history_length = 10
+episode_history_length = 20
+history_text_tokens = 80
+reasoning_turns = 3
+reasoning_tokens = 60
+notes_cap_tokens = 600
+knowledge_max_entries = 500
+knowledge_entry_tokens = 60
+knowledge_shown_tokens = 600
+comment_tokens = 60
+reflection_interval = 40
+reflection_max_tokens = 600
+reflection_transcript_tokens = 1500
+reflection_knowledge_tokens = 2000
+knowledge_restate_share = 0.5
+place_notes_max = 10
+place_note_tokens = 40
+hint_turns = 10
+target_with_goals = false
+goal_stale_turns = 0
+comments_in_history = false
+map_style = "rays"
+next_turns = 5
+next_tokens = 40
+goal_review_keeps = 3
+goal_review_turns = 0
+goal_review_new_share = 0.34
+choice_types = false
+goal_review_limit = "plan"
+ladder_min_age = 30
+ladder_gap = 30
+ladder_limit = 2
+ladder_max_tokens = 150
+explore_turns = 2
+ladder_unreal = false
+menu_min_age = 30
+menu_gap = 30
+menu_max_tokens = 150
+menu_candidates = 3
+tips = [{ text = "Mt. Moon, the way through to Cerulean City: in Mt. Moon - 1F take the entrance at (5,6) down to B1F. In B1F walk to the entrance at (22,18) down to B2F. In B2F a scientist guards two fossils at (13,7) and (14,7): beat him, then face a fossil, press A and answer YES to take it, which opens the way west to the ladder at (5,10). That ladder leads up to a small part of B1F whose exit at (45,4) leads out to Route 4, and Route 4 goes east to Cerulean City.", places = ["Mt. Moon", "Route 4 (west part)", "Route 4 - Pokémon Center 1F"] }]
+tips_voice = "operator"
+reply_rescue = true
+
+[stuck]
+level1_window = 10
+level1_count = 3
+level2_turns = 150
+level3_turns = 500
+level3_pauses = false
+area_turns = 12
+area_min_new = 2
+escalation_notices = 3
+escalation_turns = 30
+
+[story]
+enabled = false
+interval_turns = 50
+max_tokens = 300
+digest_tokens = 3000
+recent_entries = 3
+
+[character]
+sheet_tokens = 200
+voice = ""
+presets = []
+backstory = true
+comment_tokens = 80
+max_tokens = 500
+comments_in_history = true
+said_here = 3
+quiet_turns = 15
+min_gap = 3
+
+[walk]
+around_steps_per_press = 2.0
+around_extra_steps = 4
+
+[run]
+scenario = "resume"
+trials = 1
+extra_trials_on_split = 2
+max_idle_frames = 600
+checkpoint_interval = 50
+rom_path = "~/Documents/LLM-plays-pokemon/.claude/worktrees/run19/Pokemon Fire Red.gba"
+runs_dir = "~/Documents/LLM-plays-pokemon/.claude/worktrees/run19/runs"
+saves_dir = "~/Documents/LLM-plays-pokemon/.claude/worktrees/run19/saves"
+base_seed = 1000
