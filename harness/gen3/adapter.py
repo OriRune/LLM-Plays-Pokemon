@@ -561,6 +561,7 @@ class Gen3Adapter:
             opposing=opposing,
             hud=self._hud_of(facts),
             episode=self._episode(facts.mode),
+            free=facts.mode == "overworld" and facts.mode_state.detail in _FREE and not intro,
             **extra,
         )
 

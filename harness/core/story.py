@@ -815,6 +815,7 @@ def _call_numbers(response: Any) -> dict[str, Any]:
         "prompt_tokens": getattr(response, "prompt_tokens", None),
         "completion_tokens": getattr(response, "completion_tokens", None),
         "cached_tokens": getattr(response, "cached_tokens", None),
+        "cost_usd": getattr(response, "cost_usd", None),   # a hosted model's cost of this call (WP8.41)
     }
 
 

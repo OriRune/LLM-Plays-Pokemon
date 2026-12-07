@@ -21,9 +21,10 @@ The evidence, in clauses of three kinds (``claim_evidence`` returns ``{"places",
 gives each kind its lead):
 
 - used: a way the player has used, of at most ``MAX_WAY_EXITS`` exits, from a place the text names to one it
-  names as where a way goes ("to Cerulean", "no Cerulean exit"; ``_named``), over the links ``go_to`` follows
-  ("From Mt. Moon you have reached Cerulean City, through Route 4."; the core's lead is "By ways you have
-  used");
+  names as where a way goes ("to Cerulean", "no Cerulean exit"; ``_named``), over the exits the player went
+  through in that direction (``_used_edges``; an exit known only by arriving through it is not a way gone the
+  other way) and the walks over a ledge ("Exits you have gone through lead from Mt. Moon to Cerulean City,
+  through Route 4."; the core's lead is "By ways you have used"; not said to be one trip);
 - open, per map of the place with any of: sides whose end the screen never showed ("its south and west sides
   were never seen"); exits seen there that are neither used, arrived through nor tried ("the stairs or entrance
   at (17,11) has not been used"); of a place of several parts (WP7.43, WP7.55), each part seen and never stood
@@ -33,7 +34,8 @@ gives each kind its lead):
   Mt. Moon B2F's west and south (Qwen 4's game at turn 5000) were unseen and out of reach of the pocket last
   visited;
 - closed, per place with nothing open: its name, with when the player was last there ("Route 22 (you are there
-  now)."); the core's lead says that nothing there is left untried.
+  now)."); the core's lead says that no side, exit or part there is left untried (people and signs are not
+  looked at, so it never says "nothing").
 
 Each open or closed clause adds the stops still in force there (WP7.19, WP7.54: ""VIRIDIAN GYM's doors are
 locked..." still stops the way at (36,11)") and when the player was last there ("last there 120 turns ago", on
@@ -231,11 +233,11 @@ _CLAUSES = re.compile(r"(?<!\b[A-Z][a-z])\.(?!\w)|[;:!?,()\n]+|\s-\s")   # "Mt. 
 
 
 def _used_way(ex: Explorer, text: str) -> str | None:
-    """A way the player has used, of at most ``MAX_WAY_EXITS`` exits over the links ``places.PlaceGuide``
-    follows (exits used or arrived through, walks over a ledge into another part), to a place the text names as
+    """A way the player has used, of at most ``MAX_WAY_EXITS`` exits over the exits gone through in that
+    direction and the walks over a ledge into another part (``_used_edges``), to a place the text names as
     where a way goes ("to Cerulean", "no Cerulean exit"; ``_named``) in a part of it that says no ("NO north exit
     to Cerulean"; a part with "only" lists ways that are, and is left out), from another place the text names,
-    one of that part first: "From Mt. Moon you have reached Cerulean City, through Route 4." (a map whose way
+    one of that part first: "Exits you have gone through lead from Mt. Moon to Cerulean City, through Route 4." (a map whose way
     crosses two of its parts in a row named once, at most ``MAX_WAY_PLACES`` places named). The shortest; None when there is none."""
     whole = _named(ex, text)
     if len(whole) < 2:
@@ -252,7 +254,7 @@ def _used_way(ex: Explorer, text: str) -> str | None:
     if not pairs:
         return None
     guide = _parts._guide(ex)
-    edges = guide._edges()
+    edges = _used_edges(ex, guide)
     best = None
     for rank, (a_name, a_maps, _), (b_name, b_maps, _) in pairs:
         goal = {n for m in b_maps for n in guide.nodes_of(m.key)}
@@ -277,7 +279,28 @@ def _used_way(ex: Explorer, text: str) -> str | None:
         more = len(names) - MAX_WAY_PLACES + 1
         names = names[:MAX_WAY_PLACES - 1] + [f"{more} more places"]
     via = f", through {_and(names)}" if names else ""
-    return f"From {a_name} you have reached {b_name}{via}."
+    return f"Exits you have gone through lead from {a_name} to {b_name}{via}."
+
+
+def _used_edges(ex: Explorer, guide) -> dict:
+    """``PlaceGuide._edges`` with only the crossings the player made, in the direction made: a link counts
+    when one of its exits was gone through from its own map to that link's map (``Exit.used``), never one
+    known only because the player arrived through it (``came_from``: the crossing went the other way, and a
+    hole or a ledge cannot be gone back through). The walks over a ledge into another part of a map stay (0
+    exits): the map's ground lets them, one way."""
+    out: dict = {}
+    for link in guide.links():
+        m = ex.maps.get(link.source)
+        made = m is not None and any(
+            e is not None and e.used and e.leads_to and guide._key(e.leads_key, e.leads_to) == link.dest
+            for e in (m.exits.get(t) for t in link.tiles))
+        if made:
+            out.setdefault(link.node, []).append((link.dest_node, 1))
+    for node, outs in guide._edges().items():
+        for n, cost in outs:
+            if cost == 0:
+                out.setdefault(node, []).append((n, 0))
+    return out
 
 
 def _path(start: set, goal: set, edges: dict) -> tuple[int, list] | None:

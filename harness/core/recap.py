@@ -21,12 +21,22 @@ Two sources (``prompt.recap_source``):
 
 The harness recap is built in every run, whatever the switches say, and logged in the record of the
 next turn (``extra["recap"]``, with the model's when there is one); the section "What you did earlier"
-(the last ``prompt.recap_entries`` recaps, oldest first) is shown only under ``help.recap``. The recaps
+(the last ``prompt.recap_entries`` recaps, oldest first) is shown only under ``help.recap``.
+
+What a recap may repeat (WP8.41, rule 6: switches control what the model sees). A recap shown to the model,
+and the digest a model's recap is written from, hold only what the run's switches let the model see in the
+first place (``allowed_views``): places, milestones and the game's facts (party, bag, battles) under
+``ram_facts``, what results said under ``action_feedback``, the game's text under ``dialog_text``, what the
+text map said of a tile under ``tile_grid``, notices under ``loop_detection``. Each adapter point says which
+of these it repeats (``needs``, default ``facts``) and may give a plainer ``alt`` text for fewer; the core
+leaves out places, crossings and milestones without ``facts``. The full recap is still built and logged
+(``Recap.harness``); the one shown is ``Recap.screened`` when it differs. The recaps
 and the turns not yet in one go into each checkpoint's ``.recap.json`` and come along when a run is
 resumed with its memory, so a long chain keeps them.
 """
 from __future__ import annotations
 
+import copy
 import json
 import os
 import re
@@ -37,7 +47,8 @@ from typing import Any, Callable, Iterable, Sequence
 
 from harness.core.memory import estimate_tokens
 from harness.core.runlog import TurnRecord, read_trial
-from harness.core.story import Beat, Stretch, StoryTracker, beat_from_record, follow_chain, stretch_places
+from harness.core.story import (Beat, Stretch, StoryTracker, _resumed_from, beat_from_record, follow_chain,
+                                stretch_places)
 
 __all__ = [
     "RECAP_SUFFIX",
@@ -45,11 +56,13 @@ __all__ = [
     "Recap",
     "RecapBeat",
     "RecapKeeper",
+    "allowed_views",
     "build_recap",
     "recap_beat",
     "recap_section_lines",
     "recaps_from_log",
     "record_view",
+    "screen_stretch",
 ]
 
 RECAP_SUFFIX = ".recap.json"
@@ -64,6 +77,34 @@ MAX_ITEMS = 4
 """Items listed per kind of happening (the most frequent first); the rest are counted."""
 HEAD_PLACES = 3
 """Places named in a recap's first sentence (the most turns first); the rest are counted."""
+
+VIEWS: dict[str, str] = {"facts": "ram_facts", "feedback": "action_feedback", "text": "dialog_text",
+                         "map": "tile_grid", "notices": "loop_detection"}
+"""What a recap may repeat, by the help switch that shows it to the model in the first place (WP8.41)."""
+ALL_VIEWS = frozenset(VIEWS)
+
+
+def allowed_views(switches: Any) -> frozenset[str]:
+    """The views (``VIEWS``) a run's help switches show the model."""
+    return frozenset(view for view, switch in VIEWS.items() if getattr(switches, switch, False))
+
+
+def _screen_point(point: dict[str, Any], allow: frozenset[str]) -> dict[str, Any] | None:
+    """``point`` as a recap the model is shown may hold it with ``allow``: its own text when every view it
+    ``needs`` (default ``facts``) is allowed, else its ``alt`` text when that one's are, else None; its place
+    only with ``facts``."""
+    out = dict(point)
+    if not set(point.get("needs") or ("facts",)) <= allow:
+        alt = point.get("alt")
+        if not (isinstance(alt, dict) and isinstance(alt.get("text"), str)
+                and set(alt.get("needs") or ("facts",)) <= allow):
+            return None
+        out["text"] = alt["text"]
+    out.pop("alt", None)
+    out.pop("needs", None)
+    if "facts" not in allow:
+        out.pop("place", None)
+    return out
 
 
 # --------------------------------------------------------------------------
@@ -83,7 +124,8 @@ class RecapBeat(Beat):
     identical points, ``key`` makes a later point replace an earlier one. ``tally`` marks a failure that
     counts when it comes back: the heading gets the total, only what came back is listed (with its
     ``place`` when the items lie in several places), and a heading with nothing repeated is one short
-    sentence ranked 40 lower."""
+    sentence ranked 40 lower. ``needs`` (default ``["facts"]``) names the views (``VIEWS``) the text repeats,
+    and ``alt`` (``{"text", "needs"}``) a plainer text for a recap shown with fewer (WP8.41)."""
     new_goals: list[str] = field(default_factory=list)
     done_goals: list[str] = field(default_factory=list)
 
@@ -130,8 +172,35 @@ def _clean_points(points: Any) -> list[dict[str, Any]]:
     out = []
     for p in points or []:
         if isinstance(p, dict) and isinstance(p.get("cat"), str) and isinstance(p.get("text"), str):
-            out.append({k: p[k] for k in ("cat", "text", "n", "rank", "key", "place", "tally") if p.get(k) is not None})
+            out.append({k: p[k] for k in ("cat", "text", "n", "rank", "key", "place", "tally", "needs", "alt")
+                        if p.get(k) is not None})
     return out
+
+
+def _screen_beat(beat: Beat, allow: frozenset[str]) -> Beat:
+    """A copy of ``beat`` with only what ``allow`` lets the model see (places, milestones and the team with
+    ``facts``, results and stops with ``feedback``, the game's text with ``text``, notices with ``notices``)."""
+    out = copy.copy(beat)
+    if "facts" not in allow:
+        out.place, out.milestones, out.team, out.mode = None, [], None, None
+    if "feedback" not in allow:
+        out.feedback, out.stop = "", None
+    if "text" not in allow:
+        out.seen = []
+    if "notices" not in allow:
+        out.events = []
+    if isinstance(beat, RecapBeat):
+        out.points = [p for p in (_screen_point(p, allow) for p in beat.points) if p is not None]
+    return out
+
+
+def screen_stretch(stretch: Stretch, allow: frozenset[str] | None) -> Stretch:
+    """``stretch`` with only what ``allow`` lets the model see (``_screen_beat``); itself when ``allow`` is
+    None or allows every view. For the shown recap and the digest a model's recap is written from."""
+    if allow is None or ALL_VIEWS <= allow:
+        return stretch
+    return Stretch([_screen_beat(b, allow) for b in stretch.beats], stretch.goals_before,
+                   stretch.team_before if "facts" in allow else None)
 
 
 def recap_beat(record: TurnRecord, points: Any = ()) -> RecapBeat:
@@ -243,13 +312,14 @@ def _count(n: int) -> str:
     return "once" if n == 1 else f"{n} times"
 
 
-def build_recap(stretch: Stretch, budget_tokens: int = 90) -> str:
+def build_recap(stretch: Stretch, budget_tokens: int = 90, allow: frozenset[str] | None = None) -> str:
     """The harness's recap of ``stretch``: one paragraph, within about ``budget_tokens`` (estimated).
 
     The first sentence names the turns and the places with the turns spent in each; the rest, most
     important first, are the adapter's points (failures counted, battles, items, people), the crossings,
-    milestones and goals. When over budget, the least important parts lose items, then go."""
-    beats = stretch.beats
+    milestones and goals. When over budget, the least important parts lose items, then go. ``allow``: the
+    views the recap may repeat (``allowed_views``; None: all, as logged)."""
+    beats = screen_stretch(stretch, allow).beats
     first, last = beats[0].turn, beats[-1].turn
     places = _place_counts(beats)
     if len(places) == 1:
@@ -321,13 +391,20 @@ class Recap:
     model: str | None = None
     model_failure: str | None = None
     carried: bool = False
+    screened: str | None = None
+    """The harness's recap as the run's switches let the model see it, when that differs from ``harness``
+    (``build_recap(..., allow)``); None: the same."""
 
     def text(self, source: str) -> str:
-        return self.model if source == "model" and self.model else self.harness
+        if source == "model" and self.model:
+            return self.model
+        return self.screened if self.screened is not None else self.harness
 
     def to_json(self) -> dict[str, Any]:
         out: dict[str, Any] = {"first_turn": self.first_turn, "last_turn": self.last_turn,
                                "places": list(self.places), "harness": self.harness}
+        if self.screened is not None:
+            out["screened"] = self.screened
         if self.model is not None:
             out["model"] = self.model
         if self.model_failure is not None:
@@ -341,7 +418,8 @@ class Recap:
         try:
             return cls(int(data["first_turn"]), int(data["last_turn"]), [str(p) for p in data.get("places") or []],
                        str(data["harness"]), data.get("model") if isinstance(data.get("model"), str) else None,
-                       data.get("model_failure") if isinstance(data.get("model_failure"), str) else None)
+                       data.get("model_failure") if isinstance(data.get("model_failure"), str) else None,
+                       screened=data.get("screened") if isinstance(data.get("screened"), str) else None)
         except (KeyError, TypeError, ValueError):
             return None
 
@@ -361,11 +439,13 @@ class RecapKeeper:
     takes ``unlogged`` for the next turn record, and saves ``state`` beside each checkpoint."""
 
     def __init__(self, interval: int, budget_tokens: int, points_fn: PointsFn | None = None, *,
-                 model_source: bool = False):
+                 model_source: bool = False, allow: frozenset[str] | None = None):
         self.tracker = StoryTracker(interval)
         self.budget = budget_tokens
         self.points_fn = points_fn
         self.model_source = model_source
+        self.allow = None if allow is None or ALL_VIEWS <= allow else frozenset(allow)
+        """The views a recap shown to the model may repeat (``allowed_views``); None: all of them."""
         self.recaps: list[Recap] = []
         self.points_state: Any = None
         self.due: list[tuple[Stretch, Recap]] = []
@@ -395,7 +475,10 @@ class RecapKeeper:
             return None
         if stretch is None:
             return None
-        recap = Recap(stretch.first_turn, stretch.last_turn, stretch_places(stretch.beats), build_recap(stretch, self.budget))
+        full = build_recap(stretch, self.budget)
+        shown = build_recap(stretch, self.budget, self.allow) if self.allow is not None else full
+        recap = Recap(stretch.first_turn, stretch.last_turn, stretch_places(stretch.beats), full,
+                      screened=None if shown == full else shown)
         self.recaps.append(recap)
         del self.recaps[:-KEPT]
         if self.model_source:
@@ -436,9 +519,24 @@ class RecapKeeper:
             "points_state": self.points_state,
         }
 
-    def save_state(self, path: Path) -> None:
+    def state_with(self, record: TurnRecord) -> dict[str, Any]:
+        """``state()`` as it will be once ``record`` is fed, this keeper left as it is: for a checkpoint written
+        on a turn whose record is not logged yet (an operator's save during the turn, a turn held for its
+        reflection), so a run resumed from it does not lose that turn from its recaps (WP8.41)."""
+        saved = (self.recaps, self.tracker, self.points_state, self.due, self.unlogged, self.errors)
+        self.recaps, self.due, self.unlogged = list(self.recaps), list(self.due), list(self.unlogged)
+        self.tracker, self.points_state = copy.deepcopy(self.tracker), copy.deepcopy(self.points_state)
+        try:
+            self.add_record(record)
+            return self.state()
+        finally:
+            self.recaps, self.tracker, self.points_state, self.due, self.unlogged, self.errors = saved
+
+    def save_state(self, path: Path, record: TurnRecord | None = None) -> None:
+        """Write ``state()`` (with ``record`` fed first when given: ``state_with``)."""
+        state = self.state() if record is None else self.state_with(record)
         tmp = path.with_name("." + path.name + ".tmp")
-        tmp.write_text(json.dumps(self.state(), ensure_ascii=False), encoding="utf-8")
+        tmp.write_text(json.dumps(state, ensure_ascii=False), encoding="utf-8")
         os.replace(tmp, path)
 
     def load_carried(self, path: Path, *, up_to_turn: int | None = None) -> int:
@@ -468,17 +566,31 @@ class RecapKeeper:
 # --------------------------------------------------------------------------
 
 
-def _records(trial_dir: Path) -> tuple[list[TurnRecord], list[str]]:
-    """The records of a trial and of the runs it was resumed from (``story.follow_chain``), in order."""
+def _records(trial_dir: Path) -> tuple[list[TurnRecord], list[str], set[int]]:
+    """The records of a trial and of the runs it was resumed from (``story.follow_chain``), in order, and the
+    index (in the records) of the first record of each run of the chain that was resumed with fresh memory
+    (``--fresh-memory``: its recaps started anew)."""
     chain, notes = follow_chain(trial_dir)
     out: list[TurnRecord] = []
-    for path, limit in chain:
+    fresh: set[int] = set()
+    for i, (path, limit) in enumerate(chain):
         data = read_trial(path)
         if data.torn_tail:
             notes.append(f"{path.parent.name}/{path.name}: the last line of turns.jsonl is torn and was left out")
         last = out[-1].turn if out else 0
+        if i > 0:
+            info = _resumed_from(path)
+            if isinstance(info, dict) and info.get("memory") == "fresh":
+                fresh.add(len(out))
         out += [r for r in data.records if r.turn > last and (limit is None or r.turn <= limit)]
-    return out, notes
+    return out, notes, fresh
+
+
+def _loaded_checkpoint(record: TurnRecord) -> bool:
+    """The operator loaded a checkpoint before this record's turn (listed in its ``extra["operator"]``)."""
+    extra = record.extra if isinstance(record.extra, dict) else {}
+    return any(isinstance(op, dict) and op.get("kind") == "checkpoint_load" and not op.get("refused")
+               for op in extra.get("operator") or [])
 
 
 def recaps_from_log(
@@ -490,23 +602,41 @@ def recaps_from_log(
     first_turn: int | None = None,
     include_open: bool = False,
     write_model: Callable[[Stretch, list[Recap]], tuple[str | None, str | None]] | None = None,
+    allow: frozenset[str] | None = None,
 ) -> tuple[list[Recap], list[str]]:
     """The harness recaps a run would have built: its records (and those of the runs it was resumed
     from, so the stretches fall as in a long chain) fed through a ``RecapKeeper``. ``first_turn`` keeps
     only recaps that end at or after it. ``include_open`` adds the last partial stretch.
 
     ``write_model(stretch, earlier)`` (``harness recap --model``) is asked for the model's recap of each
-    kept stretch, oldest first, ``earlier`` being the recaps before it; it returns ``(text, failure)``."""
-    records, notes = _records(Path(trial_dir))
-    keeper = RecapKeeper(interval, budget_tokens, points_fn, model_source=write_model is not None)
-    for r in records:
+    kept stretch, oldest first, ``earlier`` being the recaps before it; it returns ``(text, failure)``.
+
+    As the live loop: the adapter's previous reading is forgotten before a record that follows an operator's
+    checkpoint load, and a run of the chain resumed with fresh memory starts its recaps anew (the recaps
+    before it are not among those returned). ``allow``: the views a shown recap may repeat (``Recap.screened``)."""
+    records, notes, fresh = _records(Path(trial_dir))
+
+    def new_keeper() -> RecapKeeper:
+        return RecapKeeper(interval, budget_tokens, points_fn, model_source=write_model is not None, allow=allow)
+
+    keeper = new_keeper()
+    errors = 0
+    for i, r in enumerate(records):
+        if i in fresh:
+            errors += keeper.errors
+            keeper = new_keeper()
+        elif _loaded_checkpoint(r):
+            keeper.reset_points()
         keeper.add_record(r)
+    keeper.errors += errors
     pairs = list(keeper.due) if write_model is not None else [(None, r) for r in keeper.recaps]
     if include_open and keeper.tracker.beats:
         stretch = keeper.tracker.take_open()
         if stretch is not None:
-            pairs.append((stretch, Recap(stretch.first_turn, stretch.last_turn, stretch_places(stretch.beats),
-                                         build_recap(stretch, budget_tokens))))
+            full = build_recap(stretch, budget_tokens)
+            shown = build_recap(stretch, budget_tokens, keeper.allow) if keeper.allow is not None else full
+            pairs.append((stretch, Recap(stretch.first_turn, stretch.last_turn, stretch_places(stretch.beats), full,
+                                         screened=None if shown == full else shown)))
     if first_turn is not None:
         pairs = [(s, r) for s, r in pairs if r.last_turn >= first_turn]
     if write_model is not None:

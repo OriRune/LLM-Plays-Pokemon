@@ -361,6 +361,11 @@ class Observation:
     shows more of the recent turns while there is a label, covering every turn
     that carried it. The core never interprets the string."""
 
+    free: bool | None = None
+    """The player is free to move in the game's world now: no menu, text, battle or scene holds the screen
+    (WP8.41). None when the adapter does not say. The core uses it only to count free turns (``intent``'s
+    expiry); it is never shown to the model."""
+
 
 @dataclass(frozen=True)
 class ActResult:

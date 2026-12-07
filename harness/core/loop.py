@@ -390,7 +390,7 @@ from harness.core.saves import (
     write_save,
 )
 from harness.core.intent import StepKeeper
-from harness.core.recap import RECAP_SUFFIX, Recap, RecapKeeper, recap_section_lines
+from harness.core.recap import RECAP_SUFFIX, Recap, RecapKeeper, allowed_views, recap_section_lines, screen_stretch
 from harness.core.claims import ClaimChecker
 from harness.core.story import STORY_SEED_OFFSET, STORY_SUFFIX, StoryEntry, StoryKeeper, Stretch, write_entry
 # The character sheet (WP8.21), likewise.
@@ -1349,7 +1349,9 @@ class _Trial:
         self._recap_model = bool(getattr(config.help, "recap", False)) and config.prompt.recap_source == "model"
         points = getattr(adapter, "recap_points", None)
         self.recap = RecapKeeper(config.prompt.recap_turns, config.prompt.recap_tokens,
-                                 points if callable(points) else None, model_source=self._recap_model)
+                                 points if callable(points) else None, model_source=self._recap_model,
+                                 allow=allowed_views(config.help))   # what a shown recap may repeat (WP8.41)
+        self._fed: TurnRecord | None = None   # the last record _log gave the recaps
         # the model's current step (help.intent, WP8.37; harness.core.intent), kept in the knowledge base
         self.steps: StepKeeper | None = (
             StepKeeper.from_kb(self.knowledge, config.prompt.step_turns)
@@ -2433,7 +2435,8 @@ class _Trial:
             return None, None
         changes, notices = self.steps.reconcile(turn)
         changes += self.steps.observe(turn, episode=observation.episode, dialog=observation.dialog_text,
-                                      hints=[f"{h['turn']}:{h['text']}" for h in hints_shown])
+                                      hints=[f"{h['turn']}:{h['text']}" for h in hints_shown],
+                                      free=getattr(observation, "free", None))
         text = self.steps.prompt_text(turn)
         info = self.steps.log(turn, text)
         info["changes"] = changes
@@ -2846,11 +2849,14 @@ class _Trial:
         # Goal review (goal_review): every goal and side goal gets a verdict; see _apply_review.
         targets = self.knowledge.review_targets(self.config.help.side_goals) if self.config.help.goal_review else []
         review_ctx = self._review_context(record) if targets else None
+        # the claims of what the reflection shows (WP8.38, WP8.41): found and logged as on a turn
+        claims = ClaimChecker(getattr(self.adapter, "claim_evidence", None))
         prompt = build_reflection_prompt(
             self.config, self.adapter_text, observation, self.knowledge, recount, reason, turn=turn,
             goal_notes=goal_notes, review=review_ctx, tips=[e.tip for e in self.tips.shown_at(observation.location)],
             game_knowledge=self._game_knowledge() if self.config.help.game_knowledge else None,
             step_text=None if self.steps is None else self.steps.reflection_text(turn),
+            claims=claims,
         )
         place_notes = self.config.help.place_notes
         character = bool(getattr(self.config.help, "character", False))
@@ -2899,6 +2905,8 @@ class _Trial:
         }
         if escalation is not None:
             info["escalation"] = {"number": escalation.number, "turns_shown": len(recount)}
+        if claims.found:
+            info["claims"] = claims.to_json()  # logged whatever claim_check says, as a turn's (WP8.41)
         self.notify("reflection_call", turn=turn, trigger=pending.trigger)
         messages = prompt.messages
         latency = 0.0
@@ -3229,6 +3237,7 @@ class _Trial:
         if self.story is not None:
             self.story.add_record(record)
         self.recap.add_record(record)   # never raises; the harness's recap of a stretch it closes is built here
+        self._fed = record
 
     def _recap_step(self) -> None:
         """Between turns, with ``prompt.recap_source`` model under ``help.recap``: ask the model for the recap
@@ -3249,14 +3258,16 @@ class _Trial:
         last = stretch.last_turn
         cfg = StoryConfig(interval_turns=self.config.prompt.recap_turns, max_tokens=self.config.prompt.recap_max_tokens,
                           digest_tokens=self.config.story.digest_tokens, recent_entries=2)
-        earlier = [StoryEntry(r.first_turn, r.last_turn, r.places, r.model, "") for r in self.recap.recaps
+        allow = self.recap.allow   # the digest holds only what the switches show the model (WP8.41)
+        earlier = [StoryEntry(r.first_turn, r.last_turn, r.places if allow is None or "facts" in allow else [],
+                              r.model, "") for r in self.recap.recaps
                    if r.model and r.last_turn < stretch.first_turn]
         saved = getattr(self.model, "on_delta", None)
         if saved is not None:
             self.model.on_delta = None  # not the model's thought for this turn: keep it out of the stream
         model = _NoThinking(self.model) if self.config.help.thinking_on_demand else self.model
         try:
-            outcome = write_entry(model, cfg, stretch, earlier, style="recap",
+            outcome = write_entry(model, cfg, screen_stretch(stretch, allow), earlier, style="recap",
                                   seed_for=lambda attempt: call_seed(self.seed, last, STORY_SEED_OFFSET + attempt))
         finally:
             if saved is not None:
@@ -3528,8 +3539,10 @@ class _Trial:
         if reason is not None:
             self.notify("checkpoint", turn=turn, file=path.name, reason=reason)
 
-    def _write_checkpoint(self, path: Path, turn: int) -> None:
-        """The adapter's checkpoint and the loop's sidecars (see the module docstring)."""
+    def _write_checkpoint(self, path: Path, turn: int, record: TurnRecord | None = None) -> None:
+        """The adapter's checkpoint and the loop's sidecars (see the module docstring). ``record``: the record of
+        ``turn`` when it is not logged yet (an operator's save during the turn); a record held for its reflection
+        is found by itself. The recaps' sidecar then has that turn in it (WP8.41)."""
         self.adapter.save_checkpoint(path)
         sidecar: dict[str, Any] = {"turn": turn, "frames": self.frames, "stuck": self.detector.state()}
         hints = self._hints_state(turn)
@@ -3556,8 +3569,11 @@ class _Trial:
             shutil.copyfile(self.notes.path, path.with_name(path.name + NOTES_SUFFIX))
         if self.story is not None:
             self.story.save_state(path.with_name(path.name + STORY_SUFFIX))
+        unfed = record if record is not None else (self.pending.record if self.pending is not None else None)
+        if unfed is None or unfed.turn != turn or unfed is self._fed:
+            unfed = None
         try:
-            self.recap.save_state(path.with_name(path.name + RECAP_SUFFIX))
+            self.recap.save_state(path.with_name(path.name + RECAP_SUFFIX), unfed)
         except Exception:  # a recap never ends a trial
             pass
 
@@ -3589,7 +3605,7 @@ class _Trial:
         while record is None and path.exists():  # saved again while paused after the same turn
             n += 1
             path = path.with_name(f"{self.trial.manual_checkpoint_path(turn).stem}-{n}.state")
-        self._write_checkpoint(path, turn)
+        self._write_checkpoint(path, turn, record)
         info: dict[str, Any] = {"file": path.name, "name": name or None, "save": None, "error": None}
         if name:
             try:

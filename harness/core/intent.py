@@ -261,11 +261,14 @@ class StepKeeper:
 
     # ---- once per turn, before the prompt ---------------------------------------------------
 
-    def observe(self, turn: int, *, episode: str | None, dialog: str | None, hints: Sequence[str] = ()) -> list[dict[str, Any]]:
+    def observe(self, turn: int, *, episode: str | None, dialog: str | None, hints: Sequence[str] = (),
+                free: bool | None = None) -> list[dict[str, Any]]:
         """Note what took the screen this turn (the adapter's ``episode``, the ``dialog`` on screen, the operator
         ``hints`` shown in this prompt) against the last turn, set "Back to your step" when something that had
-        taken it is over, and count a free turn (no episode, no text on screen) on the expiry clock. A step that
-        has been shown on ``step_turns`` free turns ends (``expired``), and this prompt says so once."""
+        taken it is over, and count a free turn on the expiry clock: one the adapter says the player is ``free``
+        on (``Observation.free``; a menu with no text, such as a trainer card, is not), or, when it does not say,
+        one with no episode and no text on screen. A step that has been shown on ``step_turns`` free turns ends
+        (``expired``), and this prompt says so once."""
         changes: list[dict[str, Any]] = []
         episode = _text(episode)
         on_screen = bool(dialog and dialog.strip())
@@ -286,7 +289,7 @@ class StepKeeper:
             elif reasons:
                 self.back = reasons[0]
                 changes.append({"kind": "back", "turn": turn, "reason": reasons[0]})
-            if not episode and not on_screen:
+            if (free if free is not None else not episode and not on_screen):
                 self.step = replace(self.step, shown=self.step.shown + 1)
                 if self.step_turns and self.step.shown > self.step_turns:
                     self.expired = {"turn": self.step.turn, "do": self.step.do, "n": self.step_turns}

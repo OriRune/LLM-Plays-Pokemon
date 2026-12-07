@@ -23,11 +23,13 @@ a claim is about is the adapter's business (it is given the text, the place it w
 goal, the place its tag names). The adapter answers ``{"places": [...], "open": bool, "clauses": [{"kind",
 "text"}, ...]}``, each clause of a kind: ``used``, a way the player has used between two places the claim
 names; ``open``, something the game showed there and the player has not tried (an exit not used, a side never
-seen, a part never stood in); ``closed``, the memory knows the place and nothing there is left untried.
-``evidence_line`` gives each kind its lead, in that order: ``(By ways you have used: From Cerulean City you
-have reached Vermilion City, through Route 5 (part around (18,18)), Underground Path - North Entrance, ... The
-game shows ways not tried yet: In Mt. Moon - B2F, its south and west sides were never seen (last there 1218 turns
-ago).)``, ``(Nothing is left untried there as far as the game shows: Route 22 (you are there now).)``. The words never say a claim is true or false: they say what the record
+seen, a part never stood in); ``closed``, the memory knows the place and no side, exit or part there is left
+untried.
+``evidence_line`` gives each kind its lead, in that order: ``(By ways you have used: Exits you have gone through
+lead from Cerulean City to Vermilion City, through Route 5 (part around (18,18)), Underground Path - North
+Entrance, ... The game shows ways not tried yet: In Mt. Moon - B2F, its south and west sides were never seen (last
+there 1218 turns ago).)``, ``(No side, exit or part of it is left untried there as far as the game shows: Route
+22 (you are there now).)`` (people and signs are not checked, so the closed lead names what is). The words never say a claim is true or false: they say what the record
 holds, and "not used" is not "leads on". A closed place is not called "still true": in Qwen 4's game at turn
 6600, after the player had gone through Mt. Moon to Cerulean City, every exit of Mt. Moon seen had been used,
 which settles nothing about "Mt. Moon has no Cerulean exit".
@@ -68,7 +70,11 @@ _NOT = re.compile(r"\b(?:not|no\s+longer|never)\s*$", re.I)
 
 EVIDENCE_USED = "By ways you have used"
 EVIDENCE_OPEN = "The game shows ways not tried yet"
-EVIDENCE_CLOSED = "Nothing is left untried there as far as the game shows"
+EVIDENCE_CLOSED = "No side, exit or part of it is left untried there as far as the game shows"
+"""Only what the adapter checks for a closed place: never "nothing left untried", since people not talked to
+and signs not read are not looked at (WP8.41)."""
+OLD_LEADS = ("Nothing is left untried there as far as the game shows",)
+"""Leads of earlier versions, still taken off a text the model copied them into."""
 LEADS = (("used", EVIDENCE_USED), ("open", EVIDENCE_OPEN), ("closed", EVIDENCE_CLOSED))
 """The kinds of clause an adapter gives, in the order a line tells them, with their leads."""
 SAME_AS = "(What the game shows about this is under {ref} above.)"
@@ -77,7 +83,8 @@ AS_ABOVE = "{place}: as above."
 """A clause about a place that a line above in the same prompt already gave in full."""
 
 
-_COPIED = re.compile(r"\s*\((?:" + "|".join(re.escape(lead) for _, lead in LEADS) + r"|"
+_COPIED = re.compile(r"\s*\((?:" + "|".join(re.escape(lead) for lead in (*(lead for _, lead in LEADS), *OLD_LEADS))
+                     + r"|"
                      + re.escape(SAME_AS.split("{")[0][1:]) + r").*$", re.S | re.I)
 
 
@@ -138,8 +145,8 @@ class Evidence:
 
 
 def evidence_line(evidence: Evidence, said: set[str] | None = None) -> str:
-    """``(By ways you have used: From ... . The game shows ways not tried yet: In ... . Nothing is left untried
-    there as far as the game shows: Route 3 (...).)``, each lead only with clauses of its kind. ``said``: the
+    """``(By ways you have used: Exits you have gone through lead from ... . The game shows ways not tried yet:
+    In ... . No side, exit or part of it is left untried there as far as the game shows: Route 3 (...).)``, each lead only with clauses of its kind. ``said``: the
     clauses given in full above in the same prompt; one of those about a place is ``AS_ABOVE``."""
     parts = []
     for kind, lead in LEADS:

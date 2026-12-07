@@ -443,8 +443,8 @@ class Learned:
             boxes = boxes[1:]               # the box the last act ended on is not counted twice
         end = self._last.box if self._last is not None else None
         end = _flat(end) if end else None
-        if end and (not boxes or boxes[-1] != end):
-            boxes.append(end)
+        if end and (boxes[-1] != end if boxes else end != self._last_box):
+            boxes.append(end)               # the box on screen, only when it newly appeared in this act (WP8.41)
         self._last_box = end
         start_foe = self._foe
         if self._act_start is not None and self._act_start.mode == "battle" and self._act_start.foe:
@@ -696,18 +696,18 @@ class Learned:
                 prio += 15
             lines.append(_Line("Battles", prio, text))
         here_foes = sorted((sp for sp, r in self.foes.items() if location and r.places.get(location)),
-                           key=lambda sp: -self.foes[sp].places.get(location, 0))
+                           key=lambda sp: (-self.foes[sp].places.get(location, 0), sp))
         if here_foes:
             parts = [f"{sp} ({_times(self.foes[sp].places[location])})" for sp in here_foes]
             lines.append(_Line("Battles", 48, f"Met in battle in {location}: ", parts))
-        for sp in sorted(self.foes, key=lambda s: -self.foes[s].last):
+        for sp in sorted(self.foes, key=lambda s: (-self.foes[s].last, s)):
             if sp == foe_now or not _matches(goal, sp):
                 continue
             text = self._foe_line(sp, moves_now, now, full=False)
             if text:
                 lines.append(_Line("Battles", 62, text))
         lost = sorted((sp for sp, r in self.foes.items() if r.wild.get("lost") or r.trainer.get("lost")),
-                      key=lambda s: -self.foes[s].last)
+                      key=lambda s: (-self.foes[s].last, s))
         if lost and not in_battle:
             parts = [f"{sp} ({_times((self.foes[sp].wild.get('lost', 0) + self.foes[sp].trainer.get('lost', 0)))})"
                      for sp in lost]
@@ -719,7 +719,7 @@ class Learned:
 
         # Items
         held = last.items if last is not None else {}
-        for name in sorted(self.items, key=lambda n: (n not in held, -self.items[n].last)):
+        for name in sorted(self.items, key=lambda n: (n not in held, -self.items[n].last, n)):
             text = self._item_line(name, held)
             if text:
                 prio = 52 if name in held else 25
@@ -728,7 +728,7 @@ class Learned:
                 if _matches(goal, name):
                     prio += 15
                 lines.append(_Line("Items", prio, text))
-        got_held = [n for n in sorted(self.got, key=lambda n: -self.got[n].act) if n in held]
+        got_held = [n for n in sorted(self.got, key=lambda n: (-self.got[n].act, n)) if n in held]
         if got_held:
             bears = any(_matches(goal, n) or self.got[n].place == location for n in got_held)
             parts = [self._got_words(n, now) for n in got_held]
@@ -760,11 +760,11 @@ class Learned:
                 if not counts:
                     continue
                 n = sum(counts.values())
-                how = ", ".join(f"{v} {k}" for k, v in sorted(counts.items(), key=lambda kv: -kv[1]) if v)
+                how = ", ".join(f"{v} {k}" for k, v in sorted(counts.items(), key=lambda kv: (-kv[1], kv[0])) if v)
                 outs.append(f"{n} {'wild' if kind == 'wild' else 'with a trainer'} ({how})")
             bits.append(("earlier battles with it: " if full else "battles with it: ") + ", ".join(outs))
         judged = []
-        for (move, foe), rec in sorted(self.mine.items(), key=lambda kv: (kv[0][0] not in moves_now, -kv[1].used)):
+        for (move, foe), rec in sorted(self.mine.items(), key=lambda kv: (kv[0][0] not in moves_now, -kv[1].used, kv[0])):
             if foe != sp or not rec.used:
                 continue
             judged.append(f"{move} {_judged(rec, against=True)}")
@@ -772,7 +772,7 @@ class Learned:
             bits.append("your moves on it: " + "; ".join(judged))
         if r is not None and r.moves:
             theirs = [f"{m}{' (' + _judged(rec, against=False) + ')' if _any_result(rec) else ''}"
-                      for m, rec in sorted(r.moves.items(), key=lambda kv: -kv[1].used)]
+                      for m, rec in sorted(r.moves.items(), key=lambda kv: (-kv[1].used, kv[0]))]
             bits.append("its moves seen: " + ", ".join(theirs))
         return f"{head}: " + "; ".join(bits) + "." if bits else None
 
@@ -795,7 +795,7 @@ class Learned:
                      "none": "no effect on"}
             bits = []
             for k in ("super", "weak", "none"):
-                g = sorted(groups[k], key=lambda fn: (fn[0] != foe_now, -fn[1]))
+                g = sorted(groups[k], key=lambda fn: (fn[0] != foe_now, -fn[1], fn[0]))
                 if not g:
                     continue
                 shown = [f"{f} ({_times(n)})" for f, n in g[:MAX_FOES_PER_MOVE]]
@@ -811,7 +811,7 @@ class Learned:
             n = sum(counts.values())
             if not n:
                 continue
-            how = ", ".join(f"{v} {k}" for k, v in sorted(counts.items(), key=lambda kv: -kv[1]) if v)
+            how = ", ".join(f"{v} {k}" for k, v in sorted(counts.items(), key=lambda kv: (-kv[1], kv[0])) if v)
             parts.append(f"{n} {word} ({how})")
         return ("Battles counted so far: " + "; ".join(parts) + ".") if parts else None
 
@@ -832,7 +832,7 @@ class Learned:
                     hp = r.hp
                     said.append(f"restored {hp[0]} HP" if len(hp) == 1 else f"restored {hp[0]} to {hp[-1]} HP")
                 said += [f'"{t}"' + (f" ({_times(n)})" if n > 1 else "") for t, n in
-                         sorted(r.effects.items(), key=lambda kv: -kv[1])[:2]]
+                         sorted(r.effects.items(), key=lambda kv: (-kv[1], kv[0]))[:2]]
                 bits.append(f"used {_times(r.used)}" + (": " + ", ".join(said) if said else ""))
         if r.no_effect:
             bits.append(f'"It won\'t have any effect." {_times(r.no_effect)}, and it stayed in the bag')
@@ -854,8 +854,8 @@ class Learned:
         maps = dict(ex.maps)
         label = {k: m.name for k, m in maps.items()}
 
-        def dist(k: str) -> tuple[int, int]:
-            return (hops.get(k, 999), -maps[k].visit)
+        def dist(k: str) -> tuple[int, int, str]:
+            return (hops.get(k, 999), -maps[k].visit, k)
 
         def away(k: str) -> str:
             h = hops.get(k)

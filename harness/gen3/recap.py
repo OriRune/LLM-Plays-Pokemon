@@ -22,6 +22,12 @@ heading the recap lists them under) and ``rank`` (lower comes first and is cut l
 - rank 20 to 22: items gained and items gone from the bag, by kind with quantities (``facts.snapshot.bag``;
   "gone" covers used, sold, tossed and handed over: the bag does not say which).
 - rank 30 to 32: who a dialog opened with when the adapter named them (trainers, speakers), signs read.
+
+Each point says what the model must have been shown for a recap to repeat it (``needs``, WP8.41: ``facts``
+for what the facts block says, ``feedback`` for the result line, ``text`` for the game's text, ``map`` for what
+the text map's note said stood on a tile), with a plainer ``alt`` where one is worth keeping: a blocked tile
+without what stood there, a stop without its quote, a sign without its place. The core shows a point only as
+the run's switches allow and logs them all.
 """
 from __future__ import annotations
 
@@ -41,6 +47,9 @@ _DIALOG_WITH = re.compile(r"a dialog opened with (.+?) at \((\d+),(\d+)\)")
 _SIGN = re.compile(r"(?:walked into|read|opened) the sign at \((\d+),(\d+)\)")
 _MOVED = re.compile(r"The game moved you to \((\d+),(\d+)\)")
 
+FEEDBACK = ("feedback",)
+"""A point read from the result line the model was shown (``action_feedback``)."""
+
 _OUTCOME_CAT = {
     "won": ("Battles won", 8),
     "lost": ("Battles lost", 6),
@@ -50,8 +59,11 @@ _OUTCOME_CAT = {
 }
 
 
-def _point(cat: str, text: str, rank: int, place: str | None, n: int = 1, key: str | None = None) -> dict[str, Any]:
-    out: dict[str, Any] = {"cat": cat, "text": text, "rank": rank, "n": n}
+def _point(cat: str, text: str, rank: int, place: str | None, n: int = 1, key: str | None = None,
+           needs: tuple[str, ...] = ("facts",), alt: tuple[str, tuple[str, ...]] | None = None) -> dict[str, Any]:
+    out: dict[str, Any] = {"cat": cat, "text": text, "rank": rank, "n": n, "needs": list(needs)}
+    if alt is not None:
+        out["alt"] = {"text": alt[0], "needs": list(alt[1])}
     if rank <= 5:
         out["tally"] = True       # a failure: the heading says how many times in all
     if place:
@@ -119,21 +131,34 @@ def _feedback_points(view: dict[str, Any], place: str | None) -> list[dict[str, 
     for m in _BLOCKED.finditer(fb):
         tile = (m.group(1), m.group(2))
         what = _what_blocked(note, tile) if note else None
-        out.append(_point("Blocked moving into", f"({tile[0]},{tile[1]})" + (f", {what}" if what else ""), 2, place))
+        plain = f"({tile[0]},{tile[1]})"
+        if what:   # the note is shown with the result line only under the text map (tile_grid)
+            out.append(_point("Blocked moving into", f"{plain}, {what}", 2, place, needs=FEEDBACK + ("map",),
+                              alt=(plain, FEEDBACK)))
+        else:
+            out.append(_point("Blocked moving into", plain, 2, place, needs=FEEDBACK))
     for m in _NO_WAY_TILE.finditer(fb):
-        out.append(_point("No way found to", f"({m.group(1)},{m.group(2)})", 3, place))
+        out.append(_point("No way found to", f"({m.group(1)},{m.group(2)})", 3, place, needs=FEEDBACK))
     for m in _NO_WAY_PLACE.finditer(fb):
-        out.append(_point("No way found to", m.group(1), 3, place))
+        out.append(_point("No way found to", m.group(1), 3, place, needs=FEEDBACK))
     if _MOVED.search(fb):
         said = _quote(seen) or _quote([(extra.get("dialog_text") or "")])
-        out.append(_point("Stopped by a message", said or "a message", 4, place))
+        if said:
+            out.append(_point("Stopped by a message", said, 4, place, needs=FEEDBACK + ("text",),
+                              alt=("a message", FEEDBACK)))
+        else:
+            out.append(_point("Stopped by a message", "a message", 4, place, needs=FEEDBACK))
     for m in _NOT_ENTRY.finditer(fb):
-        out.append(_point("Could not choose", f'"{m.group(1)}"', 5, None))   # a menu is no place
+        out.append(_point("Could not choose", f'"{m.group(1)}"', 5, None, needs=FEEDBACK))   # a menu is no place
     for m in _DIALOG_WITH.finditer(fb):
-        out.append(_point("Talked to", m.group(1), 30, place))
+        out.append(_point("Talked to", m.group(1), 30, place, needs=FEEDBACK))
     for m in _SIGN.finditer(fb):
-        where = f"{place} " if place else ""   # a tile means something only with its place
-        out.append(_point("Signs read", f"{where}({m.group(1)},{m.group(2)})", 32, place))
+        tile = f"({m.group(1)},{m.group(2)})"
+        if place:   # a tile means something only with its place, which the facts name
+            out.append(_point("Signs read", f"{place} {tile}", 32, place, needs=FEEDBACK + ("facts",),
+                              alt=(tile, FEEDBACK)))
+        else:
+            out.append(_point("Signs read", tile, 32, place, needs=FEEDBACK))
     return out
 
 

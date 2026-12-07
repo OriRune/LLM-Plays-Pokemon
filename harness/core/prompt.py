@@ -1525,7 +1525,7 @@ def _knowledge_sections(
             ("goals", _section(REVIEW_TITLE, "\n".join(review_lines))),
             *_waiting_section(knowledge),
             *_set_aside_section(knowledge),
-            *_entry_sections(shown, others, known_title, show_place, memory_names=memory_names),
+            *_entry_sections(shown, others, known_title, show_place, claims, memory_names),
         ]
     goal_lines = _stamped_goal_lines(knowledge, show_place, now, stale_turns, ages, goal_notes, claims)
     hidden = _expired_claims(knowledge, claims, now, expiry_turns)
@@ -1670,7 +1670,8 @@ class Prompt:
 
 SECTION_SWITCHES: dict[str, str | None] = {
     "rules": None, "tips": "tips", "character": "character", "said_here": "character", "summary": "turn_summary",
-    "notes": "notes", "events": "event_log", "asked": "asked_line", "pinned": "knowledge_base",
+    "notes": "notes", "events": "event_log", "asked": "asked_line", "game_knowledge": "game_knowledge",
+    "recap": "recap", "pinned": "knowledge_base",
     "goals": "knowledge_base", "step": "intent", "side_goals": "side_goals", "set_aside": "knowledge_base",
     "waiting": "goal_ladder",
     "guesses": "knowledge_base", "knowledge": "knowledge_base", "knowledge_names": "knowledge_base",
@@ -1680,7 +1681,8 @@ SECTION_SWITCHES: dict[str, str | None] = {
     "operator": None, "hint": None,
 }
 """The help switch that adds each part of a turn's prompt (None: always there, or added by the operator). The
-tips section is also shown, without the switch, while the operator has tips."""
+tips section is also shown, without the switch, while the operator has tips. The lines of ``claim_check`` and
+``clues`` have no part of their own: they sit in the goals, the memory, the notes and the result."""
 
 
 def section_spans(system: str, head: Sequence[tuple[str, str]], tail: Sequence[tuple[str, str]],
@@ -2088,20 +2090,24 @@ def _review_label_text(kind: str, label: str) -> str:
 
 def _review_lines(
     knowledge: KnowledgeBase, ctx: GoalReviewContext, switches: HelpConfig, now: int | None,
-    stale_turns: int, notes: Mapping[str, str] | None,
+    stale_turns: int, notes: Mapping[str, str] | None, claims: ClaimChecker | None = None,
 ) -> list[str]:
     """The review section's body: under ``loop_detection`` one line on when something new was last met,
     then one block per goal (and with ``side_goals`` per side goal): its label and text with its tag, the
     adapter's note under ``goal_check``, how many reviews it was kept through and the plan written when
-    last kept, and, at the limit, what a keep needs. Facts the core holds; nothing about the game."""
+    last kept, and, at the limit, what a keep needs. Facts the core holds; nothing about the game. ``claims``
+    (WP8.38, WP8.41): a goal holding a negative route claim gets its line under it, as in the goals section."""
     show_place = switches.ram_facts
     lines: list[str] = []
     if switches.loop_detection and ctx.since_new is not None:
         lines.append(f"You last met something new (new ground, a person or text) {_turns_ago(ctx.since_new)}.")
     for kind, label, goal in knowledge.review_targets(switches.side_goals):
         stamp = knowledge.goal_stamp(goal) if kind == GOAL else knowledge.side_goal_stamp(goal)
+        claim = _claim_note(claims, "goal" if kind == GOAL else "side_goal", goal, goal,
+                            _review_label_text(kind, label).lower(), written=stamp.place if stamp else None,
+                            turn=stamp.turn if stamp else None, about=stamp.about if stamp else None)
         lines.append(f"{_review_label_text(kind, label)}: {goal}"
-                     f"{goal_stamp_text(stamp, show_place, now, stale_turns, True)}{_goal_note(notes, goal)}")
+                     f"{goal_stamp_text(stamp, show_place, now, stale_turns, True)}{_goal_note(notes, goal)}{claim}")
         record = knowledge.goal_review(kind, goal)
         if record is None or record.kept == 0:
             continue
@@ -2425,8 +2431,12 @@ def build_reflection_prompt(
     tips: Sequence[Tip] | None = None,
     game_knowledge: str | None = None,
     step_text: str | None = None,
+    claims: ClaimChecker | None = None,
 ) -> Prompt:
-    """The reflection call's prompt. ``game_knowledge`` is shown as in ``build_prompt`` (WP8.33). ``step_text``
+    """The reflection call's prompt. ``claims`` (WP8.38, WP8.41): the loop's checker, as in ``build_prompt``:
+    the claims of the goals (also in the review), side goals, entries and place notes shown are found and
+    logged in it, and their lines shown only under ``claim_check``; ``prompt.memory_names`` applies here too.
+    ``game_knowledge`` is shown as in ``build_prompt`` (WP8.33). ``step_text``
     (``intent.StepKeeper.reflection_text``) is shown after the goals only under ``intent``, as in ``build_prompt``.
     ``goal_notes`` and ``Observation.events_text`` are shown as in
     ``build_prompt`` (``goal_check``, ``event_log``). ``observation`` is the game as it is now
@@ -2485,16 +2495,19 @@ def build_reflection_prompt(
         body.append(("asked", _section(ASKED_TITLE, observation.asked_text.strip("\n"))))
     body += game_knowledge_section(config, game_knowledge)
     notes = goal_notes if switches.goal_check and switches.ram_facts else None
-    review_lines = (_review_lines(knowledge, review, switches, turn, config.prompt.goal_stale_turns, notes)
+    if claims is not None:
+        claims.show = bool(getattr(switches, "claim_check", False) and switches.knowledge_base and switches.ram_facts)
+    review_lines = (_review_lines(knowledge, review, switches, turn, config.prompt.goal_stale_turns, notes, claims)
                     if review_on else None)
     body += _knowledge_sections(knowledge, "\n".join(context_parts), config.prompt.reflection_knowledge_tokens, (), "What you know", unmatched=True,
                                 side_goals=switches.side_goals, show_place=switches.ram_facts, now=turn,
                                 stale_turns=config.prompt.goal_stale_turns, ages=True,
-                                goal_notes=notes, review_lines=review_lines)
+                                goal_notes=notes, review_lines=review_lines, claims=claims,
+                                memory_names=config.prompt.memory_names)
     if getattr(switches, "intent", False) and switches.knowledge_base and step_text and step_text.strip():
         _insert_after(body, "goals", ("step", _section(STEP_TITLE, clean_line(step_text))))
     if switches.place_notes:
-        body.append(_place_notes_section(knowledge, observation.location))
+        body.append(_place_notes_section(knowledge, observation.location, claims))
     if review_on:
         task = _REFLECTION_TASK_ESCALATION_REVIEW if escalated else _REFLECTION_TASK_REVIEW_HEAD
         task += _review_task(knowledge, review, switches.side_goals)

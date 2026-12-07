@@ -314,11 +314,11 @@ def test_rom_turn_7700_ways_used_answer_the_claims_the_player_disproved(bridge):
     a = _adapter(bridge, "qwen4_turn7700.state")
     line = _line(a, "cerulean_east_blocked: Cerulean City east part south exit at y=32 is blocked by Cut trees. "
                     "Cannot proceed south to Vermilion without HM01 Cut.")
-    assert line.startswith(f"({EVIDENCE_USED}: From Cerulean City you have reached Vermilion City, through Route 5 "
+    assert line.startswith(f"({EVIDENCE_USED}: Exits you have gone through lead from Cerulean City to Vermilion City, through Route 5 "
                            "(part around (18,18)), Underground Path - North Entrance, Underground Path - North South "
                            f"Tunnel and 2 more places. {EVIDENCE_OPEN}: In Cerulean City, its east side was never seen;")
     line = _line(a, "mt_moon_no_cerulean_exit: Mt. Moon has no direct exit to Cerulean City.")
-    assert line.startswith(f"({EVIDENCE_USED}: From Mt. Moon you have reached Cerulean City, through Route 4.")
+    assert line.startswith(f"({EVIDENCE_USED}: Exits you have gone through lead from Mt. Moon to Cerulean City, through Route 4.")
     assert f"{EVIDENCE_CLOSED}: Mt. Moon (last there 2354 turns ago).)" in line
     # a place only listed as a way that is ("only exits ... to X") gives no way used
     assert EVIDENCE_USED not in _line(a, "Route 3: the only exits are to Pewter City, the east is blocked.")
