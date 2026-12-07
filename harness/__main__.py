@@ -9,8 +9,9 @@ Commands::
 
     run CONFIG.toml [--scenario NAME] [--trials N] [--preset NAME] [--model-name NAME]
                     [--base-url URL] [--seed N] [--budget N] [--verbose]
-                    [--watch [--watch-speed X] [--watch-read-speed CPS]] [--no-stream] [--story]
+                    [--watch] [--serve] [--watch-speed X] [--watch-read-speed CPS] [--no-stream] [--story]
                     [--resume SOURCE [--fresh-memory]] [--paused]
+    watch RUN_OR_TRIAL_DIR
     summary RUN_DIR
     scenarios [CONFIG.toml]
     replay TRIAL_DIR
@@ -55,6 +56,13 @@ With the FireRed adapter the window also gets each text box as the game shows it
 advances a finished box (pressed by the model or by auto-advance) the picture is held for a
 reading time: ``--watch-read-speed`` characters a second (default 25, 0 for no pauses), see
 ``harness.emu.watched``. The pauses change nothing in the game.
+
+``run --serve`` shares the run on its live bus (``harness.live.bus``): a Unix socket ``live.sock`` in the
+run folder and ``live.json`` beside it, with no window. It paces the game and streams the reply as
+``--watch`` does, whether or not anyone is attached. ``watch RUN_OR_TRIAL_DIR`` (or a folder of runs: the
+newest live one) opens the watch window on such a run: it shows the last 200 turns first, then the live
+game; closing it leaves the run going, and it can be opened again. Its keys write the trial's operator
+queue as the ``--watch`` window's do. ``--watch --serve`` gives both: the window as before, and the bus.
 
 Exit codes: 0 done; 1 a replay diverged; 2 configuration or usage error;
 3 unknown scenario; 4 the adapter refused (a ROM it does not know, a missing
@@ -153,14 +161,18 @@ def _parser() -> argparse.ArgumentParser:
     run.add_argument("-v", "--verbose", action="store_true", help="print one line per turn")
     run.add_argument("--watch", action="store_true",
                      help="open a window that shows the game and the model's thinking while the run goes on")
+    run.add_argument("--serve", action="store_true",
+                     help="share the run on a live bus (live.sock and live.json in the run folder), with no window: "
+                          "`python -m harness watch RUN_DIR` opens a window on it at any time, and closing that "
+                          "window leaves the run going. With --watch: the window as before, and the bus too")
     run.add_argument("--watch-speed", type=float, metavar="X",
-                     help="game speed in the window, in times real time (default 2; 0 = as fast as possible)")
+                     help="with --watch or --serve: game speed, in times real time (default 2; 0 = as fast as possible)")
     run.add_argument("--watch-read-speed", type=float, metavar="CPS",
-                     help="with --watch: before a finished text box is advanced, hold the picture long enough to read "
+                     help="with --watch or --serve: before a finished text box is advanced, hold the picture long enough to read "
                           "it at this many characters a second (0.8 to 4 s a box, less above speed x2, none at max; "
                           "default 25; 0 = no pauses)")
     run.add_argument("--no-stream", action="store_true",
-                     help="read each reply whole, even with --watch (which otherwise streams it into the window); "
+                     help="read each reply whole, even with --watch or --serve (which otherwise stream it to the watchers); "
                           "overrides model.stream")
     run.add_argument("--resume", metavar="SOURCE",
                      help="continue from a save: a save name, a .state checkpoint, a trial folder or a run folder "
@@ -198,6 +210,10 @@ def _parser() -> argparse.ArgumentParser:
 
     compare = sub.add_parser("compare", help="a table across runs")
     compare.add_argument("run_dirs", type=Path, nargs="+")
+
+    watch = sub.add_parser("watch", help="open the watch window on a live run started with --serve; closing it leaves the run going")
+    watch.add_argument("run_dir", type=Path,
+                       help="the run folder (or a trial folder in it, or a folder of runs: the newest live one)")
 
     view = sub.add_parser("view", help="open a window on a finished trial, one turn at a time")
     view.add_argument("trial_dir", type=Path, help="a trial folder (runs/<run>/trial_1), or a run folder with one trial")
@@ -265,6 +281,8 @@ def main(
             return EXIT_OK
         if args.command == "view":
             return _cmd_view(args)
+        if args.command == "watch":
+            return _cmd_watch(args)
         if args.command == "save":
             return _cmd_save(args, adapter_factory)
         if args.command == "saves":
@@ -348,18 +366,18 @@ def _cmd_run(args: argparse.Namespace, adapter_factory: AdapterFactory, model_fa
             "model.base_url": args.base_url,
             "run.base_seed": args.seed,
             "story.enabled": True if args.story else None,
-            # --watch streams the reply into the window; --no-stream (or no --watch) leaves the config's own setting
-            "model.stream": False if args.no_stream else (True if args.watch else None),
+            # --watch and --serve stream the reply to watchers; --no-stream (or neither) leaves the config's own setting
+            "model.stream": False if args.no_stream else (True if args.watch or args.serve else None),
         }.items()
         if value is not None
     }
     config = apply_overrides(config, overrides)
-    if args.watch_speed is not None and not args.watch:
-        raise ConfigError("--watch-speed needs --watch")
+    if args.watch_speed is not None and not (args.watch or args.serve):
+        raise ConfigError("--watch-speed needs --watch or --serve")
     if args.watch_speed is not None and args.watch_speed < 0:
         raise ConfigError("--watch-speed must be 0 (as fast as possible) or positive")
-    if args.watch_read_speed is not None and not args.watch:
-        raise ConfigError("--watch-read-speed needs --watch")
+    if args.watch_read_speed is not None and not (args.watch or args.serve):
+        raise ConfigError("--watch-read-speed needs --watch or --serve")
     if args.watch_read_speed is not None and args.watch_read_speed < 0:
         raise ConfigError("--watch-read-speed must be 0 (no reading pauses) or positive")
     source = resolve_source(args.resume, config.run.saves_dir) if resuming else None
@@ -373,36 +391,53 @@ def _cmd_run(args: argparse.Namespace, adapter_factory: AdapterFactory, model_fa
         _out(format_turn_line(trial.n, record))
 
     session = None
+    bus = None
     observer: Callable[[str, dict[str, Any]], None] | None = None
     stop = _StopFlag()
     make_adapter: Callable[[], Adapter] = lambda: adapter_factory(config)  # noqa: E731
-    if args.watch:
+    if args.watch or args.serve:
+        from harness.emu.watched import DEFAULT_READ_SPEED
+
         streaming = config.model.stream and hasattr(model, "on_delta")  # a stand-in model has no stream
         shown = config
         if source is not None:
             shown = apply_overrides(config, {"run.scenario": args.scenario or RESUME_SCENARIO, "run.trials": 1})
-        session = open_watch_session(shown, 2.0 if args.watch_speed is None else args.watch_speed, stream=streaming,
-                                     context_window=_context_window(model))
-        if session is not None and streaming:
-            model.on_delta = session.on_delta  # the reply, piece by piece, into the window
-        observer = session.observer if session is not None else None
-        if session is not None and adapter_factory is gen3_adapter_factory:
-            from harness.emu.watched import DEFAULT_READ_SPEED, WatchedBridge
+        speed = 2.0 if args.watch_speed is None else args.watch_speed
+        read_speed = DEFAULT_READ_SPEED if args.watch_read_speed is None else args.watch_read_speed
+        context_window = _context_window(model)
+        if args.watch:
+            session = open_watch_session(shown, speed, stream=streaming, context_window=context_window)
+        if args.serve:
+            from harness.live.bus import BusSink
 
-            read_speed = DEFAULT_READ_SPEED if args.watch_read_speed is None else args.watch_read_speed
+            hello = {**watch_hello(shown, streaming, context_window), "speed": speed, "read_speed": read_speed}
+            bus = BusSink(hello, speed=speed, read_speed=read_speed, say=_err)
+        sink: Any = None
+        if session is not None and bus is not None:
+            from harness.live.bus import TeeSink
+
+            sink = TeeSink(session.sink, bus)
+        else:
+            sink = session.sink if session is not None else bus
+        if sink is not None and streaming:
+            model.on_delta = sink.send_delta  # the reply, piece by piece, to the watchers
+        observer = sink.observer if sink is not None else None
+        if sink is not None and adapter_factory is gen3_adapter_factory:
+            from harness.emu.watched import WatchedBridge
+
             watched: list[WatchedBridge] = []  # the bridge of the trial being played
 
             def make_adapter() -> Adapter:
                 def wrap(bridge: Any) -> WatchedBridge:
-                    watched[:] = [WatchedBridge(bridge, session.sink, session.speed, read_speed=read_speed, should_stop=stop)]
+                    watched[:] = [WatchedBridge(bridge, sink, speed, read_speed=read_speed, should_stop=stop)]
                     return watched[0]
                 return gen3_adapter_factory(config, wrap)
 
-            if read_speed > 0:
-                forward = session.observer
+            if read_speed > 0 or bus is not None:  # a bus subscriber may turn reading pauses on later
+                forward = sink.observer
 
                 def observer(name: str, data: dict[str, Any]) -> None:
-                    forward(name, data)  # to the window first, so the box is on its way while the picture is held
+                    forward(name, data)  # to the watchers first, so the box is on its way while the picture is held
                     if name == "text_box" and watched:
                         watched[0].text_box(data)  # the reading pause, before the press that advances the box
 
@@ -437,6 +472,8 @@ def _cmd_run(args: argparse.Namespace, adapter_factory: AdapterFactory, model_fa
     finally:
         if not closed:  # the run ended some other way (an exception): still say what is on disk
             _print_closing(args, trial_dirs)
+        if bus is not None:  # attached windows keep showing the end; live.json says the run has ended
+            bus.finish(report_text or "The run stopped before it could write its report.")
         if session is not None:
             interactive = sys.stdout.isatty() and sys.stdin.isatty()
             linger = bool(report_text) and interactive and session.sink.alive
@@ -474,7 +511,8 @@ def continue_command(args: argparse.Namespace, run_dir: Path) -> str:
                         ("--watch-read-speed", args.watch_read_speed)):
         if value is not None:
             parts += [flag, str(value)]
-    for flag, on in (("-v", args.verbose), ("--watch", args.watch), ("--no-stream", args.no_stream), ("--story", args.story)):
+    for flag, on in (("-v", args.verbose), ("--watch", args.watch), ("--serve", args.serve), ("--no-stream", args.no_stream),
+                     ("--story", args.story)):
         if on:
             parts.append(flag)
     return " ".join(shlex.quote(p) for p in parts)
@@ -512,7 +550,12 @@ def open_watch_session(config: Config, speed: float, stream: bool | None = None,
     ``context_window`` is the model's context size in tokens when the server said."""
     from harness.live.session import open_session
 
-    hello = {
+    return open_session(watch_hello(config, stream, context_window), speed=speed, warn=_err)
+
+
+def watch_hello(config: Config, stream: bool | None = None, context_window: int | None = None) -> dict[str, Any]:
+    """What a watch window is told first about the run (``protocol``'s ``hello``)."""
+    return {
         "model": config.model.name,
         "preset": config.help.preset,
         "scenario": config.run.scenario,
@@ -520,7 +563,28 @@ def open_watch_session(config: Config, speed: float, stream: bool | None = None,
         "stream": config.model.stream if stream is None else stream,
         "context_window": context_window,
     }
-    return open_session(hello, speed=speed, warn=_err)
+
+
+# --------------------------------------------------------------------------
+# watch
+# --------------------------------------------------------------------------
+
+
+def _cmd_watch(args: argparse.Namespace) -> int:
+    from harness.live.attach import attach_window
+    from harness.live.bus import NoLiveRun, find_live
+    from harness.live.session import display_available
+
+    try:
+        info = find_live(args.run_dir)
+    except NoLiveRun as exc:
+        _err(f"error: {exc}")
+        return EXIT_CONFIG
+    if not display_available():
+        _err("error: no display found (DISPLAY is not set), so there is nowhere to open the window")
+        return EXIT_CONFIG
+    _err(f"Watching {scrub_home(str(info.run_dir))}: closing the window leaves the run going.")
+    return attach_window(info, say=_err)
 
 
 # --------------------------------------------------------------------------

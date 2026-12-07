@@ -89,6 +89,12 @@ class PipeSink:
     def send_end(self, report: str) -> None:
         self._put(P.END, report)
 
+    def send_pacing(self, speed: float, read_speed: float) -> None:
+        """Another watcher (a bus subscriber, ``harness.live.bus.TeeSink``) changed the pacing: the window
+        shows the new speed. The run already uses it."""
+        self._speed = float(speed)
+        self._put(P.PACING, {"speed": float(speed), "read_speed": float(read_speed)})
+
     def observer(self, name: str, data: dict[str, Any]) -> None:
         """The loop's observer (``run_scenario(observer=...)``): forward every event."""
         self.send_event(name, data)

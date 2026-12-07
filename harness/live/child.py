@@ -4,12 +4,18 @@
 imports pygame only here, so the run's own process never does. It ignores Ctrl-C (the
 terminal sends it to the whole process group; the run handles it and the window keeps
 showing the final state) and leaves when the person closes the window or the pipe ends.
+
+``window_loop(link, ...)`` is the window itself, fed by any ``link``: the pipe above, or a
+live bus subscription (``harness.live.attach``, ``python -m harness watch``). A link has
+``poll() -> bool`` (a message is waiting), ``recv() -> (kind, payload)`` (the messages of
+``harness.live.protocol``; ``EOFError`` or ``OSError`` when the other end is gone) and
+``send(kind, payload)`` (what the window asks for).
 """
 from __future__ import annotations
 
 import os
 import signal
-from typing import Any
+from typing import Any, Callable
 
 from harness.live import protocol as P
 
@@ -18,8 +24,31 @@ KEY_REPEAT = (400, 35)  # ms before a held key repeats, ms between repeats (edit
 REDRAW_EVERY_S = 0.1  # the clock and the "thinking... 7.2 s" timer move even when nothing arrives
 
 
+class PipeLink:
+    """The window's end of the run's pipe (pickled ``protocol`` messages)."""
+
+    def __init__(self, conn: Any):
+        self.conn = conn
+
+    def poll(self) -> bool:
+        return self.conn.poll()
+
+    def recv(self) -> tuple[str, Any]:
+        return P.decode(self.conn.recv_bytes())
+
+    def send(self, kind: str, payload: Any) -> None:
+        _send(self.conn, kind, payload)
+
+
 def window_main(conn: Any) -> None:
     signal.signal(signal.SIGINT, signal.SIG_IGN)
+    window_loop(PipeLink(conn))
+
+
+def window_loop(link: Any, *, title: str = "LLM plays Pokémon: live",
+                setup: Callable[[Any], None] | None = None) -> None:
+    """Open the window and run it until the person closes it or the link ends. ``setup(window)`` runs
+    once the ``LiveWindow`` exists (the attached window marks itself as such)."""
     os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
     try:
         import pygame
@@ -27,12 +56,14 @@ def window_main(conn: Any) -> None:
         from harness.live.display import Display
         from harness.live.window import LiveWindow
 
-        display = Display("LLM plays Pokémon: live")  # resizable; F11 for full screen
-        window = LiveWindow(lambda kind, payload: _send(conn, kind, payload))
+        display = Display(title)  # resizable; F11 for full screen
+        window = LiveWindow(link.send)
+        if setup is not None:
+            setup(window)
     except Exception as exc:  # no display, no pygame, no font: tell the run and go
-        _send(conn, P.FAILED, f"{type(exc).__name__}: {exc}")
+        link.send(P.FAILED, f"{type(exc).__name__}: {exc}")
         return
-    _send(conn, P.READY, None)
+    link.send(P.READY, None)
 
     import time
 
@@ -51,8 +82,8 @@ def window_main(conn: Any) -> None:
         while True:
             try:
                 ended = False
-                while conn.poll():
-                    kind, payload = P.decode(conn.recv_bytes())
+                while link.poll():
+                    kind, payload = link.recv()
                     window.handle_message(kind, payload)
                     ended = ended or kind == P.END
             except (EOFError, OSError):
@@ -63,11 +94,11 @@ def window_main(conn: Any) -> None:
                 snapshot = os.environ.get("HARNESS_WATCH_SNAPSHOT")  # for tests: what the window showed at the end
                 if snapshot:
                     pygame.image.save(display.surface, snapshot)
-                _send(conn, P.SEEN_END, None)
+                link.send(P.SEEN_END, None)
             for event in pygame.event.get():
                 if event.type == pygame.QUIT:
                     window.on_close()
-                    _send(conn, P.QUIT, None)
+                    link.send(P.QUIT, None)
                     return
                 if display.handle(event):  # a resize or F11
                     window.dirty = True
@@ -82,7 +113,7 @@ def window_main(conn: Any) -> None:
                     # Ctrl+Q is the window's own key now: save and stop the run (it no longer closes the window)
                     if window.handle_key(event.key, getattr(event, "unicode", ""), event.mod):
                         window.on_close()
-                        _send(conn, P.QUIT, None)
+                        link.send(P.QUIT, None)
                         return
                     sync_repeat()
             sync_repeat()

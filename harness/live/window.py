@@ -225,6 +225,7 @@ class LiveWindow:
         self._frame: tuple[int, int, bytes] | None = None
         self._game: pygame.Surface | None = None
         self.dirty = True
+        self.attached = False  # attached to a live run's bus (python -m harness watch): the run never waits for it
 
     @property
     def scroll(self) -> LogScroll:
@@ -253,6 +254,9 @@ class LiveWindow:
             self.state.held = list(payload)
         elif kind == P.BLOCKED:
             self.state.blocked = bool(payload)
+        elif kind == P.PACING:  # another watcher changed the speed
+            if isinstance(payload, dict) and isinstance(payload.get("speed"), (int, float)):
+                self.state.speed = float(payload["speed"])
         elif kind == P.END:
             self.state.report = str(payload or "")
             if self.state.ended is None:
@@ -349,8 +353,16 @@ class LiveWindow:
 
     def on_close(self) -> None:
         """The window is closing: the run goes on without it, so a pause or the controls it holds are
-        given back (otherwise the run would wait for a window that is gone)."""
+        given back (otherwise the run would wait for a window that is gone).
+
+        An attached window (``attached``) gives back only the controls it holds, as F2 would (and lets the
+        run go on when it was running before F2); a pause stays, since the run never waits for this
+        window: it can be attached again, or resumed with ``operator DIR resume``."""
         s = self.state
+        if self.attached:
+            if s.ended is None and s.control:
+                self._toggle_control()
+            return
         if s.ended is None and (s.control or s.paused or s.blocked or s.stepping):
             if s.control:
                 s.send_operator("release")

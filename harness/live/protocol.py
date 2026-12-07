@@ -16,6 +16,7 @@ Parent to window:
 - ``keys``   list of button names held right now
 - ``blocked`` bool: the run is stopped at a step because the window asked for a pause
 - ``end``    str: the run's final report
+- ``pacing`` dict: speed, read_speed (another watcher changed the pacing: see ``harness.live.bus``)
 
 Window to parent:
 
@@ -34,6 +35,7 @@ from typing import Any
 # parent -> window
 HELLO, FRAME, EVENT, KEYS, BLOCKED, END = "hello", "frame", "event", "keys", "blocked", "end"
 DELTA = "delta"
+PACING = "pacing"
 # window -> parent
 READY, FAILED, PAUSE, SPEED, QUIT, SEEN_END = "ready", "failed", "pause", "speed", "quit", "seen_end"
 

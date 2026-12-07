@@ -36,7 +36,8 @@ x2 (``READ_FULL_SPEED``, the default) and slower, shorter in proportion above it
 eighth), none at "max" (speed 0). The speed is asked again while holding, so + and - act at once.
 A hold ends early when nobody watches any more (``alive`` False) or ``should_stop()`` says the run
 is stopping. ``read_speed`` 0 (the constructor's default) turns holds off. Like the pacing sleep,
-a hold is between frames and changes nothing in the emulator.
+a hold is between frames and changes nothing in the emulator. A sink with ``desired_read_speed()``
+(the live bus, whose subscribers may change it) gives the reading speed in place of ``read_speed``.
 """
 from __future__ import annotations
 
@@ -125,6 +126,14 @@ class WatchedBridge:
                 return value
         return self.speed
 
+    def _read_speed(self) -> float:
+        wanted = getattr(self.sink, "desired_read_speed", None)
+        if wanted is not None:
+            value = wanted()
+            if value is not None:
+                return value
+        return self.read_speed
+
     def _send(self) -> None:
         image = self.inner.frame()
         self.sink.send_frame(image.width, image.height, image.tobytes())
@@ -187,12 +196,12 @@ class WatchedBridge:
     def hold_for_reading(self, chars: int) -> float:
         """Show the newest frame and wait a reading time for ``chars`` characters; returns the seconds
         waited. Nothing is held while nobody watches, the run is stopping, or ``read_speed`` is 0."""
-        if self.read_speed <= 0 or chars <= 0 or not self._watching() or self._stopping():
+        if self._read_speed() <= 0 or chars <= 0 or not self._watching() or self._stopping():
             return 0.0
         self._flush()
         start = self._clock()
         while self._watching() and not self._stopping():
-            left = reading_seconds(chars, self.read_speed, self._speed()) - (self._clock() - start)
+            left = reading_seconds(chars, self._read_speed(), self._speed()) - (self._clock() - start)
             if left < 0.001:  # done (a sliver left over from rounding is not worth a sleep)
                 break
             self._sleep(min(left, HOLD_SLICE_S))
