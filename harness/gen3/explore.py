@@ -189,6 +189,18 @@ as before. In Qwen 4 35B's game of Dec 5, 2026 "in Route 2 (north part) (through
 not tried, 1 sign not read" (Diglett's Cave and its sign, behind a Cut tree) and "Route 2 (south
 part): 2 things not checked" (item balls behind trees) sent the model back for them for about 90
 turns while Route 2's own text said "no way found from here".
+Since WP7.55, when the parts of a place follow the objects standing there (``parts.py``, "Objects"),
+the other parts of the place the player is in count as places too: the list names their sides not
+seen that no walk from here brings into view ("in Cerulean City (east part) (through 2 exits): the
+south and east not seen"), the "Not seen yet" line says which part shows such a side ("(no way found
+from here; from the east part they come into view: the east part is 2 exits away by ways you have
+used)"), and the target's class 4 may name one ("Nothing left here. In Cerulean City (east part) (2
+exits away, first through the door at (30,11), ...): the south side has not been seen."; its identity
+is then the current map, ``_Finder._other_parts_rank``). A part the ways used reach but no reading of
+the latest visit did (always so for another part of the current place) is judged on its own ground,
+which is all mutually walkable (``_Finder._left_in``). In Qwen 4 35B's game of Dec 6, 2026 the town and
+its back yard, past House 2, were one part, and the target named a dead end of Route 4 for hundreds of
+turns while the way south was open.
 
 On the text map (WP7.13). ``map_notes`` gives what the memory knows of the tiles and people of the
 current map in the words of the text map's memory rendering (``tilemap.render(tm, notes)``, the
@@ -2035,6 +2047,36 @@ class Explorer:
                 behind |= info.behind | {t}
         return behind, m.reach - behind
 
+    def _far_sides_part(self, m: MapMemory, far: list[str], at: tuple[int, int]) -> str:
+        """For the sides no walk from here brings into view, of a place spoken of as parts (WP7.55): another known
+        part whose ground does, nearest by the ways used, as "; from the east part they come into view: the east
+        part is 2 exits away by ways you have used"; "" when there is none. Cerulean City's south and east read
+        only "(no way found from here)" while its back yard, through House 2, showed both."""
+        book = self.parts
+        mp = book.shown(m, m.key) if book is not None else None
+        if mp is None:
+            return ""
+        mine = mp.near(at)
+        found = _parts._guide(self).reached_parts(m.key).get(m.key, {})
+        best = None
+        for p in book.known(m, m.key):
+            if p == mine:
+                continue
+            shows = [s for s in far if s in _sides_in_view(m, mp.parts[p].tiles)]
+            if shows:
+                n = found.get(p)
+                rank = (n is None, n or 0, -len(shows), p)
+                if best is None or rank < best[0]:
+                    best = (rank, p, shows, n)
+        if best is None:
+            return ""
+        _, p, shows, n = best
+        word = mp.parts[p].word
+        they = "it comes" if len(far) == 1 else ("they come" if len(shows) == len(far)
+                                                  else f"the {_and([SIDE_WORDS[s] for s in shows])} come"
+                                                  if len(shows) > 1 else f"the {SIDE_WORDS[shows[0]]} comes")
+        return f"; from the {word} {they} into view: {_parts.reach_words(word, n)}"
+
     def _keep_other_parts(self, m: MapMemory, fresh: set[tuple[int, int]]) -> None:
         """Before ``reach`` takes in the reading ``fresh``: of a place of several parts, keep in
         ``reach_earlier`` what was reached in the parts ``fresh`` does not touch (WP7.50)."""
@@ -2120,7 +2162,8 @@ class Explorer:
             near = [SIDE_WORDS[s] for s in unseen if s not in far]
             words = f"to the {_and(near)}" if near else ""
             if far:
-                words += (", and " if near else "") + f"to the {_and([SIDE_WORDS[s] for s in far])} (no way found from here)"
+                words += ((", and " if near else "") + f"to the {_and([SIDE_WORDS[s] for s in far])} (no way found from "
+                          f"here{self._far_sides_part(m, far, (x, y))})")
             lines.append(f"Not seen yet: how far this place goes {words}.")
         others = sorted((o for o in self.maps.values() if o.key != key), key=lambda o: -o.visit)
         if others:
@@ -2252,12 +2295,12 @@ class Explorer:
         if unseen:
             sentences.append(f"How far this place goes to the {_and(unseen)} has not been seen.")
         if not named_any:
-            elsewhere = self._elsewhere(key)
+            elsewhere = self._elsewhere(key, ways)
             if elsewhere:
                 sentences.append(elsewhere)
         return " ".join(sentences) or None
 
-    def _elsewhere(self, key: str) -> str | None:
+    def _elsewhere(self, key: str, ways: Distances | None = None) -> str | None:
         """The places the player has been, other than ``key``, that still have something not tried
         (see "Elsewhere" in the module docstring), nearest first by the exits to go through over
         the ways the player has used (``places.PlaceGuide``), then latest visited; at most
@@ -2271,6 +2314,11 @@ class Explorer:
                     continue
                 left = _left_to_try(o, _Past(*self._past_stops(o), self._reach_of(o, part)),
                                     _parts.inside(self, o, part))
+                if o.key == key and part is not None and ways is not None:   # sides another part shows (WP7.55)
+                    view = _sides_in_view(o, self.parts.of(key).parts[part].tiles) - _sides_in_view(o, ways.tiles)
+                    unseen = [SIDE_WORDS[s] for s in SIDES if s not in o.edges and s in view]
+                    if unseen:
+                        left = left + [f"the {_and(unseen)} not seen"]
                 if left:
                     rows.append((o, part, left, _parts.unit_hops(self, key, o, part)))
         if not rows:
@@ -3219,6 +3267,7 @@ class _Finder:
         self._sides: dict[str, set[tuple[int, int]]] | None = None
         self._windows: dict[str, _Window] = {}
         self._near: set[tuple[int, int]] | None = None
+        self._left: dict = {}          # ``_left_in`` of each place and part, while ``targets_done`` stays
 
     # --- shared ------------------------------------------------------------------------
 
@@ -3289,15 +3338,42 @@ class _Finder:
     def left_rank(self, key: str) -> tuple[int, int, int] | None:
         """The rank of place ``key`` for a class-4 target, as ``elsewhere`` orders places (``_place_rank``
         of the kind of what it has left, ``_left_in``, and the exits from here to it), or None when it
-        has nothing left."""
+        has nothing left. The current place: the best of its other parts (WP7.55)."""
         from harness.gen3.places import PlaceGuide       # places.py imports this module
         o = self.ex.maps.get(key)
         if o is None:
             return None
         guide = PlaceGuide(self.ex)
         hops = guide.hops_from(self.m.key)
+        if key == self.m.key:
+            return self._other_parts_rank(o, guide, hops)
         found = self._left_in(o, guide, hops) if key in hops else None
         return _place_rank(found[0], hops[key]) if found is not None else None
+
+    def _my_part(self) -> int | None:
+        """The part of the current place the player stands in, when it is spoken of as parts; else None."""
+        book = self.ex.parts
+        mp = book.shown(self.m, self.m.key) if book is not None else None
+        if mp is None:
+            return None
+        p = mp.near(self.at)
+        return p if p in book.known(self.m, self.m.key) else None
+
+    def _other_parts_rank(self, o: MapMemory, guide, hops) -> tuple[int, int, int] | None:
+        """The best rank (``_place_rank``) of the current place's known parts other than the player's that the
+        ways used reach and that have something left (WP7.55), or None."""
+        mine = self._my_part()
+        if mine is None:
+            return None
+        best = None
+        for part in _parts.units(self.ex, o):
+            if part is None or part == mine:
+                continue
+            n = _parts.unit_hops(self.ex, o.key, o, part)
+            found = self._left_in(o, guide, hops, part) if n is not None else None
+            if found is not None and (best is None or _place_rank(found[0], n) < best):
+                best = _place_rank(found[0], n)
+        return best
 
     def aside_better(self, rank: tuple[int, ...]) -> _Pick | None:
         """The best of the places set aside from this place (``targets_done``) that rank better than
@@ -3448,11 +3524,14 @@ class _Finder:
         here = self.m.key
         hops = guide.hops_from(here)
         rows = []
+        mine = self._my_part()
         for o in self.ex.maps.values():
-            if o.key == here or o.key not in hops or not o.seen \
+            if (o.key == here and mine is None) or o.key not in hops or not o.seen \
                     or (only is not None and o.key != only) or (only is None and self.done(here, 4, o.key)):
                 continue
             for part in _parts.units(self.ex, o):        # of a place of several parts, each part reached (WP7.43)
+                if o.key == here and (part is None or part == mine):
+                    continue           # this place's other parts (WP7.55), never the one the player is in
                 n = hops[o.key] if part is None else _parts.unit_hops(self.ex, here, o, part)
                 found = self._left_in(o, guide, hops, part) if n is not None else None
                 if found is not None and (within is None or _place_rank(found[0], n) <= within):
@@ -3515,9 +3594,23 @@ class _Finder:
         by what the planner once reached there (``reach``) without crossing a stop in force (WP7.19),
         or None. Of a place of several parts, only the parts the ways used reach (``part``: that one)
         count (WP7.43)."""
-        reach = guide.reached_tiles(self.m.key, o.key, self.ex._past_stops(o)[1])
+        memo = (o.key, part, id(self.ex.targets_done), len(self.ex.targets_done))
+        if memo not in self._left:
+            self._left[memo] = self._left_of(o, guide, hops, part)
+        return self._left[memo]
+
+    def _left_of(self, o: MapMemory, guide, hops: dict[str, int], part: int | None) -> tuple[int, str] | None:
+        behind, reach = self.ex._past_stops(o)
+        reach = guide.reached_tiles(self.m.key, o.key, reach)
         if part is not None:
-            reach = {t for t in reach if self.ex.parts.of(o.key).part_of(t) == part}
+            mp = self.ex.parts.of(o.key)
+            reach = {t for t in reach if mp.part_of(t) == part}
+            if not reach and part in guide.reached_parts(self.m.key).get(o.key, {}):
+                # A part the ways used reach whose ground the planner's latest reading there did not (WP7.55):
+                # another part of the place the player is in (``reach`` holds only the walks from where the
+                # player stands), or of a place last left from another part. The part's own ground, all of it
+                # mutually walkable, stands for those walks.
+                reach = set(mp.parts[part].tiles) - behind
         if not reach:
             return None
         groups = [g for g in _groups(o) if g.untried and _exit_reached(g, reach) and not self.done(o.key, 1, g.tiles[0])]
@@ -3603,7 +3696,10 @@ class _Finder:
             o = self.ex.maps.get(held.ident)
             guide = PlaceGuide(self.ex)
             hops = guide.hops_from(self.m.key)
-            if o is None or o.key not in hops or self._left_in(o, guide, hops) is None:
+            if o is not None and o.key == self.m.key:          # another part of this place (WP7.55)
+                if self._other_parts_rank(o, guide, hops) is None:
+                    return None, "reached"
+            elif o is None or o.key not in hops or self._left_in(o, guide, hops) is None:
                 return None, "reached"
             p = self.elsewhere(only=held.ident)
         return (p, "") if p is not None else (None, "unreachable")

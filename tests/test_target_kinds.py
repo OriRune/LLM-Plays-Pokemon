@@ -237,9 +237,10 @@ def test_rom_on_b2f_the_line_names_nothing_past_the_fossils(adapter):
     # Before: "A way out of here you have not used: the stairs or entrance (5,10), 33 steps from here to
     # (4,10) (north-west of you), then step RIGHT onto it."
     assert adapter.target_text == FOSSILS
-    # Since WP7.43 B2F is spoken of as parts; the fossils close no part off (class d), so (5,10) is in the
-    # middle part with the player, and no way is found to it past them.
-    assert "stairs or entrance (5,10), in the middle part: not used yet; no way found from here" in o.explored_reach_text
+    # Since WP7.43 B2F is spoken of as parts; until WP7.55 the fossils closed no part off (class d) and (5,10)
+    # was "in the middle part" with the player; now the fossils standing close it into a part of its own.
+    assert "stairs or entrance (5,10), in the north-west part: not used yet; no way found from here" in o.explored_reach_text
+    assert "no way you have used reaches the north-west part" in o.explored_reach_text
     r = adapter.act([action_from_json({"walk_to": [4, 10]}, "actions")], auto_advance_text=True)
     assert r.feedback == ("Walked 14 of 33 steps toward (4,10), then no way on was found from (13,12): what "
                           "stands at (13,7) is in the way.")

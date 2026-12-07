@@ -191,6 +191,12 @@ def test_the_untried_text_names_a_part_no_way_used_reaches():
     ways = Distances(CAVE, (6, 6), 3)
     text = ex.untried_text("1.3", 6, 6, ways)
     assert "1 exit not tried yet here cannot be reached from where you are." in text
+    assert "in Cave - B2F (south part) (not reached by any way you have used): 1 exit not tried" not in text
+    # Since WP7.55 the other parts of this place come first, nearest first: the north part shows the north side,
+    # which no walk from here does (every side of the made-up cave is unseen: nothing past its edges was shown).
+    assert "in Cave - B2F (north part) (through 2 exits): the north not seen" in text
+    ex.maps["1.3"].edges = {"up", "down", "left", "right"}
+    text = ex.untried_text("1.3", 6, 6, ways)
     assert "in Cave - B2F (south part) (not reached by any way you have used): 1 exit not tried" in text
 
 
@@ -286,10 +292,14 @@ def test_rom_the_north_east_part_of_b2f(bridge):
 def test_rom_route_2_south_goes_to_pewter_city_through_the_forest(bridge):
     from harness.core.interfaces import GoTo
     a, o, location = _observe(bridge, "qwen38_route2_turn550.state")
-    assert location == "Location: Route 2 (south part)"
-    assert ("This place is 2 parts with no walk between them, each named by where it lies; you are in the south "
-            "part; the north part is 4 exits away by ways you have used." in a.last_reach_texts[0])
-    assert "- north edge at x=8..11, in the north part: leads to Pewter City; no way found from here" \
+    # Since WP7.55 the Cut trees standing split Route 2 further (two parts behind them in the east).
+    assert location == "Location: Route 2 (south-west part)"
+    assert ("This place is 4 parts with no walk between them, each named by where it lies; you are in the south-west "
+            "part; the north-west part is 4 exits away by ways you have used; no way you have used reaches the "
+            "north-east part; no way you have used reaches the south-east part." in a.last_reach_texts[0])
+    assert "- north edge at x=8..11, in the north-west part: leads to Pewter City; no way found from here" \
+        in a.last_reach_texts[0]
+    assert "- stairs or entrance (17,11), in the north-east part: not used yet; no way found from here" \
         in a.last_reach_texts[0]
     r = a.act([GoTo("Pewter City")], auto_advance_text=True)
     # before WP7.43: "No way was found from here to the north edge at x=8..11, toward Pewter City: nothing on
