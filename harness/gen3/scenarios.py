@@ -115,6 +115,15 @@ BENCH = (
     _bench("B7", "battles", False, "b7_brock_gym",
            "In front of the Pewter Gym door with the Claude Haiku run's team; pass on the Boulder Badge",
            BENCH_STATES / "b7_brock_gym.state", "boulder_badge", 120, fail=_BATTLE_FAIL),
+    # The local Qwen 4's long game of Dec 6, 2026 lost this one (white-out at turn 7818): FIGHT, DOWN, A landed on
+    # BUBBLE (1 PP), then on a move with no PP, and Blastoise fainted poisoned and confused. Started with the run's
+    # memory at the engineer's first action menu (turn 7804).
+    _bench("B8", "battles", True, "b8_engineer_bernie",
+           "Route 11 at turn 7804 of the Qwen 4 long game, ENGINEER BERNIE's first action menu (Magnemite, Magnemite, "
+           "Magneton, all Lv 18), Blastoise Lv 41 poisoned at 97/136 with Bubble at 1 PP, with the run's memory; pass "
+           "on winning the battle",
+           BENCH_STATES / "b8_engineer_bernie.state", "battle_won", 40, fail=_BATTLE_FAIL,
+           record=("battle_ended", "battle_ran", "fainted")),
     _bench("E1", "errands", True, "e1_parcel",
            "In the Viridian Mart just after the clerk's scene, parcel in the bag, with the 12B run's "
            "memory; pass on the Pokédex",

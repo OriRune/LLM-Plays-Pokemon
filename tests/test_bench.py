@@ -200,7 +200,7 @@ def test_the_bench_table():
             for suffix in (".adapter.json", ".knowledge.json", ".loop.json"):
                 assert Path(str(t.scenario.state_path) + suffix).is_file()
     assert find_scenario("E1old").name == "e1old_parcel" and find_scenario("e1").name == "e1_parcel"
-    assert [t.id for t in bench.pick_tests(None, "battles")] == ["B1", "B2", "B3", "B4", "B5", "B6", "B7"]
+    assert [t.id for t in bench.pick_tests(None, "battles")] == ["B1", "B2", "B3", "B4", "B5", "B6", "B7", "B8"]
     assert [t.id for t in bench.pick_tests("e3,b1", None)] == ["B1", "E3"]
     with pytest.raises(ValueError):
         bench.pick_tests("B99", None)
@@ -407,6 +407,46 @@ def test_e6_the_pathfinder_reaches_route_2(tmp_path, rom_path):
     assert "catching demonstration" in data.records[0].feedback
     assert reason == "passed" and data.trial["milestones"] == {"entered:MAP_ROUTE2": 3}
     assert (run / "trial_1" / "checkpoints" / "milestone_entered-MAP_ROUTE2.state").is_file()
+
+
+def _b8(tmp_path, rom_path, replies, budget=None):
+    cfg = _config(tmp_path, rom_path)
+    job = bench.plan([str(cfg)], bench.pick_tests("B8", None), 1)[0]
+    runs = tmp_path / "runs"
+    say = lambda *items: json.dumps({"reasoning": "scripted", "actions": list(items)})  # noqa: E731
+    reason = bench.run_job(job, runs, model=ScriptedModel([say(*r) for r in replies]), report=lambda line: None,
+                           budget_turns=budget)
+    run = next(p for p in runs.iterdir() if p.is_dir() and not p.name.startswith("."))
+    return reason, read_trial(run / "trial_1")
+
+
+@pytest.mark.rom
+def test_b8_starts_at_bernies_first_action_menu_and_water_gun_wins(tmp_path, rom_path):
+    # Water Gun on each of Magnemite, Magnemite and Magneton (pret sParty_EngineerBernie, all Lv 18), with NO to
+    # "Will RED change POKéMON?" between (battle style SHIFT); Blastoise reaches Lv 42 on the last one and the battle
+    # ends after NO, YES to learning RAIN DANCE
+    water = ({"choose": "FIGHT"}, {"choose": "WATER GUN"})
+    no, yes = ({"choose": "NO"},), ({"choose": "YES"},)
+    reason, data = _b8(tmp_path, rom_path, [water, no, water, no, water, no, yes])
+    first = data.records[0]
+    assert first.turn == 7804 and (first.facts["x"], first.facts["y"]) == (32, 17)
+    assert first.mode == "battle" and first.facts["mode_detail"] == "battle_action_menu"
+    foes = [(b["species"], b["level"]) for b in first.facts["battle"]["battlers"] if b["side"] == "opponent"]
+    assert first.facts["battle"]["is_trainer"] and foes == [("Magnemite", 18)]
+    assert "Battle the Vermilion City Gym Leader (Lt. Surge)" in first.prompt          # the run's goals came along
+    assert "now a question is waiting" in first.feedback and data.records[1].facts["mode_detail"] == "battle_yes_no"
+    assert reason == "passed" and "battle_won" in data.trial["milestones"], (reason, data.trial)
+    assert data.trial["turns_played"] == 7 and "you won" in data.records[-1].feedback
+    assert "battle_lost" not in data.trial["milestones"] and "whited_out" not in data.trial["milestones"]
+
+
+@pytest.mark.rom
+def test_b8_running_away_is_refused_and_passes_nothing(tmp_path, rom_path):
+    # a trainer battle cannot be run from, so no wild battle can come first and decide the test
+    reason, data = _b8(tmp_path, rom_path, [({"choose": "RUN"},), ({"button": "DOWN"}, {"button": "UP"})], budget=3)
+    assert reason == "budget" and data.trial["milestones"] == {}, data.trial
+    assert "there is no running from a trainer battle" in data.records[0].feedback
+    assert all(r.mode == "battle" for r in data.records)
 
 
 @pytest.mark.rom

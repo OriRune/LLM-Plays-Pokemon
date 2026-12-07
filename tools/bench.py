@@ -2,7 +2,7 @@
 
     .venv/bin/python tools/bench.py list
         The tests: id, group, start, memory, pass and fail conditions, budget.
-    .venv/bin/python tools/bench.py run CONFIG.toml [CONFIG2.toml ...] (--tests B3,E1 | --group battles|errands|skills|all)
+    .venv/bin/python tools/bench.py run CONFIG.toml [CONFIG2.toml ...] (--tests B3,E1 | --group battles|errands|skills|memory|all)
             [--seeds 3 | --seed-list 1,2] [--budget N] [--runs-dir DIR] [--dry-run]
         A config written ``CONFIG.toml@H1,H3`` plays only those of the tests asked for (WP5.5: one tip
         config per skills test beside a base that plays them all).
@@ -62,7 +62,7 @@ from harness.core.runner import idle_frames_for  # noqa: E402
 from harness.core.saves import KNOWLEDGE_SUFFIX, LOOP_SUFFIX, NOTES_SUFFIX, file_sha1, read_checkpoint  # noqa: E402
 from harness.gen3.scenarios import BENCH, BENCH_STATES, BenchTest, bench_table  # noqa: E402
 
-GROUPS = ("battles", "errands", "skills")
+GROUPS = ("battles", "errands", "skills", "memory")
 FINISHED = ("passed", "failed", "budget")
 """End reasons of a trial that counts as done; an error or a stop is played again."""
 STARTS_DIR = ".bench_starts"
@@ -597,6 +597,13 @@ RECIPES: dict[str, Recipe] = {
     "b7_brock_gym": Recipe("20261130-190322_anthropic-claude-haiku-5.5_resume_full", "checkpoints/turn_000400.state", None,
                            drive=({"walk_to": [15, 18]}, "UP"),
                            note="Claude Haiku 5.5 run after turn 400 (potions bought), walked to below the gym door"),
+    # The local Qwen 4's long game of Dec 6, 2026 (operator-assisted: the user set goals and gave hints from turn
+    # 7739 on), turn 7800 replayed to the start of turn 7804: the model talked to ENGINEER BERNIE at 7803, and 7804
+    # begins at his first action menu (a start before the battle let a wild battle in the grass decide the test);
+    # it lost the battle (white-out at 7818).
+    "b8_engineer_bernie": Recipe("20261206-190256_Qwen4-35B-A3B-UD-Q4_K_M_resume_full",
+                                 "checkpoints/turn_007800.state", 7804, memory=True,
+                                 note="Qwen 4 long game, turn 7804, Engineer Bernie's first action menu on Route 11"),
     "e1_parcel": Recipe("20261129-231317_gemma-4-12b-it-qat-q4_0_resume_full", "checkpoints/turn_000300.state", None,
                         drive=({"walk_to": [36, 20]}, "UP"),
                         memory=True, memory_from="checkpoints/milestone_parcel_obtained.state",
