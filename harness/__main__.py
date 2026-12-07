@@ -10,7 +10,7 @@ Commands::
     run CONFIG.toml [--scenario NAME] [--trials N] [--preset NAME] [--model-name NAME]
                     [--base-url URL] [--seed N] [--budget N] [--verbose]
                     [--watch] [--serve] [--watch-speed X] [--watch-read-speed CPS] [--no-stream] [--story]
-                    [--resume SOURCE [--fresh-memory]] [--paused]
+                    [--resume SOURCE [--fresh-memory] [--changed-from FILE.json]] [--paused]
     watch RUN_OR_TRIAL_DIR
     ui [RUN_OR_RUNS_DIR] [--port N]
     summary RUN_DIR
@@ -78,6 +78,7 @@ file, a missing adapter module); 5 the model server cannot be reached;
 from __future__ import annotations
 
 import argparse
+import json
 import shlex
 import signal
 import sys
@@ -190,6 +191,9 @@ def _parser() -> argparse.ArgumentParser:
                           "(turns on [story] enabled)")
     run.add_argument("--paused", action="store_true",
                      help="hold before the first turn until resumed (Space in the watch window, or `operator DIR resume`)")
+    run.add_argument("--changed-from", type=Path, metavar="FILE.json",
+                     help="with --resume: a JSON object recorded in run.json as changed_from (the settings page writes it "
+                          "when a run goes on with other settings: the old config file and what differs)")
 
     operator = sub.add_parser("operator", help="send a command to a running trial (pause, resume, step, press, hint, goals, ...)")
     operator.add_argument("trial_dir", type=Path, help="the running trial's folder, or its run folder (the newest trial)")
@@ -388,6 +392,16 @@ def _cmd_run(args: argparse.Namespace, adapter_factory: AdapterFactory, model_fa
     resuming = args.resume is not None
     if args.fresh_memory and not resuming:
         raise ConfigError("--fresh-memory needs --resume")
+    changed_from = None
+    if args.changed_from is not None:
+        if not resuming:
+            raise ConfigError("--changed-from needs --resume")
+        try:
+            changed_from = json.loads(Path(args.changed_from).read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            raise ConfigError(f"--changed-from: cannot read {args.changed_from}: {exc}") from None
+        if not isinstance(changed_from, dict):
+            raise ConfigError("--changed-from: the file must hold one JSON object")
     if resuming and args.trials is not None and args.trials != 1:
         raise ConfigError("--resume plays one trial; leave out --trials")
     overrides = {
@@ -492,7 +506,7 @@ def _cmd_run(args: argparse.Namespace, adapter_factory: AdapterFactory, model_fa
             )
             if source is not None:
                 outcome = resume_run(config, make_adapter, model, source, fresh_memory=args.fresh_memory,
-                                     scenario_name=args.scenario, **common)
+                                     scenario_name=args.scenario, changed_from=changed_from, **common)
             else:
                 outcome = run_scenario(config, make_adapter, model, **common)
         report_text = format_report(outcome.summary)

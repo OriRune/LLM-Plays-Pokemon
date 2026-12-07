@@ -43,6 +43,18 @@ the N-th turn on), ``/api/console/tab?trial=&tab=&turn=`` (one tab's view model,
 trial has: the turn in progress, the tip book, the last command's answer). ``trial=live`` is the trial the server
 is attached to. A trial is read from disk (``turns.jsonl``), so a finished one opens the same way; a path outside
 the server's folder is refused (403).
+
+The settings page (WP8.40): ``GET /settings``; ``/api/settings/info`` (switch table with measured cost, presets, the
+``[model]`` and ``[prompt]`` fields), ``/api/settings/configs``, ``/api/settings/base?name=``; ``POST
+/api/settings/check`` (``{"form": {...}}``: errors by field from the config loader, the TOML, the differences from the
+base) and ``/api/settings/write`` (``{"form", "name", "overwrite"}``: a new file under ``configs/``, 409 when it exists
+and ``overwrite`` is not true). Models: ``GET /api/models/strata``, ``/api/models/registry``,
+``/api/models/registry/show?key=&ctx=&port=&parallel=``, ``/api/models/openrouter``; ``POST /api/models/probe``
+(``{"base_url"}``, a local server's model list), ``/api/models/openrouter/refresh``, ``/api/models/openrouter/balance``.
+Launcher (``harness.web.launcher``): ``GET /api/launch/state``, ``/api/launch/trials``,
+``/api/launch/checkpoints?trial=``; ``POST /api/launch/start``, ``/api/launch/resume``, ``/api/launch/change`` (save and
+stop the attached trial, then resume it with another config) and ``/api/launch/watch`` (``{"run"}``; none: the newest
+live run). A run the launcher starts is watched once it names its folder (``follow``).
 """
 from __future__ import annotations
 
@@ -53,6 +65,7 @@ import io
 import json
 import math
 import mimetypes
+import os
 import secrets
 import sys
 import threading
@@ -68,11 +81,15 @@ from harness.core.operator import write_command
 from harness.core.story import read_story_chain
 from harness.core.tips import LIBRARY_DIR, operator_tip, tip_payload, tip_ref
 from harness.live.bus import BusClient, NoLiveRun, find_live, read_live_info
-from harness.web import console
+from harness.web import console, models, settings
+from harness.web.launcher import LaunchError, Launcher
 from harness.web.view import GONE_TEXT, SECTIONS, ViewState, clean
 
 STATIC = Path(__file__).resolve().parent / "static"
-TIPS_DIR = Path(__file__).resolve().parents[2] / LIBRARY_DIR
+REPO_ROOT = Path(__file__).resolve().parents[2]
+TIPS_DIR = REPO_ROOT / LIBRARY_DIR
+CONFIGS_DIR = REPO_ROOT / "configs"
+CACHE_DIR = ".ui_cache"
 COOKIE = "llmplays_token"
 FRAME_RATE = 30
 PATCH_RATE = 10
@@ -119,6 +136,16 @@ def unserved_runs(path: Path, now: float | None = None) -> list[Path]:
         if any(now - log.stat().st_mtime < ACTIVE_S for log in logs if log.exists()):
             out.append(run)
     return out
+
+
+def runs_root(path: Path) -> Path:
+    """The folder of run folders for ``path``: ``path`` itself, or the folder holding the run (or trial) it names."""
+    path = Path(path)
+    if (path / "turns.jsonl").exists() or (path / "trial.json").exists():
+        return path.parent.parent
+    if (path / "config.toml").is_file() or (path / "live.json").exists():
+        return path.parent
+    return path
 
 
 class _Client:
@@ -170,8 +197,11 @@ class UiServer:
 
     def __init__(self, path: Path | str, *, port: int = 0, token: str | None = None, frame_rate: float = FRAME_RATE,
                  poll_s: float = POLL_S, say: Callable[[str], None] | None = None,
-                 client_factory: Callable[[Path], Any] = BusClient):
+                 client_factory: Callable[[Path], Any] = BusClient, configs_dir: Path | str | None = None,
+                 launcher: Launcher | None = None, environ: dict[str, str] | None = None,
+                 fetch: Callable[[str, Any], Any] | None = None):
         self.path = Path(path)
+        self.prefer: Path | None = None  # a run the launcher started: watched in place of the newest live one
         self.token = token or secrets.token_urlsafe(18)
         self.frame_rate = max(1.0, min(float(frame_rate), FRAME_RATE))
         self.poll_s = poll_s
@@ -194,6 +224,17 @@ class UiServer:
         self._was_paused_look = True  # whether it was paused when a look-around was asked for (else Done resumes it)
         self.book = console.IndexBook()  # the trials the console has open (WP8.35)
         self.tips_dir = TIPS_DIR
+        # the settings page (WP8.40)
+        self.configs_dir = Path(configs_dir) if configs_dir is not None else CONFIGS_DIR
+        self.runs_dir = runs_root(self.path)
+        self.environ = environ
+        self.fetch = fetch or models.http_json
+        self.launcher = launcher or Launcher(repo_root=REPO_ROOT, configs_dir=self.configs_dir, runs_dir=self.runs_dir,
+                                             environ=environ, say=self.say)
+        if self.launcher.on_run is None:
+            self.launcher.on_run = self.follow
+        self.costs = settings.CostCache([self.runs_dir])
+        self.prices = models.PriceCache([self.runs_dir])
         handler = type("Handler", (_Handler,), {"ui": self})
         self.httpd = ThreadingHTTPServer(("127.0.0.1", port), handler)
         self.httpd.daemon_threads = True
@@ -208,6 +249,10 @@ class UiServer:
     @property
     def console_url(self) -> str:
         return f"http://127.0.0.1:{self.port}/console?token={self.token}"
+
+    @property
+    def settings_url(self) -> str:
+        return f"http://127.0.0.1:{self.port}/settings?token={self.token}"
 
     def start(self) -> "UiServer":
         for target, name in ((self.httpd.serve_forever, "ui-http"), (self._watch, "ui-bus"), (self._publish, "ui-publish")):
@@ -234,10 +279,21 @@ class UiServer:
 
     # ---------------------------------------------------------------- the bus side
 
+    def follow(self, run_dir: Path | None) -> None:
+        """Watch ``run_dir`` (a run the launcher just started) in place of the newest live run; None goes back to the
+        newest. The run being watched now is let go, so the bus thread looks again at once."""
+        self.prefer = Path(run_dir) if run_dir is not None else None
+        bus = self.bus
+        if bus is not None:
+            try:
+                bus.close()
+            except OSError:
+                pass
+
     def _watch(self) -> None:
         while not self._stop.is_set():
             try:
-                info = find_live(self.path)
+                info = find_live(self.prefer or self.path)
             except NoLiveRun as exc:
                 self._waiting(str(exc))
                 self._stop.wait(self.poll_s)
@@ -274,6 +330,8 @@ class UiServer:
                 self.view.detached("The run has ended." if ended else GONE_TEXT)
 
     def _waiting(self, why: str) -> None:
+        if self.prefer is not None:
+            why = f"Waiting for the run the settings page started ({self.prefer.name}): {why}"
         others = unserved_runs(self.path) if self.path.is_dir() else []
         if others:
             names = ", ".join(p.name for p in others[:3])
@@ -643,6 +701,110 @@ class UiServer:
         out["trial"] = console.relative_name(self.path, live) if live is not None else None
         return out
 
+    # ---------------------------------------------------------- settings, models, launcher
+
+    def settings_get(self, what: str, q: dict[str, str]) -> Any:
+        """``GET /api/settings/...``, ``/api/models/...`` and ``/api/launch/...``: plain data. Raises
+        ``SettingsError``, ``ModelsError`` or ``LaunchError`` with the status to give."""
+        if what == "settings/info":
+            return settings.settings_info(self.costs.get())
+        if what == "settings/configs":
+            return {"configs": settings.list_configs(self.configs_dir)}
+        if what == "settings/base":
+            return settings.base_values(self.configs_dir, q.get("name") or None)
+        if what == "models/strata":
+            try:
+                registry = models.load_registry()
+            except models.ModelsError:
+                registry = {}
+            return models.strata_info(self.configs_dir, registry)
+        if what == "models/registry":
+            return {"models": models.registry_rows(models.load_registry())}
+        if what == "models/registry/show":
+            def num(key: str) -> int | None:
+                text = q.get(key)
+                if text in (None, ""):
+                    return None
+                if not str(text).isdigit():
+                    raise models.ModelsError(400, f"{key} must be a whole number")
+                return int(str(text))
+            return models.registry_show(models.load_registry(), str(q.get("key") or ""), ctx=num("ctx"), port=num("port"),
+                                        parallel=num("parallel") or 1, kv_unified=q.get("kv_unified") in ("1", "true"))
+        if what == "models/openrouter":
+            return models.openrouter_info(self.configs_dir, self.runs_dir / CACHE_DIR / models.CACHE_NAME, self.prices.get(),
+                                          self.environ)
+        if what == "launch/state":
+            out = self.launcher.state()
+            out["configs"] = settings.list_configs(self.configs_dir)
+            out["watching"] = str(self.prefer) if self.prefer is not None else None
+            return out
+        if what == "launch/trials":
+            return {"trials": console.list_trials(self.runs_dir, limit=200)}
+        if what == "launch/checkpoints":
+            try:
+                trial = console.resolve_trial(self.runs_dir, str(q.get("trial") or ""))
+            except console.ConsoleError as exc:
+                raise LaunchError(exc.status, str(exc)) from None
+            return {"trial": console.relative_name(self.runs_dir, trial), "checkpoints": self.launcher.trial_checkpoints(trial),
+                    "config": self._default_config_for(trial)}
+        raise KeyError(what)
+
+    def _default_config_for(self, trial: Path) -> str | None:
+        cps = self.launcher.trial_checkpoints(trial)
+        if not cps:
+            return None
+        try:
+            return self.launcher.default_config(self.launcher.checkpoint({"checkpoint": cps[0]["checkpoint"]}))
+        except LaunchError:
+            return None
+
+    def settings_post(self, action: str, body: dict[str, Any]) -> dict[str, Any]:
+        if action == "settings/check":
+            form = body.get("form") if isinstance(body.get("form"), dict) else body
+            result = settings.build_form(form, self.configs_dir)
+            return settings.form_answer(result, base_config=settings.base_config(self.configs_dir, form.get("base") or None))
+        if action == "settings/write":
+            form = body.get("form")
+            if not isinstance(form, dict):
+                raise settings.SettingsError(400, "send the form as {\"form\": {...}, \"name\": \"x.toml\"}")
+            path, result = settings.write_config_file(form, self.configs_dir, str(body.get("name") or ""),
+                                                      overwrite=body.get("overwrite") is True)
+            return {"ok": True, "name": path.name, "said": f"Wrote configs/{path.name}; it loads with the harness's own loader."}
+        if action == "models/probe":
+            return models.probe_server(str(body.get("base_url") or ""), self.fetch)
+        if action == "models/openrouter/refresh":
+            data = models.refresh_models(self.runs_dir / CACHE_DIR / models.CACHE_NAME, self.fetch)
+            return {"ok": True, "said": f"{len(data['models'])} models listed by OpenRouter.", "cache": data}
+        if action == "models/openrouter/balance":
+            return {"ok": True, **models.balance(self.environ, self.fetch)}
+        if action == "launch/start":
+            launch = self.launcher.start(body)
+            return {"ok": True, "launch": launch, "said": "Started; the viewer attaches to it once it has begun its trial."}
+        if action == "launch/resume":
+            launch = self.launcher.resume(body)
+            said = "Resumed in a new run" + (" with other settings (recorded as changed_from)." if launch["changed"] else ".")
+            return {"ok": True, "launch": launch, "said": said}
+        if action == "launch/change":
+            trial = self.live_trial()
+            if trial is None:
+                raise LaunchError(409, "no live trial is attached to change")
+            launch = self.launcher.change_live(body, trial)
+            return {"ok": True, "launch": launch,
+                    "said": "The live trial saves and stops after this turn; then a new run goes on from its checkpoint with "
+                            "the new settings."}
+        if action == "launch/watch":
+            run = body.get("run")
+            if run in (None, ""):
+                self.follow(None)
+                return {"ok": True, "said": "Watching the newest live run."}
+            target = self.runs_dir / str(run)
+            if (not isinstance(run, str) or "\x00" in run or os.path.isabs(run) or not console.inside(self.runs_dir, target)
+                    or not target.is_dir()):
+                raise LaunchError(404, "no such run folder under the runs folder")
+            self.follow(target)
+            return {"ok": True, "said": f"Watching {target.name}."}
+        raise KeyError(action)
+
     def story(self) -> list[dict[str, Any]]:
         with self.lock:
             folder = self.view.live.operator_dir
@@ -745,7 +907,27 @@ class _Handler(BaseHTTPRequestHandler):
             return self._page("console.html")
         if route.startswith("/api/console/"):
             return self._console(route[len("/api/console/"):], parse_qs(url.query))
+        if route == "/settings":
+            return self._page("settings.html")
+        for prefix in ("/api/settings/", "/api/models/", "/api/launch/"):
+            if route.startswith(prefix):
+                q = {k: v[-1] for k, v in parse_qs(url.query).items() if v}
+                return self._settings(lambda: self.ui.settings_get(route[len("/api/"):], q))
         return self._refuse(HTTPStatus.NOT_FOUND, "not found")
+
+    def _settings(self, call: Callable[[], Any]) -> None:
+        """Answer a settings, models or launcher request: its data, or its error with the status it carries."""
+        try:
+            value = call()
+        except KeyError:
+            return self._json(HTTPStatus.NOT_FOUND, {"ok": False, "error": "not found"})
+        except (settings.SettingsError, models.ModelsError, LaunchError) as exc:
+            return self._json(HTTPStatus(exc.status), {"ok": False, "error": str(exc)})
+        except OSError as exc:
+            return self._json(HTTPStatus.INTERNAL_SERVER_ERROR, {"ok": False, "error": f"{type(exc).__name__}: {exc}"})
+        if isinstance(value, dict) and "ok" not in value:
+            value = {"ok": True, **value}
+        return self._json(HTTPStatus.OK, value)
 
     def _console(self, what: str, query: dict[str, list[str]]) -> None:
         q = {k: v[-1] for k, v in query.items() if v}
@@ -841,6 +1023,9 @@ class _Handler(BaseHTTPRequestHandler):
             return self._json(HTTPStatus.BAD_REQUEST, {"ok": False, "error": "the body is not JSON"})
         if not isinstance(body, dict):
             return self._json(HTTPStatus.BAD_REQUEST, {"ok": False, "error": "the body must be a JSON object"})
+        action = url.path[len("/api/"):]
+        if action.startswith(("settings/", "models/", "launch/")):
+            return self._settings(lambda: self.ui.settings_post(action, body))
         try:
             result = self.ui.control(url.path[len("/api/"):], body)
         except KeyError:
@@ -875,6 +1060,7 @@ def serve(path: Path | str, *, port: int = 0, say: Callable[[str], None] | None 
     out(f"LLM Plays viewer: {ui.url}")
     out(f"Stream layout (no controls): {ui.url}&layout=stream")
     out(f"Console: {ui.console_url}")
+    out(f"Settings and launcher: {ui.settings_url}")
     say("Open the address in a browser on this computer. Ctrl-C stops the viewer; the run goes on.")
     try:
         while True:

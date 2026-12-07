@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="llmplays-token" content="{{TOKEN}}">
+<meta name="referrer" content="no-referrer">
+<title>LLM Plays Settings</title>
+<link rel="stylesheet" href="/static/display.css">
+<link rel="stylesheet" href="/static/console.css">
+<link rel="stylesheet" href="/static/settings.css">
+</head>
+<body class="console settings">
+<div class="cwrap">
+  <header class="frame ctop">
+    <div class="brand">LLM PLAYS · SETTINGS</div>
+    <nav class="tabs" id="tabs" role="tablist">
+      <button type="button" role="tab" data-tab="switches">Switches and values</button>
+      <button type="button" role="tab" data-tab="model">Model</button>
+      <button type="button" role="tab" data-tab="launch">Start or resume a run</button>
+    </nav>
+    <div class="controls">
+      <a class="btn" href="/display" target="_blank" rel="noopener">Display</a>
+      <a class="btn" href="/console" target="_blank" rel="noopener">Console</a>
+    </div>
+  </header>
+
+  <!-- ------------------------------------------------------------------ switches and values -->
+  <section class="frame content" data-pane="switches">
+    <div class="row wrap">
+      <label class="field"><span class="label">Start from</span>
+        <select id="baseSel" aria-label="The config to start from"></select></label>
+      <button type="button" id="loadBase">Load</button>
+      <span class="label">Preset</span>
+      <span id="presetBtns" class="presets"></span>
+      <span class="muted small" id="presetNow"></span>
+    </div>
+    <p class="muted small">A preset is a starting point: it sets every switch, then change single ones. The page checks
+      everything with the harness's own config loader; a change to a running game is made as a new run resumed from a
+      checkpoint (see "Start or resume a run").</p>
+    <div id="carried" class="muted small"></div>
+    <div id="groups"></div>
+
+    <h2 class="label sec">[model]</h2>
+    <div class="fields" id="modelFields"></div>
+    <h2 class="label sec">[prompt]</h2>
+    <details><summary class="label">Show the [prompt] values</summary>
+      <div class="fields" id="promptFields"></div>
+    </details>
+
+    <div class="checkbar frame">
+      <div id="generalErrors" class="result bad"></div>
+      <div id="notes" class="result"></div>
+      <div class="row wrap">
+        <button type="button" id="checkBtn">Check</button>
+        <label class="field"><span class="label">Write as configs/</span>
+          <input id="newName" type="text" placeholder="my_run.toml" spellcheck="false" autocomplete="off"></label>
+        <button type="button" class="go" id="writeBtn">Write config</button>
+        <span id="checkState" class="muted"></span>
+      </div>
+      <details><summary class="label">The file it would write, and what differs from the base</summary>
+        <pre id="tomlPreview" class="pre"></pre>
+        <div id="diff"></div>
+      </details>
+    </div>
+  </section>
+
+  <!-- ------------------------------------------------------------------ model -->
+  <section class="frame content" data-pane="model" hidden>
+    <div class="blk">
+      <h2 class="label">Local: Strata</h2>
+      <div id="strata"></div>
+    </div>
+    <div class="blk">
+      <h2 class="label">Local: llama.cpp (the registry of tools/serve_model.py)</h2>
+      <p class="muted small">The page shows the exact command and the memory check; it starts nothing. Only one model
+        server fits on the GPU at a time: stop Strata first.</p>
+      <div id="registry"></div>
+      <div class="row wrap">
+        <label class="field"><span class="label">Context</span><input id="regCtx" type="number" min="512" value="16384"></label>
+        <label class="field"><span class="label">Port</span><input id="regPort" type="number" min="1024" max="65535" value="8081"></label>
+        <label class="field"><span class="label">Slots</span><input id="regPar" type="number" min="1" max="16" value="1"></label>
+      </div>
+      <div id="regShow"></div>
+    </div>
+    <div class="blk">
+      <h2 class="label">Hosted: OpenRouter</h2>
+      <div id="openrouter"></div>
+    </div>
+  </section>
+
+  <!-- ------------------------------------------------------------------ launch -->
+  <section class="frame content" data-pane="launch" hidden>
+    <div class="blk">
+      <h2 class="label">Going on now</h2>
+      <div id="liveRuns"></div>
+      <div id="launches"></div>
+    </div>
+    <div class="blk">
+      <h2 class="label">Start a run</h2>
+      <div class="row wrap">
+        <label class="field"><span class="label">Config</span><select id="startConfig"></select></label>
+        <label class="field"><span class="label">Scenario</span><select id="startScenario"></select></label>
+        <label class="field"><span class="label">Trials</span><input id="startTrials" type="number" min="1" max="50" placeholder="config's"></label>
+        <label class="field"><span class="label">Seed</span><input id="startSeed" type="number" min="0" placeholder="config's"></label>
+      </div>
+      <div class="runopts" data-for="start"></div>
+      <button type="button" class="go" id="startBtn">Start</button>
+    </div>
+    <div class="blk">
+      <h2 class="label">Resume from a checkpoint</h2>
+      <div class="row wrap">
+        <label class="field"><span class="label">Trial</span><select id="resTrial"></select></label>
+      </div>
+      <div id="resCheckpoints"></div>
+      <div class="row wrap">
+        <label class="field"><span class="label">Config</span><select id="resConfig"></select></label>
+        <label class="field"><span class="label">Scenario</span><select id="resScenario"></select></label>
+        <label class="chk"><input type="checkbox" id="resFresh"> fresh memory</label>
+      </div>
+      <p class="muted small">Another config than the one that played up to the checkpoint makes the new run's run.json
+        record changed_from: the old config file and every value that differs.</p>
+      <div class="runopts" data-for="resume"></div>
+      <button type="button" class="go" id="resumeBtn">Resume</button>
+    </div>
+    <div class="blk">
+      <h2 class="label">Change the settings of the live run</h2>
+      <p class="muted small">The live trial saves and stops after its current turn; a new run then goes on from the
+        checkpoint it kept, with this config. The trial itself is never changed.</p>
+      <div class="row wrap">
+        <label class="field"><span class="label">New config</span><select id="chgConfig"></select></label>
+      </div>
+      <div class="runopts" data-for="change"></div>
+      <button type="button" class="warn" id="changeBtn">Save, stop and go on with it…</button>
+    </div>
+  </section>
+</div>
+
+<div id="notice" class="notice" role="status" hidden></div>
+<script src="/static/settings.js"></script>
+</body>
+</html>

@@ -506,8 +506,13 @@ def resume_run(
     start_paused: bool = False,
     config_file: str | None = None,
     tags: Mapping[str, Any] | None = None,
+    changed_from: Mapping[str, Any] | None = None,
 ) -> RunOutcome:
     """A new run of one trial that continues from ``source`` (see "Resumed runs" above).
+
+    ``changed_from`` (WP8.40, the settings page's "change settings") is recorded in ``run.json`` as it is: the run
+    resumed from this checkpoint was started with other settings than the one before it (the old config file and the
+    values that differ), so a chain of runs says where its conditions changed.
 
     ``scenario_name`` gives the trial that scenario's pass milestone and budget;
     ``budget_turns`` (turns played after the checkpoint) replaces the budget. Raises
@@ -599,6 +604,7 @@ def resume_run(
             "resumed_from": _plain(resumed),
             **({"config_file": config_file} if config_file else {}),
             **({"tags": _plain(tags)} if tags else {}),
+            **({"changed_from": _plain(changed_from)} if changed_from else {}),
         }
 
     _atomic_write_text(run.path / RUN_FILE, _json_text(run_info()))

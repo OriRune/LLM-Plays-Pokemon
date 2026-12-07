@@ -432,6 +432,7 @@
     if (a === "save") post("save");
     if (a === "quit") quitSheet();
     if (a === "console") window.open("/console", "_blank", "noopener");
+    if (a === "settings") window.open("/settings", "_blank", "noopener");
     if (a === "stream") { document.body.classList.toggle("stream"); notice(document.body.classList.contains("stream") ? "Stream layout: press S to bring the controls back" : "Controls shown"); }
   });
 

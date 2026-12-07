@@ -1,0 +1,146 @@
+"""What each help switch does, in one line, for the settings page (WP8.40).
+
+``SWITCH_INFO`` has one entry per name in ``harness.core.config.HELP_SWITCHES`` (a test holds it to that, and holds
+``needs`` and ``conflicts`` to what the config loader itself refuses). The config module's docstring keeps the long
+account and the history of each switch; this table is the short one a person choosing switches reads.
+
+``needs`` lists the switches a switch cannot run without: a name, or a tuple of names of which any one will do.
+``needs_setting`` is a need outside ``[help]`` (a value of another section) in words. ``conflicts`` are switches
+that may not be on with it. ``strong`` marks help that does a large part of the job for the model (it acts for it,
+names where to go, or gives game knowledge): such help is tried only as its own measured condition.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from harness.core.config import HELP_SWITCHES, NOT_IMPLEMENTED_SWITCHES, OPT_IN_SWITCHES, PRESETS
+
+__all__ = ["GROUPS", "SWITCH_INFO", "SwitchInfo", "switch_rows"]
+
+#: The groups of the settings page, in order: (key, title).
+GROUPS: tuple[tuple[str, str], ...] = (
+    ("sees", "What the model sees"),
+    ("acts", "Help that acts for the model"),
+    ("memory", "Memory and goals"),
+    ("stuck", "Stuck handling"),
+    ("character", "Character and story"),
+)
+
+
+@dataclass(frozen=True)
+class SwitchInfo:
+    group: str
+    meaning: str
+    needs: tuple[str | tuple[str, ...], ...] = ()
+    needs_setting: str = ""
+    conflicts: tuple[str, ...] = ()
+    strong: bool = False
+
+
+SWITCH_INFO: dict[str, SwitchInfo] = {
+    "screenshot": SwitchInfo("sees", "The game's picture, upscaled, in every prompt."),
+    "ram_facts": SwitchInfo("sees", "Facts read from the game's memory: place, position, party, bag, money, mode."),
+    "dialog_text": SwitchInfo("sees", "The text on screen (dialogs, menus with the cursor, battle messages) and the text "
+                                      "that went by during the last turn."),
+    "action_feedback": SwitchInfo("sees", "A line after each action saying what the presses did (moved, blocked, a "
+                                          "dialog opened...)."),
+    "loop_detection": SwitchInfo("stuck", "Notices when the same screens come back or nothing new is met: a nudge, an "
+                                          "area notice, escalations."),
+    "notes": SwitchInfo("memory", "A free notepad the model writes to and sees every turn (the older memory).",
+                        conflicts=("knowledge_base",)),
+    "auto_advance_text": SwitchInfo("acts", "The harness pages through plain text by itself after the model's presses; "
+                                            "it stops at questions and menus."),
+    "knowledge_base": SwitchInfo("memory", "Goals and named memory entries the model writes and reads back; replaces "
+                                           "the notepad.", conflicts=("notes",)),
+    "reflection": SwitchInfo("memory", "Extra model calls at pauses (a battle ended, a milestone, every N turns) that "
+                                       "update the goals and memory.", needs=("knowledge_base",)),
+    "commentary": SwitchInfo("character", "An optional comment field in the reply, for the people watching."),
+    "side_goals": SwitchInfo("memory", "A second, separate list of things to look at on the way.",
+                             needs=("knowledge_base",)),
+    "turn_summary": SwitchInfo("memory", "Not built: a summary of earlier turns."),
+    "notes_review": SwitchInfo("memory", "Not built: a periodic review of the notes."),
+    "grid_overlay": SwitchInfo("sees", "Not built: a grid drawn over the picture."),
+    "tile_grid": SwitchInfo("sees", "A text map of the screen around the player, tile by tile."),
+    "exploration_map": SwitchInfo("sees", "What the player has seen of the current place: exits, where used exits "
+                                          "led, people, signs; the map with that memory."),
+    "pathfinder": SwitchInfo("acts", "Reply items walk_to a tile and go_to a known place: the harness walks the way.",
+                             needs=(("ram_facts", "tile_grid"),)),
+    "place_notes": SwitchInfo("memory", "Short notes per place, shown while the player is there.",
+                              needs=("knowledge_base", "ram_facts")),
+    "walk_around": SwitchInfo("acts", "A run of direction presses blocked on the way is walked around to where it "
+                                      "would have ended.", needs=("pathfinder",)),
+    "thinking_on_demand": SwitchInfo("acts", "Play calls without thinking, except on turns with a notice or after an "
+                                             "invalid reply.", needs_setting='model.thinking is not "off"'),
+    "explore_target": SwitchInfo("sees", "One line naming where to explore next (a way out not used, a side not seen, "
+                                         "ground not walked).", needs=("pathfinder", "exploration_map"), strong=True),
+    "visit_record": SwitchInfo("sees", "How often a place was visited and what happened there last time; the last "
+                                       "places in order.", needs=("exploration_map",)),
+    "goal_check": SwitchInfo("memory", "Under each goal with coordinates, what is at them now.",
+                             needs=("knowledge_base", "ram_facts")),
+    "event_log": SwitchInfo("sees", "A short list of the moments the game's state changed, with the game's own text.",
+                            needs=("ram_facts",)),
+    "asked_line": SwitchInfo("sees", "The newest thing the game asked the player to do, in its own words, while it "
+                                     "still holds.", needs=("ram_facts",)),
+    "goal_review": SwitchInfo("memory", "Each reflection must keep, finish or drop every goal with a reason; a goal "
+                                        "kept too long without progress needs a new plan.", needs=("reflection",),
+                              conflicts=("goal_ladder",)),
+    "menu_choice": SwitchInfo("acts", "Reply item choose picks a menu entry by name; the harness moves the cursor and "
+                                      "presses A.", needs=("dialog_text",)),
+    "goal_ladder": SwitchInfo("memory", "Closed questions, one at a time, about a goal held long without getting "
+                                        "anywhere, in place of a stuck reflection.",
+                              needs=("knowledge_base", "reflection", "ram_facts", "loop_detection"),
+                              conflicts=("goal_review", "goal_menu")),
+    "explore_action": SwitchInfo("acts", "After a stuck notice only: reply item explore walks to the exploration "
+                                         "target by itself.", needs=("pathfinder", "exploration_map", "loop_detection"),
+                                 strong=True),
+    "tips": SwitchInfo("sees", "Sentences of game knowledge from the person running the game, shown as written "
+                               "(prompt.tips).", needs_setting="prompt.tips is not empty", strong=True),
+    "character": SwitchInfo("character", "The model writes a character sheet and comments in its voice at moments "
+                                         "worth one.", needs=("commentary", "knowledge_base")),
+    "naming": SwitchInfo("acts", "Reply item type types a name on the naming screen and confirms it.",
+                         needs=("dialog_text",)),
+    "goal_menu": SwitchInfo("memory", "A closed choice for a stalled goal: keep it, take one made from texts the "
+                                      "prompt showed, or write one.",
+                            needs=("knowledge_base", "reflection", "ram_facts", "loop_detection"),
+                            conflicts=("goal_ladder",)),
+    "recap": SwitchInfo("memory", "Short recaps of earlier stretches of play, older than the turn history.",
+                        needs=("knowledge_base",)),
+    "game_knowledge": SwitchInfo("memory", "What the player has learned in this game (ways out, what moves did, where "
+                                           "items came from), kept by the harness.", needs=("ram_facts",)),
+    "intent": SwitchInfo("memory", "One concrete step for one goal, shown every turn until the model says it is done "
+                                   "or dropped.", needs=("knowledge_base",)),
+    "claim_check": SwitchInfo("memory", "Under each 'blocked' or 'no exit' claim in the model's notes and goals, a "
+                                        "line of what the game showed of that place.",
+                              needs=("knowledge_base", "ram_facts")),
+    "clues": SwitchInfo("memory", "At something blocking the way, up to two earlier texts the player saw that "
+                                  "share its rare words in capitals.", needs=("dialog_text", "action_feedback")),
+}
+
+
+def _needs_text(info: SwitchInfo) -> list[str]:
+    out = []
+    for need in info.needs:
+        out.append(" or ".join(need) if isinstance(need, tuple) else need)
+    if info.needs_setting:
+        out.append(info.needs_setting)
+    return out
+
+
+def switch_rows() -> list[dict]:
+    """One plain row per switch for the page, in ``HELP_SWITCHES`` order."""
+    rows = []
+    for name in HELP_SWITCHES:
+        info = SWITCH_INFO[name]
+        rows.append({
+            "name": name,
+            "group": info.group,
+            "meaning": info.meaning,
+            "needs": _needs_text(info),
+            "needs_switches": [list(n) if isinstance(n, tuple) else [n] for n in info.needs],
+            "conflicts": list(info.conflicts),
+            "opt_in": name in OPT_IN_SWITCHES,
+            "built": name not in NOT_IMPLEMENTED_SWITCHES,
+            "strong": info.strong,
+            "presets": [p for p, values in PRESETS.items() if values[name]],
+        })
+    return rows
