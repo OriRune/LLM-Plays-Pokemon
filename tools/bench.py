@@ -575,6 +575,13 @@ class Recipe:
     rebuilt from the source game's log, the last this many turns before the checkpoint (back through the runs it
     was resumed from), and saved with the memory (``seed_battle_record``): a save from before WP8.45 holds no
     record, and the test asks what the player's own earlier battles, as the game recorded them, do (R1 to R3)."""
+    seen_texts_from_log: bool = False
+    """The texts the player saw outside battle (the clue watch's, ``Gen3Adapter.seen_texts``, WP8.39) are rebuilt from
+    the source game's log up to the checkpoint's turn (back through the runs it was resumed from), as
+    ``tools/clues_from_log.py --into-sidecar`` does, and saved with the memory (``seed_seen_texts``): a save from a
+    game logged before WP8.39 holds none, so ``goal_tie``'s grass line (WP8.46: only once a seen text tied wild
+    Pokémon to grass) and ``clues`` had nothing to go on (R1 to R3). Seen texts reach a prompt only through those
+    two switches."""
     no_operator: bool = False
     """The loop sidecar is written without anything the person running the source game put there (``hints``, the
     operator's ``tips`` book) and the knowledge sidecar without ``pinned`` goals; the build says what it took out:
@@ -711,14 +718,17 @@ RECIPES: dict[str, Recipe] = {
     # assisted) and the three pinned goals put back as the checkpoints hold them (no_operator, then pinned). In the
     # game it knocked out or let flee most foes and caught its next Pokémon at turn 8554.
     "r1_route25_catch": Recipe("20261206-215512_Qwen4-35B-A3B-UD-Q4_K_M_resume_full", "checkpoints/turn_008350.state",
-                               memory=True, battle_record_turns=600, no_operator=True, pinned=ROUTE25_PINNED,
+                               memory=True, battle_record_turns=600, seen_texts_from_log=True, no_operator=True,
+                               pinned=ROUTE25_PINNED,
                                note="Qwen 4 long game, turn 8350, Route 25, catch goals pinned"),
     "r2_route25_catch": Recipe("20261206-215512_Qwen4-35B-A3B-UD-Q4_K_M_resume_full", "checkpoints/turn_008400.state",
-                               8402, memory=True, battle_record_turns=600, no_operator=True, pinned=ROUTE25_PINNED,
+                               8402, memory=True, battle_record_turns=600, seen_texts_from_log=True, no_operator=True,
+                               pinned=ROUTE25_PINNED,
                                note="Qwen 4 long game, turn 8402 (the turn-8400 save is in the party menu), Route 25, "
                                     "catch goals pinned"),
     "r3_route25_catch": Recipe("20261206-215512_Qwen4-35B-A3B-UD-Q4_K_M_resume_full", "checkpoints/turn_008450.state",
-                               memory=True, battle_record_turns=600, no_operator=True, pinned=ROUTE25_PINNED,
+                               memory=True, battle_record_turns=600, seen_texts_from_log=True, no_operator=True,
+                               pinned=ROUTE25_PINNED,
                                note="Qwen 4 long game, turn 8450, Route 25, catch goals pinned"),
     "e5_heal": Recipe("20261130-185513_openai-gpt-6-luna_open_run_full", "checkpoints/turn_000050.state", 76,
                       note="GPT-6 Luna run; Bulbasaur at 3/25 beside the Pokémon Center"),
@@ -769,6 +779,10 @@ def build_one(name: str, recipe: Recipe, from_runs: Path, out_dir: Path) -> list
         if not recipe.memory:
             raise ValueError("battle_record_turns needs a save with memory")
         lines.append("  " + seed_battle_record(adapter, trial_dir, turn, recipe.battle_record_turns))
+    if recipe.seen_texts_from_log:
+        if not recipe.memory:
+            raise ValueError("seen_texts_from_log needs a save with memory")
+        lines.append("  " + seed_seen_texts(adapter, trial_dir, turn))
     frames = read_checkpoint(cp).frames
     if recipe.to_turn is not None:
         records = {r.turn: r for r in read_trial(trial_dir).records}
@@ -899,6 +913,28 @@ def seed_battle_record(adapter, trial_dir: Path, turn: int, turns: int) -> str:
     return (f"battle record rebuilt from turns {min(records, default=first)}..{max(records, default=turn)} of the log: "
             f"{len(rebuilt.battles)} wild battles, {len(catching)} while catching; shown in a wild battle under a "
             f"catch goal: " + (" ".join(shown) if shown else "nothing"))
+
+
+def seed_seen_texts(adapter, trial_dir: Path, turn: int) -> str:
+    """Put into ``adapter`` (just resumed from the checkpoint of ``turn``) the texts the player saw outside battle in
+    the logged turns up to ``turn`` of ``trial_dir`` and the trials it was resumed from (``clues_from_log.seen_rows``,
+    acts counted back from the checkpoint's act clock), added to those it holds. Returns a line saying how many."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("_bench_clues_from_log", ROOT / "tools" / "clues_from_log.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    rows = mod.seen_rows(trial_dir, turn, adapter.events.acts)
+    before = len(adapter.clues.texts)
+    adapter.clues.load_json({"texts": rows})
+    grass = next((r[0] for r in rows if _wild_grass(r[0])), None)
+    return (f"seen texts rebuilt from the log up to turn {turn}: {len(rows)} texts ({before} held before, "
+            f"{len(adapter.clues.texts)} now)" + (f"; the first tying wild Pokémon to grass: {grass[:60]!r}" if grass
+                                                    else "; none ties wild Pokémon to grass"))
+
+
+def _wild_grass(text: str) -> bool:
+    from harness.gen3.goal_tie import grass_text
+    return grass_text([text]) is not None
 
 
 def add_stop(adapter, stop: dict[str, Any]) -> str:

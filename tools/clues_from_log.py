@@ -138,6 +138,21 @@ def replay(recs: list[dict], want=None, upto: int | None = None):
             index.add(" ".join(flat(b) for b in boxes), place, r["turn"], None, src)
 
 
+def seen_rows(trial: Path, to_turn: int, acts_now: int) -> list[list]:
+    """The texts the player saw outside battle in the logged turns up to ``to_turn`` of ``trial`` and the runs it
+    was resumed from, as ``ClueWatch.load_json`` takes them (``{"texts": rows}``): their acts moved onto an act clock
+    that reads ``acts_now`` at ``to_turn`` (one act per turn back from there). What ``--into-sidecar`` writes; the
+    bench's build uses it for saves made from a game logged before WP8.39 (``Recipe.seen_texts_from_log``)."""
+    index = None
+    for _r, _kind, _found, _line, index in replay(load(trial), upto=to_turn):
+        pass
+    if index is None:
+        return []
+    shift = acts_now - to_turn
+    return [[e.text, e.place, e.act + shift, e.first_act + shift, e.who, e.source, e.times]
+            for e in sorted(index.entries.values(), key=lambda e: e.act)]
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("trial")

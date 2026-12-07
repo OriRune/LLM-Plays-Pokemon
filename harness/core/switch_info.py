@@ -120,6 +120,12 @@ SWITCH_INFO: dict[str, SwitchInfo] = {
     "battle_record": SwitchInfo("memory", "In a wild battle while a goal is about catching: the tally of the player's "
                                           "own last wild battles fought while catching, and its last catch.",
                                 needs=("ram_facts", "knowledge_base")),
+    "goal_tie": SwitchInfo("memory", "Beside the exploration target: one line tying the first goal to something "
+                                     "reachable (a place and its exits by ways used, a person, sign, door or item "
+                                     "ball and the steps to it; tall grass for a catch goal only once a text the "
+                                     "player saw tied wild Pokémon to grass; a Pokémon Center for a healing goal "
+                                     "only once the player has been in one).",
+                           needs=("exploration_map", "knowledge_base", "ram_facts")),
 }
 
 

@@ -118,6 +118,15 @@ from the player's move, it fled or teleported away, the player ran) and the play
 where, the ball), right after the opponent and active lines (the adapter's optional ``battle_record``). True
 state of the player's own past only; asked and logged as ``extra["battle_record"]`` on every turn it has lines,
 whatever the switch says.
+``goal_tie`` (opt-in, in no preset, needs ``exploration_map``, ``knowledge_base`` and ``ram_facts``; WP8.46)
+adds one line, right after the exploration target line (or where it would be), tying the first goal (the first
+pinned goal, else the model's goal 1) to something the player can reach (the adapter's optional ``goal_tie``):
+a place the exploration memory holds and the exits to it by ways used ('For your goal 1: go_to "Pewter City"
+reaches it, 2 exits by ways you have used.'), a person, sign, door or item ball at a coordinate the goal names
+and the planner's steps to it, for a catch goal the nearest tall grass once a text the player saw tied wild
+Pokémon to grass, for a healing goal the nearest Pokémon Center the player has been in. Only while the player is
+free in the field; asked and logged as ``extra["goal_tie"]`` on every turn it has a line, whatever the switch
+says. The WP6.11 replay probe: the first action went toward goal 1 on 69% of replies against 57%.
 ``menu_choice`` (needs ``dialog_text``; on in ``full`` and ``text_only`` since Dec 1, 2026, the user's
 decision after the 12B won 10 of 10 of two battle tests with it and 2 and 5 of 10 without) lets a reply
 pick an entry of the menu on screen by its name (``{"choose": "FIGHT"}``), the adapter moving the cursor
@@ -279,6 +288,7 @@ HELP_SWITCHES: tuple[str, ...] = (
     "clues",
     "claim_test",
     "battle_record",
+    "goal_tie",
 )
 
 # ---- NOT YET IMPLEMENTED ---------------------------------------------------
@@ -299,7 +309,8 @@ OPT_IN_SWITCHES: frozenset[str] = frozenset(
     {"knowledge_base", "reflection", "commentary", "side_goals", "pathfinder", "place_notes", "walk_around",
      "thinking_on_demand", "explore_target", "visit_record", "goal_check", "event_log",
      "asked_line", "goal_review", "goal_ladder", "explore_action", "tips", "character", "naming", "goal_menu",
-     "recap", "game_knowledge", "intent", "claim_check", "clues", "claim_test", "battle_record"}
+     "recap", "game_knowledge", "intent", "claim_check", "clues", "claim_test", "battle_record",
+     "goal_tie"}
 )
 
 _BASELINE_ON = frozenset(
@@ -646,6 +657,7 @@ class HelpConfig:
     clues: bool | None = None
     claim_test: bool | None = None
     battle_record: bool | None = None
+    goal_tie: bool | None = None
 
     def __post_init__(self) -> None:
         _str("help.preset", self.preset)
@@ -761,6 +773,12 @@ class HelpConfig:
             raise ConfigError(
                 "help: help.battle_record needs help.ram_facts and help.knowledge_base on: the record is shown in "
                 "the facts, and only while one of the goals kept in the knowledge base is about catching"
+            )
+        if self.goal_tie and not (self.exploration_map and self.knowledge_base and self.ram_facts):
+            raise ConfigError(
+                "help: help.goal_tie needs help.exploration_map, help.knowledge_base and help.ram_facts on: the "
+                "line sits beside the exploration target, is about the first of the goals kept in the knowledge "
+                "base, and names places and steps the game showed"
             )
         if self.naming and not self.dialog_text:
             raise ConfigError(

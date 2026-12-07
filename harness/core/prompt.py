@@ -1693,7 +1693,8 @@ SECTION_SWITCHES: dict[str, str | None] = {
 """The help switch that adds each part of a turn's prompt (None: always there, or added by the operator). The
 tips section is also shown, without the switch, while the operator has tips. The lines of ``claim_check`` and
 ``clues`` have no part of their own: they sit in the goals, the memory, the notes and the result; nor do those of
-``battle_record``, which sit in the facts."""
+``battle_record``, which sit in the facts, nor the line of ``goal_tie``, which sits after the exploration target's
+(in "Explored so far", or in "Your goals" under ``prompt.target_with_goals``)."""
 
 
 def section_spans(system: str, head: Sequence[tuple[str, str]], tail: Sequence[tuple[str, str]],
@@ -1740,6 +1741,30 @@ def _goals_target(config, observation) -> str | None:
             and switches.knowledge_base and text):
         return text
     return None
+
+
+GOAL_TIE_OWN = "For your goal 1:"
+GOAL_TIE_PINNED = "For the first goal the person running this game set:"
+"""The words in front of the goal-tie line (WP8.46): the model's goal 1, or the operator's first pinned goal."""
+
+
+def _tie_in_goals(config) -> bool:
+    """The goal-tie line (``goal_tie``, WP8.46) goes at the end of "Your goals", where the exploration target's
+    line goes under ``prompt.target_with_goals`` (``_goals_target``), whether or not a target is shown this
+    turn; else at the end of "Explored so far", right after the target's line."""
+    switches = config.help
+    return bool(config.prompt.target_with_goals and switches.explore_target and switches.exploration_map
+                and switches.knowledge_base)
+
+
+def shown_goal_tie(config, goal_tie: str | None) -> str | None:
+    """The goal-tie line this prompt shows: ``goal_tie`` under the switch (with ``exploration_map``,
+    ``knowledge_base`` and ``ram_facts``), else None."""
+    switches = config.help
+    if not (goal_tie and goal_tie.strip() and getattr(switches, "goal_tie", False) and switches.exploration_map
+            and switches.knowledge_base and switches.ram_facts):
+        return None
+    return clean_line(goal_tie)
 
 
 def next_line(plan: NextPlan | None, turn: int | None, shown_turns: int) -> str | None:
@@ -1794,8 +1819,15 @@ def build_prompt(
     claims: ClaimChecker | None = None,
     claim_test_offer: str | None = None,
     battle_record: str | None = None,
+    goal_tie: str | None = None,
 ) -> Prompt:
     """Assemble one turn's prompt. See the module docstring for the layout.
+
+    ``goal_tie`` (WP8.46) is the line tying the first goal to something reachable (the loop builds it from the
+    adapter's ``goal_tie``, with the words for whose goal it is in front), shown only under ``goal_tie`` (with
+    ``exploration_map``, ``knowledge_base`` and ``ram_facts``): right after the exploration target's line, at the
+    end of "Explored so far", or at the end of "Your goals" under ``prompt.target_with_goals`` (``_tie_in_goals``).
+    None or the switch off: nothing.
 
     ``battle_record`` (WP8.45) is the adapter's ``battle_record`` facts block for this turn (the facts with the
     record of the player's own wild battles fought while catching in them), shown in place of
@@ -1864,6 +1896,8 @@ def build_prompt(
     ``knowledge_base``; the notice also under ``commentary``.
     """
     switches = config.help
+    tie_line = shown_goal_tie(config, goal_tie)
+    tie_in_goals = tie_line is not None and _tie_in_goals(config)
 
     system = rules_text(
         switches.notes,
@@ -1918,7 +1952,8 @@ def build_prompt(
             side_goals=switches.side_goals, text_seen=place_changed or any(t and t.strip() for t in seen_text),
             show_place=switches.ram_facts, now=turn, stale_turns=config.prompt.goal_stale_turns,
             next_line=next_line(kb.next_plan, turn, config.prompt.next_turns),
-            target_line=_goals_target(config, observation),
+            target_line="\n".join(x for x in (_goals_target(config, observation), tie_line if tie_in_goals else None)
+                                  if x) or None,
             goal_notes=goal_notes if switches.goal_check and switches.ram_facts else None,
             claims=claims, expiry_turns=config.prompt.claim_expiry_turns, memory_names=config.prompt.memory_names,
         )
@@ -1957,6 +1992,8 @@ def build_prompt(
             explored = (explored + "\n" if explored else "") + observation.route_text.strip()  # its own switch
         if switches.explore_target and (observation.target_text or "").strip() and not _goals_target(config, observation):
             explored = (explored + "\n" if explored else "") + observation.target_text.strip()  # its own switch
+        if tie_line is not None and not tie_in_goals:
+            explored = (explored + "\n" if explored else "") + tie_line  # help.goal_tie, right after the target
         head.append(("explored", _section("Explored so far", explored or NONE_MARKER)))
 
     if switches.dialog_text:

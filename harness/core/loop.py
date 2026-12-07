@@ -428,6 +428,8 @@ from harness.core.tips import TipBook, TipEntry, operator_tip, split_ref, tip_re
 from harness.core.clues import ClueIndex, match as clue_match
 from harness.core.goal_menu import (GOAL_MENU_SEED_OFFSET, BadPick, Candidate, choose_candidates, chosen_text,
                                     held_goals, menu_letters, menu_option, menu_prompt, parse_pick, stall_sentence)
+# Goal tie (WP8.46), likewise.
+from harness.core.prompt import GOAL_TIE_OWN, GOAL_TIE_PINNED, shown_goal_tie
 
 # A trial ends with an error after this many turns in a row where the model
 # server could not be reached or answered with an error.
@@ -1678,6 +1680,7 @@ class _Trial:
         goal_notes = self._goal_notes()
         game_knowledge = self._game_knowledge()   # asked every turn, shown under help.game_knowledge (WP8.33)
         battle_record = self._battle_record()     # asked every turn, shown under help.battle_record (WP8.45)
+        goal_tie = self._goal_tie()               # asked every turn, shown under help.goal_tie (WP8.46)
         # The explore action (help.explore_action): offered on a turn that shows a stuck notice (the
         # nudge, an area notice or an escalation: all in status.nudge or the escalation) and a few after.
         explore_on = self.config.help.explore_action
@@ -1729,6 +1732,7 @@ class _Trial:
             claims=claims,
             claim_test_offer=test_text,
             battle_record=battle_record.get("facts_text") if battle_record else None,
+            goal_tie=goal_tie["line"] if goal_tie else None,
         )
         self.recall = ()
         self.knowledge_notice = None
@@ -1817,6 +1821,8 @@ class _Trial:
                 "lines": battle_record["lines"], "goal": battle_record.get("goal"),
                 "shown": bool(getattr(self.config.help, "battle_record", False) and self.config.help.ram_facts
                               and self.config.help.knowledge_base)}
+        if goal_tie is not None:  # logged whatever goal_tie says (WP8.46); only on turns with a line
+            record.extra["goal_tie"] = {**goal_tie, "shown": shown_goal_tie(self.config, goal_tie["line"]) is not None}
         team, opposing = _members(observation.team), _members(observation.opposing)
         record.extra["team"] = team  # for the watch window and viewer; never in the prompt
         record.extra["opposing"] = opposing
@@ -2616,6 +2622,37 @@ class _Trial:
         if not isinstance(out, dict) or not out.get("lines") or not isinstance(out.get("facts_text"), str):
             return None
         return out
+
+    def _goal_tie(self) -> dict[str, Any] | None:
+        """The adapter's optional ``goal_tie`` (WP8.46) for the first goal of this prompt: the first pinned goal
+        when there is one, else the model's goal 1, with the place its tag names (``GoalStamp.about``). Returns
+        ``{"kind", "line", "target", "goal", "source"}`` with the words for whose goal it is in front of the
+        adapter's line (``GOAL_TIE_OWN`` / ``GOAL_TIE_PINNED``), or None. Asked on every prompt whatever the
+        switches say (``build_prompt`` shows the line only under ``goal_tie``). A missing method, a malformed
+        answer or any failure gives None; it must read only."""
+        method = getattr(self.adapter, "goal_tie", None)
+        if method is None or self.knowledge is None:
+            return None
+        if self.knowledge.pinned:
+            goal, source, about = self.knowledge.pinned[0], "pinned", None
+        elif self.knowledge.goals:
+            goal, source = self.knowledge.goals[0], "own"
+            stamp = self.knowledge.goal_stamp(goal)
+            about = stamp.about if stamp is not None else None
+        else:
+            return None
+        try:
+            try:
+                out = method(goal, about)
+            except TypeError:
+                out = method(goal)
+        except Exception:  # noqa: BLE001 - a broken tie must never cost a turn
+            return None
+        if not isinstance(out, dict) or not isinstance(out.get("line"), str) or not out["line"].strip():
+            return None
+        prefix = GOAL_TIE_PINNED if source == "pinned" else GOAL_TIE_OWN
+        return {"kind": out.get("kind"), "line": f"{prefix} {' '.join(out['line'].split())}",
+                "target": out.get("target"), "goal": goal, "source": source}
 
     def _stale_goals(self, turn: int) -> list[str]:
         """The goals and side goals written ``prompt.goal_stale_turns`` turns ago or more (none when that is 0)."""

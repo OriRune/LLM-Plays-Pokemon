@@ -725,6 +725,16 @@ class Adapter(Protocol):
     #       goals it is given to decide whether a battle began while catching) and logs the lines as
     #       ``extra["battle_record"]``. Reads only; never steps the emulator."""
     #
+    #   def goal_tie(self, goal_text: str, about: str | None = None) -> dict[str, Any] | None:
+    #       """One line tying a goal to something the player can reach now (``goal_tie``, WP8.46):
+    #       ``{"kind": str, "line": str, "target": dict}`` or None. ``line`` is a sentence about the goal
+    #       without the words for whose goal it is (the core puts "For your goal 1: " or "For the first goal
+    #       the person running this game set: " in front). ``about`` is the place the goal's tag names
+    #       (``GoalStamp.about``), when known. Only what the game showed this player (places used, people and
+    #       things seen, texts seen), never game knowledge, and never a direction to go. None while the player
+    #       is not free to walk. The loop asks it for the first goal on every prompt and logs it as
+    #       ``extra["goal_tie"]``. Reads only; never steps the emulator."""
+    #
     #   def inspect_cards(self) -> list[dict[str, Any]]:
     #       """Info cards for a person looking at the game (WP8.36), never for the model: plain data,
     #       each ``{"key", "title", "groups": [{"title", "lines": [str, ...]}]}`` (the party in full, the

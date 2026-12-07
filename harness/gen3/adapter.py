@@ -179,6 +179,13 @@ and logs the lines always. Nothing in trainer battles, outside battle or without
 as ``battle_record``; a checkpoint load adds the saved battles, ``resume`` with ``keep_memory`` false starts with
 none. Reads memory only; no frame passes.
 
+WP8.46. ``goal_tie(goal_text, about)`` gives one line tying a goal to something the player can reach
+(``goal_tie.py``): a place the memory holds and the exits by ways used, a person, sign, door or item ball at a
+coordinate the goal names and the planner's steps to it, the nearest tall grass for a catch goal once a seen text
+tied wild Pokémon to grass, the nearest Pokémon Center the player has been in for a healing goal. Only while the
+last ``observe`` found the player free in the field; the core asks it for the first goal and shows it under the
+``goal_tie`` switch. Nothing new is saved: it reads the exploration memory and the clue watch's texts.
+
 WP8.39. A ``ClueWatch`` (``clue_watch.py``) keeps every text the player saw outside battle, with place,
 act and who showed it (``seen_texts``), and gives ``ActResult.clue_trigger`` for an act whose text says
 something blocks the way (a tree checked, a scripted stop, a blocking thing named by the blocked note, a
@@ -213,6 +220,7 @@ from harness.gen3.explore import (SAME_TEXT_TIMES, Explorer, Target, WayReader, 
                                   read_sign)
 from harness.gen3.facts import Facts, facts_text, place_label, read_facts
 from harness.gen3.goal_menu import goal_candidates
+from harness.gen3.goal_tie import tie as _goal_tie
 from harness.gen3.mode import choice_text, is_demonstration
 from harness.gen3.parts import PartsBook
 from harness.gen3.icons import IconCache
@@ -697,6 +705,24 @@ class Gen3Adapter:
         if not lines or observed is None or observed[0] != "battle":
             return None
         return {"lines": lines, "goal": goal, "facts_text": with_lines(observed[1], lines)}
+
+    def goal_tie(self, goal_text: str, about: str | None = None) -> dict[str, Any] | None:
+        """One line tying a goal to something the player can reach (WP8.46; ``goal_tie.tie``): ``{"kind",
+        "line", "target"}`` (``line`` without the words for whose goal it is, which the core adds), or None. Only
+        while the last ``observe`` found the player free in the field, with the walks it read from where the
+        player stands. ``about``: the place the goal's tag names (``GoalStamp.about``), when known. The grass
+        line needs a text the player saw outside battle that ties wild Pokémon to grass (the clue watch's texts,
+        WP8.39). Reads the memories only; no frame passes."""
+        reading = self._reading
+        if reading is None or reading[0].data.get("intro") or self._target_at is None:
+            return None
+        s = reading[0].snapshot
+        key = f"{s.map_group}.{s.map_num}"
+        last = getattr(self, "_last_ways", None)
+        if self._target_at != (key, s.x, s.y) or last is None or last[:3] != (key, s.x, s.y):
+            return None
+        return _goal_tie(self.explorer, self.executor.places, key, (s.x, s.y), last[3], goal_text, about,
+                         [row[0] for row in self.clues.rows()])
 
     def label_now(self, label: str) -> str:
         """A location label as this adapter writes it today (``facts.place_label``): a label written
