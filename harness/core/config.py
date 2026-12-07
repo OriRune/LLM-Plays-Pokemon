@@ -735,6 +735,11 @@ class PromptConfig:
     history_text_tokens: int = 80
     """Under ``dialog_text``: each history line carries the text that went by in
     that turn, cut past this many tokens (estimated), and the line says so."""
+    reasoning_turns: int = 0
+    """The newest this many lines of the recent turns that played a reply carry that reply's ``reasoning``,
+    as the model's own words ('you thought "..." and asked ...'); 0 (default) shows none (WP8.30)."""
+    reasoning_tokens: int = 60
+    """Each reasoning shown in the recent turns (``reasoning_turns``) is cut past this many tokens, marked."""
     notes_cap_tokens: int = 600
     knowledge_max_entries: int = 200
     """Knowledge base: entries stored at most. A new entry past it is refused."""
@@ -860,6 +865,7 @@ class PromptConfig:
             "comment_tokens",
             "episode_history_length",
             "history_text_tokens",
+            "reasoning_tokens",
             "reflection_interval",
             "reflection_max_tokens",
             "reflection_transcript_tokens",
@@ -876,6 +882,7 @@ class PromptConfig:
         _set(self, "knowledge_restate_share", share)
         _set(self, "goal_stale_turns", _int("prompt.goal_stale_turns", self.goal_stale_turns, 0))
         _set(self, "next_turns", _int("prompt.next_turns", self.next_turns, 0))
+        _set(self, "reasoning_turns", _int("prompt.reasoning_turns", self.reasoning_turns, 0))
         _set(self, "goal_review_keeps", _int("prompt.goal_review_keeps", self.goal_review_keeps, 0))
         _set(self, "goal_review_turns", _int("prompt.goal_review_turns", self.goal_review_turns, 0))
         new_share = _float("prompt.goal_review_new_share", self.goal_review_new_share, lo=0.0)

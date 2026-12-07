@@ -1011,17 +1011,26 @@ SAID_LABEL = "You said"
 5 of 50 turns (Dec 3, 2026)."""
 
 
+THOUGHT_LABEL = "you thought"
+"""How a turn's reasoning is introduced in the recent turns (``prompt.reasoning_turns``, WP8.30): the model's
+own past words, before what it asked. On Dec 6, 2026 Qwen 4 35B walked north to catch Pokémon on an operator's
+hint and, the hint gone, walked back south for its Gym goal: the recent turns showed what it did there, never
+why."""
+
+
 def _history_line(
     entry: HistoryEntry,
     with_feedback: bool,
     with_comment: bool = False,
     text_part: str = "",
     label: str = COMMENT_LABEL,
+    thought: str = "",
 ) -> str:
     """One history line: what was asked, what ran, the result, then (when
     ``text_part`` is given) the text that went by, then the model's own comment after ``label``.
-    The comment goes last because it is the model's reaction to what came before it."""
-    line = _history_line_core(entry, with_feedback)
+    The comment goes last because it is the model's reaction to what came before it. ``thought`` (the
+    turn's reasoning, already cut) goes first, as what the model thought before it asked."""
+    line = _history_line_core(entry, with_feedback, thought)
     if text_part:
         line += " " + text_part
     comment = clean_line(entry.comment or "") if with_comment else ""
@@ -1032,14 +1041,20 @@ def _history_line(
 
 
 def _history_lines(
-    entries: Sequence[HistoryEntry], switches: HelpConfig, text_tokens: int, comments: bool = False
+    entries: Sequence[HistoryEntry], switches: HelpConfig, text_tokens: int, comments: bool = False,
+    reasoning_turns: int = 0, reasoning_tokens: int = 60,
 ) -> list[str]:
     """The lines of the "Recent turns" section. Under ``dialog_text`` each carries
     the text seen in that turn, cut to ``text_tokens``; a text equal to that of an
     earlier listed turn is replaced by a pointer to it. ``comments`` (``commentary`` with
     ``config.comments_in_history``) adds the model's own comment to its turn's line, after
-    ``SAID_LABEL`` under ``help.character``, else ``COMMENT_LABEL``."""
+    ``SAID_LABEL`` under ``help.character``, else ``COMMENT_LABEL``. The newest ``reasoning_turns``
+    lines whose turn played a reply with a reasoning (not skipped, not a human's) start with it, cut
+    visibly past ``reasoning_tokens`` (``THOUGHT_LABEL``)."""
     label = SAID_LABEL if getattr(switches, "character", False) else COMMENT_LABEL
+    thinking = [e.turn for e in entries
+                if e.skipped is None and not e.by_operator and clean_line(e.reasoning or "")]
+    with_thought = set(thinking[-reasoning_turns:]) if reasoning_turns > 0 else set()
     lines: list[str] = []
     first_seen: dict[str, int] = {}
     for entry in entries:
@@ -1056,17 +1071,20 @@ def _history_lines(
                 else:
                     first_seen[flat] = entry.turn
                     part = f'Text: "{_cut_visibly(flat, text_tokens)}"'
-        lines.append(_history_line(entry, switches.action_feedback, comments, part, label))
+        thought = (_cut_visibly(clean_line(entry.reasoning or ""), reasoning_tokens)
+                   if entry.turn in with_thought else "")
+        lines.append(_history_line(entry, switches.action_feedback, comments, part, label, thought))
     return lines
 
 
-def _history_line_core(entry: HistoryEntry, with_feedback: bool) -> str:
+def _history_line_core(entry: HistoryEntry, with_feedback: bool, thought: str = "") -> str:
     if entry.by_operator:  # a manual turn: a human pressed the buttons, the model chose nothing
         line = f"Turn {entry.turn}: a human took the controls and pressed {_executed_text(entry.executed)} (not your choice)."
         feedback = clean_line(entry.feedback) if with_feedback else ""
         return f"{line} Result: {feedback}" if feedback else line
+    opener = f'{THOUGHT_LABEL} "{thought}" and asked ' if thought else "asked "
     if not with_feedback:
-        return f"Turn {entry.turn}: {_requested_text(entry)}"
+        return f"Turn {entry.turn}: {opener if thought else ''}{_requested_text(entry)}"
     asked = _asked(entry.requested)
     if entry.stop_event is None and entry.executed == asked:
         ran = "Ran all of it."
@@ -1074,7 +1092,7 @@ def _history_line_core(entry: HistoryEntry, with_feedback: bool) -> str:
         ran = f"Ran {_executed_text(entry.executed)}."
     else:
         ran = f"Ran {_executed_text(entry.executed)}, stopped early ({clean_line(entry.stop_event)})."
-    line = f"Turn {entry.turn}: asked {_requested_text(entry)}. {ran}"
+    line = f"Turn {entry.turn}: {opener}{_requested_text(entry)}. {ran}"
     feedback = clean_line(entry.feedback)
     if feedback:
         line += f" Result: {feedback}"
@@ -1671,7 +1689,9 @@ def build_prompt(
         if switches.place_notes:
             head.append(_place_notes_section(kb, observation.location))
 
-    turns = _history_lines(shown, switches, config.prompt.history_text_tokens, comments=comments_shown)
+    turns = _history_lines(shown, switches, config.prompt.history_text_tokens, comments=comments_shown,
+                           reasoning_turns=config.prompt.reasoning_turns,
+                           reasoning_tokens=config.prompt.reasoning_tokens)
     if left_out:
         turns.insert(0, f"({left_out} earlier turn{'s' if left_out != 1 else ''} of what is going on now not shown.)")
     head.append(("history", _section("Recent turns, oldest first", "\n".join(turns) or NONE_MARKER)))

@@ -221,7 +221,7 @@ as progress (``review["forced_cleared"]``).
 Goal ladder (``goal_ladder``, WP8.18). Where a reflection would be started by an area notice or an
 escalation (its trigger holds ``area`` or ``escalation``) and a goal qualifies (``ladder_candidates``: at
 least ``prompt.ladder_min_age`` turns old by its stamp, not asked about in the last ``prompt.ladder_gap``
-turns; pinned goals are not in the goals), the ladder (``run_ladder``) runs in place of that reflection;
+turns; never the model's copy of a pinned goal), the ladder (``run_ladder``) runs in place of that reflection;
 the other triggers of the same pause (a battle's end, a milestone, the interval) still get their
 reflection, after it. With no goal that qualifies the reflection runs as before. Each rung is one short
 call with thinking off (``prompt.ladder_max_tokens``), its own seed (``call_seed(trial_seed, turn,
@@ -251,7 +251,7 @@ was checked and what came of it; ``outcome``, ``changes``, ``notice``); the mode
 Goal menu (``goal_menu``, WP8.28; the user's decision of Dec 4, 2026, after the probe
 ``tools/probe_goal_menu.py``). Where the ladder would run (a reflection an area notice or an escalation
 starts; the switches exclude each other), the oldest goal stamped at least ``prompt.menu_min_age`` turns
-before (``oldest_goal``; pinned goals are not in the goals) gets one closed question first, when no menu
+before (``oldest_goal``; never the model's copy of a pinned goal) gets one closed question first, when no menu
 was asked in the last ``prompt.menu_gap`` turns (``_menu_turn``, kept in ``.loop.json`` as
 ``goal_menu.last`` so a resume keeps the gap). The options are (a) keep it, up to ``prompt.menu_candidates``
 goals made only from texts the prompt of the turn the notice was shown on held (the adapter's optional
@@ -730,12 +730,20 @@ class _LadderStop(Exception):
     """The model server failed during a ladder: it ends there, changing nothing more."""
 
 
+def pinned_copy(knowledge: _KB, goal: str) -> bool:
+    """Whether ``goal`` has the words of a goal the operator pinned: the model's copy of it (WP8.30), which
+    neither the ladder nor the goal menu asks about, as they never asked about a pinned goal."""
+    return any(same_words(goal, p) for p in getattr(knowledge, "pinned", ()))
+
+
 def ladder_candidates(config: Config, knowledge: _KB, turn: int, *, any_age: bool = False) -> list[str]:
     """The goals the ladder may ask about after ``turn``: stamped at least ``prompt.ladder_min_age`` turns
-    before it and not asked about in the last ``prompt.ladder_gap`` turns, in the goals' order. With
-    ``any_age`` (the probe) every goal."""
+    before it and not asked about in the last ``prompt.ladder_gap`` turns, in the goals' order, never the
+    model's copy of a pinned goal (``pinned_copy``). With ``any_age`` (the probe) every other goal."""
     out = []
     for goal in knowledge.goals:
+        if pinned_copy(knowledge, goal):
+            continue
         stamp = knowledge.goal_stamp(goal)
         if any_age:
             out.append(goal)
@@ -1726,7 +1734,7 @@ class _Trial:
             self.history.add(HistoryEntry.from_act(turn, parsed.presses, replace(result, feedback=shown),
                                                    comment=None if self._comment_held(record) else parsed.comment,
                                                    episode=observation.episode,
-                                                   comment_repeat=repeat))
+                                                   comment_repeat=repeat, reasoning=parsed.reasoning))
             record.actions = tuple(parsed.presses)  # the actions that were played: a reply over the limit is cut
             record.presses_requested = result.requested if parsed.presses_cut is None else parsed.presses_cut[0]
             if parsed.presses_cut is not None:
@@ -2527,7 +2535,8 @@ class _Trial:
         info: dict[str, Any] = {"offered": False, "trigger": trigger}
         record.extra["goal_menu"] = info
         kb = self.knowledge
-        old_enough = [g for g in kb.goals if (st := kb.goal_stamp(g)) is not None and turn - st.turn >= p.menu_min_age]
+        old_enough = [g for g in kb.goals if (st := kb.goal_stamp(g)) is not None and turn - st.turn >= p.menu_min_age
+                      and not pinned_copy(kb, g)]
         if not old_enough:
             info["why_not"] = "too_young"
             return pending

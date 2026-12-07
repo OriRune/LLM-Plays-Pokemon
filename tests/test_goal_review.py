@@ -183,7 +183,9 @@ def test_side_goals_are_reviewed_and_pinned_goals_never():
     k.apply_review([v(k, "A", "done", kind=SIDE), v(k, "B", "drop", kind=SIDE)], 9, progressed=False,
                    add_side=["Look behind the well"], add_goals=["Catch a bird"])
     assert k.side_goals == ("Look behind the well",) and [a.text for a in k.set_aside] == ["Try the green door"]
-    assert k.pinned == ("Catch a bird",) and "Catch a bird" not in k.goals
+    # WP8.30: the model's copy of a pinned goal stays in its goals (it was ignored before), never reviewed
+    assert k.pinned == ("Catch a bird",) and k.goals[-1] == "Catch a bird"
+    assert all(g != "Catch a bird" for _, _, g in k.review_targets(True))
 
 
 def test_older_knowledge_files_load_and_review_data_is_written_only_when_there_is_some(tmp_path):

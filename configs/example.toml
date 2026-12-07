@@ -120,6 +120,11 @@ episode_history_length = 20
 # With help.dialog_text, each history line carries the text that went by in that turn,
 # cut past this many tokens (estimated, characters / 4).
 history_text_tokens = 80
+# The newest this many history lines that played a reply start with that reply's reasoning,
+# as the model's own words ('you thought "..." and asked ...'); 0 shows none.
+reasoning_turns = 0
+# Each reasoning shown that way is cut past this many tokens, and the line says so.
+reasoning_tokens = 60
 # Cap on the notes, in tokens. The oldest notes are dropped past it.
 notes_cap_tokens = 600
 # Knowledge base (help.knowledge_base). Token counts are estimates (characters / 4).
@@ -149,7 +154,7 @@ place_notes_max = 10
 place_note_tokens = 40
 # An operator's hint is shown in this many of the model's prompts, each time labelled with the
 # turn it was given on. 1 shows it once.
-hint_turns = 3
+hint_turns = 10
 # A reply with text around its one JSON object (a sentence first, a code fence) is used anyway and
 # marked `reply_rescued` in the turn record. false keeps the strict rule: such a reply is invalid.
 reply_rescue = true

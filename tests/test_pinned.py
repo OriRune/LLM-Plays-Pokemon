@@ -78,29 +78,33 @@ def test_pinned_goals_survive_every_write_the_model_can_make():
     assert k.pinned == (PIN,)
 
 
-def test_a_model_goal_with_the_same_words_is_left_out_of_its_own_list_and_never_set_aside():
+def test_a_model_goal_with_the_same_words_is_kept_in_its_own_list_and_never_set_aside():
+    # WP8.30 changed this: until Dec 6, 2026 such a goal was left out of the model's list, unsaid. In the
+    # user's Qwen 4 35B game (runs/20261206-190256_*, T8060) the model listed the three pinned catch goals
+    # first and its Gym goals after them; the three were dropped, so its own list stayed Gym-first, and once
+    # the hint expired (T8063) it walked back south for the Gym. The model's copy now stays where it put it.
     k = KnowledgeBase()
     k.apply(None, [], turn=1, pinned=[PIN])
     changes = k.apply([PIN.lower() + ".", "Go north"], [], turn=2, side_goals=["catch wild pokemon, to fill the pokedex", "Read sign"])
-    assert k.goals == ("Go north",) and k.side_goals == ("Read sign",)
-    assert [c.kind for c in changes] == ["goals", "side_goals"]
+    # the side goal equal to the main goal is taken off the side goals (WP8.26), as for any goal
+    assert k.goals == (PIN.lower() + ".", "Go north") and k.side_goals == ("Read sign",) and k.pinned == (PIN,)
+    assert [c.kind for c in changes] == ["goals", "side_goals", "side_goals"]
     k.apply(["Go south"], [], turn=3)
-    assert aside(k) == [("Go north", 3)]
+    assert aside(k) == [("Go north", 3)]                     # the pinned goal's copy is never set aside
     # a reflection's set-aside list cannot hold it either
     k.apply(None, [], turn=4, set_aside=[PIN, "Something else"])
     assert aside(k) == [("Something else", 4)]
-    # a pinned goal that the model already had as its own comes off the model's lists, with changes logged
+    # a goal the model already had as its own stays in its lists when the operator pins it
     k2 = KnowledgeBase()
-    # (since WP8.26 a side goal equal to a main goal is taken off at once, so the two lists are tested apart)
     k2.apply(["Alpha beta", "Gamma"], [], turn=1)
     changes = k2.apply(None, [], turn=2, pinned=["Alpha beta"])
-    assert [c.kind for c in changes] == ["pinned", "goals"]
-    assert k2.goals == ("Gamma",) and k2.set_aside == ()
+    assert [c.kind for c in changes] == ["pinned"]
+    assert k2.goals == ("Alpha beta", "Gamma") and k2.set_aside == ()
     k3 = KnowledgeBase()
     k3.apply(["Gamma"], [], turn=1, side_goals=["alpha  BETA", "Delta"])
     changes = k3.apply(None, [], turn=2, pinned=["Alpha beta"])
-    assert [c.kind for c in changes] == ["pinned", "side_goals"]
-    assert k3.goals == ("Gamma",) and k3.side_goals == ("Delta",) and k3.set_aside == ()
+    assert [c.kind for c in changes] == ["pinned"]
+    assert k3.goals == ("Gamma",) and k3.side_goals == ("alpha BETA", "Delta") and k3.set_aside == ()
 
 
 def test_same_words_means_the_same_tokens_in_order():
@@ -201,8 +205,8 @@ def test_pinned_goals_survive_the_models_goal_rewrites_and_a_reflection(tmp_path
     _, _, model, trial = kb_run(tmp_path, turns, [refl], game=ReflectingGame(reflect_on={2}), budget=4,
                                 prompt=None, operator=pin_at_start(PIN))
     k = KnowledgeBase.load(trial.knowledge_path)
-    assert k.pinned == (PIN,) and PIN not in k.goals and all(not same_words(a.text, PIN) for a in k.set_aside)
-    assert k.goals == ("C",)
+    assert k.pinned == (PIN,) and all(not same_words(a.text, PIN) for a in k.set_aside)
+    assert k.goals == ("C", PIN)               # the model's copy, where it put it (WP8.30; it was left out before)
     for call in model.calls:                                    # turns and the reflection show them
         assert f"{TITLE}\n1. {PIN}" in last_user_text(call)
     kinds = [c["kind"] for c in records(trial)[1].extra["reflection"]["changes"]]

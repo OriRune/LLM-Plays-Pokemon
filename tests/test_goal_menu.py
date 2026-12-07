@@ -259,10 +259,12 @@ def test_menu_replace_and_its_refusals():
         assert (c.kind, c.reason) == ("refused", reason)
     [c] = k2.menu_replace("Not a goal", "Go north", 40)
     assert c.reason == "not_a_goal"
+    # WP8.30: a pinned goal's words are no longer refused: they become the model's own first goal (the
+    # Dec 6, 2026 Qwen 4 game: pinned goals the model listed were dropped from its list, unsaid)
     k2.set_pinned(["Catch a Pokemon"], 1)
-    [c] = k2.menu_replace("Find the exit", "Catch a Pokemon", 40)
-    assert c.reason == "pinned"
-    assert k2.goals == ("Find the exit", "Talk to the guard") and k2.pinned == ("Catch a Pokemon",) and not k2.set_aside
+    k2.menu_replace("Find the exit", "Catch a Pokemon", 40)
+    assert k2.goals == ("Catch a Pokemon", "Talk to the guard") and k2.pinned == ("Catch a Pokemon",)
+    assert [a.text for a in k2.set_aside] == ["Find the exit"]
     # a pick that is another goal moves it first
     k3 = kb()
     k3.menu_replace("Find the exit", "Talk to the guard", 40)

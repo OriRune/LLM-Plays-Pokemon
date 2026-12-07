@@ -166,6 +166,9 @@ class HistoryEntry:
     skipped: str | None = None
     """Set when nothing was pressed because no reply could be used: the reason (a reply reason code,
     ``model_error:<kind>`` or ``no reply``). The prompt words it with ``reply.skipped_turn_text``."""
+    reasoning: str | None = None
+    """The ``reasoning`` of the reply this turn played, as the model wrote it (WP8.30). The prompt shows it
+    on the newest ``prompt.reasoning_turns`` lines that have one (off by default)."""
 
     @classmethod
     def from_act(
@@ -176,6 +179,7 @@ class HistoryEntry:
         comment: str | None = None,
         episode: str | None = None,
         comment_repeat: int | None = None,
+        reasoning: str | None = None,
     ) -> "HistoryEntry":
         return cls(
             turn=turn,
@@ -187,6 +191,7 @@ class HistoryEntry:
             seen_text=tuple(t for t in result.seen_text if t),
             episode=episode,
             comment_repeat=comment_repeat if comment else None,
+            reasoning=reasoning or None,
         )
 
     @classmethod
@@ -1564,10 +1569,11 @@ class KnowledgeBase:
 
     def review_targets(self, side_goals: bool = False) -> list[tuple[str, str, str]]:
         """``(kind, label, text)`` of every goal a review goes through: the goals labelled 1, 2, ... and,
-        with ``side_goals``, the side goals labelled A, B, ... Pinned goals are never reviewed."""
-        out = [(GOAL, review_label(GOAL, i), g) for i, g in enumerate(self._goals)]
+        with ``side_goals``, the side goals labelled A, B, ... Pinned goals are never reviewed, nor the
+        model's copy of one (WP8.30; its label is skipped, the others keep their positions)."""
+        out = [(GOAL, review_label(GOAL, i), g) for i, g in enumerate(self._goals) if not self._is_pinned(g)]
         if side_goals:
-            out += [(SIDE, review_label(SIDE, i), g) for i, g in enumerate(self._side_goals)]
+            out += [(SIDE, review_label(SIDE, i), g) for i, g in enumerate(self._side_goals) if not self._is_pinned(g)]
         return out
 
     def at_review_limit(self, kind: str, goal: str, limit: int, progressed: bool,
@@ -1598,12 +1604,13 @@ class KnowledgeBase:
 
         Then ``add_goals`` / ``add_side`` (the reflection's ``goals`` and ``side_goals``) only add: an item
         with the words of a goal still held, or a rewording of one (``match_goal``), is ignored, and so is
-        one past the list's cap, one the operator pinned or one forced off. A new goal that rewords a goal
-        this review took off takes that goal's stamp and record (as any rewording does), so dropping a goal
-        and writing it again does not start its count again.
+        one past the list's cap or one forced off (one with a pinned goal's words is added as the model's
+        copy, WP8.30). A new goal that rewords a goal this review took off takes that goal's stamp and
+        record (as any rewording does), so dropping a goal and writing it again does not start its count
+        again.
 
         Returns the list changes (``reason`` ``review_limit``, then ``review``) and the ignored items
-        (``{"goal", "why", "as"?}``, ``why`` one of ``already_held``, ``full``, ``pinned``, ``forced_off``).
+        (``{"goal", "why", "as"?}``, ``why`` one of ``already_held``, ``full``, ``forced_off``).
         Saves."""
         if progressed:
             self._forced = []
@@ -1648,9 +1655,6 @@ class KnowledgeBase:
             for raw in add or ():
                 text = clean_goal(raw)
                 if not text:
-                    continue
-                if self._is_pinned(text):
-                    ignored.append({"goal": text, "why": "pinned"})
                     continue
                 off = self.forced_match(text)
                 if off is not None:
@@ -1854,8 +1858,8 @@ class KnowledgeBase:
         (stamped with ``turn`` and ``place``; a goal already held that it is, or rewords, is moved first
         instead), ``goal`` leaves the goals and is set aside, so that writing it again takes it back. The
         changes have ``reason`` ``menu``. Refused (one ``refused`` change, nothing changed) when ``goal`` is
-        not a goal, or the text is empty, ``goal`` itself, a goal waiting, one forced off or a pinned goal.
-        Saves."""
+        not a goal, or the text is empty, ``goal`` itself, a goal waiting or one forced off. A pinned goal's
+        words become the model's copy, first (WP8.30). Saves."""
         flat = clean_goal(text)
         if goal not in self._goals:
             return [Change("refused", turn, name=flat, reason="not_a_goal")]
@@ -1866,8 +1870,8 @@ class KnowledgeBase:
             return [Change("refused", turn, name=flat, reason="same_goal")]
         if self.waiting_match(flat) is not None:
             return [Change("refused", turn, name=flat, reason="waiting")]
-        if self.forced_match(flat) is not None or self._is_pinned(flat):
-            return [Change("refused", turn, name=flat, reason="forced_off" if self.forced_match(flat) else "pinned")]
+        if self.forced_match(flat) is not None:
+            return [Change("refused", turn, name=flat, reason="forced_off")]
         rest = [g for g in self._goals if g != goal]
         if held is not None:
             first = self._goals[held]
@@ -2031,12 +2035,14 @@ class KnowledgeBase:
     ) -> Change | None:
         """Replace the whole goal list. Returns None when nothing changed. ``place`` is the location label
         of this turn: a goal new to the list is stamped with it and ``turn`` (``carry_stamps``), and with
-        what ``about`` says its text points at."""
+        what ``about`` says its text points at. A goal with a pinned goal's words stays where the list puts
+        it: the model's order is its priority (WP8.30; until Dec 6, 2026 it was left out, unsaid, and Qwen 4
+        35B's own list stayed Gym-first under three pinned catch goals it had listed first)."""
         new: list[str] = []
         cut = False
         for goal in goals:
             flat = clean_goal(goal)
-            if flat and not self._is_pinned(flat):
+            if flat:
                 flat, was_cut = _cut(flat, self.entry_tokens)
                 cut = cut or was_cut
                 if flat not in new:   # an echoed tag stripped can make two items one
@@ -2061,7 +2067,7 @@ class KnowledgeBase:
         cut = False
         for goal in goals:
             flat = clean_goal(goal)
-            if flat and not self._is_pinned(flat):
+            if flat:
                 flat, was_cut = _cut(flat, self.entry_tokens)
                 cut = cut or was_cut
                 if flat not in new:
@@ -2273,9 +2279,11 @@ class KnowledgeBase:
                left_out: "list[str] | tuple[str, ...]" = ()) -> list[Change]:
         """Take the goals a reply says are finished (``done``) off for good: each item names one goal, side
         goal or goal set aside (``match_goal``: the same words, else the closest rewording), looked for in
-        that order; the goal is removed without being set aside. An item that names a pinned goal, or
-        nothing, is refused with a notice. Returns the list changes (kind ``goals``, ``side_goals`` or
-        ``set_aside`` with ``reason`` ``done``, so that a replay of the lists stays right) and the
+        that order; the goal is removed without being set aside. An item that names a pinned goal takes
+        off the model's own copy of it (a goal or side goal; WP8.30), with a notice that the pinned goal
+        stays; with no copy, it is refused with a notice, as is an item that names nothing. Returns the
+        list changes (kind ``goals``, ``side_goals`` or ``set_aside`` with ``reason`` ``done``, so that a
+        replay of the lists stays right) and the
         refusals. A goal in ``protect`` (one the same reply has just written) is never taken off: an
         item that names only such a goal changes nothing and is not refused. Nor is an item that names a
         goal in ``left_out`` (one the same reply's own lists just took off, so it is already gone; WP7.48).
@@ -2285,13 +2293,27 @@ class KnowledgeBase:
         guarded = set(protect)
         finished: list[str] = []
         refused: list[Change] = []
+        copies: list[str] = []     # pinned goals whose model copy was taken off
         for raw in done:
             text = clean_goal(raw)
             if not text:
                 continue
             if self._is_pinned(text):
-                refused.append(Change("refused", turn, name=text, reason="pinned",
-                                      notice=f'"{_short(text, 80)}" was set by the person running this game; only they can take it off.'))
+                # The model's own copy only (the same words, never a rewording: "Catch a new pokemon" is not
+                # "catch pokemon until you have a full party", another pinned goal's copy); the pinned goal stays.
+                for items in (goals, side):
+                    index = next((i for i, x in enumerate(items) if x not in guarded and _same_goal(text, x)), None)
+                    if index is not None:
+                        finished.append(items.pop(index))
+                        copies.append(text)
+                        break
+                else:
+                    if guarded and match_goal(text, list(guarded)) is not None:
+                        continue
+                    if left_out and match_goal(text, list(left_out)) is not None:   # the reply's lists took it off
+                        continue
+                    refused.append(Change("refused", turn, name=text, reason="pinned",
+                                          notice=f'"{_short(text, 80)}" was set by the person running this game; only they can take it off.'))
                 continue
             for items, get in ((goals, str), (side, str), (aside, lambda a: a.text), (waiting, lambda w: w.text)):
                 open_ = [i for i, x in enumerate(items) if get(x) not in guarded]
@@ -2311,17 +2333,20 @@ class KnowledgeBase:
                     refused.append(Change("refused", turn, name=text, reason="no_goal",
                                           notice=f'Nothing taken off for "{_short(text, 80)}": it is not one of your goals.'))
         changes: list[Change] = []
+        stays = " ".join(f'"{_short(t, 80)}" is still under the goals set by the person running this game; only they '
+                         'take it off.' for t in dict.fromkeys(copies)) or None
         if goals != self._goals:
             old, self._goals = list(self._goals), goals
             self._goal_stamps = {g: s for g, s in self._goal_stamps.items() if g in goals}
             self._goal_reviews = {g: r for g, r in self._goal_reviews.items() if g in goals}
             self._goal_ladders = {g: r for g, r in self._goal_ladders.items() if g in goals}
-            changes.append(Change("goals", turn, old=old, new=list(goals), reason="done"))
+            changes.append(Change("goals", turn, old=old, new=list(goals), reason="done", notice=stays))
+            stays = None
         if side != self._side_goals:
             old, self._side_goals = list(self._side_goals), side
             self._side_stamps = {g: s for g, s in self._side_stamps.items() if g in side}
             self._side_reviews = {g: r for g, r in self._side_reviews.items() if g in side}
-            changes.append(Change("side_goals", turn, old=old, new=list(side), reason="done"))
+            changes.append(Change("side_goals", turn, old=old, new=list(side), reason="done", notice=stays))
         if aside != self._set_aside:
             before, self._set_aside = list(self._set_aside), aside
             changes.append(Change("set_aside", turn, old=[a.to_json() for a in before],
@@ -2498,8 +2523,8 @@ class KnowledgeBase:
         new goals goes on it.
 
         ``pinned`` (None: unchanged) is the operator's list only; no reply of the model passes it.
-        Setting it comes first and takes a model goal or side goal with the same words off the model's
-        own list (a change of its own).
+        Setting it comes first. A goal or side goal of the model's with a pinned goal's words is the
+        model's copy and stays in its list (WP8.30); a ``done`` takes off that copy only.
 
         ``about`` (the adapter's ``place_of``, or None) stamps each goal and side goal new to its list with
         the place its text points at. ``next_text`` (a reply's ``next``) is kept as the latest ``NextPlan``
@@ -2523,14 +2548,6 @@ class KnowledgeBase:
             change = self.set_pinned(pinned, turn)
             if change is not None:
                 changes.append(change)
-                if any(self._is_pinned(g) for g in self._goals):
-                    goals_change = self.set_goals(list(self._goals), turn)
-                    if goals_change is not None:
-                        changes.append(goals_change)
-                if any(self._is_pinned(g) for g in self._side_goals):
-                    side_change = self.set_side_goals(list(self._side_goals), turn)
-                    if side_change is not None:
-                        changes.append(side_change)
         if set_aside is not None:
             change = self.set_set_aside(set_aside, turn)
             if change is not None:
@@ -2635,7 +2652,7 @@ class KnowledgeBase:
         out: list[str] = []        # goals this reply lists that are not written
         for d in done:
             text = clean_goal(d)
-            if not text or self._is_pinned(text) or not any(_same_goal(text, g) for g in listed):
+            if not text or not any(_same_goal(text, g) for g in listed):   # a pinned goal's copy too (WP8.30)
                 rest.append(d)
                 continue
             where = " and ".join(name for name, items in (("goals", goals), ("side goals", side_goals))

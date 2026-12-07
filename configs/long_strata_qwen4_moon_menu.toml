@@ -51,6 +51,10 @@ checkpoint_interval = 50
 # The long game's memory reached the 200-entry default on Dec 6, 2026 (the S.S. Ticket and the robbed house were refused);
 # the user raised the cap for this game. The prompt still shows at most knowledge_shown_tokens of it.
 knowledge_max_entries = 500
+# The last 3 recent turns carry the model's own reasoning (WP8.30): on Dec 6, 2026, at T8063, the hint
+# that had sent it north to catch Pokémon expired and it walked back south for the Gym, the history
+# showing what it had done on Route 6 but not why.
+reasoning_turns = 3
 tips = [
   { text = "Mt. Moon, the way through to Cerulean City: in Mt. Moon - 1F take the entrance at (5,6) down to B1F. In B1F walk to the entrance at (22,18) down to B2F. In B2F a scientist guards two fossils at (13,7) and (14,7): beat him, then face a fossil, press A and answer YES to take it, which opens the way west to the ladder at (5,10). That ladder leads up to a small part of B1F whose exit at (45,4) leads out to Route 4, and Route 4 goes east to Cerulean City.", places = ["Mt. Moon", "Route 4 (west part)", "Route 4 - Pokémon Center 1F"] },
 ]

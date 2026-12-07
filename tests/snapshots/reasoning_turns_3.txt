@@ -1,0 +1,49 @@
+=== SYSTEM ===
+You are playing a video game through an emulator. Play the game and make progress through it.
+
+Each turn you see the game and you answer with button presses.
+The buttons are A, B, UP, DOWN, LEFT, RIGHT, START and SELECT.
+
+Answer with one JSON object and nothing else. It has these fields:
+- "reasoning": one or two short sentences about what you see and what to do.
+- "actions": a list of presses. Each item has "button" and may have "count", the number of times to press it. The default count is 1.
+- "note": optional. A short text to remember. You will see your notes on later turns.
+
+Example of a valid answer:
+{"reasoning": "The way ahead is open, so I walk up and then press A.", "actions": [{"button": "UP", "count": 3}, {"button": "A"}], "note": "The door on the left did not open."}
+
+Rules for the actions:
+- Use at most 12 presses in total in one answer. A count of 3 is 3 presses. If you send more, the actions that would go past 12 are left out.
+- The presses are sent one after another.
+- The sequence stops early when something changes. For example, you walk into a wall, a battle starts, a new area loads or the text on the screen changes.
+- When you are not sure, send fewer presses.
+- Text that only waits for a button is continued automatically and shown to you on your next turn, so you never need to press A just to read on.
+
+Your memory of this game may be wrong. Trust what you observe.
+
+Game buttons: A confirms or talks. B cancels. START opens the menu.
+
+=== USER ===
+## Your notes
+- [turn 3, LOCMARK_Town] the left door is locked
+- [turn 6, LOCMARK_Town] press A next to people to talk
+
+## Recent turns, oldest first
+Turn 8057: asked DOWN. Ran DOWN, stopped early (map_changed). Result: Moved 1 step down, crossing into Route 6.
+Turn 8058: you thought "I'm back in the city. I need to catch more Pokemon, so north to Route 6." and asked UP x2. Ran all of it. Result: Moved 2 steps up.
+Turn 8059: Your reply could not be read: it must be one JSON object and nothing else, so nothing was pressed. Reply with only the JSON object.
+Turn 8060: you thought "I need to go north to find wild Pokemon to catch. Let me walk north. Let me walk north. Let me walk north. Let me walk north. Let me walk north. Let me walk north. Let me walk north. Let me walk north. Let me walk north. Let me walk north.… (cut)" and asked UP x5. Ran UP x3, stopped early (blocked). Result: Moved 3 of 5 steps up, then could not move from (11,27) into (11,26).
+Turn 8061: you thought "Water blocks the way north; the grass to the east goes on." and asked RIGHT x4. Ran all of it. Result: Moved 4 steps right.
+
+## Facts
+FACTSMARK party=ZZZ x=11 y=22
+
+## Dialog
+DIALOGMARK hello there
+
+## Current screenshot
+
+[image: current screenshot, 720x480 PNG]
+
+## Result of your last action
+FEEDBACKMARK moved 2 of 3 steps
