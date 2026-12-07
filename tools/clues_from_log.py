@@ -69,8 +69,44 @@ def load(trial: Path) -> list[dict]:
                     "x": facts.get("x"), "y": facts.get("y"), "next": nxt.group(1) if nxt else None,
                     "skipped": d.get("skipped"), "player": name.group(1) if name else None,
                     "party": sorted(party_names(facts.get("party") or [])),
-                    "reply": d.get("reply_raw") or ""}
+                    "reply": d.get("reply_raw") or "", "acts": acts_in(d)}
     return [by_turn[t] for t in sorted(by_turn)]
+
+
+def acts_in(record: dict) -> int:
+    """How many times a logged turn called the adapter's ``act`` (one tick each of its act clock, ``EventLog.acts``):
+    none for a skipped turn, one per press for the operator's manual burst (``Operator``: each button is one
+    ``act``), else one. Checked on the Dec 6 Qwen 4 chain: the count agrees with the clock of every pair of numbered
+    checkpoints that both hold one (WP8.48)."""
+    if record.get("skipped"):
+        return 0
+    iv = record.get("intervention")
+    if isinstance(iv, dict) and iv.get("kind") == "manual":
+        return len((record.get("extra") or {}).get("manual") or record.get("actions") or ())
+    return 1
+
+
+def act_clock(recs: list[dict], to_turn: int, acts_now: int) -> dict[int, int]:
+    """By turn up to ``to_turn``: the act clock after that turn's acts, counted back record by record from
+    ``acts_now`` (the clock at ``to_turn``) with ``acts_in``, so skipped turns and the operator's bursts move it as
+    they did in play. A one-offset shift (the clock taken as the turn plus a constant) put the R1 to R3 saves' Mom
+    and Oak texts hundreds of acts off (WP8.48)."""
+    clock, out = acts_now, {}
+    for r in sorted((r for r in recs if r["turn"] <= to_turn), key=lambda r: r["turn"], reverse=True):
+        out[r["turn"]] = clock
+        clock -= int(r.get("acts", 1))
+    return out
+
+
+def rows_on_clock(index: ClueIndex, clock: dict[int, int]) -> list[list]:
+    """The index's texts as ``ClueWatch.load_json`` rows, their acts (turns in the index) moved onto ``clock``."""
+    def at(turn: int) -> int:
+        if turn in clock:
+            return clock[turn]
+        earlier = [t for t in clock if t <= turn]
+        return clock[max(earlier)] if earlier else min(clock.values(), default=0) - 1
+    return [[e.text, e.place, at(e.act), at(e.first_act), e.who, e.source, e.times]
+            for e in sorted(index.entries.values(), key=lambda e: e.act)]
 
 
 def _faced(r: dict) -> tuple[tuple[int, int], str] | None:
@@ -141,16 +177,16 @@ def replay(recs: list[dict], want=None, upto: int | None = None):
 def seen_rows(trial: Path, to_turn: int, acts_now: int) -> list[list]:
     """The texts the player saw outside battle in the logged turns up to ``to_turn`` of ``trial`` and the runs it
     was resumed from, as ``ClueWatch.load_json`` takes them (``{"texts": rows}``): their acts moved onto an act clock
-    that reads ``acts_now`` at ``to_turn`` (one act per turn back from there). What ``--into-sidecar`` writes; the
-    bench's build uses it for saves made from a game logged before WP8.39 (``Recipe.seen_texts_from_log``)."""
+    that reads ``acts_now`` at ``to_turn``, counted back record by record (``act_clock``; before WP8.48 one act per
+    turn). What ``--into-sidecar`` writes; the bench's build uses it for saves made from a game logged before WP8.39
+    (``Recipe.seen_texts_from_log``)."""
+    recs = load(trial)
     index = None
-    for _r, _kind, _found, _line, index in replay(load(trial), upto=to_turn):
+    for _r, _kind, _found, _line, index in replay(recs, upto=to_turn):
         pass
     if index is None:
         return []
-    shift = acts_now - to_turn
-    return [[e.text, e.place, e.act + shift, e.first_act + shift, e.who, e.source, e.times]
-            for e in sorted(index.entries.values(), key=lambda e: e.act)]
+    return rows_on_clock(index, act_clock(recs, to_turn, acts_now))
 
 
 def main() -> int:
@@ -212,12 +248,12 @@ def main() -> int:
         if a.to_turn is None:
             ap.error("--into-sidecar needs --to-turn (the checkpoint's turn)")
         side = json.loads(Path(a.into_sidecar[0]).read_text(encoding="utf-8"))
-        shift = int((side.get("events") or {}).get("acts", a.to_turn)) - a.to_turn
-        rows = [[e.text, e.place, e.act + shift, e.first_act + shift, e.who, e.source, e.times]
-                for e in sorted(index.entries.values(), key=lambda e: e.act)]
+        acts_now = int((side.get("events") or {}).get("acts", a.to_turn))
+        rows = rows_on_clock(index, act_clock(recs, a.to_turn, acts_now))
         side["clues"] = {"texts": rows}
         Path(a.into_sidecar[1]).write_text(json.dumps(side, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
-        print(f"wrote {len(rows)} texts into {a.into_sidecar[1]} (acts moved by {shift:+d})")
+        print(f"wrote {len(rows)} texts into {a.into_sidecar[1]} (acts counted back from {acts_now} at turn "
+              f"{a.to_turn})")
     return 0
 
 

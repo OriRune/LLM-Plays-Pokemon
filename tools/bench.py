@@ -900,11 +900,13 @@ def seed_battle_record(adapter, trial_dir: Path, turn: int, turns: int) -> str:
                     records[t] = r
     acts: dict[int, int] = {}
     clock = adapter.events.acts
+    acts_in = _clues_module().acts_in       # one tick per act call, as clues_from_log counts it (WP8.48)
     for t in sorted(records, reverse=True):
         r = records[t]
-        if not r.get("skipped") and r.get("actions"):
+        n = acts_in(r)
+        if n:
             acts[t] = clock
-            clock -= 1
+            clock -= n
     rebuilt = from_log([records[t] for t in sorted(records)], acts)
     rebuilt.current = None              # the checkpoint is not in a battle (the recipe says where it stands)
     adapter.wild_record = rebuilt
@@ -918,18 +920,30 @@ def seed_battle_record(adapter, trial_dir: Path, turn: int, turns: int) -> str:
 def seed_seen_texts(adapter, trial_dir: Path, turn: int) -> str:
     """Put into ``adapter`` (just resumed from the checkpoint of ``turn``) the texts the player saw outside battle in
     the logged turns up to ``turn`` of ``trial_dir`` and the trials it was resumed from (``clues_from_log.seen_rows``,
-    acts counted back from the checkpoint's act clock), added to those it holds. Returns a line saying how many."""
-    import importlib.util
-    spec = importlib.util.spec_from_file_location("_bench_clues_from_log", ROOT / "tools" / "clues_from_log.py")
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    rows = mod.seen_rows(trial_dir, turn, adapter.events.acts)
+    acts counted back from the checkpoint's act clock record by record), added to those it holds. Returns a line
+    saying how many."""
+    rows = _clues_module().seen_rows(trial_dir, turn, adapter.events.acts)
     before = len(adapter.clues.texts)
     adapter.clues.load_json({"texts": rows})
     grass = next((r[0] for r in rows if _wild_grass(r[0])), None)
     return (f"seen texts rebuilt from the log up to turn {turn}: {len(rows)} texts ({before} held before, "
             f"{len(adapter.clues.texts)} now)" + (f"; the first tying wild Pokémon to grass: {grass[:60]!r}" if grass
                                                     else "; none ties wild Pokémon to grass"))
+
+
+def _clues_module():
+    """``tools/clues_from_log.py`` (a script, not a package module), loaded once."""
+    global _CLUES_MODULE
+    if _CLUES_MODULE is None:
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("_bench_clues_from_log", ROOT / "tools" / "clues_from_log.py")
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        _CLUES_MODULE = mod
+    return _CLUES_MODULE
+
+
+_CLUES_MODULE = None
 
 
 def _wild_grass(text: str) -> bool:

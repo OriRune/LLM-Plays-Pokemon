@@ -679,7 +679,12 @@ class Gen3Adapter:
     def journey_from_here(self, to: str) -> dict[str, Any] | None:
         """A go_to trip's place seen from here (WP8.47; ``Adapter.journey_from_here`` in ``interfaces.py``): what
         a go_to to ``to`` sent now would aim at, in the words its result would use (``PlaceGuide.resolve`` and
-        ``next_place``, as ``Executor._go`` does). From the last settled reading and the memory; no frame passes."""
+        ``next_place``, as ``Executor._go`` does). The next place is the one the exit ``Executor._go`` would take leads
+        to, chosen by the same rule (``actions.choose_exit``: of the links with the fewest exits to go, the exit
+        reached in the fewest steps, keeping off stops), so the line never names one room while the go_to takes
+        another (WP8.48); it is None (not named) while the player is not free in the field, where that walk is not
+        determined, or when no exit can be reached. From the last settled reading, the map as it is in RAM and the
+        memory; no frame passes."""
         reading = self._reading
         places = getattr(self.executor, "places", None)
         if reading is None or places is None or reading[0].data.get("intro"):
@@ -691,9 +696,27 @@ class Gen3Adapter:
             return {"arrived": True, "known": True, "left": 0, "next": None}
         if res.outcome != "go" or not res.options:
             return {"arrived": False, "known": False, "left": None, "next": None}
-        left, link = res.options[0]       # fewest exits first, each count including the exit itself
+        left = res.options[0][0]       # fewest exits first, each count including the exit itself
+        link = self._go_exit(res.options, here, s) if left > 1 else None
         return {"arrived": False, "known": True, "left": left,
-                "next": places.short(here)(places.node_name(link.dest_node)) if left > 1 else None}
+                "next": places.short(here)(places.node_name(link.dest_node)) if link is not None else None}
+
+    def _go_exit(self, options, here: str, snapshot) -> Any:
+        """The link a go_to sent now would take (``Executor._go``: ``choose_exit`` over the map in RAM, keeping off
+        the memory's stops and the objects not loaded), or None while the player is not free in the field or no
+        exit can be reached. Reads RAM only."""
+        if self._target_at != (here, snapshot.x, snapshot.y):
+            return None
+        from harness.gen3 import pathfind
+        from harness.gen3.actions import choose_exit
+        try:
+            terrain = pathfind.read_terrain(self.bridge, self.profile)
+            terrain.soft = pathfind.read_unloaded(self.bridge, self.profile)
+            best = choose_exit(terrain, (snapshot.x, snapshot.y), terrain.player_elevation, options,
+                               tuple(self.explorer.active_stops(here)))
+        except Exception:  # noqa: BLE001 - a line that cannot be made true names no next place
+            return None
+        return None if best is None else best[2]
 
     def game_knowledge(self, words: Sequence[str] = (), tokens: int = KNOWLEDGE_TOKENS) -> str | None:
         """The section "What you have learned in this game" (``Learned.text``, WP8.33), or None when nothing
@@ -725,13 +748,14 @@ class Gen3Adapter:
             return None
         return {"lines": lines, "goal": goal, "facts_text": with_lines(observed[1], lines)}
 
-    def goal_tie(self, goal_text: str, about: str | None = None) -> dict[str, Any] | None:
+    def goal_tie(self, goal_text: str, about: str | None = None, go_to: bool = True) -> dict[str, Any] | None:
         """One line tying a goal to something the player can reach (WP8.46; ``goal_tie.tie``): ``{"kind",
         "line", "target"}`` (``line`` without the words for whose goal it is, which the core adds), or None. Only
         while the last ``observe`` found the player free in the field, with the walks it read from where the
         player stands. ``about``: the place the goal's tag names (``GoalStamp.about``), when known. The grass
         line needs a text the player saw outside battle that ties wild Pokémon to grass (the clue watch's texts,
-        WP8.39). Reads the memories only; no frame passes."""
+        WP8.39). ``go_to``: the model may send a go_to (the core passes the ``pathfinder`` switch); without it the
+        lines give the exits only (WP8.48). Reads the memories only; no frame passes."""
         reading = self._reading
         if reading is None or reading[0].data.get("intro") or self._target_at is None:
             return None
@@ -741,7 +765,7 @@ class Gen3Adapter:
         if self._target_at != (key, s.x, s.y) or last is None or last[:3] != (key, s.x, s.y):
             return None
         return _goal_tie(self.explorer, self.executor.places, key, (s.x, s.y), last[3], goal_text, about,
-                         [row[0] for row in self.clues.rows()])
+                         [row[0] for row in self.clues.rows()], go_to=go_to)
 
     def label_now(self, label: str) -> str:
         """A location label as this adapter writes it today (``facts.place_label``): a label written

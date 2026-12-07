@@ -31,6 +31,12 @@ for whose goal it is in front ("For your goal 1: ", "For the first goal the pers
    used: go_to "<label>" reaches it, N exits.`` (fewest exits, then the name); no line inside one or when no
    way reaches one.
 
+Since WP8.48: the grass line names only a tile the exploration memory has had on screen (``MapMemory.seen``),
+never one of the RAM map the player has not seen; with ``go_to`` false (the core passes the ``pathfinder``
+switch, without which a go_to item is not parsed) the lines give the exits only ("Pewter City is 2 exits away
+by ways you have used."); a goal naming a part this memory does not name ("Route 2 (east part)" before it was
+seen) of a place of several parts gets no place line (the whole place's answer would lead to another part).
+
 Otherwise None. Reads only the memory, the clue watch's texts and the walks already read (``Distances``);
 nothing from RAM, no frame passes. A saved game from before WP8.39 holds no seen texts, so the grass line
 waits for a text with both words seen from then on (``tools/clues_from_log.py --into-sidecar`` fills an old
@@ -103,15 +109,28 @@ def _named_place(guide: PlaceGuide, here: str, goal: str) -> tuple[str, str, str
     return found[0][2:]
 
 
-def _place(guide: PlaceGuide, here: str, named: tuple[str, str, str | None]) -> dict[str, Any] | None:
-    _, label, part = named
+def _reaches(goal: str, n: int, go_to: bool) -> str:
+    """How a place is reached by ways used: with ``go_to`` (the ``pathfinder`` switch, which parses the item) the
+    action that goes there, else only how far it is (WP8.48: a go_to named without the switch is an invalid reply)."""
+    if go_to:
+        return f'go_to "{goal}" reaches it, {_exits(n)} by ways you have used.'
+    return f"{goal} is {_exits(n)} away by ways you have used."
+
+
+def _place(guide: PlaceGuide, here: str, named: tuple[str, str, str | None], go_to: bool = True) -> dict[str, Any] | None:
+    key, label, part = named
     res = guide.resolve(f"{label} ({part} part)" if part else label, here)
     if res.outcome in ("unknown", "ambiguous") and part:
+        # A part this memory does not name (not seen yet, or no such part): the whole place's answer would lead to
+        # another part (WP8.48), so there is none. A map of one place has no parts, and the whole map is meant.
+        book = getattr(guide.explorer, "parts", None)
+        if book is not None and book.of(key) is not None:
+            return None
         res = guide.resolve(label, here)
     if res.outcome == "go":
         n = min(h for h, _ in res.options)
         link = min(res.options, key=lambda o: o[0])[1]
-        return {"kind": PLACE, "line": f'go_to "{res.goal}" reaches it, {_exits(n)} by ways you have used.',
+        return {"kind": PLACE, "line": _reaches(res.goal, n, go_to),
                 "target": {"place": res.goal, "keys": sorted(res.goal_keys), "exits": n,
                            "first": list(link.tiles[0])}}
     if res.outcome == "no_route":
@@ -143,7 +162,7 @@ def _with_part(guide: PlaceGuide, key: str, name: str, tile: tuple[int, int]) ->
 
 
 def _thing(explorer: Explorer, guide: PlaceGuide, here: str, ways, goal: str, about: str | None,
-           named: tuple[str, str, str | None] | None) -> dict[str, Any] | None:
+           named: tuple[str, str, str | None] | None, go_to: bool = True) -> dict[str, Any] | None:
     coords = coords_in(goal)
     if not coords:
         return None
@@ -170,7 +189,8 @@ def _thing(explorer: Explorer, guide: PlaceGuide, here: str, ways, goal: str, ab
             res = guide.resolve(name, here)
             if res.outcome == "go":
                 n = min(h for h, _ in res.options)
-                line = f'{at}, in {res.goal}; go_to "{res.goal}" reaches it, {_exits(n)} by ways you have used.'
+                line = (f'{at}, in {res.goal}; go_to "{res.goal}" reaches it, {_exits(n)} by ways you have used.'
+                        if go_to else f"{at}, in {res.goal}, {_exits(n)} away by ways you have used.")
             else:
                 n = None
                 line = f"{at}, in {name}; no way you have used reaches {name}."
@@ -178,13 +198,15 @@ def _thing(explorer: Explorer, guide: PlaceGuide, here: str, ways, goal: str, ab
     return None
 
 
-def _grass(ways, at: tuple[int, int]) -> dict[str, Any] | None:
+def _grass(ways, at: tuple[int, int], seen: set[tuple[int, int]] | frozenset = frozenset()) -> dict[str, Any] | None:
+    """The nearest tall grass tile a walk reaches, among ``seen`` (the tiles the exploration memory has had on
+    screen, ``MapMemory.seen``): the model is never told of ground it has not seen (WP8.48)."""
     if ways is None:
         return None
     t = ways.terrain
     best = None
     for (x, y), found in ways.tiles.items():
-        if (x, y) == at or not found:
+        if (x, y) == at or not found or (x, y) not in seen:
             continue
         try:
             if t.tile(x, y, t.elevation(x, y))[0] != GRASS:
@@ -201,7 +223,7 @@ def _grass(ways, at: tuple[int, int]) -> dict[str, Any] | None:
             "target": {"tile": [x, y], "steps": n}}
 
 
-def _heal(explorer: Explorer, guide: PlaceGuide, here: str) -> dict[str, Any] | None:
+def _heal(explorer: Explorer, guide: PlaceGuide, here: str, go_to: bool = True) -> dict[str, Any] | None:
     names = guide.names()
     centers = {k: lab for k, lab in names.items() if k in explorer.maps and _CENTER.search(fold(lab))}
     if not centers or here in centers:
@@ -212,31 +234,34 @@ def _heal(explorer: Explorer, guide: PlaceGuide, here: str) -> dict[str, Any] | 
         res = guide.resolve(label, here)
         if res.outcome == "go":
             n = min(h for h, _ in res.options)
-            return {"kind": HEAL, "line": f'the nearest Pokémon Center by ways you have used: go_to "{res.goal}" '
-                                          f"reaches it, {_exits(n)}.",
+            line = (f'the nearest Pokémon Center by ways you have used: go_to "{res.goal}" reaches it, {_exits(n)}.'
+                    if go_to else f"the nearest Pokémon Center by ways you have used: {res.goal}, {_exits(n)} away.")
+            return {"kind": HEAL, "line": line,
                     "target": {"place": res.goal, "keys": sorted(res.goal_keys), "exits": n}}
     return None
 
 
 def tie(explorer: Explorer, guide: PlaceGuide, here: str, at: tuple[int, int], ways, goal: str,
-        about: str | None = None, seen: Sequence[str] = ()) -> dict[str, Any] | None:
+        about: str | None = None, seen: Sequence[str] = (), go_to: bool = True) -> dict[str, Any] | None:
     """The tie for ``goal`` (see the module docstring): ``{"kind", "line", "target"}`` (and ``"text"``, the seen
     text, for the grass kind) or None. ``here``: the map key the player is on, ``at`` the tile; ``ways``: the
-    walks from there (``Distances``) or None; ``seen``: the texts the player saw outside battle."""
+    walks from there (``Distances``) or None; ``seen``: the texts the player saw outside battle; ``go_to``: the
+    model may send a go_to (the ``pathfinder`` switch), else the lines give the exits only."""
     if not isinstance(goal, str) or not goal.strip():
         return None
     named = _named_place(guide, here, goal)
-    found = _thing(explorer, guide, here, ways, goal, about, named)
+    found = _thing(explorer, guide, here, ways, goal, about, named, go_to)
     if found is None and named is not None:
-        found = _place(guide, here, named)
+        found = _place(guide, here, named, go_to)
     if found is not None:
         return found
     if catch_goal([goal]):
         text = grass_text(seen)
         if text is None:
             return None
-        found = _grass(ways, at)
+        m = explorer.maps.get(here)
+        found = _grass(ways, at, m.seen if m is not None else frozenset())
         return None if found is None else {**found, "text": text}
     if _HEAL.search(fold(goal)):
-        return _heal(explorer, guide, here)
+        return _heal(explorer, guide, here, go_to)
     return None
