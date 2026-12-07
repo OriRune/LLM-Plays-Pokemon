@@ -95,6 +95,17 @@ Cerulean exit", "Route 4 east needs Cut") one line of what the game showed of th
 adapter's ``claim_evidence``: exits not used, sides never seen, parts never stood in, stops in force, when the
 player was last there). The claims are found and logged in every knowledge-base run; the switch only shows
 them (``harness.core.claims``; ``[prompt] claim_expiry_turns``).
+``claim_test`` (opt-in, in no preset, needs ``claim_check``, ``pathfinder``, ``exploration_map`` and
+``loop_detection``; WP8.43, strong help that acts, so only in a stall window) turns one negative route claim
+into a closed choice: on a turn whose prompt shows a stuck notice, when a goal, side goal, memory entry or
+place note says a way is blocked and the exploration memory holds, in a place the claim names, something not
+yet examined (a side never on screen, an exit never used) that ways the player has gone through reach, the
+Notice section ends with one question quoting the claim, what the game has not shown, and the offer of the
+reply item ``{"test": 1}``, which walks the player there through used exits (the adapter's
+``claim_test_offer`` and ``act(..., claim_test=)``). At most one offer per window, the same claim not again
+for ``[prompt] claim_test_cooldown`` turns; the offer stays open ``[prompt] claim_test_turns`` turns. After
+the walk the claim's line carries "Tested on turn N: ..." for the cooldown's turns; the harness never edits
+the claim. Logged as ``extra["claim_test"]``.
 ``clues`` (opt-in, in no preset, needs ``dialog_text`` and ``action_feedback``; WP8.39) adds, after the result
 of an act that met something blocking the way with text saying so (a tree that "can be CUT", a guard, a
 locked door), one line quoting up to two earlier texts the player saw that share a rare word in capitals
@@ -259,6 +270,7 @@ HELP_SWITCHES: tuple[str, ...] = (
     "intent",
     "claim_check",
     "clues",
+    "claim_test",
 )
 
 # ---- NOT YET IMPLEMENTED ---------------------------------------------------
@@ -279,7 +291,7 @@ OPT_IN_SWITCHES: frozenset[str] = frozenset(
     {"knowledge_base", "reflection", "commentary", "side_goals", "pathfinder", "place_notes", "walk_around",
      "thinking_on_demand", "explore_target", "visit_record", "goal_check", "event_log",
      "asked_line", "goal_review", "goal_ladder", "explore_action", "tips", "character", "naming", "goal_menu",
-     "recap", "game_knowledge", "intent", "claim_check", "clues"}
+     "recap", "game_knowledge", "intent", "claim_check", "clues", "claim_test"}
 )
 
 _BASELINE_ON = frozenset(
@@ -624,6 +636,7 @@ class HelpConfig:
     intent: bool | None = None
     claim_check: bool | None = None
     clues: bool | None = None
+    claim_test: bool | None = None
 
     def __post_init__(self) -> None:
         _str("help.preset", self.preset)
@@ -727,6 +740,13 @@ class HelpConfig:
             raise ConfigError(
                 "help: help.claim_check needs help.knowledge_base and help.ram_facts on: the claims are found in "
                 "the knowledge base, and what the game showed of a place names places read from the game's memory"
+            )
+        if self.claim_test and not (self.claim_check and self.pathfinder and self.exploration_map
+                                    and self.loop_detection):
+            raise ConfigError(
+                "help: help.claim_test needs help.claim_check, help.pathfinder, help.exploration_map and "
+                "help.loop_detection on: it tests one of the claims claim_check finds, the walk is the "
+                "pathfinder's over ways in the exploration memory, and it is offered only after a stuck notice"
             )
         if self.naming and not self.dialog_text:
             raise ConfigError(
@@ -927,6 +947,12 @@ class PromptConfig:
     """Intent (``help.intent``, WP8.37): the model's current step ends after it has been shown on this many free
     turns (no battle or other episode, no text on screen) with no new step, and the next prompt says so once.
     0: it never runs out."""
+    claim_test_turns: int = 2
+    """``help.claim_test`` (WP8.43): a claim's test, offered on a turn that shows a stuck notice, stays offered
+    on this many turns after it (0: on the notice's turn only), unless a test walks first."""
+    claim_test_cooldown: int = 100
+    """``help.claim_test``: turns before the same claim is offered again, and turns a claim's line carries
+    what its test showed ("Tested on turn N: ...")."""
     claim_expiry_turns: int = 0
     """``help.claim_check`` (WP8.38): an entry holding a negative route claim whose line says the game showed
     something there not tried yet, last written this many turns ago or more, is left out of "What you know that
@@ -991,6 +1017,8 @@ class PromptConfig:
         _set(self, "recap_max_tokens", _int("prompt.recap_max_tokens", self.recap_max_tokens, 16))
         _set(self, "step_turns", _int("prompt.step_turns", self.step_turns, 0))
         _set(self, "claim_expiry_turns", _int("prompt.claim_expiry_turns", self.claim_expiry_turns, 0))
+        _set(self, "claim_test_turns", _int("prompt.claim_test_turns", self.claim_test_turns, 0))
+        _set(self, "claim_test_cooldown", _int("prompt.claim_test_cooldown", self.claim_test_cooldown, 1))
         _bool("prompt.memory_names", self.memory_names)
         if self.recap_source not in ("harness", "model"):
             raise ConfigError(f'prompt.recap_source: must be "harness" or "model", got {self.recap_source!r}')

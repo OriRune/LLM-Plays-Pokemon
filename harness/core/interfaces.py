@@ -104,7 +104,18 @@ class TypeName:
     text: str
 
 
-Action = Press | WalkTo | GoTo | Choose | Explore | TypeName
+@dataclass(frozen=True)
+class ClaimTest:
+    """One entry of a model reply under the ``claim_test`` switch (``{"test": 1}``, WP8.43): the adapter
+    walks, by itself, toward the thing the open offer names (something the game showed in the place a
+    negative route claim of the model is about and the player has not examined: a side never on screen,
+    an exit never used), through exits the player has gone through, and stops there without going through
+    any exit it names. The model names no target: the offer does. The reply parser accepts this entry
+    only when the switch is on; whether it may run on this turn is the ``claim_test`` keyword of
+    ``Adapter.act`` (the core offers it only in a stall window, for one claim)."""
+
+
+Action = Press | WalkTo | GoTo | Choose | Explore | TypeName | ClaimTest
 """One entry of the ``actions`` list of a reply."""
 
 @dataclass(frozen=True)
@@ -122,9 +133,10 @@ class WalkAround:
         return int(presses * self.steps_per_press) + self.extra_steps
 
 
-WALKS = (WalkTo, GoTo, Choose, Explore, TypeName)
+WALKS = (WalkTo, GoTo, Choose, Explore, TypeName, ClaimTest)
 """The action types the adapter carries out by itself (walks, a menu choice under
-``menu_choice``, an explore under ``explore_action`` and a typed name under ``naming``), for
+``menu_choice``, an explore under ``explore_action``, a typed name under ``naming`` and a claim's
+test under ``claim_test``), for
 ``isinstance``: each counts as one press and is listed once, as itself, in
 ``ActResult.executed``, never as the presses it made."""
 
@@ -371,7 +383,7 @@ class Observation:
 class ActResult:
     """What happened when the adapter executed a list of presses."""
 
-    executed: "tuple[Button | WalkTo | GoTo | Choose | Explore | TypeName, ...]"
+    executed: "tuple[Button | WalkTo | GoTo | Choose | Explore | TypeName | ClaimTest, ...]"
     """Presses actually sent, in order. Shorter than requested after a stop event.
     A walk is listed once, as the ``WalkTo`` or ``GoTo`` itself, when it was tried; the
     direction presses it made are not listed (they are in the adapter's details). A ``Choose``
@@ -386,6 +398,7 @@ class ActResult:
     start or could not get there, or ``choice_failed`` for a ``Choose`` that pressed no A:
     no menu, a name that matches no entry or several, a cursor that would not get there),
     ``explore_unavailable`` for an ``Explore`` on a turn it is not offered (also as the last entry),
+    ``test_unavailable`` for a ``ClaimTest`` with no offer open (also as the last entry),
     ``name_failed`` for a ``TypeName`` that confirmed no name (no naming screen, a text the screen
     cannot take, a keyboard that did not do what was pressed; also as the last entry),
     or None if it ran to the end. A ``GoTo`` that did
@@ -442,6 +455,14 @@ class ActResult:
     (the target's line, or None) and ``kind`` (the adapter's class of target, or None). An adapter may
     add more."""
 
+    claim_test: dict[str, Any] | None = None
+    """For an act whose actions held a ``ClaimTest`` (WP8.43): what the first one did, as plain data for the
+    turn log; None otherwise. Keys the core reads: ``used`` (bool: it pressed at least one button), ``done``
+    (bool: it got as far as a test can, arriving or finding no way on, which closes the offer; a test stopped
+    by a battle on the way is not done), ``outcome`` (a short word: ``unavailable`` when it was sent with no offer open,
+    ``not_free``, ``no_way``, or how the walk ended) and ``verdict`` (what the walk showed, as words the
+    core puts after "Tested on turn N: ", or None when there is nothing to say). An adapter may add more."""
+
     moment: str | None = None
     """A moment worth a comment that this act ended on, as a short plain phrase the core can put in a
     sentence ("a conversation just ended", "a battle turn just played out"), or None. Only the
@@ -497,7 +518,8 @@ class Adapter(Protocol):
     def observe(self) -> Observation: ...
 
     def act(self, presses: Sequence[Action], *, auto_advance_text: bool = False,
-            walk_around: WalkAround | None = None, explore: bool | None = None) -> ActResult:
+            walk_around: WalkAround | None = None, explore: bool | None = None,
+            claim_test: Any = None) -> ActResult:
         """Execute presses one at a time, settling after each and stopping
         early on a stop event. Never raises for a blocked or ignored press.
 
@@ -534,7 +556,14 @@ class Adapter(Protocol):
         ``explore_unavailable`` (also as the last entry) and is said in the feedback; the core adds
         why. Otherwise it is walked as a ``WalkTo`` or ``GoTo`` is, toward the adapter's own
         exploration target; with no target, nothing is pressed (stop event ``walk_failed``, also as
-        the last entry). ``ActResult.explore`` says what it did."""
+        the last entry). ``ActResult.explore`` says what it did.
+
+        ``claim_test`` is passed only when the ``claim_test`` switch is on (never otherwise): the open
+        offer's ``target`` (the adapter's own data from ``claim_test_offer``, kept by the core) while an
+        offer is open, False otherwise. A ``ClaimTest`` entry without an open offer presses nothing, ends
+        the sequence with the stop event ``test_unavailable`` (also as the last entry) and is said in the
+        feedback; the core adds why. Otherwise it walks toward the offer's target as a ``GoTo`` and then a
+        ``WalkTo`` would, under the same stop events; ``ActResult.claim_test`` says what it did."""
 
     def fingerprint(self) -> str:
         """A string that is equal on two turns only if the model is in the
@@ -616,6 +645,16 @@ class Adapter(Protocol):
     #       knows none of the places. ``written``: the location label of the turn the text was written in;
     #       ``about``: the place a goal's tag or a place note names. Only what the player has seen; reads
     #       only, never steps the emulator."""
+    #
+    #   def claim_test_offer(self, text: str, written: str | None = None, about: str | None = None) -> dict | None:
+    #       """For the ``claim_test`` switch (WP8.43): something the memory of the game shows in a place the
+    #       negative route claim ``text`` is about that the player has not examined (a side never on screen,
+    #       an exit never used) and that ways the player has gone through reach, or None. ``{"what": "the
+    #       west side of Mt. Moon - 1F has never been on screen", "reached": "you have reached Mt. Moon - 1F
+    #       before (...)", "target": {...}}``: ``what`` and ``reached`` are clauses the core puts in the
+    #       offer; ``target`` is the adapter's own data, handed back to ``act(..., claim_test=...)``. Never
+    #       where an unused exit leads, never whether the claim is true. Reads only; never steps the
+    #       emulator."""
     #
     #   def place_of(self, text: str) -> str | None:
     #       """The location label a text points at, when coordinates in it match exactly one thing the

@@ -39,6 +39,19 @@ adapter's line). Each model turn logs ``extra["explore"]``: ``offered``, ``turns
 turn opened a window), ``sent``, ``used``, and from the act ``outcome``, ``target``, ``kind`` and ``walk``
 (``ActResult.explore``). The window is saved in ``.loop.json`` (``explore``) and kept by a resume with
 memory; ``TrialResult.stuck["explore_windows"]`` counts the windows opened.
+
+A claim's test (``claim_test``, WP8.43): ``harness.core.stuck.ClaimTestWindow`` keeps the stall windows as the
+explore action's do. On a notice turn of a window with no offer yet, the loop asks the adapter's optional
+``claim_test_offer`` about each negative route claim of the knowledge base in turn (``claims.candidates_for_test``:
+goals, side goals, notes on this place, entries last written first) that was not offered in the last
+``prompt.claim_test_cooldown`` turns, and opens one offer for the first it names something to test for. The
+offer (``claims.claim_test_offer_text``) ends the Notice section on that turn and the next
+``prompt.claim_test_turns`` turns the player is free to walk on, the reply schema names ``{"test": 1}`` only
+then, and ``Adapter.act`` gets the offer's target as ``claim_test=`` (False when none is open). A test that
+walked and was stopped on the way (a battle) leaves the offer open and the feedback says so; one that got as
+far as it could closes it. What it showed (``ActResult.claim_test["verdict"]``) is added to that claim's line
+as "Tested on turn N: ..." for the cooldown's turns (``ClaimChecker.verdicts``). Logged as
+``extra["claim_test"]``; the window is kept in ``.loop.json`` (``claim_test``) by a resume with memory.
 The walk reminder (``harness.core.stuck.WalkReminder``: blocked on 3 of the model's last 5
 played turns, at most every 5 turns) is passed to ``build_prompt`` as ``blocked_turns``, which
 shows it only with ``pathfinder`` and ``loop_detection`` on; a firing is logged in
@@ -392,6 +405,10 @@ from harness.core.saves import (
 from harness.core.intent import StepKeeper
 from harness.core.recap import RECAP_SUFFIX, Recap, RecapKeeper, allowed_views, recap_section_lines, screen_stretch
 from harness.core.claims import ClaimChecker
+# The claim's test (WP8.43), imported apart so that the lists above stay as they were.
+from harness.core.claims import TEST_AGAIN_TEXT, TEST_UNAVAILABLE_TEXT, candidates_for_test, claim_test_offer_text
+from harness.core.interfaces import ClaimTest
+from harness.core.stuck import ClaimTestWindow
 from harness.core.story import STORY_SEED_OFFSET, STORY_SUFFIX, StoryEntry, StoryKeeper, Stretch, write_entry
 # The character sheet (WP8.21), likewise.
 from harness.core.character import CHARACTER_SEED_OFFSET, append_log as _character_log, write_sheet
@@ -731,6 +748,12 @@ def walk_around_for(config: Config) -> WalkAround | None:
     if not config.help.walk_around:
         return None
     return WalkAround(config.walk.around_steps_per_press, config.walk.around_extra_steps)
+
+
+def _usable_offer(found: Any) -> bool:
+    """An answer of the adapter's ``claim_test_offer`` the loop can use (``claim_test``, WP8.43)."""
+    return isinstance(found, dict) and isinstance(found.get("what"), str) and isinstance(found.get("reached"), str) \
+        and isinstance(found.get("target"), dict)
 
 
 def describe_presses(presses: Sequence[Action]) -> str:
@@ -1310,6 +1333,9 @@ class _Trial:
         # the turns the explore action is offered (help.explore_action, WP7.33; harness.core.stuck)
         self.explore_window = ExploreWindow(config.prompt.explore_turns)
         self._explore_offered = False  # offered on the turn being played
+        # a claim's test (help.claim_test, WP8.43; harness.core.stuck.ClaimTestWindow)
+        self.claim_tests = ClaimTestWindow(config.prompt.claim_test_turns, config.prompt.claim_test_cooldown)
+        self._claim_test_target: dict[str, Any] | None = None  # the open offer's target on the turn being played
         self.result = TrialResult(passed=False, end_reason="budget", turns=0)
         self.frames = 0
         self.feedback: str | None = None
@@ -1415,16 +1441,19 @@ class _Trial:
                     new=bool(info.get("new")), advance=bool(info.get("advance")), by=by, **extra)
 
     def _act(self, turn: int, who: str, presses: Sequence[Action], auto_advance_text: bool,
-             walk_around: WalkAround | None = None, explore: bool | None = None) -> ActResult:
+             walk_around: WalkAround | None = None, explore: bool | None = None,
+             claim_test: Any = None) -> ActResult:
         """``adapter.act``, with the turn and who pressed known to ``_text_box`` meanwhile.
-        ``walk_around`` and ``explore`` are passed only when set (their switches are on), so an
-        adapter without the keywords is called exactly as before."""
+        ``walk_around``, ``explore`` and ``claim_test`` are passed only when set (their switches are on), so
+        an adapter without the keywords is called exactly as before."""
         self._acting = (turn, who)
         kwargs: dict[str, Any] = {}
         if walk_around is not None:
             kwargs["walk_around"] = walk_around
         if explore is not None:
             kwargs["explore"] = explore
+        if claim_test is not None:
+            kwargs["claim_test"] = claim_test
         try:
             return self._with_clue(self.adapter.act(presses, auto_advance_text=auto_advance_text, **kwargs))
         finally:
@@ -1582,6 +1611,8 @@ class _Trial:
         self.result.stuck["walk_reminders"] = self.walk_reminders_shown
         if self.config.help.explore_action:
             self.result.stuck["explore_windows"] = self.explore_window.windows
+        if getattr(self.config.help, "claim_test", False):
+            self.result.stuck["claim_test_offers"] = self.claim_tests.offers
         self.trial.finalize(self.result.end_reason, error=self.result.error, turns_played=self.result.turns)
         saved_turn, saved_file = None, None
         try:  # what is on disk, read back, never assumed
@@ -1658,12 +1689,13 @@ class _Trial:
             explore_offer = left if offered else None
             explore_info = {"offered": offered, "turns_left": left if offered else 0, "opened": opened,
                             "sent": False, "used": False}
+        test_info, test_text = self._claim_test_turn(turn, observation, bool(status.nudge) or escalation is not None)
         sheet_info = self._character_step(turn, observation)   # help.character: before the first prompt only
         tips_now = self.tips.shown_at(observation.location)   # config and operator tips for this place (WP8.29)
         self._moment_asked, self._pending_moment = self._pending_moment, None   # asked in knowledge_notice
         # The model's negative route claims (WP8.38): found and logged whatever claim_check says; build_prompt
         # shows their lines only under the switch. Asks the adapter's optional, read-only claim_evidence.
-        claims = ClaimChecker(getattr(self.adapter, "claim_evidence", None)) if self.knowledge is not None else None
+        claims = self._claim_checker(turn) if self.knowledge is not None else None
         prompt = build_prompt(
             self.config,
             self.adapter_text,
@@ -1694,6 +1726,7 @@ class _Trial:
             game_knowledge=game_knowledge,
             step_text=step_text,
             claims=claims,
+            claim_test_offer=test_text,
         )
         self.recall = ()
         self.knowledge_notice = None
@@ -1724,6 +1757,8 @@ class _Trial:
                                      "source": self.config.prompt.recap_source}
         if explore_info is not None:
             record.extra["explore"] = explore_info  # filled in after the act (see _note_explore)
+        if test_info is not None:
+            record.extra["claim_test"] = test_info  # filled in after the act (see _note_claim_test)
         if self.config.help.goal_ladder:
             record.extra["story_mark"] = self._ladder_mark
             if woken:
@@ -1856,12 +1891,16 @@ class _Trial:
             # the adapter gets walk_to items only when it is on.
             # walk_around is help that acts as well, so the adapter is told when it is on.
             # explore_action is help that acts too: the adapter is told whether it is offered now.
+            # claim_test is help that acts too: the adapter is given the open offer's target, or False.
             result = self._act(turn, "model", parsed.presses, self.config.help.auto_advance_text,
-                               walk_around_for(self.config), self._explore_offered if explore_on else None)
+                               walk_around_for(self.config), self._explore_offered if explore_on else None,
+                               (self._claim_test_target or False) if test_info is not None else None)
             self.frames += result.frames
             shown = self._with_blocked_note(result.feedback, result.blocked_note, result)
             if explore_info is not None:
                 shown = self._note_explore(explore_info, parsed.presses, result, shown)
+            if test_info is not None:
+                shown = self._note_claim_test(test_info, parsed.presses, result, shown, turn)
             if parsed.presses_cut is not None:
                 asked, used = parsed.presses_cut
                 shown = f"{shown} {presses_cut_text(asked, used)}".strip()  # in the history line too
@@ -1920,6 +1959,12 @@ class _Trial:
 
         if explore_info is not None:
             self.explore_window.end(bool(explore_info["used"]))
+        if test_info is not None:
+            # a turn the player was not free to walk on (a battle, a menu, text) does not use the offer up, nor
+            # one whose test walked and was stopped on the way (by a battle, say): it may be sent again
+            interrupted = bool(test_info.get("used")) and not test_info.get("done")
+            self.claim_tests.end(bool(test_info.get("done")),
+                                 counted=getattr(observation, "free", None) is not False and not interrupted)
         record.milestones_new = self._note_milestones(turn)
         save_request = self.operator.take_save()
         if save_request is not None:
@@ -1993,6 +2038,116 @@ class _Trial:
             shown = f"{shown} {EXPLORE_UNAVAILABLE_TEXT}".strip()
         return shown
 
+    # ------------------------------------------------------------ claim's test
+
+    def _claim_checker(self, turn: int) -> ClaimChecker:
+        """The claim checker of one prompt, with what each claim's test showed (``claim_test``) to add to its
+        line; with the switch off it carries none, so the lines are as before."""
+        claims = ClaimChecker(getattr(self.adapter, "claim_evidence", None))
+        if getattr(self.config.help, "claim_test", False):
+            claims.verdicts = self.claim_tests.verdicts(turn)
+        return claims
+
+    def _claim_test_turn(self, turn: int, observation: Observation,
+                         notice: bool) -> tuple[dict[str, Any] | None, str | None]:
+        """Under ``claim_test`` (WP8.43): open an offer on a notice turn of a stall window that has had none (the
+        first negative route claim of the knowledge base, ``claims.candidates_for_test``, not offered in the last
+        ``prompt.claim_test_cooldown`` turns, for which the adapter's ``claim_test_offer`` names something to
+        test), and say whether one is open on this turn. Returns ``(extra["claim_test"], the offer's sentence)``;
+        (None, None) with the switch off. The sentence is shown only while the player is free to walk."""
+        self._claim_test_target = None
+        if not getattr(self.config.help, "claim_test", False):
+            return None, None
+        w = self.claim_tests
+        may, opened = w.begin(notice, turn)
+        made = False
+        if may and self.knowledge is not None:
+            made = self._open_claim_test(turn, observation)
+        free = getattr(observation, "free", None) is not False
+        info: dict[str, Any] = {"offered": False, "opened": opened, "made": made, "sent": False, "used": False}
+        if w.offer is None or not w.open_now:
+            return info, None
+        o = w.offer
+        info.update(claim={"in": o.get("where"), "key": o.get("key"), "text": o.get("claim")},
+                    target=o.get("target"), offer_turn=o.get("turn"))
+        if not free:
+            return info, None
+        if not made and not self._refresh_claim_test(o):
+            w.offer, w.left = None, 0       # what it named has been examined since, or no used way leads there now
+            info["closed"] = "nothing_left"
+            return info, None
+        info["target"] = o.get("target")
+        text = claim_test_offer_text(str(o.get("where")), str(o.get("key")), str(o.get("claim")), str(o.get("what")),
+                                     str(o.get("reached")), w.turns_left)
+        self._claim_test_target = o.get("target") if isinstance(o.get("target"), dict) else None
+        info.update(offered=self._claim_test_target is not None, turns_left=w.turns_left, text=text)
+        return info, text if self._claim_test_target is not None else None
+
+    def _open_claim_test(self, turn: int, observation: Observation) -> bool:
+        """Ask the adapter about each claim in turn until one can be tested; open the offer for it."""
+        ask = getattr(self.adapter, "claim_test_offer", None)
+        if ask is None:
+            return False
+        for c in candidates_for_test(self.knowledge, observation.location):
+            if not self.claim_tests.may_offer(c.key, turn):
+                continue
+            try:
+                found = ask(c.text, written=c.written, about=c.about)
+            except Exception:  # noqa: BLE001 - an adapter's fault never fails the turn
+                found = None
+            if _usable_offer(found):
+                self.claim_tests.open({"where": c.where, "claim": c.claim, "text": c.text, "written": c.written,
+                                       "about": c.about, "what": found["what"], "reached": found["reached"],
+                                       "target": found["target"]}, c.key, turn)
+                return True
+        return False
+
+    def _refresh_claim_test(self, offer: dict[str, Any]) -> bool:
+        """An offer shown again on a later turn says what the game shows from where the player is now: the adapter
+        is asked about the claim again (the player may have walked, or a test stopped by a battle may have taken
+        them part of the way). False when it names nothing any more; the new answer replaces the words and the
+        target, keeping the first answer's ``seen`` (the tiles seen when the offer was made, against which the
+        verdict judges new ground) while the target is on the same map."""
+        ask = getattr(self.adapter, "claim_test_offer", None)
+        if ask is None or not isinstance(offer.get("text"), str):
+            return True                        # an offer saved before the claim's words were kept: as it was
+        try:
+            found = ask(offer["text"], written=offer.get("written"), about=offer.get("about"))
+        except Exception:  # noqa: BLE001 - an adapter's fault never fails the turn
+            return True
+        if not _usable_offer(found):
+            return False
+        old, new = offer.get("target") or {}, dict(found["target"])
+        if "seen" in old and old.get("key") == new.get("key"):
+            new["seen"] = old["seen"]
+        offer.update(what=found["what"], reached=found["reached"], target=new)
+        return True
+
+    def _note_claim_test(self, info: dict[str, Any], presses: Sequence[Action], result: ActResult, shown: str,
+                         turn: int) -> str:
+        """Under ``claim_test``: fill the turn's ``extra["claim_test"]`` from the act, keep what the test showed for
+        the claim's line, and return the feedback the model is shown: with, for a test sent with no offer open,
+        the sentence saying when one is offered (the record keeps the adapter's line)."""
+        info["sent"] = any(isinstance(p, ClaimTest) for p in presses)
+        walk = getattr(result, "claim_test", None)
+        walk = walk if isinstance(walk, dict) else None
+        if walk is not None:
+            info["used"] = bool(walk.get("used"))
+            info["done"] = bool(walk.get("done"))
+            info["outcome"] = walk.get("outcome")
+            info["verdict"] = walk.get("verdict")
+            info["walk"] = walk
+            offer = self.claim_tests.offer
+            if info.get("offered") and offer is not None and isinstance(walk.get("verdict"), str) and walk["verdict"]:
+                self.claim_tests.note_verdict(str(offer.get("key")), turn, walk["verdict"])
+        unavailable = (walk.get("outcome") in ("unavailable", "again") if walk is not None
+                       else result.stop_event == "test_unavailable")
+        if info["sent"] and unavailable and not info.get("offered"):
+            shown = f"{shown} {TEST_UNAVAILABLE_TEXT}".strip()
+        elif info.get("offered") and info.get("used") and not info.get("done"):
+            shown = f"{shown} {TEST_AGAIN_TEXT}".strip()   # the offer stays open over the battle that stopped it
+        return shown
+
     def _with_blocked_note(self, feedback: str, note: str | None, result: ActResult | None = None) -> str:
         """The feedback the model sees: the adapter's line, plus what stood in the way of a
         blocked move, only when ``action_feedback`` and ``tile_grid`` are both on (the note
@@ -2057,11 +2212,13 @@ class _Trial:
         character = bool(getattr(self.config.help, "character", False))
         naming = bool(self.config.help.naming)              # help that acts: a type is parsed only with it on
         intent = self.steps is not None                     # help.intent: a step is parsed only with it on
+        claim_test = bool(getattr(self.config.help, "claim_test", False))   # parsed whenever the switch is on
         schema = (
             reply_schema(knowledge=knowledge, commentary=commentary, side_goals=side_goals, pathfinder=pathfinder,
                          place_notes=place_notes, menu_choice=menu_choice,
                          explore=explore and self._explore_offered,   # the schema names it only when offered
-                         character=character, naming=naming, intent=intent)
+                         character=character, naming=naming, intent=intent,
+                         claim_test=claim_test and self._claim_test_target is not None)
             if self.config.model.json_schema else None
         )
         calls: list[dict[str, Any]] = []
@@ -2127,7 +2284,7 @@ class _Trial:
                     response.text, truncated=response.truncated, knowledge=knowledge, commentary=commentary,
                     side_goals=side_goals, pathfinder=pathfinder, place_notes=place_notes,
                     rescue=self.config.prompt.reply_rescue, menu_choice=menu_choice, explore=explore,
-                    character=character, naming=naming, intent=intent,
+                    character=character, naming=naming, intent=intent, claim_test=claim_test,
                 )
                 if parsed.rescued:
                     record.extra["reply_rescued"] = True  # the object was taken out of prose or a fence around it
@@ -2868,7 +3025,7 @@ class _Trial:
         targets = self.knowledge.review_targets(self.config.help.side_goals) if self.config.help.goal_review else []
         review_ctx = self._review_context(record) if targets else None
         # the claims of what the reflection shows (WP8.38, WP8.41): found and logged as on a turn
-        claims = ClaimChecker(getattr(self.adapter, "claim_evidence", None))
+        claims = self._claim_checker(turn)
         prompt = build_reflection_prompt(
             self.config, self.adapter_text, observation, self.knowledge, recount, reason, turn=turn,
             goal_notes=goal_notes, review=review_ctx, tips=[e.tip for e in self.tips.shown_at(observation.location)],
@@ -3394,6 +3551,7 @@ class _Trial:
             return
         if isinstance(sidecar, dict):
             self.explore_window.load(sidecar.get("explore"))
+            self.claim_tests.load(sidecar.get("claim_test"))   # help.claim_test (WP8.43); absent: as new
 
     def _inherit_menu(self, checkpoint: Path) -> None:
         """A trial resumed with its memory also keeps the turn of the last goal menu (``goal_menu``), so the
@@ -3570,6 +3728,8 @@ class _Trial:
             sidecar["tips"] = self.tips.state()  # the tips once the operator changed them (WP8.29), kept by a resume
         if self.config.help.explore_action:
             sidecar["explore"] = self.explore_window.state()  # the explore action's window, kept by a resume
+        if getattr(self.config.help, "claim_test", False):
+            sidecar["claim_test"] = self.claim_tests.state()  # the open offer, cooldowns and tests, kept by a resume
         if self.config.help.goal_menu:
             sidecar["goal_menu"] = {"last": self._menu_turn}  # the goal menu's gap, kept by a resume
         if self.clue_index.shown:

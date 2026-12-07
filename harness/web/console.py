@@ -853,7 +853,7 @@ def tab_stuck(index: TrialIndex, i: int, record: TurnRecord, live: dict[str, Any
     if record.nudge:
         blocks.append(text(f"Notice shown (level {record.stuck_level})", record.nudge, "warn"))
     for key, title in (("escalation", "Escalation"), ("walk_reminder", "Walk reminder"), ("explore", "Explore action"),
-                       ("ladder", "Goal ladder"), ("goal_menu", "Goal menu"), ("waiting_woken", "Goals woken"),
+                       ("claim_test", "Claim's test"), ("ladder", "Goal ladder"), ("goal_menu", "Goal menu"), ("waiting_woken", "Goals woken"),
                        ("stale_goals", "Stale goals"), ("story_mark", "Story mark")):
         if x.get(key) not in (None, [], {}):
             blocks.append(jsonb(title, x[key]))

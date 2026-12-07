@@ -1,0 +1,53 @@
+# WP8.43, the control arm of the claim's test: exactly configs/bench_strata_qwen4_later_base.toml plus
+# help.claim_check (WP8.38: under each negative route claim in the goals, side goals, matched entries and place
+# notes, a line of what the game showed of the place it is about). The test arm,
+# bench_strata_qwen4_claimtest.toml, is this file plus help.claim_test: the same evidence as text, and in a stall
+# window one claim also offered as an action ({"test": 1}). Strong help that acts: the test arm is its own measured
+# condition.
+#   .venv/bin/python tools/bench.py run configs/bench_strata_qwen4_claimcheck.toml \
+#     configs/bench_strata_qwen4_claimtest.toml --tests M2,M2C --seeds 3
+
+[model]
+base_url = "http://127.0.0.1:8080/v1"
+name = "Qwen4-35B-A3B-UD-Q4_K_M"
+temperature = 0.2
+max_tokens = 500
+thinking = "medium"
+thinking_style = "reasoning_effort"
+thinking_max_tokens = 2000
+thinking_reflections = "none"
+# Strata can be ended by earlyoom and restarts in one to three minutes (AGENTS.md, outage wait).
+outage_wait_s = 300
+request_timeout_s = 180.0
+json_schema = false
+[help]
+preset = "full"
+notes = false
+commentary = true
+knowledge_base = true
+reflection = true
+side_goals = true
+pathfinder = true
+walk_around = true
+place_notes = true
+thinking_on_demand = true
+explore_target = true
+menu_choice = true
+asked_line = true
+event_log = true
+goal_check = true
+claim_check = true
+
+[run]
+scenario = "open_run"
+trials = 1
+rom_path = "../Pokemon Fire Red.gba"
+runs_dir = "../runs"
+base_seed = 1000
+checkpoint_interval = 50
+
+# The rays map (row spans plus what lies along the four lines from the player): Gemma 12B answered
+# 92% of 423 questions about real maps right with it, 84% with spans, 73% with the grid (tools/probe_map.py).
+[prompt]
+map_style = "rays"
+choice_types = false

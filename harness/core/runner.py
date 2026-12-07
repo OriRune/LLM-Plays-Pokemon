@@ -953,6 +953,10 @@ class _Metrics:
         # in a window and outside one, and those that walked
         self.explore_logged = self.explore_windows = self.explore_offered = 0
         self.explore_sent = self.explore_used = self.explore_unavailable = 0
+        # a claim's test (WP8.43): turns logged with it, offers made, turns offered, tests sent, walked, done,
+        # sent with no offer open
+        self.test_logged = self.test_made = self.test_offered = 0
+        self.test_sent = self.test_used = self.test_done = self.test_unavailable = 0
         # the goal menu (WP8.28): triggers seen, menus asked, picks by kind (keep, candidate, own, invalid),
         # picks that changed the goals, and why no menu was asked
         self.menu_triggers = self.menu_offered = self.menu_applied = 0
@@ -1050,6 +1054,16 @@ class _Metrics:
                 self.explore_sent += sent and bool(explore.get("offered"))
                 self.explore_unavailable += sent and not explore.get("offered")
                 self.explore_used += bool(explore.get("used"))
+            test = r.extra.get("claim_test")
+            if isinstance(test, dict):
+                self.test_logged += 1
+                self.test_made += bool(test.get("made"))
+                self.test_offered += bool(test.get("offered"))
+                sent = bool(test.get("sent"))
+                self.test_sent += sent and bool(test.get("offered"))
+                self.test_unavailable += sent and not test.get("offered")
+                self.test_used += bool(test.get("used"))
+                self.test_done += bool(test.get("done"))
             now = _parse_time(r.time)
             if previous is not None and now is not None:
                 gap = (now - previous).total_seconds()
@@ -1064,7 +1078,9 @@ class _Metrics:
                      "unknown_turns", "thinking_logged", "thinking_calls", "thinking_cut", "thinking_tokens",
                      "thinking_estimated", "ladders", "ladder_calls", "ladder_unanswered", "waiting_woken",
                      "explore_logged", "explore_windows", "explore_offered", "explore_sent", "explore_used",
-                     "explore_unavailable", "menu_triggers", "menu_offered", "menu_applied"):
+                     "explore_unavailable", "menu_triggers", "menu_offered", "menu_applied",
+                     "test_logged", "test_made", "test_offered", "test_sent", "test_used", "test_done",
+                     "test_unavailable"):
             setattr(self, attr, getattr(self, attr) + getattr(other, attr))
         self.ladder_outcomes.update(other.ladder_outcomes)
         self.menu_picks.update(other.menu_picks)
@@ -1147,6 +1163,16 @@ class _Metrics:
                 "sent_offered": self.explore_sent,
                 "used": self.explore_used,
                 "sent_unavailable": self.explore_unavailable,
+            }
+        if self.test_logged:   # only for runs with the claim's test (WP8.43), so other summaries stay as they were
+            out["claim_test"] = {
+                "turns_logged": self.test_logged,
+                "offers": self.test_made,
+                "turns_offered": self.test_offered,
+                "sent_offered": self.test_sent,
+                "used": self.test_used,
+                "done": self.test_done,
+                "sent_unavailable": self.test_unavailable,
             }
         if self.menu_triggers:   # only for runs with the goal menu, so other summaries stay as they were
             out["goal_menu"] = {
@@ -1304,6 +1330,9 @@ def summarise(run_dir: Path | str) -> dict[str, Any]:
       ``windows`` opened by a notice (and ``per_100_turns`` of the turns logged), ``turns_offered``,
       ``sent_offered`` (explores sent on an offered turn), ``used`` (those that walked) and
       ``sent_unavailable`` (sent on a turn it was not offered).
+    * ``claim_test`` (only when some turn logged ``extra.claim_test``, the ``claim_test`` switch, WP8.43):
+      ``offers`` made, ``turns_offered``, ``sent_offered`` (tests sent with an offer open), ``used`` (those
+      that walked), ``done`` (those that got as far as a test can) and ``sent_unavailable``.
     * ``latency_s``: the turn's total model time over its calls, for turns where
       the server answered; mean and median per turn.
     * ``wall_clock_s``: the gap between consecutive turns' start times within a
@@ -1774,6 +1803,7 @@ def replay_trial(
         auto_advance_text = run_config.help.auto_advance_text if run_config is not None else False
     walk_kw = {"walk_around": walk_around} if walk_around is not None else {}
     explore_on = run_config is not None and run_config.help.explore_action
+    test_on = run_config is not None and bool(getattr(run_config.help, "claim_test", False))
 
     before: set[str] = set()
     if resume is None:
@@ -1849,6 +1879,11 @@ def replay_trial(
             if explore_on:   # help that acts: offered or not, as the turn ran
                 logged_explore = rec.extra.get("explore")
                 act_kw["explore"] = bool(isinstance(logged_explore, dict) and logged_explore.get("offered"))
+            if test_on:   # help that acts: the open offer's target as the turn ran, or False (WP8.43)
+                logged_test = rec.extra.get("claim_test")
+                offered = isinstance(logged_test, dict) and logged_test.get("offered") \
+                    and isinstance(logged_test.get("target"), dict)
+                act_kw["claim_test"] = logged_test["target"] if offered else False
             act = adapter.act(list(rec.actions), auto_advance_text=auto_advance_text, **act_kw)
             frame_count += act.frames
             got = [action_json(b) for b in act.executed]

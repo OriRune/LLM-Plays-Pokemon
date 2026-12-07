@@ -1045,3 +1045,128 @@ class ExploreWindow:
             self.left = min(left, self.turns_after + 1)
         if isinstance(windows, int) and not isinstance(windows, bool) and windows >= 0:
             self.windows = windows
+
+
+def _count_of(value: Any) -> int | None:
+    return value if isinstance(value, int) and not isinstance(value, bool) and value >= 0 else None
+
+
+class ClaimTestWindow:
+    """When a negative route claim of the model is offered as a test (``help.claim_test``, WP8.43; strong help
+    that acts, so only after the game has stalled, as ``ExploreWindow``).
+
+    A turn whose prompt shows a stuck notice (a level 1 nudge, an area notice or an escalation) opens a stall
+    window, or fills it again while it is open, as ``ExploreWindow`` does. On a notice turn of a window that has
+    had no offer yet, the loop may open one offer (``open``) for a claim that was not offered in the last
+    ``cooldown`` turns; the offer then stays open on that turn and the next ``turns_after`` model turns on which
+    the player was free to walk, until a test gets as far as it can (``end(closed=True)``): a test stopped by a
+    battle may be sent again after it. At most one offer per window. What a test showed is kept per claim
+    (``note_verdict``) and given back for ``cooldown`` turns (``verdicts``). Call ``begin(notice, turn)`` once per
+    model prompt, before building it, and ``end(closed, counted)`` once after that turn (also a skipped one, with
+    ``closed`` False). Turns the operator played call neither. Like the detector it never looks at a switch."""
+
+    WAIT_TURNS = 30
+    """Turns past its own an offer may stay open over turns the player was not free to walk."""
+
+    def __init__(self, turns_after: int = 2, cooldown: int = 100):
+        self.turns_after = max(0, int(turns_after))
+        self.cooldown = max(1, int(cooldown))
+        self.window = 0
+        """Model turns of the stall window left, counting the next prompt (0: no window)."""
+        self.offered_in_window = False
+        self.offer: dict[str, Any] | None = None
+        """The open offer as the loop made it (``claim``, ``target``, ``text``, ...) with its ``key`` and
+        ``turn``; None while none is open."""
+        self.left = 0
+        """Model turns the open offer is still offered on, counting the next prompt."""
+        self.windows = 0
+        self.offers = 0
+        self.last_offered: dict[str, int] = {}
+        """Claim key -> the turn it was last offered."""
+        self.tests: dict[str, dict[str, Any]] = {}
+        """Claim key -> ``{"turn", "text"}``: what its last test showed."""
+
+    def begin(self, notice: bool, turn: int | None = None) -> tuple[bool, bool]:
+        """At a model turn's prompt: ``(an offer may be opened now, a window was opened by this turn)``. An
+        offer older than ``turns_after + WAIT_TURNS`` turns is closed first (turns the player was not free
+        to walk do not use the offer up, but it does not wait for ever)."""
+        if self.offer is not None and turn is not None and \
+                turn - int(self.offer.get("turn", turn)) > self.turns_after + self.WAIT_TURNS:
+            self.offer, self.left = None, 0
+        opened = False
+        if notice:
+            opened = self.window == 0
+            if opened:
+                self.windows += 1
+                self.offered_in_window = False
+            self.window = self.turns_after + 1
+        return bool(notice and not self.offered_in_window and self.offer is None), opened
+
+    def may_offer(self, key: str, turn: int) -> bool:
+        """The claim ``key`` was not offered in the last ``cooldown`` turns."""
+        last = self.last_offered.get(key)
+        return last is None or turn - last >= self.cooldown
+
+    def open(self, offer: dict[str, Any], key: str, turn: int) -> None:
+        self.offer = {**offer, "key": key, "turn": turn}
+        self.left = self.turns_after + 1
+        self.offered_in_window = True
+        self.offers += 1
+        self.last_offered[key] = turn
+
+    @property
+    def open_now(self) -> bool:
+        return self.offer is not None and self.left > 0
+
+    @property
+    def turns_left(self) -> int:
+        """Turns the open offer is still offered on after this one."""
+        return max(self.left - 1, 0)
+
+    def end(self, closed: bool, counted: bool = True) -> None:
+        """After a model turn: a test that got as far as it could (it arrived, or found no way on) closes the
+        offer; otherwise one turn of it is gone, unless the turn is not ``counted`` (the player was not free
+        to walk: a battle, a menu, text, such as the battle that stopped a test)."""
+        if self.offer is not None:
+            self.left = 0 if closed else self.left - (1 if counted else 0)
+            if self.left <= 0:
+                self.offer, self.left = None, 0
+        self.window = max(self.window - 1, 0)
+
+    def note_verdict(self, key: str, turn: int, text: str) -> None:
+        self.tests[key] = {"turn": turn, "text": text}
+
+    def verdicts(self, turn: int) -> dict[str, str]:
+        """Claim key -> "Tested on turn N: ..." for the tests of the last ``cooldown`` turns."""
+        return {k: f"Tested on turn {v['turn']}: {v['text']}" for k, v in self.tests.items()
+                if turn - v["turn"] < self.cooldown}
+
+    def state(self) -> dict[str, Any]:
+        """For a checkpoint's ``.loop.json``."""
+        return {"window": self.window, "offered_in_window": self.offered_in_window, "offer": self.offer,
+                "left": self.left, "windows": self.windows, "offers": self.offers,
+                "last_offered": dict(self.last_offered), "tests": {k: dict(v) for k, v in self.tests.items()}}
+
+    def load(self, data: Any) -> None:
+        """The state a checkpoint saved (``state``); anything unreadable is left as it was."""
+        if not isinstance(data, dict):
+            return
+        for name, top in (("window", self.turns_after + 1), ("left", self.turns_after + 1),
+                          ("windows", None), ("offers", None)):
+            n = _count_of(data.get(name))
+            if n is not None:
+                setattr(self, name, n if top is None else min(n, top))
+        if isinstance(data.get("offered_in_window"), bool):
+            self.offered_in_window = data["offered_in_window"]
+        offer = data.get("offer")
+        self.offer = dict(offer) if isinstance(offer, dict) and self.left > 0 else None
+        if self.offer is None:
+            self.left = 0
+        last = data.get("last_offered")
+        if isinstance(last, dict):
+            self.last_offered = {str(k): v for k, v in last.items() if _count_of(v) is not None}
+        tests = data.get("tests")
+        if isinstance(tests, dict):
+            self.tests = {str(k): {"turn": v["turn"], "text": v["text"]} for k, v in tests.items()
+                          if isinstance(v, dict) and _count_of(v.get("turn")) is not None
+                          and isinstance(v.get("text"), str)}
