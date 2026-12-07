@@ -1,0 +1,61 @@
+# Hosted screen of WP5.6's stalls tests (Dec 6, 2026 night; rule 9's exception, key only in OPENROUTER_API_KEY): exactly
+# configs/bench_strata_qwen4_mem_base.toml with the [model] block of configs/bench_or_qwen4_battle_demand.toml (hosted Qwen 4
+# 35B-A3B pinned to Featherless; not 1:1 with the local quant). Below: that file as it was.
+# WP5.6, the base arm of the stalls tests (V1, C1: tools/bench.py run ... --group stalls): exactly
+# configs/long_strata_qwen4_moon_menu.toml, the config the local Qwen 4 long game ran on when both stalls were
+# recorded, with two changes: no tips (help.tips off and the Mt. Moon route tip gone: neither test is in Mt. Moon or
+# Route 4, and a test arm should carry no game knowledge from outside play) and prompt.reasoning_turns = 0 (the
+# default; the long game turned it on at turn 7139, WP8.30). The goal menu stays on, as there, and so does the
+# memory cap of 500 entries (the V1 save holds 236). The bundle arm is bench_strata_qwen4_mem_bundle.toml: this file
+# plus help.game_knowledge, help.recap, help.intent and prompt.reasoning_turns = 3.
+#   .venv/bin/python tools/bench.py run configs/bench_strata_qwen4_mem_base.toml configs/bench_strata_qwen4_mem_bundle.toml --group stalls
+
+[model]
+base_url = "https://openrouter.ai/api/v1"
+allow_remote_url = true
+api_key_env = "OPENROUTER_API_KEY"
+name = "qwen/qwen4-35b-a3b"
+provider = ["featherless"]
+temperature = 0.2
+max_tokens = 500
+thinking = "medium"
+thinking_style = "reasoning_effort"
+thinking_max_tokens = 2000
+thinking_reflections = "none"
+outage_wait_s = 120
+request_timeout_s = 120.0
+json_schema = false
+
+[help]
+goal_menu = true
+preset = "full"
+notes = false
+commentary = true
+knowledge_base = true
+reflection = true
+side_goals = true
+pathfinder = true
+walk_around = true
+place_notes = true
+thinking_on_demand = true
+explore_target = true
+menu_choice = true
+asked_line = true
+event_log = true
+goal_check = true
+
+[run]
+scenario = "open_run"
+trials = 1
+rom_path = "../Pokemon Fire Red.gba"
+runs_dir = "../runs"
+base_seed = 1000
+checkpoint_interval = 50
+
+[prompt]
+# The long game's cap (its memory passed the 200-entry default on Dec 6, 2026); the prompt still shows at most
+# knowledge_shown_tokens of it.
+knowledge_max_entries = 500
+reasoning_turns = 0
+map_style = "rays"
+choice_types = false
