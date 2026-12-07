@@ -52,6 +52,16 @@ walked and was stopped on the way (a battle) leaves the offer open and the feedb
 far as it could closes it. What it showed (``ActResult.claim_test["verdict"]``) is added to that claim's line
 as "Tested on turn N: ..." for the cooldown's turns (``ClaimChecker.verdicts``). Logged as
 ``extra["claim_test"]``; the window is kept in ``.loop.json`` (``claim_test``) by a resume with memory.
+
+A journey (``journey``, WP8.47; ``harness.core.journey.JourneyKeeper``): a go_to that crossed an exit toward a
+place and has not arrived opens one, from ``ActResult.journey``. Computed in every run and logged on every model
+turn as ``extra["journey"]`` (``open``, ``to``, ``left``, ``next``, ``turn``, ``since``, ``shown``, ``quiet``,
+``held_notice`` under the switch or ``would_hold`` without it, and ``after``: what the act changed). Under the
+switch the prompt shows the journey line before the goals on every turn the player is free to walk (after
+a crossing too), and while an exit toward it was crossed within ``stuck.journey_quiet_turns`` model turns the stuck detector
+is told the turn is quiet (no area notice, no escalation; ``TrialResult.stuck["journey_held"]`` counts the turns
+that held one). Kept in ``.loop.json`` (``journey``, only while open) by a resume with memory; a checkpoint load
+ends it.
 The walk reminder (``harness.core.stuck.WalkReminder``: blocked on 3 of the model's last 5
 played turns, at most every 5 turns) is passed to ``build_prompt`` as ``blocked_turns``, which
 shows it only with ``pathfinder`` and ``loop_detection`` on; a firing is logged in
@@ -403,6 +413,7 @@ from harness.core.saves import (
     write_save,
 )
 from harness.core.intent import StepKeeper
+from harness.core.journey import JourneyKeeper
 from harness.core.recap import RECAP_SUFFIX, Recap, RecapKeeper, allowed_views, recap_section_lines, screen_stretch
 from harness.core.claims import ClaimChecker
 # The claim's test (WP8.43), imported apart so that the lists above stay as they were.
@@ -413,7 +424,7 @@ from harness.core.story import STORY_SEED_OFFSET, STORY_SUFFIX, StoryEntry, Stor
 # The character sheet (WP8.21), likewise.
 from harness.core.character import CHARACTER_SEED_OFFSET, append_log as _character_log, write_sheet
 from harness.core.prompt import upscale_png as _upscale_png
-from harness.core.stuck import Escalation, ExploreWindow, StuckDetector, StuckStatus, WalkReminder
+from harness.core.stuck import AREA, ESCALATION, Escalation, ExploreWindow, StuckDetector, StuckStatus, WalkReminder
 # Goal review (WP8.17), imported apart so that the lists above stay as they were.
 from harness.core.memory import GOAL, Verdict, match_goal, resolve_review
 from harness.core.prompt import GoalReviewContext, forced_aside_text, review_retry_text
@@ -1338,6 +1349,9 @@ class _Trial:
         # a claim's test (help.claim_test, WP8.43; harness.core.stuck.ClaimTestWindow)
         self.claim_tests = ClaimTestWindow(config.prompt.claim_test_turns, config.prompt.claim_test_cooldown)
         self._claim_test_target: dict[str, Any] | None = None  # the open offer's target on the turn being played
+        # the go_to trip under way (WP8.47; harness.core.journey): kept in every run, shown under help.journey
+        self.journeys = JourneyKeeper(config.prompt.journey_turns, config.stuck.journey_quiet_turns)
+        self._journey_held = 0  # turns whose notice the journey held (help.journey)
         self.result = TrialResult(passed=False, end_reason="budget", turns=0)
         self.frames = 0
         self.feedback: str | None = None
@@ -1615,6 +1629,8 @@ class _Trial:
             self.result.stuck["explore_windows"] = self.explore_window.windows
         if getattr(self.config.help, "claim_test", False):
             self.result.stuck["claim_test_offers"] = self.claim_tests.offers
+        if getattr(self.config.help, "journey", False):
+            self.result.stuck["journey_held"] = self._journey_held
         self.trial.finalize(self.result.end_reason, error=self.result.error, turns_played=self.result.turns)
         saved_turn, saved_file = None, None
         try:  # what is on disk, read back, never assumed
@@ -1636,6 +1652,10 @@ class _Trial:
         if self.pending is not None:
             self._finish_pending(observation)
 
+        # The go_to trip under way (WP8.47): computed always; the detector is told only under help.journey.
+        journey_on = bool(getattr(self.config.help, "journey", False))
+        self.journeys.begin(observation.location, self._journey_here())
+        journey_quiet = self.journeys.quiet()
         status = self.detector.observe(
             turn,
             self.adapter.fingerprint(),
@@ -1645,7 +1665,16 @@ class _Trial:
             novelty=observation.novelty,
             place=observation.location,
             result=self.last_result,
+            **({"quiet": True} if journey_on and journey_quiet else {}),
         )
+        journey_line = self.journeys.line() if self.journeys.shown_now(getattr(observation, "free", None)) else None
+        journey_log = self.journeys.log()
+        journey_log.update(shown=bool(journey_on and journey_line), quiet=journey_quiet)
+        if journey_on:
+            journey_log["held_notice"] = list(status.held) or None
+            self._journey_held += bool(status.held)
+        elif journey_quiet:   # what the switch would have held, read off what fired
+            journey_log["would_hold"] = [e for e in status.events if e in (AREA, ESCALATION)] or None
         escalation, kept_goals, plan, plan_missing = self._escalation(status, turn)
         if "help" in status.events:
             hint, intervention = self._ask_for_help(turn, status.turns_since_progress, hint, intervention)
@@ -1733,6 +1762,7 @@ class _Trial:
             claim_test_offer=test_text,
             battle_record=battle_record.get("facts_text") if battle_record else None,
             goal_tie=goal_tie["line"] if goal_tie else None,
+            journey=journey_line,
         )
         self.recall = ()
         self.knowledge_notice = None
@@ -1755,6 +1785,7 @@ class _Trial:
             intervention=intervention,
         )
         record.extra["stuck"] = status.to_dict()
+        record.extra["journey"] = journey_log  # logged whatever journey says (WP8.47); "after" added after the act
         if step_info is not None:
             record.extra["step"] = step_info  # help.intent: the step, its age, what was shown; changes added later
         built = self.recap.take_unlogged()
@@ -1879,6 +1910,7 @@ class _Trial:
                 self.knowledge.note_said(turn, observation.location, said["text"])  # kept by checkpoints (WP8.22)
 
         reflect_label: str | None = None
+        journey_info: Any = None   # the act's ActResult.journey (WP8.47)
         if parsed is None:
             record.skipped = True
             self.result.skipped_turns += 1
@@ -1931,6 +1963,7 @@ class _Trial:
             self.last_actions = describe_presses(parsed.presses)
             self.last_result = result.feedback
             self.walk_reminder.played(result.stop_event)
+            journey_info = getattr(result, "journey", None)
             moment = getattr(result, "moment", None)
             if moment:
                 record.extra["moment"] = moment   # logged whatever the switches say
@@ -1972,6 +2005,9 @@ class _Trial:
                 stored = self.notes.add(parsed.note, turn, observation.location)
                 record.note = None if stored is None else stored.text
 
+        journey_changes = self.journeys.after_turn(turn, journey_info)
+        if journey_changes:
+            journey_log["after"] = journey_changes
         if explore_info is not None:
             self.explore_window.end(bool(explore_info["used"]))
         if test_info is not None:
@@ -2052,6 +2088,19 @@ class _Trial:
         if info["sent"] and unavailable:
             shown = f"{shown} {EXPLORE_UNAVAILABLE_TEXT}".strip()
         return shown
+
+    def _journey_here(self) -> dict[str, Any] | None:
+        """The adapter's optional, read-only ``journey_from_here`` for the open journey (WP8.47), or None (no
+        journey, no such method, or it failed: the journey keeps the last result's words)."""
+        j = self.journeys.journey
+        ask = getattr(self.adapter, "journey_from_here", None)
+        if j is None or not callable(ask):
+            return None
+        try:
+            here = ask(j.to)
+        except Exception:  # noqa: BLE001 - a journey line is help, never a reason to lose the turn
+            return None
+        return here if isinstance(here, dict) else None
 
     # ------------------------------------------------------------ claim's test
 
@@ -3618,6 +3667,7 @@ class _Trial:
         if isinstance(sidecar, dict):
             self.explore_window.load(sidecar.get("explore"))
             self.claim_tests.load(sidecar.get("claim_test"))   # help.claim_test (WP8.43); absent: as new
+            self.journeys.load(sidecar.get("journey"))   # the go_to trip under way (WP8.47); absent: none
 
     def _inherit_menu(self, checkpoint: Path) -> None:
         """A trial resumed with its memory also keeps the turn of the last goal menu (``goal_menu``), so the
@@ -3796,6 +3846,9 @@ class _Trial:
             sidecar["explore"] = self.explore_window.state()  # the explore action's window, kept by a resume
         if getattr(self.config.help, "claim_test", False):
             sidecar["claim_test"] = self.claim_tests.state()  # the open offer, cooldowns and tests, kept by a resume
+        journey = self.journeys.state()
+        if journey is not None:
+            sidecar["journey"] = journey  # the go_to trip under way (WP8.47), kept by a resume
         if self.config.help.goal_menu:
             sidecar["goal_menu"] = {"last": self._menu_turn}  # the goal menu's gap, kept by a resume
         if self.clue_index.shown:
@@ -4281,6 +4334,7 @@ class _Trial:
             self._last_location = None  # a load is not the model's action taking it somewhere
             self._loaded_this_turn = True
             self.recap.reset_points()  # the game jumped: no bag or party change is counted across the load
+            self.journeys.clear("checkpoint_load")  # the trip was in a game that is gone (WP8.47)
             self._carry_ops.append({"kind": "checkpoint_load", "file": path.name,
                                     **({"tips_reset": tips_dropped} if tips_dropped else {})})
             self._carry_intervention = Intervention("checkpoint_load", path.name)

@@ -126,6 +126,9 @@ SWITCH_INFO: dict[str, SwitchInfo] = {
                                      "player saw tied wild Pokémon to grass; a Pokémon Center for a healing goal "
                                      "only once the player has been in one).",
                            needs=("exploration_map", "knowledge_base", "ram_facts")),
+    "journey": SwitchInfo("memory", "A go_to trip under way: on every free turn one line before the goals saying "
+                                    "where the player was going and how to go on; no area notice mid-trip.",
+                          needs=("pathfinder", "exploration_map")),
 }
 
 

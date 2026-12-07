@@ -676,6 +676,25 @@ class Gen3Adapter:
         return goal_candidates(target=target, asked=asked, untried=untried, location=location,
                                prompt_text=prompt_text, reach_text=reach_text)
 
+    def journey_from_here(self, to: str) -> dict[str, Any] | None:
+        """A go_to trip's place seen from here (WP8.47; ``Adapter.journey_from_here`` in ``interfaces.py``): what
+        a go_to to ``to`` sent now would aim at, in the words its result would use (``PlaceGuide.resolve`` and
+        ``next_place``, as ``Executor._go`` does). From the last settled reading and the memory; no frame passes."""
+        reading = self._reading
+        places = getattr(self.executor, "places", None)
+        if reading is None or places is None or reading[0].data.get("intro"):
+            return None
+        s = reading[0].snapshot
+        here = f"{s.map_group}.{s.map_num}"
+        res = places.resolve(to, here)
+        if res.outcome == "here":
+            return {"arrived": True, "known": True, "left": 0, "next": None}
+        if res.outcome != "go" or not res.options:
+            return {"arrived": False, "known": False, "left": None, "next": None}
+        left, link = res.options[0]       # fewest exits first, each count including the exit itself
+        return {"arrived": False, "known": True, "left": left,
+                "next": places.short(here)(places.node_name(link.dest_node)) if left > 1 else None}
+
     def game_knowledge(self, words: Sequence[str] = (), tokens: int = KNOWLEDGE_TOKENS) -> str | None:
         """The section "What you have learned in this game" (``Learned.text``, WP8.33), or None when nothing
         is known yet or no map is loaded. ``words``: the texts of the goals (the core passes the goals and side

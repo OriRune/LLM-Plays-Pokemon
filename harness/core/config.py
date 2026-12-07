@@ -127,6 +127,15 @@ and the planner's steps to it, for a catch goal the nearest tall grass once a te
 Pokémon to grass, for a healing goal the nearest Pokémon Center the player has been in. Only while the player is
 free in the field; asked and logged as ``extra["goal_tie"]`` on every turn it has a line, whatever the switch
 says. The WP6.11 replay probe: the first action went toward goal 1 on 69% of replies against 57%.
+``journey`` (opt-in, in no preset, needs ``pathfinder`` and ``exploration_map``; WP8.47; memory, not strong help:
+it acts for nothing) keeps a ``go_to`` trip that crossed an exit and has not arrived (``harness.core.journey``):
+while it is open, on every turn the player is free to walk (after a battle, text or another action as well),
+the prompt shows right before the goals "You are on the way to X (go_to sent on turn N, K exits left; next
+through Y). Send {"go_to": "X"} to go on, or send something else to change plan."; and while an exit toward it
+was crossed within ``[stuck] journey_quiet_turns`` model turns the area notice and the escalation are held
+(the level 1 nudge still fires). It ends on arrival, a failed go_to, a go_to elsewhere, or ``[prompt]
+journey_turns`` model turns with no crossing toward it. Computed and logged as ``extra["journey"]`` in every
+run; the switch decides what is shown and whether the stuck detector is told.
 ``menu_choice`` (needs ``dialog_text``; on in ``full`` and ``text_only`` since Dec 1, 2026, the user's
 decision after the 12B won 10 of 10 of two battle tests with it and 2 and 5 of 10 without) lets a reply
 pick an entry of the menu on screen by its name (``{"choose": "FIGHT"}``), the adapter moving the cursor
@@ -289,6 +298,7 @@ HELP_SWITCHES: tuple[str, ...] = (
     "claim_test",
     "battle_record",
     "goal_tie",
+    "journey",
 )
 
 # ---- NOT YET IMPLEMENTED ---------------------------------------------------
@@ -310,7 +320,7 @@ OPT_IN_SWITCHES: frozenset[str] = frozenset(
      "thinking_on_demand", "explore_target", "visit_record", "goal_check", "event_log",
      "asked_line", "goal_review", "goal_ladder", "explore_action", "tips", "character", "naming", "goal_menu",
      "recap", "game_knowledge", "intent", "claim_check", "clues", "claim_test", "battle_record",
-     "goal_tie"}
+     "goal_tie", "journey"}
 )
 
 _BASELINE_ON = frozenset(
@@ -658,6 +668,7 @@ class HelpConfig:
     claim_test: bool | None = None
     battle_record: bool | None = None
     goal_tie: bool | None = None
+    journey: bool | None = None
 
     def __post_init__(self) -> None:
         _str("help.preset", self.preset)
@@ -779,6 +790,11 @@ class HelpConfig:
                 "help: help.goal_tie needs help.exploration_map, help.knowledge_base and help.ram_facts on: the "
                 "line sits beside the exploration target, is about the first of the goals kept in the knowledge "
                 "base, and names places and steps the game showed"
+            )
+        if self.journey and not (self.pathfinder and self.exploration_map):
+            raise ConfigError(
+                "help: help.journey needs help.pathfinder and help.exploration_map on: a journey is a go_to "
+                "trip, and go_to follows the ways the exploration memory holds"
             )
         if self.naming and not self.dialog_text:
             raise ConfigError(
@@ -985,6 +1001,8 @@ class PromptConfig:
     claim_test_cooldown: int = 100
     """``help.claim_test``: turns before the same claim is offered again, and turns a claim's line carries
     what its test showed ("Tested on turn N: ...")."""
+    journey_turns: int = 30
+    """``help.journey`` (WP8.47): a journey ends after this many model turns with no exit crossed toward it."""
     claim_expiry_turns: int = 0
     """``help.claim_check`` (WP8.38): an entry holding a negative route claim whose line says the game showed
     something there not tried yet, last written this many turns ago or more, is left out of "What you know that
@@ -1051,6 +1069,7 @@ class PromptConfig:
         _set(self, "claim_expiry_turns", _int("prompt.claim_expiry_turns", self.claim_expiry_turns, 0))
         _set(self, "claim_test_turns", _int("prompt.claim_test_turns", self.claim_test_turns, 0))
         _set(self, "claim_test_cooldown", _int("prompt.claim_test_cooldown", self.claim_test_cooldown, 1))
+        _set(self, "journey_turns", _int("prompt.journey_turns", self.journey_turns, 1))
         _bool("prompt.memory_names", self.memory_names)
         if self.recap_source not in ("harness", "model"):
             raise ConfigError(f'prompt.recap_source: must be "harness" or "model", got {self.recap_source!r}')
@@ -1093,6 +1112,9 @@ class StuckConfig:
     escalation_turns: int = 30
     """The window of the escalation rule, in turns; also how many of the latest turns the escalated
     notice describes."""
+    journey_quiet_turns: int = 5
+    """``help.journey`` (WP8.47): while a journey is open and an exit toward it was crossed within this many
+    model turns, the area notice and the escalation are held (0: never)."""
 
     def __post_init__(self) -> None:
         _set(self, "level1_window", _int("stuck.level1_window", self.level1_window, 2))
@@ -1104,6 +1126,7 @@ class StuckConfig:
         _set(self, "area_min_new", _int("stuck.area_min_new", self.area_min_new, 1))
         _set(self, "escalation_notices", _int("stuck.escalation_notices", self.escalation_notices, 2))
         _set(self, "escalation_turns", _int("stuck.escalation_turns", self.escalation_turns, 2))
+        _set(self, "journey_quiet_turns", _int("stuck.journey_quiet_turns", self.journey_quiet_turns, 0))
         if self.escalation_notices > self.escalation_turns:
             raise ConfigError(
                 f"stuck.escalation_notices: {self.escalation_notices} is larger than stuck.escalation_turns "
