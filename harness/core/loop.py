@@ -24,6 +24,9 @@ text the loop adds to the feedback itself, in ``_with_blocked_note``: only when
 ``action_feedback`` and ``tile_grid`` are both on, to the feedback shown and to
 the history entry; the record keeps the adapter's line and the note in
 ``extra["blocked_note"]`` whatever the switches say.
+``ActResult.clue_note`` (WP8.39: earlier texts that share a rare word with the text of what blocks the way)
+is added after the feedback shown on the next turn only under ``clues``, and never to the history entry;
+``ActResult.clues`` is logged as ``extra["clues"]`` (with the line and ``shown_to_model``) whatever it says.
 The explore action (``explore_action``, WP7.33): ``harness.core.stuck.ExploreWindow`` decides the turns it
 is offered: a turn whose prompt shows a stuck notice (``status.nudge`` or an escalation) and the next
 ``prompt.explore_turns`` model turns; an explore that walked (``ActResult.explore["used"]``) closes the
@@ -405,6 +408,7 @@ from harness.core.prompt import (LadderQuestion, ladder_origin_lines, ladder_pro
 from harness.core.reply import parse_ladder_answer
 # Goal menu (WP8.28), likewise.
 from harness.core.tips import TipBook, TipEntry, operator_tip, split_ref, tip_ref
+from harness.core.clues import ClueIndex, match as clue_match
 from harness.core.goal_menu import (GOAL_MENU_SEED_OFFSET, BadPick, Candidate, choose_candidates, chosen_text,
                                     held_goals, menu_letters, menu_option, menu_prompt, parse_pick, stall_sentence)
 
@@ -1335,6 +1339,7 @@ class _Trial:
         self._icon_keys: set[str] = set()  # keys whose icon has been asked for in this trial
         self._ladder_mark: str | None = None  # goal_ladder: the progress mark at the last turn's start
         self._menu_turn: int | None = None  # goal_menu: the turn the last menu followed (asked)
+        self.clue_index = ClueIndex()        # WP8.39: the adapter's texts as last matched, and the clues shown
         self._menu_log: deque[dict[str, Any]] = deque(maxlen=MENU_LOG_TURNS)  # goal_menu: per turn, notes and novelty
 
         # the story of the trial ([story]; see harness.core.story)
@@ -1417,9 +1422,25 @@ class _Trial:
         if explore is not None:
             kwargs["explore"] = explore
         try:
-            return self.adapter.act(presses, auto_advance_text=auto_advance_text, **kwargs)
+            return self._with_clue(self.adapter.act(presses, auto_advance_text=auto_advance_text, **kwargs))
         finally:
             self._acting = None
+
+    def _with_clue(self, result: ActResult) -> ActResult:
+        """``result`` with ``clue_note`` and ``clues`` filled from the adapter's ``clue_trigger`` (WP8.39): the
+        earlier texts that share a rare name with the blocker (``harness.core.clues.match``, over the adapter's
+        ``seen_texts``). Run whatever the switches say (the log keeps it); never fails the act."""
+        trigger = getattr(result, "clue_trigger", None)
+        seen = getattr(self.adapter, "seen_texts", None)
+        if not isinstance(trigger, dict):
+            return result
+        if seen is None or trigger.get("kind") == "error":
+            return replace(result, clues=dict(trigger))
+        try:
+            line, found = clue_match(self.clue_index, seen(), trigger)
+        except Exception as exc:  # noqa: BLE001 - a clue is help, never a reason to lose the act
+            return replace(result, clues={**trigger, "error": f"{type(exc).__name__}: {exc}"})
+        return replace(result, clue_note=line, clues=found)
 
     def _icons_for(self, *sides: Sequence[Any]) -> None:
         """Send each new icon key's picture once and keep it in the trial folder. Reads the game's
@@ -1830,7 +1851,9 @@ class _Trial:
             if parsed.presses_cut is not None:
                 asked, used = parsed.presses_cut
                 shown = f"{shown} {presses_cut_text(asked, used)}".strip()  # in the history line too
-            self.feedback = shown
+            clue = getattr(result, "clue_note", None)
+            # The clue (WP8.39) goes with this result only: the history keeps the line without it.
+            self.feedback = f"{shown} {clue}".strip() if clue and getattr(self.config.help, "clues", False) else shown
             self.seen_text = tuple(result.seen_text)
             self.last_skipped = False
             self.last_actions = describe_presses(parsed.presses)
@@ -1865,6 +1888,9 @@ class _Trial:
                 record.extra["blocked_note"] = result.blocked_note  # logged whatever the switches say
             if result.visit_note is not None:
                 record.extra["visit_note"] = result.visit_note  # logged whatever visit_record says
+            if getattr(result, "clues", None) is not None:
+                record.extra["clues"] = {**result.clues, "note": result.clue_note,
+                                         "shown_to_model": bool(result.clue_note and getattr(self.config.help, "clues", False))}
             if result.reflect:
                 record.extra["reflect"] = result.reflect
                 reflect_label = result.reflect
@@ -3342,7 +3368,8 @@ class _Trial:
 
     def _inherit_menu(self, checkpoint: Path) -> None:
         """A trial resumed with its memory also keeps the turn of the last goal menu (``goal_menu``), so the
-        gap (``prompt.menu_gap``) holds across the resume. A save without it has had no menu."""
+        gap (``prompt.menu_gap``) holds across the resume. A save without it has had no menu. The clues'
+        repeat record (WP8.39) comes along the same way."""
         try:
             sidecar = json.loads(checkpoint.with_name(checkpoint.name + LOOP_SUFFIX).read_text(encoding="utf-8"))
         except (OSError, ValueError):
@@ -3350,6 +3377,9 @@ class _Trial:
         last = (sidecar.get("goal_menu") or {}).get("last") if isinstance(sidecar, dict) else None
         if isinstance(last, int) and not isinstance(last, bool):
             self._menu_turn = last
+        shown = sidecar.get("clues_shown") if isinstance(sidecar, dict) else None    # WP8.39: the repeat record
+        if isinstance(shown, dict):
+            self.clue_index.shown.update({str(k): v for k, v in shown.items() if isinstance(v, int)})
 
     def _hints_state(self, turn: int) -> list[dict[str, Any]]:
         """The hints a checkpoint after ``turn`` keeps: those still being shown, and those given but not
@@ -3511,6 +3541,8 @@ class _Trial:
             sidecar["explore"] = self.explore_window.state()  # the explore action's window, kept by a resume
         if self.config.help.goal_menu:
             sidecar["goal_menu"] = {"last": self._menu_turn}  # the goal menu's gap, kept by a resume
+        if self.clue_index.shown:
+            sidecar["clues_shown"] = dict(self.clue_index.shown)  # the clues' repeat record (WP8.39), kept by a resume
         if path.is_file():
             sidecar["state_sha1"] = file_sha1(path)
         game = self._save_info()
@@ -3861,6 +3893,7 @@ class _Trial:
                 "act_details": r.details,
                 **({"blocked_note": r.blocked_note} if r.blocked_note is not None else {}),
                 **({"visit_note": r.visit_note} if r.visit_note is not None else {}),
+                **({"clues": r.clues} if getattr(r, "clues", None) is not None else {}),
             }
             for b, r in zip(burst.buttons, burst.results)
         ]

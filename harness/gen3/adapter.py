@@ -167,6 +167,13 @@ IWRAM), the video memory (palette, VRAM, OAM), the picture and a digest of the a
 sidecar's fields) against the values taken at the snapshot, loading once more if one differs. A load
 leaves a few audio bookkeeping bytes of the state different from a run that never loaded (see AGENTS.md),
 so the state bytes themselves are not compared.
+
+WP8.39. A ``ClueWatch`` (``clue_watch.py``) keeps every text the player saw outside battle, with place,
+act and who showed it (``seen_texts``), and gives ``ActResult.clue_trigger`` for an act whose text says
+something blocks the way (a tree checked, a scripted stop, a blocking thing named by the blocked note, a
+sentence such as "the road's closed"); the core finds the earlier texts sharing a rare word in capitals with
+it (``harness.core.clues``). Saved in the sidecar as ``clues``; a checkpoint load merges, ``resume`` with
+``keep_memory`` false starts with none.
 """
 from __future__ import annotations
 
@@ -182,6 +189,7 @@ from harness.gen3.actions import Executor, Settle, box_text, frame_fingerprint
 from harness.gen3.battles import BattleWatch
 from harness.gen3.cards import build_cards
 from harness.gen3.cheats import Cheats
+from harness.gen3.clue_watch import ClueWatch, party_names
 from harness.gen3.conditions import StatusClock
 from harness.gen3.events import EventLog, read_story_bytes
 from harness.gen3.recap import recap_points as _recap_points
@@ -251,6 +259,8 @@ exploration target (WP7.13)."""
 _ROUTE_FIELD = "route_text" in _OBSERVATION_FIELDS
 _VISIT_FIELDS = {"visit_note", "visit_note_replaces"} <= {f.name for f in dataclasses.fields(ActResult)}
 _MOMENT_FIELD = "moment" in {f.name for f in dataclasses.fields(ActResult)}
+_CLUE_FIELD = "clue_trigger" in {f.name for f in dataclasses.fields(ActResult)}
+"""Whether ``ActResult`` has the blocker for the core's clue matcher (WP8.39)."""
 
 # The moments an act can end on (``ActResult.moment``, WP8.22): read only under the core's ``character`` switch.
 MOMENT_TALK = "a conversation just ended"
@@ -365,6 +375,8 @@ class Gen3Adapter:
         """How long each party member has had its status condition, on the event log's clock (WP2.18)."""
         self.learned = Learned.for_profile(self.profile)
         """What the player has learned in this game (WP8.33; ``learned.py``)."""
+        self.clues = ClueWatch()
+        """The texts seen and the clues at blockers (WP8.39; ``clue_watch.py``)."""
         self._arrivals: dict[str, int] = {}
         """By map key: the exploration memory's act clock at the first reading on that map (WP8.18); 0
         for the trial's first place and for maps known before the record began."""
@@ -698,7 +710,31 @@ class Gen3Adapter:
         extra = {"visit_note": visit, "visit_note_replaces": replaces} if _VISIT_FIELDS else {}
         if _MOMENT_FIELD:
             extra["moment"] = self._moment(records, turns_before)
+        trigger = self._clue_trigger(result.seen_text, note)
+        if _CLUE_FIELD:
+            extra["clue_trigger"] = trigger
         return dataclasses.replace(result, reflect=self._battle_watch.take(), blocked_note=note, **extra)
+
+    def _clue_trigger(self, seen: Sequence[str], blocked_note: str | None) -> dict[str, Any] | None:
+        """Keep this act's texts and give its blocker (``ClueWatch.after_act``, WP8.39), from the last settled
+        reading (place, names) and the memories; reads nothing, no frame passes. Never fails the act."""
+        reading = self._reading
+        if reading is None or reading[0].data.get("intro"):
+            return None
+        facts = reading[0]
+        s = facts.snapshot
+        try:
+            self.clues.names([getattr(s, "player_name", None), getattr(s, "rival_name", None),
+                              *party_names(facts.party)])
+            return self.clues.after_act(self.explorer, seen, self.executor.last_text_modes, facts.location,
+                                        f"{s.map_group}.{s.map_num}", blocked_note, self.events.acts)
+        except Exception as exc:  # noqa: BLE001 - a clue is help, never a reason to lose the act
+            return {"kind": "error", "error": f"{type(exc).__name__}: {exc}", "words": []}
+
+    def seen_texts(self) -> list[tuple[str, str, int, str | None, str | None]]:
+        """The texts the player saw outside battle (``ClueWatch.rows``; WP8.39): (text, place, act clock of the
+        latest sighting, who showed it, the object or sign it came from). Reads memory only."""
+        return self.clues.rows()
 
     def _battle_turns(self) -> int:
         """``gBattleResults.battleTurnCounter`` now. Stale outside battle (kept from the last one)."""
@@ -834,6 +870,7 @@ class Gen3Adapter:
         self.events.reset()
         self.status_clock.reset()
         self.learned.reset()
+        self.clues.reset()
         self.last_events_text = None
         self._arrivals = {}
         self.last_story_mark = None
@@ -877,6 +914,7 @@ class Gen3Adapter:
             "arrivals": dict(sorted(self._arrivals.items())),
             "status_ages": self.status_clock.to_json(),
             "learned": self.learned.to_json(),
+            "clues": self.clues.to_json(),
         }
         _sidecar(path).write_text(json.dumps(sidecar, indent=1) + "\n", encoding="utf-8")
 
@@ -894,7 +932,8 @@ class Gen3Adapter:
         self.status_clock.load_json(data.get("status_ages"))  # absent in sidecars from before WP2.18
         self.learned.load_json(data.get("learned"))          # absent in sidecars from before WP8.33
         self.learned.take_events(self.events.events)         # where items were got, badges: from the log
-        arrivals = data.get("arrivals")                      # absent in sidecars from before WP8.18
+        self.clues.load_json(data.get("clues"))              # absent in sidecars from before WP8.39
+        arrivals = data.get("arrivals")                    # absent in sidecars from before WP8.18
         for key, act in (arrivals.items() if isinstance(arrivals, dict) else ()):
             if isinstance(act, int) and not isinstance(act, bool):
                 self._arrivals[str(key)] = min(act, self._arrivals.get(str(key), act))
@@ -931,6 +970,7 @@ class Gen3Adapter:
         self._battle_watch.fought = set()
         self.events.reset()
         self.learned.reset()
+        self.clues.reset()
         self._arrivals = {}
         self.load_checkpoint(path)
         if not keep_memory:
@@ -939,6 +979,7 @@ class Gen3Adapter:
             self.events.reset()
             self.status_clock.reset()          # the clock starts again: no age is known
             self.learned.reset()
+            self.clues.reset()
             self._arrivals = {}
             self.events.milestones |= set(self.tracker.all_true())
         before = list(self.tracker.all_true())

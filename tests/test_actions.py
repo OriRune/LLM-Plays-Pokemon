@@ -741,8 +741,9 @@ def test_auto_rival_battle_intro_to_the_first_action_menu(adapter):
     for text in ("BLUE: Wait, RED!\nLet's check out our POKéMON!", "RIVAL BLUE\nwould like to battle!",
                  "RIVAL BLUE sent\nout SQUIRTLE!", "Go! CHARMANDER!", "Try battling and see for yourself."):
         assert text in r.seen_text
-    assert r.feedback == ("Moved 2 steps down, then 3 steps left, then 1 of 3 steps down, then a dialog opened. "
-                          "The text was advanced for "
+    # Since WP7.57 the rival's lab scene that stops the player counts him as the speaker.
+    assert r.feedback == ("Moved 2 steps down, then 3 steps left, then 1 of 3 steps down, then a dialog opened "
+                          "with the spiky-haired boy \"BLUE\" at (9,5). The text was advanced for "
                           "you (12 boxes); along the way a battle started (trainer's Squirtle Lv 5), and now the "
                           "battle menu is open.")
 

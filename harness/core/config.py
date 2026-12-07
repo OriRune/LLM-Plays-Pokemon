@@ -95,6 +95,11 @@ Cerulean exit", "Route 4 east needs Cut") one line of what the game showed of th
 adapter's ``claim_evidence``: exits not used, sides never seen, parts never stood in, stops in force, when the
 player was last there). The claims are found and logged in every knowledge-base run; the switch only shows
 them (``harness.core.claims``; ``[prompt] claim_expiry_turns``).
+``clues`` (opt-in, in no preset, needs ``dialog_text`` and ``action_feedback``; WP8.39) adds, after the result
+of an act that met something blocking the way with text saying so (a tree that "can be CUT", a guard, a
+locked door), one line quoting up to two earlier texts the player saw that share a rare word in capitals
+with it, with place and how long ago (``ActResult.clue_note``; ``harness.core.clues``). Only texts the game
+showed this player; the matcher runs and is logged as ``extra["clues"]`` whatever the switch says.
 ``menu_choice`` (needs ``dialog_text``; on in ``full`` and ``text_only`` since Dec 1, 2026, the user's
 decision after the 12B won 10 of 10 of two battle tests with it and 2 and 5 of 10 without) lets a reply
 pick an entry of the menu on screen by its name (``{"choose": "FIGHT"}``), the adapter moving the cursor
@@ -253,6 +258,7 @@ HELP_SWITCHES: tuple[str, ...] = (
     "game_knowledge",
     "intent",
     "claim_check",
+    "clues",
 )
 
 # ---- NOT YET IMPLEMENTED ---------------------------------------------------
@@ -273,7 +279,7 @@ OPT_IN_SWITCHES: frozenset[str] = frozenset(
     {"knowledge_base", "reflection", "commentary", "side_goals", "pathfinder", "place_notes", "walk_around",
      "thinking_on_demand", "explore_target", "visit_record", "goal_check", "event_log",
      "asked_line", "goal_review", "goal_ladder", "explore_action", "tips", "character", "naming", "goal_menu",
-     "recap", "game_knowledge", "intent", "claim_check"}
+     "recap", "game_knowledge", "intent", "claim_check", "clues"}
 )
 
 _BASELINE_ON = frozenset(
@@ -617,6 +623,7 @@ class HelpConfig:
     game_knowledge: bool | None = None
     intent: bool | None = None
     claim_check: bool | None = None
+    clues: bool | None = None
 
     def __post_init__(self) -> None:
         _str("help.preset", self.preset)
@@ -734,6 +741,11 @@ class HelpConfig:
             raise ConfigError(
                 "help: help.game_knowledge needs help.ram_facts on: what the player learned is read from the "
                 "game's memory and the text it showed"
+            )
+        if self.clues and not (self.dialog_text and self.action_feedback):
+            raise ConfigError(
+                "help: help.clues needs help.dialog_text and help.action_feedback on: the clue quotes texts the "
+                "game showed, and it is shown with the result of the last action"
             )
         if self.menu_choice and not self.dialog_text:
             raise ConfigError(

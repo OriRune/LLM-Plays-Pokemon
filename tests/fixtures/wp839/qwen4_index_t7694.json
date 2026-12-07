@@ -1,0 +1,3758 @@
+{
+"entries": [
+[
+"MOM: …Right. All boys leave home someday. It said so on TV. Oh, yes. PROF. OAK, next door, was looking for you.",
+"Pallet Town - your house 1F",
+2,
+2,
+null,
+null,
+1
+],
+[
+"I study POKéMON as PROF. OAK's AIDE.",
+"Pallet Town - Professor Oak's Lab",
+8,
+6,
+null,
+null,
+2
+],
+[
+"BLUE: What, it's only RED? Gramps isn't around.",
+"Pallet Town - Professor Oak's Lab",
+10,
+10,
+null,
+null,
+1
+],
+[
+"Those are POKé BALLS. They contain POKéMON!",
+"Pallet Town - Professor Oak's Lab",
+11,
+9,
+null,
+null,
+2
+],
+[
+"The SAVE option is on the MENU. Use it regularly.",
+"Pallet Town - Professor Oak's Lab",
+12,
+12,
+null,
+null,
+1
+],
+[
+"Technology is incredible! You can now store and recall items and POKéMON as data via PC.",
+"Pallet Town",
+14,
+14,
+null,
+null,
+1
+],
+[
+"DAISY: Hi, RED! My brother, BLUE, is out at Grandpa's LAB.",
+"Pallet Town - Rival's House",
+17,
+17,
+null,
+null,
+1
+],
+[
+"TRAINER TIPS Press START to open the MENU!",
+"Pallet Town",
+19,
+19,
+null,
+null,
+1
+],
+[
+"Signs are useful, aren't they?",
+"Pallet Town",
+20,
+20,
+null,
+null,
+1
+],
+[
+"OAK: Hey! Wait! Don't go out! OAK: It's unsafe! Wild POKéMON live in tall grass! You need your own POKéMON for your protection. I know! Here, come with me! BLUE: Gramps! I'm fed up with waiting! OAK: BLUE? Let me think… Oh, that's right, I told you to come! Just wait! Here, RED. There are three POKéMON here. Haha! The POKéMON are held inside these POKé BALLS. When I was young, I was a serious POKéMON TRAINER. But now, in my old age, I have only these three left. You can have one. Go on, choose! BLUE: Hey! Gramps! No fair! What about me? OAK: Be patient, BLUE. You can have one, too!",
+"Pallet Town - Professor Oak's Lab",
+22,
+22,
+null,
+null,
+1
+],
+[
+"OAK: Now, RED. Inside those three POKé BALLS are POKéMON. Which one will you choose for yourself?",
+"Pallet Town - Professor Oak's Lab",
+23,
+23,
+null,
+null,
+1
+],
+[
+"Hm! SQUIRTLE is your choice. It's one worth raising.",
+"Pallet Town - Professor Oak's Lab",
+24,
+24,
+null,
+null,
+1
+],
+[
+"This POKéMON is really quite energetic! RED received the SQUIRTLE from PROF. OAK!",
+"Pallet Town - Professor Oak's Lab",
+25,
+25,
+null,
+null,
+1
+],
+[
+"BLUE: I'll take this one, then! BLUE received the BULBASAUR from PROF. OAK!",
+"Pallet Town - Professor Oak's Lab",
+26,
+26,
+null,
+null,
+1
+],
+[
+"BLUE: Wait, RED! Let's check out our POKéMON! Come on, I'll take you on! OAK: Oh, for Pete's sake… So pushy, as always. RED. You've never had a POKéMON battle before, have you? A POKéMON battle is when TRAINERS pit their POKéMON against each other. The TRAINER that makes the other TRAINER's POKéMON faint by lowering their HP to “0,” wins. But rather than talking about it, you'll learn more from experience. Try battling and see for yourself.",
+"Pallet Town - Professor Oak's Lab",
+27,
+27,
+null,
+null,
+1
+],
+[
+"OAK: Inflicting damage on the foe is the key to any battle.",
+"Pallet Town - Professor Oak's Lab",
+28,
+28,
+null,
+null,
+1
+],
+[
+"WHAT? Unbelievable! I picked the wrong POKéMON! OAK: Hm! Excellent! If you win, you earn prize money, and your POKéMON will grow! Battle other TRAINERS and make your POKéMON strong! BLUE: Okay! I'll make my POKéMON battle to toughen it up! RED! Gramps! Smell you later!",
+"Pallet Town - Professor Oak's Lab",
+32,
+32,
+null,
+null,
+1
+],
+[
+"Oh, Grandpa! Don't be so mean! I'm so sorry. He hasn't had his coffee yet.",
+"Viridian City",
+63,
+63,
+null,
+null,
+1
+],
+[
+"Coming up with nicknames is fun, but it's not so easy to do. Clever names are nice, but simple names are easier to remember.",
+"Viridian City - House",
+66,
+66,
+null,
+null,
+1
+],
+[
+"Okay! Be sure to read what's on the blackboard carefully!",
+"Viridian City - School",
+71,
+71,
+null,
+null,
+1
+],
+[
+"I absolutely forbid you from going through here! This is private property!",
+"Viridian City",
+99,
+82,
+null,
+null,
+15
+],
+[
+"Those POKé BALLS at your waist! You have POKéMON, don't you? It's great that you can carry and use POKéMON anytime, anywhere.",
+"Viridian City",
+103,
+103,
+null,
+null,
+1
+],
+[
+"CATERPIE has no poison, but WEEDLE does. Watch that your POKéMON aren't stabbed by WEEDLE's POISON STING.",
+"Viridian City",
+106,
+106,
+null,
+null,
+1
+],
+[
+"Hey! You came from PALLET TOWN? You know PROF. OAK, right? His order came in. Can I get you to take it to him? RED received OAK'S PARCEL from the POKéMON MART clerk. RED put the OAK'S PARCEL in the KEY ITEMS POCKET.",
+"Viridian City - Mart",
+107,
+107,
+null,
+null,
+1
+],
+[
+"OAK: Oh, RED! How is my old POKéMON? Well, it seems to be growing more attached to you. You must be talented as a POKéMON TRAINER. What's that? You have something for me? RED delivered OAK'S PARCEL. Ah! It's the custom POKé BALL! I had it on order. Thank you! BLUE: Gramps! BLUE: I almost forgot! What did you call me for? OAK: Oh, right! I have a request for you two. On the desk there is my invention, the POKéDEX! It automatically records data on POKéMON you've seen or caught. It's a high-tech encyclopedia! OAK: RED and BLUE. Take these with you. RED received the POKéDEX from PROF. OAK. OAK: Yo",
+"Pallet Town - Professor Oak's Lab",
+121,
+121,
+null,
+null,
+1
+],
+[
+"Well, now, I've had my coffee, and that's what I need to get going! Hm? What is that red box you have? Ah, so you're working on your POKéDEX. Then let me give you a word of advice. Whenever you catch a POKéMON, the POKéDEX automatically updates its data. …You don't know how to catch a POKéMON? I suppose I had better show you then! There! Now tell me, that was educational, was it not? And here, take this, too. Obtained the TEACHY TV! RED put the TEACHY TV in the KEY ITEMS POCKET. If there's something you don't understand, watch that. It will teach you about the basics of being a POKéMON TRAINER",
+"Viridian City",
+132,
+132,
+null,
+null,
+1
+],
+[
+"For poison, use ANTIDOTE! Get it at POKéMON MARTS!",
+"Viridian Forest",
+156,
+156,
+null,
+null,
+1
+],
+[
+"Hey! You have POKéMON! Come on! Let's battle 'em!",
+"Viridian Forest",
+202,
+202,
+null,
+null,
+1
+],
+[
+"No! CATERPIE can't hack it!",
+"Viridian Forest",
+209,
+209,
+null,
+null,
+1
+],
+[
+"Player lost against BUG CATCHER DOUG! RED paid ¥88 as the prize money… … … … … RED scurried to a POKéMON CENTER, protecting the exhausted and fainted POKéMON from further harm… First, you should restore your POKéMON to full health. Your POKéMON have been healed to perfect health. If your POKéMON's energy, HP, is down, please come see us. If you're planning to go far in the field, you should buy some POTIONS at the POKéMON MART. We hope you excel!",
+"Viridian City - Pokémon Center 1F",
+221,
+221,
+null,
+null,
+1
+],
+[
+"RED found one ANTIDOTE! RED put the ANTIDOTE in the ITEMS POCKET.",
+"Viridian Forest",
+262,
+262,
+null,
+null,
+1
+],
+[
+"I might be little, but I won't like it if you go easy on me!",
+"Viridian Forest",
+265,
+265,
+null,
+null,
+1
+],
+[
+"Oh, boo. Nothing went right.",
+"Viridian Forest",
+271,
+271,
+null,
+null,
+1
+],
+[
+"Did you know that POKéMON evolve?",
+"Viridian Forest",
+285,
+285,
+null,
+null,
+1
+],
+[
+"1, 2, and… … … Poof! SQUIRTLE forgot TAIL WHIP. And…",
+"Viridian Forest",
+297,
+297,
+null,
+null,
+1
+],
+[
+"Oh! I lost!",
+"Viridian Forest",
+300,
+300,
+null,
+null,
+1
+],
+[
+"SQUIRTLE fainted… RED panicked and lost ¥112… … … … …",
+"Route 2",
+340,
+340,
+null,
+null,
+1
+],
+[
+"RED scurried to a POKéMON CENTER, protecting the exhausted and fainted POKéMON from further harm… First, you should restore your POKéMON to full health. Your POKéMON have been healed to perfect health. If your POKéMON's energy, HP, is down, please come see us. If you're planning to go far in the field, you should buy some POTIONS at the POKéMON MART. We hope you excel!",
+"Viridian City - Pokémon Center 1F",
+341,
+341,
+null,
+null,
+1
+],
+[
+"Hey, wait up! What's the hurry? Why the rush?",
+"Viridian Forest",
+368,
+368,
+null,
+null,
+1
+],
+[
+"I give! You're good at this!",
+"Viridian Forest",
+371,
+371,
+null,
+null,
+1
+],
+[
+"Weren't those fossils from MT. MOON amazing?",
+"Pewter City",
+412,
+412,
+null,
+null,
+1
+],
+[
+"Hiya! Do you want to dream big? Do you dare to dream of becoming the POKéMON champ? I'm no TRAINER, but I can advise you on how to win.",
+"Pewter City - Gym",
+445,
+445,
+null,
+null,
+1
+],
+[
+"It's a free service! Let's get happening! The first POKéMON out in a match is at the left of the POKéMON LIST. By changing the order of POKéMON, you may gain an advantage. Try different orders to suit your opponent's party.",
+"Pewter City - Gym",
+446,
+446,
+null,
+null,
+1
+],
+[
+"Stop right there, kid! You're ten thousand light-years from facing BROCK!",
+"Pewter City - Gym",
+447,
+447,
+null,
+null,
+1
+],
+[
+"Darn! Light-years isn't time… It measures distance!",
+"Pewter City - Gym",
+450,
+450,
+null,
+null,
+1
+],
+[
+"So, you're here. I'm BROCK. I'm PEWTER's GYM LEADER. My rock-hard willpower is evident even in my POKéMON. My POKéMON are all rock hard, and have true-grit determination. That's right - my POKéMON are all the ROCK type! Fuhaha! You're going to challenge me knowing that you'll lose? That's the TRAINER's honor that compels you to challenge me. Fine, then! Show me your best!",
+"Pewter City - Gym",
+451,
+451,
+null,
+null,
+1
+],
+[
+"I took you for granted, and so I lost. As proof of your victory, I confer on you this…the official POKéMON LEAGUE BOULDERBADGE. RED received the BOULDERBADGE from BROCK! Just having the BOULDERBADGE makes your POKéMON more powerful. It also enables the use of the move FLASH outsi",
+"Pewter City - Gym",
+453,
+453,
+null,
+null,
+1
+],
+[
+"What? SQUIRTLE is evolving! Congratulations! Your SQUIRTLE evolved into WARTORTLE! Wait! Take this with you. RED received TM39 from BROCK. RED put the TM39 in the TM CASE. A TM, Technical Machine, contains a technique for POKéMON. Using a TM teaches the move it contains to a POKéMON. A TM is good for only one use. So, when you use one, pick the POKéMON carefully. Anyways… TM39 contains ROCK TOMB. It hurls boulders at the foe and lowers its SPEED.",
+"Pewter City - Gym",
+454,
+454,
+null,
+null,
+1
+],
+[
+"Have you noticed the skinny trees on the roadside? They can be cut down by a special POKéMON move, I hear.",
+"Route 2 - Viridian Forest North Entrance",
+476,
+476,
+null,
+null,
+1
+],
+[
+"Many POKéMON live only in forests and caves. You need to be persistent and look everywhere to get different kinds.",
+"Route 2 - Viridian Forest North Entrance",
+477,
+477,
+null,
+null,
+1
+],
+[
+"LEAVING VIRIDIAN FOREST PEWTER CITY AHEAD",
+"Viridian Forest",
+480,
+480,
+null,
+null,
+1
+],
+[
+"Do you know the evolution-cancel technique? When a POKéMON is evolving, you can stop the process. It's a technique for raising POKéMON the way they are.",
+"Route 2 - Viridian Forest North Entrance",
+498,
+478,
+null,
+null,
+2
+],
+[
+"Sometimes, you can find stuff on the ground. I'm looking for the stuff I dropped. Can you help me?",
+"Viridian Forest",
+508,
+483,
+null,
+null,
+4
+],
+[
+"Yo! You can't jam out if you're a POKéMON TRAINER!",
+"Viridian Forest",
+518,
+216,
+null,
+null,
+2
+],
+[
+"Huh? I ran out of POKéMON!",
+"Viridian Forest",
+523,
+523,
+null,
+null,
+1
+],
+[
+"I was throwing POKé BALLS to catch POKéMON, and I ran out. That's why you can never have too many POKé BALLS.",
+"Viridian Forest",
+525,
+525,
+null,
+null,
+1
+],
+[
+"TRAINER TIPS If your POKéMON are weak and you want to avoid battles, stay away from grassy areas!",
+"Viridian Forest",
+534,
+534,
+null,
+null,
+1
+],
+[
+"RATTATA may be small, but don't underestimate its wicked bite. Have you caught one already?",
+"Route 2 - Viridian Forest South Entrance",
+537,
+537,
+null,
+null,
+1
+],
+[
+"TRAINER TIPS Weaken POKéMON before attempting capture! When healthy, they may escape!",
+"Viridian Forest",
+539,
+539,
+null,
+null,
+1
+],
+[
+"TRAINER TIPS All POKéMON that appear in battle, however briefly, earn EXP Points.",
+"Pewter City",
+626,
+626,
+null,
+null,
+1
+],
+[
+"PEWTER CITY A Stone Gray City",
+"Pewter City",
+629,
+629,
+null,
+null,
+1
+],
+[
+"That's right! It's hard work!",
+"Pewter City",
+633,
+631,
+null,
+null,
+2
+],
+[
+"Oh, RED! I'm glad I caught up to you. I'm PROF. OAK's AIDE. I've been asked to deliver this, so here you go. RED received the RUNNING SHOES from the AIDE. RED switched shoes with the RUNNING SHOES. Press the B Button to run. But only where there's room to run! Well, I must be going back to the LAB. Bye-bye! There's a letter attached… Dear RED, Here is a pair of RUNNING SHOES for my beloved challenger. Remember, I'll always cheer for you! Don't ever give up! From Mom",
+"Pewter City",
+639,
+639,
+null,
+null,
+1
+],
+[
+"Hey! I saw you in VIRIDIAN FOREST!",
+"Route 3",
+644,
+644,
+null,
+null,
+1
+],
+[
+"You beat me again!",
+"Route 3",
+649,
+649,
+null,
+null,
+1
+],
+[
+"Hi! I like shorts! They're delightfully comfy and easy to wear!",
+"Route 3",
+650,
+650,
+null,
+null,
+1
+],
+[
+"I don't believe it!",
+"Route 3",
+655,
+655,
+null,
+null,
+1
+],
+[
+"Excuse me! You looked at me, didn't you?",
+"Route 3",
+671,
+671,
+null,
+null,
+1
+],
+[
+"WARTORTLE did not learn BITE. You're mean!",
+"Route 3",
+677,
+677,
+null,
+null,
+1
+],
+[
+"Are you a TRAINER? Let's get with it right away!",
+"Route 3",
+684,
+684,
+null,
+null,
+1
+],
+[
+"If I had new POKéMON, I would've won!",
+"Route 3",
+692,
+692,
+null,
+null,
+1
+],
+[
+"That look you gave me… It's so intriguing!",
+"Route 3",
+693,
+693,
+null,
+null,
+1
+],
+[
+"Be nice!",
+"Route 3",
+698,
+698,
+null,
+null,
+1
+],
+[
+"I'll battle you with the POKéMON I just caught.",
+"Route 3",
+701,
+701,
+null,
+null,
+1
+],
+[
+"Done like dinner!",
+"Route 3",
+705,
+705,
+null,
+null,
+1
+],
+[
+"Eek! Did you touch me?",
+"Route 3",
+706,
+706,
+null,
+null,
+1
+],
+[
+"WARTORTLE's BUBBLE was disabled!",
+"Route 3",
+707,
+707,
+null,
+null,
+1
+],
+[
+"WARTORTLE's BUBBLE is disabled!",
+"Route 3",
+708,
+708,
+null,
+null,
+1
+],
+[
+"WARTORTLE is disabled no more!",
+"Route 3",
+711,
+711,
+null,
+null,
+1
+],
+[
+"That's it?",
+"Route 3",
+712,
+712,
+null,
+null,
+1
+],
+[
+"Whew… I better take a rest… Groan… That tunnel from CERULEAN takes a lot out of you!",
+"Route 3",
+720,
+720,
+null,
+null,
+1
+],
+[
+"RED found a TM09! It contains BULLET SEED. RED put the TM09 in the TM CASE.",
+"Mt. Moon - 1F",
+729,
+729,
+null,
+null,
+1
+],
+[
+"Suspicious men are in the cave. What about you?",
+"Mt. Moon - 1F",
+736,
+736,
+null,
+null,
+1
+],
+[
+"You got me!",
+"Mt. Moon - 1F",
+740,
+740,
+null,
+null,
+1
+],
+[
+"Beware! ZUBAT is a bloodsucker!",
+"Mt. Moon - 1F",
+745,
+745,
+null,
+null,
+1
+],
+[
+"What? I'm waiting for my friends to find me here.",
+"Mt. Moon - 1F",
+746,
+746,
+null,
+null,
+1
+],
+[
+"Hit 4 time(s)!",
+"Mt. Moon - 1F",
+750,
+750,
+null,
+null,
+1
+],
+[
+"I lost?",
+"Mt. Moon - 1F",
+753,
+753,
+null,
+null,
+1
+],
+[
+"We, TEAM ROCKET, are POKéMON gangsters! We strike fear with our strength!",
+"Mt. Moon - B2F",
+773,
+773,
+null,
+null,
+1
+],
+[
+"I blew it!",
+"Mt. Moon - B2F",
+785,
+785,
+null,
+null,
+1
+],
+[
+"RED found one STAR PIECE! RED put the STAR PIECE in the ITEMS POCKET.",
+"Mt. Moon - B2F",
+788,
+788,
+null,
+null,
+1
+],
+[
+"Okay, set six POKé BALLS in my belt… Yeah, that'll do it. At most, you can have six POKéMON with you.",
+"Route 4 - Pokémon Center 1F",
+818,
+818,
+null,
+null,
+1
+],
+[
+"MAN: Hello there, laddie! Have I got a deal just for you! I'll let you have a secret POKéMON - a MAGIKARP - for just ¥500!",
+"Route 4 - Pokémon Center 1F",
+819,
+819,
+null,
+null,
+1
+],
+[
+"No? You say no? I'm only doing this as a favor to you!",
+"Route 4 - Pokémon Center 1F",
+820,
+820,
+null,
+null,
+1
+],
+[
+"Sometimes, you'll have too many POKéMON with you to add any more. In that case, you should just store some using any PC.",
+"Route 4 - Pokémon Center 1F",
+840,
+840,
+null,
+null,
+1
+],
+[
+"It's a newspaper.",
+"Route 4 - Pokémon Center 1F",
+842,
+842,
+null,
+null,
+1
+],
+[
+"Hi, I'm excavating for fossils here under MT. MOON. Sometimes, BROCK of PEWTER GYM lends me a hand.",
+"Mt. Moon - 1F",
+852,
+852,
+null,
+null,
+1
+],
+[
+"Wow! It's way bigger in here than I thought!",
+"Mt. Moon - 1F",
+857,
+857,
+null,
+null,
+1
+],
+[
+"Oh! I lost it!",
+"Mt. Moon - 1F",
+863,
+863,
+null,
+null,
+1
+],
+[
+"What! Don't sneak up on me!",
+"Mt. Moon - 1F",
+1000,
+1000,
+null,
+null,
+1
+],
+[
+"My POKéMON won't do!",
+"Mt. Moon - 1F",
+1004,
+1004,
+null,
+null,
+1
+],
+[
+"RED found one POTION! RED put the POTION in the ITEMS POCKET.",
+"Mt. Moon - 1F",
+1006,
+81,
+null,
+null,
+4
+],
+[
+"You need to go through this cave to get to CERULEAN CITY.",
+"Mt. Moon - 1F",
+1010,
+1010,
+null,
+null,
+1
+],
+[
+"I lost.",
+"Mt. Moon - 1F",
+1014,
+1014,
+null,
+null,
+1
+],
+[
+"RED found one RARE CANDY! RED put the RARE CANDY in the ITEMS POCKET.",
+"Mt. Moon - 1F",
+1015,
+1015,
+null,
+null,
+1
+],
+[
+"MT. MOON Tunnel Entrance",
+"Route 4",
+1045,
+727,
+null,
+null,
+3
+],
+[
+"We're pulling a big job here! Get lost, kid!",
+"Mt. Moon - B2F",
+1291,
+1291,
+null,
+null,
+1
+],
+[
+"WARTORTLE was WRAPPED by Foe EKANS!",
+"Mt. Moon - B2F",
+1294,
+1294,
+null,
+null,
+1
+],
+[
+"WARTORTLE did not learn RAPID SPIN. So, you are good…",
+"Mt. Moon - B2F",
+1299,
+1299,
+null,
+null,
+1
+],
+[
+"RED found a TM46! It contains THIEF. RED put the TM46 in the TM CASE.",
+"Mt. Moon - B2F",
+1304,
+1304,
+null,
+null,
+1
+],
+[
+"Did you come to explore the cave, too?",
+"Mt. Moon - 1F",
+1307,
+1307,
+null,
+null,
+1
+],
+[
+"Losing stinks! It's so uncool.",
+"Mt. Moon - 1F",
+1312,
+1312,
+null,
+null,
+1
+],
+[
+"I came because I heard there are some very rare fossils here.",
+"Mt. Moon - 1F",
+1482,
+1482,
+null,
+null,
+1
+],
+[
+"RED found one ESCAPE ROPE! RED put the ESCAPE ROPE in the ITEMS POCKET.",
+"Mt. Moon - 1F",
+1498,
+1498,
+null,
+null,
+1
+],
+[
+"Hey! You're not wearing shorts! What's wrong with you?",
+"Route 3",
+1574,
+1574,
+null,
+null,
+1
+],
+[
+"Lost! Lost! Lost!",
+"Route 3",
+1576,
+1576,
+null,
+null,
+1
+],
+[
+"RED found one PARLYZ HEAL! RED put the PARLYZ HEAL in the ITEMS POCKET.",
+"Mt. Moon - 1F",
+1586,
+1586,
+null,
+null,
+1
+],
+[
+"WARTORTLE was cured of paralysis.",
+"Mt. Moon - 1F",
+1793,
+1793,
+null,
+null,
+1
+],
+[
+"RED used the ESCAPE ROPE.",
+"Route 4",
+1821,
+1821,
+null,
+null,
+1
+],
+[
+"Electricity's power was weakened!",
+"Mt. Moon - B2F",
+1851,
+1315,
+null,
+null,
+2
+],
+[
+"WHOA! You shocked me! …Oh, you're just a kid!",
+"Mt. Moon - 1F",
+1885,
+1885,
+null,
+null,
+1
+],
+[
+"It won't have any effect.",
+"Mt. Moon - 1F",
+1890,
+1877,
+null,
+null,
+2
+],
+[
+"Wow! Shocked again!",
+"Mt. Moon - 1F",
+1893,
+1893,
+null,
+null,
+1
+],
+[
+"RED found one MOON STONE! RED put the MOON STONE in the ITEMS POCKET.",
+"Mt. Moon - 1F",
+1917,
+1917,
+null,
+null,
+1
+],
+[
+"WARTORTLE flinched!",
+"Mt. Moon - 1F",
+1927,
+784,
+null,
+null,
+2
+],
+[
+"WARTORTLE is already paralyzed!",
+"Mt. Moon - 1F",
+2110,
+761,
+null,
+null,
+18
+],
+[
+"Hello! My name is TEALA. This must be your first time up here. I'll show you how the Wireless Communication System works. First, I need to show you this floor of our POKéMON CENTER. Right this way, please. On the top floor, there are two rooms. First, the room on the left. It's the UNION ROOM. You may link up with TRAINERS around you who have also entered the UNION ROOM. With them, you may do things like chat, battle, and trade. Second, the room on the right is the DIRECT CORNER. You may trade or battle POKéMON with your friends in this room. If the Wireless Adapter isn't connected, you may st",
+"Route 4 - Pokémon Center 2F",
+2120,
+2120,
+null,
+null,
+1
+],
+[
+"For trading, you must have at least two POKéMON with you. Please do visit again.",
+"Route 4 - Pokémon Center 2F",
+2232,
+2232,
+null,
+null,
+1
+],
+[
+"POKéMON learn new techniques as they grow. But some moves must be taught to them by people.",
+"Pewter City - House 2",
+2292,
+2292,
+null,
+null,
+1
+],
+[
+"A POKéMON becomes easier to catch if it has a status problem. Sleep, poison, burn, or paralysis… Those are all effective. But catching POKéMON is never a sure thing!",
+"Pewter City - House 2",
+2294,
+2294,
+null,
+null,
+1
+],
+[
+"PEWTER POKéMON GYM LEADER: BROCK WINNING TRAINERS: BLUE, RED",
+"Pewter City - Gym",
+2297,
+2297,
+null,
+null,
+1
+],
+[
+"There are all kinds of TRAINERS in this huge world of ours. You appear to be very gifted as a POKéMON TRAINER. So let me make a suggestion. Go to the GYM in CERULEAN and test your abilities.",
+"Pewter City - Gym",
+2298,
+455,
+null,
+null,
+2
+],
+[
+"PEWTER CITY POKéMON GYM LEADER: BROCK The Rock-Solid POKéMON TRAINER!",
+"Pewter City",
+2301,
+2301,
+null,
+null,
+1
+],
+[
+"CLEFAIRY came from the moon. That's what the rumor is. They appeared after MOON STONES fell on MT. MOON.",
+"Pewter City",
+2302,
+2302,
+null,
+null,
+1
+],
+[
+"What!? TEAM ROCKET is at MT. MOON? Huh? I'm on the phone! Scram!",
+"Pewter City - Pokémon Center 1F",
+2308,
+2308,
+null,
+null,
+1
+],
+[
+"I really want a PIKACHU, so I'm trading my CLEFAIRY for one.",
+"Pewter City - Pokémon Center 1F",
+2309,
+2309,
+null,
+null,
+1
+],
+[
+"PEWTER MUSEUM OF SCIENCE",
+"Pewter City",
+2368,
+2368,
+null,
+null,
+1
+],
+[
+"WARTORTLE got an ENCORE!",
+"Mt. Moon - B2F",
+2433,
+752,
+null,
+null,
+2
+],
+[
+"TRAINER TIPS You can't catch a POKéMON that belongs to someone else. Throw POKé BALLS only at wild POKéMON to catch them!",
+"Viridian Forest",
+2533,
+485,
+null,
+null,
+2
+],
+[
+"Yes, yes. It's ¥50 for a child's ticket.",
+"Pewter City - Museum 1F",
+2581,
+405,
+null,
+null,
+2
+],
+[
+"Right, ¥50! Thank you!",
+"Pewter City - Museum 1F",
+2582,
+406,
+null,
+null,
+2
+],
+[
+"Please enjoy yourself.",
+"Pewter City - Museum 1F",
+2584,
+2584,
+null,
+null,
+1
+],
+[
+"I should be grateful for my long life. Never did I think I would get to see the bones of a dragon!",
+"Pewter City - Museum 1F",
+2588,
+2588,
+null,
+null,
+1
+],
+[
+"This month, we're running a space exhibit.",
+"Pewter City - Museum 2F",
+2592,
+2592,
+null,
+null,
+1
+],
+[
+"I want a PIKACHU! It's so cute! I asked my daddy to catch me one!",
+"Pewter City - Museum 2F",
+2593,
+2593,
+null,
+null,
+1
+],
+[
+"Yeah, a PIKACHU soon, I promise!",
+"Pewter City - Museum 2F",
+2595,
+2595,
+null,
+null,
+1
+],
+[
+"MOON STONE, huh? What's so special about it? Looks like an ordinary rock to me.",
+"Pewter City - Museum 2F",
+2598,
+2598,
+null,
+null,
+1
+],
+[
+"July 20, 1969! Humankind first set foot on the moon that day. I bought a color TV just so I could watch that news.",
+"Pewter City - Museum 2F",
+2600,
+2600,
+null,
+null,
+1
+],
+[
+"KABUTOPS Fossil A primitive and rare POKéMON.",
+"Pewter City - Museum 1F",
+2602,
+2602,
+null,
+null,
+1
+],
+[
+"Wild PIKACHU's STATIC paralyzed WARTORTLE! It may be unable to move!",
+"Viridian Forest",
+2689,
+2689,
+null,
+null,
+1
+],
+[
+"POKéMON CENTERS heal your tired, hurt, or fainted POKéMON. They make all POKéMON completely healthy.",
+"Viridian City - Pokémon Center 1F",
+2741,
+2741,
+null,
+null,
+1
+],
+[
+"There's a POKéMON CENTER in every town ahead. They charge no money, so don't be shy about healing POKéMON.",
+"Viridian City - Pokémon Center 1F",
+2744,
+2744,
+null,
+null,
+1
+],
+[
+"BLUE: Hey! RED! You're off to the POKéMON LEAGUE? Forget about it! You probably don't have any BADGES, do you? The guard won't let you through without them. By the way, did your POKéMON get any stronger?",
+"Route 22",
+2756,
+2756,
+null,
+null,
+1
+],
+[
+"Awww! You just lucked out! I heard the POKéMON LEAGUE is crawling with tough TRAINERS. I have to figure out how to get past them. You should quit dawdling and get a move on!",
+"Route 22",
+2759,
+2759,
+null,
+null,
+1
+],
+[
+"Oh! That is the BOULDERBADGE! Go right ahead.",
+"Route 22 - North Entrance",
+2774,
+2774,
+null,
+null,
+1
+],
+[
+"POKéMON LEAGUE Front Gate",
+"Route 22",
+2818,
+2818,
+null,
+null,
+1
+],
+[
+"VIRIDIAN CITY POKéMON GYM",
+"Viridian City",
+2835,
+2835,
+null,
+null,
+1
+],
+[
+"TRAINER TIPS The battle moves of POKéMON are limited by their POWER POINTS, PP. To replenish PP, rest your tired POKéMON at a POKéMON CENTER.",
+"Viridian City",
+2844,
+2844,
+null,
+null,
+1
+],
+[
+"Please feel free to use that PC in the corner. The receptionist told me so. It's so kind of her!",
+"Viridian City - Pokémon Center 1F",
+2861,
+2861,
+null,
+null,
+1
+],
+[
+"Hi! I work at a POKéMON MART. It's part of a convenient chain selling all sorts of items. Please, visit us in VIRIDIAN CITY. I know, I'll give you a sample. Here you go! Obtained the POTION! RED put the POTION away in the BAG's ITEMS POCKET.",
+"Route 1",
+2867,
+2867,
+null,
+null,
+1
+],
+[
+"ROUTE 1 PALLET TOWN - VIRIDIAN CITY",
+"Route 1",
+2869,
+2869,
+null,
+null,
+1
+],
+[
+"See those ledges along the road? It's a bit scary, but you can jump from them. You can get back to PALLET TOWN quicker that way.",
+"Route 1",
+2880,
+2880,
+null,
+null,
+1
+],
+[
+"Turned over the STAR PIECE(S) worth ¥4900.",
+"Viridian City - Mart",
+2912,
+2912,
+null,
+null,
+1
+],
+[
+"I've got to buy some POTIONS. You never know when your POKéMON will need quick healing.",
+"Viridian City - Mart",
+2920,
+2920,
+null,
+null,
+1
+],
+[
+"This shop does good business in ANTIDOTES, I've heard.",
+"Viridian City - Mart",
+2924,
+2924,
+null,
+null,
+1
+],
+[
+"My daddy loves POKéMON, too.",
+"Viridian City - House",
+3014,
+3014,
+null,
+null,
+1
+],
+[
+"INDIGO PLATEAU The ultimate goal of TRAINERS! POKéMON LEAGUE HQ",
+"Route 23",
+3028,
+2809,
+null,
+null,
+2
+],
+[
+"Darn it all! My associates won't stand for this!",
+"Mt. Moon - B2F",
+3202,
+2429,
+null,
+null,
+2
+],
+[
+"WARTORTLE did not learn PROTECT.",
+"Mt. Moon - 1F",
+3292,
+3292,
+null,
+null,
+1
+],
+[
+"Yawn! When JIGGLYPUFF sings, POKéMON get drowsy… …Me, too… Snore…",
+"Pewter City - Pokémon Center 1F",
+3337,
+3337,
+null,
+null,
+1
+],
+[
+"ROUTE 3 MT. MOON AHEAD",
+"Route 3",
+3376,
+719,
+null,
+null,
+7
+],
+[
+"PROF. OAK may not look like much, but he's the authority on POKéMON. Many POKéMON TRAINERS hold him in high regard.",
+"Pallet Town - Professor Oak's Lab",
+3503,
+3503,
+null,
+null,
+1
+],
+[
+"OAK POKéMON RESEARCH LAB",
+"Pallet Town",
+3506,
+3506,
+null,
+null,
+1
+],
+[
+"Ouch! I tripped over a rocky POKéMON, GEODUDE!",
+"Route 4",
+3581,
+825,
+null,
+null,
+4
+],
+[
+"WARTORTLE was cured of its poisoning.",
+"Route 3",
+3812,
+3812,
+null,
+null,
+1
+],
+[
+"I'm trading POKéMON with that kid there. I had two PIKACHU, so I figured I might as well trade one.",
+"Pewter City - Pokémon Center 1F",
+3876,
+3876,
+null,
+null,
+1
+],
+[
+"NOTICE! Thieves have been stealing POKéMON fossils from MT. MOON. Please call the PEWTER POLICE if you have any information.",
+"Pewter City",
+3895,
+3895,
+null,
+null,
+1
+],
+[
+"There aren't many serious POKéMON TRAINERS here. They're all like BUG CATCHERS, you know, just hobbyists. But PEWTER GYM's BROCK isn't like that, not one bit.",
+"Pewter City",
+3928,
+387,
+null,
+null,
+3
+],
+[
+"VIRIDIAN CITY The Eternally Green Paradise",
+"Viridian City",
+4143,
+100,
+null,
+null,
+2
+],
+[
+"TRAINER TIPS Contact PROF. OAK via a PC to get your POKéDEX evaluated!",
+"Viridian Forest",
+4179,
+4179,
+null,
+null,
+1
+],
+[
+"INDIGO PLATEAU The highest POKéMON authority! POKéMON LEAGUE HQ",
+"Route 23",
+4196,
+3032,
+null,
+null,
+2
+],
+[
+"I go shopping in PEWTER CITY occasionally. I have to take the winding trail in VIRIDIAN FOREST when I go.",
+"Viridian City",
+4206,
+4206,
+null,
+null,
+1
+],
+[
+"Are you going to VIRIDIAN FOREST? It's a natural maze in there. Be careful you don't get lost.",
+"Route 2 - Viridian Forest South Entrance",
+4415,
+536,
+null,
+null,
+2
+],
+[
+"SPEARY: Tetweet!",
+"Viridian City - House",
+4429,
+4429,
+null,
+null,
+1
+],
+[
+"Let's check out the notebook. First page… POKé BALLS are used to catch POKéMON. Up to six POKéMON can be carried in your party. People who raise and battle with POKéMON are called TRAINERS.",
+"Viridian City - School",
+4447,
+4447,
+null,
+null,
+1
+],
+[
+"Second page… A healthy POKéMON may be hard to catch, so weaken it first. Poison, burn, or cause another status problem to weaken it.",
+"Viridian City - School",
+4448,
+4448,
+null,
+null,
+1
+],
+[
+"Third page… POKéMON TRAINERS seek others to engage in POKéMON battles. To TRAINERS, the taste of victory is sweet, indeed. Battles are constantly waged at POKéMON GYMS everywhere.",
+"Viridian City - School",
+4449,
+4449,
+null,
+null,
+1
+],
+[
+"BLUE's house",
+"Pallet Town",
+4472,
+4472,
+null,
+null,
+1
+],
+[
+"PALLET TOWN Shades of your journey await!",
+"Pallet Town",
+4473,
+4473,
+null,
+null,
+1
+],
+[
+"RED's house",
+"Pallet Town",
+4474,
+4474,
+null,
+null,
+1
+],
+[
+"TEAM ROCKET attacks CERULEAN citizens… Not a day goes by without TEAM ROCKET being in the news.",
+"Route 4 - Pokémon Center 1F",
+4528,
+841,
+null,
+null,
+2
+],
+[
+"I came here with some friends to catch us some BUG POKéMON! They're all itching to get into some POKéMON battles!",
+"Viridian Forest",
+4738,
+145,
+null,
+null,
+3
+],
+[
+"It's crammed full of POKéMON books.",
+"Pewter City - Pokémon Center 1F",
+4761,
+4761,
+null,
+null,
+1
+],
+[
+"Oh, wow, that's the BOULDERBADGE! You got it from BROCK, didn't you? BROCK is cool. He's not just tough. People like and respect him. I want to become a GYM LEADER like him.",
+"Route 4",
+4809,
+725,
+null,
+null,
+18
+],
+[
+"TRAINER TIPS Catch POKéMON and expand your collection. The more you have, the easier it is to battle.",
+"Viridian City",
+4964,
+2893,
+null,
+null,
+9
+],
+[
+"This POKéMON GYM is always closed. I wonder who the LEADER is?",
+"Viridian City",
+4967,
+2834,
+null,
+null,
+2
+],
+[
+"ROUTE 2 VIRIDIAN CITY - PEWTER CITY",
+"Route 2",
+4978,
+240,
+null,
+null,
+5
+],
+[
+"Whew! I'm trying to memorize all my notes.",
+"Viridian City - School",
+5099,
+69,
+null,
+null,
+6
+],
+[
+"OAK: Good to see you! How is your POKéDEX coming along? Here, let me take a look. The amount of progress you've made on your POKéDEX is: 26 POKéMON seen and 2 POKéMON owned. PROF. OAK's rating: You still have lots to do. Go into every patch of grass you see and look for POKéMON!",
+"Pallet Town - Professor Oak's Lab",
+5204,
+5204,
+null,
+null,
+1
+],
+[
+"You can pass here only if you have the CASCADEBADGE. You don't have the CASCADEBADGE yet. You have to have it to get to the POKéMON LEAGUE.",
+"Route 23",
+5224,
+2777,
+null,
+null,
+14
+],
+[
+"Grandpa asked you to run an errand? Gee, that's lazy of him. Here, this will help you. RED received a TOWN MAP from DAISY. RED put the TOWN MAP in the KEY ITEMS POCKET.",
+"Pallet Town - Rival's House",
+5240,
+5240,
+null,
+null,
+1
+],
+[
+"VIRIDIAN GYM's doors are locked…",
+"Viridian City",
+5261,
+2821,
+null,
+null,
+33
+],
+[
+"We, TEAM ROCKET, shall find the fossils! Reviving POKéMON from them will earn us huge riches!",
+"Mt. Moon - B2F",
+5320,
+5320,
+null,
+null,
+1
+],
+[
+"Urgh! Now I'm mad!",
+"Mt. Moon - B2F",
+5322,
+5322,
+null,
+null,
+1
+],
+[
+"Hey, stop! I found these fossils! They're both mine!",
+"Mt. Moon - B2F",
+5328,
+5328,
+null,
+null,
+1
+],
+[
+"Okay! I'll share! We'll each take a fossil! No being greedy!",
+"Mt. Moon - B2F",
+5331,
+5331,
+null,
+null,
+1
+],
+[
+"Obtained the HELIX FOSSIL! RED put the HELIX FOSSIL in the KEY ITEMS POCKET. All right. Then this fossil is mine!",
+"Mt. Moon - B2F",
+5333,
+5333,
+null,
+null,
+1
+],
+[
+"You're making an encyclopedia on POKéMON? That sounds amusing.",
+"Cerulean City",
+5361,
+5361,
+null,
+null,
+1
+],
+[
+"If that SLOWBRO wasn't there, you could CUT down the small tree. That way, you could get to the other side. I think there's a way around it, though.",
+"Cerulean City",
+5377,
+5377,
+null,
+null,
+1
+],
+[
+"That BILL! I heard that he'll do whatever it takes to get rare POKéMON. He's not above doing all sorts of things, I've heard.",
+"Cerulean City - Pokémon Center 1F",
+5379,
+5379,
+null,
+null,
+1
+],
+[
+"Why don't you go upstairs and try trading POKéMON with your friends? You could get a lot more variety by trading. The POKéMON you get in trades grow quickly, too.",
+"Cerulean City - Pokémon Center 1F",
+5382,
+5382,
+null,
+null,
+1
+],
+[
+"BILL has lots of POKéMON! He collects rare ones, too!",
+"Cerulean City - Pokémon Center 1F",
+5383,
+5383,
+null,
+null,
+1
+],
+[
+"Have you heard about BILL? Everyone calls him a POKéMANIAC! I think people are just jealous of BILL, though. Who wouldn't want to boast about their POKéMON?",
+"Cerulean City - Pokémon Center 1F",
+5384,
+5384,
+null,
+null,
+1
+],
+[
+"Hello, RED! It's me, TEALA, the POKéMON CENTER 2F attendant.",
+"Cerulean City - Pokémon Center 2F",
+5386,
+2224,
+null,
+null,
+3
+],
+[
+"I hope you enjoy the Wireless Communication System.",
+"Cerulean City - Pokémon Center 2F",
+5387,
+2225,
+null,
+null,
+3
+],
+[
+"This is the POKéMON WIRELESS CLUB UNION ROOM. Unfortunately, your Wireless Adapter is not connected properly. Please do come again.",
+"Cerulean City - Pokémon Center 2F",
+5388,
+2227,
+null,
+null,
+4
+],
+[
+"Welcome to the POKéMON CABLE CLUB.",
+"Cerulean City - Pokémon Center 2F",
+5389,
+2231,
+null,
+null,
+4
+],
+[
+"Please do visit again.",
+"Cerulean City - Pokémon Center 2F",
+5390,
+2936,
+null,
+null,
+3
+],
+[
+"Sigh… Too much time, too little to do… Is nothing entertaining happening anywhere?",
+"Cerulean City - House 4",
+5407,
+5407,
+null,
+null,
+1
+],
+[
+"A plain city bike is good enough for me. After all, you can't put a shopping basket on a mountain bike.",
+"Cerulean City - Bike Shop",
+5412,
+5412,
+null,
+null,
+1
+],
+[
+"Hi! Welcome to our BIKE SHOP.",
+"Cerulean City - Bike Shop",
+5413,
+5413,
+null,
+null,
+1
+],
+[
+"Thank you! Come back again sometime! These bikes are cool, but they're way expensive!",
+"Cerulean City - Bike Shop",
+5414,
+5414,
+null,
+null,
+1
+],
+[
+"I want a bright red bicycle. I'll keep it at home, so it won't get dirty.",
+"Cerulean City",
+5416,
+5416,
+null,
+null,
+1
+],
+[
+"Grass and caves handled easily! BIKE SHOP",
+"Cerulean City",
+5418,
+5418,
+null,
+null,
+1
+],
+[
+"I concoct a variety of medicine from BERRY POWDER. Using good BERRY POWDER, I can make any kind of medicine.",
+"Cerulean City - House 5",
+5423,
+5423,
+null,
+null,
+1
+],
+[
+"You have no interest in BERRIES? Young one, it's important to take an interest in all sorts of things.",
+"Cerulean City - House 5",
+5424,
+5424,
+null,
+null,
+1
+],
+[
+"Only skilled TRAINERS can collect POKéMON BADGES. I see you have at least one. Those BADGES have amazing secrets, did you know? Now then… Which of the eight BADGES should I describe?",
+"Cerulean City - House 1",
+5428,
+5428,
+null,
+null,
+1
+],
+[
+"The ATTACK stat of all your POKéMON increases a little bit. It also lets you use the move FLASH outside of battle. Now then… Which of the eight BADGES should I describe?",
+"Cerulean City - House 1",
+5431,
+5430,
+null,
+null,
+2
+],
+[
+"POKéMON up to Lv. 30 will obey you. That includes even outsiders you obtain in trades. POKéMON of higher levels will be unruly in battle, however. It also lets you use the move CUT outside of battle. Now then… Which of the eight BADGES should I describe?",
+"Cerulean City - House 1",
+5433,
+5432,
+null,
+null,
+2
+],
+[
+"The SPEED stat of all your POKéMON increases a little bit. It also lets you use the move FLY outside of battle. Now then… Which of the eight BADGES should I describe?",
+"Cerulean City - House 1",
+5434,
+5434,
+null,
+null,
+1
+],
+[
+"Come visit me anytime you wish.",
+"Cerulean City - House 1",
+5435,
+5435,
+null,
+null,
+1
+],
+[
+"BLUE: Yo! RED! You're still struggling along back here? I'm doing great! I caught a bunch of strong and smart POKéMON! Here, let me see what you caught, RED!",
+"Cerulean City",
+5438,
+5438,
+null,
+null,
+1
+],
+[
+"WARTORTLE fell asleep!",
+"Cerulean City",
+5447,
+709,
+null,
+null,
+3
+],
+[
+"Hey! Take it easy! You won already! BLUE: Hey, guess what? I went to BILL's and got him to show me his rare POKéMON. That added a lot of pages to my POKéDEX! After all, BILL's world famous as a POKéMANIAC. He invented the POKéMON Storage System on PC, too. Since you're using his system, you should go thank him. Well, I better get rolling! Smell ya later! Oh, yeah, right. I feel sorry for you. No, really. You're always plodding behind me. So here, I'll give you a little present as a favor. Obtained the FAME CHECKER! RED put the FAME CHECKER in the KEY ITEMS POCKET. A chatty gossip like you… Tha",
+"Cerulean City",
+5461,
+5461,
+null,
+null,
+1
+],
+[
+"Yo! Champ in the making! Let me give you some advice! The LEADER, MISTY, is a pro who uses WATER-type POKéMON. You can drain all their water with GRASS-type POKéMON. Or, you might use ELECTRIC-type POKéMON and zap them!",
+"Cerulean City - Gym",
+5471,
+5471,
+null,
+null,
+1
+],
+[
+"CERULEAN POKéMON GYM LEADER: MISTY WINNING TRAINERS: BLUE",
+"Cerulean City - Gym",
+5472,
+5472,
+null,
+null,
+1
+],
+[
+"Splash! I'm first up! Let's do it!",
+"Cerulean City - Gym",
+5473,
+5473,
+null,
+null,
+1
+],
+[
+"That can't be!",
+"Cerulean City - Gym",
+5476,
+5476,
+null,
+null,
+1
+],
+[
+"Hi, you're a new face! Only those TRAINERS who have a policy about POKéMON can turn pro. What is your approach when you catch and train POKéMON? My policy is an all-out offensive with WATER-type POKéMON!",
+"Cerulean City - Gym",
+5478,
+5478,
+null,
+null,
+1
+],
+[
+"No! There's no running from a TRAINER battle!",
+"Cerulean City - Gym",
+5493,
+5493,
+null,
+null,
+1
+],
+[
+"WARTORTLE's DEFENSE won't go higher! Foe STARMIE regained health!",
+"Cerulean City - Gym",
+5526,
+5526,
+null,
+null,
+1
+],
+[
+"WARTORTLE's DEFENSE won't go higher!",
+"Cerulean City - Gym",
+5546,
+5525,
+null,
+null,
+11
+],
+[
+"Foe STARMIE regained health!",
+"Cerulean City - Gym",
+5585,
+5484,
+null,
+null,
+19
+],
+[
+"Foe STARMIE's SUPER POTION restored health!",
+"Cerulean City - Gym",
+5597,
+5597,
+null,
+null,
+1
+],
+[
+"Wow! You're too much! All right! You can have the CASCADEBADGE to show you beat me. The CASCADEBADGE makes all POKéMON up to Lv. 30 obey. That includes even outsiders you got in trades. There's more. You can now use CUT anytime, even out of battle. You can CUT down small trees to open new pathways. You can also have my favorite TM. RED received TM03 from MISTY. RED put the TM03 in the TM CASE. TM03 teaches WATER PULSE. Use it on an aquatic POKéMON!",
+"Cerulean City - Gym",
+5600,
+5600,
+null,
+null,
+1
+],
+[
+"People call this the NUGGET BRIDGE! Beat us five TRAINERS and win a fabulous prize! Think you got what it takes?",
+"Route 24",
+5608,
+5608,
+null,
+null,
+1
+],
+[
+"Whoo! Good stuff!",
+"Route 24",
+5613,
+5613,
+null,
+null,
+1
+],
+[
+"I'm second! Now it's serious!",
+"Route 24",
+5614,
+5614,
+null,
+null,
+1
+],
+[
+"How could I lose?",
+"Route 24",
+5617,
+5617,
+null,
+null,
+1
+],
+[
+"Here's No. 3! I won't be easy!",
+"Route 24",
+5618,
+5618,
+null,
+null,
+1
+],
+[
+"Ow! Stomped flat!",
+"Route 24",
+5621,
+5621,
+null,
+null,
+1
+],
+[
+"I'm No. 4! Getting tired?",
+"Route 24",
+5622,
+5622,
+null,
+null,
+1
+],
+[
+"I lost, too!",
+"Route 24",
+5625,
+5625,
+null,
+null,
+1
+],
+[
+"Okay! I'm No. 5! I'll stomp you!",
+"Route 24",
+5626,
+5626,
+null,
+null,
+1
+],
+[
+"Whoa! Too much!",
+"Route 24",
+5628,
+5628,
+null,
+null,
+1
+],
+[
+"Congratulations! You beat our five contest TRAINERS! You just earned a fabulous prize! RED received a NUGGET from the mystery TRAINER! RED put the NUGGET in the ITEMS POCKET. By the way, how would you like to join TEAM ROCKET? We're a group of professional criminals specializing in POKéMON! Want to join? Are you sure? Come on, join us! I'm telling you to join! …Okay, you need convincing! I'll make you an offer you can't refuse!",
+"Route 24",
+5629,
+5629,
+null,
+null,
+1
+],
+[
+"Arrgh! You are good! With your ability, you'd become a top leader in TEAM ROCKET. Come on, think of the opportunity! Don't let this chance go to waste.",
+"Route 24",
+5633,
+5633,
+null,
+null,
+1
+],
+[
+"WARTORTLE fainted… RED panicked and lost ¥840… … … … … RED scurried to a POKéMON CENTER, protecting the exhausted and fainted POKéMON from further harm… First, you should restore your POKéMON to full health. Your POKéMON have been healed to perfect health. We hope you excel!",
+"Cerulean City - Pokémon Center 1F",
+5637,
+5637,
+null,
+null,
+1
+],
+[
+"All sorts of tools are lined up neatly.",
+"Cerulean City - Mart",
+5652,
+5650,
+null,
+null,
+3
+],
+[
+"REPEL not only keeps bugs away, it also works on weak POKéMON. Put your strongest POKéMON at the left of the POKéMON LIST. If your first POKéMON is strong, REPEL's effect is boosted.",
+"Cerulean City - Mart",
+5653,
+5653,
+null,
+null,
+1
+],
+[
+"I just got down from MT. MOON, but I've still got gas in the tank!",
+"Route 25",
+5686,
+5686,
+null,
+null,
+1
+],
+[
+"You worked hard! What? WARTORTLE is evolving! Congratulations! Your WARTORTLE evolved into BLASTOISE!",
+"Route 25",
+5688,
+5688,
+null,
+null,
+1
+],
+[
+"Local TRAINERS come here to practice.",
+"Route 25",
+5689,
+5689,
+null,
+null,
+1
+],
+[
+"You're decent.",
+"Route 25",
+5691,
+5691,
+null,
+null,
+1
+],
+[
+"Dad took me to a great party on the S.S. ANNE at VERMILION CITY.",
+"Route 25",
+5692,
+5692,
+null,
+null,
+1
+],
+[
+"I'm not mad!",
+"Route 25",
+5694,
+5694,
+null,
+null,
+1
+],
+[
+"Hi! My boyfriend is cool!",
+"Route 25",
+5696,
+5696,
+null,
+null,
+1
+],
+[
+"My conditioning isn't the best…",
+"Route 25",
+5698,
+5698,
+null,
+null,
+1
+],
+[
+"I'm off to see a POKéMANIAC's collection at the cape.",
+"Route 25",
+5699,
+5699,
+null,
+null,
+1
+],
+[
+"Foe MACHOP is getting pumped!",
+"Route 25",
+5703,
+5703,
+null,
+null,
+1
+],
+[
+"You done got me, and real good, too!",
+"Route 25",
+5706,
+5706,
+null,
+null,
+1
+],
+[
+"I'm a cool guy. I've got a girlfriend!",
+"Route 25",
+5707,
+5707,
+null,
+null,
+1
+],
+[
+"Aww, darn…",
+"Route 25",
+5709,
+5709,
+null,
+null,
+1
+],
+[
+"I had this feeling… I knew I had to battle you!",
+"Route 25",
+5711,
+5711,
+null,
+null,
+1
+],
+[
+"I knew I'd lose, too!",
+"Route 25",
+5713,
+5713,
+null,
+null,
+1
+],
+[
+"My friend has many cute POKéMON. I'm so jealous!",
+"Route 25",
+5714,
+5714,
+null,
+null,
+1
+],
+[
+"I'm not so jealous!",
+"Route 25",
+5718,
+5718,
+null,
+null,
+1
+],
+[
+"Hiya! I'm a POKéMON… …No I'm not! Call me BILL! I'm a true-blue POKéMANIAC! Hey! What's with that skeptical look? I'm not joshing you, pal. I screwed up an experiment and got combined with a POKéMON!",
+"Route 25 - Sea Cottage",
+5723,
+5723,
+null,
+null,
+1
+],
+[
+"Wait till I get inside the TELEPORTER. When I do, go to my PC and run the Cell Separation System.",
+"Route 25 - Sea Cottage",
+5724,
+5724,
+null,
+null,
+1
+],
+[
+"RED initiated the TELEPORTER's Cell Separator.",
+"Route 25 - Sea Cottage",
+5727,
+5727,
+null,
+null,
+1
+],
+[
+"BILL: Yeehah! Thanks, bud! I owe you one! So, did you come to see my POKéMON collection? You didn't? That's a bummer. I've got to thank you… Oh, here, maybe this'll do. RED received an S.S. TICKET from BILL. RED put the S.S. TICKET in the KEY ITEMS POCKET. That cruise ship S.S. ANNE is in VERMILION CITY. I hear there are lots of TRAINERS on board, too. They invited me to their party, but I can't stand fancy do's. Why don't you go instead of me? Go on and have a good time.",
+"Route 25 - Sea Cottage",
+5728,
+5728,
+null,
+null,
+1
+],
+[
+"This cape is a famous date spot. MISTY, the GYM LEADER, has high hopes about this place.",
+"Route 25",
+5730,
+5730,
+null,
+null,
+1
+],
+[
+"Hello, are you here alone? If you're out at CERULEAN's cape… Well, it should be as a couple.",
+"Route 25",
+5731,
+5731,
+null,
+null,
+1
+],
+[
+"SEA COTTAGE BILL lives here!",
+"Route 25",
+5763,
+5720,
+null,
+null,
+2
+],
+[
+"You're going to see BILL? First, we battle!",
+"Route 25",
+5774,
+5774,
+null,
+null,
+1
+],
+[
+"You're something.",
+"Route 25",
+5775,
+5775,
+null,
+null,
+1
+],
+[
+"I saw your feat from the grass!",
+"Route 24",
+5819,
+5819,
+null,
+null,
+1
+],
+[
+"I thought not!",
+"Route 24",
+5821,
+5821,
+null,
+null,
+1
+],
+[
+"RED found a TM45! It contains ATTRACT. RED put the TM45 in the TM CASE.",
+"Route 24",
+5823,
+5823,
+null,
+null,
+1
+],
+[
+"There are obvious signs of burglary here…",
+"Cerulean City - House 2",
+5839,
+5839,
+null,
+null,
+1
+],
+[
+"Those miserable ROCKETS! Look what they've done to my house! They stole a TM for teaching POKéMON how to DIG holes! I was going to use it on a MANKEY or a SANDSHREW… That cost me a bundle, it did!",
+"Cerulean City - House 2",
+5844,
+5844,
+null,
+null,
+1
+],
+[
+"TEAM ROCKET must be trying to DIG their way into no good!",
+"Cerulean City - House 2",
+5847,
+5847,
+null,
+null,
+1
+],
+[
+"Hey! Stay out! It's not your yard! …Huh? Me? I'm an innocent bystander! Don't you believe me?",
+"Cerulean City",
+5849,
+5849,
+null,
+null,
+1
+],
+[
+"GRUNT: Stop! I give up! I'll leave quietly! …Okay. I'll return the TM I stole. RED recovered TM28 from the TEAM ROCKET GRUNT. RED put the TM28 in the TM CASE. I better get moving! Bye!",
+"Cerulean City",
+5853,
+5853,
+null,
+null,
+1
+],
+[
+"Do you know about RARE CANDY? They don't sell it in shops. I think it makes POKéMON grow very quickly all of a sudden.",
+"Cerulean City - Mart",
+5905,
+5905,
+null,
+null,
+1
+],
+[
+"Wow! Tons of POKéMON stuff!",
+"Cerulean City - Mart",
+5906,
+2921,
+null,
+null,
+2
+],
+[
+"Heal Your POKéMON! POKéMON CENTER",
+"Cerulean City",
+5922,
+835,
+null,
+null,
+16
+],
+[
+"Drat! A ZUBAT bit me back in that cave.",
+"Route 25",
+6141,
+6141,
+null,
+null,
+1
+],
+[
+"BILL: Feel like checking out some of my rare POKéMON on my PC? Go on, check out my PC.",
+"Route 25 - Sea Cottage",
+6415,
+6028,
+null,
+null,
+5
+],
+[
+"The people here were robbed. It's obvious that TEAM ROCKET is behind this most heinous crime! Even our POLICE FORCE has trouble with the ROCKETS!",
+"Cerulean City",
+6490,
+5661,
+null,
+null,
+3
+],
+[
+"SLOWBRO ignored orders…",
+"Cerulean City",
+6744,
+5420,
+null,
+null,
+4
+],
+[
+"SLOWBRO, punch! No! You blew it again!",
+"Cerulean City",
+6746,
+6746,
+null,
+null,
+1
+],
+[
+"TM03 teaches WATER PULSE. Use it on an aquatic POKéMON!",
+"Cerulean City - Gym",
+6756,
+5910,
+null,
+null,
+3
+],
+[
+"CERULEAN CITY A Mysterious, Blue Aura Surrounds It",
+"Cerulean City",
+6825,
+5410,
+null,
+null,
+2
+],
+[
+"BILL's favorite POKéMON list!",
+"Route 25 - Sea Cottage",
+6922,
+6268,
+null,
+null,
+2
+],
+[
+"SLOWBRO is loafing around…",
+"Cerulean City",
+6949,
+6949,
+null,
+null,
+1
+],
+[
+"SLOWBRO, WITHDRAW! No! That's wrong! It's so hard to control POKéMON! Your POKéMON's obedience depends on your abilities as a TRAINER.",
+"Cerulean City",
+6950,
+5394,
+null,
+null,
+2
+],
+[
+"TRAINER TIPS A POKéMON can be made to hold an item. Some items can even be used by the holding POKéMON in battle.",
+"Cerulean City",
+6955,
+5834,
+null,
+null,
+2
+],
+[
+"SLOWBRO turned away…",
+"Cerulean City",
+7002,
+5876,
+null,
+null,
+2
+],
+[
+"SLOWBRO took a snooze…",
+"Cerulean City",
+7005,
+7005,
+null,
+null,
+1
+],
+[
+"CERULEAN CITY POKéMON GYM LEADER: MISTY The Tomboyish Mermaid!",
+"Cerulean City",
+7006,
+5603,
+null,
+null,
+8
+],
+[
+"You're a TRAINER, too? Collecting, battling… It's a tough life, isn't it?",
+"Cerulean City",
+7061,
+5602,
+null,
+null,
+3
+],
+[
+"Hello, there! Do you happen to have a POLIWHIRL?",
+"Cerulean City - House 3",
+7099,
+5366,
+null,
+null,
+3
+],
+[
+"Well, if you don't want to…",
+"Cerulean City - House 3",
+7100,
+5367,
+null,
+null,
+3
+],
+[
+"My husband likes trading POKéMON. You're collecting POKéMON for your POKéDEX, aren't you? Would you please trade with him?",
+"Cerulean City - House 3",
+7101,
+5363,
+null,
+null,
+8
+],
+[
+"Hi! Do you have a NIDORAN♂?",
+"Underground Path - North Entrance",
+7177,
+7177,
+null,
+null,
+1
+],
+[
+"People often lose things in the darkness of the UNDERGROUND PATH.",
+"Underground Path - South Entrance",
+7191,
+7191,
+null,
+null,
+1
+],
+[
+"UNDERGROUND PATH CERULEAN CITY - VERMILION CITY",
+"Route 6",
+7194,
+7175,
+null,
+null,
+2
+],
+[
+"I've never seen you around. Are you good?",
+"Route 6",
+7200,
+7200,
+null,
+null,
+1
+],
+[
+"You're too good!",
+"Route 6",
+7202,
+7202,
+null,
+null,
+1
+],
+[
+"Me? Well, okay. I'll play!",
+"Route 6",
+7205,
+7205,
+null,
+null,
+1
+],
+[
+"Things just didn't work…",
+"Route 6",
+7208,
+7208,
+null,
+null,
+1
+],
+[
+"I want to get stronger. What's your secret?",
+"Route 6",
+7209,
+7209,
+null,
+null,
+1
+],
+[
+"Huh? You want to talk to me?",
+"Route 6",
+7210,
+7210,
+null,
+null,
+1
+],
+[
+"This stinks… I couldn't beat your challenge…",
+"Route 6",
+7212,
+7212,
+null,
+null,
+1
+],
+[
+"I'm the FISHING GURU! I simply looove fishing! I can't bear to go without.",
+"Vermilion City - House 1",
+7225,
+7225,
+null,
+null,
+1
+],
+[
+"Grand! I like your style. I think we can be friends. Take this and fish, young friend! RED received an OLD ROD from the FISHING GURU. RED put the OLD ROD in the KEY ITEMS POCKET. Fishing is a way of life! It is like the finest poetry. From the seas to rivers, go out and land the big one, my friend.",
+"Vermilion City - House 1",
+7226,
+7226,
+null,
+null,
+1
+],
+[
+"Here you are! Thank you!",
+"Vermilion City - Mart",
+7237,
+394,
+null,
+null,
+6
+],
+[
+"Please come again!",
+"Vermilion City",
+7239,
+396,
+null,
+null,
+7
+],
+[
+"Hi! Do you have a SPEAROW?",
+"Vermilion City - House 2",
+7242,
+7242,
+null,
+null,
+1
+],
+[
+"That's too bad.",
+"Vermilion City - House 2",
+7243,
+7178,
+null,
+null,
+2
+],
+[
+"Won't you admire my PIKACHU's adorable tail?",
+"Vermilion City - Pokémon Fan Club",
+7255,
+7252,
+null,
+null,
+2
+],
+[
+"Our CHAIRMAN is very vocal about POKéMON.",
+"Vermilion City - Pokémon Fan Club",
+7256,
+7256,
+null,
+null,
+1
+],
+[
+"I'm putting up a building on this plot of land. I own it all. My POKéMON is tamping the land to lay the foundation.",
+"Vermilion City",
+7267,
+7267,
+null,
+null,
+1
+],
+[
+"Well, isn't this a surprise! DIGLETT dug this long tunnel! It goes right to VIRIDIAN CITY, they tell me.",
+"Diglett's Cave - South Entrance",
+7273,
+7273,
+null,
+null,
+1
+],
+[
+"The S.S. ANNE is a famous luxury cruise ship. It visits VERMILION once a year.",
+"Vermilion City",
+7278,
+7278,
+null,
+null,
+1
+],
+[
+"Welcome to the S.S. ANNE!",
+"Vermilion City",
+7279,
+7279,
+null,
+null,
+1
+],
+[
+"The passengers are restless from this long voyage. You might be challenged by the more bored ones!",
+"S.S. Anne - 1F Corridor",
+7285,
+7285,
+null,
+null,
+1
+],
+[
+"Bonjour! I am le waiter on this ship! I will be happy to serve you anything you please! … … … Ah! Le strong silent type!",
+"S.S. Anne - 1F Corridor",
+7286,
+7286,
+null,
+null,
+1
+],
+[
+"Waiter, I would like a cherry pie, please!",
+"S.S. Anne - 1F Room 4",
+7288,
+7288,
+null,
+null,
+1
+],
+[
+"You insolent pup! How dare you barge in!",
+"S.S. Anne - 1F Room 5",
+7290,
+7290,
+null,
+null,
+1
+],
+[
+"Humph! You rude child! You have no sense of courtesy!",
+"S.S. Anne - 1F Room 5",
+7292,
+7292,
+null,
+null,
+1
+],
+[
+"I'm glad to see that everyone is looking refreshed and chipper.",
+"S.S. Anne - 1F Room 6",
+7298,
+7298,
+null,
+null,
+1
+],
+[
+"I collected these POKéMON from all around the world!",
+"S.S. Anne - 1F Room 2",
+7301,
+7301,
+null,
+null,
+1
+],
+[
+"Oh, no! I went around the world for these!",
+"S.S. Anne - 1F Room 2",
+7304,
+7304,
+null,
+null,
+1
+],
+[
+"I love POKéMON! Do you?",
+"S.S. Anne - 1F Room 2",
+7305,
+7305,
+null,
+null,
+1
+],
+[
+"Wow! You're great!",
+"S.S. Anne - 1F Room 2",
+7308,
+7308,
+null,
+null,
+1
+],
+[
+"RED found a TM31! It contains BRICK BREAK. RED put the TM31 in the TM CASE.",
+"S.S. Anne - 1F Room 2",
+7309,
+7309,
+null,
+null,
+1
+],
+[
+"We are cruising around the world, my children and I.",
+"S.S. Anne - 1F Room 2",
+7312,
+7312,
+null,
+null,
+1
+],
+[
+"Listen, listen! Let me be your friend, okay? Then we can trade POKéMON and do stuff.",
+"S.S. Anne - 1F Room 2",
+7317,
+7317,
+null,
+null,
+1
+],
+[
+"This ship, she is a luxury liner for TRAINERS of the world! At every port, we hold parties with invited TRAINERS.",
+"S.S. Anne - 2F Corridor",
+7320,
+7320,
+null,
+null,
+1
+],
+[
+"I've journeyed far and wide, but in all my travels I've never seen any POKéMON sleep like this one! It was something like this!",
+"S.S. Anne - 2F Room 1",
+7323,
+7323,
+null,
+null,
+1
+],
+[
+"Check out what I fished up!",
+"S.S. Anne - 2F Room 2",
+7326,
+7326,
+null,
+null,
+1
+],
+[
+"Fire's power was weakened!",
+"S.S. Anne - 2F Room 2",
+7334,
+7334,
+null,
+null,
+1
+],
+[
+"I'm all out!",
+"S.S. Anne - 2F Room 2",
+7335,
+7335,
+null,
+null,
+1
+],
+[
+"Competing against the young keeps me youthful.",
+"S.S. Anne - 2F Room 2",
+7336,
+7336,
+null,
+null,
+1
+],
+[
+"Good match! Ah, I feel young again!",
+"S.S. Anne - 2F Room 2",
+7337,
+7337,
+null,
+null,
+1
+],
+[
+"RED found one STARDUST! RED put the STARDUST in the ITEMS POCKET.",
+"S.S. Anne - 2F Room 2",
+7338,
+7338,
+null,
+null,
+1
+],
+[
+"Ah, yes, I have seen some POKéMON ferry people across the water!",
+"S.S. Anne - 2F Room 3",
+7341,
+7341,
+null,
+null,
+1
+],
+[
+"Small trees can be chopped down using the move CUT. But remember this! CUT is an HM technique. Once learned, it is not so easily discarded.",
+"S.S. Anne - 2F Room 3",
+7342,
+7342,
+null,
+null,
+1
+],
+[
+"I don't believe I saw you at the party?",
+"S.S. Anne - 2F Room 4",
+7345,
+7345,
+null,
+null,
+1
+],
+[
+"Take it easy!",
+"S.S. Anne - 2F Room 4",
+7350,
+7350,
+null,
+null,
+1
+],
+[
+"RED found one X ATTACK! RED put the X ATTACK in the ITEMS POCKET.",
+"S.S. Anne - 2F Room 4",
+7351,
+7351,
+null,
+null,
+1
+],
+[
+"Which do you find more worthy, a strong or a rare POKéMON?",
+"S.S. Anne - 2F Room 4",
+7352,
+7352,
+null,
+null,
+1
+],
+[
+"Player lost against GENTLEMAN LAMAR! RED paid ¥912 as the prize money… … … … … RED scurried to a POKéMON CENTER, protecting the exhausted and fainted POKéMON from further harm… First, you should restore your POKéMON to full health. Your POKéMON have been healed to perfect health. We hope you excel!",
+"Vermilion City - Pokémon Center 1F",
+7353,
+7353,
+null,
+null,
+1
+],
+[
+"Did you see the S.S. ANNE moored in the harbor?",
+"Vermilion City",
+7355,
+7216,
+null,
+null,
+2
+],
+[
+"I am but a solitary traveler… My sole companions and friends are POKéMON I caught on my journeys…",
+"S.S. Anne - 1F Room 7",
+7362,
+7362,
+null,
+null,
+1
+],
+[
+"My, my friends…",
+"S.S. Anne - 1F Room 7",
+7364,
+7364,
+null,
+null,
+1
+],
+[
+"A world cruise is so elegant yet cozy!",
+"S.S. Anne - 1F Room 3",
+7367,
+7367,
+null,
+null,
+1
+],
+[
+"I always travel with WIGGLYTUFF. I never leave home without it.",
+"S.S. Anne - 1F Room 3",
+7368,
+7368,
+null,
+null,
+1
+],
+[
+"WIGGLYTUFF: Puup pupuu!",
+"S.S. Anne - 1F Room 3",
+7371,
+7371,
+null,
+null,
+1
+],
+[
+"Ssh…! I'm a GLOBAL POLICE agent. I'm on the trail of TEAM ROCKET. They're up to nothing good!",
+"S.S. Anne - 1F Room 1",
+7374,
+7374,
+null,
+null,
+1
+],
+[
+"We're careful about pollution here. We've heard GRIMER multiplies in toxic sludge.",
+"Vermilion City",
+7380,
+7380,
+null,
+null,
+1
+],
+[
+"VERMILION CITY The Port of Exquisite Sunsets",
+"Vermilion City",
+7385,
+7385,
+null,
+null,
+1
+],
+[
+"MACHOP: Guoh! Gogogoh! A MACHOP is stomping the land flat.",
+"Vermilion City",
+7388,
+7388,
+null,
+null,
+1
+],
+[
+"Welcome to the S.S. ANNE! Excuse me, do you have a ticket? RED flashed the S.S. TICKET! Great! Welcome to the S.S. ANNE!",
+"Vermilion City",
+7397,
+7280,
+null,
+null,
+3
+],
+[
+"Have you gone to the SAFARI ZONE in FUCHSIA CITY? There are many kinds of rare POKéMON.",
+"S.S. Anne - 2F Room 5",
+7404,
+7404,
+null,
+null,
+1
+],
+[
+"Me and my daddy think the SAFARI ZONE is awesome! I wish we could go there again.",
+"S.S. Anne - 2F Room 5",
+7407,
+7407,
+null,
+null,
+1
+],
+[
+"The CAPTAIN said he's awfully sick. He was all pale.",
+"S.S. Anne - 2F Room 6",
+7410,
+7410,
+null,
+null,
+1
+],
+[
+"I hear many people get seasick.",
+"S.S. Anne - 2F Room 6",
+7413,
+7413,
+null,
+null,
+1
+],
+[
+"Our CAPTAIN is a sword master. He's awesome at using CUT. They say he even teaches CUT to POKéMON!",
+"S.S. Anne - 3F Corridor",
+7418,
+7418,
+null,
+null,
+1
+],
+[
+"Urf… I feel ill… I got seasick, so I stepped out to get some air…",
+"S.S. Anne - Deck",
+7420,
+7420,
+null,
+null,
+1
+],
+[
+"Ahoy, there! Are you seasick?",
+"S.S. Anne - Deck",
+7421,
+7421,
+null,
+null,
+1
+],
+[
+"I was just careless!",
+"S.S. Anne - Deck",
+7427,
+7427,
+null,
+null,
+1
+],
+[
+"The party's over. The ship will be departing soon.",
+"S.S. Anne - Deck",
+7436,
+7436,
+null,
+null,
+1
+],
+[
+"Hey, matey! Let's do a little jig!",
+"S.S. Anne - Deck",
+7438,
+7438,
+null,
+null,
+1
+],
+[
+"Hit 2 time(s)!",
+"S.S. Anne - Deck",
+7441,
+7306,
+null,
+null,
+2
+],
+[
+"You're impressive!",
+"S.S. Anne - Deck",
+7442,
+7442,
+null,
+null,
+1
+],
+[
+"Whew! Scrubbing decks is hard work!",
+"S.S. Anne - Deck",
+7443,
+7443,
+null,
+null,
+1
+],
+[
+"Welcome to our POKéMON CENTER!",
+"Vermilion City - Pokémon Center 1F",
+7507,
+57,
+null,
+null,
+34
+],
+[
+"Okay, I'll take your POKéMON for a few seconds. Thank you for waiting. We've restored your POKéMON to full health. We hope to see you again!",
+"Vermilion City - Pokémon Center 1F",
+7508,
+58,
+null,
+null,
+34
+],
+[
+"VERMILION HARBOR",
+"Vermilion City",
+7515,
+7515,
+null,
+null,
+1
+],
+[
+"All your item needs fulfilled! POKéMON MART",
+"Vermilion City",
+7516,
+401,
+null,
+null,
+5
+],
+[
+"Let's go, but don't cheat!",
+"Route 11",
+7522,
+7522,
+null,
+null,
+1
+],
+[
+"Huh? That's not right!",
+"Route 11",
+7523,
+7523,
+null,
+null,
+1
+],
+[
+"RED found one AWAKENING! RED put the AWAKENING in the ITEMS POCKET.",
+"Route 11",
+7524,
+7524,
+null,
+null,
+1
+],
+[
+"I just became a TRAINER. But, I think I can win.",
+"Route 11",
+7528,
+7528,
+null,
+null,
+1
+],
+[
+"My POKéMON couldn't win… Haven't they grown enough?",
+"Route 11",
+7530,
+7530,
+null,
+null,
+1
+],
+[
+"What now? Leave me alone!",
+"Route 11",
+7531,
+7531,
+null,
+null,
+1
+],
+[
+"Careful! I'm laying down some cables!",
+"Route 11",
+7534,
+7534,
+null,
+null,
+1
+],
+[
+"That was electric!",
+"Route 11",
+7535,
+7535,
+null,
+null,
+1
+],
+[
+"RED found one X DEFEND! RED put the X DEFEND in the ITEMS POCKET.",
+"Route 11",
+7536,
+7536,
+null,
+null,
+1
+],
+[
+"Competition! I can't get enough!",
+"Route 11",
+7537,
+7537,
+null,
+null,
+1
+],
+[
+"I had a chance!",
+"Route 11",
+7540,
+7540,
+null,
+null,
+1
+],
+[
+"I'm looking for the POKéMON NIDORINO!",
+"Route 11 - East Entrance 2F",
+7549,
+7549,
+null,
+null,
+1
+],
+[
+"Hi! Remember me? I'm one of PROF. OAK's AIDES. If your POKéDEX has complete data on 30 species, I'm supposed to give you a reward. PROF. OAK entrusted me with the ITEMFINDER for you. So, RED, let me ask you.",
+"Route 11 - East Entrance 2F",
+7554,
+7554,
+null,
+null,
+1
+],
+[
+"Let's see… Uh-oh! You have caught only 3 kinds of POKéMON! You need 30 kinds if you want the ITEMFINDER.",
+"Route 11 - East Entrance 2F",
+7555,
+7555,
+null,
+null,
+1
+],
+[
+"Let's see what the binoculars have to show…",
+"Route 11 - East Entrance 2F",
+7556,
+7556,
+null,
+null,
+1
+],
+[
+"A POKéMON is sprawled out in a deep and comfortable slumber.",
+"Route 12",
+7563,
+7563,
+null,
+null,
+1
+],
+[
+"Wild DIGLETT prevents escape with ARENA TRAP!",
+"Diglett's Cave - B1F",
+7639,
+7620,
+null,
+null,
+2
+],
+[
+"I went inside ROCK TUNNEL, but it's pitch-black and scary in there. If I could get a POKéMON to use FLASH and light it up…",
+"Diglett's Cave - North Entrance",
+7652,
+7652,
+null,
+null,
+1
+],
+[
+"DIGLETT'S CAVE",
+"Route 2",
+7655,
+7655,
+null,
+null,
+1
+],
+[
+"A fainted POKéMON just has no energy left to battle. It can still use moves like CUT outside of battle.",
+"Route 2 - House",
+7659,
+7659,
+null,
+null,
+1
+],
+[
+"I'm looking for the POKéMON ABRA!",
+"Route 2 - House",
+7660,
+7660,
+null,
+null,
+1
+],
+[
+"Awww! Oh, well…",
+"Route 2 - House",
+7661,
+7550,
+null,
+null,
+2
+],
+[
+"This tree looks like it can be CUT down!",
+"Route 2",
+7664,
+226,
+null,
+"tile:Viridian City:18,5",
+13
+],
+[
+"MAGNITUDE 7!",
+"Diglett's Cave - B1F",
+7687,
+7687,
+null,
+null,
+1
+]
+],
+"shown": {}
+}

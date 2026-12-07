@@ -1128,6 +1128,9 @@ class TextLog:
         self.last_mode = initial.mode if initial is not None else ""
         self.skip = {self.last} if self.last else set()
         self.done: list[str] = []
+        self.modes: dict[str, str] = {}
+        """Each text of ``done`` -> the coarse mode of the reading it was collected on (WP8.39: battle text is
+        no clue)."""
         self.boxes = 0            # new boxes started; a press compares before/after
         self.dropped = 0
 
@@ -1172,6 +1175,7 @@ class TextLog:
         if not t or t in self.skip or t in self.done:
             return
         self.done.append(t[:self.chars])
+        self.modes[t[:self.chars]] = self.last_mode
         if self.on_commit is not None:
             self.on_commit(t, self.last_mode)
 
@@ -1653,6 +1657,8 @@ class Executor:
         door between X and Y 6 times...") and the tile of that exit, or None when the act gave none (WP7.15: the
         adapter's departure note names the same door)."""
         self._passed: set[str] = set()           # PASSED_* seen since the last press began
+        self.last_text_modes: dict[str, str] = {}
+        """The last act's seen texts -> the coarse mode each was collected on (``TextLog.modes``; WP8.39)."""
         self._turn_at_press: int | None = None    # gBattleResults.battleTurnCounter when the last press began
         self._run_tries_at_press: int | None = None   # gBattleStruct->runTries then, None outside battle (WP2.22)
         self._item_in_use = 0                     # gSpecialVar_ItemId at the last settle of this act it was set at
@@ -1850,6 +1856,7 @@ class Executor:
         "Walking around"). ``explore`` True: an ``Explore`` may walk (once per act; see
         "Exploring"); anything else: it presses nothing."""
         self.repeat_note = None
+        self.last_text_modes = {}
         buttons: list[tuple[Button | WalkTo | GoTo | Choose, int]] = []
         for i, p in enumerate(presses):
             if isinstance(p, WALKS):
@@ -2150,6 +2157,7 @@ class Executor:
                 auto["presses"] = len(auto_records)
                 auto["on"] = auto0["on"] + auto["on"]
         seen = log.finish(before.mode_state)
+        self.last_text_modes = dict(log.modes)
         if watching:
             self._report_end(before.mode_state)
             self._reported = None

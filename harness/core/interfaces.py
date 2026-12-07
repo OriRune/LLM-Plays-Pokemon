@@ -442,6 +442,25 @@ class ActResult:
     sentence ("a conversation just ended", "a battle turn just played out"), or None. Only the
     ``character`` switch reads it (WP8.22): the next prompt asks for a comment on it."""
 
+    clue_trigger: dict[str, Any] | None = None
+    """Set by the adapter when this act met something that blocks the way and showed text saying so (a tree
+    to CUT, a guard, a locked door; WP8.39), else None: ``kind`` (a short word), ``words`` (the blocking
+    sentences), ``blocker`` (a key for the repeat limit: the object, else the text), ``sources`` (the ids of
+    the blocker's own texts in ``seen_texts``), ``own_texts``, ``skip`` (words that are no key terms: the
+    player's and the party's names, words every text has) and ``now`` (the adapter's act clock, the clock of
+    ``seen_texts``). The core matches it (``harness.core.clues.match``) and fills the two fields below."""
+
+    clue_note: str | None = None
+    """Filled by the core from ``clue_trigger``: one line quoting up to two earlier texts the player saw
+    that share a rare key word with the blocker, with place and how long ago ("Something you saw earlier that
+    mentions CUT: in S.S. Anne - 3F Corridor (277 turns ago), a sailor said "...""); None otherwise. Shown
+    after the result only under the ``clues`` switch."""
+
+    clues: dict[str, Any] | None = None
+    """Filled by the core from ``clue_trigger``: what the matcher weighed (trigger, key terms, candidates with
+    scores, what was shown or held back by the repeat limit), for the turn log as ``extra["clues"]`` whatever
+    the switches say; None when the act met no blocker."""
+
 
 @dataclass(frozen=True)
 class Scenario:
@@ -668,6 +687,12 @@ class Adapter(Protocol):
     #       "same"}) and ``tries``. The checks are the adapter's to choose (Gen 3: the RAM regions, the
     #       picture and the adapter's memories). After a True, the trial's next turn plays exactly as it
     #       would have with no look-around."""
+    #
+    #   def seen_texts(self) -> list[tuple[str, str, int, str | None, str | None]]:
+    #       """Every text the game showed the player outside battle that the adapter keeps, one row per
+    #       distinct text: (text, place label, act clock of its latest sighting, who showed it as the subject
+    #       of a verb such as "a sailor said" or None, the id of the object or sign it came from or None)
+    #       (WP8.39). The loop reads them only after an act with a ``clue_trigger``. Reads only."""
 
     def describe(self) -> dict[str, Any]:
         """Identity for the run config: game code, revision, ROM SHA-1,
