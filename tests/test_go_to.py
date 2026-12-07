@@ -408,8 +408,9 @@ def test_rom_to_the_forest_and_back_over_route_2(adapter, tmp_path):
         r = adapter.act([GoTo("Viridian Forest")], auto_advance_text=True)
         lines.append((r.feedback, r.stop_event))
     assert lines == [
-        ("Walked 19 steps and entered Route 2. On the way to Viridian Forest: next through Route 2 - Viridian Forest "
-         "South Entrance. Send the same go_to again to go on.", "map_changed"),          # WP7.49: the full label
+        # WP7.55: Route 2 is spoken of as parts once the strip behind its Cut trees has been seen
+        ("Walked 19 steps and entered Route 2 (south-west part). On the way to Viridian Forest: next through Route 2 - "
+         "Viridian Forest South Entrance. Send the same go_to again to go on.", "map_changed"),   # WP7.49: the full label
         # 43 since WP7.20: the plan keeps off people not yet loaded (51 before: it ran into one and planned again)
         ("Walked 43 steps and entered Route 2 - Viridian Forest South Entrance. Viridian Forest is through the next "
          "exit: send the same go_to again to go on.", "map_changed"),
@@ -422,8 +423,8 @@ def test_rom_to_the_forest_and_back_over_route_2(adapter, tmp_path):
         lines.append((r.feedback, r.stop_event))
     assert lines == [
         ("Entered Route 2 - Viridian Forest South Entrance. On the way to Viridian City - Pokémon "
-         "Center 1F: next through Route 2. Send the same go_to again to go on.", "map_changed"),
-        ("Walked 8 steps and entered Route 2. On the way to Viridian City - Pokémon Center 1F: next through Viridian "
+         "Center 1F: next through Route 2 (south-west part). Send the same go_to again to go on.", "map_changed"),
+        ("Walked 8 steps and entered Route 2 (south-west part). On the way to Viridian City - Pokémon Center 1F: next through Viridian "
          "City. Send the same go_to again to go on.", "map_changed"),
         # WP7.34: a walk says which ledges it jumped (Route 2's, going south)
         ("Walked 28 steps and entered Viridian City. Viridian City - Pokémon Center 1F is through the next exit: send "
@@ -447,7 +448,8 @@ def test_rom_names_that_cannot_be_used_press_nothing(adapter, tmp_path):
                           "The action you sent after it was not run either.")   # WP7.48; WP7.49: full labels
     assert r.stop_event == "walk_failed" and r.executed == (GoTo("Cerulean City"),)
     r = adapter.act([GoTo("Route")])
-    assert r.feedback == '"Route" could mean Route 1, Route 2, Route 2 - Viridian Forest South Entrance or Route 22; send one of these names.'
+    assert r.feedback == ('"Route" could mean Route 1, Route 2, Route 2 (south-east part), Route 2 (south-west part), '
+                          'Route 2 - Viridian Forest South Entrance or Route 22; send one of these names.')   # parts: WP7.55
     assert r.stop_event == "walk_failed" and r.details["walks"][0]["presses"] == 0
     r = adapter.act([GoTo("viridian city"), Press(Button.A)])
     assert r.feedback.startswith("You are already in Viridian City, then ") and r.executed == (GoTo("viridian city"), Button.A)

@@ -16,12 +16,8 @@ Parts
 -----
 
 ``MapParts`` (``compute_parts``) splits one map into parts by the planner's step rules (``pathfind``:
-moves, ledges jumped only their way, no warp walked into, walls along a side), over the whole map, on the
-ground alone: no object closes a tile. A Cut tree, a rock, a fossil or a guard can go later (the scan of
-``tools/scan_map_parts.py``, ``docs/map_parts_firered.md``, calls such a split class d: Route 2's east
-strip behind its Cut trees, the fat man's garden in Viridian City, the ladder (5,10) of Mt. Moon B2F past
-the fossils), so ground they alone close off is never called a place no walk reaches; a walk that meets
-one already says what stands in the way. A ledge is one-way, so ground is split by mutual reachability (the
+moves, ledges jumped only their way, no warp walked into, walls along a side), over the whole map, with
+the tiles of the still objects standing there now closed (see "Objects" below). A ledge is one-way, so ground is split by mutual reachability (the
 strongly connected components of the step graph over (x, y, level)). A component is a part when a way
 out is used from it: a door entered from below, stairs or a cave mouth stepped onto, an exit mat or
 side stairs stood on, or a map edge where another map connects. A component with no way out that a part
@@ -30,11 +26,50 @@ part leads into (ground behind a fence that nobody can stand on) belongs to none
 the parts a walk from it leads into (over a ledge), never back.
 
 The grid is read from the ROM (``gMapGroups``, the map's layout and tilesets, its warp events and
-connections) for every map, the current one too, so a map's parts are the same wherever the player is
-and a memory saved before this package has parts for every map it holds. They do not depend on the
-story; the RAM copy of the current map differs from the ROM only where a script changed a metatile,
-which the early game does not do on any map met so far. Computed once per map per process (about 10
-to 20 ms on a cave floor or a route) and kept in ``_CACHE``.
+connections) for every map, the current one too, so a map's ground is the same wherever the player is
+and a memory saved before this package has parts for every map it holds. The RAM copy of the current
+map differs from the ROM only where a script changed a metatile, which the early game does not do on
+any map met so far. The ground of a map is read once per process (``_GROUND``) and its parts computed
+once per set of object tiles closed (about 10 to 20 ms on a cave floor or a route; ``_CACHE``).
+
+Objects (WP7.55)
+----------------
+
+Until WP7.55 no object closed a tile, so a split by an object a script can remove (the scan of
+``tools/scan_map_parts.py``, ``docs/map_parts_firered.md``, calls it class d: Route 2's east strip behind
+its Cut trees, the fat man's garden in Viridian City, the ladder (5,10) of Mt. Moon B2F past the fossils,
+Cerulean City's back yard behind the small tree (26,32)) was one part. In Qwen 4 35B's game of Dec 6,
+2026 (``runs/20261206-070609_*``, about T5000 to T6300) the player stood in Cerulean City with the
+S.S. Ticket, the way south (House 2's front door (30,11), through the house, out of its back hole onto
+the exit mat (31,8), the back yard, Route 5) open, and the texts called the town and its back yard both
+"middle part": the back yard's exits read "no way found from here" and the target sent the player to a
+dead end of Route 4 for hundreds of turns.
+
+Now the tiles of the still objects standing on a map now are closed (``blocking``): every object template
+of kind normal (not a clone of a connected map's object) whose movement type never takes it off its
+tile (not ``pathfind.MOVING_TYPES``: Cut trees, rocks, boulders, fossils, item balls, people who only
+turn) and whose flag is 0 or clear, at its template tile (all levels). People who walk about never split
+a place. The templates and flags:
+
+- The current map (``SaveBlock1.location``): the save block's copy of its templates (``objectEventTemplates``,
+  the first ``gMapHeader.events->objectEventCount``; a script's ``setobjectxyperm`` is in it: before the
+  S.S. Ticket Cerulean City's policeman stands at (30,12), in front of House 2's door) and the flags as
+  they are now. A Cut tree cut or a rock smashed sets a temporary flag (``FLAG_TEMP_1`` to ``_1F``), so
+  while the player stays on that map the ground behind it is part of the same part.
+- Every other map: the ROM's templates (no ``setobjectxyperm`` of a script run on entry) and the flags as
+  they are now, except the temporary flags, which the game clears on every map load
+  (``ClearTempFieldEventData``): a Cut tree cut is standing again when the player comes back, and so it
+  closes its tile in the texts of other places.
+
+So a map's parts follow the story: an item ball picked up, a fossil taken, a trainer or a Snorlax gone
+can join two parts, and cutting a tree joins them while the player stays. Part names are made from the
+geometry of the parts of the moment (``_words``), so they are the same while the object tiles closed are
+the same, and can change when that set changes. What the memory keeps is tiles, never part numbers or
+names (``reach``, ``reach_earlier``, the targets held, the exits), so nothing kept goes stale; a part
+name the model wrote into a goal or a memory entry ("Cerulean City (south-east part)") is plain text and
+can come to name another part, or none, after such a change (a tree cut and the player still there).
+``PartsBook.version`` changes with the state the object tiles come from, and ``PlaceGuide`` builds its
+ways again when it does.
 
 Names
 -----
@@ -57,7 +92,8 @@ offset (the tile across the edge). A dynamic warp (``MAP_DYNAMIC``) or a destina
 agree with leaves the part unknown (``places.py`` then treats the link as leading to that map with no
 part, as before this package). Nothing here makes an exit known that the memory does not hold.
 
-Reads the ROM only (no RAM, no flags: the parts do not follow the story); never steps the emulator.
+Reads the ROM, and from RAM only the flags, the current map's key and its object templates (through
+``gSaveBlock1Ptr`` on every reading); never steps the emulator.
 """
 from __future__ import annotations
 
@@ -66,7 +102,12 @@ from collections import deque
 from dataclasses import dataclass, field
 from typing import Callable
 
-from harness.gen3.pathfind import GridTerrain, Terrain, _STAND, _steps_out
+from harness.gen3.pathfind import (
+    MOVING_TYPES, OBJECT_EVENT_TEMPLATES_COUNT, SB1_LOCATION, SB1_OBJECT_EVENT_TEMPLATES, TEMPLATE_ELEVATION,
+    TEMPLATE_FLAG, TEMPLATE_GRAPHICS_ID, TEMPLATE_KIND, TEMPLATE_LOCAL_ID, TEMPLATE_MOVEMENT_TYPE, TEMPLATE_SIZE,
+    TEMPLATE_X, GridTerrain, Terrain, _STAND, _steps_out,
+)
+from harness.gen3.reader import NUM_FLAG_BYTES, SB1_FLAGS
 from harness.gen3.tilemap import (
     DIRECTIONS, DOOR, MAPGRID_UNDEFINED, PRESS_WARP, STEP_WARP, CONNECTION_EAST, CONNECTION_NORTH,
     CONNECTION_SOUTH, CONNECTION_WEST, EVENTS_WARP_COUNT, EVENTS_WARPS, FieldGrid, HEADER_EVENTS,
@@ -343,6 +384,16 @@ def _words(tiles: list[frozenset[tuple[int, int]]]) -> list[str]:
         for mx, my in mids:
             row, col = _ROWS[third(my, y0, y1)], _COLUMNS[third(mx, x0, x1)]
             words.append("-".join(w for w in (row, col) if w) or "middle")
+    # Two parts that would share a word are told apart as two parts alone are, when those words are free
+    # (WP7.55: Cerulean City's town and its back yard, both "middle", are the west and the east part).
+    for word in sorted(set(words)):
+        same = [i for i, w in enumerate(words) if w == word]
+        if len(same) == 2 and len(tiles) > 2:
+            pair = _words([tiles[i] for i in same])
+            pair = [w[:-len(" part")] for w in pair]
+            if not set(pair) & set(words):
+                for i, w in zip(same, pair):
+                    words[i] = w
     out = []
     for i, word in enumerate(words):
         if words.count(word) > 1:
@@ -429,29 +480,168 @@ def read_warps(bridge, header: int) -> list[tuple[tuple[int, int], tuple[str, in
     return out
 
 
-_CACHE: dict[tuple[str, str], MapParts | None] = {}
+_CACHE: dict[tuple[str, str, frozenset], MapParts | None] = {}
+_GROUND: dict[tuple[str, str], tuple | None] = {}
 _WARPS: dict[tuple[str, str], list] = {}
 
 
-def rom_parts(bridge, profile, key: str) -> MapParts | None:
-    """The parts of map ``key`` from the ROM (cached for the process), or None when it cannot be read."""
+def _ground(bridge, profile, key: str) -> tuple | None:
+    """(terrain, connections, warps) of map ``key`` from the ROM (cached for the process), or None."""
     ck = (profile.game_code, key)
-    if ck in _CACHE:
-        return _CACHE[ck]
+    if ck in _GROUND:
+        return _GROUND[ck]
     try:
         header = header_of(bridge, profile, key)
         grid = RomGrid(bridge, profile, header)
         terrain = GridTerrain(grid, grid.width, grid.height, ())
         conns = read_connections(bridge, header)
-        mp = compute_parts(key, terrain, connected=frozenset(conns))
         warps = read_warps(bridge, header)
         _WARPS[ck] = warps
+        found = (terrain, conns, warps)
+    except Exception:          # an address out of the ROM, a map that does not exist
+        found = None
+    _GROUND[ck] = found
+    return found
+
+
+def rom_parts(bridge, profile, key: str, blocking: frozenset[tuple[int, int]] = frozenset()) -> MapParts | None:
+    """The parts of map ``key`` from the ROM with the tiles ``blocking`` closed (the still objects standing
+    there, ``PartsBook.from_rom``; none: the ground alone, as before WP7.55), cached for the process; None
+    when the map cannot be read."""
+    ck = (profile.game_code, key, blocking)
+    if ck in _CACHE:
+        return _CACHE[ck]
+    ground = _ground(bridge, profile, key)
+    if ground is None:
+        mp = None
+    else:
+        terrain, conns, warps = ground
+        mp = compute_parts(key, terrain, fixed=blocking, connected=frozenset(conns))
         mp.warps = {tile: dest for tile, dest in warps}
         mp.connections = conns
-    except Exception:          # an address out of the ROM, a map that does not exist
-        mp = None
     _CACHE[ck] = mp
     return mp
+
+
+# --- the objects standing on a map now (WP7.55) ---------------------------------------------------
+
+EVENTS_OBJECT_COUNT = 0x00          # struct MapEvents: u8 objectEventCount
+EVENTS_OBJECTS = 0x04               # struct MapEvents: const struct ObjectEventTemplate *objectEvents
+TEMP_FLAGS_END = 0x1F
+"""``FLAG_TEMP_1F`` (include/constants/flags.h): flags 0 to this are cleared on every map load
+(``ClearTempFieldEventData``, src/event_data.c), so on a map the player is not on they count as clear."""
+OBJ_KIND_NORMAL = 0                 # objUnion.normal; OBJ_KIND_CLONE (1) is a connected map's object
+
+
+@dataclass(frozen=True)
+class Template:
+    """One object event template (``struct ObjectEventTemplate``, include/global.fieldmap.h)."""
+    local_id: int
+    gfx: int
+    kind: int
+    x: int
+    y: int
+    elevation: int
+    movement: int
+    flag: int
+
+    @property
+    def still(self) -> bool:
+        """An object that never leaves its tile (``pathfind.MOVING_TYPES``), not a clone."""
+        return self.kind == OBJ_KIND_NORMAL and self.movement not in MOVING_TYPES
+
+
+def parse_templates(raw: bytes, count: int) -> tuple[Template, ...]:
+    out = []
+    for i in range(min(count, len(raw) // TEMPLATE_SIZE)):
+        b = i * TEMPLATE_SIZE
+        x, y = struct.unpack_from("<hh", raw, b + TEMPLATE_X)
+        out.append(Template(raw[b + TEMPLATE_LOCAL_ID], raw[b + TEMPLATE_GRAPHICS_ID], raw[b + TEMPLATE_KIND], x, y,
+                            raw[b + TEMPLATE_ELEVATION] & 0x0F, raw[b + TEMPLATE_MOVEMENT_TYPE],
+                            struct.unpack_from("<H", raw, b + TEMPLATE_FLAG)[0]))
+    return tuple(out)
+
+
+def rom_templates(bridge, header: int) -> tuple[Template, ...]:
+    """A map's object templates as the ROM holds them."""
+    events = bridge.read32(header + HEADER_EVENTS)
+    count = min(bridge.read8(events + EVENTS_OBJECT_COUNT), OBJECT_EVENT_TEMPLATES_COUNT)
+    if not count:
+        return ()
+    return parse_templates(bridge.read_range(bridge.read32(events + EVENTS_OBJECTS), count * TEMPLATE_SIZE), count)
+
+
+def blocking(templates, flags: bytes, temp_clear: bool) -> frozenset[tuple[int, int]]:
+    """The template tiles of the still objects standing (module docstring, "Objects"): flag 0, or clear in
+    ``flags`` (a temporary flag counts as clear when ``temp_clear``; a flag past ``flags`` as clear, as
+    ``pathfind.read_unloaded`` reads it)."""
+    out = set()
+    for t in templates:
+        if not t.still:
+            continue
+        f = t.flag
+        if f and not (temp_clear and f <= TEMP_FLAGS_END) and f < len(flags) * 8 and flags[f >> 3] >> (f & 7) & 1:
+            continue                    # hidden: the game does not spawn it
+        out.add((t.x, t.y))
+    return frozenset(out)
+
+
+class ObjectState:
+    """The still objects standing on each map now, from one reading of the save block per emulator frame
+    (``frame_count``; ``refresh`` after a state was loaded or RAM written without a step)."""
+
+    def __init__(self, bridge, profile):
+        self.bridge, self.profile = bridge, profile
+        self._rom: dict[str, tuple[Template, ...]] = {}
+        self._frame: object = None
+        self._snap: tuple | None = None
+        self._blocking: dict[str, frozenset] = {}
+
+    def refresh(self) -> None:
+        self._frame = None
+
+    def _snapshot(self) -> tuple:
+        counter = getattr(self.bridge, "frame_count", None)
+        frame = counter() if callable(counter) else None
+        if self._snap is not None and self._frame is not None and frame == self._frame:
+            return self._snap
+        b, p = self.bridge, self.profile
+        sb1 = b.read32(p.symbol("gSaveBlock1Ptr"))
+        group, num = struct.unpack("<bb", b.read_range(sb1 + SB1_LOCATION, 2))
+        flags = b.read_range(sb1 + SB1_FLAGS, NUM_FLAG_BYTES)
+        events = b.read32(p.symbol("gMapHeader") + HEADER_EVENTS)
+        count = min(b.read8(events + EVENTS_OBJECT_COUNT), OBJECT_EVENT_TEMPLATES_COUNT) if events else 0
+        raw = b.read_range(sb1 + SB1_OBJECT_EVENT_TEMPLATES, count * TEMPLATE_SIZE) if count else b""
+        snap = (f"{group}.{num}", flags, raw, count)
+        if snap != self._snap:
+            self._snap = snap
+            self._blocking = {}
+        self._frame = frame
+        return self._snap
+
+    @property
+    def version(self) -> tuple:
+        """Changes whenever the state the object tiles come from changes."""
+        key, flags, raw, count = self._snapshot()
+        return (key, hash(flags), hash(raw), count)
+
+    def blocking(self, key: str) -> frozenset[tuple[int, int]]:
+        """The tiles of the still objects standing on map ``key`` now."""
+        cur, flags, raw, count = self._snapshot()
+        found = self._blocking.get(key)
+        if found is not None:
+            return found
+        if key == cur:
+            found = blocking(parse_templates(raw, count), flags, temp_clear=False)
+        else:
+            if key not in self._rom:
+                try:
+                    self._rom[key] = rom_templates(self.bridge, header_of(self.bridge, self.profile, key))
+                except Exception:       # a map that does not exist
+                    self._rom[key] = ()
+            found = blocking(self._rom[key], flags, temp_clear=True)
+        self._blocking[key] = found
+        return found
 
 
 def warp_tile(bridge, profile, key: str, warp_id: int) -> tuple[int, int] | None:
@@ -474,14 +664,30 @@ class PartsBook:
     map one place, as before WP7.43."""
 
     def __init__(self, source: Callable[[str], MapParts | None],
-                 lead: Callable[[str, tuple[int, int], str | None], tuple[str, tuple[int, int]] | None] | None = None):
+                 lead: Callable[[str, tuple[int, int], str | None], tuple[str, tuple[int, int]] | None] | None = None,
+                 objects: ObjectState | None = None):
         self._source = source
         self._lead = lead
+        self.objects = objects
+        """Where the tiles of the objects standing come from (``from_rom``), or None (made-up parts)."""
+
+    @property
+    def version(self):
+        """Changes whenever a map's parts may have changed (the objects standing, WP7.55); ``PlaceGuide`` keeps
+        its ways while it stays the same."""
+        return self.objects.version if self.objects is not None else 0
+
+    def refresh(self) -> None:
+        """Read the objects standing again at the next use (after a state was loaded, or RAM written)."""
+        if self.objects is not None:
+            self.objects.refresh()
 
     @classmethod
     def from_rom(cls, bridge, profile) -> "PartsBook":
+        objects = ObjectState(bridge, profile)
+
         def source(key: str) -> MapParts | None:
-            return rom_parts(bridge, profile, key)
+            return rom_parts(bridge, profile, key, objects.blocking(key))
 
         def lead(key: str, tile: tuple[int, int], side: str | None) -> tuple[str, tuple[int, int]] | None:
             mp = source(key)
@@ -498,7 +704,7 @@ class PartsBook:
             dest_key, warp_id = found
             there = warp_tile(bridge, profile, dest_key, warp_id)
             return (dest_key, there) if there is not None else None
-        return cls(source, lead)
+        return cls(source, lead, objects)
 
     @classmethod
     def from_maps(cls, maps: dict[str, MapParts],

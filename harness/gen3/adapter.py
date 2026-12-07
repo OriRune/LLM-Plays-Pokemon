@@ -398,7 +398,13 @@ class Gen3Adapter:
 
     # --- the turn loop --------------------------------------------------------------
 
+    def _refresh_parts(self) -> None:
+        """The parts follow the objects standing now (WP7.55): read them again at the next use."""
+        if getattr(self.explorer.parts, "refresh", None) is not None:
+            self.explorer.parts.refresh()
+
     def observe(self) -> Observation:
+        self._refresh_parts()          # the objects standing, read once per observe (WP7.55)
         facts, cleared = self.executor.facts()
         self.tracker.update(facts.milestones_now)
         if cleared:
@@ -699,6 +705,7 @@ class Gen3Adapter:
         if not isinstance(idle_frames, int) or idle_frames < 0:
             raise ValueError(f"idle_frames must be a non-negative int, got {idle_frames!r}")
         self.bridge.load_state(Path(scenario.state_path))
+        self._refresh_parts()          # the objects standing are read again (WP7.55)
         self.explorer.reset()
         self._team.reset()
         self._battle_watch.reset()
@@ -755,6 +762,7 @@ class Gen3Adapter:
         if data.get("version") != SIDECAR_VERSION:
             raise ValueError(f"{_sidecar(path)}: unknown sidecar version {data.get('version')!r}")
         self.bridge.load_state(path)
+        self._refresh_parts()          # the objects standing are read again (WP7.55)
         self.explorer.forget_position()
         self.explorer.merge_json(data.get("exploration"))   # absent in sidecars from before WP7.4
         self._battle_watch.load_json(data.get("battles"))     # absent in sidecars from before WP2.11
@@ -838,7 +846,10 @@ class Gen3Adapter:
         it cannot run, or when the game is not in a state where the write is safe. No frame passes."""
         if self._cheats is None:
             self._cheats = Cheats(self.bridge, self.profile)
-        return self._cheats.run(text)
+        try:
+            return self._cheats.run(text)
+        finally:
+            self._refresh_parts()      # a flag written without a frame (WP7.55)
 
     def describe(self) -> dict[str, Any]:
         return {

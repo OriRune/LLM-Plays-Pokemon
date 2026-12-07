@@ -560,7 +560,7 @@ def test_rom_the_route_2_sign_belongs_to_viridian_city(adapter):
     adapter.act([WalkTo(23, 0)])
     assert where(adapter)[:2] == (23, 0)
     r = adapter.act([Press(U)])
-    assert r.feedback == "Moved 1 step up, crossing into Route 2."
+    assert r.feedback == "Moved 1 step up, crossing into Route 2 (south-west part)."     # parts: WP7.55
     tm = tmod.read_tilemap(adapter.bridge, adapter.profile)
     assert tm.beyond == frozenset({(11, 81)})
     assert "sign (11,81) in the next place, read it from there" in render(tm)

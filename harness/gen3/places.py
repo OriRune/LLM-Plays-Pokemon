@@ -48,7 +48,10 @@ the destination is not known leads to (map, None), from which no link goes on. N
 as parts (two or more known, ``PartsBook.shown``) also gives each known part a name, ``Mt. Moon - B2F
 (south part)``; ``go_to`` the map's own name is then ``ambiguous`` and lists its parts, each with where
 you are, how many exits away it is, or "no way you have used reaches it"; a name sent back with those
-words still finds the part.
+words still finds the part. Since WP7.55 a map's parts follow the still objects standing on it now
+(``parts.py``, "Objects"), so the links are built again whenever ``PartsBook.version`` changes
+(``_sig``): Cerulean City's back yard, behind the small tree (26,32), is a part of its own, reached
+through House 2's door and the hole in its back wall.
 """
 from __future__ import annotations
 
@@ -248,8 +251,9 @@ class PlaceGuide:
         """What the links depend on, cheaply: kept results are used while it stays the same."""
         maps = self.explorer.maps
         known = sum(1 for m in maps.values() for e in m.exits.values() if e.used or e.came_from)
+        book = self._book()
         return (id(maps), len(maps), known, getattr(self.explorer, "visits", 0), getattr(self.explorer, "acts", 0),
-                id(self._book()))
+                id(book), getattr(book, "version", 0))     # the objects standing (WP7.55)
 
     def _edges(self) -> dict[tuple[str, int | None], list[tuple[tuple[str, int | None], int]]]:
         """Node -> (node, exits) of each link (1) and each walk over a ledge into another part (0)."""

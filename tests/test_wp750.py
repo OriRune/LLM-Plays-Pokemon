@@ -210,7 +210,10 @@ def _where(adapter):
 def test_rom_other_places_leave_out_what_no_walk_reached(adapter):
     o = _resume(adapter, "qwen4_turn4314")
     # before: "Route 2 (north part: stairs or entrance (17,11)); ..." (Diglett's Cave, behind the Cut tree)
-    assert "Route 2 (north part: none); Route 2 (south part: none)" in o.explored_reach_text
+    # Since WP7.55 Route 2's Cut trees split it: the cave's entrance is in a part of its own, which no way reaches.
+    assert ("Route 2 (north-west part: none); Route 2 (north-east part: stairs or entrance (17,11); not reached by "
+            "any way you have used); Route 2 (south-east part: none; not reached by any way you have used); Route 2 "
+            "(south-west part: none)") in o.explored_reach_text
     _act(adapter, [{"walk_to": [19, 0]}, {"button": "UP", "count": 1}])
     o = adapter.observe()
     assert o.location == "Route 2"
