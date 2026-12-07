@@ -79,6 +79,12 @@ or write one's own (``[prompt] menu_*``; see ``harness.core.loop``, "Goal menu")
 ``recap`` (opt-in, in no preset, needs ``knowledge_base``; WP8.34) shows, after the goals, "What you did
 earlier": short recaps of the last few stretches of play older than the turn history (``[prompt] recap_*``;
 ``harness.core.recap``). The harness's recaps are built and logged in every run; the switch only shows them.
+``game_knowledge`` (opt-in, in no preset, needs ``ram_facts``; WP8.33) shows "What you have learned in this
+game": a short section the adapter builds from what the player has seen happen (where ways out lead, what
+people said, how each move fared against each foe by the game's own words, what items did and where they
+were got, badges and where), ranked by the battle going on, the place and the words of the goals
+(the adapter's optional ``game_knowledge``; ``prompt.game_knowledge_tokens`` long at most). Never game
+knowledge from outside play; logged on every turn as ``extra["game_knowledge"]`` whatever the switch says.
 ``menu_choice`` (needs ``dialog_text``; on in ``full`` and ``text_only`` since Dec 1, 2026, the user's
 decision after the 12B won 10 of 10 of two battle tests with it and 2 and 5 of 10 without) lets a reply
 pick an entry of the menu on screen by its name (``{"choose": "FIGHT"}``), the adapter moving the cursor
@@ -234,6 +240,7 @@ HELP_SWITCHES: tuple[str, ...] = (
     "naming",
     "goal_menu",
     "recap",
+    "game_knowledge",
 )
 
 # ---- NOT YET IMPLEMENTED ---------------------------------------------------
@@ -254,7 +261,7 @@ OPT_IN_SWITCHES: frozenset[str] = frozenset(
     {"knowledge_base", "reflection", "commentary", "side_goals", "pathfinder", "place_notes", "walk_around",
      "thinking_on_demand", "explore_target", "visit_record", "goal_check", "event_log",
      "asked_line", "goal_review", "goal_ladder", "explore_action", "tips", "character", "naming", "goal_menu",
-     "recap"}
+     "recap", "game_knowledge"}
 )
 
 _BASELINE_ON = frozenset(
@@ -595,6 +602,7 @@ class HelpConfig:
     naming: bool | None = None
     goal_menu: bool | None = None
     recap: bool | None = None
+    game_knowledge: bool | None = None
 
     def __post_init__(self) -> None:
         _str("help.preset", self.preset)
@@ -697,6 +705,11 @@ class HelpConfig:
         if self.event_log and not self.ram_facts:
             raise ConfigError(
                 "help: help.event_log needs help.ram_facts on: the events are changes read from the game's memory"
+            )
+        if self.game_knowledge and not self.ram_facts:
+            raise ConfigError(
+                "help: help.game_knowledge needs help.ram_facts on: what the player learned is read from the "
+                "game's memory and the text it showed"
             )
         if self.menu_choice and not self.dialog_text:
             raise ConfigError(
@@ -848,6 +861,9 @@ class PromptConfig:
     """Goal menu: output token cap of the menu's call (thinking is off for it)."""
     menu_candidates: int = 3
     """Goal menu: goals offered at most besides "keep it" and "write your own" (at most 6)."""
+    game_knowledge_tokens: int = 400
+    """Under ``help.game_knowledge``: about how many tokens the section "What you have learned in this game"
+    may take (the adapter ranks what it knows and leaves out what does not fit, counted in one line)."""
     tips: tuple[str | Tip, ...] = ()
     """Under ``help.tips``: sentences of game knowledge from the person running the game, shown as they are,
     one line each, in every prompt ("Tips from the person running this game"). Part of the config, so a run's
@@ -896,6 +912,7 @@ class PromptConfig:
             "place_note_tokens",
             "hint_turns",
             "next_tokens",
+            "game_knowledge_tokens",
         ):
             _set(self, name, _int(f"prompt.{name}", getattr(self, name), 1))
         share = _float("prompt.knowledge_restate_share", self.knowledge_restate_share, lo=0.0)

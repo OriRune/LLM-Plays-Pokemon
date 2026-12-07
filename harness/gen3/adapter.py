@@ -140,6 +140,15 @@ none, as the event log's clock starts again.
 ``operator_command(text)`` runs one testing command typed by the operator (give an item, set a
 flag, heal the party; ``cheats.py``). It writes RAM between frames and never steps the emulator.
 
+WP8.33. A ``Learned`` ledger (``learned.py``) sees every settled reading (battles begin and end there) and
+each act's text boxes and item counts (how each move fared against each foe, what each item did), and keeps
+from the event log where items were got and the badges and milestones with their place.
+``game_knowledge(words, tokens)`` gives the section "What you have learned in this game" from it and the
+exploration memory, ranked by the battle going on, the place, and the words of the goals the core passes
+(the core shows it under the ``game_knowledge`` switch and logs it always). Saved in the sidecar as
+``learned``; a checkpoint load merges the saved ledger into the live one, and ``resume`` with
+``keep_memory`` false starts with none. Reads memory only; no frame passes.
+
 WP7.40. In the new-game intro no map is loaded yet (``mode.before_world``; the facts carry
 ``data["intro"]``, their location is ``facts.INTRO_LOCATION`` and no milestone is true). Its readings go
 to no memory: nothing is explored, nobody met, no event logged, no novelty counted (``novelty`` is None,
@@ -155,7 +164,7 @@ from pathlib import Path
 from typing import Any, Sequence
 
 from harness.core.interfaces import ActResult, Action, Button, Hud, Observation, Scenario, TeamMember, WalkAround
-from harness.gen3.actions import Executor, Settle, frame_fingerprint
+from harness.gen3.actions import Executor, Settle, box_text, frame_fingerprint
 from harness.gen3.battles import BattleWatch
 from harness.gen3.cheats import Cheats
 from harness.gen3.conditions import StatusClock
@@ -169,6 +178,7 @@ from harness.gen3.goal_menu import goal_candidates
 from harness.gen3.mode import choice_text, is_demonstration
 from harness.gen3.parts import PartsBook
 from harness.gen3.icons import IconCache
+from harness.gen3.learned import DEFAULT_TOKENS as KNOWLEDGE_TOKENS, Learned, reading_from_data
 from harness.gen3.milestones import MilestoneTracker
 from harness.gen3.places import PlaceGuide
 from harness.gen3.profiles import profile_for
@@ -318,6 +328,8 @@ class Gen3Adapter:
         """The event log's text of the last ``observe``, whether or not ``Observation`` carries it."""
         self.status_clock = StatusClock()
         """How long each party member has had its status condition, on the event log's clock (WP2.18)."""
+        self.learned = Learned.for_profile(self.profile)
+        """What the player has learned in this game (WP8.33; ``learned.py``)."""
         self._arrivals: dict[str, int] = {}
         """By map key: the exploration memory's act clock at the first reading on that map (WP8.18); 0
         for the trial's first place and for maps known before the record began."""
@@ -379,6 +391,18 @@ class Gen3Adapter:
         self._battle_watch.see(facts)
         self.events.see(facts, *story_bytes, profile=self.profile)
         self.status_clock.see(facts.party, self.events.acts)
+        self.learned.see(self._learned_reading(facts), self.events.acts)
+
+    @staticmethod
+    def _learned_reading(facts: Facts):
+        """The ledger's view of one reading (``learned.reading_from_data``), with the message box as the
+        event log takes it and whether the battle is one the game plays by itself."""
+        reading = reading_from_data(facts.data)
+        if reading is not None:
+            ms = facts.mode_state
+            reading.box = box_text(ms) if ms.text is not None and not ms.text_printing else None
+            reading.demo = facts.mode == "battle" and is_demonstration(ms)
+        return reading
 
     def _set_part(self, facts: Facts) -> None:
         """``Facts.part`` for a reading on a place of several parts (WP7.43): the part of the player's tile
@@ -559,6 +583,23 @@ class Gen3Adapter:
         return goal_candidates(target=target, asked=asked, untried=untried, location=location,
                                prompt_text=prompt_text, reach_text=reach_text)
 
+    def game_knowledge(self, words: Sequence[str] = (), tokens: int = KNOWLEDGE_TOKENS) -> str | None:
+        """The section "What you have learned in this game" (``Learned.text``, WP8.33), or None when nothing
+        is known yet or no map is loaded. ``words``: the texts of the goals (the core passes the goals and side
+        goals), which put what shares a word with them first; ``tokens``: about how long it may be. From the
+        last settled reading and the memories only; reads nothing, no frame passes."""
+        reading = self._reading
+        if reading is None or reading[0].data.get("intro"):
+            return None
+        s = reading[0].snapshot
+        here = f"{s.map_group}.{s.map_num}"
+        try:
+            hops = self.executor.places.hops_from(here)
+        except Exception:  # noqa: BLE001 - distances only order the places
+            hops = {}
+        return self.learned.text(self.explorer, here, self.events.acts, words, tokens, hops,
+                                 asked=self.events.asked_text(), stop_words=self.explorer.stop_words)
+
     def label_now(self, label: str) -> str:
         """A location label as this adapter writes it today (``facts.place_label``): a label written
         before WP7.13 (``Pallet Town - Player's House 1F``) becomes ``Pallet Town - your house 1F``;
@@ -581,10 +622,13 @@ class Gen3Adapter:
             walk_around: WalkAround | None = None, explore: bool | None = None) -> ActResult:
         self.explorer.begin_act()
         self.events.begin_act()
+        self.learned.begin_act()
         turns_before = self._battle_turns()
         result, details, records = self.executor.run(presses, auto_advance_text=auto_advance_text,
                                                      walk_around=walk_around, explore=explore)
         self.events.end_act(result.seen_text)
+        self.learned.end_act(result.seen_text, result.feedback, self.events.acts)
+        self.learned.take_events(self.events.events)
         for record in records:      # the model's presses, then any auto-advance presses
             self.tracker.update(record.after.milestones_now)
         self.last_details = details
@@ -739,6 +783,7 @@ class Gen3Adapter:
         self._battle_watch.reset()
         self.events.reset()
         self.status_clock.reset()
+        self.learned.reset()
         self.last_events_text = None
         self._arrivals = {}
         self.last_story_mark = None
@@ -781,6 +826,7 @@ class Gen3Adapter:
             "events": self.events.to_json(),
             "arrivals": dict(sorted(self._arrivals.items())),
             "status_ages": self.status_clock.to_json(),
+            "learned": self.learned.to_json(),
         }
         _sidecar(path).write_text(json.dumps(sidecar, indent=1) + "\n", encoding="utf-8")
 
@@ -796,6 +842,8 @@ class Gen3Adapter:
         self._battle_watch.load_json(data.get("battles"))     # absent in sidecars from before WP2.11
         self.events.load_json(data.get("events"))            # absent in sidecars from before WP7.27
         self.status_clock.load_json(data.get("status_ages"))  # absent in sidecars from before WP2.18
+        self.learned.load_json(data.get("learned"))          # absent in sidecars from before WP8.33
+        self.learned.take_events(self.events.events)         # where items were got, badges: from the log
         arrivals = data.get("arrivals")                      # absent in sidecars from before WP8.18
         for key, act in (arrivals.items() if isinstance(arrivals, dict) else ()):
             if isinstance(act, int) and not isinstance(act, bool):
@@ -832,6 +880,7 @@ class Gen3Adapter:
         self.explorer.reset()
         self._battle_watch.fought = set()
         self.events.reset()
+        self.learned.reset()
         self._arrivals = {}
         self.load_checkpoint(path)
         if not keep_memory:
@@ -839,6 +888,7 @@ class Gen3Adapter:
             self._battle_watch.fought = set()
             self.events.reset()
             self.status_clock.reset()          # the clock starts again: no age is known
+            self.learned.reset()
             self._arrivals = {}
             self.events.milestones |= set(self.tracker.all_true())
         before = list(self.tracker.all_true())

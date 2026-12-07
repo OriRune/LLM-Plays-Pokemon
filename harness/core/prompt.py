@@ -20,6 +20,10 @@ reuse its prompt cache)::
          ## Summary of earlier turns                 only when turn_summary is on and
                                                      a summary exists; otherwise absent
       3. ## Your notes                               present iff notes is on; "(none)" if empty
+         ## What has happened in the game            iff event_log is on and the adapter has events
+         ## What the game last asked of you          iff asked_line is on and something stands
+         ## What you have learned in this game       iff game_knowledge is on and the adapter's text is
+                                                     not empty (WP8.33)
          ## Goals set by the person running this game  only while the operator has pinned goals
          ## Your goals                               these three iff knowledge_base is on
          ## Side goals: things to look at when ...   (it replaces notes); each "(none)" if empty;
@@ -1230,6 +1234,19 @@ ASKED_TITLE = "What the game last asked of you"
 EVENTS_TITLE = "What has happened in the game"
 """The section of ``Observation.events_text`` (``help.event_log``)."""
 
+GAME_KNOWLEDGE_TITLE = "What you have learned in this game"
+"""The section of the adapter's ``game_knowledge`` text (``help.game_knowledge``, WP8.33), after the events
+and the asked line, before the goals."""
+
+
+def game_knowledge_section(config: Config, text: str | None) -> list[tuple[str, str]]:
+    """The section "What you have learned in this game" for ``text`` (the adapter's ``game_knowledge``, which the
+    loop asks for on every turn), only under ``game_knowledge`` with ``ram_facts``; nothing otherwise."""
+    switches = config.help
+    if not (getattr(switches, "game_knowledge", False) and switches.ram_facts and (text or "").strip()):
+        return []
+    return [("game_knowledge", _section(GAME_KNOWLEDGE_TITLE, text.strip("\n")))]
+
 CHARACTER_LINE = ('This is you while you play. When something your sheet names happens, your comment does what the '
                   'sheet says you do. Your traits tip a choice only between options that are otherwise close, and '
                   'never rule one out. Speak as this character in "comment"; keep "reasoning" plain. Your Voice line '
@@ -1648,12 +1665,16 @@ def build_prompt(
     explore_offer: int | None = None,
     tips: Sequence[Tip] | None = None,
     recaps: Sequence[str] = (),
+    game_knowledge: str | None = None,
 ) -> Prompt:
     """Assemble one turn's prompt. See the module docstring for the layout.
 
     ``recaps`` are the lines of "What you did earlier" (``recap.recap_section_lines``, the loop's
     ``RecapKeeper``), shown only under ``recap`` (which needs ``knowledge_base``), after the goals and the
     goal lists and before the entries; nothing at all when empty or with the switch off.
+
+    ``game_knowledge`` is the adapter's ``game_knowledge`` text for this turn (WP8.33): shown after the events
+    and the asked line, before the goals, only under ``game_knowledge`` (``game_knowledge_section``).
 
     ``tips`` are the tips this prompt shows (the loop's tip book, WP8.29); None: the config's own
     (``tips_section``) for ``observation.location``.
@@ -1736,6 +1757,7 @@ def build_prompt(
         head.append(("events", _section(EVENTS_TITLE, observation.events_text.strip("\n"))))
     if switches.asked_line and switches.ram_facts and (observation.asked_text or "").strip():
         head.append(("asked", _section(ASKED_TITLE, observation.asked_text.strip("\n"))))
+    head += game_knowledge_section(config, game_knowledge)
 
     if switches.knowledge_base:
         kb = knowledge if knowledge is not None else KnowledgeBase()
@@ -2271,8 +2293,9 @@ def build_reflection_prompt(
     goal_notes: Mapping[str, str] | None = None,
     review: GoalReviewContext | None = None,
     tips: Sequence[Tip] | None = None,
+    game_knowledge: str | None = None,
 ) -> Prompt:
-    """The reflection call's prompt. ``goal_notes`` and ``Observation.events_text`` are shown as in
+    """The reflection call's prompt. ``game_knowledge`` is shown as in ``build_prompt`` (WP8.33). ``goal_notes`` and ``Observation.events_text`` are shown as in
     ``build_prompt`` (``goal_check``, ``event_log``). ``observation`` is the game as it is now
     (after the turn the reflection follows). No image is sent. ``turn`` is the turn the reflection
     follows: each goal then says how long ago it was written (``goal_stamp_text`` with ``age``).
@@ -2326,6 +2349,7 @@ def build_reflection_prompt(
         body.append(("events", _section(EVENTS_TITLE, observation.events_text.strip("\n"))))
     if switches.asked_line and switches.ram_facts and (observation.asked_text or "").strip():
         body.append(("asked", _section(ASKED_TITLE, observation.asked_text.strip("\n"))))
+    body += game_knowledge_section(config, game_knowledge)
     notes = goal_notes if switches.goal_check and switches.ram_facts else None
     review_lines = (_review_lines(knowledge, review, switches, turn, config.prompt.goal_stale_turns, notes)
                     if review_on else None)

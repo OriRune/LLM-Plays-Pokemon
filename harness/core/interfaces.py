@@ -630,6 +630,16 @@ class Adapter(Protocol):
     #       naming one) and ``goes_to`` (it goes to a place as a whole). In the order to offer them, not yet
     #       de-duplicated against the goals (the core does that). Never says anything the texts do not;
     #       reads only those texts, never the game."""
+    #
+    #   def game_knowledge(self, words: Sequence[str] = (), tokens: int = 400) -> str | None:
+    #       """What the player has learned in this game, as a short text for the section "What you have
+    #       learned in this game" (``game_knowledge``, WP8.33), or None when nothing is known: only what the
+    #       player saw happen in play (where ways out lead, what people said, what the game said of each move
+    #       against each foe, what items did and where they were got), never game knowledge from outside it.
+    #       ``words`` are the texts of the goals (pinned, goals, side goals): what shares a word with them
+    #       comes first, as does what bears on the battle going on and the place the player is in. At most
+    #       about ``tokens`` tokens; what does not fit is counted. The loop asks on every prompt and logs it
+    #       as ``extra["game_knowledge"]``. Reads only; never steps the emulator."""
 
     def describe(self) -> dict[str, Any]:
         """Identity for the run config: game code, revision, ROM SHA-1,

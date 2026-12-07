@@ -1559,6 +1559,7 @@ class _Trial:
         self._last_location = observation.location
         self.adapter_text = self.adapter.prompt_text()
         goal_notes = self._goal_notes()
+        game_knowledge = self._game_knowledge()   # asked every turn, shown under help.game_knowledge (WP8.33)
         # The explore action (help.explore_action): offered on a turn that shows a stuck notice (the
         # nudge, an area notice or an escalation: all in status.nudge or the escalation) and a few after.
         explore_on = self.config.help.explore_action
@@ -1601,6 +1602,7 @@ class _Trial:
             tips=[e.tip for e in tips_now],
             recaps=recap_section_lines(self.recap.recaps, self.config.prompt.recap_source,
                                        self.config.prompt.recap_entries),
+            game_knowledge=game_knowledge,
         )
         self.recall = ()
         self.knowledge_notice = None
@@ -1675,6 +1677,8 @@ class _Trial:
             record.extra["goal_notes"] = goal_notes  # logged whatever goal_check says
         record.extra["events_text"] = observation.events_text  # logged whatever event_log says
         record.extra["asked_text"] = observation.asked_text  # logged whatever asked_line says
+        if game_knowledge is not None:
+            record.extra["game_knowledge"] = game_knowledge  # logged whatever game_knowledge says (WP8.33)
         team, opposing = _members(observation.team), _members(observation.opposing)
         record.extra["team"] = team  # for the watch window and viewer; never in the prompt
         record.extra["opposing"] = opposing
@@ -2303,6 +2307,24 @@ class _Trial:
                 notes[goal] = " ".join(note.split())
         return notes
 
+    def _game_knowledge(self) -> str | None:
+        """What the adapter's optional ``game_knowledge`` (WP8.33) says the player has learned in this game,
+        ranked by the words of the goals and side goals (and pinned goals), at most
+        ``prompt.game_knowledge_tokens`` long. Asked on every prompt whatever the switches say
+        (``build_prompt`` shows it only under ``game_knowledge``). A missing method, an empty text or any
+        failure gives None; it must read only, never step the game."""
+        method = getattr(self.adapter, "game_knowledge", None)
+        if method is None:
+            return None
+        words: list[str] = []
+        if self.knowledge is not None:
+            words = list(self.knowledge.pinned) + list(self.knowledge.goals) + list(self.knowledge.side_goals)
+        try:
+            text = method(words, self.config.prompt.game_knowledge_tokens)
+        except Exception:  # noqa: BLE001 - a broken section must never cost a turn
+            return None
+        return text if isinstance(text, str) and text.strip() else None
+
     def _stale_goals(self, turn: int) -> list[str]:
         """The goals and side goals written ``prompt.goal_stale_turns`` turns ago or more (none when that is 0)."""
         limit = self.config.prompt.goal_stale_turns
@@ -2698,6 +2720,7 @@ class _Trial:
         prompt = build_reflection_prompt(
             self.config, self.adapter_text, observation, self.knowledge, recount, reason, turn=turn,
             goal_notes=goal_notes, review=review_ctx, tips=[e.tip for e in self.tips.shown_at(observation.location)],
+            game_knowledge=self._game_knowledge() if self.config.help.game_knowledge else None,
         )
         place_notes = self.config.help.place_notes
         character = bool(getattr(self.config.help, "character", False))
