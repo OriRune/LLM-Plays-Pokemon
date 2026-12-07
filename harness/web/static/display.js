@@ -1,17 +1,66 @@
 /* LLM Plays: the display (WP8.32). It only draws what the server's view model says (harness/web/view.py);
-   every choice of what to show is made there. Text from the run is always set with textContent. */
+   every choice of what to show is made there. Text from the run is always set with textContent.
+
+   WP8.44 adds what only the page can decide: how long each comment stays (the viewer's settings, kept in this
+   browser's localStorage and overridable in the URL), the queue of milestone cards, the story sheet's chapters,
+   and the layouts: ?layout=stream (no controls), obs (a fixed 1920x1080 screen), obs-game (the picture alone),
+   obs-chat (the model's words alone), each with &bg=transparent|solid|rrggbb. */
 (() => {
   "use strict";
   const $ = (s) => document.querySelector(s);
   const TOKEN = document.querySelector('meta[name="llmplays-token"]').content;
   const params = new URLSearchParams(location.search);
   const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  if (params.get("layout") === "stream") document.body.classList.add("stream");
+  const LAYOUT = params.get("layout") || "";
+  const OBS = ["obs", "obs-game", "obs-chat"].includes(LAYOUT);
+  if (LAYOUT === "stream" || OBS) document.body.classList.add("stream");
+  if (OBS) document.body.classList.add("obs", `layout-${LAYOUT}`);
+  const BG = params.get("bg") || "";
+  if (BG === "transparent") { document.documentElement.classList.add("clear"); document.body.classList.add("clear"); }
+  else if (/^#?[0-9a-fA-F]{6}$/.test(BG)) { document.documentElement.style.background = document.body.style.background = "#" + BG.replace("#", ""); document.body.style.backgroundImage = "none"; }
 
   const state = {};
+  let viewed = false;        // the server's whole view has arrived at least once (cards and comments count from it)
   let lastToast = null;      // the newest toast seq already handled (null until the first view)
   let bubbleText = null, typer = null;
   let gameW = 240, gameH = 160;
+
+  /* ------------------------------------------------------- the viewer's settings */
+  // Per browser (localStorage, which may be missing or refuse: every use is wrapped), and per URL for OBS sources,
+  // which have no controls: dwell_min, dwell_max, cps, extra, wait, typing (0/1), cards (0/1), card_s.
+  const VIEWER_KEY = "llmplays.viewer.v1";
+  const SETTINGS = {
+    dwellMin: { def: 4, min: 1, max: 60, url: "dwell_min", label: "Shortest time a comment stays (seconds)" },
+    dwellMax: { def: 20, min: 2, max: 120, url: "dwell_max", label: "Longest time a comment stays (seconds)" },
+    cps: { def: 15, min: 3, max: 60, url: "cps", label: "Reading speed (characters a second)" },
+    extra: { def: 1.5, min: 0, max: 10, url: "extra", label: "Extra time for every comment (seconds)" },
+    maxWaiting: { def: 5, min: 0, max: 30, url: "wait", label: "Comments that may wait their turn (older ones are dropped; 0: always the newest)" },
+    typing: { def: true, url: "typing", label: "Type comments out" },
+    cards: { def: true, url: "cards", label: "Show a card when a milestone or badge is reached" },
+    cardS: { def: 5, min: 1, max: 30, url: "card_s", label: "How long a milestone card stays (seconds)" },
+  };
+  function settle(key, v) {
+    const d = SETTINGS[key];
+    if (typeof d.def === "boolean") return v === true || v === "1" || v === "true" ? true : v === false || v === "0" || v === "false" ? false : d.def;
+    const n = typeof v === "number" ? v : parseFloat(v);
+    return Number.isFinite(n) ? Math.max(d.min, Math.min(d.max, n)) : d.def;
+  }
+  function readSaved() {
+    try { const v = JSON.parse(localStorage.getItem(VIEWER_KEY) || "{}"); return v && typeof v === "object" ? v : {}; } catch (e) { return {}; }
+  }
+  function loadSettings() {
+    const saved = readSaved(), out = {};
+    for (const k of Object.keys(SETTINGS)) out[k] = settle(k, k in saved ? saved[k] : SETTINGS[k].def);
+    for (const k of Object.keys(SETTINGS)) if (params.has(SETTINGS[k].url)) out[k] = settle(k, params.get(SETTINGS[k].url));
+    if (out.dwellMax < out.dwellMin) out.dwellMax = out.dwellMin;
+    return out;
+  }
+  function saveSettings(values) {
+    try { localStorage.setItem(VIEWER_KEY, JSON.stringify(values)); return true; } catch (e) { return false; }
+  }
+  let S = loadSettings();
+  const clamp = (lo, hi, x) => Math.max(lo, Math.min(hi, x));
+  const dwellMs = (text) => 1000 * clamp(S.dwellMin, S.dwellMax, S.extra + String(text || "").length / S.cps);
 
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
   const fmt = (n) => (typeof n === "number" ? n.toLocaleString("en-US") : "-");
@@ -31,7 +80,7 @@
 
   function connect() {
     const es = new EventSource(`/events?token=${encodeURIComponent(TOKEN)}`);
-    es.addEventListener("view", (e) => { const v = JSON.parse(e.data); for (const k of Object.keys(v)) state[k] = v[k]; renderAll(); $("#liveDot").classList.remove("off"); });
+    es.addEventListener("view", (e) => { const v = JSON.parse(e.data); for (const k of Object.keys(v)) state[k] = v[k]; viewed = true; renderAll(); $("#liveDot").classList.remove("off"); });
     es.addEventListener("patch", (e) => { const p = JSON.parse(e.data); for (const k of Object.keys(p)) { state[k] = p[k]; render(k); } });
     es.addEventListener("frame", (e) => { const g = $("#game"); g.src = "data:image/png;base64," + e.data; if (g.hidden) { g.hidden = false; renderLink(); } });
     es.onopen = () => $("#liveDot").classList.remove("off");
@@ -42,7 +91,7 @@
 
   const renderers = { link: renderLink, top: renderTop, control: renderControl, place: renderPlace, goals: renderGoals,
     now: renderNow, party: renderParty, story: renderStory, toast: renderToast, end: renderEnd, cards: renderCards,
-    inspect: renderLook };
+    inspect: renderLook, milestones: renderMilestones, comments: renderComments };
   function render(k) { const f = renderers[k]; if (f) f(); }
   function renderAll() { for (const k of Object.keys(renderers)) render(k); fitGame(); }
 
@@ -165,16 +214,64 @@
     $("#result").textContent = n.result || "";
     if (!n.thinking) $("#ticker").textContent = n.status_kind === "pressing" ? "pressing buttons…" : "";
     else tickClock();
-    const b = n.bubble, box = $("#bubble");
-    const text = b ? b.text : "";
-    box.className = "bubble" + (b ? (b.kind === "reasoning" ? " reasoning" : "") : " empty");
-    if (text === bubbleText) return;
+    if (!state.comments && n.bubble) showBubble(n.bubble);   // a server without the comments section
+    saidLine();
+  }
+
+  /* --------------------------------------------- comments, held long enough to read (WP8.44) */
+  // Each comment (or, in a trial without comments, the reasoning's first sentence) waits its turn in a queue and
+  // stays for its own reading time: S.extra + length / S.cps, between S.dwellMin and S.dwellMax. Comments the bus
+  // replayed to this page are history: only the newest of them is shown, at once. A queue longer than
+  // S.maxWaiting loses its oldest; a comment drops the reasoning sentences still waiting.
+  let lastComment = null, showing = null, showUntil = 0;
+  const waiting = [];
+  function showBubble(item) {
+    const box = $("#bubble"), text = item ? String(item.text || "") : "";
+    showing = item || null;
+    showUntil = item ? Date.now() + dwellMs(text) : 0;
+    box.className = "bubble" + (item ? (item.kind === "reasoning" ? " reasoning" : "") : " empty");
+    if (text === bubbleText) { saidLine(); return; }
     bubbleText = text; clearInterval(typer);
-    if (!b) { box.textContent = "…"; return; }
-    if (reduce) { box.textContent = text; return; }
+    saidLine();
+    if (!item) { box.textContent = "…"; return; }
+    if (reduce || !S.typing) { box.textContent = text; return; }
     let i = 0; box.textContent = "";
     typer = setInterval(() => { i += 2; box.textContent = text.slice(0, i); if (i >= text.length) clearInterval(typer); }, 40);
   }
+  function saidLine() {
+    const parts = [], n = state.now || {};
+    if (showing && typeof showing.turn === "number" && showing.turn !== n.turn) parts.push(`said on turn ${fmt(showing.turn)}`);
+    if (waiting.length) parts.push(`${waiting.length} more waiting`);
+    $("#bubbleSaid").textContent = parts.join(" · ");
+  }
+  function pumpBubble() {
+    if (showing && Date.now() < showUntil) return;
+    const next = waiting.shift();
+    if (next) showBubble(next); else saidLine();
+  }
+  function renderComments() {
+    if (!viewed) return;   // before the server's first view there is nothing to compare with
+    const list = state.comments || [];
+    const newest = list.length ? list[list.length - 1].seq : 0;
+    if (lastComment === null || newest < lastComment) {    // the first view, or a server that started again
+      lastComment = newest;
+      if (list.length && !showing) showBubble(list[list.length - 1]);
+      return;
+    }
+    let replayed = null;
+    for (const c of list) {
+      if (c.seq <= lastComment) continue;
+      if (c.replay) { replayed = c; continue; }
+      if (c.kind === "comment") for (let i = waiting.length - 1; i >= 0; i--) if (waiting[i].kind === "reasoning") waiting.splice(i, 1);
+      waiting.push(c);
+    }
+    lastComment = newest;
+    if (replayed && !waiting.length) showBubble(replayed);
+    if (S.maxWaiting === 0 && waiting.length) { const last = waiting.pop(); waiting.length = 0; showBubble(last); return; }
+    while (waiting.length > S.maxWaiting) waiting.shift();
+    pumpBubble();
+  }
+  setInterval(pumpBubble, 200);
 
   function hpColor(f) { return f > 0.5 ? "var(--hp-good)" : f > 0.2 ? "var(--hp-mid)" : "var(--hp-low)"; }
   function hpRow(m, foe) {
@@ -208,22 +305,112 @@
     $("#party").classList.toggle("nofoe", !(p.foe || []).length);
   }
 
+  /* ------------------------------------------------------ the story strip and sheet (WP8.44) */
+  // The strip shows the newest entry, labelled with its book chapter when a book of this game exists. The sheet
+  // (GET /api/story) lists the sections: a book's chapters (written text, else the digest's gist) with the run's
+  // entries under them, or parts of the run cut at milestones; each folds, the newest open.
+  let storyData = null, storyCount = null, storyLoading = false;
+  async function loadStory() {
+    if (storyLoading) return storyData;
+    storyLoading = true;
+    try {
+      const r = await fetch("/api/story", { headers: { "X-Token": TOKEN } });
+      if (r.ok) storyData = await r.json();
+    } catch (e) { /* the strip keeps what it has */ } finally { storyLoading = false; }
+    renderStoryLine();
+    return storyData;
+  }
+  const hasStory = () => !!((state.story || {}).latest || (storyData && (storyData.sections || []).some((s) => s.written || s.gist || (s.entries || []).length)));
   function renderStory() {
+    const s = state.story || {};
+    const key = `${s.count || 0}|${(state.top || {}).trial || ""}|${(state.link || {}).run || ""}`;
+    if (key !== storyCount) { storyCount = key; loadStory(); }
+    renderStoryLine();
+  }
+  function renderStoryLine() {
     const s = state.story || {}, box = $("#story"), line = $("#storyLine");
-    box.classList.toggle("nostory", !s.latest);
+    const ch = storyData && storyData.latest_chapter;
+    box.classList.toggle("nostory", !hasStory());
     line.textContent = "";
-    if (!s.latest) { line.textContent = "No story yet: it is written every few dozen turns when the run has [story] on."; return; }
+    const chLabel = ch ? `Ch. ${ch.number}${ch.title ? ` "${ch.title}"` : ""}` : "";
+    if (!s.latest) {
+      if (ch) { line.appendChild(el("em", null, `${chLabel}: `)); line.appendChild(document.createTextNode("the book of this game so far (open to read).")); return; }
+      line.textContent = "No story yet: it is written every few dozen turns when the run has [story] on."; return;
+    }
     const l = s.latest;
-    line.appendChild(el("em", null, `Turns ${fmt(l.first_turn)}–${fmt(l.last_turn)}${(l.places || []).length ? " · " + l.places.slice(0, 2).join(", ") : ""}: `));
+    const turns = `Turns ${fmt(l.first_turn)}–${fmt(l.last_turn)}`;
+    line.appendChild(el("em", null, `${chLabel ? chLabel + " · " : ""}${turns}${!chLabel && (l.places || []).length ? " · " + l.places.slice(0, 2).join(", ") : ""}: `));
     line.appendChild(document.createTextNode(l.text));
   }
 
+  /* --------------------------------------------------- milestone cards and the strip (WP8.44) */
+  // A card for every milestone or badge the run reached while this page was open (the server never makes cards for
+  // replayed history), one after another, each for S.cardS seconds.
+  const cardQueue = [];
+  let cardBusy = false, cardT = null;
   function renderToast() {
+    if (!viewed) return;
     const list = state.toast || [];
     const newest = list.length ? list[list.length - 1].seq : 0;
-    if (lastToast === null) { lastToast = newest; return; }
-    for (const t of list) if (t.seq > lastToast) toast(`${t.title}!\n${t.text}`);
-    lastToast = Math.max(lastToast, newest);
+    if (lastToast === null || newest < lastToast) { lastToast = newest; return; }
+    for (const t of list) if (t.seq > lastToast) cardQueue.push(t);
+    lastToast = newest;
+    pumpCards();
+  }
+  function pumpCards() {
+    if (!S.cards) { cardQueue.length = 0; return; }
+    if (cardBusy || !cardQueue.length) return;
+    const t = cardQueue.shift(), card = $("#mcard"), icon = $("#mcardIcon");
+    cardBusy = true;
+    card.className = "mcard" + (t.kind === "badge" ? " is-badge" : "");
+    $("#mcardLabel").textContent = t.kind === "badge" ? "BADGE WON" : "MILESTONE";
+    $("#mcardTitle").textContent = t.title + "!";
+    $("#mcardSub").textContent = t.text || (typeof t.turn === "number" ? `turn ${fmt(t.turn)}` : "");
+    if (t.icon) { icon.src = iconUrl(t.icon); icon.hidden = false; } else { icon.hidden = true; icon.removeAttribute("src"); }
+    card.hidden = false;
+    requestAnimationFrame(() => card.classList.add("show"));
+    clearTimeout(cardT);
+    cardT = setTimeout(() => {
+      card.classList.remove("show");
+      setTimeout(() => { card.hidden = true; cardBusy = false; pumpCards(); }, reduce ? 0 : 450);
+    }, S.cardS * 1000);
+  }
+
+  const CHIPS = 4;
+  function chip(m, cls) {
+    const li = el("li", "chip" + (m.kind === "badge" ? " is-badge" : "") + (cls ? " " + cls : ""));
+    if (m.icon) { const i = el("img"); i.src = iconUrl(m.icon); i.alt = ""; li.appendChild(i); } else li.appendChild(el("span", "star", "★"));
+    li.appendChild(el("span", "t", m.title));
+    li.appendChild(el("span", "n", typeof m.turn === "number" ? `t${fmt(m.turn)}` : "earlier"));
+    li.title = `${m.title}${typeof m.turn === "number" ? `, turn ${fmt(m.turn)}` : ", before this trial"}${m.place ? ` · ${m.place}` : ""}`;
+    return li;
+  }
+  function renderMilestones() {
+    const list = state.milestones || [], box = $("#milesList");
+    box.textContent = "";
+    $("#milesCount").textContent = list.length ? String(list.length) : "";
+    $("#miles").classList.toggle("nomiles", !list.length);
+    if (!list.length) { box.appendChild(el("li", "none", "none yet in this game")); return; }
+    if (list.length > CHIPS) box.appendChild(el("li", "more", `+${list.length - CHIPS} earlier`));
+    list.slice(-CHIPS).forEach((m, i, a) => box.appendChild(chip(m, i === a.length - 1 && !m.earlier ? "newest" : "")));
+  }
+  function openMilestones() {
+    sheet((s) => {
+      s.appendChild(el("h2", null, "Milestones"));
+      s.appendChild(el("p", null, "Read from the game's memory as they latch, never from what the model says. \"Earlier\": reached before this trial began, or before this page could see it."));
+      const list = state.milestones || [];
+      if (!list.length) s.appendChild(el("p", null, "None yet in this game."));
+      const ol = el("ol", "mlist");
+      for (const m of list.slice().reverse()) {
+        const li = el("li", m.kind === "badge" ? "is-badge" : null);
+        if (m.icon) { const i = el("img"); i.src = iconUrl(m.icon); i.alt = ""; li.appendChild(i); } else li.appendChild(el("span", "star", "★"));
+        const body = el("div"); body.appendChild(el("b", null, m.title));
+        body.appendChild(el("span", null, [typeof m.turn === "number" ? `turn ${fmt(m.turn)}` : "earlier", m.place || ""].filter(Boolean).join(" · ")));
+        li.appendChild(body); ol.appendChild(li);
+      }
+      s.appendChild(ol);
+      const row = el("div", "row"); row.append(button("Close")); s.appendChild(row);
+    }, true);
   }
 
   function renderEnd() {
@@ -295,11 +482,28 @@
   /* --------------------------------------------------------------- the frame */
 
   function fitGame() {
-    const box = $("#screen").getBoundingClientRect();
-    const availW = Math.max(gameW, box.width - 36);
+    const g = $("#game"), screen = $("#screen");
+    if (OBS) {
+      // fixed layouts: the largest whole-number scale the screen's fixed box holds (5x in layout=obs at 1920x1080)
+      const pad = LAYOUT === "obs-game" ? 0 : 16;
+      const w = LAYOUT === "obs-game" ? innerWidth : screen.clientWidth, h = LAYOUT === "obs-game" ? innerHeight : screen.clientHeight;
+      const k = Math.max(1, Math.floor(Math.min((w - pad) / gameW, (h - pad) / gameH)));
+      g.style.width = (gameW * k) + "px"; g.style.height = (gameH * k) + "px";
+      return;
+    }
+    const cs = getComputedStyle(screen);
+    // the room inside the screen's padding, less the picture's own 2px border on each side
+    const roomW = screen.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - 4;
+    if (roomW < gameW * 2) {
+      // a phone: the picture fills the width (not a whole-number scale, so a few pixels are wider than others)
+      const w = Math.max(120, Math.floor(roomW));
+      g.style.width = w + "px"; g.style.height = Math.round(w * gameH / gameW) + "px";
+      $("#scaleCap").textContent = `game picture, ${gameW}×${gameH} fitted to the width`;
+      return;
+    }
     const availH = Math.max(gameH, innerHeight - 150);
-    const k = Math.max(1, Math.min(8, Math.floor(Math.min(availW / gameW, innerWidth > 1100 ? availH / gameH : 99))));
-    const g = $("#game"); g.style.width = (gameW * k) + "px"; g.style.height = (gameH * k) + "px";
+    const k = Math.max(1, Math.min(8, Math.floor(Math.min(roomW / gameW, innerWidth > 1100 ? availH / gameH : 99))));
+    g.style.width = (gameW * k) + "px"; g.style.height = (gameH * k) + "px";
     $("#scaleCap").textContent = `game picture, ${gameW}×${gameH} shown at ${k}×`;
   }
   addEventListener("resize", fitGame);
@@ -392,27 +596,115 @@
   $("#cardsBtn").addEventListener("click", openCards);
   $("#pad").addEventListener("click", (e) => { const b = e.target.closest("[data-btn]"); if (b) post("press", { button: b.dataset.btn }); });
 
+  // a written chapter's paragraphs, with *game text* in italics (the writer's only Markdown besides the title)
+  function prose(parent, text) {
+    for (const para of String(text || "").split(/\n\s*\n/)) {
+      const t = para.replace(/\s+/g, " ").trim(); if (!t) continue;
+      const p = el("p", "prose");
+      for (const bit of t.split(/(\*[^*\n]+\*)/)) {
+        if (/^\*[^*]+\*$/.test(bit)) p.appendChild(el("em", null, bit.slice(1, -1))); else if (bit) p.appendChild(document.createTextNode(bit));
+      }
+      parent.appendChild(p);
+    }
+  }
+  const turnsLabel = (a, b) => (typeof a === "number" ? `turns ${fmt(a)}–${fmt(b)}` : "");
+  function storySection(sec, open) {
+    const det = el("details", "chapter"); det.open = open;
+    const sum = el("summary");
+    sum.appendChild(el("b", null, sec.title));
+    const sub = [turnsLabel(sec.first, sec.last), (sec.places || []).slice(0, 3).join(", ")].filter(Boolean).join(" · ");
+    if (sub) sum.appendChild(el("span", "sub", sub));
+    det.appendChild(sum);
+    if ((sec.milestones || []).length) {
+      const ul = el("ul", "chips mini"); for (const m of sec.milestones) ul.appendChild(el("li", "chip", "★ " + m)); det.appendChild(ul);
+    }
+    const w = sec.written;
+    if (w && w.body) prose(det, w.body);
+    else if (w && w.summary) prose(det, w.summary);
+    else if (sec.gist) { const p = el("p", "gist"); p.append(el("b", null, "Not written yet. "), document.createTextNode(sec.gist)); det.appendChild(p); }
+    const entries = sec.entries || [];
+    if (entries.length) {
+      if (w || sec.gist) det.appendChild(el("div", "label entries-head", "Written during the run"));
+      for (const e of entries) {
+        const a = el("article");
+        a.appendChild(el("h3", null, `Turns ${fmt(e.first_turn)}–${fmt(e.last_turn)}${(e.places || []).length ? " · " + e.places.join(", ") : ""}`));
+        prose(a, e.text); det.appendChild(a);
+      }
+    } else if (!w && !sec.gist) det.appendChild(el("p", "gist", "Nothing written for this part yet."));
+    return det;
+  }
   function openStory() {
     sheet(async (s) => {
+      s.classList.add("story-sheet");
       s.appendChild(el("h2", null, "The story so far"));
-      s.appendChild(el("p", null, "Written by the model every few dozen turns from the game's log."));
+      const intro = el("p", null, "Written by the model every few dozen turns from the game's log.");
+      s.appendChild(intro);
+      const row0 = el("div", "row");
+      const openAll = button("Open all", null, () => s.querySelectorAll("details.chapter").forEach((d) => { d.open = true; }));
+      const closeAll = button("Fold all", null, () => s.querySelectorAll("details.chapter").forEach((d) => { d.open = false; }));
+      row0.append(openAll, closeAll, button("Close")); s.appendChild(row0);
       const list = el("div", "chapters"); list.appendChild(el("p", null, "Loading…")); s.appendChild(list);
-      const row = el("div", "row"); row.append(button("Close")); s.appendChild(row);
-      try {
-        const r = await fetch("/api/story", { headers: { "X-Token": TOKEN } });
-        const data = await r.json();
-        list.textContent = "";
-        if (!(data.entries || []).length) list.appendChild(el("p", null, "No story yet."));
-        for (const e of (data.entries || []).slice().reverse()) {
-          const a = el("article");
-          a.appendChild(el("h3", null, `Turns ${fmt(e.first_turn)}–${fmt(e.last_turn)}${(e.places || []).length ? " · " + e.places.join(", ") : ""}`));
-          a.appendChild(document.createTextNode(e.text)); list.appendChild(a);
-        }
-      } catch (err) { list.textContent = `Could not load the story: ${err}`; }
+      const data = await loadStory();
+      list.textContent = "";
+      if (!data) { list.appendChild(el("p", null, "Could not load the story.")); return; }
+      if (data.book) intro.textContent = `Chapters from the book "${data.book.name}" (${data.book.chapters} chapters${data.book.model ? `, ${data.book.model}` : ""}), with what the model wrote during the run under each.`;
+      const secs = (data.sections || []).filter((x) => x.written || x.gist || (x.entries || []).length);
+      if (!secs.length) { list.appendChild(el("p", null, "No story yet: it is written every few dozen turns when the run has [story] on.")); return; }
+      secs.slice().reverse().forEach((sec, i) => list.appendChild(storySection(sec, i === 0)));
     }, true);
   }
-  $("#story").addEventListener("click", () => { if ((state.story || {}).latest) openStory(); });
-  $("#story").addEventListener("keydown", (e) => { if ((e.key === "Enter" || e.key === " ") && (state.story || {}).latest) { e.preventDefault(); openStory(); } });
+  $("#story").addEventListener("click", () => { if (hasStory()) openStory(); });
+  $("#story").addEventListener("keydown", (e) => { if ((e.key === "Enter" || e.key === " ") && hasStory()) { e.preventDefault(); openStory(); } });
+  $("#miles").addEventListener("click", openMilestones);
+  $("#miles").addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openMilestones(); } });
+
+  /* ------------------------------------------------------------- the viewer's settings sheet */
+  function viewerSheet() {
+    sheet((s) => {
+      s.appendChild(el("h2", null, "Viewer settings"));
+      s.appendChild(el("p", null, "For this browser only: they change how the page shows the run, never the run. A setting given in the address (for an OBS source) wins over these."));
+      const form = el("div", "settings"), inputs = {};
+      for (const [k, d] of Object.entries(SETTINGS)) {
+        const lab = el("label"); lab.htmlFor = `vs_${k}`;
+        const inp = el("input"); inp.id = `vs_${k}`;
+        if (typeof d.def === "boolean") { inp.type = "checkbox"; inp.checked = S[k]; lab.append(inp, document.createTextNode(" " + d.label)); lab.className = "check"; }
+        else { inp.type = "number"; inp.min = String(d.min); inp.max = String(d.max); inp.step = "0.5"; inp.value = String(S[k]); lab.append(el("span", null, d.label), inp); }
+        inputs[k] = inp; form.appendChild(lab);
+      }
+      s.appendChild(form);
+      const example = el("p", "muted");
+      const say = () => { const v = gather(); const short = 1000 * clamp(v.dwellMin, v.dwellMax, v.extra + 40 / v.cps), long = 1000 * clamp(v.dwellMin, v.dwellMax, v.extra + 200 / v.cps);
+        example.textContent = `A comment of 40 characters stays ${(short / 1000).toFixed(1)} s, one of 200 characters ${(long / 1000).toFixed(1)} s.`; };
+      const gather = () => { const v = {}; for (const k of Object.keys(SETTINGS)) v[k] = settle(k, typeof SETTINGS[k].def === "boolean" ? inputs[k].checked : inputs[k].value); if (v.dwellMax < v.dwellMin) v.dwellMax = v.dwellMin; return v; };
+      form.addEventListener("input", say); say(); s.appendChild(example);
+      const row = el("div", "row");
+      row.append(button("Save", "go", () => {
+        const v = gather();
+        if (!saveSettings(v)) notice("This browser would not keep the settings (private window or storage off): they hold until the page is reloaded.", true);
+        S = loadSettings(); for (const k of Object.keys(v)) if (!params.has(SETTINGS[k].url)) S[k] = v[k];
+        close(); notice("Viewer settings saved");
+      }), button("Defaults", null, () => { for (const [k, d] of Object.entries(SETTINGS)) { if (typeof d.def === "boolean") inputs[k].checked = d.def; else inputs[k].value = String(d.def); } say(); }), button("Cancel"));
+      s.appendChild(row);
+    });
+  }
+
+  function obsSheet() {
+    sheet((s) => {
+      s.appendChild(el("h2", null, "Layouts for OBS"));
+      s.appendChild(el("p", null, "Add one as a Browser source of 1920×1080 (the chat one at any size). None shows a control. The address carries this viewer's token: keep it on this computer."));
+      const base = `${location.origin}/display?token=${encodeURIComponent(TOKEN)}`;
+      const rows = [["Broadcast screen, 1920×1080", "obs"], ["The game picture only", "obs-game"], ["The model's words only (chat column)", "obs-chat"], ["Everything, no controls", "stream"]];
+      for (const [label, layout] of rows) {
+        const box = el("div", "urlrow"); box.appendChild(el("b", null, label));
+        const inp = el("input"); inp.type = "text"; inp.readOnly = true; inp.value = `${base}&layout=${layout}`;
+        inp.addEventListener("focus", () => inp.select());
+        const copy = button("Copy", null, async () => { try { await navigator.clipboard.writeText(inp.value); notice("Copied"); } catch (e) { inp.select(); notice("Select and copy it by hand (Ctrl+C)", true); } });
+        box.append(inp, copy); s.appendChild(box);
+      }
+      s.appendChild(el("p", "muted", "Add &bg=transparent for no background (panels stay solid), or &bg=00ff00 for a colour. Comment timing in the address: &dwell_min=4&dwell_max=20&cps=15&wait=5; milestone cards: &cards=0 or &card_s=6."));
+      const row = el("div", "row"); row.append(button("Close")); s.appendChild(row);
+    });
+  }
 
   function keysSheet() {
     sheet((s) => {
@@ -427,6 +719,9 @@
   $("#menu").addEventListener("click", (e) => {
     const a = e.target.dataset.act; if (!a) return; $("#menu").hidden = true;
     if (a === "story") openStory();
+    if (a === "milestones") openMilestones();
+    if (a === "viewer") viewerSheet();
+    if (a === "obs") obsSheet();
     if (a === "cards") openCards();
     if (a === "keys") keysSheet();
     if (a === "save") post("save");
@@ -446,17 +741,12 @@
     }
     if (c.looking && e.key === "Escape") { post("inspect", { mode: "end" }); return; }
     if (c.playing && e.key === "Escape") { post("control", { mode: "release" }); return; }
-    if (document.body.classList.contains("stream")) { if (e.key === "s" || e.key === "S") { document.body.classList.remove("stream"); notice("Controls shown"); } return; }
+    if (document.body.classList.contains("stream")) { if (!OBS && (e.key === "s" || e.key === "S")) { document.body.classList.remove("stream"); notice("Controls shown"); } return; }
     if (e.key === " " && !(e.target.closest && e.target.closest("button"))) { e.preventDefault(); if (c.can_send) togglePause(); }
     if ((e.key === "n" || e.key === "N") && c.can_send && c.paused && !c.playing && !c.stepping) post("step");
   });
 
-  let toastT, noticeT;
-  function toast(text) {
-    const t = $("#toast"); t.textContent = "";
-    text.split("\n").forEach((l, i) => { if (i) t.appendChild(el("br")); t.appendChild(document.createTextNode(l)); });
-    t.classList.add("show"); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove("show"), 4000);
-  }
+  let noticeT;
   function notice(text, bad) {
     const n = $("#notice"); n.textContent = text; n.className = "notice" + (bad ? " bad" : ""); n.hidden = false;
     clearTimeout(noticeT); noticeT = setTimeout(() => { n.hidden = true; }, bad ? 6000 : 3500);
@@ -464,5 +754,6 @@
 
   setInterval(tickClock, 250);
   renderAll();
+  showBubble(null);
   connect();
 })();

@@ -81,7 +81,7 @@ button.go:hover { background: #c04860; }
 /* Stage */
 .stage { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 430px); gap: 12px; align-items: start; }
 .screen { display: grid; place-items: center; padding: 14px; background: #080c18; position: relative; min-height: 200px; }
-#game { image-rendering: pixelated; image-rendering: crisp-edges; display: block; max-width: 100%; height: auto; border: 2px solid var(--ink); background: #000; }
+#game { image-rendering: pixelated; image-rendering: crisp-edges; display: block; max-width: calc(100% - 4px); height: auto; border: 2px solid var(--ink); background: #000; box-sizing: content-box; }
 .nogame { position: absolute; inset: 14px; display: grid; place-items: center; text-align: center; padding: 24px; color: var(--dim); }
 .nogame h2 { font-family: var(--display); font-size: 13px; color: var(--amber); line-height: 1.6; margin: 0 0 10px; }
 .nogame p { margin: 0 auto; max-width: 52ch; }
@@ -219,13 +219,68 @@ textarea { min-height: 6em; resize: vertical; }
 .keys { font-family: var(--num); font-size: 19px; color: var(--dim); display: grid; grid-template-columns: auto 1fr; gap: 2px 14px; }
 .keys b { color: var(--cream); font-weight: 400; }
 
-.toast {
-  position: fixed; left: 50%; top: 18%; transform: translate(-50%, -40px); opacity: 0; z-index: 30;
-  font-family: var(--display); font-size: 14px; line-height: 1.6; text-align: center;
-  padding: 16px 22px; background: var(--amber); color: var(--ink); border: 3px solid var(--ink);
-  transition: transform .4s steps(5), opacity .4s steps(5); pointer-events: none; max-width: calc(100% - 32px);
+/* Milestone card (WP8.44): our own framed card, slides in pixel-stepped, the badge's picture from the ROM if any */
+.mcard {
+  position: fixed; left: 50%; top: 16%; transform: translate(-50%, -48px); opacity: 0; z-index: 30;
+  width: min(460px, calc(100% - 32px)); text-align: center; pointer-events: none;
+  padding: 14px 18px 16px; background: var(--amber); color: var(--ink);
+  border: 3px solid var(--ink); box-shadow: inset 3px 3px 0 #f8e0a0, inset -3px -3px 0 #c08820, 0 6px 0 var(--ink);
+  transition: transform .45s steps(6), opacity .45s steps(3);
+  display: grid; gap: 8px; justify-items: center;
 }
-.toast.show { transform: translate(-50%, 0); opacity: 1; }
+.mcard.show { transform: translate(-50%, 0); opacity: 1; }
+.mcard.is-badge { background: var(--teal); box-shadow: inset 3px 3px 0 #a8f0e8, inset -3px -3px 0 #308880, 0 6px 0 var(--ink); }
+.mcard .mlabel { font-family: var(--display); font-size: 9px; letter-spacing: .18em; }
+.mcard .mtitle { font-family: var(--display); font-size: 17px; line-height: 1.5; overflow-wrap: anywhere; }
+.mcard .msub { font-family: var(--num); font-size: 21px; overflow-wrap: anywhere; }
+.mcard .micon { width: 64px; height: 64px; image-rendering: pixelated; }
+
+/* The milestones strip */
+.miles { cursor: pointer; }
+.miles .head { display: flex; justify-content: space-between; align-items: baseline; }
+.miles .count { font-family: var(--num); font-size: 18px; color: var(--dim); }
+.chips { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 3px 8px; background: var(--panel-2);
+  border: 2px solid var(--ink); font-family: var(--num); font-size: 18px; line-height: 1.1; }
+.chip img { width: 20px; height: 20px; image-rendering: pixelated; }
+.chip .star { color: var(--amber); font-family: var(--display); font-size: 9px; }
+.chip .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.chip .n { color: var(--dim); }
+.chip.is-badge { border-color: #205050; }
+.chip.newest { background: #3a3060; box-shadow: inset 2px 2px 0 var(--amber); }
+.chips .more, .chips .none { font-family: var(--num); font-size: 18px; color: var(--dim); align-self: center; }
+.chips.mini { margin: 6px 0 8px; }
+.chips.mini .chip { font-size: 16px; }
+.mlist { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.mlist li { display: grid; grid-template-columns: 32px 1fr; gap: 10px; align-items: center; padding: 6px 10px; background: var(--panel-2); border: 2px solid var(--ink); }
+.mlist img { width: 32px; height: 32px; image-rendering: pixelated; }
+.mlist .star { color: var(--amber); font-family: var(--display); font-size: 12px; text-align: center; }
+.mlist b { display: block; font-family: var(--display); font-size: 10px; line-height: 1.6; color: var(--cream); font-weight: 400; overflow-wrap: anywhere; }
+.mlist span { font-family: var(--num); font-size: 18px; color: var(--dim); }
+.said { font-family: var(--num); font-size: 17px; color: var(--dim); min-height: 1.2em; margin: -6px 0 4px; }
+
+/* Story sheet chapters */
+.story-sheet { width: min(760px, 100%); }
+.chapters details.chapter { background: var(--panel-2); border: 2px solid var(--ink); padding: 8px 12px; }
+.chapters details.chapter > summary { cursor: pointer; display: grid; gap: 2px; list-style-position: outside; }
+.chapters details.chapter > summary b { font-family: var(--display); font-size: 10px; line-height: 1.7; color: var(--teal); font-weight: 400; overflow-wrap: anywhere; }
+.chapters details.chapter > summary .sub { font-family: var(--num); font-size: 18px; color: var(--dim); }
+.chapters .prose { margin: 8px 0 0; color: var(--cream); font-size: 18px; line-height: 1.45; max-width: 68ch; }
+.chapters .prose em { color: var(--amber); }
+.chapters .gist { margin: 8px 0 0; color: var(--dim); }
+.chapters .gist b { color: var(--cream); font-weight: 400; }
+.chapters .entries-head { margin: 12px 0 4px; }
+.chapters details article { margin-top: 8px; padding: 8px 10px; background: var(--panel); border: 2px solid var(--ink); }
+.chapters details article .prose { margin: 0; }
+
+/* Viewer settings and OBS addresses */
+.settings { display: grid; gap: 8px; }
+.settings label { display: grid; grid-template-columns: 1fr 96px; gap: 10px; align-items: center; color: var(--cream); font-size: 16px; }
+.settings label.check { display: flex; gap: 10px; }
+.settings input[type=number] { padding: 4px 6px; }
+.urlrow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 8px; align-items: center; }
+.urlrow b { grid-column: span 2; font-family: var(--display); font-size: 9px; color: var(--teal); font-weight: 400; letter-spacing: .08em; line-height: 1.6; }
+.urlrow input { width: 100%; min-width: 0; font-family: var(--num); font-size: 17px; color: var(--cream); background: #101830; border: 2px solid var(--ink); padding: 6px; }
 .notice { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 25; font-family: var(--num); font-size: 19px;
   background: var(--panel-2); color: var(--cream); border: 2px solid var(--ink); padding: 6px 12px; max-width: calc(100% - 32px); }
 .notice.bad { color: var(--rose); }
@@ -243,14 +298,69 @@ body.stream .controls, body.stream .pad, body.stream .notice, body.stream .look 
   .party.nofoe .team { grid-column: span 2; }
   .foes { grid-column: span 2; }
 }
+/* A phone (WP8.44, checked at 390px): the picture fills the width first, then what the model says, then the rest */
 @media (max-width: 620px) {
+  .wrap { padding-left: max(8px, env(safe-area-inset-left, 0px)); padding-right: max(8px, env(safe-area-inset-right, 0px)); gap: 8px; padding-top: 8px; }
   .party, .team { grid-template-columns: minmax(0, 1fr); }
   .team, .party.nofoe .team, .foes { grid-column: span 1; }
+  .top { padding: 8px 10px; gap: 6px 12px; }
   .brand { font-size: 12px; }
-  .controls { margin-left: 0; }
+  .meta { font-size: 18px; gap: 2px 12px; }
+  .controls { margin-left: 0; gap: 6px; }
+  .controls button, .controls select { padding: 8px 9px; font-size: 9px; }
+  .menu { position: fixed; left: 8px; right: 8px; top: 56px; min-width: 0; max-height: 75vh; overflow: auto; }
   .place h1 { font-size: 13px; }
   .screen { padding: 8px; }
+  .screen .caption { display: none; }
+  .side { display: flex; flex-direction: column; gap: 8px; }
+  .side .now { order: -1; }
+  .frame { padding: 10px; }
+  .pad { grid-template-columns: repeat(3, 56px); }
+  .pad .wide { flex-wrap: wrap; }
+  .band { font-size: 9px; top: 12px; }
+  .endband { bottom: 12px; }
+  .story { grid-template-columns: minmax(0, 1fr) auto; }
+  .story > .label:first-child { display: none; }
+  .settings label { grid-template-columns: 1fr 80px; font-size: 15px; }
+  .scrim { padding: 8px; }
+  .scrim.side .sheet { width: 100%; }
+  .mcard .mtitle { font-size: 14px; }
 }
+
+/* OBS presets (WP8.44): ?layout=obs is a fixed 1920x1080 broadcast screen with the game at 5x (1200x800);
+   obs-game is the picture alone; obs-chat the model's words alone. None has controls (body.stream). */
+html.clear, body.clear { background: transparent !important; background-image: none !important; }
+body.obs { overflow: hidden; }
+body.obs .notice, body.obs .scrim, body.obs .screen .caption, body.obs .menuwrap { display: none !important; }
+body.layout-obs { width: 1920px; height: 1080px; }
+body.layout-obs .wrap { width: 1920px; height: 1080px; max-width: none; padding: 12px 16px; gap: 10px;
+  grid-template-rows: auto 820px auto auto; }
+body.layout-obs .stage { grid-template-columns: 1220px minmax(0, 1fr); height: 820px; gap: 10px; }
+body.layout-obs .screen { height: 820px; padding: 6px; }
+body.layout-obs .side { height: 820px; overflow: hidden; grid-template-rows: auto minmax(0, 1fr) auto auto; gap: 10px; }
+body.layout-obs .goals { overflow: hidden; }
+body.layout-obs .now { min-height: 0; }
+body.layout-obs .party { grid-template-columns: repeat(6, minmax(0, 1fr)) minmax(240px, 1.3fr); }
+body.layout-obs .team { grid-template-columns: repeat(6, minmax(0, 1fr)); grid-column: span 6; }
+body.layout-obs .party.nofoe .team { grid-column: span 7; }
+body.layout-obs .wrap > section.frame:not(.stage) { padding: 8px 12px; }
+
+body.layout-obs-game .wrap { width: 100vw; height: 100vh; max-width: none; padding: 0; display: block; }
+body.layout-obs-game .wrap > :not(.stage), body.layout-obs-game .side { display: none !important; }
+body.layout-obs-game .stage { display: block; height: 100vh; }
+body.layout-obs-game .screen { height: 100vh; padding: 0; background: transparent; border: 0; box-shadow: none; clip-path: none; }
+body.layout-obs-game #game { border: 0; }
+body.layout-obs-game .mcard { top: 8%; }
+
+body.layout-obs-chat .wrap { max-width: none; height: 100vh; overflow: hidden; grid-template-rows: auto minmax(0, 1fr) auto; }
+body.layout-obs-chat .stage { grid-template-columns: minmax(0, 1fr); min-height: 0; overflow: hidden; }
+body.layout-obs-chat .stage > .screen, body.layout-obs-chat .wrap > section.frame:not(.story) { display: none !important; }
+body.layout-obs-chat .side { display: flex; flex-direction: column; gap: 10px; }
+body.layout-obs-chat .side .now { order: -2; }
+body.layout-obs-chat .side .miles { order: -1; }
+body.layout-obs-chat .bubble { font-size: 22px; }
+body.layout-obs-chat .thinks, body.layout-obs-chat .does, body.layout-obs-chat .result { font-size: 18px; }
+
 @media (prefers-reduced-motion: reduce) {
-  .bar > div, .toast { transition: none; }
+  .bar > div, .mcard { transition: none; }
 }

@@ -17,6 +17,17 @@ switch, so no comment in this trial yet and no character sheet) the bubble shows
 the reasoning instead, under the same dwell. While the bus replays what a late subscriber missed, the
 bubble takes the newest at once and no toast is raised for old milestones.
 
+Milestone cards and the milestones strip (WP8.44): a milestone in ``turn_end`` / ``manual_turn`` (``milestones_new``),
+or a badge the ``hud`` shows newly won, becomes a card (``toast``: title, turn, place, the badge's picture) and an
+entry of the ``milestones`` section, which also lists the milestones the trial started with (their turn and place
+are filled in by the server from earlier checkpoints, ``earlier_wanted`` / ``set_earlier``). Old milestones the bus
+replays to a late subscriber are listed, never carded. All from the run's events, never from the model's reply.
+
+Comments for the page's own dwell (WP8.44): every bubble the view offers (a comment, or the reasoning's first
+sentence in a trial without comments) is also kept in the ``comments`` section with a sequence number that never
+restarts, so the page can queue them and hold each as long as its settings say (``display.js``); ``replay`` marks
+the ones the bus replayed, which the page does not queue. The server's own ``now.bubble`` keeps its rule above.
+
 Looking around (WP8.36): the ``cards`` section is the newest ``cards`` event (the run's info cards, with the turn
 they were read before and whether they come from a look-around's copy of the game); the ``inspect`` section follows
 ``inspect_start`` / ``inspect_press`` / ``inspect_end`` (the presses so far, the screen text after the last one, and
@@ -46,7 +57,10 @@ REASONING_CHARS = 600
 """The reasoning sent to the page (it shows two lines of it)."""
 GONE_TEXT = "The run went away: its process ended or closed the bus without a report."
 
-SECTIONS = ("link", "top", "control", "place", "goals", "now", "party", "story", "toast", "end", "cards", "inspect")
+SECTIONS = ("link", "top", "control", "place", "goals", "now", "party", "story", "toast", "end", "cards", "inspect",
+            "milestones", "comments")
+COMMENTS_KEEP = 20
+"""Bubbles kept in the ``comments`` section for the page's queue."""
 INSPECT_KEEP = 40
 """Presses of the current look-around kept in the view (WP8.36); the log has all of them."""
 
@@ -120,6 +134,7 @@ class ViewState:
         self.frame: tuple[int, int, bytes] | None = None
         self.frame_seq = 0
         self.toast_seq = 0  # never restarts: a page open across runs shows each toast once
+        self.comment_seq = 0  # likewise for the comments the page queues
         self._reset_trial()
 
     def _reset_trial(self) -> None:
@@ -133,6 +148,10 @@ class ViewState:
         self._pending: dict[str, Any] | None = None
         self.comments_seen = False
         self.toasts: list[dict[str, Any]] = []
+        self.comments: list[dict[str, Any]] = []
+        self.miles: list[dict[str, Any]] = []  # the milestones strip, oldest first
+        self._badges_have: set[str] | None = None  # badge names the last hud showed as won (None: no hud yet)
+        self.earlier_asked = False  # the server looked up the turns of the milestones the trial started with
         self.ticker = ""
         self.control = False  # a person is playing by hand (the display's "Take control: play")
         self.trial_started_at: float | None = None
@@ -233,9 +252,14 @@ class ViewState:
             return {**d, "operator_dir": str(self.cwd / folder)}
         return d
 
+    def _on_trial_start(self, d: dict[str, Any], now: float) -> None:
+        for name in d.get("milestones") or []:
+            self.miles.append({"name": str(name), "title": milestone_title(str(name)), "turn": None, "place": None,
+                               "kind": "milestone", "icon": None, "earlier": True})
+
     def _on_turn_start(self, d: dict[str, Any], now: float) -> None:
         if "hud" in d:
-            self.hud = d["hud"] if isinstance(d.get("hud"), dict) else None
+            self._take_hud(d["hud"] if isinstance(d.get("hud"), dict) else None, d, now)
         hints = d.get("hints")
         self.hints = [h for h in hints if isinstance(h, dict)] if isinstance(hints, list) else []
         if not self.hints and d.get("hint"):
@@ -246,9 +270,9 @@ class ViewState:
             self.comments_seen = True
 
     def _on_turn_end(self, d: dict[str, Any], now: float) -> None:
+        self._milestones(d, now)
         if isinstance(d.get("hud"), dict):
-            self.hud = d["hud"]
-        self._toasts(d, now)
+            self._take_hud(d["hud"], d, now)
 
     def _on_manual_turn(self, d: dict[str, Any], now: float) -> None:
         self._on_turn_end(d, now)
@@ -327,21 +351,103 @@ class ViewState:
     def look_done_asked(self) -> None:
         self.look_wanted = False
 
-    def _toasts(self, d: dict[str, Any], now: float) -> None:
+    def _place_of(self, d: dict[str, Any]) -> str | None:
+        hud = d.get("hud") if isinstance(d.get("hud"), dict) else self.hud
+        place = (hud or {}).get("place") or self.live.location
+        return str(place) if place else None
+
+    def _badge_icon(self, hud: dict[str, Any] | None, title: str) -> str | None:
+        for b in (hud or {}).get("badges") or []:
+            if isinstance(b, dict) and str(b.get("name") or "").lower() == title.lower():
+                key = b.get("icon_key")
+                return key if isinstance(key, str) and key in self.live.icons else None
+        return None
+
+    def _latch(self, name: str, title: str, kind: str, turn: Any, place: str | None, icon: str | None) -> None:
+        """One milestone or badge reached in this trial: into the strip, and a card unless it is replayed history."""
+        turn = turn if isinstance(turn, int) and not isinstance(turn, bool) else None
+        self.miles.append({"name": name, "title": title, "turn": turn, "place": place, "kind": kind, "icon": icon,
+                           "earlier": False})
         if self.replaying:
             return
-        for name in d.get("milestones_new") or []:
-            self.toast_seq += 1
-            self.toasts.append({"seq": self.toast_seq, "title": milestone_title(str(name)), "text": f"turn {d.get('turn')}"})
+        self.toast_seq += 1
+        text = " · ".join(x for x in (f"turn {turn:,}" if turn is not None else "", place or "") if x)
+        self.toasts.append({"seq": self.toast_seq, "title": title, "text": text, "kind": kind, "turn": turn,
+                            "place": place, "icon": icon})
         del self.toasts[:-TOAST_KEEP]
+
+    def _milestones(self, d: dict[str, Any], now: float) -> None:
+        """The milestones of a ``turn_end``: each new one latched (a card and an entry); any other the event lists as
+        reached that the strip lacks (reached before the bus's replay buffer) listed, its turn looked up later. A name
+        is listed once, and a milestone whose title is a badge already seen won on the hud is not listed again."""
+        hud = d.get("hud") if isinstance(d.get("hud"), dict) else self.hud
+        known = {m["name"] for m in self.miles}
+        titles = {m["title"].lower() for m in self.miles}
+        for name in d.get("milestones_new") or []:
+            name = str(name)
+            title = milestone_title(name)
+            if name in known or title.lower() in titles:
+                continue
+            known.add(name)
+            titles.add(title.lower())
+            icon = self._badge_icon(hud, title)
+            self._latch(name, title, "badge" if icon or name.endswith("_badge") else "milestone", d.get("turn"),
+                        self._place_of(d), icon)
+        for name in d.get("milestones") or []:
+            name = str(name)
+            title = milestone_title(name)
+            if name in known or title.lower() in titles:
+                continue
+            known.add(name)
+            titles.add(title.lower())
+            self.miles.append({"name": name, "title": title, "turn": None, "place": None,
+                               "kind": "milestone", "icon": None, "earlier": True})
+            self.earlier_asked = False
+
+    def _take_hud(self, hud: dict[str, Any] | None, d: dict[str, Any], now: float) -> None:
+        """A new hud: a badge it shows won that the last one did not is a badge card (unless a milestone of the same
+        name made one)."""
+        self.hud = hud
+        if hud is None:
+            return
+        have = {str(b.get("name") or "") for b in hud.get("badges") or [] if isinstance(b, dict) and b.get("have")}
+        before, self._badges_have = self._badges_have, have
+        if before is None:
+            return
+        titles = {m["title"].lower() for m in self.miles}
+        for name in sorted(have - before):
+            if name and name.lower() not in titles:
+                self._latch(f"badge:{name}", name, "badge", d.get("turn"), self._place_of(d), self._badge_icon(hud, name))
+
+    def earlier_wanted(self) -> tuple[Path, list[str]] | None:
+        """The trial folder and the names of the milestones it started with, once, for the server to look up."""
+        folder = self.live.operator_dir
+        names = [m["name"] for m in self.miles if m["earlier"] and m["turn"] is None]
+        if self.earlier_asked or not folder or not names:
+            return None
+        self.earlier_asked = True
+        return Path(folder).parent, names
+
+    def set_earlier(self, found: dict[str, dict[str, Any]]) -> None:
+        """The turns and places ``storybook.earlier_milestones`` found for the milestones the trial started with."""
+        for m in self.miles:
+            info = found.get(m["name"])
+            if m["earlier"] and info:
+                m["turn"], m["place"] = info.get("turn"), info.get("place")
 
     # ------------------------------------------------------------------- the bubble
 
     def _offer(self, item: dict[str, Any], now: float) -> None:
+        self._queue_comment(item)
         if self.replaying or self.bubble is None or self.bubble_since is None or now - self.bubble_since >= BUBBLE_MIN_S:
             self._show(item, now)
         else:
             self._pending = item  # the newest waits; an older one waiting is skipped
+
+    def _queue_comment(self, item: dict[str, Any]) -> None:
+        self.comment_seq += 1
+        self.comments.append({**item, "seq": self.comment_seq, "replay": self.replaying})
+        del self.comments[:-COMMENTS_KEEP]
 
     def _show(self, item: dict[str, Any], now: float) -> None:
         self.bubble, self.bubble_since, self._pending = item, now, None
@@ -443,6 +549,8 @@ class ViewState:
             "end": end,
             "cards": dict(self.cards) if self.cards is not None else None,
             "inspect": {**self.look, "wanted": self.look_wanted},
+            "milestones": [dict(m) for m in self.miles],
+            "comments": [dict(c) for c in self.comments],
         }
         return clean(out)
 

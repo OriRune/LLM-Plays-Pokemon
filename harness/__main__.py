@@ -230,6 +230,9 @@ def _parser() -> argparse.ArgumentParser:
     ui.add_argument("run_dir", type=Path, nargs="?", default=Path("runs"),
                     help="a run folder, a trial folder, or a folder of runs (the newest live one; default: runs)")
     ui.add_argument("--port", type=int, default=0, help="the port to listen on (default: a free one)")
+    ui.add_argument("--books", type=Path, action="append", default=[],
+                    help="a folder of story books (tools/story_book.py chapters --out) for the story sheet; "
+                         "<runs>/.books is always looked in (may be given more than once)")
 
     view = sub.add_parser("view", help="open a window on a finished trial, one turn at a time")
     view.add_argument("trial_dir", type=Path, help="a trial folder (runs/<run>/trial_1), or a run folder with one trial")
@@ -318,7 +321,7 @@ def main(
             if not 0 <= args.port <= 65535:
                 _err("error: --port must be from 0 to 65535")
                 return EXIT_CONFIG
-            return serve(args.run_dir, port=args.port, say=_err, out=_out)
+            return serve(args.run_dir, port=args.port, say=_err, out=_out, books=args.books)
         if args.command == "save":
             return _cmd_save(args, adapter_factory)
         if args.command == "saves":

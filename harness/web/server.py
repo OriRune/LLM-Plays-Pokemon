@@ -28,6 +28,14 @@ Endpoints: ``GET /display`` (``?layout=stream`` for no controls), ``/static/<fil
 ``tip`` (``{"text", "places", "turns"}``), ``tip_edit`` (the same with ``"id"``), ``tip_on``, ``tip_off``,
 ``tip_remove`` (``{"id"}``; remove also ``"all"``), ``checkpoint_load`` (``{"file", "confirm": true}``).
 
+Polish (WP8.44): ``/display`` also takes ``layout=obs`` (a fixed 1920x1080 broadcast screen), ``layout=obs-game``
+(the game picture alone at a whole-number scale) and ``layout=obs-chat`` (the model's words, goals and milestones
+only), none with controls, and ``bg=transparent`` (or ``solid``, or a ``#rrggbb`` colour); the page's own settings
+(comment dwell, milestone cards) come from ``localStorage`` and may be given in the URL (``display.js``).
+``/api/story`` gives the entries, the sections of the story sheet (the chapters of a book from ``tools/story_book.py``
+found under ``<runs>/.books`` or ``ui --books DIR``, else parts cut at milestones) and the milestones
+(``harness.web.storybook``).
+
 Looking around (WP8.36): ``POST /api/cards`` asks the run for its info cards (operator kind ``cards``; they come as
 the ``cards`` section of the view, at the next turn boundary or at once while paused). ``POST /api/inspect``
 (``{"mode": "start" | "end"}``; also ``control`` with ``{"mode": "look"}``, and ``release`` while looking) starts a
@@ -74,14 +82,14 @@ from http import HTTPStatus
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any, Callable, Sequence
 from urllib.parse import parse_qs, unquote, urlsplit
 
 from harness.core.operator import write_command
 from harness.core.story import read_story_chain
 from harness.core.tips import LIBRARY_DIR, operator_tip, tip_payload, tip_ref
 from harness.live.bus import BusClient, NoLiveRun, find_live, read_live_info
-from harness.web import console, models, settings
+from harness.web import console, models, settings, storybook
 from harness.web.launcher import LaunchError, Launcher
 from harness.web.view import GONE_TEXT, SECTIONS, ViewState, clean
 
@@ -199,7 +207,7 @@ class UiServer:
                  poll_s: float = POLL_S, say: Callable[[str], None] | None = None,
                  client_factory: Callable[[Path], Any] = BusClient, configs_dir: Path | str | None = None,
                  launcher: Launcher | None = None, environ: dict[str, str] | None = None,
-                 fetch: Callable[[str, Any], Any] | None = None):
+                 fetch: Callable[[str, Any], Any] | None = None, books: Sequence[Path | str] = ()):
         self.path = Path(path)
         self.prefer: Path | None = None  # a run the launcher started: watched in place of the newest live one
         self.token = token or secrets.token_urlsafe(18)
@@ -227,6 +235,8 @@ class UiServer:
         # the settings page (WP8.40)
         self.configs_dir = Path(configs_dir) if configs_dir is not None else CONFIGS_DIR
         self.runs_dir = runs_root(self.path)
+        # story books (``tools/story_book.py chapters --out``) for the story sheet (WP8.44)
+        self.books_dirs = [self.runs_dir / storybook.BOOKS_DIR] + [Path(b) for b in books]
         self.environ = environ
         self.fetch = fetch or models.http_json
         self.launcher = launcher or Launcher(repo_root=REPO_ROOT, configs_dir=self.configs_dir, runs_dir=self.runs_dir,
@@ -396,6 +406,7 @@ class UiServer:
                 c.put_frame(text)
 
     def _publish_patch(self) -> None:
+        self._earlier_milestones()
         with self.lock:
             self.view.tick()
             view = self.view.view()
@@ -805,7 +816,7 @@ class UiServer:
             return {"ok": True, "said": f"Watching {target.name}."}
         raise KeyError(action)
 
-    def story(self) -> list[dict[str, Any]]:
+    def story_entries(self) -> list[Any]:
         with self.lock:
             folder = self.view.live.operator_dir
             entries = list(self.view.live.story)
@@ -816,8 +827,52 @@ class UiServer:
                 chain = []
             if chain:
                 entries = chain
+        return entries
+
+    def story(self) -> list[dict[str, Any]]:
         return [{"first_turn": e.first_turn, "last_turn": e.last_turn, "places": list(e.places), "text": e.text}
-                for e in entries]
+                for e in self.story_entries()]
+
+    def story_sheet(self) -> dict[str, Any]:
+        """``GET /api/story``: the entries (oldest first, as before), the book written from this game if one is found
+        (``storybook.find_book``), the sheet's sections (book chapters, else parts cut at milestones), the milestones,
+        and the chapter of the newest entry for the story strip (WP8.44)."""
+        entries = self.story_entries()
+        trial = self.live_trial()
+        try:
+            folder = storybook.find_book(self.books_dirs, trial)
+            book = storybook.read_book(folder) if folder is not None else None
+        except OSError:
+            book = None
+        with self.lock:
+            miles = [dict(m) for m in self.view.miles]
+        latest = entries[-1] if entries else None
+        if latest is not None:
+            chapter = storybook.chapter_of(book, latest.first_turn)
+        else:  # no entries in this run: the book's last chapter
+            chapter = storybook.chapter_of(book, book["chapters"][-1]["first"]) if book and book["chapters"] else None
+        return {
+            "entries": [{"first_turn": e.first_turn, "last_turn": e.last_turn, "places": list(e.places), "text": e.text}
+                        for e in entries],
+            "book": None if book is None else {k: book[k] for k in ("name", "model", "first_turn", "last_turn")}
+            | {"chapters": len(book["chapters"])},
+            "sections": storybook.sections(entries, book, miles),
+            "milestones": miles,
+            "latest_chapter": chapter,
+        }
+
+    def _earlier_milestones(self) -> None:
+        """Fill in the turn and place of the milestones the trial started with, from earlier checkpoints (once)."""
+        with self.lock:
+            wanted = self.view.earlier_wanted()
+        if wanted is None:
+            return
+        trial, names = wanted
+        found = storybook.earlier_milestones(trial, names)
+        if found:
+            with self.lock:
+                if self.view.live.operator_dir and Path(self.view.live.operator_dir).parent == trial:
+                    self.view.set_earlier(found)
 
 
 class _Handler(BaseHTTPRequestHandler):
@@ -902,7 +957,7 @@ class _Handler(BaseHTTPRequestHandler):
                 return self._refuse(HTTPStatus.NOT_FOUND, "no such icon")
             return self._send(HTTPStatus.OK, png, "image/png", {"Cache-Control": "private, max-age=3600"})
         if route == "/api/story":
-            return self._json(HTTPStatus.OK, {"entries": self.ui.story()})
+            return self._json(HTTPStatus.OK, self.ui.story_sheet())
         if route == "/console":
             return self._page("console.html")
         if route.startswith("/api/console/"):
@@ -1048,18 +1103,19 @@ def _int(text: str | None, default: int | None) -> int | None:
 
 
 def serve(path: Path | str, *, port: int = 0, say: Callable[[str], None] | None = None,
-          out: Callable[[str], None] | None = None) -> int:
+          out: Callable[[str], None] | None = None, books: Sequence[Path | str] = ()) -> int:
     """``python -m harness ui``: run the server until Ctrl-C. Returns the exit code."""
     say = say or (lambda text: print(text, file=sys.stderr, flush=True))
     out = out or (lambda text: print(text, flush=True))
     try:
-        ui = UiServer(path, port=port, say=say)
+        ui = UiServer(path, port=port, say=say, books=books)
     except OSError as exc:
         say(f"error: could not listen on 127.0.0.1:{port} ({exc})")
         return 2
     ui.start()
     out(f"LLM Plays viewer: {ui.url}")
     out(f"Stream layout (no controls): {ui.url}&layout=stream")
+    out(f"OBS at 1920x1080: {ui.url}&layout=obs (also layout=obs-game, layout=obs-chat; &bg=transparent)")
     out(f"Console: {ui.console_url}")
     out(f"Settings and launcher: {ui.settings_url}")
     say("Open the address in a browser on this computer. Ctrl-C stops the viewer; the run goes on.")

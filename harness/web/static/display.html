@@ -34,10 +34,13 @@
         <button id="menuBtn" type="button" aria-haspopup="true" aria-expanded="false" title="More">≡</button>
         <div id="menu" class="menu frame" hidden>
           <button type="button" data-act="story">The story so far</button>
+          <button type="button" data-act="milestones">Milestones</button>
           <button type="button" data-act="cards" class="needs-run">Info cards (party, bag, badges)</button>
           <button type="button" data-act="save" class="needs-run">Save now</button>
           <button type="button" data-act="quit" class="needs-run">Save and stop…</button>
           <button type="button" data-act="stream">Stream layout (no controls)</button>
+          <button type="button" data-act="viewer">Viewer settings (this browser)</button>
+          <button type="button" data-act="obs">Layouts for OBS…</button>
           <button type="button" data-act="keys">Keys</button>
           <button type="button" data-act="console">Console (opens a new tab)</button>
           <button type="button" data-act="settings">Settings and launcher (new tab)</button>
@@ -79,10 +82,16 @@
       <div class="frame now" aria-live="polite">
         <div class="head"><div class="label">Now</div><div class="turn" id="nowTurn"></div></div>
         <div class="bubble empty" id="bubble"></div>
+        <div class="said" id="bubbleSaid"></div>
         <div class="ticker" id="ticker"></div>
         <div class="thinks"><b>THINKS</b><span id="thinks"></span></div>
         <div class="does"><b>DOES</b><code id="does"></code></div>
         <div class="result"><b>RESULT</b><span id="result"></span></div>
+      </div>
+
+      <div class="frame miles" id="miles" tabindex="0" role="button" aria-label="Open the list of milestones">
+        <div class="head"><div class="label">Milestones</div><div class="count" id="milesCount"></div></div>
+        <ol class="chips" id="milesList"></ol>
       </div>
     </div>
   </section>
@@ -99,7 +108,12 @@
   </section>
 </div>
 
-<div id="toast" class="toast" role="status"></div>
+<div id="mcard" class="mcard" role="status" aria-live="polite" hidden>
+  <div class="mlabel" id="mcardLabel">MILESTONE</div>
+  <img id="mcardIcon" class="micon" alt="" hidden>
+  <div class="mtitle" id="mcardTitle"></div>
+  <div class="msub" id="mcardSub"></div>
+</div>
 <div id="notice" class="notice" role="status" hidden></div>
 <div id="scrim" class="scrim" hidden></div>
 <script src="/static/display.js"></script>

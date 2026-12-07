@@ -142,7 +142,13 @@ def test_the_view_from_a_recorded_fake_run(tmp_path, monkeypatch, capsys):
     assert v["party"]["team"][0]["name"] == "Walker" and v["party"]["team"][0]["icon"] == "7" and v["party"]["foe"] == []
     assert v["now"]["actions"] and v["now"]["reasoning"] == "Walk on. The end is near."
     assert v["now"]["bubble"] == {"text": "Walk on.", "kind": "reasoning", "turn": 1}      # no comments: the first sentence, held
-    assert [t["title"] for t in v["toast"]] == ["Reached End"]
+    # WP8.44: the corridor's first badge is won on the way (its hud says so) and the milestone at the end: two cards
+    assert [t["title"] for t in v["toast"]] == ["First Badge", "Reached End"]
+    badge = v["toast"][0]
+    assert badge["kind"] == "badge" and badge["icon"] == "badge:0" and badge["place"].startswith("Corridor")
+    assert [(m["title"], m["kind"], m["earlier"]) for m in v["milestones"]] == [("First Badge", "badge", False),
+                                                                             ("Reached End", "milestone", False)]
+    assert v["milestones"][1]["turn"] == turns and v["comments"][-1]["text"] == "Walk on."
     assert v["end"]["head"] == "PASSED" and "window" not in v["end"]["text"]
     assert v["control"]["can_send"] is False                                              # the trial is over
     assert view.icon("badge:0") == _png()
