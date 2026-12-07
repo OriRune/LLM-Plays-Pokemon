@@ -625,9 +625,33 @@ class _ActiveHint:
     """Prompts it was shown in that the model answered (a prompt the server never answered does not count)."""
     inherited: bool = False
     """Carried in from a checkpoint a trial was resumed from, and not yet shown in this trial."""
+    turns: int | None = None
+    """How many prompts show it, when the operator set it (a ``turns: N`` line); None: ``prompt.hint_turns``."""
 
     def to_json(self) -> dict[str, Any]:
-        return {"turn": self.turn, "text": self.text, "shown": self.shown}
+        out: dict[str, Any] = {"turn": self.turn, "text": self.text, "shown": self.shown}
+        if self.turns is not None:
+            out["turns"] = self.turns
+        return out
+
+    def limit(self, default: int) -> int:
+        return default if self.turns is None else self.turns
+
+
+def hint_text_and_turns(text: str) -> tuple[str, int | None]:
+    """An operator's hint and the count of prompts it asked to be shown in: a line ``turns: N`` (any case,
+    N at least 1) sets it and is not part of the hint; every other line is the hint, joined with spaces.
+    Without such a line, or with one that is not a whole number of at least 1, the count is None (then
+    ``prompt.hint_turns``) and a line that does not parse stays in the text."""
+    words: list[str] = []
+    turns: int | None = None
+    for line in (text or "").splitlines():
+        key, sep, rest = line.partition(":")
+        if sep and key.strip().lower() == "turns" and rest.strip().isdigit() and int(rest.strip()) >= 1:
+            turns = int(rest.strip())
+        elif line.strip():
+            words.append(line.strip())
+    return " ".join(" ".join(words).split()), turns
 
 
 @dataclass(frozen=True)
@@ -1272,6 +1296,8 @@ class _Trial:
         self._carry_changes: list[dict[str, Any]] = []
         # and for the next model prompt
         self._hints: list[str] = []
+        self._carried_hint_turns: int | None = None  # ``_hint_turns`` of the hints the last carry took
+        self._hint_turns: int | None = None  # the largest ``turns: N`` of the queued hints (``hint_text_and_turns``)
         self._operator_notes: list[str] = []
         self._active_hints: list[_ActiveHint] = []  # hints being shown for ``prompt.hint_turns`` turns
         # the tips: the config's (help.tips) and the operator's (WP8.29)
@@ -1465,7 +1491,8 @@ class _Trial:
         # The hints the model is shown this turn: the one just given and any earlier one still in its
         # ``prompt.hint_turns`` (a hint carried from a checkpoint a trial resumed from is logged as given now).
         if hint:
-            self._active_hints.append(_ActiveHint(turn, hint))
+            self._active_hints.append(_ActiveHint(turn, hint, turns=self._carried_hint_turns))
+            self._carried_hint_turns = None
         hint, hints_shown, inherited = self._hints_for_prompt(turn)
         for text in inherited:
             self.trial.log_intervention(turn, "hint", text)
@@ -3098,8 +3125,12 @@ class _Trial:
     def _hints_state(self, turn: int) -> list[dict[str, Any]]:
         """The hints a checkpoint after ``turn`` keeps: those still being shown, and those given but not
         yet shown (they will be shown on turn ``turn + 1``)."""
-        kept = [h.to_json() for h in self._active_hints if h.shown < self.config.prompt.hint_turns]
-        return kept + [{"turn": turn + 1, "text": text, "shown": 0} for text in self._hints]
+        kept = [h.to_json() for h in self._active_hints if h.shown < h.limit(self.config.prompt.hint_turns)]
+        queued = [{"turn": turn + 1, "text": text, "shown": 0} for text in self._hints]
+        if queued and self._hint_turns is not None:
+            for q in queued:
+                q["turns"] = self._hint_turns
+        return kept + queued
 
     def _inherit_hints(self, checkpoint: Path) -> None:
         """A trial resumed with its memory also keeps the hints the checkpoint was still showing, with
@@ -3113,9 +3144,13 @@ class _Trial:
             if not isinstance(item, dict):
                 continue
             turn, text, shown = item.get("turn"), item.get("text"), item.get("shown", 0)
+            turns = item.get("turns")
+            if not (isinstance(turns, int) and not isinstance(turns, bool) and turns >= 1):
+                turns = None
+            limit = self.config.prompt.hint_turns if turns is None else turns
             if (isinstance(turn, int) and not isinstance(turn, bool) and isinstance(text, str) and text.strip()
-                    and isinstance(shown, int) and not isinstance(shown, bool) and 0 <= shown < self.config.prompt.hint_turns):
-                self._active_hints.append(_ActiveHint(turn, text.strip(), shown, inherited=True))
+                    and isinstance(shown, int) and not isinstance(shown, bool) and 0 <= shown < limit):
+                self._active_hints.append(_ActiveHint(turn, text.strip(), shown, inherited=True, turns=turns))
 
     def _hints_for_prompt(self, turn: int) -> tuple[str | None, list[dict[str, Any]], list[str]]:
         """The hint text for this turn's prompt, the list for ``extra["hints_shown"]`` and the texts of
@@ -3123,7 +3158,7 @@ class _Trial:
         prompts (turns the model answered); one given on an earlier turn carries its turn as a label,
         newest last, and the hints are joined with spaces."""
         limit = self.config.prompt.hint_turns
-        active = [h for h in self._active_hints if h.shown < limit]
+        active = [h for h in self._active_hints if h.shown < h.limit(limit)]
         parts = [h.text if h.turn == turn else f"(hint given on turn {h.turn}) {h.text}" for h in active]
         shown = [{"turn": h.turn, "text": h.text, "nth": h.shown + 1} for h in active]
         inherited = [h.text for h in active if h.inherited]
@@ -3144,7 +3179,7 @@ class _Trial:
         for h in self._active_hints:
             if (h.turn, h.text) in keys:
                 h.shown += 1
-        self._active_hints = [h for h in self._active_hints if h.shown < self.config.prompt.hint_turns]
+        self._active_hints = [h for h in self._active_hints if h.shown < h.limit(self.config.prompt.hint_turns)]
 
     def _op_status(self, status: dict[str, Any]) -> None:
         """``status.json`` for a person at a shell, with the tips as ``operator DIR status`` lists them."""
@@ -3528,6 +3563,7 @@ class _Trial:
             if intervention is None or intervention.kind == "hint":
                 intervention = Intervention("hint", hint)
         out = (intervention, hint, note, self._carry_ops, self._carry_changes)
+        self._carried_hint_turns, self._hint_turns = self._hint_turns, None
         self._hints, self._operator_notes = [], []
         self._carry_ops, self._carry_changes, self._carry_intervention = [], [], None
         return out
@@ -3554,7 +3590,10 @@ class _Trial:
         result: list[str] = []
         extra: dict[str, Any] = {}
         if kind == "hint":
-            self._hints.append(" ".join(text.split()))
+            hint_text, hint_turns = hint_text_and_turns(text)
+            self._hints.append(hint_text)
+            if hint_turns is not None:
+                self._hint_turns = max(self._hint_turns or 0, hint_turns)
             self._carry_ops.append({"kind": "hint", "text": text})
             self._carry_intervention = Intervention("hint", text)
             self.detector.intervene("hint")

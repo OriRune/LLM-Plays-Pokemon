@@ -104,7 +104,8 @@ EDITORS = {
     "goals": ("The model's goals: one per line, at most 5", "Enter new line · Ctrl+Enter or Ctrl+S save · Esc cancel", True),
     "side_goals": ("The model's side goals: one per line, at most 5", "Enter new line · Ctrl+Enter or Ctrl+S save · Esc cancel", True),
     "pinned": ("Pinned goals, only you can change them: one per line, at most 5; saving nothing clears them", "Enter new line · Ctrl+Enter or Ctrl+S save · Esc cancel", True),
-    "hint": ("A hint for the model's next prompt", "Enter send · Esc cancel", False),
+    "hint": ("A hint for the model: text first; a line turns: N shows it N turns (else 10)",
+             "Enter new line · Ctrl+Enter or Ctrl+S send · Esc cancel", True),
     "command": ("A command for the game (testing only; 'help' lists them)", "Enter send · Esc close", False),
     "tip": ("A new tip: text first; places (a, b) and turns may stay empty",
             "Enter new line · Ctrl+Enter or Ctrl+S add · Esc cancel", True),
@@ -560,7 +561,7 @@ class LiveWindow:
             self.editor = None if editor.kind == "hint" else editor
         elif editor.kind == "hint":
             if s.send_operator("hint", text):
-                s.save_notice, s.save_notice_at = "hint sent: it goes into the next prompt", None
+                s.save_notice, s.save_notice_at = "hint sent: it goes into the next prompts", None
             self.editor = None
         else:
             if s.send_operator("command", text):

@@ -104,7 +104,7 @@ def test_every_key_reaches_the_editor(tmp_path):
 
 def test_a_one_line_editor_ignores_up_and_down_and_enter_sends_the_whole_text(tmp_path):
     window, op = console(tmp_path)
-    key(window, pygame.K_h)
+    key(window, pygame.K_c)  # the command editor (the hint editor takes lines since Dec 6, 2026)
     type_text(window, "try the dor")
     for _ in range(2):
         key(window, pygame.K_LEFT)
@@ -114,7 +114,7 @@ def test_a_one_line_editor_ignores_up_and_down_and_enter_sends_the_whole_text(tm
     key(window, pygame.K_DOWN)
     assert window.editor.caret == caret and window.editor.text == "try the door"
     key(window, pygame.K_RETURN)
-    assert sent(op) == [("hint", "try the door")]
+    assert sent(op) == [("command", "try the door")]
 
 
 def test_the_command_editor_edits_at_the_caret_and_still_starts_afresh_after_an_answer(tmp_path):
@@ -182,7 +182,7 @@ def test_ctrl_v_pastes_at_the_caret(tmp_path, monkeypatch):
     key(window, pygame.K_v, "\x16", CTRL)
     assert window.editor.text == "xA\nBy" and window.editor.caret == 4
     key(window, pygame.K_ESCAPE)
-    key(window, pygame.K_h)
+    key(window, pygame.K_c)
     type_text(window, "ab")
     key(window, pygame.K_LEFT)
     key(window, pygame.K_v, "\x16", CTRL)

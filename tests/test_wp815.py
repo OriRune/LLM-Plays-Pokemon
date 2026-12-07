@@ -263,8 +263,8 @@ def _hint_run(tmp_path, hint_turns, budget=6, *, script=None, game=None, text="U
     return result, model, trial, config
 
 
-def test_hint_turns_is_validated_with_a_default_of_three():
-    assert PromptConfig().hint_turns == 3 and PromptConfig(hint_turns=1).hint_turns == 1
+def test_hint_turns_is_validated_with_a_default_of_ten():
+    assert PromptConfig().hint_turns == 10 and PromptConfig(hint_turns=1).hint_turns == 1
     with pytest.raises(ConfigError):
         PromptConfig(hint_turns=0)
     with pytest.raises(ConfigError):

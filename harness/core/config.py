@@ -760,9 +760,11 @@ class PromptConfig:
     """Place notes: notes kept per place; at the cap the oldest is dropped."""
     place_note_tokens: int = 40
     """Place notes: a note is cut past this many tokens (estimated), and the model is told."""
-    hint_turns: int = 3
+    hint_turns: int = 10
     """An operator's hint is shown in this many of the model's prompts (counting turns in which the server
-    answered), each time labelled with the turn it was given on. 1 shows it once."""
+    answered), each time labelled with the turn it was given on. 1 shows it once. A hint may set its own
+    count with a line ``turns: N`` (``loop.hint_text_and_turns``). 3 until Dec 6, 2026: the user found that
+    one errand (putting a Pokémon first in the party) spans more turns than that."""
     target_with_goals: bool = False
     """With ``help.explore_target`` and ``help.knowledge_base``: show the exploration target's line as
     the last line of "Your goals" and not at the end of "Explored so far". The words do not change."""

@@ -184,7 +184,8 @@ def _parser() -> argparse.ArgumentParser:
     operator.add_argument("--places", default=None,
                           help="tip, tip_edit: show the tip only in these places, comma-separated (\"Mt. Moon,Route 4\")")
     operator.add_argument("--turns", type=int, default=None,
-                          help="tip, tip_edit: the tip ends after it was shown on this many model turns")
+                          help="tip, tip_edit: the tip ends after it was shown on this many model turns; "
+                               "hint: show it in this many prompts (default prompt.hint_turns, 10)")
 
     summary = sub.add_parser("summary", help="rebuild summary.json from a run folder and print it")
     summary.add_argument("run_dir", type=Path)
@@ -867,6 +868,10 @@ def _cmd_operator(args: argparse.Namespace) -> int:
         text = "\n".join(args.text) if kind in ("goals", "side_goals", "set_aside", "pinned") else " ".join(args.text)
         if kind in ("press", "hint", "command", "checkpoint_load") and not text.strip():
             raise ConfigError(f"operator {args.kind} needs text")
+        if kind == "hint" and args.turns is not None:
+            if args.turns < 1:
+                raise ConfigError("operator hint: --turns must be at least 1")
+            text = f"{text}\nturns: {args.turns}"
         write_command(folder, kind, text)
     _out(f"sent {args.kind} to {trial}")
     return EXIT_OK

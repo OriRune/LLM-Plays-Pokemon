@@ -149,14 +149,17 @@ def test_the_goals_editor_is_prefilled_and_keys_are_text_while_it_is_open(tmp_pa
     assert sent(op) == [("goals", "")]
 
 
-def test_the_hint_editor_sends_one_line(tmp_path):
+def test_the_hint_editor_takes_a_turns_line_and_sends_with_ctrl_enter(tmp_path):
     window, op = console(tmp_path)
     key(window, pygame.K_h)
     type_text(window, "try the door")
-    key(window, pygame.K_RETURN)
-    assert window.editor is None and sent(op) == [("hint", "try the door")]
+    key(window, pygame.K_RETURN)  # a new line, as in the goals and tips editors
+    type_text(window, "turns: 15")
+    assert window.editor is not None and sent(op) == []
+    key(window, pygame.K_RETURN, mod=pygame.KMOD_LCTRL)
+    assert window.editor is None and sent(op) == [("hint", "try the door\nturns: 15")]
     key(window, pygame.K_h)
-    key(window, pygame.K_RETURN)  # an empty hint is not sent
+    key(window, pygame.K_RETURN, mod=pygame.KMOD_LCTRL)  # an empty hint is not sent
     assert window.editor is None and sent(op) == []
 
 
