@@ -95,6 +95,10 @@ def _load(name: str):
     key = f"_secprobe_{name}"
     if key in sys.modules:
         return sys.modules[key]
+    if name == "probe_history" and "_secprobe_probe_memory" in sys.modules:
+        # probe_history loads probe_memory under its own name; hand it this one (a second load would set the
+        # replay harness's path again after ``harness`` is imported)
+        sys.modules.setdefault("_histprobe_probe_memory", sys.modules["_secprobe_probe_memory"])
     spec = importlib.util.spec_from_file_location(key, ROOT / "tools" / f"{name}.py")
     mod = importlib.util.module_from_spec(spec)
     sys.modules[key] = mod
@@ -121,6 +125,7 @@ COST_PER_CALL = 0.00015
 ARM_PARTS: dict[str, tuple[str, ...]] = {
     "A": (), "N": ("no_notes",), "G": ("no_notes", "learned"), "R": ("recap",), "GR": ("no_notes", "learned", "recap"),
     "H1": ("hide_goal1",), "H2": ("hide_goal1", "hide_target"),
+    "T": ("tie_replace",), "T+": ("tie_add",),
 }
 DEFAULT_ARMS = "A,N,G,R,GR"
 COMPARISONS = (("A", "N"), ("A", "G"), ("A", "R"), ("A", "GR"), ("N", "G"))
@@ -164,6 +169,25 @@ STUDIES: dict[str, dict[str, Any]] = {
              "measures": {s: FIELD for s in HIDE_WINDOWS}, "bar": HIDE_BAR_TEXT, "over_only": True, "seed": 6909,
              "seed_offset": 9, "cap": 0.15, "replay": "own"},
 }
+TIE_RUNS = {"vermilion": "20261206-190256_Qwen4-35B-A3B-UD-Q4_K_M_resume_full",
+            "route25": "20261206-215512_Qwen4-35B-A3B-UD-Q4_K_M_resume_full",
+            "route4": "20261205-023304_Qwen4-35B-A3B-UD-Q4_K_M_resume_full"}
+TIE_CATCH = (TIE_RUNS["vermilion"], 8061, 8075)
+TIE_ROUTE25 = (TIE_RUNS["route25"], 8330, 8600, 15)
+TIE_NAMED = ((TIE_RUNS["vermilion"], 7730, 8117), (TIE_RUNS["route4"], 2100, 2700))
+TIE_NAMED_N = 15
+TIE_BAR_TEXT = ("Fixed before sampling: a large effect is T or T+ at least 20 percentage points over A in the share of "
+                "toward_goal over the covered turns (the turns that got a tie line), with a paired sign test over turns at "
+                "p < 0.05, and not_tried not worse than A by more than 10 points. Otherwise: no measurable effect at this "
+                "size.")
+STUDIES["tie"] = {"runs": tuple(dict.fromkeys(TIE_RUNS.values())), "strata": ("catch", "route25", "named"),
+                  "out": ROOT / "probes" / "tie_qwen4" / "results.json", "arms": "A,T,T+",
+                  "comparisons": (("A", "T"), ("A", "T+")),
+                  "primary": {s: ("toward_goal",) for s in ("catch", "route25", "named")},
+                  "measures": {s: ("valid", "toward_goal", "not_tried", "new_ground", "toward_target", "place_changed",
+                                   "blocked") for s in ("catch", "route25", "named")},
+                  "bar": TIE_BAR_TEXT, "over_only": True, "bar_points": 0.20, "guard": ("not_tried", -0.10),
+                  "seed": 6911, "seed_offset": 11, "cap": 0.15, "replay": "own"}
 _STUDY = ["sections"]
 
 
@@ -218,6 +242,8 @@ def hide_candidates(game) -> dict[str, list[tuple[str, int]]]:
 
 
 def all_bins(game) -> dict[str, list[list[tuple[str, int]]]]:
+    if _STUDY[0] == "tie":
+        return tie_bins(game)
     if _STUDY[0] == "hide":
         cands = hide_candidates(game)
         return {s: pm.bins_of(cands[s], HIDE_N, seed=study()["seed"], name=s) for s in cands}
@@ -397,6 +423,11 @@ def apply_parts(point: dict[str, Any], arm: str, head: str) -> tuple[str, list[s
         elif part == "hide_target":
             head, gone = hide_target(head, point.get("target_text"))
             hidden += gone
+        elif part in ("tie_replace", "tie_add"):
+            line = (point.get("tie") or {}).get("line")
+            if line:
+                head = with_tie(head, point.get("target_text"), line, replace=part == "tie_replace")
+                hidden += [f"target: {point.get('target_text')}"] if part == "tie_replace" and point.get("target_text") else []
         else:
             raise ValueError(f"unknown part {part!r}")
     return head, hidden
@@ -630,6 +661,8 @@ class Probe(pm.Probe):
     def __init__(self, config, config_path, out, points_data, *, samples, arms, resume, log=print):
         self.config, self.config_path, self.out, self.log = config, Path(config_path), Path(out), log
         self.points = points_data["points"]
+        if _STUDY[0] == "tie":   # only the turns that got a tie line are asked
+            self.points = [p for p in self.points if (p.get("tie") or {}).get("line")]
         self.game = pm.load_game(study()["runs"])
         if resume:
             self.data = json.loads(self.out.read_text(encoding="utf-8"))
@@ -715,6 +748,10 @@ class Probe(pm.Probe):
                     item.update({k2: ex.get(k2) for k2 in ("actions", "actions_text", "executed", "feedback", "stop_event",
                                                           "end", "steps_before", "steps_after", "restore_ok", "exec_error")})
                 item["verdict"] = judge(p, parsed, ex)
+                if _STUDY[0] == "tie" and parsed is not None and parsed.presses:
+                    tg = toward_goal(executor, p, self.out.parent / p["state"], parsed.presses[:1], rec.get("facts") or {})
+                    item["verdict"]["toward_goal"] = tg.pop("toward_goal")
+                    item["first_action"] = tg
             self.data["items"].append(item)
             self.save()
             v = item.get("verdict") or {}
@@ -738,13 +775,16 @@ def format_report(data, points) -> str:
     st = study()
     lines = [st["bar"], ""]
     verdict = []
-    for s in st["strata"]:
-        si = [i for i in items if i["stratum"] == s]
+    bar = st.get("bar_points", BAR)
+    pooled = _STUDY[0] == "tie"       # the tie study's bar is over all covered turns
+    for s in (*st["strata"], *(("all",) if pooled else ())):
+        si = [i for i in items if s == "all" or i["stratum"] == s]
         if not si:
             continue
+        ms = st["measures"].get(s) or st["measures"][st["strata"][0]]
         lines.append(f"== {s}: {len({i['point'] for i in si})} turns, {len(si)} replies")
         lines.append(f"{'measure':<16}" + "".join(f"{a:>23}" for a in arms))
-        for m in st["measures"][s]:
+        for m in ms:
             lines.append(f"{m:<16}" + "".join(f"{pm._fmt(*pm.share_of(si, m, a)):>23}" for a in arms))
         toks = []
         for a in arms:
@@ -755,23 +795,33 @@ def format_report(data, points) -> str:
             if base not in arms or arm not in arms:
                 continue
             parts = []
-            for m in st["measures"][s]:
+            diffs = {}
+            for m in ms:
                 kb, nb = pm.share_of(si, m, base)
                 ka, na = pm.share_of(si, m, arm)
                 if not nb or not na:
                     continue
                 d = ka / na - kb / nb
+                diffs[m] = d
                 t = pm.turn_sign(si, m, arm, base)
                 parts.append(f"{m} {d * 100:+.0f} (+{t['plus']}/-{t['minus']}/={t['same']}, p {t['p']:.2f})")
-                if m in st["primary"][s]:
-                    verdict.append((s, f"{arm}-{base}", m, d, t["p"],
-                                    (d if st["over_only"] else abs(d)) >= BAR and t["p"] < 0.05))
+                counts = (s == "all") if pooled else True
+                if m in (st["primary"].get(s) or st["primary"][st["strata"][0]]) and counts:
+                    verdict.append([s, f"{arm}-{base}", m, d, t["p"],
+                                    (d if st["over_only"] else abs(d)) >= bar and t["p"] < 0.05])
+            guard = st.get("guard")
+            if guard and verdict and verdict[-1][0] == s and verdict[-1][1] == f"{arm}-{base}" and verdict[-1][5]:
+                gm, gd = guard
+                if diffs.get(gm, 0.0) < gd:
+                    verdict[-1][5] = False
+                    parts.append(f"(bar not met: {gm} {diffs[gm] * 100:+.0f}, worse than {gd * 100:+.0f})")
             lines.append(f"  {arm} minus {base}: " + "; ".join(parts))
         lines.append("")
     hits = [v for v in verdict if v[5]]
     lines.append("Against the bar: " + ("; ".join(f"{s} {c} {m} {d * 100:+.0f} (p {p:.3f})" for s, c, m, d, p, _ in hits)
                                         + " -> a large effect" if hits else
-                                        ("no arm 15 points or more over A with p < 0.05 on a primary measure -> "
+                                        (f"no arm {bar * 100:.0f} points or more over A with p < 0.05 on a primary measure"
+                                         f"{' (with the not_tried guard)' if st.get('guard') else ''} -> "
                                          if st["over_only"] else
                                          "no difference of 15 points or more with p < 0.05 on a primary measure -> ")
                                         + "no measurable effect at this size."))
@@ -782,6 +832,13 @@ def format_report(data, points) -> str:
     cost = sum(float(i.get("cost_usd") or 0) for i in data["items"])
     lines.append(f"Replies {len(items)} ({data.get('errors', 0)} requests failed along the way, "
                  f"{sum(1 for i in data['items'] if i.get('error'))} still failed); logged cost ${cost:.4f}.")
+    if _STUDY[0] == "tie":
+        allp = json.loads((Path(data.get("points_file") or study()["out"]).parent / "points.json").read_text(encoding="utf-8"))
+        lines.append(f"Coverage (tie lines by kind, all chosen turns): {allp.get('coverage')}")
+        bad = [i for i in items if i.get("restore_ok") is False]
+        if bad:
+            lines.append(f"{len(bad)} replies were executed from a state that did not match the log.")
+        return "\n".join(lines)
     if _STUDY[0] == "hide":
         for arm in [a for a in arms if a != "A"]:
             n = [len((p.get("hidden") or {}).get(arm) or []) for p in points]
@@ -799,6 +856,304 @@ def format_report(data, points) -> str:
     if bad:
         lines.append(f"{len(bad)} replies were executed from a state that did not match the log.")
     return "\n".join(lines)
+
+
+# --- the tie line (WP6.11) -----------------------------------------------------------------------------------------------
+
+PINNED_TITLE = "Goals set by the person running this game"
+CATCH_RX = re.compile(r"\bcatch|\bcaught\b|\bcapture|\bwild pok", re.I)
+HEAL_RX = re.compile(r"\bheal|pok[eé]mon center|\bnurse\b", re.I)
+GRASS_TEXT = (re.compile(r"\bwild\b", re.I), re.compile(r"tall grass", re.I))
+EXPLORED_TITLE = "Explored so far"
+
+
+def tie_goal(head: str) -> tuple[str | None, str | None, str | None]:
+    """The goal the tie line is about: the first pinned goal when the prompt has any (the operator's top goal), else
+    the first item of "Your goals"; (text without tags, "pinned" or "own", the place its ``[in X; ...]`` tag names)."""
+    from harness.core.memory import clean_goal
+    for title, src in ((PINNED_TITLE, "pinned"), (YOUR_GOALS, "own")):
+        for line in (pm.section_body(head, title) or "").split("\n"):
+            m = GOAL_ITEM.match(line)
+            if m:
+                tag = re.search(r"\[in ([^;\]]+);", m.group(2))
+                return (clean_goal(re.sub(r"\s+\[[^\]]*\]\s*$", "", m.group(2))), src,
+                        tag.group(1).strip() if tag else None)
+    return None, None, None
+
+
+def _usable(rec: dict[str, Any] | None) -> bool:
+    return bool(rec) and not rec.get("skipped") and (rec.get("facts") or {}).get("mode") != "battle" \
+        and (rec.get("intervention") or {}).get("kind") != "manual"
+
+
+def _head(rec: dict[str, Any]) -> str | None:
+    try:
+        return ps.split_prompt(rec.get("prompt") or "").head
+    except ValueError:
+        return None
+
+
+def tie_bins(game) -> dict[str, list[list[tuple[str, int]]]]:
+    """``catch``: every usable turn of ``TIE_CATCH``, one bin each; ``route25``: ``TIE_ROUTE25``'s usable turns with a
+    goal, in 15 bins; ``named``: stall turns of ``TIE_NAMED`` (outside the catch turns) whose goal names a place other
+    than the one the player is in, or a coordinate, in 15 bins."""
+    seed = study()["seed"]
+    run, a, b = TIE_CATCH
+    catch = [(run, t) for t in range(a, b + 1) if _usable(game[run].get(t)) and tie_goal(_head(game[run][t]) or "")[0]]
+    run, a, b, n = TIE_ROUTE25
+    r25 = [(run, t) for t, r in sorted(game[run].items()) if a <= t <= b and _usable(r) and tie_goal(_head(r) or "")[0]]
+    named = []
+    for run, a, b in TIE_NAMED:
+        for t, r in sorted(game[run].items()):
+            if not a <= t <= b or not _usable(r) or not is_stall(r) or (run, t) in catch:
+                continue
+            goal = tie_goal(_head(r) or "")[0]
+            if not goal:
+                continue
+            here = _load("probe_history").base_place((r.get("extra") or {}).get("location"))
+            if (_places(goal) - {here}) or _coords(goal):
+                named.append((run, t))
+    return {"catch": [[c] for c in catch], "route25": pm.bins_of(r25, n, seed=seed, name="route25"),
+            "named": pm.bins_of(named, TIE_NAMED_N, seed=seed, name="named")}
+
+
+def with_tie(head: str, target: str | None, line: str, *, replace: bool) -> str:
+    """The tie line in place of the target line (``replace``) or right after it; at the end of "Explored so far" when
+    the prompt shows no target line."""
+    t = (target or "").strip()
+    lines = head.split("\n")
+    if t and any(x.strip() == t for x in lines):
+        out = []
+        for x in lines:
+            if x.strip() == t:
+                out += [line] if replace else [x, line]
+            else:
+                out.append(x)
+        return "\n".join(out)
+    body = pm.section_body(head, EXPLORED_TITLE)
+    if body is None:
+        raise ValueError("no explored section for the tie line")
+    return _replace_body(head, EXPLORED_TITLE, body.rstrip("\n") + "\n" + line)
+
+
+def grass_text_turn(run: str) -> int | None:
+    """The first turn of the run's chain (``story.follow_chain``) whose seen text has a box tying wild Pokémon to tall
+    grass (Oak's "Wild POKéMON live in tall grass!"), or None."""
+    from harness.core.story import follow_chain
+    chain, _notes = follow_chain(pm.trial_of(run))
+    for folder, last in chain:
+        with open(Path(folder) / "turns.jsonl", encoding="utf-8") as fh:
+            for line in fh:
+                if "tall grass" not in line.casefold():
+                    continue
+                r = json.loads(line)
+                if last is not None and r["turn"] > last:
+                    break
+                for box in (r.get("extra") or {}).get("seen_text") or []:
+                    if all(rx.search(box or "") for rx in GRASS_TEXT):
+                        return r["turn"]
+    return None
+
+
+def _steps(ad, facts, tile) -> int | None:
+    from harness.gen3.explore import WayReader
+    s = facts.get("snapshot") or {}
+    try:
+        ways = WayReader().read(ad.bridge, ad.profile, ps.map_key(facts), (s["x"], s["y"]))
+        way = ways.way(tuple(tile)) if ways is not None else None
+    except Exception:  # noqa: BLE001
+        return None
+    return None if way is None else way.steps
+
+
+def _on_grass(ad, facts) -> bool:
+    from harness.gen3.pathfind import read_terrain
+    from harness.gen3.tilemap import GRASS
+    s = facts.get("snapshot") or {}
+    try:
+        t = read_terrain(ad.bridge, ad.profile)
+        return t.tile(s["x"], s["y"], t.elevation(s["x"], s["y"]))[0] == GRASS
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _exits(n: int) -> str:
+    return f"{n} exit{'s' if n != 1 else ''}"
+
+
+def compute_tie(rom: str, point: dict[str, Any], state: Path, head: str, grass_seen: bool, bridge=None) -> dict[str, Any]:
+    """The tie line for the point (the module docstring of WP6.11), from the turn's rebuilt state and exploration
+    memory only; ``{"kind": None, "why": ...}`` when there is none."""
+    from harness.core.runner import _norm
+    from harness.gen3.pathfind import read_terrain
+    from harness.gen3.tilemap import GRASS
+    goal, src, tag = tie_goal(head)
+    if not goal:
+        return {"kind": None, "why": "no goal"}
+    prefix = "For your goal 1:" if src == "own" else "For the first goal the person running this game set for you:"
+    rp = ps.Replay(rom, ROOT / point["trial"], ps.run_config(ROOT / point["trial"]), bridge=bridge)
+    rp.from_checkpoint(state)
+    ad = rp.adapter
+    facts = _norm(ad.observe().facts)
+    here = ps.map_key(facts)
+    s = facts.get("snapshot") or {}
+    guide = ad.executor.places
+    names = guide.names()
+    g = _load("probe_history").fold(goal)
+    out: dict[str, Any] = {"goal": goal, "source": src, "here": here}
+    # 1. a place the memory holds
+    best = None
+    for key, label in names.items():
+        plain = re.sub(r" \d+F$", "", label)            # "Route 4 - Pokémon Center 1F" is said without its floor
+        for form in {label, label.replace(" - ", " "), plain, plain.replace(" - ", " ")}:
+            f = _load("probe_history").fold(form)
+            if re.search(r"(?<![\w.])" + re.escape(f) + r"(?![\w])", g) and (best is None or len(f) > best[0]):
+                best = (len(f), label)
+    if best is not None:
+        label = best[1]
+        part = re.search(re.escape(_load("probe_history").fold(label)) + r"\s*\(?(north|south|east|west|middle)[\w-]* part",
+                         g)
+        query = f"{label} ({part.group(1)} part)" if part else label
+        res = guide.resolve(query, here)
+        if res.outcome == "here" and part:
+            res = guide.resolve(label, here)
+        if res.outcome == "go":
+            n = min(h for h, _ in res.options)
+            link = min(res.options, key=lambda o: o[0])[1]
+            out.update(kind="place", line=f'{prefix} go_to "{query}" reaches it: {_exits(n)} by ways you have used.',
+                       target={"keys": sorted(res.goal_keys), "map": here, "tile": list(link.tiles[0])})
+            return out
+        if res.outcome == "no_route":
+            out.update(kind="place", line=f"{prefix} no way you have used reaches {query}.",
+                       target={"keys": sorted(res.goal_keys), "map": here, "tile": None})
+            return out
+    # 2. a person, sign or item ball the memory holds at a coordinate the goal gives
+    coords = _coords(goal)
+    tag_keys = [k for k, lab in names.items() if tag and lab == tag]
+    for key in [*tag_keys, here]:
+        m = ad.explorer.maps.get(key)
+        if m is None:
+            continue
+        for c in coords:
+            thing = next((p.word for p in m.people.values() if (p.x, p.y) == c and not p.gone), None)
+            if thing is None and c in m.signs:
+                thing = "sign"
+            if thing is None and c in m.exits:
+                thing = {"door": "door", "mat": "exit mat", "stairs": "stairs or entrance", "entrance": "stairs or entrance",
+                         "edge": "edge"}.get(m.exits[c].kind, m.exits[c].kind)
+            if thing is None:
+                continue
+            if key == here:
+                n = _steps(ad, facts, c)
+                way = f"is {n} step{'s' if n != 1 else ''} from here" if n is not None else "has no way found from here"
+                seen = ", where you last saw it," if any((q.x, q.y) == c for q in m.people.values()) else ""
+                out.update(kind="person", line=f"{prefix} the {thing} at ({c[0]},{c[1]}){seen} {way}.",
+                           target={"keys": [], "map": here, "tile": list(c)})
+                return out
+            label = names.get(key, key)
+            res = guide.resolve(label, here)
+            if res.outcome == "go":
+                n = min(h for h, _ in res.options)
+                link = min(res.options, key=lambda o: o[0])[1]
+                line = (f'{prefix} the {thing} was last seen at ({c[0]},{c[1]}) in {label}; go_to "{label}" reaches it: '
+                        f"{_exits(n)} by ways you have used.")
+                out.update(kind="person", line=line, target={"keys": [key], "map": here, "tile": list(link.tiles[0])})
+            else:
+                out.update(kind="person", line=f"{prefix} the {thing} was last seen at ({c[0]},{c[1]}) in {label}; no way "
+                                               f"you have used reaches {label}.", target={"keys": [key], "map": here, "tile": None})
+            return out
+    # 3. catching: the nearest tall grass, once the game has said wild Pokémon live there
+    if CATCH_RX.search(goal):
+        if not grass_seen:
+            return {**out, "kind": None, "why": "catch goal, no game text about tall grass seen"}
+        t = read_terrain(ad.bridge, ad.profile)
+        best = None
+        for x in range(t.width):
+            for y in range(t.height):
+                if (x, y) == (s.get("x"), s.get("y")) or t.tile(x, y, t.elevation(x, y))[0] != GRASS:
+                    continue
+                n = _steps(ad, facts, (x, y))
+                if n is not None and (best is None or (n, y, x) < best):
+                    best = (n, y, x)
+        if best is None:
+            return {**out, "kind": None, "why": "catch goal, no tall grass reachable on this map"}
+        n, y, x = best
+        out.update(kind="grass", line=f"{prefix} Tall grass nearest: ({x},{y}), {n} step{'s' if n != 1 else ''} from here.",
+                   target={"keys": [], "map": here, "tile": [x, y], "grass": True})
+        return out
+    # 4. healing: the nearest Pokémon Center by the ways used
+    if HEAL_RX.search(goal):
+        hops = guide.hops_from(here)
+        centers = sorted((hops[k], lab) for k, lab in names.items()
+                         if "pokemon center" in _load("probe_history").fold(lab) and k in hops and k != here)
+        if centers:
+            n, label = centers[0]
+            res = guide.resolve(label, here)
+            link = min(res.options, key=lambda o: o[0])[1] if res.outcome == "go" else None
+            out.update(kind="heal", line=f'{prefix} the nearest Pokémon Center by ways you have used: go_to "{label}" '
+                                         f"({_exits(n)}).",
+                       target={"keys": sorted(res.goal_keys), "map": here, "tile": list(link.tiles[0]) if link else None})
+            return out
+    return {**out, "kind": None, "why": "nothing in the memory the goal ties to"}
+
+
+def toward_goal(executor, point: dict[str, Any], state: Path, first: Sequence, logged_facts) -> dict[str, Any]:
+    """The reply's first action alone, played from the saved state: did it bring the player closer to the tied thing
+    (planner steps to its tile on this map, fewer exits to its place, entering it, standing on tall grass for a grass
+    tie, or a dialog opened facing the tied tile)?"""
+    from harness.core.runner import _norm
+    tgt = (point.get("tie") or {}).get("target") or {}
+    rp = ps.Replay(executor.rom, ROOT / point["trial"], executor.config(point), bridge=executor.bridge)
+    rp.from_checkpoint(state)
+    ad = rp.adapter
+    before = _norm(ad.observe().facts)
+    key0 = ps.map_key(before)
+    keys = frozenset(tgt.get("keys") or [])
+    tile = tuple(tgt["tile"]) if tgt.get("tile") else None
+    b_steps = _steps(ad, before, tile) if tile else None
+    b_hops = ad.executor.places.hops_to(keys).get(key0) if keys else None
+    try:
+        act = ad.act(list(first), **rp.act_kw)
+        after = _norm(ad.observe().facts)
+    except Exception as exc:  # noqa: BLE001
+        return {"toward_goal": None, "first_error": f"{type(exc).__name__}: {exc}"}
+    key1 = ps.map_key(after)
+    out = {"first_feedback": act.feedback, "first_end": [key1, (after.get("snapshot") or {}).get("x"),
+                                                          (after.get("snapshot") or {}).get("y")]}
+    if keys and key1 in keys:
+        return {**out, "toward_goal": True, "how": "entered"}
+    if key1 != key0:
+        a_hops = ad.executor.places.hops_to(keys).get(key1) if keys else None
+        ok = b_hops is not None and a_hops is not None and a_hops < b_hops
+        return {**out, "toward_goal": ok, "how": f"hops {b_hops}->{a_hops}"}
+    if tgt.get("grass") and _on_grass(ad, after):
+        return {**out, "toward_goal": True, "how": "on grass"}
+    if tile and "dialog opened" in (act.feedback or "") and _facing_tile(after) == (key1, *tile):
+        return {**out, "toward_goal": True, "how": "talked"}
+    a_steps = _steps(ad, after, tile) if tile else None
+    ok = b_steps is not None and a_steps is not None and a_steps < b_steps
+    return {**out, "toward_goal": ok, "how": f"steps {b_steps}->{a_steps}"}
+
+
+def finish_tie_points(data, game, ppath: Path, t0: float, log=print) -> dict[str, Any]:
+    from harness.emu.bridge import MgbaBridge
+    bridge = MgbaBridge(pm._rom())
+    grass = {run: grass_text_turn(run) for run in study()["runs"]}
+    log(f"first box tying wild Pokémon to tall grass, by run: {grass}")
+    for p in data["points"]:
+        recs = game[p["run"]]
+        rec = recs[p["turn"]]
+        head = ps.split_prompt(rec["prompt"]).head
+        p["tried"] = tried_before(recs, p["turn"])
+        p["tie"] = compute_tie(pm._rom(), p, ppath.parent / p["state"], head,
+                               grass[p["run"]] is not None and grass[p["run"]] < p["turn"], bridge=bridge)
+        log(f"  t{p['turn']} [{p['stratum']}] goal {p['tie'].get('goal')!r}: {p['tie'].get('kind')} "
+            f"{p['tie'].get('line') or p['tie'].get('why')}")
+    data["coverage"] = {s: dict(collections.Counter(str(p["tie"].get("kind")) for p in data["points"] if p["stratum"] == s))
+                        for s in study()["strata"]}
+    data["seconds"] = round(time.time() - t0, 1)
+    ppath.write_text(json.dumps(data, indent=1, ensure_ascii=False, default=str) + "\n", encoding="utf-8")
+    return data
 
 
 # --- commands ---------------------------------------------------------------------------------------------------------
@@ -880,6 +1235,8 @@ def build_points(out: Path, log=print) -> dict[str, Any]:
     data = merge(game, phases)
     if _STUDY[0] == "hide":
         return finish_hide_points(data, game, ppath, t0, log)
+    if _STUDY[0] == "tie":
+        return finish_tie_points(data, game, ppath, t0, log)
     # the new sections, with the current code
     recs = chain_records()
     lines_for = recap_lines_by_turn()
@@ -984,6 +1341,29 @@ def main(argv=None, *, client=None) -> int:
         return 0
     out.parent.mkdir(parents=True, exist_ok=True)
     pdata = build_points(out)
+    if args.dry_run and _STUDY[0] == "tie":
+        pts = pdata["points"]
+        game = pm.load_game(st["runs"])
+        print(f"candidates {pdata['candidates']}; chosen " + ", ".join(f"{s} {sum(p['stratum'] == s for p in pts)}"
+                                                                     for s in st["strata"])
+              + f"; not reproduced and replaced {len(pdata['dropped'])}; replayed acts {pdata['replayed_acts']}; "
+              f"memory block rebuilt on {sum(p['memory'].get('a_rebuilt') is True for p in pts)} of {len(pts)}")
+        print(f"coverage: {pdata['coverage']}")
+        for p in pts:
+            t = p["tie"]
+            print(f"  {p['id']} [{p['stratum']}] {p['location']}: goal ({t.get('source')}) {t.get('goal')!r} -> "
+                  f"{t.get('kind')}: {t.get('line') or t.get('why')}")
+        covered = [p for p in pts if (p.get("tie") or {}).get("line")]
+        ex = covered[0]
+        logged = ps.split_prompt(game[ex["run"]][ex["turn"]]["prompt"])
+        for arm in arms:
+            head = arm_head(ex, arm, logged.head)
+            a = head.find("## Explored so far")
+            print(f"\n---- {ex['id']} arm {arm}: the explored section:\n{pm.section_body(head, EXPLORED_TITLE)}")
+        calls = len(covered) * len(arms) * args.samples
+        print(f"\n{len(covered)} covered turns x {len(arms)} arms x {args.samples} samples = {calls} calls; "
+              f"about ${calls * COST_PER_CALL:.2f}")
+        return 0
     if args.dry_run and _STUDY[0] == "hide":
         return hide_dry_run(pdata, arms, args.samples)
     if args.dry_run:
