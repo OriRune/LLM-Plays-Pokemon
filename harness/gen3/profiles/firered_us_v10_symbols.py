@@ -455,4 +455,6 @@ SYMBOLS = {
     "BattleScript_MoveUsedUnfroze":                               (0x081D908D, None),  # g
     "gSpecials":                                                  (0x0815FD60, None),  # g
     "GetQuestLogState":                                           (0x08110AB4, 0x14),  # g
+    "gCurrentMove":                                               (0x02023D4A, 0x2),  # g
+    "gBattlerTarget":                                             (0x02023D6C, 0x1),  # g
 }

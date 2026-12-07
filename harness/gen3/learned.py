@@ -22,7 +22,7 @@ What is kept (``to_json`` / ``load_json``, the adapter sidecar's ``learned``):
   …", "…'s attack missed!" or "But it failed!" is that move's result, and "Foe/Wild X fainted!" right after
   the player's move counts as that move knocking X out. Which foe a move hit is the one on the field: from
   the reading the act began on, then "Wild X appeared!", "… sent out X!" and the foe's own boxes. Per foe
-  species: battles it was in and how they ended (won, lost, ran, caught, by ``gBattleOutcome``), where it
+  species: battles it was in and how they ended (won, lost, ran, caught, foe fled, by ``gBattleOutcome``), where it
   was met, the moves it used and how they fared. Per (move, foe): uses and results. Only the readings open
   and close a battle (the boxes of an act are read after its last reading, so a box of a battle that ended
   in the act must not open another), and nothing of a battle the game plays by itself (the old man's) counts.
@@ -251,7 +251,12 @@ class MoveRecord:
             setattr(self, k, max(getattr(self, k), getattr(other, k)))
 
 
-_OUTCOMES = ("won", "lost", "ran", "caught", "other")
+_OUTCOMES = ("won", "lost", "ran", "caught", "foe fled", "other")
+_OUTCOME_AS = {"teleported": "ran", "mon fled": "foe fled", "mon teleported": "foe fled"}
+"""``Reader.last_battle_outcome`` names counted under another word: the player's own Teleport as running
+away, the foe fleeing or teleporting as the foe leaving (WP2.23; before, both counted as "ran", and every
+outcome 5, a wild Abra's Teleport too, was the player's). A Roar or Whirlwind that ended the battle, either
+way, is "other"."""
 
 
 @dataclass
@@ -422,7 +427,7 @@ class Learned:
         if b.get("demo"):
             return
         kind = "trainer" if b["trainer"] else "wild"
-        out = outcome if outcome in _OUTCOMES else ("ran" if outcome in ("mon fled", "teleported") else "other")
+        out = outcome if outcome in _OUTCOMES else _OUTCOME_AS.get(outcome, "other")
         self.battles[kind][out] = self.battles[kind].get(out, 0) + 1
         for foe in b["foes"]:
             r = self.foes.setdefault(foe, FoeRecord())

@@ -52,8 +52,12 @@ battle_won             it ended with ``gBattleOutcome`` won (1) or caught (7): t
 battle_caught          it ended with the foe caught (7)
 caught                 any battle of the trial, not only the first, ended with the foe caught (7):
                        for a test that may fight a few battles before it tries a ball
-battle_ran             the player ran (4) or teleported out (5)
-battle_fled            the foe fled or teleported (6, 10): it ended with no winner
+battle_ran             the player ended it with no winner: ran (4), or by a move of its own (5 with
+                       the player's Pokémon as the move's user: Teleport, or a Roar or Whirlwind that
+                       blew the wild Pokémon away; see ``reader.OUTCOME_5``)
+battle_fled            the foe ended it with no winner: it fled (6), or by a move of its own (5 with
+                       the foe as the move's user: it used Teleport, or its Roar or Whirlwind blew
+                       the player's Pokémon out). Before WP2.23 every outcome 5 counted as battle_ran
 battle_lost            it ended lost (2), drawn (3) or forfeited (9). A fail condition
 whited_out             every Pokémon in the party is at 0 HP, in battle or in the field (fires at
                        the last faint, before the battle's end). A fail condition
@@ -148,8 +152,10 @@ _OUTCOME_CONDITIONS = {
     "caught": ("battle_won", "battle_caught"),
     "ran": ("battle_ran",),
     "teleported": ("battle_ran",),
+    "mon blown away": ("battle_ran",),
     "mon fled": ("battle_fled",),
     "mon teleported": ("battle_fled",),
+    "blown away": ("battle_fled",),
     "lost": ("battle_lost",),
     "drew": ("battle_lost",),
     "forfeited": ("battle_lost",),

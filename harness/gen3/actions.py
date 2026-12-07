@@ -3560,9 +3560,25 @@ _OUTCOME_WORDS = {
     "won": "the battle ended: you won", "lost": "the battle ended: you lost",
     "drew": "the battle ended in a draw", "ran": "you got away from the battle",
     "caught": "the battle ended: the Pokémon was caught", "mon fled": "the battle ended: the wild Pokémon fled",
-    "teleported": "the battle ended: you teleported away", "mon teleported": "the battle ended: the wild Pokémon teleported away",
+    "teleported": "the battle ended: you teleported away",
+    "mon teleported": "the battle ended: the wild {foe} teleported away",
+    "blown away": "the battle ended: the wild {foe} blew {mine} out of the battle",
+    "mon blown away": "the battle ended: {mine} blew the wild {foe} away",
     "forfeited": "the battle ended: you forfeited",
 }
+"""WP2.23: outcome 5 is told by whose move ended the battle (``reader.OUTCOME_5``); until then every
+Teleport and wild Roar or Whirlwind read "you teleported away". ``{foe}`` and ``{mine}`` are the
+Pokémon on the field before the press, from the battle lines (``_field_names``)."""
+
+
+def _field_names(before: Facts) -> dict[str, str]:
+    """The foe's species and "your <species>" on the field in a single battle, for the outcome words;
+    "Pokémon" and "your Pokémon" when the battle lines do not say (or there are several)."""
+    battle = before.battle
+    foes = [b for b in battle.opponents if not b.absent] if battle is not None else []
+    ours = [b for b in battle.player if not b.absent] if battle is not None else []
+    return {"foe": foes[0].species if len(foes) == 1 else "Pokémon",
+            "mine": f"your {ours[0].species}" if len(ours) == 1 else "your Pokémon"}
 
 
 @dataclass
@@ -3687,6 +3703,8 @@ def _battle_end_words(before: Facts, after: Facts) -> str:
     if gmode.is_demonstration(before.mode_state):
         return "the demonstration battle ended (not yours: your party did not change)"
     words = _OUTCOME_WORDS.get(outcome, "the battle ended")
+    if "{" in words:
+        words = words.format(**_field_names(before))
     if after.mode_state.detail == "evolution":
         words += ", then an evolution started"
     return words
