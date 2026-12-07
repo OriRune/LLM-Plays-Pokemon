@@ -131,6 +131,8 @@ def replay(recs: list[dict], want=None, upto: int | None = None):
             found = index.find(texts, r["turn"], blocker, kind, own,
                                own_texts=boxes if kind != "blocked" else (), skip=skip)
             line = note(found, r["turn"])
+            if line:
+                index.commit(blocker, found["shown"], r["turn"])    # as if shown (find records nothing, WP8.42)
         yield r, kind, found, line, index
         if boxes:
             index.add(" ".join(flat(b) for b in boxes), place, r["turn"], None, src)

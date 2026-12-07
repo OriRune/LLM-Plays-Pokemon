@@ -728,7 +728,8 @@ class Gen3Adapter:
             self.clues.names([getattr(s, "player_name", None), getattr(s, "rival_name", None),
                               *party_names(facts.party)])
             return self.clues.after_act(self.explorer, seen, self.executor.last_text_modes, facts.location,
-                                        f"{s.map_group}.{s.map_num}", blocked_note, self.events.acts)
+                                        f"{s.map_group}.{s.map_num}", blocked_note, self.events.acts,
+                                        final=self.executor.last_final_box)
         except Exception as exc:  # noqa: BLE001 - a clue is help, never a reason to lose the act
             return {"kind": "error", "error": f"{type(exc).__name__}: {exc}", "words": []}
 

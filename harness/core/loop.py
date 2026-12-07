@@ -1340,6 +1340,8 @@ class _Trial:
         self._ladder_mark: str | None = None  # goal_ladder: the progress mark at the last turn's start
         self._menu_turn: int | None = None  # goal_menu: the turn the last menu followed (asked)
         self.clue_index = ClueIndex()        # WP8.39: the adapter's texts as last matched, and the clues shown
+        # WP8.42: (the feedback carrying a clue line, the matcher's dict) until a prompt shows that feedback
+        self._clue_pending: tuple[str, str, list[dict[str, Any]], int] | None = None   # (feedback, blocker, shown, act)
         self._menu_log: deque[dict[str, Any]] = deque(maxlen=MENU_LOG_TURNS)  # goal_menu: per turn, notes and novelty
 
         # the story of the trial ([story]; see harness.core.story)
@@ -1443,6 +1445,15 @@ class _Trial:
         except Exception as exc:  # noqa: BLE001 - a clue is help, never a reason to lose the act
             return replace(result, clues={**trigger, "error": f"{type(exc).__name__}: {exc}"})
         return replace(result, clue_note=line, clues=found)
+
+    def _commit_clue(self) -> None:
+        """A prompt was just built with ``self.feedback``: when that feedback carries the clue line of the
+        model's last act, write the clue's repeat record (``ClueIndex.commit``; WP8.42). Matching never writes
+        it, so a look-around's presses, an operator's, or a run with the switch off hold nothing back."""
+        pending, self._clue_pending = self._clue_pending, None
+        if pending is not None and pending[0] == self.feedback:
+            _, blocker, shown, now = pending
+            self.clue_index.commit(blocker, shown, now)
 
     def _icons_for(self, *sides: Sequence[Any]) -> None:
         """Send each new icon key's picture once and keep it in the trial folder. Reads the game's
@@ -1686,6 +1697,7 @@ class _Trial:
         )
         self.recall = ()
         self.knowledge_notice = None
+        self._commit_clue()
         # The notice of this turn as the model is shown it under loop_detection: an escalation replaces the nudge.
         nudge = status.nudge
         if escalation is not None:
@@ -1856,6 +1868,12 @@ class _Trial:
             clue = getattr(result, "clue_note", None)
             # The clue (WP8.39) goes with this result only: the history keeps the line without it.
             self.feedback = f"{shown} {clue}".strip() if clue and getattr(self.config.help, "clues", False) else shown
+            # Its repeat record is written when a prompt shows this feedback (WP8.42), not when it was matched.
+            self._clue_pending = None
+            if clue and self.feedback != shown and isinstance(result.clues, dict):
+                trigger = getattr(result, "clue_trigger", None) or {}
+                self._clue_pending = (self.feedback, str(result.clues.get("blocker") or ""),
+                                      list(result.clues.get("shown") or ()), int(trigger.get("now") or 0))
             self.seen_text = tuple(result.seen_text)
             self.last_skipped = False
             self.last_actions = describe_presses(parsed.presses)

@@ -206,6 +206,57 @@ def test_a_trial_outside_the_runs_folder_is_refused(runs, tmp_path, ui_on):
     assert status == 200 and ui.token.encode() in body and "HttpOnly" in headers["Set-Cookie"]
 
 
+def test_a_naming_turn_is_listed_not_dropped(tmp_path):
+    """WP8.42: a turn whose requested action is ``{"type": ...}`` was counted as a bad line and left out."""
+    lines = (TRIAL / "turns.jsonl").read_bytes().split(b"\n")[:-1]
+    obj = json.loads(lines[1])
+    obj["actions"], obj["executed"] = [{"type": "RED"}], [{"type": "RED"}]
+    trial = tmp_path / "run" / "trial_1"
+    trial.mkdir(parents=True)
+    (trial / "turns.jsonl").write_bytes(lines[0] + b"\n" + json.dumps(obj).encode() + b"\n")
+    index = TrialIndex(trial)
+    assert index.bad_lines == 0 and index.turns == TURNS[:2]
+    assert "RED" in index.turn_rows()[1]["actions"]
+    assert build_tab(index, "turn", TURNS[1])["turn"] == TURNS[1]
+
+
+def test_files_inside_a_trial_that_lead_out_of_the_runs_are_not_read(runs, tmp_path, ui_on):
+    """WP8.42: the boundary is checked for every file, not only for the trial folder: a ``frames`` link out of
+    the runs and a ``start`` path in ``trial.json`` that points outside are not read. A ``runs`` that is itself a
+    link (a worktree's) still works."""
+    secret = tmp_path / "secret"
+    (secret / "frames").mkdir(parents=True)
+    (secret / "frames" / "008146.png").write_bytes(b"SECRET PICTURE")
+    (secret / "x.state.knowledge.json").write_text(json.dumps({"goals": ["SECRET GOAL"]}), encoding="utf-8")
+    (secret / "config.toml").write_text('[model]\nname = "SECRET MODEL"\n', encoding="utf-8")
+    trial = runs / "qwen4_run" / "trial_1"
+    shutil.rmtree(trial / "frames")
+    (trial / "frames").symlink_to(secret / "frames")
+    info = json.loads((trial / "trial.json").read_text(encoding="utf-8"))
+    info["resumed_from"]["start"] = str(secret / "x.state")
+    (trial / "trial.json").write_text(json.dumps(info), encoding="utf-8")
+    (runs / "qwen4_run" / "config.toml").unlink()
+    (runs / "qwen4_run" / "config.toml").symlink_to(secret / "config.toml")
+    index = TrialIndex(trial, runs)
+    assert index.carried["goals"] == [] and index.config == {}
+    assert index.turns == TURNS                                                      # the log itself is read
+    assert "SECRET" not in json.dumps([build_tab(index, tab, 8146) for tab in TABS])
+    ui, http = ui_on(runs)
+    status, body, _ = http.get("/api/console/frame?trial=qwen4_run&turn=8146")
+    assert status == 403 and b"SECRET" not in body
+    for tab in TABS:
+        status, body, _ = http.get(f"/api/console/tab?trial=qwen4_run&tab={tab}&turn=8146")
+        assert status == 200 and b"SECRET" not in body, tab
+    # the root itself a link: followed, and the trial's own files under it read as before
+    plain = tmp_path / "plain"
+    shutil.copytree(FIXTURE, plain)
+    link = tmp_path / "runs_link"
+    link.symlink_to(plain)
+    linked = TrialIndex(link / "qwen4_run" / "trial_1", link)
+    assert linked.carried["goals"] == TrialIndex(TRIAL).carried["goals"] != []
+    assert linked.safe(link / "qwen4_run" / "trial_1" / "frames" / "008146.png") is not None
+
+
 # ------------------------------------------------------------------------ the controls
 
 

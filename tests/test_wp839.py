@@ -112,6 +112,8 @@ def test_the_same_clue_once_per_twenty_acts_for_the_same_blocker_and_never_a_wea
                *FILLER)
     first = ix.find([TREE], 100, "tree", "checked")
     assert len(first["shown"]) == 2
+    assert ix.find([TREE], 101, "tree", "checked")["held"] == []     # matching alone records nothing (WP8.42)
+    ix.commit("tree", first["shown"], 100)                          # the model was shown them
     again = ix.find([TREE], 100 + REPEAT_ACTS - 1, "tree", "checked")
     assert again["shown"] == [] and len(again["held"]) == 2        # SLOWBRO's line does not take their place
     other = ix.find([TREE], 101, "another tree", "checked")
@@ -131,7 +133,7 @@ def test_the_quote_is_the_sentence_with_the_term_and_what_fits_around_it():
 
 def test_the_index_survives_a_save_and_merges():
     ix = index((SAILOR, "S.S. Anne - 3F Corridor"), *FILLER)
-    ix.find([TREE], 30, "tree", "checked")
+    ix.commit("tree", ix.find([TREE], 30, "tree", "checked")["shown"], 30)
     data = json.loads(json.dumps(ix.to_json()))
     back = ClueIndex(ignore=IGNORE_TERMS)
     back.add(SAILOR, "Somewhere else", 0)      # seen earlier than the saved sighting
@@ -361,6 +363,71 @@ def test_a_game_without_seen_texts_logs_the_trigger_and_shows_nothing(tmp_path):
     assert "Something you saw earlier" not in last_user_text(model.calls[2])
 
 
+class LookClueGame(ClueGame):
+    """Every act checks the same tree (the act clock is ``now``), and the game can be put back (WP8.36)."""
+
+    def seen_texts(self):
+        return [(text, place, 0, None, None) for text, place in FILLER] + \
+            [(SAILOR, "S.S. Anne - 3F Corridor", 0, "a sailor said", "obj:1.1:1")]
+
+    def act(self, presses, *, auto_advance_text=False):
+        self.acts += 1
+        result = CorridorGame.act(self, presses, auto_advance_text=auto_advance_text)
+        return dataclasses.replace(result, clue_trigger={
+            "kind": "checked", "words": [flat(TREE)], "blocker": "obj:2.2:3", "sources": ["obj:2.2:3"],
+            "own_texts": [flat(TREE)], "skip": sorted(IGNORE_TERMS), "now": self.acts})
+
+    def snapshot(self):
+        return {"x": self.x, "reached": list(self.reached), "acts": self.acts}
+
+    def restore(self, snap):
+        self.x, self.reached, self.acts = snap["x"], list(snap["reached"]), snap["acts"]
+        return {"restored": True, "checks": {}, "tries": 1}
+
+
+def test_a_look_around_leaves_the_models_clue_alone(tmp_path):
+    """WP8.42: the operator checks the tree in the sandbox; the model's own check after the put-back still
+    shows the clue (matching wrote the repeat record before, and the sandbox's check held the model's back)."""
+    from tests.test_operator import play
+    look = [("inspect_start", ""), ("inspect_press", "A"), ("inspect_end", ""), ("resume", "")]
+    _, game, model, trial, _ = play(tmp_path, [RIGHT], [look], game=LookClueGame(), budget=3,
+                                    overrides={"help": {"clues": True}})
+    records = [json.loads(line) for line in (trial.path / "turns.jsonl").read_text().splitlines()]
+    assert records[0]["extra"]["clues"]["held"] == [] and records[0]["extra"]["clues"]["shown_to_model"]
+    assert "Something you saw earlier that mentions CUT" in last_user_text(model.calls[1])
+    second = records[1]["extra"]["clues"]                                   # shown once: the repeat limit holds now
+    assert second["note"] is None and len(second["held"]) == 1
+
+
+def test_with_the_switch_off_no_clue_is_held(tmp_path):
+    """WP8.42: nothing is shown with the switch off, so nothing is held back for later."""
+    _, trial = run_game(tmp_path, LookClueGame(), [RIGHT], budget=3)
+    records = [json.loads(line) for line in (trial.path / "turns.jsonl").read_text().splitlines()]
+    for r in records:
+        assert r["extra"]["clues"]["held"] == [] and r["extra"]["clues"]["note"] is not None
+        assert r["extra"]["clues"]["shown_to_model"] is False
+
+
+def test_the_final_box_is_kept_once_with_who_showed_it():
+    """WP8.42: the box an act ends on (left out of its seen texts) is kept, with the conversation's source; an
+    act that ends on it again keeps nothing; a later box of a conversation begun earlier keeps its source."""
+    w = watch_with_filler()
+    w.add(SAILOR, "S.S. Anne", 5, "a sailor said", "obj:9.9:1")
+    trigger = w.after_act(explorer_with(tree=True), [], {}, "Vermilion City", "5.1", None, 50,
+                          final=(TREE, "other"))
+    assert trigger["kind"] == "checked" and "CAPTAIN" in matched(w, trigger)[0]
+    tree = [r for r in w.texts.values() if r[0] == flat(TREE)]
+    assert len(tree) == 1 and tree[0][4] == "a small tree showed" and tree[0][5] == "obj:5.1:3" and tree[0][6] == 1
+    assert w.after_act(explorer_with(), [], {}, "Vermilion City", "5.1", None, 51, final=(TREE, "other")) is None
+    assert tree[0][6] == 1 and tree[0][2] == 50                          # still on screen: no second sighting
+    ex = explorer_with()
+    ex._conv = ("5.1", 4, ["Ahoy!"])                                     # the sailor's talk, begun in an act before
+    w.after_act(ex, [], {}, "Vermilion City", "5.1", None, 52, final=("I'm off to the S.S. ANNE now.", "other"))
+    assert w.rows()[-1] == ("I'm off to the S.S. ANNE now.", "Vermilion City", 52, "a sailor said", "obj:5.1:4")
+    assert w.after_act(explorer_with(), [], {}, "Gym", "5.1", None, 53, final=("Wild ZUBAT appeared!", "battle")) is None
+    assert all("ZUBAT" not in r[0] for r in w.rows())
+
+
 # --- in the emulator ----------------------------------------------------------------------------------
 
 @pytest.mark.rom
@@ -394,6 +461,7 @@ def test_rom_the_vermilion_tree_brings_back_the_captain(rom_path, tmp_path):
     assert found["rare"] == ["CUT"]
     assert "Our CAPTAIN is a sword master. He's awesome at using CUT." in line
     assert "S.S. Anne - 3F Corridor" in line and "CUT is an HM technique" in line
+    index.commit(found["blocker"], found["shown"], check.clue_trigger["now"])   # the loop, once a prompt shows it
     again = do({"button": "A", "count": 1})
     line, found = match(index, adapter.seen_texts(), again.clue_trigger)
     assert line is None and len(found["held"]) == 2                     # the repeat limit
@@ -404,3 +472,41 @@ def test_rom_the_vermilion_tree_brings_back_the_captain(rom_path, tmp_path):
     data = json.loads((tmp_path / "again.state.adapter.json").read_text(encoding="utf-8"))
     tree = [e for e in data["clues"]["texts"] if e[0].startswith("This tree")]
     assert tree and tree[0][4] == "a small tree showed" and tree[0][5].startswith("obj:")
+
+
+@pytest.mark.rom
+def test_rom_the_tree_checked_with_auto_advance_off_still_brings_back_the_captain(rom_path, tmp_path):
+    """WP8.42: with ``auto_advance_text`` off the tree's one box is still on screen when the A act ends, so it is
+    in no act's seen texts; the box the act ends on is kept and matched all the same, and only once."""
+    from harness.core.reply import action_from_json
+    from harness.emu.bridge import MgbaBridge
+    from harness.gen3.adapter import Gen3Adapter
+    state = tmp_path / "t7700.state"
+    shutil.copy(FIX / "qwen4_turn7700.state", state)
+    side = json.loads((FIX / "qwen4_turn7700.state.adapter.json").read_text(encoding="utf-8"))
+    side["clues"] = {"texts": json.loads((FIX / "qwen4_index_t7694.json").read_text(encoding="utf-8"))["entries"]}
+    (tmp_path / "t7700.state.adapter.json").write_text(json.dumps(side), encoding="utf-8")
+    adapter = Gen3Adapter(MgbaBridge(rom_path), map_style="rays", menu_choice=True, choice_types=False)
+    adapter.resume(state)
+    adapter.observe()
+
+    def do(*items):
+        r = adapter.act([action_from_json(x, "actions") for x in items], auto_advance_text=False)
+        adapter.observe()
+        return r
+
+    def tree_row():
+        return adapter.clues.texts[next(k for k in adapter.clues.texts if k.startswith("this tree"))]
+
+    index = ClueIndex()
+    do({"walk_to": [19, 24]})
+    check = do({"button": "A", "count": 1})
+    assert not any("tree looks like" in t for t in check.seen_text)      # the box is still on screen
+    assert check.clue_trigger["kind"] == "checked"
+    line, found = match(index, adapter.seen_texts(), check.clue_trigger)
+    assert found["rare"] == ["CUT"] and "Our CAPTAIN is a sword master." in line
+    assert tree_row()[4] == "a small tree showed" and tree_row()[5].startswith("obj:")
+    times = tree_row()[6]
+    close = do({"button": "A", "count": 1})
+    assert close.clue_trigger is None                                   # closing it is no second sighting
+    assert tree_row()[6] == times

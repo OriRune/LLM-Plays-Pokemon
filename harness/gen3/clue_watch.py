@@ -11,7 +11,10 @@ core's (``harness.core.clues``), which this module does not import (the boundary
    (``Explorer.talks_begun`` / ``talks_done``: "a sailor said", "LEADER MISTY (lady) said", "a small tree
    showed"), the one sign read ("a sign read"), else nobody named. Its source is that object
    (``obj:<map>:<local id>``) or sign (``sign:<map>:<x>,<y>``), or the scripted stop met in the act
-   (``stop:<map>:<x>,<y>``). ``Gen3Adapter.seen_texts`` hands them to the core.
+   (``stop:<map>:<x>,<y>``). The field box the act ended on, which the seen texts leave out, is kept with
+   them (``Executor.last_final_box``; with auto-advance off a one-box conversation is in no act's seen texts),
+   once: not again by an act that ends on it still, and a later box of a conversation or sign begun in an
+   earlier act keeps that one's source (WP8.42). ``Gen3Adapter.seen_texts`` hands them to the core.
 2. **What blocks.** One trigger per act (``ActResult.clue_trigger``), the first that holds:
    - ``checked``: a conversation of the act was with a thing that stands in the way (``BLOCKER_THINGS``: a
      small tree, a cracked rock, a boulder): all its words ("This tree looks like it can be CUT down!");
@@ -129,9 +132,13 @@ class ClueWatch:
         """Folded text -> [text, place, act, first act, who, source, times]; dict order: latest sighting last."""
         self.skip: set[str] = set()
         """Names that are no key terms now: the player's, the rival's and the party's (``names``)."""
+        self.final: str | None = None
+        """The folded box the last act ended on, kept already: an act that ends on it again (it is still on
+        screen) does not keep it twice (WP8.42)."""
 
     def reset(self) -> None:
         self.texts.clear()
+        self.final = None
 
     def names(self, names: Iterable[str | None]) -> None:
         """The player's and rival's names and the party's species and nicknames, as they are now."""
@@ -159,11 +166,19 @@ class ClueWatch:
     # --- one act ------------------------------------------------------------------------------
 
     def after_act(self, explorer, seen: Sequence[str], modes: dict[str, str], place: str | None,
-                  here: str | None, blocked_note: str | None, now: int) -> dict[str, Any] | None:
+                  here: str | None, blocked_note: str | None, now: int,
+                  final: tuple[str, str] | None = None) -> dict[str, Any] | None:
         """Keep the act's texts and give its blocker (``ActResult.clue_trigger``), or None. ``seen``: the act's
         seen texts; ``modes``: text -> coarse mode as the text log committed it; ``place``: the location label
-        at the act's end and ``here`` its map key (``G.N``); ``now``: the act clock (``EventLog.acts``)."""
+        at the act's end and ``here`` its map key (``G.N``); ``now``: the act clock (``EventLog.acts``);
+        ``final``: (text, coarse mode) of the field box the act ended on (``Executor.last_final_box``), which
+        the seen texts leave out: kept with them unless the act before ended on it too (WP8.42)."""
         boxes = [t for t in seen if flat(t) and modes.get(t, "") != "battle" and not battle_box(t)]
+        last_final, self.final = self.final, None
+        if final is not None and flat(final[0]) and final[1] != "battle" and not battle_box(final[0]):
+            self.final = _key(final[0])
+            if self.final != last_final and all(_key(b) != self.final for b in boxes):
+                boxes.append(final[0])
         source, who, where = self._source(explorer)
         trigger = self._trigger(explorer, boxes, blocked_note, source, here)
         if trigger is not None:
@@ -183,28 +198,44 @@ class ClueWatch:
         talks = self._talks(explorer)
         signs = list(dict.fromkeys((k, tuple(t)) for k, _, _, t in getattr(explorer, "signs_done", ())))
         if len(talks) == 1 and not signs:
-            key, lid = talks[0]
-            m = explorer.maps.get(key)
-            p = m.people.get(lid) if m is not None else None
-            if p is None:
-                return f"obj:{key}:{lid}", None, None
-            if p.category == "thing":
-                who = f"{_a(p.word)} showed"
-            elif p.name:
-                who = f"{p.name} said"
-            else:
-                who = f"{_a(p.word)} said"
-            return f"obj:{key}:{lid}", who, m.name
+            return self._talk_source(explorer, *talks[0])
         if len(signs) == 1 and not talks:
-            key, (x, y) = signs[0]
-            m = explorer.maps.get(key)
-            return f"sign:{key}:{x},{y}", "a sign read", m.name if m is not None else None
+            return self._sign_source(explorer, *signs[0])
         stops = self._stops_now(explorer)
         if len(stops) == 1 and not talks and not signs:
             key, (x, y) = stops[0]
             m = explorer.maps.get(key)
             return f"stop:{key}:{x},{y}", None, m.name if m is not None else None
+        if not talks and not signs and not stops:
+            # A conversation or sign reading begun in an earlier act and still going on (with auto-advance
+            # off, its later boxes come one act at a time; WP8.42).
+            conv = getattr(explorer, "_conv", None)
+            reading = getattr(explorer, "_reading", None)
+            if conv is not None and reading is None:
+                return self._talk_source(explorer, conv[0], conv[1])
+            if reading is not None and conv is None:
+                return self._sign_source(explorer, reading[0], tuple(reading[3]))
         return None, None, None
+
+    @staticmethod
+    def _talk_source(explorer, key: str, lid: int) -> tuple[str | None, str | None, str | None]:
+        m = explorer.maps.get(key)
+        p = m.people.get(lid) if m is not None else None
+        if p is None:
+            return f"obj:{key}:{lid}", None, None
+        if p.category == "thing":
+            who = f"{_a(p.word)} showed"
+        elif p.name:
+            who = f"{p.name} said"
+        else:
+            who = f"{_a(p.word)} said"
+        return f"obj:{key}:{lid}", who, m.name
+
+    @staticmethod
+    def _sign_source(explorer, key: str, tile: tuple[int, int]) -> tuple[str | None, str | None, str | None]:
+        x, y = tile
+        m = explorer.maps.get(key)
+        return f"sign:{key}:{x},{y}", "a sign read", m.name if m is not None else None
 
     @staticmethod
     def _stops_now(explorer) -> list[tuple[str, tuple[int, int]]]:
