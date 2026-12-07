@@ -2665,7 +2665,10 @@ class _Trial:
             return None
         words: list[str] = []
         if self.knowledge is not None:
-            words = list(self.knowledge.pinned) + list(self.knowledge.goals) + list(self.knowledge.side_goals)
+            # Only goals the model can see under the switches (WP8.48): side goals kept in a memory but not shown
+            # (side_goals off, e.g. a save made under another config) must not switch the tally on.
+            side = list(self.knowledge.side_goals) if self.config.help.side_goals else []
+            words = list(self.knowledge.pinned) + list(self.knowledge.goals) + side
         try:
             out = method(words)
         except Exception:  # noqa: BLE001 - a broken record must never cost a turn
@@ -2692,11 +2695,21 @@ class _Trial:
             about = stamp.about if stamp is not None else None
         else:
             return None
+        # Without the pathfinder a go_to item is not parsed, so the adapter is told not to name one (WP8.48); with it
+        # the call is as before, so an adapter without the keyword is asked exactly as it was.
+        go_to = bool(getattr(self.config.help, "pathfinder", False))
+        calls = [lambda: method(goal, about), lambda: method(goal)]
+        if not go_to:
+            calls.insert(0, lambda: method(goal, about, go_to=False))
         try:
-            try:
-                out = method(goal, about)
-            except TypeError:
-                out = method(goal)
+            out = None
+            for i, call in enumerate(calls):
+                try:
+                    out = call()
+                    break
+                except TypeError:
+                    if i == len(calls) - 1:
+                        raise
         except Exception:  # noqa: BLE001 - a broken tie must never cost a turn
             return None
         if not isinstance(out, dict) or not isinstance(out.get("line"), str) or not out["line"].strip():

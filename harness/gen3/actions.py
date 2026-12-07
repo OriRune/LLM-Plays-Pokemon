@@ -5176,19 +5176,24 @@ def _not_run_sentence(event: str | None, item, start: Facts, at_stop: Facts, end
 
 
 GO_FAILED_OUTCOMES = ("unknown", "ambiguous", "no_route", "no_places")
+GO_FAILED_ENDINGS = ("no_way", "moved_off", "blocked")
+"""How a go_to's walk ended when the trip cannot go on by sending it again unchanged (``journey_of``, WP8.48)."""
 """``GoRun.outcome`` values of a go_to that means no place a way is known to (``ActResult.journey``)."""
 
 
 def journey_of(walks: Sequence[WalkRun]) -> dict[str, Any] | None:
     """``ActResult.journey`` (WP8.47): what the last ``go_to`` of the act did, in the core's keys; None when the
     act ran none. ``next`` is the next place as the result names it ("next through X"), only while more than
-    one exit is left; ``failed`` is a name with no known way, no walk found, or no way on after an exit."""
+    one exit is left; ``failed`` is a name with no known way, no walk found, no way on after an exit, or a walk that
+    ended for good (``GO_FAILED_ENDINGS``: blocked after its replans, or ended off its plan, WP8.48); a walk cut
+    short by a battle or a dialog (``stopped``), one that could not start because the game was busy (``not_free``)
+    or that hit its step cap (``cap``) is not failed: the same go_to goes on."""
     goes = [w for w in walks if isinstance(w, GoRun)]
     if not goes:
         return None
     g = goes[-1]
     crossed = g.entered is not None
-    failed = (g.outcome in GO_FAILED_OUTCOMES or g.ended == "no_way"
+    failed = (g.outcome in GO_FAILED_OUTCOMES or g.ended in GO_FAILED_ENDINGS
               or (crossed and not g.reached and g.next_up is None))
     left: int | None = None
     nxt: str | None = None

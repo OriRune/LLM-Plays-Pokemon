@@ -34,8 +34,9 @@ right after the opponent and active lines (``with_lines``):
   it fled or teleported away; 0 times you ran.``: the last ``TALLY`` (5) closed battles that began while catching
   (the battle going on is not counted). "From your own move": the last box before the foe's faint box that says
   something was used or hurt someone was one of the player's Pokémon using a move ("RED used POKé BALL!", the
-  trainer's item, does not count); a foe that fainted otherwise (its own Selfdestruct, poison, recoil, or no box
-  read) is counted as
+  trainer's item, does not count); a foe that fainted otherwise (its own Selfdestruct, poison, recoil, hitting
+  itself in its confusion, or no box read; since WP8.48 also after the player's own Pokémon hit itself in its
+  confusion, when what hurt the foe last is no longer known) is counted as
   "fainted otherwise", a battle lost as "you lost", and anything else as "ended another way", each clause only
   when its count is not 0. Shown once at least one such battle has closed.
 - ``Your last catch: in the Caterpie battle 12 turns ago, in Route 25, you threw a Poké Ball and caught it.``: the
@@ -64,9 +65,20 @@ BALL_POCKET = "Poké Balls"
 _USED = re.compile(r"^(?:(Foe|Wild) )?(.+?) used (.+?)!$")
 _FAINTED = re.compile(r"^(?:(Foe|Wild) )?(.+?) fainted!$")
 _FLED = re.compile(r"^(?:(Foe|Wild) )?(.+?) fled from battle!$")
-_HURT = re.compile(r"^(?:Foe|Wild) .+?(?: is hurt by | is hit with recoil| is buffeted by |'s health is sapped by )")
+_HURT = re.compile(r"^(?:Foe|Wild) .+?(?: is hurt by | is hit with recoil| is buffeted by |'s health is sapped by "
+                   r"| is pelted by | kept going and crashed| is afflicted by | is locked in a | cut its own HP"
+                   r"|'s PERISH count fell)")
 """The foe hurt by something other than a move used on it (battle_message.c: sText_PkmnHurtByPoison, ...ByBurn,
-sText_PkmnHurtBy, sText_PkmnHitWithRecoil, sText_PkmnBuffetedBySandstorm, sText_PkmnSappedByLeechSeed)."""
+sText_PkmnHurtBy, sText_PkmnHitWithRecoil, sText_PkmnBuffetedBySandstorm, sText_PkmnSappedByLeechSeed; since
+WP8.48 sText_PkmnPeltedByHail, sText_PkmnCrashed, sText_PkmnAfflictedByCurse, sText_PkmnLockedInNightmare,
+sText_PkmnLaidCurse / sText_PkmnCutHPMaxedAttack, sText_PkmnPerishCountFell)."""
+_HURT_FOE = re.compile(r"(?: took (?:Foe|Wild) .+ with it!$|'s .+ hurt (?:Foe|Wild) .+!$)")
+"""The foe hurt or taken down by something of the player's side that is no move used on it (sText_PkmnTookFoe,
+Destiny Bond; sText_PkmnHurtsWith, an ability such as ROUGH SKIN)."""
+_CONFUSED = re.compile(r"^(?:(Foe|Wild) )?(.+?) is confused!$")
+"""sText_PkmnIsConfused: the Pokémon about to act is confused (its side: the prefix)."""
+_SELF_HIT = "It hurt itself in its confusion!"
+"""sText_ItHurtConfusion: the confused Pokémon of the box before hit itself instead of using a move."""
 
 _CATCH = re.compile(r"\b(?:catch(?:es|ing)?|captur(?:e|es|ed|ing))\b(?! up\b)")
 _NEW_MON = re.compile(r"\bnew pokemon\b")
@@ -279,6 +291,7 @@ class BattleRecord:
         boxes = [_flat(t) for t in seen_text if t and _flat(t)]
         player = _flat(self._player).upper() if self._player else None
         for entry in targets:
+            confused: str | None = None     # the side of the last "X is confused!" box of this act
             for box in boxes:
                 m = _USED.match(box)
                 if m:
@@ -288,8 +301,19 @@ class BattleRecord:
                         entry["last_used"] = "item"      # "RED used POKé BALL!": the trainer's item, not a move
                     else:
                         entry["last_used"] = "you"
+                    confused = None
                     continue
-                if _HURT.match(box):
+                m = _CONFUSED.match(box)
+                if m:
+                    confused = "foe" if m.group(1) else "you"
+                    continue
+                if box == _SELF_HIT:
+                    # WP8.48: the confused foe hit itself ("other"); the player's own Pokémon hitting itself hurts
+                    # no foe, so what hurt the foe last is not known any more (None: a faint now is "otherwise").
+                    entry["last_used"] = "other" if confused == "foe" else None
+                    confused = None
+                    continue
+                if _HURT.match(box) or _HURT_FOE.search(box):
                     entry["last_used"] = "other"        # the foe hurt by poison, its burn, recoil, a seed, the weather
                     continue
                 m = _FAINTED.match(box)
