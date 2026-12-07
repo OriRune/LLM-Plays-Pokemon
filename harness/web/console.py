@@ -33,7 +33,7 @@ from typing import Any, Callable
 from harness.core.memory import aside_text, estimate_tokens
 from harness.core.reply import action_text
 from harness.core.runlog import TurnRecord
-from harness.core.story import read_story_chain
+from harness.core.story import STORY_DATA_FILE, StoryEntry, follow_chain, read_story
 from harness.live.records import (
     NONE_MARKER, ViewError, _read_json, _read_toml, _reasoning, apply_change, describe_actions,
     dialog_message, prompt_sections, record_calls, record_changes, resolve_trial_dir,
@@ -224,10 +224,15 @@ def turn_info(record: TurnRecord, offset: int, length: int) -> TurnInfo:
 
 
 class TrialIndex:
-    """One trial folder's ``turns.jsonl``, read incrementally (``refresh``), with whole records on demand."""
+    """One trial folder's ``turns.jsonl``, read incrementally (``refresh``), with whole records on demand.
 
-    def __init__(self, trial_dir: Path | str):
+    ``root``: the folder every file it reads must lie under once links are followed (WP8.42: a ``frames`` link
+    or a ``start`` path in the metadata must not read outside the runs); None: the folder holding the trial's
+    run. The root's own links are followed too, so a ``runs`` that is a link to another checkout's still works."""
+
+    def __init__(self, trial_dir: Path | str, root: Path | str | None = None):
         self.dir = resolve_trial_dir(trial_dir)
+        self.root = _real(Path(root)) if root is not None else _real(self.dir).parent.parent
         self.path = self.dir / "turns.jsonl"
         self.infos: list[TurnInfo] = []
         self.turns: list[int] = []
@@ -237,11 +242,41 @@ class TrialIndex:
         self._cache: collections.OrderedDict[int, TurnRecord] = collections.OrderedDict()
         self._inode: int | None = None
         self.run_dir = self.dir.parent
-        self.config = _read_toml(self.run_dir / "config.toml")
-        self.run_info = _read_json(self.run_dir / "run.json")
+        self.config = self.read_toml(self.run_dir / "config.toml")
+        self.run_info = self.read_json(self.run_dir / "run.json")
         self.trial_info: dict[str, Any] = {}
         self.carried = self._carried()
         self.refresh()
+
+    # -------------------------------------------------------------- the boundary
+
+    def safe(self, path: Path | str) -> Path | None:
+        """``path`` with its links followed when that lies under ``root``, else None."""
+        real = _real(Path(path))
+        return real if real == self.root or self.root in real.parents else None
+
+    def file(self, path: Path | str) -> Path:
+        """``safe(path)``, or ``ConsoleError`` 403."""
+        real = self.safe(path)
+        if real is None:
+            raise ConsoleError(403, "that file is outside the runs this server was given")
+        return real
+
+    def read_json(self, path: Path | str) -> dict[str, Any]:
+        """``_read_json`` of a file under ``root``; ``{}`` for one outside it."""
+        real = self.safe(path)
+        return _read_json(real) if real is not None else {}
+
+    def read_toml(self, path: Path | str) -> dict[str, Any]:
+        real = self.safe(path)
+        return _read_toml(real) if real is not None else {}
+
+    def read_text(self, path: Path | str) -> str:
+        """The text of a file under ``root``; raises ``OSError`` for one outside it or missing."""
+        real = self.safe(path)
+        if real is None:
+            raise PermissionError(f"{path}: outside the runs this server was given")
+        return real.read_text(encoding="utf-8")
 
     # -------------------------------------------------------------- reading
 
@@ -249,9 +284,12 @@ class TrialIndex:
         """Read what was appended since the last call; how many new turns. A file that shrank or was replaced
         is read again from the start."""
         with self.lock:
-            self.trial_info = _read_json(self.dir / "trial.json")
+            self.trial_info = self.read_json(self.dir / "trial.json")
+            log = self.safe(self.path)
+            if log is None:
+                return 0                   # a turns.jsonl that links out of the runs is not read
             try:
-                st = self.path.stat()
+                st = log.stat()
             except OSError:
                 return 0
             if st.st_size < self.offset or (self._inode is not None and st.st_ino != self._inode):
@@ -260,7 +298,7 @@ class TrialIndex:
             self._inode = st.st_ino
             if st.st_size == self.offset:
                 return 0
-            with open(self.path, "rb") as fh:
+            with open(log, "rb") as fh:
                 fh.seek(self.offset)
                 data = fh.read(st.st_size - self.offset)
             end = data.rfind(b"\n")
@@ -296,7 +334,7 @@ class TrialIndex:
                 self._cache.move_to_end(i)
                 return self._cache[i]
             info = self.infos[i]
-            with open(self.path, "rb") as fh:
+            with open(self.file(self.path), "rb") as fh:
                 fh.seek(info.offset)
                 chunk = fh.read(info.length)
             record = TurnRecord.from_json(json.loads(chunk.decode("utf-8")))
@@ -323,14 +361,14 @@ class TrialIndex:
         """The memory a resumed trial started with, as the knowledge file holds it (empty lists otherwise)."""
         out: dict[str, Any] = {"goals": [], "side_goals": [], "set_aside": [], "pinned": [], "entries": {}, "character": None,
                                "places": {}}
-        info = _read_json(self.dir / "trial.json").get("resumed_from") or self.run_info.get("resumed_from")
+        info = self.read_json(self.dir / "trial.json").get("resumed_from") or self.run_info.get("resumed_from")
         if not isinstance(info, dict):
             return out
         carried = info.get("memory_carried") if isinstance(info.get("memory_carried"), dict) else {}
         start = self.dir / str(info.get("start") or "start/checkpoint.state")
         if not carried.get("knowledge"):
             return out
-        data = _read_json(start.with_name(start.name + ".knowledge.json"))
+        data = self.read_json(start.with_name(start.name + ".knowledge.json"))     # {} when it lies outside the runs
         out["goals"] = [str(g) for g in data.get("goals") or []]
         out["side_goals"] = [str(g) for g in data.get("side_goals") or []]
         out["set_aside"] = [dict(a) for a in data.get("set_aside") or [] if isinstance(a, dict)]
@@ -389,12 +427,13 @@ class IndexBook:
         self.lock = threading.Lock()
         self._open: collections.OrderedDict[str, TrialIndex] = collections.OrderedDict()
 
-    def get(self, trial_dir: Path) -> TrialIndex:
-        key = str(_real(trial_dir))
+    def get(self, trial_dir: Path, root: Path | str | None = None) -> TrialIndex:
+        """The index of ``trial_dir``, reading only files under ``root`` (``TrialIndex``)."""
+        key = str(_real(trial_dir)) + "\x00" + (str(_real(Path(root))) if root is not None else "")
         with self.lock:
             index = self._open.get(key)
             if index is None:
-                index = TrialIndex(trial_dir)
+                index = TrialIndex(trial_dir, root)
                 self._open[key] = index
                 while len(self._open) > self.size:
                     self._open.popitem(last=False)
@@ -526,7 +565,8 @@ def tab_turn(index: TrialIndex, i: int, record: TurnRecord, live: dict[str, Any]
         ("intervention", f"{iv.kind}: {iv.detail}" if iv is not None else None),
         ("milestones", ", ".join(record.milestones_new) or None),
     ]))
-    if (index.dir / "frames" / f"{record.turn:06d}.png").exists():
+    frame = index.safe(index.dir / "frames" / f"{record.turn:06d}.png")
+    if frame is not None and frame.exists():
         blocks.append({"kind": "image", "title": "The picture the model was given", "turn": record.turn})
     manual = info.manual
     if not manual:
@@ -680,7 +720,7 @@ def tab_game(index: TrialIndex, i: int, record: TurnRecord, live: dict[str, Any]
 
 
 def _knowledge_now(index: TrialIndex) -> dict[str, Any]:
-    return _read_json(index.dir / "knowledge.json")
+    return index.read_json(index.dir / "knowledge.json")
 
 
 def tab_memory(index: TrialIndex, i: int, record: TurnRecord, live: dict[str, Any] | None = None) -> dict[str, Any]:
@@ -871,7 +911,7 @@ def tab_text(index: TrialIndex, i: int, record: TurnRecord, live: dict[str, Any]
 def _interventions(index: TrialIndex) -> list[dict[str, Any]]:
     out = []
     try:
-        lines = (index.dir / "interventions.jsonl").read_text(encoding="utf-8").splitlines()
+        lines = index.read_text(index.dir / "interventions.jsonl").splitlines()
     except OSError:
         return out
     for line in lines:
@@ -884,16 +924,23 @@ def _interventions(index: TrialIndex) -> list[dict[str, Any]]:
     return out
 
 
-def checkpoints(trial_dir: Path) -> list[dict[str, Any]]:
-    """The trial's checkpoints, newest first: ``{"file", "turn", "kind", "size", "mtime"}``."""
+def checkpoints(trial_dir: Path, safe: Callable[[Path], Path | None] | None = None) -> list[dict[str, Any]]:
+    """The trial's checkpoints, newest first: ``{"file", "turn", "kind", "size", "mtime"}``. ``safe``
+    (``TrialIndex.safe``): a file it refuses is not listed, its sidecar not read."""
     out = []
+    folder = trial_dir / "checkpoints"
+    if safe is not None and safe(folder) is None:
+        return out
     try:
-        files = sorted((trial_dir / "checkpoints").glob("*.state"))
+        files = sorted(folder.glob("*.state"))
     except OSError:
         return out
     for p in files:
+        if safe is not None and safe(p) is None:
+            continue
         m = re.search(r"(\d{3,})", p.stem)
-        loop = _read_json(p.with_name(p.name + ".loop.json"))
+        side = p.with_name(p.name + ".loop.json")
+        loop = _read_json(side) if safe is None or safe(side) is not None else {}
         turn = loop.get("turn") if isinstance(loop.get("turn"), int) else (int(m.group(1)) if m else None)
         try:
             st = p.stat()
@@ -960,16 +1007,16 @@ def tab_operator(index: TrialIndex, i: int, record: TurnRecord, live: dict[str, 
     blocks.append(table(f"Interventions ({len(ivs)})", ["turn", "time", "kind", "detail"],
                         [[v.get("turn"), v.get("time"), v.get("kind"), v.get("detail")] for v in reversed(ivs)],
                         turns=[v.get("turn") for v in reversed(ivs)]))
-    status = _read_json(index.dir / "operator" / "status.json")
+    status = index.read_json(index.dir / "operator" / "status.json")
     if status:
         blocks.append(jsonb("operator/status.json", status, open_=False))
     try:
-        waiting = sorted(p.name for p in (index.dir / "operator" / "inbox").iterdir() if not p.name.startswith("."))
-    except OSError:
+        waiting = sorted(p.name for p in index.file(index.dir / "operator" / "inbox").iterdir() if not p.name.startswith("."))
+    except (OSError, ConsoleError):
         waiting = []
     if waiting:
         blocks.append(listb("Commands waiting in the queue", waiting))
-    cps = checkpoints(index.dir)
+    cps = checkpoints(index.dir, index.safe)
     blocks.append({"kind": "checkpoints", "title": f"Checkpoints ({len(cps)})", "items": cps,
                    "can_send": can_send})
     return {"tab": "operator", "turn": record.turn, "blocks": blocks}
@@ -991,18 +1038,18 @@ def tab_run(index: TrialIndex, i: int, record: TurnRecord, live: dict[str, Any] 
     merged = {**{m: seen.get(m) for m in milestones}, **seen}
     blocks.append(table(f"Milestones ({len(merged)})", ["milestone", "turn"], [[m, t if t is not None else "before"] for m, t in merged.items()],
                         turns=[t for t in merged.values() if t is not None] if all(t is not None for t in merged.values()) else None))
-    cps = checkpoints(index.dir)
+    cps = checkpoints(index.dir, index.safe)
     blocks.append(table(f"Checkpoints ({len(cps)})", ["file", "turn", "size"],
                         [[c["file"], c["turn"], f"{c['size'] // 1024} KB"] for c in cps]))
     if index.trial_info:
         blocks.append(jsonb("trial.json", index.trial_info, open_=False))
-    summary = _read_json(index.run_dir / "summary.json")
+    summary = index.read_json(index.run_dir / "summary.json")
     if summary:
         blocks.append(jsonb("summary.json", summary, open_=False))
     if info:
         blocks.append(jsonb("run.json", info, open_=False))
     try:
-        config = (index.run_dir / "config.toml").read_text(encoding="utf-8")
+        config = index.read_text(index.run_dir / "config.toml")
     except OSError:
         config = ""
     if config:
@@ -1010,9 +1057,23 @@ def tab_run(index: TrialIndex, i: int, record: TurnRecord, live: dict[str, Any] 
     return {"tab": "run", "turn": record.turn, "blocks": blocks}
 
 
+def story_chain(index: TrialIndex) -> list[StoryEntry]:
+    """``read_story_chain`` of the trial, with only the trials (and story files) under ``index.root``: a
+    ``resumed_from`` that names a run elsewhere ends the chain there."""
+    by_span: dict[tuple[int, int], StoryEntry] = {}
+    for path, limit in follow_chain(index.dir)[0]:
+        data = index.safe(path / STORY_DATA_FILE)
+        if data is None or index.safe(path) is None:
+            continue
+        for e in read_story(data):
+            if limit is None or e.last_turn <= limit:
+                by_span[(e.first_turn, e.last_turn)] = e
+    return sorted(by_span.values(), key=lambda e: (e.first_turn, e.last_turn))
+
+
 def tab_story(index: TrialIndex, i: int, record: TurnRecord, live: dict[str, Any] | None = None) -> dict[str, Any]:
     try:
-        entries = read_story_chain(index.dir)
+        entries = story_chain(index)
     except (OSError, ValueError):
         entries = []
     shown = [e for e in entries if e.last_turn <= record.turn]

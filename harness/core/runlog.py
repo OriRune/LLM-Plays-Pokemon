@@ -389,7 +389,8 @@ class TurnRecord:
         actions = _field(obj, "actions", (list,), where)
         presses = []
         for i, a in enumerate(actions):
-            if isinstance(a, dict) and ("walk_to" in a or "go_to" in a or "choose" in a or "explore" in a):   # a walk or a choice
+            if isinstance(a, dict) and not {"button", "count"} & set(a):
+                # a walk, a choice, an explore or a typed name (WP8.42: ``type`` had been read as a button)
                 presses.append(action_from_json(a, f"{where}.actions[{i}]"))
                 continue
             _check_keys(a, ("button", "count"), f"{where}.actions[{i}]")

@@ -32,6 +32,8 @@ rare key terms:
   outside of battle." by that alone. Ties: the newer first.
 - Shown: the best ``MAX_SHOWN``, with a score above ``MIN_SCORE``; one of them shown for the same blocker in
   the last ``REPEAT_ACTS`` acts is left out (``shown``, kept with the index), never replaced by a weaker one.
+  ``find`` and ``match`` only read that record; ``commit`` writes it, which the loop calls when a model's
+  prompt shows the line (WP8.42).
 
 ``note`` words them: ``Something you saw earlier that mentions CUT: in S.S. Anne - 3F Corridor (277 turns
 ago), a sailor said "Our CAPTAIN is a sword master. He's awesome at using CUT. They say he even teaches CUT to
@@ -322,8 +324,14 @@ class ClueIndex:
                 continue
             found["shown"].append({"text": e.text, "place": e.place, "act": e.act, "who": e.who,
                                    "shared": shared, "quote": quote(e.text, words), "score": round(score, 3)})
-            self.shown[f"{blocker}|{key}"] = now
         return found
+
+    def commit(self, blocker: str, shown: Iterable[dict[str, Any]], now: int) -> None:
+        """Record ``find``'s ``shown`` entries for ``blocker`` as shown at act ``now``, for the repeat limit.
+        ``find`` itself changes nothing: the caller commits only what a model's prompt really showed (WP8.42:
+        a look-around's check, or a run with the switch off, must not hold back the model's clue)."""
+        for s in shown:
+            self.shown[f"{blocker}|{text_key(s['text'])}"] = now
 
     # --- saving ------------------------------------------------------------------------------
 

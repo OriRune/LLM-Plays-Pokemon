@@ -938,6 +938,19 @@ def box_text(ms: ModeState) -> str | None:
     return message_body(ms.text)
 
 
+FINAL_BOX_DETAILS = frozenset({"dialog", "yes_no", "multichoice"})
+"""Field boxes whose message an act may end on (``final_box``)."""
+
+
+def final_box(ms: ModeState) -> tuple[str, str] | None:
+    """(message, coarse mode) of the field box ``ms`` shows, printed to its end, or None (battle text, menus,
+    a box still printing). The box an act ends on, which ``TextLog.finish`` leaves out (WP8.42)."""
+    if ms.mode == BATTLE or ms.text_printing or ms.detail not in FINAL_BOX_DETAILS:
+        return None
+    text = box_text(ms)
+    return (text, ms.mode) if text else None
+
+
 def cursor_label(text: str | None) -> str | None:
     """The entry under the cursor, or None: the text after ``> `` up to the next column (two
     spaces) in a menu line. A menu laid out as a grid (``mode.grid``) has its cursor anywhere
@@ -1659,6 +1672,10 @@ class Executor:
         self._passed: set[str] = set()           # PASSED_* seen since the last press began
         self.last_text_modes: dict[str, str] = {}
         """The last act's seen texts -> the coarse mode each was collected on (``TextLog.modes``; WP8.39)."""
+        self.last_final_box: tuple[str, str] | None = None
+        """(text, coarse mode) of the field box (a dialog, yes/no or multichoice message) the last act ended
+        on, which ``TextLog.finish`` leaves out of the seen texts; None when it ended on none (WP8.42: with
+        auto-advance off a one-box conversation is never in any act's seen texts)."""
         self._turn_at_press: int | None = None    # gBattleResults.battleTurnCounter when the last press began
         self._run_tries_at_press: int | None = None   # gBattleStruct->runTries then, None outside battle (WP2.22)
         self._item_in_use = 0                     # gSpecialVar_ItemId at the last settle of this act it was set at
@@ -1857,6 +1874,7 @@ class Executor:
         "Exploring"); anything else: it presses nothing."""
         self.repeat_note = None
         self.last_text_modes = {}
+        self.last_final_box = None
         buttons: list[tuple[Button | WalkTo | GoTo | Choose, int]] = []
         for i, p in enumerate(presses):
             if isinstance(p, WALKS):
@@ -2158,6 +2176,7 @@ class Executor:
                 auto["on"] = auto0["on"] + auto["on"]
         seen = log.finish(before.mode_state)
         self.last_text_modes = dict(log.modes)
+        self.last_final_box = final_box(before.mode_state)
         if watching:
             self._report_end(before.mode_state)
             self._reported = None

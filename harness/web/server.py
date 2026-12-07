@@ -942,7 +942,8 @@ class _Handler(BaseHTTPRequestHandler):
             if what not in ("index", "tab", "frame"):
                 return self._refuse(HTTPStatus.NOT_FOUND, "not found")
             trial, is_live = ui.console_trial(q.get("trial"))
-            index = ui.book.get(trial)
+            # every file read stays under the server's folder (the live trial: under its own runs folder)
+            index = ui.book.get(trial, None if is_live and not console.inside(ui.path, trial) else ui.path)
             if what == "index":
                 since = max(0, _int(q.get("since"), 0) or 0)
                 return self._json(HTTPStatus.OK, {"header": index.header(), "live": is_live, "since": since,
@@ -956,7 +957,7 @@ class _Handler(BaseHTTPRequestHandler):
                 return self._json(HTTPStatus.OK, out)
             if turn is None:
                 raise console.ConsoleError(404, "name a turn")
-            path = index.dir / "frames" / f"{turn:06d}.png"
+            path = index.file(index.dir / "frames" / f"{turn:06d}.png")     # 403 for a link out of the runs
             if not path.is_file():
                 raise console.ConsoleError(404, "no picture for that turn")
             return self._send(HTTPStatus.OK, path.read_bytes(), "image/png", {"Cache-Control": "private, max-age=3600"})

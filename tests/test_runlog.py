@@ -182,6 +182,24 @@ def test_skipped_record_round_trip():
     assert TurnRecord.from_json(rec.to_json()) == rec
 
 
+def test_every_action_kind_round_trips_requested_and_executed():
+    """WP8.42: a requested ``{"type": "RED"}`` (the naming switch) was read as a button and count and raised, so the
+    console counted the line as bad and dropped the turn. Every kind the reply can carry reads back."""
+    from harness.core.interfaces import Choose, Explore, GoTo, TypeName, WalkTo
+    items = (WalkTo(3, 4), GoTo("Viridian City"), Choose("FIGHT"), Explore(), TypeName("RED"), TypeName(""),
+             Press(Button.A, 2))
+    rec = replace(full_record(), actions=items, executed=items[:-1] + (Button.A, Button.A))
+    obj = json.loads(json.dumps(rec.to_json(), allow_nan=False))
+    assert obj["actions"][4] == {"type": "RED"}
+    assert TurnRecord.from_json(obj) == rec
+    with pytest.raises(ValueError, match="actions"):
+        TurnRecord.from_json({**obj, "actions": [{"type": "RED", "count": 1}]})
+    with pytest.raises(ValueError, match="actions"):
+        TurnRecord.from_json({**obj, "actions": [{"button": "A", "count": True}]})
+    with pytest.raises(ValueError, match="actions"):
+        TurnRecord.from_json({**obj, "actions": ["A"]})            # a requested action is never a bare button
+
+
 def test_from_json_is_strict():
     obj = full_record().to_json()
     bad = dict(obj)
