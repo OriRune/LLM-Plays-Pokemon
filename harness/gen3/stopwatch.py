@@ -572,3 +572,96 @@ class Values:
         """(the watched values by id, whether a trigger at the tile fires now)."""
         values = {i: self.get(i) for i in sorted(watch.ids)}
         return values, any(values[var] == value for var, value in watch.triggers)
+
+
+# --- who speaks at a stop (WP7.57) -------------------------------------------------------------
+
+LOCALID_PLAYER = 0xFF             # include/constants/event_objects.h: LOCALID_PLAYER
+LOCALID_CAMERA = 0x7F             # include/constants/event_objects.h: LOCALID_CAMERA
+OP_LOADWORD, OP_MESSAGE, OP_APPLYMOVEMENT = 0x0F, 0x67, 0x4F
+# include/constants/event_object_movement.h: MOVEMENT_ACTION_FACE_DOWN .. FACE_RIGHT_FAST (0x00..0x07) and
+# MOVEMENT_ACTION_WALK_IN_PLACE_SLOW_DOWN .. WALK_IN_PLACE_FASTER_RIGHT (0x21..0x30), each down, up, left, right.
+_TURNS = ("down", "up", "left", "right")
+_SPEAKER_SKIP = {OP_CHECKFLAG: 3, OP_CMP_VAR_VALUE: 5, OP_CMP_VAR_VAR: 5, OP_ADDVAR: 5, OP_SUBVAR: 5,
+                 OP_COPYVAR: 5, OP_SETORCOPYVAR: 5}
+"""Commands the walk to a stop's first message steps over besides ``_PLAIN`` (``switch`` is a ``copyvar``)."""
+SPEAKER_STEPS = 40
+"""Commands walked from a coord event's script to its first message at most."""
+
+
+@dataclass(frozen=True)
+class StopSpeaker:
+    """Who the scene of a stop turns to before its first message (``stop_speaker``)."""
+    local_id: int | None
+    """The object the script moves or turns before the message (Route 23's badge guards walk in place
+    toward the player; Oak in his lab faces down), or None."""
+    faces: str | None
+    """Else the way the script turns the player before it ("right": the Saffron gates' guards), or None."""
+
+
+_SPEAKERS: dict[int, StopSpeaker | None] = {}
+
+
+def stop_speaker(bridge, profile, key: str, tile: tuple[int, int], value=None) -> StopSpeaker | None:
+    """Who the coord event at ``tile`` of map ``key`` turns to before its first message (ROM data): an object it
+    moves (its local id, also one held in a var the script set), else the way it turns the player. ``value``:
+    a var's value now (``Values.get``), to keep only the events that fire now (Oak's lab has two at each tile of
+    its door row, one per scene); without it, all of them. None when there is no such event, the events kept
+    disagree, the script prints before it turns anyone, or the walk meets a call, an end or a command not known
+    here first. The script is followed through ``goto``; a conditional jump ends the walk with what was found by
+    then (the scene has turned to its speaker before it decides what to say). Cached per script."""
+    events = coord_events_at(bridge, header_of(bridge, profile, key), tile)
+    if value is not None:
+        events = [e for e in events if value(e[0]) == e[1]]
+    found = set()
+    for _, _, script in events:
+        if script not in _SPEAKERS:
+            _SPEAKERS[script] = _speaker_of(bridge, script)
+        found.add(_SPEAKERS[script])
+    return found.pop() if len(found) == 1 else None
+
+
+def _speaker_of(bridge, script: int) -> StopSpeaker | None:
+    pc, known = script, {}
+    obj: int | None = None
+    faces: str | None = None
+    for _ in range(SPEAKER_STEPS):
+        if not 0x08000000 <= pc < 0x0A000000:
+            return None
+        head = bridge.read_range(pc, 8)
+        op = head[0]
+        if op == OP_GOTO:
+            pc = struct.unpack_from("<I", head, 1)[0]
+            continue
+        if op in (OP_LOADWORD, OP_MESSAGE):        # msgbox is loadword 0, text; callstd
+            break
+        if op in (OP_GOTO_IF, OP_CALL_IF):
+            break
+        if op == OP_SETVAR:
+            var, value = struct.unpack_from("<HH", head, 1)
+            known[var] = value
+            pc += 5
+            continue
+        if op == OP_APPLYMOVEMENT:
+            who, moves = struct.unpack_from("<HI", head, 1)
+            if who >= VARS_START:
+                who = known.get(who, -1)
+            if who == LOCALID_PLAYER:
+                first = bridge.read8(moves) if 0x08000000 <= moves < 0x0A000000 else 0xFE
+                if first <= 0x07:
+                    faces = _TURNS[first & 3]
+                elif 0x21 <= first <= 0x30:
+                    faces = _TURNS[(first - 0x21) & 3]
+            elif 0 < who < LOCALID_CAMERA:
+                obj = who
+            pc += 7
+            continue
+        if op in _PLAIN or op in _SPEAKER_SKIP:
+            pc += _PLAIN.get(op) or _SPEAKER_SKIP[op]
+            continue
+        return None
+    else:
+        return None
+    if obj is None and faces is None:
+        return None
+    return StopSpeaker(obj, None if obj is not None else faces)

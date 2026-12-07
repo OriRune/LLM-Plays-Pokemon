@@ -276,7 +276,9 @@ def test_rom_route_23s_guard_is_remembered_through_the_gatehouse(adapter):
             assert turns[t]["target_text"].startswith("The north side of this place has not been seen")
             assert not (adapter.target_text or "").startswith("The north side")
             assert (13, 149) in route23.stops                   # through the gatehouse door and back
-            assert "policeman (15,149) not talked to yet" in o.explored_text      # the player never spoke to him
+            # the player never pressed A at him, but his scene turned him to the player and spoke: since WP7.57 that
+            # counts as a conversation (it had read "policeman (15,149) not talked to yet")
+            assert 'policeman (15,149) talked to, said "You can pass here only if you have' in o.explored_text
         r = _act(adapter, turns[t]["actions"])
         assert r.seen_text == tuple(turns[t]["seen_text"] or ()), t
         route23 = adapter.explorer.maps["3.42"]

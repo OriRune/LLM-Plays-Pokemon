@@ -199,7 +199,7 @@ from harness.gen3.places import PlaceGuide
 from harness.gen3.profiles import profile_for
 from harness.gen3.reader import Reader
 from harness.gen3.scenarios import scenario_table
-from harness.gen3.stopwatch import Values as StopValues, stop_watch
+from harness.gen3.stopwatch import Values as StopValues, stop_speaker, stop_watch
 from harness.gen3.team import TeamTracker, hud_of
 from harness.gen3.tilemap import STYLES as MAP_STYLES, TileMap, coord_row, read_tilemap, render
 
@@ -396,6 +396,13 @@ class Gen3Adapter:
             return None if w is None else values.of(w)
         return watch
 
+    def _stop_speaker(self, key: str):
+        """Who a stop's scene on map ``key`` turns to before its message, for ``Explorer.update`` (WP7.57):
+        tile -> ``stopwatch.StopSpeaker`` or None, from the coord events at the tile that fire now. Not on a lag
+        frame (the caller passes None then)."""
+        values = StopValues(self._flags)
+        return lambda tile: stop_speaker(self.bridge, self.profile, key, tile, values.get)
+
     def _on_reading(self, facts: Facts, button: Button | None) -> None:
         if facts.data.get("intro"):
             # The new-game intro (WP7.40): no map is loaded, so there is nothing to explore, nobody to
@@ -419,7 +426,8 @@ class Gen3Adapter:
                                               field_text, facts.dialog_text if field_text else None,
                                               _story(facts, story_bytes, self.tracker.all_true(), self.profile),
                                               lambda t: coord_row(self.bridge, self.profile, t),
-                                              self._stop_watch() if facts.progress else None)
+                                              self._stop_watch() if facts.progress else None,
+                                              self._stop_speaker(key) if facts.progress else None)
         self._novelty |= novelty_tokens(facts, tm, size)
         self._reading = (facts, tm)
         self._battle_watch.see(facts)

@@ -346,6 +346,15 @@ var a map script set; ``stopwatch`` says which), is forgotten on any story chang
 is None). A memory saved before has no values: they are taken at the first reading, so its stops are kept
 from then on unless what decides them changes. Without ``watch`` (no reader) the old rule holds for all.
 
+A guard's row, and the guard (WP7.57). The Saffron gates' guards run one script per trigger tile, so their rows
+were one tile each (``tilemap.coord_row`` now joins neighbouring events of one scene), and the tile met twice was
+firm while its neighbours lapsed: walks and every list went round through the next tile (Route 6's north
+entrance, Dec 6, 2026). A row is met as often as its most met tile; a memory kept before gets its rows at the first
+reading of the map, for stops whose event fires now (``_whole_rows``). The person whose words a stop's message is
+(``update``'s ``speaker``: the object its scene turned, or the person on screen the scene turned the player to,
+``_stop_speaker``) is counted as talked to, with the first box as the quote (``_stop_said``): a coord event's script
+sets no talking signal, so the policeman who said "the road's closed" four times stayed "not talked to yet".
+
 Elsewhere, second version (WP7.19). Class 4 named the nearest other place first; now a place with a
 way out not used comes before any place with only a side not seen or ground not walked, and among
 those of one kind the nearest (then the latest visited).
@@ -665,6 +674,9 @@ QUOTE_CHARS = 45
 shown for up to six people in the explored text and again in the text map, so shorter than a sign."""
 _SPEAKER = re.compile(r"([A-Z][A-Z0-9.'\- ]{0,15}[A-Z0-9.]):\s*(.*)$", re.S)
 """A speaker's label the game prints at the start of a text box: capital letters, then a colon."""
+SPEAKER_REACH = 7
+"""A stop's message is a person's when its scene turned the player toward them and they stand on that line at
+most this many tiles away (WP7.57, ``Explorer._stop_speaker``): half the screen's width."""
 LONG_WAY_RATIO = 2
 LONG_WAY_EXTRA = 10
 """A way is called long, and its length said, when it is at least ``LONG_WAY_RATIO`` times the
@@ -1436,6 +1448,11 @@ class Explorer:
         names who spoke)."""
         self._conv: tuple[str, int, list[str]] | None = None
         """The conversation going on: (map, local id, the texts shown so far)."""
+        self._rows_done: set[tuple[str, tuple[int, int]]] = set()
+        """(map key, tile) of the stops whose rows ``_whole_rows`` has completed in this session."""
+        self._conv_stop = False
+        """The conversation going on is a stop's scene spoken by that person (WP7.57): it lasts while a field
+        text box is up, since the game's talking signal stays clear in a coord event's script."""
         self._dialog_before = False
         """A field text box was up at the last reading (for ``MapMemory.stops``)."""
         self._look: tuple[str, tuple[int, int], str | None] | None = None
@@ -1490,6 +1507,7 @@ class Explorer:
         self._sign = None
         self._reading, self._sign_pages, self._sign_boxes = None, [], []
         self._conv = None
+        self._conv_stop = False
         self._look = None
         self._change = None
         self._visit = None        # a loaded memory brings its own (``merge_json``)
@@ -1501,7 +1519,8 @@ class Explorer:
                people: PeopleReading | None = None, sign: SignReading | None = None,
                facing: str | None = None, dialog: bool = False, text: str | None = None,
                story: Any = None, row: Callable[[tuple[int, int]], Iterable[tuple[int, int]]] | None = None,
-               watch: Callable[[str, tuple[int, int]], tuple[dict[int, int], bool] | None] | None = None) -> set[str]:
+               watch: Callable[[str, tuple[int, int]], tuple[dict[int, int], bool] | None] | None = None,
+               speaker: Callable[[tuple[int, int]], Any] | None = None) -> set[str]:
         """One settled reading: the map ``key`` (``G.N``) and its ``name``, the player's tile,
         the tile map if the field is on screen (with the map's ``size``), the direction
         pressed since the previous reading (``up``... or None), what RAM says about the
@@ -1515,7 +1534,9 @@ class Explorer:
         stopped with it (WP7.52), and ``watch``: given a map key and a stop's tile, the values of the flags and
         vars that decide that stop and whether a coord event there still fires (``stopwatch``), or None when
         nothing readable decides it (WP7.54; without ``watch`` every stop goes when ``story`` changes, as
-        before). Returns the
+        before), and ``speaker``: given a tile a step stopped the player on, who its scene turns to before its
+        message (``stopwatch.stop_speaker``: an object's local id, or the way the player is turned), for marking
+        that person talked to (WP7.57, ``_stop_speaker``). Returns the
         novelty tokens of people met for the first time (``talked:G.N:local id``)."""
         story_moved = False
         if story is not None:
@@ -1551,6 +1572,8 @@ class Explorer:
             m.visit = self.visits
         if tiles is not None:
             self._see(m, tiles)
+        if row is not None and m.stops:
+            self._whole_rows(m, row)
         if m.inside(x, y):
             m.stood.add((x, y))
             m.seen.add((x, y))
@@ -1561,12 +1584,23 @@ class Explorer:
         if facing in DIRECTIONS and last is not None and last[0] == key and (last[1], last[2]) == (x, y) \
                 and (facing == button or dialog):
             self._bumped(m, x, y, facing)
+        stop_talk = None
         if dialog and not self._dialog_before and last is not None and last[0] == key and (last[1], last[2]) != (x, y) \
                 and sign is None and (people is None or people.talking is None) and m.inside(x, y):
             self._stopped(m, (x, y), text)      # a step onto this tile started a message (WP7.13)
+            if speaker is not None and tiles is not None:
+                stop_talk = self._stop_speaker(tiles, (x, y), speaker((x, y)))
+            tiles_row = [(x, y)]
             for t in sorted(row((x, y)) if row is not None else ()):    # and the rest of its row (WP7.52)
                 if t != (x, y) and m.inside(*t):
                     self._stopped(m, t, text)
+                    tiles_row.append(t)
+            # one guard's row was met as often as its most met tile (WP7.57: a step onto the next tile of the
+            # row had counted as a first meeting, so the row was never firm there)
+            same = [m.stop_info[t] for t in tiles_row if t in m.stop_info and m.stop_info[t].text == m.stop_info[(x, y)].text]
+            most = max(i.times for i in same)
+            for i in same:
+                i.times = most
         elif not dialog and (x, y) in m.stops and last is not None and last[0] == key:
             _drop_stop(m, (x, y))               # free on it after its scene: the tile turns nobody back (WP7.18)
         if not dialog:
@@ -1580,7 +1614,66 @@ class Explorer:
         self._read_sign(m, sign)
         if people is None or people.key != key:
             return set()
-        return self._meet(m, tiles, people, talking_before, text)
+        return self._meet(m, tiles, people, talking_before, text, stop_talk, dialog)
+
+    def _whole_rows(self, m: MapMemory, row: Callable[[tuple[int, int]], Iterable[tuple[int, int]]]) -> None:
+        """Each stop of the current map ``m`` stands for its whole row (``tilemap.coord_row``), met as often as
+        its most met tile with the same message: once per stop and session, for a memory kept before WP7.57,
+        where a guard of the Saffron gates had a row of one tile met twice and a neighbour met once, which
+        lapsed (``STOP_ACTS``) and let walks and the exit list go round the guard. Only a stop whose coord event
+        fires now (its values were read, ``stop_watch``): Oak's "Don't go away yet!" in a memory kept after the
+        rival battle stays one tile."""
+        for t in sorted(m.stops):
+            if (m.key, t) in self._rows_done or t not in m.stops:
+                continue
+            if not isinstance(m.stop_watch.get(t), dict):
+                continue            # its event does not fire now, or nothing readable decides it: left as it is
+            self._rows_done.add((m.key, t))
+            info = m.stop_info.get(t)
+            group = [t]
+            for u in sorted(row(t)):
+                if u == t or not m.inside(*u):
+                    continue
+                self._rows_done.add((m.key, u))
+                if u not in m.stops:
+                    m.stops[u] = m.stops[t]
+                    if info is not None:
+                        m.stop_info[u] = StopInfo(info.text, info.times, set(info.behind))
+                    if t in m.stop_watch and m.stop_watch[t] is None:
+                        m.stop_watch[u] = None
+                group.append(u)
+            same = [m.stop_info[u] for u in group if u in m.stop_info and info is not None
+                    and m.stop_info[u].text == info.text]
+            if same:
+                most = max(i.times for i in same)
+                for i in same:
+                    i.times = most
+                last = max(m.stops[u] for u in group if u in m.stops)
+                for u in group:
+                    if u in m.stop_info and any(m.stop_info[u] is i for i in same):
+                        m.stops[u] = last
+
+    def _stop_speaker(self, tiles: TileMap, at: tuple[int, int], said: Any) -> int | None:
+        """The local id of the person on screen whose words a stop's message is (WP7.57), or None when that
+        is not sure: the object its scene moved or turned before the message, when it is on screen; else,
+        when the scene turned the player one way, the nearest person on screen on that line within
+        ``SPEAKER_REACH`` tiles (the Saffron gates' guards stand 4 tiles to the side of their rows). Never
+        a thing (an item ball, a sign)."""
+        if said is None:
+            return None
+        people = [t for t in tiles.things if t.local_id >= 0 and t.category != "thing"]
+        if said.local_id is not None:
+            return said.local_id if any(t.local_id == said.local_id for t in people) else None
+        if said.faces not in DIRECTIONS:
+            return None
+        dx, dy = DIRECTIONS[said.faces]
+        best = None
+        for t in people:
+            ox, oy = t.x - at[0], t.y - at[1]
+            n = ox * dx + oy * dy
+            if 0 < n <= SPEAKER_REACH and (ox, oy) == (dx * n, dy * n) and (best is None or n < best[0]):
+                best = (n, t.local_id)
+        return best[1] if best is not None else None
 
     def _look_at(self, m: MapMemory, tiles: TileMap | None, x: int, y: int, facing: str | None, still: bool,
                  dialog: bool, text: str | None, sign: SignReading | None, talking: int | None) -> None:
@@ -1621,6 +1714,7 @@ class Explorer:
         """The conversation going on has ended: compare its text with the one before."""
         key, lid, pages = self._conv
         self._conv = None
+        self._conv_stop = False
         m = self.maps.get(key)
         p = m.people.get(lid) if m is not None else None
         if p is None or not pages:
@@ -1631,16 +1725,22 @@ class Explorer:
         self.talks_done.append((key, lid, p.same))
 
     def _meet(self, m: MapMemory, tm: TileMap | None, people: PeopleReading, talking_before,
-              text: str | None = None) -> set[str]:
+              text: str | None = None, stop_talk: int | None = None, dialog: bool = False) -> set[str]:
         """Remember who is on screen; mark the one a conversation has just started with, count
-        the conversations with each and compare what each showed with the one before."""
+        the conversations with each and compare what each showed with the one before. ``stop_talk``: the
+        person whose words a stop's message, which began at this reading, is (``_stop_speaker``, WP7.57)."""
         lid = people.talking
-        if self._conv is not None and (self._conv[0], self._conv[1]) != (m.key, lid):
+        held = self._conv_stop and dialog and lid is None and self._conv is not None and self._conv[0] == m.key \
+            and stop_talk is None
+        if self._conv is not None and not held and (self._conv[0], self._conv[1]) != (m.key, lid):
             self._end_talk()
         if self._conv is not None and text and text not in self._conv[2]:
             self._conv[2].append(text)
             if len(self._conv[2]) == 1:
-                self._first_box(m, lid, text)
+                self._first_box(m, self._conv[1], text)
+        if stop_talk is not None:
+            tokens = self._meet_people(m, tm, people, talking_before)
+            return tokens | self._stop_said(m, stop_talk, text) if stop_talk in m.people else tokens
         prior = m.people.get(lid) if lid is not None else None
         was = prior is not None and (prior.talked or prior.talks > 0)     # before this conversation
         tokens = self._meet_people(m, tm, people, talking_before)
@@ -1653,6 +1753,22 @@ class Explorer:
             if text:
                 self._first_box(m, lid, text)
         return tokens
+
+    def _stop_said(self, m: MapMemory, lid: int, text: str | None) -> set[str]:
+        """A stop's message began, in the words of the person ``lid`` (WP7.57): counted as a conversation
+        with them, as if the player had talked to them, with its text and the same-text count."""
+        p = m.people[lid]
+        was = p.talked or p.talks > 0
+        p.talks += 1
+        self.talks_begun.append((m.key, lid))
+        self._conv, self._conv_stop = (m.key, lid, [text] if text else []), True
+        self._visit_talk(m.key, lid, p, was)
+        if text:
+            self._first_box(m, lid, text)
+        if p.talked:
+            return set()
+        p.talked = True
+        return {f"talked:{m.key}:{lid}"}
 
     def _first_box(self, m: MapMemory, lid: int, text: str) -> None:
         p = m.people.get(lid)

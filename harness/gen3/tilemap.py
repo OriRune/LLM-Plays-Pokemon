@@ -441,27 +441,68 @@ def _warps(bridge, header: int) -> dict[tuple[int, int], int]:
     return out
 
 
-def coord_row(bridge, profile, tile: tuple[int, int]) -> frozenset:
+def coord_row(bridge, profile, tile: tuple[int, int], header: int | None = None) -> frozenset:
     """The tiles of every coord event of the current map (a tile whose step runs a script by itself, ROM data)
     that runs the same script on the same var and value as the one at ``tile``: one guard's row (Route 23's
     Cascade Badge guard runs from (10..12,148) and (13..14,149)). Empty when ``tile`` holds none (or only a
     weather event, which has no script). The exploration memory asks only once one of them stopped the player
     (WP7.52, the user's decision of Dec 5, 2026: a row that turned the player back once is known uncrossable,
-    as a person playing sees it)."""
-    events = bridge.read32(profile.symbol("gMapHeader") + HEADER_EVENTS)
+    as a person playing sees it).
+
+    Since WP7.57 a row is also the events next to one another (corners included) on the same var and value whose
+    scripts lead into the same scene (``_scene_of``): the Saffron gates' guards (Route 5's south, Route 6's north,
+    Route 7's east and Route 8's west entrances) have one script per tile, ``GuardTriggerLeft``, ``Mid`` and
+    ``Right``, each setting ``VAR_TEMP_1`` and going to the same ``GuardTrigger``; the row was one tile, and walks
+    went round through the next tile into the same guard (Route 6's north entrance, Dec 6, 2026: four times).
+    ``header``: a map header's ROM address to read instead of the current map's (tools, tests)."""
+    events = bridge.read32((profile.symbol("gMapHeader") if header is None else header) + HEADER_EVENTS)
     count = bridge.read8(events + EVENTS_COORD_COUNT)
     if not count:
         return frozenset()
     data = bridge.read_range(bridge.read32(events + EVENTS_COORDS), count * COORD_EVENT_SIZE)
-    groups: dict[tuple[int, int, int], set[tuple[int, int]]] = {}
+    found: list[tuple[tuple[int, int], tuple[int, int, int], tuple[int, int, int]]] = []
     for i in range(count):
         base = i * COORD_EVENT_SIZE
         x, y = struct.unpack_from("<HH", data, base)
         var, value = struct.unpack_from("<HH", data, base + COORD_EVENT_VAR)
         script = struct.unpack_from("<I", data, base + COORD_EVENT_SCRIPT)[0]
         if script:
-            groups.setdefault((script, var, value), set()).add((x, y))
-    return next((frozenset(g) for g in groups.values() if tile in g), frozenset())
+            found.append(((x, y), (script, var, value), (_scene_of(bridge, script), var, value)))
+    row = [e for e in found if e[0] == tuple(tile)]
+    rest = [e for e in found if e[0] != tuple(tile)]
+    grew = bool(row)
+    while grew:
+        grew = False
+        for e in list(rest):
+            if any(e[1] == f[1] or (e[2] == f[2] and max(abs(e[0][0] - f[0][0]), abs(e[0][1] - f[0][1])) <= 1)
+                   for f in row):
+                row.append(e)
+                rest.remove(e)
+                grew = True
+    return frozenset(e[0] for e in row) if row else frozenset()
+
+
+# The commands a coord event's script may start with before its scene (asm/macros/event.inc lengths, opcodes from
+# data/script_cmd_table.inc): lockall, lock, setvar, bufferstdstring, textcolor; and goto, which is followed.
+_PRELUDE = {0x69: 1, 0x6A: 1, 0x16: 5, 0x84: 4, 0xC7: 2}
+_OP_GOTO = 0x05
+
+
+def _scene_of(bridge, script: int) -> int:
+    """Where the scene of a coord event's ``script`` starts: past the commands that only set it up
+    (``_PRELUDE``) and the ``goto`` into a script shared with the neighbouring tiles (ROM data)."""
+    pc = script
+    for _ in range(12):
+        if not 0x08000000 <= pc < 0x0A000000:
+            break
+        head = bridge.read_range(pc, 5)
+        if head[0] == _OP_GOTO:
+            pc = struct.unpack_from("<I", head, 1)[0]
+        elif head[0] in _PRELUDE:
+            pc += _PRELUDE[head[0]]
+        else:
+            break
+    return pc
 
 
 SB1_LOCATION_WARP_ID = 0x06      # struct SaveBlock1: struct WarpData location (at 0x04): s8 mapGroup, s8 mapNum, s8 warpId
