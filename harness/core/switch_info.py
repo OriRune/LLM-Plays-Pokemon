@@ -120,6 +120,9 @@ SWITCH_INFO: dict[str, SwitchInfo] = {
     "battle_record": SwitchInfo("memory", "In a wild battle while a goal is about catching: the tally of the player's "
                                           "own last wild battles fought while catching, and its last catch.",
                                 needs=("ram_facts", "knowledge_base")),
+    "journey": SwitchInfo("memory", "A go_to trip under way: on every free turn one line before the goals saying "
+                                    "where the player was going and how to go on; no area notice mid-trip.",
+                          needs=("pathfinder", "exploration_map")),
 }
 
 

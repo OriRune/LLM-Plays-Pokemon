@@ -24,6 +24,8 @@ reuse its prompt cache)::
          ## What the game last asked of you          iff asked_line is on and something stands
          ## What you have learned in this game       iff game_knowledge is on and the adapter's text is
                                                      not empty (WP8.33)
+         ## Where you are going                      iff journey is on (WP8.47) and the loop has a go_to trip
+                                                     open and the player free to walk
          ## Goals set by the person running this game  only while the operator has pinned goals
          ## Your goals                               these three iff knowledge_base is on
          ## Your current step                        only with intent on (WP8.37) and a step to show, or the
@@ -324,6 +326,7 @@ from harness.core.memory import (
 )
 from harness.core.character import CHARACTER_TITLE
 from harness.core.intent import STEP_TITLE
+from harness.core.journey import JOURNEY_TITLE
 from harness.core.claims import ClaimChecker
 from harness.core.recap import RECAP_TITLE
 from harness.core.reply import MAX_REMEMBER, action_text, skipped_turn_text
@@ -1681,7 +1684,7 @@ class Prompt:
 SECTION_SWITCHES: dict[str, str | None] = {
     "rules": None, "tips": "tips", "character": "character", "said_here": "character", "summary": "turn_summary",
     "notes": "notes", "events": "event_log", "asked": "asked_line", "game_knowledge": "game_knowledge",
-    "recap": "recap", "pinned": "knowledge_base",
+    "recap": "recap", "journey": "journey", "pinned": "knowledge_base",
     "goals": "knowledge_base", "step": "intent", "side_goals": "side_goals", "set_aside": "knowledge_base",
     "waiting": "goal_ladder",
     "guesses": "knowledge_base", "knowledge": "knowledge_base", "knowledge_names": "knowledge_base",
@@ -1794,8 +1797,13 @@ def build_prompt(
     claims: ClaimChecker | None = None,
     claim_test_offer: str | None = None,
     battle_record: str | None = None,
+    journey: str | None = None,
 ) -> Prompt:
     """Assemble one turn's prompt. See the module docstring for the layout.
+
+    ``journey`` (WP8.47) is the line of the go_to trip the loop keeps open (``journey.JourneyKeeper.line``), given
+    only on a turn the player is free to walk (after a crossing too); shown as its own section right
+    before the goals, only under ``journey``. None or the switch off: nothing.
 
     ``battle_record`` (WP8.45) is the adapter's ``battle_record`` facts block for this turn (the facts with the
     record of the player's own wild battles fought while catching in them), shown in place of
@@ -1907,6 +1915,8 @@ def build_prompt(
     if switches.asked_line and switches.ram_facts and (observation.asked_text or "").strip():
         head.append(("asked", _section(ASKED_TITLE, observation.asked_text.strip("\n"))))
     head += game_knowledge_section(config, game_knowledge)
+    if getattr(switches, "journey", False) and journey and journey.strip():
+        head.append(("journey", _section(JOURNEY_TITLE, clean_line(journey))))
 
     if switches.knowledge_base:
         kb = knowledge if knowledge is not None else KnowledgeBase()

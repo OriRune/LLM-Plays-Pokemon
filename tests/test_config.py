@@ -38,6 +38,7 @@ def test_switch_names_match_spec():
         "walk_around", "thinking_on_demand", "explore_target", "visit_record", "goal_check", "event_log",
         "asked_line", "goal_review", "menu_choice", "goal_ladder", "explore_action", "tips", "character", "naming",
         "goal_menu", "recap", "game_knowledge", "intent", "claim_check", "clues", "claim_test", "battle_record",
+        "journey",
     }
     assert NOT_IMPLEMENTED_SWITCHES <= set(HELP_SWITCHES)
 

@@ -178,6 +178,18 @@ turns with at most a few new tiles per turn, expect on the order of 10,000 to
 set is kept apart from the progress set and grows the same way (a few tokens
 per turn that meets something new).
 
+Quiet turns (the ``journey`` switch, WP8.47). The loop passes ``quiet=True`` while the model is on its way to a
+place by ``go_to`` and crossed an exit toward it within the last few model turns: a trip through a cave with an
+encounter every 10 to 25 steps meets no new ground and was told "What you are doing is not getting you further"
+half-way. A quiet turn is not part of the area rule (the window, its gap, ``turns_since_novelty`` and the calm
+count are left as they are, as on a battle turn; the novelty tokens it met are still remembered), and no
+escalation fires on it: a nudge for an exact repeat still fires and is shown, but is not counted among the
+series' notices. ``StuckStatus.held`` names what was held back (``area`` when the window, had this turn
+counted, would have fired the notice: said on the first such quiet turn only, until a counting turn moves the
+window; ``escalation`` when a notice now would have been the
+``escalation_notices``-th). Nothing about quiet turns is kept in ``state()``. With ``quiet`` never set the
+detector is exactly as before.
+
 Walk reminder (``WalkReminder``). Apart from the detector: a turn's prompt gets a reminder that
 the walk actions exist when at least ``WALK_REMINDER_BLOCKED`` (3) of the model's last
 ``WALK_REMINDER_WINDOW`` (5) played turns ended with the stop event ``blocked``, and again at most
@@ -351,9 +363,21 @@ class StuckStatus:
     """Set exactly when ``escalation`` is in events (see the module docstring)."""
     series_notices: int = 0
     """Notices of the current escalation series within the last ``escalation_turns`` turns, after this turn."""
+    quiet: bool = False
+    """The caller asked for a quiet turn (``observe(..., quiet=True)``: a journey under way, WP8.47)."""
+    held: tuple[str, ...] = ()
+    """On a quiet turn: the events the quiet held back (``area``, ``escalation``)."""
 
     def to_dict(self) -> dict[str, Any]:
-        """Plain data for the turn log."""
+        """Plain data for the turn log (``quiet`` and ``held`` only on a quiet turn, so other records are
+        as before)."""
+        out = self._plain()
+        if self.quiet:
+            out["quiet"] = True
+            out["held"] = list(self.held)
+        return out
+
+    def _plain(self) -> dict[str, Any]:
         return {
             "turn": self.turn,
             "level": self.level,
@@ -521,6 +545,7 @@ class StuckDetector:
         self._area_window: deque[bool] = deque(maxlen=config.area_turns)   # fresh flags of recent turns
         self._area_since = config.area_turns   # turns since the last area notice (none yet: no wait)
         self._areas = 0
+        self._area_held = False   # a quiet turn already said the notice was held for this window (not saved)
         # the escalation (see the module docstring)
         self._notices: deque[int] = deque()   # observation indexes of the series' notices still counted
         self._series = 0                      # escalations so far in the current series
@@ -545,10 +570,15 @@ class StuckDetector:
         novelty: Iterable[str] | None = (),
         place: str | None = None,
         result: str | None = None,
+        quiet: bool = False,
     ) -> StuckStatus:
         """``place`` is an opaque label of where the turn is (the loop passes ``Observation.location``),
         used only to describe the stretch in an escalation; None when not known. ``result`` is the
-        adapter's result line of ``actions`` (None when not known), used only for the mirror."""
+        adapter's result line of ``actions`` (None when not known), used only for the mirror.
+
+        ``quiet`` (the ``journey`` switch, WP8.47; see "Quiet turns" in the module docstring): this turn is
+        not part of the area rule and no escalation fires on it; the level 1 nudge fires as always. What
+        would have fired is in ``StuckStatus.held``. False: exactly the detector as it always was."""
         if not isinstance(fingerprint, str):
             raise TypeError("fingerprint must be a str")
         if isinstance(progress_tokens, (str, bytes)):
@@ -614,17 +644,29 @@ class StuckDetector:
         armed = bool(self._novel_seen)
         self._novel_seen |= fresh
         novel = bool(fresh)
+        held: list[str] = []
+        if quiet:
+            # A quiet turn leaves the area window, its gap and the calm count as they are; it only notes
+            # whether the notice would have fired had the turn counted.
+            if counted and not skipped and not novel and armed and not self._area_held:
+                window = (list(self._area_window) + [False])[-cfg.area_turns:]
+                if (len(window) == cfg.area_turns and self._area_since + 1 >= cfg.area_turns
+                        and sum(window) < cfg.area_min_new):
+                    held.append(AREA)
+                    self._area_held = True   # said once: the window stands still until a turn counts again
+        in_area = counted and not quiet   # this turn is part of the area rule
         if novel:
             self._tsn = 0
-        elif armed and counted:
+        elif armed and in_area:
             self._tsn += 1
-        if armed and counted and not skipped:
+        if armed and in_area and not skipped:
             self._area_window.append(novel)
             self._area_since += 1
-        elif armed and novel and self._area_window:
+            self._area_held = False
+        elif armed and novel and self._area_window and not quiet:
             self._area_window[-1] = True
         if (
-            counted
+            in_area
             and not skipped
             and not novel
             and len(self._area_window) == cfg.area_turns
@@ -647,7 +689,7 @@ class StuckDetector:
             self._stretch.append((digest, label, _actions_text(actions), sent_from, said, verdict, sent_on))
 
         # The escalation: notices the model went on ignoring (see the module docstring).
-        if armed and counted and not skipped:
+        if armed and in_area and not skipped:
             calm = len(self._area_window) == cfg.area_turns and sum(self._area_window) >= cfg.area_min_new
             self._calm = self._calm + 1 if calm else 0
             if self._calm >= cfg.area_turns and (self._notices or self._series):
@@ -658,7 +700,12 @@ class StuckDetector:
         if self._last_notice is not None and index - self._last_notice >= cfg.escalation_turns:
             self._series = 0   # no notice for a whole window: whatever the model was stuck in is over
         escalation: Escalation | None = None
-        if NUDGE in events or AREA in events:
+        if quiet:
+            # A nudge on a quiet turn is shown but is not one of the series' notices: no escalation fires,
+            # and none is owed afterwards for notices met while travelling.
+            if (NUDGE in events or held) and len(self._notices) + 1 >= cfg.escalation_notices:
+                held.append(ESCALATION)
+        elif NUDGE in events or AREA in events:
             self._notices.append(index)
             self._last_notice = index
             self._calm = 0
@@ -701,9 +748,11 @@ class StuckDetector:
             turns_since_novelty=self._tsn,
             novel=novel,
             recent_new=sum(self._area_window),
-            area_counted=counted,
+            area_counted=in_area,
             escalation=escalation,
             series_notices=len(self._notices),
+            quiet=quiet,
+            held=tuple(held),
         )
 
     def _escalation(self, notices: int, span: int) -> Escalation:
@@ -785,6 +834,7 @@ class StuckDetector:
         self._tsn = 0
         self._area_window.clear()
         self._area_since = 0
+        self._area_held = False
         self._notices.clear()
         self._series = 0
         self._calm = 0

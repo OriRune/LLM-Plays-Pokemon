@@ -857,6 +857,9 @@ def tab_stuck(index: TrialIndex, i: int, record: TurnRecord, live: dict[str, Any
                        ("stale_goals", "Stale goals"), ("story_mark", "Story mark")):
         if x.get(key) not in (None, [], {}):
             blocks.append(jsonb(title, x[key]))
+    journey = x.get("journey")   # WP8.47: logged on every turn; shown while a journey is open or changed
+    if isinstance(journey, dict) and (journey.get("open") or journey.get("ended") or journey.get("after")):
+        blocks.append(jsonb("Journey", journey))
     for key, title in (("untried_text", "Not tried yet (with the notice)"), ("untried_reach_text", "Not tried yet, with reach")):
         if x.get(key):
             blocks.append(pre(title, x[key]))

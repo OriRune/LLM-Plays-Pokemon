@@ -1426,7 +1426,8 @@ class GoRun(WalkRun):
     """One ``go_to`` of an act (see "Going to a place"). ``target`` is the exit tile walked to
     (None until one is chosen); the rest says what the name meant and where the walk got."""
 
-    place: str = ""                      # the name as the model sent it
+    place: str = ""                      # the name as the model sent it; _walk later sets it to the start location
+    sent: str = ""                       # the name as the model sent it, kept (``place`` is overwritten by _walk)
     outcome: str | None = None           # places.Resolution.outcome, or "no_places"
     goal: str | None = None              # the full name of the place meant
     names: list[str] = field(default_factory=list)       # suggestions or candidates for a refusal
@@ -1443,7 +1444,7 @@ class GoRun(WalkRun):
     def to_json(self) -> dict[str, Any]:
         out = super().to_json()
         out.update({
-            "go_to": self.place, "outcome": self.outcome, "goal": self.goal,
+            "go_to": self.sent or self.place, "outcome": self.outcome, "goal": self.goal,
             "exit": None if self.link is None else self.link.label, "toward": self.toward,
             "entered": self.entered, "reached": self.reached,
             "next": None if self.next_up is None else list(self.next_up),
@@ -2172,7 +2173,7 @@ class Executor:
                     break
                 continue
             if isinstance(button, GoTo):
-                go = GoRun(len(walks) + len(detours), run, None, place=button.place)
+                go = GoRun(len(walks) + len(detours), run, None, place=button.place, sent=button.place)
                 walks.append(go)
                 sent.append((go, button, f"{before.snapshot.map_group}.{before.snapshot.map_num}"))
                 timeline.append(go)
@@ -2417,6 +2418,7 @@ class Executor:
             blocked_note=note,
             explore=explores[0].summary() if explores else None,
             claim_test=tests[0].summary() if tests else None,
+            journey=journey_of(walks),
             # ``reflect`` is the adapter's to set (adapter.py, "When to ask for a reflection").
         )
         return result, details, all_records
@@ -5080,6 +5082,34 @@ def _not_run_sentence(event: str | None, item, start: Facts, at_stop: Facts, end
     if tail:
         return f"{head}, so {what} not run: send {'it' if n == 1 else 'them'} again {tail}."
     return f"{head}, so {what} not run."
+
+
+GO_FAILED_OUTCOMES = ("unknown", "ambiguous", "no_route", "no_places")
+"""``GoRun.outcome`` values of a go_to that means no place a way is known to (``ActResult.journey``)."""
+
+
+def journey_of(walks: Sequence[WalkRun]) -> dict[str, Any] | None:
+    """``ActResult.journey`` (WP8.47): what the last ``go_to`` of the act did, in the core's keys; None when the
+    act ran none. ``next`` is the next place as the result names it ("next through X"), only while more than
+    one exit is left; ``failed`` is a name with no known way, no walk found, or no way on after an exit."""
+    goes = [w for w in walks if isinstance(w, GoRun)]
+    if not goes:
+        return None
+    g = goes[-1]
+    crossed = g.entered is not None
+    failed = (g.outcome in GO_FAILED_OUTCOMES or g.ended == "no_way"
+              or (crossed and not g.reached and g.next_up is None))
+    left: int | None = None
+    nxt: str | None = None
+    if g.reached:
+        left = 0
+    elif crossed and g.next_up is not None:
+        left = g.next_up[0]
+        if left > 1:
+            nxt = _shortener(g.entered)(g.next_up[1])
+    return {"to": g.goal if g.outcome in ("go", "here") else None, "crossed": crossed,
+            "arrived": bool(g.reached), "failed": bool(failed), "left": left, "next": nxt,
+            "walk": g.ended}
 
 
 def _go_phrase(w: GoRun) -> str:

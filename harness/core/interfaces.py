@@ -463,6 +463,15 @@ class ActResult:
     ``not_free``, ``no_way``, or how the walk ended) and ``verdict`` (what the walk showed, as words the
     core puts after "Tested on turn N: ", or None when there is nothing to say). An adapter may add more."""
 
+    journey: dict[str, Any] | None = None
+    """For an act whose actions held a ``GoTo`` (WP8.47): what the last one did, as plain data; None otherwise.
+    Keys the core reads (``harness.core.journey``): ``to`` (the full name of the place meant, as a later
+    ``go_to`` may send it; None when the name was not resolved), ``crossed`` (bool: the act went through at
+    least one exit toward it), ``arrived`` (bool: the player is in the place now), ``failed`` (bool: no way
+    toward it is known or found, or the name means no place), ``left`` (exits still to go, or None) and ``next``
+    (the next step's words as the result said them, or None). A ``go_to`` cut short (a battle, a dialog) before
+    any exit is neither crossed nor failed. Filled whatever the switches say; only ``journey`` shows anything."""
+
     moment: str | None = None
     """A moment worth a comment that this act ended on, as a short plain phrase the core can put in a
     sentence ("a conversation just ended", "a battle turn just played out"), or None. Only the
@@ -654,6 +663,16 @@ class Adapter(Protocol):
     #       before (...)", "target": {...}}``: ``what`` and ``reached`` are clauses the core puts in the
     #       offer; ``target`` is the adapter's own data, handed back to ``act(..., claim_test=...)``. Never
     #       where an unused exit leads, never whether the claim is true. Reads only; never steps the
+    #       emulator."""
+    #
+    #   def journey_from_here(self, to: str) -> dict | None:
+    #       """For a go_to trip under way (WP8.47, ``harness/core/journey.py``): the place ``to`` (as
+    #       ``ActResult.journey["to"]`` named it) seen from where the player stands now, as ``{"arrived": bool,
+    #       "known": bool, "left": int | None, "next": str | None}``: in it already; a way through exits the player
+    #       has used is known; exits still to go; the next place on the way as the go_to result would name it
+    #       (only while more than one exit is left). None when the adapter cannot tell. The core asks it at each
+    #       model turn's start while a journey is open, so the line it shows stays true after the player moved by
+    #       other means; it ends the journey when ``arrived`` or not ``known``. Reads only; never steps the
     #       emulator."""
     #
     #   def place_of(self, text: str) -> str | None:
