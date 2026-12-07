@@ -33,8 +33,12 @@ reuse its prompt cache)::
                                                      goals and their lists, before the entries
          ## What you know that matches now           the side goals section only with side_goals on
          ## Things you guessed, not yet checked      only while a shown entry has basis "guess"
-         ## Other things you know (names only)
+         ## Other things you know (names only)       with prompt.memory_names false: "## Other things you
+                                                     know" and one line that counts them (WP8.38)
          ## Your notes on this place                 present iff place_notes is on; "(none)" if empty
+                                                     Under claim_check (WP8.38) a goal, side goal, entry or
+                                                     note holding a negative route claim has one line under
+                                                     it: what the game showed of the place it is about
       4. ## Recent turns, oldest first               always; "(none)" before turn 1. One line per turn;
                                                      under dialog_text a line carries the text that
                                                      went by in that turn (cut, or "the same as turn N").
@@ -319,6 +323,7 @@ from harness.core.memory import (
 )
 from harness.core.character import CHARACTER_TITLE
 from harness.core.intent import STEP_TITLE
+from harness.core.claims import ClaimChecker
 from harness.core.recap import RECAP_TITLE
 from harness.core.reply import MAX_REMEMBER, action_text, skipped_turn_text
 from harness.core.stuck import Escalation, Repeat
@@ -1214,14 +1219,18 @@ def goal_stamp_text(
 
 def _stamped_goal_lines(
     knowledge: KnowledgeBase, show_place: bool, now: int | None, stale_turns: int, age: bool = False,
-    notes: Mapping[str, str] | None = None,
+    notes: Mapping[str, str] | None = None, claims: ClaimChecker | None = None,
 ) -> list[str]:
     """The goals, numbered, each with its stamp (``goal_stamp_text``) and, with ``notes``
-    (``help.goal_check``), the adapter's sentence about its coordinates on a line of its own."""
-    return [
-        f"{i}. {g}{goal_stamp_text(knowledge.goal_stamp(g), show_place, now, stale_turns, age)}{_goal_note(notes, g)}"
-        for i, g in enumerate(knowledge.goals, start=1)
-    ]
+    (``help.goal_check``), the adapter's sentence about its coordinates on a line of its own; with ``claims``
+    (WP8.38) the claim's line under a goal that holds a negative route claim."""
+    lines = []
+    for i, g in enumerate(knowledge.goals, start=1):
+        stamp = knowledge.goal_stamp(g)
+        claim = _claim_note(claims, "goal", g, g, f"goal {i}", written=stamp.place if stamp else None,
+                            turn=stamp.turn if stamp else None, about=stamp.about if stamp else None)
+        lines.append(f"{i}. {g}{goal_stamp_text(stamp, show_place, now, stale_turns, age)}{_goal_note(notes, g)}{claim}")
+    return lines
 
 
 def _goal_note(notes: Mapping[str, str] | None, goal: str) -> str:
@@ -1230,6 +1239,23 @@ def _goal_note(notes: Mapping[str, str] | None, goal: str) -> str:
     note = (notes or {}).get(goal)
     note = " ".join(note.split()) if isinstance(note, str) else ""
     return f"\n     ({note})" if note else ""
+
+
+def _claim_note(claims: ClaimChecker | None, where: str, key: str, text: str, ref: str, *,
+                written: str | None = None, turn: int | None = None, about: str | None = None,
+                indent: str = "     ") -> str:
+    """The line under a text the prompt shows when it holds a negative route claim (``harness.core.claims``,
+    WP8.38): the claim is found and logged whenever ``claims`` is given; the line, indented as a goal's note,
+    only while ``claims.show`` (``claim_check``). Empty otherwise."""
+    if claims is None:
+        return ""
+    line = claims.line_for(claims.check(where, key, text, written, turn, about), ref)
+    return f"\n{indent}{line}" if line else ""
+
+
+MEMORY_NAMES_COUNT = ('{n} other {things} you wrote {are} kept but not listed here; "recall" with a name still '
+                      'shows one in full.')
+"""The body of "Other things you know" under ``prompt.memory_names`` false (WP8.38)."""
 
 
 TIPS_TITLE = tips_title()
@@ -1356,6 +1382,7 @@ def select_knowledge(
     unmatched: bool = False,
     show_place: bool = False,
     goal_lines: Sequence[str] | None = None,
+    exclude: frozenset[str] | set[str] = frozenset(),
 ) -> tuple[list[Entry], list[Entry]]:
     """Which entries to show in full and which by name only.
 
@@ -1367,7 +1394,8 @@ def select_knowledge(
     first) or ``unmatched`` is true (the reflection call: every entry, best
     match first, as long as the budget lasts). ``show_place`` makes the budget count the place stamp
     of each entry (see ``_stamp``). ``goal_lines`` are the goal lines as the prompt shows them (with their
-    stamps); without them the bare numbered goals are counted.
+    stamps); without them the bare numbered goals are counted. ``exclude``: names of entries that are not
+    ranked (``prompt.claim_expiry_turns``, WP8.38); one recalled by name is still shown.
     """
     entries = knowledge.entries
     lines = _goal_lines(knowledge.goals) if goal_lines is None else goal_lines
@@ -1383,7 +1411,7 @@ def select_knowledge(
     for score, entry in match_entries(entries, context):
         if matched_only and score == 0:
             break
-        if entry in recalled:
+        if entry in recalled or entry.name in exclude:
             continue
         cost = _entry_cost(entry, show_place)
         if used + cost <= budget_tokens:
@@ -1472,6 +1500,9 @@ def _knowledge_sections(
     target_line: str | None = None,
     goal_notes: Mapping[str, str] | None = None,
     review_lines: Sequence[str] | None = None,
+    claims: ClaimChecker | None = None,
+    expiry_turns: int = 0,
+    memory_names: bool = True,
 ) -> list[tuple[str, str]]:
     """``text_seen``: the last action showed text or changed place, so a goal or a side goal may have just
     been done (a line under a list that is not empty says how to take it off). ``show_place``: show where
@@ -1481,7 +1512,11 @@ def _knowledge_sections(
     ``goal_notes`` (``help.goal_check``) maps a goal or side goal to the adapter's sentence about its
     coordinates, shown on a line under it. ``review_lines`` (the reflection under ``goal_review``, when there
     is a goal to review) is the review section's body, which then takes the place of the goals and the
-    side goals."""
+    side goals. ``claims`` (WP8.38): the negative route claims of the goals, the side goals shown and the entries
+    shown are found and logged in it, and under ``claim_check`` (``claims.show``) each gets its line;
+    ``expiry_turns`` (``prompt.claim_expiry_turns``, only while lines are shown) leaves out of the matched
+    entries one whose claim has an open line and that was last written that many turns before ``now`` or more.
+    ``memory_names`` false (``prompt.memory_names``) gives a count in place of the other entries' names."""
     if review_lines is not None:
         shown, others = select_knowledge(knowledge, context, budget_tokens, recall, unmatched=unmatched,
                                          show_place=show_place, goal_lines=review_lines)
@@ -1490,17 +1525,21 @@ def _knowledge_sections(
             ("goals", _section(REVIEW_TITLE, "\n".join(review_lines))),
             *_waiting_section(knowledge),
             *_set_aside_section(knowledge),
-            *_entry_sections(shown, others, known_title, show_place),
+            *_entry_sections(shown, others, known_title, show_place, memory_names=memory_names),
         ]
-    goal_lines = _stamped_goal_lines(knowledge, show_place, now, stale_turns, ages, goal_notes)
+    goal_lines = _stamped_goal_lines(knowledge, show_place, now, stale_turns, ages, goal_notes, claims)
+    hidden = _expired_claims(knowledge, claims, now, expiry_turns)
     shown, others = select_knowledge(knowledge, context, budget_tokens, recall, unmatched=unmatched, show_place=show_place,
-                                     goal_lines=goal_lines)
+                                     goal_lines=goal_lines, exclude=hidden)
     if goal_lines and text_seen:
         goal_lines.append(GOALS_DONE_LINE)
-    side_lines = [
-        f"- {g}{goal_stamp_text(knowledge.side_goal_stamp(g), show_place, now, stale_turns, ages)}{_goal_note(goal_notes, g)}"
-        for g in knowledge.side_goals
-    ]
+    side_lines = []
+    for i, g in enumerate(knowledge.side_goals, start=1):
+        stamp = knowledge.side_goal_stamp(g)
+        claim = "" if not side_goals else _claim_note(
+            claims, "side_goal", g, g, f"side goal {i}", written=stamp.place if stamp else None,
+            turn=stamp.turn if stamp else None, about=stamp.about if stamp else None)
+        side_lines.append(f"- {g}{goal_stamp_text(stamp, show_place, now, stale_turns, ages)}{_goal_note(goal_notes, g)}{claim}")
     if side_lines and text_seen:
         side_lines.append(SIDE_GOALS_DONE_LINE)
     side = (
@@ -1516,8 +1555,28 @@ def _knowledge_sections(
         *side,
         *_waiting_section(knowledge),
         *_set_aside_section(knowledge),
-        *_entry_sections(shown, others, known_title, show_place),
+        *_entry_sections(shown, others, known_title, show_place, claims, memory_names),
     ]
+
+
+def _expired_claims(knowledge: KnowledgeBase, claims: ClaimChecker | None, now: int | None,
+                    expiry_turns: int) -> set[str]:
+    """The names of the entries ``prompt.claim_expiry_turns`` leaves out of the matched section (WP8.38): only
+    while the claims' lines are shown, an entry whose negative claim has an open line (the game showed something
+    there not tried yet) and that was last written ``expiry_turns`` turns before ``now`` or more. Each is logged
+    as a claim marked hidden."""
+    if claims is None or not claims.show or expiry_turns <= 0 or now is None:
+        return set()
+    hidden: set[str] = set()
+    for e in knowledge.entries:
+        if now - e.changed < expiry_turns:
+            continue
+        claim = claims.check("entry", e.name, f"{e.name}: {e.text}", e.place, e.changed, record=False)
+        if claim is not None and claim.evidence is not None and claim.evidence.open:
+            claim.hidden = True
+            claims.found.append(claim)
+            hidden.add(e.name)
+    return hidden
 
 
 _GOAL_KEYS = ("pinned", "goals", "step", "side_goals", "waiting", "set_aside")
@@ -1539,26 +1598,44 @@ def _insert_after_goals(head: list[tuple[str, str]], section: tuple[str, str]) -
 
 
 def _entry_sections(shown: Sequence[Entry], others: Sequence[Entry], known_title: str,
-                    show_place: bool) -> list[tuple[str, str]]:
-    """The entries shown in full (the guesses apart) and the names of the others."""
+                    show_place: bool, claims: ClaimChecker | None = None,
+                    memory_names: bool = True) -> list[tuple[str, str]]:
+    """The entries shown in full (the guesses apart) and the names of the others. ``claims``: an entry
+    holding a negative route claim gets its line under it (WP8.38). ``memory_names`` false: one line that
+    counts the others in place of their names (``MEMORY_NAMES_COUNT``)."""
     known = [e for e in shown if e.basis != "guess"]
     guesses = [e for e in shown if e.basis == "guess"]
+
+    def line(e: Entry) -> str:
+        return _entry_line(e, show_place) + _claim_note(claims, "entry", e.name, f"{e.name}: {e.text}", e.name,
+                                                        written=e.place, turn=e.changed, indent="  ")
+    known_lines = [line(e) for e in known]       # in the order the prompt shows them
     guessed = (
-        [("guesses", _section(GUESSES_TITLE, "\n".join(_entry_line(e, show_place) for e in guesses)))]
+        [("guesses", _section(GUESSES_TITLE, "\n".join(line(e) for e in guesses)))]
         if guesses
         else []
     )
+    if memory_names:
+        names = _section("Other things you know (names only)", "\n".join(f"- {e.name}" for e in others) or NONE_MARKER)
+    else:
+        n = len(others)
+        names = _section("Other things you know", MEMORY_NAMES_COUNT.format(
+            n=n, things="thing" if n == 1 else "things", are="is" if n == 1 else "are") if n else NONE_MARKER)
     return [
-        ("knowledge", _section(known_title, "\n".join(_entry_line(e, show_place) for e in known) or NONE_MARKER)),
+        ("knowledge", _section(known_title, "\n".join(known_lines) or NONE_MARKER)),
         *guessed,
-        ("knowledge_names", _section("Other things you know (names only)", "\n".join(f"- {e.name}" for e in others) or NONE_MARKER)),
+        ("knowledge_names", names),
     ]
 
 
-def _place_notes_section(knowledge: KnowledgeBase, place: str | None) -> tuple[str, str]:
+def _place_notes_section(knowledge: KnowledgeBase, place: str | None,
+                         claims: ClaimChecker | None = None) -> tuple[str, str]:
     """The notes on the place the player is in, numbered as ``drop_place_notes`` takes them.
-    Called only under ``place_notes`` (which needs ``ram_facts``: the place is read from RAM)."""
-    lines = [f"{i}. {n.text} (turn {n.turn})" for i, n in enumerate(knowledge.place_notes(place), start=1)]
+    Called only under ``place_notes`` (which needs ``ram_facts``: the place is read from RAM). ``claims``: a
+    note holding a negative route claim gets its line under it (WP8.38), about the note's place first."""
+    lines = [f"{i}. {n.text} (turn {n.turn})" + _claim_note(claims, "place_note", n.text, n.text, f"note {i}",
+                                                            written=place, turn=n.turn, about=place, indent="   ")
+             for i, n in enumerate(knowledge.place_notes(place), start=1)]
     return ("place_notes", _section(PLACE_NOTES_TITLE, "\n".join(lines) or NONE_MARKER))
 
 
@@ -1701,12 +1778,20 @@ def build_prompt(
     recaps: Sequence[str] = (),
     game_knowledge: str | None = None,
     step_text: str | None = None,
+    claims: ClaimChecker | None = None,
 ) -> Prompt:
     """Assemble one turn's prompt. See the module docstring for the layout.
 
     ``step_text`` is the body of "Your current step" (``intent.StepKeeper.prompt_text``: the model's step, the
     "Back to your step" form after an interruption, or the one line that it ran out), shown right after "Your
     goals" only under ``intent`` (which needs ``knowledge_base``); nothing when None or with the switch off.
+
+    ``claims`` (WP8.38; ``harness.core.claims``): the loop's checker for this prompt, which asks the adapter's
+    ``claim_evidence``. The negative route claims in the goals, the side goals shown, the entries shown and the
+    notes on this place are found and recorded in it whatever the switches say (the loop logs them); the line
+    under each is shown only under ``claim_check`` (with ``knowledge_base`` and ``ram_facts``), and
+    ``prompt.claim_expiry_turns`` takes effect only then. ``prompt.memory_names`` false gives a count in place
+    of the names of the entries not shown.
 
     ``recaps`` are the lines of "What you did earlier" (``recap.recap_section_lines``, the loop's
     ``RecapKeeper``), shown only under ``recap`` (which needs ``knowledge_base``), after the goals and the
@@ -1802,6 +1887,8 @@ def build_prompt(
     if switches.knowledge_base:
         kb = knowledge if knowledge is not None else KnowledgeBase()
         context = knowledge_context(switches, observation, feedback, seen_text)
+        if claims is not None:
+            claims.show = bool(getattr(switches, "claim_check", False) and switches.ram_facts)
         head += _knowledge_sections(
             kb, context, config.prompt.knowledge_shown_tokens, recall, "What you know that matches now",
             side_goals=switches.side_goals, text_seen=place_changed or any(t and t.strip() for t in seen_text),
@@ -1809,13 +1896,14 @@ def build_prompt(
             next_line=next_line(kb.next_plan, turn, config.prompt.next_turns),
             target_line=_goals_target(config, observation),
             goal_notes=goal_notes if switches.goal_check and switches.ram_facts else None,
+            claims=claims, expiry_turns=config.prompt.claim_expiry_turns, memory_names=config.prompt.memory_names,
         )
         if getattr(switches, "intent", False) and step_text and step_text.strip():
             _insert_after(head, "goals", ("step", _section(STEP_TITLE, clean_line(step_text))))
         if getattr(switches, "recap", False) and recaps:
             _insert_after_goals(head, ("recap", _section(RECAP_TITLE, "\n".join(recaps))))
         if switches.place_notes:
-            head.append(_place_notes_section(kb, observation.location))
+            head.append(_place_notes_section(kb, observation.location, claims))
 
     turns = _history_lines(shown, switches, config.prompt.history_text_tokens, comments=comments_shown,
                            reasoning_turns=config.prompt.reasoning_turns,

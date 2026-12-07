@@ -388,6 +388,7 @@ from harness.core.saves import (
 )
 from harness.core.intent import StepKeeper
 from harness.core.recap import RECAP_SUFFIX, Recap, RecapKeeper, recap_section_lines
+from harness.core.claims import ClaimChecker
 from harness.core.story import STORY_SEED_OFFSET, STORY_SUFFIX, StoryEntry, StoryKeeper, Stretch, write_entry
 # The character sheet (WP8.21), likewise.
 from harness.core.character import CHARACTER_SEED_OFFSET, append_log as _character_log, write_sheet
@@ -1626,6 +1627,9 @@ class _Trial:
         sheet_info = self._character_step(turn, observation)   # help.character: before the first prompt only
         tips_now = self.tips.shown_at(observation.location)   # config and operator tips for this place (WP8.29)
         self._moment_asked, self._pending_moment = self._pending_moment, None   # asked in knowledge_notice
+        # The model's negative route claims (WP8.38): found and logged whatever claim_check says; build_prompt
+        # shows their lines only under the switch. Asks the adapter's optional, read-only claim_evidence.
+        claims = ClaimChecker(getattr(self.adapter, "claim_evidence", None)) if self.knowledge is not None else None
         prompt = build_prompt(
             self.config,
             self.adapter_text,
@@ -1655,6 +1659,7 @@ class _Trial:
                                        self.config.prompt.recap_entries),
             game_knowledge=game_knowledge,
             step_text=step_text,
+            claims=claims,
         )
         self.recall = ()
         self.knowledge_notice = None
@@ -1729,6 +1734,8 @@ class _Trial:
         record.extra["route_text"] = observation.route_text  # logged whatever visit_record says
         if goal_notes:
             record.extra["goal_notes"] = goal_notes  # logged whatever goal_check says
+        if claims is not None and claims.found:
+            record.extra["claims"] = claims.to_json()  # logged whatever claim_check says (WP8.38)
         record.extra["events_text"] = observation.events_text  # logged whatever event_log says
         record.extra["asked_text"] = observation.asked_text  # logged whatever asked_line says
         if game_knowledge is not None:

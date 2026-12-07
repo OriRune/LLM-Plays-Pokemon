@@ -89,6 +89,12 @@ knowledge from outside play; logged on every turn as ``extra["game_knowledge"]``
 step for one goal, with what will show it is done, shown after the goals on every turn until the model says
 it is done, blocked or dropped; a battle, a menu, text or a hint ending does not end it, and the next prompt
 after one says "Back to your step" (``[prompt] step_turns``; ``harness.core.intent``).
+``claim_check`` (opt-in, in no preset, needs ``knowledge_base`` and ``ram_facts``; WP8.38) puts under each
+negative route claim the model's goals, side goals, matched entries and place notes hold ("Mt. Moon has no
+Cerulean exit", "Route 4 east needs Cut") one line of what the game showed of the place it is about (the
+adapter's ``claim_evidence``: exits not used, sides never seen, parts never stood in, stops in force, when the
+player was last there). The claims are found and logged in every knowledge-base run; the switch only shows
+them (``harness.core.claims``; ``[prompt] claim_expiry_turns``).
 ``menu_choice`` (needs ``dialog_text``; on in ``full`` and ``text_only`` since Dec 1, 2026, the user's
 decision after the 12B won 10 of 10 of two battle tests with it and 2 and 5 of 10 without) lets a reply
 pick an entry of the menu on screen by its name (``{"choose": "FIGHT"}``), the adapter moving the cursor
@@ -246,6 +252,7 @@ HELP_SWITCHES: tuple[str, ...] = (
     "recap",
     "game_knowledge",
     "intent",
+    "claim_check",
 )
 
 # ---- NOT YET IMPLEMENTED ---------------------------------------------------
@@ -266,7 +273,7 @@ OPT_IN_SWITCHES: frozenset[str] = frozenset(
     {"knowledge_base", "reflection", "commentary", "side_goals", "pathfinder", "place_notes", "walk_around",
      "thinking_on_demand", "explore_target", "visit_record", "goal_check", "event_log",
      "asked_line", "goal_review", "goal_ladder", "explore_action", "tips", "character", "naming", "goal_menu",
-     "recap", "game_knowledge", "intent"}
+     "recap", "game_knowledge", "intent", "claim_check"}
 )
 
 _BASELINE_ON = frozenset(
@@ -609,6 +616,7 @@ class HelpConfig:
     recap: bool | None = None
     game_knowledge: bool | None = None
     intent: bool | None = None
+    claim_check: bool | None = None
 
     def __post_init__(self) -> None:
         _str("help.preset", self.preset)
@@ -707,6 +715,11 @@ class HelpConfig:
             raise ConfigError(
                 "help: help.intent needs help.knowledge_base on: the step serves one of the goals and is kept "
                 "with them"
+            )
+        if self.claim_check and not (self.knowledge_base and self.ram_facts):
+            raise ConfigError(
+                "help: help.claim_check needs help.knowledge_base and help.ram_facts on: the claims are found in "
+                "the knowledge base, and what the game showed of a place names places read from the game's memory"
             )
         if self.naming and not self.dialog_text:
             raise ConfigError(
@@ -902,6 +915,13 @@ class PromptConfig:
     """Intent (``help.intent``, WP8.37): the model's current step ends after it has been shown on this many free
     turns (no battle or other episode, no text on screen) with no new step, and the next prompt says so once.
     0: it never runs out."""
+    claim_expiry_turns: int = 0
+    """``help.claim_check`` (WP8.38): an entry holding a negative route claim whose line says the game showed
+    something there not tried yet, last written this many turns ago or more, is left out of "What you know that
+    matches now" (it stays in memory, listed by name). 0: never."""
+    memory_names: bool = True
+    """List the names of the entries not shown in full ("Other things you know (names only)"). False: one line
+    that counts them (WP8.38; in Qwen 4's long game the list cost about 1,600 tokens a prompt)."""
     reply_rescue: bool = True
     """A reply that is not JSON alone but holds exactly one complete JSON object (prose before it, a
     code fence after a sentence) is used, and the turn record says it was rescued. False keeps the
@@ -958,6 +978,8 @@ class PromptConfig:
         _set(self, "recap_tokens", _int("prompt.recap_tokens", self.recap_tokens, 20))
         _set(self, "recap_max_tokens", _int("prompt.recap_max_tokens", self.recap_max_tokens, 16))
         _set(self, "step_turns", _int("prompt.step_turns", self.step_turns, 0))
+        _set(self, "claim_expiry_turns", _int("prompt.claim_expiry_turns", self.claim_expiry_turns, 0))
+        _bool("prompt.memory_names", self.memory_names)
         if self.recap_source not in ("harness", "model"):
             raise ConfigError(f'prompt.recap_source: must be "harness" or "model", got {self.recap_source!r}')
         _bool("prompt.reply_rescue", self.reply_rescue)

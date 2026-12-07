@@ -1,0 +1,252 @@
+"""The model's negative route claims, and what the game showed about them (WP8.38, switch ``claim_check``).
+
+In Qwen 4 35B's long game (Dec 5 to 6, 2026) the largest cause of stalls, 2,705 of 5,135 stall turns, was a
+false belief about the way on that the model kept in its own memory, place notes and goals: "Mt. Moon has no
+Cerulean exit" was still in the prompt at turn 5028 although the player had stood in the part of Mt. Moon
+B2F that leads on at turn 1907; "all_paths_to_cerulean_blocked", "Route 4 east needs Cut", "Cerulean east exit
+blocked by Cut trees at y=32" (Route 5 opened at (32,39)). This module finds such claims and, through the
+adapter's optional ``claim_evidence``, puts under each the game's own record of the place it is about.
+
+Detection (``negative_cue``) is a short list of words, generic and simple: blocked, no exit / no way / no
+path (with up to two words between: "no north exit", "NO untried exit"), dead end, impassable, impossible,
+unreachable, inaccessible, can't or cannot go / pass / reach / get to / enter / cross / leave / progress /
+continue, does not lead / leads nowhere, only way / only exit, all paths / all exits, nothing left / here /
+else, confirmed, and "need(s) / require(s)" with a capitalised word or an HM, item, badge, key, ticket or pass
+after it ("needs Cut", "requires a badge", "need the Cascade Badge"; never "need to", nor "need a Potion"), or
+"is needed to pass / progress / reach ...". Underscores count as spaces, so entry names
+("route_2_dead_end_confirmed") are read too. "not blocked" and "no longer blocked" do not count. "cannot move"
+does not count either: a single blocked step is a fact of the tile, not of the way on.
+
+What is checked: the texts the turn's prompt shows (``ClaimChecker.check``): each goal and side goal, each
+entry in "What you know that matches now" (its name and text), and each note on the current place. The place
+a claim is about is the adapter's business (it is given the text, the place it was written in and, for a
+goal, the place its tag names). The adapter answers ``{"places": [...], "open": bool, "clauses": [{"kind",
+"text"}, ...]}``, each clause of a kind: ``used``, a way the player has used between two places the claim
+names; ``open``, something the game showed there and the player has not tried (an exit not used, a side never
+seen, a part never stood in); ``closed``, the memory knows the place and nothing there is left untried.
+``evidence_line`` gives each kind its lead, in that order: ``(By ways you have used: From Cerulean City you
+have reached Vermilion City, through Route 5 (part around (18,18)), Underground Path - North Entrance, ... The
+game shows ways not tried yet: In Mt. Moon - B2F, its south and west sides were never seen (last there 1218 turns
+ago).)``, ``(Nothing is left untried there as far as the game shows: Route 22 (you are there now).)``. The words never say a claim is true or false: they say what the record
+holds, and "not used" is not "leads on". A closed place is not called "still true": in Qwen 4's game at turn
+6600, after the player had gone through Mt. Moon to Cerulean City, every exit of Mt. Moon seen had been used,
+which settles nothing about "Mt. Moon has no Cerulean exit".
+
+Every claim found is logged (``Claim.to_json``, the turn record's ``extra["claims"]``) whatever the switch
+says; the line is shown only under ``claim_check`` (with ``knowledge_base`` and ``ram_facts``). A second claim
+with the same evidence as one shown before it in the same prompt gets a short line pointing back
+(``SAME_AS``), to keep the cost down. ``prompt.claim_expiry_turns`` (0: off) hides from "What you know that
+matches now" an entry with an open line whose text was last written that many turns ago or more; it stays in
+memory and is listed by name.
+"""
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+from typing import Any, Callable
+
+_NOUN = r"(?:exits?|ways?|paths?|routes?|entrances?|access|passage)"
+_CUES = re.compile(
+    r"\b(?:"
+    r"blocked|blocks|blocking|impassable|impossible|unreachable|inaccessible|unpassable"
+    r"|dead\s?ends?"
+    rf"|no\s+(?:[a-z]+\s+){{0,2}}?{_NOUN}"
+    r"|(?:can\s?not|can'?t|could\s?n'?t|could\s+not|unable\s+to)\s+(?:be\s+)?"
+    r"(?:go|pass|passed|reach|reached|get\s+(?:to|past|through|in|out)|enter|entered|cross|leave|progress|continue|proceed|access)"
+    r"|(?:does\s?n'?t|does\s+not|do\s+not|don'?t|will\s+not|won'?t)\s+lead|leads?\s+nowhere"
+    rf"|only\s+(?:one\s+)?{_NOUN}"
+    rf"|all\s+(?:the\s+)?{_NOUN}"
+    r"|nothing\s+(?:left|here|else)"
+    r"|(?:is|are)\s+(?:needed|required)\s+to\s+(?:pass|progress|proceed|continue|reach|get|go|enter|cross)"
+    r"|confirmed"
+    r")\b",
+    re.I,
+)
+_NEED = re.compile(r"\b(?:needs?|needed|requires?|required)\s+(an?\s+|the\s+)?(\w[\w'-]*)", re.I)
+_NEED_THINGS = {"hm", "item", "items", "badge", "badges", "key", "ticket", "pass"}
+_NOT = re.compile(r"\b(?:not|no\s+longer|never)\s*$", re.I)
+
+EVIDENCE_USED = "By ways you have used"
+EVIDENCE_OPEN = "The game shows ways not tried yet"
+EVIDENCE_CLOSED = "Nothing is left untried there as far as the game shows"
+LEADS = (("used", EVIDENCE_USED), ("open", EVIDENCE_OPEN), ("closed", EVIDENCE_CLOSED))
+"""The kinds of clause an adapter gives, in the order a line tells them, with their leads."""
+SAME_AS = "(What the game shows about this is under {ref} above.)"
+"""A line whose evidence a line above in the same prompt already gave in full."""
+AS_ABOVE = "{place}: as above."
+"""A clause about a place that a line above in the same prompt already gave in full."""
+
+
+_COPIED = re.compile(r"\s*\((?:" + "|".join(re.escape(lead) for _, lead in LEADS) + r"|"
+                     + re.escape(SAME_AS.split("{")[0][1:]) + r").*$", re.S | re.I)
+
+
+def strip_claim_lines(text: str) -> str:
+    """``text`` without a claim line the model copied into what it writes (from the first lead on): a goal, an
+    entry or a note sent back with "(The game shows ways not tried yet: ...)" after it would keep a record of
+    the game that goes stale."""
+    return _COPIED.sub("", text) if text else text
+
+
+def _kind(clause: dict) -> str:
+    kind = clause.get("kind")
+    return kind if kind in ("used", "open", "closed") else ("open" if clause.get("open") else "closed")
+
+
+def _spaced(text: str) -> str:
+    return text.replace("_", " ")
+
+
+def negative_cue(text: str) -> str | None:
+    """The first words of ``text`` that make it a negative route claim (module docstring), or None."""
+    text = _spaced(text or "")
+    for hit in _CUES.finditer(text):
+        if hit.group(0).lower().startswith("block") and _NOT.search(text[:hit.start()]):
+            continue
+        return hit.group(0)
+    for hit in _NEED.finditer(text):
+        article, word = hit.group(1), hit.group(2)
+        low = word.lower()
+        if low == "to":
+            continue
+        thing = low in _NEED_THINGS or low.startswith("hm")
+        if thing or (word[0].isupper() and not (article or "").lower().startswith("a")):
+            return hit.group(0)
+    return None
+
+
+@dataclass(frozen=True)
+class Clause:
+    """One clause of the adapter's answer: ``used`` (a way the player has used between places the claim names),
+    ``open`` (the game showed something there not tried yet) or ``closed`` (the memory knows the place and
+    nothing is left there untried); ``place``, the place it is about (None for a way), names it when it repeats."""
+    kind: str
+    text: str
+    place: str | None = None
+
+
+@dataclass(frozen=True)
+class Evidence:
+    """The adapter's answer about a claim's place(s)."""
+    places: tuple[str, ...]
+    clauses: tuple[Clause, ...]
+
+    @property
+    def open(self) -> bool:
+        """Something the memory holds speaks against the claim's being settled: a way used or not tried."""
+        return any(c.kind != "closed" for c in self.clauses)
+
+
+def evidence_line(evidence: Evidence, said: set[str] | None = None) -> str:
+    """``(By ways you have used: From ... . The game shows ways not tried yet: In ... . Nothing is left untried
+    there as far as the game shows: Route 3 (...).)``, each lead only with clauses of its kind. ``said``: the
+    clauses given in full above in the same prompt; one of those about a place is ``AS_ABOVE``."""
+    parts = []
+    for kind, lead in LEADS:
+        texts = [AS_ABOVE.format(place=c.place) if said is not None and c.text in said and c.place else c.text
+                 for c in evidence.clauses if c.kind == kind]
+        if texts:
+            parts.append(f"{lead}: " + " ".join(texts))
+    return "(" + " ".join(parts) + ")"
+
+
+@dataclass
+class Claim:
+    """One claim found in a text the prompt shows."""
+    where: str
+    """``goal``, ``side_goal``, ``entry`` or ``place_note``."""
+    key: str
+    """The goal's text, the entry's name, the note's text."""
+    text: str
+    cue: str
+    written: str | None = None
+    """The place it was written in (a location label), when known."""
+    turn: int | None = None
+    """The turn it was (last) written, when known."""
+    evidence: Evidence | None = None
+    line: str | None = None
+    """The line shown under it (None: none shown: the switch is off, or the adapter knows nothing)."""
+    hidden: bool = False
+    """Left out of "What you know that matches now" by ``prompt.claim_expiry_turns``."""
+
+    def to_json(self) -> dict[str, Any]:
+        data: dict[str, Any] = {"in": self.where, "key": self.key, "cue": self.cue}
+        if self.written:
+            data["written"] = self.written
+        if self.turn is not None:
+            data["turn"] = self.turn
+        if self.evidence is not None:
+            data["places"] = list(self.evidence.places)
+            data["open"] = self.evidence.open
+            data["evidence"] = evidence_line(self.evidence)
+        data["shown"] = self.line is not None
+        if self.hidden:
+            data["hidden"] = True
+        return data
+
+
+@dataclass
+class ClaimChecker:
+    """Finds the claims of one prompt and asks the adapter about each (one per prompt: answers are kept by
+    the text and places asked about). ``ask(text, written, about)`` is the adapter's ``claim_evidence``;
+    ``show`` says whether lines are shown (``claim_check`` with ``knowledge_base`` and ``ram_facts``)."""
+    ask: Callable[..., Any] | None
+    show: bool = False
+    found: list[Claim] = field(default_factory=list)
+    _answers: dict[tuple, Evidence | None] = field(default_factory=dict)
+    _shown_lines: dict[str, str] = field(default_factory=dict)
+    _said: set[str] = field(default_factory=set)
+
+    def evidence(self, text: str, written: str | None, about: str | None) -> Evidence | None:
+        key = (text, written, about)
+        if key in self._answers:
+            return self._answers[key]
+        found = None
+        if self.ask is not None:
+            try:
+                try:
+                    raw = self.ask(text, written=written, about=about)
+                except TypeError:
+                    raw = self.ask(text)
+            except Exception:
+                raw = None
+            clauses = raw.get("clauses") if isinstance(raw, dict) else None
+            kept = tuple(Clause(_kind(c), " ".join(c["text"].split()), str(c["place"]) if c.get("place") else None)
+                         for c in clauses or ()
+                         if isinstance(c, dict) and isinstance(c.get("text"), str) and c["text"].strip())
+            if kept:
+                found = Evidence(tuple(str(p) for p in raw.get("places") or ()), kept)
+        self._answers[key] = found
+        return found
+
+    def check(self, where: str, key: str, text: str, written: str | None = None, turn: int | None = None,
+              about: str | None = None, ref: str | None = None, record: bool = True) -> Claim | None:
+        """The claim in ``text`` (None: no cue), with the adapter's evidence; recorded in ``found`` unless
+        ``record`` is false. ``ref``: how to point back at it from a later claim with the same evidence."""
+        cue = negative_cue(text)
+        if cue is None:
+            return None
+        claim = Claim(where, key, text, cue, written, turn, self.evidence(text, written, about))
+        if record:
+            self.found.append(claim)
+        return claim
+
+    def line_for(self, claim: Claim | None, ref: str) -> str:
+        """The line shown under ``claim`` (``claim.line``): its evidence, with each clause about a place given in
+        full on a line above in this prompt as ``AS_ABOVE``, or ``SAME_AS`` (pointing at ``ref`` of that line)
+        when a line above gave the very same evidence. Empty when nothing is shown (``show`` off, no claim, or
+        the adapter knows nothing of its places)."""
+        if claim is None or not self.show or claim.evidence is None:
+            return ""
+        full = evidence_line(claim.evidence)
+        earlier = self._shown_lines.get(full)
+        if earlier is not None:
+            claim.line = SAME_AS.format(ref=earlier)
+            return claim.line
+        claim.line = evidence_line(claim.evidence, self._said)
+        self._shown_lines[full] = ref
+        self._said.update(c.text for c in claim.evidence.clauses)
+        return claim.line
+
+    def to_json(self) -> list[dict[str, Any]]:
+        return [c.to_json() for c in self.found]

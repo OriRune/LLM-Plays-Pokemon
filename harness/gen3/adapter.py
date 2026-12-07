@@ -185,6 +185,7 @@ from harness.gen3.cheats import Cheats
 from harness.gen3.conditions import StatusClock
 from harness.gen3.events import EventLog, read_story_bytes
 from harness.gen3.recap import recap_points as _recap_points
+from harness.gen3.claims import claim_evidence as _claim_evidence
 from harness.gen3.evidence import goal_evidence, stop_story, story_mark
 from harness.gen3.explore import (SAME_TEXT_TIMES, Explorer, Target, WayReader, map_size, novelty_tokens, read_people,
                                   read_sign)
@@ -616,6 +617,13 @@ class Gen3Adapter:
         in the goal's place, and the names the memory holds. Reads the memories and the map id only; no
         frame passes."""
         return goal_evidence(self, text, about, turns_ago)
+
+    def claim_evidence(self, text: str, written: str | None = None, about: str | None = None) -> dict[str, Any] | None:
+        """What the exploration memory shows about the place a negative claim of the model is about
+        (``claims.claim_evidence``; WP8.38): ``{"places", "open", "clauses"}``, or None when the memory knows
+        none of the places. Reads the memory and the map id only; no frame passes."""
+        group, num = self._flags.map_id()
+        return _claim_evidence(self.explorer, f"{group}.{num}", text, written, about)
 
     def goal_candidates(self, *, target: str | None, asked: str | None, untried: str | None,
                         location: str | None, prompt_text: str, reach_text: bool) -> list[dict[str, Any]]:

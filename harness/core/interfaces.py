@@ -583,6 +583,16 @@ class Adapter(Protocol):
     #       a log equal the live ones. Each point is ``{"cat", "text", "n", "rank", "key", "place",
     #       "tally"}`` (``harness/core/recap.py``)."""
     #
+    #   def claim_evidence(self, text: str, written: str | None = None, about: str | None = None) -> dict | None:
+    #       """What the adapter's memory of the game shows about the place a negative route claim of the
+    #       model is about (WP8.38, ``harness/core/claims.py``): ``{"places": [labels], "open": bool,
+    #       "clauses": [{"kind", "place", "text"}, ...]}``, each clause ``used`` (a way the player has used
+    #       between places the text names), ``open`` (something seen there and not tried: an exit not used, a
+    #       side never seen, a part never stood in) or ``closed`` (nothing there left untried); None when it
+    #       knows none of the places. ``written``: the location label of the turn the text was written in;
+    #       ``about``: the place a goal's tag or a place note names. Only what the player has seen; reads
+    #       only, never steps the emulator."""
+    #
     #   def place_of(self, text: str) -> str | None:
     #       """The location label a text points at, when coordinates in it match exactly one thing the
     #       adapter remembers (a door, a sign, a person) in a place the player has been; None when it

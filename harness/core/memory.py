@@ -64,6 +64,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Callable
 
+from harness.core.claims import strip_claim_lines
 from harness.core.interfaces import Action, ActResult, Button, GoTo, Press, WalkTo
 
 if TYPE_CHECKING:
@@ -508,8 +509,8 @@ strip_goal_tags = strip_aside_suffix
 
 def clean_goal(text: str) -> str:
     """A goal flattened to one line (``clean_line``) without the tags the prompt adds after a goal
-    (``strip_goal_tags``)."""
-    return strip_aside_suffix(clean_line(text))
+    (``strip_goal_tags``) and without a claim line copied from under it (``claims.strip_claim_lines``, WP8.38)."""
+    return strip_aside_suffix(strip_claim_lines(clean_line(text)))
 
 
 def _goal_tokens(text: str) -> list[str]:
@@ -2411,7 +2412,7 @@ class KnowledgeBase:
         clean_name = clean_line(name or "")
         place = _clean_location(place)
         key = clean_name.casefold()
-        flat = clean_line(text or "")
+        flat = strip_claim_lines(clean_line(text or ""))   # a claim line copied from under an entry (WP8.38)
         basis = parse_basis(basis)
         existing = self._entries.get(key)
         if not key:
@@ -2448,7 +2449,7 @@ class KnowledgeBase:
         """Add one note to ``place``'s list (never replacing the list). A note that rewords one already
         there (``is_note_rewording``) replaces it and becomes the newest; at ``place_notes_max`` the oldest is
         dropped. Refused when the place is not known or the note restates ``shown``. Does not save."""
-        flat = clean_line(text or "")
+        flat = strip_claim_lines(clean_line(text or ""))   # a claim line copied from under a note (WP8.38)
         if not flat:
             return []
         where = clean_line(place or "")
