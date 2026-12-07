@@ -714,6 +714,17 @@ class Adapter(Protocol):
     #       about ``tokens`` tokens; what does not fit is counted. The loop asks on every prompt and logs it
     #       as ``extra["game_knowledge"]``. Reads only; never steps the emulator."""
     #
+    #   def battle_record(self, words: Sequence[str] = ()) -> dict[str, Any] | None:
+    #       """The player's own record of wild battles fought while trying to catch (``battle_record``,
+    #       WP8.45): ``{"lines": [str, ...], "goal": str | None, "facts_text": str}`` while the last
+    #       observation was in a wild battle and ``words`` (the pinned goals, goals and side goals) hold a goal
+    #       about catching (the adapter decides from the goal texts) and there is something to say, else None.
+    #       ``facts_text`` is that observation's ``facts_text`` with the lines placed where the adapter puts
+    #       them; the core shows it in place of ``facts_text`` under the switch. Only outcomes the game
+    #       recorded in play, never game knowledge. The loop asks on every prompt (the adapter may use the
+    #       goals it is given to decide whether a battle began while catching) and logs the lines as
+    #       ``extra["battle_record"]``. Reads only; never steps the emulator."""
+    #
     #   def inspect_cards(self) -> list[dict[str, Any]]:
     #       """Info cards for a person looking at the game (WP8.36), never for the model: plain data,
     #       each ``{"key", "title", "groups": [{"title", "lines": [str, ...]}]}`` (the party in full, the

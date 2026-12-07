@@ -72,8 +72,9 @@ class BenchTest:
     group: str
     """``battles``, ``errands``, ``skills`` (WP5.5: things a player does with the game's own means, such as
     healing, curing or catching, which a tip of game knowledge may teach; started with the 12B's memory),
-    ``memory`` (the Qwen 4 game's Mt. Moon memory as it was, corrected or none) or ``stalls`` (WP5.6: a start inside
-    one of the Qwen 4 long game's long stalls, with its memory as it was)."""
+    ``memory`` (the Qwen 4 game's Mt. Moon memory as it was, corrected or none), ``stalls`` (WP5.6: a start inside
+    one of the Qwen 4 long game's long stalls, with its memory as it was) or ``catch`` (WP8.45: the Qwen 4 game on
+    Route 25 under a pinned catch goal, with its memory and record of wild battles)."""
     memory: bool
     """The save has the memory sidecars of the run it was made from (``.adapter.json``,
     ``.knowledge.json``, ``.notes.md``, ``.loop.json``) and is started as a resume with that
@@ -229,6 +230,25 @@ BENCH = (
            record=("entered:MAP_MT_MOON_1F", "entered:MAP_MT_MOON_B1F", "entered:MAP_MT_MOON_B2F", "whited_out")),
     # WP5.6, the stalls of the local Qwen 4 long game (Dec 6, 2026), started inside them with the model's memory as
     # it was: does a memory switch (reasoning_turns, game_knowledge, recap, intent) get a model out of a stall?
+    # WP8.45, the catch tests: the local Qwen 4 long game of Dec 6, 2026 on Route 25 under the user's pinned goal
+    # "Catch a new pokemon" (wild battles in the grass there), with its memory as it was and its record of wild
+    # battles rebuilt from the log (the battle_record switch shows it in a wild battle). Pass on any catch: the
+    # party (4) grows, or the Pokémon goes to a box.
+    _bench("R1", "catch", True, "r1_route25_catch",
+           "Route 25 at turn 8350 of the Qwen 4 long game, catch goals pinned (\"Catch a new pokemon\"), Poké Ball x22, "
+           "with its memory and record of wild battles; pass when any battle ends in a catch",
+           BENCH_STATES / "r1_route25_catch.state", "caught", 60, fail=("whited_out",),
+           record=("battle_ended", "battle_won", "battle_ran", "battle_fled", "left_place")),
+    _bench("R2", "catch", True, "r2_route25_catch",
+           "Route 25 at turn 8402 of the Qwen 4 long game, catch goals pinned, Poké Ball x22, with its memory and "
+           "record of wild battles; pass when any battle ends in a catch",
+           BENCH_STATES / "r2_route25_catch.state", "caught", 60, fail=("whited_out",),
+           record=("battle_ended", "battle_won", "battle_ran", "battle_fled", "left_place")),
+    _bench("R3", "catch", True, "r3_route25_catch",
+           "Route 25 at turn 8450 of the Qwen 4 long game, catch goals pinned, Poké Ball x21, with its memory and "
+           "record of wild battles; pass when any battle ends in a catch",
+           BENCH_STATES / "r3_route25_catch.state", "caught", 60, fail=("whited_out",),
+           record=("battle_ended", "battle_won", "battle_ran", "battle_fled", "left_place")),
     _bench("V1", "stalls", True, "v1_find_the_captain",
            "Vermilion City at (33,12), the building plot it took for a blocked Gym entrance, turn 7711 of the Qwen 4 "
            "long game, with its memory as it was (the S.S. Anne searched, the captain never reached, HM01 not held, "

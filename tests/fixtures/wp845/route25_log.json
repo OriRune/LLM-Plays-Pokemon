@@ -1,0 +1,4200 @@
+{
+"source": [
+"runs/20261206-205735_Qwen4-35B-A3B-UD-Q4_K_M_resume_full/trial_1",
+"runs/20261206-215512_Qwen4-35B-A3B-UD-Q4_K_M_resume_full/trial_1"
+],
+"turns": "8240..8350",
+"records": [
+{
+"turn": 8240,
+"skipped": false,
+"actions": [
+{
+"walk_to": [
+18,
+0
+]
+},
+{
+"button": "UP",
+"count": 1
+}
+],
+"facts": {
+"mode": "overworld",
+"location": "Cerulean City",
+"battle": null,
+"snapshot": {
+"last_battle_outcome": "won",
+"player_name": "RED",
+"bag": {
+"Poké Balls": [
+{
+"item_id": 4,
+"name": "Poké Ball",
+"quantity": 25
+}
+]
+}
+}
+},
+"prompt": "## Goals set by the person running this game\n1. Catch a new pokemon\n2. catch pokemon until you have a full party\n3. Catch an oddish\nThese stay until that person takes them off. Work toward them alongside your own goals.\n1. Catch an Oddish (Route 24/25 near Cerulean)  [written turn 8229, while in Vermilion City]\n2. catch pokemon until you have a full party  [written turn 8129, while in Vermilion City]\n3. Swap train Spearow - use Blastoise in tough battles\nIf your last action finished one of these, send it in \"done\".\n- Talk to any NPCs on Route 6 I haven't talked to yet  [written turn 8229, while in Route 6]\n- Check if the north guard on Route 6 can be bypassed or has new dialogue  [written turn 8229, while in Route 6]\nIf your last action finished one of these, send \"side_goals\" again without it.",
+"extra": {
+"seen_text": []
+}
+},
+{
+"turn": 8241,
+"skipped": false,
+"actions": [
+{
+"button": "DOWN",
+"count": 1
+},
+{
+"button": "UP",
+"count": 3
+}
+],
+"facts": {
+"mode": "overworld",
+"location": "Cerulean City",
+"battle": null,
+"snapshot": {
+"last_battle_outcome": "won",
+"player_name": "RED",
+"bag": {
+"Poké Balls": [
+{
+"item_id": 4,
+"name": "Poké Ball",
+"quantity": 25
+}
+]
+}
+}
+},
+"prompt": "## Goals set by the person running this game\n1. Catch a new pokemon\n2. catch pokemon until you have a full party\n3. Catch an oddish\nThese stay until that person takes them off. Work toward them alongside your own goals.\n1. Catch an Oddish (Route 24/25 near Cerulean)  [written turn 8229, while in Vermilion City]\n2. catch pokemon until you have a full party  [written turn 8129, while in Vermilion City]\n3. Swap train Spearow - use Blastoise in tough battles\n- Talk to any NPCs on Route 6 I haven't talked to yet  [written turn 8229, while in Route 6]\n- Check if the north guard on Route 6 can be bypassed or has new dialogue  [written turn 8229, while in Route 6]",
+"extra": {
+"seen_text": []
+}
+},
+{
+"turn": 8242,
+"skipped": false,
+"actions": [
+{
+"walk_to": [
+18,
+0
+]
+},
+{
+"button": "UP",
+"count": 1
+}
+],
+"facts": {
+"mode": "overworld",
+"location": "Route 5",
+"battle": null,
+"snapshot": {
+"last_battle_outcome": "won",
+"player_name": "RED",
+"bag": {
+"Poké Balls": [
+{
+"item_id": 4,
+"name": "Poké Ball",
+"quantity": 25
+}
+]
+}
+}
+},
+"prompt": "## Goals set by the person running this game\n1. Catch a new pokemon\n2. catch pokemon until you have a full party\n3. Catch an oddish\nThese stay until that person takes them off. Work toward them alongside your own goals.\n1. Catch an Oddish (Route 24/25 near Cerulean)  [written turn 8229, while in Vermilion City]\n2. catch pokemon until you have a full party  [written turn 8129, while in Vermilion City]\n3. Swap train Spearow - use Blastoise in tough battles\nIf your last action finished one of these, send it in \"done\".\n- Talk to any NPCs on Route 6 I haven't talked to yet  [written turn 8229, while in Route 6]\n- Check if the north guard on Route 6 can be bypassed or has new dialogue  [written turn 8229, while in Route 6]\nIf your last action finished one of these, send \"side_goals\" again without it.",
+"extra": {
+"seen_text": []
+}
+},
+{
+"turn": 8243,
+"skipped": false,
+"actions": [
+{
+"walk_to": [
+41,
+19
+]
+}
+],
+"facts": {
+"mode": "overworld",
+"location": "Cerulean City",
+"battle": null,
+"snapshot": {
+"last_battle_outcome": "won",
+"player_name": "RED",
+"bag": {
+"Poké Balls": [
+{
+"item_id": 4,
+"name": "Poké Ball",
+"quantity": 25
+}
+]
+}
+}
+},
+"prompt": "## Goals set by the person running this game\n1. Catch a new pokemon\n2. catch pokemon until you have a full party\n3. Catch an oddish\nThese stay until that person takes them off. Work toward them alongside your own goals.\n1. Catch an Oddish (Route 24/25 near Cerulean)  [written turn 8229, while in Vermilion City]\n2. catch pokemon until you have a full party  [written turn 8129, while in Vermilion City]\n3. Swap train Spearow - use Blastoise in tough battles\nIf your last action finished one of these, send it in \"done\".\n- Talk to any NPCs on Route 6 I haven't talked to yet  [written turn 8229, while in Route 6]\n- Check if the north guard on Route 6 can be bypassed or has new dialogue  [written turn 8229, while in Route 6]\nIf your last action finished one of these, send \"side_goals\" again without it.",
+"extra": {
+"seen_text": []
+}
+},
+{
+"turn": 8244,
+"skipped": false,
+"actions": [
+{
+"walk_to": [
+47,
+19
+]
+},
+{
+"button": "RIGHT",
+"count": 1
+}
+],
+"facts": {
+"mode": "overworld",
+"location": "Cerulean City",
+"battle": null,
+"snapshot": {
+"last_battle_outcome": "won",
+"player_name": "RED",
+"bag": {
+"Poké Balls": [
+{
+"item_id": 4,
+"name": "Poké Ball",
+"quantity": 25
+}
+]
+}
+}
+},
+"prompt": "## Goals set by the person running this game\n1. Catch a new pokemon\n2. catch pokemon until you have a full party\n3. Catch an oddish\nThese stay until that person takes them off. Work toward them alongside your own goals.\n1. Catch an Oddish (Route 24/25 near Cerulean)  [written turn 8229, while in Vermilion City]\n2. catch pokemon until you have a full party  [written turn 8129, while in Vermilion City]\n3. Swap train Spearow - use Blastoise in tough battles\n- Talk to any NPCs on Route 6 I haven't talked to yet  [written turn 8229, while in Route 6]\n- Check if the north guard on Route 6 can be bypassed or has new dialogue  [written turn 8229, while in Route 6]",
+"extra": {
+"seen_text": []
+}
+},
+{
+"turn": 8245,
+"skipped": false,
+"actions": [
+{
+"button": "UP",
+"count": 1
+},
+{
+"button": "RIGHT",
+"count": 3
+}
+],
+"facts": {
+"mode": "overworld",
+"location": "Route 9",
+"battle": null,
+"snapshot": {
+"last_battle_outcome": "won",
+"player_name": "RED",
+"bag": {
+"Poké Balls": [
+{
+"item_id": 4,
+"name": "Poké Ball",
+"quantity": 25
+}
+]
+}
+}
+},
+"prompt": "## Goals set by the person running this game\n1. Catch a new pokemon\n2. catch pokemon until you have a full party\n3. Catch an oddish\nThese stay until that person takes them off. Work toward them alongside your own goals.\n1. Catch an Oddish (Route 24/25 near Cerulean)  [written turn 8229, while in Vermilion City]\n2. catch pokemon until you have a full party  [written turn 8129, while in Vermilion City]\n3. Swap train Spearow - use Blastoise in tough battles\nIf your last action finished one of these, send it in \"done\".\n- Talk to any NPCs on Route 6 I haven't talked to yet  [written turn 8229, while in Route 6]\n- Check if the north guard on Route 6 can be bypassed or has new dialogue  [written turn 8229, while in Route 6]\nIf your last action finished one of these, send \"side_goals\" again without it.",
+"extra": {
+"seen_text": []
+}
+},
+{
+"turn": 8246,
+"skipped": false,
+"actions": [
+{
+"button": "LEFT",
+"count": 2
+}
+],
+"facts": {
+"mode": "overworld",
+"location": "Route 9",
+"battle": null,
+"snapshot": {
+"last_battle_outcome": "won",
+"player_name": "RED",
+"bag": {
+"Poké Balls": [
+{
+"item_id": 4,
+"name": "Poké Ball",
+"quantity": 25
+}
+]
+}
+}
+},
+"prompt": "## Goals set by the person running this game\n1. Catch a new pokemon\n2. catch pokemon until you have a full party\n3. Catch an oddish\nThese stay until that person takes them off. Work toward them alongside your own goals.\n1. Catch an Oddish (Route 24/25 near Cerulean)  [written turn 8229, while in Vermilion City]\n2. catch pokemon until you have a full party  [written turn 8129, while in Vermilion City]\n3. Swap train Spearow - use Blastoise in tough battles\n- Talk to any NPCs on Route 6 I haven't talked to yet  [written turn 8229, while in Route 6]\n- Check if the north guard on Route 6 can be bypassed or has new dialogue  [written turn 8229, while in Route 6]",
+"extra": {
+"seen_text": []
+}
+},
+{
+"turn": 8247,
+"skipped": false,
+"actions": [
+{
+"walk_to": [
+40,
+16
+]
+}
+],
+"facts": {
+"mode": "overworld",
+"location": "Cerulean City",
+"battle": null,
+"snapshot": {
+"last_battle_outcome": "won",
+"player_name": "RED",
+"bag": {
+"Poké Balls": [
+{
+"item_id": 4,
+"name": "Poké Ball",
+"quantity": 25
+}
+]
+}
+}
+},
+"prompt": "## Goals set by the person running this game\n1. Catch a new pokemon\n2. catch pokemon until you have a full party\n3. Catch an oddish\nThese stay until that person takes them off. Work toward them alongside your own goals.\n1. Catch an Oddish (Route 24/25 near Cerulean)  [written turn 8229, while in Vermilion City]\n2. catch pokemon until you have a full party  [written turn 8129, while in Vermilion City]\n3. Swap train Spearow - use Blastoise in tough battles\nIf your last action finished one of these, send it in \"done\".\n- Talk to any NPCs on Route 6 I haven't talked to yet  [written turn 8229, while in Route 6]\n- Check if the north guard on Route 6 can be bypassed or has new dialogue  [written turn 8229, while in Route 6]\nIf your last action finished one of these, send \"side_goals\" again without it.",
+"extra": {
+"seen_text": []
+}
+},
+{
+"turn": 8248,
+"skipped": false,
+"actions": [
+{
+"walk_to": [
+36,
+19
+]
+},
+{
+"button": "DOWN",
+"count": 1
+}
+],
+"facts": {
+"mode": "overworld",
+"location": "Cerulean City",
+"battle": null,
+"snapshot": {
+"last_battle_outcome": "won",
+"player_name": "RED",
+"bag": {
+"Poké Balls": [
+{
+"item_id": 4,
+"name": "Poké Ball",
+"quantity": 25
+}
+]
+}
+}
+},
+"prompt": "## Goals set by the person running this game\n1. Catch a new pokemon\n2. catch pokemon until you have a full party\n3. Catch an oddish\nThese stay until that person takes them off. Work toward them alongside your own goals.\n1. Catch an Oddish (Route 24/25 near Cerulean)  [written turn 8229, while in Vermilion City]\n2. catch pokemon until you have a full party  [written turn 8129, while in Vermilion City]\n3. Swap train Spearow - use Blastoise in tough battles\n- Explore the east edge exits at y=16 and y=21 in Cerulean City east part  [written turn 8247, while in Cerulean City]",
+"extra": {
+"seen_text": []
+}
+},
+{
+"turn": 8249,
+"skipped": false,
+"actions": [
+{
+"button": "DOWN",
+"count": 3
+}
+],
+"facts": {
+"mode": "overworld",
+"location": "Cerulean City",
+"battle": null,
+"snapshot": {
+"last_battle_outcome": "won",
+"player_name": "RED",
+"bag": {
+"Poké Balls": [
+{
+"item_id": 4,
+"name": "Poké Ball",
+"quantity": 25
+}
+]
+}
+}
+},
+"prompt": "## Goals set by the person running this game\n1. Catch a new pokemon\n2. catch pokemon until you have a full party\n3. Catch an oddish\nThese stay until that person takes them off. Work toward them alongside your own goals.\n1. Catch an Oddish (Route 24/25 near Cerulean)  [written turn 8229, while in Vermilion City]\n2. catch pokemon until you have a full party  [written turn 8129, while in Vermilion City]\n3. Swap train Spearow - use Blastoise in tough battles\n- Explore the east edge exits at y=16 and y=21 in Cerulean City east part  [written turn 8247, while in Cerulean City]",
+"extra": {
+"seen_text": []
+}
+},
+{
+"turn": 8250,
+"skipped": false,
+"actions": [
+{
+"button": "DOWN",
+"count": 3
+}
+],
+"facts": {
+"mode": "overworld",
+"location": "Cerulean City",
+"battle": null,
+"snapshot": {
+"last_battle_outcome": "won",
+"player_name": "RED",
+"bag": {
+"Poké Balls": [
+{
+"item_id": 4,
+"name": "Poké Ball",
+"quantity": 25
+}
+]
+}
+}
+},
+"prompt": "## Goals set by the person running this game\n1. Catch a new pokemon\n2. catch pokemon until you have a full party\n3. Catch an oddish\nThese stay until that person takes them off. Work toward them alongside your own goals.\n1. Catch an Oddish (Route 24/25 near Cerulean)  [written turn 8229, while in Vermilion City]\n2. catch pokemon until you have a full party  [written turn 8129, while in Vermilion City]\n3. Swap train Spearow - use Blastoise in tough battles\n- Explore the east edge exits at y=16 and y=21 in Cerulean City east part  [written turn 8247, while in Cerulean City]",
+"extra": {
+"seen_text": []
+}
+},
+{
+"turn": 8251,
+"skipped": false,
+"actions": [
+{
+"walk_to": [
+39,
+30
+]
+},
+{
+"button": "DOWN",
+"count": 2
+}
+],
+"facts": {
+"mode": "overworld",
+"location": "Cerulean City",
+"battle": null,
+"snapshot": {
+"last_battle_outcome": "won",
+"player_name": "RED",
+"bag": {
+"Poké Balls": [
+{
+"item_id": 4,
+"name": "Poké Ball",
+"quantity": 25
+}
+]
+}
+}
+},
+"prompt": "## Goals set by the person running this game\n1. Catch a new pokemon\n2. catch pokemon until you have a full party\n3. Catch an oddish\nThese stay until that person takes them off. Work toward them alongside your own goals.\n1. Catch an Oddish (Route 24/25 near Cerulean)  [written turn 8229, while in Vermilion City]\n2. catch pokemon until you have a full party  [written turn 8129, while in Vermilion City]\n3. Swap train Spearow - use Blastoise in tough battles\n- Explore the east edge exits at y=16 and y=21 in Cerulean City east part  [written turn 8247, while in Cerulean City]",
+"extra": {
+"seen_text": []
+}
+},
+{
+"turn": 8252,
+"skipped": false,
+"actions": [
+{
+"walk_to": [
+26,
+31
+]
+}
+],
+"facts": {
+"mode": "overworld",
+"location": "Cerulean City",
+"battle": null,
+"snapshot": {
+"last_battle_outcome": "won",
+"player_name": "RED",
+"bag": {
+"Poké Balls": [
+{
+"item_id": 4,
+"name": "Poké Ball",
+"quantity": 25
+}
+]
+}
+}
+},
+"prompt": "## Goals set by the person running this game\n1. Catch a new pokemon\n2. catch pokemon until you have a full party\n3. Catch an oddish\nThese stay until that person takes them off. Work toward them alongside your own goals.\n1. Catch an Oddish (Route 24/25 near Cerulean)  [written turn 8229, while in Vermilion City]\n2. catch pokemon until you have a full party  [written turn 8129, while in Vermilion City]\n3. Swap train Spearow - use Blastoise in tough battles\n- Explore the east edge exits at y=16 and y=21 in Cerulean City east part  [written turn 8247, while in Cerulean City]",
+"extra": {
+"seen_text": []
+}
+},
+{
+"turn": 8253,
+"skipped": false,
+"actions": [
+{
+"button": "LEFT",
+"count": 3
+},
+{
+"button": "DOWN",
+"count": 3
+}
+],
+"facts": {
+"mode": "overworld",
+"location": "Cerulean City",
+"battle": null,
+"snapshot": {
+"last_battle_outcome": "won",
+"player_name": "RED",
+"bag": {
+"Poké Balls": [
+{
+"item_id": 4,
+"name": "Poké Ball",
+"quantity": 25
+}
+]
+}
+}
+},
+"prompt": "## Goals set by the person running this game\n1. Catch a new pokemon\n2. catch pokemon until you have a full party\n3. Catch an oddish\nThese stay until that person takes them off. Work toward them alongside your own goals.\n1. Catch an Oddish (Route 24/25 near Cerulean)  [written turn 8229, while in Vermilion City]\n2. catch pokemon until you have a full party  [written turn 8129, while in Vermilion City]\n3. Swap train Spearow - use Blastoise in tough battles\n- Explore the east edge exits at y=16 and y=21 in Cerulean City east part  [written turn 8247, while in Cerulean City]",
+"extra": {
+"seen_text": []
+}
+},
+{
+"turn": 8254,
+"skipped": false,
+"actions": [
+{
+"walk_to": [
+20,
+35
+]
+},
+{
+"button": "DOWN",
+"count": 1
+}
+],
+"facts": {
+"mode": "overworld",
+"location": "Cerulean City",
+"battle": null,
+"snapshot": {
+"last_battle_outcome": "won",
+"player_name": "RED",
+"bag": {
+"Poké Balls": [
+{
+"item_id": 4,
+"name": "Poké Ball",
+"quantity": 25
+}
+]
+}
+}
+},
+"prompt": "## Goals set by the person running this game\n1. Catch a new pokemon\n2. catch pokemon until you have a full party\n3. Catch an oddish\nThese stay until that person takes them off. Work toward them alongside your own goals.\n1. Catch an Oddish (Route 24/25 near Cerulean)  [written turn 8229, while in Vermilion City]\n2. catch pokemon until you have a full party  [written turn 8129, while in Vermilion City]\n3. Swap train Spearow - use Blastoise in tough battles\n- Explore the east edge exits at y=16 and y=21 in Cerulean City east part  [written turn 8247, while in Cerulean City]",
+"extra": {
+"seen_text": []
+}
+},
+{
+"turn": 8255,
+"skipped": false,
+"actions": [
+{
+"walk_to": [
+18,
+29
+]
+},
+{
+"button": "UP",
+"count": 3
+}
+],
+"facts": {
+"mode": "overworld",
+"location": "Cerulean City",
+"battle": null,
+"snapshot": {
+"last_battle_outcome": "won",
+"player_name": "RED",
+"bag": {
+"Poké Balls": [
+{
+"item_id": 4,
+"name": "Poké Ball",
+"quantity": 25
+}
+]
+}
+}
+},
+"prompt": "## Goals set by the person running this game\n1. Catch a new pokemon\n2. catch pokemon until you have a full party\n3. Catch an oddish\nThese stay until that person takes them off. Work toward them alongside your own goals.\n1. Catch an Oddish (Route 24/25 near Cerulean)  [written turn 8229, while in Vermilion City]\n2. catch pokemon until you have a full party  [written turn 8129, while in Vermilion City]\n3. Swap train Spearow - use Blastoise in tough battles\n- Explore the east edge exits at y=16 and y=21 in Cerulean City east part  [written turn 8247, while in Cerulean City]",
+"extra": {
+"seen_text": []
+}
+},
+{
+"turn": 8256,
+"skipped": false,
+"actions": [
+{
+"go_to": "Route 24"
+}
+],
+"facts": {
+"mode": "overworld",
+"location": "Cerulean City",
+"battle": null,
+"snapshot": {
+"last_battle_outcome": "won",
+"player_name": "RED",
+"bag": {
+"Poké Balls": [
+{
+"item_id": 4,
+"name": "Poké Ball",
+"quantity": 25
+}
+]
+}
+}
+},
+"prompt": "## Goals set by the person running this game\n1. Catch a new pokemon\n2. catch pokemon until you have a full party\n3. Catch an oddish\nThese stay until that person takes them off. Work toward them alongside your own goals.\n1. Catch an Oddish (Route 24/25 near Cerulean)  [written turn 8229, while in Vermilion City]\n2. catch pokemon until you have a full party  [written turn 8129, while in Vermilion City]\n3. Swap train Spearow - use Blastoise in tough battles\n- Explore the east edge exits at y=16 and y=21 in Cerulean City east part  [written turn 8247, while in Cerulean City]",
+"extra": {
+"seen_text": []
+}
+},
+{
+"turn": 8257,
+"skipped": false,
+"actions": [
+{
+"walk_to": [
+10,
+8
+]
+}
+],
+"facts": {
+"mode": "overworld",
+"location": "Route 24",
+"battle": null,
+"snapshot": {
+"last_battle_outcome": "won",
+"player_name": "RED",
+"bag": {
+"Poké Balls": [
+{
+"item_id": 4,
+"name": "Poké Ball",
+"quantity": 25
+}
+]
+}
+}
+},
+"prompt": "## Goals set by the person running this game\n1. Catch a new pokemon\n2. catch pokemon until you have a full party\n3. Catch an oddish\nThese stay until that person takes them off. Work toward them alongside your own goals.\n1. Catch an Oddish (Routes 24/25 near Cerulean)  [written turn 8229, while in Vermilion City]\n2. catch pokemon until you have a full party  [written turn 8129, while in Vermilion City]\n3. Swap train Spearow - use Blastoise in tough battles\nIf your last action finished one of these, send it in \"done\".\n- Explore Route 24 west for untried paths and NPCs  [written turn 8256, while in Route 24]\n- Check Route 25 for Oddish spawns  [written turn 8256, while in Route 24]\nIf your last action finished one of these, send \"side_goals\" again without it.",
+"extra": {
+"seen_text": []
+}
+},
+{
+"turn": 8258,
+"skipped": false,
+"actions": [
+{
+"walk_to": [
+23,
+8
+]
+}
+],
+"facts": {
+"mode": "overworld",
+"location": "Route 24",
+"battle": null,
+"snapshot": {
+"last_battle_outcome": "won",
+"player_name": "RED",
+"bag": {
+"Poké Balls": [
+{
+"item_id": 4,
+"name": "Poké Ball",
+"quantity": 25
+}
+]
+}
+}
+},
+"prompt": "## Goals set by the person running this game\n1. Catch a new pokemon\n2. catch pokemon until you have a full party\n3. Catch an oddish\nThese stay until that person takes them off. Work toward them alongside your own goals.\n1. Catch an Oddish (Routes 24/25 near Cerulean)  [written turn 8229, while in Vermilion City]\n2. catch pokemon until you have a full party  [written turn 8129, while in Vermilion City]\n3. Swap train Spearow - use Blastoise in tough battles\n- Explore Route 24 west for untried paths and NPCs  [written turn 8256, while in Route 24]\n- Check Route 25 for Oddish spawns  [written turn 8256, while in Route 24]",
+"extra": {
+"seen_text": []
+}
+},
+{
+"turn": 8259,
+"skipped": false,
+"actions": [
+{
+"button": "RIGHT",
+"count": 1
+}
+],
+"facts": {
+"mode": "overworld",
+"location": "Route 24",
+"battle": null,
+"snapshot": {
+"last_battle_outcome": "won",
+"player_name": "RED",
+"bag": {
+"Poké Balls": [
+{
+"item_id": 4,
+"name": "Poké Ball",
+"quantity": 25
+}
+]
+}
+}
+},
+"prompt": "## Goals set by the person running this game\n1. Catch a new pokemon\n2. catch pokemon until you have a full party\n3. Catch an oddish\nThese stay until that person takes them off. Work toward them alongside your own goals.\n1. Catch an Oddish (Routes 24/25 near Cerulean)  [written turn 8229, while in Vermilion City]\n2. catch pokemon until you have a full party  [written turn 8129, while in Vermilion City]\n3. Swap train Spearow - use Blastoise in tough battles\n- Explore Route 24 west for untried paths and NPCs  [written turn 8256, while in Route 24]\n- Check Route 25 for Oddish spawns  [written turn 8256, while in Route 24]",
+"extra": {
+"seen_text": []
+}
+},
+{
+"turn": 8260,
+"skipped": false,
+"actions": [
+{
+"button": "RIGHT",
+"count": 5
+}
+],
+"facts": {
+"mode": "overworld",
+"location": "Route 25",
+"battle": null,
+"snapshot": {
+"last_battle_outcome": "won",
+"player_name": "RED",
+"bag": {
+"Poké Balls": [
+{
+"item_id": 4,
+"name": "Poké Ball",
+"quantity": 25
+}
+]
+}
+}
+},
+"prompt": "## Goals set by the person running this game\n1. Catch a new pokemon\n2. catch pokemon until you have a full party\n3. Catch an oddish\nThese stay until that person takes them off. Work toward them alongside your own goals.\n1. Catch an Oddish (Routes 24/25 near Cerulean)  [written turn 8229, while in Vermilion City]\n2. catch pokemon until you have a full party  [written turn 8129, while in Vermilion City]\n3. Swap train Spearow - use Blastoise in tough battles\nIf your last action finished one of these, send it in \"done\".\n- Explore Route 24 west for untried paths and NPCs  [written turn 8256, while in Route 24]\n- Check Route 25 for Oddish spawns  [written turn 8256, while in Route 24]\nIf your last action finished one of these, send \"side_goals\" again without it.",
+"extra": {
+"seen_text": []
+}
+},
+{
+"turn": 8261,
+"skipped": false,
+"actions": [
+{
+"button": "RIGHT",
+"count": 5
+}
+],
+"facts": {
+"mode": "overworld",
+"location": "Route 25",
+"battle": null,
+"snapshot": {
+"last_battle_outcome": "won",
+"player_name": "RED",
+"bag": {
+"Poké Balls": [
+{
+"item_id": 4,
+"name": "Poké Ball",
+"quantity": 25
+}
+]
+}
+}
+},
+"prompt": "## Goals set by the person running this game\n1. Catch a new pokemon\n2. catch pokemon until you have a full party\n3. Catch an oddish\nThese stay until that person takes them off. Work toward them alongside your own goals.\n1. Catch an Oddish (Routes 24/25 near Cerulean)  [written turn 8229, while in Vermilion City]\n2. catch pokemon until you have a full party  [written turn 8129, while in Vermilion City]\n3. Swap train Spearow - use Blastoise in tough battles\n- Explore Route 24 west for untried paths and NPCs  [written turn 8256, while in Route 24]\n- Check Route 25 for Oddish spawns  [written turn 8256, while in Route 24]",
+"extra": {
+"seen_text": []
+}
+},
+{
+"turn": 8262,
+"skipped": false,
+"actions": [
+{
+"walk_to": [
+8,
+4
+]
+}
+],
+"facts": {
+"mode": "overworld",
+"location": "Route 25",
+"battle": null,
+"snapshot": {
+"last_battle_outcome": "won",
+"player_name": "RED",
+"bag": {
+"Poké Balls": [
+{
+"item_id": 4,
+"name": "Poké Ball",
+"quantity": 25
+}
+]
+}
+}
+},
+"prompt": "## Goals set by the person running this game\n1. Catch a new pokemon\n2. catch pokemon until you have a full party\n3. Catch an oddish\nThese stay until that person takes them off. Work toward them alongside your own goals.\n1. Catch an Oddish (Routes 24/25 near Cerulean)  [written turn 8229, while in Vermilion City]\n2. catch pokemon until you have a full party  [written turn 8129, while in Vermilion City]\n3. Swap train Spearow - use Blastoise in tough battles\n- Explore Route 24 west for untried paths and NPCs  [written turn 8256, while in Route 24]\n- Check Route 25 for Oddish spawns  [written turn 8256, while in Route 24]",
+"extra": {
+"seen_text": []
+}
+},
+{
+"turn": 8263,
+"skipped": false,
+"actions": [
+{
+"button": "LEFT",
+"count": 3
+}
+],
+"facts": {
+"mode": "overworld",
+"location": "Route 25",
+"battle": null,
+"snapshot": {
+"last_battle_outcome": "won",
+"player_name": "RED",
+"bag": {
+"Poké Balls": [
+{
+"item_id": 4,
+"name": "Poké Ball",
+"quantity": 25
+}
+]
+}
+}
+},
+"prompt": "## Goals set by the person running this game\n1. Catch a new pokemon\n2. catch pokemon until you have a full party\n3. Catch an oddish\nThese stay until that person takes them off. Work toward them alongside your own goals.\n1. Catch an Oddish (Routes 24/25 near Cerulean)  [written turn 8229, while in Vermilion City]\n2. catch pokemon until you have a full party  [written turn 8129, while in Vermilion City]\n3. Swap train Spearow - use Blastoise in tough battles\n- Explore Route 24 west for untried paths and NPCs  [written turn 8256, while in Route 24]\n- Check Route 25 for Oddish spawns  [written turn 8256, while in Route 24]",
+"extra": {
+"seen_text": []
+}
+},
+{
+"turn": 8264,
+"skipped": false,
+"actions": [
+{
+"button": "LEFT",
+"count": 3
+}
+],
+"facts": {
+"mode": "overworld",
+"location": "Route 25",
+"battle": null,
+"snapshot": {
+"last_battle_outcome": "won",
+"player_name": "RED",
+"bag": {
+"Poké Balls": [
+{
+"item_id": 4,
+"name": "Poké Ball",
+"quantity": 25
+}
+]
+}
+}
+},
+"prompt": "## Goals set by the person running this game\n1. Catch a new pokemon\n2. catch pokemon until you have a full party\n3. Catch an oddish\nThese stay until that person takes them off. Work toward them alongside your own goals.\n1. Catch an Oddish (Routes 24/25 near Cerulean)  [written turn 8229, while in Vermilion City]\n2. catch pokemon until you have a full party  [written turn 8129, while in Vermilion City]\n3. Swap train Spearow - use Blastoise in tough battles\n- Explore Route 24 west for untried paths and NPCs  [written turn 8256, while in Route 24]\n- Check Route 25 for Oddish spawns  [written turn 8256, while in Route 24]",
+"extra": {
+"seen_text": [
+"Wild ODDISH appeared!",
+"Go! SPEAROW!"
+]
+}
+},
+{
+"turn": 8265,
+"skipped": false,
+"actions": [
+{
+"choose": "POKéMON"
+},
+{
+"choose": "Blastoise"
+}
+],
+"facts": {
+"mode": "battle",
+"location": "Route 25",
+"battle": {
+"is_trainer": false,
+"type_flags": 4,
+"battlers": [
+{
+"side": "player",
+"species": "Spearow",
+"absent": false
+},
+{
+"side": "opponent",
+"species": "Oddish",
+"absent": false
+}
+]
+},
+"snapshot": {
+"last_battle_outcome": "none",
+"player_name": "RED",
+"bag": {
+"Poké Balls": [
+{
+"item_id": 4,
+"name": "Poké Ball",
+"quantity": 25
+}
+]
+}
+}
+},
+"prompt": "## Goals set by the person running this game\n1. Catch a new pokemon\n2. catch pokemon until you have a full party\n3. Catch an oddish\nThese stay until that person takes them off. Work toward them alongside your own goals.\n1. Catch an Oddish (Routes 24/25 near Cerulean)  [written turn 8229, while in Vermilion City]\n2. catch pokemon until you have a full party  [written turn 8129, while in Vermilion City]\n3. Swap train Spearow - use Blastoise in tough battles\nIf your last action finished one of these, send it in \"done\".\n- Explore Route 24 west for untried paths and NPCs  [written turn 8256, while in Route 24]\n- Check Route 25 for Oddish spawns  [written turn 8256, while in Route 24]\nIf your last action finished one of these, send \"side_goals\" again without it.",
+"extra": {
+"seen_text": []
+}
+},
+{
+"turn": 8266,
+"skipped": false,
+"actions": [
+{
+"choose": "SHIFT"
+}
+],
+"facts": {
+"mode": "battle",
+"location": "Route 25",
+"battle": {
+"is_trainer": false,
+"type_flags": 4,
+"battlers": [
+{
+"side": "player",
+"species": "Spearow",
+"absent": false
+},
+{
+"side": "opponent",
+"species": "Oddish",
+"absent": false
+}
+]
+},
+"snapshot": {
+"last_battle_outcome": "none",
+"player_name": "RED",
+"bag": {
+"Poké Balls": [
+{
+"item_id": 4,
+"name": "Poké Ball",
+"quantity": 25
+}
+]
+}
+}
+},
+"prompt": "## Goals set by the person running this game\n1. Catch a new pokemon\n2. catch pokemon until you have a full party\n3. Catch an oddish\nThese stay until that person takes them off. Work toward them alongside your own goals.\n1. Catch an Oddish (Routes 24/25 near Cerulean)  [written turn 8229, while in Vermilion City]\n2. catch pokemon until you have a full party  [written turn 8129, while in Vermilion City]\n3. Swap train Spearow - use Blastoise in tough battles\n- Explore Route 24 west for untried paths and NPCs  [written turn 8256, while in Route 24]\n- Check Route 25 for Oddish spawns  [written turn 8256, while in Route 24]",
+"extra": {
+"seen_text": [
+"SPEAROW, that's enough!\nCome back!",
+"Go! BLASTOISE!",
+"Wild ODDISH used\nABSORB!",
+"It's super effective!",
+"BLASTOISE had its\nenergy drained!"
+]
+}
+},
+{
+"turn": 8267,
+"skipped": false,
+"actions": [
+{
+"choose": "FIGHT"
+},
+{
+"choose": "Tackle"
+}
+],
+"facts": {
+"mode": "battle",
+"location": "Route 25",
+"battle": {
+"is_trainer": false,
+"type_flags": 4,
+"battlers": [
+{
+"side": "player",
+"species": "Blastoise",
+"absent": false
+},
+{
+"side": "opponent",
+"species": "Oddish",
+"absent": false
+}
+]
+},
+"snapshot": {
+"last_battle_outcome": "none",
+"player_name": "RED",
+"bag": {
+"Poké Balls": [
+{
+"item_id": 4,
+"name": "Poké Ball",
+"quantity": 25
+}
+]
+}
+}
+},
+"prompt": "## Goals set by the person running this game\n1. Catch a new pokemon\n2. catch pokemon until you have a full party\n3. Catch an oddish\nThese stay until that person takes them off. Work toward them alongside your own goals.\n1. Catch an Oddish (Routes 24/25 near Cerulean)  [written turn 8229, while in Vermilion City]\n2. catch pokemon until you have a full party  [written turn 8129, while in Vermilion City]\n3. Swap train Spearow - use Blastoise in tough battles\nIf your last action finished one of these, send it in \"done\".\n- Explore Route 24 west for untried paths and NPCs  [written turn 8256, while in Route 24]\n- Check Route 25 for Oddish spawns  [written turn 8256, while in Route 24]\nIf your last action finished one of these, send \"side_goals\" again without it.",
+"extra": {
+"seen_text": [
+"BLASTOISE used\nTACKLE!",
+"Wild ODDISH\nfainted!",
+"SPEAROW gained\n66 EXP. Points!",
+"BLASTOISE gained\n66 EXP. Points!"
+]
+}
+},
+{
+"turn": 8268,
+"skipped": false,
+"actions": [
+{
+"button": "RIGHT",
+"count": 5
+}
+],
+"facts": {
+"mode": "overworld",
+"location": "Route 25",
+"battle": null,
+"snapshot": {
+"last_battle_outcome": "won",
+"player_name": "RED",
+"bag": {
+"Poké Balls": [
+{
+"item_id": 4,
+"name": "Poké Ball",
+"quantity": 25
+}
+]
+}
+}
+},
+"prompt": "## Goals set by the person running this game\n1. Catch a new pokemon\n2. catch pokemon until you have a full party\n3. Catch an oddish\nThese stay until that person takes them off. Work toward them alongside your own goals.\n1. Catch an Oddish (Routes 24/25 near Cerulean)  [written turn 8229, while in Vermilion City]\n2. catch pokemon until you have a full party  [written turn 8129, while in Vermilion City]\n3. Swap train Spearow - use Blastoise in tough battles\nIf your last action finished one of these, send it in \"done\".\n- Explore Route 24 west for untried paths and NPCs  [written turn 8256, while in Route 24]\n- Check Route 25 for Oddish spawns  [written turn 8256, while in Route 24]\nIf your last action finished one of these, send \"side_goals\" again without it.",
+"extra": {
+"seen_text": []
+}
+},
+{
+"turn": 8269,
+"skipped": false,
+"actions": [
+{
+"walk_to": [
+0,
+4
+]
+}
+],
+"facts": {
+"mode": "overworld",
+"location": "Route 25",
+"battle": null,
+"snapshot": {
+"last_battle_outcome": "won",
+"player_name": "RED",
+"bag": {
+"Poké Balls": [
+{
+"item_id": 4,
+"name": "Poké Ball",
+"quantity": 25
+}
+]
+}
+}
+},
+"prompt": "## Goals set by the person running this game\n1. Catch a new pokemon\n2. catch pokemon until you have a full party\n3. Catch an oddish\nThese stay until that person takes them off. Work toward them alongside your own goals.\n1. Catch an Oddish (Routes 24/25 near Cerulean)  [written turn 8229, while in Vermilion City]\n2. catch pokemon until you have a full party  [written turn 8129, while in Vermilion City]\n3. Swap train Spearow - use Blastoise in tough battles\n- Explore Route 24 west for untried paths and NPCs  [written turn 8256, while in Route 24]\n- Check Route 25 for Oddish spawns  [written turn 8256, while in Route 24]",
+"extra": {
+"seen_text": [
+"Wild CATERPIE appeared!",
+"Go! SPEAROW!"
+]
+}
+},
+{
+"turn": 8270,
+"skipped": false,
+"actions": [
+{
+"choose": "RUN"
+}
+],
+"facts": {
+"mode": "battle",
+"location": "Route 25",
+"battle": {
+"is_trainer": false,
+"type_flags": 4,
+"battlers": [
+{
+"side": "player",
+"species": "Spearow",
+"absent": false
+},
+{
+"side": "opponent",
+"species": "Caterpie",
+"absent": false
+}
+]
+},
+"snapshot": {
+"last_battle_outcome": "none",
+"player_name": "RED",
+"bag": {
+"Poké Balls": [
+{
+"item_id": 4,
+"name": "Poké Ball",
+"quantity": 25
+}
+]
+}
+}
+},
+"prompt": "## Goals set by the person running this game\n1. Catch a new pokemon\n2. catch pokemon until you have a full party\n3. Catch an oddish\nThese stay until that person takes them off. Work toward them alongside your own goals.\n1. Catch an Oddish (Routes 24/25 near Cerulean)  [written turn 8229, while in Vermilion City]\n2. catch pokemon until you have a full party  [written turn 8129, while in Vermilion City]\n3. Swap train Spearow - use Blastoise in tough battles\nIf your last action finished one of these, send it in \"done\".\n- Explore Route 24 west for untried paths and NPCs  [written turn 8256, while in Route 24]\n- Check Route 25 for Oddish spawns  [written turn 8256, while in Route 24]\nIf your last action finished one of these, send \"side_goals\" again without it.",
+"extra": {
+"seen_text": [
+"Got away safely!"
+]
+}
+},
+{
+"turn": 8271,
+"skipped": false,
+"actions": [
+{
+"walk_to": [
+0,
+4
+]
+}
+],
+"facts": {
+"mode": "overworld",
+"location": "Route 25",
+"battle": null,
+"snapshot": {
+"last_battle_outcome": "ran",
+"player_name": "RED",
+"bag": {
+"Poké Balls": [
+{
+"item_id": 4,
+"name": "Poké Ball",
+"quantity": 25
+}
+]
+}
+}
+},
+"prompt": "## Goals set by the person running this game\n1. Catch a new pokemon\n2. catch pokemon until you have a full party\n3. Catch an oddish\nThese stay until that person takes them off. Work toward them alongside your own goals.\n1. Catch an Oddish (Routes 24/25 near Cerulean)  [written turn 8229, while in Vermilion City]\n2. catch pokemon until you have a full party  [written turn 8129, while in Vermilion City]\n3. Swap train Spearow - use Blastoise in tough battles\nIf your last action finished one of these, send it in \"done\".\n- Explore Route 24 west for untried paths and NPCs  [written turn 8256, while in Route 24]\n- Check Route 25 for Oddish spawns  [written turn 8256, while in Route 24]\nIf your last action finished one of these, send \"side_goals\" again without it.",
+"extra": {
+"seen_text": []
+}
+},
+{
+"turn": 8272,
+"skipped": false,
+"actions": [
+{
+"button": "RIGHT",
+"count": 4
+}
+],
+"facts": {
+"mode": "overworld",
+"location": "Route 25",
+"battle": null,
+"snapshot": {
+"last_battle_outcome": "ran",
+"player_name": "RED",
+"bag": {
+"Poké Balls": [
+{
+"item_id": 4,
+"name": "Poké Ball",
+"quantity": 25
+}
+]
+}
+}
+},
+"prompt": "## Goals set by the person running this game\n1. Catch a new pokemon\n2. catch pokemon until you have a full party\n3. Catch an oddish\nThese stay until that person takes them off. Work toward them alongside your own goals.\n1. Catch an Oddish (Routes 24/25 near Cerulean)  [written turn 8229, while in Vermilion City]\n2. catch pokemon until you have a full party  [written turn 8129, while in Vermilion City]\n3. Swap train Spearow - use Blastoise in tough battles\n- Explore Route 24 west for untried paths and NPCs  [written turn 8256, while in Route 24]\n- Check Route 25 for Oddish spawns  [written turn 8256, while in Route 24]",
+"extra": {
+"seen_text": []
+}
+},
+{
+"turn": 8273,
+"skipped": false,
+"actions": [
+{
+"button": "RIGHT",
+"count": 3
+}
+],
+"facts": {
+"mode": "overworld",
+"location": "Route 25",
+"battle": null,
+"snapshot": {
+"last_battle_outcome": "ran",
+"player_name": "RED",
+"bag": {
+"Poké Balls": [
+{
+"item_id": 4,
+"name": "Poké Ball",
+"quantity": 25
+}
+]
+}
+}
+},
+"prompt": "## Goals set by the person running this game\n1. Catch a new pokemon\n2. catch pokemon until you have a full party\n3. Catch an oddish\nThese stay until that person takes them off. Work toward them alongside your own goals.\n1. Catch an Oddish (weaken it in battle, then use Poké Ball)  [written turn 8272, while in Route 25]\n2. catch pokemon until you have a full party  [written turn 8129, while in Vermilion City]\n3. Swap train Spearow - use Blastoise in tough battles\nWhat you said you would do differently (turn 8272): \"Walk through Route 25 tall grass to trigger an Oddish encounter, then weaken it with Tackle and throw a Poké Ball\"\n(none)",
+"extra": {
+"seen_text": [
+"Wild ODDISH appeared!",
+"Go! SPEAROW!"
+]
+}
+},
+{
+"turn": 8274,
+"skipped": false,
+"actions": [
+{
+"choose": "POKéMON"
+},
+{
+"choose": "Blastoise"
+}
+],
+"facts": {
+"mode": "battle",
+"location": "Route 25",
+"battle": {
+"is_trainer": false,
+"type_flags": 4,
+"battlers": [
+{
+"side": "player",
+"species": "Spearow",
+"absent": false
+},
+{
+"side": "opponent",
+"species": "Oddish",
+"absent": false
+}
+]
+},
+"snapshot": {
+"last_battle_outcome": "none",
+"player_name": "RED",
+"bag": {
+"Poké Balls": [
+{
+"item_id": 4,
+"name": "Poké Ball",
+"quantity": 25
+}
+]
+}
+}
+},
+"prompt": "## Goals set by the person running this game\n1. Catch a new pokemon\n2. catch pokemon until you have a full party\n3. Catch an oddish\nThese stay until that person takes them off. Work toward them alongside your own goals.\n1. Catch an Oddish (weaken it in battle, then use Poké Ball)  [written turn 8272, while in Route 25]\n2. catch pokemon until you have a full party  [written turn 8129, while in Vermilion City]\n3. Swap train Spearow - use Blastoise in tough battles\nIf your last action finished one of these, send it in \"done\".\nWhat you said you would do differently (turn 8272): \"Walk through Route 25 tall grass to trigger an Oddish encounter, then weaken it with Tackle and throw a Poké Ball\"\n(none)",
+"extra": {
+"seen_text": []
+}
+},
+{
+"turn": 8275,
+"skipped": false,
+"actions": [
+{
+"choose": "SHIFT"
+}
+],
+"facts": {
+"mode": "battle",
+"location": "Route 25",
+"battle": {
+"is_trainer": false,
+"type_flags": 4,
+"battlers": [
+{
+"side": "player",
+"species": "Spearow",
+"absent": false
+},
+{
+"side": "opponent",
+"species": "Oddish",
+"absent": false
+}
+]
+},
+"snapshot": {
+"last_battle_outcome": "none",
+"player_name": "RED",
+"bag": {
+"Poké Balls": [
+{
+"item_id": 4,
+"name": "Poké Ball",
+"quantity": 25
+}
+]
+}
+}
+},
+"prompt": "## Goals set by the person running this game\n1. Catch a new pokemon\n2. catch pokemon until you have a full party\n3. Catch an oddish\nThese stay until that person takes them off. Work toward them alongside your own goals.\n1. Catch an Oddish (weaken it in battle, then use Poké Ball)  [written turn 8272, while in Route 25]\n2. catch pokemon until you have a full party  [written turn 8129, while in Vermilion City]\n3. Swap train Spearow - use Blastoise in tough battles\nWhat you said you would do differently (turn 8272): \"Walk through Route 25 tall grass to trigger an Oddish encounter, then weaken it with Tackle and throw a Poké Ball\"\n(none)",
+"extra": {
+"seen_text": [
+"SPEAROW, that's enough!\nCome back!",
+"Go! BLASTOISE!",
+"Wild ODDISH used\nABSORB!",
+"It's super effective!",
+"BLASTOISE had its\nenergy drained!"
+]
+}
+},
+{
+"turn": 8276,
+"skipped": false,
+"actions": [
+{
+"choose": "FIGHT"
+},
+{
+"choose": "Tackle"
+}
+],
+"facts": {
+"mode": "battle",
+"location": "Route 25",
+"battle": {
+"is_trainer": false,
+"type_flags": 4,
+"battlers": [
+{
+"side": "player",
+"species": "Blastoise",
+"absent": false
+},
+{
+"side": "opponent",
+"species": "Oddish",
+"absent": false
+}
+]
+},
+"snapshot": {
+"last_battle_outcome": "none",
+"player_name": "RED",
+"bag": {
+"Poké Balls": [
+{
+"item_id": 4,
+"name": "Poké Ball",
+"quantity": 25
+}
+]
+}
+}
+},
+"prompt": "## Goals set by the person running this game\n1. Catch a new pokemon\n2. catch pokemon until you have a full party\n3. Catch an oddish\nThese stay until that person takes them off. Work toward them alongside your own goals.\n1. Catch an Oddish (weaken it in battle, then use Poké Ball)  [written turn 8272, while in Route 25]\n2. catch pokemon until you have a full party  [written turn 8129, while in Vermilion City]\n3. Swap train Spearow - use Blastoise in tough battles\nIf your last action finished one of these, send it in \"done\".\nWhat you said you would do differently (turn 8272): \"Walk through Route 25 tall grass to trigger an Oddish encounter, then weaken it with Tackle and throw a Poké Ball\"\n(none)",
+"extra": {
+"seen_text": [
+"BLASTOISE used\nTACKLE!",
+"Wild ODDISH\nfainted!",
+"SPEAROW gained\n72 EXP. Points!",
+"BLASTOISE gained\n72 EXP. Points!"
+]
+}
+},
+{
+"turn": 8277,
+"skipped": false,
+"actions": [
+{
+"button": "RIGHT",
+"count": 2
+}
+],
+"facts": {
+"mode": "overworld",
+"location": "Route 25",
+"battle": null,
+"snapshot": {
+"last_battle_outcome": "won",
+"player_name": "RED",
+"bag": {
+"Poké Balls": [
+{
+"item_id": 4,
+"name": "Poké Ball",
+"quantity": 25
+}
+]
+}
+}
+},
+"prompt": "## Goals set by the person running this game\n1. Catch a new pokemon\n2. catch pokemon until you have a full party\n3. Catch an oddish\nThese stay until that person takes them off. Work toward them alongside your own goals.\n1. Catch an Oddish (weaken it in battle, then use Poké Ball)  [written turn 8272, while in Route 25]\n2. catch pokemon until you have a full party  [written turn 8129, while in Vermilion City]\n3. Swap train Spearow - use Blastoise in tough battles\nIf your last action finished one of these, send it in \"done\".\nWhat you said you would do differently (turn 8272): \"Walk through Route 25 tall grass to trigger an Oddish encounter, then weaken it with Tackle and throw a Poké Ball\"\n(none)",
+"extra": {
+"seen_text": []
+}
+},
+{
+"turn": 8278,
+"skipped": false,
+"actions": [
+{
+"walk_to": [
+3,
+4
+]
+},
+{
+"button": "A",
+"count": 1
+}
+],
+"facts": {
+"mode": "overworld",
+"location": "Route 25",
+"battle": null,
+"snapshot": {
+"last_battle_outcome": "won",
+"player_name": "RED",
+"bag": {
+"Poké Balls": [
+{
+"item_id": 4,
+"name": "Poké Ball",
+"quantity": 25
+}
+]
+}
+}
+},
+"prompt": "## Goals set by the person running this game\n1. Catch a new pokemon\n2. catch pokemon until you have a full party\n3. Catch an oddish\nThese stay until that person takes them off. Work toward them alongside your own goals.\n1. Catch an Oddish (weaken it in battle, then use Poké Ball)  [written turn 8272, while in Route 25]\n2. catch pokemon until you have a full party  [written turn 8129, while in Vermilion City]\n3. Swap train Spearow - use Blastoise in tough battles\n(none)",
+"extra": {
+"seen_text": []
+}
+},
+{
+"turn": 8279,
+"skipped": false,
+"actions": [
+{
+"button": "RIGHT",
+"count": 3
+}
+],
+"facts": {
+"mode": "overworld",
+"location": "Route 25",
+"battle": null,
+"snapshot": {
+"last_battle_outcome": "won",
+"player_name": "RED",
+"bag": {
+"Poké Balls": [
+{
+"item_id": 4,
+"name": "Poké Ball",
+"quantity": 25
+}
+]
+}
+}
+},
+"prompt": "## Goals set by the person running this game\n1. Catch a new pokemon\n2. catch pokemon until you have a full party\n3. Catch an oddish\nThese stay until that person takes them off. Work toward them alongside your own goals.\n1. Catch an Oddish (weaken it in battle, then use Poké Ball)  [written turn 8272, while in Route 25]\n2. catch pokemon until you have a full party  [written turn 8129, while in Vermilion City]\n3. Swap train Spearow - use Blastoise in tough battles\n(none)",
+"extra": {
+"seen_text": [
+"Wild ODDISH appeared!",
+"Go! SPEAROW!"
+]
+}
+},
+{
+"turn": 8280,
+"skipped": false,
+"actions": [
+{
+"choose": "FIGHT"
+},
+{
+"choose": "Growl"
+}
+],
+"facts": {
+"mode": "battle",
+"location": "Route 25",
+"battle": {
+"is_trainer": false,
+"type_flags": 4,
+"battlers": [
+{
+"side": "player",
+"species": "Spearow",
+"absent": false
+},
+{
+"side": "opponent",
+"species": "Oddish",
+"absent": false
+}
+]
+},
+"snapshot": {
+"last_battle_outcome": "none",
+"player_name": "RED",
+"bag": {
+"Poké Balls": [
+{
+"item_id": 4,
+"name": "Poké Ball",
+"quantity": 25
+}
+]
+}
+}
+},
+"prompt": "## Goals set by the person running this game\n1. Catch a new pokemon\n2. catch pokemon until you have a full party\n3. Catch an oddish\nThese stay until that person takes them off. Work toward them alongside your own goals.\n1. Catch an Oddish (weaken it in battle, then use Poké Ball)  [written turn 8272, while in Route 25]\n2. catch pokemon until you have a full party  [written turn 8129, while in Vermilion City]\n3. Swap train Spearow - use Blastoise in tough battles\nIf your last action finished one of these, send it in \"done\".\n(none)",
+"extra": {
+"seen_text": [
+"SPEAROW used\nGROWL!",
+"Wild ODDISH's ATTACK\nfell!",
+"Wild ODDISH used\nSWEET SCENT!",
+"SPEAROW's evasiveness\nfell!"
+]
+}
+},
+{
+"turn": 8281,
+"skipped": false,
+"actions": [
+{
+"choose": "FIGHT"
+},
+{
+"choose": "Peck"
+}
+],
+"facts": {
+"mode": "battle",
+"location": "Route 25",
+"battle": {
+"is_trainer": false,
+"type_flags": 4,
+"battlers": [
+{
+"side": "player",
+"species": "Spearow",
+"absent": false
+},
+{
+"side": "opponent",
+"species": "Oddish",
+"absent": false
+}
+]
+},
+"snapshot": {
+"last_battle_outcome": "none",
+"player_name": "RED",
+"bag": {
+"Poké Balls": [
+{
+"item_id": 4,
+"name": "Poké Ball",
+"quantity": 25
+}
+]
+}
+}
+},
+"prompt": "## Goals set by the person running this game\n1. Catch a new pokemon\n2. catch pokemon until you have a full party\n3. Catch an oddish\nThese stay until that person takes them off. Work toward them alongside your own goals.\n1. Catch an Oddish (weaken it in battle, then use Poké Ball)  [written turn 8272, while in Route 25]\n2. catch pokemon until you have a full party  [written turn 8129, while in Vermilion City]\n3. Swap train Spearow - use Blastoise in tough battles\nIf your last action finished one of these, send it in \"done\".\n(none)",
+"extra": {
+"seen_text": [
+"SPEAROW used\nPECK!",
+"It's super effective!",
+"Wild ODDISH used\nSWEET SCENT!",
+"SPEAROW's evasiveness\nfell!"
+]
+}
+},
+{
+"turn": 8282,
+"skipped": false,
+"actions": [
+{
+"choose": "FIGHT"
+},
+{
+"choose": "Peck"
+}
+],
+"facts": {
+"mode": "battle",
+"location": "Route 25",
+"battle": {
+"is_trainer": false,
+"type_flags": 4,
+"battlers": [
+{
+"side": "player",
+"species": "Spearow",
+"absent": false
+},
+{
+"side": "opponent",
+"species": "Oddish",
+"absent": false
+}
+]
+},
+"snapshot": {
+"last_battle_outcome": "none",
+"player_name": "RED",
+"bag": {
+"Poké Balls": [
+{
+"item_id": 4,
+"name": "Poké Ball",
+"quantity": 25
+}
+]
+}
+}
+},
+"prompt": "## Goals set by the person running this game\n1. Catch a new pokemon\n2. catch pokemon until you have a full party\n3. Catch an oddish\nThese stay until that person takes them off. Work toward them alongside your own goals.\n1. Catch an Oddish (weaken it in battle, then use Poké Ball)  [written turn 8272, while in Route 25]\n2. catch pokemon until you have a full party  [written turn 8129, while in Vermilion City]\n3. Swap train Spearow - use Blastoise in tough battles\nIf your last action finished one of these, send it in \"done\".\n(none)",
+"extra": {
+"seen_text": [
+"SPEAROW used\nPECK!",
+"It's super effective!",
+"Wild ODDISH\nfainted!",
+"SPEAROW gained\n133 EXP. Points!"
+]
+}
+},
+{
+"turn": 8283,
+"skipped": false,
+"actions": [
+{
+"button": "RIGHT",
+"count": 2
+}
+],
+"facts": {
+"mode": "overworld",
+"location": "Route 25",
+"battle": null,
+"snapshot": {
+"last_battle_outcome": "won",
+"player_name": "RED",
+"bag": {
+"Poké Balls": [
+{
+"item_id": 4,
+"name": "Poké Ball",
+"quantity": 25
+}
+]
+}
+}
+},
+"prompt": "## Goals set by the person running this game\n1. Catch a new pokemon\n2. catch pokemon until you have a full party\n3. Catch an oddish\nThese stay until that person takes them off. Work toward them alongside your own goals.\n1. Catch an Oddish (weaken it in battle, then use Poké Ball)  [written turn 8272, while in Route 25]\n2. catch pokemon until you have a full party  [written turn 8129, while in Vermilion City]\n3. Swap train Spearow - use Blastoise in tough battles\nIf your last action finished one of these, send it in \"done\".\n(none)",
+"extra": {
+"seen_text": []
+}
+},
+{
+"turn": 8284,
+"skipped": false,
+"actions": [
+{
+"button": "RIGHT",
+"count": 2
+}
+],
+"facts": {
+"mode": "overworld",
+"location": "Route 25",
+"battle": null,
+"snapshot": {
+"last_battle_outcome": "won",
+"player_name": "RED",
+"bag": {
+"Poké Balls": [
+{
+"item_id": 4,
+"name": "Poké Ball",
+"quantity": 25
+}
+]
+}
+}
+},
+"prompt": "## Goals set by the person running this game\n1. Catch a new pokemon\n2. catch pokemon until you have a full party\n3. Catch an oddish\nThese stay until that person takes them off. Work toward them alongside your own goals.\n1. Catch an Oddish (weaken it in battle, then use Poké Ball)  [written turn 8272, while in Route 25]\n2. catch pokemon until you have a full party  [written turn 8129, while in Vermilion City]\n3. Swap train Spearow - use Blastoise in tough battles\n(none)",
+"extra": {
+"seen_text": []
+}
+},
+{
+"turn": 8285,
+"skipped": false,
+"actions": [
+{
+"button": "RIGHT",
+"count": 2
+}
+],
+"facts": {
+"mode": "overworld",
+"location": "Route 25",
+"battle": null,
+"snapshot": {
+"last_battle_outcome": "won",
+"player_name": "RED",
+"bag": {
+"Poké Balls": [
+{
+"item_id": 4,
+"name": "Poké Ball",
+"quantity": 25
+}
+]
+}
+}
+},
+"prompt": "## Goals set by the person running this game\n1. Catch a new pokemon\n2. catch pokemon until you have a full party\n3. Catch an oddish\nThese stay until that person takes them off. Work toward them alongside your own goals.\n1. Catch an Oddish (weaken it in battle, then use Poké Ball)  [written turn 8272, while in Route 25]\n2. catch pokemon until you have a full party  [written turn 8129, while in Vermilion City]\n3. Swap train Spearow - use Blastoise in tough battles\n(none)",
+"extra": {
+"seen_text": []
+}
+},
+{
+"turn": 8286,
+"skipped": false,
+"actions": [
+{
+"button": "LEFT",
+"count": 3
+}
+],
+"facts": {
+"mode": "overworld",
+"location": "Route 25",
+"battle": null,
+"snapshot": {
+"last_battle_outcome": "won",
+"player_name": "RED",
+"bag": {
+"Poké Balls": [
+{
+"item_id": 4,
+"name": "Poké Ball",
+"quantity": 25
+}
+]
+}
+}
+},
+"prompt": "## Goals set by the person running this game\n1. Catch a new pokemon\n2. catch pokemon until you have a full party\n3. Catch an oddish\nThese stay until that person takes them off. Work toward them alongside your own goals.\n1. Catch an Oddish (weaken it in battle, then use Poké Ball)  [written turn 8272, while in Route 25]\n2. catch pokemon until you have a full party  [written turn 8129, while in Vermilion City]\n3. Swap train Spearow - use Blastoise in tough battles\n(none)",
+"extra": {
+"seen_text": []
+}
+},
+{
+"turn": 8287,
+"skipped": false,
+"actions": [
+{
+"button": "LEFT",
+"count": 3
+}
+],
+"facts": {
+"mode": "overworld",
+"location": "Route 25",
+"battle": null,
+"snapshot": {
+"last_battle_outcome": "won",
+"player_name": "RED",
+"bag": {
+"Poké Balls": [
+{
+"item_id": 4,
+"name": "Poké Ball",
+"quantity": 25
+}
+]
+}
+}
+},
+"prompt": "## Goals set by the person running this game\n1. Catch a new pokemon\n2. catch pokemon until you have a full party\n3. Catch an oddish\nThese stay until that person takes them off. Work toward them alongside your own goals.\n1. Catch an Oddish (weaken it in battle, then use Poké Ball)  [written turn 8272, while in Route 25]\n2. catch pokemon until you have a full party  [written turn 8129, while in Vermilion City]\n3. Swap train Spearow - use Blastoise in tough battles\n(none)",
+"extra": {
+"seen_text": [
+"Wild ODDISH appeared!",
+"Go! SPEAROW!"
+]
+}
+},
+{
+"turn": 8288,
+"skipped": false,
+"actions": [
+{
+"choose": "FIGHT"
+},
+{
+"choose": "Peck"
+}
+],
+"facts": {
+"mode": "battle",
+"location": "Route 25",
+"battle": {
+"is_trainer": false,
+"type_flags": 4,
+"battlers": [
+{
+"side": "player",
+"species": "Spearow",
+"absent": false
+},
+{
+"side": "opponent",
+"species": "Oddish",
+"absent": false
+}
+]
+},
+"snapshot": {
+"last_battle_outcome": "none",
+"player_name": "RED",
+"bag": {
+"Poké Balls": [
+{
+"item_id": 4,
+"name": "Poké Ball",
+"quantity": 25
+}
+]
+}
+}
+},
+"prompt": "## Goals set by the person running this game\n1. Catch a new pokemon\n2. catch pokemon until you have a full party\n3. Catch an oddish\nThese stay until that person takes them off. Work toward them alongside your own goals.\n1. Catch an Oddish (weaken it in battle, then use Poké Ball)  [written turn 8272, while in Route 25]\n2. catch pokemon until you have a full party  [written turn 8129, while in Vermilion City]\n3. Swap train Spearow - use Blastoise in tough battles\nIf your last action finished one of these, send it in \"done\".\n(none)",
+"extra": {
+"seen_text": [
+"SPEAROW used\nPECK!",
+"It's super effective!",
+"Wild ODDISH used\nSWEET SCENT!",
+"SPEAROW's evasiveness\nfell!"
+]
+}
+},
+{
+"turn": 8289,
+"skipped": false,
+"actions": [
+{
+"choose": "BAG"
+},
+{
+"choose": "Poké Ball"
+}
+],
+"facts": {
+"mode": "battle",
+"location": "Route 25",
+"battle": {
+"is_trainer": false,
+"type_flags": 4,
+"battlers": [
+{
+"side": "player",
+"species": "Spearow",
+"absent": false
+},
+{
+"side": "opponent",
+"species": "Oddish",
+"absent": false
+}
+]
+},
+"snapshot": {
+"last_battle_outcome": "none",
+"player_name": "RED",
+"bag": {
+"Poké Balls": [
+{
+"item_id": 4,
+"name": "Poké Ball",
+"quantity": 25
+}
+]
+}
+}
+},
+"prompt": "## Goals set by the person running this game\n1. Catch a new pokemon\n2. catch pokemon until you have a full party\n3. Catch an oddish\nThese stay until that person takes them off. Work toward them alongside your own goals.\n1. Catch an Oddish (weaken it in battle, then use Poké Ball)  [written turn 8272, while in Route 25]\n2. catch pokemon until you have a full party  [written turn 8129, while in Vermilion City]\n3. Swap train Spearow - use Blastoise in tough battles\nIf your last action finished one of these, send it in \"done\".\n(none)",
+"extra": {
+"seen_text": []
+}
+},
+{
+"turn": 8290,
+"skipped": false,
+"actions": [
+{
+"choose": "USE"
+}
+],
+"facts": {
+"mode": "battle",
+"location": "Route 25",
+"battle": {
+"is_trainer": false,
+"type_flags": 4,
+"battlers": [
+{
+"side": "player",
+"species": "Spearow",
+"absent": false
+},
+{
+"side": "opponent",
+"species": "Oddish",
+"absent": false
+}
+]
+},
+"snapshot": {
+"last_battle_outcome": "none",
+"player_name": "RED",
+"bag": {
+"Poké Balls": [
+{
+"item_id": 4,
+"name": "Poké Ball",
+"quantity": 25
+}
+]
+}
+}
+},
+"prompt": "## Goals set by the person running this game\n1. Catch a new pokemon\n2. catch pokemon until you have a full party\n3. Catch an oddish\nThese stay until that person takes them off. Work toward them alongside your own goals.\n1. Catch an Oddish (weaken it in battle, then use Poké Ball)  [written turn 8272, while in Route 25]\n2. catch pokemon until you have a full party  [written turn 8129, while in Vermilion City]\n3. Swap train Spearow - use Blastoise in tough battles\n(none)",
+"extra": {
+"seen_text": [
+"RED used\nPOKé BALL!",
+"Aww!\nIt appeared to be caught!",
+"Wild ODDISH used\nABSORB!",
+"It's not very effective…",
+"SPEAROW had its\nenergy drained!"
+]
+}
+},
+{
+"turn": 8291,
+"skipped": false,
+"actions": [
+{
+"choose": "BAG"
+},
+{
+"choose": "Poké Ball"
+},
+{
+"choose": "USE"
+}
+],
+"facts": {
+"mode": "battle",
+"location": "Route 25",
+"battle": {
+"is_trainer": false,
+"type_flags": 4,
+"battlers": [
+{
+"side": "player",
+"species": "Spearow",
+"absent": false
+},
+{
+"side": "opponent",
+"species": "Oddish",
+"absent": false
+}
+]
+},
+"snapshot": {
+"last_battle_outcome": "none",
+"player_name": "RED",
+"bag": {
+"Poké Balls": [
+{
+"item_id": 4,
+"name": "Poké Ball",
+"quantity": 24
+}
+]
+}
+}
+},
+"prompt": "## Goals set by the person running this game\n1. Catch a new pokemon\n2. catch pokemon until you have a full party\n3. Catch an oddish\nThese stay until that person takes them off. Work toward them alongside your own goals.\n1. Catch an Oddish (weaken it in battle, then use Poké Ball)  [written turn 8272, while in Route 25]\n2. catch pokemon until you have a full party  [written turn 8129, while in Vermilion City]\n3. Swap train Spearow - use Blastoise in tough battles\nIf your last action finished one of these, send it in \"done\".\n(none)",
+"extra": {
+"seen_text": [
+"RED used\nPOKé BALL!",
+"Gotcha!\nODDISH was caught!",
+"ODDISH's data was\nadded to the POKéDEX."
+]
+}
+},
+{
+"turn": 8292,
+"skipped": false,
+"actions": [
+{
+"button": "B",
+"count": 5
+}
+],
+"facts": {
+"mode": "battle",
+"location": "Route 25",
+"battle": {
+"is_trainer": false,
+"type_flags": 4,
+"battlers": [
+{
+"side": "player",
+"species": "Spearow",
+"absent": false
+},
+{
+"side": "opponent",
+"species": "Oddish",
+"absent": false
+}
+]
+},
+"snapshot": {
+"last_battle_outcome": "none",
+"player_name": "RED",
+"bag": {
+"Poké Balls": [
+{
+"item_id": 4,
+"name": "Poké Ball",
+"quantity": 23
+}
+]
+}
+}
+},
+"prompt": "## Goals set by the person running this game\n1. Catch a new pokemon\n2. catch pokemon until you have a full party\n3. Catch an oddish\nThese stay until that person takes them off. Work toward them alongside your own goals.\n1. Catch an Oddish (weaken it in battle, then use Poké Ball)  [written turn 8272, while in Route 25]\n2. catch pokemon until you have a full party  [written turn 8129, while in Vermilion City]\n3. Swap train Spearow - use Blastoise in tough battles\nIf your last action finished one of these, send it in \"done\".\n(none)",
+"extra": {
+"seen_text": []
+}
+},
+{
+"turn": 8293,
+"skipped": false,
+"actions": [
+{
+"button": "A",
+"count": 1
+}
+],
+"facts": {
+"mode": "overworld",
+"location": "Route 25",
+"battle": null,
+"snapshot": {
+"last_battle_outcome": "caught",
+"player_name": "RED",
+"bag": {
+"Poké Balls": [
+{
+"item_id": 4,
+"name": "Poké Ball",
+"quantity": 23
+}
+]
+}
+}
+},
+"prompt": "## Goals set by the person running this game\n1. Catch a new pokemon\n2. catch pokemon until you have a full party\n3. Catch an oddish\nThese stay until that person takes them off. Work toward them alongside your own goals.\n(none)\n(none)",
+"extra": {
+"seen_text": []
+}
+},
+{
+"turn": 8294,
+"skipped": false,
+"actions": [
+{
+"button": "LEFT",
+"count": 3
+}
+],
+"facts": {
+"mode": "overworld",
+"location": "Route 25",
+"battle": null,
+"snapshot": {
+"last_battle_outcome": "caught",
+"player_name": "RED",
+"bag": {
+"Poké Balls": [
+{
+"item_id": 4,
+"name": "Poké Ball",
+"quantity": 23
+}
+]
+}
+}
+},
+"prompt": "## Goals set by the person running this game\n1. Catch a new pokemon\n2. catch pokemon until you have a full party\n3. Catch an oddish\nThese stay until that person takes them off. Work toward them alongside your own goals.\n1. catch pokemon until you have a full party\n2. Swap train Spearow - use Blastoise in tough battles\n(none)",
+"extra": {
+"seen_text": []
+}
+},
+{
+"turn": 8295,
+"skipped": false,
+"actions": [
+{
+"button": "RIGHT",
+"count": 3
+}
+],
+"facts": {
+"mode": "overworld",
+"location": "Route 25",
+"battle": null,
+"snapshot": {
+"last_battle_outcome": "caught",
+"player_name": "RED",
+"bag": {
+"Poké Balls": [
+{
+"item_id": 4,
+"name": "Poké Ball",
+"quantity": 23
+}
+]
+}
+}
+},
+"prompt": "## Goals set by the person running this game\n1. Catch a new pokemon\n2. catch pokemon until you have a full party\n3. Catch an oddish\nThese stay until that person takes them off. Work toward them alongside your own goals.\n1. catch pokemon until you have a full party\n2. Swap train Spearow - use Blastoise in tough battles\n(none)",
+"extra": {
+"seen_text": []
+}
+},
+{
+"turn": 8296,
+"skipped": false,
+"actions": [
+{
+"button": "RIGHT",
+"count": 3
+}
+],
+"facts": {
+"mode": "overworld",
+"location": "Route 25",
+"battle": null,
+"snapshot": {
+"last_battle_outcome": "caught",
+"player_name": "RED",
+"bag": {
+"Poké Balls": [
+{
+"item_id": 4,
+"name": "Poké Ball",
+"quantity": 23
+}
+]
+}
+}
+},
+"prompt": "## Goals set by the person running this game\n1. Catch a new pokemon\n2. catch pokemon until you have a full party\n3. Catch an oddish\nThese stay until that person takes them off. Work toward them alongside your own goals.\n1. catch pokemon until you have a full party\n2. Swap train Spearow - use Blastoise in tough battles\n(none)",
+"extra": {
+"seen_text": [
+"Wild WEEDLE appeared!",
+"Go! SPEAROW!"
+]
+}
+},
+{
+"turn": 8297,
+"skipped": false,
+"actions": [
+{
+"choose": "FIGHT"
+},
+{
+"choose": "Peck"
+}
+],
+"facts": {
+"mode": "battle",
+"location": "Route 25",
+"battle": {
+"is_trainer": false,
+"type_flags": 4,
+"battlers": [
+{
+"side": "player",
+"species": "Spearow",
+"absent": false
+},
+{
+"side": "opponent",
+"species": "Weedle",
+"absent": false
+}
+]
+},
+"snapshot": {
+"last_battle_outcome": "none",
+"player_name": "RED",
+"bag": {
+"Poké Balls": [
+{
+"item_id": 4,
+"name": "Poké Ball",
+"quantity": 23
+}
+]
+}
+}
+},
+"prompt": "## Goals set by the person running this game\n1. Catch a new pokemon\n2. catch pokemon until you have a full party\n3. Catch an oddish\nThese stay until that person takes them off. Work toward them alongside your own goals.\n1. catch pokemon until you have a full party\n2. Swap train Spearow - use Blastoise in tough battles\nIf your last action finished one of these, send it in \"done\".\n(none)",
+"extra": {
+"seen_text": [
+"SPEAROW used\nPECK!",
+"It's super effective!",
+"Wild WEEDLE\nfainted!",
+"SPEAROW gained\n59 EXP. Points!",
+"SPEAROW grew to\nLV. 16!",
+"MAX. HP +2\nATTACK +1\nDEFENSE +0\nSP. ATK +1\nSP. DEF +1\nSPEED +2",
+"MAX. HP 41\nATTACK 25\nDEFENSE 19\nSP. ATK 16\nSP. DEF 15\nSPEED 32"
+]
+}
+},
+{
+"turn": 8298,
+"skipped": false,
+"actions": [
+{
+"walk_to": [
+0,
+4
+]
+},
+{
+"button": "LEFT",
+"count": 1
+}
+],
+"facts": {
+"mode": "overworld",
+"location": "Route 25",
+"battle": null,
+"snapshot": {
+"last_battle_outcome": "won",
+"player_name": "RED",
+"bag": {
+"Poké Balls": [
+{
+"item_id": 4,
+"name": "Poké Ball",
+"quantity": 23
+}
+]
+}
+}
+},
+"prompt": "## Goals set by the person running this game\n1. Catch a new pokemon\n2. catch pokemon until you have a full party\n3. Catch an oddish\nThese stay until that person takes them off. Work toward them alongside your own goals.\n1. Heal Oddish at a Pokémon Center  [written turn 8297, while in Route 25]\n2. Catch pokemon until you have a full party of 6\n3. Swap train Spearow - use Blastoise in tough battles\nIf your last action finished one of these, send it in \"done\".\nWhat you said you would do differently (turn 8297): \"Head west to Route 24/Cerulean to find a Pokémon Center and heal Oddish, then continue catching for a full party of 6\"\n(none)",
+"extra": {
+"seen_text": [
+"Wild ABRA appeared!",
+"Go! SPEAROW!"
+]
+}
+},
+{
+"turn": 8299,
+"skipped": false,
+"actions": [
+{
+"choose": "RUN"
+}
+],
+"facts": {
+"mode": "battle",
+"location": "Route 25",
+"battle": {
+"is_trainer": false,
+"type_flags": 4,
+"battlers": [
+{
+"side": "player",
+"species": "Spearow",
+"absent": false
+},
+{
+"side": "opponent",
+"species": "Abra",
+"absent": false
+}
+]
+},
+"snapshot": {
+"last_battle_outcome": "none",
+"player_name": "RED",
+"bag": {
+"Poké Balls": [
+{
+"item_id": 4,
+"name": "Poké Ball",
+"quantity": 23
+}
+]
+}
+}
+},
+"prompt": "## Goals set by the person running this game\n1. Catch a new pokemon\n2. catch pokemon until you have a full party\n3. Catch an oddish\nThese stay until that person takes them off. Work toward them alongside your own goals.\n1. Heal Oddish at a Pokémon Center  [written turn 8297, while in Route 25]\n2. Catch pokemon until you have a full party of 6\n3. Swap train Spearow - use Blastoise in tough battles\nIf your last action finished one of these, send it in \"done\".\nWhat you said you would do differently (turn 8297): \"Head west to Route 24/Cerulean to find a Pokémon Center and heal Oddish, then continue catching for a full party of 6\"\n(none)",
+"extra": {
+"seen_text": [
+"Got away safely!"
+]
+}
+},
+{
+"turn": 8300,
+"skipped": false,
+"actions": [
+{
+"walk_to": [
+0,
+4
+]
+}
+],
+"facts": {
+"mode": "overworld",
+"location": "Route 25",
+"battle": null,
+"snapshot": {
+"last_battle_outcome": "ran",
+"player_name": "RED",
+"bag": {
+"Poké Balls": [
+{
+"item_id": 4,
+"name": "Poké Ball",
+"quantity": 23
+}
+]
+}
+}
+},
+"prompt": "## Goals set by the person running this game\n1. Catch a new pokemon\n2. catch pokemon until you have a full party\n3. Catch an oddish\nThese stay until that person takes them off. Work toward them alongside your own goals.\n1. Heal Oddish at a Pokémon Center  [written turn 8297, while in Route 25]\n2. Catch pokemon until you have a full party of 6\n3. Swap train Spearow - use Blastoise in tough battles\nIf your last action finished one of these, send it in \"done\".\nWhat you said you would do differently (turn 8297): \"Head west to Route 24/Cerulean to find a Pokémon Center and heal Oddish, then continue catching for a full party of 6\"\n(none)",
+"extra": {
+"seen_text": []
+}
+},
+{
+"turn": 8301,
+"skipped": false,
+"actions": [
+{
+"button": "LEFT",
+"count": 1
+}
+],
+"facts": {
+"mode": "overworld",
+"location": "Route 25",
+"battle": null,
+"snapshot": {
+"last_battle_outcome": "ran",
+"player_name": "RED",
+"bag": {
+"Poké Balls": [
+{
+"item_id": 4,
+"name": "Poké Ball",
+"quantity": 23
+}
+]
+}
+}
+},
+"prompt": "## Goals set by the person running this game\n1. Catch a new pokemon\n2. catch pokemon until you have a full party\n3. Catch an oddish\nThese stay until that person takes them off. Work toward them alongside your own goals.\n1. Heal Oddish at a Pokémon Center  [written turn 8297, while in Route 25]\n2. Catch pokemon until you have a full party of 6\n3. Swap train Spearow - use Blastoise in tough battles\nWhat you said you would do differently (turn 8297): \"Head west to Route 24/Cerulean to find a Pokémon Center and heal Oddish, then continue catching for a full party of 6\"\n(none)",
+"extra": {
+"seen_text": []
+}
+},
+{
+"turn": 8302,
+"skipped": false,
+"actions": [
+{
+"go_to": "Cerulean City (west part)"
+}
+],
+"facts": {
+"mode": "overworld",
+"location": "Route 24",
+"battle": null,
+"snapshot": {
+"last_battle_outcome": "ran",
+"player_name": "RED",
+"bag": {
+"Poké Balls": [
+{
+"item_id": 4,
+"name": "Poké Ball",
+"quantity": 23
+}
+]
+}
+}
+},
+"prompt": "## Goals set by the person running this game\n1. Catch a new pokemon\n2. catch pokemon until you have a full party\n3. Catch an oddish\nThese stay until that person takes them off. Work toward them alongside your own goals.\n1. Heal Oddish at a Pokémon Center  [written turn 8297, while in Route 25]\n2. Catch pokemon until you have a full party of 6\n3. Swap train Spearow - use Blastoise in tough battles\nIf your last action finished one of these, send it in \"done\".\nWhat you said you would do differently (turn 8297): \"Head west to Route 24/Cerulean to find a Pokémon Center and heal Oddish, then continue catching for a full party of 6\"\n(none)",
+"extra": {
+"seen_text": []
+}
+},
+{
+"turn": 8303,
+"skipped": false,
+"actions": [
+{
+"walk_to": [
+22,
+19
+]
+}
+],
+"facts": {
+"mode": "overworld",
+"location": "Cerulean City",
+"battle": null,
+"snapshot": {
+"last_battle_outcome": "ran",
+"player_name": "RED",
+"bag": {
+"Poké Balls": [
+{
+"item_id": 4,
+"name": "Poké Ball",
+"quantity": 23
+}
+]
+}
+}
+},
+"prompt": "## Goals set by the person running this game\n1. Catch a new pokemon\n2. catch pokemon until you have a full party\n3. Catch an oddish\nThese stay until that person takes them off. Work toward them alongside your own goals.\n1. Heal Oddish at a Pokémon Center  [written turn 8297, while in Route 25]\n2. Catch pokemon until you have a full party of 6\n3. Swap train Spearow - use Blastoise in tough battles\nIf your last action finished one of these, send it in \"done\".\n(none)",
+"extra": {
+"seen_text": []
+}
+},
+{
+"turn": 8304,
+"skipped": false,
+"actions": [
+{
+"walk_to": [
+7,
+3
+]
+},
+{
+"button": "A",
+"count": 1
+}
+],
+"facts": {
+"mode": "overworld",
+"location": "Cerulean City - Pokémon Center 1F",
+"battle": null,
+"snapshot": {
+"last_battle_outcome": "ran",
+"player_name": "RED",
+"bag": {
+"Poké Balls": [
+{
+"item_id": 4,
+"name": "Poké Ball",
+"quantity": 23
+}
+]
+}
+}
+},
+"prompt": "## Goals set by the person running this game\n1. Catch a new pokemon\n2. catch pokemon until you have a full party\n3. Catch an abra before it teleports away\nThese stay until that person takes them off. Work toward them alongside your own goals.\n1. Heal Oddish at a Pokémon Center  [written turn 8297, while in Route 25]\n2. Catch pokemon until you have a full party of 6\n3. Swap train Spearow - use Blastoise in tough battles\nIf your last action finished one of these, send it in \"done\".\n(none)",
+"extra": {
+"seen_text": [
+"Welcome to our POKéMON CENTER!"
+]
+}
+},
+{
+"turn": 8305,
+"skipped": false,
+"actions": [
+{
+"choose": "YES"
+}
+],
+"facts": {
+"mode": "other",
+"location": "Cerulean City - Pokémon Center 1F",
+"battle": null,
+"snapshot": {
+"last_battle_outcome": "ran",
+"player_name": "RED",
+"bag": {
+"Poké Balls": [
+{
+"item_id": 4,
+"name": "Poké Ball",
+"quantity": 23
+}
+]
+}
+}
+},
+"prompt": "## Goals set by the person running this game\n1. Catch a new pokemon\n2. catch pokemon until you have a full party\n3. Catch an abra before it teleports away\nThese stay until that person takes them off. Work toward them alongside your own goals.\n1. Heal Oddish at a Pokémon Center  [written turn 8297, while in Route 25]\n2. Catch pokemon until you have a full party of 6\n3. Swap train Spearow - use Blastoise in tough battles\nIf your last action finished one of these, send it in \"done\".\n(none)",
+"extra": {
+"seen_text": [
+"Okay, I'll take your POKéMON for a\nfew seconds.",
+"Thank you for waiting.\nWe've restored your POKéMON to\nfull health.",
+"We hope to see you again!"
+]
+}
+},
+{
+"turn": 8306,
+"skipped": false,
+"actions": [
+{
+"walk_to": [
+7,
+8
+]
+},
+{
+"button": "DOWN",
+"count": 1
+}
+],
+"facts": {
+"mode": "overworld",
+"location": "Cerulean City - Pokémon Center 1F",
+"battle": null,
+"snapshot": {
+"last_battle_outcome": "ran",
+"player_name": "RED",
+"bag": {
+"Poké Balls": [
+{
+"item_id": 4,
+"name": "Poké Ball",
+"quantity": 23
+}
+]
+}
+}
+},
+"prompt": "## Goals set by the person running this game\n1. Catch a new pokemon\n2. catch pokemon until you have a full party\n3. Catch an abra before it teleports away\nThese stay until that person takes them off. Work toward them alongside your own goals.\n1. Heal Oddish at a Pokémon Center  [written turn 8297, while in Route 25]\n2. Catch pokemon until you have a full party of 6\n3. Swap train Spearow - use Blastoise in tough battles\n(none)",
+"extra": {
+"seen_text": []
+}
+},
+{
+"turn": 8307,
+"skipped": false,
+"actions": [
+{
+"walk_to": [
+22,
+0
+]
+}
+],
+"facts": {
+"mode": "overworld",
+"location": "Cerulean City",
+"battle": null,
+"snapshot": {
+"last_battle_outcome": "ran",
+"player_name": "RED",
+"bag": {
+"Poké Balls": [
+{
+"item_id": 4,
+"name": "Poké Ball",
+"quantity": 23
+}
+]
+}
+}
+},
+"prompt": "## Goals set by the person running this game\n1. Catch a new pokemon\n2. catch pokemon until you have a full party\n3. Catch an abra before it teleports away\nThese stay until that person takes them off. Work toward them alongside your own goals.\n1. Heal Oddish at a Pokémon Center  [written turn 8297, while in Route 25]\n2. Catch pokemon until you have a full party of 6\n3. Swap train Spearow - use Blastoise in tough battles\nIf your last action finished one of these, send it in \"done\".\n(none)",
+"extra": {
+"seen_text": []
+}
+},
+{
+"turn": 8308,
+"skipped": false,
+"actions": [
+{
+"button": "UP",
+"count": 1
+}
+],
+"facts": {
+"mode": "overworld",
+"location": "Cerulean City",
+"battle": null,
+"snapshot": {
+"last_battle_outcome": "ran",
+"player_name": "RED",
+"bag": {
+"Poké Balls": [
+{
+"item_id": 4,
+"name": "Poké Ball",
+"quantity": 23
+}
+]
+}
+}
+},
+"prompt": "## Goals set by the person running this game\n1. Catch a new pokemon\n2. catch pokemon until you have a full party\n3. Catch an abra before it teleports away\nThese stay until that person takes them off. Work toward them alongside your own goals.\n1. Catch pokemon until you have a full party of 6\n2. Swap train Spearow - use Blastoise in tough battles\n(none)",
+"extra": {
+"seen_text": []
+}
+},
+{
+"turn": 8309,
+"skipped": false,
+"actions": [
+{
+"button": "UP",
+"count": 5
+}
+],
+"facts": {
+"mode": "overworld",
+"location": "Route 24",
+"battle": null,
+"snapshot": {
+"last_battle_outcome": "ran",
+"player_name": "RED",
+"bag": {
+"Poké Balls": [
+{
+"item_id": 4,
+"name": "Poké Ball",
+"quantity": 23
+}
+]
+}
+}
+},
+"prompt": "## Goals set by the person running this game\n1. Catch a new pokemon\n2. catch pokemon until you have a full party\n3. Catch an abra before it teleports away\nThese stay until that person takes them off. Work toward them alongside your own goals.\n1. Catch pokemon until you have a full party of 6\n2. Swap train Spearow - use Blastoise in tough battles\nIf your last action finished one of these, send it in \"done\".\n(none)",
+"extra": {
+"seen_text": []
+}
+},
+{
+"turn": 8310,
+"skipped": false,
+"actions": [
+{
+"walk_to": [
+16,
+34
+]
+}
+],
+"facts": {
+"mode": "overworld",
+"location": "Route 24",
+"battle": null,
+"snapshot": {
+"last_battle_outcome": "ran",
+"player_name": "RED",
+"bag": {
+"Poké Balls": [
+{
+"item_id": 4,
+"name": "Poké Ball",
+"quantity": 23
+}
+]
+}
+}
+},
+"prompt": "## Goals set by the person running this game\n1. Catch a new pokemon\n2. catch pokemon until you have a full party\n3. Catch an abra before it teleports away\nThese stay until that person takes them off. Work toward them alongside your own goals.\n1. Catch pokemon until you have a full party of 6\n2. Swap train Spearow - use Blastoise in tough battles\n(none)",
+"extra": {
+"seen_text": []
+}
+},
+{
+"turn": 8311,
+"skipped": false,
+"actions": [
+{
+"button": "UP",
+"count": 10
+}
+],
+"facts": {
+"mode": "overworld",
+"location": "Route 24",
+"battle": null,
+"snapshot": {
+"last_battle_outcome": "ran",
+"player_name": "RED",
+"bag": {
+"Poké Balls": [
+{
+"item_id": 4,
+"name": "Poké Ball",
+"quantity": 23
+}
+]
+}
+}
+},
+"prompt": "## Goals set by the person running this game\n1. Catch a new pokemon\n2. catch pokemon until you have a full party\n3. Catch an abra before it teleports away\nThese stay until that person takes them off. Work toward them alongside your own goals.\n1. Catch pokemon until you have a full party of 6\n2. Swap train Spearow - use Blastoise in tough battles\n(none)",
+"extra": {
+"seen_text": []
+}
+},
+{
+"turn": 8312,
+"skipped": false,
+"actions": [
+{
+"button": "RIGHT",
+"count": 1
+},
+{
+"button": "UP",
+"count": 5
+}
+],
+"facts": {
+"mode": "overworld",
+"location": "Route 24",
+"battle": null,
+"snapshot": {
+"last_battle_outcome": "ran",
+"player_name": "RED",
+"bag": {
+"Poké Balls": [
+{
+"item_id": 4,
+"name": "Poké Ball",
+"quantity": 23
+}
+]
+}
+}
+},
+"prompt": "## Goals set by the person running this game\n1. Catch a new pokemon\n2. catch pokemon until you have a full party\n3. Catch an abra before it teleports away\nThese stay until that person takes them off. Work toward them alongside your own goals.\n1. Catch pokemon until you have a full party of 6\n2. Swap train Spearow - use Blastoise in tough battles\n(none)",
+"extra": {
+"seen_text": []
+}
+},
+{
+"turn": 8313,
+"skipped": false,
+"actions": [
+{
+"button": "UP",
+"count": 5
+}
+],
+"facts": {
+"mode": "overworld",
+"location": "Route 24",
+"battle": null,
+"snapshot": {
+"last_battle_outcome": "ran",
+"player_name": "RED",
+"bag": {
+"Poké Balls": [
+{
+"item_id": 4,
+"name": "Poké Ball",
+"quantity": 23
+}
+]
+}
+}
+},
+"prompt": "## Goals set by the person running this game\n1. Catch a new pokemon\n2. catch pokemon until you have a full party\n3. Catch an abra before it teleports away\nThese stay until that person takes them off. Work toward them alongside your own goals.\n1. Catch pokemon until you have a full party of 6\n2. Swap train Spearow - use Blastoise in tough battles\n(none)",
+"extra": {
+"seen_text": []
+}
+},
+{
+"turn": 8314,
+"skipped": false,
+"actions": [
+{
+"button": "UP",
+"count": 1
+}
+],
+"facts": {
+"mode": "overworld",
+"location": "Route 24",
+"battle": null,
+"snapshot": {
+"last_battle_outcome": "ran",
+"player_name": "RED",
+"bag": {
+"Poké Balls": [
+{
+"item_id": 4,
+"name": "Poké Ball",
+"quantity": 23
+}
+]
+}
+}
+},
+"prompt": "## Goals set by the person running this game\n1. Catch a new pokemon\n2. catch pokemon until you have a full party\n3. Catch an abra before it teleports away\nThese stay until that person takes them off. Work toward them alongside your own goals.\n1. Catch pokemon until you have a full party of 6\n2. Swap train Spearow - use Blastoise in tough battles\n(none)",
+"extra": {
+"seen_text": []
+}
+},
+{
+"turn": 8315,
+"skipped": false,
+"actions": [
+{
+"button": "UP",
+"count": 1
+}
+],
+"facts": {
+"mode": "overworld",
+"location": "Route 24",
+"battle": null,
+"snapshot": {
+"last_battle_outcome": "ran",
+"player_name": "RED",
+"bag": {
+"Poké Balls": [
+{
+"item_id": 4,
+"name": "Poké Ball",
+"quantity": 23
+}
+]
+}
+}
+},
+"prompt": "## Goals set by the person running this game\n1. Catch a new pokemon\n2. catch pokemon until you have a full party\n3. Catch an abra before it teleports away\nThese stay until that person takes them off. Work toward them alongside your own goals.\n1. Catch pokemon until you have a full party of 6\n2. Swap train Spearow - use Blastoise in tough battles\n(none)",
+"extra": {
+"seen_text": []
+}
+},
+{
+"turn": 8316,
+"skipped": false,
+"actions": [
+{
+"walk_to": [
+18,
+9
+]
+}
+],
+"facts": {
+"mode": "overworld",
+"location": "Route 24",
+"battle": null,
+"snapshot": {
+"last_battle_outcome": "ran",
+"player_name": "RED",
+"bag": {
+"Poké Balls": [
+{
+"item_id": 4,
+"name": "Poké Ball",
+"quantity": 23
+}
+]
+}
+}
+},
+"prompt": "## Goals set by the person running this game\n1. Catch a new pokemon\n2. catch pokemon until you have a full party\n3. Catch an abra before it teleports away\nThese stay until that person takes them off. Work toward them alongside your own goals.\n1. Catch pokemon until you have a full party of 6\n2. Swap train Spearow - use Blastoise in tough battles\n(none)",
+"extra": {
+"seen_text": []
+}
+},
+{
+"turn": 8317,
+"skipped": false,
+"actions": [
+{
+"walk_to": [
+23,
+9
+]
+},
+{
+"button": "RIGHT",
+"count": 1
+}
+],
+"facts": {
+"mode": "overworld",
+"location": "Route 24",
+"battle": null,
+"snapshot": {
+"last_battle_outcome": "ran",
+"player_name": "RED",
+"bag": {
+"Poké Balls": [
+{
+"item_id": 4,
+"name": "Poké Ball",
+"quantity": 23
+}
+]
+}
+}
+},
+"prompt": "## Goals set by the person running this game\n1. Catch a new pokemon\n2. catch pokemon until you have a full party\n3. Catch an abra before it teleports away\nThese stay until that person takes them off. Work toward them alongside your own goals.\n1. Catch pokemon until you have a full party of 6\n2. Swap train Spearow - use Blastoise in tough battles\n(none)",
+"extra": {
+"seen_text": []
+}
+},
+{
+"turn": 8318,
+"skipped": false,
+"actions": [
+{
+"button": "RIGHT",
+"count": 7
+}
+],
+"facts": {
+"mode": "overworld",
+"location": "Route 25",
+"battle": null,
+"snapshot": {
+"last_battle_outcome": "ran",
+"player_name": "RED",
+"bag": {
+"Poké Balls": [
+{
+"item_id": 4,
+"name": "Poké Ball",
+"quantity": 23
+}
+]
+}
+}
+},
+"prompt": "## Goals set by the person running this game\n1. Catch a new pokemon\n2. catch pokemon until you have a full party\n3. Catch an abra before it teleports away\nThese stay until that person takes them off. Work toward them alongside your own goals.\n1. Catch pokemon until you have a full party of 6\n2. Swap train Spearow - use Blastoise in tough battles\nIf your last action finished one of these, send it in \"done\".\nWhat you said you would do differently (turn 8317): \"Walk through the tall grass on Route 25 to trigger wild encounters and catch more Pokémon to fill my party\"\n- Check the 1 thing not seen in Route 25  [written turn 8317, while in Route 24]\nIf your last action finished one of these, send \"side_goals\" again without it.",
+"extra": {
+"seen_text": []
+}
+},
+{
+"turn": 8319,
+"skipped": false,
+"actions": [
+{
+"button": "LEFT",
+"count": 7
+},
+{
+"button": "UP",
+"count": 4
+}
+],
+"facts": {
+"mode": "overworld",
+"location": "Route 25",
+"battle": null,
+"snapshot": {
+"last_battle_outcome": "ran",
+"player_name": "RED",
+"bag": {
+"Poké Balls": [
+{
+"item_id": 4,
+"name": "Poké Ball",
+"quantity": 23
+}
+]
+}
+}
+},
+"prompt": "## Goals set by the person running this game\n1. Catch a new pokemon\n2. catch pokemon until you have a full party\n3. Catch an abra before it teleports away\nThese stay until that person takes them off. Work toward them alongside your own goals.\n1. Catch pokemon until you have a full party of 6\n2. Swap train Spearow - use Blastoise in tough battles\nWhat you said you would do differently (turn 8317): \"Walk through the tall grass on Route 25 to trigger wild encounters and catch more Pokémon to fill my party\"\n- Check the 1 thing not seen in Route 25  [written turn 8317, while in Route 24]",
+"extra": {
+"seen_text": []
+}
+},
+{
+"turn": 8320,
+"skipped": false,
+"actions": [
+{
+"button": "RIGHT",
+"count": 3
+},
+{
+"button": "UP",
+"count": 2
+}
+],
+"facts": {
+"mode": "overworld",
+"location": "Route 25",
+"battle": null,
+"snapshot": {
+"last_battle_outcome": "ran",
+"player_name": "RED",
+"bag": {
+"Poké Balls": [
+{
+"item_id": 4,
+"name": "Poké Ball",
+"quantity": 23
+}
+]
+}
+}
+},
+"prompt": "## Goals set by the person running this game\n1. Catch a new pokemon\n2. catch pokemon until you have a full party\n3. Catch an abra before it teleports away\nThese stay until that person takes them off. Work toward them alongside your own goals.\n1. Catch pokemon until you have a full party of 6\n2. Swap train Spearow - use Blastoise in tough battles\nWhat you said you would do differently (turn 8317): \"Walk through the tall grass on Route 25 to trigger wild encounters and catch more Pokémon to fill my party\"\n- Check the 1 thing not seen in Route 25  [written turn 8317, while in Route 24]",
+"extra": {
+"seen_text": []
+}
+},
+{
+"turn": 8321,
+"skipped": false,
+"actions": [
+{
+"button": "RIGHT",
+"count": 5
+}
+],
+"facts": {
+"mode": "overworld",
+"location": "Route 25",
+"battle": null,
+"snapshot": {
+"last_battle_outcome": "ran",
+"player_name": "RED",
+"bag": {
+"Poké Balls": [
+{
+"item_id": 4,
+"name": "Poké Ball",
+"quantity": 23
+}
+]
+}
+}
+},
+"prompt": "## Goals set by the person running this game\n1. Catch a new pokemon\n2. catch pokemon until you have a full party\n3. Catch an abra before it teleports away\nThese stay until that person takes them off. Work toward them alongside your own goals.\n1. Catch pokemon until you have a full party of 6\n2. Swap train Spearow - use Blastoise in tough battles\nWhat you said you would do differently (turn 8317): \"Walk through the tall grass on Route 25 to trigger wild encounters and catch more Pokémon to fill my party\"\n- Check the 1 thing not seen in Route 25  [written turn 8317, while in Route 24]",
+"extra": {
+"seen_text": []
+}
+},
+{
+"turn": 8322,
+"skipped": false,
+"actions": [
+{
+"button": "LEFT",
+"count": 5
+}
+],
+"facts": {
+"mode": "overworld",
+"location": "Route 25",
+"battle": null,
+"snapshot": {
+"last_battle_outcome": "ran",
+"player_name": "RED",
+"bag": {
+"Poké Balls": [
+{
+"item_id": 4,
+"name": "Poké Ball",
+"quantity": 23
+}
+]
+}
+}
+},
+"prompt": "## Goals set by the person running this game\n1. Catch a new pokemon\n2. catch pokemon until you have a full party\n3. Catch an abra before it teleports away\nThese stay until that person takes them off. Work toward them alongside your own goals.\n1. Catch pokemon until you have a full party of 6\n2. Swap train Spearow - use Blastoise in tough battles\nWhat you said you would do differently (turn 8317): \"Walk through the tall grass on Route 25 to trigger wild encounters and catch more Pokémon to fill my party\"\n- Check the 1 thing not seen in Route 25  [written turn 8317, while in Route 24]",
+"extra": {
+"seen_text": [
+"Wild ODDISH appeared!",
+"Go! SPEAROW!"
+]
+}
+},
+{
+"turn": 8323,
+"skipped": false,
+"actions": [
+{
+"choose": "FIGHT"
+}
+],
+"facts": {
+"mode": "battle",
+"location": "Route 25",
+"battle": {
+"is_trainer": false,
+"type_flags": 4,
+"battlers": [
+{
+"side": "player",
+"species": "Spearow",
+"absent": false
+},
+{
+"side": "opponent",
+"species": "Oddish",
+"absent": false
+}
+]
+},
+"snapshot": {
+"last_battle_outcome": "none",
+"player_name": "RED",
+"bag": {
+"Poké Balls": [
+{
+"item_id": 4,
+"name": "Poké Ball",
+"quantity": 23
+}
+]
+}
+}
+},
+"prompt": "## Goals set by the person running this game\n1. Catch a new pokemon\n2. catch pokemon until you have a full party\n3. Catch an abra before it teleports away\nThese stay until that person takes them off. Work toward them alongside your own goals.\n1. Catch pokemon until you have a full party of 6\n2. Swap train Spearow - use Blastoise in tough battles\nIf your last action finished one of these, send it in \"done\".\n- Check the 1 thing not seen in Route 25  [written turn 8317, while in Route 24]\nIf your last action finished one of these, send \"side_goals\" again without it.",
+"extra": {
+"seen_text": []
+}
+},
+{
+"turn": 8324,
+"skipped": false,
+"actions": [
+{
+"choose": "PECK"
+}
+],
+"facts": {
+"mode": "battle",
+"location": "Route 25",
+"battle": {
+"is_trainer": false,
+"type_flags": 4,
+"battlers": [
+{
+"side": "player",
+"species": "Spearow",
+"absent": false
+},
+{
+"side": "opponent",
+"species": "Oddish",
+"absent": false
+}
+]
+},
+"snapshot": {
+"last_battle_outcome": "none",
+"player_name": "RED",
+"bag": {
+"Poké Balls": [
+{
+"item_id": 4,
+"name": "Poké Ball",
+"quantity": 23
+}
+]
+}
+}
+},
+"prompt": "## Goals set by the person running this game\n1. Catch a new pokemon\n2. catch pokemon until you have a full party\n3. Catch an abra before it teleports away\nThese stay until that person takes them off. Work toward them alongside your own goals.\n1. Catch pokemon until you have a full party of 6\n2. Swap train Spearow - use Blastoise in tough battles\n- Check the 1 thing not seen in Route 25  [written turn 8317, while in Route 24]",
+"extra": {
+"seen_text": [
+"SPEAROW used\nPECK!",
+"It's super effective!",
+"Wild ODDISH used\nSWEET SCENT!",
+"SPEAROW's evasiveness\nfell!"
+]
+}
+},
+{
+"turn": 8325,
+"skipped": false,
+"actions": [
+{
+"choose": "BAG"
+},
+{
+"choose": "Poké Ball"
+}
+],
+"facts": {
+"mode": "battle",
+"location": "Route 25",
+"battle": {
+"is_trainer": false,
+"type_flags": 4,
+"battlers": [
+{
+"side": "player",
+"species": "Spearow",
+"absent": false
+},
+{
+"side": "opponent",
+"species": "Oddish",
+"absent": false
+}
+]
+},
+"snapshot": {
+"last_battle_outcome": "none",
+"player_name": "RED",
+"bag": {
+"Poké Balls": [
+{
+"item_id": 4,
+"name": "Poké Ball",
+"quantity": 23
+}
+]
+}
+}
+},
+"prompt": "## Goals set by the person running this game\n1. Catch a new pokemon\n2. catch pokemon until you have a full party\n3. Catch an abra before it teleports away\nThese stay until that person takes them off. Work toward them alongside your own goals.\n1. Catch pokemon until you have a full party of 6\n2. Swap train Spearow - use Blastoise in tough battles\nIf your last action finished one of these, send it in \"done\".\n- Check the 1 thing not seen in Route 25  [written turn 8317, while in Route 24]\nIf your last action finished one of these, send \"side_goals\" again without it.",
+"extra": {
+"seen_text": []
+}
+},
+{
+"turn": 8326,
+"skipped": false,
+"actions": [
+{
+"choose": "USE"
+}
+],
+"facts": {
+"mode": "battle",
+"location": "Route 25",
+"battle": {
+"is_trainer": false,
+"type_flags": 4,
+"battlers": [
+{
+"side": "player",
+"species": "Spearow",
+"absent": false
+},
+{
+"side": "opponent",
+"species": "Oddish",
+"absent": false
+}
+]
+},
+"snapshot": {
+"last_battle_outcome": "none",
+"player_name": "RED",
+"bag": {
+"Poké Balls": [
+{
+"item_id": 4,
+"name": "Poké Ball",
+"quantity": 23
+}
+]
+}
+}
+},
+"prompt": "## Goals set by the person running this game\n1. Catch a new pokemon\n2. catch pokemon until you have a full party\n3. Catch an abra before it teleports away\nThese stay until that person takes them off. Work toward them alongside your own goals.\n1. Catch pokemon until you have a full party of 6\n2. Swap train Spearow - use Blastoise in tough battles\n- Check the 1 thing not seen in Route 25  [written turn 8317, while in Route 24]",
+"extra": {
+"seen_text": [
+"RED used\nPOKé BALL!",
+"Oh, no!\nThe POKéMON broke free!",
+"Wild ODDISH used\nPOISONPOWDER!",
+"SPEAROW\nwas poisoned!",
+"SPEAROW is hurt\nby poison!"
+]
+}
+},
+{
+"turn": 8327,
+"skipped": false,
+"actions": [
+{
+"choose": "FIGHT"
+},
+{
+"choose": "PECK"
+}
+],
+"facts": {
+"mode": "battle",
+"location": "Route 25",
+"battle": {
+"is_trainer": false,
+"type_flags": 4,
+"battlers": [
+{
+"side": "player",
+"species": "Spearow",
+"absent": false
+},
+{
+"side": "opponent",
+"species": "Oddish",
+"absent": false
+}
+]
+},
+"snapshot": {
+"last_battle_outcome": "none",
+"player_name": "RED",
+"bag": {
+"Poké Balls": [
+{
+"item_id": 4,
+"name": "Poké Ball",
+"quantity": 22
+}
+]
+}
+}
+},
+"prompt": "## Goals set by the person running this game\n1. Catch a new pokemon\n2. catch pokemon until you have a full party\n3. Catch an abra before it teleports away\nThese stay until that person takes them off. Work toward them alongside your own goals.\n1. Catch pokemon until you have a full party of 6\n2. Swap train Spearow - use Blastoise in tough battles\nIf your last action finished one of these, send it in \"done\".\n- Check the 1 thing not seen in Route 25  [written turn 8317, while in Route 24]\nIf your last action finished one of these, send \"side_goals\" again without it.",
+"extra": {
+"seen_text": [
+"SPEAROW used\nPECK!",
+"It's super effective!",
+"Wild ODDISH\nfainted!",
+"SPEAROW gained\n156 EXP. Points!"
+]
+}
+},
+{
+"turn": 8328,
+"skipped": false,
+"actions": [
+{
+"button": "START",
+"count": 1
+}
+],
+"facts": {
+"mode": "overworld",
+"location": "Route 25",
+"battle": null,
+"snapshot": {
+"last_battle_outcome": "won",
+"player_name": "RED",
+"bag": {
+"Poké Balls": [
+{
+"item_id": 4,
+"name": "Poké Ball",
+"quantity": 22
+}
+]
+}
+}
+},
+"prompt": "## Goals set by the person running this game\n1. Catch a new pokemon\n2. catch pokemon until you have a full party\n3. Catch an abra before it teleports away\nThese stay until that person takes them off. Work toward them alongside your own goals.\n1. Catch pokemon until you have a full party of 6\n2. Swap train Spearow - use Blastoise in tough battles\nIf your last action finished one of these, send it in \"done\".\n- Check the 1 thing not seen in Route 25  [written turn 8317, while in Route 24]\nIf your last action finished one of these, send \"side_goals\" again without it.",
+"extra": {
+"seen_text": []
+}
+},
+{
+"turn": 8329,
+"skipped": false,
+"actions": [
+{
+"choose": "BAG"
+}
+],
+"facts": {
+"mode": "other",
+"location": "Route 25",
+"battle": null,
+"snapshot": {
+"last_battle_outcome": "won",
+"player_name": "RED",
+"bag": {
+"Poké Balls": [
+{
+"item_id": 4,
+"name": "Poké Ball",
+"quantity": 22
+}
+]
+}
+}
+},
+"prompt": "## Goals set by the person running this game\n1. Catch a new pokemon\n2. catch pokemon until you have a full party\n3. Catch an abra before it teleports away\nThese stay until that person takes them off. Work toward them alongside your own goals.\n1. Catch pokemon until you have a full party of 6\n2. Swap train Spearow - use Blastoise in tough battles\n- Check the 1 thing not seen in Route 25  [written turn 8317, while in Route 24]",
+"extra": {
+"seen_text": []
+}
+},
+{
+"turn": 8330,
+"skipped": false,
+"actions": [
+{
+"button": "B",
+"count": 1
+},
+{
+"choose": "ITEMS"
+},
+{
+"choose": "AWAKENING"
+}
+],
+"facts": {
+"mode": "other",
+"location": "Route 25",
+"battle": null,
+"snapshot": {
+"last_battle_outcome": "won",
+"player_name": "RED",
+"bag": {
+"Poké Balls": [
+{
+"item_id": 4,
+"name": "Poké Ball",
+"quantity": 22
+}
+]
+}
+}
+},
+"prompt": "## Goals set by the person running this game\n1. Catch a new pokemon\n2. catch pokemon until you have a full party\n3. Catch an abra before it teleports away\nThese stay until that person takes them off. Work toward them alongside your own goals.\n1. Catch pokemon until you have a full party of 6\n2. Swap train Spearow - use Blastoise in tough battles\n- Check the 1 thing not seen in Route 25  [written turn 8317, while in Route 24]",
+"extra": {
+"seen_text": []
+}
+},
+{
+"turn": 8331,
+"skipped": false,
+"actions": [
+{
+"choose": "BAG"
+}
+],
+"facts": {
+"mode": "other",
+"location": "Route 25",
+"battle": null,
+"snapshot": {
+"last_battle_outcome": "won",
+"player_name": "RED",
+"bag": {
+"Poké Balls": [
+{
+"item_id": 4,
+"name": "Poké Ball",
+"quantity": 22
+}
+]
+}
+}
+},
+"prompt": "## Goals set by the person running this game\n1. Catch a new pokemon\n2. catch pokemon until you have a full party\n3. Catch an abra before it teleports away\nThese stay until that person takes them off. Work toward them alongside your own goals.\n1. Catch pokemon until you have a full party of 6\n2. Swap train Spearow - use Blastoise in tough battles\n- Check the 1 thing not seen in Route 25  [written turn 8317, while in Route 24]",
+"extra": {
+"seen_text": []
+}
+},
+{
+"turn": 8332,
+"skipped": false,
+"actions": [
+{
+"button": "LEFT",
+"count": 1
+},
+{
+"button": "A",
+"count": 1
+}
+],
+"facts": {
+"mode": "other",
+"location": "Route 25",
+"battle": null,
+"snapshot": {
+"last_battle_outcome": "won",
+"player_name": "RED",
+"bag": {
+"Poké Balls": [
+{
+"item_id": 4,
+"name": "Poké Ball",
+"quantity": 22
+}
+]
+}
+}
+},
+"prompt": "## Goals set by the person running this game\n1. Catch a new pokemon\n2. catch pokemon until you have a full party\n3. Catch an abra before it teleports away\nThese stay until that person takes them off. Work toward them alongside your own goals.\n1. Catch pokemon until you have a full party of 6\n2. Swap train Spearow - use Blastoise in tough battles\n- Check the 1 thing not seen in Route 25  [written turn 8317, while in Route 24]",
+"extra": {
+"seen_text": []
+}
+},
+{
+"turn": 8333,
+"skipped": false,
+"actions": [
+{
+"choose": "CANCEL"
+},
+{
+"button": "LEFT",
+"count": 1
+},
+{
+"button": "A",
+"count": 1
+}
+],
+"facts": {
+"mode": "other",
+"location": "Route 25",
+"battle": null,
+"snapshot": {
+"last_battle_outcome": "won",
+"player_name": "RED",
+"bag": {
+"Poké Balls": [
+{
+"item_id": 4,
+"name": "Poké Ball",
+"quantity": 22
+}
+]
+}
+}
+},
+"prompt": "## Goals set by the person running this game\n1. Catch a new pokemon\n2. catch pokemon until you have a full party\n3. Catch an abra before it teleports away\nThese stay until that person takes them off. Work toward them alongside your own goals.\n1. Catch pokemon until you have a full party of 6\n2. Swap train Spearow - use Blastoise in tough battles\n- Check the 1 thing not seen in Route 25  [written turn 8317, while in Route 24]",
+"extra": {
+"seen_text": []
+}
+},
+{
+"turn": 8334,
+"skipped": false,
+"actions": [
+{
+"button": "LEFT",
+"count": 1
+},
+{
+"button": "A",
+"count": 1
+}
+],
+"facts": {
+"mode": "other",
+"location": "Route 25",
+"battle": null,
+"snapshot": {
+"last_battle_outcome": "won",
+"player_name": "RED",
+"bag": {
+"Poké Balls": [
+{
+"item_id": 4,
+"name": "Poké Ball",
+"quantity": 22
+}
+]
+}
+}
+},
+"prompt": "## Goals set by the person running this game\n1. Catch a new pokemon\n2. catch pokemon until you have a full party\n3. Catch an abra before it teleports away\nThese stay until that person takes them off. Work toward them alongside your own goals.\n1. Catch pokemon until you have a full party of 6\n2. Swap train Spearow - use Blastoise in tough battles\n- Check the 1 thing not seen in Route 25  [written turn 8317, while in Route 24]",
+"extra": {
+"seen_text": []
+}
+},
+{
+"turn": 8335,
+"skipped": false,
+"actions": [
+{
+"button": "DOWN",
+"count": 2
+},
+{
+"button": "A",
+"count": 1
+}
+],
+"facts": {
+"mode": "other",
+"location": "Route 25",
+"battle": null,
+"snapshot": {
+"last_battle_outcome": "won",
+"player_name": "RED",
+"bag": {
+"Poké Balls": [
+{
+"item_id": 4,
+"name": "Poké Ball",
+"quantity": 22
+}
+]
+}
+}
+},
+"prompt": "## Goals set by the person running this game\n1. Catch a new pokemon\n2. catch pokemon until you have a full party\n3. Catch an abra before it teleports away\nThese stay until that person takes them off. Work toward them alongside your own goals.\n1. Catch pokemon until you have a full party of 6\n2. Swap train Spearow - use Blastoise in tough battles\n- Check the 1 thing not seen in Route 25  [written turn 8317, while in Route 24]",
+"extra": {
+"seen_text": []
+}
+},
+{
+"turn": 8336,
+"skipped": false,
+"actions": [
+{
+"button": "B",
+"count": 1
+},
+{
+"button": "DOWN",
+"count": 3
+},
+{
+"button": "A",
+"count": 1
+}
+],
+"facts": {
+"mode": "other",
+"location": "Route 25",
+"battle": null,
+"snapshot": {
+"last_battle_outcome": "won",
+"player_name": "RED",
+"bag": {
+"Poké Balls": [
+{
+"item_id": 4,
+"name": "Poké Ball",
+"quantity": 22
+}
+]
+}
+}
+},
+"prompt": "## Goals set by the person running this game\n1. Catch a new pokemon\n2. catch pokemon until you have a full party\n3. Catch an abra before it teleports away\nThese stay until that person takes them off. Work toward them alongside your own goals.\n1. Catch pokemon until you have a full party of 6\n2. Swap train Spearow - use Blastoise in tough battles\n- Check the 1 thing not seen in Route 25  [written turn 8317, while in Route 24]",
+"extra": {
+"seen_text": []
+}
+},
+{
+"turn": 8337,
+"skipped": false,
+"actions": [
+{
+"choose": "USE"
+}
+],
+"facts": {
+"mode": "other",
+"location": "Route 25",
+"battle": null,
+"snapshot": {
+"last_battle_outcome": "won",
+"player_name": "RED",
+"bag": {
+"Poké Balls": [
+{
+"item_id": 4,
+"name": "Poké Ball",
+"quantity": 22
+}
+]
+}
+}
+},
+"prompt": "## Goals set by the person running this game\n1. Catch a new pokemon\n2. catch pokemon until you have a full party\n3. Catch an abra before it teleports away\nThese stay until that person takes them off. Work toward them alongside your own goals.\n1. Catch pokemon until you have a full party of 6\n2. Swap train Spearow - use Blastoise in tough battles\n- Check the 1 thing not seen in Route 25  [written turn 8317, while in Route 24]",
+"extra": {
+"seen_text": []
+}
+},
+{
+"turn": 8338,
+"skipped": false,
+"actions": [
+{
+"choose": "SPEAROW"
+}
+],
+"facts": {
+"mode": "other",
+"location": "Route 25",
+"battle": null,
+"snapshot": {
+"last_battle_outcome": "won",
+"player_name": "RED",
+"bag": {
+"Poké Balls": [
+{
+"item_id": 4,
+"name": "Poké Ball",
+"quantity": 22
+}
+]
+}
+}
+},
+"prompt": "## Goals set by the person running this game\n1. Catch a new pokemon\n2. catch pokemon until you have a full party\n3. Catch an abra before it teleports away\nThese stay until that person takes them off. Work toward them alongside your own goals.\n1. Catch pokemon until you have a full party of 6\n2. Swap train Spearow - use Blastoise in tough battles\n- Check the 1 thing not seen in Route 25  [written turn 8317, while in Route 24]",
+"extra": {
+"seen_text": [
+"It won't have any effect."
+]
+}
+},
+{
+"turn": 8339,
+"skipped": false,
+"actions": [
+{
+"choose": "CANCEL"
+}
+],
+"facts": {
+"mode": "other",
+"location": "Route 25",
+"battle": null,
+"snapshot": {
+"last_battle_outcome": "won",
+"player_name": "RED",
+"bag": {
+"Poké Balls": [
+{
+"item_id": 4,
+"name": "Poké Ball",
+"quantity": 22
+}
+]
+}
+}
+},
+"prompt": "## Goals set by the person running this game\n1. Catch a new pokemon\n2. catch pokemon until you have a full party\n3. Catch an abra before it teleports away\nThese stay until that person takes them off. Work toward them alongside your own goals.\n1. Catch pokemon until you have a full party of 6\n2. Swap train Spearow - use Blastoise in tough battles\nIf your last action finished one of these, send it in \"done\".\n- Check the 1 thing not seen in Route 25  [written turn 8317, while in Route 24]\nIf your last action finished one of these, send \"side_goals\" again without it.",
+"extra": {
+"seen_text": []
+}
+},
+{
+"turn": 8340,
+"skipped": false,
+"actions": [
+{
+"choose": "EXIT"
+},
+{
+"walk_to": [
+0,
+3
+]
+}
+],
+"facts": {
+"mode": "other",
+"location": "Route 25",
+"battle": null,
+"snapshot": {
+"last_battle_outcome": "won",
+"player_name": "RED",
+"bag": {
+"Poké Balls": [
+{
+"item_id": 4,
+"name": "Poké Ball",
+"quantity": 22
+}
+]
+}
+}
+},
+"prompt": "## Goals set by the person running this game\n1. Catch a new pokemon\n2. catch pokemon until you have a full party\n3. Catch an abra before it teleports away\nThese stay until that person takes them off. Work toward them alongside your own goals.\n1. Catch pokemon until you have a full party of 6\n2. Swap train Spearow - use Blastoise in tough battles\n- Check the 1 thing not seen in Route 25  [written turn 8317, while in Route 24]",
+"extra": {
+"seen_text": []
+}
+},
+{
+"turn": 8341,
+"skipped": false,
+"actions": [
+{
+"walk_to": [
+0,
+3
+]
+}
+],
+"facts": {
+"mode": "overworld",
+"location": "Route 25",
+"battle": null,
+"snapshot": {
+"last_battle_outcome": "won",
+"player_name": "RED",
+"bag": {
+"Poké Balls": [
+{
+"item_id": 4,
+"name": "Poké Ball",
+"quantity": 22
+}
+]
+}
+}
+},
+"prompt": "## Goals set by the person running this game\n1. Catch a new pokemon\n2. catch pokemon until you have a full party\n3. Catch an abra before it teleports away\nThese stay until that person takes them off. Work toward them alongside your own goals.\n1. Catch pokemon until you have a full party of 6\n2. Swap train Spearow - use Blastoise in tough battles\n- Check the 1 thing not seen in Route 25  [written turn 8317, while in Route 24]",
+"extra": {
+"seen_text": []
+}
+},
+{
+"turn": 8342,
+"skipped": false,
+"actions": [
+{
+"go_to": "Cerulean City - Pokémon Center 1F"
+}
+],
+"facts": {
+"mode": "overworld",
+"location": "Route 25",
+"battle": null,
+"snapshot": {
+"last_battle_outcome": "won",
+"player_name": "RED",
+"bag": {
+"Poké Balls": [
+{
+"item_id": 4,
+"name": "Poké Ball",
+"quantity": 22
+}
+]
+}
+}
+},
+"prompt": "## Goals set by the person running this game\n1. Catch a new pokemon\n2. catch pokemon until you have a full party\n3. Catch an abra before it teleports away\nThese stay until that person takes them off. Work toward them alongside your own goals.\n1. Catch pokemon until you have a full party of 6\n2. Swap train Spearow - use Blastoise in tough battles\n- Check the 1 thing not seen in Route 25  [written turn 8317, while in Route 24]",
+"extra": {
+"seen_text": []
+}
+},
+{
+"turn": 8343,
+"skipped": false,
+"actions": [
+{
+"go_to": "Cerulean City - Pokémon Center 1F"
+}
+],
+"facts": {
+"mode": "overworld",
+"location": "Route 24",
+"battle": null,
+"snapshot": {
+"last_battle_outcome": "won",
+"player_name": "RED",
+"bag": {
+"Poké Balls": [
+{
+"item_id": 4,
+"name": "Poké Ball",
+"quantity": 22
+}
+]
+}
+}
+},
+"prompt": "## Goals set by the person running this game\n1. Catch a new pokemon\n2. catch pokemon until you have a full party\n3. Catch an abra before it teleports away\nThese stay until that person takes them off. Work toward them alongside your own goals.\n1. Catch pokemon until you have a full party of 6\n2. Swap train Spearow - use Blastoise in tough battles\nIf your last action finished one of these, send it in \"done\".\n- Check the 1 thing not seen in Route 25  [written turn 8317, while in Route 24]\nIf your last action finished one of these, send \"side_goals\" again without it.",
+"extra": {
+"seen_text": []
+}
+},
+{
+"turn": 8344,
+"skipped": false,
+"actions": [
+{
+"go_to": "Cerulean City - Pokémon Center 1F"
+}
+],
+"facts": {
+"mode": "overworld",
+"location": "Cerulean City",
+"battle": null,
+"snapshot": {
+"last_battle_outcome": "won",
+"player_name": "RED",
+"bag": {
+"Poké Balls": [
+{
+"item_id": 4,
+"name": "Poké Ball",
+"quantity": 22
+}
+]
+}
+}
+},
+"prompt": "## Goals set by the person running this game\n1. Catch a new pokemon\n2. catch pokemon until you have a full party\n3. Catch an abra before it teleports away\nThese stay until that person takes them off. Work toward them alongside your own goals.\n1. Catch pokemon until you have a full party of 6\n2. Swap train Spearow - use Blastoise in tough battles\nIf your last action finished one of these, send it in \"done\".\n- Check the 1 thing not seen in Route 25  [written turn 8317, while in Route 24]\nIf your last action finished one of these, send \"side_goals\" again without it.",
+"extra": {
+"seen_text": []
+}
+},
+{
+"turn": 8345,
+"skipped": false,
+"actions": [
+{
+"walk_to": [
+7,
+3
+]
+},
+{
+"button": "A",
+"count": 1
+}
+],
+"facts": {
+"mode": "overworld",
+"location": "Cerulean City - Pokémon Center 1F",
+"battle": null,
+"snapshot": {
+"last_battle_outcome": "won",
+"player_name": "RED",
+"bag": {
+"Poké Balls": [
+{
+"item_id": 4,
+"name": "Poké Ball",
+"quantity": 22
+}
+]
+}
+}
+},
+"prompt": "## Goals set by the person running this game\n1. Catch a new pokemon\n2. catch pokemon until you have a full party\n3. Catch an abra before it teleports away\nThese stay until that person takes them off. Work toward them alongside your own goals.\n1. Catch pokemon until you have a full party of 6\n2. Swap train Spearow - use Blastoise in tough battles\nIf your last action finished one of these, send it in \"done\".\n- Check the 1 thing not seen in Route 25  [written turn 8317, while in Route 24]\nIf your last action finished one of these, send \"side_goals\" again without it.",
+"extra": {
+"seen_text": [
+"Welcome to our POKéMON CENTER!"
+]
+}
+},
+{
+"turn": 8346,
+"skipped": false,
+"actions": [
+{
+"choose": "YES"
+}
+],
+"facts": {
+"mode": "other",
+"location": "Cerulean City - Pokémon Center 1F",
+"battle": null,
+"snapshot": {
+"last_battle_outcome": "won",
+"player_name": "RED",
+"bag": {
+"Poké Balls": [
+{
+"item_id": 4,
+"name": "Poké Ball",
+"quantity": 22
+}
+]
+}
+}
+},
+"prompt": "## Goals set by the person running this game\n1. Catch a new pokemon\n2. catch pokemon until you have a full party\n3. Catch an abra before it teleports away\nThese stay until that person takes them off. Work toward them alongside your own goals.\n1. Catch pokemon until you have a full party of 6\n2. Swap train Spearow - use Blastoise in tough battles\nIf your last action finished one of these, send it in \"done\".\n- Check the 1 thing not seen in Route 25  [written turn 8317, while in Route 24]\nIf your last action finished one of these, send \"side_goals\" again without it.",
+"extra": {
+"seen_text": [
+"Okay, I'll take your POKéMON for a\nfew seconds.",
+"Thank you for waiting.\nWe've restored your POKéMON to\nfull health.",
+"We hope to see you again!"
+]
+}
+},
+{
+"turn": 8347,
+"skipped": false,
+"actions": [
+{
+"walk_to": [
+7,
+8
+]
+},
+{
+"button": "DOWN",
+"count": 1
+}
+],
+"facts": {
+"mode": "overworld",
+"location": "Cerulean City - Pokémon Center 1F",
+"battle": null,
+"snapshot": {
+"last_battle_outcome": "won",
+"player_name": "RED",
+"bag": {
+"Poké Balls": [
+{
+"item_id": 4,
+"name": "Poké Ball",
+"quantity": 22
+}
+]
+}
+}
+},
+"prompt": "## Goals set by the person running this game\n1. Catch a new pokemon\n2. catch pokemon until you have a full party\n3. Catch an abra before it teleports away\nThese stay until that person takes them off. Work toward them alongside your own goals.\n1. Catch pokemon until you have a full party of 6\n2. Swap train Spearow - use Blastoise in tough battles\nIf your last action finished one of these, send it in \"done\".\n- Check the 1 thing not seen in Route 25  [written turn 8317, while in Route 24]\nIf your last action finished one of these, send \"side_goals\" again without it.",
+"extra": {
+"seen_text": []
+}
+},
+{
+"turn": 8348,
+"skipped": false,
+"actions": [
+{
+"go_to": "Route 25"
+}
+],
+"facts": {
+"mode": "overworld",
+"location": "Cerulean City",
+"battle": null,
+"snapshot": {
+"last_battle_outcome": "won",
+"player_name": "RED",
+"bag": {
+"Poké Balls": [
+{
+"item_id": 4,
+"name": "Poké Ball",
+"quantity": 22
+}
+]
+}
+}
+},
+"prompt": "## Goals set by the person running this game\n1. Catch a new pokemon\n2. catch pokemon until you have a full party\n3. Catch an abra before it teleports away\nThese stay until that person takes them off. Work toward them alongside your own goals.\n1. Catch pokemon until you have a full party of 6\n2. Swap train Spearow - use Blastoise in tough battles\nIf your last action finished one of these, send it in \"done\".\n- Check the 1 thing not seen in Route 25  [written turn 8317, while in Route 24]\nIf your last action finished one of these, send \"side_goals\" again without it.",
+"extra": {
+"seen_text": []
+}
+},
+{
+"turn": 8349,
+"skipped": false,
+"actions": [
+{
+"go_to": "Route 25"
+}
+],
+"facts": {
+"mode": "overworld",
+"location": "Route 24",
+"battle": null,
+"snapshot": {
+"last_battle_outcome": "won",
+"player_name": "RED",
+"bag": {
+"Poké Balls": [
+{
+"item_id": 4,
+"name": "Poké Ball",
+"quantity": 22
+}
+]
+}
+}
+},
+"prompt": "## Goals set by the person running this game\n1. Catch a new pokemon\n2. catch pokemon until you have a full party\n3. Catch an abra before it teleports away\nThese stay until that person takes them off. Work toward them alongside your own goals.\n1. Catch pokemon until you have a full party of 6\n2. Swap train Spearow - use Blastoise in tough battles\nIf your last action finished one of these, send it in \"done\".\n- Check the 1 thing not seen in Route 25  [written turn 8317, while in Route 24]\nIf your last action finished one of these, send \"side_goals\" again without it.",
+"extra": {
+"seen_text": []
+}
+},
+{
+"turn": 8350,
+"skipped": false,
+"actions": [
+{
+"walk_to": [
+3,
+4
+]
+},
+{
+"button": "UP",
+"count": 1
+},
+{
+"button": "UP",
+"count": 1
+}
+],
+"facts": {
+"mode": "overworld",
+"location": "Route 25",
+"battle": null,
+"snapshot": {
+"last_battle_outcome": "won",
+"player_name": "RED",
+"bag": {
+"Poké Balls": [
+{
+"item_id": 4,
+"name": "Poké Ball",
+"quantity": 22
+}
+]
+}
+}
+},
+"prompt": "## Goals set by the person running this game\n1. Catch a new pokemon\n2. catch pokemon until you have a full party\n3. Catch an abra before it teleports away\nThese stay until that person takes them off. Work toward them alongside your own goals.\n1. Catch pokemon until you have a full party of 6\n2. Swap train Spearow - use Blastoise in tough battles\nIf your last action finished one of these, send it in \"done\".\n- Check the 1 thing not seen in Route 25  [written turn 8317, while in Route 24]\nIf your last action finished one of these, send \"side_goals\" again without it.",
+"extra": {
+"seen_text": []
+}
+}
+]
+}

@@ -131,7 +131,8 @@ says a milestone was reached only when ``ram_facts`` is on.
 
 ``mode``, ``facts`` and ``progress`` of the ``Observation`` are never read
 here, and ``location`` only to pick the notes on this place (``place_notes``). The facts block is the adapter's ``facts_text`` and nothing
-else; the map is the adapter's ``map_text`` and the explored area its
+else (under ``battle_record``, the adapter's ``battle_record`` block, which is that text with the record of wild
+battles fought while catching in it: WP8.45); the map is the adapter's ``map_text`` and the explored area its
 ``explored_text``, each shown as it is. ``novelty`` is for the stuck detector
 and never read here. Note stamps
 carry a location, which comes from RAM: with ``ram_facts`` off the stamp is shown as ``[turn 12]`` with no place. The notes file and the
@@ -1639,6 +1640,15 @@ def _place_notes_section(knowledge: KnowledgeBase, place: str | None,
     return ("place_notes", _section(PLACE_NOTES_TITLE, "\n".join(lines) or NONE_MARKER))
 
 
+def shown_facts(switches: HelpConfig, observation: Observation, battle_record: str | None = None) -> str:
+    """The facts block a turn's prompt shows under ``ram_facts``: ``battle_record`` (the adapter's facts with the
+    record of wild battles fought while catching, WP8.45) under ``battle_record`` with ``knowledge_base``, else
+    ``observation.facts_text``."""
+    if battle_record and getattr(switches, "battle_record", False) and switches.knowledge_base:
+        return battle_record
+    return observation.facts_text or ""
+
+
 def shown_every_turn(switches: HelpConfig, observation: Observation) -> str:
     """The text a memory write is checked against for restating (``memory.restate_share``): the facts
     block when ``ram_facts`` shows it, else nothing (and the rule does nothing)."""
@@ -1682,7 +1692,8 @@ SECTION_SWITCHES: dict[str, str | None] = {
 }
 """The help switch that adds each part of a turn's prompt (None: always there, or added by the operator). The
 tips section is also shown, without the switch, while the operator has tips. The lines of ``claim_check`` and
-``clues`` have no part of their own: they sit in the goals, the memory, the notes and the result."""
+``clues`` have no part of their own: they sit in the goals, the memory, the notes and the result; nor do those of
+``battle_record``, which sit in the facts."""
 
 
 def section_spans(system: str, head: Sequence[tuple[str, str]], tail: Sequence[tuple[str, str]],
@@ -1782,8 +1793,14 @@ def build_prompt(
     step_text: str | None = None,
     claims: ClaimChecker | None = None,
     claim_test_offer: str | None = None,
+    battle_record: str | None = None,
 ) -> Prompt:
     """Assemble one turn's prompt. See the module docstring for the layout.
+
+    ``battle_record`` (WP8.45) is the adapter's ``battle_record`` facts block for this turn (the facts with the
+    record of the player's own wild battles fought while catching in them), shown in place of
+    ``observation.facts_text`` only under ``battle_record`` (with ``ram_facts`` and ``knowledge_base``); None or
+    the switch off: the facts as observed.
 
     ``claim_test_offer`` (WP8.43) is the sentence of a claim's test the loop has open on this turn
     (``claims.claim_test_offer_text``); the Notice section ends with it, only under ``claim_test`` (which needs
@@ -1920,7 +1937,8 @@ def build_prompt(
     head.append(("history", _section("Recent turns, oldest first", "\n".join(turns) or NONE_MARKER)))
 
     if switches.ram_facts:
-        head.append(("facts", _section("Facts", observation.facts_text.strip() or NONE_MARKER)))
+        head.append(("facts", _section("Facts", shown_facts(switches, observation, battle_record).strip()
+                                       or NONE_MARKER)))
 
     if switches.tile_grid:
         shown_map = observation.map_text

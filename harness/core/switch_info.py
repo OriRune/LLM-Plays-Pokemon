@@ -117,6 +117,9 @@ SWITCH_INFO: dict[str, SwitchInfo] = {
     "claim_test": SwitchInfo("acts", "After a stuck notice only: a 'blocked' claim becomes a closed choice whose "
                                      "reply item test walks to what the game has not shown there yet.",
                              needs=("claim_check", "pathfinder", "exploration_map", "loop_detection"), strong=True),
+    "battle_record": SwitchInfo("memory", "In a wild battle while a goal is about catching: the tally of the player's "
+                                          "own last wild battles fought while catching, and its last catch.",
+                                needs=("ram_facts", "knowledge_base")),
 }
 
 

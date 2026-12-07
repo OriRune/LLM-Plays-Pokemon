@@ -1,0 +1,386 @@
+"""The player's own record of wild battles fought while trying to catch (WP8.45, the ``battle_record`` switch).
+
+The hosted Qwen 4 replay probes of the Dec 6, 2026 live game (WP6.10, WP6.10b; Route 25, the pinned goal "Catch a
+new pokemon") found that a plan line alone did nothing, while a tally of the player's own earlier wild battles held
+under a catch goal, graded from RAM, raised the share of low-HP battle-menu turns that threw a ball from 24% to 50%,
+and the player's own last catch beside it to 61%, and cut foes knocked out from 48% to 4 to 9%. This is that record:
+true state of the player's own past, never game knowledge (nothing of what a ball does or when to throw one).
+
+``BattleRecord.see(data, act)`` is handed every settled reading's facts data (``Facts.data``, which is also what a
+turn record logs as ``facts``, so a record rebuilt from a log agrees with the live one; ``from_log``) and the
+adapter's act clock (``EventLog.acts``). A wild battle opens at the first battle reading whose ``gBattleOutcome`` is
+0 (the game clears it when a battle is set up, ``battle_main.c``; the transition and the walk back to the field
+still show the last battle's outcome, and so does the battle screen the game returns to after a caught Pokémon is
+named, so neither opens a battle) and closes at the first reading outside battle, with ``gBattleOutcome`` then. A
+battle with the trainer flag at any reading is not kept, nor one the game plays by itself (the old man's, the
+Pokédude's). While a battle is open each reading's POKé BALLS pocket is compared with the one before: the last ball
+whose count fell is the ball the battle's catch was made with. ``end_act(seen_text, act)`` reads the act's boxes
+for the open battle and one closed in the act: who used a move last before "Wild X fainted!", and who "fled from
+battle!" (Teleport, which the game records as ``B_OUTCOME_PLAYER_TELEPORTED`` whoever used it).
+
+Whether a battle began while catching is decided by the goals: ``text(words, ...)`` is called with the texts of the
+pinned goals, goals and side goals on every prompt (the core asks every turn whatever the switch says), and the
+first call while a battle is open fixes the battle's ``catching`` from them (the goals the act that began it was
+played under, the reply's own writes included); a battle that closes before any call takes the goals of the last
+call. A goal is about catching when its words hold, ignoring case and accents, "catch" or "capture" (not "catch
+up"), "new pokemon", or a ball to throw ("poke ball", "great ball", "ultra ball", "throw a ball"; never "item
+ball"): ``catch_goal``. A light reading of the model's own words, no game knowledge; a generic core test is not
+possible, so the adapter decides.
+
+``text`` gives, only while the last reading is a wild battle and a catch goal is held, the lines the facts carry
+right after the opponent and active lines (``with_lines``):
+
+- ``Your last 5 wild battles while trying to catch: 0 caught; 5 times the foe fainted from your own move; 0 times
+  it fled or teleported away; 0 times you ran.``: the last ``TALLY`` (5) closed battles that began while catching
+  (the battle going on is not counted). "From your own move": the last box before the foe's faint box that says
+  something was used or hurt someone was one of the player's Pokémon using a move ("RED used POKé BALL!", the
+  trainer's item, does not count); a foe that fainted otherwise (its own Selfdestruct, poison, recoil, or no box
+  read) is counted as
+  "fainted otherwise", a battle lost as "you lost", and anything else as "ended another way", each clause only
+  when its count is not 0. Shown once at least one such battle has closed.
+- ``Your last catch: in the Caterpie battle 12 turns ago, in Route 25, you threw a Poké Ball and caught it.``: the
+  last wild battle that ended in a catch, under a catch goal or not; "a ball" when the ball was not seen used.
+
+Names are the facts' (species as the opponent line, balls as the bag line). Kept in the adapter sidecar as
+``battle_record`` (``to_json`` / ``load_json``): a checkpoint load adds the saved battles to the live ones and
+takes the saved open battle, as the event log does; ``resume`` with ``keep_memory`` false starts with none. Reads
+nothing and steps nothing itself.
+"""
+from __future__ import annotations
+
+import re
+import unicodedata
+from typing import Any, Iterable, Sequence
+
+DEMONSTRATION_TYPES = (1 << 9) | (1 << 16)
+"""BATTLE_TYPE_OLD_MAN_TUTORIAL | BATTLE_TYPE_POKEDUDE (include/constants/battle.h; ``mode.DEMONSTRATION_TYPES``)."""
+
+TALLY = 5
+"""How many of the last battles fought while catching the tally counts."""
+KEPT = 40
+"""Closed battles kept (the last catch is kept apart, however old)."""
+BALL_POCKET = "Poké Balls"
+
+_USED = re.compile(r"^(?:(Foe|Wild) )?(.+?) used (.+?)!$")
+_FAINTED = re.compile(r"^(?:(Foe|Wild) )?(.+?) fainted!$")
+_FLED = re.compile(r"^(?:(Foe|Wild) )?(.+?) fled from battle!$")
+_HURT = re.compile(r"^(?:Foe|Wild) .+?(?: is hurt by | is hit with recoil| is buffeted by |'s health is sapped by )")
+"""The foe hurt by something other than a move used on it (battle_message.c: sText_PkmnHurtByPoison, ...ByBurn,
+sText_PkmnHurtBy, sText_PkmnHitWithRecoil, sText_PkmnBuffetedBySandstorm, sText_PkmnSappedByLeechSeed)."""
+
+_CATCH = re.compile(r"\b(?:catch(?:es|ing)?|captur(?:e|es|ed|ing))\b(?! up\b)")
+_NEW_MON = re.compile(r"\bnew pokemon\b")
+_BALL = re.compile(r"\b(?:poke ?balls?|pokeballs?|great balls?|ultra balls?|master balls?|net balls?|"
+                   r"(?:throw|throwing|threw)\b(?:(?!\bitem\b)[^.]){0,20}\bballs?)\b")
+
+BUCKETS = ("caught", "fainted_own", "away", "ran", "fainted_other", "lost", "other")
+
+
+def _fold(text: str) -> str:
+    text = unicodedata.normalize("NFKD", str(text))
+    return "".join(c for c in text if not unicodedata.combining(c)).lower()
+
+
+def catch_goal(words: Iterable[str]) -> str | None:
+    """The first of ``words`` (goal texts) that is about catching (see the module docstring), or None."""
+    for text in words:
+        if not isinstance(text, str):
+            continue
+        folded = _fold(text)
+        if _CATCH.search(folded) or _NEW_MON.search(folded) or _BALL.search(folded):
+            return text
+    return None
+
+
+def _flat(text: str) -> str:
+    return " ".join(str(text).split())
+
+
+def _ago(now: int, act: int) -> str:
+    """As the event log words it (``events._ago``): the act just played is 1 turn ago."""
+    ago = max(1, now - act + 1)
+    return "1 turn ago" if ago == 1 else f"{ago} turns ago"
+
+
+def _times(n: int) -> str:
+    return "1 time" if n == 1 else f"{n} times"
+
+
+def _balls(data: dict[str, Any]) -> dict[str, int] | None:
+    bag = (data.get("snapshot") or {}).get("bag")
+    if not isinstance(bag, dict):
+        return None
+    out: dict[str, int] = {}
+    for slot in bag.get(BALL_POCKET) or ():
+        if isinstance(slot, dict) and slot.get("name"):
+            out[str(slot["name"])] = out.get(str(slot["name"]), 0) + int(slot.get("quantity") or 0)
+    return out
+
+
+def _foe(battle: dict[str, Any] | None) -> str | None:
+    for b in (battle or {}).get("battlers") or ():
+        if isinstance(b, dict) and b.get("side") == "opponent" and not b.get("absent") and b.get("species"):
+            return str(b["species"])
+    return None
+
+
+def bucket(entry: dict[str, Any]) -> str:
+    """How a closed battle ended, for the tally (``BUCKETS``)."""
+    outcome = entry.get("outcome")
+    if outcome == "caught":
+        return "caught"
+    if outcome == "won":
+        return "fainted_own" if entry.get("fainted_after") == "you" else "fainted_other"
+    if outcome == "ran":
+        return "ran"
+    if outcome == "teleported":       # B_OUTCOME_PLAYER_TELEPORTED: whoever used Teleport (or Roar, Whirlwind)
+        fled = entry.get("fled")
+        return "ran" if fled == "you" else "away" if fled == "foe" else "other"
+    if outcome in ("mon fled", "mon teleported"):
+        return "away"
+    if outcome in ("lost", "drew"):
+        return "lost"
+    return "other"
+
+
+def tally_line(entries: Sequence[dict[str, Any]]) -> str | None:
+    """The tally of ``entries`` (closed battles fought while catching, oldest first), or None for none."""
+    if not entries:
+        return None
+    n = {b: 0 for b in BUCKETS}
+    for e in entries:
+        n[bucket(e)] += 1
+    k = len(entries)
+    head = "Your last wild battle while trying to catch" if k == 1 else f"Your last {k} wild battles while trying to catch"
+    parts = [f"{n['caught']} caught", f"{_times(n['fainted_own'])} the foe fainted from your own move",
+             f"{_times(n['away'])} it fled or teleported away", f"{_times(n['ran'])} you ran"]
+    if n["fainted_other"]:
+        parts.append(f"{_times(n['fainted_other'])} the foe fainted otherwise")
+    if n["lost"]:
+        parts.append(f"{_times(n['lost'])} you lost")
+    if n["other"]:
+        parts.append(f"{_times(n['other'])} it ended another way")
+    return f"{head}: " + "; ".join(parts) + "."
+
+
+def catch_line(entry: dict[str, Any] | None, now: int) -> str | None:
+    """The line of the last catch, or None."""
+    if not entry:
+        return None
+    species = entry.get("species") or "wild Pokémon"
+    ball = f"a {entry['ball']}" if entry.get("ball") else "a ball"
+    place = f", in {entry['place']}" if entry.get("place") else ""
+    return (f"Your last catch: in the {species} battle {_ago(now, int(entry.get('closed', entry.get('act', now))))}"
+            f"{place}, you threw {ball} and caught it.")
+
+
+def with_lines(facts_text: str, lines: Sequence[str]) -> str:
+    """``facts_text`` with ``lines`` right after its opponent and active lines (``facts._facts_text``: the battle
+    lines follow "Mode:"), or at its end when it has none."""
+    rows = facts_text.split("\n")
+    at = None
+    for i, row in enumerate(rows):
+        if row.startswith("Opponent") or row.startswith("Your active Pokémon:"):
+            at = i + 1
+    if at is None:
+        return "\n".join([*rows, *lines])
+    return "\n".join([*rows[:at], *lines, *rows[at:]])
+
+
+class BattleRecord:
+    """See the module docstring."""
+
+    def __init__(self) -> None:
+        self.battles: list[dict[str, Any]] = []
+        """Closed wild battles, oldest first (at most ``KEPT``)."""
+        self.current: dict[str, Any] | None = None
+        """The wild battle going on: ``act``, ``place``, ``species``, ``catching`` (None until decided),
+        ``balls`` (the last reading's pocket), ``ball``, ``last_used``, ``fainted_after``, ``fled``, ``trainer``,
+        ``demo``."""
+        self.last_catch: dict[str, Any] | None = None
+        self.catching = False
+        """A catch goal was held at the last ``text`` call."""
+        self._closed: list[dict[str, Any]] = []
+        """Battles closed since the last ``end_act`` (their closing act's boxes still to read)."""
+        self._last_battle = False
+        """The last reading was a wild battle the record keeps (for ``text``)."""
+        self._player: str | None = None
+        """The player's name, as the readings give it: "RED used POKé BALL!" is an item, not a move."""
+
+    def reset(self) -> None:
+        self.__init__()
+
+    # --- readings -----------------------------------------------------------------------------
+
+    def see(self, data: dict[str, Any], act: int) -> None:
+        """One settled reading's facts data (``Facts.data`` or a logged turn's ``facts``)."""
+        mode = data.get("mode")
+        snap = data.get("snapshot") or {}
+        outcome = snap.get("last_battle_outcome")
+        if snap.get("player_name"):
+            self._player = str(snap["player_name"])
+        if mode == "battle":
+            battle = data.get("battle") if isinstance(data.get("battle"), dict) else None
+            cur = self.current
+            if cur is None:
+                if outcome not in ("none", None):
+                    self._last_battle = False
+                    return          # a transition, or the tail of a battle that has ended
+                cur = self.current = {"act": act, "place": data.get("location"), "species": None,
+                                      "catching": None, "balls": _balls(data), "ball": None}
+            if battle is not None:
+                if battle.get("is_trainer"):
+                    cur["trainer"] = True
+                if int(battle.get("type_flags") or 0) & DEMONSTRATION_TYPES:
+                    cur["demo"] = True
+                cur["species"] = cur.get("species") or _foe(battle)
+            self._balls_seen(cur, data)
+            self._last_battle = not (cur.get("trainer") or cur.get("demo"))
+            return
+        self._last_battle = False
+        cur = self.current
+        if cur is None:
+            return
+        self.current = None
+        self._balls_seen(cur, data)
+        if cur.get("trainer") or cur.get("demo"):
+            return
+        cur["outcome"] = outcome
+        cur["closed"] = act
+        if cur.get("catching") is None:
+            cur["catching"] = self.catching
+        cur.pop("balls", None)
+        self.battles.append(cur)
+        del self.battles[:-KEPT]
+        self._closed.append(cur)
+        if outcome == "caught":
+            self.last_catch = cur
+
+    @staticmethod
+    def _balls_seen(cur: dict[str, Any], data: dict[str, Any]) -> None:
+        now = _balls(data)
+        if now is None:
+            return
+        before = cur.get("balls")
+        if isinstance(before, dict):
+            fell = [name for name, n in before.items() if now.get(name, 0) < n]
+            if len(fell) == 1:
+                cur["ball"] = fell[0]
+            elif fell:
+                cur["ball"] = None       # two kinds at once: which one caught is not known
+        cur["balls"] = now
+
+    def end_act(self, seen_text: Iterable[str], act: int) -> None:
+        """The act's text boxes, in order, for the battle closed in it and the one going on."""
+        targets = [*self._closed, *([self.current] if self.current is not None else [])]
+        self._closed = []
+        if not targets:
+            return
+        boxes = [_flat(t) for t in seen_text if t and _flat(t)]
+        player = _flat(self._player).upper() if self._player else None
+        for entry in targets:
+            for box in boxes:
+                m = _USED.match(box)
+                if m:
+                    if m.group(1):
+                        entry["last_used"] = "foe"
+                    elif player and _flat(m.group(2)).upper() == player:
+                        entry["last_used"] = "item"      # "RED used POKé BALL!": the trainer's item, not a move
+                    else:
+                        entry["last_used"] = "you"
+                    continue
+                if _HURT.match(box):
+                    entry["last_used"] = "other"        # the foe hurt by poison, its burn, recoil, a seed, the weather
+                    continue
+                m = _FAINTED.match(box)
+                if m and m.group(1):
+                    entry["fainted_after"] = entry.get("last_used")
+                    continue
+                m = _FLED.match(box)
+                if m:
+                    entry["fled"] = "foe" if m.group(1) else "you"
+
+    # --- the text -----------------------------------------------------------------------------
+
+    def text(self, words: Sequence[str], now: int) -> tuple[list[str], str | None]:
+        """The lines for the facts of this prompt and the catch goal they were shown for (see the module
+        docstring), or ``([], goal)`` when nothing is to be shown. ``words``: the pinned goals, goals and side
+        goals; ``now``: the act clock."""
+        goal = catch_goal(words)
+        self.catching = goal is not None
+        if self.current is not None and self.current.get("catching") is None:
+            self.current["catching"] = self.catching
+        if not (self._last_battle and goal):
+            return [], goal
+        lines = [line for line in (tally_line([e for e in self.battles if e.get("catching")][-TALLY:]),
+                                   catch_line(self.last_catch, now)) if line]
+        return lines, goal
+
+    # --- checkpoints --------------------------------------------------------------------------
+
+    def to_json(self) -> dict[str, Any]:
+        out: dict[str, Any] = {"battles": self.battles, "current": self.current, "last_catch": self.last_catch,
+                               "catching": self.catching}
+        return out
+
+    def load_json(self, data: dict[str, Any] | None) -> None:
+        """A checkpoint's record: its battles added to the live ones (by when they opened and closed), its open
+        battle and last catch (the newer of the two) taken. None (a sidecar from before WP8.45) adds nothing and
+        leaves no open battle: a battle the loaded game is in opens at its next reading."""
+        data = data if isinstance(data, dict) else {}
+        known = {(e.get("act"), e.get("closed"), e.get("species")) for e in self.battles}
+        for e in data.get("battles") or ():
+            if isinstance(e, dict) and (e.get("act"), e.get("closed"), e.get("species")) not in known:
+                self.battles.append(dict(e))
+        self.battles.sort(key=lambda e: (int(e.get("closed") or 0), int(e.get("act") or 0)))
+        del self.battles[:-KEPT]
+        current = data.get("current")
+        self.current = dict(current) if isinstance(current, dict) else None
+        catch = data.get("last_catch")
+        if isinstance(catch, dict) and (self.last_catch is None
+                                        or int(catch.get("closed") or 0) >= int(self.last_catch.get("closed") or 0)):
+            self.last_catch = dict(catch)
+        self.catching = bool(data.get("catching", self.catching))
+        self._closed = []
+        self._last_battle = False
+
+
+# --- a record rebuilt from a log ---------------------------------------------------------------
+
+GOAL_SECTIONS = ("## Goals set by the person running this game", "## Your goals", "## Side goals")
+
+
+def goals_in_prompt(prompt: str) -> list[str]:
+    """The goal lines a logged prompt showed (pinned goals, goals, side goals), for ``from_log``."""
+    out: list[str] = []
+    take = False
+    for line in (prompt or "").split("\n"):
+        if line.startswith("## "):
+            take = any(line.startswith(t) for t in GOAL_SECTIONS)
+            continue
+        if take and line.strip():
+            out.append(line.strip())
+    return out
+
+
+def from_log(records: Iterable[dict[str, Any]], acts: dict[int, int]) -> BattleRecord:
+    """A record rebuilt from logged turn records (oldest first; ``turn``, ``facts``, ``prompt``, ``skipped``,
+    ``extra.seen_text``): each turn's facts (read before its act) as a reading, its prompt's goal lines as the
+    goals, its act's boxes as the act. ``acts`` maps each turn whose act ran to the act clock it ran on (the
+    caller counts back from a checkpoint's clock); a turn not in it played no act. The same rules as the live record, at turn granularity: a ball
+    used and the battle ended in one act is still seen, since the reading after the act shows the pocket."""
+    rec = BattleRecord()
+    clock = None          # the act clock of the reading before a turn's act: the act before it
+    for r in records:
+        turn = int(r.get("turn") or 0)
+        act = acts.get(turn)
+        if clock is None:
+            clock = (act - 1) if act is not None else 0
+        facts = r.get("facts")
+        if isinstance(facts, dict) and facts.get("mode"):
+            rec.see(facts, clock)
+        rec.text(goals_in_prompt(r.get("prompt") or ""), clock)
+        if act is not None:
+            rec.end_act((r.get("extra") or {}).get("seen_text") or (), act)
+            clock = act
+    return rec

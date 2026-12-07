@@ -2,7 +2,7 @@
 
     .venv/bin/python tools/bench.py list
         The tests: id, group, start, memory, pass and fail conditions, budget.
-    .venv/bin/python tools/bench.py run CONFIG.toml [CONFIG2.toml ...] (--tests B3,E1 | --group battles|errands|skills|memory|stalls|all)
+    .venv/bin/python tools/bench.py run CONFIG.toml [CONFIG2.toml ...] (--tests B3,E1 | --group battles|errands|skills|memory|stalls|catch|all)
             [--seeds 3 | --seed-list 1,2] [--budget N] [--runs-dir DIR] [--dry-run]
         A config written ``CONFIG.toml@H1,H3`` plays only those of the tests asked for (WP5.5: one tip
         config per skills test beside a base that plays them all).
@@ -62,7 +62,7 @@ from harness.core.runner import idle_frames_for  # noqa: E402
 from harness.core.saves import KNOWLEDGE_SUFFIX, LOOP_SUFFIX, NOTES_SUFFIX, file_sha1, read_checkpoint  # noqa: E402
 from harness.gen3.scenarios import BENCH, BENCH_STATES, BenchTest, bench_table  # noqa: E402
 
-GROUPS = ("battles", "errands", "skills", "memory", "stalls")
+GROUPS = ("battles", "errands", "skills", "memory", "stalls", "catch")
 FINISHED = ("passed", "failed", "budget")
 """End reasons of a trial that counts as done; an error or a stop is played again."""
 STARTS_DIR = ".bench_starts"
@@ -570,6 +570,11 @@ class Recipe:
     times in a row would have recorded it, with what decides it read from the save's own flags and vars
     (WP7.54). The user's decision of Dec 6, 2026 (M2, M2C, M2F): the M1 saves hold no record of the locked
     Viridian Gym door, so the target named it from Route 3, Route 4 and Mt. Moon."""
+    battle_record_turns: int = 0
+    """When not 0: the adapter's record of wild battles (``battlerecord.py``, the ``battle_record`` switch, WP8.45) is
+    rebuilt from the source game's log, the last this many turns before the checkpoint (back through the runs it
+    was resumed from), and saved with the memory (``seed_battle_record``): a save from before WP8.45 holds no
+    record, and the test asks what the player's own earlier battles, as the game recorded them, do (R1 to R3)."""
     no_operator: bool = False
     """The loop sidecar is written without anything the person running the source game put there (``hints``, the
     operator's ``tips`` book) and the knowledge sidecar without ``pinned`` goals; the build says what it took out:
@@ -585,6 +590,11 @@ VIRIDIAN_GYM_DOOR_STOP = {
     "behind": [[35, 11]],     # what that trial's walks in Viridian City found only past it
 }
 """The locked Viridian Gym door's stop, met twice (firm: ``explore.FIRM_STOP_TIMES``), for M2, M2C and M2F."""
+
+
+ROUTE25_PINNED = ("Catch a new pokemon", "catch pokemon until you have a full party",
+                  "Catch an abra before it teleports away")
+"""The goals the user had pinned in the Qwen 4 game, as its turn-8350, 8400 and 8450 checkpoints hold them (R1 to R3)."""
 
 
 RECIPES: dict[str, Recipe] = {
@@ -694,6 +704,22 @@ RECIPES: dict[str, Recipe] = {
                                      "checkpoints/turn_006250.state", 6254, memory=True, no_operator=True,
                                      note="Qwen 4 long game, turn 6254, Cerulean City in the stall looking for the way "
                                           "south"),
+    # WP8.45, the catch tests: the local Qwen 4 long game of Dec 6, 2026 on Route 25 with the pinned goal "Catch a new
+    # pokemon" (set by the user, with "catch pokemon until you have a full party" and "Catch an abra before it
+    # teleports away"), its memory as it was, and its record of wild battles rebuilt from the log's last 600 turns.
+    # The operator's tips book and hints are taken out of the loop sidecar (a carried tip would make every trial
+    # assisted) and the three pinned goals put back as the checkpoints hold them (no_operator, then pinned). In the
+    # game it knocked out or let flee most foes and caught its next Pokémon at turn 8554.
+    "r1_route25_catch": Recipe("20261206-215512_Qwen4-35B-A3B-UD-Q4_K_M_resume_full", "checkpoints/turn_008350.state",
+                               memory=True, battle_record_turns=600, no_operator=True, pinned=ROUTE25_PINNED,
+                               note="Qwen 4 long game, turn 8350, Route 25, catch goals pinned"),
+    "r2_route25_catch": Recipe("20261206-215512_Qwen4-35B-A3B-UD-Q4_K_M_resume_full", "checkpoints/turn_008400.state",
+                               8402, memory=True, battle_record_turns=600, no_operator=True, pinned=ROUTE25_PINNED,
+                               note="Qwen 4 long game, turn 8402 (the turn-8400 save is in the party menu), Route 25, "
+                                    "catch goals pinned"),
+    "r3_route25_catch": Recipe("20261206-215512_Qwen4-35B-A3B-UD-Q4_K_M_resume_full", "checkpoints/turn_008450.state",
+                               memory=True, battle_record_turns=600, no_operator=True, pinned=ROUTE25_PINNED,
+                               note="Qwen 4 long game, turn 8450, Route 25, catch goals pinned"),
     "e5_heal": Recipe("20261130-185513_openai-gpt-6-luna_open_run_full", "checkpoints/turn_000050.state", 76,
                       note="GPT-6 Luna run; Bulbasaur at 3/25 beside the Pokémon Center"),
 }
@@ -739,6 +765,10 @@ def build_one(name: str, recipe: Recipe, from_runs: Path, out_dir: Path) -> list
     lines = [f"{name}: from {run.name}/trial_1/{recipe.checkpoint}"]
     adapter.resume(cp, keep_memory=True)
     turn = read_checkpoint(cp).turn
+    if recipe.battle_record_turns:
+        if not recipe.memory:
+            raise ValueError("battle_record_turns needs a save with memory")
+        lines.append("  " + seed_battle_record(adapter, trial_dir, turn, recipe.battle_record_turns))
     frames = read_checkpoint(cp).frames
     if recipe.to_turn is not None:
         records = {r.turn: r for r in read_trial(trial_dir).records}
@@ -832,6 +862,43 @@ def build_one(name: str, recipe: Recipe, from_runs: Path, out_dir: Path) -> list
         adapter.bridge.save_state(dst)
     lines.append("  facts: " + describe_facts(facts))
     return lines
+
+
+def seed_battle_record(adapter, trial_dir: Path, turn: int, turns: int) -> str:
+    """Put into ``adapter`` (just resumed from the checkpoint of ``turn``) the record of wild battles rebuilt from the
+    logged turns ``turn - turns + 1 .. turn`` of ``trial_dir`` and the trials it was resumed from
+    (``battlerecord.from_log``; the act clock counted back from the checkpoint's, one act per logged turn that sent
+    actions). Returns a line saying what the record holds and what it would show."""
+    from harness.core.story import follow_chain
+    from harness.gen3.battlerecord import catch_line, from_log, tally_line
+
+    first = turn - turns + 1
+    records: dict[int, dict[str, Any]] = {}
+    chain, _ = follow_chain(trial_dir)
+    for folder, last in chain:
+        with (folder / "turns.jsonl").open(encoding="utf-8") as fh:
+            for line in fh:
+                if not line.strip():
+                    continue
+                r = json.loads(line)
+                t = int(r.get("turn") or 0)
+                if first <= t <= turn and (last is None or t <= last):
+                    records[t] = r
+    acts: dict[int, int] = {}
+    clock = adapter.events.acts
+    for t in sorted(records, reverse=True):
+        r = records[t]
+        if not r.get("skipped") and r.get("actions"):
+            acts[t] = clock
+            clock -= 1
+    rebuilt = from_log([records[t] for t in sorted(records)], acts)
+    rebuilt.current = None              # the checkpoint is not in a battle (the recipe says where it stands)
+    adapter.wild_record = rebuilt
+    catching = [e for e in rebuilt.battles if e.get("catching")]
+    shown = [x for x in (tally_line(catching[-5:]), catch_line(rebuilt.last_catch, adapter.events.acts)) if x]
+    return (f"battle record rebuilt from turns {min(records, default=first)}..{max(records, default=turn)} of the log: "
+            f"{len(rebuilt.battles)} wild battles, {len(catching)} while catching; shown in a wild battle under a "
+            f"catch goal: " + (" ".join(shown) if shown else "nothing"))
 
 
 def add_stop(adapter, stop: dict[str, Any]) -> str:

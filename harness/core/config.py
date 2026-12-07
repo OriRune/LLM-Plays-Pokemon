@@ -111,6 +111,13 @@ of an act that met something blocking the way with text saying so (a tree that "
 locked door), one line quoting up to two earlier texts the player saw that share a rare word in capitals
 with it, with place and how long ago (``ActResult.clue_note``; ``harness.core.clues``). Only texts the game
 showed this player; the matcher runs and is logged as ``extra["clues"]`` whatever the switch says.
+``battle_record`` (opt-in, in no preset, needs ``ram_facts`` and ``knowledge_base``; WP8.45) puts into the facts of
+a wild battle, while a pinned goal, goal or side goal is about catching (the adapter reads that from the goal
+texts), the tally of the player's own last wild battles fought while trying to catch (caught, the foe fainted
+from the player's move, it fled or teleported away, the player ran) and the player's last catch (the foe, when,
+where, the ball), right after the opponent and active lines (the adapter's optional ``battle_record``). True
+state of the player's own past only; asked and logged as ``extra["battle_record"]`` on every turn it has lines,
+whatever the switch says.
 ``menu_choice`` (needs ``dialog_text``; on in ``full`` and ``text_only`` since Dec 1, 2026, the user's
 decision after the 12B won 10 of 10 of two battle tests with it and 2 and 5 of 10 without) lets a reply
 pick an entry of the menu on screen by its name (``{"choose": "FIGHT"}``), the adapter moving the cursor
@@ -271,6 +278,7 @@ HELP_SWITCHES: tuple[str, ...] = (
     "claim_check",
     "clues",
     "claim_test",
+    "battle_record",
 )
 
 # ---- NOT YET IMPLEMENTED ---------------------------------------------------
@@ -291,7 +299,7 @@ OPT_IN_SWITCHES: frozenset[str] = frozenset(
     {"knowledge_base", "reflection", "commentary", "side_goals", "pathfinder", "place_notes", "walk_around",
      "thinking_on_demand", "explore_target", "visit_record", "goal_check", "event_log",
      "asked_line", "goal_review", "goal_ladder", "explore_action", "tips", "character", "naming", "goal_menu",
-     "recap", "game_knowledge", "intent", "claim_check", "clues", "claim_test"}
+     "recap", "game_knowledge", "intent", "claim_check", "clues", "claim_test", "battle_record"}
 )
 
 _BASELINE_ON = frozenset(
@@ -637,6 +645,7 @@ class HelpConfig:
     claim_check: bool | None = None
     clues: bool | None = None
     claim_test: bool | None = None
+    battle_record: bool | None = None
 
     def __post_init__(self) -> None:
         _str("help.preset", self.preset)
@@ -747,6 +756,11 @@ class HelpConfig:
                 "help: help.claim_test needs help.claim_check, help.pathfinder, help.exploration_map and "
                 "help.loop_detection on: it tests one of the claims claim_check finds, the walk is the "
                 "pathfinder's over ways in the exploration memory, and it is offered only after a stuck notice"
+            )
+        if self.battle_record and not (self.ram_facts and self.knowledge_base):
+            raise ConfigError(
+                "help: help.battle_record needs help.ram_facts and help.knowledge_base on: the record is shown in "
+                "the facts, and only while one of the goals kept in the knowledge base is about catching"
             )
         if self.naming and not self.dialog_text:
             raise ConfigError(
