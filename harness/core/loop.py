@@ -1943,6 +1943,8 @@ class _Trial:
                 record.extra["presses_cut"] = {"asked": parsed.presses_cut[0], "used": parsed.presses_cut[1]}
             if parsed.split_items:
                 record.extra["actions_split"] = list(parsed.split_items)  # walk + button items, played as two actions
+            if parsed.recall_moved:
+                record.extra["recall_moved"] = list(parsed.recall_moved)  # recall items sent as actions (WP2.24)
             record.executed = tuple(result.executed)
             record.stop_event = result.stop_event
             record.feedback = result.feedback

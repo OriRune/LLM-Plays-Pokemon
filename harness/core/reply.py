@@ -56,6 +56,12 @@ unchanged, so a run without the feature behaves as before.
 11. ``recall``: a list of names, at most ``MAX_RECALL`` after blank items and
     repeats are dropped (``too_many_recalls``), each at most
     ``MAX_NAME_CHARS`` characters (``bad_name``).
+11b. A ``recall`` sent as an action (an item ``{"recall": [...]}`` or ``{"recall": "name"}`` in
+    ``actions``, with no other key) is taken out of the actions and its names are added after the
+    reply's own ``recall``, which rule 11 then checks; ``ParsedReply.recall_moved`` names the items so
+    the loop can log it. Only when other actions are left: a reply whose actions are all such items is
+    refused as before (``missing_field``, with ``reply_problem``'s words). WP2.24: 6 of the 7 skipped
+    turns of Qwen 4 35B in bench M2 (Dec 7, 2026) were such a reply, 5 of them with no other action.
 
 Text length is not a reply limit: the knowledge base cuts a long text or goal
 and tells the model so on its next turn.
@@ -511,6 +517,9 @@ class ParsedReply:
     """With the ``intent`` switch: the ``step`` as sent (``intent.parse_step``), or None when none was sent."""
     step_problem: str | None = None
     """Why a ``step`` that was sent could not be used whole (it, or its status, was left out), or None."""
+    recall_moved: tuple[int, ...] = ()
+    """The numbers (from 1) of the reply's action items that were a ``recall`` sent as an action, taken
+    out of the actions and added to ``recall`` (rule 11b); empty when there was none."""
 
 
 @dataclass(frozen=True)
@@ -1076,6 +1085,26 @@ def _parse_drop_place_notes(data: dict[str, Any]) -> tuple[tuple[int, ...], str 
     return tuple(dict.fromkeys(raw)), None
 
 
+def _as_names(value: Any) -> list[Any]:
+    return value if isinstance(value, list) else [value]
+
+
+def _recall_items(data: dict[str, Any]) -> tuple[int, ...]:
+    """The numbers (from 1) of the action items that are a ``recall`` sent as an action (rule 11b): an
+    object whose only key is ``recall``, holding a list or one name. Empty when there is none, when they
+    are all the actions there are (the reply stays refused as before: nothing would be pressed), or when the
+    reply's own ``recall`` is there and not a list (rule 11 refuses it as before)."""
+    actions = data.get("actions")
+    if not isinstance(actions, list):
+        return ()
+    found = tuple(index for index, item in enumerate(actions, start=1)
+                  if isinstance(item, dict) and set(item) == {"recall"} and isinstance(item["recall"], (list, str)))
+    top = data.get("recall")
+    if not found or len(found) == len(actions) or (top is not None and not isinstance(top, list)):
+        return ()
+    return found
+
+
 def _parse_recall(data: dict[str, Any]) -> tuple[str, ...]:
     items = data.get("recall")
     if items is None:
@@ -1312,10 +1341,15 @@ def parse_reply(
     if not isinstance(actions, list):
         raise InvalidReply("bad_type", f"actions must be a list, not {_kind(actions)}")
 
-    items = [_parse_item(item, index, pathfinder, menu_choice, explore, naming, claim_test)
-             for index, item in enumerate(actions, start=1)]
-    presses = tuple(action for parts in items for action in parts)
-    split_items = tuple(index for index, parts in enumerate(items, start=1) if len(parts) > 1)
+    moved = _recall_items(data) if knowledge else ()
+    if moved:
+        data = dict(data)
+        data["recall"] = list(data.get("recall") or []) + [
+            name for index in moved for name in _as_names(actions[index - 1]["recall"])]
+    items = [(index, _parse_item(item, index, pathfinder, menu_choice, explore, naming, claim_test))
+             for index, item in enumerate(actions, start=1) if index not in moved]
+    presses = tuple(action for _, parts in items for action in parts)
+    split_items = tuple(index for index, parts in items if len(parts) > 1)
     if not presses:
         raise InvalidReply("no_actions", "actions is empty; give at least one press")
     asked = sum(press_count(press) for press in presses)
@@ -1353,6 +1387,7 @@ def parse_reply(
             character_problem=character_problem,
             step=step,
             step_problem=step_problem,
+            recall_moved=moved,
         )
 
     note = data.get("note")

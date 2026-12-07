@@ -129,6 +129,8 @@ _MODE_WORDS = {
     "tm_case": "the TM Case is open",                                   # WP2.20
     "tm_case_submenu": "a TM's USE / GIVE / EXIT box is open",
     "item_scene": "an item is being used on a Pokémon (or a TM taught)",
+    "easy_chat": "a screen for making a phrase from words chosen from lists is open",   # WP2.24
+    "easy_chat_yes_no": "a yes/no question is open on the screen for choosing words",
 }
 
 

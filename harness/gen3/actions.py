@@ -785,6 +785,12 @@ Battle and menu results (WP2.14), each checked in the emulator (tests/test_resul
   so "z" replaced its last letter, "b"'); ", and the cursor moved to the OK button" (the game does
   it when the name is full); "the keyboard changed to lower, cursor on b" (SELECT or the page
   button); 'chose OK: the naming screen closed with the name "AAM"' / "... with no name typed".
+- The Easy Chat screen (WP2.24, ``_easy_chat_event``; until then "the screen changed" after every
+  press, and Qwen 4 35B guessed buttons there for 8 turns in bench M2): 'chose "ATTACK" for word 1: the
+  profile on screen now reads "ATTACK A POKéMON FRIEND" (kept only after OK, then YES)', "the lists of
+  words opened to replace word 1", "chose BATTLE: its list of words opened", 'the question "Quit
+  editing?" appeared', "answered YES: the PROFILE screen closed and your profile was not changed" (or
+  'is now "..."' after OK, then YES).
 
 
 What a direction press did on the way (``_events``, WP2.13). A direction press can move the
@@ -916,7 +922,7 @@ NOT_USED_WORDS = {
 FIELD, TEXT, QUESTION, MENU_KIND, SCREEN = "field", "text", "question", "menu", "screen"
 
 QUESTION_DETAILS = frozenset({"yes_no", "multichoice", "battle_yes_no", "save_dialog", "bag_submenu",
-                              "pc_item_submenu", "tm_case_submenu"})
+                              "pc_item_submenu", "tm_case_submenu", "easy_chat_yes_no"})
 # Questions that B only closes, back to the menu they came from (row 12): the bag's item submenu
 # (Task_FieldItemContextMenuHandleInput: B runs the CANCEL action, in and out of battle).
 # The PC's WITHDRAW / GIVE / CANCEL box (Task_ItemPcSubmenuRun: B runs its CANCEL) is the same.
@@ -925,7 +931,7 @@ MENU_DETAILS = frozenset({
     "start_menu", "party_menu", "party_submenu", "party_reorder", "bag", "option_menu", "trainer_card",
     "summary", "battle_action_menu", "battle_move_menu", "battle_move_switch", "battle_target_menu",
     "battle_party_menu", "battle_bag", "forget_move", "naming_screen", "shop_list", "quantity", "pokedex",
-    "pc_menu", "pc_item_storage", "pc_items", "pc_storage_menu", "town_map", "tm_case",
+    "pc_menu", "pc_item_storage", "pc_items", "pc_storage_menu", "town_map", "tm_case", "easy_chat",
 })
 TEXT_DETAILS = frozenset({"dialog", "battle_message", "battle_level_up", "evolution", "item_scene"})
 # Details whose ``text`` is a list of entries or a screen's description, not a message box.
@@ -934,7 +940,7 @@ _LIST_TEXT_DETAILS = frozenset({"start_menu", "option_menu", "party_menu", "part
                                 "party_submenu", "summary", "bag", "battle_bag", "bag_submenu",
                                 "forget_move", "naming_screen", "shop_list", "quantity", "pokedex",
                                 "pc_menu", "pc_item_storage", "pc_items", "pc_item_submenu", "pc_storage_menu",
-                                "pc_box", "tm_case", "tm_case_submenu"})
+                                "pc_box", "tm_case", "tm_case_submenu", "easy_chat", "easy_chat_yes_no"})
 
 
 def kind(ms: ModeState) -> str:
@@ -3544,6 +3550,8 @@ _OPEN_WORDS = {
     "tm_case": "the TM Case opened",
     "tm_case_submenu": "the TM's USE / GIVE / EXIT box opened",
     "item_scene": "the item scene started",
+    "easy_chat": "the screen for choosing words opened",       # WP2.24: the profile's Easy Chat screen
+    "easy_chat_yes_no": "a question appeared on the screen for choosing words",
 }
 _PLACE_WORDS = {
     "start_menu": "the start menu", "party_menu": "the Pokémon list", "party_submenu": "the Pokémon submenu",
@@ -3555,6 +3563,7 @@ _PLACE_WORDS = {
     "pc_menu": "the PC's menu", "pc_item_storage": "the item storage menu",
     "pc_items": "the list of items stored in the PC",
     "pc_storage_menu": "the Pokémon storage menu", "town_map": "the town map", "tm_case": "the TM Case",
+    "easy_chat": "the screen for choosing words",
 }
 _OUTCOME_WORDS = {
     "won": "the battle ended: you won", "lost": "the battle ended: you lost",
@@ -3757,7 +3766,11 @@ def _event_of_press(r: PressRecord) -> _Seg:
         seg = _naming_event(r)
         if seg is not None:
             return seg
-    encore = _encore_words(r)
+    if mb.detail in EASY_CHAT_DETAILS:      # WP2.24
+        seg = _easy_chat_event(r)
+        if seg is not None:
+            return seg
+    encore =_encore_words(r)
     if encore is not None:
         return encore
     if r.button == Button.A and mb.detail == "battle_move_menu" and r.after.mode_state.mode == BATTLE:
@@ -3889,6 +3902,84 @@ _KEYBOARD_HEAD = "Keyboard: "
 def _name_words(v: _NameView) -> str:
     name = f'"{v.name}"' if v.name else "empty"
     return f": the name is now {name} ({v.length} of {v.most} letters)"
+
+
+EASY_CHAT_DETAILS = frozenset({"easy_chat", "easy_chat_yes_no"})
+
+
+def _ec_said(words) -> str:
+    return '"' + (" ".join(w for w in words if w) or "(no words)") + '"'
+
+
+def _easy_chat_event(r: PressRecord) -> _Seg | None:
+    """What a press on the Easy Chat screen did (WP2.24), from the screen's state the readings keep
+    in ``debug['easy_chat']`` (``mode._easy_chat``): a word put in place or emptied, the lists of
+    words opened or left, the alphabet mode, a question asked or answered, and the screen closed with
+    the phrase kept or unchanged. None when the generic rows say it (a cursor move, nothing changed)."""
+    mb, ma = r.before.mode_state, r.after.mode_state
+    eb, ea = mb.debug.get("easy_chat"), ma.debug.get("easy_chat")
+    if eb is None or mb.detail not in EASY_CHAT_DETAILS:
+        return None
+    btn, lb, la = r.button, cursor_label(mb.text), cursor_label(ma.text)
+    noun = "profile" if eb["kind"] == 0 else "message"
+    name = eb["title"] or noun.upper()
+    sb = eb["state"]
+    cursor = f", cursor on {la}" if la else ""
+    if ma.detail not in EASY_CHAT_DETAILS or ea is None:
+        # The screen closed: only YES on "Quit editing?" or on OK's question closes it.
+        if sb == gmode.EC_STATE_QUIT:
+            text = f"answered YES: the {name} screen closed and your {noun} was not changed"
+        elif sb == gmode.EC_STATE_CONFIRM:
+            if eb["words"] != eb["saved"]:
+                text = f"answered YES: the {name} screen closed and your {noun} is now {_ec_said(eb['words'])}"
+            else:
+                text = f"answered YES: the {name} screen closed and your {noun} is still {_ec_said(eb['words'])}"
+        else:
+            return None
+        rest = _event_of(r)
+        if rest.kind not in ("nothing", "pressed", "screen") and kind(ma) == TEXT:
+            text += ", then a message appeared"
+        return _Seg("answer", text, button=btn)
+    sa = ea["state"]
+    words_b, words_a = eb["words"], ea["words"]
+    if sb in (gmode.EC_STATE_QUIT, gmode.EC_STATE_DELETE_ALL, gmode.EC_STATE_CONFIRM) and sa != sb:
+        answer = "YES" if btn == Button.A and lb == "YES" else "NO"
+        if sb == gmode.EC_STATE_DELETE_ALL and words_a != words_b:
+            return _Seg("answer", f"answered YES: every word was emptied{cursor}", button=btn)
+        return _Seg("answer", f"answered {answer}: back to the {noun}{cursor}", button=btn)
+    if sa in (gmode.EC_STATE_QUIT, gmode.EC_STATE_DELETE_ALL, gmode.EC_STATE_CONFIRM) and sb != sa:
+        question = message_body(ma.text) or "a question"
+        question = question.split("\n")[1] if question.count("\n") >= 1 else question
+        how = f"chose {lb}: " if btn == Button.A and lb else ""
+        return _Seg("chose", f'{how}the question "{question}" appeared, cursor on {la or "YES"}', button=btn)
+    slot = eb["slot"]
+    if sb == gmode.EC_STATE_WORDS and sa == gmode.EC_STATE_FIELDS and btn == Button.A:
+        word = words_a[slot] if 0 <= slot < len(words_a) else None
+        kept = "" if words_a == ea["saved"] else f" (kept only after OK, then YES)"
+        return _Seg("chose", f'chose "{word}" for word {slot + 1}: the {noun} on screen now reads '
+                             f'{_ec_said(words_a)}{kept}', button=btn)
+    if sa == sb == gmode.EC_STATE_GROUPS and words_a != words_b:
+        return _Seg("chose", f"emptied word {slot + 1}: the {noun} on screen now reads {_ec_said(words_a)}",
+                    button=btn)
+    if sb in (gmode.EC_STATE_FIELDS, gmode.EC_STATE_FOOTER) and sa == gmode.EC_STATE_GROUPS:
+        how = f"chose {lb}: " if btn == Button.A and lb else ""
+        return _Seg("chose", f"{how}the lists of words opened to replace word {ea['slot'] + 1}{cursor}", button=btn)
+    if sb == gmode.EC_STATE_GROUPS and sa == gmode.EC_STATE_WORDS:
+        return _Seg("chose", f"chose {lb}: its list of words opened{cursor}" if lb else f"a list of words opened{cursor}",
+                    button=btn)
+    if sb == gmode.EC_STATE_WORDS and sa == gmode.EC_STATE_GROUPS:
+        return _Seg("chose", f"went back to the groups of words{cursor}", button=btn)
+    if sb == gmode.EC_STATE_GROUPS and sa in (gmode.EC_STATE_FIELDS, gmode.EC_STATE_FOOTER):
+        return _Seg("chose", f"went back to the {noun}{cursor}", button=btn)
+    if sa == sb == gmode.EC_STATE_GROUPS and "Words by first letter:" in (ma.text or "") \
+            and "Words by first letter:" not in (mb.text or ""):
+        return _Seg("chose", f"the words are now listed by first letter{cursor}", button=btn)
+    if sa == sb == gmode.EC_STATE_GROUPS and "Groups of words:" in (ma.text or "") \
+            and "Groups of words:" not in (mb.text or ""):
+        return _Seg("chose", f"the words are now listed in groups{cursor}", button=btn)
+    if sb == gmode.EC_STATE_FOOTER and sa == gmode.EC_STATE_FIELDS and words_a != words_b:
+        return _Seg("chose", f"every word was emptied{cursor}", button=btn)
+    return None
 
 
 def _naming_event(r: PressRecord) -> _Seg | None:

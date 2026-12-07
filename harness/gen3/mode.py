@@ -85,7 +85,7 @@ DETAILS = frozenset({
     "battle_busy", "battle_party_menu", "battle_bag", "unknown", "party_reorder",
     "forget_move", "naming_screen", "shop_list", "quantity", "pokedex", "trainer_approach", "evolution",
     "pc_menu", "pc_item_storage", "pc_items", "pc_item_submenu", "pc_storage_menu", "pc_box",
-    "town_map", "tm_case", "tm_case_submenu", "item_scene",
+    "town_map", "tm_case", "tm_case_submenu", "item_scene", "easy_chat", "easy_chat_yes_no",
 })
 
 
@@ -308,6 +308,63 @@ MAP_CURSOR_MAPSEC = 0x14
 MAPSEC_NONE = 197                   # after the 197 sections of src/data/region_map/region_map_sections.json
 CANCEL_BUTTON = (21, 13)            # CANCEL_BUTTON_X, CANCEL_BUTTON_Y (src/region_map.c)
 TOWN_MAP_KEYS = "The arrows move the cursor; B closes the map."
+
+# The Easy Chat screen (WP2.24; src/easy_chat_2.c, src/easy_chat.c): the profile the Pewter City
+# Pokémon Center woman asks for, and the game's other phrases made of words. struct EasyChatScreen:
+EC_TYPE = 0x00                  # u8 type: EASY_CHAT_TYPE_* (include/constants/easy_chat.h)
+EC_TEMPLATE = 0x01              # u8 templateId: index into sEasyChatScreenTemplates
+EC_COLUMNS = 0x02               # u8 numColumns
+EC_ROWS = 0x03                  # u8 numRows
+EC_STATE = 0x04                 # u8 state: what EasyChatScreen_HandleJoypad reads the keys for (EC_STATE_*)
+EC_MAIN_COLUMN = 0x05           # s8 mainCursorColumn
+EC_MAIN_ROW = 0x06              # s8 mainCursorRow: numRows is the footer (DEL. ALL, CANCEL, OK)
+EC_NUM_WORDS = 0x07             # u8 numWords
+EC_ALPHA = 0x09                 # bool8 isAlphaMode: the groups are letters (SELECT or MODE)
+EC_GROUP_X = 0x0A               # s8 selectGroupCursorX: -1 is the box of MODE, DELETE, CANCEL
+EC_GROUP_Y = 0x0B               # s8 selectGroupCursorY: the row on screen
+EC_GROUP_ABOVE = 0x0C           # u8 selectGroupRowsAbove: rows scrolled off the top
+EC_GROUP_ROWS = 0x0D            # u8 selectGroupNumRows
+EC_WORD_ABOVE = 0x0E            # u8 selectWordRowsAbove
+EC_WORD_ROWS = 0x0F             # u8 selectWordNumRows: the last row's index
+EC_WORD_X = 0x10                # s8 selectWordCursorX
+EC_WORD_Y = 0x11                # s8 selectWordCursorY
+EC_SAVED = 0x14                 # u16 *words: the phrase kept in the save block, written only by OK then YES
+EC_BUFFER = 0x18                # u16 ecWordBuffer[9]: the phrase on screen
+EC_SIZE = 0x2A
+(EC_STATE_FIELDS, EC_STATE_FOOTER, EC_STATE_GROUPS, EC_STATE_WORDS,
+ EC_STATE_QUIT, EC_STATE_DELETE_ALL, EC_STATE_CONFIRM) = range(7)
+EC_TASK_INPUT = 1               # Task_RunEasyChat data[0]: 1 reads keys (2 runs a command, 3 fades out)
+EC_TYPE_MAIL = 4                # EASY_CHAT_TYPE_MAIL: B asks gText_StopGivingPkmnMail instead
+# struct EasyChatScreenTemplate (0x18 bytes): type, numColumns, numRows, frameId, then text pointers
+EC_TEMPLATE_SIZE = 0x18
+EC_TEMPLATE_TITLE = 0x04
+EC_TEMPLATE_INSTRUCTIONS = (0x08, 0x0C)
+EC_TEMPLATE_CONFIRM = (0x10, 0x14)
+EC_TEMPLATES = 10
+# struct Unk203A120 (src/easy_chat.c), at sEasyChatSelectionData: u16 numGroups, u16 groups[22],
+# u16 alphabeticalGroups[27], u16 alphabeticalWordsByGroup[27][270], filler[0x2C], allWords[270], totalWords
+EC_SEL_GROUPS = 0x02
+EC_SEL_ALL_WORDS = 0x3984
+EC_SEL_TOTAL = 0x3BA0
+EC_MAX_WORDS = 270
+# struct EasyChatGroup (8 bytes): wordData (a u16 valueList for the species and move groups, else
+# struct EasyChatWordInfo[12 bytes]: text, alphabeticalOrder, enabled), u16 numWords
+EC_GROUP_SIZE = 8
+EC_WORD_INFO_SIZE = 12
+EC_NUM_GROUPS = 0x16
+EC_SPECIES_GROUPS = (0x00, 0x15)    # EC_GROUP_POKEMON_2, EC_GROUP_POKEMON: gSpeciesNames
+EC_MOVE_GROUPS = (0x12, 0x13)       # EC_GROUP_MOVE_1, EC_GROUP_MOVE_2: gMoveNames
+EC_WORD_UNDEFINED = 0xFFFF
+EC_VISIBLE_ROWS = 4             # rows of groups or words on screen
+EC_BOX = ("MODE", "DELETE", "CANCEL")
+"""The box beside the groups (selectGroupCursorX -1, rows 0 to 2): drawn as sprites with the button
+names SELECT and B beside MODE and CANCEL, so the labels are read from the frames, not from RAM."""
+EC_FOOTER = ("DEL. ALL", "CANCEL", "OK")
+"""The buttons under the phrase (mainCursorRow == numRows): part of the screen's graphics."""
+EC_ALPHABET = (("A", "B", "C", "D", "E", "F", "others"), ("G", "H", "I", "J", "K", "L"),
+               ("M", "N", "O", "P", "Q", "R", "S"), ("T", "U", "V", "W", "X", "Y", "Z"))
+"""The letters in alphabet mode as the screen lays them out (sAlphabetLayout and
+gText_EasyChatKeyboard_*: "others" is letter group 0)."""
 
 # struct TrainerCardData (src/trainer_card.c): u8 mainState at +0; the card reads keys in
 # STATE_HANDLE_INPUT_FRONT (10) and STATE_HANDLE_INPUT_BACK (11)
@@ -654,6 +711,7 @@ _DEBUG_NAMES = (
         "Task_DexScreen_CharacteristicOrder", "Task_DexScreen_CategorySubmenu", "Task_DexScreen_ShowMonPage",
         "Task_RunTrainerSeeFuncList", "Task_RevealTrainer_RunTrainerSeeFuncList", "Task_PrintAndWaitForText",
         "Task_EvolutionScene", "CB2_RegionMap", "Task_RegionMap",
+        "CB2_EasyChatScreen", "Task_InitEasyChat", "Task_RunEasyChat",
     ) + _INTRO_NAMES + _PC_NAMES + _BAG_BUSY_TASKS + _TM_NAMES + _ITEM_USE_CB2)
 
 
@@ -777,6 +835,15 @@ class _Addr:
             "gText_TMCase", "gText_Close", "gText_TMCaseWillBePutAway", "gText_Var1IsSelected", "gText_ThreeHyphens",
             "gText_TeachWhichPokemon", "gText_Able3", "gText_NotAble2", "gText_Learned",
             "gText_Counting_1", "gText_Counting_2And", "gText_Poof")}
+        # The Easy Chat screen (WP2.24)
+        self.ec_ptr = sym("sEasyChatScreen")
+        self.ec_selection_ptr = sym("sEasyChatSelectionData")
+        self.ec_templates = sym("sEasyChatScreenTemplates")
+        self.ec_groups = sym("sEasyChatGroups")
+        self.ec_group_names = sym("sEasyChatGroupNamePointers")
+        self.ec_texts = {name: sym(name) for name in (
+            "gText_QuitEditing", "gText_StopGivingPkmnMail", "gText_AllTextBeingEditedWill",
+            "gText_BeDeletedThatOkay", "gText_ThreeQuestionMarks")}
         self.psa_task_id = sym("sPSATaskId")
         self.message_next_task = sym("sMessageNextTask")
         # The new-game intro (WP7.40)
@@ -2639,6 +2706,232 @@ def _town_map(sig: _Signals) -> ModeState:
                   f"town map mainState {state}, cursor ({x},{y}) moving {moving}")
 
 
+def easy_chat_word(sig: "_Signals", word: int) -> str | None:
+    """The text of an Easy Chat word (CopyEasyChatWord, src/easy_chat.c): None for an empty slot
+    (EC_WORD_UNDEFINED), the species or move name for those groups, else the group's own word;
+    "???" for a word the game itself calls invalid."""
+    if word == EC_WORD_UNDEFINED:
+        return None
+    group, index = word >> 9, word & 0x1FF
+    b, profile = sig.bridge, sig.profile
+    if group in EC_SPECIES_GROUPS:
+        return profile.species_rom_names.get(index, "???")
+    if group in EC_MOVE_GROUPS:
+        return profile.move_rom_names.get(index, "???")
+    if group >= EC_NUM_GROUPS:
+        return "???"
+    entry = b.read_range(sig.a.ec_groups + EC_GROUP_SIZE * group, EC_GROUP_SIZE)
+    data, count = struct.unpack_from("<IH", entry, 0)
+    if index >= count or not _pointer_ok(data):
+        return "???"
+    return _string_at(sig, b.read32(data + EC_WORD_INFO_SIZE * index)) or "???"
+
+
+@dataclass(frozen=True)
+class EasyChatState:
+    """The Easy Chat screen as read from ``sEasyChatScreen`` (WP2.24), kept in a reading's
+    ``debug['easy_chat']`` (as a dict) for the feedback."""
+
+    kind: int                     # EASY_CHAT_TYPE_*: 0 the profile
+    title: str | None             # "PROFILE"
+    state: int                    # EC_STATE_*
+    columns: int
+    rows: int
+    words: tuple[str | None, ...] # the phrase on screen, None for an empty slot
+    saved: tuple[str | None, ...] # the phrase kept in the save block
+    slot: int                     # the slot under the main cursor (0-based), or -1 on the footer
+    footer: int                   # the footer button under the cursor (0 DEL. ALL, 1 CANCEL, 2 OK), or -1
+
+
+def _ec_phrase(words) -> str:
+    return " ".join(w for w in words if w) or "(no words)"
+
+
+def _ec_noun(kind: int) -> str:
+    return "profile" if kind == 0 else "message"
+
+
+def _easy_chat(sig: _Signals) -> ModeState:
+    """The Easy Chat screen (``CB2_EasyChatScreen``, src/easy_chat_2.c; WP2.24): the profile the
+    Pewter City Pokémon Center woman asks for after YES (until WP2.24 "a screen the harness cannot
+    read": Qwen 4 35B guessed buttons for 8 turns there in bench M2). Keys are read while
+    ``Task_RunEasyChat`` is in its state 1 and no fade runs. The screen's own state
+    (``sEasyChatScreen->state``) says what the keys do:
+
+    - the phrase (``easy_chat``): its words in their rows, the footer DEL. ALL / CANCEL / OK, the
+      instructions the screen shows, and what A, B and START do;
+    - the word groups and the words of a group (``easy_chat``): the rows on screen with the box
+      MODE / DELETE / CANCEL beside the groups, or the letters in alphabet mode;
+    - its three yes/no questions (``easy_chat_yes_no``): "Quit editing?" (B, or CANCEL: YES leaves
+      with the phrase kept unchanged), DEL. ALL's and OK's.
+
+    Menus as choices: the phrase with its footer (a grid) and the yes/no questions. The groups and the
+    words of a group are pressed by buttons."""
+    b, a = sig.bridge, sig.a
+    ptr = b.read32(a.ec_ptr)
+    task = sig.task("Task_RunEasyChat")
+    if ptr >> 24 != 0x02 or task is None:
+        return _state(OTHER, "easy_chat", False, None, None, sig, "Easy Chat screen opening")
+    raw = b.read_range(ptr, EC_SIZE)
+    state = raw[EC_STATE]
+    ready = task[0] == EC_TASK_INPUT and not sig.fade
+    detail = "easy_chat_yes_no" if state in (EC_STATE_QUIT, EC_STATE_DELETE_ALL, EC_STATE_CONFIRM) else "easy_chat"
+    ec, text = _easy_chat_text(sig, raw)
+    if ec is not None:
+        sig.extra_debug["easy_chat"] = ec.__dict__ | {"words": list(ec.words), "saved": list(ec.saved)}
+    return _state(OTHER, detail, ready, MENU, text if ready else None, sig,
+                  "Easy Chat task state %d, screen state %d" % (task[0], state))
+
+
+def _easy_chat_text(sig: _Signals, raw: bytes) -> tuple[EasyChatState | None, str | None]:
+    b, a = sig.bridge, sig.a
+    kind, template, columns, rows, state = raw[EC_TYPE], raw[EC_TEMPLATE], raw[EC_COLUMNS], raw[EC_ROWS], raw[EC_STATE]
+    count = raw[EC_NUM_WORDS]
+    if template >= EC_TEMPLATES or not 0 < count <= 9 or columns * rows < count or not 0 < columns <= 3:
+        return None, None
+    tpl = a.ec_templates + EC_TEMPLATE_SIZE * template
+    title = _string_at(sig, b.read32(tpl + EC_TEMPLATE_TITLE)) if b.read32(tpl + EC_TEMPLATE_TITLE) else None
+    words = tuple(easy_chat_word(sig, w) for w in struct.unpack_from("<%dH" % count, raw, EC_BUFFER))
+    saved_ptr = struct.unpack_from("<I", raw, EC_SAVED)[0]
+    saved = tuple(easy_chat_word(sig, w) for w in struct.unpack("<%dH" % count, b.read_range(saved_ptr, 2 * count))) \
+        if saved_ptr >> 24 in (0x02, 0x03) else words
+    col, row = struct.unpack_from("<bb", raw, EC_MAIN_COLUMN)
+    on_footer = row == rows
+    slot = -1 if on_footer else row * columns + col
+    ec = EasyChatState(kind, title, state, columns, rows, words, saved, slot, col if on_footer else -1)
+    noun = _ec_noun(kind)
+    name = title or noun.upper()
+    # the phrase as drawn: its rows (PrintECFields), then the footer
+    cells = [w if w is not None else "(empty)" for w in words]
+    phrase_rows = [cells[r * columns:(r + 1) * columns] for r in range(rows) if r * columns < count]
+    lines: list[str] = []
+    if saved != words:
+        unsaved = f'Not kept yet: your {noun} stays "{_ec_phrase(saved)}" unless you choose OK, then YES.'
+    else:
+        unsaved = None
+    if state in (EC_STATE_FIELDS, EC_STATE_FOOTER):
+        if state == EC_STATE_FIELDS and not 0 <= slot < count or state == EC_STATE_FOOTER and not 0 <= col < 3:
+            return ec, None
+        cursor = (rows, col) if state == EC_STATE_FOOTER else (row, col)
+        instructions = " ".join(s for s in (_string_at(sig, b.read32(tpl + off)) for off in EC_TEMPLATE_INSTRUCTIONS)
+                                if s)
+        keys = (f'A on a word opens the lists of words to replace it. B, or A on CANCEL, asks "Quit editing?": '
+                f'YES there closes this screen and leaves your {noun} unchanged. START, or A on OK, asks whether '
+                f'to keep the {noun} as shown. A on DEL. ALL empties every word.')
+        if all(w is None for w in words):      # Confirm_CreateYesNoMenu: an empty phrase asks to quit instead
+            keys += ' With every word empty, START and OK ask "Quit editing?" instead.'
+        lines.append(f"{name} (a {noun} made of words chosen from lists):")
+        lines.append(grid(phrase_rows + [list(EC_FOOTER)], cursor))
+        if instructions:
+            lines.append(instructions)
+        if unsaved:
+            lines.append(unsaved)
+        lines.append(keys)
+        choices = [Choice(c if w is not None else f"EMPTY SLOT {i + 1}", at=divmod(i, columns))
+                   for i, (w, c) in enumerate(zip(words, cells))]
+        choices += [Choice(label, at=(rows, i)) for i, label in enumerate(EC_FOOTER)]
+        _offer(sig, choices, count + col if state == EC_STATE_FOOTER else slot,
+               _join(f'{name}: the {noun} on screen reads "{_ec_phrase(words)}".', unsaved), layout=GRID,
+               note=(f'Choosing a word opens the lists of words to replace it. CANCEL asks "Quit editing?": YES there '
+                     f'leaves your {noun} unchanged. OK asks whether to keep the {noun} as shown.'))
+        return ec, "\n".join(lines)
+    if state in (EC_STATE_GROUPS, EC_STATE_WORDS):
+        if not 0 <= slot < count:
+            return ec, None
+        now = words[slot]
+        which = f'word {slot + 1} of {count} (now {f"{chr(34)}{now}{chr(34)}" if now else "empty"})'
+        head = f'{name}: the {noun} on screen reads "{_ec_phrase(words)}". Choosing a new {which}.'
+    if state == EC_STATE_GROUPS:
+        x, y = struct.unpack_from("<bb", raw, EC_GROUP_X)
+        above = raw[EC_GROUP_ABOVE]
+        if raw[EC_ALPHA]:
+            rows_shown = [list(r) + [None] * (7 - len(r)) for r in EC_ALPHABET]
+            for i, r in enumerate(rows_shown):
+                r.append(EC_BOX[i] if i < len(EC_BOX) else None)
+            cursor = (y, 7) if x < 0 else (y, x)
+            listing = "Words by first letter:"
+            more = []
+            mode_key = "MODE (or SELECT) lists the words in groups instead"
+            open_what = "a letter's words"
+        else:
+            sel = b.read32(a.ec_selection_ptr)
+            if sel >> 24 != 0x02:
+                return ec, None
+            n = b.read16(sel)
+            if not 0 < n <= EC_NUM_GROUPS:
+                return ec, None
+            groups = struct.unpack("<%dH" % n, b.read_range(sel + EC_SEL_GROUPS, 2 * n))
+            names = [_string_at(sig, b.read32(a.ec_group_names + 4 * g)) if g < EC_NUM_GROUPS else None for g in groups]
+            total_rows = (n - 1) // 2 + 1
+            rows_shown = []
+            for i in range(EC_VISIBLE_ROWS):
+                r = above + i
+                cell = [names[2 * r + c] if 2 * r + c < n else None for c in range(2)] if r < total_rows else [None, None]
+                rows_shown.append(cell + [EC_BOX[i] if i < len(EC_BOX) else None])
+            cursor = (y, 2) if x < 0 else (y, x)
+            listing = "Groups of words:"
+            more = ["(more above)" if above > 0 else None, "(more below)" if above + 4 <= total_rows - 1 else None]
+            mode_key = "MODE (or SELECT) lists the words by first letter instead"
+            open_what = "a group's list of words"
+        body = grid(rows_shown, cursor)
+        keys = (f"A opens {open_what}. {mode_key}. DELETE empties word {slot + 1}. "
+                f"B, or A on CANCEL, goes back to the {noun}.")
+        lines = [head, listing] + ([more[0]] if more and more[0] else []) + [body] \
+            + ([more[1]] if more and more[1] else []) + ([unsaved] if unsaved else []) + [keys]
+        return ec, "\n".join(lines)
+    if state == EC_STATE_WORDS:
+        sel = b.read32(a.ec_selection_ptr)
+        if sel >> 24 != 0x02:
+            return ec, None
+        total = b.read16(sel + EC_SEL_TOTAL)
+        if not 0 < total <= EC_MAX_WORDS:
+            return ec, None
+        x, y = struct.unpack_from("<bb", raw, EC_WORD_X)
+        above, last_row = raw[EC_WORD_ABOVE], raw[EC_WORD_ROWS]
+        first = 2 * above
+        shown = struct.unpack("<%dH" % min(2 * EC_VISIBLE_ROWS, total - first),
+                              b.read_range(sel + EC_SEL_ALL_WORDS + 2 * first, 2 * min(2 * EC_VISIBLE_ROWS, total - first)))
+        labels = [easy_chat_word(sig, w) or "" for w in shown]
+        rows_shown = [labels[2 * i:2 * i + 2] for i in range((len(labels) + 1) // 2)]
+        if raw[EC_ALPHA]:
+            gx, gy = struct.unpack_from("<bb", raw, EC_GROUP_X)
+            letter = EC_ALPHABET[gy][gx] if 0 <= gy < 4 and 0 <= gx < len(EC_ALPHABET[gy]) else None
+            listing = (f"Words starting with {letter}" if letter and letter != "others" else "Other words") \
+                + f" ({total}):"
+        else:
+            gx, gy = struct.unpack_from("<bb", raw, EC_GROUP_X)
+            index = 2 * (gy + raw[EC_GROUP_ABOVE]) + gx
+            sel_n = b.read16(sel)
+            group = b.read16(sel + EC_SEL_GROUPS + 2 * index) if 0 <= index < sel_n else None
+            gname = _string_at(sig, b.read32(a.ec_group_names + 4 * group)) \
+                if group is not None and group < EC_NUM_GROUPS else None
+            listing = f"Words in {gname or 'this group'} ({total}):"
+        body = grid(rows_shown, (y, x))
+        keys = (f"A puts the word under the cursor in place of word {slot + 1}. START and SELECT scroll a page "
+                f"up and down. B goes back to the groups.")
+        lines = [head, listing] + (["(more above)"] if above else []) + [body] \
+            + (["(more below)"] if above + 4 <= last_row else []) + ([unsaved] if unsaved else []) + [keys]
+        return ec, "\n".join(lines)
+    # the three yes/no questions (Cancel_, DelAll_, Confirm_HandleYesNoMenu)
+    if state == EC_STATE_QUIT:
+        message = _string_at(sig, a.ec_texts["gText_StopGivingPkmnMail" if kind == EC_TYPE_MAIL else "gText_QuitEditing"])
+        after = f"YES closes this screen and leaves your {noun} unchanged; NO goes back."
+    elif state == EC_STATE_DELETE_ALL:
+        message = _join(_string_at(sig, a.ec_texts["gText_AllTextBeingEditedWill"]),
+                        _string_at(sig, a.ec_texts["gText_BeDeletedThatOkay"]))
+        message = message.replace("\n", " ") if message else None
+        after = "YES empties every word; NO goes back."
+    else:
+        message = " ".join(s for s in (_string_at(sig, b.read32(tpl + off)) for off in EC_TEMPLATE_CONFIRM) if s)
+        after = f"YES keeps this {noun} and closes the screen; NO goes back."
+    if not message:
+        return ec, None
+    cursor = _menu_cursor(sig)
+    shown = f'{name}: "{_ec_phrase(words)}"'
+    return ec, _join(shown, message, _column(sig, ["YES", "NO"], cursor, f"{shown}\n{message}", wraps=False,
+                                             note=after), after)
+
+
 def _player_pc(sig: _Signals) -> ModeState | None:
     """The player's PC in the field (src/player_pc.c): the top menu (ITEM STORAGE, MAILBOX, TURN
     OFF) under "What would you like to do?", and item storage's menu (WITHDRAW ITEM, DEPOSIT ITEM,
@@ -2962,6 +3255,10 @@ def read_mode(bridge, profile, *, menu: bool = False) -> ModeState:
     the party menu in TM mode ("Teach which POKéMON?", each Pokémon with ABLE!, NOT ABLE! or LEARNED in
     place of its HP), the party menu's yes/no boxes of a move to replace and "X learned Y!", and the
     item scene (``item_scene``, CB2_PSA: "Machine set!", "X forgot Y.", "POTION was used on X.").
+    The Easy Chat screen (WP2.24, ``_easy_chat``: the profile of the Pewter City Pokémon Center woman):
+    the phrase with its footer DEL. ALL / CANCEL / OK and what the keys do (``easy_chat``), the groups of
+    words or the letters with the box MODE / DELETE / CANCEL, the words of a group, and its three yes/no
+    questions (``easy_chat_yes_no``); its state is kept in ``debug['easy_chat']`` for the feedback.
     The new-game intro (WP7.40, ``_new_game``): the CONTROLS and Pikachu pages and Oak's speech
     (``dialog``), BOY / GIRL and the rival's list of names (``multichoice``), "So your name is X."
     and "...Er, was it X?" (``yes_no``), the rest of its scenes (``cutscene``).
@@ -3077,6 +3374,8 @@ def _read_mode(bridge, profile, a: _Addr, menu: bool = False) -> ModeState:
         return _tm_case(sig)
     if sig.is_(sig.cb2, "CB2_PSA"):
         return _item_scene(sig)
+    if sig.is_(sig.cb2, "CB2_EasyChatScreen"):    # WP2.24
+        return _easy_chat(sig)
     if sig.is_(sig.cb2, *_ITEM_USE_CB2):
         return _state(OTHER, "transition", False, None, None, sig, "between the party menu and the item scene")
     if sig.is_(sig.cb2, *_TRANSITION_CB2):
