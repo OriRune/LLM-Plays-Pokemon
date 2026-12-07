@@ -1677,6 +1677,7 @@ class _Trial:
         self.adapter_text = self.adapter.prompt_text()
         goal_notes = self._goal_notes()
         game_knowledge = self._game_knowledge()   # asked every turn, shown under help.game_knowledge (WP8.33)
+        battle_record = self._battle_record()     # asked every turn, shown under help.battle_record (WP8.45)
         # The explore action (help.explore_action): offered on a turn that shows a stuck notice (the
         # nudge, an area notice or an escalation: all in status.nudge or the escalation) and a few after.
         explore_on = self.config.help.explore_action
@@ -1727,6 +1728,7 @@ class _Trial:
             step_text=step_text,
             claims=claims,
             claim_test_offer=test_text,
+            battle_record=battle_record.get("facts_text") if battle_record else None,
         )
         self.recall = ()
         self.knowledge_notice = None
@@ -1810,6 +1812,11 @@ class _Trial:
         record.extra["asked_text"] = observation.asked_text  # logged whatever asked_line says
         if game_knowledge is not None:
             record.extra["game_knowledge"] = game_knowledge  # logged whatever game_knowledge says (WP8.33)
+        if battle_record is not None:  # logged whatever battle_record says (WP8.45); only on turns with lines
+            record.extra["battle_record"] = {
+                "lines": battle_record["lines"], "goal": battle_record.get("goal"),
+                "shown": bool(getattr(self.config.help, "battle_record", False) and self.config.help.ram_facts
+                              and self.config.help.knowledge_base)}
         team, opposing = _members(observation.team), _members(observation.opposing)
         record.extra["team"] = team  # for the watch window and viewer; never in the prompt
         record.extra["opposing"] = opposing
@@ -2589,6 +2596,26 @@ class _Trial:
         except Exception:  # noqa: BLE001 - a broken section must never cost a turn
             return None
         return text if isinstance(text, str) and text.strip() else None
+
+    def _battle_record(self) -> dict[str, Any] | None:
+        """The adapter's optional ``battle_record`` (WP8.45) for this prompt: ``{"lines", "goal", "facts_text"}``
+        while the player is in a wild battle under a goal about catching, asked with the pinned goals, goals and
+        side goals on every prompt whatever the switches say (the adapter also uses the goals to mark whether a
+        battle began while catching; ``build_prompt`` shows the facts with the lines only under
+        ``battle_record``). A missing method, a malformed answer or any failure gives None; it must read only."""
+        method = getattr(self.adapter, "battle_record", None)
+        if method is None:
+            return None
+        words: list[str] = []
+        if self.knowledge is not None:
+            words = list(self.knowledge.pinned) + list(self.knowledge.goals) + list(self.knowledge.side_goals)
+        try:
+            out = method(words)
+        except Exception:  # noqa: BLE001 - a broken record must never cost a turn
+            return None
+        if not isinstance(out, dict) or not out.get("lines") or not isinstance(out.get("facts_text"), str):
+            return None
+        return out
 
     def _stale_goals(self, turn: int) -> list[str]:
         """The goals and side goals written ``prompt.goal_stale_turns`` turns ago or more (none when that is 0)."""
