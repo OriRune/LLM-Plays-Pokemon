@@ -457,4 +457,17 @@ SYMBOLS = {
     "GetQuestLogState":                                           (0x08110AB4, 0x14),  # g
     "gCurrentMove":                                               (0x02023D4A, 0x2),  # g
     "gBattlerTarget":                                             (0x02023D6C, 0x1),  # g
+    "CB2_EasyChatScreen":                                         (0x080FEC0C, 0x16),  # l
+    "Task_InitEasyChat":                                          (0x080FEC54, 0x3C),  # l
+    "Task_RunEasyChat":                                           (0x080FEC90, 0xF0),  # l
+    "sEasyChatScreen":                                            (0x0203ACE8, 0x4),  # l
+    "sEasyChatSelectionData":                                     (0x020399BC, 0x4),  # l
+    "sEasyChatScreenTemplates":                                   (0x0843F2AC, 0xF0),  # l
+    "sEasyChatGroups":                                            (0x083ECED4, 0xB0),  # l
+    "sEasyChatGroupNamePointers":                                 (0x083EDF98, 0x58),  # l
+    "gText_ThreeQuestionMarks":                                   (0x0841E093, 0x4),  # g
+    "gText_QuitEditing":                                          (0x084189E0, 0xE),  # g
+    "gText_StopGivingPkmnMail":                                   (0x084189EE, 0x1E),  # g
+    "gText_AllTextBeingEditedWill":                               (0x08418937, 0x1F),  # g
+    "gText_BeDeletedThatOkay":                                    (0x08418956, 0x1A),  # g
 }

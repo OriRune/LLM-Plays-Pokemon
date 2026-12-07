@@ -144,8 +144,9 @@ def test_places_are_named_in_full_and_a_short_name_sent_is_still_understood():
 
 # --- 5. a skipped turn says what was wrong ----------------------------------------------------------
 
-T1998 = ('{"comment": "Going in circles.", "reasoning": "I am stuck.", "actions": [{"recall": ["mt_moon_structure"]}, '
-         '{"walk_to": [35, 23]}]}')
+T1998 = ('{"comment": "Going in circles.", "reasoning": "I am stuck.", "actions": [{"recall": ["mt_moon_structure"]}]}')
+"""T1998's reply without the walk_to it also sent: since WP2.24 a recall sent as an action beside another action
+is moved to the reply's recall (``reply`` rule 11b), and only a reply with nothing else is refused."""
 T3263 = '{"reasoning": "Let me recall.", "actions": [], "recall": ["cerulean_path_plan"], "next": "Recall."}'
 
 

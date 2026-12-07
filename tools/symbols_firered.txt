@@ -506,3 +506,18 @@ GetQuestLogState                # src/quest_log.c: the special goto_if_questlog 
 # --- WP2.23: who ended a battle with outcome 5, B_OUTCOME_PLAYER_TELEPORTED (harness/gen3/reader.py) ---
 gCurrentMove                    # u16: the move being executed (battle_main.c); kept until the next battle starts
 gBattlerTarget                  # u8: the target of the move being executed (battle_main.c)
+
+# --- WP2.24: the Easy Chat screen (the profile, harness/gen3/mode.py) ---
+CB2_EasyChatScreen              # src/easy_chat_2.c: the screen's main callback
+Task_InitEasyChat               # src/easy_chat_2.c: the task while the screen is built
+Task_RunEasyChat                # src/easy_chat_2.c: data[0] 1 reads keys, 2 runs a command, 3 fades out and closes
+sEasyChatScreen                 # struct EasyChatScreen * (src/easy_chat_2.c): state, cursors, ecWordBuffer[9]
+sEasyChatSelectionData          # struct Unk203A120 * (src/easy_chat.c): numGroups, groups[], allWords[270], totalWords
+sEasyChatScreenTemplates        # const struct EasyChatScreenTemplate[10] (src/easy_chat_2.c), 0x18 bytes each
+sEasyChatGroups                 # const struct EasyChatGroup[22] (src/easy_chat.c), 8 bytes each: wordData, numWords, numEnabledWords
+sEasyChatGroupNamePointers      # const u8 *[22] (src/easy_chat.c): "POKéMON", "TRAINER", ...
+gText_ThreeQuestionMarks        # "???": what CopyEasyChatWord writes for an invalid word
+gText_QuitEditing               # "Quit editing?" (the question B or CANCEL asks; GetEasyChatConfirmCancelText)
+gText_StopGivingPkmnMail        # the same question for mail
+gText_AllTextBeingEditedWill    # "All text being edited will" (DEL. ALL's question, first line)
+gText_BeDeletedThatOkay         # "be deleted. Is that okay?"
