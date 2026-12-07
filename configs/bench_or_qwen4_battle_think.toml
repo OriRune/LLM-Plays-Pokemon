@@ -1,0 +1,45 @@
+# Thinking in battle (Dec 6, 2026, the user's question): hosted Qwen 4 35B-A3B on Featherless (rule 9's exception;
+# key only in OPENROUTER_API_KEY; not 1:1 with the local quant), the help of configs/bench_or_qwen36_chain.toml.
+# Two arms that differ only in thinking_on_demand: "demand" thinks only on a notice or after an invalid reply (as
+# every battle test so far), "think" thinks on every play call (capped at 2,000 thinking tokens). Battles B4 to B7.
+
+[model]
+base_url = "https://openrouter.ai/api/v1"
+allow_remote_url = true
+api_key_env = "OPENROUTER_API_KEY"
+name = "qwen/qwen4-35b-a3b"
+provider = ["featherless"]
+temperature = 0.2
+max_tokens = 500
+thinking = "medium"
+thinking_style = "reasoning_effort"
+thinking_max_tokens = 2000
+thinking_reflections = "none"
+outage_wait_s = 120
+request_timeout_s = 120.0
+json_schema = false
+
+[help]
+preset = "full"
+notes = false
+commentary = true
+knowledge_base = true
+reflection = true
+side_goals = true
+pathfinder = true
+walk_around = true
+place_notes = true
+thinking_on_demand = false
+explore_target = true
+menu_choice = true
+
+[run]
+scenario = "open_run"
+trials = 1
+rom_path = "../Pokemon Fire Red.gba"
+runs_dir = "../runs"
+base_seed = 1000
+
+[prompt]
+map_style = "rays"
+choice_types = false
