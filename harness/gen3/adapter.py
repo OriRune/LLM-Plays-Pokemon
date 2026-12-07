@@ -173,6 +173,7 @@ from harness.gen3.places import PlaceGuide
 from harness.gen3.profiles import profile_for
 from harness.gen3.reader import Reader
 from harness.gen3.scenarios import scenario_table
+from harness.gen3.stopwatch import Values as StopValues, stop_watch
 from harness.gen3.team import TeamTracker
 from harness.gen3.tilemap import STYLES as MAP_STYLES, TileMap, coord_row, read_tilemap, render
 
@@ -229,7 +230,8 @@ def _story(facts: Facts, story_bytes: tuple[bytes, bytes], reached, profile) -> 
     and the story vars less the quest log's bookkeeping, and the milestones reached (latched, ``reached``,
     with those that hold now: ``reached_viridian_city`` and ``left_house`` come and go with the map), which
     change when an item ball is taken, a trainer beaten or a scene played; None on a reading without
-    progress (a lag frame). A change clears the memory's stops."""
+    progress (a lag frame). A change clears the memory's stops that nothing readable decides (WP7.54: the
+    others go when their own flags and vars change, ``_stop_watch``)."""
     if not facts.progress:
         return None
     return stop_story(*story_bytes, set(reached) | set(facts.milestones_now), profile)
@@ -335,6 +337,18 @@ class Gen3Adapter:
 
     # --- exploration memory ---------------------------------------------------------
 
+    def _stop_watch(self):
+        """What decides each stop, for ``Explorer.update`` (WP7.54): (map key, tile) -> (the values of the
+        flags and vars that decide a stop there, whether a coord event there fires now), or None when nothing
+        readable decides it. The save block's flags and vars are read once, at the first stop asked about.
+        Not on a lag frame (the save block may be half-moved): the caller passes None then."""
+        values = StopValues(self._flags)
+
+        def watch(key: str, tile: tuple[int, int]):
+            w = stop_watch(self.bridge, self.profile, key, tile)
+            return None if w is None else values.of(w)
+        return watch
+
     def _on_reading(self, facts: Facts, button: Button | None) -> None:
         if facts.data.get("intro"):
             # The new-game intro (WP7.40): no map is loaded, so there is nothing to explore, nobody to
@@ -357,7 +371,8 @@ class Gen3Adapter:
                                               read_sign(self.bridge, self.profile, facts), s.facing,
                                               field_text, facts.dialog_text if field_text else None,
                                               _story(facts, story_bytes, self.tracker.all_true(), self.profile),
-                                              lambda t: coord_row(self.bridge, self.profile, t))
+                                              lambda t: coord_row(self.bridge, self.profile, t),
+                                              self._stop_watch() if facts.progress else None)
         self._novelty |= novelty_tokens(facts, tm, size)
         self._reading = (facts, tm)
         self._battle_watch.see(facts)

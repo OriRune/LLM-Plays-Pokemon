@@ -564,7 +564,23 @@ class Recipe:
     """A knowledge sidecar to use in place of the checkpoint's (a path under the repository root,
     ``states/bench/memory/``): the same save and exploration memory with a memory written by hand. The
     user's test of Dec 5, 2026 (M1C, M1F): is the Qwen 4 game's stall its false memory?"""
+    stops: tuple[dict[str, Any], ...] = ()
+    """Stops put into the exploration memory before it is saved (``Explorer.record_stop``), each
+    ``{"map": "3.1", "tile": [36, 11], "text": ..., "times": 2, "behind": [[35, 11]]}``: as meeting it ``times``
+    times in a row would have recorded it, with what decides it read from the save's own flags and vars
+    (WP7.54). The user's decision of Dec 6, 2026 (M2, M2C, M2F): the M1 saves hold no record of the locked
+    Viridian Gym door, so the target named it from Route 3, Route 4 and Mt. Moon."""
     note: str = ""
+
+
+VIRIDIAN_GYM_DOOR_STOP = {
+    "map": "3.1", "tile": [36, 11], "times": 2,
+    # the box the coord event at (36,11) shows (ViridianCity_EventScript_GymDoorLocked, data/maps/ViridianCity/
+    # text.inc), as the M1 seed-1 trial's memory recorded it at turn 4950 (tests/fixtures/wp751/m1_turn4950.state)
+    "text": "VIRIDIAN GYM's doors are locked…",
+    "behind": [[35, 11]],     # what that trial's walks in Viridian City found only past it
+}
+"""The locked Viridian Gym door's stop, met twice (firm: ``explore.FIRM_STOP_TIMES``), for M2, M2C and M2F."""
 
 
 RECIPES: dict[str, Recipe] = {
@@ -639,6 +655,21 @@ RECIPES: dict[str, Recipe] = {
                                     "checkpoints/turn_004850.state", memory=True,
                                     knowledge_file="states/bench/memory/m1f_no_knowledge.knowledge.json",
                                     note="as m1_moon_memory, with no knowledge (the exploration memory kept)"),
+    # WP7.54, the user's decision of Dec 6, 2026: M1, M1C and M1F with the locked Viridian Gym door's stop in the
+    # exploration memory (met twice), so the door reads "tried, did not open" and is not a target from afar.
+    "m2_moon_memory": Recipe("20261205-023304_Qwen4-35B-A3B-UD-Q4_K_M_resume_full", "checkpoints/turn_004850.state",
+                             memory=True, stops=(VIRIDIAN_GYM_DOOR_STOP,),
+                             note="as m1_moon_memory, with the Viridian Gym door's stop"),
+    "m2c_moon_corrected": Recipe("20261205-023304_Qwen4-35B-A3B-UD-Q4_K_M_resume_full",
+                                 "checkpoints/turn_004850.state", memory=True,
+                                 knowledge_file="states/bench/memory/m1c_corrected.knowledge.json",
+                                 stops=(VIRIDIAN_GYM_DOOR_STOP,),
+                                 note="as m1c_moon_corrected, with the Viridian Gym door's stop"),
+    "m2f_moon_no_knowledge": Recipe("20261205-023304_Qwen4-35B-A3B-UD-Q4_K_M_resume_full",
+                                    "checkpoints/turn_004850.state", memory=True,
+                                    knowledge_file="states/bench/memory/m1f_no_knowledge.knowledge.json",
+                                    stops=(VIRIDIAN_GYM_DOOR_STOP,),
+                                    note="as m1f_moon_no_knowledge, with the Viridian Gym door's stop"),
     "e5_heal": Recipe("20261130-185513_openai-gpt-6-luna_open_run_full", "checkpoints/turn_000050.state", 76,
                       note="GPT-6 Luna run; Bulbasaur at 3/25 beside the Pokémon Center"),
 }
@@ -737,6 +768,10 @@ def build_one(name: str, recipe: Recipe, from_runs: Path, out_dir: Path) -> list
     for old in out_dir.glob(f"{name}.state*"):
         old.unlink()
     facts = adapter.observe().facts
+    if recipe.stops and not recipe.memory:
+        raise ValueError("stops need a save with memory")
+    for stop in recipe.stops:
+        lines.append("  " + add_stop(adapter, stop))
     if recipe.memory:
         adapter.save_checkpoint(dst)
         source = trial_dir / (recipe.memory_from or recipe.checkpoint)
@@ -771,6 +806,20 @@ def build_one(name: str, recipe: Recipe, from_runs: Path, out_dir: Path) -> list
         adapter.bridge.save_state(dst)
     lines.append("  facts: " + describe_facts(facts))
     return lines
+
+
+def add_stop(adapter, stop: dict[str, Any]) -> str:
+    """Put ``stop`` (``Recipe.stops``) into the adapter's exploration memory; returns a line saying what was put
+    there. What decides it is read from the game now, through the same reader as play (``Gen3Adapter._stop_watch``):
+    a stop whose coord event would not fire in this save is refused (the recipe no longer fits it)."""
+    key, tile = stop["map"], tuple(stop["tile"])
+    watch = adapter._stop_watch()
+    now = watch(key, tile)
+    if now is None or not now[1]:
+        raise ValueError(f"stops: no coord event at {key} {tile} that fires in this save")
+    adapter.explorer.record_stop(key, tile, stop["text"], stop["times"], stop.get("behind", ()), watch)
+    decided = ", ".join(f"{i:#x}={v}" for i, v in sorted(now[0].items()))
+    return (f"stop put into the memory: {key} {tile} {stop['text']!r}, met {stop['times']} times; decided by {decided}")
 
 
 GOAL_KEYED = ("goals_written", "side_goals_written", "goals_reviewed", "side_goals_reviewed", "goals_laddered")

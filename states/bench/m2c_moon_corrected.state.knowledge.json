@@ -1,0 +1,206 @@
+{
+ "v": 1,
+ "goals": [
+  "Reach Cerulean City by going through Mt. Moon to Route 4"
+ ],
+ "entries": [
+  {
+   "name": "move learning",
+   "text": "When a Pokémon has four moves, the game asks YES/NO to delete a move for a new one. Choosing YES opens the move list to pick which to forget.",
+   "written": 296,
+   "changed": 296,
+   "basis": "saw",
+   "place": "Viridian Forest"
+  },
+  {
+   "name": "pokemon center healing",
+   "text": "At a Pokémon Center, walk to the nurse and press A, then YES: the whole party is healed for free (HP, PP and status such as paralysis). Pokémon Centers: Viridian City door (26,26), Pewter City door (17,25), Route 4 door (12,5).",
+   "written": 327,
+   "changed": 327,
+   "basis": "saw",
+   "place": "Viridian Forest"
+  },
+  {
+   "name": "viridian forest exit",
+   "text": "Walking north through Viridian Forest exits to Route 2 and then north into Pewter City.",
+   "written": 379,
+   "changed": 379,
+   "basis": "saw",
+   "place": "Pewter City"
+  },
+  {
+   "name": "Pewter Mart",
+   "text": "Pewter Mart sells Poké Ball ¥200, Potion ¥300, Antidote ¥100, Parlyz Heal ¥200, Awakening ¥250, Burn Heal ¥250.",
+   "written": 419,
+   "changed": 419,
+   "basis": "saw",
+   "place": "Pewter City"
+  },
+  {
+   "name": "running shoes",
+   "text": "Received RUNNING SHOES from Oak's Aide in Pewter City (east area). Hold B to run where there's room.",
+   "written": 640,
+   "changed": 640,
+   "basis": "saw",
+   "place": "Pewter City"
+  },
+  {
+   "name": "mt_moon_1f_exit_route4",
+   "text": "Mt. Moon 1F has no north exit. Its exits are: the Route 4 exit at (18,37) in the south, and stairs down to B1F at (5,6), (19,14) and (31,16).",
+   "written": 910,
+   "changed": 2408,
+   "basis": "saw",
+   "place": "Route 4"
+  },
+  {
+   "name": "team_rocket_cerulean",
+   "text": "A gentleman in the Route 4 Pokémon Center said TEAM ROCKET attacks CERULEAN citizens.",
+   "written": 1034,
+   "changed": 1034,
+   "basis": "told",
+   "place": "Route 4 - Pokémon Center 1F"
+  },
+  {
+   "name": "water_gun_type_matchups",
+   "text": "Water Gun was super effective against Geodude (rock) and not very effective against Bulbasaur (grass).",
+   "written": 1852,
+   "changed": 2759,
+   "basis": "saw",
+   "place": "Route 22"
+  },
+  {
+   "name": "antidote_not_paralysis_cure",
+   "text": "Antidote only cures poison, not paralysis. Paralysis must be cured at a Pokémon Center or with Parlyz Heal item.",
+   "written": 1893,
+   "changed": 1893,
+   "basis": "saw",
+   "place": "Mt. Moon - 1F"
+  },
+  {
+   "name": "mt_moon_structure",
+   "text": "Mt. Moon has multiple floors: 1F connects to Route 4 (south), B1F, and B2F. The exit to Cerulean City should be at the top/north of the mountain.",
+   "written": 1964,
+   "changed": 1964,
+   "basis": "guess",
+   "place": "Mt. Moon - 1F"
+  },
+  {
+   "name": "route_4_map_width",
+   "text": "Route 4's map is 108 tiles wide (x 0 to 107). I have only seen as far east as about x=28; nothing further east has been seen.",
+   "written": 2186,
+   "changed": 2186,
+   "basis": "saw",
+   "place": "Route 4"
+  },
+  {
+   "name": "route_4_blocked_tiles",
+   "text": "On Route 4 near the Pokémon Center and the Mt. Moon entrance, I could not move east past x=20-21 in y=5-14 (blocked at (21,6), (21,9), (21,10), (22,10)).",
+   "written": 2245,
+   "changed": 2245,
+   "basis": "saw",
+   "place": "Route 4"
+  },
+  {
+   "name": "brock_cerulean_gym_hint",
+   "text": "Brock said: 'Go to the GYM in CERULEAN and test your abilities.' This suggests I need to reach Cerulean City next.",
+   "written": 2321,
+   "changed": 2321,
+   "basis": "told",
+   "place": "Pewter City"
+  },
+  {
+   "name": "team_rocket_mt_moon_phone",
+   "text": "Someone on the phone in Pewter Pokémon Center said TEAM ROCKET is at MT. MOON.",
+   "written": 2321,
+   "changed": 2321,
+   "basis": "told",
+   "place": "Pewter City"
+  },
+  {
+   "name": "route_2_north_exit",
+   "text": "Route 2 north part: the only exits are the Viridian Forest north entrance mats at (5,13)/(6,13) and the Pewter City edge. The east side is walled off at x=12, and a small tree at (11,13) can be CUT down.",
+   "written": 2371,
+   "changed": 4678,
+   "basis": "saw",
+   "place": "Route 2"
+  },
+  {
+   "name": "route_4_exits_seen",
+   "text": "Route 4, the part I have seen: exits are the Mt. Moon entrance at (19,5), the Pokémon Center door at (12,5), and the south edge x=8 to 15 that leads to Route 3.",
+   "written": 2396,
+   "changed": 4659,
+   "basis": "saw",
+   "place": "Route 4"
+  },
+  {
+   "name": "static_ability_effect",
+   "text": "A wild Pikachu's STATIC can paralyze Wartortle when I hit it with Tackle (the game said \"Wild PIKACHU's STATIC paralyzed WARTORTLE!\").",
+   "written": 2689,
+   "changed": 2689,
+   "basis": "saw",
+   "place": "Viridian Forest"
+  },
+  {
+   "name": "route_23_blocked_by_policeman",
+   "text": "Route 23: the policeman at (15,149) will not let me pass north without the Cascade Badge. The way in is from Route 22 - North Entrance at (8,153). The policeman in Route 22 - North Entrance at (8,2) let me through with the Boulder Badge.",
+   "written": 2815,
+   "changed": 4607,
+   "basis": "saw",
+   "place": "Route 23"
+  },
+  {
+   "name": "viridian_gym_locked",
+   "text": "Viridian City Gym: the door at (36,10) is locked (\"VIRIDIAN GYM's doors are locked…\"), and the old man at (34,11) says \"This POKéMON GYM is always closed.\"",
+   "written": 2834,
+   "changed": 2834,
+   "basis": "told",
+   "place": "Viridian City"
+  },
+  {
+   "name": "viridian_mart_inventory",
+   "text": "Viridian City Mart sells Poké Ball ¥200, Potion ¥300, Antidote ¥100 and Parlyz Heal ¥200.",
+   "written": 2914,
+   "changed": 4428,
+   "basis": "saw",
+   "place": "Viridian City - House"
+  }
+ ],
+ "goals_written": {
+  "Reach Cerulean City by going through Mt. Moon to Route 4": {
+   "turn": 1579,
+   "place": "Mt. Moon - 1F"
+  }
+ },
+ "places": {
+  "Route 2": [
+   {
+    "text": "Route 2 north part: east side is walled off (x12 blocked), the (17,11) entrance is unreachable from here. North edge leads to Pewter, exit mat at (5,13) lead...",
+    "turn": 4281
+   }
+  ],
+  "Pewter City": [
+   {
+    "text": "Pewter City: the south exit at x=20..23 goes to Route 2; the east edge at y=20..22 leads to Route 3; the Gym door is at (15,16).",
+    "turn": 4691
+   }
+  ],
+  "Mt. Moon - B2F": [
+   {
+    "text": "Mt. Moon B2F south part (reached by the stairs at B1F (26,36)): it is bounded by a ledge down at y=34 that I could not reach from above, and its only exit is the stairs at (17,31) back up to B1F.",
+    "turn": 3391
+   }
+  ],
+  "Mt. Moon - B1F": [
+   {
+    "text": "Mt. Moon B1F stairs: (3,3), (25,4) and (43,21) lead up to 1F; (17,5), (22,18) and (26,36) lead down to B2F, and (26,36) leads to B2F's south part.",
+    "turn": 3668
+   }
+  ],
+  "Route 4 - Pokémon Center 2F": [
+   {
+    "text": "2F is the Wireless/Cable Club floor; the Direct Corner and both doors require a link cable or wireless adapter that I don't have, so it is a dead end.",
+    "turn": 3716
+   }
+  ]
+ }
+}
