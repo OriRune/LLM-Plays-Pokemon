@@ -55,8 +55,11 @@ _OUTCOME_CAT = {
     "lost": ("Battles lost", 6),
     "ran": ("Ran from", 10),
     "mon fled": ("The foe fled from", 11),
+    "mon teleported": ("The foe fled from", 11),     # since WP2.23 the foe's Teleport (outcome 5)
     "caught": ("Caught", 9),
 }
+# "teleported" stays under "Battles that ended": in records before WP2.23 it was every outcome 5, the foe's
+# Teleport included (every known case was a wild Abra's).
 
 
 def _point(cat: str, text: str, rank: int, place: str | None, n: int = 1, key: str | None = None,

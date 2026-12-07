@@ -134,6 +134,21 @@ GENDERS = ("boy", "girl")  # MALE 0, FEMALE 1
 BATTLE_OUTCOMES = {0: "none", 1: "won", 2: "lost", 3: "drew", 4: "ran", 5: "teleported",
                    6: "mon fled", 7: "caught", 8: "no safari balls", 9: "forfeited",
                    10: "mon teleported"}
+B_OUTCOME_PLAYER_TELEPORTED = 5
+# WP2.23: despite its name, FireRed sets outcome 5 for every wild battle a move ended by taking a
+# battler out (data/battle_scripts_1.s): BattleScript_EffectTeleport, whoever used Teleport ("{attacker}
+# fled from battle!"), and BattleScript_SuccessForceOut, a Roar or Whirlwind of either side.
+# B_OUTCOME_MON_TELEPORTED (10) is never set. Who left is told by gBattlerAttacker and gBattlerTarget,
+# which the battle keeps until the next battle starts (verified in the emulator, also after walking;
+# gCurrentMove is cleared the frame after the outcome is set): Teleport's target is its user
+# (MOVE_TARGET_USER), a force-out's target is the other side. Battlers 0 and 2 are the player's side
+# (GetBattlerSide: battler & 1). Names by (side of the move's user, side of its target):
+OUTCOME_5 = {
+    (0, 0): "teleported",          # the player's Pokémon used Teleport
+    (1, 1): "mon teleported",      # the wild Pokémon used Teleport (named as outcome 10)
+    (1, 0): "blown away",          # the wild Pokémon's Roar or Whirlwind blew the player's Pokémon out
+    (0, 1): "mon blown away",      # the player's Roar or Whirlwind blew the wild Pokémon away
+}
 
 BADGE_FLAGS = tuple(f"FLAG_BADGE0{i}_GET" for i in range(1, 9))
 
@@ -350,6 +365,8 @@ class Reader:
         self._avatar = profile.symbol("gPlayerAvatar")
         self._party_count = profile.symbol("gPlayerPartyCount")
         self._battle_outcome = profile.symbol("gBattleOutcome")
+        self._battler_attacker = profile.symbol("gBattlerAttacker")
+        self._battler_target = profile.symbol("gBattlerTarget")
         self._special_flags = profile.symbol("sSpecialFlags")  # u8[16], flags 0x4000..0x407F
         self._special_vars = profile.symbol("gSpecialVars")  # u16 *const[], vars 0x8000..
         self._badge_ids = tuple(profile.flag_id(name) for name in BADGE_FLAGS)
@@ -472,8 +489,19 @@ class Reader:
         Not save data: an EWRAM battle global that the game zeroes when a battle starts
         and sets when it ends, so it describes the last battle until the next one begins.
         It is the only RAM value that tells a won first rival battle from a lost one;
-        the story flags are set either way (see Story.rival_battle_done)."""
-        return _outcome(self.bridge.read8(self._battle_outcome))
+        the story flags are set either way (see Story.rival_battle_done).
+
+        Outcome 5 is named by whose move ended the battle (``OUTCOME_5``): ``teleported`` (the
+        player's Teleport), ``mon teleported`` (the foe's), ``blown away`` (the foe's Roar or
+        Whirlwind) or ``mon blown away`` (the player's)."""
+        return self._outcome(self.bridge.read8(self._battle_outcome))
+
+    def _outcome(self, value: int) -> str:
+        if value & 0x7F != B_OUTCOME_PLAYER_TELEPORTED:
+            return _outcome(value)
+        user = self.bridge.read8(self._battler_attacker)
+        target = self.bridge.read8(self._battler_target)
+        return OUTCOME_5.get((user & 1, target & 1), "teleported")
 
     # -- player ----------------------------------------------------------------------
 
@@ -597,7 +625,7 @@ class Reader:
             options=decode_options(mode, word),
             money=money, coins=coins, badges=badges, badge_count=sum(badges),
             bag=bag, pc_items=pc, party_count=party_count, dex_seen=seen, dex_owned=owned,
-            last_battle_outcome=_outcome(outcome),
+            last_battle_outcome=self._outcome(outcome),
             story=self._story(flags, var_data, bag),
             progress=_progress(money, head[SB1_BAG_ITEMS:SB1_SEEN1], key, flags, var_data),
         )

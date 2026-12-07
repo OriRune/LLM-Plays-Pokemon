@@ -502,3 +502,7 @@ BattleScript_MoveUsedUnfroze
 # --- WP7.54: what decides a stop (harness/gen3/stopwatch.py) ---
 gSpecials                       # data/specials.inc: the special functions the script command special calls by index
 GetQuestLogState                # src/quest_log.c: the special goto_if_questlog calls (a quest log replay, never the player at a stop)
+
+# --- WP2.23: who ended a battle with outcome 5, B_OUTCOME_PLAYER_TELEPORTED (harness/gen3/reader.py) ---
+gCurrentMove                    # u16: the move being executed (battle_main.c); kept until the next battle starts
+gBattlerTarget                  # u8: the target of the move being executed (battle_main.c)

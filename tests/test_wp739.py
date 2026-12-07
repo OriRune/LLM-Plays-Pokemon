@@ -64,6 +64,9 @@ _OLD_FORMS = [      # new words -> the words logged before WP7.39, in this order
     (re.compile(r" " + _XY + r" is in the (?:[a-z-]+ part|part around " + _XY + r") of this place: [^.]*\."), ""),
     (re.compile(r"(no tile next to it can be reached from here[^.]*\.) In .+?, " + _XY + r" is .+?\.(?= The |$)"),
      r"\1"),
+    # WP2.23: outcome 5 told by whose move ended the battle; before, every one read "you teleported away"
+    (re.compile(r"the battle ended: (?:the wild [^,:]+? teleported away|the wild [^,:]+? blew [^,:]+? out of the "
+                r"battle|your [^,:]+? blew the wild [^,:]+? away)"), "the battle ended: you teleported away"),
     # WP7.50: the game moving the player after their last move, and a party fully healed
     (re.compile(r" The game moved you to " + _XY + r"\."), ""),
     (re.compile(r" Your party is fully healed: HP and PP are full and no status conditions are left\."), ""),
