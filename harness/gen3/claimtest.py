@@ -10,8 +10,11 @@ claim is about that the game has not shown yet.
 
 ``offer(ex, here, at, ways, text, written, about)`` answers the adapter's ``claim_test_offer``. The places a
 claim is about are those ``claims.claim_places`` gives (``harness/gen3/claims.py``: the place a goal's tag
-names, then the places the text names, else where its coordinates point or where it was written). Of each
-place's maps, and of a map of several parts each part known (WP7.43, WP7.55), in that order, the first that
+names, then the places the text names, else where its coordinates point or where it was written), of the places
+the text names only those it makes its claim about, never one named as where a way goes or listed after an
+"only" (WP8.50: "Route 2 north part ... dead end - only exits are south to Viridian Forest" had been tested
+against Viridian Forest's west side). Of each place's maps, and of a map of several parts each part known
+(WP7.43, WP7.55) or only the part the text or the place names (``_claim_parts``), in that order, the first that
 has both:
 
 - (a) a way the player has gone through to it: over the exits used in the direction they were used and the
@@ -47,7 +50,7 @@ from collections import deque
 from typing import Any
 
 from harness.gen3 import parts as _parts
-from harness.gen3.claims import _used_edges, claim_places
+from harness.gen3.claims import _PART_TAIL, _bare, _folded, _used_edges, claim_places
 from harness.gen3.explore import (K_DOOR, K_EDGE, K_ENTRANCE, K_MAT, K_STAIRS, SIDE_WORDS, Explorer, MapMemory,
                                   _Finder, _Window, _edge_seen, _exit_reached, _exit_words, _group_way, _groups,
                                   _sides_by_size, _small_side, _unseen_sides)
@@ -200,12 +203,35 @@ def _elsewhere(ex: Explorer, guide, here: str, o: MapMemory, part: int | None) -
     return None
 
 
+def _claim_parts(ex: Explorer, o: MapMemory, text: str, about: str | None) -> list[int | None]:
+    """The parts of ``o`` a claim is about (WP8.50): those whose name the text holds ("B2F south part is bounded
+    by ..."), else the part ``about`` names ("Mt. Moon - B2F (south part)", a note's or a goal tag's place),
+    else every part known (``parts.units``). A note on B2F's south part had been tested against the middle
+    part's west side."""
+    units = _parts.units(ex, o)
+    if units == [None]:
+        return units
+    mp = ex.parts.of(o.key)
+    folded = f" {_folded(text)} "
+    named = [p for p in units if f" {_folded(mp.parts[p].word)} " in folded]
+    if named:
+        return named
+    if about and _bare(about) == o.name:
+        tail = _PART_TAIL.search(about)
+        if tail is not None:
+            word = _folded(tail.group(0))
+            named = [p for p in units if _folded(mp.parts[p].word) == word]
+            if named:
+                return named
+    return units
+
+
 def offer(ex: Explorer, here: str, at: tuple[int, int] | None, ways, text: str, written: str | None = None,
           about: str | None = None) -> dict[str, Any] | None:
     """What the claim ``text`` could be tested by (module docstring), or None."""
     if here not in ex.maps or at is None:
         return None
-    places = claim_places(ex, here, text, written, about)
+    places = claim_places(ex, here, text, written, about, subjects_only=True)
     if not places:
         return None
     guide = _parts._guide(ex)
@@ -217,7 +243,7 @@ def offer(ex: Explorer, here: str, at: tuple[int, int] | None, ways, text: str, 
         for o in sorted(maps, key=lambda m: m.name):
             if not o.seen:
                 continue
-            for part in _parts.units(ex, o):
+            for part in _claim_parts(ex, o, text, about):
                 found_hops = _unit_hops(hops, o.key, part)
                 if found_hops is None or found_hops[0] > MAX_TEST_EXITS:
                     continue

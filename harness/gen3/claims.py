@@ -32,7 +32,12 @@ gives each kind its lead):
   reaches it)"). Unlike the lists of what to try next, nothing is left out for want of a walk from where the
   player last stood: a claim of "no exit" is not settled while the game has not shown the place's end, and
   Mt. Moon B2F's west and south (Qwen 4's game at turn 5000) were unseen and out of reach of the pocket last
-  visited;
+  visited. But each unseen side says how it can be brought into view (WP8.50, ``_side_items``), as the
+  explored text does: in the player's place from the planner's walks from where the player stands (", and a
+  walk from here brings it into view", ", with no way found from here"), elsewhere from what the planner
+  reached on the latest visit there (", with no way found from the ground you reached there"), and of a place
+  of parts by the part that shows it when one does (", but it comes into view from the east part, which no
+  way you have used reaches");
 - closed, per place with nothing open: its name, with when the player was last there ("Route 22 (you are there
   now)."); the core's lead says that no side, exit or part there is left untried (people and signs are not
   looked at, so it never says "nothing").
@@ -49,7 +54,7 @@ import unicodedata
 from typing import Any
 
 from harness.gen3 import parts as _parts
-from harness.gen3.explore import SIDE_WORDS, SIDES, Explorer, MapMemory, _and, _count, _groups
+from harness.gen3.explore import SIDE_WORDS, SIDES, Explorer, MapMemory, _and, _count, _groups, _sides_in_view
 
 MAX_PLACES = 2
 """Places of one claim spoken of (the first the text names)."""
@@ -99,6 +104,18 @@ def named_places(ex: Explorer, text: str) -> list[tuple[str, list[MapMemory]]]:
 def _named(ex: Explorer, text: str) -> list[tuple[str, list[MapMemory], bool]]:
     """``named_places`` with, for each, whether the text names it as where a way goes: right after "to",
     "toward", "reach", "into" or "for", or right before "exit" ("no Cerulean exit", "all paths to cerulean")."""
+    out: dict[str, tuple[str, list[MapMemory], bool]] = {}
+    for _start, whole, maps, dest in _mentions(ex, text):
+        if whole in out:
+            out[whole] = (whole, out[whole][1], out[whole][2] or dest)
+        else:
+            out[whole] = (whole, maps, dest)
+    return list(out.values())
+
+
+def _mentions(ex: Explorer, text: str) -> list[tuple[int, str, list[MapMemory], bool]]:
+    """Each place named in ``text``, in its order: (where in the folded text, the name as the memory writes it,
+    its maps, whether named there as where a way goes)."""
     folded = f" {_folded(text)} "
     names: dict[str, list[MapMemory]] = {}
     for m in ex.maps.values():
@@ -131,23 +148,48 @@ def _named(ex: Explorer, text: str) -> list[tuple[str, list[MapMemory], bool]]:
         if any(s <= start and end <= e for s, e, _, _ in kept):
             continue                    # inside a longer name named there ("Viridian City" in "Viridian City Gym")
         kept.append((start, end, name, maps))
-    out: dict[str, tuple[str, list[MapMemory], bool]] = {}
+    out: list[tuple[int, str, list[MapMemory], bool]] = []
     for start, end, name, maps in kept:
         whole = maps[0].name if len(maps) == 1 and name == _town_word(maps[0].name) else name
         dest = bool(_TO.search(folded[:start])) or folded[end:].startswith(" exit")
-        if whole in out:
-            out[whole] = (whole, out[whole][1], out[whole][2] or dest)
-        else:
-            out[whole] = (whole, sorted(maps, key=lambda m: m.name), dest)
-    return list(out.values())
+        out.append((start, whole, sorted(maps, key=lambda m: m.name), dest))
+    return out
+
+
+_SENTENCES = re.compile(r"(?<!\b[A-Z][a-z])\.(?!\w)|[;!?\n]+|\s-\s(?=[a-z])")   # "Mt. Moon - B2F" is one name
+
+
+def _subjects(ex: Explorer, text: str) -> set[str]:
+    """The places ``text`` makes a claim about (WP8.50): named in some sentence neither as where a way goes
+    ("toward Cerulean", "no Cerulean exit") nor after an "only" of that sentence ("only exits are south to
+    Viridian Forest", "Only exits are Mt. Moon tunnel": the ways that are, listed). A claim's test is offered
+    for these places only (``claimtest.offer``)."""
+    out: set[str] = set()
+    for sentence in _SENTENCES.split(text):
+        if not sentence or not sentence.strip():
+            continue
+        found = re.search(r" only ", f" {_folded(sentence)} ")
+        only_at = found.start() if found else None
+        for start, whole, _maps, dest in _mentions(ex, sentence):
+            if not dest and (only_at is None or start < only_at):
+                out.add(whole)
+    return out
 
 
 def claim_places(ex: Explorer, here: str | None, text: str, written: str | None = None,
-                 about: str | None = None) -> list[tuple[str, list[MapMemory]]]:
-    """The places a claim is about (module docstring, "The place"), at most ``MAX_PLACES``."""
+                 about: str | None = None, subjects_only: bool = False) -> list[tuple[str, list[MapMemory]]]:
+    """The places a claim is about (module docstring, "The place"), at most ``MAX_PLACES``. ``subjects_only``
+    (the claim's test, WP8.50): of the places the text names only those it makes its claim about
+    (``_subjects``); when it names places and none of them is such, none (not where it was written)."""
     by_name = {m.name: m for m in ex.maps.values()}
     first = by_name.get(_bare(about)) if about else None
     named = [(n, maps) for n, maps in named_places(ex, text) if first is None or n != first.name]
+    if subjects_only and named:
+        subjects = _subjects(ex, text)
+        kept = [(n, maps) for n, maps in named if n in subjects]
+        if not kept and first is None:
+            return []
+        named = kept
     if first is not None:
         return [(first.name, [first]), *named][:MAX_PLACES]
     if named:
@@ -167,13 +209,100 @@ def _cut(text: str, chars: int) -> str:
     return cut.rstrip(",;:") + "..."
 
 
-def _map_items(ex: Explorer, here: str | None, o: MapMemory) -> tuple[list[str], list[str]]:
-    """(open items, stops in force) of one map of a claim's place."""
-    open_items: list[str] = []
+def _side_reach(ex: Explorer, here: str | None, o: MapMemory, ways) -> tuple[Any, str] | None:
+    """(the tiles a walk reaches in ``o``, the words for where from) for the unseen sides' qualifiers
+    (WP8.50): in the player's place the planner's walks from where the player stands (``ways``, those of the
+    explored text), else what the planner reached on the latest visit there (``Explorer._reach_of``, as the
+    texts of other places take it); None when neither is known (then the sides are said with no qualifier)."""
+    if here is not None and o.key == here and ways is not None:
+        return ways.tiles, "here"
+    tiles = ex._reach_of(o, None)
+    if tiles is None:
+        return None
+    return tiles, "here" if here is not None and o.key == here else "there"
+
+
+def _far_part(ex: Explorer, here: str | None, o: MapMemory, far: list[str], reach) -> tuple[str, list[str]] | None:
+    """Of a place spoken of as parts (WP7.43, WP7.55), another known part whose ground brings some of the
+    sides ``far`` into view (none the walks reach does), nearest by the ways used from where the player
+    stands: (its words, as "the east part, which no way you have used reaches", the sides it shows); None."""
+    book = getattr(ex, "parts", None)
+    mp = book.shown(o, o.key) if book is not None else None
+    if mp is None:
+        return None
+    mine = {p for t in reach if (p := mp.part_of(t)) is not None}
+    found = _parts._guide(ex).reached_parts(here).get(o.key, {}) if here is not None else {}
+    best = None
+    for p in book.known(o, o.key):
+        if p in mine:
+            continue
+        shows = [s for s in far if s in _sides_in_view(o, mp.parts[p].tiles)]
+        if shows:
+            n = found.get(p)
+            rank = (n is None, n or 0, -len(shows), p)
+            if best is None or rank < best[0]:
+                best = (rank, mp.parts[p].word, shows, n)
+    if best is None:
+        return None
+    _, word, shows, n = best
+    how = ("which no way you have used reaches" if n is None else
+           "which a walk from here leads into" if n == 0 else
+           f"which is {_count(n, 'exit', 'exits')} away by ways you have used")
+    return f"the {word}, {how}", shows
+
+
+def _side_items(ex: Explorer, here: str | None, o: MapMemory, ways) -> list[str]:
+    """The sides of ``o`` whose end the screen never showed, each with how it can be brought into view (WP8.50):
+    "its north side was never seen, and a walk from here brings it into view", "its east side was never seen,
+    with no way found from here", "..., but it comes into view from the east part, which no way you have used
+    reaches".
+    Nothing is left out for want of a walk (module docstring), but a side no walk reaches is never spoken of
+    as one to go and see: in bench M2 (Dec 7, 2026) "In Route 4, its east side was never seen (you are there
+    now)" stood under "route_4_east_blocked_confirmed" on 85 to 209 prompts a trial while the player was in
+    Route 4's west half, which has no walk to the east half, and the model wrote "let me try exploring the
+    eastern part"."""
+    unseen = [s for s in SIDES if s not in o.edges]
+    if not unseen:
+        return []
+    known = _side_reach(ex, here, o, ways)
+    if known is None:
+        words = [SIDE_WORDS[s] for s in unseen]
+        return [f"its {_and(words)} {'side was' if len(words) == 1 else 'sides were'} never seen"]
+    reach, where = known
+    view = _sides_in_view(o, reach)
+    groups: dict[str, list[str]] = {}
+    near = [s for s in unseen if s in view]
+    far = [s for s in unseen if s not in view]
+    from_here = where == "here" and ways is not None and here is not None and o.key == here
+    if near:
+        groups["near"] = near
+    part = _far_part(ex, here, o, far, reach) if far else None
+    if part is not None:
+        groups["part"] = part[1]
+        far = [s for s in far if s not in part[1]]
+    if far:
+        groups["far"] = far
+    out = []
+    for kind, sides in groups.items():
+        one = len(sides) == 1
+        it = "it" if one else "them"
+        if kind == "near":
+            how = (f", and a walk from here brings {it} into view" if from_here else
+                   f", and ground you reached {where} brings {it} into view")
+        elif kind == "part":
+            how = f", but {'it comes' if one else 'they come'} into view from {part[0]}"
+        else:
+            how = ", with no way found from here" if from_here else f", with no way found from the ground you reached {where}"
+        words = [SIDE_WORDS[s] for s in sides]
+        out.append(f"its {_and(words)} {'side was' if one else 'sides were'} never seen{how}")
+    return out
+
+
+def _map_items(ex: Explorer, here: str | None, o: MapMemory, ways=None) -> tuple[list[str], list[str]]:
+    """(open items, stops in force) of one map of a claim's place. ``ways``: the planner's walks from where the
+    player stands on ``here`` (None: not known)."""
+    open_items: list[str] = _side_items(ex, here, o, ways)
     stops: list[str] = []
-    unseen = [SIDE_WORDS[s] for s in SIDES if s not in o.edges]
-    if unseen:
-        open_items.append(f"its {_and(unseen)} {'side was' if len(unseen) == 1 else 'sides were'} never seen")
     unused = [g.untried_label() for g in _groups(o) if g.untried]
     if unused:
         shown = unused[:MAX_EXITS]
@@ -334,12 +463,13 @@ def _path(start: set, goal: set, edges: dict) -> tuple[int, list] | None:
 
 
 def claim_evidence(ex: Explorer, here: str | None, text: str, written: str | None = None,
-                   about: str | None = None) -> dict[str, Any] | None:
+                   about: str | None = None, ways=None) -> dict[str, Any] | None:
     """What the memory shows about the place(s) ``text`` is about, or None when it knows none of them:
     ``{"places": [...], "open": bool, "clauses": [{"kind", "place", "text"}, ...]}`` (module docstring, "The
     evidence"): the used way first, then a clause per map with something open and per place with nothing open,
     in the order the places come; ``open`` when any clause is not closed. ``here``: the map key the player is on
-    (None: unknown)."""
+    (None: unknown); ``ways``: the planner's walks from where the player stands there (``WayReader.read``, those
+    of the explored text; None: not known, and the player's place is judged as another place is)."""
     places = claim_places(ex, here, text, written, about)
     if not places:
         return None
@@ -351,7 +481,7 @@ def claim_evidence(ex: Explorer, here: str | None, text: str, written: str | Non
         for o in maps:
             if o.seen and o.key not in done:
                 done.add(o.key)
-                rows.append((o, *_map_items(ex, here, o)))
+                rows.append((o, *_map_items(ex, here, o, ways)))
         if not rows:
             continue
         names.append(name)

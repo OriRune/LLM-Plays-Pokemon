@@ -664,9 +664,19 @@ class Gen3Adapter:
     def claim_evidence(self, text: str, written: str | None = None, about: str | None = None) -> dict[str, Any] | None:
         """What the exploration memory shows about the place a negative claim of the model is about
         (``claims.claim_evidence``; WP8.38): ``{"places", "open", "clauses"}``, or None when the memory knows
-        none of the places. Reads the memory and the map id only; no frame passes."""
+        none of the places. Reads the memory, the map id and the walks the last ``observe`` read (for the
+        player's place, WP8.50); no frame passes."""
         group, num = self._flags.map_id()
-        return _claim_evidence(self.explorer, f"{group}.{num}", text, written, about)
+        key = f"{group}.{num}"
+        # the unseen sides of the player's place are judged from the walks the explored text used (WP8.50)
+        last = getattr(self, "_last_ways", None)
+        reading = self._reading
+        ways = None
+        if last is not None and last[0] == key and reading is not None:
+            s = reading[0].snapshot
+            if last[:3] == (key, s.x, s.y):
+                ways = last[3]
+        return _claim_evidence(self.explorer, key, text, written, about, ways)
 
     def goal_candidates(self, *, target: str | None, asked: str | None, untried: str | None,
                         location: str | None, prompt_text: str, reach_text: bool) -> list[dict[str, Any]]:

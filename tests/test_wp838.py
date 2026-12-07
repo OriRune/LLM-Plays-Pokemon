@@ -295,9 +295,12 @@ def test_rom_turn_5000_mt_moon_and_route_4_were_never_seen_to_their_ends(bridge)
     explored texts the model was shown in those places (turns 3776 and 4864) said the same as these lines."""
     a = _adapter(bridge, "qwen4_turn5000.state")
     assert _line(a, "mt_moon_no_cerulean_exit: Mt. Moon has no direct exit to Cerulean City.") == (
-        f"({EVIDENCE_OPEN}: In Mt. Moon - B2F, its south and west sides were never seen (last there 1218 turns ago).)")
+        f"({EVIDENCE_OPEN}: In Mt. Moon - B2F, its south side was never seen, but it comes into view from the middle "
+        "part, which is 12 exits away by ways you have used; its west side was never seen, with no way found from the "
+        "ground you reached there (last there 1218 turns ago).)")       # how each side is reached: WP8.50
     assert _line(a, "Route 4 east needs Cut") == (
-        f"({EVIDENCE_OPEN}: In Route 4, its east side was never seen (last there 136 turns ago).)")
+        f"({EVIDENCE_OPEN}: In Route 4, its east side was never seen, with no way found from the ground you reached "
+        "there (last there 136 turns ago).)")
     assert _line(a, "route_22_dead_end: Route 22 only connects Viridian City (east) to Route 23 (west).") == (
         f"({EVIDENCE_CLOSED}: Route 22 (you are there now). Viridian City, where \"VIRIDIAN GYM's doors are "
         "locked…\" still stops the way at (36,11) (last there 2 turns ago).)")
@@ -316,7 +319,8 @@ def test_rom_turn_7700_ways_used_answer_the_claims_the_player_disproved(bridge):
                     "Cannot proceed south to Vermilion without HM01 Cut.")
     assert line.startswith(f"({EVIDENCE_USED}: Exits you have gone through lead from Cerulean City to Vermilion City, through Route 5 "
                            "(part around (18,18)), Underground Path - North Entrance, Underground Path - North South "
-                           f"Tunnel and 2 more places. {EVIDENCE_OPEN}: In Cerulean City, its east side was never seen;")
+                           f"Tunnel and 2 more places. {EVIDENCE_OPEN}: In Cerulean City, its east side was never seen, and ground "
+                           "you reached there brings it into view;")
     line = _line(a, "mt_moon_no_cerulean_exit: Mt. Moon has no direct exit to Cerulean City.")
     assert line.startswith(f"({EVIDENCE_USED}: Exits you have gone through lead from Mt. Moon to Cerulean City, through Route 4.")
     assert f"{EVIDENCE_CLOSED}: Mt. Moon (last there 2354 turns ago).)" in line
