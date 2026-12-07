@@ -148,6 +148,19 @@ need"), offers ("Would you like...?", "How many would you like?"), farewells ("P
 "Take care!"), a battle's "Go! SQUIRTLE!" and "Come back!", "Go on, choose!". Stricter than
 ``_REQUEST`` (which ranks boxes for the event list's quotes). Words of the language, not of a game: no
 scene or person is named."""
+_OWN_MOVING = re.compile(r"\b(?:i|we)(?:'d|'ll|'ve|'m|'re)?(?:\s+[a-z']+){0,3}\s+get moving\b", re.IGNORECASE)
+""""Get moving" said of the speaker ("I better get moving! Bye!", "I've got to get moving."): the speaker
+leaving, not a request (WP7.56). In Qwen 4 35B's game of Dec 6, 2026 the Cerulean Rocket's parting line,
+after he handed TM28 back, was the asked line on every prompt for 1,500 turns, and the goal menu offered
+'Do what you were asked in Cerulean City: "Bye!"', which the model took (T7151)."""
+
+
+def _asks(text: str) -> bool:
+    """A box (or sentence) asks or tells the player to do something (``_ASKS``), "get moving" of the
+    speaker's own leaving not counted (``_OWN_MOVING``)."""
+    return bool(_ASKS.search(_OWN_MOVING.sub(" ", text)))
+
+
 _OUTCOME = re.compile(r"\b(defeated|out of usable|whited out|blacked out)\b", re.IGNORECASE)
 """Words of a box that says how a battle ended and against whom ("Player defeated RIVAL BLUE!")."""
 
@@ -238,6 +251,8 @@ class _Base:
     flags: bytes
     vars: bytes
     money: int | None = None
+    case: frozenset[str] = frozenset()
+    """The names of the items held in the TM Case pocket (TMs and HMs)."""
 
 
 def _flat(text: str) -> str:
@@ -285,7 +300,7 @@ def _asking_box(e: Event) -> int | None:
     boxes = _boxes(e.texts)
     after = next((i for i in range(len(boxes) - 1, -1, -1) if _OUTCOME.search(boxes[i])), -1)
     # what was said before a battle ("Fine, then! Show me your best!") was answered by the battle
-    return next((i for i in range(len(boxes) - 1, after, -1) if _ASKS.search(boxes[i])), None)
+    return next((i for i in range(len(boxes) - 1, after, -1) if _asks(boxes[i])), None)
 
 
 def _asked_quote(e: Event, budget: int | None = None) -> str:
@@ -418,6 +433,10 @@ class EventLog:
         event at ``end_act`` if the scene showed text."""
         self.quiet: list[dict[str, Any]] = []
         """Flag and var changes that made no event (for replay studies; never saved)."""
+        self._to_use: set[str] = set()
+        """Names of items seen in the TM Case pocket at any reading (never saved: a TM handed over is
+        in the case while it is held, and one no longer held holds up nothing). Such an item is kept
+        to teach a move, never to deliver, so it holds up no request (``asked``, WP7.56)."""
 
     def reset(self) -> None:
         self.__init__()
@@ -588,11 +607,13 @@ class EventLog:
 
     def _read(self, facts, flags, vars_) -> _Base:
         s = facts.snapshot
-        items = {}
-        for pocket in s.bag.values():
+        items, case = {}, set()
+        for name, pocket in s.bag.items():
             for it in pocket:
                 if it.item_id and it.quantity > 0:
                     items.setdefault(it.item_id, it.name)
+                    if name == "TM Case":
+                        case.add(it.name)
         party: dict[int, str] | None = {}
         for mon in facts.party:
             if mon.state == "empty":
@@ -602,8 +623,10 @@ class EventLog:
                 break
             party[mon.personality] = mon.species
         money = getattr(s, "money", None)
+        self._to_use |= case
         return _Base(items=items, party=party, badges=tuple(s.badges),
-                     flags=flags or b"", vars=vars_ or b"", money=money if isinstance(money, int) else None)
+                     flags=flags or b"", vars=vars_ or b"", money=money if isinstance(money, int) else None,
+                     case=frozenset(case))
 
     # --- acts -----------------------------------------------------------------------
 
@@ -753,15 +776,21 @@ class EventLog:
         for n in range(len(asking) - 1, -1, -1):
             i = asking[n]
             e, later, newer = events[i], events[i + 1:], [events[j] for j in asking[n + 1:]]
-            handed = e.handed
+            handed = self._for_errand(e)
             if handed:
                 still = [x for x in handed if (held is None or x in held)
                          and not any(_LOST_ITEM + x in o.facts for o in later)]
-                if still and not any(o.handed for o in newer):
+                if still and not any(self._for_errand(o) for o in newer):
                     return e, still
             elif not newer and not any(o.act >= e.act + LAPSE_ACTS for o in later):
                 return e, []
         return None
+
+    def _for_errand(self, e: Event) -> list[str]:
+        """The items handed over in ``e`` that a request can be about: not those kept in the TM Case
+        (``_to_use``). A TM or HM is given to be taught, never to be taken anywhere; with only such an
+        item the request is one that handed nothing over and lapses as one (WP7.56)."""
+        return [x for x in e.handed if x not in self._to_use]
 
     def asked_text(self) -> str | None:
         """What the game last asked or told the player to do, while it stands, in one or two lines
@@ -781,6 +810,8 @@ class EventLog:
         - When nothing was handed over (Oak's "Here, come with me!"), it stands until a newer request
           exists, or until any event (an item, the party, a badge, a battle with a trainer, a
           milestone, a scene) happens ``LAPSE_ACTS`` or more acts after it.
+        - A TM or HM handed over (an item seen in the TM Case pocket) counts as nothing handed over: it
+          is kept to be taught, not delivered (WP7.56).
 
         The newest request that still stands is shown: an item request outlives a newer request with
         no item once that one has lapsed. ``54 turns ago, in Viridian City - Mart: "...Can I get you

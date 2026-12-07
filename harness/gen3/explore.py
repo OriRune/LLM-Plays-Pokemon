@@ -245,7 +245,8 @@ recent stop:
    map's edge (``MapMemory.rim``) not yet on screen beside an edge tile the planner reaches (an exit
    on an edge is known only once the tile past it was seen). The side with the most such tiles
    first (ranked otherwise since WP7.18, below); of the seen tiles ``TARGET_MIN_STEPS`` or more away whose screen (15 x 11, as ``tilemap``
-   reads) would show at least ``MIN_GAIN`` of it (a rim tile counts ``MIN_GAIN``), those showing at
+   reads) would show at least ``MIN_GAIN`` of it (a rim tile counts ``MIN_GAIN``; all of it when it
+   weighs less, since WP7.56: ``_Window.least``), those showing at
    least half as much as the best, the nearest ("The north side of this place has not been seen:
    (10,4), 8 steps from here (north of you), brings more of it into view.").
 3. Ground seen and never walked: tiles further than ``WALKED_NEAR`` (2) from every tile stood on (the
@@ -2542,6 +2543,8 @@ class Explorer:
                 elif rank is not None and (p := f.aside_better(rank)) is not None:
                     self.targets_done = [d for d in self.targets_done if d[:3] != (key, 4, p.ident)]
                     better = p
+            if better is None and held.cls >= 4:     # the last tiles of a side here before another place (WP7.56)
+                better = f.side(small=True)
             if better is not None:
                 return self._hold(key, better)
             v = self._visit
@@ -2564,8 +2567,8 @@ class Explorer:
                         held.cls, left, edge=held.cls == 1 and _edge_exit(m, held.ident)):
                     self.targets_done.remove(done)   # nothing as good is left: given again from now (WP7.22)
             f = _Finder(self, m, x, y, ways)
-        for c in (1, 2, 3, 4, 5):
-            p = f.best(c)
+        for c in (1, 2, 3, "small", 4, 5):
+            p = f.side(small=True) if c == "small" else f.best(c)
             if p is not None:
                 return self._hold(key, p)
         return None
@@ -2902,7 +2905,8 @@ MIN_PATCH = 12
 DONE_RADIUS = 4
 """Ground not walked within this many tiles of a ground target ended unreached is not offered."""
 MIN_GAIN = 6
-"""A side to see is named only from a tile that brings at least this many tiles of it on screen."""
+"""A side to see is named only from a tile that brings at least this many tiles of it on screen, or all
+of it when fewer are left (WP7.56, ``_Window.least``)."""
 SCREEN_LEFT, SCREEN_RIGHT, SCREEN_UP, SCREEN_DOWN = 7, 7, 5, 5
 """The window ``tilemap`` reads around the player (its ``VIEW_*``: 15 x 11) and ``_see`` marks."""
 
@@ -3144,6 +3148,12 @@ class _Window:
                 run += sums[j][i]
                 sums[j][i] = run + sums[j - 1][i]
         self.sums = sums
+        self.least = min(MIN_GAIN, sums[self.h][self.w])
+        """The gain a tile must bring to name the side from it: ``MIN_GAIN``, or all of the set when it
+        weighs less (WP7.56). A room's last few tiles never on screen, such as the end of a corridor with a
+        door in it, are still a side to go and see: in the Qwen 4 game of Dec 6, 2026 (T7465) the north
+        end of S.S. Anne 2F's corridor, (30,2) and (30,3), was left out because it was two tiles, and the
+        captain's door there was never found."""
 
     def count(self, x: int, y: int) -> int:
         """Tiles of the set on screen with the player at (x, y)."""
@@ -3219,10 +3229,20 @@ def _sides_by_size(sides: dict[str, set], m: MapMemory) -> list[str]:
     the place lead on), then the most tiles first (rim tiles count one each here: their weight only
     makes a screen that shows one worth a walk; north, south, west, east on a tie). By size alone, a
     walker two thirds up Route 1 was sent to its west side, 124 tiles of trees no walk reaches, before
-    the 51 of the north with the way on."""
+    the 51 of the north with the way on. (The sides whose ground not seen weighs less than ``MIN_GAIN``,
+    ``_small_side``, are picked from after ground not walked since WP7.56: ``_Finder.side``.)"""
     def rank(s: str):
         return _side_standing(sides, m, s) + (-len(sides[s]), SIDES.index(s))
     return sorted((s for s in SIDES if sides[s]), key=rank)
+
+
+def _small_side(tiles: set[tuple[int, int]], m: MapMemory) -> bool:
+    """A side's ground not seen weighs less than ``MIN_GAIN`` (map tiles 1, rim tiles ``MIN_GAIN``, as
+    ``_Window``): before WP7.56 no tile could bring enough of it on screen to name it. Since then it is
+    named after ground not walked and before another place (``Explorer.target``, ``_Finder._left_of``):
+    the last tiles of a corner are no reason to leave ground with more to see, nor a room with a door
+    not seen."""
+    return sum(1 if m.inside(*t) else MIN_GAIN for t in tiles) < MIN_GAIN
 
 
 def _side_standing(sides: dict[str, set], m: MapMemory, s: str) -> tuple[bool, bool]:
@@ -3530,7 +3550,7 @@ class _Finder:
     # --- class 2: a side not seen ----------------------------------------------------------
 
     def side(self, only: tuple[str, tuple[int, int]] | None = None, of: str | None = None,
-             part: bool = False) -> _Pick | None:
+             part: bool = False, small: bool = False) -> _Pick | None:
         """The first side (``_sides_by_size``) with ground not seen that some tile brings ``MIN_GAIN``
         tiles of on screen; of the tiles that bring at least half as many as the best one, the nearest
         by walk, then the one that brings the most. A tile is ``TARGET_MIN_STEPS`` or more away, or
@@ -3539,7 +3559,9 @@ class _Finder:
         (WP7.18). ``only``: (side, tile), that tile while it shows any. ``of``: that side only, picked
         from where the player is now (WP7.23: a side target the player has gone past). ``part``: the
         sides whose edge line was mostly on screen (``_edge_seen``, class 5) instead of the others
-        (WP7.31)."""
+        (WP7.31). ``small``: the sides whose ground not seen weighs less than ``MIN_GAIN``
+        (``_small_side``) instead of the others; ``target`` asks for them after ground not walked and
+        before another place (WP7.56). Neither ``of`` nor ``part`` tells the two apart."""
         if only is not None:
             side, t = only
             steps = self.walk(t)
@@ -3550,6 +3572,8 @@ class _Finder:
             if (of is not None and side != of) or _edge_seen(self.m, side) != part \
                     or self.done(self.m.key, 5 if part else 2, side):
                 continue
+            if of is None and not part and _small_side(self.sides()[side], self.m) != small:
+                continue
             win = self.window(side)
             past = [t for t in self.sides()[side] if not self.m.inside(*t)]
             edge = _Window(self.m, set(past)) if past else None
@@ -3559,7 +3583,7 @@ class _Finder:
                 if t == self.at or steps < 1 or not self.standable(t):
                     continue
                 gain = win.count(*t)
-                if gain < MIN_GAIN or not self.clear(t, steps):
+                if gain < win.least or not self.clear(t, steps):
                     continue
                 if steps >= TARGET_MIN_STEPS or (edge is not None and edge.count(*t)):
                     cands.append((steps, -gain, t[1], t[0]))
@@ -3568,7 +3592,7 @@ class _Finder:
             cands = cands or close      # only 2 steps on: still this side, not another one behind you
             if not cands:
                 continue
-            need = max(MIN_GAIN, (-min(c[1] for c in cands) + 1) // 2)
+            need = max(win.least, (-min(c[1] for c in cands) + 1) // 2)
             steps, _, ty, tx = min(c for c in cands if -c[1] >= need)
             return self._side_pick(side, (tx, ty), steps, part)
         return None
@@ -3730,18 +3754,25 @@ class _Finder:
             return 1, f"{_exit_words(groups[0])} has not been used"
         stand = {t for t in reach & o.seen if (e := o.exits.get(t)) is None or e.kind == K_EDGE}
         sides = _unseen_sides(o, reach)
-        for side in _sides_by_size(sides, o):
-            if _edge_seen(o, side):
-                continue          # only a part of it left: nothing to go there for (WP7.31)
-            win = _Window(o, sides[side])
-            if not self.done(o.key, 2, side) and any(win.count(*t) >= MIN_GAIN for t in stand):
-                return 2, f"the {SIDE_WORDS[side]} side has not been seen"
-        if o.indoors:
-            return None       # every tile of a room was on screen: walking it shows nothing new (WP7.24)
+
+        def side_left(small: bool) -> tuple[int, str] | None:
+            for side in _sides_by_size(sides, o):
+                if _edge_seen(o, side) or _small_side(sides[side], o) != small:
+                    continue      # only a part of it left: nothing to go there for (WP7.31)
+                win = _Window(o, sides[side])
+                if not self.done(o.key, 2, side) and any(win.count(*t) >= win.least for t in stand):
+                    return 2, f"the {SIDE_WORDS[side]} side has not been seen"
+            return None
+
+        found = side_left(False)
+        if found is not None:
+            return found
+        if o.indoors:         # every tile of a room was on screen: walking it shows nothing new (WP7.24)
+            return side_left(True)
         near = _near_walked(o)
         patches = _patches({t for t in stand if t not in near and not self.done(o.key, 3, t)})
         if not patches:
-            return None
+            return side_left(True)        # the last tiles of a side, after ground (WP7.56)
         back = [link.tiles[0] for link in guide.links_of(o.key) if hops.get(link.dest) == hops[o.key] - 1]
         ax, ay = back[0] if back else min(o.stood or o.seen, key=lambda t: (t[1], t[0]))
         tx, ty = min((t for p in patches for t in p), key=lambda t: (abs(t[0] - ax) + abs(t[1] - ay), t[1], t[0]))

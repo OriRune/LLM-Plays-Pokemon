@@ -138,16 +138,21 @@ _GIVEN = re.compile(r"You were given (?P<items>.+?), which (?:is|are) still in y
 
 def asked_candidate(text: str | None) -> dict[str, Any] | None:
     """The asked line as a goal: ``Do what you were asked in Viridian City - Mart: "Can I get you to take it
-    to him?" (you were given Oak's Parcel)``; the request is the quote's last question, else its last
-    sentence."""
+    to him?" (you were given Oak's Parcel)``; the request is the quote's last sentence that asks or tells
+    the player to do something (``events._asks``), and with none there is no candidate (WP7.56: the
+    last sentence alone had made 'Do what you were asked in Cerulean City: "Bye!"', offered at every
+    goal menu of turns 7151 to 7703 of Qwen 4 35B's game of Dec 6, 2026, and taken once)."""
+    from harness.gen3.events import _asks
     text = (text or "").strip()
     m = _ASKED.match(text)
     if not m:
         return None
     quote = m.group("quote").strip().lstrip(".").strip()
-    parts = [p.strip() for p in re.split(r"(?<=[.!?])\s+", quote) if p.strip()]
-    asks = [p for p in parts if p.endswith("?")]
-    request = (asks or parts or [quote])[-1]
+    parts = [p.strip() for p in re.split(r"(?<=[.!?…])\s+", quote) if p.strip()]
+    asks = [p for p in parts if _asks(p)]
+    if not asks:
+        return None
+    request = asks[-1]
     given = _GIVEN.search(m.group("rest"))
     items = tuple(i.strip() for i in re.split(r", | and ", given.group("items"))) if given else ()
     goal = f'Do what you were asked in {m.group("place")}: "{request}"'
