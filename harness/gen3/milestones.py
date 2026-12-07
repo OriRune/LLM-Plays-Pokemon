@@ -67,7 +67,10 @@ entered:<MAP_CONST>    the map is ``<MAP_CONST>`` (pret constant: ``entered:MAP_
                        trial did not start there or has left it since
 item_gone:<ITEM>       the bag holds fewer of ``<ITEM>`` (its name as the game prints it; case,
                        spaces and underscores ignored: ``item_gone:POTION``) than at the start
-level_up:<SPECIES>     a party member of ``<SPECIES>`` (its name as the game prints it, compared like
+item_gained:<ITEM>     the bag holds more of ``<ITEM>`` than at the start (named as for ``item_gone``:
+                       ``item_gained:HM01``). For both, a TM or HM may be named by its number alone: the bag
+                       lists it with its move (``HM01 Cut``), and ``HM01`` counts that entry
+level_up:<SPECIES>    a party member of ``<SPECIES>`` (its name as the game prints it, compared like
                        an item's: ``level_up:MAGIKARP``) is at a higher level than the highest of
                        that species at the start. Never true when the species was not in the party
                        at the start (a new member is not a level gained). An evolution changes the
@@ -137,7 +140,7 @@ CONDITIONS = (
 )
 """Trial conditions without a parameter, in the order they are reported."""
 
-PARAM_CONDITIONS = ("entered:", "item_gone:", "level_up:")
+PARAM_CONDITIONS = ("entered:", "item_gone:", "item_gained:", "level_up:")
 """Prefixes of the conditions that take a parameter."""
 
 _OUTCOME_CONDITIONS = {
@@ -164,6 +167,16 @@ def is_condition(name: str) -> bool:
 
 def _item_key(name: str) -> str:
     return " ".join(str(name).replace("_", " ").casefold().split())
+
+
+def _held(items: Mapping[str, int], key: str) -> int:
+    """How many of the item ``key`` (an ``_item_key``) the bag holds; a TM or HM number alone (``hm01``) also
+    counts the entry the bag names with its move (``hm01 cut``)."""
+    if key in items:
+        return items[key]
+    if len(key) > 2 and key[:2] in ("tm", "hm") and key[2:].isdigit():
+        return sum(n for k, n in items.items() if k.split(" ", 1)[0] == key)
+    return 0
 
 
 @dataclass(frozen=True)
@@ -360,7 +373,11 @@ class MilestoneTracker:
                     true.add(name)
             elif name.startswith("item_gone:"):
                 key = _item_key(name.split(":", 1)[1])
-                if now.items.get(key, 0) < base.items.get(key, 0):
+                if _held(now.items, key) < _held(base.items, key):
+                    true.add(name)
+            elif name.startswith("item_gained:"):
+                key = _item_key(name.split(":", 1)[1])
+                if _held(now.items, key) > _held(base.items, key):
                     true.add(name)
             elif name.startswith("level_up:"):
                 key = _item_key(name.split(":", 1)[1])

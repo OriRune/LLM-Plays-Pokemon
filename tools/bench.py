@@ -2,7 +2,7 @@
 
     .venv/bin/python tools/bench.py list
         The tests: id, group, start, memory, pass and fail conditions, budget.
-    .venv/bin/python tools/bench.py run CONFIG.toml [CONFIG2.toml ...] (--tests B3,E1 | --group battles|errands|skills|memory|all)
+    .venv/bin/python tools/bench.py run CONFIG.toml [CONFIG2.toml ...] (--tests B3,E1 | --group battles|errands|skills|memory|stalls|all)
             [--seeds 3 | --seed-list 1,2] [--budget N] [--runs-dir DIR] [--dry-run]
         A config written ``CONFIG.toml@H1,H3`` plays only those of the tests asked for (WP5.5: one tip
         config per skills test beside a base that plays them all).
@@ -62,7 +62,7 @@ from harness.core.runner import idle_frames_for  # noqa: E402
 from harness.core.saves import KNOWLEDGE_SUFFIX, LOOP_SUFFIX, NOTES_SUFFIX, file_sha1, read_checkpoint  # noqa: E402
 from harness.gen3.scenarios import BENCH, BENCH_STATES, BenchTest, bench_table  # noqa: E402
 
-GROUPS = ("battles", "errands", "skills", "memory")
+GROUPS = ("battles", "errands", "skills", "memory", "stalls")
 FINISHED = ("passed", "failed", "budget")
 """End reasons of a trial that counts as done; an error or a stop is played again."""
 STARTS_DIR = ".bench_starts"
@@ -499,7 +499,7 @@ def report(runs_dir: Path, since: str | None = None) -> str:
                 hp = f"{100 * statistics.mean(hps):.0f}%" if hps else "-"
                 outcomes = ", ".join(f"{w} {n}" for w, n in words.items())
                 lines.append(f"| {test} | {cfg} | {outcomes} | {per} | {hp} |")
-    errands = [t for t in tests if t in table and table[t].group in ("errands", "skills")]
+    errands = [t for t in tests if t in table and table[t].group in ("errands", "skills", "stalls")]
     if errands:
         lines += ["", "## Errands: turn the start map was first left (per seed; - never)", ""]
         lines.append("| test | config | left at | end |")
@@ -570,6 +570,10 @@ class Recipe:
     times in a row would have recorded it, with what decides it read from the save's own flags and vars
     (WP7.54). The user's decision of Dec 6, 2026 (M2, M2C, M2F): the M1 saves hold no record of the locked
     Viridian Gym door, so the target named it from Route 3, Route 4 and Mt. Moon."""
+    no_operator: bool = False
+    """The loop sidecar is written without anything the person running the source game put there (``hints``, the
+    operator's ``tips`` book) and the knowledge sidecar without ``pinned`` goals; the build says what it took out:
+    the test's start is the model's own memory alone (WP5.6, the stalls)."""
     note: str = ""
 
 
@@ -677,6 +681,19 @@ RECIPES: dict[str, Recipe] = {
                                     knowledge_file="states/bench/memory/m1f_no_knowledge.knowledge.json",
                                     stops=(VIRIDIAN_GYM_DOOR_STOP,),
                                     note="as m1f_moon_no_knowledge, with the Viridian Gym door's stop"),
+    # WP5.6, the stalls: the local Qwen 4 long game of Dec 6, 2026 (not operator-assisted before turn 7730), started
+    # inside two of its long stalls with its memory as it was. V1: back in Vermilion City after the S.S. Anne (whose
+    # captain it never reached), walking between the building plot at (33,12), which its memory takes for a blocked
+    # Gym entrance, and the Route 11 edge; HM01 is the captain's, on the ship.
+    "v1_find_the_captain": Recipe("20261206-165517_Qwen4-35B-A3B-UD-Q4_K_M_resume_full",
+                                  "checkpoints/turn_007700.state", 7711, memory=True, no_operator=True,
+                                  note="Qwen 4 long game, turn 7711, Vermilion City at the building plot it took for the Gym"),
+    # C1: the 1,236-turn stall (turns 5931 to 7166) in Cerulean City and Routes 24 and 25, looking for a way south;
+    # the way is through House 2 and the hole in its back wall to the back yard and Route 5.
+    "c1_south_from_cerulean": Recipe("20261206-070609_Qwen4-35B-A3B-UD-Q4_K_M_resume_full",
+                                     "checkpoints/turn_006250.state", 6254, memory=True, no_operator=True,
+                                     note="Qwen 4 long game, turn 6254, Cerulean City in the stall looking for the way "
+                                          "south"),
     "e5_heal": Recipe("20261130-185513_openai-gpt-6-luna_open_run_full", "checkpoints/turn_000050.state", 76,
                       note="GPT-6 Luna run; Bulbasaur at 3/25 beside the Pokémon Center"),
 }
@@ -791,6 +808,8 @@ def build_one(name: str, recipe: Recipe, from_runs: Path, out_dir: Path) -> list
                     bench_source=f"{run.name}/trial_1/{recipe.checkpoint}")
         if recipe.memory_from is None:
             loop["turn"] = turn
+        if recipe.no_operator:
+            lines.append("  " + no_operator_memory(loop, dst.with_name(dst.name + KNOWLEDGE_SUFFIX)))
         dst.with_name(dst.name + LOOP_SUFFIX).write_text(json.dumps(loop, indent=1) + "\n", encoding="utf-8")
         if recipe.pinned:
             kpath = dst.with_name(dst.name + KNOWLEDGE_SUFFIX)
@@ -827,6 +846,26 @@ def add_stop(adapter, stop: dict[str, Any]) -> str:
     adapter.explorer.record_stop(key, tile, stop["text"], stop["times"], stop.get("behind", ()), watch)
     decided = ", ".join(f"{i:#x}={v}" for i, v in sorted(now[0].items()))
     return (f"stop put into the memory: {key} {tile} {stop['text']!r}, met {stop['times']} times; decided by {decided}")
+
+
+OPERATOR_LOOP_KEYS = ("hints", "tips")
+"""Loop-sidecar keys only the person running a game fills (``loop.py``: operator hints, the operator's tips book)."""
+
+
+def no_operator_memory(loop: dict[str, Any], knowledge_path: Path) -> str:
+    """Take what the person running the source game put into the memory out of ``loop`` (in place) and the knowledge
+    sidecar at ``knowledge_path`` (``Recipe.no_operator``); returns a line saying what was taken out."""
+    gone = [f"loop {k} ({len(loop[k]) if hasattr(loop[k], '__len__') else 1})" for k in OPERATOR_LOOP_KEYS if loop.get(k)]
+    for key in OPERATOR_LOOP_KEYS:
+        loop.pop(key, None)
+    if knowledge_path.is_file():
+        knowledge = json.loads(knowledge_path.read_text(encoding="utf-8"))
+        if "pinned" in knowledge:
+            if knowledge["pinned"]:
+                gone.append(f"pinned goals ({len(knowledge['pinned'])})")
+            del knowledge["pinned"]
+            knowledge_path.write_text(json.dumps(knowledge, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+    return "operator memory taken out: " + (", ".join(gone) if gone else "none was held")
 
 
 GOAL_KEYED = ("goals_written", "side_goals_written", "goals_reviewed", "side_goals_reviewed", "goals_laddered")

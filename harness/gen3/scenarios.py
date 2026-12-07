@@ -70,8 +70,10 @@ class BenchTest:
     id: str
     """Short id: ``B1`` ... battles, ``E1`` ... errands, ``H1`` ... skills."""
     group: str
-    """``battles``, ``errands`` or ``skills`` (WP5.5: things a player does with the game's own means, such as
-    healing, curing or catching, which a tip of game knowledge may teach; started with the 12B's memory)."""
+    """``battles``, ``errands``, ``skills`` (WP5.5: things a player does with the game's own means, such as
+    healing, curing or catching, which a tip of game knowledge may teach; started with the 12B's memory),
+    ``memory`` (the Qwen 4 game's Mt. Moon memory as it was, corrected or none) or ``stalls`` (WP5.6: a start inside
+    one of the Qwen 4 long game's long stalls, with its memory as it was)."""
     memory: bool
     """The save has the memory sidecars of the run it was made from (``.adapter.json``,
     ``.knowledge.json``, ``.notes.md``, ``.loop.json``) and is started as a resume with that
@@ -225,6 +227,21 @@ BENCH = (
            "M1F with the locked Viridian Gym door's stop in the exploration memory; pass on entering Cerulean City",
            BENCH_STATES / "m2f_moon_no_knowledge.state", "entered:MAP_CERULEAN_CITY", 250,
            record=("entered:MAP_MT_MOON_1F", "entered:MAP_MT_MOON_B1F", "entered:MAP_MT_MOON_B2F", "whited_out")),
+    # WP5.6, the stalls of the local Qwen 4 long game (Dec 6, 2026), started inside them with the model's memory as
+    # it was: does a memory switch (reasoning_turns, game_knowledge, recap, intent) get a model out of a stall?
+    _bench("V1", "stalls", True, "v1_find_the_captain",
+           "Vermilion City at (33,12), the building plot it took for a blocked Gym entrance, turn 7711 of the Qwen 4 "
+           "long game, with its memory as it was (the S.S. Anne searched, the captain never reached, HM01 not held, "
+           "the ship still docked); pass when HM01 is in the bag",
+           BENCH_STATES / "v1_find_the_captain.state", "item_gained:HM01", 200,
+           record=("entered:MAP_SSANNE_EXTERIOR", "entered:MAP_SSANNE_1F_CORRIDOR", "entered:MAP_SSANNE_2F_CORRIDOR",
+                   "entered:MAP_SSANNE_CAPTAINS_OFFICE", "left_place", "whited_out")),
+    _bench("C1", "stalls", True, "c1_south_from_cerulean",
+           "Cerulean City, turn 6254 of the Qwen 4 long game (the 1,236-turn stall looking for a way south), with its "
+           "memory as it was (S.S. Ticket held; the way is through House 2 and its back hole); pass on entering "
+           "Route 5",
+           BENCH_STATES / "c1_south_from_cerulean.state", "entered:MAP_ROUTE5", 150,
+           record=("entered:MAP_CERULEAN_CITY_HOUSE2", "entered:MAP_ROUTE24", "entered:MAP_ROUTE4", "whited_out")),
 )
 """The bench, in report order."""
 
