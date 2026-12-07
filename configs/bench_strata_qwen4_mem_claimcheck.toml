@@ -1,0 +1,52 @@
+# WP8.43 arm, claimcheck: exactly configs/bench_strata_qwen4_mem_base.toml (the base arm of the Dec 7 local memory bench)
+# plus help.claim_check: the claims' evidence as text. The control for bench_strata_qwen4_mem_claimtest.toml.
+#   .venv/bin/python tools/bench.py run configs/bench_strata_qwen4_mem_claimcheck.toml configs/bench_strata_qwen4_mem_claimtest.toml --tests M2 --seeds 3
+
+[model]
+base_url = "http://127.0.0.1:8080/v1"
+name = "Qwen4-35B-A3B-UD-Q4_K_M"
+temperature = 0.2
+max_tokens = 500
+thinking = "medium"
+thinking_style = "reasoning_effort"
+thinking_max_tokens = 2000
+thinking_reflections = "none"
+# Strata can be ended by earlyoom and restarts in one to three minutes (AGENTS.md, outage wait).
+outage_wait_s = 300
+request_timeout_s = 180.0
+json_schema = false
+
+[help]
+goal_menu = true
+claim_check = true
+preset = "full"
+notes = false
+commentary = true
+knowledge_base = true
+reflection = true
+side_goals = true
+pathfinder = true
+walk_around = true
+place_notes = true
+thinking_on_demand = true
+explore_target = true
+menu_choice = true
+asked_line = true
+event_log = true
+goal_check = true
+
+[run]
+scenario = "open_run"
+trials = 1
+rom_path = "../Pokemon Fire Red.gba"
+runs_dir = "../runs"
+base_seed = 1000
+checkpoint_interval = 50
+
+[prompt]
+# The long game's cap (its memory passed the 200-entry default on Dec 6, 2026); the prompt still shows at most
+# knowledge_shown_tokens of it.
+knowledge_max_entries = 500
+reasoning_turns = 0
+map_style = "rays"
+choice_types = false
