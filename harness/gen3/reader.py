@@ -70,6 +70,8 @@ SB1_BAG_BERRY_POUCH = 0x054C  # struct ItemSlot bagPocket_Berries[43]
 SB1_SEEN1 = 0x05F8  # u8 seen1[DEX_FLAGS_NO = 52], anti-cheat copy of the seen flags
 SB1_FLAGS = 0x0EE0  # u8 flags[NUM_FLAG_BYTES = 0x120]
 SB1_VARS = 0x1000  # u16 vars[VARS_COUNT = 0x100]
+SB1_GAME_STATS = 0x1200  # u32 gameStats[NUM_GAME_STATS = 64], each XOR SaveBlock2.encryptionKey (GetGameStat)
+GAME_STAT_POKEMON_CAPTURES = 11  # include/constants/game_stat.h; incremented by BattleScript_SuccessBallThrow
 SB1_SEEN2 = 0x3A18  # u8 seen2[52], second anti-cheat copy
 SB1_RIVAL_NAME = 0x3A4C  # u8 rivalName[PLAYER_NAME_LENGTH + 1 = 8]
 
@@ -495,6 +497,20 @@ class Reader:
         player's Teleport), ``mon teleported`` (the foe's), ``blown away`` (the foe's Roar or
         Whirlwind) or ``mon blown away`` (the player's)."""
         return self._outcome(self.bridge.read8(self._battle_outcome))
+
+    def game_stat(self, stat_id: int) -> int:
+        """``GetGameStat(stat_id)``: SaveBlock1.gameStats[stat_id] XOR the save key."""
+        return self.bridge.read32(self.sb1() + SB1_GAME_STATS + 4 * stat_id) ^ self.encryption_key()
+
+    def pokemon_captures(self) -> int:
+        """``GAME_STAT_POKEMON_CAPTURES``: Pokémon the player has caught, ever.
+
+        ``BattleScript_SuccessBallThrow`` increments it as its first command after the ball holds
+        ("Gotcha!" is printed after), so it rises the moment a catch is certain, before the Pokédex
+        page and the nickname question; ``gBattleOutcome`` becomes caught only after the nickname is
+        answered. Not incremented for a Safari Ball, nor in the old man's or the Pokédude's
+        demonstration (``BattleScript_OldMan_Pokedude_CaughtMessage``), nor for a failed ball."""
+        return self.game_stat(GAME_STAT_POKEMON_CAPTURES)
 
     def _outcome(self, value: int) -> str:
         if value & 0x7F != B_OUTCOME_PLAYER_TELEPORTED:

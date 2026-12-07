@@ -198,7 +198,8 @@ class Facts:
 def read_facts(bridge, profile) -> Facts:
     """Read the game now and assemble the facts. Read-only: never steps the emulator."""
     mode = read_mode(bridge, profile)
-    snap = Reader(bridge, profile).snapshot()
+    reader = Reader(bridge, profile)
+    snap = reader.snapshot()
     party_list, menu_order = read_party_in_order(bridge, profile)
     party = tuple(party_list)
     battle = _battle_for(bridge, profile, mode, party)
@@ -209,7 +210,8 @@ def read_facts(bridge, profile) -> Facts:
     unreadable = [m for m in party if m.state == STATE_BAD_CHECKSUM]
     lag = bool(mode.debug.get("lag"))
     retry = bool(unreadable) or lag
-    milestones_now = frozenset() if lag else current_milestones(snap, profile, party, mode)
+    milestones_now = frozenset() if lag else current_milestones(snap, profile, party, mode,
+                                                                captures=reader.pokemon_captures())
     if intro and not lag:   # no story yet; the GameNow stays, so a trial condition can take its start here
         milestones_now = Reading((), milestones_now.now)
 
