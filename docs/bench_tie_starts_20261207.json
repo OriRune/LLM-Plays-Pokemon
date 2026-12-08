@@ -1,0 +1,2120 @@
+{
+ "rule": "design_v2.md §1.2 (WP5.7), fixed before any outcome",
+ "made": "2026-12-07 17:51:36",
+ "seconds": 4,
+ "runs_dir": "/home/orion/Documents/LLM-plays-pokemon/runs",
+ "population": {
+  "20261128-184715_qwen3.8-flash-next-unsloth-ud-q4_k_xl_open_run_baseline": {
+   "records": 6,
+   "candidates": 0
+  },
+  "20261128-184845_qwen3.8-flash-next-unsloth-ud-q4_k_xl_open_run_baseline": {
+   "records": 200,
+   "candidates": 0
+  },
+  "20261128-200447_qwen3.8-flash-next-unsloth-ud-q4_k_xl_s2_get_starter_baseline": {
+   "records": 3,
+   "candidates": 0
+  },
+  "20261128-200844_qwen3.8-flash-next-unsloth-ud-q4_k_xl_s2_get_starter_baseline": {
+   "records": 45,
+   "candidates": 0
+  },
+  "20261128-202521_qwen3.8-flash-next-unsloth-ud-q4_k_xl_s2_get_starter_baseline": {
+   "records": 17,
+   "candidates": 0
+  },
+  "20261128-203345_qwen3.8-flash-next-unsloth-ud-q4_k_xl_s4_pokedex_baseline": {
+   "records": 120,
+   "candidates": 0
+  },
+  "20261128-210608_qwen3.8-flash-next-unsloth-ud-q4_k_xl_s4_pokedex_full": {
+   "records": 301,
+   "candidates": 0
+  },
+  "20261128-225624_qwen3.8-flash-next-unsloth-ud-q4_k_xl_resume_full": {
+   "records": 108,
+   "candidates": 0
+  },
+  "20261128-233311_qwen3.8-flash-next-unsloth-ud-q4_k_xl_resume_full": {
+   "records": 271,
+   "candidates": 48
+  },
+  "20261129-013156_qwen3.8-flash-next-unsloth-ud-q4_k_xl_resume_full": {
+   "records": 1166,
+   "candidates": 8
+  },
+  "20261129-105014_qwen3.8-flash-next-unsloth-ud-q4_k_xl_resume_full": {
+   "records": 111,
+   "candidates": 0
+  },
+  "20261129-125250_qwen3.8-flash-next-unsloth-ud-q4_k_xl_resume_full": {
+   "records": 200,
+   "candidates": 11
+  },
+  "20261129-144947_gemma-4-12b-it-qat-q4_0_open_run_full": {
+   "records": 15,
+   "candidates": 0
+  },
+  "20261129-145220_gemma-4-12b-it-qat-q4_0_open_run_full": {
+   "records": 200,
+   "candidates": 0
+  },
+  "20261129-152546_gemma-4-12b-it-qat-q4_0_open_run_full": {
+   "records": 111,
+   "candidates": 0
+  },
+  "20261129-164421_gemma-4-12b-it-qat-q4_0_open_run_full": {
+   "records": 70,
+   "candidates": 0
+  },
+  "20261129-165623_gemma-4-12b-it-qat-q4_0_resume_full": {
+   "records": 36,
+   "candidates": 0
+  },
+  "20261129-173123_gemma-4-12b-it-qat-q4_0_open_run_full": {
+   "records": 200,
+   "candidates": 0
+  },
+  "20261129-192715_gemma-4-12b-it-qat-q4_0_open_run_full": {
+   "records": 200,
+   "candidates": 0
+  },
+  "20261129-221331_gemma-4-12b-it-qat-q4_0_open_run_full": {
+   "records": 200,
+   "candidates": 0
+  },
+  "20261129-231317_gemma-4-12b-it-qat-q4_0_resume_full": {
+   "records": 300,
+   "candidates": 0
+  },
+  "20261130-011818_gemma-4-E4B-it-Q4_0_open_run_full": {
+   "records": 200,
+   "candidates": 0
+  },
+  "20261130-040555_gemma-4-E4B-it-Q4_0_open_run_full": {
+   "records": 200,
+   "candidates": 0
+  },
+  "20261130-045610_gemma-4-26B-A4B-it-UD-Q4_K_M_open_run_full": {
+   "records": 200,
+   "candidates": 0
+  },
+  "20261130-070337_Qwen3.6-35B-A3B-Q4_K_M_open_run_full": {
+   "records": 200,
+   "candidates": 57
+  },
+  "20261130-082902_Qwen3.6-35B-A3B-Q4_K_M_resume_full": {
+   "records": 122,
+   "candidates": 0
+  },
+  "20261130-093757_Qwen3.6-35B-A3B-Q4_K_M_resume_full": {
+   "records": 178,
+   "candidates": 10
+  },
+  "20261130-105846_Ornith-1.5-9B-Q4_K_M_open_run_text_only": {
+   "records": 200,
+   "candidates": 0
+  },
+  "20261130-114501_Ornith-1.5-9B-Q4_K_M_resume_text_only": {
+   "records": 300,
+   "candidates": 6
+  },
+  "20261130-132436_qwen35-9b-heretic-v2-eq-v5.1-Q4_K_M_open_run_text_only": {
+   "records": 200,
+   "candidates": 0
+  },
+  "20261130-142004_Inkling-2-Mini-UD-IQ2_XXS_open_run_text_only": {
+   "records": 200,
+   "candidates": 0
+  },
+  "20261130-165949_gemma-4-31B-it-Q4_K_M_open_run_text_only": {
+   "records": 20,
+   "candidates": 0
+  },
+  "20261130-172141_NVIDIA-Nemotron-3.5-Bolt-74B-A9B-24GB_open_run_text_only": {
+   "records": 15,
+   "candidates": 0
+  },
+  "20261130-173657_NVIDIA-Nemotron-3.5-Bolt-74B-A9B-24GB_resume_text_only": {
+   "records": 45,
+   "candidates": 0
+  },
+  "20261130-183432_gemma-4-12b-it-qat-q4_0_resume_full": {
+   "records": 190,
+   "candidates": 0
+  },
+  "20261130-185513_anthropic-claude-haiku-5.5_open_run_full": {
+   "records": 200,
+   "candidates": 0
+  },
+  "20261130-185513_openai-gpt-6-luna_open_run_full": {
+   "records": 200,
+   "candidates": 4
+  },
+  "20261130-190322_anthropic-claude-haiku-5.5_resume_full": {
+   "records": 300,
+   "candidates": 0
+  },
+  "20261130-190334_openai-gpt-6-luna_resume_full": {
+   "records": 300,
+   "candidates": 0
+  },
+  "20261130-191738_qwen-qwen3.6-35b-a3b_open_run_full": {
+   "records": 200,
+   "candidates": 51
+  },
+  "20261130-191740_qwen-qwen3.6-35b-a3b_open_run_full": {
+   "records": 200,
+   "candidates": 0
+  },
+  "20261130-191742_google-gemma-4-26b-a4b-it_open_run_full": {
+   "records": 200,
+   "candidates": 0
+  },
+  "20261130-191744_google-gemma-4-26b-a4b-it_open_run_full": {
+   "records": 200,
+   "candidates": 0
+  },
+  "20261130-191746_anthropic-claude-haiku-5.5_open_run_baseline": {
+   "records": 200,
+   "candidates": 0
+  },
+  "20261130-191748_anthropic-claude-haiku-5.5_open_run_pixels_only": {
+   "records": 200,
+   "candidates": 0
+  },
+  "20261130-192912_qwen-qwen3.6-35b-a3b_open_run_full": {
+   "records": 200,
+   "candidates": 0
+  },
+  "20261130-192914_qwen-qwen3.6-35b-a3b_open_run_full": {
+   "records": 200,
+   "candidates": 0
+  },
+  "20261130-192916_qwen-qwen3.6-35b-a3b_open_run_full": {
+   "records": 200,
+   "candidates": 0
+  },
+  "20261130-192918_qwen-qwen3.6-35b-a3b_open_run_full": {
+   "records": 200,
+   "candidates": 7
+  },
+  "20261130-192920_qwen-qwen3.6-35b-a3b_resume_full": {
+   "records": 150,
+   "candidates": 19
+  },
+  "20261130-192922_qwen-qwen3.6-35b-a3b_resume_full": {
+   "records": 150,
+   "candidates": 33
+  },
+  "20261130-193903_gemma-4-12b-it-qat-q4_0_resume_full": {
+   "records": 190,
+   "candidates": 0
+  },
+  "20261130-203101_gemma-4-12b-it-qat-q4_0_resume_full": {
+   "records": 190,
+   "candidates": 0
+  },
+  "20261201-112234_gemma-4-12b-it-qat-q4_0_open_run_full": {
+   "records": 300,
+   "candidates": 0
+  },
+  "20261201-123454_gemma-4-12b-it-qat-q4_0_open_run_full": {
+   "records": 300,
+   "candidates": 0
+  },
+  "20261201-134753_gemma-4-12b-it-qat-q4_0_open_run_full": {
+   "records": 150,
+   "candidates": 0
+  },
+  "20261201-142620_gemma-4-12b-it-qat-q4_0_open_run_full": {
+   "records": 150,
+   "candidates": 0
+  },
+  "20261202-130225_gemma-4-12b-it-qat-q4_0_resume_full": {
+   "records": 1009,
+   "candidates": 0
+  },
+  "20261202-180958_gemma-4-12b-it-qat-q4_0_resume_full": {
+   "records": 400,
+   "candidates": 0
+  },
+  "20261202-201027_gemma-4-12b-it-qat-q4_0_resume_full": {
+   "records": 851,
+   "candidates": 0
+  },
+  "20261203-004056_gemma-4-12b-it-qat-q4_0_resume_full": {
+   "records": 44,
+   "candidates": 0
+  },
+  "20261203-005427_gemma-4-12b-it-qat-q4_0_resume_full": {
+   "records": 791,
+   "candidates": 0
+  },
+  "20261203-053515_gemma-4-12b-it-qat-q4_0_resume_full": {
+   "records": 997,
+   "candidates": 0
+  },
+  "20261203-160900_qwen-qwen3.8-flash_resume_full": {
+   "records": 1099,
+   "candidates": 0
+  },
+  "20261203-192505_anthropic-claude-haiku-5.5_resume_full": {
+   "records": 50,
+   "candidates": 0
+  },
+  "20261203-192856_google-gemma-4-26b-a4b-it_resume_full": {
+   "records": 50,
+   "candidates": 0
+  },
+  "20261203-195752_anthropic-claude-haiku-5.5_resume_full": {
+   "records": 50,
+   "candidates": 0
+  },
+  "20261203-200221_google-gemma-4-26b-a4b-it_resume_full": {
+   "records": 50,
+   "candidates": 0
+  },
+  "20261203-202120_anthropic-claude-haiku-5.5_resume_full": {
+   "records": 50,
+   "candidates": 0
+  },
+  "20261203-202520_google-gemma-4-26b-a4b-it_resume_full": {
+   "records": 50,
+   "candidates": 0
+  },
+  "20261203-205358_anthropic-claude-haiku-5.5_resume_full": {
+   "records": 50,
+   "candidates": 0
+  },
+  "20261203-233701_gemma-4-12b-it-qat-q4_0_resume_full": {
+   "records": 100,
+   "candidates": 0
+  },
+  "20261204-000722_gemma-4-12b-it-qat-q4_0_resume_full": {
+   "records": 500,
+   "candidates": 0
+  },
+  "20261205-023304_Qwen4-35B-A3B-UD-Q4_K_M_resume_full": {
+   "records": 3614,
+   "candidates": 0
+  },
+  "20261206-070609_Qwen4-35B-A3B-UD-Q4_K_M_resume_full": {
+   "records": 1972,
+   "candidates": 0
+  },
+  "20261206-165517_Qwen4-35B-A3B-UD-Q4_K_M_resume_full": {
+   "records": 590,
+   "candidates": 0
+  },
+  "20261206-190256_Qwen4-35B-A3B-UD-Q4_K_M_resume_full": {
+   "records": 388,
+   "candidates": 193
+  },
+  "20261206-205735_Qwen4-35B-A3B-UD-Q4_K_M_resume_full": {
+   "records": 188,
+   "candidates": 121
+  },
+  "20261206-215512_Qwen4-35B-A3B-UD-Q4_K_M_resume_full": {
+   "records": 364,
+   "candidates": 202
+  }
+ },
+ "first_failed_rule": {
+  "2": 227,
+  "1": 248,
+  "0": 114,
+  "4": 53,
+  "3": 43,
+  "None": 74,
+  "5": 11
+ },
+ "selection": {
+  "applied": "fallback 2: a third start a game",
+  "tried": [
+   {
+    "step": "rule as written",
+    "starts": 5
+   },
+   {
+    "step": "fallback 1: rule 3 loosened to 4..60 steps",
+    "starts": 5
+   },
+   {
+    "step": "fallback 2: a third start a game",
+    "starts": 7
+   }
+  ],
+  "starts": [
+   {
+    "run": "20261130-191738_qwen-qwen3.6-35b-a3b_open_run_full",
+    "turn": 54,
+    "class": "own",
+    "goal": "Explore Route 1 and catch more Pokémon",
+    "about": null,
+    "pins": [],
+    "logged": {
+     "map": [
+      3,
+      19
+     ],
+     "x": 2,
+     "y": 22,
+     "location": "Route 1"
+    },
+    "hint_near": [],
+    "game": "20261130-191738_qwen-qwen3.6-35b-a3b_open_run_full",
+    "checkpoint": "checkpoints/turn_000050.state",
+    "checkpoint_turn": 50,
+    "free": true,
+    "on_grass": false,
+    "neighbour_grass": [],
+    "location": "Route 1",
+    "tile": [
+     2,
+     22
+    ],
+    "target": {
+     "text": "The north side of this place has not been seen: (4,17), 7 steps from here (north of you), brings more of it into view.",
+     "kind": "side",
+     "tile": [
+      4,
+      17
+     ],
+     "press": null,
+     "steps": 7
+    },
+    "grass_text": "OAK: Hey! Wait! Don't go out! OAK: It's unsafe! Wild POKéMON live in tall grass! You need your own P",
+    "tie": {
+     "kind": "grass",
+     "line": "Tall grass nearest: (12,24), 12 steps from here.",
+     "target": {
+      "tile": [
+       12,
+       24
+      ],
+      "steps": 12
+     }
+    },
+    "tie_steps": 12,
+    "rule4": {
+     "ok": true,
+     "leg": {
+      "route": "arrive",
+      "steps": 7,
+      "checked": 7,
+      "grass": []
+     }
+    },
+    "rule5": {
+     "exits": [],
+     "ok": true
+    },
+    "rule6": true,
+    "failed": null,
+    "check_s": 0.0
+   },
+   {
+    "run": "20261130-191738_qwen-qwen3.6-35b-a3b_open_run_full",
+    "turn": 99,
+    "class": "own",
+    "goal": "Explore Route 1 and catch more Pokémon",
+    "about": null,
+    "pins": [],
+    "logged": {
+     "map": [
+      3,
+      19
+     ],
+     "x": 13,
+     "y": 0,
+     "location": "Route 1"
+    },
+    "hint_near": [],
+    "game": "20261130-191738_qwen-qwen3.6-35b-a3b_open_run_full",
+    "checkpoint": "checkpoints/turn_000050.state",
+    "checkpoint_turn": 50,
+    "free": true,
+    "on_grass": false,
+    "neighbour_grass": [],
+    "location": "Route 1",
+    "tile": [
+     13,
+     0
+    ],
+    "target": {
+     "text": "A way out of here you have not used: the north edge at x=10..13, you stand at (13,0), then UP crosses it.",
+     "kind": "exit",
+     "tile": [
+      13,
+      0
+     ],
+     "press": "up",
+     "steps": 0
+    },
+    "grass_text": "OAK: Hey! Wait! Don't go out! OAK: It's unsafe! Wild POKéMON live in tall grass! You need your own P",
+    "tie": {
+     "kind": "grass",
+     "line": "Tall grass nearest: (13,6), 5 steps from here.",
+     "target": {
+      "tile": [
+       13,
+       6
+      ],
+      "steps": 5
+     }
+    },
+    "tie_steps": 5,
+    "rule4": {
+     "ok": true,
+     "leg": {
+      "route": "arrive",
+      "steps": 0,
+      "checked": 0,
+      "grass": []
+     },
+     "cross": {
+      "feedback": "Moved 1 step up, crossing into Viridian City.",
+      "map": [
+       3,
+       1
+      ],
+      "location": "Viridian City",
+      "at": [
+       25,
+       39
+      ],
+      "mode": "free",
+      "crossed": true,
+      "landing_grass": false
+     },
+     "restored": true
+    },
+    "rule5": {
+     "exits": [
+      {
+       "tile": [
+        10,
+        0
+       ],
+       "kind": "edge",
+       "d": 3,
+       "leads_to": null,
+       "cross": {
+        "crossed": true,
+        "location": "Viridian City",
+        "at": [
+         22,
+         39
+        ],
+        "landing_grass": false
+       },
+       "w": null,
+       "grass_tile": null,
+       "restored": true
+      },
+      {
+       "tile": [
+        11,
+        0
+       ],
+       "kind": "edge",
+       "d": 2,
+       "leads_to": null,
+       "cross": {
+        "crossed": true,
+        "location": "Viridian City",
+        "at": [
+         23,
+         39
+        ],
+        "landing_grass": false
+       },
+       "w": null,
+       "grass_tile": null,
+       "restored": true
+      },
+      {
+       "tile": [
+        12,
+        0
+       ],
+       "kind": "edge",
+       "d": 1,
+       "leads_to": null,
+       "cross": {
+        "crossed": true,
+        "location": "Viridian City",
+        "at": [
+         24,
+         39
+        ],
+        "landing_grass": false
+       },
+       "w": null,
+       "grass_tile": null,
+       "restored": true
+      },
+      {
+       "tile": [
+        13,
+        0
+       ],
+       "kind": "edge",
+       "d": 0,
+       "leads_to": null,
+       "cross": {
+        "crossed": true,
+        "location": "Viridian City",
+        "at": [
+         25,
+         39
+        ],
+        "landing_grass": false
+       },
+       "w": null,
+       "grass_tile": null,
+       "restored": true
+      }
+     ],
+     "ok": true
+    },
+    "rule6": true,
+    "failed": null,
+    "check_s": 0.85
+   },
+   {
+    "run": "20261130-191738_qwen-qwen3.6-35b-a3b_open_run_full",
+    "turn": 180,
+    "class": "own",
+    "goal": "Explore Route 1 and catch more Pokémon",
+    "about": null,
+    "pins": [],
+    "logged": {
+     "map": [
+      3,
+      19
+     ],
+     "x": 8,
+     "y": 27,
+     "location": "Route 1"
+    },
+    "hint_near": [],
+    "game": "20261130-191738_qwen-qwen3.6-35b-a3b_open_run_full",
+    "checkpoint": "checkpoints/turn_000150.state",
+    "checkpoint_turn": 150,
+    "free": true,
+    "on_grass": false,
+    "neighbour_grass": [],
+    "location": "Route 1",
+    "tile": [
+     8,
+     27
+    ],
+    "target": {
+     "text": "Ground you have not walked: (16,29), 10 steps from here (east of you).",
+     "kind": "ground",
+     "tile": [
+      16,
+      29
+     ],
+     "press": null,
+     "steps": 10
+    },
+    "grass_text": "OAK: Hey! Wait! Don't go out! OAK: It's unsafe! Wild POKéMON live in tall grass! You need your own P",
+    "tie": {
+     "kind": "grass",
+     "line": "Tall grass nearest: (12,27), 4 steps from here.",
+     "target": {
+      "tile": [
+       12,
+       27
+      ],
+      "steps": 4
+     }
+    },
+    "tie_steps": 4,
+    "rule4": {
+     "ok": true,
+     "leg": {
+      "route": "arrive",
+      "steps": 10,
+      "checked": 10,
+      "grass": []
+     }
+    },
+    "rule5": {
+     "exits": [],
+     "ok": true
+    },
+    "rule6": true,
+    "failed": null,
+    "check_s": 0.0
+   },
+   {
+    "run": "20261130-185513_openai-gpt-6-luna_open_run_full",
+    "turn": 186,
+    "class": "own",
+    "goal": "Catch and train another Pokémon before challenging Blue again",
+    "about": null,
+    "pins": [],
+    "logged": {
+     "map": [
+      3,
+      19
+     ],
+     "x": 13,
+     "y": 0,
+     "location": "Route 1"
+    },
+    "hint_near": [],
+    "game": "20261130-185513_openai-gpt-6-luna_open_run_full",
+    "checkpoint": "checkpoints/turn_000150.state",
+    "checkpoint_turn": 150,
+    "free": true,
+    "on_grass": false,
+    "neighbour_grass": [],
+    "location": "Route 1",
+    "tile": [
+     13,
+     0
+    ],
+    "target": {
+     "text": "Ground you have not walked: (7,2), 8 steps from here (west of you).",
+     "kind": "ground",
+     "tile": [
+      7,
+      2
+     ],
+     "press": null,
+     "steps": 8
+    },
+    "grass_text": "OAK: Hey! Wait! Don't go out! OAK: It's unsafe! Wild POKéMON live in tall grass! You need your own P",
+    "tie": {
+     "kind": "grass",
+     "line": "Tall grass nearest: (13,6), 5 steps from here.",
+     "target": {
+      "tile": [
+       13,
+       6
+      ],
+      "steps": 5
+     }
+    },
+    "tie_steps": 5,
+    "rule4": {
+     "ok": true,
+     "leg": {
+      "route": "arrive",
+      "steps": 8,
+      "checked": 8,
+      "grass": []
+     }
+    },
+    "rule5": {
+     "exits": [
+      {
+       "tile": [
+        10,
+        0
+       ],
+       "kind": "edge",
+       "d": 3,
+       "leads_to": null,
+       "cross": {
+        "crossed": true,
+        "location": "Viridian City",
+        "at": [
+         22,
+         39
+        ],
+        "landing_grass": false
+       },
+       "w": null,
+       "grass_tile": null,
+       "restored": true
+      },
+      {
+       "tile": [
+        11,
+        0
+       ],
+       "kind": "edge",
+       "d": 2,
+       "leads_to": null,
+       "cross": {
+        "crossed": true,
+        "location": "Viridian City",
+        "at": [
+         23,
+         39
+        ],
+        "landing_grass": false
+       },
+       "w": null,
+       "grass_tile": null,
+       "restored": true
+      },
+      {
+       "tile": [
+        12,
+        0
+       ],
+       "kind": "edge",
+       "d": 1,
+       "leads_to": null,
+       "cross": {
+        "crossed": true,
+        "location": "Viridian City",
+        "at": [
+         24,
+         39
+        ],
+        "landing_grass": false
+       },
+       "w": null,
+       "grass_tile": null,
+       "restored": true
+      },
+      {
+       "tile": [
+        13,
+        0
+       ],
+       "kind": "edge",
+       "d": 0,
+       "leads_to": "Viridian City",
+       "cross": {
+        "crossed": true,
+        "location": "Viridian City",
+        "at": [
+         25,
+         39
+        ],
+        "landing_grass": false
+       },
+       "w": null,
+       "grass_tile": null,
+       "restored": true
+      }
+     ],
+     "ok": true
+    },
+    "rule6": true,
+    "failed": null,
+    "check_s": 0.55
+   },
+   {
+    "run": "20261206-190256_Qwen4-35B-A3B-UD-Q4_K_M_resume_full",
+    "turn": 8068,
+    "class": "pinned",
+    "goal": "Catch a new pokemon",
+    "about": null,
+    "pins": [
+     "Catch a new pokemon",
+     "catch pokemon until you have a full party",
+     "Catch an oddish"
+    ],
+    "logged": {
+     "map": [
+      3,
+      24
+     ],
+     "x": 7,
+     "y": 12,
+     "location": "Route 6"
+    },
+    "hint_near": [],
+    "game": "20261130-185513_anthropic-claude-haiku-5.5_open_run_full",
+    "checkpoint": "checkpoints/turn_008050.state",
+    "checkpoint_turn": 8050,
+    "free": true,
+    "on_grass": false,
+    "neighbour_grass": [],
+    "location": "Route 6",
+    "tile": [
+     7,
+     12
+    ],
+    "target": {
+     "text": "The north side of this place has not been seen: (9,11), 3 steps from here (east of you), brings more of it into view.",
+     "kind": "side",
+     "tile": [
+      9,
+      11
+     ],
+     "press": null,
+     "steps": 3
+    },
+    "grass_text": "OAK: Hey! Wait! Don't go out! OAK: It's unsafe! Wild POKéMON live in tall grass! You need your own P",
+    "tie": {
+     "kind": "grass",
+     "line": "Tall grass nearest: (5,15), 5 steps from here.",
+     "target": {
+      "tile": [
+       5,
+       15
+      ],
+      "steps": 5
+     }
+    },
+    "tie_steps": 5,
+    "rule4": {
+     "ok": true,
+     "leg": {
+      "route": "arrive",
+      "steps": 3,
+      "checked": 3,
+      "grass": []
+     }
+    },
+    "rule5": {
+     "exits": [],
+     "ok": true
+    },
+    "rule6": true,
+    "failed": null,
+    "check_s": 0.02
+   },
+   {
+    "run": "20261206-190256_Qwen4-35B-A3B-UD-Q4_K_M_resume_full",
+    "turn": 8104,
+    "class": "pinned",
+    "goal": "Catch a new pokemon",
+    "about": null,
+    "pins": [
+     "Catch a new pokemon",
+     "catch pokemon until you have a full party",
+     "Catch an oddish"
+    ],
+    "logged": {
+     "map": [
+      3,
+      24
+     ],
+     "x": 7,
+     "y": 27,
+     "location": "Route 6"
+    },
+    "hint_near": [],
+    "game": "20261130-185513_anthropic-claude-haiku-5.5_open_run_full",
+    "checkpoint": "checkpoints/turn_008100.state",
+    "checkpoint_turn": 8100,
+    "free": true,
+    "on_grass": false,
+    "neighbour_grass": [],
+    "location": "Route 6",
+    "tile": [
+     7,
+     27
+    ],
+    "target": {
+     "text": "Nothing left here. In S.S. Anne - 1F Corridor (3 exits away, first through the south edge at x=10..12, 15 steps from here to (10,39) (south of you), then DOWN crosses it): the south side has not been seen.",
+     "kind": "elsewhere",
+     "tile": [
+      10,
+      39
+     ],
+     "press": "down",
+     "steps": 15
+    },
+    "grass_text": "OAK: Hey! Wait! Don't go out! OAK: It's unsafe! Wild POKéMON live in tall grass! You need your own P",
+    "tie": {
+     "kind": "grass",
+     "line": "Tall grass nearest: (15,26), 9 steps from here.",
+     "target": {
+      "tile": [
+       15,
+       26
+      ],
+      "steps": 9
+     }
+    },
+    "tie_steps": 9,
+    "rule4": {
+     "ok": true,
+     "leg": {
+      "route": "arrive",
+      "steps": 15,
+      "checked": 15,
+      "grass": []
+     },
+     "cross": {
+      "feedback": "Moved 1 step down, crossing into Vermilion City (east part).",
+      "map": [
+       3,
+       5
+      ],
+      "location": "Vermilion City",
+      "at": [
+       22,
+       0
+      ],
+      "mode": "free",
+      "crossed": true,
+      "landing_grass": false
+     },
+     "next_target": {
+      "text": "Nothing left here. In S.S. Anne - 1F Corridor (2 exits away, first through the exit mat at (22,34), 59 steps from here to (23,34) (south of you), then press DOWN): the south side has not been seen.",
+      "tile": [
+       23,
+       34
+      ]
+     },
+     "restored": true
+    },
+    "rule5": {
+     "exits": [],
+     "ok": true
+    },
+    "rule6": true,
+    "failed": null,
+    "check_s": 0.73
+   },
+   {
+    "run": "20261206-205735_Qwen4-35B-A3B-UD-Q4_K_M_resume_full",
+    "turn": 8223,
+    "class": "pinned",
+    "goal": "Catch a new pokemon",
+    "about": null,
+    "pins": [
+     "Catch a new pokemon",
+     "catch pokemon until you have a full party",
+     "Catch an oddish"
+    ],
+    "logged": {
+     "map": [
+      3,
+      29
+     ],
+     "x": 0,
+     "y": 10,
+     "location": "Route 11"
+    },
+    "hint_near": [],
+    "game": "20261130-185513_anthropic-claude-haiku-5.5_open_run_full",
+    "checkpoint": "checkpoints/turn_008200.state",
+    "checkpoint_turn": 8200,
+    "free": true,
+    "on_grass": false,
+    "neighbour_grass": [],
+    "location": "Route 11",
+    "tile": [
+     0,
+     10
+    ],
+    "target": {
+     "text": "Ground you have not walked: (36,19), 45 steps from here (east of you).",
+     "kind": "ground",
+     "tile": [
+      36,
+      19
+     ],
+     "press": null,
+     "steps": 45
+    },
+    "grass_text": "OAK: Hey! Wait! Don't go out! OAK: It's unsafe! Wild POKéMON live in tall grass! You need your own P",
+    "tie": {
+     "kind": "grass",
+     "line": "Tall grass nearest: (15,13), 18 steps from here.",
+     "target": {
+      "tile": [
+       15,
+       13
+      ],
+      "steps": 18
+     }
+    },
+    "tie_steps": 18,
+    "rule4": {
+     "ok": true,
+     "leg": {
+      "route": "arrive",
+      "steps": 45,
+      "checked": 45,
+      "grass": []
+     }
+    },
+    "rule5": {
+     "exits": [
+      {
+       "tile": [
+        0,
+        8
+       ],
+       "kind": "edge",
+       "d": 2,
+       "leads_to": "Vermilion City",
+       "cross": {
+        "crossed": true,
+        "location": "Vermilion City",
+        "at": [
+         47,
+         18
+        ],
+        "landing_grass": false
+       },
+       "w": null,
+       "grass_tile": null,
+       "restored": true
+      },
+      {
+       "tile": [
+        0,
+        9
+       ],
+       "kind": "edge",
+       "d": 1,
+       "leads_to": "Vermilion City",
+       "cross": {
+        "crossed": true,
+        "location": "Vermilion City",
+        "at": [
+         47,
+         19
+        ],
+        "landing_grass": false
+       },
+       "w": null,
+       "grass_tile": null,
+       "restored": true
+      },
+      {
+       "tile": [
+        0,
+        10
+       ],
+       "kind": "edge",
+       "d": 0,
+       "leads_to": null,
+       "cross": {
+        "crossed": true,
+        "location": "Vermilion City",
+        "at": [
+         47,
+         20
+        ],
+        "landing_grass": false
+       },
+       "w": null,
+       "grass_tile": null,
+       "restored": true
+      },
+      {
+       "tile": [
+        6,
+        7
+       ],
+       "kind": "entrance",
+       "d": 9,
+       "leads_to": "Diglett's Cave - South Entrance",
+       "cross": {
+        "crossed": true,
+        "location": "Diglett's Cave - South Entrance",
+        "at": [
+         4,
+         6
+        ],
+        "landing_grass": false
+       },
+       "w": null,
+       "grass_tile": null,
+       "restored": true
+      }
+     ],
+     "ok": true
+    },
+    "rule6": true,
+    "failed": null,
+    "check_s": 1.84
+   }
+  ],
+  "enough": true
+ },
+ "place_precedence": [
+  {
+   "run": "20261130-070337_Qwen3.6-35B-A3B-Q4_K_M_open_run_full",
+   "turn": 151,
+   "class": "own",
+   "goal": "Continue exploring Route 1 and catch more Pokémon",
+   "about": null,
+   "pins": [],
+   "logged": {
+    "map": [
+     3,
+     0
+    ],
+    "x": 12,
+    "y": 0,
+    "location": "Pallet Town"
+   },
+   "hint_near": [],
+   "game": "20261130-070337_Qwen3.6-35B-A3B-Q4_K_M_open_run_full",
+   "checkpoint": "checkpoints/turn_000150.state",
+   "checkpoint_turn": 150,
+   "free": true,
+   "on_grass": false,
+   "neighbour_grass": [],
+   "location": "Pallet Town",
+   "tile": [
+    12,
+    0
+   ],
+   "target": {
+    "text": "Ground you have not walked: (17,2), 7 steps from here (east of you).",
+    "kind": "ground",
+    "tile": [
+     17,
+     2
+    ],
+    "press": null,
+    "steps": 7
+   },
+   "grass_text": "OAK: Hey! Wait! Don't go out! OAK: It's unsafe! Wild POKéMON live in tall grass! You need your own P",
+   "tie": {
+    "kind": "place",
+    "line": "go_to \"Route 1\" reaches it, 1 exit by ways you have used.",
+    "target": {
+     "place": "Route 1",
+     "keys": [
+      "3.19"
+     ],
+     "exits": 1,
+     "first": [
+      12,
+      0
+     ]
+    }
+   },
+   "failed": 2,
+   "place_precedence": true,
+   "check_s": 0.0
+  },
+  {
+   "run": "20261130-191738_qwen-qwen3.6-35b-a3b_open_run_full",
+   "turn": 198,
+   "class": "own",
+   "goal": "Explore Route 1 and catch more Pokémon",
+   "about": null,
+   "pins": [],
+   "logged": {
+    "map": [
+     3,
+     1
+    ],
+    "x": 22,
+    "y": 39,
+    "location": "Viridian City"
+   },
+   "hint_near": [],
+   "game": "20261130-191738_qwen-qwen3.6-35b-a3b_open_run_full",
+   "checkpoint": "checkpoints/turn_000150.state",
+   "checkpoint_turn": 150,
+   "free": true,
+   "on_grass": false,
+   "neighbour_grass": [],
+   "location": "Viridian City",
+   "tile": [
+    22,
+    39
+   ],
+   "target": {
+    "text": "The west side of this place has not been seen: (13,20), 28 steps from here (north of you), brings more of it into view.",
+    "kind": "side",
+    "tile": [
+     13,
+     20
+    ],
+    "press": null,
+    "steps": 28
+   },
+   "grass_text": "OAK: Hey! Wait! Don't go out! OAK: It's unsafe! Wild POKéMON live in tall grass! You need your own P",
+   "tie": {
+    "kind": "place",
+    "line": "go_to \"Route 1\" reaches it, 1 exit by ways you have used.",
+    "target": {
+     "place": "Route 1",
+     "keys": [
+      "3.19"
+     ],
+     "exits": 1,
+     "first": [
+      22,
+      39
+     ]
+    }
+   },
+   "failed": 2,
+   "place_precedence": true,
+   "check_s": 0.0
+  },
+  {
+   "run": "20261130-192920_qwen-qwen3.6-35b-a3b_resume_full",
+   "turn": 219,
+   "class": "own",
+   "goal": "Explore Route 1 and catch more Pokémon",
+   "about": null,
+   "pins": [],
+   "logged": {
+    "map": [
+     4,
+     3
+    ],
+    "x": 6,
+    "y": 4,
+    "location": "Pallet Town - Professor Oak's Lab"
+   },
+   "hint_near": [],
+   "game": "20261130-191738_qwen-qwen3.6-35b-a3b_open_run_full",
+   "checkpoint": "start/checkpoint.state",
+   "checkpoint_turn": 200,
+   "free": true,
+   "on_grass": false,
+   "neighbour_grass": [],
+   "location": "Pallet Town - Professor Oak's Lab",
+   "tile": [
+    6,
+    4
+   ],
+   "target": {
+    "text": "Ground you have not walked: (3,12), 11 steps from here (south of you).",
+    "kind": "ground",
+    "tile": [
+     3,
+     12
+    ],
+    "press": null,
+    "steps": 11
+   },
+   "grass_text": "OAK: Hey! Wait! Don't go out! OAK: It's unsafe! Wild POKéMON live in tall grass! You need your own P",
+   "tie": {
+    "kind": "place",
+    "line": "go_to \"Route 1\" reaches it, 2 exits by ways you have used.",
+    "target": {
+     "place": "Route 1",
+     "keys": [
+      "3.19"
+     ],
+     "exits": 2,
+     "first": [
+      6,
+      12
+     ]
+    }
+   },
+   "failed": 2,
+   "place_precedence": true,
+   "check_s": 0.0
+  }
+ ],
+ "runs": [
+  "20261128-233311_qwen3.8-flash-next-unsloth-ud-q4_k_xl_resume_full",
+  "20261129-013156_qwen3.8-flash-next-unsloth-ud-q4_k_xl_resume_full",
+  "20261129-125250_qwen3.8-flash-next-unsloth-ud-q4_k_xl_resume_full",
+  "20261130-070337_Qwen3.6-35B-A3B-Q4_K_M_open_run_full",
+  "20261130-093757_Qwen3.6-35B-A3B-Q4_K_M_resume_full",
+  "20261130-114501_Ornith-1.5-9B-Q4_K_M_resume_text_only",
+  "20261130-185513_openai-gpt-6-luna_open_run_full",
+  "20261130-191738_qwen-qwen3.6-35b-a3b_open_run_full",
+  "20261130-192918_qwen-qwen3.6-35b-a3b_open_run_full",
+  "20261130-192920_qwen-qwen3.6-35b-a3b_resume_full",
+  "20261130-192922_qwen-qwen3.6-35b-a3b_resume_full",
+  "20261206-190256_Qwen4-35B-A3B-UD-Q4_K_M_resume_full",
+  "20261206-205735_Qwen4-35B-A3B-UD-Q4_K_M_resume_full",
+  "20261206-215512_Qwen4-35B-A3B-UD-Q4_K_M_resume_full"
+ ],
+ "whys": [
+  "no checkpoint before this turn",
+  "no tie line",
+  "the replay diverged from the log at turn 135: facing 'up' -> 'left'",
+  "the replay diverged from the log at turn 1978: x 7 -> 5; y 74 -> 71; facing 'up' -> 'left'",
+  "the replay diverged from the log at turn 232: x 6 -> 7; y 28 -> 27",
+  "the replay diverged from the log at turn 373: x 17 -> 16; y 23 -> 24",
+  "the replay diverged from the log at turn 57: y 37 -> 34; mode_detail 'battle_action_menu' -> 'free'",
+  "the replay diverged from the log at turn 8012: x 3 -> 4",
+  "the replay diverged from the log at turn 8125: x 3 -> 4"
+ ],
+ "candidate_columns": [
+  "run (index into runs)",
+  "turn",
+  "class",
+  "first failed rule (null: none)",
+  "why (index into whys)",
+  "tie steps",
+  "hint near",
+  "place precedence"
+ ],
+ "candidates": [
+ [0, 609, "own", 2, 1, null, 0, 0],
+ [0, 610, "own", 2, 1, null, 0, 0],
+ [0, 611, "own", 2, 1, null, 0, 0],
+ [0, 612, "own", 2, 1, null, 0, 0],
+ [0, 613, "own", 2, 1, null, 0, 0],
+ [0, 614, "own", 2, 1, null, 0, 0],
+ [0, 615, "own", 2, 1, null, 0, 0],
+ [0, 616, "own", 2, 1, null, 0, 0],
+ [0, 617, "own", 2, 1, null, 0, 0],
+ [0, 618, "own", 2, 1, null, 0, 0],
+ [0, 619, "own", 2, 1, null, 0, 0],
+ [0, 620, "own", 2, 1, null, 0, 0],
+ [0, 621, "own", 2, 1, null, 0, 0],
+ [0, 622, "own", 1, null, null, 0, 0],
+ [0, 623, "own", 1, null, null, 0, 0],
+ [0, 624, "own", 2, 1, null, 0, 0],
+ [0, 625, "own", 1, null, null, 0, 0],
+ [0, 626, "own", 2, 1, null, 0, 0],
+ [0, 627, "own", 1, null, null, 0, 0],
+ [0, 628, "own", 2, 1, null, 0, 0],
+ [0, 629, "own", 2, 1, null, 0, 0],
+ [0, 630, "own", 2, 1, null, 0, 0],
+ [0, 631, "own", 2, 1, null, 0, 0],
+ [0, 632, "own", 2, 1, null, 0, 0],
+ [0, 633, "own", 1, null, null, 0, 0],
+ [0, 634, "own", 1, null, null, 0, 0],
+ [0, 635, "own", 2, 1, null, 0, 0],
+ [0, 636, "own", 2, 1, null, 0, 0],
+ [0, 637, "own", 2, 1, null, 0, 0],
+ [0, 638, "own", 2, 1, null, 0, 0],
+ [0, 639, "own", 2, 1, null, 0, 0],
+ [0, 640, "own", 2, 1, null, 0, 0],
+ [0, 641, "own", 2, 1, null, 0, 0],
+ [0, 642, "own", 2, 1, null, 0, 0],
+ [0, 643, "own", 2, 1, null, 0, 0],
+ [0, 644, "own", 2, 1, null, 0, 0],
+ [0, 645, "own", 2, 1, null, 0, 0],
+ [0, 646, "own", 2, 1, null, 0, 0],
+ [0, 647, "own", 2, 1, null, 0, 0],
+ [0, 648, "own", 2, 1, null, 0, 0],
+ [0, 666, "own", 1, null, null, 1, 0],
+ [0, 667, "own", 2, 1, null, 1, 0],
+ [0, 668, "own", 2, 1, null, 1, 0],
+ [0, 669, "own", 2, 1, null, 0, 0],
+ [0, 670, "own", 2, 1, null, 0, 0],
+ [0, 671, "own", 2, 1, null, 0, 0],
+ [0, 672, "own", 2, 1, null, 0, 0],
+ [0, 673, "own", 2, 1, null, 0, 0],
+ [1, 1772, "own", 1, null, null, 1, 0],
+ [1, 1773, "own", 1, null, null, 1, 0],
+ [1, 1774, "own", 1, null, null, 1, 0],
+ [1, 1790, "own", 1, null, null, 1, 0],
+ [1, 1791, "own", 1, null, null, 1, 0],
+ [1, 1792, "own", 1, null, null, 1, 0],
+ [1, 1793, "own", 1, null, null, 0, 0],
+ [1, 1794, "own", 1, null, null, 0, 0],
+ [2, 1997, "own", 0, 3, null, 1, 0],
+ [2, 1998, "own", 0, 3, null, 1, 0],
+ [2, 1999, "own", 0, 3, null, 1, 0],
+ [2, 2000, "own", 0, 3, null, 1, 0],
+ [2, 2001, "own", 1, null, null, 1, 0],
+ [2, 2002, "own", 1, null, null, 0, 0],
+ [2, 2011, "own", 1, null, null, 0, 0],
+ [2, 2012, "own", 1, null, null, 0, 0],
+ [2, 2014, "own", 1, null, null, 0, 0],
+ [2, 2015, "own", 1, null, null, 0, 0],
+ [2, 2017, "own", 1, null, null, 0, 0],
+ [3, 65, "own", 0, 6, null, 0, 0],
+ [3, 66, "own", 0, 6, null, 0, 0],
+ [3, 67, "own", 0, 6, null, 0, 0],
+ [3, 68, "own", 0, 6, null, 0, 0],
+ [3, 69, "own", 0, 6, null, 0, 0],
+ [3, 70, "own", 0, 6, null, 0, 0],
+ [3, 71, "own", 0, 6, null, 0, 0],
+ [3, 72, "own", 0, 6, null, 0, 0],
+ [3, 73, "own", 0, 6, null, 0, 0],
+ [3, 74, "own", 0, 6, null, 0, 0],
+ [3, 79, "own", 0, 6, null, 0, 0],
+ [3, 80, "own", 0, 6, null, 0, 0],
+ [3, 81, "own", 0, 6, null, 0, 0],
+ [3, 82, "own", 0, 6, null, 0, 0],
+ [3, 86, "own", 0, 6, null, 0, 0],
+ [3, 87, "own", 0, 6, null, 0, 0],
+ [3, 88, "own", 0, 6, null, 0, 0],
+ [3, 89, "own", 0, 6, null, 0, 0],
+ [3, 90, "own", 0, 6, null, 0, 0],
+ [3, 91, "own", 0, 6, null, 0, 0],
+ [3, 92, "own", 0, 6, null, 0, 0],
+ [3, 93, "own", 0, 6, null, 0, 0],
+ [3, 94, "own", 0, 6, null, 0, 0],
+ [3, 95, "own", 0, 6, null, 0, 0],
+ [3, 96, "own", 0, 6, null, 0, 0],
+ [3, 108, "own", 1, null, null, 0, 0],
+ [3, 116, "own", 1, null, null, 0, 0],
+ [3, 117, "own", 4, null, 4, 0, 0],
+ [3, 118, "own", 4, null, 4, 0, 0],
+ [3, 119, "own", 1, null, null, 0, 0],
+ [3, 120, "own", 1, null, null, 0, 0],
+ [3, 121, "own", 3, null, 2, 0, 0],
+ [3, 122, "own", 3, null, 3, 0, 0],
+ [3, 123, "own", 3, null, 3, 0, 0],
+ [3, 124, "own", 3, null, 3, 0, 0],
+ [3, 125, "own", 1, null, null, 0, 0],
+ [3, 126, "own", 3, null, 3, 0, 0],
+ [3, 127, "own", 1, null, null, 0, 0],
+ [3, 131, "own", 1, null, null, 0, 0],
+ [3, 132, "own", 3, null, 2, 0, 0],
+ [3, 133, "own", 3, null, 3, 0, 0],
+ [3, 134, "own", 3, null, 3, 0, 0],
+ [3, 135, "own", 0, 2, null, 0, 0],
+ [3, 136, "own", 0, 2, null, 0, 0],
+ [3, 140, "own", 0, 2, null, 0, 0],
+ [3, 141, "own", 0, 2, null, 0, 0],
+ [3, 142, "own", 0, 2, null, 0, 0],
+ [3, 143, "own", 0, 2, null, 0, 0],
+ [3, 144, "own", 0, 2, null, 0, 0],
+ [3, 145, "own", 0, 2, null, 0, 0],
+ [3, 146, "own", 0, 2, null, 0, 0],
+ [3, 150, "own", 0, 2, null, 0, 0],
+ [3, 151, "own", 2, null, null, 0, 1],
+ [3, 152, "own", 2, null, null, 0, 1],
+ [3, 153, "own", 2, null, null, 0, 1],
+ [3, 154, "own", 2, null, null, 0, 1],
+ [3, 155, "own", 2, null, null, 0, 1],
+ [4, 419, "own", 2, 1, null, 0, 0],
+ [4, 420, "own", 2, 1, null, 0, 0],
+ [4, 421, "own", 2, 1, null, 0, 0],
+ [4, 422, "own", 2, 1, null, 0, 0],
+ [4, 423, "own", 2, 1, null, 0, 0],
+ [4, 424, "own", 2, 1, null, 0, 0],
+ [4, 425, "own", 2, 1, null, 0, 0],
+ [4, 426, "own", 2, 1, null, 0, 0],
+ [4, 427, "own", 2, 1, null, 0, 0],
+ [4, 428, "own", 2, 1, null, 0, 0],
+ [5, 375, "own", 0, 5, null, 0, 0],
+ [5, 376, "own", 0, 5, null, 0, 0],
+ [5, 377, "own", 0, 5, null, 0, 0],
+ [5, 378, "own", 0, 5, null, 0, 0],
+ [5, 379, "own", 0, 5, null, 0, 0],
+ [5, 380, "own", 0, 5, null, 0, 0],
+ [6, 183, "own", 2, 1, null, 0, 0],
+ [6, 184, "own", 2, 1, null, 0, 0],
+ [6, 185, "own", 2, 1, null, 0, 0],
+ [6, 186, "own", null, null, 5, 0, 0],
+ [7, 46, "own", 0, 0, null, 0, 0],
+ [7, 47, "own", 0, 0, null, 0, 0],
+ [7, 48, "own", 0, 0, null, 0, 0],
+ [7, 49, "own", 0, 0, null, 0, 0],
+ [7, 50, "own", 0, 0, null, 0, 0],
+ [7, 51, "own", 3, null, 3, 0, 0],
+ [7, 52, "own", 4, null, 4, 0, 0],
+ [7, 53, "own", 4, null, 6, 0, 0],
+ [7, 54, "own", null, null, 12, 0, 0],
+ [7, 55, "own", null, null, 15, 0, 0],
+ [7, 56, "own", null, null, 14, 0, 0],
+ [7, 57, "own", 4, null, 7, 0, 0],
+ [7, 58, "own", 4, null, 8, 0, 0],
+ [7, 62, "own", 1, null, null, 0, 0],
+ [7, 63, "own", 1, null, null, 0, 0],
+ [7, 67, "own", 1, null, null, 0, 0],
+ [7, 68, "own", 1, null, null, 0, 0],
+ [7, 89, "own", 4, null, 4, 0, 0],
+ [7, 90, "own", 4, null, 5, 0, 0],
+ [7, 91, "own", 4, null, 9, 0, 0],
+ [7, 92, "own", 4, null, 4, 0, 0],
+ [7, 93, "own", 3, null, 3, 0, 0],
+ [7, 94, "own", 4, null, 5, 0, 0],
+ [7, 95, "own", 4, null, 4, 0, 0],
+ [7, 96, "own", 3, null, 2, 0, 0],
+ [7, 97, "own", 1, null, null, 0, 0],
+ [7, 98, "own", 3, null, 3, 0, 0],
+ [7, 99, "own", null, null, 5, 0, 0],
+ [7, 162, "own", 1, null, null, 0, 0],
+ [7, 163, "own", 1, null, null, 0, 0],
+ [7, 164, "own", 1, null, null, 0, 0],
+ [7, 167, "own", 1, null, null, 0, 0],
+ [7, 168, "own", 4, null, 5, 0, 0],
+ [7, 169, "own", 4, null, 5, 0, 0],
+ [7, 170, "own", 3, null, 2, 0, 0],
+ [7, 171, "own", 3, null, 2, 0, 0],
+ [7, 172, "own", 1, null, null, 0, 0],
+ [7, 173, "own", 1, null, null, 0, 0],
+ [7, 174, "own", 3, null, 2, 0, 0],
+ [7, 175, "own", 1, null, null, 0, 0],
+ [7, 176, "own", 1, null, null, 0, 0],
+ [7, 179, "own", 1, null, null, 0, 0],
+ [7, 180, "own", null, null, 4, 0, 0],
+ [7, 181, "own", null, null, 4, 0, 0],
+ [7, 182, "own", 1, null, null, 0, 0],
+ [7, 195, "own", 1, null, null, 0, 0],
+ [7, 196, "own", 1, null, null, 0, 0],
+ [7, 197, "own", 4, null, 4, 0, 0],
+ [7, 198, "own", 2, null, null, 0, 1],
+ [7, 199, "own", 2, null, null, 0, 1],
+ [7, 200, "own", 2, null, null, 0, 1],
+ [8, 42, "own", 0, 0, null, 0, 0],
+ [8, 43, "own", 0, 0, null, 0, 0],
+ [8, 44, "own", 0, 0, null, 0, 0],
+ [8, 45, "own", 0, 0, null, 0, 0],
+ [8, 46, "own", 0, 0, null, 0, 0],
+ [8, 47, "own", 0, 0, null, 0, 0],
+ [8, 48, "own", 0, 0, null, 0, 0],
+ [9, 201, "own", 2, null, null, 0, 1],
+ [9, 202, "own", 2, null, null, 0, 1],
+ [9, 203, "own", 2, null, null, 0, 1],
+ [9, 204, "own", null, null, 5, 0, 0],
+ [9, 205, "own", 1, null, null, 0, 0],
+ [9, 219, "own", 2, null, null, 0, 1],
+ [9, 220, "own", 2, null, null, 0, 1],
+ [9, 221, "own", 2, null, null, 0, 1],
+ [9, 222, "own", 2, null, null, 0, 1],
+ [9, 223, "own", 2, null, null, 0, 1],
+ [9, 224, "own", 2, null, null, 0, 1],
+ [9, 225, "own", 2, null, null, 0, 1],
+ [9, 226, "own", 2, null, null, 0, 1],
+ [9, 227, "own", 2, null, null, 0, 1],
+ [9, 228, "own", 2, null, null, 0, 1],
+ [9, 229, "own", 1, null, null, 0, 0],
+ [9, 230, "own", 1, null, null, 0, 0],
+ [9, 231, "own", 3, null, 2, 0, 0],
+ [9, 232, "own", 0, 4, null, 0, 0],
+ [10, 201, "own", 2, null, null, 0, 1],
+ [10, 202, "own", null, null, 5, 0, 0],
+ [10, 203, "own", 1, null, null, 0, 0],
+ [10, 204, "own", 1, null, null, 0, 0],
+ [10, 205, "own", null, null, 4, 0, 0],
+ [10, 206, "own", 4, null, 6, 0, 0],
+ [10, 207, "own", 4, null, 8, 0, 0],
+ [10, 208, "own", 3, null, 3, 0, 0],
+ [10, 209, "own", 3, null, 2, 0, 0],
+ [10, 210, "own", null, null, 4, 0, 0],
+ [10, 211, "own", 1, null, null, 0, 0],
+ [10, 214, "own", 1, null, null, 0, 0],
+ [10, 237, "own", 2, null, null, 0, 1],
+ [10, 238, "own", 2, null, null, 0, 1],
+ [10, 239, "own", 2, null, null, 0, 1],
+ [10, 240, "own", 2, null, null, 0, 1],
+ [10, 241, "own", 2, null, null, 0, 1],
+ [10, 242, "own", 2, null, null, 0, 1],
+ [10, 243, "own", 2, null, null, 0, 1],
+ [10, 244, "own", 2, null, null, 0, 1],
+ [10, 245, "own", 2, null, null, 0, 1],
+ [10, 246, "own", 2, null, null, 0, 1],
+ [10, 247, "own", 1, null, null, 0, 0],
+ [10, 248, "own", 1, null, null, 0, 0],
+ [10, 249, "own", 1, null, null, 0, 0],
+ [10, 250, "own", 1, null, null, 0, 0],
+ [10, 251, "own", 2, null, null, 0, 1],
+ [10, 252, "own", 1, null, null, 0, 0],
+ [10, 255, "own", 1, null, null, 0, 0],
+ [10, 258, "own", 1, null, null, 0, 0],
+ [10, 260, "own", 1, null, null, 0, 0],
+ [10, 261, "own", 1, null, null, 0, 0],
+ [10, 262, "own", 1, null, null, 0, 0],
+ [11, 7744, "operator_goal", 2, 1, null, 0, 0],
+ [11, 7745, "operator_goal", 2, 1, null, 0, 0],
+ [11, 7746, "operator_goal", 2, 1, null, 0, 0],
+ [11, 7747, "operator_goal", 2, 1, null, 0, 0],
+ [11, 7748, "operator_goal", 2, 1, null, 0, 0],
+ [11, 7749, "operator_goal", 2, 1, null, 0, 0],
+ [11, 7750, "operator_goal", 2, 1, null, 0, 0],
+ [11, 7751, "operator_goal", 2, 1, null, 0, 0],
+ [11, 7752, "operator_goal", 2, 1, null, 0, 0],
+ [11, 7753, "operator_goal", 2, 1, null, 0, 0],
+ [11, 7754, "operator_goal", 2, 1, null, 0, 0],
+ [11, 7755, "operator_goal", 2, 1, null, 0, 0],
+ [11, 7756, "operator_goal", 2, 1, null, 0, 0],
+ [11, 7757, "operator_goal", 2, 1, null, 0, 0],
+ [11, 7758, "operator_goal", 2, 1, null, 0, 0],
+ [11, 7759, "operator_goal", 2, 1, null, 0, 0],
+ [11, 7760, "operator_goal", 2, 1, null, 0, 0],
+ [11, 7761, "operator_goal", 2, 1, null, 0, 0],
+ [11, 7762, "operator_goal", 2, 1, null, 0, 0],
+ [11, 7763, "operator_goal", 2, 1, null, 0, 0],
+ [11, 7764, "operator_goal", 2, 1, null, 0, 0],
+ [11, 7765, "operator_goal", 2, 1, null, 0, 0],
+ [11, 7766, "operator_goal", 2, 1, null, 0, 0],
+ [11, 7767, "operator_goal", 2, 1, null, 0, 0],
+ [11, 7768, "operator_goal", 2, 1, null, 0, 0],
+ [11, 7769, "operator_goal", 4, null, 6, 0, 0],
+ [11, 7771, "operator_goal", 1, null, null, 0, 0],
+ [11, 7772, "operator_goal", 2, 1, null, 1, 0],
+ [11, 7773, "operator_goal", 4, null, 6, 1, 0],
+ [11, 7774, "operator_goal", 3, null, 2, 1, 0],
+ [11, 7777, "operator_goal", 4, null, 5, 1, 0],
+ [11, 7778, "operator_goal", 4, null, 11, 0, 0],
+ [11, 7781, "operator_goal", 1, null, null, 1, 0],
+ [11, 7782, "operator_goal", 1, null, null, 1, 0],
+ [11, 7783, "operator_goal", 1, null, null, 1, 0],
+ [11, 7787, "operator_goal", 1, null, null, 1, 0],
+ [11, 7788, "operator_goal", 1, null, null, 1, 0],
+ [11, 7789, "operator_goal", 1, null, null, 1, 0],
+ [11, 7820, "operator_goal", 2, 1, null, 0, 0],
+ [11, 7821, "operator_goal", 2, 1, null, 0, 0],
+ [11, 7822, "operator_goal", 2, 1, null, 0, 0],
+ [11, 7829, "operator_goal", 2, 1, null, 0, 0],
+ [11, 7830, "operator_goal", 2, 1, null, 0, 0],
+ [11, 7831, "operator_goal", 2, 1, null, 0, 0],
+ [11, 7832, "operator_goal", 2, 1, null, 0, 0],
+ [11, 7833, "operator_goal", 4, null, 11, 0, 0],
+ [11, 7834, "operator_goal", 2, 1, null, 0, 0],
+ [11, 7835, "operator_goal", 2, 1, null, 0, 0],
+ [11, 7841, "operator_goal", 4, null, 11, 0, 0],
+ [11, 7842, "operator_goal", 1, null, null, 0, 0],
+ [11, 7843, "operator_goal", 3, null, 2, 0, 0],
+ [11, 7846, "operator_goal", 3, null, 2, 0, 0],
+ [11, 7926, "pinned", 1, null, null, 1, 0],
+ [11, 7927, "pinned", 1, null, null, 1, 0],
+ [11, 7928, "pinned", 1, null, null, 1, 0],
+ [11, 7937, "pinned", 1, null, null, 1, 0],
+ [11, 7938, "pinned", 1, null, null, 1, 0],
+ [11, 7939, "pinned", 1, null, null, 1, 0],
+ [11, 7940, "pinned", 1, null, null, 1, 0],
+ [11, 7951, "pinned", 1, null, null, 1, 0],
+ [11, 7952, "pinned", 3, null, 2, 1, 0],
+ [11, 7953, "pinned", 4, null, 9, 1, 0],
+ [11, 7954, "pinned", 1, null, null, 1, 0],
+ [11, 7960, "pinned", 1, null, null, 1, 0],
+ [11, 7970, "pinned", 1, null, null, 0, 0],
+ [11, 7971, "pinned", 1, null, null, 0, 0],
+ [11, 7972, "pinned", 1, null, null, 0, 0],
+ [11, 7973, "pinned", 1, null, null, 0, 0],
+ [11, 7974, "pinned", 3, null, 2, 0, 0],
+ [11, 7975, "pinned", 3, null, 2, 0, 0],
+ [11, 7983, "pinned", 3, null, 2, 0, 0],
+ [11, 7984, "pinned", 2, 1, null, 0, 0],
+ [11, 7985, "pinned", 2, 1, null, 0, 0],
+ [11, 7986, "pinned", 2, 1, null, 0, 0],
+ [11, 7987, "pinned", 2, 1, null, 0, 0],
+ [11, 7988, "pinned", 2, 1, null, 0, 0],
+ [11, 7989, "pinned", 2, 1, null, 0, 0],
+ [11, 7990, "pinned", 2, 1, null, 0, 0],
+ [11, 7991, "pinned", 2, 1, null, 0, 0],
+ [11, 7992, "pinned", 2, 1, null, 0, 0],
+ [11, 7993, "pinned", 2, 1, null, 0, 0],
+ [11, 7994, "pinned", 2, 1, null, 0, 0],
+ [11, 7995, "pinned", 2, 1, null, 0, 0],
+ [11, 7996, "pinned", 2, 1, null, 0, 0],
+ [11, 7997, "pinned", 2, 1, null, 0, 0],
+ [11, 7998, "pinned", 2, 1, null, 0, 0],
+ [11, 7999, "pinned", 2, 1, null, 0, 0],
+ [11, 8000, "pinned", 2, 1, null, 0, 0],
+ [11, 8001, "pinned", 2, 1, null, 0, 0],
+ [11, 8002, "pinned", 2, 1, null, 0, 0],
+ [11, 8003, "pinned", 2, 1, null, 0, 0],
+ [11, 8004, "pinned", 2, 1, null, 0, 0],
+ [11, 8005, "pinned", 2, 1, null, 0, 0],
+ [11, 8006, "pinned", 2, 1, null, 0, 0],
+ [11, 8007, "pinned", 2, 1, null, 0, 0],
+ [11, 8008, "pinned", 2, 1, null, 0, 0],
+ [11, 8009, "pinned", 2, 1, null, 0, 0],
+ [11, 8010, "pinned", 2, 1, null, 0, 0],
+ [11, 8011, "pinned", 2, 1, null, 0, 0],
+ [11, 8012, "pinned", 0, 7, null, 0, 0],
+ [11, 8013, "pinned", 0, 7, null, 0, 0],
+ [11, 8015, "pinned", 0, 7, null, 0, 0],
+ [11, 8016, "pinned", 0, 7, null, 0, 0],
+ [11, 8017, "pinned", 0, 7, null, 0, 0],
+ [11, 8018, "pinned", 0, 7, null, 0, 0],
+ [11, 8019, "pinned", 0, 7, null, 0, 0],
+ [11, 8020, "pinned", 0, 7, null, 0, 0],
+ [11, 8021, "pinned", 0, 7, null, 0, 0],
+ [11, 8022, "pinned", 0, 7, null, 0, 0],
+ [11, 8023, "pinned", 0, 7, null, 0, 0],
+ [11, 8024, "pinned", 0, 7, null, 0, 0],
+ [11, 8025, "pinned", 0, 7, null, 0, 0],
+ [11, 8026, "pinned", 0, 7, null, 0, 0],
+ [11, 8027, "pinned", 0, 7, null, 0, 0],
+ [11, 8028, "pinned", 0, 7, null, 0, 0],
+ [11, 8029, "pinned", 0, 7, null, 0, 0],
+ [11, 8030, "pinned", 0, 7, null, 0, 0],
+ [11, 8031, "pinned", 0, 7, null, 0, 0],
+ [11, 8032, "pinned", 0, 7, null, 0, 0],
+ [11, 8033, "pinned", 0, 7, null, 0, 0],
+ [11, 8034, "pinned", 0, 7, null, 0, 0],
+ [11, 8035, "pinned", 0, 7, null, 0, 0],
+ [11, 8036, "pinned", 0, 7, null, 0, 0],
+ [11, 8037, "pinned", 0, 7, null, 0, 0],
+ [11, 8038, "pinned", 0, 7, null, 0, 0],
+ [11, 8039, "pinned", 0, 7, null, 0, 0],
+ [11, 8040, "pinned", 0, 7, null, 0, 0],
+ [11, 8041, "pinned", 0, 7, null, 0, 0],
+ [11, 8045, "pinned", 0, 7, null, 0, 0],
+ [11, 8046, "pinned", 0, 7, null, 0, 0],
+ [11, 8047, "pinned", 0, 7, null, 0, 0],
+ [11, 8048, "pinned", 0, 7, null, 0, 0],
+ [11, 8049, "pinned", 0, 7, null, 0, 0],
+ [11, 8050, "pinned", 0, 7, null, 0, 0],
+ [11, 8051, "pinned", 2, 1, null, 0, 0],
+ [11, 8052, "pinned", 2, 1, null, 0, 0],
+ [11, 8053, "pinned", 2, 1, null, 0, 0],
+ [11, 8054, "pinned", 2, 1, null, 0, 0],
+ [11, 8055, "pinned", 2, 1, null, 0, 0],
+ [11, 8056, "pinned", 2, 1, null, 0, 0],
+ [11, 8057, "pinned", 2, 1, null, 0, 0],
+ [11, 8058, "pinned", 3, null, 2, 0, 0],
+ [11, 8059, "pinned", 4, null, 9, 0, 0],
+ [11, 8060, "pinned", 2, 1, null, 1, 0],
+ [11, 8061, "pinned", 4, null, 10, 1, 0],
+ [11, 8062, "pinned", 4, null, 5, 1, 0],
+ [11, 8063, "pinned", 1, null, null, 1, 0],
+ [11, 8064, "pinned", 4, null, 9, 1, 0],
+ [11, 8065, "pinned", 2, 1, null, 1, 0],
+ [11, 8066, "pinned", 2, 1, null, 0, 0],
+ [11, 8067, "pinned", 4, null, 9, 0, 0],
+ [11, 8068, "pinned", null, null, 5, 0, 0],
+ [11, 8069, "pinned", null, null, 7, 0, 0],
+ [11, 8070, "pinned", 2, 1, null, 0, 0],
+ [11, 8071, "pinned", 2, 1, null, 0, 0],
+ [11, 8072, "pinned", null, null, 8, 0, 0],
+ [11, 8073, "pinned", null, null, 9, 0, 0],
+ [11, 8074, "pinned", null, null, 7, 0, 0],
+ [11, 8075, "pinned", 3, null, 3, 0, 0],
+ [11, 8076, "pinned", 1, null, null, 0, 0],
+ [11, 8077, "pinned", 1, null, null, 0, 0],
+ [11, 8079, "pinned", 1, null, null, 1, 0],
+ [11, 8080, "pinned", 1, null, null, 1, 0],
+ [11, 8087, "pinned", 1, null, null, 0, 0],
+ [11, 8088, "pinned", 1, null, null, 0, 0],
+ [11, 8089, "pinned", 1, null, null, 0, 0],
+ [11, 8090, "pinned", 1, null, null, 0, 0],
+ [11, 8091, "pinned", 4, null, 4, 0, 0],
+ [11, 8092, "pinned", 4, null, 4, 0, 0],
+ [11, 8094, "pinned", 1, null, null, 0, 0],
+ [11, 8095, "pinned", 4, null, 4, 0, 0],
+ [11, 8096, "pinned", 3, null, 3, 0, 0],
+ [11, 8097, "pinned", 1, null, null, 0, 0],
+ [11, 8098, "pinned", 3, null, 3, 0, 0],
+ [11, 8099, "pinned", 4, null, 9, 0, 0],
+ [11, 8100, "pinned", 4, null, 8, 0, 0],
+ [11, 8101, "pinned", 2, 1, null, 0, 0],
+ [11, 8102, "pinned", 2, 1, null, 0, 0],
+ [11, 8103, "pinned", 4, null, 8, 0, 0],
+ [11, 8104, "pinned", null, null, 9, 0, 0],
+ [11, 8105, "pinned", null, null, 7, 0, 0],
+ [11, 8106, "pinned", null, null, 7, 0, 0],
+ [11, 8107, "pinned", 2, 1, null, 0, 0],
+ [11, 8108, "pinned", null, null, 11, 0, 0],
+ [11, 8109, "pinned", 2, 1, null, 0, 0],
+ [11, 8110, "pinned", null, null, 11, 0, 0],
+ [11, 8111, "pinned", 2, 1, null, 0, 0],
+ [11, 8112, "pinned", 2, 1, null, 0, 0],
+ [11, 8113, "pinned", null, null, 11, 0, 0],
+ [11, 8114, "pinned", 3, null, 2, 0, 0],
+ [11, 8115, "pinned", 2, 1, null, 0, 0],
+ [11, 8116, "pinned", 2, 1, null, 0, 0],
+ [11, 8117, "pinned", 4, null, 18, 0, 0],
+ [12, 8119, "pinned", 1, null, null, 0, 0],
+ [12, 8121, "pinned", 4, null, 18, 0, 0],
+ [12, 8122, "pinned", 2, 1, null, 0, 0],
+ [12, 8123, "pinned", 4, null, 10, 0, 0],
+ [12, 8124, "pinned", 2, 1, null, 0, 0],
+ [12, 8125, "pinned", 0, 8, null, 0, 0],
+ [12, 8126, "pinned", 0, 8, null, 0, 0],
+ [12, 8127, "pinned", 0, 8, null, 0, 0],
+ [12, 8128, "pinned", 0, 8, null, 0, 0],
+ [12, 8129, "pinned", 0, 8, null, 0, 0],
+ [12, 8130, "pinned", 0, 8, null, 0, 0],
+ [12, 8131, "pinned", 0, 8, null, 0, 0],
+ [12, 8132, "pinned", 0, 8, null, 0, 0],
+ [12, 8133, "pinned", 0, 8, null, 0, 0],
+ [12, 8134, "pinned", 0, 8, null, 0, 0],
+ [12, 8135, "pinned", 0, 8, null, 0, 0],
+ [12, 8136, "pinned", 0, 8, null, 0, 0],
+ [12, 8137, "pinned", 0, 8, null, 0, 0],
+ [12, 8138, "pinned", 0, 8, null, 0, 0],
+ [12, 8139, "pinned", 0, 8, null, 0, 0],
+ [12, 8140, "pinned", 0, 8, null, 0, 0],
+ [12, 8142, "pinned", 0, 8, null, 0, 0],
+ [12, 8143, "pinned", 0, 8, null, 0, 0],
+ [12, 8144, "pinned", 0, 8, null, 0, 0],
+ [12, 8149, "pinned", 0, 8, null, 1, 0],
+ [12, 8150, "pinned", 0, 8, null, 1, 0],
+ [12, 8151, "pinned", 1, null, null, 1, 0],
+ [12, 8157, "pinned", 1, null, null, 1, 0],
+ [12, 8158, "pinned", 1, null, null, 1, 0],
+ [12, 8166, "pinned", 1, null, null, 1, 0],
+ [12, 8167, "pinned", 3, null, 2, 1, 0],
+ [12, 8168, "pinned", 1, null, null, 1, 0],
+ [12, 8169, "pinned", 1, null, null, 1, 0],
+ [12, 8173, "pinned", 1, null, null, 0, 0],
+ [12, 8174, "pinned", 3, null, 2, 0, 0],
+ [12, 8182, "pinned", 3, null, 2, 0, 0],
+ [12, 8183, "pinned", 1, null, null, 0, 0],
+ [12, 8184, "pinned", 1, null, null, 0, 0],
+ [12, 8185, "pinned", 3, null, 2, 0, 0],
+ [12, 8186, "pinned", 1, null, null, 0, 0],
+ [12, 8187, "pinned", 1, null, null, 0, 0],
+ [12, 8188, "pinned", 1, null, null, 0, 0],
+ [12, 8189, "pinned", 1, null, null, 0, 0],
+ [12, 8192, "pinned", 1, null, null, 0, 0],
+ [12, 8193, "pinned", 1, null, null, 0, 0],
+ [12, 8194, "pinned", 1, null, null, 0, 0],
+ [12, 8201, "pinned", 1, null, null, 0, 0],
+ [12, 8202, "pinned", 1, null, null, 0, 0],
+ [12, 8203, "pinned", 1, null, null, 0, 0],
+ [12, 8207, "pinned", 1, null, null, 0, 0],
+ [12, 8208, "pinned", 1, null, null, 0, 0],
+ [12, 8209, "pinned", 1, null, null, 0, 0],
+ [12, 8210, "pinned", 1, null, null, 0, 0],
+ [12, 8214, "pinned", 1, null, null, 0, 0],
+ [12, 8215, "pinned", 1, null, null, 0, 0],
+ [12, 8221, "pinned", 1, null, null, 0, 0],
+ [12, 8222, "pinned", 3, null, 2, 0, 0],
+ [12, 8223, "pinned", null, null, 18, 0, 0],
+ [12, 8224, "pinned", 2, 1, null, 0, 0],
+ [12, 8225, "pinned", 2, 1, null, 0, 0],
+ [12, 8226, "pinned", 2, 1, null, 0, 0],
+ [12, 8228, "pinned", 2, 1, null, 0, 0],
+ [12, 8229, "pinned", 2, 1, null, 0, 0],
+ [12, 8230, "pinned", null, null, 11, 0, 0],
+ [12, 8231, "pinned", 3, null, 2, 0, 0],
+ [12, 8232, "pinned", 2, 1, null, 0, 0],
+ [12, 8233, "pinned", 2, 1, null, 0, 0],
+ [12, 8234, "pinned", 2, 1, null, 0, 0],
+ [12, 8235, "pinned", 2, 1, null, 0, 0],
+ [12, 8236, "pinned", 2, 1, null, 0, 0],
+ [12, 8237, "pinned", 2, 1, null, 0, 0],
+ [12, 8238, "pinned", 2, 1, null, 0, 0],
+ [12, 8239, "pinned", 2, 1, null, 0, 0],
+ [12, 8240, "pinned", 2, 1, null, 0, 0],
+ [12, 8241, "pinned", 2, 1, null, 0, 0],
+ [12, 8242, "pinned", 2, 1, null, 0, 0],
+ [12, 8243, "pinned", 2, 1, null, 0, 0],
+ [12, 8244, "pinned", 2, 1, null, 0, 0],
+ [12, 8245, "pinned", 2, 1, null, 0, 0],
+ [12, 8246, "pinned", 2, 1, null, 0, 0],
+ [12, 8247, "pinned", 2, 1, null, 0, 0],
+ [12, 8248, "pinned", 2, 1, null, 0, 0],
+ [12, 8249, "pinned", 2, 1, null, 0, 0],
+ [12, 8250, "pinned", 2, 1, null, 0, 0],
+ [12, 8251, "pinned", 2, 1, null, 0, 0],
+ [12, 8252, "pinned", 2, 1, null, 0, 0],
+ [12, 8253, "pinned", 2, 1, null, 0, 0],
+ [12, 8254, "pinned", 2, 1, null, 0, 0],
+ [12, 8255, "pinned", 2, 1, null, 0, 0],
+ [12, 8256, "pinned", 2, 1, null, 0, 0],
+ [12, 8257, "pinned", null, null, 35, 0, 0],
+ [12, 8258, "pinned", null, null, 16, 0, 0],
+ [12, 8259, "pinned", 5, null, 29, 0, 0],
+ [12, 8260, "pinned", null, null, 20, 0, 0],
+ [12, 8261, "pinned", null, null, 15, 0, 0],
+ [12, 8262, "pinned", null, null, 10, 0, 0],
+ [12, 8263, "pinned", 1, null, null, 0, 0],
+ [12, 8264, "pinned", 1, null, null, 0, 0],
+ [12, 8268, "pinned", 1, null, null, 0, 0],
+ [12, 8269, "pinned", 1, null, null, 0, 0],
+ [12, 8271, "pinned", 1, null, null, 0, 0],
+ [12, 8272, "pinned", 1, null, null, 0, 0],
+ [12, 8273, "pinned", 1, null, null, 0, 0],
+ [12, 8277, "pinned", 1, null, null, 0, 0],
+ [12, 8278, "pinned", 1, null, null, 0, 0],
+ [12, 8279, "pinned", 1, null, null, 0, 0],
+ [12, 8283, "pinned", 1, null, null, 0, 0],
+ [12, 8284, "pinned", 1, null, null, 0, 0],
+ [12, 8285, "pinned", 1, null, null, 0, 0],
+ [12, 8286, "pinned", 3, null, 2, 0, 0],
+ [12, 8287, "pinned", 1, null, null, 0, 0],
+ [12, 8293, "pinned", 1, null, null, 1, 0],
+ [12, 8294, "pinned", 1, null, null, 1, 0],
+ [12, 8295, "pinned", 1, null, null, 1, 0],
+ [12, 8296, "pinned", 1, null, null, 1, 0],
+ [12, 8298, "pinned", 1, null, null, 1, 0],
+ [12, 8300, "pinned", 1, null, null, 1, 0],
+ [12, 8301, "pinned", 1, null, null, 1, 0],
+ [12, 8302, "pinned", 5, null, 32, 1, 0],
+ [12, 8303, "pinned", 2, 1, null, 1, 0],
+ [12, 8304, "pinned", 2, 1, null, 1, 0],
+ [13, 8306, "pinned", 2, 1, null, 1, 0],
+ [13, 8307, "pinned", 2, 1, null, 1, 0],
+ [13, 8308, "pinned", 2, 1, null, 1, 0],
+ [13, 8309, "pinned", null, null, 35, 1, 0],
+ [13, 8310, "pinned", null, null, 30, 1, 0],
+ [13, 8311, "pinned", null, null, 30, 1, 0],
+ [13, 8312, "pinned", null, null, 20, 1, 0],
+ [13, 8313, "pinned", null, null, 14, 0, 0],
+ [13, 8314, "pinned", null, null, 11, 0, 0],
+ [13, 8315, "pinned", null, null, 12, 0, 0],
+ [13, 8316, "pinned", null, null, 13, 0, 0],
+ [13, 8317, "pinned", null, null, 23, 0, 0],
+ [13, 8318, "pinned", null, null, 21, 0, 0],
+ [13, 8319, "pinned", null, null, 14, 0, 0],
+ [13, 8320, "pinned", 3, null, 2, 0, 0],
+ [13, 8321, "pinned", 1, null, null, 0, 0],
+ [13, 8322, "pinned", 1, null, null, 0, 0],
+ [13, 8328, "pinned", 1, null, null, 0, 0],
+ [13, 8341, "pinned", 1, null, null, 0, 0],
+ [13, 8342, "pinned", 1, null, null, 0, 0],
+ [13, 8343, "pinned", 5, null, 33, 0, 0],
+ [13, 8344, "pinned", 2, 1, null, 0, 0],
+ [13, 8345, "pinned", 2, 1, null, 0, 0],
+ [13, 8347, "pinned", 2, 1, null, 0, 0],
+ [13, 8348, "pinned", 2, 1, null, 0, 0],
+ [13, 8349, "pinned", null, null, 35, 0, 0],
+ [13, 8350, "pinned", null, null, 21, 0, 0],
+ [13, 8351, "pinned", 1, null, null, 0, 0],
+ [13, 8352, "pinned", 1, null, null, 0, 0],
+ [13, 8354, "pinned", 1, null, null, 0, 0],
+ [13, 8355, "pinned", 1, null, null, 0, 0],
+ [13, 8356, "pinned", 1, null, null, 0, 0],
+ [13, 8360, "pinned", 1, null, null, 0, 0],
+ [13, 8361, "pinned", 1, null, null, 0, 0],
+ [13, 8362, "pinned", 1, null, null, 0, 0],
+ [13, 8363, "pinned", 1, null, null, 0, 0],
+ [13, 8365, "pinned", 1, null, null, 0, 0],
+ [13, 8366, "pinned", 3, null, 2, 0, 0],
+ [13, 8367, "pinned", 4, null, 6, 0, 0],
+ [13, 8368, "pinned", null, null, 8, 0, 0],
+ [13, 8369, "pinned", 4, null, 13, 0, 0],
+ [13, 8370, "pinned", 4, null, 18, 0, 0],
+ [13, 8371, "pinned", 4, null, 26, 0, 0],
+ [13, 8372, "pinned", null, null, 19, 0, 0],
+ [13, 8373, "pinned", 5, null, 30, 0, 0],
+ [13, 8374, "pinned", 5, null, 30, 0, 0],
+ [13, 8375, "pinned", null, null, 19, 0, 0],
+ [13, 8376, "pinned", 1, null, null, 0, 0],
+ [13, 8377, "pinned", 1, null, null, 0, 0],
+ [13, 8379, "pinned", 1, null, null, 0, 0],
+ [13, 8380, "pinned", 1, null, null, 0, 0],
+ [13, 8382, "pinned", 1, null, null, 0, 0],
+ [13, 8383, "pinned", 1, null, null, 0, 0],
+ [13, 8386, "pinned", 1, null, null, 0, 0],
+ [13, 8387, "pinned", 1, null, null, 0, 0],
+ [13, 8388, "pinned", 1, null, null, 0, 0],
+ [13, 8389, "pinned", 1, null, null, 0, 0],
+ [13, 8390, "pinned", 1, null, null, 0, 0],
+ [13, 8396, "pinned", 1, null, null, 0, 0],
+ [13, 8397, "pinned", 1, null, null, 0, 0],
+ [13, 8402, "pinned", 1, null, null, 0, 0],
+ [13, 8404, "pinned", 1, null, null, 0, 0],
+ [13, 8405, "pinned", 1, null, null, 0, 0],
+ [13, 8406, "pinned", 1, null, null, 0, 0],
+ [13, 8408, "pinned", 1, null, null, 0, 0],
+ [13, 8410, "pinned", 1, null, null, 0, 0],
+ [13, 8411, "pinned", 1, null, null, 0, 0],
+ [13, 8413, "pinned", 1, null, null, 0, 0],
+ [13, 8414, "pinned", 1, null, null, 0, 0],
+ [13, 8415, "pinned", 3, null, 3, 0, 0],
+ [13, 8416, "pinned", 4, null, 7, 0, 0],
+ [13, 8417, "pinned", 4, null, 11, 0, 0],
+ [13, 8418, "pinned", 4, null, 11, 0, 0],
+ [13, 8419, "pinned", 4, null, 12, 0, 0],
+ [13, 8420, "pinned", null, null, 16, 0, 0],
+ [13, 8421, "pinned", null, null, 15, 0, 0],
+ [13, 8422, "pinned", null, null, 10, 0, 0],
+ [13, 8423, "pinned", 1, null, null, 0, 0],
+ [13, 8425, "pinned", 1, null, null, 0, 0],
+ [13, 8426, "pinned", 1, null, null, 0, 0],
+ [13, 8428, "pinned", 1, null, null, 0, 0],
+ [13, 8429, "pinned", 1, null, null, 0, 0],
+ [13, 8435, "pinned", 1, null, null, 0, 0],
+ [13, 8439, "pinned", 1, null, null, 0, 0],
+ [13, 8440, "pinned", 1, null, null, 0, 0],
+ [13, 8441, "pinned", 1, null, null, 0, 0],
+ [13, 8445, "pinned", 1, null, null, 0, 0],
+ [13, 8446, "pinned", 1, null, null, 0, 0],
+ [13, 8447, "pinned", 1, null, null, 0, 0],
+ [13, 8450, "pinned", 1, null, null, 0, 0],
+ [13, 8451, "pinned", 1, null, null, 0, 0],
+ [13, 8452, "pinned", 3, null, 2, 0, 0],
+ [13, 8453, "pinned", 1, null, null, 0, 0],
+ [13, 8458, "pinned", 1, null, null, 0, 0],
+ [13, 8459, "pinned", 5, null, 33, 0, 0],
+ [13, 8460, "pinned", 2, 1, null, 0, 0],
+ [13, 8461, "pinned", 2, 1, null, 0, 0],
+ [13, 8463, "pinned", 2, 1, null, 0, 0],
+ [13, 8464, "pinned", 2, 1, null, 0, 0],
+ [13, 8465, "pinned", null, null, 35, 0, 0],
+ [13, 8466, "pinned", null, null, 21, 0, 0],
+ [13, 8467, "pinned", null, null, 14, 0, 0],
+ [13, 8468, "pinned", null, null, 11, 0, 0],
+ [13, 8469, "pinned", null, null, 11, 0, 0],
+ [13, 8470, "pinned", null, null, 16, 0, 0],
+ [13, 8471, "pinned", 4, null, 14, 0, 0],
+ [13, 8472, "pinned", 4, null, 18, 0, 0],
+ [13, 8473, "pinned", 4, null, 13, 0, 0],
+ [13, 8474, "pinned", null, null, 11, 0, 0],
+ [13, 8475, "pinned", null, null, 9, 0, 0],
+ [13, 8476, "pinned", null, null, 19, 0, 0],
+ [13, 8477, "pinned", 1, null, null, 0, 0],
+ [13, 8478, "pinned", 1, null, null, 0, 0],
+ [13, 8479, "pinned", 1, null, null, 0, 0],
+ [13, 8489, "pinned", 1, null, null, 0, 0],
+ [13, 8490, "pinned", null, null, 4, 0, 0],
+ [13, 8491, "pinned", 1, null, null, 0, 0],
+ [13, 8492, "pinned", 1, null, null, 0, 0],
+ [13, 8493, "pinned", 1, null, null, 0, 0],
+ [13, 8496, "pinned", 1, null, null, 0, 0],
+ [13, 8497, "pinned", 1, null, null, 0, 0],
+ [13, 8499, "pinned", 1, null, null, 0, 0],
+ [13, 8500, "pinned", 1, null, null, 0, 0],
+ [13, 8501, "pinned", 1, null, null, 0, 0],
+ [13, 8502, "pinned", 1, null, null, 0, 0],
+ [13, 8514, "pinned", 1, null, null, 0, 0],
+ [13, 8515, "pinned", 1, null, null, 0, 0],
+ [13, 8516, "pinned", 1, null, null, 0, 0],
+ [13, 8529, "pinned", 1, null, null, 0, 0],
+ [13, 8530, "pinned", 5, null, 33, 0, 0],
+ [13, 8531, "pinned", 2, 1, null, 0, 0],
+ [13, 8532, "pinned", 2, 1, null, 0, 0],
+ [13, 8534, "pinned", 2, 1, null, 0, 0],
+ [13, 8535, "pinned", 2, 1, null, 0, 0],
+ [13, 8536, "pinned", null, null, 34, 0, 0],
+ [13, 8537, "pinned", null, null, 21, 0, 0],
+ [13, 8538, "pinned", 1, null, null, 0, 0],
+ [13, 8539, "pinned", 1, null, null, 0, 0],
+ [13, 8540, "pinned", 1, null, null, 0, 0],
+ [13, 8541, "pinned", 1, null, null, 0, 0],
+ [13, 8544, "pinned", 1, null, null, 0, 0],
+ [13, 8546, "pinned", 1, null, null, 0, 0],
+ [13, 8547, "pinned", 1, null, null, 0, 0],
+ [13, 8548, "pinned", 1, null, null, 0, 0],
+ [13, 8549, "pinned", 1, null, null, 0, 0],
+ [13, 8556, "pinned", 1, null, null, 0, 0],
+ [13, 8557, "pinned", 1, null, null, 0, 0],
+ [13, 8566, "pinned", 1, null, null, 0, 0],
+ [13, 8567, "pinned", 1, null, null, 0, 0],
+ [13, 8568, "pinned", 1, null, null, 0, 0],
+ [13, 8569, "pinned", 1, null, null, 0, 0],
+ [13, 8570, "pinned", 3, null, 2, 0, 0],
+ [13, 8571, "pinned", null, null, 6, 0, 0],
+ [13, 8572, "pinned", null, null, 10, 0, 0],
+ [13, 8573, "pinned", null, null, 9, 0, 0],
+ [13, 8574, "pinned", 1, null, null, 0, 0],
+ [13, 8585, "pinned", 1, null, null, 0, 0],
+ [13, 8586, "pinned", 5, null, 32, 0, 0],
+ [13, 8587, "pinned", 2, 1, null, 0, 0],
+ [13, 8588, "pinned", 2, 1, null, 0, 0],
+ [13, 8590, "pinned", 2, 1, null, 0, 0],
+ [13, 8591, "pinned", 2, 1, null, 0, 0],
+ [13, 8592, "pinned", null, null, 35, 0, 0],
+ [13, 8593, "pinned", null, null, 21, 0, 0],
+ [13, 8594, "pinned", 5, null, 29, 0, 0],
+ [13, 8595, "pinned", null, null, 20, 0, 0],
+ [13, 8596, "pinned", 1, null, null, 0, 0],
+ [13, 8602, "pinned", 1, null, null, 0, 0],
+ [13, 8603, "pinned", 1, null, null, 0, 0],
+ [13, 8611, "pinned", 1, null, null, 0, 0],
+ [13, 8612, "pinned", 1, null, null, 0, 0],
+ [13, 8613, "pinned", 1, null, null, 0, 0],
+ [13, 8614, "pinned", null, null, 5, 0, 0],
+ [13, 8615, "pinned", null, null, 10, 0, 0],
+ [13, 8616, "pinned", 4, null, 15, 0, 0],
+ [13, 8617, "pinned", null, null, 19, 0, 0],
+ [13, 8618, "pinned", 5, null, 30, 0, 0],
+ [13, 8619, "pinned", 2, 1, null, 0, 0],
+ [13, 8620, "pinned", 2, 1, null, 0, 0],
+ [13, 8622, "pinned", 2, 1, null, 0, 0],
+ [13, 8623, "pinned", 2, 1, null, 0, 0],
+ [13, 8624, "pinned", null, null, 34, 0, 0],
+ [13, 8625, "pinned", 5, null, 28, 0, 0],
+ [13, 8626, "pinned", null, null, 21, 0, 0],
+ [13, 8627, "pinned", null, null, 14, 0, 0],
+ [13, 8628, "pinned", 3, null, 2, 0, 0],
+ [13, 8629, "pinned", 1, null, null, 0, 0],
+ [13, 8641, "pinned", 1, null, null, 0, 0],
+ [13, 8642, "pinned", 1, null, null, 0, 0],
+ [13, 8643, "pinned", 1, null, null, 0, 0],
+ [13, 8644, "pinned", 1, null, null, 0, 0],
+ [13, 8645, "pinned", 4, null, 10, 0, 0],
+ [13, 8646, "pinned", 4, null, 13, 0, 0],
+ [13, 8647, "pinned", 4, null, 14, 0, 0],
+ [13, 8648, "pinned", null, null, 15, 0, 0],
+ [13, 8649, "pinned", null, null, 9, 0, 0],
+ [13, 8650, "pinned", 1, null, null, 0, 0],
+ [13, 8658, "pinned", 1, null, null, 0, 0],
+ [13, 8659, "pinned", 1, null, null, 0, 0],
+ [13, 8661, "pinned", 1, null, null, 0, 0],
+ [13, 8662, "pinned", 1, null, null, 0, 0],
+ [13, 8663, "pinned", 1, null, null, 0, 0]
+ ]
+}

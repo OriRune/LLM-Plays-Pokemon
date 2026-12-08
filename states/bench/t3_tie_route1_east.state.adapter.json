@@ -1,0 +1,2771 @@
+{
+ "version": 1,
+ "milestones_at_start": [
+  "left_house",
+  "parcel_obtained",
+  "reached_viridian_city",
+  "rival_battle_done",
+  "starter_obtained"
+ ],
+ "milestones_reached": [],
+ "settled": true,
+ "settle_how": "idle",
+ "exploration": {
+  "version": 1,
+  "visits": 37,
+  "acts": 178,
+  "maps": {
+   "3.0": {
+    "name": "Pallet Town",
+    "size": [
+     24,
+     20
+    ],
+    "seen": "f8ff0ff8ff0ff8ff0fffff7fffff7fffff7fffff7fffff7fffff7fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffe0ffff",
+    "stood": "001000001000001000001c00001800001800001800001c00f0ff00403c00701400101400d0170070100000f001000001000000000000000000000000",
+    "edges": [
+     "down",
+     "left",
+     "right",
+     "up"
+    ],
+    "exits": [
+     [
+      6,
+      7,
+      "door",
+      null,
+      true,
+      "Pallet Town - your house 1F",
+      "Pallet Town - your house 1F",
+      "4.0",
+      "4.0",
+      false,
+      4,
+      [
+       70
+      ]
+     ],
+     [
+      12,
+      0,
+      "edge",
+      "up",
+      true,
+      "Route 1",
+      null,
+      "3.19",
+      null,
+      false,
+      2,
+      [
+       82
+      ]
+     ],
+     [
+      13,
+      0,
+      "edge",
+      "up",
+      false,
+      null,
+      null,
+      null,
+      null,
+      false,
+      0,
+      []
+     ],
+     [
+      15,
+      7,
+      "door",
+      null,
+      true,
+      "Pallet Town - Rival's House",
+      "Pallet Town - Rival's House",
+      "4.2",
+      "4.2",
+      false,
+      4,
+      [
+       7,
+       8,
+       20,
+       21
+      ]
+     ],
+     [
+      16,
+      13,
+      "door",
+      null,
+      true,
+      "Pallet Town - Professor Oak's Lab",
+      "Pallet Town - Professor Oak's Lab",
+      "4.3",
+      "4.3",
+      false,
+      3,
+      [
+       74,
+       75
+      ]
+     ]
+    ],
+    "visit": 16,
+    "people": [
+     [
+      1,
+      "woman",
+      "person",
+      4,
+      9,
+      false,
+      false,
+      false,
+      0,
+      0,
+      null,
+      null,
+      null,
+      false,
+      null
+     ],
+     [
+      2,
+      "fat man",
+      "person",
+      15,
+      18,
+      false,
+      false,
+      false,
+      0,
+      0,
+      null,
+      null,
+      null,
+      false,
+      null
+     ]
+    ],
+    "signs": [
+     [
+      4,
+      7,
+      "RED's house"
+     ],
+     [
+      13,
+      7,
+      "BLUE's house"
+     ],
+     [
+      16,
+      16,
+      "OAK POK\u00e9MON RESEARCH LAB"
+     ]
+    ],
+    "sign_reads": [
+     [
+      4,
+      7,
+      1,
+      1,
+      "52b6784a3b67"
+     ],
+     [
+      13,
+      7,
+      2,
+      2,
+      "499700b3067c"
+     ],
+     [
+      16,
+      16,
+      1,
+      1,
+      "9fc59fbd9ae8"
+     ]
+    ],
+    "sign_tiles": [
+     [
+      4,
+      7,
+      135682128
+     ],
+     [
+      5,
+      14,
+      135682155
+     ],
+     [
+      9,
+      11,
+      135682146
+     ],
+     [
+      13,
+      7,
+      135682137
+     ],
+     [
+      16,
+      16,
+      135682104
+     ]
+    ],
+    "reach": "003000003000fcff3ffcff3f1c3c381c3c381c3c380c1c38fcff3ffcff3ffc1f301c1c30fc1f30fc1f30dcff3ffcff3ffc1f387cf83f7cf83f7cf83f",
+    "rim": "f0ff1f000000000000000000000100000400001000004000000001000004000010000040000000010000040000100000400000000100000400001000004000000000000000f0ff07",
+    "closed": [
+     "left",
+     "right"
+    ]
+   },
+   "3.1": {
+    "name": "Viridian City",
+    "size": [
+     48,
+     40
+    ],
+    "seen": "0000000000000000000000000000000000000000000000000000000000000000000000000080ff3f000000c0ffff010000c0ffff010000c0ffff010000c0ffff010000c0ffffff0f00c0ffffff0f00c0ffffff0f00f8ffffff0f00f8ffffff0f00f8ffffff0f00f8ffffff0f00f8ffffff0f00f8ffffff0f00f8ffffff0f00f8ffffff0f00fcffffff0f00fcffffff0f00fcffffff0f00fcffffff0f00fcffffff0f00fcffffff0f00fcffffff0f00fcffffff0f00fcffffff0f00fcffffff0f00fcffffff0f00fcffffff0f00fcffffff0f00fcffffff0f00fcffffff0f00fcffffff0f00fcffffff0f00fcffffff0f",
+    "stood": "0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000400000000000e0030000000060000000000060000000000060000000000060801f000000608001000000608001000000fc8301000000a4821f000000e40211000000a40311000000bc0011000000a00011000000a00013000000a0e013000000fe3f10000000e20610000000fe0710000000600000000000e2e71f000000be2610000000822610000000fe2710000000803e1000000080020000000080020000000080020000000080020000",
+    "edges": [
+     "down"
+    ],
+    "exits": [
+     [
+      22,
+      39,
+      "edge",
+      "down",
+      false,
+      null,
+      null,
+      null,
+      null,
+      false,
+      0,
+      []
+     ],
+     [
+      23,
+      39,
+      "edge",
+      "down",
+      false,
+      null,
+      null,
+      null,
+      null,
+      false,
+      0,
+      []
+     ],
+     [
+      24,
+      39,
+      "edge",
+      "down",
+      false,
+      null,
+      null,
+      null,
+      null,
+      false,
+      0,
+      []
+     ],
+     [
+      25,
+      11,
+      "door",
+      null,
+      true,
+      "Viridian City - House",
+      "Viridian City - House",
+      "5.0",
+      "5.0",
+      false,
+      2,
+      [
+       123,
+       124
+      ]
+     ],
+     [
+      25,
+      18,
+      "door",
+      null,
+      true,
+      "Viridian City - School",
+      "Viridian City - School",
+      "5.2",
+      "5.2",
+      false,
+      2,
+      [
+       114,
+       118
+      ]
+     ],
+     [
+      25,
+      39,
+      "edge",
+      "down",
+      true,
+      "Route 1",
+      "Route 1",
+      "3.19",
+      "3.19",
+      false,
+      2,
+      [
+       154
+      ]
+     ],
+     [
+      26,
+      26,
+      "door",
+      null,
+      true,
+      "Viridian City - Pok\u00e9mon Center 1F",
+      "Viridian City - Pok\u00e9mon Center 1F",
+      "5.4",
+      "5.4",
+      false,
+      12,
+      [
+       120,
+       131,
+       132,
+       135,
+       139
+      ]
+     ],
+     [
+      36,
+      19,
+      "door",
+      null,
+      true,
+      "Viridian City - Mart",
+      "Viridian City - Mart",
+      "5.3",
+      "5.3",
+      false,
+      2,
+      [
+       145,
+       147
+      ]
+     ]
+    ],
+    "visit": 36,
+    "people": [
+     [
+      2,
+      "small tree",
+      "thing",
+      11,
+      24,
+      false,
+      false,
+      false,
+      0,
+      0,
+      null,
+      null,
+      null,
+      false,
+      null
+     ],
+     [
+      3,
+      "old man",
+      "person",
+      34,
+      11,
+      false,
+      false,
+      false,
+      0,
+      0,
+      null,
+      null,
+      null,
+      false,
+      null
+     ],
+     [
+      4,
+      "old man lying down",
+      "person",
+      21,
+      11,
+      true,
+      false,
+      false,
+      1,
+      1,
+      "3f084c78bf84",
+      "I absolutely forbid you from going through...",
+      null,
+      false,
+      null
+     ],
+     [
+      5,
+      "woman",
+      "person",
+      20,
+      12,
+      false,
+      false,
+      false,
+      0,
+      0,
+      null,
+      null,
+      null,
+      false,
+      null
+     ],
+     [
+      6,
+      "youngster",
+      "person",
+      33,
+      26,
+      false,
+      false,
+      false,
+      0,
+      0,
+      null,
+      null,
+      null,
+      false,
+      null
+     ],
+     [
+      7,
+      "boy",
+      "person",
+      17,
+      22,
+      true,
+      false,
+      false,
+      1,
+      1,
+      "7492c6cb2046",
+      "Those POK\u00e9 BALLS at your waist! You have...",
+      null,
+      false,
+      null
+     ]
+    ],
+    "signs": [
+     [
+      20,
+      31,
+      "TRAINER TIPS The battle moves of POK\u00e9MON are limited by..."
+     ],
+     [
+      25,
+      26,
+      "Heal Your POK\u00e9MON! POK\u00e9MON CENTER"
+     ]
+    ],
+    "sign_reads": [
+     [
+      20,
+      31,
+      1,
+      1,
+      "3644373127dc"
+     ],
+     [
+      25,
+      26,
+      1,
+      1,
+      "f6cc1d6c73cb"
+     ]
+    ],
+    "sign_tiles": [
+     [
+      20,
+      16,
+      135682452
+     ],
+     [
+      20,
+      31,
+      135682470
+     ],
+     [
+      24,
+      26,
+      0
+     ],
+     [
+      25,
+      26,
+      0
+     ],
+     [
+      32,
+      10,
+      135682479
+     ],
+     [
+      34,
+      19,
+      0
+     ],
+     [
+      35,
+      19,
+      0
+     ]
+    ],
+    "reach": "0000f80000000000780000000000f80000000000f80000000000f8f0ff0300fff9ffff030001f8ffff030001f0ff81030001f8ff8103000170e081030001f8e0c603000150e0fb030001e00700000001f0ffff030001f8ffff03c001f01f0000ff0168e0ff03ffffffe0c303ffff7fe0c303ffffffffc30380ffffffff0380ffffffff0380ffffffff0300f8ffe0ff0300c0ffe0ff0300c0ffe0ff030000fee0ff030000feffff030000feffff030000feffff0300007000000080ffefffff0380ffffffff0380ffffffff0300c0ffffff0300c0ffffff030000c00300000000c00300000000c00300000000c0030000",
+    "reach_visit": 36,
+    "rim": "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000f8ffff7f00",
+    "closed": [
+     "right"
+    ]
+   },
+   "3.19": {
+    "name": "Route 1",
+    "size": [
+     24,
+     40
+    ],
+    "seen": "c0ffffc0ffffc0ffffc0ffffc0ffffc0ffffc0fffffefffffefffffefffffefffffefffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffefffffefffffeffffe0ffffe0ffff",
+    "stood": "00200000200000e00100200100200100000100e001002000002000002002002002002002003f0200ff0200fc0f00000d00020ffcff091c3f081002081002001c0308fc1f08001f38001020001020001000bc1f20fc0120e0013800010800010000ff0900100900100900103f001000001000001000001000",
+    "edges": [
+     "down",
+     "left",
+     "right",
+     "up"
+    ],
+    "exits": [
+     [
+      10,
+      0,
+      "edge",
+      "up",
+      false,
+      null,
+      null,
+      null,
+      null,
+      false,
+      0,
+      []
+     ],
+     [
+      11,
+      0,
+      "edge",
+      "up",
+      false,
+      null,
+      null,
+      null,
+      null,
+      false,
+      0,
+      []
+     ],
+     [
+      12,
+      0,
+      "edge",
+      "up",
+      false,
+      null,
+      null,
+      null,
+      null,
+      false,
+      0,
+      []
+     ],
+     [
+      12,
+      39,
+      "edge",
+      "down",
+      false,
+      null,
+      "Pallet Town",
+      null,
+      "3.0",
+      false,
+      2,
+      [
+       82
+      ]
+     ],
+     [
+      13,
+      0,
+      "edge",
+      "up",
+      true,
+      "Viridian City",
+      "Viridian City",
+      "3.1",
+      "3.1",
+      false,
+      2,
+      [
+       154
+      ]
+     ],
+     [
+      13,
+      39,
+      "edge",
+      "down",
+      false,
+      null,
+      null,
+      null,
+      null,
+      false,
+      0,
+      []
+     ]
+    ],
+    "visit": 37,
+    "people": [
+     [
+      1,
+      "clerk",
+      "person",
+      6,
+      28,
+      true,
+      false,
+      false,
+      1,
+      1,
+      "b97445cb6be5",
+      "Hi! I work at a POK\u00e9MON MART.",
+      null,
+      false,
+      null
+     ],
+     [
+      2,
+      "boy",
+      "person",
+      19,
+      16,
+      true,
+      false,
+      false,
+      2,
+      2,
+      "fd1d4dc64c76",
+      "See those ledges along the road?",
+      null,
+      false,
+      null
+     ]
+    ],
+    "signs": [
+     [
+      9,
+      31,
+      "ROUTE 1 PALLET TOWN - VIRIDIAN CITY"
+     ]
+    ],
+    "sign_reads": [
+     [
+      9,
+      31,
+      3,
+      3,
+      "0d99d6379f97"
+     ]
+    ],
+    "sign_tiles": [
+     [
+      9,
+      31,
+      135692123
+     ]
+    ],
+    "reach": "003c00003c00fcff3ffcff3ffcfc3f00003ffcfc3ffcfc3ffcfc3ffcfc3f00fc3ffcfc3ffcff3ffcff3ffcff3f00003ff0033ffcff3ffcff3ffcff3f100600fcff3ffcff3ffcff3ffcff3f00f03f00f003fcff3ffcff3ffcff3ffcff3fc00100fcff3ffcff3ffcff3ffcff3f003000003000003000003000",
+    "reach_visit": 37,
+    "rim": "80ffff0100000000000000000000000000000000000020000080000000020000080000200000800000000600001800006000008001000006000018000060000080010000060000180000600000800100000600001800006000008001000006000018000060000080010000060000180000600000800000000200000800002000008000000002ffff07",
+    "closed": [
+     "left",
+     "right"
+    ]
+   },
+   "4.0": {
+    "name": "Pallet Town - your house 1F",
+    "size": [
+     13,
+     10
+    ],
+    "seen": "fedffffbffffffffffffffffffffffff03",
+    "stood": "00000000100002600006c00018f0030000",
+    "edges": [
+     "down",
+     "left",
+     "right",
+     "up"
+    ],
+    "exits": [
+     [
+      4,
+      8,
+      "mat",
+      "down",
+      true,
+      "Pallet Town",
+      "Pallet Town",
+      "3.0",
+      "3.0",
+      false,
+      4,
+      [
+       70
+      ]
+     ],
+     [
+      10,
+      2,
+      "stairs",
+      "right",
+      false,
+      null,
+      "Pallet Town - your house 2F",
+      null,
+      "4.1",
+      false,
+      1,
+      [
+       1
+      ]
+     ]
+    ],
+    "visit": 13,
+    "people": [
+     [
+      1,
+      "woman",
+      "person",
+      8,
+      4,
+      true,
+      false,
+      false,
+      1,
+      1,
+      "ae82d0a87d6b",
+      "\u2026Right. All boys leave home someday.",
+      "MOM",
+      false,
+      null
+     ]
+    ],
+    "reach": "000000f81fffefe37dbeffe77ffe1f0000",
+    "rim": "f83f002000100018000c000600038001c0006000d0ff07",
+    "closed": [
+     "down",
+     "left",
+     "right",
+     "up"
+    ]
+   },
+   "4.1": {
+    "name": "Pallet Town - your house 2F",
+    "size": [
+     12,
+     9
+    ],
+    "seen": "ffffffffffffffffffffffffff0f",
+    "stood": "000000000440800708c000000000",
+    "edges": [
+     "down",
+     "left",
+     "right",
+     "up"
+    ],
+    "exits": [
+     [
+      10,
+      2,
+      "stairs",
+      "left",
+      true,
+      "Pallet Town - your house 1F",
+      null,
+      "4.0",
+      null,
+      false,
+      1,
+      [
+       1
+      ]
+     ]
+    ],
+    "visit": 1,
+    "people": [],
+    "sign_tiles": [
+     [
+      11,
+      1,
+      135695579
+     ]
+    ],
+    "reach": "000000feeccfbeeffbfaeffffe0f",
+    "rim": "fe1f001800068001600018000680016000e8ff01",
+    "closed": [
+     "down",
+     "left",
+     "right",
+     "up"
+    ]
+   },
+   "4.2": {
+    "name": "Pallet Town - Rival's House",
+    "size": [
+     13,
+     10
+    ],
+    "seen": "0000000080fff7fffedffffb7fffefff01",
+    "stood": "0000000000000000000000000010000000",
+    "edges": [
+     "down",
+     "left"
+    ],
+    "exits": [
+     [
+      4,
+      8,
+      "mat",
+      "down",
+      true,
+      "Pallet Town",
+      "Pallet Town",
+      "3.0",
+      "3.0",
+      false,
+      4,
+      [
+       7,
+       8,
+       20,
+       21
+      ]
+     ]
+    ],
+    "visit": 8,
+    "people": [
+     [
+      1,
+      "young woman",
+      "person",
+      5,
+      4,
+      false,
+      false,
+      false,
+      0,
+      0,
+      null,
+      null,
+      null,
+      false,
+      null
+     ],
+     [
+      2,
+      "map",
+      "thing",
+      6,
+      4,
+      false,
+      false,
+      false,
+      0,
+      0,
+      null,
+      null,
+      null,
+      false,
+      null
+     ]
+    ],
+    "reach": "000000fcfffffff17ffefffffffe0f0000",
+    "rim": "0000000000000010000800040002000180004000c0ff03",
+    "closed": [
+     "down",
+     "left",
+     "right",
+     "up"
+    ]
+   },
+   "4.3": {
+    "name": "Pallet Town - Professor Oak's Lab",
+    "size": [
+     13,
+     14
+    ],
+    "seen": "ffffffffffffffffffffffffffffffffffffffffffff3f",
+    "stood": "0000000000c0078c01200004fc800010000240000c0000",
+    "edges": [
+     "down",
+     "left",
+     "right",
+     "up"
+    ],
+    "exits": [
+     [
+      6,
+      12,
+      "mat",
+      "down",
+      true,
+      "Pallet Town",
+      "Pallet Town",
+      "3.0",
+      "3.0",
+      false,
+      3,
+      [
+       74,
+       75
+      ]
+     ]
+    ],
+    "visit": 15,
+    "people": [
+     [
+      1,
+      "scientist",
+      "person",
+      3,
+      11,
+      false,
+      false,
+      false,
+      0,
+      0,
+      null,
+      null,
+      null,
+      false,
+      null
+     ],
+     [
+      2,
+      "worker",
+      "person",
+      2,
+      10,
+      false,
+      false,
+      false,
+      0,
+      0,
+      null,
+      null,
+      null,
+      false,
+      null
+     ],
+     [
+      3,
+      "scientist",
+      "person",
+      11,
+      10,
+      false,
+      false,
+      false,
+      0,
+      0,
+      null,
+      null,
+      null,
+      false,
+      null
+     ],
+     [
+      4,
+      "professor",
+      "person",
+      6,
+      3,
+      false,
+      false,
+      false,
+      0,
+      0,
+      null,
+      null,
+      null,
+      false,
+      null
+     ],
+     [
+      5,
+      "item ball",
+      "thing",
+      8,
+      4,
+      true,
+      true,
+      false,
+      1,
+      1,
+      "b515c5f5bdce",
+      "I see! BULBASAUR is your choice. It's very...",
+      null,
+      false,
+      null
+     ],
+     [
+      6,
+      "item ball",
+      "thing",
+      9,
+      4,
+      false,
+      false,
+      false,
+      0,
+      0,
+      null,
+      null,
+      null,
+      false,
+      null
+     ],
+     [
+      7,
+      "item ball",
+      "thing",
+      10,
+      4,
+      false,
+      true,
+      false,
+      0,
+      0,
+      null,
+      null,
+      null,
+      false,
+      null
+     ],
+     [
+      8,
+      "spiky-haired boy",
+      "person",
+      7,
+      7,
+      false,
+      true,
+      false,
+      0,
+      0,
+      null,
+      null,
+      null,
+      false,
+      null
+     ],
+     [
+      9,
+      "small red device",
+      "thing",
+      4,
+      1,
+      false,
+      false,
+      false,
+      0,
+      0,
+      null,
+      null,
+      null,
+      false,
+      null
+     ],
+     [
+      10,
+      "small red device",
+      "thing",
+      5,
+      1,
+      false,
+      false,
+      false,
+      0,
+      0,
+      null,
+      null,
+      null,
+      false,
+      null
+     ]
+    ],
+    "sign_tiles": [
+     [
+      6,
+      1,
+      135700081
+     ],
+     [
+      7,
+      1,
+      135700090
+     ]
+    ],
+    "reach": "000000fc7fff8f8ff3ffffffffe0e0ffffdffbefff0000",
+    "rim": "febf006000300018000c000600038001c0006000300018000c000600fd7f",
+    "closed": [
+     "down",
+     "left",
+     "right",
+     "up"
+    ]
+   },
+   "5.0": {
+    "name": "Viridian City - House",
+    "size": [
+     11,
+     9
+    ],
+    "seen": "0000c0ffffffffffffffffff07",
+    "stood": "00000000000000000000020000",
+    "edges": [
+     "down",
+     "left",
+     "right"
+    ],
+    "exits": [
+     [
+      4,
+      7,
+      "mat",
+      "down",
+      true,
+      "Viridian City",
+      "Viridian City",
+      "3.1",
+      "3.1",
+      false,
+      2,
+      [
+       123,
+       124
+      ]
+     ]
+    ],
+    "visit": 29,
+    "people": [
+     [
+      1,
+      "balding man",
+      "person",
+      7,
+      4,
+      false,
+      false,
+      false,
+      0,
+      0,
+      null,
+      null,
+      null,
+      false,
+      null
+     ],
+     [
+      2,
+      "little girl",
+      "person",
+      2,
+      5,
+      false,
+      false,
+      false,
+      0,
+      0,
+      null,
+      null,
+      null,
+      false,
+      null
+     ],
+     [
+      3,
+      "Spearow",
+      "pokemon",
+      6,
+      6,
+      false,
+      false,
+      false,
+      0,
+      0,
+      null,
+      null,
+      null,
+      false,
+      null
+     ]
+    ],
+    "reach": "0000c0fffffff1cdffde7f0000",
+    "rim": "00000000800018000360000c80013000fa3f",
+    "closed": [
+     "down",
+     "left",
+     "right",
+     "up"
+    ]
+   },
+   "5.2": {
+    "name": "Viridian City - School",
+    "size": [
+     10,
+     9
+    ],
+    "seen": "ffffffffffffffffffffff03",
+    "stood": "000080030e08208001060000",
+    "edges": [
+     "down",
+     "left",
+     "right",
+     "up"
+    ],
+    "exits": [
+     [
+      4,
+      7,
+      "mat",
+      "down",
+      true,
+      "Viridian City",
+      "Viridian City",
+      "3.1",
+      "3.1",
+      false,
+      2,
+      [
+       114,
+       118
+      ]
+     ]
+    ],
+    "visit": 25,
+    "people": [
+     [
+      1,
+      "woman",
+      "person",
+      6,
+      2,
+      true,
+      false,
+      false,
+      1,
+      1,
+      "bee4b8a95569",
+      "Okay!",
+      null,
+      false,
+      null
+     ],
+     [
+      2,
+      "girl",
+      "person",
+      4,
+      5,
+      true,
+      false,
+      false,
+      1,
+      1,
+      "9cb4b366f7cf",
+      "Whew! I'm trying to memorize all my notes.",
+      null,
+      false,
+      null
+     ]
+    ],
+    "reach": "0000f0cbffcfbfffbf7f0000",
+    "rim": "fe1780011880011880011880011880fe07",
+    "closed": [
+     "down",
+     "left",
+     "right",
+     "up"
+    ]
+   },
+   "5.3": {
+    "name": "Viridian City - Mart",
+    "size": [
+     11,
+     9
+    ],
+    "seen": "ffffffffffffffffffffffff07",
+    "stood": "00000000200001084000020000",
+    "edges": [
+     "down",
+     "left",
+     "right",
+     "up"
+    ],
+    "exits": [
+     [
+      4,
+      7,
+      "mat",
+      "down",
+      true,
+      "Viridian City",
+      "Viridian City",
+      "3.1",
+      "3.1",
+      false,
+      2,
+      [
+       145,
+       147
+      ]
+     ]
+    ],
+    "visit": 35,
+    "people": [
+     [
+      1,
+      "clerk",
+      "person",
+      2,
+      3,
+      false,
+      false,
+      false,
+      0,
+      0,
+      null,
+      null,
+      null,
+      false,
+      null
+     ],
+     [
+      2,
+      "youngster",
+      "person",
+      7,
+      2,
+      false,
+      false,
+      false,
+      0,
+      0,
+      null,
+      null,
+      null,
+      false,
+      null
+     ],
+     [
+      3,
+      "woman",
+      "person",
+      9,
+      4,
+      false,
+      false,
+      false,
+      0,
+      0,
+      null,
+      null,
+      null,
+      false,
+      null
+     ]
+    ],
+    "reach": "000000fce00fa73fe5e9ff0000",
+    "rim": "fe2f0006c00018000360000c80013000fa3f",
+    "closed": [
+     "down",
+     "left",
+     "right",
+     "up"
+    ]
+   },
+   "5.4": {
+    "name": "Viridian City - Pok\u00e9mon Center 1F",
+    "size": [
+     15,
+     10
+    ],
+    "seen": "ffffffffffffffffffffffffffffffffffff3f",
+    "stood": "00000000000000000800040002000180000000",
+    "edges": [
+     "down",
+     "left",
+     "right",
+     "up"
+    ],
+    "exits": [
+     [
+      7,
+      8,
+      "mat",
+      "down",
+      true,
+      "Viridian City",
+      "Viridian City",
+      "3.1",
+      "3.1",
+      false,
+      12,
+      [
+       120,
+       131,
+       132,
+       135,
+       139
+      ]
+     ]
+    ],
+    "visit": 33,
+    "people": [
+     [
+      1,
+      "nurse",
+      "person",
+      7,
+      2,
+      true,
+      false,
+      false,
+      2,
+      2,
+      "224c38ba4625",
+      "Welcome to our POK\u00e9MON CENTER!",
+      null,
+      false,
+      null
+     ],
+     [
+      2,
+      "gentleman",
+      "person",
+      12,
+      5,
+      false,
+      false,
+      false,
+      0,
+      0,
+      null,
+      null,
+      null,
+      false,
+      null
+     ],
+     [
+      3,
+      "boy",
+      "person",
+      4,
+      7,
+      false,
+      false,
+      false,
+      0,
+      0,
+      null,
+      null,
+      null,
+      false,
+      null
+     ],
+     [
+      4,
+      "youngster",
+      "person",
+      1,
+      3,
+      false,
+      false,
+      false,
+      0,
+      0,
+      null,
+      null,
+      null,
+      false,
+      null
+     ]
+    ],
+    "reach": "000000c003fe01ffffff7ff39fdfcfff7f0000",
+    "rim": "feff000000000000000000000000000000000000000000f0ff07",
+    "closed": [
+     "down",
+     "left",
+     "right",
+     "up"
+    ]
+   }
+  },
+  "stays": {
+   "places": {
+    "3.0": [
+     "Pallet Town",
+     7,
+     [
+      "3.0",
+      75,
+      82,
+      0,
+      0,
+      [],
+      null
+     ]
+    ],
+    "3.1": [
+     "Viridian City",
+     10,
+     [
+      "3.1",
+      147,
+      154,
+      0,
+      0,
+      [],
+      null
+     ]
+    ],
+    "3.19": [
+     "Route 1",
+     3,
+     [
+      "3.19",
+      82,
+      98,
+      0,
+      0,
+      [],
+      null
+     ]
+    ],
+    "4.0": [
+     "Pallet Town - your house 1F",
+     3,
+     [
+      "4.0",
+      69,
+      70,
+      0,
+      0,
+      [],
+      null
+     ]
+    ],
+    "4.1": [
+     "Pallet Town - your house 2F",
+     1,
+     [
+      "4.1",
+      0,
+      1,
+      0,
+      0,
+      [],
+      null
+     ]
+    ],
+    "4.2": [
+     "Pallet Town - Rival's House",
+     2,
+     [
+      "4.2",
+      20,
+      21,
+      0,
+      0,
+      [],
+      null
+     ]
+    ],
+    "4.3": [
+     "Pallet Town - Professor Oak's Lab",
+     2,
+     [
+      "4.3",
+      74,
+      75,
+      0,
+      0,
+      [],
+      null
+     ]
+    ],
+    "5.0": [
+     "Viridian City - House",
+     1,
+     [
+      "5.0",
+      123,
+      124,
+      0,
+      0,
+      [],
+      null
+     ]
+    ],
+    "5.2": [
+     "Viridian City - School",
+     1,
+     [
+      "5.2",
+      114,
+      118,
+      2,
+      0,
+      [
+       [
+        1,
+        "person",
+        false
+       ],
+       [
+        2,
+        "person",
+        false
+       ]
+      ],
+      [
+       1,
+       "person",
+       "woman",
+       null,
+       "Okay!"
+      ]
+     ]
+    ],
+    "5.3": [
+     "Viridian City - Mart",
+     1,
+     [
+      "5.3",
+      145,
+      147,
+      0,
+      0,
+      [],
+      null
+     ]
+    ],
+    "5.4": [
+     "Viridian City - Pok\u00e9mon Center 1F",
+     6,
+     [
+      "5.4",
+      135,
+      139,
+      1,
+      0,
+      [
+       [
+        1,
+        "person",
+        true
+       ]
+      ],
+      [
+       1,
+       "person",
+       "nurse",
+       null,
+       "Welcome to our POK\u00e9MON CENTER!"
+      ]
+     ]
+    ]
+   },
+   "crossings": [
+    [
+     "5.2",
+     "3.1",
+     118
+    ],
+    [
+     "3.1",
+     "5.4",
+     119
+    ],
+    [
+     "5.4",
+     "3.1",
+     120
+    ],
+    [
+     "3.1",
+     "5.0",
+     123
+    ],
+    [
+     "5.0",
+     "3.1",
+     124
+    ],
+    [
+     "3.1",
+     "5.4",
+     131
+    ],
+    [
+     "5.4",
+     "3.1",
+     132
+    ],
+    [
+     "3.1",
+     "5.4",
+     135
+    ],
+    [
+     "5.4",
+     "3.1",
+     139
+    ],
+    [
+     "3.1",
+     "5.3",
+     145
+    ],
+    [
+     "5.3",
+     "3.1",
+     147
+    ],
+    [
+     "3.1",
+     "3.19",
+     154
+    ]
+   ],
+   "current": [
+    "3.19",
+    154,
+    null,
+    1,
+    0,
+    [
+     [
+      2,
+      "person",
+      true
+     ]
+    ],
+    [
+     2,
+     "person",
+     "boy",
+     null,
+     "See those ledges along the road?"
+    ]
+   ]
+  },
+  "targets": {
+   "held": {
+    "3.0": [
+     2,
+     "down",
+     [
+      5,
+      15
+     ],
+     70,
+     11,
+     81,
+     11,
+     19,
+     22,
+     1
+    ],
+    "3.1": [
+     2,
+     "left",
+     [
+      13,
+      20
+     ],
+     147,
+     7,
+     153,
+     23,
+     10,
+     31,
+     1
+    ],
+    "3.19": [
+     3,
+     [
+      16,
+      29
+     ],
+     [
+      16,
+      29
+     ],
+     169,
+     8,
+     178,
+     3,
+     null,
+     10,
+     0
+    ],
+    "4.0": [
+     3,
+     [
+      4,
+      5
+     ],
+     [
+      4,
+      5
+     ],
+     4,
+     2,
+     69,
+     6,
+     null,
+     6,
+     0
+    ],
+    "4.1": [
+     1,
+     [
+      10,
+      2
+     ],
+     [
+      10,
+      2
+     ],
+     0,
+     1,
+     0,
+     8,
+     null,
+     8,
+     0
+    ],
+    "4.2": [
+     2,
+     "up",
+     [
+      4,
+      5
+     ],
+     7,
+     2,
+     20,
+     3,
+     3,
+     3,
+     0
+    ],
+    "4.3": [
+     3,
+     [
+      3,
+      12
+     ],
+     [
+      3,
+      12
+     ],
+     74,
+     1,
+     74,
+     3,
+     null,
+     3,
+     0
+    ],
+    "5.0": [
+     2,
+     "up",
+     [
+      4,
+      4
+     ],
+     123,
+     1,
+     123,
+     3,
+     2,
+     3,
+     0
+    ],
+    "5.2": [
+     3,
+     [
+      8,
+      3
+     ],
+     [
+      8,
+      3
+     ],
+     117,
+     1,
+     117,
+     4,
+     null,
+     4,
+     0
+    ],
+    "5.3": [
+     4,
+     "3.1",
+     [
+      4,
+      7
+     ],
+     145,
+     2,
+     146,
+     0,
+     null,
+     0,
+     0
+    ],
+    "5.4": [
+     3,
+     [
+      4,
+      4
+     ],
+     [
+      4,
+      4
+     ],
+     107,
+     7,
+     138,
+     3,
+     null,
+     7,
+     1
+    ]
+   },
+   "done": [
+    [
+     "3.19",
+     3,
+     [
+      10,
+      1
+     ],
+     157
+    ],
+    [
+     "3.19",
+     3,
+     [
+      5,
+      14
+     ],
+     168
+    ]
+   ]
+  }
+ },
+ "battles": {
+  "fought": [
+   4,
+   16,
+   19
+  ],
+  "current": null,
+  "pending": null
+ },
+ "events": {
+  "acts": 178,
+  "events": [
+   {
+    "act": 3,
+    "place": "Pallet Town",
+    "facts": [
+     "you left your house for the first time"
+    ],
+    "kinds": [
+     "milestone"
+    ],
+    "texts": [],
+    "anchor": null,
+    "open": false,
+    "after": 0,
+    "debug": {
+     "milestones": [
+      "left_house"
+     ],
+     "flags": [
+      "-FLAG_SYS_QL_DEPARTED",
+      "+FLAG_WORLD_MAP_PALLET_TOWN"
+     ],
+     "vars": [
+      "VAR_QLBAK_MAP_LAYOUT=78"
+     ]
+    }
+   },
+   {
+    "act": 24,
+    "place": "Pallet Town - Professor Oak's Lab",
+    "facts": [
+     "a scene played"
+    ],
+    "kinds": [
+     "scene"
+    ],
+    "texts": [
+     "OAK: Hey! Wait!\nDon't go out!",
+     "OAK: It's unsafe!\nWild POK\u00e9MON live in tall grass!",
+     "You need your own POK\u00e9MON for\nyour protection.",
+     "I know!\nHere, come with me!",
+     "BLUE: Gramps!\nI'm fed up with waiting!",
+     "OAK: BLUE?\nLet me think\u2026",
+     "Oh, that's right, I told you to\ncome! Just wait!",
+     "Here, RED.",
+     "There are three POK\u00e9MON here.",
+     "Haha!",
+     "The POK\u00e9MON are held inside\nthese POK\u00e9 BALLS.",
+     "When I was young, I was a serious\nPOK\u00e9MON TRAINER.",
+     "But now, in my old age, I have\nonly these three left.",
+     "You can have one.\nGo on, choose!",
+     "BLUE: Hey! Gramps! No fair!\nWhat about me?",
+     "OAK: Be patient, BLUE.\nYou can have one, too!"
+    ],
+    "anchor": "BLUE: Gramps!\nI'm fed up with waiting!",
+    "open": false,
+    "after": 0,
+    "debug": {
+     "flags": [
+      "-FLAG_HIDE_OAK_IN_HIS_LAB",
+      "+FLAG_VISITED_OAKS_LAB",
+      "+FLAG_SYS_QL_DEPARTED"
+     ],
+     "vars": [
+      "VAR_QL_ENTRANCE=1",
+      "VAR_MAP_SCENE_PALLET_TOWN_OAK=1",
+      "VAR_MAP_SCENE_PALLET_TOWN_PROFESSOR_OAKS_LAB=1"
+     ]
+    }
+   },
+   {
+    "act": 26,
+    "place": "Pallet Town - Professor Oak's Lab",
+    "facts": [
+     "Bulbasaur joined your party"
+    ],
+    "kinds": [
+     "party"
+    ],
+    "texts": [
+     "I see! BULBASAUR is your choice.\nIt's very easy to raise.",
+     "So, RED, you want to go with\nthe GRASS POK\u00e9MON BULBASAUR?",
+     "This POK\u00e9MON is really quite\nenergetic!",
+     "RED received the BULBASAUR\nfrom PROF. OAK!",
+     "Do you want to give a nickname to\nthis BULBASAUR?",
+     "BLUE: I'll take this one, then!",
+     "BLUE received the CHARMANDER\nfrom PROF. OAK!"
+    ],
+    "anchor": "Do you want to give a nickname to\nthis BULBASAUR?",
+    "open": false,
+    "after": 1,
+    "debug": {
+     "milestones": [
+      "starter_obtained"
+     ],
+     "flags": [
+      "+FLAG_PALLET_LADY_NOT_BLOCKING_SIGN",
+      "+FLAG_SYS_POKEMON_GET",
+      "+FLAG_HIDE_BULBASAUR_BALL",
+      "+FLAG_HIDE_CHARMANDER_BALL"
+     ],
+     "vars": [
+      "VAR_MAP_SCENE_PALLET_TOWN_PROFESSOR_OAKS_LAB=3",
+      "VAR_MAP_SCENE_PALLET_TOWN_SIGN_LADY=1"
+     ]
+    }
+   },
+   {
+    "act": 37,
+    "place": "Pallet Town - Professor Oak's Lab",
+    "facts": [
+     "you won a battle with a trainer"
+    ],
+    "kinds": [
+     "trainer"
+    ],
+    "texts": [
+     "BULBASAUR used\nTACKLE!",
+     "OAK: Inflicting damage on the foe\nis the key to any battle.",
+     "Foe CHARMANDER used\nSCRATCH!",
+     "BULBASAUR used\nTACKLE!",
+     "Foe CHARMANDER used\nSCRATCH!",
+     "BULBASAUR used\nTACKLE!",
+     "Foe CHARMANDER used\nSCRATCH!",
+     "Foe CHARMANDER used\nSCRATCH!",
+     "BULBASAUR used\nTACKLE!",
+     "BULBASAUR used\nTACKLE!",
+     "Foe CHARMANDER\nfainted!",
+     "BULBASAUR gained\n69 EXP. Points!",
+     "BULBASAUR grew to\nLV. 6!",
+     "MAX. HP +2\nATTACK +1\nDEFENSE +1\nSP. ATK +1\nSP. DEF +2\nSPEED +1",
+     "MAX. HP 23\nATTACK 12\nDEFENSE 12\nSP. ATK 13\nSP. DEF 14\nSPEED 10",
+     "Player defeated\nRIVAL BLUE!",
+     "WHAT?\nUnbelievable!\nI picked the wrong POK\u00e9MON!",
+     "RED got \u00a580\nfor winning!",
+     "OAK: Hm! Excellent!",
+     "If you win, you earn prize money,\nand your POK\u00e9MON will grow!",
+     "Battle other TRAINERS and make\nyour POK\u00e9MON strong!",
+     "BLUE: Okay! I'll make my\nPOK\u00e9MON battle to toughen it up!",
+     "RED! Gramps!\nSmell you later!"
+    ],
+    "anchor": "BLUE: Okay! I'll make my\nPOK\u00e9MON battle to toughen it up!",
+    "open": false,
+    "after": 0,
+    "debug": {
+     "flags": [
+      "+0x648",
+      "+FLAG_HIDE_RIVAL_IN_LAB",
+      "+FLAG_BEAT_RIVAL_IN_OAKS_LAB"
+     ],
+     "vars": [
+      "VAR_QUEST_LOG_MON_COUNTS=4096",
+      "VAR_QLBAK_MAP_LAYOUT=5",
+      "VAR_MAP_SCENE_PALLET_TOWN_PROFESSOR_OAKS_LAB=4"
+     ],
+     "milestones": [
+      "rival_battle_done"
+     ]
+    }
+   },
+   {
+    "act": 49,
+    "place": "Route 1",
+    "facts": [
+     "the bag gained Potion"
+    ],
+    "kinds": [
+     "item_gained"
+    ],
+    "texts": [
+     "Hi!\nI work at a POK\u00e9MON MART.",
+     "It's part of a convenient chain\nselling all sorts of items.",
+     "Please, visit us in VIRIDIAN CITY.",
+     "I know, I'll give you a sample.\nHere you go!",
+     "Obtained the POTION!",
+     "RED put the POTION away in\nthe BAG's ITEMS POCKET."
+    ],
+    "anchor": "RED put the POTION away in\nthe BAG's ITEMS POCKET.",
+    "open": false,
+    "after": 0,
+    "debug": {
+     "flags": [
+      "+FLAG_GOT_POTION_ON_ROUTE_1"
+     ]
+    }
+   },
+   {
+    "act": 69,
+    "place": "Pallet Town - your house 1F",
+    "facts": [
+     "you lost a battle"
+    ],
+    "kinds": [
+     "lost"
+    ],
+    "texts": [
+     "Wild PIDGEY appeared!",
+     "Go! BULBASAUR!",
+     "BULBASAUR used\nTACKLE!",
+     "Wild PIDGEY used\nTACKLE!",
+     "BULBASAUR used\nLEECH SEED!",
+     "Wild PIDGEY was seeded!",
+     "Wild PIDGEY used\nTACKLE!",
+     "A critical hit!",
+     "BULBASAUR\nfainted!",
+     "RED is out of\nusable POK\u00e9MON!",
+     "RED panicked and lost \u00a556\u2026",
+     "\u2026 \u2026 \u2026 \u2026",
+     "RED whited out!",
+     "RED scurried back home, protecting\nthe exhausted and fainted POK\u00e9MON from\nfurther harm\u2026",
+     "MOM: RED!\nWelcome home.",
+     "It sounds like you had quite\nan experience.",
+     "Maybe you should take a quick\nrest.",
+     "MOM: Oh, good! You and your\nPOK\u00e9MON are looking great.",
+     "I just heard from PROF. OAK.",
+     "He said that POK\u00e9MON's energy is\nmeasured in HP.",
+     "If your POK\u00e9MON lose their HP,\nyou can restore them at any\nPOK\u00e9MON CENTER.",
+     "If you're going to travel far away,\nthe smart TRAINER stocks up on\nPOTIONS at the POK\u00e9MON MART.",
+     "Make me proud, honey!",
+     "Take care!"
+    ],
+    "anchor": "RED scurried back home, protecting\nthe exhausted and fainted POK\u00e9MON from\nfurther harm\u2026",
+    "open": false,
+    "after": 0,
+    "debug": {
+     "flags": [
+      "+FLAG_SYS_QL_DEPARTED"
+     ],
+     "vars": [
+      "VAR_QL_ENTRANCE=0"
+     ]
+    }
+   },
+   {
+    "act": 98,
+    "place": "Viridian City",
+    "facts": [
+     "you reached Viridian City for the first time"
+    ],
+    "kinds": [
+     "milestone"
+    ],
+    "texts": [],
+    "anchor": null,
+    "open": false,
+    "after": 0,
+    "debug": {
+     "milestones": [
+      "reached_viridian_city"
+     ],
+     "flags": [
+      "+FLAG_WORLD_MAP_VIRIDIAN_CITY"
+     ],
+     "vars": [
+      "VAR_QLBAK_MAP_LAYOUT=79"
+     ]
+    }
+   },
+   {
+    "act": 145,
+    "place": "Viridian City - Mart",
+    "facts": [
+     "the bag gained Oak's Parcel"
+    ],
+    "kinds": [
+     "item_gained"
+    ],
+    "texts": [
+     "Hey!\nYou came from PALLET TOWN?",
+     "You know PROF. OAK, right?",
+     "His order came in.\nCan I get you to take it to him?",
+     "RED received OAK'S PARCEL\nfrom the POK\u00e9MON MART clerk.",
+     "RED put the OAK'S PARCEL\nin the KEY ITEMS POCKET."
+    ],
+    "anchor": "RED put the OAK'S PARCEL\nin the KEY ITEMS POCKET.",
+    "open": false,
+    "after": 0,
+    "debug": {
+     "milestones": [
+      "parcel_obtained"
+     ],
+     "vars": [
+      "VAR_MAP_SCENE_VIRIDIAN_CITY_MART=1",
+      "VAR_QLBAK_MAP_LAYOUT=10",
+      "VAR_MAP_SCENE_PALLET_TOWN_PROFESSOR_OAKS_LAB=5"
+     ]
+    }
+   }
+  ],
+  "milestones": [
+   "left_house",
+   "parcel_obtained",
+   "reached_viridian_city",
+   "rival_battle_done",
+   "starter_obtained"
+  ]
+ },
+ "arrivals": {
+  "3.0": 0,
+  "3.1": 0,
+  "3.19": 0,
+  "4.0": 0,
+  "4.1": 0,
+  "4.2": 0,
+  "4.3": 0,
+  "5.0": 0,
+  "5.2": 0,
+  "5.3": 0,
+  "5.4": 0
+ },
+ "status_ages": {},
+ "learned": {
+  "foes": {
+   "Rattata": {
+    "wild": {
+     "won": 3
+    },
+    "trainer": {},
+    "places": {
+     "Route 1": 3
+    },
+    "moves": {
+     "Tail Whip": [
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "Tackle": [
+      2,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ]
+    },
+    "last": 177
+   }
+  },
+  "mine": [
+   [
+    "Tackle",
+    "Rattata",
+    [
+     6,
+     0,
+     0,
+     0,
+     0,
+     0,
+     3
+    ]
+   ]
+  ],
+  "items": {},
+  "got": {
+   "Oak's Parcel": [
+    "Viridian City - Mart",
+    "received",
+    145
+   ],
+   "Potion": [
+    "Route 1",
+    "received",
+    49
+   ]
+  },
+  "story": [
+   [
+    "you left your house for the first time",
+    "Pallet Town",
+    3
+   ],
+   [
+    "you reached Viridian City for the first time",
+    "Viridian City",
+    98
+   ]
+  ],
+  "battles": {
+   "wild": {
+    "won": 3
+   },
+   "trainer": {}
+  },
+  "events_seen": [
+   [
+    3,
+    [
+     "you left your house for the first time"
+    ]
+   ],
+   [
+    24,
+    [
+     "a scene played"
+    ]
+   ],
+   [
+    26,
+    [
+     "Bulbasaur joined your party"
+    ]
+   ],
+   [
+    37,
+    [
+     "you won a battle with a trainer"
+    ]
+   ],
+   [
+    49,
+    [
+     "the bag gained Potion"
+    ]
+   ],
+   [
+    69,
+    [
+     "you lost a battle"
+    ]
+   ],
+   [
+    98,
+    [
+     "you reached Viridian City for the first time"
+    ]
+   ],
+   [
+    145,
+    [
+     "the bag gained Oak's Parcel"
+    ]
+   ]
+  ]
+ },
+ "clues": {
+  "texts": [
+   [
+    "MOM: \u2026Right. All boys leave home someday. It said so on TV. Oh, yes. PROF. OAK, next door, was looking for you.",
+    "Pallet Town - your house 1F",
+    2,
+    2,
+    null,
+    null,
+    1
+   ],
+   [
+    "RED's house",
+    "Pallet Town",
+    16,
+    16,
+    null,
+    null,
+    1
+   ],
+   [
+    "OAK: Hey! Wait! Don't go out! OAK: It's unsafe! Wild POK\u00e9MON live in tall grass! You need your own POK\u00e9MON for your protection. I know! Here, come with me! BLUE: Gramps! I'm fed up with waiting! OAK: BLUE? Let me think\u2026 Oh, that's right, I told you to come! Just wait! Here, RED. There are three POK\u00e9MON here. Haha! The POK\u00e9MON are held inside these POK\u00e9 BALLS. When I was young, I was a serious POK\u00e9MON TRAINER. But now, in my old age, I have only these three left. You can have one. Go on, choose! BLUE: Hey! Gramps! No fair! What about me? OAK: Be patient, BLUE. You can have one, too!",
+    "Pallet Town - Professor Oak's Lab",
+    24,
+    24,
+    null,
+    null,
+    1
+   ],
+   [
+    "I see! BULBASAUR is your choice. It's very easy to raise.",
+    "Pallet Town - Professor Oak's Lab",
+    25,
+    25,
+    null,
+    null,
+    1
+   ],
+   [
+    "This POK\u00e9MON is really quite energetic! RED received the BULBASAUR from PROF. OAK!",
+    "Pallet Town - Professor Oak's Lab",
+    26,
+    26,
+    null,
+    null,
+    1
+   ],
+   [
+    "BLUE: I'll take this one, then! BLUE received the CHARMANDER from PROF. OAK!",
+    "Pallet Town - Professor Oak's Lab",
+    27,
+    27,
+    null,
+    null,
+    1
+   ],
+   [
+    "BLUE: Wait, RED! Let's check out our POK\u00e9MON! Come on, I'll take you on! OAK: Oh, for Pete's sake\u2026 So pushy, as always. RED. You've never had a POK\u00e9MON battle before, have you? A POK\u00e9MON battle is when TRAINERS pit their POK\u00e9MON against each other. The TRAINER that makes the other TRAINER's POK\u00e9MON faint by lowering their HP to \u201c0,\u201d wins. But rather than talking about it, you'll learn more from experience. Try battling and see for yourself.",
+    "Pallet Town - Professor Oak's Lab",
+    31,
+    31,
+    null,
+    null,
+    1
+   ],
+   [
+    "OAK: Inflicting damage on the foe is the key to any battle.",
+    "Pallet Town - Professor Oak's Lab",
+    33,
+    33,
+    null,
+    null,
+    1
+   ],
+   [
+    "WHAT? Unbelievable! I picked the wrong POK\u00e9MON! OAK: Hm! Excellent! If you win, you earn prize money, and your POK\u00e9MON will grow! Battle other TRAINERS and make your POK\u00e9MON strong! BLUE: Okay! I'll make my POK\u00e9MON battle to toughen it up! RED! Gramps! Smell you later!",
+    "Pallet Town - Professor Oak's Lab",
+    37,
+    37,
+    null,
+    null,
+    1
+   ],
+   [
+    "Hi! I work at a POK\u00e9MON MART. It's part of a convenient chain selling all sorts of items. Please, visit us in VIRIDIAN CITY. I know, I'll give you a sample. Here you go! Obtained the POTION! RED put the POTION away in the BAG's ITEMS POCKET.",
+    "Route 1",
+    49,
+    49,
+    null,
+    null,
+    1
+   ],
+   [
+    "Wild PIDGEY was seeded! RED panicked and lost \u00a556\u2026 \u2026 \u2026 \u2026 \u2026 RED scurried back home, protecting the exhausted and fainted POK\u00e9MON from further harm\u2026 MOM: RED! Welcome home. It sounds like you had quite an experience. Maybe you should take a quick rest. MOM: Oh, good! You and your POK\u00e9MON are looking great. I just heard from PROF. OAK. He said that POK\u00e9MON's energy is measured in HP. If your POK\u00e9MON lose their HP, you can restore them at any POK\u00e9MON CENTER. If you're going to travel far away, the smart TRAINER stocks up on POTIONS at the POK\u00e9MON MART. Make me proud, honey! Take care!",
+    "Pallet Town - your house 1F",
+    69,
+    69,
+    null,
+    null,
+    1
+   ],
+   [
+    "BLUE's house",
+    "Pallet Town",
+    78,
+    14,
+    null,
+    null,
+    2
+   ],
+   [
+    "OAK POK\u00e9MON RESEARCH LAB",
+    "Pallet Town",
+    80,
+    80,
+    null,
+    null,
+    1
+   ],
+   [
+    "ROUTE 1 PALLET TOWN - VIRIDIAN CITY",
+    "Route 1",
+    87,
+    45,
+    null,
+    null,
+    3
+   ],
+   [
+    "Heal Your POK\u00e9MON! POK\u00e9MON CENTER",
+    "Viridian City",
+    100,
+    100,
+    null,
+    null,
+    1
+   ],
+   [
+    "TRAINER TIPS The battle moves of POK\u00e9MON are limited by their POWER POINTS, PP. To replenish PP, rest your tired POK\u00e9MON at a POK\u00e9MON CENTER.",
+    "Viridian City",
+    110,
+    110,
+    null,
+    null,
+    1
+   ],
+   [
+    "Those POK\u00e9 BALLS at your waist! You have POK\u00e9MON, don't you? It's great that you can carry and use POK\u00e9MON anytime, anywhere.",
+    "Viridian City",
+    113,
+    113,
+    null,
+    null,
+    1
+   ],
+   [
+    "Whew! I'm trying to memorize all my notes.",
+    "Viridian City - School",
+    116,
+    116,
+    null,
+    null,
+    1
+   ],
+   [
+    "Okay! Be sure to read what's on the blackboard carefully!",
+    "Viridian City - School",
+    117,
+    117,
+    null,
+    null,
+    1
+   ],
+   [
+    "I absolutely forbid you from going through here! This is private property!",
+    "Viridian City",
+    125,
+    122,
+    null,
+    null,
+    2
+   ],
+   [
+    "Welcome to our POK\u00e9MON CENTER!",
+    "Viridian City - Pok\u00e9mon Center 1F",
+    136,
+    106,
+    null,
+    null,
+    2
+   ],
+   [
+    "Okay, I'll take your POK\u00e9MON for a few seconds. Thank you for waiting. We've restored your POK\u00e9MON to full health. We hope to see you again!",
+    "Viridian City - Pok\u00e9mon Center 1F",
+    137,
+    107,
+    null,
+    null,
+    2
+   ],
+   [
+    "Hey! You came from PALLET TOWN? You know PROF. OAK, right? His order came in. Can I get you to take it to him? RED received OAK'S PARCEL from the POK\u00e9MON MART clerk. RED put the OAK'S PARCEL in the KEY ITEMS POCKET.",
+    "Viridian City - Mart",
+    145,
+    145,
+    null,
+    null,
+    1
+   ],
+   [
+    "See those ledges along the road? It's a bit scary, but you can jump from them. You can get back to PALLET TOWN quicker that way.",
+    "Route 1",
+    162,
+    61,
+    "a boy said",
+    "obj:3.19:2",
+    2
+   ]
+  ]
+ },
+ "battle_record": {
+  "battles": [
+   {
+    "act": 41,
+    "place": "Route 1",
+    "species": "Pidgey",
+    "catching": false,
+    "ball": null,
+    "last_used": "you",
+    "fainted_after": "you",
+    "outcome": "won",
+    "closed": 44
+   },
+   {
+    "act": 57,
+    "place": "Route 1",
+    "species": "Rattata",
+    "catching": true,
+    "ball": null,
+    "last_used": "you",
+    "fainted_after": "you",
+    "outcome": "won",
+    "closed": 60
+   },
+   {
+    "act": 62,
+    "place": "Route 1",
+    "species": "Pidgey",
+    "catching": true,
+    "ball": null,
+    "last_used": "you",
+    "fainted_after": "you",
+    "outcome": "won",
+    "closed": 65
+   },
+   {
+    "act": 67,
+    "place": "Route 1",
+    "species": "Pidgey",
+    "catching": true,
+    "ball": null,
+    "last_used": "foe",
+    "outcome": "lost",
+    "closed": 69
+   },
+   {
+    "act": 83,
+    "place": "Route 1",
+    "species": "Rattata",
+    "catching": true,
+    "ball": null,
+    "last_used": "you",
+    "fainted_after": "you",
+    "outcome": "won",
+    "closed": 86
+   },
+   {
+    "act": 158,
+    "place": "Route 1",
+    "species": "Rattata",
+    "catching": true,
+    "ball": null,
+    "last_used": "you",
+    "fainted_after": "you",
+    "outcome": "won",
+    "closed": 160
+   },
+   {
+    "act": 163,
+    "place": "Route 1",
+    "species": "Rattata",
+    "catching": true,
+    "ball": null,
+    "last_used": "you",
+    "fainted_after": "you",
+    "outcome": "won",
+    "closed": 165
+   },
+   {
+    "act": 175,
+    "place": "Route 1",
+    "species": "Rattata",
+    "catching": true,
+    "ball": null,
+    "last_used": "you",
+    "fainted_after": "you",
+    "outcome": "won",
+    "closed": 177
+   }
+  ],
+  "current": null,
+  "last_catch": null,
+  "catching": true
+ }
+}

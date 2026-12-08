@@ -1,0 +1,63 @@
+{
+ "v": 1,
+ "goals": [
+  "Continue exploring Route 1 and catch more Pokémon",
+  "Return to Pallet Town to get the Pokédex from Professor Oak"
+ ],
+ "entries": [
+  {
+   "name": "Professor Oak's location",
+   "text": "He is next door to my house in Pallet Town.",
+   "written": 3,
+   "changed": 3,
+   "basis": "told",
+   "place": "Pallet Town"
+  },
+  {
+   "name": "Bulbasaur",
+   "text": "Received from Professor Oak in his lab. It is a Grass-type Pokémon.",
+   "written": 28,
+   "changed": 28,
+   "basis": "saw",
+   "place": "Pallet Town - Professor Oak's Lab"
+  },
+  {
+   "name": "battle loss",
+   "text": "Lost to Blue's Charmander; my Bulbasaur fainted. Blue left the lab afterward.",
+   "written": 39,
+   "changed": 39,
+   "basis": "saw",
+   "place": "Pallet Town - Professor Oak's Lab"
+  }
+ ],
+ "goals_written": {
+  "Continue exploring Route 1 and catch more Pokémon": {
+   "turn": 64,
+   "place": "Route 1"
+  },
+  "Return to Pallet Town to get the Pokédex from Professor Oak": {
+   "turn": 64,
+   "place": "Route 1"
+  }
+ },
+ "set_aside": [
+  {
+   "text": "Leave the lab and explore Pallet Town",
+   "turn": 64
+  }
+ ],
+ "places": {
+  "Pallet Town": [
+   {
+    "text": "Professor Oak is located in the house next door to my own in Pallet Town.",
+    "turn": 3
+   }
+  ]
+ },
+ "next": {
+  "text": "Press A to confirm the nickname for Bulbasaur.",
+  "turn": 28,
+  "start": 29,
+  "place": "Pallet Town - Professor Oak's Lab"
+ }
+}

@@ -657,3 +657,122 @@ def format_recaps(recaps: Iterable[Recap], source: str = "harness") -> str:
         text = r.text(source)
         out.append(f"{text}\n  [~{estimate_tokens(text)} tokens]")
     return "\n\n".join(out)
+
+
+# --------------------------------------------------------------------------
+# A prefix of the log only (WP5.7, the bench's retreat starts)
+# --------------------------------------------------------------------------
+
+
+def prefix_dicts(trial_dir: Path | str, cut_turn: int) -> tuple[list[dict[str, Any]], list[str], set[int]]:
+    """The raw turn records (dicts, as logged) of turns before ``cut_turn`` of a trial and of the runs it was
+    resumed from (``story.follow_chain``: the runs the trial descends from, each only up to the turn it was
+    resumed at), oldest first. Each ``turns.jsonl`` is read line by line and left at its first record of
+    ``cut_turn`` or later, so nothing written after the cut, not even a damaged line, is parsed. Returns the
+    records, notes and the indices of the first record of each run of the chain resumed with fresh memory."""
+    chain, notes = follow_chain(Path(trial_dir))
+    out: list[dict[str, Any]] = []
+    fresh: set[int] = set()
+    for i, (path, limit) in enumerate(chain):
+        last = int(out[-1].get("turn") or 0) if out else 0
+        if i > 0:
+            info = _resumed_from(path)
+            if isinstance(info, dict) and info.get("memory") == "fresh":
+                fresh.add(len(out))
+        try:
+            fh = open(path / "turns.jsonl", "rb")
+        except OSError:
+            notes.append(f"{path.parent.name}/{path.name}: no turns.jsonl")
+            continue
+        with fh:
+            for raw in fh:
+                if not raw.strip():
+                    continue
+                try:
+                    data = json.loads(raw.decode("utf-8"))
+                    turn = int(data["turn"])
+                except (UnicodeDecodeError, ValueError, KeyError, TypeError):
+                    notes.append(f"{path.parent.name}/{path.name}: a line could not be read and was left out")
+                    continue
+                if turn >= cut_turn or (limit is not None and turn > limit):
+                    break
+                if turn > last:
+                    out.append(data)
+    return out, notes, fresh
+
+
+def prefix_records(trial_dir: Path | str, cut_turn: int) -> tuple[list[TurnRecord], list[str], set[int]]:
+    """``prefix_dicts`` as ``TurnRecord``s (a record that does not load is left out, with a note; the fresh
+    indices still point at the records kept)."""
+    raw, notes, fresh_raw = prefix_dicts(trial_dir, cut_turn)
+    out: list[TurnRecord] = []
+    fresh: set[int] = set()
+    for i, data in enumerate(raw):
+        if i in fresh_raw:
+            fresh.add(len(out))
+        try:
+            out.append(TurnRecord.from_json(data))
+        except (ValueError, TypeError, KeyError):
+            notes.append(f"turn {data.get('turn')}: the record could not be loaded and was left out")
+    return out, notes, fresh
+
+
+def recap_prefix(trial_dir: Path | str, cut_turn: int, *, interval: int = 50, budget_tokens: int = 90,
+                 points_fn: PointsFn | None = None, allow: frozenset[str] | None = None) -> tuple[dict[str, Any], list[str]]:
+    """The ``.recap.json`` state (``RecapKeeper.state``) a run would have saved beside a checkpoint taken just
+    before ``cut_turn``: the records of turns before it only (``prefix_records``), fed as the live loop feeds
+    them (a fresh-memory run of the chain starts anew, a checkpoint load forgets the previous reading). The
+    finished recaps, the open stretch (``open``), ``points_state``, ``goals_start`` and ``team_start`` are all
+    as of the cut; a record at or after it is never read, so the output is the same whatever they hold
+    (``tests/test_prefix_leakage.py``). Returns the state and notes."""
+    records, notes, fresh = prefix_records(trial_dir, cut_turn)
+    keeper = RecapKeeper(interval, budget_tokens, points_fn, allow=allow)
+    errors = 0
+    for i, r in enumerate(records):
+        if i in fresh:
+            errors += keeper.errors
+            keeper = RecapKeeper(interval, budget_tokens, points_fn, allow=allow)
+        elif _loaded_checkpoint(r):
+            keeper.reset_points()
+        keeper.add_record(r)
+    if keeper.errors + errors:
+        notes.append(f"{keeper.errors + errors} records could not be read for the recap")
+    return keeper.state(), notes
+
+
+_MILESTONES_CLAUSE = re.compile(r" ?Milestones reached: (?P<items>.*?)\.(?= |$)")
+
+
+def strip_labels(text: str, keep: Callable[[str], bool]) -> str:
+    """``text`` (a recap) with the names of its "Milestones reached:" clause that ``keep`` refuses taken out,
+    and the clause gone when none is left (WP5.7: a bench condition such as ``entered:MAP_MT_MOON_1F`` is the
+    evaluator's label, not something the game showed). A trailing "; and N others" is left as it is."""
+    def fix(m: re.Match) -> str:
+        items = m.group("items").split("; ")
+        more = [i for i in items if re.fullmatch(r"and \d+ others?", i)]
+        kept = [i for i in items if i not in more and keep(i)]
+        if not kept:
+            return ""
+        return f"{' ' if m.group(0).startswith(' ') else ''}Milestones reached: {'; '.join(kept + more)}."
+    return _MILESTONES_CLAUSE.sub(fix, text)
+
+
+def strip_bench_labels(state: dict[str, Any], keep: Callable[[str], bool]) -> tuple[dict[str, Any], int]:
+    """A copy of a ``.recap.json`` state with every milestone name ``keep`` refuses taken out of the recaps'
+    texts (``harness``, ``screened``, ``model``: ``strip_labels``) and out of the open stretch's beats, so a
+    recap built later from them cannot name it either. Returns the copy and how many texts changed and beat
+    milestones went."""
+    out = copy.deepcopy(state)
+    gone = 0
+    for r in out.get("recaps") or []:
+        for key in ("harness", "screened", "model"):
+            if isinstance(r.get(key), str):
+                new = strip_labels(r[key], keep)
+                gone += r[key] != new
+                r[key] = new
+    for b in out.get("open") or []:
+        if isinstance(b.get("milestones"), list):
+            kept = [m for m in b["milestones"] if keep(str(m))]
+            gone += len(b["milestones"]) - len(kept)
+            b["milestones"] = kept
+    return out, gone

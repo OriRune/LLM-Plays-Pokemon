@@ -171,6 +171,7 @@ OBJ_ELEVATION = 0x0B             # u8 currentElevation:4 (low nibble)
 OBJ_CURRENT = 0x10               # struct Coords16 currentCoords (VMap coordinates)
 OBJ_PREVIOUS = 0x14              # struct Coords16 previousCoords
 OBJ_FACING = 0x18                # u8 facingDirection:4 (low nibble)
+OBJ_CURRENT_BEHAVIOR = 0x1E      # u8 currentMetatileBehavior
 OBJ_INVISIBLE_BIT = 0x20
 
 # struct PlayerAvatar (include/global.fieldmap.h)
@@ -635,6 +636,29 @@ def object_at(bridge, profile, x: int, y: int) -> tuple[str, str] | None:
         if (ox, oy) == (x, y):
             return object_word(bridge, profile, objects[base + OBJ_GRAPHICS_ID])
     return None
+
+
+def player_on_tall_grass(bridge, profile, at: tuple[int, int] | None = None) -> bool | None:
+    """Whether the player stands on tall grass, by the game's own record of the tile: the player object's
+    ``currentMetatileBehavior`` (``ObjectEventUpdateMetatileBehaviors``, set when a step begins, finishes and
+    when the object spawns, for ``currentCoords``, which a step moves to its end at its start), in
+    ``IsTallGrass``'s set. Kept through a battle (``gObjectEvents`` is not on the heap), so the reading on which
+    a step into grass started a wild battle still says so. ``at``: the map tile the reading's save block names;
+    None when the object's tile differs (a warp half done) or no player object is active. Two small reads."""
+    try:
+        me = bridge.read8(profile.symbol("gPlayerAvatar") + AVATAR_OBJECT_ID)
+        if me >= OBJECT_EVENTS_COUNT:
+            return None
+        obj = bridge.read_range(profile.symbol("gObjectEvents") + me * OBJECT_EVENT_SIZE, OBJECT_EVENT_SIZE)
+    except Exception:  # noqa: BLE001 - a bridge that cannot read gives no answer
+        return None
+    if not obj[OBJ_FLAGS0] & 1 or not obj[OBJ_FLAGS2] & 1:
+        return None
+    if at is not None:
+        ox, oy = (v - MAP_OFFSET for v in struct.unpack_from("<hh", obj, OBJ_CURRENT))
+        if (ox, oy) != tuple(at):
+            return None
+    return obj[OBJ_CURRENT_BEHAVIOR] in _behaviors(_field_tables(profile)).tall_grass
 
 
 def on_tile_words(found: tuple[str, str] | None, tile: tuple[int, int]) -> str:

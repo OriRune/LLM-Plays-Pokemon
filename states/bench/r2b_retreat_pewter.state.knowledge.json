@@ -1,0 +1,1411 @@
+{
+ "v": 1,
+ "goals": [
+  "Find a completely new route to Cerulean City (not through Mt. Moon/Route 4 loop)",
+  "Reach Cerulean City to get the Cut HM from the Gym"
+ ],
+ "entries": [
+  {
+   "name": "Oak lead",
+   "text": "Mom said Prof. Oak, next door, was looking for me in Pallet Town.",
+   "written": 3,
+   "changed": 3,
+   "basis": "told",
+   "place": "Pallet Town"
+  },
+  {
+   "name": "starter choice",
+   "text": "Professor Oak gave RED a Squirtle (Lv 5) after choosing it from three Poké Balls on his table.",
+   "written": 25,
+   "changed": 25,
+   "basis": "saw",
+   "place": "Pallet Town - Professor Oak's Lab"
+  },
+  {
+   "name": "controls note",
+   "text": "Walking into a blocked tile turns the character without moving, and A talks to whatever is faced.",
+   "written": 25,
+   "changed": 25,
+   "basis": "saw",
+   "place": "Pallet Town - Professor Oak's Lab"
+  },
+  {
+   "name": "battle controls",
+   "text": "In a battle, A opens FIGHT with the cursor on TACKLE, pressing A again uses Tackle. Repeated A presses advance the text. Won a wild Pidgey battle on Route 1 this way.",
+   "written": 32,
+   "changed": 40,
+   "basis": "saw",
+   "place": "Route 1"
+  },
+  {
+   "name": "rival battle",
+   "text": "Rival Blue challenged me in Oak's lab right after I got Squirtle, and I beat his Bulbasaur. Squirtle reached Lv 6.",
+   "written": 32,
+   "changed": 32,
+   "basis": "saw",
+   "place": "Pallet Town - Professor Oak's Lab"
+  },
+  {
+   "name": "battle with wild Pokemon",
+   "text": "Pressing A twice in battle opens FIGHT and uses Tackle; repeated A advances text. Won the Route 1 Pidgey fight this way, gaining EXP.",
+   "written": 52,
+   "changed": 52,
+   "basis": "saw",
+   "place": "Viridian City"
+  },
+  {
+   "name": "private property blockade",
+   "text": "A man at the east path near (22,11) in Viridian City forbids passing and blocks movement there every time. Do not retry that path without a new reason.",
+   "written": 92,
+   "changed": 99,
+   "basis": "saw",
+   "place": "Viridian City"
+  },
+  {
+   "name": "forbidden east path",
+   "text": "The man at the east path near (22,11) in Viridian City says 'I absolutely forbid you from going through here!' and blocks passage every time. Retrying wastes turns.",
+   "written": 100,
+   "changed": 100,
+   "basis": "saw",
+   "place": "Viridian City"
+  },
+  {
+   "name": "Oak's Parcel",
+   "text": "The Viridian City Mart clerk gave me Oak's Parcel, which must be delivered to Prof. Oak in Pallet Town. It is a key item.",
+   "written": 107,
+   "changed": 107,
+   "basis": "saw",
+   "place": "Viridian City - Mart"
+  },
+  {
+   "name": "battle leveling",
+   "text": "Pressing A twice then A again uses Tackle in wild battles, and Squirtle reached Lv 7 after the Rattata fight, learning Bubble.",
+   "written": 114,
+   "changed": 114,
+   "basis": "saw",
+   "place": "Route 1"
+  },
+  {
+   "name": "Oak's Parcel delivered",
+   "text": "I delivered Oak's Parcel to Prof. Oak in Pallet Town. He gave me five custom Poké Balls and the parcel was used up.",
+   "written": 121,
+   "changed": 121,
+   "basis": "saw",
+   "place": "Pallet Town - Professor Oak's Lab"
+  },
+  {
+   "name": "battle tip",
+   "text": "Battles are won by pressing A twice (FIGHT then TACKLE) per turn; Caterpie uses String Shot which lowers speed. Squirtle is low on HP, so heal before going on.",
+   "written": 154,
+   "changed": 154,
+   "basis": "saw",
+   "place": "Viridian Forest"
+  },
+  {
+   "name": "Weedle battle",
+   "text": "Wild Weedle uses Poison Sting and String Shot (lowers speed). Tackle won it in about 3 turns.",
+   "written": 163,
+   "changed": 163,
+   "basis": "saw",
+   "place": "Viridian Forest"
+  },
+  {
+   "name": "battle loop",
+   "text": "In wild battles, pressing A twice (FIGHT then TACKLE) per turn works reliably; extra A presses advance the text after a win.",
+   "written": 188,
+   "changed": 188,
+   "basis": "saw",
+   "place": "Viridian Forest"
+  },
+  {
+   "name": "wild battles",
+   "text": "Wild Metapod (Viridian Forest) uses Harden and takes about 3 Tackles to beat; each battle turn is A, A to pick Tackle.",
+   "written": 194,
+   "changed": 194,
+   "basis": "saw",
+   "place": "Viridian Forest"
+  },
+  {
+   "name": "tackle pp",
+   "text": "Squirtle's Tackle ran out of PP (0/35) by turn 203; use BUBBLE (DOWN, A from the move list) instead of TACKLE in battles.",
+   "written": 209,
+   "changed": 209,
+   "basis": "saw",
+   "place": "Viridian Forest"
+  },
+  {
+   "name": "bug catcher rick",
+   "text": "Bug Catcher Rick in Viridian Forest sends Weedle and Caterpie; beating him gave ¥72.",
+   "written": 209,
+   "changed": 209,
+   "basis": "saw",
+   "place": "Viridian Forest"
+  },
+  {
+   "name": "lost to Bug Catcher Doug",
+   "text": "Lost a battle in Viridian Forest to Bug Catcher Doug (Weedle, then Kakuna) after Squirtle was poisoned and fought at low HP. Money paid out ¥88. Heal before trainer fights.",
+   "written": 221,
+   "changed": 221,
+   "basis": "saw",
+   "place": "Viridian City - Pokémon Center 1F"
+  },
+  {
+   "name": "poison",
+   "text": "Weedle's Poison Sting poisons Squirtle and drains HP each turn outside battle moves; keep HP high or cure at a Pokémon Center.",
+   "written": 221,
+   "changed": 221,
+   "basis": "saw",
+   "place": "Viridian City - Pokémon Center 1F"
+  },
+  {
+   "name": "battle with Bubble",
+   "text": "Bubble is the reliable attack when Tackle PP runs low: in battle press A, DOWN, A to use Bubble. Squirtle reached Lv 12 after winning fights in Viridian Forest.",
+   "written": 271,
+   "changed": 271,
+   "basis": "saw",
+   "place": "Viridian Forest"
+  },
+  {
+   "name": "move learning",
+   "text": "When a Pokémon has four moves, the game asks YES/NO to delete a move for a new one. Choosing YES opens the move list to pick which to forget.",
+   "written": 296,
+   "changed": 296,
+   "basis": "saw",
+   "place": "Viridian Forest"
+  },
+  {
+   "name": "Water Gun learned",
+   "text": "Squirtle reached Lv 13 and learned Water Gun by forgetting Tail Whip; to learn a move with four known, press DOWN, A to choose NO or A to choose YES and pick the move to forget.",
+   "written": 300,
+   "changed": 300,
+   "basis": "saw",
+   "place": "Viridian Forest"
+  },
+  {
+   "name": "Bug Catcher Charlie",
+   "text": "Bug Catcher Charlie in Viridian Forest sends Caterpie then Metapod; beating him gave ¥84.",
+   "written": 300,
+   "changed": 300,
+   "basis": "saw",
+   "place": "Viridian Forest"
+  },
+  {
+   "name": "pokemon center healing",
+   "text": "Viridian City Pokémon Center: walk to the nurse and press A, then YES to heal the party to full for free.",
+   "written": 327,
+   "changed": 327,
+   "basis": "saw",
+   "place": "Viridian Forest"
+  },
+  {
+   "name": "wild weedle battles",
+   "text": "Viridian Forest wild Weedle battles repeatedly poison Squirtle; each costs several HP, so heal between fights.",
+   "written": 335,
+   "changed": 335,
+   "basis": "saw",
+   "place": "Viridian Forest"
+  },
+  {
+   "name": "bug catcher sammy",
+   "text": "Bug Catcher Sammy in Viridian Forest sends a Weedle; beating him gave ¥108. Bubble works well against it.",
+   "written": 371,
+   "changed": 371,
+   "basis": "saw",
+   "place": "Viridian Forest"
+  },
+  {
+   "name": "viridian forest exit",
+   "text": "Walking north through Viridian Forest exits to Route 2 and then north into Pewter City.",
+   "written": 379,
+   "changed": 379,
+   "basis": "saw",
+   "place": "Pewter City"
+  },
+  {
+   "name": "Pewter Mart",
+   "text": "Pewter Mart sells Poké Ball ¥200, Potion ¥300, Antidote ¥100, Parlyz Heal ¥200, Awakening ¥250, Burn Heal ¥250.",
+   "written": 419,
+   "changed": 419,
+   "basis": "saw",
+   "place": "Pewter City"
+  },
+  {
+   "name": "Pewter Museum",
+   "text": "Pewter Museum charges ¥50 for a child's ticket and has fossils on display; it has 1F and 2F.",
+   "written": 419,
+   "changed": 419,
+   "basis": "saw",
+   "place": "Pewter City"
+  },
+  {
+   "name": "Pewter gym battle",
+   "text": "Brock's gym trainers include Camper Liam with Geodude and Sandshrew; Squirtle's Bubble is super effective and beat both. Winning gave ¥220.",
+   "written": 450,
+   "changed": 450,
+   "basis": "saw",
+   "place": "Pewter City - Gym"
+  },
+  {
+   "name": "Boulder Badge",
+   "text": "Beat Brock at Pewter Gym with Squirtle's Bubble; received the Boulder Badge.",
+   "written": 454,
+   "changed": 454,
+   "basis": "saw",
+   "place": "Pewter City - Gym"
+  },
+  {
+   "name": "viridian forest items",
+   "text": "Found a Potion at approximately (21,34) in Viridian Forest.",
+   "written": 494,
+   "changed": 494,
+   "basis": "saw",
+   "place": "Viridian Forest"
+  },
+  {
+   "name": "viridian forest npcs",
+   "text": "NPCs in Viridian Forest give tips about Cut, evolution canceling, catching wild Pokemon, and finding items on the ground.",
+   "written": 494,
+   "changed": 512,
+   "basis": "told",
+   "place": "Viridian Forest"
+  },
+  {
+   "name": "teachy tv",
+   "text": "The Teachy TV key item was obtained; it explains game mechanics like evolution canceling when used near NPCs.",
+   "written": 512,
+   "changed": 512,
+   "basis": "guess",
+   "place": "Viridian Forest"
+  },
+  {
+   "name": "bug catcher doug",
+   "text": "Bug Catcher Doug in Viridian Forest sends Weedle, Weedle, then Kakuna; beating him gave ¥84.",
+   "written": 523,
+   "changed": 523,
+   "basis": "saw",
+   "place": "Viridian Forest"
+  },
+  {
+   "name": "route2_blocks",
+   "text": "In Route 2, moving up from y=53 is frequently blocked by trees at x=4, 7, 8, 10, 11. The area around x=4-11, y=50-56 is heavily constrained.",
+   "written": 555,
+   "changed": 581,
+   "basis": "saw",
+   "place": "Route 2"
+  },
+  {
+   "name": "running shoes",
+   "text": "Received RUNNING SHOES from Oak's Aide in Pewter City (east area). Hold B to run where there's room.",
+   "written": 640,
+   "changed": 640,
+   "basis": "saw",
+   "place": "Pewter City"
+  },
+  {
+   "name": "bug catcher colton",
+   "text": "Bug Catcher Colton on Route 3 sends Caterpie, Weedle, then Caterpie; beating him gave ¥120.",
+   "written": 649,
+   "changed": 649,
+   "basis": "saw",
+   "place": "Route 3"
+  },
+  {
+   "name": "youngster ben",
+   "text": "Youngster Ben on Route 3 sends Rattata then Ekans; beating him gave ¥176.",
+   "written": 655,
+   "changed": 655,
+   "basis": "saw",
+   "place": "Route 3"
+  },
+  {
+   "name": "pewter_city_layout",
+   "text": "Pewter City has a Pokémon Center, Gym, Mart, Museum, and various NPCs. The south exit leads to Route 2. The north/east exits lead to Route 3/Mt. Moon area.",
+   "written": 668,
+   "changed": 668,
+   "basis": "saw",
+   "place": "Pewter City"
+  },
+  {
+   "name": "lass_janice",
+   "text": "Lass Janice on Route 3 sends two Pidgey Lv 9; beating her gave ¥144.",
+   "written": 677,
+   "changed": 677,
+   "basis": "saw",
+   "place": "Route 3"
+  },
+  {
+   "name": "bug catcher greg",
+   "text": "Bug Catcher Greg on Route 3 sends Weedle, Caterpie, Kakuna, then Metapod; beating him gave ¥108.",
+   "written": 692,
+   "changed": 692,
+   "basis": "saw",
+   "place": "Route 3"
+  },
+  {
+   "name": "lass_sally",
+   "text": "Lass Sally on Route 3 sends Rattata Lv10 then Nidoran♀; beating her gave ¥160.",
+   "written": 698,
+   "changed": 698,
+   "basis": "saw",
+   "place": "Route 3"
+  },
+  {
+   "name": "bug_catcher_james",
+   "text": "Bug Catcher James on Route 3 sends Caterpie then Metapod; beating him gave ¥132 and leveled Wartortle to Lv 20.",
+   "written": 705,
+   "changed": 705,
+   "basis": "saw",
+   "place": "Route 3"
+  },
+  {
+   "name": "lass_robin",
+   "text": "Lass Robin on Route 3 sends Jigglypuff Lv14; beating her gave ¥224. She used DISABLE and SING which caused issues but WATER GUN finished it off.",
+   "written": 712,
+   "changed": 712,
+   "basis": "saw",
+   "place": "Route 3"
+  },
+  {
+   "name": "bug_catcher_kent",
+   "text": "Bug Catcher Kent in Mt. Moon sends Weedle, then Kakuna; beating him gave ¥132.",
+   "written": 740,
+   "changed": 740,
+   "basis": "saw",
+   "place": "Mt. Moon - 1F"
+  },
+  {
+   "name": "mt_moon_tm09",
+   "text": "Found TM09 Bullet Seed at (11,35) in Mt. Moon - 1F.",
+   "written": 740,
+   "changed": 740,
+   "basis": "saw",
+   "place": "Mt. Moon - 1F"
+  },
+  {
+   "name": "lass_iris",
+   "text": "Lass Iris in Mt. Moon - 1F sends Clefairy Lv 14; beating her gave ¥224 and leveled Wartortle to Lv 21.",
+   "written": 753,
+   "changed": 753,
+   "basis": "saw",
+   "place": "Mt. Moon - 1F"
+  },
+  {
+   "name": "wartortle_paralysis",
+   "text": "Wartortle's paralysis was cured at the Route 4 Pokémon Center: the nurse's full heal also removes status conditions.",
+   "written": 761,
+   "changed": 898,
+   "basis": "saw",
+   "place": "Route 4 - Pokémon Center 1F"
+  },
+  {
+   "name": "team_rocket_grunt_moon",
+   "text": "Defeated Team Rocket Grunt in Mt. Moon B2F with Wartortle Lv21 (Sandshrew, Rattata, Zubat). Gained ¥352.",
+   "written": 785,
+   "changed": 785,
+   "basis": "saw",
+   "place": "Mt. Moon - B2F"
+  },
+  {
+   "name": "mt_moon_b1f_entrance",
+   "text": "Mt. Moon B1F is accessible from an entrance at (17,31) on the Route 4 side of Mt. Moon 1F.",
+   "written": 812,
+   "changed": 812,
+   "basis": "saw",
+   "place": "Mt. Moon - B2F"
+  },
+  {
+   "name": "mt_moon_1f_fossil_npc",
+   "text": "An NPC at approx (42,6) in Mt. Moon 1F mentions excavating for fossils and Brock helping him.",
+   "written": 852,
+   "changed": 852,
+   "basis": "told",
+   "place": "Mt. Moon - 1F"
+  },
+  {
+   "name": "lass_miriam",
+   "text": "Lass Miriam in Mt. Moon - 1F sends Oddish Lv11 then Bellsprout; beating her gave ¥176. Water moves are not very effective against Grass types but still won.",
+   "written": 863,
+   "changed": 863,
+   "basis": "saw",
+   "place": "Mt. Moon - 1F"
+  },
+  {
+   "name": "route_4_layout",
+   "text": "Route 4 connects Mt. Moon (south exit around x=18, y=37) to Cerulean City (east). The Pokémon Center is near the Mt. Moon exit. Heavy obstacles at x=16-21, y=9-14 block direct eastward passage.",
+   "written": 898,
+   "changed": 1724,
+   "basis": "saw",
+   "place": "Route 4"
+  },
+  {
+   "name": "mt_moon_1f_exit_route4",
+   "text": "The Route 4 exit is at (18,37) in the south of Mt. Moon 1F. Stairs to B1F are at (5,6), (19,14), and (31,16).",
+   "written": 910,
+   "changed": 2408,
+   "basis": "saw",
+   "place": "Route 4"
+  },
+  {
+   "name": "wartortle_level",
+   "text": "Wartortle reached Lv 28 with stats: HP 81, Atk 42, Def 59, SpA 48, SpD 52, Spe 53. Water Gun one-shots Geodude.",
+   "written": 925,
+   "changed": 2001,
+   "basis": "saw",
+   "place": "Mt. Moon - 1F"
+  },
+  {
+   "name": "mt_moon_zubat",
+   "text": "Wild Zubat encounters are frequent in Mt. Moon 1F; Bubble is effective against them.",
+   "written": 925,
+   "changed": 925,
+   "basis": "saw",
+   "place": "Mt. Moon - 1F"
+  },
+  {
+   "name": "mt_moon_zubat_loop",
+   "text": "Wild Zubat encounters are extremely frequent in the eastern section of Mt. Moon 1F near coordinates (18-19, 32-37), causing repeated battles that drain HP.",
+   "written": 957,
+   "changed": 1517,
+   "basis": "saw",
+   "place": "Route 4"
+  },
+  {
+   "name": "route_4_blocks",
+   "text": "In Route 4, movement is frequently blocked by trees/rocks around x=16-21, y=9-14. Specifically, cannot move up from (21,10) to (21,9), right from (21,10) to (22,10), down from (21,13) to (21,14), or up from (16,10) to (16,9). A ledge at...",
+   "written": 970,
+   "changed": 1265,
+   "basis": "saw",
+   "place": "Pewter City - Museum 1F"
+  },
+  {
+   "name": "route_4_npc_dialog",
+   "text": "An NPC near (21,10) on Route 4 comments on the Boulder Badge but does not block or open paths based on it.",
+   "written": 983,
+   "changed": 1253,
+   "basis": "told",
+   "place": "Route 4"
+  },
+  {
+   "name": "super_nerd_jovan",
+   "text": "Defeated Super Nerd Jovan in Mt. Moon 1F with Wartortle Lv23 using Bubble. He sent Magnemite then Voltorb. Gained ¥264.",
+   "written": 1004,
+   "changed": 1004,
+   "basis": "saw",
+   "place": "Mt. Moon - 1F"
+  },
+  {
+   "name": "bug_catcher_robbly",
+   "text": "Bug Catcher Robby in Mt. Moon 1F sends Caterpie, Caterpie, then Metapod; beating him gave ¥120.",
+   "written": 1014,
+   "changed": 1014,
+   "basis": "saw",
+   "place": "Mt. Moon - 1F"
+  },
+  {
+   "name": "bubble pp",
+   "text": "Wartortle's Bubble ran out of PP (0/30) in Mt. Moon; healing at a Pokémon Center restores all PP.",
+   "written": 1030,
+   "changed": 1035,
+   "basis": "saw",
+   "place": "Route 4"
+  },
+  {
+   "name": "team_rocket_cerulean",
+   "text": "A gentleman in the Route 4 Pokémon Center said TEAM ROCKET attacks CERULEAN citizens.",
+   "written": 1034,
+   "changed": 1034,
+   "basis": "told",
+   "place": "Route 4 - Pokémon Center 1F"
+  },
+  {
+   "name": "route_4_blocks_revisited",
+   "text": "Route 4 has significant blocking around x=16-21, y=9-14. Moving up from (21,10) to (21,9), right from (21,10) to (22,10), down from (21,13) to (21,14), and up from (16,10) to (16,9) are all blocked. Direct eastward progress through this...",
+   "written": 1203,
+   "changed": 1344,
+   "basis": "saw",
+   "place": "Pewter City - Museum 1F"
+  },
+  {
+   "name": "route_4_entry_north",
+   "text": "Entering Route 4 from the north (from Route 3) places RED at approximately x=15, y=19 facing right. Moving east from here seems open initially.",
+   "written": 1206,
+   "changed": 1206,
+   "basis": "saw",
+   "place": "Route 4"
+  },
+  {
+   "name": "route_3_4_boundary",
+   "text": "The boundary between Route 3 and Route 4 is easily crossed accidentally when moving North/South at certain X coordinates (e.g., around x=15-20). Moving strictly East on Route 3 avoids this.",
+   "written": 1218,
+   "changed": 1218,
+   "basis": "saw",
+   "place": "Route 3"
+  },
+  {
+   "name": "route_3_sign",
+   "text": "A sign at (72,11) in Route 3 reads 'ROUTE 3 MT. MOON AHEAD'.",
+   "written": 1223,
+   "changed": 1223,
+   "basis": "saw",
+   "place": "Route 3"
+  },
+  {
+   "name": "route_3_moon_block",
+   "text": "In Route 3, the path directly east from x=78, y=15 is blocked by rocks. The entrance to Mt. Moon requires navigating around this area, likely further north.",
+   "written": 1228,
+   "changed": 1228,
+   "basis": "saw",
+   "place": "Route 3"
+  },
+  {
+   "name": "team_rocket_grunt_moon_b2f_2",
+   "text": "Defeated a second Team Rocket Grunt in Mt. Moon B2F (Zubat, Ekans). Gained ¥352. Wartortle tried to learn Rapid Spin but refused to delete moves.",
+   "written": 1299,
+   "changed": 1299,
+   "basis": "saw",
+   "place": "Mt. Moon - B2F"
+  },
+  {
+   "name": "route_4_npc_badge_dialog",
+   "text": "NPC at (13,14) on Route 4 says: 'Oh, wow, that's the BOULDERBADGE! You got it from BROCK, didn't you? BROCK is cool. He's not just tough. People like and respect him. I want to become a GYM LEADER like him.' Does not open paths.",
+   "written": 1380,
+   "changed": 1724,
+   "basis": "saw",
+   "place": "Route 4"
+  },
+  {
+   "name": "route_3_east_block",
+   "text": "In Route 3, moving right from (74,3) into (75,3) is blocked, preventing direct eastward progress at that specific coordinate.",
+   "written": 1380,
+   "changed": 1380,
+   "basis": "saw",
+   "place": "Route 3"
+  },
+  {
+   "name": "route_4_stuck",
+   "text": "Route 4 has significant blocking around x=16-21, y=9-14. Direct eastward progress here is impossible. Need to find a path significantly north (y<9) or south (y>14) of this zone.",
+   "written": 1440,
+   "changed": 1541,
+   "basis": "saw",
+   "place": "Route 4"
+  },
+  {
+   "name": "mt_moon_1f_item_ball",
+   "text": "There is an unchecked item ball at (44,21) in Mt. Moon - 1F.",
+   "written": 1490,
+   "changed": 1490,
+   "basis": "guess",
+   "place": "Mt. Moon - 1F"
+  },
+  {
+   "name": "route_4_pokemon_center",
+   "text": "The Route 4 Pokémon Center is accessible from Route 4 near x=19,y=6. Healing restores HP and PP fully.",
+   "written": 1529,
+   "changed": 1529,
+   "basis": "saw",
+   "place": "Route 4"
+  },
+  {
+   "name": "route_4_south_exit",
+   "text": "The southern edge of Route 4 around x=8-15, y=19 connects to Route 3. I entered Route 4 from Route 3 at (12,19) facing up.",
+   "written": 1565,
+   "changed": 1565,
+   "basis": "saw",
+   "place": "Route 4"
+  },
+  {
+   "name": "youngster_calvin",
+   "text": "Youngster Calvin on Route 3 near (29,10) sent out Spearow Lv14. Beat him with Wartortle's Bubble in 2 turns for ¥224.",
+   "written": 1576,
+   "changed": 1576,
+   "basis": "saw",
+   "place": "Route 3"
+  },
+  {
+   "name": "route_3_ledges",
+   "text": "Route 3 has jump-down ledges at (26,12) and (33,7). These can only be jumped down from above, not up.",
+   "written": 1579,
+   "changed": 1579,
+   "basis": "saw",
+   "place": "Route 3"
+  },
+  {
+   "name": "route_4_stuck_attempt",
+   "text": "Spent 20+ turns trying to navigate around Route 4 obstacle cluster (x=16-21, y=9-14) without success. Random wandering and systematic attempts both failed.",
+   "written": 1602,
+   "changed": 1638,
+   "basis": "saw",
+   "place": "Route 4"
+  },
+  {
+   "name": "escape_rope_available",
+   "text": "Have 1 Escape Rope in bag. Can use it from START menu to teleport to last visited Pokémon Center.",
+   "written": 1638,
+   "changed": 1638,
+   "basis": "saw",
+   "place": "Route 4"
+  },
+  {
+   "name": "escape_rope_limitation",
+   "text": "Escape Rope cannot be used on outdoor routes like Route 4 - Oak says 'This isn't the time to use that!' It likely only works inside caves/dungeons.",
+   "written": 1648,
+   "changed": 1648,
+   "basis": "saw",
+   "place": "Route 4"
+  },
+  {
+   "name": "mt_moon_1f_navigation_problem",
+   "text": "Mt. Moon 1F has very frequent wild encounters (Geodude and Zubat) that constantly interrupt movement. The stairs to B1F are at (19,14). Need to find a path with fewer interruptions or use Repels if available.",
+   "written": 1662,
+   "changed": 1837,
+   "basis": "saw",
+   "place": "Mt. Moon - 1F"
+  },
+  {
+   "name": "route_4_layout_updated",
+   "text": "Route 4 connects Mt. Moon (south exit around x=18, y=37) to Cerulean City (east). The Pokémon Center is near the Mt. Moon exit. There's a ledge at (19,9) that can only be jumped down from above. The central obstacle cluster at x=16-21, y...",
+   "written": 1680,
+   "changed": 1680,
+   "basis": "saw",
+   "place": "Route 4"
+  },
+  {
+   "name": "route_4_stuck_pattern",
+   "text": "Multiple attempts over hundreds of turns have failed to navigate eastward through Route 4's central obstacle cluster at x=16-21, y=9-14. Need a completely different approach.",
+   "written": 1687,
+   "changed": 1736,
+   "basis": "saw",
+   "place": "Route 4"
+  },
+  {
+   "name": "route_4_map_bounds",
+   "text": "Route 4 map goes from (0,0) to (107,19). The southern edge at y=19 connects to Route 3. Currently at (8,16) facing up.",
+   "written": 1692,
+   "changed": 1692,
+   "basis": "saw",
+   "place": "Route 4"
+  },
+  {
+   "name": "route_3_blocked_at_47",
+   "text": "In Route 3, cannot move down from (47,11) to (47,12).",
+   "written": 1699,
+   "changed": 1699,
+   "basis": "saw",
+   "place": "Route 3"
+  },
+  {
+   "name": "escape_rope_works",
+   "text": "Escape Rope works inside caves/dungeons but not on outdoor routes like Route 4.",
+   "written": 1711,
+   "changed": 1711,
+   "basis": "told",
+   "place": "Route 4"
+  },
+  {
+   "name": "route_4_east_entry",
+   "text": "Entering Route 4 from the east (turn 1708) placed RED at approximately x=71, y=0. This is a different entry point than from Route 3 (south).",
+   "written": 1711,
+   "changed": 1711,
+   "basis": "saw",
+   "place": "Route 4"
+  },
+  {
+   "name": "route_4_east_blocked",
+   "text": "Route 4 east of x=20 is completely blocked by walls at y=5-11. No path eastward exists from this area. The only exits are south to Route 3 and north into Mt. Moon.",
+   "written": 1737,
+   "changed": 1737,
+   "basis": "saw",
+   "place": "Route 4"
+  },
+  {
+   "name": "mt_moon_1f_navigation_stuck",
+   "text": "Spent many turns in Mt. Moon 1F trying to navigate northward but got blocked repeatedly at (11,24) and encountered frequent Zubat/Geodude battles. Currently at (30,16) facing right after walking there.",
+   "written": 1752,
+   "changed": 1752,
+   "basis": "saw",
+   "place": "Viridian City"
+  },
+  {
+   "name": "mt_moon_1f_current_position",
+   "text": "At (29,3) facing up in Mt. Moon 1F after walking north from the Route 4 entrance area. Still searching for the exit.",
+   "written": 1784,
+   "changed": 1784,
+   "basis": "saw",
+   "place": "Route 4"
+  },
+  {
+   "name": "mt_moon_1f_no_north_exit",
+   "text": "Mt. Moon 1F has no direct north exit on this floor - all paths north are blocked by walls. Must go through B1F to find the exit to Cerulean City.",
+   "written": 1787,
+   "changed": 1787,
+   "basis": "saw",
+   "place": "Mt. Moon - 1F"
+  },
+  {
+   "name": "mt_moon_zubat_battles",
+   "text": "Mt. Moon 1F has extremely frequent Zubat encounters that drain HP and interrupt navigation. Water Gun is more reliable than Bubble (which has low PP).",
+   "written": 1816,
+   "changed": 1816,
+   "basis": "saw",
+   "place": "Mt. Moon - 1F"
+  },
+  {
+   "name": "water_gun_type_matchups",
+   "text": "Water Gun is super effective against Rock/Ground types (Geodude) but not very effective against Bug/Grass types (Paras). Paras also uses Stun Spore which can cause paralysis.",
+   "written": 1852,
+   "changed": 2103,
+   "basis": "saw",
+   "place": "Mt. Moon - 1F"
+  },
+  {
+   "name": "mt_moon_b2f_navigation",
+   "text": "Mt. Moon B2F has stairs connecting to B1F and other floors. Frequent wild encounters with Geodude, Zubat, and Paras interrupt navigation.",
+   "written": 1852,
+   "changed": 1852,
+   "basis": "saw",
+   "place": "Mt. Moon - B2F"
+  },
+  {
+   "name": "wartortle_paralysis_active",
+   "text": "Wartortle has been paralyzed since turn ~2097 (recently). Need to heal at Pokémon Center soon. HP is 75/81.",
+   "written": 1867,
+   "changed": 2103,
+   "basis": "saw",
+   "place": "Mt. Moon - 1F"
+  },
+  {
+   "name": "antidote_not_paralysis_cure",
+   "text": "Antidote only cures poison, not paralysis. Paralysis must be cured at a Pokémon Center or with Parlyz Heal item.",
+   "written": 1893,
+   "changed": 1893,
+   "basis": "saw",
+   "place": "Mt. Moon - 1F"
+  },
+  {
+   "name": "moon_stone_found",
+   "text": "Found a Moon Stone at (3,2) in Mt. Moon 1F northwest corner. Can be used to evolve Nidoran or Clefairy.",
+   "written": 1918,
+   "changed": 2440,
+   "basis": "saw",
+   "place": "Mt. Moon - 1F"
+  },
+  {
+   "name": "wartortle_status",
+   "text": "Wartortle is fully healed at Lv 27 with full HP and PP after visiting Route 4 Pokémon Center. Paralysis was cured.",
+   "written": 1964,
+   "changed": 1964,
+   "basis": "saw",
+   "place": "Mt. Moon - 1F"
+  },
+  {
+   "name": "mt_moon_structure",
+   "text": "Mt. Moon has multiple floors: 1F connects to Route 4 (south), B1F, and B2F. The exit to Cerulean City should be at the top/north of the mountain.",
+   "written": 1964,
+   "changed": 1964,
+   "basis": "guess",
+   "place": "Mt. Moon - 1F"
+  },
+  {
+   "name": "mt_moon_cycling_problem",
+   "text": "Repeatedly cycling between Mt. Moon floors and Route 4 for hundreds of turns without progress toward Cerulean City. Need to explore completely different areas - specifically the stairs/entrance at (1,6) near the Pokémon Center that hasn'...",
+   "written": 1979,
+   "changed": 2118,
+   "basis": "saw",
+   "place": "Route 4"
+  },
+  {
+   "name": "mt_moon_unexplored_stairs",
+   "text": "There are unexplored stairs at (5,6) in the northwest area of Mt. Moon 1F that have never been tried.",
+   "written": 2013,
+   "changed": 2013,
+   "basis": "told",
+   "place": "Mt. Moon - 1F"
+  },
+  {
+   "name": "mt_moon_b1f_navigation",
+   "text": "Mt. Moon B1F has very frequent wild encounters (Zubat Lv7-8, Geodude Lv7, Paras Lv6) that constantly interrupt movement. Entered from northwest stairs at (5,6) on 1F. Water Gun is super effective against Geodude but not very effective ag...",
+   "written": 2031,
+   "changed": 2031,
+   "basis": "saw",
+   "place": "Mt. Moon - 1F"
+  },
+  {
+   "name": "wartortle_status_current",
+   "text": "Wartortle Lv 28, fully healed with full HP (81/81) and PP after Route 4 Pokémon Center visit. Paralysis cured.",
+   "written": 2058,
+   "changed": 2058,
+   "basis": "saw",
+   "place": "Mt. Moon - 1F"
+  },
+  {
+   "name": "mt_moon_1f_no_north_exit_confirmed",
+   "text": "Mt. Moon 1F has NO north exit to Cerulean. The only exits are south to Route 4 at (18,37) and stairs down to B1F at (5,6), (19,14), (31,16). Confirmed over many attempts.",
+   "written": 2058,
+   "changed": 2440,
+   "basis": "saw",
+   "place": "Route 4"
+  },
+  {
+   "name": "mt_moon_exit_to_cerulean",
+   "text": "The guess that the Cerulean exit is at the north end of B2F was wrong - I went through Mt. Moon multiple times and only found the Route 4 exit at (18,37) on 1F. The path to Cerulean must be via Route 4 eastward, not through deeper Mt. Mo...",
+   "written": 2084,
+   "changed": 2137,
+   "basis": "saw",
+   "place": "Route 4"
+  },
+  {
+   "name": "mt_moon_exit_confusion",
+   "text": "I've spent many turns cycling between Mt. Moon floors (1F, B1F, B2F) without finding the exit to Route 4/Cerulean. The stairs I found lead between floors but not outside. Need to explore completely different areas or paths.",
+   "written": 2084,
+   "changed": 2084,
+   "basis": "saw",
+   "place": "Mt. Moon - 1F"
+  },
+  {
+   "name": "mt_moon_loop_warning",
+   "text": "I have gone in and out of Mt. Moon's 1F/B1F entrance many times without finding the Cerulean exit. The exit is not on 1F; it must be deeper, on B2F.",
+   "written": 2103,
+   "changed": 2118,
+   "basis": "saw",
+   "place": "Route 4 - Pokémon Center 1F"
+  },
+  {
+   "name": "route_4_pokemon_center_location",
+   "text": "The Route 4 Pokémon Center entrance is around x=7-8, y=3-4. Healing restores HP and PP fully and cures status conditions like paralysis.",
+   "written": 2118,
+   "changed": 2118,
+   "basis": "saw",
+   "place": "Route 4"
+  },
+  {
+   "name": "route_4_cycling_problem",
+   "text": "Spent many turns cycling between Mt. Moon and Route 4 without progress. Need to explore Route 4 eastward toward Cerulean or find the stairs at (1,6) near the Pokémon Center instead of re-entering Mt. Moon.",
+   "written": 2137,
+   "changed": 2137,
+   "basis": "saw",
+   "place": "Route 4"
+  },
+  {
+   "name": "route_4_east_blocked_confirmed",
+   "text": "Cannot move right past x=20-21 in the y=5-14 range. Multiple attempts confirmed blocks at (21,6), (21,9), (21,10), (22,10). Need to find a path around this cluster via north or south.",
+   "written": 2149,
+   "changed": 2186,
+   "basis": "saw",
+   "place": "Route 4"
+  },
+  {
+   "name": "route_4_unreachable_tile",
+   "text": "Tile (1,6) in Route 4 cannot be reached from current positions - no way found even after extensive navigation attempts.",
+   "written": 2149,
+   "changed": 2149,
+   "basis": "saw",
+   "place": "Route 4"
+  },
+  {
+   "name": "route_4_cycling_solved",
+   "text": "Spent turns 2163-2198 cycling between Route 4 and Pokémon Center without progress. Eastern path confirmed blocked at x=20-21 in y=5-14 range. Need to explore western edge or find completely different route.",
+   "written": 2162,
+   "changed": 2198,
+   "basis": "saw",
+   "place": "Route 4"
+  },
+  {
+   "name": "route_4_unexplored_areas",
+   "text": "Route 4 map bounds are (0,0) to (107,19). Have only explored central areas around x=12-21. Need to systematically explore far west (x=0-11) and far east (x=22-107), plus northern edges.",
+   "written": 2162,
+   "changed": 2162,
+   "basis": "saw",
+   "place": "Route 4"
+  },
+  {
+   "name": "route_4_western_exploration_needed",
+   "text": "Route 4 western areas (x=0-15) haven't been systematically explored. The stairs at (1,6) near the Pokémon Center might lead somewhere useful.",
+   "written": 2174,
+   "changed": 2174,
+   "basis": "guess",
+   "place": "Route 4"
+  },
+  {
+   "name": "route_4_map_width",
+   "text": "Route 4 map extends from x=0 to x=107. The area east of x=21 is completely unexplored and may contain the path to Cerulean City.",
+   "written": 2186,
+   "changed": 2186,
+   "basis": "saw",
+   "place": "Route 4"
+  },
+  {
+   "name": "route_4_north_explore",
+   "text": "Tried going north along y=0 in Route 4 to bypass blocked x=20-21 area. Did not find a path eastward - still cycling without progress.",
+   "written": 2210,
+   "changed": 2222,
+   "basis": "saw",
+   "place": "Route 4 - Pokémon Center 1F"
+  },
+  {
+   "name": "route_4_east_dead_end",
+   "text": "Route 4 east is fully walled off at x=21+ across all explored rows (y=5-11). No eastern path found despite extensive exploration. Give up on going east from here.",
+   "written": 2222,
+   "changed": 2222,
+   "basis": "saw",
+   "place": "Route 4"
+  },
+  {
+   "name": "route_4_east_fully_blocked",
+   "text": "Confirmed over many attempts: cannot move east past x=20-21 in y=5-14 range. Multiple blocks at (21,6), (21,9), (21,10), (22,10). Eastern path is completely blocked.",
+   "written": 2245,
+   "changed": 2245,
+   "basis": "saw",
+   "place": "Route 4"
+  },
+  {
+   "name": "route_4_western_unexplored",
+   "text": "Western edge of Route 4 (x=0-15) has not been systematically explored. There's a tile at (1,6) near the Pokémon Center that couldn't be reached before.",
+   "written": 2245,
+   "changed": 2245,
+   "basis": "guess",
+   "place": "Route 4"
+  },
+  {
+   "name": "route_3_east_blocked_confirmed",
+   "text": "Route 3 east of x=75 is heavily blocked by rocks/trees. Cannot move right past (75,2) into (75,3). The path to Cerulean must be found through Route 4 or a different route entirely.",
+   "written": 2257,
+   "changed": 2257,
+   "basis": "saw",
+   "place": "Route 3"
+  },
+  {
+   "name": "route_4_east_blocked_final",
+   "text": "Route 4 east of x=20-21 is completely blocked in y=5-14 range. Hundreds of attempts confirmed no path exists eastward. Do not keep trying the same route.",
+   "written": 2257,
+   "changed": 2440,
+   "basis": "saw",
+   "place": "Mt. Moon - 1F"
+  },
+  {
+   "name": "route_4_east_impossible",
+   "text": "After hundreds of turns, confirmed that Route 4 east is completely blocked at x=20-21 in y=5-14 range. No path exists eastward through this area. The path to Cerulean must be found elsewhere.",
+   "written": 2281,
+   "changed": 2281,
+   "basis": "saw",
+   "place": "Route 4"
+  },
+  {
+   "name": "brock_cerulean_gym_hint",
+   "text": "Brock said: 'Go to the GYM in CERULEAN and test your abilities.' This suggests I need to reach Cerulean City next.",
+   "written": 2321,
+   "changed": 2321,
+   "basis": "told",
+   "place": "Pewter City"
+  },
+  {
+   "name": "team_rocket_mt_moon_phone",
+   "text": "Someone on the phone in Pewter Pokémon Center said TEAM ROCKET is at MT. MOON.",
+   "written": 2321,
+   "changed": 2321,
+   "basis": "told",
+   "place": "Pewter City"
+  },
+  {
+   "name": "route_4_north_south_bypass",
+   "text": "Since Route 4 east is blocked at x=20-21, need to explore north (y<5) or south (y>14) of the obstacle cluster to find a path around it toward Cerulean.",
+   "written": 2335,
+   "changed": 2335,
+   "basis": "guess",
+   "place": "Route 3"
+  },
+  {
+   "name": "route_4_bypass_strategy",
+   "text": "Route 4 east is completely blocked at x=20-21 in y=5-14 range. Must explore north (y<5) or south (y>14) to find a path around the obstacle cluster toward Cerulean City.",
+   "written": 2347,
+   "changed": 2347,
+   "basis": "saw",
+   "place": "Route 4"
+  },
+  {
+   "name": "pewter_door_25_4_needs_cut",
+   "text": "The door at (25,4) in Pewter City is behind the small tree at (30,5) which needs CUT. Unreachable without Cut.",
+   "written": 2371,
+   "changed": 2371,
+   "basis": "saw",
+   "place": "Pewter City"
+  },
+  {
+   "name": "pewter_museum_sign",
+   "text": "The sign at (19,7) in Pewter City reads 'PEWTER MUSEUM OF SCIENCE'. The door at (25,4) is behind a tree at (30,5) that needs Cut.",
+   "written": 2371,
+   "changed": 2371,
+   "basis": "saw",
+   "place": "Pewter City"
+  },
+  {
+   "name": "route_2_north_exit",
+   "text": "Route 2 (north part) has an untried exit that hasn't been explored yet. Currently at the entrance from Pewter City south.",
+   "written": 2371,
+   "changed": 2371,
+   "basis": "told",
+   "place": "Route 2"
+  },
+  {
+   "name": "route_2_cut_tree",
+   "text": "Found a CUT-able tree in Route 2 north part around (11,13). Need Cut HM to pass. Tree at (15,69) also needs Cut.",
+   "written": 2384,
+   "changed": 2384,
+   "basis": "saw",
+   "place": "Route 2"
+  },
+  {
+   "name": "route_2_navigation_blocked",
+   "text": "Route 2 north part has a tree at (11,13) that blocks multiple paths. Tried many routes around it without success over 12+ turns.",
+   "written": 2384,
+   "changed": 2384,
+   "basis": "saw",
+   "place": "Route 2"
+  },
+  {
+   "name": "cut_needed_for_progress",
+   "text": "Multiple paths are blocked by trees needing Cut: Pewter Museum door at (25,4), Route 2 tree at (11,13) and (15,69). Need to find Cut HM.",
+   "written": 2396,
+   "changed": 2396,
+   "basis": "saw",
+   "place": "Route 2"
+  },
+  {
+   "name": "route_4_north_unexplored",
+   "text": "Route 4 north area (y<5) has not been fully explored. The Pokémon Center is around x=7-8, y=3-4. There may be a path eastward through the northern section.",
+   "written": 2396,
+   "changed": 2396,
+   "basis": "guess",
+   "place": "Route 3"
+  },
+  {
+   "name": "wartortle_level_29",
+   "text": "Wartortle reached Lv 29 with stats: HP 84, Atk 44, Def 61, SpA 49, SpD 54, Spe 56. Water Gun one-shots Zubat and most Rock types.",
+   "written": 2428,
+   "changed": 2428,
+   "basis": "saw",
+   "place": "Mt. Moon - B2F"
+  },
+  {
+   "name": "cut_not_in_mt_moon",
+   "text": "There is no Team Rocket grunt with Cut in Mt. Moon B2F. Cut must be obtained elsewhere, likely in Cerulean City or later.",
+   "written": 2440,
+   "changed": 2440,
+   "basis": "saw",
+   "place": "Mt. Moon - B1F"
+  },
+  {
+   "name": "cycling_warning",
+   "text": "CRITICAL: Spent hundreds of turns cycling between Mt. Moon and Route 4 without progress. Must explore completely new areas - specifically Route 4 east past x=21 or find a different route entirely.",
+   "written": 2440,
+   "changed": 2495,
+   "basis": "saw",
+   "place": "Mt. Moon - 1F"
+  },
+  {
+   "name": "route_4_west_unexplored",
+   "text": "Western edge of Route 4 (x=0-15) has not been fully explored. There's a Pokémon Center around x=7-8, y=3-4 and tile (1,6) mentioned in earlier notes.",
+   "written": 2454,
+   "changed": 2454,
+   "basis": "guess",
+   "place": "Route 4"
+  },
+  {
+   "name": "route_4_east_unexplored",
+   "text": "Route 4 extends to x=107 but only x=0-21 has been explored. The area east of x=21 is completely unexplored and may contain the path to Cerulean City.",
+   "written": 2495,
+   "changed": 2495,
+   "basis": "guess",
+   "place": "Mt. Moon - 1F"
+  }
+ ],
+ "side_goals": [
+  "Check unexplored ground at (31,35) in Pewter City"
+ ],
+ "goals_written": {
+  "Find a completely new route to Cerulean City (not through Mt. Moon/Route 4 loop)": {
+   "turn": 2498,
+   "place": "Route 3"
+  },
+  "Reach Cerulean City to get the Cut HM from the Gym": {
+   "turn": 2495,
+   "place": "Route 4"
+  }
+ },
+ "side_goals_written": {
+  "Check unexplored ground at (31,35) in Pewter City": {
+   "turn": 2500,
+   "place": "Pewter City",
+   "about": "Pewter City"
+  }
+ },
+ "set_aside": [
+  {
+   "text": "Explore the unexplored northeast of Route 4 (x20-25)",
+   "turn": 2281
+  },
+  {
+   "text": "Navigate Mt. Moon 1F to reach B1F stairs",
+   "turn": 2428
+  },
+  {
+   "text": "Explore unexplored areas systematically to find path to Cerulean City",
+   "turn": 2454
+  },
+  {
+   "text": "Explore western Route 4 (x=0-15) for new paths or NPCs",
+   "turn": 2483
+  },
+  {
+   "text": "Find Cut HM to unlock blocked paths",
+   "turn": 2495
+  }
+ ],
+ "places": {
+  "Pallet Town - Professor Oak's Lab": [
+   {
+    "text": "Professor Oak's Lab: Oak gave Squirtle here; the item ball at (9,4) was already taken care of in this visit.",
+    "turn": 25
+   },
+   {
+    "text": "Delivered Oak's Parcel to Prof. Oak; he gave me five Poké Balls, and Blue spoke to me afterward with more dialog that was cut off.",
+    "turn": 121
+   }
+  ],
+  "Viridian City": [
+   {
+    "text": "An old man lies down at (21,11) in the street; talking to him has not been tried yet.",
+    "turn": 89
+   },
+   {
+    "text": "The path east near (22,11) is blocked by a 'private property' message; the north route has not been found yet.",
+    "turn": 92
+   },
+   {
+    "text": "The sign at (20,16) in Viridian City is 'VIRIDIAN CITY The Eternally Green Paradise'; the blocked path is at (22,11).",
+    "turn": 100
+   }
+  ],
+  "Viridian City - Mart": [
+   {
+    "text": "The Viridian City Mart clerk gave RED Oak's Parcel to deliver to Prof. Oak in Pallet Town.",
+    "turn": 107
+   }
+  ],
+  "Route 1": [
+   {
+    "text": "Route 1 leads north to Pallet Town; keep walking with the same go_to toward Pallet Town and expect wild battles on the way.",
+    "turn": 114
+   }
+  ],
+  "Viridian Forest": [
+   {
+    "text": "Wild Weedle and Caterpie roam Viridian Forest; Squirtle needs healing after the fights.",
+    "turn": 163
+   },
+   {
+    "text": "Wild Metapod also roams Viridian Forest; winning gives good EXP to Squirtle.",
+    "turn": 194
+   },
+   {
+    "text": "Bug Catcher Rick's trainer fights in Viridian Forest are won with Bubble; Squirtle is now Lv 10.",
+    "turn": 209
+   },
+   {
+    "text": "Bug Catcher Anthony at about (43,6) in Viridian Forest sends Caterpie; beating him gave ¥96.",
+    "turn": 271
+   },
+   {
+    "text": "Viridian Forest: wild Caterpie fights here are easy XP for Squirtle; Bubble or Tackle wins in about two turns.",
+    "turn": 327
+   },
+   {
+    "text": "Viridian Forest wild Weedle fights are frequent on the path to the north exit; Squirtle gets poisoned and loses HP each fight.",
+    "turn": 335
+   },
+   {
+    "text": "Bug Catcher Sammy also roams Viridian Forest on the path to the north exit; he challenges you when you walk past.",
+    "turn": 371
+   },
+   {
+    "text": "Viridian Forest has multiple exits; the north exit leads to Route 2 and then Pewter City. There are hidden items like Potions on the ground.",
+    "turn": 494
+   }
+  ],
+  "Route 2": [
+   {
+    "text": "Route 2 north part connects to Pewter City (south). Has an unexplored exit that may lead toward Cerulean City.",
+    "turn": 2371
+   },
+   {
+    "text": "Currently at (11,0) facing up after extensive navigation attempts. Tree at (11,13) can be CUT but Cut not yet obtained. Multiple paths blocked around this tree.",
+    "turn": 2384
+   }
+  ],
+  "Pewter City": [
+   {
+    "text": "Pewter City is reached by walking north from Route 2 through the Viridian Forest north exit; Squirtle is at 27/40 HP on arrival.",
+    "turn": 379
+   },
+   {
+    "text": "The Gym door at (15,16) leads into Pewter Gym where Brock was beaten; Boulder Badge earned.",
+    "turn": 460
+   },
+   {
+    "text": "The south exit is a path at x=20..23 leading down to y=40 into Route 2.",
+    "turn": 464
+   },
+   {
+    "text": "The ledge at (34,30) can only be jumped down from above, not up.",
+    "turn": 668
+   },
+   {
+    "text": "Pewter City has exits south to Route 2, east to Route 3/Mt. Moon area. The Gym door is at (15,16). NPCs mention Team Rocket at Mt. Moon and Brock suggests go...",
+    "turn": 2321
+   }
+  ],
+  "Pewter City - Pokémon Center 1F": [
+   {
+    "text": "Pewter City Pokémon Center: the nurse is behind the counter at the top of the room (around (7,3)); talk across it to heal.",
+    "turn": 384
+   }
+  ],
+  "Pewter City - Museum 1F": [
+   {
+    "text": "Pewter City Museum 1F has a worker at (16,5) and stairs at (8,8).",
+    "turn": 405
+   }
+  ],
+  "Pewter City - Gym": [
+   {
+    "text": "Trainer Camper Liam at (3,8) in the Pewter Gym was defeated; Brock is the gym leader further in.",
+    "turn": 450
+   }
+  ],
+  "Route 3": [
+   {
+    "text": "Route 3 is accessible from Pewter City's east exit; trainers like Bug Catcher Colton patrol here.",
+    "turn": 649
+   },
+   {
+    "text": "Route 3 has Lass Janice at approx (20,15) who was just defeated.",
+    "turn": 677
+   },
+   {
+    "text": "Route 3 has multiple trainers including Bug Catcher James who was just defeated near (36,6).",
+    "turn": 705
+   },
+   {
+    "text": "Route 3 has multiple trainers including Lass Robin who was just defeated near (40,9). The path continues east toward Mt. Moon.",
+    "turn": 712
+   },
+   {
+    "text": "Beat Youngster Calvin near (29,10); Route 3 has jump-down ledges at (26,12) and (33,7). The path east toward Mt. Moon continues from here.",
+    "turn": 1579
+   },
+   {
+    "text": "Route 3: path down from (47,11) is blocked; wild Mankey Lv7 encountered near (42,13).",
+    "turn": 1699
+   },
+   {
+    "text": "Route 3 connects to Pewter City (west), Route 4 (north via ledge at x=8-15, y=0), and has trainers like Bug Catcher Greg. Eastern edge blocked at x=75.",
+    "turn": 2335
+   }
+  ],
+  "Mt. Moon - 1F": [
+   {
+    "text": "Mt. Moon 1F has no north exit to Cerulean; the exit to Route 4 is at (18,37) in the south. Stairs to B1F are at (5,6), (19,14), and (31,16).",
+    "turn": 2109
+   },
+   {
+    "text": "Entered from Route 4 at (18,37) facing up. Need to reach B1F stairs at (5,6), (19,14), or (31,16).",
+    "turn": 2408
+   },
+   {
+    "text": "Entered from Route 4 at (18,37). This floor only connects to Route 4 (south) and B1F stairs. No exit to Cerulean exists here - need to explore Route 4 eastwa...",
+    "turn": 2495
+   }
+  ],
+  "Mt. Moon - B2F": [
+   {
+    "text": "Mt. Moon B2F has multiple Team Rocket grunts; defeating them clears paths and yields rewards.",
+    "turn": 1299
+   },
+   {
+    "text": "Mt. Moon B2F has frequent wild battles (Geodude, Zubat, Paras) that interrupt movement. Water Gun is effective against Rock types but weak against Bug/Grass...",
+    "turn": 1852
+   },
+   {
+    "text": "At (18,30) facing up in Mt. Moon B2F south part after defeating a Zubat. The stairs at (17,31) lead to B1F according to my notes.",
+    "turn": 2428
+   }
+  ],
+  "Mt. Moon - B1F": [
+   {
+    "text": "Entered Mt. Moon B1F from the Route 4 side entrance at (17,31). Moving up from (31,34) is blocked.",
+    "turn": 812
+   },
+   {
+    "text": "Mt. Moon B1F has stairs connecting to 1F and other floors. Currently exploring but not finding the north exit yet. Frequent wild battles with Zubat, Paras co...",
+    "turn": 1933
+   },
+   {
+    "text": "Entered from northwest stairs at (5,6) on 1F. Very frequent wild battles with Zubat, Geodude, and Paras interrupt all movement. Currently exploring northward...",
+    "turn": 2031
+   },
+   {
+    "text": "Mt. Moon B1F southeast part has stairs to 1F at (43,21) and to B2F at (26,36). I've been looping here for hundreds of turns.",
+    "turn": 2440
+   }
+  ],
+  "Route 4 - Pokémon Center 1F": [
+   {
+    "text": "Route 4 Pokémon Center entrance is accessible from Route 4. Healing restores HP and PP fully and cures status conditions.",
+    "turn": 1951
+   },
+   {
+    "text": "Pokémon Center 1F connects to 2F through an exit. Teala NPC on 2F mentioned Wireless Adapter and DIRECT CORNER for linking.",
+    "turn": 2222
+   }
+  ],
+  "Route 4 - Pokémon Center 2F": [
+   {
+    "text": "Route 4 Pokémon Center 2F is the Wireless Communication System floor with a Union Room and Direct Corner - requires link cable or wireless adapter to use.",
+    "turn": 2121
+   },
+   {
+    "text": "Pokémon Center 2F is the Wireless/Cable Club floor: both receptionists require a link cable or wireless adapter, and the two doors at the top have no accessi...",
+    "turn": 2236
+   }
+  ],
+  "Route 4": [
+   {
+    "text": "Route 4 eastern path completely blocked at x=20-21 after hundreds of turns. Mt. Moon B1F/B2F explored with no Cerulean exit found. Need to explore western ed...",
+    "turn": 2454
+   },
+   {
+    "text": "Currently at (8,4) in northwest Route 4 near Pokémon Center. Eastern path completely blocked at x=20-21. Need to explore north/west areas systematically.",
+    "turn": 2483
+   },
+   {
+    "text": "Northwest corner of Route 4 (x=0-5) is heavily blocked by rocks/walls. Cannot progress further west or north from here.",
+    "turn": 2485
+   },
+   {
+    "text": "Route 4 east (x=21-22) is a solid wall with no path; the way to Cerulean is not through here. Cut is a later item, so forcing Route 4 east is a dead end.",
+    "turn": 2495
+   }
+  ]
+ },
+ "next": {
+  "text": "Exit Mt. Moon south to Route 4, then head east past x=21 to explore the unexplored eastern portion of Route 4 toward Cerulean City.",
+  "turn": 2495,
+  "start": 2496,
+  "place": "Mt. Moon - 1F"
+ },
+ "done_twice": [
+  {
+   "text": "Explore Route 2 north part systematically - currently at (11,0) facing up",
+   "turn": 2387
+  }
+ ]
+}

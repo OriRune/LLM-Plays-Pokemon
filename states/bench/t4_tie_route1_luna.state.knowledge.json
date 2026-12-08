@@ -1,0 +1,133 @@
+{
+ "v": 1,
+ "goals": [
+  "Catch and train another Pokémon before challenging Blue again",
+  "Explore beyond Viridian City’s west edge and find the next way forward"
+ ],
+ "entries": [
+  {
+   "name": "Tall grass warning",
+   "text": "Professor Oak said wild Pokémon live in tall grass and that a Pokémon is needed for protection.",
+   "written": 30,
+   "changed": 30,
+   "basis": "told",
+   "place": "Pallet Town - Professor Oak's Lab"
+  },
+  {
+   "name": "First rival battle",
+   "text": "Blue chose Charmander and lost his first battle against RED.",
+   "written": 39,
+   "changed": 39,
+   "basis": "saw",
+   "place": "Pallet Town - Professor Oak's Lab"
+  },
+  {
+   "name": "Escape wild battles",
+   "text": "Choosing RUN may fail initially; trying RUN again successfully ended the wild Rattata battle and let RED move again.",
+   "written": 73,
+   "changed": 116,
+   "basis": "saw",
+   "place": "Route 1"
+  },
+  {
+   "name": "Oak’s Parcel",
+   "text": "The Viridian City Mart clerk gave RED Oak’s Parcel and asked him to take it to Professor Oak in Pallet Town.",
+   "written": 110,
+   "changed": 110,
+   "basis": "told",
+   "place": "Viridian City - Mart"
+  },
+  {
+   "name": "Oak’s Parcel delivery",
+   "text": "RED delivered Oak’s Parcel to Professor Oak in the lab and received five Poké Balls.",
+   "written": 121,
+   "changed": 121,
+   "basis": "saw",
+   "place": "Pallet Town - Professor Oak's Lab"
+  },
+  {
+   "name": "Pokédex updates",
+   "text": "The old man said the Pokédex automatically updates its data whenever you catch a Pokémon.",
+   "written": 161,
+   "changed": 161,
+   "basis": "told",
+   "place": "Route 22"
+  },
+  {
+   "name": "Viridian PP advice",
+   "text": "A Viridian City trainer tip said to rest tired Pokémon at a Pokémon Center to replenish their PP.",
+   "written": 161,
+   "changed": 161,
+   "basis": "told",
+   "place": "Route 22"
+  },
+  {
+   "name": "Sand-Attack",
+   "text": "In the rival battle, Blue’s Pidgey used Sand-Attack, lowering Bulbasaur’s accuracy; Bulbasaur later missed with Tackle.",
+   "written": 182,
+   "changed": 182,
+   "basis": "saw",
+   "place": "Viridian City - Pokémon Center 1F"
+  },
+  {
+   "name": "Pokémon Center recovery",
+   "text": "After Bulbasaur fainted and RED whited out, Bulbasaur was back at full HP in the Viridian City Pokémon Center.",
+   "written": 182,
+   "changed": 182,
+   "basis": "saw",
+   "place": "Viridian City - Pokémon Center 1F"
+  }
+ ],
+ "goals_written": {
+  "Catch and train another Pokémon before challenging Blue again": {
+   "turn": 182,
+   "place": "Viridian City - Pokémon Center 1F"
+  },
+  "Explore beyond Viridian City’s west edge and find the next way forward": {
+   "turn": 135,
+   "place": "Route 1"
+  }
+ },
+ "places": {
+  "Pallet Town": [
+   {
+    "text": "Mom said Professor Oak, next door to RED's house, was looking for RED.",
+    "turn": 5
+   }
+  ],
+  "Pallet Town - Professor Oak's Lab": [
+   {
+    "text": "Blue says Professor Oak isn't around in the lab.",
+    "turn": 19
+   },
+   {
+    "text": "RED delivered Oak’s Parcel to Professor Oak here and received five Poké Balls.",
+    "turn": 121
+   }
+  ],
+  "Route 1": [
+   {
+    "text": "A wild Pidgey appeared here and was defeated.",
+    "turn": 45
+   }
+  ],
+  "Viridian City - Mart": [
+   {
+    "text": "The Mart clerk gave RED Oak’s Parcel to deliver to Professor Oak.",
+    "turn": 110
+   }
+  ],
+  "Route 22": [
+   {
+    "text": "On Route 22, trying to head west near (42,7) was blocked; the route toward (40,7) could not be traversed.",
+    "turn": 161
+   }
+  ]
+ },
+ "next": {
+  "text": "I’ll follow the northern exit into Viridian City and look for the next route forward.",
+  "turn": 134,
+  "start": 134,
+  "place": "Route 1"
+ }
+}

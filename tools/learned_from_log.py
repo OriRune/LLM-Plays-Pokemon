@@ -12,6 +12,10 @@ missed). Then the checkpoint of TURN (``turn_NNNNNN.state`` or ``manual_NNNNNN.s
 sidecar's), the replayed ledger is merged in, and the section is printed for the goals of that checkpoint's
 knowledge sidecar. ``--json OUT`` writes the adapter sidecar with the ledger added, for a test fixture.
 
+``learned_prefix`` (WP5.7, the bench's ``Recipe.learned_prefix``) rebuilds the ledger from a prefix of the log only:
+the records before a cut turn, the act clock counted with ``clues_from_log.acts_in``, and the last act's ending
+reading taken from the start state the prefix ends at, never from a later record.
+
 Needs the ROM (``POKEMON_ROM`` or the project root). Reads the run folders only; writes nothing else.
 """
 from __future__ import annotations
@@ -69,6 +73,49 @@ def replay(recs: list[dict], learned: Learned, end_act: int, last_turn: int) -> 
         extra = r.get("extra") or {}
         learned.end_act(extra.get("seen_text") or [], r.get("feedback"), act)
     return learned
+
+
+def _acts_in(record: dict) -> int:
+    """``clues_from_log.acts_in``: the act calls a logged turn made (skipped 0, a manual burst one per press)."""
+    tools = str(ROOT / "tools")
+    if tools not in sys.path:
+        sys.path.insert(0, tools)
+    from clues_from_log import acts_in
+    return acts_in(record)
+
+
+def replay_prefix(recs: list[dict], learned: Learned, end_act: int, final: dict) -> Learned:
+    """As ``replay``, for the records of a prefix only (WP5.7, ``learned_prefix``): every record in ``recs`` is acted,
+    the act clock moved by ``acts_in`` per record (skipped turns 0, the operator's manual bursts one per press) so
+    that it ends at ``end_act`` after the last one, and the reading the last act ended on is ``final`` (the facts of
+    the frozen start state the prefix ends at), never a later record's."""
+    act = end_act - sum(_acts_in(r) for r in recs)
+    for i, r in enumerate(recs):
+        learned.see(reading_from_data(r.get("facts") or {}), act)
+        n = _acts_in(r)
+        if not n:
+            continue
+        act += n
+        learned.begin_act()
+        end = recs[i + 1].get("facts") if i + 1 < len(recs) else final
+        learned.see(reading_from_data(end or {}), act)
+        extra = r.get("extra") or {}
+        learned.end_act(extra.get("seen_text") or [], r.get("feedback"), act)
+    return learned
+
+
+def learned_prefix(trial_dir: Path, cut_turn: int, final: dict, end_act: int, profile) -> tuple[Learned, list[str]]:
+    """The ledger (``Learned``) of the records of turns before ``cut_turn`` of ``trial_dir`` and the runs it
+    descends from (``recap.prefix_dicts``: branch-aware, nothing at or after the cut read), acted onto an act clock
+    that reads ``end_act`` at the cut, the last act ending on ``final`` (the start state's facts, as the adapter
+    observes them). Returns the ledger and notes (``tests/test_prefix_leakage.py``: later records change nothing)."""
+    from harness.core.recap import prefix_dicts
+
+    recs, notes, fresh = prefix_dicts(trial_dir, cut_turn)
+    start = max(fresh, default=0)       # a run resumed with fresh memory began its ledger anew (adapter.resume)
+    if start:
+        notes.append(f"the ledger starts at turn {recs[start].get('turn')}: that run was resumed with fresh memory")
+    return replay_prefix(recs[start:], Learned.for_profile(profile), end_act, final), notes
 
 
 def checkpoint(run: Path, turn: int) -> Path:

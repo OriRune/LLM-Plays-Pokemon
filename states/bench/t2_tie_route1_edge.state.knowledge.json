@@ -1,0 +1,105 @@
+{
+ "v": 1,
+ "goals": [
+  "Explore Route 1 and catch more Pokémon",
+  "Reach Viridian City"
+ ],
+ "entries": [
+  {
+   "name": "Pallet Town Layout",
+   "text": "My house is at (10,2). Professor Oak's house is next door, likely to the right or left. I am currently at (6,8) facing down.",
+   "written": 3,
+   "changed": 3,
+   "basis": "saw",
+   "place": "Pallet Town"
+  },
+  {
+   "name": "Professor Oak",
+   "text": "He is looking for me and lives next door to my house.",
+   "written": 3,
+   "changed": 3,
+   "basis": "told",
+   "place": "Pallet Town"
+  },
+  {
+   "name": "starter_pokemon",
+   "text": "Received Bulbasaur from Professor Oak in his lab.",
+   "written": 27,
+   "changed": 27,
+   "basis": "saw",
+   "place": "Pallet Town - Professor Oak's Lab"
+  },
+  {
+   "name": "oak_lab_location",
+   "text": "Professor Oak's Lab is located in Pallet Town, accessible from the main street.",
+   "written": 27,
+   "changed": 27,
+   "basis": "saw",
+   "place": "Pallet Town - Professor Oak's Lab"
+  },
+  {
+   "name": "rival_battle",
+   "text": "Defeated Rival Blue's Charmander with Bulbasaur. Bulbasaur is now Lv 6.",
+   "written": 38,
+   "changed": 38,
+   "basis": "saw",
+   "place": "Pallet Town - Professor Oak's Lab"
+  },
+  {
+   "name": "nickname_answer",
+   "text": "Answered NO to the nickname question.",
+   "written": 38,
+   "changed": 38,
+   "basis": "saw",
+   "place": "Pallet Town - Professor Oak's Lab"
+  },
+  {
+   "name": "route1_encounter",
+   "text": "Wild Rattata Lv 3 encountered and defeated on Route 1 at (12,32).",
+   "written": 45,
+   "changed": 88,
+   "basis": "saw",
+   "place": "Route 1"
+  },
+  {
+   "name": "pallet_town_layout",
+   "text": "My house is at (10,2) in Pallet Town. The Pokémon Center is likely nearby.",
+   "written": 70,
+   "changed": 70,
+   "basis": "guess",
+   "place": "Pallet Town - your house 1F"
+  },
+  {
+   "name": "bulbasaur_status",
+   "text": "Bulbasaur fainted in battle against a Lv 3 Pidgey on Route 1. Needs healing.",
+   "written": 70,
+   "changed": 70,
+   "basis": "saw",
+   "place": "Pallet Town - your house 1F"
+  }
+ ],
+ "goals_written": {
+  "Explore Route 1 and catch more Pokémon": {
+   "turn": 45,
+   "place": "Route 1"
+  },
+  "Reach Viridian City": {
+   "turn": 45,
+   "place": "Route 1"
+  }
+ },
+ "places": {
+  "Pallet Town": [
+   {
+    "text": "Professor Oak's house is next door to my house in Pallet Town.",
+    "turn": 3
+   }
+  ]
+ },
+ "next": {
+  "text": "I will continue walking north on Route 1 to explore and catch more Pokémon, aiming for Viridian City.",
+  "turn": 88,
+  "start": 88,
+  "place": "Route 1"
+ }
+}

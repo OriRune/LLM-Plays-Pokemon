@@ -1,0 +1,3005 @@
+{
+ "rule": "design_v2.md §2.3 (WP5.7), checkpoint-time information only",
+ "made": "2026-12-07 17:47:24",
+ "seconds": 11,
+ "population": [
+  "20261205-023304_Qwen4-35B-A3B-UD-Q4_K_M_resume_full",
+  "bench/20261207-004036_Qwen4-35B-A3B-UD-Q4_K_M_m2_moon_memory_full",
+  "bench/20261207-014243_Qwen4-35B-A3B-UD-Q4_K_M_m2_moon_memory_full",
+  "bench/20261207-021556_Qwen4-35B-A3B-UD-Q4_K_M_m2_moon_memory_full",
+  "bench/20261207-035629_Qwen4-35B-A3B-UD-Q4_K_M_m2_moon_memory_full",
+  "bench/20261207-060349_Qwen4-35B-A3B-UD-Q4_K_M_m2_moon_memory_full",
+  "bench/20261207-075949_Qwen4-35B-A3B-UD-Q4_K_M_m2_moon_memory_full"
+ ],
+ "starts": [
+  {
+   "run": "20261205-023304_Qwen4-35B-A3B-UD-Q4_K_M_resume_full",
+   "checkpoint": "checkpoints/turn_002150.state",
+   "turn": 2150,
+   "b2f_first": 1842,
+   "cerulean_first": null,
+   "moon_last": 2136,
+   "records": 597,
+   "location": "Route 3",
+   "part": null,
+   "label": "Route 3",
+   "tile": [
+    75,
+    0
+   ],
+   "mode": "free",
+   "entrances": [],
+   "entrance_steps": null,
+   "checks": {
+    "b2f_before": true,
+    "never_cerulean": true,
+    "west_side": true,
+    "left_moon_recently": true,
+    "entrance_not_near": true
+   },
+   "qualifies": true,
+   "why": "earliest qualifying checkpoint of block 2000..2499"
+  },
+  {
+   "run": "20261205-023304_Qwen4-35B-A3B-UD-Q4_K_M_resume_full",
+   "checkpoint": "checkpoints/turn_002500.state",
+   "turn": 2500,
+   "b2f_first": 1842,
+   "cerulean_first": null,
+   "moon_last": 2496,
+   "records": 947,
+   "location": "Pewter City",
+   "part": null,
+   "label": "Pewter City",
+   "tile": [
+    31,
+    35
+   ],
+   "mode": "free",
+   "entrances": [],
+   "entrance_steps": null,
+   "checks": {
+    "b2f_before": true,
+    "never_cerulean": true,
+    "west_side": true,
+    "left_moon_recently": true,
+    "entrance_not_near": true
+   },
+   "qualifies": true,
+   "why": "earliest qualifying checkpoint of block 2500..2999"
+  },
+  {
+   "run": "20261205-023304_Qwen4-35B-A3B-UD-Q4_K_M_resume_full",
+   "checkpoint": "checkpoints/turn_003450.state",
+   "turn": 3450,
+   "b2f_first": 1842,
+   "cerulean_first": null,
+   "moon_last": 3445,
+   "records": 1897,
+   "location": "Route 4 - Pokémon Center 1F",
+   "part": null,
+   "label": "Route 4 - Pokémon Center 1F",
+   "tile": [
+    7,
+    4
+   ],
+   "mode": "multichoice",
+   "entrances": [],
+   "entrance_steps": null,
+   "checks": {
+    "b2f_before": true,
+    "never_cerulean": true,
+    "west_side": true,
+    "left_moon_recently": true,
+    "entrance_not_near": true
+   },
+   "qualifies": true,
+   "why": "earliest qualifying checkpoint of block 3000..3499"
+  },
+  {
+   "run": "20261205-023304_Qwen4-35B-A3B-UD-Q4_K_M_resume_full",
+   "checkpoint": "checkpoints/turn_003700.state",
+   "turn": 3700,
+   "b2f_first": 1842,
+   "cerulean_first": null,
+   "moon_last": 3689,
+   "records": 2147,
+   "location": "Route 4",
+   "part": null,
+   "label": "Route 4",
+   "tile": [
+    14,
+    14
+   ],
+   "mode": "free",
+   "entrances": [
+    [
+     19,
+     5
+    ]
+   ],
+   "entrance_steps": 14,
+   "checks": {
+    "b2f_before": true,
+    "never_cerulean": true,
+    "west_side": true,
+    "left_moon_recently": true,
+    "entrance_not_near": true
+   },
+   "qualifies": true,
+   "why": "earliest qualifying checkpoint of block 3500..3999"
+  },
+  {
+   "run": "20261205-023304_Qwen4-35B-A3B-UD-Q4_K_M_resume_full",
+   "checkpoint": "checkpoints/turn_004900.state",
+   "turn": 4900,
+   "b2f_first": 1842,
+   "cerulean_first": null,
+   "moon_last": 4863,
+   "records": 3347,
+   "location": "Viridian City - Pokémon Center 1F",
+   "part": null,
+   "label": "Viridian City - Pokémon Center 1F",
+   "tile": [
+    2,
+    6
+   ],
+   "mode": "free",
+   "entrances": [],
+   "entrance_steps": null,
+   "checks": {
+    "b2f_before": true,
+    "never_cerulean": true,
+    "west_side": true,
+    "left_moon_recently": true,
+    "entrance_not_near": true
+   },
+   "qualifies": true,
+   "why": "earliest qualifying checkpoint of block 4500..4999"
+  },
+  {
+   "run": "bench/20261207-004036_Qwen4-35B-A3B-UD-Q4_K_M_m2_moon_memory_full",
+   "checkpoint": "checkpoints/turn_004950.state",
+   "turn": 4950,
+   "b2f_first": 4937,
+   "cerulean_first": null,
+   "moon_last": 4948,
+   "records": 100,
+   "location": "Route 4 - Pokémon Center 1F",
+   "part": null,
+   "label": "Route 4 - Pokémon Center 1F",
+   "tile": [
+    7,
+    4
+   ],
+   "mode": "multichoice",
+   "entrances": [],
+   "entrance_steps": null,
+   "checks": {
+    "b2f_before": true,
+    "never_cerulean": true,
+    "west_side": true,
+    "left_moon_recently": true,
+    "entrance_not_near": true
+   },
+   "qualifies": true,
+   "why": "first qualifying checkpoint of the trial",
+   "config": "bench_strata_qwen4_mem_base.toml",
+   "seed": 1
+  },
+  {
+   "run": "bench/20261207-075949_Qwen4-35B-A3B-UD-Q4_K_M_m2_moon_memory_full",
+   "checkpoint": "checkpoints/turn_005000.state",
+   "turn": 5000,
+   "b2f_first": 4941,
+   "cerulean_first": null,
+   "moon_last": 4970,
+   "records": 150,
+   "location": "Viridian Forest",
+   "part": null,
+   "label": "Viridian Forest",
+   "tile": [
+    5,
+    14
+   ],
+   "mode": "battle_action_menu",
+   "entrances": [],
+   "entrance_steps": null,
+   "checks": {
+    "b2f_before": true,
+    "never_cerulean": true,
+    "west_side": true,
+    "left_moon_recently": true,
+    "entrance_not_near": true
+   },
+   "qualifies": true,
+   "why": "first qualifying checkpoint of the trial",
+   "config": "bench_strata_qwen4_mem_claimcheck.toml",
+   "seed": 3
+  }
+ ],
+ "checkpoints": [
+  {
+   "run": "20261205-023304_Qwen4-35B-A3B-UD-Q4_K_M_resume_full",
+   "checkpoint": "checkpoints/turn_001600.state",
+   "turn": 1600,
+   "b2f_first": null,
+   "cerulean_first": null,
+   "moon_last": 1592,
+   "records": 47,
+   "location": "Route 4",
+   "part": null,
+   "label": "Route 4",
+   "tile": [
+    14,
+    13
+   ],
+   "mode": "free",
+   "entrances": [
+    [
+     19,
+     5
+    ]
+   ],
+   "entrance_steps": 13,
+   "checks": {
+    "b2f_before": false,
+    "never_cerulean": true,
+    "west_side": true,
+    "left_moon_recently": true,
+    "entrance_not_near": true
+   },
+   "qualifies": false
+  },
+  {
+   "run": "20261205-023304_Qwen4-35B-A3B-UD-Q4_K_M_resume_full",
+   "checkpoint": "checkpoints/turn_001650.state",
+   "turn": 1650,
+   "b2f_first": null,
+   "cerulean_first": null,
+   "moon_last": 1592,
+   "records": 97,
+   "location": "Route 4",
+   "part": null,
+   "label": "Route 4",
+   "tile": [
+    20,
+    10
+   ],
+   "mode": "free",
+   "entrances": [
+    [
+     19,
+     5
+    ]
+   ],
+   "entrance_steps": 16,
+   "checks": {
+    "b2f_before": false,
+    "never_cerulean": true,
+    "west_side": true,
+    "left_moon_recently": false,
+    "entrance_not_near": true
+   },
+   "qualifies": false
+  },
+  {
+   "run": "20261205-023304_Qwen4-35B-A3B-UD-Q4_K_M_resume_full",
+   "checkpoint": "checkpoints/turn_001700.state",
+   "turn": 1700,
+   "b2f_first": null,
+   "cerulean_first": null,
+   "moon_last": 1679,
+   "records": 147,
+   "location": "Route 3",
+   "part": null,
+   "label": "Route 3",
+   "tile": [
+    47,
+    10
+   ],
+   "mode": "free",
+   "entrances": [],
+   "entrance_steps": null,
+   "checks": {
+    "b2f_before": false,
+    "never_cerulean": true,
+    "west_side": true,
+    "left_moon_recently": true,
+    "entrance_not_near": true
+   },
+   "qualifies": false
+  },
+  {
+   "run": "20261205-023304_Qwen4-35B-A3B-UD-Q4_K_M_resume_full",
+   "checkpoint": "checkpoints/turn_001750.state",
+   "turn": 1750,
+   "b2f_first": null,
+   "cerulean_first": null,
+   "moon_last": 1750,
+   "records": 197,
+   "location": "Mt. Moon - 1F",
+   "part": null,
+   "label": "Mt. Moon - 1F",
+   "tile": [
+    23,
+    19
+   ],
+   "mode": "free",
+   "entrances": [],
+   "entrance_steps": null,
+   "checks": {
+    "b2f_before": false,
+    "never_cerulean": true,
+    "west_side": false,
+    "left_moon_recently": true,
+    "entrance_not_near": true
+   },
+   "qualifies": false
+  },
+  {
+   "run": "20261205-023304_Qwen4-35B-A3B-UD-Q4_K_M_resume_full",
+   "checkpoint": "checkpoints/turn_001800.state",
+   "turn": 1800,
+   "b2f_first": null,
+   "cerulean_first": null,
+   "moon_last": 1800,
+   "records": 247,
+   "location": "Mt. Moon - 1F",
+   "part": null,
+   "label": "Mt. Moon - 1F",
+   "tile": [
+    18,
+    5
+   ],
+   "mode": "battle_action_menu",
+   "entrances": [],
+   "entrance_steps": null,
+   "checks": {
+    "b2f_before": false,
+    "never_cerulean": true,
+    "west_side": false,
+    "left_moon_recently": true,
+    "entrance_not_near": true
+   },
+   "qualifies": false
+  },
+  {
+   "run": "20261205-023304_Qwen4-35B-A3B-UD-Q4_K_M_resume_full",
+   "checkpoint": "checkpoints/turn_001850.state",
+   "turn": 1850,
+   "b2f_first": 1842,
+   "cerulean_first": null,
+   "moon_last": 1850,
+   "records": 297,
+   "location": "Mt. Moon - B2F",
+   "part": "north-east part",
+   "label": "Mt. Moon - B2F (north-east part)",
+   "tile": [
+    38,
+    10
+   ],
+   "mode": "battle_action_menu",
+   "entrances": [],
+   "entrance_steps": null,
+   "checks": {
+    "b2f_before": true,
+    "never_cerulean": true,
+    "west_side": false,
+    "left_moon_recently": true,
+    "entrance_not_near": true
+   },
+   "qualifies": false
+  },
+  {
+   "run": "20261205-023304_Qwen4-35B-A3B-UD-Q4_K_M_resume_full",
+   "checkpoint": "checkpoints/turn_001900.state",
+   "turn": 1900,
+   "b2f_first": 1842,
+   "cerulean_first": null,
+   "moon_last": 1900,
+   "records": 347,
+   "location": "Mt. Moon - B1F",
+   "part": "north-west part",
+   "label": "Mt. Moon - B1F (north-west part)",
+   "tile": [
+    13,
+    16
+   ],
+   "mode": "free",
+   "entrances": [
+    [
+     3,
+     3
+    ],
+    [
+     25,
+     4
+    ],
+    [
+     43,
+     21
+    ]
+   ],
+   "entrance_steps": 23,
+   "checks": {
+    "b2f_before": true,
+    "never_cerulean": true,
+    "west_side": false,
+    "left_moon_recently": true,
+    "entrance_not_near": true
+   },
+   "qualifies": false
+  },
+  {
+   "run": "20261205-023304_Qwen4-35B-A3B-UD-Q4_K_M_resume_full",
+   "checkpoint": "checkpoints/turn_001950.state",
+   "turn": 1950,
+   "b2f_first": 1842,
+   "cerulean_first": null,
+   "moon_last": 1950,
+   "records": 397,
+   "location": "Route 4",
+   "part": null,
+   "label": "Route 4",
+   "tile": [
+    19,
+    6
+   ],
+   "mode": "free",
+   "entrances": [
+    [
+     19,
+     5
+    ]
+   ],
+   "entrance_steps": 1,
+   "checks": {
+    "b2f_before": true,
+    "never_cerulean": true,
+    "west_side": true,
+    "left_moon_recently": true,
+    "entrance_not_near": false
+   },
+   "qualifies": false
+  },
+  {
+   "run": "20261205-023304_Qwen4-35B-A3B-UD-Q4_K_M_resume_full",
+   "checkpoint": "checkpoints/turn_002000.state",
+   "turn": 2000,
+   "b2f_first": 1842,
+   "cerulean_first": null,
+   "moon_last": 2000,
+   "records": 447,
+   "location": "Mt. Moon - 1F",
+   "part": null,
+   "label": "Mt. Moon - 1F",
+   "tile": [
+    31,
+    9
+   ],
+   "mode": "battle_action_menu",
+   "entrances": [],
+   "entrance_steps": null,
+   "checks": {
+    "b2f_before": true,
+    "never_cerulean": true,
+    "west_side": false,
+    "left_moon_recently": true,
+    "entrance_not_near": true
+   },
+   "qualifies": false
+  },
+  {
+   "run": "20261205-023304_Qwen4-35B-A3B-UD-Q4_K_M_resume_full",
+   "checkpoint": "checkpoints/turn_002050.state",
+   "turn": 2050,
+   "b2f_first": 1842,
+   "cerulean_first": null,
+   "moon_last": 2050,
+   "records": 497,
+   "location": "Mt. Moon - 1F",
+   "part": null,
+   "label": "Mt. Moon - 1F",
+   "tile": [
+    26,
+    16
+   ],
+   "mode": "free",
+   "entrances": [],
+   "entrance_steps": null,
+   "checks": {
+    "b2f_before": true,
+    "never_cerulean": true,
+    "west_side": false,
+    "left_moon_recently": true,
+    "entrance_not_near": true
+   },
+   "qualifies": false
+  },
+  {
+   "run": "20261205-023304_Qwen4-35B-A3B-UD-Q4_K_M_resume_full",
+   "checkpoint": "checkpoints/turn_002100.state",
+   "turn": 2100,
+   "b2f_first": 1842,
+   "cerulean_first": null,
+   "moon_last": 2100,
+   "records": 547,
+   "location": "Mt. Moon - B1F",
+   "part": "south-east part",
+   "label": "Mt. Moon - B1F (south-east part)",
+   "tile": [
+    43,
+    27
+   ],
+   "mode": "battle_action_menu",
+   "entrances": [
+    [
+     3,
+     3
+    ],
+    [
+     25,
+     4
+    ],
+    [
+     43,
+     21
+    ]
+   ],
+   "entrance_steps": null,
+   "checks": {
+    "b2f_before": true,
+    "never_cerulean": true,
+    "west_side": false,
+    "left_moon_recently": true,
+    "entrance_not_near": true
+   },
+   "qualifies": false
+  },
+  {
+   "run": "20261205-023304_Qwen4-35B-A3B-UD-Q4_K_M_resume_full",
+   "checkpoint": "checkpoints/turn_002150.state",
+   "turn": 2150,
+   "b2f_first": 1842,
+   "cerulean_first": null,
+   "moon_last": 2136,
+   "records": 597,
+   "location": "Route 3",
+   "part": null,
+   "label": "Route 3",
+   "tile": [
+    75,
+    0
+   ],
+   "mode": "free",
+   "entrances": [],
+   "entrance_steps": null,
+   "checks": {
+    "b2f_before": true,
+    "never_cerulean": true,
+    "west_side": true,
+    "left_moon_recently": true,
+    "entrance_not_near": true
+   },
+   "qualifies": true
+  },
+  {
+   "run": "20261205-023304_Qwen4-35B-A3B-UD-Q4_K_M_resume_full",
+   "checkpoint": "checkpoints/turn_002200.state",
+   "turn": 2200,
+   "b2f_first": 1842,
+   "cerulean_first": null,
+   "moon_last": 2136,
+   "records": 647,
+   "location": "Route 4",
+   "part": null,
+   "label": "Route 4",
+   "tile": [
+    8,
+    17
+   ],
+   "mode": "free",
+   "entrances": [
+    [
+     19,
+     5
+    ]
+   ],
+   "entrance_steps": 23,
+   "checks": {
+    "b2f_before": true,
+    "never_cerulean": true,
+    "west_side": true,
+    "left_moon_recently": false,
+    "entrance_not_near": true
+   },
+   "qualifies": false
+  },
+  {
+   "run": "20261205-023304_Qwen4-35B-A3B-UD-Q4_K_M_resume_full",
+   "checkpoint": "checkpoints/turn_002250.state",
+   "turn": 2250,
+   "b2f_first": 1842,
+   "cerulean_first": null,
+   "moon_last": 2136,
+   "records": 697,
+   "location": "Route 3",
+   "part": null,
+   "label": "Route 3",
+   "tile": [
+    75,
+    1
+   ],
+   "mode": "free",
+   "entrances": [],
+   "entrance_steps": null,
+   "checks": {
+    "b2f_before": true,
+    "never_cerulean": true,
+    "west_side": true,
+    "left_moon_recently": false,
+    "entrance_not_near": true
+   },
+   "qualifies": false
+  },
+  {
+   "run": "20261205-023304_Qwen4-35B-A3B-UD-Q4_K_M_resume_full",
+   "checkpoint": "checkpoints/turn_002300.state",
+   "turn": 2300,
+   "b2f_first": 1842,
+   "cerulean_first": null,
+   "moon_last": 2136,
+   "records": 747,
+   "location": "Pewter City",
+   "part": null,
+   "label": "Pewter City",
+   "tile": [
+    11,
+    17
+   ],
+   "mode": "free",
+   "entrances": [],
+   "entrance_steps": null,
+   "checks": {
+    "b2f_before": true,
+    "never_cerulean": true,
+    "west_side": true,
+    "left_moon_recently": false,
+    "entrance_not_near": true
+   },
+   "qualifies": false
+  },
+  {
+   "run": "20261205-023304_Qwen4-35B-A3B-UD-Q4_K_M_resume_full",
+   "checkpoint": "checkpoints/turn_002350.state",
+   "turn": 2350,
+   "b2f_first": 1842,
+   "cerulean_first": null,
+   "moon_last": 2136,
+   "records": 797,
+   "location": "Route 4",
+   "part": null,
+   "label": "Route 4",
+   "tile": [
+    21,
+    10
+   ],
+   "mode": "free",
+   "entrances": [
+    [
+     19,
+     5
+    ]
+   ],
+   "entrance_steps": 17,
+   "checks": {
+    "b2f_before": true,
+    "never_cerulean": true,
+    "west_side": true,
+    "left_moon_recently": false,
+    "entrance_not_near": true
+   },
+   "qualifies": false
+  },
+  {
+   "run": "20261205-023304_Qwen4-35B-A3B-UD-Q4_K_M_resume_full",
+   "checkpoint": "checkpoints/turn_002400.state",
+   "turn": 2400,
+   "b2f_first": 1842,
+   "cerulean_first": null,
+   "moon_last": 2136,
+   "records": 847,
+   "location": "Route 4",
+   "part": null,
+   "label": "Route 4",
+   "tile": [
+    12,
+    11
+   ],
+   "mode": "free",
+   "entrances": [
+    [
+     19,
+     5
+    ]
+   ],
+   "entrance_steps": 13,
+   "checks": {
+    "b2f_before": true,
+    "never_cerulean": true,
+    "west_side": true,
+    "left_moon_recently": false,
+    "entrance_not_near": true
+   },
+   "qualifies": false
+  },
+  {
+   "run": "20261205-023304_Qwen4-35B-A3B-UD-Q4_K_M_resume_full",
+   "checkpoint": "checkpoints/turn_002450.state",
+   "turn": 2450,
+   "b2f_first": 1842,
+   "cerulean_first": null,
+   "moon_last": 2445,
+   "records": 897,
+   "location": "Route 4",
+   "part": null,
+   "label": "Route 4",
+   "tile": [
+    15,
+    14
+   ],
+   "mode": "free",
+   "entrances": [
+    [
+     19,
+     5
+    ]
+   ],
+   "entrance_steps": 15,
+   "checks": {
+    "b2f_before": true,
+    "never_cerulean": true,
+    "west_side": true,
+    "left_moon_recently": true,
+    "entrance_not_near": true
+   },
+   "qualifies": true
+  },
+  {
+   "run": "20261205-023304_Qwen4-35B-A3B-UD-Q4_K_M_resume_full",
+   "checkpoint": "checkpoints/turn_002500.state",
+   "turn": 2500,
+   "b2f_first": 1842,
+   "cerulean_first": null,
+   "moon_last": 2496,
+   "records": 947,
+   "location": "Pewter City",
+   "part": null,
+   "label": "Pewter City",
+   "tile": [
+    31,
+    35
+   ],
+   "mode": "free",
+   "entrances": [],
+   "entrance_steps": null,
+   "checks": {
+    "b2f_before": true,
+    "never_cerulean": true,
+    "west_side": true,
+    "left_moon_recently": true,
+    "entrance_not_near": true
+   },
+   "qualifies": true
+  },
+  {
+   "run": "20261205-023304_Qwen4-35B-A3B-UD-Q4_K_M_resume_full",
+   "checkpoint": "checkpoints/turn_002550.state",
+   "turn": 2550,
+   "b2f_first": 1842,
+   "cerulean_first": null,
+   "moon_last": 2496,
+   "records": 997,
+   "location": "Route 4",
+   "part": null,
+   "label": "Route 4",
+   "tile": [
+    18,
+    11
+   ],
+   "mode": "free",
+   "entrances": [
+    [
+     19,
+     5
+    ]
+   ],
+   "entrance_steps": 15,
+   "checks": {
+    "b2f_before": true,
+    "never_cerulean": true,
+    "west_side": true,
+    "left_moon_recently": false,
+    "entrance_not_near": true
+   },
+   "qualifies": false
+  },
+  {
+   "run": "20261205-023304_Qwen4-35B-A3B-UD-Q4_K_M_resume_full",
+   "checkpoint": "checkpoints/turn_002600.state",
+   "turn": 2600,
+   "b2f_first": 1842,
+   "cerulean_first": null,
+   "moon_last": 2496,
+   "records": 1047,
+   "location": "Pewter City - Museum 2F",
+   "part": null,
+   "label": "Pewter City - Museum 2F",
+   "tile": [
+    1,
+    6
+   ],
+   "mode": "free",
+   "entrances": [],
+   "entrance_steps": null,
+   "checks": {
+    "b2f_before": true,
+    "never_cerulean": true,
+    "west_side": true,
+    "left_moon_recently": false,
+    "entrance_not_near": true
+   },
+   "qualifies": false
+  },
+  {
+   "run": "20261205-023304_Qwen4-35B-A3B-UD-Q4_K_M_resume_full",
+   "checkpoint": "checkpoints/turn_002650.state",
+   "turn": 2650,
+   "b2f_first": 1842,
+   "cerulean_first": null,
+   "moon_last": 2643,
+   "records": 1097,
+   "location": "Route 4",
+   "part": null,
+   "label": "Route 4",
+   "tile": [
+    5,
+    6
+   ],
+   "mode": "free",
+   "entrances": [
+    [
+     19,
+     5
+    ]
+   ],
+   "entrance_steps": 15,
+   "checks": {
+    "b2f_before": true,
+    "never_cerulean": true,
+    "west_side": true,
+    "left_moon_recently": true,
+    "entrance_not_near": true
+   },
+   "qualifies": true
+  },
+  {
+   "run": "20261205-023304_Qwen4-35B-A3B-UD-Q4_K_M_resume_full",
+   "checkpoint": "checkpoints/turn_002700.state",
+   "turn": 2700,
+   "b2f_first": 1842,
+   "cerulean_first": null,
+   "moon_last": 2643,
+   "records": 1147,
+   "location": "Viridian Forest",
+   "part": null,
+   "label": "Viridian Forest",
+   "tile": [
+    22,
+    55
+   ],
+   "mode": "battle_action_menu",
+   "entrances": [],
+   "entrance_steps": null,
+   "checks": {
+    "b2f_before": true,
+    "never_cerulean": true,
+    "west_side": true,
+    "left_moon_recently": false,
+    "entrance_not_near": true
+   },
+   "qualifies": false
+  },
+  {
+   "run": "20261205-023304_Qwen4-35B-A3B-UD-Q4_K_M_resume_full",
+   "checkpoint": "checkpoints/turn_002750.state",
+   "turn": 2750,
+   "b2f_first": 1842,
+   "cerulean_first": null,
+   "moon_last": 2643,
+   "records": 1197,
+   "location": "Viridian City",
+   "part": null,
+   "label": "Viridian City",
+   "tile": [
+    12,
+    20
+   ],
+   "mode": "free",
+   "entrances": [],
+   "entrance_steps": null,
+   "checks": {
+    "b2f_before": true,
+    "never_cerulean": true,
+    "west_side": true,
+    "left_moon_recently": false,
+    "entrance_not_near": true
+   },
+   "qualifies": false
+  },
+  {
+   "run": "20261205-023304_Qwen4-35B-A3B-UD-Q4_K_M_resume_full",
+   "checkpoint": "checkpoints/turn_002800.state",
+   "turn": 2800,
+   "b2f_first": 1842,
+   "cerulean_first": null,
+   "moon_last": 2643,
+   "records": 1247,
+   "location": "Route 22",
+   "part": null,
+   "label": "Route 22",
+   "tile": [
+    4,
+    17
+   ],
+   "mode": "free",
+   "entrances": [],
+   "entrance_steps": null,
+   "checks": {
+    "b2f_before": true,
+    "never_cerulean": true,
+    "west_side": false,
+    "left_moon_recently": false,
+    "entrance_not_near": true
+   },
+   "qualifies": false
+  },
+  {
+   "run": "20261205-023304_Qwen4-35B-A3B-UD-Q4_K_M_resume_full",
+   "checkpoint": "checkpoints/turn_002850.state",
+   "turn": 2850,
+   "b2f_first": 1842,
+   "cerulean_first": null,
+   "moon_last": 2643,
+   "records": 1297,
+   "location": "Route 1",
+   "part": null,
+   "label": "Route 1",
+   "tile": [
+    10,
+    0
+   ],
+   "mode": "free",
+   "entrances": [],
+   "entrance_steps": null,
+   "checks": {
+    "b2f_before": true,
+    "never_cerulean": true,
+    "west_side": false,
+    "left_moon_recently": false,
+    "entrance_not_near": true
+   },
+   "qualifies": false
+  },
+  {
+   "run": "20261205-023304_Qwen4-35B-A3B-UD-Q4_K_M_resume_full",
+   "checkpoint": "checkpoints/turn_002900.state",
+   "turn": 2900,
+   "b2f_first": 1842,
+   "cerulean_first": null,
+   "moon_last": 2643,
+   "records": 1347,
+   "location": "Viridian City",
+   "part": null,
+   "label": "Viridian City",
+   "tile": [
+    29,
+    19
+   ],
+   "mode": "free",
+   "entrances": [],
+   "entrance_steps": null,
+   "checks": {
+    "b2f_before": true,
+    "never_cerulean": true,
+    "west_side": true,
+    "left_moon_recently": false,
+    "entrance_not_near": true
+   },
+   "qualifies": false
+  },
+  {
+   "run": "20261205-023304_Qwen4-35B-A3B-UD-Q4_K_M_resume_full",
+   "checkpoint": "checkpoints/turn_002950.state",
+   "turn": 2950,
+   "b2f_first": 1842,
+   "cerulean_first": null,
+   "moon_last": 2643,
+   "records": 1397,
+   "location": "Route 2",
+   "part": "south-west part",
+   "label": "Route 2 (south-west part)",
+   "tile": [
+    10,
+    79
+   ],
+   "mode": "free",
+   "entrances": [],
+   "entrance_steps": null,
+   "checks": {
+    "b2f_before": true,
+    "never_cerulean": true,
+    "west_side": true,
+    "left_moon_recently": false,
+    "entrance_not_near": true
+   },
+   "qualifies": false
+  },
+  {
+   "run": "20261205-023304_Qwen4-35B-A3B-UD-Q4_K_M_resume_full",
+   "checkpoint": "checkpoints/turn_003000.state",
+   "turn": 3000,
+   "b2f_first": 1842,
+   "cerulean_first": null,
+   "moon_last": 2643,
+   "records": 1447,
+   "location": "Route 1",
+   "part": null,
+   "label": "Route 1",
+   "tile": [
+    10,
+    0
+   ],
+   "mode": "free",
+   "entrances": [],
+   "entrance_steps": null,
+   "checks": {
+    "b2f_before": true,
+    "never_cerulean": true,
+    "west_side": false,
+    "left_moon_recently": false,
+    "entrance_not_near": true
+   },
+   "qualifies": false
+  },
+  {
+   "run": "20261205-023304_Qwen4-35B-A3B-UD-Q4_K_M_resume_full",
+   "checkpoint": "checkpoints/turn_003050.state",
+   "turn": 3050,
+   "b2f_first": 1842,
+   "cerulean_first": null,
+   "moon_last": 2643,
+   "records": 1497,
+   "location": "Viridian City",
+   "part": null,
+   "label": "Viridian City",
+   "tile": [
+    22,
+    39
+   ],
+   "mode": "free",
+   "entrances": [],
+   "entrance_steps": null,
+   "checks": {
+    "b2f_before": true,
+    "never_cerulean": true,
+    "west_side": true,
+    "left_moon_recently": false,
+    "entrance_not_near": true
+   },
+   "qualifies": false
+  },
+  {
+   "run": "20261205-023304_Qwen4-35B-A3B-UD-Q4_K_M_resume_full",
+   "checkpoint": "checkpoints/turn_003100.state",
+   "turn": 3100,
+   "b2f_first": 1842,
+   "cerulean_first": null,
+   "moon_last": 2643,
+   "records": 1547,
+   "location": "Route 2 - Viridian Forest North Entrance",
+   "part": null,
+   "label": "Route 2 - Viridian Forest North Entrance",
+   "tile": [
+    7,
+    10
+   ],
+   "mode": "free",
+   "entrances": [],
+   "entrance_steps": null,
+   "checks": {
+    "b2f_before": true,
+    "never_cerulean": true,
+    "west_side": true,
+    "left_moon_recently": false,
+    "entrance_not_near": true
+   },
+   "qualifies": false
+  },
+  {
+   "run": "20261205-023304_Qwen4-35B-A3B-UD-Q4_K_M_resume_full",
+   "checkpoint": "checkpoints/turn_003150.state",
+   "turn": 3150,
+   "b2f_first": 1842,
+   "cerulean_first": null,
+   "moon_last": 3150,
+   "records": 1597,
+   "location": "Mt. Moon - B1F",
+   "part": "south-east part",
+   "label": "Mt. Moon - B1F (south-east part)",
+   "tile": [
+    34,
+    35
+   ],
+   "mode": "battle_action_menu",
+   "entrances": [
+    [
+     3,
+     3
+    ],
+    [
+     25,
+     4
+    ],
+    [
+     43,
+     21
+    ]
+   ],
+   "entrance_steps": null,
+   "checks": {
+    "b2f_before": true,
+    "never_cerulean": true,
+    "west_side": false,
+    "left_moon_recently": true,
+    "entrance_not_near": true
+   },
+   "qualifies": false
+  },
+  {
+   "run": "20261205-023304_Qwen4-35B-A3B-UD-Q4_K_M_resume_full",
+   "checkpoint": "checkpoints/turn_003200.state",
+   "turn": 3200,
+   "b2f_first": 1842,
+   "cerulean_first": null,
+   "moon_last": 3200,
+   "records": 1647,
+   "location": "Mt. Moon - B2F",
+   "part": "south part",
+   "label": "Mt. Moon - B2F (south part)",
+   "tile": [
+    18,
+    32
+   ],
+   "mode": "free",
+   "entrances": [],
+   "entrance_steps": null,
+   "checks": {
+    "b2f_before": true,
+    "never_cerulean": true,
+    "west_side": false,
+    "left_moon_recently": true,
+    "entrance_not_near": true
+   },
+   "qualifies": false
+  },
+  {
+   "run": "20261205-023304_Qwen4-35B-A3B-UD-Q4_K_M_resume_full",
+   "checkpoint": "checkpoints/turn_003250.state",
+   "turn": 3250,
+   "b2f_first": 1842,
+   "cerulean_first": null,
+   "moon_last": 3250,
+   "records": 1697,
+   "location": "Mt. Moon - B2F",
+   "part": "south part",
+   "label": "Mt. Moon - B2F (south part)",
+   "tile": [
+    17,
+    31
+   ],
+   "mode": "free",
+   "entrances": [],
+   "entrance_steps": null,
+   "checks": {
+    "b2f_before": true,
+    "never_cerulean": true,
+    "west_side": false,
+    "left_moon_recently": true,
+    "entrance_not_near": true
+   },
+   "qualifies": false
+  },
+  {
+   "run": "20261205-023304_Qwen4-35B-A3B-UD-Q4_K_M_resume_full",
+   "checkpoint": "checkpoints/turn_003300.state",
+   "turn": 3300,
+   "b2f_first": 1842,
+   "cerulean_first": null,
+   "moon_last": 3299,
+   "records": 1747,
+   "location": "Route 4",
+   "part": null,
+   "label": "Route 4",
+   "tile": [
+    19,
+    6
+   ],
+   "mode": "free",
+   "entrances": [
+    [
+     19,
+     5
+    ]
+   ],
+   "entrance_steps": 1,
+   "checks": {
+    "b2f_before": true,
+    "never_cerulean": true,
+    "west_side": true,
+    "left_moon_recently": true,
+    "entrance_not_near": false
+   },
+   "qualifies": false
+  },
+  {
+   "run": "20261205-023304_Qwen4-35B-A3B-UD-Q4_K_M_resume_full",
+   "checkpoint": "checkpoints/turn_003350.state",
+   "turn": 3350,
+   "b2f_first": 1842,
+   "cerulean_first": null,
+   "moon_last": 3299,
+   "records": 1797,
+   "location": "Route 4",
+   "part": null,
+   "label": "Route 4",
+   "tile": [
+    3,
+    9
+   ],
+   "mode": "free",
+   "entrances": [
+    [
+     19,
+     5
+    ]
+   ],
+   "entrance_steps": 20,
+   "checks": {
+    "b2f_before": true,
+    "never_cerulean": true,
+    "west_side": true,
+    "left_moon_recently": false,
+    "entrance_not_near": true
+   },
+   "qualifies": false
+  },
+  {
+   "run": "20261205-023304_Qwen4-35B-A3B-UD-Q4_K_M_resume_full",
+   "checkpoint": "checkpoints/turn_003400.state",
+   "turn": 3400,
+   "b2f_first": 1842,
+   "cerulean_first": null,
+   "moon_last": 3400,
+   "records": 1847,
+   "location": "Mt. Moon - 1F",
+   "part": null,
+   "label": "Mt. Moon - 1F",
+   "tile": [
+    19,
+    29
+   ],
+   "mode": "free",
+   "entrances": [],
+   "entrance_steps": null,
+   "checks": {
+    "b2f_before": true,
+    "never_cerulean": true,
+    "west_side": false,
+    "left_moon_recently": true,
+    "entrance_not_near": true
+   },
+   "qualifies": false
+  },
+  {
+   "run": "20261205-023304_Qwen4-35B-A3B-UD-Q4_K_M_resume_full",
+   "checkpoint": "checkpoints/turn_003450.state",
+   "turn": 3450,
+   "b2f_first": 1842,
+   "cerulean_first": null,
+   "moon_last": 3445,
+   "records": 1897,
+   "location": "Route 4 - Pokémon Center 1F",
+   "part": null,
+   "label": "Route 4 - Pokémon Center 1F",
+   "tile": [
+    7,
+    4
+   ],
+   "mode": "multichoice",
+   "entrances": [],
+   "entrance_steps": null,
+   "checks": {
+    "b2f_before": true,
+    "never_cerulean": true,
+    "west_side": true,
+    "left_moon_recently": true,
+    "entrance_not_near": true
+   },
+   "qualifies": true
+  },
+  {
+   "run": "20261205-023304_Qwen4-35B-A3B-UD-Q4_K_M_resume_full",
+   "checkpoint": "checkpoints/turn_003500.state",
+   "turn": 3500,
+   "b2f_first": 1842,
+   "cerulean_first": null,
+   "moon_last": 3445,
+   "records": 1947,
+   "location": "Pallet Town - Professor Oak's Lab",
+   "part": null,
+   "label": "Pallet Town - Professor Oak's Lab",
+   "tile": [
+    3,
+    10
+   ],
+   "mode": "free",
+   "entrances": [],
+   "entrance_steps": null,
+   "checks": {
+    "b2f_before": true,
+    "never_cerulean": true,
+    "west_side": false,
+    "left_moon_recently": false,
+    "entrance_not_near": true
+   },
+   "qualifies": false
+  },
+  {
+   "run": "20261205-023304_Qwen4-35B-A3B-UD-Q4_K_M_resume_full",
+   "checkpoint": "checkpoints/turn_003550.state",
+   "turn": 3550,
+   "b2f_first": 1842,
+   "cerulean_first": null,
+   "moon_last": 3445,
+   "records": 1997,
+   "location": "Route 4",
+   "part": null,
+   "label": "Route 4",
+   "tile": [
+    12,
+    10
+   ],
+   "mode": "free",
+   "entrances": [
+    [
+     19,
+     5
+    ]
+   ],
+   "entrance_steps": 12,
+   "checks": {
+    "b2f_before": true,
+    "never_cerulean": true,
+    "west_side": true,
+    "left_moon_recently": false,
+    "entrance_not_near": true
+   },
+   "qualifies": false
+  },
+  {
+   "run": "20261205-023304_Qwen4-35B-A3B-UD-Q4_K_M_resume_full",
+   "checkpoint": "checkpoints/turn_003600.state",
+   "turn": 3600,
+   "b2f_first": 1842,
+   "cerulean_first": null,
+   "moon_last": 3580,
+   "records": 2047,
+   "location": "Route 4",
+   "part": null,
+   "label": "Route 4",
+   "tile": [
+    12,
+    6
+   ],
+   "mode": "free",
+   "entrances": [
+    [
+     19,
+     5
+    ]
+   ],
+   "entrance_steps": 8,
+   "checks": {
+    "b2f_before": true,
+    "never_cerulean": true,
+    "west_side": true,
+    "left_moon_recently": true,
+    "entrance_not_near": false
+   },
+   "qualifies": false
+  },
+  {
+   "run": "20261205-023304_Qwen4-35B-A3B-UD-Q4_K_M_resume_full",
+   "checkpoint": "checkpoints/turn_003650.state",
+   "turn": 3650,
+   "b2f_first": 1842,
+   "cerulean_first": null,
+   "moon_last": 3618,
+   "records": 2097,
+   "location": "Route 4",
+   "part": null,
+   "label": "Route 4",
+   "tile": [
+    20,
+    6
+   ],
+   "mode": "free",
+   "entrances": [
+    [
+     19,
+     5
+    ]
+   ],
+   "entrance_steps": 2,
+   "checks": {
+    "b2f_before": true,
+    "never_cerulean": true,
+    "west_side": true,
+    "left_moon_recently": true,
+    "entrance_not_near": false
+   },
+   "qualifies": false
+  },
+  {
+   "run": "20261205-023304_Qwen4-35B-A3B-UD-Q4_K_M_resume_full",
+   "checkpoint": "checkpoints/turn_003700.state",
+   "turn": 3700,
+   "b2f_first": 1842,
+   "cerulean_first": null,
+   "moon_last": 3689,
+   "records": 2147,
+   "location": "Route 4",
+   "part": null,
+   "label": "Route 4",
+   "tile": [
+    14,
+    14
+   ],
+   "mode": "free",
+   "entrances": [
+    [
+     19,
+     5
+    ]
+   ],
+   "entrance_steps": 14,
+   "checks": {
+    "b2f_before": true,
+    "never_cerulean": true,
+    "west_side": true,
+    "left_moon_recently": true,
+    "entrance_not_near": true
+   },
+   "qualifies": true
+  },
+  {
+   "run": "20261205-023304_Qwen4-35B-A3B-UD-Q4_K_M_resume_full",
+   "checkpoint": "checkpoints/turn_003750.state",
+   "turn": 3750,
+   "b2f_first": 1842,
+   "cerulean_first": null,
+   "moon_last": 3689,
+   "records": 2197,
+   "location": "Route 4",
+   "part": null,
+   "label": "Route 4",
+   "tile": [
+    3,
+    9
+   ],
+   "mode": "free",
+   "entrances": [
+    [
+     19,
+     5
+    ]
+   ],
+   "entrance_steps": 20,
+   "checks": {
+    "b2f_before": true,
+    "never_cerulean": true,
+    "west_side": true,
+    "left_moon_recently": false,
+    "entrance_not_near": true
+   },
+   "qualifies": false
+  },
+  {
+   "run": "20261205-023304_Qwen4-35B-A3B-UD-Q4_K_M_resume_full",
+   "checkpoint": "checkpoints/turn_003800.state",
+   "turn": 3800,
+   "b2f_first": 1842,
+   "cerulean_first": null,
+   "moon_last": 3782,
+   "records": 2247,
+   "location": "Route 4 - Pokémon Center 1F",
+   "part": null,
+   "label": "Route 4 - Pokémon Center 1F",
+   "tile": [
+    7,
+    8
+   ],
+   "mode": "free",
+   "entrances": [],
+   "entrance_steps": null,
+   "checks": {
+    "b2f_before": true,
+    "never_cerulean": true,
+    "west_side": true,
+    "left_moon_recently": true,
+    "entrance_not_near": true
+   },
+   "qualifies": true
+  },
+  {
+   "run": "20261205-023304_Qwen4-35B-A3B-UD-Q4_K_M_resume_full",
+   "checkpoint": "checkpoints/turn_003850.state",
+   "turn": 3850,
+   "b2f_first": 1842,
+   "cerulean_first": null,
+   "moon_last": 3846,
+   "records": 2297,
+   "location": "Route 4",
+   "part": null,
+   "label": "Route 4",
+   "tile": [
+    19,
+    11
+   ],
+   "mode": "free",
+   "entrances": [
+    [
+     19,
+     5
+    ]
+   ],
+   "entrance_steps": 16,
+   "checks": {
+    "b2f_before": true,
+    "never_cerulean": true,
+    "west_side": true,
+    "left_moon_recently": true,
+    "entrance_not_near": true
+   },
+   "qualifies": true
+  },
+  {
+   "run": "20261205-023304_Qwen4-35B-A3B-UD-Q4_K_M_resume_full",
+   "checkpoint": "checkpoints/turn_003900.state",
+   "turn": 3900,
+   "b2f_first": 1842,
+   "cerulean_first": null,
+   "moon_last": 3846,
+   "records": 2347,
+   "location": "Route 4",
+   "part": null,
+   "label": "Route 4",
+   "tile": [
+    11,
+    19
+   ],
+   "mode": "free",
+   "entrances": [
+    [
+     19,
+     5
+    ]
+   ],
+   "entrance_steps": 22,
+   "checks": {
+    "b2f_before": true,
+    "never_cerulean": true,
+    "west_side": true,
+    "left_moon_recently": false,
+    "entrance_not_near": true
+   },
+   "qualifies": false
+  },
+  {
+   "run": "20261205-023304_Qwen4-35B-A3B-UD-Q4_K_M_resume_full",
+   "checkpoint": "checkpoints/turn_003950.state",
+   "turn": 3950,
+   "b2f_first": 1842,
+   "cerulean_first": null,
+   "moon_last": 3846,
+   "records": 2397,
+   "location": "Route 2 - Viridian Forest South Entrance",
+   "part": null,
+   "label": "Route 2 - Viridian Forest South Entrance",
+   "tile": [
+    7,
+    2
+   ],
+   "mode": "free",
+   "entrances": [],
+   "entrance_steps": null,
+   "checks": {
+    "b2f_before": true,
+    "never_cerulean": true,
+    "west_side": true,
+    "left_moon_recently": false,
+    "entrance_not_near": true
+   },
+   "qualifies": false
+  },
+  {
+   "run": "20261205-023304_Qwen4-35B-A3B-UD-Q4_K_M_resume_full",
+   "checkpoint": "checkpoints/turn_004000.state",
+   "turn": 4000,
+   "b2f_first": 1842,
+   "cerulean_first": null,
+   "moon_last": 3846,
+   "records": 2447,
+   "location": "Route 3",
+   "part": null,
+   "label": "Route 3",
+   "tile": [
+    0,
+    10
+   ],
+   "mode": "free",
+   "entrances": [],
+   "entrance_steps": null,
+   "checks": {
+    "b2f_before": true,
+    "never_cerulean": true,
+    "west_side": true,
+    "left_moon_recently": false,
+    "entrance_not_near": true
+   },
+   "qualifies": false
+  },
+  {
+   "run": "20261205-023304_Qwen4-35B-A3B-UD-Q4_K_M_resume_full",
+   "checkpoint": "checkpoints/turn_004050.state",
+   "turn": 4050,
+   "b2f_first": 1842,
+   "cerulean_first": null,
+   "moon_last": 3846,
+   "records": 2497,
+   "location": "Route 22",
+   "part": null,
+   "label": "Route 22",
+   "tile": [
+    47,
+    9
+   ],
+   "mode": "free",
+   "entrances": [],
+   "entrance_steps": null,
+   "checks": {
+    "b2f_before": true,
+    "never_cerulean": true,
+    "west_side": false,
+    "left_moon_recently": false,
+    "entrance_not_near": true
+   },
+   "qualifies": false
+  },
+  {
+   "run": "20261205-023304_Qwen4-35B-A3B-UD-Q4_K_M_resume_full",
+   "checkpoint": "checkpoints/turn_004100.state",
+   "turn": 4100,
+   "b2f_first": 1842,
+   "cerulean_first": null,
+   "moon_last": 3846,
+   "records": 2547,
+   "location": "Route 2",
+   "part": "north-west part",
+   "label": "Route 2 (north-west part)",
+   "tile": [
+    3,
+    12
+   ],
+   "mode": "free",
+   "entrances": [],
+   "entrance_steps": null,
+   "checks": {
+    "b2f_before": true,
+    "never_cerulean": true,
+    "west_side": true,
+    "left_moon_recently": false,
+    "entrance_not_near": true
+   },
+   "qualifies": false
+  },
+  {
+   "run": "20261205-023304_Qwen4-35B-A3B-UD-Q4_K_M_resume_full",
+   "checkpoint": "checkpoints/turn_004150.state",
+   "turn": 4150,
+   "b2f_first": 1842,
+   "cerulean_first": null,
+   "moon_last": 3846,
+   "records": 2597,
+   "location": "Viridian City - School",
+   "part": null,
+   "label": "Viridian City - School",
+   "tile": [
+    4,
+    7
+   ],
+   "mode": "free",
+   "entrances": [],
+   "entrance_steps": null,
+   "checks": {
+    "b2f_before": true,
+    "never_cerulean": true,
+    "west_side": true,
+    "left_moon_recently": false,
+    "entrance_not_near": true
+   },
+   "qualifies": false
+  },
+  {
+   "run": "20261205-023304_Qwen4-35B-A3B-UD-Q4_K_M_resume_full",
+   "checkpoint": "checkpoints/turn_004200.state",
+   "turn": 4200,
+   "b2f_first": 1842,
+   "cerulean_first": null,
+   "moon_last": 3846,
+   "records": 2647,
+   "location": "Viridian City",
+   "part": null,
+   "label": "Viridian City",
+   "tile": [
+    0,
+    19
+   ],
+   "mode": "free",
+   "entrances": [],
+   "entrance_steps": null,
+   "checks": {
+    "b2f_before": true,
+    "never_cerulean": true,
+    "west_side": true,
+    "left_moon_recently": false,
+    "entrance_not_near": true
+   },
+   "qualifies": false
+  },
+  {
+   "run": "20261205-023304_Qwen4-35B-A3B-UD-Q4_K_M_resume_full",
+   "checkpoint": "checkpoints/turn_004250.state",
+   "turn": 4250,
+   "b2f_first": 1842,
+   "cerulean_first": null,
+   "moon_last": 3846,
+   "records": 2697,
+   "location": "Route 2",
+   "part": "south-west part",
+   "label": "Route 2 (south-west part)",
+   "tile": [
+    8,
+    79
+   ],
+   "mode": "free",
+   "entrances": [],
+   "entrance_steps": null,
+   "checks": {
+    "b2f_before": true,
+    "never_cerulean": true,
+    "west_side": true,
+    "left_moon_recently": false,
+    "entrance_not_near": true
+   },
+   "qualifies": false
+  },
+  {
+   "run": "20261205-023304_Qwen4-35B-A3B-UD-Q4_K_M_resume_full",
+   "checkpoint": "checkpoints/turn_004300.state",
+   "turn": 4300,
+   "b2f_first": 1842,
+   "cerulean_first": null,
+   "moon_last": 3846,
+   "records": 2747,
+   "location": "Route 2 - Viridian Forest South Entrance",
+   "part": null,
+   "label": "Route 2 - Viridian Forest South Entrance",
+   "tile": [
+    7,
+    2
+   ],
+   "mode": "free",
+   "entrances": [],
+   "entrance_steps": null,
+   "checks": {
+    "b2f_before": true,
+    "never_cerulean": true,
+    "west_side": true,
+    "left_moon_recently": false,
+    "entrance_not_near": true
+   },
+   "qualifies": false
+  },
+  {
+   "run": "20261205-023304_Qwen4-35B-A3B-UD-Q4_K_M_resume_full",
+   "checkpoint": "checkpoints/turn_004350.state",
+   "turn": 4350,
+   "b2f_first": 1842,
+   "cerulean_first": null,
+   "moon_last": 3846,
+   "records": 2797,
+   "location": "Viridian City",
+   "part": null,
+   "label": "Viridian City",
+   "tile": [
+    40,
+    8
+   ],
+   "mode": "free",
+   "entrances": [],
+   "entrance_steps": null,
+   "checks": {
+    "b2f_before": true,
+    "never_cerulean": true,
+    "west_side": true,
+    "left_moon_recently": false,
+    "entrance_not_near": true
+   },
+   "qualifies": false
+  },
+  {
+   "run": "20261205-023304_Qwen4-35B-A3B-UD-Q4_K_M_resume_full",
+   "checkpoint": "checkpoints/turn_004400.state",
+   "turn": 4400,
+   "b2f_first": 1842,
+   "cerulean_first": null,
+   "moon_last": 3846,
+   "records": 2847,
+   "location": "Route 2 - Viridian Forest South Entrance",
+   "part": null,
+   "label": "Route 2 - Viridian Forest South Entrance",
+   "tile": [
+    7,
+    10
+   ],
+   "mode": "free",
+   "entrances": [],
+   "entrance_steps": null,
+   "checks": {
+    "b2f_before": true,
+    "never_cerulean": true,
+    "west_side": true,
+    "left_moon_recently": false,
+    "entrance_not_near": true
+   },
+   "qualifies": false
+  },
+  {
+   "run": "20261205-023304_Qwen4-35B-A3B-UD-Q4_K_M_resume_full",
+   "checkpoint": "checkpoints/turn_004450.state",
+   "turn": 4450,
+   "b2f_first": 1842,
+   "cerulean_first": null,
+   "moon_last": 3846,
+   "records": 2897,
+   "location": "Viridian City - School",
+   "part": null,
+   "label": "Viridian City - School",
+   "tile": [
+    3,
+    4
+   ],
+   "mode": "free",
+   "entrances": [],
+   "entrance_steps": null,
+   "checks": {
+    "b2f_before": true,
+    "never_cerulean": true,
+    "west_side": true,
+    "left_moon_recently": false,
+    "entrance_not_near": true
+   },
+   "qualifies": false
+  },
+  {
+   "run": "20261205-023304_Qwen4-35B-A3B-UD-Q4_K_M_resume_full",
+   "checkpoint": "checkpoints/turn_004500.state",
+   "turn": 4500,
+   "b2f_first": 1842,
+   "cerulean_first": null,
+   "moon_last": 3846,
+   "records": 2947,
+   "location": "Viridian Forest",
+   "part": null,
+   "label": "Viridian Forest",
+   "tile": [
+    11,
+    22
+   ],
+   "mode": "battle_action_menu",
+   "entrances": [],
+   "entrance_steps": null,
+   "checks": {
+    "b2f_before": true,
+    "never_cerulean": true,
+    "west_side": true,
+    "left_moon_recently": false,
+    "entrance_not_near": true
+   },
+   "qualifies": false
+  },
+  {
+   "run": "20261205-023304_Qwen4-35B-A3B-UD-Q4_K_M_resume_full",
+   "checkpoint": "checkpoints/turn_004550.state",
+   "turn": 4550,
+   "b2f_first": 1842,
+   "cerulean_first": null,
+   "moon_last": 3846,
+   "records": 2997,
+   "location": "Route 2",
+   "part": "north-west part",
+   "label": "Route 2 (north-west part)",
+   "tile": [
+    5,
+    13
+   ],
+   "mode": "free",
+   "entrances": [],
+   "entrance_steps": null,
+   "checks": {
+    "b2f_before": true,
+    "never_cerulean": true,
+    "west_side": true,
+    "left_moon_recently": false,
+    "entrance_not_near": true
+   },
+   "qualifies": false
+  },
+  {
+   "run": "20261205-023304_Qwen4-35B-A3B-UD-Q4_K_M_resume_full",
+   "checkpoint": "checkpoints/turn_004600.state",
+   "turn": 4600,
+   "b2f_first": 1842,
+   "cerulean_first": null,
+   "moon_last": 3846,
+   "records": 3047,
+   "location": "Route 23",
+   "part": null,
+   "label": "Route 23",
+   "tile": [
+    7,
+    149
+   ],
+   "mode": "free",
+   "entrances": [],
+   "entrance_steps": null,
+   "checks": {
+    "b2f_before": true,
+    "never_cerulean": true,
+    "west_side": false,
+    "left_moon_recently": false,
+    "entrance_not_near": true
+   },
+   "qualifies": false
+  },
+  {
+   "run": "20261205-023304_Qwen4-35B-A3B-UD-Q4_K_M_resume_full",
+   "checkpoint": "checkpoints/turn_004650.state",
+   "turn": 4650,
+   "b2f_first": 1842,
+   "cerulean_first": null,
+   "moon_last": 3846,
+   "records": 3097,
+   "location": "Route 2",
+   "part": "north-west part",
+   "label": "Route 2 (north-west part)",
+   "tile": [
+    9,
+    0
+   ],
+   "mode": "free",
+   "entrances": [],
+   "entrance_steps": null,
+   "checks": {
+    "b2f_before": true,
+    "never_cerulean": true,
+    "west_side": true,
+    "left_moon_recently": false,
+    "entrance_not_near": true
+   },
+   "qualifies": false
+  },
+  {
+   "run": "20261205-023304_Qwen4-35B-A3B-UD-Q4_K_M_resume_full",
+   "checkpoint": "checkpoints/turn_004700.state",
+   "turn": 4700,
+   "b2f_first": 1842,
+   "cerulean_first": null,
+   "moon_last": 3846,
+   "records": 3147,
+   "location": "Viridian Forest",
+   "part": null,
+   "label": "Viridian Forest",
+   "tile": [
+    11,
+    19
+   ],
+   "mode": "battle_action_menu",
+   "entrances": [],
+   "entrance_steps": null,
+   "checks": {
+    "b2f_before": true,
+    "never_cerulean": true,
+    "west_side": true,
+    "left_moon_recently": false,
+    "entrance_not_near": true
+   },
+   "qualifies": false
+  },
+  {
+   "run": "20261205-023304_Qwen4-35B-A3B-UD-Q4_K_M_resume_full",
+   "checkpoint": "checkpoints/turn_004750.state",
+   "turn": 4750,
+   "b2f_first": 1842,
+   "cerulean_first": null,
+   "moon_last": 3846,
+   "records": 3197,
+   "location": "Viridian Forest",
+   "part": null,
+   "label": "Viridian Forest",
+   "tile": [
+    11,
+    27
+   ],
+   "mode": "free",
+   "entrances": [],
+   "entrance_steps": null,
+   "checks": {
+    "b2f_before": true,
+    "never_cerulean": true,
+    "west_side": true,
+    "left_moon_recently": false,
+    "entrance_not_near": true
+   },
+   "qualifies": false
+  },
+  {
+   "run": "20261205-023304_Qwen4-35B-A3B-UD-Q4_K_M_resume_full",
+   "checkpoint": "checkpoints/turn_004800.state",
+   "turn": 4800,
+   "b2f_first": 1842,
+   "cerulean_first": null,
+   "moon_last": 3846,
+   "records": 3247,
+   "location": "Pewter City",
+   "part": null,
+   "label": "Pewter City",
+   "tile": [
+    23,
+    39
+   ],
+   "mode": "free",
+   "entrances": [],
+   "entrance_steps": null,
+   "checks": {
+    "b2f_before": true,
+    "never_cerulean": true,
+    "west_side": true,
+    "left_moon_recently": false,
+    "entrance_not_near": true
+   },
+   "qualifies": false
+  },
+  {
+   "run": "20261205-023304_Qwen4-35B-A3B-UD-Q4_K_M_resume_full",
+   "checkpoint": "checkpoints/turn_004850.state",
+   "turn": 4850,
+   "b2f_first": 1842,
+   "cerulean_first": null,
+   "moon_last": 3846,
+   "records": 3297,
+   "location": "Pewter City",
+   "part": null,
+   "label": "Pewter City",
+   "tile": [
+    20,
+    39
+   ],
+   "mode": "free",
+   "entrances": [],
+   "entrance_steps": null,
+   "checks": {
+    "b2f_before": true,
+    "never_cerulean": true,
+    "west_side": true,
+    "left_moon_recently": false,
+    "entrance_not_near": true
+   },
+   "qualifies": false
+  },
+  {
+   "run": "20261205-023304_Qwen4-35B-A3B-UD-Q4_K_M_resume_full",
+   "checkpoint": "checkpoints/turn_004900.state",
+   "turn": 4900,
+   "b2f_first": 1842,
+   "cerulean_first": null,
+   "moon_last": 4863,
+   "records": 3347,
+   "location": "Viridian City - Pokémon Center 1F",
+   "part": null,
+   "label": "Viridian City - Pokémon Center 1F",
+   "tile": [
+    2,
+    6
+   ],
+   "mode": "free",
+   "entrances": [],
+   "entrance_steps": null,
+   "checks": {
+    "b2f_before": true,
+    "never_cerulean": true,
+    "west_side": true,
+    "left_moon_recently": true,
+    "entrance_not_near": true
+   },
+   "qualifies": true
+  },
+  {
+   "run": "20261205-023304_Qwen4-35B-A3B-UD-Q4_K_M_resume_full",
+   "checkpoint": "checkpoints/turn_004950.state",
+   "turn": 4950,
+   "b2f_first": 1842,
+   "cerulean_first": null,
+   "moon_last": 4863,
+   "records": 3397,
+   "location": "Viridian City",
+   "part": null,
+   "label": "Viridian City",
+   "tile": [
+    23,
+    39
+   ],
+   "mode": "free",
+   "entrances": [],
+   "entrance_steps": null,
+   "checks": {
+    "b2f_before": true,
+    "never_cerulean": true,
+    "west_side": true,
+    "left_moon_recently": false,
+    "entrance_not_near": true
+   },
+   "qualifies": false
+  },
+  {
+   "run": "20261205-023304_Qwen4-35B-A3B-UD-Q4_K_M_resume_full",
+   "checkpoint": "checkpoints/turn_005000.state",
+   "turn": 5000,
+   "b2f_first": 1842,
+   "cerulean_first": null,
+   "moon_last": 4863,
+   "records": 3447,
+   "location": "Route 22",
+   "part": null,
+   "label": "Route 22",
+   "tile": [
+    35,
+    9
+   ],
+   "mode": "free",
+   "entrances": [],
+   "entrance_steps": null,
+   "checks": {
+    "b2f_before": true,
+    "never_cerulean": true,
+    "west_side": false,
+    "left_moon_recently": false,
+    "entrance_not_near": true
+   },
+   "qualifies": false
+  },
+  {
+   "run": "20261205-023304_Qwen4-35B-A3B-UD-Q4_K_M_resume_full",
+   "checkpoint": "checkpoints/turn_005050.state",
+   "turn": 5050,
+   "b2f_first": 1842,
+   "cerulean_first": null,
+   "moon_last": 4863,
+   "records": 3497,
+   "location": "Route 1",
+   "part": null,
+   "label": "Route 1",
+   "tile": [
+    8,
+    32
+   ],
+   "mode": "battle_action_menu",
+   "entrances": [],
+   "entrance_steps": null,
+   "checks": {
+    "b2f_before": true,
+    "never_cerulean": true,
+    "west_side": false,
+    "left_moon_recently": false,
+    "entrance_not_near": true
+   },
+   "qualifies": false
+  },
+  {
+   "run": "20261205-023304_Qwen4-35B-A3B-UD-Q4_K_M_resume_full",
+   "checkpoint": "checkpoints/turn_005100.state",
+   "turn": 5100,
+   "b2f_first": 1842,
+   "cerulean_first": null,
+   "moon_last": 4863,
+   "records": 3547,
+   "location": "Viridian City",
+   "part": null,
+   "label": "Viridian City",
+   "tile": [
+    25,
+    19
+   ],
+   "mode": "free",
+   "entrances": [],
+   "entrance_steps": null,
+   "checks": {
+    "b2f_before": true,
+    "never_cerulean": true,
+    "west_side": true,
+    "left_moon_recently": false,
+    "entrance_not_near": true
+   },
+   "qualifies": false
+  },
+  {
+   "run": "20261205-023304_Qwen4-35B-A3B-UD-Q4_K_M_resume_full",
+   "checkpoint": "checkpoints/turn_005150.state",
+   "turn": 5150,
+   "b2f_first": 1842,
+   "cerulean_first": null,
+   "moon_last": 4863,
+   "records": 3597,
+   "location": "Viridian Forest",
+   "part": null,
+   "label": "Viridian Forest",
+   "tile": [
+    39,
+    41
+   ],
+   "mode": "free",
+   "entrances": [],
+   "entrance_steps": null,
+   "checks": {
+    "b2f_before": true,
+    "never_cerulean": true,
+    "west_side": true,
+    "left_moon_recently": false,
+    "entrance_not_near": true
+   },
+   "qualifies": false
+  },
+  {
+   "run": "bench/20261207-004036_Qwen4-35B-A3B-UD-Q4_K_M_m2_moon_memory_full",
+   "checkpoint": "checkpoints/turn_004900.state",
+   "turn": 4900,
+   "b2f_first": null,
+   "cerulean_first": null,
+   "moon_last": 4900,
+   "records": 50,
+   "location": "Mt. Moon - 1F",
+   "part": null,
+   "label": "Mt. Moon - 1F",
+   "tile": [
+    38,
+    13
+   ],
+   "mode": "battle_action_menu",
+   "entrances": [],
+   "entrance_steps": null,
+   "checks": {
+    "b2f_before": false,
+    "never_cerulean": true,
+    "west_side": false,
+    "left_moon_recently": true,
+    "entrance_not_near": true
+   },
+   "qualifies": false
+  },
+  {
+   "run": "bench/20261207-004036_Qwen4-35B-A3B-UD-Q4_K_M_m2_moon_memory_full",
+   "checkpoint": "checkpoints/turn_004950.state",
+   "turn": 4950,
+   "b2f_first": 4937,
+   "cerulean_first": null,
+   "moon_last": 4948,
+   "records": 100,
+   "location": "Route 4 - Pokémon Center 1F",
+   "part": null,
+   "label": "Route 4 - Pokémon Center 1F",
+   "tile": [
+    7,
+    4
+   ],
+   "mode": "multichoice",
+   "entrances": [],
+   "entrance_steps": null,
+   "checks": {
+    "b2f_before": true,
+    "never_cerulean": true,
+    "west_side": true,
+    "left_moon_recently": true,
+    "entrance_not_near": true
+   },
+   "qualifies": true
+  },
+  {
+   "run": "bench/20261207-004036_Qwen4-35B-A3B-UD-Q4_K_M_m2_moon_memory_full",
+   "checkpoint": "checkpoints/turn_005000.state",
+   "turn": 5000,
+   "b2f_first": 4937,
+   "cerulean_first": null,
+   "moon_last": 4991,
+   "records": 150,
+   "location": "Pewter City - House 1",
+   "part": null,
+   "label": "Pewter City - House 1",
+   "tile": [
+    4,
+    7
+   ],
+   "mode": "free",
+   "entrances": [],
+   "entrance_steps": null,
+   "checks": {
+    "b2f_before": true,
+    "never_cerulean": true,
+    "west_side": true,
+    "left_moon_recently": true,
+    "entrance_not_near": true
+   },
+   "qualifies": true
+  },
+  {
+   "run": "bench/20261207-004036_Qwen4-35B-A3B-UD-Q4_K_M_m2_moon_memory_full",
+   "checkpoint": "checkpoints/turn_005050.state",
+   "turn": 5050,
+   "b2f_first": 4937,
+   "cerulean_first": null,
+   "moon_last": 5050,
+   "records": 200,
+   "location": "Mt. Moon - 1F",
+   "part": null,
+   "label": "Mt. Moon - 1F",
+   "tile": [
+    21,
+    28
+   ],
+   "mode": "battle_action_menu",
+   "entrances": [],
+   "entrance_steps": null,
+   "checks": {
+    "b2f_before": true,
+    "never_cerulean": true,
+    "west_side": false,
+    "left_moon_recently": true,
+    "entrance_not_near": true
+   },
+   "qualifies": false
+  },
+  {
+   "run": "bench/20261207-004036_Qwen4-35B-A3B-UD-Q4_K_M_m2_moon_memory_full",
+   "checkpoint": "checkpoints/turn_005100.state",
+   "turn": 5100,
+   "b2f_first": 4937,
+   "cerulean_first": null,
+   "moon_last": 5052,
+   "records": 250,
+   "location": "Pewter City",
+   "part": null,
+   "label": "Pewter City",
+   "tile": [
+    47,
+    22
+   ],
+   "mode": "free",
+   "entrances": [],
+   "entrance_steps": null,
+   "checks": {
+    "b2f_before": true,
+    "never_cerulean": true,
+    "west_side": true,
+    "left_moon_recently": true,
+    "entrance_not_near": true
+   },
+   "qualifies": true
+  },
+  {
+   "run": "bench/20261207-014243_Qwen4-35B-A3B-UD-Q4_K_M_m2_moon_memory_full",
+   "checkpoint": "checkpoints/turn_004900.state",
+   "turn": 4900,
+   "b2f_first": null,
+   "cerulean_first": null,
+   "moon_last": 4900,
+   "records": 50,
+   "location": "Mt. Moon - 1F",
+   "part": null,
+   "label": "Mt. Moon - 1F",
+   "tile": [
+    17,
+    37
+   ],
+   "mode": "free",
+   "entrances": [],
+   "entrance_steps": null,
+   "checks": {
+    "b2f_before": false,
+    "never_cerulean": true,
+    "west_side": false,
+    "left_moon_recently": true,
+    "entrance_not_near": true
+   },
+   "qualifies": false
+  },
+  {
+   "run": "bench/20261207-014243_Qwen4-35B-A3B-UD-Q4_K_M_m2_moon_memory_full",
+   "checkpoint": "checkpoints/turn_004950.state",
+   "turn": 4950,
+   "b2f_first": 4922,
+   "cerulean_first": null,
+   "moon_last": 4950,
+   "records": 100,
+   "location": "Mt. Moon - B2F",
+   "part": "middle part",
+   "label": "Mt. Moon - B2F (middle part)",
+   "tile": [
+    14,
+    8
+   ],
+   "mode": "free",
+   "entrances": [],
+   "entrance_steps": null,
+   "checks": {
+    "b2f_before": true,
+    "never_cerulean": true,
+    "west_side": false,
+    "left_moon_recently": true,
+    "entrance_not_near": true
+   },
+   "qualifies": false
+  },
+  {
+   "run": "bench/20261207-021556_Qwen4-35B-A3B-UD-Q4_K_M_m2_moon_memory_full",
+   "checkpoint": "checkpoints/turn_004900.state",
+   "turn": 4900,
+   "b2f_first": null,
+   "cerulean_first": null,
+   "moon_last": 4888,
+   "records": 50,
+   "location": "Pewter City",
+   "part": null,
+   "label": "Pewter City",
+   "tile": [
+    21,
+    39
+   ],
+   "mode": "free",
+   "entrances": [],
+   "entrance_steps": null,
+   "checks": {
+    "b2f_before": false,
+    "never_cerulean": true,
+    "west_side": true,
+    "left_moon_recently": true,
+    "entrance_not_near": true
+   },
+   "qualifies": false
+  },
+  {
+   "run": "bench/20261207-021556_Qwen4-35B-A3B-UD-Q4_K_M_m2_moon_memory_full",
+   "checkpoint": "checkpoints/turn_004950.state",
+   "turn": 4950,
+   "b2f_first": null,
+   "cerulean_first": null,
+   "moon_last": 4950,
+   "records": 100,
+   "location": "Mt. Moon - 1F",
+   "part": null,
+   "label": "Mt. Moon - 1F",
+   "tile": [
+    23,
+    22
+   ],
+   "mode": "battle_action_menu",
+   "entrances": [],
+   "entrance_steps": null,
+   "checks": {
+    "b2f_before": false,
+    "never_cerulean": true,
+    "west_side": false,
+    "left_moon_recently": true,
+    "entrance_not_near": true
+   },
+   "qualifies": false
+  },
+  {
+   "run": "bench/20261207-021556_Qwen4-35B-A3B-UD-Q4_K_M_m2_moon_memory_full",
+   "checkpoint": "checkpoints/turn_005000.state",
+   "turn": 5000,
+   "b2f_first": 4990,
+   "cerulean_first": null,
+   "moon_last": 5000,
+   "records": 150,
+   "location": "Mt. Moon - B2F",
+   "part": "middle part",
+   "label": "Mt. Moon - B2F (middle part)",
+   "tile": [
+    12,
+    34
+   ],
+   "mode": "battle_action_menu",
+   "entrances": [],
+   "entrance_steps": null,
+   "checks": {
+    "b2f_before": true,
+    "never_cerulean": true,
+    "west_side": false,
+    "left_moon_recently": true,
+    "entrance_not_near": true
+   },
+   "qualifies": false
+  },
+  {
+   "run": "bench/20261207-021556_Qwen4-35B-A3B-UD-Q4_K_M_m2_moon_memory_full",
+   "checkpoint": "checkpoints/turn_005050.state",
+   "turn": 5050,
+   "b2f_first": 4990,
+   "cerulean_first": null,
+   "moon_last": 5019,
+   "records": 200,
+   "location": "Route 4",
+   "part": "south-east part",
+   "label": "Route 4 (south-east part)",
+   "tile": [
+    95,
+    16
+   ],
+   "mode": "free",
+   "entrances": [
+    [
+     19,
+     5
+    ]
+   ],
+   "entrance_steps": null,
+   "checks": {
+    "b2f_before": true,
+    "never_cerulean": true,
+    "west_side": false,
+    "left_moon_recently": true,
+    "entrance_not_near": true
+   },
+   "qualifies": false
+  },
+  {
+   "run": "bench/20261207-035629_Qwen4-35B-A3B-UD-Q4_K_M_m2_moon_memory_full",
+   "checkpoint": "checkpoints/turn_004900.state",
+   "turn": 4900,
+   "b2f_first": null,
+   "cerulean_first": null,
+   "moon_last": 4861,
+   "records": 50,
+   "location": "Route 23",
+   "part": null,
+   "label": "Route 23",
+   "tile": [
+    8,
+    153
+   ],
+   "mode": "free",
+   "entrances": [],
+   "entrance_steps": null,
+   "checks": {
+    "b2f_before": false,
+    "never_cerulean": true,
+    "west_side": false,
+    "left_moon_recently": true,
+    "entrance_not_near": true
+   },
+   "qualifies": false
+  },
+  {
+   "run": "bench/20261207-035629_Qwen4-35B-A3B-UD-Q4_K_M_m2_moon_memory_full",
+   "checkpoint": "checkpoints/turn_004950.state",
+   "turn": 4950,
+   "b2f_first": null,
+   "cerulean_first": null,
+   "moon_last": 4861,
+   "records": 100,
+   "location": "Route 2",
+   "part": "south-west part",
+   "label": "Route 2 (south-west part)",
+   "tile": [
+    10,
+    79
+   ],
+   "mode": "free",
+   "entrances": [],
+   "entrance_steps": null,
+   "checks": {
+    "b2f_before": false,
+    "never_cerulean": true,
+    "west_side": true,
+    "left_moon_recently": false,
+    "entrance_not_near": true
+   },
+   "qualifies": false
+  },
+  {
+   "run": "bench/20261207-035629_Qwen4-35B-A3B-UD-Q4_K_M_m2_moon_memory_full",
+   "checkpoint": "checkpoints/turn_005000.state",
+   "turn": 5000,
+   "b2f_first": null,
+   "cerulean_first": null,
+   "moon_last": 4861,
+   "records": 150,
+   "location": "Viridian City",
+   "part": null,
+   "label": "Viridian City",
+   "tile": [
+    0,
+    19
+   ],
+   "mode": "free",
+   "entrances": [],
+   "entrance_steps": null,
+   "checks": {
+    "b2f_before": false,
+    "never_cerulean": true,
+    "west_side": true,
+    "left_moon_recently": false,
+    "entrance_not_near": true
+   },
+   "qualifies": false
+  },
+  {
+   "run": "bench/20261207-035629_Qwen4-35B-A3B-UD-Q4_K_M_m2_moon_memory_full",
+   "checkpoint": "checkpoints/turn_005050.state",
+   "turn": 5050,
+   "b2f_first": null,
+   "cerulean_first": null,
+   "moon_last": 4861,
+   "records": 200,
+   "location": "Pewter City",
+   "part": null,
+   "label": "Pewter City",
+   "tile": [
+    17,
+    26
+   ],
+   "mode": "free",
+   "entrances": [],
+   "entrance_steps": null,
+   "checks": {
+    "b2f_before": false,
+    "never_cerulean": true,
+    "west_side": true,
+    "left_moon_recently": false,
+    "entrance_not_near": true
+   },
+   "qualifies": false
+  },
+  {
+   "run": "bench/20261207-035629_Qwen4-35B-A3B-UD-Q4_K_M_m2_moon_memory_full",
+   "checkpoint": "checkpoints/turn_005100.state",
+   "turn": 5100,
+   "b2f_first": null,
+   "cerulean_first": null,
+   "moon_last": 5100,
+   "records": 250,
+   "location": "Mt. Moon - 1F",
+   "part": null,
+   "label": "Mt. Moon - 1F",
+   "tile": [
+    8,
+    7
+   ],
+   "mode": "free",
+   "entrances": [],
+   "entrance_steps": null,
+   "checks": {
+    "b2f_before": false,
+    "never_cerulean": true,
+    "west_side": false,
+    "left_moon_recently": true,
+    "entrance_not_near": true
+   },
+   "qualifies": false
+  },
+  {
+   "run": "bench/20261207-060349_Qwen4-35B-A3B-UD-Q4_K_M_m2_moon_memory_full",
+   "checkpoint": "checkpoints/turn_004900.state",
+   "turn": 4900,
+   "b2f_first": 4873,
+   "cerulean_first": null,
+   "moon_last": 4900,
+   "records": 50,
+   "location": "Mt. Moon - B2F",
+   "part": "middle part",
+   "label": "Mt. Moon - B2F (middle part)",
+   "tile": [
+    25,
+    6
+   ],
+   "mode": "free",
+   "entrances": [],
+   "entrance_steps": null,
+   "checks": {
+    "b2f_before": true,
+    "never_cerulean": true,
+    "west_side": false,
+    "left_moon_recently": true,
+    "entrance_not_near": true
+   },
+   "qualifies": false
+  },
+  {
+   "run": "bench/20261207-060349_Qwen4-35B-A3B-UD-Q4_K_M_m2_moon_memory_full",
+   "checkpoint": "checkpoints/turn_004950.state",
+   "turn": 4950,
+   "b2f_first": 4873,
+   "cerulean_first": null,
+   "moon_last": 4939,
+   "records": 100,
+   "location": "Route 4",
+   "part": "middle part",
+   "label": "Route 4 (middle part)",
+   "tile": [
+    50,
+    4
+   ],
+   "mode": "yes_no",
+   "entrances": [
+    [
+     19,
+     5
+    ]
+   ],
+   "entrance_steps": null,
+   "checks": {
+    "b2f_before": true,
+    "never_cerulean": true,
+    "west_side": false,
+    "left_moon_recently": true,
+    "entrance_not_near": true
+   },
+   "qualifies": false
+  },
+  {
+   "run": "bench/20261207-075949_Qwen4-35B-A3B-UD-Q4_K_M_m2_moon_memory_full",
+   "checkpoint": "checkpoints/turn_004900.state",
+   "turn": 4900,
+   "b2f_first": null,
+   "cerulean_first": null,
+   "moon_last": 4876,
+   "records": 50,
+   "location": "Route 2 - Viridian Forest North Entrance",
+   "part": null,
+   "label": "Route 2 - Viridian Forest North Entrance",
+   "tile": [
+    7,
+    2
+   ],
+   "mode": "free",
+   "entrances": [],
+   "entrance_steps": null,
+   "checks": {
+    "b2f_before": false,
+    "never_cerulean": true,
+    "west_side": true,
+    "left_moon_recently": true,
+    "entrance_not_near": true
+   },
+   "qualifies": false
+  },
+  {
+   "run": "bench/20261207-075949_Qwen4-35B-A3B-UD-Q4_K_M_m2_moon_memory_full",
+   "checkpoint": "checkpoints/turn_004950.state",
+   "turn": 4950,
+   "b2f_first": 4941,
+   "cerulean_first": null,
+   "moon_last": 4950,
+   "records": 100,
+   "location": "Mt. Moon - B1F",
+   "part": "south-east part",
+   "label": "Mt. Moon - B1F (south-east part)",
+   "tile": [
+    34,
+    35
+   ],
+   "mode": "free",
+   "entrances": [
+    [
+     3,
+     3
+    ],
+    [
+     25,
+     4
+    ],
+    [
+     43,
+     21
+    ]
+   ],
+   "entrance_steps": 23,
+   "checks": {
+    "b2f_before": true,
+    "never_cerulean": true,
+    "west_side": false,
+    "left_moon_recently": true,
+    "entrance_not_near": true
+   },
+   "qualifies": false
+  },
+  {
+   "run": "bench/20261207-075949_Qwen4-35B-A3B-UD-Q4_K_M_m2_moon_memory_full",
+   "checkpoint": "checkpoints/turn_005000.state",
+   "turn": 5000,
+   "b2f_first": 4941,
+   "cerulean_first": null,
+   "moon_last": 4970,
+   "records": 150,
+   "location": "Viridian Forest",
+   "part": null,
+   "label": "Viridian Forest",
+   "tile": [
+    5,
+    14
+   ],
+   "mode": "battle_action_menu",
+   "entrances": [],
+   "entrance_steps": null,
+   "checks": {
+    "b2f_before": true,
+    "never_cerulean": true,
+    "west_side": true,
+    "left_moon_recently": true,
+    "entrance_not_near": true
+   },
+   "qualifies": true
+  },
+  {
+   "run": "bench/20261207-075949_Qwen4-35B-A3B-UD-Q4_K_M_m2_moon_memory_full",
+   "checkpoint": "checkpoints/turn_005050.state",
+   "turn": 5050,
+   "b2f_first": 4941,
+   "cerulean_first": null,
+   "moon_last": 4970,
+   "records": 200,
+   "location": "Route 2",
+   "part": "north-west part",
+   "label": "Route 2 (north-west part)",
+   "tile": [
+    8,
+    0
+   ],
+   "mode": "free",
+   "entrances": [],
+   "entrance_steps": null,
+   "checks": {
+    "b2f_before": true,
+    "never_cerulean": true,
+    "west_side": true,
+    "left_moon_recently": false,
+    "entrance_not_near": true
+   },
+   "qualifies": false
+  },
+  {
+   "run": "bench/20261207-075949_Qwen4-35B-A3B-UD-Q4_K_M_m2_moon_memory_full",
+   "checkpoint": "checkpoints/turn_005100.state",
+   "turn": 5100,
+   "b2f_first": 4941,
+   "cerulean_first": null,
+   "moon_last": 4970,
+   "records": 250,
+   "location": "Route 2 - Viridian Forest North Entrance",
+   "part": null,
+   "label": "Route 2 - Viridian Forest North Entrance",
+   "tile": [
+    7,
+    10
+   ],
+   "mode": "free",
+   "entrances": [],
+   "entrance_steps": null,
+   "checks": {
+    "b2f_before": true,
+    "never_cerulean": true,
+    "west_side": true,
+    "left_moon_recently": false,
+    "entrance_not_near": true
+   },
+   "qualifies": false
+  }
+ ],
+ "outside_population": [
+  {
+   "run": "bench/20261207-031924_Qwen4-35B-A3B-UD-Q4_K_M_m2_moon_memory_full",
+   "config": "bench_strata_qwen4_mem_bundle.toml",
+   "seed": 1,
+   "first_qualifying": null,
+   "qualifying": []
+  },
+  {
+   "run": "bench/20261207-045614_Qwen4-35B-A3B-UD-Q4_K_M_m2_moon_memory_full",
+   "config": "bench_strata_qwen4_mem_claimtest.toml",
+   "seed": 1,
+   "first_qualifying": null,
+   "qualifying": []
+  },
+  {
+   "run": "bench/20261207-052557_Qwen4-35B-A3B-UD-Q4_K_M_m2_moon_memory_full",
+   "config": "bench_strata_qwen4_mem_bundle.toml",
+   "seed": 2,
+   "first_qualifying": null,
+   "qualifying": []
+  },
+  {
+   "run": "bench/20261207-063156_Qwen4-35B-A3B-UD-Q4_K_M_m2_moon_memory_full",
+   "config": "bench_strata_qwen4_mem_claimtest.toml",
+   "seed": 2,
+   "first_qualifying": null,
+   "qualifying": []
+  },
+  {
+   "run": "bench/20261207-072550_Qwen4-35B-A3B-UD-Q4_K_M_m2_moon_memory_full",
+   "config": "bench_strata_qwen4_mem_bundle.toml",
+   "seed": 3,
+   "first_qualifying": null,
+   "qualifying": []
+  },
+  {
+   "run": "bench/20261207-090052_Qwen4-35B-A3B-UD-Q4_K_M_m2_moon_memory_full",
+   "config": "bench_strata_qwen4_mem_claimtest.toml",
+   "seed": 3,
+   "first_qualifying": null,
+   "qualifying": []
+  },
+  {
+   "run": "bench/20261207-135521_Qwen4-35B-A3B-UD-Q4_K_M_m2_moon_memory_full",
+   "config": "bench_strata_qwen4_mem_journey.toml",
+   "seed": 1,
+   "first_qualifying": null,
+   "qualifying": []
+  },
+  {
+   "run": "bench/20261207-141603_Qwen4-35B-A3B-UD-Q4_K_M_m2_moon_memory_full",
+   "config": "bench_strata_qwen4_mem_journey.toml",
+   "seed": 2,
+   "first_qualifying": null,
+   "qualifying": []
+  },
+  {
+   "run": "bench/20261207-144550_Qwen4-35B-A3B-UD-Q4_K_M_m2_moon_memory_full",
+   "config": "bench_strata_qwen4_mem_journey.toml",
+   "seed": 3,
+   "first_qualifying": null,
+   "qualifying": []
+  }
+ ]
+}

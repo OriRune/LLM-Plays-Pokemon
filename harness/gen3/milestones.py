@@ -79,6 +79,19 @@ cured                  no Pokémon in the party has a status condition (poison, 
 left_place             the map is not the start map
 entered:<MAP_CONST>    the map is ``<MAP_CONST>`` (pret constant: ``entered:MAP_ROUTE2``), and the
                        trial did not start there or has left it since
+entered_now:<MAP>      a reading of this trial is on ``<MAP>`` and the reading before it was not (a
+                       transition into the map seen by this trial: starting there does not count, leaving
+                       and coming back does). Trial-only: a resumed save never hands it over as reached
+                       (``TRIAL_ONLY``), so a save made inside a bench trial that had entered the map still
+                       scores a re-entry, which ``entered:`` (latched as reached before, so never new) does not
+                       (WP5.7)
+on_grass               a reading after which the player stands on tall grass on another tile than the
+                       reading before (a step, a jump, a warp) on any map: the player object's own record
+                       of its tile (``tilemap.player_on_tall_grass``). The adapter judges every settled
+                       press of an act, a walk's steps and detours and auto-advance included, so grass
+                       crossed in the middle of a long walk counts and the condition belongs to the act
+                       (the turn) that took the player there. Turning on the spot does not count; a start
+                       on grass counts at the first step onto grass after it. Trial-only (WP5.7)
 item_gone:<ITEM>       the bag holds fewer of ``<ITEM>`` (its name as the game prints it; case,
                        spaces and underscores ignored: ``item_gone:POTION``) than at the start
 item_gained:<ITEM>     the bag holds more of ``<ITEM>`` than at the start (named as for ``item_gone``:
@@ -153,11 +166,21 @@ CONDITIONS = (
     "healed",
     "cured",
     "left_place",
+    "on_grass",
 )
 """Trial conditions without a parameter, in the order they are reported."""
 
-PARAM_CONDITIONS = ("entered:", "item_gone:", "item_gained:", "level_up:")
+PARAM_CONDITIONS = ("entered:", "entered_now:", "item_gone:", "item_gained:", "level_up:")
 """Prefixes of the conditions that take a parameter."""
+
+TRIAL_ONLY = ("on_grass", "entered_now:")
+"""Conditions that belong to the trial that saw them (WP5.7): never latched as at the start of a trial resumed
+from a save (``is_trial_only``), so an inherited name cannot hide a new one."""
+
+
+def is_trial_only(name: str) -> bool:
+    """A condition a resumed trial never inherits as reached (``TRIAL_ONLY``)."""
+    return name == "on_grass" or (name.startswith("entered_now:") and len(name) > len("entered_now:"))
 
 _OUTCOME_CONDITIONS = {
     "won": ("battle_won",),
@@ -215,6 +238,10 @@ class GameNow:
     """A party member has a status condition; None when a slot could not be read this frame."""
     captures: int | None = None
     """``GAME_STAT_POKEMON_CAPTURES`` (``Reader.pokemon_captures``); None when not read."""
+    grass: bool | None = None
+    """The player stands on tall grass (``tilemap.player_on_tall_grass``); None when not read."""
+    pos: tuple[int, int] | None = None
+    """The player's tile (the save block's position) at this reading."""
     demonstration: bool = False
     """A battle the game plays by itself (``mode.is_demonstration``); only a battle reading says so."""
 
@@ -232,7 +259,8 @@ class Reading(frozenset):
         return self
 
 
-def game_now(snapshot, profile, party=None, mode=None, captures: int | None = None) -> GameNow | None:
+def game_now(snapshot, profile, party=None, mode=None, captures: int | None = None,
+             grass: bool | None = None) -> GameNow | None:
     """The ``GameNow`` of a snapshot, its party and its mode reading; None without party or mode.
     ``captures`` is ``Reader.pokemon_captures()`` read in the same frame (kept out of the snapshot,
     whose dict is in every turn record's facts and compared by replays)."""
@@ -262,11 +290,14 @@ def game_now(snapshot, profile, party=None, mode=None, captures: int | None = No
         levels=levels,
         statused=statused,
         captures=captures,
+        grass=grass,
+        pos=(int(snapshot.x), int(snapshot.y)),
         demonstration=bool(int(debug.get("battle_type", 0) or 0) & DEMONSTRATION_TYPES),
     )
 
 
-def current_milestones(snapshot, profile, party=None, mode=None, captures: int | None = None) -> Reading:
+def current_milestones(snapshot, profile, party=None, mode=None, captures: int | None = None,
+                       grass: bool | None = None) -> Reading:
     """The milestones whose condition holds in this frame. ``snapshot`` is a reader ``Snapshot``.
     With ``party`` (``PartyMon``s) and ``mode`` (a ``ModeState``) the result also carries the
     ``GameNow`` the trial conditions are judged on (with ``captures``, see ``game_now``)."""
@@ -293,7 +324,7 @@ def current_milestones(snapshot, profile, party=None, mode=None, captures: int |
         true.add("reached_pewter_city")
     if badge:
         true.add("boulder_badge")
-    return Reading(true, game_now(snapshot, profile, party, mode, captures))
+    return Reading(true, game_now(snapshot, profile, party, mode, captures, grass))
 
 
 def _rank(name: str) -> tuple[int, int, str]:
@@ -317,6 +348,8 @@ class MilestoneTracker:
         self._left_once = False
         self._battle_demo = False
         self._captures: int | None = None
+        self._last_map: tuple[int, int] | None = None
+        self._last_pos: tuple[int, int] | None = None
 
     def watch(self, names: Iterable[str]) -> None:
         """Judge these conditions from now on (story milestones in ``names`` are ignored: they are
@@ -334,9 +367,10 @@ class MilestoneTracker:
 
     def reset(self, current: Iterable[str] = ()) -> None:
         """Start a trial. ``current`` is what is true in the freshly loaded start state; those
-        milestones are ``at_start`` and never reported as reached. When it is a ``Reading`` with a
-        ``GameNow``, that is the conditions' start; else the next reading that has one is."""
-        self._at_start = frozenset(current)
+        milestones are ``at_start`` and never reported as reached (trial-only conditions excepted:
+        ``TRIAL_ONLY``). When it is a ``Reading`` with a ``GameNow``, that is the conditions' start; else the
+        next reading that has one is."""
+        self._at_start = frozenset(n for n in current if not is_trial_only(n))
         self._reached = []
         self._base = None
         self._battle_on = False
@@ -344,6 +378,7 @@ class MilestoneTracker:
         self._left_once = False
         self._battle_demo = False
         self._captures = None
+        self._last_map = self._last_pos = None
         self._take_base(getattr(current, "now", None))
 
     def _take_base(self, now: GameNow | None) -> None:
@@ -352,6 +387,7 @@ class MilestoneTracker:
             self._battle_on = now.in_battle
             self._battle_demo = now.in_battle and now.demonstration
             self._captures = now.captures
+            self._last_map, self._last_pos = now.map, now.pos
 
     def update(self, current: Iterable[str]) -> list[str]:
         """Latch what is true now. Returns the milestones newly reached by this call, in
@@ -408,8 +444,15 @@ class MilestoneTracker:
         if now.map != base.map:
             true.add("left_place")
             self._left_once = True
+        moved = (now.map, now.pos) != (self._last_map, self._last_pos)
+        if moved and now.grass and now.pos is not None:
+            true.add("on_grass")
         for name in self._watch:
-            if name.startswith("entered:"):
+            if name.startswith("entered_now:"):
+                want = name.split(":", 1)[1]
+                if now.map_constant == want and self._last_map != now.map:
+                    true.add(name)
+            elif name.startswith("entered:"):
                 want = name.split(":", 1)[1]
                 if now.map_constant == want and (base.map_constant != want or self._left_once):
                     true.add(name)
@@ -426,6 +469,7 @@ class MilestoneTracker:
                 before = [lv for sp, lv in base.levels if sp == key]
                 if before and any(sp == key and lv > max(before) for sp, lv in now.levels):
                     true.add(name)
+        self._last_map, self._last_pos = now.map, now.pos
         return true & self._watch
 
     @property

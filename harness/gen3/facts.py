@@ -74,7 +74,7 @@ from harness.gen3.party import (BattleState, PartyMon, STATE_BAD_CHECKSUM, STATE
                                 PARTY_SIZE, battler_line, opponent_line, party_line,
                                 read_battlers, read_party_in_order, switch_chosen)
 from harness.gen3.reader import Reader, Snapshot
-from harness.gen3.tilemap import read_tilemap, render_compact
+from harness.gen3.tilemap import player_on_tall_grass, read_tilemap, render_compact
 
 BADGE_NAMES = ("Boulder", "Cascade", "Thunder", "Rainbow", "Soul", "Marsh", "Volcano", "Earth")
 # Per pocket, so that no pocket is ever left out: until Dec 1, 2026 the cap was 16 items in all, and a bag
@@ -210,8 +210,9 @@ def read_facts(bridge, profile) -> Facts:
     unreadable = [m for m in party if m.state == STATE_BAD_CHECKSUM]
     lag = bool(mode.debug.get("lag"))
     retry = bool(unreadable) or lag
-    milestones_now = frozenset() if lag else current_milestones(snap, profile, party, mode,
-                                                                captures=reader.pokemon_captures())
+    milestones_now = frozenset() if lag else current_milestones(
+        snap, profile, party, mode, captures=reader.pokemon_captures(),
+        grass=player_on_tall_grass(bridge, profile, (snap.x, snap.y)))
     if intro and not lag:   # no story yet; the GameNow stays, so a trial condition can take its start here
         milestones_now = Reading((), milestones_now.now)
 

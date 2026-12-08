@@ -1,0 +1,56 @@
+# WP5.7 arm X1 of the goal_tie experiment (design_v2 §1.4): exactly configs/bench_strata_qwen4_mem_battlerecord.toml
+# (arm X0: the base of the Dec 7 local memory bench plus help.battle_record) plus help.goal_tie, and nothing else
+# (tests/test_bench_tie.py checks that the two resolve to configs one value apart). Under goal_tie, while the player is
+# free in the field, one line ties the first pinned goal, else goal 1, to something reachable; for a catch goal, once a
+# seen text tied wild Pokémon to grass, "Tall grass nearest: (x,y), N steps from here.".
+#   .venv/bin/python tools/bench.py run configs/bench_strata_qwen4_mem_battlerecord.toml configs/bench_strata_qwen4_mem_battlerecord_goaltie.toml --group tie1
+
+[model]
+base_url = "http://127.0.0.1:8080/v1"
+name = "Qwen4-35B-A3B-UD-Q4_K_M"
+temperature = 0.2
+max_tokens = 500
+thinking = "medium"
+thinking_style = "reasoning_effort"
+thinking_max_tokens = 2000
+thinking_reflections = "none"
+# Strata can be ended by earlyoom and restarts in one to three minutes (AGENTS.md, outage wait).
+outage_wait_s = 300
+request_timeout_s = 180.0
+json_schema = false
+
+[help]
+goal_menu = true
+preset = "full"
+notes = false
+commentary = true
+knowledge_base = true
+reflection = true
+side_goals = true
+pathfinder = true
+walk_around = true
+place_notes = true
+thinking_on_demand = true
+explore_target = true
+menu_choice = true
+asked_line = true
+event_log = true
+goal_check = true
+battle_record = true
+goal_tie = true
+
+[run]
+scenario = "open_run"
+trials = 1
+rom_path = "../Pokemon Fire Red.gba"
+runs_dir = "../runs"
+base_seed = 1000
+checkpoint_interval = 50
+
+[prompt]
+# The long game's cap (its memory passed the 200-entry default on Dec 6, 2026); the prompt still shows at most
+# knowledge_shown_tokens of it.
+knowledge_max_entries = 500
+reasoning_turns = 0
+map_style = "rays"
+choice_types = false

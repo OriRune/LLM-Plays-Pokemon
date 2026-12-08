@@ -1,0 +1,103 @@
+{
+ "v": 1,
+ "goals": [
+  "Explore Route 1 and catch more Pokémon",
+  "Reach Viridian City",
+  "Return to Pallet Town to nickname Bulbasaur later if desired"
+ ],
+ "entries": [
+  {
+   "name": "Pallet Town Layout",
+   "text": "My house is at (10,2). Professor Oak's house is next door, likely to the right or left. I am currently at (6,8) facing down.",
+   "written": 3,
+   "changed": 3,
+   "basis": "saw",
+   "place": "Pallet Town"
+  },
+  {
+   "name": "Professor Oak",
+   "text": "He is looking for me and lives next door to my house.",
+   "written": 3,
+   "changed": 3,
+   "basis": "told",
+   "place": "Pallet Town"
+  },
+  {
+   "name": "starter_pokemon",
+   "text": "Received Bulbasaur from Professor Oak in his lab.",
+   "written": 27,
+   "changed": 27,
+   "basis": "saw",
+   "place": "Pallet Town - Professor Oak's Lab"
+  },
+  {
+   "name": "oak_lab_location",
+   "text": "Professor Oak's Lab is located in Pallet Town, accessible from the main street.",
+   "written": 27,
+   "changed": 27,
+   "basis": "saw",
+   "place": "Pallet Town - Professor Oak's Lab"
+  },
+  {
+   "name": "rival_battle",
+   "text": "Defeated Rival Blue's Charmander with Bulbasaur. Bulbasaur is now Lv 6.",
+   "written": 38,
+   "changed": 38,
+   "basis": "saw",
+   "place": "Pallet Town - Professor Oak's Lab"
+  },
+  {
+   "name": "nickname_answer",
+   "text": "Answered NO to the nickname question.",
+   "written": 38,
+   "changed": 38,
+   "basis": "saw",
+   "place": "Pallet Town - Professor Oak's Lab"
+  },
+  {
+   "name": "route1_encounter",
+   "text": "Wild Pidgey Lv 3 encountered on Route 1 at (12,32). Bulbasaur won with Tackle.",
+   "written": 45,
+   "changed": 45,
+   "basis": "saw",
+   "place": "Route 1"
+  }
+ ],
+ "side_goals": [
+  "Check if there are other people in Pallet Town to talk to"
+ ],
+ "goals_written": {
+  "Explore Route 1 and catch more Pokémon": {
+   "turn": 45,
+   "place": "Route 1"
+  },
+  "Reach Viridian City": {
+   "turn": 45,
+   "place": "Route 1"
+  },
+  "Return to Pallet Town to nickname Bulbasaur later if desired": {
+   "turn": 45,
+   "place": "Route 1"
+  }
+ },
+ "side_goals_written": {
+  "Check if there are other people in Pallet Town to talk to": {
+   "turn": 3,
+   "place": "Pallet Town"
+  }
+ },
+ "places": {
+  "Pallet Town": [
+   {
+    "text": "Professor Oak's house is next door to my house in Pallet Town.",
+    "turn": 3
+   }
+  ]
+ },
+ "next": {
+  "text": "I will continue moving up Route 1 to explore further and encounter more Pokémon.",
+  "turn": 45,
+  "start": 46,
+  "place": "Route 1"
+ }
+}

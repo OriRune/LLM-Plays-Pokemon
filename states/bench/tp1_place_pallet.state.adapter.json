@@ -1,0 +1,1368 @@
+{
+ "version": 1,
+ "milestones_at_start": [
+  "left_house",
+  "rival_battle_done",
+  "starter_obtained"
+ ],
+ "milestones_reached": [],
+ "settled": true,
+ "settle_how": "idle",
+ "exploration": {
+  "version": 1,
+  "visits": 13,
+  "acts": 150,
+  "maps": {
+   "3.0": {
+    "name": "Pallet Town",
+    "size": [
+     24,
+     20
+    ],
+    "seen": "ffff1fffff1fffff1fffff7fffff7fffff7fffff7fffff7fffff7fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+    "stood": "001000003000003000f03700103c00181c000814000c1c00fcff000c14001c1400141400fc170010100010f001f0ff0000100000f001005000007000",
+    "edges": [
+     "down",
+     "left",
+     "up"
+    ],
+    "exits": [
+     [
+      6,
+      7,
+      "door",
+      null,
+      true,
+      "Pallet Town - your house 1F",
+      "Pallet Town - your house 1F",
+      "4.0",
+      "4.0",
+      false,
+      3,
+      [
+       3,
+       14,
+       15
+      ]
+     ],
+     [
+      12,
+      0,
+      "edge",
+      "up",
+      true,
+      "Route 1",
+      "Route 1",
+      "3.19",
+      "3.19",
+      false,
+      2,
+      [
+       150
+      ]
+     ],
+     [
+      13,
+      0,
+      "edge",
+      "up",
+      false,
+      null,
+      null,
+      null,
+      null,
+      false,
+      0,
+      []
+     ],
+     [
+      15,
+      7,
+      "door",
+      null,
+      true,
+      "Pallet Town - Rival's House",
+      "Pallet Town - Rival's House",
+      "4.2",
+      "4.2",
+      false,
+      4,
+      [
+       6,
+       9,
+       21,
+       22
+      ]
+     ],
+     [
+      16,
+      13,
+      "door",
+      null,
+      false,
+      null,
+      "Pallet Town - Professor Oak's Lab",
+      null,
+      "4.3",
+      false,
+      1,
+      [
+       40
+      ]
+     ]
+    ],
+    "visit": 13,
+    "people": [
+     [
+      1,
+      "woman",
+      "person",
+      4,
+      9,
+      false,
+      false,
+      false,
+      0,
+      0,
+      null,
+      null,
+      null,
+      false,
+      null
+     ],
+     [
+      2,
+      "fat man",
+      "person",
+      13,
+      17,
+      true,
+      false,
+      false,
+      1,
+      1,
+      "4579c2e36b74",
+      "Technology is incredible!",
+      null,
+      false,
+      null
+     ]
+    ],
+    "signs": [
+     [
+      4,
+      7,
+      "RED's house"
+     ],
+     [
+      5,
+      14,
+      "TRAINER TIPS Press START to open the MENU!"
+     ],
+     [
+      13,
+      7,
+      "BLUE's house"
+     ],
+     [
+      16,
+      16,
+      "OAK POK\u00e9MON RESEARCH LAB"
+     ]
+    ],
+    "sign_reads": [
+     [
+      4,
+      7,
+      1,
+      1,
+      "52b6784a3b67"
+     ],
+     [
+      5,
+      14,
+      1,
+      1,
+      "1394b5512833"
+     ],
+     [
+      13,
+      7,
+      2,
+      2,
+      "499700b3067c"
+     ],
+     [
+      16,
+      16,
+      1,
+      1,
+      "9fc59fbd9ae8"
+     ]
+    ],
+    "sign_tiles": [
+     [
+      4,
+      7,
+      135682128
+     ],
+     [
+      5,
+      14,
+      135682155
+     ],
+     [
+      9,
+      11,
+      135682146
+     ],
+     [
+      13,
+      7,
+      135682137
+     ],
+     [
+      16,
+      16,
+      135682104
+     ]
+    ],
+    "reach": "003000003000fcff3ffcff3f1c3c381c3c381c3c380c1c38fcff3ffcff3ffc1f301c1c30fc1f30fc1f30dcff3ffcff3ffc1f387cf83f7cf83f7cf83f",
+    "reach_visit": 13,
+    "rim": "feff3f0400001000004000000001000004000010000040000000010000040000100000400000000100000400001000004000000001000004000010000040000000010000f8ffff07",
+    "closed": [
+     "left",
+     "right"
+    ]
+   },
+   "3.19": {
+    "name": "Route 1",
+    "size": [
+     24,
+     40
+    ],
+    "seen": "00000000000000000000000000000000000000000000000000000000000000000000f0ff00f0fff8fffff8fffff8fffff8fffff8fffff8fffff8fffff8fffff8fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffcffff",
+    "stood": "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000800000800fc0f00040800040000fc0b00100a00100a00100a00100a00100238ff0be80f08680908680908c00100c81f0878130800120800fe0f001000001000001000001000",
+    "edges": [
+     "down",
+     "left",
+     "right"
+    ],
+    "exits": [
+     [
+      12,
+      39,
+      "edge",
+      "down",
+      true,
+      "Pallet Town",
+      "Pallet Town",
+      "3.0",
+      "3.0",
+      false,
+      2,
+      [
+       150
+      ]
+     ],
+     [
+      13,
+      39,
+      "edge",
+      "down",
+      false,
+      null,
+      null,
+      null,
+      null,
+      false,
+      0,
+      []
+     ]
+    ],
+    "visit": 12,
+    "people": [
+     [
+      1,
+      "clerk",
+      "person",
+      6,
+      28,
+      true,
+      false,
+      false,
+      1,
+      1,
+      "b97445cb6be5",
+      "Hi! I work at a POK\u00e9MON MART.",
+      null,
+      false,
+      null
+     ],
+     [
+      2,
+      "boy",
+      "person",
+      18,
+      16,
+      true,
+      false,
+      false,
+      1,
+      1,
+      "fd1d4dc64c76",
+      "See those ledges along the road?",
+      null,
+      false,
+      null
+     ]
+    ],
+    "signs": [
+     [
+      9,
+      31,
+      "ROUTE 1 PALLET TOWN - VIRIDIAN CITY"
+     ]
+    ],
+    "sign_reads": [
+     [
+      9,
+      31,
+      6,
+      6,
+      "0d99d6379f97"
+     ]
+    ],
+    "sign_tiles": [
+     [
+      9,
+      31,
+      135692123
+     ]
+    ],
+    "reach": "003c00003c00fcff3ffcff3ffcfc3f00003ffcfc3ffcfc3ffcfc3ffcfc3f00fc3ffcfc3ffcff3ffcff3ffcff3f00003ff0033ffcff3ffcff3ffcff3f100600fcff3ffcff3ffcff3ffcff3f00f03f00f003fcff3ffcff3ffcff3ffcff3fc00100fcff3ffcff3ffcff3ffcff3f003000003000003000003000",
+    "rim": "00000000000000000000000000000000000000000000000000000000000000000000000000000000000002000008000020000080000000020000080000200000800000000200000800006000008001000006000018000060000080010000060000180000600000800100000600001800006000008001000006000018000060000080000000e2ffff07"
+   },
+   "4.0": {
+    "name": "Pallet Town - your house 1F",
+    "size": [
+     13,
+     10
+    ],
+    "seen": "fc9ffff3ffffffffffffffffffffffff03",
+    "stood": "00000000100002600004800010f0030000",
+    "edges": [
+     "down",
+     "left",
+     "right",
+     "up"
+    ],
+    "exits": [
+     [
+      4,
+      8,
+      "mat",
+      "down",
+      true,
+      "Pallet Town",
+      "Pallet Town",
+      "3.0",
+      "3.0",
+      false,
+      3,
+      [
+       3,
+       14,
+       15
+      ]
+     ],
+     [
+      10,
+      2,
+      "stairs",
+      "right",
+      false,
+      null,
+      "Pallet Town - your house 2F",
+      null,
+      "4.1",
+      false,
+      1,
+      [
+       1
+      ]
+     ]
+    ],
+    "visit": 6,
+    "people": [
+     [
+      1,
+      "woman",
+      "person",
+      8,
+      4,
+      true,
+      false,
+      false,
+      1,
+      1,
+      "ae82d0a87d6b",
+      "\u2026Right. All boys leave home someday.",
+      "MOM",
+      false,
+      null
+     ]
+    ],
+    "reach": "000000f81fffefe37dbeffe77ffe1f0000",
+    "rim": "f83f002000100018000c000600038001c0006000d0ff07"
+   },
+   "4.1": {
+    "name": "Pallet Town - your house 2F",
+    "size": [
+     12,
+     9
+    ],
+    "seen": "ffffffffffffffffffffffffff0f",
+    "stood": "000000000440800708c000000000",
+    "edges": [
+     "down",
+     "left",
+     "right",
+     "up"
+    ],
+    "exits": [
+     [
+      10,
+      2,
+      "stairs",
+      "left",
+      true,
+      "Pallet Town - your house 1F",
+      null,
+      "4.0",
+      null,
+      false,
+      1,
+      [
+       1
+      ]
+     ]
+    ],
+    "visit": 1,
+    "people": [],
+    "sign_tiles": [
+     [
+      11,
+      1,
+      135695579
+     ]
+    ],
+    "reach": "000000feeccfbeeffbfaeffffe0f",
+    "rim": "fe1f001800068001600018000680016000e8ff01"
+   },
+   "4.2": {
+    "name": "Pallet Town - Rival's House",
+    "size": [
+     13,
+     10
+    ],
+    "seen": "ffeffffdbfffffffffffffffffffffff03",
+    "stood": "00000000000000012000048000f00f0000",
+    "edges": [
+     "down",
+     "left",
+     "right",
+     "up"
+    ],
+    "exits": [
+     [
+      4,
+      8,
+      "mat",
+      "down",
+      true,
+      "Pallet Town",
+      "Pallet Town",
+      "3.0",
+      "3.0",
+      false,
+      4,
+      [
+       6,
+       9,
+       21,
+       22
+      ]
+     ]
+    ],
+    "visit": 8,
+    "people": [
+     [
+      1,
+      "young woman",
+      "person",
+      5,
+      4,
+      true,
+      false,
+      false,
+      1,
+      1,
+      "12fc31cfd2d5",
+      "Hi, RED!",
+      "DAISY",
+      false,
+      null
+     ],
+     [
+      2,
+      "map",
+      "thing",
+      6,
+      4,
+      false,
+      false,
+      false,
+      0,
+      0,
+      null,
+      null,
+      null,
+      false,
+      null
+     ]
+    ],
+    "reach": "000000fcfffffff17ffefffffffe0f0000",
+    "rim": "fe9f004000200010000c000600038001c0006000d0ff07"
+   },
+   "4.3": {
+    "name": "Pallet Town - Professor Oak's Lab",
+    "size": [
+     13,
+     14
+    ],
+    "seen": "ffffffffffffffffffffffffffffffffffffffffffff3f",
+    "stood": "000000000000000c00013c800120000480001000060000",
+    "edges": [
+     "down",
+     "left",
+     "right",
+     "up"
+    ],
+    "exits": [
+     [
+      6,
+      12,
+      "mat",
+      "down",
+      true,
+      "Pallet Town",
+      null,
+      "3.0",
+      null,
+      false,
+      1,
+      [
+       40
+      ]
+     ]
+    ],
+    "visit": 10,
+    "people": [
+     [
+      1,
+      "scientist",
+      "person",
+      3,
+      11,
+      false,
+      false,
+      false,
+      0,
+      0,
+      null,
+      null,
+      null,
+      false,
+      null
+     ],
+     [
+      2,
+      "worker",
+      "person",
+      2,
+      11,
+      false,
+      false,
+      false,
+      0,
+      0,
+      null,
+      null,
+      null,
+      false,
+      null
+     ],
+     [
+      3,
+      "scientist",
+      "person",
+      11,
+      10,
+      false,
+      false,
+      false,
+      0,
+      0,
+      null,
+      null,
+      null,
+      false,
+      null
+     ],
+     [
+      4,
+      "professor",
+      "person",
+      6,
+      3,
+      false,
+      false,
+      false,
+      0,
+      0,
+      null,
+      null,
+      null,
+      false,
+      null
+     ],
+     [
+      5,
+      "item ball",
+      "thing",
+      8,
+      4,
+      true,
+      true,
+      false,
+      1,
+      1,
+      "b515c5f5bdce",
+      "I see! BULBASAUR is your choice. It's very...",
+      null,
+      false,
+      null
+     ],
+     [
+      6,
+      "item ball",
+      "thing",
+      9,
+      4,
+      false,
+      false,
+      false,
+      0,
+      0,
+      null,
+      null,
+      null,
+      false,
+      null
+     ],
+     [
+      7,
+      "item ball",
+      "thing",
+      10,
+      4,
+      false,
+      true,
+      false,
+      0,
+      0,
+      null,
+      null,
+      null,
+      false,
+      null
+     ],
+     [
+      8,
+      "spiky-haired boy",
+      "person",
+      5,
+      7,
+      false,
+      true,
+      false,
+      0,
+      0,
+      null,
+      null,
+      null,
+      false,
+      null
+     ],
+     [
+      9,
+      "small red device",
+      "thing",
+      4,
+      1,
+      false,
+      false,
+      false,
+      0,
+      0,
+      null,
+      null,
+      null,
+      false,
+      null
+     ],
+     [
+      10,
+      "small red device",
+      "thing",
+      5,
+      1,
+      false,
+      false,
+      false,
+      0,
+      0,
+      null,
+      null,
+      null,
+      false,
+      null
+     ]
+    ],
+    "sign_tiles": [
+     [
+      6,
+      1,
+      135700081
+     ],
+     [
+      7,
+      1,
+      135700090
+     ]
+    ],
+    "reach": "000000fc7fdf8f8ff3ffffffffe0e0ffffdffbefff0000",
+    "rim": "febf006000300018000c000600038001c0006000300018000c000600fd7f"
+   }
+  },
+  "stays": {
+   "places": {
+    "3.0": [
+     "Pallet Town",
+     6,
+     [
+      "3.0",
+      40,
+      55,
+      1,
+      0,
+      [
+       [
+        2,
+        "person",
+        false
+       ]
+      ],
+      [
+       2,
+       "person",
+       "fat man",
+       null,
+       "Technology is incredible!"
+      ]
+     ]
+    ],
+    "3.19": [
+     "Route 1",
+     1,
+     [
+      "3.19",
+      55,
+      150,
+      2,
+      0,
+      [
+       [
+        1,
+        "person",
+        false
+       ],
+       [
+        2,
+        "person",
+        false
+       ]
+      ],
+      [
+       2,
+       "person",
+       "boy",
+       null,
+       "See those ledges along the road?"
+      ]
+     ]
+    ],
+    "4.0": [
+     "Pallet Town - your house 1F",
+     2,
+     [
+      "4.0",
+      14,
+      15,
+      0,
+      0,
+      [],
+      null
+     ]
+    ],
+    "4.1": [
+     "Pallet Town - your house 2F",
+     1,
+     [
+      "4.1",
+      0,
+      1,
+      0,
+      0,
+      [],
+      null
+     ]
+    ],
+    "4.2": [
+     "Pallet Town - Rival's House",
+     2,
+     [
+      "4.2",
+      21,
+      22,
+      0,
+      0,
+      [],
+      null
+     ]
+    ],
+    "4.3": [
+     "Pallet Town - Professor Oak's Lab",
+     1,
+     [
+      "4.3",
+      26,
+      40,
+      0,
+      1,
+      [
+       [
+        5,
+        "thing",
+        false
+       ]
+      ],
+      [
+       5,
+       "thing",
+       "item ball",
+       null,
+       "I see! BULBASAUR is your choice. It's very..."
+      ]
+     ]
+    ]
+   },
+   "crossings": [
+    [
+     "4.1",
+     "4.0",
+     1
+    ],
+    [
+     "4.0",
+     "3.0",
+     3
+    ],
+    [
+     "3.0",
+     "4.2",
+     6
+    ],
+    [
+     "4.2",
+     "3.0",
+     9
+    ],
+    [
+     "3.0",
+     "4.0",
+     14
+    ],
+    [
+     "4.0",
+     "3.0",
+     15
+    ],
+    [
+     "3.0",
+     "4.2",
+     21
+    ],
+    [
+     "4.2",
+     "3.0",
+     22
+    ],
+    [
+     "3.0",
+     "4.3",
+     26
+    ],
+    [
+     "4.3",
+     "3.0",
+     40
+    ],
+    [
+     "3.0",
+     "3.19",
+     55
+    ],
+    [
+     "3.19",
+     "3.0",
+     150
+    ]
+   ],
+   "current": [
+    "3.0",
+    150,
+    null,
+    0,
+    0,
+    [],
+    null
+   ]
+  },
+  "targets": {
+   "held": {
+    "3.0": [
+     3,
+     [
+      17,
+      2
+     ],
+     [
+      17,
+      2
+     ],
+     150,
+     1,
+     150,
+     7,
+     null,
+     7,
+     0
+    ],
+    "3.19": [
+     2,
+     "left",
+     [
+      7,
+      21
+     ],
+     141,
+     6,
+     149,
+     20,
+     -1,
+     27,
+     2
+    ],
+    "4.0": [
+     3,
+     [
+      4,
+      5
+     ],
+     [
+      4,
+      5
+     ],
+     14,
+     1,
+     14,
+     3,
+     null,
+     3,
+     0
+    ],
+    "4.1": [
+     1,
+     [
+      10,
+      2
+     ],
+     [
+      10,
+      2
+     ],
+     0,
+     1,
+     0,
+     8,
+     null,
+     8,
+     0
+    ],
+    "4.2": [
+     2,
+     "right",
+     [
+      6,
+      7
+     ],
+     6,
+     4,
+     21,
+     3,
+     11,
+     3,
+     0
+    ],
+    "4.3": [
+     1,
+     [
+      6,
+      12
+     ],
+     [
+      6,
+      12
+     ],
+     39,
+     1,
+     39,
+     5,
+     null,
+     5,
+     0
+    ]
+   },
+   "done": [
+    [
+     "3.19",
+     2,
+     "up",
+     141
+    ]
+   ]
+  }
+ },
+ "battles": {
+  "fought": [
+   4,
+   16,
+   19
+  ],
+  "current": null,
+  "pending": null
+ },
+ "events": {
+  "acts": 0,
+  "events": [],
+  "milestones": [
+   "left_house",
+   "rival_battle_done",
+   "starter_obtained"
+  ]
+ },
+ "arrivals": {
+  "3.0": 0,
+  "3.19": 0,
+  "4.0": 0,
+  "4.1": 0,
+  "4.2": 0,
+  "4.3": 0
+ },
+ "status_ages": {},
+ "learned": {
+  "foes": {},
+  "mine": [],
+  "items": {},
+  "got": {},
+  "story": [],
+  "battles": {
+   "wild": {},
+   "trainer": {}
+  },
+  "events_seen": []
+ },
+ "clues": {
+  "texts": [
+   [
+    "MOM: \u2026Right. All boys leave home someday. It said so on TV. Oh, yes. PROF. OAK, next door, was looking for you.",
+    "Pallet Town - your house 1F",
+    -148,
+    -148,
+    null,
+    null,
+    1
+   ],
+   [
+    "DAISY: Hi, RED! My brother, BLUE, is out at Grandpa's LAB.",
+    "Pallet Town - Rival's House",
+    -143,
+    -143,
+    null,
+    null,
+    1
+   ],
+   [
+    "BLUE's house",
+    "Pallet Town",
+    -133,
+    -145,
+    null,
+    null,
+    2
+   ],
+   [
+    "OAK: Hey! Wait! Don't go out! OAK: It's unsafe! Wild POK\u00e9MON live in tall grass! You need your own POK\u00e9MON for your protection. I know! Here, come with me! BLUE: Gramps! I'm fed up with waiting! OAK: BLUE? Let me think\u2026 Oh, that's right, I told you to come! Just wait! Here, RED. There are three POK\u00e9MON here. Haha! The POK\u00e9MON are held inside these POK\u00e9 BALLS. When I was young, I was a serious POK\u00e9MON TRAINER. But now, in my old age, I have only these three left. You can have one. Go on, choose! BLUE: Hey! Gramps! No fair! What about me? OAK: Be patient, BLUE. You can have one, too!",
+    "Pallet Town - Professor Oak's Lab",
+    -124,
+    -124,
+    null,
+    null,
+    1
+   ],
+   [
+    "I see! BULBASAUR is your choice. It's very easy to raise.",
+    "Pallet Town - Professor Oak's Lab",
+    -123,
+    -123,
+    null,
+    null,
+    1
+   ],
+   [
+    "This POK\u00e9MON is really quite energetic! RED received the BULBASAUR from PROF. OAK!",
+    "Pallet Town - Professor Oak's Lab",
+    -122,
+    -122,
+    null,
+    null,
+    1
+   ],
+   [
+    "BLUE: I'll take this one, then! BLUE received the CHARMANDER from PROF. OAK!",
+    "Pallet Town - Professor Oak's Lab",
+    -120,
+    -120,
+    null,
+    null,
+    1
+   ],
+   [
+    "BLUE: Wait, RED! Let's check out our POK\u00e9MON! Come on, I'll take you on! OAK: Oh, for Pete's sake\u2026 So pushy, as always. RED. You've never had a POK\u00e9MON battle before, have you? A POK\u00e9MON battle is when TRAINERS pit their POK\u00e9MON against each other. The TRAINER that makes the other TRAINER's POK\u00e9MON faint by lowering their HP to \u201c0,\u201d wins. But rather than talking about it, you'll learn more from experience. Try battling and see for yourself.",
+    "Pallet Town - Professor Oak's Lab",
+    -118,
+    -118,
+    null,
+    null,
+    1
+   ],
+   [
+    "OAK: Inflicting damage on the foe is the key to any battle.",
+    "Pallet Town - Professor Oak's Lab",
+    -117,
+    -117,
+    null,
+    null,
+    1
+   ],
+   [
+    "BLUE: Yeah! Am I great or what? OAK: Hm\u2026 How disappointing\u2026 If you win, you earn prize money, and your POK\u00e9MON grow. But if you lose, RED, you end up paying prize money\u2026 However, since you had no warning this time, I'll pay for you. But things won't be this way once you step outside these doors. That's why you must strengthen your",
+    "Pallet Town - Professor Oak's Lab",
+    -112,
+    -112,
+    null,
+    null,
+    1
+   ],
+   [
+    "BLUE: Okay! I'll make my POK\u00e9MON battle to toughen it up! RED! Gramps! Smell you later!",
+    "Pallet Town - Professor Oak's Lab",
+    -111,
+    -111,
+    null,
+    null,
+    1
+   ],
+   [
+    "OAK POK\u00e9MON RESEARCH LAB",
+    "Pallet Town",
+    -108,
+    -108,
+    null,
+    null,
+    1
+   ],
+   [
+    "TRAINER TIPS Press START to open the MENU!",
+    "Pallet Town",
+    -103,
+    -103,
+    null,
+    null,
+    1
+   ],
+   [
+    "RED's house",
+    "Pallet Town",
+    -100,
+    -100,
+    null,
+    null,
+    1
+   ],
+   [
+    "Technology is incredible! You can now store and recall items and POK\u00e9MON as data via PC.",
+    "Pallet Town",
+    -97,
+    -97,
+    null,
+    null,
+    1
+   ],
+   [
+    "Hi! I work at a POK\u00e9MON MART. It's part of a convenient chain selling all sorts of items. Please, visit us in VIRIDIAN CITY. I know, I'll give you a sample. Here you go! Obtained the POTION! RED put the POTION away in the BAG's ITEMS POCKET.",
+    "Route 1",
+    -63,
+    -63,
+    null,
+    null,
+    1
+   ],
+   [
+    "See those ledges along the road? It's a bit scary, but you can jump from them. You can get back to PALLET TOWN quicker that way.",
+    "Route 1",
+    -15,
+    -15,
+    null,
+    null,
+    1
+   ],
+   [
+    "ROUTE 1 PALLET TOWN - VIRIDIAN CITY",
+    "Route 1",
+    -6,
+    -84,
+    null,
+    null,
+    6
+   ]
+  ]
+ },
+ "battle_record": {
+  "battles": [
+   {
+    "act": -94,
+    "place": "Route 1",
+    "species": "Pidgey",
+    "catching": false,
+    "ball": null,
+    "last_used": "you",
+    "fainted_after": "you",
+    "outcome": "won",
+    "closed": -86
+   },
+   {
+    "act": -76,
+    "place": "Route 1",
+    "species": "Rattata",
+    "catching": true,
+    "ball": null,
+    "last_used": "you",
+    "fainted_after": "you",
+    "outcome": "won",
+    "closed": -72
+   },
+   {
+    "act": -68,
+    "place": "Route 1",
+    "species": "Rattata",
+    "catching": true,
+    "ball": null,
+    "last_used": "you",
+    "fainted_after": "you",
+    "outcome": "won",
+    "closed": -65
+   },
+   {
+    "act": -54,
+    "place": "Route 1",
+    "species": "Pidgey",
+    "catching": true,
+    "ball": null,
+    "last_used": "you",
+    "fainted_after": "you",
+    "outcome": "won",
+    "closed": -43
+   },
+   {
+    "act": -42,
+    "place": "Route 1",
+    "species": "Rattata",
+    "catching": true,
+    "ball": null,
+    "last_used": "you",
+    "fainted_after": "you",
+    "outcome": "won",
+    "closed": -35
+   },
+   {
+    "act": -23,
+    "place": "Route 1",
+    "species": "Rattata",
+    "catching": true,
+    "ball": null,
+    "last_used": "you",
+    "fainted_after": "you",
+    "outcome": "won",
+    "closed": -20
+   },
+   {
+    "act": -14,
+    "place": "Route 1",
+    "species": "Rattata",
+    "catching": true,
+    "ball": null,
+    "last_used": "you",
+    "fainted_after": "you",
+    "outcome": "won",
+    "closed": -11
+   },
+   {
+    "act": -4,
+    "place": "Route 1",
+    "species": "Rattata",
+    "catching": true,
+    "ball": null,
+    "last_used": "you",
+    "fainted_after": "you",
+    "outcome": "won",
+    "closed": -1
+   }
+  ],
+  "current": null,
+  "last_catch": null,
+  "catching": true
+ }
+}

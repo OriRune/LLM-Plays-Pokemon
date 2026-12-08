@@ -225,7 +225,7 @@ from harness.gen3.mode import choice_text, is_demonstration
 from harness.gen3.parts import PartsBook
 from harness.gen3.icons import IconCache
 from harness.gen3.learned import DEFAULT_TOKENS as KNOWLEDGE_TOKENS, Learned, reading_from_data
-from harness.gen3.milestones import MilestoneTracker
+from harness.gen3.milestones import MilestoneTracker, is_trial_only
 from harness.gen3.places import PlaceGuide
 from harness.gen3.profiles import profile_for
 from harness.gen3.reader import Reader
@@ -1111,7 +1111,7 @@ class Gen3Adapter:
         ``milestones()`` is empty and none of them is reported again; the exploration memory
         and the species fought (``battles.py``) are the checkpoint's alone, or empty when
         ``keep_memory`` is false. No frame passes.
-        Returns the milestones already reached, in story order."""
+        Returns the milestones already reached, in story order (trial-only conditions left out: WP5.7)."""
         self.explorer.reset()
         self._battle_watch.fought = set()
         self.events.reset()
@@ -1130,7 +1130,9 @@ class Gen3Adapter:
             self.wild_record.reset()
             self._arrivals = {}
             self.events.milestones |= set(self.tracker.all_true())
-        before = list(self.tracker.all_true())
+        # a trial-only condition (``milestones.TRIAL_ONLY``: on_grass, entered_now:) belongs to the trial that saw
+        # it: never handed over, so the loop does not take it for a milestone reached before (WP5.7)
+        before = [n for n in self.tracker.all_true() if not is_trial_only(n)]
         self.tracker.reset(before)
         return before
 

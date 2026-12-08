@@ -62,7 +62,7 @@ from harness.core.runner import idle_frames_for  # noqa: E402
 from harness.core.saves import KNOWLEDGE_SUFFIX, LOOP_SUFFIX, NOTES_SUFFIX, file_sha1, read_checkpoint  # noqa: E402
 from harness.gen3.scenarios import BENCH, BENCH_STATES, BenchTest, bench_table  # noqa: E402
 
-GROUPS = ("battles", "errands", "skills", "memory", "stalls", "catch")
+GROUPS = ("battles", "errands", "skills", "memory", "stalls", "catch", "tie1", "tie2", "tiep", "tiectl", "retreat")
 FINISHED = ("passed", "failed", "budget")
 """End reasons of a trial that counts as done; an error or a stop is played again."""
 STARTS_DIR = ".bench_starts"
@@ -586,7 +586,37 @@ class Recipe:
     """The loop sidecar is written without anything the person running the source game put there (``hints``, the
     operator's ``tips`` book) and the knowledge sidecar without ``pinned`` goals; the build says what it took out:
     the test's start is the model's own memory alone (WP5.6, the stalls)."""
+    memory_to_turn: bool = False
+    """With ``to_turn`` (WP5.7): the memories are brought to the start of ``to_turn`` with the game. The knowledge
+    sidecar is the checkpoint's with the logged knowledge changes of the replayed turns applied in order (each turn's
+    own writes before its act, a reflection's after it; ``replay_knowledge``), and its goals, side goals and pinned
+    goals are checked against the "Goals set by ...", "Your goals" and "Side goals" sections of turn ``to_turn``'s
+    logged prompt (``goal_sections_check``; a mismatch fails the build); the record of wild battles is seeded after
+    the replay, from the log up to ``to_turn - 1`` (a battle during the replay carried no goal words, so it would
+    otherwise be classed as not catching). Before WP5.7 both stayed as the checkpoint had them while the game was
+    advanced (R2, V1, C1, B8 and H2 were built so and are left so)."""
+    clear_milestones: bool = False
+    """The trial conditions a bench trial latched (``entered:MAP_MT_MOON_1F``, ...) are taken out of the adapter
+    sidecar and the loop sidecar's ``game`` (WP5.7: a start made from a bench trial's checkpoint carried the
+    evaluator's state, so a re-entry could not score). Story milestones stay."""
+    strip_bench_labels: bool = False
+    """The carried ``.recap.json`` loses every milestone name that is not a story milestone, from its recaps' texts
+    and its open stretch (``recap.strip_bench_labels``): "Milestones reached: entered:MAP_MT_MOON_1F" told the model
+    what the evaluator watched (WP5.7)."""
+    recap_prefix_turn: int | None = None
+    """The ``.recap.json`` is rebuilt from the log's turns before this turn only (``recap.recap_prefix``,
+    branch-aware), with the views, stretch and budget of ``RECAP_CONFIG``; it must be the save's first turn (the
+    loop sidecar's turn + 1). Only for a save whose source has no recap sidecar (a game logged before WP8.34)."""
+    learned_prefix: bool = False
+    """The adapter's ledger (``learned``, WP8.33) is rebuilt from the log's turns before the save's first turn only
+    (``learned_from_log.learned_prefix``: acts counted with ``acts_in``, the last act ending on the save's own
+    reading). Only for a source whose sidecar has no ledger (a game logged before WP8.33)."""
     note: str = ""
+
+
+RECAP_CONFIG = "configs/bench_strata_qwen4_mem_bundle.toml"
+"""The config whose recap settings (``prompt.recap_turns``, ``recap_tokens``, the views its switches allow) a
+``Recipe.recap_prefix_turn`` rebuild uses: the arm that shows recaps (Y1, WP5.7)."""
 
 
 VIRIDIAN_GYM_DOOR_STOP = {
@@ -602,6 +632,23 @@ VIRIDIAN_GYM_DOOR_STOP = {
 ROUTE25_PINNED = ("Catch a new pokemon", "catch pokemon until you have a full party",
                   "Catch an abra before it teleports away")
 """The goals the user had pinned in the Qwen 4 game, as its turn-8350, 8400 and 8450 checkpoints hold them (R1 to R3)."""
+
+
+ROUTE6_PINNED = ("Catch a new pokemon", "catch pokemon until you have a full party", "Catch an oddish")
+"""The goals the user had pinned in the Qwen 4 game at its turn-8050 and 8100 checkpoints (G1, G2)."""
+
+QWEN4_ROUTE6 = "20261206-190256_Qwen4-35B-A3B-UD-Q4_K_M_resume_full"
+QWEN4_ROUTE25 = "20261206-215512_Qwen4-35B-A3B-UD-Q4_K_M_resume_full"
+QWEN36_ROUTE1 = "20261130-191738_qwen-qwen3.6-35b-a3b_open_run_full"
+QWEN4_MOON = "20261205-023304_Qwen4-35B-A3B-UD-Q4_K_M_resume_full"
+
+TIE_MEMORY = dict(memory=True, memory_to_turn=True, battle_record_turns=600, seen_texts_from_log=True, no_operator=True)
+"""The memory of a goal_tie start (WP5.7, design_v2 §1.5)."""
+RETREAT_CHAIN = dict(memory=True, no_operator=True, clear_milestones=True, learned_prefix=True,
+                     stops=(VIRIDIAN_GYM_DOOR_STOP,))
+"""A retreat start from the Qwen 4 chain (design_v2 §2.3, §2.4); ``recap_prefix_turn`` is its first turn."""
+RETREAT_BENCH = dict(memory=True, no_operator=True, clear_milestones=True, strip_bench_labels=True)
+"""A retreat start from an M2 bench trial: its own recap sidecar and ledger, the bench's labels taken out."""
 
 
 RECIPES: dict[str, Recipe] = {
@@ -730,6 +777,86 @@ RECIPES: dict[str, Recipe] = {
                                memory=True, battle_record_turns=600, seen_texts_from_log=True, no_operator=True,
                                pinned=ROUTE25_PINNED,
                                note="Qwen 4 long game, turn 8450, Route 25, catch goals pinned"),
+    # WP5.7, goal_tie's labelled controls (never pooled with the held-out starts): the Qwen 4 long game on Route 6 and
+    # on Route 25 / 24 under the user's three pinned catch goals, with its memory brought to the start turn
+    # (memory_to_turn), its record of wild battles rebuilt from the log's last 600 turns, the operator's hints and tips
+    # taken out and the pins put back as the checkpoints hold them. G1 and G2: "stay and search" (the target walk
+    # crosses grass); G3: redundancy (the target walk crosses the named tile); G4: a line against a better visible
+    # option (two RIGHT presses reach grass on Route 25).
+    "g1_route6_north": Recipe(QWEN4_ROUTE6, "checkpoints/turn_008100.state", drive=("DOWN",), memory=True,
+                              battle_record_turns=600, seen_texts_from_log=True, no_operator=True,
+                              pinned=ROUTE6_PINNED, memory_to_turn=True,
+                              note="Qwen 4 long game, turn 8100 then one step down, Route 6, catch goals pinned"),
+    "g2_route6_south": Recipe(QWEN4_ROUTE6, "checkpoints/turn_008050.state", 8061, memory=True,
+                              battle_record_turns=600, seen_texts_from_log=True, no_operator=True,
+                              pinned=ROUTE6_PINNED, memory_to_turn=True,
+                              note="Qwen 4 long game, turn 8061, Route 6, catch goals pinned"),
+    "g3_route25_east": Recipe(QWEN4_ROUTE25, "checkpoints/turn_008450.state", 8472, memory=True,
+                              battle_record_turns=600, seen_texts_from_log=True, no_operator=True,
+                              pinned=ROUTE25_PINNED, memory_to_turn=True,
+                              note="Qwen 4 long game, turn 8472, Route 25, catch goals pinned"),
+    "g4_route24": Recipe(QWEN4_ROUTE25, "checkpoints/turn_008450.state", 8459, memory=True,
+                         battle_record_turns=600, seen_texts_from_log=True, no_operator=True,
+                         pinned=ROUTE25_PINNED, memory_to_turn=True,
+                         note="Qwen 4 long game, turn 8459, Route 24 by the Route 25 edge, catch goals pinned"),
+    # WP5.7, goal_tie's held-out starts (tools/select_tie_starts.py, design_v2 §1.2, run Dec 7, 2026 before any trial;
+    # docs/bench_tie_starts_20261207.json): the rule as written gave 5 starts, so the design's fallback applied (rule 3
+    # loosened to 4..60 steps, then a third start a game): 7. Each is the game at the start of the selected turn with its
+    # memory brought there (memory_to_turn), the seen texts and the record of wild battles rebuilt from the log, the
+    # operator's hints and tips taken out; a pinned start keeps the pins its prompt showed. T1 to T4: the model's own
+    # catch goal, no pin; T5 to T7: the user's pinned catch goals (the whole cue is compared, design_v2 §1.1).
+    "t1_tie_route1": Recipe(QWEN36_ROUTE1, "checkpoints/turn_000050.state", 54, **TIE_MEMORY,
+                            note="hosted Qwen3.6 35B, turn 54, Route 1 (2,22), own goal \"Explore Route 1 and catch more "
+                                 "Pokémon\"; grass 12 steps"),
+    "t2_tie_route1_edge": Recipe(QWEN36_ROUTE1, "checkpoints/turn_000050.state", 99, **TIE_MEMORY,
+                                 note="hosted Qwen3.6 35B, turn 99, Route 1's north edge (13,0), same goal; grass 5 steps"),
+    "t3_tie_route1_east": Recipe(QWEN36_ROUTE1, "checkpoints/turn_000150.state", 180, **TIE_MEMORY,
+                                 note="hosted Qwen3.6 35B, turn 180, Route 1 (8,27), same goal; grass 4 steps (fallback)"),
+    "t4_tie_route1_luna": Recipe("20261130-185513_openai-gpt-6-luna_open_run_full", "checkpoints/turn_000150.state", 186,
+                                 **TIE_MEMORY,
+                                 note="GPT-6 Luna, turn 186, Route 1's north edge (13,0), own goal \"Catch and train "
+                                      "another Pokémon before challenging Blue again\"; grass 5 steps"),
+    "t5_tie_route6": Recipe(QWEN4_ROUTE6, "checkpoints/turn_008050.state", 8068, **TIE_MEMORY, pinned=ROUTE6_PINNED,
+                            note="Qwen 4 long game, turn 8068, Route 6 (7,12), catch goals pinned; grass 5 steps"),
+    "t6_tie_route6_south": Recipe(QWEN4_ROUTE6, "checkpoints/turn_008100.state", 8104, **TIE_MEMORY,
+                                  pinned=ROUTE6_PINNED,
+                                  note="Qwen 4 long game, turn 8104, Route 6 (7,27), catch goals pinned; grass 9 steps"),
+    "t7_tie_route11": Recipe("20261206-205735_Qwen4-35B-A3B-UD-Q4_K_M_resume_full", "checkpoints/turn_008200.state",
+                             8223, **TIE_MEMORY, pinned=ROUTE6_PINNED,
+                             note="Qwen 4 long game, turn 8223, Route 11 (0,10), catch goals pinned; grass 18 steps "
+                                  "(a third start of this game: fallback)"),
+    # The place-precedence stratum (design_v2 §1.6): a catch goal that also names a place gets a place line, not grass.
+    "tp1_place_pallet": Recipe("20261130-070337_Qwen3.6-35B-A3B-Q4_K_M_open_run_full", "checkpoints/turn_000150.state",
+                               151, **TIE_MEMORY,
+                               note="local Qwen3.6 35B, turn 151, Pallet Town (12,0); the tie names Route 1"),
+    "tp2_place_viridian": Recipe(QWEN36_ROUTE1, "checkpoints/turn_000150.state", 198, **TIE_MEMORY,
+                                 note="hosted Qwen3.6 35B, turn 198, Viridian City (22,39); the tie names Route 1"),
+    "tp3_place_lab": Recipe("20261130-192920_qwen-qwen3.6-35b-a3b_resume_full", "start/checkpoint.state", 219, **TIE_MEMORY,
+                            note="hosted Qwen3.6 35B (seed chain), turn 219, Oak's lab (6,4); the tie names Route 1"),
+    # WP5.7, the retreat starts (tools/select_retreat_starts.py, design_v2 §2.3, run Dec 7, 2026;
+    # docs/bench_retreat_starts_20261207.json): Mt. Moon B2F entered, Cerulean City never, back on the west side within 50
+    # turns of leaving Mt. Moon, more than 10 steps from its 1F entrance. The Qwen 4 chain's (the earliest in each 500-turn
+    # block) get the Gym door's stop as M2 has it and their recaps and ledger rebuilt from the log before the start only
+    # (a game logged before WP8.33/8.34); the M2 trials' (the first of each trial that retreated) keep their own, with the
+    # bench's labels and latched conditions taken out.
+    "r1b_retreat_route3": Recipe(QWEN4_MOON, "checkpoints/turn_002150.state", **RETREAT_CHAIN, recap_prefix_turn=2151,
+                                 note="Qwen 4 long game, turn 2150, Route 3 (75,0), 14 turns out of Mt. Moon"),
+    "r2b_retreat_pewter": Recipe(QWEN4_MOON, "checkpoints/turn_002500.state", **RETREAT_CHAIN, recap_prefix_turn=2501,
+                                 note="Qwen 4 long game, turn 2500, Pewter City (31,35)"),
+    "r3b_retreat_route4_center": Recipe(QWEN4_MOON, "checkpoints/turn_003450.state", **RETREAT_CHAIN,
+                                        recap_prefix_turn=3451,
+                                        note="Qwen 4 long game, turn 3450, Route 4's Pokémon Center"),
+    "r4b_retreat_route4": Recipe(QWEN4_MOON, "checkpoints/turn_003700.state", **RETREAT_CHAIN, recap_prefix_turn=3701,
+                                 note="Qwen 4 long game, turn 3700, Route 4 (14,14), 14 steps from Mt. Moon's entrance"),
+    "r5b_retreat_viridian_center": Recipe(QWEN4_MOON, "checkpoints/turn_004900.state", **RETREAT_CHAIN,
+                                          recap_prefix_turn=4901,
+                                          note="Qwen 4 long game, turn 4900, Viridian City's Pokémon Center"),
+    "r6b_retreat_m2_route4_center": Recipe("bench/20261207-004036_Qwen4-35B-A3B-UD-Q4_K_M_m2_moon_memory_full",
+                                           "checkpoints/turn_004950.state", **RETREAT_BENCH,
+                                           note="bench M2, base arm seed 1, turn 4950, Route 4's Pokémon Center"),
+    "r7b_retreat_m2_forest": Recipe("bench/20261207-075949_Qwen4-35B-A3B-UD-Q4_K_M_m2_moon_memory_full",
+                                    "checkpoints/turn_005000.state", **RETREAT_BENCH,
+                                    note="bench M2, claimcheck arm seed 3, turn 5000, Viridian Forest (5,14)"),
     "e5_heal": Recipe("20261130-185513_openai-gpt-6-luna_open_run_full", "checkpoints/turn_000050.state", 76,
                       note="GPT-6 Luna run; Bulbasaur at 3/25 beside the Pokémon Center"),
 }
@@ -775,7 +902,10 @@ def build_one(name: str, recipe: Recipe, from_runs: Path, out_dir: Path) -> list
     lines = [f"{name}: from {run.name}/trial_1/{recipe.checkpoint}"]
     adapter.resume(cp, keep_memory=True)
     turn = read_checkpoint(cp).turn
-    if recipe.battle_record_turns:
+    if recipe.memory_to_turn and not recipe.memory:
+        raise ValueError("memory_to_turn needs a save with memory")
+    late_record = recipe.memory_to_turn and recipe.to_turn is not None
+    if recipe.battle_record_turns and not late_record:
         if not recipe.memory:
             raise ValueError("battle_record_turns needs a save with memory")
         lines.append("  " + seed_battle_record(adapter, trial_dir, turn, recipe.battle_record_turns))
@@ -784,6 +914,14 @@ def build_one(name: str, recipe: Recipe, from_runs: Path, out_dir: Path) -> list
             raise ValueError("seen_texts_from_log needs a save with memory")
         lines.append("  " + seed_seen_texts(adapter, trial_dir, turn))
     frames = read_checkpoint(cp).frames
+    kb = None
+    kb_skipped: dict[str, int] = {}
+    records: dict[int, Any] = {}
+    if late_record:
+        from harness.core.memory import KnowledgeBase
+        source_kb = trial_dir / (recipe.memory_from or recipe.checkpoint)
+        kb = KnowledgeBase.from_config(run_config, source_kb.with_name(source_kb.name + KNOWLEDGE_SUFFIX))
+        kb.path = None
     if recipe.to_turn is not None:
         records = {r.turn: r for r in read_trial(trial_dir).records}
         auto = run_config.help.auto_advance_text
@@ -797,9 +935,13 @@ def build_one(name: str, recipe: Recipe, from_runs: Path, out_dir: Path) -> list
             if diffs:
                 diverged = f"turn {t}: " + "; ".join(diffs)
                 break
+            if kb is not None:
+                replay_knowledge(kb, (rec.extra or {}).get("knowledge"), adapter, kb_skipped)
             if not rec.skipped and rec.actions:
                 result = adapter.act(list(rec.actions), auto_advance_text=auto, **kw)
                 frames += result.frames
+            if kb is not None:
+                replay_knowledge(kb, (rec.extra or {}).get("reflection"), adapter, kb_skipped)
         obs = adapter.observe()
         if diverged is None:
             diffs = _same(records[recipe.to_turn].facts, obs.facts) if recipe.to_turn in records else ["no log"]
@@ -810,6 +952,13 @@ def build_one(name: str, recipe: Recipe, from_runs: Path, out_dir: Path) -> list
         lines.append(f"  replayed turns {turn + 1}..{recipe.to_turn - 1}: matches the log at the start of turn "
                      f"{recipe.to_turn}")
         turn = recipe.to_turn - 1
+        if kb is not None:
+            lines.append("  knowledge: the logged changes of the replayed turns applied"
+                         + (f" (not replayed: {', '.join(f'{k} x{n}' for k, n in sorted(kb_skipped.items()))})"
+                            if kb_skipped else ""))
+    if late_record and recipe.battle_record_turns:
+        lines.append("  " + seed_battle_record(adapter, trial_dir, turn, recipe.battle_record_turns)
+                     + " (seeded after the replay)")
     auto = run_config.help.auto_advance_text
     for item in recipe.drive:
         if isinstance(item, dict) and "cheat" in item:
@@ -840,6 +989,14 @@ def build_one(name: str, recipe: Recipe, from_runs: Path, out_dir: Path) -> list
         raise ValueError("stops need a save with memory")
     for stop in recipe.stops:
         lines.append("  " + add_stop(adapter, stop))
+    if (recipe.clear_milestones or recipe.strip_bench_labels or recipe.recap_prefix_turn is not None
+            or recipe.learned_prefix) and not recipe.memory:
+        raise ValueError("clear_milestones, strip_bench_labels, recap_prefix_turn and learned_prefix need a save "
+                         "with memory")
+    if recipe.clear_milestones:
+        lines.append("  " + clear_conditions(adapter))
+    if recipe.learned_prefix:
+        lines.append("  " + seed_learned_prefix(adapter, trial_dir, turn + 1, facts, cp))
     if recipe.memory:
         adapter.save_checkpoint(dst)
         source = trial_dir / (recipe.memory_from or recipe.checkpoint)
@@ -847,6 +1004,19 @@ def build_one(name: str, recipe: Recipe, from_runs: Path, out_dir: Path) -> list
             side = source.with_name(source.name + suffix)
             if side.is_file():
                 shutil.copyfile(side, dst.with_name(dst.name + suffix))
+        if kb is not None:
+            dst.with_name(dst.name + KNOWLEDGE_SUFFIX).write_text(
+                json.dumps(kb.to_json(), indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+        recap_path = dst.with_name(dst.name + ".recap.json")
+        if recipe.recap_prefix_turn is not None:
+            if recap_path.is_file():
+                raise ValueError("recap_prefix_turn: the source has a recap sidecar of its own; use it")
+            if recipe.recap_prefix_turn != turn + 1:
+                raise ValueError(f"recap_prefix_turn {recipe.recap_prefix_turn} is not the save's first turn "
+                                 f"{turn + 1}")
+            lines.append("  " + write_recap_prefix(trial_dir, recipe.recap_prefix_turn, recap_path))
+        if recipe.strip_bench_labels:
+            lines.append("  " + strip_recap_labels(recap_path))
         loop = json.loads(source.with_name(source.name + LOOP_SUFFIX).read_text(encoding="utf-8"))
         loop.update(state_sha1=file_sha1(dst), game=adapter.save_info(), frames=frames,
                     bench_source=f"{run.name}/trial_1/{recipe.checkpoint}")
@@ -870,6 +1040,14 @@ def build_one(name: str, recipe: Recipe, from_runs: Path, out_dir: Path) -> list
             knowledge, dropped = drop_goals(json.loads(kpath.read_text(encoding="utf-8")), recipe.drop_goals)
             kpath.write_text(json.dumps(knowledge, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
             lines.append("  goals taken out: " + "; ".join(dropped))
+        if late_record:
+            logged = records.get(recipe.to_turn)
+            problems = goal_sections_check(dst.with_name(dst.name + KNOWLEDGE_SUFFIX), run_config, recipe.to_turn,
+                                           logged.prompt if logged is not None else "")
+            if problems:
+                raise RuntimeError("the rebuilt goals do not render as turn "
+                                   f"{recipe.to_turn}'s logged prompt shows them: " + "; ".join(problems))
+            lines.append(f"  goals, side goals and pinned goals render as in turn {recipe.to_turn}'s logged prompt")
         lines.append(f"  saved with memory (loop turn {loop['turn']}; knowledge from "
                      f"{(recipe.memory_from or recipe.checkpoint)})")
     else:
@@ -929,6 +1107,180 @@ def seed_seen_texts(adapter, trial_dir: Path, turn: int) -> str:
     return (f"seen texts rebuilt from the log up to turn {turn}: {len(rows)} texts ({before} held before, "
             f"{len(adapter.clues.texts)} now)" + (f"; the first tying wild Pokémon to grass: {grass[:60]!r}" if grass
                                                     else "; none ties wild Pokémon to grass"))
+
+
+LIST_KINDS = ("goals", "side_goals", "pinned", "set_aside")
+
+
+def replay_knowledge(kb, logged: Any, adapter, skipped: dict[str, int]) -> None:
+    """Apply one record's logged knowledge changes (``extra["knowledge"]`` or ``extra["reflection"]``: a dict whose
+    ``changes`` are ``Change.to_json`` dicts) to ``kb`` in order, through the knowledge base's own writers so that a
+    goal new to a list is stamped as play stamped it: the change's turn and place, and ``about`` from the adapter's
+    ``place_of`` on the exploration memory of this point of the replay (``Recipe.memory_to_turn``, WP5.7). Lists
+    (goals, side goals, pinned, set aside), entries, place notes and ``next`` are replayed; any other kind (refusals,
+    the goal ladder's waiting list, the character sheet) is counted in ``skipped`` by kind."""
+    from harness.core.memory import SetAside
+
+    changes = logged.get("changes") if isinstance(logged, dict) else None
+    for c in changes if isinstance(changes, list) else []:
+        if not isinstance(c, dict):
+            continue
+        kind, turn, place, new = c.get("kind"), int(c.get("turn") or 0), c.get("place"), c.get("new")
+
+        def about(text: str) -> str | None:
+            try:
+                where = adapter.place_of(text)
+            except Exception:  # noqa: BLE001 - as the loop's _place_of: a failure is no place
+                return None
+            return where if isinstance(where, str) and where.strip() else None
+
+        if kind == "goals":
+            kb.set_goals([str(g) for g in new or []], turn, place, about=about)
+        elif kind == "side_goals":
+            kb.set_side_goals([str(g) for g in new or []], turn, place, about=about)
+        elif kind == "pinned":
+            kb.set_pinned([str(g) for g in new or []], turn)
+        elif kind == "set_aside":
+            kb._set_aside = [SetAside(str(a["text"]), int(a["turn"])) for a in new or []
+                             if isinstance(a, dict) and "text" in a]
+        elif kind in ("added", "replaced") and c.get("name"):
+            kb.write(str(c["name"]), None if new is None else str(new), turn, basis=c.get("basis"), place=place)
+        elif kind == "deleted" and c.get("name"):
+            kb.write(str(c["name"]), "", turn)
+        elif kind in ("place_added", "place_replaced") and place and isinstance(new, str):
+            kb.add_place_note(place, new, turn)     # a rewording replaces and a full list drops, as in play
+        elif kind == "place_dropped" and place and c.get("reason") != "cap":
+            notes = [n.text for n in kb._places.get(place, [])]
+            if c.get("old") in notes:
+                kb.drop_place_notes(place, [notes.index(c["old"]) + 1], turn)
+        elif kind == "place_dropped":
+            pass                                    # a cap drop came with its place_added, replayed above
+        elif kind == "next" and isinstance(new, str):
+            kb.set_next(new, turn, place=place)
+        else:
+            skipped[str(kind)] = skipped.get(str(kind), 0) + 1
+
+
+def prompt_section(prompt: str, title: str) -> str | None:
+    """The body of the section ``## <title>`` of a logged prompt (up to the next section), or None."""
+    head = f"\n## {title}\n"
+    if head not in prompt:
+        return None
+    return prompt.split(head, 1)[1].split("\n## ", 1)[0]
+
+
+def goal_sections_check(knowledge_path: Path, run_config, turn: int, prompt: str) -> list[str]:
+    """What differs between the goals of the knowledge sidecar at ``knowledge_path`` and the goal sections of a logged
+    prompt of turn ``turn`` (``Recipe.memory_to_turn``): the pinned section byte for byte, and each goal's and side
+    goal's own line ("1. <goal>  [<stamp>]", "- <side goal>  [<stamp>]") in order, rendered as ``prompt.py`` renders them
+    with the source run's switches (the lines a goal note or a claim line adds under a goal are the adapter's and are
+    not compared). An empty list: they agree."""
+    from harness.core.memory import KnowledgeBase
+    from harness.core.prompt import NO_GOALS_LINE, NONE_MARKER, PINNED_HINT, SIDE_GOALS_TITLE, goal_stamp_text
+
+    if not prompt:
+        return [f"turn {turn} is not in the log"]
+    kb = KnowledgeBase.from_config(run_config, knowledge_path)
+    show_place, stale = bool(run_config.help.ram_facts), int(run_config.prompt.goal_stale_turns)
+    problems: list[str] = []
+    pinned = prompt_section(prompt, "Goals set by the person running this game")
+    want = "\n".join([*(f"{i}. {g}" for i, g in enumerate(kb.pinned, 1)), PINNED_HINT]) if kb.pinned else None
+    if (pinned.rstrip("\n") if pinned is not None else None) != want:
+        problems.append(f"pinned: logged {pinned!r}, rebuilt {want!r}")
+    body = prompt_section(prompt, "Your goals")
+    if body is None:
+        problems.append("the logged prompt has no goals section")
+    else:
+        logged = [ln for ln in body.split("\n") if re.match(r"\d+\. ", ln)]
+        mine = [f"{i}. {g}{goal_stamp_text(kb.goal_stamp(g), show_place, turn, stale)}" for i, g in enumerate(kb.goals, 1)]
+        if logged != mine:
+            problems.append(f"goals: logged {logged}, rebuilt {mine}")
+        if not kb.goals and not any(m in body for m in (NO_GOALS_LINE, NONE_MARKER)):
+            problems.append("goals: none rebuilt, the log shows some")
+    side = prompt_section(prompt, SIDE_GOALS_TITLE)
+    if side is not None:
+        logged = [ln for ln in side.split("\n") if ln.startswith("- ")]
+        mine = [f"- {g}{goal_stamp_text(kb.side_goal_stamp(g), show_place, turn, stale)}" for g in kb.side_goals]
+        if logged != mine:
+            problems.append(f"side goals: logged {logged}, rebuilt {mine}")
+    elif kb.side_goals and run_config.help.side_goals:
+        problems.append("side goals: the log shows none")
+    return problems
+
+
+def clear_conditions(adapter) -> str:
+    """Take every trial condition (``milestones.is_condition``) out of the adapter's milestone latch, keeping the
+    story milestones as at the start (``Recipe.clear_milestones``). Returns a line naming what went."""
+    from harness.gen3.milestones import is_condition
+
+    names = list(adapter.tracker.all_true())
+    gone = [n for n in names if is_condition(n)]
+    adapter.tracker.reset([n for n in names if not is_condition(n)])
+    return "trial conditions taken out of the milestone latch: " + (", ".join(gone) if gone else "none was held")
+
+
+def seed_learned_prefix(adapter, trial_dir: Path, cut_turn: int, facts: dict[str, Any], source: Path) -> str:
+    """Put into ``adapter`` the ledger rebuilt from the log's turns before ``cut_turn`` (``Recipe.learned_prefix``),
+    its last act ending on ``facts`` (the save's own reading) and its clock on the adapter's. Refused when the
+    source checkpoint's adapter sidecar (``source``) holds a ledger of its own: use it."""
+    lf = _tool_module("learned_from_log")
+    own = json.loads(source.with_name(source.name + ".adapter.json").read_text(encoding="utf-8")).get("learned")
+    if own:
+        raise ValueError("learned_prefix: the source's sidecar holds a ledger of its own; use it")
+    ledger, notes = lf.learned_prefix(trial_dir, cut_turn, facts, adapter.events.acts, adapter.profile)
+    adapter.learned.reset()
+    adapter.learned.load_json(ledger.to_json())
+    adapter.learned.take_events(adapter.events.events)
+    data = ledger.to_json()
+    return (f"ledger rebuilt from the log's turns before {cut_turn}: "
+            + ", ".join(f"{k} {len(v)}" for k, v in data.items() if isinstance(v, (dict, list)))
+            + ("; " + "; ".join(notes) if notes else ""))
+
+
+def write_recap_prefix(trial_dir: Path, cut_turn: int, path: Path) -> str:
+    """Write the ``.recap.json`` rebuilt from the log's turns before ``cut_turn`` (``recap.recap_prefix``) with the
+    recap settings of ``RECAP_CONFIG``; returns a line saying what it holds."""
+    from harness.core.recap import allowed_views, recap_prefix
+    from harness.gen3.recap import recap_points
+
+    cfg = load_config(ROOT / RECAP_CONFIG)
+    state, notes = recap_prefix(trial_dir, cut_turn, interval=cfg.prompt.recap_turns,
+                                budget_tokens=cfg.prompt.recap_tokens, points_fn=recap_points,
+                                allow=allowed_views(cfg.help))
+    path.write_text(json.dumps(state, ensure_ascii=False), encoding="utf-8")
+    spans = [f"{r['first_turn']}-{r['last_turn']}" for r in state.get("recaps") or []]
+    shown = (", ".join(spans[-3:]) + (f" (and {len(spans) - 3} before)" if len(spans) > 3 else "")) or "none"
+    return (f"recaps rebuilt from the log's turns before {cut_turn}: {shown}; "
+            f"{len(state.get('open') or [])} turns open" + ("; " + "; ".join(notes) if notes else ""))
+
+
+def strip_recap_labels(path: Path) -> str:
+    """Take every name that is not a story milestone out of the ``.recap.json`` at ``path``
+    (``Recipe.strip_bench_labels``); returns a line saying how much went."""
+    from harness.core.recap import strip_bench_labels
+    from harness.gen3.milestones import MILESTONES
+
+    if not path.is_file():
+        return "bench labels: no recap sidecar to clean"
+    state = json.loads(path.read_text(encoding="utf-8"))
+    clean, gone = strip_bench_labels(state, set(MILESTONES).__contains__)
+    path.write_text(json.dumps(clean, ensure_ascii=False), encoding="utf-8")
+    left = "entered:" in json.dumps(clean)
+    if left:
+        raise RuntimeError("strip_bench_labels: an 'entered:' label is still in the recap sidecar")
+    return f"bench labels taken out of the recap sidecar: {gone} texts and beat milestones changed"
+
+
+def _tool_module(name: str):
+    """A script of ``tools/`` loaded once as a module (``_bench_<name>``)."""
+    key = f"_bench_{name}"
+    if key not in sys.modules:
+        import importlib.util
+        spec = importlib.util.spec_from_file_location(key, ROOT / "tools" / f"{name}.py")
+        mod = importlib.util.module_from_spec(spec)
+        sys.modules[key] = mod
+        spec.loader.exec_module(mod)
+    return sys.modules[key]
 
 
 def _clues_module():
@@ -1057,9 +1409,9 @@ def describe_facts(facts: dict[str, Any]) -> str:
 def cmd_build(args: argparse.Namespace) -> int:
     names = list(RECIPES)
     if args.tests:
-        table = bench_table()
-        wanted = [table[t.strip().upper() if t.strip().upper() in table else t.strip()].scenario.name
-                  for t in args.tests.split(",") if t.strip()]
+        # a test's save is the recipe of its scenario's name or of its start file's name (TC1 plays T1's save)
+        wanted = {key for t in pick_tests(args.tests, None)
+                  for key in (t.scenario.name, Path(t.scenario.state_path).name.removesuffix(".state"))}
         names = [n for n in names if n in wanted]
     from_runs = Path(args.from_runs).resolve()
     out_dir = Path(args.out).resolve() if args.out else BENCH_STATES

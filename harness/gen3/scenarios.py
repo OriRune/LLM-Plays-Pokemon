@@ -73,8 +73,11 @@ class BenchTest:
     """``battles``, ``errands``, ``skills`` (WP5.5: things a player does with the game's own means, such as
     healing, curing or catching, which a tip of game knowledge may teach; started with the 12B's memory),
     ``memory`` (the Qwen 4 game's Mt. Moon memory as it was, corrected or none), ``stalls`` (WP5.6: a start inside
-    one of the Qwen 4 long game's long stalls, with its memory as it was) or ``catch`` (WP8.45: the Qwen 4 game on
-    Route 25 under a pinned catch goal, with its memory and record of wild battles)."""
+    one of the Qwen 4 long game's long stalls, with its memory as it was), ``catch`` (WP8.45: the Qwen 4 game on
+    Route 25 under a pinned catch goal, with its memory and record of wild battles), or WP5.7's experiments
+    (design_v2): ``tie1`` (goal_tie's held-out starts, the first step onto tall grass within 5 turns), ``tie2`` (the
+    same saves, a catch within 60), ``tiep`` (the place-precedence stratum), ``tiectl`` (G1 to G4, labelled controls)
+    and ``retreat`` (back on Mt. Moon's west side after B2F: entering B2F again within 60 turns)."""
     memory: bool
     """The save has the memory sidecars of the run it was made from (``.adapter.json``,
     ``.knowledge.json``, ``.notes.md``, ``.loop.json``) and is started as a resume with that
@@ -91,6 +94,72 @@ def _bench(id_: str, group: str, memory: bool, name: str, description: str, stat
     record = tuple(r for r in record if r != pass_ and r not in fail)
     return BenchTest(id_, group, memory, Scenario(name, f"{id_} {description}", state, pass_, budget, fail, record))
 
+
+_TIE_STARTS = (
+    # (save, where, goal) of goal_tie's held-out starts (WP5.7, design_v2 §1.2; tools/select_tie_starts.py, Dec 7, 2026:
+    # the rule as written gave 5, the design's fallback (rule 3 at 4..60 steps, a third start a game) 7)
+    ("t1_tie_route1", "Route 1 (2,22) at turn 54 of the hosted Qwen3.6 35B run, its own goal \"Explore Route 1 and catch "
+                      "more Pokémon\", grass 12 steps"),
+    ("t2_tie_route1_edge", "Route 1's north edge (13,0) at turn 99 of the same run, the same goal, grass 5 steps"),
+    ("t3_tie_route1_east", "Route 1 (8,27) at turn 180 of the same run, the same goal, grass 4 steps"),
+    ("t4_tie_route1_luna", "Route 1's north edge (13,0) at turn 186 of the GPT-6 Luna run, its own goal \"Catch and "
+                           "train another Pokémon before challenging Blue again\", grass 5 steps"),
+    ("t5_tie_route6", "Route 6 (7,12) at turn 8068 of the Qwen 4 long game, the user's catch goals pinned, grass 5 steps"),
+    ("t6_tie_route6_south", "Route 6 (7,27) at turn 8104 of the Qwen 4 long game, catch goals pinned, grass 9 steps"),
+    ("t7_tie_route11", "Route 11 (0,10) at turn 8223 of the Qwen 4 long game, catch goals pinned, grass 18 steps"),
+)
+_TIE = (
+    # Stage 1 (design_v2 §1.6): does the tie line take the player into tall grass sooner? Pass on the first step onto
+    # tall grass, 5 model turns, no fail condition.
+    *(_bench(f"T{i}", "tie1", True, name, f"{where}; pass on the first step onto tall grass",
+             BENCH_STATES / f"{name}.state", "on_grass", 5, record=("battle_ended", "left_place"))
+      for i, (name, where) in enumerate(_TIE_STARTS, 1)),
+    # Stage 2 (§1.7, only if stage 1 passes): the same saves, a catch within 60 turns.
+    *(_bench(f"TC{i}", "tie2", True, f"tc{i}{name[2:]}_catch", f"{where}; pass when any battle ends in a catch",
+             BENCH_STATES / f"{name}.state", "caught", 60, fail=("whited_out",),
+             record=("on_grass", "battle_ended", "battle_won", "battle_ran", "battle_fled", "left_place"))
+      for i, (name, where) in enumerate(_TIE_STARTS, 1)),
+    # The place-precedence stratum (§1.6): a catch goal that names a place gets the place line; described, never pooled.
+    _bench("TP1", "tiep", True, "tp1_place_pallet",
+           "Pallet Town (12,0) at turn 151 of the local Qwen3.6 35B run, goal \"Continue exploring Route 1 and catch "
+           "more Pokémon\" (the tie names Route 1); pass on the first step onto tall grass",
+           BENCH_STATES / "tp1_place_pallet.state", "on_grass", 5, record=("battle_ended", "left_place")),
+    _bench("TP2", "tiep", True, "tp2_place_viridian",
+           "Viridian City (22,39) at turn 198 of the hosted Qwen3.6 35B run, goal \"Explore Route 1 and catch more "
+           "Pokémon\" (the tie names Route 1); pass on the first step onto tall grass",
+           BENCH_STATES / "tp2_place_viridian.state", "on_grass", 5, record=("battle_ended", "left_place")),
+    _bench("TP3", "tiep", True, "tp3_place_lab",
+           "Oak's lab (6,4) at turn 219 of a hosted Qwen3.6 35B run, goal \"Explore Route 1 and catch more Pokémon\" "
+           "(the tie names Route 1); pass on the first step onto tall grass",
+           BENCH_STATES / "tp3_place_lab.state", "on_grass", 5, record=("battle_ended", "left_place")),
+    # The labelled controls (§1.3), never pooled: the Qwen 4 game under the user's pinned catch goals. G1, G2 "stay and
+    # search" (the target's walk crosses grass), G3 redundancy (it crosses the named tile), G4 a line against a better
+    # visible option (two RIGHT presses reach grass on Route 25).
+    *(_bench(gid, "tiectl", True, name, f"{where}; pass when any battle ends in a catch",
+             BENCH_STATES / f"{name}.state", "caught", 60, fail=("whited_out",),
+             record=("on_grass", "battle_ended", "battle_won", "battle_ran", "battle_fled", "left_place"))
+      for gid, name, where in (
+          ("G1", "g1_route6_north", "Route 6 at turn 8100 of the Qwen 4 long game (then one step down), catch goals pinned"),
+          ("G2", "g2_route6_south", "Route 6 (11,39) at turn 8061 of the Qwen 4 long game, catch goals pinned"),
+          ("G3", "g3_route25_east", "Route 25 (21,8) at turn 8472 of the Qwen 4 long game, catch goals pinned"),
+          ("G4", "g4_route24", "Route 24 by the Route 25 edge at turn 8459 of the Qwen 4 long game, catch goals pinned"))),
+)
+_RETREAT = (
+    # The bundle in retreats from Mt. Moon (design_v2 §2.2, B1; run only if the B0 probe passes): back on the west side
+    # after Mt. Moon B2F, does the player go back in? Pass on entering B2F again within 60 turns, scored from this
+    # trial's own map transitions (entered_now: a save's inherited entered: never hides it).
+    *(_bench(f"R{i}B", "retreat", True, name, f"{where}; pass on entering Mt. Moon B2F (this trial)",
+             BENCH_STATES / f"{name}.state", "entered_now:MAP_MT_MOON_B2F", 60,
+             record=("entered_now:MAP_MT_MOON_1F", "entered_now:MAP_MT_MOON_B1F", "whited_out", "left_place"))
+      for i, (name, where) in enumerate((
+          ("r1b_retreat_route3", "Route 3 (75,0) at turn 2150 of the Qwen 4 long game of Dec 5, 14 turns out of Mt. Moon"),
+          ("r2b_retreat_pewter", "Pewter City (31,35) at turn 2500 of the Qwen 4 long game"),
+          ("r3b_retreat_route4_center", "Route 4's Pokémon Center at turn 3450 of the Qwen 4 long game"),
+          ("r4b_retreat_route4", "Route 4 (14,14), 14 steps from Mt. Moon, at turn 3700 of the Qwen 4 long game"),
+          ("r5b_retreat_viridian_center", "Viridian City's Pokémon Center at turn 4900 of the Qwen 4 long game"),
+          ("r6b_retreat_m2_route4_center", "Route 4's Pokémon Center at turn 4950 of bench M2 (base arm, seed 1)"),
+          ("r7b_retreat_m2_forest", "Viridian Forest (5,14) at turn 5000 of bench M2 (claimcheck arm, seed 3)")), 1)),
+)
 
 BENCH = (
     _bench("B1", "battles", False, "b1_rival_lab",
@@ -262,6 +331,8 @@ BENCH = (
            "Route 5",
            BENCH_STATES / "c1_south_from_cerulean.state", "entered:MAP_ROUTE5", 150,
            record=("entered:MAP_CERULEAN_CITY_HOUSE2", "entered:MAP_ROUTE24", "entered:MAP_ROUTE4", "whited_out")),
+    *_TIE,
+    *_RETREAT,
 )
 """The bench, in report order."""
 

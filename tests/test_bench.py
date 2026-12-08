@@ -361,6 +361,8 @@ def test_every_bench_test_starts_through_the_runner(tmp_path, rom_path):
         rec = data.records[0]
         if t.group == "battles" and t.id != "B7":
             assert rec.mode == "battle" and rec.facts["mode_detail"] == "battle_action_menu", t.id
+        elif t.group == "retreat":
+            pass        # WP5.7: chosen by place alone (design_v2 §2.3): R3B and R6B at a nurse's question, R7B in a battle
         else:
             assert rec.facts["mode_detail"] == "free", t.id
         if t.memory:
