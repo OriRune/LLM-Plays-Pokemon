@@ -218,8 +218,9 @@ def read_facts(bridge, profile) -> Facts:
         milestones_now = Reading((), milestones_now.now)
 
     safari = None if intro else read_safari(bridge, profile, reader)
+    travel = None if intro or mode.mode == BATTLE else read_travel(bridge, profile, reader)
     text = _intro_text(snap, mode, named) if intro else _facts_text(snap, mode, location, party, battle, menu_order,
-                                                                    safari=safari)
+                                                                    safari=safari, travel=travel)
     # On a lag frame the main loop is mid-iteration and the save blocks may be half-copied (seen:
     # one frame at battle start where the flag count, bag and var hashes all flickered), so no
     # token is trusted. The caller settles on non-lag frames, so this does not hide real progress.
@@ -229,10 +230,49 @@ def read_facts(bridge, profile) -> Facts:
         data["intro"] = True
     if safari is not None:
         data["safari"] = safari
+    if travel:
+        data["travel"] = travel
     return Facts(text=text, dialog_text=mode.text, mode=mode.mode, location=location, progress=progress,
                  mode_state=mode, milestones_now=milestones_now, retry_advised=retry,
                  snapshot=snap, party=party, battle=battle, data=data, menu_order=menu_order,
                  switch_chosen=battle is not None and switch_chosen(bridge, profile, battle.player))
+
+
+TRAVEL_WORDS = {"surfing": "surfing (each direction press moves one tile over the water)",
+                "bicycle": "riding the bicycle (each direction press moves one tile)"}
+STRENGTH_WORDS = ("Strength: in use on this map (a press toward a boulder pushes it one tile, "
+                  "when the tile past it is free)")
+
+
+def read_travel(bridge, profile, reader: Reader) -> dict[str, Any] | None:
+    """How the player moves now (WP7.61), or None on foot with Strength not in use: ``way`` "surfing"
+    (``PLAYER_AVATAR_FLAG_SURFING``) or "bicycle" (``PLAYER_AVATAR_FLAG_MACH_BIKE`` / ``_ACRO_BIKE``) from
+    ``gPlayerAvatar.flags``, and ``strength`` when ``FLAG_SYS_USE_STRENGTH`` is set (the game clears it on
+    every map load). Until WP7.61 no fact said either, and 44 bicycle or surf moves of two tiles were told as
+    ledge jumps."""
+    from harness.gen3.tilemap import AVATAR_FLAG_BIKE, AVATAR_FLAG_SURFING, AVATAR_FLAGS
+    flags = bridge.read8(profile.symbol("gPlayerAvatar") + AVATAR_FLAGS)
+    out: dict[str, Any] = {}
+    if flags & AVATAR_FLAG_SURFING:
+        out["way"] = "surfing"
+    elif flags & AVATAR_FLAG_BIKE:
+        out["way"] = "bicycle"
+    try:
+        if reader.flag("FLAG_SYS_USE_STRENGTH"):
+            out["strength"] = True
+    except (KeyError, ValueError):
+        pass
+    return out or None
+
+
+def travel_lines(travel: Mapping[str, Any]) -> list[str]:
+    """The facts lines for ``read_travel``: "Travel: surfing (...)", "Strength: in use on this map (...)"."""
+    out = []
+    if travel.get("way") in TRAVEL_WORDS:
+        out.append(f"Travel: {TRAVEL_WORDS[travel['way']]}")
+    if travel.get("strength"):
+        out.append(STRENGTH_WORDS)
+    return out
 
 
 INTRO_LOCATION = "the new game's introduction"
@@ -318,18 +358,22 @@ def facts_text(facts: Facts, status_ages: Mapping[tuple[int, int], str] | None =
     if not status_ages and not facts.part:
         return facts.text
     return _facts_text(facts.snapshot, facts.mode_state, facts.place, facts.party, facts.battle,
-                       facts.menu_order, status_ages, safari=facts.data.get("safari"))
+                       facts.menu_order, status_ages, safari=facts.data.get("safari"),
+                       travel=facts.data.get("travel"))
 
 
 def _facts_text(snap: Snapshot, mode: ModeState, location: str, party: tuple[PartyMon, ...],
                 battle: BattleState | None, menu_order: tuple[int, ...] | None = None,
-                ages: Mapping[tuple[int, int], str] | None = None, safari: Mapping[str, int] | None = None) -> str:
+                ages: Mapping[tuple[int, int], str] | None = None, safari: Mapping[str, int] | None = None,
+                travel: Mapping[str, Any] | None = None) -> str:
     lines = [f"Name: {snap.player_name or '(none)'}", f"Location: {location}"]
     if mode.detail == "walking" and not mode.idle:
         lines.append(f"Position: x={snap.x}, y={snap.y}, facing {snap.facing} "
                      "(the tile being walked to, the step is not finished)")
     else:
         lines.append(f"Position: x={snap.x}, y={snap.y}, facing {snap.facing}")
+    if travel and mode.mode != BATTLE:
+        lines.extend(travel_lines(travel))
     lines.append(f"Mode: {mode_words(mode)}")
 
     if mode.mode == BATTLE:

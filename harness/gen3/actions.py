@@ -861,6 +861,23 @@ ending where the slide ends (``pathfind`` "Spinning floors"), checks every tile 
 press, and adds "On the way the spinning arrows at (8,11) and (4,9) slid you along."; a walk_to an arrow
 stands beside it and its note says where a step onto it slides. A leading run of presses that steps onto an
 arrow is never walked around (refusal ``spin``, not told).
+
+Surfing, the bicycle and Strength (WP7.61)
+==========================================
+
+Surfing moves a tile in 8 frames and the bicycle in 6, so a 12-frame press went two tiles. A field direction
+press holds ``profile.fast_hold_frames`` (4) on the bicycle and while surfing toward the way the player faces;
+a surfer turning keeps ``press_hold_frames`` (its turn takes 8 frames before the tile): one press, one tile
+(``Executor._direction_hold``; measured on Route 19's water and Route 18, both ways and turning). A press that
+went two tiles is a ledge jump only when the player object went over a ledge tile (``PressRecord.ledge``,
+``Executor._over_ledge``). On the bicycle, a press after which a Cycling Road slope carried the player south
+is told "moved up to (12,158), then the slope carried you down to (12,159), where you started" (``roll``), not
+as a block. A press toward a boulder with Strength in use that moved it (``Executor._boulder_ahead`` before,
+``_take_push`` after: the boulder object one tile on, or gone with a hole under that tile) is a push
+(``BoulderPush``): "pushed the boulder from (13,16) to (13,15)", "... onto the hole at (6,18), and it fell
+through"; it is not a block (``decide``'s ``pushed``), so the act goes on, and a leading run that pushed is
+never walked around (refusal ``pushed``, not told). The result says when the player got in or out of the water
+or on or off the bicycle (``_travel_sentence``).
 """
 from __future__ import annotations
 
@@ -881,8 +898,9 @@ from harness.gen3 import pathfind
 from harness.gen3.explore import (K_DOOR, K_EDGE, K_ENTRANCE, K_MAT, K_STAIRS, REPEAT_PASSES, WAY_BACK_USES, Explorer,
                                   _shortener)
 from harness.gen3.places import PlaceGuide, is_edge
-from harness.gen3.tilemap import (AVATAR_OBJECT_ID, COUNTER, DOOR, MAP_OFFSET, OBJ_CURRENT, OBJ_CURRENT_BEHAVIOR,
-                                  OBJECT_EVENT_SIZE, PRESS_WARP, SPIN_STOP, STEP_WARP, _JUMP_FROM, _behaviors,
+from harness.gen3.tilemap import (AVATAR_FLAG_BIKE, AVATAR_FLAG_SURFING, AVATAR_FLAGS, AVATAR_OBJECT_ID, COUNTER, DOOR,
+                                  MAP_OFFSET, OBJ_CURRENT, OBJ_CURRENT_BEHAVIOR, OBJ_FACING, OBJ_FLAGS0, OBJ_GRAPHICS_ID,
+                                  OBJ_LOCAL_ID, OBJECT_EVENTS_COUNT, OBJECT_EVENT_SIZE, PRESS_WARP, SPIN_STOP, STEP_WARP, _JUMP_FROM, _behaviors,
                                   _field_tables, blocked_note, facing_note, object_at, on_tile_words, way_back_exit,
                                   STAND_ON_WORDS)
 from harness.gen3.facts import BADGE_NAMES, Facts, fingerprint, read_facts
@@ -920,6 +938,8 @@ YES_NO_DETAILS = frozenset({"yes_no", "battle_yes_no", "save_dialog"})
 
 DIRECTIONS = {Button.UP: (0, -1), Button.DOWN: (0, 1), Button.LEFT: (-1, 0), Button.RIGHT: (1, 0)}
 _DIR_WORD = {Button.UP: "up", Button.DOWN: "down", Button.LEFT: "left", Button.RIGHT: "right"}
+FACING_DIRS = {1: Button.DOWN, 2: Button.UP, 3: Button.LEFT, 4: Button.RIGHT}   # DIR_SOUTH, NORTH, WEST, EAST
+GFX_BOULDER = 97                 # OBJ_EVENT_GFX_PUSHABLE_BOULDER (include/constants/event_objects.h)
 
 # Screens the mode reader never reports idle, where the quiet rule may end a settle.
 QUIET_DETAILS = frozenset({"unknown", "pc_box"})   # pc_box: the PC's boxes, not read; the double battle's
@@ -1076,21 +1096,22 @@ class View:
 
 
 def decide(before: View, after: View, button: Button, *, printed: bool, changed: bool,
-           slid: bool = False) -> tuple[str | None, int]:
+           slid: bool = False, pushed: bool = False) -> tuple[str | None, int]:
     """(stop event or None, the policy row that decided). See the table in the module doc.
 
     ``printed``: a message box was printed while this press settled. ``changed``: the
     screen's structure (main callbacks, functions of the active tasks) differs: something
     opened or closed. Used only for unreadable screens. ``slid``: the press stepped onto a spinning
     arrow (WP7.60), so a press that ends where it began was not blocked: the slide brought the player
-    back."""
+    back. ``pushed``: the press pushed a boulder (WP7.61): the player stays where they were, and that is not
+    a block."""
     if after.map != before.map:
         return MAP_CHANGED, 1
     if after.mode.mode != before.mode.mode:
         return MODE_CHANGED, 2
     kb, ka = kind(before.mode), kind(after.mode)
     if kb == FIELD and ka == FIELD:
-        if button in DIRECTIONS and after.pos == before.pos and not slid:
+        if button in DIRECTIONS and after.pos == before.pos and not slid and not pushed:
             return BLOCKED, 3
         return None, 4
     if printed and kb != SCREEN:
@@ -1412,6 +1433,13 @@ class PressRecord:
     choose: int | None = None    # pressed by the choose with this number in the act (see "Choosing from a menu")
     typing: int | None = None    # pressed by the type with this number in the act (see "Typing a name")
     slide: "SlideSeen | None" = None   # a field direction press that stepped onto a spinning arrow (WP7.60)
+    push: "BoulderPush | None" = None  # a field direction press that pushed a boulder with Strength (WP7.61)
+    roll: tuple[tuple[int, int], tuple[int, int]] | None = None
+    """(the tile the press itself reached, where the player came to rest) when a Cycling Road slope carried
+    the bicycle on after the press (``Executor._slope_roll``; WP7.61)."""
+    ledge: bool | None = None
+    """A field direction press whose player object went over a ledge tile (``Executor._over_ledge``; WP7.61):
+    True for a ledge jump, False for a press that went over no ledge, None when its tiles were not read."""
 
 
 @dataclass
@@ -1925,6 +1953,10 @@ class Executor:
         self._run_tries_at_press: int | None = None   # gBattleStruct->runTries then, None outside battle (WP2.22)
         self._trail: list[tuple[tuple[int, int], int]] | None = None   # tiles a field direction press went over (WP7.60)
         self._trail_at = 0                        # the player object's address while ``_trail`` is kept
+        self._last_trail: tuple[tuple[int, int], ...] | None = None   # the tiles of the last press's trail (WP7.61)
+        self._biking = False                      # the last field direction press began on the bicycle (WP7.61)
+        self._push: tuple[int, int, tuple[int, int], Button] | None = None
+        """(object index, localId, tile, button) of a boulder in front of a field direction press (WP7.61)."""
         self._item_in_use = 0                     # gSpecialVar_ItemId at the last settle of this act it was set at
         self._acts = 0                            # acts run, for "the place you just left"
         self._left: dict[tuple[int, int], int] = {}   # map (group, number) -> the act that left it last
@@ -1991,8 +2023,10 @@ class Executor:
             self._trail.append((tile, behavior))
 
     def _take_slide(self) -> "SlideSeen | None":
-        """The slide the last press made, from its trail (``slide_seen``), and the trail forgotten."""
+        """The slide the last press made, from its trail (``slide_seen``), and the trail forgotten (its tiles
+        kept in ``_last_trail`` for ``_over_ledge``, WP7.61)."""
         trail, self._trail = self._trail, None
+        self._last_trail = tuple(t for t, _ in trail) if trail else None
         if not trail:
             return None
         return slide_seen(trail, _behaviors(_field_tables(self.profile)).spins)
@@ -2086,16 +2120,106 @@ class Executor:
         ms = self.mode()
         self._run_tries_at_press = self._run_tries() if ms.mode == BATTLE else None
         self._trail = None
+        self._push = None
+        self._biking = False
+        hold = self.profile.press_hold_frames
         if button in DIRECTIONS and ms.mode == OVERWORLD:
-            me = self.bridge.read8(self.profile.symbol("gPlayerAvatar") + AVATAR_OBJECT_ID)
-            self._trail_at = self.profile.symbol("gObjectEvents") + me * OBJECT_EVENT_SIZE
+            avatar = self.bridge.read_range(self.profile.symbol("gPlayerAvatar"), AVATAR_OBJECT_ID + 1)
+            self._trail_at = self.profile.symbol("gObjectEvents") + avatar[AVATAR_OBJECT_ID] * OBJECT_EVENT_SIZE
             self._trail = []
             self._probe_trail()
-        for _ in range(self.profile.press_hold_frames):
+            hold = self._direction_hold(button, avatar[AVATAR_FLAGS])
+            self._biking = bool(avatar[AVATAR_FLAGS] & AVATAR_FLAG_BIKE)
+            self._push = self._boulder_ahead(button, avatar[AVATAR_OBJECT_ID])
+        for _ in range(hold):
             self._step([button], log)
         for _ in range(self.profile.press_release_frames):
             self._step([], log)
         self.bridge.set_keys([])
+
+    def _slope_roll(self) -> tuple[tuple[int, int], tuple[int, int]] | None:
+        """(the tile the last field direction press reached, where the player came to rest) when it was made on
+        the bicycle and the player went on over a Cycling Road slope after it (``MB_CYCLING_ROAD_PULL_DOWN``:
+        with no key held the bicycle rolls south, ``BikeInputHandler_Normal`` / ``BikeTransition_Downhill``);
+        None otherwise (WP7.61: UP on Route 17's slope went a tile up and rolled back, and was told "could not
+        move")."""
+        trail = self._last_trail
+        if not self._biking or not trail or len(trail) < 3:
+            return None
+        from harness.gen3.tilemap import FieldGrid
+        xs = [t[0] for t in trail]
+        ys = [t[1] for t in trail]
+        grid = FieldGrid(self.bridge, self.profile, min(xs), min(ys), max(xs) - min(xs) + 1, max(ys) - min(ys) + 1)
+        if not any(grid.behavior(*t) in grid.mb.pull_down for t in trail[1:]):
+            return None
+        if any(grid.behavior(*t) in grid.mb.ledges for t in trail[1:-1]) and len(trail) == 3:
+            return None                     # a ledge jump that ended on the slope's foot
+        return trail[1], trail[-1]
+
+    def _over_ledge(self) -> bool | None:
+        """Whether the last field direction press went over a ledge tile (WP7.61): a ledge jump passes the
+        player object over the ledge (``currentCoords`` is on it for part of the jump) and lands past it. Two
+        tiles on a bicycle or in the water at the old 12-frame hold went over no ledge and were told as
+        jumps (44 times in three games of Dec 8, 2026). None when the press's tiles were not read."""
+        trail = self._last_trail
+        if not trail:
+            return None
+        if len(trail) < 3:
+            return False
+        from harness.gen3.tilemap import FieldGrid
+        xs = [t[0] for t in trail]
+        ys = [t[1] for t in trail]
+        grid = FieldGrid(self.bridge, self.profile, min(xs), min(ys), max(xs) - min(xs) + 1, max(ys) - min(ys) + 1)
+        return any(grid.behavior(*t) in grid.mb.ledges for t in trail[1:-1])
+
+    def _boulder_ahead(self, button: Button, me: int) -> tuple[int, int, tuple[int, int], Button] | None:
+        """The boulder (``OBJ_EVENT_GFX_PUSHABLE_BOULDER``) on the tile a field direction press faces, as
+        (object index, localId, map tile, button), or None (WP7.61: ``TryPushBoulder``)."""
+        objects = self.bridge.read_range(self.profile.symbol("gObjectEvents"), OBJECT_EVENT_SIZE * OBJECT_EVENTS_COUNT)
+        px, py = struct.unpack_from("<hh", objects, me * OBJECT_EVENT_SIZE + OBJ_CURRENT)
+        dx, dy = DIRECTIONS[button]
+        front = (px + dx, py + dy)
+        for k in range(OBJECT_EVENTS_COUNT):
+            base = k * OBJECT_EVENT_SIZE
+            if k == me or not objects[base + OBJ_FLAGS0] & 1 or objects[base + OBJ_GRAPHICS_ID] != GFX_BOULDER:
+                continue
+            if struct.unpack_from("<hh", objects, base + OBJ_CURRENT) == front:
+                return k, objects[base + OBJ_LOCAL_ID], (front[0] - MAP_OFFSET, front[1] - MAP_OFFSET), button
+        return None
+
+    def _take_push(self) -> "BoulderPush | None":
+        """What the last press did to the boulder in front of it (``_boulder_ahead``): moved a tile the way of
+        the press, or removed after landing on a hole (``HandleBoulderFallThroughHole``); None when it stayed
+        (no Strength, or something behind it) or there was none. The record forgotten."""
+        seen, self._push = self._push, None
+        if seen is None:
+            return None
+        k, local, at, button = seen
+        dx, dy = DIRECTIONS[button]
+        to = (at[0] + dx, at[1] + dy)
+        raw = self.bridge.read_range(self.profile.symbol("gObjectEvents") + k * OBJECT_EVENT_SIZE, OBJECT_EVENT_SIZE)
+        if raw[OBJ_FLAGS0] & 1 and raw[OBJ_LOCAL_ID] == local and raw[OBJ_GRAPHICS_ID] == GFX_BOULDER:
+            x, y = struct.unpack_from("<hh", raw, OBJ_CURRENT)
+            if (x - MAP_OFFSET, y - MAP_OFFSET) == to:
+                return BoulderPush(at, to, fell=False)
+            return None
+        from harness.gen3.tilemap import FieldGrid
+        grid = FieldGrid(self.bridge, self.profile, to[0], to[1], 1, 1)
+        if grid.behavior(*to) == grid.mb.fall_warp:
+            return BoulderPush(at, to, fell=True)
+        return None
+
+    def _direction_hold(self, button: Button, flags: int) -> int:
+        """Frames to hold a direction in the field so that one press is one tile (WP7.61): the profile's
+        hold on foot; ``fast_hold_frames`` on the bicycle, and surfing toward the way the player faces (a
+        surfer's turn takes 8 frames before the tile, so a turning surfer keeps the normal hold)."""
+        if flags & AVATAR_FLAG_BIKE:
+            return self.profile.fast_hold_frames
+        if flags & AVATAR_FLAG_SURFING:
+            facing = self.bridge.read8(self._trail_at + OBJ_FACING) & 0x0F
+            if FACING_DIRS.get(facing) == button:
+                return self.profile.fast_hold_frames
+        return self.profile.press_hold_frames
 
     # -- text boxes for a watcher (see "Text boxes as they go by") ------------------
 
@@ -2376,10 +2500,13 @@ class Executor:
             changed = self._sig.structure() != structure_before
             look = _look(state_before, self._sig.read(after.mode_state), picture_before, self.bridge.frame())
             slid = self._take_slide()
+            pushed = self._take_push()
+            roll = self._slope_roll()
             event, row = decide(View.of(before), View.of(after), button, printed=printed, changed=changed,
-                                slid=slid is not None)
+                                slid=slid is not None or roll is not None, pushed=pushed is not None)
             records.append(PressRecord(index, button, run, before, after, st, printed, changed, look, event, row,
-                                       passed=self._take_passed(), off_edge=off_edge, slide=slid))
+                                       passed=self._take_passed(), off_edge=off_edge, slide=slid, push=pushed,
+                                       ledge=self._over_ledge(), roll=roll))
             self._mark(records[-1])
             timeline.append(records[-1])
             ran.append(button)
@@ -2784,7 +2911,8 @@ class Executor:
         event, row = decide(View.of(before), View.of(after), button, printed=printed, changed=False,
                             slid=slid is not None)
         record = PressRecord(index, button, walk.run, before, after, st, printed, False, "changed",
-                             event, row, walk=walk.number, passed=self._take_passed(), slide=slid)
+                             event, row, walk=walk.number, passed=self._take_passed(), slide=slid,
+                             push=self._take_push(), ledge=self._over_ledge())
         self._mark(record)
         records.append(record)
         walk.records.append(record)
@@ -3225,6 +3353,10 @@ class Executor:
             return refuse("not_free")
         if (s.map_group, s.map_num) != origin_map:
             return refuse("other_map")
+        if any(r.push is not None for r in records):
+            # WP7.61: a press of the run pushed a boulder, so the run did not go where its presses point, and a
+            # way around would walk away from the puzzle the model is working on (Astra T2115, Sol T2605)
+            return refuse("pushed")
         terrain = pathfind.read_terrain(self.bridge, self.profile)
         level = terrain.player_elevation
         dx, dy = DIRECTIONS[Button[directions[d.blocked_press].upper()]]
@@ -3784,6 +3916,7 @@ class _Seg:
     turned: bool = False
     into: str | None = None      # a move whose last step crossed the map's edge into this place
     entered: bool = False        # a move followed by a press of the same button that entered a place
+    spent: int = 0               # presses of the same runs that pushed a boulder instead of moving (WP7.61)
     name_op: str | None = None   # the naming screen (WP7.25): "add", "delete" or "replace"
     chars: str = ""              # the letters added or deleted (in the name's order)
     cursor_to: str | None = None # the key the game moved the cursor to by itself (to OK when the name is full)
@@ -4406,14 +4539,18 @@ def _event_of(r: PressRecord) -> _Seg:
             moved = (sa.x - sb.x, sa.y - sb.y)
             if r.slide is not None:
                 return _Seg("slide", _slide_phrase(r.slide, btn), button=btn, runs={r.run})
+            if r.push is not None:
+                return _Seg("push", _push_phrase(r.push), button=btn, runs={r.run})
+            if r.roll is not None:
+                return _Seg("other", _roll_phrase(r), button=btn, runs={r.run})
             if moved == (0, 0):
                 return _Seg("blocked", button=btn, blocked_at=(sa.x, sa.y),
                             turned=sb.facing != sa.facing, runs={r.run})
             if moved == (dx, dy):
                 return _Seg("move", button=btn, tiles=1, runs={r.run})
-            if moved == (2 * dx, 2 * dy):
+            if moved == (2 * dx, 2 * dy) and _hopped(r):
                 return _Seg("move", button=btn, tiles=2, ledge=True, runs={r.run})
-            return _Seg("other", f"moved to ({sa.x},{sa.y})", button=btn)
+            return _Seg("other", _moved_to_phrase(r), button=btn)
         if sb.facing != sa.facing:
             return _Seg("other", f"turned to face {sa.facing}", button=btn)
         return _Seg("nothing", button=btn, buttons=[btn])
@@ -4598,7 +4735,7 @@ def _events(r: PressRecord) -> list[_Seg]:
     because the player walked away from it, which the game allows) or the turn it made before a
     battle or a dialog. A step over the map's edge is a move into the new place."""
     seg = _event(r)
-    if r.button not in DIRECTIONS or seg.kind in ("move", "blocked", "other", "nothing", "slide"):
+    if r.button not in DIRECTIONS or seg.kind in ("move", "blocked", "other", "nothing", "slide", "push"):
         return [seg]
     d = _DIR_WORD[r.button]
     if seg.kind == "map":
@@ -4611,9 +4748,12 @@ def _events(r: PressRecord) -> list[_Seg]:
     if r.slide is not None and seg.kind != "close":
         # a slide that a trainer's sight, a battle or a script ended (WP7.60)
         return [_Seg("slide", _slide_phrase(r.slide, r.button), button=r.button, runs={r.run}), seg]
+    if r.push is not None and seg.kind != "close":
+        # a push that a script ended (a Victory Road switch) or a battle followed (WP7.61)
+        return [_Seg("push", _push_phrase(r.push), button=r.button, runs={r.run}), seg]
     if moved == (dx, dy):
         lead = _Seg("move", button=r.button, tiles=1, runs={r.run})
-    elif moved == (2 * dx, 2 * dy):
+    elif moved == (2 * dx, 2 * dy) and _hopped(r):
         lead = _Seg("move", button=r.button, tiles=2, ledge=True, runs={r.run})
     elif moved == (0, 0) and sb.facing != sa.facing and seg.kind in ("battle_start", "open"):
         lead = _Seg("turn", f"turned {d}", button=r.button)    # also after walking away from a sign's text
@@ -4778,10 +4918,65 @@ def _merge(segs: list[_Seg]) -> list[_Seg]:
                 p.count += 1
                 continue
         out.append(s)
+    pushes: dict[int, int] = {}
+    for s in out:
+        if s.kind == "push":
+            for run in s.runs:
+                pushes[run] = pushes.get(run, 0) + 1
+    for s in out:
+        if s.kind == "move":
+            s.spent = sum(pushes.get(run, 0) for run in s.runs)
     names = [s for s in out if s.kind == "name"]
     for s in names[:-1]:
         s.tail = ""          # the name as it is now is said once, after the last change to it
     return out
+
+
+def _hopped(r: PressRecord) -> bool:
+    """A press that went two tiles jumped a ledge: its player object went over a ledge tile
+    (``PressRecord.ledge``), not over plain ground or water, as two steps on a bicycle or in the water did at
+    the old hold (WP7.61: 44 "jumped down a ledge" in three games with no ledge). True when the press's tiles
+    were not read."""
+    return r.ledge is not False
+
+
+def _moved_to_phrase(r: PressRecord) -> str:
+    """A field direction press that ended neither one tile on nor over a ledge: where it ended, and, when the
+    player was on a Cycling Road slope (``MB_CYCLING_ROAD_PULL_DOWN``) after it, that the slope did it."""
+    sa = r.after.snapshot
+    return f"moved to ({sa.x},{sa.y})"
+
+
+def _roll_phrase(r: PressRecord) -> str:
+    """A press on the bicycle that a Cycling Road slope carried on (WP7.61): "moved up to (12,158), then the
+    slope carried you down to (12,159), where you started"."""
+    (rx, ry), (ex, ey) = r.roll
+    sb = r.before.snapshot
+    text = f"moved {_DIR_WORD[r.button]} to ({rx},{ry}), then the slope carried you down to ({ex},{ey})"
+    if (ex, ey) == (sb.x, sb.y):
+        text += ", where you started"
+    return text
+
+
+def _push_phrase(p: "BoulderPush") -> str:
+    """What a push did (WP7.61): "pushed the boulder from (13,16) to (13,15)"."""
+    if p.fell:
+        return (f"pushed the boulder from ({p.start[0]},{p.start[1]}) onto the hole at ({p.to[0]},{p.to[1]}), "
+                f"and it fell through")
+    return f"pushed the boulder from ({p.start[0]},{p.start[1]}) to ({p.to[0]},{p.to[1]})"
+
+
+@dataclass(frozen=True)
+class BoulderPush:
+    """A boulder a field direction press pushed with Strength (WP7.61; ``TryPushBoulder``, ``StartStrengthAnim``):
+    the player stays, the boulder goes one tile the way of the press. ``fell``: it landed on a hole
+    (``MB_FALL_WARP``) and fell through (``HandleBoulderFallThroughHole`` removes it)."""
+    start: tuple[int, int]
+    to: tuple[int, int]
+    fell: bool = False
+
+    def to_json(self) -> dict[str, Any]:
+        return {"from": list(self.start), "to": list(self.to), "fell": self.fell}
 
 
 @dataclass(frozen=True)
@@ -4855,7 +5050,8 @@ def _phrase(s: _Seg, requested: dict[int, Press]) -> str:
         steps = s.count
         used = steps + (1 if s.entered else 0)
         noun = "step" if steps == 1 else "steps"
-        text = f"moved {steps} {noun} {d}" if used >= wanted else f"moved {steps} of {wanted} steps {d}"
+        # a run that pushed a boulder (WP7.61) is told press by press, so no "of N" is said of its moves
+        text = f"moved {steps} {noun} {d}" if used >= wanted or s.spent else f"moved {steps} of {wanted} steps {d}"
         if s.ledge:
             text += " (jumped down a ledge)"
         if s.into is not None:
@@ -5630,7 +5826,7 @@ def describe(records: list[PressRecord], buttons: list[tuple[Button | WalkTo | G
         if len(phrases) > FEEDBACK_SEGMENTS:
             phrases = phrases[:2] + ["..."] + phrases[-(FEEDBACK_SEGMENTS - 3):]
         body = ", then ".join(phrases)
-        if segs[0].kind in ("move", "blocked", "walk", "choose", "type", "paged"):
+        if segs[0].kind in ("move", "blocked", "walk", "choose", "type", "paged", "push"):
             line = body[0].upper() + body[1:] + "."
         else:
             line = f"Pressed {_press_list(executed)}: {body}."
@@ -5662,6 +5858,24 @@ def _in_order(records: list[PressRecord], pagings: list[PagedRun]) -> list[Press
     return out + records[i:]
 
 
+_TRAVEL_CHANGES = {
+    (None, "surfing"): "You are surfing now.", ("surfing", None): "You got out of the water and are on foot.",
+    (None, "bicycle"): "You got on the bicycle.", ("bicycle", None): "You got off the bicycle.",
+    ("bicycle", "surfing"): "You are surfing now.", ("surfing", "bicycle"): "You got on the bicycle.",
+}
+
+
+def _travel_sentence(start: Facts, end: Facts) -> str | None:
+    """How the player's way of moving changed over the act (``facts.read_travel``; WP7.61), or None."""
+    if BATTLE in (getattr(start, "mode", None), getattr(end, "mode", None)):
+        return None                     # the field's way of moving is not read in a battle
+    way0 = ((getattr(start, "data", None) or {}).get("travel") or {}).get("way")
+    way1 = ((getattr(end, "data", None) or {}).get("travel") or {}).get("way")
+    if way0 == way1:
+        return None
+    return _TRAVEL_CHANGES.get((way0, way1))
+
+
 def _changes(records: list[PressRecord], start: Facts, end: Facts, foe_told: bool = False) -> list[str]:
     """Money, bag, party, level and HP changes over the whole act, as short sentences. None for an act
     that began in the new-game intro (WP7.40): the save blocks held nothing yet, and the money the new
@@ -5687,6 +5901,9 @@ def _changes(records: list[PressRecord], start: Facts, end: Facts, foe_told: boo
         out.append(f"You received the {' and the '.join(got_badges)}.")
     if s0.money != s1.money:
         out.append(f"Money {s0.money}→{s1.money}.")
+    travel = _travel_sentence(start, end)
+    if travel:
+        out.append(travel)
     bag0, bag1 = _bag_counts(s0), _bag_counts(s1)
     got = [f"{name} x{n - bag0.get(name, 0)}" for name, n in bag1.items() if n > bag0.get(name, 0)]
     lost = [f"{name} x{n - bag1.get(name, 0)}" for name, n in bag0.items() if bag1.get(name, 0) < n]

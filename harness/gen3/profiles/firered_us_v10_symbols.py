@@ -479,4 +479,12 @@ SYMBOLS = {
     "gSafariZoneStepCounter":                                     (0x02039996, 0x2),  # g
     "Task_BattleUse_StatBooster_WaitButton_ReturnToBattle":       (0x080A1F48, 0x30),  # l
     "Task_WaitAButtonAndCloseContextMenu":                        (0x0810A1D0, 0x28),  # l
+    "Task_CancelAfterAorBPress":                                  (0x0812492C, 0x28),  # l
+    "gText_NothingToCut":                                         (0x08417258, 0x18),  # g
+    "gText_CantSurfHere":                                         (0x08417270, 0x11),  # g
+    "gText_AlreadySurfing":                                       (0x08417281, 0x18),  # g
+    "gText_CurrentIsTooFast":                                     (0x08417361, 0x1E),  # g
+    "gText_EnjoyCycling":                                         (0x084173E4, 0x15),  # g
+    "gText_InUseAlready_PM":                                      (0x084173F9, 0x18),  # g
+    "gText_CantUseHere":                                          (0x08417299, 0x15),  # g
 }

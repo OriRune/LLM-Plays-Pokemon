@@ -112,9 +112,9 @@ Known limits (the walk test in tests/fixtures/tilemap/walk_check.py measures the
   ``.`` (``TileMap.spins``). ``predict_step`` says ``slide`` for a press onto an arrow, "Next to you" says where
   that slide ends (``TileMap.slides``, from ``pathfind.slide`` over the whole map, read only when the player
   stands beside an arrow), and the ``rays`` lines stop at an arrow.
-- Bikes, surfing, Strength boulders, currents, ice and sliding tiles are not modelled
-  (not reachable in the early game): water is drawn as water, open to a surfer, and those
-  floors as open ground.
+- Surfing (WP7.61): water a surfer can cross is drawn as open ground (``.``), and ``~`` is then only water with
+  a wall in it (blocked). Bikes, Strength boulders (drawn as objects), currents, Cycling Road slopes, ice and
+  sliding tiles are not modelled: those floors are drawn as open ground.
 - During a field dialog the box covers the bottom rows; the map still shows them.
 """
 from __future__ import annotations
@@ -183,6 +183,7 @@ OBJ_INVISIBLE_BIT = 0x20
 AVATAR_FLAGS = 0x00              # u8 flags: PLAYER_AVATAR_FLAG_SURFING is bit 3
 AVATAR_OBJECT_ID = 0x05          # u8 objectEventId
 AVATAR_FLAG_SURFING = 0x08
+AVATAR_FLAG_BIKE = 0x02 | 0x04    # PLAYER_AVATAR_FLAG_MACH_BIKE | PLAYER_AVATAR_FLAG_ACRO_BIKE (FireRed's bicycle: MACH)
 
 # struct ConnectionFlags (src/fieldmap.c): u8 south:1, north:1, west:1, east:1
 CONNECTION_SOUTH, CONNECTION_NORTH, CONNECTION_WEST, CONNECTION_EAST = 1, 2, 4, 8
@@ -285,6 +286,9 @@ class _Behaviors:
         self.look_north = {v[n] for n in ("MB_TELEVISION", "MB_CABLE_CLUB_WIRELESS_MONITOR", "MB_BATTLE_RECORDS",
                                          "MB_POKEMART_SIGN", "MB_POKEMON_CENTER_SIGN")}
         self.counter = v["MB_COUNTER"]
+        self.fall_warp = v["MB_FALL_WARP"]          # a hole: a pushed boulder falls through it (WP7.61)
+        self.strength_button = v["MB_STRENGTH_BUTTON"]
+        self.pull_down = {v["MB_CYCLING_ROAD_PULL_DOWN"], v["MB_CYCLING_ROAD_PULL_DOWN_GRASS"]}   # Cycling Road
         # MetatileBehavior_IsSpin{Right,Left,Up,Down} and _IsStopSpinning (WP7.60): the spinning floors of
         # the Rocket Hideout and the Viridian Gym (``ForcedMovement_Spin*`` in src/field_player_avatar.c)
         self.spins = {v["MB_SPIN_RIGHT"]: "right", v["MB_SPIN_LEFT"]: "left",
@@ -1319,7 +1323,8 @@ def _legend(tm: TileMap, marked: dict[Thing, str] | None = None, style: str = "g
         if symbol not in used:
             continue
         if symbol == WATER:
-            text = "water" if not tm.surfing else "water (you can swim here)"
+            # while surfing, water a surfer can cross is drawn as open ground: ``~`` is water with a wall in it
+            text = "water" if not tm.surfing else "water you cannot swim through (blocked)"
         elif symbol == SIGN:
             text = _SIGN_LEGEND + (" (On screen names the sides other signs are read from)"
                                    if any(_sign_rule(tm, t) for t in tm.signs) else "")
@@ -1328,7 +1333,7 @@ def _legend(tm: TileMap, marked: dict[Thing, str] | None = None, style: str = "g
         elif ": " in text:
             lines.append(f"{word}: {text.split(': ', 1)[1]}")
         elif symbol == WATER and tm.surfing:
-            lines.append("water: you can swim here")
+            lines.append("water: you cannot swim through it (blocked)")
     arrows = [SPIN_MARKS[w] for w in ("up", "down", "left", "right") if SPIN_MARKS[w] in used]
     if arrows:
         if style in ("grid", "cells"):
@@ -1546,7 +1551,7 @@ def neighbour_word(tm: TileMap, direction: str, notes: MapNotes | None = None) -
             return "can be looked at (blocked; A looks at it)"
         return f"can be looked at from {sides_text(tm.looks[(x, y)])} (blocked; not from this side)"
     if cell == WATER:
-        return "water (you can swim)" if outcome == "move" else "water"
+        return "water (blocked)" if tm.surfing else "water"
     if cell == STEP_WARP:
         return "stairs or entrance" + exit_words((x, y))
     way = _spin_at(tm, x, y)
@@ -1888,7 +1893,7 @@ def predict_step(tm: TileMap, direction: str) -> str:
     if target in (OPEN, GRASS, PRESS_WARP):
         return "move"
     if target == WATER:
-        return "move" if tm.surfing else "blocked"
+        return "blocked"        # on foot; while surfing ``~`` is only water with a wall in it (WP7.61)
     if target == STEP_WARP:
         return "warp"
     if target == DOOR:
@@ -1936,6 +1941,19 @@ def _person_words(thing: Thing, names: dict | None, article: str) -> str:
     return f"{name} ({thing.word})" if name else f"{article} person ({thing.word})"
 
 
+BOULDER_WORD = "boulder"         # the object word of OBJ_EVENT_GFX_PUSHABLE_BOULDER (field.OBJECT_WORDS)
+
+
+def strength_on(bridge, profile) -> bool:
+    """``FLAG_SYS_USE_STRENGTH``: Strength was used here, so a press toward a boulder pushes it (WP7.61; the
+    game clears the flag on every map load)."""
+    from harness.gen3.reader import Reader
+    try:
+        return Reader(bridge, profile).flag("FLAG_SYS_USE_STRENGTH")
+    except Exception:  # noqa: BLE001 - a fake bridge or profile without the flag: not on
+        return False
+
+
 def blocked_note(bridge, profile, direction: str, mode_state=None, *, target: bool = False,
                  names: dict | None = None) -> str | None:
     """One plain sentence on what stands on the tile the player tried to enter by pressing
@@ -1970,6 +1988,16 @@ def blocked_note(bridge, profile, direction: str, mode_state=None, *, target: bo
             return None
         if cell == PERSON:
             text = f"{_person_words(thing, names, 'A')} {way} at ({x},{y})."
+        elif thing.word == BOULDER_WORD and strength_on(bridge, profile):
+            # WP7.61: with Strength on, a press toward a boulder pushes it when the tile past it is free
+            # (TryPushBoulder); a block means it is not, so "press A" would only ask about Strength again
+            bx, by = x + dx, y + dy
+            if target:
+                text = (f"A boulder is at ({x},{y}): Strength is on, so a press toward it pushes it one tile "
+                        f"when the tile past it is free.")
+            else:
+                text = (f"A boulder is in the way at ({x},{y}): Strength is on, but it cannot be pushed {direction} "
+                        f"from here, because ({bx},{by}) past it is not free.")
         else:
             text = f"An object ({thing.word}) {way} at ({x},{y}): face it and press A to check it."
     elif cell in LEDGE.values():

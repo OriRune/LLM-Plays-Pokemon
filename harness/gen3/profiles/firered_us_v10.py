@@ -12,6 +12,11 @@ from .profile import Profile
 # one-tile walking windows and longer than the game's busiest no-key-read gap.
 PRESS_HOLD_FRAMES = 12
 PRESS_RELEASE_FRAMES = 12
+# WP7.61: surfing moves a tile in 8 frames and the bicycle in 6, so a 12-frame hold went 2 tiles. Measured on
+# Route 19's water and Route 18 on the bicycle: surfing the way the player faces, 1 to 8 frames go one tile
+# (a turn then a tile needs 10 to 17, so a surfer turning keeps PRESS_HOLD_FRAMES); on the bicycle 2 to 6
+# frames go one tile, turning or not.
+FAST_HOLD_FRAMES = 4
 
 # Save states in states/firered/ were made with this core.
 CORE_VERSION = "mGBA 0.10.5"
@@ -24,6 +29,7 @@ FIRERED_US_V10 = Profile(
     core_version=CORE_VERSION,
     press_hold_frames=PRESS_HOLD_FRAMES,
     press_release_frames=PRESS_RELEASE_FRAMES,
+    fast_hold_frames=FAST_HOLD_FRAMES,
     symbols=_symbols.SYMBOLS,
     species_rom_names=_names.SPECIES_ROM_NAMES,
     species_names=_names.SPECIES_NAMES,

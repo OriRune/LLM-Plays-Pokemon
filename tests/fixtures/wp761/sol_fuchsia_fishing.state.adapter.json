@@ -1,0 +1,1696 @@
+{
+ "version": 1,
+ "milestones_at_start": [
+  "boulder_badge",
+  "left_house",
+  "parcel_obtained",
+  "pokedex_obtained",
+  "reached_pewter_city",
+  "reached_viridian_city",
+  "rival_battle_done",
+  "starter_obtained"
+ ],
+ "milestones_reached": [],
+ "settled": true,
+ "settle_how": "idle",
+ "battles": {
+  "fought": [
+   1,
+   2,
+   4,
+   5,
+   10,
+   11,
+   12,
+   13,
+   14,
+   16,
+   17,
+   19,
+   20,
+   21,
+   22,
+   23,
+   24,
+   25,
+   26,
+   27,
+   28,
+   29,
+   32,
+   35,
+   37,
+   38,
+   39,
+   40,
+   41,
+   42,
+   43,
+   44,
+   45,
+   46,
+   48,
+   49,
+   52,
+   56,
+   58,
+   60,
+   63,
+   64,
+   66,
+   69,
+   70,
+   71,
+   72,
+   74,
+   75,
+   78,
+   79,
+   81,
+   84,
+   85,
+   88,
+   89,
+   90,
+   92,
+   93,
+   95,
+   96,
+   97,
+   100,
+   101,
+   102,
+   104,
+   105,
+   109,
+   110,
+   111,
+   114,
+   115,
+   116,
+   118,
+   120,
+   121,
+   128,
+   129,
+   130,
+   143
+  ],
+  "current": null,
+  "pending": null
+ },
+ "events": {
+  "acts": 2459,
+  "events": [
+   {
+    "act": 13,
+    "place": "Pallet Town - Professor Oak's Lab",
+    "facts": [
+     "a scene played"
+    ],
+    "kinds": [
+     "scene"
+    ],
+    "texts": [
+     "OAK: Hey! Wait!\nDon't go out!",
+     "OAK: It's unsafe!\nWild POKéMON live in tall grass!",
+     "You need your own POKéMON for\nyour protection.",
+     "I know!\nHere, come with me!",
+     "BLUE: Gramps!\nI'm fed up with waiting!",
+     "OAK: BLUE?\nLet me think…",
+     "Oh, that's right, I told you to\ncome! Just wait!",
+     "Here, RED.",
+     "There are three POKéMON here.",
+     "Haha!",
+     "The POKéMON are held inside\nthese POKé BALLS.",
+     "When I was young, I was a serious\nPOKéMON TRAINER.",
+     "But now, in my old age, I have\nonly these three left.",
+     "You can have one.\nGo on, choose!",
+     "BLUE: Hey! Gramps! No fair!\nWhat about me?",
+     "OAK: Be patient, BLUE.\nYou can have one, too!"
+    ],
+    "anchor": "BLUE: Gramps!\nI'm fed up with waiting!",
+    "open": false,
+    "after": 0,
+    "debug": {
+     "flags": [
+      "-FLAG_HIDE_OAK_IN_HIS_LAB",
+      "+FLAG_VISITED_OAKS_LAB",
+      "+FLAG_SYS_QL_DEPARTED"
+     ],
+     "vars": [
+      "VAR_QL_ENTRANCE=1",
+      "VAR_MAP_SCENE_PALLET_TOWN_OAK=1",
+      "VAR_MAP_SCENE_PALLET_TOWN_PROFESSOR_OAKS_LAB=1"
+     ]
+    }
+   },
+   {
+    "act": 36,
+    "place": "Route 1",
+    "facts": [
+     "the bag gained Potion"
+    ],
+    "kinds": [
+     "item_gained"
+    ],
+    "texts": [
+     "Hi!\nI work at a POKéMON MART.",
+     "It's part of a convenient chain\nselling all sorts of items.",
+     "Please, visit us in VIRIDIAN CITY.",
+     "I know, I'll give you a sample.\nHere you go!",
+     "Obtained the POTION!",
+     "RED put the POTION away in\nthe BAG's ITEMS POCKET."
+    ],
+    "anchor": "RED put the POTION away in\nthe BAG's ITEMS POCKET.",
+    "open": false,
+    "after": 0,
+    "free_seen": true,
+    "debug": {
+     "flags": [
+      "+FLAG_GOT_POTION_ON_ROUTE_1"
+     ]
+    }
+   },
+   {
+    "act": 61,
+    "place": "Viridian City - Mart",
+    "facts": [
+     "the bag gained Oak's Parcel"
+    ],
+    "kinds": [
+     "item_gained"
+    ],
+    "texts": [
+     "Hey!\nYou came from PALLET TOWN?",
+     "You know PROF. OAK, right?",
+     "His order came in.\nCan I get you to take it to him?",
+     "RED received OAK'S PARCEL\nfrom the POKéMON MART clerk.",
+     "RED put the OAK'S PARCEL\nin the KEY ITEMS POCKET."
+    ],
+    "anchor": "RED put the OAK'S PARCEL\nin the KEY ITEMS POCKET.",
+    "open": false,
+    "after": 0,
+    "free_seen": true,
+    "debug": {
+     "milestones": [
+      "parcel_obtained"
+     ],
+     "vars": [
+      "VAR_MAP_SCENE_VIRIDIAN_CITY_MART=1",
+      "VAR_QLBAK_MAP_LAYOUT=10",
+      "VAR_MAP_SCENE_PALLET_TOWN_PROFESSOR_OAKS_LAB=5"
+     ]
+    }
+   },
+   {
+    "act": 70,
+    "place": "Pallet Town - Professor Oak's Lab",
+    "facts": [
+     "the bag no longer holds Oak's Parcel",
+     "you received the POKéDEX",
+     "the bag gained Poké Ball"
+    ],
+    "kinds": [
+     "item_lost",
+     "milestone",
+     "item_gained"
+    ],
+    "texts": [
+     "OAK: Oh, RED!\nHow is my old POKéMON?",
+     "Well, it seems to be growing more\nattached to you.",
+     "You must be talented as a POKéMON\nTRAINER.",
+     "What's that?\nYou have something for me?",
+     "RED delivered OAK'S PARCEL.",
+     "Ah! \nIt's the custom POKé BALL!",
+     "I had it on order.\nThank you!",
+     "BLUE: Gramps!",
+     "BLUE: I almost forgot!\nWhat did you call me for?",
+     "OAK: Oh, right!\nI have a request for you two.",
+     "On the desk there is my invention,\nthe POKéDEX!",
+     "It automatically records data on\nPOKéMON you've seen or caught.",
+     "It's a high-tech encyclopedia!",
+     "OAK: RED and BLUE.\nTake these with you.",
+     "RED received the POKéDEX\nfrom PROF. OAK.",
+     "OAK: You can't get detailed data\non POKéMON by just seeing them.",
+     "You must catch them to obtain\ncomplete data.",
+     "So, here are some tools for\ncatching wild POKéMON.",
+     "RED received five POKé BALLS.",
+     "RED put the POKé BALLS\nin the POKé BALLS POCKET.",
+     "When a wild POKéMON appears,\nit's fair game.",
+     "Just throw a POKé BALL at it and\ntry to catch it!",
+     "This won't always work, however.",
+     "A healthy POKéMON can escape.\nYou have to be lucky!",
+     "To make a complete guide on all\nthe POKéMON in the world…",
+     "That was my dream!",
+     "But, I'm too old.\nI can't get the job done.",
+     "So, I want you two to fulfill my\ndream for me.",
+     "Get moving, you two.",
+     "This is a great undertaking in\nPOKéMON history!",
+     "BLUE: All right, Gramps!\nLeave it all to me!",
+     "RED, I hate to say it, but you\nwon't be necessary for this.",
+     "I know! I'll borrow a TOWN MAP\nfrom my sis!",
+     "I'll tell her not to lend you one,\nRED! Hahaha!",
+     "Don't bother coming around to\nmy place after this!"
+    ],
+    "anchor": "Ah! \nIt's the custom POKé BALL!",
+    "open": false,
+    "after": 0,
+    "free_seen": true,
+    "debug": {
+     "milestones": [
+      "pokedex_obtained"
+     ],
+     "flags": [
+      "+FLAG_HIDE_POKEDEX",
+      "+FLAG_SYS_POKEDEX_GET"
+     ],
+     "vars": [
+      "VAR_MAP_SCENE_POKEMON_CENTER_TEALA=1",
+      "VAR_MAP_SCENE_VIRIDIAN_CITY_OLD_MAN=1",
+      "VAR_MAP_SCENE_ROUTE22=1",
+      "VAR_MAP_SCENE_PALLET_TOWN_PROFESSOR_OAKS_LAB=6",
+      "VAR_MAP_SCENE_VIRIDIAN_CITY_MART=2",
+      "VAR_MAP_SCENE_PALLET_TOWN_RIVALS_HOUSE=1"
+     ]
+    }
+   },
+   {
+    "act": 1387,
+    "place": "Celadon City - Restaurant",
+    "facts": [
+     "the bag gained Coin Case"
+    ],
+    "kinds": [
+     "item_gained"
+    ],
+    "texts": [
+     "Go ahead! Laugh!\nI'm flat-out busted!",
+     "No more slots for me!\nI'm going straight!",
+     "Here!\nI won't be needing this anymore!",
+     "RED received a COIN CASE\nfrom the man.",
+     "RED put the COIN CASE\nin the KEY ITEMS POCKET."
+    ],
+    "anchor": "RED put the COIN CASE\nin the KEY ITEMS POCKET.",
+    "open": false,
+    "after": 0,
+    "free_seen": true,
+    "debug": {
+     "flags": [
+      "+FLAG_GOT_COIN_CASE"
+     ]
+    }
+   },
+   {
+    "act": 1535,
+    "place": "Celadon City - Gym",
+    "facts": [
+     "you won a battle with a trainer",
+     "you received the RAINBOW BADGE",
+     "the bag gained TM19 Giga Drain"
+    ],
+    "kinds": [
+     "trainer",
+     "badge",
+     "item_gained"
+    ],
+    "texts": [
+     "Your foe's weak!\nGet 'em, SPEAROW!",
+     "Foe VILEPLUME used\nACID!",
+     "SPEAROW\nfainted!",
+     "Your foe's weak!\nGet 'em, MEOWTH!",
+     "MEOWTH used\nCUT!",
+     "A critical hit!",
+     "Foe VILEPLUME\nfainted!",
+     "MEOWTH gained\n1143 EXP. Points!",
+     "MEOWTH grew to\nLV. 15!",
+     "MAX. HP +2\nATTACK +1\nDEFENSE +1\nSP. ATK +2\nSP. DEF +1\nSPEED +1",
+     "MAX. HP 39\nATTACK 16\nDEFENSE 19\nSP. ATK 22\nSP. DEF 21\nSPEED 33",
+     "MEOWTH grew to\nLV. 16!",
+     "MAX. HP +2\nATTACK +1\nDEFENSE +1\nSP. ATK +1\nSP. DEF +1\nSPEED +2",
+     "MAX. HP 41\nATTACK 17\nDEFENSE 20\nSP. ATK 23\nSP. DEF 22\nSPEED 35",
+     "Player defeated\nLEADER ERIKA!",
+     "Oh!\nI concede defeat.\nYou are remarkably strong.",
+     "I must confer on you the\nRAINBOWBADGE.",
+     "RED got ¥2900\nfor winning!",
+     "The RAINBOWBADGE will make\nPOKéMON up to Lv. 50 obey.",
+     "It also allows POKéMON to use\nSTRENGTH in and out of battle.",
+     "Please also take this with you.",
+     "RED received TM19\nfrom ERIKA.",
+     "RED put the TM19\nin the TM CASE.",
+     "TM19 contains GIGA DRAIN.",
+     "Half the damage it inflicts is\ndrained to heal your POKéMON.",
+     "Wouldn't you agree that it's a\nwonderful move?"
+    ],
+    "anchor": "The RAINBOWBADGE will make\nPOKéMON up to Lv. 50 obey.",
+    "open": false,
+    "after": 0,
+    "free_seen": true,
+    "debug": {
+     "flags": [
+      "-FLAG_HIDE_FAME_CHECKER_ERIKA_JOURNALS",
+      "+FLAG_DEFEATED_ERIKA",
+      "+0x585",
+      "+0x5a0",
+      "+0x60a",
+      "+0x60b",
+      "+0x6a1",
+      "+FLAG_BADGE04_GET",
+      "+FLAG_GOT_TM19_FROM_ERIKA"
+     ],
+     "vars": [
+      "VAR_QUEST_LOG_MON_COUNTS=16384",
+      "VAR_QLBAK_MAP_LAYOUT=15"
+     ]
+    }
+   },
+   {
+    "act": 1954,
+    "place": "Pokémon Tower - 7F",
+    "facts": [
+     "a scene played"
+    ],
+    "kinds": [
+     "scene"
+    ],
+    "texts": [
+     "MR. FUJI: Heh?\nYou came to save me?",
+     "Thank you. But, I came here of my\nown free will.",
+     "I came to calm the spirit of\nCUBONE's mother.",
+     "I think MAROWAK's spirit has\nfinally left us.",
+     "I must thank you for your kind\nconcern.",
+     "Follow me to my home, POKéMON\nHOUSE, at the foot of this tower."
+    ],
+    "anchor": "MR. FUJI: Heh?\nYou came to save me?",
+    "open": false,
+    "after": 0,
+    "debug": {
+     "flags": [
+      "+FLAG_HIDE_TOWER_FUJI",
+      "-FLAG_HIDE_POKEHOUSE_FUJI",
+      "+FLAG_RESCUED_MR_FUJI"
+     ]
+    }
+   },
+   {
+    "act": 1955,
+    "place": "Lavender Town - Volunteer Pokémon House",
+    "facts": [
+     "the bag gained Poké Flute"
+    ],
+    "kinds": [
+     "item_gained"
+    ],
+    "texts": [
+     "MR. FUJI: RED…",
+     "Your POKéDEX quest is one that\nrequires strong dedication.",
+     "Without deep love for POKéMON,\nyour quest may fail.",
+     "I'm not sure if this will help you,\nbut I'd like you to have it.",
+     "RED received a POKé FLUTE\nfrom MR. FUJI.",
+     "RED put the POKé FLUTE\nin the KEY ITEMS POCKET.",
+     "Upon hearing the POKé FLUTE,\nsleeping POKéMON will spring awake.",
+     "Try using it on POKéMON that are\nsleeping obstacles."
+    ],
+    "anchor": "RED put the POKé FLUTE\nin the KEY ITEMS POCKET.",
+    "open": false,
+    "after": 0,
+    "free_seen": true,
+    "debug": {
+     "flags": [
+      "+FLAG_GOT_POKE_FLUTE"
+     ],
+     "vars": [
+      "VAR_QLBAK_MAP_LAYOUT=274"
+     ]
+    }
+   },
+   {
+    "act": 2043,
+    "place": "Route 12 - Fishing House",
+    "facts": [
+     "the bag gained Super Rod"
+    ],
+    "kinds": [
+     "item_gained"
+    ],
+    "texts": [
+     "I'm the FISHING GURU's younger\nbrother.",
+     "I simply looove fishing!\nI can't bear to go without.",
+     "Tell me, do you like to fish?",
+     "Grand! I like your style.\nI think we can be friends.",
+     "Take this and fish, young friend!",
+     "RED received a SUPER ROD from\nthe FISHING GURU's brother.",
+     "RED put the SUPER ROD\nin the KEY ITEMS POCKET.",
+     "Fishing is a way of life!\nIt is like the finest poetry.",
+     "From the seas to rivers, go out\nand land the big one, my friend.",
+     "Now, I have a request.",
+     "If you catch a big MAGIKARP \nwith that ROD, I want to see it.",
+     "As much as I love to fish, I also\nlove seeing gigantic MAGIKARP."
+    ],
+    "anchor": "Grand! I like your style.\nI think we can be friends.",
+    "open": false,
+    "after": 0,
+    "free_seen": true,
+    "debug": {
+     "flags": [
+      "+FLAG_GOT_SUPER_ROD"
+     ]
+    }
+   },
+   {
+    "act": 2049,
+    "place": "Route 12",
+    "facts": [
+     "you won a battle with a trainer"
+    ],
+    "kinds": [
+     "trainer"
+    ],
+    "texts": [
+     "Electricity is my specialty.",
+     "I don't know a thing about POKéMON\nof the sea, though.",
+     "ROCKER LUCA\nwould like to battle!",
+     "ROCKER LUCA sent\nout VOLTORB!",
+     "Go! VENUSAUR!",
+     "VENUSAUR used\nRAZOR LEAF!",
+     "Foe VOLTORB\nfainted!",
+     "VENUSAUR gained\n639 EXP. Points!",
+     "ROCKER LUCA is\nabout to use ELECTRODE.",
+     "Will RED change\nPOKéMON?",
+     "ROCKER LUCA sent\nout ELECTRODE!",
+     "VENUSAUR used\nRAZOR LEAF!",
+     "Foe ELECTRODE used\nSCREECH!",
+     "VENUSAUR's DEFENSE\nharshly fell!",
+     "VENUSAUR used\nTACKLE!",
+     "Foe ELECTRODE\nfainted!",
+     "VENUSAUR gained\n931 EXP. Points!",
+     "Player defeated\nROCKER LUCA!",
+     "Unplugged!",
+     "RED got ¥696\nfor winning!"
+    ],
+    "anchor": null,
+    "open": false,
+    "after": 0,
+    "free_seen": true,
+    "debug": {
+     "flags": [
+      "+0x61d"
+     ]
+    }
+   },
+   {
+    "act": 2058,
+    "place": "Route 12",
+    "facts": [
+     "you won a battle with a trainer"
+    ],
+    "kinds": [
+     "trainer"
+    ],
+    "texts": [
+     "What's catching?",
+     "You never know what you could\ncatch!",
+     "FISHERMAN ANDREW\nwould like to battle!",
+     "FISHERMAN ANDREW sent\nout MAGIKARP!",
+     "Go! VENUSAUR!",
+     "VENUSAUR used\nTACKLE!",
+     "Foe MAGIKARP used\nSPLASH!",
+     "But nothing happened!",
+     "VENUSAUR used\nTACKLE!",
+     "Foe MAGIKARP\nfainted!",
+     "VENUSAUR gained\n102 EXP. Points!",
+     "FISHERMAN ANDREW is\nabout to use MAGIKARP.",
+     "Will RED change\nPOKéMON?",
+     "FISHERMAN ANDREW sent\nout MAGIKARP!",
+     "VENUSAUR used\nTACKLE!",
+     "Foe MAGIKARP\nfainted!",
+     "VENUSAUR gained\n102 EXP. Points!",
+     "Player defeated\nFISHERMAN ANDREW!",
+     "Lost it!",
+     "RED got ¥864\nfor winning!"
+    ],
+    "anchor": null,
+    "open": false,
+    "after": 0,
+    "free_seen": true,
+    "debug": {
+     "flags": [
+      "+0x5e9"
+     ]
+    }
+   },
+   {
+    "act": 2067,
+    "place": "Route 13",
+    "facts": [
+     "you won a battle with a trainer"
+    ],
+    "kinds": [
+     "trainer"
+    ],
+    "texts": [
+     "VENUSAUR used\nRAZOR LEAF!",
+     "It's super effective!",
+     "Foe GOLDEEN\nfainted!",
+     "VENUSAUR gained\n666 EXP. Points!",
+     "PICNICKER ALMA is\nabout to use POLIWAG.",
+     "Will RED change\nPOKéMON?",
+     "PICNICKER ALMA sent\nout POLIWAG!",
+     "VENUSAUR used\nRAZOR LEAF!",
+     "A critical hit!",
+     "It's super effective!",
+     "Foe POLIWAG\nfainted!",
+     "VENUSAUR gained\n462 EXP. Points!",
+     "PICNICKER ALMA is\nabout to use HORSEA.",
+     "Will RED change\nPOKéMON?",
+     "PICNICKER ALMA sent\nout HORSEA!",
+     "VENUSAUR used\nRAZOR LEAF!",
+     "It's super effective!",
+     "Foe HORSEA\nfainted!",
+     "VENUSAUR gained\n498 EXP. Points!",
+     "Player defeated\nPICNICKER ALMA!",
+     "Oh, too bad!\nI just messed up!",
+     "RED got ¥560\nfor winning!"
+    ],
+    "anchor": null,
+    "open": false,
+    "after": 0,
+    "free_seen": true,
+    "debug": {
+     "flags": [
+      "+0x6d2"
+     ]
+    }
+   },
+   {
+    "act": 2079,
+    "place": "Route 13",
+    "facts": [
+     "you won a battle with a trainer"
+    ],
+    "kinds": [
+     "trainer"
+    ],
+    "texts": [
+     "VENUSAUR used\nTACKLE!",
+     "Foe RATTATA\nfainted!",
+     "VENUSAUR gained\n292 EXP. Points!",
+     "PICNICKER SUSIE is\nabout to use PIKACHU.",
+     "Will RED change\nPOKéMON?",
+     "PICNICKER SUSIE sent\nout PIKACHU!",
+     "VENUSAUR used\nTACKLE!",
+     "Foe PIKACHU\nfainted!",
+     "Foe PIKACHU's STATIC\nparalyzed VENUSAUR!\nIt may be unable to move!",
+     "VENUSAUR gained\n421 EXP. Points!",
+     "PICNICKER SUSIE is\nabout to use MEOWTH.",
+     "Will RED change\nPOKéMON?",
+     "PICNICKER SUSIE sent\nout MEOWTH!",
+     "Foe MEOWTH used\nSCRATCH!",
+     "VENUSAUR used\nTACKLE!",
+     "Foe MEOWTH\nfainted!",
+     "VENUSAUR gained\n354 EXP. Points!",
+     "Player defeated\nPICNICKER SUSIE!",
+     "Ohh!\nI lost!",
+     "RED got ¥480\nfor winning!"
+    ],
+    "anchor": null,
+    "open": false,
+    "after": 0,
+    "free_seen": true,
+    "debug": {
+     "flags": [
+      "+0x6d3"
+     ]
+    }
+   },
+   {
+    "act": 2089,
+    "place": "Route 13",
+    "facts": [
+     "you won a battle with a trainer"
+    ],
+    "kinds": [
+     "trainer"
+    ],
+    "texts": [
+     "Wow!\nYour BADGES are too cool!",
+     "PICNICKER VALERIE\nwould like to battle!",
+     "PICNICKER VALERIE sent\nout POLIWAG!",
+     "Go! VENUSAUR!",
+     "VENUSAUR used\nRAZOR LEAF!",
+     "It's super effective!",
+     "Foe POLIWAG\nfainted!",
+     "VENUSAUR gained\n495 EXP. Points!",
+     "PICNICKER VALERIE is\nabout to use POLIWAG.",
+     "Will RED change\nPOKéMON?",
+     "PICNICKER VALERIE sent\nout POLIWAG!",
+     "VENUSAUR used\nRAZOR LEAF!",
+     "It's super effective!",
+     "Foe POLIWAG\nfainted!",
+     "VENUSAUR gained\n495 EXP. Points!",
+     "Player defeated\nPICNICKER VALERIE!",
+     "Not enough!",
+     "RED got ¥600\nfor winning!"
+    ],
+    "anchor": null,
+    "open": false,
+    "after": 0,
+    "free_seen": true,
+    "debug": {
+     "flags": [
+      "+0x6d4"
+     ]
+    }
+   },
+   {
+    "act": 2103,
+    "place": "Route 13",
+    "facts": [
+     "you won a battle with a trainer"
+    ],
+    "kinds": [
+     "trainer"
+    ],
+    "texts": [
+     "Foe PIDGEOTTO is fast\nasleep.",
+     "VENUSAUR used\nLEECH SEED!",
+     "Foe PIDGEOTTO was seeded!",
+     "Foe PIDGEOTTO's health is\nsapped by LEECH SEED!",
+     "Foe PIDGEOTTO woke up!",
+     "Foe PIDGEOTTO used\nQUICK ATTACK!",
+     "VENUSAUR used\nTACKLE!",
+     "Foe PIDGEOTTO's health is\nsapped by LEECH SEED!",
+     "VENUSAUR used\nTACKLE!",
+     "Foe PIDGEOTTO\nfainted!",
+     "VENUSAUR gained\n652 EXP. Points!",
+     "PICNICKER GWEN is\nabout to use MEOWTH.",
+     "Will RED change\nPOKéMON?",
+     "PICNICKER GWEN sent\nout MEOWTH!",
+     "VENUSAUR used\nRAZOR LEAF!",
+     "Foe MEOWTH\nfainted!",
+     "VENUSAUR gained\n399 EXP. Points!",
+     "Player defeated\nPICNICKER GWEN!",
+     "Good going!\nYou totally won!",
+     "RED got ¥540\nfor winning!"
+    ],
+    "anchor": null,
+    "open": false,
+    "after": 0,
+    "free_seen": true,
+    "debug": {
+     "flags": [
+      "+0x6d5"
+     ]
+    }
+   },
+   {
+    "act": 2131,
+    "place": "Route 13",
+    "facts": [
+     "you won a battle with a trainer"
+    ],
+    "kinds": [
+     "trainer"
+    ],
+    "texts": [
+     "VENUSAUR used\nLEECH SEED!",
+     "Foe FEAROW evaded\nthe attack!",
+     "Foe FEAROW used\nGROWL!",
+     "VENUSAUR's ATTACK\nfell!",
+     "VENUSAUR used\nLEECH SEED!",
+     "Foe FEAROW was seeded!",
+     "Foe FEAROW used\nPURSUIT!",
+     "Foe FEAROW's health is\nsapped by LEECH SEED!",
+     "VENUSAUR used\nSLEEP POWDER!",
+     "Foe FEAROW\nfell asleep!",
+     "Foe FEAROW is fast\nasleep.",
+     "Foe FEAROW's health is\nsapped by LEECH SEED!",
+     "VENUSAUR used\nRAZOR LEAF!",
+     "It's not very effective…",
+     "Foe FEAROW is fast\nasleep.",
+     "Foe FEAROW's health is\nsapped by LEECH SEED!",
+     "VENUSAUR used\nSLEEP POWDER!",
+     "Foe FEAROW is\nalready asleep!",
+     "Foe FEAROW is fast\nasleep.",
+     "Foe FEAROW's health is\nsapped by LEECH SEED!",
+     "Foe FEAROW\nfainted!",
+     "VENUSAUR gained\n901 EXP. Points!",
+     "Player defeated\nBIRD KEEPER ROBERT!",
+     "Out of power!",
+     "RED got ¥624\nfor winning!"
+    ],
+    "anchor": null,
+    "open": false,
+    "after": 0,
+    "free_seen": true,
+    "debug": {
+     "flags": [
+      "+0x62e"
+     ]
+    }
+   },
+   {
+    "act": 2136,
+    "place": "Route 13",
+    "facts": [
+     "the bag no longer holds Max Ether"
+    ],
+    "kinds": [
+     "item_lost"
+    ],
+    "texts": [
+     "What're you lookin' at?",
+     "BIKER JARED\nwould like to battle!",
+     "BIKER JARED sent\nout KOFFING!",
+     "Go! VENUSAUR!",
+     "PP was restored.",
+     "Foe KOFFING used\nSMOG!",
+     "VENUSAUR used\nTACKLE!",
+     "Foe KOFFING used\nSMOKESCREEN!",
+     "VENUSAUR's accuracy\nfell!",
+     "VENUSAUR used\nTACKLE!",
+     "Foe KOFFING used\nSMOKESCREEN!",
+     "VENUSAUR's accuracy\nfell!",
+     "VENUSAUR used\nTACKLE!",
+     "Foe KOFFING\nfainted!",
+     "VENUSAUR gained\n684 EXP. Points!",
+     "VENUSAUR grew to\nLV. 47!",
+     "MAX. HP +3\nATTACK +2\nDEFENSE +2\nSP. ATK +2\nSP. DEF +2\nSPEED +4",
+     "MAX. HP 143\nATTACK 87\nDEFENSE 88\nSP. ATK 107\nSP. DEF 116\nSPEED 98",
+     "BIKER JARED is\nabout to use KOFFING.",
+     "Will RED change\nPOKéMON?",
+     "BIKER JARED sent\nout KOFFING!",
+     "VENUSAUR used\nTACKLE!",
+     "VENUSAUR's\nattack missed!",
+     "Foe KOFFING used\nTACKLE!",
+     "VENUSAUR used\nTACKLE!",
+     "Foe KOFFING used\nSMOG!",
+     "VENUSAUR used\nTACKLE!",
+     "VENUSAUR's\nattack missed!",
+     "Foe KOFFING used\nSMOG!",
+     "VENUSAUR used\nTACKLE!",
+     "Foe KOFFING used\nSMOG!"
+    ],
+    "anchor": "PP was restored.",
+    "open": false,
+    "after": 8
+   },
+   {
+    "act": 2154,
+    "place": "Route 13",
+    "facts": [
+     "you won a battle with a trainer"
+    ],
+    "kinds": [
+     "trainer"
+    ],
+    "texts": [
+     "FEAROW used\nAERIAL ACE!",
+     "Foe KOFFING used\nSLUDGE!",
+     "FEAROW used\nAERIAL ACE!",
+     "Foe KOFFING used\nSLUDGE!",
+     "A critical hit!",
+     "FEAROW\nfainted!",
+     "Do it! VENUSAUR!",
+     "VENUSAUR used\nTACKLE!",
+     "Foe KOFFING used\nTACKLE!",
+     "VENUSAUR used\nTACKLE!",
+     "Foe KOFFING\nfainted!",
+     "VENUSAUR gained\n684 EXP. Points!",
+     "Player defeated\nBIKER JARED!",
+     "Dang!\nStripped gears!",
+     "RED got ¥560\nfor winning!"
+    ],
+    "anchor": null,
+    "open": false,
+    "after": 0,
+    "free_seen": true,
+    "debug": {
+     "flags": [
+      "+0x5c3"
+     ]
+    }
+   },
+   {
+    "act": 2169,
+    "place": "Route 14",
+    "facts": [
+     "you won a battle with a trainer"
+    ],
+    "kinds": [
+     "trainer"
+    ],
+    "texts": [
+     "VENUSAUR used\nSLEEP POWDER!",
+     "Foe FEAROW\nfell asleep!",
+     "Foe FEAROW is fast\nasleep.",
+     "VENUSAUR used\nLEECH SEED!",
+     "Foe FEAROW was seeded!",
+     "Foe FEAROW woke up!",
+     "Foe FEAROW used\nGROWL!",
+     "VENUSAUR's ATTACK\nfell!",
+     "Foe FEAROW's health is\nsapped by LEECH SEED!",
+     "VENUSAUR used\nTACKLE!",
+     "Foe FEAROW used\nFURY ATTACK!",
+     "Hit 3 time(s)!",
+     "Foe FEAROW's health is\nsapped by LEECH SEED!",
+     "VENUSAUR used\nTACKLE!",
+     "Foe FEAROW used\nLEER!",
+     "VENUSAUR's DEFENSE\nfell!",
+     "Foe FEAROW's health is\nsapped by LEECH SEED!",
+     "VENUSAUR used\nTACKLE!",
+     "Foe FEAROW\nfainted!",
+     "VENUSAUR gained\n901 EXP. Points!",
+     "Player defeated\nBIRD KEEPER MITCH!",
+     "Not ready yet!",
+     "RED got ¥624\nfor winning!"
+    ],
+    "anchor": null,
+    "open": false,
+    "after": 0,
+    "free_seen": true,
+    "debug": {
+     "flags": [
+      "+0x63a"
+     ]
+    }
+   },
+   {
+    "act": 2181,
+    "place": "Route 14",
+    "facts": [
+     "you won a battle with a trainer"
+    ],
+    "kinds": [
+     "trainer"
+    ],
+    "texts": [
+     "BIRD KEEPER MARLON sent\nout FEAROW!",
+     "VENUSAUR used\nSLEEP POWDER!",
+     "Foe FEAROW\nfell asleep!",
+     "Foe FEAROW is fast\nasleep.",
+     "VENUSAUR used\nLEECH SEED!",
+     "Foe FEAROW was seeded!",
+     "Foe FEAROW is fast\nasleep.",
+     "Foe FEAROW's health is\nsapped by LEECH SEED!",
+     "VENUSAUR used\nTACKLE!",
+     "Foe FEAROW is fast\nasleep.",
+     "Foe FEAROW's health is\nsapped by LEECH SEED!",
+     "VENUSAUR used\nTACKLE!",
+     "Foe FEAROW\nfainted!",
+     "VENUSAUR gained\n972 EXP. Points!",
+     "Player defeated\nBIRD KEEPER MARLON!",
+     "Shot down in flames!",
+     "RED got ¥672\nfor winning!"
+    ],
+    "anchor": null,
+    "open": false,
+    "after": 0,
+    "free_seen": true,
+    "debug": {
+     "flags": [
+      "+0x63c"
+     ]
+    }
+   },
+   {
+    "act": 2229,
+    "place": "Route 15",
+    "facts": [
+     "you won a battle with a trainer"
+    ],
+    "kinds": [
+     "trainer"
+    ],
+    "texts": [
+     "BIKER ERNEST sent\nout GRIMER!",
+     "MEOWTH used\nWATER PULSE!",
+     "Foe GRIMER used\nDISABLE!",
+     "MEOWTH's WATER PULSE\nwas disabled!",
+     "MEOWTH, come back!",
+     "Go! VENUSAUR!",
+     "Foe GRIMER used\nSLUDGE!",
+     "VENUSAUR has no\nmoves left!",
+     "VENUSAUR used\nSTRUGGLE!",
+     "VENUSAUR is hit\nwith recoil!",
+     "Foe GRIMER used\nSLUDGE!",
+     "VENUSAUR has no\nmoves left!",
+     "VENUSAUR used\nSTRUGGLE!",
+     "VENUSAUR is hit\nwith recoil!",
+     "Foe GRIMER\nfainted!",
+     "VENUSAUR gained\n240 EXP. Points!",
+     "MEOWTH gained\n240 EXP. Points!",
+     "Player defeated\nBIKER ERNEST!",
+     "Why not?",
+     "RED got ¥500\nfor winning!"
+    ],
+    "anchor": null,
+    "open": false,
+    "after": 0,
+    "free_seen": true,
+    "debug": {
+     "flags": [
+      "+0x5c5"
+     ]
+    }
+   },
+   {
+    "act": 2245,
+    "place": "Route 15",
+    "facts": [
+     "you won a battle with a trainer"
+    ],
+    "kinds": [
+     "trainer"
+    ],
+    "texts": [
+     "VENUSAUR has no\nmoves left!",
+     "VENUSAUR used\nSTRUGGLE!",
+     "VENUSAUR is hit\nwith recoil!",
+     "Foe WEEZING used\nTACKLE!",
+     "VENUSAUR has no\nmoves left!",
+     "VENUSAUR used\nSTRUGGLE!",
+     "VENUSAUR's\nattack missed!",
+     "Foe WEEZING used\nSMOKESCREEN!",
+     "VENUSAUR's accuracy\nfell!",
+     "VENUSAUR has no\nmoves left!",
+     "VENUSAUR used\nSTRUGGLE!",
+     "VENUSAUR's\nattack missed!",
+     "Foe WEEZING used\nSMOG!",
+     "VENUSAUR has no\nmoves left!",
+     "VENUSAUR used\nSTRUGGLE!",
+     "VENUSAUR is hit\nwith recoil!",
+     "Foe WEEZING used\nSLUDGE!",
+     "VENUSAUR has no\nmoves left!",
+     "VENUSAUR used\nSTRUGGLE!",
+     "VENUSAUR is hit\nwith recoil!",
+     "Foe WEEZING\nfainted!",
+     "VENUSAUR gained\n1038 EXP. Points!",
+     "Player defeated\nBIKER ALEX!",
+     "That can't be true!",
+     "RED got ¥560\nfor winning!"
+    ],
+    "anchor": null,
+    "open": false,
+    "after": 0,
+    "free_seen": true,
+    "debug": {
+     "flags": [
+      "+0x5c6"
+     ]
+    }
+   },
+   {
+    "act": 2255,
+    "place": "Route 15",
+    "facts": [
+     "you won a battle with a trainer"
+    ],
+    "kinds": [
+     "trainer"
+    ],
+    "texts": [
+     "MEOWTH, OK!\nCome back!",
+     "Go for it, VENUSAUR!",
+     "Foe PIDGEOTTO used\nWING ATTACK!",
+     "It's super effective!",
+     "VENUSAUR has no\nmoves left!",
+     "Foe PIDGEOTTO used\nQUICK ATTACK!",
+     "VENUSAUR used\nSTRUGGLE!",
+     "VENUSAUR is hit\nwith recoil!",
+     "Foe PIDGEOTTO\nfainted!",
+     "VENUSAUR gained\n351 EXP. Points!",
+     "MEOWTH gained\n351 EXP. Points!",
+     "MEOWTH grew to\nLV. 17!",
+     "MAX. HP +2\nATTACK +1\nDEFENSE +1\nSP. ATK +1\nSP. DEF +1\nSPEED +2",
+     "MAX. HP 43\nATTACK 18\nDEFENSE 21\nSP. ATK 24\nSP. DEF 23\nSPEED 37",
+     "BEAUTY GRACE is\nabout to use WIGGLYTUFF.",
+     "Will RED change\nPOKéMON?",
+     "BEAUTY GRACE sent\nout WIGGLYTUFF!",
+     "VENUSAUR's HP was restored\nby 50 point(s).",
+     "Foe WIGGLYTUFF used\nDEFENSE CURL!",
+     "Foe WIGGLYTUFF's DEFENSE\nrose!",
+     "VENUSAUR has no\nmoves left!",
+     "VENUSAUR used\nSTRUGGLE!",
+     "A critical hit!",
+     "VENUSAUR is hit\nwith recoil!",
+     "Foe WIGGLYTUFF\nfainted!",
+     "VENUSAUR gained\n676 EXP. Points!",
+     "Player defeated\nBEAUTY GRACE!",
+     "You looked so cute, too!",
+     "RED got ¥2088\nfor winning!"
+    ],
+    "anchor": null,
+    "open": false,
+    "after": 0,
+    "free_seen": true,
+    "debug": {
+     "flags": [
+      "+0x611"
+     ]
+    }
+   },
+   {
+    "act": 2263,
+    "place": "Route 15",
+    "facts": [
+     "you won a battle with a trainer"
+    ],
+    "kinds": [
+     "trainer"
+    ],
+    "texts": [
+     "VENUSAUR has no\nmoves left!",
+     "VENUSAUR used\nSTRUGGLE!",
+     "VENUSAUR is hit\nwith recoil!",
+     "Foe BULBASAUR used\nRAZOR LEAF!",
+     "It's not very effective…",
+     "VENUSAUR has no\nmoves left!",
+     "VENUSAUR used\nSTRUGGLE!",
+     "VENUSAUR is hit\nwith recoil!",
+     "Foe BULBASAUR\nfainted!",
+     "VENUSAUR gained\n397 EXP. Points!",
+     "BEAUTY OLIVIA is\nabout to use IVYSAUR.",
+     "Will RED change\nPOKéMON?",
+     "BEAUTY OLIVIA sent\nout IVYSAUR!",
+     "VENUSAUR has no\nmoves left!",
+     "VENUSAUR used\nSTRUGGLE!",
+     "VENUSAUR is hit\nwith recoil!",
+     "Foe IVYSAUR used\nSWEET SCENT!",
+     "VENUSAUR's evasiveness\nfell!",
+     "VENUSAUR has no\nmoves left!",
+     "VENUSAUR used\nSTRUGGLE!",
+     "VENUSAUR is hit\nwith recoil!",
+     "Foe IVYSAUR\nfainted!",
+     "VENUSAUR gained\n876 EXP. Points!",
+     "Player defeated\nBEAUTY OLIVIA!",
+     "POKéMON isn't about winning or\nlosing for me.",
+     "RED got ¥2088\nfor winning!"
+    ],
+    "anchor": null,
+    "open": false,
+    "after": 0,
+    "free_seen": true,
+    "debug": {
+     "flags": [
+      "+0x612"
+     ]
+    }
+   },
+   {
+    "act": 2274,
+    "place": "Route 15",
+    "facts": [
+     "you won a battle with a trainer"
+    ],
+    "kinds": [
+     "trainer"
+    ],
+    "texts": [
+     "VENUSAUR has no\nmoves left!",
+     "VENUSAUR used\nSTRUGGLE!",
+     "VENUSAUR is hit\nwith recoil!",
+     "Foe DODUO\nfainted!",
+     "VENUSAUR gained\n576 EXP. Points!",
+     "VENUSAUR grew to\nLV. 49!",
+     "MAX. HP +3\nATTACK +2\nDEFENSE +2\nSP. ATK +2\nSP. DEF +3\nSPEED +2",
+     "MAX. HP 149\nATTACK 91\nDEFENSE 92\nSP. ATK 112\nSP. DEF 122\nSPEED 103",
+     "BIRD KEEPER CHESTER is\nabout to use DODUO.",
+     "Will RED change\nPOKéMON?",
+     "BIRD KEEPER CHESTER sent\nout DODUO!",
+     "VENUSAUR has no\nmoves left!",
+     "VENUSAUR used\nSTRUGGLE!",
+     "VENUSAUR is hit\nwith recoil!",
+     "Foe DODUO used\nTRI ATTACK!",
+     "VENUSAUR is paralyzed!\nIt may be unable to move!",
+     "VENUSAUR's HP was restored\nby 50 point(s).",
+     "Foe DODUO used\nFURY ATTACK!",
+     "Foe DODUO's\nattack missed!",
+     "VENUSAUR has no\nmoves left!",
+     "Foe DODUO used\nRAGE!",
+     "A critical hit!",
+     "VENUSAUR used\nSTRUGGLE!",
+     "VENUSAUR is hit\nwith recoil!",
+     "Foe DODUO\nfainted!",
+     "VENUSAUR gained\n576 EXP. Points!",
+     "Player defeated\nBIRD KEEPER CHESTER!",
+     "Just as I thought!",
+     "RED got ¥672\nfor winning!"
+    ],
+    "anchor": null,
+    "open": false,
+    "after": 0,
+    "free_seen": true,
+    "debug": {
+     "flags": [
+      "+0x632"
+     ]
+    }
+   },
+   {
+    "act": 2301,
+    "place": "Fuchsia City - Gym",
+    "facts": [
+     "you won a battle with a trainer"
+    ],
+    "kinds": [
+     "trainer"
+    ],
+    "texts": [
+     "Strength isn't the key for POKéMON.\nDo you understand this?",
+     "POKéMON is about strategy!",
+     "I'll show you how strategy can\nbeat brute strength.",
+     "JUGGLER KAYDEN\nwould like to battle!",
+     "JUGGLER KAYDEN sent\nout HYPNO!",
+     "Go! VENUSAUR!",
+     "VENUSAUR used\nSLEEP POWDER!",
+     "Foe HYPNO stayed awake\nusing its INSOMNIA!",
+     "Foe HYPNO used\nMEDITATE!",
+     "Foe HYPNO's ATTACK\nrose!",
+     "VENUSAUR used\nRAZOR LEAF!",
+     "Foe HYPNO used\nMEDITATE!",
+     "Foe HYPNO's ATTACK\nrose!",
+     "VENUSAUR used\nRAZOR LEAF!",
+     "Foe HYPNO used\nMEDITATE!",
+     "Foe HYPNO's ATTACK\nrose!",
+     "VENUSAUR used\nRAZOR LEAF!",
+     "A critical hit!",
+     "Foe HYPNO\nfainted!",
+     "VENUSAUR gained\n1342 EXP. Points!",
+     "Player defeated\nJUGGLER KAYDEN!",
+     "What?\nExtraordinary!",
+     "RED got ¥1520\nfor winning!"
+    ],
+    "anchor": null,
+    "open": false,
+    "after": 0,
+    "free_seen": true,
+    "debug": {
+     "flags": [
+      "+0x624"
+     ]
+    }
+   },
+   {
+    "act": 2312,
+    "place": "Fuchsia City - Gym",
+    "facts": [
+     "you won a battle with a trainer"
+    ],
+    "kinds": [
+     "trainer"
+    ],
+    "texts": [
+     "JUGGLER KIRK sent\nout KADABRA!",
+     "VENUSAUR used\nRAZOR LEAF!",
+     "Foe KADABRA\nfainted!",
+     "VENUSAUR gained\n963 EXP. Points!",
+     "JUGGLER KIRK is\nabout to use DROWZEE.",
+     "Will RED change\nPOKéMON?",
+     "JUGGLER KIRK sent\nout DROWZEE!",
+     "VENUSAUR used\nRAZOR LEAF!",
+     "Foe DROWZEE used\nPSYCHIC!",
+     "It's super effective!",
+     "VENUSAUR used\nRAZOR LEAF!",
+     "Foe DROWZEE\nfainted!",
+     "VENUSAUR gained\n676 EXP. Points!",
+     "Player defeated\nJUGGLER KIRK!",
+     "I'm done for!",
+     "RED got ¥1240\nfor winning!"
+    ],
+    "anchor": null,
+    "open": false,
+    "after": 0,
+    "free_seen": true,
+    "debug": {
+     "flags": [
+      "+0x620"
+     ]
+    }
+   },
+   {
+    "act": 2325,
+    "place": "Fuchsia City - Gym",
+    "facts": [
+     "you won a battle with a trainer"
+    ],
+    "kinds": [
+     "trainer"
+    ],
+    "texts": [
+     "VENUSAUR used\nRAZOR LEAF!",
+     "It's super effective!",
+     "Foe SANDSLASH\nfainted!",
+     "VENUSAUR gained\n1152 EXP. Points!",
+     "TAMER EDGAR is\nabout to use ARBOK.",
+     "Will RED change\nPOKéMON?",
+     "TAMER EDGAR sent\nout ARBOK!",
+     "Foe ARBOK's INTIMIDATE\ncuts VENUSAUR's ATTACK!",
+     "VENUSAUR used\nSLEEP POWDER!",
+     "Foe ARBOK\nfell asleep!",
+     "Foe ARBOK is fast\nasleep.",
+     "VENUSAUR used\nLEECH SEED!",
+     "Foe ARBOK was seeded!",
+     "Foe ARBOK is fast\nasleep.",
+     "Foe ARBOK's health is\nsapped by LEECH SEED!",
+     "VENUSAUR used\nRAZOR LEAF!",
+     "A critical hit!",
+     "It's not very effective…",
+     "Foe ARBOK woke up!",
+     "Foe ARBOK used\nSCREECH!",
+     "VENUSAUR's DEFENSE\nharshly fell!",
+     "Foe ARBOK's health is\nsapped by LEECH SEED!",
+     "Foe ARBOK\nfainted!",
+     "VENUSAUR gained\n1039 EXP. Points!",
+     "VENUSAUR grew to\nLV. 50!",
+     "MAX. HP +3\nATTACK +3\nDEFENSE +2\nSP. ATK +3\nSP. DEF +3\nSPEED +2",
+     "MAX. HP 152\nATTACK 94\nDEFENSE 94\nSP. ATK 115\nSP. DEF 125\nSPEED 105",
+     "Player defeated\nTAMER EDGAR!",
+     "Awoo!",
+     "RED got ¥1320\nfor winning!"
+    ],
+    "anchor": null,
+    "open": false,
+    "after": 0,
+    "free_seen": true,
+    "debug": {
+     "flags": [
+      "+0x627"
+     ]
+    }
+   },
+   {
+    "act": 2337,
+    "place": "Fuchsia City - Gym",
+    "facts": [
+     "the bag no longer holds X Accuracy"
+    ],
+    "kinds": [
+     "item_lost"
+    ],
+    "texts": [
+     "VENUSAUR used\nSLEEP POWDER!",
+     "VENUSAUR's\nattack missed!",
+     "Foe MUK used\nMINIMIZE!",
+     "Foe MUK's evasiveness\nrose!",
+     "VENUSAUR used\nLEECH SEED!",
+     "Foe MUK evaded\nthe attack!",
+     "Foe MUK used\nACID ARMOR!",
+     "Foe MUK's DEFENSE\nsharply rose!",
+     "VENUSAUR used\nLEECH SEED!",
+     "Foe MUK evaded\nthe attack!",
+     "Foe MUK used\nMINIMIZE!",
+     "Foe MUK's evasiveness\nrose!",
+     "VENUSAUR used\nLEECH SEED!",
+     "Foe MUK evaded\nthe attack!",
+     "Foe MUK used\nACID ARMOR!",
+     "Foe MUK's DEFENSE\nsharply rose!",
+     "VENUSAUR's accuracy\nrose!",
+     "Foe MUK used\nMINIMIZE!",
+     "Foe MUK's evasiveness\nrose!",
+     "VENUSAUR used\nLEECH SEED!",
+     "Foe MUK was seeded!",
+     "Foe MUK used\nMINIMIZE!",
+     "Foe MUK's evasiveness\nrose!",
+     "Foe MUK's health is\nsapped by LEECH SEED!",
+     "VENUSAUR used\nRAZOR LEAF!",
+     "It's not very effective…",
+     "Foe MUK used\nSLUDGE!",
+     "Foe MUK's health is\nsapped by LEECH SEED!",
+     "VENUSAUR used\nRAZOR LEAF!",
+     "VENUSAUR's\nattack missed!",
+     "Foe MUK used\nSLUDGE!",
+     "Foe MUK's health is\nsapped by LEECH SEED!",
+     "VENUSAUR used\nRAZOR LEAF!",
+     "VENUSAUR's\nattack missed!",
+     "Foe MUK used\nSLUDGE!",
+     "Foe MUK's health is\nsapped by LEECH SEED!",
+     "VENUSAUR used\nRAZOR LEAF!",
+     "VENUSAUR's\nattack missed!",
+     "Foe MUK used\nSLUDGE!",
+     "Foe MUK's health is\nsapped by LEECH SEED!",
+     "LEADER KOGA\nused HYPER POTION!",
+     "Foe MUK's HYPER POTION\nrestored health!",
+     "VENUSAUR used\nRAZOR LEAF!",
+     "A critical hit!",
+     "It's not very effective…",
+     "Foe MUK's health is\nsapped by LEECH SEED!",
+     "VENUSAUR used\nRAZOR LEAF!",
+     "VENUSAUR's\nattack missed!",
+     "Foe MUK used\nSLUDGE!",
+     "Foe MUK's health is\nsapped by LEECH SEED!"
+    ],
+    "anchor": "VENUSAUR's accuracy\nrose!",
+    "open": false,
+    "after": 8
+   },
+   {
+    "act": 2366,
+    "place": "Fuchsia City - Gym",
+    "facts": [
+     "you won a battle with a trainer",
+     "you received the SOUL BADGE",
+     "the bag gained TM06 Toxic"
+    ],
+    "kinds": [
+     "trainer",
+     "badge",
+     "item_gained"
+    ],
+    "texts": [
+     "VENUSAUR used\nLEECH SEED!",
+     "Foe WEEZING was seeded!",
+     "Foe WEEZING woke up!",
+     "Foe WEEZING used\nSLUDGE!",
+     "Foe WEEZING's health is\nsapped by LEECH SEED!",
+     "VENUSAUR used\nSLEEP POWDER!",
+     "Foe WEEZING\nfell asleep!",
+     "Foe WEEZING is fast\nasleep.",
+     "Foe WEEZING's health is\nsapped by LEECH SEED!",
+     "VENUSAUR used\nTACKLE!",
+     "Foe WEEZING is fast\nasleep.",
+     "Foe WEEZING's health is\nsapped by LEECH SEED!",
+     "VENUSAUR used\nTACKLE!",
+     "Foe WEEZING is fast\nasleep.",
+     "Foe WEEZING's health is\nsapped by LEECH SEED!",
+     "VENUSAUR used\nTACKLE!",
+     "Foe WEEZING woke up!",
+     "Foe WEEZING used\nSLUDGE!",
+     "Foe WEEZING's health is\nsapped by LEECH SEED!",
+     "Foe WEEZING\nfainted!",
+     "VENUSAUR gained\n1593 EXP. Points!",
+     "Player defeated\nLEADER KOGA!",
+     "Humph!\nYou have proven your worth!",
+     "Here!\nTake the SOULBADGE!",
+     "RED got ¥4300\nfor winning!",
+     "Now that you have the SOULBADGE,\nthe DEFENSE of your POKéMON rises.",
+     "It also lets you SURF outside of\nbattle.",
+     "Ah!\nTake this, too!",
+     "RED received TM06\nfrom KOGA.",
+     "RED put the TM06\nin the TM CASE.",
+     "Sealed within that TM06 lies\nTOXIC!",
+     "It is a secret technique dating\nback some four hundred years."
+    ],
+    "anchor": "Now that you have the SOULBADGE,\nthe DEFENSE of your POKéMON rises.",
+    "open": false,
+    "after": 0,
+    "free_seen": true,
+    "debug": {
+     "flags": [
+      "-FLAG_HIDE_FAME_CHECKER_KOGA_JOURNAL",
+      "+FLAG_DEFEATED_KOGA",
+      "+0x621",
+      "+0x625",
+      "+0x626",
+      "+0x6a2",
+      "+FLAG_BADGE05_GET",
+      "+FLAG_GOT_TM06_FROM_KOGA"
+     ],
+     "vars": [
+      "VAR_QLBAK_MAP_LAYOUT=20"
+     ]
+    }
+   },
+   {
+    "act": 2387,
+    "place": "Safari Zone - East",
+    "facts": [
+     "the bag gained TM11 Sunny Day"
+    ],
+    "kinds": [
+     "item_gained"
+    ],
+    "texts": [
+     "RED found a TM11!\nIt contains SUNNY DAY.",
+     "RED put the TM11\nin the TM CASE."
+    ],
+    "anchor": "RED put the TM11\nin the TM CASE.",
+    "open": false,
+    "after": 0,
+    "free_seen": true,
+    "debug": {
+     "flags": [
+      "+FLAG_HIDE_SAFARI_ZONE_EAST_TM11"
+     ]
+    }
+   },
+   {
+    "act": 2394,
+    "place": "Safari Zone - East",
+    "facts": [
+     "the bag gained Full Restore"
+    ],
+    "kinds": [
+     "item_gained"
+    ],
+    "texts": [
+     "RED found one FULL RESTORE!",
+     "RED put the FULL RESTORE\nin the ITEMS POCKET."
+    ],
+    "anchor": "RED put the FULL RESTORE\nin the ITEMS POCKET.",
+    "open": false,
+    "after": 0,
+    "free_seen": true,
+    "debug": {
+     "flags": [
+      "+FLAG_HIDE_SAFARI_ZONE_EAST_FULL_RESTORE"
+     ]
+    }
+   },
+   {
+    "act": 2427,
+    "place": "Safari Zone - North",
+    "facts": [
+     "the bag gained TM47 Steel Wing"
+    ],
+    "kinds": [
+     "item_gained"
+    ],
+    "texts": [
+     "RED found a TM47!\nIt contains STEEL WING.",
+     "RED put the TM47\nin the TM CASE."
+    ],
+    "anchor": "RED put the TM47\nin the TM CASE.",
+    "open": false,
+    "after": 0,
+    "free_seen": true,
+    "debug": {
+     "flags": [
+      "+FLAG_HIDE_SAFARI_ZONE_NORTH_TM47"
+     ]
+    }
+   },
+   {
+    "act": 2430,
+    "place": "Safari Zone - North",
+    "facts": [
+     "the bag gained Protein"
+    ],
+    "kinds": [
+     "item_gained"
+    ],
+    "texts": [
+     "RED found one PROTEIN!",
+     "RED put the PROTEIN\nin the ITEMS POCKET."
+    ],
+    "anchor": "RED put the PROTEIN\nin the ITEMS POCKET.",
+    "open": false,
+    "after": 0,
+    "free_seen": true,
+    "debug": {
+     "flags": [
+      "+FLAG_HIDE_SAFARI_ZONE_NORTH_PROTEIN"
+     ]
+    }
+   },
+   {
+    "act": 2441,
+    "place": "Safari Zone - West",
+    "facts": [
+     "the bag gained Gold Teeth"
+    ],
+    "kinds": [
+     "item_gained"
+    ],
+    "texts": [
+     "RED found one GOLD TEETH!",
+     "RED put the GOLD TEETH\nin the KEY ITEMS POCKET."
+    ],
+    "anchor": "RED put the GOLD TEETH\nin the KEY ITEMS POCKET.",
+    "open": false,
+    "after": 0,
+    "free_seen": true,
+    "debug": {
+     "flags": [
+      "+FLAG_HIDE_SAFARI_ZONE_WEST_GOLD_TEETH"
+     ],
+     "vars": [
+      "VAR_QLBAK_MAP_LAYOUT=150"
+     ]
+    }
+   },
+   {
+    "act": 2443,
+    "place": "Safari Zone - West",
+    "facts": [
+     "the bag gained TM32 Double Team"
+    ],
+    "kinds": [
+     "item_gained"
+    ],
+    "texts": [
+     "RED found a TM32!\nIt contains DOUBLE TEAM.",
+     "RED put the TM32\nin the TM CASE."
+    ],
+    "anchor": "RED put the TM32\nin the TM CASE.",
+    "open": false,
+    "after": 0,
+    "free_seen": true,
+    "debug": {
+     "flags": [
+      "+FLAG_HIDE_SAFARI_ZONE_WEST_TM32"
+     ]
+    }
+   },
+   {
+    "act": 2445,
+    "place": "Safari Zone - Secret House",
+    "facts": [
+     "the bag gained HM03 Surf"
+    ],
+    "kinds": [
+     "item_gained"
+    ],
+    "texts": [
+     "Ah! Finally!",
+     "You're the first person to reach\nthe SECRET HOUSE!",
+     "Although I made a campaign\nfor our grand opening,",
+     "I was getting worried that no one\nwould win our campaign prize.",
+     "Congratulations!\nYou have won!",
+     "RED received HM03\nfrom the attendant!",
+     "RED put the HM03\nin the TM CASE.",
+     "HM03 is SURF.",
+     "POKéMON will be able to ferry you\nacross water using it.",
+     "And, this HM isn't disposable, so\nyou can use it over and over.",
+     "You're super lucky for winning this\nfabulous prize!"
+    ],
+    "anchor": "RED put the HM03\nin the TM CASE.",
+    "open": false,
+    "after": 0,
+    "free_seen": true,
+    "debug": {
+     "flags": [
+      "+FLAG_GOT_HM03"
+     ]
+    }
+   },
+   {
+    "act": 2448,
+    "place": "Fuchsia City - Safari Zone Entrance",
+    "facts": [
+     "a scene played"
+    ],
+    "kinds": [
+     "scene"
+    ],
+    "texts": [
+     "PA: Ding-dong!",
+     "Time's up!",
+     "PA: Your SAFARI GAME is over!",
+     "Did you catch your fair share?\nCome again!"
+    ],
+    "anchor": "Did you catch your fair share?\nCome again!",
+    "open": false,
+    "after": 0,
+    "debug": {
+     "flags": [
+      "-FLAG_SYS_SAFARI_MODE",
+      "-FLAG_SYS_QL_DEPARTED"
+     ],
+     "vars": [
+      "VAR_MAP_SCENE_FUCHSIA_CITY_SAFARI_ZONE_ENTRANCE=1",
+      "VAR_QLBAK_MAP_LAYOUT=51"
+     ]
+    }
+   },
+   {
+    "act": 2452,
+    "place": "Fuchsia City - Warden's House",
+    "facts": [
+     "the bag gained HM04 Strength",
+     "the bag no longer holds Gold Teeth"
+    ],
+    "kinds": [
+     "item_gained",
+     "item_lost"
+    ],
+    "texts": [
+     "RED gave the GOLD TEETH\nto the WARDEN.",
+     "The WARDEN popped in his teeth!",
+     "WARDEN: Thanks, son!\nYou're a real lifesaver!",
+     "No one could understand a word\nthat I said, not a one!",
+     "I was too ashamed to show my face\naround the OFFICE, even.",
+     "Let me give you something for your\ntrouble.",
+     "RED received HM04\nfrom the WARDEN.",
+     "RED put the HM04\nin the TM CASE."
+    ],
+    "anchor": "RED put the HM04\nin the TM CASE.",
+    "open": false,
+    "after": 0,
+    "free_seen": true,
+    "debug": {
+     "flags": [
+      "+FLAG_GOT_HM04"
+     ]
+    }
+   },
+   {
+    "act": 2457,
+    "place": "Fuchsia City - House 2",
+    "facts": [
+     "the bag gained Good Rod"
+    ],
+    "kinds": [
+     "item_gained"
+    ],
+    "texts": [
+     "I'm the FISHING GURU's older\nbrother.",
+     "I simply looove fishing!\nI can't bear to go without.",
+     "Tell me, do you like to fish?",
+     "Grand! I like your style.\nI think we can be friends.",
+     "Take this and fish, young friend!",
+     "RED received a GOOD ROD from\nthe FISHING GURU's brother.",
+     "RED put the GOOD ROD\nin the KEY ITEMS POCKET.",
+     "Fishing is a way of life!\nIt is like the finest poetry.",
+     "A crummy OLD ROD could only catch\nMAGIKARP, yes?",
+     "But with a GOOD ROD, you can\ncatch much better POKéMON."
+    ],
+    "anchor": "RED put the GOOD ROD\nin the KEY ITEMS POCKET.",
+    "open": false,
+    "after": 0,
+    "free_seen": true,
+    "debug": {
+     "flags": [
+      "+FLAG_GOT_GOOD_ROD"
+     ]
+    }
+   }
+  ],
+  "milestones": [
+   "boulder_badge",
+   "left_house",
+   "parcel_obtained",
+   "pokedex_obtained",
+   "reached_pewter_city",
+   "reached_viridian_city",
+   "rival_battle_done",
+   "starter_obtained"
+  ],
+  "recent": [
+   [
+    2459,
+    []
+   ]
+  ]
+ }
+}

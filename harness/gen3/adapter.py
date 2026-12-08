@@ -1010,7 +1010,7 @@ class Gen3Adapter:
         if transcript is not None:      # logged by the core as extra["transcript"]
             details = {**details, "transcript": transcript}
             result = dataclasses.replace(result, details=details)
-        self.events.end_act(result.seen_text)
+        self.events.end_act(result.seen_text, self.executor.last_text_modes)
         self.wild_record.end_act(result.seen_text, self.events.acts)
         self._after_act_records(records, result)       # WP8.54, WP8.55
         self.learned.end_act(result.seen_text, result.feedback, self.events.acts)

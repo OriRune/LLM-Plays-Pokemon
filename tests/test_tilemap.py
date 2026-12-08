@@ -178,8 +178,10 @@ def test_predict_step_rules():
     assert predict_step(tm, "down") == "warp" and predict_step(tm, "up") == "move"
     tm = _corridor(["...", ".@.", "..."], (1, 1), walls=frozenset({((1, 0), (1, 1))}))
     assert predict_step(tm, "up") == "blocked" and predict_step(tm, "down") == "move"
-    tm = _corridor(["~~~", "~@~", "PSC"], (1, 1), surfing=True)
+    # WP7.61: while surfing, water one can swim on is drawn "."; a "~" is water with a wall in it
+    tm = _corridor(["~.~", "~@~", "PSC"], (1, 1), surfing=True)
     assert predict_step(tm, "up") == "move" and predict_step(tm, "down") == "blocked"
+    assert predict_step(tm, "left") == "blocked"
     tm = _corridor(["...", ".@E", "..."], (1, 1))
     assert predict_step(tm, "right") == "warp"
 

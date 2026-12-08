@@ -532,3 +532,13 @@ gNumSafariBalls                         # u8 (safari_zone.c): Safari Balls left
 gSafariZoneStepCounter                  # u16 (safari_zone.c): steps left (600 at the gate, SafariZoneTakeStep counts down)
 Task_BattleUse_StatBooster_WaitButton_ReturnToBattle    # item_use.c: an X item's "ATTACK rose!" waits for A or B (called by Task_ContinueTaskAfterMessagePrints)
 Task_WaitAButtonAndCloseContextMenu     # item_menu.c: a bag message ("There is no POKéMON.") waits for A (likewise)
+
+# --- WP7.61: the party menu's "can't use a field move here" messages (harness/gen3/mode.py) ---
+Task_CancelAfterAorBPress               # party_menu.c: a field move that cannot be used waits for A or B under its message
+gText_NothingToCut                      # strings.c: "There's nothing to CUT." (PARTY_MSG_NOTHING_TO_CUT)
+gText_CantSurfHere                      # "You can't SURF here."
+gText_AlreadySurfing                    # "You're already SURFING."
+gText_CurrentIsTooFast                  # "The current is much too fast!"
+gText_EnjoyCycling                      # "Enjoy cycling!" (SURF chosen on Cycling Road)
+gText_InUseAlready_PM                   # "This is in use already."
+gText_CantUseHere                       # "Can't use that here."

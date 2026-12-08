@@ -97,6 +97,7 @@ Reads the ROM, and from RAM only the flags, the current map's key and its object
 """
 from __future__ import annotations
 
+import copy
 import struct
 from collections import deque
 from dataclasses import dataclass, field
@@ -111,8 +112,12 @@ from harness.gen3.reader import NUM_FLAG_BYTES, SB1_FLAGS
 from harness.gen3.tilemap import (
     SPIN_STOP, DIRECTIONS, DOOR, MAPGRID_UNDEFINED, PRESS_WARP, STEP_WARP, CONNECTION_EAST, CONNECTION_NORTH,
     CONNECTION_SOUTH, CONNECTION_WEST, EVENTS_WARP_COUNT, EVENTS_WARPS, FieldGrid, HEADER_EVENTS,
-    HEADER_LAYOUT, WARP_EVENT_SIZE, _attributes, _behaviors, _field_tables, _warps,
+    HEADER_LAYOUT, MAP_OFFSET, WARP_EVENT_SIZE, _attributes, _behaviors, _field_tables, _warps,
 )
+
+LIVE_GRID_CELLS = 0x4000
+"""At most this many VMap cells (the current map's rows, borders included) are read to compare its blocks with
+the layout's (WP7.61); the largest FireRed map has about 9,000."""
 
 # struct MapHeader (include/global.fieldmap.h): const struct MapConnections *connections at 0x0C
 HEADER_CONNECTIONS = 0x0C
@@ -481,7 +486,7 @@ def read_warps(bridge, header: int) -> list[tuple[tuple[int, int], tuple[str, in
     return out
 
 
-_CACHE: dict[tuple[str, str, frozenset], MapParts | None] = {}
+_CACHE: dict[tuple, MapParts | None] = {}
 _GROUND: dict[tuple[str, str], tuple | None] = {}
 _WARPS: dict[tuple[str, str], list] = {}
 
@@ -505,14 +510,22 @@ def _ground(bridge, profile, key: str) -> tuple | None:
     return found
 
 
-def rom_parts(bridge, profile, key: str, blocking: frozenset[tuple[int, int]] = frozenset()) -> MapParts | None:
+def rom_parts(bridge, profile, key: str, blocking: frozenset[tuple[int, int]] = frozenset(),
+              live: tuple[tuple[int, ...], ...] | None = None) -> MapParts | None:
     """The parts of map ``key`` from the ROM with the tiles ``blocking`` closed (the still objects standing
     there, ``PartsBook.from_rom``; none: the ground alone, as before WP7.55), cached for the process; None
-    when the map cannot be read."""
-    ck = (profile.game_code, key, blocking)
+    when the map cannot be read. ``live``: the map's blocks as the game holds them now, when a script changed
+    some (``ObjectState.live``, WP7.61: a Pokémon Mansion switch opens and closes gates with ``setmetatile``),
+    in place of the layout's."""
+    ck = (profile.game_code, key, blocking, live)
     if ck in _CACHE:
         return _CACHE[ck]
     ground = _ground(bridge, profile, key)
+    if ground is not None and live is not None:
+        terrain, conns, warps = ground
+        grid = copy.copy(terrain.grid)
+        grid.blocks = [list(row) for row in live]
+        ground = (GridTerrain(grid, grid.width, grid.height, ()), conns, warps)
     if ground is None:
         mp = None
     else:
@@ -597,6 +610,8 @@ class ObjectState:
         self._frame: object = None
         self._snap: tuple | None = None
         self._blocking: dict[str, frozenset] = {}
+        self._live: tuple | None = None
+        self._live_for: object = None
 
     def refresh(self) -> None:
         self._frame = None
@@ -613,7 +628,11 @@ class ObjectState:
         events = b.read32(p.symbol("gMapHeader") + HEADER_EVENTS)
         count = min(b.read8(events + EVENTS_OBJECT_COUNT), OBJECT_EVENT_TEMPLATES_COUNT) if events else 0
         raw = b.read_range(sb1 + SB1_OBJECT_EVENT_TEMPLATES, count * TEMPLATE_SIZE) if count else b""
-        snap = (f"{group}.{num}", flags, raw, count)
+        xs, ys, grid = struct.unpack("<iiI", b.read_range(p.symbol("VMap"), 12))
+        width, height = xs - 15, ys - 14
+        ok = 0 < width and 0 < height and xs * height <= LIVE_GRID_CELLS and grid
+        cells = b.read_range(grid + 2 * MAP_OFFSET * xs, 2 * xs * height) if ok else b""
+        snap = (f"{group}.{num}", flags, raw, count, (xs, width, height, cells))
         if snap != self._snap:
             self._snap = snap
             self._blocking = {}
@@ -622,13 +641,32 @@ class ObjectState:
 
     @property
     def version(self) -> tuple:
-        """Changes whenever the state the object tiles come from changes."""
-        key, flags, raw, count = self._snapshot()
-        return (key, hash(flags), hash(raw), count)
+        """Changes whenever the state the object tiles come from changes, or the current map's blocks do."""
+        key, flags, raw, count, live = self._snapshot()
+        return (key, hash(flags), hash(raw), count, hash(live))
+
+    def live(self, key: str) -> tuple[tuple[int, ...], ...] | None:
+        """The blocks of map ``key`` as the game holds them now (``VMap``), when ``key`` is the current map and
+        they differ from the layout's in the ROM (a script's ``setmetatile``: the Pokémon Mansion's gates, the
+        Silph Co. doors), else None (WP7.61). Before, parts came from the layout alone, and after a Mansion
+        switch "no way you have used reaches the south-east part" stood beside "stairs (18,18) ... 17 steps
+        from here" (the Codex Astra game of Dec 8, 2026, T2187 to T2189)."""
+        snap = self._snapshot()
+        cur, (xs, width, height, cells) = snap[0], snap[4]
+        if key != cur or not cells:
+            return None
+        if self._live_for is snap:
+            return self._live
+        rows = tuple(struct.unpack_from(f"<{width}H", cells, 2 * (j * xs + MAP_OFFSET)) for j in range(height))
+        ground = _ground(self.bridge, self.profile, key)
+        rom = ground[0].grid.blocks if ground is not None else None
+        same = rom is not None and len(rom) == height and all(tuple(r) == row for r, row in zip(rom, rows))
+        self._live, self._live_for = (None if same or rom is None else rows), snap
+        return self._live
 
     def blocking(self, key: str) -> frozenset[tuple[int, int]]:
         """The tiles of the still objects standing on map ``key`` now."""
-        cur, flags, raw, count = self._snapshot()
+        cur, flags, raw, count, _ = self._snapshot()
         found = self._blocking.get(key)
         if found is not None:
             return found
@@ -688,7 +726,7 @@ class PartsBook:
         objects = ObjectState(bridge, profile)
 
         def source(key: str) -> MapParts | None:
-            return rom_parts(bridge, profile, key, objects.blocking(key))
+            return rom_parts(bridge, profile, key, objects.blocking(key), objects.live(key))
 
         def lead(key: str, tile: tuple[int, int], side: str | None) -> tuple[str, tuple[int, int]] | None:
             mp = source(key)

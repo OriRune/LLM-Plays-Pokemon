@@ -99,8 +99,9 @@ Rocket Hideout B3F by pressing every way from every tile a walk can rest on (``t
 followed: a trainer's sight or a coord event on a plain tile mid-slide (the executor's stop events say what
 happened), the Viridian Gym (same tiles, not driven).
 
-Not modelled (not reachable in the early game): surfing, bikes, Strength boulders, currents,
-ice and sliding floors, and moving people beyond where they stand when the plan is made
+Surfing plans over water (the grid classifies it open while the player surfs) and a press is one tile on
+the water and on the bicycle (WP7.61). Not modelled: pushing Strength boulders (they are bodies), currents,
+Cycling Road slopes, ice and sliding floors, and moving people beyond where they stand when the plan is made
 (the executor plans again when one gets in the way).
 """
 from __future__ import annotations

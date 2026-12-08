@@ -714,6 +714,7 @@ _DEBUG_NAMES = (
         "Task_EvolutionScene", "CB2_RegionMap", "Task_RegionMap",
         "CB2_EasyChatScreen", "Task_InitEasyChat", "Task_RunEasyChat",
         "Task_HandleRestoreWhichMoveInput", "Task_FieldMoveExitAreaYesNo", "Task_HandleFieldMoveExitAreaYesNoInput",
+        "Task_CancelAfterAorBPress",
         "Task_BattleUse_StatBooster_WaitButton_ReturnToBattle", "Task_WaitAButtonAndCloseContextMenu",
     ) + _INTRO_NAMES + _PC_NAMES + _BAG_BUSY_TASKS + _TM_NAMES + _ITEM_USE_CB2)
 
@@ -779,6 +780,10 @@ class _Addr:
         self.text_move_to_where = sym("gText_MoveToWhere")
         self.text_restore_which_move = sym("gText_RestoreWhichMove")      # WP2.27
         self.text_boost_pp = sym("gText_BoostPp")
+        # WP7.61: DisplayPartyMenuStdMessage's messages for a field move that cannot be used (sActionStringTable)
+        self.field_move_refusals = tuple(sym(n) for n in (
+            "gText_NothingToCut", "gText_CantSurfHere", "gText_AlreadySurfing", "gText_CurrentIsTooFast",
+            "gText_EnjoyCycling", "gText_InUseAlready_PM", "gText_CantUseHere"))
         self.cursor_options = sym("sCursorOptions")
         self.bag_state = sym("gBagMenuState")
         self.bag_display_ptr = sym("sBagMenuDisplay")
@@ -2054,6 +2059,22 @@ def _battle(sig: _Signals) -> ModeState:
                   controllers=[a.name(f) for _, f in _player_battlers(sig)])
 
 
+def _field_move_refusal(sig: _Signals) -> str | None:
+    """The party menu's message for a field move that cannot be used (``CursorCB_FieldMove``): gStringVar4 when
+    it holds one of the ROM's messages for that (``StringExpandPlaceholders`` copied it there; none has a
+    placeholder), else None."""
+    base, size = sig.a.string_var4
+    raw = sig.bridge.read_range(base, min(size or STRING_READ, STRING_READ))
+    end = raw.find(bytes([gtext.EOS]))
+    if end <= 0:
+        return None
+    text = gtext.decode(raw[:end + 1]).strip()
+    for ptr in sig.a.field_move_refusals:
+        if _string_at(sig, ptr) == text:
+            return text
+    return None
+
+
 def _party_menu(sig: _Signals, mode: str, detail: str) -> ModeState:
     found = _text_wait(sig, mode, detail, "party menu text")
     if found is not None:
@@ -2084,6 +2105,12 @@ def _party_menu(sig: _Signals, mode: str, detail: str) -> ModeState:
         # WP2.27: DIG's "Want to escape from here and return to X?", TELEPORT's "... healing spot ...?"
         return _state(mode, "yes_no", _yes_no_open(sig), MENU,
                       _yes_no_text(sig, _message_window_text(sig), _menu_cursor(sig)), sig, yes_no)
+    if sig.has_task("Task_CancelAfterAorBPress"):
+        # WP7.61: a field move chosen where it cannot be used (SURF on the bicycle, CUT with nothing to cut):
+        # "Enjoy cycling!" and the like, drawn at once (speed 0) and waiting for A or B. It read "party menu with
+        # no known input task", unknown and not idle (the Codex Terra game of Dec 8, 2026, T3029).
+        return _state(mode, "dialog", True, ADVANCE_TEXT, _field_move_refusal(sig), sig,
+                      "Task_CancelAfterAorBPress")
     if sig.has_task("Task_LearnNextMoveOrClosePartyMenu"):
         # "X learned Y!" (Task_LearnedMove), then A or B once the fanfare is over
         ready = not sig.has_task("Task_Fanfare")

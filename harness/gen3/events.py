@@ -67,7 +67,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
-from typing import Any, Iterable
+from typing import Any, Iterable, Mapping
 
 from harness.gen3.actions import box_text
 from harness.gen3.mode import is_demonstration
@@ -228,19 +228,25 @@ class Event:
     bought: list[str] = field(default_factory=list)
     """Items of ``the bag gained`` facts that were paid for: the money fell in the same scene (WP7.30).
     A bought item was not handed over, so it holds up no request (``EventLog.asked``)."""
+    battle_texts: list[str] = field(default_factory=list)
+    """Boxes of ``texts`` that were shown in a battle (WP7.61): never an asked line. In the Codex Sol game of
+    Dec 8, 2026 a Goldeen caught made an event whose words were the battle's, and "Come back! Go for it,
+    VENUSAUR!" was "What the game last asked of you" for 23 turns (T2476 to T2498)."""
 
     def to_json(self) -> dict[str, Any]:
         return {"act": self.act, "place": self.place, "facts": list(self.facts), "kinds": list(self.kinds),
                 "texts": list(self.texts), "anchor": self.anchor, "open": self.open, "after": self.after,
                 **({"free_seen": True} if self.free_seen else {}),
-                **({"debug": self.debug} if self.debug else {}), **({"bought": list(self.bought)} if self.bought else {})}
+                **({"debug": self.debug} if self.debug else {}), **({"bought": list(self.bought)} if self.bought else {}),
+                **({"battle_texts": list(self.battle_texts)} if self.battle_texts else {})}
 
     @classmethod
     def from_json(cls, d: dict[str, Any]) -> "Event":
         return cls(act=int(d["act"]), place=str(d.get("place") or ""), facts=list(d.get("facts") or ()),
                    kinds=list(d.get("kinds") or ()), texts=list(d.get("texts") or ()), anchor=d.get("anchor"),
                    open=bool(d.get("open", False)), after=int(d.get("after", 0)), free_seen=bool(d.get("free_seen", False)),
-                   debug=dict(d.get("debug") or {}), bought=list(d.get("bought") or ()))
+                   debug=dict(d.get("debug") or {}), bought=list(d.get("bought") or ()),
+                   battle_texts=list(d.get("battle_texts") or ()))
 
     @property
     def handed(self) -> list[str]:
@@ -325,8 +331,11 @@ def _asking_box(e: Event) -> int | None:
         return None
     boxes = _boxes(e.texts)
     after = next((i for i in range(len(boxes) - 1, -1, -1) if _OUTCOME.search(boxes[i])), -1)
-    # what was said before a battle ("Fine, then! Show me your best!") was answered by the battle
-    return next((i for i in range(len(boxes) - 1, after, -1) if _asks(boxes[i])), None)
+    in_battle = {_flat(t) for t in e.battle_texts}
+    # what was said before a battle ("Fine, then! Show me your best!") was answered by the battle; a battle's
+    # own messages ("Go for it, VENUSAUR!") ask nothing of the player (WP7.61)
+    return next((i for i in range(len(boxes) - 1, after, -1) if boxes[i] not in in_battle and _asks(boxes[i])),
+                None)
 
 
 def _asked_quote(e: Event, budget: int | None = None) -> str:
@@ -452,6 +461,8 @@ class EventLog:
         self._battle: dict[str, Any] | None = None
         self._box: str | None = None
         """The box on screen at the last reading."""
+        self._said_in_battle: set[str] = set()
+        """Boxes of the acts since the player was last free that were shown in a battle (WP7.61)."""
         self._free = True
         """The player was free to walk at the last reading."""
         self._scene: dict[str, Any] | None = None
@@ -478,6 +489,7 @@ class EventLog:
         self._battle = None
         self._recent = []
         self._box = None
+        self._said_in_battle = set()
         self._free = True
         self._scene = None
         for e in self.events:
@@ -508,6 +520,8 @@ class EventLog:
             self._box = None
         elif not ms.text_printing:
             self._box = box_text(ms)
+            if facts.mode == "battle" and self._box:
+                self._said_in_battle.add(self._box)
         self._free = facts.mode == "overworld" and ms.detail in _FREE and ms.text is None
         found: list[tuple[str, str]] = []
         dbg: dict[str, Any] = {}
@@ -667,10 +681,14 @@ class EventLog:
     def begin_act(self) -> None:
         self.acts += 1
 
-    def end_act(self, seen_text: Iterable[str]) -> None:
+    def end_act(self, seen_text: Iterable[str], modes: Mapping[str, str] | None = None) -> None:
         """The act ended: its boxes (``seen_text`` and the box on screen now) join the scene, the
-        events still open take them, and a free player closes them."""
+        events still open take them, and a free player closes them. ``modes``: seen text -> the coarse mode
+        it was shown in (``Executor.last_text_modes``); a box shown in a battle is kept as such
+        (``Event.battle_texts``, WP7.61)."""
         boxes = [t for t in seen_text if t]
+        if modes:
+            self._said_in_battle.update(t for t in boxes if modes.get(t) == "battle")
         if self._box and (not boxes or boxes[-1] != self._box):
             boxes.append(self._box)
         self._recent.append((self.acts, boxes))
@@ -692,10 +710,14 @@ class EventLog:
             else:
                 ev.texts.extend(boxes)
                 ev.after += 1
+            if self._said_in_battle:
+                ev.battle_texts = list(dict.fromkeys(ev.battle_texts + [t for t in ev.texts
+                                                                        if t in self._said_in_battle]))
             if self._free or ev.free_seen or ev.after >= AFTER_ACTS:
                 ev.open = False
         if self._free:
             self._recent = []
+            self._said_in_battle = set()
 
     # --- the text -------------------------------------------------------------------
 
@@ -876,7 +898,8 @@ class EventLog:
         (``recent``, WP7.30), so a request said before the save joins a change that comes after it."""
         return {"acts": self.acts, "events": [e.to_json() for e in self.events],
                 "milestones": sorted(self.milestones),
-                **({"recent": [[a, list(b)] for a, b in self._recent]} if self._recent else {})}
+                **({"recent": [[a, list(b)] for a, b in self._recent]} if self._recent else {}),
+                **({"battle_said": sorted(self._said_in_battle)} if self._said_in_battle else {})}
 
     def load_json(self, data: dict[str, Any] | None) -> None:
         """Take a checkpoint's events: added to the live ones (a union by act and facts, in act
@@ -897,6 +920,7 @@ class EventLog:
                 have[e.key()] = e
             elif e.open:
                 live.open, live.texts, live.after, live.free_seen = True, e.texts, e.after, e.free_seen
+                live.battle_texts = e.battle_texts
         self.events.sort(key=lambda e: e.act)
         saved = data.get("events") or ()
         last = Event.from_json(saved[-1]).key() if saved else None
@@ -905,6 +929,7 @@ class EventLog:
                 e.open = False
         self._trim()
         self._recent = [(int(a), list(b)) for a, b in data.get("recent") or ()]
+        self._said_in_battle = set(data.get("battle_said") or ())
 
 
 # --- raw story bytes -----------------------------------------------------------------------------

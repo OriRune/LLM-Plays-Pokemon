@@ -73,6 +73,10 @@ class Profile:
     substruct_orders: Mapping[int, tuple[int, int, int, int]] = field(repr=False)
     """personality % 24 -> slot (0..3) of the Growth, Attacks, EVs and Misc substructs."""
 
+    fast_hold_frames: int = 4
+    """Frames a direction is held while surfing toward the way the player faces, or on the bicycle: one tile
+    (WP7.61; measured, see AGENTS.md). A surfer turning to a new direction keeps ``press_hold_frames``."""
+
     # -- identity ----------------------------------------------------------
 
     def check_rom(self, bridge: RomIdentity) -> None:
