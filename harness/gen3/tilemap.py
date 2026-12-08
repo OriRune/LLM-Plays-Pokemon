@@ -107,7 +107,12 @@ Known limits (the walk test in tests/fixtures/tilemap/walk_check.py measures the
   level split no walk on the screen crosses (a bridge) is drawn as before.
 - A person who is mid-step blocks both tiles in the game; the map shows them only on the tile
   they are walking to. A wandering person can also move between the read and the press.
-- Bikes, surfing, Strength boulders, currents, spinning and sliding tiles are not modelled
+- Spinning floors (WP7.60): an arrow tile is drawn by the way it pushes (``SPIN_MARKS``: ``↑ ↓ ← →``, the
+  word styles ``arrow up``...) and a stop tile ``*`` (``stop tile``), with one legend line each; ``rows`` keeps
+  ``.`` (``TileMap.spins``). ``predict_step`` says ``slide`` for a press onto an arrow, "Next to you" says where
+  that slide ends (``TileMap.slides``, from ``pathfind.slide`` over the whole map, read only when the player
+  stands beside an arrow), and the ``rays`` lines stop at an arrow.
+- Bikes, surfing, Strength boulders, currents, ice and sliding tiles are not modelled
   (not reachable in the early game): water is drawn as water, open to a surfer, and those
   floors as open ground.
 - During a field dialog the box covers the bottom rows; the map still shows them.
@@ -206,6 +211,12 @@ LOOK = "?"
 """A blocked tile that A starts something on (WP7.14): a bg event that is not a hidden item, or a
 metatile script (a bookshelf, a PC, a television, a notice). Drawn by the rendering over a ``#``;
 ``TileMap.rows`` keeps ``#`` there, and ``TileMap.looks`` lists these tiles."""
+SPIN_STOP = "stop"
+"""``FieldGrid.spin`` and ``TileMap.spins`` of a stop tile (``MB_STOP_SPINNING``): a slide ends on it (WP7.60)."""
+SPIN_MARKS = {"up": "↑", "down": "↓", "left": "←", "right": "→", SPIN_STOP: "*"}
+"""How the renderings draw a spinning arrow (by the way it pushes) and a stop tile (WP7.60). ``rows`` keeps
+``.`` there, as for ``LOOK``: a spinning floor is open ground a step may enter, and only what happens after
+the step differs."""
 ANOTHER_LEVEL = " (on another level)"
 """Added to the word of someone on another level (a bridge)."""
 
@@ -274,6 +285,10 @@ class _Behaviors:
         self.look_north = {v[n] for n in ("MB_TELEVISION", "MB_CABLE_CLUB_WIRELESS_MONITOR", "MB_BATTLE_RECORDS",
                                          "MB_POKEMART_SIGN", "MB_POKEMON_CENTER_SIGN")}
         self.counter = v["MB_COUNTER"]
+        # MetatileBehavior_IsSpin{Right,Left,Up,Down} and _IsStopSpinning (WP7.60): the spinning floors of
+        # the Rocket Hideout and the Viridian Gym (``ForcedMovement_Spin*`` in src/field_player_avatar.c)
+        self.spins = {v["MB_SPIN_RIGHT"]: "right", v["MB_SPIN_LEFT"]: "left",
+                      v["MB_SPIN_UP"]: "up", v["MB_SPIN_DOWN"]: "down", v["MB_STOP_SPINNING"]: SPIN_STOP}
         # MetatileBehavior_Is{North,South,East,West}Blocked: a tile closed on one side
         self.closed = {
             "up": {v["MB_IMPASSABLE_NORTH"], v["MB_IMPASSABLE_NORTHEAST"], v["MB_IMPASSABLE_NORTHWEST"]},
@@ -357,6 +372,14 @@ class TileMap:
     side of a room. Empty when not read (a tile map made by hand)."""
     size: tuple[int, int] | None = None
     """The current map's width and height in tiles; None for a tile map made by hand."""
+    spins: dict = field(default_factory=dict)
+    """For each open tile on screen that is a spinning floor (WP7.60), the way its arrow pushes (``up``,
+    ``down``, ``left``, ``right``) or ``SPIN_STOP`` for a stop tile (``FieldGrid.spin``). ``rows`` keeps
+    ``.`` there; the renderings draw ``SPIN_MARKS``."""
+    slides: dict = field(default_factory=dict)
+    """For each direction whose neighbour of the player is a spinning arrow: the tile a press that way
+    leaves the player on (``pathfind.slide`` over the whole map, people included), or None when the
+    planner does not follow that slide (it would go over a warp or never end)."""
 
     def past_edge(self, x: int, y: int) -> bool:
         """(x, y) lies past the current map's edge, in the map connected there (WP2.17): not past a
@@ -743,6 +766,11 @@ class FieldGrid:
         block = self.block(x, y)
         return None if block == MAPGRID_UNDEFINED else _behavior(self.attrs, block & METATILE_ID_MASK)
 
+    def spin(self, x: int, y: int) -> str | None:
+        """The way a spinning arrow at (x, y) pushes (``up``, ``down``, ``left``, ``right``), ``SPIN_STOP``
+        for a stop tile, or None (WP7.60; ``MetatileBehavior_IsSpin*``)."""
+        return self.mb.spins.get(self.behavior(x, y))
+
     def elevation(self, x: int, y: int) -> int:
         """MapGridGetElevationAt (0 for an undefined cell)."""
         block = self.block(x, y)
@@ -935,6 +963,14 @@ def read_tilemap(bridge, profile, mode_state=None) -> TileMap | None:
                 sign_ids[tile] = scripts.get(tile, 0)
     view = _trimmed_view(g, (px, py))
     size = (g.xs - 15, g.ys - 14)        # VMap.Xsize = width + 15 (see off_map_edge)
+    spins: dict[tuple[int, int], str] = {}
+    for j in range(height):
+        for i in range(width):
+            if cells[j][i] in (OPEN, GRASS) or (cells[j][i] == PLAYER and under in (OPEN, GRASS)):
+                way = g.spin(left + i, top + j)
+                if way is not None:
+                    spins[(left + i, top + j)] = way
+    slides = _neighbour_slides(bridge, profile, spins, (px, py), player_elevation, cells, left, top, walls)
     return TileMap(map_id=(group, number), left=left, top=top, rows=tuple("".join(r) for r in cells),
                    player=(px, py), facing=facing, under=under, press=press, things=tuple(things),
                    surfing=g.surfing, stairs=frozenset(stairs), walls=frozenset(walls), signs=signs,
@@ -942,7 +978,37 @@ def read_tilemap(bridge, profile, mode_state=None) -> TileMap | None:
                    closed=frozenset(side for side, bit in (("up", CONNECTION_NORTH), ("down", CONNECTION_SOUTH),
                                                            ("left", CONNECTION_WEST), ("right", CONNECTION_EAST))
                                     if not g.connections & bit),
-                   size=size)
+                   size=size, spins=spins, slides=slides)
+
+
+def _neighbour_slides(bridge, profile, spins: dict, player: tuple[int, int], elevation: int, cells, left: int,
+                      top: int, walls) -> dict:
+    """``TileMap.slides``: for each neighbour of the player that is a spinning arrow a step may enter (open,
+    nobody on it, no wall between), where the slide it starts ends (WP7.60). The whole map is read only when
+    there is such a neighbour (about 1 ms)."""
+    px, py = player
+    ways = [d for d, (dx, dy) in DIRECTIONS.items()
+            if spins.get((px + dx, py + dy), SPIN_STOP) != SPIN_STOP
+            and _cell_at(cells, left, top, px + dx, py + dy) in (OPEN, GRASS)
+            and tuple(sorted(((px, py), (px + dx, py + dy)), key=lambda t: (t[1], t[0]))) not in walls]
+    if not ways:
+        return {}
+    from harness.gen3.pathfind import next_elevation, read_terrain, slide    # pathfind imports this module
+    terrain = read_terrain(bridge, profile)
+    out = {}
+    for d in ways:
+        dx, dy = DIRECTIONS[d]
+        n = (px + dx, py + dy)
+        found = slide(terrain, n, next_elevation(terrain, n, elevation))
+        out[d] = None if found is None else found.end
+    return out
+
+
+def _cell_at(cells, left: int, top: int, x: int, y: int) -> str | None:
+    j, i = y - top, x - left
+    if 0 <= j < len(cells) and 0 <= i < len(cells[j]):
+        return cells[j][i]
+    return None
 
 
 def _levels_reached(g: FieldGrid, cells: list[list[str]], press: dict, stairs: set) -> dict | None:
@@ -1213,6 +1279,20 @@ _CLASSES = (
     (LOOK, "look-at", "can be looked at: blocked; face it and press A"),
 )
 _SPAN_WORDS = {symbol: word for symbol, word, _ in _CLASSES}
+SPIN_WORDS = {"up": "arrow up", "down": "arrow down", "left": "arrow left", "right": "arrow right",
+              SPIN_STOP: "stop tile"}
+"""The word styles' words for ``SPIN_MARKS`` (WP7.60)."""
+SPIN_LEGEND = ("spinning arrow: stepping onto it slides you the way it points, and every arrow you pass turns "
+               "you its way, until a stop tile or something in the way stops you; you cannot stop on an arrow "
+               "unless something blocks the way on")
+STOP_LEGEND = "stop tile: open ground where a slide ends"
+
+
+def _spin_at(tm: TileMap, x: int, y: int) -> str | None:
+    """The ``TileMap.spins`` entry of (x, y) when the tile is drawn as a spinning floor: open ground or
+    grass in ``rows``, not the player or someone on it (their mark wins)."""
+    way = tm.spins.get((x, y))
+    return way if way is not None and tm.at(x, y) in (OPEN, GRASS) else None
 
 
 def _used(tm: TileMap) -> set[str]:
@@ -1221,6 +1301,7 @@ def _used(tm: TileMap) -> set[str]:
     out = {tm.at(x, y) for y in range(y0, y1 + 1) for x in range(x0, x1 + 1)}
     if any(tm.in_view(*t) for t in tm.looks):
         out.add(LOOK)
+    out |= {SPIN_MARKS[w] for t, w in tm.spins.items() if tm.in_view(*t) and _spin_at(tm, *t) is not None}
     return out
 
 
@@ -1248,6 +1329,16 @@ def _legend(tm: TileMap, marked: dict[Thing, str] | None = None, style: str = "g
             lines.append(f"{word}: {text.split(': ', 1)[1]}")
         elif symbol == WATER and tm.surfing:
             lines.append("water: you can swim here")
+    arrows = [SPIN_MARKS[w] for w in ("up", "down", "left", "right") if SPIN_MARKS[w] in used]
+    if arrows:
+        if style in ("grid", "cells"):
+            lines.append(f"{' '.join(arrows)} {SPIN_LEGEND}")
+        else:
+            ways = "/".join(w for w in ("up", "down", "left", "right") if SPIN_MARKS[w] in used)
+            lines.append(f"arrow {ways}: a {SPIN_LEGEND.replace(': ', '; ', 1)}")
+    if SPIN_MARKS[SPIN_STOP] in used:
+        lines.append(f"{SPIN_MARKS[SPIN_STOP]} {STOP_LEGEND}" if style in ("grid", "cells")
+                     else f"stop tile: {STOP_LEGEND.split(': ', 1)[1]}")
     if PRESS_WARP in used:
         mat_word, stairs_word = ("X exit mat", "X stairs") if style in ("grid", "cells") else ("exit mat", "side stairs")
         if mats:
@@ -1458,6 +1549,17 @@ def neighbour_word(tm: TileMap, direction: str, notes: MapNotes | None = None) -
         return "water (you can swim)" if outcome == "move" else "water"
     if cell == STEP_WARP:
         return "stairs or entrance" + exit_words((x, y))
+    way = _spin_at(tm, x, y)
+    if way == SPIN_STOP:
+        return "stop tile"
+    if way is not None:
+        end = tm.slides.get(direction)
+        if outcome != "slide":
+            return f"spinning arrow pointing {way} (blocked this way)"
+        if end is None:
+            return f"spinning arrow pointing {way} (stepping onto it slides you {way})"
+        to = "back here" if end == (px, py) else f"to ({end[0]},{end[1]})"
+        return f"spinning arrow pointing {way} (stepping onto it slides you {to})"
     return {OPEN: "open", GRASS: "tall grass", BLOCKED: "blocked", COUNTER: "counter"}.get(cell, "blocked")
 
 
@@ -1500,6 +1602,9 @@ def _span_word(tm: TileMap, x: int, y: int) -> str:
         return "person" if cell == PERSON else "object"
     if cell == BLOCKED and (x, y) in tm.looks:
         return _SPAN_WORDS[LOOK]
+    way = _spin_at(tm, x, y)
+    if way is not None:
+        return SPIN_WORDS[way]
     return _SPAN_WORDS.get(cell, "blocked")
 
 
@@ -1507,6 +1612,7 @@ def _marks_at(tm: TileMap, marked: dict[Thing, str]) -> dict[tuple[int, int], st
     """What the grid draws instead of ``rows``: each person's and thing's mark, ``LOOK`` on the tiles
     of ``TileMap.looks``."""
     at = {t: LOOK for t in tm.looks}
+    at.update({t: SPIN_MARKS[w] for t, w in tm.spins.items() if _spin_at(tm, *t) is not None})
     at.update({(t.x, t.y): m for t, m in marked.items()})
     return at
 
@@ -1612,7 +1718,9 @@ def _sparse_lines(tm: TileMap, marked: dict[Thing, str]) -> list[str]:
     return lines
 
 
-_RAY_STOPS = frozenset({"blocked", "look-at"})
+_RAY_STOPS = frozenset({"blocked", "look-at", SPIN_WORDS["up"], SPIN_WORDS["down"], SPIN_WORDS["left"],
+                        SPIN_WORDS["right"]})
+"""Words a straight line stops at: past a spinning arrow a press does not go straight on (WP7.60)."""
 
 
 def _ray_lines(tm: TileMap, marked: dict[Thing, str], notes: MapNotes | None = None) -> list[str]:
@@ -1763,8 +1871,9 @@ def read_map_text(bridge, profile, mode_state=None) -> str | None:
 
 def predict_step(tm: TileMap, direction: str) -> str:
     """What the map says one press of ``direction`` does from where the player stands:
-    ``move``, ``jump``, ``blocked``, ``warp`` or ``read`` (a sign that pressing toward it from
-    this side reads: the player stays). Uses only what the rendered map shows, so a test that
+    ``move``, ``jump``, ``blocked``, ``warp``, ``read`` (a sign that pressing toward it from
+    this side reads: the player stays) or ``slide`` (a spinning arrow: the step onto it starts a slide,
+    ``TileMap.slides`` says where it ends; WP7.60). Uses only what the rendered map shows, so a test that
     compares this with the game measures what the model is told."""
     px, py = tm.player
     if tm.under == PRESS_WARP and tm.press.get((px, py)) == direction:
@@ -1774,6 +1883,8 @@ def predict_step(tm: TileMap, direction: str) -> str:
     edge = tuple(sorted(((px, py), (px + dx, py + dy)), key=lambda t: (t[1], t[0])))
     if edge in tm.walls and target not in LEDGE.values():
         return "blocked"
+    if target in (OPEN, GRASS) and tm.spins.get((px + dx, py + dy), SPIN_STOP) != SPIN_STOP:
+        return "slide"
     if target in (OPEN, GRASS, PRESS_WARP):
         return "move"
     if target == WATER:
@@ -1888,6 +1999,13 @@ def blocked_note(bridge, profile, direction: str, mode_state=None, *, target: bo
             clause = _look_clause(tm.looks.get((x, y)), SIDE[direction])
             text = (f"The tile at ({x},{y}) is blocked ({LOOK if clause else '#'} on the map): it cannot be walked on."
                     + clause)
+    elif _spin_at(tm, x, y) not in (None, SPIN_STOP):
+        # WP7.60: a walk_to a spinning arrow stands beside it; say what a step onto it does
+        point = tm.spins[(x, y)]
+        end = tm.slides.get(direction)
+        where = f"to ({end[0]},{end[1]})" if end is not None else point
+        text = (f"A spinning arrow pointing {point} {way} at ({x},{y}): you cannot stop on it; stepping onto it "
+                f"slides you {where}.")
     else:
         return None
     if tm.under == PRESS_WARP and tm.press.get((px, py)) not in (None, direction):

@@ -105,11 +105,11 @@ from typing import Callable
 from harness.gen3.pathfind import (
     MOVING_TYPES, OBJECT_EVENT_TEMPLATES_COUNT, SB1_LOCATION, SB1_OBJECT_EVENT_TEMPLATES, TEMPLATE_ELEVATION,
     TEMPLATE_FLAG, TEMPLATE_GRAPHICS_ID, TEMPLATE_KIND, TEMPLATE_LOCAL_ID, TEMPLATE_MOVEMENT_TYPE, TEMPLATE_SIZE,
-    TEMPLATE_X, GridTerrain, Terrain, _STAND, _steps_out,
+    TEMPLATE_X, GridTerrain, Terrain, _STAND, _steps_out, step_tiles,
 )
 from harness.gen3.reader import NUM_FLAG_BYTES, SB1_FLAGS
 from harness.gen3.tilemap import (
-    DIRECTIONS, DOOR, MAPGRID_UNDEFINED, PRESS_WARP, STEP_WARP, CONNECTION_EAST, CONNECTION_NORTH,
+    SPIN_STOP, DIRECTIONS, DOOR, MAPGRID_UNDEFINED, PRESS_WARP, STEP_WARP, CONNECTION_EAST, CONNECTION_NORTH,
     CONNECTION_SOUTH, CONNECTION_WEST, EVENTS_WARP_COUNT, EVENTS_WARPS, FieldGrid, HEADER_EVENTS,
     HEADER_LAYOUT, WARP_EVENT_SIZE, _attributes, _behaviors, _field_tables, _warps,
 )
@@ -218,13 +218,14 @@ def compute_parts(key: str, terrain: Terrain, fixed: frozenset[tuple[int, int]] 
             e = terrain.elevation(x, y)
             if e == 15 or (x, y) in fixed:
                 continue
-            if terrain.tile(x, y, e)[0] in _STAND:
-                seeds.append((x, y, e))
+            if terrain.tile(x, y, e)[0] in _STAND and terrain.spin(x, y) in (None, SPIN_STOP):
+                seeds.append((x, y, e))      # a spinning arrow is stood on only where a slide ends (WP7.60)
     states = set(seeds)
     todo = deque(seeds)
     while todo:
         s = todo.popleft()
-        out = [n for n, entered in _steps_out(terrain, s) if entered not in fixed and (n[0], n[1]) not in fixed]
+        out = [n for n, entered in _steps_out(terrain, s)
+               if not any(t in fixed for t in step_tiles(entered)) and (n[0], n[1]) not in fixed]
         graph[s] = out
         for n in out:
             if n not in states:

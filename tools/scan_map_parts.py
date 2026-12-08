@@ -366,7 +366,7 @@ def build_graph(t: pf.Terrain) -> dict:
         x, y, e = state
         out = []
         for new, entered in pf._steps_out(t, state):
-            if not _blocked(bodies, entered, e):
+            if not any(_blocked(bodies, tile, e) for tile in pf.step_tiles(entered)):
                 out.append(new)
         here_cls, here_press = t.tile(x, y, e)
         for d in pf.ORDER:                      # into a door (up) or onto stairs: as ``_search``

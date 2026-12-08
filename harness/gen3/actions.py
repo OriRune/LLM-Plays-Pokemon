@@ -847,6 +847,20 @@ tiles; 114 such turns in the Nov 28 to 29 logs):
   each map was last left in (``Executor._left``); loading a state forgets it
   (``forget_text_boxes``), so a replay from a checkpoint says the same, and so does an act that
   starts anywhere but where the last one ended (a state loaded behind the executor's back).
+
+Spinning floors (WP7.60)
+========================
+
+During a direction press in the field and its settle, every frame reads the player object's tile and its
+``currentMetatileBehavior`` (``Executor._probe_trail``); a press whose trail reaches a spinning arrow is a
+slide (``SlideSeen``, ``PressRecord.slide``), never "blocked" even when it ends where it began (``decide``'s
+``slid``), and is told as "stepped onto the spinning arrow at (10,14) and slid up to (10,13), where you
+started, a stop tile" (also before a battle or a dialog it ran into). The settle waits for the whole slide
+(the mode reader does not report idle between its tiles). A walk plans a press onto an arrow as one step
+ending where the slide ends (``pathfind`` "Spinning floors"), checks every tile of it for people before the
+press, and adds "On the way the spinning arrows at (8,11) and (4,9) slid you along."; a walk_to an arrow
+stands beside it and its note says where a step onto it slides. A leading run of presses that steps onto an
+arrow is never walked around (refusal ``spin``, not told).
 """
 from __future__ import annotations
 
@@ -867,8 +881,10 @@ from harness.gen3 import pathfind
 from harness.gen3.explore import (K_DOOR, K_EDGE, K_ENTRANCE, K_MAT, K_STAIRS, REPEAT_PASSES, WAY_BACK_USES, Explorer,
                                   _shortener)
 from harness.gen3.places import PlaceGuide, is_edge
-from harness.gen3.tilemap import (COUNTER, DOOR, PRESS_WARP, STEP_WARP, _JUMP_FROM, blocked_note, facing_note,
-                                  object_at, on_tile_words, way_back_exit, STAND_ON_WORDS)
+from harness.gen3.tilemap import (AVATAR_OBJECT_ID, COUNTER, DOOR, MAP_OFFSET, OBJ_CURRENT, OBJ_CURRENT_BEHAVIOR,
+                                  OBJECT_EVENT_SIZE, PRESS_WARP, SPIN_STOP, STEP_WARP, _JUMP_FROM, _behaviors,
+                                  _field_tables, blocked_note, facing_note, object_at, on_tile_words, way_back_exit,
+                                  STAND_ON_WORDS)
 from harness.gen3.facts import BADGE_NAMES, Facts, fingerprint, read_facts
 from harness.gen3.party import _display_name
 from harness.gen3.mode import ADVANCE_TEXT, BATTLE, COLUMN, OVERWORLD, Choice, Menu, ModeState, read_mode
@@ -1058,19 +1074,22 @@ class View:
         return cls(facts.mode_state, (s.map_group, s.map_num), (s.x, s.y), s.facing)
 
 
-def decide(before: View, after: View, button: Button, *, printed: bool, changed: bool) -> tuple[str | None, int]:
+def decide(before: View, after: View, button: Button, *, printed: bool, changed: bool,
+           slid: bool = False) -> tuple[str | None, int]:
     """(stop event or None, the policy row that decided). See the table in the module doc.
 
     ``printed``: a message box was printed while this press settled. ``changed``: the
     screen's structure (main callbacks, functions of the active tasks) differs: something
-    opened or closed. Used only for unreadable screens."""
+    opened or closed. Used only for unreadable screens. ``slid``: the press stepped onto a spinning
+    arrow (WP7.60), so a press that ends where it began was not blocked: the slide brought the player
+    back."""
     if after.map != before.map:
         return MAP_CHANGED, 1
     if after.mode.mode != before.mode.mode:
         return MODE_CHANGED, 2
     kb, ka = kind(before.mode), kind(after.mode)
     if kb == FIELD and ka == FIELD:
-        if button in DIRECTIONS and after.pos == before.pos:
+        if button in DIRECTIONS and after.pos == before.pos and not slid:
             return BLOCKED, 3
         return None, 4
     if printed and kb != SCREEN:
@@ -1391,6 +1410,7 @@ class PressRecord:
     back: bool = False           # this press entered a map the player left in this act or the two before
     choose: int | None = None    # pressed by the choose with this number in the act (see "Choosing from a menu")
     typing: int | None = None    # pressed by the type with this number in the act (see "Typing a name")
+    slide: "SlideSeen | None" = None   # a field direction press that stepped onto a spinning arrow (WP7.60)
 
 
 @dataclass
@@ -1434,6 +1454,7 @@ class WalkRun:
     gone: bool = False                    # ... and they are no longer on the map
     warp: str | None = None               # a warp walk: what the target is ("door", "entrance", "exit"; WP2.17)
     ledges: list[tuple[int, int, str]] = field(default_factory=list)   # ledges jumped: (x, y, direction) (WP7.34)
+    slides: list["SlideSeen"] = field(default_factory=list)   # spinning arrows that slid the player (WP7.60)
     part: str | None = None               # no_way: the target's part of this place and how it is reached (WP7.47)
 
     @property
@@ -1469,6 +1490,8 @@ class WalkRun:
             out["gone"] = True
         if self.ledges:
             out["ledges"] = [list(t) for t in self.ledges]
+        if self.slides:
+            out["slides"] = [sl.to_json() for sl in self.slides]
         if self.part is not None:
             out["part"] = self.part
         if self.elsewhere is not None and self.ended == "no_way":
@@ -1899,6 +1922,8 @@ class Executor:
         auto-advance off a one-box conversation is never in any act's seen texts)."""
         self._turn_at_press: int | None = None    # gBattleResults.battleTurnCounter when the last press began
         self._run_tries_at_press: int | None = None   # gBattleStruct->runTries then, None outside battle (WP2.22)
+        self._trail: list[tuple[tuple[int, int], int]] | None = None   # tiles a field direction press went over (WP7.60)
+        self._trail_at = 0                        # the player object's address while ``_trail`` is kept
         self._item_in_use = 0                     # gSpecialVar_ItemId at the last settle of this act it was set at
         self._acts = 0                            # acts run, for "the place you just left"
         self._left: dict[tuple[int, int], int] = {}   # map (group, number) -> the act that left it last
@@ -1950,7 +1975,26 @@ class Executor:
             self._probe_not_used()
         if ms.mode == BATTLE and self._run_tries_at_press is not None:
             self._probe_run()
+        if self._trail is not None:
+            self._probe_trail()
         return ms
+
+    def _probe_trail(self) -> None:
+        """The player object's tile and its behaviour now (``currentCoords``, ``currentMetatileBehavior``, set
+        when a step begins), kept when the tile changes: the tiles a field direction press went over, for a slide
+        on a spinning floor (WP7.60). Two small reads a frame, only during such a press and its settle."""
+        raw = self.bridge.read_range(self._trail_at + OBJ_CURRENT, OBJ_CURRENT_BEHAVIOR - OBJ_CURRENT + 1)
+        x, y = struct.unpack_from("<hh", raw, 0)
+        tile, behavior = (x - MAP_OFFSET, y - MAP_OFFSET), raw[OBJ_CURRENT_BEHAVIOR - OBJ_CURRENT]
+        if not self._trail or self._trail[-1][0] != tile:
+            self._trail.append((tile, behavior))
+
+    def _take_slide(self) -> "SlideSeen | None":
+        """The slide the last press made, from its trail (``slide_seen``), and the trail forgotten."""
+        trail, self._trail = self._trail, None
+        if not trail:
+            return None
+        return slide_seen(trail, _behaviors(_field_tables(self.profile)).spins)
 
     def _probe_run(self) -> None:
         """Whether the press tried to run from the battle and failed, or got away (WP2.22): two bytes
@@ -2038,7 +2082,14 @@ class Executor:
         self._passed = set()
         self._turn_at_press = self.bridge.read_range(
             self.profile.symbol("gBattleResults") + BATTLE_RESULTS_TURN_COUNTER, 1)[0]
-        self._run_tries_at_press = self._run_tries() if self.mode().mode == BATTLE else None
+        ms = self.mode()
+        self._run_tries_at_press = self._run_tries() if ms.mode == BATTLE else None
+        self._trail = None
+        if button in DIRECTIONS and ms.mode == OVERWORLD:
+            me = self.bridge.read8(self.profile.symbol("gPlayerAvatar") + AVATAR_OBJECT_ID)
+            self._trail_at = self.profile.symbol("gObjectEvents") + me * OBJECT_EVENT_SIZE
+            self._trail = []
+            self._probe_trail()
         for _ in range(self.profile.press_hold_frames):
             self._step([button], log)
         for _ in range(self.profile.press_release_frames):
@@ -2323,9 +2374,11 @@ class Executor:
             printed = log.boxes > boxes
             changed = self._sig.structure() != structure_before
             look = _look(state_before, self._sig.read(after.mode_state), picture_before, self.bridge.frame())
-            event, row = decide(View.of(before), View.of(after), button, printed=printed, changed=changed)
+            slid = self._take_slide()
+            event, row = decide(View.of(before), View.of(after), button, printed=printed, changed=changed,
+                                slid=slid is not None)
             records.append(PressRecord(index, button, run, before, after, st, printed, changed, look, event, row,
-                                       passed=self._take_passed(), off_edge=off_edge))
+                                       passed=self._take_passed(), off_edge=off_edge, slide=slid))
             self._mark(records[-1])
             timeline.append(records[-1])
             ran.append(button)
@@ -2493,6 +2546,8 @@ class Executor:
             feedback += " " + sentence
         for sentence in _ledge_sentences(walks + detours):
             feedback += " " + sentence
+        for sentence in _slide_sentences(walks + detours):
+            feedback += " " + sentence
         for sentence in self._same_answer_sentences(sent):
             feedback += " " + sentence
         again = _cut_short_sentence(walks, auto_records, before)
@@ -2576,6 +2631,8 @@ class Executor:
         walking into it (``sign``: a direction press that opened a dialog with the game's
         walked-into-a-sign flag ``sMsgBoxIsCancelable`` set, which only ``SetWalkingIntoSignVars``
         sets and every new script clears). Reads one byte; never steps."""
+        if r.slide is None and self._trail is not None:
+            r.slide = self._take_slide()
         sb, sa = r.before.snapshot, r.after.snapshot
         here, there = (sb.map_group, sb.map_num), (sa.map_group, sa.map_num)
         if here != there:
@@ -2722,9 +2779,11 @@ class Executor:
         after, cleared = self.facts()
         walk.unreadable += 0 if cleared else 1
         printed = log.boxes > boxes
-        event, row = decide(View.of(before), View.of(after), button, printed=printed, changed=False)
+        slid = self._take_slide()
+        event, row = decide(View.of(before), View.of(after), button, printed=printed, changed=False,
+                            slid=slid is not None)
         record = PressRecord(index, button, walk.run, before, after, st, printed, False, "changed",
-                             event, row, walk=walk.number, passed=self._take_passed())
+                             event, row, walk=walk.number, passed=self._take_passed(), slide=slid)
         self._mark(record)
         records.append(record)
         walk.records.append(record)
@@ -2776,7 +2835,8 @@ class Executor:
         if memory is None or type(walk) is not WalkRun:
             return
         walk.part = _parts.other_part_words(memory, key, walk.target, here)
-        if walk.why is not None and walk.why.reason == "not_standable" and not memory.holds_named(key, walk.target):
+        if walk.why is not None and walk.why.reason == "not_standable" and not walk.why.arrow \
+                and not memory.holds_named(key, walk.target):
             found = memory.elsewhere_list(key, walk.target, limit=2)
             if len(found) == 1:
                 walk.elsewhere = found[0][0].upper() + found[0][1:] + "."
@@ -2889,7 +2949,8 @@ class Executor:
             step = queue[0]
             terrain.bodies, elevation = pathfind.read_bodies(self.bridge, self.profile)
             if step.kind != "warp" or step.to != (before.snapshot.x, before.snapshot.y):
-                if terrain.blocked_by_body(*step.to, elevation):     # someone walked into the way
+                # someone walked into the way (of a slide: onto any tile it goes over, WP7.60)
+                if any(terrain.blocked_by_body(*t, elevation) for t in (step.via or (step.to,))):
                     walk.blocked_note = self._blocked_note(_BUTTON_OF[step.direction], before)
                     if not replan():
                         return before, cleared, (BLOCKED if walk.ended == "blocked" else WALK_FAILED)
@@ -2903,6 +2964,8 @@ class Executor:
                 walk.steps += 1          # the press through a door, stairs or mat is not a step ("Walking")
             if step.kind == "jump" and moved and pos == step.to:
                 walk.ledges.append(((here[0] + step.to[0]) // 2, (here[1] + step.to[1]) // 2, step.direction))
+            if walk.records and walk.records[-1].slide is not None:
+                walk.slides.append(walk.records[-1].slide)
             if pos == step.to and moved or step.kind == "warp" and event == MAP_CHANGED:
                 queue.pop(0)
             walk.planned = walk.steps + _steps_in(queue)
@@ -3169,6 +3232,8 @@ class Executor:
         whole = pathfind.straight_run(terrain, origin, level, directions)
         if whole is None:
             return refuse("leaves_map")
+        if whole.spin is not None:
+            return refuse("spin")               # the run steps onto a spinning arrow: its slide decides (WP7.60)
         d.target = whole.end
         if pathfind.target_kind(terrain, whole.end, level) != "arrive":
             d.end_class = "P" if terrain.body_at(*whole.end) else terrain.tile(whole.end[0], whole.end[1], level)[0]
@@ -3847,7 +3912,7 @@ def _event(r: PressRecord) -> _Seg:
     if passed:
         inner = _phrase(seg, {}) if seg.kind not in ("move", "blocked") else None
         if inner:
-            text = f"{inner}, then {passed}" if seg.kind == "advance" else f"{passed}, then {inner}"
+            text = f"{inner}, then {passed}" if seg.kind in ("advance", "slide") else f"{passed}, then {inner}"
             return _Seg("passed", text, button=r.button)
     return seg
 
@@ -4337,6 +4402,8 @@ def _event_of(r: PressRecord) -> _Seg:
         if btn in DIRECTIONS:
             dx, dy = DIRECTIONS[btn]
             moved = (sa.x - sb.x, sa.y - sb.y)
+            if r.slide is not None:
+                return _Seg("slide", _slide_phrase(r.slide, btn), button=btn, runs={r.run})
             if moved == (0, 0):
                 return _Seg("blocked", button=btn, blocked_at=(sa.x, sa.y),
                             turned=sb.facing != sa.facing, runs={r.run})
@@ -4529,7 +4596,7 @@ def _events(r: PressRecord) -> list[_Seg]:
     because the player walked away from it, which the game allows) or the turn it made before a
     battle or a dialog. A step over the map's edge is a move into the new place."""
     seg = _event(r)
-    if r.button not in DIRECTIONS or seg.kind in ("move", "blocked", "other", "nothing"):
+    if r.button not in DIRECTIONS or seg.kind in ("move", "blocked", "other", "nothing", "slide"):
         return [seg]
     d = _DIR_WORD[r.button]
     if seg.kind == "map":
@@ -4539,6 +4606,9 @@ def _events(r: PressRecord) -> list[_Seg]:
     sb, sa = r.before.snapshot, r.after.snapshot
     dx, dy = DIRECTIONS[r.button]
     moved = (sa.x - sb.x, sa.y - sb.y)
+    if r.slide is not None and seg.kind != "close":
+        # a slide that a trainer's sight, a battle or a script ended (WP7.60)
+        return [_Seg("slide", _slide_phrase(r.slide, r.button), button=r.button, runs={r.run}), seg]
     if moved == (dx, dy):
         lead = _Seg("move", button=r.button, tiles=1, runs={r.run})
     elif moved == (2 * dx, 2 * dy):
@@ -4710,6 +4780,62 @@ def _merge(segs: list[_Seg]) -> list[_Seg]:
     for s in names[:-1]:
         s.tail = ""          # the name as it is now is said once, after the last change to it
     return out
+
+
+@dataclass(frozen=True)
+class SlideSeen:
+    """What a field direction press did on a spinning floor (WP7.60), from the tiles the player object went
+    over during the press and its settle (``Executor._probe_trail``)."""
+    start: tuple[int, int]
+    """Where the player stood before the press."""
+    onto: tuple[int, int]
+    """The first spinning arrow the press stepped onto."""
+    end: tuple[int, int]
+    """Where the player came to rest."""
+    legs: tuple[str, ...]
+    """The ways the slide went, in order, one word per change of way (``right``, ``down``)."""
+    stop: bool
+    """It ended on a stop tile (``MB_STOP_SPINNING``)."""
+    before: int = 0
+    """Tiles the press walked before the step onto the arrow (0: the press's one step was onto it)."""
+
+    def to_json(self) -> dict[str, Any]:
+        return {"onto": list(self.onto), "end": list(self.end), "legs": list(self.legs), "stop": self.stop}
+
+
+def slide_seen(trail: list[tuple[tuple[int, int], int]], spins: dict[int, str]) -> SlideSeen | None:
+    """The slide a press made, from its trail ((tile, behaviour) each time the player object's tile changed,
+    the tile before the press first): None unless a tile after the first is a spinning arrow."""
+    tiles = [t for t, _ in trail]
+    first = next((i for i in range(1, len(trail)) if spins.get(trail[i][1]) in _BUTTON_OF), None)
+    if first is None:
+        return None
+    legs: list[str] = []
+    for a, b in zip(tiles[first:], tiles[first + 1:]):
+        word = _step_word(b[0] - a[0], b[1] - a[1])
+        if not legs or legs[-1] != word:
+            legs.append(word)
+    return SlideSeen(tiles[0], tiles[first], tiles[-1], tuple(legs), spins.get(trail[-1][1]) == SPIN_STOP,
+                     first - 1)
+
+
+def _slide_phrase(sl: SlideSeen, button: Button) -> str:
+    """"stepped onto the spinning arrow at (7,14) and slid right to (9,14), a stop tile" (WP7.60: the result had
+    said "moved to (9,14)", or "could not move" when the slide brought the player back to where they stood)."""
+    x, y = sl.onto
+    lead = ""
+    if sl.before:
+        lead = f"moved {sl.before} step{'s' if sl.before > 1 else ''} {_DIR_WORD[button]}, then "
+    text = f"{lead}stepped onto the spinning arrow at ({x},{y})"
+    if not sl.legs:
+        return text + ", which could not push you on: something is in the way"
+    ex, ey = sl.end
+    text += " and slid " + ", then ".join(sl.legs) + f" to ({ex},{ey})"
+    if sl.end == sl.start:
+        text += ", where you started"
+    if sl.stop:
+        text += ", a stop tile"
+    return text
 
 
 def _from_into(at: tuple[int, int], button: Button) -> str:
@@ -5030,7 +5156,8 @@ def _why_words(why: "pathfind.NoWay | None", tile: str | None) -> str:
         what = "that tile can be stood on, but " if tile is not None else ""
         return f": {what}nothing on this map connects it to where you are"
     near = f"; the nearest tile that can be reached is ({why.near[0]},{why.near[1]})" if why.near else ""
-    return f": that tile cannot be stood on, and no tile next to it can be reached from here{near}"
+    what = "that tile is a spinning arrow, which cannot be stood on" if why.arrow else "that tile cannot be stood on"
+    return f": {what}, and no tile next to it can be reached from here{near}"
 
 
 def _detour_phrase(w: "DetourRun") -> str:
@@ -5116,6 +5243,22 @@ def _over_stop_sentences(walks: list[WalkRun]) -> list[str]:
         out.append(f"The only way found crosses ({x},{y}), where you were stopped before "
                    f"{w.over_stop_words or 'by a message'}.")
     return out
+
+
+def _slide_sentences(walks: list[WalkRun]) -> list[str]:
+    """The spinning arrows the act's walks were slid along by, in one sentence (WP7.60): "On the way the
+    spinning arrows at (9,10) and (10,14) slid you along." (each was one press of the walk)."""
+    tiles: list[tuple[int, int]] = []
+    for w in walks:
+        for sl in w.slides:
+            if sl.onto not in tiles:
+                tiles.append(sl.onto)
+    if not tiles:
+        return []
+    names = [f"({x},{y})" for x, y in tiles]
+    if len(names) == 1:
+        return [f"On the way the spinning arrow at {names[0]} slid you along."]
+    return [f"On the way the spinning arrows at {', '.join(names[:-1])} and {names[-1]} slid you along."]
 
 
 def _ledge_sentences(walks: list[WalkRun]) -> list[str]:
