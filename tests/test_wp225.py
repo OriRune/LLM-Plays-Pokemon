@@ -100,7 +100,7 @@ def test_a_start_inside_a_demonstration_is_not_caught_at_its_end():
 
 
 def test_game_now_takes_the_count_and_the_demonstration_flags():
-    snap = NS(map_group=3, map_num=44, bag={}, last_battle_outcome="none")
+    snap = NS(map_group=3, map_num=44, bag={}, last_battle_outcome="none", x=5, y=5)
     party = [NS(state="ok", hp=10, max_hp=20, status=0, species="PIDGEY", level=11)]
     for flags, demo in ((0x4, False), (BATTLE_TYPE_OLD_MAN_TUTORIAL | 0x4, True), (BATTLE_TYPE_POKEDUDE, True)):
         now = game_now(snap, PROFILE, party, NS(mode="battle", debug={"in_battle": True, "battle_type": flags}), 9)
