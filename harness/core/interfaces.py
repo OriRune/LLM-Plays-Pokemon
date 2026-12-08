@@ -733,6 +733,12 @@ class Adapter(Protocol):
     #       about ``tokens`` tokens; what does not fit is counted. The loop asks on every prompt and logs it
     #       as ``extra["game_knowledge"]``. Reads only; never steps the emulator."""
     #
+    #   (WP8.53 to WP8.55, Dec 7, 2026) ``battle_record`` also takes ``turn=`` (ages counted in the core's turns), and
+    #   the optional ``catch_facts(words, turn)``, ``remedy_record(words, turn)`` (dicts with ``facts_text`` and what was
+    #   logged), ``menu_picks()`` (A presses on the battle move list this act: labels, cursor label, active member) and
+    #   ``menu_now()`` (the move decision on screen) back the switches ``catch_facts``, ``remedy_record`` and
+    #   ``said_vs_pressed``; an adapter without them gives no such lines.
+    #
     #   def battle_record(self, words: Sequence[str] = ()) -> dict[str, Any] | None:
     #       """The player's own record of wild battles fought while trying to catch (``battle_record``,
     #       WP8.45): ``{"lines": [str, ...], "goal": str | None, "facts_text": str}`` while the last
