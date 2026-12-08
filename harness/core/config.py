@@ -373,6 +373,15 @@ THINKING_STYLES: tuple[str, ...] = ("reasoning_effort", "chat_template_kwargs", 
 #: only those started by an escalation or a milestone (``escalation_milestone``), or ``none``.
 THINKING_REFLECTIONS: tuple[str, ...] = ("all", "escalation_milestone", "none")
 
+# --- WP3.11: the codex_cli backend (begin) ---
+#: How model calls are made (``model.backend``): ``http`` (an OpenAI-compatible server at ``base_url``) or
+#: ``codex_cli`` (the Codex CLI under the user's subscription, ``harness/core/codex_client.py``).
+BACKENDS: tuple[str, ...] = ("http", "codex_cli")
+#: The reasoning efforts ``model.reasoning_effort`` may name for ``codex_cli`` (the subscription models'
+#: levels in the CLI's model list of Dec 7, 2026, without ``ultra``, which delegates to sub-agents).
+CODEX_EFFORTS: tuple[str, ...] = ("low", "medium", "high", "xhigh", "max")
+# --- WP3.11 (end) ---
+
 _ENV_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*\Z")
 _CGNAT = ipaddress.ip_network("100.64.0.0/10")  # shared address space, used by Tailscale
 
@@ -561,6 +570,25 @@ class ModelConfig:
     (sent as ``"provider": {"order": [...], "allow_fallbacks": false}``). Empty sends nothing and lets
     OpenRouter route each call, which can mix quantizations within one trial (the user's decision of
     Dec 5, 2026: a hosted test pins one provider)."""
+    # --- WP3.11: the codex_cli backend (begin) ---
+    backend: str = "http"
+    """How calls reach the model, one of ``BACKENDS``: ``http`` posts to ``base_url`` (``ModelClient``);
+    ``codex_cli`` runs the user's own Codex CLI, ``codex exec``, once per call under the user's ChatGPT
+    subscription (``harness/core/codex_client.py``; the user's decision of Dec 7, 2026, an exception to
+    AGENTS.md rule 9). With ``codex_cli`` the prompt and screenshot go to OpenAI, so
+    ``allow_remote_url`` must be true; ``base_url``, ``thinking_style`` and ``max_tokens`` are not used
+    (the CLI has no token cap), ``api_key_env`` and ``provider`` must be empty, ``thinking_max_tokens``
+    must be 0, ``json_schema`` passes the reply schema as ``--output-schema``, ``request_timeout_s`` is the
+    whole call's limit, and the seed is not supported (recorded, not sent)."""
+    codex_path: str = "codex"
+    """``codex_cli`` only: the Codex CLI to run, a command name looked up on ``PATH`` (then
+    ``~/.local/bin``) or a path."""
+    reasoning_effort: str = ""
+    """``codex_cli`` only: the reasoning effort every call asks for, one of ``CODEX_EFFORTS``. Empty takes it
+    from the call's thinking level: ``off`` and ``low`` ask ``low`` (the least the subscription models
+    accept), ``medium`` and ``high`` themselves, so ``help.thinking_on_demand`` still works; set, it holds
+    for every call and thinking on demand changes nothing."""
+    # --- WP3.11 (end) ---
 
     def __post_init__(self) -> None:
         _set(self, "base_url", _str("model.base_url", self.base_url))
@@ -625,6 +653,34 @@ class ModelConfig:
         _set(self, "provider", tuple(_str(f"model.provider[{i}]", p).strip() for i, p in enumerate(self.provider)))
         if any(not p for p in self.provider):
             raise ConfigError("model.provider: a provider name is empty")
+        # --- WP3.11: the codex_cli backend (begin) ---
+        _str("model.backend", self.backend)
+        if self.backend not in BACKENDS:
+            raise ConfigError(f"model.backend: must be one of {', '.join(BACKENDS)}, got {self.backend!r}")
+        _set(self, "codex_path", _str("model.codex_path", self.codex_path).strip())
+        if not isinstance(self.reasoning_effort, str):
+            raise ConfigError(f"model.reasoning_effort: expected a string, got {self.reasoning_effort!r}")
+        _set(self, "reasoning_effort", self.reasoning_effort.strip())
+        if self.reasoning_effort and self.reasoning_effort not in CODEX_EFFORTS:
+            raise ConfigError(f"model.reasoning_effort: must be one of {', '.join(CODEX_EFFORTS)} or empty, "
+                              f"got {self.reasoning_effort!r}")
+        if self.backend == "http":
+            if self.reasoning_effort:
+                raise ConfigError('model.reasoning_effort: only used with model.backend = "codex_cli"; for an HTTP '
+                                  "server set model.thinking")
+        else:
+            if not self.allow_remote_url:
+                raise ConfigError('model.backend = "codex_cli" sends the prompt and screenshot to OpenAI through the '
+                                  "Codex CLI; set model.allow_remote_url = true if you mean it")
+            if self.api_key_env:
+                raise ConfigError('model.api_key_env: must be empty with model.backend = "codex_cli", which uses the '
+                                  "Codex CLI's own login (the subscription), never a key")
+            if self.provider:
+                raise ConfigError('model.provider: OpenRouter only; not used with model.backend = "codex_cli"')
+            if self.thinking_max_tokens:
+                raise ConfigError('model.thinking_max_tokens: must be 0 with model.backend = "codex_cli", which '
+                                  "cannot stop a call's thinking part way")
+        # --- WP3.11 (end) ---
 
 
 @dataclass(frozen=True)

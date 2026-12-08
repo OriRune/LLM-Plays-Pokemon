@@ -22,7 +22,7 @@ from harness.core.switch_info import SWITCH_INFO, switch_rows
 CONFIGS = Path(__file__).resolve().parent.parent / "configs"
 
 #: Configs that follow the default (not pinned), by file name prefix.
-FOLLOWS = ("kb_", "ladder_", "long_", "parcel", "character_", "example", "baseline")
+FOLLOWS = ("kb_", "ladder_", "long_", "parcel", "character_", "example", "baseline", "codex_")
 #: Configs whose results exist under the switch off; they say so.
 PINNED = ("bench_", "openrouter_")
 #: The one config that turns it on by name for its own arm.

@@ -1,0 +1,59 @@
+# WP3.11: configs/bench_strata_qwen4_mem_base.toml with only the [model] section changed, to GPT-6.1 Terra, "efficient model that excels at visual understanding and computer use" through the
+# Codex CLI. Removed: base_url, thinking_style, thinking_max_tokens (must be 0 with codex_cli). Added: backend,
+# allow_remote_url. Changed: name, request_timeout_s 180 -> 300 (the whole call). Kept: temperature, max_tokens
+# (neither is sent by the CLI), thinking "medium", thinking_reflections, outage_wait_s, json_schema.
+#   .venv/bin/python tools/bench.py run configs/bench_codex_terra.toml --group stalls
+
+[model]
+# WP3.11: calls go through the user's own Codex CLI (`codex exec`) under their ChatGPT subscription, the user's
+# decision of Dec 7, 2026 (an exception to AGENTS.md rule 9). The prompt and screenshot go to OpenAI, hence
+# allow_remote_url. No key, no per-call cost (cost_usd 0); usage counts toward the subscription's limits.
+backend = "codex_cli"
+allow_remote_url = true
+name = "gpt-6.1-terra"
+# Not sent by the CLI (no temperature, seed or token cap); kept for the record and the reflection cap.
+temperature = 0.2
+max_tokens = 500
+# thinking_on_demand: play calls ask reasoning effort "low" (the least these models take), notices "medium".
+thinking = "medium"
+thinking_reflections = "none"
+outage_wait_s = 300
+# The whole call: a medium-effort call on a large model can take minutes.
+request_timeout_s = 300.0
+json_schema = false
+
+[help]
+goal_menu = true
+preset = "full"
+notes = false
+commentary = true
+knowledge_base = true
+reflection = true
+side_goals = true
+pathfinder = true
+walk_around = true
+place_notes = true
+thinking_on_demand = true
+explore_target = true
+menu_choice = true
+asked_line = true
+event_log = true
+goal_check = true
+# Pinned Dec 7, 2026, when battle_record became a default: this arm was run without it and stays so.
+battle_record = false
+
+[run]
+scenario = "open_run"
+trials = 1
+rom_path = "../Pokemon Fire Red.gba"
+runs_dir = "../runs"
+base_seed = 1000
+checkpoint_interval = 50
+
+[prompt]
+# The long game's cap (its memory passed the 200-entry default on Dec 6, 2026); the prompt still shows at most
+# knowledge_shown_tokens of it.
+knowledge_max_entries = 500
+reasoning_turns = 0
+map_style = "rays"
+choice_types = false

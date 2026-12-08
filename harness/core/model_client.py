@@ -453,7 +453,17 @@ def _int_or_none(value: Any) -> int | None:
 
 
 class ModelClient:
-    """Chat-completions client for one model config. One request at a time."""
+    """Chat-completions client for one model config. One request at a time.
+
+    With ``model.backend = "codex_cli"`` (WP3.11) ``ModelClient(config)`` returns a
+    ``harness.core.codex_client.CodexCliClient`` instead, which has the same calls, so no caller changes."""
+
+    def __new__(cls, config: ModelConfig, *args: Any, **kwargs: Any) -> Any:
+        if cls is ModelClient and getattr(config, "backend", "http") == "codex_cli":
+            from harness.core.codex_client import CodexCliClient  # not a subclass: __init__ below is not run
+
+            return CodexCliClient(config, *args, **kwargs)
+        return super().__new__(cls)
 
     def __init__(
         self,
