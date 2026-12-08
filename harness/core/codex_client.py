@@ -486,6 +486,7 @@ class CodexCliClient:
         reasoning: list[str] = []
         errors: list[str] = []
         kinds: Counter[str] = Counter()
+        tool_detail: list[str] = []   # what a tool item the model used was (Dec 8, 2026: one collab_tool_call in 1,387 calls)
         usage: dict[str, Any] = {}
         for event in events:
             kind = event.get("type")
@@ -498,6 +499,8 @@ class CodexCliClient:
                     reasoning.append(item["text"].strip())
                 elif item.get("type") == "error" and isinstance(item.get("message"), str):
                     errors.append(item["message"])
+                elif item.get("type") not in ("agent_message", "reasoning") and len(tool_detail) < 3:
+                    tool_detail.append(scrub_secrets(json.dumps(item, ensure_ascii=False, default=str))[:600])
             elif kind == "turn.completed" and isinstance(event.get("usage"), dict):
                 usage = event["usage"]
             elif kind == "turn.failed":
@@ -535,6 +538,8 @@ class CodexCliClient:
         tools_used = sum(n for k, n in kinds.items() if k not in ("agent_message", "reasoning"))
         if tools_used:
             timings["tool_items"] = tools_used  # the model used a tool although told not to
+            if tool_detail:
+                timings["tool_detail"] = tool_detail
         return ModelResponse(
             text=text.strip(),
             thinking=thinking,

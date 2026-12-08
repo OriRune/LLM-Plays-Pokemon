@@ -246,6 +246,7 @@ def test_tool_use_is_noted(fake):
     fake.set_mode("tool", reply="{}")
     r = _client(fake).complete(_messages(), seed=1)
     assert r.server_timings["tool_items"] == 1
+    assert len(r.server_timings["tool_detail"]) == 1 and len(r.server_timings["tool_detail"][0]) <= 600
 
 
 # -- failures ------------------------------------------------------------------------
