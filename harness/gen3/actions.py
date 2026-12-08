@@ -5467,7 +5467,7 @@ def _changes(records: list[PressRecord], start: Facts, end: Facts, foe_told: boo
     hp = _battle_changes(battle_first, battle_last, foe_told)
     if hp:
         out.append(hp[0].upper() + hp[1:] + ".")
-    got_badges = [f"{BADGE_NAMES[i]} Badge" for i, (was, now) in enumerate(zip(s0.badges, s1.badges))
+    got_badges = [f"{BADGE_NAMES[i]} Badge" for i, (was, now) in enumerate(zip(getattr(s0, "badges", ()), getattr(s1, "badges", ())))
                   if now and not was and i < len(BADGE_NAMES)]
     if got_badges:   # Dec 8, 2026: gym wins told money and TMs but never the badge (Codex audit, sol T508, T956)
         out.append(f"You received the {' and the '.join(got_badges)}.")
