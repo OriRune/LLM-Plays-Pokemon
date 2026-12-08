@@ -30,6 +30,8 @@ walk_around = true
 place_notes = true
 thinking_on_demand = true
 explore_target = true
+# Pinned Dec 7, 2026, when battle_record became a default: this arm was run without it and stays so.
+battle_record = false
 
 [run]
 scenario = "open_run"

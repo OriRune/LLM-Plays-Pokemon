@@ -232,11 +232,11 @@ RECORD_FACTS = "Name: RED\nOpponent (wild): Pidgey Lv 11, HP 100%\nYour last cat
 def test_the_facts_with_the_record_only_with_the_switch(tmp_path):
     on = build(make_config(**KB_ON, battle_record=True), tmp_path, knowledge=kb(), battle_record=RECORD_FACTS)
     assert section(on, "facts") == "## Facts\n" + RECORD_FACTS
-    off = build(make_config(**KB_ON), tmp_path, knowledge=kb(), battle_record=RECORD_FACTS)
-    assert off.text == build(make_config(**KB_ON), tmp_path, knowledge=kb()).text          # byte for byte
+    off = build(make_config(**KB_ON, battle_record=False), tmp_path, knowledge=kb(), battle_record=RECORD_FACTS)
+    assert off.text == build(make_config(**KB_ON, battle_record=False), tmp_path, knowledge=kb()).text  # byte for byte
     assert section(off, "facts") == "## Facts\n" + observation().facts_text
     none = build(make_config(**KB_ON, battle_record=True), tmp_path, knowledge=kb())
-    assert none.text == build(make_config(**KB_ON), tmp_path, knowledge=kb()).text
+    assert none.text == build(make_config(**KB_ON, battle_record=False), tmp_path, knowledge=kb()).text
 
 
 LINES = ["Your last wild battle while trying to catch: 1 caught; 0 times the foe fainted from your own move; "
@@ -264,11 +264,11 @@ def test_the_loop_asks_with_the_goals_logs_always_and_shows_under_the_switch(tmp
     assert game.asked[1] == ["Catch a new pokemon"]
     assert all(r.extra["battle_record"] == {"lines": LINES, "goal": "Catch a new pokemon", "shown": True}
                for r in records)
-    model, records = run(tmp_path / "off", RecordGame(), TURNS)
+    model, records = run(tmp_path / "off", RecordGame(), TURNS, battle_record=False)
     assert LINES[0] not in last_user_text(model.of("turn")[1])
     assert records[1].extra["battle_record"]["shown"] is False
     off_prompts = [r.prompt for r in records]
-    model, records = run(tmp_path / "none", RoomsGame(), TURNS)
+    model, records = run(tmp_path / "none", RoomsGame(), TURNS, battle_record=False)
     assert all("battle_record" not in r.extra for r in records)
     assert [r.prompt for r in records] == off_prompts     # the switch off: prompts as without the method
 

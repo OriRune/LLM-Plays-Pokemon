@@ -534,7 +534,7 @@ def test_knowledge_base_and_reflection_are_opt_in_and_in_no_preset():
                                "walk_around", "thinking_on_demand", "explore_target", "visit_record", "goal_check", "event_log",
                                "asked_line", "goal_review", "goal_ladder", "explore_action", "tips", "character",
                                "naming", "goal_menu", "recap", "game_knowledge", "intent", "claim_check",
-                               "clues", "claim_test", "battle_record", "goal_tie", "journey"} and OPT_IN_SWITCHES <= set(HELP_SWITCHES)
+                               "clues", "claim_test", "goal_tie", "journey"} and OPT_IN_SWITCHES <= set(HELP_SWITCHES)
     for name, values in PRESETS.items():
         assert not values["knowledge_base"] and not values["reflection"], name
     assert PRESETS["baseline"]["notes"] and PRESETS["full"]["notes"]
@@ -544,7 +544,7 @@ def test_notes_and_knowledge_base_together_are_rejected():
     with pytest.raises(ConfigError, match="help.notes and help.knowledge_base"):
         HelpConfig(preset="baseline", knowledge_base=True)
     cfg = HelpConfig(preset="baseline", notes=False, knowledge_base=True)
-    assert cfg.knowledge_base and not cfg.reflection and set(cfg.overridden) == {"notes", "knowledge_base"}
+    assert cfg.knowledge_base and not cfg.reflection and set(cfg.overridden) == {"notes", "knowledge_base", "battle_record"}
     assert HelpConfig(preset="pixels_only", knowledge_base=True).knowledge_base
 
 

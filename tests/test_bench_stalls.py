@@ -93,8 +93,10 @@ def _differences(a: str, b: str) -> dict[str, tuple]:
 
 def test_the_arms_differ_only_in_what_they_say():
     base = _differences("long_strata_qwen4_moon_menu.toml", "bench_strata_qwen4_mem_base.toml")
-    assert set(base) == {"help.tips", "prompt.tips", "prompt.reasoning_turns"}
+    # help.battle_record (WP8.51): the long game follows the new default, the base arm is pinned off
+    assert set(base) == {"help.tips", "prompt.tips", "prompt.reasoning_turns", "help.battle_record"}
     assert base["help.tips"] == (True, False) and base["prompt.tips"][1] == () and base["prompt.reasoning_turns"] == (3, 0)
+    assert base["help.battle_record"] == (True, False)
     bundle = _differences("bench_strata_qwen4_mem_base.toml", "bench_strata_qwen4_mem_bundle.toml")
     assert bundle == {"help.claim_check": (False, True), "help.game_knowledge": (False, True), "help.intent": (False, True), "help.recap": (False, True),
                       "prompt.reasoning_turns": (0, 3)}

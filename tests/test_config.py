@@ -9,6 +9,7 @@ from harness.core.config import (
     ModelConfig,
     apply_overrides,
     is_private_host,
+    NEEDS_DEFAULT_SWITCHES,
     NOT_IMPLEMENTED_SWITCHES,
     OPT_IN_SWITCHES,
     PRESETS,
@@ -70,7 +71,8 @@ def test_pixels_only_preset(tmp_path):
 def test_full_preset_is_every_implemented_switch_and_loads(tmp_path):
     cfg = load_config(write(tmp_path, '[help]\npreset = "full"\n'))
     on = {k for k, v in cfg.help.switches().items() if v}
-    assert on == set(HELP_SWITCHES) - NOT_IMPLEMENTED_SWITCHES - OPT_IN_SWITCHES
+    # battle_record is in no preset: it follows its needs, and knowledge_base is off here (WP8.51)
+    assert on == set(HELP_SWITCHES) - NOT_IMPLEMENTED_SWITCHES - OPT_IN_SWITCHES - NEEDS_DEFAULT_SWITCHES
     assert on == {"screenshot", "ram_facts", "dialog_text", "action_feedback", "loop_detection", "notes",
                   "auto_advance_text", "tile_grid", "exploration_map", "menu_choice"}
     assert cfg.help.overridden == ()

@@ -111,7 +111,11 @@ of an act that met something blocking the way with text saying so (a tree that "
 locked door), one line quoting up to two earlier texts the player saw that share a rare word in capitals
 with it, with place and how long ago (``ActResult.clue_note``; ``harness.core.clues``). Only texts the game
 showed this player; the matcher runs and is logged as ``extra["clues"]`` whatever the switch says.
-``battle_record`` (opt-in, in no preset, needs ``ram_facts`` and ``knowledge_base``; WP8.45) puts into the facts of
+``battle_record`` (needs ``ram_facts`` and ``knowledge_base``; WP8.45; on by default since Dec 7, 2026, the
+user's decision: it left ``OPT_IN_SWITCHES``; it is in no preset, and a config that does not name it gets it on
+exactly when ``ram_facts`` and ``knowledge_base`` are on, whatever the preset, and off otherwise with no error;
+``false`` keeps it off, and only an explicit ``true`` without its needs is an error; the resolved value is in
+every written ``config.toml``) puts into the facts of
 a wild battle, while a pinned goal, goal or side goal is about catching (the adapter reads that from the goal
 texts), the tally of the player's own last wild battles fought while trying to catch (caught, the foe fainted
 from the player's move, it fled or teleported away, the player ran) and the player's last catch (the foe, when,
@@ -233,6 +237,7 @@ __all__ = [
     "HELP_SWITCHES",
     "NOT_IMPLEMENTED_SWITCHES",
     "OPT_IN_SWITCHES",
+    "NEEDS_DEFAULT_SWITCHES",
     "PRESETS",
     "THINKING_LEVELS",
     "THINKING_REFLECTIONS",
@@ -319,7 +324,7 @@ OPT_IN_SWITCHES: frozenset[str] = frozenset(
     {"knowledge_base", "reflection", "commentary", "side_goals", "pathfinder", "place_notes", "walk_around",
      "thinking_on_demand", "explore_target", "visit_record", "goal_check", "event_log",
      "asked_line", "goal_review", "goal_ladder", "explore_action", "tips", "character", "naming", "goal_menu",
-     "recap", "game_knowledge", "intent", "claim_check", "clues", "claim_test", "battle_record",
+     "recap", "game_knowledge", "intent", "claim_check", "clues", "claim_test",
      "goal_tie", "journey"}
 )
 
@@ -334,7 +339,12 @@ _BASELINE_ON = frozenset(
         "auto_advance_text",
     }
 )
-_FULL_ON = frozenset(n for n in HELP_SWITCHES if n not in NOT_IMPLEMENTED_SWITCHES and n not in OPT_IN_SWITCHES)
+#: Switches that are not opt-in but in no preset: a config that does not name one gets it on exactly when its needs
+#: are on (``HelpConfig.__post_init__``), so a preset never changes with them. Only ``battle_record`` (WP8.51).
+NEEDS_DEFAULT_SWITCHES: frozenset[str] = frozenset({"battle_record"})
+
+_FULL_ON = frozenset(n for n in HELP_SWITCHES if n not in NOT_IMPLEMENTED_SWITCHES and n not in OPT_IN_SWITCHES
+                     and n not in NEEDS_DEFAULT_SWITCHES)
 
 #: Switch values per preset. ``pixels_only`` is the screenshot alone (history
 #: is not a switch, see the module docstring). ``baseline`` is the version 1
@@ -676,11 +686,14 @@ class HelpConfig:
             raise ConfigError(f"help.preset: unknown preset {self.preset!r}, expected one of {', '.join(PRESETS)}")
         base = PRESETS[self.preset]
         choice_from_preset = self.menu_choice is None
+        record_from_preset = self.battle_record is None
         for name in HELP_SWITCHES:
             value = getattr(self, name)
             _set(self, name, base[name] if value is None else _bool(f"help.{name}", value))
         if choice_from_preset and not self.dialog_text:
             _set(self, "menu_choice", False)    # the preset's own value never makes a config an error
+        if record_from_preset:                  # on whenever its needs are on, whatever the preset (WP8.51)
+            _set(self, "battle_record", bool(self.ram_facts and self.knowledge_base))
         unbuilt = [n for n in HELP_SWITCHES if n in NOT_IMPLEMENTED_SWITCHES and getattr(self, n)]
         if unbuilt:
             raise ConfigError(

@@ -118,7 +118,9 @@ SWITCH_INFO: dict[str, SwitchInfo] = {
                                      "reply item test walks to what the game has not shown there yet.",
                              needs=("claim_check", "pathfinder", "exploration_map", "loop_detection"), strong=True),
     "battle_record": SwitchInfo("memory", "In a wild battle while a goal is about catching: the tally of the player's "
-                                          "own last wild battles fought while catching, and its last catch.",
+                                          "own last wild battles fought while catching, and its last catch. "
+                                          "On by default when its needs are on (not in baseline); a config "
+                                          "that says false keeps it off.",
                                 needs=("ram_facts", "knowledge_base")),
     "goal_tie": SwitchInfo("memory", "Beside the exploration target: one line tying the first goal to something "
                                      "reachable (a place and its exits by ways used, a person, sign, door or item "

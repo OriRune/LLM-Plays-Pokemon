@@ -31,6 +31,8 @@ thinking_on_demand = true
 explore_target = true
 menu_choice = true
 explore_action = true
+# Pinned Dec 7, 2026, when battle_record became a default: this arm was run without it and stays so.
+battle_record = false
 
 [run]
 scenario = "open_run"

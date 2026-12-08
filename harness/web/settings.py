@@ -33,6 +33,7 @@ from typing import Any, Iterable, Mapping
 from harness.core import config as cfg
 from harness.core.config import (
     HELP_SWITCHES,
+    NEEDS_DEFAULT_SWITCHES,
     NOT_IMPLEMENTED_SWITCHES,
     PRESETS,
     THINKING_LEVELS,
@@ -354,6 +355,15 @@ def build_form(form: Mapping[str, Any], configs_dir: Path) -> FormResult:
             help_table[name] = value
         else:
             help_table.pop(name, None)
+    # a switch that follows its needs (``battle_record``) is written when it differs from what the needs give
+    effective = {**PRESETS[preset], **{k: v for k, v in help_table.items() if k in HELP_SWITCHES}}
+    for name in NEEDS_DEFAULT_SWITCHES:
+        value = switches.get(name)
+        if isinstance(value, bool):
+            if value != bool(effective["ram_facts"] and effective["knowledge_base"]):
+                help_table[name] = value
+            else:
+                help_table.pop(name, None)
     data["help"] = help_table
 
     # model and prompt: the base's own keys, then each value the form gives

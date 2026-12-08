@@ -33,6 +33,8 @@ explore_target = true
 goal_check = true
 event_log = true
 asked_line = true
+# Pinned Dec 7, 2026, when battle_record became a default: this arm was run without it and stays so.
+battle_record = false
 
 [run]
 scenario = "open_run"
