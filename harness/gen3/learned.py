@@ -82,7 +82,7 @@ _LIST_DETAILS = frozenset({"start_menu", "option_menu", "party_menu", "party_reo
                            "summary", "bag", "battle_bag", "bag_submenu", "forget_move", "naming_screen",
                            "shop_list", "quantity", "pokedex", "pc_menu", "pc_item_storage", "pc_items",
                            "pc_item_submenu", "pc_storage_menu", "pc_box", "tm_case", "tm_case_submenu",
-                           "easy_chat", "easy_chat_yes_no"})
+                           "easy_chat", "easy_chat_yes_no", "pp_move_menu"})
 """Mode details whose text is a menu listing, not a message box (``actions._LIST_TEXT_DETAILS``)."""
 
 # --- the game's battle texts (data/text/battle_strings: the English game) -------------------------

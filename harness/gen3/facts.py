@@ -131,6 +131,7 @@ _MODE_WORDS = {
     "item_scene": "an item is being used on a Pokémon (or a TM taught)",
     "easy_chat": "a screen for making a phrase from words chosen from lists is open",   # WP2.24
     "easy_chat_yes_no": "a yes/no question is open on the screen for choosing words",
+    "pp_move_menu": "choosing the move an item restores or boosts the PP of",   # WP2.27
 }
 
 
@@ -139,7 +140,7 @@ def mode_words(mode: ModeState) -> str:
     a menu's "It won't have any effect.", says it is in a battle)."""
     if mode.mode == BATTLE and mode.detail == "dialog":
         return "in a battle, a message is on screen"
-    if mode.mode == BATTLE and mode.detail in ("party_submenu", "summary"):
+    if mode.mode == BATTLE and mode.detail in ("party_submenu", "summary", "pp_move_menu"):
         return "in a battle, " + _MODE_WORDS[mode.detail]
     if mode.detail == "party_reorder" and mode.debug.get("moving"):
         return f"the Pokémon menu is open, choosing where to move {mode.debug['moving']}"
@@ -216,7 +217,9 @@ def read_facts(bridge, profile) -> Facts:
     if intro and not lag:   # no story yet; the GameNow stays, so a trial condition can take its start here
         milestones_now = Reading((), milestones_now.now)
 
-    text = _intro_text(snap, mode, named) if intro else _facts_text(snap, mode, location, party, battle, menu_order)
+    safari = None if intro else read_safari(bridge, profile, reader)
+    text = _intro_text(snap, mode, named) if intro else _facts_text(snap, mode, location, party, battle, menu_order,
+                                                                    safari=safari)
     # On a lag frame the main loop is mid-iteration and the save blocks may be half-copied (seen:
     # one frame at battle start where the flag count, bag and var hashes all flickered), so no
     # token is trusted. The caller settles on non-lag frames, so this does not hide real progress.
@@ -224,6 +227,8 @@ def read_facts(bridge, profile) -> Facts:
     data = _facts_data(snap, mode, location, party, battle, milestones_now, retry, progress, menu_order)
     if intro:
         data["intro"] = True
+    if safari is not None:
+        data["safari"] = safari
     return Facts(text=text, dialog_text=mode.text, mode=mode.mode, location=location, progress=progress,
                  mode_state=mode, milestones_now=milestones_now, retry_advised=retry,
                  snapshot=snap, party=party, battle=battle, data=data, menu_order=menu_order,
@@ -313,12 +318,12 @@ def facts_text(facts: Facts, status_ages: Mapping[tuple[int, int], str] | None =
     if not status_ages and not facts.part:
         return facts.text
     return _facts_text(facts.snapshot, facts.mode_state, facts.place, facts.party, facts.battle,
-                       facts.menu_order, status_ages)
+                       facts.menu_order, status_ages, safari=facts.data.get("safari"))
 
 
 def _facts_text(snap: Snapshot, mode: ModeState, location: str, party: tuple[PartyMon, ...],
                 battle: BattleState | None, menu_order: tuple[int, ...] | None = None,
-                ages: Mapping[tuple[int, int], str] | None = None) -> str:
+                ages: Mapping[tuple[int, int], str] | None = None, safari: Mapping[str, int] | None = None) -> str:
     lines = [f"Name: {snap.player_name or '(none)'}", f"Location: {location}"]
     if mode.detail == "walking" and not mode.idle:
         lines.append(f"Position: x={snap.x}, y={snap.y}, facing {snap.facing} "
@@ -352,9 +357,35 @@ def _facts_text(snap: Snapshot, mode: ModeState, location: str, party: tuple[Par
     lines.append(f"Badges: {_badges_text(snap)}")
     lines.append(f"Money: {snap.money}")
     lines.append(f"Bag: {_bag_text(snap)}")
+    if safari is not None:
+        lines.append(safari_text(safari))
     lines.append(f"Has Pokédex: {_yes_no(snap.story.has_pokedex)}")
     lines.append(f"Has a Pokémon: {_yes_no(snap.story.starter_chosen)}")
     return "\n".join(lines)
+
+
+SAFARI_STEPS = 600
+"""Steps a Safari Zone visit starts with (``EnterSafariMode``, src/safari_zone.c), as the start menu's box
+counts them: "STEPS 412/600"."""
+
+
+def read_safari(bridge, profile, reader: Reader) -> dict[str, int] | None:
+    """``{"balls": 23, "steps": 412}`` while the game is in Safari mode (``FLAG_SYS_SAFARI_MODE``, set at the
+    entrance and cleared when the visit ends), else None (WP2.27). ``gNumSafariBalls`` (u8) and
+    ``gSafariZoneStepCounter`` (u16, counted down by ``SafariZoneTakeStep`` on every step; at 0 the visit
+    ends) are what the start menu's box shows (``DrawSafariZoneStatsWindow``). Until WP2.27 neither was in
+    the facts (the Codex Terra game of Dec 8, 2026, Safari Zone East, T2750 to T2800)."""
+    if not reader.flag("FLAG_SYS_SAFARI_MODE"):
+        return None
+    return {"balls": bridge.read8(profile.symbol("gNumSafariBalls")),
+            "steps": bridge.read16(profile.symbol("gSafariZoneStepCounter"))}
+
+
+def safari_text(safari: Mapping[str, int]) -> str:
+    """The facts line of ``read_safari``: ``Safari Zone: 23 Safari Balls left, 412 of 600 steps left.``"""
+    balls = safari["balls"]
+    return (f"Safari Zone: {balls} Safari Ball{'' if balls == 1 else 's'} left, "
+            f"{safari['steps']} of {SAFARI_STEPS} steps left.")
 
 
 def _active_text(b, party: tuple[PartyMon, ...], ages: Mapping[tuple[int, int], str] | None = None) -> str:

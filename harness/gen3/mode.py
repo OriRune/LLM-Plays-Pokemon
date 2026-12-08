@@ -85,7 +85,7 @@ DETAILS = frozenset({
     "battle_busy", "battle_party_menu", "battle_bag", "unknown", "party_reorder",
     "forget_move", "naming_screen", "shop_list", "quantity", "pokedex", "trainer_approach", "evolution",
     "pc_menu", "pc_item_storage", "pc_items", "pc_item_submenu", "pc_storage_menu", "pc_box",
-    "town_map", "tm_case", "tm_case_submenu", "item_scene", "easy_chat", "easy_chat_yes_no",
+    "town_map", "tm_case", "tm_case_submenu", "item_scene", "easy_chat", "easy_chat_yes_no", "pp_move_menu",
 })
 
 
@@ -482,6 +482,7 @@ ITEM_DESCRIPTION = 0x14         # const u8 *description (ItemId_GetDescription)
 ITEM_IMPORTANCE = 0x18          # u8 importance: 1 for key items and HMs
 ITEM_POCKET = 0x1A              # u8 pocket: POCKET_* (include/constants/global.h)
 POCKET_TM_CASE = 4              # POCKET_TM_CASE: a TM or HM
+ITEM_PP_UP, ITEM_PP_MAX = 69, 71   # include/constants/items.h: "Boost PP of which?" (WP2.27)
 ITEM_TM01 = 289                 # ITEM_TM01_FOCUS_PUNCH (include/constants/items.h): sTMHMMoves[item - ITEM_TM01]
 TMHM_COUNT = 58                 # NUM_TECHNICAL_MACHINES + NUM_HIDDEN_MACHINES (sTMHMMoves is 0x74 bytes)
 DESCRIPTION_READ = 160          # bytes read for an item description (longest in the ROM: 108)
@@ -712,6 +713,8 @@ _DEBUG_NAMES = (
         "Task_RunTrainerSeeFuncList", "Task_RevealTrainer_RunTrainerSeeFuncList", "Task_PrintAndWaitForText",
         "Task_EvolutionScene", "CB2_RegionMap", "Task_RegionMap",
         "CB2_EasyChatScreen", "Task_InitEasyChat", "Task_RunEasyChat",
+        "Task_HandleRestoreWhichMoveInput", "Task_FieldMoveExitAreaYesNo", "Task_HandleFieldMoveExitAreaYesNoInput",
+        "Task_BattleUse_StatBooster_WaitButton_ReturnToBattle", "Task_WaitAButtonAndCloseContextMenu",
     ) + _INTRO_NAMES + _PC_NAMES + _BAG_BUSY_TASKS + _TM_NAMES + _ITEM_USE_CB2)
 
 
@@ -774,6 +777,8 @@ class _Addr:
         self.multichoice_count = (profile.symbol_size("sMultichoiceLists") or 0) // MULTICHOICE_LIST_SIZE
         self.party_internal_ptr = sym("sPartyMenuInternal")
         self.text_move_to_where = sym("gText_MoveToWhere")
+        self.text_restore_which_move = sym("gText_RestoreWhichMove")      # WP2.27
+        self.text_boost_pp = sym("gText_BoostPp")
         self.cursor_options = sym("sCursorOptions")
         self.bag_state = sym("gBagMenuState")
         self.bag_display_ptr = sym("sBagMenuDisplay")
@@ -1237,6 +1242,44 @@ def _party_menu_text(sig: _Signals) -> str | None:
     # UP and DOWN go through the list in order and wrap around (PARTY_MENU_KEYS).
     _offer(sig, choices, cursor, question, wraps=True)
     return _join(head, grid(rows, where), PARTY_MENU_KEYS if count > 1 else None)
+
+
+PP_MOVE_KEYS = ("UP and DOWN move the cursor (the list wraps); A uses the {item} on the move under the cursor; "
+                "B goes back to the Pokémon list.")
+
+
+def _pp_move_text(sig: _Signals) -> str | None:
+    """The PP item's move chooser (WP2.27; ShowMoveSelectWindow and Task_HandleRestoreWhichMoveInput in
+    src/party_menu.c): the party menu's message "Restore which move?" (an Ether or Max Ether) or
+    "Boost PP of which?" (a PP Up or PP Max), the Pokémon (gPartyMenu.slotId, in the menu's order like the
+    rest of gPlayerParty while the menu is open), and its moves in a column with the cursor (sMenu, wrapping,
+    one entry per move the Pokémon knows). The screen draws only the names; the PP are added, as the
+    party's facts line has them. Until WP2.27 this screen had no text and settled at the cap, and a choose
+    of the move read "the menu is not ready yet" (the Codex Terra game of Dec 8, 2026, T2553 to T2599)."""
+    from harness.gen3.party import read_party
+    b = sig.bridge
+    slot = struct.unpack("<b", b.read_range(sig.a.party_menu + PARTY_MENU_SLOT_ID, 1))[0]
+    party = read_party(b, sig.profile)
+    if not 0 <= slot < len(party) or not party[slot].usable:
+        return None
+    mon = party[slot]
+    item = b.read16(sig.a.item_id_var)
+    boost = item in (ITEM_PP_UP, ITEM_PP_MAX)
+    prompt = _string_at(sig, sig.a.text_boost_pp if boost else sig.a.text_restore_which_move)
+    prompt = prompt or ("Boost PP of which?" if boost else "Restore which move?")
+    item_name = sig.profile.item_rom_names.get(item, "item")
+    head = "%s\nUsing %s on %s Lv%d." % (prompt, item_name, mon.nickname or mon.species, mon.level)
+    moves = [m for m in mon.moves if m.id]
+    labels, choices = [], []
+    names = sig.profile.move_rom_names     # as the screen draws them (gMoveNames)
+    for m in moves:
+        name = names.get(m.id, m.name)
+        info = "PP %d/%d" % (m.pp, m.max_pp) if m.max_pp is not None else "PP %d" % m.pp
+        labels.append("%s %s" % (name, info))
+        choices.append(Choice(name, info))
+    cursor = _menu_cursor(sig)
+    _offer(sig, choices, cursor, prompt, wraps=True)
+    return _join(head, _choices(labels, cursor), PP_MOVE_KEYS.format(item=item_name))
 
 
 def _mon_line(sig: _Signals, address: int) -> str:
@@ -2031,8 +2074,14 @@ def _party_menu(sig: _Signals, mode: str, detail: str) -> ModeState:
     if sig.has_task("Task_HandleSelectionMenuInput"):
         return _state(mode, "party_submenu", True, MENU, _party_submenu_text(sig), sig,
                       "Task_HandleSelectionMenuInput")
-    yes_no = sig.any_task("Task_HandleReplaceMoveYesNoInput", "Task_HandleStopLearningMoveYesNoInput")
+    if sig.has_task("Task_HandleRestoreWhichMoveInput"):
+        # WP2.27: "Restore which move?" (Ether, Max Ether) or "Boost PP of which?" (PP Up, PP Max);
+        # read by Menu_ProcessInput on every frame the task runs
+        return _state(mode, "pp_move_menu", True, MENU, _pp_move_text(sig), sig, "Task_HandleRestoreWhichMoveInput")
+    yes_no = sig.any_task("Task_HandleReplaceMoveYesNoInput", "Task_HandleStopLearningMoveYesNoInput",
+                          "Task_HandleFieldMoveExitAreaYesNoInput")
     if yes_no:      # WP2.20: "Should a move be deleted and replaced with X?", "Stop trying to teach X?"
+        # WP2.27: DIG's "Want to escape from here and return to X?", TELEPORT's "... healing spot ...?"
         return _state(mode, "yes_no", _yes_no_open(sig), MENU,
                       _yes_no_text(sig, _message_window_text(sig), _menu_cursor(sig)), sig, yes_no)
     if sig.has_task("Task_LearnNextMoveOrClosePartyMenu"):
@@ -2050,7 +2099,22 @@ def _party_menu(sig: _Signals, mode: str, detail: str) -> ModeState:
 
 def _bag(sig: _Signals, mode: str, detail: str) -> ModeState:
     if sig.has_task("Task_ContinueTaskAfterMessagePrints"):
-        # DisplayItemMessageInBag: a message box prints, then the task moves on by itself.
+        # DisplayItemMessageInBag: a message box prints, then the task moves on by itself. WP2.27: a message
+        # with a page break or {PAUSE_UNTIL_PRESS} ("Played the POKé FLUTE.\pNow, that's a catchy tune!") keeps
+        # its printer waiting for A or B: that is idle text, and until then it ran every settle to the
+        # 1800-frame cap ("The game was still busy during the choice").
+        # Once the printer is done the task calls sMessageNextTask every frame without becoming it, and an
+        # X item's Task_BattleUse_StatBooster_WaitButton_ReturnToBattle (A or B) and the bag's
+        # Task_WaitAButtonAndCloseContextMenu (A only) wait there.
+        p = sig.printers.get(sig.bridge.read8(sig.a.message_window))
+        then = sig.bridge.read32(sig.a.message_next_task)
+        if p is not None and p.waiting and not sig.auto_scroll:
+            return _state(mode, "dialog", True, ADVANCE_TEXT, _message_window_text(sig), sig,
+                          "bag: message waits for A or B")
+        if p is None and sig.is_(then, "Task_BattleUse_StatBooster_WaitButton_ReturnToBattle",
+                                 "Task_WaitAButtonAndCloseContextMenu"):
+            return _state(mode, "dialog", True, ADVANCE_TEXT, _message_window_text(sig), sig,
+                          "bag: message done, %s waits" % sig.a.name(then))
         return _state(mode, "dialog", False, None, _message_window_text(sig), sig, "bag: message printing",
                       printing=bool(sig.printers))
     found = _text_wait(sig, mode, detail, "bag text")

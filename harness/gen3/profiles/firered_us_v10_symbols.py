@@ -470,4 +470,13 @@ SYMBOLS = {
     "gText_StopGivingPkmnMail":                                   (0x084189EE, 0x1E),  # g
     "gText_AllTextBeingEditedWill":                               (0x08418937, 0x1F),  # g
     "gText_BeDeletedThatOkay":                                    (0x08418956, 0x1A),  # g
+    "Task_HandleRestoreWhichMoveInput":                           (0x081256C0, 0x38),  # l
+    "Task_FieldMoveExitAreaYesNo":                                (0x081247F4, 0x34),  # l
+    "Task_HandleFieldMoveExitAreaYesNoInput":                     (0x08124828, 0x88),  # l
+    "gText_RestoreWhichMove":                                     (0x084172AE, 0x14),  # g
+    "gText_BoostPp":                                              (0x084172C2, 0x13),  # g
+    "gNumSafariBalls":                                            (0x02039994, 0x1),  # g
+    "gSafariZoneStepCounter":                                     (0x02039996, 0x2),  # g
+    "Task_BattleUse_StatBooster_WaitButton_ReturnToBattle":       (0x080A1F48, 0x30),  # l
+    "Task_WaitAButtonAndCloseContextMenu":                        (0x0810A1D0, 0x28),  # l
 }

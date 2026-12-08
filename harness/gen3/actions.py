@@ -976,7 +976,7 @@ MENU_DETAILS = frozenset({
     "start_menu", "party_menu", "party_submenu", "party_reorder", "bag", "option_menu", "trainer_card",
     "summary", "battle_action_menu", "battle_move_menu", "battle_move_switch", "battle_target_menu",
     "battle_party_menu", "battle_bag", "forget_move", "naming_screen", "shop_list", "quantity", "pokedex",
-    "pc_menu", "pc_item_storage", "pc_items", "pc_storage_menu", "town_map", "tm_case", "easy_chat",
+    "pc_menu", "pc_item_storage", "pc_items", "pc_storage_menu", "town_map", "tm_case", "easy_chat", "pp_move_menu",
 })
 TEXT_DETAILS = frozenset({"dialog", "battle_message", "battle_level_up", "evolution", "item_scene"})
 # Details whose ``text`` is a list of entries or a screen's description, not a message box.
@@ -985,7 +985,8 @@ _LIST_TEXT_DETAILS = frozenset({"start_menu", "option_menu", "party_menu", "part
                                 "party_submenu", "summary", "bag", "battle_bag", "bag_submenu",
                                 "forget_move", "naming_screen", "shop_list", "quantity", "pokedex",
                                 "pc_menu", "pc_item_storage", "pc_items", "pc_item_submenu", "pc_storage_menu",
-                                "pc_box", "tm_case", "tm_case_submenu", "easy_chat", "easy_chat_yes_no"})
+                                "pc_box", "tm_case", "tm_case_submenu", "easy_chat", "easy_chat_yes_no",
+                                "pp_move_menu"})
 
 
 def kind(ms: ModeState) -> str:
@@ -2557,7 +2558,7 @@ class Executor:
         if unused:
             feedback += " " + unused
         for sentence in (_menu_message_sentence(paged_records + auto_records),
-                         _ball_sentence(seen, all_records, start_facts)):
+                         _ball_sentence(seen, all_records, start_facts), _stat_item_sentence(all_records)):
             if sentence:
                 feedback += " " + sentence
         if chooses and chooses[-1].cut and chooses[-1].ended == "chosen":
@@ -3727,6 +3728,7 @@ _OPEN_WORDS = {
     "item_scene": "the item scene started",
     "easy_chat": "the screen for choosing words opened",       # WP2.24: the profile's Easy Chat screen
     "easy_chat_yes_no": "a question appeared on the screen for choosing words",
+    "pp_move_menu": "the list of its moves opened",       # WP2.27: an Ether's or PP Up's move chooser
 }
 _PLACE_WORDS = {
     "start_menu": "the start menu", "party_menu": "the Pokémon list", "party_submenu": "the Pokémon submenu",
@@ -3739,7 +3741,7 @@ _PLACE_WORDS = {
     "pc_menu": "the PC's menu", "pc_item_storage": "the item storage menu",
     "pc_items": "the list of items stored in the PC",
     "pc_storage_menu": "the Pokémon storage menu", "town_map": "the town map", "tm_case": "the TM Case",
-    "easy_chat": "the screen for choosing words",
+    "easy_chat": "the screen for choosing words", "pp_move_menu": "the list of moves",
 }
 _OUTCOME_WORDS = {
     "won": "the battle ended: you won", "lost": "the battle ended: you lost",
@@ -5693,6 +5695,7 @@ def _changes(records: list[PressRecord], start: Facts, end: Facts, foe_told: boo
     if lost:
         out.append("Bag lost " + ", ".join(lost) + ".")
     by_pid = {m.personality: m for m in start.party if m.usable}
+    pp: list[str] = []
     for m in end.party:
         if not m.usable:
             continue
@@ -5712,8 +5715,12 @@ def _changes(records: list[PressRecord], start: Facts, end: Facts, foe_told: boo
         if m.hp != old.hp and not in_battle:
             out.append(f"{name} HP {old.hp}→{m.hp}/{m.max_hp}.")
         out += _status_sentences(old, m)
+        pp += _pp_sentences(old, m)
     healed = _healed_sentence(records, start, end)
-    return out + _after_wipe(records, end) + ([healed] if healed else [])
+    wipe = _after_wipe(records, end)
+    if not healed and not wipe:
+        out += pp
+    return out + wipe + ([healed] if healed else [])
 
 
 def _script_moved_sentence(records: list[PressRecord], end: Facts) -> str | None:
@@ -5870,6 +5877,27 @@ def _menu_message_sentence(auto_records: list[PressRecord]) -> str | None:
     return "The game said: " + " ".join(f'"{s}"' for s in said)
 
 
+STAT_ITEM_WAIT = "Task_BattleUse_StatBooster_WaitButton_ReturnToBattle"
+
+
+def _stat_item_sentence(records: list[PressRecord]) -> str | None:
+    """'The game said: "VENUSAUR's accuracy rose!"' when an X item (or Guard Spec., Dire Hit) used from the
+    battle's bag showed its effect message, which waits for A or B (``mode._bag``); else None. WP2.27: the
+    message had run every settle to the 1800-frame cap, and the next choose of FIGHT read "text is on the
+    screen" (the Codex Terra game of Dec 8, 2026, T2522 and T2523)."""
+    said: list[str] = []
+    for r in records:
+        for f in (r.before, r.after):
+            ms = f.mode_state
+            if ms.text and STAT_ITEM_WAIT in str(ms.debug.get("why", "")):
+                line = " ".join(ms.text.split())
+                if line not in said:
+                    said.append(line)
+    if not said:
+        return None
+    return "The game said: " + " ".join(f'"{s}"' for s in said)
+
+
 BALL_ESCAPES = ("Oh, no! The POKéMON broke free!", "Aww! It appeared to be caught!", "Aargh! Almost had it!",
                 "Shoot! It was so close, too!")
 """What the game prints when a thrown ball does not hold (``sText_PkmnBrokeFree`` and the three after
@@ -5900,10 +5928,31 @@ cured." (paralysis, poison, burn, bad poison)."""
 def _status_sentences(old, new) -> list[str]:
     """"Wartortle's paralysis was cured." for each status condition the party member ``old`` had and
     ``new`` (the same member later) has not, from the party's status field (WP7.41: a Parlyz Heal used
-    from the bag was told only in the text the game printed)."""
+    from the bag was told only in the text the game printed). Nothing for a member at 0 HP at the end
+    (WP2.27): fainting clears the status field, and "Venusaur HP 20→0/125 (fainted). Venusaur's paralysis
+    was cured." had told a faint as a cure."""
+    if getattr(new, "hp", None) == 0:
+        return []
     name = _display_name(new.species, new.nickname)
     return [_STATUS_CURED.get(s, "{name}'s %s was cured." % s).format(name=name)
             for s in old.status_names if s not in new.status_names]
+
+
+def _pp_sentences(old, new) -> list[str]:
+    """"Venusaur's CUT PP 3→13/30." for each move of the party member whose PP rose in the act, the same
+    move in the same slot (WP2.27: an Ether, Max Ether, Elixir or PP Up had been told only as "Bag lost
+    Ether x1"). A PP Up that raised the move's maximum gives both ("PP 3/30→8/35"). The caller leaves
+    these out when the whole party was healed or whited out: those have their own sentence."""
+    name = _display_name(new.species, new.nickname)
+    out = []
+    for was, now in zip(getattr(old, "moves", ()), getattr(new, "moves", ())):
+        if was.id != now.id or not now.id:
+            continue
+        if now.max_pp is not None and was.max_pp is not None and now.max_pp > was.max_pp:
+            out.append(f"{name}'s {now.name} PP {was.pp}/{was.max_pp}→{now.pp}/{now.max_pp}.")
+        elif now.pp > was.pp:
+            out.append(f"{name}'s {now.name} PP {was.pp}→{now.pp}" + (f"/{now.max_pp}." if now.max_pp else "."))
+    return out
 
 
 def _bag_counts(snap) -> dict[str, int]:

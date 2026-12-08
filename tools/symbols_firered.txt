@@ -521,3 +521,14 @@ gText_QuitEditing               # "Quit editing?" (the question B or CANCEL asks
 gText_StopGivingPkmnMail        # the same question for mail
 gText_AllTextBeingEditedWill    # "All text being edited will" (DEL. ALL's question, first line)
 gText_BeDeletedThatOkay         # "be deleted. Is that okay?"
+
+# --- WP2.27: the PP move chooser, the field-move exit question, the Safari Zone (harness/gen3/mode.py, facts.py) ---
+Task_HandleRestoreWhichMoveInput        # party_menu.c: "Restore which move?" / "Boost PP of which?" (ShowMoveSelectWindow)
+Task_FieldMoveExitAreaYesNo             # party_menu.c: DIG / TELEPORT's "Want to escape from here ...?" printing
+Task_HandleFieldMoveExitAreaYesNoInput  # party_menu.c: its YES / NO
+gText_RestoreWhichMove                  # strings.c: "Restore which move?"
+gText_BoostPp                           # strings.c: "Boost PP of which?" (PP Up, PP Max)
+gNumSafariBalls                         # u8 (safari_zone.c): Safari Balls left
+gSafariZoneStepCounter                  # u16 (safari_zone.c): steps left (600 at the gate, SafariZoneTakeStep counts down)
+Task_BattleUse_StatBooster_WaitButton_ReturnToBattle    # item_use.c: an X item's "ATTACK rose!" waits for A or B (called by Task_ContinueTaskAfterMessagePrints)
+Task_WaitAButtonAndCloseContextMenu     # item_menu.c: a bag message ("There is no POKéMON.") waits for A (likewise)
