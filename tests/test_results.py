@@ -444,3 +444,21 @@ def test_capture(bridge):
         run(adapter, A, auto=False)
     capture("evolution_congratulations")
     MOMENTS.write_text(json.dumps(moments, indent=0, sort_keys=True) + "\n", encoding="utf-8")
+
+
+def test_a_badge_received_is_told():
+    """Dec 8, 2026: gym wins told money and TMs but never the badge (Codex continuation audit, sol T508, T956)."""
+    from types import SimpleNamespace
+    from harness.gen3 import actions
+
+    class F:
+        def __init__(self, badges):
+            self.data, self.party, self.battle = {}, (), None
+            self.snapshot = SimpleNamespace(money=100, badges=badges, bag={})
+
+        def __getattr__(self, name):
+            return None
+
+    before, after = (True,) + (False,) * 7, (True, True) + (False,) * 6
+    assert actions._changes([], F(before), F(after)) == ["You received the Cascade Badge."]
+    assert actions._changes([], F(after), F(after)) == []

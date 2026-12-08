@@ -860,7 +860,7 @@ from harness.gen3.explore import (K_DOOR, K_EDGE, K_ENTRANCE, K_MAT, K_STAIRS, R
 from harness.gen3.places import PlaceGuide, is_edge
 from harness.gen3.tilemap import (COUNTER, DOOR, PRESS_WARP, STEP_WARP, _JUMP_FROM, blocked_note, facing_note,
                                   object_at, on_tile_words, way_back_exit, STAND_ON_WORDS)
-from harness.gen3.facts import Facts, fingerprint, read_facts
+from harness.gen3.facts import BADGE_NAMES, Facts, fingerprint, read_facts
 from harness.gen3.party import _display_name
 from harness.gen3.mode import ADVANCE_TEXT, BATTLE, COLUMN, OVERWORLD, Choice, Menu, ModeState, read_mode
 
@@ -5467,6 +5467,10 @@ def _changes(records: list[PressRecord], start: Facts, end: Facts, foe_told: boo
     hp = _battle_changes(battle_first, battle_last, foe_told)
     if hp:
         out.append(hp[0].upper() + hp[1:] + ".")
+    got_badges = [f"{BADGE_NAMES[i]} Badge" for i, (was, now) in enumerate(zip(s0.badges, s1.badges))
+                  if now and not was and i < len(BADGE_NAMES)]
+    if got_badges:   # Dec 8, 2026: gym wins told money and TMs but never the badge (Codex audit, sol T508, T956)
+        out.append(f"You received the {' and the '.join(got_badges)}.")
     if s0.money != s1.money:
         out.append(f"Money {s0.money}→{s1.money}.")
     bag0, bag1 = _bag_counts(s0), _bag_counts(s1)

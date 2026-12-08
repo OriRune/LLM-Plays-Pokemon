@@ -671,7 +671,7 @@ OBJECT_WORDS = {
     "FISHER": "fisherman",
     "TUBER_M_WATER": "boy in a swim ring", "TUBER_F": "girl in a swimsuit",
     "TUBER_M_LAND": "boy in a swimsuit",
-    "COOLTRAINER_M": "trainer", "COOLTRAINER_F": "trainer",
+    "COOLTRAINER_M": "young man", "COOLTRAINER_F": "young woman",   # never "trainer" (WP7.44: a trainer is named once found out)
     "SWIMMER_M_WATER": "swimmer", "SWIMMER_F_WATER": "swimmer",
     "SWIMMER_M_LAND": "swimmer", "SWIMMER_F_LAND": "swimmer",
     "WORKER_M": "worker", "WORKER_F": "worker",
