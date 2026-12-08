@@ -1439,6 +1439,10 @@ def summarise(run_dir: Path | str) -> dict[str, Any]:
         model["provider"] = list(model["provider"])
     else:
         model.pop("provider", None)
+    # the codex_cli backend's fields (WP3.11, Dec 7, 2026): left out for the HTTP backend, so its summaries are as before
+    if model.get("backend", "http") == "http":
+        for key in ("backend", "codex_path", "reasoning_effort"):
+            model.pop(key, None)
     identity = {
         "model": model,
         "help": {
