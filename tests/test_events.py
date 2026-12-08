@@ -80,7 +80,9 @@ class Game:
     def facts(self):
         ms = ModeState(self.mode, self.detail, True, None, self.text, False,
                        {"battle_type": DEMONSTRATION_TYPES if self.demo else 0})
-        bag = {"Items": tuple(ItemStack(i, n, 1) for i, n in self.items.items())}
+        key = lambda i: 259 <= i <= 288 or 349 <= i <= 374        # FireRed's key item ids (Oak's Parcel is 349)
+        bag = {"Items": tuple(ItemStack(i, n, 1) for i, n in self.items.items() if not key(i)),
+               "Key Items": tuple(ItemStack(i, n, 1) for i, n in self.items.items() if key(i))}
         party = tuple(SimpleNamespace(state="ok", species=s, personality=p, hp=self.hp.get(p, 20))
                       for p, s in self.party.items())
         snap = SimpleNamespace(bag=bag, badges=tuple(self.badges), last_battle_outcome=self.outcome, money=self.money)

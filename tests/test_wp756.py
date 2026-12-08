@@ -90,6 +90,7 @@ def test_a_tm_handed_over_holds_up_no_request():
                  texts=["Here, take this TM!", "Please, visit us in VIRIDIAN CITY."], open=False)
     log.events.append(e)
     log.acts = 11
+    log._keys.add("TM28 Dig")                           # (as if read in Key Items: only key items hold a request)
     assert log.asked() == (e, ["TM28 Dig"])            # nothing says yet where the item is kept
     log._to_use.add("TM28 Dig")                         # a reading saw it in the TM Case pocket
     assert log.asked() == (e, [])                       # a request that handed nothing over ...

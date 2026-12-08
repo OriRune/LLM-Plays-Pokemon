@@ -89,6 +89,7 @@ def test_the_event_of_the_runs_checkpoint_gives_no_asked_line_and_gave_one_befor
     data = json.loads((FIX / "vs_seeker_events.json").read_text())
     log = EventLog()
     log.load_json(data)
+    log._keys.add("Vs Seeker")                          # a reading saw it in the Key Items pocket
     assert [e.facts for e in log.events] == [["the bag gained Vs Seeker"]]
     assert log.asked_text() is None
     # the fault: with the gift rule off the same events hold the line the model was shown for 729 prompts

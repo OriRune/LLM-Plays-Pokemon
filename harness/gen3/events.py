@@ -463,6 +463,11 @@ class EventLog:
         """Names of items seen in the TM Case pocket at any reading (never saved: a TM handed over is
         in the case while it is held, and one no longer held holds up nothing). Such an item is kept
         to teach a move, never to deliver, so it holds up no request (``asked``, WP7.56)."""
+        self._keys: set[str] = set()
+        """Names of items seen in the Key Items pocket at any reading (never saved, like ``_to_use``). Only
+        such an item holds up a request: Oak's Parcel, a ticket, the Tea. Poké Balls or a Potion handed over
+        are given to be used, so with them a request lapses as one that handed nothing over (Dec 8, 2026:
+        in the Codex Sol game Oak's "Get moving, you two." with the Poké Balls stood on 330 prompts)."""
 
     def reset(self) -> None:
         self.__init__()
@@ -633,13 +638,15 @@ class EventLog:
 
     def _read(self, facts, flags, vars_) -> _Base:
         s = facts.snapshot
-        items, case = {}, set()
+        items, case, keys = {}, set(), set()
         for name, pocket in s.bag.items():
             for it in pocket:
                 if it.item_id and it.quantity > 0:
                     items.setdefault(it.item_id, it.name)
                     if name == "TM Case":
                         case.add(it.name)
+                    elif name == "Key Items":
+                        keys.add(it.name)
         party: dict[int, str] | None = {}
         for mon in facts.party:
             if mon.state == "empty":
@@ -650,6 +657,7 @@ class EventLog:
             party[mon.personality] = mon.species
         money = getattr(s, "money", None)
         self._to_use |= case
+        self._keys |= keys
         return _Base(items=items, party=party, badges=tuple(s.badges),
                      flags=flags or b"", vars=vars_ or b"", money=money if isinstance(money, int) else None,
                      case=frozenset(case))
@@ -813,10 +821,10 @@ class EventLog:
         return None
 
     def _for_errand(self, e: Event) -> list[str]:
-        """The items handed over in ``e`` that a request can be about: not those kept in the TM Case
-        (``_to_use``). A TM or HM is given to be taught, never to be taken anywhere; with only such an
-        item the request is one that handed nothing over and lapses as one (WP7.56)."""
-        return [x for x in e.handed if x not in self._to_use]
+        """The items handed over in ``e`` that a request can be about: only key items (``_keys``). A TM or
+        HM is given to be taught (WP7.56), a Poké Ball or a Potion to be used; with only such items the
+        request is one that handed nothing over and lapses as one."""
+        return [x for x in e.handed if x in self._keys and x not in self._to_use]
 
     def asked_text(self) -> str | None:
         """What the game last asked or told the player to do, while it stands, in one or two lines
@@ -836,8 +844,9 @@ class EventLog:
         - When nothing was handed over (Oak's "Here, come with me!"), it stands until a newer request
           exists, or until any event (an item, the party, a badge, a battle with a trainer, a
           milestone, a scene) happens ``LAPSE_ACTS`` or more acts after it.
-        - A TM or HM handed over (an item seen in the TM Case pocket) counts as nothing handed over: it
-          is kept to be taught, not delivered (WP7.56).
+        - Only an item seen in the Key Items pocket counts as handed over for this: a TM or HM is kept to
+          be taught (WP7.56), Poké Balls or a Potion are given to be used (Dec 8, 2026), so with them the
+          request lapses as one that handed nothing over.
 
         The newest request that still stands is shown: an item request outlives a newer request with
         no item once that one has lapsed. ``54 turns ago, in Viridian City - Mart: "...Can I get you

@@ -69,10 +69,13 @@ def test_the_parcel_stands_while_held_and_oaks_request_replaces_it_when_it_is_de
     _act(log, game, OAK_DEX[19:], lambda: game.say(None))
     text = log.asked_text()
     assert text == ("3 turns ago, in Pallet Town - Professor Oak's Lab: \"But, I'm too old. I can't get the job done. "
-                    "So, I want you two to fulfill my dream for me. Get moving, you two.\" You were given Poké Ball, "
-                    "which is still in your bag.")
-    _act(log, game, (), lambda: game.items.pop(4))         # all thrown
-    assert log.asked_text() is None
+                    "So, I want you two to fulfill my dream for me. Get moving, you two.\"")
+    # the Poké Balls are given to be used, not delivered: they hold nothing up (Dec 8, 2026; the Codex Sol game
+    # showed this line, with "You were given Poké Ball, which is still in your bag.", on 330 prompts)
+    for _ in range(ev.LAPSE_ACTS):
+        _act(log, game, ())
+    _act(log, game, (), lambda: game.items.update({14: "Antidote"}))        # any event LAPSE_ACTS later
+    assert log.asked_text() is None                         # it lapses as a request that handed nothing over
 
 
 CLERK_R1 = ["Hi! I work at a POKéMON MART.", "It's part of a convenient chain\nselling all sorts of items.",
@@ -87,8 +90,7 @@ def test_the_route_1_clerks_sample_is_a_request_until_a_newer_one_hands_somethin
     _act(log, game, CLERK_R1[:4], lambda: game.say(CLERK_R1[4]), lambda: game.items.update({13: "Potion"}))
     _act(log, game, CLERK_R1[5:], lambda: game.say(None))
     assert log.asked_text() == ("2 turns ago, in Route 1: \"Hi! I work at a POKéMON MART. It's part of a convenient chain "
-                                "selling all sorts of items. Please, visit us in VIRIDIAN CITY.\" You were given Potion, "
-                                "which is still in your bag.")
+                                "selling all sorts of items. Please, visit us in VIRIDIAN CITY.\"")   # a sample to use
     _mart(log, game)
     assert "Can I get you to take it to him?" in log.asked_text()
     _act(log, game, (), lambda: game.items.pop(349))       # (not how it is delivered: no request with it)
@@ -315,7 +317,7 @@ def test_rom_oaks_scene_ends_the_parcels_line_and_gives_oaks(adapter):
     text = adapter.observe().asked_text
     assert text.startswith("1 turn ago, in Pallet Town - Professor Oak's Lab: \"")
     assert "So, I want you two to fulfill my dream for me. Get moving, you two.\"" in text
-    assert text.endswith("You were given Poké Ball, which is still in your bag.")
+    assert text.endswith('Get moving, you two."')               # the Poké Balls hold nothing up
 
 
 @pytest.mark.rom
