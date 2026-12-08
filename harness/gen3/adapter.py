@@ -179,6 +179,17 @@ and logs the lines always. Nothing in trainer battles, outside battle or without
 as ``battle_record``; a checkpoint load adds the saved battles, ``resume`` with ``keep_memory`` false starts with
 none. Reads memory only; no frame passes.
 
+WP8.53 to WP8.55 (each logged by the core whatever its switch says). ``catch_facts(words, turn)`` gives, in a
+wild battle under a catch goal at its first prompt and at the action menu, the party's size, where the game
+said the last catch went, the foe's species against the party and the catches seen, and a species a goal
+names (``catchfacts.py``; ``facts_text`` / ``facts_text_record``: the facts with the lines, without and with the
+battle record's). ``menu_picks()`` gives the move-list picks of the last act and ``menu_now()`` the move decision
+of the last ``observe`` (``menupicks.py``), for the core's ``said_pressed``. A ``RemedyRecord``
+(``remedies.py``) sees each act's readings, presses and boxes and keeps the healing the player saw work and the
+attempts that did nothing; ``remedy_record(words, turn)`` gives its line at a heal decision. Saved in the sidecar
+as ``remedies``; a checkpoint load merges, ``resume`` with ``keep_memory`` false starts with none. The battle
+record's ages now count the core's turns (``battle_record(words, turn)``). Read memory only; no frame passes.
+
 WP8.46. ``goal_tie(goal_text, about)`` gives one line tying a goal to something the player can reach
 (``goal_tie.py``): a place the memory holds and the exits by ways used, a person, sign, door or item ball at a
 coordinate the goal names and the planner's steps to it, the nearest tall grass for a catch goal once a seen text
@@ -205,6 +216,9 @@ from typing import Any, Sequence
 from harness.core.interfaces import ActResult, Action, Button, Hud, Observation, Scenario, TeamMember, WalkAround
 from harness.gen3.actions import Executor, Settle, box_text, frame_fingerprint
 from harness.gen3.battlerecord import BattleRecord, with_lines
+from harness.gen3.catchfacts import lines as _catch_lines        # WP8.53
+from harness.gen3.menupicks import menu_now as _menu_now, picks as _menu_picks   # WP8.54
+from harness.gen3.remedies import RemedyRecord                    # WP8.55
 from harness.gen3.battles import BattleWatch
 from harness.gen3.cards import build_cards
 from harness.gen3.cheats import Cheats
@@ -404,6 +418,16 @@ class Gen3Adapter:
         """The wild battles fought and the last catch (WP8.45; ``battlerecord.py``)."""
         self._observed: tuple[str, str] | None = None
         """The mode and the facts block of the last ``observe`` (for ``battle_record``)."""
+        # --- WP8.53 to WP8.55 ---
+        self._observe_data: dict[str, Any] | None = None
+        """The facts data of the last ``observe`` (``catch_facts``, ``menu_now``, ``remedy_record``)."""
+        self._catch_battle: Any = None
+        """The battle record's open battle the last ``catch_facts`` was asked in (its first prompt)."""
+        self.last_menu_picks: list[dict[str, Any]] = []
+        """The move-list picks of the last ``act`` (``menupicks.picks``)."""
+        self.remedies = RemedyRecord()
+        """The healing the player saw work and the attempts that did nothing (``remedies.py``)."""
+        # --- end WP8.53 to WP8.55 ---
         self._arrivals: dict[str, int] = {}
         """By map key: the exploration memory's act clock at the first reading on that map (WP8.18); 0
         for the trial's first place and for maps known before the record began."""
@@ -570,6 +594,7 @@ class Gen3Adapter:
         team, opposing = self._team.update(facts)
         shown_facts = facts_text(facts, self.status_clock.ages(self.events.acts))
         self._observed = (facts.mode, shown_facts)
+        self._observe_data = data       # WP8.53 to WP8.55
         dialog = facts.dialog_text
         if self.menu_choice and cleared:
             menu = self.executor.menu_reading().menu     # the same frame as the facts: nothing stepped since
@@ -745,14 +770,107 @@ class Gen3Adapter:
         return self.learned.text(self.explorer, here, self.events.acts, words, tokens, hops,
                                  asked=self.events.asked_text(), stop_words=self.explorer.stop_words)
 
-    def battle_record(self, words: Sequence[str] = ()) -> dict[str, Any] | None:
+    # --- WP8.53 to WP8.55 ---
+
+    def _after_act_records(self, records: Sequence[Any], result: ActResult) -> None:
+        """The move-list picks of this act and the remedy record's view of it. Never fails the act."""
+        try:
+            self.last_menu_picks = _menu_picks(records)
+        except Exception:  # noqa: BLE001 - a record is help, never a reason to lose the act
+            self.last_menu_picks = []
+        if not records:
+            return
+        try:
+            start, end = records[0].before.data, records[-1].after.data
+            readings = [f.data for r in records for f in (r.before, r.after)]
+            presses = [(getattr(r.button, "value", r.button), r.before.data, self._faced(r.before))
+                       for r in records if not r.auto and getattr(r.button, "value", r.button) == "A"]
+            self.remedies.end_act(start, end, readings, presses, result.seen_text, result.feedback,
+                                  self._talked_to(), self.events.acts)
+        except Exception:  # noqa: BLE001
+            pass
+
+    def _faced(self, facts: Facts) -> dict[str, Any] | None:
+        """What the exploration memory holds on the tile the player faces at ``facts``: ``{"category",
+        "words"}`` or None."""
+        s = facts.snapshot
+        step = {"up": (0, -1), "down": (0, 1), "left": (-1, 0), "right": (1, 0)}.get(str(s.facing).lower())
+        m = self.explorer.maps.get(f"{s.map_group}.{s.map_num}")
+        if step is None or m is None:
+            return None
+        tile = (s.x + step[0], s.y + step[1])
+        for p in m.people.values():
+            if (p.x, p.y) == tile and not p.gone:
+                return {"category": p.category, "words": p.word}
+        reading = self._reading            # the act's last reading: its screen, when on the same map
+        tm = reading[1] if reading is not None else None
+        r = reading[0].snapshot if reading is not None else None
+        if tm is not None and r is not None and (r.map_group, r.map_num) == (s.map_group, s.map_num):
+            i, j = tile[0] - tm.left, tile[1] - tm.top
+            if 0 <= j < len(tm.rows) and 0 <= i < len(tm.rows[j]):
+                return {"category": None, "words": None, "ground": tm.rows[j][i]}
+        return None
+
+    def _talked_to(self) -> str | None:
+        """Who the player talked to in this act (a conversation that ended in it, else one that began), as
+        "the woman at (3,5)" or a name the memory has; None for none or a thing."""
+        ends = [(k, lid) for k, lid, _ in self.explorer.talks_done] + list(self.explorer.talks_begun)
+        for key, lid in reversed(ends):
+            m = self.explorer.maps.get(key)
+            p = m.people.get(lid) if m is not None else None
+            if p is None or p.category == "thing":
+                continue
+            who = self.explorer.speaker_of(key, lid)
+            return f"{who} at ({p.x},{p.y})" if who else f"the {p.word} at ({p.x},{p.y})"
+        return None
+
+    def catch_facts(self, words: Sequence[str] = (), turn: int | None = None) -> dict[str, Any] | None:
+        """What the player has and has caught, for a wild battle under a catch goal (WP8.53; ``catchfacts.py``):
+        ``{"lines", "cases", "goals", "foe", "party", "screen", "facts_text", "facts_text_record"}`` or None.
+        ``facts_text`` is the last observation's facts with the lines after the opponent and active lines;
+        ``facts_text_record`` the same after the battle record's lines (shown when that switch is on too). Ask
+        after ``battle_record`` (it fixes the battle's goals). Reads memory only; no frame passes."""
+        data, observed = self._observe_data, self._observed
+        rec = self.wild_record
+        if data is None or observed is None or observed[0] != "battle" or rec.current is None:
+            self._catch_battle = None
+            return None
+        key = (rec.current.get("act"), rec.current.get("place"))
+        first = self._catch_battle != key
+        self._catch_battle = key
+        names = list((getattr(self.profile, "species_names", None) or {}).values())
+        out = _catch_lines(data, rec, list(words), names, self.events.acts, turn, first)
+        if not out:
+            return None
+        record_lines, _ = rec.text(list(words), self.events.acts, turn)
+        out["facts_text"] = with_lines(observed[1], out["lines"])
+        out["facts_text_record"] = with_lines(observed[1], [*record_lines, *out["lines"]])
+        return out
+
+    def menu_picks(self) -> list[dict[str, Any]]:
+        """The move-list picks of the last act (WP8.54; ``menupicks.picks``). Reads memory only."""
+        return list(self.last_menu_picks)
+
+    def menu_now(self) -> dict[str, Any] | None:
+        """The move decision on the screen of the last ``observe`` (WP8.54; ``menupicks.menu_now``)."""
+        return _menu_now(self._observe_data)
+
+    def remedy_record(self, words: Sequence[str] = (), turn: int | None = None) -> dict[str, Any] | None:
+        """The line of the last healing the player saw work at a heal decision (WP8.55; ``RemedyRecord.text``),
+        with what decided it, or None. Asked on every prompt (it also learns which goals are about healing).
+        Reads memory only; no frame passes."""
+        return self.remedies.text(list(words), self._observe_data, turn)
+
+    # --- end WP8.53 to WP8.55 ---
+
+    def battle_record(self, words: Sequence[str] = (), turn: int | None = None) -> dict[str, Any] | None:
         """The record of the player's own wild battles for this prompt (WP8.45; ``BattleRecord.text``):
         ``{"lines", "goal", "facts_text"}`` while the last ``observe`` was in a wild battle the record keeps and
         ``words`` (the pinned goals, goals and side goals) hold a goal about catching and there is something to
         say; ``facts_text`` is that observation's facts block with the lines right after the opponent and active
         lines. None otherwise. Asked on every prompt (it also fixes whether a battle going on began while
         catching). Reads memory only; no frame passes."""
-        lines, goal = self.wild_record.text(list(words), self.events.acts)
+        lines, goal = self.wild_record.text(list(words), self.events.acts, turn)
         observed = self._observed
         if not lines or observed is None or observed[0] != "battle":
             return None
@@ -829,6 +947,7 @@ class Gen3Adapter:
                                                      claim_test=claim_test)
         self.events.end_act(result.seen_text)
         self.wild_record.end_act(result.seen_text, self.events.acts)
+        self._after_act_records(records, result)       # WP8.54, WP8.55
         self.learned.end_act(result.seen_text, result.feedback, self.events.acts)
         self.learned.take_events(self.events.events)
         for record in records:      # the model's presses, then any auto-advance presses
@@ -1013,6 +1132,7 @@ class Gen3Adapter:
         self.learned.reset()
         self.clues.reset()
         self.wild_record.reset()
+        self.remedies.reset()       # WP8.55
         self._observed = None
         self.last_events_text = None
         self._arrivals = {}
@@ -1059,6 +1179,7 @@ class Gen3Adapter:
             "learned": self.learned.to_json(),
             "clues": self.clues.to_json(),
             "battle_record": self.wild_record.to_json(),
+            "remedies": self.remedies.to_json(),       # WP8.55
         }
         _sidecar(path).write_text(json.dumps(sidecar, indent=1) + "\n", encoding="utf-8")
 
@@ -1078,6 +1199,9 @@ class Gen3Adapter:
         self.learned.take_events(self.events.events)         # where items were got, badges: from the log
         self.clues.load_json(data.get("clues"))              # absent in sidecars from before WP8.39
         self.wild_record.load_json(data.get("battle_record"))  # absent in sidecars from before WP8.45
+        self.remedies.load_json(data.get("remedies"))          # absent in sidecars from before WP8.55
+        self._observe_data = None
+        self._catch_battle = None
         self._observed = None
         arrivals = data.get("arrivals")                    # absent in sidecars from before WP8.18
         for key, act in (arrivals.items() if isinstance(arrivals, dict) else ()):
@@ -1118,6 +1242,7 @@ class Gen3Adapter:
         self.learned.reset()
         self.clues.reset()
         self.wild_record.reset()
+        self.remedies.reset()       # WP8.55
         self._arrivals = {}
         self.load_checkpoint(path)
         if not keep_memory:
@@ -1128,6 +1253,7 @@ class Gen3Adapter:
             self.learned.reset()
             self.clues.reset()
             self.wild_record.reset()
+            self.remedies.reset()       # WP8.55
             self._arrivals = {}
             self.events.milestones |= set(self.tracker.all_true())
         # a trial-only condition (``milestones.TRIAL_ONLY``: on_grass, entered_now:) belongs to the trial that saw

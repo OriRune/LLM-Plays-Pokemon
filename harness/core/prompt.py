@@ -1643,13 +1643,39 @@ def _place_notes_section(knowledge: KnowledgeBase, place: str | None,
     return ("place_notes", _section(PLACE_NOTES_TITLE, "\n".join(lines) or NONE_MARKER))
 
 
-def shown_facts(switches: HelpConfig, observation: Observation, battle_record: str | None = None) -> str:
+def shown_facts(switches: HelpConfig, observation: Observation, battle_record: str | None = None,
+                catch_facts: Mapping[str, Any] | None = None, remedy: str | None = None) -> str:
     """The facts block a turn's prompt shows under ``ram_facts``: ``battle_record`` (the adapter's facts with the
     record of wild battles fought while catching, WP8.45) under ``battle_record`` with ``knowledge_base``, else
-    ``observation.facts_text``."""
-    if battle_record and getattr(switches, "battle_record", False) and switches.knowledge_base:
-        return battle_record
-    return observation.facts_text or ""
+    ``observation.facts_text``. Under ``catch_facts`` (WP8.53) the adapter's facts with its catch lines (after the
+    record's lines when those are shown); under ``remedy_record`` (WP8.55) the remedy line at the end."""
+    record_shown = bool(battle_record and getattr(switches, "battle_record", False) and switches.knowledge_base)
+    text = battle_record if record_shown else (observation.facts_text or "")
+    # --- WP8.53, WP8.55 ---
+    catch = _catch_facts_text(switches, catch_facts, record_shown)
+    if catch is not None:
+        text = catch
+    if remedy and remedy.strip() and getattr(switches, "remedy_record", False):
+        text = f"{text.rstrip()}\n{clean_line(remedy)}" if text.strip() else clean_line(remedy)
+    # --- end WP8.53, WP8.55 ---
+    return text
+
+
+def _catch_facts_text(switches: HelpConfig, catch_facts: Mapping[str, Any] | None, record_shown: bool) -> str | None:
+    """The facts with the catch lines (WP8.53) under ``catch_facts`` (with ``ram_facts`` and ``knowledge_base``),
+    the battle record's lines before them when those are shown; else None."""
+    if not (catch_facts and catch_facts.get("lines") and getattr(switches, "catch_facts", False)
+            and switches.ram_facts and switches.knowledge_base):
+        return None
+    text = catch_facts.get("facts_text_record" if record_shown else "facts_text")
+    return text if isinstance(text, str) and text.strip() else None
+
+
+def shown_catch_facts(config, catch_facts: Mapping[str, Any] | None) -> str | None:
+    """The catch lines this prompt shows (WP8.53), joined, or None."""
+    if _catch_facts_text(config.help, catch_facts, False) is None:
+        return None
+    return "\n".join(catch_facts["lines"])
 
 
 def shown_every_turn(switches: HelpConfig, observation: Observation) -> str:
@@ -1824,6 +1850,8 @@ def build_prompt(
     battle_record: str | None = None,
     goal_tie: str | None = None,
     journey: str | None = None,
+    catch_facts: Mapping[str, Any] | None = None,
+    remedy: str | None = None,
 ) -> Prompt:
     """Assemble one turn's prompt. See the module docstring for the layout.
 
@@ -1836,6 +1864,11 @@ def build_prompt(
     ``journey`` (WP8.47) is the line of the go_to trip the loop keeps open (``journey.JourneyKeeper.line``), given
     only on a turn the player is free to walk (after a crossing too); shown as its own section right
     before the goals, only under ``journey``. None or the switch off: nothing.
+
+    ``catch_facts`` (WP8.53) is the adapter's ``catch_facts`` answer (its lines and the facts block with them,
+    without and with the battle record's lines), shown in place of the facts only under ``catch_facts``;
+    ``remedy`` (WP8.55) is the adapter's remedy line, put at the end of the facts only under ``remedy_record``.
+    None or the switches off: the facts as before, byte for byte.
 
     ``battle_record`` (WP8.45) is the adapter's ``battle_record`` facts block for this turn (the facts with the
     record of the player's own wild battles fought while catching in them), shown in place of
@@ -1982,7 +2015,8 @@ def build_prompt(
     head.append(("history", _section("Recent turns, oldest first", "\n".join(turns) or NONE_MARKER)))
 
     if switches.ram_facts:
-        head.append(("facts", _section("Facts", shown_facts(switches, observation, battle_record).strip()
+        head.append(("facts", _section("Facts", shown_facts(switches, observation, battle_record, catch_facts,
+                                                            remedy).strip()
                                        or NONE_MARKER)))
 
     if switches.tile_grid:

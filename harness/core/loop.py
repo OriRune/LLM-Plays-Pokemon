@@ -442,6 +442,8 @@ from harness.core.goal_menu import (GOAL_MENU_SEED_OFFSET, BadPick, Candidate, c
                                     held_goals, menu_letters, menu_option, menu_prompt, parse_pick, stall_sentence)
 # Goal tie (WP8.46), likewise.
 from harness.core.prompt import GOAL_TIE_OWN, GOAL_TIE_PINNED, shown_goal_tie
+from harness.core.prompt import shown_catch_facts   # WP8.53
+from harness.core.said_pressed import SaidVsPressed   # WP8.54
 
 # A trial ends with an error after this many turns in a row where the model
 # server could not be reached or answered with an error.
@@ -1358,6 +1360,7 @@ class _Trial:
         self._claim_test_target: dict[str, Any] | None = None  # the open offer's target on the turn being played
         # the go_to trip under way (WP8.47; harness.core.journey): kept in every run, shown under help.journey
         self.journeys = JourneyKeeper(config.prompt.journey_turns, config.stuck.journey_quiet_turns)
+        self.said_pressed = SaidVsPressed()   # WP8.54: a menu entry said and another pressed, kept for a few turns
         self._journey_held = 0  # turns whose notice the journey held (help.journey)
         self.result = TrialResult(passed=False, end_reason="budget", turns=0)
         self.frames = 0
@@ -1715,7 +1718,13 @@ class _Trial:
         self.adapter_text = self.adapter.prompt_text()
         goal_notes = self._goal_notes()
         game_knowledge = self._game_knowledge()   # asked every turn, shown under help.game_knowledge (WP8.33)
-        battle_record = self._battle_record()     # asked every turn, shown under help.battle_record (WP8.45)
+        battle_record = self._battle_record(turn)  # asked every turn, shown under help.battle_record (WP8.45)
+        catch_facts = self._catch_facts(turn)      # asked every turn, shown under help.catch_facts (WP8.53)
+        remedy = self._remedy_record(turn)         # asked every turn, shown under help.remedy_record (WP8.55)
+        said = self._said_before_prompt(turn)      # computed every turn, shown under help.said_vs_pressed (WP8.54)
+        said_line = said.get("line") if said else None
+        said_shown = bool(said_line and getattr(self.config.help, "said_vs_pressed", False)
+                          and self.config.help.action_feedback)
         goal_tie = self._goal_tie()               # asked every turn, shown under help.goal_tie (WP8.46)
         # The explore action (help.explore_action): offered on a turn that shows a stuck notice (the
         # nudge, an area notice or an escalation: all in status.nudge or the escalation) and a few after.
@@ -1740,7 +1749,7 @@ class _Trial:
             self.config,
             self.adapter_text,
             observation,
-            self.feedback,
+            f"{self.feedback or ''} {said_line}".strip() if said_shown else self.feedback,
             self.history,
             self.notes,
             nudge=status.nudge,
@@ -1770,6 +1779,8 @@ class _Trial:
             battle_record=battle_record.get("facts_text") if battle_record else None,
             goal_tie=goal_tie["line"] if goal_tie else None,
             journey=journey_line,
+            catch_facts=catch_facts,
+            remedy=remedy.get("line") if remedy else None,
         )
         self.recall = ()
         self.knowledge_notice = None
@@ -1859,6 +1870,17 @@ class _Trial:
                 "lines": battle_record["lines"], "goal": battle_record.get("goal"),
                 "shown": bool(getattr(self.config.help, "battle_record", False) and self.config.help.ram_facts
                               and self.config.help.knowledge_base)}
+        # --- WP8.53 to WP8.55: logged whatever the switches say ---
+        if catch_facts is not None:
+            record.extra["catch_facts"] = {
+                k: catch_facts.get(k) for k in ("lines", "cases", "goals", "foe", "party", "screen")}
+            record.extra["catch_facts"]["shown"] = shown_catch_facts(self.config, catch_facts) is not None
+        if remedy is not None:
+            record.extra["remedy_record"] = {**remedy, "shown": bool(
+                remedy.get("line") and getattr(self.config.help, "remedy_record", False) and self.config.help.ram_facts)}
+        if said is not None:
+            record.extra["said_vs_pressed"] = {"prompt": {**said, "shown": said_shown}}
+        # --- end WP8.53 to WP8.55 ---
         if goal_tie is not None:  # logged whatever goal_tie says (WP8.46); only on turns with a line
             record.extra["goal_tie"] = {**goal_tie, "shown": shown_goal_tie(self.config, goal_tie["line"]) is not None}
         team, opposing = _members(observation.team), _members(observation.opposing)
@@ -1970,6 +1992,7 @@ class _Trial:
             self.last_actions = describe_presses(parsed.presses)
             self.last_result = result.feedback
             self.walk_reminder.played(result.stop_event)
+            self._said_after_act(turn, parsed.reasoning, record)   # WP8.54
             journey_info = getattr(result, "journey", None)
             moment = getattr(result, "moment", None)
             if moment:
@@ -2680,7 +2703,75 @@ class _Trial:
             return None
         return text if isinstance(text, str) and text.strip() else None
 
-    def _battle_record(self) -> dict[str, Any] | None:
+    # --- WP8.53 to WP8.55 ---
+
+    def _goal_words(self) -> list[str]:
+        """The pinned goals, goals and side goals the model can see (side goals only under ``side_goals``)."""
+        if self.knowledge is None:
+            return []
+        side = list(self.knowledge.side_goals) if self.config.help.side_goals else []
+        return list(self.knowledge.pinned) + list(self.knowledge.goals) + side
+
+    def _ask_adapter(self, name: str, *args: Any, turn: int) -> Any:
+        """The adapter's optional read-only method ``name`` with ``turn`` (or without it, for an adapter whose
+        method takes none); None when it is missing or fails."""
+        method = getattr(self.adapter, name, None)
+        if method is None:
+            return None
+        try:
+            try:
+                return method(*args, turn=turn)
+            except TypeError:
+                return method(*args)
+        except Exception:  # noqa: BLE001 - a broken record must never cost a turn
+            return None
+
+    def _catch_facts(self, turn: int) -> dict[str, Any] | None:
+        """The adapter's optional ``catch_facts`` (WP8.53): ``{"lines", "cases", ..., "facts_text",
+        "facts_text_record"}`` in a wild battle under a catch goal, else None. Asked every turn after
+        ``battle_record``; ``build_prompt`` shows it only under ``catch_facts``."""
+        out = self._ask_adapter("catch_facts", self._goal_words(), turn=turn)
+        if not isinstance(out, dict) or not out.get("lines") or not isinstance(out.get("facts_text"), str):
+            return None
+        return out
+
+    def _remedy_record(self, turn: int) -> dict[str, Any] | None:
+        """The adapter's optional ``remedy_record`` (WP8.55): what a heal trigger decided, with ``line`` (None
+        while it waits or has nothing to say), else None. Asked every turn; shown only under ``remedy_record``."""
+        out = self._ask_adapter("remedy_record", self._goal_words(), turn=turn)
+        return out if isinstance(out, dict) else None
+
+    def _said_before_prompt(self, turn: int) -> dict[str, Any] | None:
+        """What the said-against-pressed keeper decided for this prompt (WP8.54), from the adapter's optional
+        ``menu_now``; None when nothing waits."""
+        if not self.said_pressed.waiting:
+            return None
+        menu = None
+        method = getattr(self.adapter, "menu_now", None)
+        if method is not None:
+            try:
+                menu = method()
+            except Exception:  # noqa: BLE001
+                menu = None
+        return self.said_pressed.before_prompt(turn, menu if isinstance(menu, dict) else None)
+
+    def _said_after_act(self, turn: int, reasoning: str | None, record: TurnRecord) -> None:
+        """Compare the reply's reasoning with the act's menu picks (the adapter's optional ``menu_picks``) and
+        log it (WP8.54); whatever the switch says."""
+        method = getattr(self.adapter, "menu_picks", None)
+        if method is None:
+            return
+        try:
+            picks = method()
+        except Exception:  # noqa: BLE001
+            return
+        decided = self.said_pressed.after_act(turn, reasoning, picks if isinstance(picks, list) else None)
+        if decided is not None:
+            record.extra.setdefault("said_vs_pressed", {})["act"] = decided
+
+    # --- end WP8.53 to WP8.55 ---
+
+    def _battle_record(self, turn: int | None = None) -> dict[str, Any] | None:
         """The adapter's optional ``battle_record`` (WP8.45) for this prompt: ``{"lines", "goal", "facts_text"}``
         while the player is in a wild battle under a goal about catching, asked with the pinned goals, goals and
         side goals on every prompt whatever the switches say (the adapter also uses the goals to mark whether a
@@ -2696,7 +2787,10 @@ class _Trial:
             side = list(self.knowledge.side_goals) if self.config.help.side_goals else []
             words = list(self.knowledge.pinned) + list(self.knowledge.goals) + side
         try:
-            out = method(words)
+            try:   # with the turn, so "N turns ago" counts turns, not acts (WP8.53's fix)
+                out = method(words, turn=turn) if turn is not None else method(words)
+            except TypeError:
+                out = method(words)
         except Exception:  # noqa: BLE001 - a broken record must never cost a turn
             return None
         if not isinstance(out, dict) or not out.get("lines") or not isinstance(out.get("facts_text"), str):

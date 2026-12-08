@@ -140,6 +140,21 @@ was crossed within ``[stuck] journey_quiet_turns`` model turns the area notice a
 (the level 1 nudge still fires). It ends on arrival, a failed go_to, a go_to elsewhere, or ``[prompt]
 journey_turns`` model turns with no crossing toward it. Computed and logged as ``extra["journey"]`` in every
 run; the switch decides what is shown and whether the stuck detector is told.
+``catch_facts``, ``said_vs_pressed``, ``remedy_record`` (WP8.53 to WP8.55; opt-in, in no preset; memory, not
+strong help: each shows only what this player saw, did or was told, at the decision it bears on, and is computed
+and logged whatever the switch says). ``catch_facts`` (needs ``ram_facts`` and ``knowledge_base``): in a wild
+battle while a goal is about catching, at its first prompt and at the action menu, the party's size ("Party: 6 of
+6."), what the game said of where the last catch went ("transferred to BILL'S PC"), the foe's species against the
+party and the catches the battle record saw, and the species a goal names (the adapter's optional
+``catch_facts``; ``extra["catch_facts"]``). ``said_vs_pressed`` (needs ``action_feedback``): after a turn whose
+reasoning named one entry of a menu as its choice and whose presses chose another, the next prompt at the same
+kind of menu adds to the result "Last turn you said WATER GUN; the press chose TACKLE." (the adapter's optional
+``menu_picks`` and ``menu_now``; the matching of the reasoning is ``harness.core.said_pressed``;
+``extra["said_vs_pressed"]``). ``remedy_record`` (needs ``ram_facts``): at a heal decision (a goal about healing
+newly written, the first attempt that did nothing in a stretch of need, or a party member with a status condition
+under half HP), the facts end with the last healing the player saw work (an item and what it did, a person or
+place that healed the party; never a white-out) and the last attempt that did nothing (the adapter's optional
+``remedy_record``; ``extra["remedy_record"]``).
 ``menu_choice`` (needs ``dialog_text``; on in ``full`` and ``text_only`` since Dec 1, 2026, the user's
 decision after the 12B won 10 of 10 of two battle tests with it and 2 and 5 of 10 without) lets a reply
 pick an entry of the menu on screen by its name (``{"choose": "FIGHT"}``), the adapter moving the cursor
@@ -304,6 +319,10 @@ HELP_SWITCHES: tuple[str, ...] = (
     "battle_record",
     "goal_tie",
     "journey",
+    # WP8.53 to WP8.55
+    "catch_facts",
+    "said_vs_pressed",
+    "remedy_record",
 )
 
 # ---- NOT YET IMPLEMENTED ---------------------------------------------------
@@ -325,7 +344,8 @@ OPT_IN_SWITCHES: frozenset[str] = frozenset(
      "thinking_on_demand", "explore_target", "visit_record", "goal_check", "event_log",
      "asked_line", "goal_review", "goal_ladder", "explore_action", "tips", "character", "naming", "goal_menu",
      "recap", "game_knowledge", "intent", "claim_check", "clues", "claim_test",
-     "goal_tie", "journey"}
+     "goal_tie", "journey",
+     "catch_facts", "said_vs_pressed", "remedy_record"}   # WP8.53 to WP8.55
 )
 
 _BASELINE_ON = frozenset(
@@ -735,6 +755,9 @@ class HelpConfig:
     battle_record: bool | None = None
     goal_tie: bool | None = None
     journey: bool | None = None
+    catch_facts: bool | None = None      # WP8.53
+    said_vs_pressed: bool | None = None  # WP8.54
+    remedy_record: bool | None = None    # WP8.55
 
     def __post_init__(self) -> None:
         _str("help.preset", self.preset)
@@ -865,6 +888,23 @@ class HelpConfig:
                 "help: help.journey needs help.pathfinder and help.exploration_map on: a journey is a go_to "
                 "trip, and go_to follows the ways the exploration memory holds"
             )
+        # --- WP8.53 to WP8.55 ---
+        if self.catch_facts and not (self.ram_facts and self.knowledge_base):
+            raise ConfigError(
+                "help: help.catch_facts needs help.ram_facts and help.knowledge_base on: the lines are shown in the "
+                "facts, and only while one of the goals kept in the knowledge base is about catching"
+            )
+        if self.said_vs_pressed and not self.action_feedback:
+            raise ConfigError(
+                "help: help.said_vs_pressed needs help.action_feedback on: the line is shown with the result of "
+                "the last action"
+            )
+        if self.remedy_record and not self.ram_facts:
+            raise ConfigError(
+                "help: help.remedy_record needs help.ram_facts on: the line is shown in the facts, and what healed "
+                "the party is read from the game's memory"
+            )
+        # --- end WP8.53 to WP8.55 ---
         if self.naming and not self.dialog_text:
             raise ConfigError(
                 "help: help.naming needs help.dialog_text on: the naming screen, and the name typed so far, "

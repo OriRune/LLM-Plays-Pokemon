@@ -131,6 +131,18 @@ SWITCH_INFO: dict[str, SwitchInfo] = {
     "journey": SwitchInfo("memory", "A go_to trip under way: on every free turn one line before the goals saying "
                                     "where the player was going and how to go on; no area notice mid-trip.",
                           needs=("pathfinder", "exploration_map")),
+    # --- WP8.53 to WP8.55 ---
+    "catch_facts": SwitchInfo("memory", "In a wild battle while a goal is about catching, at its start and at the "
+                                        "action menu: the party's size, where the game said the last catch went, "
+                                        "and the foe's species against the party, the catches seen and the "
+                                        "species a goal names.", needs=("ram_facts", "knowledge_base")),
+    "said_vs_pressed": SwitchInfo("memory", "When a turn's reasoning named one menu entry as its choice and the "
+                                            "presses chose another, one line at the next menu of the same kind "
+                                            "saying both.", needs=("action_feedback",)),
+    "remedy_record": SwitchInfo("memory", "At a heal decision (a new healing goal, the first attempt that did "
+                                          "nothing, a status under half HP): the last healing the player saw work "
+                                          "and the last attempt that did nothing.", needs=("ram_facts",)),
+    # --- end WP8.53 to WP8.55 ---
 }
 
 

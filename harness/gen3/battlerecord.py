@@ -42,6 +42,14 @@ right after the opponent and active lines (``with_lines``):
 - ``Your last catch: in the Caterpie battle 12 turns ago, in Route 25, you threw a Poké Ball and caught it.``: the
   last wild battle that ended in a catch, under a catch goal or not; "a ball" when the ball was not seen used.
 
+"N turns ago" counts the core's turns (WP8.53's fix; the turn of each ``text`` call), not the adapter's act clock:
+the clock also counts each of an operator's manual presses (in the Qwen 4 game of Dec 6, T8831 read "230 turns
+ago" for a catch 154 turns back, after 7 manual turns of 76 presses). A battle is stamped with the turn of the
+last ``text`` call before it closed (``closed_turn``); an entry without one (a sidecar from before) falls back to
+the act clock. The record also keeps every catch apart (``catches``, at most ``KEPT_CATCHES``) and, from the
+closing act's boxes, where the game said the caught Pokémon went ("ODDISH was transferred to BILL'S PC.":
+``sent_to``), and the first turn it saw (``since_turn``), for ``catchfacts.py``.
+
 Names are the facts' (species as the opponent line, balls as the bag line). Kept in the adapter sidecar as
 ``battle_record`` (``to_json`` / ``load_json``): a checkpoint load adds the saved battles to the live ones and
 takes the saved open battle, as the event log does; ``resume`` with ``keep_memory`` false starts with none. Reads
@@ -61,6 +69,8 @@ TALLY = 5
 KEPT = 40
 """Closed battles kept (the last catch is kept apart, however old)."""
 BALL_POCKET = "Poké Balls"
+KEPT_CATCHES = 100
+"""Catches kept (``catches``), whatever ``KEPT`` drops."""
 
 _USED = re.compile(r"^(?:(Foe|Wild) )?(.+?) used (.+?)!$")
 _FAINTED = re.compile(r"^(?:(Foe|Wild) )?(.+?) fainted!$")
@@ -78,6 +88,11 @@ Destiny Bond; sText_PkmnHurtsWith, an ability such as ROUGH SKIN)."""
 _CONFUSED = re.compile(r"^(?:(Foe|Wild) )?(.+?) is confused!$")
 """sText_PkmnIsConfused: the Pokémon about to act is confused (its side: the prefix)."""
 _SELF_HIT = "It hurt itself in its confusion!"
+_SENT = re.compile(r"^.+? was transferred to (BILL'S PC|Someone's PC|SOMEONE'S PC)\.")
+"""Text_MonSentToBoxInBillsPC / ...SomeonesPC (data/text/pc_transfer.inc): where a caught Pokémon went when the
+party was full (WP8.53)."""
+_SENT_FULL = re.compile(r"^BOX .+? on (BILL'S PC|Someone's PC|SOMEONE'S PC) was full\.")
+"""Text_MonSentToBox...BoxFull: that PC's box was full, so another box of it took the Pokémon."""
 """sText_ItHurtConfusion: the confused Pokémon of the box before hit itself instead of using a move."""
 
 _CATCH = re.compile(r"\b(?:catch(?:es|ing)?|captur(?:e|es|ed|ing))\b(?! up\b)")
@@ -175,14 +190,23 @@ def tally_line(entries: Sequence[dict[str, Any]]) -> str | None:
     return f"{head}: " + "; ".join(parts) + "."
 
 
-def catch_line(entry: dict[str, Any] | None, now: int) -> str | None:
+def turns_ago(entry: dict[str, Any], now: int, turn: int | None = None) -> str:
+    """When ``entry`` closed: by the core's turns when both its ``closed_turn`` and ``turn`` (the turn of the
+    prompt) are known (the act of turn T is 1 turn ago at turn T+1), else by the act clock (WP8.53's fix)."""
+    if turn is not None and isinstance(entry.get("closed_turn"), int):
+        ago = max(1, int(turn) - int(entry["closed_turn"]))
+        return "1 turn ago" if ago == 1 else f"{ago} turns ago"
+    return _ago(now, int(entry.get("closed", entry.get("act", now))))
+
+
+def catch_line(entry: dict[str, Any] | None, now: int, turn: int | None = None) -> str | None:
     """The line of the last catch, or None."""
     if not entry:
         return None
     species = entry.get("species") or "wild Pokémon"
     ball = f"a {entry['ball']}" if entry.get("ball") else "a ball"
     place = f", in {entry['place']}" if entry.get("place") else ""
-    return (f"Your last catch: in the {species} battle {_ago(now, int(entry.get('closed', entry.get('act', now))))}"
+    return (f"Your last catch: in the {species} battle {turns_ago(entry, now, turn)}"
             f"{place}, you threw {ball} and caught it.")
 
 
@@ -218,6 +242,12 @@ class BattleRecord:
         """The last reading was a wild battle the record keeps (for ``text``)."""
         self._player: str | None = None
         """The player's name, as the readings give it: "RED used POKé BALL!" is an item, not a move."""
+        self.catches: list[dict[str, Any]] = []
+        """Every catch the record saw, oldest first (at most ``KEPT_CATCHES``; ``KEPT`` does not drop them)."""
+        self.since_turn: int | None = None
+        """The first turn a ``text`` call gave (the record's own start; None before any)."""
+        self._turn: int | None = None
+        """The turn of the last ``text`` call: the act after it belongs to that turn."""
 
     def reset(self) -> None:
         self.__init__()
@@ -240,6 +270,8 @@ class BattleRecord:
                     return          # a transition, or the tail of a battle that has ended
                 cur = self.current = {"act": act, "place": data.get("location"), "species": None,
                                       "catching": None, "balls": _balls(data), "ball": None}
+                if self._turn is not None:
+                    cur["turn"] = self._turn
             if battle is not None:
                 if battle.get("is_trainer"):
                     cur["trainer"] = True
@@ -259,6 +291,8 @@ class BattleRecord:
             return
         cur["outcome"] = outcome
         cur["closed"] = act
+        if self._turn is not None:
+            cur["closed_turn"] = self._turn
         if cur.get("catching") is None:
             cur["catching"] = self.catching
         cur.pop("balls", None)
@@ -267,6 +301,8 @@ class BattleRecord:
         self._closed.append(cur)
         if outcome == "caught":
             self.last_catch = cur
+            self.catches.append(cur)
+            del self.catches[:-KEPT_CATCHES]
 
     @staticmethod
     def _balls_seen(cur: dict[str, Any], data: dict[str, Any]) -> None:
@@ -323,13 +359,21 @@ class BattleRecord:
                 m = _FLED.match(box)
                 if m:
                     entry["fled"] = "foe" if m.group(1) else "you"
+                    continue
+                m = _SENT.match(box) or _SENT_FULL.match(box)
+                if m:
+                    entry["sent_to"] = "BILL'S PC" if m.group(1).upper().startswith("BILL") else "SOMEONE'S PC"
 
     # --- the text -----------------------------------------------------------------------------
 
-    def text(self, words: Sequence[str], now: int) -> tuple[list[str], str | None]:
+    def text(self, words: Sequence[str], now: int, turn: int | None = None) -> tuple[list[str], str | None]:
         """The lines for the facts of this prompt and the catch goal they were shown for (see the module
         docstring), or ``([], goal)`` when nothing is to be shown. ``words``: the pinned goals, goals and side
-        goals; ``now``: the act clock."""
+        goals; ``now``: the act clock; ``turn``: the core's turn of this prompt (None: ages by the act clock)."""
+        if turn is not None:
+            self._turn = int(turn)
+            if self.since_turn is None:
+                self.since_turn = int(turn)
         goal = catch_goal(words)
         self.catching = goal is not None
         if self.current is not None and self.current.get("catching") is None:
@@ -337,7 +381,7 @@ class BattleRecord:
         if not (self._last_battle and goal):
             return [], goal
         lines = [line for line in (tally_line([e for e in self.battles if e.get("catching")][-TALLY:]),
-                                   catch_line(self.last_catch, now)) if line]
+                                   catch_line(self.last_catch, now, turn)) if line]
         return lines, goal
 
     # --- checkpoints --------------------------------------------------------------------------
@@ -345,6 +389,12 @@ class BattleRecord:
     def to_json(self) -> dict[str, Any]:
         out: dict[str, Any] = {"battles": self.battles, "current": self.current, "last_catch": self.last_catch,
                                "catching": self.catching}
+        if self.catches:            # WP8.53: absent while empty
+            out["catches"] = self.catches
+        if self.since_turn is not None:
+            out["since_turn"] = self.since_turn
+        if self._turn is not None:
+            out["turn"] = self._turn
         return out
 
     def load_json(self, data: dict[str, Any] | None) -> None:
@@ -365,6 +415,20 @@ class BattleRecord:
                                         or int(catch.get("closed") or 0) >= int(self.last_catch.get("closed") or 0)):
             self.last_catch = dict(catch)
         self.catching = bool(data.get("catching", self.catching))
+        known_c = {(e.get("act"), e.get("closed"), e.get("species")) for e in self.catches}
+        saved = [dict(e) for e in data.get("catches") or () if isinstance(e, dict)]
+        if not saved:       # a sidecar from before WP8.53: its catches are the kept battles that ended in one
+            saved = [dict(e) for e in data.get("battles") or () if isinstance(e, dict) and e.get("outcome") == "caught"]
+        for e in saved:
+            if (e.get("act"), e.get("closed"), e.get("species")) not in known_c:
+                self.catches.append(e)
+        self.catches.sort(key=lambda e: (int(e.get("closed") or 0), int(e.get("act") or 0)))
+        del self.catches[:-KEPT_CATCHES]
+        since = data.get("since_turn")
+        if isinstance(since, int) and (self.since_turn is None or since < self.since_turn):
+            self.since_turn = since
+        if isinstance(data.get("turn"), int) and self._turn is None:
+            self._turn = int(data["turn"])
         self._closed = []
         self._last_battle = False
 
@@ -403,7 +467,7 @@ def from_log(records: Iterable[dict[str, Any]], acts: dict[int, int]) -> BattleR
         facts = r.get("facts")
         if isinstance(facts, dict) and facts.get("mode"):
             rec.see(facts, clock)
-        rec.text(goals_in_prompt(r.get("prompt") or ""), clock)
+        rec.text(goals_in_prompt(r.get("prompt") or ""), clock, turn)
         if act is not None:
             rec.end_act((r.get("extra") or {}).get("seen_text") or (), act)
             clock = act
