@@ -26,7 +26,7 @@ FOLLOWS = ("kb_", "ladder_", "long_", "parcel", "character_", "example", "baseli
 #: Configs whose results exist under the switch off; they say so.
 PINNED = ("bench_", "openrouter_")
 #: The one config that turns it on by name for its own arm.
-NAMES_TRUE = {"bench_strata_qwen4_mem_battlerecord.toml"}
+NAMES_TRUE = {"bench_strata_qwen4_mem_battlerecord.toml", "bench_strata_qwen4_mem_battlerecord_goaltie.toml"}
 
 
 def test_it_is_not_opt_in_and_in_no_preset():
