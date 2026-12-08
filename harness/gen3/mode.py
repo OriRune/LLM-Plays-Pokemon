@@ -50,8 +50,8 @@ the bag in and out of battle with its submenu, item moving and toss/sell quantit
 summary screen in and out of battle with the move-to-forget choice, the naming screen, the
 Pokédex (lists, pages, the page a caught species gets), battle yes/no boxes (next Pokémon,
 learning a move, a nickname), the forced switch after a faint, the level-up box and the white
-out. Still unverified, so reported with their detail but never idle: the double-battle target
-choice. Anything not recognised is ``unknown`` and not idle, unless a text printer itself is
+out. The double-battle target choice is read since WP2.26 (``battle_target_menu``, idle, each
+idle frame probed with a press on the Sol game's Lea & Jed battle). Anything not recognised is ``unknown`` and not idle, unless a text printer itself is
 waiting for A/B.
 
 Struct offsets come from the pret headers (vendor/pret/pokefirered/include, commit in
@@ -805,6 +805,8 @@ class _Addr:
         self.battle_struct_ptr = sym("gBattleStruct")
         self.battle_moves = sym("gBattleMoves")
         self.battle_mons = sym("gBattleMons")
+        self.battler_positions = sym("gBattlerPositions")     # u8[4]: B_POSITION_* per battler (WP2.26)
+        self.absent_flags = sym("gAbsentBattlerFlags")        # u8: bit per battler with nobody in its place
         # Messages printed straight from ROM (not through gStringVar4): a printer's currentChar
         # inside one of them gives the text (DisplayPartyMenuMessage with a constant string).
         self.rom_messages = [(sym(name), profile.symbol_size(name) or 0) for name in ROM_MESSAGES]
@@ -1501,6 +1503,60 @@ def move_grid_note(labels: list[str], cursor: int) -> str:
     return f"On screen: {rows}{on}."
 
 
+# The double battle's target choice (WP2.26; HandleInputChooseTarget in src/battle_controller_player.c).
+# The cursor is gMultiUsePlayerCursor, a battler id. UP and LEFT step back, DOWN and RIGHT forward, through
+# sTargetIdentities {PLAYER_LEFT, PLAYER_RIGHT, OPPONENT_RIGHT, OPPONENT_LEFT}, wrapping, and skip a battler
+# whose gAbsentBattlerFlags bit is set and the battler choosing (it may stay only for a move whose target has
+# MOVE_TARGET_USER_OR_SELECTED, which no FireRed move has). Listed from OPPONENT_RIGHT, so that the foes come
+# first and DOWN still goes to the next line. On screen (sBattlerCoords, src/battle_anim_mons.c, double
+# battle) the player's left Pokémon (position 0) is at x 32 and its right one (2) at x 90; the opponent's
+# "left" Pokémon (position 1) is drawn at x 200, on the right, and its "right" one (3) at x 152, on the left.
+# The move list stays on screen while the target is chosen; the battler under the cursor blinks
+# (SpriteCB_ShowAsMoveTarget) and its health box bounces. Nothing else marks it.
+TARGET_CYCLE = (3, 1, 0, 2)                 # B_POSITION_OPPONENT_RIGHT, _OPPONENT_LEFT, _PLAYER_LEFT, _PLAYER_RIGHT
+TARGET_SCREEN_SIDE = {0: "left", 2: "right", 1: "right", 3: "left"}   # where position N is drawn
+BATTLE_MON_NICKNAME = 0x30                  # struct BattlePokemon: u8 nickname[POKEMON_NAME_LENGTH + 1]
+TARGET_HEAD = "Choose the target of "
+TARGET_NOTE = "The move list stays on screen while you choose; the target's picture blinks."
+
+
+def target_label(side: str, name: str, position: int) -> str:
+    """``foe RAPIDASH (right)``, ``your MEOWTH (left)``: an entry of the target choice, with the side of the
+    screen the Pokémon is drawn on."""
+    return f"{'foe' if side == 'opponent' else 'your'} {name} ({TARGET_SCREEN_SIDE[position]})"
+
+
+def _target_menu_text(sig: _Signals, battler: int) -> str:
+    """The target choice of a double battle: the move being aimed, the Pokémon the cursor can go to in the
+    order DOWN takes it, ``> `` before the one under the cursor, and the keys."""
+    b = sig.bridge
+    count = min(b.read8(sig.a.battlers_count), 4)
+    positions = b.read_range(sig.a.battler_positions, 4)
+    absent = b.read8(sig.a.absent_flags)
+    cursor = b.read8(sig.a.multi_cursor)
+    buf = sig.a.battle_buffer_a + battler * BATTLE_BUFFER_SIZE + CHOOSE_MOVE_OFFSET
+    moves = struct.unpack_from("<4H", b.read_range(buf, 8), 0)
+    slot = b.read8(sig.a.move_cursor + battler)
+    move = sig.profile.move_rom_names.get(moves[slot], "?%d" % moves[slot]) if 0 <= slot < 4 and moves[slot] else "?"
+    by_position = {positions[i]: i for i in range(count)}
+    labels, ids = [], []
+    for pos in TARGET_CYCLE:
+        i = by_position.get(pos)
+        if i is None or i == battler or absent >> i & 1:
+            continue
+        raw = b.read_range(sig.a.battle_mons + BATTLE_MON_SIZE * i + BATTLE_MON_NICKNAME, 11)
+        name = gtext.decode(raw).strip() or "?"
+        labels.append(target_label("opponent" if pos & 1 else "player", name, pos))
+        ids.append(i)
+    at = ids.index(cursor) if cursor in ids else -1
+    question = f"{TARGET_HEAD}{move}:"
+    keys = (f"DOWN or RIGHT moves the cursor to the next one, UP or LEFT to the one before (the list wraps); "
+            f"A uses {move} on it; B goes back to the move list.")
+    _offer(sig, labels, at if at >= 0 else None, question, wraps=True,
+           note=TARGET_NOTE + " B goes back to the move list.")
+    return _join(question, _choices(labels, at), TARGET_NOTE, keys)
+
+
 def _fight_cursor_line(sig: _Signals, battler: int) -> str | None:
     """Where FIGHT will open the move list: the move list's cursor is kept per battler in
     gMoveSelectionCursor, which the game sets to 0 only when a battle starts (SetUpBattleVars)
@@ -1948,8 +2004,9 @@ def _battle(sig: _Signals) -> ModeState:
             return _state(BATTLE, "battle_move_switch", True, MENU, _move_menu_text(sig, battler, switching=True), sig,
                           f"battler {battler} controller is HandleMoveSwitching")
         if sig.is_(func, "HandleInputChooseTarget"):
-            return _state(BATTLE, "battle_target_menu", False, MENU, None, sig,
-                          f"battler {battler} controller is HandleInputChooseTarget (unverified, not reported idle)")
+            # WP2.26: read like the move list (the controller reads the keys on every frame it runs)
+            return _state(BATTLE, "battle_target_menu", True, MENU, _target_menu_text(sig, battler), sig,
+                          f"battler {battler} controller is HandleInputChooseTarget")
     return _state(BATTLE, "battle_busy", False, None, None, sig, "battle running, no input handler active",
                   controllers=[a.name(f) for _, f in _player_battlers(sig)])
 
@@ -3270,7 +3327,7 @@ def read_mode(bridge, profile, *, menu: bool = False) -> ModeState:
     description of the entry under the cursor (``pc_storage_menu``) and its refusals, and the
     two yes/no boxes on the way out of the boxes. The boxes themselves are not read: ``pc_box``
     says what the screen is and, while it takes keys, how B leaves it. It is None for the trainer
-    card, a Pokédex habitat page, the target choice, screens reported as ``unknown``, and on
+    card, a Pokédex habitat page, screens reported as ``unknown``, and on
     lag frames unless a printer is drawing, and for a trainer walking over after seeing the
     player (detail ``trainer_approach``: ``Task_RunTrainerSeeFuncList``, not idle, so a settle
     waits for the trainer's speech instead of ending by the quiet rule).
@@ -3291,7 +3348,7 @@ def read_mode(bridge, profile, *, menu: bool = False) -> ModeState:
     ``actions.py``'s ``choose`` and for ``choice_text``, the plain list the ``menu_choice`` switch
     shows. Read for: the battle action menu (with ``Menu.note``, the line saying which move FIGHT opens
     the move list on, since an A by button after FIGHT uses it: WP7.39) and the move list (a 2x2 grid; every move with its PP and
-    type, empty slots left out), the move to forget, the party menu in and out of battle (a column that
+    type, empty slots left out), a double battle's target choice (a column that wraps, WP2.26), the move to forget, the party menu in and out of battle (a column that
     wraps; also while moving a Pokémon) and its submenu, the bag in and out of battle (every entry of
     the pocket, scrolled or not, and the items of the other pockets where LEFT and RIGHT change it), the
     bag's item submenu, the start menu (wraps), yes/no boxes (field, bag, Mart, battle, save, the PC's

@@ -1,0 +1,124 @@
+{
+ "version": 1,
+ "milestones_at_start": [
+  "boulder_badge",
+  "left_house",
+  "parcel_obtained",
+  "pokedex_obtained",
+  "reached_pewter_city",
+  "reached_viridian_city",
+  "rival_battle_done",
+  "starter_obtained"
+ ],
+ "milestones_reached": [],
+ "settled": true,
+ "settle_how": "idle",
+ "battles": {
+  "fought": [
+   1,
+   2,
+   4,
+   5,
+   10,
+   11,
+   12,
+   13,
+   14,
+   16,
+   17,
+   19,
+   20,
+   21,
+   23,
+   25,
+   26,
+   27,
+   29,
+   32,
+   35,
+   37,
+   38,
+   39,
+   41,
+   43,
+   44,
+   46,
+   48,
+   52,
+   56,
+   58,
+   63,
+   64,
+   66,
+   69,
+   70,
+   71,
+   74,
+   75,
+   78,
+   79,
+   81,
+   88,
+   90,
+   95,
+   96,
+   100,
+   104,
+   109,
+   116,
+   118,
+   120,
+   121
+  ],
+  "current": {
+   "team": {
+    "1298089738": [
+     21,
+     22,
+     [
+      332,
+      43,
+      31,
+      228
+     ],
+     34
+    ],
+    "2260117603": [
+     16,
+     6,
+     [
+      33,
+      28
+     ],
+     22
+    ],
+    "2299536540": [
+     52,
+     14,
+     [
+      10,
+      15,
+      44,
+      352
+     ],
+     37
+    ],
+    "2013060646": [
+     3,
+     39,
+     [
+      33,
+      79,
+      73,
+      75
+     ],
+     99
+    ]
+   },
+   "trainer": true,
+   "fainted": true,
+   "new": true
+  },
+  "pending": null
+ }
+}

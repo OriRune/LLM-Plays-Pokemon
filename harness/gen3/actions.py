@@ -15,9 +15,9 @@ Step one frame at a time until the mode reader reports ``idle`` on 2 consecutive
 The game is also settled before the first press of a turn (free when the last act ended
 settled and nothing has stepped since).
 
-Some screens never report idle (the submenus of the PC's Pokémon boxes, read as ``pc_box``, the
-double-battle target choice: anything the mode reader reports as ``unknown``; the TM Case is read
-since WP2.20). For
+Some screens never report idle (the submenus of the PC's Pokémon boxes, read as ``pc_box``: anything
+the mode reader reports as ``unknown``; the TM Case is read since WP2.20, the double battle's target
+choice since WP2.26). For
 those, and only those, a *quiet* rule ends the wait early:
 
     the mode reader says not idle, with a detail in ``QUIET_DETAILS`` (or ``cutscene`` with
@@ -780,6 +780,15 @@ Battle and menu results (WP2.14), each checked in the emulator (tests/test_resul
 - B or CANCEL on the Pokémon list the game opened after "Will RED change POKéMON?" YES (WP2.22,
   ``_kept_in_words``): "kept WARTORTLE in; the foe's Voltorb Lv 11 came out in place of Magnemite, which
   had fainted"; no turn is claimed, as none is for a Pokémon sent out there (WP2.15).
+- A double battle (WP2.26; the Sol game's Lea & Jed battle, turns 1462 to 1490). A on the target
+  choice (``battle_target_menu``, read since then): "chose LEECH SEED on foe RAPIDASH (right) and the
+  battle menu opened for MEOWTH" or "... and the turn played out"; A on the move list or the target
+  choice that opens the other Pokémon's menu says whose ("the battle menu opened for MEOWTH"; it had
+  read "went back to the battle menu"), and B on the second Pokémon's menu "went back to the battle
+  menu for VENUSAUR". A turn that first sends out the Pokémon the partner's SHIFT chose keeps those
+  words ("chose SAND-ATTACK on foe RAPIDASH (right); sent out VENUSAUR in place of SPEAROW, then battle
+  text appeared"). The HP changes tell a Pokémon that fainted and left its place empty (absent at the
+  end): "your Spearow HP 34→0/53 (fainted)", "foe Rapidash HP 8%→0% (fainted)"; they had been left out.
 - A quantity box (the Mart's, the bag's toss and sell): "the amount is now 6 (¥1800)" (the
   amount line of ``mode``'s text, with the price where there is one).
 - B on the bag's item submenu: "went back to the bag, cursor on POTION x5" (row 12).
@@ -897,7 +906,8 @@ DIRECTIONS = {Button.UP: (0, -1), Button.DOWN: (0, 1), Button.LEFT: (-1, 0), But
 _DIR_WORD = {Button.UP: "up", Button.DOWN: "down", Button.LEFT: "left", Button.RIGHT: "right"}
 
 # Screens the mode reader never reports idle, where the quiet rule may end a settle.
-QUIET_DETAILS = frozenset({"unknown", "battle_target_menu", "pc_box"})   # pc_box: the PC's boxes, not read
+QUIET_DETAILS = frozenset({"unknown", "pc_box"})   # pc_box: the PC's boxes, not read; the double battle's
+# target choice was here until WP2.26, which reads it
 
 # Scenes a press can pass through without either settled reading showing them (PressRecord.passed)
 PASSED_OLD_MAN = "old_man_demonstration"   # the old man's catching demonstration (a battle he plays)
@@ -955,7 +965,7 @@ MENU_DETAILS = frozenset({
 TEXT_DETAILS = frozenset({"dialog", "battle_message", "battle_level_up", "evolution", "item_scene"})
 # Details whose ``text`` is a list of entries or a screen's description, not a message box.
 _LIST_TEXT_DETAILS = frozenset({"start_menu", "option_menu", "party_menu", "party_reorder", "battle_action_menu",
-                                "battle_move_menu", "battle_move_switch", "battle_party_menu",
+                                "battle_move_menu", "battle_move_switch", "battle_target_menu", "battle_party_menu",
                                 "party_submenu", "summary", "bag", "battle_bag", "bag_submenu",
                                 "forget_move", "naming_screen", "shop_list", "quantity", "pokedex",
                                 "pc_menu", "pc_item_storage", "pc_items", "pc_item_submenu", "pc_storage_menu",
@@ -3659,6 +3669,7 @@ _PLACE_WORDS = {
     "bag": "the bag", "bag_submenu": "the item submenu", "option_menu": "the options menu",
     "trainer_card": "the trainer card", "summary": "the summary", "battle_action_menu": "the battle menu",
     "battle_move_menu": "the move list", "battle_move_switch": "the move list", "battle_party_menu": "the Pokémon list",
+    "battle_target_menu": "the target choice",
     "battle_bag": "the bag", "shop_list": "the shop's item list", "naming_screen": "the naming screen",
     "pc_menu": "the PC's menu", "pc_item_storage": "the item storage menu",
     "pc_items": "the list of items stored in the PC",
@@ -3873,6 +3884,15 @@ def _event_of_press(r: PressRecord) -> _Seg:
     encore =_encore_words(r)
     if encore is not None:
         return encore
+    if r.button == Button.A and mb.detail == "battle_target_menu" and r.after.mode_state.mode == BATTLE:
+        target = cursor_label(mb.text)       # WP2.26: "chose LEECH SEED on foe RAPIDASH (right)"
+        if target:
+            move = target_move(mb.text)
+            head = f"chose {move} on {target}" if move else f"chose {target}"
+            seg = _event_of(r)
+            if seg.kind in ("nothing", "pressed"):
+                return seg
+            return _Seg("chose", _with_switch(head, r, seg), button=r.button)
     if r.button == Button.A and mb.detail == "battle_move_menu" and r.after.mode_state.mode == BATTLE:
         move = cursor_label(mb.text)
         if move and move != "-":
@@ -3883,6 +3903,8 @@ def _event_of_press(r: PressRecord) -> _Seg:
                 why = _not_used_words(r)
                 if why:
                     return _Seg("chose", f"chose {move}, but {why}, and {_phrase(seg, {})}", button=r.button)
+                if r.before.battle is not None and r.before.battle.is_double:     # WP2.26
+                    return _Seg("chose", _with_switch(f"chose {move}", r, seg), button=r.button)
                 return _Seg("chose", f"chose {move} and {_phrase(seg, {})}", button=r.button)
             return seg
     run = _run_words(r)
@@ -3897,6 +3919,33 @@ def _event_of_press(r: PressRecord) -> _Seg:
     if seg.kind == "turn" or seg.kind in ("nothing", "pressed", "screen"):
         return _Seg("switch", switch + (", and the turn played out" if played else ""), button=r.button)
     return _Seg("switch", f"{switch}, then {_phrase(seg, {})}", button=r.button)
+
+
+def _with_switch(head: str, r: PressRecord, seg: _Seg) -> str:
+    """``head`` (the move and its target) and what came of press ``r``; in a double battle the turn that
+    press played may first send out the Pokémon its partner's SHIFT chose: "chose SAND-ATTACK on foe
+    RAPIDASH (right); sent out VENUSAUR in place of SPEAROW, then battle text appeared" (WP2.26)."""
+    switch = _switch_words(r)
+    if switch is None:
+        return f"{head} and {_phrase(seg, {})}"
+    return f"{head}; {switch}, then {_phrase(seg, {})}"
+
+
+def target_move(text: str | None) -> str | None:
+    """The move a target choice's text aims (its first line, ``mode.TARGET_HEAD``), or None."""
+    first = (text or "").split("\n", 1)[0]
+    if first.startswith(gmode.TARGET_HEAD) and first.endswith(":"):
+        return first[len(gmode.TARGET_HEAD):-1] or None
+    return None
+
+
+_PROMPT_NAME = re.compile(r"^What will (.+) do\?$")
+
+
+def _menu_for(ms: ModeState) -> str | None:
+    """Whose battle menu ``ms`` is, from its "What will X do?" line, or None."""
+    m = _PROMPT_NAME.match((ms.text or "").split("\n", 1)[0])
+    return m.group(1) if m else None
 
 
 def not_used_cause(r: PressRecord) -> str | None:
@@ -4342,6 +4391,18 @@ def _event_of(r: PressRecord) -> _Seg:
         if box_text(ma) is None:      # a box the reader cannot read (the level-up stats box)
             return _looked(r)
         return _Seg("nothing", button=btn, buttons=[btn])
+    if ma.detail == "battle_action_menu" and not r.printed and _menu_for(ma) \
+            and ((btn == Button.A and mb.detail in ("battle_move_menu", "battle_target_menu"))
+                 or (mb.detail == ma.detail and _menu_for(mb) not in (None, _menu_for(ma)))):
+        # WP2.26: a double battle's menu for the other Pokémon (after its partner's move and target were
+        # chosen), or back to the first one's (B on the second's menu): it had read "went back to the battle
+        # menu", or a cursor move, whoever it was for
+        label = cursor_label(ma.text)
+        if btn == Button.B:
+            phrase = f"went back to the battle menu for {_menu_for(ma)}"
+        else:
+            phrase = f"the battle menu opened for {_menu_for(ma)}"
+        return _Seg("open", phrase + (f", cursor on {_short_label(label)}" if label else ""), button=btn)
     if kb == ka == QUESTION or (kb == ka == MENU_KIND and ma.detail == mb.detail):
         return _menu_move(r)
     if ka == MENU_KIND and ma.detail != mb.detail:
@@ -4572,7 +4633,15 @@ def _battle_changes(first: Facts | None, last: Facts | None, foe_told: bool = Fa
     by_key = {(x.side, x.battler): x for x in first.battle.battlers}
     for y in last.battle.battlers:
         x = by_key.get((y.side, y.battler))
-        if x is None or x.absent or y.absent:
+        if x is None or x.absent:
+            continue
+        if y.absent:
+            # WP2.26: in a double battle a Pokémon that fainted with no one to replace it leaves its place
+            # absent (gAbsentBattlerFlags) and keeps its data, HP 0. Until then the result skipped it: the Sol
+            # game's T1486 ("SPEAROW fainted!") and T1488 ("Foe RAPIDASH fainted!") named neither.
+            if x.personality == y.personality and y.hp == 0 and x.hp != 0:
+                parts.append(f"your {y.species} HP {x.hp}→0/{y.max_hp} (fainted)" if y.side == "player"
+                             else f"foe {y.species} HP {x.hp_percent}%→0% (fainted)")
             continue
         if x.personality != y.personality:
             if y.side == "player":
