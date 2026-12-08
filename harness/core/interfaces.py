@@ -731,7 +731,26 @@ class Adapter(Protocol):
     #       ``words`` are the texts of the goals (pinned, goals, side goals): what shares a word with them
     #       comes first, as does what bears on the battle going on and the place the player is in. At most
     #       about ``tokens`` tokens; what does not fit is counted. The loop asks on every prompt and logs it
-    #       as ``extra["game_knowledge"]``. Reads only; never steps the emulator."""
+    #       as ``extra["game_knowledge"]``. Reads only; never steps the emulator.
+    #       (WP8.52) It may also take ``foe_line: bool = True``; the loop passes ``foe_line=False`` only on a
+    #       prompt whose facts show the ``matchup_record`` line, and the text then leaves out its line on the foe
+    #       now on the field, which that line replaces. An adapter without the keyword is never asked with it
+    #       while the matchup line is off."""
+    #
+    #   def matchup_line(self, channels: Sequence[str] = ("dialog",)) -> dict[str, Any] | None:
+    #       """The record line of ``matchup_record`` (WP8.52) for the last observation: at the battle's action menu
+    #       and move list a dict ``{"line": str | None, "anchor": str | None, "why_not": str | None, "legal": [...],
+    #       "cited": [...], "counts": {...}, "stratum": "S" | "W" | None, "damaging": [...], ...}``, None at any other
+    #       reading. ``line`` gives, for each move the active Pokémon may choose now in menu order, the explicit
+    #       effect messages the model was shown after that species' earlier uses of the move on the foe species
+    #       now on the field, with the use counts; None with ``why_not`` when nothing would be shown (no such
+    #       message, a double battle, a demonstration, the foe in doubt). ``anchor`` is the row of
+    #       ``facts_text`` the line goes after (the core also passes over the ``battle_record`` and
+    #       ``catch_facts`` rows that follow it). ``channels`` are the ways this config shows text and pictures
+    #       (``dialog``, ``screenshot``): a move's type is named only when an earlier prompt showed it through one
+    #       of them. The loop asks on every prompt, logs the answer as ``extra["matchups"]`` whatever the switch
+    #       says, and inserts the line only under the switch. Reads RAM and memory only; never steps the
+    #       emulator."""
     #
     #   (WP8.53 to WP8.55, Dec 7, 2026) ``battle_record`` also takes ``turn=`` (ages counted in the core's turns), and
     #   the optional ``catch_facts(words, turn)``, ``remedy_record(words, turn)`` (dicts with ``facts_text`` and what was

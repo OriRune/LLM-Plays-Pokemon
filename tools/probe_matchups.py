@@ -1,14 +1,16 @@
-"""P1, the replay probe of the matchup record (WP8.52, stage 1; design v2 section 4). No model call is made by
-this build: ``run`` works only with ``--dry-run``.
+"""P1, the replay probe of the matchup record (WP8.52, stage 1; design v2 section 4).
 
-    .venv/bin/python tools/probe_matchups.py plan [--runs GLOB] [--seed 852] [--per-stratum 30] [--out DIR]
-                                                  [--primary CONFIG] [--secondary CONFIG]
+    .venv/bin/python tools/probe_matchups.py plan [--runs GLOB] [--before 20261207-190000] [--seed 852]
+                                                  [--per-stratum 30] [--out DIR] [--primary CONFIG] [--secondary CONFIG]
     .venv/bin/python tools/probe_matchups.py starts [--out DIR]
     .venv/bin/python tools/probe_matchups.py run --dry-run [--out DIR]
+    .venv/bin/python tools/probe_matchups.py run --config CONFIG [--resume] [--samples 3] [--cap 1.0] [--out DIR]
     .venv/bin/python tools/probe_matchups.py report [--out DIR]
 
 **plan** (written before any call; ``manifest.json``, ``funnel.json``, ``report.txt``): every run folder that
-``--runs`` matches (default ``runs/2026*``, so no bench trial) and that no other run was resumed from is a chain;
+``--runs`` matches (default ``runs/2026*``, so no bench trial), named before ``--before`` (default
+``BEFORE``: the runs of the evening of Dec 7, 2026 are left out) and that no other such run was resumed from is a
+chain;
 its records are those of ``recap.prefix_dicts`` (a parent only up to its child's first turn: the branch cuts are
 listed). Along each chain the battle transcript is rebuilt from the log (``tools/transcript_from_log.rebuild``,
 acts that may have lost boxes marked ``unknown`` and never counted) and, at every record, before its act is added,
@@ -38,9 +40,22 @@ what the replay gives (the gold check), or when the line changes.
 ``battle_record`` rows), writes them to ``prompts/<id>_<arm>.txt`` and prints the counts, estimated tokens and the
 call budget (battles x 2 arms x 3 samples x at most 2 calls). Nothing is sent.
 
+**run --config CONFIG** sends them with CONFIG's model block (any backend ``ModelClient`` takes: a hosted config
+with its key in the environment, local Strata or llama.cpp). Each (start, arm, sample) has the seed
+``call_seed(run.base_seed + SEED_OFFSET, turn, k)``, the same in both arms; thinking as the start's run had it on
+that turn (``probe_skillcue.thinking_for``). The reply is parsed under the start's run switches and played from the
+start's state through ``Gen3Adapter.act`` (``probe_score.Replay`` with the run's ``auto_advance_text`` and
+``walk_around``). When the act committed nothing and ended on a battle menu, a second call is made in the same arm
+(``HORIZON``): the first prompt with its Facts, Text shown, Dialog and Result read again from the game and a new
+picture; history and memory as in the first; arm B keeps the start's frozen line while the same Pokémon faces the
+same foe. ``results.json`` (every prompt, raw reply, thinking, seed, tokens, latency, cost, the actions played and
+the outcome) is rewritten after each sample; ``--resume`` goes on from it (failed samples are sent again); the run
+stops before the logged cost passes ``--cap``. **report** writes ``results_report.txt``: the five outcomes per arm,
+the battle-level analysis pooled and per stratum, the guardrails and the bar.
+
 **Endpoint, analysis and bar** (fixed here, written into ``report.txt`` by ``plan``): within 2 model calls a
-sample is ``move`` (a move executed, by name), ``non_attack`` (BAG, switch, RUN), ``deferred``, ``invalid`` or
-``forced`` (Encore, or one legal move). Sound execution: in S a move with a delivered super message, in W a
+sample is ``move`` (a move committed, by name, also one the game then kept from use), ``non_attack`` (BAG,
+switch, RUN), ``deferred``, ``invalid`` or ``forced`` (Encore, or one legal move). Sound execution: in S a move with a delivered super message, in W a
 damaging move with no weak message; non-attack, deferred and invalid are not sound. Per battle B minus A over its
 3 samples; a one-sided sign test over battles, ties dropped, S and W pooled and per stratum. Bar: mean B minus A
 at least 10 points and p < 0.05. Guardrails: S may not fall by more than 5 points; deferred plus invalid may not
@@ -56,6 +71,7 @@ import json
 import math
 import os
 import random
+import re
 import sys
 from collections import Counter
 from datetime import datetime
@@ -79,6 +95,16 @@ EFFECT = 0.15
 PRIMARY = "configs/bench_or_qwen4_later_base.toml"
 SECONDARY = "configs/bench_12b_later_base.toml"
 ARMS = ("A", "B")
+BEFORE = "20261207-190000"
+"""Runs named at or after this are left out of the corpus (the coordinator's pin of Dec 7, 2026: the evening's
+runs were still going when P1 was planned)."""
+SEED_OFFSET = 852
+"""The sampling seeds are ``call_seed(run.base_seed + SEED_OFFSET, turn, k)``, the same in both arms."""
+COST_PER_CALL = 0.0003
+MAX_CONSECUTIVE_ERRORS = 5
+MENU_DETAILS = frozenset({"battle_action_menu", "battle_move_menu", "bag", "bag_submenu", "party_menu",
+                          "party_submenu", "battle_yes_no"})
+"""Screens an act may end on in a battle with nothing committed yet: one more call is taken there."""
 
 
 def _tool(name: str):
@@ -105,10 +131,12 @@ def _now() -> str:
 
 # --- the chains -------------------------------------------------------------------------------------------
 
-def chains(pattern: str) -> list[Path]:
-    """The leaf trials: run folders matching ``pattern`` that no other matched run was resumed from."""
+def chains(pattern: str, before: str | None = BEFORE) -> list[Path]:
+    """The leaf trials: run folders matching ``pattern``, named (by their timestamp) before ``before``, that no
+    other such run was resumed from. Bench folders (``runs/bench/``) never match ``runs/2026*``."""
     from harness.core.story import follow_chain
-    trials = [Path(p) for p in sorted(glob.glob(str(ROOT / pattern / "trial_1"))) if (Path(p) / "turns.jsonl").is_file()]
+    trials = [Path(p) for p in sorted(glob.glob(str(ROOT / pattern / "trial_1"))) if (Path(p) / "turns.jsonl").is_file()
+              and (before is None or Path(p).parent.name[:15] < before)]
     parents: set[Path] = set()
     for t in trials:
         chain, _ = follow_chain(t)
@@ -202,10 +230,10 @@ def _run_of(leaf: Path, turn: int) -> Path:
 
 
 def make_plan(pattern: str, seed: int, per_stratum: int, primary: str, secondary: str, moves: MoveTable,
-              log=print) -> dict[str, Any]:
+              log=print, before: str | None = BEFORE) -> dict[str, Any]:
     from harness.core.story import follow_chain
     bp = _tool("probe_battleplan")
-    leaves = chains(pattern)
+    leaves = chains(pattern, before)
     funnel: Counter = Counter()
     battles: dict[tuple[str, int], dict[str, Any]] = {}
     runs: dict[str, str] = {}
@@ -261,7 +289,7 @@ def make_plan(pattern: str, seed: int, per_stratum: int, primary: str, secondary
                                                       "tools/transcript_from_log.py")}
     return {"made": _now(), "design": "battle strategy builder v2, section 4 (P1)", "runs": runs,
             "branch_cuts": cuts, "checkpoints": checkpoints, "selector": selector,
-            "parameters": {"runs": pattern, "seed": seed, "per_stratum": per_stratum, "chain_cap": cap,
+            "parameters": {"runs": pattern, "before": before, "seed": seed, "per_stratum": per_stratum, "chain_cap": cap,
                            "samples": SAMPLES, "horizon_calls": HORIZON},
             "models": {"primary": primary, "secondary": secondary}, "arms": list(ARMS),
             "endpoint": "executed outcome within 2 model calls: move, non_attack, deferred, invalid, forced",
@@ -440,7 +468,11 @@ def make_starts(out: Path, rom: str, log=print) -> dict[str, Any]:
             dropped.append({"id": p["id"], "why": f"not reproduced: {exc}"})
             continue
         gold = rp.rp.adapter.transcript
-        guses, _ = gold.derived()
+        # the replay's book counts acts on the adapter's clock: one act a turn since its checkpoint, the last one the
+        # turn before this start, so a use's turn is its act plus a fixed offset (the log rebuild counts turns)
+        offset = p["turn"] - 1 - rp.rp.adapter.events.acts
+        guses = [{**u, "id": [u["id"][0], u["id"][1] + offset, *u["id"][2:]]} for u in gold.derived()[0]
+                 if u["id"][0] == gold.branch]
         acts = sorted({u["id"][1] for u in guses})
         rebuilt = tl.rebuild([game[p["run"]][t] for t in range(min(acts, default=p["turn"]) - 1, p["turn"] + 1)
                               if t in game[p["run"]]], gold.moves, gold=False)
@@ -461,31 +493,404 @@ def make_starts(out: Path, rom: str, log=print) -> dict[str, Any]:
     return data
 
 
+# --- the run: calls, played replies, the five outcomes ---------------------------------------------------
+
+def _logged(rec: dict[str, Any]):
+    return _tool("probe_score").split_prompt(rec["prompt"])
+
+
+def _replace_section(text: str, title: str, body: str | None, before: str | None = None) -> str:
+    """``text`` with the body of section ``## title`` replaced (removed when ``body`` is None); a section that is
+    not there is put before ``## before`` when given."""
+    marker = f"## {title}\n"
+    i = text.find(marker) if text.startswith(marker) else text.find("\n\n" + marker)
+    if i >= 0:
+        start = i if text.startswith(marker) and i == 0 else i + 2
+        j = text.find("\n\n## ", start + len(marker))
+        end = len(text) if j < 0 else j
+        if body is None:
+            return text[:i] + text[end:] if i > 0 else text[end + 2:]
+        return text[:start] + marker + body + text[end:]
+    if body is None or before is None:
+        return text
+    k = text.find("\n\n## " + before + "\n")
+    if k < 0:
+        return text
+    return text[:k + 2] + marker + body + "\n\n" + text[k + 2:]
+
+
+def follow_up(logged, head: str, obs, result, point: dict[str, Any], arm: str) -> tuple[str, str | None]:
+    """The second call's user texts (before and after the picture) in the same arm: the first prompt with the
+    sections the act changed read again from the game (Facts, Text shown during your last action, Dialog, Result
+    of your last action). The history, memory and notes stay as the first prompt had them. Arm B keeps the line
+    frozen at the start, shown only while the same active Pokémon faces the same foe."""
+    from harness.core.prompt import with_matchup
+    facts = obs.facts_text or "(none)"
+    if arm == "B":
+        anchor = None
+        for row in facts.split("\n"):
+            if row.startswith("Opponent") or row.startswith("Your active Pokémon:"):
+                anchor = row
+        same = (obs.facts.get("mode") == "battle" and point.get("foe") and point.get("active")
+                and f"Opponent" in facts and f": {point['foe']} " in facts
+                and f"Your active Pokémon: {point['active']} " in facts)
+        if same:
+            facts = with_matchup(facts, {"line": point["line"], "anchor": anchor}) or facts
+    seen = "\n\n".join(t.strip() for t in result.seen_text if t and t.strip()) or None
+    new = _replace_section(head, "Facts", facts)
+    new = _replace_section(new, "Text shown during your last action", seen, before="Dialog")
+    new = _replace_section(new, "Dialog", (obs.dialog_text or "").strip() or "(none)")
+    tail = logged.tail
+    if tail is not None:
+        tail = _replace_section(tail, "Result of your last action", (result.feedback or "").strip() or "(none)")
+    return new, tail
+
+
+def _messages(system: str, head: str, tail: str | None, png: bytes | None) -> list[dict[str, Any]]:
+    import base64
+    if png is not None:
+        url = "data:image/png;base64," + base64.b64encode(png).decode("ascii")
+        content: list[dict[str, Any]] = [{"type": "text", "text": head}, {"type": "image_url", "image_url": {"url": url}}]
+        if tail:
+            content.append({"type": "text", "text": tail})
+    else:
+        content = [{"type": "text", "text": "\n\n".join(t for t in (head, tail) if t)}]
+    return [{"role": "system", "content": system}, {"role": "user", "content": content}]
+
+
+def classify(act_result, legal: Sequence[str], bag_before: int, bag_after: int, outcome_after: str | None,
+             detail_after: str | None, mode_after: str | None) -> tuple[str, str | None]:
+    """(outcome, move) of one played reply: ``move`` (a move of the player's committed, by name: used, or chosen and
+    kept from use by confusion, paralysis, sleep and the like), ``forced`` (one
+    legal move, or under Encore), ``non_attack`` (an item used, a switch, a run), ``deferred`` (nothing committed
+    yet: the act ended on a battle menu, or elsewhere with nothing done), never ``invalid`` (that is decided
+    before the act)."""
+    tr = (act_result.details or {}).get("transcript") or {}
+    mine = [u for u in tr.get("uses") or () if u.get("side") == "player"]
+    if mine:
+        return ("forced" if len(legal) <= 1 else "move"), mine[0]["move"]
+    fb = act_result.feedback or ""
+    # a move chosen that the game did not let the Pokémon use (confusion, paralysis, sleep: WP2.21's words) is a
+    # committed choice all the same: the result line names it ("chose TACKLE, but WARTORTLE hurt itself ...")
+    for m in re.finditer(r"\bchose ([A-Z0-9][A-Z0-9 .'\-]*[A-Z0-9])", fb):
+        if m.group(1) in legal:
+            return ("forced" if len(legal) <= 1 else "move"), m.group(1)
+    if (bag_after < bag_before or "in place of" in fb or "chose RUN" in fb or "got away" in fb
+            or outcome_after in ("ran", "player ran", "caught")):
+        return "non_attack", None
+    return "deferred", None
+
+
+def _bag_total(facts: dict[str, Any]) -> int:
+    total = 0
+    for pocket in ((facts.get("snapshot") or {}).get("bag") or {}).values():
+        for it in pocket or ():
+            total += int(it.get("quantity") or 0)
+    return total
+
+
+class Runner:
+    """The calls of ``run``: every (start, arm, sample), up to ``HORIZON`` calls each, played from the start's
+    state; ``results.json`` is rewritten after every sample, so ``--resume`` goes on where it stopped."""
+
+    def __init__(self, config, config_path: Path, out: Path, *, samples: int, resume: bool, rom: str,
+                 log: Callable[[str], None] = print):
+        self.config, self.config_path, self.out, self.log, self.rom = config, Path(config_path), Path(out), log, rom
+        self.path = self.out / "results.json"
+        starts = json.loads((self.out / "starts.json").read_text(encoding="utf-8"))["starts"]
+        self.starts = {s["id"]: s for s in starts}
+        if resume:
+            if not self.path.is_file():
+                raise FileNotFoundError(f"{self.path}: nothing to resume")
+            self.data = json.loads(self.path.read_text(encoding="utf-8"))
+            for key, want in (("model", config.model.name), ("base_url", config.model.base_url)):
+                if self.data.get(key) != want:
+                    raise ValueError(f"{self.path} was made with {key} {self.data.get(key)!r}, CONFIG has {want!r}")
+            self.data["items"] = [i for i in self.data["items"] if not i.get("error")]
+        else:
+            if self.path.exists():
+                raise FileExistsError(f"{self.path} exists: pass --resume to go on with it")
+            self.data = {"made": _now(), "config": str(config_path), "config_sha1": _sha1(self.config_path),
+                         "model": config.model.name, "base_url": config.model.base_url,
+                         "provider": list(getattr(config.model, "provider", []) or []), "samples": samples,
+                         "horizon": HORIZON, "seed_offset": SEED_OFFSET, "items": [], "errors": 0}
+        self.samples = int(self.data["samples"])
+        self._records: dict[str, dict[int, dict[str, Any]]] = {}
+        self._configs: dict[str, Any] = {}
+        self.bridge = None
+
+    def save(self) -> None:
+        self.data["updated"] = _now()
+        tmp = self.path.with_name(self.path.name + ".tmp")
+        tmp.write_text(json.dumps(self.data, indent=1, ensure_ascii=False, default=str) + "\n", encoding="utf-8")
+        os.replace(tmp, self.path)
+
+    def cost(self) -> float:
+        return sum(float(c.get("cost_usd") or 0) for i in self.data["items"] for c in i.get("calls") or ())
+
+    def plan(self) -> list[tuple[str, str, int, int]]:
+        from harness.core.loop import call_seed
+        out = []
+        for sid in sorted(self.starts):
+            s = self.starts[sid]
+            for arm in ARMS:
+                for k in range(self.samples):
+                    out.append((sid, arm, k, call_seed(self.config.run.base_seed + SEED_OFFSET, s["turn"], k)))
+        return out
+
+    def todo(self):
+        done = {(i["start"], i["arm"], i["k"]) for i in self.data["items"]}
+        return [x for x in self.plan() if x[:3] not in done]
+
+    def record(self, run: str, turn: int) -> dict[str, Any]:
+        if run not in self._records:
+            self._records[run] = _records(run)
+        return self._records[run][turn]
+
+    def run_config(self, run: str):
+        if run not in self._configs:
+            self._configs[run] = _tool("probe_score").run_config(ROOT / "runs" / run / "trial_1")
+        return self._configs[run]
+
+    def _replay(self, s: dict[str, Any]):
+        from harness.emu.bridge import MgbaBridge
+        ps = _tool("probe_score")
+        if self.bridge is None:
+            self.bridge = MgbaBridge(self.rom)
+        rp = ps.Replay(self.rom, ROOT / "runs" / s["run"] / "trial_1", self.run_config(s["run"]), bridge=self.bridge)
+        rp.from_checkpoint(self.out / s["state"])
+        return rp
+
+    def sample(self, client, s: dict[str, Any], arm: str, k: int, seed: int) -> dict[str, Any]:
+        """One sample: up to ``HORIZON`` calls, each reply parsed under the start's run switches and played."""
+        from harness.core.model_client import ModelError
+        from harness.core.prompt import upscale_png
+        from harness.core.reply import action_json, actions_text
+        from harness.core.runner import _norm
+        sc = _tool("probe_skillcue")
+        ps = _tool("probe_score")
+        rec = self.record(s["run"], s["turn"])
+        rconf = self.run_config(s["run"])
+        logged = _logged(rec)
+        heads = arm_heads(rec, s)
+        head, tail = heads[arm], logged.tail
+        png = None
+        if logged.image_size is not None:
+            png = sc.frame_png({"run": s["run"], "turn": s["turn"]}, ROOT / "runs", rconf.prompt.upscale,
+                               logged.image_size)
+        calls = (rec.get("extra") or {}).get("model_calls") or [{}]
+        thinking = sc.thinking_for(rconf, {"thinking_reason": calls[0].get("thinking_reason")})
+        item: dict[str, Any] = {"start": s["id"], "stratum": s["stratum"], "arm": arm, "k": k, "seed": seed,
+                                "thinking_asked": thinking, "calls": []}
+        rp = self._replay(s)
+        ad = rp.adapter
+        before = _norm(ad.observe().facts)
+        item["restore_ok"] = ps.facts_key(before) == ps.facts_key(rec.get("facts") or {})
+        for n in range(HORIZON):
+            messages = _messages(logged.system, head, tail, png)
+            call: dict[str, Any] = {"n": n + 1, "prompt_user": head + ("\n\n" + tail if tail else "")}
+            try:
+                resp, notes = sc.ask(client, messages, seed=seed + n, thinking=thinking, config=self.config,
+                                     log=self.log)
+            except ModelError as exc:
+                item["calls"].append({**call, "error": str(exc)})
+                item["error"] = str(exc)
+                return item
+            call.update(raw=resp.text, thinking=getattr(resp, "thinking", "") or "",
+                        truncated=bool(getattr(resp, "truncated", False)),
+                        prompt_tokens=getattr(resp, "prompt_tokens", None),
+                        completion_tokens=getattr(resp, "completion_tokens", None),
+                        latency_s=getattr(resp, "latency_s", None), cost_usd=getattr(resp, "cost_usd", None), **notes)
+            parsed, why = sc.parse(resp.text, call["truncated"], rconf)
+            call["invalid_reason"] = why
+            item["calls"].append(call)
+            if parsed is None:
+                item["outcome"], item["move"] = "invalid", None
+                return item
+            bag_before = _bag_total(_norm(ad.observe().facts)) if n else _bag_total(before)
+            try:
+                result = ad.act(list(parsed.presses), **rp.act_kw)
+            except Exception as exc:   # noqa: BLE001 - a reply the adapter cannot run is reported, not a crash
+                call["exec_error"] = f"{type(exc).__name__}: {exc}"
+                item["outcome"], item["move"] = "invalid", None
+                return item
+            obs = ad.observe()
+            after = _norm(obs.facts)
+            call["exec"] = {"actions": [action_json(a) for a in parsed.presses],
+                            "actions_text": actions_text(parsed.presses),
+                            "executed": [action_json(b) for b in result.executed], "feedback": result.feedback,
+                            "seen_text": list(result.seen_text), "detail_after": after.get("mode_detail"),
+                            "mode_after": after.get("mode")}
+            outcome, move = classify(result, s.get("legal") or [], bag_before, _bag_total(after),
+                                     (after.get("snapshot") or {}).get("last_battle_outcome"),
+                                     after.get("mode_detail"), after.get("mode"))
+            item["outcome"], item["move"] = outcome, move
+            if outcome != "deferred" or not (after.get("mode") == "battle"
+                                              and after.get("mode_detail") in MENU_DETAILS) or n + 1 >= HORIZON:
+                return item
+            head, tail = follow_up(logged, head, obs, result, s, arm)
+            png = upscale_png(obs.screenshot, rconf.prompt.upscale) if logged.image_size is not None else None
+        return item
+
+    def run(self, client, cap: float) -> int:
+        todo = self.todo()
+        total = len(self.plan())
+        self.log(f"{total - len(todo)} of {total} samples in; {len(todo)} to go; at most {len(todo) * HORIZON} calls "
+                 f"(about ${len(todo) * HORIZON * COST_PER_CALL:.2f} at ${COST_PER_CALL} a call); cost so far "
+                 f"${self.cost():.4f}, cap ${cap:.2f}")
+        self.save()
+        streak, top = 0, COST_PER_CALL * HORIZON
+        for n, (sid, arm, k, seed) in enumerate(todo):
+            if self.cost() + top > cap:
+                self.log(f"cost ${self.cost():.4f} plus one sample (${top:.5f}) would pass the cap: stopping")
+                self.data["stopped_at_cap"] = _now()
+                self.save()
+                return 2
+            item = self.sample(client, self.starts[sid], arm, k, seed)
+            spent = sum(float(c.get("cost_usd") or 0) for c in item["calls"])
+            top = max(top, spent * 1.5)
+            if item.get("error"):
+                streak += 1
+                self.data["errors"] = self.data.get("errors", 0) + 1
+            else:
+                streak = 0
+            self.data["items"].append(item)
+            self.save()
+            self.log(f"[{total - len(todo) + n + 1}/{total}] {sid} {item['stratum']} {arm} k{k}: "
+                     + (f"ERROR {item['error']}" if item.get("error") else
+                        f"{item.get('outcome')} {item.get('move') or ''} ({len(item['calls'])} call(s)) "
+                        f"| ${self.cost():.4f}"))
+            if streak >= MAX_CONSECUTIVE_ERRORS:
+                self.log(f"{streak} samples in a row failed: stopping. Go on with --resume.")
+                return 1
+        self.data["finished"] = _now()
+        self.save()
+        return 0
+
+
+# --- the report ---------------------------------------------------------------------------------------------
+
+OUTCOMES = ("move", "forced", "non_attack", "deferred", "invalid")
+
+
+def score(items: Sequence[dict[str, Any]], starts: dict[str, dict[str, Any]]) -> dict[str, Any]:
+    """The pre-registered analysis (see the module docstring) over the finished samples."""
+    per: dict[str, dict[str, list[dict[str, Any]]]] = {}
+    for i in items:
+        if i.get("error") or i["start"] not in starts:
+            continue
+        per.setdefault(i["start"], {}).setdefault(i["arm"], []).append(i)
+
+    def is_sound(i: dict[str, Any]) -> bool:
+        s = starts[i["start"]]
+        return i.get("outcome") in ("move", "forced") and sound(s["stratum"], i.get("move"), s["counts"], s["damaging"])
+
+    def is_super(i: dict[str, Any]) -> bool:
+        s = starts[i["start"]]
+        row = (s["counts"].get(i.get("move")) or {}) if i.get("move") else {}
+        return i.get("outcome") in ("move", "forced") and "super" in row
+
+    battles = []
+    for sid, arms in sorted(per.items()):
+        if not all(arms.get(a) for a in ARMS):
+            continue
+        a, b = arms["A"], arms["B"]
+        sa, sb = sum(map(is_sound, a)) / len(a), sum(map(is_sound, b)) / len(b)
+        battles.append({"start": sid, "stratum": starts[sid]["stratum"], "A": sa, "B": sb, "diff": sb - sa,
+                        "super_A": sum(map(is_super, a)) / len(a), "super_B": sum(map(is_super, b)) / len(b),
+                        "n": (len(a), len(b))})
+
+    def pooled(rows: Sequence[dict[str, Any]]) -> dict[str, Any]:
+        plus = sum(r["diff"] > 0 for r in rows)
+        minus = sum(r["diff"] < 0 for r in rows)
+        mean = sum(r["diff"] for r in rows) / len(rows) * 100 if rows else 0.0
+        return {"battles": len(rows), "mean_points": round(mean, 1), "plus": plus, "minus": minus,
+                "ties": len(rows) - plus - minus, "p_one_sided": one_sided_sign(plus, minus)}
+
+    out = {"pooled": pooled(battles), "S": pooled([r for r in battles if r["stratum"] == "S"]),
+           "W": pooled([r for r in battles if r["stratum"] == "W"]), "battles": battles}
+    outcomes: dict[str, Counter] = {a: Counter() for a in ARMS}
+    for arms in per.values():
+        for arm, rows in arms.items():
+            outcomes[arm].update(i.get("outcome") or "invalid" for i in rows)
+    out["outcomes"] = {a: {k: outcomes[a].get(k, 0) for k in OUTCOMES} for a in ARMS}
+    s_rows = [r for r in battles if r["stratum"] == "S"]
+    s_drop = (sum(r["super_B"] - r["super_A"] for r in s_rows) / len(s_rows) * 100) if s_rows else 0.0
+    na, nb = sum(outcomes["A"].values()), sum(outcomes["B"].values())
+    rise = ((outcomes["B"]["deferred"] + outcomes["B"]["invalid"]) / nb
+            - (outcomes["A"]["deferred"] + outcomes["A"]["invalid"]) / na) * 100 if na and nb else 0.0
+    out["guardrails"] = {"S_super_change_points": round(s_drop, 1), "S_ok": s_drop >= -GUARD_POINTS,
+                         "deferred_invalid_rise_points": round(rise, 1), "deferred_invalid_ok": rise <= GUARD_POINTS}
+    p = out["pooled"]
+    out["bar_met"] = bool(p["battles"] and p["mean_points"] >= BAR_POINTS and p["p_one_sided"] < 0.05)
+    out["passed"] = out["bar_met"] and out["guardrails"]["S_ok"] and out["guardrails"]["deferred_invalid_ok"]
+    return out
+
+
+def report_text(manifest: dict[str, Any], results: dict[str, Any] | None, starts: dict[str, dict[str, Any]]) -> str:
+    f = manifest["funnel"]
+    lines = ["P1, the replay probe of the matchup record (WP8.52).",
+             "Funnel: " + ", ".join(f"{k} {f.get(k, 0)}" for k in (
+                 "decision_readings", "lines", "stratum_S_turns", "stratum_W_turns", "eligible_battles",
+                 "eligible_S", "eligible_W", "sampled_S", "sampled_W")) + f"; starts that replayed {len(starts)}.",
+             f"Power (pre-registered): {manifest.get('power')!r} from a baseline of {manifest.get('baseline_sound')!r}."]
+    if not results:
+        lines.append("No results yet.")
+        return "\n".join(lines) + "\n"
+    sc = score(results.get("items") or [], starts)
+    cost = sum(float(c.get("cost_usd") or 0) for i in results.get("items") or () for c in i.get("calls") or ())
+    calls = sum(len(i.get("calls") or ()) for i in results.get("items") or ())
+    lines.append(f"Model {results.get('model')} ({results.get('config')}); {len(results.get('items') or [])} samples, "
+                 f"{calls} calls, ${cost:.4f}, {results.get('errors', 0)} errors.")
+    for arm in ARMS:
+        o = sc["outcomes"][arm]
+        lines.append(f"Arm {arm} outcomes: " + ", ".join(f"{k} {o[k]}" for k in OUTCOMES))
+    for key, name in (("pooled", "S and W pooled"), ("S", "stratum S"), ("W", "stratum W")):
+        r = sc[key]
+        lines.append(f"{name}: {r['battles']} battles, mean B - A {r['mean_points']:+.1f} points, "
+                     f"+{r['plus']} -{r['minus']} ={r['ties']}, one-sided sign p {r['p_one_sided']:.3f}")
+    g = sc["guardrails"]
+    lines.append(f"Guardrails: S super-message moves {g['S_super_change_points']:+.1f} points "
+                 f"({'ok' if g['S_ok'] else 'FAILED'}); deferred plus invalid {g['deferred_invalid_rise_points']:+.1f} "
+                 f"points ({'ok' if g['deferred_invalid_ok'] else 'FAILED'}).")
+    lines.append(f"Bar (mean >= {BAR_POINTS} points and p < 0.05): {'met' if sc['bar_met'] else 'not met'}; "
+                 f"overall: {'PASSED' if sc['passed'] else 'not shown'} (a miss is 'not shown', not 'no effect').")
+    lines.append("X (switching) is descriptive only and not part of this probe.")
+    return "\n".join(lines) + "\n"
+
+
 def report(out: Path, log=print) -> str:
     manifest = json.loads((out / "manifest.json").read_text(encoding="utf-8"))
-    text = (out / "report.txt").read_text(encoding="utf-8") if (out / "report.txt").is_file() else ""
-    results = out / "results.json"
-    if not results.is_file():
-        text += "\nNo results yet: this build makes no model call (run --dry-run only).\n"
+    starts_path = out / "starts.json"
+    starts = {s["id"]: s for s in json.loads(starts_path.read_text(encoding="utf-8"))["starts"]} \
+        if starts_path.is_file() else {}
+    results = json.loads((out / "results.json").read_text(encoding="utf-8")) if (out / "results.json").is_file() else None
+    text = report_text(manifest, results, starts)
+    (out / "results_report.txt").write_text(text, encoding="utf-8")
     log(text)
-    del manifest
     return text
 
 
-def main(argv: list[str] | None = None) -> int:
+def main(argv: list[str] | None = None, *, client=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
     pl = sub.add_parser("plan")
     pl.add_argument("--runs", default="runs/2026*")
+    pl.add_argument("--before", default=BEFORE, help="leave out runs named at or after this timestamp")
     pl.add_argument("--seed", type=int, default=SEED)
     pl.add_argument("--per-stratum", type=int, default=PER_STRATUM)
     pl.add_argument("--primary", default=PRIMARY)
     pl.add_argument("--secondary", default=SECONDARY)
-    for name in ("plan", "starts", "run", "report"):
-        p = pl if name == "plan" else sub.add_parser(name)
+    st = sub.add_parser("starts")
+    rn = sub.add_parser("run")
+    rn.add_argument("--config", default=None, help="the config whose model block answers")
+    rn.add_argument("--dry-run", action="store_true")
+    rn.add_argument("--resume", action="store_true")
+    rn.add_argument("--samples", type=int, default=SAMPLES)
+    rn.add_argument("--cap", type=float, default=1.0, help="stop before the logged cost passes this (dollars)")
+    rp = sub.add_parser("report")
+    for p in (pl, st, rn, rp):
         p.add_argument("--out", type=Path, default=OUT)
-        if name == "run":
-            p.add_argument("--dry-run", action="store_true")
     a = ap.parse_args(argv)
     out = a.out
     out.mkdir(parents=True, exist_ok=True)
@@ -497,7 +902,7 @@ def main(argv: list[str] | None = None) -> int:
         from harness.gen3.profiles import profile_for
         bridge = MgbaBridge(rom)
         moves = MoveTable.from_rom(bridge, profile_for(bridge))
-        manifest = make_plan(a.runs, a.seed, a.per_stratum, a.primary, a.secondary, moves)
+        manifest = make_plan(a.runs, a.seed, a.per_stratum, a.primary, a.secondary, moves, before=a.before)
         baseline = power = None
         sound_n = 0
         for b in manifest["sampled"]:
@@ -523,11 +928,27 @@ def main(argv: list[str] | None = None) -> int:
         print(f"{len(data['starts'])} starts, {len(data['dropped'])} dropped")
         return 0
     if a.cmd == "run":
-        if not a.dry_run:
-            print("This build makes no model call (WP8.52): use --dry-run.", file=sys.stderr)
+        if a.dry_run:
+            dry_run(out)
+            return 0
+        if not a.config:
+            print("run needs --config CONFIG (or --dry-run)", file=sys.stderr)
             return 2
-        dry_run(out)
-        return 0
+        if not rom:
+            raise SystemExit("POKEMON_ROM is needed to play the replies")
+        from harness.core.config import load_config
+        config = load_config(Path(a.config))
+        try:
+            runner = Runner(config, Path(a.config), out, samples=a.samples, resume=a.resume, rom=rom)
+        except (FileExistsError, FileNotFoundError, ValueError) as exc:
+            print(exc, file=sys.stderr)
+            return 2
+        if client is None:
+            from harness.core.model_client import ModelClient
+            client = ModelClient(config.model)
+        code = runner.run(client, a.cap)
+        report(out)
+        return code
     report(out)
     return 0
 

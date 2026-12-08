@@ -56,11 +56,21 @@ def test_the_line_goes_after_the_battle_rows_and_the_record():
 def test_shown_facts_only_under_the_switch():
     on, off = HelpConfig(matchup_record=True), HelpConfig()
     m = {"line": LINE, "anchor": ANCHOR}
-    assert LINE in shown_facts(on, obs(), None, m)
-    assert shown_facts(off, obs(), None, m) == FACTS
-    assert shown_facts(on, obs(), None, None) == FACTS
+    assert LINE in shown_facts(on, obs(), None, matchup=m)
+    assert shown_facts(off, obs(), None, matchup=m) == FACTS
+    assert shown_facts(on, obs(), None, matchup=None) == FACTS
     # a copied line is refused as a restatement only when the prompt showed it
     assert LINE in shown_every_turn(on, obs(), (LINE,)) and shown_every_turn(on, obs()) == FACTS
+
+
+def test_with_catch_facts_and_a_remedy_the_line_follows_the_catch_lines():
+    on = HelpConfig(matchup_record=True, catch_facts=True, remedy_record=True, knowledge_base=True, notes=False)
+    catch = ["Party: 2 of 6."]
+    cf = {"lines": catch, "facts_text": FACTS.replace(ANCHOR, ANCHOR + "\n" + catch[0]),
+          "facts_text_record": FACTS.replace(ANCHOR, ANCHOR + "\n" + catch[0])}
+    text = shown_facts(on, obs(), None, cf, "Last healing: a Potion.", {"line": LINE, "anchor": ANCHOR,
+                                                                         "after": catch})
+    assert f"{ANCHOR}\n{catch[0]}\n{LINE}\nParty:" in text and text.endswith("Last healing: a Potion.")
 
 
 class MatchupGame(RoomsGame):
