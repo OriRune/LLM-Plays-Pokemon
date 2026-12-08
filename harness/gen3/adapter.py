@@ -247,6 +247,7 @@ from harness.gen3.scenarios import scenario_table
 from harness.gen3.stopwatch import Values as StopValues, stop_speaker, stop_watch
 from harness.gen3.team import TeamTracker, hud_of
 from harness.gen3.tilemap import STYLES as MAP_STYLES, TileMap, coord_row, read_tilemap, render
+from harness.gen3.transcript import BattleTranscript, MoveTable, legal_moves  # WP8.52
 
 SIDECAR_SUFFIX = ".adapter.json"
 SIDECAR_VERSION = 1
@@ -416,6 +417,10 @@ class Gen3Adapter:
         """The texts seen and the clues at blockers (WP8.39; ``clue_watch.py``)."""
         self.wild_record = BattleRecord()
         """The wild battles fought and the last catch (WP8.45; ``battlerecord.py``)."""
+        self.transcript = BattleTranscript()
+        """Every box of every act a battle touched, and the uses derived from them (WP8.52; ``transcript.py``)."""
+        self._decision_data: dict[str, Any] | None = None
+        """The facts data of the last ``observe`` (WP8.52: ``matchup_line`` reads it)."""
         self._observed: tuple[str, str] | None = None
         """The mode and the facts block of the last ``observe`` (for ``battle_record``)."""
         # --- WP8.53 to WP8.55 ---
@@ -499,6 +504,7 @@ class Gen3Adapter:
         self.status_clock.see(facts.party, self.events.acts)
         self.learned.see(self._learned_reading(facts), self.events.acts)
         self.wild_record.see(facts.data, self.events.acts)
+        self.transcript.see(facts.data, self.events.acts)      # WP8.52: battles open and close on readings
 
     @staticmethod
     def _learned_reading(facts: Facts):
@@ -595,11 +601,13 @@ class Gen3Adapter:
         shown_facts = facts_text(facts, self.status_clock.ages(self.events.acts))
         self._observed = (facts.mode, shown_facts)
         self._observe_data = data       # WP8.53 to WP8.55
+        self._decision_data = facts.data                         # WP8.52
         dialog = facts.dialog_text
         if self.menu_choice and cleared:
             menu = self.executor.menu_reading().menu     # the same frame as the facts: nothing stepped since
             if menu is not None:
                 dialog = choice_text(menu, types=self.choice_types)
+        self.transcript.see_prompt(facts.data, dialog, self.events.acts)   # WP8.52: move types shown
         return Observation(
             screenshot=self.bridge.frame(),
             mode=facts.mode,
@@ -753,11 +761,14 @@ class Gen3Adapter:
             return None
         return None if best is None else best[2]
 
-    def game_knowledge(self, words: Sequence[str] = (), tokens: int = KNOWLEDGE_TOKENS) -> str | None:
+    def game_knowledge(self, words: Sequence[str] = (), tokens: int = KNOWLEDGE_TOKENS,
+                       foe_line: bool = True) -> str | None:
         """The section "What you have learned in this game" (``Learned.text``, WP8.33), or None when nothing
         is known yet or no map is loaded. ``words``: the texts of the goals (the core passes the goals and side
-        goals), which put what shares a word with them first; ``tokens``: about how long it may be. From the
-        last settled reading and the memories only; reads nothing, no frame passes."""
+        goals), which put what shares a word with them first; ``tokens``: about how long it may be. ``foe_line``
+        False leaves out the line on the foe now on the field (WP8.52: the core passes it when the matchup line
+        rendered in the same prompt). From the last settled reading and the memories only; reads nothing, no frame
+        passes."""
         reading = self._reading
         if reading is None or reading[0].data.get("intro"):
             return None
@@ -768,7 +779,8 @@ class Gen3Adapter:
         except Exception:  # noqa: BLE001 - distances only order the places
             hops = {}
         return self.learned.text(self.explorer, here, self.events.acts, words, tokens, hops,
-                                 asked=self.events.asked_text(), stop_words=self.explorer.stop_words)
+                                 asked=self.events.asked_text(), stop_words=self.explorer.stop_words,
+                                 **({} if foe_line else {"foe_line": False}))
 
     # --- WP8.53 to WP8.55 ---
 
@@ -876,6 +888,53 @@ class Gen3Adapter:
             return None
         return {"lines": lines, "goal": goal, "facts_text": with_lines(observed[1], lines)}
 
+    # --- WP8.52: the battle transcript and the matchup line ---------------------------------------------
+
+    def _ensure_moves(self) -> None:
+        """The ROM's move table for the transcript (read once, on the first act)."""
+        if self.transcript.moves is None:
+            try:
+                self.transcript.moves = MoveTable.from_rom(self.bridge, self.profile)
+                self.transcript._derived = None
+            except Exception:  # noqa: BLE001 - classes only label the log
+                self.transcript.moves = MoveTable()
+
+    def matchup_line(self, channels: Sequence[str] = ("dialog",)) -> dict[str, Any] | None:
+        """The record line of stage 1 (``matchup_record``; WP8.52, ``transcript.BattleTranscript.matchup``) for
+        the last ``observe``: ``{"line", "anchor", "cited", "legal", "why_not", ...}`` at the battle's action menu
+        and move list (``line`` None with ``why_not`` when it is not shown), None at any other reading. For each
+        current legal move of the active Pokémon in menu order, the explicit effect messages the model was shown
+        after that species' earlier uses of it on this foe species, with the use counts. ``channels``: the ways
+        the prompt shows text and pictures (``dialog``, ``screenshot``), for the type words. Reads RAM (the
+        disable structure) and memory only; no frame passes."""
+        data = self._decision_data
+        if not isinstance(data, dict) or data.get("mode") != "battle" \
+                or data.get("mode_detail") not in ("battle_action_menu", "battle_move_menu"):
+            return None
+        self._ensure_moves()
+        try:
+            disable = self.bridge.read_range(self.profile.symbol("gDisableStructs"), 0x1C)
+        except Exception:  # noqa: BLE001 - legality without the disable structure: PP only
+            disable = None
+        legal = legal_moves(data, disable, self.transcript.moves)
+        out = self.transcript.matchup(data, legal, self.events.acts, channels)
+        moves = self.transcript.moves
+        damaging = [m for m in legal if moves is not None and (moves.power(m) or 0) > 0]
+        counts = out.get("counts") or {}
+        bad = [m for m in damaging if any(k in counts.get(m, {}) for k in ("weak", "none"))]
+        out["damaging"] = damaging
+        # the P1 strata (design section 4): S a legal damaging move with a delivered super message; W not S, one
+        # with a weak or no-effect message and another damaging move with neither
+        out["stratum"] = ("S" if any("super" in counts.get(m, {}) for m in damaging)
+                          else "W" if bad and len(bad) < len(damaging) else None)
+        anchor = None
+        if self._observed is not None:
+            for row in self._observed[1].split("\n"):
+                if row.startswith("Opponent") or row.startswith("Your active Pokémon:"):
+                    anchor = row
+        out["anchor"] = anchor
+        return out
+
     def goal_tie(self, goal_text: str, about: str | None = None, go_to: bool = True) -> dict[str, Any] | None:
         """One line tying a goal to something the player can reach (WP8.46; ``goal_tie.tie``): ``{"kind",
         "line", "target"}`` (``line`` without the words for whose goal it is, which the core adds), or None. Only
@@ -941,10 +1000,16 @@ class Gen3Adapter:
         self.explorer.begin_act()
         self.events.begin_act()
         self.learned.begin_act()
+        self.transcript.begin_act(self._reading[0].data if self._reading is not None else None)   # WP8.52
         turns_before = self._battle_turns()
         result, details, records = self.executor.run(presses, auto_advance_text=auto_advance_text,
                                                      walk_around=walk_around, explore=explore,
                                                      claim_test=claim_test)
+        self._ensure_moves()
+        transcript = self.transcript.end_act(self.executor.last_occurrences, self.events.acts)   # WP8.52
+        if transcript is not None:      # logged by the core as extra["transcript"]
+            details = {**details, "transcript": transcript}
+            result = dataclasses.replace(result, details=details)
         self.events.end_act(result.seen_text)
         self.wild_record.end_act(result.seen_text, self.events.acts)
         self._after_act_records(records, result)       # WP8.54, WP8.55
@@ -1133,7 +1198,9 @@ class Gen3Adapter:
         self.clues.reset()
         self.wild_record.reset()
         self.remedies.reset()       # WP8.55
+        self.transcript.reset()             # WP8.52
         self._observed = None
+        self._decision_data = None
         self.last_events_text = None
         self._arrivals = {}
         self.last_story_mark = None
@@ -1180,6 +1247,7 @@ class Gen3Adapter:
             "clues": self.clues.to_json(),
             "battle_record": self.wild_record.to_json(),
             "remedies": self.remedies.to_json(),       # WP8.55
+            "transcript": self.transcript.to_json(),            # WP8.52
         }
         _sidecar(path).write_text(json.dumps(sidecar, indent=1) + "\n", encoding="utf-8")
 
@@ -1202,7 +1270,9 @@ class Gen3Adapter:
         self.remedies.load_json(data.get("remedies"))          # absent in sidecars from before WP8.55
         self._observe_data = None
         self._catch_battle = None
+        self.transcript.load_json(data.get("transcript"))     # WP8.52: replaced (truncated), a new branch
         self._observed = None
+        self._decision_data = None
         arrivals = data.get("arrivals")                    # absent in sidecars from before WP8.18
         for key, act in (arrivals.items() if isinstance(arrivals, dict) else ()):
             if isinstance(act, int) and not isinstance(act, bool):
@@ -1254,6 +1324,7 @@ class Gen3Adapter:
             self.clues.reset()
             self.wild_record.reset()
             self.remedies.reset()       # WP8.55
+            self.transcript.load_json(None)    # WP8.52: emptied, a new branch
             self._arrivals = {}
             self.events.milestones |= set(self.tracker.all_true())
         # a trial-only condition (``milestones.TRIAL_ONLY``: on_grass, entered_now:) belongs to the trial that saw
@@ -1303,6 +1374,7 @@ class Gen3Adapter:
             "arrivals": dict(sorted(self._arrivals.items())),
             "status_ages": self.status_clock.to_json(),
             "battle_record": self.wild_record.to_json(),
+            "transcript": self.transcript.to_json(),
             "battle_count": self._battles,
         }
         return hashlib.sha1(json.dumps(data, sort_keys=True, default=str).encode("utf-8")).hexdigest()

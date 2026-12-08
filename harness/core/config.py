@@ -155,6 +155,15 @@ newly written, the first attempt that did nothing in a stretch of need, or a par
 under half HP), the facts end with the last healing the player saw work (an item and what it did, a person or
 place that healed the party; never a white-out) and the last attempt that did nothing (the adapter's optional
 ``remedy_record``; ``extra["remedy_record"]``).
+``matchup_record`` (opt-in, in no preset, needs ``ram_facts`` and ``dialog_text``; WP8.52, stage 1 of the battle
+evidence feed; memory, not strong help) adds one line to the facts at the battle's action menu and move list, in a
+single battle the player fights: for each move the active Pokémon may choose now, in menu order, the explicit
+effect messages ("It's super effective!", "It's not very effective…", "It doesn't affect X…") the model was shown
+after that species' earlier uses of the move on the foe species now on the field, with the use counts
+(``harness.gen3.transcript``; the adapter's optional ``matchup_line``). Not shown when no move the Pokémon may
+choose has such a message, at any other screen (the change question included), in doubles or demonstrations,
+or when the foe on the field is in doubt. Asked and logged as ``extra["matchups"]`` at every decision reading,
+whatever the switch says; with the switch off every prompt is byte-identical.
 ``menu_choice`` (needs ``dialog_text``; on in ``full`` and ``text_only`` since Dec 1, 2026, the user's
 decision after the 12B won 10 of 10 of two battle tests with it and 2 and 5 of 10 without) lets a reply
 pick an entry of the menu on screen by its name (``{"choose": "FIGHT"}``), the adapter moving the cursor
@@ -323,6 +332,7 @@ HELP_SWITCHES: tuple[str, ...] = (
     "catch_facts",
     "said_vs_pressed",
     "remedy_record",
+    "matchup_record",   # WP8.52
 )
 
 # ---- NOT YET IMPLEMENTED ---------------------------------------------------
@@ -345,7 +355,8 @@ OPT_IN_SWITCHES: frozenset[str] = frozenset(
      "asked_line", "goal_review", "goal_ladder", "explore_action", "tips", "character", "naming", "goal_menu",
      "recap", "game_knowledge", "intent", "claim_check", "clues", "claim_test",
      "goal_tie", "journey",
-     "catch_facts", "said_vs_pressed", "remedy_record"}   # WP8.53 to WP8.55
+     "catch_facts", "said_vs_pressed", "remedy_record",   # WP8.53 to WP8.55
+     "matchup_record"}                                     # WP8.52
 )
 
 _BASELINE_ON = frozenset(
@@ -758,6 +769,7 @@ class HelpConfig:
     catch_facts: bool | None = None      # WP8.53
     said_vs_pressed: bool | None = None  # WP8.54
     remedy_record: bool | None = None    # WP8.55
+    matchup_record: bool | None = None   # WP8.52
 
     def __post_init__(self) -> None:
         _str("help.preset", self.preset)
@@ -882,6 +894,11 @@ class HelpConfig:
                 "help: help.goal_tie needs help.exploration_map, help.knowledge_base and help.ram_facts on: the "
                 "line sits beside the exploration target, is about the first of the goals kept in the knowledge "
                 "base, and names places and steps the game showed"
+            )
+        if self.matchup_record and not (self.ram_facts and self.dialog_text):   # WP8.52
+            raise ConfigError(
+                "help: help.matchup_record needs help.ram_facts and help.dialog_text on: the line sits in the "
+                "facts, and it counts only the battle messages the model was shown as text"
             )
         if self.journey and not (self.pathfinder and self.exploration_map):
             raise ConfigError(

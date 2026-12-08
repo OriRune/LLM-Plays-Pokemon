@@ -128,9 +128,26 @@ box on screen before the act and the one on screen after it are left out (the mo
 in its observations): of a box that was on screen before and scrolled on, only the lines from
 the last one already on screen; of a box still on screen at the end, only the lines that
 scrolled out of sight. A message above a menu's entries at the end (the Mart's quantity box)
-counts as on screen. Distinct, in order, the last ``MAX_SEEN_TEXTS``
+counts as on screen. In order, the last ``MAX_SEEN_TEXTS``
 (``AUTO_MAX_SEEN_TEXTS`` with auto-advance on; a drop is counted in
 ``details['seen_text_dropped']``).
+
+Repeated boxes (WP7.59, the user's decision of Dec 7, 2026: stop hiding repeated messages). A box whose
+text equals an earlier one is kept when another box came between the two: "WARTORTLE used WATER GUN!",
+"It's not very effective…", "Foe STARMIE used WATER PULSE!", "It's not very effective…" are four texts
+(until then the second verdict was dropped, so the foe's move read as one with no effect message). A box
+read again with nothing between (the same text the moment before, or the box on screen before the act)
+stays one text. Of the box on screen at the end only its last occurrence is left out: an earlier,
+separate occurrence of the same text stays in the list. ``on_text_box`` follows the same rule.
+
+Occurrences (WP8.52, stage 0 of the battle evidence feed). Beside the seen texts the log keeps every
+completed box of the act in order, whatever became of it (``TextLog.occ``; ``Executor.last_occurrences``
+after an act): the box on screen before the act (``start``), each box kept (``kept``), a box read again with
+nothing between (``again``), and the box new in the act still on screen at its end (``end``). Each has its
+ordinal, frame (counted from the act's start), coarse mode, mode detail and whole text (never cut), and ``delivered``: its index in
+``seen_text``, ``dialog`` (on screen at the end: the next prompt's Dialog), ``start_boundary`` (already in
+the previous prompt), ``dedup`` or ``dropped_limit``. Recording them changes nothing in ``seen_text``, the
+feedback or the frames (``harness.gen3.transcript`` reads them).
 
 Auto-advancing text (WP7.1)
 ===========================
@@ -228,7 +245,8 @@ the game shows the boxes, at three moments:
 Each dict has ``text`` (the whole box), ``mode`` (the coarse mode it was shown in), ``new`` (True
 when it starts a new conversation: the first box since the player was free, or since the coarse
 mode changed), ``advance``, ``auto`` and ``button`` (``A``/``B`` for ``advance``, else None). A box
-is reported once per act. Nothing here reads or steps the emulator beyond what the act does
+is reported once per occurrence: the same text again after another box is reported again, as the text
+log keeps it again (WP7.59). Nothing here reads or steps the emulator beyond what the act does
 anyway, so a run with the callback set is frame for frame the run without it; an exception the
 callback raises is swallowed.
 
@@ -1175,13 +1193,32 @@ class TextLog:
         self.known = len(self.last) if self.last else 0
         """How much of ``last`` was on screen before the act (the model has read it)."""
         self.last_mode = initial.mode if initial is not None else ""
-        self.skip = {self.last} if self.last else set()
+        self.prev: str | None = self.last
+        """The text of the latest box: the one on screen before the act until another box is kept, then the
+        last one kept. A box equal to it is the same box read again with nothing between, and is not kept
+        again (WP7.59); a box equal to an older one, with another box between, is kept."""
         self.done: list[str] = []
         self.modes: dict[str, str] = {}
         """Each text of ``done`` -> the coarse mode of the reading it was collected on (WP8.39: battle text is
         no clue)."""
         self.boxes = 0            # new boxes started; a press compares before/after
         self.dropped = 0
+        # --- occurrences (WP8.52, stage 0 of the battle evidence feed) ---
+        self.frame: int | None = None
+        """The frame of the reading ``see`` is given (set by the executor before each ``see``)."""
+        self.last_detail = initial.detail if initial is not None else ""
+        """The mode detail of the last reading that showed ``last``."""
+        self.occ: list[dict[str, Any]] = []
+        """Every completed box in order, kept or not (see "Occurrences"): ``ordinal``, ``frame``, ``mode``,
+        ``detail``, ``text`` (whole), ``kind`` (``start``, ``kept``, ``again``, ``end``), and ``done`` (its index in
+        ``done``) for a kept one; ``finish`` adds ``delivered``."""
+        if self.last:
+            self.occ.append({"ordinal": 0, "frame": None, "mode": self.last_mode, "detail": self.last_detail,
+                             "text": self.last, "kind": "start"})
+
+    def _occur(self, text: str, kind: str, **more: Any) -> None:
+        self.occ.append({"ordinal": len(self.occ), "frame": self.frame, "mode": self.last_mode,
+                         "detail": self.last_detail, "text": text, "kind": kind, **more})
 
     def _text(self, ms: ModeState) -> str | None:
         t = box_text(ms)
@@ -1198,15 +1235,18 @@ class TextLog:
             if t.startswith(self.shown):          # the same box, printing on
                 self.last = self.last[:len(self.last) - len(self.shown)] + t
                 self.shown = t
+                self.last_detail = ms.detail
                 return
             tail = _scrolled(self.shown, t)
             if tail is not None and len(self.last) + len(t) - len(tail) <= self.chars:
                 # The box scrolled up a line (0xFA) and goes on: the same box, not a new one.
                 self.last += t[len(tail):]
                 self.shown = t
+                self.last_detail = ms.detail
                 return
             self._commit(self._new_part())
         self.last, self.shown, self.known, self.last_mode = t, t, 0, ms.mode
+        self.last_detail = ms.detail
         if box_text(ms) is not None:
             self.boxes += 1
 
@@ -1221,8 +1261,13 @@ class TextLog:
         return last[last.rfind("\n", 0, self.known) + 1:].strip("\n")
 
     def _commit(self, t: str) -> None:
-        if not t or t in self.skip or t in self.done:
+        if not t:
             return
+        if t == self.prev:
+            self._occur(t, "again")       # the same box read again with nothing between (WP8.52: logged)
+            return
+        self.prev = t
+        self._occur(t, "kept", done=len(self.done))
         self.done.append(t[:self.chars])
         self.modes[t[:self.chars]] = self.last_mode
         if self.on_commit is not None:
@@ -1248,16 +1293,45 @@ class TextLog:
         end = self._text(final)
         if end is None:     # a menu showing a message above its entries (the Mart's quantity box)
             end = message_body(final.text)
+        on_screen = None
         if self.last is not None:
             if end is not None and end.startswith(self.shown):
                 self._commit(self._new_part(len(self.last) - len(self.shown)))
+                if not (self.known and len(self.last) <= self.known):
+                    on_screen = self.shown      # a box new in this act, still on screen at the end
             else:
                 self._commit(self._new_part())
-        out = [t for t in self.done if not (end is not None and end.startswith(t))]
+        out = list(self.done)
+        while out and end is not None and end.startswith(out[-1]):
+            out.pop()       # the box still on screen, kept before it settled there (WP7.59: only the last)
+        listed = len(out)
         if len(out) > self.limit:
             self.dropped = len(out) - self.limit
             out = out[-self.limit:]
+        if on_screen is not None:
+            self._occur(on_screen, "end")
+        self._deliver(listed)
         return tuple(out)
+
+    def _deliver(self, listed: int) -> None:
+        """Fill each occurrence's ``delivered`` (see "Occurrences"): the index in the seen texts, ``dialog`` (on
+        screen at the end, so in the next prompt's Dialog), ``start_boundary``, ``dedup`` or ``dropped_limit``."""
+        first = max(0, listed - self.limit)
+        for o in self.occ:
+            kind = o["kind"]
+            if kind == "start":
+                o["delivered"] = "start_boundary"
+            elif kind == "again":
+                o["delivered"] = "dedup"
+            elif kind == "end":
+                o["delivered"] = "dialog"
+            else:
+                i = o.pop("done")
+                o["delivered"] = ("dialog" if i >= listed else "dropped_limit" if i < first else i - first)
+
+    def occurrences(self) -> list[dict[str, Any]]:
+        """The occurrences of the act, ``delivered`` filled once ``finish`` ran."""
+        return self.occ
 
 
 def _scrolled(shown: str, now: str) -> str | None:
@@ -1800,6 +1874,8 @@ class Executor:
         self._box_on_screen: str | None = None   # the box an act ended on (reported), until the next press
         self._talk_mode: str | None = None       # the coarse mode of the conversation going on; None once free
         self._reported: set[str] | None = None   # boxes reported in the act running now
+        self.last_occurrences: list[dict[str, Any]] = []
+        """Every completed box of the last act in order, with what reached the model (``TextLog.occ``, WP8.52)."""
         self.repeat_note: tuple[str, tuple[int, int]] | None = None
         """The repeat count sentence of the last act's way-back note ("You have gone through the
         door between X and Y 6 times...") and the tile of that exit, or None when the act gave none (WP7.15: the
@@ -1854,6 +1930,7 @@ class Executor:
         self.bridge.step(1)
         ms = self.mode()
         if log is not None:
+            log.frame = self.bridge.frame_count()
             log.see(ms)
         if ms.mode == BATTLE and gmode.is_demonstration(ms):
             self._passed.add(PASSED_OLD_MAN if gmode.is_old_man_battle(ms) else PASSED_DEMO)
@@ -1910,6 +1987,7 @@ class Executor:
         self.bridge.set_keys([])
         ms = self.mode()
         if log is not None:
+            log.frame = self.bridge.frame_count()
             log.see(ms)
         frames = 0
         watched = 0     # frames of a demonstration battle: not counted toward the cap
@@ -1977,6 +2055,13 @@ class Executor:
         except Exception:
             pass
 
+    def _box_gone(self, text: str, mode: str) -> None:
+        """The text log kept a box (it ended): report it unless it was reported already, then forget every
+        box reported before it, so that the same text after another box is reported again (WP7.59)."""
+        self._report_box(text, mode, advance=False, gone=True)
+        if self._reported is not None:
+            self._reported = {text}
+
     def _before_press(self, ms: ModeState, button: Button, auto: bool) -> None:
         """A or B is about to be pressed on ``ms``: report a finished box waiting for it."""
         if self.on_text_box is None or button not in (Button.A, Button.B):
@@ -2041,8 +2126,7 @@ class Executor:
         self._reported = ({self._box_on_screen} if self._box_on_screen else set()) if watching else None
         log = TextLog(before.mode_state, limit=AUTO_MAX_SEEN_TEXTS if auto_advance_text else MAX_SEEN_TEXTS,
                       menu_messages=auto_advance_text,
-                      on_commit=(lambda text, mode: self._report_box(text, mode, advance=False, gone=True))
-                      if watching else None,
+                      on_commit=self._box_gone if watching else None,
                       chars=MAX_INTRO_SEEN_CHARS if before.data.get("intro") else MAX_SEEN_CHARS)
         records: list[PressRecord] = []
         timeline: list[PressRecord | WalkRun | ChooseRun] = []   # the model's presses, walks and choices
@@ -2333,6 +2417,10 @@ class Executor:
                 auto["presses"] = len(auto_records)
                 auto["on"] = auto0["on"] + auto["on"]
         seen = log.finish(before.mode_state)
+        self.last_occurrences = log.occurrences()     # every box of the act, kept or not (WP8.52)
+        for o in self.last_occurrences:     # frames counted from the act's start: a loaded state keeps no count
+            if o.get("frame") is not None:
+                o["frame"] -= start_frame
         for t in tests:       # a test stopped by a trainer's speech: the text paged after it led into the battle
             if t.ended == "stopped" and before.mode == BATTLE:
                 t.battle = True

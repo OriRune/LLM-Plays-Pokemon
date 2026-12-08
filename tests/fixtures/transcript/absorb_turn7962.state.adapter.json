@@ -1,0 +1,386 @@
+{
+ "version": 1,
+ "milestones_at_start": [
+  "boulder_badge",
+  "left_house",
+  "parcel_obtained",
+  "pokedex_obtained",
+  "reached_pewter_city",
+  "reached_viridian_city",
+  "rival_battle_done",
+  "starter_obtained"
+ ],
+ "milestones_reached": [],
+ "settled": true,
+ "settle_how": "idle",
+ "transcript": {
+  "version": 1,
+  "branch": "b2",
+  "branches": [
+   "b1",
+   "b2"
+  ],
+  "count": 2,
+  "open": 2,
+  "battles": [
+   {
+    "n": 1,
+    "act_open": 7448,
+    "act_close": 7453,
+    "trainer": false,
+    "double": false,
+    "demo": false,
+    "outcome": "won",
+    "branch": "b2"
+   },
+   {
+    "n": 2,
+    "act_open": 7454,
+    "act_close": null,
+    "trainer": false,
+    "double": false,
+    "demo": false,
+    "outcome": null,
+    "branch": "b2"
+   }
+  ],
+  "entries": [
+   {
+    "id": [
+     "b2",
+     7448
+    ],
+    "battles": [
+     1
+    ],
+    "ctx": {
+     "mode": "overworld",
+     "detail": "free",
+     "player": null,
+     "foe": null,
+     "party": {
+      "DROWZEE": [
+       "Drowzee"
+      ],
+      "BLASTOISE": [
+       "Blastoise"
+      ]
+     }
+    },
+    "occ": [
+     {
+      "ordinal": 0,
+      "frame": 1456,
+      "mode": "battle",
+      "detail": "battle_message",
+      "text": "Wild PIDGEY appeared!",
+      "kind": "kept",
+      "delivered": 0
+     },
+     {
+      "ordinal": 1,
+      "frame": 1655,
+      "mode": "battle",
+      "detail": "battle_message",
+      "text": "Go! DROWZEE!",
+      "kind": "kept",
+      "delivered": 1
+     }
+    ]
+   },
+   {
+    "id": [
+     "b2",
+     7449
+    ],
+    "battles": [
+     1
+    ],
+    "ctx": {
+     "mode": "battle",
+     "detail": "battle_action_menu",
+     "player": {
+      "nickname": "DROWZEE",
+      "species": "Drowzee"
+     },
+     "foe": {
+      "species": "Pidgey"
+     },
+     "party": {
+      "DROWZEE": [
+       "Drowzee"
+      ],
+      "BLASTOISE": [
+       "Blastoise"
+      ]
+     }
+    },
+    "occ": []
+   },
+   {
+    "id": [
+     "b2",
+     7450
+    ],
+    "battles": [
+     1
+    ],
+    "ctx": {
+     "mode": "battle",
+     "detail": "party_submenu",
+     "player": {
+      "nickname": "DROWZEE",
+      "species": "Drowzee"
+     },
+     "foe": {
+      "species": "Pidgey"
+     },
+     "party": {
+      "DROWZEE": [
+       "Drowzee"
+      ],
+      "BLASTOISE": [
+       "Blastoise"
+      ]
+     }
+    },
+    "occ": []
+   },
+   {
+    "id": [
+     "b2",
+     7451
+    ],
+    "battles": [
+     1
+    ],
+    "ctx": {
+     "mode": "battle",
+     "detail": "battle_party_menu",
+     "player": {
+      "nickname": "DROWZEE",
+      "species": "Drowzee"
+     },
+     "foe": {
+      "species": "Pidgey"
+     },
+     "party": {
+      "DROWZEE": [
+       "Drowzee"
+      ],
+      "BLASTOISE": [
+       "Blastoise"
+      ]
+     }
+    },
+    "occ": []
+   },
+   {
+    "id": [
+     "b2",
+     7452
+    ],
+    "battles": [
+     1
+    ],
+    "ctx": {
+     "mode": "battle",
+     "detail": "party_submenu",
+     "player": {
+      "nickname": "DROWZEE",
+      "species": "Drowzee"
+     },
+     "foe": {
+      "species": "Pidgey"
+     },
+     "party": {
+      "DROWZEE": [
+       "Drowzee"
+      ],
+      "BLASTOISE": [
+       "Blastoise"
+      ]
+     }
+    },
+    "occ": [
+     {
+      "ordinal": 0,
+      "frame": 2047,
+      "mode": "battle",
+      "detail": "battle_message",
+      "text": "DROWZEE, that's enough!\nCome back!",
+      "kind": "kept",
+      "delivered": 0
+     },
+     {
+      "ordinal": 1,
+      "frame": 2186,
+      "mode": "battle",
+      "detail": "battle_message",
+      "text": "Go! BLASTOISE!",
+      "kind": "kept",
+      "delivered": 1
+     },
+     {
+      "ordinal": 2,
+      "frame": 2313,
+      "mode": "battle",
+      "detail": "battle_message",
+      "text": "Wild PIDGEY used\nGUST!",
+      "kind": "kept",
+      "delivered": 2
+     }
+    ]
+   },
+   {
+    "id": [
+     "b2",
+     7453
+    ],
+    "battles": [
+     1
+    ],
+    "ctx": {
+     "mode": "battle",
+     "detail": "battle_action_menu",
+     "player": {
+      "nickname": "BLASTOISE",
+      "species": "Blastoise"
+     },
+     "foe": {
+      "species": "Pidgey"
+     },
+     "party": {
+      "DROWZEE": [
+       "Drowzee"
+      ],
+      "BLASTOISE": [
+       "Blastoise"
+      ]
+     }
+    },
+    "occ": [
+     {
+      "ordinal": 0,
+      "frame": 2528,
+      "mode": "battle",
+      "detail": "battle_message",
+      "text": "BLASTOISE used\nWATER GUN!",
+      "kind": "kept",
+      "delivered": 0
+     },
+     {
+      "ordinal": 1,
+      "frame": 2697,
+      "mode": "battle",
+      "detail": "battle_message",
+      "text": "A critical hit!",
+      "kind": "kept",
+      "delivered": 1
+     },
+     {
+      "ordinal": 2,
+      "frame": 2734,
+      "mode": "battle",
+      "detail": "battle_message",
+      "text": "Wild PIDGEY\nfainted!",
+      "kind": "kept",
+      "delivered": 2
+     },
+     {
+      "ordinal": 3,
+      "frame": 2772,
+      "mode": "battle",
+      "detail": "battle_message",
+      "text": "DROWZEE gained\n51 EXP. Points!",
+      "kind": "kept",
+      "delivered": 3
+     },
+     {
+      "ordinal": 4,
+      "frame": 2924,
+      "mode": "battle",
+      "detail": "battle_message",
+      "text": "BLASTOISE gained\n51 EXP. Points!",
+      "kind": "kept",
+      "delivered": 4
+     }
+    ]
+   },
+   {
+    "id": [
+     "b2",
+     7454
+    ],
+    "battles": [
+     2
+    ],
+    "ctx": {
+     "mode": "overworld",
+     "detail": "free",
+     "player": null,
+     "foe": null,
+     "party": {
+      "DROWZEE": [
+       "Drowzee"
+      ],
+      "BLASTOISE": [
+       "Blastoise"
+      ]
+     }
+    },
+    "occ": [
+     {
+      "ordinal": 0,
+      "frame": 3508,
+      "mode": "battle",
+      "detail": "battle_message",
+      "text": "Wild ODDISH appeared!",
+      "kind": "kept",
+      "delivered": 0
+     },
+     {
+      "ordinal": 1,
+      "frame": 3707,
+      "mode": "battle",
+      "detail": "battle_message",
+      "text": "Go! DROWZEE!",
+      "kind": "kept",
+      "delivered": 1
+     }
+    ]
+   },
+   {
+    "id": [
+     "b2",
+     7455
+    ],
+    "battles": [
+     2
+    ],
+    "ctx": {
+     "mode": "battle",
+     "detail": "battle_action_menu",
+     "player": {
+      "nickname": "DROWZEE",
+      "species": "Drowzee"
+     },
+     "foe": {
+      "species": "Oddish"
+     },
+     "party": {
+      "DROWZEE": [
+       "Drowzee"
+      ],
+      "BLASTOISE": [
+       "Blastoise"
+      ]
+     }
+    },
+    "occ": []
+   }
+  ],
+  "types_seen": {},
+  "cap_dropped": 0
+ }
+}

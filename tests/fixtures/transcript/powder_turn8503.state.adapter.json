@@ -1,0 +1,91 @@
+{
+ "version": 1,
+ "milestones_at_start": [
+  "boulder_badge",
+  "left_house",
+  "parcel_obtained",
+  "pokedex_obtained",
+  "reached_pewter_city",
+  "reached_viridian_city",
+  "rival_battle_done",
+  "starter_obtained"
+ ],
+ "milestones_reached": [],
+ "settled": true,
+ "settle_how": "idle",
+ "transcript": {
+  "version": 1,
+  "branch": "b2",
+  "branches": [
+   "b1",
+   "b2"
+  ],
+  "count": 1,
+  "open": 1,
+  "battles": [
+   {
+    "n": 1,
+    "act_open": 7995,
+    "act_close": null,
+    "trainer": false,
+    "double": false,
+    "demo": false,
+    "outcome": null,
+    "branch": "b2"
+   }
+  ],
+  "entries": [
+   {
+    "id": [
+     "b2",
+     7995
+    ],
+    "battles": [
+     1
+    ],
+    "ctx": {
+     "mode": "overworld",
+     "detail": "free",
+     "player": null,
+     "foe": null,
+     "party": {
+      "ODDISH": [
+       "Oddish"
+      ],
+      "SPEAROW": [
+       "Spearow"
+      ],
+      "EKANS": [
+       "Ekans"
+      ],
+      "BLASTOISE": [
+       "Blastoise"
+      ]
+     }
+    },
+    "occ": [
+     {
+      "ordinal": 0,
+      "frame": 405,
+      "mode": "battle",
+      "detail": "battle_message",
+      "text": "Wild ODDISH appeared!",
+      "kind": "kept",
+      "delivered": 0
+     },
+     {
+      "ordinal": 1,
+      "frame": 554,
+      "mode": "battle",
+      "detail": "battle_message",
+      "text": "Go! ODDISH!",
+      "kind": "kept",
+      "delivered": 1
+     }
+    ]
+   }
+  ],
+  "types_seen": {},
+  "cap_dropped": 0
+ }
+}

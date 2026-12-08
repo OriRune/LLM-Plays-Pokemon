@@ -1,0 +1,616 @@
+{
+ "version": 1,
+ "milestones_at_start": [
+  "left_house",
+  "parcel_obtained",
+  "pokedex_obtained",
+  "reached_viridian_city",
+  "rival_battle_done",
+  "starter_obtained"
+ ],
+ "milestones_reached": [],
+ "settled": true,
+ "settle_how": "idle",
+ "transcript": {
+  "version": 1,
+  "branch": "b2",
+  "branches": [
+   "b1",
+   "b2"
+  ],
+  "count": 1,
+  "open": 1,
+  "battles": [
+   {
+    "n": 1,
+    "act_open": 0,
+    "act_close": null,
+    "trainer": true,
+    "double": false,
+    "demo": false,
+    "outcome": null,
+    "branch": "b2"
+   }
+  ],
+  "entries": [
+   {
+    "id": [
+     "b2",
+     1
+    ],
+    "battles": [
+     1
+    ],
+    "ctx": {
+     "mode": "battle",
+     "detail": "battle_action_menu",
+     "player": {
+      "nickname": "CATERPIE",
+      "species": "Caterpie"
+     },
+     "foe": {
+      "species": "Metapod"
+     },
+     "party": {
+      "CATERPIE": [
+       "Caterpie"
+      ],
+      "CHARMELEON": [
+       "Charmeleon"
+      ],
+      "WEEDLE": [
+       "Weedle"
+      ],
+      "PIKACHU": [
+       "Pikachu"
+      ]
+     }
+    },
+    "occ": [
+     {
+      "ordinal": 0,
+      "frame": 158,
+      "mode": "battle",
+      "detail": "battle_message",
+      "text": "CATERPIE used\nTACKLE!",
+      "kind": "kept",
+      "delivered": 0
+     },
+     {
+      "ordinal": 1,
+      "frame": 299,
+      "mode": "battle",
+      "detail": "battle_message",
+      "text": "Foe METAPOD used\nHARDEN!",
+      "kind": "kept",
+      "delivered": 1
+     },
+     {
+      "ordinal": 2,
+      "frame": 405,
+      "mode": "battle",
+      "detail": "battle_message",
+      "text": "Foe METAPOD's DEFENSE\nrose!",
+      "kind": "kept",
+      "delivered": 2
+     }
+    ]
+   },
+   {
+    "id": [
+     "b2",
+     2
+    ],
+    "battles": [
+     1
+    ],
+    "ctx": {
+     "mode": "battle",
+     "detail": "battle_action_menu",
+     "player": {
+      "nickname": "CATERPIE",
+      "species": "Caterpie"
+     },
+     "foe": {
+      "species": "Metapod"
+     },
+     "party": {
+      "CATERPIE": [
+       "Caterpie"
+      ],
+      "CHARMELEON": [
+       "Charmeleon"
+      ],
+      "WEEDLE": [
+       "Weedle"
+      ],
+      "PIKACHU": [
+       "Pikachu"
+      ]
+     }
+    },
+    "occ": [
+     {
+      "ordinal": 0,
+      "frame": 563,
+      "mode": "battle",
+      "detail": "battle_message",
+      "text": "CATERPIE used\nTACKLE!",
+      "kind": "kept",
+      "delivered": 0
+     },
+     {
+      "ordinal": 1,
+      "frame": 704,
+      "mode": "battle",
+      "detail": "battle_message",
+      "text": "Foe METAPOD used\nHARDEN!",
+      "kind": "kept",
+      "delivered": 1
+     },
+     {
+      "ordinal": 2,
+      "frame": 810,
+      "mode": "battle",
+      "detail": "battle_message",
+      "text": "Foe METAPOD's DEFENSE\nrose!",
+      "kind": "kept",
+      "delivered": 2
+     }
+    ]
+   },
+   {
+    "id": [
+     "b2",
+     3
+    ],
+    "battles": [
+     1
+    ],
+    "ctx": {
+     "mode": "battle",
+     "detail": "battle_action_menu",
+     "player": {
+      "nickname": "CATERPIE",
+      "species": "Caterpie"
+     },
+     "foe": {
+      "species": "Metapod"
+     },
+     "party": {
+      "CATERPIE": [
+       "Caterpie"
+      ],
+      "CHARMELEON": [
+       "Charmeleon"
+      ],
+      "WEEDLE": [
+       "Weedle"
+      ],
+      "PIKACHU": [
+       "Pikachu"
+      ]
+     }
+    },
+    "occ": [
+     {
+      "ordinal": 0,
+      "frame": 968,
+      "mode": "battle",
+      "detail": "battle_message",
+      "text": "CATERPIE used\nTACKLE!",
+      "kind": "kept",
+      "delivered": 0
+     },
+     {
+      "ordinal": 1,
+      "frame": 1109,
+      "mode": "battle",
+      "detail": "battle_message",
+      "text": "Foe METAPOD used\nHARDEN!",
+      "kind": "kept",
+      "delivered": 1
+     },
+     {
+      "ordinal": 2,
+      "frame": 1215,
+      "mode": "battle",
+      "detail": "battle_message",
+      "text": "Foe METAPOD's DEFENSE\nrose!",
+      "kind": "kept",
+      "delivered": 2
+     }
+    ]
+   },
+   {
+    "id": [
+     "b2",
+     4
+    ],
+    "battles": [
+     1
+    ],
+    "ctx": {
+     "mode": "battle",
+     "detail": "battle_action_menu",
+     "player": {
+      "nickname": "CATERPIE",
+      "species": "Caterpie"
+     },
+     "foe": {
+      "species": "Metapod"
+     },
+     "party": {
+      "CATERPIE": [
+       "Caterpie"
+      ],
+      "CHARMELEON": [
+       "Charmeleon"
+      ],
+      "WEEDLE": [
+       "Weedle"
+      ],
+      "PIKACHU": [
+       "Pikachu"
+      ]
+     }
+    },
+    "occ": [
+     {
+      "ordinal": 0,
+      "frame": 1373,
+      "mode": "battle",
+      "detail": "battle_message",
+      "text": "CATERPIE used\nTACKLE!",
+      "kind": "kept",
+      "delivered": 0
+     },
+     {
+      "ordinal": 1,
+      "frame": 1514,
+      "mode": "battle",
+      "detail": "battle_message",
+      "text": "Foe METAPOD used\nHARDEN!",
+      "kind": "kept",
+      "delivered": 1
+     },
+     {
+      "ordinal": 2,
+      "frame": 1620,
+      "mode": "battle",
+      "detail": "battle_message",
+      "text": "Foe METAPOD's DEFENSE\nrose!",
+      "kind": "kept",
+      "delivered": 2
+     }
+    ]
+   },
+   {
+    "id": [
+     "b2",
+     5
+    ],
+    "battles": [
+     1
+    ],
+    "ctx": {
+     "mode": "battle",
+     "detail": "battle_action_menu",
+     "player": {
+      "nickname": "CATERPIE",
+      "species": "Caterpie"
+     },
+     "foe": {
+      "species": "Metapod"
+     },
+     "party": {
+      "CATERPIE": [
+       "Caterpie"
+      ],
+      "CHARMELEON": [
+       "Charmeleon"
+      ],
+      "WEEDLE": [
+       "Weedle"
+      ],
+      "PIKACHU": [
+       "Pikachu"
+      ]
+     }
+    },
+    "occ": [
+     {
+      "ordinal": 0,
+      "frame": 1778,
+      "mode": "battle",
+      "detail": "battle_message",
+      "text": "CATERPIE used\nTACKLE!",
+      "kind": "kept",
+      "delivered": 0
+     },
+     {
+      "ordinal": 1,
+      "frame": 1839,
+      "mode": "battle",
+      "detail": "battle_message",
+      "text": "Foe METAPOD used\nHARDEN!",
+      "kind": "kept",
+      "delivered": 1
+     },
+     {
+      "ordinal": 2,
+      "frame": 1956,
+      "mode": "battle",
+      "detail": "battle_message",
+      "text": "Foe METAPOD's DEFENSE\nwon't go higher!",
+      "kind": "kept",
+      "delivered": 2
+     }
+    ]
+   },
+   {
+    "id": [
+     "b2",
+     6
+    ],
+    "battles": [
+     1
+    ],
+    "ctx": {
+     "mode": "battle",
+     "detail": "battle_action_menu",
+     "player": {
+      "nickname": "CATERPIE",
+      "species": "Caterpie"
+     },
+     "foe": {
+      "species": "Metapod"
+     },
+     "party": {
+      "CATERPIE": [
+       "Caterpie"
+      ],
+      "CHARMELEON": [
+       "Charmeleon"
+      ],
+      "WEEDLE": [
+       "Weedle"
+      ],
+      "PIKACHU": [
+       "Pikachu"
+      ]
+     }
+    },
+    "occ": [
+     {
+      "ordinal": 0,
+      "frame": 2048,
+      "mode": "battle",
+      "detail": "battle_message",
+      "text": "CATERPIE used\nTACKLE!",
+      "kind": "kept",
+      "delivered": 0
+     },
+     {
+      "ordinal": 1,
+      "frame": 2150,
+      "mode": "battle",
+      "detail": "battle_message",
+      "text": "CATERPIE's\nattack missed!",
+      "kind": "kept",
+      "delivered": 1
+     },
+     {
+      "ordinal": 2,
+      "frame": 2211,
+      "mode": "battle",
+      "detail": "battle_message",
+      "text": "Foe METAPOD used\nHARDEN!",
+      "kind": "kept",
+      "delivered": 2
+     },
+     {
+      "ordinal": 3,
+      "frame": 2329,
+      "mode": "battle",
+      "detail": "battle_message",
+      "text": "Foe METAPOD's DEFENSE\nwon't go higher!",
+      "kind": "kept",
+      "delivered": 3
+     }
+    ]
+   },
+   {
+    "id": [
+     "b2",
+     7
+    ],
+    "battles": [
+     1
+    ],
+    "ctx": {
+     "mode": "battle",
+     "detail": "battle_action_menu",
+     "player": {
+      "nickname": "CATERPIE",
+      "species": "Caterpie"
+     },
+     "foe": {
+      "species": "Metapod"
+     },
+     "party": {
+      "CATERPIE": [
+       "Caterpie"
+      ],
+      "CHARMELEON": [
+       "Charmeleon"
+      ],
+      "WEEDLE": [
+       "Weedle"
+      ],
+      "PIKACHU": [
+       "Pikachu"
+      ]
+     }
+    },
+    "occ": [
+     {
+      "ordinal": 0,
+      "frame": 2487,
+      "mode": "battle",
+      "detail": "battle_message",
+      "text": "CATERPIE used\nTACKLE!",
+      "kind": "kept",
+      "delivered": 0
+     },
+     {
+      "ordinal": 1,
+      "frame": 2548,
+      "mode": "battle",
+      "detail": "battle_message",
+      "text": "Foe METAPOD used\nHARDEN!",
+      "kind": "kept",
+      "delivered": 1
+     },
+     {
+      "ordinal": 2,
+      "frame": 2665,
+      "mode": "battle",
+      "detail": "battle_message",
+      "text": "Foe METAPOD's DEFENSE\nwon't go higher!",
+      "kind": "kept",
+      "delivered": 2
+     }
+    ]
+   },
+   {
+    "id": [
+     "b2",
+     8
+    ],
+    "battles": [
+     1
+    ],
+    "ctx": {
+     "mode": "battle",
+     "detail": "battle_action_menu",
+     "player": {
+      "nickname": "CATERPIE",
+      "species": "Caterpie"
+     },
+     "foe": {
+      "species": "Metapod"
+     },
+     "party": {
+      "CATERPIE": [
+       "Caterpie"
+      ],
+      "CHARMELEON": [
+       "Charmeleon"
+      ],
+      "WEEDLE": [
+       "Weedle"
+      ],
+      "PIKACHU": [
+       "Pikachu"
+      ]
+     }
+    },
+    "occ": [
+     {
+      "ordinal": 0,
+      "frame": 2823,
+      "mode": "battle",
+      "detail": "battle_message",
+      "text": "CATERPIE used\nTACKLE!",
+      "kind": "kept",
+      "delivered": 0
+     },
+     {
+      "ordinal": 1,
+      "frame": 2884,
+      "mode": "battle",
+      "detail": "battle_message",
+      "text": "Foe METAPOD used\nHARDEN!",
+      "kind": "kept",
+      "delivered": 1
+     },
+     {
+      "ordinal": 2,
+      "frame": 3001,
+      "mode": "battle",
+      "detail": "battle_message",
+      "text": "Foe METAPOD's DEFENSE\nwon't go higher!",
+      "kind": "kept",
+      "delivered": 2
+     }
+    ]
+   },
+   {
+    "id": [
+     "b2",
+     9
+    ],
+    "battles": [
+     1
+    ],
+    "ctx": {
+     "mode": "battle",
+     "detail": "battle_action_menu",
+     "player": {
+      "nickname": "CATERPIE",
+      "species": "Caterpie"
+     },
+     "foe": {
+      "species": "Metapod"
+     },
+     "party": {
+      "CATERPIE": [
+       "Caterpie"
+      ],
+      "CHARMELEON": [
+       "Charmeleon"
+      ],
+      "WEEDLE": [
+       "Weedle"
+      ],
+      "PIKACHU": [
+       "Pikachu"
+      ]
+     }
+    },
+    "occ": [
+     {
+      "ordinal": 0,
+      "frame": 3159,
+      "mode": "battle",
+      "detail": "battle_message",
+      "text": "CATERPIE used\nTACKLE!",
+      "kind": "kept",
+      "delivered": 0
+     },
+     {
+      "ordinal": 1,
+      "frame": 3220,
+      "mode": "battle",
+      "detail": "battle_message",
+      "text": "Foe METAPOD used\nHARDEN!",
+      "kind": "kept",
+      "delivered": 1
+     },
+     {
+      "ordinal": 2,
+      "frame": 3338,
+      "mode": "battle",
+      "detail": "battle_message",
+      "text": "Foe METAPOD's DEFENSE\nwon't go higher!",
+      "kind": "kept",
+      "delivered": 2
+     }
+    ]
+   }
+  ],
+  "types_seen": {},
+  "cap_dropped": 0
+ }
+}

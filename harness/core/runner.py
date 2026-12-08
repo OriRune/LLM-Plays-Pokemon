@@ -962,6 +962,10 @@ class _Metrics:
         self.menu_triggers = self.menu_offered = self.menu_applied = 0
         self.menu_picks: Counter[str] = Counter()
         self.menu_not_offered: Counter[str] = Counter()
+        # the matchup record (WP8.52): decision readings, lines rendered, the P1 strata, and the move each
+        # decision's act executed by what the line said of it
+        self.matchups: Counter[str] = Counter()
+        self.matchup_executed: Counter[str] = Counter()
 
     def _add_thinking(self, calls: Any) -> None:
         for c in calls if isinstance(calls, list) else []:
@@ -976,6 +980,22 @@ class _Metrics:
             if isinstance(tokens, int) and not isinstance(tokens, bool):
                 self.thinking_tokens += tokens
                 self.thinking_estimated += bool(c.get("thinking_tokens_estimated")) and tokens > 0
+
+    def _add_matchup(self, matchup: dict[str, Any], transcript: Any) -> None:
+        """One decision reading's ``extra["matchups"]`` (WP8.52) and its act's ``extra["transcript"]``."""
+        self.matchups["decision_readings"] += 1
+        self.matchups["lines"] += bool(matchup.get("line"))
+        self.matchups["rendered"] += bool(matchup.get("rendered"))
+        if matchup.get("line") and matchup.get("stratum") in ("S", "W"):
+            self.matchups[f"stratum_{matchup['stratum']}"] += 1
+        uses = transcript.get("uses") if isinstance(transcript, dict) else None
+        mine = [u for u in uses or () if isinstance(u, dict) and u.get("side") == "player"
+                and u.get("attribution") == "ok"]
+        if not mine or not matchup.get("line"):
+            return
+        row = (matchup.get("counts") or {}).get(mine[0].get("move")) or {}
+        kind = next((k for k in ("super", "weak", "none") if k in row), "no_message" if row else "no_use")
+        self.matchup_executed[kind] += 1
 
     def add(self, records: Sequence[TurnRecord]) -> None:
         previous: datetime | None = None
@@ -1045,6 +1065,9 @@ class _Metrics:
                     self.menu_applied += bool(menu.get("reflection_skipped"))
                 else:
                     self.menu_not_offered[str(menu.get("why_not"))] += 1
+            matchup = r.extra.get("matchups")
+            if isinstance(matchup, dict):
+                self._add_matchup(matchup, r.extra.get("transcript"))
             explore = r.extra.get("explore")
             if isinstance(explore, dict):
                 self.explore_logged += 1
@@ -1085,6 +1108,8 @@ class _Metrics:
         self.ladder_outcomes.update(other.ladder_outcomes)
         self.menu_picks.update(other.menu_picks)
         self.menu_not_offered.update(other.menu_not_offered)
+        self.matchups.update(other.matchups)
+        self.matchup_executed.update(other.matchup_executed)
         self.invalid_by_reason.update(other.invalid_by_reason)
         self.thinking_by_reason.update(other.thinking_by_reason)
         self.stop_events.update(other.stop_events)
@@ -1173,6 +1198,13 @@ class _Metrics:
                 "used": self.test_used,
                 "done": self.test_done,
                 "sent_unavailable": self.test_unavailable,
+            }
+        if self.matchups:   # only for runs whose adapter logs matchups (WP8.52), so other summaries stay as they were
+            out["matchups"] = {
+                **{k: self.matchups.get(k, 0) for k in ("decision_readings", "lines", "rendered", "stratum_S",
+                                                        "stratum_W")},
+                "executed_by_message": {k: self.matchup_executed.get(k, 0)
+                                        for k in ("super", "weak", "none", "no_message", "no_use")},
             }
         if self.menu_triggers:   # only for runs with the goal menu, so other summaries stay as they were
             out["goal_menu"] = {

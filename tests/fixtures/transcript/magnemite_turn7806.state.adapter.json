@@ -1,0 +1,321 @@
+{
+ "version": 1,
+ "milestones_at_start": [
+  "boulder_badge",
+  "left_house",
+  "parcel_obtained",
+  "pokedex_obtained",
+  "reached_pewter_city",
+  "reached_viridian_city",
+  "rival_battle_done",
+  "starter_obtained"
+ ],
+ "milestones_reached": [],
+ "settled": true,
+ "settle_how": "idle",
+ "transcript": {
+  "version": 1,
+  "branch": "b2",
+  "branches": [
+   "b1",
+   "b2"
+  ],
+  "count": 2,
+  "open": 2,
+  "battles": [
+   {
+    "n": 1,
+    "act_open": 7294,
+    "act_close": 7295,
+    "trainer": true,
+    "double": false,
+    "demo": false,
+    "outcome": "won",
+    "branch": "b2"
+   },
+   {
+    "n": 2,
+    "act_open": 7297,
+    "act_close": null,
+    "trainer": true,
+    "double": false,
+    "demo": false,
+    "outcome": null,
+    "branch": "b2"
+   }
+  ],
+  "entries": [
+   {
+    "id": [
+     "b2",
+     7295
+    ],
+    "battles": [
+     1
+    ],
+    "ctx": {
+     "mode": "battle",
+     "detail": "battle_action_menu",
+     "player": {
+      "nickname": "BLASTOISE",
+      "species": "Blastoise"
+     },
+     "foe": {
+      "species": "Nidorino"
+     },
+     "party": {
+      "BLASTOISE": [
+       "Blastoise"
+      ],
+      "DROWZEE": [
+       "Drowzee"
+      ]
+     }
+    },
+    "occ": [
+     {
+      "ordinal": 0,
+      "frame": 264,
+      "mode": "battle",
+      "detail": "battle_message",
+      "text": "BLASTOISE used\nBUBBLE!",
+      "kind": "kept",
+      "delivered": 0
+     },
+     {
+      "ordinal": 1,
+      "frame": 433,
+      "mode": "battle",
+      "detail": "battle_message",
+      "text": "A critical hit!",
+      "kind": "kept",
+      "delivered": 1
+     },
+     {
+      "ordinal": 2,
+      "frame": 469,
+      "mode": "battle",
+      "detail": "battle_message",
+      "text": "Foe NIDORINO\nfainted!",
+      "kind": "kept",
+      "delivered": 2
+     },
+     {
+      "ordinal": 3,
+      "frame": 552,
+      "mode": "battle",
+      "detail": "battle_message",
+      "text": "BLASTOISE gained\n454 EXP. Points!",
+      "kind": "kept",
+      "delivered": 3
+     },
+     {
+      "ordinal": 4,
+      "frame": 637,
+      "mode": "battle",
+      "detail": "battle_message",
+      "text": "Player defeated\nYOUNGSTER DAVE!",
+      "kind": "kept",
+      "delivered": 4
+     },
+     {
+      "ordinal": 5,
+      "frame": 675,
+      "mode": "battle",
+      "detail": "battle_message",
+      "text": "Bye-bye!\nThank you, and good-bye!",
+      "kind": "kept",
+      "delivered": 5
+     },
+     {
+      "ordinal": 6,
+      "frame": 847,
+      "mode": "battle",
+      "detail": "battle_message",
+      "text": "RED got \u00a5288\nfor winning!",
+      "kind": "kept",
+      "delivered": 6
+     }
+    ]
+   },
+   {
+    "id": [
+     "b2",
+     7297
+    ],
+    "battles": [
+     2
+    ],
+    "ctx": {
+     "mode": "overworld",
+     "detail": "free",
+     "player": null,
+     "foe": null,
+     "party": {
+      "BLASTOISE": [
+       "Blastoise"
+      ],
+      "DROWZEE": [
+       "Drowzee"
+      ]
+     }
+    },
+    "occ": [
+     {
+      "ordinal": 0,
+      "frame": 1389,
+      "mode": "other",
+      "detail": "dialog",
+      "text": "Watch out for live wires!",
+      "kind": "kept",
+      "delivered": 0
+     },
+     {
+      "ordinal": 1,
+      "frame": 1430,
+      "mode": "battle",
+      "detail": "battle_message",
+      "text": "ENGINEER BERNIE\nwould like to battle!",
+      "kind": "kept",
+      "delivered": 1
+     },
+     {
+      "ordinal": 2,
+      "frame": 1611,
+      "mode": "battle",
+      "detail": "battle_message",
+      "text": "ENGINEER BERNIE sent\nout MAGNEMITE!",
+      "kind": "kept",
+      "delivered": 2
+     },
+     {
+      "ordinal": 3,
+      "frame": 1783,
+      "mode": "battle",
+      "detail": "battle_message",
+      "text": "Go! BLASTOISE!",
+      "kind": "kept",
+      "delivered": 3
+     }
+    ]
+   },
+   {
+    "id": [
+     "b2",
+     7298
+    ],
+    "battles": [
+     2
+    ],
+    "ctx": {
+     "mode": "battle",
+     "detail": "battle_action_menu",
+     "player": {
+      "nickname": "BLASTOISE",
+      "species": "Blastoise"
+     },
+     "foe": {
+      "species": "Magnemite"
+     },
+     "party": {
+      "BLASTOISE": [
+       "Blastoise"
+      ],
+      "DROWZEE": [
+       "Drowzee"
+      ]
+     }
+    },
+    "occ": [
+     {
+      "ordinal": 0,
+      "frame": 2035,
+      "mode": "battle",
+      "detail": "battle_message",
+      "text": "BLASTOISE used\nBUBBLE!",
+      "kind": "kept",
+      "delivered": 0
+     },
+     {
+      "ordinal": 1,
+      "frame": 2110,
+      "mode": "battle",
+      "detail": "battle_message",
+      "text": "Foe MAGNEMITE used\nSUPERSONIC!",
+      "kind": "kept",
+      "delivered": 1
+     },
+     {
+      "ordinal": 2,
+      "frame": 2214,
+      "mode": "battle",
+      "detail": "battle_message",
+      "text": "BLASTOISE became\nconfused!",
+      "kind": "kept",
+      "delivered": 2
+     },
+     {
+      "ordinal": 3,
+      "frame": 2340,
+      "mode": "battle",
+      "detail": "battle_message",
+      "text": "BLASTOISE is hurt\nby poison!",
+      "kind": "kept",
+      "delivered": 3
+     }
+    ]
+   },
+   {
+    "id": [
+     "b2",
+     7299
+    ],
+    "battles": [
+     2
+    ],
+    "ctx": {
+     "mode": "battle",
+     "detail": "battle_action_menu",
+     "player": {
+      "nickname": "BLASTOISE",
+      "species": "Blastoise"
+     },
+     "foe": {
+      "species": "Magnemite"
+     },
+     "party": {
+      "BLASTOISE": [
+       "Blastoise"
+      ],
+      "DROWZEE": [
+       "Drowzee"
+      ]
+     }
+    },
+    "occ": [
+     {
+      "ordinal": 0,
+      "frame": 2426,
+      "mode": "battle",
+      "detail": "battle_message",
+      "text": "There's no PP left for\nthis move!",
+      "kind": "kept",
+      "delivered": 0
+     }
+    ]
+   }
+  ],
+  "types_seen": {
+   "BUBBLE": {
+    "type": "WATER",
+    "channels": {
+     "screenshot": [
+      "b2",
+      7299
+     ]
+    }
+   }
+  },
+  "cap_dropped": 0
+ }
+}

@@ -675,7 +675,7 @@ class Learned:
 
     def text(self, explorer, here: str | None, now: int, words: Sequence[str] = (), tokens: int = DEFAULT_TOKENS,
              hops: dict[str, int] | None = None, asked: str | None = None,
-             stop_words: Callable[[str, tuple[int, int]], str] | None = None) -> str | None:
+             stop_words: Callable[[str, tuple[int, int]], str] | None = None, foe_line: bool = True) -> str | None:
         """The section (see the module docstring), or None when nothing is known yet.
 
         ``explorer``: the exploration memory (``explore.Explorer``) or None; ``here``: the map key the
@@ -692,7 +692,8 @@ class Learned:
         hidden: dict[str, int] = {}
 
         # Battles
-        now_line = self._foe_line(foe_now, moves_now, now, full=True) if foe_now else None
+        # foe_line False (WP8.52): the matchup line in the facts replaces the line on the foe now
+        now_line = self._foe_line(foe_now, moves_now, now, full=True) if foe_now and foe_line else None
         if now_line:
             lines.append(_Line("Battles", 100, now_line))
         judged = self._move_lines(moves_now, foe_now)

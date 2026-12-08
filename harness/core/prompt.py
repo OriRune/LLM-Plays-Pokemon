@@ -1644,17 +1644,24 @@ def _place_notes_section(knowledge: KnowledgeBase, place: str | None,
 
 
 def shown_facts(switches: HelpConfig, observation: Observation, battle_record: str | None = None,
-                catch_facts: Mapping[str, Any] | None = None, remedy: str | None = None) -> str:
+                catch_facts: Mapping[str, Any] | None = None, remedy: str | None = None,
+                matchup: dict[str, Any] | None = None) -> str:
     """The facts block a turn's prompt shows under ``ram_facts``: ``battle_record`` (the adapter's facts with the
     record of wild battles fought while catching, WP8.45) under ``battle_record`` with ``knowledge_base``, else
     ``observation.facts_text``. Under ``catch_facts`` (WP8.53) the adapter's facts with its catch lines (after the
-    record's lines when those are shown); under ``remedy_record`` (WP8.55) the remedy line at the end."""
+    record's lines when those are shown); under ``matchup_record`` (WP8.52) the matchup line after the battle rows
+    and the rows of ``matchup["after"]`` that follow them (``with_matchup``); under ``remedy_record`` (WP8.55) the
+    remedy line at the end."""
     record_shown = bool(battle_record and getattr(switches, "battle_record", False) and switches.knowledge_base)
     text = battle_record if record_shown else (observation.facts_text or "")
     # --- WP8.53, WP8.55 ---
     catch = _catch_facts_text(switches, catch_facts, record_shown)
     if catch is not None:
         text = catch
+    if matchup is not None and getattr(switches, "matchup_record", False) and switches.dialog_text:   # WP8.52
+        inserted = with_matchup(text, matchup)
+        if inserted is not None:
+            text = inserted
     if remedy and remedy.strip() and getattr(switches, "remedy_record", False):
         text = f"{text.rstrip()}\n{clean_line(remedy)}" if text.strip() else clean_line(remedy)
     # --- end WP8.53, WP8.55 ---
@@ -1678,10 +1685,32 @@ def shown_catch_facts(config, catch_facts: Mapping[str, Any] | None) -> str | No
     return "\n".join(catch_facts["lines"])
 
 
-def shown_every_turn(switches: HelpConfig, observation: Observation) -> str:
+def with_matchup(facts: str, matchup: dict[str, Any]) -> str | None:
+    """``facts`` with the matchup line (WP8.52) right after its ``anchor`` row (the adapter's last opponent or
+    active row) and after the rows of ``after`` that follow it (``battle_record``'s lines); None when there is no
+    line or the anchor is not in ``facts``."""
+    line, anchor = matchup.get("line"), matchup.get("anchor")
+    if not isinstance(line, str) or not line.strip() or not isinstance(anchor, str):
+        return None
+    rows = facts.split("\n")
+    if anchor not in rows:
+        return None
+    at = len(rows) - 1 - rows[::-1].index(anchor) + 1
+    after = set(matchup.get("after") or ())
+    while at < len(rows) and rows[at] in after:
+        at += 1
+    return "\n".join([*rows[:at], clean_line(line), *rows[at:]])
+
+
+def shown_every_turn(switches: HelpConfig, observation: Observation, also: Sequence[str] = ()) -> str:
     """The text a memory write is checked against for restating (``memory.restate_share``): the facts
-    block when ``ram_facts`` shows it, else nothing (and the rule does nothing)."""
-    return (observation.facts_text or "") if switches.ram_facts else ""
+    block when ``ram_facts`` shows it, else nothing (and the rule does nothing). ``also``: lines the prompt
+    inserted into the facts that turn (WP8.52: the matchup line when it rendered), so that a copy is refused."""
+    if not switches.ram_facts:
+        return ""
+    facts = observation.facts_text or ""
+    extra = [a for a in also if a]
+    return "\n".join([facts, *extra]) if extra else facts
 
 
 # --------------------------------------------------------------------------
@@ -1722,7 +1751,7 @@ SECTION_SWITCHES: dict[str, str | None] = {
 """The help switch that adds each part of a turn's prompt (None: always there, or added by the operator). The
 tips section is also shown, without the switch, while the operator has tips. The lines of ``claim_check`` and
 ``clues`` have no part of their own: they sit in the goals, the memory, the notes and the result; nor do those of
-``battle_record``, which sit in the facts, nor the line of ``goal_tie``, which sits after the exploration target's
+``battle_record`` and ``matchup_record`` (WP8.52), which sit in the facts, nor the line of ``goal_tie``, which sits after the exploration target's
 (in "Explored so far", or in "Your goals" under ``prompt.target_with_goals``)."""
 
 
@@ -1852,6 +1881,7 @@ def build_prompt(
     journey: str | None = None,
     catch_facts: Mapping[str, Any] | None = None,
     remedy: str | None = None,
+    matchup: dict[str, Any] | None = None,
 ) -> Prompt:
     """Assemble one turn's prompt. See the module docstring for the layout.
 
@@ -1869,6 +1899,9 @@ def build_prompt(
     without and with the battle record's lines), shown in place of the facts only under ``catch_facts``;
     ``remedy`` (WP8.55) is the adapter's remedy line, put at the end of the facts only under ``remedy_record``.
     None or the switches off: the facts as before, byte for byte.
+    ``matchup`` (WP8.52) is the adapter's ``matchup_line`` answer for this decision reading (``{"line", "anchor"}``,
+    plus ``after``: the rows of ``battle_record`` shown after the anchor), its line put into the facts only under
+    ``matchup_record`` (``with_matchup``); None or the switch off: nothing.
 
     ``battle_record`` (WP8.45) is the adapter's ``battle_record`` facts block for this turn (the facts with the
     record of the player's own wild battles fought while catching in them), shown in place of
@@ -2016,7 +2049,7 @@ def build_prompt(
 
     if switches.ram_facts:
         head.append(("facts", _section("Facts", shown_facts(switches, observation, battle_record, catch_facts,
-                                                            remedy).strip()
+                                                            remedy, matchup).strip()
                                        or NONE_MARKER)))
 
     if switches.tile_grid:

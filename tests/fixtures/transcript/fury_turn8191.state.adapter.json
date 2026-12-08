@@ -1,0 +1,1289 @@
+{
+ "version": 1,
+ "milestones_at_start": [
+  "boulder_badge",
+  "left_house",
+  "parcel_obtained",
+  "pokedex_obtained",
+  "reached_pewter_city",
+  "reached_viridian_city",
+  "rival_battle_done",
+  "starter_obtained"
+ ],
+ "milestones_reached": [],
+ "settled": true,
+ "settle_how": "idle",
+ "transcript": {
+  "version": 1,
+  "branch": "b2",
+  "branches": [
+   "b1",
+   "b2"
+  ],
+  "count": 4,
+  "open": 4,
+  "battles": [
+   {
+    "n": 1,
+    "act_open": 7645,
+    "act_close": 7650,
+    "trainer": false,
+    "double": false,
+    "demo": false,
+    "outcome": "won",
+    "branch": "b2"
+   },
+   {
+    "n": 2,
+    "act_open": 7663,
+    "act_close": 7666,
+    "trainer": false,
+    "double": false,
+    "demo": false,
+    "outcome": "won",
+    "branch": "b2"
+   },
+   {
+    "n": 3,
+    "act_open": 7668,
+    "act_close": 7675,
+    "trainer": true,
+    "double": false,
+    "demo": false,
+    "outcome": "won",
+    "branch": "b2"
+   },
+   {
+    "n": 4,
+    "act_open": 7683,
+    "act_close": null,
+    "trainer": false,
+    "double": false,
+    "demo": false,
+    "outcome": null,
+    "branch": "b2"
+   }
+  ],
+  "entries": [
+   {
+    "id": [
+     "b2",
+     7645
+    ],
+    "battles": [
+     1
+    ],
+    "ctx": {
+     "mode": "overworld",
+     "detail": "free",
+     "player": null,
+     "foe": null,
+     "party": {
+      "BLASTOISE": [
+       "Blastoise"
+      ],
+      "SPEAROW": [
+       "Spearow"
+      ]
+     }
+    },
+    "occ": [
+     {
+      "ordinal": 0,
+      "frame": 385,
+      "mode": "battle",
+      "detail": "battle_message",
+      "text": "Wild EKANS appeared!",
+      "kind": "kept",
+      "delivered": 0
+     },
+     {
+      "ordinal": 1,
+      "frame": 665,
+      "mode": "battle",
+      "detail": "battle_message",
+      "text": "Go! BLASTOISE!",
+      "kind": "kept",
+      "delivered": 1
+     },
+     {
+      "ordinal": 2,
+      "frame": 789,
+      "mode": "battle",
+      "detail": "battle_message",
+      "text": "Wild EKANS's INTIMIDATE\ncuts BLASTOISE's ATTACK!",
+      "kind": "kept",
+      "delivered": 2
+     }
+    ]
+   },
+   {
+    "id": [
+     "b2",
+     7646
+    ],
+    "battles": [
+     1
+    ],
+    "ctx": {
+     "mode": "battle",
+     "detail": "battle_action_menu",
+     "player": {
+      "nickname": "BLASTOISE",
+      "species": "Blastoise"
+     },
+     "foe": {
+      "species": "Ekans"
+     },
+     "party": {
+      "BLASTOISE": [
+       "Blastoise"
+      ],
+      "SPEAROW": [
+       "Spearow"
+      ]
+     }
+    },
+    "occ": [
+     {
+      "ordinal": 0,
+      "frame": 1273,
+      "mode": "battle",
+      "detail": "battle_message",
+      "text": "RED used\nPOK\u00e9 BALL!",
+      "kind": "kept",
+      "delivered": 0
+     },
+     {
+      "ordinal": 1,
+      "frame": 1378,
+      "mode": "battle",
+      "detail": "battle_message",
+      "text": "Aww!\nIt appeared to be caught!",
+      "kind": "kept",
+      "delivered": 1
+     },
+     {
+      "ordinal": 2,
+      "frame": 1486,
+      "mode": "battle",
+      "detail": "battle_message",
+      "text": "Wild EKANS used\nWRAP!",
+      "kind": "kept",
+      "delivered": 2
+     },
+     {
+      "ordinal": 3,
+      "frame": 1632,
+      "mode": "battle",
+      "detail": "battle_message",
+      "text": "BLASTOISE was WRAPPED by\nWild EKANS!",
+      "kind": "kept",
+      "delivered": 3
+     },
+     {
+      "ordinal": 4,
+      "frame": 1746,
+      "mode": "battle",
+      "detail": "battle_message",
+      "text": "BLASTOISE is hurt\nby WRAP!",
+      "kind": "kept",
+      "delivered": 4
+     }
+    ]
+   },
+   {
+    "id": [
+     "b2",
+     7647
+    ],
+    "battles": [
+     1
+    ],
+    "ctx": {
+     "mode": "battle",
+     "detail": "battle_action_menu",
+     "player": {
+      "nickname": "BLASTOISE",
+      "species": "Blastoise"
+     },
+     "foe": {
+      "species": "Ekans"
+     },
+     "party": {
+      "BLASTOISE": [
+       "Blastoise"
+      ],
+      "SPEAROW": [
+       "Spearow"
+      ]
+     }
+    },
+    "occ": [
+     {
+      "ordinal": 0,
+      "frame": 2323,
+      "mode": "battle",
+      "detail": "battle_message",
+      "text": "RED used\nPOK\u00e9 BALL!",
+      "kind": "kept",
+      "delivered": 0
+     },
+     {
+      "ordinal": 1,
+      "frame": 2425,
+      "mode": "battle",
+      "detail": "battle_message",
+      "text": "Shoot!\nIt was so close, too!",
+      "kind": "kept",
+      "delivered": 1
+     },
+     {
+      "ordinal": 2,
+      "frame": 2531,
+      "mode": "battle",
+      "detail": "battle_message",
+      "text": "Wild EKANS used\nBITE!",
+      "kind": "kept",
+      "delivered": 2
+     },
+     {
+      "ordinal": 3,
+      "frame": 2659,
+      "mode": "battle",
+      "detail": "battle_message",
+      "text": "A critical hit!",
+      "kind": "kept",
+      "delivered": 3
+     },
+     {
+      "ordinal": 4,
+      "frame": 2774,
+      "mode": "battle",
+      "detail": "battle_message",
+      "text": "BLASTOISE is hurt\nby WRAP!",
+      "kind": "kept",
+      "delivered": 4
+     }
+    ]
+   },
+   {
+    "id": [
+     "b2",
+     7648
+    ],
+    "battles": [
+     1
+    ],
+    "ctx": {
+     "mode": "battle",
+     "detail": "battle_action_menu",
+     "player": {
+      "nickname": "BLASTOISE",
+      "species": "Blastoise"
+     },
+     "foe": {
+      "species": "Ekans"
+     },
+     "party": {
+      "BLASTOISE": [
+       "Blastoise"
+      ],
+      "SPEAROW": [
+       "Spearow"
+      ]
+     }
+    },
+    "occ": [
+     {
+      "ordinal": 0,
+      "frame": 3234,
+      "mode": "battle",
+      "detail": "battle_message",
+      "text": "RED used\nPOK\u00e9 BALL!",
+      "kind": "kept",
+      "delivered": 0
+     },
+     {
+      "ordinal": 1,
+      "frame": 3338,
+      "mode": "battle",
+      "detail": "battle_message",
+      "text": "Aww!\nIt appeared to be caught!",
+      "kind": "kept",
+      "delivered": 1
+     },
+     {
+      "ordinal": 2,
+      "frame": 3490,
+      "mode": "battle",
+      "detail": "battle_message",
+      "text": "Wild EKANS used\nBITE!",
+      "kind": "kept",
+      "delivered": 2
+     },
+     {
+      "ordinal": 3,
+      "frame": 3605,
+      "mode": "battle",
+      "detail": "battle_message",
+      "text": "BLASTOISE is hurt\nby WRAP!",
+      "kind": "kept",
+      "delivered": 3
+     }
+    ]
+   },
+   {
+    "id": [
+     "b2",
+     7649
+    ],
+    "battles": [
+     1
+    ],
+    "ctx": {
+     "mode": "battle",
+     "detail": "battle_action_menu",
+     "player": {
+      "nickname": "BLASTOISE",
+      "species": "Blastoise"
+     },
+     "foe": {
+      "species": "Ekans"
+     },
+     "party": {
+      "BLASTOISE": [
+       "Blastoise"
+      ],
+      "SPEAROW": [
+       "Spearow"
+      ]
+     }
+    },
+    "occ": [
+     {
+      "ordinal": 0,
+      "frame": 4123,
+      "mode": "battle",
+      "detail": "battle_message",
+      "text": "RED used\nPOK\u00e9 BALL!",
+      "kind": "kept",
+      "delivered": 0
+     },
+     {
+      "ordinal": 1,
+      "frame": 4218,
+      "mode": "battle",
+      "detail": "battle_message",
+      "text": "Aargh!\nAlmost had it!",
+      "kind": "kept",
+      "delivered": 1
+     },
+     {
+      "ordinal": 2,
+      "frame": 4324,
+      "mode": "battle",
+      "detail": "battle_message",
+      "text": "Wild EKANS used\nBITE!",
+      "kind": "kept",
+      "delivered": 2
+     },
+     {
+      "ordinal": 3,
+      "frame": 4452,
+      "mode": "battle",
+      "detail": "battle_message",
+      "text": "A critical hit!",
+      "kind": "kept",
+      "delivered": 3
+     },
+     {
+      "ordinal": 4,
+      "frame": 4566,
+      "mode": "battle",
+      "detail": "battle_message",
+      "text": "BLASTOISE is hurt\nby WRAP!",
+      "kind": "kept",
+      "delivered": 4
+     }
+    ]
+   },
+   {
+    "id": [
+     "b2",
+     7650
+    ],
+    "battles": [
+     1
+    ],
+    "ctx": {
+     "mode": "battle",
+     "detail": "battle_action_menu",
+     "player": {
+      "nickname": "BLASTOISE",
+      "species": "Blastoise"
+     },
+     "foe": {
+      "species": "Ekans"
+     },
+     "party": {
+      "BLASTOISE": [
+       "Blastoise"
+      ],
+      "SPEAROW": [
+       "Spearow"
+      ]
+     }
+    },
+    "occ": [
+     {
+      "ordinal": 0,
+      "frame": 4896,
+      "mode": "battle",
+      "detail": "battle_message",
+      "text": "BLASTOISE used\nWATER GUN!",
+      "kind": "kept",
+      "delivered": 0
+     },
+     {
+      "ordinal": 1,
+      "frame": 4931,
+      "mode": "battle",
+      "detail": "battle_message",
+      "text": "Wild EKANS\nfainted!",
+      "kind": "kept",
+      "delivered": 1
+     },
+     {
+      "ordinal": 2,
+      "frame": 5086,
+      "mode": "battle",
+      "detail": "battle_message",
+      "text": "BLASTOISE gained\n124 EXP. Points!",
+      "kind": "kept",
+      "delivered": 2
+     }
+    ]
+   },
+   {
+    "id": [
+     "b2",
+     7663
+    ],
+    "battles": [
+     2
+    ],
+    "ctx": {
+     "mode": "overworld",
+     "detail": "free",
+     "player": null,
+     "foe": null,
+     "party": {
+      "SPEAROW": [
+       "Spearow"
+      ],
+      "BLASTOISE": [
+       "Blastoise"
+      ]
+     }
+    },
+    "occ": [
+     {
+      "ordinal": 0,
+      "frame": 6319,
+      "mode": "battle",
+      "detail": "battle_message",
+      "text": "Wild EKANS appeared!",
+      "kind": "kept",
+      "delivered": 0
+     },
+     {
+      "ordinal": 1,
+      "frame": 6592,
+      "mode": "battle",
+      "detail": "battle_message",
+      "text": "Go! SPEAROW!",
+      "kind": "kept",
+      "delivered": 1
+     },
+     {
+      "ordinal": 2,
+      "frame": 6714,
+      "mode": "battle",
+      "detail": "battle_message",
+      "text": "Wild EKANS's INTIMIDATE\ncuts SPEAROW's ATTACK!",
+      "kind": "kept",
+      "delivered": 2
+     }
+    ]
+   },
+   {
+    "id": [
+     "b2",
+     7664
+    ],
+    "battles": [
+     2
+    ],
+    "ctx": {
+     "mode": "battle",
+     "detail": "battle_action_menu",
+     "player": {
+      "nickname": "SPEAROW",
+      "species": "Spearow"
+     },
+     "foe": {
+      "species": "Ekans"
+     },
+     "party": {
+      "SPEAROW": [
+       "Spearow"
+      ],
+      "BLASTOISE": [
+       "Blastoise"
+      ]
+     }
+    },
+    "occ": []
+   },
+   {
+    "id": [
+     "b2",
+     7665
+    ],
+    "battles": [
+     2
+    ],
+    "ctx": {
+     "mode": "battle",
+     "detail": "party_submenu",
+     "player": {
+      "nickname": "SPEAROW",
+      "species": "Spearow"
+     },
+     "foe": {
+      "species": "Ekans"
+     },
+     "party": {
+      "SPEAROW": [
+       "Spearow"
+      ],
+      "BLASTOISE": [
+       "Blastoise"
+      ]
+     }
+    },
+    "occ": [
+     {
+      "ordinal": 0,
+      "frame": 7007,
+      "mode": "battle",
+      "detail": "battle_message",
+      "text": "SPEAROW, that's enough!\nCome back!",
+      "kind": "kept",
+      "delivered": 0
+     },
+     {
+      "ordinal": 1,
+      "frame": 7148,
+      "mode": "battle",
+      "detail": "battle_message",
+      "text": "Go! BLASTOISE!",
+      "kind": "kept",
+      "delivered": 1
+     },
+     {
+      "ordinal": 2,
+      "frame": 7256,
+      "mode": "battle",
+      "detail": "battle_message",
+      "text": "Wild EKANS used\nWRAP!",
+      "kind": "kept",
+      "delivered": 2
+     },
+     {
+      "ordinal": 3,
+      "frame": 7402,
+      "mode": "battle",
+      "detail": "battle_message",
+      "text": "BLASTOISE was WRAPPED by\nWild EKANS!",
+      "kind": "kept",
+      "delivered": 3
+     },
+     {
+      "ordinal": 4,
+      "frame": 7517,
+      "mode": "battle",
+      "detail": "battle_message",
+      "text": "BLASTOISE is hurt\nby WRAP!",
+      "kind": "kept",
+      "delivered": 4
+     }
+    ]
+   },
+   {
+    "id": [
+     "b2",
+     7666
+    ],
+    "battles": [
+     2
+    ],
+    "ctx": {
+     "mode": "battle",
+     "detail": "battle_action_menu",
+     "player": {
+      "nickname": "BLASTOISE",
+      "species": "Blastoise"
+     },
+     "foe": {
+      "species": "Ekans"
+     },
+     "party": {
+      "SPEAROW": [
+       "Spearow"
+      ],
+      "BLASTOISE": [
+       "Blastoise"
+      ]
+     }
+    },
+    "occ": [
+     {
+      "ordinal": 0,
+      "frame": 7822,
+      "mode": "battle",
+      "detail": "battle_message",
+      "text": "BLASTOISE used\nWATER GUN!",
+      "kind": "kept",
+      "delivered": 0
+     },
+     {
+      "ordinal": 1,
+      "frame": 7857,
+      "mode": "battle",
+      "detail": "battle_message",
+      "text": "Wild EKANS\nfainted!",
+      "kind": "kept",
+      "delivered": 1
+     },
+     {
+      "ordinal": 2,
+      "frame": 7895,
+      "mode": "battle",
+      "detail": "battle_message",
+      "text": "SPEAROW gained\n62 EXP. Points!",
+      "kind": "kept",
+      "delivered": 2
+     },
+     {
+      "ordinal": 3,
+      "frame": 8048,
+      "mode": "battle",
+      "detail": "battle_message",
+      "text": "BLASTOISE gained\n62 EXP. Points!",
+      "kind": "kept",
+      "delivered": 3
+     }
+    ]
+   },
+   {
+    "id": [
+     "b2",
+     7668
+    ],
+    "battles": [
+     3
+    ],
+    "ctx": {
+     "mode": "overworld",
+     "detail": "free",
+     "player": null,
+     "foe": null,
+     "party": {
+      "SPEAROW": [
+       "Spearow"
+      ],
+      "BLASTOISE": [
+       "Blastoise"
+      ]
+     }
+    },
+    "occ": [
+     {
+      "ordinal": 0,
+      "frame": 8625,
+      "mode": "other",
+      "detail": "dialog",
+      "text": "Win, lose, or draw!",
+      "kind": "kept",
+      "delivered": 0
+     },
+     {
+      "ordinal": 1,
+      "frame": 8661,
+      "mode": "battle",
+      "detail": "battle_message",
+      "text": "GAMER HUGO\nwould like to battle!",
+      "kind": "kept",
+      "delivered": 1
+     },
+     {
+      "ordinal": 2,
+      "frame": 8813,
+      "mode": "battle",
+      "detail": "battle_message",
+      "text": "GAMER HUGO sent\nout POLIWAG!",
+      "kind": "kept",
+      "delivered": 2
+     },
+     {
+      "ordinal": 3,
+      "frame": 8973,
+      "mode": "battle",
+      "detail": "battle_message",
+      "text": "Go! SPEAROW!",
+      "kind": "kept",
+      "delivered": 3
+     }
+    ]
+   },
+   {
+    "id": [
+     "b2",
+     7669
+    ],
+    "battles": [
+     3
+    ],
+    "ctx": {
+     "mode": "battle",
+     "detail": "battle_action_menu",
+     "player": {
+      "nickname": "SPEAROW",
+      "species": "Spearow"
+     },
+     "foe": {
+      "species": "Poliwag"
+     },
+     "party": {
+      "SPEAROW": [
+       "Spearow"
+      ],
+      "BLASTOISE": [
+       "Blastoise"
+      ]
+     }
+    },
+    "occ": []
+   },
+   {
+    "id": [
+     "b2",
+     7670
+    ],
+    "battles": [
+     3
+    ],
+    "ctx": {
+     "mode": "battle",
+     "detail": "party_submenu",
+     "player": {
+      "nickname": "SPEAROW",
+      "species": "Spearow"
+     },
+     "foe": {
+      "species": "Poliwag"
+     },
+     "party": {
+      "SPEAROW": [
+       "Spearow"
+      ],
+      "BLASTOISE": [
+       "Blastoise"
+      ]
+     }
+    },
+    "occ": [
+     {
+      "ordinal": 0,
+      "frame": 9261,
+      "mode": "battle",
+      "detail": "battle_message",
+      "text": "SPEAROW, that's enough!\nCome back!",
+      "kind": "kept",
+      "delivered": 0
+     },
+     {
+      "ordinal": 1,
+      "frame": 9407,
+      "mode": "battle",
+      "detail": "battle_message",
+      "text": "Go! BLASTOISE!",
+      "kind": "kept",
+      "delivered": 1
+     },
+     {
+      "ordinal": 2,
+      "frame": 9514,
+      "mode": "battle",
+      "detail": "battle_message",
+      "text": "Foe POLIWAG used\nBUBBLE!",
+      "kind": "kept",
+      "delivered": 2
+     },
+     {
+      "ordinal": 3,
+      "frame": 9682,
+      "mode": "battle",
+      "detail": "battle_message",
+      "text": "It's not very effective\u2026",
+      "kind": "kept",
+      "delivered": 3
+     },
+     {
+      "ordinal": 4,
+      "frame": 9787,
+      "mode": "battle",
+      "detail": "battle_message",
+      "text": "BLASTOISE's SPEED\nfell!",
+      "kind": "kept",
+      "delivered": 4
+     }
+    ]
+   },
+   {
+    "id": [
+     "b2",
+     7671
+    ],
+    "battles": [
+     3
+    ],
+    "ctx": {
+     "mode": "battle",
+     "detail": "battle_action_menu",
+     "player": {
+      "nickname": "BLASTOISE",
+      "species": "Blastoise"
+     },
+     "foe": {
+      "species": "Poliwag"
+     },
+     "party": {
+      "SPEAROW": [
+       "Spearow"
+      ],
+      "BLASTOISE": [
+       "Blastoise"
+      ]
+     }
+    },
+    "occ": [
+     {
+      "ordinal": 0,
+      "frame": 9907,
+      "mode": "battle",
+      "detail": "battle_message",
+      "text": "BLASTOISE used\nWATER GUN!",
+      "kind": "kept",
+      "delivered": 0
+     },
+     {
+      "ordinal": 1,
+      "frame": 10037,
+      "mode": "battle",
+      "detail": "battle_message",
+      "text": "Foe POLIWAG's WATER ABSORB\nmade WATER GUN useless!",
+      "kind": "kept",
+      "delivered": 1
+     },
+     {
+      "ordinal": 2,
+      "frame": 10144,
+      "mode": "battle",
+      "detail": "battle_message",
+      "text": "Foe POLIWAG used\nBUBBLE!",
+      "kind": "kept",
+      "delivered": 2
+     },
+     {
+      "ordinal": 3,
+      "frame": 10251,
+      "mode": "battle",
+      "detail": "battle_message",
+      "text": "It's not very effective\u2026",
+      "kind": "kept",
+      "delivered": 3
+     }
+    ]
+   },
+   {
+    "id": [
+     "b2",
+     7672
+    ],
+    "battles": [
+     3
+    ],
+    "ctx": {
+     "mode": "battle",
+     "detail": "battle_action_menu",
+     "player": {
+      "nickname": "BLASTOISE",
+      "species": "Blastoise"
+     },
+     "foe": {
+      "species": "Poliwag"
+     },
+     "party": {
+      "SPEAROW": [
+       "Spearow"
+      ],
+      "BLASTOISE": [
+       "Blastoise"
+      ]
+     }
+    },
+    "occ": [
+     {
+      "ordinal": 0,
+      "frame": 10550,
+      "mode": "battle",
+      "detail": "battle_message",
+      "text": "BLASTOISE used\nTACKLE!",
+      "kind": "kept",
+      "delivered": 0
+     },
+     {
+      "ordinal": 1,
+      "frame": 10586,
+      "mode": "battle",
+      "detail": "battle_message",
+      "text": "Foe POLIWAG\nfainted!",
+      "kind": "kept",
+      "delivered": 1
+     },
+     {
+      "ordinal": 2,
+      "frame": 10625,
+      "mode": "battle",
+      "detail": "battle_message",
+      "text": "SPEAROW gained\n148 EXP. Points!",
+      "kind": "kept",
+      "delivered": 2
+     },
+     {
+      "ordinal": 3,
+      "frame": 10708,
+      "mode": "battle",
+      "detail": "battle_message",
+      "text": "BLASTOISE gained\n148 EXP. Points!",
+      "kind": "kept",
+      "delivered": 3
+     },
+     {
+      "ordinal": 4,
+      "frame": 10744,
+      "mode": "battle",
+      "detail": "battle_message",
+      "text": "GAMER HUGO is\nabout to use HORSEA.",
+      "kind": "kept",
+      "delivered": 4
+     },
+     {
+      "ordinal": 5,
+      "frame": 10771,
+      "mode": "battle",
+      "detail": "battle_yes_no",
+      "text": "Will RED change\nPOK\u00e9MON?",
+      "kind": "end",
+      "delivered": "dialog"
+     }
+    ]
+   },
+   {
+    "id": [
+     "b2",
+     7673
+    ],
+    "battles": [
+     3
+    ],
+    "ctx": {
+     "mode": "battle",
+     "detail": "battle_yes_no",
+     "player": {
+      "nickname": "BLASTOISE",
+      "species": "Blastoise"
+     },
+     "foe": {
+      "species": "Poliwag"
+     },
+     "party": {
+      "SPEAROW": [
+       "Spearow"
+      ],
+      "BLASTOISE": [
+       "Blastoise"
+      ]
+     }
+    },
+    "occ": [
+     {
+      "ordinal": 0,
+      "frame": null,
+      "mode": "battle",
+      "detail": "battle_yes_no",
+      "text": "Will RED change\nPOK\u00e9MON?",
+      "kind": "start",
+      "delivered": "start_boundary"
+     },
+     {
+      "ordinal": 1,
+      "frame": 11006,
+      "mode": "battle",
+      "detail": "battle_message",
+      "text": "GAMER HUGO sent\nout HORSEA!",
+      "kind": "kept",
+      "delivered": 0
+     }
+    ]
+   },
+   {
+    "id": [
+     "b2",
+     7674
+    ],
+    "battles": [
+     3
+    ],
+    "ctx": {
+     "mode": "battle",
+     "detail": "battle_action_menu",
+     "player": {
+      "nickname": "BLASTOISE",
+      "species": "Blastoise"
+     },
+     "foe": {
+      "species": "Horsea"
+     },
+     "party": {
+      "SPEAROW": [
+       "Spearow"
+      ],
+      "BLASTOISE": [
+       "Blastoise"
+      ]
+     }
+    },
+    "occ": [
+     {
+      "ordinal": 0,
+      "frame": 11208,
+      "mode": "battle",
+      "detail": "battle_message",
+      "text": "BLASTOISE used\nTACKLE!",
+      "kind": "kept",
+      "delivered": 0
+     },
+     {
+      "ordinal": 1,
+      "frame": 11353,
+      "mode": "battle",
+      "detail": "battle_message",
+      "text": "Foe HORSEA used\nSMOKESCREEN!",
+      "kind": "kept",
+      "delivered": 1
+     },
+     {
+      "ordinal": 2,
+      "frame": 11459,
+      "mode": "battle",
+      "detail": "battle_message",
+      "text": "BLASTOISE's accuracy\nfell!",
+      "kind": "kept",
+      "delivered": 2
+     }
+    ]
+   },
+   {
+    "id": [
+     "b2",
+     7675
+    ],
+    "battles": [
+     3
+    ],
+    "ctx": {
+     "mode": "battle",
+     "detail": "battle_action_menu",
+     "player": {
+      "nickname": "BLASTOISE",
+      "species": "Blastoise"
+     },
+     "foe": {
+      "species": "Horsea"
+     },
+     "party": {
+      "SPEAROW": [
+       "Spearow"
+      ],
+      "BLASTOISE": [
+       "Blastoise"
+      ]
+     }
+    },
+    "occ": [
+     {
+      "ordinal": 0,
+      "frame": 11689,
+      "mode": "battle",
+      "detail": "battle_message",
+      "text": "BLASTOISE used\nTACKLE!",
+      "kind": "kept",
+      "delivered": 0
+     },
+     {
+      "ordinal": 1,
+      "frame": 11725,
+      "mode": "battle",
+      "detail": "battle_message",
+      "text": "Foe HORSEA\nfainted!",
+      "kind": "kept",
+      "delivered": 1
+     },
+     {
+      "ordinal": 2,
+      "frame": 11805,
+      "mode": "battle",
+      "detail": "battle_message",
+      "text": "BLASTOISE gained\n319 EXP. Points!",
+      "kind": "kept",
+      "delivered": 2
+     },
+     {
+      "ordinal": 3,
+      "frame": 11886,
+      "mode": "battle",
+      "detail": "battle_message",
+      "text": "Player defeated\nGAMER HUGO!",
+      "kind": "kept",
+      "delivered": 3
+     },
+     {
+      "ordinal": 4,
+      "frame": 11915,
+      "mode": "battle",
+      "detail": "battle_message",
+      "text": "Atcha!\nDidn't go my way!",
+      "kind": "kept",
+      "delivered": 4
+     },
+     {
+      "ordinal": 5,
+      "frame": 12088,
+      "mode": "battle",
+      "detail": "battle_message",
+      "text": "RED got \u00a51296\nfor winning!",
+      "kind": "kept",
+      "delivered": 5
+     }
+    ]
+   },
+   {
+    "id": [
+     "b2",
+     7683
+    ],
+    "battles": [
+     4
+    ],
+    "ctx": {
+     "mode": "overworld",
+     "detail": "free",
+     "player": null,
+     "foe": null,
+     "party": {
+      "SPEAROW": [
+       "Spearow"
+      ],
+      "BLASTOISE": [
+       "Blastoise"
+      ]
+     }
+    },
+    "occ": [
+     {
+      "ordinal": 0,
+      "frame": 13016,
+      "mode": "battle",
+      "detail": "battle_message",
+      "text": "Wild SPEAROW appeared!",
+      "kind": "kept",
+      "delivered": 0
+     },
+     {
+      "ordinal": 1,
+      "frame": 13175,
+      "mode": "battle",
+      "detail": "battle_message",
+      "text": "Go! SPEAROW!",
+      "kind": "kept",
+      "delivered": 1
+     }
+    ]
+   },
+   {
+    "id": [
+     "b2",
+     7684
+    ],
+    "battles": [
+     4
+    ],
+    "ctx": {
+     "mode": "battle",
+     "detail": "battle_action_menu",
+     "player": {
+      "nickname": "SPEAROW",
+      "species": "Spearow"
+     },
+     "foe": {
+      "species": "Spearow"
+     },
+     "party": {
+      "SPEAROW": [
+       "Spearow"
+      ],
+      "BLASTOISE": [
+       "Blastoise"
+      ]
+     }
+    },
+    "occ": [
+     {
+      "ordinal": 0,
+      "frame": 13352,
+      "mode": "battle",
+      "detail": "battle_message",
+      "text": "SPEAROW used\nPECK!",
+      "kind": "kept",
+      "delivered": 0
+     },
+     {
+      "ordinal": 1,
+      "frame": 13490,
+      "mode": "battle",
+      "detail": "battle_message",
+      "text": "Wild SPEAROW used\nPECK!",
+      "kind": "kept",
+      "delivered": 1
+     }
+    ]
+   }
+  ],
+  "types_seen": {},
+  "cap_dropped": 0
+ }
+}

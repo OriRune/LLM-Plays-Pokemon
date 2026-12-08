@@ -382,7 +382,8 @@ from harness.core.memory import (
 from harness.core.operator import read_commands, write_status
 from harness.core.model_client import ModelError, ModelResponse
 from harness.core.prompt import (
-    ReflectionReason, build_prompt, build_reflection_prompt, escalation_text, shown_every_turn,
+    ReflectionReason, build_prompt, build_reflection_prompt, escalation_text, shown_every_turn, shown_facts,
+    with_matchup,
 )
 from harness.core.prompt import EXPLORE_UNAVAILABLE_TEXT
 from harness.core.reply import (
@@ -1366,6 +1367,7 @@ class _Trial:
         self.frames = 0
         self.feedback: str | None = None
         self.seen_text: tuple[str, ...] = ()
+        self._matchup_line: str | None = None   # WP8.52: the matchup line the last prompt showed, if any
         self.last_actions: str | None = None
         self.last_result: str | None = None  # the adapter's result line of the last act (None after a skip)
         self.last_skipped = False
@@ -1725,6 +1727,9 @@ class _Trial:
         said_line = said.get("line") if said else None
         said_shown = bool(said_line and getattr(self.config.help, "said_vs_pressed", False)
                           and self.config.help.action_feedback)
+        matchup, matchup_shown = self._matchup(observation, battle_record, catch_facts)   # WP8.52: every decision
+        if matchup_shown and game_knowledge is not None:
+            game_knowledge = self._game_knowledge(foe_line=False)   # the matchup line replaces the ledger's
         goal_tie = self._goal_tie()               # asked every turn, shown under help.goal_tie (WP8.46)
         # The explore action (help.explore_action): offered on a turn that shows a stuck notice (the
         # nudge, an area notice or an escalation: all in status.nudge or the escalation) and a few after.
@@ -1781,7 +1786,9 @@ class _Trial:
             journey=journey_line,
             catch_facts=catch_facts,
             remedy=remedy.get("line") if remedy else None,
+            matchup=matchup,
         )
+        self._matchup_line = matchup["line"] if matchup_shown and matchup is not None else None   # WP8.52
         self.recall = ()
         self.knowledge_notice = None
         self._commit_clue()
@@ -1881,6 +1888,9 @@ class _Trial:
         if said is not None:
             record.extra["said_vs_pressed"] = {"prompt": {**said, "shown": said_shown}}
         # --- end WP8.53 to WP8.55 ---
+        if matchup is not None:  # logged whatever matchup_record says (WP8.52); only at decision readings
+            record.extra["matchups"] = {**{k: v for k, v in matchup.items() if k != "after"},
+                                        "rendered": matchup_shown, "section": "facts" if matchup_shown else None}
         if goal_tie is not None:  # logged whatever goal_tie says (WP8.46); only on turns with a line
             record.extra["goal_tie"] = {**goal_tie, "shown": shown_goal_tie(self.config, goal_tie["line"]) is not None}
         team, opposing = _members(observation.team), _members(observation.opposing)
@@ -2020,7 +2030,11 @@ class _Trial:
             record.extra["seen_text"] = list(result.seen_text)
             record.extra["act_frames"] = result.frames
             record.extra["settle_capped"] = result.settle_capped
-            record.extra["act_details"] = result.details
+            details = dict(result.details or {})
+            transcript = details.pop("transcript", None)      # WP8.52: the act's battle boxes, logged on their own
+            record.extra["act_details"] = details if transcript is not None else result.details
+            if transcript is not None:
+                record.extra["transcript"] = transcript
             if result.blocked_note is not None:
                 record.extra["blocked_note"] = result.blocked_note  # logged whatever the switches say
             if result.visit_note is not None:
@@ -2685,7 +2699,37 @@ class _Trial:
                 notes[goal] = " ".join(note.split())
         return notes
 
-    def _game_knowledge(self) -> str | None:
+    def _matchup(self, observation: Observation, battle_record: dict[str, Any] | None,
+                 catch_facts: dict[str, Any] | None = None) -> tuple[dict[str, Any] | None, bool]:
+        """The adapter's optional ``matchup_line`` (WP8.52) for this prompt and whether ``build_prompt`` will show
+        its line: ``({"line", "anchor", "after", ...}, shown)``, ``after`` being the ``battle_record`` lines the
+        prompt shows after the anchor. Asked on every prompt whatever the switches say (the adapter answers at the
+        battle's action menu and move list only); the channels it may count types from are the ones this config
+        shows (``dialog_text``, ``screenshot``). A missing method, a malformed answer or any failure gives None; it
+        must read only."""
+        method = getattr(self.adapter, "matchup_line", None)
+        if method is None:
+            return None, False
+        help_ = self.config.help
+        channels = [c for c, on in (("dialog", help_.dialog_text), ("screenshot", help_.screenshot)) if on]
+        try:
+            out = method(channels)
+        except Exception:  # noqa: BLE001 - a broken record must never cost a turn
+            return None, False
+        if not isinstance(out, dict):
+            return None, False
+        record_shown = bool(battle_record and getattr(help_, "battle_record", False) and help_.ram_facts
+                            and help_.knowledge_base)
+        after = list(battle_record["lines"]) if record_shown else []
+        if shown_catch_facts(self.config, catch_facts) is not None:   # WP8.53's lines come after the record's
+            after += list(catch_facts["lines"])
+        out = {**out, "after": after}
+        shown = bool(getattr(help_, "matchup_record", False) and help_.ram_facts and help_.dialog_text
+                     and with_matchup(shown_facts(help_, observation, battle_record.get("facts_text")
+                                                  if battle_record else None, catch_facts), out) is not None)
+        return out, shown
+
+    def _game_knowledge(self, foe_line: bool = True) -> str | None:
         """What the adapter's optional ``game_knowledge`` (WP8.33) says the player has learned in this game,
         ranked by the words of the goals and side goals (and pinned goals), at most
         ``prompt.game_knowledge_tokens`` long. Asked on every prompt whatever the switches say
@@ -2698,7 +2742,10 @@ class _Trial:
         if self.knowledge is not None:
             words = list(self.knowledge.pinned) + list(self.knowledge.goals) + list(self.knowledge.side_goals)
         try:
-            text = method(words, self.config.prompt.game_knowledge_tokens)
+            if foe_line:
+                text = method(words, self.config.prompt.game_knowledge_tokens)
+            else:   # WP8.52: the matchup line rendered, so the ledger leaves out its line on the foe now
+                text = method(words, self.config.prompt.game_knowledge_tokens, foe_line=False)
         except Exception:  # noqa: BLE001 - a broken section must never cost a turn
             return None
         return text if isinstance(text, str) and text.strip() else None
@@ -2886,7 +2933,7 @@ class _Trial:
     def _apply_knowledge(self, turn: int, parsed: ParsedReply, record: TurnRecord, observation: Observation) -> None:
         """Apply a valid reply's goals, done, remember, place note and recall; log and announce them."""
         assert self.knowledge is not None
-        shown = shown_every_turn(self.config.help, observation)
+        shown = shown_every_turn(self.config.help, observation, (self._matchup_line,) if self._matchup_line else ())
         seen = self._game_text(self.seen_text, observation.dialog_text) if self.config.help.goal_ladder else None
         changes = self.knowledge.apply(parsed.goals, parsed.remember, turn, side_goals=parsed.side_goals, shown=shown,
                                        place=observation.location, done=parsed.done, about=self._place_of,

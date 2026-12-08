@@ -611,6 +611,10 @@ class Recipe:
     """The adapter's ledger (``learned``, WP8.33) is rebuilt from the log's turns before the save's first turn only
     (``learned_from_log.learned_prefix``: acts counted with ``acts_in``, the last act ending on the save's own
     reading). Only for a source whose sidecar has no ledger (a game logged before WP8.33)."""
+    transcript_prefix: bool = False
+    """The adapter's battle transcript (``transcript``, WP8.52) is rebuilt from the log's turns before the save's
+    first turn only (``transcript_from_log.transcript_prefix``: branch-aware, acts that may have lost boxes marked
+    ``unknown``). Only for a source whose sidecar has no transcript (a game logged before WP8.52)."""
     note: str = ""
 
 
@@ -990,13 +994,15 @@ def build_one(name: str, recipe: Recipe, from_runs: Path, out_dir: Path) -> list
     for stop in recipe.stops:
         lines.append("  " + add_stop(adapter, stop))
     if (recipe.clear_milestones or recipe.strip_bench_labels or recipe.recap_prefix_turn is not None
-            or recipe.learned_prefix) and not recipe.memory:
-        raise ValueError("clear_milestones, strip_bench_labels, recap_prefix_turn and learned_prefix need a save "
-                         "with memory")
+            or recipe.learned_prefix or recipe.transcript_prefix) and not recipe.memory:
+        raise ValueError("clear_milestones, strip_bench_labels, recap_prefix_turn, learned_prefix and "
+                         "transcript_prefix need a save with memory")
     if recipe.clear_milestones:
         lines.append("  " + clear_conditions(adapter))
     if recipe.learned_prefix:
         lines.append("  " + seed_learned_prefix(adapter, trial_dir, turn + 1, facts, cp))
+    if recipe.transcript_prefix:
+        lines.append("  " + seed_transcript_prefix(adapter, trial_dir, turn + 1, cp))
     if recipe.memory:
         adapter.save_checkpoint(dst)
         source = trial_dir / (recipe.memory_from or recipe.checkpoint)
@@ -1235,6 +1241,23 @@ def seed_learned_prefix(adapter, trial_dir: Path, cut_turn: int, facts: dict[str
     return (f"ledger rebuilt from the log's turns before {cut_turn}: "
             + ", ".join(f"{k} {len(v)}" for k, v in data.items() if isinstance(v, (dict, list)))
             + ("; " + "; ".join(notes) if notes else ""))
+
+
+def seed_transcript_prefix(adapter, trial_dir: Path, cut_turn: int, source: Path) -> str:
+    """Put into ``adapter`` the battle transcript rebuilt from the log's turns before ``cut_turn``
+    (``Recipe.transcript_prefix``, WP8.52). Refused when the source checkpoint's adapter sidecar holds a transcript
+    of its own: use it."""
+    tl = _tool_module("transcript_from_log")
+    own = json.loads(source.with_name(source.name + ".adapter.json").read_text(encoding="utf-8")).get("transcript")
+    if own:
+        raise ValueError("transcript_prefix: the source's sidecar holds a transcript of its own; use it")
+    adapter._ensure_moves()
+    book, notes = tl.transcript_prefix(trial_dir, cut_turn, adapter.transcript.moves)
+    adapter.transcript.load_json(book.to_json())
+    uses, _ = adapter.transcript.derived()
+    ok = sum(1 for u in uses if u["attribution"] == "ok")
+    return (f"transcript rebuilt from the log's turns before {cut_turn}: {len(book.entries)} battle acts, "
+            f"{ok} of {len(uses)} uses usable" + ("; " + "; ".join(notes) if notes else ""))
 
 
 def write_recap_prefix(trial_dir: Path, cut_turn: int, path: Path) -> str:
