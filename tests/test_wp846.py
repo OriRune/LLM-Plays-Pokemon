@@ -281,7 +281,10 @@ def test_the_catch_bench_saves_hold_the_seen_texts_and_give_the_grass_line(rom_p
 def test_the_catch_recipes_rebuild_the_seen_texts():
     from tests.test_bench import bench
     assert all(bench.RECIPES[f"r{i}_route25_catch"].seen_texts_from_log for i in (1, 2, 3))
-    assert not any(r.seen_texts_from_log for k, r in bench.RECIPES.items() if not k.startswith("r"))
+    # since WP5.7 the goal_tie experiment's starts (t*, tp*, g*) rebuild them too; no other recipe does
+    tie = ("t", "g")
+    assert not any(r.seen_texts_from_log for k, r in bench.RECIPES.items()
+                   if not k.startswith("r") and not k.startswith(tie))
 
 
 @pytest.mark.rom
