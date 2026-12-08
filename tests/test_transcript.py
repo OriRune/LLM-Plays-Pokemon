@@ -205,7 +205,8 @@ LOGGED = {
     2110: ([{"button": "A", "count": 2}], 752,
            'Pressed A x2: the move list opened, cursor on TACKLE, then chose TACKLE and battle text appeared. The text was advanced for you (7 boxes), and now a question is waiting. Your Caterpie HP 15→17/21, foe Metapod HP 4%→0% (fainted). Caterpie grew to Lv 6.'),
     2111: ([{"button": "DOWN", "count": 1}, {"button": "A", "count": 1}], 245,
-           'Pressed DOWN, A: cursor is now on NO, then answered NO.'),
+           'Pressed DOWN, A: cursor is now on NO, then answered NO.'   # + the trainer's next Pokemon (Dec 8, 2026):
+           ' Foe Metapod left the battle and foe Caterpie came out (HP 100%).'),
     7806: ([{"button": "UP", "count": 1}, {"button": "A", "count": 1}], 603,
            'Pressed UP, A: cursor is now on TACKLE, then chose TACKLE and battle text appeared. The text was advanced for you (6 boxes), and now a question is waiting. Foe Magnemite HP 3%→0% (fainted).'),
     8191: ([{"choose": "FIGHT"}, {"choose": "FURY ATTACK"}], 707,

@@ -4561,7 +4561,7 @@ def _short_label(label: str) -> str:
     return label.split(" Lv")[0] if " Lv" in label else label
 
 
-def _battle_changes(first: Facts | None, last: Facts | None) -> str | None:
+def _battle_changes(first: Facts | None, last: Facts | None, foe_told: bool = False) -> str | None:
     """HP changes on both sides between two battle readings of the same battle. When the player's
     Pokémon in a battler slot changed (a switch), the one sent out is compared with its party entry
     in ``first`` and the one called back with its party entry in ``last`` (WP7.41: Magikarp sent out
@@ -4577,6 +4577,8 @@ def _battle_changes(first: Facts | None, last: Facts | None) -> str | None:
         if x.personality != y.personality:
             if y.side == "player":
                 parts += _switched_hp(first, last, x, y)
+            elif not foe_told:   # a trainer's next Pokémon (Dec 8, 2026: the result had said nothing, Codex Luna T190)
+                parts.append(f"foe {x.species} left the battle and foe {y.species} came out (HP {y.hp_percent}%)")
             continue
         if y.side == "player" and x.hp != y.hp:
             parts.append(f"your {y.species} HP {x.hp}→{y.hp}/{y.max_hp}" + (" (fainted)" if y.hp == 0 else ""))
@@ -5420,7 +5422,7 @@ def describe(records: list[PressRecord], buttons: list[tuple[Button | WalkTo | G
             line = f"Pressed {_press_list(executed)}: {body}."
     if auto_line:
         line += " " + auto_line
-    extras = _changes(records + auto_records, start, end)
+    extras = _changes(records + auto_records, start, end, foe_told="came out in place of" in line)
     if extras:
         line += " " + " ".join(extras)
     caps = [r for r in records if r.settle.how == "cap" and r.walk is None and r.choose is None and r.typing is None
@@ -5446,7 +5448,7 @@ def _in_order(records: list[PressRecord], pagings: list[PagedRun]) -> list[Press
     return out + records[i:]
 
 
-def _changes(records: list[PressRecord], start: Facts, end: Facts) -> list[str]:
+def _changes(records: list[PressRecord], start: Facts, end: Facts, foe_told: bool = False) -> list[str]:
     """Money, bag, party, level and HP changes over the whole act, as short sentences. None for an act
     that began in the new-game intro (WP7.40): the save blocks held nothing yet, and the money the new
     game starts with is not something that happened."""
@@ -5462,7 +5464,7 @@ def _changes(records: list[PressRecord], start: Facts, end: Facts) -> list[str]:
                 battle_last = f
     if battle_first is None:
         battle_first = next((r.after for r in records if r.after.battle is not None), None)
-    hp = _battle_changes(battle_first, battle_last)
+    hp = _battle_changes(battle_first, battle_last, foe_told)
     if hp:
         out.append(hp[0].upper() + hp[1:] + ".")
     if s0.money != s1.money:
