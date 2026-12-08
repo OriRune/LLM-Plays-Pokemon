@@ -155,10 +155,36 @@ after he handed TM28 back, was the asked line on every prompt for 1,500 turns, a
 'Do what you were asked in Cerulean City: "Bye!"', which the model took (T7151)."""
 
 
+_NOT_MORE = r"(?!(?:to|and|then|so|until|before|when|if|for|at|in|on)\b)"
+_GIFT = re.compile(
+    r"^(?:[A-Z][A-Z .'é]*:\s+)?"
+    r"(?:(?:here|now|so|ok|okay|well|oh|wait|then|just),?\s+)*"
+    r"(?:please,?\s+)?"
+    r"(?:(?:take|have|accept|keep)|(?:i|we)(?:'d| would)? (?:want|like) you to (?:have|take|keep|accept))"
+    r"\s+(?:one|this|these|that|it|them|some|any|a|an|the)\b"
+    rf"(?:\s+{_NOT_MORE}[\w'é]+){{0,3}}"
+    r"(?:\s*,?\s*too|\s+with you|\s+for yourself)?[\s.!?…]*$", re.IGNORECASE)
+"""A sentence that only offers the player something for themselves: "Please, take one!", "Here, take this,
+too.", "I want you to have this!" (WP7.58). The object is a few words with nothing after it that names
+where it goes or what to do ("take it to him", "take this and deliver it", "take this to the BIKE SHOP"
+are errands). In the Dec 6, 2026 runs the Vermilion Pokémon Center's "Please, take one!" (a VS SEEKER)
+was the asked line on about 730 prompts and the goal menu made it goal 1. Words of the language, no item
+named."""
+
+
+def _without_gifts(text: str) -> str:
+    """``text`` with its gift sentences (``_GIFT``) taken out."""
+    parts = re.split(r"(?<=[.!?…])\s+", text)
+    if len(parts) == 1 and not _GIFT.match(text):
+        return text
+    return " ".join(p for p in parts if not _GIFT.match(p))
+
+
 def _asks(text: str) -> bool:
     """A box (or sentence) asks or tells the player to do something (``_ASKS``), "get moving" of the
-    speaker's own leaving not counted (``_OWN_MOVING``)."""
-    return bool(_ASKS.search(_OWN_MOVING.sub(" ", text)))
+    speaker's own leaving not counted (``_OWN_MOVING``) and an offer of something for the player alone
+    not counted (``_GIFT``)."""
+    return bool(_ASKS.search(_OWN_MOVING.sub(" ", _without_gifts(text))))
 
 
 _OUTCOME = re.compile(r"\b(defeated|out of usable|whited out|blacked out)\b", re.IGNORECASE)

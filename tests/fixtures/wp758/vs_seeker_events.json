@@ -1,0 +1,38 @@
+{
+ "acts": 7600,
+ "events": [
+  {
+   "act": 7330,
+   "place": "Vermilion City - Pok\u00e9mon Center 1F",
+   "facts": [
+    "the bag gained Vs Seeker"
+   ],
+   "kinds": [
+    "item_gained"
+   ],
+   "texts": [
+    "The urge to battle with someone\nyou've tangled with before\u2026",
+    "Have you ever had that urge?\nI'm sure you have.",
+    "I wanted to battle certain people\nagain over and over, too.",
+    "So, I've been giving these away.\nPlease, take one!",
+    "Obtained the VS SEEKER!",
+    "RED put the VS SEEKER\nin the KEY ITEMS POCKET.",
+    "Use that device and you'll find\nTRAINERS looking for a rematch.",
+    "You have to charge its battery to\nuse it, though."
+   ],
+   "anchor": "RED put the VS SEEKER\nin the KEY ITEMS POCKET.",
+   "open": false,
+   "after": 0,
+   "free_seen": true,
+   "debug": {
+    "flags": [
+     "+FLAG_GOT_VS_SEEKER"
+    ],
+    "vars": [
+     "VAR_QLBAK_MAP_LAYOUT=8"
+    ]
+   }
+  }
+ ],
+ "milestones": []
+}
