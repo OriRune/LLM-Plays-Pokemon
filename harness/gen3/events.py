@@ -733,7 +733,12 @@ class EventLog:
                 if len(gained) == len(e.facts) and all(
                         any(_LOST_ITEM + n in events[k].facts for k in range(i + 1, len(events))) for n in gained):
                     later = facts.setdefault(j, list(events[j].facts))
-                    k = later.index(_LOST_ITEM + name)
+                    # one gain folds into a loss line: a second gain of the same item before that loss (its
+                    # loss between went unseen) is shown as it is (Dec 8, 2026: Potion gained at acts 21 and
+                    # 211, lost at 474, crashed the Codex Astra game with a ValueError here)
+                    k = next((k for k, f in enumerate(later) if f == _LOST_ITEM + name), None)
+                    if k is None:
+                        continue
                     later[k] += f" (gained {_ago(self.acts, e.act)} in {e.place})"
                     folded.add(i)
         rank: dict[int, int] = {}

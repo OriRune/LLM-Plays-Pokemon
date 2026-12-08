@@ -525,3 +525,18 @@ def test_rom_a_white_out_names_the_foe_and_the_fainted_where_the_battle_was(adap
     assert e.facts == ["you lost a battle against a wild Rattata Lv 3: your Charmander and Pidgey fainted"]
     assert o.events_text.startswith("- 8 turns ago, Route 1: you lost a battle against a wild Rattata Lv 3: "
                                     "your Charmander and Pidgey fainted. \"RED is out of usable POKéMON!")
+
+
+def test_an_item_gained_twice_before_one_loss_folds_once_and_does_not_crash():
+    """Dec 8, 2026: the Codex Astra game's event log held "the bag gained Potion" at acts 21 and 211 and one
+    "the bag no longer holds Potion" at 474; ``text`` raised ValueError and ended the trial."""
+    from harness.gen3 import events as ev
+    log = ev.EventLog()
+    log.events = [ev.Event(act=21, place="Route 1", facts=["the bag gained Potion"], kinds=["item_gained"], texts=[], open=False),
+                  ev.Event(act=211, place="Route 3", facts=["the bag gained Potion"], kinds=["item_gained"], texts=[], open=False),
+                  ev.Event(act=474, place="Cerulean City", facts=["the bag no longer holds Potion"], kinds=["lost"], texts=[],
+                           open=False)]
+    log.acts = 480
+    text = log.text()
+    assert text.count("(gained ") == 1 and "the bag no longer holds Potion (gained 460 turns ago in Route 1)" in text
+    assert "Route 3: the bag gained Potion" in text
