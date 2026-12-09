@@ -52,7 +52,11 @@ The Codex games are still growing (resumed Dec 8 with event checkpoints).
 ## Cautions
 
 - **Prompt formats changed over time.** Filter by harness commit (in `config.toml`) or date to train on what the current harness shows.
-- **Terms of service.** OpenAI's and Anthropic's terms restrict using their models' outputs to train other models. Check the current terms before training on the Codex (gpt-6-*) or Claude (Haiku) turns. The local open models' outputs (Qwen, Gemma) are much less restricted; their licences still apply.
+- **Terms of service** (read Dec 8, 2026; none has a personal-use carve-out).
+  - **Codex (gpt-6-*): usable.** OpenAI's terms (Jan 2026) bar only using Output "to develop models that compete with OpenAI". The user decided on Dec 8, 2026 that a private LoRA for playing this game does not compete with OpenAI, and the project stays private and unpublished.
+  - **Claude (Haiku via OpenRouter): not decided.** Anthropic's API terms bar training "competing AI models". Its consumer terms (subscriptions, so a future Claude CLI backend) bar training any model. Keep these turns labelled and out until decided.
+  - **Open models:** Gemma's licence allows training on its outputs (the result is a derivative under the same terms). Qwen releases are mostly Apache 2.0; check Qwen 4's model card.
+  - **The game:** the screenshots are Nintendo's. That is fine privately; it would matter only if the data or a model were shared.
 - **Never in the data:** the ROM, the OpenRouter key, the user's name or email. `runs/` holds none of them (checked Dec 8: no `.gba`, no key files).
 - **Thinking:** the Codex models return almost no reasoning text; the reply's own `reasoning` field is the usable reasoning.
 - Old trials do not replay on new code (each AGENTS.md package says where replays diverge); the logged text is what the model saw.
