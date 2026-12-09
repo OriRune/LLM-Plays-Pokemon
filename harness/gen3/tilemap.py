@@ -90,6 +90,18 @@ What the map covers (fairness: only what the screen shows):
   what each sign said, and what each person said or whether they were talked to, in the "On screen"
   and "Next to you" lines. The adapter gives both (``map_text`` and ``map_memory_text``); which one
   the model sees is the core's switch rule.
+- Dark caves (WP7.62). While ``gSaveBlock1Ptr->flashLevel`` is not 0 (``flash_level``: a map whose header
+  has ``cave`` set, Rock Tunnel's two floors, entered without Flash in use) the screen is black but for a
+  circle around the player (``sFlashLevelToRadius``: 24 pixels at level 4), and sprites outside it are not
+  drawn either. ``lit_offsets`` follows the game's own scanline circle (``SetFlashScanlineEffectWindowBoundaries``);
+  at level 4 it is the 3 x 3 tiles around the player, the four neighbours always among them, which the
+  frames of the Codex Sol game in Rock Tunnel match tile for tile. Every other tile is ``DARK`` in ``rows``
+  and nothing on it is kept (people, signs, exits, walls, look-at marks); the view is cut to the lit tiles,
+  and every style begins with ``DARK_LINE`` ("It is dark here: you can see only about 1 tile around you.").
+  Nothing says how to light it. Before WP7.62 the full 15 x 11 map was given in the dark (Sol T1040-1190:
+  "Rock Tunnel is nearly pitch black, but the map still shows a passage heading east"). Flash sets the
+  level to 0 and the whole screen comes back; the light holds through the cave's stairs and goes on the
+  first map outdoors (``FLAG_SYS_FLASH_ACTIVE`` is cleared only there).
 - ``None`` unless the field map is what the screen shows (``MAP_DETAILS``: free, walking, a
   field dialog, a yes/no or multichoice box, the start menu, the save dialog, a cutscene)
   with ``CB2_Overworld`` running: no map in battles, the bag, the party screen, fades, warps.
@@ -189,7 +201,18 @@ AVATAR_FLAG_BIKE = 0x02 | 0x04    # PLAYER_AVATAR_FLAG_MACH_BIKE | PLAYER_AVATAR
 CONNECTION_SOUTH, CONNECTION_NORTH, CONNECTION_WEST, CONNECTION_EAST = 1, 2, 4, 8
 
 SB1_POS = 0x00                   # struct SaveBlock1: struct Coords16 pos (the camera's tile)
+SB1_FLASH_LEVEL = 0x30           # struct SaveBlock1: u8 flashLevel (include/global.h); 0 is full light
 MAIN_CALLBACK2 = 0x04            # struct Main: MainCallback callback2
+
+# Dark caves (WP7.62). src/field_screen_effect.c: sFlashLevelToRadius[] = { 200, 72, 56, 40, 24 }, a circle
+# of that radius in pixels drawn around (120, 80) by WriteFlashScanlineEffectBuffer as window 0, one span a
+# scanline (SetFlashScanlineEffectWindowBoundaries); outside it only BG0 (the text boxes) is drawn
+# (overworld.c: WINOUT_WIN01_BG0), so neither the map nor any sprite is seen there.
+FLASH_RADII = (200, 72, 56, 40, 24)
+FLASH_CENTER = (120, 80)
+LIT_MIN_PIXELS = 32
+"""Lit pixels a tile needs to count as seen: the circle of level 4 also lights a sliver of 12 pixels (the
+scanline algorithm's rounding) along the top of the tile two below the player, which shows nothing."""
 
 # The screen (240 x 160 pixels, 16-pixel tiles) around the camera tile.
 VIEW_LEFT, VIEW_RIGHT = 7, 7
@@ -218,6 +241,13 @@ SPIN_MARKS = {"up": "↑", "down": "↓", "left": "←", "right": "→", SPIN_ST
 """How the renderings draw a spinning arrow (by the way it pushes) and a stop tile (WP7.60). ``rows`` keeps
 ``.`` there, as for ``LOOK``: a spinning floor is open ground a step may enter, and only what happens after
 the step differs."""
+DARK = "%"
+"""A tile on screen that the dark hides (WP7.62): outside the lit circle of a cave whose flash level is not 0.
+``TileMap.rows`` holds it there, so nothing that reads the rows (the exploration memory, the notes) learns what
+the tile is."""
+DARK_LINE = "It is dark here: you can see only about {n} {tiles} around you."
+"""The first line of every text map while the map is dark (WP7.62). Neutral on purpose: no word of how to
+light it (rule 8)."""
 ANOTHER_LEVEL = " (on another level)"
 """Added to the word of someone on another level (a bridge)."""
 
@@ -384,6 +414,16 @@ class TileMap:
     """For each direction whose neighbour of the player is a spinning arrow: the tile a press that way
     leaves the player on (``pathfind.slide`` over the whole map, people included), or None when the
     planner does not follow that slide (it would go over a warp or never end)."""
+    lit: frozenset | None = None
+    """While the map is dark (WP7.62, ``flash_level`` not 0): the tiles the lit circle shows (``lit_offsets``
+    around the player); every other tile of the window is ``DARK`` in ``rows``, and nothing on it (people,
+    signs, exits, walls, look-at marks) is kept. None when the whole screen is lit."""
+    dark_reach: int = 0
+    """While dark: how many tiles the light reaches straight out from the player (1 at the darkest)."""
+
+    @property
+    def dark(self) -> bool:
+        return self.lit is not None
 
     def past_edge(self, x: int, y: int) -> bool:
         """(x, y) lies past the current map's edge, in the map connected there (WP2.17): not past a
@@ -856,6 +896,85 @@ class FieldGrid:
             (there is not None and there in self.mb.closed[back])
 
 
+def flash_level(bridge, profile) -> int:
+    """``gSaveBlock1Ptr->flashLevel`` (WP7.62): 0 lit, 1 to 4 darker and darker. The game sets it on every map
+    load (``SetDefaultFlashLevel``: 4 on a map whose header has ``cave`` set unless ``FLAG_SYS_FLASH_ACTIVE``,
+    else 0) and to 0 when Flash is used (``EventScript_FldEffFlash``); only Rock Tunnel's maps have ``cave``."""
+    sb1 = bridge.read32(profile.symbol("gSaveBlock1Ptr"))
+    level = bridge.read8(sb1 + SB1_FLASH_LEVEL)
+    return level if 0 < level < len(FLASH_RADII) else 0
+
+
+def _flash_spans(radius: int) -> list[tuple[int, int]]:
+    """The lit span (left, right: right exclusive, as the GBA window takes it) of each of the 160 scanlines,
+    as ``SetFlashScanlineEffectWindowBoundaries`` writes them (a midpoint circle, later writes winning)."""
+    cx, cy = FLASH_CENTER
+    dest = [0] * 161
+
+    def put(y: int, left: int, right: int) -> None:
+        if y <= 160:            # SetFlashScanlineEffectWindowBoundary
+            dest[y] = (max(0, min(255, left)) << 8) | max(0, min(255, right))
+
+    xy, error, yx = radius, radius, 0
+    while xy >= yx:
+        put(cy - yx, cx - xy, cx + xy)
+        put(cy + yx, cx - xy, cx + xy)
+        put(cy - xy, cx - yx, cx + yx)
+        put(cy + xy, cx - yx, cx + yx)
+        error -= yx * 2 - 1
+        yx += 1
+        if error < 0:
+            error += 2 * (xy - 1)
+            xy -= 1
+    return [(v >> 8, v & 0xFF) for v in dest[:160]]
+
+
+_LIT_CACHE: dict[int, frozenset] = {}
+
+
+def lit_offsets(level: int) -> frozenset:
+    """The tiles (dx, dy) from the player that flash level ``level`` shows: at least ``LIT_MIN_PIXELS`` of the
+    tile inside the circle, the player's tile at pixels (112, 72) as everywhere in this module. Level 4 (a
+    cave without Flash) is the 3 x 3 tiles around the player, checked against frames of the Codex Sol game in
+    Rock Tunnel (tests/fixtures/wp762/)."""
+    found = _LIT_CACHE.get(level)
+    if found is None:
+        spans = _flash_spans(FLASH_RADII[level])
+        out = set()
+        for dy in range(-VIEW_UP, VIEW_DOWN + 1):
+            for dx in range(-VIEW_LEFT, VIEW_RIGHT + 1):
+                x0, y0 = 112 + 16 * dx, 72 + 16 * dy
+                n = sum(max(0, min(r, x0 + 16) - max(lft, x0)) for lft, r in spans[max(y0, 0):max(min(y0 + 16, 160), 0)])
+                if n >= LIT_MIN_PIXELS:
+                    out.add((dx, dy))
+        found = _LIT_CACHE[level] = frozenset(out)
+    return found
+
+
+def lit_reach(level: int) -> int:
+    """How many tiles the light of ``level`` reaches straight out (the fewest of the four ways)."""
+    offs = lit_offsets(level)
+
+    def run(dx: int, dy: int) -> int:
+        k = 0
+        while (dx * (k + 1), dy * (k + 1)) in offs:
+            k += 1
+        return k
+
+    return min(run(dx, dy) for dx, dy in DIRECTIONS.values())
+
+
+def _darken(level: int, player: tuple[int, int], left: int, top: int, cells: list[list[str]]) -> frozenset:
+    """``cells`` with every tile outside the lit circle made ``DARK``; returns the lit tiles."""
+    px, py = player
+    lit = frozenset((px + dx, py + dy) for dx, dy in lit_offsets(level))
+    for j, row in enumerate(cells):
+        for i in range(len(row)):
+            if (left + i, top + j) not in lit:
+                row[i] = DARK
+    return lit
+
+
 def read_tilemap(bridge, profile, mode_state=None) -> TileMap | None:
     """The tiles on screen, or None when the screen is not the overworld map.
 
@@ -975,6 +1094,25 @@ def read_tilemap(bridge, profile, mode_state=None) -> TileMap | None:
                 if way is not None:
                     spins[(left + i, top + j)] = way
     slides = _neighbour_slides(bridge, profile, spins, (px, py), player_elevation, cells, left, top, walls)
+    lit, reach = None, 0
+    level = flash_level(bridge, profile)
+    if level:
+        # A dark cave (WP7.62): only the lit circle is on screen. Everything read outside it goes, so the
+        # renderings, the notes and the exploration memory hold only what the screen shows.
+        lit = _darken(level, (px, py), left, top, cells)
+        reach = lit_reach(level)
+        things = [t for t in things if (t.x, t.y) in lit]
+        press = {t: v for t, v in press.items() if t in lit}
+        stairs = {t for t in stairs if t in lit}
+        walls = {w for w in walls if w[0] in lit and w[1] in lit}
+        signs = {t: v for t, v in signs.items() if t in lit}
+        sign_ids = {t: v for t, v in sign_ids.items() if t in lit}
+        beyond = {t for t in beyond if t in lit}
+        looks = {t: v for t, v in looks.items() if t in lit}
+        spins = {t: v for t, v in spins.items() if t in lit}
+        xs, ys = [t[0] for t in lit], [t[1] for t in lit]
+        x0, y0, x1, y1 = view if view is not None else (left, top, left + width - 1, top + height - 1)
+        view = (max(x0, min(xs)), max(y0, min(ys)), min(x1, max(xs)), min(y1, max(ys)))
     return TileMap(map_id=(group, number), left=left, top=top, rows=tuple("".join(r) for r in cells),
                    player=(px, py), facing=facing, under=under, press=press, things=tuple(things),
                    surfing=g.surfing, stairs=frozenset(stairs), walls=frozenset(walls), signs=signs,
@@ -982,7 +1120,7 @@ def read_tilemap(bridge, profile, mode_state=None) -> TileMap | None:
                    closed=frozenset(side for side, bit in (("up", CONNECTION_NORTH), ("down", CONNECTION_SOUTH),
                                                            ("left", CONNECTION_WEST), ("right", CONNECTION_EAST))
                                     if not g.connections & bit),
-                   size=size, spins=spins, slides=slides)
+                   size=size, spins=spins, slides=slides, lit=lit, dark_reach=reach)
 
 
 def _neighbour_slides(bridge, profile, spins: dict, player: tuple[int, int], elevation: int, cells, left: int,
@@ -1281,6 +1419,7 @@ _CLASSES = (
     (SIGN, "sign", None),          # the legend adds a note when a sign is read otherwise
     (COUNTER, "counter", "counter: talk across it"),
     (LOOK, "look-at", "can be looked at: blocked; face it and press A"),
+    (DARK, "dark", "dark: too dark to see what is there"),
 )
 _SPAN_WORDS = {symbol: word for symbol, word, _ in _CLASSES}
 SPIN_WORDS = {"up": "arrow up", "down": "arrow down", "left": "arrow left", "right": "arrow right",
@@ -1723,7 +1862,7 @@ def _sparse_lines(tm: TileMap, marked: dict[Thing, str]) -> list[str]:
     return lines
 
 
-_RAY_STOPS = frozenset({"blocked", "look-at", SPIN_WORDS["up"], SPIN_WORDS["down"], SPIN_WORDS["left"],
+_RAY_STOPS = frozenset({"blocked", "look-at", "dark", SPIN_WORDS["up"], SPIN_WORDS["down"], SPIN_WORDS["left"],
                         SPIN_WORDS["right"]})
 """Words a straight line stops at: past a spinning arrow a press does not go straight on (WP7.60)."""
 
@@ -1751,7 +1890,7 @@ def _ray_lines(tm: TileMap, marked: dict[Thing, str], notes: MapNotes | None = N
         while True:
             nx, ny, k = x + dx, y + dy, k + 1
             if not tm.in_view(nx, ny):
-                end = "the edge of the view"
+                end = "the dark" if tm.dark else "the edge of the view"
                 break
             if crossed is None and tm.past_edge(nx, ny):
                 crossed = k
@@ -1847,7 +1986,15 @@ def render(tm: TileMap, notes: MapNotes | None = None, *, style: str = "grid") -
     lines[1:1] = _edge_lines(tm)
     legend = style if style in ("grid", "cells") else "words"
     lines += _tail(tm, marked, notes, legend, offsets=style == "compass")
-    return "\n".join(lines)
+    return "\n".join(_dark_lines(tm) + lines)
+
+
+def _dark_lines(tm: TileMap) -> list[str]:
+    """``DARK_LINE`` while the map is dark (WP7.62), else nothing."""
+    if not tm.dark:
+        return []
+    n = max(tm.dark_reach, 1)
+    return [DARK_LINE.format(n=n, tiles="tile" if n == 1 else "tiles")]
 
 
 def render_compact(tm: TileMap) -> list[str]:
@@ -1857,7 +2004,7 @@ def render_compact(tm: TileMap) -> list[str]:
     at = _marks_at(tm, marked)
     x0, y0, x1, y1 = tm.shown
     label = max(len(str(y0)), len(str(y1)))
-    lines = [_header(tm),
+    lines = _dark_lines(tm) + [_header(tm),
              f"x {x0}..{x1}",
              " " * (label + 1) + " ".join(str(x % 10) for x in range(x0, x1 + 1))]
     for y in range(y0, y1 + 1):

@@ -587,6 +587,17 @@ Example (Pallet Town after visiting both houses, the lab and Route 1)::
     Not seen yet: how far this place goes to the south and east.
     Other places you have been, latest first, with the exits seen there but not used yet: Route 1 (none); ...
 
+Dark places (WP7.62). While a cave is dark (``TileMap.lit``: about one tile around the player in Rock
+Tunnel without Flash) only the lit tiles are seen (``_see_dark``), a side is known only once a lit tile shows
+its end, and the views the target reckons with are that small (``MapMemory.dark``, ``_view``). The planner's
+walks then go only over ground seen (``WayReader.read(seen=...)``, ``pathfind.Terrain.seen``), so the ways,
+step counts, "no way found" marks and the target never tell of ground the dark hid; ground not seen counts
+for a side where it lies beside a tile the walks reach (``_dark_edge``), any reachable tile may name a side
+(it is often one step away), and which sides a walk could bring into view is not judged (``_sides_in_view``
+gives all four). A memory of a place saved dark before WP7.62 had the whole window marked seen in the dark:
+at its first dark reading it is cut back to the light around every tile stood on (``_relight``). Flash lights
+the place: from then on its readings are the whole screen again (``dark`` 0).
+
 Novelty tokens (``novelty_tokens``) are opaque strings for the stuck detector's area notice. They
 are about ground, people, text and the story, never about the team's condition:
 
@@ -1002,6 +1013,12 @@ class MapMemory:
     the side is known (``edges``) once the map's last row or column there has been on screen, and the
     tiles past it are no ground to see. Empty in a memory saved before, until the next reading there."""
 
+    dark: int | None = None
+    """While the place was dark at its last reading (WP7.62, ``TileMap.lit``): how many tiles the light reached
+    straight out (1 at the darkest), and the views of the exploration target (``_view``) are that small; 0
+    once a reading of it was lit after a dark one (Flash used); None for a place never read dark since
+    WP7.62. A memory with None read dark is cut back first (``_relight``)."""
+
     walk_answers: dict[str, tuple[str, int]] = field(default_factory=dict)
     """By a walk_to or go_to as the model sends it (``{"walk_to": [25, 21]}``): the answer it got the last
     time it was sent here and pressed nothing, and how many times in a row it got that answer (WP7.39,
@@ -1085,6 +1102,7 @@ class MapMemory:
             **({"closed": sorted(self.closed)} if self.closed else {}),
             **({"walk_answers": [[k, a, n] for k, (a, n) in sorted(self.walk_answers.items())]}
                if self.walk_answers else {}),
+            **({"dark": self.dark} if self.dark is not None else {}),
         }
 
     @classmethod
@@ -1130,6 +1148,8 @@ class MapMemory:
         m.closed = set(data.get("closed", ())) & set(SIDES)   # absent before WP7.24
         for k, a, n in data.get("walk_answers", ()):           # absent before WP7.39
             m.walk_answers[str(k)] = (str(a), int(n))
+        if data.get("dark") is not None:                       # absent before WP7.62, and for places never dark
+            m.dark = int(data["dark"])
         return m
 
 
@@ -1944,6 +1964,11 @@ class Explorer:
         return {f"talked:{m.key}:{lid}"}
 
     def _see(self, m: MapMemory, tm: TileMap) -> None:
+        if tm.dark:
+            self._see_dark(m, tm)
+            return
+        if m.dark:
+            m.dark = 0                  # lit now (WP7.62): the screen shows all of it again
         left, top = tm.left, tm.top
         right, bottom = left + tm.width - 1, top + tm.height - 1
         if left < 0:
@@ -1973,6 +1998,33 @@ class Explorer:
         for xx in (-1, m.width):
             if left <= xx <= right:
                 m.rim.update((xx, yy) for yy in range(y0, y1 + 1))
+        self._see_things(m, tm, x0, y0, x1, y1)
+
+    def _see_dark(self, m: MapMemory, tm: TileMap) -> None:
+        """``_see`` while the map is dark (WP7.62): only the lit tiles (``TileMap.lit``) are seen, and a side is
+        known (``edges``) only when a lit tile lies past its edge, or on its last row or column where no map
+        connects. A memory of this map from before WP7.62 (``dark`` None) had the whole screen marked seen in
+        the dark: it is first cut back to what the light showed around every tile stood on (``_relight``)."""
+        px, py = tm.player
+        offsets = {(x - px, y - py) for x, y in tm.lit}
+        if tm.closed:
+            m.closed = set(tm.closed)
+        if m.dark is None and m.seen:
+            _relight(m, offsets)
+        m.dark = max(tm.dark_reach, 1)
+        for xx, yy in tm.lit:
+            if m.inside(xx, yy):
+                m.seen.add((xx, yy))
+            elif _past_side(m, xx, yy) is not None:
+                m.rim.add((xx, yy))
+            for side in _sides_shown(m, xx, yy):
+                m.edges.add(side)
+        xs, ys = [t[0] for t in tm.lit], [t[1] for t in tm.lit]
+        self._see_things(m, tm, max(min(xs), 0), max(min(ys), 0), min(max(xs), m.width - 1), min(max(ys), m.height - 1))
+
+    def _see_things(self, m: MapMemory, tm: TileMap, x0: int, y0: int, x1: int, y1: int) -> None:
+        """The signs, exits and map edges with a way on that the tiles (x0..x1, y0..y1) of ``tm`` show."""
+        left, top = tm.left, tm.top
         for t, (walk, look) in tm.signs.items():
             if (walk or look) and m.inside(*t) and t not in tm.beyond:
                 m.sign_tiles[t] = tm.sign_ids.get(t, 0)
@@ -2732,6 +2784,14 @@ class Explorer:
 
     # --- what the memory says of a tile or an exit (the executor's notes, WP7.12) -------------
 
+    def dark_seen(self, key: str, dark: bool) -> frozenset | None:
+        """The tiles of map ``key`` seen so far when the place is ``dark`` now (``tilemap.flash_level``), for
+        the walks to keep to (``pathfind.GridTerrain.seen``, WP7.62); None when it is lit (walks go anywhere)."""
+        if not dark:
+            return None
+        m = self.maps.get(key)
+        return frozenset(m.seen) if m is not None else frozenset()
+
     def exit_at(self, key: str, tile: tuple[int, int]) -> Exit | None:
         """The exit remembered at ``tile`` of map ``key``, or None."""
         m = self.maps.get(key)
@@ -3171,23 +3231,69 @@ def _rim_from_edges(m: MapMemory) -> set[tuple[int, int]]:
     return out
 
 
+def _view(m: MapMemory) -> tuple[int, int, int, int]:
+    """How far the screen shows from the player in ``m`` (left, right, up, down): the whole screen, or while
+    the place is dark only the lit tiles (``MapMemory.dark``, WP7.62)."""
+    if m.dark:
+        return m.dark, m.dark, m.dark, m.dark
+    return SCREEN_LEFT, SCREEN_RIGHT, SCREEN_UP, SCREEN_DOWN
+
+
+def _past_side(m: MapMemory, x: int, y: int) -> bool:
+    """(x, y) is a rim tile of ``m``: one step past an edge, beside a tile of the map."""
+    return (0 <= x < m.width and y in (-1, m.height)) or (0 <= y < m.height and x in (-1, m.width))
+
+
+def _sides_shown(m: MapMemory, x: int, y: int) -> list[str]:
+    """The sides whose end a tile on screen at (x, y) shows, by ``_see``'s rule: a tile past the edge, or on
+    the last row or column where no map connects (``closed``)."""
+    out = []
+    for side, past, last in (("left", x < 0, x <= 0), ("up", y < 0, y <= 0),
+                             ("right", x >= m.width, x >= m.width - 1), ("down", y >= m.height, y >= m.height - 1)):
+        if past or (side in m.closed and last):
+            out.append(side)
+    return out
+
+
+def _relight(m: MapMemory, offsets: set[tuple[int, int]]) -> None:
+    """A memory of a dark place saved before WP7.62 had every reading's whole screen marked seen, although only
+    the light around the player was on screen (the Codex Sol game in Rock Tunnel, Dec 8, 2026: "Explored so
+    far" showed all of it). Cut it back to what ``offsets`` (the lit tiles around the player) showed from every
+    tile stood on: ``seen``, ``rim`` and ``edges``, and the exits, signs and people seen only in the dark
+    (never used, tried, read, talked to or battled)."""
+    lit = {(sx + dx, sy + dy) for sx, sy in m.stood for dx, dy in offsets}
+    m.seen = {t for t in m.seen if t in lit} | set(m.stood)
+    m.rim = {t for t in m.rim if t in lit}
+    m.edges = {s for t in lit for s in _sides_shown(m, *t)} & m.edges
+    m.exits = {t: e for t, e in m.exits.items()
+               if t in m.seen or e.used or e.tried or e.came_from or e.uses}
+    m.sign_tiles = {t: k for t, k in m.sign_tiles.items() if t in m.seen or t in m.signs}
+    m.people = {lid: p for lid, p in m.people.items()
+                if (p.x, p.y) in m.seen or p.talked or p.talks or p.beaten or p.name}
+
+
 def _sides_in_view(m: MapMemory, reach) -> set[str]:
     """The sides of ``m`` whose end the screen shows from some tile of ``reach`` (the planner's walks
     from where the player stands): past the edge (``_see`` adds the side to ``edges`` then), or its last
     row or column where no map connects (``closed``). A side not in it is one no walk from here brings
     into view (WP7.42)."""
+    if m.dark:
+        # In the dark (WP7.62) the walks keep to ground seen, so which sides a walk can bring into view is not
+        # known: "no way found from here" would be a guess. Every side counts.
+        return set(SIDES)
     out: set[str] = set()
     w, h = m.width, m.height
+    v_left, v_right, v_up, v_down = _view(m)
     for x, y in reach:
         if not m.inside(x, y):
             continue
-        if y - SCREEN_UP <= (0 if "up" in m.closed else -1):
+        if y - v_up <= (0 if "up" in m.closed else -1):
             out.add("up")
-        if y + SCREEN_DOWN >= (h - 1 if "down" in m.closed else h):
+        if y + v_down >= (h - 1 if "down" in m.closed else h):
             out.add("down")
-        if x - SCREEN_LEFT <= (0 if "left" in m.closed else -1):
+        if x - v_left <= (0 if "left" in m.closed else -1):
             out.add("left")
-        if x + SCREEN_RIGHT >= (w - 1 if "right" in m.closed else w):
+        if x + v_right >= (w - 1 if "right" in m.closed else w):
             out.add("right")
         if len(out) == 4:
             break
@@ -3221,9 +3327,10 @@ def _unseen_sides(m: MapMemory, reach: set[tuple[int, int]] | dict) -> dict[str,
         row_min[y] = min(row_min.get(y, x), x)
         row_max[y] = max(row_max.get(y, x), x)
     out: dict[str, set[tuple[int, int]]] = {s: set() for s in SIDES}
+    edge = _dark_edge(m, reach) if m.dark else None
     for y in range(m.height):
         for x in range(m.width):
-            if (x, y) in m.seen or (x, y) not in reach:
+            if (x, y) in m.seen or ((x, y) not in reach and (edge is None or (x, y) not in edge)):
                 continue
             gaps = []
             if x in col_min and y < col_min[x]:
@@ -3247,6 +3354,19 @@ def _unseen_sides(m: MapMemory, reach: set[tuple[int, int]] | dict) -> dict[str,
     return out
 
 
+def _dark_edge(m: MapMemory, reach) -> set[tuple[int, int]]:
+    """While ``m`` is dark (WP7.62) the planner walks only over ground seen (``WayReader.read(seen=...)``), so
+    ``reach`` holds no tile not seen: the ground not seen that counts is then each tile not seen beside one the
+    planner reaches, the edge of the dark that a step from the light can show."""
+    out = set()
+    for x, y in reach:
+        for dx, dy in DIRECTIONS.values():
+            t = (x + dx, y + dy)
+            if t not in m.seen and m.inside(*t):
+                out.add(t)
+    return out
+
+
 class _Window:
     """How much of a set of ground not seen the screen shows around a tile, a map tile counting 1 and
     a rim tile ``MIN_GAIN`` (so a screen that shows the tile past an edge the planner reaches is always
@@ -3264,7 +3384,12 @@ class _Window:
                 run += sums[j][i]
                 sums[j][i] = run + sums[j - 1][i]
         self.sums = sums
+        self.view = _view(m)
         self.least = min(MIN_GAIN, sums[self.h][self.w])
+        if m.dark:
+            # a dark place shows a tile or so around the player (WP7.62): one tile of it brought into view is a
+            # side to see (in a corridor only the tile straight ahead is ground beside the light)
+            self.least = min(self.least, 1)
         """The gain a tile must bring to name the side from it: ``MIN_GAIN``, or all of the set when it
         weighs less (WP7.56). A room's last few tiles never on screen, such as the end of a corridor with a
         door in it, are still a side to go and see: in the Qwen 4 game of Dec 6, 2026 (T7465) the north
@@ -3273,8 +3398,9 @@ class _Window:
 
     def count(self, x: int, y: int) -> int:
         """Tiles of the set on screen with the player at (x, y)."""
-        x0, x1 = max(x - SCREEN_LEFT + 1, 0), min(x + SCREEN_RIGHT + 1, self.w - 1)
-        y0, y1 = max(y - SCREEN_UP + 1, 0), min(y + SCREEN_DOWN + 1, self.h - 1)
+        v_left, v_right, v_up, v_down = self.view
+        x0, x1 = max(x - v_left + 1, 0), min(x + v_right + 1, self.w - 1)
+        y0, y1 = max(y - v_up + 1, 0), min(y + v_down + 1, self.h - 1)
         if x0 > x1 or y0 > y1:
             return 0
         s = self.sums
@@ -3701,7 +3827,8 @@ class _Finder:
                 gain = win.count(*t)
                 if gain < win.least or not self.clear(t, steps):
                     continue
-                if steps >= TARGET_MIN_STEPS or (edge is not None and edge.count(*t)):
+                # in the dark (WP7.62) the light shows a tile or so: the edge of it is often a step away
+                if steps >= TARGET_MIN_STEPS or (edge is not None and edge.count(*t)) or self.m.dark:
                     cands.append((steps, -gain, t[1], t[0]))
                 elif _cheb(t, self.at) >= 2:
                     close.append((steps, -gain, t[1], t[0]))
@@ -4133,16 +4260,19 @@ class WayReader:
         self._graph: dict = {}
         self._last: tuple | None = None
 
-    def read(self, bridge, profile, key: str, start: tuple[int, int]) -> Distances | None:
+    def read(self, bridge, profile, key: str, start: tuple[int, int],
+             seen: frozenset | None = None) -> Distances | None:
         """The walks from ``start`` on map ``key`` (``G.N``), or None when the map in memory is
-        not that one (a reading caught between maps)."""
+        not that one (a reading caught between maps). ``seen``: while the place is dark, the tiles seen so
+        far (``Explorer.dark_seen``), the only ones a walk may cross (WP7.62)."""
         t = read_terrain(bridge, profile)
         if t.map_id != _map_id(key):
             return None
+        t.seen = seen
         # A Cut tree or a rock off the screen closes its tile as one on the screen does (WP2.17), and so
         # does anyone off the screen whose movement type never takes them off their tile (WP7.38).
         t.bodies = t.bodies + tuple(b for b in read_unloaded(bridge, profile) if b.fixed or b.still)
-        shape =(t.map_id, t.width, t.height, t.surfing, tuple(map(tuple, t.grid.blocks)))
+        shape =(t.map_id, t.width, t.height, t.surfing, tuple(map(tuple, t.grid.blocks)), seen)
         if shape != self._shape:
             self._shape, self._terrain, self._graph, self._last = shape, t, {}, None
         else:

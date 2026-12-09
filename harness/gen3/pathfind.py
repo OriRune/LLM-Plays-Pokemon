@@ -25,6 +25,10 @@ over the states (x, y, elevation):
 - The elevation after a step is the new tile's, unless that is 15, which keeps the old one
   (``ObjectEventUpdateElevation`` once the player stands still). So stairs between levels
   work out.
+- In a dark place (WP7.62) the caller sets ``Terrain.seen`` to the tiles seen so far: every other tile of
+  the map is blocked, so a walk goes only over ground the player has seen, and its step count and "no
+  way" answer say nothing of what the dark hid (``NoWay.dark``). ``Executor._walk`` refuses a target not
+  seen at all before planning.
 - Warps are never walked into on the way: no door (entered by walking up into it), no stairs
   or cave mouth (stepped onto), and on an exit mat or side stairs no press in its direction.
 - A step up or down that ends facing a sign walking into it reads (``Terrain.walk_in_sign``)
@@ -199,6 +203,10 @@ class Terrain:
     soft: tuple[Body, ...] = ()
     """People the plan should rather not walk through but may (``plan_avoiding``): the objects of
     the map not loaded now, at their template tiles (``read_unloaded``). ``plan`` ignores them."""
+    seen: frozenset | None = None
+    """While the place is dark (WP7.62): the tiles of the map seen so far (``Explorer.dark_seen``); every other
+    tile of the map is blocked for the planner, so a walk, its step count and its "no way" answers go only over
+    ground the player has seen. None: the whole map (lit places)."""
 
     def tile(self, x: int, y: int, elevation: int) -> tuple[str, str | None]:
         """(class, direction to press on an ``X`` tile or None) for a player on ``elevation``."""
@@ -262,6 +270,9 @@ class GridTerrain(Terrain):
         key = (x, y, elevation)
         hit = self._cache.get(key)
         if hit is None:
+            if self.seen is not None and (x, y) not in self.seen and self.inside(x, y):
+                hit = self._cache[key] = (BLOCKED, None)       # not seen in the dark (WP7.62)
+                return hit
             cls, press, _ = self.grid.classify(x, y, elevation)
             hit = self._cache[key] = (cls, press)
         return hit
@@ -281,7 +292,8 @@ class GridTerrain(Terrain):
     def spin(self, x: int, y: int) -> str | None:
         key = (x, y)
         if key not in self._spins:
-            self._spins[key] = self.grid.spin(x, y) if self.inside(x, y) else None
+            self._spins[key] = self.grid.spin(x, y) if self.inside(x, y) and \
+                (self.seen is None or key in self.seen) else None
         return self._spins[key]
 
 
@@ -680,6 +692,8 @@ class NoWay:
     keeps a walking person's previous tile until the step ends; WP7.34: the lab's worker at T228)."""
     arrow: bool = False
     """``not_standable``: the target is a spinning arrow (WP7.60), which no walk can end on."""
+    dark: bool = False
+    """The place is dark and the planner kept to the ground seen (``Terrain.seen``, WP7.62)."""
 
 
 def why_no_way(terrain: Terrain, start: tuple[int, int], elevation: int, target: tuple[int, int]) -> NoWay:
@@ -699,8 +713,9 @@ def why_no_way(terrain: Terrain, start: tuple[int, int], elevation: int, target:
         free_kind = target_kind(terrain, target, elevation)
     finally:
         terrain.bodies = original
+    dark = terrain.seen is not None
     if free_kind in ("arrive", "warp"):
-        return NoWay("closed_off")
+        return NoWay("closed_off", dark=dark)
     tx, ty = target
     arrow = terrain.spin(tx, ty) in DIRECTIONS
     near = []
@@ -712,8 +727,8 @@ def why_no_way(terrain: Terrain, start: tuple[int, int], elevation: int, target:
     for _, y, x in sorted(near):
         if terrain.inside(x, y) and target_kind(terrain, (x, y), elevation) == "arrive" \
                 and plan(terrain, start, elevation, (x, y)) is not None:
-            return NoWay("not_standable", (x, y), arrow=arrow)
-    return NoWay("not_standable", arrow=arrow)
+            return NoWay("not_standable", (x, y), arrow=arrow, dark=dark)
+    return NoWay("not_standable", arrow=arrow, dark=dark)
 
 
 def _search(terrain: Terrain, start: tuple[int, int], elevation: int, target: tuple[int, int],

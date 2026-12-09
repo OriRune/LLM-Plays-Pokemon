@@ -246,7 +246,7 @@ from harness.gen3.reader import Reader
 from harness.gen3.scenarios import scenario_table
 from harness.gen3.stopwatch import Values as StopValues, stop_speaker, stop_watch
 from harness.gen3.team import TeamTracker, hud_of
-from harness.gen3.tilemap import STYLES as MAP_STYLES, TileMap, coord_row, read_tilemap, render
+from harness.gen3.tilemap import STYLES as MAP_STYLES, TileMap, coord_row, flash_level, read_tilemap, render
 from harness.gen3.transcript import BattleTranscript, MoveTable, legal_moves  # WP8.52
 
 SIDECAR_SUFFIX = ".adapter.json"
@@ -529,6 +529,11 @@ class Gen3Adapter:
             object.__setattr__(facts, "part", word)
             facts.data["part"] = word
 
+    def _dark_seen(self, key: str) -> frozenset | None:
+        """While the place is dark (``tilemap.flash_level`` read now), the tiles of ``key`` seen so far, which the
+        planner's walks keep to (WP7.62); None when it is lit."""
+        return self.explorer.dark_seen(key, bool(flash_level(self.bridge, self.profile)))
+
     def _tilemap_for(self, facts: Facts) -> TileMap | None:
         if self._reading is not None and self._reading[0] is facts:
             return self._reading[1]
@@ -566,7 +571,7 @@ class Gen3Adapter:
         if facts.mode != "battle" and not intro:
             explored = self.explorer.text(key, s.x, s.y)
             untried = self.explorer.untried_text(key, s.x, s.y)
-            ways = self._ways.read(self.bridge, self.profile, key, (s.x, s.y)) if explored is not None else None
+            ways = self._ways.read(self.bridge, self.profile, key, (s.x, s.y), self._dark_seen(key)) if explored is not None else None
             self._last_ways = (key, s.x, s.y, ways)      # for spot_of's way marks (WP8.20)
             self.last_reach_texts = (self.explorer.text(key, s.x, s.y, ways), self.explorer.untried_text(key, s.x, s.y, ways))
             free = facts.mode == "overworld" and facts.mode_state.detail in _FREE
@@ -644,7 +649,7 @@ class Gen3Adapter:
         key = f"{s.map_group}.{s.map_num}"
         if self._target_at == (key, s.x, s.y):
             return self.last_target
-        ways = self._ways.read(self.bridge, self.profile, key, (s.x, s.y))
+        ways = self._ways.read(self.bridge, self.profile, key, (s.x, s.y), self._dark_seen(key))
         return self.explorer.target(key, s.x, s.y, ways, count=False)
 
     def recap_points(self, record: dict, state=None) -> tuple[list, dict]:
@@ -754,6 +759,7 @@ class Gen3Adapter:
         from harness.gen3.actions import choose_exit
         try:
             terrain = pathfind.read_terrain(self.bridge, self.profile)
+            terrain.seen = self._dark_seen(here)
             terrain.soft = pathfind.read_unloaded(self.bridge, self.profile)
             best = choose_exit(terrain, (snapshot.x, snapshot.y), terrain.player_elevation, options,
                                tuple(self.explorer.active_stops(here)))
@@ -991,7 +997,7 @@ class Gen3Adapter:
         (``claimtest.step``). Reads RAM only; no frame passes."""
         s = facts.snapshot
         key = f"{s.map_group}.{s.map_num}"
-        ways = self._ways.read(self.bridge, self.profile, key, (s.x, s.y))
+        ways = self._ways.read(self.bridge, self.profile, key, (s.x, s.y), self._dark_seen(key))
         return _claim_test_step(self.explorer, key, (s.x, s.y), ways, target)
 
     def act(self, presses: Sequence[Action], *, auto_advance_text: bool = False,

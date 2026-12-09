@@ -261,6 +261,10 @@ one press toward the limit. ``_walk`` runs it:
 - ``pathfind.read_terrain`` reads the whole current map, ``pathfind.plan`` finds the way (see
   that module for what the target means and what is avoided). A target outside the map fails
   (``off_map``), one with no way to it fails (``no_way``).
+- In a dark place (WP7.62: ``tilemap.flash_level`` not 0) the walks keep to the tiles the exploration memory
+  has seen (``Executor._terrain``): a target never seen fails at once (``dark``: "(40,15) has not been seen:
+  it is dark here, and a walk goes only over ground you have seen"), a way around a blocked run is refused
+  when its end was not seen (refusal ``dark``), and a "no way" answer says "over ground you have seen".
 - The way is pressed one direction at a time, each press held and settled like a model press
   and judged by the same stop policy, so a battle, a dialog, a scene or a map change ends the
   walk and the sequence (that stop event). Before each press the people are read again; if
@@ -901,8 +905,8 @@ from harness.gen3.places import PlaceGuide, is_edge
 from harness.gen3.tilemap import (AVATAR_FLAG_BIKE, AVATAR_FLAG_SURFING, AVATAR_FLAGS, AVATAR_OBJECT_ID, COUNTER, DOOR,
                                   MAP_OFFSET, OBJ_CURRENT, OBJ_CURRENT_BEHAVIOR, OBJ_FACING, OBJ_FLAGS0, OBJ_GRAPHICS_ID,
                                   OBJ_LOCAL_ID, OBJECT_EVENTS_COUNT, OBJECT_EVENT_SIZE, PRESS_WARP, SPIN_STOP, STEP_WARP, _JUMP_FROM, _behaviors,
-                                  _field_tables, blocked_note, facing_note, object_at, on_tile_words, way_back_exit,
-                                  STAND_ON_WORDS)
+                                  _field_tables, blocked_note, facing_note, flash_level, object_at, on_tile_words,
+                                  way_back_exit, STAND_ON_WORDS)
 from harness.gen3.facts import BADGE_NAMES, Facts, fingerprint, read_facts
 from harness.gen3.party import _display_name
 from harness.gen3.mode import ADVANCE_TEXT, BATTLE, COLUMN, OVERWORLD, Choice, Menu, ModeState, read_mode
@@ -1538,7 +1542,7 @@ class DetourRun(WalkRun):
     blocked_press: int = 0               # which of them was blocked (0-based)
     sign: tuple[int, int] | None = None  # the press walked into this sign, read before (WP7.22), instead of being blocked
     blocked_at: tuple[int, int] | None = None   # where the player stood when it was blocked
-    refusal: str | None = None           # last_press, not_free, other_map, counter, leaves_map, end_not_standable, no_way, cap
+    refusal: str | None = None           # last_press, not_free, other_map, counter, leaves_map, end_not_standable, no_way, cap, dark (WP7.62)
     cap: int = 0
     way: int | None = None               # steps of the way around that was found (also when over the cap)
     end_class: str | None = None         # end_not_standable: the end tile's class (tilemap symbols), "P" for someone
@@ -1880,7 +1884,8 @@ def match_choice(choices: Sequence[Choice], name: str) -> tuple[str, list[int]]:
 
 #: How a walk can end (``WalkRun.ended``). A ``GoRun`` also ends ``refused`` (the name could not
 #: be used: see ``GoRun.outcome``).
-WALK_ENDINGS = ("arrived", "stopped", "blocked", "no_way", "off_map", "not_free", "cap", "moved_off", "refused", "gone")
+WALK_ENDINGS = ("arrived", "stopped", "blocked", "no_way", "off_map", "not_free", "cap", "moved_off", "refused", "gone",
+                "dark")
 
 #: The items that cannot run while plain text is up, so that auto-advance pages it before them (WP7.49).
 _PAGED_FOR = (WalkTo, GoTo, Explore, Choose, TypeName, ClaimTest)
@@ -2851,6 +2856,16 @@ class Executor:
         """The exploration memory the place guide reads (the adapter's), or None without one."""
         return self.places.explorer if self.places is not None else None
 
+    def _terrain(self) -> "pathfind.GridTerrain":
+        """``pathfind.read_terrain``, kept to the ground seen while the place is dark (WP7.62: the flash level
+        read now, the tiles from the exploration memory, ``Explorer.dark_seen``)."""
+        terrain = pathfind.read_terrain(self.bridge, self.profile)
+        memory = self.memory
+        if memory is not None and flash_level(self.bridge, self.profile):
+            g, n = terrain.map_id
+            terrain.seen = memory.dark_seen(f"{g}.{n}", True) | {terrain.player}
+        return terrain
+
     def _sign_reads(self, map_id: tuple[int, int]) -> dict[tuple[int, int], int]:
         """How many times each sign of map ``map_id`` has been read, as the memory counts it
         (``MapMemory.sign_reads``), or {} without a memory."""
@@ -2872,7 +2887,7 @@ class Executor:
         for w, action, key in sent:
             if w.ended == "not_free":
                 continue
-            failed = not w.records and w.ended in ("no_way", "off_map", "refused")
+            failed = not w.records and w.ended in ("no_way", "off_map", "refused", "dark")
             what = (json.dumps({"go_to": action.place}, ensure_ascii=False) if isinstance(action, GoTo)
                     else json.dumps({"walk_to": [action.x, action.y]}))
             n = memory.walk_answer(key, what, _walk_phrase(w) if failed else None)
@@ -2989,13 +3004,16 @@ class Executor:
         if not cleared or before.mode_state.mode != OVERWORLD:
             walk.ended, walk.reason = "not_free", _busy_reason(before.mode_state, cleared)
             return before, cleared, WALK_FAILED
-        terrain = pathfind.read_terrain(self.bridge, self.profile)
+        terrain = self._terrain()
         if pathfind.target_kind(terrain, target, terrain.player_elevation) == "off_map":
             walk.ended = "off_map"
             walk.size = (terrain.width, terrain.height)
             memory = self.memory
             if memory is not None:
                 walk.elsewhere = memory.where_else(f"{s.map_group}.{s.map_num}", target)
+            return before, cleared, WALK_FAILED
+        if terrain.seen is not None and target not in terrain.seen:
+            walk.ended = "dark"         # not seen in the dark: no walk there, and nothing said of what it is (WP7.62)
             return before, cleared, WALK_FAILED
         self._avoid(walk, terrain, s)
         route = self._plan(walk, terrain, (s.x, s.y), terrain.player_elevation, s)
@@ -3225,7 +3243,7 @@ class Executor:
                 ct.ended = "arrived" if event is None else leg.ended
                 break
             snap = before.snapshot
-            terrain = pathfind.read_terrain(self.bridge, self.profile)
+            terrain = self._terrain()
             self._avoid(leg, terrain, snap)
             best = choose_exit(terrain, (snap.x, snap.y), terrain.player_elevation, list(data), leg.stops)
             if best is None:
@@ -3294,7 +3312,7 @@ class Executor:
             return before, cleared, WALK_FAILED
         # The first exit: of the links with the fewest exits still to go, the one this map lets the
         # player reach in the fewest steps (an edge is walked onto, then crossed with one press).
-        terrain = pathfind.read_terrain(self.bridge, self.profile)
+        terrain = self._terrain()
         self._avoid(go, terrain, s)
         best = choose_exit(terrain, (s.x, s.y), terrain.player_elevation, res.options, go.stops)
         if best is None:
@@ -3357,7 +3375,7 @@ class Executor:
             # WP7.61: a press of the run pushed a boulder, so the run did not go where its presses point, and a
             # way around would walk away from the puzzle the model is working on (Astra T2115, Sol T2605)
             return refuse("pushed")
-        terrain = pathfind.read_terrain(self.bridge, self.profile)
+        terrain = self._terrain()
         level = terrain.player_elevation
         dx, dy = DIRECTIONS[Button[directions[d.blocked_press].upper()]]
         if terrain.tile(s.x + dx, s.y + dy, level)[0] == COUNTER:
@@ -3368,6 +3386,8 @@ class Executor:
         if whole.spin is not None:
             return refuse("spin")               # the run steps onto a spinning arrow: its slide decides (WP7.60)
         d.target = whole.end
+        if terrain.seen is not None and whole.end not in terrain.seen:
+            return refuse("dark")               # the end is not seen in the dark (WP7.62)
         if pathfind.target_kind(terrain, whole.end, level) != "arrive":
             d.end_class = "P" if terrain.body_at(*whole.end) else terrain.tile(whole.end[0], whole.end[1], level)[0]
             if d.end_class == "P":
@@ -5281,6 +5301,8 @@ def _plain_walk_phrase(w: WalkRun) -> str:
             return f"{t} is not in this place"
         text = f"{t} is not in this place, which goes from (0,0) to ({w.size[0] - 1},{w.size[1] - 1})"
         return f"{text}. {w.elsewhere.removesuffix('.')}" if w.elsewhere else text
+    if w.ended == "dark":
+        return f"{t} has not been seen: it is dark here, and a walk goes only over ground you have seen"
     if w.ended == "no_way":
         if n == 0:
             text = f"no way to {t} was found from here" + _why_words(w.why, t)
@@ -5352,10 +5374,13 @@ def _why_words(why: "pathfind.NoWay | None", tile: str | None) -> str:
         return ": someone or something standing on the way blocks it"
     if why.reason == "closed_off":
         what = "that tile can be stood on, but " if tile is not None else ""
+        if why.dark:         # WP7.62: the walks keep to the ground seen in the dark
+            return f": {what}no ground you have seen connects it to where you are"
         return f": {what}nothing on this map connects it to where you are"
     near = f"; the nearest tile that can be reached is ({why.near[0]},{why.near[1]})" if why.near else ""
     what = "that tile is a spinning arrow, which cannot be stood on" if why.arrow else "that tile cannot be stood on"
-    return f": {what}, and no tile next to it can be reached from here{near}"
+    over = " over ground you have seen" if why.dark else ""
+    return f": {what}, and no tile next to it can be reached from here{over}{near}"
 
 
 def _detour_phrase(w: "DetourRun") -> str:
@@ -5389,7 +5414,7 @@ def _detour_phrase(w: "DetourRun") -> str:
 #: Refusals of a way around that the feedback tells (WP7.11). The others are not news: the run's
 #: last press was blocked (pressing into something on purpose), the player was not free or had left
 #: the map, or already stood there.
-TOLD_REFUSALS = ("end_not_standable", "leaves_map", "no_way", "cap")
+TOLD_REFUSALS = ("end_not_standable", "leaves_map", "no_way", "cap", "dark")
 
 _EXIT_WORDS = {"D": "a door", "E": "stairs or an entrance", "X": "an exit mat or side stairs"}
 
@@ -5410,6 +5435,9 @@ def _refusal_sentence(d: "DetourRun") -> str | None:
         return head + ("had nothing been in the way, these presses would have ended past the edge of this place, "
                        "and a way around stays in it.")
     t = f"({d.target[0]},{d.target[1]})"
+    if d.refusal == "dark":
+        return head + (f"{t}, {ended}, has not been seen: it is dark here, and a way around goes only over ground "
+                       "you have seen.")
     if d.refusal == "end_not_standable":
         if d.end_class == "P":
             return head + f"{on_tile_words(d.end_object, d.target)}, {ended}."
