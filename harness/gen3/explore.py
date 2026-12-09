@@ -637,7 +637,7 @@ from typing import Any, Callable, Iterable
 from harness.gen3 import parts as _parts
 from harness.gen3.facts import place_label
 from harness.gen3.trainers import script_trainer, trainer_name
-from harness.gen3.pathfind import Body, Distances, Way, read_terrain, read_unloaded
+from harness.gen3.pathfind import Body, Distances, Way, read_terrain, read_unloaded, with_surf
 from harness.gen3.tilemap import (
     ANOTHER_LEVEL,
     DIRECTIONS,
@@ -1566,6 +1566,7 @@ class Explorer:
         self._check_stops(story_moved)
         last, self._last = self._last, (key, x, y)
         moved = last is not None and last[0] != key
+        pad = self._pad_used(key, last, x, y)
         if moved:
             source = self.maps.get(last[0])
             direction = button if button in DIRECTIONS else None
@@ -1592,6 +1593,8 @@ class Explorer:
             m.visit = self.visits
         if tiles is not None:
             self._see(m, tiles)
+        if pad is not None:
+            self._through_pad(m, pad, (x, y), name)
         if row is not None and m.stops:
             self._whole_rows(m, row)
         if m.inside(x, y):
@@ -2062,6 +2065,37 @@ class Explorer:
             for tx, ty in tiles:
                 if cls(tx, ty) in _WALKABLE and cls(tx + dx, ty + dy) in _WALKABLE:
                     m.exits.setdefault((tx, ty), Exit(K_EDGE, side))
+
+    def _pad_used(self, key: str, last: tuple[str, int, int] | None, x: int, y: int) -> tuple[int, int] | None:
+        """The warp pad of map ``key`` (a warp whose destination is the same map, ``PartsBook.pads``) that took the
+        player from beside or on it at the last reading (``last``) to (x, y), or None (WP7.64)."""
+        if last is None or last[0] != key or (last[1], last[2]) == (x, y) or self.parts is None:
+            return None
+        if abs(last[1] - x) + abs(last[2] - y) <= 2:
+            return None          # a step, or a ledge jump: no warp moves the player so little
+        pads = getattr(self.parts, "pads", None)
+        for p, there in sorted((pads(key) if pads is not None else {}).items()):
+            if there == (x, y) and abs(p[0] - last[1]) + abs(p[1] - last[2]) <= 1:
+                return p
+        return None
+
+    def _through_pad(self, m: MapMemory, pad: tuple[int, int], there: tuple[int, int], name: str) -> None:
+        """The player went through the warp pad ``pad`` of ``m`` to ``there`` on the same map (WP7.64): the pad is
+        used and leads to this place, and the pad arrived on was arrived through, as for an exit to another map.
+        Before, neither was marked: the exit lines kept "(29,14) ... not used yet" and the target "A way out of here
+        you have not used: the stairs or entrance (32,20)" for about 400 turns of uses (terra T3861, T4075)."""
+        e = m.exits.get(pad)
+        if e is not None:
+            e.used, e.leads_to, e.leads_key = True, name, m.key
+            e.passed(self.acts)
+        d = m.exits.get(there)
+        if d is None and m.inside(*there):
+            # the reading may come before the field is drawn again (the warp's fade): the tile is a warp (ROM)
+            d = m.exits[there] = Exit(K_ENTRANCE)
+        if d is not None:
+            d.passed(self.acts)
+            if d.came_from is None:
+                d.came_from, d.came_key = name, m.key
 
     def _depart(self, m: MapMemory, x: int, y: int, direction: str | None, to: str, to_key: str | None = None) -> None:
         """Mark the exit of ``m`` the player just left through, if one matches."""
@@ -2863,7 +2897,13 @@ class Explorer:
             "maps": {k: m.to_json() for k, m in sorted(self.maps.items())},
             **({"stays": self._visits_json()} if self.stays or self._visit is not None else {}),
             **({"targets": self._targets_json()} if self.held or self.targets_done else {}),
+            **({"live_blocks": live} if (live := self._live_json()) else {}),
         }
+
+    def _live_json(self) -> dict[str, Any]:
+        """The blocks of the maps a script changed when last seen (``parts.ObjectState.remembered``, WP7.64)."""
+        objects = getattr(self.parts, "objects", None)
+        return objects.remembered_json() if objects is not None and hasattr(objects, "remembered_json") else {}
 
     def _visits_json(self) -> dict[str, Any]:
         return {
@@ -2968,6 +3008,9 @@ class Explorer:
         self.acts = max(self.acts, int(data.get("acts", 0)))      # absent before WP7.12
         self._merge_visits(data.get("stays"))                      # absent before WP7.15
         self._merge_targets(data.get("targets"))                   # absent before WP7.17
+        objects = getattr(self.parts, "objects", None)
+        if objects is not None and hasattr(objects, "load_remembered"):
+            objects.load_remembered(data.get("live_blocks"))       # absent before WP7.64
         # A memory saved before WP7.18 kept a stop whose message carried the player away: its act
         # ended with a change of map through no exit of the place (the exits' passes say which).
         for source, _, act in self.crossings:
@@ -4261,10 +4304,12 @@ class WayReader:
         self._last: tuple | None = None
 
     def read(self, bridge, profile, key: str, start: tuple[int, int],
-             seen: frozenset | None = None) -> Distances | None:
+             seen: frozenset | None = None, surf: bool = False) -> Distances | None:
         """The walks from ``start`` on map ``key`` (``G.N``), or None when the map in memory is
         not that one (a reading caught between maps). ``seen``: while the place is dark, the tiles seen so
-        far (``Explorer.dark_seen``), the only ones a walk may cross (WP7.62)."""
+        far (``Explorer.dark_seen``), the only ones a walk may cross (WP7.62). ``surf``: the party can Surf
+        (WP7.64): the walks cross water from any shore (``pathfind.with_surf``), as the parts of a place then do, and
+        a walk sent there stops at the shore and says how to go on (``Executor._surf_plan``)."""
         t = read_terrain(bridge, profile)
         if t.map_id != _map_id(key):
             return None
@@ -4272,7 +4317,9 @@ class WayReader:
         # A Cut tree or a rock off the screen closes its tile as one on the screen does (WP2.17), and so
         # does anyone off the screen whose movement type never takes them off their tile (WP7.38).
         t.bodies = t.bodies + tuple(b for b in read_unloaded(bridge, profile) if b.fixed or b.still)
-        shape =(t.map_id, t.width, t.height, t.surfing, tuple(map(tuple, t.grid.blocks)), seen)
+        if surf:
+            t = with_surf(t) or t
+        shape =(t.map_id, t.width, t.height, t.surfing, tuple(map(tuple, t.grid.blocks)), seen, surf)
         if shape != self._shape:
             self._shape, self._terrain, self._graph, self._last = shape, t, {}, None
         else:

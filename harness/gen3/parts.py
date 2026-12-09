@@ -92,6 +92,21 @@ offset (the tile across the edge). A dynamic warp (``MAP_DYNAMIC``) or a destina
 agree with leaves the part unknown (``places.py`` then treats the link as leading to that map with no
 part, as before this package). Nothing here makes an exit known that the memory does not hold.
 
+Warp pads, elevators, Surf, and a map seen from elsewhere (WP7.64)
+-----------------------------------------------------------------
+
+A warp event whose destination is its own map (``same_map_warps``: Silph Co.'s pads, the Saffron City Gym's 30) is
+a way from one part of the map to another; the exploration memory records it when used and ``places.py`` makes it
+a link between the two parts. A warp to ``MAP_DYNAMIC`` (``dynamic_warps``: the elevators of Silph Co., the Celadon
+Dept. Store and the Rocket Hideout) leads to the floor chosen inside: it is no link, and the exit lines say
+``DYNAMIC_WORDS``. While the party can Surf (``PartsBook.surf``, set by the adapter at each reading) water is ground
+too (``rom_parts(..., surf=True)``), so ground that only water joins is one part (Route 20's halves are joined only
+through Seafoam Islands; Seafoam B3F's stairs (31,16) are a surf from its west part). Currents are taken as water,
+as the planner takes them (their push is not modelled). A map the player is not on is computed with the blocks the
+game held the last time the player was on it (``ObjectState.remembered``, kept in the exploration sidecar as
+``live_blocks``): Silph Co.'s doors are set by a script on every load, and a floor read as one place from the next
+floor and three parts on it.
+
 Reads the ROM, and from RAM only the flags, the current map's key and its object templates (through
 ``gSaveBlock1Ptr`` on every reading); never steps the emulator.
 """
@@ -248,7 +263,7 @@ def compute_parts(key: str, terrain: Terrain, fixed: frozenset[tuple[int, int]] 
                 outs[c].add(comp[n])
     sizes = [len({(x, y) for x, y, _ in members[c]}) for c in range(count)]
     way_out = [sizes[c] >= MIN_PART_TILES and any(_way_out(terrain, s, connected) for s in members[c])
-               for c in range(count)]
+               and not _all_water(terrain, members[c]) for c in range(count)]
     # Parts: the components with a way out (and ``MIN_PART_TILES``); every other one goes with the first
     # part its walks lead into (nearest over the components), and one that leads into none belongs to none.
     owner: dict[int, int] = {c: c for c in range(count) if way_out[c]}
@@ -326,6 +341,18 @@ def _components(graph: dict) -> dict:
                         break
                 c += 1
     return comp
+
+
+def _all_water(terrain: Terrain, states) -> bool:
+    """With water counted as ground (``rom_parts(..., surf=True)``, WP7.64): ``states`` are all water, a stretch of
+    sea with no shore to land on (Vermilion City's strips past the rocks at its west and south-east edges, which lead
+    only into the next map's water). Such ground is no part of its own: it goes with the part it leads into, or
+    none. False on foot."""
+    grid = getattr(terrain, "grid", None)
+    if grid is None or not getattr(grid, "surf_from_land", False):
+        return False
+    surfable = grid.mb.surfable
+    return all(grid.behavior(x, y) in surfable for x, y, _ in states)
 
 
 def _way_out(terrain: Terrain, s: tuple[int, int, int], connected: frozenset[str]) -> bool:
@@ -511,20 +538,24 @@ def _ground(bridge, profile, key: str) -> tuple | None:
 
 
 def rom_parts(bridge, profile, key: str, blocking: frozenset[tuple[int, int]] = frozenset(),
-              live: tuple[tuple[int, ...], ...] | None = None) -> MapParts | None:
+              live: tuple[tuple[int, ...], ...] | None = None, surf: bool = False) -> MapParts | None:
     """The parts of map ``key`` from the ROM with the tiles ``blocking`` closed (the still objects standing
     there, ``PartsBook.from_rom``; none: the ground alone, as before WP7.55), cached for the process; None
     when the map cannot be read. ``live``: the map's blocks as the game holds them now, when a script changed
     some (``ObjectState.live``, WP7.61: a Pokémon Mansion switch opens and closes gates with ``setmetatile``),
-    in place of the layout's."""
-    ck = (profile.game_code, key, blocking, live)
+    in place of the layout's. ``surf``: the party can Surf (WP7.64, ``PartsBook.surf``): water that can be swum is
+    ground too, entered from any shore, so ground that only water joins is one part."""
+    ck = (profile.game_code, key, blocking, live, bool(surf))
     if ck in _CACHE:
         return _CACHE[ck]
     ground = _ground(bridge, profile, key)
-    if ground is not None and live is not None:
+    if ground is not None and (live is not None or surf):
         terrain, conns, warps = ground
         grid = copy.copy(terrain.grid)
-        grid.blocks = [list(row) for row in live]
+        if live is not None:
+            grid.blocks = [list(row) for row in live]
+        if surf:
+            grid.surfing = grid.surf_from_land = True
         ground = (GridTerrain(grid, grid.width, grid.height, ()), conns, warps)
     if ground is None:
         mp = None
@@ -612,6 +643,11 @@ class ObjectState:
         self._blocking: dict[str, frozenset] = {}
         self._live: tuple | None = None
         self._live_for: object = None
+        self.remembered: dict[str, tuple | None] = {}
+        """By map key: its blocks as the game held them the last time the player was on it (``live``), None when they
+        were the layout's (WP7.64). Another map's parts are computed from these, so a place reads as the same parts
+        from inside and from elsewhere: Silph Co.'s floors, whose doors a script sets on every load, were one place
+        seen from the next floor and three parts on it, and go_to never counted the player as arrived."""
 
     def refresh(self) -> None:
         self._frame = None
@@ -653,7 +689,9 @@ class ObjectState:
         from here" (the Codex Astra game of Dec 8, 2026, T2187 to T2189)."""
         snap = self._snapshot()
         cur, (xs, width, height, cells) = snap[0], snap[4]
-        if key != cur or not cells:
+        if key != cur:
+            return self.remembered.get(key)
+        if not cells:
             return None
         if self._live_for is snap:
             return self._live
@@ -662,7 +700,33 @@ class ObjectState:
         rom = ground[0].grid.blocks if ground is not None else None
         same = rom is not None and len(rom) == height and all(tuple(r) == row for r, row in zip(rom, rows))
         self._live, self._live_for = (None if same or rom is None else rows), snap
+        self.remembered[key] = self._live
         return self._live
+
+    def remembered_json(self) -> dict[str, list[list[int]]]:
+        """``remembered`` as each map's blocks that differ from its layout, ``[x, y, block]`` (for the exploration
+        memory's sidecar, WP7.64); maps held as the layout are left out."""
+        out = {}
+        for key, rows in sorted(self.remembered.items()):
+            ground = _ground(self.bridge, self.profile, key) if rows is not None else None
+            if ground is None:
+                continue
+            rom = ground[0].grid.blocks
+            out[key] = [[x, y, b] for y, row in enumerate(rows) for x, b in enumerate(row)
+                        if y >= len(rom) or x >= len(rom[y]) or rom[y][x] != b]
+        return out
+
+    def load_remembered(self, data: dict | None) -> None:
+        """Take ``remembered_json`` back (the saved state's record wins; the current map is read live anyway)."""
+        for key, cells in (data or {}).items():
+            ground = _ground(self.bridge, self.profile, str(key))
+            if ground is None:
+                continue
+            rows = [list(r) for r in ground[0].grid.blocks]
+            for x, y, b in cells:
+                if 0 <= y < len(rows) and 0 <= x < len(rows[y]):
+                    rows[y][x] = int(b)
+            self.remembered[str(key)] = tuple(tuple(r) for r in rows)
 
     def blocking(self, key: str) -> frozenset[tuple[int, int]]:
         """The tiles of the still objects standing on map ``key`` now."""
@@ -683,16 +747,40 @@ class ObjectState:
         return found
 
 
-def warp_tile(bridge, profile, key: str, warp_id: int) -> tuple[int, int] | None:
-    """The tile of warp ``warp_id`` of map ``key`` (ROM)."""
+def _map_warps(bridge, profile, key: str) -> list:
     ck = (profile.game_code, key)
     if ck not in _WARPS:
         try:
             _WARPS[ck] = read_warps(bridge, header_of(bridge, profile, key))
         except Exception:
             _WARPS[ck] = []
-    warps = _WARPS[ck]
+    return _WARPS[ck]
+
+
+def warp_tile(bridge, profile, key: str, warp_id: int) -> tuple[int, int] | None:
+    """The tile of warp ``warp_id`` of map ``key`` (ROM)."""
+    warps = _map_warps(bridge, profile, key)
     return warps[warp_id][0] if 0 <= warp_id < len(warps) else None
+
+
+def same_map_warps(bridge, profile, key: str) -> dict[tuple[int, int], tuple[int, int]]:
+    """Warp tile -> the tile it puts the player on, for each warp event of map ``key`` whose destination is
+    ``key`` itself (ROM): the warp pads of Silph Co. and the Saffron City Gym (WP7.64). Such a warp moves the
+    player with no change of map, so the walks, the exploration memory and ``go_to`` read it apart from the
+    warps that change map."""
+    out = {}
+    for tile, dest in _map_warps(bridge, profile, key):
+        if dest is not None and dest[0] == key:
+            there = warp_tile(bridge, profile, key, dest[1])
+            if there is not None and there != tile:
+                out[tuple(tile)] = there
+    return out
+
+
+def dynamic_warps(bridge, profile, key: str) -> frozenset[tuple[int, int]]:
+    """The tiles of map ``key``'s warp events whose destination is ``MAP_DYNAMIC`` (ROM): an elevator's door, which
+    leads wherever the game set last (the floor chosen inside, ``SetDynamicWarp``), so no fixed place (WP7.64)."""
+    return frozenset(tuple(tile) for tile, dest in _map_warps(bridge, profile, key) if dest is None)
 
 
 # --- the book the exploration memory and go_to read -------------------------------------------
@@ -704,17 +792,23 @@ class PartsBook:
 
     def __init__(self, source: Callable[[str], MapParts | None],
                  lead: Callable[[str, tuple[int, int], str | None], tuple[str, tuple[int, int]] | None] | None = None,
-                 objects: ObjectState | None = None):
+                 objects: ObjectState | None = None,
+                 pads: Callable[[str], dict] | None = None, dynamic: Callable[[str], frozenset] | None = None):
         self._source = source
         self._lead = lead
         self.objects = objects
+        self._pads = pads
+        self._dynamic = dynamic
+        self.surf = False
+        """The party can Surf now (the adapter sets it from each reading, WP7.64): the parts of every map are then
+        computed with water as ground (``rom_parts``)."""
         """Where the tiles of the objects standing come from (``from_rom``), or None (made-up parts)."""
 
     @property
     def version(self):
         """Changes whenever a map's parts may have changed (the objects standing, WP7.55); ``PlaceGuide`` keeps
         its ways while it stays the same."""
-        return self.objects.version if self.objects is not None else 0
+        return (self.objects.version if self.objects is not None else 0, self.surf)
 
     def refresh(self) -> None:
         """Read the objects standing again at the next use (after a state was loaded, or RAM written)."""
@@ -724,9 +818,11 @@ class PartsBook:
     @classmethod
     def from_rom(cls, bridge, profile) -> "PartsBook":
         objects = ObjectState(bridge, profile)
+        book: PartsBook | None = None
 
         def source(key: str) -> MapParts | None:
-            return rom_parts(bridge, profile, key, objects.blocking(key), objects.live(key))
+            return rom_parts(bridge, profile, key, objects.blocking(key), objects.live(key),
+                             surf=book is not None and book.surf)
 
         def lead(key: str, tile: tuple[int, int], side: str | None) -> tuple[str, tuple[int, int]] | None:
             mp = source(key)
@@ -743,14 +839,28 @@ class PartsBook:
             dest_key, warp_id = found
             there = warp_tile(bridge, profile, dest_key, warp_id)
             return (dest_key, there) if there is not None else None
-        return cls(source, lead, objects)
+        book = cls(source, lead, objects, lambda key: same_map_warps(bridge, profile, key),
+                   lambda key: dynamic_warps(bridge, profile, key))
+        return book
 
     @classmethod
     def from_maps(cls, maps: dict[str, MapParts],
                   leads: dict[tuple[str, tuple[int, int]], tuple[str, tuple[int, int]]] | None = None) -> "PartsBook":
-        """Made-up parts (tests): ``leads`` maps (map, exit tile) to (map, tile arrived on)."""
+        """Made-up parts (tests): ``leads`` maps (map, exit tile) to (map, tile arrived on); a lead to the same map
+        is a warp pad (``pads``)."""
         leads = leads or {}
-        return cls(maps.get, lambda key, tile, side: leads.get((key, tuple(tile))))
+
+        def pads(key: str) -> dict:
+            return {tile: there for (k, tile), (dest, there) in leads.items() if k == key and dest == key}
+        return cls(maps.get, lambda key, tile, side: leads.get((key, tuple(tile))), pads=pads)
+
+    def pads(self, key: str) -> dict[tuple[int, int], tuple[int, int]]:
+        """``same_map_warps`` of map ``key`` (WP7.64): {} for made-up parts, or when it cannot be read."""
+        return self._pads(key) if self._pads is not None else {}
+
+    def dynamic(self, key: str) -> frozenset[tuple[int, int]]:
+        """``dynamic_warps`` of map ``key`` (WP7.64): an elevator's door; empty for made-up parts."""
+        return self._dynamic(key) if self._dynamic is not None else frozenset()
 
     def of(self, key: str) -> MapParts | None:
         """The map's parts when it has two or more (no walk joins all of it), else None."""
@@ -894,13 +1004,42 @@ def dest_name(ex, key: str, tiles, kind: str, direction: str | None, dest_key: s
     return part_name(name, book.of(dest_key).parts[p].word)
 
 
+DYNAMIC_WORDS = "the floor chosen inside"
+"""Where an elevator's door leads (``dynamic_warps``, WP7.64): not the floor it led to last time."""
+
+
 def exit_dest(ex, key: str):
-    """For the exit lines of map ``key``: group -> the name of where it leads, with the part (``dest_name``)."""
+    """For the exit lines of map ``key``: group -> the name of where it leads, with the part (``dest_name``).
+    WP7.64: a warp pad of this same map leads to a tile of it ("(32,20) in this place", with its part when the place
+    is spoken of as parts), and a used elevator door to ``DYNAMIC_WORDS``."""
+    book = getattr(ex, "parts", None)
+    pads = book.pads(key) if book is not None and hasattr(book, "pads") else {}
+    dynamic = book.dynamic(key) if book is not None and hasattr(book, "dynamic") else frozenset()
+
     def dest(g) -> str | None:
         used = g.used and g.leads_to
+        if used and any(t in dynamic for t in g.tiles):
+            return DYNAMIC_WORDS
+        if (g.leads_key if used else g.came_key) == key:
+            tile = next((t for t in g.tiles if t in pads), None)
+            if tile is not None:
+                there = pads[tile] if used else next((p for p, q in sorted(pads.items()) if q == tile), None)
+                if there is not None:
+                    own = book.word(ex.maps.get(key), key, tile, g.kind)
+                    return pad_words(ex, key, there, own)
         return dest_name(ex, key, g.tiles, g.kind, g.direction, g.leads_key if used else g.came_key,
                          g.leads_to if used else g.came_from)
     return dest
+
+
+def pad_words(ex, key: str, tile, own: str | None = None) -> str:
+    """``(32,20) in this place``, or ``(32,20) in the west part of this place`` when it is spoken of as parts and
+    that part is not ``own`` (the part the pad is used from)."""
+    book = getattr(ex, "parts", None)
+    word = book.word(ex.maps.get(key), key, tuple(tile)) if book is not None else None
+    word = None if word == own else word
+    where = f"the {word} of this place" if word else "this place"
+    return f"({tile[0]},{tile[1]}) in {where}"
 
 
 def place_lines(ex, key: str, x: int, y: int) -> list[str]:

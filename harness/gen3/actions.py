@@ -285,7 +285,20 @@ one press toward the limit. ``_walk`` runs it:
 - A replan that finds no way says why, as a walk that found none from the start does ("then no
   way on was found from (14,69): what stands at (15,69) is in the way"). Cut trees, Rock Smash
   rocks and boulders off the screen (``pathfind.Body.fixed``) are kept off by every plan.
-- A ``warp`` walk ends with the press into the door, stairs or mat: the map changes.
+- A ``warp`` walk ends with the press into the door, stairs or mat: the map changes. A warp pad whose
+  destination is the same map (Silph Co., the Saffron City Gym: ``parts.same_map_warps``) moves the player
+  with no change of map; the walk ends there as arrived, with no stop event: "Walked 22 steps and stepped onto
+  (29,14), which moved you to (32,20) in this same place." (``WalkRun.pads``; a direction press onto one says
+  the same, ``PressRecord.pad``). Before WP7.64 the walk planned again from where the pad put it and went round
+  to the cap. A go_to over such a pad (a link between two parts of one map) goes on as through any exit.
+- Surf (WP7.64). A plan made while surfing keeps to the water it is on: a step onto land (level 3) ends
+  surfing, and the planner does not take water again from there. When no plan is found and the party can Surf
+  (``surf_usable``: the Soul Badge and a member that knows SURF), the walk goes to the shore where a way with Surf
+  meets the water (``pathfind.surf_route``), turns to face the water and ends ``surf`` (``WalkRun.surf``: the
+  water tile), and the feedback adds ``SURF_HINT``: "Walked 25 steps to (77,6), where the way toward Route 19 goes
+  on over the water at (78,6). ... To go on over the water, face it and press A to Surf.". A go_to whose first
+  exit no plan reaches does the same. A press into water on foot adds "You face it now: press A to Surf." to
+  its note when Surf can be used.
 
 The walk's presses are records (``PressRecord.walk``) like any other: they feed the milestone
 tracker, the exploration memory, the money/bag/party changes of the feedback and the settle
@@ -1473,6 +1486,8 @@ class PressRecord:
     True for a ledge jump, False for a press that went over no ledge, None when its tiles were not read."""
     ride: "SlopeRide | None" = None
     """A press of the bicycle on or onto a Cycling Road slope (see "Riding the slope"; WP7.63)."""
+    pad: tuple[tuple[int, int], tuple[int, int]] | None = None
+    """A field direction press onto a warp pad of this same map: (the pad, the tile it put the player on) (WP7.64)."""
 
 
 @dataclass(frozen=True)
@@ -1546,6 +1561,9 @@ class WalkRun:
     slides: list["SlideSeen"] = field(default_factory=list)   # spinning arrows that slid the player (WP7.60)
     rides: int = 0                        # presses made on a Cycling Road slope (WP7.63)
     part: str | None = None               # no_way: the target's part of this place and how it is reached (WP7.47)
+    surf: tuple[int, int] | None = None   # the way on needs Surf: the water tile faced at the end (WP7.64)
+    pads: list[tuple[tuple[int, int], tuple[int, int]]] = field(default_factory=list)
+    """Warp pads of this map stepped onto: (the pad, the tile the game moved the player to) (WP7.64)."""
 
     @property
     def aim(self) -> tuple[int, int]:
@@ -1586,6 +1604,10 @@ class WalkRun:
             out["rides"] = self.rides
         if self.part is not None:
             out["part"] = self.part
+        if self.surf is not None:
+            out["surf"] = list(self.surf)
+        if self.pads:
+            out["pads"] = [[list(a), list(b)] for a, b in self.pads]
         if self.elsewhere is not None and self.ended == "no_way":
             out["elsewhere"] = self.elsewhere
         return out
@@ -1944,7 +1966,7 @@ def match_choice(choices: Sequence[Choice], name: str) -> tuple[str, list[int]]:
 #: How a walk can end (``WalkRun.ended``). A ``GoRun`` also ends ``refused`` (the name could not
 #: be used: see ``GoRun.outcome``).
 WALK_ENDINGS = ("arrived", "stopped", "blocked", "no_way", "off_map", "not_free", "cap", "moved_off", "refused", "gone",
-                "dark")
+                "dark", "surf")
 
 #: The items that cannot run while plain text is up, so that auto-advance pages it before them (WP7.49).
 _PAGED_FOR = (WalkTo, GoTo, Explore, Choose, TypeName, ClaimTest)
@@ -2027,7 +2049,7 @@ class Executor:
         """(object index, localId, tile, button) of a boulder in front of a field direction press (WP7.61)."""
         self._item_in_use = 0                     # gSpecialVar_ItemId at the last settle of this act it was set at
         self._acts = 0                            # acts run, for "the place you just left"
-        self._left: dict[tuple[int, int], int] = {}   # map (group, number) -> the act that left it last
+        self._left: dict[tuple[tuple[int, int], str | None], int] = {}   # (map (group, number), part word) -> the act that left it last
         self._end: tuple[int, int, int, int] | None = None   # (group, number, x, y) where the last act ended
 
     def forget_text_boxes(self) -> None:
@@ -2850,6 +2872,8 @@ class Executor:
             feedback += " " + sentence
         for sentence in _slope_sentences(records, walks + detours):
             feedback += " " + sentence
+        if walks and walks[-1].ended == "surf":
+            feedback += " " + SURF_HINT      # WP7.64
         for sentence in self._same_answer_sentences(sent):
             feedback += " " + sentence
         again = _cut_short_sentence(walks, auto_records, before)
@@ -2943,10 +2967,17 @@ class Executor:
         sb, sa = r.before.snapshot, r.after.snapshot
         here, there = (sb.map_group, sb.map_num), (sa.map_group, sa.map_num)
         if here != there:
-            left = self._left.get(there)
+            # By map and part (WP7.64): coming back into another part of a map just left is not "the place you just
+            # left" (terra T3442, T3646: Silph Co. - 3F's other part, through the elevator)
+            left = self._left.get((there, getattr(r.after, "part", None)))
             r.back = left is not None and self._acts - left <= 2
-            self._left[here] = self._acts
+            self._left[(here, getattr(r.before, "part", None))] = self._acts
             return
+        if r.button in DIRECTIONS and (sa.x, sa.y) != (sb.x, sb.y) and abs(sa.x - sb.x) + abs(sa.y - sb.y) > 2:
+            dx, dy = DIRECTIONS[r.button]
+            to = (sb.x + dx, sb.y + dy)
+            if self._pad_lead(r.after, to) == (sa.x, sa.y):
+                r.pad = (to, (sa.x, sa.y))     # a warp pad of this map (WP7.64)
         if r.button in DIRECTIONS and r.before.mode_state.mode == OVERWORLD and \
                 r.after.mode_state.mode != OVERWORLD and r.after.mode_state.detail == "dialog" and \
                 self.bridge.read8(self.profile.symbol("sMsgBoxIsCancelable")) == 1:
@@ -3074,8 +3105,12 @@ class Executor:
     # -- walking (the pathfinder) ----------------------------------------------------
 
     def _blocked_note(self, button: Button, facts: Facts) -> str | None:
-        """What is in the way of ``button`` from where the player stands (``tilemap.blocked_note``)."""
-        return blocked_note(self.bridge, self.profile, button.value.lower(), facts.mode_state, names=self._names())
+        """What is in the way of ``button`` from where the player stands (``tilemap.blocked_note``). Water on foot,
+        when the party can Surf, adds how (WP7.64: "You face it now: press A to Surf.")."""
+        note = blocked_note(self.bridge, self.profile, button.value.lower(), facts.mode_state, names=self._names())
+        if note is not None and note.startswith("Water is in the way") and surf_usable(facts):
+            note += " You face it now: press A to Surf."
+        return note
 
     def _names(self) -> dict[int, str] | None:
         """``person_names()``, or None when nobody set it."""
@@ -3166,6 +3201,27 @@ class Executor:
             if len(found) == 1:
                 walk.elsewhere = found[0][0].upper() + found[0][1:] + "."
 
+    def _pad_lead(self, facts: Facts, tile) -> tuple[int, int] | None:
+        """Where the warp pad at ``tile`` of the map ``facts`` are on puts the player, when its destination is this
+        same map (``parts.same_map_warps``, WP7.64); else None."""
+        s = facts.snapshot
+        try:
+            pads = _parts.same_map_warps(self.bridge, self.profile, f"{s.map_group}.{s.map_num}")
+        except Exception:          # a made-up bridge with no ROM (tests)
+            return None
+        return pads.get(tuple(tile))
+
+    def _surf_plan(self, walk: WalkRun, terrain: "pathfind.Terrain", start: tuple[int, int], level: int,
+                   facts: Facts) -> "pathfind.Route | None":
+        """When no plan was found: the walk to the shore where Surf would take the way on (``pathfind.surf_route``),
+        if the party can Surf (``surf_usable``); else None (WP7.64). Not for a way around a blocked run."""
+        if type(walk) not in (WalkRun, GoRun) or not surf_usable(facts):
+            return None
+        route = pathfind.surf_route(terrain, start, level, walk.aim, walk.stops)
+        if route is not None:
+            walk.surf = route.target
+        return route
+
     @staticmethod
     def _take(walk: WalkRun, route: "pathfind.Route") -> None:
         walk.kind, walk.stand, walk.face = route.kind, route.stand, route.face
@@ -3198,6 +3254,8 @@ class Executor:
             return before, cleared, WALK_FAILED
         self._avoid(walk, terrain, s)
         route = self._plan(walk, terrain, (s.x, s.y), terrain.player_elevation, s)
+        if route is None:
+            route = self._surf_plan(walk, terrain, (s.x, s.y), terrain.player_elevation, before)
         if route is not None and route.kind == "warp":
             level = terrain.elevation(*target)
             cls = terrain.tile(target[0], target[1], level if level not in (0, 15) else terrain.player_elevation)[0]
@@ -3233,6 +3291,10 @@ class Executor:
                 walk.moved = them.current      # the one walked to has moved: plan to stand beside them
             here = (before.snapshot.x, before.snapshot.y)
             again = self._plan(walk, terrain, here, elevation, before.snapshot)
+            if again is not None:
+                walk.surf = None
+            else:
+                again = self._surf_plan(walk, terrain, here, elevation, before)
             if again is None:
                 walk.ended = "no_way"
                 # WP2.17: said as for a walk that found none from the start ("what stands at (15,69)
@@ -3245,7 +3307,7 @@ class Executor:
 
         while True:
             if not queue:
-                if route.face is None:
+                if route.face is None or walk.surf is not None:
                     break
                 # About to turn toward the target: if whoever stood there has walked off, the
                 # tile is now one to stand on, and the turn would step onto it. Plan again: beside
@@ -3295,6 +3357,24 @@ class Executor:
                                                      settles, records)
             pos = walk.end
             moved = pos != here or event == MAP_CHANGED
+            if step.kind == "warp" and event != MAP_CHANGED and pos not in (here, step.to) \
+                    and self._pad_lead(before, step.to) == pos:
+                # WP7.64: a warp pad whose destination is this same map (Silph Co., the Saffron City Gym) moves the
+                # player with no change of map. Before, the walk planned again from where it put the player, stepped
+                # onto the pad again and went round to the 64-step cap (terra T3662, T3986 to T4069).
+                walk.pads.append((step.to, pos))
+                queue.pop(0)
+                walk.planned = walk.steps + _steps_in(queue)
+                if event in (MODE_CHANGED, DIALOG_CHANGED):
+                    walk.ended, walk.event = "stopped", event
+                    return before, cleared, event
+                if not queue:
+                    walk.ended, walk.event = "arrived", None
+                    walk.planned = walk.steps
+                    return before, cleared, None
+                if not replan():
+                    return before, cleared, (BLOCKED if walk.ended == "blocked" else WALK_FAILED)
+                continue
             if step.kind in ("hold", "ride"):
                 walk.rides += 1
             if self._kept is not None and pos != step.to:
@@ -3338,6 +3418,9 @@ class Executor:
                 return before, cleared, WALK_FAILED
         walk.ended = "arrived"
         walk.planned = walk.steps
+        if walk.surf is not None:
+            walk.ended = "surf"          # at the shore, facing the water the way goes on over (WP7.64)
+            return before, cleared, WALK_FAILED
         if route.kind == "beside" and type(walk) is WalkRun:
             # The target cannot be stood on: say what it is, in the words of a blocked move's note
             # (see "Notes on the map"). Read on the settled frame the walk ended on.
@@ -3463,7 +3546,8 @@ class Executor:
                     leg.ended, leg.event = "blocked", BLOCKED
                 elif event != MAP_CHANGED:
                     leg.ended, event = "moved_off", WALK_FAILED
-            if event == MAP_CHANGED:
+            if event == MAP_CHANGED or (event is None and leg.pads):
+                # (a warp pad of this map, WP7.64: into another part of the same place, an exit as any other)
                 leg.ended = "arrived"
                 leg.entered = getattr(before, "place", before.location)
                 continue
@@ -3511,6 +3595,15 @@ class Executor:
         terrain = self._terrain()
         self._avoid(go, terrain, s)
         best = choose_exit(terrain, (s.x, s.y), terrain.player_elevation, res.options, go.stops)
+        if best is None and surf_usable(before):
+            # WP7.64: no way on foot (or on the water the player is on) to any first exit, but one with Surf: the
+            # walk goes to the shore (``_walk``'s fall-back) and says how to go on (sol T3591, terra T3216)
+            for _, option in res.options:
+                tile = next((t for t in option.tiles
+                             if pathfind.surf_route(terrain, (s.x, s.y), terrain.player_elevation, t, go.stops)), None)
+                if tile is not None:
+                    best = (0, 0, option, tile)
+                    break
         if best is None:
             link = res.options[0][1]
             go.link, go.toward, go.ended = link, self.places.node_name(link.dest_node), "no_way"
@@ -3537,7 +3630,14 @@ class Executor:
             after = before.snapshot
             now = f"{after.map_group}.{after.map_num}"
             go.entered = getattr(before, "place", before.location)
-            go.reached = self.places.arrived(now, res)
+            go.reached = self.places.arrived(now, res, (after.x, after.y))
+            if not go.reached:
+                go.next_up = self.places.next_place(now, res.goal_nodes or res.goal_keys)
+        elif event is None and go.pads:
+            # WP7.64: a warp pad of this map took the player into another part of it (a link of the same map)
+            after = before.snapshot
+            now = f"{after.map_group}.{after.map_num}"
+            go.reached = self.places.arrived(now, res, (after.x, after.y))
             if not go.reached:
                 go.next_up = self.places.next_place(now, res.goal_nodes or res.goal_keys)
         elif event is None:      # a warp walk that ended without the map changing (should not happen)
@@ -5216,6 +5316,9 @@ def _moved_to_phrase(r: PressRecord) -> str:
     """A field direction press that ended neither one tile on nor over a ledge: where it ended, and, when the
     player was on a Cycling Road slope (``MB_CYCLING_ROAD_PULL_DOWN``) after it, that the slope did it."""
     sa = r.after.snapshot
+    if getattr(r, "pad", None) is not None:
+        (px, py), _ = r.pad
+        return f"stepped onto ({px},{py}), which moved you to ({sa.x},{sa.y}) in this same place"     # WP7.64
     return f"moved to ({sa.x},{sa.y})"
 
 
@@ -5624,6 +5727,8 @@ def _plain_walk_phrase(w: WalkRun) -> str:
             if n == 0:
                 return f"went through the {w.warp} at {t} into {into}"
             return f"walked {steps} to the {w.warp} at {t} and went through it into {into}"
+        if w.pads and w.kind == "warp":
+            return _pad_words(w, steps) + then
         if n == 0:
             if w.kind == "warp" and then:      # the only press went through it: no step was walked
                 return f"went through {t}{then}"
@@ -5637,6 +5742,8 @@ def _plain_walk_phrase(w: WalkRun) -> str:
         return _walk_blocked(f"toward {t}", n, of, end)
     if w.ended == "cap":
         return f"walked {of} toward {t}; one walk goes at most {w.max_steps} steps"
+    if w.ended == "surf":
+        return _surf_words(w, f"to {t}", steps)
     return f"walked {steps} toward {t} and ended at {end}, facing {w.facing}"     # moved_off
 
 
@@ -6113,6 +6220,16 @@ def _go_phrase_core(w: GoRun) -> str:
         if left <= 1:
             return f"{line}. {g} is through the next exit: send the same go_to again to go on"
         return f"{line}. On the way to {g}: next through {there(nxt)}. Send the same go_to again to go on"
+    if w.ended == "arrived" and w.pads:          # a warp pad into another part of this place (WP7.64)
+        line = _pad_words(w, steps)
+        if w.reached:
+            return line
+        if w.next_up is None:
+            return f"{line}. No way on to {goal} is known from here"
+        left, nxt = w.next_up
+        if left <= 1:
+            return f"{line}. {goal} is through the next exit: send the same go_to again to go on"
+        return f"{line}. On the way to {goal}: next through {short(nxt)}. Send the same go_to again to go on"
     then = _walk_then(w)
     if w.ended == "no_way":
         if n == 0:
@@ -6127,7 +6244,26 @@ def _go_phrase_core(w: GoRun) -> str:
     if w.ended == "cap":
         return (f"walked {of} toward {t}; one walk goes at most {pathfind.MAX_WALK_STEPS} steps, "
                 f"so send the same go_to again to go on")
+    if w.ended == "surf":
+        return _surf_words(w, f"toward {t}", steps)
     return f"walked {steps} toward {t} and ended at {end}"     # moved_off
+
+
+def _surf_words(w: WalkRun, toward: str, steps: str) -> str:
+    """A walk that stopped at the shore its way goes on from over water (WP7.64): where, and the water faced."""
+    water = f"({w.surf[0]},{w.surf[1]})"
+    end = f"({w.end[0]},{w.end[1]})" if w.end is not None else water
+    if w.steps == 0:
+        return f"the way {toward} goes on over the water at {water}, next to you"
+    return f"walked {steps} to {end}, where the way {toward} goes on over the water at {water}"
+
+
+def _pad_words(w: WalkRun, steps: str) -> str:
+    """A walk that ended on a warp pad of this map (WP7.64): ``walked 15 steps and stepped onto (29,14), which moved
+    you to (32,20) in this same place``."""
+    pad, there = w.pads[-1]
+    moved = f"stepped onto ({pad[0]},{pad[1]}), which moved you to ({there[0]},{there[1]}) in this same place"
+    return f"walked {steps} and {moved}" if w.steps else moved
 
 
 def describe(records: list[PressRecord], buttons: list[tuple[Button | WalkTo | GoTo | Choose, int]],
@@ -6211,6 +6347,31 @@ _TRAVEL_CHANGES = {
     (None, "bicycle"): "You got on the bicycle.", ("bicycle", None): "You got off the bicycle.",
     ("bicycle", "surfing"): "You are surfing now.", ("surfing", "bicycle"): "You got on the bicycle.",
 }
+
+
+SURF_BADGE = 4
+"""Index of the Soul Badge (``FLAG_BADGE05_GET``) in ``Snapshot.badges``: Surf is used in the field only with it
+(``GetInteractedWaterScript``, src/field_control_avatar.c)."""
+
+
+def surf_usable(facts: Facts) -> bool:
+    """The party can Surf in the field: the Soul Badge is held and a party member knows SURF (``PartyHasMonWithSurf``
+    checks every member, eggs too; WP7.64). Read from the facts only; the player surfing now does not matter."""
+    badges = getattr(getattr(facts, "snapshot", None), "badges", None) or ()
+    if len(badges) <= SURF_BADGE or not badges[SURF_BADGE]:
+        return False
+    return any(getattr(m, "state", None) == "ok"
+               and any((getattr(s, "name", None) or "").upper() == "SURF" for s in (getattr(m, "moves", None) or ()))
+               for m in getattr(facts, "party", None) or ())
+
+
+SURF_HINT = "To go on over the water, face it and press A to Surf."
+"""Said after a walk that stopped at a shore its way goes on from over water (WP7.64)."""
+
+
+def _surfing(facts: Facts) -> bool:
+    """The facts read the player surfing (``data["travel"]``, WP7.61)."""
+    return ((getattr(facts, "data", None) or {}).get("travel") or {}).get("way") == "surfing"
 
 
 def _travel_sentence(start: Facts, end: Facts) -> str | None:
@@ -6317,6 +6478,9 @@ def _script_moved_sentence(records: list[PressRecord], end: Facts) -> str | None
             since = None              # the player's own move: the feedback tells it
             continue
         here, there = (b.map_group, b.map_num, b.x, b.y), (a.map_group, a.map_num, a.x, a.y)
+        if _surfing(r.after) and not _surfing(r.before):
+            since = None              # the jump onto the water when Surf starts: the feedback says so (WP7.64)
+            continue
         if here[:2] != there[:2]:
             since = None              # another map: the feedback says where
         elif here != there and since is None:

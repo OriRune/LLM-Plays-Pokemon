@@ -115,6 +115,10 @@ class Resolution:
     goal_keys: frozenset[str] = frozenset()
     goal_nodes: frozenset[tuple[str, int | None]] = frozenset()
     """The (map, part) nodes of the place meant (WP7.43; a map of one place: (map, None) and its parts)."""
+    goal_tiles: frozenset[tuple[str, int, int]] = frozenset()
+    """(map, x, y) of the ground of the part meant, as the parts were when the name was resolved (WP7.64): a map's
+    parts can be other parts once the player stands on it (``parts.py``, "Objects": the current map's own objects
+    and blocks), so ``arrived`` goes by the tile the player stands on, not by part numbers. Empty for a whole map."""
     options: list[tuple[int, Link]] = field(default_factory=list)
     """``go``: the links of the current map toward the place, with the exits to go after taking
     each one included (so 1 means the link enters the place), fewest first."""
@@ -208,9 +212,12 @@ class PlaceGuide:
             return []
         book = self._book()
         mp = book.of(key) if book is not None else None
+        dynamic = book.dynamic(key) if book is not None and hasattr(book, "dynamic") else frozenset()
+        pads = book.pads(key) if mp is not None and hasattr(book, "pads") else {}
         out: list[Link] = []
         for g in _groups(m):
-            dests = {t: self._dest(m, t) for t in g.tiles}
+            # an elevator's door leads to the floor chosen inside, never to a fixed place (WP7.64): no link
+            dests = {t: (None if t in dynamic else self._dest(m, t)) for t in g.tiles}
             known = sorted({d for d in dests.values() if d is not None and d != key})
             for dest in known:
                 tiles = tuple(t for t in g.tiles if dests[t] == dest or (dests[t] is None and len(known) == 1))
@@ -219,6 +226,13 @@ class PlaceGuide:
                     mine = tuple(t for t, q in zip(tiles, parts) if q == p)
                     there = book.lead_part(key, mine, g.kind, g.direction, dest) if book is not None else None
                     out.append(Link(key, dest, g.kind, g.direction, mine, g.label(), p, there))
+            # A warp pad used, or arrived on, that leads into another part of this same map (WP7.64): a link
+            # from part to part, as an exit to another map is.
+            for t in g.tiles:
+                if t in pads and dests[t] == key:
+                    p, q = mp.exit_part(g.kind, t), mp.near(pads[t])
+                    if p is not None and q is not None and p != q:
+                        out.append(Link(key, key, g.kind, g.direction, (t,), g.label(), p, q))
         return out
 
     def links(self) -> list[Link]:
@@ -421,15 +435,30 @@ class PlaceGuide:
         goal = found[0]
         goals = frozenset(by_name[goal])
         nodes = frozenset(nodes_by_name[goal])
+        tiles = self._ground(nodes)
         if self.node(here) in nodes:
-            return Resolution(query, here, "here", goal=goal, goal_keys=goals, goal_nodes=nodes, note=note)
+            return Resolution(query, here, "here", goal=goal, goal_keys=goals, goal_nodes=nodes, goal_tiles=tiles,
+                              note=note)
         # Only links that bring the place closer (a shortest chain): a detour through a side room
         # would come back to the same exit on the next go_to.
         options = self.toward(here, nodes)
         if not options:
-            return Resolution(query, here, "no_route", goal=goal, goal_keys=goals, goal_nodes=nodes, note=note)
-        return Resolution(query, here, "go", goal=goal, goal_keys=goals, goal_nodes=nodes, options=options,
-                          note=note)
+            return Resolution(query, here, "no_route", goal=goal, goal_keys=goals, goal_nodes=nodes,
+                              goal_tiles=tiles, note=note)
+        return Resolution(query, here, "go", goal=goal, goal_keys=goals, goal_nodes=nodes, goal_tiles=tiles,
+                          options=options, note=note)
+
+    def _ground(self, nodes) -> frozenset[tuple[str, int, int]]:
+        """``Resolution.goal_tiles`` of ``nodes``: empty when one of them is a whole map (part None)."""
+        if any(p is None for _, p in nodes):
+            return frozenset()
+        book = self._book()
+        out = set()
+        for key, p in nodes:
+            mp = book.of(key) if book is not None else None
+            if mp is not None and 0 <= p < len(mp.parts):
+                out |= {(key, x, y) for x, y in mp.parts[p].tiles}
+        return frozenset(out)
 
     def _choose_part(self, plain: str, parts: list[str], nodes_by_name, short, here: str) -> tuple[str, str] | None:
         """A map's plain name sent as a go_to (WP7.45): the one of its ``parts`` (full names) to go to, with a
@@ -455,7 +484,8 @@ class PlaceGuide:
         if not reachable:
             return None
         best = min(reachable, key=lambda pn: (reach(pn), node_of(pn) != start, -size(pn), pn))
-        others = [(pn[pn.rindex("(") + 1:-1], reach(pn)) for pn in parts if pn != best]
+        # the part's word is what follows "<map> (": "part around (14,13)" holds a bracket of its own (WP7.64)
+        others = [(pn[len(plain) + 2:-1], reach(pn)) for pn in parts if pn != best]
         name = short(plain)
         if len(others) == 1 and others[0][1] is None:
             return best, f"{name} has another part, the {others[0][0]}, that no way you have used reaches"
@@ -493,11 +523,22 @@ class PlaceGuide:
             note = f"{n} {'exit' if n == 1 else 'exits'} away"
         return short(name)[:-1] + f": {note})"
 
-    def arrived(self, here: str, res: Resolution) -> bool:
-        """The player, on map ``here``, is in the place ``res`` means (its part, for a part)."""
-        if res.goal_nodes:
-            return self.node(here) in res.goal_nodes
-        return here in res.goal_keys
+    def arrived(self, here: str, res: Resolution, tile: tuple[int, int] | None = None) -> bool:
+        """The player, on map ``here`` at ``tile``, is in the place ``res`` means (its part, for a part). A whole map
+        meant is reached anywhere on it. A part meant is reached when ``tile`` (or, on stairs or a door, a tile beside
+        it) is ground of that part as it was when the name was resolved (``Resolution.goal_tiles``, WP7.64): the parts
+        the texts name while the player stands on a map can differ from those seen from another (Silph Co.: from
+        4F, 3F is one place; on it, three parts), and "Walked 38 steps and entered Silph Co. - 3F (part around
+        (22,12)). No way on to Silph Co. - 3F is known from here." was said 46 times (terra T4033 and on). Without
+        ``tile``: the part of the memory's last reading, as before."""
+        if not res.goal_nodes:
+            return here in res.goal_keys
+        if (here, None) in res.goal_nodes:
+            return True
+        if tile is not None and res.goal_tiles:
+            x, y = tile
+            return any((here, x + dx, y + dy) in res.goal_tiles for dx, dy in ((0, 0), (0, 1), (0, -1), (-1, 0), (1, 0)))
+        return self.node(here) in res.goal_nodes
 
     def _signs(self, q: str, short) -> list[tuple[str, int, int, str]]:
         """The signs read (``MapMemory.signs``) whose folded text holds the folded name ``q``, or whose
