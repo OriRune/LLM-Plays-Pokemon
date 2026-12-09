@@ -86,6 +86,7 @@ DETAILS = frozenset({
     "forget_move", "naming_screen", "shop_list", "quantity", "pokedex", "trainer_approach", "evolution",
     "pc_menu", "pc_item_storage", "pc_items", "pc_item_submenu", "pc_storage_menu", "pc_box",
     "town_map", "tm_case", "tm_case_submenu", "item_scene", "easy_chat", "easy_chat_yes_no", "pp_move_menu",
+    "fly_map",
 })
 
 
@@ -114,9 +115,11 @@ class ModeState:
 
 # --- Menus as choices (WP7.29) ------------------------------------------------------------
 
-COLUMN, GRID = "column", "grid"
+COLUMN, GRID, MAP = "column", "grid", "map"
 """How a menu's cursor moves: COLUMN, UP and DOWN go from entry to entry in order (a list that
-scrolls too); GRID, each entry has a (row, column) on screen and all four directions move."""
+scrolls too); GRID, each entry has a (row, column) on screen and all four directions move; MAP (the
+Fly map, WP2.28), the cursor moves one square of a grid per press, over squares that are no entry too:
+each entry's ``at`` is a (row, column) square of it and ``Menu.spot`` is the cursor's square."""
 
 
 @dataclass(frozen=True)
@@ -160,6 +163,8 @@ class Menu:
     """One true sentence about the menu that its entries do not say, shown after them (WP7.39: the
     battle action menu's "FIGHT opens the move list with the cursor on X", the move an A after FIGHT
     uses)."""
+    spot: tuple[int, int] | None = field(default=None, compare=False)
+    """For a MAP layout: the (row, column) square the cursor is on, which may be no entry's."""
 
     @property
     def shown(self) -> tuple[Choice, ...]:
@@ -313,6 +318,34 @@ MAP_CURSOR_MAPSEC = 0x14
 MAPSEC_NONE = 197                   # after the 197 sections of src/data/region_map/region_map_sections.json
 CANCEL_BUTTON = (21, 13)            # CANCEL_BUTTON_X, CANCEL_BUTTON_Y (src/region_map.c)
 TOWN_MAP_KEYS = "The arrows move the cursor; B closes the map."
+# The Fly map (WP2.28): CB2_RegionMap with Task_FlyMap (src/region_map.c, CB2_OpenFlyMap). struct FlyMap:
+FLY_MAP_STATE = 0x00                # u8 state: Task_FlyMap reads the keys in state 4
+FLY_MAP_INPUT_STATE = 4
+REGION_MAP_TYPE = 0x4796            # struct RegionMap: u8 type, after the three tilemap buffers (u16[3][0x800])
+REGION_MAP_SELECTED = 0x479B        # u8 selectedRegion, after type and permissions[4]
+REGION_MAP_TYPE_FLY = 2             # REGIONMAP_TYPE_FLY (include/region_map.h)
+MAP_GRID_WIDTH, MAP_GRID_HEIGHT = 22, 15    # MAP_WIDTH, MAP_HEIGHT (src/region_map.c); the cursor's squares
+REGION_SECTION_TABLES = ("sRegionMapSections_Kanto", "sRegionMapSections_Sevii123",
+                         "sRegionMapSections_Sevii45", "sRegionMapSections_Sevii67")   # by selectedRegion
+MAPSEC_KANTO_START = 88             # MAPSEC_PALLET_TOWN (region_map_sections.json); sMapNames starts here
+# GetMapsecType (src/region_map.c): the map sections A flies to on the Fly map, each when its flag is set
+# (MAPSECTYPE_VISITED). Ids are the sections' places in src/data/region_map/region_map_sections.json.
+FLY_SECTIONS = {
+    88: "FLAG_WORLD_MAP_PALLET_TOWN", 89: "FLAG_WORLD_MAP_VIRIDIAN_CITY", 90: "FLAG_WORLD_MAP_PEWTER_CITY",
+    91: "FLAG_WORLD_MAP_CERULEAN_CITY", 92: "FLAG_WORLD_MAP_LAVENDER_TOWN", 93: "FLAG_WORLD_MAP_VERMILION_CITY",
+    94: "FLAG_WORLD_MAP_CELADON_CITY", 95: "FLAG_WORLD_MAP_FUCHSIA_CITY", 96: "FLAG_WORLD_MAP_CINNABAR_ISLAND",
+    97: "FLAG_WORLD_MAP_INDIGO_PLATEAU_EXTERIOR", 98: "FLAG_WORLD_MAP_SAFFRON_CITY",
+    99: "FLAG_WORLD_MAP_ROUTE4_POKEMON_CENTER_1F", 100: "FLAG_WORLD_MAP_ROUTE10_POKEMON_CENTER_1F",
+    143: "FLAG_WORLD_MAP_ONE_ISLAND", 144: "FLAG_WORLD_MAP_TWO_ISLAND", 145: "FLAG_WORLD_MAP_THREE_ISLAND",
+    146: "FLAG_WORLD_MAP_FOUR_ISLAND", 147: "FLAG_WORLD_MAP_FIVE_ISLAND", 148: "FLAG_WORLD_MAP_SEVEN_ISLAND",
+    149: "FLAG_WORLD_MAP_SIX_ISLAND",
+}
+FLY_MAP_KEYS = ("Each arrow press moves the cursor one square; A on a place you can fly to flies there; "
+                "B goes back to the Pokémon list.")
+REGION_MAP_HOLD_FRAMES = 4
+"""How long the harness holds a direction on the town map and the Fly map: the cursor moves one square per
+4 frames for as long as the key is held, so the usual 12-frame hold moved it three squares and some places
+could never be reached (WP2.28; one square per press since)."""
 
 # The Easy Chat screen (WP2.24; src/easy_chat_2.c, src/easy_chat.c): the profile the Pewter City
 # Pokémon Center woman asks for, and the game's other phrases made of words. struct EasyChatScreen:
@@ -716,7 +749,7 @@ _DEBUG_NAMES = (
         "Task_WaitAB_RedrawAndReturnToBag", "Task_PokedexScreen", "Task_DexScreen_NumericalOrder",
         "Task_DexScreen_CharacteristicOrder", "Task_DexScreen_CategorySubmenu", "Task_DexScreen_ShowMonPage",
         "Task_RunTrainerSeeFuncList", "Task_RevealTrainer_RunTrainerSeeFuncList", "Task_PrintAndWaitForText",
-        "Task_EvolutionScene", "CB2_RegionMap", "Task_RegionMap",
+        "Task_EvolutionScene", "CB2_RegionMap", "Task_RegionMap", "Task_FlyMap", "Task_ListMenuHandleInput",
         "CB2_EasyChatScreen", "Task_InitEasyChat", "Task_RunEasyChat",
         "Task_HandleRestoreWhichMoveInput", "Task_FieldMoveExitAreaYesNo", "Task_HandleFieldMoveExitAreaYesNoInput",
         "Task_CancelAfterAorBPress",
@@ -776,6 +809,9 @@ class _Addr:
         self.trainer_card_ptr = sym("sTrainerCardDataPtr")
         self.region_map_ptr = sym("sRegionMap")
         self.map_cursor_ptr = sym("sMapCursor")
+        self.fly_map_ptr = sym("sFlyMap")                                    # WP2.28
+        self.region_sections = tuple(sym(n) for n in REGION_SECTION_TABLES)
+        self.map_names = sym("sMapNames")
         self.summary_ptr = sym("sMonSummaryScreen")
         self.summary_move_cursor = sym("sMoveSelectionCursorPos")
         self.message_window = sym("sMessageWindowId")
@@ -2844,6 +2880,8 @@ def _town_map(sig: _Signals) -> ModeState:
     it. The Sevii maps' switch button and the dungeon previews are not offered on the field's map."""
     b, a = sig.bridge, sig.a
     region, cursor = b.read32(a.region_map_ptr), b.read32(a.map_cursor_ptr)
+    if sig.has_task("Task_FlyMap") or (region >> 24 == 0x02 and b.read8(region + REGION_MAP_TYPE) == REGION_MAP_TYPE_FLY):
+        return _fly_map(sig, region, cursor)
     if region >> 24 != 0x02 or cursor >> 24 != 0x02 or not sig.has_task("Task_RegionMap"):
         return _state(OTHER, "town_map", False, None, None, sig, "town map loading")
     state = b.read8(region + REGION_MAP_MAIN_STATE)
@@ -2859,6 +2897,70 @@ def _town_map(sig: _Signals) -> ModeState:
     text = f"TOWN MAP. The cursor is on:\n> {where}\n{TOWN_MAP_KEYS}" if ready else None
     return _state(OTHER, "town_map", ready, MENU if ready else None, text, sig,
                   f"town map mainState {state}, cursor ({x},{y}) moving {moving}")
+
+
+def fly_places(sig: "_Signals", selected: int) -> list[tuple[int, str, int, int]]:
+    """The places the Fly map flies to now, as (map section, name, column, row): every section of the shown
+    region's grid (``sRegionMapSections_*``, layer LAYER_MAP) that ``GetMapsecType`` gives
+    MAPSECTYPE_VISITED, its flag in ``FLY_SECTIONS`` set; the name as the screen's name box shows it
+    (``sMapNames``), the square the first one met in reading order. In the grid's reading order."""
+    from harness.gen3.reader import Reader
+    b, a = sig.bridge, sig.a
+    if not 0 <= selected < len(a.region_sections):
+        return []
+    grid = b.read_range(a.region_sections[selected], MAP_GRID_WIDTH * MAP_GRID_HEIGHT)
+    flag = Reader(b, sig.profile).flag
+    out: list[tuple[int, str, int, int]] = []
+    seen: set[int] = set()
+    for i, sec in enumerate(grid):
+        if sec in seen or sec not in FLY_SECTIONS:
+            continue
+        seen.add(sec)
+        if not flag(FLY_SECTIONS[sec]):
+            continue
+        name = _string_at(sig, b.read32(a.map_names + 4 * (sec - MAPSEC_KANTO_START)))
+        if name:
+            out.append((sec, name, i % MAP_GRID_WIDTH, i // MAP_GRID_WIDTH))
+    return out
+
+
+def _fly_map(sig: _Signals, region: int, cursor: int) -> ModeState:
+    """The Fly map (``CB2_RegionMap`` with ``Task_FlyMap``, src/region_map.c; WP2.28): opened by FLY from the
+    party menu. It had been read as the town map still loading, so every press ran to the settle cap and
+    the model never saw where the cursor was (Sol, Dec 8, 2026: 106 of 410 turns, T3702 to T3821). The text
+    gives the place under the cursor as the name box shows it and whether A flies there, the places A flies
+    to with their squares, and the keys. Takes input in ``sFlyMap->state`` 4 while the cursor is not moving.
+    With ``menu=True`` the places are offered as a MAP-layout menu: ``choose`` moves the cursor one square
+    at a time to the place and presses A only on a reading with the cursor on it."""
+    b, a = sig.bridge, sig.a
+    fly = b.read32(a.fly_map_ptr)
+    if region >> 24 != 0x02 or cursor >> 24 != 0x02 or fly >> 24 != 0x02 or not sig.has_task("Task_FlyMap"):
+        return _state(OTHER, "fly_map", False, None, None, sig, "Fly map loading or closing")
+    state = b.read8(fly + FLY_MAP_STATE)
+    x, y = struct.unpack("<hh", b.read_range(cursor, 4))
+    moving = struct.unpack("<H", b.read_range(cursor + MAP_CURSOR_MOVE_COUNTER, 2))[0]
+    mapsec = struct.unpack("<H", b.read_range(cursor + MAP_CURSOR_MAPSEC, 2))[0]
+    ready = state == FLY_MAP_INPUT_STATE and not moving and not sig.fade
+    why = f"Fly map state {state}, cursor ({x},{y}) moving {moving} mapsec {mapsec}"
+    if not ready:
+        return _state(OTHER, "fly_map", False, None, None, sig, why)
+    places = fly_places(sig, b.read8(region + REGION_MAP_SELECTED))
+    on = next((i for i, p in enumerate(places) if p[0] == mapsec), None)
+    name = gtext.decode(b.read_range(region + REGION_MAP_NAME, REGION_MAP_NAME_LEN)) if mapsec != MAPSEC_NONE else ""
+    if (x, y) == CANCEL_BUTTON:
+        where, short = "the button that closes the map (A closes it)", "the button that closes the map"
+    elif on is not None:
+        where = f"{places[on][1]} (column {x}, row {y}): A flies here"
+        short = f"{places[on][1]} (column {x}, row {y}), where A flies"
+    else:
+        where = f"{name or 'no named place'} (column {x}, row {y}): you cannot fly here"
+        short = f"{name or 'no named place'} (column {x}, row {y}), where you cannot fly"
+    listed = ", ".join(f"{n} (column {c}, row {r})" for _s, n, c, r in places) or "none"
+    text = f"FLY MAP. The cursor is on:\n> {where}\nYou can fly to: {listed}.\n{FLY_MAP_KEYS}"
+    _offer(sig, [Choice(n, f"(column {c}, row {r})", at=(r, c)) for _s, n, c, r in places], on,
+           f"FLY MAP: the cursor is on {short}. Places you can fly to:", layout=MAP,
+           note="B goes back to the Pokémon list.", spot=(y, x))
+    return _state(OTHER, "fly_map", True, MENU, text, sig, why)
 
 
 def easy_chat_word(sig: "_Signals", word: int) -> str | None:
@@ -3360,6 +3462,9 @@ def _field(sig: _Signals) -> ModeState:
                       _join(message, _column(sig, labels, _menu_cursor(sig), message) if labels else None), sig,
                       "Task_ShopMenu")
 
+    if sig.has_task("Task_ListMenuHandleInput") and sig.has_task("ListMenuDummyTask"):
+        return _script_list_menu(sig)
+
     found = _text_wait(sig, OTHER, "dialog", "field text")
     if found is not None:
         if found.detail == "dialog" and found.text is None and 0 not in sig.printers \
@@ -3387,6 +3492,36 @@ def _field(sig: _Signals) -> ModeState:
     if sig.ctx_status in (CONTEXT_RUNNING, CONTEXT_WAITING) or sig.held_movement:
         return _state(OTHER, "cutscene", False, None, None, sig, "script running with field controls locked")
     return _state(OTHER, "unknown", False, None, None, sig, "field controls locked, nothing known takes input")
+
+
+ELEVATOR_FLOOR_SPECIAL = 5          # gSpecialVar_0x8005: the floor the "Now on" window shows (gSpecialVars[5])
+
+
+def _script_list_menu(sig: _Signals) -> ModeState:
+    """A script's list menu (special ``ListMenu``, src/field_specials.c, ``Task_ListMenuHandleInput``): the
+    Silph Co. elevator's 11F to 1F and EXIT, the list that scrolls with 7 shown (WP2.28; before, "a screen
+    the harness cannot read", settled by the quiet rule: Terra T3630 to T4282, Sol T3235 to T3343). Read as
+    a ``multichoice``: the message above it, the "Now on" floor when the elevator's window shows one, and
+    all the entries with the cursor (the window shows 7 and scrolls); B leaves it as EXIT does. The Celadon Dept. Store's and
+    the Rocket Hideout's lifts are script multichoices and were read already."""
+    lst = _list_menu(sig, all_labels=True)
+    if lst is None:
+        return _state(OTHER, "multichoice", False, None, None, sig, "script list menu, no list yet")
+    labels = [label or "?" for label, _index in lst["entries"]]
+    message = _box_message_checked(sig)
+    now = None
+    if message and "floor" in message.lower():      # the elevator: its "Now on" window (DrawElevatorCurrentFloorWindow)
+        b = sig.bridge
+        floor = b.read16(b.read32(sig.a.special_vars + 4 * ELEVATOR_FLOOR_SPECIAL))
+        from harness.gen3.act_watch import floor_name
+        name = floor_name(b, sig.profile, floor)
+        now = f"Now on: {name}" if name else None
+    cursor = lst["cursor"]
+    _offer(sig, labels, cursor, _join(message, now))
+    # every entry, with no "(more above)": the scroll is not a new question (the stop policy compares
+    # the text outside the entries), and all the floors are worth knowing
+    text = _join(message, now, _choices(labels, cursor))
+    return _state(OTHER, "multichoice", not sig.printers, MENU, text, sig, "Task_ListMenuHandleInput (script list menu)")
 
 
 def read_mode(bridge, profile, *, menu: bool = False) -> ModeState:

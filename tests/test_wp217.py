@@ -146,10 +146,13 @@ def test_rom_the_town_map(bridge):
     assert (m.detail, m.idle) == ("town_map", True)
     assert m.text == ("TOWN MAP. The cursor is on:\n> VIRIDIAN CITY (column 4, row 8)\n"
                       "The arrows move the cursor; B closes the map.")
+    # one square per press since WP2.28 (a 12-frame hold had moved the cursor three squares)
     r = _act(adapter, Press(UP))
-    assert r.feedback == "Pressed UP: cursor is now on ROUTE 2 (column 4, row 5)."
-    r = _act(adapter, Press(LEFT))
-    assert r.feedback == "Pressed LEFT: cursor is now on no named place (column 1, row 5)."
+    assert r.feedback == "Pressed UP: cursor is now on ROUTE 2 (column 4, row 7)."
+    r = _act(adapter, Press(UP, 2))
+    assert r.feedback == "Pressed UP x2: cursor is now on ROUTE 2 (column 4, row 5)."
+    r = _act(adapter, Press(LEFT, 3))
+    assert r.feedback == "Pressed LEFT x3: cursor is now on no named place (column 1, row 5)."
     r = _act(adapter, Press(B))
     assert _detail(adapter).detail == "free"
 
