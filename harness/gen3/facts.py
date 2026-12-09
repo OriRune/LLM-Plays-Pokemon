@@ -242,6 +242,9 @@ def read_facts(bridge, profile) -> Facts:
 
 TRAVEL_WORDS = {"surfing": "surfing (each direction press moves one tile over the water)",
                 "bicycle": "riding the bicycle (each direction press moves one tile)"}
+SLOPE_TRAVEL_WORDS = ("riding the bicycle on a slope (it rolls down whenever no direction but DOWN is held; a press "
+                      "of UP rides up it until something stops the climb, LEFT or RIGHT moves one tile)")
+"""The travel line while the bicycle stands on a Cycling Road slope (WP7.63), where a press is not one tile."""
 STRENGTH_WORDS = ("Strength: in use on this map (a press toward a boulder pushes it one tile, "
                   "when the tile past it is free)")
 
@@ -259,6 +262,12 @@ def read_travel(bridge, profile, reader: Reader) -> dict[str, Any] | None:
         out["way"] = "surfing"
     elif flags & AVATAR_FLAG_BIKE:
         out["way"] = "bicycle"
+        from harness.gen3.mode import PULL_DOWN_BEHAVIORS
+        from harness.gen3.tilemap import AVATAR_OBJECT_ID, OBJ_CURRENT_BEHAVIOR, OBJECT_EVENT_SIZE
+        me = bridge.read8(profile.symbol("gPlayerAvatar") + AVATAR_OBJECT_ID)
+        if bridge.read8(profile.symbol("gObjectEvents") + me * OBJECT_EVENT_SIZE + OBJ_CURRENT_BEHAVIOR) \
+                in PULL_DOWN_BEHAVIORS:
+            out["slope"] = True          # WP7.63: on a Cycling Road slope a press is no single tile
     try:
         if reader.flag("FLAG_SYS_USE_STRENGTH"):
             out["strength"] = True
@@ -270,7 +279,9 @@ def read_travel(bridge, profile, reader: Reader) -> dict[str, Any] | None:
 def travel_lines(travel: Mapping[str, Any]) -> list[str]:
     """The facts lines for ``read_travel``: "Travel: surfing (...)", "Strength: in use on this map (...)"."""
     out = []
-    if travel.get("way") in TRAVEL_WORDS:
+    if travel.get("way") == "bicycle" and travel.get("slope"):
+        out.append(f"Travel: {SLOPE_TRAVEL_WORDS}")
+    elif travel.get("way") in TRAVEL_WORDS:
         out.append(f"Travel: {TRAVEL_WORDS[travel['way']]}")
     if travel.get("strength"):
         out.append(STRENGTH_WORDS)

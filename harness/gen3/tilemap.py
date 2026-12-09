@@ -125,8 +125,13 @@ Known limits (the walk test in tests/fixtures/tilemap/walk_check.py measures the
   that slide ends (``TileMap.slides``, from ``pathfind.slide`` over the whole map, read only when the player
   stands beside an arrow), and the ``rays`` lines stop at an arrow.
 - Surfing (WP7.61): water a surfer can cross is drawn as open ground (``.``), and ``~`` is then only water with
-  a wall in it (blocked). Bikes, Strength boulders (drawn as objects), currents, Cycling Road slopes, ice and
-  sliding tiles are not modelled: those floors are drawn as open ground.
+  a wall in it (blocked). Strength boulders (drawn as objects), currents, ice and sliding tiles are not modelled:
+  those floors are drawn as open ground.
+- Cycling Road slopes (WP7.63), only while the player rides the bicycle: drawn ``=`` (``;`` with tall grass on it;
+  the word styles ``slope``, ``slope with tall grass``) with one legend line (``TileMap.slopes``; ``rows`` keeps
+  ``.`` and ``,``); ``predict_step`` says ``slope`` for a press that rides it and "Next to you" says where that
+  press takes the bike and where it rolls when let go (``TileMap.rides``, from ``pathfind.slope_press`` over the
+  whole map, read only on or beside a slope); the ``rays`` lines stop at a slope.
 - During a field dialog the box covers the bottom rows; the map still shows them.
 """
 from __future__ import annotations
@@ -420,6 +425,13 @@ class TileMap:
     signs, exits, walls, look-at marks) is kept. None when the whole screen is lit."""
     dark_reach: int = 0
     """While dark: how many tiles the light reaches straight out from the player (1 at the darkest)."""
+    slopes: frozenset = frozenset()
+    """The open and grass tiles on screen that are a Cycling Road slope, while the player rides the bicycle
+    (WP7.63; empty on foot, where they are plain ground). ``rows`` keeps ``.`` and ``,``; the renderings draw
+    ``SLOPE_MARKS``."""
+    rides: dict = field(default_factory=dict)
+    """For each direction a press of the bicycle rides the slope (the player on a slope, or the tile that way is
+    one): ``pathfind.SlopeMove`` of that press (people included), or None when the planner does not follow it."""
 
     @property
     def dark(self) -> bool:
@@ -778,7 +790,8 @@ class FieldGrid:
 
         avatar = bridge.read_range(sym("gPlayerAvatar"), 8)
         self.surfing = bool(avatar[AVATAR_FLAGS] & AVATAR_FLAG_SURFING)
-        self.objects = bridge.read_range(sym("gObjectEvents"), OBJECT_EVENT_SIZE * OBJECT_EVENTS_COUNT)
+        self.biking = bool(avatar[AVATAR_FLAGS] & AVATAR_FLAG_BIKE)     # Cycling Road slopes apply (WP7.63)
+        self.objects =bridge.read_range(sym("gObjectEvents"), OBJECT_EVENT_SIZE * OBJECT_EVENTS_COUNT)
         self.me = avatar[AVATAR_OBJECT_ID] * OBJECT_EVENT_SIZE
         self.player_elevation = self.objects[self.me + OBJ_ELEVATION] & 0x0F
         self.player = tuple(v - MAP_OFFSET for v in struct.unpack_from("<hh", self.objects, self.me + OBJ_CURRENT))
@@ -1094,6 +1107,7 @@ def read_tilemap(bridge, profile, mode_state=None) -> TileMap | None:
                 if way is not None:
                     spins[(left + i, top + j)] = way
     slides = _neighbour_slides(bridge, profile, spins, (px, py), player_elevation, cells, left, top, walls)
+    slopes, rides = _slopes(bridge, profile, g, cells, under, left, top)
     lit, reach = None, 0
     level = flash_level(bridge, profile)
     if level:
@@ -1110,6 +1124,7 @@ def read_tilemap(bridge, profile, mode_state=None) -> TileMap | None:
         beyond = {t for t in beyond if t in lit}
         looks = {t: v for t, v in looks.items() if t in lit}
         spins = {t: v for t, v in spins.items() if t in lit}
+        slopes = frozenset(t for t in slopes if t in lit)
         xs, ys = [t[0] for t in lit], [t[1] for t in lit]
         x0, y0, x1, y1 = view if view is not None else (left, top, left + width - 1, top + height - 1)
         view = (max(x0, min(xs)), max(y0, min(ys)), min(x1, max(xs)), min(y1, max(ys)))
@@ -1120,7 +1135,28 @@ def read_tilemap(bridge, profile, mode_state=None) -> TileMap | None:
                    closed=frozenset(side for side, bit in (("up", CONNECTION_NORTH), ("down", CONNECTION_SOUTH),
                                                            ("left", CONNECTION_WEST), ("right", CONNECTION_EAST))
                                     if not g.connections & bit),
-                   size=size, spins=spins, slides=slides, lit=lit, dark_reach=reach)
+                   size=size, spins=spins, slides=slides, slopes=slopes, rides=rides, lit=lit, dark_reach=reach)
+
+
+def _slopes(bridge, profile, g: "FieldGrid", cells, under: str, left: int, top: int) -> tuple[frozenset, dict]:
+    """``TileMap.slopes`` and ``TileMap.rides`` (WP7.63): nothing unless the player rides the bicycle; the whole
+    map is read only when the player stands on a slope or beside one."""
+    if not g.biking:
+        return frozenset(), {}
+    tiles = frozenset((left + i, top + j) for j, row in enumerate(cells) for i, c in enumerate(row)
+                      if (c in (OPEN, GRASS) or c == PLAYER and under in (OPEN, GRASS))
+                      and g.behavior(left + i, top + j) in g.mb.pull_down)
+    px, py = g.player
+    if not tiles or not any((px + dx, py + dy) in tiles for dx, dy in ((0, 0), *DIRECTIONS.values())):
+        return tiles, {}
+    from harness.gen3.pathfind import read_terrain, slope_press      # pathfind imports this module
+    terrain = read_terrain(bridge, profile)
+    rides = {}
+    for d in DIRECTIONS:
+        move = slope_press(terrain, (px, py), g.player_elevation, d)
+        if move is not False:
+            rides[d] = move
+    return tiles, rides
 
 
 def _neighbour_slides(bridge, profile, spins: dict, player: tuple[int, int], elevation: int, cells, left: int,
@@ -1429,6 +1465,19 @@ SPIN_LEGEND = ("spinning arrow: stepping onto it slides you the way it points, a
                "you its way, until a stop tile or something in the way stops you; you cannot stop on an arrow "
                "unless something blocks the way on")
 STOP_LEGEND = "stop tile: open ground where a slide ends"
+SLOPE_MARKS = {OPEN: "=", GRASS: ";"}
+"""How the renderings draw Cycling Road slope ground, plain and with tall grass on it, while the player rides the
+bicycle (WP7.63). ``rows`` keeps ``.`` and ``,`` there."""
+SLOPE_WORDS = {OPEN: "slope", GRASS: "slope with tall grass"}
+SLOPE_LEGEND = ("slope: on the bicycle you roll down it until something stops you; UP rides up it for as long as "
+                "it goes up, LEFT or RIGHT moves one tile, and the UP, LEFT and RIGHT presses of one reply are made "
+                "one after another without letting go, so you roll only after the last")
+
+
+def _slope_at(tm: TileMap, x: int, y: int) -> str | None:
+    """The ``rows`` class (open or grass) of (x, y) when it is drawn as slope ground (WP7.63), else None."""
+    cell = tm.at(x, y)
+    return cell if (x, y) in tm.slopes and cell in (OPEN, GRASS) else None
 
 
 def _spin_at(tm: TileMap, x: int, y: int) -> str | None:
@@ -1441,10 +1490,12 @@ def _spin_at(tm: TileMap, x: int, y: int) -> str | None:
 def _used(tm: TileMap) -> set[str]:
     """Tile classes in the rows and columns shown."""
     x0, y0, x1, y1 = tm.shown
-    out = {tm.at(x, y) for y in range(y0, y1 + 1) for x in range(x0, x1 + 1)}
+    out = {tm.at(x, y) for y in range(y0, y1 + 1) for x in range(x0, x1 + 1)
+           if not (tm.slopes and _slope_at(tm, x, y) is not None)}     # slope ground is drawn as slope (WP7.63)
     if any(tm.in_view(*t) for t in tm.looks):
         out.add(LOOK)
     out |= {SPIN_MARKS[w] for t, w in tm.spins.items() if tm.in_view(*t) and _spin_at(tm, *t) is not None}
+    out |= {SLOPE_MARKS[_slope_at(tm, *t)] for t in tm.slopes if tm.in_view(*t) and _slope_at(tm, *t) is not None}
     return out
 
 
@@ -1483,6 +1534,13 @@ def _legend(tm: TileMap, marked: dict[Thing, str] | None = None, style: str = "g
     if SPIN_MARKS[SPIN_STOP] in used:
         lines.append(f"{SPIN_MARKS[SPIN_STOP]} {STOP_LEGEND}" if style in ("grid", "cells")
                      else f"stop tile: {STOP_LEGEND.split(': ', 1)[1]}")
+    slopes = [SLOPE_MARKS[c] for c in (OPEN, GRASS) if SLOPE_MARKS[c] in used]
+    if slopes:
+        if style in ("grid", "cells"):
+            grass = f" ({SLOPE_MARKS[GRASS]} with tall grass on it)" if SLOPE_MARKS[GRASS] in used else ""
+            lines.append(f"{' '.join(slopes)} {SLOPE_LEGEND.replace(': ', grass + ': ', 1)}")
+        else:
+            lines.append(SLOPE_LEGEND)
     if PRESS_WARP in used:
         mat_word, stairs_word = ("X exit mat", "X stairs") if style in ("grid", "cells") else ("exit mat", "side stairs")
         if mats:
@@ -1693,6 +1751,8 @@ def neighbour_word(tm: TileMap, direction: str, notes: MapNotes | None = None) -
         return "water (blocked)" if tm.surfing else "water"
     if cell == STEP_WARP:
         return "stairs or entrance" + exit_words((x, y))
+    if direction in tm.rides and cell in (OPEN, GRASS):
+        return _ride_word(tm, direction)
     way = _spin_at(tm, x, y)
     if way == SPIN_STOP:
         return "stop tile"
@@ -1705,6 +1765,28 @@ def neighbour_word(tm: TileMap, direction: str, notes: MapNotes | None = None) -
         to = "back here" if end == (px, py) else f"to ({end[0]},{end[1]})"
         return f"spinning arrow pointing {way} (stepping onto it slides you {to})"
     return {OPEN: "open", GRASS: "tall grass", BLOCKED: "blocked", COUNTER: "counter"}.get(cell, "blocked")
+
+
+def _ride_word(tm: TileMap, direction: str) -> str:
+    """"Next to you" for a press that rides a Cycling Road slope (WP7.63): where the press takes the bicycle, and
+    where it rolls if let go there."""
+    px, py = tm.player
+    dx, dy = DIRECTIONS[direction]
+    cell = tm.at(px + dx, py + dy)
+    word = SLOPE_WORDS[cell] if (px + dx, py + dy) in tm.slopes else _SPAN_WORDS.get(cell, "open")
+    move = tm.rides[direction]
+    if move is None:
+        return word
+    (rx, ry), (ex, ey) = move.reached, move.end
+    if (rx, ry) == (px, py):
+        return f"{word} (blocked this way)" if (ex, ey) == (px, py) else f"{word} (you roll down to ({ex},{ey}))"
+    if direction == "down":
+        return f"{word} (you roll down to ({ex},{ey}))"
+    went = f"UP rides up to ({rx},{ry})" if direction == "up" else f"takes you to ({rx},{ry})"
+    if (ex, ey) == (rx, ry):
+        return f"{word} ({went})"
+    back = "back here" if (ex, ey) == (px, py) else f"to ({ex},{ey})"
+    return f"{word} ({went}; let go there, you roll down {back})"
 
 
 def _next_to_you(tm: TileMap, marked: dict[Thing, str] | None = None, notes: MapNotes | None = None) -> str | None:
@@ -1749,6 +1831,9 @@ def _span_word(tm: TileMap, x: int, y: int) -> str:
     way = _spin_at(tm, x, y)
     if way is not None:
         return SPIN_WORDS[way]
+    slope = _slope_at(tm, x, y)
+    if slope is not None:
+        return SLOPE_WORDS[slope]
     return _SPAN_WORDS.get(cell, "blocked")
 
 
@@ -1757,6 +1842,7 @@ def _marks_at(tm: TileMap, marked: dict[Thing, str]) -> dict[tuple[int, int], st
     of ``TileMap.looks``."""
     at = {t: LOOK for t in tm.looks}
     at.update({t: SPIN_MARKS[w] for t, w in tm.spins.items() if _spin_at(tm, *t) is not None})
+    at.update({t: SLOPE_MARKS[_slope_at(tm, *t)] for t in tm.slopes if _slope_at(tm, *t) is not None})
     at.update({(t.x, t.y): m for t, m in marked.items()})
     return at
 
@@ -1863,7 +1949,7 @@ def _sparse_lines(tm: TileMap, marked: dict[Thing, str]) -> list[str]:
 
 
 _RAY_STOPS = frozenset({"blocked", "look-at", "dark", SPIN_WORDS["up"], SPIN_WORDS["down"], SPIN_WORDS["left"],
-                        SPIN_WORDS["right"]})
+                        SPIN_WORDS["right"], *SLOPE_WORDS.values()})
 """Words a straight line stops at: past a spinning arrow a press does not go straight on (WP7.60)."""
 
 
@@ -2033,6 +2119,11 @@ def predict_step(tm: TileMap, direction: str) -> str:
     dx, dy = DIRECTIONS[direction]
     target = tm.at(px + dx, py + dy)
     edge = tuple(sorted(((px, py), (px + dx, py + dy)), key=lambda t: (t[1], t[0])))
+    if direction in tm.rides:
+        move = tm.rides[direction]
+        if move is not None and move.end == (px, py) and move.reached == (px, py):
+            return "blocked"
+        return "slope"      # WP7.63: ``TileMap.rides`` says where the bike goes and where it rolls
     if edge in tm.walls and target not in LEDGE.values():
         return "blocked"
     if target in (OPEN, GRASS) and tm.spins.get((px + dx, py + dy), SPIN_STOP) != SPIN_STOP:

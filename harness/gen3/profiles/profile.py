@@ -77,6 +77,11 @@ class Profile:
     """Frames a direction is held while surfing toward the way the player faces, or on the bicycle: one tile
     (WP7.61; measured, see AGENTS.md). A surfer turning to a new direction keeps ``press_hold_frames``."""
 
+    slope_tile_frames: int = 16
+    """Frames a held UP, LEFT or RIGHT takes to move the bicycle one tile on a Cycling Road slope
+    (``BikeTransition_Uphill``, a walk-speed step; WP7.63, measured). A press there that has not reached a new tile
+    after this many frames and two more is taken as blocked."""
+
     # -- identity ----------------------------------------------------------
 
     def check_rom(self, bridge: RomIdentity) -> None:

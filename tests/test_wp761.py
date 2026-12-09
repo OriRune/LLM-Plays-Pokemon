@@ -210,8 +210,9 @@ def test_rom_a_slope_that_carries_the_bicycle_back_is_told(bridge):
     a = _adapter(bridge, SLOPE)
     _press(a, Button.LEFT)
     r = _press(a, Button.UP)
-    assert r.feedback == ("Pressed UP: moved up to (12,158), then the slope carried you down to (12,159), "
-                          "where you started.")
+    # WP7.63: UP on the slope is held for as long as the bicycle climbs (to (12,138), below the wall at (12,137))
+    assert r.feedback == ("Pressed UP: rode up the slope to (12,138), where the way up was blocked, then the slope "
+                          "carried you down to (12,159), where you started.")
     assert r.stop_event is None and _pos(a) == (12, 159)
 
 

@@ -105,8 +105,27 @@ happened), the Viridian Gym (same tiles, not driven).
 
 Surfing plans over water (the grid classifies it open while the player surfs) and a press is one tile on
 the water and on the bicycle (WP7.61). Not modelled: pushing Strength boulders (they are bodies), currents,
-Cycling Road slopes, ice and sliding floors, and moving people beyond where they stand when the plan is made
-(the executor plans again when one gets in the way).
+ice and sliding floors, and moving people beyond where they stand when the plan is made (the executor plans
+again when one gets in the way).
+
+Cycling Road slopes (WP7.63)
+----------------------------
+
+Route 17's ``MB_CYCLING_ROAD_PULL_DOWN`` tiles (``Terrain.slope``), on the bicycle only (``Terrain.biking``; on foot
+they are plain ground), by src/bike.c: on such a tile ``BikeInputHandler_Normal`` / ``_Slope`` turn no key, or DOWN,
+into ``BikeTransition_Downhill`` (south a tile every 5 frames until a tile that is not a slope is entered, a ledge
+below is jumped, or the next tile refuses the bike: then it stays, "parked"), and UP, LEFT or RIGHT into
+``BikeTransition_Uphill`` (a walk-speed step that way, 16 frames a tile, measured) for as long as the key is held.
+B held with no direction stops the bike; the harness never holds B. So the bike rests only on level ground or on a
+parked slope tile, and a held direction is let go only there or into a roll. ``roll_from`` and ``climb_from``
+follow those rules over the map, and ``slope_press`` says what one press does: UP is held until the bike reaches
+level ground (released as that step begins) or can climb no further, LEFT or RIGHT one tile, DOWN rolls; the
+press ends with the pad held (``SlopeMove.reached``, when the next press of a run follows without letting go:
+the executor's "Riding the slope") or let go, and then the bike rolls to ``SlopeMove.end``. For the planner a
+state with the pad held is its level plus ``HELD``: never a goal, never in what ``distances`` returns; each slope
+press gives a step that keeps it held (``Step.kind`` ``hold``) and one that lets go (``ride``, ``via`` every tile
+gone over), so a walk up the road is a run of held presses ending where the bike can stop. A ride over a warp, a
+sideways ledge or off the map is not followed. Checked in the emulator on Route 17 (``tests/test_wp763.py``).
 """
 from __future__ import annotations
 
@@ -116,7 +135,8 @@ import struct
 from dataclasses import dataclass, field
 
 from harness.gen3.tilemap import (
-    BLOCKED, COUNTER, DIRECTIONS, DOOR, GRASS, LEDGE, MAP_OFFSET, OBJ_CURRENT, OBJ_ELEVATION,
+    BLOCKED, CONNECTION_EAST, CONNECTION_NORTH, CONNECTION_SOUTH, CONNECTION_WEST, COUNTER, DIRECTIONS, DOOR, GRASS,
+    LEDGE, MAP_OFFSET, OBJ_CURRENT, OBJ_ELEVATION,
     AVATAR_OBJECT_ID, OBJ_FLAGS0, OBJ_FLAGS2, OBJ_LOCAL_ID, OBJ_MAP_GROUP, OBJ_MAP_NUM, OBJ_PREVIOUS, OBJECT_EVENT_SIZE, OBJECT_EVENTS_COUNT, OPEN, PRESS_WARP,
     SB1_POS, SIDE, SIGN, SPIN_STOP, STEP_WARP, VIEW_DOWN, VIEW_LEFT, VIEW_RIGHT, VIEW_UP, FieldGrid, sign_events,
     sign_sides,
@@ -134,6 +154,7 @@ _STAND = frozenset({OPEN, GRASS, PRESS_WARP})          # classes a step may end 
 _ARRIVE = frozenset({OPEN, GRASS})
 _WARPS = frozenset({DOOR, STEP_WARP, PRESS_WARP})
 _LEDGE_DIR = {v: k for k, v in LEDGE.items()}
+_CONNECTION_BITS = {"up": CONNECTION_NORTH, "down": CONNECTION_SOUTH, "left": CONNECTION_WEST, "right": CONNECTION_EAST}
 
 # struct MapLayout (include/global.fieldmap.h): s32 width at 0x00, s32 height at 0x04
 LAYOUT_SIZE = 0x00
@@ -231,6 +252,18 @@ class Terrain:
         on a stop tile, None elsewhere (see "Spinning floors"). None by default."""
         return None
 
+    biking: bool = False
+    """The player rides the bicycle (``read_terrain``): only then are Cycling Road slopes followed (WP7.63)."""
+
+    def slope(self, x: int, y: int) -> bool:
+        """(x, y) is a Cycling Road slope (see "Cycling Road slopes"). False by default."""
+        return False
+
+    def connects(self, side: str) -> bool:
+        """Another map connects past the map's ``side`` (``up``, ``down``, ``left``, ``right``), so a ride over
+        that edge goes on into it (taken to be open ground there). True by default."""
+        return True
+
     # -- shared --------------------------------------------------------------------
 
     def inside(self, x: int, y: int) -> bool:
@@ -265,6 +298,7 @@ class GridTerrain(Terrain):
         self.surfing = grid.surfing
         self._cache: dict[tuple[int, int, int], tuple[str, str | None]] = {}
         self._spins: dict[tuple[int, int], str | None] = {}
+        self._slopes: dict[tuple[int, int], bool] = {}
 
     def tile(self, x: int, y: int, elevation: int) -> tuple[str, str | None]:
         key = (x, y, elevation)
@@ -295,6 +329,16 @@ class GridTerrain(Terrain):
             self._spins[key] = self.grid.spin(x, y) if self.inside(x, y) and \
                 (self.seen is None or key in self.seen) else None
         return self._spins[key]
+
+    def slope(self, x: int, y: int) -> bool:
+        key = (x, y)
+        hit = self._slopes.get(key)
+        if hit is None:
+            hit = self._slopes[key] = self.inside(x, y) and self.grid.behavior(x, y) in self.grid.mb.pull_down
+        return hit
+
+    def connects(self, side: str) -> bool:
+        return bool(self.grid.connections & _CONNECTION_BITS[side])
 
 
 def read_bodies(bridge, profile) -> tuple[tuple[Body, ...], int]:
@@ -371,8 +415,10 @@ def read_terrain(bridge, profile) -> GridTerrain:
     """The whole current map as the planner needs it. About 1 ms; never steps the emulator."""
     width, height = map_dimensions(bridge, profile)
     grid = FieldGrid(bridge, profile, 0, 0, width, height)
-    return GridTerrain(grid, width, height, read_bodies(bridge, profile)[0],
-                       sign_events(bridge, profile.symbol("gMapHeader")))
+    terrain = GridTerrain(grid, width, height, read_bodies(bridge, profile)[0],
+                          sign_events(bridge, profile.symbol("gMapHeader")))
+    terrain.biking = grid.biking        # the player's walks follow the slopes (WP7.63); a map's parts do not
+    return terrain
 
 
 # --- Planning ---------------------------------------------------------------------------------
@@ -383,10 +429,11 @@ class Step:
     the last press of a ``warp`` walk, the tile pressed into)."""
     direction: str
     to: tuple[int, int]
-    kind: str          # "move", "jump", "warp" or "slide"
+    kind: str          # "move", "jump", "warp", "slide", or on a Cycling Road slope "hold" and "ride" (WP7.63)
     elevation: int     # the player's level expected after it (unchanged for a warp)
     via: tuple[tuple[int, int], ...] = ()
-    """``slide``: every tile the slide went over, from the spinning arrow stepped onto to ``to`` (WP7.60)."""
+    """``slide``: every tile the slide went over, from the spinning arrow stepped onto to ``to`` (WP7.60). ``hold``
+    and ``ride``: every tile the press (and for ``ride`` the roll after it) went over (WP7.63)."""
 
 
 # --- Spinning floors (WP7.60) -----------------------------------------------------------------
@@ -463,6 +510,217 @@ def slide(terrain: Terrain, tile: tuple[int, int], elevation: int, *, people: bo
     return None
 
 
+# --- Cycling Road slopes (WP7.63) ---------------------------------------------------------------
+
+HELD = 0x40
+"""Added to a planner state's level while the pad is held down on a slope (see "Cycling Road slopes"): such a state
+is never a place to stand, a goal or a result of ``distances``."""
+MAX_RIDE = 512
+"""Tiles one climb or roll may go over before it is given up as not followed."""
+
+
+def _free_for_bike(terrain: Terrain, here: tuple[int, int], d: str, e: int, people: bool) -> str:
+    """How the tile ``d`` of ``here`` takes a bicycle step (``GetBikeCollision``, as the planner judges a step):
+    ``open`` (open ground or grass, nobody there), ``ledge`` (a ledge that way: jumped), ``warp`` (a door, stairs or
+    a cave mouth that the step would go through), ``stop`` (a stop kept off, ``STOP_SLOT``), ``edge`` (off the map)
+    or ``blocked``."""
+    dx, dy = DIRECTIONS[d]
+    n = (here[0] + dx, here[1] + dy)
+    if not terrain.inside(*n):
+        return "edge" if terrain.connects(d) else "blocked"
+    cls = terrain.tile(n[0], n[1], e)[0]
+    if cls in _LEDGE_DIR:
+        return "ledge" if _LEDGE_DIR[cls] == d else "blocked"
+    if terrain.closed(here, d):
+        return "blocked"
+    if cls in (DOOR, STEP_WARP):
+        return "warp" if (cls == STEP_WARP or d == "up") and not (people and terrain.blocked_by_body(*n, e)) \
+            else "blocked"
+    if cls not in _STAND:
+        return "blocked"
+    if people:
+        for b in terrain.bodies:
+            if n not in (b.current, b.previous) or not (e == 0 or b.elevation == 0 or b.elevation == e):
+                continue
+            # someone loaded, or an object off the screen that never leaves its tile, stops the bike; a wanderer off
+            # the screen (``plan_avoiding``'s guess at its template tile) may or may not be there, so a ride over its
+            # tile is not followed, as one over a stop kept off: the tries that keep off them take other ways
+            if b.slot == STOP_SLOT or not (b.slot != -1 or b.fixed or b.still):
+                return "stop"
+            return "blocked"
+    return "open"
+
+
+def roll_from(terrain: Terrain, tile: tuple[int, int], elevation: int, *, people: bool = True
+              ) -> tuple[tuple[int, int], int, tuple[tuple[int, int], ...]] | None:
+    """Where a bicycle let go on ``tile`` comes to rest (``BikeTransition_Downhill``): south while it stands on a
+    slope, over a ledge below, onto the first tile that is not a slope; it stays (parked) on a slope tile whose
+    tile below refuses it. (end, level, every tile from ``tile`` to the end); ``tile`` itself when it is not a
+    slope. None for a roll the planner does not follow (into a warp, off the map, past ``MAX_RIDE``)."""
+    return _ride_cached(terrain, "roll", tile, elevation, people, _roll)
+
+
+def _ride_cached(terrain: Terrain, kind: str, tile, elevation: int, people: bool, how):
+    """``how(terrain, tile, elevation, people)``, remembered on ``terrain`` for as long as its people are the same
+    (a climb or roll is asked for again and again by the planner's searches)."""
+    cache = terrain.__dict__.setdefault("_rides", {})
+    key = (kind, tile, elevation, people)
+    hit = cache.get(key)
+    if hit is not None and (not people or hit[0] is terrain.bodies):
+        return hit[1]
+    out = how(terrain, tile, elevation, people)
+    cache[key] = (terrain.bodies, out)
+    return out
+
+
+def _roll(terrain: Terrain, tile, elevation: int, people: bool):
+    x, y = tile
+    e = elevation
+    tiles = [tile]
+    while len(tiles) <= MAX_RIDE:
+        if not terrain.slope(x, y):
+            return (x, y), e, tuple(tiles)
+        how = _free_for_bike(terrain, (x, y), "down", e, people)
+        if how == "ledge":
+            land = (x, y + 2)
+            if not terrain.inside(*land) or terrain.tile(land[0], land[1], e)[0] not in _STAND:
+                return None
+            tiles += [(x, y + 1), land]
+            x, y = land
+            e = next_elevation(terrain, land, e)
+            continue
+        if how in ("warp", "stop", "edge"):
+            return None
+        if how == "blocked":
+            if _opens_sign(terrain, (x, y), "down", e):
+                return None      # parked facing a sign that opens: the game opens it again and again (WP7.63)
+            return (x, y), e, tuple(tiles)
+        x, y = x, y + 1
+        e = next_elevation(terrain, (x, y), e)
+        tiles.append((x, y))
+    return None
+
+
+def climb_from(terrain: Terrain, tile: tuple[int, int], elevation: int, *, people: bool = True
+               ) -> tuple[str, tuple[int, int], int, tuple[tuple[int, int], ...]] | None:
+    """Where UP held from ``tile`` takes a bicycle (``BikeTransition_Uphill`` on each slope tile, a plain step onto
+    level ground, where the harness lets go): (``level`` on reaching a tile that is not a slope, ``blocked`` when
+    the tile above refuses it, ``edge`` at the top of the map; the tile reached; its level; the tiles from ``tile``
+    on). None for a climb into a warp, over a ledge or past a stop kept off."""
+    return _ride_cached(terrain, "climb", tile, elevation, people, _climb)
+
+
+def _climb(terrain: Terrain, tile, elevation: int, people: bool):
+    x, y = tile
+    e = elevation
+    tiles = [tile]
+    while len(tiles) <= MAX_RIDE:
+        how = _free_for_bike(terrain, (x, y), "up", e, people)
+        if how == "edge":
+            return "edge", (x, y), e, tuple(tiles)
+        if how == "blocked":
+            return "blocked", (x, y), e, tuple(tiles)
+        if how != "open":
+            return None
+        y -= 1
+        e = next_elevation(terrain, (x, y), e)
+        tiles.append((x, y))
+        if not terrain.slope(x, y):
+            return "level", (x, y), e, tuple(tiles)
+    return None
+
+
+@dataclass(frozen=True)
+class SlopeMove:
+    """What one press does to a bicycle on or onto a Cycling Road slope (``slope_press``)."""
+    direction: str
+    start: tuple[int, int]
+    reached: tuple[int, int]
+    """Where the bike is when the press ends with the pad still held (the start when it could not move)."""
+    held_elevation: int
+    end: tuple[int, int]
+    """Where it comes to rest once the pad is let go there (``roll_from``; ``reached`` on level ground)."""
+    elevation: int
+    tiles: tuple[tuple[int, int], ...]
+    """Every tile gone over, ``start`` first, the press's own then the roll's."""
+    stop: str
+    """UP: ``level`` (reached level ground) or ``blocked`` (a climb over the top of the map is not followed); LEFT
+    and RIGHT: ``moved`` or ``blocked``; DOWN: ``rolled``."""
+    holds: bool
+    """The pad may stay held at ``reached`` for the next press of a run: the press moved the bike and left it on a
+    slope tile (not for DOWN)."""
+
+    @property
+    def held_tiles(self) -> tuple[tuple[int, int], ...]:
+        """The tiles up to ``reached``."""
+        return self.tiles[:self.tiles.index(self.reached) + 1] if self.reached in self.tiles else (self.start,)
+
+
+def slope_press(terrain: Terrain, start: tuple[int, int], elevation: int, direction: str, *,
+                held: bool = False, people: bool = True) -> SlopeMove | None | bool:
+    """What a press of ``direction`` does to a bicycle at ``start`` (see "Cycling Road slopes"), ``held``: the pad
+    is still held from the press before. False when the press is no slope press (not on the bicycle, or neither
+    ``start`` nor the tile that way is a slope, and the pad is not held): the plain step rules apply. None for one
+    the planner does not follow (``roll_from``, ``climb_from``, a sideways ledge or edge on a slope)."""
+    if not terrain.biking:
+        return False
+    dx, dy = DIRECTIONS[direction]
+    n = (start[0] + dx, start[1] + dy)
+    here = terrain.slope(*start)
+    if not (held or here or (terrain.inside(*n) and terrain.slope(*n))):
+        return False
+    e = elevation
+    if direction == "up":
+        c = climb_from(terrain, start, e, people=people)
+        if c is None or c[0] == "edge":
+            return None          # held on at the top of the map, the bike rides on into the next place
+        stop, reached, er, tiles = c
+    elif direction in ("left", "right"):
+        how = _free_for_bike(terrain, start, direction, e, people)
+        if how in ("ledge", "warp", "stop", "edge"):
+            return None
+        if how == "blocked":
+            stop, reached, er, tiles = "blocked", start, e, (start,)
+        else:
+            stop, reached, er, tiles = "moved", n, next_elevation(terrain, n, e), (start, n)
+    else:
+        if here or held:
+            stop, reached, er, tiles = "rolled", start, e, (start,)
+        else:
+            how = _free_for_bike(terrain, start, "down", e, people)
+            if how != "open":
+                return False if how == "blocked" else None
+            stop, reached, er, tiles = "rolled", n, next_elevation(terrain, n, e), (start, n)
+    if stop == "level" or not terrain.slope(*reached):
+        end, ee = reached, er
+    else:
+        r = roll_from(terrain, reached, er, people=people)
+        if r is None:
+            return None
+        end, ee, rolled = r
+        tiles = tiles + rolled[1:]
+    holds = direction != "down" and reached != start and terrain.slope(*reached)
+    return SlopeMove(direction, start, reached, er, end, ee, tuple(tiles), stop, holds)
+
+
+def parked_on_slope(bridge, profile) -> bool:
+    """The player rides the bicycle on a slope tile and the tile below refuses it, so it stays there with no key
+    held (``BikeTransition_Downhill`` finds a collision): the state a settled bike is in on the slope, which the
+    avatar's running state never shows as still (WP7.63; ``mode.py`` asks this). Reads a 1x3 window of the grid
+    and the people; never steps the emulator."""
+    grid = FieldGrid(bridge, profile, 0, 0, 0, 0)
+    if not grid.biking:
+        return False
+    x, y = grid.player
+    grid = FieldGrid(bridge, profile, x, y, 1, 3)
+    if grid.behavior(x, y) not in grid.mb.pull_down:
+        return False
+    bodies, level = read_bodies(bridge, profile)
+    terrain = GridTerrain(grid, x + 1, y + 3, bodies)
+    terrain.biking = True
+    return _free_for_bike(terrain, (x, y), "down", level, True) == "blocked"
+
+
 def _onto(terrain: Terrain, n: tuple[int, int], d: str, e2: int) -> Slide | None | bool:
     """For a step (or ledge landing) ``d`` that ends on ``n`` at level ``e2``: False when ``n`` is no
     spinning arrow (the step ends there), else ``slide`` from it (None: a slide not followed)."""
@@ -500,11 +758,30 @@ def target_kind(terrain: Terrain, target: tuple[int, int], elevation: int) -> st
     own = terrain.elevation(tx, ty)
     level = own if own not in (0, 15) else elevation
     cls, _ = terrain.tile(tx, ty, level)
-    if cls in _WARPS:
+    if cls in _WARPS or edge_climb(terrain, target, level) is not None:
         return "warp"
-    if cls in _ARRIVE and not terrain.body_at(tx, ty) and terrain.spin(tx, ty) not in DIRECTIONS:
+    if cls in _ARRIVE and not terrain.body_at(tx, ty) and terrain.spin(tx, ty) not in DIRECTIONS \
+            and not rolls_off(terrain, target, level):
         return "arrive"
     return "beside"          # a spinning arrow too: a step onto it slides on (WP7.60), so it is walked up to
+
+
+def edge_climb(terrain: Terrain, tile: tuple[int, int], elevation: int):
+    """On the bicycle, ``tile`` is a slope tile at the top of the map that UP held rides over into the map
+    connected there (WP7.63): such a tile is a way out, gone through as a door is (``target_kind`` ``warp``).
+    The tiles of that last climb, or None."""
+    if not terrain.biking or tile[1] != 0 or not terrain.slope(*tile):
+        return None
+    c = climb_from(terrain, tile, elevation)
+    return c[3] if c is not None and c[0] == "edge" and c[1] == tile else None
+
+
+def rolls_off(terrain: Terrain, tile: tuple[int, int], elevation: int) -> bool:
+    """On the bicycle, ``tile`` is a slope tile a bike let go on does not stay on (WP7.63): no walk ends there."""
+    if not terrain.biking or not terrain.slope(*tile):
+        return False
+    r = roll_from(terrain, tile, elevation)
+    return r is None or r[0] != tile
 
 
 def _goals(terrain: Terrain, target: tuple[int, int], elevation: int) -> _Goals:
@@ -519,6 +796,8 @@ def _goals(terrain: Terrain, target: tuple[int, int], elevation: int) -> _Goals:
         target_cls, _ = terrain.tile(tx, ty, level)
         someone = terrain.body_at(tx, ty)
         arrow = not someone and terrain.spin(tx, ty) in DIRECTIONS
+        # WP7.63: free slope ground is walked up to with no turn at the end (a press toward it would ride onto it)
+        arrow = arrow or (not someone and rolls_off(terrain, target, level))
         for face in ORDER:
             dx, dy = DIRECTIONS[face]
             spot = (tx - dx, ty - dy)
@@ -694,6 +973,8 @@ class NoWay:
     """``not_standable``: the target is a spinning arrow (WP7.60), which no walk can end on."""
     dark: bool = False
     """The place is dark and the planner kept to the ground seen (``Terrain.seen``, WP7.62)."""
+    slope: bool = False
+    """``not_standable``: the target is Cycling Road slope ground a bike let go on rolls down from (WP7.63)."""
 
 
 def why_no_way(terrain: Terrain, start: tuple[int, int], elevation: int, target: tuple[int, int]) -> NoWay:
@@ -718,6 +999,7 @@ def why_no_way(terrain: Terrain, start: tuple[int, int], elevation: int, target:
         return NoWay("closed_off", dark=dark)
     tx, ty = target
     arrow = terrain.spin(tx, ty) in DIRECTIONS
+    slope = not arrow and rolls_off(terrain, target, elevation)
     near = []
     for dy in range(-NEAR_TILES, NEAR_TILES + 1):
         for dx in range(-NEAR_TILES, NEAR_TILES + 1):
@@ -727,8 +1009,8 @@ def why_no_way(terrain: Terrain, start: tuple[int, int], elevation: int, target:
     for _, y, x in sorted(near):
         if terrain.inside(x, y) and target_kind(terrain, (x, y), elevation) == "arrive" \
                 and plan(terrain, start, elevation, (x, y)) is not None:
-            return NoWay("not_standable", (x, y), arrow=arrow, dark=dark)
-    return NoWay("not_standable", arrow=arrow, dark=dark)
+            return NoWay("not_standable", (x, y), arrow=arrow, dark=dark, slope=slope)
+    return NoWay("not_standable", arrow=arrow, dark=dark, slope=slope)
 
 
 def _search(terrain: Terrain, start: tuple[int, int], elevation: int, target: tuple[int, int],
@@ -751,9 +1033,12 @@ def _search(terrain: Terrain, start: tuple[int, int], elevation: int, target: tu
             continue
         x, y, e = state
         here = (x, y)
-        if goals.kind == "arrive" and here == goals.arrive:
+        held = e >= HELD                           # the pad is held on a slope: no place to stop (WP7.63)
+        if held:
+            e -= HELD
+        if not held and goals.kind == "arrive" and here == goals.arrive:
             return _route(goals, target, back, state, None, grass)
-        if goals.kind in ("beside",) and here in goals.beside:
+        if not held and goals.kind in ("beside",) and here in goals.beside:
             return _route(goals, target, back, state, None, grass)
         searched += 1
         if limit is not None and searched > limit:
@@ -762,10 +1047,20 @@ def _search(terrain: Terrain, start: tuple[int, int], elevation: int, target: tu
         for d in ORDER:
             dx, dy = DIRECTIONS[d]
             n = (x + dx, y + dy)
-            if here_cls == PRESS_WARP and here_press == d:
+            if here_cls == PRESS_WARP and here_press == d and not held:
                 if goals.kind == "warp" and here == target:          # stand on the mat, press its way
                     heapq.heappush(heap, (steps + 1, signs, grass, next(order), state, Step(d, target, "warp", e)))
                 continue                                            # otherwise never take it
+            sm = slope_press(terrain, here, e, d, held=held) if terrain.biking else False
+            if sm is not False:
+                if sm is not None:
+                    _push_slope(heap, best, back, state, steps, signs, grass, sm, terrain, order)
+                elif d == "up" and goals.kind == "warp" and target[1] == 0:
+                    c = climb_from(terrain, here, e)          # held on over the top: into the next place
+                    if c is not None and c[0] == "edge" and c[1] == target:
+                        heapq.heappush(heap, (steps + 1, signs, grass, next(order), state,
+                                              Step(d, target, "warp", e, c[3])))
+                continue
             if not terrain.inside(*n):
                 continue
             cls, _ = terrain.tile(n[0], n[1], e)
@@ -819,6 +1114,19 @@ def _push_slide(heap, best, back, state, steps, signs, grass, d, sl: Slide, terr
           Step(d, end, "slide", sl.elevation, sl.tiles), order)
 
 
+def _push_slope(heap, best, back, state, steps, signs, grass, sm: SlopeMove, terrain: Terrain, order) -> None:
+    """A slope press (WP7.63): one step that lets go (``ride``, to where the bike rests) and, when the pad may stay
+    held, one that keeps it (``hold``, to the tile reached)."""
+    if sm.end != sm.start or (state[2] >= HELD):
+        g2 = grass + (terrain.tile(sm.end[0], sm.end[1], sm.elevation)[0] == GRASS)
+        _push(heap, best, back, state, (sm.end[0], sm.end[1], sm.elevation), (steps + 1, signs, g2),
+              Step(sm.direction, sm.end, "ride", sm.elevation, sm.tiles), order)
+    if sm.holds:
+        held = Step(sm.direction, sm.reached, "hold", sm.held_elevation, sm.held_tiles)
+        _push(heap, best, back, state, (sm.reached[0], sm.reached[1], sm.held_elevation + HELD),
+              (steps + 1, signs, grass), held, order)
+
+
 def _opens_sign(terrain: Terrain, at: tuple[int, int], direction: str, level: int) -> int:
     """1 when a step ``direction`` that ends on ``at`` leaves the player facing a sign that opens
     (only up or down: ``TrySetUpWalkIntoSignpostScript`` never fires facing east or west)."""
@@ -857,7 +1165,7 @@ def _route(goals: _Goals, target, back, state, final: Step | None, grass: int) -
 # --- How far everything is (the exploration memory's marks, WP7.9) ----------------------------
 
 def distances(terrain: Terrain, start: tuple[int, int], elevation: int,
-              graph: dict | None = None, *, jumps: bool = True) -> dict[tuple[int, int, int], int]:
+              graph: dict | None = None, *, jumps: bool = True, held: bool = False) -> dict[tuple[int, int, int], int]:
     """The length of the shortest walk from ``start`` (the player on ``elevation``) to every
     state (x, y, level) ``plan`` could stand on, by the same step rules (moves, ledge jumps,
     no warp walked into on the way, nobody's tile entered). One breadth-first search over the
@@ -866,7 +1174,8 @@ def distances(terrain: Terrain, start: tuple[int, int], elevation: int,
     which do not depend on where people stand, so a search on a map searched before costs
     about a millisecond. Added for ``explore.py`` (WP7.9); ``plan`` does not use it, and
     ``tests/test_explore_reach.py`` checks that the two agree on real maps. ``jumps`` False: no ledge
-    is jumped (the walks ``plan`` prefers beside a target, WP7.34)."""
+    is jumped (the walks ``plan`` prefers beside a target, WP7.34). ``held``: keep the states with the pad held on
+    a Cycling Road slope (level plus ``HELD``; WP7.63), which are no place to stand and are left out otherwise."""
     from collections import deque          # kept here: the imports above belong to the planner
 
     bodies: dict[tuple[int, int], list[int]] = {}           # blocked_by_body, by tile
@@ -885,6 +1194,24 @@ def distances(terrain: Terrain, start: tuple[int, int], elevation: int,
             out = graph[state] = _steps_out(terrain, state)
         e = state[2]
         for new, entered in out:
+            if isinstance(entered, SlopePath):
+                if bodies and any(t in bodies for t in entered):
+                    # someone on the ride's way: where it ends with them there (not cached)
+                    sm = slope_press(terrain, (state[0], state[1]), e % HELD, entered.direction, held=e >= HELD)
+                    if not sm:
+                        continue
+                    if entered.held:
+                        if not sm.holds:
+                            continue
+                        new = (sm.reached[0], sm.reached[1], sm.held_elevation + HELD)
+                    else:
+                        new = (sm.end[0], sm.end[1], sm.elevation)
+                        if new == state:
+                            continue
+                if new not in dist:
+                    dist[new] = steps
+                    queue.append(new)
+                continue
             if isinstance(entered, SlidePath):
                 if not jumps and abs(entered[0][0] - state[0]) + abs(entered[0][1] - state[1]) == 2:
                     continue
@@ -909,6 +1236,8 @@ def distances(terrain: Terrain, start: tuple[int, int], elevation: int,
                 continue
             dist[new] = steps
             queue.append(new)
+    if not held and any(s[2] >= HELD for s in dist):
+        return {s: v for s, v in dist.items() if s[2] < HELD}      # the pad held on a slope is no place (WP7.63)
     return dist
 
 
@@ -917,8 +1246,23 @@ def _steps_out(terrain: Terrain, state: tuple[int, int, int]) -> list[tuple[tupl
     ``state``, people aside."""
     x, y, e = state
     out = []
+    held = e >= HELD
+    if held:
+        e -= HELD
     here_cls, here_press = terrain.tile(x, y, e)
     for d in ORDER:
+        if terrain.biking:
+            sm = slope_press(terrain, (x, y), e, d, held=held, people=False)
+            if sm is not False:
+                if sm is not None:
+                    if sm.end != sm.start or held:
+                        out.append(((sm.end[0], sm.end[1], sm.elevation), SlopePath(sm.tiles, d, False)))
+                    if sm.holds:
+                        out.append(((sm.reached[0], sm.reached[1], sm.held_elevation + HELD),
+                                    SlopePath(sm.held_tiles, d, True)))
+                continue
+            if held:
+                continue
         if here_cls == PRESS_WARP and here_press == d:
             continue                                      # never take an exit mat on the way
         dx, dy = DIRECTIONS[d]
@@ -951,6 +1295,17 @@ class SlidePath(tuple):
     slide ends (``distances`` slides again), so each must be checked, not only the first."""
 
 
+class SlopePath(SlidePath):
+    """The ``entered`` of a slope press of ``_steps_out`` (WP7.63): every tile it goes over, computed with nobody in
+    the way, the press's ``direction`` and whether the step keeps the pad ``held``. ``distances`` rides again when
+    someone stands on one of them."""
+
+    def __new__(cls, tiles, direction: str, held: bool):
+        self = super().__new__(cls, tiles)
+        self.direction, self.held = direction, held
+        return self
+
+
 def step_tiles(entered) -> tuple[tuple[int, int], ...]:
     """The tiles a step of ``_steps_out`` needs free of people: the tile entered, or a slide's tiles."""
     return tuple(entered) if isinstance(entered, SlidePath) else (entered,)
@@ -972,7 +1327,20 @@ class Distances:
     def __init__(self, terrain: Terrain, start: tuple[int, int], elevation: int, graph: dict | None = None):
         self.terrain, self.start, self.elevation = terrain, start, elevation
         self._graph = graph
-        self.states = distances(terrain, start, elevation, graph)
+        every = distances(terrain, start, elevation, graph, held=True)
+        self.states = {s: v for s, v in every.items() if s[2] < HELD}
+        self.climbs: dict[tuple[int, int], tuple[int, int]] = {}
+        """Cycling Road (WP7.63): each tile at the top of the map that a climb rides over into the next place
+        (``edge_climb``): the presses of the shortest walk that does it, that climb included, and the level."""
+        if terrain.biking:
+            for (x, y, e), steps in every.items():
+                if not (e >= HELD or terrain.slope(x, y) or terrain.slope(x, y - 1)):
+                    continue
+                c = climb_from(terrain, (x, y), e % HELD)
+                if c is not None and c[0] == "edge" and c[1][1] == 0:
+                    top = c[1]
+                    if steps + 1 < self.climbs.get(top, (1 << 30, 0))[0]:
+                        self.climbs[top] = (steps + 1, c[2])
         self._flat: dict[tuple[int, int], int] | None = None   # shortest walk with no ledge jumped, by tile
         self.tiles: dict[tuple[int, int], list[tuple[int, int]]] = {}
         """(steps, level) of each state, by tile, shortest first."""
@@ -980,6 +1348,10 @@ class Distances:
             self.tiles.setdefault((x, y), []).append((steps, e))
         for found in self.tiles.values():
             found.sort()
+        for top, (steps, e) in self.climbs.items():
+            # the top of a Cycling Road slope is reached (and seen) by riding over it into the next place, as an
+            # edge tile walked onto (WP7.63): in ``tiles`` for what the exploration memory reaches, never stood on
+            self.tiles.setdefault(top, [(steps - 1, e)])
         self._ways: dict[tuple[int, int], Way | None] = {}
 
     def way(self, target: tuple[int, int]) -> Way | None:
@@ -1012,11 +1384,15 @@ class Distances:
             if best is not None:
                 return best
             for spot in goals.beside:
-                found = at.get(spot)
+                found = at.get(spot) if spot not in self.climbs else None
                 if found and (best is None or found[0][0] < best.steps):
                     best = Way(found[0][0], spot)
             return best
         tx, ty = target
+        if target in self.climbs:
+            # a climb over the top of the map (WP7.63): the edge's way, as one walked onto then crossed (the
+            # crossing press not counted, as for any edge)
+            return Way(self.climbs[target][0] - 1, target)
         for steps, e in at.get(target, ()):                  # an exit mat or side stairs: stand on it
             cls, press = terrain.tile(tx, ty, e)
             if cls == PRESS_WARP and press is not None:

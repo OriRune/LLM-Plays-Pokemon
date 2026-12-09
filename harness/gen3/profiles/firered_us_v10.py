@@ -17,6 +17,10 @@ PRESS_RELEASE_FRAMES = 12
 # (a turn then a tile needs 10 to 17, so a surfer turning keeps PRESS_HOLD_FRAMES); on the bicycle 2 to 6
 # frames go one tile, turning or not.
 FAST_HOLD_FRAMES = 4
+# WP7.63: on Route 17's slope the bicycle rolls down (a tile every 5 frames) whenever no direction but DOWN is
+# held, and goes up or across a tile every 16 frames while UP, LEFT or RIGHT is held (measured from the foot,
+# (12,159): the step onto the slope takes 6 frames, each tile after it 16; let go, it rolls back to the foot).
+SLOPE_TILE_FRAMES = 16
 
 # Save states in states/firered/ were made with this core.
 CORE_VERSION = "mGBA 0.10.5"
@@ -30,6 +34,7 @@ FIRERED_US_V10 = Profile(
     press_hold_frames=PRESS_HOLD_FRAMES,
     press_release_frames=PRESS_RELEASE_FRAMES,
     fast_hold_frames=FAST_HOLD_FRAMES,
+    slope_tile_frames=SLOPE_TILE_FRAMES,
     symbols=_symbols.SYMBOLS,
     species_rom_names=_names.SPECIES_ROM_NAMES,
     species_names=_names.SPECIES_NAMES,

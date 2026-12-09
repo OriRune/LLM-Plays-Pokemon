@@ -262,6 +262,11 @@ OBJ_HELD_ACTIVE_BIT = 0x40
 OBJ_HELD_FINISHED_BIT = 0x80
 OBJ_CURRENT_COORDS = 0x10       # struct Coords16 currentCoords
 OBJ_FACING = 0x18               # u8 facingDirection:4 (low nibble)
+OBJ_CURRENT_BEHAVIOR = 0x1E     # u8 currentMetatileBehavior
+AVATAR_FLAGS = 0x00             # u8 flags
+AVATAR_FLAG_BIKE = 0x02 | 0x04  # PLAYER_AVATAR_FLAG_MACH_BIKE | PLAYER_AVATAR_FLAG_ACRO_BIKE
+#: MB_CYCLING_ROAD_PULL_DOWN, MB_CYCLING_ROAD_PULL_DOWN_GRASS (include/constants/metatile_behaviors.h)
+PULL_DOWN_BEHAVIORS = frozenset({0xD0, 0xD1})
 MAP_OFFSET = 7                  # include/fieldmap.h: object coordinates include a 7-tile border
 
 # struct ScriptContext (include/script.h)
@@ -944,6 +949,8 @@ class _Signals:
         obj = bridge.read_range(a.objects + min(av[AVATAR_OBJECT_EVENT_ID], NUM_OBJECT_EVENTS - 1) * OBJECT_EVENT_SIZE,
                                 OBJECT_EVENT_SIZE)
         self.held_movement = bool(obj[OBJ_FLAGS0] & OBJ_HELD_ACTIVE_BIT) and not obj[OBJ_FLAGS0] & OBJ_HELD_FINISHED_BIT
+        self.biking = bool(av[AVATAR_FLAGS] & AVATAR_FLAG_BIKE)
+        self.player_behavior = obj[OBJ_CURRENT_BEHAVIOR]
         self.player_xy = struct.unpack_from("<hh", obj, OBJ_CURRENT_COORDS)
         self.facing = obj[OBJ_FACING] & 0x0F
 
@@ -3236,6 +3243,19 @@ def _poke_storage(sig: _Signals) -> ModeState:
     return _state(OTHER, "pc_box", False, None, text, sig, "box screen busy (%s, state %d)" % (busy, state))
 
 
+def _parked_on_slope(sig: _Signals) -> bool:
+    """A bicycle at rest on a Cycling Road slope (WP7.63): with no key held the game tries to roll it down on every
+    frame (``BikeTransition_Downhill``), so the running state flips between turning and moving and never reads
+    still, though the bike stays on its tile because the tile below refuses it. Only then is the field free here;
+    the tile below is judged by the planner's rule (``pathfind.parked_on_slope``), read only on a slope tile with
+    no step under way."""
+    if not sig.biking or sig.held_movement or sig.tile_transition == 1 \
+            or sig.player_behavior not in PULL_DOWN_BEHAVIORS:
+        return False
+    from harness.gen3.pathfind import parked_on_slope       # pathfind imports the tile map, which imports this
+    return parked_on_slope(sig.bridge, sig.profile)
+
+
 def _field(sig: _Signals) -> ModeState:
     """callback2 is CB2_Overworld: free, a dialog, a field menu, a cutscene or a transition."""
     a = sig.a
@@ -3244,7 +3264,7 @@ def _field(sig: _Signals) -> ModeState:
             return _state(OTHER, "unknown", False, None, None, sig, "CB2_Overworld without CB1_Overworld")
         if sig.fade:
             return _state(OTHER, "transition", False, None, None, sig, "palette fade running")
-        if sig.running_state or sig.tile_transition or sig.held_movement:
+        if (sig.running_state or sig.tile_transition or sig.held_movement) and not _parked_on_slope(sig):
             # The player is in control and moving: overworld, but not idle until the step ends.
             return _state(OVERWORLD, "walking", False, None, None, sig, "player avatar moving")
         if sig.printers:
