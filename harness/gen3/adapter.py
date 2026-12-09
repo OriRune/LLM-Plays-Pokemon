@@ -96,7 +96,14 @@ Two methods beyond the ``Adapter`` protocol, which the core uses when they are t
 ``resume(path, keep_memory=...)`` loads a checkpoint as the start of a new trial (a run
 resumed from a save: every milestone reached by then is latched as at the start, and the
 exploration memory is the checkpoint's or empty), and ``save_info()`` says where the game
-stands (location, party, badges, money, milestones) for a save's listing, reading RAM only.
+stands (location, place with its part, party, badges, money, milestones) for a save's listing,
+reading RAM only.
+
+WP5.9. Every ``act`` also looks for moments worth a checkpoint (``savepoints.py``: a map read for the
+first time, a new part of a place, a battle with a boss trainer beginning, a badge, a key item, HM or TM,
+a field move learned, a white-out) and keeps them for ``save_moments()``, which the loop asks at each turn
+end with ``run.event_checkpoints`` on, together with whether the game then is a free start. The parts
+stood in are saved in the sidecar as ``save_points``. Nothing here changes what the game or the model sees.
 
 ``on_text_box`` (an attribute, None by default) is a callback for someone watching: set it to a
 callable taking one dict and the executor calls it for each text box as the game shows it, and
@@ -232,7 +239,7 @@ from harness.gen3.claimtest import step as _claim_test_step
 from harness.gen3.evidence import goal_evidence, stop_story, story_mark
 from harness.gen3.explore import (SAME_TEXT_TIMES, Explorer, Target, WayReader, map_size, novelty_tokens, read_people,
                                   read_sign)
-from harness.gen3.facts import Facts, facts_text, place_label, read_facts
+from harness.gen3.facts import BADGE_NAMES, Facts, facts_text, place_label, read_facts
 from harness.gen3.goal_menu import goal_candidates
 from harness.gen3.goal_tie import tie as _goal_tie
 from harness.gen3.mode import choice_text, is_demonstration
@@ -243,6 +250,9 @@ from harness.gen3.milestones import MilestoneTracker, is_trial_only
 from harness.gen3.places import PlaceGuide
 from harness.gen3.profiles import profile_for
 from harness.gen3.reader import Reader
+from harness.gen3.savepoints import MAX_KEPT as MAX_SAVE_MOMENTS, SavePoints, is_free as _free_start
+from harness.gen3.savepoints import BATTLE_TYPE_TRAINER, BOSS_CLASSES, party_wiped, whited_out_text
+from harness.gen3.trainers import TRAINER_CLASS, TRAINER_SIZE, TRAINERS_COUNT, trainer_name
 from harness.gen3.scenarios import scenario_table
 from harness.gen3.stopwatch import Values as StopValues, stop_speaker, stop_watch
 from harness.gen3.team import TeamTracker, hud_of
@@ -441,6 +451,10 @@ class Gen3Adapter:
         self._cheats: Cheats | None = None
         self.last_details: dict[str, Any] = {}
         """Diagnostics of the last ``act`` (settle results, cap hits, policy rows), for the log."""
+        self.save_points = SavePoints(BADGE_NAMES)
+        """Moments worth a checkpoint (WP5.9; ``savepoints.py``), found in every act."""
+        self._save_moments: list[Any] = []
+        """The moments found since the core last asked (``save_moments``), at most ``MAX_SAVE_MOMENTS``."""
 
     @property
     def on_text_box(self):
@@ -1008,6 +1022,8 @@ class Gen3Adapter:
         self.learned.begin_act()
         self.transcript.begin_act(self._reading[0].data if self._reading is not None else None)   # WP8.52
         turns_before = self._battle_turns()
+        maps_before = set(self._arrivals)                                     # WP5.9: maps known before
+        start_data = self._reading[0].data if self._reading is not None else None
         result, details, records = self.executor.run(presses, auto_advance_text=auto_advance_text,
                                                      walk_around=walk_around, explore=explore,
                                                      claim_test=claim_test)
@@ -1043,6 +1059,7 @@ class Gen3Adapter:
         trigger = self._clue_trigger(result.seen_text, note)
         if _CLUE_FIELD:
             extra["clue_trigger"] = trigger
+        self._find_save_moments(records, start_data, maps_before, result)     # WP5.9
         return dataclasses.replace(result, reflect=self._battle_watch.take(), blocked_note=note, **extra)
 
     def _clue_trigger(self, seen: Sequence[str], blocked_note: str | None) -> dict[str, Any] | None:
@@ -1096,6 +1113,65 @@ class Gen3Adapter:
                 if p is not None and p.category != "thing" and same <= 1:   # the same words again are no moment
                     return MOMENT_TALK
         return None
+
+    # --- moments worth a checkpoint (WP5.9) ------------------------------------------
+
+    def _find_save_moments(self, records: Sequence[Any], start_data: dict[str, Any] | None,
+                           maps_before: set[str], result: ActResult) -> None:
+        """Keep the moments of this act (``savepoints.py``) for ``save_moments``, from its settled readings,
+        the maps first read in it and, for a trainer battle that began in it, RAM. Never fails the act."""
+        try:
+            if start_data is None and records:
+                start_data = records[0].before.data
+            end = records[-1].after if records else (self._reading[0] if self._reading is not None else None)
+            end_data = end.data if end is not None else None
+            names: dict[str, str] = {}
+            for r in records:
+                for f in (r.before, r.after):
+                    names.setdefault(f"{f.snapshot.map_group}.{f.snapshot.map_num}", f.location)
+            new_maps = [names.get(k, k) for k in self._arrivals if k not in maps_before]
+            wiped = not party_wiped(start_data) and (
+                any(party_wiped(r.after.data) for r in records) or whited_out_text(result.seen_text))
+            start_part = None
+            if (start_data and end_data and start_data.get("map") == end_data.get("map")
+                    and not start_data.get("intro") and self.explorer.parts is not None):
+                key = f"{start_data['map'][0]}.{start_data['map'][1]}"
+                start_part = self.explorer.parts.word(self.explorer.maps.get(key), key,
+                                                      (start_data.get("x"), start_data.get("y")))
+            found = self.save_points.act(start_data, end_data, new_maps=new_maps,
+                                         boss=self._boss_battle(records, start_data, end),
+                                         whited_out=wiped, start_part=start_part)
+        except Exception:  # noqa: BLE001 - a save for later is never a reason to lose the act
+            return
+        self._save_moments = (self._save_moments + found)[-MAX_SAVE_MOMENTS:]
+
+    def _boss_battle(self, records: Sequence[Any], start_data: dict[str, Any] | None, end) -> str | None:
+        """The name of the boss (``savepoints.BOSS_CLASSES``) a trainer battle that began in this act is with,
+        as the battle text names them ("LEADER BROCK"); None for any other act. Reads RAM only."""
+        if (start_data or {}).get("mode") == "battle" or not any(r.after.mode == "battle" for r in records):
+            return None
+        sym = self.profile.symbol
+        if not self.bridge.read32(sym("gBattleTypeFlags")) & BATTLE_TYPE_TRAINER:
+            return None
+        trainer = self.bridge.read16(sym("gTrainerBattleOpponent_A"))
+        if not 0 < trainer < TRAINERS_COUNT:
+            return None
+        klass = self.bridge.read_range(sym("gTrainers") + trainer * TRAINER_SIZE, TRAINER_SIZE)[TRAINER_CLASS]
+        if klass not in BOSS_CLASSES:
+            return None
+        rival = getattr(end.snapshot, "rival_name", None) if end is not None else None
+        return trainer_name(self.bridge, self.profile, trainer, rival) or BOSS_CLASSES[klass]
+
+    def save_moments(self) -> dict[str, Any]:
+        """The moments found since the last call, and whether the game now is a free start (see
+        ``Adapter.save_moments`` in ``interfaces.py``): in the field, nothing on screen, not a lag frame, and the
+        emulator where the last settle left it. Reads RAM only (``read_facts``); no frame passes."""
+        moments, self._save_moments = self._save_moments, []
+        try:
+            free = _free_start(read_facts(self.bridge, self.profile).data) and bool(self.executor.settled)
+        except Exception:  # noqa: BLE001
+            free = None
+        return {"free": free, "moments": moments}
 
     def _visit_note(self, blocked_note: str | None) -> tuple[str | None, str | None]:
         """The visit note of this act (``Explorer.visit_note``), and the sentence of the blocked
@@ -1205,6 +1281,8 @@ class Gen3Adapter:
         self.wild_record.reset()
         self.remedies.reset()       # WP8.55
         self.transcript.reset()             # WP8.52
+        self.save_points.reset()            # WP5.9
+        self._save_moments = []
         self._observed = None
         self._decision_data = None
         self.last_events_text = None
@@ -1254,6 +1332,7 @@ class Gen3Adapter:
             "battle_record": self.wild_record.to_json(),
             "remedies": self.remedies.to_json(),       # WP8.55
             "transcript": self.transcript.to_json(),            # WP8.52
+            "save_points": self.save_points.to_json(),          # WP5.9
         }
         _sidecar(path).write_text(json.dumps(sidecar, indent=1) + "\n", encoding="utf-8")
 
@@ -1274,6 +1353,8 @@ class Gen3Adapter:
         self.clues.load_json(data.get("clues"))              # absent in sidecars from before WP8.39
         self.wild_record.load_json(data.get("battle_record"))  # absent in sidecars from before WP8.45
         self.remedies.load_json(data.get("remedies"))          # absent in sidecars from before WP8.55
+        self.save_points.load_json(data.get("save_points"))    # absent in sidecars from before WP5.9
+        self._save_moments = []
         self._observe_data = None
         self._catch_battle = None
         self.transcript.load_json(data.get("transcript"))     # WP8.52: replaced (truncated), a new branch
@@ -1319,6 +1400,7 @@ class Gen3Adapter:
         self.clues.reset()
         self.wild_record.reset()
         self.remedies.reset()       # WP8.55
+        self.save_points.reset()    # WP5.9
         self._arrivals = {}
         self.load_checkpoint(path)
         if not keep_memory:
@@ -1331,6 +1413,7 @@ class Gen3Adapter:
             self.wild_record.reset()
             self.remedies.reset()       # WP8.55
             self.transcript.load_json(None)    # WP8.52: emptied, a new branch
+            self.save_points.reset()           # WP5.9
             self._arrivals = {}
             self.events.milestones |= set(self.tracker.all_true())
         # a trial-only condition (``milestones.TRIAL_ONLY``: on_grass, entered_now:) belongs to the trial that saw
@@ -1350,8 +1433,15 @@ class Gen3Adapter:
             if not isinstance(mon, dict) or mon.get("state") != "ok":
                 continue
             party.append(f"{mon.get('species')} Lv {mon.get('level')} {mon.get('hp')}/{mon.get('max_hp')}")
+        last = self._reading[0] if self._reading is not None else None
+        place = facts.location
+        if last is not None and last.part and (last.snapshot.map_group, last.snapshot.map_num, last.snapshot.x,
+                                               last.snapshot.y) == (facts.snapshot.map_group, facts.snapshot.map_num,
+                                                                    facts.snapshot.x, facts.snapshot.y):
+            place = last.place          # the part of the place, as the last reading named it (WP5.9)
         return {
             "location": facts.location,
+            "place": place,
             "party": ", ".join(party) or None,
             "badges": data.get("badges"),
             "money": data.get("money"),

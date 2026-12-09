@@ -20,6 +20,7 @@ Commands::
     view TRIAL_DIR
     save SOURCE NAME [--force] [--config CONFIG.toml]
     saves [CONFIG.toml]
+    checkpoints RUN_OR_TRIAL_DIR [--label X] [--unsaved] [--json] [--backfill]
     operator TRIAL_OR_RUN_DIR KIND [TEXT ...]
     story RUN_OR_TRIAL_DIR [--rebuild CONFIG.toml [--out DIR | --write]] [--digest-only [--prompts]]
                            [--interval N] [--partial]
@@ -48,6 +49,8 @@ newest checkpoint); see ``harness.core.saves`` and "Resumed runs" in
 adapter's exploration memory) is carried over unless ``--fresh-memory`` is given.
 ``--budget`` counts turns after the resume (default: the scenario's with ``--scenario``,
 else 1000). ``save`` copies a checkpoint into ``run.saves_dir/NAME``; ``saves`` lists them.
+``checkpoints`` lists a trial's checkpoints from ``checkpoints/index.jsonl`` with what each was
+saved for (WP5.9: ``harness.core.eventsaves``), back through the runs it was resumed from.
 
 ``run --watch`` opens a window (in its own process) that shows the game moving beside
 the model's reasoning and actions, and turns on ``model.stream`` for that run (recorded in
@@ -244,6 +247,19 @@ def _parser() -> argparse.ArgumentParser:
     save.add_argument("--config", type=Path,
                       help="config whose run.saves_dir to use (default: the source run's, else ./saves)")
 
+    checkpoints = sub.add_parser("checkpoints", help="list a trial's checkpoints with what each was saved for "
+                                 "(index.jsonl, WP5.9), back through the runs it was resumed from")
+    checkpoints.add_argument("source", type=Path, help="a run folder (its last trial) or a trial folder")
+    checkpoints.add_argument("--label", action="append", default=[], metavar="X",
+                             help="only checkpoints with this label, kind or milestone (badge, before_boss, "
+                                  "new_map, stall, interval, boulder_badge, ...); may be given more than once")
+    checkpoints.add_argument("--unsaved", action="store_true",
+                             help="also the moments that were not saved (held back by the gap or the cap, or never free)")
+    checkpoints.add_argument("--json", action="store_true", help="one JSON line per entry instead of a table")
+    checkpoints.add_argument("--backfill", action="store_true",
+                             help="for a trial with no index (played before WP5.9): find its moments in turns.jsonl "
+                                  "(FireRed rules) and name the turns event saves would have saved; writes nothing")
+
     story = sub.add_parser("story", help="print the story of a run, or write it from the log")
     story.add_argument("trial_dir", type=Path, help="a trial folder, or a run folder (every trial in it)")
     story.add_argument("--rebuild", type=Path, metavar="CONFIG",
@@ -326,6 +342,8 @@ def main(
             return _cmd_save(args, adapter_factory)
         if args.command == "saves":
             return _cmd_saves(args)
+        if args.command == "checkpoints":
+            return _cmd_checkpoints(args)
         if args.command == "operator":
             return _cmd_operator(args)
         if args.command == "story":
@@ -782,6 +800,46 @@ def _cmd_saves(args: argparse.Namespace) -> int:
         _out(f"No saves in {saves_dir}")
         return EXIT_OK
     _out(format_saves(found))
+    return EXIT_OK
+
+
+def _cmd_checkpoints(args: argparse.Namespace) -> int:
+    """The index of a trial's checkpoints, across the runs it was resumed from (``eventsaves.chain_index``)."""
+    from harness.core.eventsaves import chain_index, format_index, matches
+
+    source = Path(args.source)
+    trial = source
+    if not (source / "turns.jsonl").exists() and not (source / "checkpoints").is_dir():
+        trials = sorted((p for p in source.glob("trial_*") if p.is_dir() and p.name[6:].isdigit()),
+                        key=lambda p: int(p.name[6:])) if source.is_dir() else []
+        if not trials:
+            _err(f"error: {source} is not a trial folder or a run folder")
+            return EXIT_CONFIG
+        trial = trials[-1]
+    fallback = None
+    if args.backfill:
+        from harness.core.eventsaves import backfill
+        from harness.gen3.backfill import log_moments
+
+        def fallback(path: Path) -> list[dict]:
+            return backfill(path, *log_moments(path))
+    entries, notes = chain_index(trial, fallback)
+    if args.label:
+        entries = [e for e in entries if any(matches(e, x) for x in args.label)]
+    if not args.unsaved:   # a backfill's "would have been saved" lines stay: they are the point of it
+        entries = [e for e in entries if e.get("file") or e.get("would_be")]
+    for note in notes:
+        _err(note)
+    if any(not e.get("indexed", True) for e in entries) and not args.backfill:
+        _err("(trials without an index.jsonl are listed from their checkpoint files, with no labels; "
+             "tools/backfill_checkpoint_index.py writes one from turns.jsonl)")
+    if args.json:
+        for e in entries:
+            _out(json.dumps(e, ensure_ascii=False))
+    elif not entries:
+        _out("No checkpoints" + (f" with the label {', '.join(args.label)}" if args.label else "") + ".")
+    else:
+        _out(format_index(entries, unsaved=True))
     return EXIT_OK
 
 

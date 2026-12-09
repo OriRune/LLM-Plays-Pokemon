@@ -1391,6 +1391,17 @@ class RunConfig:
     """Each trial idles a random 0..this many frames before its first turn."""
     checkpoint_interval: int = 50
     """Turns between checkpoints."""
+    event_checkpoints: bool = True
+    """Also save a checkpoint at moments a later test could start from (WP5.9: the adapter's
+    ``save_moments`` and the core's stalls) and keep ``checkpoints/index.jsonl``, one line per checkpoint
+    saved. Changes nothing in play."""
+    event_checkpoint_gap: int = 25
+    """Turns between two saves of the same common moment (a new map, a new part, a stall)."""
+    event_checkpoint_max: int = 120
+    """Most saves of common moments in one trial (0: no limit). Rare moments are always saved."""
+    event_checkpoint_wait: int = 10
+    """Turns a moment of the game as it is waits for a free turn end (no battle, menu or text) before it
+    is given up."""
     rom_path: Path = Path("Pokemon Fire Red.gba")
     """May contain spaces. ``load_config`` resolves a relative path against
     the config file's directory, so after loading this is absolute."""
@@ -1408,6 +1419,10 @@ class RunConfig:
         _set(self, "extra_trials_on_split", _int("run.extra_trials_on_split", self.extra_trials_on_split, 0))
         _set(self, "max_idle_frames", _int("run.max_idle_frames", self.max_idle_frames, 0))
         _set(self, "checkpoint_interval", _int("run.checkpoint_interval", self.checkpoint_interval, 1))
+        _set(self, "event_checkpoints", _bool("run.event_checkpoints", self.event_checkpoints))
+        _set(self, "event_checkpoint_gap", _int("run.event_checkpoint_gap", self.event_checkpoint_gap, 0))
+        _set(self, "event_checkpoint_max", _int("run.event_checkpoint_max", self.event_checkpoint_max, 0))
+        _set(self, "event_checkpoint_wait", _int("run.event_checkpoint_wait", self.event_checkpoint_wait, 0))
         _set(self, "rom_path", _path("run.rom_path", self.rom_path))
         _set(self, "runs_dir", _path("run.runs_dir", self.runs_dir))
         _set(self, "saves_dir", _path("run.saves_dir", self.saves_dir))

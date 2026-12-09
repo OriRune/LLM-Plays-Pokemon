@@ -498,6 +498,30 @@ class ActResult:
 
 
 @dataclass(frozen=True)
+class SaveMoment:
+    """A moment worth a checkpoint of its own (WP5.9): a start a later test could be built from. Given by
+    the adapter's optional ``save_moments`` (and by the core for its own moments, such as a stall); the
+    core decides whether and where to save (``harness/core/eventsaves.py``). Never shown to the model."""
+
+    label: str
+    """A short word for the kind of moment, used in the checkpoint's file name and the index (``new_map``,
+    ``badge``, ``before_boss``, ``stall``, ...). Letters, digits and ``_`` only."""
+    detail: str = ""
+    """One plain line saying what happened ("first time in Route 3", "before the battle with LEADER BROCK")."""
+    when: str = "now"
+    """``now``: the game as it is after this turn (saved at the first later turn end that is free, within
+    ``run.event_checkpoint_wait`` turns); ``before``: the last free game before this turn began (a battle
+    that started in this turn: the save is of the turn before it)."""
+    limited: bool = False
+    """A common moment (a new map, a new part, a stall): at most one save of its label every
+    ``run.event_checkpoint_gap`` turns, and at most ``run.event_checkpoint_max`` such saves in a trial.
+    Rare moments (a badge, a key item, a boss battle) are always saved."""
+
+    def to_json(self) -> dict[str, Any]:
+        return {"label": self.label, "detail": self.detail, "when": self.when, "limited": self.limited}
+
+
+@dataclass(frozen=True)
 class Scenario:
     """A fixed start and a pass condition."""
 
@@ -609,6 +633,15 @@ class Adapter(Protocol):
     #   def save_info(self) -> dict[str, Any]:
     #       """A short description of the game right now for a save's label: location, party,
     #       badges, milestones. Reads only; never steps the emulator."""
+    #
+    #   def save_moments(self) -> dict[str, Any]:
+    #       """Moments worth a checkpoint since the last call (WP5.9), and whether the game as it stands
+    #       now is a good start for a trial: ``{"free": bool | None, "moments": [SaveMoment, ...]}``.
+    #       ``free`` is True only when the player is free in the game's world (no battle, menu, text or
+    #       scene, settled); None when the adapter cannot tell. Moments found in every ``act`` are kept
+    #       until asked for (an adapter keeps a few dozen at most); the loop asks once at the end of each
+    #       turn, only with ``run.event_checkpoints`` on. Reads only; never steps the emulator, and asking
+    #       or not changes nothing in play."""
     #
     #   def watch_milestones(self, names: Sequence[str]) -> None:
     #       """Also report these trial conditions through ``milestones()`` when they become true

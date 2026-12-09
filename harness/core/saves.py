@@ -11,8 +11,9 @@ without being read, so nothing here knows a game.
 Where checkpoints live
 ----------------------
 * ``<trial>/checkpoints/``: ``turn_<n>.state`` (every ``run.checkpoint_interval`` turns),
-  ``milestone_<name>.state``, ``manual_<n>.state`` (the operator's ``save.txt``) and
-  ``latest.state`` (rewritten at the end of every turn);
+  ``milestone_<name>.state``, ``manual_<n>.state`` (the operator's ``save.txt``),
+  ``event_<n>_<labels>.state`` (moments worth a test, WP5.9: ``eventsaves.py``, listed in
+  ``index.jsonl``) and ``latest.state`` (rewritten at the end of every turn);
 * ``<trial>/start/checkpoint.state``: in a trial resumed from a save, the copy it
   started from;
 * ``<saves_dir>/<name>/checkpoint.state`` with ``save.json``: a named save.
@@ -125,7 +126,7 @@ class Checkpoint:
     """The trial's frame count when it was written."""
     loop: dict[str, Any]
     kind: str = "file"
-    """``interval``, ``milestone``, ``manual``, ``latest``, ``start``, ``save`` or ``file``."""
+    """``interval``, ``milestone``, ``manual``, ``event``, ``latest``, ``start``, ``save`` or ``file``."""
     trial_dir: Path | None = None
     run_dir: Path | None = None
     save_dir: Path | None = None
@@ -178,7 +179,7 @@ def _kind(state: Path) -> str:
         return "start"
     if name == LATEST_NAME:
         return "latest"
-    for prefix, kind in (("turn_", "interval"), ("milestone_", "milestone"), ("manual_", "manual")):
+    for prefix, kind in (("turn_", "interval"), ("milestone_", "milestone"), ("manual_", "manual"), ("event_", "event")):
         if name.startswith(prefix):
             return kind
     return "file"

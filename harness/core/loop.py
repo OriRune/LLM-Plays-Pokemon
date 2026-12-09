@@ -344,6 +344,10 @@ base (``.knowledge.json``) and a copy of the notes (``.notes.md``). At the end o
 turn it also rewrites ``latest.state`` with the same sidecars (written under a temporary
 name and renamed into place), so a run that is stopped, killed or crashes can be resumed
 having lost at most the turn in progress. Writing a checkpoint never steps the emulator.
+With ``run.event_checkpoints`` on (WP5.9, ``harness/core/eventsaves.py``) it also saves
+``event_<n>_<labels>.state`` at moments a later test could start from (the adapter's optional
+``save_moments`` and the stalls of the stuck detector), never inside a battle, and appends one line per
+checkpoint to ``checkpoints/index.jsonl``.
 
 Resuming (``resume``). A trial can start from a checkpoint instead of a scenario's
 start state: the adapter loads it (``Adapter.resume`` when the adapter has one, else
@@ -414,6 +418,8 @@ from harness.core.saves import (
     write_save,
 )
 from harness.core.intent import StepKeeper
+from harness.core.eventsaves import STALL, EventSaver, moment_from
+from harness.core.interfaces import SaveMoment
 from harness.core.journey import JourneyKeeper
 from harness.core.recap import RECAP_SUFFIX, Recap, RecapKeeper, allowed_views, recap_section_lines, screen_stretch
 from harness.core.claims import ClaimChecker
@@ -1193,8 +1199,9 @@ Observer = Callable[[str, dict[str, Any]], None]
 - ``turn_end``: turn, skipped, feedback, stop_event, executed, seen_text,
   milestones_new, milestones, frames, team, opposing, hud (as of the end of the turn)
 - ``checkpoint``: turn, file (the checkpoint's file name), reason (``interval``,
-  ``milestone`` or ``manual``), and for ``manual`` also save_name (None when none was
-  asked for) and error (None, or why the named save could not be made). A manual
+  ``milestone``, ``manual`` or ``event``), and for ``manual`` also save_name (None when none was
+  asked for) and error (None, or why the named save could not be made); for ``event`` (WP5.9), and
+  for an interval checkpoint that took a moment's labels, also labels. A manual
   checkpoint is written before the turn's ``turn_end``; the others after it. The rolling
   ``latest.state`` sends no event.
 - ``paused``: paused (True: the loop is holding before ``turn``; False: it goes on to play it),
@@ -1418,6 +1425,13 @@ class _Trial:
         self.resume: ResumeFrom | None = None
         self.rolling_checkpoint = True
         self.prior_milestones: set[str] = set()
+        # checkpoints at moments worth a test, and the index of every checkpoint (WP5.9; eventsaves.py)
+        run_cfg = config.run
+        self.event_saves = EventSaver(trial.checkpoints_dir, enabled=run_cfg.event_checkpoints,
+                                      gap=run_cfg.event_checkpoint_gap, cap=run_cfg.event_checkpoint_max,
+                                      wait=run_cfg.event_checkpoint_wait,
+                                      game_of=lambda turn: self._save_info())  # a moment not saved: the game now
+        self._core_moments: list[SaveMoment] = []   # the stalls the prompt of this turn showed
 
         # the operator console (see Operator)
         self.paused = False  # the operator wants the loop held at turn boundaries
@@ -1687,6 +1701,11 @@ class _Trial:
             self._journey_held += bool(status.held)
         elif journey_quiet:   # what the switch would have held, read off what fired
             journey_log["would_hold"] = [e for e in status.events if e in (AREA, ESCALATION)] or None
+        stalls = [e for e in (AREA, ESCALATION) if e in status.events]
+        if stalls:   # a stall begins: the game this prompt showed is a start worth keeping (WP5.9)
+            words = {AREA: "an area notice", ESCALATION: "an escalation"}
+            self._core_moments.append(SaveMoment(
+                STALL, f"a stall: {' and '.join(words[e] for e in stalls)} fired at turn {turn}", "before", limited=True))
         escalation, kept_goals, plan, plan_missing = self._escalation(status, turn)
         if "help" in status.events:
             hint, intervention = self._ask_for_help(turn, status.turns_since_progress, hint, intervention)
@@ -2107,8 +2126,10 @@ class _Trial:
         if not self._judge() and self.model_errors_in_a_row >= MAX_CONSECUTIVE_MODEL_ERRORS:
             self.result.end_reason = "error"
             self.result.error = f"the model server failed on {self.model_errors_in_a_row} turns in a row"
+        free = self._event_checkpoints(turn)
         if self.rolling_checkpoint:
             self._latest(turn)
+            self.event_saves.after_latest(turn, free)
 
     # ---------------------------------------------------------------- model
 
@@ -4009,8 +4030,45 @@ class _Trial:
 
     def _checkpoint(self, path: Path, turn: int, reason: str | None = None) -> None:
         self._write_checkpoint(path, turn)
+        if reason in ("interval", "milestone"):
+            line = self.event_saves.indexed(turn, path, reason,
+                                            milestone=path.stem[len("milestone_"):] if reason == "milestone" else None)
+            labels = list(line["labels"]) if line else []
+        else:
+            labels = []
         if reason is not None:
-            self.notify("checkpoint", turn=turn, file=path.name, reason=reason)
+            self.notify("checkpoint", turn=turn, file=path.name, reason=reason, **({"labels": labels} if labels else {}))
+
+    def _event_checkpoints(self, turn: int) -> bool | None:
+        """At the end of ``turn``, before ``latest.state`` is rewritten: the event checkpoints this turn asks
+        for (WP5.9; ``eventsaves.py``), from the core's stalls and the adapter's ``save_moments`` (optional).
+        Returns whether the game now is a free start, as the adapter said (None: it did not say). Nothing
+        here steps the emulator; with ``run.event_checkpoints`` off the adapter is not asked."""
+        moments, self._core_moments = self._core_moments, []
+        if not self.event_saves.enabled:
+            return None
+        free: bool | None = None
+        ask = getattr(self.adapter, "save_moments", None)
+        if callable(ask):
+            try:
+                got = ask() or {}
+                free = got.get("free") if isinstance(got.get("free"), bool) else None
+                moments += [m for m in (moment_from(x) for x in got.get("moments") or ()) if m is not None]
+            except Exception as exc:  # a save is help for later, never a reason to lose the trial
+                print(f"[harness] save_moments failed: {type(exc).__name__}: {exc}", file=sys.stderr)
+        interval_due = (turn % self.config.run.checkpoint_interval == 0
+                        and self.result.end_reason not in ("passed", "failed", "error"))
+        try:
+            lines = self.event_saves.end_turn(
+                turn, moments, free, write=lambda path: self._write_checkpoint(path, turn),
+                latest_path=self.trial.latest_checkpoint_path, interval_due=interval_due)
+        except OSError as exc:
+            print(f"[harness] an event checkpoint was not written: {exc}", file=sys.stderr)
+            return free
+        for line in lines:
+            if line.get("file") and line.get("kind") == "event":
+                self.notify("checkpoint", turn=line["turn"], file=line["file"], reason="event", labels=list(line["labels"]))
+        return free
 
     def _write_checkpoint(self, path: Path, turn: int, record: TurnRecord | None = None) -> None:
         """The adapter's checkpoint and the loop's sidecars (see the module docstring). ``record``: the record of
@@ -4084,6 +4142,7 @@ class _Trial:
             n += 1
             path = path.with_name(f"{self.trial.manual_checkpoint_path(turn).stem}-{n}.state")
         self._write_checkpoint(path, turn, record)
+        self.event_saves.indexed(turn, path, "manual")
         info: dict[str, Any] = {"file": path.name, "name": name or None, "save": None, "error": None}
         if name:
             try:
@@ -4443,8 +4502,10 @@ class _Trial:
         for name in record.milestones_new:
             self._checkpoint(self.trial.checkpoint_path(milestone=name), turn, "milestone")
         self._judge()
+        free = self._event_checkpoints(turn)
         if self.rolling_checkpoint:
             self._latest(turn)
+            self.event_saves.after_latest(turn, free)
         return "manual"
 
     def _paused_save(self, turn: int, name: str) -> None:
@@ -4516,6 +4577,8 @@ class _Trial:
             self._loaded_this_turn = True
             self.recap.reset_points()  # the game jumped: no bag or party change is counted across the load
             self.journeys.clear("checkpoint_load")  # the trip was in a game that is gone (WP8.47)
+            self.event_saves.forget()  # latest.state and the moments waiting are of the game before the load (WP5.9)
+            self._core_moments = []
             self._carry_ops.append({"kind": "checkpoint_load", "file": path.name,
                                     **({"tips_reset": tips_dropped} if tips_dropped else {})})
             self._carry_intervention = Intervention("checkpoint_load", path.name)
