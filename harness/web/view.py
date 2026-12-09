@@ -53,8 +53,8 @@ TOAST_KEEP = 5
 """Milestone toasts kept in the view (the page shows each new one once)."""
 TICKER_CHARS = 110
 """The thinking ticker: at most this much of the last line of the streamed thinking."""
-REASONING_CHARS = 600
-"""The reasoning sent to the page (it shows two lines of it)."""
+REASONING_CHARS = 2000
+"""The reasoning sent to the page, shown whole in the Now panel (which scrolls); a few replies run past 600."""
 GONE_TEXT = "The run went away: its process ended or closed the bus without a report."
 
 SECTIONS = ("link", "top", "control", "place", "goals", "now", "party", "story", "toast", "end", "cards", "inspect",
