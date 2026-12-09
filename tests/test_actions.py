@@ -774,8 +774,8 @@ def test_auto_wild_battle_from_the_first_message(adapter):
     r, o, aa = auto(adapter, "UP")                     # does nothing on a message; the text then pages
     assert r.executed == (UP,) and (aa["presses"], aa["detail"]) == (1, "battle_action_menu")
     assert r.seen_text == ("Go! CHARMANDER!",)
-    assert r.feedback == ("Nothing changed after UP. The text was advanced for you (1 box), "
-                          "and now the battle menu is open.")
+    assert r.feedback == ("Nothing changed after UP: a text box was still on the screen. "     # WP2.28
+                          "The text was advanced for you (1 box), and now the battle menu is open.")
     r, o, aa = auto(adapter, "A A")                    # one turn: no text left waiting, so nothing to page
     assert aa["presses"] == 0 and o.facts["mode_detail"] == "battle_action_menu"
     assert r.seen_text[0] == "CHARMANDER used\nSCRATCH!" and r.seen_text[1].startswith("Wild RATTATA used")

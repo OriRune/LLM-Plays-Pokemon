@@ -81,6 +81,8 @@ BADGE_NAMES = ("Boulder", "Cascade", "Thunder", "Rainbow", "Soul", "Marsh", "Vol
 # Per pocket, so that no pocket is ever left out: until Dec 1, 2026 the cap was 16 items in all, and a bag
 # with 30 kinds in ITEMS named none of its Poké Balls, which a choose (``menu_choice``) picks by name.
 MAX_BAG_ITEMS_PER_POCKET = 20
+COIN_CASE = 260         # ITEM_COIN_CASE (include/constants/items.h): its bag entry carries the coins held (WP2.28;
+                        # SaveBlock1.coins, read decoded by the reader: Terra T3404 to T3418 bought coins blind)
 
 # What the mode reader's detail means for the player, in words that say what is on screen.
 _MODE_WORDS = {
@@ -127,6 +129,7 @@ _MODE_WORDS = {
     "pc_storage_menu": "the PC's Pokémon storage menu is open",
     "pc_box": "the PC's Pokémon storage boxes are open (not read by the harness)",
     "town_map": "the town map is open",
+    "fly_map": "the Fly map is open: choosing where to fly",
     "tm_case": "the TM Case is open",                                   # WP2.20
     "tm_case_submenu": "a TM's USE / GIVE / EXIT box is open",
     "item_scene": "an item is being used on a Pokémon (or a TM taught)",
@@ -500,14 +503,15 @@ POCKET_LABELS = {"Items": "ITEMS", "Key Items": "KEY ITEMS", "Poké Balls": "POK
 
 
 def _bag_text(snap: Snapshot) -> str:
-    """The bag by pocket: ``ITEMS: Potion x3; KEY ITEMS: Teachy TV x1; POKé BALLS: Poké Ball x5``.
-    Pockets with nothing in them are left out; at most ``MAX_BAG_ITEMS_PER_POCKET`` items of each
+    """The bag by pocket: ``ITEMS: Potion x3; KEY ITEMS: Teachy TV x1; POKé BALLS: Poké Ball x5``, the
+    Coin Case as ``Coin Case x1 (holds 120 coins)``. Pockets with nothing in them are left out; at most ``MAX_BAG_ITEMS_PER_POCKET`` items of each
     pocket, then ``and N more``."""
     groups = []
     for name, pocket in snap.bag.items():
         if not pocket:
             continue
-        items = [f"{s.name} x{s.quantity}" for s in pocket[:MAX_BAG_ITEMS_PER_POCKET]]
+        items = [f"{s.name} x{s.quantity}" + (f" (holds {snap.coins} coins)" if getattr(s, "item_id", None) == COIN_CASE else "")
+                 for s in pocket[:MAX_BAG_ITEMS_PER_POCKET]]
         if len(pocket) > len(items):
             items.append(f"and {len(pocket) - len(items)} more")
         groups.append(f"{POCKET_LABELS.get(name, name)}: " + ", ".join(items))

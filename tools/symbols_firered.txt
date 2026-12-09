@@ -189,6 +189,16 @@ Task_EnableScriptAfterMusicFade  # field_screen_effect.c: special Script_FadeOut
 Task_RegionMap                  # its input in mainState 3
 sRegionMap                      # struct RegionMap *: u8 mapName[19] at 0, mainState at 0x47A0
 sMapCursor                      # struct MapCursor *: moveCounter at +0x0C, selectedMapsec at +0x14
+# The Fly map (region_map.c, WP2.28): CB2_RegionMap with Task_FlyMap as the main task
+Task_FlyMap                     # takes input in sFlyMap->state 4
+sFlyMap                         # struct FlyMap *: u8 state at 0, bool8 selectedDestination at 2
+sRegionMapSections_Kanto        # u8 [2 layers][15][22]: the map section under each cursor square
+sRegionMapSections_Sevii123
+sRegionMapSections_Sevii45
+sRegionMapSections_Sevii67
+# The Silph Co. elevator's floor list (field_specials.c, special ListMenu, WP2.28)
+Task_ListMenuHandleInput        # the script list menu's input task; data[14] is the ListMenu task
+sFloorNamePointers              # const u8 *[16]: B4F .. 11F, ROOFTOP, indexed by VAR_ELEVATOR_FLOOR
 gSpecialVars                    # event_data.c: u16 *const gSpecialVars[]; VarGet reads ids 0x8000+ through it
 gFieldCallback                  # overworld.c: run once when the field fades back in, then cleared
 FieldCB_SafariZoneRanOutOfBalls # battle_setup.c sets it after every wild battle (despite the name)

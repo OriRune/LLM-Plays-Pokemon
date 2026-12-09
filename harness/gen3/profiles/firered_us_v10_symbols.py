@@ -183,6 +183,14 @@ SYMBOLS = {
     "Task_RegionMap":                                             (0x080C04E4, 0x2EC),  # l
     "sRegionMap":                                                 (0x020399D4, 0x4),  # l
     "sMapCursor":                                                 (0x020399E4, 0x4),  # l
+    "Task_FlyMap":                                                (0x080C4F08, 0x2E0),  # l
+    "sFlyMap":                                                    (0x020399FC, 0x4),  # l
+    "sRegionMapSections_Kanto":                                   (0x083F2490, 0x294),  # l
+    "sRegionMapSections_Sevii123":                                (0x083F2724, 0x294),  # l
+    "sRegionMapSections_Sevii45":                                 (0x083F29B8, 0x294),  # l
+    "sRegionMapSections_Sevii67":                                 (0x083F2C4C, 0x294),  # l
+    "Task_ListMenuHandleInput":                                   (0x080CBB28, 0x84),  # l
+    "sFloorNamePointers":                                         (0x083F5B44, 0x40),  # l
     "gSpecialVars":                                               (0x0815FD0C, None),  # g
     "gFieldCallback":                                             (0x03005020, 0x4),  # g
     "FieldCB_SafariZoneRanOutOfBalls":                            (0x0807E3EC, 0x20),  # g

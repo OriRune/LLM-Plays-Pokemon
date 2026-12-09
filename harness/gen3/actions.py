@@ -930,9 +930,11 @@ from harness.gen3.tilemap import (AVATAR_FLAG_BIKE, AVATAR_FLAG_SURFING, AVATAR_
                                   OBJ_LOCAL_ID, OBJECT_EVENTS_COUNT, OBJECT_EVENT_SIZE, PRESS_WARP, SPIN_STOP, STEP_WARP, _JUMP_FROM, _behaviors,
                                   _field_tables, blocked_note, facing_note, flash_level, object_at, on_tile_words,
                                   way_back_exit, STAND_ON_WORDS)
-from harness.gen3.facts import BADGE_NAMES, Facts, fingerprint, read_facts
+from harness.gen3.act_watch import elevator_sentence, pc_sentences, read_watch
+from harness.gen3.facts import BADGE_NAMES, Facts, fingerprint, place_label, read_facts
 from harness.gen3.party import _display_name
-from harness.gen3.mode import ADVANCE_TEXT, BATTLE, COLUMN, OVERWORLD, Choice, Menu, ModeState, read_mode
+from harness.gen3.mode import (ADVANCE_TEXT, BATTLE, COLUMN, MAP, MAP_GRID_HEIGHT, MAP_GRID_WIDTH, OVERWORLD,
+                               REGION_MAP_HOLD_FRAMES, Choice, Menu, ModeState, read_mode)
 
 # --- Tunables -------------------------------------------------------------------------------
 
@@ -1025,6 +1027,7 @@ MENU_DETAILS = frozenset({
     "summary", "battle_action_menu", "battle_move_menu", "battle_move_switch", "battle_target_menu",
     "battle_party_menu", "battle_bag", "forget_move", "naming_screen", "shop_list", "quantity", "pokedex",
     "pc_menu", "pc_item_storage", "pc_items", "pc_storage_menu", "town_map", "tm_case", "easy_chat", "pp_move_menu",
+    "fly_map",
 })
 TEXT_DETAILS = frozenset({"dialog", "battle_message", "battle_level_up", "evolution", "item_scene"})
 # Details whose ``text`` is a list of entries or a screen's description, not a message box.
@@ -2207,6 +2210,8 @@ class Executor:
                 return
         elif kept is not None:
             self.bridge.set_keys([])
+        elif button in DIRECTIONS and ms.detail in ("town_map", "fly_map"):
+            hold = REGION_MAP_HOLD_FRAMES      # one square per press (WP2.28)
         for _ in range(hold):
             self._step([button], log)
         for _ in range(self.profile.press_release_frames):
@@ -2466,6 +2471,7 @@ class Executor:
         size = pathfind.map_dimensions(self.bridge, self.profile) if before.mode_state.mode == OVERWORLD else None
         unreadable = 0 if cleared else 1
         start_facts = before
+        watch0 = read_watch(self.bridge, self.profile)        # WP2.28: elevator doors, a Pokémon sent to the PC
         watching = self.on_text_box is not None
         self._reported = ({self._box_on_screen} if self._box_on_screen else set()) if watching else None
         log = TextLog(before.mode_state, limit=AUTO_MAX_SEEN_TEXTS if auto_advance_text else MAX_SEEN_TEXTS,
@@ -2856,6 +2862,11 @@ class Executor:
                          _ball_sentence(seen, all_records, start_facts), _stat_item_sentence(all_records)):
             if sentence:
                 feedback += " " + sentence
+        watch1 = read_watch(self.bridge, self.profile)
+        ride = elevator_sentence(self.bridge, self.profile, watch0, watch1,
+                                 lambda g, n: place_label(self.profile.map_name(g, n)))
+        for sentence in ([ride] if ride else []) + pc_sentences(self.bridge, self.profile, watch0, watch1):
+            feedback += " " + sentence
         if chooses and chooses[-1].cut and chooses[-1].ended == "chosen":
             feedback += " " + _cut_sentence(chooses[-1])
         elif not_run and stopper is not None:
@@ -3713,9 +3724,10 @@ class Executor:
                 return before, cleared, CHOICE_FAILED
             c.pocket = menu.pocket_name
         tried: set[Button] = set()
-        for _ in range(2 * len(menu.choices) + 8):
+        on_map = menu.layout == MAP        # the Fly map (WP2.28): the cursor may be on no entry's square
+        for _ in range(2 * len(menu.choices) + 8 + (MAP_GRID_WIDTH + MAP_GRID_HEIGHT if on_map else 0)):
             at = _entry_index(menu, target)
-            if at is None or menu.cursor is None:
+            if at is None or (menu.cursor is None and not (on_map and menu.spot is not None)):
                 c.ended = "stuck"
                 return before, cleared, CHOICE_FAILED
             if menu.cursor == at:
@@ -3724,7 +3736,7 @@ class Executor:
             if button is None:
                 c.ended = "stuck"
                 return before, cleared, CHOICE_FAILED
-            was = menu.cursor
+            was = (menu.cursor, menu.spot)
             c.moves.append(button.value)
             before, cleared, event = self._choose_press(c, index, button, before, log, settles, records)
             if event is not None:
@@ -3735,7 +3747,7 @@ class Executor:
                 c.ended = "stuck"
                 return before, cleared, CHOICE_FAILED
             menu = ms.menu
-            if menu.cursor == was:
+            if (menu.cursor, menu.spot) == was:
                 tried.add(button)       # that way does not move it (an edge without wrap): try the other
             else:
                 tried.clear()
@@ -3931,6 +3943,12 @@ def _cursor_toward(menu: Menu, at: int, tried: set[Button]) -> Button | None:
     ``tried`` (they did not move it); None when none is left. A COLUMN goes UP or DOWN (the shorter
     way round when the menu wraps); a GRID goes UP or DOWN to the row, then LEFT or RIGHT."""
     cursor, n = menu.cursor, len(menu.shown)
+    if menu.layout == MAP:
+        # the Fly map (WP2.28): from the cursor's square to the entry's, rows first, one square a press
+        (r0, c0), (r1, c1) = menu.spot or (0, 0), menu.shown[at].at or (0, 0)
+        rows = [Button.DOWN if r1 > r0 else Button.UP] if r1 != r0 else []
+        cols = [Button.RIGHT if c1 > c0 else Button.LEFT] if c1 != c0 else []
+        return next((b for b in rows + cols if b not in tried), None)
     if menu.layout == COLUMN:
         down, up = (at - cursor) % n, (cursor - at) % n
         if not menu.wraps:
@@ -4071,6 +4089,7 @@ _OPEN_WORDS = {
     "pc_storage_menu": "the Pokémon storage menu opened",
     "pc_box": "the Pokémon storage boxes opened",
     "town_map": "the town map opened",
+    "fly_map": "the Fly map opened",
     "tm_case": "the TM Case opened",
     "tm_case_submenu": "the TM's USE / GIVE / EXIT box opened",
     "item_scene": "the item scene started",
@@ -4089,6 +4108,7 @@ _PLACE_WORDS = {
     "pc_menu": "the PC's menu", "pc_item_storage": "the item storage menu",
     "pc_items": "the list of items stored in the PC",
     "pc_storage_menu": "the Pokémon storage menu", "town_map": "the town map", "tm_case": "the TM Case",
+    "fly_map": "the Fly map",
     "easy_chat": "the screen for choosing words", "pp_move_menu": "the list of moves",
 }
 _OUTCOME_WORDS = {
@@ -4137,6 +4157,7 @@ class _Seg:
     chars: str = ""              # the letters added or deleted (in the name's order)
     cursor_to: str | None = None # the key the game moved the cursor to by itself (to OK when the name is full)
     tail: str = ""               # ": the name is now ..." (kept only on the last name segment)
+    on_text: bool = False        # "nothing": presses other than A and B while a text box waited (WP2.28)
 
 
 def _passage_words(memory: "Explorer", last: "PressRecord", back_words: str) -> str:
@@ -4726,6 +4747,8 @@ def _event_of(r: PressRecord) -> _Seg:
     sb, sa = b.snapshot, a.snapshot
     if (sb.map_group, sb.map_num) != (sa.map_group, sa.map_num):
         where = getattr(a, "place", a.location) + (", the place you just left" if r.back else "")
+        if mb.detail == "fly_map":       # A on the Fly map (WP2.28): the player was flown there
+            return _Seg("map", f"flew to {where} and landed at ({sa.x},{sa.y})", button=btn, runs={r.run})
         return _Seg("map", f"entered {where}", button=btn, runs={r.run})
     if r.sign is not None:
         return _Seg("sign", f"walked into the sign at ({r.sign[0]},{r.sign[1]}) and read it", button=btn)
@@ -4816,7 +4839,7 @@ def _event_of(r: PressRecord) -> _Seg:
             return _Seg("advance", button=btn, buttons=[btn])
         if box_text(ma) is None:      # a box the reader cannot read (the level-up stats box)
             return _looked(r)
-        return _Seg("nothing", button=btn, buttons=[btn])
+        return _Seg("nothing", button=btn, buttons=[btn], on_text=btn not in (Button.A, Button.B))
     if ma.detail == "battle_action_menu" and not r.printed and _menu_for(ma) \
             and ((btn == Button.A and mb.detail in ("battle_move_menu", "battle_target_menu"))
                  or (mb.detail == ma.detail and _menu_for(mb) not in (None, _menu_for(ma)))):
@@ -5054,11 +5077,15 @@ def _short_label(label: str) -> str:
     return label.split(" Lv")[0] if " Lv" in label else label
 
 
-def _battle_changes(first: Facts | None, last: Facts | None, foe_told: bool = False) -> str | None:
+def _battle_changes(first: Facts | None, last: Facts | None, foe_told: bool = False,
+                    fainted: frozenset[int] = frozenset()) -> str | None:
     """HP changes on both sides between two battle readings of the same battle. When the player's
     Pokémon in a battler slot changed (a switch), the one sent out is compared with its party entry
     in ``first`` and the one called back with its party entry in ``last`` (WP7.41: Magikarp sent out
-    took a Scratch, 17→14, and the switch's result did not say so; Qwen T2654, T2668)."""
+    took a Scratch, 17→14, and the switch's result did not say so; Qwen T2654, T2668). A trainer's
+    Pokémon that was replaced after it fainted (0 HP in ``first``, or its personality in ``fainted``: seen
+    at 0 HP at some reading of the act) is told as fainted, not as having left (WP2.28: "Foe Goldeen left
+    the battle and foe Seaking came out" after the Goldeen fainted, about 80 times in the Codex games)."""
     if first is None or last is None or first.battle is None or last.battle is None:
         return None
     parts = []
@@ -5079,13 +5106,37 @@ def _battle_changes(first: Facts | None, last: Facts | None, foe_told: bool = Fa
             if y.side == "player":
                 parts += _switched_hp(first, last, x, y)
             elif not foe_told:   # a trainer's next Pokémon (Dec 8, 2026: the result had said nothing, Codex Luna T190)
-                parts.append(f"foe {x.species} left the battle and foe {y.species} came out (HP {y.hp_percent}%)")
+                if x.hp == 0:
+                    parts.append(f"foe {x.species} had fainted, and foe {y.species} came out (HP {y.hp_percent}%)")
+                elif x.personality in fainted:
+                    parts.append(f"foe {x.species} HP {x.hp_percent}%→0% (fainted), and foe {y.species} came out "
+                                 f"(HP {y.hp_percent}%)")
+                else:
+                    parts.append(f"foe {x.species} left the battle and foe {y.species} came out (HP {y.hp_percent}%)")
             continue
         if y.side == "player" and x.hp != y.hp:
             parts.append(f"your {y.species} HP {x.hp}→{y.hp}/{y.max_hp}" + (" (fainted)" if y.hp == 0 else ""))
         elif y.side == "opponent" and x.hp_percent != y.hp_percent:
             parts.append(f"foe {y.species} HP {x.hp_percent}%→{y.hp_percent}%" + (" (fainted)" if y.hp == 0 else ""))
     return ", ".join(parts) if parts else None
+
+
+def _confusion_sentences(first: Facts | None, last: Facts | None) -> list[str]:
+    """"Venusaur is no longer confused." for each of the player's Pokémon on the field at both battle readings
+    that was confused at the first and is not at the last, at more than 0 HP (WP2.28: a Full Restore that
+    cured both paralysis and confusion was told as "Venusaur's paralysis was cured." alone, Terra T3778).
+    Confusion is a battle state (``status2``), not the party's status field, so ``_status_sentences`` cannot
+    see it; it also ends by itself ("snapped out of confusion!"), which this tells the same way."""
+    if first is None or last is None or first.battle is None or last.battle is None:
+        return []
+    from harness.gen3.party import is_confused
+    was = {x.personality: x for x in first.battle.player if not x.absent}
+    out = []
+    for y in last.battle.player:
+        x = was.get(y.personality)
+        if x is not None and not y.absent and y.hp > 0 and is_confused(x) and not is_confused(y):
+            out.append(f"{_display_name(y.species, y.nickname)} is no longer confused.")
+    return out
 
 
 def _switched_hp(first: Facts, last: Facts, out, came) -> list[str]:
@@ -5127,6 +5178,7 @@ def _merge(segs: list[_Seg]) -> list[_Seg]:
             if s.kind == p.kind and s.kind in ("advance", "nothing", "screen", "pressed"):
                 p.count += 1
                 p.buttons += s.buttons
+                p.on_text = p.on_text and s.on_text
                 continue
             if s.kind == p.kind == "cursor" or s.kind == p.kind == "pocket" or s.kind == p.kind == "keyboard" or s.kind == p.kind == "value" and s.phrase.split(" is now")[0] == p.phrase.split(" is now")[0]:
                 out[-1] = s
@@ -5326,6 +5378,8 @@ def _phrase(s: _Seg, requested: dict[int, Press]) -> str:
     if s.kind == "advance":
         return "advanced the text" if s.count == 1 else f"advanced the text {_times(s.count)}"
     if s.kind == "nothing":
+        if s.on_text:      # WP2.28: Sol T2764, T2825 had read "nothing changed after LEFT x2, UP x2"
+            return f"{_press_list(s.buttons)} did nothing, because a text box was still on the screen"
         return "nothing changed" if s.count == 1 else f"nothing changed after {_press_list(s.buttons)}"
     if s.kind == "screen":
         return "the screen changed"
@@ -5777,7 +5831,8 @@ def _or(words: list[str]) -> str:
     return words[0] if len(words) == 1 else ", ".join(words[:-1]) + " or " + words[-1]
 
 
-_CURSOR_WORDS = re.compile(r", cursor (?:is now )?on [^,;]*")
+_CURSOR_WORDS = re.compile(r", cursor (?:is now )?on (?:[^,;(]|\([^)]*\))*")
+"""", cursor on X" in a phrase; a part in brackets is X's own (the Fly map's "(column 7, row 6)", WP2.28)."""
 
 
 def _choose_phrase(c: ChooseRun) -> str:
@@ -6107,6 +6162,8 @@ def describe(records: list[PressRecord], buttons: list[tuple[Button | WalkTo | G
     executed = [t.button for t in timeline if isinstance(t, PressRecord)]
     if all(s.kind == "nothing" for s in segs):
         line = f"Nothing changed after {_press_list(executed)}."
+        if all(s.on_text for s in segs):
+            line = f"Nothing changed after {_press_list(executed)}: a text box was still on the screen."
     else:
         phrases = []
         for i, seg in enumerate(segs):
@@ -6183,15 +6240,23 @@ def _changes(records: list[PressRecord], start: Facts, end: Facts, foe_told: boo
                 battle_last = f
     if battle_first is None:
         battle_first = next((r.after for r in records if r.after.battle is not None), None)
-    hp = _battle_changes(battle_first, battle_last, foe_told)
+    fainted = frozenset(x.personality for r in records for f in (r.before, r.after) if f.battle is not None
+                        for x in f.battle.opponents if not x.absent and x.hp == 0)
+    hp = _battle_changes(battle_first, battle_last, foe_told, fainted)
     if hp:
         out.append(hp[0].upper() + hp[1:] + ".")
+    # WP2.28: the party members on the field at the act's first or last battle reading; the others' HP
+    # changes are told from the party (a Revive or Max Potion used on a benched or fainted member)
+    fielded = {x.personality for f in (battle_first, battle_last) if f is not None and f.battle is not None
+               for x in f.battle.player if not x.absent}
     got_badges = [f"{BADGE_NAMES[i]} Badge" for i, (was, now) in enumerate(zip(getattr(s0, "badges", ()), getattr(s1, "badges", ())))
                   if now and not was and i < len(BADGE_NAMES)]
     if got_badges:   # Dec 8, 2026: gym wins told money and TMs but never the badge (Codex audit, sol T508, T956)
         out.append(f"You received the {' and the '.join(got_badges)}.")
     if s0.money != s1.money:
         out.append(f"Money {s0.money}→{s1.money}.")
+    if getattr(s0, "coins", 0) != getattr(s1, "coins", 0):      # the Game Corner's coins (WP2.28)
+        out.append(f"Coins {s0.coins}→{s1.coins}.")
     travel = _travel_sentence(start, end)
     if travel:
         out.append(travel)
@@ -6222,8 +6287,12 @@ def _changes(records: list[PressRecord], start: Facts, end: Facts, foe_told: boo
         in_battle = start.mode == BATTLE or end.mode == BATTLE or hp
         if m.hp != old.hp and not in_battle:
             out.append(f"{name} HP {old.hp}→{m.hp}/{m.max_hp}.")
+        elif m.hp != old.hp and battle_first is not None and m.personality not in fielded:
+            out.append(f"{name} (not on the field) HP {old.hp}→{m.hp}/{m.max_hp}"
+                       + (" (revived)." if old.hp == 0 else " (fainted)." if m.hp == 0 else "."))
         out += _status_sentences(old, m)
         pp += _pp_sentences(old, m)
+    out += _confusion_sentences(battle_first, battle_last)
     healed = _healed_sentence(records, start, end)
     wipe = _after_wipe(records, end)
     if not healed and not wipe:
