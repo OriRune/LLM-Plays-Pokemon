@@ -68,6 +68,7 @@ from typing import Any, Mapping
 from PIL import Image
 
 from harness.gen3.milestones import MILESTONES, Reading, current_milestones
+from harness.gen3.owned import foe_species
 from harness.gen3.mode import BATTLE, OVERWORLD, ModeState, before_world, read_mode
 from harness.gen3.profiles import profile_for
 from harness.gen3.party import (BattleState, PartyMon, STATE_BAD_CHECKSUM, STATE_OK, POKEMON_SIZE,
@@ -213,7 +214,8 @@ def read_facts(bridge, profile) -> Facts:
     retry = bool(unreadable) or lag
     milestones_now = frozenset() if lag else current_milestones(
         snap, profile, party, mode, captures=reader.pokemon_captures(),
-        grass=player_on_tall_grass(bridge, profile, (snap.x, snap.y)))
+        grass=player_on_tall_grass(bridge, profile, (snap.x, snap.y)),
+        foe=foe_species(bridge, profile) if mode.mode == BATTLE else None)
     if intro and not lag:   # no story yet; the GameNow stays, so a trial condition can take its start here
         milestones_now = Reading((), milestones_now.now)
 

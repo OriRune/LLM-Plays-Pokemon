@@ -16,6 +16,20 @@ turn with a stand-in model that answers B (no model server; nothing is written o
 - retreat saves (Y0 ``bench_strata_qwen4_mem_base.toml``, Y1 ``..._bundle.toml``): Y0's opening prompt is
   byte-identical with and without the save's recap sidecar and ledger, and the recap section shows under Y1.
 
+- catch-bench saves pinned to "Catch a new pokemon" alone (group ``catchn``, WP5.10; Z0
+  ``bench_strata_qwen4_mem_battlerecord.toml``, Z1 ``..._battlerecord_catchfacts.toml``): the opening prompts are
+  identical under both arms (no catch lines outside a battle); the opening prompt shows the pinned goal and no goal
+  section mentions a full party; the goals shown are an unambiguous new-species goal by the catch_facts probe's
+  strict rule (``probe_catch_facts.classify``). Then scratch copies are walked in the grass (from the save, after
+  0, 1, 2 ... idle frames) until one wild battle with a species the party or boxes hold (an owned foe) and one with
+  a species they lack and the goals do not name (a control) are found; each battle's first prompt is rendered under
+  both arms: Z1's must be Z0's with the catch lines added to the facts and nothing else (``probe_catch_facts
+  .prompt_difference``), saying "N in your party" for the owned foe and "none in your party; not caught" for the
+  control, Z0's must show the battle record's tally, and the probe must select the battle. With ``--trial``, a
+  stand-in that walks the grass and throws a Poké Ball at every action menu plays the test through the normal runner
+  (Z0, at most 30 turns); the trial must replay (``python -m harness replay``) and name ``caught_new`` exactly when
+  the species caught was not owned at the start.
+
 Every save: no prompt shows an "entered:" label, and no sidecar holds a bench condition. Exit 1 when any check
 fails. Needs the ROM (``POKEMON_ROM``).
 """
@@ -44,6 +58,8 @@ X0 = ROOT / "configs" / "bench_strata_qwen4_mem_battlerecord.toml"
 X1 = ROOT / "configs" / "bench_strata_qwen4_mem_battlerecord_goaltie.toml"
 Y0 = ROOT / "configs" / "bench_strata_qwen4_mem_base.toml"
 Y1 = ROOT / "configs" / "bench_strata_qwen4_mem_bundle.toml"
+Z0 = X0
+Z1 = ROOT / "configs" / "bench_strata_qwen4_mem_battlerecord_catchfacts.toml"
 TIE_GROUPS = ("tie1", "tiep", "tiectl")
 TIE_PREFIXES = ("For the first goal the person running this game set: ", "For your goal 1: ")
 REPLY = json.dumps({"reasoning": "validation", "actions": [{"button": "B"}]})
@@ -260,12 +276,182 @@ def check_retreat(test: BenchTest, scratch: Path) -> dict[str, Any]:
     return out
 
 
+class Thrower:
+    """The stand-in of ``--trial``: at a battle's action menu it chooses BAG, Poké Ball, USE; on other battle screens
+    it presses A (NO to a nickname question); in the field it walks RIGHT then LEFT."""
+
+    def __init__(self):
+        self.calls = 0
+
+    def complete(self, messages, *, seed, schema=None, max_tokens=None, **_):
+        from harness.core.model_client import ModelResponse
+        self.calls += 1
+        text = json.dumps(messages, ensure_ascii=False)
+        if "Mode: in a battle, choosing an action" in text:
+            actions = [{"choose": "BAG"}, {"choose": "Poké Ball"}, {"choose": "USE"}]
+        elif "Mode: in a battle" in text:
+            actions = [{"choose": "NO"}] if "nickname" in text.lower() else [{"button": "A"}]
+        else:
+            actions = [{"button": "RIGHT"}, {"button": "LEFT"}]
+        reply = json.dumps({"reasoning": "stand-in", "actions": actions})
+        return ModelResponse(text=reply, thinking="", thinking_source="none", truncated=False, finish_reason="stop",
+                             prompt_tokens=1, completion_tokens=1, cached_tokens=None, server_timings=None,
+                             latency_s=0.0, attempts=1, raw="{}")
+
+
+def first_battle(state: Path, out: Path, want: str, owned: set[str], avoid: set[str], tries: int = 40) -> dict[str, Any]:
+    """A scratch copy of a catch save walked into a wild battle whose foe is ``want`` (``owned``: a species in
+    ``owned``; ``control``: one in neither ``owned`` nor ``avoid``): from the save, after 0, 1, 2 ... idle frames
+    (each a different draw of the game's encounters), step RIGHT and LEFT until a battle starts (at most 200 presses).
+    Saved with the save's sidecars; returns what happened."""
+    from harness.__main__ import gen3_adapter_factory
+    from harness.core.interfaces import Button, Press
+    from harness.gen3.owned import foe_species
+
+    config = apply_overrides(load_config(Z0), _rom())
+    met: list[str] = []
+    for idle in range(tries):
+        adapter = gen3_adapter_factory(config)
+        adapter.resume(state, keep_memory=True)
+        adapter.bridge.step(idle)
+        adapter.executor.settle()
+        presses = 0
+        while presses < 200 and adapter.observe().facts.get("mode") != "battle":
+            adapter.act([Press(Button.RIGHT if presses % 2 == 0 else Button.LEFT)])
+            presses += 1
+        if adapter.observe().facts.get("mode") != "battle":
+            continue
+        foe = foe_species(adapter.bridge, adapter.profile)
+        met.append(foe)
+        if not (foe in owned if want == "owned" else (foe not in owned and foe not in avoid)):
+            continue
+        copy_save(state, out)
+        adapter.save_checkpoint(out)
+        loop = json.loads(state.with_name(state.name + LOOP_SUFFIX).read_text(encoding="utf-8"))
+        loop.update(state_sha1=file_sha1(out), game=adapter.save_info())
+        out.with_name(out.name + LOOP_SUFFIX).write_text(json.dumps(loop, indent=1) + "\n", encoding="utf-8")
+        return {"found": True, "foe": foe, "idle": idle, "presses": presses, "met": met}
+    return {"found": False, "met": met}
+
+
+def check_catchn(test: BenchTest, scratch: Path, trial: bool = False) -> dict[str, Any]:
+    import probe_catch_facts as pcf
+    import probe_dp_replay as dp
+
+    from harness.emu.bridge import MgbaBridge
+    from harness.gen3.owned import owned_species
+    from harness.gen3.profiles import profile_for
+
+    state = Path(test.scenario.state_path)
+    name = test.scenario.name
+    out: dict[str, Any] = {"test": test.id, "save": state.name, "problems": []}
+    p0 = first_prompt(Z0, state, name, scratch / "runs" / f"{name}_z0")
+    p1 = first_prompt(Z1, state, name, scratch / "runs" / f"{name}_z1")
+    if p0 != p1:
+        out["problems"].append("the opening prompts differ between the arms: " + " | ".join(diff_lines(p0, p1))[:300])
+    k = json.loads(state.with_name(state.name + KNOWLEDGE_SUFFIX).read_text(encoding="utf-8"))
+    out["pinned"], out["goals"] = k.get("pinned") or [], k.get("goals") or []
+    recipe = bench.RECIPES.get(name)
+    if recipe is not None and list(recipe.pinned) != out["pinned"]:
+        out["problems"].append(f"pinned goals {out['pinned']} are not the recipe's {list(recipe.pinned)}")
+    words = dp.clean_goal_words(p0)
+    out["goal_words"] = words
+    if "Catch a new pokemon" not in words:
+        out["problems"].append("the opening prompt does not show the pinned goal")
+    if any("full party" in w.lower() for w in words):
+        out["problems"].append("a goal section mentions a full party")
+    names = pcf.species_names()
+    why, cases = pcf.classify(words, None, names)
+    out["goal_cases"] = [(c["goal"], c["cases"]) for c in cases]
+    if why:
+        out["problems"].append(f"the goals are not an unambiguous new-species goal: {why}")
+    if "entered:" in p0:
+        out["problems"].append("a prompt shows an 'entered:' label")
+    bridge = MgbaBridge(os.environ["POKEMON_ROM"])
+    bridge.load_state(state)
+    owned = set(owned_species(bridge, profile_for(bridge)))
+    out["owned"] = sorted(owned)
+    named = {n for c in cases for n in c["species"]}
+    out["battles"] = {}
+    for want in ("owned", "control"):
+        bstate = scratch / "battle" / f"{name}_{want}.state"
+        found = first_battle(state, bstate, want, owned, named)
+        out["battles"][want] = dict(found)
+        if not found["found"]:
+            out["problems"].append(f"no {want} battle in the scratch walks (met {found['met']})")
+            continue
+        b0 = first_prompt(Z0, bstate, name, scratch / "runs" / f"{name}_{want}_z0")
+        b1 = first_prompt(Z1, bstate, name, scratch / "runs" / f"{name}_{want}_z1")
+        diff = diff_lines(b0, b1)
+        added = [ln[1:] for ln in diff if ln.startswith("+")]
+        out["battles"][want]["lines"] = added
+        problem, _ = pcf.prompt_difference(b0, b1, added)
+        if problem or not added or any(ln.startswith("-") for ln in diff):
+            out["problems"].append(f"{want} battle: Z1's prompt is not Z0's with the catch lines added: "
+                                   f"{problem or diff[:6]}")
+        rx = pcf.OWNED_LINE if want == "owned" else pcf.UNOWNED_LINE
+        if not any(rx.match(ln) for ln in added):
+            out["problems"].append(f"{want} battle: no line reads the foe {found['foe']} as {want} ({added})")
+        why_b, _ = pcf.classify(dp.clean_goal_words(b0), found["foe"], names)
+        if why_b:
+            out["problems"].append(f"{want} battle: the probe would not select it ({why_b})")
+        if "Your last 5 wild battles while trying to catch" not in b0:
+            out["problems"].append(f"{want} battle: Z0 does not show the battle record's tally")
+    if trial:
+        out["trial"] = stand_in_trial(test, scratch, owned)
+        out["problems"] += out["trial"].pop("problems")
+    return out
+
+
+def stand_in_trial(test: BenchTest, scratch: Path, owned: set[str]) -> dict[str, Any]:
+    """Play the test with ``Thrower`` under Z0 for at most 30 turns, then replay the trial; returns what happened."""
+    import subprocess
+
+    from harness.__main__ import gen3_adapter_factory
+    from harness.core.runlog import read_trial
+    from harness.core.runner import resume_run
+
+    runs_dir = scratch / "runs" / f"{test.scenario.name}_trial"
+    config = apply_overrides(load_config(Z0), {
+        "run.runs_dir": str(runs_dir), "run.trials": 1, "run.extra_trials_on_split": 0, "run.base_seed": 0,
+        "run.scenario": test.scenario.name, **_rom()})
+    resume_run(config, lambda: gen3_adapter_factory(config), Thrower(), read_checkpoint(Path(test.scenario.state_path)),
+               scenario_name=test.scenario.name, budget_turns=30, report=lambda line: None, check_model=False,
+               config_file=Z0.name)
+    trial_dir = next(p for p in runs_dir.iterdir() if p.is_dir()) / "trial_1"
+    info = json.loads((trial_dir / "trial.json").read_text(encoding="utf-8"))
+    records = read_trial(trial_dir).records
+    caught = None
+    for r in records:
+        if "caught" in (r.milestones_new or ()):
+            foe = next((b.get("species") for b in ((r.facts.get("battle") or {}).get("battlers") or ())
+                        if b.get("side") == "opponent"), None)
+            caught = {"turn": r.turn, "milestones_new": list(r.milestones_new), "foe": foe}
+    milestones = info.get("milestones") or info.get("milestones_reached") or []
+    res = {"end_reason": info.get("end_reason"), "milestones": milestones, "turns": len(records), "caught": caught,
+           "problems": []}
+    rep = subprocess.run([sys.executable, "-m", "harness", "replay", str(trial_dir)], cwd=ROOT, capture_output=True,
+                         text=True)
+    res["replay"] = (rep.stdout.strip().split("\n") or [""])[-1]
+    if rep.returncode != 0:
+        res["problems"].append(f"the stand-in trial does not replay: {rep.stdout[-300:]} {rep.stderr[-300:]}")
+    if caught and caught["foe"]:
+        new = caught["foe"] not in owned
+        if new != ("caught_new" in caught["milestones_new"]):
+            res["problems"].append(f"caught {caught['foe']} (owned {sorted(owned)}) but caught_new is "
+                                   f"{'missing' if new else 'there'}: {caught['milestones_new']}")
+    elif "caught" not in str(milestones):
+        res["problems"].append(f"the stand-in caught nothing in {len(records)} turns ({info.get('end_reason')})")
+    return res
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--tests")
     ap.add_argument("--group", default="all")
     ap.add_argument("--out", default="validate.json")
     ap.add_argument("--scratch", default=None, help="scratch folder (default: a new folder beside --out)")
+    ap.add_argument("--trial", action="store_true", help="catchn: also play a stand-in trial and replay it")
     args = ap.parse_args(argv)
     if args.tests:
         tests = bench.pick_tests(args.tests, None)
@@ -281,7 +467,12 @@ def main(argv: list[str] | None = None) -> int:
         t0 = time.time()
         if t.group == "tie2":
             continue                   # tie1's save
-        res = check_retreat(t, scratch) if t.group == "retreat" else check_tie(t, scratch)
+        if t.group == "retreat":
+            res = check_retreat(t, scratch)
+        elif t.group == "catchn":
+            res = check_catchn(t, scratch, args.trial)
+        else:
+            res = check_tie(t, scratch)
         res["sidecar_conditions"] = sidecar_conditions(Path(t.scenario.state_path))
         if res["sidecar_conditions"]:
             res["problems"].append(f"bench conditions in the sidecars: {res['sidecar_conditions']}")
@@ -296,6 +487,16 @@ def main(argv: list[str] | None = None) -> int:
             b = res["battle"]
             print(f"         battle after {b.get('presses')} presses at {b.get('location')} {b.get('at')}; record "
                   f"{res.get('record_battles')} battles; pins {res.get('pinned')}; seen texts {res.get('seen_texts')}")
+        if t.group == "catchn":
+            print(f"         pinned {res['pinned']}; goals {res['goals']}; owned {res['owned']}")
+            for want, b in (res.get("battles") or {}).items():
+                if b.get("found"):
+                    print(f"         {want}: {b['foe']} after {b['idle']} idle frames and {b['presses']} presses "
+                          f"(met {', '.join(b['met'])}): {' / '.join(b.get('lines') or [])}")
+            if "trial" in res:
+                tr = res["trial"]
+                print(f"         stand-in trial: {tr['end_reason']} after {tr['turns']} turns, milestones "
+                      f"{tr['milestones']}, caught {tr['caught']}; replay: {tr['replay']}")
         if t.group == "retreat":
             print(f"         {res['location']}; Y0 same without the extra sidecars: {res['y0_same_without_extra_sidecars']}; "
                   f"Y1 recap {res['y1_recap_section']}, learned {res['y1_learned_section']}")

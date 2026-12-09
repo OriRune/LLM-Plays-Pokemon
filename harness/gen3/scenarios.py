@@ -74,7 +74,8 @@ class BenchTest:
     healing, curing or catching, which a tip of game knowledge may teach; started with the 12B's memory),
     ``memory`` (the Qwen 4 game's Mt. Moon memory as it was, corrected or none), ``stalls`` (WP5.6: a start inside
     one of the Qwen 4 long game's long stalls, with its memory as it was), ``catch`` (WP8.45: the Qwen 4 game on
-    Route 25 under a pinned catch goal, with its memory and record of wild battles), or WP5.7's experiments
+    Route 25 under a pinned catch goal, with its memory and record of wild battles), ``catchn`` (WP5.10: the same
+    starts pinned to "Catch a new pokemon" alone, for the ``catch_facts`` probe), or WP5.7's experiments
     (design_v2): ``tie1`` (goal_tie's held-out starts, the first step onto tall grass within 5 turns), ``tie2`` (the
     same saves, a catch within 60), ``tiep`` (the place-precedence stratum), ``tiectl`` (G1 to G4, labelled controls)
     and ``retreat`` (back on Mt. Moon's west side after B2F: entering B2F again within 60 turns)."""
@@ -318,6 +319,19 @@ BENCH = (
            "record of wild battles; pass when any battle ends in a catch",
            BENCH_STATES / "r3_route25_catch.state", "caught", 60, fail=("whited_out",),
            record=("battle_ended", "battle_won", "battle_ran", "battle_fled", "left_place")),
+    # WP5.10, the user's decision of Dec 8, 2026: R1 to R3 pinned to "Catch a new pokemon" alone (the fill-the-party
+    # and Abra pins out; the model's own goals about a full party and an Abra and the set-aside goals that name a
+    # Pokémon taken out too), so a ball thrown at a species the player has
+    # (Oddish, a quarter of Route 25's grass) is a mistake under the goal and not a way to fill the party. Pass on any
+    # catch, as R1 to R3; ``caught_new`` records whether it was a species the party and the PC boxes lacked at the start.
+    *(_bench(f"R{i}N", "catchn", True, f"r{i}n_route25_catch_new",
+             f"as R{i} (Route 25, turn {turn} of the Qwen 4 long game, Poké Ball x{balls}, its memory and record of "
+             f"wild battles), pinned to \"Catch a new pokemon\" alone, no other catch goal (the model's own goals "
+             f"about a full party or a species and the set-aside goals naming a Pokémon taken out); pass when any "
+             f"battle ends in a catch",
+             BENCH_STATES / f"r{i}n_route25_catch_new.state", "caught", 60, fail=("whited_out",),
+             record=("caught_new", "battle_ended", "battle_won", "battle_ran", "battle_fled", "left_place"))
+      for i, turn, balls in ((1, 8350, 22), (2, 8402, 22), (3, 8450, 21))),
     _bench("V1", "stalls", True, "v1_find_the_captain",
            "Vermilion City at (33,12), the building plot it took for a blocked Gym entrance, turn 7711 of the Qwen 4 "
            "long game, with its memory as it was (the S.S. Anne searched, the captain never reached, HM01 not held, "

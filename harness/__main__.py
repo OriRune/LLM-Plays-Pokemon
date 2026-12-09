@@ -739,7 +739,15 @@ def _cmd_replay(args: argparse.Namespace, adapter_factory: AdapterFactory) -> in
     if resume is not None:  # it started from its copy of a save, not from the scenario's state
         if not resume.checkpoint.is_file():
             raise SummaryError(f"{trial_dir}: the copy of the save it started from is missing ({resume.checkpoint})")
-        scenario = Scenario(scenario_name, "resumed", resume.checkpoint, None, 0)
+        # the conditions the trial watched (a bench test's pass, fail and recorded conditions, run.json's scenario):
+        # without them a resumed bench trial's ``caught`` or ``entered:`` was never judged and the replay diverged at
+        # the turn the log reached one (WP5.10)
+        try:
+            sc = json.loads((trial_dir.parent / "run.json").read_text(encoding="utf-8")).get("scenario") or {}
+        except (OSError, ValueError):
+            sc = {}
+        scenario = Scenario(scenario_name, "resumed", resume.checkpoint, sc.get("pass_milestone"), 0,
+                            tuple(sc.get("fail_milestones") or ()), tuple(sc.get("record_milestones") or ()))
     else:
         scenario = resolve_scenario(adapter, scenario_name)
     result = replay_trial(trial_dir, adapter, scenario, idle_frames=idle, resume=resume)

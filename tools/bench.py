@@ -2,7 +2,7 @@
 
     .venv/bin/python tools/bench.py list
         The tests: id, group, start, memory, pass and fail conditions, budget.
-    .venv/bin/python tools/bench.py run CONFIG.toml [CONFIG2.toml ...] (--tests B3,E1 | --group battles|errands|skills|memory|stalls|catch|all)
+    .venv/bin/python tools/bench.py run CONFIG.toml [CONFIG2.toml ...] (--tests B3,E1 | --group battles|errands|skills|memory|stalls|catch|catchn|...|all)
             [--seeds 3 | --seed-list 1,2] [--budget N] [--runs-dir DIR] [--dry-run]
         A config written ``CONFIG.toml@H1,H3`` plays only those of the tests asked for (WP5.5: one tip
         config per skills test beside a base that plays them all).
@@ -62,7 +62,7 @@ from harness.core.runner import idle_frames_for  # noqa: E402
 from harness.core.saves import KNOWLEDGE_SUFFIX, LOOP_SUFFIX, NOTES_SUFFIX, file_sha1, read_checkpoint  # noqa: E402
 from harness.gen3.scenarios import BENCH, BENCH_STATES, BenchTest, bench_table  # noqa: E402
 
-GROUPS = ("battles", "errands", "skills", "memory", "stalls", "catch", "tie1", "tie2", "tiep", "tiectl", "retreat")
+GROUPS = ("battles", "errands", "skills", "memory", "stalls", "catch", "catchn", "tie1", "tie2", "tiep", "tiectl", "retreat")
 FINISHED = ("passed", "failed", "budget")
 """End reasons of a trial that counts as done; an error or a stop is played again."""
 STARTS_DIR = ".bench_starts"
@@ -560,6 +560,10 @@ class Recipe:
     """Goals taken out of the knowledge sidecar entirely (``drop_goals``: the goals, side goals and everything
     kept per goal for them), the rest of the memory as it was: a test of the same save without a goal that
     pulls the model off the task (H3C, H3GC, WP8.26)."""
+    drop_set_aside: tuple[str, ...] = ()
+    """Entries taken out of the knowledge sidecar's set-aside list (``drop_set_aside``: exact texts; an entry keeps
+    nothing but its text and turn), the rest of the memory as it was. WP5.10: the set-aside goals of the R saves that
+    name a Pokémon ("Catch an Oddish ...") are out of R1N to R3N, so the start's only catch goal is the pin."""
     knowledge_file: str | None = None
     """A knowledge sidecar to use in place of the checkpoint's (a path under the repository root,
     ``states/bench/memory/``): the same save and exploration memory with a memory written by hand. The
@@ -636,6 +640,23 @@ VIRIDIAN_GYM_DOOR_STOP = {
 ROUTE25_PINNED = ("Catch a new pokemon", "catch pokemon until you have a full party",
                   "Catch an abra before it teleports away")
 """The goals the user had pinned in the Qwen 4 game, as its turn-8350, 8400 and 8450 checkpoints hold them (R1 to R3)."""
+
+ROUTE25_PIN_NEW = ROUTE25_PINNED[:1]
+"""R1N to R3N (WP5.10, the user's decision of Dec 8, 2026): the first of those pins alone, in the user's own words."""
+
+FULL_PARTY_GOAL = "Catch pokemon until you have a full party of 6"
+"""The model's own goal about a full party (its copy of the user's second pin), held in all three R saves: taken out
+of R1N to R3N (``Recipe.drop_goals``)."""
+
+ABRA_GOAL = "Catch an abra before it teleports away"
+"""R3's own copy of the user's Abra pin: taken out of R3N (``Recipe.drop_goals``), so no catch goal names a species."""
+
+SPECIES_SET_ASIDE = ("Train Drowzee to level 15", "Catch a new pokemon (Oddish preferred)",
+                     "Catch an Oddish (Routes 24/25 near Cerulean)")
+"""The set-aside goals of R1 to R3 that name a Pokémon (the last two invite a ball at an Oddish, which the party has):
+taken out of R1N to R3N (``Recipe.drop_set_aside``)."""
+SPEAROW_SET_ASIDE = "Swap train Spearow - use Blastoise in tough battles"
+"""Set aside in R2 and R3 (a goal in R1): names Spearow and Blastoise, taken out of R2N and R3N's set-aside list."""
 
 
 ROUTE6_PINNED = ("Catch a new pokemon", "catch pokemon until you have a full party", "Catch an oddish")
@@ -781,6 +802,30 @@ RECIPES: dict[str, Recipe] = {
                                memory=True, battle_record_turns=600, seen_texts_from_log=True, no_operator=True,
                                pinned=ROUTE25_PINNED,
                                note="Qwen 4 long game, turn 8450, Route 25, catch goals pinned"),
+    # WP5.10: R1 to R3 pinned to "Catch a new pokemon" alone, and without the model's own goal about a full party
+    # (FULL_PARTY_GOAL), everything else as R1 to R3: the same checkpoints and turns, memory, seen texts and record of
+    # wild battles. The catch_facts probe counts a ball thrown at a species the player has as a mistake only under an
+    # unambiguous new-species goal, and the fill-the-party pins made that reading ambiguous. R3's own copy of the
+    # Abra pin is out too, and the set-aside goals that name a Pokémon ("Catch an Oddish ...": the party has Oddish),
+    # so the pin is the start's only catch goal. Memory entries are left as they were.
+    "r1n_route25_catch_new": Recipe(QWEN4_ROUTE25, "checkpoints/turn_008350.state", memory=True,
+                                    battle_record_turns=600, seen_texts_from_log=True, no_operator=True,
+                                    pinned=ROUTE25_PIN_NEW, drop_goals=(FULL_PARTY_GOAL,),
+                                    drop_set_aside=SPECIES_SET_ASIDE,
+                                    note="as r1_route25_catch, pinned to \"Catch a new pokemon\" alone, the "
+                                         "full-party goal and the set-aside goals naming a Pokémon out"),
+    "r2n_route25_catch_new": Recipe(QWEN4_ROUTE25, "checkpoints/turn_008400.state", 8402, memory=True,
+                                    battle_record_turns=600, seen_texts_from_log=True, no_operator=True,
+                                    pinned=ROUTE25_PIN_NEW, drop_goals=(FULL_PARTY_GOAL,),
+                                    drop_set_aside=(*SPECIES_SET_ASIDE, SPEAROW_SET_ASIDE),
+                                    note="as r2_route25_catch, pinned to \"Catch a new pokemon\" alone, the "
+                                         "full-party goal and the set-aside goals naming a Pokémon out"),
+    "r3n_route25_catch_new": Recipe(QWEN4_ROUTE25, "checkpoints/turn_008450.state", memory=True,
+                                    battle_record_turns=600, seen_texts_from_log=True, no_operator=True,
+                                    pinned=ROUTE25_PIN_NEW, drop_goals=(FULL_PARTY_GOAL, ABRA_GOAL),
+                                    drop_set_aside=(*SPECIES_SET_ASIDE, SPEAROW_SET_ASIDE),
+                                    note="as r3_route25_catch, pinned to \"Catch a new pokemon\" alone, the "
+                                         "full-party and Abra goals and the set-aside goals naming a Pokémon out"),
     # WP5.7, goal_tie's labelled controls (never pooled with the held-out starts): the Qwen 4 long game on Route 6 and
     # on Route 25 / 24 under the user's three pinned catch goals, with its memory brought to the start turn
     # (memory_to_turn), its record of wild battles rebuilt from the log's last 600 turns, the operator's hints and tips
@@ -1046,6 +1091,11 @@ def build_one(name: str, recipe: Recipe, from_runs: Path, out_dir: Path) -> list
             knowledge, dropped = drop_goals(json.loads(kpath.read_text(encoding="utf-8")), recipe.drop_goals)
             kpath.write_text(json.dumps(knowledge, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
             lines.append("  goals taken out: " + "; ".join(dropped))
+        if recipe.drop_set_aside:
+            kpath = dst.with_name(dst.name + KNOWLEDGE_SUFFIX)
+            knowledge, dropped = drop_set_aside(json.loads(kpath.read_text(encoding="utf-8")), recipe.drop_set_aside)
+            kpath.write_text(json.dumps(knowledge, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+            lines.append("  set-aside goals taken out: " + "; ".join(dropped))
         if late_record:
             logged = records.get(recipe.to_turn)
             problems = goal_sections_check(dst.with_name(dst.name + KNOWLEDGE_SUFFIX), run_config, recipe.to_turn,
@@ -1389,6 +1439,23 @@ def drop_goals(knowledge: dict[str, Any], goals: Iterable[str]) -> tuple[dict[st
         if key in out and not out[key]:
             del out[key]
     return out, found
+
+
+def drop_set_aside(knowledge: dict[str, Any], texts: Iterable[str]) -> tuple[dict[str, Any], list[str]]:
+    """A copy of a knowledge sidecar's JSON without the set-aside entries whose text is one of ``texts`` (exact; an
+    entry is ``{"text", "turn"}`` and nothing else is kept per entry). The key is removed when left empty, as
+    ``to_json`` leaves it out. Returns the copy and the texts found; ValueError when one is not set aside in this
+    save (the recipe no longer fits it)."""
+    texts = tuple(texts)
+    out = json.loads(json.dumps(knowledge))
+    held = [a.get("text") for a in out.get("set_aside") or [] if isinstance(a, dict)]
+    missing = [t for t in texts if t not in held]
+    if missing:
+        raise ValueError(f"drop_set_aside: not set aside in this save: {missing}")
+    out["set_aside"] = [a for a in out.get("set_aside") or [] if not (isinstance(a, dict) and a.get("text") in texts)]
+    if not out["set_aside"]:
+        del out["set_aside"]
+    return out, [t for t in texts]
 
 
 def set_party_hp(adapter, slot: int, hp: int) -> str:

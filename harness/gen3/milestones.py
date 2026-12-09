@@ -62,6 +62,13 @@ caught                 a Pokémon was caught in any battle of the trial, not onl
                        only at the battle's end. Until Dec 7, 2026 only the battle's end counted, so a
                        catch on a trial's last turn, still at the nickname question, was scored as
                        not caught
+caught_new             ``caught``, and the Pokémon caught is of a species that was neither in the party nor in
+                       the PC boxes at the start of the trial (WP5.10: the catch bench pinned to "Catch a new
+                       pokemon"). Judged on the same reading as ``caught``; the species is the wild foe's
+                       (``gBattleMons``, the opponent's side, as last read in the battle: ``GameNow.foe``), and the
+                       start's species are read once when the condition is watched (``owned.owned_species``, given
+                       to the tracker by the adapter: ``MilestoneTracker.set_owned``). Without that set it never
+                       latches. ``caught_species`` keeps the species of every catch the tracker saw
 battle_ran             the player ended it with no winner: ran (4), or by a move of its own (5 with
                        the player's Pokémon as the move's user: Teleport, or a Roar or Whirlwind that
                        blew the wild Pokémon away; see ``reader.OUTCOME_5``)
@@ -158,6 +165,7 @@ CONDITIONS = (
     "battle_won",
     "battle_caught",
     "caught",
+    "caught_new",
     "battle_ran",
     "battle_fled",
     "battle_lost",
@@ -244,6 +252,8 @@ class GameNow:
     """The player's tile (the save block's position) at this reading."""
     demonstration: bool = False
     """A battle the game plays by itself (``mode.is_demonstration``); only a battle reading says so."""
+    foe: str | None = None
+    """The wild foe's species (``owned.foe_species``) on a battle reading; None outside one or when not read."""
 
 
 class Reading(frozenset):
@@ -260,10 +270,11 @@ class Reading(frozenset):
 
 
 def game_now(snapshot, profile, party=None, mode=None, captures: int | None = None,
-             grass: bool | None = None) -> GameNow | None:
+             grass: bool | None = None, foe: str | None = None) -> GameNow | None:
     """The ``GameNow`` of a snapshot, its party and its mode reading; None without party or mode.
     ``captures`` is ``Reader.pokemon_captures()`` read in the same frame (kept out of the snapshot,
-    whose dict is in every turn record's facts and compared by replays)."""
+    whose dict is in every turn record's facts and compared by replays); ``foe`` likewise (``owned.foe_species``,
+    kept only on a battle reading)."""
     if party is None or mode is None:
         return None
     members = [m for m in party if getattr(m, "state", None) != "empty"]
@@ -280,10 +291,11 @@ def game_now(snapshot, profile, party=None, mode=None, captures: int | None = No
             key = _item_key(stack.name)
             items[key] = items.get(key, 0) + int(stack.quantity)
     debug = getattr(mode, "debug", None) or {}
+    in_battle = bool(debug.get("in_battle", getattr(mode, "mode", None) == "battle"))
     return GameNow(
         map=(snapshot.map_group, snapshot.map_num),
         map_constant=profile.map_constant(snapshot.map_group, snapshot.map_num),
-        in_battle=bool(debug.get("in_battle", getattr(mode, "mode", None) == "battle")),
+        in_battle=in_battle,
         outcome=str(getattr(snapshot, "last_battle_outcome", "none")),
         hp=hp,
         items=items,
@@ -293,11 +305,12 @@ def game_now(snapshot, profile, party=None, mode=None, captures: int | None = No
         grass=grass,
         pos=(int(snapshot.x), int(snapshot.y)),
         demonstration=bool(int(debug.get("battle_type", 0) or 0) & DEMONSTRATION_TYPES),
+        foe=foe if in_battle else None,
     )
 
 
 def current_milestones(snapshot, profile, party=None, mode=None, captures: int | None = None,
-                       grass: bool | None = None) -> Reading:
+                       grass: bool | None = None, foe: str | None = None) -> Reading:
     """The milestones whose condition holds in this frame. ``snapshot`` is a reader ``Snapshot``.
     With ``party`` (``PartyMon``s) and ``mode`` (a ``ModeState``) the result also carries the
     ``GameNow`` the trial conditions are judged on (with ``captures``, see ``game_now``)."""
@@ -324,7 +337,7 @@ def current_milestones(snapshot, profile, party=None, mode=None, captures: int |
         true.add("reached_pewter_city")
     if badge:
         true.add("boulder_badge")
-    return Reading(true, game_now(snapshot, profile, party, mode, captures, grass))
+    return Reading(true, game_now(snapshot, profile, party, mode, captures, grass, foe))
 
 
 def _rank(name: str) -> tuple[int, int, str]:
@@ -350,6 +363,10 @@ class MilestoneTracker:
         self._captures: int | None = None
         self._last_map: tuple[int, int] | None = None
         self._last_pos: tuple[int, int] | None = None
+        self._owned: frozenset[str] | None = None
+        self._foe: str | None = None
+        self._caught_species: list[str | None] = []
+        self._counted = False           # this battle's catch is already in ``_caught_species``
 
     def watch(self, names: Iterable[str]) -> None:
         """Judge these conditions from now on (story milestones in ``names`` are ignored: they are
@@ -365,6 +382,21 @@ class MilestoneTracker:
     def watching(self) -> frozenset[str]:
         return self._watch
 
+    def set_owned(self, species: Iterable[str] | None) -> None:
+        """The species in the party and the PC boxes at the trial's start (``caught_new``); None: not known, so
+        ``caught_new`` cannot latch. ``reset`` forgets it: the adapter gives it again for the new start."""
+        self._owned = None if species is None else frozenset(_item_key(s) for s in species)
+
+    @property
+    def owned_at_start(self) -> frozenset[str] | None:
+        """``set_owned``'s species (``_item_key`` of each name), or None."""
+        return self._owned
+
+    @property
+    def caught_species(self) -> tuple[str | None, ...]:
+        """The species of each catch the watched ``caught`` saw in this trial (None when no foe was read)."""
+        return tuple(self._caught_species)
+
     def reset(self, current: Iterable[str] = ()) -> None:
         """Start a trial. ``current`` is what is true in the freshly loaded start state; those
         milestones are ``at_start`` and never reported as reached (trial-only conditions excepted:
@@ -379,6 +411,10 @@ class MilestoneTracker:
         self._battle_demo = False
         self._captures = None
         self._last_map = self._last_pos = None
+        self._owned = None
+        self._foe = None
+        self._caught_species = []
+        self._counted = False
         self._take_base(getattr(current, "now", None))
 
     def _take_base(self, now: GameNow | None) -> None:
@@ -388,6 +424,7 @@ class MilestoneTracker:
             self._battle_demo = now.in_battle and now.demonstration
             self._captures = now.captures
             self._last_map, self._last_pos = now.map, now.pos
+            self._foe = now.foe if now.in_battle else None
 
     def update(self, current: Iterable[str]) -> list[str]:
         """Latch what is true now. Returns the milestones newly reached by this call, in
@@ -410,7 +447,10 @@ class MilestoneTracker:
         """The watched conditions true at ``now``; latching is ``update``'s job."""
         base = self._base
         true: set[str] = set()
+        caught = ended = False
         if now.in_battle:
+            if now.foe:
+                self._foe = now.foe         # the foe as last read in this battle: the one a ball caught
             self._battle_on = True
             self._battle_demo = self._battle_demo or now.demonstration
             # the game's capture count rose: the ball held (every battle, not only the first). Judged
@@ -418,16 +458,28 @@ class MilestoneTracker:
             # moves the reference
             if now.captures is not None and self._captures is not None and now.captures > self._captures \
                     and not self._battle_demo:
-                true.add("caught")
+                caught = True
         elif self._battle_on:
             self._battle_on = False
             if now.outcome == "caught" and not self._battle_demo:   # every battle's end, not only the first
-                true.add("caught")
+                caught = True
+            ended = True
             self._battle_demo = False
             if not self._battle_judged and not _BATTLE_CONDITIONS & set(self._reached):   # the first end only
                 self._battle_judged = True
                 true.add("battle_ended")
                 true.update(_OUTCOME_CONDITIONS.get(now.outcome, ()))
+        if caught:
+            true.add("caught")
+            if not self._counted:       # the count's rise and the battle's end are one catch
+                self._caught_species.append(self._foe)
+                self._counted = True
+            if self._owned is not None and self._foe and _item_key(self._foe) not in self._owned:
+                true.add("caught_new")
+        if ended:
+            self._counted = False
+        if not now.in_battle and not self._battle_on:
+            self._foe = None
         if now.captures is not None:
             self._captures = now.captures
         if now.hp:

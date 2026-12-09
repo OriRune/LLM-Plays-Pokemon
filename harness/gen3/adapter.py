@@ -247,6 +247,7 @@ from harness.gen3.parts import PartsBook
 from harness.gen3.icons import IconCache
 from harness.gen3.learned import DEFAULT_TOKENS as KNOWLEDGE_TOKENS, Learned, reading_from_data
 from harness.gen3.milestones import MilestoneTracker, is_trial_only
+from harness.gen3.owned import owned_species
 from harness.gen3.places import PlaceGuide
 from harness.gen3.profiles import profile_for
 from harness.gen3.reader import Reader
@@ -1229,6 +1230,13 @@ class Gen3Adapter:
         """Judge the trial conditions among ``names`` (``milestones.CONDITIONS``) from now on;
         the loop calls it with a scenario's pass, fail and recorded names after the start."""
         self.tracker.watch(names)
+        self._note_owned()
+
+    def _note_owned(self) -> None:
+        """Give the tracker the species in the party and the PC boxes now, the start of ``caught_new`` (WP5.10),
+        when that condition is watched; read once per start (about 0.1 ms), never on every reading."""
+        if "caught_new" in self.tracker.watching:
+            self.tracker.set_owned(owned_species(self.bridge, self.profile))
 
     def team_now(self) -> tuple[tuple[TeamMember, ...], tuple[TeamMember, ...]]:
         """The team and the opposing side as of now, for the watch window. Reads RAM only."""
@@ -1306,6 +1314,7 @@ class Gen3Adapter:
         if facts is None:   # the state was saved on a lag frame: latch against the settled start
             settled, _ = self.executor.facts()
             self.tracker.reset(settled.milestones_now)
+        self._note_owned()
         self.last_details = {}
 
     def _facts_without_stepping(self) -> Facts | None:
@@ -1375,6 +1384,7 @@ class Gen3Adapter:
         self.tracker.reset(data["milestones_at_start"])
         for name in data["milestones_reached"]:   # one at a time keeps the recorded order
             self.tracker.update([name])
+        self._note_owned()
         self.events.milestones |= set(self.tracker.all_true())   # reached before: never "first time" again
         self.executor.settled = False
         self.executor.last_settle = None
@@ -1420,6 +1430,7 @@ class Gen3Adapter:
         # it: never handed over, so the loop does not take it for a milestone reached before (WP5.7)
         before = [n for n in self.tracker.all_true() if not is_trial_only(n)]
         self.tracker.reset(before)
+        self._note_owned()
         return before
 
     def save_info(self) -> dict[str, Any]:
