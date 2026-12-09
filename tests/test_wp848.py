@@ -244,7 +244,7 @@ def test_g_the_journey_names_the_room_the_go_to_would_enter(rom_path, monkeypatc
     # The same links in the other reading order (the order of a map laid out the other way round): before WP8.48
     # the line named the first, "Route 24 (middle part)", which the go_to cannot reach.
     toward = type(places).toward
-    monkeypatch.setattr(type(places), "toward", lambda self, here, goals: list(reversed(toward(self, here, goals))))
+    monkeypatch.setattr(type(places), "toward", lambda self, here, goals, **kw: list(reversed(toward(self, here, goals, **kw))))
     assert places.node_name(places.resolve("Route 25", "3.3").options[0][1].dest_node) == "Route 24 (middle part)"
     assert ad.journey_from_here("Route 25") == {"arrived": False, "known": True, "left": 2,
                                                  "next": "Route 24 (west part)"}
