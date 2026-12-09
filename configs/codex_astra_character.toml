@@ -1,0 +1,64 @@
+# configs/codex_astra.toml plus the character switch (Dec 8, 2026, the user's request for Astra's post-game:
+# the model writes its own character sheet before its first turn and comments in character at moments).
+# A run with a character plays differently, so it is its own condition, never a measured comparison.
+# WP3.11: a whole game on GPT-6.2-Astra, "our most capable model for complex coding and professional work", through the Codex CLI.
+# The help of configs/long_strata_qwen4_moon_menu.toml (the ladder's full help as the long Qwen 4 game ran it) with
+# these changes: no tips (help.tips off and the Mt. Moon route tip gone: no game knowledge from outside play), the
+# default memory cap of 200 entries (the 500 was raised for that one game), and the model section. No pinned goals
+# (they are only ever set by the operator). battle_record follows its default (on with ram_facts and knowledge_base).
+#   .venv/bin/python -m harness run configs/codex_astra.toml --budget 200
+
+[model]
+# WP3.11: calls go through the user's own Codex CLI (`codex exec`) under their ChatGPT subscription, the user's
+# decision of Dec 7, 2026 (an exception to AGENTS.md rule 9). The prompt and screenshot go to OpenAI, hence
+# allow_remote_url. No key, no per-call cost (cost_usd 0); usage counts toward the subscription's limits.
+backend = "codex_cli"
+allow_remote_url = true
+name = "gpt-6.2-astra"
+# Not sent by the CLI (no temperature, seed or token cap); kept for the record and the reflection cap.
+temperature = 0.2
+max_tokens = 500
+# thinking_on_demand: play calls ask reasoning effort "low" (the least these models take), notices "medium".
+thinking = "medium"
+thinking_reflections = "none"
+outage_wait_s = 300
+# The whole call: a medium-effort call on a large model can take minutes.
+request_timeout_s = 300.0
+json_schema = false
+
+[help]
+goal_menu = true
+preset = "full"
+notes = false
+commentary = true
+character = true
+knowledge_base = true
+reflection = true
+side_goals = true
+pathfinder = true
+walk_around = true
+place_notes = true
+thinking_on_demand = true
+explore_target = true
+menu_choice = true
+asked_line = true
+event_log = true
+goal_check = true
+
+[run]
+scenario = "open_run"
+trials = 1
+rom_path = "../Pokemon Fire Red.gba"
+runs_dir = "../runs"
+base_seed = 1000
+checkpoint_interval = 50
+
+[prompt]
+# The last 3 recent turns carry the model's own reasoning (WP8.30), as in the long game.
+reasoning_turns = 3
+map_style = "rays"
+choice_types = false
+
+[character]
+backstory = true
+comment_tokens = 80
