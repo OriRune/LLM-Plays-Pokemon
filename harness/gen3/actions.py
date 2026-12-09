@@ -878,6 +878,29 @@ as a block. A press toward a boulder with Strength in use that moved it (``Execu
 through"; it is not a block (``decide``'s ``pushed``), so the act goes on, and a leading run that pushed is
 never walked around (refusal ``pushed``, not told). The result says when the player got in or out of the water
 or on or off the bicycle (``_travel_sentence``).
+
+Riding the slope (WP7.63)
+=========================
+
+On a Cycling Road slope (``MB_CYCLING_ROAD_PULL_DOWN``; ``pathfind`` "Cycling Road slopes") the bicycle rolls down
+whenever no direction but DOWN is held, and a held UP, LEFT or RIGHT moves it a tile every 16 frames
+(``profile.slope_tile_frames``, measured): it can stop only on level ground or "parked" above something that refuses
+it, and the harness never holds B. A field direction press of the bicycle that starts on a slope tile or presses
+into one is a ride (``Executor._ride_slope``): UP is held until the bike enters ground that is not a slope (let go as
+that step begins, so it stops there) or goes no further (``slope_tile_frames`` and 2 frames without a new tile), LEFT
+or RIGHT until its step to the next tile begins, DOWN ``fast_hold_frames``; any ends when the field is no longer free
+(a battle, a trainer who saw the player, a message) or at ``SLOPE_CAP`` frames. When the next item of the act is
+UP, LEFT or RIGHT (``_HOLD_ON``; for a walk, a ``hold`` step) and the ride moved the bike and left it on a slope
+tile, the button stays held (``_kept``): no settle, a ``held`` settle record, and the next press switches the key at
+once, as a player rolls a thumb over the pad; the bike rolls only where the pad is let go. A button is never held past
+the end of an act (``_let_go``), and a walk lets go before it plans again. Each such press records a ``SlopeRide``
+(``PressRecord.ride``) and is told "rode up the slope to (12,138), where the way up was blocked, then the slope
+carried you down to (12,159), where you started", "moved right to (14,136), then the slope carried you down to
+(14,159)", "could not ride up from (11,138), and the slope carried you down to ..."; a press that kept the pad held
+adds ``SLOPE_HELD_SENTENCE`` once, a walk that rode the slope ``SLOPE_WALK_SENTENCE``, and a press that crossed into
+a map whose slope then carried the bike says where ("There the slope carried you down to (3,136)."). A parked bike
+reads free and idle (``mode._parked_on_slope``). A leading run on or onto a slope is never walked around (refusal
+``slope``, not told). Not driven: an Acro Bike (FireRed has none), B held by the model during a ride.
 """
 from __future__ import annotations
 
@@ -912,6 +935,7 @@ from harness.gen3.mode import ADVANCE_TEXT, BATTLE, COLUMN, OVERWORLD, Choice, M
 SETTLE_CAP = 1800          # frames; AGENTS.md "Settling policy"
 DEMO_CAP = 3600            # frames of a demonstration battle in one settle (the old man's takes about 1,700)
 IDLE_FRAMES = 2            # consecutive idle frames that count as settled
+SLOPE_CAP = 4000           # frames one press may be held on a Cycling Road slope (Route 17 climbed whole: about 2,600)
 QUIET_FRAMES = 30          # consecutive frames of unchanged control signature on a never-idle screen
 FACTS_RETRIES = 8          # frames to step when facts advise a re-read (lag frame, torn party slot)
 MAX_SEEN_TEXTS = 16
@@ -1440,6 +1464,35 @@ class PressRecord:
     ledge: bool | None = None
     """A field direction press whose player object went over a ledge tile (``Executor._over_ledge``; WP7.61):
     True for a ledge jump, False for a press that went over no ledge, None when its tiles were not read."""
+    ride: "SlopeRide | None" = None
+    """A press of the bicycle on or onto a Cycling Road slope (see "Riding the slope"; WP7.63)."""
+
+
+@dataclass(frozen=True)
+class SlopeRide:
+    """What one press did on a Cycling Road slope (see "Riding the slope"; WP7.63)."""
+    button: Button
+    start: tuple[int, int]
+    reached: tuple[int, int]
+    """Where the press itself took the bike: the last tile it entered while the button was held."""
+    end: tuple[int, int]
+    """Where it was when the press's reading was taken: ``reached`` while the pad stays held, else where it came
+    to rest."""
+    stop: str
+    """Why the hold ended: ``level`` (UP reached ground that is not a slope), ``blocked`` (it could go no further
+    that way), ``moved`` (LEFT or RIGHT went its tile), ``interrupted`` (the field was no longer free: a battle, a
+    trainer, a message), ``cap``, or ``down`` (DOWN, which rolls)."""
+    kept: bool = False
+    """The pad was left held for the next press of the run, so the bike did not roll."""
+    entered: tuple[int, int] | None = None
+    """The press crossed into another map: the first tile there (the slope may have carried the bike on from it)."""
+
+    def to_json(self) -> dict[str, Any]:
+        out = {"button": self.button.value, "start": list(self.start), "reached": list(self.reached),
+               "end": list(self.end), "stop": self.stop, "kept": self.kept}
+        if self.entered is not None:
+            out["entered"] = list(self.entered)
+        return out
 
 
 @dataclass
@@ -1484,6 +1537,7 @@ class WalkRun:
     warp: str | None = None               # a warp walk: what the target is ("door", "entrance", "exit"; WP2.17)
     ledges: list[tuple[int, int, str]] = field(default_factory=list)   # ledges jumped: (x, y, direction) (WP7.34)
     slides: list["SlideSeen"] = field(default_factory=list)   # spinning arrows that slid the player (WP7.60)
+    rides: int = 0                        # presses made on a Cycling Road slope (WP7.63)
     part: str | None = None               # no_way: the target's part of this place and how it is reached (WP7.47)
 
     @property
@@ -1521,6 +1575,8 @@ class WalkRun:
             out["ledges"] = [list(t) for t in self.ledges]
         if self.slides:
             out["slides"] = [sl.to_json() for sl in self.slides]
+        if self.rides:
+            out["rides"] = self.rides
         if self.part is not None:
             out["part"] = self.part
         if self.elsewhere is not None and self.ended == "no_way":
@@ -1955,6 +2011,10 @@ class Executor:
         self._trail_at = 0                        # the player object's address while ``_trail`` is kept
         self._last_trail: tuple[tuple[int, int], ...] | None = None   # the tiles of the last press's trail (WP7.61)
         self._biking = False                      # the last field direction press began on the bicycle (WP7.61)
+        self._kept: Button | None = None          # a slope press left this button held for the next (WP7.63)
+        self._keep_next = False                   # the next press may keep its button held on a slope (WP7.63)
+        self._ride: tuple[Button, tuple[int, int], tuple[int, int], str] | None = None
+        """(button, start, reached, stop) of the last press made on a Cycling Road slope (WP7.63)."""
         self._push: tuple[int, int, tuple[int, int], Button] | None = None
         """(object index, localId, tile, button) of a boulder in front of a field direction press (WP7.61)."""
         self._item_in_use = 0                     # gSpecialVar_ItemId at the last settle of this act it was set at
@@ -2112,6 +2172,10 @@ class Executor:
         return result
 
     def press(self, button: Button, log: TextLog | None) -> None:
+        """One press of ``button``: held, then let go. With ``_keep_next`` set (by the caller, for this press only) a
+        press of the bicycle on a Cycling Road slope may leave the button held for the next press of the run (see
+        "Riding the slope")."""
+        keep, self._keep_next = self._keep_next, False
         self.settled = False
         self._box_on_screen = None
         self._passed = set()
@@ -2122,6 +2186,8 @@ class Executor:
         self._trail = None
         self._push = None
         self._biking = False
+        self._ride = None
+        kept, self._kept = self._kept, None
         hold = self.profile.press_hold_frames
         if button in DIRECTIONS and ms.mode == OVERWORLD:
             avatar = self.bridge.read_range(self.profile.symbol("gPlayerAvatar"), AVATAR_OBJECT_ID + 1)
@@ -2131,11 +2197,98 @@ class Executor:
             hold = self._direction_hold(button, avatar[AVATAR_FLAGS])
             self._biking = bool(avatar[AVATAR_FLAGS] & AVATAR_FLAG_BIKE)
             self._push = self._boulder_ahead(button, avatar[AVATAR_OBJECT_ID])
+            if self._biking and (kept is not None or self._on_slope(button)):
+                self._ride_slope(button, log, keep)
+                return
+        elif kept is not None:
+            self.bridge.set_keys([])
         for _ in range(hold):
             self._step([button], log)
         for _ in range(self.profile.press_release_frames):
             self._step([], log)
         self.bridge.set_keys([])
+
+    def _on_slope(self, button: Button) -> bool:
+        """The player's tile, or the tile ``button`` leads to, is a Cycling Road slope (WP7.63): read from the
+        player object's behaviour and one cell of the grid."""
+        from harness.gen3.tilemap import FieldGrid
+        tile, behavior = self._trail[-1]
+        mb = _behaviors(_field_tables(self.profile))
+        if behavior in mb.pull_down:
+            return True
+        dx, dy = DIRECTIONS[button]
+        n = (tile[0] + dx, tile[1] + dy)
+        return FieldGrid(self.bridge, self.profile, n[0], n[1], 1, 1).behavior(*n) in mb.pull_down
+
+    def _ride_slope(self, button: Button, log: TextLog | None, keep: bool) -> None:
+        """A press of the bicycle on or onto a Cycling Road slope (see "Riding the slope"): UP held until the bike
+        enters ground that is not a slope (let go as that step begins, so it stops there) or has gone no further
+        for ``slope_tile_frames`` and 2 frames; LEFT or RIGHT held until the bike begins its step to the next
+        tile; DOWN held ``fast_hold_frames``. Each also ends when the field is no longer free (a battle, a trainer
+        who saw the player, a message) or at ``SLOPE_CAP`` frames. With ``keep``, a press that moved the bike and
+        left it on a slope tile keeps its button held (``_kept``) and the bike does not roll; otherwise the button is
+        let go and the settle sees the roll."""
+        mb = _behaviors(_field_tables(self.profile))
+        start = reached = self._trail[-1][0]
+        on_slope = self._trail[-1][1] in mb.pull_down
+        if button == Button.DOWN:
+            for _ in range(self.profile.fast_hold_frames):
+                self._step([button], log)
+            self.bridge.set_keys([])
+            self._ride = (button, start, self._trail[-1][0], "down")
+            return
+        wait = self.profile.slope_tile_frames + 2
+        since, frames, stop = 0, 0, "cap"
+        while frames < SLOPE_CAP:
+            ms = self._step([button], log)
+            frames += 1
+            tile, behavior = self._trail[-1]
+            if ms.mode != OVERWORLD or ms.detail not in ("walking", "free"):
+                stop = "interrupted"
+                break
+            if tile != reached:
+                reached, since = tile, 0
+                on_slope = behavior in mb.pull_down
+                if button != Button.UP:
+                    stop = "moved"
+                    break
+                if not on_slope:
+                    stop = "level"
+                    break
+                continue
+            since += 1
+            if since > wait:
+                stop = "blocked"
+                break
+        self._ride = (button, start, reached, stop)
+        if keep and reached != start and on_slope and stop in ("moved", "blocked"):
+            self._kept = button
+            return
+        self.bridge.set_keys([])
+
+    def _take_ride(self, after: Facts) -> "SlopeRide | None":
+        """The last press's ride on a slope (``_ride``), ending where ``after`` stands, and forgotten."""
+        ride, self._ride = self._ride, None
+        if ride is None:
+            return None
+        button, start, reached, stop = ride
+        s = after.snapshot
+        trail = self._last_trail or ()
+        cut = [i for i in range(1, len(trail))
+               if abs(trail[i][0] - trail[i - 1][0]) + abs(trail[i][1] - trail[i - 1][1]) > 2]
+        entered = trail[cut[-1]] if cut else None       # coordinates jump where the bike crossed into a map
+        return SlopeRide(button, start, reached, (s.x, s.y), stop, kept=self._kept is not None, entered=entered)
+
+    def _let_go(self, log: TextLog | None, settles: list[Settle]) -> bool:
+        """Let go of a button a slope press left held (``_kept``) and settle: the bike rolls to where it stops. True
+        when there was one."""
+        if self._kept is None:
+            return False
+        self._kept = None
+        self.bridge.set_keys([])
+        self.settled = False
+        settles.append(self.settle(log))
+        return True
 
     def _slope_roll(self) -> tuple[tuple[int, int], tuple[int, int]] | None:
         """(the tile the last field direction press reached, where the player came to rest) when it was made on
@@ -2491,8 +2644,13 @@ class Executor:
                 tx, ty = before.snapshot.x + dx, before.snapshot.y + dy
                 off_edge = not (0 <= tx < size[0] and 0 <= ty < size[1])
             self._before_press(before.mode_state, button, auto=False)
+            # On a Cycling Road slope the pad stays held into the next UP, LEFT or RIGHT (see "Riding the slope")
+            self._keep_next = index + 1 < len(buttons) and buttons[index + 1][0] in _HOLD_ON
             self.press(button, log)
-            st = self.settle(log)
+            if self._kept is not None:
+                st = Settle("held", 0, self.mode())
+            else:
+                st = self.settle(log)
             settles.append(st)
             after, cleared = self.facts()
             unreadable += 0 if cleared else 1
@@ -2501,12 +2659,13 @@ class Executor:
             look = _look(state_before, self._sig.read(after.mode_state), picture_before, self.bridge.frame())
             slid = self._take_slide()
             pushed = self._take_push()
-            roll = self._slope_roll()
+            ride = self._take_ride(after)
+            roll = _ride_roll(ride) if ride is not None else self._slope_roll()
             event, row = decide(View.of(before), View.of(after), button, printed=printed, changed=changed,
                                 slid=slid is not None or roll is not None, pushed=pushed is not None)
             records.append(PressRecord(index, button, run, before, after, st, printed, changed, look, event, row,
                                        passed=self._take_passed(), off_edge=off_edge, slide=slid, push=pushed,
-                                       ledge=self._over_ledge(), roll=roll))
+                                       ledge=self._over_ledge(), roll=roll, ride=ride))
             self._mark(records[-1])
             timeline.append(records[-1])
             ran.append(button)
@@ -2583,6 +2742,8 @@ class Executor:
                         continue
                 stop = event
                 break
+        if self._let_go(log, settles):        # never end an act with a button held (WP7.63)
+            before, cleared = self.facts()
         not_run = 0                  # the model's actions an act's stop left unrun (WP7.48)
         stopper = None
         if stop is not None:
@@ -2675,6 +2836,8 @@ class Executor:
         for sentence in _ledge_sentences(walks + detours):
             feedback += " " + sentence
         for sentence in _slide_sentences(walks + detours):
+            feedback += " " + sentence
+        for sentence in _slope_sentences(records, walks + detours):
             feedback += " " + sentence
         for sentence in self._same_answer_sentences(sent):
             feedback += " " + sentence
@@ -2899,20 +3062,27 @@ class Executor:
     def _walk_step(self, walk: WalkRun, index: int, button: Button, before: Facts, log: TextLog,
                    settles: list[Settle], records: list[PressRecord]) -> tuple[Facts, bool, str | None]:
         """Press one direction of a walk, settle and judge it as any press. Returns the new
-        facts, whether they were readable and the stop policy's event."""
+        facts, whether they were readable and the stop policy's event. With ``_keep_next`` set (a ``hold``
+        step of a ride on a Cycling Road slope) the button may stay held and nothing settles (WP7.63)."""
         boxes = log.boxes
         self.walk_press(button, log)
-        st = self.settle(log)
+        self._keep_next = False
+        if self._kept is not None:
+            st = Settle("held", 0, self.mode())
+        else:
+            st = self.settle(log)
         settles.append(st)
         after, cleared = self.facts()
         walk.unreadable += 0 if cleared else 1
         printed = log.boxes > boxes
         slid = self._take_slide()
+        ride = self._take_ride(after)
+        roll = _ride_roll(ride) if ride is not None else None
         event, row = decide(View.of(before), View.of(after), button, printed=printed, changed=False,
-                            slid=slid is not None)
+                            slid=slid is not None or roll is not None)
         record = PressRecord(index, button, walk.run, before, after, st, printed, False, "changed",
                              event, row, walk=walk.number, passed=self._take_passed(), slide=slid,
-                             push=self._take_push(), ledge=self._over_ledge())
+                             push=self._take_push(), ledge=self._over_ledge(), roll=roll, ride=ride)
         self._mark(record)
         records.append(record)
         walk.records.append(record)
@@ -3019,7 +3189,10 @@ class Executor:
 
         def replan() -> bool:
             """Plan again from here with the people where they stand now. False: give up."""
-            nonlocal route, queue
+            nonlocal route, queue, before, cleared
+            if self._let_go(log, settles):         # a plan starts where the bike stops (WP7.63)
+                before, cleared = self.facts()
+                walk.end = (before.snapshot.x, before.snapshot.y)
             walk.replans += 1
             if walk.replans > pathfind.MAX_REPLANS:
                 walk.ended, walk.event = "blocked", BLOCKED
@@ -3074,6 +3247,9 @@ class Executor:
             if walk.steps >= walk.max_steps:
                 walk.ended = "cap"
                 walk.planned = walk.steps + _steps_in(queue)
+                if self._let_go(log, settles):
+                    before, cleared = self.facts()
+                    walk.end = (before.snapshot.x, before.snapshot.y)
                 return before, cleared, WALK_FAILED
             step = queue[0]
             terrain.bodies, elevation = pathfind.read_bodies(self.bridge, self.profile)
@@ -3085,10 +3261,19 @@ class Executor:
                         return before, cleared, (BLOCKED if walk.ended == "blocked" else WALK_FAILED)
                     continue
             here = (before.snapshot.x, before.snapshot.y)
+            self._keep_next = step.kind == "hold"         # a ride on a slope keeps the pad held (WP7.63)
             before, cleared, event = self._walk_step(walk, index, _BUTTON_OF[step.direction], before, log,
                                                      settles, records)
             pos = walk.end
             moved = pos != here or event == MAP_CHANGED
+            if step.kind in ("hold", "ride"):
+                walk.rides += 1
+            if self._kept is not None and pos != step.to:
+                # a held step that did not go as planned: let go first, so that the plan starts from where the
+                # bike stops (WP7.63)
+                self._let_go(log, settles)
+                before, cleared = self.facts()
+                pos = walk.end = (before.snapshot.x, before.snapshot.y)
             if moved and not (step.kind == "warp" and event == MAP_CHANGED):
                 walk.steps += 1          # the press through a door, stairs or mat is not a step ("Walking")
             if step.kind == "jump" and moved and pos == step.to:
@@ -3362,6 +3547,14 @@ class Executor:
         dx, dy = DIRECTIONS[Button[directions[d.blocked_press].upper()]]
         if terrain.tile(s.x + dx, s.y + dy, level)[0] == COUNTER:
             return refuse("counter")            # facing a counter is how one talks across it (WP7.36)
+        if terrain.biking:
+            x, y = origin
+            on = [terrain.slope(x, y)]
+            for word in directions:
+                x, y = x + DIRECTIONS[Button[word.upper()]][0], y + DIRECTIONS[Button[word.upper()]][1]
+                on.append(terrain.slope(x, y))
+            if any(on):
+                return refuse("slope")          # on a Cycling Road slope a press is no tile: the ride decides (WP7.63)
         whole = pathfind.straight_run(terrain, origin, level, directions)
         if whole is None:
             return refuse("leaves_map")
@@ -3785,9 +3978,12 @@ def choose_exit(terrain: "pathfind.Terrain", start: tuple[int, int], level: int,
     for hops, link in options:
         if best is not None and hops > best[0]:
             break
-        want = "arrive" if is_edge(link) else "warp"
+        # an edge tile is stood on, or (WP7.63) ridden over at the top of a Cycling Road slope
+        want = ("arrive", "warp") if is_edge(link) else ("warp",)
         for tile in link.tiles:
-            if pathfind.target_kind(terrain, tile, level) != want:
+            kind = pathfind.target_kind(terrain, tile, level)
+            if kind not in want or (kind == "warp" and is_edge(link)
+                                    and pathfind.edge_climb(terrain, tile, level) is None):
                 continue
             route = pathfind.plan_avoiding(terrain, start, level, tile, stops).route
             if route is None:
@@ -4541,6 +4737,10 @@ def _event_of(r: PressRecord) -> _Seg:
                 return _Seg("slide", _slide_phrase(r.slide, btn), button=btn, runs={r.run})
             if r.push is not None:
                 return _Seg("push", _push_phrase(r.push), button=btn, runs={r.run})
+            if r.ride is not None:
+                text = _ride_phrase(r)
+                if text is not None:
+                    return _Seg("other", text, button=btn, runs={r.run})
             if r.roll is not None:
                 return _Seg("other", _roll_phrase(r), button=btn, runs={r.run})
             if moved == (0, 0):
@@ -4945,6 +5145,45 @@ def _moved_to_phrase(r: PressRecord) -> str:
     player was on a Cycling Road slope (``MB_CYCLING_ROAD_PULL_DOWN``) after it, that the slope did it."""
     sa = r.after.snapshot
     return f"moved to ({sa.x},{sa.y})"
+
+
+_HOLD_ON = (Button.UP, Button.LEFT, Button.RIGHT)
+"""Presses a slope press keeps its button held into (see "Riding the slope"; DOWN rolls, so it ends a run)."""
+
+
+def _ride_roll(ride: SlopeRide) -> tuple[tuple[int, int], tuple[int, int]] | None:
+    """``PressRecord.roll`` of a slope press: (reached, end) when the bike rolled on after the press."""
+    return None if ride.kept or ride.end == ride.reached else (ride.reached, ride.end)
+
+
+def _ride_phrase(r: PressRecord) -> str | None:
+    """What a press on a Cycling Road slope did (WP7.63), or None when the plain words fit (a step that went its
+    tile and stopped or kept the pad held; a press that went nowhere)."""
+    ride = r.ride
+    btn = r.button
+    (sx, sy), (rx, ry), (ex, ey) = ride.start, ride.reached, ride.end
+    rolled = (ex, ey) != (rx, ry)
+    back = ", where you started" if (ex, ey) == (sx, sy) else ""
+    if btn == Button.UP:
+        if (rx, ry) == (sx, sy):
+            return f"could not ride up from ({sx},{sy}), and the slope carried you down to ({ex},{ey})" if rolled \
+                else None
+        text = f"rode up the slope to ({rx},{ry})"
+        if ride.stop == "level" and not rolled:
+            return text + ", onto level ground"
+        if ride.stop == "blocked":
+            text += ", where the way up was blocked"
+        if rolled:
+            text += f", then the slope carried you down to ({ex},{ey}){back}"
+        return text
+    if btn == Button.DOWN:
+        return f"rolled down the slope to ({ex},{ey})" if (ex, ey) != (sx, sy) and ey > sy + 1 else None
+    if not rolled:
+        return None
+    word = _DIR_WORD[btn]
+    if (rx, ry) == (sx, sy):
+        return f"could not move {word} from ({sx},{sy}), and the slope carried you down to ({ex},{ey})"
+    return f"moved {word} to ({rx},{ry}), then the slope carried you down to ({ex},{ey}){back}"
 
 
 def _roll_phrase(r: PressRecord) -> str:
@@ -5354,7 +5593,9 @@ def _why_words(why: "pathfind.NoWay | None", tile: str | None) -> str:
         what = "that tile can be stood on, but " if tile is not None else ""
         return f": {what}nothing on this map connects it to where you are"
     near = f"; the nearest tile that can be reached is ({why.near[0]},{why.near[1]})" if why.near else ""
-    what = "that tile is a spinning arrow, which cannot be stood on" if why.arrow else "that tile cannot be stood on"
+    what = "that tile is a spinning arrow, which cannot be stood on" if why.arrow else \
+        "that tile is on the slope, where the bicycle rolls down and cannot stop" if getattr(why, "slope", False) \
+        else "that tile cannot be stood on"
     return f": {what}, and no tile next to it can be reached from here{near}"
 
 
@@ -5457,6 +5698,28 @@ def _slide_sentences(walks: list[WalkRun]) -> list[str]:
     if len(names) == 1:
         return [f"On the way the spinning arrow at {names[0]} slid you along."]
     return [f"On the way the spinning arrows at {', '.join(names[:-1])} and {names[-1]} slid you along."]
+
+
+SLOPE_HELD_SENTENCE = ("On the slope those presses were made one after another without letting go of the pad, "
+                       "so the bicycle rolled only where it was let go.")
+SLOPE_WALK_SENTENCE = ("The walk rode the slope: it held each direction until the bicycle got there and let go only "
+                       "where the bicycle could stop.")
+
+
+def _slope_sentences(records: list[PressRecord], walks: list[WalkRun]) -> list[str]:
+    """What a run of held presses on a Cycling Road slope means (WP7.63): said once when one of the model's presses
+    kept the pad held into the next, and once when a walk rode the slope."""
+    out = []
+    if any(r.ride is not None and r.ride.kept for r in records if r.walk is None and not r.auto):
+        out.append(SLOPE_HELD_SENTENCE)
+    last = records[-1] if records else None
+    if last is not None and last.ride is not None and last.stop == MAP_CHANGED and last.ride.entered is not None \
+            and last.ride.entered != last.ride.end:
+        # "crossing into Route 17" names the place; where the slope there carried the bike is said here
+        out.append(f"There the slope carried you down to ({last.ride.end[0]},{last.ride.end[1]}).")
+    if any(w.rides for w in walks):
+        out.append(SLOPE_WALK_SENTENCE)
+    return out
 
 
 def _ledge_sentences(walks: list[WalkRun]) -> list[str]:
