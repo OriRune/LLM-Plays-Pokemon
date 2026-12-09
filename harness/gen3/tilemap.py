@@ -135,6 +135,11 @@ Known limits (the walk test in tests/fixtures/tilemap/walk_check.py measures the
   ``.`` and ``,``); ``predict_step`` says ``slope`` for a press that rides it and "Next to you" says where that
   press takes the bike and where it rolls when let go (``TileMap.rides``, from ``pathfind.slope_press`` over the
   whole map, read only on or beside a slope); the ``rays`` lines stop at a slope.
+- Floor switches (WP7.65): a tile whose behaviour is ``MB_STRENGTH_BUTTON`` (Victory Road's three floors) is drawn
+  ``+`` (the word styles ``floor switch``) with a legend line, named in "On screen" ("floor switch (7,7)") and in
+  "Next to you"; ``rows`` keeps ``.`` (``TileMap.switches``), so it is ground to everything else. What it does is
+  never said: a boulder on it runs the map's script, and the result line tells the tiles that changed
+  (``ground.py``).
 - During a field dialog the box covers the bottom rows; the map still shows them.
 """
 from __future__ import annotations
@@ -249,6 +254,11 @@ SPIN_MARKS = {"up": "↑", "down": "↓", "left": "←", "right": "→", SPIN_ST
 """How the renderings draw a spinning arrow (by the way it pushes) and a stop tile (WP7.60). ``rows`` keeps
 ``.`` there, as for ``LOOK``: a spinning floor is open ground a step may enter, and only what happens after
 the step differs."""
+SWITCH_MARK = "+"
+"""How the renderings draw a floor switch (``MB_STRENGTH_BUTTON``, WP7.65): open ground, kept ``.`` in ``rows`` (the
+planner, the exploration memory and the novelty tokens see ground). Only named, never explained: what one does is
+for the player to find out (rule 8)."""
+SWITCH_WORD = "floor switch"
 DARK = "%"
 """A tile on screen that the dark hides (WP7.62): outside the lit circle of a cave whose flash level is not 0.
 ``TileMap.rows`` holds it there, so nothing that reads the rows (the exploration memory, the notes) learns what
@@ -432,6 +442,9 @@ class TileMap:
     """The open and grass tiles on screen that are a Cycling Road slope, while the player rides the bicycle
     (WP7.63; empty on foot, where they are plain ground). ``rows`` keeps ``.`` and ``,``; the renderings draw
     ``SLOPE_MARKS``."""
+    switches: frozenset = frozenset()
+    """The open and grass tiles on screen that are a floor switch (``MB_STRENGTH_BUTTON``, WP7.65). ``rows`` keeps
+    ``.`` and ``,``; the renderings draw ``SWITCH_MARK``."""
     rides: dict = field(default_factory=dict)
     """For each direction a press of the bicycle rides the slope (the player on a slope, or the tile that way is
     one): ``pathfind.SlopeMove`` of that press (people included), or None when the planner does not follow it."""
@@ -1128,6 +1141,9 @@ def read_tilemap(bridge, profile, mode_state=None) -> TileMap | None:
                     spins[(left + i, top + j)] = way
     slides = _neighbour_slides(bridge, profile, spins, (px, py), player_elevation, cells, left, top, walls)
     slopes, rides = _slopes(bridge, profile, g, cells, under, left, top)
+    switches = frozenset((left + i, top + j) for j in range(height) for i in range(width)
+                         if (cells[j][i] in (OPEN, GRASS) or (cells[j][i] == PLAYER and under in (OPEN, GRASS)))
+                         and g.behavior(left + i, top + j) == mb.strength_button)
     lit, reach = None, 0
     level = flash_level(bridge, profile)
     if level:
@@ -1145,6 +1161,7 @@ def read_tilemap(bridge, profile, mode_state=None) -> TileMap | None:
         looks = {t: v for t, v in looks.items() if t in lit}
         spins = {t: v for t, v in spins.items() if t in lit}
         slopes = frozenset(t for t in slopes if t in lit)
+        switches = frozenset(t for t in switches if t in lit)
         xs, ys = [t[0] for t in lit], [t[1] for t in lit]
         x0, y0, x1, y1 = view if view is not None else (left, top, left + width - 1, top + height - 1)
         view = (max(x0, min(xs)), max(y0, min(ys)), min(x1, max(xs)), min(y1, max(ys)))
@@ -1155,7 +1172,8 @@ def read_tilemap(bridge, profile, mode_state=None) -> TileMap | None:
                    closed=frozenset(side for side, bit in (("up", CONNECTION_NORTH), ("down", CONNECTION_SOUTH),
                                                            ("left", CONNECTION_WEST), ("right", CONNECTION_EAST))
                                     if not g.connections & bit),
-                   size=size, spins=spins, slides=slides, slopes=slopes, rides=rides, lit=lit, dark_reach=reach)
+                   size=size, spins=spins, slides=slides, slopes=slopes, rides=rides, lit=lit, dark_reach=reach,
+                   switches=switches)
 
 
 def _slopes(bridge, profile, g: "FieldGrid", cells, under: str, left: int, top: int) -> tuple[frozenset, dict]:
@@ -1500,6 +1518,16 @@ def _slope_at(tm: TileMap, x: int, y: int) -> str | None:
     return cell if (x, y) in tm.slopes and cell in (OPEN, GRASS) else None
 
 
+SWITCH_LEGEND = f"{SWITCH_WORD}: open ground"
+"""The legend line of ``SWITCH_MARK`` (WP7.65): that it is ground, nothing of what it does."""
+
+
+def _switch_at(tm: TileMap, x: int, y: int) -> bool:
+    """(x, y) is drawn as a floor switch: open ground or grass in ``rows`` (not the player, someone or a boulder on
+    it: their mark wins) on a tile of ``TileMap.switches`` (WP7.65)."""
+    return (x, y) in tm.switches and tm.at(x, y) in (OPEN, GRASS)
+
+
 def _spin_at(tm: TileMap, x: int, y: int) -> str | None:
     """The ``TileMap.spins`` entry of (x, y) when the tile is drawn as a spinning floor: open ground or
     grass in ``rows``, not the player or someone on it (their mark wins)."""
@@ -1516,6 +1544,8 @@ def _used(tm: TileMap) -> set[str]:
         out.add(LOOK)
     out |= {SPIN_MARKS[w] for t, w in tm.spins.items() if tm.in_view(*t) and _spin_at(tm, *t) is not None}
     out |= {SLOPE_MARKS[_slope_at(tm, *t)] for t in tm.slopes if tm.in_view(*t) and _slope_at(tm, *t) is not None}
+    if any(tm.in_view(*t) and _switch_at(tm, *t) for t in tm.switches):
+        out.add(SWITCH_MARK)
     return out
 
 
@@ -1554,6 +1584,8 @@ def _legend(tm: TileMap, marked: dict[Thing, str] | None = None, style: str = "g
     if SPIN_MARKS[SPIN_STOP] in used:
         lines.append(f"{SPIN_MARKS[SPIN_STOP]} {STOP_LEGEND}" if style in ("grid", "cells")
                      else f"stop tile: {STOP_LEGEND.split(': ', 1)[1]}")
+    if SWITCH_MARK in used:
+        lines.append(f"{SWITCH_MARK} {SWITCH_LEGEND}" if style in ("grid", "cells") else SWITCH_LEGEND)
     slopes = [SLOPE_MARKS[c] for c in (OPEN, GRASS) if SLOPE_MARKS[c] in used]
     if slopes:
         if style in ("grid", "cells"):
@@ -1623,6 +1655,8 @@ def _header(tm: TileMap) -> str:
     if tm.under == PRESS_WARP and (px, py) in tm.press:
         kind = "stairs" if (px, py) in tm.stairs else "an exit mat"
         text += f", on {kind} (press {tm.press[(px, py)].upper()} to use)"
+    elif (px, py) in tm.switches:
+        text += f", on a {SWITCH_WORD}"          # WP7.65
     elif _UNDER_WORDS.get(tm.under):
         text += f", on {_UNDER_WORDS[tm.under]}"
     return text + "."
@@ -1688,6 +1722,8 @@ def _on_screen(tm: TileMap, marked: dict[Thing, str], notes: MapNotes | None = N
                     if extra:
                         item += f" {extra}"
                 items.append(item)
+    for x, y in sorted((t for t in tm.switches if tm.in_view(*t) and _switch_at(tm, *t)), key=lambda t: (t[1], t[0])):
+        items.append(f"{SWITCH_WORD} ({x},{y})" + off(x, y))      # WP7.65
     text = ", ".join(items)
     looks = _looks_text(tm, offsets)
     if looks:
@@ -1773,6 +1809,8 @@ def neighbour_word(tm: TileMap, direction: str, notes: MapNotes | None = None) -
         return "stairs or entrance" + exit_words((x, y))
     if direction in tm.rides and cell in (OPEN, GRASS):
         return _ride_word(tm, direction)
+    if _switch_at(tm, x, y):
+        return SWITCH_WORD if cell == OPEN else f"{SWITCH_WORD} in tall grass"      # WP7.65
     way = _spin_at(tm, x, y)
     if way == SPIN_STOP:
         return "stop tile"
@@ -1854,6 +1892,8 @@ def _span_word(tm: TileMap, x: int, y: int) -> str:
     slope = _slope_at(tm, x, y)
     if slope is not None:
         return SLOPE_WORDS[slope]
+    if _switch_at(tm, x, y):
+        return SWITCH_WORD
     return _SPAN_WORDS.get(cell, "blocked")
 
 
@@ -1863,6 +1903,7 @@ def _marks_at(tm: TileMap, marked: dict[Thing, str]) -> dict[tuple[int, int], st
     at = {t: LOOK for t in tm.looks}
     at.update({t: SPIN_MARKS[w] for t, w in tm.spins.items() if _spin_at(tm, *t) is not None})
     at.update({t: SLOPE_MARKS[_slope_at(tm, *t)] for t in tm.slopes if _slope_at(tm, *t) is not None})
+    at.update({t: SWITCH_MARK for t in tm.switches if _switch_at(tm, *t)})
     at.update({(t.x, t.y): m for t, m in marked.items()})
     return at
 
@@ -2364,6 +2405,8 @@ def facing_note(bridge, profile, mode_state=None, *, names: dict | None = None) 
         words = f"stairs or an entrance: press {press} to step onto it"
     elif cell == WATER and outcome == "move":
         words = f"water you can swim on: press {press}"
+    elif _switch_at(tm, x, y):
+        words = f"a {SWITCH_WORD}"            # WP7.65
     else:
         words = {OPEN: "open ground", GRASS: "tall grass", WATER: "water",
                  COUNTER: "a counter with nobody across it"}.get(cell)

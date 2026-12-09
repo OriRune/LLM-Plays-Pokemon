@@ -1024,6 +1024,12 @@ class MapMemory:
     time it was sent here and pressed nothing, and how many times in a row it got that answer (WP7.39,
     ``Explorer.walk_answer``; empty in a memory saved before)."""
 
+    cleared: dict[int, int] = field(default_factory=dict)
+    """By ``localId``: a small tree or cracked rock (``CLEARED_VERBS``) seen standing and then gone (cut,
+    smashed), with the act it was last seen gone in (WP7.66). Its object flag is a temporary one the game clears
+    whenever the map is loaded again, so it stands again after the player leaves and comes back: the texts then
+    say "you cut it N turns ago, and it stands again" (``cleared_words``). Empty in a memory saved before."""
+
     @property
     def indoors(self) -> bool:
         """No other map connects on any side (a room, a house): known only from a reading since WP7.24."""
@@ -1103,6 +1109,7 @@ class MapMemory:
             **({"walk_answers": [[k, a, n] for k, (a, n) in sorted(self.walk_answers.items())]}
                if self.walk_answers else {}),
             **({"dark": self.dark} if self.dark is not None else {}),
+            **({"cleared": [[lid, a] for lid, a in sorted(self.cleared.items())]} if self.cleared else {}),
         }
 
     @classmethod
@@ -1150,6 +1157,8 @@ class MapMemory:
             m.walk_answers[str(k)] = (str(a), int(n))
         if data.get("dark") is not None:                       # absent before WP7.62, and for places never dark
             m.dark = int(data["dark"])
+        for lid, act in data.get("cleared", ()):               # absent before WP7.66, and when none was cleared
+            m.cleared[int(lid)] = int(act)
         return m
 
 
@@ -1942,6 +1951,8 @@ class Explorer:
                     p.word, p.category, p.x, p.y = word, t.category, t.x, t.y
         names = dict(people.names)
         for lid, p in m.people.items():
+            if lid in people.removed and not p.gone and p.category == "thing" and p.word in CLEARED_VERBS:
+                m.cleared[lid] = self.acts          # cut or smashed while the player was here (WP7.66)
             p.gone = lid in people.removed
             p.beaten = lid in people.beaten
             p.trainer = lid in people.trainers
@@ -2446,7 +2457,7 @@ class Explorer:
         sw = self._stop_ways(m, ways) if ways is not None else None
         say = _StopSay(self, m)
         lines += _exit_lines(m, x, y, short, sw, say, _parts.exit_where(self, key), _parts.exit_dest(self, key))
-        lines += _people_lines(m, x, y, sw, say)
+        lines += _people_lines(m, x, y, sw, say, self.acts)
         lines += _sign_lines(m, x, y)
         unseen = [s for s in ("up", "down", "left", "right") if s not in m.edges]
         if unseen:
@@ -2630,6 +2641,21 @@ class Explorer:
         more = len(rows) - MAX_ELSEWHERE
         tail = f"; and {more} more {'place' if more == 1 else 'places'}" if more > 0 else ""
         return "Elsewhere, nearest first: " + "; ".join(parts) + tail + "."
+
+    def regrown(self, key: str, tile: tuple[int, int]) -> str | None:
+        """"You cut the small tree at (19,24) 81 turns ago, and it stands again." for a thing of map ``key`` on
+        ``tile`` that the memory saw cut or smashed and that stands again (``cleared_words``), else None: for the
+        executor's notes on what blocked a move (WP7.66)."""
+        m = self.maps.get(key)
+        if m is None:
+            return None
+        for lid, p in m.people.items():
+            if (p.x, p.y) == tuple(tile):
+                words = cleared_words(m, lid, self.acts)
+                if words:
+                    verb, rest = words.split(" it ", 1)
+                    return f"{verb[:1].upper()}{verb[1:]} the {p.word} at ({p.x},{p.y}) {rest}."
+        return None
 
     def names(self, key: str | None = None) -> dict[int, str]:
         """Local id -> ``Person.name`` of the people of map ``key`` (the map of the last reading when
@@ -2996,6 +3022,8 @@ class Explorer:
             for k, (a, n) in saved.walk_answers.items():
                 if k not in m.walk_answers or n > m.walk_answers[k][1]:   # the saved count is ahead
                     m.walk_answers[k] = (a, n)
+            for lid, act in saved.cleared.items():
+                m.cleared[lid] = max(act, m.cleared.get(lid, act))
             for t, act in saved.stops.items():
                 m.stops[t] = max(act, m.stops.get(t, act))
                 info = saved.stop_info.get(t)
@@ -4788,7 +4816,9 @@ def _exit_lines(m: MapMemory, px: int, py: int, short, sw: "_StopWays | None" = 
 
 
 def _people_lines(m: MapMemory, px: int, py: int, sw: "_StopWays | None" = None,
-                  say: "_StopSay | None" = None) -> list[str]:
+                  say: "_StopSay | None" = None, now: int | None = None) -> list[str]:
+    """``now``: the act clock, for a tree cut before that stands again (``cleared_words``, WP7.66)."""
+    lids = {id(p): lid for lid, p in m.people.items()}
     people = sorted((p for p in m.people.values() if not p.gone),
                     key=lambda p: (abs(p.x - px) + abs(p.y - py), p.y, p.x))
     if not people:
@@ -4806,11 +4836,31 @@ def _people_lines(m: MapMemory, px: int, py: int, sw: "_StopWays | None" = None,
             mark = say(stop) if stop is not None else _way_mark(way, abs(p.x - px) + abs(p.y - py))
             if mark:
                 label += f", {mark}"
+        again = cleared_words(m, lids[id(p)], now) if now is not None else None
+        if again:
+            label += f", {again}"
         labels.append(label)
     text = f"{head} (where last seen), nearest first: " + "; ".join(labels)
     if len(people) > len(shown):
         text += f"; and {len(people) - len(shown)} more further away"
     return [text + "."]
+
+
+CLEARED_VERBS = {"small tree": "cut", "cracked rock": "smashed"}
+"""Things a field move takes away for the time the player stays (``MapMemory.cleared``, WP7.66), with the verb."""
+
+
+def cleared_words(m: MapMemory, lid: int, now: int) -> str | None:
+    """``you cut it 81 turns ago, and it stands again`` for a thing of ``m`` seen cut (or smashed) at an earlier
+    act that stands now (``MapMemory.cleared``; not gone), else None (WP7.66: in the Luna game the small tree
+    (19,24) in Vermilion City, cut at T5357, stood again from T5438 and was named only as "checked")."""
+    p = m.people.get(lid)
+    act = m.cleared.get(lid)
+    if p is None or act is None or p.gone or p.word not in CLEARED_VERBS:
+        return None
+    n = now - act
+    ago = "1 turn ago" if n == 1 else f"{n} turns ago" if n > 1 else "earlier"
+    return f"you {CLEARED_VERBS[p.word]} it {ago}, and it stands again"
 
 
 def _sign_lines(m: MapMemory, px: int, py: int) -> list[str]:

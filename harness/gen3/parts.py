@@ -705,10 +705,14 @@ class ObjectState:
 
     def remembered_json(self) -> dict[str, list[list[int]]]:
         """``remembered`` as each map's blocks that differ from its layout, ``[x, y, block]`` (for the exploration
-        memory's sidecar, WP7.64); maps held as the layout are left out."""
+        memory's sidecar, WP7.64); a map held as the layout is ``[]`` (WP7.65: "Since you were last here" needs to
+        know that the barrier was open when the player left, which is the layout in Victory Road)."""
         out = {}
         for key, rows in sorted(self.remembered.items()):
-            ground = _ground(self.bridge, self.profile, key) if rows is not None else None
+            if rows is None:
+                out[key] = []
+                continue
+            ground = _ground(self.bridge, self.profile, key)
             if ground is None:
                 continue
             rom = ground[0].grid.blocks
@@ -719,6 +723,9 @@ class ObjectState:
     def load_remembered(self, data: dict | None) -> None:
         """Take ``remembered_json`` back (the saved state's record wins; the current map is read live anyway)."""
         for key, cells in (data or {}).items():
+            if not cells:
+                self.remembered[str(key)] = None       # held as the layout (WP7.65)
+                continue
             ground = _ground(self.bridge, self.profile, str(key))
             if ground is None:
                 continue

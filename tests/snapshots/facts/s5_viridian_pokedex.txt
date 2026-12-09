@@ -7,5 +7,5 @@ Party:
 Badges: 0
 Money: 3080
 Bag: ITEMS: Potion x1; POKé BALLS: Poké Ball x5
-Has Pokédex: yes
+Has Pokédex: yes (owned 1 kind, seen 4)
 Has a Pokémon: yes

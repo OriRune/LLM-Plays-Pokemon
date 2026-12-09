@@ -32,6 +32,13 @@ import re
 from typing import Any, Sequence
 
 NO_WAY = "no way found from here"
+NOT_REACHED = "not reached by any way you have used"
+"""How "Elsewhere" says a part of a place no used way reaches (``parts.far_words``)."""
+_ELSEWHERE = re.compile(r"in (?P<name>.+?) \((?P<far>[^()]*)\): (?P<what>.+)$")
+"""One place of "Elsewhere": ``in Route 2 (south-east part) (not reached by any way you have used): 3 things not
+checked``. How far is the last bracket before the colon and holds no bracket, so a part's word stays in the name
+(WP7.66: the old pattern read "Route 2" with the rest as how far, and "Go to Route 2: 3 things not checked" was
+offered, ``reachable`` true, and taken at turn 5476 of the Luna game, for a part no way used reaches)."""
 
 _COORD = re.compile(r"\((\d+),(\d+)\)")
 _STEPS_NOTE = re.compile(r"\s*\((?:\d+ steps? from here|where you stand|no way found from here)[^()]*\)$")
@@ -82,7 +89,8 @@ def _lower_first(text: str) -> str:
 
 
 def _way_known(source: str, default: bool | None) -> bool | None:
-    if NO_WAY in source or "no way there known" in source or "cannot be reached" in source:
+    if NO_WAY in source or "no way there known" in source or "cannot be reached" in source \
+            or NOT_REACHED in source:
         return False
     if re.search(r"steps? from here|where you stand|through \d+ exits?|exits? away", source):
         return True
@@ -125,7 +133,8 @@ def target_candidate(line: str | None, location: str | None, prompt_text: str = 
         coord = f"({m.group(1)},{m.group(2)})"
         return _item("target", f"Go to {coord} in {place}: ground you have not walked", line, "target line",
                      location, coord, reach)
-    m = re.match(r"Nothing left here\. In (.+?) \((.*)\): (.+?)\.?$", line)
+    m = re.match(r"Nothing left here\. In ([^()]+? \((?:[\w-]+ part|part around \(\d+,\d+\))\)) \((.*)\): (.+?)\.?$",
+                 line) or re.match(r"Nothing left here\. In (.+?) \((.*)\): (.+?)\.?$", line)   # with its part (WP7.66)
     if m:
         name = _full_name(m.group(1), location, prompt_text)
         return _item("target", f"Go to {name}: {m.group(3)}", line, "target line", name, None, reach)
@@ -189,11 +198,11 @@ def untried_candidates(text: str | None, location: str | None, prompt_text: str 
             continue
         if s.startswith("Elsewhere, nearest first: "):
             for part in _top_split(body[len("Elsewhere, nearest first: "):], ["; "]):
-                m = re.match(r"in (.+?) \((.+?)\): (.+)$", part.strip())
-                if not m or "no way there known" in m.group(2):
+                m = _ELSEWHERE.match(part.strip())
+                if not m or "no way there known" in m.group("far") or NOT_REACHED in m.group("far"):
                     continue
-                name = _full_name(m.group(1), location, prompt_text)
-                out.append(_item("elsewhere", f"Go to {name}: {m.group(3)}", part.strip(), "untried list",
+                name = _full_name(m.group("name"), location, prompt_text)
+                out.append(_item("elsewhere", f"Go to {name}: {m.group('what')}", part.strip(), "untried list",
                                  name, None, _way_known(part, default)))
             continue
         m = re.match(r"How far this place goes to the (.+) has not been seen$", body)

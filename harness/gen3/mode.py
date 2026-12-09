@@ -629,6 +629,10 @@ DEMONSTRATION_TYPES = BATTLE_TYPE_OLD_MAN_TUTORIAL | BATTLE_TYPE_POKEDUDE
 # struct BattlePokemon gBattleMons[4] (include/battle.h): u16 moves[4] at +0x0C
 BATTLE_MON_SIZE = 0x58
 BATTLE_MON_MOVES = 0x0C
+BATTLE_MON_PP = 0x24            # u8 pp[4]
+STRUGGLE_LINE = "every move has 0 PP: FIGHT uses STRUGGLE at once, with no move list"
+"""The action menu's line in place of "FIGHT opens the move list with the cursor on X" when every move the battler
+knows has 0 PP (``AreAllMovesUnusable``: the game runs ``BattleScript_NoMovesLeft`` and Struggle, WP7.66)."""
 BATTLE_MOVE_SIZE = 12
 BATTLE_MOVE_TYPE = 0x02
 BATTLE_MOVE_COUNT = 355
@@ -1654,10 +1658,16 @@ def _fight_cursor_line(sig: _Signals, battler: int) -> str | None:
     and when a Pokémon is sent in (SwitchInClearSetData, FaintClearSetData, HandleAction_Switch),
     so FIGHT opens the list on the move the cursor was left on last in this battle. The move
     comes from gBattleMons[battler].moves, which the move list is filled from."""
+    base = sig.a.battle_mons + BATTLE_MON_SIZE * battler
+    moves = struct.unpack("<4H", sig.bridge.read_range(base + BATTLE_MON_MOVES, 8))
+    pp = sig.bridge.read_range(base + BATTLE_MON_PP, 4)
+    if any(moves) and all(pp[i] == 0 for i in range(4) if moves[i]):
+        # WP7.66: with no PP left in any move the game opens no move list: FIGHT uses Struggle at once
+        # (HandleTurnActionSelectionState: AreAllMovesUnusable). Luna sent FIGHT then a move ~70 times.
+        return STRUGGLE_LINE
     cursor = sig.bridge.read8(sig.a.move_cursor + battler)
     if not 0 <= cursor < 4:
         return None
-    moves = struct.unpack("<4H", sig.bridge.read_range(sig.a.battle_mons + BATTLE_MON_SIZE * battler + BATTLE_MON_MOVES, 8))
     if not moves[cursor]:
         return None
     return "FIGHT opens the move list with the cursor on %s" % sig.profile.move_rom_names.get(

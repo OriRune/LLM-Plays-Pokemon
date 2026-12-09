@@ -52,6 +52,11 @@ words still finds the part. Since WP7.55 a map's parts follow the still objects 
 (``parts.py``, "Objects"), so the links are built again whenever ``PartsBook.version`` changes
 (``_sig``): Cerulean City's back yard, behind the small tree (26,32), is a part of its own, reached
 through House 2's door and the hole in its back wall.
+
+A part of the current map that a walk over a ledge leads into, with no exit (Route 24's north-east part into its
+west part), is reached by that walk: ``toward(..., walks=True)`` gives a ``K_WALK`` link with 0 exits to go, whose
+tiles are the part's ground, and the executor walks onto the nearest (WP7.66; before, go_to said "No way on to
+Route 24 (west part) is known from here").
 """
 from __future__ import annotations
 
@@ -70,6 +75,11 @@ nor the lab among them, and the model took it that the lab was not a place it kn
 _PART_NOTE = re.compile(r"(part(?: around \(\d+,\d+\))?)\s*[:;,][^()]*\)\s*$")
 """The words an ambiguous go_to adds after a part's name (``: 3 exits away``), dropped from a name sent
 back with them (WP7.43)."""
+
+
+K_WALK = "walk"
+"""``Link.kind`` of the way into another part of the same map that a walk takes over a ledge, with no exit
+(``PlaceGuide.toward``, WP7.66). Never in ``links``: made only when that part is the place sent."""
 
 
 def _order(node: tuple[str, int | None]) -> tuple[str, int]:
@@ -342,10 +352,12 @@ class PlaceGuide:
             return tiles
         return {t for t in tiles if mp.part_of(t) in parts}
 
-    def toward(self, here: str, goals) -> list[tuple[int, Link]]:
+    def toward(self, here: str, goals, walks: bool = False) -> list[tuple[int, Link]]:
         """The links the player can take from where they stand on map ``here`` (their part, and the parts a
         walk from it leads into) that are a first step of a shortest known way to one of ``goals`` (map
-        keys, or (map, part) nodes), as (exits to go after it, link), fewest first, then reading order."""
+        keys, or (map, part) nodes), as (exits to go after it, link), fewest first, then reading order.
+        ``walks``: when a goal part is one a walk over a ledge leads into from here, with no exit, a ``K_WALK``
+        link into it, with 0 exits to go (WP7.66; ``resolve`` and ``next_place``, for go_to); else none."""
         nodes = set()
         for g in goals:
             nodes |= set(self.nodes_of(g)) if isinstance(g, str) else {tuple(g)}
@@ -354,10 +366,31 @@ class PlaceGuide:
         walk = self._search({start}, {n: [e for e in outs if e[1] == 0] for n, outs in self._edges().items()})
         if start not in hops:
             return []
+        if hops[start] == 0 and start not in nodes:
+            if not walks:
+                return []
+            # WP7.66: the place is a part of this map a walk leads into, over a ledge, with no exit at all
+            # (Route 24's north-east part jumps a ledge into its west part): the walk itself is the way
+            return [(0, link) for link in self._walk_links(here, start, nodes, walk)]
         options = [(hops[link.dest_node] + 1, link) for link in self.links_of(here)
                    if link.node in walk and link.dest_node in hops and hops[link.dest_node] + 1 == hops[start]]
         options.sort(key=lambda o: (o[0], o[1].tiles[0][1], o[1].tiles[0][0]))
         return options
+
+    def _walk_links(self, here: str, start, nodes, walk) -> list[Link]:
+        """A ``K_WALK`` link per part of ``nodes`` on map ``here`` that a walk from ``start`` (over ledges, no exit)
+        leads into: its tiles are that part's ground, to walk onto (``Executor._go``)."""
+        book = self._book()
+        mp = book.of(here) if book is not None else None
+        if mp is None:
+            return []
+        out = []
+        for key, p in sorted((n for n in nodes if n in walk and n[0] == here and n[1] is not None), key=_order):
+            if 0 <= p < len(mp.parts):
+                word = self.part_word(here, p) or mp.parts[p].word
+                tiles = tuple(sorted(mp.parts[p].tiles, key=lambda t: (t[1], t[0])))
+                out.append(Link(here, here, K_WALK, None, tiles, f"ground of the {word}", start[1], p))
+        return out
 
     def hops_to(self, goals: frozenset[str]) -> dict[str, int]:
         """Exits to go from each map that has a known way to one of ``goals`` (0 for the goals); for a map
@@ -441,7 +474,7 @@ class PlaceGuide:
                               note=note)
         # Only links that bring the place closer (a shortest chain): a detour through a side room
         # would come back to the same exit on the next go_to.
-        options = self.toward(here, nodes)
+        options = self.toward(here, nodes, walks=True)
         if not options:
             return Resolution(query, here, "no_route", goal=goal, goal_keys=goals, goal_nodes=nodes,
                               goal_tiles=tiles, note=note)
@@ -559,7 +592,7 @@ class PlaceGuide:
         """From map ``here`` (not one of ``goals``: map keys, or the (map, part) nodes of
         ``Resolution.goal_nodes``): (exits still to go, the full name of the next place on the way, with
         its part when that map is spoken of as parts), or None when no way on is known."""
-        steps = self.toward(here, goals)
+        steps = self.toward(here, goals, walks=True)
         if not steps:
             return None
         return steps[0][0], self.node_name(steps[0][1].dest_node)
@@ -571,3 +604,8 @@ class PlaceGuide:
 
 def is_edge(link: Link) -> bool:
     return link.kind == K_EDGE
+
+
+def is_walk(link: Link | None) -> bool:
+    """A ``K_WALK`` link: no exit, a walk over a ledge into another part of the same map (WP7.66)."""
+    return link is not None and link.kind == K_WALK

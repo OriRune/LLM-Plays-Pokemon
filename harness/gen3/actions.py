@@ -643,7 +643,9 @@ Why no way was found
 
 A walk_to that finds no way, and a go_to that can reach none of its exits, say why
 (``pathfind.why_no_way``): what stands at a named tile is in the way (a way exists without
-the people; the tile is named when one of them alone closes it); the tile cannot be stood on and no tile next to it can be reached, with the nearest
+the people; the tile is named when one of them alone closes it, and since WP7.66 every one that alone does, a
+tree or a rock first, at most ``pathfind.MAX_BLOCKERS``: "the way opens if any one of these is gone: a small tree
+is on (30,3); a person (camper) stands on (28,4)"); the tile cannot be stood on and no tile next to it can be reached, with the nearest
 tile within ``pathfind.NEAR_TILES`` that can; or the tile can be stood on but nothing on this map
 connects it to the player. ``details['walks']`` has ``why`` and ``near``.
 
@@ -925,7 +927,7 @@ import json
 import re
 import struct
 import unicodedata
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace as _replace
 from typing import Any, Callable, Sequence
 
 from PIL import Image
@@ -937,13 +939,14 @@ from harness.gen3 import parts as _parts
 from harness.gen3 import pathfind
 from harness.gen3.explore import (K_DOOR, K_EDGE, K_ENTRANCE, K_MAT, K_STAIRS, REPEAT_PASSES, WAY_BACK_USES, Explorer,
                                   _shortener)
-from harness.gen3.places import PlaceGuide, is_edge
+from harness.gen3.places import PlaceGuide, is_edge, is_walk
 from harness.gen3.tilemap import (AVATAR_FLAG_BIKE, AVATAR_FLAG_SURFING, AVATAR_FLAGS, AVATAR_OBJECT_ID, COUNTER, DOOR,
-                                  MAP_OFFSET, OBJ_CURRENT, OBJ_CURRENT_BEHAVIOR, OBJ_FACING, OBJ_FLAGS0, OBJ_GRAPHICS_ID,
+                                  MAP_OFFSET, OBJ_CURRENT, OBJ_MAP_GROUP, OBJ_MAP_NUM, OBJ_CURRENT_BEHAVIOR, OBJ_FACING, OBJ_FLAGS0, OBJ_GRAPHICS_ID,
                                   OBJ_LOCAL_ID, OBJECT_EVENTS_COUNT, OBJECT_EVENT_SIZE, PRESS_WARP, SPIN_STOP, STEP_WARP, _JUMP_FROM, _behaviors,
-                                  _field_tables, blocked_note, facing_note, flash_level, object_at, on_tile_words,
-                                  way_back_exit, STAND_ON_WORDS)
+                                  _field_tables, blocked_note, facing_note, flash_level, object_at, object_word, on_tile_words,
+                                  way_back_exit, STAND_ON_WORDS, VIEW_DOWN, VIEW_LEFT, VIEW_RIGHT, VIEW_UP)
 from harness.gen3.act_watch import elevator_sentence, pc_sentences, read_watch
+from harness.gen3.ground import GroundWatch
 from harness.gen3.facts import BADGE_NAMES, Facts, fingerprint, place_label, read_facts
 from harness.gen3.party import _display_name
 from harness.gen3.mode import (ADVANCE_TEXT, BATTLE, COLUMN, MAP, MAP_GRID_HEIGHT, MAP_GRID_WIDTH, OVERWORLD,
@@ -1588,6 +1591,8 @@ class WalkRun:
             out["near"] = None if self.why.near is None else list(self.why.near)
             if self.why.on_target:
                 out["on_target"] = True
+            if len(self.why.blockers) > 1:
+                out["blockers"] = [list(t) for t in self.why.blockers]
         if self.size is not None:
             out["size"] = list(self.size)
         if self.moved is not None:
@@ -1916,8 +1921,9 @@ TYPE_ENDINGS = ("typed", "no_screen", "refused", "stuck", "stopped")
 #: (no menu to choose from is on screen), ``refused`` (the name matches no entry, or several),
 #: ``stuck`` (the cursor did not get to the entry), ``stopped`` (a stop event while moving to it),
 #: ``encore`` (a move named right after FIGHT, which under Encore used its move at once: nothing to
-#: press, WP7.36), ``pocket`` (the name was a bag pocket's, and the bag now shows it: no A, WP7.41).
-CHOOSE_ENDINGS = ("chosen", "no_menu", "refused", "stuck", "stopped", "encore", "pocket")
+#: press, WP7.36), ``pocket`` (the name was a bag pocket's, and the bag now shows it: no A, WP7.41),
+#: ``struggle`` (a move named right after FIGHT with no PP left in any move: FIGHT used Struggle at once, WP7.66).
+CHOOSE_ENDINGS = ("chosen", "no_menu", "refused", "stuck", "stopped", "encore", "pocket", "struggle")
 
 
 def normal_name(text: str) -> str:
@@ -1946,15 +1952,17 @@ def pocket_named(menu: Menu, name: str) -> int | None:
 def match_choice(choices: Sequence[Choice], name: str) -> tuple[str, list[int]]:
     """Which entries ``name`` means: ``("found", [i])``, ``("ambiguous", [i, j, ...])`` or
     ``("unknown", [])``. In order, the first rule that finds any: the whole line as the menu lists
-    it ("POTION x5"), the label ("tackle", "Poke Ball"), a label that starts with the name, a label
-    that holds it. Several entries that read the same (two stacks of one item) are one."""
+    it ("POTION x5"), the label ("tackle", "Poke Ball"), a label that starts with the name, a line that
+    starts with it as whole words ("DIGLETT Lv15" for "DIGLETT Lv15 HP 32/32", WP7.66: Luna sent it six times on
+    a party list of two Digletts and was told it was no entry), a label that holds it. Several entries that read
+    the same (two stacks of one item) are one."""
     n = normal_name(name)
     if not n:
         return "unknown", []
     labels = [normal_name(c.label) for c in choices]
     lines = [normal_name(c.line) for c in choices]
     for test in (lambda i: lines[i] == n, lambda i: labels[i] == n, lambda i: labels[i].startswith(n),
-                 lambda i: n in labels[i]):
+                 lambda i: lines[i].startswith(n + " "), lambda i: n in labels[i]):
         found = [i for i in range(len(choices)) if test(i)]
         if found:
             if len({lines[i] for i in found}) > 1:
@@ -2051,12 +2059,16 @@ class Executor:
         self._acts = 0                            # acts run, for "the place you just left"
         self._left: dict[tuple[tuple[int, int], str | None], int] = {}   # (map (group, number), part word) -> the act that left it last
         self._end: tuple[int, int, int, int] | None = None   # (group, number, x, y) where the last act ended
+        self.ground = GroundWatch(bridge, profile)
+        """The current map's blocks around each act, for "The ground changed here" and "Since you were last
+        here" (WP7.65); the adapter gives it the exploration memory's record of each map (``memory``)."""
 
     def forget_text_boxes(self) -> None:
         """A state was loaded: no box has been reported and no conversation is going on; no place
         was just left (see "Feedback line")."""
         self._box_on_screen = self._talk_mode = None
         self._left, self._end = {}, None
+        self.ground.forget()
 
     # -- reading -------------------------------------------------------------------
 
@@ -2076,6 +2088,8 @@ class Executor:
             f = read_facts(self.bridge, self.profile)
         if f.mode_state.mode == OVERWORLD:
             self._talk_mode = None      # the player is free: the next box starts a new conversation
+        if not f.retry_advised:
+            self.ground.note(f.mode_state)      # the map's blocks as last seen (WP7.65)
         return f, not f.retry_advised
 
     def picture(self) -> bytes:
@@ -2494,6 +2508,8 @@ class Executor:
         unreadable = 0 if cleared else 1
         start_facts = before
         watch0 = read_watch(self.bridge, self.profile)        # WP2.28: elevator doors, a Pokémon sent to the PC
+        self.ground.begin(before.mode_state)                  # WP7.65: the ground a script opens or closes
+        clear0 = read_clearables(self.bridge, self.profile)   # WP7.66: a tree cut, a rock smashed
         watching = self.on_text_box is not None
         self._reported = ({self._box_on_screen} if self._box_on_screen else set()) if watching else None
         log = TextLog(before.mode_state, limit=AUTO_MAX_SEEN_TEXTS if auto_advance_text else MAX_SEEN_TEXTS,
@@ -2572,7 +2588,22 @@ class Executor:
                 ran.append(button)
                 before, cleared, event = self._choose(c, index, before, cleared, log, settles, records)
                 unreadable += c.unreadable
-                encored = fight_under_encore(c.records[-1]) if c.ended == "chosen" and c.records else None
+                struggler = fight_struggles(c.records[-1]) if c.ended == "chosen" and c.records else None
+                encored = fight_under_encore(c.records[-1]) if c.ended == "chosen" and c.records \
+                    and struggler is None else None
+                if struggler is not None:
+                    # No PP left in any move: FIGHT used Struggle at once, and a move named next was that
+                    # choice (WP7.66; Luna T5165 to T5871: 'could not choose "CUT" because no menu is open').
+                    if index < len(buttons) - 1 and isinstance(buttons[index + 1][0], Choose) \
+                            and (_move_named(struggler, buttons[index + 1][0].name) is not None
+                                 or normal_name(buttons[index + 1][0].name) == "struggle"):
+                        index += 1
+                        m = ChooseRun(len(chooses), buttons[index][1], buttons[index][0].name, ended="struggle",
+                                      detail=c.detail, label="STRUGGLE")
+                        chooses.append(m)
+                        ran.append(buttons[index][0])
+                        if normal_name(m.name) != "struggle":
+                            timeline.append(m)          # a move of its own: say it was not used
                 if encored is not None:
                     # FIGHT under Encore used the move at once: a move named next was that choice (WP7.36).
                     c.encore = encored.encored_move
@@ -2861,6 +2892,10 @@ class Executor:
         moved = _script_moved_sentence(all_records, before)
         if moved:
             feedback += " " + moved
+        ground = self.ground.end([f"{f.snapshot.map_group}.{f.snapshot.map_num}" for r in all_records
+                                  for f in (r.before, r.after)], before.mode_state)
+        if ground:
+            feedback += " " + ground        # WP7.65
         refused = next((t for t in map(_refusal_sentence, detours) if t), None)
         if refused:                  # only with walk_around on: without it no detour is considered
             feedback += " " + refused
@@ -2891,6 +2926,11 @@ class Executor:
                                  lambda g, n: place_label(self.profile.map_name(g, n)))
         for sentence in ([ride] if ride else []) + pc_sentences(self.bridge, self.profile, watch0, watch1):
             feedback += " " + sentence
+        gone = _cleared_sentences(clear0, read_clearables(self.bridge, self.profile), before)
+        for sentence in gone:          # WP7.66: a tree cut, a rock smashed
+            feedback += " " + sentence
+        if gone:
+            details["cleared"] = gone
         if chooses and chooses[-1].cut and chooses[-1].ended == "chosen":
             feedback += " " + _cut_sentence(chooses[-1])
         elif not_run and stopper is not None:
@@ -3110,7 +3150,20 @@ class Executor:
         note = blocked_note(self.bridge, self.profile, button.value.lower(), facts.mode_state, names=self._names())
         if note is not None and note.startswith("Water is in the way") and surf_usable(facts):
             note += " You face it now: press A to Surf."
+        dx, dy = DIRECTIONS.get(button, (0, 0))
+        again = self._regrown(facts, (facts.snapshot.x + dx, facts.snapshot.y + dy)) if (dx or dy) else None
+        if note is not None and again:
+            note += " " + again
         return note
+
+    def _regrown(self, facts: Facts, tile: tuple[int, int]) -> str | None:
+        """The memory's sentence on a tree cut (a rock smashed) at ``tile`` before that stands again
+        (``Explorer.regrown``, WP7.66), or None."""
+        memory = self.memory
+        if memory is None or not hasattr(memory, "regrown"):
+            return None
+        s = facts.snapshot
+        return memory.regrown(f"{s.map_group}.{s.map_num}", tile)
 
     def _names(self) -> dict[int, str] | None:
         """``person_names()``, or None when nobody set it."""
@@ -3186,6 +3239,31 @@ class Executor:
             if memory is not None:
                 walk.over_stop_words = memory.stop_words(f"{snapshot.map_group}.{snapshot.map_num}", over)
         return planned.route
+
+    def _why(self, terrain: "pathfind.Terrain", start: tuple[int, int], elevation: int,
+             target: tuple[int, int]) -> "pathfind.NoWay":
+        """``pathfind.why_no_way`` with each single blocker named as the game shows it (WP7.66): a
+        small tree, a cracked rock or a boulder (``clue_watch.BLOCKER_THINGS``, which a field move clears)
+        first, then the others in the planner's order, at most ``pathfind.MAX_BLOCKERS``."""
+        why = pathfind.why_no_way(terrain, start, elevation, target)
+        if len(why.blockers) < 2:
+            return why
+        from harness.gen3.clue_watch import BLOCKER_THINGS
+        found = []
+        fixed = {b.current: b.gfx for b in pathfind.fixed_bodies(terrain)}
+        for i, tile in enumerate(why.blockers):
+            try:
+                what = object_at(self.bridge, self.profile, *tile)
+                if what is None and fixed.get(tile, -1) >= 0:      # a tree or rock off the screen: its template
+                    what = object_word(self.bridge, self.profile, fixed[tile])
+            except Exception:          # a made-up bridge (tests)
+                what = None
+            clears = (what is not None and what[0] in BLOCKER_THINGS) or (what is None and tile in fixed)
+            found.append((not clears, i, tile, what))
+        found.sort(key=lambda f: f[:2])
+        found = found[:pathfind.MAX_BLOCKERS]
+        return _replace(why, near=found[0][2], blockers=tuple(f[2] for f in found),
+                                   words=tuple(on_tile_words(f[3], f[2]) for f in found))
 
     def _no_way_notes(self, walk: WalkRun, key: str, here: tuple[int, int]) -> None:
         """What the memory adds to a walk_to that found no way from the start (see "Why no way was
@@ -3265,7 +3343,7 @@ class Executor:
                 walk.warp = "stairs"        # side stairs (the bedroom's), not an exit mat
         if route is None:
             walk.ended = "no_way"
-            walk.why = pathfind.why_no_way(terrain, (s.x, s.y), terrain.player_elevation, target)
+            walk.why = self._why(terrain, (s.x, s.y), terrain.player_elevation, target)
             self._no_way_notes(walk, f"{s.map_group}.{s.map_num}", (s.x, s.y))
             return before, cleared, WALK_FAILED
         self._take(walk, route)
@@ -3299,7 +3377,7 @@ class Executor:
                 walk.ended = "no_way"
                 # WP2.17: said as for a walk that found none from the start ("what stands at (15,69)
                 # is in the way": a Cut tree on Route 2, H T228 to T239)
-                walk.why = pathfind.why_no_way(terrain, here, elevation, walk.aim)
+                walk.why = self._why(terrain, here, elevation, walk.aim)
                 return False
             route, queue = again, list(again.steps)
             self._take(walk, again)
@@ -3427,6 +3505,9 @@ class Executor:
             toward = _toward(walk.end, walk.aim) or before.snapshot.facing
             walk.target_note = blocked_note(self.bridge, self.profile, toward, before.mode_state, target=True,
                                             names=self._names())
+            again = self._regrown(before, tuple(walk.aim))
+            if walk.target_note and again:
+                walk.target_note += " " + again
         return before, cleared, None
 
     def _explore(self, ex: ExploreRun, index: int, before: Facts, cleared: bool, log: TextLog,
@@ -3594,7 +3675,12 @@ class Executor:
         # player reach in the fewest steps (an edge is walked onto, then crossed with one press).
         terrain = self._terrain()
         self._avoid(go, terrain, s)
-        best = choose_exit(terrain, (s.x, s.y), terrain.player_elevation, res.options, go.stops)
+        if is_walk(res.options[0][1]):
+            # WP7.66: the place is a part of this map a walk over a ledge leads into (no exit): walk onto its
+            # nearest ground. Before, "No way on to Route 24 (west part) is known from here" (Luna T6049, T6225).
+            best = walk_into(terrain, (s.x, s.y), terrain.player_elevation, [o[1] for o in res.options])
+        else:
+            best = choose_exit(terrain, (s.x, s.y), terrain.player_elevation, res.options, go.stops)
         if best is None and surf_usable(before):
             # WP7.64: no way on foot (or on the water the player is on) to any first exit, but one with Surf: the
             # walk goes to the shore (``_walk``'s fall-back) and says how to go on (sol T3591, terra T3216)
@@ -3607,7 +3693,7 @@ class Executor:
         if best is None:
             link = res.options[0][1]
             go.link, go.toward, go.ended = link, self.places.node_name(link.dest_node), "no_way"
-            go.why = pathfind.why_no_way(terrain, (s.x, s.y), terrain.player_elevation, link.tiles[0])
+            go.why = self._why(terrain, (s.x, s.y), terrain.player_elevation, link.tiles[0])
             return before, cleared, WALK_FAILED
         _, _, link, tile = best
         go.link, go.toward, go.target = link, self.places.node_name(link.dest_node), tile
@@ -3633,6 +3719,9 @@ class Executor:
             go.reached = self.places.arrived(now, res, (after.x, after.y))
             if not go.reached:
                 go.next_up = self.places.next_place(now, res.goal_nodes or res.goal_keys)
+        elif event is None and is_walk(link):
+            after = before.snapshot
+            go.reached = self.places.arrived(f"{after.map_group}.{after.map_num}", res, (after.x, after.y))
         elif event is None and go.pads:
             # WP7.64: a warp pad of this map took the player into another part of it (a link of the same map)
             after = before.snapshot
@@ -4064,7 +4153,11 @@ def _cursor_toward(menu: Menu, at: int, tried: set[Button]) -> Button | None:
 
 
 def _offered(menu: Menu) -> list[str]:
-    """The entries a refused choose names: the menu's own, then the other pockets' items."""
+    """The entries a refused choose names: the menu's own, then the other pockets' items. Their labels, or
+    their whole lines when two labels read the same (a party of two Digletts: "DIGLETT Lv15 HP 32/32", WP7.66)."""
+    labels = [normal_name(c.label) for c in menu.choices]
+    if len(set(labels)) < len(labels):
+        return [c.line for c in menu.choices]
     return [c.label for c in menu.choices]
 
 
@@ -4130,6 +4223,24 @@ def choose_exit(terrain: "pathfind.Terrain", start: tuple[int, int], level: int,
             if best is None or mine < rank:
                 best, rank = (hops, len(route.steps), link, tile), mine
     return best
+
+
+def walk_into(terrain: "pathfind.Terrain", start: tuple[int, int], level: int,
+              links: list[Any]) -> tuple[int, int, Any, tuple[int, int]] | None:
+    """``choose_exit`` for ``places.K_WALK`` links (WP7.66): the ground of the part each leads into that the
+    player can stand on and reaches in the fewest steps (ties: the top-left), as ``(0, steps, link, tile)``,
+    or None when the walk reaches none of it now (someone in the way)."""
+    reach = pathfind.Distances(terrain, start, level)
+    best = None
+    for link in links:
+        for tile in link.tiles:
+            found = reach.tiles.get(tile)
+            if not found or pathfind.target_kind(terrain, tile, level) != "arrive":
+                continue
+            key = (found[0][0], tile[1], tile[0])
+            if best is None or key < best[0]:
+                best = (key, link, tile)
+    return None if best is None else (0, best[0][0], best[1], best[2])
 
 
 def _busy_reason(ms: ModeState, cleared: bool) -> str:
@@ -4418,6 +4529,9 @@ def _event_of_press(r: PressRecord) -> _Seg:
         seg = _easy_chat_event(r)
         if seg is not None:
             return seg
+    struggle = _struggle_words(r)
+    if struggle is not None:
+        return struggle
     encore =_encore_words(r)
     if encore is not None:
         return encore
@@ -4521,6 +4635,49 @@ def fight_under_encore(r: PressRecord):
     if r.after.mode_state.detail == "battle_move_menu":
         return None
     return encored_battler(r.before)
+
+
+def struggling_battler(facts: Facts):
+    """The player's battler on the field none of whose moves has PP left, in ``facts``, or None (WP7.66): FIGHT
+    then uses Struggle at once (``AreAllMovesUnusable``; Disable, Taunt and the like are not read)."""
+    battle = facts.battle
+    if battle is None:
+        return None
+    return next((b for b in battle.player if not b.absent and any(m.id for m in b.moves)
+                 and all(m.pp == 0 for m in b.moves if m.id)), None)
+
+
+def fight_struggles(r: PressRecord):
+    """The battler whose empty moves made press ``r`` (A on FIGHT in the battle menu) use Struggle at once, or
+    None: the game opens no move list then (``HandleTurnActionSelectionState`` runs ``BattleScript_NoMovesLeft``,
+    "X has no moves left!", before Encore is looked at)."""
+    mb = r.before.mode_state
+    if r.button != Button.A or mb.detail != "battle_action_menu" or cursor_label(mb.text) != "FIGHT":
+        return None
+    if r.after.mode_state.detail == "battle_move_menu":
+        return None
+    return struggling_battler(r.before)
+
+
+def _struggle_words(r: PressRecord) -> _Seg | None:
+    """A on FIGHT with no PP left in any move: "chose FIGHT: VENUSAUR has no PP left in any move, so FIGHT used
+    STRUGGLE at once, with no move list" and what came of it (WP7.66, as Encore's words, WP7.36). Before, the
+    press read "battle text appeared", and a move chosen after it 'could not choose "CUT" because no menu is
+    open' (Luna, T5165 to T5871)."""
+    b = fight_struggles(r)
+    if b is None:
+        return None
+    text = f"chose FIGHT: {b.nickname} has no PP left in any move, so FIGHT used STRUGGLE at once, with no move list"
+    why = _not_used_words(r)
+    if why:
+        text = f"chose FIGHT: {b.nickname} has no PP left in any move, so FIGHT chose STRUGGLE at once, with no " \
+               f"move list, but {why}"
+    seg = _event_of(r)
+    if seg.kind == "turn":
+        text += ", and the turn played out"
+    elif seg.kind not in ("nothing", "pressed") and not (seg.kind == "open" and seg.phrase == "battle text appeared"):
+        text += f", then {_phrase(seg, {})}"
+    return _Seg("chose", text, button=r.button)
 
 
 def _move_named(b, name: str) -> int | None:
@@ -5769,6 +5926,10 @@ def _why_words(why: "pathfind.NoWay | None", tile: str | None) -> str:
     if why.reason == "people":
         if why.near and why.on_target and tile is not None:
             return f": {tile} itself was not free: someone was stepping off it to ({why.near[0]},{why.near[1]})"
+        if len(why.blockers) > 1:
+            # WP7.66: every one whose absence alone opens the way, a tree or a rock first
+            things = why.words or tuple(f"something stands on ({x},{y})" for x, y in why.blockers)
+            return ": the way opens if any one of these is gone: " + "; ".join(things)
         if why.near:
             return f": what stands at ({why.near[0]},{why.near[1]}) is in the way"
         return ": someone or something standing on the way blocks it"
@@ -5948,6 +6109,8 @@ def _choose_phrase(c: ChooseRun) -> str:
     name = c.name
     if c.ended == "no_menu":
         return f'could not choose "{name}" because {c.reason}'
+    if c.ended == "struggle":         # only when it named a move of its own (WP7.66)
+        return f'"{name}" was not used: no move has PP left, so FIGHT used STRUGGLE'
     if c.ended == "encore":           # only when it named another move than the one Encore forced (WP7.36)
         return f'"{name}" was not used: under Encore only {c.encore} can be'
     if c.ended == "refused":
@@ -6217,6 +6380,8 @@ def _go_phrase_core(w: GoRun) -> str:
         if w.next_up is None:
             return f"{line}. No way on to {g} is known from here"
         left, nxt = w.next_up
+        if left == 0:            # a walk over a ledge leads into it (WP7.66)
+            return f"{line}. {g} is a walk from here, with no exit: send the same go_to again to go on"
         if left <= 1:
             return f"{line}. {g} is through the next exit: send the same go_to again to go on"
         return f"{line}. On the way to {g}: next through {there(nxt)}. Send the same go_to again to go on"
@@ -6227,9 +6392,14 @@ def _go_phrase_core(w: GoRun) -> str:
         if w.next_up is None:
             return f"{line}. No way on to {goal} is known from here"
         left, nxt = w.next_up
+        if left == 0:
+            return f"{line}. {goal} is a walk from here, with no exit: send the same go_to again to go on"
         if left <= 1:
             return f"{line}. {goal} is through the next exit: send the same go_to again to go on"
         return f"{line}. On the way to {goal}: next through {short(nxt)}. Send the same go_to again to go on"
+    if w.ended == "arrived" and is_walk(w.link):     # into a part of this place a ledge leads into (WP7.66)
+        line = f"walked {steps} to {end}, into {goal}" if n else f"stepped into {goal} at {end}"
+        return line if w.reached else f"{line}. No way on to {goal} is known from here"
     then = _walk_then(w)
     if w.ended == "no_way":
         if n == 0:
@@ -6489,6 +6659,49 @@ def _script_moved_sentence(records: list[PressRecord], end: Facts) -> str | None
     if since is None or since[:2] != (e.map_group, e.map_num) or since[2:] == (e.x, e.y):
         return None
     return f"The game moved you to ({e.x},{e.y})."
+
+
+def read_clearables(bridge, profile) -> dict[tuple[int, int, int], tuple[str, int, int]]:
+    """The loaded objects that a field move clears (a small tree, a cracked rock: ``explore.CLEARED_VERBS``; a
+    boulder that falls through a hole is told by the push, WP7.61), as (map group, map number, local id) -> (word,
+    x, y). Read from ``gObjectEvents``; never steps the emulator (WP7.66)."""
+    from harness.gen3.explore import CLEARED_VERBS
+    try:
+        raw = bridge.read_range(profile.symbol("gObjectEvents"), OBJECT_EVENT_SIZE * OBJECT_EVENTS_COUNT)
+        me = bridge.read8(profile.symbol("gPlayerAvatar") + AVATAR_OBJECT_ID)
+    except Exception:  # noqa: BLE001 - a made-up bridge (tests)
+        return {}
+    out = {}
+    words: dict[int, str] = {}
+    for k in range(OBJECT_EVENTS_COUNT):
+        base = k * OBJECT_EVENT_SIZE
+        if not raw[base + OBJ_FLAGS0] & 1 or k == me:
+            continue
+        gfx = raw[base + OBJ_GRAPHICS_ID]
+        if gfx not in words:
+            words[gfx] = object_word(bridge, profile, gfx)[0]
+        if words[gfx] not in CLEARED_VERBS:
+            continue
+        x, y = (v - MAP_OFFSET for v in struct.unpack_from("<hh", raw, base + OBJ_CURRENT))
+        out[(raw[base + OBJ_MAP_GROUP], raw[base + OBJ_MAP_NUM], raw[base + OBJ_LOCAL_ID])] = (words[gfx], x, y)
+    return out
+
+
+def _cleared_sentences(before: dict, after: dict, end: Facts) -> list[str]:
+    """"The small tree at (19,24) is gone." for each such object loaded when the act began and not at its end,
+    on the map the act ended on, out of battle, with its tile on the screen there (an object off the screen is
+    unloaded by walking away, not cleared) (WP7.66). Luna's game: "Chose CUT: the menu closed and you can move."
+    (T5485, T5587) and "Answered YES. ... and you can move again." (T5357) said nothing of the tree."""
+    if end.mode == BATTLE:
+        return []
+    e = end.snapshot
+    out = []
+    for (g, n, lid), (word, x, y) in sorted(before.items(), key=lambda i: (i[1][2], i[1][1])):
+        if (g, n) != (e.map_group & 0xFF, e.map_num & 0xFF) or (g, n, lid) in after:
+            continue
+        if -VIEW_LEFT <= x - e.x <= VIEW_RIGHT and -VIEW_UP <= y - e.y <= VIEW_DOWN:
+            out.append(f"The {word} at ({x},{y}) is gone.")
+    return out
 
 
 def _full(m) -> bool | None:

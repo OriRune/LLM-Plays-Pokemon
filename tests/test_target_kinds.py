@@ -242,7 +242,8 @@ def test_rom_on_b2f_the_line_names_nothing_past_the_fossils(adapter):
     assert "stairs or entrance (5,10), in the north-west part: not used yet; no way found from here" in o.explored_reach_text
     assert "no way you have used reaches the north-west part" in o.explored_reach_text
     r = adapter.act([action_from_json({"walk_to": [4, 10]}, "actions")], auto_advance_text=True)
-    assert r.feedback == ("Walked 14 of 33 steps toward (4,10), then no way on was found from (13,12): what "
-                          "stands at (13,7) is in the way.")
+    # WP7.66: either fossil gone opens the way, and both are named
+    assert r.feedback == ("Walked 14 of 33 steps toward (4,10), then no way on was found from (13,12): the way opens "
+                          "if any one of these is gone: a fossil is on (13,7); a fossil is on (14,7).")
     adapter.observe()
     assert adapter.target_text.startswith("Nothing left here. In Mt. Moon - 1F (2 exits away")

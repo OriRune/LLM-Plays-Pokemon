@@ -172,8 +172,10 @@ def test_rom_rows_past_route_2s_edge_and_the_tree_off_the_screen(bridge):
     # the Cut trees at (16,62) and (15,69) are not on the screen: no walk goes for the east strip
     r = _act(adapter, WalkTo(18, 49))
     # WP7.55: the trees standing close Route 2's strip behind them into a part of its own
-    assert r.feedback == ("No way to (18,49) was found from here: what stands at (16,62) is in the way. (18,49) is in "
-                          "the south-east part of this place: no way you have used reaches the south-east part.")
+    # WP7.66: either tree gone opens the way, and both are named, from their templates off the screen
+    assert r.feedback == ("No way to (18,49) was found from here: the way opens if any one of these is gone: a small "
+                          "tree is on (16,62); a small tree is on (15,69). (18,49) is in the south-east part of this "
+                          "place: no way you have used reaches the south-east part.")
     assert r.executed == (WalkTo(18, 49),) and adapter.observe().facts["y"] == 79
 
 

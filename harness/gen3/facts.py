@@ -419,9 +419,21 @@ def _facts_text(snap: Snapshot, mode: ModeState, location: str, party: tuple[Par
     lines.append(f"Bag: {_bag_text(snap)}")
     if safari is not None:
         lines.append(safari_text(safari))
-    lines.append(f"Has Pokédex: {_yes_no(snap.story.has_pokedex)}")
+    lines.append(f"Has Pokédex: {_dex_text(snap)}")
     lines.append(f"Has a Pokémon: {_yes_no(snap.story.starter_chosen)}")
     return "\n".join(lines)
+
+
+def _dex_text(snap: Snapshot) -> str:
+    """``yes (owned 5 kinds, seen 61)`` once the Pokédex is held: the save block's owned and seen flags as the
+    Pokédex's table of contents counts them, in its words ("Seen:", "Owned:"; ``reader.dex_counts``; checked
+    against that screen on the Luna game's turn-6150 save); ``no`` before (WP7.66: the Luna game spent its last
+    Poké Balls on kinds it had caught before while chasing "10 kinds", with the count only on the Pokédex
+    screen)."""
+    if not snap.story.has_pokedex:
+        return "no"
+    owned = snap.dex_owned
+    return f"yes (owned {owned} {'kind' if owned == 1 else 'kinds'}, seen {snap.dex_seen})"
 
 
 SAFARI_STEPS = 600

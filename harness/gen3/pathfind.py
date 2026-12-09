@@ -207,6 +207,9 @@ class Body:
     screen (one on the screen that is not loaded has been cut or smashed, as for ``fixed``). The planner's
     walks leave it soft; the exploration memory's readings close its tile (``explore.WayReader``,
     WP7.38)."""
+    gfx: int = field(default=-1, compare=False)
+    """The template's ``graphicsId`` for an object of ``Terrain.soft`` (``read_unloaded``), -1 otherwise: what an
+    object off the screen is, for "a small tree is on (16,62)" (WP7.66)."""
 
 
 def body_of(bodies, slot: int) -> Body | None:
@@ -404,7 +407,8 @@ def read_unloaded(bridge, profile) -> tuple[Body, ...]:
         off = not (-VIEW_LEFT <= x - px <= VIEW_RIGHT and -VIEW_UP <= y - py <= VIEW_DOWN)
         fixed = raw[base + TEMPLATE_GRAPHICS_ID] in FIXED_GFX and off
         still = off and raw[base + TEMPLATE_KIND] == 0 and raw[base + TEMPLATE_MOVEMENT_TYPE] not in MOVING_TYPES
-        out.append(Body((x, y), (x, y), raw[base + TEMPLATE_ELEVATION] & 0x0F, fixed=fixed, still=still))
+        out.append(Body((x, y), (x, y), raw[base + TEMPLATE_ELEVATION] & 0x0F, fixed=fixed, still=still,
+                        gfx=raw[base + TEMPLATE_GRAPHICS_ID]))
     return tuple(out)
 
 
@@ -1016,6 +1020,17 @@ class NoWay:
     """The place is dark and the planner kept to the ground seen (``Terrain.seen``, WP7.62)."""
     slope: bool = False
     """``not_standable``: the target is Cycling Road slope ground a bike let go on rolls down from (WP7.63)."""
+    blockers: tuple[tuple[int, int], ...] = ()
+    """``people``: every one whose absence alone opens the way (WP7.66), those that never walk away
+    (``Body.fixed``) first, then in ``bodies`` order; ``near`` is the first. Set only when there are two or
+    more such (one is ``near`` alone, as before). A caller may reorder them (``Executor._why``)."""
+    words: tuple[str, ...] = ()
+    """What stands on each of ``blockers``, as ``tilemap.on_tile_words`` says it, when a caller read
+    them (``Executor._why``); empty otherwise."""
+
+
+MAX_BLOCKERS = 3
+"""``why_no_way``'s answer names at most this many of the ones whose absence alone opens the way."""
 
 
 def why_no_way(terrain: Terrain, start: tuple[int, int], elevation: int, target: tuple[int, int]) -> NoWay:
@@ -1027,10 +1042,21 @@ def why_no_way(terrain: Terrain, start: tuple[int, int], elevation: int, target:
     terrain.bodies = tuple(b for b in bodies if b.current == target)   # whoever is the target stays
     try:
         if _search(terrain, start, elevation, target, None, None) is not None:
-            for body in bodies:        # the one whose absence alone opens the way, when there is one
+            # Every one whose absence alone opens the way (WP7.66: on Route 25 the item ball (26,2) is
+            # reached past the beaten camper at (28,4) or past the small tree at (30,3); only the camper
+            # was named, on 46 walks over 85 turns of the Luna game). Fixed ones (a tree, a rock) first.
+            alone = []
+            for body in sorted(bodies, key=lambda b: not b.fixed):
+                if body.current == target or any(b.current == body.current for b in alone):
+                    continue
                 terrain.bodies = tuple(b for b in bodies if b is not body)
-                if body.current != target and _search(terrain, start, elevation, target, None, None) is not None:
-                    return NoWay("people", body.current, on_target=body.previous == target)
+                if _search(terrain, start, elevation, target, None, None) is not None:
+                    if body.previous == target:        # stepping off the target itself: that is the answer
+                        return NoWay("people", body.current, on_target=True)
+                    alone.append(body)
+            if alone:
+                return NoWay("people", alone[0].current,
+                             blockers=tuple(b.current for b in alone) if len(alone) > 1 else ())
             return NoWay("people")
         free_kind = target_kind(terrain, target, elevation)
     finally:

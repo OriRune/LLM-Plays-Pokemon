@@ -383,6 +383,7 @@ class Gen3Adapter:
         self.tracker = MilestoneTracker()
         self.explorer = Explorer()
         self.explorer.parts = PartsBook.from_rom(bridge, self.profile)   # places of several parts (WP7.43)
+        self.executor.ground.memory = self.explorer.parts.objects      # each map's blocks when last seen (WP7.65)
         self.executor.places = PlaceGuide(self.explorer)   # go_to names places from this memory
         self.executor.part_of = self._set_part
         self.executor.explore_target = self._explore_target   # an explore walks to this memory's target (WP7.33)
