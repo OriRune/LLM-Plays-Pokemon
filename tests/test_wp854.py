@@ -191,3 +191,23 @@ def test_the_b8_battle_driven_through_act(rom_path):
     assert k.after_act(7804, LOGGED[0][1], ad.menu_picks())["decisions"][0]["decision"] == "match"
     ad.act([Press(Button.B)], auto_advance_text=True)
     assert ad.menu_picks() == []                                   # an act with no pick on the move list
+
+
+def test_memory_is_matched_without_the_said_line():
+    """The user's decision (Dec 8, 2026): the said line must not change which memory entries are shown; the probe
+    had found it did on 183 of 194 points, since memory is matched against the result text."""
+    from harness.core.memory import History, KnowledgeBase
+    from harness.core.prompt import build_prompt
+    from tests.test_prompt import make_config, observation as _observation
+
+    cfg = make_config(ram_facts=True, knowledge_base=True, notes=False)
+    kb = KnowledgeBase()
+    kb.write("water_gun_note", "WATER GUN works well on rock types", 1)
+    kb.write("route_note", "The north exit of the route leads to the cave", 1)
+    obs = _observation()
+    plain = "Pressed A: the turn played out."
+    with_line = plain + " Last turn you said WATER GUN; the press chose TACKLE."
+    shown = lambda p: "WATER GUN works well" in p.text
+    assert shown(build_prompt(cfg, "", obs, with_line, History.from_config(cfg), knowledge=kb))
+    assert not shown(build_prompt(cfg, "", obs, with_line, History.from_config(cfg), knowledge=kb,
+                                  memory_feedback=plain))

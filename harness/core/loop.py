@@ -1773,6 +1773,7 @@ class _Trial:
             plan=plan,
             plan_missing=plan_missing,
             goal_notes=goal_notes,
+            memory_feedback=self.feedback if said_shown else None,   # memory matched without the said line
             explore_offer=explore_offer,
             tips=[e.tip for e in tips_now],
             recaps=recap_section_lines(self.recap.recaps, self.config.prompt.recap_source,

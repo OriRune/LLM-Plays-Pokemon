@@ -1882,6 +1882,7 @@ def build_prompt(
     catch_facts: Mapping[str, Any] | None = None,
     remedy: str | None = None,
     matchup: dict[str, Any] | None = None,
+    memory_feedback: str | None = None,
 ) -> Prompt:
     """Assemble one turn's prompt. See the module docstring for the layout.
 
@@ -2020,7 +2021,10 @@ def build_prompt(
 
     if switches.knowledge_base:
         kb = knowledge if knowledge is not None else KnowledgeBase()
-        context = knowledge_context(switches, observation, feedback, seen_text)
+        # memory is matched on the result line as the game gave it: a line the core adds to it (said_vs_pressed,
+        # WP8.54) must not change which entries are shown (the user's decision, Dec 8, 2026)
+        context = knowledge_context(switches, observation, feedback if memory_feedback is None else memory_feedback,
+                                    seen_text)
         if claims is not None:
             claims.show = bool(getattr(switches, "claim_check", False) and switches.ram_facts)
         head += _knowledge_sections(
