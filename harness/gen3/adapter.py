@@ -221,7 +221,7 @@ from pathlib import Path
 from typing import Any, Sequence
 
 from harness.core.interfaces import ActResult, Action, Button, Hud, Observation, Scenario, TeamMember, WalkAround
-from harness.gen3.actions import Executor, Settle, box_text, frame_fingerprint
+from harness.gen3.actions import Executor, Settle, box_text, frame_fingerprint, surf_usable
 from harness.gen3.battlerecord import BattleRecord, with_lines
 from harness.gen3.catchfacts import lines as _catch_lines        # WP8.53
 from harness.gen3.menupicks import menu_now as _menu_now, picks as _menu_picks   # WP8.54
@@ -493,6 +493,8 @@ class Gen3Adapter:
             # meet and no story yet; the memories start with the first reading in the game world.
             self._reading = (facts, None)
             return
+        if self.explorer.parts is not None and facts.party:
+            self.explorer.parts.surf = surf_usable(facts)     # water joins ground in the parts (WP7.64)
         tm = read_tilemap(self.bridge, self.profile, facts.mode_state)
         size = map_size(self.bridge, self.profile) if tm is not None else None
         s = facts.snapshot
@@ -544,6 +546,10 @@ class Gen3Adapter:
             object.__setattr__(facts, "part", word)
             facts.data["part"] = word
 
+    def _surf(self) -> bool:
+        """The party can Surf (the parts' flag, set at each reading; WP7.64)."""
+        return bool(getattr(self.explorer.parts, "surf", False))
+
     def _dark_seen(self, key: str) -> frozenset | None:
         """While the place is dark (``tilemap.flash_level`` read now), the tiles of ``key`` seen so far, which the
         planner's walks keep to (WP7.62); None when it is lit."""
@@ -586,7 +592,7 @@ class Gen3Adapter:
         if facts.mode != "battle" and not intro:
             explored = self.explorer.text(key, s.x, s.y)
             untried = self.explorer.untried_text(key, s.x, s.y)
-            ways = self._ways.read(self.bridge, self.profile, key, (s.x, s.y), self._dark_seen(key)) if explored is not None else None
+            ways = self._ways.read(self.bridge, self.profile, key, (s.x, s.y), self._dark_seen(key), self._surf()) if explored is not None else None
             self._last_ways = (key, s.x, s.y, ways)      # for spot_of's way marks (WP8.20)
             self.last_reach_texts = (self.explorer.text(key, s.x, s.y, ways), self.explorer.untried_text(key, s.x, s.y, ways))
             free = facts.mode == "overworld" and facts.mode_state.detail in _FREE
@@ -664,7 +670,7 @@ class Gen3Adapter:
         key = f"{s.map_group}.{s.map_num}"
         if self._target_at == (key, s.x, s.y):
             return self.last_target
-        ways = self._ways.read(self.bridge, self.profile, key, (s.x, s.y), self._dark_seen(key))
+        ways = self._ways.read(self.bridge, self.profile, key, (s.x, s.y), self._dark_seen(key), self._surf())
         return self.explorer.target(key, s.x, s.y, ways, count=False)
 
     def recap_points(self, record: dict, state=None) -> tuple[list, dict]:
@@ -1012,7 +1018,7 @@ class Gen3Adapter:
         (``claimtest.step``). Reads RAM only; no frame passes."""
         s = facts.snapshot
         key = f"{s.map_group}.{s.map_num}"
-        ways = self._ways.read(self.bridge, self.profile, key, (s.x, s.y), self._dark_seen(key))
+        ways = self._ways.read(self.bridge, self.profile, key, (s.x, s.y), self._dark_seen(key), self._surf())
         return _claim_test_step(self.explorer, key, (s.x, s.y), ways, target)
 
     def act(self, presses: Sequence[Action], *, auto_advance_text: bool = False,

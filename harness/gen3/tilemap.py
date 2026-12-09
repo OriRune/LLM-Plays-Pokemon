@@ -124,8 +124,11 @@ Known limits (the walk test in tests/fixtures/tilemap/walk_check.py measures the
   ``.`` (``TileMap.spins``). ``predict_step`` says ``slide`` for a press onto an arrow, "Next to you" says where
   that slide ends (``TileMap.slides``, from ``pathfind.slide`` over the whole map, read only when the player
   stands beside an arrow), and the ``rays`` lines stop at an arrow.
-- Surfing (WP7.61): water a surfer can cross is drawn as open ground (``.``), and ``~`` is then only water with
-  a wall in it (blocked). Strength boulders (drawn as objects), currents, ice and sliding tiles are not modelled:
+- Surfing (WP7.61): water a surfer can cross is drawn as open ground (``.``). Water with its collision bit set,
+  rocks in the water, is blocked (``#``) for a surfer and on foot, and a press into it is told "Rocks in the water
+  are in the way" (WP7.64; before, ``~`` while surfing and "water" on foot, and the model tried Surf on it). A
+  plan made while surfing (``classify`` at the plan's level) keeps to the water: from land (level 3) water is
+  ``~`` again. Strength boulders (drawn as objects), currents, ice and sliding tiles are not modelled:
   those floors are drawn as open ground.
 - Cycling Road slopes (WP7.63), only while the player rides the bicycle: drawn ``=`` (``;`` with tall grass on it;
   the word styles ``slope``, ``slope with tall grass``) with one legend line (``TileMap.slopes``; ``rows`` keeps
@@ -777,6 +780,10 @@ class FieldGrid:
     (``IsElevationMismatchAt`` and the warp events' level depend on it); the player's own
     elevation is ``player_elevation``."""
 
+    surf_from_land = False
+    """A grid made for asking whether a way exists if Surf were used again from land (WP7.64): with ``surfing``
+    also set, water is open at any level. Never set on a grid the texts or a real walk read."""
+
     def __init__(self, bridge, profile, left: int, top: int, width: int, height: int):
         self.mb = _behaviors(_field_tables(profile))
         sym = profile.symbol
@@ -866,7 +873,20 @@ class FieldGrid:
         if behavior == mb.door and warp_here:
             return DOOR, None, False
         if behavior in mb.surfable:
-            return (OPEN if surfing and not blocked else WATER), None, False
+            if blocked:
+                # WP7.64: water with its collision bit set is rocks in the water (Route 20, Seafoam Islands):
+                # no surfer crosses it, and A on it never starts Surf ("No SURFING here!" was the answer when
+                # it was drawn as water, terra T3217 to T3236)
+                return BLOCKED, None, False
+            # A surfer stays on the water only while on it: a step onto land (level 3, ``CanStopSurfing``) ends
+            # surfing, and from there water is not crossed again without using Surf (WP7.64: walks planned on
+            # over water past a sandbar, astra T2292, sol T3518). The plan's level tells which: 1 (water, or 0)
+            # on the water, 3 on land. ``surf_from_land``: a plan that may use Surf again (the hint of a walk
+            # that would need it, the parts of a place while Surf can be used), from level 3 too.
+            if self.surf_from_land:
+                # Surf starts only from level 3 (``IsPlayerFacingSurfableFishableWater``), as it ends only there
+                return (OPEN if elevation in (0, 1, 3) else WATER), None, False
+            return (OPEN if surfing and elevation in (0, 1) else WATER), None, False
         if blocked or mismatch:
             if behavior in mb.signs:
                 return SIGN, None, False
@@ -2259,6 +2279,10 @@ def blocked_note(bridge, profile, direction: str, mode_state=None, *, target: bo
     elif cell == BLOCKED:
         if g.off_map_edge(x, y):
             text = f"The edge of this place is at ({x},{y}): no other place connects there."
+        elif g.behavior(x, y) in g.mb.surfable:
+            # WP7.64: water with a wall in it, rocks in the water: told as water it read "cannot be walked on" to a
+            # surfer, and on foot the model tried Surf on it ("No SURFING here!", terra T3217 to T3236)
+            text = f"Rocks in the water {'are' if target else 'are in the way'} at ({x},{y}): nobody can swim or walk there."
         elif g.classify(x, y, 0)[0] != BLOCKED:      # open to a player on any level but this one
             text = f"The tile at ({x},{y}) is on another level: you cannot step onto it from here."
         else:

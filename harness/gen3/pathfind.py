@@ -104,7 +104,9 @@ followed: a trainer's sight or a coord event on a plain tile mid-slide (the exec
 happened), the Viridian Gym (same tiles, not driven).
 
 Surfing plans over water (the grid classifies it open while the player surfs) and a press is one tile on
-the water and on the bicycle (WP7.61). Not modelled: pushing Strength boulders (they are bodies), currents,
+the water and on the bicycle (WP7.61). A step onto land ends surfing, so a plan does not go on over water past a
+sandbar (WP7.64: the level of the plan's state says which, 1 on the water, 3 on land). ``surf_route`` asks whether
+a way exists if Surf were used again at a shore (``with_surf``), for the walk that stops there and says how. Not modelled: pushing Strength boulders (they are bodies), currents,
 ice and sliding floors, and moving people beyond where they stand when the plan is made (the executor plans
 again when one gets in the way).
 
@@ -129,6 +131,7 @@ sideways ledge or off the map is not followed. Checked in the emulator on Route 
 """
 from __future__ import annotations
 
+import copy
 import heapq
 import itertools
 import struct
@@ -138,7 +141,7 @@ from harness.gen3.tilemap import (
     BLOCKED, CONNECTION_EAST, CONNECTION_NORTH, CONNECTION_SOUTH, CONNECTION_WEST, COUNTER, DIRECTIONS, DOOR, GRASS,
     LEDGE, MAP_OFFSET, OBJ_CURRENT, OBJ_ELEVATION,
     AVATAR_OBJECT_ID, OBJ_FLAGS0, OBJ_FLAGS2, OBJ_LOCAL_ID, OBJ_MAP_GROUP, OBJ_MAP_NUM, OBJ_PREVIOUS, OBJECT_EVENT_SIZE, OBJECT_EVENTS_COUNT, OPEN, PRESS_WARP,
-    SB1_POS, SIDE, SIGN, SPIN_STOP, STEP_WARP, VIEW_DOWN, VIEW_LEFT, VIEW_RIGHT, VIEW_UP, FieldGrid, sign_events,
+    SB1_POS, SIDE, SIGN, SPIN_STOP, STEP_WARP, WATER, VIEW_DOWN, VIEW_LEFT, VIEW_RIGHT, VIEW_UP, FieldGrid, sign_events,
     sign_sides,
 )
 
@@ -900,6 +903,44 @@ def plan_avoiding(terrain: Terrain, start: tuple[int, int], elevation: int, targ
     finally:
         terrain.bodies = original
     return Planned(None, "plain")
+
+
+def with_surf(terrain: Terrain) -> "GridTerrain | None":
+    """A copy of ``terrain`` (a ``GridTerrain``) on which Surf may be used again from any shore (WP7.64,
+    ``FieldGrid.surf_from_land``): water is open at every level. Only for asking whether a way would exist with
+    Surf; None for a terrain read from no grid (tests' made-up maps)."""
+    grid = getattr(terrain, "grid", None)
+    if grid is None:
+        return None
+    g = copy.copy(grid)
+    g.surfing, g.surf_from_land = True, True
+    t = GridTerrain(g, terrain.width, terrain.height, terrain.bodies, getattr(terrain, "bgs", None))
+    t.soft, t.seen = terrain.soft, terrain.seen
+    return t
+
+
+def surf_route(terrain: Terrain, start: tuple[int, int], elevation: int, target: tuple[int, int],
+               stops=()) -> Route | None:
+    """When ``plan`` finds no way on ``terrain`` but one exists if Surf were used where the way meets the water
+    (``with_surf``): the walk up to that shore, as a ``beside`` route that ends facing the water (its ``target``
+    the first water tile), or None. A walk planned while surfing keeps to the water it is on (``FieldGrid.classify``:
+    a step onto land ends surfing), so this is also the way on for a surfer whose way crosses a sandbar (WP7.64:
+    astra T2292, sol T3518, T3604, terra T3239 walked onto land and planned on over the water five times)."""
+    alt = with_surf(terrain)
+    if alt is None:
+        return None
+    route = plan_avoiding(alt, start, elevation, target, stops).route
+    if route is None:
+        return None
+    e = elevation
+    here = start
+    grass = 0
+    for i, step in enumerate(route.steps):
+        if step.kind in ("move", "jump") and terrain.tile(step.to[0], step.to[1], e)[0] == WATER:
+            return Route("beside", step.to, here, tuple(route.steps[:i]), face=step.direction, grass=grass)
+        grass += terrain.tile(step.to[0], step.to[1], e)[0] == GRASS
+        here, e = step.to, step.elevation
+    return None
 
 
 def fixed_bodies(terrain: Terrain) -> tuple[Body, ...]:
