@@ -15,7 +15,9 @@ first that holds in this order, and holds it until ``take()``:
   a species changed, a Pokémon joined the party, or the outcome is a catch (also when the
   caught Pokémon went to a box). An evolution runs after the battle has ended, so it is not
   seen here, but it always follows a level-up, which is;
-- ``a battle with something new ended``: an opposing species not fought before in this trial.
+- ``a battle with something new ended``: an opposing species not fought before in this trial. A GHOST
+  the game cannot identify (``party.unidentified_ghost``, WP7.68) is read with species 0 and is not
+  counted: its species was never shown.
 
 A demonstration battle (the old man's catching demonstration, a Pokédude battle:
 ``mode.is_demonstration``) asks for nothing: the game plays it, the catch is not the player's,

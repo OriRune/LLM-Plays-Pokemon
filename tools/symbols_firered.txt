@@ -552,3 +552,11 @@ gText_CurrentIsTooFast                  # "The current is much too fast!"
 gText_EnjoyCycling                      # "Enjoy cycling!" (SURF chosen on Cycling Road)
 gText_InUseAlready_PM                   # "This is in use already."
 gText_CantUseHere                       # "Can't use that here."
+
+# --- WP7.68: the ghost the game cannot identify, a foe trainer's item, a forced switch (harness/gen3/actions.py) ---
+BattleScript_TooScaredToMove    # data/battle_scripts_1.s: "X is too scared to move!" (a GHOST battle without the Silph Scope); runs to BattleScript_GhostGetOutGetOut
+BattleScript_GhostGetOutGetOut  # the GHOST's turn: "GHOST: Get out...... Get out......"; runs to BattleScript_SilphScopeUnveiled
+BattleScript_SilphScopeUnveiled
+BattleScript_AIUseFullRestoreOrHpHeal   # data/battle_scripts_2.s: a trainer's item use (gBattlescriptsForUsingItem[1..4]); the four scripts run to BattleScript_UseFluffyTail
+BattleScript_UseFluffyTail
+gLastUsedItem                   # u16: the item being used (battle_main.c HandleAction_UseItem)

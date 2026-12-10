@@ -143,6 +143,9 @@ BATTLE_TYPE_DOUBLE = 1 << 0
 BATTLE_TYPE_LINK = 1 << 1
 BATTLE_TYPE_TRAINER = 1 << 3
 BATTLE_TYPE_SAFARI = 1 << 7
+BATTLE_TYPE_GHOST_UNVEILED = 1 << 13   # include/constants/battle.h: with BATTLE_TYPE_GHOST, the Silph Scope is held
+BATTLE_TYPE_GHOST = 1 << 15            # a Pokémon Tower GHOST (DoGhostBattle, StartMarowakBattle in battle_setup.c)
+GHOST_NAME = "GHOST"                   # gText_Ghost: the nickname those battles give the foe, and all the game shows
 
 # --------------------------------------------------------------------------
 # ROM tables
@@ -341,9 +344,16 @@ class Battler:
     encore_turns: int = 0
     """``encoreTimer``: the end-of-turn countdown; the move is forced on this many more turns (the game
     shows no count, as for sleep)."""
+    ghost: bool = False
+    """An opposing GHOST the game cannot identify (WP7.68, ``unidentified_ghost``): its species, types,
+    moves, ability and held item are masked (``species`` "GHOST", ``species_id`` 0), as the game shows only
+    "GHOST" and its level. In the JSON only when true, so older logs' facts still compare equal."""
 
     def to_json(self) -> dict[str, Any]:
-        return _jsonable(asdict(self))
+        d = asdict(self)
+        if not d.get("ghost"):
+            d.pop("ghost", None)
+        return _jsonable(d)
 
     def line(self, *, opponent: bool | None = None) -> str:
         """``opponent_line`` for the opponent's side, ``battler_line`` for the player's."""
@@ -694,6 +704,25 @@ def decode_battler(raw: bytes, battler: int, position: int, party_slot: int, abs
     )
 
 
+def unidentified_ghost(type_flags: int, b: Battler) -> bool:
+    """``b`` is a GHOST the game cannot identify (WP7.68): pret's ``CheckBattleTypeGhost`` (a GHOST battle, the
+    opponent's side, the nickname "GHOST") in a battle without the Silph Scope
+    (``IS_BATTLE_TYPE_GHOST_WITHOUT_SCOPE``: ``BATTLE_TYPE_GHOST`` set, ``BATTLE_TYPE_GHOST_UNVEILED`` not). The
+    game then shows "GHOST" and the level in the health box, the ghost picture, and "Darn! The GHOST can't be
+    ID'd!"; with the scope it says "The GHOST was MAROWAK!" and the battler is read as it is."""
+    return bool(type_flags & BATTLE_TYPE_GHOST) and not type_flags & BATTLE_TYPE_GHOST_UNVEILED \
+        and b.side == "opponent" and b.nickname == GHOST_NAME
+
+
+def mask_ghost(b: Battler) -> Battler:
+    """``b`` as the screen shows it (WP7.68): "GHOST", its level, HP and status, and nothing of its kind (species,
+    types, moves, ability, held item). Before, in the GPT-6 Luna game of Dec 9, 2026 (T13039 and 32 more battle
+    starts in Pokémon Tower), the facts said "Opponent (wild): Gastly Lv 16" while the screen said GHOST, and the
+    model reasoned about Cubone and Marowak from it."""
+    return replace(b, ghost=True, species_id=0, species=GHOST_NAME, types=(), type_ids=(0, 0), moves=(),
+                   ability_id=0, ability="", held_item_id=0, held_item=None)
+
+
 def read_battlers(bridge, profile: Profile, *, tables: Tables | None = None) -> BattleState:
     """The Pokemon on the field, from ``gBattleMons`` and its neighbours.
 
@@ -719,9 +748,9 @@ def read_battlers(bridge, profile: Profile, *, tables: Tables | None = None) -> 
         chunk = raw[i * BATTLE_MON_SIZE:(i + 1) * BATTLE_MON_SIZE]
         if struct.unpack_from("<H", chunk, BM_SPECIES)[0] == 0:
             continue
-        battlers.append(decode_battler(chunk, i, positions[i], indexes[i],
-                                       bool(absent_flags >> i & 1), profile, tables,
-                                       disable[i * DISABLE_STRUCT_SIZE:(i + 1) * DISABLE_STRUCT_SIZE]))
+        b = decode_battler(chunk, i, positions[i], indexes[i], bool(absent_flags >> i & 1), profile, tables,
+                           disable[i * DISABLE_STRUCT_SIZE:(i + 1) * DISABLE_STRUCT_SIZE])
+        battlers.append(mask_ghost(b) if unidentified_ghost(type_flags, b) else b)
     return BattleState(count, type_flags, bool(type_flags & BATTLE_TYPE_TRAINER),
                        bool(type_flags & BATTLE_TYPE_DOUBLE), tuple(battlers))
 
@@ -795,7 +824,14 @@ def opponent_line(b: Battler) -> str:
         parts.append(_status_text(b.status_names, b.sleep_turns))
     if is_confused(b):
         parts.append("confused")
+    if b.ghost:
+        parts.append(GHOST_LINE)
     return "Opponent: " + ", ".join(parts)
+
+
+GHOST_LINE = "the game cannot identify it"
+"""Ends the opponent line of an unidentified GHOST (WP7.68): ``Opponent (wild): GHOST Lv 16, HP 100%, the game
+cannot identify it`` (the game's own "Darn! The GHOST can't be ID'd!", said once at the battle's start)."""
 
 
 def battler_line(b: Battler, status_age: str | None = None) -> str:

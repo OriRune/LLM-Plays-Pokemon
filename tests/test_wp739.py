@@ -67,6 +67,12 @@ _OLD_FORMS = [      # new words -> the words logged before WP7.39, in this order
     # WP2.23: outcome 5 told by whose move ended the battle; before, every one read "you teleported away"
     (re.compile(r"the battle ended: (?:the wild [^,:]+? teleported away|the wild [^,:]+? blew [^,:]+? out of the "
                 r"battle|your [^,:]+? blew the wild [^,:]+? away)"), "the battle ended: you teleported away"),
+    # WP7.68: a foe trainer's item, a Pokémon dragged out by Roar or Whirlwind, a shared name's party member
+    # number, a move not used because the Pokémon was too scared (a GHOST the game cannot identify)
+    (re.compile(r" [^.]+? used [^.]+? on [^.]+? at the start of the turn\."), ""),
+    (re.compile(r" (?:Foe [^.]+?'s|The foe's) [A-Z][A-Z -]* dragged out [^.]+\."), ""),
+    (re.compile(r" \(party member \d+\)"), ""),
+    (re.compile(r"(chose [^,]+?), but [^,]+? was too scared to move, and "), r"\1 and "),
     # WP7.50: the game moving the player after their last move, and a party fully healed
     (re.compile(r" The game moved you to " + _XY + r"\."), ""),
     (re.compile(r" Your party is fully healed: HP and PP are full and no status conditions are left\."), ""),

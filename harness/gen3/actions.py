@@ -792,6 +792,16 @@ Battle and menu results (WP2.14), each checked in the emulator (tests/test_resul
   a fully paralysed WARTORTLE read "chose BUBBLE and the turn played out" with the game's "WARTORTLE
   is paralyzed! It can't move!" only in the text seen. Other reasons a chosen move is not used
   (Disable, Taunt, Imprison, Truant, disobedience) are not told, nor anything in a double battle.
+  WP7.68 adds "was too scared to move" (a GHOST the game cannot identify: ``BattleScript_TooScaredToMove``
+  while ``gBattlerAttacker`` is 0); in the GPT-6 Luna game of Dec 9, 2026 (T13039, T13067 and 22 more) it read
+  "chose RAZOR LEAF and the turn played out". The GHOST's own turn, "GHOST: Get out…… Get out……", is in the
+  text seen.
+- What the foe did that the HP changes do not show (WP7.68, ``Executor._probe_foe_turn``, read on every battle
+  frame): a foe trainer's item, "COOLTRAINER COLBY used Hyper Potion on Tentacruel at the start of the turn."
+  (before, only "Foe Tentacruel HP 5%→72%"), and a Pokémon of the player's dragged out by Roar or Whirlwind,
+  "Foe Pidgey's WHIRLWIND dragged out DIGLETT in place of VENUSAUR." A switch the drag undid names the Pokémon
+  the player sent out ("sent out VENUSAUR in place of DIGLETT"; it had read "sent out DIGLETT in place of
+  DIGLETT"), and a name two party members share gets the number: "DIGLETT (party member 5)".
 - RUN that did not end the battle (WP2.22, ``_run_words``): "chose RUN, but could not get away"
   (``gBattleStruct->runTries`` went up with ``gBattleOutcome`` still 0, read on every battle frame of the
   press by ``Executor._probe_run``), "chose RUN, but there is no running from a trainer battle, so no turn
@@ -1017,8 +1027,21 @@ PROTECT_STRUCT_FLAGS = ((0, 7, "paralysis"),     # prlzImmobility
                         (2, 2, "flinch"))        # flinchImmobility
 # Battle scripts run only when the move is not used and that set no flag: (first label, the label after it).
 NOT_USED_SCRIPTS = (("BattleScript_MoveUsedIsAsleep", "BattleScript_MoveUsedWokeUp", "sleep"),
-                    ("BattleScript_MoveUsedIsFrozen", "BattleScript_MoveUsedUnfroze", "freeze"))
+                    ("BattleScript_MoveUsedIsFrozen", "BattleScript_MoveUsedUnfroze", "freeze"),
+                    # WP7.68: a GHOST the game cannot identify (AtkCanceller_UnableToUseMove, CANCELLER_GHOST)
+                    ("BattleScript_TooScaredToMove", "BattleScript_GhostGetOutGetOut", "scared"))
 BATTLE_RESULTS_TURN_COUNTER = 0x13         # gBattleResults.battleTurnCounter (struct BattleResults), u8
+
+# WP7.68: what the foe did in a turn that no settled reading shows, kept in ``PressRecord.passed`` as
+# a prefix and a JSON payload. A foe trainer's item (``HandleAction_UseItem`` runs one of
+# gBattlescriptsForUsingItem[1..4], the scripts from BattleScript_AIUseFullRestoreOrHpHeal up to
+# BattleScript_UseFluffyTail, with gBattlerAttacker the foe and gLastUsedItem the item) and a player's
+# Pokémon dragged out by the foe's Roar or Whirlwind (``forcerandomswitch``: gBattlerPartyIndexes of the
+# player's battler changes while gBattlerAttacker is the foe and gCurrentMove one of those moves).
+PASSED_FOE_ITEM = "foe_item:"
+PASSED_DRAGGED = "dragged:"
+FOE_ITEM_SCRIPTS = ("BattleScript_AIUseFullRestoreOrHpHeal", "BattleScript_UseFluffyTail")
+DRAG_MOVES = frozenset({18, 46})            # MOVE_WHIRLWIND, MOVE_ROAR (include/constants/moves.h)
 NOT_USED_WORDS = {
     "paralysis": "was fully paralysed and did not move",
     "sleep": "was asleep and did not move",
@@ -1026,6 +1049,7 @@ NOT_USED_WORDS = {
     "flinch": "flinched and did not move",
     "confusion": "hurt itself in its confusion instead",
     "love": "was immobilised by love and did not move",
+    "scared": "was too scared to move",
 }
 
 # --- Kinds of screen ------------------------------------------------------------------------
@@ -2044,6 +2068,8 @@ class Executor:
         on, which ``TextLog.finish`` leaves out of the seen texts; None when it ended on none (WP8.42: with
         auto-advance off a one-box conversation is never in any act's seen texts)."""
         self._turn_at_press: int | None = None    # gBattleResults.battleTurnCounter when the last press began
+        self._foe_frame: tuple[int, bytes, bool] | None = None
+        """(frame, gBattlerPartyIndexes, a foe trainer's item script running) at the last battle frame read (WP7.68)."""
         self._run_tries_at_press: int | None = None   # gBattleStruct->runTries then, None outside battle (WP2.22)
         self._trail: list[tuple[tuple[int, int], int]] | None = None   # tiles a field direction press went over (WP7.60)
         self._trail_at = 0                        # the player object's address while ``_trail`` is kept
@@ -2110,6 +2136,7 @@ class Executor:
             self._passed.add(PASSED_TRAINER)
         if ms.mode == BATTLE and self._turn_at_press is not None:
             self._probe_not_used()
+            self._probe_foe_turn()
         if ms.mode == BATTLE and self._run_tries_at_press is not None:
             self._probe_run()
         if self._trail is not None:
@@ -2168,6 +2195,68 @@ class Executor:
             for first, after, cause in NOT_USED_SCRIPTS:
                 if p.symbol(first) <= at < p.symbol(after):
                     self._passed.add(PASSED_NOT_USED + cause)
+
+    def _probe_foe_turn(self) -> None:
+        """What the foe did on this battle frame that the settled readings may not show (WP7.68; see
+        ``PASSED_FOE_ITEM``): a foe trainer's item, and a player's Pokémon dragged out by Roar or Whirlwind.
+        A few bytes a battle frame. Each is kept on the frame it begins, compared with the frame before (a frame
+        that does not follow the last one read, after a state was loaded, has nothing before it)."""
+        p, br = self.profile, self.bridge
+        frame = br.frame_count()
+        slots = br.read_range(p.symbol("gBattlerPartyIndexes"), 8)
+        attacker = br.read_range(p.symbol("gBattlerAttacker"), 1)[0]
+        positions = br.read_range(p.symbol("gBattlerPositions"), 4)
+        foe = attacker < 4 and bool(positions[attacker] & 1)      # only the foe's actions count
+        at = br.read32(p.symbol("gBattlescriptCurrInstr"))
+        item_script = foe and p.symbol(FOE_ITEM_SCRIPTS[0]) <= at < p.symbol(FOE_ITEM_SCRIPTS[1])
+        last, self._foe_frame = self._foe_frame, (frame, slots, item_script)
+        if last is None or last[0] != frame - 1:
+            last = None
+        if item_script and not (last is not None and last[2]):
+            item = br.read16(p.symbol("gLastUsedItem"))
+            if item:
+                self._passed.add(PASSED_FOE_ITEM + json.dumps(
+                    {"frame": frame, "item": p.item_name(item), "foe": self._battler_name(attacker),
+                     "trainer": self._trainer_now()}, sort_keys=True))
+        if not foe or last is None or last[1] == slots:
+            return
+        move = br.read16(p.symbol("gCurrentMove"))
+        if move not in DRAG_MOVES:
+            return
+        for battler in range(4):
+            if positions[battler] & 1:
+                continue
+            old, new = last[1][2 * battler], slots[2 * battler]
+            if old != new:
+                self._passed.add(PASSED_DRAGGED + json.dumps(
+                    {"frame": frame, "battler": battler, "from": old, "to": new,
+                     "move": p.move_rom_names.get(move) or p.move_name(move).upper(),
+                     "foe": self._battler_name(attacker)}, sort_keys=True))
+
+    def _battler_name(self, battler: int) -> str:
+        """The species of ``gBattleMons[battler]`` as the facts name it (WP7.68); "GHOST" in a GHOST battle without
+        the Silph Scope, as ``party.mask_ghost`` reads the foe there."""
+        from harness.gen3.party import BATTLE_MON_SIZE, BATTLE_TYPE_GHOST, BATTLE_TYPE_GHOST_UNVEILED, GHOST_NAME
+        if self.bridge.read32(self.profile.symbol("gBattleTypeFlags")) & (BATTLE_TYPE_GHOST | BATTLE_TYPE_GHOST_UNVEILED) \
+                == BATTLE_TYPE_GHOST:
+            return GHOST_NAME
+        species = self.bridge.read16(self.profile.symbol("gBattleMons") + battler * BATTLE_MON_SIZE)
+        return self.profile.species_name(species)
+
+    def _trainer_now(self) -> str | None:
+        """The trainer of the battle running now as the battle text names them ("COOLTRAINER COLBY"), or None
+        (WP7.68)."""
+        from harness.gen3.party import BATTLE_TYPE_TRAINER
+        from harness.gen3.trainers import trainer_name
+        p, br = self.profile, self.bridge
+        if not br.read32(p.symbol("gBattleTypeFlags")) & BATTLE_TYPE_TRAINER:
+            return None
+        try:
+            from harness.gen3.reader import Reader
+            rival = Reader(br, p).rival_name()
+        except Exception:  # noqa: BLE001 - a name is a nicety
+            rival = None
+        return trainer_name(br, p, br.read16(p.symbol("gTrainerBattleOpponent_A")), rival)
 
     def _take_passed(self) -> frozenset[str]:
         passed, self._passed = frozenset(self._passed), set()
@@ -2871,6 +2960,11 @@ class Executor:
             **({"not_used": [{"press": r.index, "auto": r.auto, "why": not_used_cause(r)}
                              for r in all_records if not_used_cause(r)]}
                if any(not_used_cause(r) for r in all_records) else {}),
+            **({"foe_turn": [dict(d, press=r.index, kind=kind) for r in all_records
+                             for kind, pre in (("item", PASSED_FOE_ITEM), ("dragged", PASSED_DRAGGED))
+                             for d in foe_events(r, pre)]}
+               if any(p.startswith((PASSED_FOE_ITEM, PASSED_DRAGGED)) for r in all_records for p in r.passed)
+               else {}),
             "rows": [r.row for r in records],
             "events": [r.stop for r in records],
             "skipped_after_block": skipped,
@@ -4907,17 +5001,73 @@ def _switch_words(r: PressRecord) -> str | None:
     if b.battle is None or a.battle is None or b.mode != BATTLE or a.mode != BATTLE:
         return None
     old = {x.battler: x for x in b.battle.player if not x.absent}
+    dragged = {d["battler"]: d for d in foe_events(r, PASSED_DRAGGED)}
+    by_slot = {m.slot: m for m in a.party if m.usable}
     words = None
     for y in a.battle.player:
         x = old.get(y.battler)
-        if x is None or y.absent or x.personality == y.personality:
+        if x is None or y.absent:
             continue
-        words = f"sent out {y.nickname} in place of {x.nickname}" + (", who had fainted" if x.hp == 0 else "")
+        d = dragged.get(y.battler)
+        sent_slot = d["from"] if d is not None and d.get("from") in by_slot else y.party_slot   # WP7.68: Roar or
+        sent = by_slot.get(sent_slot)                                                            # Whirlwind came after
+        sent_pid = sent.personality if sent is not None else y.personality
+        if x.personality == sent_pid:
+            continue
+        name = sent.nickname if sent is not None else y.nickname
+        words = (f"sent out {member_name(name, sent_slot, a.party)} in place of "
+                 f"{member_name(x.nickname, x.party_slot, a.party)}" + (", who had fainted" if x.hp == 0 else ""))
         break
     if words is None:
         return None
     foe = _foe_change_words(r)
     return f"{words}; {foe}" if foe else words
+
+
+def member_name(nickname: str, slot: int, party: Sequence[Any]) -> str:
+    """``nickname``, with "(party member N)" when another usable party member has the same name (WP7.68): with four
+    DIGLETTs a switch had read "sent out DIGLETT in place of DIGLETT" (Luna, T12259). The number is the party
+    member's in the facts' party list."""
+    same = sum(1 for m in party if getattr(m, "usable", False) and m.nickname == nickname)
+    return f"{nickname} (party member {slot + 1})" if same > 1 else nickname
+
+
+def foe_events(r: PressRecord, prefix: str) -> list[dict[str, Any]]:
+    """The foe's actions press ``r`` saw (``PASSED_FOE_ITEM`` or ``PASSED_DRAGGED``), in the order of their
+    frames (WP7.68)."""
+    out = []
+    for p in r.passed:
+        if p.startswith(prefix):
+            try:
+                out.append(json.loads(p[len(prefix):]))
+            except ValueError:
+                continue
+    return sorted(out, key=lambda d: d.get("frame", 0))
+
+
+def _foe_turn_sentences(records: list[PressRecord], end: Facts) -> list[str]:
+    """What the foe did that the HP changes alone do not tell (WP7.68), in the order of the act's frames: a foe
+    trainer's item, "COOLTRAINER COLBY used Hyper Potion on Tentacruel at the start of the turn." (an item is
+    used before any move of its turn: ``SetActionsAndBattlersTurnOrder``), and a Pokémon of the player's dragged
+    out by Roar or Whirlwind, "Foe Pidgey's WHIRLWIND dragged out DIGLETT in place of VENUSAUR.". Before, in the GPT-6
+    Terra game of Dec 9, 2026 (T15959, T16045), only "Foe Tentacruel HP 5%→72%" told a Hyper Potion and
+    "Foe Dewgong HP 12%→11%" a Full Restore; in the Luna game (T12277) a Whirlwind read "sent out DIGLETT in
+    place of DIGLETT"."""
+    events: list[tuple[int, str]] = []
+    by_slot = {m.slot: m for m in end.party if m.usable}
+    for r in records:
+        for d in foe_events(r, PASSED_FOE_ITEM):
+            who = d.get("trainer") or "The foe"
+            events.append((d.get("frame", 0), f"{who} used {d.get('item')} on {d.get('foe')} at the start of the turn."))
+        for d in foe_events(r, PASSED_DRAGGED):
+            new, old = by_slot.get(d.get("to")), by_slot.get(d.get("from"))
+            if new is None:
+                continue
+            tail = f" in place of {member_name(old.nickname, old.slot, end.party)}" if old is not None else ""
+            whose = f"Foe {d['foe']}'s" if d.get("foe") else "The foe's"
+            events.append((d.get("frame", 0), f"{whose} {d.get('move')} dragged out "
+                                              f"{member_name(new.nickname, new.slot, end.party)}{tail}."))
+    return [t for _, t in sorted(events, key=lambda e: e[0])]
 
 
 def _foe_change_words(r: PressRecord, *, fainted: bool = False) -> str | None:
@@ -6599,6 +6749,7 @@ def _changes(records: list[PressRecord], start: Facts, end: Facts, foe_told: boo
     fainted = frozenset(x.personality for r in records for f in (r.before, r.after) if f.battle is not None
                         for x in f.battle.opponents if not x.absent and x.hp == 0)
     hp = _battle_changes(battle_first, battle_last, foe_told, fainted)
+    out += _foe_turn_sentences(records, end)
     if hp:
         out.append(hp[0].upper() + hp[1:] + ".")
     # WP2.28: the party members on the field at the act's first or last battle reading; the others' HP

@@ -495,4 +495,10 @@ SYMBOLS = {
     "gText_EnjoyCycling":                                         (0x084173E4, 0x15),  # g
     "gText_InUseAlready_PM":                                      (0x084173F9, 0x18),  # g
     "gText_CantUseHere":                                          (0x08417299, 0x15),  # g
+    "BattleScript_TooScaredToMove":                               (0x081D9180, None),  # g
+    "BattleScript_GhostGetOutGetOut":                             (0x081D9192, None),  # g
+    "BattleScript_SilphScopeUnveiled":                            (0x081D91A1, None),  # g
+    "BattleScript_AIUseFullRestoreOrHpHeal":                      (0x081D9AE5, None),  # g
+    "BattleScript_UseFluffyTail":                                 (0x081D9B7C, None),  # g
+    "gLastUsedItem":                                              (0x02023D68, 0x2),  # g
 }
