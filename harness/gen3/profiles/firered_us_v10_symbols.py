@@ -501,4 +501,28 @@ SYMBOLS = {
     "BattleScript_AIUseFullRestoreOrHpHeal":                      (0x081D9AE5, None),  # g
     "BattleScript_UseFluffyTail":                                 (0x081D9B7C, None),  # g
     "gLastUsedItem":                                              (0x02023D68, 0x2),  # g
+    "Task_DisplayLevelUpStatsPg1":                                (0x081264C8, 0x60),  # l
+    "Task_DisplayLevelUpStatsPg2":                                (0x08126528, 0x48),  # l
+    "Task_TryLearnNewMoves":                                      (0x081265F8, 0xA8),  # l
+    "sFanfareCounter":                                            (0x03000FC6, 0x2),  # l
+    "CB2_BerryPouchIdle":                                         (0x0813CE00, 0x1A),  # l
+    "CB2_InitBerryPouch":                                         (0x0813CE30, 0x2A),  # l
+    "Task_BerryPouchMain":                                        (0x0813DA68, 0x14C),  # l
+    "Task_NormalContextMenu":                                     (0x0813DD74, 0x2C),  # l
+    "Task_NormalContextMenu_HandleInput":                         (0x0813DDA0, 0x6C),  # l
+    "Task_BerryPouchFadeToExitCallback":                          (0x0813D844, 0x66),  # l
+    "Task_Toss_SelectMultiple":                                   (0x0813E010, 0xCA),  # l
+    "Task_WaitButtonThenTossBerries":                             (0x0813E164, 0x9C),  # l
+    "Task_Sell_SelectMultiple":                                   (0x0813E690, 0xD8),  # l
+    "Task_SellBerries_WaitButton":                                (0x0813E8D4, 0x3C),  # l
+    "Task_WaitButtonBeforeDialogueWindowDestruction":             (0x0813E290, 0x28),  # l
+    "sBerryPouchMenuOptions":                                     (0x0203F384, 0x4),  # l sContextMenuOptions
+    "sBerryPouchMenuNumOptions":                                  (0x0203F388, 0x1),  # l sContextMenuNumOptions
+    "sBerryPouchMenuActions":                                     (0x0846437C, 0x28),  # l sContextMenuActions
+    "gText_BerryPouch":                                           (0x0841670A, 0xC),  # g
+    "gText_TheBerryPouchWillBePutAway":                           (0x08416716, 0x22),  # g
+    "gText_PokeSum_HmMovesCantBeForgotten":                       (0x08419CB9, 0x21),  # g
+    "CB2_InitInGameTrade":                                        (0x080505CC, 0x1D4),  # l
+    "CB2_InGameTrade":                                            (0x08050948, 0x1E),  # l
+    "sTradeAnim":                                                 (0x02031DAC, 0x4),  # l
 }

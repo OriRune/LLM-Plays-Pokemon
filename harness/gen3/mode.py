@@ -86,7 +86,7 @@ DETAILS = frozenset({
     "forget_move", "naming_screen", "shop_list", "quantity", "pokedex", "trainer_approach", "evolution",
     "pc_menu", "pc_item_storage", "pc_items", "pc_item_submenu", "pc_storage_menu", "pc_box",
     "town_map", "tm_case", "tm_case_submenu", "item_scene", "easy_chat", "easy_chat_yes_no", "pp_move_menu",
-    "fly_map",
+    "fly_map", "level_up", "berry_pouch", "berry_pouch_submenu", "trade",
 })
 
 
@@ -682,6 +682,14 @@ _PC_NAMES = (
     "Task_SelectQuantityToDeposit", "Task_PCMainMenu", "CB2_PokeStorage", "Task_PokeStorageMain",
     "Task_OnBPressed", "Task_OnCloseBoxPressed",
 )
+# WP2.29: Rare Candy's level-up boxes in the party menu, the Berry Pouch, the in-game trade
+_WP229_NAMES = (
+    "Task_DisplayLevelUpStatsPg1", "Task_DisplayLevelUpStatsPg2", "Task_TryLearnNewMoves",
+    "CB2_BerryPouchIdle", "CB2_InitBerryPouch", "Task_BerryPouchMain", "Task_NormalContextMenu",
+    "Task_NormalContextMenu_HandleInput", "Task_BerryPouchFadeToExitCallback", "Task_Toss_SelectMultiple",
+    "Task_WaitButtonThenTossBerries", "Task_Sell_SelectMultiple", "Task_SellBerries_WaitButton",
+    "Task_WaitButtonBeforeDialogueWindowDestruction", "CB2_InitInGameTrade", "CB2_InGameTrade",
+)
 # The TM Case, the party menu's move-teaching questions and the item scene (WP2.20)
 _TM_NAMES = (
     "CB2_TMCaseIdle", "CB2_SetUpTMCaseUI_Blocking", "Task_TMCase_HandleListInput", "Task_SelectedTMHM_Field",
@@ -758,7 +766,7 @@ _DEBUG_NAMES = (
         "Task_HandleRestoreWhichMoveInput", "Task_FieldMoveExitAreaYesNo", "Task_HandleFieldMoveExitAreaYesNoInput",
         "Task_CancelAfterAorBPress",
         "Task_BattleUse_StatBooster_WaitButton_ReturnToBattle", "Task_WaitAButtonAndCloseContextMenu",
-    ) + _INTRO_NAMES + _PC_NAMES + _BAG_BUSY_TASKS + _TM_NAMES + _ITEM_USE_CB2)
+    ) + _INTRO_NAMES + _PC_NAMES + _BAG_BUSY_TASKS + _TM_NAMES + _ITEM_USE_CB2 + _WP229_NAMES)
 
 
 class _Addr:
@@ -901,6 +909,14 @@ class _Addr:
         self.ec_texts = {name: sym(name) for name in (
             "gText_QuitEditing", "gText_StopGivingPkmnMail", "gText_AllTextBeingEditedWill",
             "gText_BeDeletedThatOkay", "gText_ThreeQuestionMarks")}
+        # WP2.29: Rare Candy's level-up boxes, the Berry Pouch, an HM that cannot be forgotten, the trade
+        self.fanfare_counter = sym("sFanfareCounter")
+        self.berry_options_ptr = sym("sBerryPouchMenuOptions")
+        self.berry_num_options = sym("sBerryPouchMenuNumOptions")
+        self.berry_actions = sym("sBerryPouchMenuActions")
+        self.berry_texts = {name: sym(name) for name in ("gText_BerryPouch", "gText_TheBerryPouchWillBePutAway")}
+        self.text_hm_cant_forget = sym("gText_PokeSum_HmMovesCantBeForgotten")
+        self.trade_anim_ptr = sym("sTradeAnim")
         self.psa_task_id = sym("sPSATaskId")
         self.message_next_task = sym("sMessageNextTask")
         # The new-game intro (WP7.40)
@@ -1730,6 +1746,50 @@ def _level_up_text(sig: _Signals, state: int) -> str | None:
     return "\n".join("%s %d" % (label, now[i]) for i, label in LVLUP_BOX_ORDER)
 
 
+# --- WP2.29: Rare Candy's level-up boxes in the party menu ------------------------------------
+
+# struct PartyMenuInternal (src/party_menu.c): task, exitCallback, a u32 of bit fields, windowId[3], actions[8],
+# numActions, palBuffer[0x100] (u16), then s16 data[16]. ItemUseCB_RareCandyStep keeps the stats before the
+# candy in data[0..5] and after it in data[6..11] (GetMonLevelUpWindowStats: max HP, attack, defense, speed,
+# sp. atk, sp. def), which DrawLevelUpWindowPg1 shows as gains and DrawLevelUpWindowPg2 as totals.
+PARTY_INTERNAL_DATA = 0x218
+LEVEL_UP_PAGE_KEYS = ("A or B shows the new totals.", "A or B closes the box.")
+
+
+def _party_level_up(sig: _Signals, mode: str, task: str) -> ModeState:
+    """Rare Candy used from the bag (ItemUseCB_RareCandyStep, src/party_menu.c): "X was elevated to Lv. N." waits
+    for the level-up fanfare, then A or B (``Task_DisplayLevelUpStatsPg1``: a ``dialog``); then the box of the stats
+    gained (``Task_DisplayLevelUpStatsPg2``) and of the new totals (``Task_TryLearnNewMoves``, which waits for the
+    fanfare too): detail ``level_up``, plain text that A or B moves past, as the battle's level-up box. Until
+    WP2.29 the three read "party menu with no known input task" (unknown, settled by the quiet rule; the Codex
+    Terra game of Dec 9, 2026, T16062 to T16125: about 25 turns of "the screen changed")."""
+    fanfare = sig.bridge.read16(sig.a.fanfare_counter)
+    if task == "Task_DisplayLevelUpStatsPg1":
+        ready = not fanfare and not sig.printers
+        return _state(mode, "dialog", ready, ADVANCE_TEXT, _message_window_text(sig), sig,
+                      task + (": fanfare playing" if fanfare else ""))
+    page = 0 if task == "Task_DisplayLevelUpStatsPg2" else 1
+    ready = page == 0 or not fanfare
+    return _state(mode, "level_up", ready, ADVANCE_TEXT, _party_level_up_text(sig, page), sig,
+                  task + ("" if ready else ": fanfare playing"))
+
+
+def _party_level_up_text(sig: _Signals, page: int) -> str | None:
+    """The level-up box after a Rare Candy: the gains ("MAX. HP +3") on the first page, the totals ("MAX. HP 237")
+    on the second, in the screen's order, and a line on what A does."""
+    ptr = sig.bridge.read32(sig.a.party_internal_ptr)
+    if not _pointer_ok(ptr):
+        return None
+    data = struct.unpack("<12h", sig.bridge.read_range(ptr + PARTY_INTERNAL_DATA, 24))
+    before, after = data[:6], data[6:]
+    if page == 0:
+        lines = ["%s %s%d" % (label, "+" if after[i] >= before[i] else "-", abs(after[i] - before[i]))
+                 for i, label in LVLUP_BOX_ORDER]
+    else:
+        lines = ["%s %d" % (label, after[i]) for i, label in LVLUP_BOX_ORDER]
+    return "\n".join(lines + [LEVEL_UP_PAGE_KEYS[page]])
+
+
 # --- The TM Case, teaching a TM and the item scene (WP2.20) -------------------------------------
 
 # sTMCaseStaticResources (src/tm_case.c): kept while the case is closed for the party menu
@@ -1906,6 +1966,181 @@ def _tm_case(sig: _Signals) -> ModeState:
     return _state(OTHER, "tm_case", False, None, None, sig, "TM Case: no known input task")
 
 
+# --- WP2.29: the Berry Pouch (src/berry_pouch.c) --------------------------------------------------
+
+POCKET_BERRY_POUCH = 5          # POCKET_BERRY_POUCH (include/constants/global.h)
+
+
+def _berry_pocket(sig: _Signals) -> list:
+    from harness.gen3.reader import POCKETS, Reader
+    return [s for s in Reader(sig.bridge, sig.profile).bag()[POCKETS[POCKET_BERRY_POUCH - 1][0]] if s.item_id]
+
+
+def _berry_name(sig: _Signals, item: int) -> str:
+    return sig.profile.item_rom_names.get(item, "?")
+
+
+def _berry_pouch_list_text(sig: _Signals) -> str | None:
+    """The Berry Pouch's list (Task_BerryPouchMain over a list menu): its title, the berries in the window with
+    their quantities ("IAPAPA BERRY x1"; the screen also draws the berry's number before the name), CLOSE (not when
+    the pouch was opened to choose a berry for the Berry Crush), and for the entry under the cursor the description
+    the box under the list shows (BerryPouchMoveCursorFunc: the item's, or "The BERRY POUCH will be put away.")."""
+    lst = _list_menu(sig, all_labels=sig.want_menu)
+    if lst is None:
+        return None
+    stacks = _berry_pocket(sig)
+    title = _string_at(sig, sig.a.berry_texts["gText_BerryPouch"]) or "BERRY POUCH"
+    close = _string_at(sig, sig.a.tm_texts["gText_Close"]) or "CLOSE"
+
+    def entry(index: int) -> tuple[str, str, int | None]:
+        if 0 <= index < len(stacks):
+            s = stacks[index]
+            return _berry_name(sig, s.item_id), "x%d" % s.quantity, s.item_id
+        return close, "", None
+
+    def about(item: int | None) -> str:
+        if item is None:
+            return _one_line(_string_at(sig, sig.a.berry_texts["gText_TheBerryPouchWillBePutAway"]))
+        return _item_description(sig, item)
+
+    labels, choices = [], []
+    for _, index in lst["entries"]:
+        label, info, item = entry(index)
+        labels.append(f"{label} {info}" if info else label)
+        if sig.want_menu:
+            choices.append(Choice(label, info, about=about(item)))
+    cursor = lst["cursor"]
+    shown = None
+    if 0 <= cursor < len(lst["entries"]):
+        label, _, item = entry(lst["entries"][cursor][1])
+        shown = _described(label, about(item))
+    _offer(sig, choices, cursor, title)
+    return _join(title, _list_text(labels, cursor, lst["first"], lst["shown"]), shown)
+
+
+def _berry_pouch_submenu_text(sig: _Signals) -> str | None:
+    """"IAPAPA BERRY is selected." and the box beside it (CreateNormalContextMenu: USE, GIVE, TOSS, EXIT in the field;
+    USE, TOSS, EXIT in battle; GIVE, EXIT or EXIT in a link), its cursor from sMenu (Menu_InitCursor). B is EXIT."""
+    b = sig.bridge
+    count = b.read8(sig.a.berry_num_options)
+    ids_ptr = b.read32(sig.a.berry_options_ptr)
+    if not 0 < count <= 4 or not 0x08000000 <= ids_ptr < 0x0A000000:
+        return None
+    labels = _menu_action_labels(sig, sig.a.berry_actions, b.read_range(ids_ptr, count))
+    if labels is None:
+        return None
+    item = b.read16(sig.a.item_id_var)
+    head = _string_at(sig, sig.a.tm_texts["gText_Var1IsSelected"], mapping={"STR_VAR_1": _berry_name(sig, item)})
+    head = _one_line(head) or None
+    return _join(head, _column(sig, labels, _menu_cursor(sig), head))
+
+
+def _berry_pouch(sig: _Signals, mode: str) -> ModeState:
+    """The Berry Pouch (src/berry_pouch.c), opened with OPEN on the BERRY POUCH in the bag's KEY ITEMS (or with
+    SELECT once registered, from the battle bag, from GIVE, a Mart's SELL and the PC): the list (``berry_pouch``), A on
+    a berry opens USE / GIVE / TOSS / EXIT (``berry_pouch_submenu``, B is EXIT), TOSS asks how many (``quantity``),
+    then "Throw away N of this item?" (``yes_no``) and "Threw away ..." (``dialog``); a Mart's SELL asks how many, the
+    price and says "Turned over ..."; USE and GIVE fade to the party menu, which reads as before; its messages
+    ("OAK: RED! This isn't the time to use that!") print through DisplayMessageAndContinueTask. Until WP2.29 all of it
+    read "callback2 not recognised" (unknown; the Codex Terra game of Dec 9, 2026, T16099 to T16131: about 28
+    turns of "the screen changed")."""
+    b = sig.bridge
+    if sig.is_(sig.cb2, "CB2_InitBerryPouch"):
+        return _state(mode, "berry_pouch", False, None, None, sig, "Berry Pouch: building the screen")
+    if sig.has_task("Task_ContinueTaskAfterMessagePrints"):
+        # as in the bag: the message prints, then the task calls sMessageNextTask every frame without becoming
+        # it; Task_WaitButtonBeforeDialogueWindowDestruction ("There is no POKéMON.") waits there for A
+        p = sig.printers.get(b.read8(sig.a.message_window))
+        then = b.read32(sig.a.message_next_task)
+        if p is not None and p.waiting and not sig.auto_scroll:
+            return _state(mode, "dialog", True, ADVANCE_TEXT, _message_window_text(sig), sig,
+                          "Berry Pouch: message waits for A or B")
+        if p is None and sig.is_(then, "Task_WaitButtonBeforeDialogueWindowDestruction"):
+            return _state(mode, "dialog", True, ADVANCE_TEXT, _message_window_text(sig), sig,
+                          "Berry Pouch: message done, Task_WaitButtonBeforeDialogueWindowDestruction waits")
+        return _state(mode, "dialog", False, None, _message_window_text(sig), sig, "Berry Pouch: message printing",
+                      printing=bool(sig.printers))
+    if sig.has_task("Task_WaitButtonBeforeDialogueWindowDestruction"):
+        return _state(mode, "dialog", True, ADVANCE_TEXT, _message_window_text(sig), sig,
+                      "Task_WaitButtonBeforeDialogueWindowDestruction")
+    found = _text_wait(sig, mode, "dialog", "Berry Pouch text")
+    if found is not None:
+        return found
+    if sig.fade or sig.has_task("Task_BerryPouchFadeToExitCallback"):
+        return _state(mode, "berry_pouch", False, None, None, sig, "Berry Pouch: fade running")
+    item = b.read16(sig.a.item_id_var)
+    name = _berry_name(sig, item)
+    toss = sig.task("Task_Toss_SelectMultiple")
+    if toss is not None:
+        count = toss[BAG_TASK_COUNT]
+        text = _join(_string_at(sig, sig.a.text_toss_how_many, mapping={"STR_VAR_1": name}),
+                     "Quantity: x%03d" % count, _quantity_controls(toss[BAG_TASK_MAX]))
+        return _state(mode, "quantity", True, MENU, text, sig, "Task_Toss_SelectMultiple")
+    sell = sig.task("Task_Sell_SelectMultiple")
+    if sell is not None:
+        count = sell[BAG_TASK_COUNT]
+        text = _join(_string_at(sig, sig.a.text_how_many_sell, mapping={"STR_VAR_1": name}),
+                     "Quantity: x%02d, %s" % (count, _money(_item_price(sig, item) // 2 * count)),
+                     _quantity_controls(min(sell[BAG_TASK_MAX], 99)))
+        return _state(mode, "quantity", True, MENU, text, sig, "Task_Sell_SelectMultiple")
+    yes_no = sig.task("Task_CallYesOrNoCallback")
+    if yes_no is not None:
+        ready = not sig.printers and _yes_no_open(sig)
+        message = _message_window_text(sig)       # selling: "I can pay ¥N. Would that be okay?" (a printer's)
+        if message is None:                       # TOSS: drawn at once into its own window, so rebuilt
+            message = _string_at(sig, sig.a.text_throw_away, mapping={"STR_VAR_2": str(yes_no[BAG_TASK_COUNT])})
+        return _state(mode, "yes_no", ready, MENU, _yes_no_text(sig, message, _menu_cursor(sig)), sig,
+                      "Berry Pouch yes/no box (Task_CallYesOrNoCallback)")
+    tossed = sig.task("Task_WaitButtonThenTossBerries")
+    if tossed is not None:
+        text = _string_at(sig, sig.a.text_threw_away,
+                          mapping={"STR_VAR_1": name, "STR_VAR_2": str(tossed[BAG_TASK_COUNT])})
+        return _state(mode, "dialog", True, ADVANCE_TEXT, text, sig, "Task_WaitButtonThenTossBerries")
+    sold = sig.task("Task_SellBerries_WaitButton")
+    if sold is not None:
+        text = _message_window_text(sig) or _string_at(sig, sig.a.text_turned_over, mapping={
+            "STR_VAR_1": name, "STR_VAR_3": str(_item_price(sig, item) // 2 * sold[BAG_TASK_COUNT])})
+        return _state(mode, "dialog", True, ADVANCE_TEXT, text, sig, "Task_SellBerries_WaitButton")
+    if sig.has_task("Task_NormalContextMenu_HandleInput"):
+        return _state(mode, "berry_pouch_submenu", True, MENU, _berry_pouch_submenu_text(sig), sig,
+                      "Task_NormalContextMenu_HandleInput")
+    if sig.has_task("Task_BerryPouchMain") and sig.has_task("ListMenuDummyTask"):
+        return _state(mode, "berry_pouch", True, MENU, _berry_pouch_list_text(sig), sig, "Task_BerryPouchMain")
+    return _state(mode, "berry_pouch", False, None, None, sig, "Berry Pouch: no known input task")
+
+
+# --- WP2.29: the in-game trade (src/trade_scene.c) ------------------------------------------------
+
+TRADE_STATE = 0x94              # sTradeAnim->state (u16): the step of DoTradeAnim_Cable / _Wireless
+TRADE_WAIT_STATE = 71           # STATE_END_LINK_TRADE: an in-game trade waits for A ("Take good care of X!")
+# The states in which the trade window shows the text DrawTextOnTradeWindow last drew from gStringVar4 (drawn at
+# once, no printer): 11 "X will be sent to Y.", 12 and 13 "Bye-bye, X!", 167, 267 and 68 "Y sent over Z.", 69 to 71
+# "Take good care of Z!". Between them the screen shows the Pokémon travelling, with no text.
+TRADE_TEXT_STATES = frozenset({11, 12, 13, 167, 267, 68, 69, 70, 71})
+
+
+def _trade(sig: _Signals) -> ModeState:
+    """An in-game trade (DoInGameTradeScene: the Vermilion City Farfetch'd and the others): a scene of about 1,700
+    frames that waits for A once, at its end ("Take good care of CH'DING!", detail ``trade``, idle, plain text). Its
+    other messages show while the scene runs; settles count its frames apart from the cap, as a demonstration's
+    (``actions.DEMO_CAP``). Until WP2.29 it read "callback2 not recognised" and every press settled by the quiet rule
+    (Qwen 4 35B, Dec 9, 2026, T9792 to T9801: "the screen changed" eight times)."""
+    if sig.is_(sig.cb2, "CB2_InitInGameTrade"):
+        return _state(OTHER, "trade", False, None, None, sig, "trade: building the scene")
+    ptr = sig.bridge.read32(sig.a.trade_anim_ptr)
+    if not _pointer_ok(ptr):
+        return _state(OTHER, "trade", False, None, None, sig, "trade: no scene data")
+    state = sig.bridge.read16(ptr + TRADE_STATE)
+    text = None
+    if state in TRADE_TEXT_STATES:
+        base, size = sig.a.string_var4
+        raw = sig.bridge.read_range(base, min(size or STRING_READ, STRING_READ))
+        end = raw.find(bytes([gtext.EOS]))
+        text = (visible_box_text(raw[:end]) or None) if end > 0 else None
+    ready = state == TRADE_WAIT_STATE and not sig.fade
+    return _state(OTHER, "trade", ready, ADVANCE_TEXT, text, sig, f"trade scene, state {state}", printing=False)
+
+
 def tm_party_words(sig: _Signals, item: int) -> list[str] | None:
     """What each party box shows in place of the HP while a TM or HM is being taught
     (DisplayPartyPokemonDataToTeachMove): "ABLE!", "NOT ABLE!" (the species cannot learn it, or an
@@ -2060,6 +2295,8 @@ def _battle(sig: _Signals) -> ModeState:
         return _party_menu(sig, BATTLE, "battle_party_menu")
     if sig.is_(sig.cb2, "CB2_BagMenuRun"):
         return _bag(sig, BATTLE, "battle_bag")
+    if sig.is_(sig.cb2, "CB2_BerryPouchIdle", "CB2_InitBerryPouch"):     # WP2.29: from the battle bag
+        return _berry_pouch(sig, BATTLE)
     if sig.is_(sig.cb2, "CB2_RunPokemonSummaryScreen"):
         return _summary(sig)        # from the party menu, or the move to forget when learning one
     if sig.is_(sig.cb2, "CB2_NamingScreen"):
@@ -2164,6 +2401,9 @@ def _party_menu(sig: _Signals, mode: str, detail: str) -> ModeState:
         # no known input task", unknown and not idle (the Codex Terra game of Dec 8, 2026, T3029).
         return _state(mode, "dialog", True, ADVANCE_TEXT, _field_move_refusal(sig), sig,
                       "Task_CancelAfterAorBPress")
+    level_up = sig.any_task("Task_DisplayLevelUpStatsPg1", "Task_DisplayLevelUpStatsPg2", "Task_TryLearnNewMoves")
+    if level_up:    # WP2.29: a Rare Candy's level-up boxes
+        return _party_level_up(sig, mode, level_up)
     if sig.has_task("Task_LearnNextMoveOrClosePartyMenu"):
         # "X learned Y!" (Task_LearnedMove), then A or B once the fanfare is over
         ready = not sig.has_task("Task_Fanfare")
@@ -2380,8 +2620,10 @@ def _summary(sig: _Signals) -> ModeState:
         # Learning a fifth move: pick the move to forget (or the new one, to give up).
         move_state = sig.bridge.read8(ptr + SUMMARY_SELECT_MOVE_STATE) if ptr >> 24 == 0x02 else None
         ready = move_state == SUMMARY_FORGET_INPUT and not sig.fade
+        refusal = _cannot_forget(sig, ptr) if ptr >> 24 == 0x02 else None
         return _state(mode, "forget_move", ready, MENU, _summary_text(sig, ptr, forget=True), sig,
-                      "summary screen, move to forget, selectMoveInputHandlerState %s" % move_state)
+                      "summary screen, move to forget, selectMoveInputHandlerState %s" % move_state,
+                      **({"cannot_forget": refusal} if refusal else {}))
     if sig.fade or sig.has_task("Task_PokeSum_FlipPages") or sig.has_task("Task_PokeSum_SwitchDisplayedPokemon"):
         return _state(mode, "summary", False, None, None, sig, "summary screen: fade or page change running")
     if sig.has_task("Task_InputHandler_Info") and state == SUMMARY_HANDLE_INPUT:
@@ -2392,6 +2634,39 @@ def _summary(sig: _Signals) -> ModeState:
         return _state(mode, "summary", move_state == 0, MENU, _summary_text(sig, ptr, cursor=True), sig,
                       "summary move details, selectMoveInputHandlerState %s" % move_state)
     return _state(mode, "summary", False, None, None, sig, "summary screen state3270 %s" % state)
+
+
+NUM_TECHNICAL_MACHINES = 50     # sTMHMMoves: the TMs, then the HMs
+HMS_CHECKED = 7                 # IsMoveHm (src/party_menu.c): HM01 to HM07 (NUM_HIDDEN_MACHINES - 1: not DIVE)
+PSS_MODE_FORGET_MOVE = 3        # PSS_MODE_FORGET_MOVE (include/pokemon_summary_screen.h)
+# MOVE_CUT, MOVE_FLY, MOVE_SURF, MOVE_STRENGTH, MOVE_FLASH, MOVE_ROCK_SMASH, MOVE_WATERFALL (include/constants/moves.h):
+# HM01 to HM07 in sTMHMMoves (a test checks them against the ROM's table)
+HM_MOVES = frozenset({15, 19, 57, 70, 148, 249, 127})
+
+
+def _cannot_forget(sig: _Signals, ptr: int) -> str | None:
+    """What the game says if A is pressed now on the move to forget: "HM moves can't be forgotten now." when the
+    cursor is on an HM's move (PokeSum_CanForgetSelectedMove: IsMoveHm, unless the summary's mode is
+    PSS_MODE_FORGET_MOVE; a level-up or a TM's fifth move opens it in PSS_MODE_SELECT_MOVE), printed in the box below
+    the moves with no state of its own to read afterwards (selectMoveInputHandlerState 5 back to 2 in two frames);
+    None otherwise (WP2.29)."""
+    b = sig.bridge
+    # read in this order so that a screen with no HM under the cursor reads nothing it did not read before
+    cursor = b.read8(sig.a.summary_move_cursor)
+    if cursor >= 4:
+        return None
+    move = b.read16(ptr + SUMMARY_MOVE_IDS + 2 * cursor)
+    if move not in HM_MOVES or move not in _hm_moves(sig):    # the constants first: no ROM read for other moves
+        return None
+    if b.read8(ptr + SUMMARY_MODE) == PSS_MODE_FORGET_MOVE:      # the Move Deleter's (party_menu_specials.c)
+        return None
+    return _one_line(_string_at(sig, sig.a.text_hm_cant_forget)) or None
+
+
+def _hm_moves(sig: _Signals) -> tuple[int, ...]:
+    """The moves IsMoveHm counts (sTMHMMoves after the TMs), from the ROM."""
+    return struct.unpack("<%dH" % HMS_CHECKED, sig.bridge.read_range(sig.a.tmhm_moves + 2 * NUM_TECHNICAL_MACHINES,
+                                                                      2 * HMS_CHECKED))
 
 
 def _summary_text(sig: _Signals, ptr: int, *, forget: bool = False, cursor: bool = False) -> str | None:
@@ -3568,6 +3843,13 @@ def read_mode(bridge, profile, *, menu: bool = False) -> ModeState:
     the party menu in TM mode ("Teach which POKéMON?", each Pokémon with ABLE!, NOT ABLE! or LEARNED in
     place of its HP), the party menu's yes/no boxes of a move to replace and "X learned Y!", and the
     item scene (``item_scene``, CB2_PSA: "Machine set!", "X forgot Y.", "POTION was used on X.").
+    WP2.29: a Rare Candy's "X was elevated to Lv. N." (``dialog``, idle once the fanfare is over) and its two
+    level-up boxes in the party menu (``level_up``: the gains, then the totals, each with what A or B does); the
+    Berry Pouch (``berry_pouch``: "BERRY POUCH", the berries with quantities, CLOSE and the entry's description; its
+    USE / GIVE / TOSS / EXIT box, ``berry_pouch_submenu``; toss and sell quantities, their yes/no boxes and
+    messages), in and out of battle; on the move to forget, ``debug['cannot_forget']`` when A would get "HM moves
+    can't be forgotten now."; the in-game trade (``trade``: its messages while the scene runs, idle on "Take good
+    care of X!").
     The Easy Chat screen (WP2.24, ``_easy_chat``: the profile of the Pewter City Pokémon Center woman):
     the phrase with its footer DEL. ALL / CANCEL / OK and what the keys do (``easy_chat``), the groups of
     words or the letters with the box MODE / DELETE / CANCEL, the words of a group, and its three yes/no
@@ -3610,7 +3892,8 @@ def read_mode(bridge, profile, *, menu: bool = False) -> ModeState:
     bag's item submenu, the start menu (wraps), yes/no boxes (field, bag, Mart, battle, save, the PC's
     boxes), script multichoice boxes, the PC choice, the Mart's BUY / SELL box and its list (every
     entry), the blackboard grid, the PC's menus (each entry with its own description) and its withdraw
-    list and submenu, the TM Case's list and its USE / GIVE / EXIT box (WP2.20). The entries of the bag (all
+    list and submenu, the TM Case's list and its USE / GIVE / EXIT box (WP2.20), the Berry Pouch's list and its
+    box (WP2.29). The entries of the bag (all
     pockets), the buy list, the withdraw list and the TM Case each carry the description the screen shows
     for them (``Choice.about``, WP2.19; a TM's with its move's type, power, accuracy and PP). Not read, so pressed by buttons: quantity boxes, the naming screen, the town map,
     the option menu, the summary's move pages, the move reordering, the Pokédex, the PC's boxes, an item
@@ -3687,6 +3970,10 @@ def _read_mode(bridge, profile, a: _Addr, menu: bool = False) -> ModeState:
         return _tm_case(sig)
     if sig.is_(sig.cb2, "CB2_PSA"):
         return _item_scene(sig)
+    if sig.is_(sig.cb2, "CB2_BerryPouchIdle", "CB2_InitBerryPouch"):     # WP2.29
+        return _berry_pouch(sig, OTHER)
+    if sig.is_(sig.cb2, "CB2_InGameTrade", "CB2_InitInGameTrade"):
+        return _trade(sig)
     if sig.is_(sig.cb2, "CB2_EasyChatScreen"):    # WP2.24
         return _easy_chat(sig)
     if sig.is_(sig.cb2, *_ITEM_USE_CB2):

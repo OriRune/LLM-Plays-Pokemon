@@ -136,6 +136,10 @@ _MODE_WORDS = {
     "easy_chat": "a screen for making a phrase from words chosen from lists is open",   # WP2.24
     "easy_chat_yes_no": "a yes/no question is open on the screen for choosing words",
     "pp_move_menu": "choosing the move an item restores or boosts the PP of",   # WP2.27
+    "level_up": "a level-up box is open",                                # WP2.29
+    "berry_pouch": "the Berry Pouch is open",
+    "berry_pouch_submenu": "a berry's box of choices is open",
+    "trade": "a trade is under way",
 }
 
 

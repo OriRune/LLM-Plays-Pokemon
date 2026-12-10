@@ -560,3 +560,28 @@ BattleScript_SilphScopeUnveiled
 BattleScript_AIUseFullRestoreOrHpHeal   # data/battle_scripts_2.s: a trainer's item use (gBattlescriptsForUsingItem[1..4]); the four scripts run to BattleScript_UseFluffyTail
 BattleScript_UseFluffyTail
 gLastUsedItem                   # u16: the item being used (battle_main.c HandleAction_UseItem)
+# --- WP2.29: Rare Candy's level-up boxes, the Berry Pouch, an HM that cannot be forgotten, the in-game trade ---
+Task_DisplayLevelUpStatsPg1     # party_menu.c: "X was elevated to Lv. N." waits for the fanfare, then A or B (shows the gains)
+Task_DisplayLevelUpStatsPg2     # party_menu.c: the gains shown; A or B shows the new totals
+Task_TryLearnNewMoves           # party_menu.c: the totals shown; A or B (once the fanfare is over) closes them
+sFanfareCounter                 # sound.c: u16 frames left of the fanfare playing (WaitFanfare counts it down)
+CB2_BerryPouchIdle              # berry_pouch.c: the Berry Pouch's main callback while it runs
+CB2_InitBerryPouch              # berry_pouch.c: builds the Berry Pouch screen
+Task_BerryPouchMain             # berry_pouch.c: the berry list (ListMenu_ProcessInput)
+Task_NormalContextMenu          # berry_pouch.c: A on a berry (one frame, opens the box)
+Task_NormalContextMenu_HandleInput      # berry_pouch.c: USE / GIVE / TOSS / EXIT (Menu_ProcessInputNoWrapAround)
+Task_BerryPouchFadeToExitCallback       # berry_pouch.c: closing (to the bag, the field or the party menu)
+Task_Toss_SelectMultiple        # berry_pouch.c: TOSS, the quantity box (data[8] chosen, data[2] owned)
+Task_WaitButtonThenTossBerries  # berry_pouch.c: "Threw away N BERRY(s)." waits for A or B
+Task_Sell_SelectMultiple        # berry_pouch.c: selling at a Mart, the quantity box
+Task_SellBerries_WaitButton     # berry_pouch.c: "Turned over the X worth ¥N." waits for A or B
+Task_WaitButtonBeforeDialogueWindowDestruction  # berry_pouch.c: "There is no POKéMON." and the like wait for A
+sBerryPouchMenuOptions = sContextMenuOptions@0x0203F384     # berry_pouch.c: const u8 *: the box's action ids
+sBerryPouchMenuNumOptions = sContextMenuNumOptions@0x0203F388   # berry_pouch.c: u8: the box's entry count
+sBerryPouchMenuActions = sContextMenuActions@0x0846437C     # berry_pouch.c: struct MenuAction[5]: USE, TOSS, GIVE, EXIT, dummy
+gText_BerryPouch                # strings.c: "BERRY POUCH", the screen's title
+gText_TheBerryPouchWillBePutAway        # strings.c: the description of CLOSE
+gText_PokeSum_HmMovesCantBeForgotten    # strings.c: "HM moves can't be\nforgotten now." (the summary's move to forget)
+CB2_InitInGameTrade             # trade_scene.c: builds the in-game trade's scene (gMain.state steps)
+CB2_InGameTrade                 # trade_scene.c: the in-game trade's scene
+sTradeAnim                      # trade_scene.c: struct *: u16 state at +0x94 (STATE_END_LINK_TRADE 71 waits for A)

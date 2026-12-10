@@ -1057,19 +1057,21 @@ NOT_USED_WORDS = {
 FIELD, TEXT, QUESTION, MENU_KIND, SCREEN = "field", "text", "question", "menu", "screen"
 
 QUESTION_DETAILS = frozenset({"yes_no", "multichoice", "battle_yes_no", "save_dialog", "bag_submenu",
-                              "pc_item_submenu", "tm_case_submenu", "easy_chat_yes_no"})
+                              "pc_item_submenu", "tm_case_submenu", "easy_chat_yes_no", "berry_pouch_submenu"})
 # Questions that B only closes, back to the menu they came from (row 12): the bag's item submenu
 # (Task_FieldItemContextMenuHandleInput: B runs the CANCEL action, in and out of battle).
 # The PC's WITHDRAW / GIVE / CANCEL box (Task_ItemPcSubmenuRun: B runs its CANCEL) is the same.
-BACK_OUT_QUESTIONS = frozenset({"bag_submenu", "pc_item_submenu", "tm_case_submenu"})   # TM Case: B is EXIT
+BACK_OUT_QUESTIONS = frozenset({"bag_submenu", "pc_item_submenu", "tm_case_submenu",   # TM Case: B is EXIT
+                                "berry_pouch_submenu"})                               # Berry Pouch: B is EXIT
 MENU_DETAILS = frozenset({
     "start_menu", "party_menu", "party_submenu", "party_reorder", "bag", "option_menu", "trainer_card",
     "summary", "battle_action_menu", "battle_move_menu", "battle_move_switch", "battle_target_menu",
     "battle_party_menu", "battle_bag", "forget_move", "naming_screen", "shop_list", "quantity", "pokedex",
     "pc_menu", "pc_item_storage", "pc_items", "pc_storage_menu", "town_map", "tm_case", "easy_chat", "pp_move_menu",
-    "fly_map",
+    "fly_map", "berry_pouch",
 })
-TEXT_DETAILS = frozenset({"dialog", "battle_message", "battle_level_up", "evolution", "item_scene"})
+TEXT_DETAILS = frozenset({"dialog", "battle_message", "battle_level_up", "evolution", "item_scene", "level_up",
+                          "trade"})
 # Details whose ``text`` is a list of entries or a screen's description, not a message box.
 _LIST_TEXT_DETAILS = frozenset({"start_menu", "option_menu", "party_menu", "party_reorder", "battle_action_menu",
                                 "battle_move_menu", "battle_move_switch", "battle_target_menu", "battle_party_menu",
@@ -1077,7 +1079,7 @@ _LIST_TEXT_DETAILS = frozenset({"start_menu", "option_menu", "party_menu", "part
                                 "forget_move", "naming_screen", "shop_list", "quantity", "pokedex",
                                 "pc_menu", "pc_item_storage", "pc_items", "pc_item_submenu", "pc_storage_menu",
                                 "pc_box", "tm_case", "tm_case_submenu", "easy_chat", "easy_chat_yes_no",
-                                "pp_move_menu"})
+                                "pp_move_menu", "berry_pouch", "berry_pouch_submenu"})
 
 
 def kind(ms: ModeState) -> str:
@@ -2293,7 +2295,7 @@ class Executor:
                 break
             ms = self._step([], log)
             frames += 1
-            if gmode.is_demonstration(ms):
+            if gmode.is_demonstration(ms) or ms.detail == "trade":   # WP2.29: a trade's scene runs ~1,700 frames
                 watched += 1
             idle_run = idle_run + 1 if ms.idle else 0
         result = Settle(how, frames, ms)
@@ -4413,6 +4415,10 @@ _OPEN_WORDS = {
     "easy_chat": "the screen for choosing words opened",       # WP2.24: the profile's Easy Chat screen
     "easy_chat_yes_no": "a question appeared on the screen for choosing words",
     "pp_move_menu": "the list of its moves opened",       # WP2.27: an Ether's or PP Up's move chooser
+    "level_up": "a level-up box appeared",                # WP2.29
+    "berry_pouch": "the Berry Pouch opened",
+    "berry_pouch_submenu": "the berry's box opened",
+    "trade": "the trade started",
 }
 _PLACE_WORDS = {
     "start_menu": "the start menu", "party_menu": "the Pokémon list", "party_submenu": "the Pokémon submenu",
@@ -4425,6 +4431,7 @@ _PLACE_WORDS = {
     "pc_menu": "the PC's menu", "pc_item_storage": "the item storage menu",
     "pc_items": "the list of items stored in the PC",
     "pc_storage_menu": "the Pokémon storage menu", "town_map": "the town map", "tm_case": "the TM Case",
+    "berry_pouch": "the Berry Pouch",
     "fly_map": "the Fly map",
     "easy_chat": "the screen for choosing words", "pp_move_menu": "the list of moves",
 }
@@ -4635,6 +4642,12 @@ def _event_of_press(r: PressRecord) -> _Seg:
         seg = _easy_chat_event(r)
         if seg is not None:
             return seg
+    if (r.button == Button.A and mb.detail == "forget_move" and r.after.mode_state.detail == "forget_move"
+            and mb.debug.get("cannot_forget")):
+        # WP2.29: A on an HM on the move to forget: the game writes "HM moves can't be forgotten now." in the box
+        # below the moves and the list stays (Codex Terra, Dec 9, 2026, T16375: "Chose CUT, but nothing changed.")
+        return _Seg("open", f'the game said "{mb.debug["cannot_forget"]}" and the list stayed open',
+                    button=r.button)
     struggle = _struggle_words(r)
     if struggle is not None:
         return struggle
@@ -5223,6 +5236,9 @@ def _event_of(r: PressRecord) -> _Seg:
     tm = _tm_case_event(r)          # WP2.20
     if tm is not None:
         return tm
+    berry = _berry_pouch_event(r)   # WP2.29
+    if berry is not None:
+        return berry
     if ka == QUESTION and not (kb == QUESTION and message_body(ma.text) == message_body(mb.text)):
         phrase = _OPEN_WORDS.get(ma.detail, "a question appeared")
         if kb == QUESTION and btn == Button.A and cursor_label(mb.text):
@@ -5244,8 +5260,10 @@ def _event_of(r: PressRecord) -> _Seg:
             ans = "answered NO" if mb.detail in ("yes_no", "save_dialog", "battle_yes_no") else "backed out"
         else:
             ans = "the question closed"
-        if ma.detail == "battle_party_menu":     # "Will RED change POKéMON?" YES, "Use next POKéMON?" YES
-            ans += f", then {_OPEN_WORDS['battle_party_menu']}"
+        # "Will RED change POKéMON?" YES, "Use next POKéMON?" YES; WP2.29: a trade's "Want to trade it for my X?" YES
+        if ma.detail == "battle_party_menu" or (mb.detail == "yes_no" and ma.detail == "party_menu"
+                                                and ans == "answered YES"):
+            ans += f", then {_OPEN_WORDS[ma.detail]}"
             if cursor_label(ma.text):
                 ans += f", cursor on {_short_label(cursor_label(ma.text))}"
         return _Seg("answer", ans, button=btn)
@@ -5378,6 +5396,25 @@ def _tm_case_event(r: PressRecord) -> _Seg | None:
         return _Seg("open", f"chose USE: the Pokémon list opened{what}{cursor}", button=btn)
     if mb.detail == "forget_move" and ma.detail == "item_scene" and btn == Button.A and lb:
         return _Seg("open", f"chose {lb} as the move to forget, and the TM scene started", button=btn)
+    return None
+
+
+def _berry_pouch_event(r: PressRecord) -> _Seg | None:
+    """A or B in the Berry Pouch (WP2.29), where the generic rows say "the berry's box opened" or "the bag opened": a
+    berry chosen and the box it opens, and the pouch closed, back to the bag; and A on the Pokémon an in-game trade
+    asked for ("chose SPEAROW: the trade started", where the generic row said "a message appeared"). None
+    otherwise."""
+    mb, ma, btn = r.before.mode_state, r.after.mode_state, r.button
+    lb, la = cursor_label(mb.text), cursor_label(ma.text)
+    cursor = f", cursor on {_short_label(la)}" if la else ""
+    if mb.detail == "berry_pouch" and ma.detail == "berry_pouch_submenu" and btn == Button.A:
+        entries = ", ".join(_entries(ma.text))
+        return _Seg("open", f"chose {_no_quantity(lb) if lb else 'a berry'}: its box opened ({entries}){cursor}",
+                    button=btn)
+    if mb.detail == "berry_pouch" and ma.detail in ("bag", "battle_bag") and btn in (Button.A, Button.B):
+        return _Seg("open", f"the Berry Pouch closed, back to the bag{cursor}", button=btn)
+    if mb.detail == "party_menu" and ma.detail == "trade" and btn == Button.A and lb:
+        return _Seg("open", f"chose {_short_label(lb)}: the trade started", button=btn)     # an in-game trade
     return None
 
 
@@ -6776,13 +6813,17 @@ def _changes(records: list[PressRecord], start: Facts, end: Facts, foe_told: boo
         out.append("Bag lost " + ", ".join(lost) + ".")
     by_pid = {m.personality: m for m in start.party if m.usable}
     pp: list[str] = []
+    traded = _trade_sentence(records, start, end)      # WP2.29: an in-game trade
+    if traded:
+        out.append(traded)
     for m in end.party:
         if not m.usable:
             continue
         old = by_pid.get(m.personality)
         name = _display_name(m.species, m.nickname)   # as the party lines name it
         if old is None:
-            out.append(f"{name} joined the party.")
+            if not traded:
+                out.append(f"{name} joined the party.")
             continue
         if m.species != old.species:
             out.append(f"{_display_name(old.species, old.nickname)} evolved into {m.species}.")
@@ -6805,6 +6846,21 @@ def _changes(records: list[PressRecord], start: Facts, end: Facts, foe_told: boo
     if not healed and not wipe:
         out += pp
     return out + wipe + ([healed] if healed else [])
+
+
+def _trade_sentence(records: list[PressRecord], start: Facts, end: Facts) -> str | None:
+    """"You traded SPEAROW for CH'DING (Farfetch'd)." after an act in which an in-game trade scene ran (a reading
+    of detail ``trade``) and the party lost a member and gained one (WP2.29: until then only "CH'DING (Farfetch'd)
+    joined the party.", and the Pokémon sent away was told nowhere); None otherwise."""
+    if not any(f.mode_state.detail == "trade" for r in records for f in (r.before, r.after)):
+        return None
+    now = {m.personality for m in end.party if m.usable}
+    was = {m.personality for m in start.party if m.usable}
+    gone = [_display_name(m.species, m.nickname) for m in start.party if m.usable and m.personality not in now]
+    came = [_display_name(m.species, m.nickname) for m in end.party if m.usable and m.personality not in was]
+    if not gone or not came:
+        return None
+    return f"You traded {' and '.join(gone)} for {' and '.join(came)}."
 
 
 def _script_moved_sentence(records: list[PressRecord], end: Facts) -> str | None:
