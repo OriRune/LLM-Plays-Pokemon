@@ -514,7 +514,8 @@ class Gen3Adapter:
                                               _story(facts, story_bytes, self.tracker.all_true(), self.profile),
                                               lambda t: coord_row(self.bridge, self.profile, t),
                                               self._stop_watch() if facts.progress else None,
-                                              self._stop_speaker(key) if facts.progress else None)
+                                              self._stop_speaker(key) if facts.progress else None,
+                                              free=facts.mode == "overworld" and facts.mode_state.detail in _FREE)
         self._novelty |= novelty_tokens(facts, tm, size)
         self._reading = (facts, tm)
         self._battle_watch.see(facts)

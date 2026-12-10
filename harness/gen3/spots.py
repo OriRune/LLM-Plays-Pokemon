@@ -41,6 +41,15 @@ when that is another place than the current one:
    nothing there (two or more such places: the current place is described, with the latest of them
    after it, ``Explorer.where_else``).
 
+Between 2 and 3 (WP7.67): when the goal's words (or, naming no place, its tag) name another place whose ground holds
+every coordinate and the current place holds nothing at them, the sentence is about that place even though it holds
+nothing named there ("In Rock Tunnel - 1F, (40,27) is a tile you have seen."; LUNA T12620 had read B1F's (40,27)).
+
+In a dark cave (WP7.62) a tile outside the light is told from the memory ("too dark to see now; you have walked on
+it"), never from the screen's dark cell (WP7.67: it had read "blocked (# on the map)"). A coordinate of the current
+place with no way to it names the one person or thing whose absence alone opens one, with what checking it showed
+("no way found from here: the small tree at (19,24) is in the way; you checked it, and it showed "..."", WP7.67).
+
 When none of these gives a place, the goal was written in another place than the current one, and
 neither ``about`` nor the goal's words name the current place, the coordinates mean nothing known here:
 "(13,17) was written while you were in Pallet Town - Professor Oak's Lab; you are in Viridian City
@@ -77,7 +86,7 @@ from dataclasses import dataclass
 from harness.gen3.explore import K_EDGE, Explorer, MapMemory, Person, _holds, _shortener, _way_mark, coords_in
 from harness.gen3.facts import place_label
 from harness.gen3.parts import other_part_words
-from harness.gen3.tilemap import (ANOTHER_LEVEL, BLOCKED, COUNTER, DOOR, GRASS, LEDGE, LOOK, OPEN, PERSON,
+from harness.gen3.tilemap import (ANOTHER_LEVEL, BLOCKED, COUNTER, DARK, DOOR, GRASS, LEDGE, LOOK, OPEN, PERSON,
                                   PRESS_WARP, SIGN, STEP_WARP, THING, WATER, TileMap, _field_tables)
 
 MAX_COORDS = 4
@@ -243,6 +252,10 @@ class Spotter:
             _WORDS[code] = _sprite_words(profile) if profile is not None else (frozenset(), frozenset())
         self.people_words, self.thing_words = _WORDS[code]
         self.things = {(t.x, t.y): t for t in tm.things if ANOTHER_LEVEL not in t.word}
+        self._blockers: dict = {}
+        """By tile: ``pathfind._people_in_way`` over the ways' terrain (WP7.67), asked once per reading."""
+        self._coords: list = []
+        """The coordinates of the goal being described (``text``)."""
 
     # --- the parts -----------------------------------------------------------------------
 
@@ -371,23 +384,31 @@ class Spotter:
             return _Spot(tile, f"{desc}; {extra}")
         return _Spot(tile, desc, group=("ground", desc) if desc in _GROUPED_GROUND else None)
 
-    def _off_screen(self, low: str, tile) -> _Spot:
+    def _off_screen(self, low: str, tile, dark: bool = False) -> _Spot:
+        """What the memory holds at ``tile`` of the current place, which the screen does not show: off the
+        screen, or (``dark``) on it but hidden by the dark of a cave (WP7.67: the dark tile had been read as
+        the text map's cell and called "blocked (# on the map)", of ground the player stood on 14 turns
+        before; LUNA T12497 in Rock Tunnel B1F)."""
         m = self.m
+        where = "too dark to see now" if dark else "off screen"
         if tile not in m.seen:
-            desc = "off screen and has not been on screen yet"
+            desc = f"{where}; it has not been seen yet" if dark else "off screen and has not been on screen yet"
         else:
             e = m.exits.get(tile)
             said = self.notes.signs.get(tile)
             seen = self._last_seen(tile)
             if e is not None and e.kind in _EXIT_WORDS:
-                return _Spot(tile, f"off screen; it is {self._exit_words(tile, _EXIT_WORDS[e.kind])}", True)
+                return _Spot(tile, f"{where}; it is {self._exit_words(tile, _EXIT_WORDS[e.kind])}", True)
             if said is not None:
-                return _Spot(tile, f"off screen; it is {self._sign_words(tile, on_screen=False)}", True)
+                return _Spot(tile, f"{where}; it is {self._sign_words(tile, on_screen=False)}", True)
             if seen:
-                return _Spot(tile, f"off screen; {seen}", True)
+                return _Spot(tile, f"{where}; {seen}", True)
             if tile in m.looks:
-                return _Spot(tile, f"off screen; it can be looked at with A, and {_looked(m.looks[tile])}", True)
-            desc = "off screen now"
+                return _Spot(tile, f"{where}; it can be looked at with A, and {_looked(m.looks[tile])}", True)
+            if dark:
+                desc = f"{where}; " + ("you have walked on it" if tile in m.stood else "you have seen it before")
+            else:
+                desc = "off screen now"
         extra = (self._whereabouts(low, tile) if self._named(low) else None) or self._left(tile)
         return _Spot(tile, f"{desc}; {extra}" if extra else desc)
 
@@ -398,7 +419,10 @@ class Spotter:
             return _Spot(tile, f"not in this place, which goes from (0,0) to ({self.m.width - 1},{self.m.height - 1})",
                          inside=False)
         cell = self.tm.at(x, y)
-        spot = self._on_screen(low, tile, cell) if cell is not None else self._off_screen(low, tile)
+        if cell == DARK:
+            spot = self._off_screen(low, tile, dark=True)
+        else:
+            spot = self._on_screen(low, tile, cell) if cell is not None else self._off_screen(low, tile)
         return self._with_way(spot)
 
     def _with_way(self, spot: _Spot) -> _Spot:
@@ -417,11 +441,42 @@ class Spotter:
         mark = _way_mark(way, abs(spot.tile[0] - self.tm.player[0]) + abs(spot.tile[1] - self.tm.player[1]))
         if mark is None:
             return spot
-        if way is None:      # WP7.47: in another part of the place, as the walk_to's answer says it
-            part = other_part_words(self.ex, self.key, spot.tile, self.tm.player)
-            if part:
-                mark = f"{mark}; it is {part}"
+        if way is None:
+            blocker = self._blocker(spot.tile)
+            if blocker:          # WP7.67: the one thing in the way, as the walk_to's answer names it
+                mark = f"{mark}: {blocker}"
+            else:                # WP7.47: in another part of the place, as the walk_to's answer says it
+                part = other_part_words(self.ex, self.key, spot.tile, self.tm.player)
+                if part:
+                    mark = f"{mark}; it is {part}"
         return _Spot(spot.tile, f"{spot.desc}; {mark}", spot.feature, spot.inside)
+
+    def _blocker(self, tile) -> str | None:
+        """"the small tree at (19,24) is in the way; you checked it, and it showed "..."" when one person or
+        thing the memory knows stands where, gone, it alone would open a way to ``tile`` (``pathfind._people_in_way``,
+        ``why_no_way``'s first test, over the ways' own terrain; nothing is read), else None (WP7.67: the goal note had said only "no way found
+        from here; it is in the west part of this place" of ground past Vermilion City's Cut tree)."""
+        terrain = getattr(self.ways, "terrain", None)
+        if terrain is None:
+            return None
+        from harness.gen3.pathfind import _people_in_way
+        if tile not in self._blockers:
+            try:
+                self._blockers[tile] = _people_in_way(terrain, self.ways.start, self.ways.elevation, tile)
+            except Exception:        # a made-up terrain (tests)
+                self._blockers[tile] = None
+        why = self._blockers[tile]
+        if why is None or why.near is None or why.on_target or len(why.blockers) > 1:
+            return None
+        found = sorted((p for p in self.m.people.values() if (p.x, p.y) == why.near and not p.gone),
+                       key=lambda p: p.word)
+        if not found:
+            return None
+        out = f"the {found[0].word} at ({why.near[0]},{why.near[1]}) is in the way"
+        if why.near in self._coords:
+            return out          # the goal's own coordinate: described already, with what it showed
+        checked = self.ex.checked_words(self.key, why.near)
+        return f"{out}; {checked}" if checked else out
 
     # --- another place -----------------------------------------------------------------------
 
@@ -500,17 +555,32 @@ class Spotter:
             return o is not None and o.key != self.key and (
                 holds(o) or (not any(s.inside for s in here) and any(o.inside(*t) for t in coords)))
 
+        def plain(o: MapMemory | None) -> bool:
+            # another place the goal surely means, whose ground holds every coordinate, while the current place
+            # holds nothing at them (WP7.67)
+            return (o is not None and o.key != self.key and all(o.inside(*t) for t in coords)
+                    and not any(s.feature for s in here))
+
+        tagged = None
         if about:
             if about == self.m.name:
                 return None, True
-            o = next((o for o in self.ex.maps.values() if o.name == about), None)
-            if fits(o):
-                return o, False
+            tagged = next((o for o in self.ex.maps.values() if o.name == about), None)
+            if fits(tagged):
+                return tagged, False
         o = self._named_place(text)
         if o is not None and o.key == self.key:
             return None, True   # "Talk to the gentleman at (12,5) in Viridian City", in Viridian City
         if fits(o):
             return o, False
+        # The goal's words or its tag name another place, and its coordinates are plain ground there: the note is
+        # about that place, not the current one's tile of the same numbers (WP7.67: "Go to (40,27) in Rock Tunnel -
+        # 1F [in Rock Tunnel - 1F]" read "Here in Rock Tunnel - B1F, (40,27) is off screen now; no way found ...",
+        # LUNA T12620). Both must agree when both name a place.
+        if plain(o) and (tagged is None or tagged.key == o.key):
+            return o, False
+        if o is None and plain(tagged):
+            return tagged, False
         if written:
             o = next((o for o in self.ex.maps.values() if o.name == written), None)
             if o is not None and o.key != self.key and holds(o):
@@ -533,6 +603,7 @@ class Spotter:
         if written == self.m.name:
             written = None
         shown, more = coords[:MAX_COORDS], len(coords) - MAX_COORDS
+        self._coords = shown
         low = self._words(text)
         here = [self._here(low, t) for t in shown]
         other, sure = self._goal_place(text, shown, here, about, written)

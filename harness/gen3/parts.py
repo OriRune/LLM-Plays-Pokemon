@@ -537,6 +537,25 @@ def _ground(bridge, profile, key: str) -> tuple | None:
     return found
 
 
+_COUNTERS: dict[tuple[str, str], frozenset[tuple[int, int]] | None] = {}
+
+
+def rom_counters(bridge, profile, key: str) -> frozenset[tuple[int, int]] | None:
+    """The counter tiles of map ``key`` from the ROM (metatile behaviour ``MB_COUNTER``, whatever the level), cached
+    for the process; None when the map cannot be read. Someone across one is talked to from two tiles away
+    (``pathfind._goals``); without one between, a tile two away reaches nobody (WP7.67)."""
+    ck = (profile.game_code, key)
+    if ck not in _COUNTERS:
+        ground = _ground(bridge, profile, key)
+        if ground is None:
+            _COUNTERS[ck] = None
+        else:
+            grid = ground[0].grid
+            _COUNTERS[ck] = frozenset((x, y) for y in range(grid.height) for x in range(grid.width)
+                                      if grid.behavior(x, y) == grid.mb.counter)
+    return _COUNTERS[ck]
+
+
 def rom_parts(bridge, profile, key: str, blocking: frozenset[tuple[int, int]] = frozenset(),
               live: tuple[tuple[int, ...], ...] | None = None, surf: bool = False) -> MapParts | None:
     """The parts of map ``key`` from the ROM with the tiles ``blocking`` closed (the still objects standing
@@ -800,8 +819,10 @@ class PartsBook:
     def __init__(self, source: Callable[[str], MapParts | None],
                  lead: Callable[[str, tuple[int, int], str | None], tuple[str, tuple[int, int]] | None] | None = None,
                  objects: ObjectState | None = None,
-                 pads: Callable[[str], dict] | None = None, dynamic: Callable[[str], frozenset] | None = None):
+                 pads: Callable[[str], dict] | None = None, dynamic: Callable[[str], frozenset] | None = None,
+                 counters: Callable[[str], frozenset | None] | None = None):
         self._source = source
+        self._counters = counters
         self._lead = lead
         self.objects = objects
         self._pads = pads
@@ -847,7 +868,7 @@ class PartsBook:
             there = warp_tile(bridge, profile, dest_key, warp_id)
             return (dest_key, there) if there is not None else None
         book = cls(source, lead, objects, lambda key: same_map_warps(bridge, profile, key),
-                   lambda key: dynamic_warps(bridge, profile, key))
+                   lambda key: dynamic_warps(bridge, profile, key), lambda key: rom_counters(bridge, profile, key))
         return book
 
     @classmethod
@@ -864,6 +885,10 @@ class PartsBook:
     def pads(self, key: str) -> dict[tuple[int, int], tuple[int, int]]:
         """``same_map_warps`` of map ``key`` (WP7.64): {} for made-up parts, or when it cannot be read."""
         return self._pads(key) if self._pads is not None else {}
+
+    def counters(self, key: str) -> frozenset[tuple[int, int]] | None:
+        """``rom_counters`` of map ``key`` (WP7.67); None for made-up parts, or when it cannot be read."""
+        return self._counters(key) if self._counters is not None else None
 
     def dynamic(self, key: str) -> frozenset[tuple[int, int]]:
         """``dynamic_warps`` of map ``key`` (WP7.64): an elevator's door; empty for made-up parts."""

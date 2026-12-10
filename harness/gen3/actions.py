@@ -3246,18 +3246,30 @@ class Executor:
         small tree, a cracked rock or a boulder (``clue_watch.BLOCKER_THINGS``, which a field move clears)
         first, then the others in the planner's order, at most ``pathfind.MAX_BLOCKERS``."""
         why = pathfind.why_no_way(terrain, start, elevation, target)
-        if len(why.blockers) < 2:
-            return why
-        from harness.gen3.clue_watch import BLOCKER_THINGS
-        found = []
         fixed = {b.current: b.gfx for b in pathfind.fixed_bodies(terrain)}
-        for i, tile in enumerate(why.blockers):
+
+        def what_on(tile):
             try:
                 what = object_at(self.bridge, self.profile, *tile)
                 if what is None and fixed.get(tile, -1) >= 0:      # a tree or rock off the screen: its template
                     what = object_word(self.bridge, self.profile, fixed[tile])
             except Exception:          # a made-up bridge (tests)
                 what = None
+            return what
+
+        if len(why.blockers) < 2:
+            if why.reason != "people" or why.near is None or why.on_target:
+                return why
+            # WP7.67: one alone is named too, with what checking it showed ("No way to (19,25) was found from here:
+            # what stands at (19,24) is in the way" had been said 24 times of a small tree, QWEN T9871)
+            what = what_on(why.near)
+            if what is None:
+                return why
+            return _replace(why, words=(_one_blocker(what, why.near, self.memory, terrain),))
+        from harness.gen3.clue_watch import BLOCKER_THINGS
+        found = []
+        for i, tile in enumerate(why.blockers):
+            what = what_on(tile)
             clears = (what is not None and what[0] in BLOCKER_THINGS) or (what is None and tile in fixed)
             found.append((not clears, i, tile, what))
         found.sort(key=lambda f: f[:2])
@@ -5918,6 +5930,17 @@ def _in_place(w: WalkRun) -> str:
     return f" in {w.place}" if w.place else ""
 
 
+def _one_blocker(what: tuple[str, str], tile: tuple[int, int], memory: "Explorer | None", terrain) -> str:
+    """The one whose absence alone opens a way (``pathfind.NoWay.near``), as the end of a "no way" sentence
+    (WP7.67): "a small tree at (19,24) is in the way; you checked it, and it showed "This tree looks like it can be
+    CUT down!"", with the memory's quote only when the player checked it and nothing else said."""
+    noun = re.sub(r" (?:is|stands) on \(-?\d+,-?\d+\)$", "", on_tile_words(what, tile))
+    out = f"{noun} at ({tile[0]},{tile[1]}) is in the way"
+    g, n = getattr(terrain, "map_id", (None, None))
+    checked = memory.checked_words(f"{g}.{n}", tile) if memory is not None and g is not None else None
+    return f"{out}; {checked}" if checked else out
+
+
 def _why_words(why: "pathfind.NoWay | None", tile: str | None) -> str:
     """Why no way was found, as the end of a sentence (``pathfind.why_no_way``); ``tile`` is the
     target's coordinates for a walk_to, None for the exit of a go_to."""
@@ -5930,6 +5953,8 @@ def _why_words(why: "pathfind.NoWay | None", tile: str | None) -> str:
             # WP7.66: every one whose absence alone opens the way, a tree or a rock first
             things = why.words or tuple(f"something stands on ({x},{y})" for x, y in why.blockers)
             return ": the way opens if any one of these is gone: " + "; ".join(things)
+        if why.near and why.words:          # WP7.67: one, named
+            return f": {why.words[0]}"
         if why.near:
             return f": what stands at ({why.near[0]},{why.near[1]}) is in the way"
         return ": someone or something standing on the way blocks it"

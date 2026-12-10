@@ -1549,7 +1549,7 @@ class Explorer:
                facing: str | None = None, dialog: bool = False, text: str | None = None,
                story: Any = None, row: Callable[[tuple[int, int]], Iterable[tuple[int, int]]] | None = None,
                watch: Callable[[str, tuple[int, int]], tuple[dict[int, int], bool] | None] | None = None,
-               speaker: Callable[[tuple[int, int]], Any] | None = None) -> set[str]:
+               speaker: Callable[[tuple[int, int]], Any] | None = None, free: bool | None = None) -> set[str]:
         """One settled reading: the map ``key`` (``G.N``) and its ``name``, the player's tile,
         the tile map if the field is on screen (with the map's ``size``), the direction
         pressed since the previous reading (``up``... or None), what RAM says about the
@@ -1565,7 +1565,12 @@ class Explorer:
         nothing readable decides it (WP7.54; without ``watch`` every stop goes when ``story`` changes, as
         before), and ``speaker``: given a tile a step stopped the player on, who its scene turns to before its
         message (``stopwatch.stop_speaker``: an object's local id, or the way the player is turned), for marking
-        that person talked to (WP7.57, ``_stop_speaker``). Returns the
+        that person talked to (WP7.57, ``_stop_speaker``), and ``free``: the player stands free in the field at
+        this reading (the mode is overworld and the field is not locked); None when the caller cannot tell, and then
+        any reading with no field text box counts as free. A stop is forgotten when the player stands free on its
+        tile: a reading on it in the battle its scene started, or while its script still holds the field, is not
+        that (WP7.67: Pokémon Tower 6F's ghost, whose "Be gone... Intruders..." starts a battle on the stop tile,
+        was forgotten at the first battle reading). Returns the
         novelty tokens of people met for the first time (``talked:G.N:local id``)."""
         story_moved = False
         if story is not None:
@@ -1633,7 +1638,7 @@ class Explorer:
             most = max(i.times for i in same)
             for i in same:
                 i.times = most
-        elif not dialog and (x, y) in m.stops and last is not None and last[0] == key:
+        elif (not dialog if free is None else free) and (x, y) in m.stops and last is not None and last[0] == key:
             _drop_stop(m, (x, y))               # free on it after its scene: the tile turns nobody back (WP7.18)
         if not dialog:
             for info in m.stop_info.values():
@@ -2393,6 +2398,12 @@ class Explorer:
         old = m.reach_earlier if m.reach_visit == m.visit else m.reach | m.reach_earlier
         m.reach_earlier = {t for t in old if (p := mp.near(t)) is not None and p not in touched}
 
+    def _counters(self, o: MapMemory) -> frozenset[tuple[int, int]] | None:
+        """The counter tiles of place ``o`` (``PartsBook.counters``, from the ROM), or None when not known (no
+        parts book, made-up parts): then a person two tiles from a tile reached counts as reached, as before
+        WP7.67."""
+        return self.parts.counters(o.key) if self.parts is not None else None
+
     def _reach_of(self, o: MapMemory, part: int | None) -> set[tuple[int, int]] | None:
         """The tiles the planner reached in place ``o`` on the latest visit there (``reach``, and of a place
         of several parts ``reach_earlier``), for the texts of other places (WP7.50); None when nothing is
@@ -2477,7 +2488,7 @@ class Explorer:
             every = [(o, p) for o in others for p in _parts.units(self, o)]     # each part of one (WP7.43)
             for o, part in every[:MAX_OTHER_MAPS]:
                 inside = _parts.inside(self, o, part)
-                past = _Past(*self._past_stops(o), self._reach_of(o, part))
+                past = _Past(*self._past_stops(o), self._reach_of(o, part), self._counters(o))
                 unused = [g for g in _groups(o) if g.untried and not past.exit(g)
                           and (inside is None or inside(g.kind, g.tiles[0]))]
                 if unused:
@@ -2618,7 +2629,7 @@ class Explorer:
             for part in _parts.units(self, o):             # a place of several parts: each part (WP7.43)
                 if o.key == key and (part is None or _parts.here_part(self, key) == part):
                     continue
-                left = _left_to_try(o, _Past(*self._past_stops(o), self._reach_of(o, part)),
+                left = _left_to_try(o, _Past(*self._past_stops(o), self._reach_of(o, part), self._counters(o)),
                                     _parts.inside(self, o, part))
                 if o.key == key and part is not None and ways is not None:   # sides another part shows (WP7.55)
                     view = _sides_in_view(o, self.parts.of(key).parts[part].tiles) - _sides_in_view(o, ways.tiles)
@@ -2641,6 +2652,18 @@ class Explorer:
         more = len(rows) - MAX_ELSEWHERE
         tail = f"; and {more} more {'place' if more == 1 else 'places'}" if more > 0 else ""
         return "Elsewhere, nearest first: " + "; ".join(parts) + tail + "."
+
+    def checked_words(self, key: str, tile: tuple[int, int]) -> str | None:
+        """'you checked it, and it showed "This tree looks like it can be CUT down!"' for a thing of map ``key``
+        on ``tile`` (a small tree, a rock, an item ball) that the player checked and that showed a text, else None:
+        for the "no way" answers that name it (WP7.67). Only what the game showed."""
+        m = self.maps.get(key)
+        if m is None:
+            return None
+        for p in sorted(m.people.values(), key=lambda p: p.word):
+            if (p.x, p.y) == tuple(tile) and not p.gone and p.category == "thing" and p.talked and p.quote:
+                return f'you checked it, and it showed "{p.quote}"'
+        return None
 
     def regrown(self, key: str, tile: tuple[int, int]) -> str | None:
         """"You cut the small tree at (19,24) 81 turns ago, and it stands again." for a thing of map ``key`` on
@@ -4656,6 +4679,8 @@ class _Past:
     behind: set[tuple[int, int]]
     free: set[tuple[int, int]]
     reach: set[tuple[int, int]] | None = None
+    counters: frozenset[tuple[int, int]] | None = None
+    """The place's counter tiles (``Explorer._counters``), or None when not known."""
 
     def _past(self, spots, more=()) -> bool:
         spots = list(spots)
@@ -4669,10 +4694,13 @@ class _Past:
         """A person, thing or sign at ``t``: every tile beside it the planner reached is past a stop
         (its own tile does not count: a person far off the screen is no body to the planner), or no tile
         beside it was reached. ``across``: for the second test a tile two away in a straight line counts as
-        beside it too (the planner talks to someone across a counter, ``pathfind._goals``; a sign is read
-        only from beside it)."""
+        beside it too when a counter lies between (the planner talks to someone across a counter,
+        ``pathfind._goals``; a sign is read only from beside it). With ``counters`` not known, any such
+        tile counts, as before WP7.67: then Route 25's item ball (26,2), behind a small tree, was "1 thing not
+        checked" because (24,2), two to its west with no counter between, was reached (QWEN T9219)."""
         spots = [(t[0] + dx, t[1] + dy) for dx, dy in DIRECTIONS.values()]
-        more = [(t[0] + 2 * dx, t[1] + 2 * dy) for dx, dy in DIRECTIONS.values()] if across else []
+        more = [(t[0] + 2 * dx, t[1] + 2 * dy) for dx, dy in DIRECTIONS.values()
+                if self.counters is None or (t[0] + dx, t[1] + dy) in self.counters] if across else []
         return self._past(spots, more)
 
     def exit(self, g: "_Group") -> bool:

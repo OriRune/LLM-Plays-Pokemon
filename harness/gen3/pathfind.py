@@ -1037,6 +1037,40 @@ def why_no_way(terrain: Terrain, start: tuple[int, int], elevation: int, target:
     """Why there is no walk from ``start`` to ``target`` (on the map; ``plan`` gave None). Only
     from the planner's own rules: no game knowledge. Never steps the emulator. A tree or rock off the
     screen (``fixed_bodies``) counts as someone in the way, as it does once on the screen."""
+    found = _people_in_way(terrain, start, elevation, target)
+    if found is not None:
+        return found
+    original = terrain.bodies
+    bodies = original + fixed_bodies(terrain)
+    terrain.bodies = tuple(b for b in bodies if b.current == target)
+    try:
+        free_kind = target_kind(terrain, target, elevation)
+    finally:
+        terrain.bodies = original
+    dark = terrain.seen is not None
+    if free_kind in ("arrive", "warp"):
+        return NoWay("closed_off", dark=dark)
+    tx, ty = target
+    arrow = terrain.spin(tx, ty) in DIRECTIONS
+    slope = not arrow and rolls_off(terrain, target, elevation)
+    near = []
+    for dy in range(-NEAR_TILES, NEAR_TILES + 1):
+        for dx in range(-NEAR_TILES, NEAR_TILES + 1):
+            d = abs(dx) + abs(dy)
+            if 0 < d <= NEAR_TILES:
+                near.append((d, ty + dy, tx + dx))
+    for _, y, x in sorted(near):
+        if terrain.inside(x, y) and target_kind(terrain, (x, y), elevation) == "arrive" \
+                and plan(terrain, start, elevation, (x, y)) is not None:
+            return NoWay("not_standable", (x, y), arrow=arrow, dark=dark, slope=slope)
+    return NoWay("not_standable", arrow=arrow, dark=dark, slope=slope)
+
+
+def _people_in_way(terrain: Terrain, start: tuple[int, int], elevation: int,
+                   target: tuple[int, int]) -> NoWay | None:
+    """``why_no_way``'s answer when a walk would be found with nobody standing anywhere (reason ``people``),
+    else None: the cheap part of it, without the search for a tile near the target (WP7.67, for the goal
+    notes, ``spots.Spotter._blocker``)."""
     original = terrain.bodies
     bodies = original + fixed_bodies(terrain)
     terrain.bodies = tuple(b for b in bodies if b.current == target)   # whoever is the target stays
@@ -1058,26 +1092,9 @@ def why_no_way(terrain: Terrain, start: tuple[int, int], elevation: int, target:
                 return NoWay("people", alone[0].current,
                              blockers=tuple(b.current for b in alone) if len(alone) > 1 else ())
             return NoWay("people")
-        free_kind = target_kind(terrain, target, elevation)
+        return None
     finally:
         terrain.bodies = original
-    dark = terrain.seen is not None
-    if free_kind in ("arrive", "warp"):
-        return NoWay("closed_off", dark=dark)
-    tx, ty = target
-    arrow = terrain.spin(tx, ty) in DIRECTIONS
-    slope = not arrow and rolls_off(terrain, target, elevation)
-    near = []
-    for dy in range(-NEAR_TILES, NEAR_TILES + 1):
-        for dx in range(-NEAR_TILES, NEAR_TILES + 1):
-            d = abs(dx) + abs(dy)
-            if 0 < d <= NEAR_TILES:
-                near.append((d, ty + dy, tx + dx))
-    for _, y, x in sorted(near):
-        if terrain.inside(x, y) and target_kind(terrain, (x, y), elevation) == "arrive" \
-                and plan(terrain, start, elevation, (x, y)) is not None:
-            return NoWay("not_standable", (x, y), arrow=arrow, dark=dark, slope=slope)
-    return NoWay("not_standable", arrow=arrow, dark=dark, slope=slope)
 
 
 def _search(terrain: Terrain, start: tuple[int, int], elevation: int, target: tuple[int, int],

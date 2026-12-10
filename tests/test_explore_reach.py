@@ -390,7 +390,7 @@ def test_rom_the_marks_on_the_real_memory(adapter, tmp_path):
     assert "The fat man at (8,26) has not been talked to." in o.untried_text
     assert "1 person not talked to yet cannot be reached from where you are." in adapter.last_reach_texts[1]
     r = adapter.act([WalkTo(8, 26)])
-    assert r.feedback == "No way to (8,26) was found from here: what stands at (11,24) is in the way."  # the small tree
+    assert r.feedback == "No way to (8,26) was found from here: a small tree at (11,24) is in the way."  # the small tree
 
 
 @pytest.mark.rom
