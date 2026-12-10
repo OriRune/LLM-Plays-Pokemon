@@ -54,14 +54,20 @@ unchanged, so a run without the feature behaves as before.
     ``guess`` (any case). Any other basis value, of any type, means no basis;
     it never makes the reply invalid.
 11. ``recall``: a list of names, at most ``MAX_RECALL`` after blank items and
-    repeats are dropped (``too_many_recalls``), each at most
+    repeats are dropped (more are cut to the first ``MAX_RECALL``, rule 11c), each at most
     ``MAX_NAME_CHARS`` characters (``bad_name``).
 11b. A ``recall`` sent as an action (an item ``{"recall": [...]}`` or ``{"recall": "name"}`` in
     ``actions``, with no other key) is taken out of the actions and its names are added after the
     reply's own ``recall``, which rule 11 then checks; ``ParsedReply.recall_moved`` names the items so
-    the loop can log it. Only when other actions are left: a reply whose actions are all such items is
-    refused as before (``missing_field``, with ``reply_problem``'s words). WP2.24: 6 of the 7 skipped
+    the loop can log it. Only when other actions are left: a reply whose actions are all such items
+    falls under rule 11c (until WP8.56 it was refused as ``missing_field``). WP2.24: 6 of the 7 skipped
     turns of Qwen 4 35B in bench M2 (Dec 7, 2026) were such a reply, 5 of them with no other action.
+11c. A reply whose actions are only such items, or empty, and that names at least one entry to recall
+    is refused as ``recall_only`` with the names on ``InvalidReply.names``: the loop answers the retry with
+    those entries in full and asks for the actions (WP8.56; 9 of the 11 skipped turns of Qwen 4's long game
+    at T8914-10004 were such replies, each a whole turn lost). More than ``MAX_RECALL`` names keep the first
+    ones (``ParsedReply.recall_cut``); until WP8.56 the whole reply was refused (``too_many_recalls``,
+    2 turns there) and the model was never told the limit.
 
 Text length is not a reply limit: the knowledge base cuts a long text or goal
 and tells the model so on its next turn.
@@ -235,6 +241,7 @@ KNOWLEDGE_REASON_CODES = (
     "too_many_writes",
     "too_many_recalls",
     "bad_name",
+    "recall_only",
 )
 
 MAX_REMEMBER = 5
@@ -458,6 +465,8 @@ class InvalidReply(Exception):
             raise ValueError(f"unknown reply reason code: {reason!r}")
         super().__init__(f"{reason}: {message}")
         self.reason = reason
+        self.names: tuple[str, ...] = ()
+        """For ``recall_only`` (rule 11c): the names the reply asked to recall, checked by rule 11."""
         self.message = message
 
 
@@ -520,6 +529,9 @@ class ParsedReply:
     recall_moved: tuple[int, ...] = ()
     """The numbers (from 1) of the reply's action items that were a ``recall`` sent as an action, taken
     out of the actions and added to ``recall`` (rule 11b); empty when there was none."""
+    recall_cut: tuple[int, int] | None = None
+    """``(sent, kept)`` when ``recall`` named more than ``MAX_RECALL`` entries: the first ones were kept
+    (rule 11); None otherwise."""
 
 
 @dataclass(frozen=True)
@@ -1122,9 +1134,33 @@ def _parse_recall(data: dict[str, Any]) -> tuple[str, ...]:
         if name.casefold() not in seen:
             seen.add(name.casefold())
             names.append(name)
-    if len(names) > MAX_RECALL:
-        raise InvalidReply("too_many_recalls", f"recall has {len(names)} names; the limit is {MAX_RECALL} per answer")
-    return tuple(names)
+    return tuple(names[:MAX_RECALL])
+
+
+def _recall_cut(data: dict[str, Any]) -> tuple[int, int] | None:
+    """``(sent, kept)`` when the reply's ``recall`` (already checked by ``_parse_recall``) names more than
+    ``MAX_RECALL`` different entries, else None."""
+    items = data.get("recall")
+    if not isinstance(items, list):
+        return None
+    seen = {clean_line(item).casefold() for item in items if isinstance(item, str) and clean_line(item)}
+    return (len(seen), MAX_RECALL) if len(seen) > MAX_RECALL else None
+
+
+def _recall_only(data: dict[str, Any]) -> tuple[str, ...] | None:
+    """Rule 11c: the names to recall when the reply's actions are only ``recall`` items (or none at all)
+    and it names at least one entry to recall, else None. The names are the reply's own ``recall``, then
+    those of the items, checked and cut by rule 11."""
+    actions = data.get("actions")
+    top = data.get("recall")
+    if not isinstance(actions, list) or (top is not None and not isinstance(top, list)):
+        return None
+    if not all(isinstance(item, dict) and set(item) == {"recall"} and isinstance(item["recall"], (list, str))
+               for item in actions):
+        return None
+    joined = {"recall": list(top or []) + [name for item in actions for name in _as_names(item["recall"])]}
+    names = _parse_recall(joined)
+    return names or None
 
 
 def _parse_comment(data: dict[str, Any]) -> tuple[str | None, str | None]:
@@ -1341,6 +1377,11 @@ def parse_reply(
     if not isinstance(actions, list):
         raise InvalidReply("bad_type", f"actions must be a list, not {_kind(actions)}")
 
+    only = _recall_only(data) if knowledge else None
+    if only is not None:
+        refused = InvalidReply("recall_only", "the reply only asked to recall entries and sent no action to play")
+        refused.names = only
+        raise refused
     moved = _recall_items(data) if knowledge else ()
     if moved:
         data = dict(data)
@@ -1371,6 +1412,7 @@ def parse_reply(
             remember=_parse_remember(data),
             writes_cut=_writes_cut(data),
             recall=_parse_recall(data),
+            recall_cut=_recall_cut(data),
             comment=comment,
             comment_problem=comment_problem,
             side_goals=side,
@@ -1498,6 +1540,9 @@ def skipped_turn_text(reason: str | None, *, history: bool = False, reply: str |
                 "was pressed. Every field goes in one object.")
     elif reason.startswith("not_json"):
         text = "Your last reply could not be read: it must be one JSON object and nothing else, so nothing was pressed. Reply with only the JSON object."
+    elif reason == "recall_only":
+        text = ("Your last reply only asked to recall entries and sent no action, so nothing was pressed. "
+                'Recall is a field of the reply; the actions to play go in "actions".')
     elif reason == "truncated":
         text = "Your last reply was cut off before it finished, so nothing was pressed. Keep the reasoning short."
     elif reason.partition(":")[0] in NAMED_PROBLEMS and \
@@ -1512,6 +1557,13 @@ def presses_cut_text(asked: int, used: int) -> str:
     """The sentence for the next turn's feedback when a reply asked for more than the limit."""
     return (f"You asked for {asked} presses; only the first {used} were used (at most {MAX_PRESSES_PER_TURN} in one answer), "
             "the rest were dropped.")
+
+
+def recall_cut_text(sent: int, kept: int) -> str:
+    """The sentence for the next turn's feedback when a reply's ``recall`` named more entries than the
+    limit (rule 11; WP8.56)."""
+    return (f"You asked to recall {sent} entries; only the first {kept} are shown (at most {MAX_RECALL} in one "
+            "answer).")
 
 
 def retry_message(error: InvalidReply, *, knowledge: bool = False, side_goals: bool = False, pathfinder: bool = False,

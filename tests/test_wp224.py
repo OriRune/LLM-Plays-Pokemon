@@ -12,7 +12,7 @@ A. The Pewter City Pokémon Center woman asks "What's your profile?" (YES / NO /
    Under ``menu_choice`` the phrase with its footer and the questions can be chosen from by name.
 B. 6 of the 7 skipped turns in those trials were a reply whose ``actions`` held ``{"recall": [...]}``. Such an
    item is now moved to the reply's ``recall`` when other actions are left (``reply`` rule 11b,
-   ``ParsedReply.recall_moved``); a reply with nothing else is refused as before.
+   ``ParsedReply.recall_moved``); a reply with nothing else is refused as ``recall_only`` since WP8.56.
 
 Fixtures: ``tests/fixtures/wp224/recall_replies.json`` (the logged reply texts of those six turns, both calls
 of each) and ``qwen4_m2_turn4963.state`` (seed 3's turn-4950 checkpoint with turns 4951 to 4963 replayed
@@ -53,17 +53,16 @@ def test_logged_recall_with_another_action_is_played():
         assert not parsed.rescued
 
 
-def test_logged_recall_alone_is_refused_as_before():
+def test_logged_recall_alone_is_refused_as_recall_only():
+    """Until WP8.56 these were refused as ``missing_field``; now as ``recall_only`` with the names, so the
+    loop answers the retry with the entries (reply rule 11c)."""
     alone = [c for c in _logged() if c["turn"] != 4975]
-    assert {c["turn"] for c in alone} == {4887, 4907, 4859, 4861, 4872}
+    assert {c["turn"] for c in alone} == {4887, 4907, 4859, 4872, 4861}
     for call in alone:
         with pytest.raises(InvalidReply) as error:
             parse_reply(call["reply"], **SWITCHES)
-        assert error.value.reason == "missing_field"
-        assert error.value.message == "action 1 is missing 'button'"
-        problem = reply_problem(call["reply"], "missing_field")
-        assert problem.startswith('action 1, {"recall": [') and problem.endswith(
-            "is missing 'button' (\"recall\" is a field of the reply, not an action)")
+        assert error.value.reason == "recall_only"
+        assert error.value.names and len(error.value.names) <= MAX_RECALL
 
 
 def _reply(actions, **top) -> str:
@@ -95,9 +94,8 @@ def test_recall_items_only_with_the_knowledge_base():
 
 def test_recall_items_follow_the_recall_rules():
     names = [f"n{i}" for i in range(MAX_RECALL)]
-    with pytest.raises(InvalidReply) as error:
-        parse_reply(_reply([{"recall": ["extra"]}, {"button": "A"}], recall=names), knowledge=True)
-    assert error.value.reason == "too_many_recalls"
+    parsed = parse_reply(_reply([{"recall": ["extra"]}, {"button": "A"}], recall=names), knowledge=True)
+    assert parsed.recall == tuple(names)              # WP8.56: cut to the first MAX_RECALL, not refused
     with pytest.raises(InvalidReply) as error:          # a top-level recall that is not a list: as before
         parse_reply(_reply([{"recall": ["a"]}, {"button": "A"}], recall="x"), knowledge=True)
     assert error.value.reason == "missing_field"

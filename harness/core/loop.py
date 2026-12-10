@@ -398,6 +398,7 @@ from harness.core.reply import (
     parse_reflection,
     parse_reply,
     presses_cut_text,
+    recall_cut_text,
     reflection_schema,
     reply_schema,
     retry_message,
@@ -2008,6 +2009,8 @@ class _Trial:
             if parsed.presses_cut is not None:
                 asked, used = parsed.presses_cut
                 shown = f"{shown} {presses_cut_text(asked, used)}".strip()  # in the history line too
+            if parsed.recall_cut is not None:
+                shown = f"{shown} {recall_cut_text(*parsed.recall_cut)}".strip()   # WP8.56
             clue = getattr(result, "clue_note", None)
             # The clue (WP8.39) goes with this result only: the history keeps the line without it.
             self.feedback = f"{shown} {clue}".strip() if clue and getattr(self.config.help, "clues", False) else shown
@@ -2044,6 +2047,8 @@ class _Trial:
                 record.extra["actions_split"] = list(parsed.split_items)  # walk + button items, played as two actions
             if parsed.recall_moved:
                 record.extra["recall_moved"] = list(parsed.recall_moved)  # recall items sent as actions (WP2.24)
+            if parsed.recall_cut is not None:
+                record.extra["recall_cut"] = {"sent": parsed.recall_cut[0], "kept": parsed.recall_cut[1]}
             record.executed = tuple(result.executed)
             record.stop_event = result.stop_event
             record.feedback = result.feedback
@@ -2467,12 +2472,14 @@ class _Trial:
                             completion_tokens=response.completion_tokens,
                         )
                     )
+                    retry = retry_message(invalid, knowledge=knowledge, side_goals=side_goals,
+                                          pathfinder=pathfinder, menu_choice=menu_choice, naming=naming)
+                    if invalid.reason == "recall_only" and self.knowledge is not None:
+                        retry = self._recall_answer(invalid.names, record)   # WP8.56: the entries, then the ask
                     messages = [
                         *messages,
                         {"role": "assistant", "content": response.text or "(empty reply)"},
-                        {"role": "user", "content": retry_message(invalid, knowledge=knowledge, side_goals=side_goals,
-                                                                  pathfinder=pathfinder, menu_choice=menu_choice,
-                                                                  naming=naming)},
+                        {"role": "user", "content": retry},
                     ]
 
         record.latency_s = latency if calls else None
@@ -2483,6 +2490,22 @@ class _Trial:
         reason = record.invalid_reason or ""
         self._skipped_invalid = parsed is None and not reason.startswith("model_error") and reason != "thinking_cut"
         return parsed
+
+    def _recall_answer(self, names: Sequence[str], record: TurnRecord) -> str:
+        """The retry message for a reply that only asked to recall entries (``recall_only``, reply rule 11c,
+        WP8.56): those entries in full, as the next turn would show them, then the ask for the actions.
+        Logged as ``extra["recall_only"]`` (names asked, names found)."""
+        found = [entry for name in names if (entry := self.knowledge.get(name)) is not None]
+        missing = [name for name in names if self.knowledge.get(name) is None]
+        record.extra["recall_only"] = {"names": list(names), "found": [entry.name for entry in found]}
+        lines = ["You only asked to recall entries, and sent no action, so nothing has been pressed yet."]
+        if found:
+            lines.append("Here they are in full:")
+            lines += [entry.render() for entry in found]
+        lines += [f'You have no entry named "{name}".' for name in missing]
+        lines.append('Now send your whole reply again, with the actions to play in "actions" '
+                     '(recall is a field of the reply, not an action).')
+        return "\n".join(lines)
 
     def _thinking_cap(self, asked: str | None) -> int:
         """The thinking cap of a call that asked for ``asked`` (``model.thinking_max_tokens``; 0 for a

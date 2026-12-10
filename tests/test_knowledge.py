@@ -246,7 +246,6 @@ def test_note_is_refused_with_the_knowledge_base_on_and_kept_with_it_off():
 
 @pytest.mark.parametrize("extra, code", [
     ({"goals": ["a", "b", "c", "d", "e", "f"]}, "too_many_goals"),
-    ({"recall": [f"n{i}" for i in range(6)]}, "too_many_recalls"),
     ({"remember": [{"name": "  ", "text": "t"}]}, "bad_name"),
     ({"remember": [{"name": "n" * (MAX_NAME_CHARS + 1), "text": "t"}]}, "bad_name"),
     ({"recall": ["n" * (MAX_NAME_CHARS + 1)]}, "bad_name"),
@@ -272,7 +271,8 @@ def test_five_of_each_is_allowed():
 
 
 def test_every_knowledge_reason_code_is_exercised():
-    assert set(KNOWLEDGE_REASON_CODES) == {"too_many_goals", "too_many_writes", "too_many_recalls", "bad_name"}
+    assert set(KNOWLEDGE_REASON_CODES) == {"too_many_goals", "too_many_writes", "too_many_recalls", "bad_name",
+                                          "recall_only"}
 
 
 def test_reflection_reply():
