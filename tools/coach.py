@@ -1,0 +1,364 @@
+"""A coach that watches a live game and steers it through the operator queue (the user's idea of Dec 9, 2026).
+
+A strong model (by default GPT-6.2 Sol through the user's Codex CLI, `harness.core.codex_client`) reads the
+newest prompt the player saw and a digest of its recent turns, and answers with one decision: nothing, a hint
+shown for N turns, and/or the operator's pinned goals. It writes them with `python -m harness operator`, so
+every intervention is logged by the harness itself (`interventions.jsonl`, `extra["operator"]`) and marks
+the trial assisted. The coach never presses buttons and never edits the model's memory.
+
+When it checks: at the start, then every `--every` turns (200), and earlier (at least `--min-gap` turns
+after the last check, 100) when the stuck detector escalated or nothing new was met for `--stall-turns`
+turns (150). So it acts at most once per `--min-gap` turns.
+
+Every hint and pinned goal is tagged by the coach as `game_knowledge` (it rests on knowing FireRed) or
+`from_logs` (everything in it follows from what the player saw or was told), with its basis; the tag and
+the coach's notes on the harness (texts that look false, misleading or missing) are kept in the coach's own
+log, `runs/coach/<name>/coach.jsonl`, never shown to the player.
+
+    .venv/bin/python tools/coach.py --name luna --runs-glob '*_gpt-6-luna_*_full'
+    .venv/bin/python tools/coach.py --name qwen4 --runs-glob '*_Qwen4-35B-A3B-UD-Q4_K_M_resume_full' --once --dry-run
+"""
+from __future__ import annotations
+
+import argparse
+import dataclasses
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+from collections import deque
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+from harness.core.config import load_config  # noqa: E402
+from harness.core.model_client import ModelClient, ModelError  # noqa: E402
+
+PY = "/home/orion/Documents/LLM-plays-pokemon/.venv/bin/python"
+RUNS = Path("/home/orion/Documents/LLM-plays-pokemon/runs")
+DIGEST_TURNS = 250
+PROMPT_CHARS = 45_000
+
+SYSTEM = """You are a coach for an AI model (the "player") that plays Pokémon FireRed through a text harness. \
+Every turn the player gets a long prompt (facts read from the game's memory, a text map, its own memory and \
+goals, the result of its last action) and replies with button presses or walking actions. You check in now \
+and then. You cannot press anything. You may do at most these two things, through the person running the game:
+
+1. A hint: one short paragraph shown in the player's prompt for N turns (5 to 30), labelled as from the person \
+running the game. Make it concrete and actionable in the game's own words: places, coordinates as the player's \
+prompt gives them (x across, y down, per map), items, people, which menu entry. One idea, not a walkthrough.
+2. Pinned goals: 0 to 3 goals shown above the player's own goals until you replace them. The player cannot \
+change them. Use them for the next real objective when the player has lost the thread; replace or clear them \
+when they are finished (send an empty list to clear them).
+
+Intervene only when it helps: when the player is stalled, looping, pursuing something impossible or false, or \
+about to waste hundreds of turns. When it is making progress, choose "none". A hint the player already got \
+and ignored can be given again in other words, or turned into a pinned goal.
+
+Tag what you send honestly: kind "game_knowledge" when it rests on your knowledge of FireRed that the player \
+has not seen in this game (where an item is, what unlocks a place, what to do next in the story), kind \
+"from_logs" when everything in it follows from what the player saw, was told or did (name the turn or the \
+text). Both kinds are allowed; prefer whichever will work.
+
+Also report harness problems: anything in the player's prompt or results that looks false, misleading, or \
+missing (a true fact the player needed and was not told), with the turn number. These go to the people \
+building the harness, not to the player. Report only what you can point to.
+
+Reply with one JSON object and nothing else:
+{"assessment": "2 to 4 sentences: what the player is doing, whether it is progressing, what is in the way",
+ "action": "none" | "hint" | "pinned" | "both",
+ "hint": {"text": "...", "turns": 15, "kind": "game_knowledge" | "from_logs", "basis": "..."},
+ "pinned": {"goals": ["..."], "kind": "game_knowledge" | "from_logs", "basis": "..."},
+ "expect": "what should happen within how many turns if this works",
+ "harness_notes": [{"turn": 123, "note": "..."}]}
+Leave out "hint" or "pinned" when the action does not use them."""
+
+
+def newest_trial(pattern: str) -> Path | None:
+    runs = [p for p in RUNS.glob(pattern) if (p / "trial_1" / "turns.jsonl").exists()]
+    if not runs:
+        return None
+    return max(runs, key=lambda p: (p / "trial_1" / "turns.jsonl").stat().st_mtime) / "trial_1"
+
+
+def run_ended(trial: Path) -> bool:
+    try:
+        live = json.loads((trial.parent / "live.json").read_text())
+    except (OSError, ValueError):
+        return False
+    return bool(live.get("ended"))
+
+
+def reasoning_of(record: dict) -> str:
+    raw = record.get("reply_raw") or ""
+    try:
+        return str(json.loads(raw).get("reasoning", ""))
+    except (ValueError, AttributeError):
+        match = re.search(r'"reasoning"\s*:\s*"((?:[^"\\]|\\.)*)"', raw)
+        return match.group(1) if match else ""
+
+
+def compact(record: dict) -> dict:
+    facts = record.get("facts") or {}
+    extra = record.get("extra") or {}
+    stuck = extra.get("stuck") or {}
+    actions = record.get("actions") or []
+    return {
+        "turn": record.get("turn"),
+        "where": f"{facts.get('location')} ({facts.get('x')},{facts.get('y')})",
+        "mode": facts.get("mode_detail") or facts.get("mode"),
+        "actions": json.dumps(actions, ensure_ascii=False)[:200],
+        "thought": reasoning_of(record)[:220],
+        "result": (record.get("feedback") or "")[:300],
+        "skipped": bool(record.get("skipped")),
+        "milestones": record.get("milestones_new") or [],
+        "events": stuck.get("events") or [],
+        "escalation": bool(stuck.get("escalation")),
+        "since_new": stuck.get("turns_since_novelty"),
+        "operator": bool(extra.get("operator")),
+    }
+
+
+def digest_line(c: dict) -> str:
+    parts = [f"T{c['turn']} {c['where']} [{c['mode']}]"]
+    if c["skipped"]:
+        parts.append("SKIPPED")
+    if c["thought"]:
+        parts.append(f'thought: "{c["thought"]}"')
+    parts.append(f"sent: {c['actions']}")
+    parts.append(f"result: {c['result']}")
+    if c["milestones"]:
+        parts.append(f"MILESTONE {c['milestones']}")
+    if c["events"]:
+        parts.append(f"notice {c['events']}")
+    if c["operator"]:
+        parts.append("(operator acted before this turn)")
+    return " | ".join(parts)
+
+
+class Coach:
+    def __init__(self, args):
+        self.args = args
+        self.dir = RUNS / "coach" / args.name
+        self.dir.mkdir(parents=True, exist_ok=True)
+        self.log = self.dir / "coach.jsonl"
+        self.state_file = self.dir / "state.json"
+        self.state = self._load_state()
+        self.trial: Path | None = None
+        self.offset = 0
+        self.rows: deque = deque(maxlen=DIGEST_TURNS)
+        self.last_record: dict | None = None
+        self.last_milestone = None
+        model = load_config(ROOT / "configs" / "codex_sol.toml").model
+        self.model_config = dataclasses.replace(model, name=args.model, reasoning_effort=args.effort,
+                                                request_timeout_s=float(args.timeout))
+        self.client = ModelClient(self.model_config)
+
+    def _load_state(self) -> dict:
+        try:
+            return json.loads(self.state_file.read_text())
+        except (OSError, ValueError):
+            return {"last_check": None, "interventions": []}
+
+    def _save_state(self) -> None:
+        self.state_file.write_text(json.dumps(self.state, indent=1, ensure_ascii=False))
+
+    def say(self, text: str) -> None:
+        print(time.strftime("%H:%M:%S"), self.args.name, text, flush=True)
+
+    def read_new(self) -> None:
+        trial = newest_trial(self.args.runs_glob)
+        if trial is None:
+            return
+        if trial != self.trial:
+            self.trial, self.offset = trial, 0
+            self.rows.clear()
+            self.say(f"following {trial}")
+        path = trial / "turns.jsonl"
+        size = path.stat().st_size
+        if self.offset == 0 and size > 60_000_000:     # start near the end of a long log
+            with path.open("rb") as f:
+                f.seek(size - 60_000_000)
+                f.readline()
+                self.offset = f.tell()
+        with path.open("rb") as f:
+            f.seek(self.offset)
+            data = f.read()
+        end = data.rfind(b"\n")
+        if end < 0:
+            return
+        self.offset += end + 1
+        for line in data[: end + 1].splitlines():
+            try:
+                record = json.loads(line)
+            except ValueError:
+                continue
+            self.last_record = record
+            c = compact(record)
+            if c["milestones"]:
+                self.last_milestone = c["turn"]
+            self.rows.append(c)
+
+    def due(self) -> str | None:
+        if not self.rows or self.trial is None or run_ended(self.trial):
+            return None
+        turn = self.rows[-1]["turn"]
+        last = self.state.get("last_check")
+        if last is None or turn < last:
+            return "start"
+        gap = turn - last
+        if gap >= self.args.every:
+            return "interval"
+        if gap >= self.args.min_gap:
+            recent = [c for c in self.rows if c["turn"] > last]
+            if any(c["escalation"] or "escalation" in c["events"] for c in recent):
+                return "escalation"
+            since_new = self.rows[-1]["since_new"]
+            if isinstance(since_new, int) and since_new >= self.args.stall_turns:
+                return "stall"
+        return None
+
+    def briefing(self, why: str) -> str:
+        record = self.last_record or {}
+        prompt = record.get("prompt") or ""
+        if not isinstance(prompt, str):
+            prompt = json.dumps(prompt, ensure_ascii=False)
+        start = prompt.find("## ")
+        prompt = prompt[start:] if start >= 0 else prompt
+        if len(prompt) > PROMPT_CHARS:
+            prompt = prompt[:PROMPT_CHARS] + "\n[... cut]"
+        turn = self.rows[-1]["turn"]
+        past = []
+        for item in self.state.get("interventions", [])[-6:]:
+            past.append(f"- at T{item['turn']} ({turn - item['turn']} turns ago), {item['action']}: "
+                        f"{json.dumps({k: item.get(k) for k in ('hint', 'pinned')}, ensure_ascii=False)}; "
+                        f"you expected: {item.get('expect')}")
+        escalations = sum(1 for c in self.rows if c["escalation"] or "escalation" in c["events"])
+        lines = [
+            f"Why you are checking in now: {why}.",
+            f"The player's latest turn is T{turn}. Over the last {len(self.rows)} turns: "
+            f"{escalations} escalations, {sum(1 for c in self.rows if c['events'])} turns with a stuck notice, "
+            f"{sum(1 for c in self.rows if c['skipped'])} skipped turns; turns since anything new was met: "
+            f"{self.rows[-1]['since_new']}; last milestone seen in this window: "
+            f"{'T' + str(self.last_milestone) if self.last_milestone else 'none'}.",
+            "",
+            "Your earlier interventions in this game (newest last):" if past else
+            "You have not intervened in this game yet.",
+            *past,
+            "",
+            f"# The player's latest prompt (T{turn}), as it saw it (rules text left out)",
+            prompt,
+            "",
+            f"# The player's last {len(self.rows)} turns, oldest first (its thought, what it sent, the result)",
+            *[digest_line(c) for c in self.rows],
+            "",
+            "Decide now. Reply with the JSON object only.",
+        ]
+        return "\n".join(lines)
+
+    def ask(self, brief: str) -> tuple[dict | None, str, dict]:
+        messages = [{"role": "system", "content": SYSTEM}, {"role": "user", "content": brief}]
+        response = self.client.complete(messages, seed=0)
+        text = response.text or ""
+        meta = {"prompt_tokens": response.prompt_tokens, "completion_tokens": response.completion_tokens,
+                "latency_s": getattr(response, "latency_s", None)}
+        match = re.search(r"\{.*\}", text, re.S)
+        if not match:
+            return None, text, meta
+        try:
+            return json.loads(match.group(0)), text, meta
+        except ValueError:
+            return None, text, meta
+
+    def operator(self, *argv: str) -> str:
+        cmd = [PY, "-m", "harness", "operator", str(self.trial), *argv]
+        if self.args.dry_run:
+            return "dry-run: " + " ".join(cmd)
+        done = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, timeout=60)
+        return (done.stdout + done.stderr).strip()
+
+    def act(self, decision: dict) -> list[str]:
+        out = []
+        action = decision.get("action")
+        hint = decision.get("hint") or {}
+        pinned = decision.get("pinned") or {}
+        if action in ("hint", "both") and str(hint.get("text", "")).strip():
+            turns = max(5, min(30, int(hint.get("turns") or 15)))
+            out.append(self.operator("hint", str(hint["text"]).strip(), "--turns", str(turns)))
+        if action in ("pinned", "both") and isinstance(pinned.get("goals"), list):
+            goals = [str(g).strip() for g in pinned["goals"] if str(g).strip()][:3]
+            out.append(self.operator("pinned", *goals) if goals else self.operator("pinned", ""))
+        return out
+
+    def check(self, why: str) -> None:
+        turn = self.rows[-1]["turn"]
+        brief = self.briefing(why)
+        self.say(f"checking at T{turn} ({why}), briefing {len(brief)} chars")
+        started = time.time()
+        entry = {"time": time.strftime("%Y-%m-%d %H:%M:%S"), "turn": turn, "why": why,
+                 "trial": str(self.trial), "model": self.args.model, "effort": self.args.effort,
+                 "brief": brief}
+        try:
+            decision, text, meta = self.ask(brief)
+        except ModelError as error:
+            entry.update(error=str(error))
+            self.say(f"model error: {error}")
+            self._append(entry)
+            self.state["last_check"] = turn - self.args.min_gap + 20   # try again ~20 turns later
+            self._save_state()
+            return
+        entry.update(reply=text, decision=decision, seconds=round(time.time() - started, 1), **meta)
+        self.state["last_check"] = turn
+        if decision is None:
+            self.say("reply was not JSON; nothing sent")
+        else:
+            entry["operator_out"] = self.act(decision)
+            action = decision.get("action")
+            self.say(f"decision: {action} ({entry['seconds']} s) {decision.get('assessment', '')[:200]}")
+            if action in ("hint", "pinned", "both"):
+                self.state.setdefault("interventions", []).append(
+                    {"turn": turn, "action": action, "hint": decision.get("hint"),
+                     "pinned": decision.get("pinned"), "expect": decision.get("expect")})
+            for note in decision.get("harness_notes") or []:
+                self.say(f"harness note: {json.dumps(note, ensure_ascii=False)[:300]}")
+        self._append(entry)
+        self._save_state()
+
+    def _append(self, entry: dict) -> None:
+        with self.log.open("a", encoding="utf-8") as f:
+            f.write(json.dumps(entry, ensure_ascii=False) + "\n")
+
+    def loop(self) -> None:
+        while True:
+            self.read_new()
+            why = self.due()
+            if why or (self.args.once and self.rows):
+                self.check(why or "asked by hand")
+                if self.args.once:
+                    return
+            time.sleep(self.args.poll)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--name", required=True)
+    parser.add_argument("--runs-glob", required=True, help="run folders under runs/ to follow (the newest)")
+    parser.add_argument("--model", default="gpt-6.2-sol")
+    parser.add_argument("--effort", default="medium")
+    parser.add_argument("--timeout", type=int, default=900)
+    parser.add_argument("--every", type=int, default=200)
+    parser.add_argument("--min-gap", type=int, default=100)
+    parser.add_argument("--stall-turns", type=int, default=150)
+    parser.add_argument("--poll", type=int, default=60)
+    parser.add_argument("--once", action="store_true", help="check once now and exit")
+    parser.add_argument("--dry-run", action="store_true", help="ask the coach, send nothing")
+    args = parser.parse_args()
+    os.chdir(ROOT)
+    Coach(args).loop()
+
+
+if __name__ == "__main__":
+    main()
