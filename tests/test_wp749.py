@@ -151,17 +151,22 @@ T3263 = '{"reasoning": "Let me recall.", "actions": [], "recall": ["cerulean_pat
 
 
 def test_a_skipped_turn_names_the_missing_field_and_the_empty_actions():
-    # logged: "Your last reply could not be used (missing_field), so nothing was pressed."
-    assert skipped_turn_text("missing_field", reply=T1998) == (
-        'Your last reply could not be used: action 1, {"recall": ["mt_moon_structure"]}, is missing \'button\' '
-        '("recall" is a field of the reply, not an action), so nothing was pressed.')
-    assert skipped_turn_text("no_actions", reply=T3263) == (
+    # logged: "Your last reply could not be used (missing_field), so nothing was pressed." Since WP8.56 such a
+    # reply is refused as recall_only and its retry gets the entries; a skip says so.
+    from harness.core.reply import InvalidReply, parse_reply
+    with pytest.raises(InvalidReply) as error:
+        parse_reply(T1998, knowledge=True, commentary=True)
+    assert error.value.reason == "recall_only" and error.value.names == ("mt_moon_structure",)
+    assert skipped_turn_text("recall_only", reply=T1998).startswith(
+        "Your last reply only asked to recall entries and sent no action, so nothing was pressed.")
+    with pytest.raises(InvalidReply) as error:        # T3263 recalls with empty actions: recall_only too
+        parse_reply(T3263, knowledge=True)
+    assert error.value.reason == "recall_only"
+    empty = '{"reasoning": "Let me think.", "actions": []}'
+    assert skipped_turn_text("no_actions", reply=empty) == (
         'Your last reply could not be used: the "actions" list is empty: send at least one action, so nothing '
         "was pressed.")
-    code = skip_reason("missing_field", T1998)
-    assert code.startswith("missing_field:action 1, ")
-    assert skipped_turn_text(code, history=True).startswith('Your reply could not be used: action 1, {"recall"')
-    assert skip_reason("no_actions", T3263) == 'no_actions:the "actions" list is empty: send at least one action'
+    assert skip_reason("no_actions", empty) == 'no_actions:the "actions" list is empty: send at least one action'
     assert reply_problem('{"actions": [{"button": "A"}]}', "missing_field") == "the reply has no 'reasoning'"
     assert skipped_turn_text("missing_field") == "Your last reply could not be used (missing_field), so nothing was pressed."
 
