@@ -133,7 +133,8 @@ def _ghost(a):
     """walk_to the stairs (11,16) until the ghost's scene starts (running from any other battle), then RUN."""
     for _ in range(6):
         r, o, at = _act(a, {"walk_to": [11, 16]})
-        if o.mode == "battle" and "wild Marowak" in r.feedback:
+        # the Marowak ghost is "wild GHOST" since WP7.68, as are the floor's Gastly: told apart by its scene's words
+        if o.mode == "battle" and any("Be gone" in t for t in r.seen_text):
             r, o, at = _act(a, {"choose": "RUN"})
             return r, o, at
         while o.mode == "battle":
