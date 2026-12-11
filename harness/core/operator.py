@@ -39,7 +39,10 @@ Kinds and their text:
 - ``goals``, ``side_goals``, ``set_aside``: one goal per line (at most 5; an empty text clears the list). A
   ``goals`` replacement does not move the old goals to the ``set_aside`` list; a ``set_aside`` one edits that list.
 - ``pinned``: one goal per line (at most 5; an empty text clears the list). The goals only the operator can
-  change: the prompt shows them before the model's own goals and nothing the model writes changes them.
+  change: the prompt shows them before the model's own goals and nothing the model writes changes them. Each
+  is shown whole up to ``memory.PINNED_GOAL_CHARS`` (600) characters; a longer one is cut after its last
+  whole sentence and marked "(cut)". ``python -m harness operator ... pinned`` says so when it sends one
+  (``pinned_notes``), and the loop's answer (the ``operator`` event's result) names the goal (WP8.57).
 - ``command``: one line for the adapter's ``operator_command``.
 - ``tip``: a tip to show from the next prompt on (WP8.29): JSON ``{"text": "...", "places": ["Mt. Moon"],
   "turns": 50}`` (places and turns optional), or plain text where lines ``places: Mt. Moon, Route 4`` and
@@ -99,6 +102,15 @@ class OperatorCommand:
 
     kind: str
     text: str
+
+
+def pinned_notes(text: str) -> list[str]:
+    """What a ``pinned`` command's text will lose when the loop applies it: one line per goal shown cut
+    (over ``memory.PINNED_GOAL_CHARS``) or dropped (past ``memory.MAX_PINNED``); empty when every goal is
+    kept whole. The goals are the text's lines, as the loop reads them (WP8.57)."""
+    from harness.core.memory import pinned_cuts
+
+    return pinned_cuts([" ".join(line.split()) for line in text.splitlines() if line.strip()])
 
 
 def inbox_dir(operator_dir: Path | str) -> Path:

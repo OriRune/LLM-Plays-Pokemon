@@ -37,9 +37,18 @@ when that is another place than the current one:
 2. else a place the goal's text names ("Talk to the boy at (20,16) in Route 1"), on the same terms;
 3. else ``written``, the location label of the turn the goal was written in (``GoalStamp.place``; the
    core passes it since WP8.19), when that place holds something at a coordinate;
-4. else the one other place that holds something at a coordinate, when the current place holds
-   nothing there (two or more such places: the current place is described, with the latest of them
-   after it, ``Explorer.where_else``).
+4. else, only for a goal with no stamp (``written`` not given: written before WP8.16), the one other place
+   that holds something at a coordinate, when the current place holds nothing there (two or more such
+   places: the current place is described, with the latest of them after it, ``Explorer.where_else``).
+
+A place's name in the goal's words may be part of its label (WP8.57, ``Spotter._partly_named``): an area by
+its whole name or a word no other area has ("Victory Road", "Mansion B1F", "Viridian Gym"), narrowed by the
+words of its own part, else the floor the goal was written in, the current one, or the area itself. A label's
+last part alone that is a side's word ("Safari Zone - East", "- Center") names nothing ("the east gate"). A
+goal with a stamp is never read in a place that only happens to hold something at the same numbers: in the
+GPT-6 Luna game of Dec 10, 2026 a Victory Road goal read Silph Co. 3F's picture at (15,3) (T23357), a goal
+written and read in Viridian City - Gym added "In Route 24, (5,21) is where you last saw CAMPER SHANE" (T21594),
+and "Return to Mansion B1F ... the east gate from (24,30)" read Safari Zone - East (T20385).
 
 Between 2 and 3 (WP7.67): when the goal's words (or, naming no place, its tag) name another place whose ground holds
 every coordinate and the current place holds nothing at them, the sentence is about that place even though it holds
@@ -81,6 +90,7 @@ battle, a menu, a fade): no sentence. On the Nov 30 Qwen3.5 9B and Ornith logs, 
 from __future__ import annotations
 
 import re
+import unicodedata
 from dataclasses import dataclass
 
 from harness.gen3.explore import K_EDGE, Explorer, MapMemory, Person, _holds, _shortener, _way_mark, coords_in
@@ -130,6 +140,33 @@ _WORDS: dict[str | None, tuple[frozenset[str], frozenset[str]]] = {}
 
 def _has_word(text: str, word: str) -> bool:
     return re.search(rf"(?<![^\W\d_]){re.escape(word)}(?![^\W\d_])", text) is not None
+
+
+_COMMON_PLACE_WORDS = frozenset({
+    "pokémon", "pokemon", "city", "town", "island", "route", "house", "center", "centre", "mart", "gym", "road",
+    "cave", "tower", "lab", "gate", "entrance", "room", "floor", "corridor", "your", "the", "north", "south",
+    "east", "west", "part", "hall", "building", "forest", "tunnel", "zone", "path", "lake", "bridge", "club",
+})
+"""Words of an area's name that name no one area when a goal holds them alone ("Go back to the Pokémon
+Center", "head down the road"): ``Spotter._partly_named`` matches an area by one of its words only when the
+word is not one of these."""
+
+
+_SIDE_NAMES = frozenset({"north", "south", "east", "west", "center", "centre"})
+"""Last parts of a label ("Safari Zone - East") that do not name the place alone: a goal's "east gate" or
+"Pokémon Center" is not that place (WP8.57: "Return to Mansion B1F and reopen the east gate from (24,30)"
+read "In Safari Zone - East, (24,30) is a tile you have seen.", LUNA T20385)."""
+
+
+def _fold(text: str) -> str:
+    """Casefolded, with é and the like as their plain letter and curly quotes as straight ones."""
+    plain = unicodedata.normalize("NFKD", text.replace("’", "'").replace("‘", "'"))
+    return "".join(c for c in plain if not unicodedata.combining(c)).casefold()
+
+
+def _fold_words(text: str) -> list[str]:
+    """The words of ``text`` (``_fold``): letters, digits and apostrophes ("b1f", "oak's")."""
+    return re.findall(r"[a-z0-9']+", _fold(text))
 
 
 def _times(n: int) -> str:
@@ -526,28 +563,80 @@ class Spotter:
         e = self.m.exits.get(tile)
         return e is not None and e.kind != K_EDGE and key in (e.leads_key, e.came_key)
 
-    def _named_place(self, text: str) -> MapMemory | None:
+    def _named_place(self, text: str, written: str | None = None) -> MapMemory | None:
         """The place the goal's text names (its longest name the memory holds, the whole label or its
-        last part; possibly the current place), or None: none named, or a name several places have."""
+        last part; possibly the current place), or None: none named, or a name several places have.
+        Failing a whole name, a part of one (``_partly_named``, WP8.57)."""
         low = text.casefold()
         best: tuple[int, list[MapMemory]] | None = None
         for o in self.ex.maps.values():
             for name in {o.name.casefold(), o.name.split(" - ")[-1].casefold()}:
                 if len(name) < 4 or not _has_word(low, name):
                     continue
+                if name != o.name.casefold() and set(_fold_words(name)) <= _SIDE_NAMES:
+                    continue    # "east gate" is not Safari Zone - East, "Pokémon Center" not Safari Zone - Center (WP8.57)
                 if best is None or len(name) > best[0]:
                     best = (len(name), [o])
                 elif len(name) == best[0] and o not in best[1]:
                     best[1].append(o)
-        if best is None or len(best[1]) != 1:
+        if best is None:
+            return self._partly_named(text, written)
+        if len(best[1]) != 1:
             return None
         return best[1][0]
 
+    def _partly_named(self, text: str, written: str | None = None) -> MapMemory | None:
+        """The place a goal names by part of its label (WP8.57), or None. The text names an area (the label
+        before " - ": "Victory Road", "Pokémon Mansion") by the whole area or by a word of it that no other
+        area the memory holds has and that is no common word ("Mansion B1F", "Viridian Gym"); of that area's
+        places, those whose own part ("B1F", "Gym") has the most words in the text; of several, the one the
+        goal was written in, else the current place, else the area itself ("Cerulean City"). In the GPT-6 Luna
+        game of Dec 10, 2026 "Return to Mansion B1F ... (24,30)" read "In Safari Zone - East, (24,30) is a
+        tile you have seen.", and "Inspect the Victory Road boulder at (15,3)", written and read in Victory
+        Road - 1F, read Silph Co. 3F's picture at (15,3)."""
+        words = set(_fold_words(text))
+        if not words:
+            return None
+        low = _fold(text)
+        areas: dict[str, list[MapMemory]] = {}
+        for o in self.ex.maps.values():
+            areas.setdefault(o.name.split(" - ")[0], []).append(o)
+        owners: dict[str, set[str]] = {}
+        for area in areas:
+            for w in set(_fold_words(area)):
+                owners.setdefault(w, set()).add(area)
+        named = [area for area in areas
+                 if (len(area) >= 4 and _has_word(low, _fold(area)))
+                 or any(len(w) >= 4 and w not in _COMMON_PLACE_WORDS and w in words and owners.get(w) == {area}
+                        for w in _fold_words(area))]
+        if len(named) != 1:
+            return None
+        area = named[0]
+        places = areas[area]
+
+        def score(o: MapMemory) -> int:
+            if " - " not in o.name:
+                return 0
+            return sum(1 for w in set(_fold_words(o.name.split(" - ", 1)[1])) if w in words)
+
+        top = max(score(o) for o in places)
+        places = [o for o in places if score(o) == top]
+        if len(places) == 1:
+            return places[0]
+        for name in (written, self.m.name if self.m is not None else None, area):
+            hit = [o for o in places if name is not None and o.name == name]
+            if len(hit) == 1:
+                return hit[0]
+        return None
+
     def _goal_place(self, text: str, coords: list[tuple[int, int]], here: list[_Spot],
-                    about: str | None, written: str | None = None) -> tuple[MapMemory | None, bool]:
+                    about: str | None, written: str | None = None,
+                    stamped: str | None = None) -> tuple[MapMemory | None, bool]:
         """The other place the goal is about (module docstring, "The goal's place"), or None for the
         current place; and whether the current place is the goal's for sure (its tag or its words name
-        it), so that the written place is not to be named instead."""
+        it), so that the written place is not to be named instead. ``stamped``: the place the goal was
+        written in, also when that is the current place (``written`` is then None); with it, a place
+        neither the tag, the words nor the stamp name is never guessed (WP8.57)."""
         def holds(o: MapMemory) -> bool:
             return any(o.inside(*t) and (_holds(o, t) or t in o.looks) for t in coords)
 
@@ -568,7 +657,7 @@ class Spotter:
             tagged = next((o for o in self.ex.maps.values() if o.name == about), None)
             if fits(tagged):
                 return tagged, False
-        o = self._named_place(text)
+        o = self._named_place(text, stamped)
         if o is not None and o.key == self.key:
             return None, True   # "Talk to the gentleman at (12,5) in Viridian City", in Viridian City
         if fits(o):
@@ -585,7 +674,10 @@ class Spotter:
             o = next((o for o in self.ex.maps.values() if o.name == written), None)
             if o is not None and o.key != self.key and holds(o):
                 return o, False
-        if any(s.feature for s in here):
+        if any(s.feature for s in here) or stamped is not None:
+            # A goal with a stamp is read where it was written: another place that only happens to hold something
+            # at the same numbers is not the goal's (WP8.57: "Inspect the Victory Road boulder at (15,3)", written
+            # in Victory Road - 1F, had read Silph Co. 3F's picture at (15,3); LUNA T23357).
             return None, False
         hits = [o for o in self.ex.maps.values() if o.key != self.key and holds(o)]
         return (hits[0] if len(hits) == 1 else None), False
@@ -600,13 +692,14 @@ class Spotter:
         if not coords or self.m is None:
             return None
         written = place_label(written) if isinstance(written, str) and written.strip() else None
+        stamped = written
         if written == self.m.name:
             written = None
         shown, more = coords[:MAX_COORDS], len(coords) - MAX_COORDS
         self._coords = shown
         low = self._words(text)
         here = [self._here(low, t) for t in shown]
-        other, sure = self._goal_place(text, shown, here, about, written)
+        other, sure = self._goal_place(text, shown, here, about, written, stamped)
         if other is not None:
             sentences = [f"In {self.short(other.name)}, {_clauses([self._remote(other, t) for t in shown])}."]
             notable = [s for s in here if s.inside and (s.feature or s.tile == self.tm.player)
@@ -618,7 +711,7 @@ class Spotter:
         elif written is not None and not sure:
             sentences = self._written_elsewhere(shown, here, written)
         else:
-            sentences = self._current(here)
+            sentences = self._current(here, guess=stamped is None)
         if more > 0:
             sentences.append(f"{more} more {'coordinate is' if more == 1 else 'coordinates are'} not described.")
         return " ".join(sentences)
@@ -636,10 +729,13 @@ class Spotter:
             return [f"{first}.", f"Here in {self.place}, {_clauses(notable)}."]
         return [f"{first}; you are in {self.place} now."]
 
-    def _current(self, here: list[_Spot]) -> list[str]:
+    def _current(self, here: list[_Spot], guess: bool = True) -> list[str]:
         """The sentences for the current place: runs of coordinates inside it as one sentence (the
         first opened with "Here in <place>, "), each one outside as its own, each followed by what
-        the memory holds at its plain tiles in another place."""
+        the memory holds at its plain tiles in another place, only when ``guess`` (a goal with no
+        stamp: WP8.57, since another place's tile of the same numbers is not the goal's; under a goal
+        written and read in Viridian City - Gym, "In Route 24, (5,21) is where you last saw CAMPER SHANE",
+        LUNA T21594)."""
         sentences: list[str] = []
         lead = True
         i = 0
@@ -657,7 +753,7 @@ class Spotter:
                 lead = False
                 i = j
             for s in run:
-                if not s.feature:
+                if guess and not s.feature:
                     other = self.ex.where_else(self.key, s.tile, limit=1)
                     if other:
                         sentences.append(other)

@@ -99,7 +99,10 @@ def test_the_event_of_the_runs_checkpoint_gives_no_asked_line_and_gave_one_befor
         old = log.asked_text()
     finally:
         ev._GIFT = real
-    assert old is not None and "Please, take one!" in old and "You were given Vs Seeker" in old
+    assert old is not None and "Please, take one!" in old
+    # (it also said "You were given Vs Seeker"; since WP8.57 a key item the box neither names nor asks to carry
+    # holds up no request, so even without the gift rule the line would lapse)
+    assert "You were given" not in old
 
 
 def test_the_goal_menu_offers_no_candidate_for_a_gift_and_still_one_for_the_parcel():

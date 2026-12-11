@@ -1125,6 +1125,10 @@ def _cmd_operator(args: argparse.Namespace) -> int:
                 raise ConfigError("operator hint: --turns must be at least 1")
             text = f"{text}\nturns: {args.turns}"
         write_command(folder, kind, text)
+        if kind == "pinned":    # the operator's words: say now what will be shown cut (WP8.57)
+            from harness.core.operator import pinned_notes
+            for line in pinned_notes(text):
+                _out(f"note: {line}")
     _out(f"sent {args.kind} to {trial}")
     return EXIT_OK
 

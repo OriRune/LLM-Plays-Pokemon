@@ -87,7 +87,8 @@ def test_get_moving_of_the_speaker_is_no_request():
 def test_a_tm_handed_over_holds_up_no_request():
     log = ev.EventLog()
     e = ev.Event(act=10, place="Cerulean City", facts=["the bag gained TM28 Dig"], kinds=["item_gained"],
-                 texts=["Here, take this TM!", "Please, visit us in VIRIDIAN CITY."], open=False)
+                 texts=["Here, take this TM!", "Please, take it to BILL in CERULEAN CITY."], open=False)
+    # (a box that asks to carry something: since WP8.57 a key item held up only such a request or one naming it)
     log.events.append(e)
     log.acts = 11
     log._keys.add("TM28 Dig")                           # (as if read in Key Items: only key items hold a request)

@@ -446,6 +446,16 @@ MAX_SET_ASIDE = 8
 MAX_PINNED = 5
 """Goals only the operator can set or clear (``pinned``)."""
 
+PINNED_GOAL_CHARS = 600
+"""The longest pinned goal kept whole, in characters (WP8.57). Pinned goals are the operator's words, so they
+have a cap of their own, not ``entry_tokens`` (60 tokens, about 240 characters, cut mid-word): a coach's
+route goals had read "Go through the op..." and "Confirm..." on the prompts of the GPT-6 Luna game of Dec 9
+to 10, 2026 (T19973, T20177, T22628, T23256). A longer one is cut after its last whole sentence that fits
+(``cut_pinned``), marked ``PINNED_CUT_MARK``, and the operator's command and its answer say so."""
+
+PINNED_CUT_MARK = "(cut)"
+"""What ends a pinned goal ``cut_pinned`` had to shorten."""
+
 REWORDING_THRESHOLD = 0.7
 """Two goal texts are a rewording of each other when at least this share of the words of the
 shorter one is in the other (see ``is_rewording``)."""
@@ -464,6 +474,36 @@ def _cut(text: str, cap_tokens: int) -> tuple[str, bool]:
     if len(text) <= room:
         return text, False
     return text[: max(room - 3, 1)].rstrip() + "...", True
+
+
+def cut_pinned(text: str, cap: int = PINNED_GOAL_CHARS) -> tuple[str, bool]:
+    """A pinned goal within ``cap`` characters (``PINNED_GOAL_CHARS``) and whether it was cut: kept whole
+    when it fits, else cut after its last whole sentence that fits with the mark (at a word when no
+    sentence ends in the first third), then ``PINNED_CUT_MARK``."""
+    if len(text) <= cap:
+        return text, False
+    room = text[: max(cap - len(PINNED_CUT_MARK) - 1, 1)]
+    ends = [m.end() for m in re.finditer(r"[.!?…](?=\s)", room + " ")]
+    if ends and ends[-1] >= len(room) // 3:
+        kept = room[: ends[-1]]
+    else:
+        kept = room[: room.rfind(" ")] if " " in room else room
+    return f"{kept.rstrip()} {PINNED_CUT_MARK}", True
+
+
+def pinned_cuts(goals: "list[str] | tuple[str, ...]") -> list[str]:
+    """One line for each goal of an operator's pinned list that will be shown cut or not at all (past
+    ``MAX_PINNED``): for the operator's command to answer at once (WP8.57). Empty when all are kept whole."""
+    lines: list[str] = []
+    flat = [g for g in (clean_goal(x) for x in goals) if g]
+    for i, goal in enumerate(flat[:MAX_PINNED], 1):
+        kept, cut = cut_pinned(goal)
+        if cut:
+            lines.append(f"pinned goal {i} is {len(goal)} characters, over the {PINNED_GOAL_CHARS} kept: it will be "
+                         f"shown as {len(kept)} characters, ending \"...{kept[-60:]}\"")
+    if len(flat) > MAX_PINNED:
+        lines.append(f"only the first {MAX_PINNED} pinned goals are kept; {len(flat) - MAX_PINNED} more will not be shown")
+    return lines
 
 
 def cut_text(text: str, cap_tokens: int) -> tuple[str, bool]:
@@ -1373,7 +1413,8 @@ class Change:
             return f"{verb}: {_short(clean_line(str(self.new or '')), 120)}{tail}"
         if self.kind == "pinned":
             goals = list(self.new or [])
-            return ("pinned goals: " + "; ".join(_short(g, 60) for g in goals) if goals else "pinned goals cleared") + tail
+            what = "pinned goals: " + "; ".join(_short(g, 60) for g in goals) if goals else "pinned goals cleared"
+            return what + (f" ({self.notice})" if self.cut and self.notice else tail)   # which one, and why (WP8.57)
         if self.kind == "set_aside":
             before = [aside_text(x) for x in (self.old or [])]
             after = [aside_text(x) for x in (self.new or [])]
@@ -2196,18 +2237,23 @@ class KnowledgeBase:
         when nothing changed."""
         new: list[str] = []
         cut = False
+        notes: list[str] = []
         for goal in goals:
             flat = clean_goal(goal)
             if flat:
-                flat, was_cut = _cut(flat, self.entry_tokens)
+                flat, was_cut = cut_pinned(flat)    # the operator's words: a cap of their own (WP8.57)
                 cut = cut or was_cut
+                if was_cut:
+                    notes.append(f"goal {len(new) + 1} was over {PINNED_GOAL_CHARS} characters and is shown cut "
+                                 f"after its last whole sentence, marked {PINNED_CUT_MARK}")
                 new.append(flat)
         if len(new) > MAX_PINNED:
+            notes.append(f"only the first {MAX_PINNED} of {len(new)} were kept")
             new, cut = new[:MAX_PINNED], True
         if new == self._pinned:
             return None
         old, self._pinned = list(self._pinned), new
-        return Change("pinned", turn, old=old, new=list(new), cut=cut)
+        return Change("pinned", turn, old=old, new=list(new), cut=cut, notice="; ".join(notes) or None)
 
     def _aside_change(self, before: list[SetAside], turn: int) -> Change | None:
         if before == self._set_aside:
@@ -2344,9 +2390,19 @@ class KnowledgeBase:
                     continue
                 if left_out and match_goal(text, list(left_out)) is not None:
                     continue
-                if not any(match_goal(text, [f]) is not None for f in finished):
-                    refused.append(Change("refused", turn, name=text, reason="no_goal",
-                                          notice=f'Nothing taken off for "{_short(text, 80)}": it is not one of your goals.'))
+                if any(match_goal(text, [f]) is not None for f in finished):
+                    continue
+                pin = match_goal(text, self._pinned)
+                if pin is not None:
+                    # a rewording of a pinned goal ("Defeat Sabrina ... and earn the Marsh Badge" for the pinned
+                    # "Defeat Sabrina at Saffron City Gym, just east of the Fighting Dojo ..."): not "not one of
+                    # your goals", which the model can read under the pinned goals (WP8.57, LUNA T17335)
+                    refused.append(Change("refused", turn, name=text, reason="pinned", notice=(
+                        f'"{_short(text, 80)}" is a goal the person running this game set ("{_short(self._pinned[pin], 80)}"); '
+                        "only they take it off.")))
+                    continue
+                refused.append(Change("refused", turn, name=text, reason="no_goal",
+                                      notice=f'Nothing taken off for "{_short(text, 80)}": it is not one of your goals.'))
         changes: list[Change] = []
         stays = " ".join(f'"{_short(t, 80)}" is still under the goals set by the person running this game; only they '
                          'take it off.' for t in dict.fromkeys(copies)) or None

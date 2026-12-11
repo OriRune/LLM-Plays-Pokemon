@@ -66,6 +66,7 @@ in that scene). Nothing here steps the emulator.
 from __future__ import annotations
 
 import re
+import unicodedata
 from dataclasses import dataclass, field
 from typing import Any, Iterable, Mapping
 
@@ -185,6 +186,23 @@ def _asks(text: str) -> bool:
     speaker's own leaving not counted (``_OWN_MOVING``) and an offer of something for the player alone
     not counted (``_GIFT``)."""
     return bool(_ASKS.search(_OWN_MOVING.sub(" ", _without_gifts(text))))
+
+
+_CARRY = re.compile(r"\bdeliver\b|\b(?:take|bring|carry|give|hand)\b[^.!?…]*\bto\b", re.IGNORECASE)
+"""An asking box that asks the player to carry something somewhere ("Can I get you to take it to him?",
+"deliver this to him"): then a key item handed over in the scene holds up the request (WP8.57)."""
+
+
+def _fold(text: str) -> str:
+    """Casefolded and without accents, curly apostrophes straight ("OAK’S PARCEL" -> "oak's parcel")."""
+    plain = unicodedata.normalize("NFKD", text.replace("’", "'").replace("‘", "'"))
+    return "".join(c for c in plain if not unicodedata.combining(c)).casefold()
+
+
+def _names_item(folded_box: str, item: str) -> bool:
+    """Whether a box (already ``_fold``-ed) names ``item`` by its whole name ("this METEORITE")."""
+    name = _fold(item).strip()
+    return bool(name) and re.search(rf"(?<![\w']){re.escape(name)}(?![\w'])", folded_box) is not None
 
 
 _OUTCOME = re.compile(r"\b(defeated|out of usable|whited out|blacked out)\b", re.IGNORECASE)
@@ -850,8 +868,26 @@ class EventLog:
     def _for_errand(self, e: Event) -> list[str]:
         """The items handed over in ``e`` that a request can be about: only key items (``_keys``). A TM or
         HM is given to be taught (WP7.56), a Poké Ball or a Potion to be used; with only such items the
-        request is one that handed nothing over and lapses as one."""
-        return [x for x in e.handed if x in self._keys and x not in self._to_use]
+        request is one that handed nothing over and lapses as one.
+
+        Of the key items (WP8.57), only those the request is about: the ones its asking box names, when it
+        names any ("So, can I get you to deliver this METEORITE to him?": the Meteorite, not the Tri-Pass and
+        Town Map handed over in the same scene); else all of them when the box asks to carry something
+        somewhere (``_CARRY``: "Can I get you to take it to him?" with Oak's Parcel); else none, since a key
+        item is mostly kept for good ("Now, I have a request." with the Super Rod). In the GPT-6 Luna game
+        of Dec 9 to 10, 2026 the Cinnabar request stood 2,000+ turns after the Meteorite was delivered,
+        because the Tri-Pass and Town Map stayed in the bag, and the Fishing House's request stood 736+ turns
+        on the Super Rod; the model made goals of both again (T19390, T21958, T22923)."""
+        keys = [x for x in e.handed if x in self._keys and x not in self._to_use]
+        if not keys:
+            return []
+        boxes = _boxes(e.texts)
+        i = _asking_box(e)
+        box = _fold(boxes[i]) if i is not None else ""
+        named = [x for x in keys if _names_item(box, x)]
+        if named:
+            return named
+        return keys if _CARRY.search(box) else []
 
     def asked_text(self) -> str | None:
         """What the game last asked or told the player to do, while it stands, in one or two lines
@@ -873,7 +909,10 @@ class EventLog:
           milestone, a scene) happens ``LAPSE_ACTS`` or more acts after it.
         - Only an item seen in the Key Items pocket counts as handed over for this: a TM or HM is kept to
           be taught (WP7.56), Poké Balls or a Potion are given to be used (Dec 8, 2026), so with them the
-          request lapses as one that handed nothing over.
+          request lapses as one that handed nothing over. Of the key items, only those the asking box
+          names, else all when it asks to carry something somewhere, else none (``_for_errand``, WP8.57):
+          a key item kept for good (the Super Rod, the Tri-Pass) holds up no request, and a request whose
+          named item left the bag (the Meteorite, delivered) is no longer shown.
 
         The newest request that still stands is shown: an item request outlives a newer request with
         no item once that one has lapsed. ``54 turns ago, in Viridian City - Mart: "...Can I get you
