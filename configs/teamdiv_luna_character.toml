@@ -1,0 +1,77 @@
+# Team diversity experiment (Dec 11, 2026): does a lever make Luna raise a varied team instead of one
+# over-levelled starter? Arms: base, coach (base + tools/coach.py --aim), character, tip, pin (base + an operator
+# pinned goal at the start). Each resumed from runs/20261209-195004_gpt-6-luna_resume_full/trial_1/checkpoints/turn_015000.state
+# for 300 turns, seed 1000. Measured with tools/team_spread.py RUN_DIR.
+# Character arm: one lever away from configs/teamdiv_luna_base.toml: help.character = true and a [character]
+# section whose presets lean toward a varied team. A run with a character is its own condition.
+# The header of configs/codex_luna_mem500.toml follows.
+# Luna's whole game resumed at turn 14130 with the memory cap raised to 500 (the user's decision of Dec 9, 2026: it was full,
+# 24 of 31 reflections had writes refused). Otherwise configs/codex_luna.toml.
+# WP3.11: a whole game on GPT-6-Luna, the CLI's "fast and affordable model for easier tasks" (the newest Luna it lists), through the Codex CLI.
+# The help of configs/long_strata_qwen4_moon_menu.toml (the ladder's full help as the long Qwen 4 game ran it) with
+# these changes: no tips (help.tips off and the Mt. Moon route tip gone: no game knowledge from outside play), the
+# default memory cap of 200 entries (the 500 was raised for that one game), and the model section. No pinned goals
+# (they are only ever set by the operator). battle_record follows its default (on with ram_facts and knowledge_base).
+#   .venv/bin/python -m harness run configs/codex_luna.toml --budget 200
+
+[model]
+# WP3.11: calls go through the user's own Codex CLI (`codex exec`) under their ChatGPT subscription, the user's
+# decision of Dec 7, 2026 (an exception to AGENTS.md rule 9). The prompt and screenshot go to OpenAI, hence
+# allow_remote_url. No key, no per-call cost (cost_usd 0); usage counts toward the subscription's limits.
+backend = "codex_cli"
+allow_remote_url = true
+name = "gpt-6-luna"
+# Not sent by the CLI (no temperature, seed or token cap); kept for the record and the reflection cap.
+temperature = 0.2
+max_tokens = 500
+# thinking_on_demand: play calls ask reasoning effort "low" (the least these models take), notices "medium".
+thinking = "medium"
+thinking_reflections = "none"
+outage_wait_s = 300
+# The whole call: a medium-effort call on a large model can take minutes.
+request_timeout_s = 300.0
+json_schema = false
+
+[help]
+goal_menu = true
+preset = "full"
+notes = false
+commentary = true
+character = true
+knowledge_base = true
+reflection = true
+side_goals = true
+pathfinder = true
+walk_around = true
+place_notes = true
+thinking_on_demand = true
+explore_target = true
+menu_choice = true
+asked_line = true
+event_log = true
+goal_check = true
+
+[run]
+scenario = "open_run"
+trials = 1
+rom_path = "../Pokemon Fire Red.gba"
+runs_dir = "../runs/teamdiv"
+saves_dir = "../saves"
+base_seed = 1000
+checkpoint_interval = 50
+
+[prompt]
+knowledge_max_entries = 500
+# The last 3 recent turns carry the model's own reasoning (WP8.30), as in the long game.
+reasoning_turns = 3
+map_style = "rays"
+choice_types = false
+
+[character]
+backstory = true
+comment_tokens = 80
+# Leanings, not rules: outlines the model may take, mix or ignore when it writes its own sheet.
+presets = [
+  "A trainer proud of a varied team: when one member falls behind, I give it the next fights until it catches up, and I would rather win with three than with one.",
+  "A trainer with a favourite type who wants every team member to have its moment; when the lead does all the work, the others feel wasted to me.",
+]

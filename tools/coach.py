@@ -17,6 +17,11 @@ log, `runs/coach/<name>/coach.jsonl`, never shown to the player.
 
     .venv/bin/python tools/coach.py --name luna --runs-glob '*_gpt-6-luna_*_full'
     .venv/bin/python tools/coach.py --name qwen4 --runs-glob '*_Qwen4-35B-A3B-UD-Q4_K_M_resume_full' --once --dry-run
+
+`--aim TEXT` adds a standing objective of the person running the game to the coach's system prompt (the team
+diversity experiment of Dec 11, 2026: "raise a varied team"); it is pursued alongside progress, and is a reason
+to act even while the player progresses. Without it the system prompt is `SYSTEM`, unchanged. `--runs-glob` is
+matched under runs/, so `'teamdiv/20261211-120000_gpt-6-luna_resume_full'` follows one run in a subfolder.
 """
 from __future__ import annotations
 
@@ -104,6 +109,19 @@ Reply with one JSON object and nothing else:
  "harness_notes": [{"turn": 123, "note": "..."}]}
 Leave out "hint" or "pinned" when the action does not use them. "pin_review" is needed only while pins exist. \
 "done_when" and "checks" have one item per goal.""".replace("@PIN_MAX@", str(PIN_MAX_CHARS))
+
+
+AIM_HEADER = ("A standing objective from the person running this game. It holds at every check-in, beside "
+              "progress: working toward it is a reason to send a hint or a pin even while the player is progressing, "
+              "and the rules above (honest tags, pins that stay right until done, one idea per hint) still apply. "
+              "Judge at each check-in how far the player is from it, from the party in the player's prompt:")
+
+
+def system_prompt(aim: str | None = None) -> str:
+    """The coach's system prompt: `SYSTEM`, with the person's standing objective (``--aim``) after it when one
+    is given. Without an aim the text is `SYSTEM` byte for byte."""
+    aim = " ".join(str(aim or "").split())
+    return SYSTEM if not aim else f"{SYSTEM}\n\n{AIM_HEADER}\n{aim}"
 
 
 def newest_trial(pattern: str) -> Path | None:
@@ -428,7 +446,8 @@ class Coach:
 
     def ask(self, brief: str, retry: tuple[str, str] | None = None) -> tuple[dict | None, str, dict]:
         """One call. `retry` is (your earlier reply, what was wrong with it): asked once more with both."""
-        messages = [{"role": "system", "content": SYSTEM}, {"role": "user", "content": brief}]
+        messages = [{"role": "system", "content": system_prompt(getattr(self.args, "aim", None))},
+                    {"role": "user", "content": brief}]
         if retry:
             messages += [{"role": "assistant", "content": retry[0]}, {"role": "user", "content": retry[1]}]
         response = self.client.complete(messages, seed=0)
@@ -507,6 +526,8 @@ class Coach:
         entry = {"time": time.strftime("%Y-%m-%d %H:%M:%S"), "turn": turn, "why": why,
                  "trial": str(self.trial), "model": self.args.model, "effort": self.args.effort,
                  "brief": brief}
+        if getattr(self.args, "aim", None):
+            entry["aim"] = self.args.aim
         try:
             decision, text, meta = self.ask(brief)
         except ModelError as error:
@@ -595,7 +616,7 @@ class Coach:
             time.sleep(self.args.poll)
 
 
-def main() -> None:
+def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--name", required=True)
     parser.add_argument("--runs-glob", required=True, help="run folders under runs/ to follow (the newest)")
@@ -608,7 +629,14 @@ def main() -> None:
     parser.add_argument("--poll", type=int, default=60)
     parser.add_argument("--once", action="store_true", help="check once now and exit")
     parser.add_argument("--dry-run", action="store_true", help="ask the coach, send nothing")
-    args = parser.parse_args()
+    parser.add_argument("--aim", metavar="TEXT",
+                        help="a standing objective of the person running the game, added to the coach's system prompt "
+                             "(pursued beside progress); without it the prompt is unchanged")
+    return parser
+
+
+def main() -> None:
+    args = build_parser().parse_args()
     os.chdir(ROOT)
     Coach(args).loop()
 
