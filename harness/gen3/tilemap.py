@@ -130,7 +130,13 @@ Known limits (the walk test in tests/fixtures/tilemap/walk_check.py measures the
   are in the way" (WP7.64; before, ``~`` while surfing and "water" on foot, and the model tried Surf on it). A
   plan made while surfing (``classify`` at the plan's level) keeps to the water: from land (level 3) water is
   ``~`` again. Strength boulders (drawn as objects), currents, ice and sliding tiles are not modelled:
-  those floors are drawn as open ground.
+  those floors are drawn as open ground. WP7.72: someone on level 0 or 3 standing on a level-3 tile a surfer would
+  land on is drawn in the way, not "(on another level)" (``CanStopSurfing`` asks ``GetObjectEventIdByPosition(x, y,
+  3)``; ``lands_on``), and a waterfall (``MB_WATERFALL``) is drawn ``W`` (``WATERFALL_MARK``, word ``waterfall``;
+  ``rows`` keeps ``.``): its current pushes a surfer on it south as long as they are on one
+  (``ForcedMovement_PushedSouthByCurrent``), so ``predict_step`` says ``blocked`` for a press up from right below it
+  and ``pushed`` otherwise, and "Next to you" names the tile the push ends on (``TileMap.pushes``). The planner never
+  walks onto one (``pathfind.read_terrain``). Checked from both ends of the Cape Brink waterfall.
 - Cycling Road slopes (WP7.63), only while the player rides the bicycle: drawn ``=`` (``;`` with tall grass on it;
   the word styles ``slope``, ``slope with tall grass``) with one legend line (``TileMap.slopes``; ``rows`` keeps
   ``.`` and ``,``); ``predict_step`` says ``slope`` for a press that rides it and "Next to you" says where that
@@ -260,6 +266,13 @@ SWITCH_MARK = "+"
 planner, the exploration memory and the novelty tokens see ground). Only named, never explained: what one does is
 for the player to find out (rule 8)."""
 SWITCH_WORD = "floor switch"
+WATERFALL_MARK = "W"
+"""How the renderings draw a waterfall a surfer faces (``TileMap.waterfalls``, WP7.72). ``rows`` keeps ``.``: it is
+water a step may enter, and only what its current does after the step differs (as ``SPIN_MARKS``)."""
+WATERFALL_WORD = "waterfall"
+WATERFALL_LEGEND = f"{WATERFALL_WORD}: its current pushes anyone who swims onto it down (south), so it cannot be swum up"
+"""What the game does (``ForcedMovement_PushedSouthByCurrent`` while on ``MB_WATERFALL``): nothing of how else it
+might be climbed (rule 8)."""
 DARK = "%"
 """A tile on screen that the dark hides (WP7.62): outside the lit circle of a cave whose flash level is not 0.
 ``TileMap.rows`` holds it there, so nothing that reads the rows (the exploration memory, the notes) learns what
@@ -335,6 +348,7 @@ class _Behaviors:
         self.look_north = {v[n] for n in ("MB_TELEVISION", "MB_CABLE_CLUB_WIRELESS_MONITOR", "MB_BATTLE_RECORDS",
                                          "MB_POKEMART_SIGN", "MB_POKEMON_CENTER_SIGN")}
         self.counter = v["MB_COUNTER"]
+        self.waterfall = v["MB_WATERFALL"]          # its current pushes a surfer south (WP7.72)
         self.fall_warp = v["MB_FALL_WARP"]          # a hole: a pushed boulder falls through it (WP7.61)
         self.strength_button = v["MB_STRENGTH_BUTTON"]
         self.pull_down = {v["MB_CYCLING_ROAD_PULL_DOWN"], v["MB_CYCLING_ROAD_PULL_DOWN_GRASS"]}   # Cycling Road
@@ -449,6 +463,14 @@ class TileMap:
     rides: dict = field(default_factory=dict)
     """For each direction a press of the bicycle rides the slope (the player on a slope, or the tile that way is
     one): ``pathfind.SlopeMove`` of that press (people included), or None when the planner does not follow it."""
+    waterfalls: frozenset = frozenset()
+    """The tiles on screen that are a waterfall (``MB_WATERFALL``) drawn as water a surfer crosses (WP7.72): only
+    while the player surfs. ``rows`` keeps ``.``; the renderings draw ``WATERFALL_MARK``."""
+    pushes: dict = field(default_factory=dict)
+    """For each direction whose neighbour of the player is one of ``waterfalls``: the tile the waterfall's current
+    leaves the player on after a press that way (``ForcedMovement_PushedSouthByCurrent``, repeated while on a
+    waterfall), the player's own tile for a press up from right below it, or None when the push goes past the
+    window (WP7.72)."""
 
     @property
     def dark(self) -> bool:
@@ -1084,6 +1106,8 @@ def read_tilemap(bridge, profile, mode_state=None) -> TileMap | None:
         ox, oy = (v - MAP_OFFSET for v in struct.unpack_from("<hh", objects, base + OBJ_CURRENT))
         if other_level and _level_met(reached, (ox, oy), elevation):
             other_level = False      # a level the player can walk onto here meets them (WP7.50)
+        if other_level and lands_on(g, ox, oy) and elevation == 3:
+            other_level = False      # on the shore a surfer lands on: they keep the surfer in the water (WP7.72)
         i, j = ox - left, oy - top
         if not (0 <= i < width and 0 <= j < height):
             continue
@@ -1143,6 +1167,7 @@ def read_tilemap(bridge, profile, mode_state=None) -> TileMap | None:
                 if way is not None:
                     spins[(left + i, top + j)] = way
     slides = _neighbour_slides(bridge, profile, spins, (px, py), player_elevation, cells, left, top, walls)
+    waterfalls, pushes = _waterfalls(g, cells, under, walls)
     slopes, rides = _slopes(bridge, profile, g, cells, under, left, top)
     switches = frozenset((left + i, top + j) for j in range(height) for i in range(width)
                          if (cells[j][i] in (OPEN, GRASS) or (cells[j][i] == PLAYER and under in (OPEN, GRASS)))
@@ -1165,6 +1190,9 @@ def read_tilemap(bridge, profile, mode_state=None) -> TileMap | None:
         spins = {t: v for t, v in spins.items() if t in lit}
         slopes = frozenset(t for t in slopes if t in lit)
         switches = frozenset(t for t in switches if t in lit)
+        waterfalls = frozenset(t for t in waterfalls if t in lit)
+        pushes = {d: (e if e is None or e in lit else None) for d, e in pushes.items()
+                  if (px + DIRECTIONS[d][0], py + DIRECTIONS[d][1]) in lit}
         xs, ys = [t[0] for t in lit], [t[1] for t in lit]
         x0, y0, x1, y1 = view if view is not None else (left, top, left + width - 1, top + height - 1)
         view = (max(x0, min(xs)), max(y0, min(ys)), min(x1, max(xs)), min(y1, max(ys)))
@@ -1176,7 +1204,47 @@ def read_tilemap(bridge, profile, mode_state=None) -> TileMap | None:
                                                            ("left", CONNECTION_WEST), ("right", CONNECTION_EAST))
                                     if not g.connections & bit),
                    size=size, spins=spins, slides=slides, slopes=slopes, rides=rides, lit=lit, dark_reach=reach,
-                   switches=switches)
+                   switches=switches, waterfalls=waterfalls, pushes=pushes)
+
+
+def lands_on(g: "FieldGrid", x: int, y: int) -> bool:
+    """A surfer's step onto (x, y) gets out of the water (``CanStopSurfing`` after ``COLLISION_ELEVATION_MISMATCH``):
+    the player surfs on a level other than 0 and 3 and the tile is on level 3. Anyone there on level 0 or 3
+    (``GetObjectEventIdByPosition(x, y, 3)``) keeps the surfer in the water, although ``AreElevationsCompatible``
+    alone would call them on another level (WP7.72; ``pathfind.Terrain.lands`` is the planner's)."""
+    # getattr: tests stand in for the grid with a few attributes only
+    return bool(getattr(g, "surfing", False)) and g.player_elevation not in (0, 3) and g.elevation(x, y) == 3
+
+
+def _waterfalls(g: "FieldGrid", cells, under: str, walls) -> tuple[frozenset, dict]:
+    """``TileMap.waterfalls`` and ``TileMap.pushes`` (WP7.72): nothing unless the player surfs. A waterfall
+    (``MB_WATERFALL``) pushes a surfer on it one tile south (``ForcedMovement_PushedSouthByCurrent``) as long as they
+    stand on one and the tile south can be entered; pressed into from right below, it puts the player back where
+    they were. From the cells already read: nothing more is read."""
+    if not g.surfing:
+        return frozenset(), {}
+    left, top = g.left, g.top
+    px, py = g.player
+    tiles = frozenset((left + i, top + j) for j, row in enumerate(cells) for i, c in enumerate(row)
+                      if c == OPEN and g.behavior(left + i, top + j) == g.mb.waterfall)
+    pushes: dict[str, tuple[int, int] | None] = {}
+    for d, (dx, dy) in DIRECTIONS.items():
+        t = (px + dx, py + dy)
+        if t not in tiles or tuple(sorted(((px, py), t), key=lambda a: (a[1], a[0]))) in walls:
+            continue
+        end: tuple[int, int] | None = t
+        while end is not None and g.behavior(*end) == g.mb.waterfall:
+            below = (end[0], end[1] + 1)
+            cell = _cell_at(cells, left, top, *below)
+            if cell is None:
+                end = None               # the push goes on past the window
+                break
+            free = under == OPEN if below == (px, py) else cell == OPEN
+            if not free or g.closed_between(end, "down"):
+                break
+            end = below
+        pushes[d] = end
+    return tiles, pushes
 
 
 def _slopes(bridge, profile, g: "FieldGrid", cells, under: str, left: int, top: int) -> tuple[frozenset, dict]:
@@ -1579,6 +1647,12 @@ def _switch_at(tm: TileMap, x: int, y: int) -> bool:
     return (x, y) in tm.switches and tm.at(x, y) in (OPEN, GRASS)
 
 
+def _waterfall_at(tm: TileMap, x: int, y: int) -> bool:
+    """(x, y) is drawn as a waterfall: water a surfer crosses (``.`` in ``rows``, nobody on it) on a tile of
+    ``TileMap.waterfalls`` (WP7.72)."""
+    return (x, y) in tm.waterfalls and tm.at(x, y) == OPEN
+
+
 def _spin_at(tm: TileMap, x: int, y: int) -> str | None:
     """The ``TileMap.spins`` entry of (x, y) when the tile is drawn as a spinning floor: open ground or
     grass in ``rows``, not the player or someone on it (their mark wins)."""
@@ -1597,6 +1671,8 @@ def _used(tm: TileMap) -> set[str]:
     out |= {SLOPE_MARKS[_slope_at(tm, *t)] for t in tm.slopes if tm.in_view(*t) and _slope_at(tm, *t) is not None}
     if any(tm.in_view(*t) and _switch_at(tm, *t) for t in tm.switches):
         out.add(SWITCH_MARK)
+    if any(tm.in_view(*t) and _waterfall_at(tm, *t) for t in tm.waterfalls):
+        out.add(WATERFALL_MARK)
     return out
 
 
@@ -1637,6 +1713,8 @@ def _legend(tm: TileMap, marked: dict[Thing, str] | None = None, style: str = "g
                      else f"stop tile: {STOP_LEGEND.split(': ', 1)[1]}")
     if SWITCH_MARK in used:
         lines.append(f"{SWITCH_MARK} {SWITCH_LEGEND}" if style in ("grid", "cells") else SWITCH_LEGEND)
+    if WATERFALL_MARK in used:
+        lines.append(f"{WATERFALL_MARK} {WATERFALL_LEGEND}" if style in ("grid", "cells") else WATERFALL_LEGEND)
     slopes = [SLOPE_MARKS[c] for c in (OPEN, GRASS) if SLOPE_MARKS[c] in used]
     if slopes:
         if style in ("grid", "cells"):
@@ -1862,6 +1940,8 @@ def neighbour_word(tm: TileMap, direction: str, notes: MapNotes | None = None) -
         return _ride_word(tm, direction)
     if _switch_at(tm, x, y):
         return SWITCH_WORD if cell == OPEN else f"{SWITCH_WORD} in tall grass"      # WP7.65
+    if _waterfall_at(tm, x, y):
+        return _waterfall_word(tm, direction, outcome)
     way = _spin_at(tm, x, y)
     if way == SPIN_STOP:
         return "stop tile"
@@ -1874,6 +1954,19 @@ def neighbour_word(tm: TileMap, direction: str, notes: MapNotes | None = None) -
         to = "back here" if end == (px, py) else f"to ({end[0]},{end[1]})"
         return f"spinning arrow pointing {way} (stepping onto it slides you {to})"
     return {OPEN: "open", GRASS: "tall grass", BLOCKED: "blocked", COUNTER: "counter"}.get(cell, "blocked")
+
+
+def _waterfall_word(tm: TileMap, direction: str, outcome: str) -> str:
+    """"Next to you" for a waterfall a press of ``direction`` steps onto (WP7.72): where its current leaves the
+    player (``TileMap.pushes``), in the words of ``predict_step``'s outcome."""
+    end = tm.pushes.get(direction)
+    if outcome == "blocked":
+        return f"{WATERFALL_WORD} (its current pushes you back here)"
+    if outcome == "move":
+        return WATERFALL_WORD            # nothing can be entered below it: the press leaves you on it
+    if end is None:
+        return f"{WATERFALL_WORD} (its current carries you down)"
+    return f"{WATERFALL_WORD} (its current carries you down to ({end[0]},{end[1]}))"
 
 
 def _ride_word(tm: TileMap, direction: str) -> str:
@@ -1945,6 +2038,8 @@ def _span_word(tm: TileMap, x: int, y: int) -> str:
         return SLOPE_WORDS[slope]
     if _switch_at(tm, x, y):
         return SWITCH_WORD
+    if _waterfall_at(tm, x, y):
+        return WATERFALL_WORD
     return _SPAN_WORDS.get(cell, "blocked")
 
 
@@ -1955,6 +2050,7 @@ def _marks_at(tm: TileMap, marked: dict[Thing, str]) -> dict[tuple[int, int], st
     at.update({t: SPIN_MARKS[w] for t, w in tm.spins.items() if _spin_at(tm, *t) is not None})
     at.update({t: SLOPE_MARKS[_slope_at(tm, *t)] for t in tm.slopes if _slope_at(tm, *t) is not None})
     at.update({t: SWITCH_MARK for t in tm.switches if _switch_at(tm, *t)})
+    at.update({t: WATERFALL_MARK for t in tm.waterfalls if _waterfall_at(tm, *t)})
     at.update({(t.x, t.y): m for t, m in marked.items()})
     return at
 
@@ -2061,8 +2157,9 @@ def _sparse_lines(tm: TileMap, marked: dict[Thing, str]) -> list[str]:
 
 
 _RAY_STOPS = frozenset({"blocked", "look-at", "dark", SPIN_WORDS["up"], SPIN_WORDS["down"], SPIN_WORDS["left"],
-                        SPIN_WORDS["right"], *SLOPE_WORDS.values()})
-"""Words a straight line stops at: past a spinning arrow a press does not go straight on (WP7.60)."""
+                        SPIN_WORDS["right"], *SLOPE_WORDS.values(), WATERFALL_WORD})
+"""Words a straight line stops at: past a spinning arrow a press does not go straight on (WP7.60), nor past a
+waterfall, whose current pushes a surfer down (WP7.72)."""
 
 
 def _ray_lines(tm: TileMap, marked: dict[Thing, str], notes: MapNotes | None = None) -> list[str]:
@@ -2222,8 +2319,9 @@ def read_map_text(bridge, profile, mode_state=None) -> str | None:
 def predict_step(tm: TileMap, direction: str) -> str:
     """What the map says one press of ``direction`` does from where the player stands:
     ``move``, ``jump``, ``blocked``, ``warp``, ``read`` (a sign that pressing toward it from
-    this side reads: the player stays) or ``slide`` (a spinning arrow: the step onto it starts a slide,
-    ``TileMap.slides`` says where it ends; WP7.60). Uses only what the rendered map shows, so a test that
+    this side reads: the player stays), ``slide`` (a spinning arrow: the step onto it starts a slide,
+    ``TileMap.slides`` says where it ends; WP7.60) or ``pushed`` (a surfer onto a waterfall whose current carries
+    them down to another tile, ``TileMap.pushes``; one pressed up from right below it is ``blocked``, WP7.72). Uses only what the rendered map shows, so a test that
     compares this with the game measures what the model is told."""
     px, py = tm.player
     if tm.under == PRESS_WARP and tm.press.get((px, py)) == direction:
@@ -2240,6 +2338,13 @@ def predict_step(tm: TileMap, direction: str) -> str:
         return "blocked"
     if target in (OPEN, GRASS) and tm.spins.get((px + dx, py + dy), SPIN_STOP) != SPIN_STOP:
         return "slide"
+    if _waterfall_at(tm, px + dx, py + dy):
+        # WP7.72: its current pushes a surfer down off it; pressed up from right below, back where they were. The
+        # planner never walks onto one (``pathfind.read_terrain`` closes it)
+        end = tm.pushes.get(direction)
+        if end == (px, py):
+            return "blocked"
+        return "move" if end == (px + dx, py + dy) else "pushed"
     if target in (OPEN, GRASS, PRESS_WARP):
         return "move"
     if target == WATER:
@@ -2304,8 +2409,47 @@ def strength_on(bridge, profile) -> bool:
         return False
 
 
+SHORE_CLAUSE = "at the edge of the water: you cannot get out of the water onto a tile where {who} stands"
+"""Said of someone on the shore tile a surfer tried to land on (WP7.69, ``CanStopSurfing``; WP7.72 moved it here)."""
+
+
+def _shore_words(thing: Thing, names: dict | None, x: int, y: int) -> str:
+    """``A person (fisherman) stands on (11,8), at the edge of the water: ...`` without the final stop."""
+    if thing.category == "thing":
+        what = on_tile_words((thing.word, thing.category), (x, y))
+    else:
+        name = names.get(thing.local_id) if names and thing.local_id >= 0 else None
+        what = f"{name} ({thing.word}) stands on ({x},{y})" if name else \
+            on_tile_words((thing.word, thing.category), (x, y))
+    who = "something" if thing.category == "thing" else "someone"
+    return f"{what[0].upper()}{what[1:]}, " + SHORE_CLAUSE.format(who=who)
+
+
+def _boulder_words(x: int, y: int, way: str, direction: str, strength: bool, target: bool) -> str:
+    """What a boulder at (x, y) does with a press toward it (WP7.61, WP7.69): with Strength on it is pushed when the
+    tile past it is free (``TryPushBoulder``), without it nothing moves it."""
+    dx, dy = DIRECTIONS[direction]
+    if strength:
+        if target:
+            return (f"A boulder is at ({x},{y}): Strength is on, so a press toward it pushes it one tile when the tile "
+                    f"past it is free.")
+        # a block means the tile past it is not free; "press A" would only ask about Strength again
+        return (f"A boulder is in the way at ({x},{y}): Strength is on, but it cannot be pushed {direction} from "
+                f"here, because ({x + dx},{y + dy}) past it is not free.")
+    return (f"A boulder {way} at ({x},{y}): Strength is not in use here, so pressing into it does not move it. "
+            f"Face it and press A to check it.")
+
+
+def _waterfall_sentence(x: int, y: int, way: str, entered: bool) -> str:
+    """A waterfall's note (WP7.69, moved here by WP7.72): what its current did to the press that went onto it
+    (``entered``), else what it does."""
+    if entered:
+        return f"A waterfall is at ({x},{y}): you moved onto it and its current pushed you back."
+    return f"A waterfall {way} at ({x},{y}): its current pushes anyone who swims onto it down (south), so it cannot be swum up."
+
+
 def blocked_note(bridge, profile, direction: str, mode_state=None, *, target: bool = False,
-                 names: dict | None = None) -> str | None:
+                 names: dict | None = None, entered: bool = False) -> str | None:
     """One plain sentence on what stands on the tile the player tried to enter by pressing
     ``direction`` from where they stand now, in the words of the text map's legend; None when
     the map is not on screen or the tile is one the map shows as walkable (a script pushed the
@@ -2320,7 +2464,14 @@ def blocked_note(bridge, profile, direction: str, mode_state=None, *, target: bo
     for a door (E4B run, Nov 30, 2026).
 
     ``names``: local id -> a trainer's name (``Explorer.names``, WP7.44), for "LEADER BROCK (young man)
-    is in the way at (6,5)."."""
+    is in the way at (6,5).".
+
+    ``entered``: the press went onto the tile and came back (its trail touched it), which only a waterfall's
+    current does: "you moved onto it and its current pushed you back".
+
+    WP7.72 brought here the notes WP7.69 had added in the executor, so that the result line, ``facing_note`` and a
+    walk_to's note say the same: someone on the shore tile a surfer tried to land on ("A person (fisherman) stands
+    on (11,8), at the edge of the water: ..."), a boulder with Strength not in use, and a waterfall."""
     tm = read_tilemap(bridge, profile, mode_state)
     if tm is None or direction not in DIRECTIONS:
         return None
@@ -2336,18 +2487,14 @@ def blocked_note(bridge, profile, direction: str, mode_state=None, *, target: bo
         thing = next((t for t in tm.things if (t.x, t.y) == (x, y) and ANOTHER_LEVEL not in t.word), None)
         if thing is None:
             return None
-        if cell == PERSON:
+        if lands_on(g, x, y):
+            # WP7.69: a surfer does not land where anyone on level 0 or 3 stands (CanStopSurfing)
+            text = _shore_words(thing, names, x, y) + "."
+        elif cell == PERSON:
             text = f"{_person_words(thing, names, 'A')} {way} at ({x},{y})."
-        elif thing.word == BOULDER_WORD and strength_on(bridge, profile):
-            # WP7.61: with Strength on, a press toward a boulder pushes it when the tile past it is free
-            # (TryPushBoulder); a block means it is not, so "press A" would only ask about Strength again
-            bx, by = x + dx, y + dy
-            if target:
-                text = (f"A boulder is at ({x},{y}): Strength is on, so a press toward it pushes it one tile "
-                        f"when the tile past it is free.")
-            else:
-                text = (f"A boulder is in the way at ({x},{y}): Strength is on, but it cannot be pushed {direction} "
-                        f"from here, because ({bx},{by}) past it is not free.")
+        elif thing.word == BOULDER_WORD:
+            # WP7.61, WP7.69: whether Strength is in use (FLAG_SYS_USE_STRENGTH, cleared on every map load)
+            text = _boulder_words(x, y, way, direction, strength_on(bridge, profile), target)
         else:
             text = f"An object ({thing.word}) {way} at ({x},{y}): face it and press A to check it."
     elif cell in LEDGE.values():
@@ -2388,6 +2535,8 @@ def blocked_note(bridge, profile, direction: str, mode_state=None, *, target: bo
         where = f"to ({end[0]},{end[1]})" if end is not None else point
         text = (f"A spinning arrow pointing {point} {way} at ({x},{y}): you cannot stop on it; stepping onto it "
                 f"slides you {where}.")
+    elif _waterfall_at(tm, x, y):
+        text = _waterfall_sentence(x, y, way, entered and not target)       # WP7.69, WP7.72
     else:
         return None
     if tm.under == PRESS_WARP and tm.press.get((px, py)) not in (None, direction):
@@ -2428,7 +2577,25 @@ def facing_note(bridge, profile, mode_state=None, *, names: dict | None = None) 
         thing = next((t for t in tm.things if (t.x, t.y) == (x, y) and ANOTHER_LEVEL not in t.word), None)
         if thing is None:
             return None
-        words = _person_words(thing, names, "a") if cell == PERSON else f"an object ({thing.word})"
+        g = FieldGrid(bridge, profile, px - 2, py - 2, 5, 5)
+        if lands_on(g, x, y):
+            # WP7.72: A does not reach someone on the shore (their level does not match the surfer's,
+            # GetInteractedObjectEventScript); the words of blocked_note
+            shore = _shore_words(thing, names, x, y)
+            if shore.startswith(("A ", "An ")):
+                shore = shore[0].lower() + shore[1:]
+            return f"Nothing to interact with from here: {shore}."
+        if cell == PERSON:
+            words = _person_words(thing, names, "a")
+        elif thing.word == BOULDER_WORD:   # WP7.72: the words of blocked_note
+            words = ("a boulder: Strength is on, so a press toward it pushes it one tile when the tile past it is "
+                     "free" if strength_on(bridge, profile)
+                     else "a boulder: Strength is not in use here, so pressing into it does not move it")
+        else:
+            words = f"an object ({thing.word})"
+    elif _waterfall_at(tm, x, y):          # WP7.72: the words of blocked_note
+        words = (f"a {WATERFALL_WORD}: its current pushes anyone who swims onto it down (south), so it cannot be "
+                 f"swum up")
     elif cell in LEDGE.values():
         words = "a ledge" + (f": press {press} to jump over it" if outcome == "jump" else "")
     elif cell == SIGN:
@@ -2490,7 +2657,8 @@ def step_off(tm: TileMap) -> str | None:
     for ground in (OPEN, GRASS):
         for d in order:
             dx, dy = DIRECTIONS[d]
-            if tm.at(px + dx, py + dy) == ground and predict_step(tm, d) == "move":
+            if tm.at(px + dx, py + dy) == ground and predict_step(tm, d) == "move" \
+                    and not _waterfall_at(tm, px + dx, py + dy):
                 return d
     return None
 

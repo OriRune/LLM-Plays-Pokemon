@@ -152,8 +152,9 @@ def test_rom_a_surfer_is_walked_around_the_fisherman_on_the_shore(bridge):
     # stopped, was blocked." (DDD through (11,8) five times)
     assert r.feedback.startswith("Moved 7 of 10 steps down, then could not move from (11,7) into (11,8), then you "
                                  "were walked around it to (11,10) in 5 steps.")
-    assert r.blocked_note == ("A person (fisherman) stands on (11,8), at the edge of the water: you cannot get out "
-                              "of the water onto a tile where someone stands.")
+    # WP7.72: the text map's note, which names a trainer already beaten (WP7.44) as every note of the map does
+    assert r.blocked_note == ("FISHERMAN CLAUDE (fisherman) stands on (11,8), at the edge of the water: you cannot "
+                              "get out of the water onto a tile where someone stands.")
     (d,) = r.details["detours"]
     assert d["closed"] == [[11, 8]] and d["ended"] == "arrived" and d["replans"] == 0
     assert (11, 8) not in _tiles((11, 7), d["paths"][0])

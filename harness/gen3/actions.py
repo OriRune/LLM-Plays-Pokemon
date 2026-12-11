@@ -517,6 +517,8 @@ shore tile five times. A way around that took no step reads "..., then a way aro
 but its first step was blocked too, so you are still at (11,7)", never "you were walked around it". The notes a
 surfer gets: "A person (fisherman) stands on (11,8), at the edge of the water: you cannot get out of the water onto a
 tile where someone stands." and "A waterfall is at (11,25): you moved onto it and its current pushed you back."
+Since WP7.72 these notes are the text map's (``tilemap.blocked_note``, ``facing_note``), which also draws the person
+on the shore as in the way and the waterfall with its own mark, so "Next to you" no longer calls either "open".
 
 A sign read again (WP7.22). In the Gemma 4 26B-A4B run of Nov 30, 2026 the model, at (16,17) in Pallet
 Town, sent UP x4 toward the lab door twelve times (turns 168 to 179), and each time the first press
@@ -3275,46 +3277,18 @@ class Executor:
 
     def _blocked_note(self, button: Button, facts: Facts) -> str | None:
         """What is in the way of ``button`` from where the player stands (``tilemap.blocked_note``). Water on foot,
-        when the party can Surf, adds how (WP7.64: "You face it now: press A to Surf.")."""
-        note = blocked_note(self.bridge, self.profile, button.value.lower(), facts.mode_state, names=self._names())
+        when the party can Surf, adds how (WP7.64: "You face it now: press A to Surf."). The notes WP7.69 added here
+        (someone on a surfer's shore tile, a boulder with Strength not in use, a waterfall) are the text map's own
+        since WP7.72; the press's trail tells it whether a waterfall's current pushed the player back."""
+        dx, dy = DIRECTIONS.get(button, (0, 0))
+        tile = (facts.snapshot.x + dx, facts.snapshot.y + dy)
+        note = blocked_note(self.bridge, self.profile, button.value.lower(), facts.mode_state, names=self._names(),
+                            entered=bool(dx or dy) and tile in (self._last_trail or ()))
         if note is not None and note.startswith("Water is in the way") and surf_usable(facts):
             note += " You face it now: press A to Surf."
-        dx, dy = DIRECTIONS.get(button, (0, 0))
-        if dx or dy:
-            note = self._wp769_note(note, (facts.snapshot.x + dx, facts.snapshot.y + dy))
-        again = self._regrown(facts, (facts.snapshot.x + dx, facts.snapshot.y + dy)) if (dx or dy) else None
+        again = self._regrown(facts, tile) if (dx or dy) else None
         if note is not None and again:
             note += " " + again
-        return note
-
-    def _wp769_note(self, note: str | None, tile: tuple[int, int]) -> str | None:
-        """What the text map's note leaves out on a blocked press into ``tile`` (WP7.69), from RAM only:
-        a boulder with Strength not in use (``FLAG_SYS_USE_STRENGTH`` clear: ``TryPushBoulder`` moves nothing);
-        a surfer's landing refused because someone stands on the shore tile (``CanStopSurfing``; the map draws them
-        "on another level" and says nothing); a waterfall whose current pushed the player back."""
-        from harness.gen3.tilemap import FieldGrid, strength_on
-        x, y = tile
-        if note is not None:
-            if note.startswith(f"An object (boulder) is in the way at ({x},{y}):") \
-                    and self._boulder_at(tile) and not strength_on(self.bridge, self.profile):
-                return (f"A boulder is in the way at ({x},{y}): Strength is not in use here, so pressing into it does "
-                        f"not move it. Face it and press A to check it.")
-            return note
-        try:
-            g = FieldGrid(self.bridge, self.profile, x, y, 1, 1)
-            waterfalls = pathfind.waterfall_behaviors(self.profile)
-        except Exception:  # noqa: BLE001 - a made-up bridge (tests)
-            return note
-        if g.surfing and g.player_elevation not in (0, 3) and g.elevation(x, y) == 3:
-            found = object_at(self.bridge, self.profile, x, y)
-            if found is not None:
-                what = on_tile_words(found, tile)
-                return (f"{what[0].upper()}{what[1:]}, at the edge of the water: you cannot get out of the water "
-                        f"onto a tile where someone stands.")
-        if g.behavior(x, y) in waterfalls:
-            if tile in (self._last_trail or ()):
-                return f"A waterfall is at ({x},{y}): you moved onto it and its current pushed you back."
-            return f"A waterfall is at ({x},{y}): its current pushes a surfer back."
         return note
 
     def _regrown(self, facts: Facts, tile: tuple[int, int]) -> str | None:

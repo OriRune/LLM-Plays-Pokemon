@@ -150,9 +150,13 @@ def test_the_edge_of_a_place(monkeypatch):
 
 
 def test_objects_and_people_are_named_as_the_map_names_them(monkeypatch):
-    boulder = Thing(1, 2, "boulder", "thing")
+    tree = Thing(1, 2, "small tree", "thing")
+    assert _fake(monkeypatch, "O", things=[tree]) == \
+        "An object (small tree) is in the way at (1,2): face it and press A to check it."
+    boulder = Thing(1, 2, "boulder", "thing")      # WP7.69's note, the text map's own since WP7.72
     assert _fake(monkeypatch, "O", things=[boulder]) == \
-        "An object (boulder) is in the way at (1,2): face it and press A to check it."
+        ("A boulder is in the way at (1,2): Strength is not in use here, so pressing into it does not move it. "
+         "Face it and press A to check it.")
     girl = Thing(1, 2, "girl", "person")
     assert _fake(monkeypatch, "P", things=[girl]) == "A person (girl) is in the way at (1,2)."
     assert _fake(monkeypatch, "P") is None                           # nobody there to name: not guessed
