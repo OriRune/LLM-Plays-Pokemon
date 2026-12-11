@@ -41,6 +41,14 @@ PY = "/home/orion/Documents/LLM-plays-pokemon/.venv/bin/python"
 RUNS = Path("/home/orion/Documents/LLM-plays-pokemon/runs")
 DIGEST_TURNS = 250
 PROMPT_CHARS = 45_000
+PIN_MAX_CHARS = 240
+"""The longest pinned goal the harness shows whole: `KnowledgeBase.set_pinned` cuts a goal at
+`prompt.knowledge_entry_tokens` (60 by default) x 4 characters and ends it in "..." (`memory._cut`). Another
+change may raise this for pinned goals; this one constant is the place to follow it."""
+MAX_PINS = 3
+""" The most pinned goals the coach sets (the harness takes up to `memory.MAX_PINNED`, 5)."""
+PIN_STALE_TURNS = 150
+"""A pin this old is pointed out to the coach in the briefing, whatever else it checks."""
 
 SYSTEM = """You are a coach for an AI model (the "player") that plays Pokémon FireRed through a text harness. \
 Every turn the player gets a long prompt (facts read from the game's memory, a text map, its own memory and \
@@ -50,9 +58,22 @@ and then. You cannot press anything. You may do at most these two things, throug
 1. A hint: one short paragraph shown in the player's prompt for N turns (5 to 30), labelled as from the person \
 running the game. Make it concrete and actionable in the game's own words: places, coordinates as the player's \
 prompt gives them (x across, y down, per map), items, people, which menu entry. One idea, not a walkthrough.
-2. Pinned goals: 0 to 3 goals shown above the player's own goals until you replace them. The player cannot \
-change them. Use them for the next real objective when the player has lost the thread; replace or clear them \
-when they are finished (send an empty list to clear them).
+2. Pinned goals: 0 to 3 goals shown above the player's own goals. The player cannot change them, and they \
+PERSIST until you replace or clear them: nothing ends a pin but you (send "pinned" with an empty list to clear \
+them). So a pin must be a goal that stays right until it is done: a destination, an item to get, a person to \
+beat, never a one-off step ("leave and re-enter", "reset once", "go back to X for a moment") and never a \
+procedure whose early steps would undo what later steps achieve. Step-by-step advice goes in a hint, which \
+expires by itself. Each pin needs a "done_when": one short sentence saying what the player will have seen or \
+done when the pin is finished (a badge held, a place reached, an item in the bag, a person talked to). When \
+you can, also give a "check" for it that the coach program can test against the game's own facts: \
+{"badge": "Marsh"} (that badge is held) or {"place": "Fuchsia City"} (the player has been at a place whose \
+name contains that text since the pin was set), else null. Each pin is cut by the harness at \
+@PIN_MAX@ characters (it then ends in "..."), so keep every pin under @PIN_MAX@ characters, one or two \
+sentences, and put the detail in the hint. Whenever pins exist, the briefing shows them with their \
+done_when and tells you whether a check already holds. At every check-in, judge each pin: keep it (choose an \
+action that has no "pinned" part), replace it, or clear it. Clear a pin at once when its done_when has \
+happened, when the badges or location show it done, or when the player has gone on past it: a stale pin cost \
+hundreds of turns before. Report your verdict per pin in "pin_review".
 
 Intervene only when it helps: when the player is stalled, looping, pursuing something impossible or false, or \
 about to waste hundreds of turns. When it is making progress, choose "none". A hint the player already got \
@@ -63,6 +84,11 @@ has not seen in this game (where an item is, what unlocks a place, what to do ne
 "from_logs" when everything in it follows from what the player saw, was told or did (name the turn or the \
 text). Both kinds are allowed; prefer whichever will work.
 
+Things to know when reading the briefing. Each turn's prompt, and the "Turn N" lines, show what the player \
+saw BEFORE it acted; its "result" is what its action did. So the prompt is never one action behind the \
+state it shows. The harness's milestones stop at the Boulder Badge by design, so "no milestone" does not \
+mean "no progress": judge progress by the badges, the location and the party, which the briefing gives.
+
 Also report harness problems: anything in the player's prompt or results that looks false, misleading, or \
 missing (a true fact the player needed and was not told), with the turn number. These go to the people \
 building the harness, not to the player. Report only what you can point to.
@@ -71,10 +97,13 @@ Reply with one JSON object and nothing else:
 {"assessment": "2 to 4 sentences: what the player is doing, whether it is progressing, what is in the way",
  "action": "none" | "hint" | "pinned" | "both",
  "hint": {"text": "...", "turns": 15, "kind": "game_knowledge" | "from_logs", "basis": "..."},
- "pinned": {"goals": ["..."], "kind": "game_knowledge" | "from_logs", "basis": "..."},
+ "pinned": {"goals": ["..."], "done_when": ["..."], "checks": [{"badge": "Marsh"} | {"place": "Fuchsia City"} | null], \
+"kind": "game_knowledge" | "from_logs", "basis": "..."},
+ "pin_review": [{"pin": 1, "verdict": "keep" | "replace" | "clear", "why": "..."}],
  "expect": "what should happen within how many turns if this works",
  "harness_notes": [{"turn": 123, "note": "..."}]}
-Leave out "hint" or "pinned" when the action does not use them."""
+Leave out "hint" or "pinned" when the action does not use them. "pin_review" is needed only while pins exist. \
+"done_when" and "checks" have one item per goal.""".replace("@PIN_MAX@", str(PIN_MAX_CHARS))
 
 
 def newest_trial(pattern: str) -> Path | None:
@@ -101,6 +130,56 @@ def reasoning_of(record: dict) -> str:
         return match.group(1) if match else ""
 
 
+_BADGES_LINE = re.compile(r"^Badges:\s*(\d+)(?:\s*\(([^)]*)\))?", re.M)
+_LOCATION_LINE = re.compile(r"^Location:\s*(.+)$", re.M)
+
+
+def _badge_key(name: str) -> str:
+    return re.sub(r"\s*badge\s*$", "", str(name).strip(), flags=re.I).strip()
+
+
+def badges_of(record: dict) -> list[str]:
+    """The badges held at a record, as short names ("Marsh"): from the hud when the record has one, else
+    from the prompt's "Badges: 8 (Boulder, ...)" line (a bare count gives "badge 1", "badge 2", ...)."""
+    hud = (record.get("extra") or {}).get("hud") or {}
+    names = [_badge_key(b.get("name", "")) for b in hud.get("badges") or []
+             if isinstance(b, dict) and b.get("have")]
+    if names or "badges" in hud:
+        return [n for n in names if n]
+    prompt = record.get("prompt")
+    match = _BADGES_LINE.search(prompt) if isinstance(prompt, str) else None
+    if match:
+        listed = [_badge_key(n) for n in (match.group(2) or "").split(",") if n.strip()]
+        return listed or [f"badge {i}" for i in range(1, int(match.group(1)) + 1)]
+    count = (record.get("facts") or {}).get("badges")
+    return [f"badge {i}" for i in range(1, count + 1)] if isinstance(count, int) else []
+
+
+def place_of_record(record: dict) -> str:
+    """The place at a record: the hud's (with its part), else the facts', else the prompt's Location line."""
+    hud = (record.get("extra") or {}).get("hud") or {}
+    place = hud.get("place") or (record.get("facts") or {}).get("location")
+    if place:
+        return str(place)
+    prompt = record.get("prompt")
+    match = _LOCATION_LINE.search(prompt) if isinstance(prompt, str) else None
+    return match.group(1).strip() if match else ""
+
+
+def shorten_goal(text: str, limit: int = PIN_MAX_CHARS) -> str:
+    """A pinned goal of at most ``limit`` characters: whole when it fits, else cut at the last sentence end
+    that fits (or the last clause break, then the last space) so that the harness shows it whole."""
+    text = " ".join(str(text).split())
+    if len(text) <= limit:
+        return text
+    head = text[:limit]
+    for pattern in (r"[.!?](?=\s|$)", r"[;:](?=\s)", r",(?=\s)", r"\s"):
+        ends = [m.end() for m in re.finditer(pattern, head)]
+        if ends and ends[-1] >= limit // 3:
+            return head[:ends[-1]].rstrip(" ,;:")
+    return head.rstrip()
+
+
 def compact(record: dict) -> dict:
     facts = record.get("facts") or {}
     extra = record.get("extra") or {}
@@ -109,6 +188,7 @@ def compact(record: dict) -> dict:
     return {
         "turn": record.get("turn"),
         "where": f"{facts.get('location')} ({facts.get('x')},{facts.get('y')})",
+        "place": place_of_record(record),
         "mode": facts.get("mode_detail") or facts.get("mode"),
         "actions": json.dumps(actions, ensure_ascii=False)[:200],
         "thought": reasoning_of(record)[:220],
@@ -152,6 +232,9 @@ class Coach:
         self.rows: deque = deque(maxlen=DIGEST_TURNS)
         self.last_record: dict | None = None
         self.last_milestone = None
+        self.badge_first: dict[str, list] = {}     # badge -> [turn first seen, held when watching began]
+        self.badges_now: list[str] = []
+        self.place_now = ""
         model = load_config(ROOT / "configs" / "codex_sol.toml").model
         self.model_config = dataclasses.replace(model, name=args.model, reasoning_effort=args.effort,
                                                 request_timeout_s=float(args.timeout))
@@ -176,6 +259,9 @@ class Coach:
         if trial != self.trial:
             self.trial, self.offset = trial, 0
             self.rows.clear()
+            saved = self.state.get("badges") or {}
+            self.badge_first = dict(saved.get("first") or {}) if saved.get("trial") == str(trial) else {}
+            self.badges_now = []
             self.say(f"following {trial}")
         path = trial / "turns.jsonl"
         size = path.stat().st_size
@@ -198,9 +284,25 @@ class Coach:
                 continue
             self.last_record = record
             c = compact(record)
+            self._note_badges(record, c["turn"])
+            self.place_now = c["place"] or self.place_now
             if c["milestones"]:
                 self.last_milestone = c["turn"]
             self.rows.append(c)
+
+    def _note_badges(self, record: dict, turn) -> None:
+        """Remember the badges held and the turn each was first seen (those held at the first record read
+        are marked: they may be older than that)."""
+        names = badges_of(record)
+        first_read = not self.badges_now and not self.badge_first and not self.rows
+        changed = False
+        for name in names:
+            if name not in self.badge_first:
+                self.badge_first[name] = [turn, first_read]
+                changed = True
+        self.badges_now = names
+        if changed:
+            self.state["badges"] = {"trial": str(self.trial), "first": self.badge_first}
 
     def due(self) -> str | None:
         if not self.rows or self.trial is None or run_ended(self.trial):
@@ -220,6 +322,68 @@ class Coach:
             if isinstance(since_new, int) and since_new >= self.args.stall_turns:
                 return "stall"
         return None
+
+    def progress_lines(self) -> list[str]:
+        """Badges (with the turn each was first seen) and the location: the progress the milestones, which
+        stop at the Boulder Badge, do not show."""
+        if self.badges_now:
+            held = f"{len(self.badges_now)} ({', '.join(self.badges_now)})"
+        else:
+            held = "0"
+        seen = []
+        for name in self.badges_now:
+            turn, early = self.badge_first.get(name, [None, False])
+            seen.append(f"{name} {'by' if early else 'at'} T{turn}" if turn is not None else name)
+        lines = [f"Where the player is: {self.place_now or 'unknown'}. Badges held: {held}."]
+        if seen:
+            lines.append("Badges, the turn each was first seen (\"by\" = already held when you began watching, "
+                         "so earlier): " + "; ".join(seen) + ".")
+        lines.append("The harness's milestones stop at the Boulder Badge by design, so no milestone here is not "
+                     "lack of progress: judge by the badges, location and party.")
+        return lines
+
+    def pin_check(self, pin: dict, check) -> str | None:
+        """What the coach program can tell about one pin's machine-checkable `check` (a badge or a place the
+        coach named), or None when there is no check or it is not understood."""
+        if not isinstance(check, dict):
+            return None
+        if check.get("badge"):
+            key = _badge_key(check["badge"]).casefold()
+            held = [b for b in self.badges_now if key and key in b.casefold()]
+            if held:
+                turn = self.badge_first.get(held[0], [None])[0]
+                return f"CHECK MET: the {held[0]} badge is held now (first seen T{turn})."
+            return f"check not met yet: the {_badge_key(check['badge'])} badge is not held."
+        if check.get("place"):
+            want = str(check["place"]).casefold().strip()
+            since = pin.get("turn", 0)
+            seen = [c for c in self.rows if c["turn"] > since and want and want in c["place"].casefold()]
+            partial = self.rows and self.rows[0]["turn"] > since
+            note = f" (only the last {len(self.rows)} turns can be checked)" if partial else ""
+            if seen:
+                return f"CHECK MET: the player was in {seen[-1]['place']} at T{seen[-1]['turn']}{note}."
+            return f"check not met yet: no turn since the pin was set was in a place named like \"{check['place']}\"{note}."
+        return None
+
+    def pin_lines(self, turn: int) -> list[str]:
+        pin = self.state.get("pins") or {}
+        goals = pin.get("goals") or []
+        if not goals:
+            return ["You have no pinned goals set (the player's prompt below shows what is pinned right now)."]
+        age = turn - pin.get("turn", turn)
+        lines = [f"Pinned goals you set at T{pin.get('turn')} ({age} turns ago). They persist until you replace "
+                 "or clear them. Judge each one now, and answer in pin_review:"]
+        done = pin.get("done_when") or []
+        checks = pin.get("checks") or []
+        for i, goal in enumerate(goals):
+            lines.append(f"  {i + 1}. {goal}")
+            lines.append(f"     done when: {done[i] if i < len(done) and done[i] else '(none recorded)'}")
+            result = self.pin_check(pin, checks[i] if i < len(checks) else None)
+            if result:
+                lines.append(f"     {result}" + (" Unless the pin still has work left, clear it." if result.startswith("CHECK MET") else ""))
+        if age >= PIN_STALE_TURNS:
+            lines.append(f"  These pins are {age} turns old: check that each is still the right goal.")
+        return lines
 
     def briefing(self, why: str) -> str:
         record = self.last_record or {}
@@ -244,6 +408,9 @@ class Coach:
             f"{sum(1 for c in self.rows if c['skipped'])} skipped turns; turns since anything new was met: "
             f"{self.rows[-1]['since_new']}; last milestone seen in this window: "
             f"{'T' + str(self.last_milestone) if self.last_milestone else 'none'}.",
+            *self.progress_lines(),
+            "",
+            *self.pin_lines(turn),
             "",
             "Your earlier interventions in this game (newest last):" if past else
             "You have not intervened in this game yet.",
@@ -259,8 +426,11 @@ class Coach:
         ]
         return "\n".join(lines)
 
-    def ask(self, brief: str) -> tuple[dict | None, str, dict]:
+    def ask(self, brief: str, retry: tuple[str, str] | None = None) -> tuple[dict | None, str, dict]:
+        """One call. `retry` is (your earlier reply, what was wrong with it): asked once more with both."""
         messages = [{"role": "system", "content": SYSTEM}, {"role": "user", "content": brief}]
+        if retry:
+            messages += [{"role": "assistant", "content": retry[0]}, {"role": "user", "content": retry[1]}]
         response = self.client.complete(messages, seed=0)
         text = response.text or ""
         meta = {"prompt_tokens": response.prompt_tokens, "completion_tokens": response.completion_tokens,
@@ -280,6 +450,42 @@ class Coach:
         done = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, timeout=60)
         return (done.stdout + done.stderr).strip()
 
+    def pin_problems(self, pinned: dict) -> list[str]:
+        """What is wrong with the pinned goals a decision sends: a goal over `PIN_MAX_CHARS`, a goal with no
+        done_when, more than `MAX_PINS` goals."""
+        goals = [" ".join(str(g).split()) for g in pinned.get("goals") or [] if str(g).strip()]
+        done = pinned.get("done_when") if isinstance(pinned.get("done_when"), list) else []
+        problems = []
+        if len(goals) > MAX_PINS:
+            problems.append(f"you sent {len(goals)} pinned goals; at most {MAX_PINS}")
+        for i, goal in enumerate(goals[:MAX_PINS]):
+            if len(goal) > PIN_MAX_CHARS:
+                problems.append(f"pinned goal {i + 1} is {len(goal)} characters, over the limit of {PIN_MAX_CHARS}")
+            if i >= len(done) or not str(done[i] or "").strip():
+                problems.append(f"pinned goal {i + 1} has no done_when")
+        return problems
+
+    def clean_pins(self, pinned: dict) -> tuple[dict, list[dict]]:
+        """The pinned part of a decision made safe to send: at most `MAX_PINS` one-line goals, none over
+        `PIN_MAX_CHARS` (cut at a sentence end, each cut returned for the log), done_when and checks aligned
+        with the goals. An empty goal list stays empty (it clears the pins)."""
+        raw = pinned.get("goals") or []
+        done = pinned.get("done_when") if isinstance(pinned.get("done_when"), list) else []
+        checks = pinned.get("checks") if isinstance(pinned.get("checks"), list) else []
+        goals, dws, chs, cuts = [], [], [], []
+        for i, goal in enumerate(raw):
+            flat = " ".join(str(goal).split())
+            if not flat or len(goals) >= MAX_PINS:
+                continue
+            short = shorten_goal(flat)
+            if short != flat:
+                cuts.append({"before": flat, "after": short})
+            goals.append(short)
+            dws.append(" ".join(str(done[i]).split()) if i < len(done) and done[i] else "")
+            chs.append(checks[i] if i < len(checks) and isinstance(checks[i], dict) else None)
+        out = {**pinned, "goals": goals, "done_when": dws, "checks": chs}
+        return out, cuts
+
     def act(self, decision: dict) -> list[str]:
         out = []
         action = decision.get("action")
@@ -289,7 +495,7 @@ class Coach:
             turns = max(5, min(30, int(hint.get("turns") or 15)))
             out.append(self.operator("hint", str(hint["text"]).strip(), "--turns", str(turns)))
         if action in ("pinned", "both") and isinstance(pinned.get("goals"), list):
-            goals = [str(g).strip() for g in pinned["goals"] if str(g).strip()][:3]
+            goals = [g for g in pinned["goals"] if g][:MAX_PINS]    # one-line and within the limit (clean_pins)
             out.append(self.operator("pinned", *goals) if goals else self.operator("pinned", ""))
         return out
 
@@ -310,12 +516,14 @@ class Coach:
             self.state["last_check"] = turn - self.args.min_gap + 20   # try again ~20 turns later
             self._save_state()
             return
+        decision, text, meta = self._fix_pins(brief, decision, text, meta, entry)
         entry.update(reply=text, decision=decision, seconds=round(time.time() - started, 1), **meta)
         self.state["last_check"] = turn
         if decision is None:
             self.say("reply was not JSON; nothing sent")
         else:
             entry["operator_out"] = self.act(decision)
+            self._record_pins(decision, turn, entry)
             action = decision.get("action")
             self.say(f"decision: {action} ({entry['seconds']} s) {decision.get('assessment', '')[:200]}")
             if action in ("hint", "pinned", "both"):
@@ -326,6 +534,51 @@ class Coach:
                 self.say(f"harness note: {json.dumps(note, ensure_ascii=False)[:300]}")
         self._append(entry)
         self._save_state()
+
+    def _fix_pins(self, brief: str, decision: dict | None, text: str, meta: dict, entry: dict):
+        """Make the decision's pinned goals sendable: if one is over the limit, or has no done_when, ask once
+        more (the earlier reply and what was wrong); then cut what is still too long and log every cut."""
+        if not decision or decision.get("action") not in ("pinned", "both") or not isinstance(decision.get("pinned"), dict):
+            return decision, text, meta
+        problems = self.pin_problems(decision["pinned"])
+        if problems:
+            entry["pin_problems"] = problems
+            complaint = ("Your reply cannot be used as it is: " + "; ".join(problems) + f". A pinned goal is cut by "
+                         f"the harness at {PIN_MAX_CHARS} characters, so it must be shorter than that: one or two "
+                         "sentences, with the detail in the hint. Every pinned goal needs a done_when. Send the whole "
+                         "JSON object again, corrected.")
+            try:
+                again, again_text, again_meta = self.ask(brief, retry=(text, complaint))
+            except ModelError as error:
+                entry["pin_retry_error"] = str(error)
+                again = None
+            if again is not None:
+                entry["first_reply"] = text
+                decision, text, meta = again, again_text, again_meta
+        pinned = decision.get("pinned")
+        if decision.get("action") in ("pinned", "both") and isinstance(pinned, dict):
+            decision["pinned"], cuts = self.clean_pins(pinned)
+            if cuts:
+                entry["pin_cuts"] = cuts
+                self.say(f"cut {len(cuts)} pinned goal(s) to {PIN_MAX_CHARS} characters")
+            if any(not d for d in decision["pinned"]["done_when"]):
+                entry["pin_warning"] = "a pinned goal has no done_when"
+        return decision, text, meta
+
+    def _record_pins(self, decision: dict, turn: int, entry: dict) -> None:
+        """Remember the pins this decision set (or cleared), for the next briefing."""
+        pinned = decision.get("pinned")
+        sets = decision.get("action") in ("pinned", "both") and isinstance(pinned, dict) and isinstance(pinned.get("goals"), list)
+        if sets and not self.args.dry_run:
+            self.state["pins"] = {"turn": turn, "goals": pinned["goals"], "done_when": pinned.get("done_when") or [],
+                                  "checks": pinned.get("checks") or [], "kind": pinned.get("kind")}
+        review = decision.get("pin_review")
+        have = (self.state.get("pins") or {}).get("goals")
+        if have and not sets and isinstance(review, list) and review:
+            clears = [r for r in review if isinstance(r, dict) and r.get("verdict") == "clear"]
+            if len(clears) >= len(have):
+                entry["pin_warning"] = "pin_review says clear every pin but the action does not clear them; nothing sent"
+                self.say(entry["pin_warning"])
 
     def _append(self, entry: dict) -> None:
         with self.log.open("a", encoding="utf-8") as f:
