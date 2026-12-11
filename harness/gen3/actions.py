@@ -504,6 +504,20 @@ blocked press, where, the end tile, the way's length and the cap, and the walk f
 toward (8,35): 3 of 7 steps, then a battle started (wild Pidgey Lv 2)". ``blocked_note`` keeps the
 note of the press that was blocked; the core adds it to the feedback under its own switches.
 
+WP7.69 (the Luna games of Dec 9 to 10, 2026): a press blocked by a boulder (``OBJ_EVENT_GFX_PUSHABLE_BOULDER``,
+with Strength in use or not) is never walked around (refusal ``boulder``, not told): it is a try to push it, and
+"walked around it to (12,17)" was taken for where the boulder went (T22249, T23146). Its note says why it stayed:
+"... Strength is on, but it cannot be pushed right from here, because (13,19) past it is not free." (the text map's)
+or "A boulder is in the way at (7,18): Strength is not in use here, so pressing into it does not move it. Face it
+and press A to check it." (``FLAG_SYS_USE_STRENGTH`` clear; the game clears it on every map load). Every way
+around keeps off the tile the blocked press failed to enter (``WalkRun.closed``; refusal ``end_blocked``, not told,
+when the run would end on it), and any walk whose step stays put with the press taken and nobody there closes that
+tile for its replans (``_unexplained_block``): on Route 21 a surfer's way around planned DDD through a fisherman's
+shore tile five times. A way around that took no step reads "..., then a way around it toward (11,10) was tried,
+but its first step was blocked too, so you are still at (11,7)", never "you were walked around it". The notes a
+surfer gets: "A person (fisherman) stands on (11,8), at the edge of the water: you cannot get out of the water onto a
+tile where someone stands." and "A waterfall is at (11,25): you moved onto it and its current pushed you back."
+
 A sign read again (WP7.22). In the Gemma 4 26B-A4B run of Nov 30, 2026 the model, at (16,17) in Pallet
 Town, sent UP x4 toward the lab door twelve times (turns 168 to 179), and each time the first press
 walked into the sign at (16,16) and read it, without moving: a dialog, not a block, so no way around
@@ -996,6 +1010,7 @@ DIRECTIONS = {Button.UP: (0, -1), Button.DOWN: (0, 1), Button.LEFT: (-1, 0), But
 _DIR_WORD = {Button.UP: "up", Button.DOWN: "down", Button.LEFT: "left", Button.RIGHT: "right"}
 FACING_DIRS = {1: Button.DOWN, 2: Button.UP, 3: Button.LEFT, 4: Button.RIGHT}   # DIR_SOUTH, NORTH, WEST, EAST
 GFX_BOULDER = 97                 # OBJ_EVENT_GFX_PUSHABLE_BOULDER (include/constants/event_objects.h)
+CLOSED_SLOT = -3                 # ``pathfind.Body.slot`` of a walk's ``closed`` tiles (WP7.69; not a stop, not anyone)
 
 # Screens the mode reader never reports idle, where the quiet rule may end a settle.
 QUIET_DETAILS = frozenset({"unknown", "pc_box"})   # pc_box: the PC's boxes, not read; the double battle's
@@ -1593,6 +1608,10 @@ class WalkRun:
     surf: tuple[int, int] | None = None   # the way on needs Surf: the water tile faced at the end (WP7.64)
     pads: list[tuple[tuple[int, int], tuple[int, int]]] = field(default_factory=list)
     """Warp pads of this map stepped onto: (the pad, the tile the game moved the player to) (WP7.64)."""
+    closed: list[tuple[int, int]] = field(default_factory=list)
+    """Tiles this walk's plans keep off at every level (WP7.69): for a way around, the tile the blocked press failed
+    to enter; for any walk, a tile a step of it failed to enter with nobody there to explain it (the planner took
+    it for open). Before, the plan went through it again on every replan and the walk took no step."""
 
     @property
     def aim(self) -> tuple[int, int]:
@@ -1639,6 +1658,8 @@ class WalkRun:
             out["surf"] = list(self.surf)
         if self.pads:
             out["pads"] = [[list(a), list(b)] for a, b in self.pads]
+        if self.closed:
+            out["closed"] = [list(t) for t in self.closed]
         if self.elsewhere is not None and self.ended == "no_way":
             out["elsewhere"] = self.elsewhere
         return out
@@ -1654,7 +1675,8 @@ class DetourRun(WalkRun):
     blocked_press: int = 0               # which of them was blocked (0-based)
     sign: tuple[int, int] | None = None  # the press walked into this sign, read before (WP7.22), instead of being blocked
     blocked_at: tuple[int, int] | None = None   # where the player stood when it was blocked
-    refusal: str | None = None           # last_press, not_free, other_map, counter, leaves_map, end_not_standable, no_way, cap, dark (WP7.62)
+    refusal: str | None = None           # last_press, not_free, other_map, counter, leaves_map, end_not_standable, no_way, cap, dark (WP7.62),
+                                         # boulder, end_blocked (WP7.69)
     cap: int = 0
     way: int | None = None               # steps of the way around that was found (also when over the cap)
     end_class: str | None = None         # end_not_standable: the end tile's class (tilemap symbols), "P" for someone
@@ -2477,6 +2499,17 @@ class Executor:
                 return k, objects[base + OBJ_LOCAL_ID], (front[0] - MAP_OFFSET, front[1] - MAP_OFFSET), button
         return None
 
+    def _boulder_at(self, tile: tuple[int, int]) -> bool:
+        """An active boulder object (``OBJ_EVENT_GFX_PUSHABLE_BOULDER``) stands on map tile ``tile`` now (WP7.69)."""
+        objects = self.bridge.read_range(self.profile.symbol("gObjectEvents"), OBJECT_EVENT_SIZE * OBJECT_EVENTS_COUNT)
+        for k in range(OBJECT_EVENTS_COUNT):
+            base = k * OBJECT_EVENT_SIZE
+            if objects[base + OBJ_FLAGS0] & 1 and objects[base + OBJ_GRAPHICS_ID] == GFX_BOULDER:
+                x, y = struct.unpack_from("<hh", objects, base + OBJ_CURRENT)
+                if (x - MAP_OFFSET, y - MAP_OFFSET) == tile:
+                    return True
+        return False
+
     def _take_push(self) -> "BoulderPush | None":
         """What the last press did to the boulder in front of it (``_boulder_ahead``): moved a tile the way of
         the press, or removed after landing on a hole (``HandleBoulderFallThroughHole``); None when it stayed
@@ -3247,9 +3280,41 @@ class Executor:
         if note is not None and note.startswith("Water is in the way") and surf_usable(facts):
             note += " You face it now: press A to Surf."
         dx, dy = DIRECTIONS.get(button, (0, 0))
+        if dx or dy:
+            note = self._wp769_note(note, (facts.snapshot.x + dx, facts.snapshot.y + dy))
         again = self._regrown(facts, (facts.snapshot.x + dx, facts.snapshot.y + dy)) if (dx or dy) else None
         if note is not None and again:
             note += " " + again
+        return note
+
+    def _wp769_note(self, note: str | None, tile: tuple[int, int]) -> str | None:
+        """What the text map's note leaves out on a blocked press into ``tile`` (WP7.69), from RAM only:
+        a boulder with Strength not in use (``FLAG_SYS_USE_STRENGTH`` clear: ``TryPushBoulder`` moves nothing);
+        a surfer's landing refused because someone stands on the shore tile (``CanStopSurfing``; the map draws them
+        "on another level" and says nothing); a waterfall whose current pushed the player back."""
+        from harness.gen3.tilemap import FieldGrid, strength_on
+        x, y = tile
+        if note is not None:
+            if note.startswith(f"An object (boulder) is in the way at ({x},{y}):") \
+                    and self._boulder_at(tile) and not strength_on(self.bridge, self.profile):
+                return (f"A boulder is in the way at ({x},{y}): Strength is not in use here, so pressing into it does "
+                        f"not move it. Face it and press A to check it.")
+            return note
+        try:
+            g = FieldGrid(self.bridge, self.profile, x, y, 1, 1)
+            waterfalls = pathfind.waterfall_behaviors(self.profile)
+        except Exception:  # noqa: BLE001 - a made-up bridge (tests)
+            return note
+        if g.surfing and g.player_elevation not in (0, 3) and g.elevation(x, y) == 3:
+            found = object_at(self.bridge, self.profile, x, y)
+            if found is not None:
+                what = on_tile_words(found, tile)
+                return (f"{what[0].upper()}{what[1:]}, at the edge of the water: you cannot get out of the water "
+                        f"onto a tile where someone stands.")
+        if g.behavior(x, y) in waterfalls:
+            if tile in (self._last_trail or ()):
+                return f"A waterfall is at ({x},{y}): you moved onto it and its current pushed you back."
+            return f"A waterfall is at ({x},{y}): its current pushes a surfer back."
         return note
 
     def _regrown(self, facts: Facts, tile: tuple[int, int]) -> str | None:
@@ -3314,13 +3379,19 @@ class Executor:
               snapshot) -> "pathfind.Route | None":
         """The plan for a walk (``pathfind.plan_avoiding``): any way for a ``walk_to``; for a detour
         (``walk.jumps`` set) one that jumps a ledge only where the straight run would have. Notes
-        the first stop a plan of the walk had to cross."""
-        if walk.plain:
-            soft, terrain.soft = terrain.soft, ()
-            planned = pathfind.plan_avoiding(terrain, start, level, walk.aim, (), jumps=walk.jumps)
-            terrain.soft = soft
-        else:
-            planned = pathfind.plan_avoiding(terrain, start, level, walk.aim, walk.stops, jumps=walk.jumps)
+        the first stop a plan of the walk had to cross. The walk's ``closed`` tiles are kept off at every level."""
+        bodies = terrain.bodies
+        if walk.closed:
+            terrain.bodies = bodies + tuple(pathfind.Body(t, t, 0, CLOSED_SLOT) for t in walk.closed)
+        try:
+            if walk.plain:
+                soft, terrain.soft = terrain.soft, ()
+                planned = pathfind.plan_avoiding(terrain, start, level, walk.aim, (), jumps=walk.jumps)
+                terrain.soft = soft
+            else:
+                planned = pathfind.plan_avoiding(terrain, start, level, walk.aim, walk.stops, jumps=walk.jumps)
+        finally:
+            terrain.bodies = bodies
         walk.avoided = planned.avoided
         route = planned.route
         if route is not None and route.kind == "warp" and getattr(walk, "approach", False) and route.steps:
@@ -3407,6 +3478,23 @@ class Executor:
         if route is not None:
             walk.surf = route.target
         return route
+
+    def _unexplained_block(self, step: "pathfind.Step", facts: Facts, terrain: "pathfind.Terrain") -> bool:
+        """A walk's ``move`` step that left the player where they were although the press was taken (they face
+        its way now, or the press's trail touched its tile and came back) and nobody stands there to explain it
+        (``step_blocked_by_body`` with the bodies read now): the planner took the tile for open when it is not
+        (WP7.69). Reads only."""
+        s = facts.snapshot
+        if (s.x, s.y) == step.to:
+            return False
+        if s.facing != step.direction and step.to not in (self._last_trail or ()):
+            return False                 # the press only turned the player, or was not read: try again
+        bodies, elevation = pathfind.read_bodies(self.bridge, self.profile)
+        saved, terrain.bodies = terrain.bodies, bodies
+        try:
+            return not terrain.step_blocked_by_body(*step.to, elevation)
+        finally:
+            terrain.bodies = saved
 
     @staticmethod
     def _take(walk: WalkRun, route: "pathfind.Route") -> None:
@@ -3532,7 +3620,8 @@ class Executor:
             terrain.bodies, elevation = pathfind.read_bodies(self.bridge, self.profile)
             if step.kind != "warp" or step.to != (before.snapshot.x, before.snapshot.y):
                 # someone walked into the way (of a slide: onto any tile it goes over, WP7.60)
-                if any(terrain.blocked_by_body(*t, elevation) for t in (step.via or (step.to,))):
+                if any(terrain.blocked_by_body(*t, elevation) for t in step.via) if step.via \
+                        else terrain.step_blocked_by_body(*step.to, elevation):
                     walk.blocked_note = self._blocked_note(_BUTTON_OF[step.direction], before)
                     if not replan():
                         return before, cleared, (BLOCKED if walk.ended == "blocked" else WALK_FAILED)
@@ -3588,6 +3677,8 @@ class Executor:
                     if elevation != step.elevation and not replan():     # the level is not what was planned
                         return before, cleared, (BLOCKED if walk.ended == "blocked" else WALK_FAILED)
                 continue
+            if not moved and step.kind == "move" and self._unexplained_block(step, before, terrain):
+                walk.closed.append(step.to)      # the planner took it for open: never planned through again (WP7.69)
             if not replan():         # blocked by someone who moved, or ended somewhere else
                 return before, cleared, (BLOCKED if walk.ended == "blocked" else WALK_FAILED)
 
@@ -3873,6 +3964,12 @@ class Executor:
         dx, dy = DIRECTIONS[Button[directions[d.blocked_press].upper()]]
         if terrain.tile(s.x + dx, s.y + dy, level)[0] == COUNTER:
             return refuse("counter")            # facing a counter is how one talks across it (WP7.36)
+        if self._boulder_at((s.x + dx, s.y + dy)):
+            # WP7.69: a press into a boulder is a try to push it (with Strength or not), and a way around put the
+            # player past it: "walked around it to (12,17)" was taken for the boulder's new place (Luna T22249,
+            # T23146). The note says why it did not move.
+            return refuse("boulder")
+        d.closed.append((s.x + dx, s.y + dy))   # never planned through: the press just failed to enter it (WP7.69)
         if terrain.biking:
             x, y = origin
             on = [terrain.slope(x, y)]
@@ -3887,6 +3984,8 @@ class Executor:
         if whole.spin is not None:
             return refuse("spin")               # the run steps onto a spinning arrow: its slide decides (WP7.60)
         d.target = whole.end
+        if whole.end in d.closed:
+            return refuse("end_blocked")        # the run would end on the very tile that blocked it (WP7.69)
         if terrain.seen is not None and whole.end not in terrain.seen:
             return refuse("dark")               # the end is not seen in the dark (WP7.62)
         if pathfind.target_kind(terrain, whole.end, level) != "arrive":
@@ -6167,6 +6266,13 @@ def _detour_phrase(w: "DetourRun") -> str:
     end = f"({w.end[0]},{w.end[1]})" if w.end is not None else t
     head = "its text was closed and you were walked around the sign" if w.sign is not None \
         else "you were walked around it"
+    if n == 0 and w.ended in ("blocked", "no_way"):
+        # WP7.69: no step was taken, so nobody was walked around anything ("you were walked around it toward
+        # (11,10): 0 of 3 steps" on Route 21, Luna T19401)
+        tried = "its text was closed and a way around the sign" if w.sign is not None else "a way around it"
+        if w.ended == "blocked":
+            return f"{tried} toward {t} was tried, but its first step was blocked too, so you are still at {end}"
+        return f"{tried} toward {t} was tried, but no step of it could be taken from {end}"
     if w.ended == "arrived":
         if w.kind == "beside" and w.stand is not None and w.stand != w.target:
             # someone stepped onto the tile while walking: the walk ended next to it, not on it

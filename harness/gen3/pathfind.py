@@ -110,6 +110,15 @@ a way exists if Surf were used again at a shore (``with_surf``), for the walk th
 ice and sliding floors, and moving people beyond where they stand when the plan is made (the executor plans
 again when one gets in the way).
 
+A surfer's step onto land (level 3, ``CanStopSurfing``) is refused when anyone on level 0 or 3 stands there
+(``GetObjectEventIdByPosition(x, y, 3)``): the levels do not match, so ``DoesObjectCollideWithObjectAt`` is never
+asked, and the one on the shore does not count as "on another level" (``Terrain.step_blocked_by_body``; WP7.69: on
+Route 21 a fisherman on the sandbar (11,8) blocked DOWN, and the way around planned DDD through his tile five times
+and took no step). A waterfall (``MB_WATERFALL``) pushes a surfer who moves onto it back down
+(``ForcedMovement_PushedSouthByCurrent``), so the player's own terrain (``read_terrain``, ``Terrain.waterfalls``)
+closes it: no walk goes up or across one (WP7.69: Cape Brink (11,25), a way around of 0 of 5 steps). The parts of
+a place (``parts.py``) keep it open.
+
 Cycling Road slopes (WP7.63)
 ----------------------------
 
@@ -282,6 +291,22 @@ class Terrain:
                 return True
         return False
 
+    surfing: bool = False
+    """The player surfs (``GridTerrain`` from the grid): a step onto land is a landing (``lands``)."""
+
+    def lands(self, x: int, y: int, elevation: int) -> bool:
+        """A step onto (x, y) by a player on ``elevation`` gets out of the water (``CanStopSurfing``): the player
+        surfs on a level other than 0 and 3 and the tile is on level 3."""
+        return self.surfing and elevation not in (0, 3) and self.elevation(x, y) == 3
+
+    def step_blocked_by_body(self, x: int, y: int, elevation: int) -> bool:
+        """Someone keeps a player on ``elevation`` from stepping onto (x, y): ``blocked_by_body``, and for a landing
+        (``lands``) anyone on level 0 or 3 standing there (``GetObjectEventIdByPosition(x, y, 3)``; also on the tile a
+        person is stepping off, as ``blocked_by_body`` counts it). WP7.69."""
+        if self.lands(x, y, elevation):
+            return any((x, y) in (b.current, b.previous) and b.elevation in (0, 3) for b in self.bodies)
+        return self.blocked_by_body(x, y, elevation)
+
     def body_at(self, x: int, y: int) -> bool:
         """Someone stands on (x, y) now (their current tile)."""
         return any(b.current == (x, y) for b in self.bodies)
@@ -302,6 +327,9 @@ class GridTerrain(Terrain):
         self.player_elevation = grid.player_elevation
         self.facing = grid.facing
         self.surfing = grid.surfing
+        self.waterfalls: frozenset[int] = frozenset()
+        """Behaviours closed for the player's walks (``read_terrain``: ``MB_WATERFALL``, WP7.69); empty for the parts
+        of a place."""
         self._cache: dict[tuple[int, int, int], tuple[str, str | None]] = {}
         self._spins: dict[tuple[int, int], str | None] = {}
         self._slopes: dict[tuple[int, int], bool] = {}
@@ -314,6 +342,8 @@ class GridTerrain(Terrain):
                 hit = self._cache[key] = (BLOCKED, None)       # not seen in the dark (WP7.62)
                 return hit
             cls, press, _ = self.grid.classify(x, y, elevation)
+            if self.waterfalls and cls == OPEN and self.inside(x, y) and self.grid.behavior(x, y) in self.waterfalls:
+                cls, press = BLOCKED, None          # its current pushes a surfer back down (WP7.69)
             hit = self._cache[key] = (cls, press)
         return hit
 
@@ -425,7 +455,17 @@ def read_terrain(bridge, profile) -> GridTerrain:
     terrain = GridTerrain(grid, width, height, read_bodies(bridge, profile)[0],
                           sign_events(bridge, profile.symbol("gMapHeader")))
     terrain.biking = grid.biking        # the player's walks follow the slopes (WP7.63); a map's parts do not
+    terrain.waterfalls = waterfall_behaviors(profile)
     return terrain
+
+
+def waterfall_behaviors(profile) -> frozenset[int]:
+    """``MB_WATERFALL`` for the profile (src/metatile_behavior.c), or nothing for a profile without field tables."""
+    try:
+        from harness.gen3.tilemap import _field_tables
+        return frozenset({_field_tables(profile).METATILE_BEHAVIORS["MB_WATERFALL"]})
+    except Exception:  # noqa: BLE001 - a made-up profile (tests): nothing closed
+        return frozenset()
 
 
 # --- Planning ---------------------------------------------------------------------------------
@@ -920,6 +960,7 @@ def with_surf(terrain: Terrain) -> "GridTerrain | None":
     g.surfing, g.surf_from_land = True, True
     t = GridTerrain(g, terrain.width, terrain.height, terrain.bodies, getattr(terrain, "bgs", None))
     t.soft, t.seen = terrain.soft, terrain.seen
+    t.waterfalls = getattr(terrain, "waterfalls", frozenset())
     return t
 
 
@@ -1175,7 +1216,7 @@ def _search(terrain: Terrain, start: tuple[int, int], elevation: int, target: tu
                         and not terrain.blocked_by_body(*n, e):
                     heapq.heappush(heap, (steps + 1, signs, grass, next(order), state, Step(d, n, "warp", e)))
                 continue
-            if cls not in _STAND or terrain.blocked_by_body(n[0], n[1], e):
+            if cls not in _STAND or terrain.step_blocked_by_body(n[0], n[1], e):
                 continue
             e2 = next_elevation(terrain, n, e)
             sl = _onto(terrain, n, d, e2)
@@ -1316,8 +1357,12 @@ def distances(terrain: Terrain, start: tuple[int, int], elevation: int,
             if new in dist or not jumps and abs(entered[0] - state[0]) + abs(entered[1] - state[1]) == 2:
                 continue
             levels = bodies.get(entered)
-            if levels is not None and (e == 0 or any(v == 0 or v == e for v in levels)):
-                continue
+            if levels is not None:
+                if terrain.lands(entered[0], entered[1], e):
+                    if any(v in (0, 3) for v in levels):        # a landing: anyone on level 0 or 3 (WP7.69)
+                        continue
+                elif e == 0 or any(v == 0 or v == e for v in levels):
+                    continue
             dist[new] = steps
             queue.append(new)
     if not held and any(s[2] >= HELD for s in dist):
