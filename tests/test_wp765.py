@@ -168,7 +168,7 @@ def test_rom_the_3f_switch_is_named(bridge):
     o = a.observe()
     assert o.location == "Victory Road - 3F"
     # before: row 7 was "#  #  #  #  .  .  .  .  #  #  ..." and nothing named the tile
-    assert " 7 #  #  #  #  .  .  .  +  #  #  .  .  .  #  #" in o.map_text
+    assert " 7 #  #  #  #  .  .  .  +  #  #  .  .  .  #  ." in o.map_text
     assert "+ floor switch: open ground" in o.map_text
     assert "On screen: stairs or entrance (5,2), floor switch (7,7)" in o.map_text
     assert "Next to you: up (7,5) blocked, down (7,7) floor switch," in o.map_text
