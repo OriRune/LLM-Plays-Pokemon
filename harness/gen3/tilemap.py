@@ -113,10 +113,11 @@ Known limits (the walk test in tests/fixtures/tilemap/walk_check.py measures the
 
 - Elevation is judged from the level the player is on now, as the game does for the next step, for
   the player's four neighbours. A tile further away that is blocked only by its level is drawn as it
-  is for the level a walk over the tiles on screen brings the player onto it at (WP7.50,
-  ``_levels_reached``): arriving up the Pokémon Center's stairs on level 4, the floor of level 3 is
-  open, since one step onto the elevation-0 tiles beside the stairs puts the player on level 0. A
-  level split no walk on the screen crosses (a bridge) is drawn as before.
+  is for the level the planner's walk brings the player onto it at (WP7.50, ``_levels_reached``):
+  arriving up the Pokémon Center's stairs on level 4, the floor of level 3 is open, since one step
+  onto the elevation-0 tiles beside the stairs puts the player on level 0. The walk goes over the
+  whole map when the screen's tiles do not reach a tile (WP7.70: Victory Road's level-4 floors) and
+  never past a boulder, Cut tree or rock. A level split no walk crosses (a bridge) is drawn as before.
 - A person who is mid-step blocks both tiles in the game; the map shows them only on the tile
   they are walking to. A wandering person can also move between the read and the press.
 - Spinning floors (WP7.60): an arrow tile is drawn by the way it pushes (``SPIN_MARKS``: ``↑ ↓ ← →``, the
@@ -1053,7 +1054,9 @@ def read_tilemap(bridge, profile, mode_state=None) -> TileMap | None:
         return cls
 
     cells = [[classify(left + i, top + j) for i in range(width)] for j in range(height)]
-    reached = _levels_reached(g, cells, press, stairs)
+    dark = flash_level(bridge, profile)
+    whole = None if dark else (lambda: _whole_map(bridge, profile))
+    reached = _levels_reached(g, cells, press, stairs, whole)
 
     # Walls along one side of a tile (the edge between two otherwise open tiles). The game
     # checks the side of the tile left (gOppositeDirectionBlockedMetatileFuncs) and the facing
@@ -1145,7 +1148,7 @@ def read_tilemap(bridge, profile, mode_state=None) -> TileMap | None:
                          if (cells[j][i] in (OPEN, GRASS) or (cells[j][i] == PLAYER and under in (OPEN, GRASS)))
                          and g.behavior(left + i, top + j) == mb.strength_button)
     lit, reach = None, 0
-    level = flash_level(bridge, profile)
+    level = dark
     if level:
         # A dark cave (WP7.62): only the lit circle is on screen. Everything read outside it goes, so the
         # renderings, the notes and the exploration memory hold only what the screen shows.
@@ -1227,20 +1230,55 @@ def _cell_at(cells, left: int, top: int, x: int, y: int) -> str | None:
     return None
 
 
-def _levels_reached(g: FieldGrid, cells: list[list[str]], press: dict, stairs: set) -> dict | None:
+def _fixed_bodies(g: FieldGrid) -> tuple:
+    """The objects loaded now that every walk of the planner keeps off and that never walk away: boulders, Cut
+    trees and Rock Smash rocks (``pathfind.FIXED_GFX``), as ``pathfind.Body``. From the grid's own read of
+    ``gObjectEvents``: nothing more is read."""
+    from harness.gen3.pathfind import FIXED_GFX, Body        # pathfind imports this module
+    bodies = []
+    objects = g.objects
+    for k in range(OBJECT_EVENTS_COUNT):
+        base = k * OBJECT_EVENT_SIZE
+        if not objects[base + OBJ_FLAGS0] & 1 or objects[base + OBJ_FLAGS2] & 1 or base == g.me \
+                or objects[base + OBJ_GRAPHICS_ID] not in FIXED_GFX:
+            continue
+        tile = tuple(v - MAP_OFFSET for v in struct.unpack_from("<hh", objects, base + OBJ_CURRENT))
+        bodies.append(Body(tile, tile, objects[base + OBJ_ELEVATION] & 0x0F, k))
+    return tuple(bodies)
+
+
+def _whole_map(bridge, profile) -> tuple[FieldGrid, tuple]:
+    """The whole current map as a ``FieldGrid``, as the planner reads it (``pathfind.read_terrain``), and the
+    boulders, Cut trees and rocks of the map's templates off the screen, which every walk of the planner keeps
+    off too (``read_unloaded``, ``Body.fixed``)."""
+    from harness.gen3.pathfind import map_dimensions, read_unloaded     # pathfind imports this module
+    width, height = map_dimensions(bridge, profile)
+    return (FieldGrid(bridge, profile, 0, 0, width, height),
+            tuple(b for b in read_unloaded(bridge, profile) if b.fixed))
+
+
+def _levels_reached(g: FieldGrid, cells: list[list[str]], press: dict, stairs: set,
+                    whole=None) -> dict | None:
     """Tiles drawn blocked only because they are on another level than the player's (``classify`` at the
-    player's elevation mismatches), redrawn as they are for the level a walk on the screen brings the
+    player's elevation mismatches), redrawn as they are for the level the planner's walk brings the
     player onto them at (WP7.50). The game's rule (``ObjectEventUpdateElevation``,
     ``IsElevationMismatchAt``): a step onto a tile of elevation 0 puts the player on level 0, where nothing
     mismatches, and a step onto any other tile but 15 puts the player on that tile's level. Arriving up the
     stairs of Viridian City's Pokémon Center 2F, the player is on level 4 and the floor on level 3: every
     floor tile was drawn blocked although one step onto the elevation-0 tiles beside the stairs opens it
     all, and the model called the room a dead end four times. The walks are the planner's
-    (``pathfind.distances``, people aside) over the tiles read, so a level split no walk on the screen
-    crosses (a bridge over a path) stays as it is. The player's own four neighbours are never redrawn:
-    they say what the next press does. Changes ``cells``, ``press`` and ``stairs`` in place; returns the
-    walks' states ((x, y, level) -> steps) for ``_level_met``, or None when no tile was blocked by its
-    level alone."""
+    (``pathfind.distances``), keeping off boulders, Cut trees and rocks (``_fixed_bodies``) but not people:
+    first over the screen's tiles, then, when a tile is left that no such walk reaches, over the whole map
+    (``whole``, a callable giving the map's ``FieldGrid`` and the fixed objects off the screen,
+    ``_whole_map``; WP7.70). Until WP7.70 only the screen's tiles were walked: in Victory Road 1F, at
+    (19,16) beside the boulder on the switch, the level-4 floor (12..15,14..15) is reached only by a walk
+    that leaves the screen (onto the elevation-0 tile (7,16) and up), so it was drawn "blocked x12-17"
+    while the same turn's walk_to went along it. ``whole`` None (a dark place, where the planner keeps to
+    the ground seen, which this module does not know): the screen's tiles only. A level split no walk
+    crosses (a bridge over a path, ground past a boulder) stays as it is. The player's own
+    four neighbours are never redrawn: they say what the next press does. Changes ``cells``, ``press`` and
+    ``stairs`` in place; returns the walks' states ((x, y, level) -> steps) for ``_level_met``, or None
+    when no tile was blocked by its level alone."""
     left, top = g.left, g.top
     if not g.player_elevation:
         return None
@@ -1249,15 +1287,34 @@ def _levels_reached(g: FieldGrid, cells: list[list[str]], press: dict, stairs: s
     if not mismatched:
         return None
     from harness.gen3.pathfind import GridTerrain, distances    # pathfind imports this module
-    terrain = GridTerrain(g, g.xs - 15, g.ys - 14, ())             # VMap.Xsize = width + 15 (see off_map_edge)
-    states = distances(terrain, g.player, g.player_elevation)
+    px, py = g.player
+    far = [t for t in mismatched if abs(t[0] - px) + abs(t[1] - py) > 1]
+    bodies = _fixed_bodies(g)
+    states = distances(GridTerrain(g, g.xs - 15, g.ys - 14, bodies), g.player, g.player_elevation)
+    found = _level_classes(g, far, states)
+    if whole is not None and len(found) < len(far):
+        # some tile no walk over the screen reaches: walk the whole map (WP7.70)
+        grid, unloaded = whole()
+        states = distances(GridTerrain(grid, g.xs - 15, g.ys - 14, bodies + unloaded), g.player, g.player_elevation)
+        found = _level_classes(g, far, states)
+    for (x, y), (cls, direction, is_stairs) in found.items():
+        cells[y - top][x - left] = cls
+        if direction is not None:
+            press[(x, y)] = direction
+            if is_stairs:
+                stairs.add((x, y))
+    return states
+
+
+def _level_classes(g: FieldGrid, tiles: list, states: dict) -> dict:
+    """For each of ``tiles`` a walk (``states``, (x, y, level) -> steps) reaches, its class, press and stairs
+    flag at the level of the shortest such walk: stood on at a level where it is not blocked, or stepped
+    into as a door or stairs."""
     by_tile: dict[tuple[int, int], list[tuple[int, int]]] = {}
     for (x, y, e), steps in states.items():
         by_tile.setdefault((x, y), []).append((steps, e))
-    px, py = g.player
-    for x, y in mismatched:
-        if abs(x - px) + abs(y - py) <= 1:
-            continue
+    out = {}
+    for x, y in tiles:
         found = None
         for steps, e in sorted(by_tile.get((x, y), ())):              # stood on at that level
             cls, direction, is_stairs = g.classify(x, y, e)
@@ -1269,15 +1326,9 @@ def _levels_reached(g: FieldGrid, cells: list[list[str]], press: dict, stairs: s
                 cls, direction, is_stairs = g.classify(x, y, e)
                 if (cls == STEP_WARP or (cls == DOOR and d == "up")) and (found is None or steps < found[0]):
                     found = (steps, cls, direction, is_stairs)
-        if found is None:
-            continue
-        _, cls, direction, is_stairs = found
-        cells[y - top][x - left] = cls
-        if direction is not None:
-            press[(x, y)] = direction
-            if is_stairs:
-                stairs.add((x, y))
-    return states
+        if found is not None:
+            out[(x, y)] = found[1:]
+    return out
 
 
 def _level_met(states: dict | None, tile: tuple[int, int], elevation: int) -> bool:
