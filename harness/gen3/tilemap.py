@@ -297,7 +297,7 @@ _ATTRIBUTE_CACHE: dict[tuple[int, int], tuple[bytes, bytes]] = {}
 
 def _field_tables(profile):
     """The profile's field data module (metatile behaviours, object words)."""
-    if profile.game_code != "BPRE":
+    if profile.game_code not in ("BPRE", "BPGE"):     # LeafGreen shares FireRed's tables (WP9.1)
         raise ValueError(f"no field tables for {profile.name}")
     from harness.gen3.profiles.firered_us_v10_data import field as tables
     return tables

@@ -2,11 +2,13 @@
 from __future__ import annotations
 
 from .firered_us_v10 import FIRERED_US_V10
+from .leafgreen_us_v10 import LEAFGREEN_US_V10
 from .profile import Profile, RomMismatchError, UnsupportedRomError, RomIdentity
 
-PROFILES: tuple[Profile, ...] = (FIRERED_US_V10,)
+PROFILES: tuple[Profile, ...] = (FIRERED_US_V10, LEAFGREEN_US_V10)
 
-__all__ = ["PROFILES", "Profile", "RomMismatchError", "UnsupportedRomError", "FIRERED_US_V10", "profile_for"]
+__all__ = ["PROFILES", "Profile", "RomMismatchError", "UnsupportedRomError", "FIRERED_US_V10", "LEAFGREEN_US_V10",
+           "profile_for"]
 
 
 def profile_for(bridge: RomIdentity) -> Profile:

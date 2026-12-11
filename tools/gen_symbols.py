@@ -33,6 +33,25 @@ A requested name that is not in the sym file, or that appears in it more than
 once at different addresses and is requested without an address, is a hard
 error. Nothing is written in that case.
 
+One names file serves several ROMs built from the same source (FireRed and
+LeafGreen, WP9.1). Alias addresses are written for one of them; for another ROM
+pass that ROM's sym file as ``--alias-sym``, and each alias address is carried
+over to the target sym file by its rank among the name's addresses (the link
+order is the same). The carry-over is checked: both files must list the name the
+same number of times, and the nearest preceding global symbol with a size must
+have the same name in both. LeafGreen, for example:
+
+    python3 tools/gen_symbols.py \\
+        --sym vendor/pret/pokefirered-symbols/pokeleafgreen.sym \\
+        --alias-sym vendor/pret/pokefirered-symbols/pokefirered.sym \\
+        --names tools/symbols_firered.txt \\
+        --out harness/gen3/profiles/leafgreen_us_v10_symbols.py \\
+        --pret-commit 3b401eaf14f193946899eb7c056d5ac02a470126 \\
+        --source-commit e93eb12a336fb97df420b0961753d8a3713c9fcc \\
+        --game-code BPGE --revision 0 \\
+        --rom-sha1 574fa542ffebb14be69902d1d36f1ec0a4afd71e \\
+        --rom-label "Pokemon LeafGreen (US) v1.0"
+
 Standard library only.
 """
 
@@ -96,6 +115,55 @@ def read_names(path):
             seen.add(key)
             requests.append((key, name, address))
     return requests
+
+
+def _anchors(table):
+    """Sorted [(address, name)] of global symbols with a size whose name occurs once: the
+    landmarks an alias is checked against when it is carried to another sym file."""
+    out = [(entries[0][0], name) for name, entries in table.items()
+           if len(entries) == 1 and entries[0][2] == "g" and entries[0][1] > 0]
+    out.sort()
+    return out
+
+
+def _anchor_before(anchors, address):
+    """Name of the last landmark at or before ``address``, or None."""
+    lo, hi = 0, len(anchors)
+    while lo < hi:
+        mid = (lo + hi) // 2
+        if anchors[mid][0] <= address:
+            lo = mid + 1
+        else:
+            hi = mid
+    return anchors[lo - 1][1] if lo else None
+
+
+def translate_aliases(requests, alias_table, table):
+    """Carry the alias addresses of ``requests`` (written for ``alias_table``'s ROM) over to
+    ``table``'s ROM by rank. Return (requests, problems)."""
+    src_anchors, dst_anchors = _anchors(alias_table), _anchors(table)
+    out, problems = [], []
+    for key, name, address in requests:
+        if address is None:
+            out.append((key, name, address))
+            continue
+        src = sorted(e[0] for e in alias_table.get(name, ()))
+        dst = sorted(e[0] for e in table.get(name, ()))
+        if address not in src:
+            problems.append("%s: %s has no entry at 0x%08X in the alias sym file" % (key, name, address))
+            continue
+        if len(src) != len(dst):
+            problems.append("%s: %s occurs %d times in the alias sym file and %d in the target"
+                            % (key, name, len(src), len(dst)))
+            continue
+        moved = dst[src.index(address)]
+        before_src, before_dst = _anchor_before(src_anchors, address), _anchor_before(dst_anchors, moved)
+        if before_src != before_dst:
+            problems.append("%s: carried to 0x%08X, but the symbol before it is %s there and %s in the "
+                            "alias sym file" % (key, moved, before_dst, before_src))
+            continue
+        out.append((key, name, moved))
+    return out, problems
 
 
 def resolve(requests, table):
@@ -208,6 +276,8 @@ def main(argv=None):
     p.add_argument("--sym", required=True, help="pret .sym file")
     p.add_argument("--names", required=True, help="text file: one symbol name per line, # comments")
     p.add_argument("--out", required=True, help="Python module to write")
+    p.add_argument("--alias-sym", help="the sym file the names file's alias addresses were written for, "
+                   "when it is not --sym (they are carried over by rank, and checked)")
     p.add_argument("--pret-commit", help="commit hash of the pret branch the sym file came from "
                    "(default: git HEAD of the sym file's directory)")
     p.add_argument("--source-commit", help="commit hash of the pret source tree it was built from (optional)")
@@ -230,7 +300,11 @@ def main(argv=None):
         names = read_names(args.names)
         if not names:
             raise ValueError("%s lists no symbols" % args.names)
-        entries, problems = resolve(names, table)
+        problems = []
+        if args.alias_sym:
+            names, problems = translate_aliases(names, parse_sym(args.alias_sym), table)
+        entries, more = resolve(names, table)
+        problems += more
         if problems:
             for line in problems:
                 print("error: " + line, file=sys.stderr)

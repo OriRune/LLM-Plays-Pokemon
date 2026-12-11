@@ -31,3 +31,6 @@ probes/
 api_key.txt
 *.key
 .env
+
+# The user's ROM collection (WP9.1): never committed.
+roms/

@@ -18,7 +18,7 @@ battle won or lost, the party healed, a map entered). ``tools/bench.py`` runs th
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from harness.core.interfaces import Scenario
@@ -356,15 +356,27 @@ def bench_table() -> dict[str, BenchTest]:
     return {t.id: t for t in BENCH}
 
 
-def scenario_table() -> dict[str, Scenario]:
-    """Name -> scenario, in the spec's order, then the bench's scenarios."""
-    return {s.name: s for s in (*_SCENARIOS, *(t.scenario for t in BENCH))}
+def scenario_table(states_name: str = "firered") -> dict[str, Scenario]:
+    """Name -> scenario, in the spec's order, then the bench's scenarios.
+
+    ``states_name`` is the profile's folder under ``states/`` (``Profile.states_name``). Another ROM
+    than FireRed (LeafGreen, WP9.1) gets the spec's scenarios with their states taken from its own
+    folder, only those whose state file is there, and no bench: the bench's saves are FireRed's."""
+    if states_name == "firered":
+        return {s.name: s for s in (*_SCENARIOS, *(t.scenario for t in BENCH))}
+    folder = ROOT / "states" / states_name
+    out = {}
+    for s in _SCENARIOS:
+        path = folder / Path(s.state_path).name
+        if path.is_file():
+            out[s.name] = replace(s, state_path=path)
+    return out
 
 
-def find_scenario(name: str) -> Scenario:
+def find_scenario(name: str, states_name: str = "firered") -> Scenario:
     """A scenario by full name (``s1_leave_home``) or short id (``S1``, ``s1``, ``open``).
     KeyError, listing the known names, if there is none."""
-    table = scenario_table()
+    table = scenario_table(states_name)
     if name in table:
         return table[name]
     key = name.strip().lower()

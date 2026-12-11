@@ -82,6 +82,13 @@ class Profile:
     (``BikeTransition_Uphill``, a walk-speed step; WP7.63, measured). A press there that has not reached a new tile
     after this many frames and two more is taken as blocked."""
 
+    states_name: str = "firered"
+    """Folder under ``states/`` that holds this ROM's scenario start states."""
+    rom_sha1_variants: Mapping[str, str] = field(default_factory=dict, repr=False)
+    """Other dumps accepted as this ROM: SHA-1 -> how it differs from ``rom_sha1``. Only dumps whose
+    differences were read byte by byte and lie outside anything the harness reads or relies on
+    (WP9.1: a LeafGreen scene dump that differs in 7 bytes of IdentifyFlash)."""
+
     # -- identity ----------------------------------------------------------
 
     def check_rom(self, bridge: RomIdentity) -> None:
@@ -94,14 +101,15 @@ class Profile:
             problems.append(f"game code {found_code!r}, expected {self.game_code!r}")
         if found_rev != self.revision:
             problems.append(f"revision {found_rev}, expected {self.revision}")
-        if found_sha != self.rom_sha1:
+        if found_sha != self.rom_sha1 and found_sha not in self.rom_sha1_variants:
             problems.append(f"SHA-1 {found_sha}, expected {self.rom_sha1}")
         if problems:
             raise RomMismatchError(f"the loaded ROM is not {self.name}: " + "; ".join(problems))
 
     def matches(self, bridge: RomIdentity) -> bool:
+        sha1 = bridge.rom_sha1().lower()
         return (bridge.game_code() == self.game_code and bridge.rom_revision() == self.revision
-                and bridge.rom_sha1().lower() == self.rom_sha1)
+                and (sha1 == self.rom_sha1 or sha1 in self.rom_sha1_variants))
 
     # -- addresses ---------------------------------------------------------
 
@@ -111,7 +119,7 @@ class Profile:
             return self.symbols[name][0]
         except KeyError:
             raise KeyError(f"{self.name} has no symbol {name!r}; add it to tools/symbols_firered.txt "
-                           "and regenerate") from None
+                           "and regenerate every profile's table") from None
 
     def symbol_size(self, name: str) -> int | None:
         self.symbol(name)

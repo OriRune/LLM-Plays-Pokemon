@@ -1280,7 +1280,7 @@ class Gen3Adapter:
     # --- run control ----------------------------------------------------------------
 
     def scenarios(self) -> dict[str, Scenario]:
-        return scenario_table()
+        return scenario_table(self.profile.states_name)
 
     def start(self, scenario: Scenario, idle_frames: int) -> None:
         if not isinstance(idle_frames, int) or idle_frames < 0:

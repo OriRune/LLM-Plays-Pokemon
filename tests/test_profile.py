@@ -82,7 +82,7 @@ def test_profile_for_refuses_an_unknown_rom_and_names_both_sides():
     text = str(err.value)
     assert "AXVE" in text and "12" * 20 in text          # what was found
     assert "BPRE" in text and P.rom_sha1 in text         # what is supported
-    assert PROFILES == (P,)
+    assert PROFILES[0] is P and len(PROFILES) == 2     # LeafGreen second (WP9.1)
 
 
 @pytest.mark.rom
