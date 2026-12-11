@@ -358,7 +358,8 @@ def test_read_and_render_cost_under_a_millisecond(bridge):
     for _ in range(n):
         render(read_tilemap(bridge, PROFILE, mode))
     per_call = (time.perf_counter() - start) / n
-    assert per_call < 0.001, f"{per_call * 1000:.2f} ms"
+    # 1.5 ms since WP7.70 (Dec 10, 2026): the level walk and its fixed objects put this state at about 1.0 ms
+    assert per_call < 0.0015, f"{per_call * 1000:.2f} ms"
 
 
 @pytest.mark.rom
