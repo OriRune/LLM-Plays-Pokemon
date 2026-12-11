@@ -711,7 +711,7 @@ class Spotter:
         elif written is not None and not sure:
             sentences = self._written_elsewhere(shown, here, written)
         else:
-            sentences = self._current(here, guess=stamped is None)
+            sentences = self._current(here, guess=stamped is None, named=text)
         if more > 0:
             sentences.append(f"{more} more {'coordinate is' if more == 1 else 'coordinates are'} not described.")
         return " ".join(sentences)
@@ -729,7 +729,7 @@ class Spotter:
             return [f"{first}.", f"Here in {self.place}, {_clauses(notable)}."]
         return [f"{first}; you are in {self.place} now."]
 
-    def _current(self, here: list[_Spot], guess: bool = True) -> list[str]:
+    def _current(self, here: list[_Spot], guess: bool = True, named: str | None = None) -> list[str]:
         """The sentences for the current place: runs of coordinates inside it as one sentence (the
         first opened with "Here in <place>, "), each one outside as its own, each followed by what
         the memory holds at its plain tiles in another place, only when ``guess`` (a goal with no
@@ -754,7 +754,7 @@ class Spotter:
                 i = j
             for s in run:
                 if guess and not s.feature:
-                    other = self.ex.where_else(self.key, s.tile, limit=1)
+                    other = self.ex.where_else(self.key, s.tile, limit=1, named=named)
                     if other:
                         sentences.append(other)
         return sentences
