@@ -42,9 +42,9 @@ RUNS = Path("/home/orion/Documents/LLM-plays-pokemon/runs")
 DIGEST_TURNS = 250
 PROMPT_CHARS = 45_000
 PIN_MAX_CHARS = 240
-"""The longest pinned goal the harness shows whole: `KnowledgeBase.set_pinned` cuts a goal at
-`prompt.knowledge_entry_tokens` (60 by default) x 4 characters and ends it in "..." (`memory._cut`). Another
-change may raise this for pinned goals; this one constant is the place to follow it."""
+"""The longest pinned goal the coach sends. Since WP8.57 the harness keeps a pinned goal whole up to
+`memory.PINNED_GOAL_CHARS` (600) and cuts a longer one at a sentence end, marked "(cut)"; before that it cut at
+240 characters mid-word. The coach keeps 240 so pins stay short goals, with the detail in the hint."""
 MAX_PINS = 3
 """ The most pinned goals the coach sets (the harness takes up to `memory.MAX_PINNED`, 5)."""
 PIN_STALE_TURNS = 150
@@ -67,8 +67,8 @@ expires by itself. Each pin needs a "done_when": one short sentence saying what 
 done when the pin is finished (a badge held, a place reached, an item in the bag, a person talked to). When \
 you can, also give a "check" for it that the coach program can test against the game's own facts: \
 {"badge": "Marsh"} (that badge is held) or {"place": "Fuchsia City"} (the player has been at a place whose \
-name contains that text since the pin was set), else null. Each pin is cut by the harness at \
-@PIN_MAX@ characters (it then ends in "..."), so keep every pin under @PIN_MAX@ characters, one or two \
+name contains that text since the pin was set), else null. Keep each pin short: at most \
+@PIN_MAX@ characters, one or two \
 sentences, and put the detail in the hint. Whenever pins exist, the briefing shows them with their \
 done_when and tells you whether a check already holds. At every check-in, judge each pin: keep it (choose an \
 action that has no "pinned" part), replace it, or clear it. Clear a pin at once when its done_when has \
