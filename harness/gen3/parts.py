@@ -107,6 +107,21 @@ game held the last time the player was on it (``ObjectState.remembered``, kept i
 ``live_blocks``): Silph Co.'s doors are set by a script on every load, and a floor read as one place from the next
 floor and three parts on it.
 
+What stands between two parts (WP7.71)
+--------------------------------------
+
+The book also gives each map's ground alone (``PartsBook.ground``: no object closing a tile) and the still objects
+standing (``standing``). Two parts that the ground alone joins are split only by objects: ``split_by`` finds the
+objects beside both sides and checks, by computing the parts without them, that taking them away joins the two (the
+nearest one when one alone does). The texts then say what stands between them, once each of those objects has been on
+screen (``things_words``): "the north part is joined to this one only past the small tree at (40,35)" in the parts line
+of the explored text and in a walk_to's no-way answer (``part_reach_words``; Celadon City's tree, cut and standing again,
+had made the town "2 parts with no walk between them" and nothing more, Qwen 4 T13638), never how to clear it. A way
+out used from ground no part holds now while the ground alone puts it in one (``closed``: Route 9's west edge behind
+its small tree (2,8), a strip of 4 tiles) is shut, and ``places.py`` does not follow it. Without a ground source (made-up
+parts) none of this applies. A part no way used reaches that the player walked while a walk joined it to this part is
+told so (``changed_words``, from ``Explorer.walked_joined``).
+
 Reads the ROM, and from RAM only the flags, the current map's key and its object templates (through
 ``gSaveBlock1Ptr`` on every reading); never steps the emulator.
 """
@@ -639,15 +654,20 @@ def blocking(templates, flags: bytes, temp_clear: bool) -> frozenset[tuple[int, 
     """The template tiles of the still objects standing (module docstring, "Objects"): flag 0, or clear in
     ``flags`` (a temporary flag counts as clear when ``temp_clear``; a flag past ``flags`` as clear, as
     ``pathfind.read_unloaded`` reads it)."""
-    out = set()
+    return frozenset(standing(templates, flags, temp_clear))
+
+
+def standing(templates, flags: bytes, temp_clear: bool) -> dict[tuple[int, int], Template]:
+    """``blocking``'s tiles, each with the template that stands there (the first, when two share a tile)."""
+    out: dict[tuple[int, int], Template] = {}
     for t in templates:
         if not t.still:
             continue
         f = t.flag
         if f and not (temp_clear and f <= TEMP_FLAGS_END) and f < len(flags) * 8 and flags[f >> 3] >> (f & 7) & 1:
             continue                    # hidden: the game does not spawn it
-        out.add((t.x, t.y))
-    return frozenset(out)
+        out.setdefault((t.x, t.y), t)
+    return out
 
 
 class ObjectState:
@@ -659,7 +679,8 @@ class ObjectState:
         self._rom: dict[str, tuple[Template, ...]] = {}
         self._frame: object = None
         self._snap: tuple | None = None
-        self._blocking: dict[str, frozenset] = {}
+        self._blocking: dict[str, dict] = {}
+        self._tiles: dict[str, tuple[dict, frozenset]] = {}
         self._live: tuple | None = None
         self._live_for: object = None
         self.remembered: dict[str, tuple | None] = {}
@@ -756,19 +777,27 @@ class ObjectState:
 
     def blocking(self, key: str) -> frozenset[tuple[int, int]]:
         """The tiles of the still objects standing on map ``key`` now."""
+        found = self.standing(key)
+        tiles = self._tiles.get(key)
+        if tiles is None or tiles[0] is not found:
+            tiles = self._tiles[key] = (found, frozenset(found))
+        return tiles[1]
+
+    def standing(self, key: str) -> dict[tuple[int, int], Template]:
+        """``blocking``'s tiles with the template standing on each (WP7.71: what stands between two parts)."""
         cur, flags, raw, count, _ = self._snapshot()
         found = self._blocking.get(key)
         if found is not None:
             return found
         if key == cur:
-            found = blocking(parse_templates(raw, count), flags, temp_clear=False)
+            found = standing(parse_templates(raw, count), flags, temp_clear=False)
         else:
             if key not in self._rom:
                 try:
                     self._rom[key] = rom_templates(self.bridge, header_of(self.bridge, self.profile, key))
                 except Exception:       # a map that does not exist
                     self._rom[key] = ()
-            found = blocking(self._rom[key], flags, temp_clear=True)
+            found = standing(self._rom[key], flags, temp_clear=True)
         self._blocking[key] = found
         return found
 
@@ -820,13 +849,26 @@ class PartsBook:
                  lead: Callable[[str, tuple[int, int], str | None], tuple[str, tuple[int, int]] | None] | None = None,
                  objects: ObjectState | None = None,
                  pads: Callable[[str], dict] | None = None, dynamic: Callable[[str], frozenset] | None = None,
-                 counters: Callable[[str], frozenset | None] | None = None):
+                 counters: Callable[[str], frozenset | None] | None = None,
+                 ground: Callable[[str], MapParts | None] | None = None,
+                 standing: Callable[[str], dict] | None = None,
+                 without: Callable[[str, frozenset], MapParts | None] | None = None,
+                 thing: Callable[[str, tuple[int, int]], str | None] | None = None):
         self._source = source
         self._counters = counters
         self._lead = lead
         self.objects = objects
         self._pads = pads
         self._dynamic = dynamic
+        self._ground_of = ground
+        """Map key -> its parts with no object closing a tile (WP7.71), or None (made-up parts)."""
+        self._standing = standing
+        """Map key -> {tile: what stands there} of the still objects standing now (WP7.71)."""
+        self._without = without
+        """(map key, object tiles) -> the map's parts with those objects gone (WP7.71)."""
+        self._thing = thing
+        """(map key, tile) -> the word for the still object standing there ("small tree"), or None."""
+        self._split_memo: dict = {}
         self.surf = False
         """The party can Surf now (the adapter sets it from each reading, WP7.64): the parts of every map are then
         computed with water as ground (``rom_parts``)."""
@@ -867,20 +909,51 @@ class PartsBook:
             dest_key, warp_id = found
             there = warp_tile(bridge, profile, dest_key, warp_id)
             return (dest_key, there) if there is not None else None
+        def ground(key: str) -> MapParts | None:
+            return rom_parts(bridge, profile, key, frozenset(), objects.live(key), surf=book is not None and book.surf)
+
+        def without(key: str, gone: frozenset) -> MapParts | None:
+            return rom_parts(bridge, profile, key, objects.blocking(key) - gone, objects.live(key),
+                             surf=book is not None and book.surf)
+
+        def thing(key: str, tile: tuple[int, int]) -> str | None:
+            t = objects.standing(key).get(tuple(tile))
+            if t is None:
+                return None
+            from harness.gen3.tilemap import object_word
+            try:
+                return object_word(bridge, profile, t.gfx)[0]
+            except Exception:       # a made-up profile with no field tables
+                return None
         book = cls(source, lead, objects, lambda key: same_map_warps(bridge, profile, key),
-                   lambda key: dynamic_warps(bridge, profile, key), lambda key: rom_counters(bridge, profile, key))
+                   lambda key: dynamic_warps(bridge, profile, key), lambda key: rom_counters(bridge, profile, key),
+                   ground=ground, standing=objects.standing, without=without, thing=thing)
         return book
 
     @classmethod
     def from_maps(cls, maps: dict[str, MapParts],
-                  leads: dict[tuple[str, tuple[int, int]], tuple[str, tuple[int, int]]] | None = None) -> "PartsBook":
+                  leads: dict[tuple[str, tuple[int, int]], tuple[str, tuple[int, int]]] | None = None,
+                  terrains: dict[str, tuple[Terrain, dict[tuple[int, int], str]]] | None = None) -> "PartsBook":
         """Made-up parts (tests): ``leads`` maps (map, exit tile) to (map, tile arrived on); a lead to the same map
-        is a warp pad (``pads``)."""
+        is a warp pad (``pads``). ``terrains`` (WP7.71): by map, its ground and the still objects standing on it
+        ({tile: word}); such a map's parts are computed with those objects closing their tiles, as from the ROM."""
         leads = leads or {}
+        terrains = terrains or {}
 
         def pads(key: str) -> dict:
             return {tile: there for (k, tile), (dest, there) in leads.items() if k == key and dest == key}
-        return cls(maps.get, lambda key, tile, side: leads.get((key, tuple(tile))), pads=pads)
+
+        def without(key: str, gone: frozenset = frozenset()) -> MapParts | None:
+            if key not in terrains:
+                return maps.get(key)
+            terrain, things = terrains[key]
+            return compute_parts(key, terrain, fixed=frozenset(things) - gone)
+
+        def ground(key: str) -> MapParts | None:
+            return compute_parts(key, terrains[key][0]) if key in terrains else None
+        return cls(without, lambda key, tile, side: leads.get((key, tuple(tile))), pads=pads, ground=ground,
+                   standing=lambda key: dict(terrains[key][1]) if key in terrains else {}, without=without,
+                   thing=lambda key, tile: terrains[key][1].get(tuple(tile)) if key in terrains else None)
 
     def pads(self, key: str) -> dict[tuple[int, int], tuple[int, int]]:
         """``same_map_warps`` of map ``key`` (WP7.64): {} for made-up parts, or when it cannot be read."""
@@ -898,6 +971,108 @@ class PartsBook:
         """The map's parts when it has two or more (no walk joins all of it), else None."""
         mp = self._source(key)
         return mp if mp is not None and mp.many else None
+
+    # -- what the objects standing now close (WP7.71) -------------------------------------------
+
+    def raw(self, key: str) -> MapParts | None:
+        """The map's parts with the objects standing now, of one part too (``of`` says None then)."""
+        return self._source(key)
+
+    def ground(self, key: str) -> MapParts | None:
+        """The map's parts with no object closing a tile: its ground alone (None for made-up parts)."""
+        return self._ground_of(key) if self._ground_of is not None else None
+
+    def closed(self, key: str, tile: tuple[int, int], kind: str | None = None) -> bool:
+        """The way out of ``kind`` at ``tile`` (kind None: the tile itself, or a neighbour for stairs) is used from
+        ground that no part holds now, while the map's ground alone puts it in a part: a still object standing now
+        shuts that ground off (Route 9's west edge behind the small tree (2,8), whose strip of 4 tiles is too small to
+        be a part of its own)."""
+        raw = self.raw(key)
+        if raw is None or self._ground_of is None:
+            return False
+        if (raw.exit_part(kind, tuple(tile)) if kind else raw.near(tuple(tile))) is not None:
+            return False                # held by a part: nothing to check (the ground is read only when needed)
+        g = self.ground(key)
+        return g is not None and (g.exit_part(kind, tuple(tile)) if kind else g.near(tuple(tile))) is not None
+
+    def arrival(self, key: str, tile: tuple[int, int], kind: str, direction: str | None) -> tuple[str, tuple[int, int]] | None:
+        """(map, tile arrived on) of the way out at ``tile`` of map ``key`` (the ROM's warp or connection), or None."""
+        if self._lead is None:
+            return None
+        return self._lead(key, tuple(tile), direction if kind == "edge" else None)
+
+    def use_tile(self, key: str, tile: tuple[int, int], kind: str | None = None) -> tuple[int, int] | None:
+        """The ground tile a way out at ``tile`` is used from (the tile below a door; the tile, or a neighbour that is
+        ground, for anything else), by the map's ground alone; None when none is."""
+        g = self.ground(key)
+        if g is None:
+            return None
+        x, y = tile
+        if kind == "door":
+            return (x, y + 1) if g.part_of((x, y + 1)) is not None else None
+        if g.part_of((x, y)) is not None:
+            return (x, y)
+        for dx, dy in _NEIGHBOURS:
+            if g.part_of((x + dx, y + dy)) is not None:
+                return (x + dx, y + dy)
+        return None
+
+    def split_by(self, key: str, a: tuple[int, int], b: tuple[int, int]) -> tuple[tuple[int, int], ...] | None:
+        """The tiles of the still objects standing now that keep the ground tiles ``a`` and ``b`` of map ``key``
+        apart, when the map's ground alone joins them (a walk each way) and taking those objects away joins them
+        too; None otherwise (they are joined already, or the ground itself splits them: a wall, a ledge, water).
+        The objects are those beside both sides (the parts of the moment, or ground no part holds), checked by
+        computing the parts without them: the one nearest ``a`` when one alone opens the way, else all of them."""
+        raw, g = self.raw(key), self.ground(key)
+        if raw is None or g is None or self._standing is None:
+            return None
+        ga, gb = g.part_of(tuple(a)), g.part_of(tuple(b))
+        if ga is None or ga != gb:
+            return None
+        ra, rb = raw.part_of(tuple(a)), raw.part_of(tuple(b))
+        if ra is not None and ra == rb:
+            return None
+        version = self.version
+        if self._split_memo.get("version") != version:
+            self._split_memo = {"version": version}
+        memo_key = (key, ra if ra is not None else tuple(a), rb if rb is not None else tuple(b))
+        if memo_key in self._split_memo:
+            return self._split_memo[memo_key]
+        things = self._standing(key)
+        found: list[tuple[int, int]] = []
+        for t in sorted(things, key=lambda t: (t[1], t[0])):
+            if g.part_of(t) != ga:
+                continue
+            sides = set()
+            for dx, dy in _NEIGHBOURS:
+                n = (t[0] + dx, t[1] + dy)
+                if n in things or g.part_of(n) is None:
+                    continue
+                p = raw.part_of(n)
+                sides.add(("part", p) if p is not None else ("none", n))
+            parts_beside = {s for s in sides if s[0] == "part"}
+            if len(parts_beside) >= 2 or (parts_beside and len(sides) > len(parts_beside)) \
+                    or (not parts_beside and len(sides) >= 2):
+                found.append(t)
+        out: tuple[tuple[int, int], ...] | None = None
+        if found and self._without is not None:
+            def joined(gone) -> bool:
+                mp = self._without(key, frozenset(gone))
+                if mp is None:
+                    return False
+                pa, pb = mp.part_of(tuple(a)), mp.part_of(tuple(b))
+                return pa is not None and pa == pb
+            single = [t for t in found if joined({t})]
+            if single:
+                out = (min(single, key=lambda t: (abs(t[0] - a[0]) + abs(t[1] - a[1]), t[1], t[0])),)
+            elif joined(found):
+                out = tuple(found)
+        self._split_memo[memo_key] = out
+        return out
+
+    def thing_word(self, key: str, tile: tuple[int, int]) -> str | None:
+        """The word for the still object standing on ``tile`` of map ``key`` ("small tree"), or None."""
+        return self._thing(key, tuple(tile)) if self._thing is not None else None
 
     def lead_part(self, key: str, tiles, kind: str, direction: str | None, dest: str) -> int | None:
         """The part of map ``dest`` that the way out at ``tiles`` of map ``key`` leads into (a warp's
@@ -1092,8 +1267,83 @@ def place_lines(ex, key: str, x: int, y: int) -> list[str]:
     for p in known:
         if p == here:
             continue
-        words.append(reach_words(mp.parts[p].word, found.get(p)))
+        words.append(part_reach_words(ex, key, mp, (x, y), here, p, found.get(p)))
     return ["; ".join(words) + "."] + one_way(mp, known)
+
+
+MAX_THINGS = 2
+"""Objects named at most for what stands between two parts (WP7.71)."""
+
+
+def things_words(ex, key: str, tiles) -> str | None:
+    """``the small tree at (40,35)`` (``and`` between two) for the still objects of map ``key`` on ``tiles``, when
+    each of their tiles has been on screen (``MapMemory.seen``) and a word is known for each (the memory's, else the
+    sprite's); else None: what has not been seen is not named."""
+    book = getattr(ex, "parts", None)
+    m = ex.maps.get(key)
+    if book is None or m is None or not tiles or len(tiles) > MAX_THINGS:
+        return None
+    names = []
+    for t in tiles:
+        if tuple(t) not in m.seen:
+            return None
+        p = next((p for _, p in sorted(m.people.items()) if (p.x, p.y) == tuple(t) and not p.gone), None)
+        if p is not None:
+            names.append(f"{p.the} at ({t[0]},{t[1]})")
+            continue
+        word = book.thing_word(key, t)
+        if not word:
+            return None
+        names.append(f"the {word} at ({t[0]},{t[1]})")
+    return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
+
+
+def _nearest(tiles, at: tuple[int, int]) -> tuple[int, int]:
+    return min(tiles, key=lambda t: (abs(t[0] - at[0]) + abs(t[1] - at[1]), t[1], t[0]))
+
+
+def between_words(ex, key: str, mp: MapParts, here: int | None, at: tuple[int, int], p: int) -> str | None:
+    """What stands between part ``here`` (the player at ``at``) and part ``p`` of map ``key`` when only still
+    objects standing now split them (``PartsBook.split_by``) and each has been seen (``things_words``), else None."""
+    book = getattr(ex, "parts", None)
+    if book is None or here is None or not hasattr(book, "split_by"):
+        return None
+    a = tuple(at) if mp.part_of(tuple(at)) == here else _nearest(mp.parts[here].tiles, at)
+    b = _nearest(mp.parts[p].tiles, a)
+    found = book.split_by(key, a, b)
+    return things_words(ex, key, found) if found else None
+
+
+def changed_words(ex, key: str, mp: MapParts, here: int | None, p: int) -> str | None:
+    """``you have walked there, and until 300 turns ago a walk joined it to this part: the ground here has changed since``
+    when the player stood in part ``p`` and an earlier reading's ground joined it to part ``here``
+    (``Explorer.walked_joined``), else None."""
+    if here is None or not hasattr(ex, "walked_joined"):
+        return None
+    act = ex.walked_joined(key, mp.parts[here].tiles, mp.parts[p].tiles)
+    if act is None:
+        return None
+    ago = max(0, getattr(ex, "acts", 0) - act)
+    when = "this turn" if ago == 0 else f"{ago} {'turn' if ago == 1 else 'turns'} ago"
+    return f"you have walked there, and until {when} a walk joined it to this part: the ground here has changed since"
+
+
+def part_reach_words(ex, key: str, mp: MapParts, at: tuple[int, int], here: int | None, p: int,
+                     n: int | None) -> str:
+    """``reach_words`` for part ``p``, made true for a part no way used reaches now (WP7.71): ``the north part is
+    joined to this one only past the small tree at (40,35)`` when only objects standing now split them (Celadon
+    City's tree, cut and standing again; Victory Road's boulders), else ``no way you have used reaches the
+    north-west part now; you have walked there, and until 300 turns ago ...`` when the memory holds a walk there from this
+    part (the Pokémon Mansion's switches), else the old words."""
+    word = mp.parts[p].word
+    if n is None:
+        things = between_words(ex, key, mp, here, at, p)
+        if things:
+            return f"the {word} is joined to this one only past {things}"
+        changed = changed_words(ex, key, mp, here, p)
+        if changed:
+            return f"no way you have used reaches the {word} now; {changed}"
+    return reach_words(word, n)
 
 
 def reach_words(word: str, n: int | None) -> str:
@@ -1113,6 +1363,12 @@ def other_part(ex, key: str, tile, here) -> tuple[str, int | None] | None:
     as the explored text's parts line says them; else None: the map is one place to the texts, the two
     tiles are in the same part, or the tile's part has not been seen (WP7.47). Reads the memory and the
     ROM's parts only."""
+    found = _other_part(ex, key, tile, here)
+    return None if found is None else (found[0].parts[found[1]].word, found[3])
+
+
+def _other_part(ex, key: str, tile, here) -> tuple[MapParts, int, int, int | None] | None:
+    """``other_part``'s finding: (the parts, the tile's part, the player's part, exits away or None)."""
     book = getattr(ex, "parts", None)
     m = ex.maps.get(key)
     mp = book.shown(m, key) if book is not None and m is not None else None
@@ -1133,16 +1389,19 @@ def other_part(ex, key: str, tile, here) -> tuple[str, int | None] | None:
         found = guide.reached_parts(key).get(key, {})
     else:                       # the memory's last reading was elsewhere: count from the player's part
         found = {p: n for (k, p), n in guide.node_hops_from((key, mine)).items() if k == key}
-    return mp.parts[there].word, found.get(there)
+    return mp, there, mine, found.get(there)
 
 
 def other_part_words(ex, key: str, tile, here) -> str | None:
     """``in the middle part of this place: no way you have used reaches the middle part`` (``other_part``),
-    or None."""
-    found = other_part(ex, key, tile, here)
+    or None. Since WP7.71 with ``part_reach_words``' true words for a part split off by objects standing now ("in
+    the north part of this place: the north part is joined to this one only past the small tree at (40,35)") or by
+    ground that changed since the player walked there."""
+    found = _other_part(ex, key, tile, here)
     if found is None:
         return None
-    return f"in the {found[0]} of this place: {reach_words(*found)}"
+    mp, there, mine, n = found
+    return f"in the {mp.parts[there].word} of this place: {part_reach_words(ex, key, mp, tuple(here), mine, there, n)}"
 
 
 def part_name(name: str, word: str | None) -> str:

@@ -228,4 +228,4 @@ def test_rom_a_small_tree_in_the_way_is_named(bridge):
     # before (T9871): "No way to (19,25) was found from here: what stands at (19,24) is in the way. ..."
     assert r.feedback == ('No way to (19,25) was found from here: a small tree at (19,24) is in the way; you checked it, '
                           'and it showed "This tree looks like it can be CUT down!". (19,25) is in the west part of this '
-                          'place: no way you have used reaches the west part.')
+                          'place: the west part is joined to this one only past the small tree at (19,24).')   # WP7.71

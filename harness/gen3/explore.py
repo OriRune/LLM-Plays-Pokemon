@@ -598,6 +598,21 @@ gives all four). A memory of a place saved dark before WP7.62 had the whole wind
 at its first dark reading it is cut back to the light around every tile stood on (``_relight``). Flash lights
 the place: from then on its readings are the whole screen again (``dark`` 0).
 
+Ground that changed (WP7.71). Switches (the Pokémon Mansion's), card-key shutters (Silph Co.), boulders and Cut
+trees that stand again change a place's parts (``parts.py``) while the memory holds where the player walked. At every
+reading on a map the part of the moment around the player is kept (``Explorer.regions``: its tiles and the act, the
+latest ``MAX_REGIONS`` per map; saved under ``regions``, a part that is still one of the map's as its first tile), so a
+part no way used reaches now that the player stood in, while a walk joined it to the player's part, is told as such
+("no way you have used reaches the north-west part now; you have walked there, and until 30 turns ago a walk joined it
+to this part: the ground here has changed since", ``parts.part_reach_words``). The part names the texts give are kept
+per map (``_note_labels``: the current map's at every reading, every map's when ``PartsBook.version`` changes); a name
+given no more, or given to ground mostly elsewhere, is kept in ``retired`` (saved, at most ``MAX_RETIRED``) with its
+tiles, and go_to reads it for ``RETIRED_ACTS`` acts (``places.PlaceGuide._renamed``). A boulder seen on arriving at
+another tile than the memory last saw it (the game puts boulders back on every load) gives one line in the explored
+text for ``MOVED_BACK_ACTS`` acts ("The boulder you last saw at (12,19) is at (7,18) now.", ``moved_back_lines``).
+``where_else`` and ``elsewhere_list`` name another place only when its way at those coordinates leads here, or the text
+they came from names it (``named``): a walk_to (20,9) on Silph Co. 3F had been answered with a girl in Lavender Town.
+
 Novelty tokens (``novelty_tokens``) are opaque strings for the stuck detector's area notice. They
 are about ground, people, text and the story, never about the team's condition:
 
@@ -724,6 +739,17 @@ oldest map changes are left out until it fits."""
 NOTES_CHARS = 210
 """The arrival note and the departure note's first sentence together are kept under about this many
 characters (about 60 tokens) when both are given: the quote is cut shorter, then left out."""
+
+MOVED_BACK_WORDS = frozenset({"boulder"})
+"""Things the game puts back where they started on every load of their map (``Explorer.moved_back``, WP7.71)."""
+MOVED_BACK_ACTS = 2
+"""The line on a boulder back where it started is given for this many acts after the arrival."""
+MAX_REGIONS = 4
+"""Ground walked kept per map (``Explorer.regions``, WP7.71): the latest this many parts the player stood in."""
+MAX_RETIRED = 24
+"""Part names given no more kept (``Explorer.retired``, WP7.71)."""
+RETIRED_ACTS = 300
+"""A part name given no more is still read by go_to for this many acts after (``places.PlaceGuide.resolve``)."""
 
 MEMORY_VERSION = 1
 """Unchanged by the people memory (WP7.5): a map saved without ``people`` simply has none."""
@@ -1511,6 +1537,22 @@ class Explorer:
         self.parts: Any = None
         """The maps' parts (``parts.PartsBook``, WP7.43; the adapter sets the ROM's), or None: every map one
         place, as before. Kept by ``reset``: it is the ROM's, not the trial's."""
+        self.regions: dict[str, list[list[Any]]] = {}
+        """By map key: the ground the player could walk while on it (the part of the moment the player stood in,
+        with the objects standing then; ``parts.PartsBook.raw``) and the act of the last reading in it, oldest first,
+        at most ``MAX_REGIONS`` (WP7.71, "Ground that changed"). A saved entry not yet read back holds the tile it is
+        read back from (``_regions_of``)."""
+        self.retired: dict[str, tuple[str, frozenset[tuple[int, int]], int]] = {}
+        """By a part's full name that the texts gave and give no more ("Silph Co. - 2F (middle part)"): its map, its
+        tiles then, and the act it was retired in (WP7.71, ``places.PlaceGuide.resolve``)."""
+        self._labels: dict[str, dict[str, frozenset[tuple[int, int]]]] = {}
+        """By map key: the part names the texts give there now, with their tiles (``_note_labels``)."""
+        self._labels_version: Any = None
+        self._arrived_at: tuple[str, int] | None = None
+        """(map key, act) of the last arrival on a map (``update``)."""
+        self.moved_back: list[tuple[str, str, tuple[int, int], tuple[int, int], int]] = []
+        """(map key, word, where the memory last saw it, where it stands now, act) of each boulder seen at another
+        tile on arriving than when the player last saw it (WP7.71: the game puts boulders back on every load)."""
 
     # --- updating ------------------------------------------------------------------
 
@@ -1590,6 +1632,7 @@ class Explorer:
                     _forget_carried(source, self.acts)
             self._arrival = (key, x, y, source.name if source is not None else "", direction,
                              source.key if source is not None else None)
+            self._arrived_at = (key, self.acts)
             self._cross(last[0], key, name)
         elif self._visit is None or self._visit.key != key:
             self._begin_visit(key, name)          # the start of a trial, or a state loaded without one
@@ -1614,6 +1657,9 @@ class Explorer:
         if m.inside(x, y):
             m.stood.add((x, y))
             m.seen.add((x, y))
+            if self.parts is not None and hasattr(self.parts, "raw"):
+                self._note_region(m, x, y)
+                self._note_labels(key)
         if self._arrival is not None and self._arrival[0] == key and tiles is not None:
             self._arrive(m, people.arrival if people is not None and people.key == key else None)
         if facing is None and tiles is not None:
@@ -1953,6 +1999,9 @@ class Explorer:
                 if p is None:
                     m.people[t.local_id] = Person(word, t.category, t.x, t.y)
                 else:
+                    if word in MOVED_BACK_WORDS and p.word == word and (p.x, p.y) != (t.x, t.y) \
+                            and self._arrived_at == (m.key, self.acts):
+                        self._moved_back(m.key, word, (p.x, p.y), (t.x, t.y))
                     p.word, p.category, p.x, p.y = word, t.category, t.x, t.y
         names = dict(people.names)
         for lid, p in m.people.items():
@@ -2388,6 +2437,97 @@ class Explorer:
                                                   if len(shows) > 1 else f"the {SIDE_WORDS[shows[0]]} comes")
         return f"; from the {word} {they} into view: {_parts.reach_words(word, n)}"
 
+    # --- ground that changed, and part names given no more (WP7.71) -----------------------------
+
+    def _moved_back(self, key: str, word: str, was: tuple[int, int], now: tuple[int, int]) -> None:
+        self.moved_back = [r for r in self.moved_back if self.acts - r[4] <= MOVED_BACK_ACTS and r[3] != was]
+        self.moved_back.append((key, word, was, now, self.acts))
+
+    def moved_back_lines(self, key: str) -> list[str]:
+        """"The boulder you last saw at (12,19) is at (7,18) now." for each boulder of map ``key`` seen elsewhere on
+        arriving there, within ``MOVED_BACK_ACTS`` acts of that arrival (WP7.71: Victory Road's boulders, pushed onto a
+        switch, are back where they started when the player comes back; the texts had said only which tiles were
+        blocked now)."""
+        return [f"The {word} you last saw at ({a[0]},{a[1]}) is at ({b[0]},{b[1]}) now."
+                for k, word, a, b, act in self.moved_back if k == key and self.acts - act <= MOVED_BACK_ACTS]
+
+    def _note_region(self, m: MapMemory, x: int, y: int) -> None:
+        """The player stands on (x, y) of ``m``: the part of the moment around them is ground walked now."""
+        raw = self.parts.raw(m.key)
+        if raw is None:
+            return
+        p = raw.part_of((x, y))
+        if p is None:
+            p = raw.near((x, y))
+        if p is None:
+            return
+        tiles = raw.parts[p].tiles
+        regions = self._regions_of(m.key)
+        for i, r in enumerate(regions):
+            if r[0] is tiles or (len(r[0]) == len(tiles) and r[0] == tiles):
+                r[0], r[1] = tiles, self.acts
+                regions.append(regions.pop(i))
+                return
+        regions.append([tiles, self.acts])
+        del regions[:-MAX_REGIONS]
+
+    def _regions_of(self, key: str) -> list[list[Any]]:
+        """``regions[key]``, with entries saved as a tile (the part there when saved) read back from the parts now
+        (the state saved with them is the one loaded)."""
+        regions = self.regions.setdefault(key, [])
+        if any(not isinstance(r[0], frozenset) for r in regions):
+            raw = self.parts.raw(key) if self.parts is not None and hasattr(self.parts, "raw") else None
+            kept = []
+            for tiles, act in regions:
+                if not isinstance(tiles, frozenset):
+                    p = raw.part_of(tuple(tiles)) if raw is not None else None
+                    if p is None:
+                        continue
+                    tiles = raw.parts[p].tiles
+                kept.append([tiles, act])
+            regions[:] = kept
+        return regions
+
+    def walked_joined(self, key: str, here: frozenset, there: frozenset) -> int | None:
+        """The act of the last reading in which the ground the player could walk on map ``key`` held tiles of both
+        ``here`` and ``there`` (two parts now), when the player has stood in ``there``; else None. The ground (or what
+        stood on it) has changed since: the switches of the Pokémon Mansion, a tree cut that stands again."""
+        m = self.maps.get(key)
+        if m is None or there.isdisjoint(m.stood):
+            return None
+        best = None
+        for tiles, act in self._regions_of(key):
+            if not tiles.isdisjoint(here) and not tiles.isdisjoint(there):
+                best = act if best is None else max(best, act)
+        return best
+
+    def _note_labels(self, key: str) -> None:
+        """Keep the part names the texts give: of map ``key`` at every reading, of every map when the objects or the
+        blocks the parts come from changed (``PartsBook.version``). A name given before and no more, or now given
+        to ground mostly elsewhere, is ``retired``; a name given again is not."""
+        book = self.parts
+        version = book.version
+        keys = list(self.maps) if version != self._labels_version else [key]
+        self._labels_version = version
+        for k in keys:
+            m = self.maps.get(k)
+            if m is None:
+                continue
+            mp = book.shown(m, k)
+            now = {mp.parts[p].word: mp.parts[p].tiles for p in book.known(m, k)} if mp is not None else {}
+            before = self._labels.get(k)
+            self._labels[k] = now
+            for word, tiles in (before or {}).items():
+                cur = now.get(word)
+                if cur is tiles or (cur is not None and len(cur & tiles) * 2 > len(tiles)):
+                    continue
+                self.retired[_parts.part_name(m.name, word)] = (k, tiles, self.acts)
+            for word in now:
+                self.retired.pop(_parts.part_name(m.name, word), None)
+        if len(self.retired) > MAX_RETIRED:
+            for name in sorted(self.retired, key=lambda n: self.retired[n][2])[:len(self.retired) - MAX_RETIRED]:
+                del self.retired[name]
+
     def _keep_other_parts(self, m: MapMemory, fresh: set[tuple[int, int]]) -> None:
         """Before ``reach`` takes in the reading ``fresh``: of a place of several parts, keep in
         ``reach_earlier`` what was reached in the parts ``fresh`` does not touch (WP7.50)."""
@@ -2465,6 +2605,7 @@ class Explorer:
         lines = [f"{m.name}, one mark per {size}x{size} tiles (@ you are here, o walked, . seen, ? not seen yet):"]
         lines += grid
         lines += _parts.place_lines(self, key, x, y)          # a place of several parts (WP7.43)
+        lines += self.moved_back_lines(key)                    # boulders back where they started (WP7.71)
         sw = self._stop_ways(m, ways) if ways is not None else None
         say = _StopSay(self, m)
         lines += _exit_lines(m, x, y, short, sw, say, _parts.exit_where(self, key), _parts.exit_dest(self, key))
@@ -2880,13 +3021,15 @@ class Explorer:
         m = self.maps.get(key)
         return m.exits.get(tuple(tile)) if m is not None else None
 
-    def where_else(self, key: str, tile: tuple[int, int], limit: int = MAX_ELSEWHERE) -> str | None:
+    def where_else(self, key: str, tile: tuple[int, int], limit: int = MAX_ELSEWHERE,
+                   named: str | None = None) -> str | None:
         """What the memory holds at exactly ``tile`` in places other than map ``key``, as one
         sentence ("In Pallet Town, (16,13) is a door that leads here."), latest visited first, at
         most ``limit`` places (``MAX_ELSEWHERE``); None when it holds nothing there. For a ``walk_to``
         to a tile outside the current place (WP7.12): the model took the coordinate from another one;
-        and for a goal's coordinates (``spots.py``, WP7.26)."""
-        found = self.elsewhere_list(key, tile, limit)
+        and for a goal's coordinates (``spots.py``, WP7.26). Since WP7.71 only places whose thing there leads
+        here, or that ``named`` names (``elsewhere_list``)."""
+        found = self.elsewhere_list(key, tile, limit, named)
         if not found:
             return None
         text = "; ".join(found)
@@ -2902,11 +3045,17 @@ class Explorer:
         return (t in o.exits or t in o.signs or t in o.sign_tiles or t in o.looks
                 or any(not p.gone and (p.x, p.y) == t for p in o.people.values()))
 
-    def elsewhere_list(self, key: str, tile: tuple[int, int], limit: int = MAX_ELSEWHERE) -> list[str]:
+    def elsewhere_list(self, key: str, tile: tuple[int, int], limit: int = MAX_ELSEWHERE,
+                       named: str | None = None) -> list[str]:
         """``where_else``'s clauses, one per place ("in Pallet Town, (16,13) is a door that leads here"),
-        latest visited first, at most ``limit``."""
+        latest visited first, at most ``limit``. Only a place whose thing at ``tile`` is a way that leads into map
+        ``key``, or a place ``named`` names (the text the coordinates came from: a place it names, or a place of a town
+        it names, "Viridian City - Pokémon Center 1F" for "Viridian City"), is named (WP7.71): before, a walk_to (20,9) on Silph Co. 3F was answered "In Lavender Town, (20,9) is
+        where you last saw the little girl." (Luna T16738), and (5,13) on Route 9 named Route 2's exit mat."""
         here = self.maps.get(key)
         short = _shortener(here.name if here is not None else "")
+        hit = [o.name for o in _named_in(named, self.maps.values())] if named else []
+        allowed = {o.key for o in self.maps.values() if any(o.name == n or o.name.startswith(n + " - ") for n in hit)}
         x, y = tile
         found = []
         for o in sorted(self.maps.values(), key=lambda o: (-o.visit, o.key)):
@@ -2921,9 +3070,17 @@ class Explorer:
                 dest_key, dest = (e.leads_key, e.leads_to) if e.used and e.leads_to else (e.came_key, e.came_from)
                 if dest_key == key or (dest_key is None and here is not None and dest == here.name):
                     what += f"{that} leads here"
-                elif dest:
+                    found.append(f"in {short(o.name)}, ({x},{y}) is {what}")
+                    if len(found) == limit:
+                        break
+                    continue
+                if o.key not in allowed:
+                    continue
+                if dest:
                     dest = _parts.dest_name(self, o.key, [(x, y)], e.kind, e.direction, dest_key, dest)
                     what += f"{that} leads to {short(dest)}"
+            elif o.key not in allowed:
+                continue
             elif (x, y) in o.signs or (x, y) in o.sign_tiles:
                 what = "a sign"
             else:
@@ -2947,7 +3104,61 @@ class Explorer:
             **({"stays": self._visits_json()} if self.stays or self._visit is not None else {}),
             **({"targets": self._targets_json()} if self.held or self.targets_done else {}),
             **({"live_blocks": live} if (live := self._live_json()) else {}),
+            **({"regions": regions} if (regions := self._regions_json()) else {}),
+            **({"retired": retired} if (retired := self._retired_json()) else {}),
         }
+
+    def _regions_json(self) -> dict[str, list[list[Any]]]:
+        """``regions`` (WP7.71): an entry that is a part of the map now as ``[act, x, y]`` (its first tile; read back
+        as the part there, ``_regions_of``), any other as ``[act, packed tiles]``."""
+        out: dict[str, list[list[Any]]] = {}
+        for key, regions in sorted(self.regions.items()):
+            m = self.maps.get(key)
+            if m is None or not regions:
+                continue
+            raw = self.parts.raw(key) if self.parts is not None and hasattr(self.parts, "raw") else None
+            now = [p.tiles for p in raw.parts] if raw is not None else []
+            rows = []
+            for tiles, act in regions:
+                if not isinstance(tiles, frozenset):
+                    rows.append([act, tiles[0], tiles[1]])
+                elif any(t is tiles for t in now) or tiles in now:
+                    x, y = min(tiles, key=lambda t: (t[1], t[0]))
+                    rows.append([act, x, y])
+                else:
+                    rows.append([act, _pack(set(tiles), m.width, m.height)])
+            out[key] = rows
+        return out
+
+    def _retired_json(self) -> list[list[Any]]:
+        out = []
+        for name, (key, tiles, act) in sorted(self.retired.items()):
+            m = self.maps.get(key)
+            if m is not None:
+                out.append([name, key, act, _pack(set(tiles), m.width, m.height)])
+        return out
+
+    def _merge_regions(self, data: dict[str, Any] | None, retired: list[Any] | None) -> None:
+        """Take saved ``regions`` and ``retired`` back (WP7.71; absent before): a map's saved regions when its
+        newest is newer than this memory's, a saved retired name when this memory has none newer."""
+        for key, rows in (data or {}).items():
+            m = self.maps.get(str(key))
+            if m is None:
+                continue
+            saved = []
+            for row in rows:
+                if len(row) == 3:
+                    saved.append([(int(row[1]), int(row[2])), int(row[0])])
+                else:
+                    saved.append([frozenset(_unpack(row[1], m.width, m.height)), int(row[0])])
+            mine = self.regions.get(str(key))
+            if not mine or max(r[1] for r in saved) > max(r[1] for r in mine):
+                self.regions[str(key)] = saved
+        for name, key, act, packed in retired or ():
+            m = self.maps.get(str(key))
+            if m is None or (name in self.retired and self.retired[name][2] >= int(act)):
+                continue
+            self.retired[str(name)] = (str(key), frozenset(_unpack(packed, m.width, m.height)), int(act))
 
     def _live_json(self) -> dict[str, Any]:
         """The blocks of the maps a script changed when last seen (``parts.ObjectState.remembered``, WP7.64)."""
@@ -3062,6 +3273,7 @@ class Explorer:
         objects = getattr(self.parts, "objects", None)
         if objects is not None and hasattr(objects, "load_remembered"):
             objects.load_remembered(data.get("live_blocks"))       # absent before WP7.64
+        self._merge_regions(data.get("regions"), data.get("retired"))     # absent before WP7.71
         # A memory saved before WP7.18 kept a stop whose message carried the player away: its act
         # ended with a change of map through no exit of the place (the exits' passes say which).
         for source, _, act in self.crossings:

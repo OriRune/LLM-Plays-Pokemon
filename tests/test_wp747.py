@@ -111,9 +111,12 @@ def test_another_place_is_named_only_when_it_is_the_one_and_nothing_is_here():
     assert _notes(ex, (12, 7)).elsewhere is None
     ex.maps["1.2"].people[5].gone = True                       # gone: nothing there any more
     assert _notes(ex, (12, 7)).elsewhere is not None
-    # Two other places hold something there: never a guess.
+    # Another place's thing there that does not lead here is not named (WP7.71).
     other = ex.maps["1.4"] = MapMemory("1.4", "Cave - B3F", 20, 20)
     other.exits[(12, 7)] = Exit("door")
+    assert _notes(ex, (12, 7)).elsewhere == "In Cave - B2F, (12,7) is stairs or an entrance that leads here."
+    # Two other places whose ways there lead here: never a guess.
+    other.exits[(12, 7)] = Exit("door", None, True, "Cave - B1F", None, "1.2")
     assert _notes(ex, (12, 7)).elsewhere is None
     # Nothing anywhere.
     assert _notes(ex, (2, 2)).elsewhere is None

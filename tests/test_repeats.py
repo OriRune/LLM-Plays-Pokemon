@@ -152,11 +152,17 @@ def test_the_real_memory_of_turn_150_points_out_of_the_lab():
 def test_where_else_names_what_the_memory_holds_at_that_tile():
     ex, town, lab = _two_places()
     assert ex.where_else("4.3", (16, 13)) == "In Pallet Town, (16,13) is a door that leads here."
-    assert ex.where_else("4.3", (6, 7)) == "In Pallet Town, (6,7) is a door."
-    assert ex.where_else("4.3", (9, 11)) == "In Pallet Town, (9,11) is a sign."
-    assert ex.where_else("4.3", (13, 17)) == "In Pallet Town, (13,17) is where you last saw the fat man."
-    assert ex.where_else("3.0", (8, 4)) == ("In Pallet Town - Lab, (8,4) is the item ball; "   # latest visited first
-                                            "in Pallet Town - House, (8,4) is where you last saw the woman.")
+    # Since WP7.71 another place is named only when its thing leads here, or when the text the coordinates came
+    # from names it (``named``; a town covers its buildings).
+    assert ex.where_else("4.3", (6, 7)) is None
+    assert ex.where_else("4.3", (6, 7), named="the door in Pallet Town") == "In Pallet Town, (6,7) is a door."
+    assert ex.where_else("4.3", (9, 11), named="Pallet Town") == "In Pallet Town, (9,11) is a sign."
+    assert ex.where_else("4.3", (13, 17), named="Pallet Town") == \
+        "In Pallet Town, (13,17) is where you last saw the fat man."
+    assert ex.where_else("3.0", (8, 4)) is None
+    assert ex.where_else("3.0", (8, 4), named="Pallet Town") == (
+        "In Pallet Town - Lab, (8,4) is the item ball; "   # latest visited first
+        "in Pallet Town - House, (8,4) is where you last saw the woman.")
     assert ex.where_else("3.0", (6, 12)) == "In Pallet Town - Lab, (6,12) is an exit mat that leads here."
     assert ex.where_else("4.3", (40, 40)) is None
 

@@ -292,11 +292,13 @@ def test_rom_the_north_east_part_of_b2f(bridge):
 def test_rom_route_2_south_goes_to_pewter_city_through_the_forest(bridge):
     from harness.core.interfaces import GoTo
     a, o, location = _observe(bridge, "qwen38_route2_turn550.state")
-    # Since WP7.55 the Cut trees standing split Route 2 further (two parts behind them in the east).
+    # Since WP7.55 the Cut trees standing split Route 2 further (two parts behind them in the east); since WP7.71
+    # the part only the tree (16,62), seen, splits off says so.
     assert location == "Location: Route 2 (south-west part)"
     assert ("This place is 4 parts with no walk between them, each named by where it lies; you are in the south-west "
             "part; the north-west part is 4 exits away by ways you have used; no way you have used reaches the "
-            "north-east part; no way you have used reaches the south-east part." in a.last_reach_texts[0])
+            "north-east part; the south-east part is joined to this one only past the small tree at (16,62)."
+            in a.last_reach_texts[0])
     assert "- north edge at x=8..11, in the north-west part: leads to Pewter City; no way found from here" \
         in a.last_reach_texts[0]
     assert "- stairs or entrance (17,11), in the north-east part: not used yet; no way found from here" \

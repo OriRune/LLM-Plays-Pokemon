@@ -57,15 +57,29 @@ A part of the current map that a walk over a ledge leads into, with no exit (Rou
 west part), is reached by that walk: ``toward(..., walks=True)`` gives a ``K_WALK`` link with 0 exits to go, whose
 tiles are the part's ground, and the executor walks onto the nearest (WP7.66; before, go_to said "No way on to
 Route 24 (west part) is known from here").
+
+Ways shut by objects, and names given no more (WP7.71). A link whose exit is used from, or leads onto, ground that a
+still object standing now shuts off (``PartsBook.closed``) is not followed (``closed_links_of``): a Cut tree stands again
+whenever its map is loaded, and in Qwen 4 35B's game of Dec 9, 2026 go_to "Route 12 (west part)" was routed through
+Lavender Town, Rock Tunnel and Route 9 for about 45 turns, to fail at Route 9's tree (2,8). When no known way is left,
+``blocked_note`` searches again with the shut links and the splits that only objects make, and the no_route answer
+names what stands in the way on the fewest exits ("On the ways you have used, the small tree at (2,8) in Route 9 stands
+in the way"), only when each of them has been on screen, never how to clear it. A part name the texts gave and give no
+more (``Explorer.retired``: a card-key shutter or a switch changed the ground and the parts were named again) is read
+for ``explore.RETIRED_ACTS`` acts as the part that holds most of its ground now, with a note that says so (Luna T17106:
+"Silph Co. - 2F (middle part)" had been "not a place you have been to" twenty turns after go_to had walked there).
 """
 from __future__ import annotations
 
+import heapq
 import re
 import unicodedata
 from collections import deque
 from dataclasses import dataclass, field
 
-from harness.gen3.explore import K_EDGE, Explorer, MapMemory, _groups, _shortener, _town_shortener
+from harness.gen3.explore import (
+    K_EDGE, RETIRED_ACTS, Explorer, MapMemory, _groups, _shortener, _town_shortener,
+)
 
 MAX_SUGGESTIONS = 20
 """Names listed when a name is not known (nearest first) or could mean several; the rest are counted
@@ -216,7 +230,38 @@ class PlaceGuide:
 
     def links_of(self, key: str) -> list[Link]:
         """The links of map ``key``, in reading order of their exit groups (a group whose tiles are used
-        from two parts gives a link per part, WP7.43)."""
+        from two parts gives a link per part, WP7.43). Since WP7.71 without the links a still object standing now
+        shuts (``closed_links_of``)."""
+        return self._links_both(key)[0]
+
+    def closed_links_of(self, key: str) -> list[Link]:
+        """The links of map ``key`` that a still object standing now shuts off (WP7.71): the exit is used from, or
+        leads onto, ground that no part holds now while the ground alone puts it in one (``PartsBook.closed``).
+        Route 9's west edge to Cerulean City lies past the small tree (2,8), which stands again whenever the map is
+        loaded: in Qwen 4 35B's game of Dec 9, 2026 (``runs/20261209-225644_*``, T13254 to 13298) ``go_to "Route 12
+        (west part)"`` led through Lavender Town, Rock Tunnel and Route 9 for about 45 turns and failed at the tree."""
+        return self._links_both(key)[1]
+
+    def _links_both(self, key: str) -> tuple[list[Link], list[Link]]:
+        every = self._all_links_of(key)
+        book = self._book()
+        if book is None or not hasattr(book, "closed"):
+            return every, []
+        shut = [link for link in every if self._shut(book, link)]
+        return [link for link in every if link not in shut], shut
+
+    @staticmethod
+    def _shut(book, link: Link) -> bool:
+        """``closed_links_of``'s test of one link."""
+        if link.source == link.dest:
+            return False
+        if all(book.closed(link.source, t, link.kind) for t in link.tiles):
+            return True
+        found = [book.arrival(link.source, t, link.kind, link.direction) for t in link.tiles]
+        there = [f for f in found if f is not None and f[0] == link.dest]
+        return bool(there) and all(book.closed(link.dest, f[1]) for f in there)
+
+    def _all_links_of(self, key: str) -> list[Link]:
         m = self.explorer.maps.get(key)
         if m is None:
             return []
@@ -448,6 +493,10 @@ class PlaceGuide:
         part = [] if exact else sorted(n for n in by_name if q and q in fold(n))
         found = exact or part
         note = ""
+        if not found:
+            renamed = self._renamed(q, town, by_name, short)
+            if renamed is not None:
+                found, note = [renamed[0]], renamed[1]
         if len(found) == 1 and found[0] in split:
             chosen = self._choose_part(found[0], split[found[0]], nodes_by_name, short, here)
             if chosen is None:          # no part is reachable by the ways used: list them all
@@ -476,10 +525,182 @@ class PlaceGuide:
         # would come back to the same exit on the next go_to.
         options = self.toward(here, nodes, walks=True)
         if not options:
+            blocked = self.blocked_note(here, nodes, short)
+            if blocked:
+                note = f"{note}. {blocked}" if note else blocked
             return Resolution(query, here, "no_route", goal=goal, goal_keys=goals, goal_nodes=nodes,
                               goal_tiles=tiles, note=note)
         return Resolution(query, here, "go", goal=goal, goal_keys=goals, goal_nodes=nodes, goal_tiles=tiles,
                           options=options, note=note)
+
+    def _renamed(self, q: str, town, by_name: dict, short) -> tuple[str, str] | None:
+        """A part name the texts gave and give no more (``Explorer.retired``, within ``RETIRED_ACTS`` acts), sent as
+        ``q`` (folded): (the name of the part that holds most of its ground now, or the map's name when the map is one
+        place now, and the sentence that says so, with no final full stop); None otherwise. WP7.71: a Silph Co. card
+        key shutter opened on 2F and its "north-west" and "middle" parts became "east" (Luna T17086); the next go_to
+        "Silph Co. - 2F (north-west part)" was refused as "not a place you have been to"."""
+        ex = self.explorer
+        book = self._book()
+        retired = getattr(ex, "retired", None)
+        if not retired or book is None:
+            return None
+        names = self.names()
+        for old, (key, tiles, act) in sorted(retired.items(), key=lambda r: -r[1][2]):
+            if ex.acts - act > RETIRED_ACTS or q not in (fold(old), fold(town(old))):
+                continue
+            plain = names.get(key)
+            if plain is None:
+                continue
+            new = plain
+            if self._known(key):
+                mp = book.of(key)
+                share = {p: len(mp.parts[p].tiles & tiles) for p in self._known(key)}
+                p = max(share, key=lambda p: (share[p], -p))
+                if not share[p]:
+                    continue
+                new = f"{plain} ({mp.parts[p].word})"
+            if new not in by_name:
+                continue
+            return new, f"{short(old)} is now part of {short(new)}: the ground there changed"
+        return None
+
+    # --- what stands in the way of a way used before (WP7.71) -------------------------------------
+
+    def blocked_note(self, here: str, goals, short=lambda n: n) -> str:
+        """For a go_to with no known way (``no_route``): when a way would be known but for still objects standing
+        now (a link ``closed_links_of`` leaves out, or two parts of a map that only objects split), one sentence
+        naming them on the fewest exits of such a way, with no final full stop ("On the ways you have used, the
+        small tree at (2,8) in Route 9 stands in the way"); "" otherwise, or when one of them has not been seen.
+        Never how to clear them."""
+        book = self._book()
+        if book is None or not hasattr(book, "split_by"):
+            return ""
+        start = self.node(here)
+        goals = set(goals)
+        edges: dict = {}
+        for n, outs in self._edges().items():
+            edges.setdefault(n, []).extend((m, c, None) for m, c in outs)
+        for key in sorted(self.explorer.maps):
+            for link in self.closed_links_of(key):
+                for src, dst, ghost in self._ghost_links(book, link):
+                    edges.setdefault(src, []).append((dst, 1, ghost))
+            mp, g = book.of(key), None
+            if mp is not None:
+                g = book.ground(key)
+            if mp is not None and g is not None:
+                for p in mp.parts:
+                    for q in mp.parts:
+                        if p.index != q.index and q.index not in p.reach \
+                                and g.part_of(min(p.tiles)) == g.part_of(min(q.tiles)) is not None:
+                            edges.setdefault((key, p.index), []).append(
+                                ((key, q.index), 0, ("split", key, p.index, q.index)))
+        best: dict = {start: (0, 0)}
+        back: dict = {}
+        heap = [(0, 0, _order(start), start)]
+        end = None
+        while heap:
+            cost, ghosts, _, n = heapq.heappop(heap)
+            if (cost, ghosts) != best.get(n):
+                continue
+            if n in goals:
+                end = n
+                break
+            for m, c, ghost in edges.get(n, ()):
+                nc = (cost + c, ghosts + (ghost is not None))
+                if m not in best or nc < best[m]:
+                    best[m] = nc
+                    back[m] = (n, ghost)
+                    heapq.heappush(heap, (nc[0], nc[1], _order(m), m))
+        if end is None:
+            return ""
+        found: list = []
+        n = end
+        while n in back:
+            n, ghost = back[n]
+            if ghost is not None:
+                found.append(ghost)
+        if not found:
+            return ""
+        names = []
+        for ghost in reversed(found):
+            words = self._ghost_words(book, ghost, short)
+            if words is None:
+                return ""
+            if words not in names:
+                names.append(words)
+        joined = names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
+        verb = "stands" if len(names) == 1 and " and " not in names[0] else "stand"
+        return f"On the ways you have used, {joined} {verb} in the way"
+
+    def _ghost_links(self, book, link: Link) -> list:
+        """(from node, to node, ghost) for a link shut by still objects: from the parts beside the ground it is used
+        from (or its own part), to the parts beside the ground it leads onto (or the part it leads into)."""
+        src_shut = all(book.closed(link.source, t, link.kind) for t in link.tiles)
+        srcs = [(n, None) for n in self._beside(book, link.source, link.tiles[0], link.kind)] if src_shut \
+            else [(link.node, None)]
+        found = book.arrival(link.source, link.tiles[0], link.kind, link.direction)
+        dst_shut = found is not None and found[0] == link.dest and book.closed(link.dest, found[1])
+        dsts = [(n, found[1]) for n in self._beside(book, link.dest, found[1], None)] if dst_shut \
+            else [(link.dest_node, None)]
+        out = []
+        for src, _ in srcs:
+            for dst, arrived in dsts:
+                ghost = ("link", link, src if src_shut else None, dst if dst_shut else None, arrived)
+                out.append((src, dst, ghost))
+        return out
+
+    @staticmethod
+    def _beside(book, key: str, tile, kind: str | None) -> list[tuple[str, int | None]]:
+        """The nodes of map ``key`` whose ground the ground at ``tile`` (shut off now) is part of, by the ground
+        alone: (key, None) for a map of one part."""
+        mp = book.of(key)
+        if mp is None:
+            return [(key, None)]
+        g, u = book.ground(key), book.use_tile(key, tile, kind)
+        if g is None or u is None:
+            return []
+        gp = g.part_of(u)
+        return [(key, p.index) for p in mp.parts if g.part_of(min(p.tiles)) == gp]
+
+    def _ghost_words(self, book, ghost, short) -> str | None:
+        """``the small tree at (2,8) in Route 9`` for one shut link or split of ``blocked_note``, or None."""
+        from harness.gen3.parts import _nearest, things_words
+        names = self.names()
+        if ghost[0] == "split":
+            _, key, p, q = ghost
+            mp = book.of(key)
+            a = min(mp.parts[p].tiles)
+            pairs = [(key, a, _nearest(mp.parts[q].tiles, a))]
+        else:
+            _, link, src, dst, arrived = ghost
+            pairs = []
+            if src is not None:
+                u = book.use_tile(link.source, link.tiles[0], link.kind)
+                pairs.append((link.source, u, self._partner(book, src, u)))
+            if dst is not None:
+                u = book.use_tile(link.dest, arrived, None)
+                pairs.append((link.dest, u, self._partner(book, dst, u)))
+        out = []
+        for key, a, b in pairs:
+            if a is None or b is None:
+                return None
+            tiles = book.split_by(key, a, b)
+            words = things_words(self.explorer, key, tiles) if tiles else None
+            if words is None:
+                return None
+            out.append(f"{words} in {short(names.get(key, key))}")
+        return " and ".join(out) if out else None
+
+    @staticmethod
+    def _partner(book, node: tuple[str, int | None], at) -> tuple[int, int] | None:
+        """The tile of ``node``'s ground nearest ``at``."""
+        from harness.gen3.parts import _nearest
+        key, p = node
+        mp = book.raw(key)
+        if mp is None or at is None or not mp.parts:
+            return None
+        part = mp.parts[p] if p is not None and 0 <= p < len(mp.parts) else max(mp.parts, key=lambda q: len(q.tiles))
+        return _nearest(part.tiles, at)
 
     def _ground(self, nodes) -> frozenset[tuple[str, int, int]]:
         """``Resolution.goal_tiles`` of ``nodes``: empty when one of them is a whole map (part None)."""

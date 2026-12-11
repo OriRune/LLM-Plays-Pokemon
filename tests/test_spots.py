@@ -148,15 +148,15 @@ def test_the_goals_place_leads_by_its_stamp_or_its_words_and_the_current_place_i
     # the stamp (about) says Lab, where (2,1) holds the boy; here (2,1) is off screen
     assert s.text("Find (2,1)", about="Town - Lab") == \
         "In Town - Lab, (2,1) is where you last saw the spiky-haired boy, not talked to yet. You are in Town now."
-    assert s.text("Find (2,1)", about="Town") == "Here in Town, (2,1) is off screen and has not been on screen yet. " \
-        "In Town - Lab, (2,1) is where you last saw the spiky-haired boy."
+    # since WP7.71 a tile of another place is named only when its thing leads here, or the text names that place
+    # (``Explorer.where_else(..., named=)``, which spots does not pass yet)
+    assert s.text("Find (2,1)", about="Town") == "Here in Town, (2,1) is off screen and has not been on screen yet."
     # what is here at the coordinates is kept when it is something (the fat man), after the goal's place
     assert s.text("Talk to the boy at (2,1) and (12,9) in Town - Lab") == \
         "In Town - Lab, (2,1) is where you last saw the spiky-haired boy, not talked to yet; (12,9) is outside it. " \
         "Here in Town, (12,9) is the fat man, not talked to yet."
     # a goal that names the current place stays here, with the other place after it
-    assert s.text("Talk to the boy at (2,1) in Town") == "Here in Town, (2,1) is off screen and has not been on screen yet. " \
-        "In Town - Lab, (2,1) is where you last saw the spiky-haired boy."
+    assert s.text("Talk to the boy at (2,1) in Town") == "Here in Town, (2,1) is off screen and has not been on screen yet."
     # a place named with coordinates that hold nothing there and are in this place: this place
     assert s.text("Go to the Lab by (12,10)") == "Here in Town, (12,10) is open ground."
 
@@ -252,8 +252,7 @@ def test_rom_viridian_city_signs_doors_people_and_another_place(bridge):
     assert a.spot_of("Talk to the woman at (20,13)") == \
         "Here in Viridian City, (20,13) is open ground with nobody on it; the woman is at (20,12)."
     assert a.spot_of("Talk to the gentleman at (12,5) in Viridian City") == \
-        "Here in Viridian City, (12,5) is off screen and has not been on screen yet. " \
-        "In Viridian City - Pokémon Center 1F, (12,5) is where you last saw the gentleman."
+        "Here in Viridian City, (12,5) is off screen and has not been on screen yet."     # WP7.71: no other place
     a = _adapter(bridge, "qwen36_turn200")
     assert a.spot_of("Talk to the worker at (2,10)") == LAB + "(2,10) is where you are standing; the worker is at (2,9)."
     assert a.spot_of("Talk to the scientist at (3,11)") == LAB + "(3,11) is the scientist, talked to once."
