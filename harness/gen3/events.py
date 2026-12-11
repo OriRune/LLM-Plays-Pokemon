@@ -496,7 +496,11 @@ class EventLog:
         """Names of items seen in the Key Items pocket at any reading (never saved, like ``_to_use``). Only
         such an item holds up a request: Oak's Parcel, a ticket, the Tea. Poké Balls or a Potion handed over
         are given to be used, so with them a request lapses as one that handed nothing over (Dec 8, 2026:
-        in the Codex Sol game Oak's "Get moving, you two." with the Poké Balls stood on 330 prompts)."""
+        in the Codex Sol game Oak's "Get moving, you two." with the Poké Balls stood on 330 prompts).
+        Saved since WP7.73 (``keys`` in the sidecar; older sidecars load without it)."""
+        self._plain: set[str] = set()
+        """Names of items seen in a pocket other than Key Items and the TM Case (saved as ``plain``, WP7.73):
+        such an item holds up no request even when the asking box names it."""
 
     def reset(self) -> None:
         self.__init__()
@@ -679,6 +683,8 @@ class EventLog:
                         case.add(it.name)
                     elif name == "Key Items":
                         keys.add(it.name)
+                    else:
+                        self._plain.add(it.name)
         party: dict[int, str] | None = {}
         for mon in facts.party:
             if mon.state == "empty":
@@ -878,16 +884,21 @@ class EventLog:
         of Dec 9 to 10, 2026 the Cinnabar request stood 2,000+ turns after the Meteorite was delivered,
         because the Tri-Pass and Town Map stayed in the bag, and the Fishing House's request stood 736+ turns
         on the Super Rod; the model made goals of both again (T19390, T21958, T22923)."""
-        keys = [x for x in e.handed if x in self._keys and x not in self._to_use]
-        if not keys:
+        handed = [x for x in e.handed if x not in self._to_use]
+        if not handed:
             return []
         boxes = _boxes(e.texts)
         i = _asking_box(e)
         box = _fold(boxes[i]) if i is not None else ""
-        named = [x for x in keys if _names_item(box, x)]
+        # WP7.73: the box's own words are matched over everything handed over, not only the key items
+        # read in this session: after a resume the Meteorite, delivered before the save, had never been
+        # read in the bag, so the request stood on the Tri-Pass and Town Map 3,249 turns later. An item
+        # read in another pocket (Poké Balls, a Potion) is given to be used, named or not.
+        named = [x for x in handed if _names_item(box, x) and x not in self._plain]
         if named:
             return named
-        return keys if _CARRY.search(box) else []
+        keys = [x for x in handed if x in self._keys]
+        return keys if keys and _CARRY.search(box) else []
 
     def asked_text(self) -> str | None:
         """What the game last asked or told the player to do, while it stands, in one or two lines
@@ -938,7 +949,9 @@ class EventLog:
         return {"acts": self.acts, "events": [e.to_json() for e in self.events],
                 "milestones": sorted(self.milestones),
                 **({"recent": [[a, list(b)] for a, b in self._recent]} if self._recent else {}),
-                **({"battle_said": sorted(self._said_in_battle)} if self._said_in_battle else {})}
+                **({"battle_said": sorted(self._said_in_battle)} if self._said_in_battle else {}),
+                **({"keys": sorted(self._keys)} if self._keys else {}),
+                **({"plain": sorted(self._plain)} if self._plain else {})}
 
     def load_json(self, data: dict[str, Any] | None) -> None:
         """Take a checkpoint's events: added to the live ones (a union by act and facts, in act
@@ -969,6 +982,8 @@ class EventLog:
         self._trim()
         self._recent = [(int(a), list(b)) for a, b in data.get("recent") or ()]
         self._said_in_battle = set(data.get("battle_said") or ())
+        self._keys |= set(data.get("keys") or ())             # absent before WP7.73
+        self._plain |= set(data.get("plain") or ())
 
 
 # --- raw story bytes -----------------------------------------------------------------------------

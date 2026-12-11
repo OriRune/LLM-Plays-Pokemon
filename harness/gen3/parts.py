@@ -134,13 +134,13 @@ from dataclasses import dataclass, field
 from typing import Callable
 
 from harness.gen3.pathfind import (
-    MOVING_TYPES, OBJECT_EVENT_TEMPLATES_COUNT, SB1_LOCATION, SB1_OBJECT_EVENT_TEMPLATES, TEMPLATE_ELEVATION,
+    MOVING_TYPES, OBJECT_EVENT_TEMPLATES_COUNT, PUSH_DEPTH, SB1_LOCATION, SB1_OBJECT_EVENT_TEMPLATES, TEMPLATE_ELEVATION,
     TEMPLATE_FLAG, TEMPLATE_GRAPHICS_ID, TEMPLATE_KIND, TEMPLATE_LOCAL_ID, TEMPLATE_MOVEMENT_TYPE, TEMPLATE_SIZE,
     TEMPLATE_X, GridTerrain, Terrain, _STAND, _steps_out, step_tiles,
 )
 from harness.gen3.reader import NUM_FLAG_BYTES, SB1_FLAGS
 from harness.gen3.tilemap import (
-    SPIN_STOP, DIRECTIONS, DOOR, MAPGRID_UNDEFINED, PRESS_WARP, STEP_WARP, CONNECTION_EAST, CONNECTION_NORTH,
+    BOULDER_WORD, SPIN_STOP, DIRECTIONS, DOOR, MAPGRID_UNDEFINED, PRESS_WARP, STEP_WARP, CONNECTION_EAST, CONNECTION_NORTH,
     CONNECTION_SOUTH, CONNECTION_WEST, EVENTS_WARP_COUNT, EVENTS_WARPS, FieldGrid, HEADER_EVENTS,
     HEADER_LAYOUT, MAP_OFFSET, WARP_EVENT_SIZE, _attributes, _behaviors, _field_tables, _warps,
 )
@@ -853,8 +853,12 @@ class PartsBook:
                  ground: Callable[[str], MapParts | None] | None = None,
                  standing: Callable[[str], dict] | None = None,
                  without: Callable[[str, frozenset], MapParts | None] | None = None,
-                 thing: Callable[[str, tuple[int, int]], str | None] | None = None):
+                 thing: Callable[[str, tuple[int, int]], str | None] | None = None,
+                 moved: Callable[[str, frozenset], MapParts | None] | None = None):
         self._source = source
+        self._moved = moved
+        """(map key, tiles closed by objects) -> the map's parts with exactly those object tiles closed (WP7.73:
+        a boulder pushed elsewhere, ``_push_clears``), or None (no such test)."""
         self._counters = counters
         self._lead = lead
         self.objects = objects
@@ -916,6 +920,10 @@ class PartsBook:
             return rom_parts(bridge, profile, key, objects.blocking(key) - gone, objects.live(key),
                              surf=book is not None and book.surf)
 
+        def moved(key: str, closed: frozenset) -> MapParts | None:
+            return rom_parts(bridge, profile, key, frozenset(closed), objects.live(key),
+                             surf=book is not None and book.surf)
+
         def thing(key: str, tile: tuple[int, int]) -> str | None:
             t = objects.standing(key).get(tuple(tile))
             if t is None:
@@ -927,7 +935,7 @@ class PartsBook:
                 return None
         book = cls(source, lead, objects, lambda key: same_map_warps(bridge, profile, key),
                    lambda key: dynamic_warps(bridge, profile, key), lambda key: rom_counters(bridge, profile, key),
-                   ground=ground, standing=objects.standing, without=without, thing=thing)
+                   ground=ground, standing=objects.standing, without=without, thing=thing, moved=moved)
         return book
 
     @classmethod
@@ -951,9 +959,13 @@ class PartsBook:
 
         def ground(key: str) -> MapParts | None:
             return compute_parts(key, terrains[key][0]) if key in terrains else None
+
+        def moved(key: str, closed: frozenset) -> MapParts | None:
+            return compute_parts(key, terrains[key][0], fixed=frozenset(closed)) if key in terrains else None
         return cls(without, lambda key, tile, side: leads.get((key, tuple(tile))), pads=pads, ground=ground,
                    standing=lambda key: dict(terrains[key][1]) if key in terrains else {}, without=without,
-                   thing=lambda key, tile: terrains[key][1].get(tuple(tile)) if key in terrains else None)
+                   thing=lambda key, tile: terrains[key][1].get(tuple(tile)) if key in terrains else None,
+                   moved=moved)
 
     def pads(self, key: str) -> dict[tuple[int, int], tuple[int, int]]:
         """``same_map_warps`` of map ``key`` (WP7.64): {} for made-up parts, or when it cannot be read."""
@@ -1062,13 +1074,58 @@ class PartsBook:
                     return False
                 pa, pb = mp.part_of(tuple(a)), mp.part_of(tuple(b))
                 return pa is not None and pa == pb
-            single = [t for t in found if joined({t})]
+            def pushed(t, gone) -> bool:
+                # WP7.73: a boulder splits the parts only when a push from the player's side clears the way
+                return not self.is_boulder(key, t) or self._push_clears(key, t, tuple(a), tuple(b), frozenset(gone))
+            single = [t for t in found if joined({t}) and pushed(t, ())]
             if single:
                 out = (min(single, key=lambda t: (abs(t[0] - a[0]) + abs(t[1] - a[1]), t[1], t[0])),)
-            elif joined(found):
+            elif joined(found) and all(pushed(t, set(found) - {t}) for t in found):
                 out = tuple(found)
         self._split_memo[memo_key] = out
         return out
+
+    def is_boulder(self, key: str, tile: tuple[int, int]) -> bool:
+        """The still object standing on ``tile`` of map ``key`` is a Strength boulder."""
+        return self.thing_word(key, tile) == BOULDER_WORD
+
+    def _push_clears(self, key: str, t: tuple[int, int], a: tuple[int, int], b: tuple[int, int],
+                     gone: frozenset = frozenset()) -> bool:
+        """Whether Strength pushes of the boulder on ``t`` from part ``a``'s side join ``a`` and ``b`` (WP7.73), with
+        the other still objects standing (but those of ``gone``): the parts' own form of ``pathfind.push_clears``. A
+        push needs the tile behind the boulder in the player's part (the parts computed with the boulder where it is)
+        and the tile ahead bare ground of some part, no warp and no object; the player is then on the boulder's old
+        tile. At most ``pathfind.PUSH_DEPTH`` pushes. Conservative: levels, closed edges and holes are not modelled, a
+        tile in no part (a pocket of under ``MIN_PART_TILES``) takes no boulder. Victory Road 1F's (4,12) is only
+        pushed into (4,11), where it still closes the one-tile gap: "joined only past the boulder" was not true."""
+        g = self.ground(key)
+        if g is None or self._moved is None:
+            return False
+        others = frozenset(self._standing(key)) - {t} - frozenset(gone)
+        queue = [(t, a, 0)]
+        seen = {(t, a)}
+        while queue:
+            q, p, n = queue.pop(0)
+            mp = self._moved(key, others | {q})
+            if mp is None:
+                continue
+            here = mp.part_of(p)
+            if here is None:
+                continue
+            for dx, dy in _NEIGHBOURS:
+                behind, ahead = (q[0] - dx, q[1] - dy), (q[0] + dx, q[1] + dy)
+                if mp.part_of(behind) != here or ahead in others or g.part_of(ahead) is None or ahead in mp.warps:
+                    continue
+                after = self._moved(key, others | {ahead})
+                if after is None:
+                    continue
+                pq, pb = after.part_of(q), after.part_of(b)
+                if pq is not None and pq == pb:
+                    return True
+                if n + 1 < PUSH_DEPTH and pq is not None and (ahead, q) not in seen:
+                    seen.add((ahead, q))
+                    queue.append((ahead, q, n + 1))
+        return False
 
     def thing_word(self, key: str, tile: tuple[int, int]) -> str | None:
         """The word for the still object standing on ``tile`` of map ``key`` ("small tree"), or None."""

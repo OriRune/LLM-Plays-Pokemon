@@ -503,6 +503,9 @@ class Spotter:
             except Exception:        # a made-up terrain (tests)
                 self._blockers[tile] = None
         why = self._blockers[tile]
+        if why is not None and why.reason == "boulder":       # WP7.73: in the way, and no push clears it
+            from harness.gen3.actions import boulder_words
+            return boulder_words(why.blockers or (why.near,))
         if why is None or why.near is None or why.on_target or len(why.blockers) > 1:
             return None
         found = sorted((p for p in self.m.people.values() if (p.x, p.y) == why.near and not p.gone),

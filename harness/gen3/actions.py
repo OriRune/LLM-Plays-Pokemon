@@ -6201,6 +6201,17 @@ def _one_blocker(what: tuple[str, str], tile: tuple[int, int], memory: "Explorer
     return f"{out}; {checked}" if checked else out
 
 
+def boulder_words(tiles) -> str:
+    """``the boulder at (4,12) closes the way, and pushing it cannot clear it`` (WP7.73, ``NoWay`` reason
+    ``boulder``): said of boulders no Strength push moves off the way (``pathfind.push_clears``), in place of
+    "is in the way", which the model had taken for a way past them."""
+    tiles = [t for t in tiles if t is not None]
+    if len(tiles) == 1:
+        return f"the boulder at ({tiles[0][0]},{tiles[0][1]}) closes the way, and pushing it cannot clear it"
+    names = [f"({x},{y})" for x, y in tiles]
+    return f"the boulders at {', '.join(names[:-1])} and {names[-1]} close the way, and pushing them cannot clear it"
+
+
 def _why_words(why: "pathfind.NoWay | None", tile: str | None) -> str:
     """Why no way was found, as the end of a sentence (``pathfind.why_no_way``); ``tile`` is the
     target's coordinates for a walk_to, None for the exit of a go_to."""
@@ -6218,6 +6229,8 @@ def _why_words(why: "pathfind.NoWay | None", tile: str | None) -> str:
         if why.near:
             return f": what stands at ({why.near[0]},{why.near[1]}) is in the way"
         return ": someone or something standing on the way blocks it"
+    if why.reason == "boulder":
+        return ": " + boulder_words(why.blockers or (why.near,))
     if why.reason == "closed_off":
         what = "that tile can be stood on, but " if tile is not None else ""
         if why.dark:         # WP7.62: the walks keep to the ground seen in the dark

@@ -1311,7 +1311,8 @@ def _fixed_bodies(g: FieldGrid) -> tuple:
                 or objects[base + OBJ_GRAPHICS_ID] not in FIXED_GFX:
             continue
         tile = tuple(v - MAP_OFFSET for v in struct.unpack_from("<hh", objects, base + OBJ_CURRENT))
-        bodies.append(Body(tile, tile, objects[base + OBJ_ELEVATION] & 0x0F, k))
+        bodies.append(Body(tile, tile, objects[base + OBJ_ELEVATION] & 0x0F, k,
+                           gfx=objects[base + OBJ_GRAPHICS_ID]))
     return tuple(bodies)
 
 

@@ -1,0 +1,981 @@
+{
+"turn": 24100,
+"events": {
+"acts": 24095,
+"events": [
+{
+"act": 20866,
+"place": "Cinnabar Island",
+"facts": [
+"the bag gained Meteorite",
+"the bag gained Tri-Pass",
+"the bag gained Town Map"
+],
+"kinds": [
+"item_gained",
+"item_gained",
+"item_gained"
+],
+"texts": [
+"BILL: Hey, you kept me waiting!\nReady to set sail to ONE ISLAND?",
+"Well, that's it.\nLet's go!",
+"Looks like my pal's boat arrived,\ntoo.",
+"He sent it specially here to\nCINNABAR to pick me up.",
+"BILL: Here we are!\nThis is ONE ISLAND.",
+"There are several islands around\nhere, and this is one of them.",
+"My friend CELIO sent the boat to\nfetch me here.",
+"He's in charge of the island's PC\nnetwork by his lonesome.",
+"…Why am I telling you this now?\nLet's just go see CELIO!",
+"BILL: Hey, there!\nCELIO!",
+"CELIO: BILL!\nI can't believe you came out here.",
+"BILL: Well, absolutely!\nHow's your research coming along?",
+"…Oh, wait a sec.",
+"RED, this is my buddy CELIO.\nHe's one dedicated PC MANIAC!",
+"CELIO, this is RED, a rising\ncontender as the POKéMON CHAMP!",
+"CELIO: That's really impressive.",
+"I hate to say it, but I have zero\naptitude for battling.",
+"Anyways, I'm glad to meet you.",
+"BILL: So, bring me up to speed.\nHow's your machine running?",
+"CELIO: It's running fine, but we're\ntoo remote out here.",
+"The PCs on this island just can't\nlink with your PC, BILL.",
+"BILL: Oh, yeah?\nOkay, let me take a look-see.",
+"…Hang on here…\nI think we can make it work.\nLet me help you, okay?",
+"RED, can I get you to wait for\nme just a bit?",
+"…Actually, can I get you to do\nme a favor?",
+"The island next to this one's\ncalled TWO ISLAND.",
+"There's a guy there that runs\na GAME CORNER.",
+"He has this thing for rare rocks\nand gems.",
+"We keep in touch, being fellow\nmaniacs.",
+"So, can I get you to deliver this\nMETEORITE to him?",
+"RED accepted the METEORITE\nfrom BILL.",
+"RED put the METEORITE\nin the KEY ITEMS POCKET.",
+"CELIO: RED, if you are going\nto TWO ISLAND, please take this.",
+"Obtained the TRI-PASS!",
+"RED put the TRI-PASS\nin the KEY ITEMS POCKET.",
+"It's a PASS for the ferry service\nserving the local islands.",
+"It will let you travel between the\nISLANDS ONE, TWO, and THREE.",
+"Oh, you should have this, too.",
+"RED received\na TOWN MAP!",
+"RED put the TOWN MAP\nin the KEY ITEMS POCKET.",
+"BILL: I'll catch you later!\nSay hi to the guy for me!"
+],
+"anchor": "Looks like my pal's boat arrived,\ntoo.",
+"open": false,
+"after": 1,
+"free_seen": true,
+"debug": {
+"flags": [
+"-FLAG_HIDE_CINNABAR_BILL",
+"+FLAG_HIDE_CINNABAR_POKECENTER_BILL",
+"+FLAG_HIDE_CINNABAR_BILL",
+"+FLAG_WORLD_MAP_ONE_ISLAND",
+"+FLAG_HIDE_ONE_ISLAND_BILL",
+"+FLAG_HIDE_TOWN_MAP",
+"+FLAG_SYS_SEVII_MAP_123",
+"+FLAG_SYS_PC_STORAGE_DISABLED"
+],
+"vars": [
+"VAR_MAP_SCENE_CINNABAR_ISLAND_2=2",
+"VAR_MAP_SCENE_ONE_ISLAND_HARBOR=1",
+"VAR_MAP_SCENE_ONE_ISLAND_HARBOR=2",
+"VAR_QLBAK_MAP_LAYOUT=230",
+"VAR_MAP_SCENE_ONE_ISLAND_HARBOR=3",
+"VAR_MAP_SCENE_PALLET_TOWN_RIVALS_HOUSE=2",
+"VAR_MAP_SCENE_ONE_ISLAND_POKEMON_CENTER_1F=1"
+]
+}
+},
+{
+"act": 22948,
+"place": "Victory Road - 1F",
+"facts": [
+"a scene played"
+],
+"kinds": [
+"scene"
+],
+"texts": [
+"It's a big boulder, but a POKéMON\nmay be able to push it aside.",
+"Would you like to use STRENGTH?",
+"VENUSAUR used STRENGTH!",
+"VENUSAUR's STRENGTH made it\npossible to move boulders around!"
+],
+"anchor": "VENUSAUR used STRENGTH!",
+"open": false,
+"after": 0,
+"debug": {
+"flags": [
+"+FLAG_SYS_USE_STRENGTH"
+]
+}
+},
+{
+"act": 22971,
+"place": "Victory Road - 1F",
+"facts": [
+"a scene played"
+],
+"kinds": [
+"scene"
+],
+"texts": [
+"It's a big boulder, but a POKéMON\nmay be able to push it aside.",
+"Would you like to use STRENGTH?",
+"VENUSAUR used STRENGTH!",
+"VENUSAUR's STRENGTH made it\npossible to move boulders around!"
+],
+"anchor": "VENUSAUR used STRENGTH!",
+"open": false,
+"after": 0,
+"debug": {
+"flags": [
+"+FLAG_SYS_USE_STRENGTH"
+]
+}
+},
+{
+"act": 23018,
+"place": "Victory Road - 1F",
+"facts": [
+"a scene played"
+],
+"kinds": [
+"scene"
+],
+"texts": [
+"It's a big boulder, but a POKéMON\nmay be able to push it aside.",
+"Would you like to use STRENGTH?",
+"VENUSAUR used STRENGTH!",
+"VENUSAUR's STRENGTH made it\npossible to move boulders around!"
+],
+"anchor": "VENUSAUR used STRENGTH!",
+"open": false,
+"after": 0,
+"debug": {
+"flags": [
+"+FLAG_SYS_USE_STRENGTH"
+]
+}
+},
+{
+"act": 23044,
+"place": "Victory Road - 1F",
+"facts": [
+"a scene played"
+],
+"kinds": [
+"scene"
+],
+"texts": [
+"It's a big boulder, but a POKéMON\nmay be able to push it aside.",
+"Would you like to use STRENGTH?",
+"VENUSAUR used STRENGTH!",
+"VENUSAUR's STRENGTH made it\npossible to move boulders around!"
+],
+"anchor": "VENUSAUR used STRENGTH!",
+"open": false,
+"after": 0,
+"debug": {
+"flags": [
+"+FLAG_SYS_USE_STRENGTH"
+]
+}
+},
+{
+"act": 23111,
+"place": "Victory Road - 1F",
+"facts": [
+"a scene played"
+],
+"kinds": [
+"scene"
+],
+"texts": [
+"It's a big boulder, but a POKéMON\nmay be able to push it aside.",
+"Would you like to use STRENGTH?",
+"VENUSAUR used STRENGTH!",
+"VENUSAUR's STRENGTH made it\npossible to move boulders around!"
+],
+"anchor": "VENUSAUR used STRENGTH!",
+"open": false,
+"after": 0,
+"debug": {
+"flags": [
+"+FLAG_SYS_USE_STRENGTH"
+]
+}
+},
+{
+"act": 23155,
+"place": "Victory Road - 1F",
+"facts": [
+"a scene played"
+],
+"kinds": [
+"scene"
+],
+"texts": [
+"It's a big boulder, but a POKéMON\nmay be able to push it aside.",
+"Would you like to use STRENGTH?",
+"VENUSAUR used STRENGTH!",
+"VENUSAUR's STRENGTH made it\npossible to move boulders around!"
+],
+"anchor": "VENUSAUR used STRENGTH!",
+"open": false,
+"after": 0,
+"debug": {
+"flags": [
+"+FLAG_SYS_USE_STRENGTH"
+]
+}
+},
+{
+"act": 23202,
+"place": "Victory Road - 1F",
+"facts": [
+"a scene played"
+],
+"kinds": [
+"scene"
+],
+"texts": [
+"It's a big boulder, but a POKéMON\nmay be able to push it aside.",
+"Would you like to use STRENGTH?",
+"VENUSAUR used STRENGTH!",
+"VENUSAUR's STRENGTH made it\npossible to move boulders around!"
+],
+"anchor": "VENUSAUR used STRENGTH!",
+"open": false,
+"after": 0,
+"debug": {
+"flags": [
+"+FLAG_SYS_USE_STRENGTH"
+]
+}
+},
+{
+"act": 23240,
+"place": "Victory Road - 1F",
+"facts": [
+"a scene played"
+],
+"kinds": [
+"scene"
+],
+"texts": [
+"It's a big boulder, but a POKéMON\nmay be able to push it aside.",
+"Would you like to use STRENGTH?",
+"VENUSAUR used STRENGTH!",
+"VENUSAUR's STRENGTH made it\npossible to move boulders around!"
+],
+"anchor": "VENUSAUR used STRENGTH!",
+"open": false,
+"after": 0,
+"debug": {
+"flags": [
+"+FLAG_SYS_USE_STRENGTH"
+]
+}
+},
+{
+"act": 23261,
+"place": "Victory Road - 1F",
+"facts": [
+"a scene played"
+],
+"kinds": [
+"scene"
+],
+"texts": [
+"It's a big boulder, but a POKéMON\nmay be able to push it aside.",
+"Would you like to use STRENGTH?",
+"VENUSAUR used STRENGTH!",
+"VENUSAUR's STRENGTH made it\npossible to move boulders around!"
+],
+"anchor": "VENUSAUR used STRENGTH!",
+"open": false,
+"after": 0,
+"debug": {
+"flags": [
+"+FLAG_SYS_USE_STRENGTH"
+]
+}
+},
+{
+"act": 23275,
+"place": "Victory Road - 1F",
+"facts": [
+"a scene played"
+],
+"kinds": [
+"scene"
+],
+"texts": [
+"It's a big boulder, but a POKéMON\nmay be able to push it aside.",
+"Would you like to use STRENGTH?",
+"VENUSAUR used STRENGTH!",
+"VENUSAUR's STRENGTH made it\npossible to move boulders around!"
+],
+"anchor": "VENUSAUR used STRENGTH!",
+"open": false,
+"after": 0,
+"debug": {
+"flags": [
+"+FLAG_SYS_USE_STRENGTH"
+]
+}
+},
+{
+"act": 23388,
+"place": "Victory Road - 1F",
+"facts": [
+"you lost a battle against a trainer's Raticate Lv 42, Charmeleon Lv 42 and Charizard Lv 42: your Venusaur, Diglett, Horsea, Magikarp and Pidgey fainted"
+],
+"kinds": [
+"lost"
+],
+"texts": [
+"Foe CHARIZARD used\nFLAMETHROWER!",
+"It's not very effective…",
+"HORSEA\nfainted!",
+"Go for it, MAGIKARP!",
+"Foe CHARIZARD's health is\nsapped by LEECH SEED!",
+"Foe CHARIZARD used\nWING ATTACK!",
+"MAGIKARP\nfainted!",
+"Your foe's weak!\nGet 'em, PIDGEY!",
+"Foe CHARIZARD's health is\nsapped by LEECH SEED!",
+"Foe CHARIZARD\nfainted!",
+"PIDGEY gained\n1881 EXP. Points!",
+"PIDGEY grew to\nLV. 17!",
+"MAX. HP +1\nATTACK +1\nDEFENSE +1\nSP. ATK +0\nSP. DEF +0\nSPEED +1",
+"MAX. HP 42\nATTACK 24\nDEFENSE 23\nSP. ATK 19\nSP. DEF 18\nSPEED 25",
+"PIDGEY grew to\nLV. 18!",
+"MAX. HP +2\nATTACK +1\nDEFENSE +1\nSP. ATK +1\nSP. DEF +1\nSPEED +1",
+"MAX. HP 44\nATTACK 25\nDEFENSE 24\nSP. ATK 20\nSP. DEF 19\nSPEED 26",
+"COOLTRAINER ROLANDO sent\nout IVYSAUR!",
+"Foe IVYSAUR used\nRAZOR LEAF!",
+"It's not very effective…",
+"PIDGEY\nfainted!",
+"RED is out of\nusable POKéMON!",
+"Player lost against\nCOOLTRAINER ROLANDO!",
+"RED paid ¥9600 as the prize\nmoney…",
+"… … … …",
+"RED whited out!",
+"RED scurried to a POKéMON CENTER,\nprotecting the exhausted and fainted\nPOKéMON from further harm…",
+"First, you should restore your\nPOKéMON to full health.",
+"Your POKéMON have been healed\nto perfect health.",
+"We hope you excel!"
+],
+"anchor": "RED scurried to a POKéMON CENTER,\nprotecting the exhausted and fainted\nPOKéMON from further harm…",
+"open": false,
+"after": 0,
+"free_seen": true,
+"debug": {
+"flags": [
+"-FLAG_SYS_USE_STRENGTH",
+"-FLAG_SYS_QL_DEPARTED"
+],
+"vars": [
+"VAR_QL_ENTRANCE=0"
+]
+},
+"battle_texts": [
+"Foe CHARIZARD used\nFLAMETHROWER!",
+"It's not very effective…",
+"HORSEA\nfainted!",
+"Go for it, MAGIKARP!",
+"Foe CHARIZARD's health is\nsapped by LEECH SEED!",
+"Foe CHARIZARD used\nWING ATTACK!",
+"MAGIKARP\nfainted!",
+"Your foe's weak!\nGet 'em, PIDGEY!",
+"Foe CHARIZARD\nfainted!",
+"PIDGEY gained\n1881 EXP. Points!",
+"PIDGEY grew to\nLV. 17!",
+"MAX. HP +1\nATTACK +1\nDEFENSE +1\nSP. ATK +0\nSP. DEF +0\nSPEED +1",
+"MAX. HP 42\nATTACK 24\nDEFENSE 23\nSP. ATK 19\nSP. DEF 18\nSPEED 25",
+"PIDGEY grew to\nLV. 18!",
+"MAX. HP +2\nATTACK +1\nDEFENSE +1\nSP. ATK +1\nSP. DEF +1\nSPEED +1",
+"MAX. HP 44\nATTACK 25\nDEFENSE 24\nSP. ATK 20\nSP. DEF 19\nSPEED 26",
+"COOLTRAINER ROLANDO sent\nout IVYSAUR!",
+"Foe IVYSAUR used\nRAZOR LEAF!",
+"PIDGEY\nfainted!",
+"RED is out of\nusable POKéMON!",
+"Player lost against\nCOOLTRAINER ROLANDO!",
+"RED paid ¥9600 as the prize\nmoney…",
+"… … … …",
+"RED whited out!"
+]
+},
+{
+"act": 23449,
+"place": "Victory Road - 1F",
+"facts": [
+"a scene played"
+],
+"kinds": [
+"scene"
+],
+"texts": [
+"It's a big boulder, but a POKéMON\nmay be able to push it aside.",
+"Would you like to use STRENGTH?",
+"VENUSAUR used STRENGTH!",
+"VENUSAUR's STRENGTH made it\npossible to move boulders around!"
+],
+"anchor": "VENUSAUR used STRENGTH!",
+"open": false,
+"after": 0,
+"debug": {
+"flags": [
+"+FLAG_SYS_USE_STRENGTH"
+]
+}
+},
+{
+"act": 23467,
+"place": "Victory Road - 1F",
+"facts": [
+"a scene played"
+],
+"kinds": [
+"scene"
+],
+"texts": [
+"It's a big boulder, but a POKéMON\nmay be able to push it aside.",
+"Would you like to use STRENGTH?",
+"VENUSAUR used STRENGTH!",
+"VENUSAUR's STRENGTH made it\npossible to move boulders around!"
+],
+"anchor": "VENUSAUR used STRENGTH!",
+"open": false,
+"after": 0,
+"debug": {
+"flags": [
+"+FLAG_SYS_USE_STRENGTH"
+]
+}
+},
+{
+"act": 23487,
+"place": "Victory Road - 1F",
+"facts": [
+"a scene played"
+],
+"kinds": [
+"scene"
+],
+"texts": [
+"It's a big boulder, but a POKéMON\nmay be able to push it aside.",
+"Would you like to use STRENGTH?",
+"VENUSAUR used STRENGTH!",
+"VENUSAUR's STRENGTH made it\npossible to move boulders around!"
+],
+"anchor": "VENUSAUR used STRENGTH!",
+"open": false,
+"after": 0,
+"debug": {
+"flags": [
+"+FLAG_SYS_USE_STRENGTH"
+]
+}
+},
+{
+"act": 23579,
+"place": "Victory Road - 1F",
+"facts": [
+"a scene played"
+],
+"kinds": [
+"scene"
+],
+"texts": [
+"It's a big boulder, but a POKéMON\nmay be able to push it aside.",
+"Would you like to use STRENGTH?",
+"VENUSAUR used STRENGTH!",
+"VENUSAUR's STRENGTH made it\npossible to move boulders around!"
+],
+"anchor": "VENUSAUR used STRENGTH!",
+"open": false,
+"after": 0,
+"debug": {
+"flags": [
+"+FLAG_SYS_USE_STRENGTH"
+]
+}
+},
+{
+"act": 23635,
+"place": "Victory Road - 1F",
+"facts": [
+"a scene played"
+],
+"kinds": [
+"scene"
+],
+"texts": [
+"It's a big boulder, but a POKéMON\nmay be able to push it aside.",
+"Would you like to use STRENGTH?",
+"VENUSAUR used STRENGTH!",
+"VENUSAUR's STRENGTH made it\npossible to move boulders around!"
+],
+"anchor": "VENUSAUR used STRENGTH!",
+"open": false,
+"after": 0,
+"debug": {
+"flags": [
+"+FLAG_SYS_USE_STRENGTH"
+]
+}
+},
+{
+"act": 23682,
+"place": "Victory Road - 1F",
+"facts": [
+"you lost a battle against a trainer's Raticate Lv 42, Charmeleon Lv 42 and Charizard Lv 42: your Horsea, Venusaur, Pidgey, Magikarp and Diglett fainted"
+],
+"kinds": [
+"lost"
+],
+"texts": [
+"Foe CHARIZARD used\nFLAMETHROWER!",
+"PIDGEY\nfainted!",
+"Do it! MAGIKARP!",
+"Foe CHARIZARD used\nWING ATTACK!",
+"MAGIKARP\nfainted!",
+"Do it! DIGLETT!",
+"Foe CHARIZARD used\nWING ATTACK!",
+"DIGLETT\nfainted!",
+"RED is out of\nusable POKéMON!",
+"Player lost against\nCOOLTRAINER ROLANDO!",
+"RED paid ¥9720 as the prize\nmoney…",
+"… … … …",
+"RED whited out!",
+"RED scurried to a POKéMON CENTER,\nprotecting the exhausted and fainted\nPOKéMON from further harm…",
+"First, you should restore your\nPOKéMON to full health.",
+"Your POKéMON have been healed\nto perfect health.",
+"We hope you excel!"
+],
+"anchor": "RED scurried to a POKéMON CENTER,\nprotecting the exhausted and fainted\nPOKéMON from further harm…",
+"open": false,
+"after": 0,
+"free_seen": true,
+"debug": {
+"flags": [
+"-FLAG_SYS_USE_STRENGTH",
+"-FLAG_SYS_QL_DEPARTED"
+],
+"vars": [
+"VAR_QL_ENTRANCE=0"
+]
+},
+"battle_texts": [
+"Foe CHARIZARD used\nFLAMETHROWER!",
+"PIDGEY\nfainted!",
+"Do it! MAGIKARP!",
+"Foe CHARIZARD used\nWING ATTACK!",
+"MAGIKARP\nfainted!",
+"Do it! DIGLETT!",
+"DIGLETT\nfainted!",
+"RED is out of\nusable POKéMON!",
+"Player lost against\nCOOLTRAINER ROLANDO!",
+"RED paid ¥9720 as the prize\nmoney…",
+"… … … …",
+"RED whited out!"
+]
+},
+{
+"act": 23724,
+"place": "Victory Road - 1F",
+"facts": [
+"a scene played"
+],
+"kinds": [
+"scene"
+],
+"texts": [
+"Wild MACHOP appeared!",
+"Go! VENUSAUR!",
+"Got away safely!",
+"It's a big boulder, but a POKéMON\nmay be able to push it aside.",
+"Would you like to use STRENGTH?",
+"VENUSAUR used STRENGTH!",
+"VENUSAUR's STRENGTH made it\npossible to move boulders around!"
+],
+"anchor": "VENUSAUR used STRENGTH!",
+"open": false,
+"after": 0,
+"debug": {
+"flags": [
+"+FLAG_SYS_USE_STRENGTH"
+]
+},
+"battle_texts": [
+"Wild MACHOP appeared!",
+"Go! VENUSAUR!",
+"Got away safely!"
+]
+},
+{
+"act": 23739,
+"place": "Victory Road - 1F",
+"facts": [
+"a scene played"
+],
+"kinds": [
+"scene"
+],
+"texts": [
+"VENUSAUR used STRENGTH!",
+"VENUSAUR's STRENGTH made it\npossible to move boulders around!"
+],
+"anchor": "VENUSAUR used STRENGTH!",
+"open": false,
+"after": 0,
+"debug": {
+"flags": [
+"+FLAG_SYS_USE_STRENGTH"
+]
+}
+},
+{
+"act": 23774,
+"place": "Victory Road - 1F",
+"facts": [
+"a scene played"
+],
+"kinds": [
+"scene"
+],
+"texts": [
+"It's a big boulder, but a POKéMON\nmay be able to push it aside.",
+"Would you like to use STRENGTH?",
+"VENUSAUR used STRENGTH!",
+"VENUSAUR's STRENGTH made it\npossible to move boulders around!"
+],
+"anchor": "VENUSAUR used STRENGTH!",
+"open": false,
+"after": 0,
+"debug": {
+"flags": [
+"+FLAG_SYS_USE_STRENGTH"
+]
+}
+},
+{
+"act": 23789,
+"place": "Victory Road - 1F",
+"facts": [
+"a scene played"
+],
+"kinds": [
+"scene"
+],
+"texts": [
+"It's a big boulder, but a POKéMON\nmay be able to push it aside.",
+"Would you like to use STRENGTH?",
+"VENUSAUR used STRENGTH!",
+"VENUSAUR's STRENGTH made it\npossible to move boulders around!"
+],
+"anchor": "VENUSAUR used STRENGTH!",
+"open": false,
+"after": 0,
+"debug": {
+"flags": [
+"+FLAG_SYS_USE_STRENGTH"
+]
+}
+},
+{
+"act": 23866,
+"place": "Victory Road - 1F",
+"facts": [
+"a scene played"
+],
+"kinds": [
+"scene"
+],
+"texts": [
+"It's a big boulder, but a POKéMON\nmay be able to push it aside.",
+"Would you like to use STRENGTH?",
+"VENUSAUR used STRENGTH!",
+"VENUSAUR's STRENGTH made it\npossible to move boulders around!"
+],
+"anchor": "VENUSAUR used STRENGTH!",
+"open": false,
+"after": 0,
+"debug": {
+"flags": [
+"+FLAG_SYS_USE_STRENGTH"
+]
+}
+},
+{
+"act": 23940,
+"place": "Victory Road - 1F",
+"facts": [
+"a scene played"
+],
+"kinds": [
+"scene"
+],
+"texts": [
+"It's a big boulder, but a POKéMON\nmay be able to push it aside.",
+"Would you like to use STRENGTH?",
+"VENUSAUR used STRENGTH!",
+"VENUSAUR's STRENGTH made it\npossible to move boulders around!"
+],
+"anchor": "VENUSAUR used STRENGTH!",
+"open": false,
+"after": 0,
+"debug": {
+"flags": [
+"+FLAG_SYS_USE_STRENGTH"
+]
+}
+},
+{
+"act": 23971,
+"place": "Victory Road - 1F",
+"facts": [
+"a scene played"
+],
+"kinds": [
+"scene"
+],
+"texts": [
+"It's a big boulder, but a POKéMON\nmay be able to push it aside.",
+"Would you like to use STRENGTH?",
+"VENUSAUR used STRENGTH!",
+"VENUSAUR's STRENGTH made it\npossible to move boulders around!"
+],
+"anchor": "VENUSAUR used STRENGTH!",
+"open": false,
+"after": 0,
+"debug": {
+"flags": [
+"+FLAG_SYS_USE_STRENGTH"
+]
+}
+},
+{
+"act": 23991,
+"place": "Victory Road - 1F",
+"facts": [
+"a scene played"
+],
+"kinds": [
+"scene"
+],
+"texts": [
+"It's a big boulder, but a POKéMON\nmay be able to push it aside.",
+"Would you like to use STRENGTH?",
+"VENUSAUR used STRENGTH!",
+"VENUSAUR's STRENGTH made it\npossible to move boulders around!"
+],
+"anchor": "VENUSAUR used STRENGTH!",
+"open": false,
+"after": 0,
+"debug": {
+"flags": [
+"+FLAG_SYS_USE_STRENGTH"
+]
+}
+},
+{
+"act": 24002,
+"place": "Victory Road - 1F",
+"facts": [
+"a scene played"
+],
+"kinds": [
+"scene"
+],
+"texts": [
+"It's a big boulder, but a POKéMON\nmay be able to push it aside.",
+"Would you like to use STRENGTH?",
+"VENUSAUR used STRENGTH!",
+"VENUSAUR's STRENGTH made it\npossible to move boulders around!"
+],
+"anchor": "VENUSAUR used STRENGTH!",
+"open": false,
+"after": 0,
+"debug": {
+"flags": [
+"+FLAG_SYS_USE_STRENGTH"
+]
+}
+},
+{
+"act": 24040,
+"place": "Victory Road - 1F",
+"facts": [
+"a scene played"
+],
+"kinds": [
+"scene"
+],
+"texts": [
+"It's a big boulder, but a POKéMON\nmay be able to push it aside.",
+"Would you like to use STRENGTH?",
+"VENUSAUR used STRENGTH!",
+"VENUSAUR's STRENGTH made it\npossible to move boulders around!"
+],
+"anchor": "VENUSAUR used STRENGTH!",
+"open": false,
+"after": 0,
+"debug": {
+"flags": [
+"+FLAG_SYS_USE_STRENGTH"
+]
+}
+},
+{
+"act": 24049,
+"place": "Victory Road - 1F",
+"facts": [
+"a scene played"
+],
+"kinds": [
+"scene"
+],
+"texts": [
+"It's a big boulder, but a POKéMON\nmay be able to push it aside.",
+"Would you like to use STRENGTH?",
+"VENUSAUR used STRENGTH!",
+"VENUSAUR's STRENGTH made it\npossible to move boulders around!"
+],
+"anchor": "VENUSAUR used STRENGTH!",
+"open": false,
+"after": 0,
+"debug": {
+"flags": [
+"+FLAG_SYS_USE_STRENGTH"
+]
+}
+},
+{
+"act": 24083,
+"place": "Victory Road - 1F",
+"facts": [
+"a scene played"
+],
+"kinds": [
+"scene"
+],
+"texts": [
+"It's a big boulder, but a POKéMON\nmay be able to push it aside.",
+"Would you like to use STRENGTH?",
+"VENUSAUR used STRENGTH!",
+"VENUSAUR's STRENGTH made it\npossible to move boulders around!"
+],
+"anchor": "VENUSAUR used STRENGTH!",
+"open": false,
+"after": 0,
+"debug": {
+"flags": [
+"+FLAG_SYS_USE_STRENGTH"
+]
+}
+}
+],
+"milestones": [
+"boulder_badge",
+"left_house",
+"parcel_obtained",
+"pokedex_obtained",
+"reached_pewter_city",
+"reached_viridian_city",
+"rival_battle_done",
+"starter_obtained"
+]
+},
+"bag": {
+"Items": [
+"Antidote",
+"Moon Stone",
+"Star Piece",
+"Rare Candy",
+"Nugget",
+"Stardust",
+"X Defend",
+"X Attack",
+"Parlyz Heal",
+"Burn Heal",
+"Max Ether",
+"Zinc",
+"Awakening",
+"X Accuracy",
+"Blackglasses",
+"X Speed",
+"Calcium",
+"Iron",
+"Leaf Stone",
+"Quick Claw",
+"Ice Heal",
+"Big Pearl",
+"Water Stone",
+"Revive",
+"Carbos",
+"Escape Rope",
+"Protein",
+"Full Heal"
+],
+"Key Items": [
+"Teachy TV",
+"TM Case",
+"Fame Checker",
+"S.S. Ticket",
+"Old Rod",
+"Bicycle",
+"Vs Seeker",
+"Card Key",
+"Lift Key",
+"Silph Scope",
+"Poké Flute",
+"Super Rod",
+"Good Rod",
+"Secret Key",
+"Tri-Pass",
+"Town Map",
+"Berry Pouch"
+],
+"Poké Balls": [
+"Ultra Ball"
+],
+"TM Case": [
+"HM01 Cut",
+"HM02 Fly",
+"HM03 Surf",
+"HM04 Strength",
+"TM03 Water Pulse",
+"TM04 Calm Mind",
+"TM05 Roar",
+"TM06 Toxic",
+"TM08 Bulk Up",
+"TM09 Bullet Seed",
+"TM11 Sunny Day",
+"TM12 Taunt",
+"TM19 Giga Drain",
+"TM21 Frustration",
+"TM27 Return",
+"TM28 Dig",
+"TM31 Brick Break",
+"TM32 Double Team",
+"TM34 Shock Wave",
+"TM39 Rock Tomb",
+"TM40 Aerial Ace",
+"TM41 Torment",
+"TM43 Secret Power",
+"TM44 Rest",
+"TM45 Attract",
+"TM46 Thief",
+"TM49 Snatch",
+"TM14 Blizzard",
+"TM22 Solarbeam",
+"TM38 Fire Blast",
+"TM26 Earthquake"
+],
+"Berry Pouch": [
+"Iapapa Berry"
+]
+}
+}

@@ -149,7 +149,7 @@ from dataclasses import dataclass, field
 from harness.gen3.tilemap import (
     BLOCKED, CONNECTION_EAST, CONNECTION_NORTH, CONNECTION_SOUTH, CONNECTION_WEST, COUNTER, DIRECTIONS, DOOR, GRASS,
     LEDGE, MAP_OFFSET, OBJ_CURRENT, OBJ_ELEVATION,
-    AVATAR_OBJECT_ID, OBJ_FLAGS0, OBJ_FLAGS2, OBJ_LOCAL_ID, OBJ_MAP_GROUP, OBJ_MAP_NUM, OBJ_PREVIOUS, OBJECT_EVENT_SIZE, OBJECT_EVENTS_COUNT, OPEN, PRESS_WARP,
+    AVATAR_OBJECT_ID, OBJ_FLAGS0, OBJ_FLAGS2, OBJ_GRAPHICS_ID, OBJ_LOCAL_ID, OBJ_MAP_GROUP, OBJ_MAP_NUM, OBJ_PREVIOUS, OBJECT_EVENT_SIZE, OBJECT_EVENTS_COUNT, OPEN, PRESS_WARP,
     SB1_POS, SIDE, SIGN, SPIN_STOP, STEP_WARP, WATER, VIEW_DOWN, VIEW_LEFT, VIEW_RIGHT, VIEW_UP, FieldGrid, sign_events,
     sign_sides,
 )
@@ -189,6 +189,9 @@ TEMPLATE_FLAG = 0x14             # u16 flagId: set means hidden (TrySpawnObjectE
 #: OBJ_EVENT_GFX_CUT_TREE, OBJ_EVENT_GFX_ROCK_SMASH_ROCK, OBJ_EVENT_GFX_PUSHABLE_BOULDER
 #: (include/constants/event_objects.h): objects that never walk away (WP2.17, ``Body.fixed``)
 FIXED_GFX = frozenset({95, 96, 97})
+BOULDER_GFX = 97                 # OBJ_EVENT_GFX_PUSHABLE_BOULDER
+PUSH_DEPTH = 4
+"""``push_clears`` tries at most this many Strength pushes in a row (WP7.73)."""
 #: The movement types that take an object off its tile (include/constants/event_object_movement.h):
 #: MOVEMENT_TYPE_WANDER_AROUND to _WANDER_RIGHT_AND_LEFT (0x02..0x06), _WALK_UP_AND_DOWN to
 #: _WALK_SEQUENCE_RIGHT_DOWN_LEFT_UP (0x19..0x34), _COPY_PLAYER* (0x35..0x38, 0x3B..0x3E) and
@@ -218,7 +221,8 @@ class Body:
     WP7.38)."""
     gfx: int = field(default=-1, compare=False)
     """The template's ``graphicsId`` for an object of ``Terrain.soft`` (``read_unloaded``), -1 otherwise: what an
-    object off the screen is, for "a small tree is on (16,62)" (WP7.66)."""
+    object off the screen is, for "a small tree is on (16,62)" (WP7.66). Since WP7.73 also the loaded object's
+    ``graphicsId`` (``read_bodies``, ``tilemap._fixed_bodies``), so a boulder is known as one (``BOULDER_GFX``)."""
 
 
 def body_of(bodies, slot: int) -> Body | None:
@@ -391,7 +395,7 @@ def read_bodies(bridge, profile) -> tuple[tuple[Body, ...], int]:
         cx, cy = struct.unpack_from("<hh", raw, base + OBJ_CURRENT)
         px, py = struct.unpack_from("<hh", raw, base + OBJ_PREVIOUS)
         out.append(Body((cx - MAP_OFFSET, cy - MAP_OFFSET), (px - MAP_OFFSET, py - MAP_OFFSET),
-                        raw[base + OBJ_ELEVATION] & 0x0F, k))
+                        raw[base + OBJ_ELEVATION] & 0x0F, k, gfx=raw[base + OBJ_GRAPHICS_ID]))
     return tuple(out), raw[me * OBJECT_EVENT_SIZE + OBJ_ELEVATION] & 0x0F
 
 
@@ -1046,7 +1050,9 @@ stood on for one that can be reached."""
 class NoWay:
     """Why ``plan`` found no walk to a target (``why_no_way``)."""
     reason: str
-    """``people``: a walk would be found if nobody stood where they stand now. ``not_standable``:
+    """``people``: a walk would be found if nobody stood where they stand now. ``boulder`` (WP7.73): only
+    boulders stand in the way (``near``, and ``blockers`` when two or more), and no push of one opens it
+    (``push_clears``: Victory Road 1F's (4,12), which a push only moves into the gap's other tile). ``not_standable``:
     the target cannot be stood on and no tile beside it can be reached. ``closed_off``: the target
     can be stood on (or gone through), but nothing on this map connects it to the player."""
     near: tuple[int, int] | None = None
@@ -1062,7 +1068,7 @@ class NoWay:
     slope: bool = False
     """``not_standable``: the target is Cycling Road slope ground a bike let go on rolls down from (WP7.63)."""
     blockers: tuple[tuple[int, int], ...] = ()
-    """``people``: every one whose absence alone opens the way (WP7.66), those that never walk away
+    """``people`` (and ``boulder``): every one whose absence alone opens the way (WP7.66), those that never walk away
     (``Body.fixed``) first, then in ``bodies`` order; ``near`` is the first. Set only when there are two or
     more such (one is ``near`` alone, as before). A caller may reorder them (``Executor._why``)."""
     words: tuple[str, ...] = ()
@@ -1120,20 +1126,69 @@ def _people_in_way(terrain: Terrain, start: tuple[int, int], elevation: int,
             # Every one whose absence alone opens the way (WP7.66: on Route 25 the item ball (26,2) is
             # reached past the beaten camper at (28,4) or past the small tree at (30,3); only the camper
             # was named, on 46 walks over 85 turns of the Luna game). Fixed ones (a tree, a rock) first.
-            alone = []
+            alone, stuck = [], []
             for body in sorted(bodies, key=lambda b: not b.fixed):
-                if body.current == target or any(b.current == body.current for b in alone):
+                if body.current == target or any(b.current == body.current for b in alone + stuck):
                     continue
                 terrain.bodies = tuple(b for b in bodies if b is not body)
                 if _search(terrain, start, elevation, target, None, None) is not None:
                     if body.previous == target:        # stepping off the target itself: that is the answer
                         return NoWay("people", body.current, on_target=True)
+                    if body.gfx == BOULDER_GFX and not push_clears(terrain, start, elevation, body,
+                                                                    tuple(b for b in bodies if b is not body), target):
+                        stuck.append(body)             # WP7.73: in the way, but no push moves it off the way
+                        continue
                     alone.append(body)
             if alone:
                 return NoWay("people", alone[0].current,
                              blockers=tuple(b.current for b in alone) if len(alone) > 1 else ())
+            if stuck:
+                return NoWay("boulder", stuck[0].current,
+                             blockers=tuple(b.current for b in stuck) if len(stuck) > 1 else ())
             return NoWay("people")
         return None
+    finally:
+        terrain.bodies = original
+
+
+def push_clears(terrain: Terrain, start: tuple[int, int], elevation: int, boulder: Body,
+                others: tuple[Body, ...], target: tuple[int, int], depth: int = PUSH_DEPTH) -> bool:
+    """Whether Strength pushes of ``boulder`` from where the player can walk open a walk from ``start`` to
+    ``target`` (WP7.73), with ``others`` standing where they stand. A push: the player walks to the tile behind
+    the boulder (a planner walk with the boulder where it is now) and presses toward it; it moves one tile when the
+    tile ahead is ground a step may end on (not a ledge, exit mat, warp, closed edge or someone's tile); the player
+    is then on the boulder's old tile. At most ``depth`` pushes in a row; leaves ``terrain.bodies`` as it found them.
+    Conservative: what this cannot show, it does not claim (a push onto another level, holes, switches). On Victory
+    Road 1F the boulder at (4,12) can only be pushed into (4,11), where it closes the same gap."""
+    original = terrain.bodies
+    try:
+        queue = [(boulder.current, tuple(start), elevation, 0)]
+        seen = {(boulder.current, tuple(start))}
+        while queue:
+            q, p, e, n = queue.pop(0)
+            for d in ORDER:
+                dx, dy = DIRECTIONS[d]
+                behind, ahead = (q[0] - dx, q[1] - dy), (q[0] + dx, q[1] + dy)
+                if not terrain.inside(*behind) or not terrain.inside(*ahead) or terrain.closed(q, d) \
+                        or terrain.closed(behind, d):
+                    continue
+                cls, press = terrain.tile(ahead[0], ahead[1], boulder.elevation or e)
+                if cls not in _STAND or cls == PRESS_WARP or terrain.spin(*ahead) is not None \
+                        or any(ahead in (b.current, b.previous) for b in others):
+                    continue
+                here = Body(q, q, boulder.elevation, gfx=BOULDER_GFX)
+                terrain.bodies = others + (here,)
+                if behind != p and (target_kind(terrain, behind, e) != "arrive"
+                                    or _search(terrain, p, e, behind, None, None) is None):
+                    continue
+                e2 = next_elevation(terrain, q, e)
+                terrain.bodies = others + (Body(ahead, ahead, boulder.elevation, gfx=BOULDER_GFX),)
+                if _search(terrain, q, e2, target, None, None) is not None:
+                    return True
+                if n + 1 < depth and (ahead, q) not in seen:
+                    seen.add((ahead, q))
+                    queue.append((ahead, q, e2, n + 1))
+        return False
     finally:
         terrain.bodies = original
 
