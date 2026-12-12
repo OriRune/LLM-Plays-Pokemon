@@ -5429,6 +5429,16 @@ def _event_of(r: PressRecord) -> _Seg:
         else:
             phrase = f"the battle menu opened for {_menu_for(ma)}"
         return _Seg("open", phrase + (f", cursor on {_short_label(label)}" if label else ""), button=btn)
+    if ma.detail == "battle_action_menu" and mb.detail == "party_submenu" and btn == Button.A \
+            and cursor_label(mb.text) == "SHIFT" and _menu_for(ma) and r.before.battle is not None \
+            and r.before.battle.is_double and not r.printed:
+        # WP7.74: in a double battle SHIFT for the first Pokémon queues the switch and the menu asks for the second;
+        # it had read "went back to the battle menu", and Qwen chose the switch again until "BLASTOISE has already
+        # been selected." (T15938 to T15951)
+        who = (mb.text or "").split("\n", 1)[0].split(" Lv")[0].strip()
+        label = cursor_label(ma.text)
+        return _Seg("open", f"the switch to {who} is chosen for this turn, and the battle menu opened for "
+                            f"{_menu_for(ma)}" + (f", cursor on {_short_label(label)}" if label else ""), button=btn)
     if kb == ka == QUESTION or (kb == ka == MENU_KIND and ma.detail == mb.detail):
         return _menu_move(r)
     if ka == MENU_KIND and ma.detail != mb.detail:

@@ -304,3 +304,14 @@ def test_rom_after_a_field_swap_the_buttons_sent_run(adapter, tmp_path):
     r = _act(adapter, Choose("SWITCH"), Choose("LAPRAS"), Press(Button.B), WalkTo(6, 5), Press(Button.A))
     assert "VENUSAUR and LAPRAS changed places" in r.feedback and "The screen changed" not in r.feedback, r.feedback
     assert "then went back to the start menu" in r.feedback
+
+
+@pytest.mark.rom
+def test_rom_shift_in_a_double_battle_says_the_switch_is_chosen_and_whose_menu_is_next(adapter, tmp_path):
+    """Qwen T15938: "Chose SHIFT: went back to the battle menu."; the model chose the switch again until "BLASTOISE has
+    already been selected." (the coordinator's item of Dec 12, 2026)."""
+    from harness.core.interfaces import Choose
+    _resume(adapter, tmp_path, "qwen_double_15937")
+    r = _act(adapter, Choose("SHIFT"))
+    assert r.feedback.startswith("Chose SHIFT: the switch to BLASTOISE is chosen for this turn, and the battle menu "
+                                 "opened for CH'DING"), r.feedback

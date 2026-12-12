@@ -27,6 +27,8 @@ kept where a test reads it). The positions and screens the tests need were check
   TERRA, the turn before T8098 (a Strength yes/no answered NO, then a walk), T10219 (a send-out after a faint that
   followed a voluntary switch), T12264 (NO to "Will RED change POKéMON?" before FIGHT), T12492 (the foe's Protect)
   and T13163 (a field SWITCH, then B and a walk).
+* ``qwen_double_15937``: QWEN ``turn_015900`` and turns 15901 to 15937: a double battle with SIS AND BRO LIA & LUC,
+  BLASTOISE's submenu open; the run's T15938 chose SHIFT.
 """
 from __future__ import annotations
 
@@ -62,6 +64,7 @@ FIXTURES = (
     ("terra_no_12263", TERRA, "turn_012250", 12251, 12263),
     ("terra_protect_12491", TERRA, "event_012478_whiteout", 12479, 12491),
     ("terra_reorder_13162", TERRA, "turn_013150", 13151, 13162),
+    ("qwen_double_15937", QWEN, "turn_015900", 15901, 15937),
 )
 
 
