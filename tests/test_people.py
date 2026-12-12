@@ -193,10 +193,11 @@ def test_pallet_town_townspeople_sign_and_mom(bridge, tmp_path):
     adapter.save_checkpoint(cp)
     sidecar = json.loads((tmp_path / "cp.state.adapter.json").read_text())
     woman, man = sidecar["exploration"]["maps"]["3.0"]["people"]
-    assert woman == [1, "woman", "person", 5, 15, False, False, False, 0, 0, None, None, None, False, None]
+    assert woman == [1, "woman", "person", 5, 15, False, False, False, 0, 0, None, None, None, False, None, None, None]
     # WP7.12: talks, how many in a row said the same, a digest of it, the first box, no speaker label
-    assert man[:10] == [2, "fat man", "person", fx, fy, True, False, False, 2, 2] and man[11:] == \
+    assert man[:10] == [2, "fat man", "person", fx, fy, True, False, False, 2, 2] and man[11:15] == \
         ["Technology is incredible!", None, False, None]       # WP7.44: not a trainer, no name
+    assert isinstance(man[15], int) and man[16] is None        # WP7.74: the act of the last talk, no label
     assert sidecar["exploration"]["maps"]["3.0"]["signs"] == [[16, 16, "OAK POKéMON RESEARCH LAB"]]
     text_now = adapter.observe().explored_text
     fresh = Gen3Adapter(bridge)

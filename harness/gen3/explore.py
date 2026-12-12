@@ -867,20 +867,28 @@ class Person:
     name: str | None = None
     """The name the battle text gives it ("LEADER BROCK"), once it was battled or is beaten (WP7.44);
     kept from then on. None for anyone else."""
+    last_act: int | None = None
+    """The act (``Explorer.acts``) of the latest conversation whose first box was heard (WP7.74); None
+    in a memory saved before, until the next one."""
+    known_as: str | None = None
+    """The latest speaker's label the game printed for it in any conversation (WP7.74): kept when a
+    later first box carries none, so that a note naming it can be matched."""
 
     def to_json(self) -> list[Any]:
         return [self.word, self.category, self.x, self.y, self.talked, self.gone, self.beaten,
-                self.talks, self.same, self.said, self.quote, self.speaker, self.trainer, self.name]
+                self.talks, self.same, self.said, self.quote, self.speaker, self.trainer, self.name,
+                self.last_act, self.known_as]
 
     @classmethod
     def from_json(cls, data: list[Any]) -> "Person":
         word, category, x, y, talked, gone, *rest = data          # six items before WP7.9, seven before WP7.12
-        beaten, talks, same, said, quote, speaker, trainer, name = \
-            (list(rest) + [False, 0, 0, None, None, None, False, None][len(rest):])[:8]   # twelve before WP7.44
+        beaten, talks, same, said, quote, speaker, trainer, name, last_act, known_as = \
+            (list(rest) + [False, 0, 0, None, None, None, False, None, None, None][len(rest):])[:10]
         return cls(str(word), str(category), int(x), int(y), bool(talked), bool(gone), bool(beaten),
                    int(talks or 0), int(same or 0), str(said) if said else None,
                    str(quote) if quote else None, str(speaker) if speaker else None, bool(trainer),
-                   str(name) if name else None)
+                   str(name) if name else None, int(last_act) if isinstance(last_act, int) else None,
+                   str(known_as) if known_as else (str(speaker) if speaker else None))
 
     @property
     def who(self) -> str:
@@ -910,6 +918,8 @@ class Person:
         found = _SPEAKER.match(text)
         self.speaker, text = (found.group(1), found.group(2)) if found else (None, text)
         self.quote = _sign_text(text, QUOTE_CHARS) or None
+        if self.speaker:
+            self.known_as = self.speaker
 
     @property
     def said_pair(self) -> tuple[str | None, str | None] | None:
@@ -1857,6 +1867,7 @@ class Explorer:
         p = m.people.get(lid)
         if p is not None:
             p.heard(text)
+            p.last_act = self.acts
             v = self._visit
             if v is not None and v.key == m.key and v.last is not None and v.last[0] == lid:
                 v.last[3:5] = [p.speaker, p.quote]
@@ -3021,6 +3032,34 @@ class Explorer:
         m = self.maps.get(key)
         return m.exits.get(tuple(tile)) if m is not None else None
 
+    def person_since(self, text: str, acts_ago: int) -> str | None:
+        """What the memory last heard from a person ``text`` names, when it was heard within the last
+        ``acts_ago`` acts (after ``text`` was written; WP7.74), as one sentence: 'The little girl "LOSTELLE" at
+        (3,4) in Three Island - House 1 was talked to 45 turns ago, after this was written, and said "Hi, RED!
+        You're always so cool!"'. A person is named by a label the game printed for them (``Person.known_as``)
+        or the name a battle gave them (``Person.name``), matched as whole words, ignoring case and accents.
+        The latest such conversation wins; None when there is none, or none since. Read-only."""
+        flat = _folded(text)
+        best: tuple[int, MapMemory, Person, str] | None = None
+        for m in self.maps.values():
+            for p in m.people.values():
+                if p.category != "person" or p.last_act is None or self.acts - p.last_act >= acts_ago:
+                    continue
+                for name in (p.known_as, p.name):
+                    if not name or len(name) < 3 or name.upper() == "RED":
+                        continue
+                    if re.search(rf"(?<![\w]){re.escape(_folded(name))}(?![\w])", flat) and \
+                            (best is None or p.last_act > best[0]):
+                        best = (p.last_act, m, p, name)
+        if best is None:
+            return None
+        act, m, p, name = best
+        ago = self.acts - act
+        when = "in this turn" if ago <= 0 else f"{ago} turn{'s' if ago != 1 else ''} ago"
+        who = f'{p.word} "{name}"' if not p.name else p.who
+        said = f', and said "{p.quote}"' if p.quote else ""
+        return f"The {who} at ({p.x},{p.y}) in {m.name} was talked to {when}, after this was written{said}."
+
     def where_else(self, key: str, tile: tuple[int, int], limit: int = MAX_ELSEWHERE,
                    named: str | None = None) -> str | None:
         """What the memory holds at exactly ``tile`` in places other than map ``key``, as one
@@ -3233,8 +3272,10 @@ class Explorer:
                     if p.talks > mine.talks:
                         mine.talks, mine.same, mine.said = p.talks, p.same, p.said
                         mine.quote, mine.speaker = p.quote, p.speaker
+                        mine.last_act = p.last_act if p.last_act is not None else mine.last_act
                     elif mine.quote is None and p.quote is not None:
                         mine.quote, mine.speaker = p.quote, p.speaker
+                    mine.known_as = mine.known_as or p.known_as
             for t, text in saved.signs.items():
                 m.signs.setdefault(t, text)
             for t, r in saved.sign_reads.items():

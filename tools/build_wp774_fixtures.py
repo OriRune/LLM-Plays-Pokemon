@@ -9,6 +9,8 @@ kept where a test reads it). The positions and screens the tests need were check
 
 * ``terra_lorelei_12477``: TERRA ``turn_012450`` and turns 12451 to 12477: Lorelei's Room, Beedrill the last member
   standing against Lorelei's Lapras Lv 54; the run's turn 12478 lost the battle (POISON STING) and whited out.
+* ``terra_lostelle_10290``: TERRA ``turn_010250`` and turns 10251 to 10290: Three Island - House 1, just after the
+  player talked to LOSTELLE at home (T10289, "LOSTELLE: Hi, RED!"), rescued at T10103.
 """
 from __future__ import annotations
 
@@ -31,6 +33,7 @@ DROP = ("transcript", "clues", "learned")
 # name, trial, checkpoint, first turn played, last turn played (last < first: the checkpoint as it is)
 FIXTURES = (
     ("terra_lorelei_12477", TERRA, "turn_012450", 12451, 12477),
+    ("terra_lostelle_10290", TERRA, "turn_010250", 10251, 10290),
 )
 
 

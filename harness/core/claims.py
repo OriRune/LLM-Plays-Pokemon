@@ -294,6 +294,33 @@ class ClaimChecker:
         self._said.update(c.text for c in claim.evidence.clauses)
         return claim.line
 
+    person: Callable[..., Any] | None = None
+    """WP7.74: the adapter's ``person_evidence(text, turns_ago)``, or None."""
+    person_show: bool = False
+    """Whether the person lines are shown (``person_check`` with ``knowledge_base`` and ``ram_facts``)."""
+    now: int | None = None
+    """The turn of the prompt, for how long ago a text was written."""
+    persons: list[dict[str, Any]] = field(default_factory=list)
+    """The person lines of this prompt, logged whatever ``person_check`` says (``extra["person_notes"]``)."""
+
+    def person_line(self, where: str, text: str, turn: int | None) -> str:
+        """The line under a text naming a person the player talked to after ``turn`` (the turn it was written):
+        the adapter's sentence, recorded in ``persons``, returned only while ``person_show``. Empty otherwise.
+        Only goals, side goals and place notes: a memory entry is a lesson about the past ("Blue's Gyarados used
+        Bite"), and a line under every entry naming the rival fired on 893 of Terra's 1,301 prompts of turns
+        10000 to 11300, against 62 for goals and place notes, all of them about LOSTELLE."""
+        if where == "entry" or self.person is None or turn is None or self.now is None or self.now <= turn:
+            return ""
+        try:
+            line = self.person(text, self.now - turn)
+        except Exception:  # noqa: BLE001 - an adapter's fault never fails the turn
+            line = None
+        if not isinstance(line, str) or not line.strip():
+            return ""
+        line = " ".join(line.split())
+        self.persons.append({"where": where, "text": text, "turn": turn, "line": line, "shown": self.person_show})
+        return f"({line})" if self.person_show else ""
+
     def to_json(self) -> list[dict[str, Any]]:
         return [c.to_json() for c in self.found]
 

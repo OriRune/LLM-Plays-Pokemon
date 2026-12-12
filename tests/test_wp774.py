@@ -92,3 +92,51 @@ def test_rom_the_loss_to_lorelei_names_her_and_her_lapras(adapter, tmp_path):
     adapter.act([Choose("FIGHT"), Choose("POISON STING")], auto_advance_text=True, walk_around=WalkAround())
     o = adapter.observe()
     assert "you lost a battle against ELITE FOUR LORELEI (Lapras Lv 54 met): your Beedrill fainted" in o.events_text
+
+
+# ---- A3: a note about a person the player has talked to since ------------------------------------------------------
+
+NOTE = "An islander said Lostelle went toward Bond Bridge."
+
+
+def _kb_with_note():
+    k = KnowledgeBase()
+    k.apply_place("Three Island", NOTE, 10023)
+    return k
+
+
+def test_a_place_note_naming_a_person_talked_to_since_gets_their_last_words_under_the_switch():
+    from harness.core.claims import ClaimChecker
+    from harness.core.prompt import _place_notes_section
+    asked = []
+
+    def person(text, turns_ago):
+        asked.append((text, turns_ago))
+        return 'The little girl "LOSTELLE" at (3,4) in Three Island - House 1 was talked to 45 turns ago.'
+    for show in (False, True):
+        claims = ClaimChecker(None, person=person, person_show=show, now=10334)
+        _, body = _place_notes_section(_kb_with_note(), "Three Island", claims)
+        assert ("(The little girl \"LOSTELLE\"" in body) is show, body
+        assert claims.persons[0]["shown"] is show and claims.persons[0]["turn"] == 10023
+    assert asked[0] == (NOTE, 10334 - 10023)
+    claims = ClaimChecker(None, person=person, person_show=True, now=10334)   # an entry is a lesson: never
+    assert claims.person_line("entry", "Rival Blue: BLUE fought RED", 3000) == "" and not claims.persons
+
+
+def test_person_check_needs_the_knowledge_base_and_ram_facts():
+    from harness.core.config import ConfigError, HelpConfig
+    assert HelpConfig(knowledge_base=True, notes=False, person_check=True).person_check
+    with pytest.raises(ConfigError, match="person_check"):
+        HelpConfig(person_check=True)
+
+
+@pytest.mark.rom
+def test_rom_lostelle_talked_to_at_home_after_the_note(adapter, tmp_path):
+    """Terra T10289 talked to LOSTELLE at home; the Three Island note of T10023 still sent her toward Bond Bridge
+    on the prompts of T10288 to T11285."""
+    _resume(adapter, tmp_path, "terra_lostelle_10290")
+    line = adapter.person_evidence(NOTE, 10334 - 10023)
+    assert line.startswith('The little girl "LOSTELLE" at (3,4) in Three Island - House 1 was talked to ')
+    assert line.endswith('after this was written, and said "Hi, RED! You\'re always so cool!".')
+    assert adapter.person_evidence(NOTE, 1) is None              # written after the talk: nothing
+    assert adapter.person_evidence("Talk to the nurse in the Pokémon Center", 300) is None

@@ -1889,6 +1889,8 @@ class _Trial:
             record.extra["goal_notes"] = goal_notes  # logged whatever goal_check says
         if claims is not None and claims.found:
             record.extra["claims"] = claims.to_json()  # logged whatever claim_check says (WP8.38)
+        if claims is not None and claims.persons:
+            record.extra["person_notes"] = claims.persons   # logged whatever person_check says (WP7.74)
         record.extra["events_text"] = observation.events_text  # logged whatever event_log says
         record.extra["asked_text"] = observation.asked_text  # logged whatever asked_line says
         if game_knowledge is not None:
@@ -2179,6 +2181,7 @@ class _Trial:
         """The claim checker of one prompt, with what each claim's test showed (``claim_test``) to add to its
         line; with the switch off it carries none, so the lines are as before."""
         claims = ClaimChecker(getattr(self.adapter, "claim_evidence", None))
+        claims.person, claims.now = getattr(self.adapter, "person_evidence", None), turn   # WP7.74
         if getattr(self.config.help, "claim_test", False):
             claims.verdicts = self.claim_tests.verdicts(turn)
         return claims
@@ -3422,6 +3425,8 @@ class _Trial:
             info["escalation"] = {"number": escalation.number, "turns_shown": len(recount)}
         if claims.found:
             info["claims"] = claims.to_json()  # logged whatever claim_check says, as a turn's (WP8.41)
+        if claims.persons:
+            info["person_notes"] = claims.persons   # WP7.74
         self.notify("reflection_call", turn=turn, trigger=pending.trigger)
         messages = prompt.messages
         latency = 0.0

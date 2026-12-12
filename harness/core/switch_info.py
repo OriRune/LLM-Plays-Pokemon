@@ -112,6 +112,9 @@ SWITCH_INFO: dict[str, SwitchInfo] = {
     "claim_check": SwitchInfo("memory", "Under each 'blocked' or 'no exit' claim in the model's notes and goals, a "
                                         "line of what the game showed of that place.",
                               needs=("knowledge_base", "ram_facts")),
+    "person_check": SwitchInfo("memory", "Under a goal or note naming a person the game named, where and when the player "
+                                         "last talked to them, if after the note was written.",
+                               needs=("knowledge_base", "ram_facts")),
     "clues": SwitchInfo("memory", "At something blocking the way, up to two earlier texts the player saw that "
                                   "share its rare words in capitals.", needs=("dialog_text", "action_feedback")),
     "claim_test": SwitchInfo("acts", "After a stuck notice only: a 'blocked' claim becomes a closed choice whose "

@@ -1254,7 +1254,8 @@ def _claim_note(claims: ClaimChecker | None, where: str, key: str, text: str, re
     if claims is None:
         return ""
     line = claims.line_for(claims.check(where, key, text, written, turn, about), ref)
-    return f"\n{indent}{line}" if line else ""
+    person = claims.person_line(where, text, turn)     # WP7.74: a person named and talked to since
+    return "".join(f"\n{indent}{x}" for x in (line, person) if x)
 
 
 MEMORY_NAMES_COUNT = ('{n} other {things} you wrote {are} kept but not listed here; "recall" with a name still '
@@ -2027,6 +2028,7 @@ def build_prompt(
                                     seen_text)
         if claims is not None:
             claims.show = bool(getattr(switches, "claim_check", False) and switches.ram_facts)
+            claims.person_show = bool(getattr(switches, "person_check", False) and switches.ram_facts)
         head += _knowledge_sections(
             kb, context, config.prompt.knowledge_shown_tokens, recall, "What you know that matches now",
             side_goals=switches.side_goals, text_seen=place_changed or any(t and t.strip() for t in seen_text),
@@ -2640,6 +2642,8 @@ def build_reflection_prompt(
     notes = goal_notes if switches.goal_check and switches.ram_facts else None
     if claims is not None:
         claims.show = bool(getattr(switches, "claim_check", False) and switches.knowledge_base and switches.ram_facts)
+        claims.person_show = bool(getattr(switches, "person_check", False) and switches.knowledge_base
+                                  and switches.ram_facts)
     review_lines = (_review_lines(knowledge, review, switches, turn, config.prompt.goal_stale_turns, notes, claims)
                     if review_on else None)
     body += _knowledge_sections(knowledge, "\n".join(context_parts), config.prompt.reflection_knowledge_tokens, (), "What you know", unmatched=True,

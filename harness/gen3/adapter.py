@@ -722,6 +722,14 @@ class Gen3Adapter:
         frame passes."""
         return goal_evidence(self, text, about, turns_ago)
 
+    def person_evidence(self, text: str, turns_ago: int) -> str | None:
+        """A sentence on the person ``text`` names by a label the game printed (or a battle's name), when the
+        player talked to them within the last ``turns_ago`` turns, that is after ``text`` was written
+        (``Explorer.person_since``; WP7.74, switch ``person_check``); None otherwise. Reads the memory only."""
+        if not isinstance(turns_ago, int) or turns_ago <= 0:
+            return None
+        return self.explorer.person_since(text, turns_ago)
+
     def claim_evidence(self, text: str, written: str | None = None, about: str | None = None) -> dict[str, Any] | None:
         """What the exploration memory shows about the place a negative claim of the model is about
         (``claims.claim_evidence``; WP8.38): ``{"places", "open", "clauses"}``, or None when the memory knows

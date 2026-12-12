@@ -95,6 +95,10 @@ Cerulean exit", "Route 4 east needs Cut") one line of what the game showed of th
 adapter's ``claim_evidence``: exits not used, sides never seen, parts never stood in, stops in force, when the
 player was last there). The claims are found and logged in every knowledge-base run; the switch only shows
 them (``harness.core.claims``; ``[prompt] claim_expiry_turns``).
+``person_check`` (opt-in, in no preset, needs ``knowledge_base`` and ``ram_facts``; WP7.74) puts under a goal,
+side goal, matched entry or place note that names a person by a label the game printed ("LOSTELLE") one line
+saying where and when the player last talked to them and what they said, when that was after the text was
+written (the adapter's ``person_evidence``).
 ``claim_test`` (opt-in, in no preset, needs ``claim_check``, ``pathfinder``, ``exploration_map`` and
 ``loop_detection``; WP8.43, strong help that acts, so only in a stall window) turns one negative route claim
 into a closed choice: on a turn whose prompt shows a stuck notice, when a goal, side goal, memory entry or
@@ -333,6 +337,7 @@ HELP_SWITCHES: tuple[str, ...] = (
     "said_vs_pressed",
     "remedy_record",
     "matchup_record",   # WP8.52
+    "person_check",     # WP7.74
 )
 
 # ---- NOT YET IMPLEMENTED ---------------------------------------------------
@@ -356,7 +361,8 @@ OPT_IN_SWITCHES: frozenset[str] = frozenset(
      "recap", "game_knowledge", "intent", "claim_check", "clues", "claim_test",
      "goal_tie", "journey",
      "catch_facts", "said_vs_pressed", "remedy_record",   # WP8.53 to WP8.55
-     "matchup_record"}                                     # WP8.52
+     "matchup_record",                                     # WP8.52
+     "person_check"}                                       # WP7.74
 )
 
 _BASELINE_ON = frozenset(
@@ -770,6 +776,7 @@ class HelpConfig:
     said_vs_pressed: bool | None = None  # WP8.54
     remedy_record: bool | None = None    # WP8.55
     matchup_record: bool | None = None   # WP8.52
+    person_check: bool | None = None     # WP7.74
 
     def __post_init__(self) -> None:
         _str("help.preset", self.preset)
@@ -871,6 +878,11 @@ class HelpConfig:
             raise ConfigError(
                 "help: help.intent needs help.knowledge_base on: the step serves one of the goals and is kept "
                 "with them"
+            )
+        if self.person_check and not (self.knowledge_base and self.ram_facts):
+            raise ConfigError(
+                "help: help.person_check needs help.knowledge_base and help.ram_facts on: the notes it checks are in "
+                "the knowledge base, and who the player talked to is read from the game's memory"
             )
         if self.claim_check and not (self.knowledge_base and self.ram_facts):
             raise ConfigError(
