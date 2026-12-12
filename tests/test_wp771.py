@@ -314,7 +314,7 @@ def test_rom_go_to_does_not_lead_over_route_9s_tree_standing_again(bridge):
     # then Route 9, then "No way was found from here to the west edge at y=8..9 ...: a small tree at (2,8) is in
     # the way" (T13298)
     assert _act(a, GoTo("Cerulean City (east part)")) == [
-        "No way to Cerulean City (east part) is known from here: go_to only follows ways you have already used. "
+        "No way to Cerulean City (east part) is known from here: go_to only follows ways you have already walked, never a trip by Fly or by boat. "
         "On the ways you have used, the small tree at (2,8) in Route 9 stands in the way."]
     # Route 9 itself is still a place the ways used reach
     assert _act(a, GoTo("Route 9"))[0].startswith("Entered Rock Tunnel - 1F (north-east part). On the way to Route 9")
@@ -333,7 +333,7 @@ def test_rom_celadon_citys_parts_are_joined_past_the_tree(bridge):
     assert walk.endswith("(11,20) is in the north part of this place: the north part is joined to this one only past "
                          "the small tree at (40,35).")
     assert go == ("No way to Celadon City (north part) is known from here: go_to only follows ways you have already "
-                  "used. On the ways you have used, the small tree at (40,35) in Celadon City stands in the way.")
+                  "walked, never a trip by Fly or by boat. On the ways you have used, the small tree at (40,35) in Celadon City stands in the way.")
 
 
 @pytest.mark.rom
