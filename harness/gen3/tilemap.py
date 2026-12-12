@@ -1905,6 +1905,8 @@ def _on_screen(tm: TileMap, marked: dict[Thing, str], notes: MapNotes | None = N
                     word = "stairs" if (x, y) in tm.stairs else "exit mat"
                 else:
                     word = {DOOR: "door", STEP_WARP: "stairs or entrance", SIGN: "sign"}[symbol]
+                    if symbol == STEP_WARP and (x, y) in tm.holes:
+                        word = "hole"           # WP7.74 (review #9): as the exploration memory names it
                 rule = _sign_rule(tm, (x, y)) if symbol == SIGN else None
                 item = f"{word} ({x},{y})" + off(x, y) + (f" {rule}" if rule else "")
                 if notes is not None:
@@ -1996,7 +1998,7 @@ def neighbour_word(tm: TileMap, direction: str, notes: MapNotes | None = None) -
     if cell == WATER:
         return "water (blocked)" if tm.surfing else "water"
     if cell == STEP_WARP:
-        return "stairs or entrance" + exit_words((x, y))
+        return ("hole" if (x, y) in tm.holes else "stairs or entrance") + exit_words((x, y))
     if direction in tm.rides and cell in (OPEN, GRASS):
         return _ride_word(tm, direction)
     if _switch_at(tm, x, y):
@@ -2101,6 +2103,8 @@ def _span_word(tm: TileMap, x: int, y: int) -> str:
         return SWITCH_WORD
     if _waterfall_at(tm, x, y):
         return WATERFALL_WORD
+    if cell == STEP_WARP and (x, y) in tm.holes:
+        return "hole"           # WP7.74 (review #9)
     return _SPAN_WORDS.get(cell, "blocked")
 
 

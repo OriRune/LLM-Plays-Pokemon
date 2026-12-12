@@ -391,6 +391,8 @@ def test_rom_a_hole_is_named_as_a_hole(adapter, tmp_path):
     _act(adapter, Choose("RUN"))
     o = adapter.observe()
     assert "- hole (34,18), in the west part:" in o.explored_reach_text
+    assert "hole (34,18)" in o.map_text and "up (34,18) hole" in o.map_text      # review #9: the map says so too
+    assert "stairs or entrance (34,18)" not in o.map_text
     r = _act(adapter, WalkTo(34, 18))
     assert r.feedback.startswith("Went through the hole at (34,18) into Victory Road - 2F"), r.feedback
 
