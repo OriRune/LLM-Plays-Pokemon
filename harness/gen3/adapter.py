@@ -519,7 +519,7 @@ class Gen3Adapter:
         self._novelty |= novelty_tokens(facts, tm, size)
         self._reading = (facts, tm)
         self._battle_watch.see(facts)
-        self.events.see(facts, *story_bytes, profile=self.profile)
+        self.events.see(facts, *story_bytes, profile=self.profile, trainer=self.executor._trainer_now)
         self.status_clock.see(facts.party, self.events.acts)
         self.learned.see(self._learned_reading(facts), self.events.acts)
         self.wild_record.see(facts.data, self.events.acts)

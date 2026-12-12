@@ -324,7 +324,8 @@ def test_a_lost_battle_names_the_foe_the_fainted_and_where_it_was():
         game2.foes = [("Rattata", 8)]
         game2.hp[111] = 0
     _act(log2, game2, (), trainer, second, lambda: setattr(game2, "outcome", "lost") or game2.say(None))
-    assert log2.events[0].facts == ["you lost a battle against a trainer's Pidgey Lv 9 and Rattata Lv 8: your Charmander fainted"]
+    assert log2.events[0].facts == ["you lost a battle against a trainer's Pidgey Lv 9 and Rattata Lv 8 (Rattata Lv 8 "
+                                    "was on the field at the end): your Charmander fainted"]
 
 
 def test_leaving_the_house_is_no_event_and_a_saved_one_is_not_shown():

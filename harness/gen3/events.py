@@ -68,7 +68,7 @@ from __future__ import annotations
 import re
 import unicodedata
 from dataclasses import dataclass, field
-from typing import Any, Iterable, Mapping
+from typing import Any, Callable, Iterable, Mapping
 
 from harness.gen3.actions import box_text
 from harness.gen3.mode import is_demonstration
@@ -315,12 +315,26 @@ def _and(words: list[str]) -> str:
 
 def _lost_fact(b: dict[str, Any]) -> str:
     """``you lost a battle against a wild Pidgey Lv 3: your Charmander fainted`` from what the battle's
-    readings showed (``EventLog._watch_battle``); "you lost a battle" when they showed nothing."""
+    readings showed (``EventLog._watch_battle``); "you lost a battle" when they showed nothing.
+
+    A trainer is named as the battle text names them when the battle's readings gave a name (WP7.74:
+    "you lost a battle against ELITE FOUR LORELEI (Dewgong Lv 52, Cloyster Lv 51, Slowbro Lv 52 and Lapras
+    Lv 54 met; Lapras Lv 54 was on the field at the end)"). Until Dec 12, 2026 only the first three foes
+    met were named, and Terra's loss to Lorelei's fourth, Lapras, read as a loss to the three it beat."""
     fact = "you lost a battle"
     foes = b.get("foes") or []
-    if foes:
+    field = [f for f in b.get("field") or [] if f in foes] if len(foes) > 1 else []
+    at_end = f"{_and(field)} {'was' if len(field) == 1 else 'were'} on the field at the end" if field else ""
+    name = b.get("name") if b.get("trainer") else None
+    if name:
+        fact += f" against {name}"
+        if foes:
+            fact += f" ({_and(foes[:6])} met" + (f"; {at_end})" if at_end else ")")
+    elif foes:
         fact += f" against {'a trainer' if b.get('trainer') else 'a wild'}"
-        fact += ("'s " if b.get("trainer") else " ") + _and(foes[:3])
+        fact += ("'s " if b.get("trainer") else " ") + _and(foes[:6])
+        if at_end:
+            fact += f" ({at_end})"
     fainted = b.get("fainted") or []
     if fainted:
         fact += f": your {_and(fainted[:6])} fainted"
@@ -519,10 +533,13 @@ class EventLog:
 
     # --- readings -------------------------------------------------------------------
 
-    def see(self, facts, flags: bytes | None, vars_: bytes | None, profile=None) -> list[Event]:
+    def see(self, facts, flags: bytes | None, vars_: bytes | None, profile=None,
+            trainer: Callable[[], str | None] | None = None) -> list[Event]:
         """One settled reading. Returns the events this reading opened (a change joining an open
         event returns that event). ``flags`` / ``vars_`` are the save block's raw flag and var bytes
-        read at the same frame (``read_story_bytes``)."""
+        read at the same frame (``read_story_bytes``). ``trainer``, asked once per trainer battle, gives
+        the trainer's name as the battle text writes it (``LEADER BROCK``), for the fact of a lost battle."""
+        self._trainer = trainer
         was = self._base.money if self._base is not None else None
         out = self._see(facts, flags, vars_, profile)
         now = self._base.money if self._base is not None else None
@@ -558,6 +575,11 @@ class EventLog:
                 b["demo"] = True
             elif facts.battle is not None and facts.battle.is_trainer:
                 b["trainer"] = True
+                if "name" not in b and getattr(self, "_trainer", None) is not None:
+                    try:
+                        b["name"] = self._trainer()
+                    except Exception:  # noqa: BLE001 - a name is a nicety
+                        b["name"] = None
             self._watch_battle(b, facts)
         elif self._battle is not None:
             b, self._battle = self._battle, None
@@ -629,11 +651,15 @@ class EventLog:
         met) and the player's party members whose HP fell to 0 in it (a member at 0 HP from the start
         had fainted before), for the fact of a lost battle (WP7.28)."""
         if facts.battle is not None:
+            field = []
             for foe in facts.battle.opponents:
                 if not foe.absent and foe.species:
                     name = f"{foe.species} Lv {foe.level}"
                     if name not in b["foes"]:
                         b["foes"].append(name)
+                    field.append(name)
+            if field:
+                b["field"] = field          # the foes on the field at the last battle reading (WP7.74)
         for mon in facts.party:
             hp = getattr(mon, "hp", None)
             if getattr(mon, "state", None) != STATE_OK or mon.species is None or hp is None:
