@@ -3886,7 +3886,11 @@ class Executor:
         if best is None:
             link = res.options[0][1]
             go.link, go.toward, go.ended = link, self.places.node_name(link.dest_node), "no_way"
-            go.why = self._why(terrain, (s.x, s.y), terrain.player_elevation, link.tiles[0])
+            if not is_edge(link) and all(terrain.tile(x, y, terrain.player_elevation)[0] == pathfind.BLOCKED
+                                         for x, y in link.tiles):
+                go.why = pathfind.NoWay("exit_blocked", link.tiles[0])      # WP7.74: a door closed again
+            else:
+                go.why = self._why(terrain, (s.x, s.y), terrain.player_elevation, link.tiles[0])
             return before, cleared, WALK_FAILED
         _, _, link, tile = best
         go.link, go.toward, go.target = link, self.places.node_name(link.dest_node), tile
@@ -6257,6 +6261,8 @@ def _why_words(why: "pathfind.NoWay | None", tile: str | None) -> str:
         return ": someone or something standing on the way blocks it"
     if why.reason == "boulder":
         return ": " + boulder_words(why.blockers or (why.near,))
+    if why.reason == "exit_blocked":
+        return ": it is blocked now, so it cannot be used as it is"
     if why.reason == "closed_off":
         what = "that tile can be stood on, but " if tile is not None else ""
         if why.dark:         # WP7.62: the walks keep to the ground seen in the dark
@@ -7092,6 +7098,15 @@ def _healed_sentence(records: list[PressRecord], start: Facts, end: Facts) -> st
     now = [_full(m) for m in after]
     if None in was or None in now or all(was) or not all(now):
         return None
+    # WP7.74: after an item from the bag the sentence names it, so it does not read as a nurse's healing done
+    # by the item (Terra T11382: a Max Elixir on the one member whose PP was low)
+    have = {s.item_id: (s.name, s.quantity) for pocket in (getattr(start.snapshot, "bag", None) or {}).values()
+            for s in pocket}
+    left = {s.item_id: s.quantity for pocket in (getattr(end.snapshot, "bag", None) or {}).values() for s in pocket}
+    used = [name for iid, (name, n) in have.items() if left.get(iid, 0) < n]
+    if used:
+        return f"After the {' and '.join(used)} you used, your party is fully healed: HP and PP are full and no " \
+               "status conditions are left."
     return HEALED
 
 
@@ -7133,7 +7148,11 @@ def _after_wipe(records: list[PressRecord], end: Facts) -> list[str]:
         out.append(f"You whited out and were taken to {end.location}.")
     party = [m for m in end.party if m.usable]
     if party and all(m.hp == m.max_hp for m in party):
-        out.append("Your party's HP is full again: "
+        # WP7.74: a white-out heals PP and status too (``HealPlayerParty``); "HP is full again" alone left Terra
+        # overwriting 0-PP moves (T9087), and said so again at T12478 and T12894
+        full = all(_full(m) for m in party)
+        out.append(("Your party is fully healed again (HP and PP are full, no status conditions): " if full
+                    else "Your party's HP is full again: ")
                    + ", ".join(f"{_display_name(m.species, m.nickname)} {m.hp}/{m.max_hp}" for m in party) + ".")
     return out
 

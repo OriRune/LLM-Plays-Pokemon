@@ -245,6 +245,7 @@ _WENT = re.compile(r"Went through the (?:door|entrance|exit|stairs) at (\(-?\d+,
 
 
 _WP734 = re.compile(r" (?:You whited out and were taken to [^.]*|Your party's HP is full again: [^.]*"
+                    r"|Your party is fully healed again [^.]*"
                     r"|On the way you jumped [^.]*)\.")
 
 

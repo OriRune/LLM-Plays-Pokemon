@@ -1042,6 +1042,7 @@ class Gen3Adapter:
         maps_before = set(self._arrivals)                                     # WP5.9: maps known before
         start_data = self._reading[0].data if self._reading is not None else None
         scenes_before = self._scene_vars()
+        defeats_before = self._defeat_flags()
         result, details, records = self.executor.run(presses, auto_advance_text=auto_advance_text,
                                                      walk_around=walk_around, explore=explore,
                                                      claim_test=claim_test)
@@ -1063,7 +1064,8 @@ class Gen3Adapter:
             if same:
                 note = f"{note} {same}" if note else same
         talk = self._talk_feedback(result.feedback)
-        reset = self._scenes_reset(scenes_before, self._scene_vars())        # WP7.74
+        reset = " ".join(x for x in (self._scenes_reset(scenes_before, self._scene_vars()),
+                                     self._defeats_cleared(defeats_before, self._defeat_flags())) if x) or None  # WP7.74
         if reset:
             talk = f"{talk} {reset}" if talk else reset
             details = {**details, "scenes_reset": reset}
@@ -1084,6 +1086,34 @@ class Gen3Adapter:
             extra["clue_trigger"] = trigger
         self._find_save_moments(records, start_data, maps_before, result)     # WP5.9
         return dataclasses.replace(result, reflect=self._battle_watch.take(), blocked_note=note, **extra)
+
+    def _defeat_flags(self) -> dict[str, bool] | None:
+        """Each ``FLAG_DEFEATED_*`` flag by name, set or not, read through the save block (WP7.74); None when it
+        cannot be read."""
+        try:
+            names = getattr(self, "_defeat_flag_names", None)
+            if names is None:
+                flags = getattr(self.profile, "flags", None) or {}
+                names = self._defeat_flag_names = sorted((n for n in flags if n.startswith("FLAG_DEFEATED_")),
+                                                         key=lambda n: flags[n])
+            return {n: bool(self._flags.flag(n)) for n in names} if names else None
+        except Exception:  # noqa: BLE001 - a made-up bridge (tests)
+            return None
+
+    @staticmethod
+    def _defeats_cleared(before, after) -> str | None:
+        """"The game cleared its flags that you had defeated LORELEI, BRUNO, AGATHA and LANCE." for an act in which
+        ``FLAG_DEFEATED_*`` flags went from set to clear (WP7.74). A white-out runs pret's ``EventScript_ResetEliteFour``
+        (``DoWhiteOut``), which clears the Elite Four's flags; their rooms' doors open on load only while those
+        flags are set. Terra lost at the League ten times and was told only "(6,2) is blocked now", with the event
+        log still saying it had beaten Lorelei. The names are the flags' own."""
+        if not before or not after:
+            return None
+        gone = [n[len("FLAG_DEFEATED_"):].replace("_", " ") for n, was in before.items() if was and not after.get(n)]
+        if not gone:
+            return None
+        names = gone[0] if len(gone) == 1 else ", ".join(gone[:-1]) + " and " + gone[-1]
+        return f"The game cleared its flags that you had defeated {names}."
 
     def _scene_vars(self) -> tuple[str, dict[str, int]] | None:
         """(the current map's key, the value of each ``VAR_MAP_SCENE_*`` var by name) now, read through the save

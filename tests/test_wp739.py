@@ -73,6 +73,17 @@ _OLD_FORMS = [      # new words -> the words logged before WP7.39, in this order
     (re.compile(r" (?:Foe [^.]+?'s|The foe's) [A-Z][A-Z -]* dragged out [^.]+\."), ""),
     (re.compile(r" \(party member \d+\)"), ""),
     (re.compile(r"(chose [^,]+?), but [^,]+? was too scared to move, and "), r"\1 and "),
+    # WP7.74: what a white-out restored, Victory Road's scene values set back, the defeat flags a white-out
+    # cleared, a full heal after an item, go_to's words on Fly and boats, a closed switch gate named first
+    (re.compile(r" Your party is fully healed again \(HP and PP are full, no status conditions\): "),
+     " Your party's HP is full again: "),
+    (re.compile(r" When you entered [^.]*?, the game set its scene values for [^.]*? back to 0\."), ""),
+    (re.compile(r" The game cleared its flags that you had defeated [^.]*\."), ""),
+    (re.compile(r" After the [^.]*? you used, your party is fully healed:"), " Your party is fully healed:"),
+    (re.compile(r"go_to only follows ways you have already walked, never a trip by Fly or by boat"),
+     "go_to only follows ways you have already used"),
+    (re.compile(r": [^:]*? (?:is|are) blocked now and closes? the way \(the ground there changed\); another way is "
+                r"closed too:"), ":"),
     # WP7.50: the game moving the player after their last move, and a party fully healed
     (re.compile(r" The game moved you to " + _XY + r"\."), ""),
     (re.compile(r" Your party is fully healed: HP and PP are full and no status conditions are left\."), ""),

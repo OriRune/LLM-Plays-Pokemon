@@ -19,6 +19,10 @@ kept where a test reads it). The positions and screens the tests need were check
   switch pressed (``VAR_MAP_SCENE_VICTORY_ROAD_1F`` 100); the run's T35584 ran and walked out to Route 23.
 * ``qwen_seafoam_15592``: QWEN ``event_015591_stall`` and turn 15592: Seafoam Islands B4F; the run's T15593 sent
   walk_to (12,15) and was told to Surf from (12,12) onto the fast water (12,13).
+* ``terra_champion_8741``: TERRA ``turn_008700`` and turns 8701 to 8741: the Champion's Room, Venusaur at 71 HP against
+  Charizard, the four Elite Four flags set; the run's T8742 lost and whited out.
+* ``terra_lorelei_room_8754``: the same played on to turn 8754: Lorelei's Room after the white-out, its door (6,2)
+  closed again; the run's T8755 sent go_to "Pokémon League - Champion's Room".
 """
 from __future__ import annotations
 
@@ -47,6 +51,8 @@ FIXTURES = (
     ("luna_vr1f_34570", LUNA_1211, "turn_034550", 34551, 34570),
     ("luna_vr1f_35583", LUNA, "turn_035550", 35551, 35583),
     ("qwen_seafoam_15592", QWEN, "event_015591_stall", 15592, 15592),
+    ("terra_champion_8741", TERRA, "turn_008700", 8701, 8741),
+    ("terra_lorelei_room_8754", TERRA, "turn_008700", 8701, 8754),
 )
 
 

@@ -5016,6 +5016,21 @@ def _group_way(g: _Group, ways: Distances) -> Way | None:
     return min(found, key=lambda w: w.steps) if found else None
 
 
+def _exit_closed(g: "_Group", ways: Distances) -> bool:
+    """A door, stairs, entrance or mat of the current map whose every tile is blocked ground now (WP7.74): the Pokémon
+    League's doors, closed again after a loss (pret: their ``OnLoad`` opens a door only while ``FLAG_DEFEATED_*`` is
+    set, and a white-out clears those flags). The exits list had given the closed door (6,2) "6 steps from here to
+    (6,3)", and go_to blamed the trainer standing on the straight line (Terra T8755, T9032, T9114, T9359, T9880)."""
+    from harness.gen3.tilemap import BLOCKED
+    if g.kind == K_EDGE or not g.tiles:
+        return False
+    t = ways.terrain
+    try:
+        return all(t.tile(x, y, ways.elevation)[0] == BLOCKED for x, y in g.tiles)
+    except Exception:  # noqa: BLE001 - a made-up terrain
+        return False
+
+
 def _walked(way: Way) -> int:
     """Steps of a walk to an exit, as the feedback counts them (WP7.11): to the tile it is used
     from, without the press through a door, stairs or exit mat (``Way.press``)."""
@@ -5088,6 +5103,10 @@ def _exit_lines(m: MapMemory, px: int, py: int, short, sw: "_StopWays | None" = 
         if g.uses >= TIMES_SHOWN_FROM:
             line += f", used {g.uses} times"
         if sw is not None:
+            if _exit_closed(g, sw.ways):
+                line += "; blocked now, so it cannot be used as it is"     # WP7.74
+                lines.append(line)
+                continue
             way, stop = sw.find(lambda d: _group_way(g, d))
             line += "; " + (say(stop) if stop is not None else _exit_mark(g, way))
         lines.append(line)

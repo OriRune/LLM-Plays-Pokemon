@@ -943,7 +943,7 @@ def test_auto_whiteout_pages_to_the_pokemon_center(adapter):
     from harness.gen3.party import _display_name
     full = ", ".join(f"{_display_name(m.species, m.nickname)} {m.hp}/{m.max_hp}" for m in f.party if m.usable)
     assert r.feedback.endswith("You whited out and were taken to Viridian City - Pokémon Center 1F. "
-                               f"Your party's HP is full again: {full}."), r.feedback
+                               f"Your party is fully healed again (HP and PP are full, no status conditions): {full}."), r.feedback
 
 
 def _scripted(adapter, state, walks, goal, flag):

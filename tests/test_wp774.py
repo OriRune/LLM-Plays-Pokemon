@@ -198,3 +198,52 @@ def test_rom_a_walk_never_says_to_surf_onto_fast_water(adapter, tmp_path):
     _resume(adapter, tmp_path, "qwen_seafoam_15592")
     r = adapter.act([WalkTo(12, 15)], auto_advance_text=True, walk_around=WalkAround())
     assert "Surf" not in r.feedback and "(12,13)" not in r.feedback, r.feedback
+
+
+# ---- A7: the League after a loss; B10: what a white-out and a healing item restored --------------------------------
+
+@pytest.mark.rom
+def test_rom_whiting_out_at_the_league_says_the_defeat_flags_were_cleared_and_all_was_healed(adapter, tmp_path):
+    """Terra T8742: lost to the Champion; pret's DoWhiteOut runs EventScript_ResetEliteFour. The result said only
+    "Your party's HP is full again", and the League's doors were later "(6,2) is blocked now"."""
+    from harness.core.interfaces import Choose, WalkAround
+    _resume(adapter, tmp_path, "terra_champion_8741")
+    r = adapter.act([Choose("FIGHT"), Choose("BULLET SEED")], auto_advance_text=True, walk_around=WalkAround())
+    assert "Your party is fully healed again (HP and PP are full, no status conditions): Venusaur 230/230" in r.feedback
+    assert r.feedback.endswith("The game cleared its flags that you had defeated LORELEI, BRUNO, AGATHA and LANCE.")
+
+
+@pytest.mark.rom
+def test_rom_a_closed_league_door_is_named_as_closed(adapter, tmp_path):
+    """Terra T8755 (and T9032, T9114, T9359, T9880): go_to blamed "a person (woman with glasses) at (6,5)" and the
+    exits list gave the closed door (6,2) a step count."""
+    from harness.core.interfaces import GoTo, WalkAround
+    o = _resume(adapter, tmp_path, "terra_lorelei_room_8754")
+    assert ("- stairs or entrance (6,2): leads to Pokémon League - Bruno's Room; blocked now, so it cannot be used "
+            "as it is") in o.explored_reach_text
+    r = adapter.act([GoTo("Pokémon League - Champion's Room")], auto_advance_text=True, walk_around=WalkAround())
+    assert r.feedback == ("No way was found from here to the stairs or entrance (6,2), toward Pokémon League - Bruno's "
+                          "Room on the way to Pokémon League - Champion's Room: it is blocked now, so it cannot be "
+                          "used as it is.")
+
+
+def _mon(pp, hp=50, status=0):
+    from types import SimpleNamespace
+    move = SimpleNamespace(pp=pp, max_pp=10)
+    return SimpleNamespace(usable=True, personality=7, hp=hp, max_hp=50, status=status, moves=(move,))
+
+
+def _facts(mon, elixirs):
+    from types import SimpleNamespace
+    stack = SimpleNamespace(item_id=1, name="Max Elixir", quantity=elixirs)
+    return SimpleNamespace(mode="overworld", party=(mon,),
+                           snapshot=SimpleNamespace(bag={"Items": (stack,) if elixirs else ()}))
+
+
+def test_a_full_heal_after_an_item_names_the_item():
+    """Terra T11382: "Your party is fully healed" after a Max Elixir read as a nurse's healing."""
+    from harness.gen3.actions import HEALED, _healed_sentence
+    assert _healed_sentence([], _facts(_mon(2), 1), _facts(_mon(10), 0)) == (
+        "After the Max Elixir you used, your party is fully healed: HP and PP are full and no status conditions are "
+        "left.")
+    assert _healed_sentence([], _facts(_mon(2), 1), _facts(_mon(10), 1)) == HEALED     # the nurse: nothing used
