@@ -313,6 +313,7 @@ class _Behaviors:
                                        "MB_OCEAN_WATER", "MB_UNUSED_WATER", "MB_CYCLING_ROAD_WATER",
                                        "MB_EASTWARD_CURRENT", "MB_WESTWARD_CURRENT",
                                        "MB_NORTHWARD_CURRENT", "MB_SOUTHWARD_CURRENT")}  # sBehaviorSurfable
+        self.fast_water = v["MB_FAST_WATER"]       # GetInteractedWaterScript: "The current is much too fast!"
         self.ledges = {v["MB_JUMP_SOUTH"]: "down", v["MB_JUMP_NORTH"]: "up",
                        v["MB_JUMP_WEST"]: "left", v["MB_JUMP_EAST"]: "right"}       # GetLedgeJumpDirection
         self.door = v["MB_WARP_DOOR"]                                              # TryDoorWarp
@@ -824,6 +825,12 @@ class FieldGrid:
     """A grid made for asking whether a way exists if Surf were used again from land (WP7.64): with ``surfing``
     also set, water is open at any level. Never set on a grid the texts or a real walk read."""
 
+    fast_water_closed = False
+    """With ``surf_from_land``: Surf may not start facing fast water (WP7.74). Set only on grids whose blocks are
+    the ones the game holds (the walks' own grid; another map's parts only from blocks seen there): Seafoam B3F
+    and B4F swap to a layout with calm water once their currents are stopped (``setmaplayoutindex``), which the
+    map header in the ROM does not show."""
+
     def __init__(self, bridge, profile, left: int, top: int, width: int, height: int):
         self.mb = _behaviors(_field_tables(profile))
         sym = profile.symbol
@@ -924,7 +931,11 @@ class FieldGrid:
             # on the water, 3 on land. ``surf_from_land``: a plan that may use Surf again (the hint of a walk
             # that would need it, the parts of a place while Surf can be used), from level 3 too.
             if self.surf_from_land:
-                # Surf starts only from level 3 (``IsPlayerFacingSurfableFishableWater``), as it ends only there
+                # Surf starts only from level 3 (``IsPlayerFacingSurfableFishableWater``), as it ends only there,
+                # and never facing fast water (WP7.74: ``GetInteractedWaterScript`` answers "The current is much
+                # too fast!"; Seafoam B4F's (12,13) was named as where to Surf, Qwen T15593 and T15621)
+                if elevation == 3 and behavior == mb.fast_water and self.fast_water_closed:
+                    return WATER, None, False
                 return (OPEN if elevation in (0, 1, 3) else WATER), None, False
             return (OPEN if surfing and elevation in (0, 1) else WATER), None, False
         if blocked or mismatch:

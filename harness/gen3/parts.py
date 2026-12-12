@@ -590,6 +590,7 @@ def rom_parts(bridge, profile, key: str, blocking: frozenset[tuple[int, int]] = 
             grid.blocks = [list(row) for row in live]
         if surf:
             grid.surfing = grid.surf_from_land = True
+            grid.fast_water_closed = live is not None      # WP7.74: only on blocks the game held
         ground = (GridTerrain(grid, grid.width, grid.height, ()), conns, warps)
     if ground is None:
         mp = None

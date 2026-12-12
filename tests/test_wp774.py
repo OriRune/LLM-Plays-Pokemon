@@ -180,3 +180,16 @@ def test_rom_leaving_victory_road_for_route_23_says_the_scene_values_went_back(a
     r = adapter.act([Choose("RUN"), WalkTo(11, 20)], auto_advance_text=True, walk_around=WalkAround())
     assert r.feedback.endswith("went through it into Route 23. When you entered Route 23, the game set its scene "
                                "values for Victory Road - 1F back to 0."), r.feedback
+
+
+# ---- A5: no Surf facing fast water ----------------------------------------------------------------------------------
+
+@pytest.mark.rom
+def test_rom_a_walk_never_says_to_surf_onto_fast_water(adapter, tmp_path):
+    """Qwen T15593 and T15621, Seafoam B4F: "the way to (12,15) goes on over the water at (12,13) ... press A to
+    Surf", and the game answered "The current is much too fast! SURF can't be used here" (pret
+    ``GetInteractedWaterScript``: MB_FAST_WATER)."""
+    from harness.core.interfaces import WalkAround, WalkTo
+    _resume(adapter, tmp_path, "qwen_seafoam_15592")
+    r = adapter.act([WalkTo(12, 15)], auto_advance_text=True, walk_around=WalkAround())
+    assert "Surf" not in r.feedback and "(12,13)" not in r.feedback, r.feedback

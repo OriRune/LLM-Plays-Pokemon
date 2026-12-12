@@ -17,6 +17,8 @@ kept where a test reads it). The positions and screens the tests need were check
   switch's gate (12,14..15) closed; the run's T34571 walked to (20,14) and asked for (20,11).
 * ``luna_vr1f_35583``: LUNA ``turn_035550`` and turns 35551 to 35583: Victory Road 1F in a wild battle, the floor
   switch pressed (``VAR_MAP_SCENE_VICTORY_ROAD_1F`` 100); the run's T35584 ran and walked out to Route 23.
+* ``qwen_seafoam_15592``: QWEN ``event_015591_stall`` and turn 15592: Seafoam Islands B4F; the run's T15593 sent
+  walk_to (12,15) and was told to Surf from (12,12) onto the fast water (12,13).
 """
 from __future__ import annotations
 
@@ -44,6 +46,7 @@ FIXTURES = (
     ("terra_vr3f_7773", TERRA, "turn_007750", 7751, 7773),
     ("luna_vr1f_34570", LUNA_1211, "turn_034550", 34551, 34570),
     ("luna_vr1f_35583", LUNA, "turn_035550", 35551, 35583),
+    ("qwen_seafoam_15592", QWEN, "event_015591_stall", 15592, 15592),
 )
 
 

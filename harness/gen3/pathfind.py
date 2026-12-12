@@ -962,6 +962,7 @@ def with_surf(terrain: Terrain) -> "GridTerrain | None":
         return None
     g = copy.copy(grid)
     g.surfing, g.surf_from_land = True, True
+    g.fast_water_closed = True              # the game's blocks: no Surf facing fast water (WP7.74)
     t = GridTerrain(g, terrain.width, terrain.height, terrain.bodies, getattr(terrain, "bgs", None))
     t.soft, t.seen = terrain.soft, terrain.seen
     t.waterfalls = getattr(terrain, "waterfalls", frozenset())
