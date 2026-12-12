@@ -452,6 +452,8 @@ Task_HandleReplaceMoveYesNoInput        # party_menu.c: "Should a move be delete
 Task_HandleStopLearningMoveYesNoInput   # party_menu.c: "Stop trying to teach X?" YES / NO
 Task_HandleSwitchItemsYesNoInput        # party_menu.c: GIVE to a holder from the party menu: "Would you like to switch the two items?" YES / NO
 Task_HandleSwitchItemsFromBagYesNoInput # party_menu.c: the same question when GIVE came from the bag
+Task_PlayPokeFlute                      # item_use.c: the Poké Flute used from the bag: its fanfare starts
+Task_DisplayPokeFluteMessage            # item_use.c: waits for the fanfare, then "... woke up!"
 CB2_ShowPartyMenuForItemUse     # party_menu.c: the party menu for an item (here a TM) being built
 CB2_ReturnToTMCaseMenu          # party_menu.c: back from the party menu to the TM Case
 CB2_UseTMHMAfterForgettingMove  # party_menu.c: after the item scene that replaced a move (one frame)

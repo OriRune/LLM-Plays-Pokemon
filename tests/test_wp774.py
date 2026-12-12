@@ -404,3 +404,13 @@ def test_rom_the_item_swap_question_of_give_is_read(adapter, tmp_path):
     assert r.feedback.endswith("and now a question is waiting."), r.feedback
     o = adapter.observe()
     assert o.dialog_text.startswith("Would you like to switch the\ntwo items?\nYES\nNO"), o.dialog_text
+
+
+@pytest.mark.rom
+def test_rom_the_poke_flute_from_the_bag_settles_on_its_message(adapter, tmp_path):
+    """Terra T9143 to T9146: the flute's fanfare read as an unknown screen; three turns of "nothing changed"."""
+    from harness.core.interfaces import Choose
+    _resume(adapter, tmp_path, "terra_flute_9142")
+    r = _act(adapter, Choose("POKé FLUTE"), Choose("USE"))
+    assert "chose USE: a message appeared. The text was advanced for you (2 boxes), and now the bag is open." \
+        in r.feedback, r.feedback

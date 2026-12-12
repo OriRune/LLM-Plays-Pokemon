@@ -411,6 +411,8 @@ SYMBOLS = {
     "Task_HandleStopLearningMoveYesNoInput":                      (0x08126170, 0x11C),  # l
     "Task_HandleSwitchItemsYesNoInput":                           (0x08123930, 0x120),  # l
     "Task_HandleSwitchItemsFromBagYesNoInput":                    (0x08127268, 0xE4),  # l
+    "Task_PlayPokeFlute":                                         (0x080A1648, 0x2C),  # l
+    "Task_DisplayPokeFluteMessage":                               (0x080A1674, 0x5C),  # l
     "CB2_ShowPartyMenuForItemUse":                                (0x08124C8C, 0x104),  # g
     "CB2_ReturnToTMCaseMenu":                                     (0x08124DA0, 0x10),  # l
     "CB2_UseTMHMAfterForgettingMove":                             (0x08124EFC, 0xCC),  # l

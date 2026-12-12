@@ -667,6 +667,9 @@ _BAG_BUSY_TASKS = (
     "Task_ItemMenuAction_Cancel", "Task_ReturnToBagFromContextMenu", "Task_RedrawArrowsAndReturnToBagMenuSelect",
     "Task_PrintSaleConfirmationText", "Task_ShowSellYesNoMenu", "Task_InitSaleQuantitySelectInterface",
     "Task_ItemContext_Sell", "Task_ItemContext_Deposit",
+    # WP7.74: the Poké Flute used from the bag plays its fanfare before "... woke up!"; the bag read "bag with no known
+    # input task" (unknown), the quiet rule ended the settle, and three turns went by (Terra T9144 to T9146)
+    "Task_PlayPokeFlute", "Task_DisplayPokeFluteMessage",
 )
 # The PC's tasks and screens (src/player_pc.c, src/item_pc.c, src/pc_screen_effect.c,
 # src/pokemon_storage_system_menu.c, src/pokemon_storage_system_tasks.c).
