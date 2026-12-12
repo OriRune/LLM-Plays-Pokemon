@@ -315,3 +315,19 @@ def test_rom_shift_in_a_double_battle_says_the_switch_is_chosen_and_whose_menu_i
     r = _act(adapter, Choose("SHIFT"))
     assert r.feedback.startswith("Chose SHIFT: the switch to BLASTOISE is chosen for this turn, and the battle menu "
                                  "opened for CH'DING"), r.feedback
+
+
+# ---- B14: someone behind a counter --------------------------------------------------------------------------------
+
+@pytest.mark.rom
+def test_rom_walk_to_a_clerk_behind_a_counter_names_the_counter(adapter, tmp_path):
+    """Terra T8743, T11494, T12573: walk_to (0,7), the Indigo Plateau clerk's tile, read "that tile can be stood on,
+    but nothing on this map connects it to where you are" (the clerk was off the screen, at their template tile)."""
+    from harness.core.interfaces import Button, Choose, Press, WalkTo
+    _resume(adapter, tmp_path, "terra_champion_8741")
+    _act(adapter, Choose("FIGHT"), Choose("BULLET SEED"))           # the loss: taken to the Pokémon Center
+    r = _act(adapter, WalkTo(0, 7), Press(Button.A))
+    assert r.feedback.startswith("No way to (0,7) was found from here: someone stands there behind the counter at "
+                                 "(0,8); walk to (0,9), face the counter and talk across it."), r.feedback
+    r = _act(adapter, WalkTo(0, 9), Press(Button.UP), Press(Button.A))
+    assert r.feedback.endswith("then a choice menu appeared."), r.feedback

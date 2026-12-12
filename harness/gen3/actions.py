@@ -3414,6 +3414,10 @@ class Executor:
         small tree, a cracked rock or a boulder (``clue_watch.BLOCKER_THINGS``, which a field move clears)
         first, then the others in the planner's order, at most ``pathfind.MAX_BLOCKERS``."""
         why = pathfind.why_no_way(terrain, start, elevation, target)
+        if why.reason == "closed_off":
+            across = _across_counter(terrain, start, elevation, target)
+            if across is not None:
+                return across
         if why.reason in ("boulder", "people", "closed_off"):
             gate = self._closed_gate(terrain)
             if gate and pathfind.opens_way(terrain, start, elevation, target, gate):
@@ -6289,6 +6293,34 @@ def boulder_words(tiles) -> str:
     return f"the boulders at {', '.join(names[:-1])} and {names[-1]} close the way, and pushing them cannot clear it"
 
 
+def _across_counter(terrain, start, elevation, target) -> "pathfind.NoWay | None":
+    """When someone stands on ``target`` behind a counter: ``NoWay("counter", stand, blockers=(counter,))``, the counter
+    tile beside the target and the tile across it a walk reaches (WP7.74: walk_to the Indigo Plateau clerk's (0,7)
+    read "that tile can be stood on, but nothing on this map connects it to where you are", Terra T8743, T11494,
+    T12573). None otherwise."""
+    if not any(b.current == tuple(target) for b in tuple(terrain.bodies) + tuple(getattr(terrain, "soft", ()))):
+        return None          # someone on the screen, or a person off it at their template tile
+    tx, ty = target
+    found = []
+    for dx, dy in DIRECTIONS.values():
+        c = (tx + dx, ty + dy)
+        stand = (tx + 2 * dx, ty + 2 * dy)
+        if not (terrain.inside(*c) and terrain.inside(*stand)):
+            continue
+        if terrain.tile(c[0], c[1], elevation)[0] != COUNTER:
+            continue
+        if stand == tuple(start):
+            found.append((0, stand, c))
+            continue
+        route = pathfind.plan(terrain, start, elevation, stand)
+        if route is not None:
+            found.append((len(route.steps), stand, c))
+    if not found:
+        return None
+    _, stand, c = min(found)                # the nearest side to talk from
+    return pathfind.NoWay("counter", stand, blockers=(c,))
+
+
 def _why_words(why: "pathfind.NoWay | None", tile: str | None) -> str:
     """Why no way was found, as the end of a sentence (``pathfind.why_no_way``); ``tile`` is the
     target's coordinates for a walk_to, None for the exit of a go_to."""
@@ -6314,6 +6346,10 @@ def _why_words(why: "pathfind.NoWay | None", tile: str | None) -> str:
         return ": someone or something standing on the way blocks it"
     if why.reason == "boulder":
         return ": " + boulder_words(why.blockers or (why.near,))
+    if why.reason == "counter" and why.near and why.blockers:
+        (cx, cy), (sx, sy) = why.blockers[0], why.near
+        return (f": someone stands there behind the counter at ({cx},{cy}); walk to ({sx},{sy}), face the counter "
+                "and talk across it")
     if why.reason == "exit_blocked":
         return ": it is blocked now, so it cannot be used as it is"
     if why.reason == "closed_off":
