@@ -413,6 +413,8 @@ SYMBOLS = {
     "Task_HandleSwitchItemsFromBagYesNoInput":                    (0x08127240, 0xE4),  # l
     "Task_PlayPokeFlute":                                         (0x080A161C, 0x2C),  # l
     "Task_DisplayPokeFluteMessage":                               (0x080A1648, 0x5C),  # l
+    "CB2_SetUpSeagallopScene":                                    (0x08146E70, 0x1C4),  # l
+    "MainCB2_SeaGallop":                                          (0x08147048, 0x16),  # l
     "CB2_ShowPartyMenuForItemUse":                                (0x08124C64, 0x104),  # g
     "CB2_ReturnToTMCaseMenu":                                     (0x08124D78, 0x10),  # l
     "CB2_UseTMHMAfterForgettingMove":                             (0x08124ED4, 0xCC),  # l

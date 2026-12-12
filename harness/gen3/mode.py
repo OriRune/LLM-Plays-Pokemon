@@ -770,6 +770,7 @@ _DEBUG_NAMES = (
         "Task_HandleRestoreWhichMoveInput", "Task_FieldMoveExitAreaYesNo", "Task_HandleFieldMoveExitAreaYesNoInput",
         "Task_CancelAfterAorBPress",
         "Task_BattleUse_StatBooster_WaitButton_ReturnToBattle", "Task_WaitAButtonAndCloseContextMenu",
+        "CB2_SetUpSeagallopScene", "MainCB2_SeaGallop",     # WP7.74
     ) + _INTRO_NAMES + _PC_NAMES + _BAG_BUSY_TASKS + _TM_NAMES + _ITEM_USE_CB2 + _WP229_NAMES)
 
 
@@ -3993,6 +3994,10 @@ def _read_mode(bridge, profile, a: _Addr, menu: bool = False) -> ModeState:
         return _state(OTHER, "transition", False, None, None, sig, "between the party menu and the item scene")
     if sig.is_(sig.cb2, *_TRANSITION_CB2):
         return _state(OTHER, "transition", False, None, None, sig, "map or screen loading")
+    if sig.is_(sig.cb2, "CB2_SetUpSeagallopScene", "MainCB2_SeaGallop"):
+        # WP7.74: the Seagallop ferry ride plays by itself and warps to the harbor; it read "callback2 not recognised"
+        # and the quiet rule ended the settle mid-ride ("a screen the harness cannot read", Terra T11126, ten rides)
+        return _state(OTHER, "transition", False, None, None, sig, "the Seagallop ferry ride")
     # A screen this module does not know (the Hall of Fame, the Teachy TV, ...). A
     # text printer waiting for A/B reads the keys itself, so that much can still be trusted.
     found = _text_wait(sig, OTHER, "unknown", "unknown screen, text")

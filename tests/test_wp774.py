@@ -414,3 +414,12 @@ def test_rom_the_poke_flute_from_the_bag_settles_on_its_message(adapter, tmp_pat
     r = _act(adapter, Choose("POKé FLUTE"), Choose("USE"))
     assert "chose USE: a message appeared. The text was advanced for you (2 boxes), and now the bag is open." \
         in r.feedback, r.feedback
+
+
+@pytest.mark.rom
+def test_rom_the_seagallop_ride_settles_at_the_harbor(adapter, tmp_path):
+    """Terra T11126 (ten rides): "now a screen the harness cannot read is open", then one A to arrive."""
+    from harness.core.interfaces import Choose
+    _resume(adapter, tmp_path, "terra_ferry_11125")
+    r = _act(adapter, Choose("TWO ISLAND"))
+    assert "entered Two Island - Harbor, and you can move again." in r.feedback, r.feedback

@@ -454,6 +454,8 @@ Task_HandleSwitchItemsYesNoInput        # party_menu.c: GIVE to a holder from th
 Task_HandleSwitchItemsFromBagYesNoInput # party_menu.c: the same question when GIVE came from the bag
 Task_PlayPokeFlute                      # item_use.c: the Poké Flute used from the bag: its fanfare starts
 Task_DisplayPokeFluteMessage            # item_use.c: waits for the fanfare, then "... woke up!"
+CB2_SetUpSeagallopScene                 # seagallop.c: the Seagallop ferry ride being set up
+MainCB2_SeaGallop                       # seagallop.c: the ferry ride; it warps to the harbor by itself
 CB2_ShowPartyMenuForItemUse     # party_menu.c: the party menu for an item (here a TM) being built
 CB2_ReturnToTMCaseMenu          # party_menu.c: back from the party menu to the TM Case
 CB2_UseTMHMAfterForgettingMove  # party_menu.c: after the item scene that replaced a move (one frame)

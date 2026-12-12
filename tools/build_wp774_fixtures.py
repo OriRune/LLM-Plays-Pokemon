@@ -41,6 +41,8 @@ kept where a test reads it). The positions and screens the tests need were check
   T12768 gave the Iapapa Berry to VENUSAUR, who held an item.
 * ``terra_flute_9142``: TERRA ``turn_009100`` and turns 9101 to 9142: Lorelei's Room, the bag open, Lapras asleep;
   the run's T9143 used the Poké Flute from the bag.
+* ``terra_ferry_11125``: TERRA ``turn_011100`` and turns 11101 to 11125: Three Isle Port's harbor, the Seagallop's
+  destination menu; the run's T11126 chose TWO ISLAND.
 """
 from __future__ import annotations
 
@@ -83,6 +85,7 @@ FIXTURES = (
     ("terra_vsseeker_12211", TERRA, "turn_012200", 12201, 12211),
     ("terra_give_12767", TERRA, "turn_012750", 12751, 12767),
     ("terra_flute_9142", TERRA, "turn_009100", 9101, 9142),
+    ("terra_ferry_11125", TERRA, "turn_011100", 11101, 11125),
 )
 
 
