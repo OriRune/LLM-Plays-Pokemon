@@ -331,3 +331,20 @@ def test_rom_walk_to_a_clerk_behind_a_counter_names_the_counter(adapter, tmp_pat
                                  "(0,8); walk to (0,9), face the counter and talk across it."), r.feedback
     r = _act(adapter, WalkTo(0, 9), Press(Button.UP), Press(Button.A))
     assert r.feedback.endswith("then a choice menu appeared."), r.feedback
+
+
+# ---- B16: the exits list and a walk_to agree --------------------------------------------------------------------
+
+@pytest.mark.rom
+def test_rom_the_exits_list_and_walk_to_agree_about_a_tile_on_another_level(adapter, tmp_path):
+    """Qwen T15513, Seafoam B3F: walk_to (24,9) "nothing on this map connects it ... a walk from here leads into the
+    north part", while the exits list said "12 steps from here to (24,9)": the ways read for Surf let a walker on
+    level-4 land step down to level 3 as a surfer lands."""
+    from harness.core.interfaces import WalkTo
+    o = _resume(adapter, tmp_path, "qwen_seafoam_15512")
+    assert "- stairs or entrance (24,8), in the north part: leads to Seafoam Islands - B4F; no way found from here" \
+        in o.explored_reach_text
+    r = _act(adapter, WalkTo(24, 9))
+    assert "a walk from here leads into the north part" not in r.feedback
+    assert r.feedback.endswith("(24,9) is in the north part of this place: the north part is 2 exits away by ways you "
+                               "have used."), r.feedback

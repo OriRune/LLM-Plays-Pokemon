@@ -5026,7 +5026,7 @@ def _exit_closed(g: "_Group", ways: Distances) -> bool:
         return False
     t = ways.terrain
     try:
-        return all(t.tile(x, y, ways.elevation)[0] == BLOCKED for x, y in g.tiles)
+        return all(t.tile(x, y, 0)[0] == BLOCKED for x, y in g.tiles)     # level 0: the tile itself, any level
     except Exception:  # noqa: BLE001 - a made-up terrain
         return False
 

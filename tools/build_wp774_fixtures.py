@@ -29,6 +29,8 @@ kept where a test reads it). The positions and screens the tests need were check
   and T13163 (a field SWITCH, then B and a walk).
 * ``qwen_double_15937``: QWEN ``turn_015900`` and turns 15901 to 15937: a double battle with SIS AND BRO LIA & LUC,
   BLASTOISE's submenu open; the run's T15938 chose SHIFT.
+* ``qwen_seafoam_15512``: QWEN ``turn_015500`` and turns 15501 to 15512: Seafoam Islands B3F at (16,13), on a level-4
+  ledge of land; the run's T15513 sent walk_to (24,9).
 """
 from __future__ import annotations
 
@@ -65,6 +67,7 @@ FIXTURES = (
     ("terra_protect_12491", TERRA, "event_012478_whiteout", 12479, 12491),
     ("terra_reorder_13162", TERRA, "turn_013150", 13151, 13162),
     ("qwen_double_15937", QWEN, "turn_015900", 15901, 15937),
+    ("qwen_seafoam_15512", QWEN, "turn_015500", 15501, 15512),
 )
 
 

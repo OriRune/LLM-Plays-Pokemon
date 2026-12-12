@@ -913,7 +913,10 @@ class FieldGrid:
         tile_elevation = block >> ELEVATION_SHIFT
         blocked = bool((block >> COLLISION_SHIFT) & COLLISION_MASK) or not self._border_ok(vx, vy)
         mismatch = (elevation != 0 and tile_elevation not in (0, 15) and tile_elevation != elevation
-                    and not (surfing and tile_elevation == 3))   # CanStopSurfing: a surfer may land
+                    and not (surfing and tile_elevation == 3 and elevation in (0, 1)))   # CanStopSurfing: a surfer
+        # may land; WP7.74: only from the water (level 0 or 1), not a walker on another level of land, which a grid made
+        # for Surf (``surf_from_land``) had let step from level 4 to 3 (Qwen T15513, Seafoam B3F: "12 steps from here
+        # to (24,9)" beside a walk_to that found no way)
         warp_here = (x, y) in self.warps and self.warps[(x, y)] in (0, elevation)
         if behavior in mb.ledges:
             return LEDGE[mb.ledges[behavior]], None, False
