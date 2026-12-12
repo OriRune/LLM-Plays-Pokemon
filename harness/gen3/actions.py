@@ -6325,7 +6325,8 @@ def _across_counter(terrain, start, elevation, target) -> "pathfind.NoWay | None
             found.append((0, stand, c))
             continue
         route = pathfind.plan(terrain, start, elevation, stand)
-        if route is not None:
+        # the walk must end on that tile itself (review #11: someone standing there makes it a walk beside it)
+        if route is not None and route.kind == "arrive" and tuple(route.stand) == stand:
             found.append((len(route.steps), stand, c))
     if not found:
         return None

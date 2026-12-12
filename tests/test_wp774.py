@@ -548,3 +548,22 @@ def test_review8_only_the_gate_that_opens_the_way_alone_is_named():
     assert opens_way(t, t.start(), 3, target, gate)
     alone = [x for run in _runs(gate) if opens_way(t, t.start(), 3, target, run) for x in run]
     assert alone == second
+
+
+def test_review11_a_counter_side_someone_stands_on_is_not_offered():
+    """Review #11: the tile to talk from must be one a walk ends on, not one someone stands on."""
+    from harness.gen3.actions import _across_counter
+    from harness.gen3.pathfind import Body
+    from tests.test_pathfind import TextTerrain
+    rows = ["#######",
+            "#..P..#",            # the clerk at (3,1)
+            "#..C..#",            # the counter at (3,2)
+            "#..@..#",
+            "#######"]
+    t = TextTerrain([r.replace("C", "C") for r in rows])
+    t.rows[2] = t.rows[2]
+    free = _across_counter(t, (3, 3), 3, (3, 1))
+    assert free is not None and free.near == (3, 3) and free.blockers == ((3, 2),)
+    t.bodies = t.bodies + (Body((3, 3), (3, 3), 3),)                  # someone on the side to talk from
+    taken = _across_counter(t, (1, 3), 3, (3, 1))
+    assert taken is None or taken.near != (3, 3)
