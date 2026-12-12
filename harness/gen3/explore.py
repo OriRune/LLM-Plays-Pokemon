@@ -5043,9 +5043,16 @@ def _exit_closed(g: "_Group", ways: Distances) -> bool:
         return False
     t = ways.terrain
     try:
-        return all(t.tile(x, y, 0)[0] == BLOCKED for x, y in g.tiles)     # level 0: the tile itself, any level
+        # at the tile's own level (a door at level 0 is no warp; Seafoam's stairs are blocked from level 4)
+        return all(t.tile(x, y, _own_level(t, x, y, ways.elevation))[0] == BLOCKED for x, y in g.tiles)
     except Exception:  # noqa: BLE001 - a made-up terrain
         return False
+
+
+def _own_level(t, x: int, y: int, fallback: int) -> int:
+    """The level a tile is entered at: its own elevation, or ``fallback`` where it has none (0 or 15)."""
+    level = t.elevation(x, y)
+    return fallback if level in (0, 15) else level
 
 
 def _walked(way: Way) -> int:

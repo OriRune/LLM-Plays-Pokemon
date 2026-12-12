@@ -3903,7 +3903,8 @@ class Executor:
         if best is None:
             link = res.options[0][1]
             go.link, go.toward, go.ended = link, self.places.node_name(link.dest_node), "no_way"
-            if not is_edge(link) and all(terrain.tile(x, y, 0)[0] == pathfind.BLOCKED
+            if not is_edge(link) and all(terrain.tile(x, y, terrain.elevation(x, y) if terrain.elevation(x, y) not in
+                                                       (0, 15) else terrain.player_elevation)[0] == pathfind.BLOCKED
                                          for x, y in link.tiles):
                 go.why = pathfind.NoWay("exit_blocked", link.tiles[0])      # WP7.74: a door closed again
             else:
