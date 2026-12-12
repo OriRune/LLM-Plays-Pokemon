@@ -506,3 +506,15 @@ def test_review12_identical_foes_are_each_counted():
     _act(log, game, (), foe(1), foe(1), foe(2), foe(3), lambda: setattr(game, "outcome", "lost") or game.say(None))
     assert log.events[0].facts[0].startswith("you lost a battle against a trainer's Magikarp Lv 27, Magikarp Lv 27 and "
                                              "Magikarp Lv 27")
+
+
+@pytest.mark.rom
+def test_rom_review7_the_current_maps_layout_counts_as_held_for_fast_water(adapter, tmp_path):
+    """Review #7: the fast-water rule applied to another map's parts only when its blocks differed from the layout;
+    the current map and maps seen as their layout are held too (``ObjectState.held``)."""
+    from harness.gen3.parts import ObjectState
+    _resume(adapter, tmp_path, "qwen_seafoam_15592")
+    objects = ObjectState(adapter.bridge, adapter.profile)
+    key = "%d.%d" % adapter._flags.map_id()
+    assert objects.held(key) and objects.live(key) is None       # Seafoam B4F as its layout: held all the same
+    assert not objects.held("3.0")                               # a map not seen in this process

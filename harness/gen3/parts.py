@@ -572,14 +572,15 @@ def rom_counters(bridge, profile, key: str) -> frozenset[tuple[int, int]] | None
 
 
 def rom_parts(bridge, profile, key: str, blocking: frozenset[tuple[int, int]] = frozenset(),
-              live: tuple[tuple[int, ...], ...] | None = None, surf: bool = False) -> MapParts | None:
+              live: tuple[tuple[int, ...], ...] | None = None, surf: bool = False,
+              held: bool = False) -> MapParts | None:
     """The parts of map ``key`` from the ROM with the tiles ``blocking`` closed (the still objects standing
     there, ``PartsBook.from_rom``; none: the ground alone, as before WP7.55), cached for the process; None
     when the map cannot be read. ``live``: the map's blocks as the game holds them now, when a script changed
     some (``ObjectState.live``, WP7.61: a Pokémon Mansion switch opens and closes gates with ``setmetatile``),
     in place of the layout's. ``surf``: the party can Surf (WP7.64, ``PartsBook.surf``): water that can be swum is
     ground too, entered from any shore, so ground that only water joins is one part."""
-    ck = (profile.game_code, key, blocking, live, bool(surf))
+    ck = (profile.game_code, key, blocking, live, bool(surf), bool(held))
     if ck in _CACHE:
         return _CACHE[ck]
     ground = _ground(bridge, profile, key)
@@ -590,7 +591,9 @@ def rom_parts(bridge, profile, key: str, blocking: frozenset[tuple[int, int]] = 
             grid.blocks = [list(row) for row in live]
         if surf:
             grid.surfing = grid.surf_from_land = True
-            grid.fast_water_closed = live is not None      # WP7.74: only on blocks the game held
+            # WP7.74: only on blocks the game held: changed ones, or the layout's when the player is on the map or
+            # saw it so (``held``; the review of Dec 12, 2026: Seafoam B4F's own current layout had been left open)
+            grid.fast_water_closed = live is not None or held
         ground = (GridTerrain(grid, grid.width, grid.height, ()), conns, warps)
     if ground is None:
         mp = None
@@ -745,6 +748,11 @@ class ObjectState:
         self._live, self._live_for = (None if same or rom is None else rows), snap
         self.remembered[key] = self._live
         return self._live
+
+    def held(self, key: str) -> bool:
+        """The game's blocks of map ``key`` are known: it is the current map, or the player saw it (``remembered``,
+        None for the layout's own blocks)."""
+        return key == self._snapshot()[0] or key in self.remembered
 
     def remembered_json(self) -> dict[str, list[list[int]]]:
         """``remembered`` as each map's blocks that differ from its layout, ``[x, y, block]`` (for the exploration
@@ -927,7 +935,7 @@ class PartsBook:
 
         def source(key: str) -> MapParts | None:
             return rom_parts(bridge, profile, key, objects.blocking(key), objects.live(key),
-                             surf=book is not None and book.surf)
+                             surf=book is not None and book.surf, held=objects.held(key))
 
         def lead(key: str, tile: tuple[int, int], side: str | None) -> tuple[str, tuple[int, int]] | None:
             mp = source(key)
@@ -945,15 +953,16 @@ class PartsBook:
             there = warp_tile(bridge, profile, dest_key, warp_id)
             return (dest_key, there) if there is not None else None
         def ground(key: str) -> MapParts | None:
-            return rom_parts(bridge, profile, key, frozenset(), objects.live(key), surf=book is not None and book.surf)
+            return rom_parts(bridge, profile, key, frozenset(), objects.live(key), surf=book is not None and book.surf,
+                             held=objects.held(key))
 
         def without(key: str, gone: frozenset) -> MapParts | None:
             return rom_parts(bridge, profile, key, objects.blocking(key) - gone, objects.live(key),
-                             surf=book is not None and book.surf)
+                             surf=book is not None and book.surf, held=objects.held(key))
 
         def moved(key: str, closed: frozenset) -> MapParts | None:
             return rom_parts(bridge, profile, key, frozenset(closed), objects.live(key),
-                             surf=book is not None and book.surf)
+                             surf=book is not None and book.surf, held=objects.held(key))
 
         def thing(key: str, tile: tuple[int, int]) -> str | None:
             t = objects.standing(key).get(tuple(tile))
