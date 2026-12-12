@@ -467,7 +467,8 @@ class TileMap:
     pressed: dict = field(default_factory=dict)
     """For each tile of ``switches`` that a coord event of the map sits on (the script a boulder pushed onto it runs,
     ``HandleBoulderActivateVictoryRoadSwitch``): whether the var that event names is set now (not 0), which its
-    script reads as "already pressed" (WP7.74, ``switch_pressed``). A switch with no such event is not in it."""
+    script reads as "already pressed" (WP7.74, ``switch_pressed``). A switch with no such event is not in it. Read
+    from RAM, so the map never shows it: the adapter adds it to the facts (``switch_facts_line``), under ``ram_facts``."""
     rides: dict = field(default_factory=dict)
     """For each direction a press of the bicycle rides the slope (the player on a slope, or the tile that way is
     one): ``pathfind.SlopeMove`` of that press (people included), or None when the planner does not follow it."""
@@ -1232,6 +1233,15 @@ def read_tilemap(bridge, profile, mode_state=None) -> TileMap | None:
                    pressed=switch_pressed(bridge, profile, switches) if switches else {})
 
 
+def switch_facts_line(tm: "TileMap | None") -> str | None:
+    """"Floor switches on the screen: (20,16) not pressed." from ``TileMap.pressed``, or None (WP7.74)."""
+    if tm is None or not tm.pressed:
+        return None
+    words = [f"({x},{y}) {'pressed' if on else 'not pressed'}" for (x, y), on in sorted(tm.pressed.items(),
+                                                                                       key=lambda i: (i[0][1], i[0][0]))]
+    return f"Floor switches on the screen: {', '.join(words)}."
+
+
 def switch_pressed(bridge, profile, switches) -> dict:
     """``TileMap.pressed``: for each floor switch of the current map that a coord event sits on, whether the var
     of that event is not 0 now (WP7.74). Victory Road's switch scripts set their var to 100 and read 100 as
@@ -1836,7 +1846,7 @@ def _header(tm: TileMap) -> str:
         kind = "stairs" if (px, py) in tm.stairs else "an exit mat"
         text += f", on {kind} (press {tm.press[(px, py)].upper()} to use)"
     elif (px, py) in tm.switches:
-        text += f", on a {SWITCH_WORD}" + {True: " (pressed)", False: " (not pressed)"}.get(tm.pressed.get((px, py)), "")   # WP7.65, WP7.74
+        text += f", on a {SWITCH_WORD}"          # WP7.65
     elif _UNDER_WORDS.get(tm.under):
         text += f", on {_UNDER_WORDS[tm.under]}"
     return text + "."
@@ -1903,8 +1913,7 @@ def _on_screen(tm: TileMap, marked: dict[Thing, str], notes: MapNotes | None = N
                         item += f" {extra}"
                 items.append(item)
     for x, y in sorted((t for t in tm.switches if tm.in_view(*t) and _switch_at(tm, *t)), key=lambda t: (t[1], t[0])):
-        state = {True: ", pressed", False: ", not pressed"}.get(tm.pressed.get((x, y)), "")    # WP7.74
-        items.append(f"{SWITCH_WORD} ({x},{y})" + off(x, y) + state)      # WP7.65
+        items.append(f"{SWITCH_WORD} ({x},{y})" + off(x, y))      # WP7.65
     text = ", ".join(items)
     looks = _looks_text(tm, offsets)
     if looks:

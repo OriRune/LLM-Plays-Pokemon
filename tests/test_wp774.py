@@ -179,7 +179,8 @@ def test_rom_a_failed_walk_names_the_closed_switch_gate_first(adapter, tmp_path)
     clear it" while the way north was the gate (12,14..15), closed again; the boulder is the other way."""
     from harness.core.interfaces import WalkAround, WalkTo
     o = _resume(adapter, tmp_path, "luna_vr1f_34570")
-    assert "on a floor switch (not pressed)" in o.map_memory_text or "on a floor switch (not pressed)" in o.map_text
+    assert "on a floor switch." in o.map_text and "pressed" not in o.map_text      # review #3: RAM, not the map
+    assert "Floor switches on the screen: (20,16) not pressed." in o.facts_text
     r = adapter.act([WalkTo(20, 14), WalkTo(20, 11)], auto_advance_text=True, walk_around=WalkAround())
     assert ("then no way to (20,11) was found from here: (12,14..15) are blocked now and close the way (the ground "
             "there changed); another way is closed too: the boulder at (4,12) closes the way, and pushing it cannot "

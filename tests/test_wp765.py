@@ -170,7 +170,8 @@ def test_rom_the_3f_switch_is_named(bridge):
     # before: row 7 was "#  #  #  #  .  .  .  .  #  #  ..." and nothing named the tile
     assert " 7 #  #  #  #  .  .  .  +  #  #  .  .  .  #  ." in o.map_text
     assert "+ floor switch: open ground" in o.map_text
-    assert "On screen: stairs or entrance (5,2), floor switch (7,7), not pressed" in o.map_text   # WP7.74: its state
+    assert "On screen: stairs or entrance (5,2), floor switch (7,7)" in o.map_text
+    assert "Floor switches on the screen: (7,7) not pressed." in o.facts_text      # WP7.74: RAM, in the facts
     assert "Next to you: up (7,5) blocked, down (7,7) floor switch," in o.map_text
     tm = read_tilemap(bridge, a.profile)
     assert tm.switches == frozenset({(7, 7)}) and tm.at(7, 7) == "."
@@ -178,7 +179,7 @@ def test_rom_the_3f_switch_is_named(bridge):
         assert "floor switch (7,7)" in render(tm, style=style)
     r = _act(a, Press(Button.DOWN))       # standing on a switch: ground, and nothing changes
     assert r.feedback == "Moved 1 step down."
-    assert "You are @ at x=7, y=7, facing down, on a floor switch (not pressed)." in a.observe().map_text
+    assert "You are @ at x=7, y=7, facing down, on a floor switch." in a.observe().map_text
 
 
 @pytest.mark.rom

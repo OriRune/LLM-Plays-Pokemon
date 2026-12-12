@@ -258,6 +258,7 @@ from harness.gen3.scenarios import scenario_table
 from harness.gen3.stopwatch import Values as StopValues, stop_speaker, stop_watch
 from harness.gen3.team import TeamTracker, hud_of
 from harness.gen3.tilemap import STYLES as MAP_STYLES, TileMap, coord_row, flash_level, read_tilemap, render
+from harness.gen3.tilemap import switch_facts_line
 from harness.gen3.transcript import BattleTranscript, MoveTable, legal_moves  # WP8.52
 
 SIDECAR_SUFFIX = ".adapter.json"
@@ -630,6 +631,9 @@ class Gen3Adapter:
             extra["story_mark"] = self.last_story_mark
         team, opposing = self._team.update(facts)
         shown_facts = facts_text(facts, self.status_clock.ages(self.events.acts))
+        switch_line = switch_facts_line(tm) if facts.mode != "battle" else None    # WP7.74: RAM, so in the facts
+        if switch_line and "\nMode: " in shown_facts:
+            shown_facts = shown_facts.replace("\nMode: ", f"\n{switch_line}\nMode: ", 1)
         self._observed = (facts.mode, shown_facts)
         self._observe_data = data       # WP8.53 to WP8.55
         self._decision_data = facts.data                         # WP8.52
