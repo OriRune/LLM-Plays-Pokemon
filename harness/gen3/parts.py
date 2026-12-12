@@ -704,6 +704,8 @@ class ObjectState:
         events = b.read32(p.symbol("gMapHeader") + HEADER_EVENTS)
         count = min(b.read8(events + EVENTS_OBJECT_COUNT), OBJECT_EVENT_TEMPLATES_COUNT) if events else 0
         raw = b.read_range(sb1 + SB1_OBJECT_EVENT_TEMPLATES, count * TEMPLATE_SIZE) if count else b""
+        if raw:
+            raw = _live_boulders(b, p, raw, count, group, num)
         xs, ys, grid = struct.unpack("<iiI", b.read_range(p.symbol("VMap"), 12))
         width, height = xs - 15, ys - 14
         ok = 0 < width and 0 < height and xs * height <= LIVE_GRID_CELLS and grid
@@ -800,6 +802,34 @@ class ObjectState:
             found = standing(self._rom[key], flags, temp_clear=True)
         self._blocking[key] = found
         return found
+
+
+def _live_boulders(bridge, profile, raw: bytes, count: int, group: int, num: int) -> bytes:
+    """The current map's templates with each Strength boulder that is loaded now at its live tile
+    (``gObjectEvents[i].currentCoords``; WP7.74). A push moves the object, not its template (the game puts the
+    boulders back at their templates on the next load of the map), so until Dec 12, 2026 the parts, the walks'
+    "the boulder at (19,15) closes the way" and go_to's refusals named the tile a boulder had been pushed off
+    (Terra T7030, T7774, T8224 in Victory Road 3F)."""
+    from harness.gen3.pathfind import BOULDER_GFX
+    from harness.gen3.tilemap import OBJ_CURRENT, OBJ_LOCAL_ID, OBJECT_EVENT_SIZE
+    from harness.gen3.tilemap import OBJ_MAP_GROUP, OBJ_MAP_NUM, OBJ_FLAGS0, OBJECT_EVENTS_COUNT
+    boulders = [i for i in range(count) if raw[i * TEMPLATE_SIZE + TEMPLATE_GRAPHICS_ID] == BOULDER_GFX]
+    if not boulders:
+        return raw
+    objects = bridge.read_range(profile.symbol("gObjectEvents"), OBJECT_EVENT_SIZE * OBJECT_EVENTS_COUNT)
+    live: dict[int, tuple[int, int]] = {}
+    for k in range(OBJECT_EVENTS_COUNT):
+        o = k * OBJECT_EVENT_SIZE
+        if objects[o + OBJ_FLAGS0] & 1 and (objects[o + OBJ_MAP_GROUP], objects[o + OBJ_MAP_NUM]) == \
+                (group & 0xFF, num & 0xFF):
+            cx, cy = struct.unpack_from("<hh", objects, o + OBJ_CURRENT)
+            live[objects[o + OBJ_LOCAL_ID]] = (cx - MAP_OFFSET, cy - MAP_OFFSET)
+    out = bytearray(raw)
+    for i in boulders:
+        tile = live.get(raw[i * TEMPLATE_SIZE + TEMPLATE_LOCAL_ID])
+        if tile is not None:
+            struct.pack_into("<hh", out, i * TEMPLATE_SIZE + TEMPLATE_X, *tile)
+    return bytes(out)
 
 
 def _map_warps(bridge, profile, key: str) -> list:

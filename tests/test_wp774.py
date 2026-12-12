@@ -140,3 +140,17 @@ def test_rom_lostelle_talked_to_at_home_after_the_note(adapter, tmp_path):
     assert line.endswith('after this was written, and said "Hi, RED! You\'re always so cool!".')
     assert adapter.person_evidence(NOTE, 1) is None              # written after the talk: nothing
     assert adapter.person_evidence("Talk to the nurse in the Pokémon Center", 300) is None
+
+
+# ---- A4a: a pushed boulder that is loaded is where it stands now ---------------------------------------------------
+
+@pytest.mark.rom
+def test_rom_parts_use_the_live_tile_of_a_pushed_boulder(adapter, tmp_path):
+    """Terra T7774: at (19,15), the boulder just pushed to (19,16). The parts read its template (19,15): "Location:
+    Victory Road - 3F (south part)" and "the north part is joined to this one only past the boulder at (19,15)".
+    A boulder that has left the screen is put back at its template by the game (checked from the T7029 replay:
+    walking back west, it spawned at (19,15)), so only a loaded boulder is read live."""
+    o = _resume(adapter, tmp_path, "terra_vr3f_7773")
+    assert "Location: Victory Road - 3F (north part)" in o.facts_text
+    line = next(x for x in o.explored_reach_text.splitlines() if x.startswith("This place is"))
+    assert "(19,15)" not in line and "you are in the north part" in line, line

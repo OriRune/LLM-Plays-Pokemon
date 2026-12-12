@@ -11,6 +11,8 @@ kept where a test reads it). The positions and screens the tests need were check
   standing against Lorelei's Lapras Lv 54; the run's turn 12478 lost the battle (POISON STING) and whited out.
 * ``terra_lostelle_10290``: TERRA ``turn_010250`` and turns 10251 to 10290: Three Island - House 1, just after the
   player talked to LOSTELLE at home (T10289, "LOSTELLE: Hi, RED!"), rescued at T10103.
+* ``terra_vr3f_7773``: TERRA ``turn_007750`` and turns 7751 to 7773: Victory Road 3F at (19,15), the boulder just
+  pushed from (19,15) to (19,16) and loaded there (its template stays at (19,15)).
 """
 from __future__ import annotations
 
@@ -34,6 +36,7 @@ DROP = ("transcript", "clues", "learned")
 FIXTURES = (
     ("terra_lorelei_12477", TERRA, "turn_012450", 12451, 12477),
     ("terra_lostelle_10290", TERRA, "turn_010250", 10251, 10290),
+    ("terra_vr3f_7773", TERRA, "turn_007750", 7751, 7773),
 )
 
 
