@@ -361,3 +361,18 @@ def test_rom_the_move_deleters_screen_lists_no_move_to_learn(adapter, tmp_path):
     o = adapter.observe()
     assert o.dialog_text.startswith("VENUSAUR Lv84: choose a move to forget\nCUT\nFRUSTRATION\nSTRENGTH\nDOUBLE TEAM\nSend")
     assert "(new)" not in o.dialog_text
+
+
+# ---- B12: holes -----------------------------------------------------------------------------------------------------
+
+@pytest.mark.rom
+def test_rom_a_hole_is_named_as_a_hole(adapter, tmp_path):
+    """Terra T8286: Victory Road 3F's hole (34,18) was listed and told as "stairs or entrance" and "went through the
+    entrance at (34,18)"; the model called it "the southern stairs that loop back"."""
+    from harness.core.interfaces import Choose, WalkTo
+    _resume(adapter, tmp_path, "terra_hole_8285")
+    _act(adapter, Choose("RUN"))
+    o = adapter.observe()
+    assert "- hole (34,18), in the west part:" in o.explored_reach_text
+    r = _act(adapter, WalkTo(34, 18))
+    assert r.feedback.startswith("Went through the hole at (34,18) into Victory Road - 2F"), r.feedback

@@ -790,6 +790,15 @@ _UNKNOWN = object()
 
 # Exit kinds
 K_DOOR, K_ENTRANCE, K_MAT, K_STAIRS, K_EDGE = "door", "entrance", "mat", "stairs", "edge"
+HOLE = "hole"
+"""``Exit.direction`` of an entrance that is a hole (``TileMap.holes``, WP7.74)."""
+
+
+def exit_word(kind: str, direction: str | None = None) -> str:
+    """The word for an exit of ``kind`` (not an edge): "door", "stairs or entrance", "hole", "exit mat", "stairs"."""
+    if kind == K_ENTRANCE and direction == HOLE:
+        return "hole"
+    return {K_DOOR: "door", K_ENTRANCE: "stairs or entrance", K_MAT: "exit mat", K_STAIRS: "stairs"}[kind]
 
 
 @dataclass
@@ -2121,7 +2130,10 @@ class Explorer:
                 if c == DOOR:
                     m.exits.setdefault((xx, yy), Exit(K_DOOR))
                 elif c == STEP_WARP:
-                    m.exits.setdefault((xx, yy), Exit(K_ENTRANCE))
+                    hole = (xx, yy) in getattr(tm, "holes", ())
+                    e = m.exits.setdefault((xx, yy), Exit(K_ENTRANCE, HOLE if hole else None))
+                    if hole and e.kind == K_ENTRANCE and e.direction is None:
+                        e.direction = HOLE          # WP7.74: a memory saved before learns it on sight
                 elif c == PRESS_WARP and (xx, yy) in tm.press:
                     kind = K_STAIRS if (xx, yy) in tm.stairs else K_MAT
                     m.exits.setdefault((xx, yy), Exit(kind, tm.press[(xx, yy)]))
@@ -4285,7 +4297,7 @@ class _Finder:
         if link.kind == K_EDGE:
             words = f"the {link.label}"
         else:
-            word = {K_DOOR: "door", K_ENTRANCE: "stairs or entrance", K_MAT: "exit mat", K_STAIRS: "stairs"}[link.kind]
+            word = exit_word(link.kind, getattr(link, "direction", None))
             words = f"the {word} at ({link.tiles[0][0]},{link.tiles[0][1]})"
         walked = _walked(way)
         if walked == 0:
@@ -4742,7 +4754,7 @@ class _Group:
         if self.kind == K_DOOR:
             return f"door {where}"
         if self.kind == K_ENTRANCE:
-            return f"stairs or entrance {where}"
+            return f"{exit_word(self.kind, self.direction)} {where}"
         word = "exit mat" if self.kind == K_MAT else "stairs"
         return f"{word} {where}, press {str(self.direction).upper()}"
 
@@ -4752,7 +4764,7 @@ class _Group:
             return "the way on past the " + self.label()
         x = str(self.tiles[0][0])
         y = str(self.tiles[0][1])
-        word = {K_DOOR: "door", K_ENTRANCE: "stairs or entrance", K_MAT: "exit mat", K_STAIRS: "stairs"}[self.kind]
+        word = exit_word(self.kind, self.direction)
         return f"the {word} at ({x},{y})"
 
     def status(self, short=lambda name: name, dest=None) -> str:

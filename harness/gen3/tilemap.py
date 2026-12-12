@@ -461,6 +461,9 @@ class TileMap:
     switches: frozenset = frozenset()
     """The open and grass tiles on screen that are a floor switch (``MB_STRENGTH_BUTTON``, WP7.65). ``rows`` keeps
     ``.`` and ``,``; the renderings draw ``SWITCH_MARK``."""
+    holes: frozenset = frozenset()
+    """The step-warp tiles on screen that are a hole (``MB_FALL_WARP``; WP7.74): one way down, told as a hole, not as
+    "stairs or entrance" (Terra T8286 called Victory Road 3F's (34,18) "the southern stairs that loop back")."""
     pressed: dict = field(default_factory=dict)
     """For each tile of ``switches`` that a coord event of the map sits on (the script a boulder pushed onto it runs,
     ``HandleBoulderActivateVictoryRoadSwitch``): whether the var that event names is set now (not 0), which its
@@ -1223,6 +1226,9 @@ def read_tilemap(bridge, profile, mode_state=None) -> TileMap | None:
                                     if not g.connections & bit),
                    size=size, spins=spins, slides=slides, slopes=slopes, rides=rides, lit=lit, dark_reach=reach,
                    switches=switches, waterfalls=waterfalls, pushes=pushes,
+                   holes=frozenset((left + i, top + j) for j in range(height) for i in range(width)
+                                   if (cells[j][i] == STEP_WARP or (cells[j][i] == PLAYER and under == STEP_WARP))
+                                   and g.behavior(left + i, top + j) == mb.fall_warp),
                    pressed=switch_pressed(bridge, profile, switches) if switches else {})
 
 

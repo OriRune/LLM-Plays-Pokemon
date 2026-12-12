@@ -3546,6 +3546,8 @@ class Executor:
             grid = getattr(terrain, "grid", None)
             if cls == PRESS_WARP and grid is not None and grid.classify(target[0], target[1], terrain.player_elevation)[2]:
                 walk.warp = "stairs"        # side stairs (the bedroom's), not an exit mat
+            elif cls == STEP_WARP and grid is not None and grid.behavior(*target) == grid.mb.fall_warp:
+                walk.warp = "hole"          # WP7.74: one way down, not "the entrance"
         if route is None:
             walk.ended = "no_way"
             walk.why = self._why(terrain, (s.x, s.y), terrain.player_elevation, target)
