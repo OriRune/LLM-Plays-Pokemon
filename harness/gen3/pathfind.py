@@ -1126,7 +1126,10 @@ def opens_way(terrain: Terrain, start: tuple[int, int], elevation: int, target: 
     cache = getattr(terrain, "_cache", None)
     if cache is None or not tiles:
         return False
-    keys = [(x, y, e) for x, y in tiles for e in range(16)]
+    keys = []
+    for x, y in tiles:          # open at the tile's own level (any level where it has none: 0 or 15)
+        own = terrain.elevation(x, y)
+        keys += [(x, y, e) for e in (range(16) if own in (0, 15) else (own,))]
     saved = {k: cache[k] for k in keys if k in cache}
     original = terrain.bodies
     try:

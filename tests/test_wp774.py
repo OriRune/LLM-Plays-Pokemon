@@ -518,3 +518,31 @@ def test_rom_review7_the_current_maps_layout_counts_as_held_for_fast_water(adapt
     key = "%d.%d" % adapter._flags.map_id()
     assert objects.held(key) and objects.live(key) is None       # Seafoam B4F as its layout: held all the same
     assert not objects.held("3.0")                               # a map not seen in this process
+
+
+def test_review8_only_the_gate_that_opens_the_way_alone_is_named():
+    """Review #8: two separate barriers; only the one on the way is named (each stretch tried alone, at its level)."""
+    from harness.gen3.ground import _runs
+    from harness.gen3.pathfind import opens_way
+    from tests.test_pathfind import TextTerrain
+
+    class Cached(TextTerrain):
+        def __init__(self, rows):
+            super().__init__(rows)
+            self._cache = {}
+
+        def tile(self, x, y, elevation):
+            hit = self._cache.get((x, y, elevation))
+            return hit if hit is not None else super().tile(x, y, elevation)
+
+    t = Cached(["#######",
+                "#@..#.#",
+                "#.#####",
+                "#.....#",
+                "#######"])
+    gate = [(3, 2), (5, 2)]                      # two closed stretches; only (5,2) leads to (5,1)
+    second = [(5, 2)]
+    target = (5, 1)
+    assert opens_way(t, t.start(), 3, target, gate)
+    alone = [x for run in _runs(gate) if opens_way(t, t.start(), 3, target, run) for x in run]
+    assert alone == second

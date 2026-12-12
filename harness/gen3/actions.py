@@ -3421,7 +3421,12 @@ class Executor:
         if why.reason in ("boulder", "people", "closed_off"):
             gate = self._closed_gate(terrain)
             if gate and pathfind.opens_way(terrain, start, elevation, target, gate):
-                why = _replace(why, gate=tuple(gate))
+                # name only the stretches that open the way by themselves (the review of Dec 12, 2026: Victory Road
+                # 2F's two barriers are separate; crossing one had named both), all of them if none does alone
+                from harness.gen3.ground import _runs
+                runs = _runs(gate)
+                alone = [t for run in runs if pathfind.opens_way(terrain, start, elevation, target, run) for t in run]
+                why = _replace(why, gate=tuple(alone or gate))
         fixed = {b.current: b.gfx for b in pathfind.fixed_bodies(terrain)}
 
         def what_on(tile):
