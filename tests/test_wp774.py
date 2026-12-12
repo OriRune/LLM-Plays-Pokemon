@@ -390,3 +390,17 @@ def test_rom_a_vs_seeker_use_names_the_trainers_ready_again(adapter, tmp_path):
     assert r.feedback.endswith("Ready for a rematch now: BIRD KEEPER ROGER (rocker) at (42,9)."), r.feedback
     o = adapter.observe()
     assert "BIRD KEEPER ROGER (rocker) (42,9) trainer, already beaten, ready for a rematch" in o.explored_reach_text
+
+
+# ---- B8: screens that were not read ---------------------------------------------------------------------------------
+
+@pytest.mark.rom
+def test_rom_the_item_swap_question_of_give_is_read(adapter, tmp_path):
+    """Terra T12768: GIVE to a holder, "Would you like to switch the two items?", read as "a screen the harness cannot
+    read" (party_menu.c's Task_HandleSwitchItemsFromBagYesNoInput)."""
+    from harness.core.interfaces import Choose
+    _resume(adapter, tmp_path, "terra_give_12767")
+    r = _act(adapter, Choose("IAPAPA BERRY"), Choose("GIVE"), Choose("VENUSAUR"))
+    assert r.feedback.endswith("and now a question is waiting."), r.feedback
+    o = adapter.observe()
+    assert o.dialog_text.startswith("Would you like to switch the\ntwo items?\nYES\nNO"), o.dialog_text

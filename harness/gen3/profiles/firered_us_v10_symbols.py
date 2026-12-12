@@ -409,6 +409,8 @@ SYMBOLS = {
     "gText_WhichMoveToForget":                                    (0x08416EA4, 0x22),  # g
     "Task_HandleReplaceMoveYesNoInput":                           (0x08125DBC, 0x5E),  # l
     "Task_HandleStopLearningMoveYesNoInput":                      (0x08126170, 0x11C),  # l
+    "Task_HandleSwitchItemsYesNoInput":                           (0x08123930, 0x120),  # l
+    "Task_HandleSwitchItemsFromBagYesNoInput":                    (0x08127268, 0xE4),  # l
     "CB2_ShowPartyMenuForItemUse":                                (0x08124C8C, 0x104),  # g
     "CB2_ReturnToTMCaseMenu":                                     (0x08124DA0, 0x10),  # l
     "CB2_UseTMHMAfterForgettingMove":                             (0x08124EFC, 0xCC),  # l

@@ -37,6 +37,8 @@ kept where a test reads it). The positions and screens the tests need were check
   (34,18); the run's T8286 ran and walked into the hole.
 * ``terra_vsseeker_12211``: TERRA ``turn_012200`` and turns 12201 to 12211: Route 20, the beaten trainers in view; the
   run's T12212 used the Vs Seeker from the bag.
+* ``terra_give_12767``: TERRA ``turn_012750`` and turns 12751 to 12767: Bruno's Room, the Berry Pouch open; the run's
+  T12768 gave the Iapapa Berry to VENUSAUR, who held an item.
 """
 from __future__ import annotations
 
@@ -77,6 +79,7 @@ FIXTURES = (
     ("terra_deleter_9821", TERRA, "turn_009800", 9801, 9821),
     ("terra_hole_8285", TERRA, "turn_008250", 8251, 8285),
     ("terra_vsseeker_12211", TERRA, "turn_012200", 12201, 12211),
+    ("terra_give_12767", TERRA, "turn_012750", 12751, 12767),
 )
 
 

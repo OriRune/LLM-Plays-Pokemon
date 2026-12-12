@@ -450,6 +450,8 @@ gText_Learned
 gText_WhichMoveToForget         # strings.c: "Which move should be forgotten?" (party menu, printed from ROM)
 Task_HandleReplaceMoveYesNoInput        # party_menu.c: "Should a move be deleted and replaced with X?" YES / NO
 Task_HandleStopLearningMoveYesNoInput   # party_menu.c: "Stop trying to teach X?" YES / NO
+Task_HandleSwitchItemsYesNoInput        # party_menu.c: GIVE to a holder from the party menu: "Would you like to switch the two items?" YES / NO
+Task_HandleSwitchItemsFromBagYesNoInput # party_menu.c: the same question when GIVE came from the bag
 CB2_ShowPartyMenuForItemUse     # party_menu.c: the party menu for an item (here a TM) being built
 CB2_ReturnToTMCaseMenu          # party_menu.c: back from the party menu to the TM Case
 CB2_UseTMHMAfterForgettingMove  # party_menu.c: after the item scene that replaced a move (one frame)

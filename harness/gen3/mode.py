@@ -695,6 +695,7 @@ _TM_NAMES = (
     "CB2_TMCaseIdle", "CB2_SetUpTMCaseUI_Blocking", "Task_TMCase_HandleListInput", "Task_SelectedTMHM_Field",
     "Task_TMCase_ContextMenu", "Task_FadeOutAndCloseTMCase", "Task_TMCase_WaitButtonAfterError",
     "Task_HandleReplaceMoveYesNoInput", "Task_HandleStopLearningMoveYesNoInput",
+    "Task_HandleSwitchItemsYesNoInput", "Task_HandleSwitchItemsFromBagYesNoInput",     # WP7.74
     "CB2_PSA", "Task_UseItem_Normal", "Task_ForgetMove", "Task_UseTM_NoForget", "Task_MachineSet",
     "Task_EvoStone_CantEvolve", "Task_PSA_CleanUp", "Task_SetSacredAshCB", "Task_DoLearnedMoveFanfareAfterText",
     "Task_LearnNextMoveOrClosePartyMenu", "Task_Fanfare", "Task_TMCase_QuantitySelect", "Task_AfterSale_ReturnToList",
@@ -2390,7 +2391,10 @@ def _party_menu(sig: _Signals, mode: str, detail: str) -> ModeState:
         # read by Menu_ProcessInput on every frame the task runs
         return _state(mode, "pp_move_menu", True, MENU, _pp_move_text(sig), sig, "Task_HandleRestoreWhichMoveInput")
     yes_no = sig.any_task("Task_HandleReplaceMoveYesNoInput", "Task_HandleStopLearningMoveYesNoInput",
-                          "Task_HandleFieldMoveExitAreaYesNoInput")
+                          "Task_HandleFieldMoveExitAreaYesNoInput",
+                          # WP7.74: GIVE to a Pokémon that holds an item, "Would you like to switch the two items?";
+                          # it read "a screen the harness cannot read" (Terra T12768)
+                          "Task_HandleSwitchItemsYesNoInput", "Task_HandleSwitchItemsFromBagYesNoInput")
     if yes_no:      # WP2.20: "Should a move be deleted and replaced with X?", "Stop trying to teach X?"
         # WP2.27: DIG's "Want to escape from here and return to X?", TELEPORT's "... healing spot ...?"
         return _state(mode, "yes_no", _yes_no_open(sig), MENU,
