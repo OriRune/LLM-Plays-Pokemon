@@ -348,3 +348,16 @@ def test_rom_the_exits_list_and_walk_to_agree_about_a_tile_on_another_level(adap
     assert "a walk from here leads into the north part" not in r.feedback
     assert r.feedback.endswith("(24,9) is in the north part of this place: the north part is 2 exits away by ways you "
                                "have used."), r.feedback
+
+
+# ---- B13: the Move Deleter's screen ------------------------------------------------------------------------------
+
+@pytest.mark.rom
+def test_rom_the_move_deleters_screen_lists_no_move_to_learn(adapter, tmp_path):
+    """Terra T9823: the screen read "choose a move to forget" with a fifth row "- (new)"."""
+    from harness.core.interfaces import Choose
+    _resume(adapter, tmp_path, "terra_deleter_9821")
+    _act(adapter, Choose("VENUSAUR"))
+    o = adapter.observe()
+    assert o.dialog_text.startswith("VENUSAUR Lv84: choose a move to forget\nCUT\nFRUSTRATION\nSTRENGTH\nDOUBLE TEAM\nSend")
+    assert "(new)" not in o.dialog_text

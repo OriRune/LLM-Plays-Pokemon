@@ -31,6 +31,8 @@ kept where a test reads it). The positions and screens the tests need were check
   BLASTOISE's submenu open; the run's T15938 chose SHIFT.
 * ``qwen_seafoam_15512``: QWEN ``turn_015500`` and turns 15501 to 15512: Seafoam Islands B3F at (16,13), on a level-4
   ledge of land; the run's T15513 sent walk_to (24,9).
+* ``terra_deleter_9821``: TERRA ``turn_009800`` and turns 9801 to 9821: Fuchsia City House 3, the Move Deleter's
+  Pokémon list; the run's T9822 chose VENUSAUR and the move list to forget opened.
 """
 from __future__ import annotations
 
@@ -68,6 +70,7 @@ FIXTURES = (
     ("terra_reorder_13162", TERRA, "turn_013150", 13151, 13162),
     ("qwen_double_15937", QWEN, "turn_015900", 15901, 15937),
     ("qwen_seafoam_15512", QWEN, "turn_015500", 15501, 15512),
+    ("terra_deleter_9821", TERRA, "turn_009800", 9801, 9821),
 )
 
 

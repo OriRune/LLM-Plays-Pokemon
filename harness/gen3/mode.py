@@ -2683,6 +2683,12 @@ def _summary_text(sig: _Signals, ptr: int, *, forget: bool = False, cursor: bool
     moves = struct.unpack("<5H", b.read_range(ptr + SUMMARY_MOVE_IDS, 10))
     names = sig.profile.move_rom_names
     labels = [names.get(m, "?%d" % m) if m else "-" for m in moves[:4]]
+    if forget and not moves[4]:
+        # WP7.74: the Move Deleter's screen (PSS_MODE_FORGET_MOVE, no fifth move id) has no move to learn; it had read
+        # "- (new)" as if a move were being learned (Terra T9823)
+        _offer(sig, [Choice(label) for label in labels[:4]], b.read8(sig.a.summary_move_cursor),
+               head + ": choose a move to forget")
+        return _join(head + ": choose a move to forget", _choices(labels, b.read8(sig.a.summary_move_cursor)))
     if forget:
         new = names.get(moves[4], "?%d" % moves[4])
         labels.append("%s (new)" % new)
