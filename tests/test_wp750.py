@@ -58,10 +58,10 @@ def _route() -> MapMemory:
 
 def test_another_places_things_no_walk_reached_are_left_out():
     m = _route()
-    every = ["1 exit not tried", "2 people not talked to", "1 thing not checked", "1 sign not read"]
+    every = ["1 exit not tried", "2 people not talked to", "1 thing not checked", "the sign at (12,12) not read"]
     assert _left_to_try(m, _Past(set(), set())) == every                       # nothing known: as before
     reach = {(10, 11), (15, 5), (12, 13)}       # below the man, across the counter from the nurse, below the sign
-    assert _left_to_try(m, _Past(set(), set(), reach)) == ["2 people not talked to", "1 sign not read"]
+    assert _left_to_try(m, _Past(set(), set(), reach)) == ["2 people not talked to", "the sign at (12,12) not read"]
     assert _left_to_try(m, _Past(set(), set(), reach | {(5, 3), (4, 10)})) == every
     # a sign is read from beside it only, never across
     assert _left_to_try(m, _Past(set(), set(), {(10, 11), (12, 14)})) == ["1 person not talked to"]
@@ -222,7 +222,7 @@ def test_rom_other_places_leave_out_what_no_walk_reached(adapter):
     # (through 2 exits): the south not seen; ..." (the fat man behind a small tree; the forest's south, which
     # its own text says no walk shows)
     assert "Viridian City (door (36,10)); " in o.explored_reach_text
-    assert "in Viridian City (through 1 exit): 1 exit not tried, 1 sign not read;" in o.untried_reach_text
+    assert "in Viridian City (through 1 exit): 1 exit not tried, the sign at (34,19) not read;" in o.untried_reach_text
     assert "Viridian Forest" not in o.untried_reach_text
     route2 = adapter.explorer.maps["3.20"]
     assert route2.reach_earlier and route2.reach          # the north part's walks kept beside the south part's

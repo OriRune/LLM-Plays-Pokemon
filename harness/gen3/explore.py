@@ -5005,9 +5005,11 @@ def _left_to_try(m: MapMemory, past: "_Past | None" = None, inside=None) -> list
     things = len(waiting) - people
     if things:
         out.append(_count(things, "thing", "things") + " not checked")
-    signs = len([t for t in m.unread_signs() if not past.tile(t, across=False) and keep(None, t)])
-    if signs:
-        out.append(_count(signs, "sign", "signs") + " not read")
+    unread = [t for t in m.unread_signs() if not past.tile(t, across=False) and keep(None, t)]
+    if len(unread) == 1:            # WP7.74: with its tile (Terra T10950: "1 sign not read" sent no one to it)
+        out.append(f"the sign at ({unread[0][0]},{unread[0][1]}) not read")
+    elif unread:
+        out.append(_count(len(unread), "sign", "signs") + " not read")
     unseen = [SIDE_WORDS[s] for s in SIDES if s not in m.edges and not past.side(m, s)]
     if unseen and inside is None:
         out.append(f"the {_and(unseen)} not seen")
