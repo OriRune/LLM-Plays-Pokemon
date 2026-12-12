@@ -247,3 +247,60 @@ def test_a_full_heal_after_an_item_names_the_item():
         "After the Max Elixir you used, your party is fully healed: HP and PP are full and no status conditions are "
         "left.")
     assert _healed_sentence([], _facts(_mon(2), 1), _facts(_mon(10), 1)) == HEALED     # the nurse: nothing used
+
+
+# ---- B9: battle and menu results ----------------------------------------------------------------------------------
+
+def _act(adapter, *items):
+    from harness.core.interfaces import WalkAround
+    return adapter.act(list(items), auto_advance_text=True, walk_around=WalkAround())
+
+
+@pytest.mark.rom
+def test_rom_a_choose_that_frees_the_player_goes_on_to_the_walk(adapter, tmp_path):
+    """Terra T8098: "Chose NO: the dialog closed and you can move. The screen changed after NO, so the action you sent
+    after it was not run." """
+    from harness.core.interfaces import Choose, WalkTo
+    _resume(adapter, tmp_path, "terra_vr3f_no_8097")
+    r = _act(adapter, Choose("NO"), WalkTo(34, 9))
+    assert r.feedback.startswith("Chose NO: the dialog closed and you can move, then walked "), r.feedback
+    assert "not run" not in r.feedback
+
+
+@pytest.mark.rom
+def test_rom_a_send_out_after_a_faint_claims_no_turn(adapter, tmp_path):
+    """Terra T10219: "sent out BUTTERFREE in place of BEEDRILL, who had fainted, and the turn played out"."""
+    from harness.core.interfaces import Choose
+    _resume(adapter, tmp_path, "terra_faint_10218")
+    r = _act(adapter, Choose("BUTTERFREE"), Choose("SEND OUT"), Choose("FIGHT"), Choose("SLEEP POWDER"))
+    assert "sent out BUTTERFREE in place of BEEDRILL, who had fainted." in r.feedback, r.feedback
+    assert "turn played out" not in r.feedback
+
+
+@pytest.mark.rom
+def test_rom_after_no_the_battle_menu_is_named(adapter, tmp_path):
+    """Terra T12264: NO, the foe sent out its next Pokémon, and "The screen changed after NO"."""
+    from harness.core.interfaces import Choose
+    _resume(adapter, tmp_path, "terra_no_12263")
+    r = _act(adapter, Choose("NO"), Choose("FIGHT"), Choose("SHOCK WAVE"))
+    assert r.feedback.endswith("The battle menu was open again after NO, so the 2 actions you sent after it were not "
+                               "run: send them again now."), r.feedback
+
+
+@pytest.mark.rom
+def test_rom_the_foes_protect_is_told(adapter, tmp_path):
+    """Terra T12492: "chose SHOCK WAVE and the turn played out", "protected itself!" only in the text seen."""
+    from harness.core.interfaces import Choose
+    _resume(adapter, tmp_path, "terra_protect_12491")
+    r = _act(adapter, Choose("FIGHT"), Choose("SHOCK WAVE"))
+    assert "then chose SHOCK WAVE, but the foe's Wartortle protected itself, and the turn played out" in r.feedback
+
+
+@pytest.mark.rom
+def test_rom_after_a_field_swap_the_buttons_sent_run(adapter, tmp_path):
+    """Terra T13163: B and a walk after a SWITCH were cut "after the screen changed"."""
+    from harness.core.interfaces import Button, Choose, Press, WalkTo
+    _resume(adapter, tmp_path, "terra_reorder_13162")
+    r = _act(adapter, Choose("SWITCH"), Choose("LAPRAS"), Press(Button.B), WalkTo(6, 5), Press(Button.A))
+    assert "VENUSAUR and LAPRAS changed places" in r.feedback and "The screen changed" not in r.feedback, r.feedback
+    assert "then went back to the start menu" in r.feedback

@@ -82,6 +82,9 @@ _OLD_FORMS = [      # new words -> the words logged before WP7.39, in this order
     (re.compile(r" After the [^.]*? you used, your party is fully healed:"), " Your party is fully healed:"),
     (re.compile(r"go_to only follows ways you have already walked, never a trip by Fly or by boat"),
      "go_to only follows ways you have already used"),
+    (re.compile(r"(?:The battle menu was open again|You could move again|The Pokémon list was back) after ([^,]+), "
+                r"so ((?:the action you sent after it was|the \d+ actions you sent after it were) not run): send "
+                r"(?:it|them) again now\."), r"The screen changed after \1, so \2."),
     (re.compile(r": [^:]*? (?:is|are) blocked now and closes? the way \(the ground there changed\); another way is "
                 r"closed too:"), ":"),
     # WP7.50: the game moving the player after their last move, and a party fully healed

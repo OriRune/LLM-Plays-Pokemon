@@ -23,6 +23,10 @@ kept where a test reads it). The positions and screens the tests need were check
   Charizard, the four Elite Four flags set; the run's T8742 lost and whited out.
 * ``terra_lorelei_room_8754``: the same played on to turn 8754: Lorelei's Room after the white-out, its door (6,2)
   closed again; the run's T8755 sent go_to "Pokémon League - Champion's Room".
+* ``terra_vr3f_no_8097``, ``terra_faint_10218``, ``terra_no_12263``, ``terra_protect_12491``, ``terra_reorder_13162``:
+  TERRA, the turn before T8098 (a Strength yes/no answered NO, then a walk), T10219 (a send-out after a faint that
+  followed a voluntary switch), T12264 (NO to "Will RED change POKéMON?" before FIGHT), T12492 (the foe's Protect)
+  and T13163 (a field SWITCH, then B and a walk).
 """
 from __future__ import annotations
 
@@ -53,6 +57,11 @@ FIXTURES = (
     ("qwen_seafoam_15592", QWEN, "event_015591_stall", 15592, 15592),
     ("terra_champion_8741", TERRA, "turn_008700", 8701, 8741),
     ("terra_lorelei_room_8754", TERRA, "turn_008700", 8701, 8754),
+    ("terra_vr3f_no_8097", TERRA, "turn_008050", 8051, 8097),
+    ("terra_faint_10218", TERRA, "turn_010200", 10201, 10218),
+    ("terra_no_12263", TERRA, "turn_012250", 12251, 12263),
+    ("terra_protect_12491", TERRA, "event_012478_whiteout", 12479, 12491),
+    ("terra_reorder_13162", TERRA, "turn_013150", 13151, 13162),
 )
 
 

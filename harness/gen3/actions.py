@@ -1022,6 +1022,7 @@ QUIET_DETAILS = frozenset({"unknown", "pc_box"})   # pc_box: the PC's boxes, not
 PASSED_OLD_MAN = "old_man_demonstration"   # the old man's catching demonstration (a battle he plays)
 PASSED_DEMO = "demonstration"              # another battle the game plays by itself (a Pokédude battle)
 PASSED_TRAINER = "trainer_approach"        # a trainer saw the player and walked over (mode detail)
+PASSED_FOE_PROTECT = "foe_protected"     # WP7.74: gProtectStructs[1].protected set in the turn the press began
 PASSED_NOT_USED = "move_not_used:"         # + a NOT_USED_WORDS key: the player's chosen move was not used
 PASSED_RUN_FAILED = "run_failed"           # the game tried to run away and failed (WP2.22)
 PASSED_RAN_AWAY = "ran_away"               # gBattleOutcome became B_OUTCOME_RAN: the player got away (WP2.22)
@@ -2212,7 +2213,9 @@ class Executor:
         p, br = self.profile, self.bridge
         if br.read_range(p.symbol("gBattleResults") + BATTLE_RESULTS_TURN_COUNTER, 1)[0] != self._turn_at_press:
             return              # a later turn (a locked move goes on without a menu): not this press's choice
-        flags = br.read_range(p.symbol("gProtectStructs"), 3)
+        flags = br.read_range(p.symbol("gProtectStructs"), 17)
+        if flags[16] & 1:           # battler 1 (the foe in a single battle): ``protected`` (Protect, Detect)
+            self._passed.add(PASSED_FOE_PROTECT)
         for byte, bit, cause in PROTECT_STRUCT_FLAGS:
             if flags[byte] >> bit & 1:
                 self._passed.add(PASSED_NOT_USED + cause)
@@ -2749,6 +2752,14 @@ class Executor:
                     c.went_on, c.held = self._chain_goes_on(c, cleared)
                     if c.went_on:
                         continue
+                if event is not None and event != CHOICE_FAILED and index < len(buttons) - 1 \
+                        and not isinstance(buttons[index + 1][0], Choose) \
+                        and (self._free_goes_on(c, cleared)
+                             or (isinstance(buttons[index + 1][0], Button) and self._reorder_goes_on(c, cleared))):
+                    # WP7.74: a choose that closed the dialog and left the player free to move ("Chose NO: the
+                    # dialog closed and you can move") goes on to a press or a walk sent after it (Terra T8098, T8203)
+                    c.went_on = "free"
+                    continue
                 if event is not None and (index < len(buttons) - 1 or event == CHOICE_FAILED):
                     stop = event        # as for presses; a choose that pressed no A says so even when last
                     if event != CHOICE_FAILED:
@@ -3063,7 +3074,7 @@ class Executor:
         if gone:
             details["cleared"] = gone
         if chooses and chooses[-1].cut and chooses[-1].ended == "chosen":
-            feedback += " " + _cut_sentence(chooses[-1])
+            feedback += " " + _cut_sentence(chooses[-1], before)
         elif not_run and stopper is not None:
             done_runs = {r for _, r in buttons[:cut_from]}
             first = next(b for b, r in buttons[cut_from:] if r not in done_runs)
@@ -4055,6 +4066,25 @@ class Executor:
         ms = self.menu_reading()
         return ms.detail == "start_menu" and ms.menu is not None and ms.idle and kind(ms) == MENU_KIND
 
+    def _free_goes_on(self, c: ChooseRun, cleared: bool) -> bool:
+        """Whether the act goes on to a press or walk after ``c`` (WP7.74): its A chose an entry and the settled
+        screen is the field, free and idle, with no text up. Reads only."""
+        last = c.records[-1] if c.records else None
+        if c.ended != "chosen" or last is None or last.button != Button.A or not cleared:
+            return False
+        ms = self.menu_reading()
+        return kind(ms) == FIELD and ms.idle and ms.text is None and ms.mode == "overworld"
+
+    def _reorder_goes_on(self, c: ChooseRun, cleared: bool) -> bool:
+        """Whether the act goes on to a button after ``c`` chose where a party member moves (WP7.74): the choose was
+        made in the field party menu's reorder mode and the settled screen is the plain party list, idle (Terra
+        T12963, T13077, T13163: B and a walk sent after the swap were cut "after the screen changed"). Reads only."""
+        last = c.records[-1] if c.records else None
+        if c.ended != "chosen" or c.detail != "party_reorder" or last is None or last.button != Button.A or not cleared:
+            return False
+        ms = self.menu_reading()
+        return ms.detail == "party_menu" and ms.idle
+
     def _chain_goes_on(self, c: ChooseRun, cleared: bool) -> tuple[str | None, str | None]:
         """Whether the act goes on to the next choose after ``c`` pressed its A and the policy said
         stop (see "A chain of chooses"): ``(row, None)`` when it does, the row of the A that opened a
@@ -4767,7 +4797,7 @@ def _event_of_press(r: PressRecord) -> _Seg:
                 return _Seg("no_pp", f"{move} has no PP left, so no move was used", button=r.button)
             seg = _event_of(r)
             if seg.kind not in ("nothing", "pressed"):
-                why = _not_used_words(r)
+                why = _not_used_words(r) or _foe_protect_words(r)
                 if why:
                     return _Seg("chose", f"chose {move}, but {why}, and {_phrase(seg, {})}", button=r.button)
                 if r.before.battle is not None and r.before.battle.is_double:     # WP2.26
@@ -4782,7 +4812,9 @@ def _event_of_press(r: PressRecord) -> _Seg:
     if switch is None:
         kept = _kept_in_words(r, seg)
         return kept if kept is not None else seg
-    played = r.before.switch_chosen
+    # WP7.74: a send-out in place of one that had fainted uses no turn, whatever the choice of action still in RAM
+    # says (it is kept from a voluntary switch earlier in the turn: Terra T10219, T11613)
+    played = r.before.switch_chosen and not switch.split(";")[0].endswith(", who had fainted")
     if seg.kind == "turn" or seg.kind in ("nothing", "pressed", "screen"):
         return _Seg("switch", switch + (", and the turn played out" if played else ""), button=r.button)
     return _Seg("switch", f"{switch}, then {_phrase(seg, {})}", button=r.button)
@@ -4829,6 +4861,17 @@ def _not_used_words(r: PressRecord) -> str | None:
         return None         # a double battle (not modelled): the press may have chosen battler 2's move
     b = battle.player[0]
     return f"{b.nickname} {NOT_USED_WORDS[cause]}" if b.battler == 0 else None
+
+
+def _foe_protect_words(r: PressRecord) -> str | None:
+    """"the foe's Dewgong protected itself" when the foe of a single battle was under Protect or Detect in the turn
+    press ``r`` began (``PASSED_FOE_PROTECT``), else None (WP7.74: Terra T12492 and T12615 read "chose SHOCK WAVE
+    and the turn played out", the game's "Foe DEWGONG protected itself!" only in the text seen)."""
+    battle = r.before.battle
+    if PASSED_FOE_PROTECT not in r.passed or battle is None or battle.is_double:
+        return None
+    foe = next((f for f in battle.opponents if not f.absent and f.species), None)
+    return f"the foe's {foe.species} protected itself" if foe is not None else "the foe protected itself"
 
 
 def encored_battler(facts: Facts):
@@ -6557,13 +6600,25 @@ def _type_phrase(t: TypeRun) -> str:
     return f'typed "{text}": the naming screen closed with the name {held}'
 
 
-def _cut_sentence(c: ChooseRun) -> str:
+def _cut_sentence(c: ChooseRun, end: Facts | None = None) -> str:
     """The items of a reply left unrun after a choose whose A stopped the act (see "A chain of
-    chooses"): a yes/no question is never answered by what was sent before it was seen."""
+    chooses"): a yes/no question is never answered by what was sent before it was seen. ``end``: the facts the
+    act ended on; the sentence says what is open then (WP7.74: "The screen changed after NO" after the foe sent
+    out its next Pokémon and the battle menu came back, Terra T12264, T12288, T13082; after a field SWITCH, when
+    the Pokémon list was back, T12963, T13077, T13163)."""
     n = c.cut
     what = "the action you sent after it was" if n == 1 else f"the {n} actions you sent after it were"
+    them = "it" if n == 1 else "them"
     if c.held == "yes_no":
         return f"A yes/no question came up after {c.label}, so {what} not run: answer it yourself."
+    ms = end.mode_state if end is not None else None
+    if ms is not None and ms.idle:
+        if ms.detail == "battle_action_menu" and c.detail in ("yes_no", "battle_yes_no"):
+            return f"The battle menu was open again after {c.label}, so {what} not run: send {them} again now."
+        if kind(ms) == FIELD and ms.text is None:
+            return f"You could move again after {c.label}, so {what} not run: send {them} again now."
+        if ms.detail == "party_menu" and c.detail == "party_reorder":
+            return f"The Pokémon list was back after {c.label}, so {what} not run: send {them} again now."
     return f"The screen changed after {c.label}, so {what} not run."
 
 
