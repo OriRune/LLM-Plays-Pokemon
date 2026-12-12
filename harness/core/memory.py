@@ -696,8 +696,8 @@ def restate_share(text: str, shown: str) -> float:
 # A slash ("20/26") is not a coordinate: it is how amounts out of a maximum are written.
 _COORDINATE = re.compile(r"(?<![\d/])(\d+)\s*,\s*(?:[^\W\d_]\s*[=:]\s*)?(\d+)(?![\d/])")
 _DIGITS = re.compile(r"\d+")
-# A code name of capitals and digits, as TMs and HMs are named: "TM40", "HM01".
-_CODE_NAME = re.compile(r"\b[A-Z]{2,}\d+\b")
+# A TM or HM item code: "TM40", "HM01" (the review of Dec 12, 2026: not "LV46" or "HP183", a status copy).
+_CODE_NAME = re.compile(r"\b(?:TM|HM)\d{2}\b")
 
 
 def coordinates_in(text: str) -> set[tuple[int, int]]:

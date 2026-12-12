@@ -454,3 +454,11 @@ def test_rom_review1_a_choose_that_changes_the_map_never_goes_on(adapter):
     r = a.act([Choose("YES"), Press(Button.UP)], auto_advance_text=True)
     assert r.feedback.startswith("Chose YES: entered Celadon City."), r.feedback
     assert "moved" not in r.feedback and [str(x) for x in r.executed] == ["Choose(name='YES')"], r.executed
+
+
+def test_review10_capital_status_codes_are_still_restatements():
+    """Review #10: the code-name exemption had also stripped "LV46" and "HP183"."""
+    k = KnowledgeBase(restate_share=0.5)
+    [c] = k.apply(None, [MemoryWrite("party", "Lapras LV46 HP183, Venusaur LV89 HP255.")], turn=12946,
+                  shown=FACTS["12946"])
+    assert (c.kind, c.reason) == ("refused", "restates")
