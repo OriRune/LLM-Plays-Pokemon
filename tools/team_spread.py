@@ -1,8 +1,10 @@
 """How spread a team's training was over a run (the team diversity experiment of Dec 11, 2026).
 
 Reads a trial's turns.jsonl only (never writes anything) and reports, for the turns from --from-turn on:
-the party at the start and the end (species and level), the levels each member gained, the turns each member
-was first in the party, the battle turns each member was the active Pokémon, how many members end within
+the party at the start and the end (species and level), the levels and experience each member gained, the turns
+each member was first in the party, the battle turns and distinct battles each member was on the field (both
+player battlers of a double battle count), the share of experience gained by members other than the starter (the
+first member at the start, so a reorder cannot change who counts), how many members end within
 --within (10) levels of the strongest, and the lines of the model's reasoning that speak of training,
 levelling, the party order or the team.
 
@@ -62,17 +64,20 @@ def party_of(record: dict) -> list[dict]:
             and not m.get("is_egg")]
 
 
-def active_player(record: dict) -> tuple | None:
-    """The key of the player's Pokémon on the field in a battle record (single battles: the first player battler
-    that is not absent), else None."""
+def active_players(record: dict) -> list[tuple]:
+    """The keys of the player's Pokémon on the field in a battle record (every player battler that is not absent:
+    one in a single battle, two in a double), else []."""
     facts = record.get("facts") or {}
     if facts.get("mode") != "battle":
-        return None
+        return []
     battle = facts.get("battle") or {}
+    keys = []
     for b in battle.get("battlers") or []:
         if isinstance(b, dict) and b.get("side") == "player" and not b.get("absent"):
-            return key_of(b)
-    return None
+            k = key_of(b)
+            if k is not None and k not in keys:
+                keys.append(k)
+    return keys
 
 
 def analyse(records, within: int = 10, talk_limit: int | None = None) -> dict:
@@ -82,6 +87,11 @@ def analyse(records, within: int = 10, talk_limit: int | None = None) -> dict:
     names: dict[tuple, str] = {}          # key -> latest species
     start_level: dict[tuple, int] = {}
     last_level: dict[tuple, int] = {}
+    start_exp: dict[tuple, int] = {}
+    last_exp: dict[tuple, int] = {}
+    battles: dict[tuple, set] = {}
+    battle_no = 0
+    was_battle = False
     lead = Counter()
     active = Counter()
     battle_turns = 0
@@ -102,17 +112,23 @@ def analyse(records, within: int = 10, talk_limit: int | None = None) -> dict:
             names[k] = m.get("species") or names.get(k) or "?"
             start_level.setdefault(k, m.get("level"))
             last_level[k] = m.get("level")
+            if isinstance(m.get("experience"), int):
+                start_exp.setdefault(k, m["experience"])
+                last_exp[k] = m["experience"]
         k0 = key_of(party[0])
         lead[k0] += 1
         in_battle = (r.get("facts") or {}).get("mode") == "battle"
         if prev_lead is not None and k0 != prev_lead and not in_battle:
             lead_changes_field += 1
         prev_lead = k0
+        if in_battle and not was_battle:
+            battle_no += 1
+        was_battle = in_battle
         if in_battle:
             battle_turns += 1
-            a = active_player(r)
-            if a is not None:
+            for a in active_players(r):
                 active[a] += 1
+                battles.setdefault(a, set()).add(battle_no)
         text = reasoning_of(r)
         if text and TALK.search(text):
             talk_count += 1
@@ -127,6 +143,9 @@ def analyse(records, within: int = 10, talk_limit: int | None = None) -> dict:
 
     end = [row(m) for m in last_party]
     top = max((m["level"] or 0) for m in end)
+    starter = key_of(first_party[0])
+    exp_gain = {k: max(0, last_exp.get(k, 0) - start_exp.get(k, 0)) for k in names}
+    total_exp = sum(exp_gain.values())
     members = []
     for k in names:
         members.append({
@@ -134,11 +153,14 @@ def analyse(records, within: int = 10, talk_limit: int | None = None) -> dict:
             "gained": (last_level[k] or 0) - (start_level[k] or 0),
             "in_party_at_end": any(key_of(m) == k for m in last_party),
             "turns_first": lead[k], "battle_turns_active": active[k],
+            "battles_fought": len(battles.get(k, ())), "exp_gained": exp_gain[k], "starter": k == starter,
         })
     members.sort(key=lambda m: (-m["end_level"], m["species"]))
     return {
         "first_turn": first_turn, "last_turn": last_turn, "turns": sum(lead.values()),
-        "battle_turns": battle_turns, "lead_changes_outside_battle": lead_changes_field,
+        "battle_turns": battle_turns, "battles": battle_no, "lead_changes_outside_battle": lead_changes_field,
+        "exp_total": total_exp, "exp_share_not_starter": round(1 - exp_gain[starter] / total_exp, 3) if total_exp else None,
+        "members_in_3_battles": sum(1 for k in names if len(battles.get(k, ())) >= 3),
         "start": [row(m) for m in first_party], "end": end,
         "members": members, "top_level_end": top, "within": within,
         "within_of_top_end": sum(1 for m in end if top - (m["level"] or 0) <= within),
@@ -169,16 +191,23 @@ def format_report(rep: dict, show_talk: int = 40, width: int = 240) -> str:
         return "No turn with a readable party."
     party = lambda rows: ", ".join(f"{r['species']} {r['level']}" for r in rows)
     lines = [f"Turns {rep['first_turn']} to {rep['last_turn']}: {rep['turns']} turns with a party, "
-             f"{rep['battle_turns']} in battle; the lead changed {rep['lead_changes_outside_battle']} times outside battle.",
+             f"{rep['battle_turns']} in battle ({rep['battles']} battles); the lead changed "
+             f"{rep['lead_changes_outside_battle']} times outside battle.",
+             f"Experience gained: {rep['exp_total']}; share by members other than the starter: "
+             f"{'-' if rep['exp_share_not_starter'] is None else format(rep['exp_share_not_starter'], '.1%')}. "
+             f"Members on the field in 3+ battles: {rep['members_in_3_battles']}.",
              f"Party at the start: {party(rep['start'])}",
              f"Party at the end:   {party(rep['end'])}",
              f"Within {rep['within']} levels of the strongest ({rep['top_level_end']}) at the end: "
              f"{rep['within_of_top_end']} of {len(rep['end'])}. Members that gained a level: {rep['trained_members']}.",
              "",
-             f"{'member':<14}{'start':>6}{'end':>5}{'gained':>8}{'first':>7}{'active':>8}  in party at end"]
+             f"{'member':<14}{'start':>6}{'end':>5}{'gained':>8}{'exp':>8}{'first':>7}{'active':>8}{'battles':>8}  in party at end"]
     for m in rep["members"]:
-        lines.append(f"{m['species']:<14}{m['start_level']:>6}{m['end_level']:>5}{m['gained']:>8}"
-                     f"{m['turns_first']:>7}{m['battle_turns_active']:>8}  {'yes' if m['in_party_at_end'] else 'no'}")
+        name = m['species'] + ('*' if m.get('starter') else '')
+        lines.append(f"{name:<14}{m['start_level']:>6}{m['end_level']:>5}{m['gained']:>8}{m['exp_gained']:>8}"
+                     f"{m['turns_first']:>7}{m['battle_turns_active']:>8}{m['battles_fought']:>8}  "
+                     f"{'yes' if m['in_party_at_end'] else 'no'}")
+    lines.append("(* the starter: the first member at the start)")
     lines.append("")
     lines.append(f"Reasoning that speaks of training, levels, the party order or the team: {rep['talk_count']} turns"
                  + (f" (the first {min(show_talk, len(rep['talk']))} shown)" if rep['talk_count'] else ""))
