@@ -652,10 +652,15 @@ class EventLog:
         had fainted before), for the fact of a lost battle (WP7.28)."""
         if facts.battle is not None:
             field = []
+            seen = b.setdefault("met", [])
             for foe in facts.battle.opponents:
                 if not foe.absent and foe.species:
                     name = f"{foe.species} Lv {foe.level}"
-                    if name not in b["foes"]:
+                    # one entry per Pokémon (review #12: six Magikarp Lv 27 of one trainer are six), by personality
+                    who = getattr(foe, "personality", None)
+                    key = f"{name}#{who}" if isinstance(who, int) else name
+                    if key not in seen:
+                        seen.append(key)
                         b["foes"].append(name)
                     field.append(name)
             if field:
@@ -977,7 +982,9 @@ class EventLog:
                 **({"recent": [[a, list(b)] for a, b in self._recent]} if self._recent else {}),
                 **({"battle_said": sorted(self._said_in_battle)} if self._said_in_battle else {}),
                 **({"keys": sorted(self._keys)} if self._keys else {}),
-                **({"plain": sorted(self._plain)} if self._plain else {})}
+                **({"plain": sorted(self._plain)} if self._plain else {}),
+                **({"battle": {**self._battle, "hp": {str(k): v for k, v in self._battle["hp"].items()}}}
+                   if self._battle is not None else {})}
 
     def load_json(self, data: dict[str, Any] | None) -> None:
         """Take a checkpoint's events: added to the live ones (a union by act and facts, in act
@@ -1010,6 +1017,11 @@ class EventLog:
         self._said_in_battle = set(data.get("battle_said") or ())
         self._keys |= set(data.get("keys") or ())             # absent before WP7.73
         self._plain |= set(data.get("plain") or ())
+        b = data.get("battle")                                # WP7.74 (review #4): a battle saved half way goes on
+        if isinstance(b, dict):
+            self._battle = {**b, "hp": {int(k): v for k, v in (b.get("hp") or {}).items()},
+                            "foes": list(b.get("foes") or ()), "fainted": list(b.get("fainted") or ()),
+                            "field": list(b.get("field") or ()), "met": list(b.get("met") or ())}
 
 
 # --- raw story bytes -----------------------------------------------------------------------------

@@ -91,7 +91,10 @@ def test_rom_the_loss_to_lorelei_names_her_and_her_lapras(adapter, tmp_path):
     _resume(adapter, tmp_path, "terra_lorelei_12477")
     adapter.act([Choose("FIGHT"), Choose("POISON STING")], auto_advance_text=True, walk_around=WalkAround())
     o = adapter.observe()
-    assert "you lost a battle against ELITE FOUR LORELEI (Lapras Lv 54 met): your Beedrill fainted" in o.events_text
+    # review #4: the battle record is saved with the checkpoint, so a resume mid-battle names every foe met
+    assert ("you lost a battle against ELITE FOUR LORELEI (Dewgong Lv 52, Cloyster Lv 51, Slowbro Lv 52 and Lapras Lv "
+            "54 met; Lapras Lv 54 was on the field at the end): your Lapras, Butterfree, Venusaur, Pidgeotto, Farfetch'd "
+            "and Beedrill fainted") in o.events_text
     # A6 (T12479): the player had ridden the Seagallop and flown; "only follows ways you have already used" was false
     from harness.core.interfaces import GoTo
     r = adapter.act([GoTo("Route 21 - North")], auto_advance_text=True, walk_around=WalkAround())
@@ -473,3 +476,30 @@ def test_review10_capital_status_codes_are_still_restatements():
     [c] = k.apply(None, [MemoryWrite("party", "Lapras LV46 HP183, Venusaur LV89 HP255.")], turn=12946,
                   shown=FACTS["12946"])
     assert (c.kind, c.reason) == ("refused", "restates")
+
+
+def test_review12_identical_foes_are_each_counted():
+    """Review #12: a trainer's six Magikarp Lv 27 were one entry; foes are told apart by personality."""
+    from types import SimpleNamespace
+    from tests.test_events import EventLog, Game, _act
+    log, game = EventLog(), Game()
+    game.see(log)
+
+    def foe(pid):
+        def change():
+            game.mode, game.detail, game.trainer, game.text = "battle", "battle_action_menu", True, "What will?"
+            game.foes = [("Magikarp", 27)]
+            game._pid = pid
+        return change
+    facts = game.facts
+
+    def with_pid():
+        f = facts()
+        if f.battle is not None:
+            f.battle.opponents = tuple(SimpleNamespace(absent=o.absent, species=o.species, level=o.level,
+                                                       personality=getattr(game, "_pid", 0)) for o in f.battle.opponents)
+        return f
+    game.facts = with_pid
+    _act(log, game, (), foe(1), foe(1), foe(2), foe(3), lambda: setattr(game, "outcome", "lost") or game.say(None))
+    assert log.events[0].facts[0].startswith("you lost a battle against a trainer's Magikarp Lv 27, Magikarp Lv 27 and "
+                                             "Magikarp Lv 27")
