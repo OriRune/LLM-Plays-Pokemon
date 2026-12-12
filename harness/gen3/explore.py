@@ -882,6 +882,9 @@ class Person:
     known_as: str | None = None
     """The latest speaker's label the game printed for it in any conversation (WP7.74): kept when a
     later first box carries none, so that a note naming it can be matched."""
+    rematch: bool = field(default=False, compare=False)
+    """WP7.74, not saved: on the current map, ``SaveBlock1.trainerRematches[localId]`` is set now (a Vs Seeker made
+    this beaten trainer ready to battle again). Set by the adapter at each reading."""
 
     def to_json(self) -> list[Any]:
         return [self.word, self.category, self.x, self.y, self.talked, self.gone, self.beaten,
@@ -914,7 +917,7 @@ class Person:
         """``trainer, already beaten``, ``trainer, not beaten yet`` (battled, WP7.44), ``talked to``, ``not
         talked to yet``, ``checked`` or ``not checked yet``. A trainer not battled yet is not called one."""
         if self.beaten:
-            return "trainer, already beaten"
+            return "trainer, already beaten, ready for a rematch" if self.rematch else "trainer, already beaten"
         if self.trainer and self.name:
             return "trainer, not beaten yet"
         if self.category == "thing":

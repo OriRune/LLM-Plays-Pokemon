@@ -35,6 +35,8 @@ kept where a test reads it). The positions and screens the tests need were check
   Pokémon list; the run's T9822 chose VENUSAUR and the move list to forget opened.
 * ``terra_hole_8285``: TERRA ``turn_008250`` and turns 8251 to 8285: Victory Road 3F, a wild battle next to the hole
   (34,18); the run's T8286 ran and walked into the hole.
+* ``terra_vsseeker_12211``: TERRA ``turn_012200`` and turns 12201 to 12211: Route 20, the beaten trainers in view; the
+  run's T12212 used the Vs Seeker from the bag.
 """
 from __future__ import annotations
 
@@ -74,6 +76,7 @@ FIXTURES = (
     ("qwen_seafoam_15512", QWEN, "turn_015500", 15501, 15512),
     ("terra_deleter_9821", TERRA, "turn_009800", 9801, 9821),
     ("terra_hole_8285", TERRA, "turn_008250", 8251, 8285),
+    ("terra_vsseeker_12211", TERRA, "turn_012200", 12201, 12211),
 )
 
 

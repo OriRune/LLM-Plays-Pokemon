@@ -376,3 +376,17 @@ def test_rom_a_hole_is_named_as_a_hole(adapter, tmp_path):
     assert "- hole (34,18), in the west part:" in o.explored_reach_text
     r = _act(adapter, WalkTo(34, 18))
     assert r.feedback.startswith("Went through the hole at (34,18) into Victory Road - 2F"), r.feedback
+
+
+# ---- B11: the Vs Seeker -----------------------------------------------------------------------------------------
+
+@pytest.mark.rom
+def test_rom_a_vs_seeker_use_names_the_trainers_ready_again(adapter, tmp_path):
+    """Terra T12212 (ten uses in all): "chose USE: the menu closed and you can move", and the people kept "trainer,
+    already beaten" (SaveBlock1.trainerRematches holds who is ready)."""
+    from harness.core.interfaces import Button, Choose, Press
+    _resume(adapter, tmp_path, "terra_vsseeker_12211")
+    r = _act(adapter, Press(Button.RIGHT), Press(Button.START), Choose("BAG"), Choose("VS SEEKER"), Choose("USE"))
+    assert r.feedback.endswith("Ready for a rematch now: BIRD KEEPER ROGER (rocker) at (42,9)."), r.feedback
+    o = adapter.observe()
+    assert "BIRD KEEPER ROGER (rocker) (42,9) trainer, already beaten, ready for a rematch" in o.explored_reach_text

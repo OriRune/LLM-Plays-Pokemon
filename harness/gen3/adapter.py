@@ -261,6 +261,8 @@ from harness.gen3.tilemap import STYLES as MAP_STYLES, TileMap, coord_row, flash
 from harness.gen3.transcript import BattleTranscript, MoveTable, legal_moves  # WP8.52
 
 SIDECAR_SUFFIX = ".adapter.json"
+SB1_TRAINER_REMATCHES = 0x063A  # SaveBlock1.trainerRematches (include/global.h), u8 per local id
+MAX_REMATCH_ENTRIES = 100       # MAX_REMATCH_ENTRIES (include/constants/global.h)
 SIDECAR_VERSION = 1
 
 INSPECT_CHECKS = (
@@ -517,6 +519,7 @@ class Gen3Adapter:
                                               self._stop_speaker(key) if facts.progress else None,
                                               free=facts.mode == "overworld" and facts.mode_state.detail in _FREE)
         self._novelty |= novelty_tokens(facts, tm, size)
+        self._mark_rematches(key)                       # WP7.74
         self._reading = (facts, tm)
         self._battle_watch.see(facts)
         self.events.see(facts, *story_bytes, profile=self.profile, trainer=self.executor._trainer_now)
@@ -1041,6 +1044,7 @@ class Gen3Adapter:
         turns_before = self._battle_turns()
         maps_before = set(self._arrivals)                                     # WP5.9: maps known before
         start_data = self._reading[0].data if self._reading is not None else None
+        rematch_before = self._rematches()
         scenes_before = self._scene_vars()
         defeats_before = self._defeat_flags()
         result, details, records = self.executor.run(presses, auto_advance_text=auto_advance_text,
@@ -1064,7 +1068,8 @@ class Gen3Adapter:
             if same:
                 note = f"{note} {same}" if note else same
         talk = self._talk_feedback(result.feedback)
-        reset = " ".join(x for x in (self._scenes_reset(scenes_before, self._scene_vars()),
+        reset = " ".join(x for x in (self._ready_again(rematch_before, self._rematches()),
+                                     self._scenes_reset(scenes_before, self._scene_vars()),
                                      self._defeats_cleared(defeats_before, self._defeat_flags())) if x) or None  # WP7.74
         if reset:
             talk = f"{talk} {reset}" if talk else reset
@@ -1086,6 +1091,43 @@ class Gen3Adapter:
             extra["clue_trigger"] = trigger
         self._find_save_moments(records, start_data, maps_before, result)     # WP5.9
         return dataclasses.replace(result, reflect=self._battle_watch.take(), blocked_note=note, **extra)
+
+    def _rematches(self) -> tuple[str, bytes] | None:
+        """(the current map's key, ``SaveBlock1.trainerRematches``: one byte per local id, set while that trainer is
+        ready to battle again after a Vs Seeker, pret ``vs_seeker.c``) now; None when it cannot be read (WP7.74)."""
+        try:
+            group, num = self._flags.map_id()
+            return f"{group}.{num}", self.bridge.read_range(self._flags.sb1() + SB1_TRAINER_REMATCHES,
+                                                            MAX_REMATCH_ENTRIES)
+        except Exception:  # noqa: BLE001 - a made-up bridge (tests)
+            return None
+
+    def _mark_rematches(self, key: str) -> None:
+        """Mark each remembered person of the current map whose rematch byte is set (``Person.rematch``)."""
+        m = self.explorer.maps.get(key)
+        now = self._rematches()
+        if m is None:
+            return
+        for lid, p in m.people.items():
+            p.rematch = bool(now and now[0] == key and 0 <= lid < len(now[1]) and now[1][lid])
+
+    def _ready_again(self, before, after) -> str | None:
+        """"Ready for a rematch now: FISHERMAN WADE (fisherman) at (16,26)." for an act on one map in which rematch
+        bytes went from clear to set (a Vs Seeker use; WP7.74: ten uses in Terra's game read only "the menu closed and
+        you can move", and the people list kept "trainer, already beaten", T12212 to T12417). Names as the memory
+        holds them; "1 trainer here" when it holds none."""
+        if before is None or after is None or before[0] != after[0]:
+            return None
+        lids = [i for i, (a, b) in enumerate(zip(before[1], after[1])) if b and not a]
+        if not lids:
+            return None
+        m = self.explorer.maps.get(after[0])
+        names = []
+        for lid in lids:
+            p = m.people.get(lid) if m is not None else None
+            names.append(f"{p.who} at ({p.x},{p.y})" if p is not None else "a trainer here")
+        listed = names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
+        return f"Ready for a rematch now: {listed}."
 
     def _defeat_flags(self) -> dict[str, bool] | None:
         """Each ``FLAG_DEFEATED_*`` flag by name, set or not, read through the save block (WP7.74); None when it
