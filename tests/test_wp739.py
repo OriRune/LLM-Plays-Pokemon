@@ -80,7 +80,8 @@ _OLD_FORMS = [      # new words -> the words logged before WP7.39, in this order
     (re.compile(r" When you entered [^.]*?, the game set its scene values for [^.]*? back to 0\."), ""),
     (re.compile(r" The game cleared its flags that you had defeated [^.]*\."), ""),
     (re.compile(r" After the [^.]*? you used, your party is fully healed:"), " Your party is fully healed:"),
-    (re.compile(r"go_to only follows ways you have already walked, never a trip by Fly or by boat"),
+    (re.compile(r"go_to only follows (?:ways you have already walked|exits whose other end you know \(ones you went "
+                r"through or came out of\) and the ground between them), never a trip by Fly or by boat"),
      "go_to only follows ways you have already used"),
     (re.compile(r"(?:The battle menu was open again|You could move again|The Pokémon list was back) after ([^,]+), "
                 r"so ((?:the action you sent after it was|the \d+ actions you sent after it were) not run): send "

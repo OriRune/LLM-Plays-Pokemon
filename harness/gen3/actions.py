@@ -6823,8 +6823,10 @@ def _go_phrase_core(w: GoRun) -> str:
     if w.outcome == "here":
         return f"you are already in {goal}"
     if w.outcome == "no_route":
-        return (f"no way to {goal} is known from here: go_to only follows ways you have already walked, never a trip "
-                "by Fly or by boat")      # WP7.74: the ferries and Fly were used, and "already used" read false
+        # WP7.74: the ferries and Fly were used, and "already used" read false; the review of Dec 12, 2026: what
+        # ``PlaceGuide`` follows is exits whose destination the memory knows and the ground between them
+        return (f"no way to {goal} is known from here: go_to only follows exits whose other end you know (ones you "
+                "went through or came out of) and the ground between them, never a trip by Fly or by boat")
     t = goal if w.toward == w.goal else f"{short(w.toward)} on the way to {goal}"
     n = w.steps
     steps = f"{n} step" if n == 1 else f"{n} steps"
