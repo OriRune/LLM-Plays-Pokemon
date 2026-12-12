@@ -60,12 +60,12 @@ All four used the long game's help without tips, pinned goals or the larger memo
 | Model | Bench (turns to pass) | From the bedroom | Furthest | Source |
 | --- | --- | --- | --- | --- |
 | gpt-6.2-astra | E7 11, M2 45, V1 2/2, C1 2/2 | Boulder Badge by 381 | League at 3,386, credits at about 3,589: the first model to finish FireRed here. Stopped by plan at 4,500 | night notes Dec 7-8; handoff_2026-12-08.md |
-| gpt-6.2-sol | E7 14, M2 60, V1 2/2, C1 2/2 | starter 15, Viridian 46, Pokédex 70, Boulder Badge 206 (fastest) | 8 badges by 4,674; beat the Elite Four, lost to the Champion (6,462); the Fly map, unread on that code, then cost about 900 of 3,270 audited turns; stopped at 7,455 | same |
-| gpt-6.1-terra (game 1) | E7 17, M2 51, V1 2/2, C1 2/2 | Boulder Badge within 400 | Victory Road 3F at 9,140 | same |
+| gpt-6.2-sol | E7 14, M2 60, V1 2/2, C1 2/2 | starter 15, Viridian 46, Pokédex 70, Boulder Badge 206 (fastest) | 8 badges by 4,674; beat the Elite Four, lost to the Champion at 6,462; the Fly map, unread on that code, then cost about 900 of 3,270 audited turns; beat the Champion and entered the Hall of Fame at 7,451 | same; stop-watcher log, Dec 9 |
+| gpt-6.1-terra (game 1) | E7 17, M2 51, V1 2/2, C1 2/2 | Boulder Badge within 400 | Victory Road 3F at 9,140; resumed several times, entered the Hall of Fame at about 16,571 | same; stop-watcher log, Dec 9 |
 | gpt-6.1-terra (game 2, no coach) | | rival 23, Pokédex 95, Boulder Badge 248 | 8 badges at 6,110; Elite Four from 8,404; lost to the Champion again and again; still in the Champion's room at about 14,250 | night notes Dec 10 to 12 |
 | gpt-6-luna | E7 38, C1 2/2; M2 and V1 failed | Pokédex 114, then about 192 turns in Viridian Forest by 400 | Coached from Dec 9; 8 badges by 21,638; in Victory Road from about 21,800 to past 37,600 | night notes Dec 7-12 |
 
-Three of the four had the Boulder Badge within 400 turns of the bedroom. The Codex games found most harness faults after Dec 7: the unread Fly map, warp pads, spinning floors, surfing and cycling moving two tiles a press, double battles (WP2.26 to WP2.29, WP7.60 to WP7.73).
+Three of the four had the Boulder Badge within 400 turns of the bedroom, and three games (gpt-6.2-astra, gpt-6.2-sol, gpt-6.1-terra's first) finished the game. The Codex games found most harness faults after Dec 7: the unread Fly map, warp pads, spinning floors, surfing and cycling moving two tiles a press, double battles (WP2.26 to WP2.29, WP7.60 to WP7.73).
 
 ## Seed noise
 
