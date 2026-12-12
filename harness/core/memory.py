@@ -696,6 +696,8 @@ def restate_share(text: str, shown: str) -> float:
 # A slash ("20/26") is not a coordinate: it is how amounts out of a maximum are written.
 _COORDINATE = re.compile(r"(?<![\d/])(\d+)\s*,\s*(?:[^\W\d_]\s*[=:]\s*)?(\d+)(?![\d/])")
 _DIGITS = re.compile(r"\d+")
+# A code name of capitals and digits, as TMs and HMs are named: "TM40", "HM01".
+_CODE_NAME = re.compile(r"\b[A-Z]{2,}\d+\b")
 
 
 def coordinates_in(text: str) -> set[tuple[int, int]]:
@@ -2452,7 +2454,13 @@ class KnowledgeBase:
         # A copy of the facts carries their numbers (a position, HP, a level, money). A text with no number
         # is a statement about names the facts also happen to hold: of 20 such refusals in the Gemma runs
         # of Nov 29 to 30, 2026 none was a status copy, and two were what the Mart clerk had just asked.
-        if not _DIGITS.search(text):
+        #
+        # The number of a code name ("TM40", "HM01") names a thing and says nothing of the game's state
+        # (WP7.74): until Dec 12, 2026 "Venusaur and Lapras cannot learn TM31 Brick Break; Beedrill
+        # can." was refused at share 0.78 (Terra T12946, and six more TM compatibility notes from T12865
+        # on, about 25 turns of re-checking): the party and the bag's TMs are in the facts, which of
+        # them can learn a TM only on the teach screen.
+        if not _DIGITS.search(_CODE_NAME.sub(" ", text)):
             return None
         share = restate_share(text, shown)
         return round(share, 2) if share >= self.restate_share else None
