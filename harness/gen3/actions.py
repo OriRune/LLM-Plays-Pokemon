@@ -1022,6 +1022,9 @@ QUIET_DETAILS = frozenset({"unknown", "pc_box"})   # pc_box: the PC's boxes, not
 PASSED_OLD_MAN = "old_man_demonstration"   # the old man's catching demonstration (a battle he plays)
 PASSED_DEMO = "demonstration"              # another battle the game plays by itself (a Pokédude battle)
 PASSED_TRAINER = "trainer_approach"        # a trainer saw the player and walked over (mode detail)
+MISS_TYPE = 6                # gBattleCommunication[MISS_TYPE] (include/constants/battle_script_commands.h)
+B_MSG_PROTECTED = 1          # include/constants/battle_string_ids.h
+MOVE_RESULT_MISSED = 1       # include/constants/battle.h
 PASSED_FOE_PROTECT = "foe_protected"     # WP7.74: gProtectStructs[1].protected set in the turn the press began
 PASSED_NOT_USED = "move_not_used:"         # + a NOT_USED_WORDS key: the player's chosen move was not used
 PASSED_RUN_FAILED = "run_failed"           # the game tried to run away and failed (WP2.22)
@@ -2214,7 +2217,11 @@ class Executor:
         if br.read_range(p.symbol("gBattleResults") + BATTLE_RESULTS_TURN_COUNTER, 1)[0] != self._turn_at_press:
             return              # a later turn (a locked move goes on without a menu): not this press's choice
         flags = br.read_range(p.symbol("gProtectStructs"), 17)
-        if flags[16] & 1:           # battler 1 (the foe in a single battle): ``protected`` (Protect, Detect)
+        if flags[16] & 1 and br.read_range(p.symbol("gBattlerAttacker"), 1)[0] == 0 \
+                and br.read_range(p.symbol("gBattleCommunication") + MISS_TYPE, 1)[0] == B_MSG_PROTECTED \
+                and br.read_range(p.symbol("gMoveResultFlags"), 1)[0] & MOVE_RESULT_MISSED:
+            # battler 1 (the foe in a single battle) is under Protect and cancelled the player's move: the review of
+            # Dec 12, 2026 (Recover goes through a Protect and was told as blocked)
             self._passed.add(PASSED_FOE_PROTECT)
         for byte, bit, cause in PROTECT_STRUCT_FLAGS:
             if flags[byte] >> bit & 1:

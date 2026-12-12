@@ -128,7 +128,7 @@ gActionSelectionCursor          # u8[4]: action menu cursor per battler (0 FIGHT
 gMoveSelectionCursor            # u8[4]: move menu cursor per battler
 gBattleBufferA                  # u8[4][0x200]: controller command buffers; ChooseMoveStruct at [battler][4]
 gBattlescriptCurrInstr          # pointer to the battle script command being run
-gBattleCommunication            # u8[8]; CURSOR_POSITION (1) is the battle yes/no cursor
+gBattleCommunication            # u8[8]; CURSOR_POSITION (1) is the battle yes/no cursor; MISS_TYPE (6) is B_MSG_PROTECTED (1) when a protected target cancelled the move
 HandleInputChooseAction_Player = HandleInputChooseAction@0x0802E438    # battle_controller_player.c
 HandleInputChooseAction_Safari = HandleInputChooseAction@0x080DD5A4    # battle_controller_safari.c
 HandleInputChooseAction_OakOldMan = HandleInputChooseAction@0x080E763C # battle_controller_oak_old_man.c
@@ -510,6 +510,7 @@ gTrainerBattleOpponent_A        # u16: the trainer id of the trainer battle set 
 # --- WP2.20: a chosen move that was not used (harness/gen3/actions.py, "A move not used") ---
 gBattlerAttacker                # u8: the battler whose action is running (battle_main.c)
 gProtectStructs                 # struct ProtectStruct[4], 16 bytes each (include/battle.h): +0 bit 7 prlzImmobility, +1 bit 0 confusionSelfDmg, +1 bit 6 loveImmobility, +2 bit 2 flinchImmobility; cleared by TurnValuesCleanUp before the next action menu
+gMoveResultFlags                # u8 (battle_main.c): bit 0 MOVE_RESULT_MISSED, cleared when each move begins
 BattleScript_MoveUsedIsAsleep   # data/battle_scripts_1.s: the asleep message; runs to BattleScript_MoveUsedWokeUp
 BattleScript_MoveUsedWokeUp
 BattleScript_MoveUsedIsFrozen   # the frozen message; runs to BattleScript_MoveUsedUnfroze
