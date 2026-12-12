@@ -440,3 +440,17 @@ def test_rom_the_end_credits_and_the_title_screen_after_them_do_not_crash_an_act
         adapter.observe()
     w = read_watch(adapter.bridge, adapter.profile)
     assert w is None or isinstance(w.boxes, dict)
+
+
+# ---- the review of Dec 12, 2026 (astra) ---------------------------------------------------------------------------
+
+@pytest.mark.rom
+def test_rom_review1_a_choose_that_changes_the_map_never_goes_on(adapter):
+    """Review #1: YES to Dig, then UP: the act must stop at the map change, not walk in Celadon City."""
+    from harness.core.interfaces import Button, Choose, Press
+    from tests.test_wp227 import DIG, _adapter as wp227_adapter
+    a = wp227_adapter(adapter.bridge, DIG)
+    a.act([Press(Button.START), Choose("POKéMON"), Choose("DIGLETT"), Choose("DIG")], auto_advance_text=True)
+    r = a.act([Choose("YES"), Press(Button.UP)], auto_advance_text=True)
+    assert r.feedback.startswith("Chose YES: entered Celadon City."), r.feedback
+    assert "moved" not in r.feedback and [str(x) for x in r.executed] == ["Choose(name='YES')"], r.executed

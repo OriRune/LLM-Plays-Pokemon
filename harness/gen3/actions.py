@@ -4079,6 +4079,10 @@ class Executor:
         last = c.records[-1] if c.records else None
         if c.ended != "chosen" or last is None or last.button != Button.A or not cleared:
             return False
+        if last.stop == MAP_CHANGED or any(
+                (r.before.snapshot.map_group, r.before.snapshot.map_num)
+                != (r.after.snapshot.map_group, r.after.snapshot.map_num) for r in c.records):
+            return False        # a change of map always stops (YES to Dig, a warp after a question)
         ms = self.menu_reading()
         return kind(ms) == FIELD and ms.idle and ms.text is None and ms.mode == "overworld"
 
