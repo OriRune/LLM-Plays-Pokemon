@@ -1354,6 +1354,7 @@ class _Trial:
         self.observer = observer
 
         self.history = History.from_config(config)
+        self._act_clocks: dict[int, int] = {}     # WP7.74: the adapter's act clock at each turn's prompt
         self.notes = Notes.from_config(config, trial.notes_path)
         self.knowledge: KnowledgeBase | None = (
             KnowledgeBase.from_config(config, trial.knowledge_path) if config.help.knowledge_base else None
@@ -2182,6 +2183,15 @@ class _Trial:
         line; with the switch off it carries none, so the lines are as before."""
         claims = ClaimChecker(getattr(self.adapter, "claim_evidence", None))
         claims.person, claims.now = getattr(self.adapter, "person_evidence", None), turn   # WP7.74
+        clock = getattr(self.adapter, "act_clock", None)
+        if claims.person is not None and callable(clock):
+            try:
+                claims.clock = int(clock())
+            except Exception:  # noqa: BLE001 - an adapter's fault never fails the turn
+                claims.clock = None
+            if claims.clock is not None:
+                self._act_clocks.setdefault(turn, claims.clock)
+            claims.clocks = self._act_clocks
         if getattr(self.config.help, "claim_test", False):
             claims.verdicts = self.claim_tests.verdicts(turn)
         return claims

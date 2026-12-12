@@ -725,13 +725,18 @@ class Gen3Adapter:
         frame passes."""
         return goal_evidence(self, text, about, turns_ago)
 
-    def person_evidence(self, text: str, turns_ago: int) -> str | None:
+    def person_evidence(self, text: str, acts_since: int, quote: bool = True) -> str | None:
         """A sentence on the person ``text`` names by a label the game printed (or a battle's name), when the
-        player talked to them within the last ``turns_ago`` turns, that is after ``text`` was written
-        (``Explorer.person_since``; WP7.74, switch ``person_check``); None otherwise. Reads the memory only."""
-        if not isinstance(turns_ago, int) or turns_ago <= 0:
+        player talked to them in one of the last ``acts_since`` acts, that is after ``text`` was written
+        (``Explorer.person_since``; WP7.74, switch ``person_check``); ``quote``: with what they said (the core
+        passes ``dialog_text``). None otherwise. Reads the memory only."""
+        if not isinstance(acts_since, int) or acts_since <= 0:
             return None
-        return self.explorer.person_since(text, turns_ago)
+        return self.explorer.person_since(text, acts_since, quote=quote)
+
+    def act_clock(self) -> int:
+        """The adapter's act clock (``Explorer.acts``): one per act, for dating what the core wrote (WP7.74)."""
+        return self.explorer.acts
 
     def claim_evidence(self, text: str, written: str | None = None, about: str | None = None) -> dict[str, Any] | None:
         """What the exploration memory shows about the place a negative claim of the model is about

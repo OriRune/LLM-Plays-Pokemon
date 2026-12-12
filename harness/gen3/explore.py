@@ -3047,7 +3047,7 @@ class Explorer:
         m = self.maps.get(key)
         return m.exits.get(tuple(tile)) if m is not None else None
 
-    def person_since(self, text: str, acts_ago: int) -> str | None:
+    def person_since(self, text: str, acts_ago: int, quote: bool = True) -> str | None:
         """What the memory last heard from a person ``text`` names, when it was heard within the last
         ``acts_ago`` acts (after ``text`` was written; WP7.74), as one sentence: 'The little girl "LOSTELLE" at
         (3,4) in Three Island - House 1 was talked to 45 turns ago, after this was written, and said "Hi, RED!
@@ -3069,10 +3069,10 @@ class Explorer:
         if best is None:
             return None
         act, m, p, name = best
-        ago = self.acts - act
-        when = "in this turn" if ago <= 0 else f"{ago} turn{'s' if ago != 1 else ''} ago"
+        ago = self.acts - act + 1          # the last act was the turn before this prompt: "1 turn ago"
+        when = f"{ago} turn{'s' if ago != 1 else ''} ago"
         who = f'{p.word} "{name}"' if not p.name else p.who
-        said = f', and said "{p.quote}"' if p.quote else ""
+        said = f', and said "{p.quote}"' if p.quote and quote else ""
         return f"The {who} at ({p.x},{p.y}) in {m.name} was talked to {when}, after this was written{said}."
 
     def where_else(self, key: str, tile: tuple[int, int], limit: int = MAX_ELSEWHERE,

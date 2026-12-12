@@ -300,6 +300,13 @@ class ClaimChecker:
     """Whether the person lines are shown (``person_check`` with ``knowledge_base`` and ``ram_facts``)."""
     now: int | None = None
     """The turn of the prompt, for how long ago a text was written."""
+    clocks: dict[int, int] = field(default_factory=dict)
+    """The adapter's act clock at the prompt of each turn of this process (``act_clock``), and ``clock`` now: a
+    text written on turn W was followed by ``clock - clocks[W]`` acts (the review of Dec 12, 2026: turns and acts
+    drift apart over skipped turns and operator bursts, so turns alone could date a talk before a note after it)."""
+    clock: int | None = None
+    person_quote: bool = False
+    """Whether the person line may quote what they said (``dialog_text``; without it, only where and when)."""
     persons: list[dict[str, Any]] = field(default_factory=list)
     """The person lines of this prompt, logged whatever ``person_check`` says (``extra["person_notes"]``)."""
 
@@ -311,8 +318,11 @@ class ClaimChecker:
         10000 to 11300, against 62 for goals and place notes, all of them about LOSTELLE."""
         if where == "entry" or self.person is None or turn is None or self.now is None or self.now <= turn:
             return ""
+        since = self.clocks.get(turn)
+        if since is None or self.clock is None or self.clock <= since:
+            return ""                   # written before this process kept the clock, or no act since
         try:
-            line = self.person(text, self.now - turn)
+            line = self.person(text, self.clock - since, quote=self.person_quote)
         except Exception:  # noqa: BLE001 - an adapter's fault never fails the turn
             line = None
         if not isinstance(line, str) or not line.strip():

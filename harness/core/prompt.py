@@ -2029,6 +2029,7 @@ def build_prompt(
         if claims is not None:
             claims.show = bool(getattr(switches, "claim_check", False) and switches.ram_facts)
             claims.person_show = bool(getattr(switches, "person_check", False) and switches.ram_facts)
+            claims.person_quote = bool(switches.dialog_text)      # what they said only under dialog_text
         head += _knowledge_sections(
             kb, context, config.prompt.knowledge_shown_tokens, recall, "What you know that matches now",
             side_goals=switches.side_goals, text_seen=place_changed or any(t and t.strip() for t in seen_text),
@@ -2644,6 +2645,7 @@ def build_reflection_prompt(
         claims.show = bool(getattr(switches, "claim_check", False) and switches.knowledge_base and switches.ram_facts)
         claims.person_show = bool(getattr(switches, "person_check", False) and switches.knowledge_base
                                   and switches.ram_facts)
+        claims.person_quote = bool(switches.dialog_text)
     review_lines = (_review_lines(knowledge, review, switches, turn, config.prompt.goal_stale_turns, notes, claims)
                     if review_on else None)
     body += _knowledge_sections(knowledge, "\n".join(context_parts), config.prompt.reflection_knowledge_tokens, (), "What you know", unmatched=True,

@@ -115,17 +115,22 @@ def test_a_place_note_naming_a_person_talked_to_since_gets_their_last_words_unde
     from harness.core.prompt import _place_notes_section
     asked = []
 
-    def person(text, turns_ago):
-        asked.append((text, turns_ago))
+    def person(text, acts_since, quote=True):
+        asked.append((text, acts_since, quote))
         return 'The little girl "LOSTELLE" at (3,4) in Three Island - House 1 was talked to 45 turns ago.'
+    clocks = {10023: 10020}        # the act clock at the prompt of the turn the note was written
     for show in (False, True):
-        claims = ClaimChecker(None, person=person, person_show=show, now=10334)
+        claims = ClaimChecker(None, person=person, person_show=show, now=10334, clocks=clocks, clock=10330,
+                              person_quote=show)
         _, body = _place_notes_section(_kb_with_note(), "Three Island", claims)
         assert ("(The little girl \"LOSTELLE\"" in body) is show, body
         assert claims.persons[0]["shown"] is show and claims.persons[0]["turn"] == 10023
-    assert asked[0] == (NOTE, 10334 - 10023)
-    claims = ClaimChecker(None, person=person, person_show=True, now=10334)   # an entry is a lesson: never
+    assert asked[0] == (NOTE, 10330 - 10020, False) and asked[1][2] is True
+    claims = ClaimChecker(None, person=person, person_show=True, now=10334, clocks=clocks, clock=10330)
     assert claims.person_line("entry", "Rival Blue: BLUE fought RED", 3000) == "" and not claims.persons
+    # review #5: a note whose turn has no clock (written before this process kept one) gets no line
+    claims = ClaimChecker(None, person=person, person_show=True, now=10334, clocks={}, clock=10330)
+    assert claims.person_line("place_note", NOTE, 10023) == ""
 
 
 def test_person_check_needs_the_knowledge_base_and_ram_facts():
@@ -140,10 +145,15 @@ def test_rom_lostelle_talked_to_at_home_after_the_note(adapter, tmp_path):
     """Terra T10289 talked to LOSTELLE at home; the Three Island note of T10023 still sent her toward Bond Bridge
     on the prompts of T10288 to T11285."""
     _resume(adapter, tmp_path, "terra_lostelle_10290")
-    line = adapter.person_evidence(NOTE, 10334 - 10023)
-    assert line.startswith('The little girl "LOSTELLE" at (3,4) in Three Island - House 1 was talked to ')
-    assert line.endswith('after this was written, and said "Hi, RED! You\'re always so cool!".')
+    line = adapter.person_evidence(NOTE, 10290 - 10023)
+    assert line == ('The little girl "LOSTELLE" at (3,4) in Three Island - House 1 was talked to 2 turns ago, after '
+                    'this was written, and said "Hi, RED! You\'re always so cool!".')
+    # review #2: without dialog_text, only where and when
+    assert adapter.person_evidence(NOTE, 10290 - 10023, quote=False) == (
+        'The little girl "LOSTELLE" at (3,4) in Three Island - House 1 was talked to 2 turns ago, after this was '
+        'written.')
     assert adapter.person_evidence(NOTE, 1) is None              # written after the talk: nothing
+    assert adapter.act_clock() == 10290
     assert adapter.person_evidence("Talk to the nurse in the Pokémon Center", 300) is None
 
 
