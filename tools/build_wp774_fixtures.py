@@ -43,6 +43,8 @@ kept where a test reads it). The positions and screens the tests need were check
   the run's T9143 used the Poké Flute from the bag.
 * ``terra_ferry_11125``: TERRA ``turn_011100`` and turns 11101 to 11125: Three Isle Port's harbor, the Seagallop's
   destination menu; the run's T11126 chose TWO ISLAND.
+* ``terra_credits_14438``: TERRA ``latest`` as it is (turn 14438): the end credits' map tour after the Hall of Fame;
+  the next act ends on the title screen with ``gPokemonStoragePtr`` cleared, and the run ended there with a ValueError.
 """
 from __future__ import annotations
 
@@ -86,6 +88,7 @@ FIXTURES = (
     ("terra_give_12767", TERRA, "turn_012750", 12751, 12767),
     ("terra_flute_9142", TERRA, "turn_009100", 9101, 9142),
     ("terra_ferry_11125", TERRA, "turn_011100", 11101, 11125),
+    ("terra_credits_14438", TERRA, "latest", 0, -1),
 )
 
 

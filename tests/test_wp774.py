@@ -423,3 +423,20 @@ def test_rom_the_seagallop_ride_settles_at_the_harbor(adapter, tmp_path):
     _resume(adapter, tmp_path, "terra_ferry_11125")
     r = _act(adapter, Choose("TWO ISLAND"))
     assert "entered Two Island - Harbor, and you can move again." in r.feedback, r.feedback
+
+
+# ---- the end credits ---------------------------------------------------------------------------------------------
+
+@pytest.mark.rom
+def test_rom_the_end_credits_and_the_title_screen_after_them_do_not_crash_an_act(adapter, tmp_path):
+    """Terra T14438: during the credits after the Hall of Fame the trial ended with "ValueError: cannot read 33600
+    bytes at 0x00000004" (``act_watch._boxes`` through a cleared ``gPokemonStoragePtr`` once the game is back at
+    the title screen), and a resume from that checkpoint failed the same way before its first turn."""
+    from harness.core.interfaces import Button, Press
+    from harness.gen3.act_watch import read_watch
+    _resume(adapter, tmp_path, "terra_credits_14438")
+    for _ in range(3):
+        _act(adapter, Press(Button.A))
+        adapter.observe()
+    w = read_watch(adapter.bridge, adapter.profile)
+    assert w is None or isinstance(w.boxes, dict)

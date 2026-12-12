@@ -46,6 +46,10 @@ class Watch:
 
 def _boxes(bridge, profile) -> dict[int, tuple[int, int]]:
     base = bridge.read32(profile.symbol("gPokemonStoragePtr"))
+    if base >> 24 != 0x02:
+        # WP7.74: after the end credits the game goes back to the title screen with the storage pointer cleared
+        # (Terra T14438): the read had raised and ended the trial. No boxes are read then.
+        return {}
     raw = bridge.read_range(base + STORAGE_BOXES, TOTAL_BOXES_COUNT * IN_BOX_COUNT * BOX_POKEMON_SIZE)
     out = {}
     for i in range(TOTAL_BOXES_COUNT * IN_BOX_COUNT):
