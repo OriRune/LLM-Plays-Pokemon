@@ -373,8 +373,11 @@ def test_rom_the_move_deleters_screen_lists_no_move_to_learn(adapter, tmp_path):
     _resume(adapter, tmp_path, "terra_deleter_9821")
     _act(adapter, Choose("VENUSAUR"))
     o = adapter.observe()
-    assert o.dialog_text.startswith("VENUSAUR Lv84: choose a move to forget\nCUT\nFRUSTRATION\nSTRENGTH\nDOUBLE TEAM\nSend")
+    assert o.dialog_text.startswith("VENUSAUR Lv84: choose a move to forget\nCUT\nFRUSTRATION\nSTRENGTH\nDOUBLE TEAM\n"
+                                    "CANCEL\nSend"), o.dialog_text       # review #6: its fifth row is CANCEL
     assert "(new)" not in o.dialog_text
+    r = _act(adapter, Choose("CANCEL"))                 # the row can be chosen: the cursor goes up to it
+    assert "CANCEL" in r.feedback and "not an entry" not in r.feedback, r.feedback
 
 
 # ---- B12: holes -----------------------------------------------------------------------------------------------------
