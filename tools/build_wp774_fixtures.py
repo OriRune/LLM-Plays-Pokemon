@@ -13,6 +13,10 @@ kept where a test reads it). The positions and screens the tests need were check
   player talked to LOSTELLE at home (T10289, "LOSTELLE: Hi, RED!"), rescued at T10103.
 * ``terra_vr3f_7773``: TERRA ``turn_007750`` and turns 7751 to 7773: Victory Road 3F at (19,15), the boulder just
   pushed from (19,15) to (19,16) and loaded there (its template stays at (19,15)).
+* ``luna_vr1f_34570``: LUNA_1211 ``turn_034550`` and turns 34551 to 34570: Victory Road 1F at (20,16), the floor
+  switch's gate (12,14..15) closed; the run's T34571 walked to (20,14) and asked for (20,11).
+* ``luna_vr1f_35583``: LUNA ``turn_035550`` and turns 35551 to 35583: Victory Road 1F in a wild battle, the floor
+  switch pressed (``VAR_MAP_SCENE_VICTORY_ROAD_1F`` 100); the run's T35584 ran and walked out to Route 23.
 """
 from __future__ import annotations
 
@@ -27,6 +31,7 @@ sys.path.insert(0, str(ROOT))
 
 _RUNS = ROOT / "runs" if (ROOT / "runs").is_dir() else ROOT.parents[2] / "runs"     # a worktree has no runs/
 TERRA = _RUNS / "20261210-222413_gpt-6.1-terra_resume_full" / "trial_1"
+LUNA_1211 = _RUNS / "20261211-182026_gpt-6-luna_resume_full" / "trial_1"
 LUNA = _RUNS / "20261212-064339_gpt-6-luna_resume_full" / "trial_1"
 QWEN = _RUNS / "20261212-012306_Qwen4-35B-A3B-UD-Q4_K_M_resume_full" / "trial_1"
 OUT = ROOT / "tests" / "fixtures" / "wp774"
@@ -37,6 +42,8 @@ FIXTURES = (
     ("terra_lorelei_12477", TERRA, "turn_012450", 12451, 12477),
     ("terra_lostelle_10290", TERRA, "turn_010250", 10251, 10290),
     ("terra_vr3f_7773", TERRA, "turn_007750", 7751, 7773),
+    ("luna_vr1f_34570", LUNA_1211, "turn_034550", 34551, 34570),
+    ("luna_vr1f_35583", LUNA, "turn_035550", 35551, 35583),
 )
 
 

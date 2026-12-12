@@ -1074,6 +1074,10 @@ class NoWay:
     words: tuple[str, ...] = ()
     """What stands on each of ``blockers``, as ``tilemap.on_tile_words`` says it, when a caller read
     them (``Executor._why``); empty otherwise."""
+    gate: tuple[tuple[int, int], ...] = ()
+    """WP7.74: tiles that are blocked now where the map's layout in the ROM has them open (a script changed the
+    ground: Victory Road's switch gates), set by a caller (``Executor._why``) when a walk would be found with them
+    open; the answer names them first."""
 
 
 MAX_BLOCKERS = 3
@@ -1111,6 +1115,29 @@ def why_no_way(terrain: Terrain, start: tuple[int, int], elevation: int, target:
                 and plan(terrain, start, elevation, (x, y)) is not None:
             return NoWay("not_standable", (x, y), arrow=arrow, dark=dark, slope=slope)
     return NoWay("not_standable", arrow=arrow, dark=dark, slope=slope)
+
+
+def opens_way(terrain: Terrain, start: tuple[int, int], elevation: int, target: tuple[int, int],
+              tiles) -> bool:
+    """Whether a walk from ``start`` to ``target`` would be found with ``tiles`` open ground at every level,
+    everyone standing where they stand (WP7.74, for ground a script closed). Only for ``GridTerrain`` (its
+    tile cache is set and restored); False for any other terrain."""
+    cache = getattr(terrain, "_cache", None)
+    if cache is None or not tiles:
+        return False
+    keys = [(x, y, e) for x, y in tiles for e in range(16)]
+    saved = {k: cache[k] for k in keys if k in cache}
+    original = terrain.bodies
+    try:
+        for k in keys:
+            cache[k] = (OPEN, None)
+        terrain.bodies = original + fixed_bodies(terrain)
+        return _search(terrain, start, elevation, target, None, None) is not None
+    finally:
+        terrain.bodies = original
+        for k in keys:
+            cache.pop(k, None)
+        cache.update(saved)
 
 
 def _people_in_way(terrain: Terrain, start: tuple[int, int], elevation: int,

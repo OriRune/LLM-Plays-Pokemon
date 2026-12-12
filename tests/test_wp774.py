@@ -154,3 +154,29 @@ def test_rom_parts_use_the_live_tile_of_a_pushed_boulder(adapter, tmp_path):
     assert "Location: Victory Road - 3F (north part)" in o.facts_text
     line = next(x for x in o.explored_reach_text.splitlines() if x.startswith("This place is"))
     assert "(19,15)" not in line and "you are in the north part" in line, line
+
+
+# ---- A4b, c, d: Victory Road's switch gate, its reset, and the switches' state -------------------------------------
+
+@pytest.mark.rom
+def test_rom_a_failed_walk_names_the_closed_switch_gate_first(adapter, tmp_path):
+    """Luna T34571 (and T29663, T32850, T35276, T36083): "the boulder at (4,12) closes the way, and pushing it cannot
+    clear it" while the way north was the gate (12,14..15), closed again; the boulder is the other way."""
+    from harness.core.interfaces import WalkAround, WalkTo
+    o = _resume(adapter, tmp_path, "luna_vr1f_34570")
+    assert "on a floor switch (not pressed)" in o.map_memory_text or "on a floor switch (not pressed)" in o.map_text
+    r = adapter.act([WalkTo(20, 14), WalkTo(20, 11)], auto_advance_text=True, walk_around=WalkAround())
+    assert ("then no way to (20,11) was found from here: (12,14..15) are blocked now and close the way (the ground "
+            "there changed); another way is closed too: the boulder at (4,12) closes the way, and pushing it cannot "
+            "clear it.") in r.feedback, r.feedback
+
+
+@pytest.mark.rom
+def test_rom_leaving_victory_road_for_route_23_says_the_scene_values_went_back(adapter, tmp_path):
+    """Luna T35584: pret's Route23_OnTransition sets Victory Road's switch vars to 0; the result said only that the
+    player entered Route 23, and on the way back "Since you were last here, (12,14..15) are blocked now"."""
+    from harness.core.interfaces import Choose, WalkAround, WalkTo
+    _resume(adapter, tmp_path, "luna_vr1f_35583")
+    r = adapter.act([Choose("RUN"), WalkTo(11, 20)], auto_advance_text=True, walk_around=WalkAround())
+    assert r.feedback.endswith("went through it into Route 23. When you entered Route 23, the game set its scene "
+                               "values for Victory Road - 1F back to 0."), r.feedback

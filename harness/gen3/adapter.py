@@ -1041,6 +1041,7 @@ class Gen3Adapter:
         turns_before = self._battle_turns()
         maps_before = set(self._arrivals)                                     # WP5.9: maps known before
         start_data = self._reading[0].data if self._reading is not None else None
+        scenes_before = self._scene_vars()
         result, details, records = self.executor.run(presses, auto_advance_text=auto_advance_text,
                                                      walk_around=walk_around, explore=explore,
                                                      claim_test=claim_test)
@@ -1062,6 +1063,11 @@ class Gen3Adapter:
             if same:
                 note = f"{note} {same}" if note else same
         talk = self._talk_feedback(result.feedback)
+        reset = self._scenes_reset(scenes_before, self._scene_vars())        # WP7.74
+        if reset:
+            talk = f"{talk} {reset}" if talk else reset
+            details = {**details, "scenes_reset": reset}
+            result = dataclasses.replace(result, details=details)
         if talk != result.feedback:
             result = dataclasses.replace(result, feedback=talk)
         visit, replaces = self._visit_note(note)
@@ -1078,6 +1084,58 @@ class Gen3Adapter:
             extra["clue_trigger"] = trigger
         self._find_save_moments(records, start_data, maps_before, result)     # WP5.9
         return dataclasses.replace(result, reflect=self._battle_watch.take(), blocked_note=note, **extra)
+
+    def _scene_vars(self) -> tuple[str, dict[str, int]] | None:
+        """(the current map's key, the value of each ``VAR_MAP_SCENE_*`` var by name) now, read through the save
+        block; None when it cannot be read (WP7.74)."""
+        try:
+            from harness.gen3.reader import VARS_START
+            names = getattr(self, "_scene_var_ids", None)
+            if names is None:
+                names = self._scene_var_ids = {n: v for n, v in (getattr(self.profile, "vars", None) or {}).items()
+                                               if n.startswith("VAR_MAP_SCENE_")}
+            if not names:
+                return None
+            group, num = self._flags.map_id()
+            vars_ = read_story_bytes(self.bridge, self._flags)[1]
+            out = {}
+            for n, v in names.items():
+                i = (v - VARS_START) * 2
+                if 0 <= i < len(vars_) - 1:
+                    out[n] = vars_[i] | vars_[i + 1] << 8
+            return f"{group}.{num}", out
+        except Exception:  # noqa: BLE001 - a made-up bridge (tests)
+            return None
+
+    def _scenes_reset(self, before, after) -> str | None:
+        """"When you entered Route 23, the game set its scene values for Victory Road - 1F, Victory Road - 2F and
+        Victory Road - 3F back to 0." for an act that changed the map and in which ``VAR_MAP_SCENE_*`` vars of maps other
+        than the one entered went from a value to 0 (WP7.74). Pret's ``Route23_OnTransition`` sets Victory Road's
+        switch and boulder vars to 0 on every entry to Route 23; the Luna and Terra games walked there and back
+        dozens of times and were told only "Since you were last here, (12,14..15) are blocked now". Only what the
+        vars show: which places' values went back to 0, and where the player went; never what to do."""
+        if before is None or after is None or before[0] == after[0]:
+            return None
+        group, num = (int(x) for x in after[0].split("."))
+        here = self.profile.map_constant(group, num) or ""
+        consts = {c[0]: c[1] for c in self.profile.maps.values()}
+        places: list[str] = []
+        for name, was in before[1].items():
+            if not was or after[1].get(name, 0) != 0:
+                continue
+            rest = "MAP_" + name[len("VAR_MAP_SCENE_"):]
+            const = next((c for c in sorted(consts, key=len, reverse=True) if rest == c or rest.startswith(c + "_")),
+                         None)
+            if const is None or const == here:
+                continue
+            label = place_label(consts[const])
+            if label not in places:
+                places.append(label)
+        if not places:
+            return None
+        names = places[0] if len(places) == 1 else ", ".join(places[:-1]) + " and " + places[-1]
+        return (f"When you entered {place_label(self.profile.map_name(group, num))}, the game set its scene values "
+                f"for {names} back to 0.")
 
     def _clue_trigger(self, seen: Sequence[str], blocked_note: str | None) -> dict[str, Any] | None:
         """Keep this act's texts and give its blocker (``ClueWatch.after_act``, WP8.39), from the last settled

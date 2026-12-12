@@ -3381,12 +3381,32 @@ class Executor:
                 walk.over_stop_words = memory.stop_words(f"{snapshot.map_group}.{snapshot.map_num}", over)
         return planned.route
 
+    def _closed_gate(self, terrain) -> list[tuple[int, int]]:
+        """The current map's tiles blocked now that its layout in the ROM has open (``ground.changes``; WP7.74):
+        ground a script closed, such as Victory Road's switch gates. Empty when they cannot be read."""
+        try:
+            from harness.gen3.ground import changes, read_ground
+            from harness.gen3.parts import _ground
+            live = read_ground(self.bridge, self.profile)
+            if live is None:
+                return []
+            rom = _ground(self.bridge, self.profile, live.key)
+            if rom is None:
+                return []
+            return changes(rom[0].grid.blocks, live.rows)[1]
+        except Exception:  # noqa: BLE001 - a made-up bridge (tests)
+            return []
+
     def _why(self, terrain: "pathfind.Terrain", start: tuple[int, int], elevation: int,
              target: tuple[int, int]) -> "pathfind.NoWay":
         """``pathfind.why_no_way`` with each single blocker named as the game shows it (WP7.66): a
         small tree, a cracked rock or a boulder (``clue_watch.BLOCKER_THINGS``, which a field move clears)
         first, then the others in the planner's order, at most ``pathfind.MAX_BLOCKERS``."""
         why = pathfind.why_no_way(terrain, start, elevation, target)
+        if why.reason in ("boulder", "people", "closed_off"):
+            gate = self._closed_gate(terrain)
+            if gate and pathfind.opens_way(terrain, start, elevation, target, gate):
+                why = _replace(why, gate=tuple(gate))
         fixed = {b.current: b.gfx for b in pathfind.fixed_bodies(terrain)}
 
         def what_on(tile):
@@ -6217,6 +6237,12 @@ def _why_words(why: "pathfind.NoWay | None", tile: str | None) -> str:
     target's coordinates for a walk_to, None for the exit of a go_to."""
     if why is None:
         return ""
+    if getattr(why, "gate", ()):
+        from harness.gen3.ground import tiles_text
+        rest = _why_words(_replace(why, gate=()), tile)
+        rest = f"; another way is closed too:{rest[1:]}" if rest.startswith(":") and why.reason != "closed_off" else ""
+        verb = "closes" if len(why.gate) == 1 else "close"
+        return f": {tiles_text(list(why.gate), 'blocked')} and {verb} the way (the ground there changed){rest}"
     if why.reason == "people":
         if why.near and why.on_target and tile is not None:
             return f": {tile} itself was not free: someone was stepping off it to ({why.near[0]},{why.near[1]})"

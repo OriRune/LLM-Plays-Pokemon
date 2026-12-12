@@ -170,6 +170,7 @@ def test_rom_victory_road_1f_boulder_at_4_12_is_not_a_way_north(adapter, tmp_pat
     assert "is in the way" not in note
     from harness.core.interfaces import WalkTo
     r = adapter.act([WalkTo(3, 2)])
-    assert r.feedback == ("No way to (3,2) was found from here: the boulder at (4,12) closes the way, and pushing it "
-                          "cannot clear it. (3,2) is in the north part of this place: no way you have used reaches "
-                          "the north part.")
+    assert r.feedback == ("No way to (3,2) was found from here: (12,14..15) are blocked now and close the way (the "
+                          "ground there changed); another way is closed too: the boulder at (4,12) closes the way, and "
+                          "pushing it cannot clear it. (3,2) is in the north part of this place: no way you have used "
+                          "reaches the north part.")     # WP7.74: the closed switch gate named first

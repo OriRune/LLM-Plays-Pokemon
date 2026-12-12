@@ -460,6 +460,10 @@ class TileMap:
     switches: frozenset = frozenset()
     """The open and grass tiles on screen that are a floor switch (``MB_STRENGTH_BUTTON``, WP7.65). ``rows`` keeps
     ``.`` and ``,``; the renderings draw ``SWITCH_MARK``."""
+    pressed: dict = field(default_factory=dict)
+    """For each tile of ``switches`` that a coord event of the map sits on (the script a boulder pushed onto it runs,
+    ``HandleBoulderActivateVictoryRoadSwitch``): whether the var that event names is set now (not 0), which its
+    script reads as "already pressed" (WP7.74, ``switch_pressed``). A switch with no such event is not in it."""
     rides: dict = field(default_factory=dict)
     """For each direction a press of the bicycle rides the slope (the player on a slope, or the tile that way is
     one): ``pathfind.SlopeMove`` of that press (people included), or None when the planner does not follow it."""
@@ -1204,7 +1208,33 @@ def read_tilemap(bridge, profile, mode_state=None) -> TileMap | None:
                                                            ("left", CONNECTION_WEST), ("right", CONNECTION_EAST))
                                     if not g.connections & bit),
                    size=size, spins=spins, slides=slides, slopes=slopes, rides=rides, lit=lit, dark_reach=reach,
-                   switches=switches, waterfalls=waterfalls, pushes=pushes)
+                   switches=switches, waterfalls=waterfalls, pushes=pushes,
+                   pressed=switch_pressed(bridge, profile, switches) if switches else {})
+
+
+def switch_pressed(bridge, profile, switches) -> dict:
+    """``TileMap.pressed``: for each floor switch of the current map that a coord event sits on, whether the var
+    of that event is not 0 now (WP7.74). Victory Road's switch scripts set their var to 100 and read 100 as
+    "already pressed" (pret ``VictoryRoad_1F_EventScript_FloorSwitchAlreadyPressed``); entering Route 23 sets them
+    back to 0. Read from the map's coord events (ROM) and the save block's vars; empty when they cannot be read."""
+    try:
+        events = bridge.read32(profile.symbol("gMapHeader") + HEADER_EVENTS)
+        count = bridge.read8(events + EVENTS_COORD_COUNT)
+        if not count:
+            return {}
+        data = bridge.read_range(bridge.read32(events + EVENTS_COORDS), count * COORD_EVENT_SIZE)
+        from harness.gen3.reader import Reader
+        reader = Reader(bridge, profile)
+        out = {}
+        for i in range(count):
+            base = i * COORD_EVENT_SIZE
+            x, y = struct.unpack_from("<HH", data, base)
+            var = struct.unpack_from("<H", data, base + COORD_EVENT_VAR)[0]
+            if (x, y) in switches and var:
+                out[(x, y)] = reader.var(var) != 0
+        return out
+    except Exception:  # noqa: BLE001 - a made-up bridge (tests)
+        return {}
 
 
 def lands_on(g: "FieldGrid", x: int, y: int) -> bool:
@@ -1786,7 +1816,7 @@ def _header(tm: TileMap) -> str:
         kind = "stairs" if (px, py) in tm.stairs else "an exit mat"
         text += f", on {kind} (press {tm.press[(px, py)].upper()} to use)"
     elif (px, py) in tm.switches:
-        text += f", on a {SWITCH_WORD}"          # WP7.65
+        text += f", on a {SWITCH_WORD}" + {True: " (pressed)", False: " (not pressed)"}.get(tm.pressed.get((px, py)), "")   # WP7.65, WP7.74
     elif _UNDER_WORDS.get(tm.under):
         text += f", on {_UNDER_WORDS[tm.under]}"
     return text + "."
@@ -1853,7 +1883,8 @@ def _on_screen(tm: TileMap, marked: dict[Thing, str], notes: MapNotes | None = N
                         item += f" {extra}"
                 items.append(item)
     for x, y in sorted((t for t in tm.switches if tm.in_view(*t) and _switch_at(tm, *t)), key=lambda t: (t[1], t[0])):
-        items.append(f"{SWITCH_WORD} ({x},{y})" + off(x, y))      # WP7.65
+        state = {True: ", pressed", False: ", not pressed"}.get(tm.pressed.get((x, y)), "")    # WP7.74
+        items.append(f"{SWITCH_WORD} ({x},{y})" + off(x, y) + state)      # WP7.65
     text = ", ".join(items)
     looks = _looks_text(tm, offsets)
     if looks:
