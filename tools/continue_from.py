@@ -213,12 +213,12 @@ class LoggedModel:
 
     def __init__(self, by_turn: Mapping[int, Mapping[str, Any]], tracker: dp.TurnTracker, trial_seed: int, *,
                  first: int, live_from: int, live: Any = None, live_seed: Callable[[int, int], int] | None = None,
-                 check: Callable[[bool], str | None] = lambda play: None):
+                 check: Callable[[bool], str | None] = lambda play: None, hand_over: Callable[[], None] = lambda: None):
         from harness.core.loop import call_seed
         self.by_turn, self.tracker, self.trial_seed = by_turn, tracker, trial_seed
         self.first, self.live_from, self.live = first, live_from, live
         self.live_seed = live_seed or (lambda turn, seed: seed)
-        self.check = check
+        self.check, self.hand_over = check, hand_over
         self.base = lambda turn: call_seed(trial_seed, turn, 0)
         self.side: dict[int, tuple[int, str, str | None, dict[str, Any]]] = {}
         for t, r in by_turn.items():
@@ -248,6 +248,7 @@ class LoggedModel:
                 why = self.check(play) or self.unused(self.live_from - 1)
                 if why:
                     self._stop(why)
+                self.hand_over()
             asked = self.live_seed(now, seed)
             self.live_calls.append({"turn": now, "seed": asked, "play": play})
             return self.live.complete(messages, seed=asked, **kw)
@@ -299,6 +300,77 @@ class OperatorReplay:
 # --------------------------------------------------------------------------------------
 
 
+BOULDER_FINGERPRINT = "9b268b2"
+"""WP7.76 #13: from this commit on the stuck detector's fingerprint holds the boulders' tiles."""
+
+
+def log_commit(trial: Path) -> str | None:
+    try:
+        run = json.loads((Path(trial).parent / "run.json").read_text(encoding="utf-8"))
+        return (run.get("provenance") or {}).get("harness_git_commit")
+    except (OSError, ValueError):
+        return None
+
+
+def logged_without_boulders(trial: Path) -> bool:
+    """The log's code gave the stuck detector fingerprints without boulders."""
+    import subprocess
+    commit = log_commit(trial)
+    if not commit:
+        return False
+    return subprocess.run(["git", "merge-base", "--is-ancestor", BOULDER_FINGERPRINT, commit], cwd=ROOT,
+                          capture_output=True).returncode == 1
+
+
+class Fingerprints:
+    """The detector is fed the fingerprints of the log's code up to T, or it would give its notices on other turns
+    than the log did (four cuts on Victory Road left their log that way), and today's from then on. ``hand_over``
+    rewrites what the detector holds of the replayed turns in today's form, so a place met before T still counts as
+    met; a turn from before the checkpoint keeps the old form."""
+
+    def __init__(self, old: bool):
+        self.old = old
+        self.given: list[tuple[str, str]] = []
+
+    def attach(self, adapter: Any) -> None:
+        if not self.old or not hasattr(adapter, "executor"):
+            return
+        from harness.gen3.actions import frame_fingerprint
+        today = adapter.fingerprint
+
+        def fingerprint() -> str:
+            new = today()
+            if not self.old:
+                return new
+            self.given.append((frame_fingerprint(adapter.executor.facts()[0], adapter.bridge), new))
+            return self.given[-1][0]
+
+        adapter.fingerprint = fingerprint
+
+    def hand_over(self, detector: Any) -> None:
+        if not self.old or detector is None:
+            return
+        from harness.core.stuck import _digest
+        self.old = False
+        pairs = [(_digest(a), _digest(b)) for a, b in self.given]
+        before = [(None, None), *pairs]
+
+        def today(digest: Any, pair: tuple[Any, Any]) -> Any:
+            return pair[1] if digest is not None and digest == pair[0] else digest
+
+        for name in ("_window", "_stretch"):
+            kept = getattr(detector, name)
+            n = min(len(kept), len(pairs))
+            for i in range(1, n + 1):
+                entry = list(kept[-i])
+                entry[0] = today(entry[0], pairs[-i])
+                if len(entry) > 3:
+                    entry[3] = today(entry[3], before[-i - 1])      # the situation the actions were sent from
+                kept[-i] = tuple(entry)
+        if pairs:
+            detector._last_digest = today(detector._last_digest, pairs[-1])
+
+
 @dataclass
 class Played:
     trial: Path | None
@@ -337,10 +409,17 @@ def play_from(trial: Path, turn: int, config: Any, *, window: int, live: Any = N
     why = problems(by_turn, first, turn - 1)
     if why:
         return Played(None, start, "rejected", why)
-    restore = None
+    put_back = None
     if start.how != "own":
         before = [TurnRecord.from_json(by_turn[t]) for t in sorted(by_turn) if t <= start.turn]
-        restore = restorer(start.checkpoint, before, recent=start.how == "logged")
+        put_back = restorer(start.checkpoint, before, recent=start.how == "logged")
+    prints, loops = Fingerprints(logged_without_boulders(trial)), []
+
+    def restore(loop: Any) -> None:
+        loops.append(loop)
+        if put_back is not None:
+            put_back(loop)
+
     tap = cs.RamTap()
     operator = OperatorReplay(by_turn, turn - 1 if live is not None else turn + window - 1)
     state: dict[str, Any] = {"why": None, "turn": None}
@@ -370,12 +449,14 @@ def play_from(trial: Path, turn: int, config: Any, *, window: int, live: Any = N
 
     model = LoggedModel({t: r for t, r in by_turn.items() if t >= first}, tracker, config.run.base_seed + 1,
                         first=first, live_from=turn if live is not None else turn + window, live=live,
-                        live_seed=live_seed, check=check)
+                        live_seed=live_seed, check=check,
+                        hand_over=lambda: prints.hand_over(loops[0].detector if loops else None))
     make = dp.adapter_factory(config, factory)
 
     def adapter():
         a = make()
         tap.attach(a)
+        prints.attach(a)
         return a
 
     out = resume_run(config, adapter, model, read_checkpoint(start.checkpoint), budget_turns=turn - start.turn - 1 + window,
@@ -391,7 +472,29 @@ def play_from(trial: Path, turn: int, config: Any, *, window: int, live: Any = N
 # Fidelity: the prompt at T against the logged one
 # --------------------------------------------------------------------------------------
 
-_SENTENCE = re.compile(r"(?<=[.!?:;])\s+|\s+(?=\[)")
+_SENTENCE = re.compile(r"(?<=[.!?;])\s+|\s+(?=\[)")
+
+SAME_BUT_NUMBERS = "(the same words, other numbers)"
+
+DIFFERENCES: tuple[tuple[str, str, str, str, str], ...] = (
+    # name, sections, what only the log says, what only today's prompt says (full matches), the harness change
+    ("stairs_back", "history|feedback", r"You are standing on stairs or an entrance that leads back to .*: step off it, .*",
+     r"You are standing on stairs or an entrance that leads back to .*\. Standing on it does nothing; .*",
+     "WP7.75 #20: arriving on stairs no longer ends in an instruction to walk back"),
+    ("walk_line", "explored", r"You can walk by yourself to any place named here with .*",
+     r"You can walk by yourself with .* to any place named here that a way you have used reaches, .*",
+     "WP8.58: the walk line says go_to follows ways already used, where a named part is not reached"),
+    ("two_battles", "history|feedback", r"Foe .* left the battle and foe .* came out \(HP \d+%\)\.", "",
+     "WP7.75 #14: an escape and a new battle in one act are no longer told as a change of foe"),
+    ("place_count", "explored", r"and \d+ more: .*", SAME_BUT_NUMBERS,
+     "WP7.74: fast water closes Surf starts, so Seafoam Islands - B3F is three parts and not two (one more place)"),
+    ("changed_ground", "explored", r"no way you have used reaches the .* part now; you have walked there, and until .*",
+     r"no way you have used reaches the .* part;",
+     "WP7.74: parts read a pushed boulder at its live tile, so each push is another ground and the four grounds kept "
+     "per map (MAX_REGIONS) no longer reach back to the one with the barrier open"),
+)
+"""Why today's prompt reads otherwise than the logged one. A difference that fits none of these (and is not only the
+order of lines) is unexplained, and its cut is rejected. ``docs`` of each: the named package in AGENTS.md."""
 
 
 def sections(record: Mapping[str, Any]) -> dict[str, str]:
@@ -440,3 +543,169 @@ def prompt_differences(logged: Mapping[str, Any], now: Mapping[str, Any]) -> lis
             else:
                 out.append(Difference(name, "\n".join(old), "\n".join(new)))
     return out
+
+
+def explain(differences: Sequence[Difference]) -> list[Difference]:
+    """The differences with their ``cause`` filled in from ``DIFFERENCES``."""
+    for d in differences:
+        for name, where, old, new, _ in DIFFERENCES:
+            if d.cause is None and re.fullmatch(where, d.section) and re.fullmatch(old, d.old, re.S) and (
+                    re.sub(r"\d+", "0", d.old) == re.sub(r"\d+", "0", d.new) if new is SAME_BUT_NUMBERS
+                    else re.fullmatch(new, d.new, re.S)):
+                d.cause = name
+    return list(differences)
+
+
+def compare_turn(source: Path, replay: Path, turn: int) -> dict[str, Any]:
+    """Turn ``turn`` of the replay against the log: ``problems`` (each rejects the start), the differences of the
+    prompt, and which of the two frames, facts and stuck statuses agree."""
+    logged, now = read_turns(source, turn, turn)[turn], read_turns(replay, turn, turn)[turn]
+    if not sections(logged):
+        raise Diverged(f"turn {turn} was logged without prompt_sections (before WP8.35): its prompt cannot be compared")
+    found = explain(prompt_differences(logged, now))
+    frames = [Path(t) / "frames" / f"{turn:06d}.png" for t in (source, replay)]
+    same_frame = None
+    if all(f.is_file() for f in frames):
+        from PIL import Image
+        with Image.open(frames[1]) as image:
+            same_frame = dp.ps.frame_matches(source, turn, image)
+    stuck = [k for k, v in now["extra"]["stuck"].items() if logged["extra"]["stuck"].get(k) != v]
+    off = same_game(now["facts"], logged["facts"])
+    problems_ = [f"facts: {off}"] if off else []
+    problems_ += ["the picture is another one"] if same_frame is False else []
+    problems_ += [f"stuck status: {k} {logged['extra']['stuck'].get(k)} in the log, {now['extra']['stuck'][k]} now" for k in stuck]
+    open_ = [d for d in found if d.cause is None]
+    if open_:
+        problems_.append(f"{len(open_)} unexplained difference(s) in {', '.join(sorted({d.section for d in open_}))}")
+    return {"problems": problems_, "same_frame": same_frame, "same_prompt": logged["prompt"] == now["prompt"],
+            "differences": [d.to_json() for d in found]}
+
+
+def fidelity(trial: Path, turn: int, runs_dir: Path, *, rom: str | None = None,
+             factory: Callable[[Any], Any] | None = None) -> dict[str, Any]:
+    """The starts of ``turn`` tried in order until one rebuilds the logged prompt. ``admitted``, the ``start`` that did
+    it, its ``compared`` turn, and the ``tries`` before it with the reason each was turned down."""
+    config = continuation_config(dp.load_run_config(trial), dp.default_rom(rom), runs_dir)
+    tries: list[dict[str, Any]] = []
+    for start in starts(trial, turn, lead_for(config)):
+        played = play_from(trial, turn, config, window=1, factory=factory, start=start)
+        row = {"checkpoint": str(start.checkpoint.relative_to(trial)), "turn": start.turn, "how": start.how}
+        compared = None if played.diverged else compare_turn(trial, played.trial, turn)
+        why = [played.diverged] if played.diverged else compared["problems"]
+        if not why:
+            try:
+                pressed = [k for k, v in cs.read_rows(played.trial)[-1]["vars"].items() if v]
+            except FileNotFoundError:      # a fake game
+                pressed = []
+            return {"admitted": True, "start": row, "compared": compared, "tries": tries, "switches_pressed": pressed}
+        tries.append({**row, "why": why, "differences": compared["differences"] if compared else []})
+    return {"admitted": False, "start": None, "compared": None, "tries": tries}
+
+
+def causes(result: Mapping[str, Any]) -> list[str]:
+    return sorted({d["cause"] for d in (result["compared"] or {"differences": []})["differences"]})
+
+
+# --------------------------------------------------------------------------------------
+# Commands
+# --------------------------------------------------------------------------------------
+
+
+def read_points(path: Path = POINTS) -> dict[str, Any]:
+    return json.loads(Path(path).read_text(encoding="utf-8"))
+
+
+def chosen(points: Sequence[dict[str, Any]], ids: str | None, set_name: str | None) -> list[dict[str, Any]]:
+    if ids:
+        by_id = {p["id"]: p for p in points}
+        return [by_id[i] for i in ids.split(",")]
+    return [p for p in points if set_name in (None, p["set"])]
+
+
+def cmd_fidelity(a: argparse.Namespace) -> int:
+    if a.trial:
+        points = [{"id": f"T{a.turn}", "set": None, "trial": str(a.trial), "turn": a.turn, "log_sha1": None}]
+        book = None
+    else:
+        book = read_points(a.points_file)
+        points = chosen(book["points"], a.points, a.set_name)
+    results = {}
+    with dp.temp_dir(a.work) as tmp:
+        for p in points:
+            trial = ROOT / p["trial"]
+            if p["log_sha1"] and dp.log_sha1(trial) != p["log_sha1"]:
+                r = {"admitted": False, "start": None, "compared": None,
+                     "tries": [{"checkpoint": None, "why": ["the log is not the one the points were taken from"]}]}
+            else:
+                r = fidelity(trial, p["turn"], (a.keep or Path(tmp)).resolve(), rom=a.rom)
+            results[p["id"]] = r
+            last = r["start"] or (r["tries"][-1] if r["tries"] else {"why": ["no checkpoint"]})
+            print(f"{p['id']}: " + (f"admitted from {last['checkpoint']} ({last['how']}): "
+                                    + (", ".join(causes(r)) or "the same prompt to the byte") if r["admitted"]
+                                    else f"rejected: {'; '.join(last['why'])}"), flush=True)
+            for t in r["tries"]:
+                print(f"    not from {t['checkpoint']}: {'; '.join(t['why'])}", flush=True)
+                if not r["admitted"] or a.verbose:
+                    for d in t.get("differences", []):
+                        if d["cause"] is None:
+                            print(f"      [{d['section']}]\n      - {d['old'][:400]}\n      + {d['new'][:400]}", flush=True)
+            if a.out:
+                a.out.write_text(json.dumps(results, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+            if book is not None and a.freeze:
+                p.update(admitted=r["admitted"], start=r["start"], differences=causes(r),
+                         switches_pressed=r.get("switches_pressed"),
+                         tried=[{"checkpoint": t["checkpoint"], "why": t["why"]} for t in r["tries"]])
+                a.points_file.write_text(json.dumps(book, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+    return 0 if all(r["admitted"] for r in results.values()) else 1
+
+
+def cmd_scripted(a: argparse.Namespace) -> int:
+    """The logged replies past T through the same path a live client takes."""
+    for p in chosen(read_points(a.points_file)["points"], a.points, a.set_name):
+        if not p["admitted"]:
+            print(f"{p['id']}: not admitted")
+            continue
+        trial = ROOT / p["trial"]
+        with dp.temp_dir(a.work) as tmp:
+            runs = (a.keep or Path(tmp)).resolve()
+            config = continuation_config(dp.load_run_config(trial), dp.default_rom(a.rom), runs)
+            start = Start(trial / p["start"]["checkpoint"], p["start"]["turn"], p["start"]["how"])
+            played = play_from(trial, p["turn"], config, window=a.window, start=start)
+            rows = cs.read_rows(played.trial)
+            last = rows[-1]["turn"]
+            print(f"{p['id']}: T{p['turn']} to T{last}, " + (f"then off the log: {played.diverged}" if played.diverged
+                                                             else "the logged game throughout"))
+            score = cs.score_trial(played.trial, p["set"], p["turn"], a.window)
+            print("\n".join("  " + cs.event_text(e) for e in score["events"]))
+            print("  " + " ".join(f"{k}={v}" for k, v in score.items() if k != "events"))
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    p = argparse.ArgumentParser(description=(__doc__ or "").split("\n\n")[0])
+    sub = p.add_subparsers(dest="command", required=True)
+    f = sub.add_parser("fidelity", help="rebuild the prompt at T and compare it with the logged one")
+    f.add_argument("--trial", type=Path, help="a trial folder, with --turn (instead of the points file)")
+    f.add_argument("--turn", type=int)
+    f.add_argument("--out", type=Path, help="write every difference to this JSON file")
+    f.add_argument("--freeze", action="store_true", help="write the verdicts and the starts into the points file")
+    f.add_argument("--verbose", action="store_true")
+    s = sub.add_parser("scripted", help="play the logged replies past T and list the events the scorer finds")
+    s.add_argument("--window", type=int, default=cs.WINDOW)
+    for c in (f, s):
+        c.add_argument("--points", help="ids, comma separated")
+        c.add_argument("--set", dest="set_name")
+        c.add_argument("--points-file", type=Path, default=POINTS)
+        c.add_argument("--keep", type=Path, help="keep the replays in this folder")
+        c.add_argument("--work", type=Path, default=ROOT / "runs" / "bench" / "cont" / "work", help="scratch replays (removed)")
+        c.add_argument("--rom")
+    a = p.parse_args(argv)
+    if a.command == "fidelity" and bool(a.trial) != (a.turn is not None):
+        p.error("--trial and --turn go together")
+    if a.command == "fidelity" and a.trial:
+        a.trial = a.trial.resolve()
+    return cmd_fidelity(a) if a.command == "fidelity" else cmd_scripted(a)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

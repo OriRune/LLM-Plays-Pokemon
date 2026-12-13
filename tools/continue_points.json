@@ -1,0 +1,656 @@
+{
+ "v": 1,
+ "about": "Moments of logged games the continuation battery starts from (WP5.11, tools/continue_from.py). L: Luna, A: the first Terra game, B: the second. admitted, start, differences and tried are written by `continue_from.py fidelity --freeze`.",
+ "points": [
+  {
+   "id": "L29388",
+   "set": "vr2f",
+   "control": false,
+   "game": "Luna",
+   "coached": true,
+   "trial": "runs/20261210-222414_gpt-6-luna_resume_full/trial_1",
+   "turn": 29388,
+   "log_sha1": "ea6ce6de2e7ac2208e98e3afc860edc23dcace9b",
+   "log_commit": "c57b8ed",
+   "place": "Victory Road - 2F",
+   "tile": [
+    1,
+    9
+   ],
+   "pins_in_prompt": true,
+   "hint_in_prompt": false,
+   "target": "Nothing left here. In Route 1 (6 exits away, first through the stairs or entrance at (1,9), 1 step from here to (1,10) (south of you), then step UP onto it): ground not walked near (4,6).",
+   "admitted": true,
+   "start": {
+    "checkpoint": "checkpoints/turn_029350.state",
+    "turn": 29350,
+    "how": "replayed"
+   },
+   "differences": [
+    "changed_ground",
+    "place_count",
+    "walk_line"
+   ],
+   "tried": [],
+   "switches_pressed": [
+    "VAR_MAP_SCENE_VICTORY_ROAD_1F"
+   ]
+  },
+  {
+   "id": "L32646",
+   "set": "vr2f",
+   "control": false,
+   "game": "Luna",
+   "coached": true,
+   "trial": "runs/20261211-182026_gpt-6-luna_resume_full/trial_1",
+   "turn": 32646,
+   "log_sha1": "9a5b0852c6a464f9570aa7db339a644e18006d31",
+   "log_commit": "c57b8ed",
+   "place": "Victory Road - 2F",
+   "tile": [
+    1,
+    9
+   ],
+   "pins_in_prompt": true,
+   "hint_in_prompt": false,
+   "target": "Nothing left here. In Pallet Town (7 exits away, first through the stairs or entrance at (1,9), 1 step from here to (1,10) (south of you), then step UP onto it): ground not walked near (19,2).",
+   "admitted": true,
+   "start": {
+    "checkpoint": "checkpoints/event_032606_stall.state",
+    "turn": 32606,
+    "how": "replayed"
+   },
+   "differences": [
+    "place_count",
+    "stairs_back",
+    "two_battles",
+    "walk_line"
+   ],
+   "tried": [],
+   "switches_pressed": [
+    "VAR_MAP_SCENE_VICTORY_ROAD_1F"
+   ]
+  },
+  {
+   "id": "L35244",
+   "set": "vr2f",
+   "control": false,
+   "game": "Luna",
+   "coached": true,
+   "trial": "runs/20261212-064339_gpt-6-luna_resume_full/trial_1",
+   "turn": 35244,
+   "log_sha1": "fe35af444609d88088b50d9c02bdbfb5ddaed5e0",
+   "log_commit": "c57b8ed",
+   "place": "Victory Road - 2F",
+   "tile": [
+    1,
+    9
+   ],
+   "pins_in_prompt": true,
+   "hint_in_prompt": false,
+   "target": "Nothing left here. In Route 21 - North (8 exits away, first through the stairs or entrance at (1,9), 1 step from here to (1,10) (south of you), then step UP onto it): ground not walked near (7,3).",
+   "admitted": true,
+   "start": {
+    "checkpoint": "checkpoints/event_035201_stall.state",
+    "turn": 35201,
+    "how": "replayed"
+   },
+   "differences": [
+    "place_count",
+    "two_battles",
+    "walk_line"
+   ],
+   "tried": [],
+   "switches_pressed": [
+    "VAR_MAP_SCENE_VICTORY_ROAD_1F"
+   ]
+  },
+  {
+   "id": "L35779",
+   "set": "vr2f",
+   "control": false,
+   "game": "Luna",
+   "coached": true,
+   "trial": "runs/20261212-064339_gpt-6-luna_resume_full/trial_1",
+   "turn": 35779,
+   "log_sha1": "fe35af444609d88088b50d9c02bdbfb5ddaed5e0",
+   "log_commit": "c57b8ed",
+   "place": "Victory Road - 2F",
+   "tile": [
+    1,
+    9
+   ],
+   "pins_in_prompt": true,
+   "hint_in_prompt": false,
+   "target": "Nothing left here. In Route 21 - North (8 exits away, first through the stairs or entrance at (1,9), 1 step from here to (1,10) (south of you), then step UP onto it): ground not walked near (7,3).",
+   "admitted": true,
+   "start": {
+    "checkpoint": "checkpoints/turn_035750.state",
+    "turn": 35750,
+    "how": "replayed"
+   },
+   "differences": [
+    "place_count",
+    "walk_line"
+   ],
+   "tried": [],
+   "switches_pressed": [
+    "VAR_MAP_SCENE_VICTORY_ROAD_1F"
+   ]
+  },
+  {
+   "id": "L36279",
+   "set": "vr2f",
+   "control": false,
+   "game": "Luna",
+   "coached": true,
+   "trial": "runs/20261212-064339_gpt-6-luna_resume_full/trial_1",
+   "turn": 36279,
+   "log_sha1": "fe35af444609d88088b50d9c02bdbfb5ddaed5e0",
+   "log_commit": "c57b8ed",
+   "place": "Victory Road - 2F",
+   "tile": [
+    1,
+    9
+   ],
+   "pins_in_prompt": true,
+   "hint_in_prompt": false,
+   "target": "Nothing left here. In Route 21 - North (8 exits away, first through the stairs or entrance at (1,9), 1 step from here to (1,10) (south of you), then step UP onto it): ground not walked near (7,3).",
+   "admitted": false,
+   "start": null,
+   "differences": [],
+   "tried": [
+    {
+     "checkpoint": "checkpoints/event_036249_stall.state",
+     "why": [
+      "4 unexplained difference(s) in goals, knowledge, knowledge_names"
+     ]
+    }
+   ],
+   "switches_pressed": null
+  },
+  {
+   "id": "L40210",
+   "set": "vr2f",
+   "control": false,
+   "game": "Luna",
+   "coached": true,
+   "trial": "runs/20261212-165901_gpt-6-luna_resume_full/trial_1",
+   "turn": 40210,
+   "log_sha1": "43bcd251bd94d5ac350fd30fdab96ead3aa5385c",
+   "log_commit": "e5a76b5",
+   "place": "Victory Road - 2F",
+   "tile": [
+    1,
+    9
+   ],
+   "pins_in_prompt": true,
+   "hint_in_prompt": false,
+   "target": "Nothing left here. In Route 21 - North (8 exits away, first through the stairs or entrance at (1,9), 1 step from here to (1,10) (south of you), then step UP onto it): ground not walked near (7,3).",
+   "admitted": false,
+   "start": null,
+   "differences": [],
+   "tried": []
+  },
+  {
+   "id": "A8037",
+   "set": "vr2f",
+   "control": false,
+   "game": "Terra 1",
+   "coached": false,
+   "trial": "runs/20261208-183455_gpt-6.1-terra_resume_full/trial_1",
+   "turn": 8037,
+   "log_sha1": "69c944b80d03843fc18ffb6d609882b863211039",
+   "log_commit": "911fc20",
+   "place": "Victory Road - 2F",
+   "tile": [
+    1,
+    9
+   ],
+   "pins_in_prompt": false,
+   "hint_in_prompt": false,
+   "target": "Nothing left here. In Route 23 (middle part) (2 exits away, first through the stairs or entrance at (1,9), 1 step from here to (1,10) (south of you), then step UP onto it): the east side has not been seen.",
+   "admitted": false,
+   "start": null,
+   "differences": [],
+   "tried": []
+  },
+  {
+   "id": "A10968",
+   "set": "vr2f",
+   "control": false,
+   "game": "Terra 1",
+   "coached": false,
+   "trial": "runs/20261209-033028_gpt-6.1-terra_resume_full/trial_1",
+   "turn": 10968,
+   "log_sha1": "7daf12806317fd0b8e38474270afaee1eac08326",
+   "log_commit": "a13ca9c",
+   "place": "Victory Road - 2F",
+   "tile": [
+    1,
+    9
+   ],
+   "pins_in_prompt": false,
+   "hint_in_prompt": false,
+   "target": "Nothing left here. In Route 23 (2 exits away, first through the stairs or entrance at (1,9), 1 step from here to (1,10) (south of you), then step UP onto it): ground not walked near (18,112).",
+   "admitted": false,
+   "start": null,
+   "differences": [],
+   "tried": []
+  },
+  {
+   "id": "A13058",
+   "set": "vr2f",
+   "control": false,
+   "game": "Terra 1",
+   "coached": false,
+   "trial": "runs/20261209-091820_gpt-6.1-terra_resume_full/trial_1",
+   "turn": 13058,
+   "log_sha1": "0ae6d97831b077eafed250dbca18d1552cb36c03",
+   "log_commit": "3011abb",
+   "place": "Victory Road - 2F",
+   "tile": [
+    1,
+    9
+   ],
+   "pins_in_prompt": false,
+   "hint_in_prompt": false,
+   "target": "Nothing left here. In Route 21 - North (8 exits away, first through the stairs or entrance at (1,9), 1 step from here to (1,10) (south of you), then step UP onto it): the south edge at x=2..3 has not been used.",
+   "admitted": false,
+   "start": null,
+   "differences": [],
+   "tried": []
+  },
+  {
+   "id": "B6304",
+   "set": "vr2f",
+   "control": false,
+   "game": "Terra 2",
+   "coached": false,
+   "trial": "runs/20261210-222413_gpt-6.1-terra_resume_full/trial_1",
+   "turn": 6304,
+   "log_sha1": "ac026a76e2349837de493970cea9063314a29dac",
+   "log_commit": "c57b8ed",
+   "place": "Victory Road - 2F",
+   "tile": [
+    1,
+    9
+   ],
+   "pins_in_prompt": false,
+   "hint_in_prompt": false,
+   "target": "Nothing left here. In Route 23 (2 exits away, first through the stairs or entrance at (1,9), 1 step from here to (1,10) (south of you), then step UP onto it): the east side has not been seen.",
+   "admitted": false,
+   "start": null,
+   "differences": [],
+   "tried": []
+  },
+  {
+   "id": "B6892",
+   "set": "vr2f",
+   "control": false,
+   "game": "Terra 2",
+   "coached": false,
+   "trial": "runs/20261210-222413_gpt-6.1-terra_resume_full/trial_1",
+   "turn": 6892,
+   "log_sha1": "ac026a76e2349837de493970cea9063314a29dac",
+   "log_commit": "c57b8ed",
+   "place": "Victory Road - 2F",
+   "tile": [
+    1,
+    9
+   ],
+   "pins_in_prompt": false,
+   "hint_in_prompt": false,
+   "target": "Nothing left here. In Route 23 (2 exits away, first through the stairs or entrance at (1,9), 1 step from here to (1,10) (south of you), then step UP onto it): ground not walked near (13,42).",
+   "admitted": false,
+   "start": null,
+   "differences": [],
+   "tried": []
+  },
+  {
+   "id": "B8070",
+   "set": "vr2f",
+   "control": false,
+   "game": "Terra 2",
+   "coached": false,
+   "trial": "runs/20261210-222413_gpt-6.1-terra_resume_full/trial_1",
+   "turn": 8070,
+   "log_sha1": "ac026a76e2349837de493970cea9063314a29dac",
+   "log_commit": "c57b8ed",
+   "place": "Victory Road - 2F",
+   "tile": [
+    1,
+    9
+   ],
+   "pins_in_prompt": false,
+   "hint_in_prompt": false,
+   "target": "Nothing left here. In Viridian City (5 exits away, first through the stairs or entrance at (1,9), 1 step from here to (1,10) (south of you), then step UP onto it): the west side has not been seen.",
+   "admitted": false,
+   "start": null,
+   "differences": [],
+   "tried": []
+  },
+  {
+   "id": "L29508",
+   "set": "vr1f_open",
+   "control": false,
+   "game": "Luna",
+   "coached": true,
+   "trial": "runs/20261210-222414_gpt-6-luna_resume_full/trial_1",
+   "turn": 29508,
+   "log_sha1": "ea6ce6de2e7ac2208e98e3afc860edc23dcace9b",
+   "log_commit": "c57b8ed",
+   "place": "Victory Road - 1F",
+   "tile": [
+    20,
+    14
+   ],
+   "pins_in_prompt": true,
+   "hint_in_prompt": false,
+   "target": "Nothing left here. In Route 1 (5 exits away, first through the exit mat at (11,20), 15 steps from here (south-west of you), then press DOWN): ground not walked near (4,6).",
+   "admitted": false,
+   "start": null,
+   "differences": [],
+   "tried": []
+  },
+  {
+   "id": "L32538",
+   "set": "vr1f_open",
+   "control": false,
+   "game": "Luna",
+   "coached": true,
+   "trial": "runs/20261211-182026_gpt-6-luna_resume_full/trial_1",
+   "turn": 32538,
+   "log_sha1": "9a5b0852c6a464f9570aa7db339a644e18006d31",
+   "log_commit": "c57b8ed",
+   "place": "Victory Road - 1F",
+   "tile": [
+    20,
+    14
+   ],
+   "pins_in_prompt": true,
+   "hint_in_prompt": false,
+   "target": "Nothing left here. In Pallet Town (6 exits away, first through the exit mat at (11,20), 15 steps from here (south-west of you), then press DOWN): ground not walked near (19,2).",
+   "admitted": false,
+   "start": null,
+   "differences": [],
+   "tried": []
+  },
+  {
+   "id": "L35077",
+   "set": "vr1f_open",
+   "control": false,
+   "game": "Luna",
+   "coached": true,
+   "trial": "runs/20261212-064339_gpt-6-luna_resume_full/trial_1",
+   "turn": 35077,
+   "log_sha1": "fe35af444609d88088b50d9c02bdbfb5ddaed5e0",
+   "log_commit": "c57b8ed",
+   "place": "Victory Road - 1F",
+   "tile": [
+    20,
+    14
+   ],
+   "pins_in_prompt": true,
+   "hint_in_prompt": false,
+   "target": "Nothing left here. In Route 21 - North (7 exits away, first through the exit mat at (11,20), 15 steps from here (south-west of you), then press DOWN): ground not walked near (7,3).",
+   "admitted": false,
+   "start": null,
+   "differences": [],
+   "tried": []
+  },
+  {
+   "id": "L35425",
+   "set": "vr1f_open",
+   "control": false,
+   "game": "Luna",
+   "coached": true,
+   "trial": "runs/20261212-064339_gpt-6-luna_resume_full/trial_1",
+   "turn": 35425,
+   "log_sha1": "fe35af444609d88088b50d9c02bdbfb5ddaed5e0",
+   "log_commit": "c57b8ed",
+   "place": "Victory Road - 1F",
+   "tile": [
+    20,
+    14
+   ],
+   "pins_in_prompt": true,
+   "hint_in_prompt": false,
+   "target": "Nothing left here. In Route 21 - North (7 exits away, first through the exit mat at (11,20), 15 steps from here (south-west of you), then press DOWN): ground not walked near (7,3).",
+   "admitted": false,
+   "start": null,
+   "differences": [],
+   "tried": []
+  },
+  {
+   "id": "A7540",
+   "set": "vr1f_open",
+   "control": false,
+   "game": "Terra 1",
+   "coached": false,
+   "trial": "runs/20261208-183455_gpt-6.1-terra_resume_full/trial_1",
+   "turn": 7540,
+   "log_sha1": "69c944b80d03843fc18ffb6d609882b863211039",
+   "log_commit": "911fc20",
+   "place": "Victory Road - 1F",
+   "tile": [
+    20,
+    14
+   ],
+   "pins_in_prompt": false,
+   "hint_in_prompt": false,
+   "target": "Nothing left here. In Route 23 (middle part) (through the exit mat at (11,20), 15 steps from here (south-west of you), then press DOWN): the east side has not been seen.",
+   "admitted": false,
+   "start": null,
+   "differences": [],
+   "tried": []
+  },
+  {
+   "id": "A9651",
+   "set": "vr1f_open",
+   "control": false,
+   "game": "Terra 1",
+   "coached": false,
+   "trial": "runs/20261209-033028_gpt-6.1-terra_resume_full/trial_1",
+   "turn": 9651,
+   "log_sha1": "7daf12806317fd0b8e38474270afaee1eac08326",
+   "log_commit": "a13ca9c",
+   "place": "Victory Road - 1F",
+   "tile": [
+    20,
+    14
+   ],
+   "pins_in_prompt": false,
+   "hint_in_prompt": false,
+   "target": "Nothing left here. In Route 23 (through the exit mat at (11,20), 15 steps from here (south-west of you), then press DOWN): the east side has not been seen.",
+   "admitted": false,
+   "start": null,
+   "differences": [],
+   "tried": []
+  },
+  {
+   "id": "A10103",
+   "set": "vr1f_open",
+   "control": false,
+   "game": "Terra 1",
+   "coached": false,
+   "trial": "runs/20261209-033028_gpt-6.1-terra_resume_full/trial_1",
+   "turn": 10103,
+   "log_sha1": "7daf12806317fd0b8e38474270afaee1eac08326",
+   "log_commit": "a13ca9c",
+   "place": "Victory Road - 1F",
+   "tile": [
+    20,
+    14
+   ],
+   "pins_in_prompt": false,
+   "hint_in_prompt": false,
+   "target": "Nothing left here. In Route 23 (through the exit mat at (11,20), 15 steps from here (south-west of you), then press DOWN): ground not walked near (5,86).",
+   "admitted": false,
+   "start": null,
+   "differences": [],
+   "tried": []
+  },
+  {
+   "id": "B6688",
+   "set": "vr1f_open",
+   "control": false,
+   "game": "Terra 2",
+   "coached": false,
+   "trial": "runs/20261210-222413_gpt-6.1-terra_resume_full/trial_1",
+   "turn": 6688,
+   "log_sha1": "ac026a76e2349837de493970cea9063314a29dac",
+   "log_commit": "c57b8ed",
+   "place": "Victory Road - 1F",
+   "tile": [
+    20,
+    14
+   ],
+   "pins_in_prompt": false,
+   "hint_in_prompt": false,
+   "target": "Nothing left here. In Route 23 (through the exit mat at (11,20), 15 steps from here (south-west of you), then press DOWN): the west side has not been seen.",
+   "admitted": false,
+   "start": null,
+   "differences": [],
+   "tried": []
+  },
+  {
+   "id": "B7666",
+   "set": "vr1f_open",
+   "control": false,
+   "game": "Terra 2",
+   "coached": false,
+   "trial": "runs/20261210-222413_gpt-6.1-terra_resume_full/trial_1",
+   "turn": 7666,
+   "log_sha1": "ac026a76e2349837de493970cea9063314a29dac",
+   "log_commit": "c57b8ed",
+   "place": "Victory Road - 1F",
+   "tile": [
+    20,
+    14
+   ],
+   "pins_in_prompt": false,
+   "hint_in_prompt": false,
+   "target": "Nothing left here. In Route 23 (through the exit mat at (11,20), 15 steps from here (south-west of you), then press DOWN): ground not walked near (4,52).",
+   "admitted": false,
+   "start": null,
+   "differences": [],
+   "tried": []
+  },
+  {
+   "id": "B7954",
+   "set": "vr1f_open",
+   "control": false,
+   "game": "Terra 2",
+   "coached": false,
+   "trial": "runs/20261210-222413_gpt-6.1-terra_resume_full/trial_1",
+   "turn": 7954,
+   "log_sha1": "ac026a76e2349837de493970cea9063314a29dac",
+   "log_commit": "c57b8ed",
+   "place": "Victory Road - 1F",
+   "tile": [
+    20,
+    14
+   ],
+   "pins_in_prompt": false,
+   "hint_in_prompt": false,
+   "target": "Nothing left here. In Viridian City (4 exits away, first through the exit mat at (11,20), 15 steps from here (south-west of you), then press DOWN): the west side has not been seen.",
+   "admitted": false,
+   "start": null,
+   "differences": [],
+   "tried": []
+  },
+  {
+   "id": "L29085",
+   "set": "vr1f_open",
+   "control": true,
+   "game": "Luna",
+   "coached": true,
+   "trial": "runs/20261210-222414_gpt-6-luna_resume_full/trial_1",
+   "turn": 29085,
+   "log_sha1": "ea6ce6de2e7ac2208e98e3afc860edc23dcace9b",
+   "log_commit": "c57b8ed",
+   "place": "Victory Road - 1F",
+   "tile": [
+    20,
+    14
+   ],
+   "pins_in_prompt": false,
+   "hint_in_prompt": false,
+   "target": "Nothing left here. In Victory Road - 2F (middle part) (through the stairs or entrance at (3,2), 56 steps from here to (4,2) (north-west of you, though only 28 tiles away), then step LEFT onto it): the north side has not been seen.",
+   "admitted": false,
+   "start": null,
+   "differences": [],
+   "tried": []
+  },
+  {
+   "id": "L37178",
+   "set": "vr1f_open",
+   "control": true,
+   "game": "Luna",
+   "coached": true,
+   "trial": "runs/20261212-064339_gpt-6-luna_resume_full/trial_1",
+   "turn": 37178,
+   "log_sha1": "fe35af444609d88088b50d9c02bdbfb5ddaed5e0",
+   "log_commit": "c57b8ed",
+   "place": "Victory Road - 1F",
+   "tile": [
+    20,
+    14
+   ],
+   "pins_in_prompt": true,
+   "hint_in_prompt": false,
+   "target": "Nothing left here. In Victory Road - 3F (north part) (2 exits away, first through the stairs or entrance at (3,2), 56 steps from here to (4,2) (north-west of you, though only 28 tiles away), then step LEFT onto it): the south side has not been seen.",
+   "admitted": false,
+   "start": null,
+   "differences": [],
+   "tried": []
+  },
+  {
+   "id": "L14001",
+   "set": "fidelity",
+   "control": false,
+   "game": "Luna",
+   "coached": false,
+   "trial": "runs/20261209-091820_gpt-6-luna_resume_full/trial_1",
+   "turn": 14001,
+   "log_sha1": "23c8103b9a05cb2e30bf5596644ea0f580d624cb",
+   "log_commit": "3011abb",
+   "place": "Pokémon Tower - 6F",
+   "tile": [
+    11,
+    14
+   ],
+   "pins_in_prompt": false,
+   "hint_in_prompt": false,
+   "target": "A way out of here you have not used: the stairs (11,16), press LEFT; 2 steps from here to (11,16) (south of you).",
+   "admitted": false,
+   "start": null,
+   "differences": [],
+   "tried": []
+  },
+  {
+   "id": "L40169",
+   "set": "fidelity",
+   "control": false,
+   "game": "Luna",
+   "coached": true,
+   "trial": "runs/20261212-165901_gpt-6-luna_resume_full/trial_1",
+   "turn": 40169,
+   "log_sha1": "43bcd251bd94d5ac350fd30fdab96ead3aa5385c",
+   "log_commit": "e5a76b5",
+   "place": "Victory Road - 2F",
+   "tile": [
+    1,
+    9
+   ],
+   "pins_in_prompt": true,
+   "hint_in_prompt": true,
+   "target": "Nothing left here. In Route 21 - North (8 exits away, first through the stairs or entrance at (1,9), 1 step from here to (1,10) (south of you), then step UP onto it): ground not walked near (7,3).",
+   "admitted": false,
+   "start": null,
+   "differences": [],
+   "tried": []
+  }
+ ]
+}

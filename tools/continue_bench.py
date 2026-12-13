@@ -8,7 +8,9 @@ Every admitted point of ``tools/continue_points.json`` (see ``continue_from.py``
 arm, ``--samples`` times, for ``--window`` turns, and scored by ``continue_score``.
 
 **An arm** is a TOML file with only what it sets: the ``[model]`` block that plays and the switches under test. It is
-laid over the config the point's own run recorded, so a continuation keeps the help its game had. What differs
+laid over the config the point's own run recorded, so a continuation keeps the help its game had. The turns before T
+are replayed under the arm's switches too (what a switch keeps from turn to turn is then there at T); an arm whose
+switches ask for other side calls in those turns leaves the log, and its jobs fail with that reason. What differs
 between the arms is printed and kept; without ``--aa`` it must be exactly ``--expect-diff N`` keys, with ``--aa``
 none. An A/A run gives the noise two equal arms show: read the report of a comparison beside one.
 
@@ -87,6 +89,9 @@ def load_arm(path: Path) -> dict[str, Any]:
             raise BenchError(f"{path}: {section} stands outside a section")
         for k, v in values.items():
             flat[f"{section}.{k}"] = v
+    fixed = [k for k in flat if k.startswith("run.") or k == "help.preset"]
+    if fixed:
+        raise BenchError(f"{path}: {', '.join(fixed)} cannot be an arm's: the run settings and the preset are the source's")
     if "model.name" not in flat:
         raise BenchError(f"{path}: an arm names the model that plays ([model] name, base_url, ...)")
     return flat
@@ -128,10 +133,15 @@ def make_plan(*, name: str, arms: Sequence[tuple[str, Path]], points_file: Path,
               rom: str | None = None) -> dict[str, Any]:
     if len(arms) < 2 or len({a for a, _ in arms}) != len(arms):
         raise BenchError("give at least two arms, each with its own name")
-    flat = {}
+    flat: dict[str, list[dict[str, Any]]] = {}
     for p in points:
         for a, path in arms:
-            flat.setdefault(a, []).append(bp.flatten_config(arm_config(p, load_arm(path), CONT / name / "runs", rom)))
+            config = arm_config(p, load_arm(path), CONT / name / "runs", rom)
+            back = p["turn"] - 1 - p["start"]["turn"]
+            if p["start"]["how"] == "replayed" and back < cf.lead_for(config):
+                raise BenchError(f"{a} shows up to {cf.lead_for(config) - cf.LEAD_SPARE} earlier turns, but {p['id']} "
+                                 f"replays only {back}")
+            flat.setdefault(a, []).append(bp.flatten_config(config))
     first = arms[0][0]
     diff = {a: sorted({k for x, y in zip(flat[first], flat[a]) for k in bp.config_diff(x, y)}) for a, _ in arms[1:]}
     for a, keys in diff.items():
@@ -279,15 +289,18 @@ def measures(score: Mapping[str, Any]) -> dict[str, float]:
 
 
 def analyse(plan: Mapping[str, Any], ledger: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
-    """Everything the report says, for each set of points by itself and from finished jobs only."""
+    """Everything the report says, for each set of points (its controls apart) and from finished jobs only."""
     got: dict[tuple[str, int, str], dict[str, float]] = {}
     for jid, st in bp.job_states(plan, ledger).items():
         if st.finished:
             got[(st.job["test"], st.job["seed_n"], st.job["arm"])] = measures(st.finished[0]["score"])
     arms = list(plan["arms"])
     out: dict[str, Any] = {"jobs": len(plan["jobs"]), "finished": len(got), "sets": {}}
-    for set_name in sorted({p["set"] for p in plan["points"].values()}):
-        points = [i for i, p in plan["points"].items() if p["set"] == set_name]
+    def group(p: Mapping[str, Any]) -> str:
+        return p["set"] + (" (controls)" if p.get("control") else "")
+
+    for set_name in sorted({group(p) for p in plan["points"].values()}):
+        points = [i for i, p in plan["points"].items() if group(p) == set_name]
         per_arm, per_start, paired = {}, {}, {}
         for a in arms:
             rows = [m for (t, _, arm), m in got.items() if arm == a and t in points]
