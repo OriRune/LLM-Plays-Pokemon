@@ -72,6 +72,15 @@ BALL_POCKET = "Poké Balls"
 KEPT_CATCHES = 100
 """Catches kept (``catches``), whatever ``KEPT`` drops."""
 
+
+def _kept(battles: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The closed battles kept (oldest first): the last ``KEPT``, and the last ``TALLY`` fought while catching
+    however old (WP7.75: the cut came before the filter, so 40 plain wild battles after a catch goal emptied the
+    tally: Terra's record held 0 catching battles from turn 1450 on)."""
+    tail = battles[-KEPT:]
+    keep = {id(e) for e in [e for e in battles if e.get("catching")][-TALLY:]} | {id(e) for e in tail}
+    return [e for e in battles if id(e) in keep]
+
 _USED = re.compile(r"^(?:(Foe|Wild) )?(.+?) used (.+?)!$")
 _FAINTED = re.compile(r"^(?:(Foe|Wild) )?(.+?) fainted!$")
 _FLED = re.compile(r"^(?:(Foe|Wild) )?(.+?) fled from battle!$")
@@ -228,7 +237,7 @@ class BattleRecord:
 
     def __init__(self) -> None:
         self.battles: list[dict[str, Any]] = []
-        """Closed wild battles, oldest first (at most ``KEPT``)."""
+        """Closed wild battles, oldest first (the last ``KEPT``, plus the last ``TALLY`` catching ones: ``_kept``)."""
         self.current: dict[str, Any] | None = None
         """The wild battle going on: ``act``, ``place``, ``species``, ``catching`` (None until decided),
         ``balls`` (the last reading's pocket), ``ball``, ``last_used``, ``fainted_after``, ``fled``, ``trainer``,
@@ -297,7 +306,7 @@ class BattleRecord:
             cur["catching"] = self.catching
         cur.pop("balls", None)
         self.battles.append(cur)
-        del self.battles[:-KEPT]
+        self.battles = _kept(self.battles)
         self._closed.append(cur)
         if outcome == "caught":
             self.last_catch = cur
@@ -407,7 +416,7 @@ class BattleRecord:
             if isinstance(e, dict) and (e.get("act"), e.get("closed"), e.get("species")) not in known:
                 self.battles.append(dict(e))
         self.battles.sort(key=lambda e: (int(e.get("closed") or 0), int(e.get("act") or 0)))
-        del self.battles[:-KEPT]
+        self.battles = _kept(self.battles)
         current = data.get("current")
         self.current = dict(current) if isinstance(current, dict) else None
         catch = data.get("last_catch")

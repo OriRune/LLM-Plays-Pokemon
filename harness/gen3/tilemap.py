@@ -2751,12 +2751,12 @@ def way_back_exit(bridge, profile, previous: tuple[int, int], name: str,
     if tm.under == STEP_WARP and back((px, py)):
         # Arrived on stairs, a ladder or an entrance that warps when walked onto (WP7.48: Qwen 4 35B on Mt.
         # Moon, Dec 4, 2026, pressed A, A and a blocked DOWN for 5 turns on B1F's (26,36) before UP, DOWN
-        # took it back): standing on it does nothing, so name a step off and the step back on.
-        off = step_off(tm)
-        if off is not None:
-            again = OPPOSITE[off]
-            return (f"You are standing on stairs or an entrance that leads back to {name}: step off it, then "
-                    f"walk onto it again to go back (for example {off.upper()}, then {again.upper()}).",
+        # took it back): standing on it does nothing, so say that walking onto it again goes back. WP7.75: no
+        # example presses and no instruction (Luna T40169 sent the example "UP, then DOWN" one turn after arriving on
+        # Victory Road 2F, where it had meant to stay, and was back on 1F).
+        if step_off(tm) is not None:
+            return (f"You are standing on stairs or an entrance that leads back to {name}. Standing on it does "
+                    f"nothing; walking off it and onto it again would take you back there.",
                     (px, py), STAND_ON_WORDS)
     for direction in ("up", "down", "left", "right"):
         dx, dy = DIRECTIONS[direction]

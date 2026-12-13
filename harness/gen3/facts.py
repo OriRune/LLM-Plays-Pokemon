@@ -69,7 +69,8 @@ from PIL import Image
 
 from harness.gen3.milestones import MILESTONES, Reading, current_milestones
 from harness.gen3.owned import foe_species
-from harness.gen3.mode import BATTLE, OVERWORLD, ModeState, before_world, read_mode
+from harness.gen3.mode import (BATTLE, OVERWORLD, ModeState, before_world, forget_move_pp, in_quest_log, quest_log_mode,
+                               read_mode)
 from harness.gen3.profiles import profile_for
 from harness.gen3.party import (BattleState, PartyMon, STATE_BAD_CHECKSUM, STATE_OK, POKEMON_SIZE,
                                 PARTY_SIZE, battler_line, opponent_line, party_line,
@@ -140,6 +141,9 @@ _MODE_WORDS = {
     "berry_pouch": "the Berry Pouch is open",
     "berry_pouch_submenu": "a berry's box of choices is open",
     "trade": "a trade is under way",
+    "title_screen": "the title screen (or the opening scenes before it) is shown",     # WP7.75
+    "main_menu": "the game's main menu is open",
+    "quest_log": "the game is replaying earlier moments of your journey",
 }
 
 
@@ -207,6 +211,9 @@ class Facts:
 def read_facts(bridge, profile) -> Facts:
     """Read the game now and assemble the facts. Read-only: never steps the emulator."""
     mode = read_mode(bridge, profile)
+    if mode.mode != BATTLE and in_quest_log(bridge, profile):     # WP7.75: "Previously on your quest"
+        mode = quest_log_mode(mode)
+    mode = forget_move_pp(bridge, profile, mode)                  # WP7.75: each move with its PP
     reader = Reader(bridge, profile)
     snap = reader.snapshot()
     party_list, menu_order = read_party_in_order(bridge, profile)
@@ -215,7 +222,12 @@ def read_facts(bridge, profile) -> Facts:
 
     here = f"{snap.map_group}.{snap.map_num}"
     intro, named = before_world(bridge, profile)
-    location = INTRO_LOCATION if intro else place_label(profile.map_name(snap.map_group, snap.map_num))
+    # WP7.75: the quest log's replay after Continue swaps a copy of earlier moments into the save blocks, so its
+    # place, party and bag are not the player's: read as before the world (no story, no place, no party)
+    replay = not intro and mode.detail == "quest_log"
+    intro = intro or replay
+    location = (BEFORE_WORLD_LOCATIONS.get(mode.detail, INTRO_LOCATION) if intro
+                else place_label(profile.map_name(snap.map_group, snap.map_num)))
     unreadable = [m for m in party if m.state == STATE_BAD_CHECKSUM]
     lag = bool(mode.debug.get("lag"))
     retry = bool(unreadable) or lag
@@ -237,6 +249,8 @@ def read_facts(bridge, profile) -> Facts:
     data = _facts_data(snap, mode, location, party, battle, milestones_now, retry, progress, menu_order)
     if intro:
         data["intro"] = True
+    if replay:
+        data["replay"] = True
     if safari is not None:
         data["safari"] = safari
     if travel:
@@ -299,6 +313,10 @@ INTRO_LOCATION = "the new game's introduction"
 """The location label while no map is loaded yet (``mode.before_world``: the new-game intro, WP7.40).
 Until then the save block's map reads 0.0, which is the Battle Colosseum's number, and the house was
 not yet "left", so the label, the milestones and the facts block say neither."""
+BEFORE_WORLD_LOCATIONS = {"title_screen": "the title screen", "main_menu": "the game's main menu",
+                          "quest_log": "the replay of earlier moments (Previously on your quest)"}
+"""The location label before any map for the title screen and the main menu (WP7.75: after the end credits'
+soft reset both read as "the new game's introduction", Terra T14440 to T14442)."""
 
 
 def _intro_text(snap: Snapshot, mode: ModeState, named: bool) -> str:
@@ -306,8 +324,13 @@ def _intro_text(snap: Snapshot, mode: ModeState, named: bool) -> str:
     chosen (until then the save block holds none, or the random default the naming screen starts from),
     that there is no place yet, and the mode (the CONTROLS and Pikachu pages are pages of text, not a
     dialog box). No position, party, bag or money: there are none yet."""
-    name = snap.player_name if named and snap.player_name else "(not chosen yet)"
     words = "a page of text is shown" if mode.debug.get("intro_page") else mode_words(mode)
+    where = BEFORE_WORLD_LOCATIONS.get(mode.detail)
+    if where is not None:       # WP7.75: no name is shown either: the save block is not loaded yet
+        if mode.detail == "quest_log":
+            return "\n".join([f"Location: none: this is {where}, not where you are now", f"Mode: {words}"])
+        return "\n".join([f"Location: none: this is {where}, before the game world is loaded", f"Mode: {words}"])
+    name = snap.player_name if named and snap.player_name else "(not chosen yet)"
     return "\n".join([f"Name: {name}",
                       "Location: none yet: this is the new game's introduction, before the game world",
                       f"Mode: {words}"])

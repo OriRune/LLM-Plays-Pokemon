@@ -344,8 +344,9 @@ def test_rom_an_hm_a_free_slot_and_a_move_already_known(adapter):
     assert r.feedback.endswith("and now a question is waiting.")
     assert r.seen_text == ("CHARMANDER wants to learn the\nmove DIG.", "However, CHARMANDER already\nknows four moves.")
     _act(adapter, "YES")
-    assert adapter.observe().dialog_text == ("CHARMANDER Lv8: choose a move to forget\nSCRATCH\nGROWL\nEMBER\nCUT\n"
-                                             "DIG (new)\n" 'Send {"choose": "SCRATCH"} to pick one.')
+    assert adapter.observe().dialog_text == ("CHARMANDER Lv8: choose a move to forget\nSCRATCH PP 35/35\nGROWL PP 40/40\n"
+                                             "EMBER PP 25/25\nCUT PP 30/30\nDIG (new) PP 10/10\n"
+                                             'Send {"choose": "SCRATCH"} to pick one.')     # PP since WP7.75
     r = _act(adapter, "GROWL")
     assert r.feedback == ("Chose GROWL as the move to forget, and the TM scene started. The text was advanced for you "
                           "(5 boxes), and now the TM Case is open. Bag lost TM28 Dig x1. "

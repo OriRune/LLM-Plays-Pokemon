@@ -184,12 +184,11 @@ def P(button):
     return Press(Button(button), 1)
 
 
-B2F_BACK = ("You are standing on stairs or an entrance that leads back to Mt. Moon - B2F (south part): step off "
-            "it, then walk "
-            "onto it again to go back (for example LEFT, then RIGHT).")
-B1F_BACK = ("You are standing on stairs or an entrance that leads back to Mt. Moon - B1F (south-east part): step "
-            "off it, then walk "
-            "onto it again to go back (for example RIGHT, then LEFT).")
+# WP7.75: the fact without example presses (Luna T40169 sent the example presses one turn after arriving)
+B2F_BACK = ("You are standing on stairs or an entrance that leads back to Mt. Moon - B2F (south part). Standing on it "
+            "does nothing; walking off it and onto it again would take you back there.")
+B1F_BACK = ("You are standing on stairs or an entrance that leads back to Mt. Moon - B1F (south-east part). Standing "
+            "on it does nothing; walking off it and onto it again would take you back there.")
 
 
 @pytest.mark.rom
@@ -206,7 +205,7 @@ def test_rom_h4g_t2654_the_arrival_on_the_stairs_says_how_to_go_back(bridge):
     assert wp739_old_words(r.feedback) == "Pressed LEFT: entered Mt. Moon - B1F (south-east part)."
     assert r.blocked_note == B2F_BACK
     assert _where(a) == ("Location: Mt. Moon - B1F (south-east part)", "Position: x=26, y=36, facing left")
-    # The presses named go back to B2F, where the note names the way back to B1F.
+    # Off and back on goes back to B2F, where the note names the way back to B1F.
     r = a.act([P("LEFT")], auto_advance_text=True)
     assert r.feedback == "Moved 1 step left." and r.blocked_note is None
     r = a.act([P("RIGHT")], auto_advance_text=True)

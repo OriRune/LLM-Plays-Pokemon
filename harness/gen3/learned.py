@@ -643,7 +643,11 @@ class Learned:
                 "got": {k: v.to_json() for k, v in sorted(self.got.items())},
                 "story": [s.to_json() for s in self.story],
                 "battles": {k: dict(v) for k, v in self.battles.items()},
-                "events_seen": sorted([a, list(f)] for a, f in self._events_seen)}
+                "events_seen": sorted([a, list(f)] for a, f in self._events_seen),
+                # WP7.75: a battle saved half way goes on after a resume (as events.py since WP7.74), so a
+                # trainer's Pokémon met before the checkpoint are still counted when the battle ends
+                **({"battle": {**self._battle, "foes": list(self._battle["foes"])}} if self._battle is not None else {}),
+                **({"foe": self._foe} if self._battle is not None and self._foe else {})}
 
     def load_json(self, data: dict[str, Any] | None) -> None:
         """Take a checkpoint's ledger: counts merged by the larger of the two (the live one in a running
@@ -670,6 +674,10 @@ class Learned:
                 mine[str(k)] = max(mine.get(str(k), 0), int(v))
         for a, f in data.get("events_seen") or ():
             self._events_seen.add((int(a), tuple(f)))
+        b = data.get("battle")                                # WP7.75: absent before, or out of battle
+        if isinstance(b, dict):
+            self._battle = {**b, "foes": [str(x) for x in b.get("foes") or ()]}
+            self._foe = data.get("foe") if isinstance(data.get("foe"), str) else None
 
     # --- the text -------------------------------------------------------------------------------
 

@@ -417,6 +417,11 @@ sMainMenuTexts                  # pokemon_storage_system_menu.c: {text, desc} pa
 gText_PartyFull                 # strings.c: "Can't take any more POKéMON."
 gText_JustOnePkmn               # strings.c: "Can't deposit the last POKéMON!"
 gStorage                        # struct PokemonStorageSystemData *: u8 state at +0, boxOption at +1
+sIsMonBeingMoved                # pokemon_storage_system_data.c: bool8, a Pokémon is carried on the box screen (MOVE)
+Task_MainMenuHandleInput = Task_HandleMenuInput@0x0800CA54     # main_menu.c: the main menu takes keys (data[0] tMenuType, data[1] tCursorPos)
+gText_NewGame                   # strings.c: "NEW GAME", the main menu's entry
+gText_Continue                  # strings.c: "CONTINUE", the main menu's entry
+gText_MysteryGift               # strings.c: "MYSTERY GIFT", the main menu's entry
 Task_PokeStorageMain            # the box screen takes keys in state 0
 Task_OnBPressed                 # B: "Continue BOX operations?" YES/NO in state 2
 Task_OnCloseBoxPressed          # the close button: "Exit from the BOX?" YES/NO in state 2

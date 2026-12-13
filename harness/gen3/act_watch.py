@@ -42,6 +42,9 @@ class Watch:
     here: tuple[int, int]
     party: frozenset[int]
     boxes: dict[int, tuple[int, int]]
+    carrying: bool = False
+    """A Pokémon is carried on the box screen (MOVE: ``sIsMonBeingMoved``), so it is in neither the party nor the
+    boxes (WP7.75)."""
 
 
 def _boxes(bridge, profile) -> dict[int, tuple[int, int]]:
@@ -64,12 +67,18 @@ def read_watch(bridge, profile) -> Watch | None:
     sb1 = bridge.read32(profile.symbol("gSaveBlock1Ptr"))
     if sb1 >> 24 != 0x02:
         return None
+    from harness.gen3.mode import before_world
+    if before_world(bridge, profile)[0] or bridge.read32(profile.symbol("gPokemonStoragePtr")) >> 24 != 0x02:
+        # WP7.75: no world yet (the title screen and main menu after the credits' soft reset, Terra T14442): the
+        # boxes are not read, so Continue's loaded boxes were not ~19 Pokémon "sent to the PC"
+        return None
     from harness.gen3.reader import Reader
     reader = Reader(bridge, profile)
     head = bridge.read_range(sb1, SB1_DYNAMIC_WARP + 3)
     party = frozenset(m.personality for m in read_party(bridge, profile) if m.state == "ok")
+    carrying = bool(bridge.read_range(profile.symbol("sIsMonBeingMoved"), 1)[0])
     return Watch(floor=reader.var(ELEVATOR_FLOOR_VAR), warp=(head[SB1_DYNAMIC_WARP], head[SB1_DYNAMIC_WARP + 1]),
-                 here=(head[4], head[5]), party=party, boxes=_boxes(bridge, profile))
+                 here=(head[4], head[5]), party=party, boxes=_boxes(bridge, profile), carrying=carrying)
 
 
 def floor_name(bridge, profile, floor: int) -> str | None:
@@ -98,8 +107,10 @@ def elevator_sentence(bridge, profile, start: Watch | None, end: Watch | None, p
 def pc_sentences(bridge, profile, start: Watch | None, end: Watch | None) -> list[str]:
     """"Lapras joined your Pokémon and was sent to the PC, box "BOX1", because the party is full." for each
     Pokémon in the boxes at the act's end that was in neither the party nor the boxes at its start (a deposit or
-    a withdrawal moves one already held)."""
-    if start is None or end is None:
+    a withdrawal moves one already held). Nothing when the act began with a Pokémon carried on the box screen
+    (WP7.75: Terra T16001, PLACE after MOVE read "Pikachu joined your Pokémon and was sent to the PC, box "BOX7"").
+    """
+    if start is None or end is None or start.carrying:
         return []
     new = [(p, at) for p, at in end.boxes.items() if p not in start.boxes and p not in start.party]
     if not new:

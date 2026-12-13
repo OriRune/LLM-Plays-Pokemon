@@ -200,3 +200,21 @@ def test_rom_profile_kept_by_choose(rom_path):
     assert r.feedback.startswith('Answered YES: the PROFILE screen closed and your profile is now "I AM ACCEPT '
                                  'POKéMON FRIEND", then a message appeared.')
     assert _profile(a)[0::2] == START_WORDS[0::2] and _profile(a)[1] != START_WORDS[1]
+
+
+@pytest.mark.rom
+def test_rom_an_empty_profile_says_ok_asks_to_quit_under_menu_choice(rom_path):
+    """WP7.75 (fix list 10): after DEL. ALL the menu's note still said "OK asks whether to keep the profile as shown",
+    while the game asks "Quit editing?" for an empty phrase (Confirm_CreateYesNoMenu, IsEcWordBufferUninitialized);
+    the text by buttons said so, the menu_choice note did not."""
+    a = _adapter(rom_path, menu_choice=True)
+    _act(a, {"choose": "YES"})
+    _act(a, {"choose": "DEL. ALL"})
+    _act(a, {"choose": "YES"})
+    ms = _mode(a, menu=True)
+    assert [c.label for c in ms.menu.choices][:4] == ["EMPTY SLOT 1", "EMPTY SLOT 2", "EMPTY SLOT 3", "EMPTY SLOT 4"]
+    dialog = a.observe().dialog_text
+    assert 'With every word empty, OK asks "Quit editing?" too.' in dialog
+    assert "OK asks whether to keep" not in dialog
+    r = _act(a, {"choose": "OK"})
+    assert r.feedback == 'Chose OK: the question "Quit editing?" appeared.'

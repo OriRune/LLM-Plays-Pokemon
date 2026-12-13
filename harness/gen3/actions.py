@@ -2192,6 +2192,22 @@ class Executor:
             return None
         return slide_seen(trail, _behaviors(_field_tables(self.profile)).spins)
 
+    def _random_encounter(self) -> bool:
+        """The last battle started is a random wild encounter (WP7.75): ``gMain.savedCallback`` is
+        ``CB2_EndWildBattle`` (``DoStandardWildBattle``, a roamer, a Pokémon Tower ghost met in the grass of the
+        floor) or the battle is a Safari Zone one, and it is no trainer battle. Scripted battles return elsewhere
+        (``CB2_EndScriptedWildBattle``, ``CB2_EndMarowakBattle``, ``CB2_EndTrainerBattle``; pret battle_setup.c)."""
+        from harness.gen3.party import BATTLE_TYPE_SAFARI, BATTLE_TYPE_TRAINER
+        p, br = self.profile, self.bridge
+        flags = br.read32(p.symbol("gBattleTypeFlags"))
+        if flags & BATTLE_TYPE_TRAINER:
+            return False
+        saved = br.read32(p.symbol("gMain") + 8) & ~1         # struct Main: MainCallback savedCallback at 0x008
+        if saved in {p.symbol(n) & ~1 for n in ("CB2_EndScriptedWildBattle", "CB2_EndMarowakBattle",
+                                                 "CB2_EndTrainerBattle")}:
+            return False
+        return saved == p.symbol("CB2_EndWildBattle") & ~1 or bool(flags & BATTLE_TYPE_SAFARI)
+
     def _probe_run(self) -> None:
         """Whether the press tried to run from the battle and failed, or got away (WP2.22): two bytes
         and a pointer, read on battle frames of a press that began in a battle."""
@@ -3060,7 +3076,7 @@ class Executor:
             feedback += " " + SURF_HINT      # WP7.64
         for sentence in self._same_answer_sentences(sent):
             feedback += " " + sentence
-        again = _cut_short_sentence(walks, auto_records, before)
+        again = _cut_short_sentence(walks, auto_records, before, self._random_encounter)
         if again:
             feedback += " " + again
         unused = _no_effect_sentence(seen, all_records, start_facts, before, self._item_in_use)
@@ -3088,6 +3104,10 @@ class Executor:
             left = _not_run_sentence(stop, *stopper, before, not_run, first)
             if left:
                 feedback += " " + left
+        replayed = _replay_feedback(feedback, start_facts, all_records, before)      # WP7.75
+        if replayed is not None:
+            feedback, note = replayed, None
+            details["quest_log"] = True
         result = ActResult(
             executed=tuple(ran),
             requested=len(buttons),
@@ -4052,7 +4072,8 @@ class Executor:
     def menu_reading(self) -> ModeState:
         """The mode reading now with the menu's entries and cursor (``read_mode(..., menu=True)``).
         Reads only; the frame is the one the last facts were read at."""
-        return read_mode(self.bridge, self.profile, menu=True)
+        from harness.gen3.mode import forget_move_pp
+        return forget_move_pp(self.bridge, self.profile, read_mode(self.bridge, self.profile, menu=True))  # WP7.75
 
     def _choose_press(self, c: ChooseRun, index: int, button: Button, before: Facts, log: TextLog,
                       settles: list[Settle], records: list[PressRecord]) -> tuple[Facts, bool, str | None]:
@@ -6109,13 +6130,17 @@ def _walk_then(w: WalkRun) -> str:
     return ", then " + (_event(r).phrase or "the screen changed")
 
 
-def _cut_short_sentence(walks: list[WalkRun], auto_records: list[PressRecord], end: Facts) -> str | None:
+def _cut_short_sentence(walks: list[WalkRun], auto_records: list[PressRecord], end: Facts,
+                        random_wild: Callable[[], bool] = lambda: True) -> str | None:
     """For an act whose last walk (a ``walk_to`` or a go_to inside one place) was stopped on the way by
     a battle, or by a trainer who saw the player: that the same item sent again goes on (WP7.42). In the
     Qwen3.8 Flash game of Dec 3, 2026, 21 walks in turns 779 to 1167 were cut by wild battles, and the
     walks to the unused stairs (19,14) of Mt. Moon 1F were sent again 1 time in 5 and never finished;
     a go_to's feedback said "send the same go_to again" only after an exit. A walk stopped by a message
-    of the map's own (a scripted stop) gets no such sentence: sent again it would stop there again."""
+    of the map's own (a scripted stop) gets no such sentence: sent again it would stop there again.
+    WP7.75: nor does a walk cut by a trainer or a scripted battle, only by a random wild encounter
+    (``random_wild``, read from RAM): Luna was told to send the same walk_to again 889 times at the Pokémon
+    Tower 6F ghost, whose coord event starts the battle on every step onto (11,15)."""
     w = walks[-1] if walks else None
     if w is None or type(w) not in (WalkRun, GoRun) or w.ended != "stopped" or not w.records \
             or w.event not in (MODE_CHANGED, DIALOG_CHANGED):
@@ -6126,7 +6151,8 @@ def _cut_short_sentence(walks: list[WalkRun], auto_records: list[PressRecord], e
     battle = (last.after.mode == BATTLE or end.mode == BATTLE or PASSED_TRAINER in last.passed
               or last.after.mode_state.detail == "trainer_approach"
               or any(r.after.mode == BATTLE for r in auto_records))
-    if not battle:
+    if not battle or PASSED_TRAINER in last.passed or last.after.mode_state.detail == "trainer_approach" \
+            or not random_wild():
         return None
     item = "go_to" if isinstance(w, GoRun) else "walk_to"
     return f"The walk was cut short by a battle: once it is over, send the same {item} again to go on."
@@ -7016,6 +7042,26 @@ def _travel_sentence(start: Facts, end: Facts) -> str | None:
     return _TRAVEL_CHANGES.get((way0, way1))
 
 
+def _battle_spans(records: list[PressRecord]) -> list[tuple[Facts, Facts]]:
+    """The first and last battle reading of each battle the act was in, in order: a field reading between two
+    battle readings ends one battle (WP7.75: a RUN that got away and a walk into a new wild battle in one act
+    compared the first battle's foe with the second's: "Foe Geodude left the battle and foe Onix came out",
+    Luna T40158, and about 1,000 turns of Terra's first Victory Road)."""
+    spans: list[list[Facts]] = []
+    field_between = False
+    for r in records:
+        for f in (r.before, r.after):
+            if f.battle is not None:
+                if not spans or field_between:
+                    spans.append([f, f])
+                    field_between = False
+                else:
+                    spans[-1][1] = f
+            elif spans and f.mode == OVERWORLD:
+                field_between = True
+    return [(a, b) for a, b in spans]
+
+
 def _changes(records: list[PressRecord], start: Facts, end: Facts, foe_told: bool = False) -> list[str]:
     """Money, bag, party, level and HP changes over the whole act, as short sentences. None for an act
     that began in the new-game intro (WP7.40): the save blocks held nothing yet, and the money the new
@@ -7034,13 +7080,15 @@ def _changes(records: list[PressRecord], start: Facts, end: Facts, foe_told: boo
         battle_first = next((r.after for r in records if r.after.battle is not None), None)
     fainted = frozenset(x.personality for r in records for f in (r.before, r.after) if f.battle is not None
                         for x in f.battle.opponents if not x.absent and x.hp == 0)
-    hp = _battle_changes(battle_first, battle_last, foe_told, fainted)
+    spans = _battle_spans(records) or [(battle_first, battle_last)]
+    hps = [h for a, b in spans for h in [_battle_changes(a, b, foe_told, fainted)] if h]
+    hp = "; ".join(hps) or None
     out += _foe_turn_sentences(records, end)
-    if hp:
-        out.append(hp[0].upper() + hp[1:] + ".")
+    for h in hps:       # WP7.75: one sentence per battle the act was in
+        out.append(h[0].upper() + h[1:] + ".")
     # WP2.28: the party members on the field at the act's first or last battle reading; the others' HP
     # changes are told from the party (a Revive or Max Potion used on a benched or fainted member)
-    fielded = {x.personality for f in (battle_first, battle_last) if f is not None and f.battle is not None
+    fielded = {x.personality for span in spans for f in span if f is not None and f.battle is not None
                for x in f.battle.player if not x.absent}
     got_badges = [f"{BADGE_NAMES[i]} Badge" for i, (was, now) in enumerate(zip(getattr(s0, "badges", ()), getattr(s1, "badges", ())))
                   if now and not was and i < len(BADGE_NAMES)]
@@ -7089,7 +7137,8 @@ def _changes(records: list[PressRecord], start: Facts, end: Facts, foe_told: boo
                        + (" (revived)." if old.hp == 0 else " (fainted)." if m.hp == 0 else "."))
         out += _status_sentences(old, m)
         pp += _pp_sentences(old, m)
-    out += _confusion_sentences(battle_first, battle_last)
+    for a, b in spans:
+        out += _confusion_sentences(a, b)
     healed = _healed_sentence(records, start, end)
     wipe = _after_wipe(records, end)
     if not healed and not wipe:
@@ -7282,6 +7331,28 @@ def _after_wipe(records: list[PressRecord], end: Facts) -> list[str]:
 
 NO_EFFECT = "It won't have any effect."
 """The party menu's message for an item that cannot be used on the Pokémon chosen (``gText_WontHaveEffect``)."""
+
+
+REPLAY_SENTENCE = ("The game replayed earlier moments of your journey (\"Previously on your quest\"); nothing in the "
+                   "replay happened now.")
+"""Said for an act that met the quest log's replay (WP7.75), in place of its map changes, ground, scene values,
+bag and party changes, which were the replay's copy of the save blocks (Terra T14443 to T14447)."""
+
+
+def _replay_feedback(feedback: str, start: Facts, records: list[PressRecord], end: Facts) -> str | None:
+    """The whole result of an act any reading of which was the quest log's replay (``data["replay"]``), or None:
+    the presses ("Pressed A"), ``REPLAY_SENTENCE``, and where the player is once the replay is over (WP7.75)."""
+    readings = [start] + [f for r in records for f in (r.before, r.after)] + [end]
+    if not any((getattr(f, "data", None) or {}).get("replay") for f in readings):
+        return None
+    head = feedback.split(":", 1)[0] if feedback.startswith("Pressed ") else None
+    out = (f"{head}. " if head and ":" in feedback else "") + REPLAY_SENTENCE
+    if (getattr(end, "data", None) or {}).get("replay"):
+        return out + " The replay is still running."
+    if not (getattr(end, "data", None) or {}).get("intro") and end.location:
+        return out + f" The replay is over: you are in {end.location}" + \
+            (", and you can move." if end.mode == OVERWORLD and end.mode_state.idle else ".")
+    return out
 
 
 def _no_effect_sentence(seen: Sequence[str], records: list[PressRecord], start: Facts, end: Facts,
