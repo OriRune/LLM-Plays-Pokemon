@@ -327,3 +327,29 @@ def test_the_pokemon_blown_away_is_the_one_that_was_out(bridge):
     r = g.act("@POKéMON", "@LAPRAS", "@SHIFT")
     assert g.r.seen_text[-1] == "Wild PIDGEY used\nWHIRLWIND!"
     assert "the battle ended: the wild Pidgey blew your Lapras out of the battle" in r
+
+
+# --- 9: a person on other ground, and dolls ------------------------------------------------------------
+
+@pytest.mark.rom
+def test_a_person_on_another_level_is_out_of_reach(bridge):
+    """Terra T20051: "Nothing to interact with: the tile in front of you, (14,10), is a person (hiker)."."""
+    g = Game(bridge, "terra_hiker_20050")
+    g.act(WalkTo(14, 10))                                          # cut short by a wild battle, as T20050 was
+    g.act("@RUN")
+    g.act(WalkTo(14, 10), "A")
+    assert g.r.blocked_note == ("Nothing to interact with from here: a person (hiker) is at (14,10), but on another "
+                                "level (higher or lower ground) than you, and A does not reach across.")
+
+
+@pytest.mark.rom
+def test_dolls_are_things_not_people(bridge):
+    """Terra's prompts from T20653: "Lorelei's House (none; 5 people not talked to)": five stuffed Pokémon."""
+    g = Game(bridge, "terra_dolls_20648")
+    g.act(WalkTo(6, 4), "A")
+    assert g.r.seen_text == ("Stuffed POKéMON dolls galore!",)
+    said = g.obs.explored_text
+    assert 'Psyduck (6,4) checked, showed "Stuffed POKéMON dolls galore!"' in said and "talked to" not in said
+    g.act(WalkTo(4, 7), "DOWN")
+    assert "Lorelei's House (none)" in g.obs.explored_text and "people not talked to" not in g.obs.explored_text.split(
+        "Lorelei's House")[1].split(")")[0]

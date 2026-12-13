@@ -631,3 +631,5 @@ CB2_EggHatch_0
 CB2_EggHatch_1
 sEggHatchData
 EventScript_BrailleCursorWaitButton
+FourIsland_LoreleisHouse_EventScript_Doll
+SaffronCity_CopycatsHouse_2F_EventScript_Doll

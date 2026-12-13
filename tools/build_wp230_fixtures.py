@@ -20,6 +20,8 @@ without memory.
 * ``terra_hatch_19922``: turn 19900 and turns 19901 to 19922: Five Island's harbour, one step before the egg hatches.
 * ``terra_blown_18256``: turn 18250 and turns 18251 to 18256: a wild Pidgey that uses Whirlwind in the turn Lapras is
   sent out for Pidgeotto.
+* ``terra_hiker_20050``: turn 20050: Ruin Valley, two tiles above a hiker who stands on lower ground.
+* ``terra_dolls_20648``: turn 20600 and turns 20601 to 20648: just inside Lorelei's house on Four Island, full of dolls.
 * ``terra_ruby_18871``: turn 18850 and turns 18851 to 18871: Mt. Ember's Ruby room, the Ruby just taken; T18872 read
   the wall's Braille as the text about the Ruby.
 * ``terra_braille_21550``: turn 21550: the Sapphire Room; T21551 to T21568 went through 16 pages with no text.
@@ -50,6 +52,8 @@ FIXTURES = (
     ("terra_egg_19578", TERRA_2, 19550, 19578, None),
     ("terra_hatch_19922", TERRA_2, 19900, 19922, None),
     ("terra_blown_18256", TERRA_2, 18250, 18256, None),
+    ("terra_hiker_20050", TERRA_2, 20050, 20050, None),
+    ("terra_dolls_20648", TERRA_2, 20600, 20648, None),
     ("terra_ruby_18871", TERRA_2, 18850, 18871, None),
     ("terra_braille_21550", TERRA_2, 21550, 21550, None),
 )

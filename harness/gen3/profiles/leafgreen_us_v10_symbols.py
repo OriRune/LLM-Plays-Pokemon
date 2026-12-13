@@ -569,4 +569,6 @@ SYMBOLS = {
     "CB2_EggHatch_1":                                             (0x08047338, 0x378),  # l
     "sEggHatchData":                                              (0x03000E74, 0x4),  # l
     "EventScript_BrailleCursorWaitButton":                        (0x081A9248, None),  # g
+    "FourIsland_LoreleisHouse_EventScript_Doll":                  (0x08171C69, None),  # g
+    "SaffronCity_CopycatsHouse_2F_EventScript_Doll":              (0x0816EB4C, None),  # g
 }
