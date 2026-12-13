@@ -1447,6 +1447,7 @@ class Change:
             share = f" ({self.share:.0%})" if isinstance(self.share, (int, float)) else ""
             return f"refused {what}: repeats what is shown every turn{share}: {_short(str(self.new), 60)}"
         reason = {"full": "full", "not_found": "no such entry to delete", "no_name": "no name",
+                  "copied": "only a line the harness writes, so the entry is kept as it was",
                   "no_place": "the place is not known", "no_goal": "not one of the goals, so nothing taken off",
                   "pinned": "a pinned goal, which only the person running the game takes off"}.get(self.reason or "", self.reason)
         return f"refused {what}: {reason}"
@@ -1467,6 +1468,18 @@ class Change:
         if self.dropped:
             data["dropped"] = list(self.dropped)
         return data
+
+
+def _copied_notice(name: str, existing: Entry | None) -> str:
+    """What the model is told when a write held nothing but a line the harness writes under the memory (a
+    claim's evidence, stripped by ``claims.strip_claim_lines``): nothing is saved, nothing deleted (WP8.58)."""
+    notice = f'"{name}" was not kept: it held only a line the harness writes under your memory, nothing of your own.'
+    if existing is not None:
+        notice += (
+            f' The old entry "{existing.name}" is still in your memory, unchanged. '
+            f'To remove it, write "{existing.name}" with an empty text.'
+        )
+    return notice
 
 
 def _restate_notice(name: str, existing: Entry | None) -> str:
@@ -2476,12 +2489,17 @@ class KnowledgeBase:
         clean_name = clean_line(name or "")
         place = _clean_location(place)
         key = clean_name.casefold()
-        flat = strip_claim_lines(clean_line(text or ""))   # a claim line copied from under an entry (WP8.38)
+        sent = clean_line(text or "")
+        flat = strip_claim_lines(sent)   # a claim line copied from under an entry (WP8.38)
         basis = parse_basis(basis)
         existing = self._entries.get(key)
         if not key:
             return Change("refused", turn, name="", new=flat, reason="no_name",
                           notice="Not saved: an entry needs a name.")
+        if sent and not flat:
+            # Only a copied claim line: empty once it is stripped, but not a delete (WP8.58).
+            return Change("refused", turn, name=clean_name, old=existing.text if existing else None, new=sent,
+                          reason="copied", basis=basis, notice=_copied_notice(clean_name, existing))
         if not flat:
             if existing is None:
                 return Change("refused", turn, name=clean_name, reason="not_found",

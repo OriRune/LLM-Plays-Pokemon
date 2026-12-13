@@ -215,7 +215,7 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import dataclass
-from typing import Any, Iterable
+from typing import Any, Iterable, Mapping
 
 from harness.core.interfaces import (MAX_PRESSES_PER_TURN, WALKS, Action, Button, Choose, ClaimTest, Explore, GoTo,
                                      Press, TypeName, WalkTo)
@@ -942,14 +942,13 @@ def _broken(body: str, exc: json.JSONDecodeError) -> str:
     return f"the JSON is broken near {_excerpt(body, pos, stack)}: {why}{hint}"
 
 
-def field_problem(reply: str | None) -> str | None:
+def field_problem(reply: str | None, switches: Mapping[str, bool] | None = None) -> str | None:
     """For a reply refused as ``extra_field``: which field was not allowed and where, with the action
     item as it was sent when the field was in one (WP7.42: the Qwen3.8 Flash game's turn 549 sent
     ``{"count": 3, "walk_to": [10, 53]}`` and was told only "(extra_field)"): "action 1, {"count": 3,
-    "walk_to": [10, 53]}, has fields that are not allowed: 'count'". The reply is parsed with every
-    switch on, so a field that only a switch that is off refuses is not found: None then, and for any
-    reply that is not such a refusal."""
-    return reply_problem(reply, "extra_field")
+    "walk_to": [10, 53]}, has fields that are not allowed: 'count'". The reply is parsed with
+    ``switches`` (``reply_problem``); None for any reply that is not such a refusal."""
+    return reply_problem(reply, "extra_field", switches)
 
 
 #: The refusals whose skipped turn names what was wrong (``reply_problem``).
@@ -961,19 +960,26 @@ _REPLY_FIELDS = ("reasoning", "goals", "done", "next", "remember", "recall", "no
                  "comment", "step")
 
 
-def reply_problem(reply: str | None, reason: str) -> str | None:
+_ALL_SWITCHES = {"knowledge": True, "commentary": True, "side_goals": True, "pathfinder": True, "place_notes": True,
+                 "menu_choice": True, "explore": True, "naming": True, "character": True, "intent": True}
+"""The switches ``reply_problem`` parses with when it is not given the trial's own (a log read afterwards)."""
+
+
+def reply_problem(reply: str | None, reason: str, switches: Mapping[str, bool] | None = None) -> str | None:
     """For a reply refused for ``reason`` (one of ``NAMED_PROBLEMS``): what was wrong, with the action item
     as it was sent when the fault was in one: "action 1, {"recall": ["mt_moon"]}, is missing 'button'"
     (WP7.42 for ``extra_field``; WP7.49 for ``missing_field`` and ``no_actions``: Qwen 4 35B's game of Dec 5,
     2026 was told only "(missing_field)" on 9 turns, 8 of them a ``recall`` sent as an action). An item
     whose one field is a field of the reply says so, which is the reply's format and nothing more. The
-    reply is parsed with every switch on, so a fault that only a switch that is off makes is not found:
-    None then, and for any reply refused for another reason."""
+    reply is parsed with ``switches``, the trial's own (``parse_reply``'s keywords, as the loop parsed the
+    turn; WP8.58: a ``step`` or ``comment`` sent with its switch off is the extra field it was refused for),
+    else with every switch on, which cannot find a fault only a switch that is off makes. None for a fault not
+    found and for any reply refused for another reason."""
     if not reply:
         return None
+    flags = dict(_ALL_SWITCHES) if switches is None else {k: bool(v) for k, v in switches.items()}
     try:
-        parse_reply(reply, knowledge=True, commentary=True, side_goals=True, pathfinder=True, place_notes=True,
-                    rescue=True, menu_choice=True, explore=True, naming=True, character=True, intent=True)
+        parse_reply(reply, rescue=True, **flags)
     except InvalidReply as error:
         if error.reason != reason:
             return None
@@ -996,14 +1002,14 @@ def reply_problem(reply: str | None, reason: str) -> str | None:
     return None
 
 
-def skip_reason(reason: str | None, reply: str | None) -> str | None:
+def skip_reason(reason: str | None, reply: str | None, switches: Mapping[str, bool] | None = None) -> str | None:
     """The reason a skipped turn is worded by in the turn history and the reflection's account:
     ``not_json:broken`` for one object with a syntax error, ``not_json:several`` for objects one after
     the other, ``extra_field:<what>`` with ``field_problem``'s words (WP7.42) and likewise
     ``missing_field:<what>`` and ``no_actions:<what>`` (``reply_problem``, WP7.49), else ``reason`` as it
     is. The turn record keeps the plain code."""
     if reason in NAMED_PROBLEMS and reply:
-        problem = reply_problem(reply, reason)
+        problem = reply_problem(reply, reason, switches)
         return f"{reason}:{problem}" if problem else reason
     if reason != "not_json" or not reply:
         return reason
@@ -1510,7 +1516,8 @@ def _first_sentence(error: InvalidReply) -> str:
     return f"Your last reply was not valid: {error.message}"
 
 
-def skipped_turn_text(reason: str | None, *, history: bool = False, reply: str | None = None) -> str:
+def skipped_turn_text(reason: str | None, *, history: bool = False, reply: str | None = None,
+                      switches: Mapping[str, bool] | None = None) -> str:
     """The sentence that tells the model its turn was skipped (nothing was pressed), worded for the cause:
     a server that did not answer is not the model's fault; a reply that was not JSON alone says what to
     do; any other reason code is named. ``thinking_cut`` (the loop's code for hidden thinking that ran
@@ -1546,7 +1553,7 @@ def skipped_turn_text(reason: str | None, *, history: bool = False, reply: str |
     elif reason == "truncated":
         text = "Your last reply was cut off before it finished, so nothing was pressed. Keep the reasoning short."
     elif reason.partition(":")[0] in NAMED_PROBLEMS and \
-            (problem := (reason.partition(":")[2] or reply_problem(reply, reason.partition(":")[0]))):
+            (problem := (reason.partition(":")[2] or reply_problem(reply, reason.partition(":")[0], switches))):
         text = f"Your last reply could not be used: {problem}, so nothing was pressed."
     else:
         text = f"Your last reply could not be used ({reason}), so nothing was pressed."

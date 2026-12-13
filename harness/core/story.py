@@ -186,6 +186,12 @@ def _changes(source: Any) -> list[dict[str, Any]]:
     return [c for c in source.get("changes") or [] if isinstance(c, dict)]
 
 
+OPERATOR_COMMAND = "a person ran a testing command: "
+"""How a beat starts a testing command's line (the command follows); a recap the model sees never holds it."""
+OPERATOR_CHECKPOINT = "a person loaded an earlier checkpoint"
+"""How a beat starts a checkpoint load's line (the file follows in brackets)."""
+
+
 def _operator_lines(record: TurnRecord) -> list[str]:
     out: list[str] = []
     for op in record.extra.get("operator") or []:
@@ -197,9 +203,9 @@ def _operator_lines(record: TurnRecord) -> list[str]:
         elif kind in ("goals", "side_goals", "pinned") and op.get("changed"):
             out.append("a person replaced the " + ("pinned goals" if kind == "pinned" else kind.replace("_", " ")) + ": " + _cut("; ".join(str(g) for g in op.get("goals") or []), 200))
         elif kind == "command":
-            out.append("a person ran a testing command: " + _cut(str(op.get("text") or ""), 120))
+            out.append(OPERATOR_COMMAND + _cut(str(op.get("text") or ""), 120))
         elif kind == "checkpoint_load":
-            out.append("a person loaded an earlier checkpoint (" + str(op.get("file") or "?") + ")")
+            out.append(OPERATOR_CHECKPOINT + " (" + str(op.get("file") or "?") + ")")
     iv = record.intervention
     if iv is not None and iv.kind == "manual":
         out.append("a person took the controls and pressed " + _cut(str(iv.detail or ""), 80))

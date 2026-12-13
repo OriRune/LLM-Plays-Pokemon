@@ -902,7 +902,7 @@ def _cmd_recap(args: argparse.Namespace, model_factory: ModelFactory) -> int:
 
     from harness.core.config import PromptConfig
     from harness.core.memory import estimate_tokens
-    from harness.core.recap import recaps_from_log
+    from harness.core.recap import ALL_VIEWS, allowed_views, recaps_from_log, screen_stretch
     from harness.core.runlog import read_trial
     from harness.gen3.recap import recap_points
 
@@ -913,6 +913,7 @@ def _cmd_recap(args: argparse.Namespace, model_factory: ModelFactory) -> int:
         raise ConfigError("--turns and --tokens must be at least 1")
     config = load_config(args.model) if args.model else None
     model = model_factory(config.model) if config is not None else None
+    allow = allowed_views(config.help) if config is not None else ALL_VIEWS
     lines: list[str] = []
     rows: list[dict] = []
     for trial in _story_trials(_need_dir(args.trial_dir)):
@@ -930,13 +931,17 @@ def _cmd_recap(args: argparse.Namespace, model_factory: ModelFactory) -> int:
                               digest_tokens=config.story.digest_tokens, recent_entries=2)
 
             def writer(stretch, earlier, *, _seed=seed, _cfg=cfg):
-                shown = [StoryEntry(r.first_turn, r.last_turn, r.places, r.model, "") for r in earlier if r.model]
+                # As the live loop: the digest holds only what the switches show the model, and never an
+                # operator's testing command or a checkpoint's file name (WP8.58).
+                shown = [StoryEntry(r.first_turn, r.last_turn, r.places if "facts" in allow else [], r.model, "")
+                         for r in earlier if r.model]
                 last = stretch.last_turn
-                outcome = write_entry(model, _cfg, stretch, shown, style="recap",
+                outcome = write_entry(model, _cfg, screen_stretch(stretch, allow), shown, style="recap",
                                       seed_for=lambda attempt: call_seed(_seed, last, STORY_SEED_OFFSET + attempt))
                 return (outcome.entry.text, None) if outcome.entry is not None else (None, outcome.failure or "no reply")
         recaps, notes = recaps_from_log(trial, interval=turns, budget_tokens=tokens, points_fn=recap_points,
-                                        first_turn=first, include_open=args.partial, write_model=writer)
+                                        first_turn=first, include_open=args.partial, write_model=writer,
+                                        allow=None if config is None else allow)
         lines.append(f"=== {trial.parent.name}/{trial.name}: {len(recaps)} recaps ===")
         lines += [f"({n})" for n in notes]
         for r in recaps:

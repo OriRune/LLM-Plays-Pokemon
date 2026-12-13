@@ -47,8 +47,8 @@ from typing import Any, Callable, Iterable, Sequence
 
 from harness.core.memory import estimate_tokens
 from harness.core.runlog import TurnRecord, read_trial
-from harness.core.story import (Beat, Stretch, StoryTracker, _resumed_from, beat_from_record, follow_chain,
-                                stretch_places)
+from harness.core.story import (OPERATOR_CHECKPOINT, OPERATOR_COMMAND, Beat, Stretch, StoryTracker, _resumed_from,
+                                beat_from_record, follow_chain, stretch_places)
 
 __all__ = [
     "RECAP_SUFFIX",
@@ -177,10 +177,31 @@ def _clean_points(points: Any) -> list[dict[str, Any]]:
     return out
 
 
+COMMAND_SHOWN = "a person changed the game with a testing tool"
+"""A testing command as a recap's digest gives it: what the model's prompt said of it (``loop._operator_note``),
+never the command itself (WP8.58)."""
+
+
+def _shown_operator(lines: Sequence[str]) -> list[str]:
+    """A beat's operator lines as the model may see them (WP8.58): a testing command only as
+    ``COMMAND_SHOWN``, a checkpoint load without its file's name; hints, goals and the controls as they are."""
+    out: list[str] = []
+    for line in lines:
+        if line.startswith(OPERATOR_COMMAND):
+            line = COMMAND_SHOWN
+        elif line.startswith(OPERATOR_CHECKPOINT):
+            line = OPERATOR_CHECKPOINT
+        if line not in out:
+            out.append(line)
+    return out
+
+
 def _screen_beat(beat: Beat, allow: frozenset[str]) -> Beat:
     """A copy of ``beat`` with only what ``allow`` lets the model see (places, milestones and the team with
-    ``facts``, results and stops with ``feedback``, the game's text with ``text``, notices with ``notices``)."""
+    ``facts``, results and stops with ``feedback``, the game's text with ``text``, notices with ``notices``),
+    and never an operator's testing command or a checkpoint's file name (``_shown_operator``)."""
     out = copy.copy(beat)
+    out.operator = _shown_operator(beat.operator)
     if "facts" not in allow:
         out.place, out.milestones, out.team, out.mode = None, [], None, None
     if "feedback" not in allow:
@@ -195,10 +216,13 @@ def _screen_beat(beat: Beat, allow: frozenset[str]) -> Beat:
 
 
 def screen_stretch(stretch: Stretch, allow: frozenset[str] | None) -> Stretch:
-    """``stretch`` with only what ``allow`` lets the model see (``_screen_beat``); itself when ``allow`` is
-    None or allows every view. For the shown recap and the digest a model's recap is written from."""
+    """``stretch`` with only what ``allow`` lets the model see (``_screen_beat``; None: every view); itself
+    when that changes nothing. For the shown recap and the digest a model's recap is written from. Operator
+    lines are screened whatever ``allow`` says (WP8.58)."""
     if allow is None or ALL_VIEWS <= allow:
-        return stretch
+        if all(_shown_operator(b.operator) == b.operator for b in stretch.beats):
+            return stretch
+        allow = ALL_VIEWS
     return Stretch([_screen_beat(b, allow) for b in stretch.beats], stretch.goals_before,
                    stretch.team_before if "facts" in allow else None)
 
@@ -439,8 +463,10 @@ class RecapKeeper:
     takes ``unlogged`` for the next turn record, and saves ``state`` beside each checkpoint."""
 
     def __init__(self, interval: int, budget_tokens: int, points_fn: PointsFn | None = None, *,
-                 model_source: bool = False, allow: frozenset[str] | None = None):
+                 model_source: bool = False, allow: frozenset[str] | None = None, kept: int | None = KEPT):
         self.tracker = StoryTracker(interval)
+        self.kept = kept
+        """The newest recaps kept (``KEPT`` live, so a sidecar stays small); None: all (a log rebuilt, WP8.58)."""
         self.budget = budget_tokens
         self.points_fn = points_fn
         self.model_source = model_source
@@ -480,7 +506,8 @@ class RecapKeeper:
         recap = Recap(stretch.first_turn, stretch.last_turn, stretch_places(stretch.beats), full,
                       screened=None if shown == full else shown)
         self.recaps.append(recap)
-        del self.recaps[:-KEPT]
+        if self.kept is not None:
+            del self.recaps[:-self.kept]
         if self.model_source:
             self.due.append((stretch, recap))
         else:
@@ -617,7 +644,9 @@ def recaps_from_log(
     records, notes, fresh = _records(Path(trial_dir))
 
     def new_keeper() -> RecapKeeper:
-        return RecapKeeper(interval, budget_tokens, points_fn, model_source=write_model is not None, allow=allow)
+        # Every recap of the log, not only the newest ``KEPT`` a live sidecar holds (WP8.58).
+        return RecapKeeper(interval, budget_tokens, points_fn, model_source=write_model is not None, allow=allow,
+                           kept=None)
 
     keeper = new_keeper()
     errors = 0

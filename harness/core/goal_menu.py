@@ -165,6 +165,19 @@ def choose_candidates(pool: Iterable[Candidate], prompt_text: str, held: Sequenc
 # ---------------------------------------------------------------------- the stall sentence
 
 
+def logged_novelty(stuck: Any) -> bool | None:
+    """What a turn's ``extra.stuck`` says for the stall sentence: True when it met something new, False when it
+    met nothing new on a turn the area notice counts, None when that is not logged or the turn is not counted
+    (``area_counted`` false: the adapter gave no novelty set, as in a battle, or a quiet turn). Such a turn was
+    logged ``novel: false`` and had been counted as one with nothing new (WP8.58: Terra T15244, "nothing new on
+    166 of 216", 60 of them battle turns)."""
+    if not isinstance(stuck, dict) or not isinstance(stuck.get("novel"), bool):
+        return None
+    if stuck["novel"]:
+        return True
+    return None if stuck.get("area_counted") is False else False
+
+
 def stall_sentence(goal: str, stamp_turn: int | None, turn: int, records: Sequence[dict[str, Any]]) -> tuple[str, dict]:
     """What the menu says of the stalled goal, from the logged turns up to ``turn`` only. ``records``: one dict
     per logged turn, ``{"turn", "note"`` (the goal's note, ``extra.goal_notes``, or None), ``"novel"`` (True,
@@ -209,8 +222,12 @@ def stall_sentence(goal: str, stamp_turn: int | None, turn: int, records: Sequen
         return f'"{goal}" has been your goal for {held} turns.', facts
     if len(counted) == held:
         return f'"{goal}" has been your goal for {held} turns with nothing new on {nothing} of them.', facts
-    return (f'"{goal}" has been your goal for {held} turns, with nothing new on {nothing} of the last '
-            f"{len(counted)}.", facts)
+    if [r["turn"] for r in counted] == list(range(turn - len(counted) + 1, turn + 1)):
+        return (f'"{goal}" has been your goal for {held} turns, with nothing new on {nothing} of the last '
+                f"{len(counted)}.", facts)
+    # Turns not counted lie among them (a battle's): "of the last N" would not be true (WP8.58).
+    return (f'"{goal}" has been your goal for {held} turns, with nothing new on {nothing} of the {len(counted)} '
+            "that counted.", facts)
 
 
 # ---------------------------------------------------------------------- the menu and its answer

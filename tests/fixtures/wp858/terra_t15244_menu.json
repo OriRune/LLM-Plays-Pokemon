@@ -1,0 +1,884 @@
+{
+"menu": {
+"goal": "Explore post-Champion opportunities and find the next objective",
+"stall": "\"Explore post-Champion opportunities and find the next objective\" has been your goal for 216 turns with nothing new on 166 of them.",
+"stall_facts": {
+"stamp_turn": 15028,
+"turn": 15244,
+"logged": 806,
+"no_way_turns": 0,
+"no_way_since": 0,
+"logged_since": 216,
+"kind": "age",
+"age": 216,
+"novel_counted": 216,
+"nothing_new": 166
+}
+},
+"stuck": {
+"15029": {
+"novel": false,
+"area_counted": true
+},
+"15030": {
+"novel": false,
+"area_counted": false
+},
+"15031": {
+"novel": false,
+"area_counted": true
+},
+"15032": {
+"novel": false,
+"area_counted": true
+},
+"15033": {
+"novel": false,
+"area_counted": true
+},
+"15034": {
+"novel": false,
+"area_counted": true
+},
+"15035": {
+"novel": false,
+"area_counted": true
+},
+"15036": {
+"novel": false,
+"area_counted": true
+},
+"15037": {
+"novel": false,
+"area_counted": true
+},
+"15038": {
+"novel": false,
+"area_counted": true
+},
+"15039": {
+"novel": true,
+"area_counted": true
+},
+"15040": {
+"novel": false,
+"area_counted": true
+},
+"15041": {
+"novel": false,
+"area_counted": true
+},
+"15042": {
+"novel": false,
+"area_counted": true
+},
+"15043": {
+"novel": false,
+"area_counted": true
+},
+"15044": {
+"novel": false,
+"area_counted": true
+},
+"15045": {
+"novel": false,
+"area_counted": true
+},
+"15046": {
+"novel": false,
+"area_counted": true
+},
+"15047": {
+"novel": false,
+"area_counted": true
+},
+"15048": {
+"novel": false,
+"area_counted": true
+},
+"15049": {
+"novel": false,
+"area_counted": true
+},
+"15050": {
+"novel": false,
+"area_counted": true
+},
+"15051": {
+"novel": false,
+"area_counted": true
+},
+"15052": {
+"novel": false,
+"area_counted": true
+},
+"15053": {
+"novel": false,
+"area_counted": false
+},
+"15054": {
+"novel": false,
+"area_counted": true
+},
+"15055": {
+"novel": false,
+"area_counted": true
+},
+"15056": {
+"novel": false,
+"area_counted": true
+},
+"15057": {
+"novel": false,
+"area_counted": true
+},
+"15058": {
+"novel": false,
+"area_counted": true
+},
+"15059": {
+"novel": false,
+"area_counted": true
+},
+"15060": {
+"novel": false,
+"area_counted": true
+},
+"15061": {
+"novel": false,
+"area_counted": true
+},
+"15062": {
+"novel": false,
+"area_counted": true
+},
+"15063": {
+"novel": true,
+"area_counted": true
+},
+"15064": {
+"novel": true,
+"area_counted": true
+},
+"15065": {
+"novel": false,
+"area_counted": true
+},
+"15066": {
+"novel": false,
+"area_counted": true
+},
+"15067": {
+"novel": false,
+"area_counted": true
+},
+"15068": {
+"novel": true,
+"area_counted": true
+},
+"15069": {
+"novel": false,
+"area_counted": true
+},
+"15070": {
+"novel": true,
+"area_counted": true
+},
+"15071": {
+"novel": false,
+"area_counted": true
+},
+"15072": {
+"novel": true,
+"area_counted": true
+},
+"15073": {
+"novel": true,
+"area_counted": true
+},
+"15074": {
+"novel": false,
+"area_counted": true
+},
+"15075": {
+"novel": false,
+"area_counted": true
+},
+"15076": {
+"novel": false,
+"area_counted": false
+},
+"15077": {
+"novel": false,
+"area_counted": false
+},
+"15078": {
+"novel": false,
+"area_counted": false
+},
+"15079": {
+"novel": true,
+"area_counted": true
+},
+"15080": {
+"novel": true,
+"area_counted": true
+},
+"15081": {
+"novel": true,
+"area_counted": true
+},
+"15082": {
+"novel": true,
+"area_counted": true
+},
+"15083": {
+"novel": false,
+"area_counted": false
+},
+"15084": {
+"novel": false,
+"area_counted": false
+},
+"15085": {
+"novel": false,
+"area_counted": false
+},
+"15086": {
+"novel": true,
+"area_counted": true
+},
+"15087": {
+"novel": true,
+"area_counted": true
+},
+"15088": {
+"novel": true,
+"area_counted": true
+},
+"15089": {
+"novel": false,
+"area_counted": false
+},
+"15090": {
+"novel": true,
+"area_counted": true
+},
+"15091": {
+"novel": false,
+"area_counted": true
+},
+"15092": {
+"novel": false,
+"area_counted": true
+},
+"15093": {
+"novel": false,
+"area_counted": true
+},
+"15094": {
+"novel": true,
+"area_counted": true
+},
+"15095": {
+"novel": false,
+"area_counted": true
+},
+"15096": {
+"novel": true,
+"area_counted": true
+},
+"15097": {
+"novel": false,
+"area_counted": true
+},
+"15098": {
+"novel": false,
+"area_counted": true
+},
+"15099": {
+"novel": false,
+"area_counted": false
+},
+"15100": {
+"novel": false,
+"area_counted": false
+},
+"15101": {
+"novel": true,
+"area_counted": true
+},
+"15102": {
+"novel": false,
+"area_counted": false
+},
+"15103": {
+"novel": false,
+"area_counted": false
+},
+"15104": {
+"novel": false,
+"area_counted": false
+},
+"15105": {
+"novel": false,
+"area_counted": false
+},
+"15106": {
+"novel": false,
+"area_counted": false
+},
+"15107": {
+"novel": false,
+"area_counted": false
+},
+"15108": {
+"novel": false,
+"area_counted": false
+},
+"15109": {
+"novel": false,
+"area_counted": false
+},
+"15110": {
+"novel": true,
+"area_counted": true
+},
+"15111": {
+"novel": false,
+"area_counted": true
+},
+"15112": {
+"novel": false,
+"area_counted": true
+},
+"15113": {
+"novel": false,
+"area_counted": true
+},
+"15114": {
+"novel": false,
+"area_counted": true
+},
+"15115": {
+"novel": false,
+"area_counted": true
+},
+"15116": {
+"novel": false,
+"area_counted": true
+},
+"15117": {
+"novel": false,
+"area_counted": false
+},
+"15118": {
+"novel": false,
+"area_counted": false
+},
+"15119": {
+"novel": false,
+"area_counted": true
+},
+"15120": {
+"novel": true,
+"area_counted": true
+},
+"15121": {
+"novel": false,
+"area_counted": true
+},
+"15122": {
+"novel": false,
+"area_counted": true
+},
+"15123": {
+"novel": true,
+"area_counted": true
+},
+"15124": {
+"novel": true,
+"area_counted": true
+},
+"15125": {
+"novel": false,
+"area_counted": true
+},
+"15126": {
+"novel": false,
+"area_counted": true
+},
+"15127": {
+"novel": true,
+"area_counted": true
+},
+"15128": {
+"novel": false,
+"area_counted": true
+},
+"15129": {
+"novel": false,
+"area_counted": true
+},
+"15130": {
+"novel": false,
+"area_counted": false
+},
+"15131": {
+"novel": false,
+"area_counted": true
+},
+"15132": {
+"novel": false,
+"area_counted": false
+},
+"15133": {
+"novel": true,
+"area_counted": true
+},
+"15134": {
+"novel": false,
+"area_counted": false
+},
+"15135": {
+"novel": false,
+"area_counted": true
+},
+"15136": {
+"novel": false,
+"area_counted": true
+},
+"15137": {
+"novel": false,
+"area_counted": false
+},
+"15138": {
+"novel": true,
+"area_counted": true
+},
+"15139": {
+"novel": false,
+"area_counted": false
+},
+"15140": {
+"novel": false,
+"area_counted": true
+},
+"15141": {
+"novel": false,
+"area_counted": true
+},
+"15142": {
+"novel": false,
+"area_counted": false
+},
+"15143": {
+"novel": false,
+"area_counted": true
+},
+"15144": {
+"novel": true,
+"area_counted": true
+},
+"15145": {
+"novel": false,
+"area_counted": false
+},
+"15146": {
+"novel": false,
+"area_counted": true
+},
+"15147": {
+"novel": false,
+"area_counted": true
+},
+"15148": {
+"novel": false,
+"area_counted": false
+},
+"15149": {
+"novel": false,
+"area_counted": true
+},
+"15150": {
+"novel": false,
+"area_counted": true
+},
+"15151": {
+"novel": false,
+"area_counted": true
+},
+"15152": {
+"novel": false,
+"area_counted": false
+},
+"15153": {
+"novel": true,
+"area_counted": true
+},
+"15154": {
+"novel": true,
+"area_counted": true
+},
+"15155": {
+"novel": false,
+"area_counted": false
+},
+"15156": {
+"novel": true,
+"area_counted": true
+},
+"15157": {
+"novel": false,
+"area_counted": true
+},
+"15158": {
+"novel": true,
+"area_counted": true
+},
+"15159": {
+"novel": false,
+"area_counted": true
+},
+"15160": {
+"novel": false,
+"area_counted": false
+},
+"15161": {
+"novel": false,
+"area_counted": true
+},
+"15162": {
+"novel": false,
+"area_counted": true
+},
+"15163": {
+"novel": false,
+"area_counted": true
+},
+"15164": {
+"novel": false,
+"area_counted": false
+},
+"15165": {
+"novel": false,
+"area_counted": true
+},
+"15166": {
+"novel": true,
+"area_counted": true
+},
+"15167": {
+"novel": true,
+"area_counted": true
+},
+"15168": {
+"novel": false,
+"area_counted": true
+},
+"15169": {
+"novel": true,
+"area_counted": true
+},
+"15170": {
+"novel": true,
+"area_counted": true
+},
+"15171": {
+"novel": false,
+"area_counted": true
+},
+"15172": {
+"novel": false,
+"area_counted": true
+},
+"15173": {
+"novel": true,
+"area_counted": true
+},
+"15174": {
+"novel": false,
+"area_counted": true
+},
+"15175": {
+"novel": false,
+"area_counted": true
+},
+"15176": {
+"novel": false,
+"area_counted": true
+},
+"15177": {
+"novel": true,
+"area_counted": true
+},
+"15178": {
+"novel": false,
+"area_counted": true
+},
+"15179": {
+"novel": false,
+"area_counted": true
+},
+"15180": {
+"novel": false,
+"area_counted": false
+},
+"15181": {
+"novel": false,
+"area_counted": true
+},
+"15182": {
+"novel": false,
+"area_counted": true
+},
+"15183": {
+"novel": false,
+"area_counted": false
+},
+"15184": {
+"novel": false,
+"area_counted": true
+},
+"15185": {
+"novel": true,
+"area_counted": true
+},
+"15186": {
+"novel": true,
+"area_counted": true
+},
+"15187": {
+"novel": true,
+"area_counted": true
+},
+"15188": {
+"novel": false,
+"area_counted": false
+},
+"15189": {
+"novel": false,
+"area_counted": true
+},
+"15190": {
+"novel": false,
+"area_counted": true
+},
+"15191": {
+"novel": false,
+"area_counted": false
+},
+"15192": {
+"novel": false,
+"area_counted": true
+},
+"15193": {
+"novel": false,
+"area_counted": true
+},
+"15194": {
+"novel": false,
+"area_counted": true
+},
+"15195": {
+"novel": false,
+"area_counted": false
+},
+"15196": {
+"novel": true,
+"area_counted": true
+},
+"15197": {
+"novel": true,
+"area_counted": true
+},
+"15198": {
+"novel": true,
+"area_counted": true
+},
+"15199": {
+"novel": false,
+"area_counted": true
+},
+"15200": {
+"novel": true,
+"area_counted": true
+},
+"15201": {
+"novel": false,
+"area_counted": false
+},
+"15202": {
+"novel": false,
+"area_counted": false
+},
+"15203": {
+"novel": true,
+"area_counted": true
+},
+"15204": {
+"novel": false,
+"area_counted": true
+},
+"15205": {
+"novel": false,
+"area_counted": false
+},
+"15206": {
+"novel": false,
+"area_counted": false
+},
+"15207": {
+"novel": true,
+"area_counted": true
+},
+"15208": {
+"novel": false,
+"area_counted": false
+},
+"15209": {
+"novel": false,
+"area_counted": false
+},
+"15210": {
+"novel": false,
+"area_counted": false
+},
+"15211": {
+"novel": true,
+"area_counted": true
+},
+"15212": {
+"novel": false,
+"area_counted": false
+},
+"15213": {
+"novel": false,
+"area_counted": false
+},
+"15214": {
+"novel": false,
+"area_counted": false
+},
+"15215": {
+"novel": false,
+"area_counted": false
+},
+"15216": {
+"novel": false,
+"area_counted": false
+},
+"15217": {
+"novel": false,
+"area_counted": false
+},
+"15218": {
+"novel": true,
+"area_counted": true
+},
+"15219": {
+"novel": false,
+"area_counted": true
+},
+"15220": {
+"novel": false,
+"area_counted": true
+},
+"15221": {
+"novel": false,
+"area_counted": false
+},
+"15222": {
+"novel": true,
+"area_counted": true
+},
+"15223": {
+"novel": false,
+"area_counted": true
+},
+"15224": {
+"novel": true,
+"area_counted": true
+},
+"15225": {
+"novel": true,
+"area_counted": true
+},
+"15226": {
+"novel": false,
+"area_counted": true
+},
+"15227": {
+"novel": false,
+"area_counted": false
+},
+"15228": {
+"novel": false,
+"area_counted": true
+},
+"15229": {
+"novel": false,
+"area_counted": true
+},
+"15230": {
+"novel": false,
+"area_counted": false
+},
+"15231": {
+"novel": false,
+"area_counted": true
+},
+"15232": {
+"novel": false,
+"area_counted": true
+},
+"15233": {
+"novel": false,
+"area_counted": true
+},
+"15234": {
+"novel": false,
+"area_counted": false
+},
+"15235": {
+"novel": false,
+"area_counted": false
+},
+"15236": {
+"novel": false,
+"area_counted": false
+},
+"15237": {
+"novel": false,
+"area_counted": true
+},
+"15238": {
+"novel": false,
+"area_counted": true
+},
+"15239": {
+"novel": false,
+"area_counted": false
+},
+"15240": {
+"novel": false,
+"area_counted": true
+},
+"15241": {
+"novel": false,
+"area_counted": true
+},
+"15242": {
+"novel": false,
+"area_counted": false
+},
+"15243": {
+"novel": false,
+"area_counted": false
+},
+"15244": {
+"novel": false,
+"area_counted": true
+}
+}
+}
