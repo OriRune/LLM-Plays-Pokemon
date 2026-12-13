@@ -1064,6 +1064,13 @@ class Gen3Adapter:
         if transcript is not None:      # logged by the core as extra["transcript"]
             details = {**details, "transcript": transcript}
             result = dataclasses.replace(result, details=details)
+        if details.get("quest_log"):
+            # WP7.75: an act that met the quest log's replay ("Previously on your quest"): its readings are a copy of
+            # earlier moments, so no event, ledger, visit, scene or same-text note is taken from them (Terra T14447's
+            # bag swap had stood as an event of 51 items gained for 250 turns). Milestones stay latched as they were.
+            self.last_details = details
+            self._battle_watch.take()
+            return result
         self.events.end_act(result.seen_text, self.executor.last_text_modes)
         self.wild_record.end_act(result.seen_text, self.events.acts)
         self._after_act_records(records, result)       # WP8.54, WP8.55

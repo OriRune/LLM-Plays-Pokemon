@@ -137,3 +137,48 @@ def test_rom_placing_a_carried_pokemon_in_a_box_is_not_a_catch(adapter, tmp_path
     assert "joined your Pokémon" not in r.feedback, r.feedback
     after = read_watch(adapter.bridge, adapter.profile)
     assert not after.carrying and len(after.boxes) == len(before.boxes) + 1
+
+
+# --- items 24 and 25: after the credits, the title, the main menu and the quest log's replay ---------------
+
+@pytest.mark.rom
+def test_rom_after_the_credits_title_main_menu_and_replay_are_told_as_what_they_are(adapter, tmp_path):
+    """Terra T14439 to T14447 as logged, from WP7.74's credits fixture: the title screen and main menu read as "the new
+    game's introduction" (T14440); START on the main menu listed about 19 Pokémon "sent to the PC" (T14442, the boxes
+    read after the soft reset and after Continue's load); the quest log's replay read as real moves ("entered Pokémon
+    League - Bruno's Room. Since you were last here, (6,2) is blocked now", T14443 to T14446) and its bag swap as 51
+    items gained (T14447), which stayed in "What has happened in the game" for 250 turns."""
+    import shutil
+    from harness.core.interfaces import Button, Press
+    state = tmp_path / "terra_credits_14438.state"
+    src = Path(__file__).parent / "fixtures" / "wp774" / "terra_credits_14438.state"
+    shutil.copy(src, state)
+    shutil.copy(f"{src}.adapter.json", f"{state}.adapter.json")
+    adapter.resume(state, keep_memory=True)
+    adapter.observe()
+    _act(adapter, Press(Button.START))                                      # T14439: the credits
+    r = adapter.act([Press(Button.A)], auto_advance_text=True)               # T14440
+    o = adapter.observe()
+    assert o.location == "the title screen" and r.feedback.startswith("Pressed A: entered the title screen")
+    assert o.facts_text.startswith("Location: none: this is the title screen")
+    _act(adapter, Press(Button.START))                                      # T14441
+    o = adapter.observe()
+    assert o.location == "the game's main menu"
+    assert o.dialog_text.startswith("CONTINUE\nNEW GAME")
+    r = _act(adapter, Press(Button.START))                                  # T14442
+    assert "joined your Pokémon" not in r.feedback
+    for _ in range(4):                                                      # T14443 to T14446: the replay
+        r = _act(adapter, Press(Button.A))
+        o = adapter.observe()
+        assert r.feedback == ("Pressed A. The game replayed earlier moments of your journey (\"Previously on your "
+                              "quest\"); nothing in the replay happened now. The replay is still running."), r.feedback
+        assert o.location == "the replay of earlier moments (Previously on your quest)"
+        assert o.dialog_text.startswith("Previously on your quest: the game is replaying earlier moments")
+        assert r.blocked_note is None
+    r = _act(adapter, Press(Button.A))                                      # T14447: back in the game
+    o = adapter.observe()
+    assert r.feedback.endswith("The replay is over: you are in Pallet Town, and you can move."), r.feedback
+    assert "Bag gained" not in r.feedback
+    assert o.location == "Pallet Town"
+    events = adapter.last_events_text or ""
+    assert "Escape Rope" not in events and "no longer holds" not in events

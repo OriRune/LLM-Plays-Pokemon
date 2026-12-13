@@ -87,6 +87,7 @@ DETAILS = frozenset({
     "pc_menu", "pc_item_storage", "pc_items", "pc_item_submenu", "pc_storage_menu", "pc_box",
     "town_map", "tm_case", "tm_case_submenu", "item_scene", "easy_chat", "easy_chat_yes_no", "pp_move_menu",
     "fly_map", "level_up", "berry_pouch", "berry_pouch_submenu", "trade",
+    "title_screen", "main_menu", "quest_log",      # WP7.75
 })
 
 
@@ -744,6 +745,7 @@ _DEBUG_NAMES = (
         "CB1_Overworld", "CB2_Overworld", "CB2_OverworldBasic", "CB2_UpdatePartyMenu", "CB2_BagMenuRun",
         "CB2_InitOptionMenu", "CB2_RunPokemonSummaryScreen", "CB2_TrainerCard", "CB2_PokedexScreen",
         "CB2_NamingScreen", "CB2_EvolutionSceneUpdate", "CB2_TitleScreenRun", "CB2_MainMenu",
+        "CB2_InitTitleScreen", "CB2_InitMainMenu", "CB2_Intro", "Task_MainMenuHandleInput",     # WP7.75
         "HandleInputChooseAction_Pokedude", "HandleInputChooseTarget",
         "Task_BattleStart", "Task_BattleTransition", "Task_StartMenuHandleInput", "task50_startmenu",
         "Task_DrawFieldMessageBox", "Task_YesNoMenu_HandleInput", "Task_MultichoiceMenu_HandleInput",
@@ -930,6 +932,7 @@ class _Addr:
             "gControlsGuide_Text_Intro", "sControlsGuide_Pages2And3_Strings", "sPikachuIntro_Strings",
             "sMaleNameChoices", "sFemaleNameChoices", "sRivalNameChoices", "gOtherText_NewName", "gText_Boy",
             "gText_Girl", "gText_Controls", "gText_ABUTTONNext", "gText_ABUTTONNext_BBUTTONBack")}
+        self.main_menu_texts = {name: sym(name) for name in ("gText_NewGame", "gText_Continue", "gText_MysteryGift")}
         self.fn ={name: sym(name) | 1 for name in _DEBUG_NAMES}
         self.fn_names = {addr: name for name, addr in self.fn.items()}
 
@@ -2972,6 +2975,26 @@ def _intro_string(sig: _Signals, name: str, index: int | None = None) -> str | N
     return _string_at(sig, ptr, limit=320)
 
 
+MAIN_MENU_TYPES = {0: ("gText_NewGame",), 1: ("gText_Continue", "gText_NewGame"),
+                   2: ("gText_Continue", "gText_NewGame", "gText_MysteryGift")}
+"""The main menu's entries by ``tMenuType`` (src/main_menu.c: MAIN_MENU_NEWGAME, _CONTINUE, _MYSTERYGIFT)."""
+
+
+def _main_menu(sig: _Signals) -> ModeState:
+    """The main menu after the title screen (WP7.75; src/main_menu.c): CONTINUE, NEW GAME and MYSTERY GIFT as
+    ``tMenuType`` (task data[0]) lists them, the cursor at ``tCursorPos`` (data[1]); detail ``main_menu``, idle
+    while ``Task_HandleMenuInput`` takes keys and no fade runs. It had read as the new-game intro."""
+    data = sig.task("Task_MainMenuHandleInput")
+    if data is None:
+        return _state(OTHER, "main_menu", False, None, None, sig, "the main menu, not taking keys yet")
+    labels = [_string_at(sig, sig.a.main_menu_texts[n]) for n in MAIN_MENU_TYPES.get(data[0], ())]
+    cursor = data[1]
+    if not labels or None in labels or not 0 <= cursor < len(labels):
+        return _state(OTHER, "main_menu", False, None, None, sig, "the main menu, type %s cursor %s" % (data[0], cursor))
+    return _state(OTHER, "main_menu", not sig.fade, MENU, _column(sig, labels, cursor), sig,
+                  "the main menu, type %d" % data[0])
+
+
 def _new_game(sig: _Signals) -> ModeState:
     """The new-game intro (``CB2_NewGameScene``, src/oak_speech.c), from the CONTROLS pages to the
     closing scene (WP7.40). Its screens:
@@ -3925,6 +3948,33 @@ def read_mode(bridge, profile, *, menu: bool = False) -> ModeState:
     return ms
 
 
+QL_PLAYBACK_STATES = (2, 3)
+"""``gQuestLogState`` while "Previously on your quest" replays: QL_STATE_PLAYBACK, QL_STATE_PLAYBACK_LAST
+(include/constants/quest_log.h)."""
+QUEST_LOG_TEXT = ("Previously on your quest: the game is replaying earlier moments of your journey; nothing in "
+                  "the replay is happening now. A skips to the next scene, B ends the replay.")
+"""The replay's text (WP7.75). The keys are ``QL_HandleInput``'s and ``Task_WaitAtEndOfQuestLog``'s (src/quest_log.c)."""
+
+
+def in_quest_log(bridge, profile) -> bool:
+    """The quest log replays (``gQuestLogState`` 2 or 3) after Continue on a saved game: the game swaps a copy of
+    earlier moments into the save block, so place, bag and party read then are the replay's (WP2.10, WP7.75)."""
+    return bridge.read8(profile.symbol("gQuestLogState")) in QL_PLAYBACK_STATES
+
+
+def quest_log_mode(ms: ModeState) -> ModeState:
+    """A reading of the replay (WP7.75: Terra T14443 to T14447, after the end credits and Continue, read the
+    replay's moves as the player's: "entered Pokémon League - Bruno's Room. Since you were last here, (6,2) is
+    blocked now", and then its bag swap as 51 items gained): detail ``quest_log`` with ``QUEST_LOG_TEXT``, idle when
+    the field under it is, the replay's own text after it. ``facts.read_facts`` applies it when ``in_quest_log``
+    (``read_mode`` does not read ``gQuestLogState``, so the decoders' recorded reads still serve it)."""
+    from dataclasses import replace
+    debug = dict(ms.debug, why=f"quest log replay; under it: {ms.detail} ({ms.debug.get('why')})")
+    text = QUEST_LOG_TEXT if ms.text is None else f"{QUEST_LOG_TEXT}\n{ms.text}"
+    return replace(ms, mode=OTHER, detail="quest_log", waiting_for=MENU if ms.idle else None, text=text,
+                   debug=debug, menu=None)
+
+
 def is_demonstration(ms: ModeState) -> bool:
     """A battle the game plays by itself while the player watches: the old man's catching
     demonstration in Viridian City (BATTLE_TYPE_OLD_MAN_TUTORIAL) or a Pokédude battle
@@ -3972,6 +4022,11 @@ def _read_mode(bridge, profile, a: _Addr, menu: bool = False) -> ModeState:
         return _naming_screen(sig)
     if sig.is_(sig.cb2, "CB2_NewGameScene"):
         return _new_game(sig)
+    if sig.is_(sig.cb2, "CB2_TitleScreenRun", "CB2_InitTitleScreen", "CB2_Intro"):
+        # WP7.75: after the end credits' soft reset (Terra T14440) the title read as "the new game's introduction"
+        return _state(OTHER, "title_screen", False, None, None, sig, "the title screen or the opening scenes before it")
+    if sig.is_(sig.cb2, "CB2_MainMenu", "CB2_InitMainMenu"):
+        return _main_menu(sig)
     if sig.is_(sig.cb2, "CB2_PokedexScreen"):
         return _pokedex(sig)
     if sig.is_(sig.cb2, "CB2_EvolutionSceneUpdate"):

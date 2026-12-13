@@ -3104,6 +3104,10 @@ class Executor:
             left = _not_run_sentence(stop, *stopper, before, not_run, first)
             if left:
                 feedback += " " + left
+        replayed = _replay_feedback(feedback, start_facts, all_records, before)      # WP7.75
+        if replayed is not None:
+            feedback, note = replayed, None
+            details["quest_log"] = True
         result = ActResult(
             executed=tuple(ran),
             requested=len(buttons),
@@ -7326,6 +7330,28 @@ def _after_wipe(records: list[PressRecord], end: Facts) -> list[str]:
 
 NO_EFFECT = "It won't have any effect."
 """The party menu's message for an item that cannot be used on the Pokémon chosen (``gText_WontHaveEffect``)."""
+
+
+REPLAY_SENTENCE = ("The game replayed earlier moments of your journey (\"Previously on your quest\"); nothing in the "
+                   "replay happened now.")
+"""Said for an act that met the quest log's replay (WP7.75), in place of its map changes, ground, scene values,
+bag and party changes, which were the replay's copy of the save blocks (Terra T14443 to T14447)."""
+
+
+def _replay_feedback(feedback: str, start: Facts, records: list[PressRecord], end: Facts) -> str | None:
+    """The whole result of an act any reading of which was the quest log's replay (``data["replay"]``), or None:
+    the presses ("Pressed A"), ``REPLAY_SENTENCE``, and where the player is once the replay is over (WP7.75)."""
+    readings = [start] + [f for r in records for f in (r.before, r.after)] + [end]
+    if not any((getattr(f, "data", None) or {}).get("replay") for f in readings):
+        return None
+    head = feedback.split(":", 1)[0] if feedback.startswith("Pressed ") else None
+    out = (f"{head}. " if head and ":" in feedback else "") + REPLAY_SENTENCE
+    if (getattr(end, "data", None) or {}).get("replay"):
+        return out + " The replay is still running."
+    if not (getattr(end, "data", None) or {}).get("intro") and end.location:
+        return out + f" The replay is over: you are in {end.location}" + \
+            (", and you can move." if end.mode == OVERWORLD and end.mode_state.idle else ".")
+    return out
 
 
 def _no_effect_sentence(seen: Sequence[str], records: list[PressRecord], start: Facts, end: Facts,

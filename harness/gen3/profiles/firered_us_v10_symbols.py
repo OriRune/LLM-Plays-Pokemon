@@ -379,6 +379,10 @@ SYMBOLS = {
     "gText_JustOnePkmn":                                          (0x08418690, 0x20),  # g
     "gStorage":                                                   (0x020397B0, 0x4),  # g
     "sIsMonBeingMoved":                                           (0x02039822, 0x1),  # l
+    "Task_MainMenuHandleInput":                                   (0x0800CA54, 0x40),  # l Task_HandleMenuInput
+    "gText_NewGame":                                              (0x08415A6E, 0x9),  # g
+    "gText_Continue":                                             (0x08415A77, 0x9),  # g
+    "gText_MysteryGift":                                          (0x08415A97, 0xD),  # g
     "Task_PokeStorageMain":                                       (0x0808D2BC, 0x500),  # l
     "Task_OnBPressed":                                            (0x0808ECE4, 0x134),  # l
     "Task_OnCloseBoxPressed":                                     (0x0808EBB0, 0x134),  # l

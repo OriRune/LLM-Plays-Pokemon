@@ -67,6 +67,11 @@ def read_watch(bridge, profile) -> Watch | None:
     sb1 = bridge.read32(profile.symbol("gSaveBlock1Ptr"))
     if sb1 >> 24 != 0x02:
         return None
+    from harness.gen3.mode import before_world
+    if before_world(bridge, profile)[0] or bridge.read32(profile.symbol("gPokemonStoragePtr")) >> 24 != 0x02:
+        # WP7.75: no world yet (the title screen and main menu after the credits' soft reset, Terra T14442): the
+        # boxes are not read, so Continue's loaded boxes were not ~19 Pokémon "sent to the PC"
+        return None
     from harness.gen3.reader import Reader
     reader = Reader(bridge, profile)
     head = bridge.read_range(sb1, SB1_DYNAMIC_WARP + 3)
