@@ -119,3 +119,21 @@ def test_rom_the_tower_ghost_is_no_walk_cut_short_and_a_new_battle_is_not_the_ol
     assert "you got away from the battle, then walked 1 of 2 steps toward (11,16)" in r.feedback
     assert "a battle started (wild GHOST Lv 30)" in r.feedback
     assert "left the battle" not in r.feedback and "came out" not in r.feedback, r.feedback
+
+
+# --- item 27: a Pokémon placed on the box screen did not join ---------------------------------------------
+
+@pytest.mark.rom
+def test_rom_placing_a_carried_pokemon_in_a_box_is_not_a_catch(adapter, tmp_path):
+    """Terra T16001: on the box screen, A placed the Pikachu carried since an earlier act (MOVE) into BOX7, and the
+    result read "Pikachu joined your Pokémon and was sent to the PC, box "BOX7", because the party is full.": it was in
+    neither the party nor the boxes at the act's start because it was in the cursor (``sIsMonBeingMoved``)."""
+    from harness.core.interfaces import Button, Press
+    from harness.gen3.act_watch import read_watch
+    _resume(adapter, tmp_path, "terra_box_16000")
+    before = read_watch(adapter.bridge, adapter.profile)
+    assert before.carrying
+    r = _act(adapter, Press(Button.A))                                      # T16001
+    assert "joined your Pokémon" not in r.feedback, r.feedback
+    after = read_watch(adapter.bridge, adapter.profile)
+    assert not after.carrying and len(after.boxes) == len(before.boxes) + 1
