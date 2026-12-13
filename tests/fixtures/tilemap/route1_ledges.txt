@@ -19,5 +19,5 @@ v ledge: jump down over it from above; blocked from other sides
 S sign: cannot be walked onto; walking into it from below or above reads it, and so does A while facing it
 1: a person (blocks the way)
 The coordinates of everything marked are in the On screen line.
-On screen: 1 clerk (6,27), sign (9,31)
+On screen: 1 clerk (6,27) (wanders around), sign (9,31)
 Next to you: up (6,27) 1 clerk, down (6,29) open, left (5,28) open, right (7,28) open

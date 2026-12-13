@@ -19,5 +19,5 @@ X exit mat: stand on it and press DOWN
 1-4: people, one digit each (they block the way)
 a: an object (blocks the way)
 The coordinates of everything marked are in the On screen line.
-On screen: 1 professor (6,3), a item ball (8,4), 2 worker (2,9), 3 scientist (11,10), 4 scientist (3,11), exit mat (6,12); can be looked at with A: (8,8), (9,8), (4,8), (10,8), (3,8), (11,8), (2,8), (12,8), and 6 more
+On screen: 1 professor (6,3), a item ball (8,4), 2 worker (2,9) (wanders around), 3 scientist (11,10), 4 scientist (3,11), exit mat (6,12); can be looked at with A: (8,8), (9,8), (4,8), (10,8), (3,8), (11,8), (2,8), (12,8), and 6 more
 Next to you: up (7,7) open, down (7,9) open, left (6,8) open, right (8,8) can be looked at (blocked; A looks at it)

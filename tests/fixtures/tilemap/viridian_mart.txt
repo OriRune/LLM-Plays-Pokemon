@@ -17,5 +17,5 @@ C counter: talk across it
 X exit mat: stand on it and press DOWN
 1-3: people, one digit each (they block the way)
 The coordinates of everything marked are in the On screen line.
-On screen: 1 youngster (6,2), 2 clerk (2,3), 3 woman (9,6), exit mat (4,7); can be looked at with A: (4,1), (5,1), (2,1), (6,1), (1,4), (7,4), (7,1), (8,4), and 11 more
+On screen: 1 youngster (6,2) (wanders around), 2 clerk (2,3), 3 woman (9,6) (wanders around), exit mat (4,7); can be looked at with A: (4,1), (5,1), (2,1), (6,1), (1,4), (7,4), (7,1), (8,4), and 11 more
 Next to you: up (4,2) open, down (4,4) open, left (3,3) counter, right (5,3) open

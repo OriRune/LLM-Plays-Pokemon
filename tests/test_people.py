@@ -163,9 +163,9 @@ def test_pallet_town_townspeople_sign_and_mom(bridge, tmp_path):
     # WP7.12: what he said is kept with him, in the explored text and in the text map's "On screen"
     assert 'fat man (13,17) talked to, said "Technology is incredible!"; woman (5,15) not talked to yet' \
         in o.explored_text
-    assert '1 woman (5,15) not talked to yet, 2 fat man (13,17) said "Technology is incredible!", ' \
+    assert '1 woman (5,15) not talked to yet, 2 fat man (13,17) (wanders around) said "Technology is incredible!", ' \
         in adapter.last_map_memory_text                                 # WP7.13: in the memory's map only
-    assert "said" not in o.map_text and "1 woman (5,15), 2 fat man (13,17), " in o.map_text
+    assert "said" not in o.map_text and "1 woman (5,15), 2 fat man (13,17) (wanders around), " in o.map_text
     assert _talked(o) == ["talked:3.0:2"]
     o = _act(adapter, (A, 1))
     o = _act(adapter, (A, 1))                                           # the same man again: nothing new
