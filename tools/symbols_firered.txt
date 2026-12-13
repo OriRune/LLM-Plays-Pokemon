@@ -624,3 +624,6 @@ DrawSeagallopDestinationMenu
 sSeagallopDestStrings
 gText_Other
 sSpeciesToNationalPokedexNum
+gText_PokemonOnHook
+gText_NotEvenANibble
+gText_ItGotAway

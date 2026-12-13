@@ -229,3 +229,21 @@ def test_the_summary_says_b_goes_back(bridge):
     assert g.text.endswith("\n  CANCEL\nB goes back.") and "> GLARE" in g.text
     g.act("B")
     assert g.act("B") == "Pressed B: went back to the Pokémon submenu, cursor on SUMMARY."
+
+
+# --- 5 (item 52): the rod's texts ----------------------------------------------------------------------
+
+@pytest.mark.rom
+def test_fishing_texts_are_read(bridge):
+    """Terra T18275 (and T2930-2935, Luna T18738): "a message appeared" and no text, then START "the screen
+    changed" and "text is on the screen"."""
+    cast = ("START", "@BAG", "@KEY ITEMS", "@SUPER ROD", "@USE")
+    g = Game(bridge, "terra_fishing_18274")
+    for _ in range(3):
+        g.act(*cast)
+        assert g.text == "Not even a nibble…" and g.mode.detail == "dialog"
+        g.act("A")
+    g.act(*cast)
+    assert g.text == "A POKéMON's on the hook!"
+    assert g.act("START") == "Nothing changed after START: a text box was still on the screen."
+    assert g.act("A").startswith("Pressed A: a battle started (wild Horsea Lv 16)")

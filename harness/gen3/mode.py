@@ -657,7 +657,11 @@ TYPE_NAME_SIZE = 7              # gTypeNames[NUMBER_OF_MON_TYPES][TYPE_NAME_LENG
 
 # Constant messages the party menu prints from ROM (src/party_menu.c, DisplayPartyMenuMessage).
 ROM_MESSAGES = ("gText_WontHaveEffect", "gText_CantBeUsedOnPkmn", "gText_CantUseUntilNewBadge",
-                "gText_WhichMoveToForget")
+                "gText_WhichMoveToForget",
+                # WP2.30, the rod's texts (Fishing10, 12 and 13 in src/field_player_avatar.c). They lie one after the
+                # other in the ROM, the last first here: a printer that has drawn nothing yet points at its own start,
+                # which is also the end of the string before
+                "gText_ItGotAway", "gText_NotEvenANibble", "gText_PokemonOnHook")
 # How UP and DOWN move in the party menu (UpdatePartySelectionSingleLayout, src/party_menu.c):
 # slot by slot (the first Pokémon is on the left, the others down the right column), then
 # CANCEL, and from CANCEL back to the first. Said once under the list: it is not visible.

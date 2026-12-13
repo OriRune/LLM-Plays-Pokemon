@@ -562,4 +562,7 @@ SYMBOLS = {
     "sSeagallopDestStrings":                                      (0x083E161C, 0x20),  # l
     "gText_Other":                                                (0x08417C29, 0x6),  # g
     "sSpeciesToNationalPokedexNum":                               (0x08251FCA, 0x336),  # l
+    "gText_PokemonOnHook":                                        (0x0841CF8A, 0x1B),  # g
+    "gText_NotEvenANibble":                                       (0x0841CFA5, 0x15),  # g
+    "gText_ItGotAway":                                            (0x0841CFBA, 0xF),  # g
 }

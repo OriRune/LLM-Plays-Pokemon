@@ -14,6 +14,8 @@ without memory.
   and read "Nothing changed".
 * ``terra_zubat_16900``, ``terra_exeggcute_17500``: checkpoints in a wild battle, with and without the game's ball
   icon by the foe's name.
+* ``terra_fishing_18274``: turn 18250 and turns 18251 to 18274: on a pier with the Super Rod. T18275's cast read "a
+  message appeared" with no text, and T18276 "text is on the screen".
 """
 from __future__ import annotations
 
@@ -37,6 +39,7 @@ FIXTURES = (
     ("terra_ferry_21621", TERRA_2, 21600, 21621, None),
     ("terra_zubat_16900", TERRA_2, 16900, 16900, None),
     ("terra_exeggcute_17500", TERRA_2, 17500, 17500, None),
+    ("terra_fishing_18274", TERRA_2, 18250, 18274, None),
 )
 
 
