@@ -1441,6 +1441,15 @@ def read_sign(bridge, profile, facts) -> SignReading | None:
         return None
     if bridge.read8(profile.symbol("sMsgIsSignpost")) != 1:
         return None
+    # WP7.75: a person's script may draw its own message as a signpost (``signmsg``: the move tutors'
+    # EventScript_CanOnlyBeLearnedOnce, "This move can be learned only once. Is that okay?", Terra T15199), which sets
+    # the same mark. While a script for an object runs (``read_people``'s signal: the selected object is the last
+    # talked to), the text is that person's, not a sign's.
+    selected = bridge.read8(profile.symbol("gSelectedObjectEvent"))
+    if 0 < selected < OBJECT_EVENTS_COUNT:
+        obj = bridge.read_range(profile.symbol("gObjectEvents") + selected * OBJECT_EVENT_SIZE, OBJECT_EVENT_SIZE)
+        if obj[OBJ_ACTIVE] & 1 and obj[OBJ_LOCAL_ID] == bridge.read16(profile.symbol("gSpecialVar_LastTalked")):
+            return None
     s = facts.snapshot
     if s.facing not in DIRECTIONS:
         return None

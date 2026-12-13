@@ -207,6 +207,22 @@ def test_rom_moltres_caught_with_a_full_party_reaches_the_event_log(adapter, tmp
     assert "you caught a wild Moltres Lv 50, which was sent to the PC because your party was full" in events
 
 
+# --- item 31: a person's question drawn as a signpost is no sign ------------------------------------------
+
+@pytest.mark.rom
+def test_rom_the_tutors_once_only_question_is_not_stored_as_a_sign(adapter, tmp_path):
+    """Terra T15199: the Rock Slide tutor's "This move can be learned only once. Is that okay?" is printed by
+    ``EventScript_CanOnlyBeLearnedOnce`` after ``signmsg``, which sets ``sMsgIsSignpost``; the exploration memory kept it
+    as a sign at (2,29), the tutor's own tile, shown under "Signs read here" on 51 prompts."""
+    from harness.core.interfaces import Choose
+    _resume(adapter, tmp_path, "terra_tutor_15198")
+    m = adapter.explorer.maps["1.82"]
+    assert not m.signs
+    r = _act(adapter, Choose("YES"))                                        # T15199
+    assert r.seen_text == ("Which POKéMON should I teach\nROCK SLIDE?",)
+    assert not adapter.explorer.maps["1.82"].signs
+
+
 # --- item 18: the move to forget with each move's PP ---------------------------------------------------
 
 @pytest.mark.rom

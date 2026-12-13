@@ -16,6 +16,9 @@ them).
 * ``terra_moltres_14667``: TERRA_1212 ``turn_014650`` and turns 14651 to 14667: Mt. Ember Summit, Moltres caught with
   the Master Ball, the nickname question open, the party full; the run's T14668 answered NO, and the event log kept
   only "the bag no longer holds Master Ball".
+* ``terra_tutor_15198``: TERRA_1212 ``turn_015150`` and turns 15151 to 15198: Rock Tunnel B1F at (1,29) facing the
+  Rock Slide tutor (2,29), the first YES given; the run's T15199 answered YES to "This move can be learned only once.
+  Is that okay?" (``EventScript_CanOnlyBeLearnedOnce`` draws it with ``signmsg``), stored as a sign at (2,29).
 """
 from __future__ import annotations
 
@@ -39,6 +42,7 @@ FIXTURES = (
     ("luna_tower6f_14910", LUNA_1209 / "start" / "checkpoint.state", 0, -1),
     ("terra_box_16000", TERRA_1212 / "checkpoints" / "turn_016000.state", 0, -1),
     ("terra_moltres_14667", TERRA_1212 / "checkpoints" / "turn_014650.state", 14651, 14667),
+    ("terra_tutor_15198", TERRA_1212 / "checkpoints" / "turn_015150.state", 15151, 15198),
 )
 
 
