@@ -1644,12 +1644,14 @@ def _entry_sections(shown: Sequence[Entry], others: Sequence[Entry], known_title
     ]
 
 
-def _place_notes_section(knowledge: KnowledgeBase, place: str | None,
-                         claims: ClaimChecker | None = None) -> tuple[str, str]:
+def _place_notes_section(knowledge: KnowledgeBase, place: str | None, claims: ClaimChecker | None = None,
+                         spots: Mapping[str, str] | None = None) -> tuple[str, str]:
     """The notes on the place the player is in, numbered as ``drop_place_notes`` takes them.
     Called only under ``place_notes`` (which needs ``ram_facts``: the place is read from RAM). ``claims``: a
-    note holding a negative route claim gets its line under it (WP8.38), about the note's place first."""
-    lines = [f"{i}. {n.text} (turn {n.turn})" + _claim_note(claims, "place_note", n.text, n.text, f"note {i}",
+    note holding a negative route claim gets its line under it (WP8.38), about the note's place first.
+    ``spots`` (under ``goal_check``): a note's text to what the adapter says is at its coordinates now, on a line
+    under it as under a goal (WP8.59)."""
+    lines = [f"{i}. {n.text} (turn {n.turn}){_goal_note(spots, n.text)}" + _claim_note(claims, "place_note", n.text, n.text, f"note {i}",
                                                             written=place, turn=n.turn, about=place, indent="   ")
              for i, n in enumerate(knowledge.place_notes(place), start=1)]
     return ("place_notes", _section(PLACE_NOTES_TITLE, "\n".join(lines) or NONE_MARKER))
@@ -1881,6 +1883,7 @@ def build_prompt(
     plan: NextPlan | None = None,
     plan_missing: bool = False,
     goal_notes: Mapping[str, str] | None = None,
+    place_spots: Mapping[str, str] | None = None,
     explore_offer: int | None = None,
     tips: Sequence[Tip] | None = None,
     recaps: Sequence[str] = (),
@@ -1952,6 +1955,7 @@ def build_prompt(
 
     ``goal_notes`` maps a goal or side goal to what the adapter says is at its coordinates now
     (``Adapter.spot_of``; the loop asks on every prompt): shown under the goal only with ``goal_check``.
+    ``place_spots`` is the same for the notes on this place, by the note's text (WP8.59), with ``goal_check`` too.
     ``Observation.events_text`` is shown before the goals only with ``event_log``.
 
     ``escalation`` is the stuck detector's ``Escalation`` on a turn where notices were ignored (None
@@ -2056,7 +2060,8 @@ def build_prompt(
         if getattr(switches, "recap", False) and recaps:
             _insert_after_goals(head, ("recap", _section(RECAP_TITLE, "\n".join(recaps))))
         if switches.place_notes:
-            head.append(_place_notes_section(kb, observation.location, claims))
+            head.append(_place_notes_section(kb, observation.location, claims,
+                                             place_spots if switches.goal_check and switches.ram_facts else None))
 
     turns = _history_lines(shown, switches, config.prompt.history_text_tokens, comments=comments_shown,
                            reasoning_turns=config.prompt.reasoning_turns,
@@ -2656,6 +2661,7 @@ def build_reflection_prompt(
     reason: ReflectionReason,
     turn: int | None = None,
     goal_notes: Mapping[str, str] | None = None,
+    place_spots: Mapping[str, str] | None = None,
     review: GoalReviewContext | None = None,
     tips: Sequence[Tip] | None = None,
     game_knowledge: str | None = None,
@@ -2740,7 +2746,8 @@ def build_reflection_prompt(
     if getattr(switches, "intent", False) and switches.knowledge_base and step_text and step_text.strip():
         _insert_after(body, "goals", ("step", _section(STEP_TITLE, clean_line(step_text))))
     if switches.place_notes:
-        body.append(_place_notes_section(knowledge, observation.location, claims))
+        body.append(_place_notes_section(knowledge, observation.location, claims,
+                                         place_spots if switches.goal_check and switches.ram_facts else None))
     if review_on:
         task = _REFLECTION_TASK_ESCALATION_REVIEW if escalated else _REFLECTION_TASK_REVIEW_HEAD
         task += _review_task(knowledge, review, switches.side_goals)

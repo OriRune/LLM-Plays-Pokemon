@@ -230,11 +230,11 @@ def test_rom_already_there_names_the_place(bridge):
     adapter = _adapter(bridge, "e4b_turn150.state")
     _act(adapter, WalkTo(4, 8))
     r, _, _ = _act(adapter, WalkTo(4, 8))
-    assert r.feedback == "You are already at (4,8) in Pallet Town."
+    assert r.feedback == "You are already at (4,8) in Pallet Town (open ground)."
     adapter = _adapter(bridge, "e4b_turn200.state")
     o = adapter.observe()
     assert o.location == "Pallet Town - your house 1F" and (o.facts["x"], o.facts["y"]) == (4, 8)
     r, _, at = _act(adapter, WalkTo(4, 7))       # the sign's tile outside is open ground in here
     assert at[:2] == (4, 7) and r.feedback == "Walked 1 step to (4,7)."
     r, _, _ = _act(adapter, WalkTo(4, 7))
-    assert r.feedback == "You are already at (4,7) in Pallet Town - your house 1F."
+    assert r.feedback == "You are already at (4,7) in Pallet Town - your house 1F (open ground)."

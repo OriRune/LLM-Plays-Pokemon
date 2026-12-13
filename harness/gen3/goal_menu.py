@@ -29,7 +29,7 @@ place as a whole, with no coordinate).
 from __future__ import annotations
 
 import re
-from typing import Any, Sequence
+from typing import Any, Iterable, Sequence
 
 NO_WAY = "no way found from here"
 NOT_REACHED = "not reached by any way you have used"
@@ -236,10 +236,29 @@ def candidate_pool(target: dict[str, Any] | None, asked: dict[str, Any] | None,
     return [c for c in (target, asked) if c is not None] + rest
 
 
+ROOM_SIZE = 16
+"""A room is small up to this many tiles each way: about what one screen (15 by 11) shows."""
+
+
+def is_small_room(width: int, height: int, closed: Iterable[str]) -> bool:
+    """A place no other map connects to on any side (``MapMemory.closed``), at most ``ROOM_SIZE`` each way."""
+    return set(closed) >= {"up", "down", "left", "right"} and 0 < width <= ROOM_SIZE and 0 < height <= ROOM_SIZE
+
+
+def _room_floor(c: dict[str, Any]) -> bool:
+    """A patch of floor not walked, part of a side, or how far the place goes."""
+    return c["kind"] == "side" or (c["kind"] == "target" and c["coord"] is not None
+                                   and (c["text"].endswith(": ground you have not walked") or ": part of the " in c["text"]))
+
+
 def goal_candidates(*, target: str | None, asked: str | None, untried: str | None, location: str | None,
-                    prompt_text: str, reach_text: bool) -> list[dict[str, Any]]:
+                    prompt_text: str, reach_text: bool, small_room: bool = False) -> list[dict[str, Any]]:
     """Every goal sentence the three texts give, in the order they are offered (``candidate_pool``). The
     caller passes None for a text its switch does not show; ``reach_text``: ``untried`` is the planner's
-    list (``Observation.untried_reach_text``)."""
-    return candidate_pool(target_candidate(target, location, prompt_text), asked_candidate(asked),
+    list (``Observation.untried_reach_text``). ``small_room`` (``is_small_room`` of ``location``): its floor
+    candidates are marked ``last``, so the core offers one only when there is nothing else (WP8.59: Gemma E4B was
+    offered "Go to (4,3) in Pallet Town - your house 2F: ground you have not walked" first at T51, then "(1,4)" at
+    T111, took both and stayed upstairs to T178, with the town's unseen north second on the list; Dec 13, 2026)."""
+    pool = candidate_pool(target_candidate(target, location, prompt_text), asked_candidate(asked),
                           untried_candidates(untried, location, prompt_text, reach_text))
+    return [{**c, "last": True} if small_room and _room_floor(c) else c for c in pool]

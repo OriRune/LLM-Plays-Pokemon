@@ -969,7 +969,7 @@ from harness.gen3.places import PlaceGuide, is_edge, is_walk
 from harness.gen3.tilemap import (AVATAR_FLAG_BIKE, AVATAR_FLAG_SURFING, AVATAR_FLAGS, AVATAR_OBJECT_ID, COUNTER, DOOR,
                                   MAP_OFFSET, OBJ_CURRENT, OBJ_MAP_GROUP, OBJ_MAP_NUM, OBJ_CURRENT_BEHAVIOR, OBJ_FACING, OBJ_FLAGS0, OBJ_GRAPHICS_ID,
                                   OBJ_LOCAL_ID, OBJECT_EVENTS_COUNT, OBJECT_EVENT_SIZE, PRESS_WARP, SPIN_STOP, STEP_WARP, _JUMP_FROM, _behaviors,
-                                  _field_tables, blocked_note, facing_note, flash_level, mover_at, object_at, object_word,
+                                  _field_tables, blocked_note, facing_note, flash_level, mover_at, object_at, object_word, underfoot_words,
                                   on_tile_words,
                                   way_back_exit, STAND_ON_WORDS, VIEW_DOWN, VIEW_LEFT, VIEW_RIGHT, VIEW_UP)
 from harness.gen3.act_watch import elevator_sentence, pc_sentences, read_watch
@@ -1603,6 +1603,7 @@ class WalkRun:
     over_stop_words: str | None = None    # what stopped the player there, as the memory says it (at plan time)
     plain: bool = False                   # plans avoid nothing (a detour whose avoiding way was over its cap)
     place: str | None = None              # the location label where the walk began (WP7.21: "already at ... in X")
+    underfoot: str | None = None          # a walk_to the tile already stood on: what that tile is (WP8.59)
     target_note: str | None = None        # a walk_to that ended beside its target: what that tile is (WP7.21)
     moved: tuple[int, int] | None = None  # the person walked to moved off the target: where to (WP2.17)
     lost: tuple[int, int] | None = None   # ... and moved on to this tile, where no way beside them was found
@@ -2689,6 +2690,7 @@ class Executor:
         skipped: list[int] = []     # repeats of a blocked move that were dropped to reach an A, B, START or SELECT
         note: str | None = None     # ActResult.blocked_note: what stopped the last blocked move (see "Notes on the map")
         note_tile: tuple[int, int] | None = None   # the tile that note is about
+        note_from_a = False         # ... and it is what an A that did nothing met (``facing_note``)
         # The leading run of direction presses, where the act started, for walking around a block.
         lead = 0
         for b, _ in buttons:
@@ -2718,6 +2720,7 @@ class Executor:
                 # it as auto-advance would at the end of the act, then run the item (see "Text paged
                 # before an item").
                 p = PagedRun(index, len(records))
+                from_map = (before.snapshot.map_group, before.snapshot.map_num)
                 before, auto_p, p.records, cleared = self._auto_advance(before, cleared, log, settles)
                 unreadable += auto_p["unresolved"]
                 p.ended, p.detail = auto_p["ended"], auto_p["detail"]
@@ -2725,6 +2728,11 @@ class Executor:
                 p.boxes, counted = len(log.done) - counted, len(log.done)
                 pagings.append(p)
                 timeline.append(p)
+                if (before.snapshot.map_group, before.snapshot.map_num) != from_map:
+                    # WP8.59: the text led to another place (YES to the Safari Zone's clerk, then a walk_to the
+                    # tile (4,1) of the room just left: Terra T17563): as any map change, it ends the act
+                    stop, cut_from = MAP_CHANGED, index
+                    break
             item_start = before
             if isinstance(button, TypeName):
                 t = TypeRun(len(types), run, button.text)
@@ -2902,11 +2910,17 @@ class Executor:
             if event == BLOCKED:
                 note = self._blocked_note(button, after)
                 note_tile = _facing_tile(after)
+                note_from_a = False
             elif button == Button.A and _did_nothing_in_field(records[-1]) and \
                     (note is None or note_tile != _facing_tile(after)):
                 # An A at the tile a block was just explained for keeps that explanation.
                 note = facing_note(self.bridge, self.profile, after.mode_state, names=self._names()) or note
-                note_tile = _facing_tile(after)
+                note_tile, note_from_a = _facing_tile(after), True
+            elif button == Button.A and note is not None and not _did_nothing_in_field(records[-1]):
+                # WP8.59: this A opened something, so what an earlier A met is no longer the end of it (Terra T16250
+                # found an Ultra Ball with its fifth A and was told "Nothing to interact with: ... (17,21)", and then
+                # stored the ball at (17,21)); nor is A still to be pressed to Surf (Luna T42516).
+                note = None if note_from_a else note.replace(SURF_PRESS, "")
             before = after
             if event is not None and event != BLOCKED and early is None and index < lead - 1 \
                     and _sign_read_before(records[-1], reads0):
@@ -2980,7 +2994,8 @@ class Executor:
             if cut_from is None:
                 cut_from = index + 1
             not_run = len({r for _, r in buttons[cut_from:]} - {r for _, r in buttons[:cut_from]})
-            stopper = (timeline[-1] if timeline else None, item_start, before)
+            last = next((t for t in reversed(timeline) if not isinstance(t, PagedRun)), None)
+            stopper = (last or (timeline[-1] if timeline else None), item_start, before)
         last_item = timeline[-1] if timeline else None
         if type(last_item) is WalkRun and last_item.target_note:
             # The act ended with a walk that stopped beside a tile that cannot be stood on: what that
@@ -3329,7 +3344,7 @@ class Executor:
         note = blocked_note(self.bridge, self.profile, button.value.lower(), facts.mode_state, names=self._names(),
                             entered=bool(dx or dy) and tile in (self._last_trail or ()))
         if note is not None and note.startswith("Water is in the way") and surf_usable(facts):
-            note += " You face it now: press A to Surf."
+            note += SURF_PRESS
         again = self._regrown(facts, tile) if (dx or dy) else None
         if note is not None and again:
             note += " " + again
@@ -3837,6 +3852,8 @@ class Executor:
             again = self._regrown(before, tuple(walk.aim))
             if walk.target_note and again:
                 walk.target_note += " " + again
+        if not walk.steps and route.kind == "arrive" and type(walk) is WalkRun:
+            walk.underfoot = underfoot_words(self.bridge, self.profile, before.mode_state)
         return before, cleared, None
 
     def _explore(self, ex: ExploreRun, index: int, before: Facts, cleared: bool, log: TextLog,
@@ -6389,7 +6406,8 @@ def _plain_walk_phrase(w: WalkRun) -> str:
         if n == 0:
             if w.kind == "warp" and then:      # the only press went through it: no step was walked
                 return f"went through {t}{then}"
-            return f"you are already at {t}{_in_place(w)}{then}"
+            what = f" ({w.underfoot})" if w.underfoot else ""
+            return f"you are already at {t}{_in_place(w)}{what}{then}"
         return f"walked {steps} to {t}{then}"
     if w.ended == "stopped":
         if n == 0:
@@ -6836,9 +6854,13 @@ def _not_run_sentence(event: str | None, item, start: Facts, at_stop: Facts, end
     choose that chose something (``_cut_sentence`` speaks for it) or when nothing was left."""
     if n < 1 or item is None:
         return None
-    if isinstance(item, ChooseRun) and event != CHOICE_FAILED:
+    if isinstance(item, ChooseRun) and event not in (CHOICE_FAILED, MAP_CHANGED):
         return None
-    if isinstance(item, PressRecord):
+    if isinstance(item, ChooseRun):
+        label = item.label or item.name      # the text it led to was paged and ended in another place (WP8.59)
+    elif isinstance(item, PagedRun):
+        label = "the text"
+    elif isinstance(item, PressRecord):
         label = item.button.value
     elif isinstance(item, DetourRun):
         label = "the walk around the block"
@@ -7136,6 +7158,7 @@ def surf_usable(facts: Facts) -> bool:
                for m in getattr(facts, "party", None) or ())
 
 
+SURF_PRESS = " You face it now: press A to Surf."
 SURF_HINT = "To go on over the water, face it and press A to Surf."
 """Said after a walk that stopped at a shore its way goes on from over water (WP7.64)."""
 

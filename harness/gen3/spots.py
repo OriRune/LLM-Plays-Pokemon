@@ -668,6 +668,9 @@ class Spotter:
             tagged = next((o for o in self.ex.maps.values() if o.name == about), None)
             if fits(tagged):
                 return tagged, False
+        elif stamped == self.m.name and here and all(s.feature for s in here):
+            # a place note ("The mat at (6,12) leads to Pallet Town"): written here, about what is here (WP8.59)
+            return None, True
         o = self._named_place(text, stamped)
         if o is not None and o.key == self.key:
             return None, True   # "Talk to the gentleman at (12,5) in Viridian City", in Viridian City

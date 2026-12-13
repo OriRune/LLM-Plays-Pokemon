@@ -9,6 +9,13 @@ without the keys of ``DROP`` and with only the maps named here, so it stays smal
 * ``terra_safari_17484``: TERRA ``turn_017450`` played to turn 17484: the Safari Zone, a wild Parasect after two balls;
   the run's T17485 prompt said "You have been in this exact situation 3 times recently ... Already tried from here:
   choose "BALL". Try something different." and the reply was ROCK.
+* ``ornith_route1``: Ornith 9B's game ``20261213-051337`` at the end of T234: on Route 1's (16,13), open ground, with
+  the place note "The lab exit door at (16,13) leads back to Pallet Town" written there at T231.
+* ``ornith_pallet_edge``: ``20261213-062622`` at the end of T288: on Pallet Town's north edge, (12,0), used 14 times.
+* ``e4b_stairs``: Gemma E4B's ``20261213-012202`` at the end of T156: beside the house's side stairs (10,2), facing them.
+* ``terra_beach``: TERRA's earlier part ``20261212-165830`` at the end of T16249: Treasure Beach (19,22).
+* ``terra_gate``: TERRA at the end of T17562: the Safari Zone clerk's YES/NO.
+* ``luna_shore``: ``20261212-224507`` at the end of T42515: Route 23 (10,78), beside the water.
 * ``safari_records.json``: what the fingerprint reads of the records of TERRA T17478 to T17490 (``tests/test_wp859.py``).
 """
 from __future__ import annotations
@@ -24,13 +31,24 @@ sys.path.insert(0, str(ROOT))
 
 _RUNS = ROOT / "runs" if (ROOT / "runs").is_dir() else ROOT.parents[2] / "runs"     # a worktree has no runs/
 TERRA = _RUNS / "20261212-224510_gpt-6.1-terra_resume_full" / "trial_1"
+ORNITH = _RUNS / "20261213-051337_Ornith-1.5-9B-Q4_K_M_open_run_text_only" / "trial_1"
+ORNITH2 = _RUNS / "20261213-062622_Ornith-1.5-9B-Q4_K_M_open_run_text_only" / "trial_1"
+E4B = _RUNS / "20261213-012202_gemma-4-E4B-it-Q4_0_open_run_full" / "trial_1"
+TERRA0 = _RUNS / "20261212-165830_gpt-6.1-terra_resume_full" / "trial_1"
+LUNA = _RUNS / "20261212-224507_gpt-6-luna_resume_full" / "trial_1"
 OUT = ROOT / "tests" / "fixtures" / "wp859"
-DROP = ("transcript", "clues", "learned", "remedies", "events", "battle_record")
+DROP = ("arrivals", "save_points", "transcript", "clues", "learned", "remedies", "events", "battle_record")
 DROP_MEMORY = ("stays", "targets", "live_blocks", "retired", "regions")     # keys the memory loads without
 
 # name, trial, checkpoint, first turn played, last turn played (last < first: the checkpoint as it is), maps kept
 FIXTURES = (
     ("terra_safari_17484", TERRA, "turn_017450", 17451, 17484, ("1.63",)),
+    ("ornith_route1", ORNITH, "turn_000200", 201, 234, ("3.0", "3.19", "4.3")),
+    ("ornith_pallet_edge", ORNITH2, "turn_000250", 251, 288, ("3.0", "3.19")),
+    ("terra_beach", TERRA0, "turn_016200", 16201, 16249, ("3.46",)),
+    ("terra_gate", TERRA, "turn_017550", 17551, 17562, ("11.0", "3.7")),
+    ("luna_shore", LUNA, "turn_042500", 42501, 42515, ("3.42",)),
+    ("e4b_stairs", E4B, "turn_000150", 151, 156, ("4.0", "4.1")),
 )
 RECORDS = (("safari_records", TERRA, 17478, 17490),)
 

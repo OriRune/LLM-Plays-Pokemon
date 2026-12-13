@@ -2,6 +2,7 @@
 
 States and records are built by ``tools/build_wp859_fixtures.py`` from the Terra, Luna and small-model games."""
 import json
+import re
 import shutil
 from pathlib import Path
 from types import SimpleNamespace as NS
@@ -14,6 +15,18 @@ from harness.core.stuck import StuckDetector
 from harness.gen3.facts import fingerprint
 
 FIX = Path(__file__).parent / "fixtures" / "wp859"
+
+
+def wp859_old_words(text):
+    """A result, note or explored text of this package in the words of the runs logged before it."""
+    if not isinstance(text, str):
+        return text
+    text = re.sub(r"(already at \(-?\d+,-?\d+\)(?: in [^(,.]+(?:\([^()]*part\))?)?) "
+                  r"\((?:open ground|tall grass|stairs or an entrance|stairs|an exit mat)(?:: press [A-Z]+ to use it)?\)",
+                  r"\1", text)
+    text = re.sub(r"(is (?:stairs|an exit mat)): stand on (?:this tile|it) and press [A-Z]+\.", r"\1.", text)
+    text = re.sub(r" in the next place(?:: press [A-Z]+ to cross into it)?\.", ".", text)
+    return re.sub(r"(you stand at \(\d+,\d+\)): [A-Z]+ crosses it", r"\1", text)
 
 
 @pytest.fixture(scope="module")
@@ -253,3 +266,141 @@ def test_the_loop_tells_the_model_an_example_was_not_kept(tmp_path):
     assert f'"{morning}" is an example from the rules' in last_user_text(model.of("turn")[2])
     assert recs[2].extra["reflection"]["examples_dropped"] == [morning]
     assert json.loads(trial.knowledge_path.read_text())["goals"] == ["reach the end"]
+
+
+# ---- item 62: what is at a place note's coordinates; what the tile already stood on is -------------------------------
+
+LAB_NOTE = "The lab exit door at (16,13) leads back to Pallet Town"
+
+
+def test_a_place_note_says_what_is_at_its_coordinates_under_goal_check(tmp_path):
+    from harness.core.memory import KnowledgeBase
+    from harness.core.prompt import build_prompt
+    from tests.test_prompt import M_LOC, make_config, make_history, observation
+    kb = KnowledgeBase()
+    kb.add_place_note(M_LOC, LAB_NOTE, 231)
+    kb.add_place_note(M_LOC, "Nobody here sells anything.", 232)
+    for check in (True, False):
+        config = make_config("full", knowledge_base=True, notes=False, place_notes=True, goal_check=check)
+        text = build_prompt(config, "", observation(), "", make_history(config), None, knowledge=kb,
+                            place_spots={LAB_NOTE: "Here in X, (16,13) is open ground."}).text
+        lines = f"1. {LAB_NOTE} (turn 231)\n     (Here in X, (16,13) is open ground.)\n2. Nobody here sells anything. (turn 232)"
+        assert (lines in text) is check and LAB_NOTE in text
+
+
+@pytest.mark.rom
+def test_rom_a_wrong_place_note_and_the_tile_already_stood_on(adapter, tmp_path):
+    """Ornith 9B wrote the note on Route 1 at T231, saw it on 35 prompts and walked 38 steps to that tile."""
+    seen = _resume(adapter, tmp_path, "ornith_route1")
+    assert adapter.spot_of(LAB_NOTE, about=None, written=seen.location, reach=True) == (
+        "In Pallet Town, (16,13) is a door to Pallet Town - Professor Oak's Lab, used 65 times. "
+        "Here in Route 1, (16,13) is where you are standing.")
+    result = _act(adapter, [{"walk_to": [16, 13]}, {"button": "A"}])
+    assert result.feedback == "You are already at (16,13) in Route 1 (tall grass), then nothing changed."
+    assert wp859_old_words(result.feedback) == "You are already at (16,13) in Route 1, then nothing changed."
+
+
+@pytest.mark.rom
+def test_rom_a_right_place_note_is_read_where_it_was_written(adapter, tmp_path):
+    here = _resume(adapter, tmp_path, "ornith_pallet_edge").location
+    note = adapter.spot_of("The door at (16,13) leads to Route 1", about=None, written=here, reach=True)
+    assert here == "Pallet Town" and "it is a door to" in note and "In Route 1" not in note
+
+
+# ---- items 45 and 58: stairs and the edge of a place say the press that uses them ------------------------------------
+
+@pytest.mark.rom
+def test_rom_a_facing_stairs_says_how_they_are_used(adapter, tmp_path):
+    """Gemma E4B pressed A at them on 14 turns and was told only "... (10,2), is stairs."."""
+    _resume(adapter, tmp_path, "e4b_stairs")
+    note = _act(adapter, [{"button": "A"}]).blocked_note
+    assert note == ("Nothing to interact with: the tile in front of you, (10,2), is stairs: stand on this tile and press "
+                    "RIGHT.")
+    assert wp859_old_words(note) == "Nothing to interact with: the tile in front of you, (10,2), is stairs."
+
+
+@pytest.mark.rom
+def test_rom_on_an_edge_that_leads_on_the_press_that_crosses_it_is_said(adapter, tmp_path):
+    """Ornith 9B, T288 and T295 to T300: on (12,0), told nothing of UP."""
+    seen = _resume(adapter, tmp_path, "ornith_pallet_edge")
+    edge = "- north edge at x=12..13: leads to Route 1, used 14 times; you stand at (12,0)"
+    assert f"{edge}: UP crosses it\n" in seen.explored_reach_text + "\n"
+    assert f"{edge}\n" in wp859_old_words(seen.explored_reach_text) + "\n"
+    note = _act(adapter, [{"button": "A"}]).blocked_note
+    assert note == ("Nothing to interact with: the tile in front of you, (12,-1), is tall grass in the next place: press "
+                    "UP to cross into it.")
+    assert wp859_old_words(note) == "Nothing to interact with: the tile in front of you, (12,-1), is tall grass."
+    assert "crossing into Route 1" in _act(adapter, [{"button": "UP"}]).feedback
+
+
+# ---- item 44: a small room's floor is no goal while there is another -------------------------------------------------
+
+def test_the_goal_menu_offers_a_rooms_floor_only_when_nothing_else_is():
+    """Gemma E4B, T51 (20261213-012202): offered and took "Go to (4,3) in ... your house 2F", and stayed upstairs."""
+    from harness.core.goal_menu import Candidate, choose_candidates
+    from harness.gen3.goal_menu import goal_candidates, is_small_room
+    room = "Pallet Town - your house 2F"
+    target = "Ground you have not walked: (4,3), 10 steps from here (west of you)."
+    untried = ("How far this place goes to the south has not been seen. Elsewhere, nearest first: in Pallet Town (through "
+               "2 exits): 3 signs not read, the north, south and east not seen.")
+    town = "Go to Pallet Town: 3 signs not read, the north, south and east not seen"
+    floor = [f"Go to (4,3) in {room}: ground you have not walked", f"Find how far {room} goes to the south"]
+
+    def offered(untried, **kw):
+        prompt = f"{target}\n{untried}"
+        items = goal_candidates(target=target, asked=None, untried=untried, location=room, prompt_text=prompt,
+                                reach_text=True, **kw)
+        kept, dropped = choose_candidates([Candidate.from_json(i) for i in items], prompt, [])
+        return [c.text for c in kept], {d["why"] for d in dropped}
+
+    assert offered(untried) == ([floor[0], town, floor[1]], set())
+    assert offered(untried, small_room=True) == ([town], {"offered only when nothing else is"})
+    assert offered("", small_room=True)[0] == floor[:1]          # nothing else: the floor it is
+    four = {"up", "down", "left", "right"}
+    assert is_small_room(12, 9, four) and not is_small_room(12, 9, {"up"})          # a room; a small route
+    assert not is_small_room(40, 20, four)                                          # a floor of Silph Co.
+
+
+@pytest.mark.rom
+def test_rom_the_adapter_knows_a_small_room(adapter, tmp_path):
+    here = _resume(adapter, tmp_path, "e4b_stairs").location
+    target = "Ground you have not walked: (4,3), 10 steps from here (west of you)."
+    ask = dict(target=target, asked=None, untried=None, prompt_text=target, reach_text=True)
+    assert [c.get("last") for c in adapter.goal_candidates(location=here, **ask)] == [True]
+    assert [c.get("last") for c in adapter.goal_candidates(location="Route 1", **ask)] == [None]
+
+
+# ---- items 37, 32 and 40: what a later press of the act made of it ---------------------------------------------------
+
+@pytest.mark.rom
+def test_rom_an_earlier_as_note_is_dropped_when_a_later_a_opened_something(adapter, tmp_path):
+    """Terra T16250: the fifth A found an Ultra Ball at (15,22); the note was of (17,21), where the model then
+    stored the ball."""
+    _resume(adapter, tmp_path, "terra_beach")
+    press = [{"button": b} for b in ("DOWN", "A", "LEFT", "A", "LEFT", "A", "UP", "A", "LEFT", "A")]
+    _, result = _resume(adapter, tmp_path, "terra_beach"), _act(adapter, press)
+    assert "Bag gained Ultra Ball x1." in result.feedback and result.blocked_note is None
+    _resume(adapter, tmp_path, "terra_beach")
+    assert "(17,21), is open ground" in _act(adapter, press[:8]).blocked_note     # nothing opened: the note stays
+
+
+@pytest.mark.rom
+def test_rom_the_press_that_surfs_is_not_asked_for_again(adapter, tmp_path):
+    """Luna T42516: "DOWN, A" at the water, the question up, and the note said "press A to Surf"."""
+    _resume(adapter, tmp_path, "luna_shore")
+    result = _act(adapter, [{"button": "DOWN"}, {"button": "A"}])
+    assert "a yes/no question appeared" in result.feedback
+    assert result.blocked_note == "Water is in the way at (10,79): it cannot be walked on."
+    _resume(adapter, tmp_path, "luna_shore")
+    assert _act(adapter, [{"button": "DOWN"}]).blocked_note.endswith("You face it now: press A to Surf.")
+
+
+@pytest.mark.rom
+def test_rom_a_choose_whose_text_led_to_another_place_ends_the_act(adapter, tmp_path):
+    """Terra T17563: YES at the Safari Zone's desk, then a walk_to a tile of the room just left ran in the Zone."""
+    _resume(adapter, tmp_path, "terra_gate")
+    result = _act(adapter, [{"choose": "YES"}, {"walk_to": [4, 1]}])
+    assert result.feedback.startswith(
+        "Answered YES, then the text was advanced for you (5 boxes) and entered Safari Zone - Center.")
+    assert result.feedback.endswith("The place changed after YES, so the action you sent after it was not run.")
+    assert result.stop_event == "map_changed" and result.details["not_run"] == 1 and "walks" not in result.details

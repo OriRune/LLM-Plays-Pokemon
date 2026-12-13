@@ -5175,6 +5175,8 @@ def _exit_mark(g: _Group, way: Way | None, at: tuple[int, int] | None = None) ->
     if g.untried and g.kind in _USE_WORDS:
         press = way.press if g.kind != K_EDGE else g.direction
         text += ", then " + _USE_WORDS[g.kind].format(str(press).upper())
+    elif g.kind == K_EDGE and not n:     # used before: standing on it, the press is said too (WP8.59)
+        text += f": {str(g.direction).upper()} crosses it"
     return text
 
 

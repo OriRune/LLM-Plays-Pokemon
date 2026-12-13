@@ -1748,6 +1748,7 @@ class _Trial:
         self._last_location = observation.location
         self.adapter_text = self.adapter.prompt_text()
         goal_notes = self._goal_notes()
+        place_spots = self._place_spots(observation.location)   # as the goal notes, for the place notes (WP8.59)
         game_knowledge = self._game_knowledge()   # asked every turn, shown under help.game_knowledge (WP8.33)
         battle_record = self._battle_record(turn)  # asked every turn, shown under help.battle_record (WP8.45)
         catch_facts = self._catch_facts(turn)      # asked every turn, shown under help.catch_facts (WP8.53)
@@ -1801,7 +1802,7 @@ class _Trial:
             escalation=escalation,
             plan=plan,
             plan_missing=plan_missing,
-            goal_notes=goal_notes,
+            goal_notes=goal_notes, place_spots=place_spots,
             memory_feedback=self.feedback if said_shown else None,   # memory matched without the said line
             explore_offer=explore_offer,
             tips=[e.tip for e in tips_now],
@@ -1896,6 +1897,8 @@ class _Trial:
         record.extra["route_text"] = observation.route_text  # logged whatever visit_record says
         if goal_notes:
             record.extra["goal_notes"] = goal_notes  # logged whatever goal_check says
+        if place_spots:
+            record.extra["place_spots"] = place_spots  # likewise
         if claims is not None and claims.found:
             record.extra["claims"] = claims.to_json()  # logged whatever claim_check says (WP8.38)
         if claims is not None and claims.persons:
@@ -2754,18 +2757,29 @@ class _Trial:
         without it. Asked on every prompt whatever the switches say (``build_prompt`` shows it only under
         ``goal_check``). A missing method or any failure gives nothing; it must read
         only, never step the game."""
-        spot_of = getattr(self.adapter, "spot_of", None)
-        if spot_of is None or self.knowledge is None:
+        if getattr(self.adapter, "spot_of", None) is None or self.knowledge is None:
             return {}
-        notes: dict[str, str] = {}
         stamps = [(g, self.knowledge.goal_stamp(g)) for g in self.knowledge.goals]
         stamps += [(g, self.knowledge.side_goal_stamp(g)) for g in self.knowledge.side_goals]
+        return self._spot_notes([(g, None if s is None else s.about, None if s is None else s.place)
+                                 for g, s in stamps])
+
+    def _place_spots(self, place: str | None) -> dict[str, str]:
+        """``_goal_notes`` for the notes on the place the player is in (``place_notes``, WP8.59), each written
+        there: on Dec 13, 2026 "The lab exit door at (16,13) leads back to Pallet Town", written on Route 1 and
+        shown on 35 prompts, sent Ornith 9B 38 steps to a tile of open ground."""
+        if getattr(self.adapter, "spot_of", None) is None or self.knowledge is None or not self.config.help.place_notes:
+            return {}
+        return self._spot_notes([(n.text, None, place) for n in self.knowledge.place_notes(place)])
+
+    def _spot_notes(self, asked: Sequence[tuple[str, str | None, str | None]]) -> dict[str, str]:
+        """``spot_of`` for each ``(text, about, written)``: the text to its sentence."""
+        spot_of = self.adapter.spot_of
+        notes: dict[str, str] = {}
         # ``reach``: the note may carry the planner's marks of the way ("no way found from here"), which
         # are help of the pathfinder as the explored text's are (WP8.20), so only with that switch on.
         reach = self.config.help.pathfinder
-        for goal, stamp in stamps:
-            about = stamp.about if stamp is not None else None   # the place the goal's coordinates are in
-            written = stamp.place if stamp is not None else None  # where the player was when it was written
+        for goal, about, written in asked:   # the place its coordinates are in; where the player was writing it
             # an adapter whose spot_of takes no ``reach``, no ``written`` (or only the text) is asked with less
             asks = [{"about": about, "written": written}, {"about": about}, {}]
             if reach:
@@ -3419,7 +3433,7 @@ class _Trial:
         claims = self._claim_checker(turn)
         prompt = build_reflection_prompt(
             self.config, self.adapter_text, observation, self.knowledge, recount, reason, turn=turn,
-            goal_notes=goal_notes, review=review_ctx, tips=[e.tip for e in self.tips.shown_at(observation.location)],
+            goal_notes=goal_notes, place_spots=self._place_spots(observation.location), review=review_ctx, tips=[e.tip for e in self.tips.shown_at(observation.location)],
             game_knowledge=self._game_knowledge() if self.config.help.game_knowledge else None,
             step_text=None if self.steps is None else self.steps.reflection_text(turn),
             claims=claims,

@@ -2729,6 +2729,8 @@ def facing_note(bridge, profile, mode_state=None, *, names: dict | None = None) 
             words = "a sign with nothing to read"
     elif cell == PRESS_WARP:
         words = "stairs" if (x, y) in tm.stairs else "an exit mat"
+        if (x, y) in tm.press:     # the legend's words (WP8.59: E4B pressed A at (10,2) on 14 turns)
+            words += f": stand on {'this tile' if (x, y) in tm.stairs else 'it'} and press {tm.press[(x, y)].upper()}"
     elif cell == BLOCKED and (x, y) in tm.looks:
         sides = tm.looks[(x, y)]
         words = ("something that can be looked at (?): press A while facing it" if side in sides
@@ -2749,7 +2751,23 @@ def facing_note(bridge, profile, mode_state=None, *, names: dict | None = None) 
                  COUNTER: "a counter with nobody across it"}.get(cell)
         if words is None:
             return None
+        if tm.past_edge(x, y):     # a tile of the place connected there, in this place's numbers (WP8.59)
+            words += " in the next place" + (f": press {press} to cross into it" if outcome == "move" else "")
     return f"Nothing to interact with: the tile in front of you, ({x},{y}), is {words}."
+
+
+def underfoot_words(bridge, profile, mode_state=None) -> str | None:
+    """What the tile the player stands on is, in the legend's words ("open ground", "an exit mat: press DOWN to use
+    it"), for a walk_to the tile already stood on (WP8.59: Ornith 9B took Route 1's (16,13) for the lab's door and was
+    told only "You are already at (16,13) in Route 1.", Dec 13, 2026, T235 and T295). None when no map is on screen or
+    the tile is something else. Read-only."""
+    tm = read_tilemap(bridge, profile, mode_state)
+    if tm is None:
+        return None
+    if tm.under == PRESS_WARP:
+        use = f": press {tm.press[tm.player].upper()} to use it" if tm.player in tm.press else ""
+        return ("stairs" if tm.player in tm.stairs else "an exit mat") + use
+    return {OPEN: "open ground", GRASS: "tall grass", STEP_WARP: "stairs or an entrance"}.get(tm.under)
 
 
 def way_back(bridge, profile, previous: tuple[int, int], name: str, mode_state=None) -> str | None:
