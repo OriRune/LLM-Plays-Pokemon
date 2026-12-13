@@ -627,3 +627,6 @@ sSpeciesToNationalPokedexNum
 gText_PokemonOnHook
 gText_NotEvenANibble
 gText_ItGotAway
+CB2_EggHatch_0
+CB2_EggHatch_1
+sEggHatchData

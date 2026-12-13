@@ -16,6 +16,8 @@ without memory.
   icon by the foe's name.
 * ``terra_fishing_18274``: turn 18250 and turns 18251 to 18274: on a pier with the Super Rod. T18275's cast read "a
   message appeared" with no text, and T18276 "text is on the screen".
+* ``terra_egg_19578``: turn 19550 and turns 19551 to 19578: a wild battle three tiles from the man who gives an egg.
+* ``terra_hatch_19922``: turn 19900 and turns 19901 to 19922: Five Island's harbour, one step before the egg hatches.
 """
 from __future__ import annotations
 
@@ -40,6 +42,8 @@ FIXTURES = (
     ("terra_zubat_16900", TERRA_2, 16900, 16900, None),
     ("terra_exeggcute_17500", TERRA_2, 17500, 17500, None),
     ("terra_fishing_18274", TERRA_2, 18250, 18274, None),
+    ("terra_egg_19578", TERRA_2, 19550, 19578, None),
+    ("terra_hatch_19922", TERRA_2, 19900, 19922, None),
 )
 
 

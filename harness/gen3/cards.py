@@ -82,6 +82,8 @@ def _mon_group(bridge, profile, mon) -> dict[str, Any]:
     if mon.state != STATE_OK:
         why = {"bad_checksum": "could not be read this frame", "bad_egg": "a bad egg"}.get(mon.state, mon.state)
         return {"title": f"Slot {mon.slot + 1}", "lines": [f"({why})"]}
+    if mon.is_egg:                      # the game's summary shows nothing of what is inside (WP2.30)
+        return {"title": "Egg", "lines": ["Held item: " + (mon.held_item or "none")]}
     name = mon.nickname or mon.species or "?"
     title = f"{name} Lv {mon.level}" if (mon.species or "").casefold() == name.casefold() else \
         f"{name} ({mon.species}) Lv {mon.level}"

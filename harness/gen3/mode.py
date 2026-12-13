@@ -87,7 +87,7 @@ DETAILS = frozenset({
     "pc_menu", "pc_item_storage", "pc_items", "pc_item_submenu", "pc_storage_menu", "pc_box",
     "pc_box_menu", "pc_which_box",                 # WP2.30
     "town_map", "tm_case", "tm_case_submenu", "item_scene", "easy_chat", "easy_chat_yes_no", "pp_move_menu",
-    "fly_map", "level_up", "berry_pouch", "berry_pouch_submenu", "trade",
+    "fly_map", "level_up", "berry_pouch", "berry_pouch_submenu", "trade", "egg_hatch",
     "title_screen", "main_menu", "quest_log",      # WP7.75
 })
 
@@ -435,6 +435,8 @@ PARTY_ACTION_SOFTBOILED = 10    # a field move on another Pokémon: the cursor i
 POKEMON_SIZE = 100
 POKEMON_NICKNAME = 0x08
 POKEMON_NICKNAME_LEN = 10
+BOX_FLAGS = 0x13                # struct BoxPokemon (include/pokemon.h): isBadEgg, hasSpecies, isEgg, ... bits
+FLAG_IS_EGG = 0x04
 POKEMON_LEVEL = 0x54            # u8 level
 POKEMON_HP = 0x56               # u16 hp
 POKEMON_MAX_HP = 0x58           # u16 maxHP
@@ -711,7 +713,7 @@ _WP230_NAMES = (
     "Task_OnSelectedMon", "Task_WithdrawMon", "Task_DepositMenu", "Task_ReleaseMon", "Task_ShowMarkMenu",
     "Task_GiveMovingItemToMon", "Task_ItemToBag", "Task_SwitchSelectedItem", "Task_ShowItemInfo",
     "Task_CloseBoxWhileHoldingItem", "Task_PrintCantStoreMail", "Task_HandleBoxOptions", "Task_HandleWallpapers",
-    "Task_JumpBox",
+    "Task_JumpBox", "CB2_EggHatch_0", "CB2_EggHatch_1",
 )
 # WP2.29: Rare Candy's level-up boxes in the party menu, the Berry Pouch, the in-game trade
 _WP229_NAMES = (
@@ -957,6 +959,7 @@ class _Addr:
         self.berry_texts = {name: sym(name) for name in ("gText_BerryPouch", "gText_TheBerryPouchWillBePutAway")}
         self.text_hm_cant_forget = sym("gText_PokeSum_HmMovesCantBeForgotten")
         self.trade_anim_ptr = sym("sTradeAnim")
+        self.egg_hatch_ptr = sym("sEggHatchData")                    # WP2.30
         self.psa_task_id = sym("sPSATaskId")
         self.message_next_task = sym("sMessageNextTask")
         # The new-game intro (WP7.40)
@@ -1288,11 +1291,22 @@ def _party_menu_state(sig: _Signals) -> tuple[int, int, int]:
     return slot, cursor, action
 
 
+EGG_LABEL = "EGG"               # gText_EggNickname: what the game's screens show for an egg
+
+
+def _shown_name(mon: bytes) -> str:
+    """The name the game's screens show for a ``struct Pokemon`` (at least its first 0x14 bytes): its nickname, and
+    "EGG" for an egg (GetBoxMonData, MON_DATA_NICKNAME), whose nickname field holds "タマゴ" (WP2.30)."""
+    if mon[BOX_FLAGS] & FLAG_IS_EGG:
+        return EGG_LABEL
+    return gtext.decode(mon[POKEMON_NICKNAME:POKEMON_NICKNAME + POKEMON_NICKNAME_LEN])
+
+
 def _party_name(sig: _Signals, slot: int) -> str | None:
     if not 0 <= slot < min(sig.bridge.read8(sig.a.party_count), 6):
         return None
-    mon = sig.bridge.read_range(sig.a.party + slot * POKEMON_SIZE, POKEMON_NICKNAME + POKEMON_NICKNAME_LEN)
-    return gtext.decode(mon[POKEMON_NICKNAME:POKEMON_NICKNAME + POKEMON_NICKNAME_LEN])
+    mon = sig.bridge.read_range(sig.a.party + slot * POKEMON_SIZE, BOX_FLAGS + 1)
+    return _shown_name(mon)
 
 
 def party_moving(sig: _Signals) -> str | None:
@@ -1319,10 +1333,14 @@ def _party_menu_text(sig: _Signals) -> str | None:
     words = tm_party_words(sig, tm) if tm is not None else None
     for i in range(count):
         mon = b.read_range(sig.a.party + i * POKEMON_SIZE, POKEMON_SIZE)
-        name = gtext.decode(mon[POKEMON_NICKNAME:POKEMON_NICKNAME + POKEMON_NICKNAME_LEN])
+        name = _shown_name(mon)
         level = mon[POKEMON_LEVEL]
         hp, max_hp = struct.unpack_from("<HH", mon, POKEMON_HP)
         shows = words[i] if words and i < len(words) else "HP %d/%d" % (hp, max_hp)
+        if mon[BOX_FLAGS] & FLAG_IS_EGG:            # WP2.30: the box shows "EGG", and a word while teaching a TM
+            labels.append(_join(name, shows if words else None).replace("\n", " "))
+            choices.append(Choice(name, shows if words else ""))
+            continue
         labels.append("%s Lv%d %s" % (name, level, shows))
         choices.append(Choice(name, "Lv%d %s" % (level, shows)))
     labels.append("CANCEL")
@@ -1393,7 +1411,9 @@ def _pp_move_text(sig: _Signals) -> str | None:
 
 def _mon_line(sig: _Signals, address: int) -> str:
     mon = sig.bridge.read_range(address, POKEMON_SIZE)
-    name = gtext.decode(mon[POKEMON_NICKNAME:POKEMON_NICKNAME + POKEMON_NICKNAME_LEN])
+    name = _shown_name(mon)
+    if mon[BOX_FLAGS] & FLAG_IS_EGG:
+        return name
     hp, max_hp = struct.unpack_from("<HH", mon, POKEMON_HP)
     return "%s Lv%d HP %d/%d" % (name, mon[POKEMON_LEVEL], hp, max_hp)
 
@@ -2182,6 +2202,38 @@ def _trade(sig: _Signals) -> ModeState:
     return _state(OTHER, "trade", ready, ADVANCE_TEXT, text, sig, f"trade scene, state {state}", printing=False)
 
 
+EGG_HATCH_STATE = 0x02          # sEggHatchData->CB2_state (u8): the step of CB2_EggHatch_1 (src/daycare.c)
+EGG_HATCH_WINDOW = 0x08         # sEggHatchData->windowId (u8)
+EGG_HATCH_TEXT_STATES = (6, 7, 8)     # "TOGEPI hatched from the EGG!" is shown while the fanfare plays
+EGG_HATCH_ASKS = 9              # the nickname question prints, then its YES/NO box opens
+EGG_HATCH_YES_NO = 10           # Menu_ProcessInputNoWrapClearOnChoose
+
+
+def _egg_hatch(sig: _Signals) -> ModeState:
+    """An egg hatching (CB2_EggHatch_0 and _1 in src/daycare.c, WP2.30): a scene of about 600 frames that takes no
+    input until "Would you like to nickname the newly hatched X?", a yes/no question (YES opens the naming
+    screen). It read "callback2 not recognised": Terra T19923 to T19932 sent A, B and START blindly, and one of them
+    answered the question."""
+    ptr = sig.bridge.read32(sig.a.egg_hatch_ptr)
+    if sig.is_(sig.cb2, "CB2_EggHatch_0") or not _pointer_ok(ptr):
+        return _state(OTHER, "egg_hatch", False, None, None, sig, "egg hatching: building the scene")
+    state = sig.bridge.read8(ptr + EGG_HATCH_STATE)
+    text = None
+    if state in EGG_HATCH_TEXT_STATES or state in (EGG_HATCH_ASKS, EGG_HATCH_YES_NO):
+        p = sig.printers.get(sig.bridge.read8(ptr + EGG_HATCH_WINDOW))
+        if p is not None:
+            text = _printer_text(sig, p.current, finished=False, waiting=p.waiting)
+        else:
+            base, size = sig.a.string_var4
+            raw = sig.bridge.read_range(base, min(size or STRING_READ, STRING_READ))
+            end = raw.find(bytes([gtext.EOS]))
+            text = (visible_box_text(raw[:end]) or None) if end > 0 else None
+    why = f"egg hatching, state {state}"
+    if state == EGG_HATCH_YES_NO and _yes_no_open(sig):
+        return _state(OTHER, "yes_no", not sig.fade, MENU, _yes_no_text(sig, text, _menu_cursor(sig)), sig, why)
+    return _state(OTHER, "egg_hatch", False, None, text, sig, why, printing=False)
+
+
 def tm_party_words(sig: _Signals, item: int) -> list[str] | None:
     """What each party box shows in place of the HP while a TM or HM is being taught
     (DisplayPartyPokemonDataToTeachMove): "ABLE!", "NOT ABLE!" (the species cannot learn it, or an
@@ -2721,7 +2773,9 @@ def _summary_text(sig: _Signals, ptr: int, *, forget: bool = False, cursor: bool
         return None
     b = sig.bridge
     mon = b.read_range(ptr + SUMMARY_MON, POKEMON_SIZE)
-    name = gtext.decode(mon[POKEMON_NICKNAME:POKEMON_NICKNAME + POKEMON_NICKNAME_LEN])
+    name = _shown_name(mon)
+    if mon[BOX_FLAGS] & FLAG_IS_EGG:                # one page, with no numbers (WP2.30)
+        return _join(name, SUMMARY_PAGES[0], SUMMARY_DETAILS_KEYS)
     head = "%s Lv%d" % (name, mon[POKEMON_LEVEL])
     page = b.read8(ptr + SUMMARY_PAGE)
     moves = struct.unpack("<5H", b.read_range(ptr + SUMMARY_MOVE_IDS, 10))
@@ -4218,6 +4272,8 @@ def _read_mode(bridge, profile, a: _Addr, menu: bool = False) -> ModeState:
         return _berry_pouch(sig, OTHER)
     if sig.is_(sig.cb2, "CB2_InGameTrade", "CB2_InitInGameTrade"):
         return _trade(sig)
+    if sig.is_(sig.cb2, "CB2_EggHatch_0", "CB2_EggHatch_1"):     # WP2.30
+        return _egg_hatch(sig)
     if sig.is_(sig.cb2, "CB2_EasyChatScreen"):    # WP2.24
         return _easy_chat(sig)
     if sig.is_(sig.cb2, *_ITEM_USE_CB2):

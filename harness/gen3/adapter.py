@@ -1613,6 +1613,9 @@ class Gen3Adapter:
         for mon in data.get("party") or []:
             if not isinstance(mon, dict) or mon.get("state") != "ok":
                 continue
+            if mon.get("is_egg"):
+                party.append("Egg")
+                continue
             party.append(f"{mon.get('species')} Lv {mon.get('level')} {mon.get('hp')}/{mon.get('max_hp')}")
         last = self._reading[0] if self._reading is not None else None
         place = facts.location

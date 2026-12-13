@@ -143,6 +143,7 @@ _MODE_WORDS = {
     "berry_pouch": "the Berry Pouch is open",
     "berry_pouch_submenu": "a berry's box of choices is open",
     "trade": "a trade is under way",
+    "egg_hatch": "an egg is hatching",                                   # WP2.30
     "title_screen": "the title screen (or the opening scenes before it) is shown",     # WP7.75
     "main_menu": "the game's main menu is open",
     "quest_log": "the game is replaying earlier moments of your journey",

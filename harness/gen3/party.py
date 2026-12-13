@@ -817,6 +817,15 @@ def _display_name(species: str, nickname: str | None) -> str:
     return species
 
 
+EGG_WORDS = "an Egg"
+
+
+def shown_member(mon: Any) -> str:
+    """A party member as a result names it: ``_display_name``, and "an Egg" for an egg, whose species the game does
+    not show and whose nickname field holds "タマゴ" (WP2.30: "タマゴ (Togepi) joined the party.", Terra T19579)."""
+    return EGG_WORDS if getattr(mon, "is_egg", False) else _display_name(mon.species, mon.nickname)
+
+
 def party_line(mon: PartyMon, *, include_item: bool = False, status_age: str | None = None) -> str:
     """One party line, e.g. ``Charmander Lv 7, HP 9/24, Scratch 35/35, Growl 40/40``. ``status_age``
     (WP2.18): how long the status has been seen, put after it (``_status_text``)."""

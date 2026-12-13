@@ -975,7 +975,7 @@ from harness.gen3.act_watch import elevator_sentence, pc_sentences, read_watch
 from harness.gen3.ground import GroundWatch
 from harness.gen3.facts import BADGE_NAMES, Facts, fingerprint, place_label, read_facts
 from harness.gen3.boxes import slot_words
-from harness.gen3.party import _display_name
+from harness.gen3.party import _display_name, shown_member
 from harness.gen3.mode import (ADVANCE_TEXT, BATTLE, BOX, COLUMN, MAP, MAP_GRID_HEIGHT, MAP_GRID_WIDTH, OVERWORLD,
                                REGION_MAP_HOLD_FRAMES, ROW, Choice, Menu, ModeState, read_mode)
 
@@ -1096,7 +1096,7 @@ BOX_SCREENS = frozenset({"pc_box", "pc_box_menu", "pc_which_box"})
 """The PC's box screens (WP2.30): an entry of their menus that leads back to the boxes (MOVE, PLACE, WITHDRAW, a
 box to store in) does not end the act (``decide``, row 12), so a Pokémon can be moved in one reply."""
 TEXT_DETAILS = frozenset({"dialog", "battle_message", "battle_level_up", "evolution", "item_scene", "level_up",
-                          "trade"})
+                          "trade", "egg_hatch"})
 # Details whose ``text`` is a list of entries or a screen's description, not a message box.
 _LIST_TEXT_DETAILS = frozenset({"start_menu", "option_menu", "party_menu", "party_reorder", "battle_action_menu",
                                 "battle_move_menu", "battle_move_switch", "battle_target_menu", "battle_party_menu",
@@ -4709,6 +4709,7 @@ _OPEN_WORDS = {
     "berry_pouch": "the Berry Pouch opened",
     "berry_pouch_submenu": "the berry's box opened",
     "trade": "the trade started",
+    "egg_hatch": "an egg started hatching",               # WP2.30
 }
 _PLACE_WORDS = {
     "start_menu": "the start menu", "party_menu": "the Pokémon list", "party_submenu": "the Pokémon submenu",
@@ -7409,10 +7410,15 @@ def _changes(records: list[PressRecord], start: Facts, end: Facts, foe_told: boo
         if not m.usable:
             continue
         old = by_pid.get(m.personality)
-        name = _display_name(m.species, m.nickname)   # as the party lines name it
+        name = shown_member(m)                        # as the party lines name it
         if old is None:
             if not traded and m.personality not in pc:
-                out.append(f"{name} joined the party.")
+                out.append(f"{name[0].upper()}{name[1:]} joined the party.")
+            continue
+        if getattr(m, "is_egg", False):
+            continue                                  # an egg's fields are not shown to the player
+        if getattr(old, "is_egg", False):
+            out.append(f"The Egg hatched: it is a {m.species}.")      # WP2.30
             continue
         if m.species != old.species:
             out.append(f"{_display_name(old.species, old.nickname)} evolved into {m.species}.")
@@ -7446,8 +7452,8 @@ def _trade_sentence(records: list[PressRecord], start: Facts, end: Facts) -> str
         return None
     now = {m.personality for m in end.party if m.usable}
     was = {m.personality for m in start.party if m.usable}
-    gone = [_display_name(m.species, m.nickname) for m in start.party if m.usable and m.personality not in now]
-    came = [_display_name(m.species, m.nickname) for m in end.party if m.usable and m.personality not in was]
+    gone = [shown_member(m) for m in start.party if m.usable and m.personality not in now]
+    came = [shown_member(m) for m in end.party if m.usable and m.personality not in was]
     if not gone or not came:
         return None
     return f"You traded {' and '.join(gone)} for {' and '.join(came)}."
@@ -7555,7 +7561,7 @@ def _healed_sentence(records: list[PressRecord], start: Facts, end: Facts) -> st
         return None
     for r in records:
         for f in (r.before, r.after):
-            usable = [m for m in f.party if m.usable]
+            usable = [m for m in f.party if m.usable and not getattr(m, "is_egg", False)]
             if usable and all(m.hp == 0 for m in usable):
                 return None
     was = [_full(m) for m in before]
@@ -7601,7 +7607,7 @@ def _after_wipe(records: list[PressRecord], end: Facts) -> list[str]:
     wiped = None
     for r in records:
         for f in (r.before, r.after):
-            usable = [m for m in f.party if m.usable]
+            usable = [m for m in f.party if m.usable and not getattr(m, "is_egg", False)]
             if usable and all(m.hp == 0 for m in usable):
                 wiped = f
     if wiped is None or end.mode == BATTLE:
@@ -7617,7 +7623,8 @@ def _after_wipe(records: list[PressRecord], end: Facts) -> list[str]:
         full = all(_full(m) for m in party)
         out.append(("Your party is fully healed again (HP and PP are full, no status conditions): " if full
                     else "Your party's HP is full again: ")
-                   + ", ".join(f"{_display_name(m.species, m.nickname)} {m.hp}/{m.max_hp}" for m in party) + ".")
+                   + ", ".join(f"{shown_member(m)} {m.hp}/{m.max_hp}" for m in party
+                               if not getattr(m, "is_egg", False)) + ".")
     return out
 
 

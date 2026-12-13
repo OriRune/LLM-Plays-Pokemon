@@ -565,4 +565,7 @@ SYMBOLS = {
     "gText_PokemonOnHook":                                        (0x0841CF8A, 0x1B),  # g
     "gText_NotEvenANibble":                                       (0x0841CFA5, 0x15),  # g
     "gText_ItGotAway":                                            (0x0841CFBA, 0xF),  # g
+    "CB2_EggHatch_0":                                             (0x08047044, 0x25C),  # l
+    "CB2_EggHatch_1":                                             (0x08047338, 0x378),  # l
+    "sEggHatchData":                                              (0x03000E74, 0x4),  # l
 }

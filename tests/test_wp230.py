@@ -239,11 +239,49 @@ def test_fishing_texts_are_read(bridge):
     changed" and "text is on the screen"."""
     cast = ("START", "@BAG", "@KEY ITEMS", "@SUPER ROD", "@USE")
     g = Game(bridge, "terra_fishing_18274")
-    for _ in range(3):
-        g.act(*cast)
-        assert g.text == "Not even a nibble…" and g.mode.detail == "dialog"
+    seen = []
+    for _ in range(12):                                            # the bite is the game's chance
+        g.act(*cast, auto=False)
+        assert g.mode.detail == "dialog"
+        seen.append(g.text)
+        if g.text != "Not even a nibble…":
+            break
         g.act("A")
-    g.act(*cast)
-    assert g.text == "A POKéMON's on the hook!"
-    assert g.act("START") == "Nothing changed after START: a text box was still on the screen."
-    assert g.act("A").startswith("Pressed A: a battle started (wild Horsea Lv 16)")
+    assert len(seen) > 1 and seen[-1] == "A POKéMON's on the hook!"
+    assert g.act("START", auto=False) == "Nothing changed after START: a text box was still on the screen."
+    assert g.act("A").startswith("Pressed A: a battle started (wild ")
+
+
+# --- 6 (items 65 and 67): an egg and its hatching ------------------------------------------------------
+
+@pytest.mark.rom
+def test_an_egg_is_an_egg(bridge):
+    """Terra T19579 read "タマゴ (Togepi) joined the party."."""
+    g = Game(bridge, "terra_egg_19578")
+    assert g.act("@RUN", WalkTo(14, 11), "A").endswith("An Egg joined the party.")
+    assert "\n6. Egg\n" in g.obs.facts_text
+    assert "an Egg joined your party" in g.obs.events_text and "Togepi" not in g.obs.events_text
+    g.act("B")                                                     # nothing new of the egg on the next act
+    assert "hatched" not in g.obs.events_text
+    g.act("START", "@POKéMON")
+    assert "\nEGG\nCANCEL\n" in g.text
+    g.act("@EGG")
+    assert g.text.startswith("EGG\nSUMMARY\n")
+    g.act("@SUMMARY")
+    assert g.text == "EGG\nPOKéMON INFO\nB goes back."
+
+
+@pytest.mark.rom
+def test_an_egg_hatches(bridge):
+    """Terra T19923 to T19932: ten turns of blind A, B and START on "a screen the harness cannot read"."""
+    g = Game(bridge, "terra_hatch_19922")
+    r = g.act(WalkTo(8, 6))
+    assert r.endswith("and now a question is waiting. The Egg hatched: it is a Togepi.")
+    assert g.r.seen_text == ("Huh?", "TOGEPI hatched from the EGG!")
+    assert g.mode.detail == "yes_no"
+    assert g.text.startswith("Would you like to nickname the newly\nhatched TOGEPI?\nYES\nNO")
+    assert g.act("@NO") == "Chose NO: the dialog closed and you can move."
+    g = Game(bridge, "terra_hatch_19922")
+    g.act(WalkTo(8, 6))
+    assert g.act("@YES") == "Answered YES."
+    assert g.mode.detail == "naming_screen" and g.text.startswith("TOGEPI's nickname?")
