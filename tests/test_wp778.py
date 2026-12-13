@@ -326,3 +326,48 @@ def test_rom_water_path_leads_to_six_island(adapter, tmp_path):
     assert "- west edge at y=89..91: leads to Ruin Valley, used 12 times;" in o.explored_reach_text
     r, o = _act(adapter, {"go_to": "Six Island (south part)"})
     assert r.feedback.startswith("The way toward Six Island (south part) goes on over the water at (17,84), next to you.")
+
+
+# ---- 74: a boulder on the way out itself ------------------------------------------------------------------------------
+
+@pytest.mark.rom
+def test_rom_a_boulder_on_the_exit_mat_is_named(adapter, tmp_path):
+    """Luna T47012 to T47100: "that tile can be stood on, but nothing on this map connects it", "things standing now in
+    Victory Road - 1F shut off its exit mat (11,20)" and "no way found from here": no text named the boulder on it."""
+    o = _resume(adapter, tmp_path, "vroad_47100")
+    push = "Strength is in use: standing at (12,20), LEFT pushes it"
+    assert _line(o.explored_reach_text, "- exit mat (11,20)").endswith(
+        f"; the boulder stands on it now ({push}); no way found from here")
+    r, o = _act(adapter, {"walk_to": [11, 20]})
+    assert r.feedback == f"No way to (11,20) was found from here: a boulder at (11,20) is in the way; {push}."
+    r, o = _act(adapter, {"go_to": "Route 23"})
+    assert r.feedback == ("No way to Route 23 is known from here: on the ways you have used, the boulder at (11,20) in "
+                          f"Victory Road - 1F stands in the way; {push}.")
+    r, o = _act(adapter, {"walk_to": [12, 20]}, {"button": "LEFT"})
+    r, o = _act(adapter, {"go_to": "Route 23"})
+    assert o.location == "Route 23", r.feedback
+
+
+# ---- 71: a side nobody sees -------------------------------------------------------------------------------------------
+
+def test_a_closed_side_no_ground_shows_is_not_told_as_not_seen():
+    """Terra T21137 to T22110 (Six Island): "Not seen yet: how far this place goes to the north and south (no way found
+    from here)" of border rows past trees where no map connects."""
+    from types import SimpleNamespace
+    from harness.gen3.parts import MapParts, Part
+    ex = Explorer()
+    m = ex.maps["1.1"] = MapMemory("1.1", "Six Island", 40, 40, seen={(20, 20)}, stood={(20, 20)},
+                                   edges={"left", "right"}, closed={"up", "left", "right"})
+    reach = {(20, y): [(abs(y - 20), 3)] for y in range(15, 26)}
+    ways = SimpleNamespace(tiles=reach, start=(20, 20), elevation=3, terrain=None, way=lambda t: None)
+    middle = Part(0, frozenset(reach), "part")
+    ex.parts = PartsBook.from_maps({"1.1": MapParts("1.1", 40, 40, (middle,), {t: 0 for t in reach})}, {})
+    text = ex.text("1.1", 20, 20, ways)
+    assert "Not seen yet: how far this place goes to the south (no way found from here)." in text     # a map may connect
+    north = Part(1, frozenset({(5, 4)}), "north part")                     # other ground that shows the north's end
+    ex.parts = PartsBook.from_maps({"1.1": MapParts("1.1", 40, 40, (middle, north),
+                                                    {**{t: 0 for t in reach}, (5, 4): 1})}, {})
+    assert "goes to the north and south (no way found from here" in ex.text("1.1", 20, 20, ways)
+    m.closed = {"up", "down", "left", "right"}
+    ex.parts = PartsBook.from_maps({"1.1": MapParts("1.1", 40, 40, (middle,), {t: 0 for t in reach})}, {})
+    assert "Not seen yet" not in ex.text("1.1", 20, 20, ways)

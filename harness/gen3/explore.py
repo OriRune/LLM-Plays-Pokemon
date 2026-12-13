@@ -651,6 +651,7 @@ from typing import Any, Callable, Iterable
 
 from harness.gen3 import parts as _parts
 from harness.gen3.facts import place_label
+from harness.gen3.ground import LeaveRecord
 from harness.gen3.trainers import script_trainer, trainer_name
 from harness.gen3.pathfind import Body, Distances, Way, read_terrain, read_unloaded, with_surf
 from harness.gen3.tilemap import (
@@ -669,6 +670,7 @@ from harness.gen3.tilemap import (
     TileMap,
     arrival_warp,
     object_word,
+    strength_on,
 )
 
 BLOCK = 5
@@ -747,7 +749,8 @@ MOVED_BACK_WORDS = frozenset({"boulder"})
 MOVED_BACK_ACTS = 2
 """The line on a boulder back where it started is given for this many acts after the arrival."""
 MAX_REGIONS = 4
-"""Ground walked kept per map (``Explorer.regions``, WP7.71): the latest this many parts the player stood in."""
+"""Ground walked kept per map (``Explorer.regions``, WP7.71): at most this many parts the player stood in. An older one a
+newer one holds but for a few tiles is dropped (WP7.77, ``_note_region``), so boulder pushes no longer fill the list."""
 MAX_RETIRED = 24
 """Part names given no more kept (``Explorer.retired``, WP7.71)."""
 RETIRED_ACTS = 300
@@ -1592,6 +1595,8 @@ class Explorer:
         with the objects standing then; ``parts.PartsBook.raw``) and the act of the last reading in it, oldest first,
         at most ``MAX_REGIONS`` (WP7.71, "Ground that changed"). A saved entry not yet read back holds the tile it is
         read back from (``_regions_of``)."""
+        self.leaves = LeaveRecord()
+        """What leaving each map undid, boulders put back and ground closed (``ground.LeaveRecord``, WP7.77)."""
         self.retired: dict[str, tuple[str, frozenset[tuple[int, int]], int]] = {}
         """By a part's full name that the texts gave and give no more ("Silph Co. - 2F (middle part)"): its map, its
         tiles then, and the act it was retired in (WP7.71, ``places.PlaceGuide.resolve``)."""
@@ -2546,13 +2551,21 @@ class Explorer:
             return
         tiles = raw.parts[p].tiles
         regions = self._regions_of(m.key)
-        for i, r in enumerate(regions):
-            if r[0] is tiles or (len(r[0]) == len(tiles) and r[0] == tiles):
-                r[0], r[1] = tiles, self.acts
-                regions.append(regions.pop(i))
-                return
+        if regions and regions[-1][0] is tiles:
+            regions[-1][1] = self.acts
+            return
+        # WP7.77: what an earlier reading joined, a later one that holds all of it but a few tiles (fewer than a part
+        # has: the tiles a pushed boulder stands on or closes off) says too, and later. Each push had counted as new
+        # ground, and four pushes forgot the ground walked with Victory Road 1F's barrier open (432 of Luna's 483
+        # prompts there, T45687 to T46622, said only "no way you have used reaches the north part").
+        few = _parts.MIN_PART_TILES
+        regions[:] = [r for r in regions if len(r[0] - tiles) >= few]
         regions.append([tiles, self.acts])
-        del regions[:-MAX_REGIONS]
+        while len(regions) > MAX_REGIONS:
+            # the oldest one another holds (it joins nothing that other does not), else the oldest
+            i = next((i for i, r in enumerate(regions[:-1])
+                      if any(o is not r and len(r[0] - o[0]) < few for o in regions)), 0)
+            del regions[i]
 
     def _regions_of(self, key: str) -> list[list[Any]]:
         """``regions[key]``, with entries saved as a tile (the part there when saved) read back from the parts now
@@ -2716,7 +2729,8 @@ class Explorer:
         lines += self.moved_back_lines(key)                    # boulders back where they started (WP7.71)
         sw = self._stop_ways(m, ways) if ways is not None else None
         say = _StopSay(self, m)
-        lines += _exit_lines(m, x, y, short, sw, say, _parts.exit_where(self, key), _parts.exit_dest(self, key))
+        lines += _exit_lines(m, x, y, short, sw, say, _parts.exit_where(self, key), _parts.exit_dest(self, key),
+                             undone=lambda to: self.leaves.exit_words(key, to))
         lines += _people_lines(m, x, y, sw, say, self.acts)
         lines += _sign_lines(m, x, y)
         unseen = [s for s in ("up", "down", "left", "right") if s not in m.edges]
@@ -3260,6 +3274,8 @@ class Explorer:
             **({"targets": self._targets_json()} if self.held or self.targets_done else {}),
             **({"live_blocks": live} if (live := self._live_json()) else {}),
             **({"scene_reset": reset} if (reset := self._reset_json()) else {}),
+            **({"arrival_blocks": base} if (base := self._arrival_json()) else {}),
+            **({"leaves": leaves} if (leaves := self.leaves.to_json()) else {}),
             **({"regions": regions} if (regions := self._regions_json()) else {}),
             **({"retired": retired} if (retired := self._retired_json()) else {}),
         }
@@ -3320,6 +3336,11 @@ class Explorer:
         """The maps whose scene values the game set back to 0 since last seen (``parts.ObjectState.reset``, WP7.76)."""
         objects = getattr(self.parts, "objects", None)
         return objects.reset_json() if objects is not None and hasattr(objects, "reset_json") else {}
+
+    def _arrival_json(self) -> dict[str, Any]:
+        """The blocks at the scene's start of the maps changed since (``parts.ObjectState.arrival``, WP7.77)."""
+        objects = getattr(self.parts, "objects", None)
+        return objects.arrival_json() if objects is not None and hasattr(objects, "arrival_json") else {}
 
     def _live_json(self) -> dict[str, Any]:
         """The blocks of the maps a script changed when last seen (``parts.ObjectState.remembered``, WP7.64)."""
@@ -3439,6 +3460,9 @@ class Explorer:
         objects = getattr(self.parts, "objects", None)
         if objects is not None and hasattr(objects, "load_remembered"):
             objects.load_remembered(data.get("live_blocks"))       # absent before WP7.64
+        if objects is not None and hasattr(objects, "load_arrival"):
+            objects.load_arrival(data.get("arrival_blocks"))       # absent before WP7.77
+        self.leaves.merge_json(data.get("leaves"))                 # absent before WP7.77
         if objects is not None and hasattr(objects, "load_reset"):
             objects.load_reset(data.get("scene_reset"))            # absent before WP7.76
         self._merge_regions(data.get("regions"), data.get("retired"))     # absent before WP7.71
@@ -4812,6 +4836,7 @@ class WayReader:
         state = (start, t.player_elevation, t.bodies)
         if self._last is None or self._last[0] != state:
             self._last = (state, Distances(self._terrain, start, t.player_elevation, self._graph))
+        self._last[1].strength = strength_on(bridge, profile)       # for a boulder on a way out (WP7.78)
         return self._last[1]
 
 
@@ -5285,10 +5310,30 @@ def _way_mark(way: Way | None, straight: int) -> str | None:
     return f"{way.steps} steps from here" if _is_long(way, straight) else None
 
 
+def _stands_on(m: MapMemory, g: _Group, ways) -> str:
+    """``the boulder stands on it now (Strength is in use: standing at (12,20), LEFT pushes it); `` for an exit of one
+    tile with a thing the memory last saw standing on it, else "" (WP7.78, item 74: a boulder pushed onto Victory
+    Road 1F's exit mat (11,20) was named by no text, Luna T47012 to T47100)."""
+    if len(g.tiles) != 1:
+        return ""
+    tile = tuple(g.tiles[0])
+    p = next((p for _, p in sorted(m.people.items()) if (p.x, p.y) == tile and not p.gone and p.category == "thing"), None)
+    if p is None:
+        return ""
+    push = None
+    if getattr(ways, "strength", False):
+        from harness.gen3.actions import _push_clause
+        from harness.gen3.pathfind import _people_in_way
+        why = _people_in_way(ways.terrain, ways.start, ways.elevation, tile)
+        push = _push_clause(next(((at, d) for t, at, d in why.pushes if t == tile), None), ways.start) if why else None
+    return f"{p.the} stands on it now" + (f" ({push})" if push else "") + "; "
+
+
 def _exit_lines(m: MapMemory, px: int, py: int, short, sw: "_StopWays | None" = None,
-                say: "_StopSay | None" = None, where=None, dest=None) -> list[str]:
+                say: "_StopSay | None" = None, where=None, dest=None, undone=None) -> list[str]:
     """``where``: for a place of several parts, group -> ``, in the west part`` (WP7.43); ``dest``: group ->
-    where it leads, with the part (``parts.exit_dest``, WP7.49)."""
+    where it leads, with the part (``parts.exit_dest``, WP7.49); ``undone``: map key -> what leaving for it has undone
+    (``LeaveRecord.exit_words``, WP7.77), said on the first line of an exit leading there."""
     groups = _groups(m)
     if not groups:
         return ["Exits seen here: none yet."]
@@ -5297,6 +5342,7 @@ def _exit_lines(m: MapMemory, px: int, py: int, short, sw: "_StopWays | None" = 
         near = sorted(groups, key=lambda g: _straight(g.tiles, px, py))[:MAX_EXITS]
         shown = [g for g in groups if g in near]
     lines = ["Exits seen here:"]
+    told: set[str] = set()
     for g in shown:
         line = f"- {g.label()}{where(g) if where is not None else ''}: {g.status(short, dest)}"
         if g.uses >= TIMES_SHOWN_FROM and (g.used or g.came_from) and g.direction not in FALLS:      # not a way only arrived on (WP7.78)
@@ -5307,7 +5353,14 @@ def _exit_lines(m: MapMemory, px: int, py: int, short, sw: "_StopWays | None" = 
                 lines.append(line)
                 continue
             way, stop = sw.find(lambda d: _group_way(g, d))
-            line += "; " + (say(stop) if stop is not None else _exit_mark(g, way))
+            on = _stands_on(m, g, sw.ways) if way is None and stop is None else ""          # WP7.78
+            line += "; " + on + (say(stop) if stop is not None else _exit_mark(g, way))
+        to = g.leads_key if g.used and g.leads_to else g.came_key
+        if undone is not None and to is not None and to not in told:
+            told.add(to)
+            words = undone(to)
+            if words:
+                line += f"; {words}"
         lines.append(line)
     if len(groups) > len(shown):
         lines.append(f"- and {len(groups) - len(shown)} more further away")

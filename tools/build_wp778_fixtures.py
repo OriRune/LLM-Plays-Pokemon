@@ -2,7 +2,8 @@
 
     POKEMON_ROM="/path/Pokemon Fire Red.gba" .venv/bin/python tools/build_wp778_fixtures.py [NAME ...]
 
-From the Terra game of Dec 12 to 13, 2026 (``runs/20261212-224510_gpt-6.1-terra_resume_full``, read only), built as
+From the Terra game of Dec 12 to 13, 2026 (``runs/20261212-224510_gpt-6.1-terra_resume_full``, read only) and one save
+of the Luna game of Dec 13, built as
 ``tools/build_wp776_fixtures.py`` builds its own: each fixture is a checkpoint played on with the actions the run
 logged and saved by ``save_checkpoint``, its adapter sidecar kept without ``transcript``, ``clues`` and ``learned`` and
 gzipped (``.adapter.json.gz``: these sidecars hold 400 places). See ``FIXTURES`` for what each one is."""
@@ -20,6 +21,7 @@ from tools.build_wp776_fixtures import DROP, logged  # noqa: E402
 
 _RUNS = ROOT / "runs" if (ROOT / "runs").is_dir() else ROOT.parents[2] / "runs"     # a worktree has no runs/
 TERRA = _RUNS / "20261212-224510_gpt-6.1-terra_resume_full" / "trial_1"
+LUNA = _RUNS / "20261213-110318_gpt-6-luna_resume_full" / "trial_1"
 OUT = ROOT / "tests" / "fixtures" / "wp778"
 
 # name, trial, checkpoint, first turn played, last turn played (last < first: the checkpoint as it is)
@@ -38,6 +40,8 @@ FIXTURES = (
     ("icefall_entrance_22000", TERRA, "turn_022000", 0, -1),
     # item 63: Water Path (17,85), its west edge crossed into Six Island at (0,53) before
     ("water_path_21776", TERRA, "turn_021750", 21751, 21776),
+    # item 74: Victory Road 1F with a boulder pushed onto its exit mat (11,20)
+    ("vroad_47100", LUNA, "turn_047100", 0, -1),
 )
 
 

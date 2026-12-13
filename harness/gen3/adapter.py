@@ -221,7 +221,7 @@ from pathlib import Path
 from typing import Any, Sequence
 
 from harness.core.interfaces import ActResult, Action, Button, Hud, Observation, Scenario, TeamMember, WalkAround
-from harness.gen3.actions import Executor, Settle, box_text, frame_fingerprint, surf_usable
+from harness.gen3.actions import Executor, Settle, box_text, frame_fingerprint, strength_usable, surf_usable
 from harness.gen3.battlerecord import BattleRecord, with_lines
 from harness.gen3.catchfacts import lines as _catch_lines        # WP8.53
 from harness.gen3.menupicks import menu_now as _menu_now, picks as _menu_picks   # WP8.54
@@ -239,9 +239,10 @@ from harness.gen3.claimtest import step as _claim_test_step
 from harness.gen3.evidence import goal_evidence, stop_story, story_mark
 from harness.gen3.explore import (SAME_TEXT_TIMES, Explorer, Target, WayReader, map_size, novelty_tokens, read_people,
                                   read_sign)
-from harness.gen3.facts import BADGE_NAMES, Facts, facts_text, place_label, read_facts
+from harness.gen3.facts import BADGE_NAMES, STRENGTH_OFF_WORDS, Facts, facts_text, place_label, read_facts
 from harness.gen3.goal_menu import goal_candidates
 from harness.gen3.goal_tie import tie as _goal_tie
+from harness.gen3.ground import closed_places_words
 from harness.gen3.mode import choice_text, is_demonstration
 from harness.gen3.parts import PartsBook
 from harness.gen3.icons import IconCache
@@ -258,7 +259,7 @@ from harness.gen3.scenarios import scenario_table
 from harness.gen3.stopwatch import Values as StopValues, stop_speaker, stop_watch
 from harness.gen3.team import TeamTracker, hud_of
 from harness.gen3.tilemap import STYLES as MAP_STYLES, TileMap, coord_row, flash_level, read_tilemap, render
-from harness.gen3.tilemap import switch_facts_line
+from harness.gen3.tilemap import BOULDER_WORD, switch_facts_line
 from harness.gen3.transcript import BattleTranscript, MoveTable, legal_moves  # WP8.52
 
 SIDECAR_SUFFIX = ".adapter.json"
@@ -387,6 +388,8 @@ class Gen3Adapter:
         self.explorer = Explorer()
         self.explorer.parts = PartsBook.from_rom(bridge, self.profile)   # places of several parts (WP7.43)
         self.executor.ground.memory = self.explorer.parts.objects      # each map's blocks when last seen (WP7.65)
+        self.executor.ground.book = self.explorer             # what leaving a map undid (WP7.77)
+        self.executor.ground.label = self._map_label
         self.executor.places = PlaceGuide(self.explorer)   # go_to names places from this memory
         self.executor.part_of = self._set_part
         self.executor.explore_target = self._explore_target   # an explore walks to this memory's target (WP7.33)
@@ -636,6 +639,10 @@ class Gen3Adapter:
         switch_line = switch_facts_line(tm) if facts.mode != "battle" else None    # WP7.74: RAM, so in the facts
         if switch_line and "\nMode: " in shown_facts:
             shown_facts = shown_facts.replace("\nMode: ", f"\n{switch_line}\nMode: ", 1)
+        if facts.mode != "battle" and not (facts.data.get("travel") or {}).get("strength") and strength_usable(facts) \
+                and (here := self.explorer.maps.get(key)) is not None \
+                and any(p.word == BOULDER_WORD and not p.gone for p in here.people.values()) and "\nMode: " in shown_facts:
+            shown_facts = shown_facts.replace("\nMode: ", f"\n{STRENGTH_OFF_WORDS}\nMode: ", 1)      # WP7.77
         self._observed = (facts.mode, shown_facts)
         self._observe_data = data       # WP8.53 to WP8.55
         self._decision_data = facts.data                         # WP8.52
@@ -1197,19 +1204,25 @@ class Gen3Adapter:
         except Exception:  # noqa: BLE001 - a made-up bridge (tests)
             return None
 
+    def _map_label(self, key: str) -> str:
+        return place_label(self.profile.map_name(*(int(v) for v in key.split("."))))
+
     def _scenes_reset(self, before, after) -> str | None:
         """"When you entered Route 23, the game set its scene values for Victory Road - 1F, Victory Road - 2F and
         Victory Road - 3F back to 0." for an act that changed the map and in which ``VAR_MAP_SCENE_*`` vars of maps other
         than the one entered went from a value to 0 (WP7.74). Pret's ``Route23_OnTransition`` sets Victory Road's
         switch and boulder vars to 0 on every entry to Route 23; the Luna and Terra games walked there and back
         dozens of times and were told only "Since you were last here, (12,14..15) are blocked now". Only what the
-        vars show: which places' values went back to 0, and where the player went; never what to do."""
+        vars show: which places' values went back to 0, and where the player went; never what to do. Since WP7.77, where
+        the memory's blocks show ground that had opened there and is blocked with the scene at 0: "When you entered
+        Route 23, the game closed again what had opened in Victory Road - 1F: (12,14..15)."."""
         if before is None or after is None or before[0] == after[0]:
             return None
         group, num = (int(x) for x in after[0].split("."))
         here = self.profile.map_constant(group, num) or ""
         consts = {c[0]: c[1] for c in self.profile.maps.values()}
         places: list[str] = []
+        closed: list[tuple[str, list[tuple[int, int]]]] = []
         for name, was in before[1].items():
             if not was or after[1].get(name, 0) != 0:
                 continue
@@ -1219,16 +1232,22 @@ class Gen3Adapter:
             if const is None or const == here:
                 continue
             label = place_label(consts[const])
-            if label not in places:
-                places.append(label)
+            if label in places or any(label == p for p, _ in closed):
+                continue
             keys = getattr(self, "_reset_keys", None)
             if keys is None:
                 keys = self._reset_keys = {c[0]: f"{g}.{n}" for (g, n), c in self.profile.maps.items()}
             objects = getattr(getattr(self.explorer, "parts", None), "objects", None)
             if objects is not None and const in keys and hasattr(objects, "scenes_reset"):
                 objects.scenes_reset([keys[const]])        # its parts as its scene at 0 gives them (WP7.76)
-        if not places:
-            return None
+            shut = objects.closed_by_reset(keys[const]) if hasattr(objects, "closed_by_reset") and const in keys else []
+            if shut:
+                closed.append((label, shut))       # WP7.77: in plain words where the ground shows it
+            else:
+                places.append(label)
+        told = closed_places_words(place_label(self.profile.map_name(group, num)), closed)
+        if not places or told:
+            return told
         names = places[0] if len(places) == 1 else ", ".join(places[:-1]) + " and " + places[-1]
         return (f"When you entered {place_label(self.profile.map_name(group, num))}, the game set its scene values "
                 f"for {names} back to 0.")

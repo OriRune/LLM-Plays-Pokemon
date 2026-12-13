@@ -359,8 +359,8 @@ def test_rom_the_mansion_says_the_player_walked_there_before_the_switch(bridge):
     from harness.core.interfaces import Choose, WalkTo
     a = _adapter(bridge, "luna_mansion_turn19950")
     o = a.observe()
-    assert _parts_line(o).endswith("no way you have used reaches the north-west part; no way you have used reaches "
-                                   "the east part.")
+    assert _parts_line(o).endswith("no way you have used reaches the north-west part now, though you have been there; "
+                                   "no way you have used reaches the east part.")     # WP7.77
     # the switch at (2,16) opens (12,6..8); the player walks into the north-west ground, back, and closes it again
     done = _act(a, WalkTo(2, 17), _press("UP"), _press("A"), Choose("YES"), WalkTo(9, 4), WalkTo(2, 17),
                 _press("UP"), _press("A"), Choose("YES"))

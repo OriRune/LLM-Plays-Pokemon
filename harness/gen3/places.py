@@ -187,6 +187,8 @@ class PlaceGuide:
 
     def __init__(self, explorer: Explorer):
         self.explorer = explorer
+        self.shut: list[tuple[str, tuple[int, int]]] = []
+        """(map, tile) of each way out that the last ``blocked_note`` named a thing standing on (WP7.78)."""
 
     # --- the graph -----------------------------------------------------------------
 
@@ -634,6 +636,7 @@ class PlaceGuide:
         naming them on the fewest exits of such a way, with no final full stop ("On the ways you have used, the
         small tree at (2,8) in Route 9 stands in the way"); "" otherwise, or when one of them has not been seen.
         Never how to clear them."""
+        self.shut = []
         book = self._book()
         if book is None or not hasattr(book, "split_by"):
             return ""
@@ -744,6 +747,7 @@ class PlaceGuide:
         """``the small tree at (2,8) in Route 9`` for one shut link or split of ``blocked_note``, or None."""
         from harness.gen3.parts import _nearest, things_words
         names = self.names()
+        on: list[str] = []
         if ghost[0] == "split":
             _, key, p, q = ghost
             mp = book.of(key)
@@ -752,13 +756,18 @@ class PlaceGuide:
         else:
             _, link, src, dst, arrived = ghost
             pairs = []
-            if src is not None:
-                u = book.use_tile(link.source, link.tiles[0], link.kind)
-                pairs.append((link.source, u, self._partner(book, src, u)))
-            if dst is not None:
-                u = book.use_tile(link.dest, arrived, None)
-                pairs.append((link.dest, u, self._partner(book, dst, u)))
-        out = []
+            for key, node, at, kind in ((link.source, src, link.tiles[0], link.kind), (link.dest, dst, arrived, None)):
+                if node is None:
+                    continue
+                u = book.use_tile(key, at, kind)
+                # WP7.78, item 74: it stands on the way out itself (a boulder on Victory Road 1F's exit mat (11,20))
+                words = things_words(self.explorer, key, [u]) if u is not None else None
+                if words is not None:
+                    self.shut.append((key, u))
+                    on.append(f"{words} in {short(names.get(key, key))}")
+                else:
+                    pairs.append((key, u, self._partner(book, node, u)))
+        out = list(on)
         for key, a, b in pairs:
             if a is None or b is None:
                 return None
