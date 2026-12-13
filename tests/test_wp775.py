@@ -182,3 +182,26 @@ def test_rom_after_the_credits_title_main_menu_and_replay_are_told_as_what_they_
     assert o.location == "Pallet Town"
     events = adapter.last_events_text or ""
     assert "Escape Rope" not in events and "no longer holds" not in events
+
+
+# --- item 26: a catch sent to the PC is an event ---------------------------------------------------------
+
+def test_a_catch_that_did_not_join_the_party_is_its_own_fact():
+    from harness.gen3.events import _caught_fact
+    b = {"met": ["Moltres Lv 50#123456"], "foes": ["Moltres Lv 50"]}
+    assert _caught_fact(b, {1: "Venusaur"}) == ("you caught a wild Moltres Lv 50, which was sent to the PC because "
+                                                "your party was full")
+    assert _caught_fact(b, {1: "Venusaur", 123456: "Moltres"}) is None     # it joined the party: that fact says it
+    assert _caught_fact({"met": []}, {}) is None
+
+
+@pytest.mark.rom
+def test_rom_moltres_caught_with_a_full_party_reaches_the_event_log(adapter, tmp_path):
+    """Terra T14668: NO to the nickname question after the Master Ball; the result said "Moltres joined your Pokémon
+    and was sent to the PC", but "What has happened in the game" kept only "the bag no longer holds Master Ball"."""
+    from harness.core.interfaces import Choose
+    _resume(adapter, tmp_path, "terra_moltres_14667")
+    r = _act(adapter, Choose("NO"))                                         # T14668
+    assert "Moltres joined your Pokémon and was sent to the PC" in r.feedback
+    events = adapter.last_events_text or ""
+    assert "you caught a wild Moltres Lv 50, which was sent to the PC because your party was full" in events

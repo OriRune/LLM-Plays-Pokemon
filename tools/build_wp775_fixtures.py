@@ -13,6 +13,9 @@ them).
   again", and T14917 ran and walked into it again in one act: "Foe GHOST left the battle and foe GHOST came out".
 * ``terra_box_16000``: TERRA_1212 ``turn_016000`` as it is: the PC's box screen open; the run's T16001 pressed A and
   was told "Pikachu joined your Pokémon and was sent to the PC, box "BOX7", because the party is full."
+* ``terra_moltres_14667``: TERRA_1212 ``turn_014650`` and turns 14651 to 14667: Mt. Ember Summit, Moltres caught with
+  the Master Ball, the nickname question open, the party full; the run's T14668 answered NO, and the event log kept
+  only "the bag no longer holds Master Ball".
 """
 from __future__ import annotations
 
@@ -35,6 +38,7 @@ DROP = ("transcript", "clues")
 FIXTURES = (
     ("luna_tower6f_14910", LUNA_1209 / "start" / "checkpoint.state", 0, -1),
     ("terra_box_16000", TERRA_1212 / "checkpoints" / "turn_016000.state", 0, -1),
+    ("terra_moltres_14667", TERRA_1212 / "checkpoints" / "turn_014650.state", 14651, 14667),
 )
 
 

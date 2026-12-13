@@ -341,6 +341,20 @@ def _lost_fact(b: dict[str, Any]) -> str:
     return fact
 
 
+def _caught_fact(b: dict[str, Any], party: dict[int, str] | None) -> str | None:
+    """"you caught a wild Moltres Lv 50, which was sent to the PC because your party was full" for a battle that
+    ended in a catch whose Pokémon is not in the party after it (WP7.75: Terra T14668, the Moltres caught with the
+    Master Ball reached no event, only "the bag no longer holds Master Ball"). A catch that joined the party is the
+    party's fact ("X joined your party"); None then, or when the foe is not known."""
+    met = b.get("met") or []
+    if not met:
+        return None
+    name, _, who = met[-1].partition("#")
+    if party is None or (who.isdigit() and int(who) in party):
+        return None
+    return f"you caught a wild {name}, which was sent to the PC because your party was full"
+
+
 _BATTLE_ONLY = frozenset({"lost", "trainer"})
 
 
@@ -566,6 +580,7 @@ class EventLog:
         dbg: dict[str, Any] = {}
         # battles
         lost_at = None
+        caught_in = None
         if facts.mode == "battle":
             if self._battle is None:
                 self._battle = {"trainer": False, "demo": False, "place": facts.location, "foes": [], "hp": {},
@@ -590,7 +605,13 @@ class EventLog:
                     lost_at = b.get("place")
                 elif b["trainer"] and outcome == "won":
                     found.append(("trainer", "you won a battle with a trainer"))
+                elif outcome == "caught":
+                    caught_in = b
         base = self._read(facts, flags, vars_)
+        if caught_in is not None:
+            caught = _caught_fact(caught_in, base.party)
+            if caught:
+                found.append(("caught", caught))
         old = self._base
         if old is None:
             self.milestones |= set(facts.milestones_now)
