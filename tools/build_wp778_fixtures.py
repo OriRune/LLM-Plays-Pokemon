@@ -29,6 +29,15 @@ FIXTURES = (
     ("lost_cave_20300", TERRA, "turn_020300", 0, -1),
     # item 72 and 71: Ruin Valley in a battle, its cave door (24,24) and its north side
     ("ruin_valley_21500", TERRA, "turn_021500", 0, -1),
+    # items 47, 68, 69: Icefall Cave 1F's stairs (12,12), after the ice (8,10) broke; B1F after the fall at (8,3)
+    ("icefall_18969", TERRA, "turn_018950", 18951, 18969),
+    ("icefall_18977", TERRA, "turn_018950", 18951, 18977),
+    # item 73: Dotted Hole B1F, the Sapphire Room visited
+    ("dotted_hole_21350", TERRA, "turn_021350", 0, -1),
+    # item 64: Icefall Cave - Entrance, right below the waterfall (15,20), WATERFALL's question on the screen
+    ("icefall_entrance_22000", TERRA, "turn_022000", 0, -1),
+    # item 63: Water Path (17,85), its west edge crossed into Six Island at (0,53) before
+    ("water_path_21776", TERRA, "turn_021750", 21751, 21776),
 )
 
 

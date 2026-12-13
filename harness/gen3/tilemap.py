@@ -267,6 +267,15 @@ SWITCH_MARK = "+"
 planner, the exploration memory and the novelty tokens see ground). Only named, never explained: what one does is
 for the player to find out (rule 8)."""
 SWITCH_WORD = "floor switch"
+ICE, THIN_ICE, CRACKED_ICE = "ice", "thin ice", "cracked ice"
+"""``FieldGrid.ice`` and ``TileMap.ice`` (WP7.78): ``MB_ICE``, a player who steps onto it slides on the same way
+(``ForcedMovement_Slip``) until off it or stopped; ``MB_THIN_ICE``, plain ground that cracks under a step;
+``MB_CRACKED_ICE``, ground that breaks under the next one and drops the player to the floor below
+(``IcefallCaveIcePerStepCallback``). Only named, but for the slide: what breaks is for the player to find out."""
+ICE_MARKS = {ICE: "I", THIN_ICE: "T", CRACKED_ICE: "K"}
+"""How the renderings draw them (``rows`` keeps ``.``, as for ``SPIN_MARKS``)."""
+ICE_LEGENDS = {ICE: "ice: stepping onto it slides you on the same way until you are off it or something stops you",
+               THIN_ICE: "thin ice", CRACKED_ICE: "cracked ice"}
 WATERFALL_MARK = "W"
 """How the renderings draw a waterfall a surfer faces (``TileMap.waterfalls``, WP7.72). ``rows`` keeps ``.``: it is
 water a step may enter, and only what its current does after the step differs (as ``SPIN_MARKS``)."""
@@ -356,6 +365,7 @@ class _Behaviors:
         self.pull_down = {v["MB_CYCLING_ROAD_PULL_DOWN"], v["MB_CYCLING_ROAD_PULL_DOWN_GRASS"]}   # Cycling Road
         # MetatileBehavior_IsSpin{Right,Left,Up,Down} and _IsStopSpinning (WP7.60): the spinning floors of
         # the Rocket Hideout and the Viridian Gym (``ForcedMovement_Spin*`` in src/field_player_avatar.c)
+        self.ice = {v["MB_ICE"]: ICE, v["MB_THIN_ICE"]: THIN_ICE, v["MB_CRACKED_ICE"]: CRACKED_ICE}      # WP7.78
         self.spins = {v["MB_SPIN_RIGHT"]: "right", v["MB_SPIN_LEFT"]: "left",
                       v["MB_SPIN_UP"]: "up", v["MB_SPIN_DOWN"]: "down", v["MB_STOP_SPINNING"]: SPIN_STOP}
         # MetatileBehavior_Is{North,South,East,West}Blocked: a tile closed on one side
@@ -451,7 +461,9 @@ class TileMap:
     slides: dict = field(default_factory=dict)
     """For each direction whose neighbour of the player is a spinning arrow: the tile a press that way
     leaves the player on (``pathfind.slide`` over the whole map, people included), or None when the
-    planner does not follow that slide (it would go over a warp or never end)."""
+    planner does not follow that slide (it would go over a warp or never end). Sliding ice too (WP7.78)."""
+    ice: dict = field(default_factory=dict)
+    """The open tiles on screen that are ice: tile -> ``ICE``, ``THIN_ICE`` or ``CRACKED_ICE`` (WP7.78)."""
     lit: frozenset | None = None
     """While the map is dark (WP7.62, ``flash_level`` not 0): the tiles the lit circle shows (``lit_offsets``
     around the player); every other tile of the window is ``DARK`` in ``rows``, and nothing on it (people,
@@ -926,6 +938,10 @@ class FieldGrid:
         for a stop tile, or None (WP7.60; ``MetatileBehavior_IsSpin*``)."""
         return self.mb.spins.get(self.behavior(x, y))
 
+    def ice(self, x: int, y: int) -> str | None:
+        """``ICE``, ``THIN_ICE``, ``CRACKED_ICE`` or None for the tile's behaviour (WP7.78)."""
+        return self.mb.ice.get(self.behavior(x, y))
+
     def elevation(self, x: int, y: int) -> int:
         """MapGridGetElevationAt (0 for an undefined cell)."""
         block = self.block(x, y)
@@ -1229,7 +1245,9 @@ def read_tilemap(bridge, profile, mode_state=None) -> TileMap | None:
                 way = g.spin(left + i, top + j)
                 if way is not None:
                     spins[(left + i, top + j)] = way
-    slides = _neighbour_slides(bridge, profile, spins, (px, py), player_elevation, cells, left, top, walls)
+    ice = {(left + i, top + j): g.ice(left + i, top + j) for j in range(height) for i in range(width)
+           if cells[j][i] == OPEN and g.ice(left + i, top + j) is not None}
+    slides = _neighbour_slides(bridge, profile, spins, (px, py), player_elevation, cells, left, top, walls, ice)
     waterfalls, pushes = _waterfalls(g, cells, under, walls)
     slopes, rides = _slopes(bridge, profile, g, cells, under, left, top)
     switches = frozenset((left + i, top + j) for j in range(height) for i in range(width)
@@ -1251,6 +1269,7 @@ def read_tilemap(bridge, profile, mode_state=None) -> TileMap | None:
         beyond = {t for t in beyond if t in lit}
         looks = {t: v for t, v in looks.items() if t in lit}
         spins = {t: v for t, v in spins.items() if t in lit}
+        ice = {t: v for t, v in ice.items() if t in lit}
         slopes = frozenset(t for t in slopes if t in lit)
         switches = frozenset(t for t in switches if t in lit)
         waterfalls = frozenset(t for t in waterfalls if t in lit)
@@ -1266,7 +1285,7 @@ def read_tilemap(bridge, profile, mode_state=None) -> TileMap | None:
                    closed=frozenset(side for side, bit in (("up", CONNECTION_NORTH), ("down", CONNECTION_SOUTH),
                                                            ("left", CONNECTION_WEST), ("right", CONNECTION_EAST))
                                     if not g.connections & bit),
-                   size=size, spins=spins, slides=slides, slopes=slopes, rides=rides, lit=lit, dark_reach=reach,
+                   size=size, spins=spins, slides=slides, ice=ice, slopes=slopes, rides=rides, lit=lit, dark_reach=reach,
                    switches=switches, waterfalls=waterfalls, pushes=pushes,
                    holes=frozenset((left + i, top + j) for j in range(height) for i in range(width)
                                    if (cells[j][i] == STEP_WARP or (cells[j][i] == PLAYER and under == STEP_WARP))
@@ -1370,13 +1389,13 @@ def _slopes(bridge, profile, g: "FieldGrid", cells, under: str, left: int, top: 
 
 
 def _neighbour_slides(bridge, profile, spins: dict, player: tuple[int, int], elevation: int, cells, left: int,
-                      top: int, walls) -> dict:
-    """``TileMap.slides``: for each neighbour of the player that is a spinning arrow a step may enter (open,
+                      top: int, walls, ice: dict | None = None) -> dict:
+    """``TileMap.slides``: for each neighbour of the player that is a spinning arrow (or sliding ice) a step may enter (open,
     nobody on it, no wall between), where the slide it starts ends (WP7.60). The whole map is read only when
     there is such a neighbour (about 1 ms)."""
     px, py = player
     ways = [d for d, (dx, dy) in DIRECTIONS.items()
-            if spins.get((px + dx, py + dy), SPIN_STOP) != SPIN_STOP
+            if (spins.get((px + dx, py + dy), SPIN_STOP) != SPIN_STOP or (ice or {}).get((px + dx, py + dy)) == ICE)
             and _cell_at(cells, left, top, px + dx, py + dy) in (OPEN, GRASS)
             and tuple(sorted(((px, py), (px + dx, py + dy)), key=lambda t: (t[1], t[0]))) not in walls]
     if not ways:
@@ -1387,7 +1406,7 @@ def _neighbour_slides(bridge, profile, spins: dict, player: tuple[int, int], ele
     for d in ways:
         dx, dy = DIRECTIONS[d]
         n = (px + dx, py + dy)
-        found = slide(terrain, n, next_elevation(terrain, n, elevation))
+        found = slide(terrain, n, next_elevation(terrain, n, elevation), d)
         out[d] = None if found is None else found.end
     return out
 
@@ -1775,6 +1794,11 @@ def _spin_at(tm: TileMap, x: int, y: int) -> str | None:
     return way if way is not None and tm.at(x, y) in (OPEN, GRASS) else None
 
 
+def _ice_at(tm: TileMap, x: int, y: int) -> str | None:
+    """The ``TileMap.ice`` word of (x, y) when it is drawn as ice (nobody on it: their mark wins)."""
+    return tm.ice.get((x, y)) if tm.ice and tm.at(x, y) == OPEN else None
+
+
 def _used(tm: TileMap) -> set[str]:
     """Tile classes in the rows and columns shown."""
     x0, y0, x1, y1 = tm.shown
@@ -1788,6 +1812,7 @@ def _used(tm: TileMap) -> set[str]:
         out.add(SWITCH_MARK)
     if any(tm.in_view(*t) and _waterfall_at(tm, *t) for t in tm.waterfalls):
         out.add(WATERFALL_MARK)
+    out |= {ICE_MARKS[w] for t, w in tm.ice.items() if tm.in_view(*t) and _ice_at(tm, *t)}
     return out
 
 
@@ -1830,6 +1855,9 @@ def _legend(tm: TileMap, marked: dict[Thing, str] | None = None, style: str = "g
         lines.append(f"{SWITCH_MARK} {SWITCH_LEGEND}" if style in ("grid", "cells") else SWITCH_LEGEND)
     if WATERFALL_MARK in used:
         lines.append(f"{WATERFALL_MARK} {WATERFALL_LEGEND}" if style in ("grid", "cells") else WATERFALL_LEGEND)
+    for word in (ICE, THIN_ICE, CRACKED_ICE):
+        if ICE_MARKS[word] in used and (style in ("grid", "cells") or word == ICE):
+            lines.append(f"{ICE_MARKS[word]} {ICE_LEGENDS[word]}" if style in ("grid", "cells") else ICE_LEGENDS[word])
     slopes = [SLOPE_MARKS[c] for c in (OPEN, GRASS) if SLOPE_MARKS[c] in used]
     if slopes:
         if style in ("grid", "cells"):
@@ -2059,6 +2087,13 @@ def neighbour_word(tm: TileMap, direction: str, notes: MapNotes | None = None) -
         return SWITCH_WORD if cell == OPEN else f"{SWITCH_WORD} in tall grass"      # WP7.65
     if _waterfall_at(tm, x, y):
         return _waterfall_word(tm, direction, outcome)
+    ice = _ice_at(tm, x, y)
+    if ice is not None:
+        if outcome != "slide":
+            fell = notes.exits.get((x, y)) if notes is not None else None
+            return ice + (f" (it dropped you {'in' + fell[1]} before)" if fell and fell[1] else "")
+        end = tm.slides.get(direction)
+        return f"{ice} (stepping onto it slides you " + (f"to ({end[0]},{end[1]}))" if end is not None else f"{direction})")
     way = _spin_at(tm, x, y)
     if way == SPIN_STOP:
         return "stop tile"
@@ -2157,6 +2192,8 @@ def _span_word(tm: TileMap, x: int, y: int) -> str:
         return SWITCH_WORD
     if _waterfall_at(tm, x, y):
         return WATERFALL_WORD
+    if _ice_at(tm, x, y):
+        return _ice_at(tm, x, y)
     if cell == STEP_WARP and (x, y) in tm.holes:
         return "hole"           # WP7.74 (review #9)
     return _SPAN_WORDS.get(cell, "blocked")
@@ -2170,6 +2207,7 @@ def _marks_at(tm: TileMap, marked: dict[Thing, str]) -> dict[tuple[int, int], st
     at.update({t: SLOPE_MARKS[_slope_at(tm, *t)] for t in tm.slopes if _slope_at(tm, *t) is not None})
     at.update({t: SWITCH_MARK for t in tm.switches if _switch_at(tm, *t)})
     at.update({t: WATERFALL_MARK for t in tm.waterfalls if _waterfall_at(tm, *t)})
+    at.update({t: ICE_MARKS[w] for t, w in tm.ice.items() if _ice_at(tm, *t)})
     at.update({(t.x, t.y): m for t, m in marked.items()})
     return at
 
@@ -2276,9 +2314,9 @@ def _sparse_lines(tm: TileMap, marked: dict[Thing, str]) -> list[str]:
 
 
 _RAY_STOPS = frozenset({"blocked", "look-at", "dark", SPIN_WORDS["up"], SPIN_WORDS["down"], SPIN_WORDS["left"],
-                        SPIN_WORDS["right"], *SLOPE_WORDS.values(), WATERFALL_WORD})
+                        SPIN_WORDS["right"], *SLOPE_WORDS.values(), WATERFALL_WORD, ICE})
 """Words a straight line stops at: past a spinning arrow a press does not go straight on (WP7.60), nor past a
-waterfall, whose current pushes a surfer down (WP7.72)."""
+waterfall, whose current pushes a surfer down (WP7.72), and over sliding ice it goes more than a tile (WP7.78)."""
 
 
 def _ray_lines(tm: TileMap, marked: dict[Thing, str], notes: MapNotes | None = None) -> list[str]:
@@ -2457,6 +2495,8 @@ def predict_step(tm: TileMap, direction: str) -> str:
         return "blocked"
     if target in (OPEN, GRASS) and tm.spins.get((px + dx, py + dy), SPIN_STOP) != SPIN_STOP:
         return "slide"
+    if _ice_at(tm, px + dx, py + dy) == ICE:
+        return "move" if tm.slides.get(direction) == (px + dx, py + dy) else "slide"        # WP7.78
     if _waterfall_at(tm, px + dx, py + dy):
         # WP7.72: its current pushes a surfer down off it; pressed up from right below, back where they were. The
         # planner never walks onto one (``pathfind.read_terrain`` closes it)
@@ -2656,6 +2696,11 @@ def blocked_note(bridge, profile, direction: str, mode_state=None, *, target: bo
                 f"slides you {where}.")
     elif _waterfall_at(tm, x, y):
         text = _waterfall_sentence(x, y, way, entered and not target)       # WP7.69, WP7.72
+    elif target and _ice_at(tm, x, y) == ICE and tm.slides.get(direction) != (x, y):
+        # WP7.78: a walk_to sliding ice no slide ends on stands beside it
+        end = tm.slides.get(direction)
+        text = f"Ice is at ({x},{y}): you cannot stop on it; stepping onto it slides you " + \
+            (f"to ({end[0]},{end[1]})." if end is not None else f"{direction}.")
     else:
         return None
     if tm.under == PRESS_WARP and tm.press.get((px, py)) not in (None, direction):
@@ -2744,6 +2789,8 @@ def facing_note(bridge, profile, mode_state=None, *, names: dict | None = None) 
         words = f"water you can swim on: press {press}"
     elif _switch_at(tm, x, y):
         words = f"a {SWITCH_WORD}"            # WP7.65
+    elif _ice_at(tm, x, y):
+        words = _ice_at(tm, x, y)               # WP7.78
     else:
         words = {OPEN: "open ground", GRASS: "tall grass", WATER: "water",
                  COUNTER: "a counter with nobody across it"}.get(cell)

@@ -655,6 +655,7 @@ from harness.gen3.trainers import script_trainer, trainer_name
 from harness.gen3.pathfind import Body, Distances, Way, read_terrain, read_unloaded, with_surf
 from harness.gen3.tilemap import (
     ANOTHER_LEVEL,
+    CRACKED_ICE,
     DIRECTIONS,
     DOOR,
     GRASS,
@@ -662,6 +663,7 @@ from harness.gen3.tilemap import (
     PLAYER,
     PRESS_WARP,
     STEP_WARP,
+    THIN_ICE,
     MapNotes,
     PersonNote,
     TileMap,
@@ -792,12 +794,17 @@ _UNKNOWN = object()
 K_DOOR, K_ENTRANCE, K_MAT, K_STAIRS, K_EDGE = "door", "entrance", "mat", "stairs", "edge"
 HOLE = "hole"
 """``Exit.direction`` of an entrance that is a hole (``TileMap.holes``, WP7.74)."""
+BROKEN_ICE = THIN_ICE
+"""``Exit.direction`` of an entrance that is thin ice the player fell through (WP7.78, item 69): made by the fall
+(``Explorer._fell``), so it is always used; one way, and whole again whenever the place is entered (``FLAG_TEMP``)."""
+FALLS = (HOLE, BROKEN_ICE)
 
 
 def exit_word(kind: str, direction: str | None = None) -> str:
-    """The word for an exit of ``kind`` (not an edge): "door", "stairs or entrance", "hole", "exit mat", "stairs"."""
-    if kind == K_ENTRANCE and direction == HOLE:
-        return "hole"
+    """The word for an exit of ``kind`` (not an edge): "door", "stairs or entrance", "hole", "thin ice", "exit mat",
+    "stairs"."""
+    if kind == K_ENTRANCE and direction in FALLS:
+        return direction
     return {K_DOOR: "door", K_ENTRANCE: "stairs or entrance", K_MAT: "exit mat", K_STAIRS: "stairs"}[kind]
 
 
@@ -1515,6 +1522,7 @@ class Explorer:
         self.maps: dict[str, MapMemory] = {}
         self.visits = 0
         self._last: tuple[str, int, int] | None = None
+        self._ice: dict[tuple[int, int], str] = {}      # the last reading's ``TileMap.ice`` (WP7.78)
         """Map key and position at the last reading, for telling which exit was used."""
         self.here_reach: tuple[str, int, int, frozenset] | None = None
         """(map key, x, y, tiles) of the planner's walks at the last target reading (WP7.76): the ground the player
@@ -1664,12 +1672,14 @@ class Explorer:
         self._check_stops(story_moved)
         last, self._last = self._last, (key, x, y)
         moved = last is not None and last[0] != key
+        ice, self._ice = self._ice, dict(getattr(tm, "ice", None) or {}) if tm is not None else {}
         pad = self._pad_used(key, last, x, y)
         if moved:
             source = self.maps.get(last[0])
             direction = button if button in DIRECTIONS else None
             if source is not None:
-                self._depart(source, last[1], last[2], direction, name, key)
+                if not self._fell(source, last, direction, (x, y), name, key, ice):
+                    self._depart(source, last[1], last[2], direction, name, key)
                 if direction is None and self._dialog_before:
                     _forget_carried(source, self.acts)
             self._arrival = (key, x, y, source.name if source is not None else "", direction,
@@ -2207,6 +2217,26 @@ class Explorer:
             d.passed(self.acts)
             self._came(m, there, d, name, m.key)
 
+    def _fell(self, m: MapMemory, last, direction: str | None, landed: tuple[int, int], to: str, to_key: str,
+              ice: dict) -> bool:
+        """The step onto thin ice (cracked before) that dropped the player to the floor below (WP7.78, item 69:
+        ``Task``-free ``warphole`` of Icefall Cave 1F's script, which lands on the same tile of the map below): that
+        tile is kept as a one-way way out that led there, counted as any exit. ``ice``: the last reading's
+        ``TileMap.ice``. Before, the fall was a plain change of map and "no way you have used" reached the part below
+        (Terra T18977: ten more tries at other ice)."""
+        if direction is None:
+            return False
+        dx, dy = DIRECTIONS[direction]
+        tile = (last[1] + dx, last[2] + dy)
+        if tile != landed or ice.get(tile) not in (THIN_ICE, CRACKED_ICE):
+            return False
+        e = m.exits.get(tile)
+        if e is None or e.kind != K_ENTRANCE:
+            e = m.exits[tile] = Exit(K_ENTRANCE, BROKEN_ICE)
+        e.used, e.leads_to, e.leads_key = True, to, to_key
+        e.passed(self.acts)
+        return True
+
     def _depart(self, m: MapMemory, x: int, y: int, direction: str | None, to: str, to_key: str | None = None) -> None:
         """Mark the exit of ``m`` the player just left through, if one matches."""
         if direction is None:
@@ -2482,6 +2512,14 @@ class Explorer:
                                                   if len(shows) > 1 else f"the {SIDE_WORDS[shows[0]]} comes")
         return f"; from the {word} {they} into view: {_parts.reach_words(word, n)}"
 
+    def _part_shows(self, m: MapMemory, side: str) -> bool:
+        """Some part of the map of ``m`` (stood in or not) has ground that brings the end of ``side`` on screen. Where
+        no map connects and none does, nobody ever sees that row: there is nothing to say of it (WP7.78, item 71:
+        "Not seen yet: how far this place goes to the north and south (no way found from here)" on all 57 prompts of
+        Six Island, Terra T21137 to T22110, and the goal "Explore the unseen areas of Six Island" made of it)."""
+        mp = self.parts.of(m.key) if self.parts is not None else None
+        return mp is not None and any(side in _sides_in_view(m, p.tiles) for p in mp.parts)
+
     # --- ground that changed, and part names given no more (WP7.71) -----------------------------
 
     def _moved_back(self, key: str, word: str, was: tuple[int, int], now: tuple[int, int]) -> None:
@@ -2687,6 +2725,8 @@ class Explorer:
             # (WP7.42): Route 4 west of its rocks was told "how far this place goes to the east" on
             # every prompt of the Qwen3.8 Flash game while no walk led there.
             far = [s for s in unseen if ways is not None and s not in _sides_in_view(m, ways.tiles)]
+            never = [s for s in far if s in m.closed and not self._part_shows(m, s)]       # WP7.78
+            unseen, far = [s for s in unseen if s not in never], [s for s in far if s not in never]
             stopped = _stopped_sides(m, sw, [s for s in unseen if s not in far]) if sw is not None else {}
             near = [SIDE_WORDS[s] for s in unseen if s not in far and s not in stopped]
             words = f"to the {_and(near)}" if near else ""
@@ -2696,7 +2736,8 @@ class Explorer:
             if far:
                 words += ((", and " if words else "") + f"to the {_and([SIDE_WORDS[s] for s in far])} (no way found from "
                           f"here{self._far_sides_part(m, far, (x, y))})")
-            lines.append(f"Not seen yet: how far this place goes {words}.")
+            if words:
+                lines.append(f"Not seen yet: how far this place goes {words}.")
         others = sorted((o for o in self.maps.values() if o.key != key), key=lambda o: -o.visit)
         if others:
             parts = []
@@ -4903,6 +4944,9 @@ class _Group:
         WP7.49), or None for the name the memory recorded."""
         name = (dest(self) if dest is not None else None) or self.leads_to or self.came_from
         if self.used and self.leads_to:
+            if self.kind == K_ENTRANCE and self.direction in FALLS:      # WP7.78: one way, down
+                times = "" if self.uses < 2 else " twice" if self.uses == 2 else f" {self.uses} times"
+                return f"dropped you into {short(name)}{times}"
             return f"leads to {short(name)}"
         if self.came_from:
             return f"you came in here from {short(name)}"
@@ -5255,7 +5299,7 @@ def _exit_lines(m: MapMemory, px: int, py: int, short, sw: "_StopWays | None" = 
     lines = ["Exits seen here:"]
     for g in shown:
         line = f"- {g.label()}{where(g) if where is not None else ''}: {g.status(short, dest)}"
-        if g.uses >= TIMES_SHOWN_FROM and (g.used or g.came_from):      # not a way only arrived on (WP7.78)
+        if g.uses >= TIMES_SHOWN_FROM and (g.used or g.came_from) and g.direction not in FALLS:      # not a way only arrived on (WP7.78)
             line += f", used {g.uses} times"
         if sw is not None:
             if _exit_closed(g, sw.ways):

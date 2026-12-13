@@ -249,6 +249,12 @@ class PlaceGuide:
         book = self._book()
         if book is None or not hasattr(book, "closed"):
             return every, []
+        # WP7.78 (items 68, 73): a way out used from ground no walk of its part reaches (``MapParts.pockets``: Icefall
+        # Cave 1F's stairs (12,12), Dotted Hole 1F's (13,5)) is no link, but for a player who stands on that ground.
+        # go_to had said "is through the next exit" of them, and then found no way to it (Terra T20526, T21542)
+        raw = book.raw(key)
+        every = [link for link in every if raw is None or link.kind == K_EDGE
+                 or not all(raw.pocket_exit(link.kind, t) is not None for t in link.tiles) or self._at_hand(book, link)]
         shut = [link for link in every if self._shut(book, link) and not self._at_hand(book, link)]
         return [link for link in every if link not in shut], shut
 

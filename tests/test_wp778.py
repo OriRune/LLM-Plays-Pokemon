@@ -9,9 +9,12 @@ from pathlib import Path
 import pytest
 
 from harness.core.interfaces import Button, Press, WalkAround
+from harness.gen3 import pathfind
 from harness.gen3.explore import Exit, Explorer, K_MAT, MapMemory, _groups
-from harness.gen3.parts import PartsBook
+from harness.gen3.parts import PartsBook, compute_parts
 from harness.gen3.places import PlaceGuide
+from harness.gen3.tilemap import CRACKED_ICE, ICE, THIN_ICE
+from tests.test_pathfind import TextTerrain
 
 FIX = Path(__file__).parent / "fixtures" / "wp778"
 
@@ -118,3 +121,208 @@ def test_rom_ruin_valley_cave_door_is_reached_from_the_upper_level(adapter, tmp_
     route = plan(terrain, (21, 27), 5, (24, 24))
     way = Distances(terrain, (21, 27), 5).way((24, 24))
     assert route.kind == "warp" and (len(route.steps), route.steps[-1].direction) == (way.steps, way.press)
+
+
+# ---- 47: sliding ice ---------------------------------------------------------------------------------------------------
+
+class IceTerrain(TextTerrain):
+    """``TextTerrain`` with ice: ``I`` sliding, ``T`` thin, ``K`` cracked (all open ground for a step), and ``W`` a
+    waterfall swum onto."""
+    ICES = {"I": ICE, "T": THIN_ICE, "K": CRACKED_ICE}
+    cracks = True
+
+    def _char(self, x, y):
+        c = self.rows[y][x]
+        return "." if c in "P@W" or c in self.ICES else c
+
+    def ice(self, x, y):
+        return self.ICES.get(self.rows[y][x]) if self.inside(x, y) else None
+
+    def falls(self, x, y):
+        return self.inside(x, y) and self.rows[y][x] == "W"
+
+
+def _route(t, target):
+    r = pathfind.plan(t, t.start(), 3, target)
+    return None if r is None else (r.kind, r.stand, "".join(s.direction[0].upper() + ("~" if s.kind == "slide" else "")
+                                                            for s in r.steps))
+
+
+RINK = ["#########",
+        "#@IIIII##",
+        "##IIIII##",
+        "#.II#II.#",
+        "#########"]
+
+
+def test_a_step_onto_ice_slides_until_the_ice_ends_or_something_stops_it():
+    t = IceTerrain(RINK)
+    s = pathfind.slide(t, (2, 1), 3, "right")
+    assert (s.end, s.stopped_by, s.direction) == ((6, 1), "blocked", "right")
+    assert s.tiles == ((2, 1), (3, 1), (4, 1), (5, 1), (6, 1))
+    s = pathfind.slide(t, (2, 2), 3, "down")
+    assert (s.end, s.stopped_by) == ((2, 3), "blocked")
+    s = pathfind.slide(t, (3, 3), 3, "left")                 # off the ice: the first tile past it
+    assert (s.end, s.stopped_by) == ((1, 3), "floor")
+    assert pathfind.slide(t, (1, 3), 3, "left") is None       # no ice there
+    assert _route(t, (7, 3)) == ("arrive", (7, 3), "R~D~R")
+    assert _route(t, (1, 3)) is None                         # no slide stops above it: only ever past
+    assert _route(t, (4, 2)) is None or _route(t, (4, 2))[0] == "beside"
+
+
+def test_the_two_searches_agree_on_ice():
+    t = IceTerrain(RINK)
+    ways = pathfind.Distances(t, t.start(), 3)
+    for y in range(t.height):
+        for x in range(t.width):
+            if (x, y) == t.start() or t.tile(x, y, 3)[0] != ".":
+                continue
+            r, w = pathfind.plan(t, t.start(), 3, (x, y)), ways.way((x, y))
+            assert (r is None) == (w is None), (x, y)
+            assert r is None or len(r.steps) == w.steps, (x, y)
+
+
+def test_cracked_ice_ends_a_walk_and_is_never_walked_over():
+    t = IceTerrain(["#####",
+                    "#@K.#",
+                    "#####"])
+    assert _route(t, (2, 1)) == ("arrive", (2, 1), "R")
+    assert _route(t, (3, 1)) is None
+    why = pathfind.why_no_way(t, (1, 1), 3, (3, 1))
+    assert (why.reason, why.near) == ("ice", (2, 1))
+    thin = IceTerrain(["#####", "#@T.#", "#####"])
+    assert _route(thin, (3, 1)) == ("arrive", (3, 1), "RR")
+
+
+def test_a_waterfall_is_gone_down_and_not_up():
+    t = IceTerrain(["###", "#@#", "#W#", "#W#", "#.#", "#.#", "###"])
+    assert _route(t, (1, 5)) == ("arrive", (1, 5), "D~D")
+    up = IceTerrain(["###", "#.#", "#W#", "#W#", "#@#", "###"])
+    assert _route(up, (1, 1)) is None
+    assert _route(up, (1, 3)) == ("beside", (1, 4), "")
+
+
+def test_parts_over_ice_and_the_exit_of_a_pocket():
+    t = IceTerrain(["################",
+                    "#.....#........#",
+                    "#E....#........E",
+                    "#....III##.....#",          # rightwards the slide rests at (7,3), and UP from there is (7,2);
+                    "#.....#I##.....#",          # coming down from (7,2) it goes on to (7,5)
+                    "#.....#........#",
+                    "#####.##########",
+                    "#E.>..##########",
+                    "################"])
+    mp = compute_parts("1.1", t)
+    assert [(p.word, sorted(p.reach), sorted(p.iced)) for p in mp.parts] == [("west part", [1], [1]), ("east part", [], [])]
+    assert mp.part_of((2, 7)) == 0 and mp.pocket_exit("entrance", (1, 7)) and not mp.pocket_exit("entrance", (1, 2))
+
+
+@pytest.mark.rom
+def test_rom_icefall_lanes_slide_as_planned(adapter, tmp_path):
+    """Terra T18978 to T18984 on Icefall Cave - B1F: "Walked 12 of 39 steps toward (10,14), then the way on from
+    (14,13), where you stopped, was blocked". From the north part the only lane ends where it began."""
+    _resume(adapter, tmp_path, "icefall_18977")
+    assert adapter._reading[0].place == "Icefall Cave - B1F (north part)"
+    r, o = _act(adapter, {"walk_to": [10, 14]})
+    assert r.feedback == ("No way to (10,14) was found from here: that tile can be stood on, but nothing on this map "
+                          "connects it to where you are. (10,14) is in the south-east part of this place: no way you "
+                          "have used reaches the south-east part.")
+    r, o = _act(adapter, {"walk_to": [14, 3]}, {"button": "DOWN"})
+    assert r.feedback == "Walked 8 steps to (14,3), then stepped onto the ice at (14,4) and slid down to (14,13)."
+    assert "up (14,12) ice (stepping onto it slides you to (14,3))" in o.map_memory_text
+    r, o = _act(adapter, {"walk_to": [12, 3]})
+    assert "On the way the ice carried you from (14,13) to (14,3)." in r.feedback
+    # through 1F's ice (16,9) into the south-east part, from where the item ball (10,14) is reached
+    _act(adapter, {"walk_to": [16, 8]})
+    r, o = _act(adapter, {"button": "DOWN"}, {"button": "UP"}, {"button": "DOWN"})
+    assert r.feedback == ("Moved 1 step down, then 1 step up, then the ice at (16,9) broke and you fell into "
+                          "Icefall Cave - B1F (south-east part).")
+    assert "From the south-east part a walk leads into the north part over the ice, and none leads back." in o.explored_reach_text
+    r, o = _act(adapter, {"walk_to": [10, 14]})
+    assert r.feedback == ("Walked 17 steps to (11,14), next to (10,14), facing left. On the way the ice carried you from "
+                          "(16,9) to (16,6), then from (16,6) to (19,6), then from (19,6) to (19,13), then from (19,13) "
+                          "to (17,13).")
+
+
+# ---- 69, 50: a fall through the ice is a way used ---------------------------------------------------------------------
+
+@pytest.mark.rom
+def test_rom_a_fall_through_the_ice_is_kept_and_gone_again(adapter, tmp_path):
+    """Terra T18968 to T18977: "entered Icefall Cave - B1F (east part)", and afterwards "no way you have used reaches
+    the east part"; other ice was tried for it more than ten times."""
+    o = _resume(adapter, tmp_path, "icefall_18969")
+    line = _line(o.explored_reach_text, "- thin ice (8,10)")
+    assert line == ("- thin ice (8,10), in the middle part: dropped you into Icefall Cave - B1F (west part); 5 steps "
+                    "from here to (8,10)")
+    _act(adapter, {"walk_to": [8, 12]})
+    r, o = _act(adapter, {"go_to": "Icefall Cave - B1F (west part)"})       # onto it, off it and on again
+    assert r.feedback == "Walked 3 steps, then the ice at (8,10) broke and you fell into Icefall Cave - B1F (west part)."
+    _act(adapter, {"walk_to": [12, 12]})
+    r, o = _act(adapter, {"walk_to": [3, 14]})                               # over the thin ice (8,14): cracked now
+    assert "dropped you into Icefall Cave - B1F (west part) twice; no way found from here" in o.explored_reach_text
+    r, o = _act(adapter, {"go_to": "Icefall Cave - B1F (west part)"})
+    assert r.feedback == ("No way was found from here to the thin ice (8,10), toward Icefall Cave - B1F (west part): the "
+                          "only way found goes over the cracked ice at (8,14), and a walk does not step on it.")
+
+
+# ---- 68, 73: an exit in a pocket the part cannot walk to --------------------------------------------------------------
+
+@pytest.mark.rom
+def test_rom_stairs_of_a_pocket_are_no_way_from_their_part(adapter, tmp_path):
+    """Icefall Cave 1F's stairs (12,12) stand past ledges that are only jumped away from them, and Dotted Hole 1F's
+    (13,5) likewise: go_to led to them from the part below (Terra T20500, T21542)."""
+    o = _resume(adapter, tmp_path, "icefall_18969")
+    assert _line(o.explored_reach_text, "- stairs or entrance (12,12)") == (
+        "- stairs or entrance (12,12): you came in here from Icefall Cave - B1F (west part); 1 step from here to (12,13)")
+    r, o = _act(adapter, {"go_to": "Icefall Cave - B1F"})                    # in the pocket it is the way
+    assert r.feedback.startswith("Walked 1 step and entered Icefall Cave - B1F (west part).")
+    _resume(adapter, tmp_path, "dotted_hole_21350")
+    _act(adapter, {"choose": "RUN"})
+    r, o = _act(adapter, {"go_to": "Dotted Hole - Sapphire Room"})           # not back up to 1F
+    assert r.feedback == ("Walked 7 steps, then you fell through the hole at (6,1) into Dotted Hole - B2F. On the way to "
+                          "Dotted Hole - Sapphire Room: next through Dotted Hole - B3F. Send the same go_to again to go on.")
+
+
+# ---- 64: waterfalls ---------------------------------------------------------------------------------------------------
+
+@pytest.mark.rom
+def test_rom_a_waterfall_says_how_it_is_gone_up(adapter, tmp_path):
+    """Terra T19773 to T19779 and T21953 to T21955: pushed back by the current the player faces down, and A, or the
+    WATERFALL move, does nothing until a step UP brings them back (``IsPlayerSurfingNorth``)."""
+    _resume(adapter, tmp_path, "icefall_entrance_22000")
+    _act(adapter, {"button": "B"})
+    r, o = _act(adapter, {"button": "UP"})
+    assert r.blocked_note == ("A waterfall is at (15,20): you moved onto it and its current pushed you back. You face down "
+                              "now, away from it. To go up it, move DOWN, then UP, then press A to use Waterfall.")
+    r, o = _act(adapter, {"walk_to": [15, 13]})
+    assert r.feedback == ("No way to (15,13) was found from here: a waterfall at (15,20) is in the way. To go up it, come "
+                          "to it from below with a step UP, then press A to use Waterfall.")
+    r, o = _act(adapter, {"go_to": "Icefall Cave - 1F (west part)"})
+    assert "toward Icefall Cave - 1F (west part): a waterfall at (15,20) is in the way. To go up it" in r.feedback
+    r, o = _act(adapter, {"button": "DOWN"}, {"button": "UP"}, {"button": "A"})
+    assert r.feedback.endswith("then a yes/no question appeared.")
+    r, o = _act(adapter, {"choose": "YES"})
+    assert r.feedback.endswith("You went up the waterfall to (15,13).")
+    r, o = _act(adapter, {"walk_to": [15, 22]})                               # and down it again
+    assert r.feedback == "Walked 2 steps to (15,22). On the way you went down the waterfall at (15,14) to (15,21)."
+
+
+# ---- 63: several places on one side -----------------------------------------------------------------------------------
+
+def test_each_place_connected_on_a_side_is_found_by_its_range():
+    from harness.gen3.parts import MapParts
+    maps = {"3.1": MapParts("3.1", 30, 40), "3.2": MapParts("3.2", 24, 30)}
+    mp = MapParts("3.9", 20, 100, connections={"left": (("3.1", 0), ("3.2", 50))})
+    assert mp.across("left", (0, 10), maps.get) == ("3.1", (29, 10))
+    assert mp.across("left", (0, 53), maps.get) == ("3.2", (23, 3))
+    assert mp.across("left", (0, 45), maps.get) is None and mp.across("up", (3, 0), maps.get) is None
+
+
+@pytest.mark.rom
+def test_rom_water_path_leads_to_six_island(adapter, tmp_path):
+    """Terra T20108 and T21777: "No way to Six Island (south part) is known from here", of an edge crossed 14 times."""
+    o = _resume(adapter, tmp_path, "water_path_21776")
+    assert "- west edge at y=52..53: leads to Six Island (south part), used 14 times;" in o.explored_reach_text
+    assert "- west edge at y=89..91: leads to Ruin Valley, used 12 times;" in o.explored_reach_text
+    r, o = _act(adapter, {"go_to": "Six Island (south part)"})
+    assert r.feedback.startswith("The way toward Six Island (south part) goes on over the water at (17,84), next to you.")

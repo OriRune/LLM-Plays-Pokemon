@@ -165,7 +165,8 @@ def test_rom_a_waterfall_from_above_carries_the_surfer_down(bridge):
     assert ("Next to you: up (11,21) open, down (11,23) waterfall (its current carries you down to (11,26)), "
             "left (10,22) open, right (12,22) open") in a.observe().map_text
     r = _act(a, [Press(Button.DOWN, 1)])
-    assert r.feedback == "Pressed DOWN: moved to (11,26)."              # the game agrees with the map
+    assert r.feedback == ("Pressed DOWN: moved onto the waterfall at (11,23) and its current carried you down to "
+                          "(11,26).")                                  # the game agrees with the map (WP7.78)
     assert _position(a) == "Position: x=11, y=26, facing down"
     a = _adapter(bridge, FIX / "wp772" / "capebrink_waterfall_top.state")
     _act(a, [Press(Button.RIGHT, 1)])

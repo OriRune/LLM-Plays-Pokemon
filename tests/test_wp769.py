@@ -187,7 +187,7 @@ def test_rom_a_walk_closes_a_tile_the_planner_took_for_open(bridge, monkeypatch)
 def test_rom_a_waterfall_is_not_planned_through_and_the_note_says_what_happened(bridge):
     a = _adapter(bridge, "luna_capebrink_21211")
     t = pathfind.read_terrain(a.bridge, a.profile)
-    assert t.tile(11, 25, t.player_elevation)[0] == pathfind.BLOCKED       # MB_WATERFALL
+    assert t.falls(11, 25) and pathfind.slide(t, (11, 25), t.player_elevation, "up").end == (11, 26)   # MB_WATERFALL (WP7.78)
     assert t.tile(11, 26, t.player_elevation)[0] == pathfind.OPEN
     r = _act(a, [("UP", 5)])                                     # turn 21211
     # was "..., then you were walked around it toward (11,21): 0 of 5 steps, then the way on from (11,26), where
@@ -195,7 +195,7 @@ def test_rom_a_waterfall_is_not_planned_through_and_the_note_says_what_happened(
     assert r.feedback == ("Turned up but could not move from (11,26) into (11,25). You were not walked around it: "
                           "no way to (11,21), where these presses would have ended had nothing been in the way, was "
                           "found from here.")
-    assert r.blocked_note == "A waterfall is at (11,25): you moved onto it and its current pushed you back."
+    assert r.blocked_note == "A waterfall is at (11,25): you moved onto it and its current pushed you back. You face down now, away from it."
     (d,) = r.details["detours"]
     assert d["refusal"] == "no_way" and d["closed"] == [[11, 25]]
 
