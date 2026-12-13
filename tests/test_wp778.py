@@ -102,3 +102,19 @@ def test_rom_lost_cave_mats_arrived_on_do_not_lead_back(adapter, tmp_path):
     assert o.untried_reach_text.startswith("Not tried yet here: the exit mat at (2,5) (where you stand)")
     r, o = _act(adapter, {"go_to": "Lost Cave - Room 5"})        # no way back was ever gone
     assert r.stop_event is not None and o.location == "Lost Cave - Room 6", r.feedback
+
+
+# ---- 72: a door of one level on a tile of every level -----------------------------------------------------------------
+
+@pytest.mark.rom
+def test_rom_ruin_valley_cave_door_is_reached_from_the_upper_level(adapter, tmp_path):
+    """Terra T21342 to T21540: from the ground of level 5 the cave door (24,24), an event of level 3 on a level-0 tile,
+    was planned as open ground: "nothing on this map connects it" of a walk that exists."""
+    from harness.gen3.pathfind import Distances, plan, read_terrain, target_kind
+    _resume(adapter, tmp_path, "ruin_valley_21500")
+    terrain = read_terrain(adapter.bridge, adapter.profile)
+    for level in (3, 5):
+        assert target_kind(terrain, (24, 24), level) == "warp"
+    route = plan(terrain, (21, 27), 5, (24, 24))
+    way = Distances(terrain, (21, 27), 5).way((24, 24))
+    assert route.kind == "warp" and (len(route.steps), route.steps[-1].direction) == (way.steps, way.press)

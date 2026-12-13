@@ -806,8 +806,7 @@ def target_kind(terrain: Terrain, target: tuple[int, int], elevation: int) -> st
     tx, ty = target
     if not terrain.inside(tx, ty):
         return "off_map"
-    own = terrain.elevation(tx, ty)
-    level = own if own not in (0, 15) else elevation
+    level = _target_level(terrain, target, elevation)
     cls, _ = terrain.tile(tx, ty, level)
     if cls in _WARPS or edge_climb(terrain, target, level) is not None:
         return "warp"
@@ -815,6 +814,19 @@ def target_kind(terrain: Terrain, target: tuple[int, int], elevation: int) -> st
             and not rolls_off(terrain, target, level):
         return "arrive"
     return "beside"          # a spinning arrow too: a step onto it slides on (WP7.60), so it is walked up to
+
+
+def _target_level(terrain: Terrain, target: tuple[int, int], elevation: int) -> int:
+    """The level ``target`` is judged on: its own, or on a tile of every level (0, 15) the player's, unless it is a
+    warp only on another one (the warp event's): then that (WP7.78, item 72: Ruin Valley's cave door (24,24) is an
+    event of level 3 on a level-0 tile, so from level 5 it was planned as open ground to stand on, and "nothing on
+    this map connects it": Terra T21342-21540, six refusals of a walk of 80 to 100 steps)."""
+    own = terrain.elevation(*target)
+    if own not in (0, 15):
+        return own
+    if terrain.tile(*target, elevation)[0] in _WARPS:
+        return elevation
+    return next((e for e in range(1, 15) if terrain.tile(*target, e)[0] in _WARPS), elevation)
 
 
 def edge_climb(terrain: Terrain, tile: tuple[int, int], elevation: int):
@@ -842,8 +854,7 @@ def _goals(terrain: Terrain, target: tuple[int, int], elevation: int) -> _Goals:
     if kind == "arrive":
         goals.arrive = target
     elif kind == "beside":
-        own = terrain.elevation(tx, ty)
-        level = own if own not in (0, 15) else elevation
+        level = _target_level(terrain, target, elevation)
         target_cls, _ = terrain.tile(tx, ty, level)
         someone = terrain.body_at(tx, ty)
         arrow = not someone and terrain.spin(tx, ty) in DIRECTIONS

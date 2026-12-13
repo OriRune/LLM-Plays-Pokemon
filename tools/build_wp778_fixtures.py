@@ -27,6 +27,8 @@ FIXTURES = (
     # item 66: Lost Cave - Room 1, the rooms beyond entered once or twice; its sidecar (saved before WP7.78) holds the
     # exit mats arrived on as ways back
     ("lost_cave_20300", TERRA, "turn_020300", 0, -1),
+    # item 72 and 71: Ruin Valley in a battle, its cave door (24,24) and its north side
+    ("ruin_valley_21500", TERRA, "turn_021500", 0, -1),
 )
 
 
