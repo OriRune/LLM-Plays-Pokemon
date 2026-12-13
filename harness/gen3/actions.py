@@ -3559,7 +3559,7 @@ class Executor:
         small tree, a cracked rock or a boulder (``clue_watch.BLOCKER_THINGS``, which a field move clears)
         first, then the others in the planner's order, at most ``pathfind.MAX_BLOCKERS``."""
         why = pathfind.why_no_way(terrain, start, elevation, target)
-        if why.reason == "closed_off":
+        if why.reason in ("closed_off", "not_standable"):
             across = _across_counter(terrain, start, elevation, target)
             if across is not None:
                 return across
