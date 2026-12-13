@@ -74,17 +74,19 @@ def test_a_way_out_behind_a_tree_standing_now_is_not_followed():
     assert [link.dest for link in g.closed_links_of("9.2")] == ["9.1"]        # it leads onto the shut-off strip
     res = g.resolve("Town", "9.3")
     assert res.outcome == "no_route"
-    assert res.note == "On the ways you have used, the small tree at (4,2) in Route 9 stands in the way"
+    assert res.why == "on the ways you have used, the small tree at (4,2) in Route 9 stands in the way"     # WP7.76
     assert g.resolve("Route 9", "9.3").outcome == "go"
     # from the town the same: the way out arrives behind the tree
     ex._last = ("9.2", 5, 6)
-    assert g.resolve("Tunnel", "9.2").note == "On the ways you have used, the small tree at (4,2) in Route 9 stands in the way"
+    assert g.resolve("Tunnel", "9.2").why == "on the ways you have used, the small tree at (4,2) in Route 9 stands in the way"
 
 
 def test_what_was_never_on_screen_is_not_named():
     ex = _three_places(tree_seen=False)
     res = PlaceGuide(ex).resolve("Town", "9.3")
     assert res.outcome == "no_route" and res.note == ""
+    # WP7.76: said to be there, unnamed
+    assert res.why.startswith("on the ways you have used, things standing now in Route 9 "), res.why
 
 
 def test_without_the_tree_the_way_is_followed_again():
@@ -314,8 +316,8 @@ def test_rom_go_to_does_not_lead_over_route_9s_tree_standing_again(bridge):
     # then Route 9, then "No way was found from here to the west edge at y=8..9 ...: a small tree at (2,8) is in
     # the way" (T13298)
     assert _act(a, GoTo("Cerulean City (east part)")) == [
-        "No way to Cerulean City (east part) is known from here: go_to only follows exits whose other end you know (ones you went through or came out of) and the ground between them, never a trip by Fly or by boat. "
-        "On the ways you have used, the small tree at (2,8) in Route 9 stands in the way."]
+        "No way to Cerulean City (east part) is known from here: on the ways you have used, the small tree at (2,8) in "
+        "Route 9 stands in the way."]          # WP7.76: the reason alone
     # Route 9 itself is still a place the ways used reach
     assert _act(a, GoTo("Route 9"))[0].startswith("Entered Rock Tunnel - 1F (north-east part). On the way to Route 9")
 
@@ -332,9 +334,8 @@ def test_rom_celadon_citys_parts_are_joined_past_the_tree(bridge):
     walk, go = _act(a, WalkTo(11, 20), GoTo("Celadon City (north part)"))
     assert walk.endswith("(11,20) is in the north part of this place: the north part is joined to this one only past "
                          "the small tree at (40,35).")
-    assert go == ("No way to Celadon City (north part) is known from here: go_to only follows exits whose other end "
-                  "you know (ones you went through or came out of) and the ground between them, never a trip by Fly or "
-                  "by boat. On the ways you have used, the small tree at (40,35) in Celadon City stands in the way.")
+    assert go == ("No way to Celadon City (north part) is known from here: on the ways you have used, the small tree "
+                  "at (40,35) in Celadon City stands in the way.")          # WP7.76: the reason alone
 
 
 @pytest.mark.rom

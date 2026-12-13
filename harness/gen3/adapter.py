@@ -600,6 +600,8 @@ class Gen3Adapter:
             untried = self.explorer.untried_text(key, s.x, s.y)
             ways = self._ways.read(self.bridge, self.profile, key, (s.x, s.y), self._dark_seen(key), self._surf()) if explored is not None else None
             self._last_ways = (key, s.x, s.y, ways)      # for spot_of's way marks (WP8.20)
+            if ways is not None:          # the ground walkable now, before the texts that follow ways (WP7.76)
+                self.explorer.here_reach = (key, s.x, s.y, frozenset(ways.tiles))
             self.last_reach_texts = (self.explorer.text(key, s.x, s.y, ways), self.explorer.untried_text(key, s.x, s.y, ways))
             free = facts.mode == "overworld" and facts.mode_state.detail in _FREE
             self.last_target = self.explorer.target(key, s.x, s.y, ways, count=free)
@@ -1219,6 +1221,12 @@ class Gen3Adapter:
             label = place_label(consts[const])
             if label not in places:
                 places.append(label)
+            keys = getattr(self, "_reset_keys", None)
+            if keys is None:
+                keys = self._reset_keys = {c[0]: f"{g}.{n}" for (g, n), c in self.profile.maps.items()}
+            objects = getattr(getattr(self.explorer, "parts", None), "objects", None)
+            if objects is not None and const in keys and hasattr(objects, "scenes_reset"):
+                objects.scenes_reset([keys[const]])        # its parts as its scene at 0 gives them (WP7.76)
         if not places:
             return None
         names = places[0] if len(places) == 1 else ", ".join(places[:-1]) + " and " + places[-1]
@@ -1383,7 +1391,7 @@ class Gen3Adapter:
 
     def fingerprint(self) -> str:
         facts, _ = self.executor.facts()
-        return frame_fingerprint(facts, self.bridge)
+        return frame_fingerprint(facts, self.bridge, self.profile)
 
     def milestones(self) -> list[str]:
         return list(self.tracker.reached)

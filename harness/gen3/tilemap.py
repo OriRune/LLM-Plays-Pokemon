@@ -208,6 +208,7 @@ OBJ_ELEVATION = 0x0B             # u8 currentElevation:4 (low nibble)
 OBJ_CURRENT = 0x10               # struct Coords16 currentCoords (VMap coordinates)
 OBJ_PREVIOUS = 0x14              # struct Coords16 previousCoords
 OBJ_FACING = 0x18                # u8 facingDirection:4 (low nibble)
+OBJ_MOVEMENT_TYPE = 0x06         # u8 movementType (include/global.fieldmap.h)
 OBJ_CURRENT_BEHAVIOR = 0x1E      # u8 currentMetatileBehavior
 OBJ_INVISIBLE_BIT = 0x20
 
@@ -388,6 +389,9 @@ class Thing:
     local_id: int = -1
     """The object's ``localId`` on the current map (its identity: it stays when the object walks
     around), or -1 if the object belongs to another map. Not rendered."""
+    moves: str | None = None
+    """How its movement type moves a person or Pokémon around (``moving_words``: "walks left and right"), or None
+    for one that stays on its tile (WP7.76)."""
 
 
 @dataclass(frozen=True)
@@ -750,6 +754,39 @@ def object_word(bridge, profile, gfx: int) -> tuple[str, str]:
     return word, category
 
 
+def moving_words(movement_type: int) -> str | None:
+    """How an object's movement type (``ObjectEvent.movementType``, include/constants/event_object_movement.h) takes
+    it off its tile, in plain words, or None when it never does (WP7.76): ``MOVEMENT_TYPE_WALK_UP_AND_DOWN`` and
+    ``_DOWN_AND_UP`` "walks up and down", ``_WALK_LEFT_AND_RIGHT`` and ``_RIGHT_AND_LEFT`` "walks left and right",
+    the ``_WALK_SEQUENCE_*`` types "walks a round", the ``_WANDER_*`` types "wanders around". The copy-the-player
+    types are left out (they move only when the player does). On Kindle Road two beaten Black Belts walk left and
+    right along y64; the texts named them as fixed blockers for about 100 turns of the Terra game of Dec 12, 2026."""
+    if movement_type in (0x19, 0x1A):
+        return "walks up and down"
+    if movement_type in (0x1B, 0x1C):
+        return "walks left and right"
+    if 0x1D <= movement_type <= 0x34:
+        return "walks a round"
+    if 0x02 <= movement_type <= 0x06 or movement_type == 0x50:
+        return "wanders around"
+    return None
+
+
+def mover_at(bridge, profile, x: int, y: int) -> str | None:
+    """``moving_words`` of the active object other than the player on (x, y), or None (WP7.76). Read-only."""
+    objects = bridge.read_range(profile.symbol("gObjectEvents"), OBJECT_EVENT_SIZE * OBJECT_EVENTS_COUNT)
+    me = bridge.read8(profile.symbol("gPlayerAvatar") + AVATAR_OBJECT_ID)
+    for k in range(OBJECT_EVENTS_COUNT):
+        base = k * OBJECT_EVENT_SIZE
+        if not objects[base + OBJ_FLAGS0] & 1 or objects[base + OBJ_FLAGS2] & 1 or k == me:
+            continue
+        here = [tuple(v - MAP_OFFSET for v in struct.unpack_from("<hh", objects, base + off))
+                for off in (OBJ_CURRENT, OBJ_PREVIOUS)]
+        if (x, y) in here:
+            return moving_words(objects[base + OBJ_MOVEMENT_TYPE])
+    return None
+
+
 def object_at(bridge, profile, x: int, y: int) -> tuple[str, str] | None:
     """(plain word, category) of the active object other than the player whose current tile is (x, y)
     (``gObjectEvents``, as ``read_tilemap`` reads them), or None when none stands there. Read-only."""
@@ -788,10 +825,11 @@ def player_on_tall_grass(bridge, profile, at: tuple[int, int] | None = None) -> 
     return obj[OBJ_CURRENT_BEHAVIOR] in _behaviors(_field_tables(profile)).tall_grass
 
 
-def on_tile_words(found: tuple[str, str] | None, tile: tuple[int, int]) -> str:
+def on_tile_words(found: tuple[str, str] | None, tile: tuple[int, int], moves: str | None = None) -> str:
     """What stands on ``tile``, as the clause of a sentence: "an item ball is on (35,5)" / "a person
     (youngster) stands on (35,5)" / "a Pokémon (Snorlax) stands on (35,5)" for ``object_at``'s answer; "someone or something stands on (35,5)" for None (WP7.39: a 12B
-    took an item ball worded "someone or something" for a person, T3521)."""
+    took an item ball worded "someone or something" for a person, T3521). ``moves`` (``mover_at``, WP7.76): "a person
+    (fighter) who walks left and right stands on (14,64) now"."""
     t = f"({tile[0]},{tile[1]})"
     if found is None:
         return f"someone or something stands on {t}"
@@ -799,9 +837,11 @@ def on_tile_words(found: tuple[str, str] | None, tile: tuple[int, int]) -> str:
     if category == "thing":
         article = "an" if word[:1].lower() in "aeiou" else "a"
         return f"{article} {word} is on {t}"
+    who = f" who {moves}" if moves else ""
+    now = " now" if moves else ""
     if category == "pokemon":
-        return f"a Pokémon ({word}) stands on {t}"
-    return f"someone stands on {t}" if word == "someone" else f"a person ({word}) stands on {t}"
+        return f"a Pokémon ({word}){who} stands on {t}{now}"
+    return f"someone{who} stands on {t}{now}" if word == "someone" else f"a person ({word}){who} stands on {t}{now}"
 
 
 def map_on_screen(bridge, profile, mode_state=None) -> bool:
@@ -1140,10 +1180,11 @@ def read_tilemap(bridge, profile, mode_state=None) -> TileMap | None:
         word, category = object_word(bridge, profile, objects[base + OBJ_GRAPHICS_ID])
         here = (objects[base + OBJ_MAP_GROUP], objects[base + OBJ_MAP_NUM]) == (group & 0xFF, number & 0xFF)
         local = objects[base + OBJ_LOCAL_ID] if here else -1
+        moves = moving_words(objects[base + OBJ_MOVEMENT_TYPE]) if category != "thing" else None     # WP7.76
         if other_level:
-            things.append(Thing(ox, oy, word + ANOTHER_LEVEL, category, local))
+            things.append(Thing(ox, oy, word + ANOTHER_LEVEL, category, local, moves))
             continue
-        things.append(Thing(ox, oy, word, category, local))
+        things.append(Thing(ox, oy, word, category, local, moves))
         cells[j][i] = THING if category == "thing" else PERSON
 
     under = OPEN
@@ -1404,7 +1445,9 @@ def _levels_reached(g: FieldGrid, cells: list[list[str]], press: dict, stairs: s
     that leaves the screen (onto the elevation-0 tile (7,16) and up), so it was drawn "blocked x12-17"
     while the same turn's walk_to went along it. ``whole`` None (a dark place, where the planner keeps to
     the ground seen, which this module does not know): the screen's tiles only. A level split no walk
-    crosses (a bridge over a path, ground past a boulder) stays as it is. The player's own
+    crosses (a bridge over a path) stays as it is; ground past a boulder (one a walk that goes through the boulders
+    reaches) is drawn as the ground it is since WP7.76: in Victory Road 1F at (7,17) the ray read "b boulder 1 step
+    away (7,16), then blocked 2 steps away (7,15)" and the next press pushed the boulder onto (7,15). The player's own
     four neighbours are never redrawn: they say what the next press does. Changes ``cells``, ``press`` and
     ``stairs`` in place; returns the walks' states ((x, y, level) -> steps) for ``_level_met``, or None
     when no tile was blocked by its level alone."""
@@ -1421,11 +1464,20 @@ def _levels_reached(g: FieldGrid, cells: list[list[str]], press: dict, stairs: s
     bodies = _fixed_bodies(g)
     states = distances(GridTerrain(g, g.xs - 15, g.ys - 14, bodies), g.player, g.player_elevation)
     found = _level_classes(g, far, states)
+    grid, unloaded = g, ()
     if whole is not None and len(found) < len(far):
         # some tile no walk over the screen reaches: walk the whole map (WP7.70)
         grid, unloaded = whole()
         states = distances(GridTerrain(grid, g.xs - 15, g.ys - 14, bodies + unloaded), g.player, g.player_elevation)
         found = _level_classes(g, far, states)
+    if len(found) < len(far):
+        # ground past a boulder (WP7.76): a walk that goes through the boulders on the screen reaches it, so it is
+        # drawn as the ground it is; the boulder itself keeps its mark
+        from harness.gen3.pathfind import BOULDER_GFX
+        loose = tuple(b for b in bodies if b.gfx != BOULDER_GFX) + tuple(unloaded)
+        if len(loose) < len(bodies) + len(unloaded):
+            past = distances(GridTerrain(grid, g.xs - 15, g.ys - 14, loose), g.player, g.player_elevation)
+            found.update(_level_classes(g, [t for t in far if t not in found], past))
     for (x, y), (cls, direction, is_stairs) in found.items():
         cells[y - top][x - left] = cls
         if direction is not None:
@@ -1646,6 +1698,8 @@ def _thing_text(t: Thing, mark: str | None, note: PersonNote | None, quote: bool
     if note is not None and note.speaker:
         text += f' "{note.speaker}"'
     text += f" ({t.x},{t.y})" + offset
+    if t.moves:
+        text += f" ({t.moves})"         # where it stands changes from one press to the next (WP7.76)
     if note is None:
         return text
     if note.quote and quote:

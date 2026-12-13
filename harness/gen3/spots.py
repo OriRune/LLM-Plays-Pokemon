@@ -412,6 +412,14 @@ class Spotter:
             desc = "where you are standing"
         elif cell in LEDGE.values():
             desc = "a ledge"
+        elif tile in self.tm.switches and cell in (OPEN, GRASS):
+            # the text map's words for it (WP7.65, WP7.74), not the ground under it (WP7.76: Luna's T39793 note read
+            # "(20,16) is open ground with nothing on it" beside "Floor switches on the screen: (20,16) not pressed.")
+            on = self.tm.pressed.get(tile)
+            desc = "a floor switch"
+            if named:
+                desc += " with nobody on it" if named == "person" else " with nothing on it"
+            desc += "" if on is None else ", pressed now" if on else ", not pressed now"
         else:
             desc = _GROUND.get(cell) or _PLAIN.get(cell, _PLAIN[BLOCKED])
             if cell in _GROUND and named:

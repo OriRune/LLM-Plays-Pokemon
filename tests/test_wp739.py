@@ -40,6 +40,8 @@ from harness.gen3.reader import ItemStack
 from harness.gen3.tilemap import on_tile_words
 
 _XY = r"\((-?\d+),(-?\d+)\)"
+_GO774 = ("go_to only follows exits whose other end you know (ones you went through or came out of) and the ground "
+          "between them, never a trip by Fly or by boat")        # WP7.74's no-route sentence
 _OLD_FORMS = [      # new words -> the words logged before WP7.39, in this order
     (re.compile(r"([Cc]ould not move \w+) from " + _XY + r" into " + _XY), r"\1: blocked at (\2,\3)"),
     (re.compile(r"([Tt]urned \w+ but could not move) from " + _XY + r" into " + _XY), r"\1: blocked at (\2,\3)"),
@@ -80,6 +82,14 @@ _OLD_FORMS = [      # new words -> the words logged before WP7.39, in this order
     (re.compile(r" When you entered [^.]*?, the game set its scene values for [^.]*? back to 0\."), ""),
     (re.compile(r" The game cleared its flags that you had defeated [^.]*\."), ""),
     (re.compile(r" After the [^.]*? you used, your party is fully healed:"), " Your party is fully healed:"),
+    # WP7.76: go_to's no-route reasons, back to WP7.74's one sentence (and its blocked note)
+    (re.compile(r": on the ways you have used, things standing now in [^.]*\."), ": " + _GO774 + "."),
+    (re.compile(r": on the ways you have used, ([^.]*)\."), ": " + _GO774 + r". On the ways you have used, \1."),
+    (re.compile(r": no exits you have used join this place to [^:]*: you went between them some other way, such as "
+                r"Fly or a boat, and go_to only follows exits and the ground between them"), ": " + _GO774),
+    (re.compile(r": the exits you have used lead from there toward here, not back \(a ledge or a hole goes one way\): "
+                r"go_to only follows exits whose other end you know \(ones you went through or came out of\) and the "
+                r"ground between them"), ": " + _GO774),
     (re.compile(r"go_to only follows (?:ways you have already walked|exits whose other end you know \(ones you went "
                 r"through or came out of\) and the ground between them), never a trip by Fly or by boat"),
      "go_to only follows ways you have already used"),
@@ -88,6 +98,10 @@ _OLD_FORMS = [      # new words -> the words logged before WP7.39, in this order
                 r"(?:it|them) again now\."), r"The screen changed after \1, so \2."),
     (re.compile(r": [^:]*? (?:is|are) blocked now and closes? the way \(the ground there changed\); another way is "
                 r"closed too:"), ":"),
+    # WP7.76: what a boulder search tried
+    (re.compile(r"(close?s? the way, and )no run of up to \d+ pushes from where you can walk opens it"),
+     lambda m: m.group(1) + ("pushing them cannot clear it" if m.group(1).startswith("close ") else
+                             "pushing it cannot clear it")),
     # WP7.50: the game moving the player after their last move, and a party fully healed
     (re.compile(r" The game moved you to " + _XY + r"\."), ""),
     (re.compile(r" Your party is fully healed: HP and PP are full and no status conditions are left\."), ""),
