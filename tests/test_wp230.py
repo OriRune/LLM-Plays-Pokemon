@@ -316,3 +316,14 @@ def test_sixteen_braille_pages_are_counted(bridge):
     assert g.text == BRAILLE.format(15, MORE)
     g.act("A")
     assert g.text == BRAILLE.format(16, LAST)
+
+
+# --- 8 (item 51): the Pokémon blown out of the battle --------------------------------------------------
+
+@pytest.mark.rom
+def test_the_pokemon_blown_away_is_the_one_that_was_out(bridge):
+    """Terra T18257: Lapras had come out in the same turn, and the result said "blew your Pidgeotto"."""
+    g = Game(bridge, "terra_blown_18256")
+    r = g.act("@POKéMON", "@LAPRAS", "@SHIFT")
+    assert g.r.seen_text[-1] == "Wild PIDGEY used\nWHIRLWIND!"
+    assert "the battle ended: the wild Pidgey blew your Lapras out of the battle" in r

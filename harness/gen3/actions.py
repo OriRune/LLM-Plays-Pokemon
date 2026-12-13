@@ -1062,6 +1062,7 @@ BATTLE_RESULTS_TURN_COUNTER = 0x13         # gBattleResults.battleTurnCounter (s
 # player's battler changes while gBattlerAttacker is the foe and gCurrentMove one of those moves).
 PASSED_FOE_ITEM = "foe_item:"
 PASSED_DRAGGED = "dragged:"
+PASSED_LAST_OUT = "last_out:"               # WP2.30: + the species the player had out when the battle got its outcome
 FOE_ITEM_SCRIPTS = ("BattleScript_AIUseFullRestoreOrHpHeal", "BattleScript_UseFluffyTail")
 DRAG_MOVES = frozenset({18, 46})            # MOVE_WHIRLWIND, MOVE_ROAR (include/constants/moves.h)
 NOT_USED_WORDS = {
@@ -2191,6 +2192,7 @@ class Executor:
             self._probe_foe_turn()
         if ms.mode == BATTLE and self._run_tries_at_press is not None:
             self._probe_run()
+            self._probe_last_out()
         if self._trail is not None:
             self._probe_trail()
         return ms
@@ -2240,6 +2242,19 @@ class Executor:
         tries = self._run_tries()
         if tries is not None and tries > self._run_tries_at_press and PASSED_RAN_AWAY not in self._passed:
             self._passed.add(PASSED_RUN_FAILED)
+
+    def _probe_last_out(self) -> None:
+        """The player's Pokémon on the field once the battle has an outcome (WP2.30), for "blew your X out of the
+        battle": X had been taken from the reading before the press, which the press's own switch makes wrong
+        (Terra T18257). Single battles only, read on the first frame with an outcome."""
+        br, p = self.bridge, self.profile
+        if br.read_range(p.symbol("gBattleOutcome"), 1)[0] == 0:
+            return
+        if any(w.startswith(PASSED_LAST_OUT) for w in self._passed) or br.read8(p.symbol("gBattlersCount")) != 2:
+            return
+        species = br.read16(p.symbol("gBattleMons"))          # battler 0: the player's, species first
+        if species:
+            self._passed.add(PASSED_LAST_OUT + p.species_name(species))
 
     def _run_tries(self) -> int | None:
         """``gBattleStruct->runTries`` now, or None when no battle structure is allocated (WP2.22)."""
@@ -4868,7 +4883,7 @@ def _battle_start_words(after: Facts) -> str:
     return f"a battle started ({who})" if who else "a battle started"
 
 
-def _battle_end_words(before: Facts, after: Facts) -> str:
+def _battle_end_words(before: Facts, after: Facts, passed: Sequence[str] = ()) -> str:
     """"the battle ended: you won", ...; a demonstration's end says it was not the player's and
     that the party did not change (the old man's catch is his, not the player's)."""
     outcome = after.snapshot.last_battle_outcome
@@ -4879,7 +4894,11 @@ def _battle_end_words(before: Facts, after: Facts) -> str:
         return "the demonstration battle ended (not yours: your party did not change)"
     words = _OUTCOME_WORDS.get(outcome, "the battle ended")
     if "{" in words:
-        words = words.format(**_field_names(before))
+        names = _field_names(before)
+        for p in passed:                        # WP2.30: the one out when it ended, not when the press began
+            if p.startswith(PASSED_LAST_OUT):
+                names["mine"] = "your " + p[len(PASSED_LAST_OUT):]
+        words = words.format(**names)
     if after.mode_state.detail == "evolution":
         words += ", then an evolution started"
     return words
@@ -5495,7 +5514,7 @@ def _event_of(r: PressRecord) -> _Seg:
         if ma.mode == BATTLE:
             return _Seg("battle_start", _battle_start_words(a), button=btn)
         if mb.mode == BATTLE:
-            return _Seg("battle_end", _battle_end_words(b, a), button=btn)
+            return _Seg("battle_end", _battle_end_words(b, a, r.passed), button=btn)
         if ma.mode == OVERWORLD:
             if mb.detail in _PLACE_WORDS or mb.detail == "save_dialog":
                 return _Seg("close", "the menu closed and you can move", button=btn)
@@ -6351,7 +6370,7 @@ def _auto_events(auto_records: list[PressRecord]) -> list[str]:
         if a.mode == BATTLE and b.mode != BATTLE:
             events.append(_battle_start_words(a))
         if b.mode == BATTLE and a.mode != BATTLE:
-            events.append(_battle_end_words(b, a))
+            events.append(_battle_end_words(b, a, r.passed))
         if (b.snapshot.map_group, b.snapshot.map_num) != (a.snapshot.map_group, a.snapshot.map_num):
             events.append(f"entered {getattr(a, 'place', a.location)}")
         passed = _passed_words(r)
