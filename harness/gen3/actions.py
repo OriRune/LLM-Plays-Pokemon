@@ -3209,7 +3209,7 @@ class Executor:
             return False
         if at in recent:
             return True
-        book = getattr(self.memory, "parts", None)
+        book = getattr(self.memory, "parts", None) if getattr(self, "places", None) is not None else None
         raw = book.raw(f"{there[0]}.{there[1]}") if book is not None and hasattr(book, "raw") else None
         now = raw.near(at) if raw is not None else None
         return now is not None and any(raw.near(tile) == now for tile in recent)

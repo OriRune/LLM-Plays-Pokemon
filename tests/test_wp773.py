@@ -164,7 +164,8 @@ def test_rom_victory_road_1f_boulder_at_4_12_is_not_a_way_north(adapter, tmp_pat
     adapter.resume(state, keep_memory=True)
     o = adapter.observe()
     line = next(x for x in o.explored_reach_text.splitlines() if x.startswith("This place is"))
-    assert line.endswith("you are in the south part; no way you have used reaches the north part.")
+    assert line.endswith("you are in the south part; no way you have used reaches the north part now, though you "
+                         "have been there.")     # WP7.77: the memory holds steps there
     note = adapter.spot_of("Reach Victory Road 2F via the stairs at (3,2).", None, reach=True)
     assert "the boulder at (4,12) closes the way, and no run of up to 4 pushes from where you can walk opens it" in note
     assert "is in the way" not in note
@@ -173,4 +174,4 @@ def test_rom_victory_road_1f_boulder_at_4_12_is_not_a_way_north(adapter, tmp_pat
     assert r.feedback == ("No way to (3,2) was found from here: (12,14..15) are blocked now and close the way (the "
                           "ground there changed); another way is closed too: the boulder at (4,12) closes the way, and "
                           "no run of up to 4 pushes from where you can walk opens it. (3,2) is in the north part of this place: no way you have used "
-                          "reaches the north part.")     # WP7.74: the closed switch gate named first
+                          "reaches the north part now, though you have been there.")     # WP7.74: the closed switch gate named first
