@@ -5273,7 +5273,14 @@ def _naming_event(r: PressRecord) -> _Seg | None:
         if la is not None:
             phrase += f", cursor on {la}"
         return _Seg("keyboard", phrase, button=r.button)
+    if r.button == Button.B and not va.name and la == lb:
+        return _Seg("no_letter", NO_LETTER_TEXT, button=r.button)
     return None
+
+
+# Ornith 9B pressed B on the empty name on 13 turns in a row (Dec 12, 2026, T112 to T125), told "nothing changed" (WP8.59)
+NO_LETTER_TEXT = ("nothing changed, because B deletes the last letter and none is typed (OK closes this screen; START "
+                  "moves the cursor to OK)")
 
 
 def _name_phrase(s: _Seg) -> str:
@@ -5935,6 +5942,8 @@ def _merge(segs: list[_Seg]) -> list[_Seg]:
                 p.count += 1
                 p.buttons += s.buttons
                 p.on_text = p.on_text and s.on_text
+                continue
+            if s.kind == p.kind == "no_letter":
                 continue
             if s.kind == p.kind == "cursor" or s.kind == p.kind == "pocket" or s.kind == p.kind == "keyboard" or s.kind == p.kind == "value" and s.phrase.split(" is now")[0] == p.phrase.split(" is now")[0]:
                 out[-1] = s

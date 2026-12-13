@@ -26,6 +26,7 @@ def wp859_old_words(text):
                   r"\1", text)
     text = re.sub(r"(is (?:stairs|an exit mat)): stand on (?:this tile|it) and press [A-Z]+\.", r"\1.", text)
     text = re.sub(r" in the next place(?:: press [A-Z]+ to cross into it)?\.", ".", text)
+    text = re.sub(r"nothing changed, because B deletes the last letter and none is typed \([^)]*\)", "nothing changed", text)
     return re.sub(r"(you stand at \(\d+,\d+\)): [A-Z]+ crosses it", r"\1", text)
 
 
@@ -404,3 +405,15 @@ def test_rom_a_choose_whose_text_led_to_another_place_ends_the_act(adapter, tmp_
         "Answered YES, then the text was advanced for you (5 boxes) and entered Safari Zone - Center.")
     assert result.feedback.endswith("The place changed after YES, so the action you sent after it was not run.")
     assert result.stop_event == "map_changed" and result.details["not_run"] == 1 and "walks" not in result.details
+
+
+# ---- item 43: an event's quote is cut between words ------------------------------------------------------------------
+
+def test_a_quote_too_long_is_cut_at_a_word():
+    """Ornith 9B, T140: "... ...o you want to give a nickname to this BULBASAUR?"."""
+    from harness.gen3.events import HISTORY_QUOTE_TOKENS, quote
+    boxes = ["RED received the BULBASAUR from PROF. OAK!", "Do you want to give a nickname to this BULBASAUR?"]
+    assert quote(boxes, budget=HISTORY_QUOTE_TOKENS) == "... you want to give a nickname to this BULBASAUR?"
+    for budget in range(4, 14):
+        words = quote(boxes, budget=budget).removeprefix("... ")
+        assert f" {words}" in f" {boxes[1]}"

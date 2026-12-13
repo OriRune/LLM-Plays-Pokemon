@@ -115,7 +115,10 @@ def _press(adapter, keys: str) -> str:
 @pytest.mark.rom
 def test_rom_every_kind_of_press_on_the_naming_screen(adapter):
     _naming(adapter)
-    assert _press(adapter, "B") == "Nothing changed after B."                  # nothing to delete
+    assert _press(adapter, "B") == (                                          # nothing to delete (WP8.59)
+        "Pressed B: nothing changed, because B deletes the last letter and none is typed (OK closes this screen; START "
+        "moves the cursor to OK).")
+    assert _press(adapter, "B B B").startswith("Pressed B x3: nothing changed, because B deletes the last letter and")
     assert _press(adapter, "A A A A B") == ('Pressed A x4, B: typed "AAAA", then deleted the last letter, "A": '
                                             'the name is now "AAA" (3 of 10 letters).')
     assert _press(adapter, "RIGHT A") == ('Pressed RIGHT, A: cursor is now on B, then typed "B": the name is now '
