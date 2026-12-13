@@ -45,6 +45,13 @@ that fits in the window: with the defaults (3 in 10) periods 1 to 4 are caught
 when ``actions`` were supplied, the distinct action lists the model already
 tried from this situation (up to 3, most recent first).
 
+Trips (WP8.59). Between two occurrences of a situation the player may have been to other places (the
+``place`` label of each ``observe``). Going to a *different* place each time is not a repeat: the turn
+loops only when ``_repeats`` reaches ``level1_count``, which counts this turn, every time the situation
+came back without leaving the place, and, of the round trips, only the largest group that went through
+the same other places. In and out of the same door three times is still a loop on the same turn as
+before; a room come back to from three different rooms is not. ``recurrence`` stays the plain count.
+
 Level 2, rethink. Fires when ``tsp`` reaches ``level2_turns``, and again each
 further ``level2_turns`` of no progress (150, 300, 450 with the defaults),
 but never at or after ``level3_turns``. ``level`` is 2 from ``level2_turns``
@@ -528,6 +535,7 @@ class StuckDetector:
         self.config = config
         self._seen: set[str] = set()
         self._window: deque[tuple[str | None, str | None]] = deque(maxlen=config.level1_window)
+        self._window_places: deque[str | None] = deque(maxlen=config.level1_window)   # each entry's place label
         self._observed = 0
         self._last_turn: int | None = None
         self._tsp = 0
@@ -625,6 +633,7 @@ class StuckDetector:
             self._window.append((digest, _actions_text(actions)))
             recurrence = sum(1 for d, _ in self._window if d == digest)
         label = None if place is None else (" ".join(str(place).split())[:MAX_PLACE_CHARS] or None)
+        self._window_places.append(label)
         self._last_digest = digest
 
         events: list[str] = []
@@ -632,7 +641,7 @@ class StuckDetector:
 
         if progress:
             self._last_nudge = None  # the model did something new: re-arm
-        looping = not skipped and not progress and recurrence >= cfg.level1_count
+        looping = not skipped and not progress and self._repeats(digest) >= cfg.level1_count
         if looping and (self._last_nudge is None or index - self._last_nudge >= cfg.level1_window):
             events.append(NUDGE)
             self._last_nudge = index
@@ -801,6 +810,21 @@ class StuckDetector:
             text += " Already tried from here: " + "; ".join(tried) + "."
         return text + " Try something different."
 
+    def _repeats(self, digest: str) -> int:
+        """How often the situation came back in the window as a repeat (see "Trips" in the module docstring).
+        Without place labels it is the plain count of occurrences."""
+        digests = [d for d, _ in self._window]
+        places = list(self._window_places)
+        at = [i for i, d in enumerate(digests) if d == digest]
+        stays, trips = 0, Counter()
+        for i, j in zip(at, at[1:]):
+            others = frozenset(p for p in places[i + 1:j] if p is not None and p != places[j])
+            if others:
+                trips[others] += 1
+            else:
+                stays += 1
+        return min(len(at), 1) + stays + max(trips.values(), default=0)
+
     def _tried_here(self) -> list[str]:
         """Distinct action lists taken from the current situation earlier in the
         window, most recent first. The actions taken from an occurrence are the
@@ -828,6 +852,7 @@ class StuckDetector:
         if kind not in INTERVENTIONS:
             raise ValueError(f"unknown intervention {kind!r}; expected one of {INTERVENTIONS}")
         self._window.clear()
+        self._window_places.clear()
         self._last_nudge = None
         self._skipped_streak = 0
         self._tsp = 0
@@ -891,6 +916,7 @@ class StuckDetector:
             "last_turn": self._last_turn,
             "seen": sorted(self._seen),
             "window": [[d, a] for d, a in self._window],
+            "window_places": list(self._window_places),
             "tsp": self._tsp,
             "skipped_streak": self._skipped_streak,
             "last_nudge": self._last_nudge,
@@ -940,6 +966,12 @@ class StuckDetector:
                 if a is not None and not isinstance(a, str):
                     raise ValueError("stuck state: bad window entry")
                 det._window.append((d, a))
+            places = state.get("window_places")   # since WP8.59; unknown in an older state
+            if places is None:
+                places = [None] * len(state["window"])
+            if len(places) != len(state["window"]) or not all(x is None or isinstance(x, str) for x in places):
+                raise ValueError("stuck state: bad window_places")
+            det._window_places.extend(places)
             det._tsp = _nat(state["tsp"])
             det._skipped_streak = _nat(state["skipped_streak"])
             ln = state["last_nudge"]

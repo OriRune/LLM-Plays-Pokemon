@@ -67,10 +67,12 @@ def test_bag_line_is_compact_and_capped():
 
 
 def _fake_facts(detail="free", mode="overworld", text=None, printing=False, battle=None, xy=(6, 8),
-                facing="down", map_id=(3, 0)):
-    mode_state = SimpleNamespace(mode=mode, detail=detail, text=text, text_printing=printing)
-    snapshot = SimpleNamespace(map_group=map_id[0], map_num=map_id[1], x=xy[0], y=xy[1], facing=facing)
-    return SimpleNamespace(mode_state=mode_state, snapshot=snapshot, battle=battle)
+                facing="down", map_id=(3, 0), waiting=None, owned=1, progress=(), safari=None):
+    mode_state = SimpleNamespace(mode=mode, detail=detail, text=text, text_printing=printing, waiting_for=waiting)
+    snapshot = SimpleNamespace(map_group=map_id[0], map_num=map_id[1], x=xy[0], y=xy[1], facing=facing,
+                               dex_owned=owned)
+    return SimpleNamespace(mode_state=mode_state, snapshot=snapshot, battle=battle,
+                           progress=frozenset({"tile:3.0:6,8", *progress}), data={"safari": safari} if safari else {})
 
 
 def _picture(color=(200, 200, 200)):
@@ -531,6 +533,8 @@ def test_fingerprint_picture_fallback_is_stable_on_screens_without_text(bridge):
         digests, raw = {fp(bridge)}, {bridge.frame().tobytes()}
         for _ in range(frames):
             bridge.step(1)
+            if facts(bridge).retry_advised:
+                continue    # a lag frame: no bag and experience to compare (the adapter reads again a frame later)
             digests.add(fp(bridge))
             raw.add(bridge.frame().tobytes())
         return name, len(digests), len(raw)

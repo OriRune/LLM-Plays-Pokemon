@@ -174,13 +174,13 @@ def test_untried_text_has_no_more_than_the_exploration_map_says():
 # --- novelty tokens (WP4.8): ground, people, text and story, never the team's condition ----
 
 def _facts(*, mode="overworld", x=5, y=5, text=None, printing=False, battlers=(), items=((13, 1),),
-           progress=None, hp=20, exp=454, money=1424, level=9):
+           progress=None, hp=20, exp=454, money=1424, level=9, owned=1):
     """Fake facts with what ``novelty_tokens`` reads; the HP, experience, money and level only
     change the progress tokens and the party, as in the game."""
     from types import SimpleNamespace as NS
     from harness.gen3.reader import ItemStack
     bag = {"Items": tuple(ItemStack(i, f"item {i}", q) for i, q in items), "Key Items": ()}
-    snap = NS(map_group=3, map_num=1, x=x, y=y, bag=bag)
+    snap = NS(map_group=3, map_num=1, x=x, y=y, bag=bag, dex_owned=owned)
     if progress is None:
         progress = frozenset({"map:3.1", f"tile:3.1:{x},{y}", "party:1", f"exp:{exp}", f"level:0:{level}",
                               f"money:{money}", f"bag:{hash(items)}", "flags:124", "vars:abc",
@@ -200,7 +200,7 @@ def test_novelty_ignores_the_teams_condition_money_and_quantities():
     assert before == after_a_fight
     assert not any(t.startswith(("exp:", "level:", "money:", "bag:", "partymon:", "battle:", "tile:")) for t in before)
     assert {"map:3.1", "stood:3.1:1,1", "party:1", "flags:124", "vars:abc", "milestone:pokedex_obtained",
-            "item:13"} == before
+            "item:13", "owned:1"} == before
 
 
 def test_novelty_keeps_what_is_met_in_the_world():

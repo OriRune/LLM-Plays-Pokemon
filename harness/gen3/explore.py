@@ -622,6 +622,9 @@ are about ground, people, text and the story, never about the team's condition:
   party menu, a quantity box or a price showing other numbers is not new text.
 - From the progress tokens (``NOVELTY_PROGRESS``): ``party:N`` (the team grew), ``milestone:``,
   ``flags:N`` (an item ball taken, a trainer beaten, a story event) and ``vars:`` (story vars).
+- ``owned:N``, the number of species owned: one caught, traded for or evolved that was not owned before
+  is new, also when it had been met long ago (WP8.59; Terra T16356 caught a Rattata, its 45th species,
+  and was told at T16363 that it had "met almost nothing new").
 - ``item:<id>`` for each kind of item in the bag: an item never held before is new, more of one
   already held is not.
 - In a battle only ``foe:<species>`` for each opposing battler: a species not met before.
@@ -5308,6 +5311,7 @@ def novelty_tokens(facts, tm: TileMap | None, size: tuple[int, int] | None) -> s
     tokens.add(f"map:{key}")
     if facts.progress:          # empty on a lag frame, when the bag may be half-written
         tokens.update(f"item:{it.item_id}" for pocket in s.bag.values() for it in pocket)
+        tokens.add(f"owned:{s.dex_owned}")      # a species newly owned (WP8.59)
     n = NOVELTY_BLOCK
     if facts.mode == "overworld":
         tokens.add(f"stood:{key}:{s.x // n},{s.y // n}")
