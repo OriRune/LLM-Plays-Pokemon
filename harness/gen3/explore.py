@@ -822,18 +822,26 @@ class Exit:
     passes: list[int] = field(default_factory=list)
     """The acts (``Explorer.acts``) of its passes within ``REPEAT_WINDOW`` acts of the latest one,
     oldest first (older ones are dropped as each pass is recorded)."""
+    arrived_from: str | None = None
+    """The place (its name) the player arrived from on an exit that does not lead back there (WP7.78, item 66:
+    a warp whose ROM destination is another map: Lost Cave, Dotted Hole, Seafoam Islands B3F). ``came_from``
+    stays None then, so nothing reads the exit as a way back; it is "not used yet" until it is used."""
+    arrived_key: str | None = None
 
     def to_json(self) -> list[Any]:
-        return [self.kind, self.direction, self.used, self.leads_to, self.came_from, self.leads_key, self.came_key,
-                self.tried, self.uses, list(self.passes)]
+        out = [self.kind, self.direction, self.used, self.leads_to, self.came_from, self.leads_key, self.came_key,
+               self.tried, self.uses, list(self.passes)]
+        return out + [self.arrived_from, self.arrived_key] if self.arrived_from else out
 
     @classmethod
     def from_json(cls, data: list[Any]) -> "Exit":
         kind, direction, used, leads_to, came_from, *rest = data     # five items before WP7.8, seven before WP7.9
         leads_key, came_key, tried, uses, passes = (list(rest) + [None, None, False, 0, []][len(rest):])[:5]
+        arrived_from, arrived_key = (list(rest[5:]) + [None, None])[:2]         # WP7.78
         return cls(kind, direction, bool(used), leads_to, came_from,
                    str(leads_key) if leads_key else None, str(came_key) if came_key else None, bool(tried),
-                   int(uses or 0), [int(a) for a in passes or ()])   # eight items before WP7.12
+                   int(uses or 0), [int(a) for a in passes or ()],   # eight items before WP7.12
+                   arrived_from or None, str(arrived_key) if arrived_key else None)
 
     def passed(self, act: int) -> None:
         """The player went through it (either way) in act ``act``."""
@@ -2197,8 +2205,7 @@ class Explorer:
             d = m.exits[there] = Exit(K_ENTRANCE)
         if d is not None:
             d.passed(self.acts)
-            if d.came_from is None:
-                d.came_from, d.came_key = name, m.key
+            self._came(m, there, d, name, m.key)
 
     def _depart(self, m: MapMemory, x: int, y: int, direction: str | None, to: str, to_key: str | None = None) -> None:
         """Mark the exit of ``m`` the player just left through, if one matches."""
@@ -2624,9 +2631,34 @@ class Explorer:
             if ch is not None and ch.dest == m.key and ch.act == self.acts and found.kind != K_EDGE:
                 tile = next(t for t, e in m.exits.items() if e is found)
                 ch.door = (tile, found.kind)
-            if found.came_from is None:
-                found.came_from = came_from
-                found.came_key = came_key
+            self._came(m, next(t for t, e in m.exits.items() if e is found), found, came_from, came_key)
+
+    def _came(self, m: MapMemory, tile: tuple[int, int], e: Exit, name: str, key: str | None) -> None:
+        """The player arrived on the exit ``e`` (at ``tile`` of ``m``) from the place ``name``: kept as the way back
+        there (``came_from``), unless the ROM's warp at ``tile`` leads to another map (item 66: Terra took the mats
+        of Lost Cave it arrived on for the way back on every turn in Rooms 4 to 6, T20293-20370)."""
+        if self._leads_back(m.key, tile, e, key):
+            if e.came_from is None:
+                e.came_from, e.came_key = name, key
+        elif e.arrived_from is None:
+            e.arrived_from, e.arrived_key = name, key
+
+    def _leads_back(self, key: str, tile: tuple[int, int], e: Exit, came_key: str | None) -> bool:
+        """False only when the ROM's warp of exit ``e`` leads to a map other than ``came_key``. (The map alone
+        tells: no warp of the game that the player can arrive on leads back to the same map by another way.)"""
+        if e.kind == K_EDGE or came_key is None or self.parts is None or not hasattr(self.parts, "warp_to"):
+            return True
+        to = self.parts.warp_to(key, tile)
+        return to is None or to == came_key
+
+    def _sort_arrivals(self) -> None:
+        """A memory saved before WP7.78 kept every exit arrived on as the way back: those that lead elsewhere
+        are moved to ``arrived_from``."""
+        for m in self.maps.values():
+            for t, e in m.exits.items():
+                if e.came_from is not None and not self._leads_back(m.key, t, e, e.came_key):
+                    e.arrived_from, e.arrived_key = e.came_from, e.came_key
+                    e.came_from = e.came_key = None
 
     # --- rendering -----------------------------------------------------------------
 
@@ -3306,6 +3338,8 @@ class Explorer:
                     mine.came_from = mine.came_from or e.came_from
                     mine.leads_key = mine.leads_key or e.leads_key
                     mine.came_key = mine.came_key or e.came_key
+                    mine.arrived_from = mine.arrived_from or e.arrived_from
+                    mine.arrived_key = mine.arrived_key or e.arrived_key
                     mine.tried = mine.tried or e.tried
                     if e.uses > mine.uses:        # the saved count is ahead (a fresh adapter)
                         mine.uses, mine.passes = e.uses, list(e.passes)
@@ -3356,6 +3390,7 @@ class Explorer:
                 if t in saved.stop_watch and t not in m.stop_watch:
                     m.stop_watch[t] = saved.stop_watch[t]
             m.visit = max(m.visit, saved.visit)
+        self._sort_arrivals()                                      # WP7.78
         self.visits = max(self.visits, int(data["visits"]))
         self.acts = max(self.acts, int(data.get("acts", 0)))      # absent before WP7.12
         self._merge_visits(data.get("stays"))                      # absent before WP7.15
@@ -4571,6 +4606,8 @@ def _exit_note(g: "_Group", short, named=None) -> tuple[str, str]:
         return (f"{to}, {_used_words(g.uses)}" if g.uses else to), to
     if g.tried:
         words = "tried, did not open" if g.kind == K_DOOR else "tried, did not lead anywhere"
+    elif g.arrived_from:          # WP7.78: where it leads is not known
+        words = f"not used yet, you arrived on it from {short(g.arrived_from)}"
     else:
         words = "not entered yet" if g.kind in (K_DOOR, K_ENTRANCE) else "not used yet"
     return words, words
@@ -4823,10 +4860,13 @@ class _Group:
     uses: int = 0
     leads_key: str | None = None
     came_key: str | None = None
+    arrived_from: str | None = None
+    """``Exit.arrived_from`` (WP7.78): arrived on, and not the way back there."""
 
     @property
     def untried(self) -> bool:
-        """Neither used, arrived through nor tried: what the lists offer as not tried yet."""
+        """Neither used, arrived through (by a way that leads back) nor tried: what the lists offer as not tried
+        yet."""
         return not self.used and not self.came_from and not self.tried
 
     def label(self) -> str:
@@ -4868,6 +4908,8 @@ class _Group:
             return f"you came in here from {short(name)}"
         if self.tried:
             return "tried, did not open" if self.kind == K_DOOR else "tried, did not lead anywhere"
+        if self.arrived_from:
+            return f"you arrived on it from {short(self.arrived_from)}; not used yet"
         return "not used yet"
 
 
@@ -4906,6 +4948,7 @@ def _groups(m: MapMemory) -> list[_Group]:
             uses=sum(x.uses for x in members),
             leads_key=next((x.leads_key for x in members if x.leads_to), None),
             came_key=next((x.came_key for x in members if x.came_from), None),
+            arrived_from=next((x.arrived_from for x in members if x.arrived_from), None),
         ))
     return groups
 
@@ -5212,7 +5255,7 @@ def _exit_lines(m: MapMemory, px: int, py: int, short, sw: "_StopWays | None" = 
     lines = ["Exits seen here:"]
     for g in shown:
         line = f"- {g.label()}{where(g) if where is not None else ''}: {g.status(short, dest)}"
-        if g.uses >= TIMES_SHOWN_FROM:
+        if g.uses >= TIMES_SHOWN_FROM and (g.used or g.came_from):      # not a way only arrived on (WP7.78)
             line += f", used {g.uses} times"
         if sw is not None:
             if _exit_closed(g, sw.ways):

@@ -913,6 +913,12 @@ def same_map_warps(bridge, profile, key: str) -> dict[tuple[int, int], tuple[int
     return out
 
 
+def warp_dest(bridge, profile, key: str, tile: tuple[int, int]) -> str | None:
+    """The map the warp event at ``tile`` of map ``key`` leads to (ROM), None for no warp there or a dynamic one
+    (WP7.78, ``explore.Explorer._came``: a warp arrived on need not lead back)."""
+    return next((dest[0] for t, dest in _map_warps(bridge, profile, key) if t == tuple(tile) and dest is not None), None)
+
+
 def dynamic_warps(bridge, profile, key: str) -> frozenset[tuple[int, int]]:
     """The tiles of map ``key``'s warp events whose destination is ``MAP_DYNAMIC`` (ROM): an elevator's door, which
     leads wherever the game set last (the floor chosen inside, ``SetDynamicWarp``), so no fixed place (WP7.64)."""
@@ -935,8 +941,11 @@ class PartsBook:
                  standing: Callable[[str], dict] | None = None,
                  without: Callable[[str, frozenset], MapParts | None] | None = None,
                  thing: Callable[[str, tuple[int, int]], str | None] | None = None,
-                 moved: Callable[[str, frozenset], MapParts | None] | None = None):
+                 moved: Callable[[str, frozenset], MapParts | None] | None = None,
+                 warp_to: Callable[[str, tuple[int, int]], str | None] | None = None):
         self._source = source
+        self._warp_to = warp_to
+        """(map key, warp tile) -> the map that warp leads to (``warp_dest``, WP7.78)."""
         self._moved = moved
         """(map key, tiles closed by objects) -> the map's parts with exactly those object tiles closed (WP7.73:
         a boulder pushed elsewhere, ``_push_clears``), or None (no such test)."""
@@ -1017,7 +1026,8 @@ class PartsBook:
                 return None
         book = cls(source, lead, objects, lambda key: same_map_warps(bridge, profile, key),
                    lambda key: dynamic_warps(bridge, profile, key), lambda key: rom_counters(bridge, profile, key),
-                   ground=ground, standing=objects.standing, without=without, thing=thing, moved=moved)
+                   ground=ground, standing=objects.standing, without=without, thing=thing, moved=moved,
+                   warp_to=lambda key, tile: warp_dest(bridge, profile, key, tile))
         return book
 
     @classmethod
@@ -1047,7 +1057,11 @@ class PartsBook:
         return cls(without, lambda key, tile, side: leads.get((key, tuple(tile))), pads=pads, ground=ground,
                    standing=lambda key: dict(terrains[key][1]) if key in terrains else {}, without=without,
                    thing=lambda key, tile: terrains[key][1].get(tuple(tile)) if key in terrains else None,
-                   moved=moved)
+                   moved=moved, warp_to=lambda key, tile: (leads.get((key, tuple(tile))) or (None,))[0])
+
+    def warp_to(self, key: str, tile: tuple[int, int]) -> str | None:
+        """The map the warp at ``tile`` of map ``key`` leads to (ROM), or None (no warp, a dynamic one, unknown)."""
+        return self._warp_to(key, tuple(tile)) if self._warp_to is not None else None
 
     def pads(self, key: str) -> dict[tuple[int, int], tuple[int, int]]:
         """``same_map_warps`` of map ``key`` (WP7.64): {} for made-up parts, or when it cannot be read."""
