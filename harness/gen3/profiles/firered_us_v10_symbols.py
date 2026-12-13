@@ -568,4 +568,5 @@ SYMBOLS = {
     "CB2_EggHatch_0":                                             (0x08047044, 0x25C),  # l
     "CB2_EggHatch_1":                                             (0x08047338, 0x378),  # l
     "sEggHatchData":                                              (0x03000E74, 0x4),  # l
+    "EventScript_BrailleCursorWaitButton":                        (0x081A926C, None),  # g
 }

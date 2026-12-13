@@ -1420,9 +1420,9 @@ class TextLog:
     def _commit(self, t: str) -> None:
         if not t:
             return
-        if t == self.prev:
+        if t == self.prev or t.startswith(gmode.BRAILLE_HEAD):
             self._occur(t, "again")       # the same box read again with nothing between (WP8.52: logged)
-            return
+            return                        # WP2.30: or a Braille page gone by, which holds no words to keep
         self.prev = t
         self._occur(t, "kept", done=len(self.done))
         self.done.append(t[:self.chars])
@@ -2071,6 +2071,8 @@ def auto_stop(ms: ModeState, how: str, cleared: bool) -> str | None:
     if k == FIELD:
         return "free"
     if k == TEXT and ms.idle and ms.waiting_for == ADVANCE_TEXT and ms.detail != "unknown":
+        if ms.debug.get("braille"):
+            return "braille"         # WP2.30: the dots are only in the picture, so a page is left for the player to see
         return None if ms.text is not None else "unread"
     return {QUESTION: "question", MENU_KIND: "menu"}.get(k, "screen")
 
@@ -6315,6 +6317,7 @@ _AUTO_ENDINGS = {
     "quiet": "now a screen the harness cannot read is open",
     "cap": "the game is still busy",
     "limit": "the text is still going",
+    "braille": "now a text written in Braille is on the screen",
     "unread": "now a message the harness cannot read is waiting",
     "unreadable": "then the screen changed",
 }

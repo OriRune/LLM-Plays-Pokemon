@@ -18,6 +18,9 @@ without memory.
   message appeared" with no text, and T18276 "text is on the screen".
 * ``terra_egg_19578``: turn 19550 and turns 19551 to 19578: a wild battle three tiles from the man who gives an egg.
 * ``terra_hatch_19922``: turn 19900 and turns 19901 to 19922: Five Island's harbour, one step before the egg hatches.
+* ``terra_ruby_18871``: turn 18850 and turns 18851 to 18871: Mt. Ember's Ruby room, the Ruby just taken; T18872 read
+  the wall's Braille as the text about the Ruby.
+* ``terra_braille_21550``: turn 21550: the Sapphire Room; T21551 to T21568 went through 16 pages with no text.
 """
 from __future__ import annotations
 
@@ -44,6 +47,8 @@ FIXTURES = (
     ("terra_fishing_18274", TERRA_2, 18250, 18274, None),
     ("terra_egg_19578", TERRA_2, 19550, 19578, None),
     ("terra_hatch_19922", TERRA_2, 19900, 19922, None),
+    ("terra_ruby_18871", TERRA_2, 18850, 18871, None),
+    ("terra_braille_21550", TERRA_2, 21550, 21550, None),
 )
 
 

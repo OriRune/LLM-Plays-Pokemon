@@ -285,3 +285,34 @@ def test_an_egg_hatches(bridge):
     g.act(WalkTo(8, 6))
     assert g.act("@YES") == "Answered YES."
     assert g.mode.detail == "naming_screen" and g.text.startswith("TOGEPI's nickname?")
+
+
+# --- 7 (item 53): Braille ------------------------------------------------------------------------------
+
+BRAILLE = "(A text written in Braille: page {} of it is open. {}.)"
+MORE, LAST = "A goes on to the next page", "A closes it"
+
+
+@pytest.mark.rom
+def test_braille_is_said_to_be_braille_and_never_a_stale_text(bridge):
+    """Terra T18872: the wall of Braille read "RED put the RUBY in the KEY ITEMS POCKET.", the text before it."""
+    g = Game(bridge, "terra_ruby_18871")
+    r = g.act(WalkTo(7, 2), "A")
+    assert r == "Walked 5 steps to (7,3), next to (7,2), facing up, then a dialog opened."
+    assert g.text == BRAILLE.format(1, MORE) and g.r.seen_text == ()     # not paged: the dots are in the picture only
+    g.act("A*7")
+    assert g.text == BRAILLE.format(8, LAST) and g.r.seen_text == ()
+    assert g.act("A") == "Pressed A: the dialog closed and you can move."
+
+
+@pytest.mark.rom
+def test_sixteen_braille_pages_are_counted(bridge):
+    """Terra T21551 to T21568: 17 presses each answered "the screen changed", with no text."""
+    g = Game(bridge, "terra_braille_21550")
+    g.act(WalkTo(7, 2), "A")
+    assert g.act("A*2") == "Pressed A x2: advanced the text twice."
+    assert g.text == BRAILLE.format(3, MORE)
+    g.act("B*12")
+    assert g.text == BRAILLE.format(15, MORE)
+    g.act("A")
+    assert g.text == BRAILLE.format(16, LAST)

@@ -959,6 +959,7 @@ class _Addr:
         self.berry_texts = {name: sym(name) for name in ("gText_BerryPouch", "gText_TheBerryPouchWillBePutAway")}
         self.text_hm_cant_forget = sym("gText_PokeSum_HmMovesCantBeForgotten")
         self.trade_anim_ptr = sym("sTradeAnim")
+        self.braille_wait = sym("EventScript_BrailleCursorWaitButton")
         self.egg_hatch_ptr = sym("sEggHatchData")                    # WP2.30
         self.psa_task_id = sym("sPSATaskId")
         self.message_next_task = sym("sMessageNextTask")
@@ -3281,6 +3282,48 @@ def _at_pc_menu(sig: _Signals) -> bool:
     return start <= ptr < end
 
 
+SCR_WAITBUTTON, SCR_BRAILLE = 0x6D, 0x78       # waitbuttonpress, braillemessage (data/script_cmd_table.inc)
+BRAILLE_WAIT_SIZE = 20          # braillemessage_wait: setvar, braillemessage, getbraillestringwidth, call (5 bytes each)
+
+
+BRAILLE_HEAD = "(A text written in Braille"
+
+
+def _braille_text(sig: _Signals) -> str | None:
+    """What is said of a Braille page the field script shows and waits on (WP2.30), None when it waits on something
+    else. The dots are drawn at once from the ROM with the Braille font, so no text buffer holds them: the buffers
+    still held the text before (Terra T18872 read "RED put the RUBY in the KEY ITEMS POCKET." at a wall of Braille,
+    T21551 to T21568 nothing at all on sixteen pages). They are not translated: the page number and what A does are
+    all that is said. The macro braillemessage_wait always has another page after it; a page with a plain
+    waitbuttonpress is the last."""
+    b = sig.bridge
+    ptr = b.read32(sig.a.ctx + SCRIPT_CTX_SCRIPT_PTR)
+    if not _pointer_ok(ptr):
+        return None
+    more = ptr == sig.a.braille_wait + 4                  # past special BrailleCursorToggle; waitbuttonpress
+    if more:
+        depth = b.read8(sig.a.ctx)                        # stackDepth; stack[] follows scriptPtr
+        ptr = b.read32(sig.a.ctx + SCRIPT_CTX_SCRIPT_PTR + 4 * depth)
+        if not 0 < depth <= 20 or not _pointer_ok(ptr):
+            return None
+        last = ptr - BRAILLE_WAIT_SIZE
+    else:
+        code = b.read_range(ptr - 6, 6)                   # braillemessage TEXT (u32); waitbuttonpress
+        if code[0] != SCR_BRAILLE or code[5] != SCR_WAITBUTTON:
+            return None
+        last = ptr - 6
+    page = 1                                              # the pages before it in the same script
+    start = last if more else last - BRAILLE_WAIT_SIZE
+    if more:
+        start -= BRAILLE_WAIT_SIZE
+    while page < 100 and b.read8(start + 5) == SCR_BRAILLE \
+            and b.read32(start + 16) == sig.a.braille_wait:
+        page, start = page + 1, start - BRAILLE_WAIT_SIZE
+    sig.extra_debug["braille"] = page
+    which = f"page {page} of it is open" if more or page > 1 else "it is on the screen"
+    return f"{BRAILLE_HEAD}: {which}. {'A goes on to the next page' if more else 'A closes it'}.)"
+
+
 def _ferry_labels(sig: _Signals) -> list[str] | None:
     """The entries of a Seagallop harbour's list (WP2.30), built as DrawSeagallopDestinationMenu builds them
     (src/script_menu.c): VAR_0x8004 is the harbour the player is at, left out; VAR_0x8005 the page (0: the first
@@ -4024,7 +4067,9 @@ def _field(sig: _Signals) -> ModeState:
         return found
 
     if sig.is_(sig.ctx_native, "WaitForAorBPress"):
-        message, _ = _field_message(sig)
+        message = _braille_text(sig)
+        if message is None:
+            message, _ = _field_message(sig)
         return _state(OTHER, "dialog", True, ADVANCE_TEXT, message, sig, "script waits in WaitForAorBPress")
     if sig.is_(sig.ctx_native, "IsFieldMessageBoxHidden"):
         # waitmessage: the box is printed; the script moves on within a frame or two.
