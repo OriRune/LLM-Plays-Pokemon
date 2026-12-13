@@ -270,6 +270,11 @@ STRENGTH_WORDS = ("Strength: in use on this map (a press toward a boulder pushes
                   "when the tile past it is free)")
 
 
+STRENGTH_OFF_WORDS = "Strength: not in use on this map (a press toward a boulder does not move it until it is used)"
+"""WP7.77: while the player knows Strength and has seen a boulder on this map (``adapter``): every map load clears the
+game's flag, and after each return to Victory Road nothing said so until a boulder blocked a press."""
+
+
 def read_travel(bridge, profile, reader: Reader) -> dict[str, Any] | None:
     """How the player moves now (WP7.61), or None on foot with Strength not in use: ``way`` "surfing"
     (``PLAYER_AVATAR_FLAG_SURFING``) or "bicycle" (``PLAYER_AVATAR_FLAG_MACH_BIKE`` / ``_ACRO_BIKE``) from

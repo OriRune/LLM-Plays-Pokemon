@@ -693,7 +693,8 @@ class ObjectState:
         from inside and from elsewhere: Silph Co.'s floors, whose doors a script sets on every load, were one place
         seen from the next floor and three parts on it, and go_to never counted the player as arrived."""
         self.arrival: dict[str, tuple | None] = {}
-        """By map key: its blocks at the first reading of the player's latest visit (as ``remembered``; WP7.76)."""
+        """By map key: its blocks at the first reading of the player's first visit, or of the first one after its scene
+        values went back to 0 (``reset``), as ``remembered`` (WP7.76; until WP7.77 of the latest visit)."""
         self.reset: set[str] = set()
         """Maps whose ``VAR_MAP_SCENE_*`` the game set back to 0 since the player was last on them (``scenes_reset``):
         their own scripts set their blocks again on the next entry as on an entry with the scene at 0, which the
@@ -710,6 +711,20 @@ class ObjectState:
         barrier (13,10..11) and left, and "(middle part)" from then on (T40671 to T41100), while every arrival at
         (1,9) read "west part": Route 23 sets 2F's scene var to 0, and 2F's own script closes the barrier again."""
         self.reset |= {k for k in keys if k in self.arrival}
+
+    def closed_by_reset(self, key: str) -> list[tuple[int, int]]:
+        """The tiles of map ``key`` open when the player last saw it and blocked in its blocks with the scene at 0
+        (``arrival``), for a map of ``reset`` (WP7.77)."""
+        from harness.gen3.ground import changes
+        if key not in self.reset or key not in self.remembered:
+            return []
+        ground = _ground(self.bridge, self.profile, key)
+        if ground is None:
+            return []
+        rom = ground[0].grid.blocks
+        left, base = (tuple(tuple(r) for r in rom) if rows is None else rows
+                      for rows in (self.remembered[key], self.arrival.get(key)))
+        return changes(left, base)[1]
 
     def _snapshot(self) -> tuple:
         counter = getattr(self.bridge, "frame_count", None)
@@ -766,7 +781,10 @@ class ObjectState:
         self.remembered[key] = self._live
         if self._visit != key:                       # the first reading of a visit (WP7.76)
             self._visit = key
-            self.arrival[key] = self._live
+            # WP7.77: an arrival with no reset since the one before finds what the player opened still open (back down
+            # Victory Road 1F's stairs): the blocks of the scene at 0 stay those of that earlier arrival
+            if key not in self.arrival or key in self.reset:
+                self.arrival[key] = self._live
         self.reset.discard(key)
         return self._live
 
@@ -814,6 +832,36 @@ class ObjectState:
             rows = self._undiff(key, cells)          # None: held as the layout (WP7.65)
             if rows is not False:
                 self.remembered[str(key)] = rows
+                self.arrival[str(key)] = rows        # unless ``load_arrival`` knows better (WP7.77)
+
+    def arrival_json(self) -> dict[str, list[list[int]]]:
+        """``arrival`` as ``remembered_json`` gives blocks, for the maps whose blocks have changed since (WP7.77: the
+        exploration sidecar's ``arrival_blocks``)."""
+        return self._diffs((k, rows) for k, rows in self.arrival.items()
+                           if k in self.remembered and self.remembered[k] != rows)
+
+    def load_arrival(self, data: dict | None) -> None:
+        """Take ``arrival_json`` back, after ``load_remembered``."""
+        for key, cells in (data or {}).items():
+            rows = self._undiff(key, cells)
+            if rows is not False:
+                self.arrival[str(key)] = rows
+
+    def boulders(self, key: str) -> dict[int, tuple[tuple[int, int], tuple[int, int]]]:
+        """Local id -> (tile now, the tile it starts on) of each Strength boulder of the current map ``key`` that is
+        not hidden: the live object's tile, or the save block's template where it is not loaded; the start from
+        the ROM's template (WP7.77). Empty for another map."""
+        from harness.gen3.pathfind import BOULDER_GFX
+        cur, flags, raw, count, _ = self._snapshot()
+        if key != cur:
+            return {}
+        now = {t.local_id: (t.x, t.y) for t in parse_templates(raw, count)
+               if t.gfx == BOULDER_GFX and not (t.flag and t.flag < len(flags) * 8 and flags[t.flag >> 3] >> (t.flag & 7) & 1)}
+        if not now:
+            return {}
+        if key not in self._rom:
+            self._rom[key] = rom_templates(self.bridge, header_of(self.bridge, self.profile, key))
+        return {t.local_id: (now[t.local_id], (t.x, t.y)) for t in self._rom[key] if t.local_id in now}
 
     def reset_json(self) -> dict[str, list[list[int]]]:
         """The maps of ``reset`` with the blocks of their latest arrival, as ``remembered_json`` gives blocks (WP7.76:
@@ -1473,7 +1521,8 @@ def part_reach_words(ex, key: str, mp: MapParts, at: tuple[int, int], here: int 
     joined to this one only past the small tree at (40,35)`` when only objects standing now split them (Celadon
     City's tree, cut and standing again; Victory Road's boulders), else ``no way you have used reaches the
     north-west part now; you have walked there, and until 300 turns ago ...`` when the memory holds a walk there from this
-    part (the Pokémon Mansion's switches), else the old words."""
+    part (the Pokémon Mansion's switches), ``... now, though you have been there`` when it holds only that the player
+    stood there (WP7.77), else the old words."""
     word = mp.parts[p].word
     if n is None:
         things = between_words(ex, key, mp, here, at, p)
@@ -1482,6 +1531,9 @@ def part_reach_words(ex, key: str, mp: MapParts, at: tuple[int, int], here: int 
         changed = changed_words(ex, key, mp, here, p)
         if changed:
             return f"no way you have used reaches the {word} now; {changed}"
+        m = ex.maps.get(key) if hasattr(ex, "maps") else None
+        if p != here and m is not None and not mp.parts[p].tiles.isdisjoint(getattr(m, "stood", ())):
+            return f"no way you have used reaches the {word} now, though you have been there"      # WP7.77
     return reach_words(word, n)
 
 

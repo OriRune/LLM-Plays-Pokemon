@@ -20,6 +20,21 @@ a change of picture alone, the elevator's window, Cut grass, is not one):
   (never seen, or a sidecar from before WP7.65 that left out maps whose blocks were the layout's).
 
 Neither says why, nor what a switch does (rule 8). Read-only; never steps the emulator.
+
+What leaving undid (WP7.77; Luna left Victory Road 1F for Route 23 61 times between T45687 and T46766, each time with
+its boulders put back, and read only "the game set its scene values for Victory Road - 1F ... back to 0" and "(12,14..15)
+are blocked now"). ``LeaveRecord`` (in the exploration memory, sidecar key ``leaves``) holds what stood changed on a
+map when the player left it, the boulders off their starting tiles and the ground opened there, and how often in a row
+leaving it for each place undid that, judged only from the readings on coming back. Three texts:
+
+* the result of the act that comes back (``GroundWatch.end``): "While you were away, the boulder you had moved went
+  back to where it started, and (12,14..15), open when you left, are blocked now. The boulders have gone back each of
+  the last 3 times you went to Route 23 after moving one."
+* the exit line of the explored text, once it has happened (``exit_words``): "leaving that way has put moved boulders back
+  to their start (last 3 times) and closed (12,14..15) (last time)".
+* the result of the act that entered a place whose script sets other maps' scene values to 0 (``closed_places_words``, for
+  ``Gen3Adapter._scenes_reset``): "When you entered Route 23, the game closed again what had opened in Victory Road - 1F:
+  (12,14..15)."
 """
 from __future__ import annotations
 
@@ -145,6 +160,115 @@ def since_sentence(old, end: Ground | None) -> str | None:
     return f"Since you were last here, {words}." if words else None
 
 
+def _times(n: int) -> str:
+    return "last time" if n == 1 else f"last {n} times"
+
+
+def closed_places_words(entered: str, places: list[tuple[str, list[tuple[int, int]]]]) -> str | None:
+    """"When you entered Route 23, the game closed again what had opened in Victory Road - 1F: (12,14..15)." for the
+    places whose scene values went back to 0 on entering ``entered``, each with the tiles open when the player last saw
+    it and blocked in its blocks with the scene at 0 (WP7.77); None for none."""
+    if not places:
+        return None
+    told = []
+    for name, tiles in places:
+        runs = _runs(tiles)
+        labels = [_run_label(r) for r in runs[:MAX_GROUPS]]
+        if len(runs) > MAX_GROUPS:
+            labels.append("more")
+        told.append(f"{name}: {', '.join(labels)}")
+    return f"When you entered {entered}, the game closed again what had opened in {'; in '.join(told)}."
+
+
+@dataclass
+class _Away:
+    """What stood changed on a map when the player was last on it."""
+
+    boulders: dict[int, tuple[int, int]]
+    """Local id -> tile of each Strength boulder off the tile it starts on (the ROM's template)."""
+    opened: tuple[tuple[int, int], ...]
+    """Tiles open then and blocked in the blocks the map had before they opened (``ObjectState.arrival``)."""
+    to: str | None = None
+    """The first map read after leaving; None while the player is still there."""
+
+
+class LeaveRecord:
+    """What leaving each map undid (module docstring, WP7.77). ``away``: by map, what stood changed there at the last
+    reading; ``times``: map -> the map left for -> [times in a row a moved boulder was back at its start on
+    coming back, times in a row opened ground was blocked, those tiles]. A leaving with nothing changed is not counted;
+    one after which a moved boulder (or opened ground) was still as it was left ends the row."""
+
+    def __init__(self):
+        self.away: dict[str, _Away] = {}
+        self.times: dict[str, dict[str, list]] = {}
+
+    def entered(self, key: str, boulders: dict[int, tuple[tuple[int, int], tuple[int, int]]], rows) -> dict | None:
+        """The first reading back on ``key``: what leaving undid, counted, or None when nothing had been changed."""
+        left = self.away.pop(key, None)
+        if left is None or left.to is None:
+            return None
+        row = self.times.setdefault(key, {}).setdefault(left.to, [0, 0, []])
+        out = {"to": left.to, "boulders": 0, "closed": [], "row": row}
+        if left.boulders:
+            back = all(lid in boulders and boulders[lid][0] == boulders[lid][1] for lid in left.boulders)
+            row[0] = row[0] + 1 if back else 0
+            out["boulders"] = len(left.boulders) if back else 0
+        if left.opened:
+            closed = [t for t in left.opened if t[1] < len(rows) and t[0] < len(rows[t[1]]) and _blocked(rows[t[1]][t[0]])]
+            row[1], row[2] = (row[1] + 1, [list(t) for t in closed]) if closed else (0, [])
+            out["closed"] = closed
+        if not row[0] and not row[1]:
+            del self.times[key][left.to]
+            if not self.times[key]:
+                del self.times[key]
+        return out
+
+    def on(self, key: str, boulders: dict[int, tuple[tuple[int, int], tuple[int, int]]], opened) -> None:
+        """A reading on ``key``: what stands changed there now."""
+        for k, a in self.away.items():
+            if a.to is None and k != key:
+                a.to = key
+        moved = {lid: now for lid, (now, start) in boulders.items() if now != start}
+        if moved or opened:
+            self.away[key] = _Away(moved, tuple(opened))
+        else:
+            self.away.pop(key, None)
+
+    def exit_words(self, key: str, to: str | None) -> str | None:
+        """"leaving that way has put moved boulders back to their start (last 3 times) and closed (12,14..15) (last
+        time)" for the exit of ``key`` that leads to map ``to``, else None."""
+        row = self.times.get(key, {}).get(to) if to is not None else None
+        if not row:
+            return None
+        did = [f"put moved boulders back to their start ({_times(row[0])})"] if row[0] else []
+        if row[1]:
+            runs = _runs([tuple(t) for t in row[2]])
+            labels = ", ".join(_run_label(r) for r in runs[:MAX_GROUPS]) + (" and more" if len(runs) > MAX_GROUPS else "")
+            did.append(f"closed {labels} ({_times(row[1])})")
+        return "leaving that way has " + " and ".join(did) if did else None
+
+    def to_json(self) -> dict:
+        out: dict = {}
+        if self.away:
+            out["away"] = {k: {"to": a.to, "boulders": {str(i): list(t) for i, t in sorted(a.boulders.items())},
+                               "opened": [list(t) for t in a.opened]} for k, a in sorted(self.away.items())}
+        if self.times:
+            out["times"] = {k: dict(sorted(v.items())) for k, v in sorted(self.times.items())}
+        return out
+
+    def merge_json(self, data: dict | None) -> None:
+        """Take ``to_json`` back (None before WP7.77): what stood changed is the loaded state's; a count this memory
+        already holds stays."""
+        data = data or {}
+        self.away = {str(k): _Away({int(i): tuple(t) for i, t in a.get("boulders", {}).items()},
+                                   tuple(tuple(t) for t in a.get("opened", ())), a.get("to"))
+                     for k, a in data.get("away", {}).items()}
+        for k, rows in data.get("times", {}).items():
+            mine = self.times.setdefault(str(k), {})
+            for to, (b, g, tiles) in rows.items():
+                mine.setdefault(str(to), [int(b), int(g), [list(t) for t in tiles]])
+
+
 _MISSING = object()
 
 
@@ -168,6 +292,13 @@ class GroundWatch:
         (its key, its record before), told at the first act that ends on its field."""
         self._first: Ground | None = None
         self._last: Ground | None = None
+        self.book = None
+        """The exploration memory (``Explorer``, its ``leaves``), set by the adapter (WP7.77); None: no record."""
+        self.label = None
+        """Map key -> the place's label, set by the adapter (WP7.77)."""
+        self._on: str | None = None
+        self._undone: tuple[str, dict] | None = None
+        """(map, ``LeaveRecord.entered``'s finding) of the map entered last, told with its ground."""
         """The first and the last readings of the field in the current act (WP7.76): an act that ends in a battle
         ends where the blocks cannot be read, and the change is told from its last field reading."""
 
@@ -190,12 +321,57 @@ class GroundWatch:
         if self._first is None:
             self._first = g
         self._last = g
+        self._note_leaving(g)
         live = getattr(self.memory, "live", None)
         if live is not None:
             live(g.key)          # ObjectState: rows, or None when they are the layout's
         else:
             self._own[g.key] = g.rows
         return g
+
+    def _note_leaving(self, g: Ground) -> None:
+        """Keep what stands changed on the map read, and count what leaving undid at the first reading back on it
+        (WP7.77). Before ``live``: the blocks with the scene at 0 (``arrival``) are those of before this reading."""
+        leaves = getattr(self.book, "leaves", None)
+        if leaves is None or not hasattr(self.memory, "boulders"):
+            return
+        boulders = self.memory.boulders(g.key)
+        if g.key != self._on:
+            found = leaves.entered(g.key, boulders, g.rows)
+            self._undone = (g.key, found) if found is not None else None
+            self._on = g.key
+        opened = []
+        if g.key not in self.memory.reset and g.key in self.memory.arrival:
+            base = self.memory.arrival[g.key]
+            opened = changes(base if base is not None else self._layout(g.key), g.rows)[0]
+        leaves.on(g.key, boulders, opened)
+
+    def _undone_sentence(self, key: str, opened, closed) -> str | None:
+        """What leaving undid, told on coming back (module docstring), in place of ``since_sentence``; None when the
+        record holds no boulder put back and no earlier time."""
+        if self._undone is None or self._undone[0] != key:
+            return None
+        found, self._undone = self._undone[1], None
+        n_b, n_g, _ = found["row"]
+        place = self.label(found["to"]) if self.label is not None else None
+        left = f"went to {place}" if place else "left"
+        if found["boulders"]:
+            n = found["boulders"]
+            said = "While you were away, " + ("the boulder you had moved went back to where it started" if n == 1 else
+                                              f"the {n} boulders you had moved went back to where they started")
+            if closed:
+                where = tiles_text(closed, "blocked").rsplit(" ", 3)[0]
+                said += f", and {where}, open when you left, {'is' if len(closed) == 1 else 'are'} blocked now"
+            said += "."
+            if opened:
+                said += f" {_both(opened, [])}."
+            if n_b > 1:
+                said += f" The boulders have gone back each of the last {n_b} times you {left} after moving one."
+            return said
+        if found["closed"] and closed and n_g > 1:
+            return (f"Since you were last here, {_both(opened, closed)}. They have closed each of the last {n_g} times "
+                    f"you {left} with them open.")
+        return None
 
     def _old_rows(self, key: str, record):
         if record is _MISSING:
@@ -207,6 +383,7 @@ class GroundWatch:
     def forget(self) -> None:
         """A state was loaded: no map was just entered."""
         self._pending = None
+        self._on = self._undone = None
 
     # -- an act ----------------------------------------------------------------------------------
 
@@ -239,7 +416,9 @@ class GroundWatch:
             if end is None:
                 return None          # told once the field shows again
             self._pending = None
-            return since_sentence(self._old_rows(pkey, record), end)
+            old = self._old_rows(pkey, record)
+            return self._undone_sentence(pkey, *(changes(old, end.rows) if old is not None else ([], []))) \
+                or since_sentence(old, end)
         if end is None and self._last is not None:
             # the act ended where the blocks cannot be read (a battle): the change up to its last field reading
             # (WP7.76; Luna T36842 pushed a boulder onto Victory Road 2F's switch and walked into a wild battle, and

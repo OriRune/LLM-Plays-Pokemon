@@ -970,7 +970,7 @@ from harness.gen3.tilemap import (AVATAR_FLAG_BIKE, AVATAR_FLAG_SURFING, AVATAR_
                                   MAP_OFFSET, OBJ_CURRENT, OBJ_MAP_GROUP, OBJ_MAP_NUM, OBJ_CURRENT_BEHAVIOR, OBJ_FACING, OBJ_FLAGS0, OBJ_GRAPHICS_ID,
                                   OBJ_LOCAL_ID, OBJECT_EVENTS_COUNT, OBJECT_EVENT_SIZE, PRESS_WARP, SPIN_STOP, STEP_WARP, _JUMP_FROM, _behaviors,
                                   _field_tables, blocked_note, facing_note, flash_level, mover_at, object_at, object_word,
-                                  on_tile_words,
+                                  on_tile_words, strength_on,
                                   way_back_exit, STAND_ON_WORDS, VIEW_DOWN, VIEW_LEFT, VIEW_RIGHT, VIEW_UP)
 from harness.gen3.act_watch import elevator_sentence, pc_sentences, read_watch
 from harness.gen3.ground import GroundWatch
@@ -2119,7 +2119,8 @@ class Executor:
         """(object index, localId, tile, button) of a boulder in front of a field direction press (WP7.61)."""
         self._item_in_use = 0                     # gSpecialVar_ItemId at the last settle of this act it was set at
         self._acts = 0                            # acts run, for "the place you just left"
-        self._left: dict[tuple[tuple[int, int], str | None], int] = {}   # (map (group, number), part word) -> the act that left it last
+        self._left: dict[tuple[tuple[int, int], str | None], tuple[int, tuple[int, int]]] = {}
+        """(map (group, number), part word) -> (the act that left it last, the tile left from)."""
         self._end: tuple[int, int, int, int] | None = None   # (group, number, x, y) where the last act ended
         self.ground = GroundWatch(bridge, profile)
         """The current map's blocks around each act, for "The ground changed here" and "Since you were last
@@ -3185,8 +3186,8 @@ class Executor:
             # By map and part (WP7.64): coming back into another part of a map just left is not "the place you just
             # left" (terra T3442, T3646: Silph Co. - 3F's other part, through the elevator)
             left = self._left.get((there, getattr(r.after, "part", None)))
-            r.back = left is not None and self._acts - left <= 2
-            self._left[(here, getattr(r.before, "part", None))] = self._acts
+            r.back = left is not None and self._acts - left[0] <= 2 or self._same_ground_left(there, (sa.x, sa.y))
+            self._left[(here, getattr(r.before, "part", None))] = (self._acts, (sb.x, sb.y))
             return
         if r.button in DIRECTIONS and (sa.x, sa.y) != (sb.x, sb.y) and abs(sa.x - sb.x) + abs(sa.y - sb.y) > 2:
             dx, dy = DIRECTIONS[r.button]
@@ -3197,6 +3198,21 @@ class Executor:
                 r.after.mode_state.mode != OVERWORLD and r.after.mode_state.detail == "dialog" and \
                 self.bridge.read8(self.profile.symbol("sMsgBoxIsCancelable")) == 1:
             r.sign = _facing_tile(r.after)
+
+    def _same_ground_left(self, there: tuple[int, int], at: tuple[int, int]) -> bool:
+        """Whether the ground of map ``there`` the player stands on at ``at`` is the one left in this act or the two
+        before, whatever its part was called then (WP7.77: a boulder pushed before leaving had split Victory Road
+        2F's part under another name, and coming back by the same stairs was not "the place you just left", Terra
+        T8069)."""
+        recent = [tile for (m, _), (act, tile) in self._left.items() if m == there and self._acts - act <= 2]
+        if not recent:
+            return False
+        if at in recent:
+            return True
+        book = getattr(self.memory, "parts", None)
+        raw = book.raw(f"{there[0]}.{there[1]}") if book is not None and hasattr(book, "raw") else None
+        now = raw.near(at) if raw is not None else None
+        return now is not None and any(raw.near(tile) == now for tile in recent)
 
     def _way_back(self, records: list[PressRecord], end: Facts) -> str | None:
         """When the act ended just after a map change, with the player where it left them: the
@@ -3530,6 +3546,7 @@ class Executor:
                 alone = [t for run in runs if pathfind.opens_way(terrain, start, elevation, target, run) for t in run]
                 why = _replace(why, gate=tuple(alone or gate))
         fixed = {b.current: b.gfx for b in pathfind.fixed_bodies(terrain)}
+        pushes = {t: (stand, d) for t, stand, d in why.pushes} if why.pushes and self._strength_now() else {}
 
         def what_on(tile):
             try:
@@ -3554,7 +3571,8 @@ class Executor:
             what = what_on(why.near)
             if what is None:
                 return why
-            return _replace(why, words=(_one_blocker(what, why.near, self.memory, terrain, moves_on(why.near)),))
+            return _replace(why, words=(_one_blocker(what, why.near, self.memory, terrain, moves_on(why.near),
+                                                     _push_clause(pushes.get(why.near), start)),))
         from harness.gen3.clue_watch import BLOCKER_THINGS
         found = []
         for i, tile in enumerate(why.blockers):
@@ -3564,7 +3582,16 @@ class Executor:
         found.sort(key=lambda f: f[:2])
         found = found[:pathfind.MAX_BLOCKERS]
         return _replace(why, near=found[0][2], blockers=tuple(f[2] for f in found),
-                                   words=tuple(on_tile_words(f[3], f[2], moves_on(f[2])) for f in found))
+                                   words=tuple(on_tile_words(f[3], f[2], moves_on(f[2]))
+                                               + (f" ({c})" if (c := _push_clause(pushes.get(f[2]), start)) else "")
+                                               for f in found))
+
+    def _strength_now(self) -> bool:
+        """Strength is in use on this map now (``tilemap.strength_on``, the game's flag)."""
+        try:
+            return strength_on(self.bridge, self.profile)
+        except Exception:          # a made-up bridge (tests)
+            return False
 
     def _no_way_notes(self, walk: WalkRun, key: str, here: tuple[int, int]) -> None:
         """What the memory adds to a walk_to that found no way from the start (see "Why no way was
@@ -6419,16 +6446,31 @@ def _in_place(w: WalkRun) -> str:
 
 
 def _one_blocker(what: tuple[str, str], tile: tuple[int, int], memory: "Explorer | None", terrain,
-                 moves: str | None = None) -> str:
+                 moves: str | None = None, push: str | None = None) -> str:
     """The one whose absence alone opens a way (``pathfind.NoWay.near``), as the end of a "no way" sentence
     (WP7.67): "a small tree at (19,24) is in the way; you checked it, and it showed "This tree looks like it can be
     CUT down!"", with the memory's quote only when the player checked it and nothing else said. ``moves``: one who
-    walks about (WP7.76): "a person (fighter) who walks left and right at (14,64) is in the way now"."""
+    walks about (WP7.76): "a person (fighter) who walks left and right at (14,64) is in the way now". ``push``: what
+    Strength, in use, does with a boulder (``_push_clause``), said in place of the quote (WP7.77)."""
     noun = re.sub(r" (?:is|stands) on \(-?\d+,-?\d+\)(?: now)?$", "", on_tile_words(what, tile, moves))
     out = f"{noun} at ({tile[0]},{tile[1]}) is in the way" + (" now" if moves else "")
+    if push:
+        return f"{out}; {push}"
     g, n = getattr(terrain, "map_id", (None, None))
     checked = memory.checked_words(f"{g}.{n}", tile) if memory is not None and g is not None else None
     return f"{out}; {checked}" if checked else out
+
+
+def _push_clause(push: tuple[tuple[int, int], str] | None, start: tuple[int, int]) -> str | None:
+    """``Strength is in use: standing at (11,17), RIGHT pushes it`` for a boulder in the way that a run of pushes moves
+    off it (``pathfind.NoWay.pushes``: the first push, possible now; WP7.77). At T46695 and T46707 Luna had the boulder
+    on (12,17), was told only "a boulder at (12,17) is in the way; you checked it, and it showed "It's a big
+    boulder..."", and left the cave both times, which put the boulder back."""
+    if push is None:
+        return None
+    (x, y), d = push
+    where = "from where you stand" if (x, y) == tuple(start) else f"standing at ({x},{y})"
+    return f"Strength is in use: {where}, {d.upper()} pushes it"
 
 
 def boulder_words(tiles) -> str:
@@ -7123,16 +7165,28 @@ _TRAVEL_CHANGES = {
 SURF_BADGE = 4
 """Index of the Soul Badge (``FLAG_BADGE05_GET``) in ``Snapshot.badges``: Surf is used in the field only with it
 (``GetInteractedWaterScript``, src/field_control_avatar.c)."""
+STRENGTH_BADGE = 3
+"""Index of the Rainbow Badge (``FLAG_BADGE04_GET``), which Strength needs in the field (WP7.77)."""
 
 
 def surf_usable(facts: Facts) -> bool:
     """The party can Surf in the field: the Soul Badge is held and a party member knows SURF (``PartyHasMonWithSurf``
     checks every member, eggs too; WP7.64). Read from the facts only; the player surfing now does not matter."""
+    return _field_move_usable(facts, "SURF", SURF_BADGE)
+
+
+def strength_usable(facts: Facts) -> bool:
+    """The party can use Strength in the field: the Rainbow Badge is held and a party member knows STRENGTH (pret
+    ``EventScript_StrengthBoulder``: ``FLAG_BADGE04_GET``, ``checkpartymove MOVE_STRENGTH``; WP7.77)."""
+    return _field_move_usable(facts, "STRENGTH", STRENGTH_BADGE)
+
+
+def _field_move_usable(facts: Facts, move: str, badge: int) -> bool:
     badges = getattr(getattr(facts, "snapshot", None), "badges", None) or ()
-    if len(badges) <= SURF_BADGE or not badges[SURF_BADGE]:
+    if len(badges) <= badge or not badges[badge]:
         return False
     return any(getattr(m, "state", None) == "ok"
-               and any((getattr(s, "name", None) or "").upper() == "SURF" for s in (getattr(m, "moves", None) or ()))
+               and any((getattr(s, "name", None) or "").upper() == move for s in (getattr(m, "moves", None) or ()))
                for m in getattr(facts, "party", None) or ())
 
 
