@@ -3012,7 +3012,12 @@ class Explorer:
 
         Since Dec 6, 2026: a named place that holds none of the coordinates gives way to the current
         place when the current place holds one: "Navigate to the ladder at (5,10) to reach the exit to
-        Route 4", written in Mt. Moon - B2F where (5,10) is the ladder, was stamped "Route 4"."""
+        Route 4", written in Mt. Moon - B2F where (5,10) is the ladder, was stamped "Route 4".
+
+        Since WP7.76: with two coordinates or more all inside the current place, the current place wins unless
+        another place holds more than half of them (before: half or more). Luna's goal "press the switch at
+        (20,16) with the boulder from (7,18)", written in Victory Road - 1F, went to Viridian City, whose sign
+        is at (20,16); one coordinate alone still goes to the place that holds it."""
         coords = coords_in(text)
         if not coords:
             return None
@@ -3027,8 +3032,8 @@ class Explorer:
         if named:
             return named[0].name
         here = self.maps.get(key)
-        if here is not None and hits and all(here.inside(*c) for c in coords) \
-                and max(sum(_holds(o, c) for c in coords) for o in hits) * 2 < len(coords):
+        if here is not None and hits and all(here.inside(*c) for c in coords) and len(coords) > 1 \
+                and max(sum(_holds(o, c) for c in coords) for o in hits) * 2 <= len(coords):
             return here.name
         return hits[0].name if len(hits) == 1 else None
 
@@ -4529,7 +4534,9 @@ def _named_in(text: str, maps) -> list[MapMemory]:
     """The places of ``maps`` whose whole label the text writes (case and accents aside), in the order
     the text names them; where a label is part of a longer one named at the same spot ("Pewter City"
     in "Pewter City - Museum 1F"), only the longer. A place's own name after its town ("Museum 1F")
-    counts too when it has two words or more and no other place has that name (WP7.42)."""
+    counts too when it has two words or more and no other place has that name (WP7.42). The " - " of a
+    label matches a space, a dash or a colon (WP7.76: Luna's goal naming "Victory Road 1F's north part",
+    written inside Victory Road - 1F, was tagged "[in Viridian City]", where (20,16) is a sign)."""
     folded = _folded(text)
     maps = list(maps)
     own: dict[str, list[MapMemory]] = {}
@@ -4543,7 +4550,10 @@ def _named_in(text: str, maps) -> list[MapMemory]:
         if len(mine.split()) >= 2 and len(own[mine]) == 1:      # "Museum 1F", never "1F" or "Gym"
             names.append(mine)
         for name in names:
-            for hit in re.finditer(r"(?<![\w])" + re.escape(name) + r"(?![\w])", folded):
+            # the " - " between a town and its building may be written as a space, a dash or a colon (WP7.76: "Victory
+            # Road 1F" for "Victory Road - 1F")
+            pattern = r"\s*[-\u2013\u2014:,]?\s*".join(re.escape(part) for part in name.split(" - "))
+            for hit in re.finditer(r"(?<![\w])" + pattern + r"(?![\w])", folded):
                 found.append((hit.start(), hit.end(), m))
     kept: list[tuple[int, int, MapMemory]] = []
     for start, end, m in sorted(found, key=lambda f: (f[0], -(f[1] - f[0]))):
