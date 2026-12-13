@@ -74,7 +74,7 @@ sys.path.insert(0, str(ROOT))
 
 from harness.core.goal_menu import (  # noqa: E402
     GOAL_MENU_SEED_OFFSET, LETTERS, MAX_CANDIDATES, NO_WAY, NO_WAY_MIN, BadPick, Candidate, HeldGoal, choose_candidates,
-    held_goals, menu_option, menu_prompt as _menu_prompt, parse_pick, stall_sentence,
+    held_goals, logged_novelty, menu_option, menu_prompt as _menu_prompt, parse_pick, stall_sentence,
 )
 from harness.core.loop import call_seed, oldest_goal  # noqa: E402
 from harness.core.memory import KnowledgeBase  # noqa: E402
@@ -188,7 +188,7 @@ def log_records(trial_dir: Path, goal: str, turn: int) -> list[dict[str, Any]]:
                 extra = r.get("extra") or {}
                 notes = extra.get("goal_notes") or {}
                 stuck = extra.get("stuck") or {}
-                novel = stuck.get("novel") if isinstance(stuck.get("novel"), bool) else None
+                novel = logged_novelty(stuck)   # as the loop logs it: a battle turn is not counted (WP8.58)
                 out[t] = {"turn": t, "note": notes.get(goal) if isinstance(notes, dict) else None,
                           "novel": novel, "held": goal in (r.get("prompt") or "")}
     return [out[t] for t in sorted(out)]

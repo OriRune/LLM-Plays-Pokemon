@@ -251,6 +251,17 @@ class StepKeeper:
             self.kb.step_state = data
             self.kb.save()
 
+    def snapshot(self) -> tuple[Any, ...]:
+        """What ``observe`` and ``prompt_text`` change, for ``restore`` (WP8.58)."""
+        return (self.step, self.back, self.expired, self.last, dict(self.away))
+
+    def restore(self, saved: tuple[Any, ...]) -> None:
+        """Put back what ``snapshot`` took: a prompt the server never answered was not seen, so its free turn,
+        its "Back to your step" line and its expiry line are not used up (as hints are not, WP8.58)."""
+        self.step, self.back, self.expired, self.last, away = saved
+        self.away = dict(away)
+        self._store()
+
     def _end(self, turn: int, status: str, reason: str | None = None) -> dict[str, Any]:
         assert self.step is not None
         ended = {**self.step.to_json(), "status": status, "ended": turn, **({"reason": reason} if reason else {})}
@@ -361,11 +372,24 @@ class StepKeeper:
 
     # ---- a reply's or a reflection's step -------------------------------------------------------
 
+    def _continued_goal(self, goal: int | str, shown: Sequence[str] | None) -> tuple[str | None, str | None]:
+        """``(text, kind)`` of the goal a ``continue`` names, or ``(None, None)`` to keep the step's own (WP8.58).
+        A number is the goal as the prompt numbered it (``shown``: the goals before this reply's writes, which
+        may have renumbered them), then that goal as held now; a goal no longer held keeps the step's own."""
+        if isinstance(goal, int) and shown is not None:
+            if goal > len(shown):
+                return None, None
+            text, kind = self._resolve(shown[goal - 1])
+            return (text, kind) if kind is not None else (None, None)
+        return self._resolve(goal)
+
     def apply(self, sent: StepInput | None, turn: int, place: str | None = None,
-              by: str = "reply") -> tuple[list[dict[str, Any]], list[str]]:
+              by: str = "reply", shown_goals: Sequence[str] | None = None) -> tuple[list[dict[str, Any]], list[str]]:
         """Apply what a reply (``by`` ``reply``) or a reflection sent in ``step``. Returns ``(changes, notices)``;
         the step is stored. Then ``reconcile`` (a step for a goal the same reply took off ends at once), also when
-        nothing was sent."""
+        nothing was sent. ``shown_goals``: the goals as the prompt numbered them, before the reply's own writes;
+        a ``continue`` reads its goal number against them, so a step stays with the goal it served when the same
+        reply renumbered the goals (WP8.58)."""
         if sent is None:
             return self.reconcile(turn)
         changes: list[dict[str, Any]] = []
@@ -400,7 +424,7 @@ class StepKeeper:
                 if until is not None and until != current.until:
                     updates["until"] = until
                 if sent.goal is not None:
-                    goal, kind = self._resolve(sent.goal)
+                    goal, kind = self._continued_goal(sent.goal, shown_goals)
                     if goal is not None and goal != current.goal:
                         updates.update(goal=goal, kind=kind)
                 if updates:

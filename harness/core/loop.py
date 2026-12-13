@@ -447,7 +447,8 @@ from harness.core.reply import parse_ladder_answer
 from harness.core.tips import TipBook, TipEntry, operator_tip, split_ref, tip_ref
 from harness.core.clues import ClueIndex, match as clue_match
 from harness.core.goal_menu import (GOAL_MENU_SEED_OFFSET, BadPick, Candidate, choose_candidates, chosen_text,
-                                    held_goals, menu_letters, menu_option, menu_prompt, parse_pick, stall_sentence)
+                                    held_goals, logged_novelty, menu_letters, menu_option, menu_prompt, parse_pick,
+                                    stall_sentence)
 # Goal tie (WP8.46), likewise.
 from harness.core.prompt import GOAL_TIE_OWN, GOAL_TIE_PINNED, shown_goal_tie
 from harness.core.prompt import shown_catch_facts   # WP8.53
@@ -1422,6 +1423,7 @@ class _Trial:
             StepKeeper.from_kb(self.knowledge, config.prompt.step_turns)
             if getattr(config.help, "intent", False) and self.knowledge is not None else None
         )
+        self._step_saved: tuple[Any, ...] | None = None   # the step before this turn's prompt (WP8.58)
 
         # resuming and checkpoints
         self.resume: ResumeFrom | None = None
@@ -1965,6 +1967,7 @@ class _Trial:
             record.extra["moment_asked"] = self._moment_asked
         parsed = self._ask_model(turn, prompt.messages, record)
         self._count_hint_shows(record, hints_shown)
+        self._count_step_show(record)
         self._count_tip_shows(turn, record, tips_now, observation.location)
         if parsed is not None and self.knowledge is not None and getattr(self.config.help, "character", False):
             said = record.extra.get("comment")
@@ -1984,10 +1987,11 @@ class _Trial:
             # A server that did not answer is not the model's fault, and the line says so; a reply that
             # was not JSON alone says what to do. The history shows the turn the same way.
             # A reply that was one object with a syntax error says where (reply.json_problem).
-            self.feedback = skipped_turn_text(reason, reply=record.reply_raw)
+            switches = self._reply_switches()   # the diagnosis parses as the turn did (WP8.58)
+            self.feedback = skipped_turn_text(reason, reply=record.reply_raw, switches=switches)
             self.seen_text = ()  # nothing was pressed, so nothing new went by
             record.feedback = self.feedback
-            self.history.add(HistoryEntry.skipped_turn(turn, skip_reason(reason, record.reply_raw),
+            self.history.add(HistoryEntry.skipped_turn(turn, skip_reason(reason, record.reply_raw, switches),
                                                        episode=observation.episode))
         else:
             if self.knowledge is not None:
@@ -2366,20 +2370,31 @@ class _Trial:
                 waited += pause
                 delay = min(delay * 2, OUTAGE_MAX_WAIT_S)
 
+    def _reply_switches(self) -> dict[str, bool]:
+        """The switches a turn's reply is parsed with (``parse_reply``'s keywords); the skipped-turn
+        diagnostics (``reply.reply_problem``) use the same ones (WP8.58)."""
+        return {
+            "knowledge": bool(self.config.help.knowledge_base),
+            "commentary": bool(self.config.help.commentary),
+            "side_goals": bool(self.config.help.side_goals),
+            "pathfinder": bool(self.config.help.pathfinder),
+            "place_notes": bool(self.config.help.place_notes),
+            "menu_choice": bool(self.config.help.menu_choice),   # help that acts: a choose is parsed only with it on
+            "explore": bool(self.config.help.explore_action),    # parsed whenever the switch is on; offered in the window
+            "character": bool(getattr(self.config.help, "character", False)),
+            "naming": bool(self.config.help.naming),              # help that acts: a type is parsed only with it on
+            "intent": self.steps is not None,                     # help.intent: a step is parsed only with it on
+            "claim_test": bool(getattr(self.config.help, "claim_test", False)),   # parsed whenever the switch is on
+        }
+
     def _ask_model(self, turn: int, messages: list[dict[str, Any]], record: TurnRecord) -> ParsedReply | None:
         """Call the model, retrying once on an invalid reply. Fills the record's
         reply fields and returns the parsed reply, or None when the turn is skipped."""
-        knowledge = self.config.help.knowledge_base
-        commentary = self.config.help.commentary
-        side_goals = self.config.help.side_goals
-        pathfinder = self.config.help.pathfinder
-        place_notes = self.config.help.place_notes
-        menu_choice = bool(self.config.help.menu_choice)   # help that acts: a choose is parsed only with it on
-        explore = bool(self.config.help.explore_action)    # parsed whenever the switch is on; offered in the window
-        character = bool(getattr(self.config.help, "character", False))
-        naming = bool(self.config.help.naming)              # help that acts: a type is parsed only with it on
-        intent = self.steps is not None                     # help.intent: a step is parsed only with it on
-        claim_test = bool(getattr(self.config.help, "claim_test", False))   # parsed whenever the switch is on
+        switches = self._reply_switches()
+        knowledge, commentary, side_goals = switches["knowledge"], switches["commentary"], switches["side_goals"]
+        pathfinder, place_notes, menu_choice = switches["pathfinder"], switches["place_notes"], switches["menu_choice"]
+        explore, character, naming = switches["explore"], switches["character"], switches["naming"]
+        intent, claim_test = switches["intent"], switches["claim_test"]
         schema = (
             reply_schema(knowledge=knowledge, commentary=commentary, side_goals=side_goals, pathfinder=pathfinder,
                          place_notes=place_notes, menu_choice=menu_choice,
@@ -2962,6 +2977,7 @@ class _Trial:
         if self.steps is None:
             return None, None
         changes, notices = self.steps.reconcile(turn)
+        self._step_saved = self.steps.snapshot()   # put back if the server never answers this prompt (WP8.58)
         changes += self.steps.observe(turn, episode=observation.episode, dialog=observation.dialog_text,
                                       hints=[f"{h['turn']}:{h['text']}" for h in hints_shown],
                                       free=getattr(observation, "free", None))
@@ -2975,11 +2991,12 @@ class _Trial:
         return info, text
 
     def _apply_step(self, sent: Any, problem: str | None, turn: int, place: str | None,
-                    by: str = "reply") -> tuple[list[dict[str, Any]], list[str]]:
-        """``help.intent``: apply what a reply or a reflection sent in ``step``; ``(changes, notices)``."""
+                    by: str = "reply", shown_goals: list[str] | None = None) -> tuple[list[dict[str, Any]], list[str]]:
+        """``help.intent``: apply what a reply or a reflection sent in ``step``; ``(changes, notices)``.
+        ``shown_goals``: the goals as its prompt numbered them, before its own writes (WP8.58)."""
         if self.steps is None:
             return [], []
-        changes, notices = self.steps.apply(sent, turn, place, by=by)
+        changes, notices = self.steps.apply(sent, turn, place, by=by, shown_goals=shown_goals)
         if problem:
             notices = [problem[0].upper() + problem[1:] + ".", *notices]
             changes = [{"kind": "problem", "turn": turn, "problem": problem}, *changes]
@@ -2993,6 +3010,7 @@ class _Trial:
         assert self.knowledge is not None
         shown = shown_every_turn(self.config.help, observation, (self._matchup_line,) if self._matchup_line else ())
         seen = self._game_text(self.seen_text, observation.dialog_text) if self.config.help.goal_ladder else None
+        goals_shown = list(self.knowledge.goals)   # as the prompt numbered them, for the step (WP8.58)
         changes = self.knowledge.apply(parsed.goals, parsed.remember, turn, side_goals=parsed.side_goals, shown=shown,
                                        place=observation.location, done=parsed.done, about=self._place_of,
                                        next_text=parsed.next, next_start=turn, seen=seen)
@@ -3009,7 +3027,8 @@ class _Trial:
         if parsed.next_problem:
             notices.append(parsed.next_problem[0].upper() + parsed.next_problem[1:] + ".")
         if self.steps is not None:   # help.intent: after the goals, so a step for a goal just taken off ends
-            step_changes, step_notices = self._apply_step(parsed.step, parsed.step_problem, turn, observation.location)
+            step_changes, step_notices = self._apply_step(parsed.step, parsed.step_problem, turn, observation.location,
+                                                          shown_goals=goals_shown)
             notices += step_notices
             info = record.extra.setdefault("step", self.steps.log(turn))
             info["changes"] = list(info.get("changes") or []) + step_changes
@@ -3059,7 +3078,8 @@ class _Trial:
                 seen_text=tuple(record.extra.get("seen_text", ())),
                 dialog=dialog,
                 skipped=record.skipped,
-                skip_reason=(skip_reason(record.invalid_reason, record.reply_raw) or "no reply") if record.skipped else None,
+                skip_reason=((skip_reason(record.invalid_reason, record.reply_raw, self._reply_switches()) or "no reply")
+                             if record.skipped else None),
             )
         )
         del self.transcript[:-_TRANSCRIPT_KEEP]
@@ -3070,9 +3090,8 @@ class _Trial:
         self._stretch["milestones"] += len(record.milestones_new)
         if self.config.help.goal_menu:  # what the stall sentence counts (harness.core.goal_menu.stall_sentence)
             notes = record.extra.get("goal_notes")
-            novel = stuck.get("novel") if isinstance(stuck, dict) else None
             self._menu_log.append({"turn": record.turn, "notes": dict(notes) if isinstance(notes, dict) else {},
-                                   "novel": novel if isinstance(novel, bool) else None})
+                                   "novel": logged_novelty(stuck)})   # a battle turn is not "nothing new" (WP8.58)
         if record.milestones_new and self.knowledge is not None and self.knowledge.forced_off:
             # a milestone is progress: goals set aside at the review limit may be taken up again
             record.extra["review_forced_cleared"] = self.knowledge.clear_forced()
@@ -3553,6 +3572,7 @@ class _Trial:
         if parsed is not None:
             info["reasoning"] = parsed.reasoning
             shown = shown_every_turn(self.config.help, observation)  # the facts this reflection was shown
+            goals_shown = list(self.knowledge.goals)   # as the reflection numbered them, for the step (WP8.58)
             if targets:
                 changes, notices = self._apply_review(parsed, targets, answers, problems, review_info, turn,
                                                       review_ctx, shown, observation, at_limit)
@@ -3573,7 +3593,8 @@ class _Trial:
                 changes += self._reflect_character(parsed, turn, observation, info)
             if intent:   # help.intent: after the goals, as for a reply
                 step_changes, step_notices = self._apply_step(parsed.step, parsed.step_problem, turn,
-                                                              observation.location, by="reflection")
+                                                              observation.location, by="reflection",
+                                                              shown_goals=goals_shown)
                 notices = [*notices, *step_notices]
                 if step_changes:
                     info["step"] = step_changes
@@ -3989,6 +4010,19 @@ class _Trial:
             if (h.turn, h.text) in keys:
                 h.shown += 1
         self._active_hints = [h for h in self._active_hints if h.shown < h.limit(self.config.prompt.hint_turns)]
+
+    def _count_step_show(self, record: TurnRecord) -> None:
+        """``help.intent``, after the model call: a prompt the server never answered (as for hints) did not show
+        the step, so its free turn on the expiry clock and its one-shot lines ("Back to your step", the
+        expiry line) are put back for the next prompt (``extra["step"]["uncounted"]``, WP8.58)."""
+        saved, self._step_saved = self._step_saved, None
+        if self.steps is None or saved is None:
+            return
+        if (record.invalid_reason or "").startswith("model_error") and not record.reply_raw:
+            self.steps.restore(saved)
+            info = record.extra.get("step")
+            if isinstance(info, dict):
+                info["uncounted"] = True
 
     def _op_status(self, status: dict[str, Any]) -> None:
         """``status.json`` for a person at a shell, with the tips as ``operator DIR status`` lists them."""
