@@ -414,3 +414,35 @@ def test_the_next_place_is_entered_only_where_a_step_is_open():
         start + ", and coordinates start again there. On this screen no step from y19 to y20 is open."]
     assert _edge_lines(_edge_map("..~~.", "##~~#")) == [
         start + ", and coordinates start again there. On this screen no step from y19 to y20 is open on foot."]
+
+
+# ---- 34 and 35: one tile told one way; ledges with their place ----------------------------------------------------------
+
+def test_someone_who_stays_put_stands_on_the_tile_off_the_screen_too():
+    """Terra T16601 and T16605, Route 4: the girl's tile (75,3) "can be stood on, but nothing on this map connects it"
+    from afar, "cannot be stood on" near her."""
+    from harness.gen3.pathfind import Body, why_no_way
+    from tests.test_pathfind import TextTerrain
+    rows = ["..#..", "..#..", "..#.."]
+    t = TextTerrain(rows)
+    assert why_no_way(t, (0, 1), 3, (4, 1)).reason == "closed_off"
+    t.soft = (Body((4, 1), (4, 1), 3),)                        # one who walks about may have left it
+    assert why_no_way(t, (0, 1), 3, (4, 1)).reason == "closed_off"
+    t.soft = (Body((4, 1), (4, 1), 3, still=True),)
+    far = why_no_way(t, (0, 1), 3, (4, 1))
+    assert far.reason == "not_standable"
+    t.soft, t.bodies = (), (Body((4, 1), (4, 1), 3),)
+    assert far == why_no_way(t, (0, 1), 3, (4, 1))
+
+
+def test_the_ledges_of_a_walk_that_changed_place_name_theirs():
+    """Terra T16953: "Walked 15 steps and entered Route 5 (north part). ... jumped down the ledge at (20,36)", which is
+    Cerulean City's."""
+    from harness.gen3.actions import WalkRun, _ledge_sentences
+    w = WalkRun(0, 0, (20, 39), ledges=[(20, 36, "down")], ledge_place="Cerulean City")
+    other = WalkRun(0, 0, (5, 9), ledges=[(5, 5, "down"), (5, 7, "down")], ledge_place="Route 5")
+    assert _ledge_sentences([w], "Cerulean City") == [
+        "On the way you jumped down the ledge at (20,36): it can only be jumped down from above."]
+    assert _ledge_sentences([w, other], "Route 5") == [
+        "On the way you jumped down the ledge at (20,36) in Cerulean City: it can only be jumped down from above.",
+        "On the way you jumped down the ledges at (5,5) and (5,7): a ledge can only be jumped down from above."]

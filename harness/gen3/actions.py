@@ -1613,6 +1613,7 @@ class WalkRun:
     gone: bool = False                    # ... and they are no longer on the map
     warp: str | None = None               # a warp walk: what the target is ("door", "entrance", "exit"; WP2.17)
     ledges: list[tuple[int, int, str]] = field(default_factory=list)   # ledges jumped: (x, y, direction) (WP7.34)
+    ledge_place: str | None = None        # the place those ledges are in (WP7.78)
     slides: list["SlideSeen"] = field(default_factory=list)   # spinning arrows that slid the player (WP7.60)
     rides: int = 0                        # presses made on a Cycling Road slope (WP7.63)
     part: str | None = None               # no_way: the target's part of this place and how it is reached (WP7.47)
@@ -3090,7 +3091,7 @@ class Executor:
             feedback += " " + refused
         for sentence in _over_stop_sentences(walks + [d for d in detours if d.ended != "refused"]):
             feedback += " " + sentence
-        for sentence in _ledge_sentences(walks + detours):
+        for sentence in _ledge_sentences(walks + detours, before.location):
             feedback += " " + sentence
         for sentence in _slide_sentences(walks + detours):
             feedback += " " + sentence
@@ -3854,6 +3855,7 @@ class Executor:
                 walk.steps += 1          # the press through a door, stairs or mat is not a step ("Walking")
             if step.kind == "jump" and moved and pos == step.to:
                 walk.ledges.append(((here[0] + step.to[0]) // 2, (here[1] + step.to[1]) // 2, step.direction))
+                walk.ledge_place = before.location
             if walk.records and walk.records[-1].slide is not None:
                 walk.slides.append(walk.records[-1].slide)
             if pos == step.to and moved or step.kind == "warp" and event == MAP_CHANGED:
@@ -6807,25 +6809,29 @@ def _slope_sentences(records: list[PressRecord], walks: list[WalkRun]) -> list[s
     return out
 
 
-def _ledge_sentences(walks: list[WalkRun]) -> list[str]:
+def _ledge_sentences(walks: list[WalkRun], here: str | None = None) -> list[str]:
     """What the act's walks jumped, one sentence per direction (WP7.34: a walk_to on Route 1 jumped the ledge
-    at (19,20) and said only where it ended; a ledge is one way, so the model is told)."""
-    by_dir: dict[str, list[tuple[int, int]]] = {}
+    at (19,20) and said only where it ended; a ledge is one way, so the model is told). A walk that ended in another
+    place names the ledges' own (``WalkRun.ledge_place``; WP7.78, item 35: T16953 entered Route 5 and gave (20,36), a
+    ledge of Cerulean City)."""
+    by_dir: dict[tuple[str, str], list[tuple[int, int]]] = {}
     for w in walks:
+        place = getattr(w, "ledge_place", None)
+        place = f" in {place}" if place and here and place != here else ""
         for x, y, d in w.ledges:
-            if (x, y) not in by_dir.setdefault(d, []):
-                by_dir[d].append((x, y))
+            if (x, y) not in by_dir.setdefault((d, place), []):
+                by_dir[d, place].append((x, y))
     out = []
-    for d, tiles in by_dir.items():          # one sentence per direction, however many ledges
+    for (d, place), tiles in by_dir.items():          # one sentence per direction, however many ledges
         over = "down" if d == "down" else f"{d} over"
         if len(tiles) == 1:
             x, y = tiles[0]
-            out.append(f"On the way you jumped {over} the ledge at ({x},{y}): it can only be jumped {d} from "
+            out.append(f"On the way you jumped {over} the ledge at ({x},{y}){place}: it can only be jumped {d} from "
                        f"{_JUMP_FROM[d]}.")
         else:
             names = [f"({x},{y})" for x, y in tiles]
             listed = ", ".join(names[:-1]) + " and " + names[-1]
-            out.append(f"On the way you jumped {over} the ledges at {listed}: a ledge can only be jumped {d} from "
+            out.append(f"On the way you jumped {over} the ledges at {listed}{place}: a ledge can only be jumped {d} from "
                        f"{_JUMP_FROM[d]}.")
     return out
 

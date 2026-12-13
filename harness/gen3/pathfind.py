@@ -1178,7 +1178,9 @@ def why_no_way(terrain: Terrain, start: tuple[int, int], elevation: int, target:
             return NoWay("ice", tiles[0], blockers=tiles)
     original = terrain.bodies
     bodies = original + fixed_bodies(terrain)
-    terrain.bodies = tuple(b for b in bodies if b.current == target)
+    # whoever never leaves the target stands there off the screen too (WP7.78, item 34: Route 4's girl (75,3) was "can
+    # be stood on" from afar and "cannot be stood on" near her, Terra T16601 and T16605)
+    terrain.bodies = tuple(b for b in (*bodies, *(b for b in terrain.soft if b.still)) if b.current == target)
     try:
         free_kind = target_kind(terrain, target, elevation)
     finally:
