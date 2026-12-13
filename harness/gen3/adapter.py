@@ -416,6 +416,9 @@ class Gen3Adapter:
         """The visit note of the last ``act`` and the blocked-note sentence it replaces (WP7.15),
         whether or not ``ActResult`` carries them."""
         self._novelty: set[str] = set()
+        self._owned_before: int | None = None
+        """The number of species owned at this adapter's first reading: not news by itself, or a game resumed from a
+        save older than the ``owned:`` token (WP8.59) would count as having met something new."""
         self._reading: tuple[Facts, TileMap | None] | None = None
         self._team = TeamTracker()
         self._icons = IconCache(bridge, self.profile)
@@ -522,7 +525,13 @@ class Gen3Adapter:
                                               self._stop_watch() if facts.progress else None,
                                               self._stop_speaker(key) if facts.progress else None,
                                               free=facts.mode == "overworld" and facts.mode_state.detail in _FREE)
-        self._novelty |= novelty_tokens(facts, tm, size)
+        new = novelty_tokens(facts, tm, size)
+        if facts.progress:
+            if self._owned_before is None:
+                self._owned_before = s.dex_owned
+            if s.dex_owned == self._owned_before:
+                new.discard(f"owned:{s.dex_owned}")
+        self._novelty |= new
         self._mark_rematches(key)                       # WP7.74
         self._reading = (facts, tm)
         self._battle_watch.see(facts)
@@ -1488,6 +1497,7 @@ class Gen3Adapter:
         self.last_events_text = None
         self._arrivals = {}
         self.last_story_mark = None
+        self._owned_before = None
         self._novelty = set()
         self._reading = None
         self._in_battle = False
@@ -1604,6 +1614,7 @@ class Gen3Adapter:
         self.remedies.reset()       # WP8.55
         self.save_points.reset()    # WP5.9
         self._arrivals = {}
+        self._owned_before = None
         self.load_checkpoint(path)
         if not keep_memory:
             self.explorer.reset()

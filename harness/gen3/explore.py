@@ -624,7 +624,8 @@ are about ground, people, text and the story, never about the team's condition:
   ``flags:N`` (an item ball taken, a trainer beaten, a story event) and ``vars:`` (story vars).
 - ``owned:N``, the number of species owned: one caught, traded for or evolved that was not owned before
   is new, also when it had been met long ago (WP8.59; Terra T16356 caught a Rattata, its 45th species,
-  and was told at T16363 that it had "met almost nothing new").
+  and was told at T16363 that it had "met almost nothing new"). The adapter leaves out the number the game
+  started or was resumed with.
 - ``item:<id>`` for each kind of item in the bag: an item never held before is new, more of one
   already held is not.
 - In a battle only ``foe:<species>`` for each opposing battler: a species not met before.

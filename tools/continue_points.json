@@ -27,9 +27,13 @@
     "how": "replayed"
    },
    "differences": [
-    "changed_ground",
+    "leaving_undoes",
     "place_count",
-    "walk_line"
+    "place_notes_what",
+    "selection",
+    "strength_fact",
+    "walk_line",
+    "went_back"
    ],
    "tried": [],
    "switches_pressed": [
@@ -62,9 +66,13 @@
    },
    "differences": [
     "place_count",
+    "place_notes_what",
+    "selection",
     "stairs_back",
+    "strength_fact",
     "two_battles",
-    "walk_line"
+    "walk_line",
+    "went_back"
    ],
    "tried": [],
    "switches_pressed": [
@@ -97,6 +105,8 @@
    },
    "differences": [
     "place_count",
+    "place_notes_what",
+    "strength_fact",
     "two_battles",
     "walk_line"
    ],
@@ -130,7 +140,10 @@
     "how": "replayed"
    },
    "differences": [
+    "order",
     "place_count",
+    "place_notes_what",
+    "strength_fact",
     "walk_line"
    ],
    "tried": [],
@@ -163,10 +176,13 @@
     "how": "replayed"
    },
    "differences": [
+    "been_there",
     "goal_note",
     "goal_place",
     "place_count",
+    "place_notes_what",
     "selection",
+    "strength_fact",
     "two_battles",
     "walk_line"
    ],
@@ -200,7 +216,12 @@
     "how": "replayed"
    },
    "differences": [
+    "been_there",
+    "place_notes_what",
+    "push_frees",
+    "selection",
     "stairs_back",
+    "strength_fact",
     "walk_line"
    ],
    "tried": [],
@@ -265,17 +286,21 @@
    },
    "differences": [
     "asked_ended",
-    "boulder_moved",
+    "been_there",
     "coins",
+    "leaving_undoes",
     "levels",
     "levels_wall",
+    "place_notes_what",
     "pokedex_counts",
     "route23_listed",
     "route23_parts",
     "route23_room",
     "selection",
     "stairs_back",
-    "walk_line"
+    "strength_fact",
+    "walk_line",
+    "went_back"
    ],
    "tried": [
     {
@@ -316,10 +341,14 @@
    },
    "differences": [
     "asked_ended",
+    "been_there",
+    "leaving_undoes",
     "levels",
     "levels_wall",
+    "place_notes_what",
     "pokedex_counts",
     "stairs_back",
+    "strength_fact",
     "two_battles",
     "walk_line"
    ],
@@ -354,12 +383,16 @@
    },
    "differences": [
     "asked_ended",
-    "boulder_moved",
+    "been_there",
+    "leaving_undoes",
     "levels",
     "levels_wall",
     "no_way_reason",
+    "place_notes_what",
     "stairs_back",
-    "walk_line"
+    "strength_fact",
+    "walk_line",
+    "went_back"
    ],
    "tried": [
     {
@@ -398,7 +431,13 @@
     "how": "logged"
    },
    "differences": [
-    "walk_line"
+    "been_there",
+    "leaving_undoes",
+    "order",
+    "place_notes_what",
+    "strength_fact",
+    "walk_line",
+    "went_back"
    ],
    "tried": [
     {
@@ -437,9 +476,11 @@
     "how": "replayed"
    },
    "differences": [
-    "changed_when",
+    "been_there",
     "one_sign",
+    "place_notes_what",
     "stairs_back",
+    "strength_fact",
     "two_battles",
     "walk_line"
    ],
@@ -473,11 +514,14 @@
     "how": "replayed"
    },
    "differences": [
-    "just_left",
+    "leaving_undoes",
     "no_way_reason",
+    "place_notes_what",
     "stairs_back",
+    "strength_fact",
     "two_battles",
-    "walk_line"
+    "walk_line",
+    "went_back"
    ],
    "tried": [],
    "switches_pressed": [
@@ -510,8 +554,9 @@
     "how": "replayed"
    },
    "differences": [
-    "place_count",
-    "walk_line"
+    "leaving_undoes",
+    "place_notes_what",
+    "unseeable"
    ],
    "tried": [],
    "switches_pressed": [
@@ -543,7 +588,8 @@
     "how": "replayed"
    },
    "differences": [
-    "place_count"
+    "place_notes_what",
+    "unseeable"
    ],
    "tried": [],
    "switches_pressed": [
@@ -575,7 +621,8 @@
     "how": "replayed"
    },
    "differences": [
-    "place_count"
+    "place_notes_what",
+    "unseeable"
    ],
    "tried": [],
    "switches_pressed": [
@@ -607,8 +654,8 @@
     "how": "replayed"
    },
    "differences": [
-    "place_count",
-    "walk_line"
+    "place_notes_what",
+    "unseeable"
    ],
    "tried": [],
    "switches_pressed": [
@@ -645,11 +692,11 @@
     "coins",
     "ground_opened",
     "levels",
+    "place_notes_what",
     "pokedex_counts",
-    "route23_listed",
     "route23_parts",
-    "route23_room",
-    "selection"
+    "selection",
+    "unseeable"
    ],
    "tried": [
     {
@@ -691,8 +738,10 @@
     "asked_ended",
     "levels",
     "no_way_reason",
+    "place_notes_what",
     "pokedex_counts",
     "selection",
+    "unseeable",
     "walk_line"
    ],
    "tried": [],
@@ -728,7 +777,9 @@
     "asked_ended",
     "boulder_strength",
     "levels",
+    "place_notes_what",
     "pokedex_counts",
+    "unseeable",
     "walk_line"
    ],
    "tried": [],
@@ -761,7 +812,10 @@
     "how": "replayed"
    },
    "differences": [
-    "one_sign"
+    "leaving_undoes",
+    "one_sign",
+    "place_notes_what",
+    "unseeable"
    ],
    "tried": [],
    "switches_pressed": [
@@ -795,8 +849,11 @@
    "differences": [
     "goal_note",
     "goal_place",
+    "leaving_undoes",
     "one_sign",
+    "place_notes_what",
     "selection",
+    "unseeable",
     "walk_line"
    ],
    "tried": [],
@@ -829,6 +886,8 @@
     "how": "replayed"
    },
    "differences": [
+    "place_notes_what",
+    "unseeable",
     "walk_line"
    ],
    "tried": [],
@@ -861,7 +920,9 @@
     "how": "replayed"
    },
    "differences": [
-    "place_count"
+    "leaving_undoes",
+    "place_notes_what",
+    "unseeable"
    ],
    "tried": [],
    "switches_pressed": [
@@ -893,7 +954,9 @@
     "how": "replayed"
    },
    "differences": [
-    "place_count"
+    "leaving_undoes",
+    "place_notes_what",
+    "unseeable"
    ],
    "tried": [],
    "switches_pressed": [
@@ -924,7 +987,9 @@
     "turn": 14000,
     "how": "logged"
    },
-   "differences": [],
+   "differences": [
+    "place_notes_what"
+   ],
    "tried": [
     {
      "checkpoint": "checkpoints/turn_013950.state",
@@ -960,8 +1025,12 @@
     "how": "replayed"
    },
    "differences": [
+    "been_there",
     "order",
+    "place_notes_what",
+    "push_frees",
     "stairs_back",
+    "strength_fact",
     "two_battles",
     "walk_line"
    ],

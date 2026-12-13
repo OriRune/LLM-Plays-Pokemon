@@ -149,6 +149,20 @@ def test_a_species_newly_owned_is_something_new():
 
 
 @pytest.mark.rom
+def test_rom_the_number_owned_at_the_start_is_no_news(adapter):
+    """A save from before the ``owned:`` token: each resume from it had counted as meeting something new (found by
+    ``continue_from.py fidelity``: turns_since_novelty 105 in the log, 2 in the replay)."""
+    from harness.gen3.scenarios import find_scenario
+    adapter.start(find_scenario("S5"), 0)
+    first = adapter.observe()
+    owned = adapter.executor.facts()[0].snapshot.dex_owned
+    assert owned and first.novelty and not any(t.startswith("owned:") for t in first.novelty)
+    adapter._owned_before -= 1                  # one fewer when the game was taken up
+    adapter._on_reading(adapter.executor.facts()[0], None)
+    assert f"owned:{owned}" in adapter._novelty
+
+
+@pytest.mark.rom
 def test_rom_a_ball_thrown_changes_the_situation(adapter, tmp_path):
     _resume(adapter, tmp_path, "terra_safari_17484")
     before = adapter.fingerprint()

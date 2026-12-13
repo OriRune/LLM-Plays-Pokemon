@@ -67,16 +67,20 @@ def test_rom_the_replay_gives_the_detector_the_logs_fingerprints(rom_path):
     from harness.emu.bridge import MgbaBridge
     from harness.gen3.adapter import Gen3Adapter
     adapter = Gen3Adapter(MgbaBridge(rom_path), map_style="rays", menu_choice=True)
-    prints = cf.Fingerprints(True)
+    prints = cf.Fingerprints(True, True)
     prints.attach(adapter)
     adapter.resume(STATE)
     adapter.act([Choose("RUN")], auto_advance_text=True)
     detector = StuckDetector(StuckConfig())
+    prints.attach_detector(detector)
+    assert "_repeats" in vars(detector)                     # WP8.59: the log's rule counts every return
     for turn in (1, 2):
         detector.observe(turn, adapter.fingerprint(), frozenset({"map:0"}), actions=["A"])
     old, new = prints.given[-1]
-    assert "o:" in new and "o:" not in old
+    assert "|o:" in new and "|o:" not in old
+    assert "|c:" in new and "|c:" not in old
     prints.hand_over(detector)
+    assert "_repeats" not in vars(detector)
     assert adapter.fingerprint() == new
     assert [d for d, _ in detector._window] == [_digest(new)] * 2 and detector._last_digest == _digest(new)
     assert [e[3] for e in detector._stretch] == [None, _digest(new)]

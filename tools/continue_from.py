@@ -347,6 +347,9 @@ class OperatorReplay:
 
 BOULDER_FINGERPRINT = "9b268b2"
 """WP7.76 #13: from this commit on the stuck detector's fingerprint holds the boulders' tiles."""
+CHANGED_STATE = "58a942c"
+"""WP8.59: from this commit on it also holds what an action changed for good (experience, bag, species owned), and
+round trips to different places are no repeat."""
 
 
 def log_commit(trial: Path) -> str | None:
@@ -357,13 +360,13 @@ def log_commit(trial: Path) -> str | None:
         return None
 
 
-def logged_without_boulders(trial: Path) -> bool:
-    """The log's code gave the stuck detector fingerprints without boulders."""
+def logged_before(trial: Path, change: str) -> bool:
+    """The log's code is older than commit ``change``."""
     import subprocess
     commit = log_commit(trial)
     if not commit:
         return False
-    return subprocess.run(["git", "merge-base", "--is-ancestor", BOULDER_FINGERPRINT, commit], cwd=ROOT,
+    return subprocess.run(["git", "merge-base", "--is-ancestor", change, commit], cwd=ROOT,
                           capture_output=True).returncode == 1
 
 
@@ -373,9 +376,15 @@ class Fingerprints:
     rewrites what the detector holds of the replayed turns in today's form, so a place met before T still counts as
     met; a turn from before the checkpoint keeps the old form."""
 
-    def __init__(self, old: bool):
-        self.old = old
+    def __init__(self, boulders: bool, changed: bool):
+        """``boulders``, ``changed``: the log's code lacked ``BOULDER_FINGERPRINT``, ``CHANGED_STATE``."""
+        self.no_boulders, self.no_changed = boulders, changed
+        self.old = boulders or changed
         self.given: list[tuple[str, str]] = []
+
+    def attach_detector(self, detector: Any) -> None:
+        if self.no_changed and detector is not None:
+            detector._repeats = lambda digest: sum(1 for d, _ in detector._window if d == digest)
 
     def attach(self, adapter: Any) -> None:
         if not self.old or not hasattr(adapter, "executor"):
@@ -387,7 +396,10 @@ class Fingerprints:
             new = today()
             if not self.old:
                 return new
-            self.given.append((frame_fingerprint(adapter.executor.facts()[0], adapter.bridge), new))
+            old = frame_fingerprint(adapter.executor.facts()[0], adapter.bridge) if self.no_boulders else new
+            if self.no_changed:
+                old = re.sub(r"\|c:[^|]*", "", old)
+            self.given.append((old, new))
             return self.given[-1][0]
 
         adapter.fingerprint = fingerprint
@@ -397,6 +409,7 @@ class Fingerprints:
             return
         from harness.core.stuck import _digest
         self.old = False
+        detector.__dict__.pop("_repeats", None)
         pairs = [(_digest(a), _digest(b)) for a, b in self.given]
         before = [(None, None), *pairs]
 
@@ -458,12 +471,13 @@ def play_from(trial: Path, turn: int, config: Any, *, window: int, live: Any = N
     if start.how != "own":
         before = [TurnRecord.from_json(by_turn[t]) for t in sorted(by_turn) if t <= start.turn]
         put_back = restorer(start.checkpoint, before, recent=start.how == "logged")
-    prints, loops = Fingerprints(logged_without_boulders(trial)), []
+    prints, loops = Fingerprints(logged_before(trial, BOULDER_FINGERPRINT), logged_before(trial, CHANGED_STATE)), []
 
     def restore(loop: Any) -> None:
         loops.append(loop)
         if put_back is not None:
             put_back(loop)
+        prints.attach_detector(loop.detector)
 
     tap = cs.RamTap()
     operator = OperatorReplay(by_turn, turn - 1 if live is not None else turn + window - 1)
@@ -554,7 +568,69 @@ def _places(text: str) -> list[str]:
     return re.findall(r"^(.*?) \(.*; and \d+$", head) + rest.split(", ")
 
 
+_UNSEEABLE = r"Not seen yet: how far this place goes to the \w+(?: \([^()]*\))?\.\n?"
+
+
+def _unseeable(old: str, new: str) -> bool:
+    """The line of a side nobody can see is gone; the places after it, in one hunk with it, differ as ``place_count``
+    and ``walk_line`` say."""
+    rest = re.sub("^" + _UNSEEABLE, "", old)
+    walk = re.compile(r"You can walk by yourself .*", re.S)
+    rest, now = walk.sub("", rest), walk.sub("", new)
+    return rest != old and (not rest and not new or _numbers(rest, now) or _same_places(rest, now))
+
+
+def _same_places(old: str, new: str) -> bool:
+    """Two "Other places you have been" lines that name the same places in the same order, Route 23 by parts in the old
+    one (``route23_listed``); the later places move up into the room that leaves, so the last names may differ."""
+    def names(text: str) -> list[str]:
+        head, _, places = text.partition("not used yet: ")
+        found = re.split(r"; |, ", re.sub(r"and \d+ more[:.]", "", re.sub(r" \((?:[^()]|\([^()]*\))*\)(?=;)", "", places)))
+        out = [" ".join(x.split()) for x in found if x.strip()]
+        return [x for i, x in enumerate(out) if x != "Route 23" or "Route 23" not in out[:i]]
+    was, now = names(old), names(new)
+    n = min(len(was), len(now)) - 1
+    return "Route 23 (" in old and n > 5 and was[:n] == now[:n]
+
+
+def _been_there(old: str, new: str) -> bool:
+    """Parts no used way reaches are said to have been walked before; a boulder's new tile may be told after them."""
+    said = re.sub(r"\n?The boulder you last saw at \(\d+,\d+\) is at \(\d+,\d+\) now\.", "", new)
+    plain = re.sub(r" now, though you have been there", "", said)
+    return plain != said and (plain == old or "the ground here has changed since" in old and _numbers(old, plain))
+
+
+_WENT_BACK = r"(?:While you were away, [^.]*\. ?|The boulders have gone back [^.]*\. ?)+"
+"""What leaving a place undid (WP7.77)."""
+
+
+def _went_back(old: str, new: str) -> bool:
+    """The same line but for what leaving undid (and the stairs sentence, as ``stairs_back``)."""
+    def plain(text: str) -> str:
+        return " ".join(re.sub(r"(You are standing on stairs or an entrance that leads back to .*?)(?:: step off it, .*?\)\."
+                               r"|\. Standing on it does nothing; .*? back there\.)", r"\1.", text).split())
+    cut = re.sub(_WENT_BACK, "", new)
+    return cut != new and plain(cut) == plain(old)
+
+
 DIFFERENCES: tuple[tuple[str, str, Any, str], ...] = (
+    ("strength_fact", "facts", (r"", r"Strength: (?:not )?in use .*"),
+     "WP7.77: a map with a boulder says whether Strength is in use"),
+    ("place_notes_what", "place_notes", (r"(?:\s*\((?:Here in|In) .*\))?", r"\s*\((?:Here in|In) .*\)"),
+     "WP8.59: a place note that names coordinates gets the line of what is there now, as goals do"),
+    ("leaving_undoes", "explored",
+     lambda old, new: old != new and re.sub(r"; leaving that way has [^;]*\(last [^()]*\)", "", new) == old,
+     "WP7.77: an exit says that leaving by it put moved boulders back"),
+    ("went_back", "history|feedback", _went_back,
+     "WP7.77: coming back to a place says what leaving it undid"),
+    ("been_there", "explored", _been_there,
+     "WP7.77: the ground walked is kept through boulder pushes, so a part no way reaches now is said to have been "
+     "walked (and the turn it was last joined is a later one)"),
+    ("unseeable", "explored", _unseeable,
+     "WP7.78 item 71: a side where no map connects and whose end no ground shows is not listed"),
+    ("push_frees", "history|feedback",
+     (r"you checked it, and it showed \".*\"\.(?: The same answer as the last .*)?", r"Strength is in use: .* pushes it\."),
+     "WP7.77: a refused walk names the push that moves the boulder in its way"),
     # name, sections, what only the log says and what only today's prompt says (full matches, or a test of the two),
     # the harness change
     ("stairs_back", "history|feedback",
