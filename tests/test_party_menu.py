@@ -226,7 +226,7 @@ def test_wild_battle_switch_and_menu_order(bridge):
     assert sub.dialog_text == "WEEDLE Lv3 HP 8/16\n> SHIFT\n  SUMMARY\n  CANCEL"
     assert run(adapter, A).feedback == "Pressed A: sent out WEEDLE in place of CATERPIE, and the turn played out."
     after = facts(adapter)
-    assert lines(after, "Opponent", "Your") == ["Opponent (wild): Caterpie Lv 4, HP 100%",
+    assert lines(after, "Opponent", "Your") == ["Opponent (wild): Caterpie Lv 4, HP 100%, already caught (the ball by its name)",   # WP2.30
                                                 "Your active Pokémon: Weedle (party member 3, below), Speed -1"]
     assert lines(after, "1.", "2.", "3.", "4.") == party
 

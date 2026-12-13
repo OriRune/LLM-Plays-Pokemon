@@ -2691,7 +2691,7 @@ def _out_of_reach_by_level(g: "FieldGrid", x: int, y: int) -> bool:
     tile's own is 0; AreElevationsCompatible). WP2.30: the hiker (14,10) of Ruin Valley, on the sand below the
     grass at (14,9): "Nothing to interact with: the tile in front of you, (14,10), is a person (hiker)."
     (Terra T20051)."""
-    mine = g.player_elevation
+    mine = getattr(g, "player_elevation", 0)
     if not mine or not g.elevation(x, y):
         return False
     for k in range(OBJECT_EVENTS_COUNT):

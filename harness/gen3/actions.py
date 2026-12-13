@@ -4562,7 +4562,7 @@ def _cursor_toward(menu: Menu, at: int, tried: set[Button]) -> Button | None:
 def _offered(menu: Menu) -> list[str]:
     """The entries a refused choose names: the menu's own, then the other pockets' items. Their labels, or
     their whole lines when two labels read the same (a party of two Digletts: "DIGLETT Lv15 HP 32/32", WP7.66)."""
-    if menu.layout == BOX:          # WP2.30: up to 30 Pokémon, which the screen's text lists with their places
+    if getattr(menu, "layout", None) == BOX:          # WP2.30: up to 30 Pokémon, which the screen's text lists with their places
         from harness.gen3.boxes import BOX_TITLE, BUTTONS, IN_PARTY, PARTY_SIZE
         return ["the Pokémon listed on the screen"] + [
             c.label for c in menu.choices if c.at[0] in (BOX_TITLE, BUTTONS) or c.at == (IN_PARTY, PARTY_SIZE)]
