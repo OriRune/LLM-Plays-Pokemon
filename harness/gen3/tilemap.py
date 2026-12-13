@@ -1900,11 +1900,49 @@ def _walls(tm: TileMap) -> list[str]:
     return ["Wall between: " + ", ".join(f"({a[0]},{a[1]}) and ({b[0]},{b[1]})" for a, b in sorted(tm.walls))]
 
 
+_STAND = (OPEN, GRASS, PRESS_WARP, STEP_WARP, PLAYER, PERSON)
+
+
+def _edge_steps(tm: TileMap, axis: str, inside: int, outside: int) -> tuple[list[int], bool, bool]:
+    """The columns (rows for ``axis`` "x") shown where a step from line ``inside`` to line ``outside`` can be taken (a
+    person who may move on counts as ground), whether that is every one that can be stood on inside, and whether
+    some such step is onto water (WP7.78, item 59)."""
+    x0, y0, x1, y1 = tm.shown
+    way = ("down" if outside > inside else "up") if axis == "y" else ("right" if outside > inside else "left")
+    found, every, water = [], True, False
+    for i in range(x0, x1 + 1) if axis == "y" else range(y0, y1 + 1):
+        a, b = ((i, inside), (i, outside)) if axis == "y" else ((inside, i), (outside, i))
+        here, there = tm.at(*a), tm.at(*b)
+        water = water or there == WATER and here in (*_STAND, WATER)
+        if here not in _STAND:
+            continue
+        wall = tuple(sorted((a, b), key=lambda t: (t[1], t[0]))) in tm.walls
+        if not wall and (there in _STAND or there == LEDGE[way]):
+            found.append(i)
+        else:
+            every = False
+    return found, every, water
+
+
+def _numbers(found: list[int]) -> str:
+    """``2, 5..7 and 11``."""
+    runs: list[list[int]] = []
+    for i in found:
+        if runs and runs[-1][1] == i - 1:
+            runs[-1][1] = i
+        else:
+            runs.append([i, i])
+    words = [str(a) if a == b else f"{a}..{b}" for a, b in runs]
+    return words[0] if len(words) == 1 else ", ".join(words[:-1]) + " and " + words[-1]
+
+
 def _edge_lines(tm: TileMap) -> list[str]:
     """One line per side whose rows or columns shown lie past the current map's edge
     (``TileMap.past_edge``, WP2.17): ``Rows y80 to y84 are the next place, not this one: a step from
     y79 to y80 enters it, and coordinates start again there.`` Under every style, right after the
-    first line; about 30 tokens a side, on screens at a map's connected edge only."""
+    first line; about 30 tokens a side, on screens at a map's connected edge only. Since WP7.78 (item 59) the step is
+    said only where one can be taken, with its columns when not every one will do: in Pallet Town a 9B pressed DOWN at
+    a closed south edge for 9 turns (T183 to T191)."""
     if tm.size is None:
         return []
     x0, y0, x1, y1 = tm.shown
@@ -1916,8 +1954,14 @@ def _edge_lines(tm: TileMap) -> list[str]:
             continue
         word = "Row" if axis == "y" else "Column"
         what = f"{word} {axis}{first} is" if first == last else f"{word}s {axis}{first} to {axis}{last} are"
-        lines.append(f"{what} the next place, not this one: a step from {axis}{inside} to {axis}{outside} "
-                     "enters it, and coordinates start again there.")
+        step = f"step from {axis}{inside} to {axis}{outside}"
+        found, every, water = _edge_steps(tm, axis, inside, outside) if not tm.dark else ([], True, False)
+        if found or tm.dark:
+            at = "" if every else f" at {'x' if axis == 'y' else 'y'}={_numbers(found)}"
+            lines.append(f"{what} the next place, not this one: a {step}{at} enters it, and coordinates start again there.")
+        else:
+            lines.append(f"{what} the next place, not this one, and coordinates start again there. On this screen no "
+                         f"{step} is open{' on foot' if water else ''}.")
     return lines
 
 

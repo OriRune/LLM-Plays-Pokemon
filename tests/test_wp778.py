@@ -389,3 +389,28 @@ def test_rom_an_edge_ridden_over_in_one_press_is_an_exit(adapter, tmp_path):
     assert o.location.startswith("Route 17")
     assert "leads to Route 16 (south-west part)" in _line(o.explored_reach_text, "- north edge at x=5")
     assert "goes to the north" not in o.explored_reach_text
+
+
+# ---- 59: a map's edge that no step crosses ------------------------------------------------------------------------------
+
+def _edge_map(inside: str, outside: str):
+    """Five columns of a place 20 rows high: its last row and the first of the next place."""
+    from harness.gen3.tilemap import TileMap
+    rows = (".....", inside, outside)
+    return TileMap(left=0, top=18, player=(2, 18), facing="down", under=".", rows=rows, map_id=(3, 0), size=(5, 20))
+
+
+def test_the_next_place_is_entered_only_where_a_step_is_open():
+    """Qwen3.5 9B, Dec 13, T183 to T191 in Pallet Town: DOWN nine times at an edge closed on every column shown."""
+    from harness.gen3.tilemap import _edge_lines
+    start = "Row y20 is the next place, not this one"
+    assert _edge_lines(_edge_map(".....", ".....")) == [
+        start + ": a step from y19 to y20 enters it, and coordinates start again there."]
+    assert _edge_lines(_edge_map("##..#", "#####".replace("#", "."))) == [
+        start + ": a step from y19 to y20 enters it, and coordinates start again there."]
+    assert _edge_lines(_edge_map(".....", ".#..#")) == [
+        start + ": a step from y19 to y20 at x=0 and 2..3 enters it, and coordinates start again there."]
+    assert _edge_lines(_edge_map(".....", "#####")) == [
+        start + ", and coordinates start again there. On this screen no step from y19 to y20 is open."]
+    assert _edge_lines(_edge_map("..~~.", "##~~#")) == [
+        start + ", and coordinates start again there. On this screen no step from y19 to y20 is open on foot."]
