@@ -74,7 +74,7 @@ from harness.gen3.mode import (BATTLE, OVERWORLD, ModeState, before_world, forge
 from harness.gen3.profiles import profile_for
 from harness.gen3.party import (BattleState, PartyMon, STATE_BAD_CHECKSUM, STATE_OK, POKEMON_SIZE,
                                 PARTY_SIZE, battler_line, opponent_line, party_line,
-                                read_battlers, read_party_in_order, switch_chosen)
+                                read_battlers, read_caught_marks, read_party_in_order, switch_chosen)
 from harness.gen3.reader import Reader, Snapshot
 from harness.gen3.tilemap import player_on_tall_grass, read_tilemap, render_compact
 
@@ -128,7 +128,9 @@ _MODE_WORDS = {
     "pc_items": "the list of items stored in the PC is open",
     "pc_item_submenu": "a submenu for an item stored in the PC is open",
     "pc_storage_menu": "the PC's Pokémon storage menu is open",
-    "pc_box": "the PC's Pokémon storage boxes are open (not read by the harness)",
+    "pc_box": "the PC's Pokémon storage boxes are open",
+    "pc_box_menu": "a box of choices is open on the PC's Pokémon storage boxes",         # WP2.30
+    "pc_which_box": "the PC's Pokémon storage asks which box",
     "town_map": "the town map is open",
     "fly_map": "the Fly map is open: choosing where to fly",
     "tm_case": "the TM Case is open",                                   # WP2.20
@@ -367,7 +369,7 @@ def _battle_for(bridge, profile, mode: ModeState, party: tuple[PartyMon, ...]) -
     and both battle lines said "not available yet" exactly while the player chose a switch."""
     if mode.mode != BATTLE or mode.detail == "battle_transition":
         return None
-    state = read_battlers(bridge, profile)
+    state = read_caught_marks(bridge, profile, read_battlers(bridge, profile))
     if not state.battlers:
         return None
     enemy = bridge.read_range(profile.symbol("gEnemyParty"), PARTY_SIZE * POKEMON_SIZE)

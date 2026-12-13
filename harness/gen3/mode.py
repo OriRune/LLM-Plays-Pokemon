@@ -85,6 +85,7 @@ DETAILS = frozenset({
     "battle_busy", "battle_party_menu", "battle_bag", "unknown", "party_reorder",
     "forget_move", "naming_screen", "shop_list", "quantity", "pokedex", "trainer_approach", "evolution",
     "pc_menu", "pc_item_storage", "pc_items", "pc_item_submenu", "pc_storage_menu", "pc_box",
+    "pc_box_menu", "pc_which_box",                 # WP2.30
     "town_map", "tm_case", "tm_case_submenu", "item_scene", "easy_chat", "easy_chat_yes_no", "pp_move_menu",
     "fly_map", "level_up", "berry_pouch", "berry_pouch_submenu", "trade",
     "title_screen", "main_menu", "quest_log",      # WP7.75
@@ -117,6 +118,8 @@ class ModeState:
 # --- Menus as choices (WP7.29) ------------------------------------------------------------
 
 COLUMN, GRID, MAP = "column", "grid", "map"
+ROW, BOX = "row", "box"     # WP2.30: LEFT and RIGHT go from entry to entry (the PC's "which box"); the PC's box
+                            # screen, each entry's ``at`` and ``Menu.spot`` an (area, position) of ``boxes.py``
 """How a menu's cursor moves: COLUMN, UP and DOWN go from entry to entry in order (a list that
 scrolls too); GRID, each entry has a (row, column) on screen and all four directions move; MAP (the
 Fly map, WP2.28), the cursor moves one square of a grid per press, over squares that are no entry too:
@@ -166,6 +169,9 @@ class Menu:
     uses)."""
     spot: tuple[int, int] | None = field(default=None, compare=False)
     """For a MAP layout: the (row, column) square the cursor is on, which may be no entry's."""
+    shown_as: str | None = field(default=None, compare=False)
+    """The screen's own text, which ``choice_text`` shows in place of the entries one per line (WP2.30: the PC's
+    boxes, where a Pokémon's row and column matter)."""
 
     @property
     def shown(self) -> tuple[Choice, ...]:
@@ -196,7 +202,7 @@ def choice_text(menu: Menu, types: bool = True) -> str:
     if menu.pocket_name is not None:
         lines.append(f"Bag pocket: {menu.pocket_name}")
     shown = menu.shown
-    lines += [entry(c) for c in shown]
+    lines += [entry(c) for c in shown] if menu.shown_as is None else [menu.shown_as]
     others = [c for c in menu.choices if c.pocket is not None]
     if others:
         groups: dict[int, list[Choice]] = {}
@@ -484,6 +490,7 @@ LIST_MAX_SHOWED = 0x0E          # u16 template.maxShowed
 LIST_SCROLL = 0x18              # u16 cursorPos: the item shown in the top row (ListMenuGetScrollAndRow)
 LIST_ROW = 0x1A                 # u16 itemsAbove: the row the cursor is on
 LIST_ITEM_SIZE = 8              # struct ListMenuItem: const u8 *label; u32 index
+LIST_HEADER = -3                # LIST_HEADER: a heading of a list, which the cursor skips
 LIST_CANCEL_INDEX = -2          # LIST_CANCEL: the index of a list's CANCEL entry
 MAX_LIST_ITEMS = 512            # the national Pokédex list is the longest
 # struct MenuAction (include/menu.h): const u8 *text; union func; 8 bytes
@@ -577,6 +584,8 @@ POKEMON_STATS = 0x5A            # u16 attack, defense, speed, spAttack, spDefens
 # The "Which PC should be accessed?" menu (CreatePCMenuWindow, src/script_menu.c) is a multichoice
 # with no list (MULTICHOICE_NONE): its entries depend on three flags.
 MULTICHOICE_NONE = 255
+SCR_SPECIAL, SCR_WAITSTATE = 0x25, 0x27        # data/script_cmd_table.inc
+FERRY_FIVE, FERRY_PLACES = 5, 8                # SEAGALLOP_FIVE_ISLAND; VERMILION CITY to SEVEN ISLAND
 PC_FLAG_NOT_SOMEONES = "FLAG_SYS_NOT_SOMEONES_PC"   # BILL'S PC instead of SOMEONE'S PC
 PC_FLAG_POKEDEX = "FLAG_SYS_POKEDEX_GET"            # PROF. OAK's PC
 PC_FLAG_GAME_CLEAR = "FLAG_SYS_GAME_CLEAR"          # PROF. OAK's PC and HALL OF FAME
@@ -596,12 +605,19 @@ STORAGE_MENU_TEXT_SIZE = 8      # struct {const u8 *text; const u8 *desc;}
 STORAGE_STATE = 0x00            # u8 state: the running storage task's step
 STORAGE_BOX_OPTION = 0x01       # u8 boxOption: which first-menu entry opened the boxes
 STORAGE_YES_NO_STATE = 2        # Task_OnBPressed / Task_OnCloseBoxPressed: the yes/no box takes keys
-# The box screen is not read (WP2.16): one line says what it is and, while the boxes take keys,
-# how B leaves them, checked in the emulator (Task_OnBPressed: B asks "Continue BOX operations?"
-# with NO under the cursor; NO or B leaves). On its other screens (a Pokémon's or the box's
-# submenu, the wallpapers, ...) B first closes that screen, so the second sentence is left out.
-PC_BOX_TEXT = "POKéMON storage boxes (opened for %s). The harness does not read the boxes."
-PC_BOX_LEAVE = "B asks \"Continue BOX operations?\": NO, or B again, leaves."
+# The box screen's steps (WP2.30; src/pokemon_storage_system_tasks.c): the task running and its ``state`` in which a
+# message at the bottom waits for a key (JOY_NEW(A | B | DPAD)), and in which a yes/no box takes keys.
+BOX_MESSAGE_STEPS = {
+    "Task_PokeStorageMain": (3, 6), "Task_OnSelectedMon": (6,), "Task_WithdrawMon": (1,), "Task_DepositMenu": (4,),
+    "Task_ReleaseMon": (4, 5, 9, 10, 12, 13), "Task_GiveMovingItemToMon": (3,), "Task_ItemToBag": (2, 3),
+    "Task_SwitchSelectedItem": (3,), "Task_PrintCantStoreMail": (2,), "Task_CloseBoxWhileHoldingItem": (2,),
+    "Task_OnBPressed": (1,), "Task_OnCloseBoxPressed": (1,),
+}
+BOX_YES_NO_STEPS = {"Task_ReleaseMon": 1, "Task_CloseBoxWhileHoldingItem": 1, "Task_OnBPressed": STORAGE_YES_NO_STATE,
+                    "Task_OnCloseBoxPressed": STORAGE_YES_NO_STATE}
+BOX_MENU_STEPS = {"Task_OnSelectedMon": (2,), "Task_HandleBoxOptions": (2,), "Task_HandleWallpapers": (2, 4)}
+BOX_MARKS = ("circle", "square", "triangle", "heart")      # struct MonMarkingsMenu markingsArray, then OK and CANCEL
+WHICH_BOX_KEYS = "LEFT and RIGHT change the box (they wrap around); A picks the one shown, B cancels."
 
 START_MENU_LABELS = ("POKéDEX", "POKéMON", "BAG", None, "SAVE", "OPTION", "EXIT", "RETIRE", None)
 START_MENU_PLAYER_ENTRIES = (3, 8)   # STARTMENU_PLAYER, STARTMENU_PLAYER2: the player's name
@@ -685,6 +701,13 @@ _PC_NAMES = (
     "Task_PCScreenEffect_TurnOn", "Task_PCScreenEffect_TurnOff", "Task_ItemContext_Deposit",
     "Task_SelectQuantityToDeposit", "Task_PCMainMenu", "CB2_PokeStorage", "Task_PokeStorageMain",
     "Task_OnBPressed", "Task_OnCloseBoxPressed",
+)
+# WP2.30: the PC's box screens
+_WP230_NAMES = (
+    "Task_OnSelectedMon", "Task_WithdrawMon", "Task_DepositMenu", "Task_ReleaseMon", "Task_ShowMarkMenu",
+    "Task_GiveMovingItemToMon", "Task_ItemToBag", "Task_SwitchSelectedItem", "Task_ShowItemInfo",
+    "Task_CloseBoxWhileHoldingItem", "Task_PrintCantStoreMail", "Task_HandleBoxOptions", "Task_HandleWallpapers",
+    "Task_JumpBox",
 )
 # WP2.29: Rare Candy's level-up boxes in the party menu, the Berry Pouch, the in-game trade
 _WP229_NAMES = (
@@ -773,7 +796,8 @@ _DEBUG_NAMES = (
         "Task_CancelAfterAorBPress",
         "Task_BattleUse_StatBooster_WaitButton_ReturnToBattle", "Task_WaitAButtonAndCloseContextMenu",
         "CB2_SetUpSeagallopScene", "MainCB2_SeaGallop",     # WP7.74
-    ) + _INTRO_NAMES + _PC_NAMES + _BAG_BUSY_TASKS + _TM_NAMES + _ITEM_USE_CB2 + _WP229_NAMES)
+    ) + _INTRO_NAMES + _PC_NAMES + _BAG_BUSY_TASKS + _TM_NAMES + _ITEM_USE_CB2 + _WP229_NAMES
+    + _WP230_NAMES)
 
 
 class _Addr:
@@ -898,6 +922,11 @@ class _Addr:
         self.item_pc_submenu = sym("sItemPcSubmenuOptions")
         self.storage_menu_texts = sym("sMainMenuTexts")
         self.storage_ptr = sym("gStorage")
+        self.specials = sym("gSpecials")                # WP2.30: the Seagallop harbours' list
+        self.ferry_menu = sym("DrawSeagallopDestinationMenu")
+        self.ferry_names = sym("sSeagallopDestStrings")
+        self.text_other, self.text_exit = sym("gText_Other"), sym("gOtherText_Exit")
+        self.choose_box_ptr = sym("sChooseBoxMenu")     # WP2.30
         # The TM Case and the item scene (WP2.20)
         self.tm_static = sym("sTMCaseStaticResources")
         self.tm_dynamic_ptr = sym("sTMCaseDynamicResources")
@@ -2842,10 +2871,18 @@ def _pokedex(sig: _Signals) -> ModeState:
                 species = sig.profile.species_rom_names.get(sig.bridge.read16(ptr + DEX_SPECIES))
                 text = "POKéDEX page: %s" % species if species else None
             elif task != "Task_DexScreen_CategorySubmenu":   # (a habitat's page of icons has no text)
-                lst = _list_menu(sig)
+                lst = _list_menu(sig, all_labels=task == "Task_PokedexScreen")
                 if lst is not None:
-                    labels = [label for label, _ in lst["entries"]]
+                    # WP2.30: a species' entry holds its flags (index >> 16: 1 seen, 2 caught), and the list draws
+                    # its ball icon for the caught ones (ItemPrintFunc_OrderedListMenu)
+                    labels = [f"{label} (caught)" if task != "Task_PokedexScreen" and index > 0 and index >> 17 & 1
+                              else label for label, index in lst["entries"]]
                     text = _join("POKéDEX", _list_text(labels, lst["cursor"], lst["first"], lst["shown"]))
+                    if task == "Task_PokedexScreen" and ready:
+                        # the table of contents takes choose (WP2.30); its headings (LIST_HEADER) are no entries
+                        real = [(i, label) for i, (label, index) in enumerate(lst["entries"]) if index != LIST_HEADER]
+                        _offer(sig, [label for _i, label in real],
+                               next((n for n, (i, _l) in enumerate(real) if i == lst["cursor"]), None), "POKéDEX")
             return _state(OTHER, "pokedex", ready, MENU, text if ready else None, sig,
                           "Pokédex %s state %d" % (task, state))
     return _state(OTHER, "pokedex", False, None, None, sig, "Pokédex: no known task")
@@ -3177,6 +3214,31 @@ def _at_pc_menu(sig: _Signals) -> bool:
     ptr = sig.bridge.read32(sig.a.ctx + SCRIPT_CTX_SCRIPT_PTR)
     start, end = sig.a.pc_script
     return start <= ptr < end
+
+
+def _ferry_labels(sig: _Signals) -> list[str] | None:
+    """The entries of a Seagallop harbour's list (WP2.30), built as DrawSeagallopDestinationMenu builds them
+    (src/script_menu.c): VAR_0x8004 is the harbour the player is at, left out; VAR_0x8005 the page (0: the first
+    four places from VERMILION on, 1: the last three), then OTHER, the other page, and EXIT. None when the script
+    does not wait after that special, or the count is not the menu's. Before, the list read "Where do you want to
+    sail?" alone, choose could not name an entry and a page turned by OTHER was "nothing changed" (Terra T18915 to
+    T18916, T21622 to T21625)."""
+    b, a = sig.bridge, sig.a
+    ptr = b.read32(a.ctx + SCRIPT_CTX_SCRIPT_PTR)
+    if not _pointer_ok(ptr):
+        return None
+    cmd = b.read_range(ptr - 4, 4)               # special SPECIAL_ID (u16); waitstate
+    if cmd[0] != SCR_SPECIAL or cmd[3] != SCR_WAITSTATE \
+            or b.read32(a.specials + 4 * int.from_bytes(cmd[1:3], "little")) != a.ferry_menu | 1:
+        return None
+    here, page = (b.read16(b.read32(a.special_vars + 4 * i)) for i in (4, 5))
+    first, count = (FERRY_FIVE if here < FERRY_FIVE else FERRY_FIVE - 1, 3) if page == 1 else (0, 4)
+    places = [p % FERRY_PLACES for p in range(first, first + FERRY_PLACES) if p % FERRY_PLACES != here][:count]
+    labels = [_string_at(sig, b.read32(a.ferry_names + 4 * p)) for p in places]
+    labels += [_string_at(sig, a.text_other), _string_at(sig, a.text_exit)]
+    if None in labels or b.read_range(a.menu, 6)[MENU_MAX_POS] + 1 != len(labels):
+        return None
+    return labels
 
 
 def _pc_choice_text(sig: _Signals) -> str | None:
@@ -3688,25 +3750,82 @@ def _item_pc(sig: _Signals) -> ModeState:
 
 
 def _poke_storage(sig: _Signals) -> ModeState:
-    """The Pokémon storage box screen (CB2_PokeStorage). The boxes are not read; the screen says
-    what it is and how B leaves it. The two yes/no boxes on the way out are read."""
+    """The Pokémon storage box screen (CB2_PokeStorage; read since WP2.30, see ``boxes.py``): the box, the party
+    column, the cursor and the hand (``pc_box``), the box of entries on a Pokémon or on the box's name
+    (``pc_box_menu``), "which box" (``pc_which_box``), its yes/no questions (``yes_no``) and messages (``dialog``).
+    Each is idle only in the step of its task that reads the keys. ``debug["pc_box"]`` holds the ``BoxView``, for
+    the feedback."""
+    from harness.gen3 import boxes
     a, b = sig.a, sig.bridge
     ptr = b.read32(a.storage_ptr)
     if not (_pointer_ok(ptr) and ptr >> 24 == 0x02):
         return _state(OTHER, "pc_box", False, None, None, sig, "box screen: gStorage not set")
     state, option = b.read_range(ptr + STORAGE_STATE, 2)
-    for task, name in (("Task_OnBPressed", "gText_ContinueBoxOperations"),
-                       ("Task_OnCloseBoxPressed", "gText_ExitFromBox")):
-        if sig.has_task(task) and state == STORAGE_YES_NO_STATE:
-            ready = not sig.printing and _yes_no_open(sig)
-            return _state(OTHER, "yes_no", ready, MENU, _yes_no_text(sig, _pc_text(sig, name), _menu_cursor(sig)),
-                          sig, "%s yes/no box" % task)
-    labels = _menu_action_labels(sig, a.storage_menu_texts, [option]) if option < STORAGE_OPTIONS else None
-    text = PC_BOX_TEXT % labels[0] if labels else None
     busy = sig.any_task("Task_PCScreenEffect_TurnOn", "Task_PCScreenEffect_TurnOff")
-    if sig.has_task("Task_PokeStorageMain") and state == 0 and not sig.fade and not busy and not sig.printing:
-        return _state(OTHER, "pc_box", True, MENU, _join(text, PC_BOX_LEAVE), sig, "Task_PokeStorageMain takes keys")
-    return _state(OTHER, "pc_box", False, None, text, sig, "box screen busy (%s, state %d)" % (busy, state))
+    task = sig.any_task("Task_PokeStorageMain", "Task_OnSelectedMon", "Task_ShowMarkMenu", "Task_JumpBox", "Task_ShowItemInfo",
+                        "Task_HandleBoxOptions", "Task_HandleWallpapers", *BOX_MESSAGE_STEPS)
+    if busy or sig.fade or sig.printing or sig.lagging or task is None:
+        return _state(OTHER, "pc_box", False, None, None, sig, "box screen busy (%s, state %d)" % (busy or task, state))
+    why = "%s state %d" % (task, state)
+
+    def message() -> str | None:
+        return _string_at(sig, ptr + boxes.S_ACTION_TEXT, limit=boxes.ACTION_TEXT_SIZE)
+
+    view = None
+    if (task == "Task_PokeStorageMain" and state == 0) or state in BOX_MESSAGE_STEPS.get(task, ()) \
+            or BOX_YES_NO_STEPS.get(task) == state or state in BOX_MENU_STEPS.get(task, ()) \
+            or (task, state) in (("Task_ShowMarkMenu", 1), ("Task_JumpBox", 1), ("Task_DepositMenu", 1),
+                                 ("Task_ShowItemInfo", 4)):
+        view = boxes.read_boxes(b, sig.profile)
+    if view is None:
+        return _state(OTHER, "pc_box", False, None, None, sig, "box screen busy (%s)" % why)
+    sig.extra_debug["pc_box"] = view
+    if BOX_YES_NO_STEPS.get(task) == state:
+        mon = view.hand or view.under()
+        asks = message()
+        if task == "Task_ReleaseMon" and mon is not None:       # the screen shows which beside the question
+            asks = _join(asks, f"The Pokémon shown is {mon.text}.")
+        return _state(OTHER, "yes_no", _yes_no_open(sig), MENU, _yes_no_text(sig, asks, _menu_cursor(sig)), sig,
+                      "%s yes/no box" % task)
+    if state in BOX_MESSAGE_STEPS.get(task, ()):
+        return _state(OTHER, "dialog", True, ADVANCE_TEXT, message(), sig, "box screen message, " + why)
+    if task == "Task_ShowItemInfo":
+        item = b.read16(ptr + (boxes.S_MOVING_ITEM if view.hand_item else boxes.S_DISPLAY_ITEM))
+        return _state(OTHER, "dialog", True, ADVANCE_TEXT, _item_description(sig, item) or None, sig, why)
+    if task in BOX_MENU_STEPS:
+        count = min(b.read8(ptr + boxes.S_MENU_COUNT), 7)
+        labels = [_string_at(sig, b.read32(ptr + boxes.S_MENU_ITEMS + 8 * i)) or "?" for i in range(count)]
+        asks = message()
+        # HandleMenuInput: Menu_ProcessInput, which wraps
+        return _state(OTHER, "pc_box_menu", True, MENU,
+                      _join(asks, _column(sig, labels, _menu_cursor(sig), asks, wraps=True)), sig, why)
+    if task == "Task_ShowMarkMenu":
+        raw = b.read_range(ptr + boxes.S_MARK_MENU + 5, 5)
+        labels = [f"{name}: {'on' if on else 'off'}" for name, on in zip(BOX_MARKS, raw[1:])] + ["OK", "CANCEL"]
+        asks = _join(message(), "A turns the mark under the cursor on or off; OK keeps the marks.")
+        return _state(OTHER, "pc_box_menu", True, MENU,
+                      _join(asks, _column(sig, labels, raw[0], asks, wraps=True)), sig, why)
+    if task in ("Task_JumpBox", "Task_DepositMenu"):
+        popup = b.read32(a.choose_box_ptr)
+        cur = b.read8(popup + boxes.CHOOSE_BOX_CUR) if popup >> 24 == 0x02 else view.box
+        counts = [0] * boxes.TOTAL_BOXES_COUNT
+        for at, _slot in (view.stored or {}).values():
+            counts[at] += 1
+        names = [boxes.box_name(b, sig.profile, i) for i in range(boxes.TOTAL_BOXES_COUNT)]
+        asks = message()
+        _offer(sig, [Choice(n, f"{c}/30") for n, c in zip(names, counts)], cur, asks, layout=ROW, wraps=True)
+        sig.extra_debug["which_box"] = f"{names[cur]}, {counts[cur]}/30" if cur < len(names) else None
+        return _state(OTHER, "pc_which_box", True, MENU,
+                      _join(asks, f"Box shown: < {names[cur]} > {counts[cur]}/30" if cur < len(names) else None,
+                            WHICH_BOX_KEYS), sig, why)
+    labels = _menu_action_labels(sig, a.storage_menu_texts, [option]) if option < STORAGE_OPTIONS else None
+    text = boxes.screen_text(view, labels[0] if labels else None)
+    if sig.want_menu and not view.group:
+        choices = [Choice(label, info, at) for label, info, at in boxes.entries(view)]
+        spot = (view.area, view.pos)
+        _offer(sig, choices, next((i for i, c in enumerate(choices) if c.at == spot), None), layout=BOX, spot=spot,
+               shown_as=text)
+    return _state(OTHER, "pc_box", True, MENU, text, sig, "Task_PokeStorageMain takes keys")
 
 
 def _parked_on_slope(sig: _Signals) -> bool:
@@ -3800,6 +3919,8 @@ def _field(sig: _Signals) -> ModeState:
             # "Which PC should be accessed?": a menu drawn by hand (CreatePCMenuWindow)
             return _state(OTHER, "multichoice", ready, MENU, _pc_choice_text(sig), sig,
                           "the PC's menu (Task_MultichoiceMenu_HandleInput delay %d)" % delay)
+        if mc == MULTICHOICE_NONE:
+            labels = _ferry_labels(sig)          # WP2.30
         return _state(OTHER, "multichoice", ready, MENU,
                       _join(message, _column(sig, labels, _menu_cursor(sig), message) if labels else None), sig,
                       "Task_MultichoiceMenu_HandleInput delay %d" % delay)
@@ -3942,8 +4063,9 @@ def read_mode(bridge, profile, *, menu: bool = False) -> ModeState:
     WITHDRAW / GIVE / CANCEL box (``pc_item_submenu``), the withdraw and deposit quantity boxes
     and messages, the deposit bag (titled DEPOSIT ITEM), the Pokémon storage menu with the
     description of the entry under the cursor (``pc_storage_menu``) and its refusals, and the
-    two yes/no boxes on the way out of the boxes. The boxes themselves are not read: ``pc_box``
-    says what the screen is and, while it takes keys, how B leaves it. It is None for the trainer
+    two yes/no boxes on the way out of the boxes. The box screens (WP2.30, ``_poke_storage``): ``pc_box``
+    (the box's Pokémon by row and column, the party's column, the hand, the cursor), ``pc_box_menu``,
+    ``pc_which_box``, their questions and messages. It is None for the trainer
     card, a Pokédex habitat page, screens reported as ``unknown``, and on
     lag frames unless a printer is drawing, and for a trainer walking over after seeing the
     player (detail ``trainer_approach``: ``Task_RunTrainerSeeFuncList``, not idle, so a settle
@@ -3975,7 +4097,7 @@ def read_mode(bridge, profile, *, menu: bool = False) -> ModeState:
     box (WP2.29). The entries of the bag (all
     pockets), the buy list, the withdraw list and the TM Case each carry the description the screen shows
     for them (``Choice.about``, WP2.19; a TM's with its move's type, power, accuracy and PP). Not read, so pressed by buttons: quantity boxes, the naming screen, the town map,
-    the option menu, the summary's move pages, the move reordering, the Pokédex, the PC's boxes, an item
+    the option menu, the summary's move pages, the move reordering, the Pokédex, an item
     being moved in the bag or the PC. With ``menu`` False (every other caller) nothing of it is read and
     ``text`` is the same.
     """

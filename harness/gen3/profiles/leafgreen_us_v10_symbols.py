@@ -537,4 +537,29 @@ SYMBOLS = {
     "CB2_InitInGameTrade":                                        (0x080505CC, 0x1D4),  # l
     "CB2_InGameTrade":                                            (0x08050948, 0x1E),  # l
     "sTradeAnim":                                                 (0x02031DAC, 0x4),  # l
+    "sChooseBoxMenu":                                             (0x020397AC, 0x4),  # l
+    "sInPartyMenu":                                               (0x020397B4, 0x1),  # l
+    "sCursorArea":                                                (0x02039820, 0x1),  # l
+    "sCursorPosition":                                            (0x02039821, 0x1),  # l
+    "sMovingMonOrigBoxId":                                        (0x02039823, 0x1),  # l
+    "sMovingMonOrigBoxPos":                                       (0x02039824, 0x1),  # l
+    "sInMultiMoveMode":                                           (0x02039825, 0x1),  # l
+    "Task_OnSelectedMon":                                         (0x0808D84C, 0x31C),  # l
+    "Task_WithdrawMon":                                           (0x0808DC70, 0xEC),  # l
+    "Task_DepositMenu":                                           (0x0808DD5C, 0x144),  # l
+    "Task_ReleaseMon":                                            (0x0808DEA0, 0x1F0),  # l
+    "Task_ShowMarkMenu":                                          (0x0808E090, 0x84),  # l
+    "Task_GiveMovingItemToMon":                                   (0x0808E1C8, 0xBC),  # l
+    "Task_ItemToBag":                                             (0x0808E284, 0x118),  # l
+    "Task_SwitchSelectedItem":                                    (0x0808E39C, 0xE8),  # l
+    "Task_ShowItemInfo":                                          (0x0808E484, 0xB4),  # l
+    "Task_CloseBoxWhileHoldingItem":                              (0x0808E538, 0x124),  # l
+    "Task_PrintCantStoreMail":                                    (0x0808E6A4, 0x74),  # l
+    "Task_HandleBoxOptions":                                      (0x0808E718, 0xF8),  # l
+    "Task_HandleWallpapers":                                      (0x0808E810, 0x164),  # l
+    "Task_JumpBox":                                               (0x0808E974, 0xF0),  # l
+    "DrawSeagallopDestinationMenu":                               (0x0809D738, 0x15C),  # g
+    "sSeagallopDestStrings":                                      (0x083E161C, 0x20),  # l
+    "gText_Other":                                                (0x08417C29, 0x6),  # g
+    "sSpeciesToNationalPokedexNum":                               (0x08251FCA, 0x336),  # l
 }

@@ -745,6 +745,8 @@ class EventLog:
                 party = None
                 break
             party[mon.personality] = mon.species
+        if facts.mode_state is not None and facts.mode_state.debug.get("pc_box") is not None:
+            party = None        # WP2.30: a Pokémon in hand is in neither place; compared once the boxes close
         money = getattr(s, "money", None)
         self._to_use |= case
         self._keys |= keys

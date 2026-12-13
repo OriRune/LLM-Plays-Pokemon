@@ -547,21 +547,23 @@ def test_hunt_full(adapter):
 @pytest.mark.rom
 def test_quiet_points_take_input_and_stay_put(adapter):
     """At a quiet settle a press takes effect, and 600 frames without input change neither the
-    control signature nor the mode reading (the rule's validation, on a never-idle screen: the
-    box menu of the PC's Pokémon storage, which the reader does not read, met twice). The
-    storage menu itself was this screen until WP2.16 read it."""
+    control signature nor the mode reading (the rule's validation, on a never-idle screen: the Hall of
+    Fame seen from the PC, which the reader does not read, met twice). The PC's storage menu was this
+    screen until WP2.16 read it, its box menu until WP2.30."""
+    import dataclasses
     import hunt
-    begin(adapter, "s5_viridian_pokedex")
-    for spec in ("UP2", "UP4", "RIGHT4", "UP2", "UP", "A", "A", "A", "A", "A"):   # the PC, storage menu
+    from harness.gen3.scenarios import find_scenario
+    state = Path(__file__).parent / "fixtures" / "wp230" / "terra_pc_17800.state"
+    adapter.start(dataclasses.replace(find_scenario("S5"), state_path=state), 0)
+    for spec in ("A", "A", "DOWN3", "A", "DOWN"):       # "Which PC should be accessed?", HALL OF FAME
         adapter.act(parse(spec))
-    assert adapter.last_details["settles"][-1][0] == "idle"
-    assert read_mode(adapter.bridge, adapter.profile).detail == "pc_storage_menu"
-    for spec in ("DOWN2", "A", "UP", "A"):      # MOVE POKéMON, then the box's title: its menu
-        adapter.act(parse(spec))
+    assert read_mode(adapter.bridge, adapter.profile).detail == "unknown"
     assert adapter.last_details["settles"][-1][0] == "quiet"
+    adapter.bridge.step(200)                    # the Pokémon's cry out: its end changes the screen's task
     checks = [hunt._quiet_check(adapter, DOWN)]
     adapter.act(parse("DOWN"))
     assert adapter.last_details["settles"][-1][0] == "quiet"
+    adapter.bridge.step(200)
     checks.append(hunt._quiet_check(adapter, UP))
     assert checks == [(True, True)] * 2
 
