@@ -507,8 +507,11 @@ def resume_run(
     config_file: str | None = None,
     tags: Mapping[str, Any] | None = None,
     changed_from: Mapping[str, Any] | None = None,
+    restore: Callable[[Any], None] | None = None,
 ) -> RunOutcome:
     """A new run of one trial that continues from ``source`` (see "Resumed runs" above).
+
+    ``restore`` (``ResumeFrom.restore``, WP5.11) is given only by ``tools/continue_from.py``.
 
     ``changed_from`` (WP8.40, the settings page's "change settings") is recorded in ``run.json`` as it is: the run
     resumed from this checkpoint was started with other settings than the one before it (the old config file and the
@@ -586,7 +589,7 @@ def resume_run(
         (trial.start_dir / SOURCE_FILE).write_text(_json_text(_plain(resumed)), encoding="utf-8")
         trial.resumed_from = _plain(resumed)
         _atomic_write_text(run.path / RUN_FILE, _json_text(run_info()))
-        return ResumeFrom(start, source.turn, source.frames, keep_memory=not fresh_memory)
+        return ResumeFrom(start, source.turn, source.frames, keep_memory=not fresh_memory, restore=restore)
 
     def run_info() -> dict[str, Any]:
         return {
