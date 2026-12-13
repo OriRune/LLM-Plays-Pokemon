@@ -69,3 +69,53 @@ def test_catching_battles_outlive_forty_plain_ones():
     rec.see(_wild("Geodude"), act)
     lines, goal = rec.text(["Catch a Geodude"], act, 2100)
     assert goal and lines and lines[0].startswith(f"Your last {battlerecord.TALLY} wild battles while trying to catch")
+
+
+# --- items 14 and 16: Luna's Pokémon Tower 6F ghost --------------------------------------------------
+
+@pytest.fixture(scope="module")
+def adapter(rom_path):
+    from harness.emu.bridge import MgbaBridge
+    from harness.gen3.adapter import Gen3Adapter
+    return Gen3Adapter(MgbaBridge(rom_path), map_style="rays", menu_choice=True)
+
+
+def _resume(adapter, tmp_path, name):
+    """A fixture of ``tools/build_wp775_fixtures.py``, resumed with its memory."""
+    import shutil
+    state = tmp_path / f"{name}.state"
+    shutil.copy(FIX / f"{name}.state", state)
+    shutil.copy(FIX / f"{name}.state.adapter.json", f"{state}.adapter.json")
+    adapter.resume(state, keep_memory=True)
+    return adapter.observe()
+
+
+def _act(adapter, *items):
+    from harness.core.interfaces import WalkAround
+    r = adapter.act(list(items), auto_advance_text=True, walk_around=WalkAround())
+    adapter.observe()
+    return r
+
+
+@pytest.mark.rom
+def test_rom_the_tower_ghost_is_no_walk_cut_short_and_a_new_battle_is_not_the_old_one(adapter, tmp_path):
+    """Luna T14911 to T14917 as logged: the Marowak ghost's coord event starts a scripted battle on every step onto
+    (11,15). Before WP7.75 each walk there ended "The walk was cut short by a battle: once it is over, send the same
+    walk_to again to go on." (889 times in Luna's game), and RUN then the walk read "Foe GHOST left the battle and foe
+    GHOST came out (HP 100%)", comparing the battle run from with the new one."""
+    from harness.core.interfaces import Button, Choose, Press, WalkTo
+    _resume(adapter, tmp_path, "luna_tower6f_14910")
+    _act(adapter, Choose("RUN"))                                            # T14911
+    _act(adapter, Press(Button.DOWN, 2))                                    # T14912
+    _act(adapter, Choose("RUN"))                                            # T14913
+    r = _act(adapter, WalkTo(11, 16))                                       # T14914
+    assert r.feedback.startswith("Walked 1 of 2 steps toward (11,16), then a dialog opened."), r.feedback
+    assert "a battle started (wild GHOST Lv 30)" in r.feedback
+    assert "cut short" not in r.feedback
+    assert adapter.executor._random_encounter() is False
+    _act(adapter, Choose("RUN"))                                            # T14915
+    _act(adapter, WalkTo(12, 14), Press(Button.DOWN, 1), Press(Button.LEFT, 1))   # T14916
+    r = _act(adapter, Choose("RUN"), WalkTo(11, 16))                        # T14917
+    assert "you got away from the battle, then walked 1 of 2 steps toward (11,16)" in r.feedback
+    assert "a battle started (wild GHOST Lv 30)" in r.feedback
+    assert "left the battle" not in r.feedback and "came out" not in r.feedback, r.feedback

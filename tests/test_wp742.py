@@ -111,10 +111,15 @@ def test_a_walk_cut_by_a_battle_says_to_send_it_again_and_one_stopped_by_a_messa
                                                            "the same walk_to again to go on.")
     go = GoRun(0, 0, (8, 0), ended="stopped", event="mode_changed", steps=6, planned=40, records=[_rec()])
     assert _cut_short_sentence([go], [], end_battle).endswith("send the same go_to again to go on.")
-    # a trainer who saw the player, the battle starting while the text was advanced
+    # a trainer who saw the player, the battle starting while the text was advanced: since WP7.75 only a random wild
+    # encounter gets the sentence (Luna was told it 889 times at the Pokémon Tower 6F ghost's scripted battle)
     seen = _rec("overworld", "dialog", frozenset({PASSED_TRAINER}))
     walk = WalkRun(0, 0, (45, 58), ended="stopped", event="dialog_changed", steps=21, planned=52, records=[seen])
-    assert _cut_short_sentence([walk], [_rec()], end_battle) is not None
+    assert _cut_short_sentence([walk], [_rec()], end_battle) is None
+    scripted = WalkRun(0, 0, (11, 16), ended="stopped", event="dialog_changed", steps=1, planned=2,
+                       records=[_rec("overworld", "dialog")])
+    assert _cut_short_sentence([scripted], [_rec()], end_battle, lambda: False) is None
+    assert _cut_short_sentence([scripted], [_rec()], end_battle, lambda: True) is not None
     # a place's own message (a scripted stop): sent again it would stop there again
     stop = WalkRun(0, 0, (22, 4), ended="stopped", event="dialog_changed", steps=3, planned=9,
                    records=[_rec("overworld", "dialog")])
