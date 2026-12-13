@@ -1727,6 +1727,7 @@ class GoRun(WalkRun):
     entered: str | None = None           # the full name of the map entered, if the walk went through
     reached: bool = False                # the player is in the place now
     next_up: tuple[int, str] | None = None   # after entering: (exits still to go, the next map's name)
+    route_why: str = ""                  # no_route: places.Resolution.why (WP7.76)
 
     def to_json(self) -> dict[str, Any]:
         out = super().to_json()
@@ -3886,6 +3887,7 @@ class Executor:
         res = self.places.resolve(go.place, here)
         go.outcome, go.goal, go.names = res.outcome, res.goal, list(res.names)
         go.more, go.signs, go.note = res.more, list(res.signs), res.note
+        go.route_why = getattr(res, "why", "")    # WP7.76
         go.short = self.places.short(here)
         if res.outcome == "here":
             go.ended, go.reached = "arrived", True
@@ -6829,9 +6831,12 @@ def _go_phrase_core(w: GoRun) -> str:
         return f"you are already in {goal}"
     if w.outcome == "no_route":
         # WP7.74: the ferries and Fly were used, and "already used" read false; the review of Dec 12, 2026: what
-        # ``PlaceGuide`` follows is exits whose destination the memory knows and the ground between them
+        # ``PlaceGuide`` follows is exits whose destination the memory knows and the ground between them. WP7.76: the
+        # reason itself (``PlaceGuide.why_no_route``); Fly and boats only when no exit used leads into the place
+        if w.route_why:
+            return f"no way to {goal} is known from here: {w.route_why}"
         return (f"no way to {goal} is known from here: go_to only follows exits whose other end you know (ones you "
-                "went through or came out of) and the ground between them, never a trip by Fly or by boat")
+                "went through or came out of) and the ground between them")
     t = goal if w.toward == w.goal else f"{short(w.toward)} on the way to {goal}"
     n = w.steps
     steps = f"{n} step" if n == 1 else f"{n} steps"

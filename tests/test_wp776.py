@@ -179,3 +179,45 @@ def test_rom_no_side_is_named_from_where_the_dark_hides_it(adapter, tmp_path, na
     assert "side of this place has not been seen" not in o.target_text.split(". In ")[0], o.target_text
     assert o.target_text.startswith("Nothing left here that the light shows. In Route 10 - Pokémon Center 1F"), \
         o.target_text
+
+
+# ---- 28: go_to's reasons for finding no way ------------------------------------------------------------------------------
+
+@pytest.mark.rom
+def test_rom_an_exit_in_the_pocket_the_player_stands_in_is_followed(adapter, tmp_path):
+    """Terra T15911: on Mt. Ember's summit, standing on the exit mat (9,15) in a pocket under four boulders (too small
+    to be a part), go_to "One Island - House 1" read "No way ... never a trip by Fly or by boat"; one DOWN later (T15913)
+    the same go_to walked 50 steps."""
+    o = _resume(adapter, tmp_path, "terra_summit_15910")
+    assert o.location == "Mt. Ember - Summit"
+    assert "not reached by any way you have used" not in o.explored_reach_text.split("Other places")[1][:200]
+    r = _act(adapter, [{"go_to": "One Island - House 1"}])
+    assert r.feedback == ("Entered Mt. Ember - Exterior (north part). On the way to One Island - House 1: next through "
+                          "Kindle Road. Send the same go_to again to go on."), r.feedback
+
+
+@pytest.mark.rom
+def test_rom_go_to_says_what_keeps_the_way_shut(adapter, tmp_path):
+    """Terra T14702: Mt. Ember - Exterior's east part, where the player stood, and its west part, with the stairs to
+    Summit Path 1F, are kept apart by boulders standing again (four of them, too many to name); the answer had been
+    the Fly-or-boat sentence."""
+    _resume(adapter, tmp_path, "terra_ember_14701")
+    r = _act(adapter, [{"go_to": "Mt. Ember - Summit Path 1F"}])
+    assert r.feedback == ("No way to Mt. Ember - Summit Path 1F is known from here: on the ways you have used, things "
+                          "standing now in Mt. Ember - Exterior keep its east part and its west part apart."), r.feedback
+    # a place the ways used never join to this one: the trip was by boat (Three Island, from the Seagallop)
+    r = _act(adapter, [{"go_to": "Three Island"}])
+    assert r.feedback == ("No way to Three Island is known from here: no exits you have used join this place to Three "
+                          "Island: you went between them some other way, such as Fly or a boat, and go_to only follows "
+                          "exits and the ground between them."), r.feedback
+
+
+def test_old_words_map_the_no_route_reasons_back():
+    from tests.test_wp739 import _GO774, wp739_old_words
+    old = "No way to X is known from here: go_to only follows ways you have already used."
+    for new in ("No way to X is known from here: on the ways you have used, things standing now in Y keep its east "
+                "part and its west part apart.",
+                "No way to X is known from here: no exits you have used join this place to X: you went between them "
+                "some other way, such as Fly or a boat, and go_to only follows exits and the ground between them."):
+        assert wp739_old_words(new) == old, wp739_old_words(new)
+    assert _GO774.endswith("never a trip by Fly or by boat")

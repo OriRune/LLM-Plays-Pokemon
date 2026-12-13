@@ -98,9 +98,10 @@ def test_rom_the_loss_to_lorelei_names_her_and_her_lapras(adapter, tmp_path):
     # A6 (T12479): the player had ridden the Seagallop and flown; "only follows ways you have already used" was false
     from harness.core.interfaces import GoTo
     r = adapter.act([GoTo("Route 21 - North")], auto_advance_text=True, walk_around=WalkAround())
-    assert r.feedback.startswith("No way to Route 21 - North is known from here: go_to only follows exits whose other "
-                                 "end you know (ones you went through or came out of) and the ground between them, "
-                                 "never a trip by Fly or by boat."), r.feedback
+    # WP7.76: the reason itself: a walking way used is known, and boulders standing again close it
+    assert r.feedback == ("No way to Route 21 - North is known from here: on the ways you have used, the boulder at "
+                          "(35,13) and the boulder at (19,15) in Victory Road - 3F and the boulder at (8,7) in Victory "
+                          "Road - 2F stand in the way."), r.feedback
 
 
 # ---- A3: a note about a person the player has talked to since ------------------------------------------------------

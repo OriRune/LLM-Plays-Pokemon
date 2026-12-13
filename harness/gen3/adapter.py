@@ -600,6 +600,8 @@ class Gen3Adapter:
             untried = self.explorer.untried_text(key, s.x, s.y)
             ways = self._ways.read(self.bridge, self.profile, key, (s.x, s.y), self._dark_seen(key), self._surf()) if explored is not None else None
             self._last_ways = (key, s.x, s.y, ways)      # for spot_of's way marks (WP8.20)
+            if ways is not None:          # the ground walkable now, before the texts that follow ways (WP7.76)
+                self.explorer.here_reach = (key, s.x, s.y, frozenset(ways.tiles))
             self.last_reach_texts = (self.explorer.text(key, s.x, s.y, ways), self.explorer.untried_text(key, s.x, s.y, ways))
             free = facts.mode == "overworld" and facts.mode_state.detail in _FREE
             self.last_target = self.explorer.target(key, s.x, s.y, ways, count=free)

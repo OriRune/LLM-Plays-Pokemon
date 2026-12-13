@@ -1499,6 +1499,9 @@ class Explorer:
         self.visits = 0
         self._last: tuple[str, int, int] | None = None
         """Map key and position at the last reading, for telling which exit was used."""
+        self.here_reach: tuple[str, int, int, frozenset] | None = None
+        """(map key, x, y, tiles) of the planner's walks at the last target reading (WP7.76): the ground the player
+        can walk to now, for ``PlaceGuide.links_of`` (an exit in the pocket the player stands in is not shut)."""
         self._arrival: tuple[str, int, int, str, str | None, str | None] | None = None
         """(map, x, y, came from, travel direction, came from's key) waiting for the map's first
         tile read."""
@@ -2928,6 +2931,7 @@ class Explorer:
         if m is None or not m.seen or ways is None:
             return None
         fresh = {t for t in ways.tiles if m.inside(*t)}
+        self.here_reach = (key, x, y, frozenset(fresh))
         self._keep_other_parts(m, fresh)
         if m.reach_visit == m.visit:
             m.reach |= fresh

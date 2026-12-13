@@ -158,6 +158,8 @@ class Resolution:
     """``unknown``: the signs read whose text holds the name sent (or that the name holds), as (place,
     x, y, text) with the place's short form, at most ``MAX_SIGNS``: a name read on a sign is often
     the name the model uses for the building beside it ("OAK POKéMON RESEARCH LAB")."""
+    why: str = ""
+    """``no_route``: why no way is known, as a clause with no final full stop (``PlaceGuide.why_no_route``, WP7.76)."""
 
 
 def fold(text: str) -> str:
@@ -247,8 +249,27 @@ class PlaceGuide:
         book = self._book()
         if book is None or not hasattr(book, "closed"):
             return every, []
-        shut = [link for link in every if self._shut(book, link)]
+        shut = [link for link in every if self._shut(book, link) and not self._at_hand(book, link)]
         return [link for link in every if link not in shut], shut
+
+    def _at_hand(self, book, link: Link) -> bool:
+        """The player stands on map ``link.source`` and the planner's walks of the last reading reach the ground the
+        link is used from (``Explorer.here_reach``; WP7.76): the link is open from where they are, though still objects
+        shut that ground off from the rest of the map. On Mt. Ember's summit (Terra T15911) the exit mat (9,15) lies in
+        a pocket under four boulders, too small to be a part; the player stood on it and go_to "One Island - House 1"
+        was refused, while one DOWN later the same go_to walked 50 steps."""
+        here = getattr(self.explorer, "here_reach", None)
+        if here is None or here[0] != link.source:
+            return False
+        last = getattr(self.explorer, "_last", None)
+        if last is not None and (last[0], last[1], last[2]) != here[:3]:
+            return False                # the reading is not the player's position now
+        reach = here[3] | {(here[1], here[2])}
+        for t in link.tiles:
+            u = book.use_tile(link.source, t, link.kind) if hasattr(book, "use_tile") else None
+            if t in reach or (u is not None and u in reach):
+                return True
+        return False
 
     @staticmethod
     def _shut(book, link: Link) -> bool:
@@ -321,8 +342,10 @@ class PlaceGuide:
         maps = self.explorer.maps
         known = sum(1 for m in maps.values() for e in m.exits.values() if e.used or e.came_from)
         book = self._book()
+        here = getattr(self.explorer, "here_reach", None)
         return (id(maps), len(maps), known, getattr(self.explorer, "visits", 0), getattr(self.explorer, "acts", 0),
-                id(book), getattr(book, "version", 0))     # the objects standing (WP7.55)
+                id(book), getattr(book, "version", 0),     # the objects standing (WP7.55)
+                None if here is None else (here[0], here[1], here[2], len(here[3])))       # WP7.76
 
     def _edges(self) -> dict[tuple[str, int | None], list[tuple[tuple[str, int | None], int]]]:
         """Node -> (node, exits) of each link (1) and each walk over a ledge into another part (0)."""
@@ -525,11 +548,8 @@ class PlaceGuide:
         # would come back to the same exit on the next go_to.
         options = self.toward(here, nodes, walks=True)
         if not options:
-            blocked = self.blocked_note(here, nodes, short)
-            if blocked:
-                note = f"{note}. {blocked}" if note else blocked
             return Resolution(query, here, "no_route", goal=goal, goal_keys=goals, goal_nodes=nodes,
-                              goal_tiles=tiles, note=note)
+                              goal_tiles=tiles, note=note, why=self.why_no_route(here, nodes, short(goal), short))
         return Resolution(query, here, "go", goal=goal, goal_keys=goals, goal_nodes=nodes, goal_tiles=tiles,
                           options=options, note=note)
 
@@ -566,7 +586,43 @@ class PlaceGuide:
 
     # --- what stands in the way of a way used before (WP7.71) -------------------------------------
 
-    def blocked_note(self, here: str, goals, short=lambda n: n) -> str:
+    def why_no_route(self, here: str, goals, goal: str, short=lambda n: n) -> str:
+        """Why go_to finds no way from map ``here`` to the nodes ``goals`` (the place ``goal``), as a clause with no
+        final full stop (WP7.76). Before, every such answer read "go_to only follows exits whose other end you know
+        ... never a trip by Fly or by boat", also when a Strength boulder split Mt. Ember's exterior (Terra T14702)
+        and when the way was open (T15911, ``_at_hand``). In order: what stands in the way on the fewest exits of a
+        way that objects standing now close (``blocked_note``: named when each was seen, else said to be there);
+        that no chain of exits used joins here to the place (the one case for Fly and boats); else that the ways
+        used go one way."""
+        blocked = self.blocked_note(here, goals, short, generic=True)
+        if blocked:
+            return blocked[0].lower() + blocked[1:]
+        # the ways used, each way round: when they do not join here to the place at all, the trips between them were
+        # not through exits (Fly, a boat); when they do, only one way round (a ledge, a hole)
+        undirected: dict = {}
+        for n, outs in self._edges().items():
+            for m, _ in outs:
+                undirected.setdefault(n, set()).add(m)
+                undirected.setdefault(m, set()).add(n)
+        start = self.node(here)
+        seen, todo = {start}, [start]
+        for k in self.nodes_of(here):          # the other parts of this map: a walk the planner may not know of
+            if k not in seen:
+                seen.add(k)
+                todo.append(k)
+        while todo:
+            for m in undirected.get(todo.pop(), ()):
+                if m not in seen:
+                    seen.add(m)
+                    todo.append(m)
+        if not seen & set(goals):
+            return (f"no exits you have used join this place to {goal}: you went between them some other way, such as "
+                    "Fly or a boat, and go_to only follows exits and the ground between them")
+        return ("the exits you have used lead from there toward here, not back (a ledge or a hole goes one way): go_to "
+                "only follows exits whose other end you know (ones you went through or came out of) and the ground "
+                "between them")
+
+    def blocked_note(self, here: str, goals, short=lambda n: n, generic: bool = False) -> str:
         """For a go_to with no known way (``no_route``): when a way would be known but for still objects standing
         now (a link ``closed_links_of`` leaves out, or two parts of a map that only objects split), one sentence
         naming them on the fewest exits of such a way, with no final full stop ("On the ways you have used, the
@@ -625,7 +681,9 @@ class PlaceGuide:
         for ghost in reversed(found):
             words = self._ghost_words(book, ghost, short)
             if words is None:
-                return ""
+                if not generic:
+                    return ""
+                return f"On the ways you have used, {self._ghost_generic(ghost, short)}"     # WP7.76
             if words not in names:
                 names.append(words)
         joined = names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
@@ -661,6 +719,20 @@ class PlaceGuide:
             return []
         gp = g.part_of(u)
         return [(key, p.index) for p in mp.parts if g.part_of(min(p.tiles)) == gp]
+
+    def _ghost_generic(self, ghost, short) -> str:
+        """``things standing now in Mt. Ember - Exterior keep its east part and its west part apart`` for a split or
+        shut link of ``blocked_note`` whose objects are not all seen, or too many to name (WP7.76)."""
+        names = self.names()
+        if ghost[0] == "split":
+            _, key, p, q = ghost
+            place = short(names.get(key, key))
+            a, b = self.part_word(key, p), self.part_word(key, q)
+            if a and b:
+                return f"things standing now in {place} keep its {a} and its {b} apart"
+            return f"things standing now in {place} split it"
+        link = ghost[1]
+        return f"things standing now in {short(names.get(link.source, link.source))} shut off its {link.label}"
 
     def _ghost_words(self, book, ghost, short) -> str | None:
         """``the small tree at (2,8) in Route 9`` for one shut link or split of ``blocked_note``, or None."""

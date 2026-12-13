@@ -254,7 +254,10 @@ def test_phrases_for_the_refusals():
         return _go_phrase(GoRun(0, 0, None, place="Mart", ended="refused", **fields))
     assert phrase(outcome="unknown", names=["Shop", "Road"]) == '"Mart" is not a place you have been to; places you can go to: Shop, Road'
     assert phrase(outcome="ambiguous", names=["Route 1", "Route 2", "Route 22"]) == '"Mart" could mean Route 1, Route 2 or Route 22; send one of these names'
-    assert phrase(outcome="no_route", goal="Mart") == "no way to Mart is known from here: go_to only follows exits whose other end you know (ones you went through or came out of) and the ground between them, never a trip by Fly or by boat"
+    assert phrase(outcome="no_route", goal="Mart") == "no way to Mart is known from here: go_to only follows exits whose other end you know (ones you went through or came out of) and the ground between them"
+    assert phrase(outcome="no_route", goal="Mart", route_why="no exits you have used join this place to Mart: you went "
+                  "between them some other way, such as Fly or a boat, and go_to only follows exits and the ground "
+                  "between them").endswith("such as Fly or a boat, and go_to only follows exits and the ground between them")
     assert phrase(outcome="no_places") == 'could not go to "Mart": no places are known here'
 
 
