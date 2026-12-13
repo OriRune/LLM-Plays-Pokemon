@@ -261,7 +261,7 @@ def _side_items(ex: Explorer, here: str | None, o: MapMemory, ways) -> list[str]
     now)" stood under "route_4_east_blocked_confirmed" on 85 to 209 prompts a trial while the player was in
     Route 4's west half, which has no walk to the east half, and the model wrote "let me try exploring the
     eastern part"."""
-    unseen = [s for s in SIDES if s not in o.edges]
+    unseen = [s for s in SIDES if s not in o.edges and s not in ex.unseeable(o)]        # WP7.78: no one can see it
     if not unseen:
         return []
     known = _side_reach(ex, here, o, ways)

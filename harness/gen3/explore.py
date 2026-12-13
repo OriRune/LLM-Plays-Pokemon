@@ -2530,13 +2530,19 @@ class Explorer:
                                                   if len(shows) > 1 else f"the {SIDE_WORDS[shows[0]]} comes")
         return f"; from the {word} {they} into view: {_parts.reach_words(word, n)}"
 
-    def _part_shows(self, m: MapMemory, side: str) -> bool:
-        """Some part of the map of ``m`` (stood in or not) has ground that brings the end of ``side`` on screen. Where
-        no map connects and none does, nobody ever sees that row: there is nothing to say of it (WP7.78, item 71:
-        "Not seen yet: how far this place goes to the north and south (no way found from here)" on all 57 prompts of
+    def unseeable(self, m: MapMemory) -> set[str]:
+        """The sides of ``m`` where no map connects whose end no ground of the place brings on screen, stood in or not
+        (the ROM's ground, objects left out): nobody ever sees that row, and there is nothing to say of it (WP7.78, item
+        71: "Not seen yet: how far this place goes to the north and south (no way found from here)" on all 57 prompts of
         Six Island, Terra T21137 to T22110, and the goal "Explore the unseen areas of Six Island" made of it)."""
-        mp = self.parts.of(m.key) if self.parts is not None else None
-        return mp is not None and any(side in _sides_in_view(m, p.tiles) for p in mp.parts)
+        sides = [s for s in SIDES if s in m.closed and s not in m.edges]
+        if not sides or self.parts is None:
+            return set()
+        mp = self.parts.ground(m.key) or self.parts.raw(m.key)
+        if mp is None or not mp.parts:
+            return set()
+        seen = set().union(*(_sides_in_view(m, p.tiles) for p in mp.parts))
+        return {s for s in sides if s not in seen}
 
     # --- ground that changed, and part names given no more (WP7.71) -----------------------------
 
@@ -2754,15 +2760,13 @@ class Explorer:
                              undone=lambda to: self.leaves.exit_words(key, to))
         lines += _people_lines(m, x, y, sw, say, self.acts)
         lines += _sign_lines(m, x, y)
-        # an edge gone over is how far the place goes, though no screen stopped there (a slope ridden, WP7.78)
-        gone_over = {e.direction for e in m.exits.values() if e.kind == K_EDGE and (e.used or e.came_from)}
-        unseen = [s for s in ("up", "down", "left", "right") if s not in m.edges and s not in gone_over]
+        unseen = [s for s in ("up", "down", "left", "right") if s not in m.edges and s not in _gone_over(m)]
         if unseen:
             # With the planner's walks, a side whose end no walk from here brings on screen says so
             # (WP7.42): Route 4 west of its rocks was told "how far this place goes to the east" on
             # every prompt of the Qwen3.8 Flash game while no walk led there.
             far = [s for s in unseen if ways is not None and s not in _sides_in_view(m, ways.tiles)]
-            never = [s for s in far if s in m.closed and not self._part_shows(m, s)]       # WP7.78
+            never = [s for s in far if s in self.unseeable(m)]       # WP7.78
             unseen, far = [s for s in unseen if s not in never], [s for s in far if s not in never]
             stopped = _stopped_sides(m, sw, [s for s in unseen if s not in far]) if sw is not None else {}
             near = [SIDE_WORDS[s] for s in unseen if s not in far and s not in stopped]
@@ -2900,7 +2904,8 @@ class Explorer:
             counts = [_count(kinds.count(k), *_KIND_NOUNS[k]) for k in ("exit", "person", "thing", "sign") if k in kinds]
             sentences.append(f"The way to {_and(counts)} not tried yet was stopped at ({stop[0]},{stop[1]}) "
                              f"{say.about(stop)}.")
-        unseen = [s for s in SIDES if s not in m.edges
+        unseen = [s for s in SIDES if s not in m.edges and s not in _gone_over(m)
+                  and (ways is not None or s not in self.unseeable(m))
                   and (ways is None or s in _sides_in_view(m, ways.tiles))]   # none no walk shows (WP7.42)
         side_stops = _stopped_sides(m, sw, unseen) if sw is not None else {}
         shown = [SIDE_WORDS[s] for s in unseen if s not in side_stops]
@@ -2931,7 +2936,7 @@ class Explorer:
                 if o.key == key and (part is None or _parts.here_part(self, key) == part):
                     continue
                 left = _left_to_try(o, _Past(*self._past_stops(o), self._reach_of(o, part), self._counters(o)),
-                                    _parts.inside(self, o, part))
+                                    _parts.inside(self, o, part), self.unseeable(o) | _gone_over(o))
                 if o.key == key and part is not None and ways is not None:   # sides another part shows (WP7.55)
                     view = _sides_in_view(o, self.parts.of(key).parts[part].tiles) - _sides_in_view(o, ways.tiles)
                     unseen = [SIDE_WORDS[s] for s in SIDES if s not in o.edges and s in view]
@@ -5219,11 +5224,18 @@ class _Past:
         return self.reach is not None and side not in _sides_in_view(m, self.reach)
 
 
-def _left_to_try(m: MapMemory, past: "_Past | None" = None, inside=None) -> list[str]:
+def _gone_over(m: MapMemory) -> set[str]:
+    """The sides of ``m`` whose edge the player crossed: how far the place goes there is known, though no screen may
+    have stopped at it (a slope ridden up over the edge, WP7.78, item 55)."""
+    return {e.direction for e in m.exits.values() if e.kind == K_EDGE and (e.used or e.came_from)}
+
+
+def _left_to_try(m: MapMemory, past: "_Past | None" = None, inside=None, not_sides=()) -> list[str]:
     """What another place still has that is not tried, in a few words each ("1 person not talked
     to", "the north and south not seen"); empty when nothing is left. ``past``: what lies past a stop
     in force there is left out (WP7.19). ``inside``: one part of a place of several (``parts.inside``,
-    WP7.43): only what is in it, and nothing of the sides (they are the map's)."""
+    WP7.43): only what is in it, and nothing of the sides (they are the map's). ``not_sides``: sides there is nothing to
+    say of (``Explorer.unseeable``, ``_gone_over``; WP7.78)."""
     past = past or _Past(set(), set())
     keep = inside or (lambda kind, tile: True)
     out = []
@@ -5243,7 +5255,7 @@ def _left_to_try(m: MapMemory, past: "_Past | None" = None, inside=None) -> list
         out.append(f"the sign at ({unread[0][0]},{unread[0][1]}) not read")
     elif unread:
         out.append(_count(len(unread), "sign", "signs") + " not read")
-    unseen = [SIDE_WORDS[s] for s in SIDES if s not in m.edges and not past.side(m, s)]
+    unseen = [SIDE_WORDS[s] for s in SIDES if s not in m.edges and s not in not_sides and not past.side(m, s)]
     if unseen and inside is None:
         out.append(f"the {_and(unseen)} not seen")
     return out
