@@ -2920,7 +2920,9 @@ class Explorer:
         """The places the player has been, other than ``key``, that still have something not tried
         (see "Elsewhere" in the module docstring), nearest first by the exits to go through over
         the ways the player has used (``places.PlaceGuide``), then latest visited; at most
-        ``MAX_ELSEWHERE``. None when there is none."""
+        ``MAX_ELSEWHERE``. None when there is none. When no way is known to any of them the line says that once and
+        calls none of them nearest (WP7.78: "Elsewhere, nearest first: in Icefall Cave - B1F (east part) (not reached by
+        any way you have used)" on 22 notices of Terra's T21301 to T22300, from other islands)."""
         rows = []
         for o in self.maps.values():
             if not o.seen:
@@ -2942,7 +2944,11 @@ class Explorer:
         rows.sort(key=lambda r: (r[3] is None, r[3] or 0, -r[0].visit, r[0].key, -1 if r[1] is None else r[1]))
         short = _shortener(self.maps[key].name)
         parts = []
+        unknown = rows[0][3] is None         # no way known to any of them: none is "nearest" (WP7.78)
         for o, part, left, n in rows[:MAX_ELSEWHERE]:
+            if unknown:
+                parts.append(f"in {_parts.unit_name(self, o, part, short)}: " + ", ".join(left))
+                continue
             if part is None:
                 far = "no way there known yet" if n is None else f"through {n} {'exit' if n == 1 else 'exits'}"
             else:
@@ -2950,7 +2956,8 @@ class Explorer:
             parts.append(f"in {_parts.unit_name(self, o, part, short)} ({far}): " + ", ".join(left))
         more = len(rows) - MAX_ELSEWHERE
         tail = f"; and {more} more {'place' if more == 1 else 'places'}" if more > 0 else ""
-        return "Elsewhere, nearest first: " + "; ".join(parts) + tail + "."
+        head = "Elsewhere, no way there known yet (latest visited first): " if unknown else "Elsewhere, nearest first: "
+        return head + "; ".join(parts) + tail + "."
 
     def checked_words(self, key: str, tile: tuple[int, int]) -> str | None:
         """'you checked it, and it showed "This tree looks like it can be CUT down!"' for a thing of map ``key``

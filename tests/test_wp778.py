@@ -477,3 +477,27 @@ def test_rom_stairs_on_another_level_say_where_they_are_entered_from(adapter, tm
     _act(adapter, {"walk_to": [2, 6]})
     r, o = _act(adapter, {"button": "LEFT"})
     assert o.location.endswith("Pokémon Center 2F")
+
+
+# ---- Elsewhere: nothing is nearest where no way is known ---------------------------------------------------------------
+
+def test_places_no_known_way_leads_to_are_not_called_nearest():
+    """Terra T21701 to T22081: "Elsewhere, nearest first: in Icefall Cave - B1F (east part) (not reached by any way you
+    have used): 1 thing not checked; ..." on another island; not one of the 76 places had a known way."""
+    from harness.gen3.explore import Exit, Person
+    from harness.gen3.goal_menu import untried_candidates
+    full = {"up", "down", "left", "right"}
+    here = MapMemory("4.3", "Lab", 13, 13, seen={(1, 1)}, edges=set(full), visit=3)
+    cave = MapMemory("1.2", "Cave", 12, 9, seen={(1, 1)}, edges=set(full), visit=2,
+                     people={1: Person("item ball", "thing", 8, 4)})
+    town = MapMemory("3.0", "Town", 24, 20, seen={(1, 1)}, edges=set(full), visit=1, people={1: Person("boy", "person", 8, 4)})
+    ex = Explorer()
+    ex.maps = {"4.3": here, "1.2": cave, "3.0": town}
+    line = ex.untried_text("4.3", 6, 12)
+    assert line == ("Elsewhere, no way there known yet (latest visited first): in Cave: 1 thing not checked; "
+                    "in Town: 1 person not talked to.")
+    assert untried_candidates(line, "Lab", line, True) == []
+    here.exits = {(6, 12): Exit("mat", "down", used=True, leads_to="Town", leads_key="3.0")}
+    assert ex.untried_text("4.3", 6, 12) == (
+        "Elsewhere, nearest first: in Town (through 1 exit): 1 person not talked to; "
+        "in Cave (no way there known yet): 1 thing not checked.")
