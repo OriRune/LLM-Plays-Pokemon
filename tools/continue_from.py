@@ -613,7 +613,30 @@ def _went_back(old: str, new: str) -> bool:
     return cut != new and plain(cut) == plain(old)
 
 
+def _left_here(old: str, new: str) -> bool:
+    """The target line with what is left in the place (``lefthere.LeftHere.words``, WP7.79), in place of another place's
+    or before it; or the untried list with it, where "Elsewhere, nearest first" may not be given."""
+    if new.startswith("Left here: "):
+        head, found, rest = new.partition(" Apart from that, n")
+        return old in ("", "N" + rest) or _walk_through(old, "N" + rest) if found else \
+            not old or old.startswith(("Nothing left here", "Part of the "))
+    said = re.sub(r"(?:^|(?<=\.) )(?:The floor switch(?:es)? at |\(\d)[^\n]*?\.(?= |$)", "", new).strip()
+    return said != new and said in (old, re.sub(r" ?Elsewhere, (?:nearest first|no way there known yet).*", "", old).strip())
+
+
+def _walk_through(old: str, new: str) -> bool:
+    """The same text but for "walk_to goes through" after the press of an exit mat or side stairs."""
+    return old != new and re.sub(r" \(walk_to goes through\)|; walk_to goes through", "", new) == old
+
+
 DIFFERENCES: tuple[tuple[str, str, Any, str], ...] = (
+    ("walk_through", "explored|nudge", _walk_through,
+     "WP7.79 item 76: an exit mat or side stairs say that a walk_to them goes through"),
+    ("walk_rule", "rules", lambda old, new: "it is a door, stairs or an exit mat, you go" in new
+     and new.replace("it is a door, stairs or an exit mat, you go", "it is a door or stairs, you go") == old,
+     "WP7.79 item 76: the rules name exit mats among what a walk_to goes through"),
+    ("left_here", "explored|nudge", _left_here,
+     "WP7.79 item 75: a floor switch not pressed and ground closed again are named before another place"),
     ("strength_fact", "facts", (r"", r"Strength: (?:not )?in use .*"),
      "WP7.77: a map with a boulder says whether Strength is in use"),
     ("place_notes_what", "place_notes", (r"(?:\s*\((?:Here in|In) .*\))?", r"\s*\((?:Here in|In) .*\)"),

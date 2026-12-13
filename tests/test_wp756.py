@@ -170,5 +170,5 @@ def test_rom_from_the_end_of_the_corridor_the_way_on_is_named(bridge):
     _act(a, {"walk_to": [18, 2]})
     _, o, at = _act(a, {"walk_to": [30, 7]})            # (30,7): (30,2) and (30,3) come on screen, no scene
     assert at == ("30", "7") and "(30,2)" in o.map_text
-    assert a.target_text == ("A way out of here you have not used: the stairs (30,2), press RIGHT; 5 steps from "
-                             "here to (30,2) (north of you).")
+    assert a.target_text == ("A way out of here you have not used: the stairs (30,2), press RIGHT (walk_to goes through); 5 steps "
+                             "from here to (30,2) (north of you).")

@@ -146,7 +146,7 @@ def _ghost(a):
 def test_rom_the_tower_ghost_is_kept_as_a_stop(bridge):
     a = _adapter(bridge, "luna_tower6f.state")
     o = a.observe()
-    assert "- stairs (11,16), press LEFT: not used yet; 12 steps from here to (11,16)" in o.explored_reach_text
+    assert "- stairs (11,16), press LEFT (walk_to goes through): not used yet; 12 steps from here to (11,16)" in o.explored_reach_text
     assert o.target_text.startswith("A way out of here you have not used: the stairs (11,16)")
     r, o, at = _ghost(a)
     assert r.feedback.endswith("The game moved you to (11,14).") and at == ("11", "14")

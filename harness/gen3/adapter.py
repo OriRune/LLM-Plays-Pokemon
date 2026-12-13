@@ -242,7 +242,8 @@ from harness.gen3.explore import (SAME_TEXT_TIMES, Explorer, Target, WayReader, 
 from harness.gen3.facts import BADGE_NAMES, STRENGTH_OFF_WORDS, Facts, facts_text, place_label, read_facts
 from harness.gen3.goal_menu import goal_candidates, is_small_room
 from harness.gen3.goal_tie import tie as _goal_tie
-from harness.gen3.ground import closed_places_words
+from harness.gen3.ground import closed_places_words, read_ground
+from harness.gen3.lefthere import read_left                      # WP7.79
 from harness.gen3.mode import choice_text, is_demonstration
 from harness.gen3.parts import PartsBook
 from harness.gen3.icons import IconCache
@@ -259,7 +260,7 @@ from harness.gen3.scenarios import scenario_table
 from harness.gen3.stopwatch import Values as StopValues, stop_speaker, stop_watch
 from harness.gen3.team import TeamTracker, hud_of
 from harness.gen3.tilemap import STYLES as MAP_STYLES, TileMap, coord_row, flash_level, read_tilemap, render
-from harness.gen3.tilemap import BOULDER_WORD, switch_facts_line
+from harness.gen3.tilemap import BOULDER_WORD, switch_facts_line, switch_pressed
 from harness.gen3.transcript import BattleTranscript, MoveTable, legal_moves  # WP8.52
 
 SIDECAR_SUFFIX = ".adapter.json"
@@ -533,6 +534,7 @@ class Gen3Adapter:
                 new.discard(f"owned:{s.dex_owned}")
         self._novelty |= new
         self._mark_rematches(key)                       # WP7.74
+        self._note_switches(facts, tm)                  # WP7.79
         self._reading = (facts, tm)
         self._battle_watch.see(facts)
         self.events.see(facts, *story_bytes, profile=self.profile, trainer=self.executor._trainer_now)
@@ -580,6 +582,18 @@ class Gen3Adapter:
 
     # --- the turn loop --------------------------------------------------------------
 
+    def _note_switches(self, facts: Facts, tm: TileMap | None) -> None:
+        """Floor switches that went down while the player watched, and the ground that opened with them (WP7.79). Asked
+        after every press and at every observation. With those seen since the player came here: a boulder on a switch
+        hides it (``TileMap.switches`` holds it no more)."""
+        if tm is None:
+            return
+        key = f"{facts.snapshot.map_group}.{facts.snapshot.map_num}"
+        tiles = self.explorer.switches_here(key) | tm.switches
+        ground = read_ground(self.bridge, self.profile, facts.mode_state) if tiles else None
+        if ground is not None and ground.key == key:
+            self.explorer.note_switches(key, switch_pressed(self.bridge, self.profile, tiles), ground.rows)
+
     def _refresh_parts(self) -> None:
         """The parts follow the objects standing now (WP7.55): read them again at the next use."""
         if getattr(self.explorer.parts, "refresh", None) is not None:
@@ -596,6 +610,7 @@ class Gen3Adapter:
         last = self.executor.last_settle
         data["settled"] = last.how if (last is not None and self.executor.settled) else None
         tm = self._tilemap_for(facts)
+        self._note_switches(facts, tm)
         s = facts.snapshot
         key = f"{s.map_group}.{s.map_num}"
         explored = untried = None
@@ -609,11 +624,12 @@ class Gen3Adapter:
         intro = bool(facts.data.get("intro"))    # nor is the new-game intro, before any map (WP7.40)
         if facts.mode != "battle" and not intro:
             explored = self.explorer.text(key, s.x, s.y)
-            untried = self.explorer.untried_text(key, s.x, s.y)
             ways = self._ways.read(self.bridge, self.profile, key, (s.x, s.y), self._dark_seen(key), self._surf()) if explored is not None else None
             self._last_ways = (key, s.x, s.y, ways)      # for spot_of's way marks (WP8.20)
             if ways is not None:          # the ground walkable now, before the texts that follow ways (WP7.76)
                 self.explorer.here_reach = (key, s.x, s.y, frozenset(ways.tiles))
+            self.explorer.left = (key, s.x, s.y, read_left(self.bridge, self.profile, self.explorer, key, (s.x, s.y), ways))
+            untried = self.explorer.untried_text(key, s.x, s.y)
             self.last_reach_texts = (self.explorer.text(key, s.x, s.y, ways), self.explorer.untried_text(key, s.x, s.y, ways))
             free = facts.mode == "overworld" and facts.mode_state.detail in _FREE
             self.last_target = self.explorer.target(key, s.x, s.y, ways, count=free)

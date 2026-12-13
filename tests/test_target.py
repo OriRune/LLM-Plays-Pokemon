@@ -258,7 +258,7 @@ def test_nothing_left_here_names_the_exit_toward_the_place_with_something_left()
     town.rim = {(x, 15) for x in range(20)} | {(x, y) for x in (-1, 20) for y in range(15)}
     t = _target(ex, "4.1", ROOM, (1, 1))
     assert t.text == ("Nothing left here. In Town (through the exit mat at (2,3), 3 steps from here (south of you), "
-                      "then press DOWN): the north side has not been seen.")
+                      "then press DOWN; walk_to goes through): the north side has not been seen.")
     assert (t.kind, t.tile, t.steps, t.press, t.key) == ("elsewhere", (2, 3), 3, "down", "4.1")
     town.seen = town.seen | {(x, y) for x in range(20) for y in range(5)}
     town.stood = town.stood | {(x, y) for x in range(20) for y in range(5)}
@@ -333,7 +333,7 @@ def test_rom_after_the_starter_the_walker_leaves_the_lab_for_route_1(bridge):
     a.explorer.forget_position()
     lines = _walk(a, 10, lambda o, r: o.location == "Route 1")
     assert lines[0] == ("Nothing left here. In Pallet Town (through the exit mat at (6,12), 5 steps from here "
-                        "(south of you), then press DOWN): the north side has not been seen.")
+                        "(south of you), then press DOWN; walk_to goes through): the north side has not been seen.")
     assert len(lines) == 3 and lines[-1].startswith("A way out of here you have not used: the north edge")  # 4 before WP7.36
     assert a.observe().location == "Route 1"
     fresh = Gen3Adapter(bridge)                                    # no memory: every house first

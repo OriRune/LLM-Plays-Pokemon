@@ -159,7 +159,7 @@ def test_every_exit_says_its_walk_edges_from_their_nearest_tile():
     lines = ex.text("1.1", 2, 2, ways).splitlines()
     assert lines[lines.index("Exits seen here:") + 1:][:2] == [
         "- north edge at x=1..3: not used yet; 2 steps from here to (2,0), then UP crosses it",
-        "- exit mat (1,3), press DOWN: leads to Hut; 2 steps from here to (1,3)",
+        "- exit mat (1,3), press DOWN (walk_to goes through): leads to Hut; 2 steps from here to (1,3)",
     ]
     assert ex.untried_text("1.1", 2, 2, ways).startswith(
         "Not tried yet here: the way on past the north edge at x=1..3 (2 steps from here).")

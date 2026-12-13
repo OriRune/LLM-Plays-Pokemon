@@ -319,7 +319,8 @@ def test_rom_the_target_in_another_place_goes_through_one_exit(adapter):
     assert line.startswith("Nothing left here. In Pallet Town (through the exit mat at (6,12), 4 steps from here")
     assert target.kind == "elsewhere"
     assert r.feedback.startswith('Explored toward "Nothing left here. In Pallet Town (through the exit mat at (6,12), '
-                                 '4 steps from here (west of you), then press DOWN): the north side has not been seen": '
+                                 '4 steps from here (west of you), then press DOWN; walk_to goes through): the north '
+                                 'side has not been seen": '
                                  'walked 4 steps to the exit at (6,12) and went through it into Pallet Town.')
     assert r.stop_event == "map_changed" and r.executed == (Explore(),)      # the UP after it did not run
     assert r.explore["entered"] == "Pallet Town" and _where(adapter) == ("Pallet Town", (16, 14))

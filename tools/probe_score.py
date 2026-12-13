@@ -931,7 +931,7 @@ def target_kind(text: str | None) -> str | None:
         return None
     if text.startswith("A way out"):
         return "way_out"
-    if text.startswith("Nothing left here"):
+    if re.match(r"(?:Left here: .*Apart from that, n|N)othing left here", text):
         return "elsewhere"
     if text.startswith("Ground"):
         return "ground"

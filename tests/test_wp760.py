@@ -273,7 +273,7 @@ def test_the_target_counts_the_true_walk_and_the_walk_reaches_b4f(adapter):
     _act(adapter, {"walk_to": [10, 13]})
     o = adapter.observe()
     # logged at T1570 to T1599: "...the stairs (15,18), press LEFT; 14 steps from here"
-    m = re.search(r"the stairs \(15,18\), press LEFT; (\d+) steps from here", o.target_text)
+    m = re.search(r"the stairs \(15,18\), press LEFT \(walk_to goes through\); (\d+) steps from here", o.target_text)
     assert m and int(m.group(1)) == 58
     r, o = _act(adapter, {"walk_to": [15, 18]})
     assert r.feedback.startswith("Walked 58 steps to the stairs at (15,18) and went through it into Rocket Hideout - B4F")

@@ -133,7 +133,8 @@ def target_candidate(line: str | None, location: str | None, prompt_text: str = 
         coord = f"({m.group(1)},{m.group(2)})"
         return _item("target", f"Go to {coord} in {place}: ground you have not walked", line, "target line",
                      location, coord, reach)
-    lead = r"Nothing left here(?: that the light shows)?\. In "        # the dark's words since WP7.76
+    # the dark's words since WP7.76; what is left here and was left alone before it, since WP7.79
+    lead = r"(?:Left here: .+?\. Apart from that, n|N)othing left here(?: that the light shows)?\. In "
     m = re.match(lead + r"([^()]+? \((?:[\w-]+ part|part around \(\d+,\d+\))\)) \((.*)\): (.+?)\.?$",
                  line) or re.match(lead + r"(.+?) \((.*)\): (.+?)\.?$", line)   # with its part (WP7.66)
     if m:

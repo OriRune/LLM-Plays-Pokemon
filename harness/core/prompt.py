@@ -521,7 +521,7 @@ Rules for the actions:
 
 # The walk_to item (pathfinder). It names no place and gives no way: the harness finds it.
 _FIELD_WALK = """
-  An item can also be {"walk_to": [x, y]}: you walk by yourself to the tile at x, y of the place you are in, in the same coordinates as your position. If someone or something is on that tile (a person, a sign, a wall), you stop next to it, facing it. If it is a door or stairs, you go through it. The walk finds its own way over the whole place, also around things the screen does not show. The items after a walk run once you get there; if the walk is stopped or cannot get there, they are not run.
+  An item can also be {"walk_to": [x, y]}: you walk by yourself to the tile at x, y of the place you are in, in the same coordinates as your position. If someone or something is on that tile (a person, a sign, a wall), you stop next to it, facing it. If it is a door, stairs or an exit mat, you go through it. The walk finds its own way over the whole place, also around things the screen does not show. The items after a walk run once you get there; if the walk is stopped or cannot get there, they are not run.
   An item can also be {"go_to": "name"}: you walk by yourself to a place you have been before, by its name, along ways you have already used. One go_to goes through at most one exit; the result says what is next, and you send the same go_to again to go on."""
 
 _RULES_WALK_EXAMPLE = """
