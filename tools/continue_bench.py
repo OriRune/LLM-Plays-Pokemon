@@ -15,7 +15,7 @@ between the arms is printed and kept; without ``--aa`` it must be exactly ``--ex
 none. An A/A run gives the noise two equal arms show: read the report of a comparison beside one.
 
 **The order** is drawn once (``bench_pairs.order_jobs``: points shuffled within each sample, arms in a balanced order
-within each pair), frozen in ``plan.json`` at the first ``run``, and played one job at a time. ``ledger.jsonl`` takes a
+within each pair), frozen in ``plan.json`` at the first ``run``, and played one job at a time. ``attempts.jsonl`` takes a
 row per attempt; a stopped run goes on with the same command. The commit, the arm files and the points file must be as
 planned. Two failed attempts in a row stop the run (``--ack-audit NOTE`` goes on).
 
