@@ -969,7 +969,8 @@ from harness.gen3.places import PlaceGuide, is_edge, is_walk
 from harness.gen3.tilemap import (AVATAR_FLAG_BIKE, AVATAR_FLAG_SURFING, AVATAR_FLAGS, AVATAR_OBJECT_ID, COUNTER, DOOR,
                                   MAP_OFFSET, OBJ_CURRENT, OBJ_MAP_GROUP, OBJ_MAP_NUM, OBJ_CURRENT_BEHAVIOR, OBJ_FACING, OBJ_FLAGS0, OBJ_GRAPHICS_ID,
                                   OBJ_LOCAL_ID, OBJECT_EVENTS_COUNT, OBJECT_EVENT_SIZE, PRESS_WARP, SPIN_STOP, STEP_WARP, _JUMP_FROM, _behaviors,
-                                  _field_tables, blocked_note, facing_note, flash_level, object_at, object_word, on_tile_words,
+                                  _field_tables, blocked_note, facing_note, flash_level, mover_at, object_at, object_word,
+                                  on_tile_words,
                                   way_back_exit, STAND_ON_WORDS, VIEW_DOWN, VIEW_LEFT, VIEW_RIGHT, VIEW_UP)
 from harness.gen3.act_watch import elevator_sentence, pc_sentences, read_watch
 from harness.gen3.ground import GroundWatch
@@ -1605,6 +1606,7 @@ class WalkRun:
     target_note: str | None = None        # a walk_to that ended beside its target: what that tile is (WP7.21)
     moved: tuple[int, int] | None = None  # the person walked to moved off the target: where to (WP2.17)
     lost: tuple[int, int] | None = None   # ... and moved on to this tile, where no way beside them was found
+    moves: str | None = None              # ... and how their movement type moves them ("walks left and right", WP7.76)
     gone: bool = False                    # ... and they are no longer on the map
     warp: str | None = None               # a warp walk: what the target is ("door", "entrance", "exit"; WP2.17)
     ledges: list[tuple[int, int, str]] = field(default_factory=list)   # ledges jumped: (x, y, direction) (WP7.34)
@@ -1688,6 +1690,7 @@ class DetourRun(WalkRun):
     end_class: str | None = None         # end_not_standable: the end tile's class (tilemap symbols), "P" for someone
     end_object: tuple[str, str] | None = None   # what stands on the end tile (tilemap.object_at), when someone or something does
     over_ledge: bool = False             # no_way: a plain plan gets there, over a ledge the run would not jump
+    mover: str | None = None             # no_way: who, walking about, closes the way now (WP7.76)
 
     def to_json(self) -> dict[str, Any]:
         out = super().to_json()
@@ -1705,6 +1708,8 @@ class DetourRun(WalkRun):
             out["end_object"] = list(self.end_object)
         if self.over_ledge:
             out["over_ledge"] = True
+        if self.mover:
+            out["mover"] = self.mover
         return out
 
 
@@ -3416,6 +3421,75 @@ class Executor:
         except Exception:  # noqa: BLE001 - a made-up bridge (tests)
             return []
 
+    def _moves_of(self, slot: int) -> str | None:
+        """``tilemap.moving_words`` of object slot ``slot`` (WP7.76), or None."""
+        from harness.gen3.tilemap import OBJ_MOVEMENT_TYPE, moving_words
+        if not 0 <= slot < OBJECT_EVENTS_COUNT:
+            return None
+        raw = self.bridge.read_range(self.profile.symbol("gObjectEvents") + slot * OBJECT_EVENT_SIZE, OBJECT_EVENT_SIZE)
+        return moving_words(raw[OBJ_MOVEMENT_TYPE]) if raw[OBJ_FLAGS0] & 1 else None
+
+    def _movers(self, terrain) -> list["pathfind.Body"]:
+        """The bodies of ``terrain`` (people loaded now) whose movement type takes them off their tile (WP7.76)."""
+        return [b for b in terrain.bodies if b.slot >= 0 and self._moves_of(b.slot)]
+
+    def _mover_words(self, b: "pathfind.Body") -> str:
+        """``a person (fighter) who walks left and right stands on (14,64) now``, or ``... is stepping from (14,64) onto
+        (15,64) now`` while they hold both tiles (a step under way: the planner keeps off both)."""
+        words = on_tile_words(object_at(self.bridge, self.profile, *b.current), b.current, self._moves_of(b.slot))
+        if b.previous != b.current and words.endswith(" now"):
+            (px, py), (x, y) = b.previous, b.current
+            words = words.replace(f" stands on ({x},{y}) now", f" is stepping from ({px},{py}) onto ({x},{y}) now")
+        return words
+
+    def _mover_in_way(self, terrain, start, level, end, jumps) -> str | None:
+        """For a way around that found none (``_detour``): when a way around would be found with the people who walk
+        about (``_movers``) away, what closes it now, in ``_mover_words``; the one whose absence alone opens it, else
+        the first; None otherwise (WP7.76: Terra T16155, Kindle Road, where a Black Belt who walks left and right was
+        stepping into (13,64), read "the only way to (13,63) ... jumps a ledge these presses would not have jumped",
+        and the model took the tile for a ledge)."""
+        movers = self._movers(terrain)
+        if not movers:
+            return None
+        saved = terrain.bodies
+        try:
+            terrain.bodies = tuple(b for b in saved if b not in movers)
+            if pathfind.plan_around(terrain, start, level, end, jumps) is None:
+                return None
+            for b in movers:
+                terrain.bodies = tuple(o for o in saved if o is not b)
+                if pathfind.plan_around(terrain, start, level, end, jumps) is not None:
+                    return self._mover_words(b)
+            return self._mover_words(movers[0])
+        finally:
+            terrain.bodies = saved
+
+    def _surf_why(self, walk, terrain, start, level) -> "pathfind.NoWay | None":
+        """For a walk by Surf whose replan found no way: ``NoWay("people", ...)`` naming who closes the way to the
+        shore now when ``pathfind.surf_route`` finds it with the people away (WP7.76), else None."""
+        saved = terrain.bodies
+        try:
+            terrain.bodies = ()
+            if pathfind.surf_route(terrain, start, level, walk.aim, walk.stops) is None:
+                return None
+            alone = []
+            for b in saved:
+                terrain.bodies = tuple(o for o in saved if o is not b)
+                if pathfind.surf_route(terrain, start, level, walk.aim, walk.stops) is not None:
+                    alone.append(b)
+        finally:
+            terrain.bodies = saved
+        if not alone:
+            return pathfind.NoWay("people")
+        words = tuple(on_tile_words(object_at(self.bridge, self.profile, *b.current), b.current,
+                                    self._moves_of(b.slot)) for b in alone[:pathfind.MAX_BLOCKERS])
+        if len(alone) == 1:
+            return pathfind.NoWay("people", alone[0].current,
+                                  words=(f"{words[0].replace(' stands on ', ' at ', 1).removesuffix(' now')} is in the "
+                                         "way now",))
+        return pathfind.NoWay("people", alone[0].current, blockers=tuple(b.current for b in alone[:len(words)]),
+                              words=words)
+
     def _why(self, terrain: "pathfind.Terrain", start: tuple[int, int], elevation: int,
              target: tuple[int, int]) -> "pathfind.NoWay":
         """``pathfind.why_no_way`` with each single blocker named as the game shows it (WP7.66): a
@@ -3446,6 +3520,12 @@ class Executor:
                 what = None
             return what
 
+        def moves_on(tile):
+            try:
+                return mover_at(self.bridge, self.profile, *tile)       # WP7.76: one who walks about
+            except Exception:          # a made-up bridge (tests)
+                return None
+
         if len(why.blockers) < 2:
             if why.reason != "people" or why.near is None or why.on_target:
                 return why
@@ -3454,7 +3534,7 @@ class Executor:
             what = what_on(why.near)
             if what is None:
                 return why
-            return _replace(why, words=(_one_blocker(what, why.near, self.memory, terrain),))
+            return _replace(why, words=(_one_blocker(what, why.near, self.memory, terrain, moves_on(why.near)),))
         from harness.gen3.clue_watch import BLOCKER_THINGS
         found = []
         for i, tile in enumerate(why.blockers):
@@ -3464,7 +3544,7 @@ class Executor:
         found.sort(key=lambda f: f[:2])
         found = found[:pathfind.MAX_BLOCKERS]
         return _replace(why, near=found[0][2], blockers=tuple(f[2] for f in found),
-                                   words=tuple(on_tile_words(f[3], f[2]) for f in found))
+                                   words=tuple(on_tile_words(f[3], f[2], moves_on(f[2])) for f in found))
 
     def _no_way_notes(self, walk: WalkRun, key: str, here: tuple[int, int]) -> None:
         """What the memory adds to a walk_to that found no way from the start (see "Why no way was
@@ -3571,6 +3651,8 @@ class Executor:
         # A walk to someone (WP2.17): if they move off the tile, the walk follows them.
         person = next((b.slot for b in terrain.bodies if b.current == target), -1) \
             if type(walk) is WalkRun and route.face is not None else -1
+        if person >= 0:
+            walk.moves = self._moves_of(person)          # WP7.76
 
         def replan() -> bool:
             """Plan again from here with the people where they stand now. False: give up."""
@@ -3598,6 +3680,10 @@ class Executor:
                 # WP2.17: said as for a walk that found none from the start ("what stands at (15,69)
                 # is in the way": a Cut tree on Route 2, H T228 to T239)
                 walk.why = self._why(terrain, here, elevation, walk.aim)
+                if walk.why.reason == "not_standable" and surf_usable(before):
+                    # WP7.76: a walk by Surf whose way to the shore someone closes now (Terra T16154: "that tile
+                    # cannot be stood on, and no tile next to it can be reached from here", of the water it went to)
+                    walk.why = self._surf_why(walk, terrain, here, elevation) or walk.why
                 return False
             route, queue = again, list(again.steps)
             self._take(walk, again)
@@ -4032,9 +4118,10 @@ class Executor:
             d.plain, d.over_stop, d.over_stop_words = True, None, None
             route = self._plan(d, terrain, (s.x, s.y), level, s)
         if route is None:
+            d.mover = self._mover_in_way(terrain, (s.x, s.y), level, whole.end, whole.jumps)    # WP7.76
             d.jumps = None
             # said in the refusal: a walk_to would get there, but only over a ledge this run did not jump
-            d.over_ledge = pathfind.plan(terrain, (s.x, s.y), level, whole.end) is not None
+            d.over_ledge = d.mover is None and pathfind.plan(terrain, (s.x, s.y), level, whole.end) is not None
             return refuse("no_way")
         d.way = len(route.steps)
         if d.way == 0:
@@ -6244,14 +6331,27 @@ def _plain_walk_phrase(w: WalkRun) -> str:
             stand = f"({w.stand[0]},{w.stand[1]})"
             g = f"({w.aim[0]},{w.aim[1]})"
             where = f"next to {g}" if w.kind == "beside" else f"across the counter from {g}"
+            if w.lost is not None:
+                # WP7.76: they moved on before the walk could face them (Terra T15709: "next to (11,64) (the one you
+                # walked to moved there from (13,64)), facing left; the one you walked to has moved on to (12,64)")
+                had = f", where the one you walked to had moved from {t}" if w.moved is not None and w.moved != w.target \
+                    else ""
+                if had:
+                    walks = " " + w.moves.replace("walks ", "walk ", 1).replace("wanders ", "wander ", 1) + " and" \
+                        if w.moves else ""
+                    gone = f"; they{walks} have moved on to ({w.lost[0]},{w.lost[1]})"
+                else:
+                    walks = f" {w.moves} and" if w.moves else ""
+                    gone = f"; the one you walked to{walks} has moved on to ({w.lost[0]},{w.lost[1]})"
+                face = "" if then else f", so you are not facing them (you face {w.facing})"
+                lead = f"you are at {stand}" if n == 0 else f"walked {steps} to {stand}"
+                return f"{lead}, {where}{had}{gone}{face}{then}"
             if w.moved is not None and w.moved != w.target:     # WP2.17: the person walked to moved, and the walk followed
                 where += f" (the one you walked to moved there from {t})"
             facing = "" if then else f", facing {w.facing}"
-            lost = "" if w.lost is None else \
-                f"; the one you walked to has moved on to ({w.lost[0]},{w.lost[1]})"
             if n == 0:
-                return f"you are at {stand}, {where}{facing}{lost}{then}"
-            return f"walked {steps} to {stand}, {where}{facing}{lost}{then}"
+                return f"you are at {stand}, {where}{facing}{then}"
+            return f"walked {steps} to {stand}, {where}{facing}{then}"
         if w.kind == "warp" and w.warp and then.startswith(", then entered "):
             # WP2.17: a walk_to at a door goes through it, and says so as what it did, not as news
             into = then.removeprefix(", then entered ")
@@ -6292,12 +6392,14 @@ def _in_place(w: WalkRun) -> str:
     return f" in {w.place}" if w.place else ""
 
 
-def _one_blocker(what: tuple[str, str], tile: tuple[int, int], memory: "Explorer | None", terrain) -> str:
+def _one_blocker(what: tuple[str, str], tile: tuple[int, int], memory: "Explorer | None", terrain,
+                 moves: str | None = None) -> str:
     """The one whose absence alone opens a way (``pathfind.NoWay.near``), as the end of a "no way" sentence
     (WP7.67): "a small tree at (19,24) is in the way; you checked it, and it showed "This tree looks like it can be
-    CUT down!"", with the memory's quote only when the player checked it and nothing else said."""
-    noun = re.sub(r" (?:is|stands) on \(-?\d+,-?\d+\)$", "", on_tile_words(what, tile))
-    out = f"{noun} at ({tile[0]},{tile[1]}) is in the way"
+    CUT down!"", with the memory's quote only when the player checked it and nothing else said. ``moves``: one who
+    walks about (WP7.76): "a person (fighter) who walks left and right at (14,64) is in the way now"."""
+    noun = re.sub(r" (?:is|stands) on \(-?\d+,-?\d+\)(?: now)?$", "", on_tile_words(what, tile, moves))
+    out = f"{noun} at ({tile[0]},{tile[1]}) is in the way" + (" now" if moves else "")
     g, n = getattr(terrain, "map_id", (None, None))
     checked = memory.checked_words(f"{g}.{n}", tile) if memory is not None and g is not None else None
     return f"{out}; {checked}" if checked else out
@@ -6462,6 +6564,8 @@ def _refusal_sentence(d: "DetourRun") -> str | None:
                            f"and a way around never goes through one.")
         return head + f"{t}, {ended}, cannot be stood on."
     if d.refusal == "no_way":
+        if d.mover:            # WP7.76: someone walking about closes it now, not a ledge (Terra T16155)
+            return head + f"the way around to {t}, {ended}, is closed now: {d.mover}."
         if d.over_ledge:
             return head + (f"the only way to {t}, {ended}, jumps a ledge these presses "
                            f"would not have jumped.")
