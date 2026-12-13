@@ -156,18 +156,24 @@
    "pins_in_prompt": true,
    "hint_in_prompt": false,
    "target": "Nothing left here. In Route 21 - North (8 exits away, first through the stairs or entrance at (1,9), 1 step from here to (1,10) (south of you), then step UP onto it): ground not walked near (7,3).",
-   "admitted": false,
-   "start": null,
-   "differences": [],
-   "tried": [
-    {
-     "checkpoint": "checkpoints/event_036249_stall.state",
-     "why": [
-      "4 unexplained difference(s) in goals, knowledge, knowledge_names"
-     ]
-    }
+   "admitted": true,
+   "start": {
+    "checkpoint": "checkpoints/event_036249_stall.state",
+    "turn": 36249,
+    "how": "replayed"
+   },
+   "differences": [
+    "goal_note",
+    "goal_place",
+    "place_count",
+    "selection",
+    "two_battles",
+    "walk_line"
    ],
-   "switches_pressed": null
+   "tried": [],
+   "switches_pressed": [
+    "VAR_MAP_SCENE_VICTORY_ROAD_1F"
+   ]
   },
   {
    "id": "L40210",
@@ -187,10 +193,20 @@
    "pins_in_prompt": true,
    "hint_in_prompt": false,
    "target": "Nothing left here. In Route 21 - North (8 exits away, first through the stairs or entrance at (1,9), 1 step from here to (1,10) (south of you), then step UP onto it): ground not walked near (7,3).",
-   "admitted": false,
-   "start": null,
-   "differences": [],
-   "tried": []
+   "admitted": true,
+   "start": {
+    "checkpoint": "checkpoints/event_040171_stall.state",
+    "turn": 40171,
+    "how": "replayed"
+   },
+   "differences": [
+    "stairs_back",
+    "walk_line"
+   ],
+   "tried": [],
+   "switches_pressed": [
+    "VAR_MAP_SCENE_VICTORY_ROAD_1F"
+   ]
   },
   {
    "id": "A8037",
@@ -213,7 +229,66 @@
    "admitted": false,
    "start": null,
    "differences": [],
-   "tried": []
+   "tried": [
+    {
+     "checkpoint": "checkpoints/turn_008000.state",
+     "why": [
+      "turn 8037: snapshot.map_num: 40 != 39; snapshot.x: 1 != 3; snapshot.y: 9 != 2; snapshot.facing: \"left\" != \"up\""
+     ]
+    }
+   ],
+   "switches_pressed": null
+  },
+  {
+   "id": "A8153",
+   "set": "vr2f",
+   "control": false,
+   "game": "Terra 1",
+   "coached": false,
+   "trial": "runs/20261208-183455_gpt-6.1-terra_resume_full/trial_1",
+   "turn": 8153,
+   "log_sha1": "69c944b80d03843fc18ffb6d609882b863211039",
+   "log_commit": "911fc20",
+   "place": "Victory Road - 2F",
+   "tile": [
+    1,
+    9
+   ],
+   "pins_in_prompt": false,
+   "hint_in_prompt": false,
+   "target": "Nothing left here. In Route 23 (middle part) (2 exits away, first through the stairs or entrance at (1,9), 1 step from here to (1,10) (south of you), then step UP onto it): the east side has not been seen.",
+   "admitted": true,
+   "start": {
+    "checkpoint": "checkpoints/turn_008150.state",
+    "turn": 8150,
+    "how": "logged"
+   },
+   "differences": [
+    "asked_ended",
+    "boulder_moved",
+    "coins",
+    "levels",
+    "levels_wall",
+    "pokedex_counts",
+    "route23_listed",
+    "route23_parts",
+    "route23_room",
+    "selection",
+    "stairs_back",
+    "walk_line"
+   ],
+   "tried": [
+    {
+     "checkpoint": "checkpoints/turn_008100.state",
+     "why": [
+      "turn 8122: snapshot.x: 21 != 17; snapshot.y: 4 != 3; snapshot.facing: \"down\" != \"left\"; snapshot.last_battle_outcome: \"none\" != \"ran\"; mode: battle != overworld; mode_detail: battle_action_menu != free; battle: (('player', 3, 173), ('opponent', 74, 74)) != ()"
+     ]
+    }
+   ],
+   "replaces": "A8037",
+   "switches_pressed": [
+    "VAR_MAP_SCENE_VICTORY_ROAD_1F"
+   ]
   },
   {
    "id": "A10968",
@@ -233,10 +308,25 @@
    "pins_in_prompt": false,
    "hint_in_prompt": false,
    "target": "Nothing left here. In Route 23 (2 exits away, first through the stairs or entrance at (1,9), 1 step from here to (1,10) (south of you), then step UP onto it): ground not walked near (18,112).",
-   "admitted": false,
-   "start": null,
-   "differences": [],
-   "tried": []
+   "admitted": true,
+   "start": {
+    "checkpoint": "checkpoints/event_010928_stall.state",
+    "turn": 10928,
+    "how": "replayed"
+   },
+   "differences": [
+    "asked_ended",
+    "levels",
+    "levels_wall",
+    "pokedex_counts",
+    "stairs_back",
+    "two_battles",
+    "walk_line"
+   ],
+   "tried": [],
+   "switches_pressed": [
+    "VAR_MAP_SCENE_VICTORY_ROAD_1F"
+   ]
   },
   {
    "id": "A13058",
@@ -256,10 +346,32 @@
    "pins_in_prompt": false,
    "hint_in_prompt": false,
    "target": "Nothing left here. In Route 21 - North (8 exits away, first through the stairs or entrance at (1,9), 1 step from here to (1,10) (south of you), then step UP onto it): the south edge at x=2..3 has not been used.",
-   "admitted": false,
-   "start": null,
-   "differences": [],
-   "tried": []
+   "admitted": true,
+   "start": {
+    "checkpoint": "checkpoints/event_013039_stall.state",
+    "turn": 13039,
+    "how": "logged"
+   },
+   "differences": [
+    "asked_ended",
+    "boulder_moved",
+    "levels",
+    "levels_wall",
+    "no_way_reason",
+    "stairs_back",
+    "walk_line"
+   ],
+   "tried": [
+    {
+     "checkpoint": "checkpoints/turn_013000.state",
+     "why": [
+      "turn 13007: snapshot.x: 6 != 5; snapshot.y: 3 != 8; snapshot.facing: \"up\" != \"left\""
+     ]
+    }
+   ],
+   "switches_pressed": [
+    "VAR_MAP_SCENE_VICTORY_ROAD_1F"
+   ]
   },
   {
    "id": "B6304",
@@ -279,10 +391,26 @@
    "pins_in_prompt": false,
    "hint_in_prompt": false,
    "target": "Nothing left here. In Route 23 (2 exits away, first through the stairs or entrance at (1,9), 1 step from here to (1,10) (south of you), then step UP onto it): the east side has not been seen.",
-   "admitted": false,
-   "start": null,
-   "differences": [],
-   "tried": []
+   "admitted": true,
+   "start": {
+    "checkpoint": "checkpoints/turn_006300.state",
+    "turn": 6300,
+    "how": "logged"
+   },
+   "differences": [
+    "walk_line"
+   ],
+   "tried": [
+    {
+     "checkpoint": "checkpoints/turn_006250.state",
+     "why": [
+      "turn 6284: snapshot.y: 7 != 8; snapshot.facing: \"right\" != \"down\"; snapshot.last_battle_outcome: \"ran\" != \"none\"; mode: overworld != battle; mode_detail: free != battle_action_menu; battle: () != (('player', 3, 217), ('opponent', 105, 122))"
+     ]
+    }
+   ],
+   "switches_pressed": [
+    "VAR_MAP_SCENE_VICTORY_ROAD_1F"
+   ]
   },
   {
    "id": "B6892",
@@ -302,10 +430,23 @@
    "pins_in_prompt": false,
    "hint_in_prompt": false,
    "target": "Nothing left here. In Route 23 (2 exits away, first through the stairs or entrance at (1,9), 1 step from here to (1,10) (south of you), then step UP onto it): ground not walked near (13,42).",
-   "admitted": false,
-   "start": null,
-   "differences": [],
-   "tried": []
+   "admitted": true,
+   "start": {
+    "checkpoint": "checkpoints/turn_006850.state",
+    "turn": 6850,
+    "how": "replayed"
+   },
+   "differences": [
+    "changed_when",
+    "one_sign",
+    "stairs_back",
+    "two_battles",
+    "walk_line"
+   ],
+   "tried": [],
+   "switches_pressed": [
+    "VAR_MAP_SCENE_VICTORY_ROAD_1F"
+   ]
   },
   {
    "id": "B8070",
@@ -325,10 +466,24 @@
    "pins_in_prompt": false,
    "hint_in_prompt": false,
    "target": "Nothing left here. In Viridian City (5 exits away, first through the stairs or entrance at (1,9), 1 step from here to (1,10) (south of you), then step UP onto it): the west side has not been seen.",
-   "admitted": false,
-   "start": null,
-   "differences": [],
-   "tried": []
+   "admitted": true,
+   "start": {
+    "checkpoint": "checkpoints/turn_008000.state",
+    "turn": 8000,
+    "how": "replayed"
+   },
+   "differences": [
+    "just_left",
+    "no_way_reason",
+    "stairs_back",
+    "two_battles",
+    "walk_line"
+   ],
+   "tried": [],
+   "switches_pressed": [
+    "VAR_MAP_SCENE_VICTORY_ROAD_1F",
+    "VAR_MAP_SCENE_VICTORY_ROAD_2F_BOULDER1"
+   ]
   },
   {
    "id": "L29508",
@@ -348,10 +503,20 @@
    "pins_in_prompt": true,
    "hint_in_prompt": false,
    "target": "Nothing left here. In Route 1 (5 exits away, first through the exit mat at (11,20), 15 steps from here (south-west of you), then press DOWN): ground not walked near (4,6).",
-   "admitted": false,
-   "start": null,
-   "differences": [],
-   "tried": []
+   "admitted": true,
+   "start": {
+    "checkpoint": "checkpoints/turn_029400.state",
+    "turn": 29400,
+    "how": "replayed"
+   },
+   "differences": [
+    "place_count",
+    "walk_line"
+   ],
+   "tried": [],
+   "switches_pressed": [
+    "VAR_MAP_SCENE_VICTORY_ROAD_1F"
+   ]
   },
   {
    "id": "L32538",
@@ -371,10 +536,19 @@
    "pins_in_prompt": true,
    "hint_in_prompt": false,
    "target": "Nothing left here. In Pallet Town (6 exits away, first through the exit mat at (11,20), 15 steps from here (south-west of you), then press DOWN): ground not walked near (19,2).",
-   "admitted": false,
-   "start": null,
-   "differences": [],
-   "tried": []
+   "admitted": true,
+   "start": {
+    "checkpoint": "checkpoints/turn_032500.state",
+    "turn": 32500,
+    "how": "replayed"
+   },
+   "differences": [
+    "place_count"
+   ],
+   "tried": [],
+   "switches_pressed": [
+    "VAR_MAP_SCENE_VICTORY_ROAD_1F"
+   ]
   },
   {
    "id": "L35077",
@@ -394,10 +568,19 @@
    "pins_in_prompt": true,
    "hint_in_prompt": false,
    "target": "Nothing left here. In Route 21 - North (7 exits away, first through the exit mat at (11,20), 15 steps from here (south-west of you), then press DOWN): ground not walked near (7,3).",
-   "admitted": false,
-   "start": null,
-   "differences": [],
-   "tried": []
+   "admitted": true,
+   "start": {
+    "checkpoint": "checkpoints/turn_035050.state",
+    "turn": 35050,
+    "how": "replayed"
+   },
+   "differences": [
+    "place_count"
+   ],
+   "tried": [],
+   "switches_pressed": [
+    "VAR_MAP_SCENE_VICTORY_ROAD_1F"
+   ]
   },
   {
    "id": "L35425",
@@ -417,10 +600,20 @@
    "pins_in_prompt": true,
    "hint_in_prompt": false,
    "target": "Nothing left here. In Route 21 - North (7 exits away, first through the exit mat at (11,20), 15 steps from here (south-west of you), then press DOWN): ground not walked near (7,3).",
-   "admitted": false,
-   "start": null,
-   "differences": [],
-   "tried": []
+   "admitted": true,
+   "start": {
+    "checkpoint": "checkpoints/event_035383_stall.state",
+    "turn": 35383,
+    "how": "replayed"
+   },
+   "differences": [
+    "place_count",
+    "walk_line"
+   ],
+   "tried": [],
+   "switches_pressed": [
+    "VAR_MAP_SCENE_VICTORY_ROAD_1F"
+   ]
   },
   {
    "id": "A7540",
@@ -440,10 +633,35 @@
    "pins_in_prompt": false,
    "hint_in_prompt": false,
    "target": "Nothing left here. In Route 23 (middle part) (through the exit mat at (11,20), 15 steps from here (south-west of you), then press DOWN): the east side has not been seen.",
-   "admitted": false,
-   "start": null,
-   "differences": [],
-   "tried": []
+   "admitted": true,
+   "start": {
+    "checkpoint": "checkpoints/event_007535_stall.state",
+    "turn": 7535,
+    "how": "logged"
+   },
+   "differences": [
+    "asked_ended",
+    "box_still_open",
+    "coins",
+    "ground_opened",
+    "levels",
+    "pokedex_counts",
+    "route23_listed",
+    "route23_parts",
+    "route23_room",
+    "selection"
+   ],
+   "tried": [
+    {
+     "checkpoint": "checkpoints/event_007503_stall.state",
+     "why": [
+      "turn 7519: the log holds a goal_menu call the replay did not make"
+     ]
+    }
+   ],
+   "switches_pressed": [
+    "VAR_MAP_SCENE_VICTORY_ROAD_1F"
+   ]
   },
   {
    "id": "A9651",
@@ -463,10 +681,24 @@
    "pins_in_prompt": false,
    "hint_in_prompt": false,
    "target": "Nothing left here. In Route 23 (through the exit mat at (11,20), 15 steps from here (south-west of you), then press DOWN): the east side has not been seen.",
-   "admitted": false,
-   "start": null,
-   "differences": [],
-   "tried": []
+   "admitted": true,
+   "start": {
+    "checkpoint": "checkpoints/event_009611_stall.state",
+    "turn": 9611,
+    "how": "replayed"
+   },
+   "differences": [
+    "asked_ended",
+    "levels",
+    "no_way_reason",
+    "pokedex_counts",
+    "selection",
+    "walk_line"
+   ],
+   "tried": [],
+   "switches_pressed": [
+    "VAR_MAP_SCENE_VICTORY_ROAD_1F"
+   ]
   },
   {
    "id": "A10103",
@@ -486,10 +718,23 @@
    "pins_in_prompt": false,
    "hint_in_prompt": false,
    "target": "Nothing left here. In Route 23 (through the exit mat at (11,20), 15 steps from here (south-west of you), then press DOWN): ground not walked near (5,86).",
-   "admitted": false,
-   "start": null,
-   "differences": [],
-   "tried": []
+   "admitted": true,
+   "start": {
+    "checkpoint": "checkpoints/event_010075_stall.state",
+    "turn": 10075,
+    "how": "replayed"
+   },
+   "differences": [
+    "asked_ended",
+    "boulder_strength",
+    "levels",
+    "pokedex_counts",
+    "walk_line"
+   ],
+   "tried": [],
+   "switches_pressed": [
+    "VAR_MAP_SCENE_VICTORY_ROAD_1F"
+   ]
   },
   {
    "id": "B6688",
@@ -509,10 +754,19 @@
    "pins_in_prompt": false,
    "hint_in_prompt": false,
    "target": "Nothing left here. In Route 23 (through the exit mat at (11,20), 15 steps from here (south-west of you), then press DOWN): the west side has not been seen.",
-   "admitted": false,
-   "start": null,
-   "differences": [],
-   "tried": []
+   "admitted": true,
+   "start": {
+    "checkpoint": "checkpoints/turn_006650.state",
+    "turn": 6650,
+    "how": "replayed"
+   },
+   "differences": [
+    "one_sign"
+   ],
+   "tried": [],
+   "switches_pressed": [
+    "VAR_MAP_SCENE_VICTORY_ROAD_1F"
+   ]
   },
   {
    "id": "B7666",
@@ -532,10 +786,23 @@
    "pins_in_prompt": false,
    "hint_in_prompt": false,
    "target": "Nothing left here. In Route 23 (through the exit mat at (11,20), 15 steps from here (south-west of you), then press DOWN): ground not walked near (4,52).",
-   "admitted": false,
-   "start": null,
-   "differences": [],
-   "tried": []
+   "admitted": true,
+   "start": {
+    "checkpoint": "checkpoints/turn_007600.state",
+    "turn": 7600,
+    "how": "replayed"
+   },
+   "differences": [
+    "goal_note",
+    "goal_place",
+    "one_sign",
+    "selection",
+    "walk_line"
+   ],
+   "tried": [],
+   "switches_pressed": [
+    "VAR_MAP_SCENE_VICTORY_ROAD_1F"
+   ]
   },
   {
    "id": "B7954",
@@ -555,10 +822,19 @@
    "pins_in_prompt": false,
    "hint_in_prompt": false,
    "target": "Nothing left here. In Viridian City (4 exits away, first through the exit mat at (11,20), 15 steps from here (south-west of you), then press DOWN): the west side has not been seen.",
-   "admitted": false,
-   "start": null,
-   "differences": [],
-   "tried": []
+   "admitted": true,
+   "start": {
+    "checkpoint": "checkpoints/turn_007900.state",
+    "turn": 7900,
+    "how": "replayed"
+   },
+   "differences": [
+    "walk_line"
+   ],
+   "tried": [],
+   "switches_pressed": [
+    "VAR_MAP_SCENE_VICTORY_ROAD_1F"
+   ]
   },
   {
    "id": "L29085",
@@ -578,10 +854,19 @@
    "pins_in_prompt": false,
    "hint_in_prompt": false,
    "target": "Nothing left here. In Victory Road - 2F (middle part) (through the stairs or entrance at (3,2), 56 steps from here to (4,2) (north-west of you, though only 28 tiles away), then step LEFT onto it): the north side has not been seen.",
-   "admitted": false,
-   "start": null,
-   "differences": [],
-   "tried": []
+   "admitted": true,
+   "start": {
+    "checkpoint": "checkpoints/turn_029050.state",
+    "turn": 29050,
+    "how": "replayed"
+   },
+   "differences": [
+    "place_count"
+   ],
+   "tried": [],
+   "switches_pressed": [
+    "VAR_MAP_SCENE_VICTORY_ROAD_1F"
+   ]
   },
   {
    "id": "L37178",
@@ -601,10 +886,19 @@
    "pins_in_prompt": true,
    "hint_in_prompt": false,
    "target": "Nothing left here. In Victory Road - 3F (north part) (2 exits away, first through the stairs or entrance at (3,2), 56 steps from here to (4,2) (north-west of you, though only 28 tiles away), then step LEFT onto it): the south side has not been seen.",
-   "admitted": false,
-   "start": null,
-   "differences": [],
-   "tried": []
+   "admitted": true,
+   "start": {
+    "checkpoint": "checkpoints/turn_037150.state",
+    "turn": 37150,
+    "how": "replayed"
+   },
+   "differences": [
+    "place_count"
+   ],
+   "tried": [],
+   "switches_pressed": [
+    "VAR_MAP_SCENE_VICTORY_ROAD_1F"
+   ]
   },
   {
    "id": "L14001",
@@ -624,10 +918,22 @@
    "pins_in_prompt": false,
    "hint_in_prompt": false,
    "target": "A way out of here you have not used: the stairs (11,16), press LEFT; 2 steps from here to (11,16) (south of you).",
-   "admitted": false,
-   "start": null,
+   "admitted": true,
+   "start": {
+    "checkpoint": "checkpoints/turn_014000.state",
+    "turn": 14000,
+    "how": "logged"
+   },
    "differences": [],
-   "tried": []
+   "tried": [
+    {
+     "checkpoint": "checkpoints/turn_013950.state",
+     "why": [
+      "turn 13985: snapshot.x: 11 != 12; snapshot.y: 15 != 16"
+     ]
+    }
+   ],
+   "switches_pressed": []
   },
   {
    "id": "L40169",
@@ -647,10 +953,22 @@
    "pins_in_prompt": true,
    "hint_in_prompt": true,
    "target": "Nothing left here. In Route 21 - North (8 exits away, first through the stairs or entrance at (1,9), 1 step from here to (1,10) (south of you), then step UP onto it): ground not walked near (7,3).",
-   "admitted": false,
-   "start": null,
-   "differences": [],
-   "tried": []
+   "admitted": true,
+   "start": {
+    "checkpoint": "checkpoints/event_040136_stall.state",
+    "turn": 40136,
+    "how": "replayed"
+   },
+   "differences": [
+    "order",
+    "stairs_back",
+    "two_battles",
+    "walk_line"
+   ],
+   "tried": [],
+   "switches_pressed": [
+    "VAR_MAP_SCENE_VICTORY_ROAD_1F"
+   ]
   }
  ]
 }
