@@ -2724,6 +2724,42 @@ def _summary_text(sig: _Signals, ptr: int, *, forget: bool = False, cursor: bool
     return "\n".join(lines)
 
 
+SUMMARY_CUR_PP_STRS = 0x30B8    # PokeSummary.moveCurPpStrBufs[5][11] (summary at 0x3028; verified on the screen)
+SUMMARY_MAX_PP_STRS = 0x30F0    # PokeSummary.moveMaxPpStrBufs[5][11]
+SUMMARY_PP_STR = 11
+
+
+def forget_move_pp(bridge, profile, ms: ModeState) -> ModeState:
+    """The move to forget with each move's PP now and at most, as the screen draws it ("WATER GUN PP 21/25"), from
+    the summary screen's own strings (``BufferMonMoveI``: the move to learn shows its full PP). WP7.75: the list had
+    move names only. Applied by ``facts.read_facts`` and the executor's menu reading, so ``read_mode``'s recorded
+    reads still serve it; ``ms`` as it is for any other screen."""
+    if ms.detail != "forget_move" or ms.text is None:
+        return ms
+    ptr = bridge.read32(profile.symbol("sMonSummaryScreen"))
+    if not _pointer_ok(ptr):
+        return ms
+    cur = bridge.read_range(ptr + SUMMARY_CUR_PP_STRS, 5 * SUMMARY_PP_STR)
+    top = bridge.read_range(ptr + SUMMARY_MAX_PP_STRS, 5 * SUMMARY_PP_STR)
+    moves = struct.unpack("<5H", bridge.read_range(ptr + SUMMARY_MOVE_IDS, 10))
+    pp = []
+    for i in range(5):
+        a = gtext.decode(cur[i * SUMMARY_PP_STR:(i + 1) * SUMMARY_PP_STR])
+        b = gtext.decode(top[i * SUMMARY_PP_STR:(i + 1) * SUMMARY_PP_STR])
+        pp.append(f"PP {a}/{b}" if moves[i] and a.isdigit() and b.isdigit() else None)
+    lines = ms.text.split("\n")
+    head, rows = lines[:1], lines[1:]
+    for i, words in enumerate(pp):
+        if words and i < len(rows):
+            rows[i] = f"{rows[i]}  {words}"         # a column of its own: two spaces, as ``cursor_label`` reads them
+    from dataclasses import replace
+    menu = ms.menu
+    if menu is not None:
+        menu = replace(menu, choices=tuple(replace(c, info=f"{c.info} {pp[i]}".strip()) if i < 5 and pp[i] else c
+                                           for i, c in enumerate(menu.choices)))
+    return replace(ms, text="\n".join(head + rows), menu=menu)
+
+
 def _buy_menu(sig: _Signals) -> ModeState:
     """The Mart's buy screen (CB2_BuyMenu, src/shop.c): the list, the quantity box, the price
     question and the thank-you message."""

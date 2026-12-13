@@ -4072,7 +4072,8 @@ class Executor:
     def menu_reading(self) -> ModeState:
         """The mode reading now with the menu's entries and cursor (``read_mode(..., menu=True)``).
         Reads only; the frame is the one the last facts were read at."""
-        return read_mode(self.bridge, self.profile, menu=True)
+        from harness.gen3.mode import forget_move_pp
+        return forget_move_pp(self.bridge, self.profile, read_mode(self.bridge, self.profile, menu=True))  # WP7.75
 
     def _choose_press(self, c: ChooseRun, index: int, button: Button, before: Facts, log: TextLog,
                       settles: list[Settle], records: list[PressRecord]) -> tuple[Facts, bool, str | None]:

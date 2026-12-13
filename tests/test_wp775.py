@@ -205,3 +205,32 @@ def test_rom_moltres_caught_with_a_full_party_reaches_the_event_log(adapter, tmp
     assert "Moltres joined your Pokémon and was sent to the PC" in r.feedback
     events = adapter.last_events_text or ""
     assert "you caught a wild Moltres Lv 50, which was sent to the PC because your party was full" in events
+
+
+# --- item 18: the move to forget with each move's PP ---------------------------------------------------
+
+@pytest.mark.rom
+def test_rom_the_move_to_forget_lists_each_moves_pp_as_the_screen_draws_it():
+    """WP2.20's TM03 on WARTORTLE by buttons: the screen draws "WATER GUN PP21/25" (checked on its frame), the text
+    had move names only. The facts and the menu carry the PP; ``read_mode`` alone stays as it was (its recorded reads
+    serve the decoders' replay tests), and the result of A still names the move alone."""
+    from harness.core.interfaces import Button
+    from harness.emu.bridge import MgbaBridge
+    from harness.gen3.adapter import Gen3Adapter
+    from harness.gen3.facts import read_facts
+    from tests.test_tm_case import _act as tm_act, _field_with, _open_by_buttons
+    import os
+    a = Gen3Adapter(MgbaBridge(os.environ.get("POKEMON_ROM") or ""), map_style="rays", menu_choice=False)
+    _field_with(a, "TM03")
+    _open_by_buttons(a)
+    for _ in range(4):                      # the TM, USE, WARTORTLE, YES
+        tm_act(a, Button.A)
+    f = read_facts(a.bridge, a.profile)
+    assert (f.mode_state.detail, f.dialog_text) == (
+        "forget_move", "WARTORTLE Lv30: choose a move to forget\n> RAPID SPIN  PP 40/40\n  WATER GUN  PP 21/25\n"
+                       "  BUBBLE  PP 30/30\n  WITHDRAW  PP 40/40\n  WATER PULSE (new)  PP 20/20")
+    menu = a.executor.menu_reading().menu
+    assert [c.line for c in menu.choices] == ["RAPID SPIN PP 40/40", "WATER GUN PP 21/25", "BUBBLE PP 30/30",
+                                              "WITHDRAW PP 40/40", "WATER PULSE (new) PP 20/20"]
+    tm_act(a, Button.DOWN)
+    assert tm_act(a, Button.A).feedback.startswith("Pressed A: chose WATER GUN as the move to forget")

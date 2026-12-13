@@ -69,7 +69,8 @@ from PIL import Image
 
 from harness.gen3.milestones import MILESTONES, Reading, current_milestones
 from harness.gen3.owned import foe_species
-from harness.gen3.mode import BATTLE, OVERWORLD, ModeState, before_world, in_quest_log, quest_log_mode, read_mode
+from harness.gen3.mode import (BATTLE, OVERWORLD, ModeState, before_world, forget_move_pp, in_quest_log, quest_log_mode,
+                               read_mode)
 from harness.gen3.profiles import profile_for
 from harness.gen3.party import (BattleState, PartyMon, STATE_BAD_CHECKSUM, STATE_OK, POKEMON_SIZE,
                                 PARTY_SIZE, battler_line, opponent_line, party_line,
@@ -212,6 +213,7 @@ def read_facts(bridge, profile) -> Facts:
     mode = read_mode(bridge, profile)
     if mode.mode != BATTLE and in_quest_log(bridge, profile):     # WP7.75: "Previously on your quest"
         mode = quest_log_mode(mode)
+    mode = forget_move_pp(bridge, profile, mode)                  # WP7.75: each move with its PP
     reader = Reader(bridge, profile)
     snap = reader.snapshot()
     party_list, menu_order = read_party_in_order(bridge, profile)
