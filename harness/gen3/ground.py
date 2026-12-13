@@ -292,15 +292,16 @@ class GroundWatch:
         (its key, its record before), told at the first act that ends on its field."""
         self._first: Ground | None = None
         self._last: Ground | None = None
+        """The first and the last readings of the field in the current act (WP7.76): an act that ends in a battle
+        ends where the blocks cannot be read, and the change is told from its last field reading."""
         self.book = None
         """The exploration memory (``Explorer``, its ``leaves``), set by the adapter (WP7.77); None: no record."""
         self.label = None
         """Map key -> the place's label, set by the adapter (WP7.77)."""
         self._on: str | None = None
+        """The map of the latest reading (WP7.77)."""
         self._undone: tuple[str, dict] | None = None
         """(map, ``LeaveRecord.entered``'s finding) of the map entered last, told with its ground."""
-        """The first and the last readings of the field in the current act (WP7.76): an act that ends in a battle
-        ends where the blocks cannot be read, and the change is told from its last field reading."""
 
     # -- the record of each map ---------------------------------------------------------------
 
