@@ -471,7 +471,7 @@ def quote(texts: Iterable[str], anchor: str | None = None, budget: int = QUOTE_T
     for i in sorted(chosen):
         if prev is not None and i != prev + 1:
             out.append("...")
-        elif prev is None and i != 0:
+        elif prev is None and i != 0 and not boxes[i].startswith("..."):
             out.append("...")
         out.append(boxes[i])
         prev = i
@@ -489,7 +489,9 @@ def _tail(text: str, budget: int) -> str:
             break
         out.insert(0, p)
     if not out:
-        return "..." + text[-budget * 4:]
+        cut = text[-budget * 4:]        # from a whole word on: "...o you want to give a nickname" (WP8.59)
+        return "... " + (cut if len(cut) == len(text) or text[-budget * 4 - 1].isspace() else
+                         cut.partition(" ")[2] or cut).lstrip()
     return " ".join(out)
 
 

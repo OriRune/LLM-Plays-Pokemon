@@ -85,8 +85,9 @@ def _restore_act(loop: Any, r: TurnRecord) -> None:
     loop.last_skipped = r.skipped
     if r.skipped:
         reason, switches = r.invalid_reason or "no reply", loop._reply_switches()
-        loop.history.add(HistoryEntry.skipped_turn(r.turn, skip_reason(reason, r.reply_raw, switches), episode=episode))
-        loop.feedback = skipped_turn_text(reason, reply=r.reply_raw, switches=switches)
+        loop.history.add(HistoryEntry.skipped_turn(r.turn, skip_reason(reason, r.reply_raw, switches, r.thinking),
+                                                   episode=episode))
+        loop.feedback = skipped_turn_text(reason, reply=r.reply_raw, switches=switches, thinking=r.thinking)
         loop.seen_text, loop.last_actions = (), None
         return
     notes = SimpleNamespace(visit_note=r.extra.get("visit_note"), visit_note_replaces=None)

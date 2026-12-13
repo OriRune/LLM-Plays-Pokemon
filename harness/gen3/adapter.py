@@ -240,7 +240,7 @@ from harness.gen3.evidence import goal_evidence, stop_story, story_mark
 from harness.gen3.explore import (SAME_TEXT_TIMES, Explorer, Target, WayReader, map_size, novelty_tokens, read_people,
                                   read_sign)
 from harness.gen3.facts import BADGE_NAMES, STRENGTH_OFF_WORDS, Facts, facts_text, place_label, read_facts
-from harness.gen3.goal_menu import goal_candidates
+from harness.gen3.goal_menu import goal_candidates, is_small_room
 from harness.gen3.goal_tie import tie as _goal_tie
 from harness.gen3.ground import closed_places_words
 from harness.gen3.mode import choice_text, is_demonstration
@@ -772,8 +772,11 @@ class Gen3Adapter:
                         location: str | None, prompt_text: str, reach_text: bool) -> list[dict[str, Any]]:
         """The goal menu's candidates (``goal_menu.goal_candidates``; WP8.28): goal sentences made from the
         target line, the asked line and the untried list a prompt showed, each with the exact string it was
-        made from. Reads only those texts: nothing from the game, no frame passes."""
-        return goal_candidates(target=target, asked=asked, untried=untried, location=location,
+        made from. Reads only those texts, and from the memory how big the place is (``is_small_room``, WP8.59):
+        nothing from the game, no frame passes."""
+        here = next((m for m in self.explorer.maps.values() if m.name == location), None)
+        return goal_candidates(small_room=here is not None and is_small_room(here.width, here.height, here.closed),
+                               target=target, asked=asked, untried=untried, location=location,
                                prompt_text=prompt_text, reach_text=reach_text)
 
     def journey_from_here(self, to: str) -> dict[str, Any] | None:

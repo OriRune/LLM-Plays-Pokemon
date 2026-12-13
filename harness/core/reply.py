@@ -214,6 +214,7 @@ from __future__ import annotations
 
 import json
 import re
+from collections import Counter
 from dataclasses import dataclass
 from typing import Any, Iterable, Mapping
 
@@ -641,12 +642,21 @@ def _check_keys(obj: dict[str, Any], required: tuple[str, ...], optional: tuple[
         raise InvalidReply("extra_field", f"{where} has fields that are not allowed: {names}")
 
 
-def _parse_button(raw: Any, index: int) -> Button:
+def _parse_button(raw: Any, index: int, menu_choice: bool = False) -> Button:
     button = _BUTTON_BY_NAME.get(raw.upper()) if isinstance(raw, str) else None
     if button is None:
         allowed = ", ".join(_BUTTON_BY_NAME)
-        raise InvalidReply("bad_button", f"action {index} has button {_describe(raw)}; allowed buttons are {allowed}")
+        message = f"action {index} has button {_describe(raw)}; allowed buttons are {allowed}"
+        name = clean_line(raw) if isinstance(raw, str) else ""
+        if menu_choice and len(name) > 1 and name.upper() not in _KEYBOARD_WORDS:
+            # "FIGHT" or "TACKLE" sent as a button (Ornith 9B and Qwen3.5 9B, Dec 13, 2026, 11 times; WP8.59)
+            message += f'; an entry of a menu is picked with {json.dumps({"choose": name}, ensure_ascii=False)}'
+        raise InvalidReply("bad_button", message)
     return button
+
+
+_KEYBOARD_WORDS = ("OK", "SPACE", "BACK")
+"""Words of the naming screen's keyboard, whose keys a choose does not pick."""
 
 
 def _parse_count(raw: Any, index: int) -> int:
@@ -729,9 +739,10 @@ def _parse_item(item: Any, index: int, pathfinder: bool = False, menu_choice: bo
                 else _parse_explore(item, index))
         if "button" not in item:
             return (walk,)
-        return walk, Press(button=_parse_button(item["button"], index), count=_parse_count(item.get("count", 1), index))
+        return walk, Press(button=_parse_button(item["button"], index, menu_choice),
+                           count=_parse_count(item.get("count", 1), index))
     _check_keys(item, required=("button",), optional=("count",), where=where)
-    button = _parse_button(item["button"], index)
+    button = _parse_button(item["button"], index, menu_choice)
     count = _parse_count(item.get("count", 1), index)
     return (Press(button=button, count=count),)
 
@@ -952,7 +963,7 @@ def field_problem(reply: str | None, switches: Mapping[str, bool] | None = None)
 
 
 #: The refusals whose skipped turn names what was wrong (``reply_problem``).
-NAMED_PROBLEMS = ("extra_field", "missing_field", "no_actions")
+NAMED_PROBLEMS = ("extra_field", "missing_field", "no_actions", "bad_button")
 
 #: The fields of a turn's reply (``parse_reply``) other than ``actions``: one of them sent as an action
 #: item is named as such (``reply_problem``).
@@ -1002,12 +1013,56 @@ def reply_problem(reply: str | None, reason: str, switches: Mapping[str, bool] |
     return None
 
 
-def skip_reason(reason: str | None, reply: str | None, switches: Mapping[str, bool] | None = None) -> str | None:
+_LONG_FIELDS = ("reasoning", "comment", "next", "note", "place_note")
+
+
+def cut_off_problem(reply: str | None, thinking: str | None = None) -> str | None:
+    """For a reply cut off at the token limit (``truncated``): what was long, and what to do about it (WP8.59,
+    from the small models' games of Dec 13, 2026). In order: a complete JSON object with more after it (Qwen3.5
+    9B wrote the same object up to 15 times), an actions list longer than a turn takes, named with the action it
+    repeated ("UP x4" 26 times: Ornith 9B, T203), the hidden thinking (Ornith thinks on calls that ask for none: 94
+    of its 101 cut calls held no reply at all), text before the object, else the longest text field. None when the
+    text says nothing about it."""
+    text = reply or ""
+    body = _unwrap(text)
+    thought = len(thinking or "")
+    whole = sum(1 for o in objects_in(body) if "actions" in o or "reasoning" in o)   # not the items inside one
+    if whole:
+        many = f"{whole} JSON objects one after the other" if whole > 1 else "more after the JSON object was complete"
+        return f"it held {many}. Send one object and stop there"
+    start = re.search(r'"actions"\s*:\s*\[', body)
+    items = re.findall(r"\{[^{}]*\}", body[start.end():]) if start else []
+    if len(items) > MAX_PRESSES_PER_TURN:
+        shown, times = Counter(" ".join(i.split()) for i in items).most_common(1)[0]
+        try:
+            shown = action_text(action_from_json(json.loads(shown), "action"))
+        except (ValueError, TypeError):
+            pass
+        what = f"repeated {shown} {times} times" if times > len(items) // 2 else f"held {len(items)} actions"
+        return f'the "actions" list {what}. One answer takes at most {MAX_PRESSES_PER_TURN} presses'
+    if thought > len(body):
+        return "your thinking before it took up the room. Write the JSON object at once"
+    if body and not body.startswith("{"):
+        return "there was text before the JSON object. Start with the JSON object"
+    lengths = {name: max(len(t) for t in found) for name in _LONG_FIELDS
+               if (found := re.findall(rf'"{name}"\s*:\s*"((?:[^"\\]|\\.)*)', body))}
+    if not lengths:
+        return None
+    longest = max(lengths, key=lambda name: lengths[name])
+    return f'"{longest}" was long. Keep it to one or two short sentences'
+
+
+def skip_reason(reason: str | None, reply: str | None, switches: Mapping[str, bool] | None = None,
+                thinking: str | None = None) -> str | None:
     """The reason a skipped turn is worded by in the turn history and the reflection's account:
     ``not_json:broken`` for one object with a syntax error, ``not_json:several`` for objects one after
     the other, ``extra_field:<what>`` with ``field_problem``'s words (WP7.42) and likewise
-    ``missing_field:<what>`` and ``no_actions:<what>`` (``reply_problem``, WP7.49), else ``reason`` as it
-    is. The turn record keeps the plain code."""
+    ``missing_field:<what>``, ``no_actions:<what>`` (``reply_problem``, WP7.49) and ``bad_button:<what>``,
+    ``truncated:<what>`` with ``cut_off_problem``'s words (WP8.59), else ``reason`` as it is. The turn record
+    keeps the plain code."""
+    if reason == "truncated":
+        problem = cut_off_problem(reply, thinking)
+        return f"truncated:{problem}" if problem else reason
     if reason in NAMED_PROBLEMS and reply:
         problem = reply_problem(reply, reason, switches)
         return f"{reason}:{problem}" if problem else reason
@@ -1510,22 +1565,27 @@ _SHAPE_REFLECTION = (
 )
 
 
-def _first_sentence(error: InvalidReply) -> str:
+def _first_sentence(error: InvalidReply, reply: str | None = None, thinking: str | None = None) -> str:
     if error.reason == "truncated":
+        problem = cut_off_problem(reply, thinking)
+        if problem:
+            return f"Your last reply was cut off before it finished, so it could not be used: {problem}"
         return "Your last reply was cut off before it finished, so it could not be used; keep the reasoning to one or two sentences"
     return f"Your last reply was not valid: {error.message}"
 
 
 def skipped_turn_text(reason: str | None, *, history: bool = False, reply: str | None = None,
-                      switches: Mapping[str, bool] | None = None) -> str:
+                      switches: Mapping[str, bool] | None = None, thinking: str | None = None) -> str:
     """The sentence that tells the model its turn was skipped (nothing was pressed), worded for the cause:
     a server that did not answer is not the model's fault; a reply that was not JSON alone says what to
     do; any other reason code is named. ``thinking_cut`` (the loop's code for hidden thinking that ran
     too long, on the retry without thinking too) says so, since what ran long was not the reply.
     ``history`` words it for a line of the turn history ("Your reply" for "Your last reply").
 
-    For ``extra_field``, ``missing_field`` and ``no_actions`` (or ``<code>:<what>`` from ``skip_reason``)
-    it names the field and where (``reply_problem``; WP7.42, WP7.49).
+    For ``extra_field``, ``missing_field``, ``no_actions`` and ``bad_button`` (or ``<code>:<what>`` from
+    ``skip_reason``) it names the field or the button and where (``reply_problem``; WP7.42, WP7.49, WP8.59).
+    For ``truncated`` it says what was long, from ``reply`` and the hidden ``thinking`` before it
+    (``cut_off_problem``, WP8.59).
 
     For ``not_json``, ``reply`` (the text of the last call) lets it say what was wrong: one object with
     a syntax error, or objects one after the other (``json_problem``); prose around the JSON keeps the
@@ -1550,6 +1610,9 @@ def skipped_turn_text(reason: str | None, *, history: bool = False, reply: str |
     elif reason == "recall_only":
         text = ("Your last reply only asked to recall entries and sent no action, so nothing was pressed. "
                 'Recall is a field of the reply; the actions to play go in "actions".')
+    elif reason.partition(":")[0] == "truncated" and \
+            (problem := (reason.partition(":")[2] or cut_off_problem(reply, thinking))):
+        text = f"Your last reply was cut off before it finished, so nothing was pressed: {problem}."
     elif reason == "truncated":
         text = "Your last reply was cut off before it finished, so nothing was pressed. Keep the reasoning short."
     elif reason.partition(":")[0] in NAMED_PROBLEMS and \
@@ -1574,8 +1637,10 @@ def recall_cut_text(sent: int, kept: int) -> str:
 
 
 def retry_message(error: InvalidReply, *, knowledge: bool = False, side_goals: bool = False, pathfinder: bool = False,
-                  menu_choice: bool = False, naming: bool = False) -> str:
-    """Two plain sentences to send back to the model on its single retry.
+                  menu_choice: bool = False, naming: bool = False, reply: str | None = None,
+                  thinking: str | None = None) -> str:
+    """Two plain sentences to send back to the model on its single retry. ``reply`` and ``thinking`` (the
+    refused call's) let a cut-off reply be told what was long (``cut_off_problem``).
     With ``knowledge`` the shape names the knowledge-base fields instead of ``note``
     (and ``side_goals`` with that switch); with ``pathfinder`` it names the ``walk_to`` and ``go_to``
     items too; with ``naming`` the ``type`` item."""
@@ -1589,16 +1654,16 @@ def retry_message(error: InvalidReply, *, knowledge: bool = False, side_goals: b
     if naming:
         walk = (walk.removesuffix(" items") + ' or {"type": "NAME"} items') if walk else ', {"type": "NAME"} items'
     return (
-        f"{_first_sentence(error)}. Reply again with only one JSON object shaped like {shape}, "
+        f"{_first_sentence(error, reply, thinking)}. Reply again with only one JSON object shaped like {shape}, "
         f"using buttons A, B, UP, DOWN, LEFT, RIGHT, START or SELECT{walk} and at most "
         f"{MAX_PRESSES_PER_TURN} presses in total."
     )
 
 
-def retry_reflection_message(error: InvalidReply) -> str:
+def retry_reflection_message(error: InvalidReply, reply: str | None = None, thinking: str | None = None) -> str:
     """The retry message for a reflection reply, which has no actions."""
     return (
-        f"{_first_sentence(error)}. Reply again with only one JSON object shaped like {_SHAPE_REFLECTION}, "
+        f"{_first_sentence(error, reply, thinking)}. Reply again with only one JSON object shaped like {_SHAPE_REFLECTION}, "
         f"with at most {MAX_GOALS} goals and {MAX_REMEMBER} remember items, and no actions."
     )
 

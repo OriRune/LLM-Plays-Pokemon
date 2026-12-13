@@ -417,6 +417,8 @@ def test_the_a_note_agrees_with_next_to_you(monkeypatch):
             assert note.startswith("Nothing to interact with: "), (cell, direction, note)
             if word in uses:
                 assert uses[word] in note and direction.upper() in note, (cell, direction, word, note)
+            elif cell == "X":       # its legend's words (WP8.59)
+                assert "stand on it and press DOWN" in note, (cell, direction, word, note)
             else:
                 assert "press" not in note, (cell, direction, word, note)
     # T2152: on the exit mat (30,62) of Viridian Forest, facing its way out

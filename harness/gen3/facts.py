@@ -670,6 +670,12 @@ def fingerprint(facts: Facts, frame=None, boulders=()) -> str:
       touched when this case applies.
     - ``boulders``: the tiles of the boulders on the map now (``actions.boulder_tiles``), when there are any, so a
       push changes the situation (WP7.76); nothing is added on a map without them.
+    - ``c:``: what a repeated action can have changed for good (WP8.59, ``_changed_state``): the party's experience,
+      the bag's contents, the number of species owned and, in the Safari Zone, the balls and steps left. A Safari Ball
+      changes none of the rest, so every third ball was told "You have been in this exact situation 3 times recently
+      ... Try something different" and the model threw a rock instead, 7 of 7 times (GPT-6.1 Terra, T17485-17597).
+    - a menu whose entries the reader cannot list (a question with no cursor in its text: the island harbours' ferry
+      list) also gets the picture's digest, since its text is the same on every page (Terra T21657).
     """
     m = facts.mode_state
     s = facts.snapshot
@@ -683,9 +689,29 @@ def fingerprint(facts: Facts, frame=None, boulders=()) -> str:
     elif m.mode != OVERWORLD and m.detail not in _TRANSIENT and frame is not None:
         image = frame() if callable(frame) else frame
         parts.append("f:" + _frame_digest(image))
+    if (m.text is not None and not m.text_printing and m.waiting_for == "menu" and frame is not None
+            and not any(line.startswith("> ") for line in m.text.splitlines())):
+        parts.append("f:" + _frame_digest(frame() if callable(frame) else frame))
+    changed = _changed_state(facts)
+    if changed:
+        parts.append("c:" + changed)
     if boulders:
         parts.append("o:" + ";".join(f"{x},{y}" for x, y in sorted(boulders)))
     return "|".join(parts)
+
+
+def _changed_state(facts: Facts) -> str:
+    """What an action can have changed for good, for ``fingerprint``: a situation that comes back after a battle
+    that gave experience, an item used or gained, a new species owned or a Safari Ball thrown is not the same one.
+    Left out: flags (the Strength flag is set and cleared at every boulder), vars, money, HP and PP (a Pokémon
+    loses HP to every fight of a real loop). "" on a lag frame."""
+    parts = [t for t in sorted(facts.progress) if t.startswith(("exp:", "bag:"))]
+    if parts:
+        parts.append(f"own:{facts.snapshot.dex_owned}")
+    safari = facts.data.get("safari")
+    if safari is not None:
+        parts.append(f"safari:{safari['balls']},{safari['steps']}")
+    return ";".join(parts)
 
 
 # --------------------------------------------------------------------------------------

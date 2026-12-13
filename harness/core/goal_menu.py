@@ -72,6 +72,8 @@ class Candidate:
     """Names that make it a duplicate when a goal holds one."""
     goes_to: bool = False
     """It goes to a place as a whole, with no coordinate."""
+    last: bool = False
+    """Offered only when no other candidate is (WP8.59; Gen 3: a patch of floor not walked in a small room)."""
 
     @classmethod
     def from_json(cls, data: Mapping[str, Any]) -> "Candidate | None":
@@ -86,7 +88,7 @@ class Candidate:
                    data.get("coord") if isinstance(data.get("coord"), str) else None,
                    reachable if isinstance(reachable, bool) else None,
                    tuple(str(c) for c in covers if isinstance(c, str)) if isinstance(covers, (list, tuple)) else (),
-                   bool(data.get("goes_to")))
+                   bool(data.get("goes_to")), bool(data.get("last")))
 
 
 @dataclass(frozen=True)
@@ -141,12 +143,15 @@ def _dup_of_candidate(c: Candidate, o: Candidate) -> str | None:
 def choose_candidates(pool: Iterable[Candidate], prompt_text: str, held: Sequence[HeldGoal],
                       limit: int = MAX_CANDIDATES) -> tuple[list[Candidate], list[dict[str, str]]]:
     """The first ``limit`` of ``pool`` whose source is in ``prompt_text``, that duplicate no held goal and no
-    candidate kept before them; and why each other one was dropped."""
+    candidate kept before them; and why each other one was dropped. One marked ``last`` comes after the others and
+    is kept only when none of them is."""
     kept: list[Candidate] = []
     dropped: list[dict[str, str]] = []
-    for c in pool:
+    for c in sorted(pool, key=lambda c: c.last):
         why = None
-        if c.source not in prompt_text:
+        if c.last and kept:
+            why = "offered only when nothing else is"
+        elif c.source not in prompt_text:
             why = "its source is not in the prompt"
         elif c.reachable is False:
             why = "no way to it"
