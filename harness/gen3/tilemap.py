@@ -2378,6 +2378,11 @@ def _ray_lines(tm: TileMap, marked: dict[Thing, str], notes: MapNotes | None = N
     px, py = tm.player
     lines = ["Straight lines from you (1 step away is the tile next to you):"]
     for direction in ("up", "down", "left", "right"):
+        if tm.under == PRESS_WARP and tm.press.get((px, py)) == direction:
+            # as "Next to you" says (WP7.78, item 46: "left: blocked 1 step away (9,2)" beside "left (9,2) way out")
+            lines.append(f"{direction}: the way out, from the {'stairs' if (px, py) in tm.stairs else 'exit mat'} you "
+                         "stand on")
+            continue
         dx, dy = DIRECTIONS[direction]
         runs: list[list] = []          # [word, first step, last step, last tile]
         end = None
@@ -2651,6 +2656,21 @@ def _waterfall_sentence(x: int, y: int, way: str, entered: bool) -> str:
     return f"A waterfall {way} at ({x},{y}): its current pushes anyone who swims onto it down (south), so it cannot be swum up."
 
 
+def _entered_from(g: FieldGrid, x: int, y: int) -> str:
+    """" Step onto it from (2,6) with LEFT." for stairs, an entrance or a mat on another level than the ground beside
+    it: the neighbours a step onto it can be taken from, on ground that joins levels (elevation 0) or its own (WP7.78,
+    item 41: a Pokémon Center's side stairs (1,6), pressed at from (1,5) and (1,7), Ornith T253 to T267); else ""."""
+    if g.classify(x, y, g.elevation(x, y))[0] not in (STEP_WARP, PRESS_WARP):
+        return ""
+    ways = []
+    for d, (dx, dy) in DIRECTIONS.items():
+        n = (x - dx, y - dy)
+        level = g.elevation(*n)
+        if level in (0, g.elevation(x, y)) and g.classify(*n, level)[0] in (OPEN, GRASS) and not g.closed_between(n, d):
+            ways.append(f"from ({n[0]},{n[1]}) with {d.upper()}")
+    return f" Step onto it {' or '.join(ways)}." if ways else ""
+
+
 def blocked_note(bridge, profile, direction: str, mode_state=None, *, target: bool = False,
                  names: dict | None = None, entered: bool = False) -> str | None:
     """One plain sentence on what stands on the tile the player tried to enter by pressing
@@ -2726,7 +2746,7 @@ def blocked_note(bridge, profile, direction: str, mode_state=None, *, target: bo
             # surfer, and on foot the model tried Surf on it ("No SURFING here!", terra T3217 to T3236)
             text = f"Rocks in the water {'are' if target else 'are in the way'} at ({x},{y}): nobody can swim or walk there."
         elif g.classify(x, y, 0)[0] != BLOCKED:      # open to a player on any level but this one
-            text = f"The tile at ({x},{y}) is on another level: you cannot step onto it from here."
+            text = f"The tile at ({x},{y}) is on another level: you cannot step onto it from here." + _entered_from(g, x, y)
         else:
             clause = _look_clause(tm.looks.get((x, y)), SIDE[direction])
             text = (f"The tile at ({x},{y}) is blocked ({LOOK if clause else '#'} on the map): it cannot be walked on."

@@ -22,6 +22,7 @@ from tools.build_wp776_fixtures import DROP, logged  # noqa: E402
 _RUNS = ROOT / "runs" if (ROOT / "runs").is_dir() else ROOT.parents[2] / "runs"     # a worktree has no runs/
 TERRA = _RUNS / "20261212-224510_gpt-6.1-terra_resume_full" / "trial_1"
 LUNA = _RUNS / "20261213-110318_gpt-6-luna_resume_full" / "trial_1"
+ORNITH = _RUNS / "20261213-002058_Ornith-1.5-9B-Q4_K_M_open_run_text_only" / "trial_1"
 OUT = ROOT / "tests" / "fixtures" / "wp778"
 
 # name, trial, checkpoint, first turn played, last turn played (last < first: the checkpoint as it is)
@@ -42,6 +43,8 @@ FIXTURES = (
     ("water_path_21776", TERRA, "turn_021750", 21751, 21776),
     # item 55: Route 17's foot, two turns before the slope is ridden up over the north edge
     ("route17_18030", TERRA, "turn_018000", 18001, 18030),
+    # item 41: a Pokémon Center 1F, whose side stairs (1,6) are entered from (2,6) only
+    ("center_250", ORNITH, "turn_000250", 0, -1),
     # item 74: Victory Road 1F with a boulder pushed onto its exit mat (11,20)
     ("vroad_47100", LUNA, "turn_047100", 0, -1),
 )

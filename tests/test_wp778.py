@@ -224,8 +224,8 @@ def test_rom_icefall_lanes_slide_as_planned(adapter, tmp_path):
     _resume(adapter, tmp_path, "icefall_18977")
     assert adapter._reading[0].place == "Icefall Cave - B1F (north part)"
     r, o = _act(adapter, {"walk_to": [10, 14]})
-    assert r.feedback == ("No way to (10,14) was found from here: that tile can be stood on, but nothing on this map "
-                          "connects it to where you are. (10,14) is in the south-east part of this place: no way you "
+    assert r.feedback == ("No way to (10,14) was found from here: that tile cannot be stood on, and no tile "
+                          "next to it can be reached from here. (10,14) is in the south-east part of this place: no way you "
                           "have used reaches the south-east part.")
     r, o = _act(adapter, {"walk_to": [14, 3]}, {"button": "DOWN"})
     assert r.feedback == "Walked 8 steps to (14,3), then stepped onto the ice at (14,4) and slid down to (14,13)."
@@ -446,3 +446,34 @@ def test_the_ledges_of_a_walk_that_changed_place_name_theirs():
     assert _ledge_sentences([w, other], "Route 5") == [
         "On the way you jumped down the ledge at (20,36) in Cerulean City: it can only be jumped down from above.",
         "On the way you jumped down the ledges at (5,5) and (5,7): a ledge can only be jumped down from above."]
+
+
+# ---- 41 and 46: side stairs -------------------------------------------------------------------------------------------
+
+@pytest.mark.rom
+def test_rom_the_straight_lines_name_the_way_out_stood_on(adapter):
+    """Every game's first stairs (2F to 1F of the player's house): standing on them, the straight lines said "left:
+    blocked 1 step away (9,2)" beside "Next to you: ... left (9,2) way out" (80 of 300 E4B turns, Dec 13)."""
+    from harness.gen3.scenarios import find_scenario
+    adapter.start(find_scenario("S1"), 0)
+    adapter.observe()
+    _act(adapter, {"walk_to": [10, 2]})
+    r, o = _act(adapter, {"go_to": "your house 2F"})
+    assert o.location.endswith("2F"), r.feedback
+    assert "left (9,2) way out (from the stairs you stand on)" in o.map_text
+    assert "\nleft: the way out, from the stairs you stand on\n" in o.map_text
+
+
+@pytest.mark.rom
+def test_rom_stairs_on_another_level_say_where_they_are_entered_from(adapter, tmp_path):
+    """Ornith 9B, Dec 13, T253 to T267, a Pokémon Center's side stairs (1,6): "on another level: you cannot step onto
+    it from here", and not from where."""
+    _resume(adapter, tmp_path, "center_250")
+    _act(adapter, {"button": "B"})
+    _act(adapter, {"walk_to": [1, 7]})
+    r, o = _act(adapter, {"button": "UP"})
+    note = "The tile at (1,6) is on another level: you cannot step onto it from here. Step onto it from (2,6) with LEFT."
+    assert r.blocked_note == note
+    _act(adapter, {"walk_to": [2, 6]})
+    r, o = _act(adapter, {"button": "LEFT"})
+    assert o.location.endswith("Pokémon Center 2F")
