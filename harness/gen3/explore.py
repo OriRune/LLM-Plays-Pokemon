@@ -592,9 +592,9 @@ Tunnel without Flash) only the lit tiles are seen (``_see_dark``), a side is kno
 its end, and the views the target reckons with are that small (``MapMemory.dark``, ``_view``). The planner's
 walks then go only over ground seen (``WayReader.read(seen=...)``, ``pathfind.Terrain.seen``), so the ways,
 step counts, "no way found" marks and the target never tell of ground the dark hid; ground not seen counts
-for a side where it lies beside a tile the walks reach (``_dark_edge``), any reachable tile may name a side
-(it is often one step away), and which sides a walk could bring into view is not judged (``_sides_in_view``
-gives all four). A memory of a place saved dark before WP7.62 had the whole window marked seen in the dark:
+for a side where it lies beside a tile the walks reach (``_dark_edge``), a reachable tile names a side only
+when its light reaches that side's end (``_end_in_view``, WP7.76; it is often one step away), and which sides a
+walk could bring into view is not judged (``_sides_in_view`` gives all four). A memory of a place saved dark before WP7.62 had the whole window marked seen in the dark:
 at its first dark reading it is cut back to the light around every tile stood on (``_relight``). Flash lights
 the place: from then on its readings are the whole screen again (``dark`` 0).
 
@@ -3667,6 +3667,26 @@ def _sides_in_view(m: MapMemory, reach) -> set[str]:
     return out
 
 
+def _end_in_view(m: MapMemory, side: str, t: tuple[int, int]) -> bool:
+    """The view from ``t`` (``_view``: the light, while ``m`` is dark) shows the end of ``side``: a tile past the
+    edge, or its last row or column where no map connects (``_sides_in_view``'s rule, for one tile).
+
+    Since WP7.76 a side is named in the dark only from such a tile. Before, any tile beside unseen ground could
+    name it, and the light a tile around the player showed only the next strip of rock: in Rock Tunnel B1F (the
+    Terra game of Dec 12, 2026, T15087 to T15484) "The north side of this place has not been seen: (22,11), 33
+    steps from here, brings more of it into view." led to (22,11), whose light showed the wall above it, and the
+    line moved on to (24,11), 2 steps away, then the next tile, for about 400 turns."""
+    v_left, v_right, v_up, v_down = _view(m)
+    x, y = t
+    if side == "up":
+        return y - v_up <= (0 if "up" in m.closed else -1)
+    if side == "down":
+        return y + v_down >= (m.height - 1 if "down" in m.closed else m.height)
+    if side == "left":
+        return x - v_left <= (0 if "left" in m.closed else -1)
+    return x + v_right >= (m.width - 1 if "right" in m.closed else m.width)
+
+
 def _unseen_sides(m: MapMemory, reach: set[tuple[int, int]] | dict) -> dict[str, set[tuple[int, int]]]:
     """The ground of ``m`` not seen yet, by side: each tile of the map not seen that lies beyond the
     seen tiles of its column (north or south) or of its row (west or east), given to the side whose
@@ -4174,7 +4194,8 @@ class _Finder:
         if only is not None:
             side, t = only
             steps = self.walk(t)
-            if steps is None or not self.clear(t, steps) or not self.window(side).count(*t):
+            if steps is None or not self.clear(t, steps) or not self.window(side).count(*t) \
+                    or (self.m.dark and not _end_in_view(self.m, side, t)):
                 return None
             return self._side_pick(side, t, steps, part)
         for side in _sides_by_size(self.sides(), self.m):
@@ -4194,6 +4215,8 @@ class _Finder:
                 gain = win.count(*t)
                 if gain < win.least or not self.clear(t, steps):
                     continue
+                if self.m.dark and not _end_in_view(self.m, side, t):
+                    continue        # WP7.76: in the dark only a tile whose light reaches the side's end shows it
                 # in the dark (WP7.62) the light shows a tile or so: the edge of it is often a step away
                 if steps >= TARGET_MIN_STEPS or (edge is not None and edge.count(*t)) or self.m.dark:
                     cands.append((steps, -gain, t[1], t[0]))
@@ -4318,7 +4341,9 @@ class _Finder:
         through = f"through {words}, {walk}, {_use_words(link.kind, press)}"
         if n > 1:
             through = f"{n} exits away, first {through}"
-        text = f"Nothing left here. In {_parts.unit_name(self.ex, o, part, self.short)} ({through}): {left}."
+        # in the dark the light shows too little to name a side here (WP7.76, ``_end_in_view``)
+        lead = "Nothing left here that the light shows" if self.m.dark else "Nothing left here"
+        text = f"{lead}. In {_parts.unit_name(self.ex, o, part, self.short)} ({through}): {left}."
         return _Pick(4, o.key, way.stand, walked, text, press)
 
     def way_out_in(self, key: str) -> bool:
@@ -4370,7 +4395,8 @@ class _Finder:
                 if _edge_seen(o, side) or _small_side(sides[side], o) != small:
                     continue      # only a part of it left: nothing to go there for (WP7.31)
                 win = _Window(o, sides[side])
-                if not self.done(o.key, 2, side) and any(win.count(*t) >= win.least for t in stand):
+                if not self.done(o.key, 2, side) and any(win.count(*t) >= win.least
+                                                         and (not o.dark or _end_in_view(o, side, t)) for t in stand):
                     return 2, f"the {SIDE_WORDS[side]} side has not been seen"
             return None
 

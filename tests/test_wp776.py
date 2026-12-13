@@ -148,3 +148,34 @@ def test_rom_ground_opened_before_a_battle_is_told(adapter, tmp_path):
     r = _act(adapter, [{"button": "LEFT"}, {"walk_to": [34, 9]}])
     assert "a battle started (wild Onix Lv 45)" in r.feedback, r.feedback
     assert "Before the battle, the ground changed here: (13,10..11) are open now." in r.feedback, r.feedback
+
+
+# ---- 30: sides in the dark -------------------------------------------------------------------------------------------
+
+def test_in_the_dark_only_a_tile_whose_light_reaches_the_edge_shows_a_side():
+    from harness.gen3.explore import _end_in_view
+    m = _memory("1.82", "Rock Tunnel - B1F", 40, 36)
+    m.dark = 1
+    m.closed = {"up", "down", "left", "right"}
+    assert not _end_in_view(m, "up", (22, 11))
+    assert _end_in_view(m, "up", (22, 1)) and not _end_in_view(m, "up", (22, 2))
+    assert _end_in_view(m, "down", (5, 34)) and _end_in_view(m, "right", (38, 5)) and _end_in_view(m, "left", (1, 5))
+    m.dark = 0          # lit: the whole screen (5 tiles up)
+    assert _end_in_view(m, "up", (22, 5)) and not _end_in_view(m, "up", (22, 6))
+
+
+@pytest.mark.rom
+@pytest.mark.parametrize("name, logged", [
+    ("terra_rock_15232", "The north side of this place has not been seen: (22,11), 33 steps from here"),
+    ("terra_rock_15249", "The north side of this place has not been seen: (26,4), 2 steps from here"),
+])
+def test_rom_no_side_is_named_from_where_the_dark_hides_it(adapter, tmp_path, name, logged):
+    """Terra T15233 and T15250, Rock Tunnel B1F without Flash ("It is dark here: you can see only about 1 tile around
+    you."): the logged lines named the north side from (22,11) and (26,4), whose light showed only the rock above
+    them, and the line moved on a tile or two each time (about 28 such lines, a 400-turn stall)."""
+    o = _resume(adapter, tmp_path, name)
+    assert o.map_memory_text.startswith("It is dark here")
+    assert not o.target_text.startswith(logged.split(":")[0])
+    assert "side of this place has not been seen" not in o.target_text.split(". In ")[0], o.target_text
+    assert o.target_text.startswith("Nothing left here that the light shows. In Route 10 - Pokémon Center 1F"), \
+        o.target_text

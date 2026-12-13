@@ -207,9 +207,9 @@ def test_the_memory_sees_only_what_was_lit_and_walks_keep_to_it(adapter, bridge)
     m = adapter.explorer.maps["1.81"]
     assert m.dark == 1 and m.seen == {(34 + dx, 15 + dy) for dx, dy in NINE}
     assert "Not seen yet: how far this place goes to the north, south, west and east." in o.explored_text
-    # the target names a tile seen, at the edge of the light
-    assert o.target_text is not None and "side of this place has not been seen" in o.target_text
-    assert any(f"({x},{y})" in o.target_text for x, y in m.seen)
+    # WP7.76: no side is named from a tile whose light cannot reach that side's end (it had named the edge of the
+    # light, and in Terra's Rock Tunnel B1F the line moved a tile or two at a time for about 400 turns)
+    assert o.target_text is None or "side of this place has not been seen" not in o.target_text
     # a walk to a tile never seen: nothing pressed, nothing said of what is there
     r, o = _act(adapter, {"walk_to": [40, 15]})
     assert r.feedback == "(40,15) has not been seen: it is dark here, and a walk goes only over ground you have seen."
@@ -240,8 +240,11 @@ def test_an_old_memory_of_the_dark_is_cut_back_and_the_target_stays_here(adapter
     for x, y in m.seen:
         assert any(abs(x - sx) <= 1 and abs(y - sy) <= 1 for sx, sy in m.stood)
     assert "cracked rock" not in o.explored_text
-    assert o.target_text == ("The west side of this place has not been seen: (26,12), 1 step from here (west of "
-                             "you), brings more of it into view.")
+    # WP7.76: no side of B1F is named in the dark from where the light cannot reach its end; 1F's memory was not
+    # read dark since WP7.62, so its south side still counts as the whole screen would show it
+    assert o.target_text == ("Nothing left here that the light shows. In Rock Tunnel - 1F (west part) (through the "
+                             "stairs or entrance at (27,12), 1 step from here to (27,13) (south of you), then step UP "
+                             "onto it): the south side has not been seen.")
 
 
 @pytest.mark.rom
