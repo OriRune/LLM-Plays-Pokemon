@@ -627,7 +627,7 @@ def _frame_digest(image) -> str:
     return _digest(bytes(v >> FRAME_SHIFT for v in small.tobytes()))
 
 
-def fingerprint(facts: Facts, frame=None) -> str:
+def fingerprint(facts: Facts, frame=None, boulders=()) -> str:
     """A string that is equal on two turns only if the model is in the same situation.
 
     Always: map, tile, facing, and the mode detail. Then, by what is on screen:
@@ -640,6 +640,8 @@ def fingerprint(facts: Facts, frame=None) -> str:
       trainer card, unknown screens, level-up box): a coarse digest of ``frame`` (see
       ``_frame_digest``), because nothing else tells them apart. ``frame`` is a PIL image or a callable returning one; it is only
       touched when this case applies.
+    - ``boulders``: the tiles of the boulders on the map now (``actions.boulder_tiles``), when there are any, so a
+      push changes the situation (WP7.76); nothing is added on a map without them.
     """
     m = facts.mode_state
     s = facts.snapshot
@@ -653,6 +655,8 @@ def fingerprint(facts: Facts, frame=None) -> str:
     elif m.mode != OVERWORLD and m.detail not in _TRANSIENT and frame is not None:
         image = frame() if callable(frame) else frame
         parts.append("f:" + _frame_digest(image))
+    if boulders:
+        parts.append("o:" + ";".join(f"{x},{y}" for x, y in sorted(boulders)))
     return "|".join(parts)
 
 

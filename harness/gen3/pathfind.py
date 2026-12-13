@@ -1193,32 +1193,36 @@ def push_clears(terrain: Terrain, start: tuple[int, int], elevation: int, boulde
     Road 1F the boulder at (4,12) can only be pushed into (4,11), where it closes the same gap."""
     original = terrain.bodies
     try:
-        queue = [(boulder.current, tuple(start), elevation, 0)]
+        queue = [(boulder.current, tuple(start), elevation, boulder.elevation, 0)]
         seen = {(boulder.current, tuple(start))}
         while queue:
-            q, p, e, n = queue.pop(0)
+            q, p, e, be, n = queue.pop(0)
             for d in ORDER:
                 dx, dy = DIRECTIONS[d]
                 behind, ahead = (q[0] - dx, q[1] - dy), (q[0] + dx, q[1] + dy)
                 if not terrain.inside(*behind) or not terrain.inside(*ahead) or terrain.closed(q, d) \
                         or terrain.closed(behind, d):
                     continue
-                cls, press = terrain.tile(ahead[0], ahead[1], boulder.elevation or e)
+                # the boulder's own level, as the game keeps it (WP7.76): 0 on an elevation-0 tile, where nothing
+                # mismatches; it had been taken as the player's, so the boulder on Victory Road 1F's ramp (7,16)
+                # "could not be pushed" off the way, and the next turns pushed it twice and walked through (Luna T39302)
+                cls, press = terrain.tile(ahead[0], ahead[1], be)
                 if cls not in _STAND or cls == PRESS_WARP or terrain.spin(*ahead) is not None \
                         or any(ahead in (b.current, b.previous) for b in others):
                     continue
-                here = Body(q, q, boulder.elevation, gfx=BOULDER_GFX)
+                here = Body(q, q, be, gfx=BOULDER_GFX)
                 terrain.bodies = others + (here,)
                 if behind != p and (target_kind(terrain, behind, e) != "arrive"
                                     or _search(terrain, p, e, behind, None, None) is None):
                     continue
                 e2 = next_elevation(terrain, q, e)
-                terrain.bodies = others + (Body(ahead, ahead, boulder.elevation, gfx=BOULDER_GFX),)
+                be2 = next_elevation(terrain, ahead, be)
+                terrain.bodies = others + (Body(ahead, ahead, be2, gfx=BOULDER_GFX),)
                 if _search(terrain, q, e2, target, None, None) is not None:
                     return True
                 if n + 1 < depth and (ahead, q) not in seen:
                     seen.add((ahead, q))
-                    queue.append((ahead, q, e2, n + 1))
+                    queue.append((ahead, q, e2, be2, n + 1))
         return False
     finally:
         terrain.bodies = original

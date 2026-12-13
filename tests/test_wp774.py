@@ -187,8 +187,8 @@ def test_rom_a_failed_walk_names_the_closed_switch_gate_first(adapter, tmp_path)
     assert "Floor switches on the screen: (20,16) not pressed." in o.facts_text
     r = adapter.act([WalkTo(20, 14), WalkTo(20, 11)], auto_advance_text=True, walk_around=WalkAround())
     assert ("then no way to (20,11) was found from here: (12,14..15) are blocked now and close the way (the ground "
-            "there changed); another way is closed too: the boulder at (4,12) closes the way, and pushing it cannot "
-            "clear it.") in r.feedback, r.feedback
+            "there changed); another way is closed too: the boulder at (4,12) closes the way, and no run of up "
+            "to 4 pushes from where you can walk opens it.") in r.feedback, r.feedback
 
 
 @pytest.mark.rom

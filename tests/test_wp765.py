@@ -210,7 +210,9 @@ def test_rom_back_in_1f_the_barrier_is_closed_again(bridge):
     assert "Since you were last here" not in r.feedback      # said once
     assert r.feedback == "Walked 4 steps to (12,17)."
     text = a.observe().map_text
-    assert "y14: open x5; blocked x6; open x7-11; blocked x12-17; open x18-19" in text
+    # the barrier (12,14) is closed; since WP7.76 the level-4 floor past it, which a walk through the boulder at (7,18)
+    # reaches, is drawn as the ground it is (it had read "blocked x12-17")
+    assert "y14: open x5; blocked x6; open x7-11; blocked x12; open x13-15; blocked x16-17; open x18-19" in text
 
 
 @pytest.mark.rom

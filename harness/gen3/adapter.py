@@ -1376,7 +1376,7 @@ class Gen3Adapter:
 
     def fingerprint(self) -> str:
         facts, _ = self.executor.facts()
-        return frame_fingerprint(facts, self.bridge)
+        return frame_fingerprint(facts, self.bridge, self.profile)
 
     def milestones(self) -> list[str]:
         return list(self.tracker.reached)

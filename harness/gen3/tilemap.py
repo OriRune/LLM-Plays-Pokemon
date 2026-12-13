@@ -1404,7 +1404,9 @@ def _levels_reached(g: FieldGrid, cells: list[list[str]], press: dict, stairs: s
     that leaves the screen (onto the elevation-0 tile (7,16) and up), so it was drawn "blocked x12-17"
     while the same turn's walk_to went along it. ``whole`` None (a dark place, where the planner keeps to
     the ground seen, which this module does not know): the screen's tiles only. A level split no walk
-    crosses (a bridge over a path, ground past a boulder) stays as it is. The player's own
+    crosses (a bridge over a path) stays as it is; ground past a boulder (one a walk that goes through the boulders
+    reaches) is drawn as the ground it is since WP7.76: in Victory Road 1F at (7,17) the ray read "b boulder 1 step
+    away (7,16), then blocked 2 steps away (7,15)" and the next press pushed the boulder onto (7,15). The player's own
     four neighbours are never redrawn: they say what the next press does. Changes ``cells``, ``press`` and
     ``stairs`` in place; returns the walks' states ((x, y, level) -> steps) for ``_level_met``, or None
     when no tile was blocked by its level alone."""
@@ -1421,11 +1423,20 @@ def _levels_reached(g: FieldGrid, cells: list[list[str]], press: dict, stairs: s
     bodies = _fixed_bodies(g)
     states = distances(GridTerrain(g, g.xs - 15, g.ys - 14, bodies), g.player, g.player_elevation)
     found = _level_classes(g, far, states)
+    grid, unloaded = g, ()
     if whole is not None and len(found) < len(far):
         # some tile no walk over the screen reaches: walk the whole map (WP7.70)
         grid, unloaded = whole()
         states = distances(GridTerrain(grid, g.xs - 15, g.ys - 14, bodies + unloaded), g.player, g.player_elevation)
         found = _level_classes(g, far, states)
+    if len(found) < len(far):
+        # ground past a boulder (WP7.76): a walk that goes through the boulders on the screen reaches it, so it is
+        # drawn as the ground it is; the boulder itself keeps its mark
+        from harness.gen3.pathfind import BOULDER_GFX
+        loose = tuple(b for b in bodies if b.gfx != BOULDER_GFX) + tuple(unloaded)
+        if len(loose) < len(bodies) + len(unloaded):
+            past = distances(GridTerrain(grid, g.xs - 15, g.ys - 14, loose), g.player, g.player_elevation)
+            found.update(_level_classes(g, [t for t in far if t not in found], past))
     for (x, y), (cls, direction, is_stairs) in found.items():
         cells[y - top][x - left] = cls
         if direction is not None:

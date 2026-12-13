@@ -6302,14 +6302,19 @@ def _one_blocker(what: tuple[str, str], tile: tuple[int, int], memory: "Explorer
 
 
 def boulder_words(tiles) -> str:
-    """``the boulder at (4,12) closes the way, and pushing it cannot clear it`` (WP7.73, ``NoWay`` reason
-    ``boulder``): said of boulders no Strength push moves off the way (``pathfind.push_clears``), in place of
-    "is in the way", which the model had taken for a way past them."""
+    """``the boulder at (4,12) closes the way, and no run of up to 4 pushes from where you can walk opens it``
+    (WP7.73, ``NoWay`` reason ``boulder``): said of boulders no Strength push moves off the way
+    (``pathfind.push_clears``), in place of "is in the way", which the model had taken for a way past them.
+    Since WP7.76 it says what the search tried (``PUSH_DEPTH`` pushes in a row, from tiles a walk reaches) and
+    no more: it had read "pushing it cannot clear it", and on Luna's T39302 the next turns pushed that boulder
+    twice and walked through (the search had taken the boulder's level for the player's)."""
+    from harness.gen3.pathfind import PUSH_DEPTH
     tiles = [t for t in tiles if t is not None]
+    tried = f"no run of up to {PUSH_DEPTH} pushes from where you can walk opens it"
     if len(tiles) == 1:
-        return f"the boulder at ({tiles[0][0]},{tiles[0][1]}) closes the way, and pushing it cannot clear it"
+        return f"the boulder at ({tiles[0][0]},{tiles[0][1]}) closes the way, and {tried}"
     names = [f"({x},{y})" for x, y in tiles]
-    return f"the boulders at {', '.join(names[:-1])} and {names[-1]} close the way, and pushing them cannot clear it"
+    return f"the boulders at {', '.join(names[:-1])} and {names[-1]} close the way, and {tried}"
 
 
 def _across_counter(terrain, start, elevation, target) -> "pathfind.NoWay | None":
@@ -7411,6 +7416,22 @@ def _bag_counts(snap) -> dict[str, int]:
     return counts
 
 
-def frame_fingerprint(facts: Facts, bridge) -> str:
-    """The stuck detector's fingerprint for these facts and the bridge's current picture."""
-    return fingerprint(facts, bridge.frame)
+def frame_fingerprint(facts: Facts, bridge, profile=None) -> str:
+    """The stuck detector's fingerprint for these facts and the bridge's current picture; with ``profile``, in the
+    overworld, also the tiles of the boulders loaded now (``boulder_tiles``, WP7.76)."""
+    boulders = boulder_tiles(bridge, profile) if profile is not None and facts.mode_state.mode == OVERWORLD else ()
+    return fingerprint(facts, bridge.frame, boulders=boulders)
+
+
+def boulder_tiles(bridge, profile) -> tuple[tuple[int, int], ...]:
+    """The map tiles of the active boulder objects (``OBJ_EVENT_GFX_PUSHABLE_BOULDER``) in ``gObjectEvents`` now, for
+    the fingerprint (WP7.76): right after Luna pushed a boulder on Victory Road 1F the nudge said "You have been in
+    this exact situation 3 times recently" (T39356), the boulder's place not being part of the situation."""
+    objects = bridge.read_range(profile.symbol("gObjectEvents"), OBJECT_EVENT_SIZE * OBJECT_EVENTS_COUNT)
+    out = []
+    for k in range(OBJECT_EVENTS_COUNT):
+        base = k * OBJECT_EVENT_SIZE
+        if objects[base + OBJ_FLAGS0] & 1 and objects[base + OBJ_GRAPHICS_ID] == GFX_BOULDER:
+            x, y = struct.unpack_from("<hh", objects, base + OBJ_CURRENT)
+            out.append((x - MAP_OFFSET, y - MAP_OFFSET))
+    return tuple(sorted(out))

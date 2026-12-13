@@ -88,6 +88,10 @@ _OLD_FORMS = [      # new words -> the words logged before WP7.39, in this order
                 r"(?:it|them) again now\."), r"The screen changed after \1, so \2."),
     (re.compile(r": [^:]*? (?:is|are) blocked now and closes? the way \(the ground there changed\); another way is "
                 r"closed too:"), ":"),
+    # WP7.76: what a boulder search tried
+    (re.compile(r"(close?s? the way, and )no run of up to \d+ pushes from where you can walk opens it"),
+     lambda m: m.group(1) + ("pushing them cannot clear it" if m.group(1).startswith("close ") else
+                             "pushing it cannot clear it")),
     # WP7.50: the game moving the player after their last move, and a party fully healed
     (re.compile(r" The game moved you to " + _XY + r"\."), ""),
     (re.compile(r" Your party is fully healed: HP and PP are full and no status conditions are left\."), ""),
