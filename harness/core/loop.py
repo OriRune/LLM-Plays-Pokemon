@@ -737,6 +737,10 @@ class ResumeFrom:
     """The frame count at the checkpoint; the trial's count continues from it."""
     keep_memory: bool = True
     """Keep the adapter's own memory saved with the checkpoint (exploration memory)."""
+    restore: Callable[[Any], None] | None = None
+    """Set only by a faithful continuation (``harness.core.continuation``, WP5.11): called with the loop once
+    the checkpoint and what an ordinary resume keeps are loaded, to put back what it leaves out. None, as in
+    every other resume, changes nothing."""
 
 
 def start_from_checkpoint(adapter: Adapter, path: Path, *, keep_memory: bool = True) -> list[str]:
@@ -1587,6 +1591,8 @@ class _Trial:
                     self.story.load_carried(cp.with_name(cp.name + STORY_SUFFIX), up_to_turn=self.resume.turn)
                 cp = self.resume.checkpoint
                 self.recap.load_carried(cp.with_name(cp.name + RECAP_SUFFIX), up_to_turn=self.resume.turn)
+            if self.resume.restore is not None:
+                self.resume.restore(self)
         self.result.first_turn = first
         watch_scenario(self.adapter, self.scenario)
         self._note_milestones(first - 1)
