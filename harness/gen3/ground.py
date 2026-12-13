@@ -166,6 +166,10 @@ class GroundWatch:
         self._pending: tuple[str, object] | None = None
         """A map entered in an act that ended where its blocks could not be read (a wild battle on the first step):
         (its key, its record before), told at the first act that ends on its field."""
+        self._first: Ground | None = None
+        self._last: Ground | None = None
+        """The first and the last readings of the field in the current act (WP7.76): an act that ends in a battle
+        ends where the blocks cannot be read, and the change is told from its last field reading."""
 
     # -- the record of each map ---------------------------------------------------------------
 
@@ -183,6 +187,9 @@ class GroundWatch:
         g = read_ground(self.bridge, self.profile, mode_state)
         if g is None:
             return None
+        if self._first is None:
+            self._first = g
+        self._last = g
         live = getattr(self.memory, "live", None)
         if live is not None:
             live(g.key)          # ObjectState: rows, or None when they are the layout's
@@ -204,6 +211,7 @@ class GroundWatch:
     # -- an act ----------------------------------------------------------------------------------
 
     def begin(self, mode_state=None) -> None:
+        self._first = self._last = None
         self._start = self.note(mode_state)
         self._start_key = self._key_now()
         self._before = dict(self._records())
@@ -232,4 +240,19 @@ class GroundWatch:
                 return None          # told once the field shows again
             self._pending = None
             return since_sentence(self._old_rows(pkey, record), end)
+        if end is None and self._last is not None:
+            # the act ended where the blocks cannot be read (a battle): the change up to its last field reading
+            # (WP7.76; Luna T36842 pushed a boulder onto Victory Road 2F's switch and walked into a wild battle, and
+            # the opened ground was never told: the next act began with it open)
+            said = changed_sentence(self._start or self._first, self._last)
+            if said and self._in_battle():
+                said = "Before the battle, t" + said[1:]
+            return said
         return changed_sentence(self._start, end)
+
+    def _in_battle(self) -> bool:
+        from harness.gen3.mode import BATTLE, read_mode       # mode imports tilemap; kept local
+        try:
+            return read_mode(self.bridge, self.profile).mode == BATTLE
+        except Exception:  # noqa: BLE001 - a made-up bridge (tests)
+            return False
