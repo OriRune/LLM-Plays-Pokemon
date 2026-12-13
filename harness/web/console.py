@@ -166,6 +166,8 @@ class TurnInfo:
     intervention: str | None
     reflection: str | None  # its trigger, when a reflection followed the turn
     extra: dict[str, Any] = field(default_factory=dict)  # SMALL_EXTRA_KEYS only
+    side: list[tuple[str, dict[str, Any]]] = field(default_factory=list)
+    """The calls that were not play calls (``side_calls``: reflection, goal menu, ladder), by kind (WP8.58)."""
 
     def marks(self) -> list[str]:
         """Short tags for the turn list."""
@@ -204,6 +206,44 @@ def _cost(record: TurnRecord) -> list[float]:
     return out
 
 
+SIDE_CALLS = (("reflection", "reflection"), ("goal_menu", "goal menu"), ("ladder", "ladder"))
+"""Calls a turn's record carries besides its play calls, each logged in its own ``extra`` key with its token
+counts, and added by the loop to the record's totals: ``(key, kind)``."""
+_NUMBERS = ("prompt_tokens", "completion_tokens", "latency_s", "cached_tokens")
+
+
+def side_calls(record: TurnRecord) -> list[tuple[str, dict[str, Any]]]:
+    """``(kind, numbers)`` for each call of the turn that was not a play call (``SIDE_CALLS``), as its own
+    ``extra`` entry logged it (WP8.58)."""
+    out = []
+    for key, kind in SIDE_CALLS:
+        data = record.extra.get(key)
+        if isinstance(data, dict) and (data.get("prompt_tokens") is not None or data.get("latency_s") is not None):
+            out.append((kind, {k: data.get(k) for k in _NUMBERS}))
+    return out
+
+
+def play_calls(record: TurnRecord) -> list[dict[str, Any] | None]:
+    """The turn's play calls (``records.record_calls``) with the side calls' numbers taken off the last one:
+    the record's totals hold every call of the turn, a reflection's, the goal menu's and the ladder's too,
+    and ``record_calls`` gives the last play call what the totals leave, so those calls were counted twice,
+    once as the play call's (WP8.58)."""
+    calls = record_calls(record)
+    side = side_calls(record)
+    if not side or not calls or calls[-1] is None:
+        return calls
+    last = dict(calls[-1])
+    for key in ("prompt_tokens", "completion_tokens", "latency_s"):
+        spent = [d[key] for _, d in side if isinstance(d.get(key), (int, float)) and not isinstance(d.get(key), bool)]
+        if isinstance(last.get(key), (int, float)) and spent:
+            value = last[key] - sum(spent)
+            last[key] = max(0.0, value) if key == "latency_s" else max(0, value)
+    logged = record.extra.get("model_calls")
+    if not (isinstance(logged, list) and logged) and not any(last.get(k) for k in ("prompt_tokens", "completion_tokens")):
+        return calls[:-1]   # no play call at all: the totals were only the side calls'
+    return [*calls[:-1], last]
+
+
 def turn_info(record: TurnRecord, offset: int, length: int) -> TurnInfo:
     manual = record.intervention is not None and record.intervention.kind == "manual"
     refl = record.extra.get("reflection")
@@ -215,12 +255,12 @@ def turn_info(record: TurnRecord, offset: int, length: int) -> TurnInfo:
         turn=record.turn, offset=offset, length=length, time=record.time, mode=record.mode, skipped=record.skipped,
         manual=manual, actions=("human: " if manual else "") + (describe_actions(record) or ("(skipped)" if record.skipped else "-")),
         feedback=record.feedback or "", stop_event=record.stop_event, milestones_new=list(record.milestones_new),
-        changes=record_changes(record), calls=record_calls(record), costs=_cost(record), latency_s=record.latency_s,
+        changes=record_changes(record), calls=play_calls(record), costs=_cost(record), latency_s=record.latency_s,
         prompt_tokens=record.prompt_tokens, completion_tokens=record.completion_tokens, stuck_level=record.stuck_level,
         nudge=bool(record.nudge), invalid_reason=record.invalid_reason, attempts=len(record.attempts),
         intervention=None if record.intervention is None else record.intervention.kind,
         reflection=str(refl.get("trigger") or "reflection") if isinstance(refl, dict) and not refl.get("skipped") else None,
-        extra=extra,
+        extra=extra, side=side_calls(record),
     )
 
 
@@ -805,9 +845,18 @@ def _totals(infos: list[TurnInfo]) -> list[tuple[str, Any]]:
     tin = sum(int(c.get("prompt_tokens") or 0) for c in ok)
     tout = sum(int(c.get("completion_tokens") or 0) for c in ok)
     invalid = sum(1 for c in ok if c.get("invalid_reason"))
+    # The other calls by kind, each counted once (WP8.58: they had also been counted as the play call's).
+    side: list[tuple[str, Any]] = []
+    for _key, kind in SIDE_CALLS:
+        made = [d for t in infos for k, d in t.side if k == kind]
+        if made:
+            sin = sum(int(d.get("prompt_tokens") or 0) for d in made)
+            sout = sum(int(d.get("completion_tokens") or 0) for d in made)
+            side.append((f"{kind} calls", f"{len(made)}, tokens in {sin:,}, out {sout:,}"))
     return [("turns", len(infos)), ("play calls", len(calls)), ("failed calls", sum(1 for c in calls if c is None) or None),
             ("unusable replies", invalid or None), ("skipped turns", sum(1 for t in infos if t.skipped) or None),
-            ("tokens in", f"{tin:,}"), ("tokens out", f"{tout:,}"),
+            ("tokens in" if not side else "play tokens in", f"{tin:,}"),
+            ("tokens out" if not side else "play tokens out", f"{tout:,}"), *side,
             ("model time", f"{sum(lat):,.0f} s" if lat else None),
             ("median s per turn", f"{statistics.median(lat):.1f}" if lat else None),
             ("cost", f"${cost:.4f}" if any(t.costs for t in infos) else None)]
@@ -820,11 +869,10 @@ def tab_model(index: TrialIndex, i: int, record: TurnRecord, live: dict[str, Any
     for k, call in enumerate(info.calls):
         extra = raw[k] if k < len(raw) and isinstance(raw[k], dict) else {}
         rows.append(_call_row("play" if k == len(info.calls) - 1 else "play (not used)", record.turn, call, extra))
-    for key, kind in (("reflection", "reflection"), ("goal_menu", "goal menu"), ("ladder", "ladder"), ("character_sheet", "character")):
+    for key, kind in (*SIDE_CALLS, ("character_sheet", "character")):
         data = record.extra.get(key)
         if isinstance(data, dict) and (data.get("prompt_tokens") is not None or data.get("latency_s") is not None):
-            rows.append(_call_row(kind, record.turn, {"prompt_tokens": data.get("prompt_tokens"), "completion_tokens": data.get("completion_tokens"),
-                                                      "latency_s": data.get("latency_s"), "cached_tokens": data.get("cached_tokens")}, data))
+            rows.append(_call_row(kind, record.turn, {k: data.get(k) for k in _NUMBERS}, data))
     blocks: list[dict[str, Any]] = [table(f"Calls on turn {record.turn}", CALL_COLUMNS, rows)]
     if record.thinking:
         blocks.append(pre("Thinking", record.thinking))
@@ -835,8 +883,8 @@ def tab_model(index: TrialIndex, i: int, record: TurnRecord, live: dict[str, Any
     if i < len(index.infos) - 1:
         blocks.append(kv("The whole trial so far", _totals(index.infos)))
     window = [t for t in index.infos[max(0, i - 29): i + 1]]
-    blocks.append(table("The last 30 turns", ["turn", "calls", "in", "out", "s", "cost"],
-                        [[t.turn, len(t.calls), t.prompt_tokens, t.completion_tokens, _round(t.latency_s, 1),
+    blocks.append(table("The last 30 turns (every call)", ["turn", "calls", "in", "out", "s", "cost"],
+                        [[t.turn, len(t.calls) + len(t.side), t.prompt_tokens, t.completion_tokens, _round(t.latency_s, 1),
                           f"${sum(t.costs):.5f}" if t.costs else ""] for t in reversed(window)],
                         turns=[t.turn for t in reversed(window)]))
     return {"tab": "model", "turn": record.turn, "blocks": blocks}

@@ -118,7 +118,11 @@ def test_the_model_stuck_operator_run_and_story_tabs():
     model = {b.get("title"): b for b in build_tab(index, "model", 8144)["blocks"]}
     calls = model["Calls on turn 8144"]
     assert [r[1] for r in calls["rows"]] == ["play (not used)", "play", "reflection"]
-    assert calls["rows"][1][2] == str(index.record(0).prompt_tokens - (index.record(0).attempts[0].prompt_tokens or 0))
+    # WP8.58: the record's totals hold the reflection's tokens too; the play row no longer counts them again.
+    rec = index.record(0)
+    assert calls["rows"][1][2] == str(rec.prompt_tokens - (rec.attempts[0].prompt_tokens or 0)
+                                      - rec.extra["reflection"]["prompt_tokens"])
+    assert sum(int(r[2] or 0) for r in calls["rows"]) == rec.prompt_tokens
     totals = dict(model["The whole trial so far"]["rows"])
     assert totals["turns"] == "5" and totals["play calls"] == str(sum(len(t.calls) for t in index.infos))
     stuck = {b.get("title"): b for b in build_tab(index, "stuck", 8144)["blocks"]}

@@ -545,6 +545,14 @@ Example of an answer that picks from a menu:
 # One line after the explored area (pathfinder and exploration_map).
 EXPLORED_WALK_LINE = ('You can walk by yourself to any place named here with {"go_to": "name"}, '
                       'and to any tile of this place with {"walk_to": [x, y]}.')
+# The same line when the explored text names a place or part no way the player used reaches (WP8.58: Luna T40674
+# read the plain line beside "Victory Road - 1F (north part: none; not reached by any way you have used)", sent
+# go_to there and was refused). The plain line stays where nothing is so marked, so those prompts are unchanged.
+EXPLORED_WALK_LINE_REACHED = ('You can walk by yourself with {"go_to": "name"} to any place named here that a way '
+                              'you have used reaches, and with {"walk_to": [x, y]} to any tile of this place a walk '
+                              'reaches.')
+_UNREACHED = ("no way you have used reaches", "not reached by any way you have used")
+"""How the explored text marks a place or part no used way reaches (the adapter's words)."""
 
 # The reminder after being blocked often (pathfinder, shown under loop_detection).
 WALK_REMINDER = ('You were blocked on {n} of your last {of} turns. A walk finds the way around by itself: '
@@ -2071,7 +2079,8 @@ def build_prompt(
             explored = observation.explored_reach_text  # the planner's marks are help of the pathfinder
         explored = (explored or "").strip("\n")
         if explored and switches.pathfinder:
-            explored += "\n" + EXPLORED_WALK_LINE
+            unreached = any(mark in explored for mark in _UNREACHED)
+            explored += "\n" + (EXPLORED_WALK_LINE_REACHED if unreached else EXPLORED_WALK_LINE)
         if switches.visit_record and (observation.route_text or "").strip():
             explored = (explored + "\n" if explored else "") + observation.route_text.strip()  # its own switch
         if switches.explore_target and (observation.target_text or "").strip() and not _goals_target(config, observation):
