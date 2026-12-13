@@ -1,0 +1,50 @@
+# Small-model retest (Dec 12, 2026), the current help: ladder (the help of ladder_gemmae4b.toml).toml plus the switches the long games use
+# (menu_choice, asked_line, event_log, goal_check, goal_menu, reasoning_turns 3, reflections without thinking).
+# No tips, no pinned goals, the default 200-entry memory. A bundle: a result is about all of them together.
+
+[model]
+base_url = "http://127.0.0.1:8081/v1"
+name = "gemma-4-12b-it-qat-q4_0"
+temperature = 0.2
+max_tokens = 500
+thinking = "medium"
+thinking_style = "chat_template_kwargs"
+thinking_max_tokens = 2000
+# A call the server fails (its repeated-token runaway is caught as one) is tried again after 10 s:
+# 5 turns of the last run were skipped that way.
+outage_wait_s = 60
+thinking_reflections = "none"
+request_timeout_s = 300.0
+json_schema = false
+
+[help]
+preset = "full"
+notes = false
+commentary = true
+knowledge_base = true
+reflection = true
+side_goals = true
+pathfinder = true
+walk_around = true
+place_notes = true
+thinking_on_demand = true
+explore_target = true
+menu_choice = true
+asked_line = true
+event_log = true
+goal_check = true
+goal_menu = true
+
+[run]
+scenario = "open_run"
+trials = 1
+rom_path = "../Pokemon Fire Red.gba"
+runs_dir = "../runs"
+base_seed = 1000
+
+# The rays map (row spans plus what lies along the four lines from the player): Gemma 12B answered
+# 92% of 423 questions about real maps right with it, 84% with spans, 73% with the grid (tools/probe_map.py).
+[prompt]
+map_style = "rays"
+reasoning_turns = 3
+choice_types = false
