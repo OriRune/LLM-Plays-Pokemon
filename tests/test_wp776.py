@@ -221,3 +221,90 @@ def test_old_words_map_the_no_route_reasons_back():
                 "some other way, such as Fly or a boat, and go_to only follows exits and the ground between them."):
         assert wp739_old_words(new) == old, wp739_old_words(new)
     assert _GO774.endswith("never a trip by Fly or by boat")
+
+
+# ---- 29: people who walk back and forth -----------------------------------------------------------------------------------
+
+def test_moving_words_come_from_the_movement_type():
+    from harness.gen3.tilemap import moving_words, on_tile_words
+    assert moving_words(0x1B) == moving_words(0x1C) == "walks left and right"       # MOVEMENT_TYPE_WALK_LEFT_AND_RIGHT
+    assert moving_words(0x19) == "walks up and down" and moving_words(0x20) == "walks a round"
+    assert moving_words(0x02) == "wanders around" and moving_words(0x50) == "wanders around"
+    assert moving_words(0x08) is None and moving_words(0x01) is None and moving_words(0x35) is None    # faces, looks, copies
+    assert on_tile_words(("fighter", "person"), (14, 64), "walks left and right") == \
+        "a person (fighter) who walks left and right stands on (14,64) now"
+    assert on_tile_words(("fighter", "person"), (14, 64)) == "a person (fighter) stands on (14,64)"
+
+
+@pytest.mark.rom
+def test_rom_the_black_belts_who_pace_kindle_road_are_told_as_such(adapter, tmp_path):
+    """Terra, Kindle Road y64 (T14786 to T16184, about 100 turns): two beaten Black Belts (MOVEMENT_TYPE_WALK_LEFT_AND_RIGHT)
+    were told as fixed blockers, the T15709 walk result was incoherent, and T16155 blamed a ledge."""
+    o = _resume(adapter, tmp_path, "terra_kindle_15708")
+    assert "1 BLACK BELT HUGH (fighter) (13,64) (walks left and right) trainer, already beaten" in o.map_memory_text
+    assert "3 CRUSH KIN MIK & KIA (fighter) (8,68) trainer" in o.map_memory_text      # one who stays: no words
+    r = _act(adapter, [{"walk_to": [13, 64]}, {"button": "A"}])
+    # before: "Walked 9 steps to (11,63), next to (11,64) (the one you walked to moved there from (13,64)), facing
+    # left; the one you walked to has moved on to (12,64), then nothing changed."
+    assert r.feedback.startswith("Walked 9 steps to (11,63), next to (11,64), where the one you walked to had moved "
+                                 "from (13,64); they walk left and right and have moved on to (12,64), so you are not "
+                                 "facing them (you face left)"), r.feedback
+
+
+@pytest.mark.rom
+def test_rom_a_closure_by_people_who_walk_about_is_not_a_ledge_or_unstandable_water(adapter, tmp_path):
+    """Terra T16154 (and T16087): a walk by Surf to (7,54) read "that tile cannot be stood on, and no tile next to it can
+    be reached from here" on its replan; T16155: "the only way to (13,63) ... jumps a ledge these presses would not
+    have jumped". Both ways were closed by the Black Belts who walk left and right along y64."""
+    _resume(adapter, tmp_path, "terra_kindle_16153")
+    r = _act(adapter, [{"walk_to": [7, 54]}])
+    assert r.feedback.startswith("Walked 7 of 23 steps toward (7,54), then no way on was found from (14,65): the way "
+                                 "opens if any one of these is gone: a person (fighter) who walks left and right"), \
+        r.feedback
+    assert "cannot be stood on" not in r.feedback
+    r = _act(adapter, [{"button": "LEFT"}, {"button": "UP"}, {"button": "UP"}])
+    assert "jumps a ledge" not in r.feedback, r.feedback
+    assert ("You were not walked around it: the way around to (13,63), where these presses would have ended had nothing "
+            "been in the way, is closed now: a person (fighter) who walks left and right") in r.feedback, r.feedback
+
+
+# ---- 11: a side only a walk past a stop shows -------------------------------------------------------------------------
+
+@pytest.mark.rom
+def test_rom_a_side_past_a_stop_in_force_says_so(adapter, tmp_path):
+    """Viridian City before the Pokédex (``tests/fixtures/stops/``, the WP7.19 fixture): the old man's stop at (22,11)
+    holds; the city's north is past it, its west is not. Exits and people past the stop said so; "Not seen yet" and
+    the untried sides did not."""
+    src = Path(__file__).parent / "fixtures" / "stops" / "viridian_turn450.state"
+    state = tmp_path / "viridian.state"
+    shutil.copy(src, state)
+    shutil.copy(f"{src}.adapter.json", f"{state}.adapter.json")
+    adapter.resume(state, keep_memory=True)
+    o = adapter.observe()
+    line = next(x for x in o.explored_reach_text.splitlines() if x.startswith("Not seen yet"))
+    assert line == "Not seen yet: how far this place goes to the west, and to the north (the way there was stopped at " \
+                   "(22,11) too).", line
+    assert ("How far this place goes to the west has not been seen. How far this place goes to the north has not been "
+            "seen; the way there was stopped at (22,11) by a message") in o.untried_reach_text, o.untried_reach_text
+
+
+@pytest.mark.rom
+def test_rom_the_exit_line_and_the_arrival_name_the_same_part(adapter, tmp_path):
+    """Luna T40671 to T41100: Victory Road 1F's stairs (3,2) read "leads to Victory Road - 2F (middle part)" after the
+    player opened 2F's barrier (13,10..11) and left (2F's parts computed with the barrier open, as last seen), while
+    every arrival at (1,9) read "west part": Route 23 sets 2F's scene var to 0 (T40662), and 2F's script closes the
+    barrier on the next entry. The fixture's replay ran through that entry, so its sidecar holds the reset."""
+    o = _resume(adapter, tmp_path, "luna_vr1f_40670")
+    assert o.location == "Victory Road - 1F"
+    line = next(x for x in o.explored_reach_text.splitlines() if x.startswith("- stairs or entrance (3,2)"))
+    assert "leads to Victory Road - 2F (west part)" in line, line
+
+
+def test_a_map_whose_scene_was_reset_reads_its_arrival_blocks():
+    from harness.gen3.parts import ObjectState
+    o = ObjectState.__new__(ObjectState)
+    o.remembered, o.arrival, o.reset, o._visit = {"1.40": ("open",)}, {"1.40": ("closed",)}, set(), None
+    o._snapshot = lambda: ("1.39", b"", b"", 0, (0, 0, 0, b""))
+    assert o.live("1.40") == ("open",)              # as last seen
+    o.scenes_reset(["1.40", "9.9"])                  # 9.9: never seen arriving, nothing to go by
+    assert o.reset == {"1.40"} and o.live("1.40") == ("closed",)

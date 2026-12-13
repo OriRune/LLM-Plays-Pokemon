@@ -19,6 +19,9 @@ without ``transcript``, ``clues`` and ``learned``.
   (7,18) was tagged "[in Viridian City]".
 * ``luna_vr2f_36841``: LUNA_1212 ``turn_036800`` and turns 36801 to 36841: Victory Road 2F, the boulder at (3,19);
   the run's T36842 pushed it onto the switch (2,19) and walked into a wild battle, and the opened ground was not told.
+* ``luna_vr1f_40670``: LUNA ``turn_040550`` and turns 40551 to 40670: back in Victory Road 1F after 2F's barrier was
+  opened (T40602), a white-out and Route 23 (T40662, which sets 2F's scene var to 0); from T40671 the run's exit line
+  for the stairs (3,2) read "leads to Victory Road - 2F (middle part)", every arrival there "west part".
 * ``terra_ember_14701``: TERRA ``turn_014700`` and turn 14701: Mt. Ember - Exterior; the run's T14702 sent go_to
   "Mt. Ember - Summit Path 1F" and was told "never a trip by Fly or by boat".
 * ``terra_summit_15910``: TERRA ``turn_015900`` and turns 15901 to 15910: Mt. Ember - Summit; the run's T15911 sent
@@ -54,6 +57,7 @@ FIXTURES = (
     ("luna_vr1f_39792", LUNA, "turn_039750", 39751, 39792),
     ("luna_vr1f_40150", LUNA, "turn_040150", 0, -1),
     ("luna_vr2f_36841", LUNA_1212, "turn_036800", 36801, 36841),
+    ("luna_vr1f_40670", LUNA, "turn_040550", 40551, 40670),
     ("terra_ember_14701", TERRA, "turn_014700", 14701, 14701),
     ("terra_summit_15910", TERRA, "turn_015900", 15901, 15910),
     ("terra_kindle_15708", TERRA, "turn_015700", 15701, 15708),

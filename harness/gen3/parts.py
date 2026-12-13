@@ -692,9 +692,24 @@ class ObjectState:
         were the layout's (WP7.64). Another map's parts are computed from these, so a place reads as the same parts
         from inside and from elsewhere: Silph Co.'s floors, whose doors a script sets on every load, were one place
         seen from the next floor and three parts on it, and go_to never counted the player as arrived."""
+        self.arrival: dict[str, tuple | None] = {}
+        """By map key: its blocks at the first reading of the player's latest visit (as ``remembered``; WP7.76)."""
+        self.reset: set[str] = set()
+        """Maps whose ``VAR_MAP_SCENE_*`` the game set back to 0 since the player was last on them (``scenes_reset``):
+        their own scripts set their blocks again on the next entry as on an entry with the scene at 0, which the
+        blocks of the latest arrival show, not the blocks last seen (WP7.76)."""
+        self._visit: str | None = None
 
     def refresh(self) -> None:
         self._frame = None
+
+    def scenes_reset(self, keys) -> None:
+        """The game set the scene values of maps ``keys`` back to 0 (``adapter._scenes_reset``, WP7.76): from now until
+        the player is on one of them again its parts are computed with the blocks of its latest arrival. Luna's
+        Victory Road 1F stairs (3,2) read "leads to Victory Road - 2F (west part)" until the player opened 2F's
+        barrier (13,10..11) and left, and "(middle part)" from then on (T40671 to T41100), while every arrival at
+        (1,9) read "west part": Route 23 sets 2F's scene var to 0, and 2F's own script closes the barrier again."""
+        self.reset |= {k for k in keys if k in self.arrival}
 
     def _snapshot(self) -> tuple:
         counter = getattr(self.bridge, "frame_count", None)
@@ -725,7 +740,7 @@ class ObjectState:
     def version(self) -> tuple:
         """Changes whenever the state the object tiles come from changes, or the current map's blocks do."""
         key, flags, raw, count, live = self._snapshot()
-        return (key, hash(flags), hash(raw), count, hash(live))
+        return (key, hash(flags), hash(raw), count, hash(live), hash(frozenset(self.reset)))
 
     def live(self, key: str) -> tuple[tuple[int, ...], ...] | None:
         """The blocks of map ``key`` as the game holds them now (``VMap``), when ``key`` is the current map and
@@ -736,6 +751,8 @@ class ObjectState:
         snap = self._snapshot()
         cur, (xs, width, height, cells) = snap[0], snap[4]
         if key != cur:
+            if key in self.reset:
+                return self.arrival.get(key)        # the blocks the scene at 0 gives (WP7.76)
             return self.remembered.get(key)
         if not cells:
             return None
@@ -747,6 +764,10 @@ class ObjectState:
         same = rom is not None and len(rom) == height and all(tuple(r) == row for r, row in zip(rom, rows))
         self._live, self._live_for = (None if same or rom is None else rows), snap
         self.remembered[key] = self._live
+        if self._visit != key:                       # the first reading of a visit (WP7.76)
+            self._visit = key
+            self.arrival[key] = self._live
+        self.reset.discard(key)
         return self._live
 
     def held(self, key: str) -> bool:
@@ -758,8 +779,11 @@ class ObjectState:
         """``remembered`` as each map's blocks that differ from its layout, ``[x, y, block]`` (for the exploration
         memory's sidecar, WP7.64); a map held as the layout is ``[]`` (WP7.65: "Since you were last here" needs to
         know that the barrier was open when the player left, which is the layout in Victory Road)."""
+        return self._diffs(self.remembered.items())
+
+    def _diffs(self, items) -> dict[str, list[list[int]]]:
         out = {}
-        for key, rows in sorted(self.remembered.items()):
+        for key, rows in sorted(items):
             if rows is None:
                 out[key] = []
                 continue
@@ -771,20 +795,38 @@ class ObjectState:
                         if y >= len(rom) or x >= len(rom[y]) or rom[y][x] != b]
         return out
 
+    def _undiff(self, key: str, cells) -> tuple | None | bool:
+        """The rows ``_diffs`` gave ``cells`` for; None for the layout's; False when the layout cannot be read."""
+        if not cells:
+            return None
+        ground = _ground(self.bridge, self.profile, str(key))
+        if ground is None:
+            return False
+        rows = [list(r) for r in ground[0].grid.blocks]
+        for x, y, b in cells:
+            if 0 <= y < len(rows) and 0 <= x < len(rows[y]):
+                rows[y][x] = int(b)
+        return tuple(tuple(r) for r in rows)
+
     def load_remembered(self, data: dict | None) -> None:
         """Take ``remembered_json`` back (the saved state's record wins; the current map is read live anyway)."""
         for key, cells in (data or {}).items():
-            if not cells:
-                self.remembered[str(key)] = None       # held as the layout (WP7.65)
-                continue
-            ground = _ground(self.bridge, self.profile, str(key))
-            if ground is None:
-                continue
-            rows = [list(r) for r in ground[0].grid.blocks]
-            for x, y, b in cells:
-                if 0 <= y < len(rows) and 0 <= x < len(rows[y]):
-                    rows[y][x] = int(b)
-            self.remembered[str(key)] = tuple(tuple(r) for r in rows)
+            rows = self._undiff(key, cells)          # None: held as the layout (WP7.65)
+            if rows is not False:
+                self.remembered[str(key)] = rows
+
+    def reset_json(self) -> dict[str, list[list[int]]]:
+        """The maps of ``reset`` with the blocks of their latest arrival, as ``remembered_json`` gives blocks (WP7.76:
+        the exploration sidecar's ``scene_reset``)."""
+        return self._diffs((k, self.arrival.get(k)) for k in self.reset if k in self.arrival)
+
+    def load_reset(self, data: dict | None) -> None:
+        """Take ``reset_json`` back."""
+        for key, cells in (data or {}).items():
+            rows = self._undiff(key, cells)
+            if rows is not False:
+                self.arrival[str(key)] = rows
+                self.reset.add(str(key))
 
     def blocking(self, key: str) -> frozenset[tuple[int, int]]:
         """The tiles of the still objects standing on map ``key`` now."""

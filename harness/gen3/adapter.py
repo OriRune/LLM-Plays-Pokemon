@@ -1214,6 +1214,12 @@ class Gen3Adapter:
             label = place_label(consts[const])
             if label not in places:
                 places.append(label)
+            keys = getattr(self, "_reset_keys", None)
+            if keys is None:
+                keys = self._reset_keys = {c[0]: f"{g}.{n}" for (g, n), c in self.profile.maps.items()}
+            objects = getattr(getattr(self.explorer, "parts", None), "objects", None)
+            if objects is not None and const in keys and hasattr(objects, "scenes_reset"):
+                objects.scenes_reset([keys[const]])        # its parts as its scene at 0 gives them (WP7.76)
         if not places:
             return None
         names = places[0] if len(places) == 1 else ", ".join(places[:-1]) + " and " + places[-1]

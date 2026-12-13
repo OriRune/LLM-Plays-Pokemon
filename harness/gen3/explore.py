@@ -2646,10 +2646,14 @@ class Explorer:
             # (WP7.42): Route 4 west of its rocks was told "how far this place goes to the east" on
             # every prompt of the Qwen3.8 Flash game while no walk led there.
             far = [s for s in unseen if ways is not None and s not in _sides_in_view(m, ways.tiles)]
-            near = [SIDE_WORDS[s] for s in unseen if s not in far]
+            stopped = _stopped_sides(m, sw, [s for s in unseen if s not in far]) if sw is not None else {}
+            near = [SIDE_WORDS[s] for s in unseen if s not in far and s not in stopped]
             words = f"to the {_and(near)}" if near else ""
+            for stop in sorted(set(stopped.values()), key=lambda t: (t[1], t[0])):        # WP7.76
+                sides = [SIDE_WORDS[s] for s in unseen if stopped.get(s) == stop]
+                words += (", and " if words else "") + f"to the {_and(sides)} ({say(stop)})"
             if far:
-                words += ((", and " if near else "") + f"to the {_and([SIDE_WORDS[s] for s in far])} (no way found from "
+                words += ((", and " if words else "") + f"to the {_and([SIDE_WORDS[s] for s in far])} (no way found from "
                           f"here{self._far_sides_part(m, far, (x, y))})")
             lines.append(f"Not seen yet: how far this place goes {words}.")
         others = sorted((o for o in self.maps.values() if o.key != key), key=lambda o: -o.visit)
@@ -2777,10 +2781,16 @@ class Explorer:
             counts = [_count(kinds.count(k), *_KIND_NOUNS[k]) for k in ("exit", "person", "thing", "sign") if k in kinds]
             sentences.append(f"The way to {_and(counts)} not tried yet was stopped at ({stop[0]},{stop[1]}) "
                              f"{say.about(stop)}.")
-        unseen = [SIDE_WORDS[s] for s in SIDES if s not in m.edges
+        unseen = [s for s in SIDES if s not in m.edges
                   and (ways is None or s in _sides_in_view(m, ways.tiles))]   # none no walk shows (WP7.42)
-        if unseen:
-            sentences.append(f"How far this place goes to the {_and(unseen)} has not been seen.")
+        side_stops = _stopped_sides(m, sw, unseen) if sw is not None else {}
+        shown = [SIDE_WORDS[s] for s in unseen if s not in side_stops]
+        if shown:
+            sentences.append(f"How far this place goes to the {_and(shown)} has not been seen.")
+        for stop in sorted(set(side_stops.values()), key=lambda t: (t[1], t[0])):       # WP7.76
+            sides = [SIDE_WORDS[s] for s in unseen if side_stops.get(s) == stop]
+            sentences.append(f"How far this place goes to the {_and(sides)} has not been seen; the way there was "
+                             f"stopped at ({stop[0]},{stop[1]}) {say.about(stop)}.")
         if not named_any:
             elsewhere = self._elsewhere(key, ways)
             if elsewhere:
@@ -3167,6 +3177,7 @@ class Explorer:
             **({"stays": self._visits_json()} if self.stays or self._visit is not None else {}),
             **({"targets": self._targets_json()} if self.held or self.targets_done else {}),
             **({"live_blocks": live} if (live := self._live_json()) else {}),
+            **({"scene_reset": reset} if (reset := self._reset_json()) else {}),
             **({"regions": regions} if (regions := self._regions_json()) else {}),
             **({"retired": retired} if (retired := self._retired_json()) else {}),
         }
@@ -3222,6 +3233,11 @@ class Explorer:
             if m is None or (name in self.retired and self.retired[name][2] >= int(act)):
                 continue
             self.retired[str(name)] = (str(key), frozenset(_unpack(packed, m.width, m.height)), int(act))
+
+    def _reset_json(self) -> dict[str, Any]:
+        """The maps whose scene values the game set back to 0 since last seen (``parts.ObjectState.reset``, WP7.76)."""
+        objects = getattr(self.parts, "objects", None)
+        return objects.reset_json() if objects is not None and hasattr(objects, "reset_json") else {}
 
     def _live_json(self) -> dict[str, Any]:
         """The blocks of the maps a script changed when last seen (``parts.ObjectState.remembered``, WP7.64)."""
@@ -3338,6 +3354,8 @@ class Explorer:
         objects = getattr(self.parts, "objects", None)
         if objects is not None and hasattr(objects, "load_remembered"):
             objects.load_remembered(data.get("live_blocks"))       # absent before WP7.64
+        if objects is not None and hasattr(objects, "load_reset"):
+            objects.load_reset(data.get("scene_reset"))            # absent before WP7.76
         self._merge_regions(data.get("regions"), data.get("retired"))     # absent before WP7.71
         # A memory saved before WP7.18 kept a stop whose message carried the player away: its act
         # ended with a change of map through no exit of the place (the exits' passes say which).
@@ -3641,6 +3659,27 @@ def _relight(m: MapMemory, offsets: set[tuple[int, int]]) -> None:
     m.sign_tiles = {t: k for t, k in m.sign_tiles.items() if t in m.seen or t in m.signs}
     m.people = {lid: p for lid, p in m.people.items()
                 if (p.x, p.y) in m.seen or p.talked or p.talks or p.beaten or p.name}
+
+
+def _stopped_sides(m: MapMemory, sw: "_StopWays", sides) -> dict[str, tuple[int, int]]:
+    """Of ``sides`` (each brought into view by some walk from here), those that only a walk past a stop in force
+    brings into view, each with that stop (WP7.76): the walks with the stops closed (``_StopWays.free``, less the
+    tiles found past a stop at earlier readings) show none of their ends, and the tiles past the stop do. Exits and
+    people past a stop said so since WP7.19; the "Not seen yet" line and the untried sides did not, and in Viridian
+    City "how far this place goes to the north" stood with nothing to say that the old man's stop closed it."""
+    if not sw.stops:
+        return {}
+    past = set().union(*sw.past.values()) if sw.past else set()
+    free = {t for t in sw.free.tiles if t not in past}
+    open_ = _sides_in_view(m, free)
+    out: dict[str, tuple[int, int]] = {}
+    for side in sides:
+        if side in open_:
+            continue
+        stop = next((t for t in sw.stops if side in _sides_in_view(m, sw.behind(t) | sw.past.get(t, set()))), None)
+        if stop is not None:
+            out[side] = stop
+    return out
 
 
 def _sides_in_view(m: MapMemory, reach) -> set[str]:
